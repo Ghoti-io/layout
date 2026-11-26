@@ -1,0 +1,115 @@
+# Ghoti.io Layout
+
+A box layout engine: a styled tree goes in and positioned fragments come out,
+by the CSS rules for block, inline, flex, grid and table layout. It is meant to
+work with no window and no GPU, for a program that only needs to measure as
+much as for one that draws. Drawing is the work of a separate library,
+[layout-paint](https://github.com/Ghoti-io/layout-paint). It is part of the
+[Ghoti.io suite](https://github.com/Ghoti-io/suite).
+
+**This library is a stub. No layout is implemented.** It builds, installs and
+reports its version. Do not depend on it for anything else yet.
+
+## What it is to hold
+
+None of the following exists here yet, and no interface for it has been
+decided.
+
+- Taking a styled tree and a containing size, and producing a tree of
+  positioned fragments.
+- Block and inline formatting, with line and paragraph layout from
+  [layout-inline](https://github.com/Ghoti-io/layout-inline).
+- Flex, grid and table layout.
+- Reading documents and their computed styles through
+  [markup](https://github.com/Ghoti-io/markup).
+
+## What is implemented
+
+- `glay_version_string()` and `glay_version_number()`.
+- `GLAY_Result` and `glay_result_string()`. No function returns a result yet.
+- `GLAY_Allocator` (cutil's `GCU_Allocator`) and `glay_allocator_default()`.
+
+There is no parser, no limits structure and no fuzzer, because nothing here
+reads input.
+
+## Example
+
+```c
+#include <ghoti.io/layout/layout.h>
+#include <stdio.h>
+
+int main(void) {
+  printf("%s\n", glay_version_string());
+  return 0;
+}
+```
+
+Once the library is installed, pkg-config carries the include path, the
+library and its dependencies:
+
+```bash
+cc -o show show.c $(pkg-config --cflags --libs ghoti.io-layout-0)
+```
+
+The module name ends in the major version.
+
+## Building
+
+The library is C17; its tests are C++20 and use GoogleTest.
+[cutil](https://github.com/Ghoti-io/cutil),
+[markup](https://github.com/Ghoti-io/markup) and
+[layout-inline](https://github.com/Ghoti-io/layout-inline), with what they
+depend on, must already be installed where pkg-config can see them. A
+dependency it cannot find is a hard error naming the fix.
+
+```bash
+make
+make test
+sudo make install
+```
+
+Pass `PREFIX=` to every `make` command to build against, and install into, a
+prefix of your own. If a dependency is installed under a different prefix, add
+its `share/pkgconfig` to `PKG_CONFIG_PATH`, and pass
+`EXTRA_LDFLAGS=-Wl,-rpath,<that prefix>/lib/ghoti.io` so that the built
+programs find it at run time.
+
+| Target | What it does |
+| --- | --- |
+| `make test` | The unit tests, the symbol and build checks, and the example |
+| `make test-asan` | The unit tests under AddressSanitizer and UBSan |
+| `make test-valgrind` | The unit tests under Valgrind |
+| `make coverage` | Line coverage, per file |
+| `make examples` | `examples/version.c` |
+| `make docs` | The Doxygen manual, into `./docs` |
+
+`make help` lists the rest.
+
+## Dependencies
+
+Found through pkg-config and named in the installed `.pc` file.
+
+- [ghoti.io-cutil](https://github.com/Ghoti-io/cutil): the allocator.
+- [ghoti.io-markup](https://github.com/Ghoti-io/markup): the documents and
+  styles the engine will read. No source file uses it yet, so the shared
+  library does not link it.
+- [ghoti.io-layout-inline](https://github.com/Ghoti-io/layout-inline): line
+  layout. No source file uses it yet, so the shared library does not link it.
+
+This library declares no `shape-*` dependency and none is to be added: what it
+produces is geometry, not pictures. The dependencies of the libraries above are
+their own, and pkg-config lists them with theirs.
+
+## Status
+
+A stub, at version 0.0.0. Linux is the platform it has been built on; the macOS
+and Windows branches of the Makefile have not been run.
+
+## License
+
+LGPL-3.0-only. See [COPYING.LESSER](COPYING.LESSER) for the license, and
+[COPYING](COPYING) for the GPL text it is written as additional permissions
+on top of.
+
+Contributions are not being accepted at this time; see
+[CONTRIBUTING.md](CONTRIBUTING.md) for what is useful instead.

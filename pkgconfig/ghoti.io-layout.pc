@@ -1,0 +1,7 @@
+Name: Ghoti.io Layout(BRANCH)
+Description: Box layout engine (a stub: no layout is implemented yet)
+Version: (VERSION)
+URL: https://github.com/Ghoti-io/layout
+Libs: -L(PC_LIB_DIR) -l(SUITE)-(PROJECT)(BRANCH)
+CFlags: -I(PC_INCLUDE_DIR)
+Requires: (REQUIRES)
