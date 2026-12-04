@@ -31,5 +31,6 @@
 #include <ghoti.io/layout/core.h>
 #include <ghoti.io/layout/libver.h>
 #include <ghoti.io/layout/macros.h>
+#include <ghoti.io/layout/unit.h>
 
 #endif // GHOTI_IO_GLAY_GLAY_H
