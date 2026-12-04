@@ -29,6 +29,7 @@
 
 #include <ghoti.io/layout/allocator.h>
 #include <ghoti.io/layout/core.h>
+#include <ghoti.io/layout/driver.h>
 #include <ghoti.io/layout/error.h>
 #include <ghoti.io/layout/limits.h>
 #include <ghoti.io/layout/libver.h>

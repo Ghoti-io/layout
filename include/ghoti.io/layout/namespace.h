@@ -40,7 +40,12 @@
 
 /* Public types. */
 #define GLAY_Allocator GHOTIIO_LAYOUT(GLAY_Allocator)
+#define GLAY_DriverInterface GHOTIIO_LAYOUT(GLAY_DriverInterface)
 #define GLAY_Error GHOTIIO_LAYOUT(GLAY_Error)
+#define GLAY_Frame GHOTIIO_LAYOUT(GLAY_Frame)
+#define GLAY_Op GHOTIIO_LAYOUT(GLAY_Op)
+#define GLAY_Step GHOTIIO_LAYOUT(GLAY_Step)
+#define GLAY_StepKind GHOTIIO_LAYOUT(GLAY_StepKind)
 #define GLAY_Limits GHOTIIO_LAYOUT(GLAY_Limits)
 #define GLAY_Result GHOTIIO_LAYOUT(GLAY_Result)
 #define GLAY_Round GHOTIIO_LAYOUT(GLAY_Round)
@@ -48,6 +53,7 @@
 
 /* Public functions. */
 #define glay_allocator_default GHOTIIO_LAYOUT(glay_allocator_default)
+#define glay_drive GHOTIIO_LAYOUT(glay_drive)
 #define glay_limits_field_count GHOTIIO_LAYOUT(glay_limits_field_count)
 #define glay_limits_field_info GHOTIIO_LAYOUT(glay_limits_field_info)
 #define glay_limits_resolve GHOTIIO_LAYOUT(glay_limits_resolve)
