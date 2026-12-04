@@ -12,6 +12,12 @@ PROJECT := layout
 # be written on; no source file uses either yet.
 DEPS := cutil markup layout-inline
 
+# The Ghoti libraries this one may include or link (check-edges): the ceiling of the dependency
+# table for this library, of which DEPS is the part that source uses so far. No exemption from
+# check-libm: the engine's arithmetic is integer, and libm's implementations differ by platform.
+EDGES_ALLOWED := cutil|math|markup|layout-inline|font
+LIBM_EXEMPT := no
+
 BUILD ?= release
 MAJOR_VERSION := 0
 MINOR_VERSION := 0.0
@@ -152,8 +158,19 @@ endif
 
 PKG_CONFIG_LOOKUP_PATH := $(if $(PKG_CONFIG_PATH_ENV),$(PKG_CONFIG_PATH_ENV):)$(PC_INSTALL_PATH)
 
+# A 32-bit x86 host computes a double in SSE, not in the x87 stack, whose 80-bit registers round a
+# sum twice; the conversions from a computed length must give the same bits everywhere.
+# -ffp-contract=off is named, not inherited: a fused multiply-add rounds once where the code rounds
+# twice. tools/check-fp-contract.sh fails when a compile-flag set lacks it, and
+# tools/check-no-x87.sh when an object holds an x87 instruction.
+ifneq ($(filter i386 i486 i586 i686,$(shell uname -m)),)
+ARCH_FP_FLAGS := -msse2 -mfpmath=sse
+else
+ARCH_FP_FLAGS :=
+endif
+
 CXX := g++
-CXXFLAGS := -pedantic-errors -Wall -Wextra -Werror -Wno-error=unused-function -Wfatal-errors -std=c++20 -O1 -g -ffp-contract=off $(EXTRA_CXXFLAGS)
+CXXFLAGS := -pedantic-errors -Wall -Wextra -Werror -Wno-error=unused-function -Wfatal-errors -std=c++20 -O1 -g -ffp-contract=off $(ARCH_FP_FLAGS) $(EXTRA_CXXFLAGS)
 CC := cc
 # -Wstrict-aliasing=1 and -fstrict-aliasing, named rather than inherited.
 # -Wall sets the aliasing warning to level 3, which is silent on the probe
@@ -164,7 +181,7 @@ CC := cc
 # shape is reported at level 1 and silent at 0, 2, and 3. Do not simplify it
 # to `*(int *)&local`, which fires at every level from 1 up and certifies
 # nothing. check-aliasing is the measurement.
-CFLAGS := -pedantic-errors -Wall -Wextra -Werror -Wfloat-conversion -fstrict-aliasing -Wstrict-aliasing=1 -Wno-error=unused-function -Wfatal-errors -std=c17 $(OPT_CFLAGS) -ffp-contract=off -fno-math-errno -g $(EXTRA_CFLAGS)
+CFLAGS := -pedantic-errors -Wall -Wextra -Werror -Wfloat-conversion -fstrict-aliasing -Wstrict-aliasing=1 -Wno-error=unused-function -Wfatal-errors -std=c17 $(OPT_CFLAGS) -ffp-contract=off -fno-math-errno $(ARCH_FP_FLAGS) -g $(EXTRA_CFLAGS)
 ifeq ($(OS_NAME), Windows)
 CFLAGS += -DGLAY_STATIC
 CXXFLAGS += -DGLAY_STATIC
@@ -213,7 +230,7 @@ TESTFLAGS := `PKG_CONFIG_PATH=$(PKG_CONFIG_LOOKUP_PATH) pkg-config --libs --cfla
 #
 # coverage clears this: --coverage links the gcov runtime, whose mangle_path
 # check-symbols is right to reject in a shipping library.
-TEST_GATES ?= check-symbols check-aliasing check-stamps check-unit-ops examples
+TEST_GATES ?= check-symbols check-aliasing check-stamps check-unit-ops examples check-fp-contract check-edges check-libm check-no-x87 check-gates
 
 VALGRIND_FLAGS := --leak-check=full --show-leak-kinds=definite,indirect,possible --track-origins=yes --error-exitcode=1
 
@@ -329,7 +346,7 @@ $(APP_DIR)/examples/%$(EXE_EXTENSION): examples/%.c $(APP_DIR)/$(STATIC_TARGET) 
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) $(INCLUDE) -o $@ $< $(LDFLAGS) $(SELF_LIBRARY) $(DEP_LIBS)
 
-.PHONY: clean cloc docs docs-pdf examples coverage check-symbols check-stamps check-aliasing check-unit-ops
+.PHONY: clean cloc docs docs-pdf examples coverage check-symbols check-stamps check-aliasing check-unit-ops check-fp-contract check-edges check-libm check-no-x87 check-gates
 .PHONY: libver-gen
 .PHONY: all install test test-quiet test-asan test-valgrind test-valgrind-quiet test-watch uninstall watch
 .PHONY: all-debug install-debug test-debug test-valgrind-debug test-watch-debug uninstall-debug watch-debug
@@ -386,6 +403,22 @@ check-aliasing: ## Fail if -Wstrict-aliasing is not armed at level 1
 
 check-unit-ops: ## Fail if a length is read or built outside unit.h
 	@tools/check-unit-ops.sh
+
+check-edges: $(APP_DIR)/$(TARGET) ## Fail on an #include or NEEDED edge outside EDGES_ALLOWED
+	@tools/check-edges.sh --allowed '$(EDGES_ALLOWED)' --self $(PROJECT) --includes .
+	@tools/check-edges.sh --allowed '$(EDGES_ALLOWED)' --self $(PROJECT) --links $(APP_DIR)
+
+check-gates: ## Prove each gate fails on its planted violation and passes its control
+	@CC='$(CC)' GATE_PROJECT='$(PROJECT)' GATE_ALLOWED='$(EDGES_ALLOWED)' GATE_LIBM_EXEMPT='$(LIBM_EXEMPT)' tools/check-gates.sh
+
+check-fp-contract: ## Fail if a compile-flag set lacks -ffp-contract=off (a fused multiply-add changes bits)
+	@tools/check-fp-contract.sh
+
+check-libm: $(APP_DIR)/$(TARGET) $(APP_DIR)/$(STATIC_TARGET) ## Fail if any libm function is referenced or defined
+	@tools/check-libm.sh $(APP_DIR)/$(TARGET) $(APP_DIR)/$(STATIC_TARGET)
+
+check-no-x87: $(APP_DIR)/$(STATIC_TARGET) ## Fail if an x86 object holds an x87 instruction
+	@tools/check-no-x87.sh $(APP_DIR)/$(STATIC_TARGET)
 
 check-stamps: ## Fail if a compile rule names no flags stamp, or a stamp omits a variable
 	@python3 tools/check-stamps.py
