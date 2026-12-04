@@ -40,12 +40,17 @@
 
 /* Public types. */
 #define GLAY_Allocator GHOTIIO_LAYOUT(GLAY_Allocator)
+#define GLAY_Error GHOTIIO_LAYOUT(GLAY_Error)
+#define GLAY_Limits GHOTIIO_LAYOUT(GLAY_Limits)
 #define GLAY_Result GHOTIIO_LAYOUT(GLAY_Result)
 #define GLAY_Round GHOTIIO_LAYOUT(GLAY_Round)
 #define GLAY_Unit GHOTIIO_LAYOUT(GLAY_Unit)
 
 /* Public functions. */
 #define glay_allocator_default GHOTIIO_LAYOUT(glay_allocator_default)
+#define glay_limits_field_count GHOTIIO_LAYOUT(glay_limits_field_count)
+#define glay_limits_field_info GHOTIIO_LAYOUT(glay_limits_field_info)
+#define glay_limits_resolve GHOTIIO_LAYOUT(glay_limits_resolve)
 #define glay_result_string GHOTIIO_LAYOUT(glay_result_string)
 #define glay_version_number GHOTIIO_LAYOUT(glay_version_number)
 #define glay_version_string GHOTIIO_LAYOUT(glay_version_string)
