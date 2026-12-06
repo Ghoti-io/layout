@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>block-height-auto-children</title>
+<meta name="spec" content="css2 §10.6.3">
+<meta name="assert" content="A block's auto height runs from its first in-flow child's top margin edge to its last's bottom margin edge when its own border and padding separate them.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { border: 2px solid; padding: 4px; } #b { height: 30px; margin: 5px 0; } #d { height: 50px; margin: 6px 0; }
+</style>
+<div id="a"><div id="b">X</div><div id="d"></div></div>

@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>block-overconstrained-rtl</title>
+<meta name="spec" content="css2 §10.3.3">
+<meta name="assert" content="Over-constrained, with the containing block's direction rtl: the used margin-left is ignored and solved for.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#c { width: 600px; direction: rtl; } #a { width: 300px; margin-left: 10px; margin-right: 10px; }
+</style>
+<div id="c"><div id="a">X</div></div>

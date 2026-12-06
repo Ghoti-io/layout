@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>box-sizing-border-box</title>
+<meta name="spec" content="css-sizing-3, the box-sizing property (#propdef-box-sizing)">
+<meta name="assert" content="With box-sizing border-box, width and height give the border box; the content box is what remains.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { box-sizing: border-box; width: 200px; height: 100px; border: 10px solid; padding: 5px 15px; }
+</style>
+<div id="a">X</div>

@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>margin-collapse-both-negative</title>
+<meta name="spec" content="css2 §8.3.1">
+<meta name="assert" content="Two negative adjoining margins collapse to the most negative.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#c { padding-top: 100px; } #b { height: 20px; margin-bottom: -15px; } #d { height: 20px; margin-top: -25px; }
+</style>
+<div id="c"><div id="b">X</div><div id="d"></div></div>

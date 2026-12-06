@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>block-width-margin-auto</title>
+<meta name="spec" content="css2 §10.3.3">
+<meta name="assert" content="With width fixed and both horizontal margins auto, the margins are equal and the box is centered.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: 300px; margin: 0 auto; }
+</style>
+<div id="a">X</div>

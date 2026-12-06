@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>min-max-width</title>
+<meta name="spec" content="css2 §10.4">
+<meta name="assert" content="When max-width is less than min-width, min-width wins; width is clamped between them.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: 500px; max-width: 300px; min-width: 400px; } #b { width: 100px; min-width: 150px; } #d { width: 900px; max-width: 250px; }
+</style>
+<div id="a">X</div><div id="b"></div><div id="d"></div>

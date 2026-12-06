@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>percent-thirds</title>
+<meta name="spec" content="css2 §10.2">
+<meta name="assert" content="A third of a width that does not divide by three, in each engine's own unit.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#c { width: 1000px; } .t { width: 33.3333333%; height: 10px; }
+</style>
+<div id="c"><div class="t" id="a">X</div><div class="t" id="b"></div><div class="t" id="d"></div></div>

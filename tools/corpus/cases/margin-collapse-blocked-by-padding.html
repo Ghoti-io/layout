@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>margin-collapse-blocked-by-padding</title>
+<meta name="spec" content="css2 §8.3.1">
+<meta name="assert" content="Top padding on the parent separates its top margin from its first child's, so they do not collapse.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#p { margin-top: 10px; padding-top: 1px; } #k { height: 20px; margin-top: 25px; }
+</style>
+<div id="p"><div id="k">X</div></div>

@@ -1,0 +1,409 @@
+// SPDX-License-Identifier: LGPL-3.0-only
+//
+// Copyright (C) 2026 Corey Pennycuff
+//
+// This file is part of Ghoti.io Layout.
+//
+// Ghoti.io Layout is free software: you can redistribute it and/or modify it
+// under the terms of the GNU Lesser General Public License version 3 as
+// published by the Free Software Foundation.
+//
+// Ghoti.io Layout is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+// or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+// License for more details.
+//
+// You should have received a copy of the GNU Lesser General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+// The geometry driver of layout's corpus (design.md §11), run inside the pinned browser image by record.py.
+//
+//   geometry_driver.mjs chromium|firefox CASES_DIR FONTS_DIR    read case names (one JSON string a line) on standard input, write one answer a line
+//   geometry_driver.mjs selftest                                 check the conversion of a page's report on planted reports
+//
+// It serves CASES_DIR at /cases/ and exactly two files of FONTS_DIR at /fonts/ (ahem.css and Ahem.ttf, whose hashes
+// record.py has checked), and nothing else, on a loopback port. For each case it loads /cases/<name>.html in a viewport
+// of 1280x800 at device pixel ratio 1, waits for the document's fonts, and reads the border box of every element with
+// an `id`, in document order, with getBoundingClientRect().
+//
+// Each value is written as an integer in the engine's own unit (1/64 px for Chromium, 1/60 px for Firefox): the
+// integer the engine laid the box out in. Both engines lay out in integers of their unit, and report them through
+// floating point:
+//
+// - Chromium's 1/64 px values are exact in a float32 at every magnitude a case reaches, and so is the difference of
+//   two, so a Chromium value must be n/64 exactly (or the float32 of it). Anything else is an error.
+// - Firefox reports a rectangle through float32 arithmetic on its edges, so the value it gives is n/60 give or take a
+//   few float32 ulps (a width of 20000 units reads 333.33331298828125, one ulp under the float32 of 20000/60). The
+//   driver takes n when the value is within 1/8 unit of n/60: within the viewport an ulp is under 1/100 unit, so that
+//   bound cannot reach a neighbour (half a unit away) and is never near met by the error it allows.
+//
+// A value further from a whole unit than that is not rounded to one: the case's answer is an error, because a
+// recording that had to be rounded is not the engine's. The comparison of recordings is exact, in integers.
+//
+// The first line of the output is `#` and a JSON object naming the engine, the browser's version and the unit. The
+// network is off; nothing but the browser's loopback connection to this server is used.
+
+import { spawn } from 'node:child_process';
+import { readFileSync, existsSync, statSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { createRequire } from 'node:module';
+import { createInterface } from 'node:readline';
+import { join, normalize } from 'node:path';
+
+const require = createRequire('/opt/cssprop/package.json');
+const WebSocket = require('ws');
+
+const TIMEOUT_MS = 60000;
+const VIEW_W = 1280;
+const VIEW_H = 800;
+const BLANK = 'data:text/html,%3C!doctype%20html%3E%3Ctitle%3Et%3C%2Ftitle%3E';
+const NAME = /^[a-z0-9][a-z0-9-]*$/;
+
+const ENGINES = {
+  chromium: {
+    unit: 64,
+    slack: 0,
+    driver: ['/opt/chromedriver/chromedriver', ['--port=9515', '--allowed-ips=127.0.0.1']],
+    port: 9515,
+    capabilities: {
+      browserName: 'chrome',
+      webSocketUrl: true,
+      'goog:chromeOptions': {
+        binary: '/opt/chrome/chrome',
+        args: ['--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--no-first-run',
+          '--disable-extensions', '--disable-background-networking', '--disable-component-update', '--disable-sync',
+          '--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1', '--mute-audio'],
+      },
+    },
+  },
+  firefox: {
+    unit: 60,
+    slack: 1 / 8,
+    driver: ['/opt/geckodriver/geckodriver', ['--port=4444', '--host=127.0.0.1', '--binary=/opt/firefox/firefox']],
+    port: 4444,
+    capabilities: {
+      browserName: 'firefox',
+      webSocketUrl: true,
+      'moz:firefoxOptions': {
+        binary: '/opt/firefox/firefox',
+        args: ['-headless'],
+        prefs: {
+          'app.update.auto': false,
+          'app.update.enabled': false,
+          'datareporting.policy.dataSubmissionEnabled': false,
+          'browser.shell.checkDefaultBrowser': false,
+          'network.proxy.type': 1,
+          'network.proxy.http': '127.0.0.1',
+          'network.proxy.http_port': 9,
+          'network.proxy.ssl': '127.0.0.1',
+          'network.proxy.ssl_port': 9,
+          'remote.log.level': 'Fatal',
+          'layout.css.prefers-color-scheme.content-override': 1,
+        },
+      },
+    },
+  },
+};
+
+function fail(message) {
+  process.stderr.write(`geometry-driver: ${message}\n`);
+  process.exit(2);
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function serve(cases, fonts) {
+  const FONT_FILES = { '/fonts/ahem.css': 'text/css', '/fonts/Ahem.ttf': 'font/ttf' };
+  const server = createServer((req, res) => {
+    const path = decodeURIComponent((req.url || '/').split('?')[0].split('#')[0]);
+    let file = null;
+    let type = null;
+    if (FONT_FILES[path]) {
+      file = join(fonts, path.slice('/fonts/'.length));
+      type = FONT_FILES[path];
+    } else if (path.startsWith('/cases/') && path.endsWith('.html') && NAME.test(path.slice(7, -5))) {
+      file = normalize(join(cases, path.slice(7)));
+      type = 'text/html; charset=utf-8';
+    }
+    if (!file || !existsSync(file) || !statSync(file).isFile()) {
+      res.writeHead(404, { 'content-type': 'text/plain' });
+      res.end('not found');
+      return;
+    }
+    res.writeHead(200, { 'content-type': type });
+    res.end(readFileSync(file));
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
+}
+
+async function http(port, method, path, body) {
+  const response = await fetch(`http://127.0.0.1:${port}${path}`, {
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  const text = await response.text();
+  let json;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    throw new Error(`${method} ${path}: ${response.status} ${text.slice(0, 200)}`);
+  }
+  if (!response.ok) {
+    throw new Error(`${method} ${path}: ${response.status} ${JSON.stringify(json).slice(0, 300)}`);
+  }
+  return json.value;
+}
+
+class Session {
+  constructor(engine) {
+    this.spec = ENGINES[engine];
+    this.child = null;
+    this.ws = null;
+    this.id = null;
+    this.next = 1;
+    this.pending = new Map();
+    this.context = null;
+  }
+
+  async start() {
+    const [binary, args] = this.spec.driver;
+    this.child = spawn(binary, args, { stdio: ['ignore', 'ignore', 'ignore'] });
+    this.child.on('error', (e) => fail(`${binary}: ${e.message}`));
+    let ready = false;
+    for (let i = 0; i < 100 && !ready; i++) {
+      try {
+        await http(this.spec.port, 'GET', '/status');
+        ready = true;
+      } catch {
+        await sleep(100);
+      }
+    }
+    if (!ready) {
+      fail(`${binary} did not answer on port ${this.spec.port}`);
+    }
+    const value = await http(this.spec.port, 'POST', '/session', { capabilities: { alwaysMatch: this.spec.capabilities } });
+    this.id = value.sessionId;
+    this.browserVersion = value.capabilities.browserVersion;
+    const url = value.capabilities.webSocketUrl;
+    if (!url) {
+      fail('the session has no BiDi socket (webSocketUrl)');
+    }
+    this.ws = new WebSocket(url);
+    await new Promise((resolve, reject) => {
+      this.ws.once('open', resolve);
+      this.ws.once('error', reject);
+    });
+    this.ws.on('message', (data) => {
+      let message;
+      try {
+        message = JSON.parse(data.toString());
+      } catch {
+        return;
+      }
+      const waiter = this.pending.get(message.id);
+      if (waiter) {
+        this.pending.delete(message.id);
+        waiter(message);
+      }
+    });
+    const tree = await this.send('browsingContext.getTree', {});
+    this.context = tree.contexts[0].context;
+  }
+
+  send(method, params) {
+    const id = this.next++;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        reject(new Error(`${method}: no answer in ${TIMEOUT_MS} ms`));
+      }, TIMEOUT_MS);
+      this.pending.set(id, (message) => {
+        clearTimeout(timer);
+        if (message.type === 'error') {
+          reject(new Error(`${method}: ${message.error}: ${message.message}`));
+        } else {
+          resolve(message.result);
+        }
+      });
+      this.ws.send(JSON.stringify({ id, method, params }));
+    });
+  }
+
+  async call(declaration) {
+    const result = await this.send('script.callFunction', {
+      functionDeclaration: declaration,
+      arguments: [],
+      awaitPromise: true,
+      target: { context: this.context },
+      resultOwnership: 'none',
+    });
+    if (result.type === 'exception') {
+      throw new Error(`script: ${JSON.stringify(result.exceptionDetails).slice(0, 300)}`);
+    }
+    return result.result.value;
+  }
+
+  async stop() {
+    try {
+      this.ws && this.ws.close();
+    } catch { /* closing */ }
+    try {
+      this.id && await http(this.spec.port, 'DELETE', `/session/${this.id}`);
+    } catch { /* the browser may already be gone */ }
+    if (this.child) {
+      this.child.kill('SIGKILL');
+      await new Promise((resolve) => this.child.once('exit', resolve));
+    }
+  }
+}
+
+// Runs in the page. Layout is forced, then the fonts are waited for; every face the document has must then be
+// loaded (each case uses Ahem, and a face that is not loaded means the recording is of a fallback font).
+const MEASURE = `async function () {
+  void document.documentElement.offsetWidth;
+  await document.fonts.ready;
+  void document.documentElement.offsetWidth;
+  const faces = [];
+  document.fonts.forEach(function (f) { faces.push([String(f.family).replace(/["']/g, ''), f.status]); });
+  const boxes = [];
+  for (const e of document.querySelectorAll('[id]')) {
+    const r = e.getBoundingClientRect();
+    boxes.push([e.id, r.x, r.y, r.width, r.height]);
+  }
+  return JSON.stringify({
+    faces: faces,
+    scroll: [window.scrollX, window.scrollY],
+    icb: [document.documentElement.clientWidth, document.documentElement.clientHeight],
+    boxes: boxes,
+  });
+}`;
+
+// The integer n with n/unit equal to `value` (exactly, as float32, or within `slack` units); null if there is none.
+function whole(value, unit, slack) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || Math.abs(value) > 4 * VIEW_W) {
+    return null;
+  }
+  const n = Math.round(value * unit);
+  if (n / unit === value || Math.fround(n / unit) === value || Math.abs(value * unit - n) <= slack) {
+    return n;
+  }
+  return null;
+}
+
+function convert(raw, unit, slack) {
+  const page = JSON.parse(raw);
+  if (page.faces.length === 0) {
+    return { error: 'the page has no font face: every case uses Ahem' };
+  }
+  for (const [family, status] of page.faces) {
+    if (family !== 'Ahem' || status !== 'loaded') {
+      return { error: `font face ${family} is ${status}, not a loaded Ahem` };
+    }
+  }
+  if (page.scroll[0] !== 0 || page.scroll[1] !== 0) {
+    return { error: `the page is scrolled (${page.scroll})` };
+  }
+  const icb = page.icb.map((v) => whole(v, unit, 0));
+  if (icb.includes(null)) {
+    return { error: `the initial containing block ${page.icb} is not whole units` };
+  }
+  if (page.boxes.length === 0) {
+    return { error: 'no element has an id' };
+  }
+  const seen = new Set();
+  const boxes = [];
+  let residual = 0;
+  for (const [id, ...values] of page.boxes) {
+    if (seen.has(id)) {
+      return { error: `two elements have the id ${JSON.stringify(id)}` };
+    }
+    seen.add(id);
+    const n = values.map((v) => whole(v, unit, slack));
+    const bad = n.indexOf(null);
+    if (bad >= 0) {
+      return { error: `${id}: ${['x', 'y', 'width', 'height'][bad]} ${values[bad]} is not a whole number of 1/${unit} px` };
+    }
+    values.forEach((v, i) => { residual = Math.max(residual, Math.abs(v * unit - n[i])); });
+    boxes.push([id, ...n]);
+  }
+  // The largest distance of a reported value from the whole unit taken for it, in units: the evidence that the
+  // slack above was never close to being needed in full.
+  return { icb, boxes, residual: Number(residual.toPrecision(3)) };
+}
+
+// The driver's own check, which record.py runs in the image before it records: each way a page's report can be
+// unfit to record, planted, must be refused, and the control values must convert to the integers they are.
+function selftest() {
+  const page = (boxes, faces = [['Ahem', 'loaded']], scroll = [0, 0]) => JSON.stringify({ faces, scroll, icb: [1280, 800], boxes });
+  const box = (x) => [['a', x, 0, 1, 1]];
+  const cases = [
+    ['Firefox float32 noise is the whole unit', convert(page([['a', 0.6999969482421875, 0, 333.33331298828125, 10]]), 60, 1 / 8),
+      (r) => r.boxes && r.boxes[0][1] === 42 && r.boxes[0][3] === 20000],
+    ['Chromium 1/64 is exact', convert(page(box(0.6875)), 64, 0), (r) => r.boxes && r.boxes[0][1] === 44],
+    ['Firefox 3/8 unit off', convert(page(box(0.70625)), 60, 1 / 8), (r) => 'error' in r],
+    ['Chromium off the grid', convert(page(box(0.69)), 64, 0), (r) => 'error' in r],
+    ['a face not loaded', convert(page(box(0), [['Ahem', 'unloaded']]), 64, 0), (r) => 'error' in r],
+    ['another face', convert(page(box(0), [['Times', 'loaded']]), 64, 0), (r) => 'error' in r],
+    ['no face', convert(page(box(0), []), 64, 0), (r) => 'error' in r],
+    ['a scrolled page', convert(page(box(0), undefined, [0, 5]), 64, 0), (r) => 'error' in r],
+    ['an id twice', convert(page([['a', 0, 0, 1, 1], ['a', 0, 0, 1, 1]]), 64, 0), (r) => 'error' in r],
+    ['no element', convert(page([]), 64, 0), (r) => 'error' in r],
+    ['not a number', convert(page(box(NaN)), 64, 0), (r) => 'error' in r],
+  ];
+  const failed = cases.filter(([, result, good]) => !good(result)).map(([label, result]) => `${label}: ${JSON.stringify(result)}`);
+  if (failed.length) {
+    fail(`self-test:\n  ${failed.join('\n  ')}`);
+  }
+  process.stdout.write(`geometry-driver self-test: ${cases.length} checks\n`);
+}
+
+async function main() {
+  if (process.argv[2] === 'selftest') {
+    selftest();
+    return;
+  }
+  const engine = process.argv[2];
+  const cases = normalize(process.argv[3] || '');
+  const fonts = normalize(process.argv[4] || '');
+  if (!ENGINES[engine] || !process.argv[3] || !process.argv[4]) {
+    fail('usage: geometry_driver.mjs chromium|firefox CASES_DIR FONTS_DIR');
+  }
+  const unit = ENGINES[engine].unit;
+  const server = await serve(cases, fonts);
+  const port = server.address().port;
+  const session = new Session(engine);
+  await session.start();
+  process.stdout.write('#' + JSON.stringify({ engine, browser: session.browserVersion, unit }) + '\n');
+  const names = [];
+  const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
+  for await (const line of rl) {
+    if (line.length) {
+      const name = JSON.parse(line);
+      if (typeof name !== 'string' || !NAME.test(name)) {
+        fail(`not a case name: ${line}`);
+      }
+      names.push(name);
+    }
+  }
+  for (const name of names) {
+    let answer;
+    try {
+      // The viewport is part of every answer: set it again for each case rather than trust the session's.
+      await session.send('browsingContext.setViewport', { context: session.context, viewport: { width: VIEW_W, height: VIEW_H }, devicePixelRatio: 1 });
+      await session.send('browsingContext.navigate', { context: session.context, url: BLANK, wait: 'complete' });
+      await session.send('browsingContext.navigate', { context: session.context, url: `http://127.0.0.1:${port}/cases/${name}.html`, wait: 'complete' });
+      answer = Object.assign({ case: name }, convert(await session.call(MEASURE), unit, ENGINES[engine].slack));
+    } catch (e) {
+      answer = { case: name, error: String(e.message).slice(0, 300) };
+    }
+    process.stdout.write(JSON.stringify(answer) + '\n');
+  }
+  await session.stop();
+  server.close();
+}
+
+main().catch((e) => fail(e.stack || String(e)));

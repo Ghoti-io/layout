@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>block-height-auto-line</title>
+<meta name="spec" content="css2 §10.6.3">
+<meta name="assert" content="A block containing one line of text is as tall as the line box: under Ahem with line-height 1, the font size.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { font-size: 25px; }
+</style>
+<div id="a">XXX</div>

@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>margin-collapse-parent-first-child</title>
+<meta name="spec" content="css2 §8.3.1">
+<meta name="assert" content="The top margin of a box with no top border or padding adjoins its first in-flow child's top margin, and the two collapse.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#p { margin-top: 10px; } #k { height: 20px; margin-top: 25px; }
+</style>
+<div id="p"><div id="k">X</div></div>

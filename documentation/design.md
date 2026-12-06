@@ -353,3 +353,47 @@ The report of a refused property needs one more thing from markup: a way to
 ask whether a computed value is the property's initial value. Until markup
 has that, a style read through the adapter cannot say which unbuilt property
 it uses.
+
+## 11. The corpus
+
+Layout is scored on two populations: the web platform tests, and a corpus of
+its own in `tools/corpus/`. The authority is the specification text. The
+browsers are evidence, and where they disagree a written ruling decides.
+
+A case is one HTML file in `tools/corpus/cases/`. Each names the section it is
+written from (`<meta name="spec">`) and what it asserts (`<meta name="assert">`),
+and is laid out in Ahem, the web platform tests' font, pinned by SHA-256 in
+`tools/corpus/PINS`. Cases come from the specification's sections. They are not
+grown from layout's own fixes. Every element with an `id` is measured: its
+border box, as x, y, width and height.
+
+`record.py` measures every case in pinned Chromium and Firefox, in a container
+image with no network, with `geometry_driver.mjs`, in a 1280 by 800 viewport.
+Each browser's values are kept as integers of its own unit, 1/64 px for Chromium
+and 1/60 px for Firefox, and are never converted. Chromium's values are exact
+multiples of 1/64. Firefox reports its integers through float32 arithmetic, a
+few ulps off. The driver takes the integer when the value is within 1/8 of a
+unit of it and refuses the case otherwise. Each case records the largest
+distance it saw, and the first recording's largest is 0.0012 of a unit. The
+driver checks its own conversion on planted reports before every recording.
+A recording names the image, both browser versions, the fonts, the driver's
+SHA-256 and each case's SHA-256. Editing a case or the driver without
+recording again fails the check.
+
+Two values agree when they are the same length (`c × 60 = f × 64`). Where they
+do not, `rulings.tsv` says which value the text supports, or gives the length,
+with the section. A value with no ruling is undetermined, and its case stays out
+of the numerator. The numerator counts determined-correct cases, not cases
+identical to a browser. A case layout refuses, or does not answer, stays in the
+denominator. The first recording disagrees only on lengths that are not whole
+multiples of either unit. CSS Values 4 §5 leaves precision to the
+implementation, so those are ruled by rule 1 of §2, truncation to 1/64, which
+is Chromium's value.
+
+`make test` runs `corpus.py check`. It validates the recordings against the
+cases, the pins and the rulings. A self-test plants each defect the check
+refuses, and each scoring mistake, in a corpus of its own, and the gate fails
+unless every one is caught. Then it prints the score. Layout lays out no case
+yet. The program that writes layout's answers (`{case, boxes}` in 1/64 px, or
+`{case, refused}`) comes with the entry point, in block and inline layout, and
+until then every case is counted unanswered.

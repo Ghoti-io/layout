@@ -233,7 +233,7 @@ TESTFLAGS := `PKG_CONFIG_PATH=$(PKG_CONFIG_LOOKUP_PATH) pkg-config --libs --cfla
 #
 # coverage clears this: --coverage links the gcov runtime, whose mangle_path
 # check-symbols is right to reject in a shipping library.
-TEST_GATES ?= check-symbols check-aliasing check-stamps check-unit-ops check-percent examples check-fp-contract check-edges check-libm check-no-x87 check-gates check-ledger
+TEST_GATES ?= check-symbols check-aliasing check-stamps check-unit-ops check-percent examples check-fp-contract check-edges check-libm check-no-x87 check-gates check-ledger check-corpus
 
 VALGRIND_FLAGS := --leak-check=full --show-leak-kinds=definite,indirect,possible --track-origins=yes --error-exitcode=1
 
@@ -363,10 +363,13 @@ ledger: $(PIN_DUMP) ## Regenerate the property ledger from the installed markup 
 	python3 tools/ledger/gen-ledger.py --pin $(BUILD_DIR)/pin.tsv --rules tools/ledger/rules.tsv \
 		--implemented tools/ledger/implemented.tsv --inc src/core/property_ledger.inc --md documentation/property-ledger.md
 
+check-corpus: ## Check the recorded corpus, prove its checks fail on planted defects, and print the score
+	@python3 tools/corpus/corpus.py check
+
 check-ledger: $(PIN_DUMP) ## Fail if the property ledger misses a pin property or is out of date
 	@LD_LIBRARY_PATH="$(TEST_LD_PATH)" tools/ledger/check-ledger.sh $(PIN_DUMP)
 
-.PHONY: clean cloc docs docs-pdf examples coverage check-symbols check-stamps check-aliasing check-unit-ops check-percent check-fp-contract check-edges check-libm check-no-x87 check-gates check-ledger ledger
+.PHONY: clean cloc docs docs-pdf examples coverage check-symbols check-stamps check-aliasing check-unit-ops check-percent check-fp-contract check-edges check-libm check-no-x87 check-gates check-ledger check-corpus ledger
 .PHONY: libver-gen
 .PHONY: all install test test-quiet test-asan test-valgrind test-valgrind-quiet test-watch uninstall watch
 .PHONY: all-debug install-debug test-debug test-valgrind-debug test-watch-debug uninstall-debug watch-debug

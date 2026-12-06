@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>fractional-lengths</title>
+<meta name="spec" content="css2 §10.3.3; css-values-4 §6.1">
+<meta name="assert" content="Specified lengths that are not multiples of either engine's unit: how each engine rounds them is recorded, and a ruling decides any difference.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: 100.3px; margin-left: 0.7px; height: 10.1px; } #b { width: 33.3333px; height: 7.77px; margin-top: 0.45px; }
+</style>
+<div id="a">X</div><div id="b"></div>

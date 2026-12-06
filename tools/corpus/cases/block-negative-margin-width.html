@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>block-negative-margin-width</title>
+<meta name="spec" content="css2 §10.3.3">
+<meta name="assert" content="Negative horizontal margins with width auto widen the box beyond its containing block.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#c { width: 400px; margin-left: 100px; } #a { margin-left: -30px; margin-right: -50px; }
+</style>
+<div id="c"><div id="a">X</div></div>

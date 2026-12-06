@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>percent-width-and-padding</title>
+<meta name="spec" content="css2 §10.2, §8.4">
+<meta name="assert" content="A percentage width and percentage padding both refer to the containing block's width.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#c { width: 500px; } #a { width: 50%; padding: 10% 2%; }
+</style>
+<div id="c"><div id="a">X</div></div>
