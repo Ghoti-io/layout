@@ -13,7 +13,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | shorthand (expanded by markup) | 174 |
 | implemented | 0 |
 | unscheduled (`?`, needs a ruling) | 18 |
-| layout or inline, and reads a length | 125 |
+| layout or inline, and its grammar reaches a length or percentage | 125 |
 
 Until a property is implemented, a style that gives it a value other than its initial one is refused by
 name (`GLAY_ERR_UNSUPPORTED`).

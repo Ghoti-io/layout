@@ -82,7 +82,7 @@ typedef struct GLAY_PropertyEntry {
   const char * steps;              ///< The owning Build Order steps (`3,6`), `?` for none yet, `-` for no step.
   const char * alias_of;           ///< For an alias, its target; else NULL.
   bool implemented;                ///< Whether layout implements it; false means refused by name.
-  bool reads_length;               ///< Whether a value of it can be a length or a percentage.
+  bool reads_length;               ///< Whether its grammar reaches `<length>` or `<percentage>` anywhere, inside a function (a gradient) included.
   GLAY_SaturationClass saturation; ///< Set exactly when implemented.
   GLAY_RoundingClass rounding;     ///< Set exactly when implemented.
   const char * note;               ///< Why, where it is not obvious; NULL for none.

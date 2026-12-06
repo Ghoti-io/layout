@@ -76,8 +76,10 @@ def read_pin(path):
 
 
 def reads_length(name, props, types):
-    """Whether a value of the property can be a length or a percentage, by following its grammar's type and
-    property references (scoped types first) down to <length>, <percentage> or <length-percentage>."""
+    """Whether the property's grammar reaches <length>, <percentage> or <length-percentage> anywhere, inside a
+    function (a gradient's stop) included, following its type and property references (scoped types first).
+    So `opacity` (a percentage) and `mask-image` (an image function) count: the flag over-includes by design,
+    since a missed length is the costly mistake for the computed-length audit it feeds."""
     seen = set()
 
     def walk(grammar, scope):
@@ -244,7 +246,7 @@ def render_md(entries):
         "| shorthand (expanded by markup) | %d |" % count(lambda e: e["role"] == "shorthand"),
         "| implemented | %d |" % count(lambda e: e["implemented"]),
         "| unscheduled (`?`, needs a ruling) | %d |" % count(lambda e: e["steps"] == "?"),
-        "| layout or inline, and reads a length | %d |" % count(lambda e: e["role"] in ("layout", "inline") and e["length"]),
+        "| layout or inline, and its grammar reaches a length or percentage | %d |" % count(lambda e: e["role"] in ("layout", "inline") and e["length"]),
         "",
         "Until a property is implemented, a style that gives it a value other than its initial one is refused by",
         "name (`GLAY_ERR_UNSUPPORTED`).",
