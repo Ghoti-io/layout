@@ -16,9 +16,10 @@
 #           paint    no effect on geometry; layout-paint's;
 #           none     neither layout nor painting reads it; the note says whose it is.
 #   steps   for layout and inline, the Build Order steps that own it (comma-separated: 1b, 3, 4, 5, 6, 7),
-#           or `?` when no step owns it yet, which is an unscheduled row and needs a ruling;
+#           `?` when no step owns it yet, which is an unscheduled row and needs a ruling, or `out` when it is ruled
+#           out of scope and refused by name for good;
 #           `-` for paint and none.
-#   note    why, where it is not obvious. Required for none and for `?`.
+#   note    why, where it is not obvious. Required for none, `?` and `out`.
 
 # ---- module defaults ------------------------------------------------------------------------------------
 module	animation-triggers	none	-	animation; markup gives the computed style at a moment, and layout lays that out
@@ -49,7 +50,7 @@ module	css-gaps	paint	-	gap decorations; the gaps themselves are classified belo
 module	css-gcpm	layout	7	paged media
 module	css-gcpm-4	layout	7	paged media
 module	css-grid	layout	6
-module	css-grid-3	layout	?	grid lanes (masonry); not in Build Order step 6, which is flex, grid and subgrid
+module	css-grid-3	layout	out	grid lanes (masonry): neither pinned browser lays it out (WPT css/css-grid/grid-lanes, probed 2026-12-05); out of scope (Corey, 2026-12-05)
 module	css-image-animation	paint	-
 module	css-images	layout	3	replaced content
 module	css-images-4	layout	3	replaced content
@@ -64,7 +65,7 @@ module	css-multicol	layout	7
 module	css-nav	none	-	spatial navigation is the caller's
 module	css-overflow	layout	3
 module	css-overflow-4	layout	3	line clamping
-module	css-overflow-5	layout	?	scroll markers generate boxes (::scroll-marker-group); no step owns them
+module	css-overflow-5	layout	4	scroll markers generate boxes (::scroll-marker-group); Chromium 156 lays them out and Firefox 158 does not (WPT, probed 2026-12-05), so Chromium is the one oracle (Corey, 2026-12-05)
 module	css-overscroll	none	-	scrolling behavior is the caller's
 module	CSS	layout	4
 module	css-page	layout	7

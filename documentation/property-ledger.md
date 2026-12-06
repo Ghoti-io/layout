@@ -12,7 +12,8 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | none | 153 |
 | shorthand (expanded by markup) | 174 |
 | implemented | 0 |
-| unscheduled (`?`, needs a ruling) | 3 |
+| unscheduled (`?`, needs a ruling) | 0 |
+| out of scope (`out`, refused by name for good) | 1 |
 | layout or inline, and its grammar reaches a length or percentage | 125 |
 
 Until a property is implemented, a style that gives it a value other than its initial one is refused by
@@ -362,7 +363,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `fill-rule` | fill-stroke | paint | - |  |  |  |
 | `fill-size` | fill-stroke | paint | - |  | yes |  |
 | `filter` | filter-effects | layout | 4 | refused | yes | a containing block and a stacking context; drawing is layout-paint's |
-| `fit-tolerance` | css-grid-3 | layout | ? | unscheduled | yes | grid lanes (masonry); not in Build Order step 6, which is flex, grid and subgrid |
+| `fit-tolerance` | css-grid-3 | layout | out | out of scope | yes | grid lanes (masonry): neither pinned browser lays it out (WPT css/css-grid/grid-lanes, probed 2026-12-05); out of scope (Corey, 2026-12-05) |
 | `flex` | css-flexbox | shorthand | - |  | yes | expanded by markup; its longhands are classified |
 | `flex-basis` | css-flexbox | layout | 6 | refused | yes |  |
 | `flex-direction` | css-flexbox | layout | 6 | refused |  |  |
@@ -673,7 +674,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `scroll-margin-left` | css-scroll-snap | none | - |  | yes | snapping is the caller's scrolling |
 | `scroll-margin-right` | css-scroll-snap | none | - |  | yes | snapping is the caller's scrolling |
 | `scroll-margin-top` | css-scroll-snap | none | - |  | yes | snapping is the caller's scrolling |
-| `scroll-marker-group` | css-overflow-5 | layout | ? | unscheduled |  | scroll markers generate boxes (::scroll-marker-group); no step owns them |
+| `scroll-marker-group` | css-overflow-5 | layout | 4 | refused |  | scroll markers generate boxes (::scroll-marker-group); Chromium 156 lays them out and Firefox 158 does not (WPT, probed 2026-12-05), so Chromium is the one oracle (Corey, 2026-12-05) |
 | `scroll-padding` | css-scroll-snap | shorthand | - |  | yes | expanded by markup; its longhands are classified |
 | `scroll-padding-block` | css-scroll-snap | shorthand | - |  | yes | expanded by markup; its longhands are classified |
 | `scroll-padding-block-end` | css-scroll-snap | none | - |  | yes | snapping is the caller's scrolling |
@@ -688,7 +689,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `scroll-snap-align` | css-scroll-snap | none | - |  |  | snapping is the caller's scrolling, from fragment geometry |
 | `scroll-snap-stop` | css-scroll-snap | none | - |  |  | snapping is the caller's scrolling, from fragment geometry |
 | `scroll-snap-type` | css-scroll-snap | none | - |  |  | snapping is the caller's scrolling, from fragment geometry |
-| `scroll-target-group` | css-overflow-5 | layout | ? | unscheduled |  | scroll markers generate boxes (::scroll-marker-group); no step owns them |
+| `scroll-target-group` | css-overflow-5 | layout | 4 | refused |  | scroll markers generate boxes (::scroll-marker-group); Chromium 156 lays them out and Firefox 158 does not (WPT, probed 2026-12-05), so Chromium is the one oracle (Corey, 2026-12-05) |
 | `scroll-timeline` | scroll-animations | shorthand | - |  |  | expanded by markup; its longhands are classified |
 | `scroll-timeline-axis` | scroll-animations | none | - |  |  | animation; markup gives the computed style at a moment |
 | `scroll-timeline-name` | scroll-animations | none | - |  |  | animation; markup gives the computed style at a moment |

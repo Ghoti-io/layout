@@ -29,7 +29,8 @@
  * which decides it (::GLAY_PROPERTY_INLINE); drawing only, layout-paint's (::GLAY_PROPERTY_PAINT);
  * read by neither (::GLAY_PROPERTY_NONE, whose note says whose it is); or a shorthand markup expands
  * (::GLAY_PROPERTY_SHORTHAND). An alias carries its target's entry and names it. A layout or inline
- * entry names the Build Order steps that own it, or `?` when none does yet; until it is implemented, a
+ * entry names the Build Order steps that own it, `?` when none does yet, or `out` when it is ruled out of
+ * scope (refused by name for good); until it is implemented, a
  * value other than its initial one is refused by name. An implemented entry carries its saturation
  * and rounding classes (design.md §2).
  *
@@ -79,7 +80,7 @@ typedef struct GLAY_PropertyEntry {
   const char * name;               ///< The property, lower case.
   const char * module;             ///< The pin's module it is defined in (`css-box`).
   GLAY_PropertyRole role;          ///< What layout does with it.
-  const char * steps;              ///< The owning Build Order steps (`3,6`), `?` for none yet, `-` for no step.
+  const char * steps;              ///< The owning Build Order steps (`3,6`), `?` for none yet, `out` for ruled out of scope, `-` for no step.
   const char * alias_of;           ///< For an alias, its target; else NULL.
   bool implemented;                ///< Whether layout implements it; false means refused by name.
   bool reads_length;               ///< Whether its grammar reaches `<length>` or `<percentage>` anywhere, inside a function (a gradient) included.

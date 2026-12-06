@@ -117,13 +117,13 @@ def parse_steps(text, cls, where, note):
         if cls == "none" and not note:
             raise Refusal("%s: a none rule needs a note saying whose the property is" % where)
         return "-"
-    if text == "?":
+    if text in ("?", "out"):
         if not note:
-            raise Refusal("%s: an unscheduled rule (`?`) needs a note" % where)
-        return "?"
+            raise Refusal("%s: %s rule (`%s`) needs a note" % (where, "an unscheduled" if text == "?" else "an out-of-scope", text))
+        return text
     parts = text.split(",")
     if not text or any(p not in STEPS for p in parts) or len(set(parts)) != len(parts):
-        raise Refusal("%s: steps %r: want a comma-separated list of %s, or `?`" % (where, text, ", ".join(STEPS)))
+        raise Refusal("%s: steps %r: want a comma-separated list of %s, or `?` or `out`" % (where, text, ", ".join(STEPS)))
     return ",".join(sorted(parts, key=STEPS.index))
 
 
@@ -195,8 +195,8 @@ def build(pin_path, rules_path, impl_path):
         if name in implemented:
             if p["kind"] != "longhand" or e["role"] not in ("layout", "inline"):
                 raise Refusal("%s is listed as implemented but is a %s %s entry" % (name, e["role"], p["kind"]))
-            if e["steps"] == "?":
-                raise Refusal("%s is listed as implemented but is unscheduled" % name)
+            if e["steps"] in ("?", "out"):
+                raise Refusal("%s is listed as implemented but is %s" % (name, "unscheduled" if e["steps"] == "?" else "out of scope"))
             e["implemented"] = True
             e["saturation"], e["rounding"] = implemented[name]
         entries.append(e)
@@ -246,6 +246,7 @@ def render_md(entries):
         "| shorthand (expanded by markup) | %d |" % count(lambda e: e["role"] == "shorthand"),
         "| implemented | %d |" % count(lambda e: e["implemented"]),
         "| unscheduled (`?`, needs a ruling) | %d |" % count(lambda e: e["steps"] == "?"),
+        "| out of scope (`out`, refused by name for good) | %d |" % count(lambda e: e["steps"] == "out"),
         "| layout or inline, and its grammar reaches a length or percentage | %d |" % count(lambda e: e["role"] in ("layout", "inline") and e["length"]),
         "",
         "Until a property is implemented, a style that gives it a value other than its initial one is refused by",
@@ -256,7 +257,8 @@ def render_md(entries):
     ]
     for e in entries:
         state = "implemented (%s, %s)" % (e["saturation"], e["rounding"]) if e["implemented"] else (
-            "unscheduled" if e["steps"] == "?" else ("refused" if e["role"] in ("layout", "inline") else ""))
+            "unscheduled" if e["steps"] == "?" else "out of scope" if e["steps"] == "out" else (
+                "refused" if e["role"] in ("layout", "inline") else ""))
         note = e["note"] or ""
         if e["alias_of"]:
             note = ("alias of `%s`. " % e["alias_of"]) + note

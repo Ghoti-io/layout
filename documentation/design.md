@@ -201,7 +201,8 @@ and the entry says what layout does with it. A layout or inline entry names the
 Build Order steps that own it (block and inline 3, positioning 4, paint 5, flex
 and grid 6, floats, tables, multi-column and fragmentation 7, MathML 8, and
 layout-inline's own 1b). An entry no step owns is marked `?`, and a `?` needs a decision before
-any work starts. Until a property is implemented, a style that gives it a value
+any work starts. An entry ruled out of scope is marked `out`, with the reason, and is
+refused by name for good. Until a property is implemented, a style that gives it a value
 other than its initial one is refused by name. An implemented entry carries its
 saturation class and its rounding class (§2), and the generator refuses one that
 lacks either.

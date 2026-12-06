@@ -75,8 +75,9 @@ TEST(Ledger, EveryEntryKeepsTheLedgersInvariants) {
       case GLAY_PROPERTY_INLINE:
         EXPECT_STRNE(e->steps, "-") << e->name;
         EXPECT_NE(e->steps[0], '\0') << e->name;
-        if (strcmp(e->steps, "?") == 0) {
-          EXPECT_NE(e->note, nullptr) << e->name << ": an unscheduled entry says why";
+        if (strcmp(e->steps, "?") == 0 || strcmp(e->steps, "out") == 0) {
+          EXPECT_NE(e->note, nullptr) << e->name << ": an unscheduled or out-of-scope entry says why";
+          EXPECT_FALSE(e->implemented) << e->name;
         }
         break;
       case GLAY_PROPERTY_NONE:
@@ -119,6 +120,8 @@ TEST(Ledger, ClassifiesByTheMostSpecificRule) {
   EXPECT_EQ(Find("margin")->role, GLAY_PROPERTY_SHORTHAND);
   EXPECT_FALSE(Find("z-index")->reads_length);
   EXPECT_FALSE(Find("width")->implemented); // nothing is implemented before the first formatting context
+  EXPECT_STREQ(Find("fit-tolerance")->steps, "out");       // ruled out of scope 2026-12-05
+  EXPECT_STREQ(Find("scroll-marker-group")->steps, "4");
 }
 
 } // namespace
