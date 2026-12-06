@@ -29,11 +29,14 @@
 
 #include <ghoti.io/layout/allocator.h>
 #include <ghoti.io/layout/core.h>
+#include <ghoti.io/layout/deps.h>
 #include <ghoti.io/layout/driver.h>
 #include <ghoti.io/layout/error.h>
+#include <ghoti.io/layout/geometry.h>
 #include <ghoti.io/layout/limits.h>
 #include <ghoti.io/layout/libver.h>
 #include <ghoti.io/layout/macros.h>
+#include <ghoti.io/layout/space.h>
 #include <ghoti.io/layout/unit.h>
 
 #endif // GHOTI_IO_GLAY_GLAY_H
