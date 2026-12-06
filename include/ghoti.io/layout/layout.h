@@ -36,6 +36,7 @@
 #include <ghoti.io/layout/fragment.h>
 #include <ghoti.io/layout/geometry.h>
 #include <ghoti.io/layout/ledger.h>
+#include <ghoti.io/layout/length.h>
 #include <ghoti.io/layout/limits.h>
 #include <ghoti.io/layout/libver.h>
 #include <ghoti.io/layout/macros.h>

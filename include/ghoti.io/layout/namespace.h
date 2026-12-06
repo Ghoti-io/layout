@@ -158,6 +158,7 @@
 #define glay_layout_result_outputs GHOTIIO_LAYOUT(glay_layout_result_outputs)
 #define glay_layout_result_ref GHOTIIO_LAYOUT(glay_layout_result_ref)
 #define glay_layout_result_unref GHOTIIO_LAYOUT(glay_layout_result_unref)
+#define glay_length_resolve GHOTIIO_LAYOUT(glay_length_resolve)
 #define glay_limits_field_count GHOTIIO_LAYOUT(glay_limits_field_count)
 #define glay_limits_field_info GHOTIIO_LAYOUT(glay_limits_field_info)
 #define glay_limits_resolve GHOTIIO_LAYOUT(glay_limits_resolve)

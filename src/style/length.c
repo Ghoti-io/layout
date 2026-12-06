@@ -1,0 +1,118 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * @file
+ *
+ * A computed length-percentage to a length (length.h). Every percentage is resolved by
+ * `markup`; nothing here multiplies by one.
+ */
+
+#include <ghoti.io/layout/macros.h>
+
+#include <ghoti.io/layout/length.h>
+#include <ghoti.io/markup/css/css_computed.h>
+#include <ghoti.io/markup/css/css_math.h>
+
+#include <string.h>
+
+static GLAY_Result fail(GLAY_Error * error, GLAY_Result result, const char * message) {
+  if (error) {
+    error->result = result;
+    error->message = message;
+    error->field = NULL;
+  }
+  return result;
+}
+
+static GLAY_Result from_px(double px, GLAY_Unit * out, GLAY_LengthKind * kind, bool * clamped, GLAY_Error * error) {
+  GLAY_Unit u;
+  if (!glay_unit_from_px(px, &u, clamped)) {
+    return fail(error, GLAY_ERR_INTERNAL, "A computed length is NaN");
+  }
+  *out = u;
+  *kind = GLAY_LENGTH_RESOLVED;
+  return GLAY_OK;
+}
+
+static GLAY_Result resolve_math(const GMARK_CSS_Value * value, const GLAY_Unit * basis, GLAY_Unit * out,
+    GLAY_LengthKind * kind, bool * clamped, GLAY_Error * error) {
+  GMARK_CSS_Math_Env env;
+  double px = 0.0;
+  bool resolved = false;
+  GMARK_CSS_Status status;
+  memset(&env, 0, sizeof env);
+  if (basis) {
+    env.has_percent_basis = true;
+    env.percent_basis = glay_unit_to_px(*basis); // exact: a multiple of 1/64 is a double
+  }
+  status = gmark_css_math_resolve(value->math, &env, NULL, &px, &resolved);
+  if (status == GMARK_CSS_E_OOM) {
+    return fail(error, GLAY_ERR_OOM, "Out of memory resolving a calculation");
+  }
+  if (status != GMARK_CSS_OK) {
+    return fail(error, GLAY_ERR_INTERNAL, "markup refused to resolve a computed calculation");
+  }
+  if (!resolved) {
+    if (!basis && (value->flags & GMARK_CSS_VFLAG_MATH_PERCENT) != 0) {
+      *kind = GLAY_LENGTH_NEEDS_BASIS;
+      return GLAY_OK;
+    }
+    return fail(error, GLAY_ERR_INTERNAL, "A computed calculation holds a term only the cascade could resolve");
+  }
+  // Values 4, 10.12: a top-level calculation is range-checked where it is used (NaN is 0, an infinity the nearer bound).
+  px = gmark_css_math_clamp(px, value->range_lo, value->range_hi);
+  return from_px(px, out, kind, clamped, error);
+}
+
+GLAY_Result glay_length_resolve(const GMARK_CSS_Value * value, const GLAY_Unit * basis, GLAY_Unit * out,
+    GLAY_LengthKind * kind, bool * clamped, GLAY_Error * error) {
+  if (!value || !out || !kind) {
+    return fail(error, GLAY_ERR_INVALID, "glay_length_resolve needs a value, an output and a kind");
+  }
+  if (value->math) {
+    return resolve_math(value, basis, out, kind, clamped, error);
+  }
+  switch (value->kind) {
+  case GMARK_CSS_VAL_ZERO:
+    *out = glay_unit_zero();
+    *kind = GLAY_LENGTH_RESOLVED;
+    return GLAY_OK;
+  case GMARK_CSS_VAL_DIMENSION:
+    if (value->unit != GMARK_CSS_UNIT_PX) {
+      return fail(error, GLAY_ERR_INTERNAL, "A computed length is not in px");
+    }
+    return from_px(value->number, out, kind, clamped, error);
+  case GMARK_CSS_VAL_PERCENTAGE: {
+    double px;
+    if (!basis) {
+      *kind = GLAY_LENGTH_NEEDS_BASIS;
+      return GLAY_OK;
+    }
+    if (!gmark_css_percentage_resolve(value, glay_unit_to_px(*basis), &px)) {
+      return fail(error, GLAY_ERR_INTERNAL, "markup refused to resolve a computed percentage");
+    }
+    return from_px(px, out, kind, clamped, error);
+  }
+  default:
+    *kind = GLAY_LENGTH_NOT_LENGTH;
+    return GLAY_OK;
+  }
+}

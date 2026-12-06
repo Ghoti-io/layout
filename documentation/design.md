@@ -54,6 +54,24 @@ Rounding is a property of where a length comes from:
 3. **Arithmetic between lengths** (`mul_div`, percentages, distribution) uses a
    64-bit intermediate and names its rounding mode at each call.
 
+A computed `<length-percentage>` is read by `glay_length_resolve()` (`length.h`)
+and nowhere else. It arrives as a length in px, a zero, a percentage, or a
+calculation that kept its tree because it mixes the two (`calc(50% - 3px)`).
+The percentage is resolved by `markup`, through `gmark_css_percentage_resolve()`
+or `gmark_css_math_resolve()`. Both round the product once, and keep the
+remainder a folded calculation such as `calc(100% / 9)` left. The same product
+computed here as `p / 100 * basis` in a `double` can land a ulp low exactly where
+it matters. The value one half of a 2^-20 step below a 1/64 boundary must round up
+onto it, and a ulp low truncates a whole unit short; the tests build that tie and
+show the naive product missing it. `tools/check-percent.sh` fails on a division by
+100, a multiplication by 0.01, or a read of the folded remainder anywhere in the
+sources. A calculation is range-checked to its property's range where it is used
+(CSS Values 4 §10.12), so `calc(10px - 50%)` is 0 as a `width` and negative as a
+margin. A percentage with no basis is reported as needing one, and the property's
+own rule for an indefinite basis decides. A computed length in any unit other than
+px, or a calculation still holding a term only the cascade resolves, is an
+internal error: neither is a computed value.
+
 No libm call is made, and the library is built with `-ffp-contract=off`, so the
 conversions are the same on every target. `tools/check-unit-ops.sh` fails when a
 source file reaches inside a `GLAY_Unit`.
