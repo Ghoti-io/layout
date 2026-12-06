@@ -32,6 +32,7 @@
 #include <ghoti.io/layout/deps.h>
 #include <ghoti.io/layout/driver.h>
 #include <ghoti.io/layout/error.h>
+#include <ghoti.io/layout/fragment.h>
 #include <ghoti.io/layout/geometry.h>
 #include <ghoti.io/layout/limits.h>
 #include <ghoti.io/layout/libver.h>

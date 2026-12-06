@@ -173,7 +173,7 @@ typedef struct GLAY_ConstraintSpace {
   GLAY_Size fixed_inline;            ///< A used inline size the parent imposes (flex, grid, stretch), or indefinite for none.
   GLAY_Size fixed_block;             ///< A used block size the parent imposes, or indefinite for none.
   GLAY_LogicalOffset bfc_offset;     ///< Where the box's border-box start lies in its block formatting context.
-  const GLAY_ExclusionSpace * exclusions; ///< The floats in force (NULL: none), in that context's coordinates.
+  GLAY_ExclusionSpace * exclusions; ///< The floats in force (NULL: none), in that context's coordinates; borrowed (immutable, so not const: a result that keeps it takes a reference).
   GLAY_MarginStrut margin_strut;     ///< The margins collapsing into the box's block-start margin so far.
   GLAY_Fragmentainer fragmentainer;  ///< The fragmentation context.
   const GLAY_Environment * environment; ///< The caller's environment; NULL means none was given.

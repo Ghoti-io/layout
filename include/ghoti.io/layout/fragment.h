@@ -1,0 +1,236 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * @file fragment.h
+ *
+ * What a layout returns (AL-4, AL-7, AL-10): the fragment, its break token, and the
+ * propagated outputs, gathered in a layout result that also carries the dependency report
+ * and the space it was made for, so it can be cached and reused on its own.
+ *
+ * Fragments, break tokens and results are **immutable once made and reference-counted**,
+ * with atomic counts, so a sealed tree is shared across threads with no lock and a
+ * relayout shares every unchanged subtree. Dropping the last reference to a tree frees it
+ * without recursion, so a tree as deep as the depth limit allows is freed on any C stack.
+ *
+ * Offsets are logical, in the parent fragment's writing mode; a fragment's size is in its
+ * own (glay_fragment_size_in() reads it in another); physical rectangles are derived at the
+ * edge (geometry.h).
+ */
+
+#ifndef GHOTI_IO_GLAY_FRAGMENT_H
+#define GHOTI_IO_GLAY_FRAGMENT_H
+
+#include <ghoti.io/layout/allocator.h>
+#include <ghoti.io/layout/core.h>
+#include <ghoti.io/layout/deps.h>
+#include <ghoti.io/layout/error.h>
+#include <ghoti.io/layout/geometry.h>
+#include <ghoti.io/layout/macros.h>
+#include <ghoti.io/layout/space.h>
+#include <ghoti.io/layout/unit.h>
+
+#include <stdbool.h>
+#include <stddef.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/** @brief A box of the box tree (box.h). */
+typedef struct GLAY_Box GLAY_Box;
+
+/* ---- break token ---- */
+
+/** @brief Where a layout that did not finish stopped (AL-10): immutable, reference-counted. */
+typedef struct GLAY_BreakToken GLAY_BreakToken;
+
+/**
+ * @brief Make a break token for `box`.
+ *
+ * @param consumed_block_size The block size laid out before the break, over every fragment so far.
+ * @param data The mode's own resume state (for inline content, the byte and line count), copied;
+ *   NULL when `data_size` is 0.
+ * @param children The break tokens of the children that broke, in order; each gains a reference.
+ * @return ::GLAY_OK, ::GLAY_ERR_INVALID (no box or `out`, NULL data or children with a size, a
+ *   NULL child, a negative consumed size), or ::GLAY_ERR_OOM.
+ */
+GLAY_API GLAY_Result glay_break_token_create(const GLAY_Allocator * allocator, const GLAY_Box * box,
+    GLAY_Unit consumed_block_size, const void * data, size_t data_size, GLAY_BreakToken * const * children,
+    size_t child_count, GLAY_BreakToken ** out, GLAY_Error * error);
+GLAY_API GLAY_BreakToken * glay_break_token_ref(GLAY_BreakToken * token);
+GLAY_API void glay_break_token_unref(GLAY_BreakToken * token);
+GLAY_API const GLAY_Box * glay_break_token_box(const GLAY_BreakToken * token);
+GLAY_API GLAY_Unit glay_break_token_consumed_block_size(const GLAY_BreakToken * token);
+/** @brief The mode's resume state; `*size` receives its length. */
+GLAY_API const void * glay_break_token_data(const GLAY_BreakToken * token, size_t * size);
+GLAY_API size_t glay_break_token_child_count(const GLAY_BreakToken * token);
+GLAY_API const GLAY_BreakToken * glay_break_token_child(const GLAY_BreakToken * token, size_t index);
+
+/* ---- fragment ---- */
+
+/** @brief A box's laid-out piece: immutable, reference-counted. */
+typedef struct GLAY_Fragment GLAY_Fragment;
+
+/** @brief A box's first and last baselines, each present or not, as block offsets in the fragment. */
+typedef struct GLAY_Baselines {
+  bool has_first;
+  bool has_last;
+  GLAY_Unit first;
+  GLAY_Unit last;
+} GLAY_Baselines;
+
+/** @brief A fragment being made; glay_fragment_builder_finish() seals it. */
+typedef struct GLAY_FragmentBuilder GLAY_FragmentBuilder;
+
+/**
+ * @brief Start a fragment of `box` (NULL for an anonymous fragment such as a line box), laid out in `flow`.
+ *
+ * @return ::GLAY_OK, ::GLAY_ERR_INVALID (no `out`, or a flow outside markup's enumerations), or ::GLAY_ERR_OOM.
+ */
+GLAY_API GLAY_Result glay_fragment_builder_create(const GLAY_Allocator * allocator, const GLAY_Box * box,
+    const GMARK_CSS_Flow * flow, GLAY_FragmentBuilder ** out, GLAY_Error * error);
+
+/** @brief The fragment's size, in its own writing mode. A negative size is ::GLAY_ERR_INVALID. */
+GLAY_API GLAY_Result glay_fragment_builder_set_size(GLAY_FragmentBuilder * builder, GLAY_LogicalSize size,
+    GLAY_Error * error);
+
+/** @brief Add a child at `offset` (in this fragment's writing mode); the child gains a reference. */
+GLAY_API GLAY_Result glay_fragment_builder_add_child(GLAY_FragmentBuilder * builder, GLAY_Fragment * child,
+    GLAY_LogicalOffset offset, GLAY_Error * error);
+
+GLAY_API void glay_fragment_builder_set_baselines(GLAY_FragmentBuilder * builder, GLAY_Baselines baselines);
+
+/** @brief The scrollable overflow rectangle, in this fragment's coordinates. A negative size is ::GLAY_ERR_INVALID. */
+GLAY_API GLAY_Result glay_fragment_builder_set_overflow(GLAY_FragmentBuilder * builder, GLAY_LogicalRect overflow,
+    GLAY_Error * error);
+
+/** @brief Set when a length in this fragment saturated (AL-6). A child's flag is not copied up; read each. */
+GLAY_API void glay_fragment_builder_set_clamped(GLAY_FragmentBuilder * builder, bool clamped);
+
+/** @brief The break token, when the box did not finish; it gains a reference. NULL clears it. */
+GLAY_API void glay_fragment_builder_set_break_token(GLAY_FragmentBuilder * builder, GLAY_BreakToken * token);
+
+/**
+ * @brief Seal the fragment: `*out` receives it with one reference, and the builder is freed whatever happens.
+ *
+ * The overflow defaults to the fragment's own rectangle when none was set.
+ * @return ::GLAY_OK, ::GLAY_ERR_INVALID (no builder or `out`), or ::GLAY_ERR_OOM.
+ */
+GLAY_API GLAY_Result glay_fragment_builder_finish(GLAY_FragmentBuilder * builder, GLAY_Fragment ** out,
+    GLAY_Error * error);
+
+/** @brief Drop a builder without sealing it, releasing every reference it took. NULL is accepted. */
+GLAY_API void glay_fragment_builder_discard(GLAY_FragmentBuilder * builder);
+
+GLAY_API GLAY_Fragment * glay_fragment_ref(GLAY_Fragment * fragment);
+/** @brief Drop a reference; the last frees the fragment and every subtree it alone held, without recursion. */
+GLAY_API void glay_fragment_unref(GLAY_Fragment * fragment);
+GLAY_API const GLAY_Box * glay_fragment_box(const GLAY_Fragment * fragment);
+GLAY_API const GMARK_CSS_Flow * glay_fragment_flow(const GLAY_Fragment * fragment);
+GLAY_API GLAY_LogicalSize glay_fragment_size(const GLAY_Fragment * fragment);
+/** @brief The size in the axes of `flow`: the inline and block sizes swap when the two flows are orthogonal. */
+GLAY_API GLAY_LogicalSize glay_fragment_size_in(const GLAY_Fragment * fragment, const GMARK_CSS_Flow * flow);
+GLAY_API size_t glay_fragment_child_count(const GLAY_Fragment * fragment);
+GLAY_API const GLAY_Fragment * glay_fragment_child(const GLAY_Fragment * fragment, size_t index);
+/** @brief The child's offset in this fragment's writing mode; a zero offset past the end. */
+GLAY_API GLAY_LogicalOffset glay_fragment_child_offset(const GLAY_Fragment * fragment, size_t index);
+GLAY_API GLAY_Baselines glay_fragment_baselines(const GLAY_Fragment * fragment);
+GLAY_API GLAY_LogicalRect glay_fragment_overflow(const GLAY_Fragment * fragment);
+GLAY_API bool glay_fragment_clamped(const GLAY_Fragment * fragment);
+GLAY_API const GLAY_BreakToken * glay_fragment_break_token(const GLAY_Fragment * fragment);
+
+/* ---- results ---- */
+
+/** @brief An out-of-flow box whose containing block lies outside the subtree, and where it would have been. */
+typedef struct GLAY_OutOfFlow {
+  const GLAY_Box * box;
+  GLAY_LogicalOffset static_position; ///< In the returning fragment's writing mode and coordinates.
+} GLAY_OutOfFlow;
+
+/** @brief The propagated outputs of a layout besides its fragment (AL-4). Zeroed: none. */
+typedef struct GLAY_LayoutOutputs {
+  const GLAY_OutOfFlow * out_of_flow;  ///< Copied.
+  size_t out_of_flow_count;
+  GLAY_ExclusionSpace * exclusions;    ///< The floats that extend past the box's end (NULL: none); gains a reference.
+  GLAY_MarginStrut end_margin_strut;   ///< The margins collapsing through the box's block-end edge.
+  bool collapsed_through;              ///< Whether the box's own block-start and block-end margins collapsed together.
+} GLAY_LayoutOutputs;
+
+/** @brief A layout's whole answer: fragment, outputs, dependency report and the space it was made for. */
+typedef struct GLAY_LayoutResult GLAY_LayoutResult;
+
+/**
+ * @brief Make a layout result.
+ *
+ * `key` is copied (its exclusion space gains a reference and its environment is copied), so the
+ * result can be compared against a later space on its own (glay_layout_result_admits()).
+ * @return ::GLAY_OK, ::GLAY_ERR_INVALID (no fragment, key or `out`; a key glay_space_check() refuses;
+ *   NULL out-of-flow entries with a count, or one with no box), ::GLAY_ERR_INTERNAL (a report
+ *   glay_deps_check() refuses against `key`: the mode under-reported), or ::GLAY_ERR_OOM.
+ */
+GLAY_API GLAY_Result glay_layout_result_create(const GLAY_Allocator * allocator, GLAY_Fragment * fragment,
+    const GLAY_LayoutOutputs * outputs, const GLAY_Dependencies * deps, const GLAY_ConstraintSpace * key,
+    GLAY_LayoutResult ** out, GLAY_Error * error);
+GLAY_API GLAY_LayoutResult * glay_layout_result_ref(GLAY_LayoutResult * result);
+GLAY_API void glay_layout_result_unref(GLAY_LayoutResult * result);
+GLAY_API const GLAY_Fragment * glay_layout_result_fragment(const GLAY_LayoutResult * result);
+/** @brief The outputs; the out-of-flow list and exclusion space belong to the result. */
+GLAY_API const GLAY_LayoutOutputs * glay_layout_result_outputs(const GLAY_LayoutResult * result);
+GLAY_API const GLAY_Dependencies * glay_layout_result_deps(const GLAY_LayoutResult * result);
+GLAY_API const GLAY_ConstraintSpace * glay_layout_result_key(const GLAY_LayoutResult * result);
+/** @brief Whether this result is the answer for `space` too (glay_deps_admits() against its key). */
+GLAY_API bool glay_layout_result_admits(const GLAY_LayoutResult * result, const GLAY_ConstraintSpace * space);
+
+/** @brief A measure's answer (AL-8): the min-content and max-content contributions. */
+typedef struct GLAY_MeasureResult GLAY_MeasureResult;
+
+/**
+ * @brief Make a measure result. This contract requires `max_content` at least
+ * `min_content` (a mode orders them before it answers), so crossed values are ::GLAY_ERR_INVALID, as
+ * are negative sizes; the report and key are checked as for glay_layout_result_create().
+ */
+GLAY_API GLAY_Result glay_measure_result_create(const GLAY_Allocator * allocator, GLAY_Unit min_content,
+    GLAY_Unit max_content, bool clamped, const GLAY_Dependencies * deps, const GLAY_ConstraintSpace * key,
+    GLAY_MeasureResult ** out, GLAY_Error * error);
+GLAY_API GLAY_MeasureResult * glay_measure_result_ref(GLAY_MeasureResult * result);
+GLAY_API void glay_measure_result_unref(GLAY_MeasureResult * result);
+GLAY_API GLAY_Unit glay_measure_result_min_content(const GLAY_MeasureResult * result);
+GLAY_API GLAY_Unit glay_measure_result_max_content(const GLAY_MeasureResult * result);
+GLAY_API bool glay_measure_result_clamped(const GLAY_MeasureResult * result);
+GLAY_API const GLAY_Dependencies * glay_measure_result_deps(const GLAY_MeasureResult * result);
+GLAY_API const GLAY_ConstraintSpace * glay_measure_result_key(const GLAY_MeasureResult * result);
+GLAY_API bool glay_measure_result_admits(const GLAY_MeasureResult * result, const GLAY_ConstraintSpace * space);
+
+/**
+ * @brief The fit-content size, as the pinned CSS Sizing 4 defines it:
+ * `min(max-content, max(min-content, stretch-fit))`.
+ *
+ * `available` is the stretch-fit size: a definite size, a min-content constraint (zero, so the
+ * answer is min-content), or a max-content constraint or indefinite space (infinite, so the answer
+ * is max-content).
+ */
+GLAY_API GLAY_Unit glay_fit_content(GLAY_Unit min_content, GLAY_Unit max_content, GLAY_Size available);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif // GHOTI_IO_GLAY_FRAGMENT_H
