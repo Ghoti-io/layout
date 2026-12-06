@@ -601,7 +601,7 @@ TEST(BoxTree, RefusesWhatTheRulesForbidAndHoldsItsLimit) {
     EXPECT_EQ(glay_box_tree_append(t, nullptr, &nomode, &b, &e), GLAY_ERR_INVALID);
     EXPECT_STREQ(e.field, "mode");
     GLAY_BoxInit badpseudo = ok;
-    badpseudo.pseudo = (GLAY_Pseudo)5;
+    badpseudo.pseudo = (GLAY_Pseudo)(GLAY_PSEUDO_FIRST_LINE + 1);
     EXPECT_EQ(glay_box_tree_append(t, nullptr, &badpseudo, &b, &e), GLAY_ERR_INVALID);
     EXPECT_STREQ(e.field, "pseudo");
     GLAY_BoxInit anon_with_node = ok;
@@ -623,8 +623,15 @@ TEST(BoxTree, RefusesWhatTheRulesForbidAndHoldsItsLimit) {
     GLAY_Box * foreign = nullptr;
     ASSERT_EQ(glay_box_tree_append(other, nullptr, &ok, &foreign, nullptr), GLAY_OK);
     EXPECT_EQ(glay_box_tree_append(t, foreign, &ok, &b, &e), GLAY_ERR_INVALID);
-    ASSERT_EQ(glay_box_tree_append(t, root, &ok, &b, nullptr), GLAY_OK);
-    ASSERT_EQ(glay_box_tree_append(t, root, &ok, &b, nullptr), GLAY_OK);
+    // The last two kinds of the enumeration are inside the bound: the bound moved with the enumeration.
+    GLAY_BoxInit first_letter = ok;
+    first_letter.pseudo = GLAY_PSEUDO_FIRST_LETTER;
+    ASSERT_EQ(glay_box_tree_append(t, root, &first_letter, &b, nullptr), GLAY_OK);
+    EXPECT_EQ(glay_box_pseudo(b), GLAY_PSEUDO_FIRST_LETTER);
+    GLAY_BoxInit first_line = ok;
+    first_line.pseudo = GLAY_PSEUDO_FIRST_LINE;
+    ASSERT_EQ(glay_box_tree_append(t, root, &first_line, &b, nullptr), GLAY_OK);
+    EXPECT_EQ(glay_box_pseudo(b), GLAY_PSEUDO_FIRST_LINE);
     EXPECT_EQ(glay_box_tree_append(t, root, &ok, &b, &e), GLAY_ERR_LIMIT);
     EXPECT_STREQ(e.field, "max_boxes");
     EXPECT_EQ(glay_box_tree_count(t), 3u);

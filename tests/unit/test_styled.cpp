@@ -1,0 +1,350 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ */
+
+// The styled tree's table checks and the change contract (styled.h, design.md §10).
+
+#include <gtest/gtest.h>
+
+#include <ghoti.io/layout/layout.h>
+
+#include <cmath>
+#include <cstddef>
+#include <cstring>
+#include <limits>
+#include <string>
+
+namespace {
+
+// A two-node tree: an element with one text child.
+struct Fake {
+  int element = 0;
+  int text = 0;
+  int stranger = 0; // a node the tree says is neither kind
+};
+
+GLAY_Node f_root(void * user) {
+  return &static_cast<Fake *>(user)->element;
+}
+GLAY_Node f_parent(void * user, GLAY_Node node) {
+  Fake * f = static_cast<Fake *>(user);
+  return node == &f->text ? &f->element : nullptr;
+}
+GLAY_Node f_first_child(void * user, GLAY_Node node) {
+  Fake * f = static_cast<Fake *>(user);
+  return node == &f->element ? &f->text : nullptr;
+}
+GLAY_Node f_next_sibling(void *, GLAY_Node) {
+  return nullptr;
+}
+GLAY_NodeKind f_kind(void * user, GLAY_Node node) {
+  Fake * f = static_cast<Fake *>(user);
+  if (node == &f->element) return GLAY_NODE_ELEMENT;
+  if (node == &f->text) return GLAY_NODE_TEXT;
+  return static_cast<GLAY_NodeKind>(0);
+}
+GLAY_Result f_style(void *, GLAY_Node, GLAY_Pseudo, GMARK_CSS_Computed_Style ** out, uint64_t * version, GLAY_Error *) {
+  *out = nullptr;
+  *version = 0;
+  return GLAY_OK;
+}
+GLAY_Result f_text(void *, GLAY_Node, const char ** utf8, size_t * length, uint64_t * version, GLAY_Error *) {
+  *utf8 = "";
+  *length = 0;
+  *version = 0;
+  return GLAY_OK;
+}
+GLAY_Result f_replaced(void *, GLAY_Node, bool * is_replaced, GLAY_Replaced *, GLAY_Error *) {
+  *is_replaced = false;
+  return GLAY_OK;
+}
+
+GLAY_StyledTree full(Fake * f) {
+  GLAY_StyledTree t;
+  std::memset(&t, 0, sizeof t);
+  t.size = sizeof t;
+  t.user = f;
+  t.root = f_root;
+  t.parent = f_parent;
+  t.first_child = f_first_child;
+  t.next_sibling = f_next_sibling;
+  t.kind = f_kind;
+  t.style = f_style;
+  t.text = f_text;
+  t.replaced = f_replaced;
+  return t;
+}
+
+void clear(GLAY_StyledTree & t, GLAY_StyledCallback cb) {
+  switch (cb) {
+  case GLAY_STYLED_CB_ROOT: t.root = nullptr; break;
+  case GLAY_STYLED_CB_PARENT: t.parent = nullptr; break;
+  case GLAY_STYLED_CB_FIRST_CHILD: t.first_child = nullptr; break;
+  case GLAY_STYLED_CB_NEXT_SIBLING: t.next_sibling = nullptr; break;
+  case GLAY_STYLED_CB_KIND: t.kind = nullptr; break;
+  case GLAY_STYLED_CB_STYLE: t.style = nullptr; break;
+  case GLAY_STYLED_CB_TEXT: t.text = nullptr; break;
+  case GLAY_STYLED_CB_REPLACED: t.replaced = nullptr; break;
+  case GLAY_STYLED_CB_COUNT: break;
+  }
+}
+
+// The size of a table that ends just before `cb`'s field, as a caller built against an older header would pass.
+size_t size_before(GLAY_StyledCallback cb) {
+  switch (cb) {
+  case GLAY_STYLED_CB_ROOT: return offsetof(GLAY_StyledTree, root);
+  case GLAY_STYLED_CB_PARENT: return offsetof(GLAY_StyledTree, parent);
+  case GLAY_STYLED_CB_FIRST_CHILD: return offsetof(GLAY_StyledTree, first_child);
+  case GLAY_STYLED_CB_NEXT_SIBLING: return offsetof(GLAY_StyledTree, next_sibling);
+  case GLAY_STYLED_CB_KIND: return offsetof(GLAY_StyledTree, kind);
+  case GLAY_STYLED_CB_STYLE: return offsetof(GLAY_StyledTree, style);
+  case GLAY_STYLED_CB_TEXT: return offsetof(GLAY_StyledTree, text);
+  case GLAY_STYLED_CB_REPLACED: return offsetof(GLAY_StyledTree, replaced);
+  case GLAY_STYLED_CB_COUNT: break;
+  }
+  return 0;
+}
+
+GLAY_Replaced replaced_ok() {
+  GLAY_Replaced r;
+  std::memset(&r, 0, sizeof r);
+  r.size = sizeof r;
+  bool c = false;
+  r.has_natural_width = true;
+  r.natural_width = glay_unit_from_raw(64 * 300, &c);
+  r.has_natural_height = true;
+  r.natural_height = glay_unit_from_raw(64 * 150, &c);
+  r.has_natural_ratio = true;
+  r.ratio_width = 2.0;
+  r.ratio_height = 1.0;
+  return r;
+}
+
+} // namespace
+
+TEST(StyledTree, CallbackNames) {
+  const char * want[] = {"root", "parent", "first_child", "next_sibling", "kind", "style", "text", "replaced"};
+  ASSERT_EQ(sizeof want / sizeof want[0], static_cast<size_t>(GLAY_STYLED_CB_COUNT));
+  for (int i = 0; i < GLAY_STYLED_CB_COUNT; ++i) {
+    EXPECT_STREQ(glay_styled_callback_name(static_cast<GLAY_StyledCallback>(i)), want[i]);
+  }
+  EXPECT_STREQ(glay_styled_callback_name(GLAY_STYLED_CB_COUNT), "unknown");
+  EXPECT_STREQ(glay_styled_callback_name(static_cast<GLAY_StyledCallback>(-1)), "unknown");
+}
+
+TEST(StyledTree, HasReadsNoFieldBeyondTheSize) {
+  Fake f;
+  GLAY_StyledTree t = full(&f);
+  for (int i = 0; i < GLAY_STYLED_CB_COUNT; ++i) {
+    GLAY_StyledCallback cb = static_cast<GLAY_StyledCallback>(i);
+    EXPECT_TRUE(glay_styled_tree_has(&t, cb)) << glay_styled_callback_name(cb);
+    // Set, but outside the size the caller gave: the same as absent.
+    GLAY_StyledTree older = t;
+    older.size = size_before(cb);
+    EXPECT_FALSE(glay_styled_tree_has(&older, cb)) << glay_styled_callback_name(cb);
+    // Inside the size, but NULL.
+    GLAY_StyledTree cleared = t;
+    clear(cleared, cb);
+    EXPECT_FALSE(glay_styled_tree_has(&cleared, cb)) << glay_styled_callback_name(cb);
+  }
+  EXPECT_FALSE(glay_styled_tree_has(nullptr, GLAY_STYLED_CB_ROOT));
+  EXPECT_FALSE(glay_styled_tree_has(&t, GLAY_STYLED_CB_COUNT));
+  EXPECT_FALSE(glay_styled_tree_has(&t, static_cast<GLAY_StyledCallback>(-1)));
+}
+
+TEST(StyledTree, CheckNamesEachMissingCallback) {
+  Fake f;
+  GLAY_StyledTree t = full(&f);
+  GLAY_Error e{};
+  EXPECT_EQ(glay_styled_tree_check(&t, &e), GLAY_OK);
+  for (int i = 0; i < GLAY_STYLED_CB_COUNT; ++i) {
+    GLAY_StyledCallback cb = static_cast<GLAY_StyledCallback>(i);
+    GLAY_StyledTree missing = t;
+    clear(missing, cb);
+    e = GLAY_Error{};
+    GLAY_Result got = glay_styled_tree_check(&missing, &e);
+    if (cb == GLAY_STYLED_CB_REPLACED) {
+      EXPECT_EQ(got, GLAY_OK) << "replaced is optional";
+      continue;
+    }
+    EXPECT_EQ(got, GLAY_ERR_UNSUPPORTED) << glay_styled_callback_name(cb);
+    EXPECT_EQ(e.result, GLAY_ERR_UNSUPPORTED);
+    ASSERT_NE(e.field, nullptr);
+    EXPECT_STREQ(e.field, glay_styled_callback_name(cb));
+  }
+}
+
+TEST(StyledTree, CheckTakesAnOlderTableWithoutReplaced) {
+  Fake f;
+  GLAY_StyledTree t = full(&f);
+  t.size = size_before(GLAY_STYLED_CB_REPLACED);
+  EXPECT_EQ(glay_styled_tree_check(&t, nullptr), GLAY_OK);
+  // One that ends before `text` is missing a callback a layout needs.
+  t.size = size_before(GLAY_STYLED_CB_TEXT);
+  GLAY_Error e{};
+  EXPECT_EQ(glay_styled_tree_check(&t, &e), GLAY_ERR_UNSUPPORTED);
+  EXPECT_STREQ(e.field, "text");
+}
+
+TEST(StyledTree, CheckRefusesNoTableAndATooSmallSize) {
+  GLAY_Error e{};
+  EXPECT_EQ(glay_styled_tree_check(nullptr, &e), GLAY_ERR_INVALID);
+  EXPECT_NE(e.message, nullptr);
+  Fake f;
+  GLAY_StyledTree t = full(&f);
+  t.size = offsetof(GLAY_StyledTree, user);
+  e = GLAY_Error{};
+  EXPECT_EQ(glay_styled_tree_check(&t, &e), GLAY_ERR_INVALID);
+  EXPECT_STREQ(e.field, "size");
+  t.size = 0;
+  EXPECT_EQ(glay_styled_tree_check(&t, &e), GLAY_ERR_INVALID);
+}
+
+TEST(Replaced, AcceptsWhatContentCanMeasure) {
+  GLAY_Replaced r = replaced_ok();
+  EXPECT_EQ(glay_replaced_check(&r, nullptr), GLAY_OK);
+  // Nothing at all: content with no natural dimensions is allowed (the fallback is layout's).
+  GLAY_Replaced none;
+  std::memset(&none, 0, sizeof none);
+  none.size = sizeof none;
+  EXPECT_EQ(glay_replaced_check(&none, nullptr), GLAY_OK);
+  // A ratio alone (an SVG image with a viewBox and no size), and zero sizes.
+  GLAY_Replaced ratio_only = none;
+  ratio_only.has_natural_ratio = true;
+  ratio_only.ratio_width = 16;
+  ratio_only.ratio_height = 9;
+  EXPECT_EQ(glay_replaced_check(&ratio_only, nullptr), GLAY_OK);
+  GLAY_Replaced zero = r;
+  zero.natural_width = glay_unit_zero();
+  zero.natural_height = glay_unit_zero();
+  EXPECT_EQ(glay_replaced_check(&zero, nullptr), GLAY_OK);
+  // An absent field is not read, whatever it holds.
+  GLAY_Replaced unread = none;
+  bool c = false;
+  unread.natural_width = glay_unit_from_raw(-1, &c);
+  unread.natural_height = glay_unit_from_raw(-1, &c);
+  unread.ratio_width = std::nan("");
+  unread.ratio_height = -1;
+  EXPECT_EQ(glay_replaced_check(&unread, nullptr), GLAY_OK);
+}
+
+TEST(Replaced, RefusesEachBadFieldByName) {
+  GLAY_Error e{};
+  EXPECT_EQ(glay_replaced_check(nullptr, &e), GLAY_ERR_INVALID);
+  bool c = false;
+  struct Case {
+    const char * field;
+    void (*spoil)(GLAY_Replaced &);
+  };
+  static const Case cases[] = {
+      {"size", [](GLAY_Replaced & r) { r.size = offsetof(GLAY_Replaced, version); }},
+      {"natural_width", [](GLAY_Replaced & r) { bool k = false; r.natural_width = glay_unit_from_raw(-1, &k); }},
+      {"natural_height", [](GLAY_Replaced & r) { bool k = false; r.natural_height = glay_unit_from_raw(-64, &k); }},
+      {"ratio_width", [](GLAY_Replaced & r) { r.ratio_width = 0.0; }},
+      {"ratio_width", [](GLAY_Replaced & r) { r.ratio_width = -2.0; }},
+      {"ratio_width", [](GLAY_Replaced & r) { r.ratio_width = std::nan(""); }},
+      {"ratio_width", [](GLAY_Replaced & r) { r.ratio_width = std::numeric_limits<double>::infinity(); }},
+      {"ratio_height", [](GLAY_Replaced & r) { r.ratio_height = 0.0; }},
+      {"ratio_height", [](GLAY_Replaced & r) { r.ratio_height = -0.0; }},
+      {"ratio_height", [](GLAY_Replaced & r) { r.ratio_height = std::nan(""); }},
+      {"ratio_height", [](GLAY_Replaced & r) { r.ratio_height = std::numeric_limits<double>::infinity(); }},
+  };
+  (void)c;
+  for (const Case & k : cases) {
+    GLAY_Replaced r = replaced_ok();
+    k.spoil(r);
+    e = GLAY_Error{};
+    EXPECT_EQ(glay_replaced_check(&r, &e), GLAY_ERR_INVALID) << k.field;
+    ASSERT_NE(e.field, nullptr) << k.field;
+    EXPECT_STREQ(e.field, k.field);
+  }
+}
+
+TEST(Change, EnvironmentStandsAloneWithNoNode) {
+  Fake f;
+  GLAY_StyledTree t = full(&f);
+  GLAY_Change env{nullptr, GLAY_CHANGE_ENVIRONMENT};
+  EXPECT_EQ(glay_change_check(&t, &env, nullptr), GLAY_OK);
+  // The tree is not consulted for an environment change, so none is needed.
+  EXPECT_EQ(glay_change_check(nullptr, &env, nullptr), GLAY_OK);
+  GLAY_Error e{};
+  GLAY_Change with_node{&f.element, GLAY_CHANGE_ENVIRONMENT};
+  EXPECT_EQ(glay_change_check(&t, &with_node, &e), GLAY_ERR_INVALID);
+  EXPECT_STREQ(e.field, "node");
+  GLAY_Change mixed{nullptr, GLAY_CHANGE_ENVIRONMENT | GLAY_CHANGE_STYLE};
+  e = GLAY_Error{};
+  EXPECT_EQ(glay_change_check(&t, &mixed, &e), GLAY_ERR_INVALID);
+  EXPECT_STREQ(e.field, "reasons");
+}
+
+TEST(Change, ReasonsAreDefinedBits) {
+  Fake f;
+  GLAY_StyledTree t = full(&f);
+  GLAY_Error e{};
+  EXPECT_EQ(glay_change_check(&t, nullptr, &e), GLAY_ERR_INVALID);
+  GLAY_Change none{&f.element, 0};
+  e = GLAY_Error{};
+  EXPECT_EQ(glay_change_check(&t, &none, &e), GLAY_ERR_INVALID);
+  EXPECT_STREQ(e.field, "reasons");
+  for (uint32_t bit = GLAY_CHANGE_ALL + 1; bit != 0; bit <<= 1) {
+    if ((bit & GLAY_CHANGE_ALL) != 0) continue;
+    GLAY_Change undefined{&f.element, GLAY_CHANGE_STYLE | bit};
+    e = GLAY_Error{};
+    EXPECT_EQ(glay_change_check(&t, &undefined, &e), GLAY_ERR_INVALID) << bit;
+    EXPECT_STREQ(e.field, "reasons");
+  }
+}
+
+TEST(Change, EachReasonNamesANodeOfItsKind) {
+  Fake f;
+  GLAY_StyledTree t = full(&f);
+  const uint32_t element_reasons[] = {GLAY_CHANGE_STYLE, GLAY_CHANGE_CHILDREN, GLAY_CHANGE_REPLACED, GLAY_CHANGE_CONTAINER_SIZE,
+      GLAY_CHANGE_STYLE | GLAY_CHANGE_CHILDREN | GLAY_CHANGE_REPLACED | GLAY_CHANGE_CONTAINER_SIZE};
+  GLAY_Error e{};
+  for (uint32_t r : element_reasons) {
+    GLAY_Change on_element{&f.element, r};
+    EXPECT_EQ(glay_change_check(&t, &on_element, nullptr), GLAY_OK) << r;
+    GLAY_Change on_text{&f.text, r};
+    e = GLAY_Error{};
+    EXPECT_EQ(glay_change_check(&t, &on_text, &e), GLAY_ERR_INVALID) << r;
+    EXPECT_STREQ(e.field, "reasons");
+    GLAY_Change no_node{nullptr, r};
+    e = GLAY_Error{};
+    EXPECT_EQ(glay_change_check(&t, &no_node, &e), GLAY_ERR_INVALID) << r;
+    EXPECT_STREQ(e.field, "node");
+  }
+  GLAY_Change text{&f.text, GLAY_CHANGE_TEXT};
+  EXPECT_EQ(glay_change_check(&t, &text, nullptr), GLAY_OK);
+  GLAY_Change text_on_element{&f.element, GLAY_CHANGE_TEXT};
+  e = GLAY_Error{};
+  EXPECT_EQ(glay_change_check(&t, &text_on_element, &e), GLAY_ERR_INVALID);
+  EXPECT_STREQ(e.field, "reasons");
+  GLAY_Change text_and_style_on_element{&f.element, GLAY_CHANGE_TEXT | GLAY_CHANGE_STYLE};
+  e = GLAY_Error{};
+  EXPECT_EQ(glay_change_check(&t, &text_and_style_on_element, &e), GLAY_ERR_INVALID);
+  GLAY_Change stranger{&f.stranger, GLAY_CHANGE_STYLE};
+  e = GLAY_Error{};
+  EXPECT_EQ(glay_change_check(&t, &stranger, &e), GLAY_ERR_INVALID);
+  EXPECT_STREQ(e.field, "node");
+}
+
+TEST(Change, ANodeChangeNeedsATreeThatCanSayItsKind) {
+  Fake f;
+  GLAY_StyledTree t = full(&f);
+  GLAY_Change style{&f.element, GLAY_CHANGE_STYLE};
+  GLAY_Error e{};
+  EXPECT_EQ(glay_change_check(nullptr, &style, &e), GLAY_ERR_INVALID);
+  t.kind = nullptr;
+  e = GLAY_Error{};
+  EXPECT_EQ(glay_change_check(&t, &style, &e), GLAY_ERR_UNSUPPORTED);
+  EXPECT_STREQ(e.field, "kind");
+}
+
+int main(int argc, char ** argv) {
+  ::testing::InitGoogleTest(&argc, argv);
+  return RUN_ALL_TESTS();
+}

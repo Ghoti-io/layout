@@ -1,0 +1,184 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * @file
+ *
+ * The styled tree's table checks and the change contract (styled.h).
+ */
+
+#include <ghoti.io/layout/macros.h>
+
+#include <ghoti.io/layout/styled.h>
+
+#include <math.h>
+#include <stddef.h>
+
+static GLAY_Result fail(GLAY_Error * error, GLAY_Result result, const char * message, const char * field) {
+  if (error) {
+    error->result = result;
+    error->message = message;
+    error->field = field;
+  }
+  return result;
+}
+
+static const char * const callback_names[GLAY_STYLED_CB_COUNT] = {
+    "root", "parent", "first_child", "next_sibling", "kind", "style", "text", "replaced",
+};
+
+// The end of each callback's field: a table whose size reaches it has the field.
+static size_t callback_end(GLAY_StyledCallback callback) {
+  switch (callback) {
+  case GLAY_STYLED_CB_ROOT: return offsetof(GLAY_StyledTree, root) + sizeof(((GLAY_StyledTree *)0)->root);
+  case GLAY_STYLED_CB_PARENT: return offsetof(GLAY_StyledTree, parent) + sizeof(((GLAY_StyledTree *)0)->parent);
+  case GLAY_STYLED_CB_FIRST_CHILD: return offsetof(GLAY_StyledTree, first_child) + sizeof(((GLAY_StyledTree *)0)->first_child);
+  case GLAY_STYLED_CB_NEXT_SIBLING: return offsetof(GLAY_StyledTree, next_sibling) + sizeof(((GLAY_StyledTree *)0)->next_sibling);
+  case GLAY_STYLED_CB_KIND: return offsetof(GLAY_StyledTree, kind) + sizeof(((GLAY_StyledTree *)0)->kind);
+  case GLAY_STYLED_CB_STYLE: return offsetof(GLAY_StyledTree, style) + sizeof(((GLAY_StyledTree *)0)->style);
+  case GLAY_STYLED_CB_TEXT: return offsetof(GLAY_StyledTree, text) + sizeof(((GLAY_StyledTree *)0)->text);
+  case GLAY_STYLED_CB_REPLACED: return offsetof(GLAY_StyledTree, replaced) + sizeof(((GLAY_StyledTree *)0)->replaced);
+  case GLAY_STYLED_CB_COUNT: break;
+  }
+  return 0;
+}
+
+static bool callback_present(const GLAY_StyledTree * tree, GLAY_StyledCallback callback) {
+  switch (callback) {
+  case GLAY_STYLED_CB_ROOT: return tree->root != NULL;
+  case GLAY_STYLED_CB_PARENT: return tree->parent != NULL;
+  case GLAY_STYLED_CB_FIRST_CHILD: return tree->first_child != NULL;
+  case GLAY_STYLED_CB_NEXT_SIBLING: return tree->next_sibling != NULL;
+  case GLAY_STYLED_CB_KIND: return tree->kind != NULL;
+  case GLAY_STYLED_CB_STYLE: return tree->style != NULL;
+  case GLAY_STYLED_CB_TEXT: return tree->text != NULL;
+  case GLAY_STYLED_CB_REPLACED: return tree->replaced != NULL;
+  case GLAY_STYLED_CB_COUNT: break;
+  }
+  return false;
+}
+
+const char * glay_styled_callback_name(GLAY_StyledCallback callback) {
+  if ((int)callback < 0 || (int)callback >= (int)GLAY_STYLED_CB_COUNT) {
+    return "unknown";
+  }
+  return callback_names[callback];
+}
+
+bool glay_styled_tree_has(const GLAY_StyledTree * tree, GLAY_StyledCallback callback) {
+  if (!tree || (int)callback < 0 || (int)callback >= (int)GLAY_STYLED_CB_COUNT) {
+    return false;
+  }
+  // A field beyond the caller's size is not read: the caller's struct may end before it.
+  if (tree->size < callback_end(callback)) {
+    return false;
+  }
+  return callback_present(tree, callback);
+}
+
+GLAY_Result glay_styled_tree_check(const GLAY_StyledTree * tree, GLAY_Error * error) {
+  if (!tree) {
+    return fail(error, GLAY_ERR_INVALID, "No styled tree was given", NULL);
+  }
+  if (tree->size < offsetof(GLAY_StyledTree, user) + sizeof tree->user) {
+    return fail(error, GLAY_ERR_INVALID, "The styled tree's size does not reach its user pointer", "size");
+  }
+  for (int i = 0; i < (int)GLAY_STYLED_CB_COUNT; ++i) {
+    GLAY_StyledCallback cb = (GLAY_StyledCallback)i;
+    if (cb == GLAY_STYLED_CB_REPLACED) {
+      continue; // optional: without it no element is replaced
+    }
+    if (!glay_styled_tree_has(tree, cb)) {
+      return fail(error, GLAY_ERR_UNSUPPORTED, "The styled tree lacks a callback a layout needs", callback_names[i]);
+    }
+  }
+  return GLAY_OK;
+}
+
+// GLAY_Replaced as first published ends after `version`.
+#define REPLACED_SIZE_V1 (offsetof(GLAY_Replaced, version) + sizeof(uint64_t))
+
+static bool ratio_side_ok(double v) {
+  return isfinite(v) && v > 0.0;
+}
+
+GLAY_Result glay_replaced_check(const GLAY_Replaced * replaced, GLAY_Error * error) {
+  if (!replaced) {
+    return fail(error, GLAY_ERR_INVALID, "No replaced measurement was given", NULL);
+  }
+  if (replaced->size < REPLACED_SIZE_V1) {
+    return fail(error, GLAY_ERR_INVALID, "The replaced measurement's size is below the struct's", "size");
+  }
+  if (replaced->has_natural_width && glay_unit_cmp(replaced->natural_width, glay_unit_zero()) < 0) {
+    return fail(error, GLAY_ERR_INVALID, "A natural width is negative", "natural_width");
+  }
+  if (replaced->has_natural_height && glay_unit_cmp(replaced->natural_height, glay_unit_zero()) < 0) {
+    return fail(error, GLAY_ERR_INVALID, "A natural height is negative", "natural_height");
+  }
+  if (replaced->has_natural_ratio) {
+    if (!ratio_side_ok(replaced->ratio_width)) {
+      return fail(error, GLAY_ERR_INVALID, "A natural ratio's width is not finite and above 0", "ratio_width");
+    }
+    if (!ratio_side_ok(replaced->ratio_height)) {
+      return fail(error, GLAY_ERR_INVALID, "A natural ratio's height is not finite and above 0", "ratio_height");
+    }
+  }
+  return GLAY_OK;
+}
+
+GLAY_Result glay_change_check(const GLAY_StyledTree * tree, const GLAY_Change * change, GLAY_Error * error) {
+  if (!change) {
+    return fail(error, GLAY_ERR_INVALID, "No change was given", NULL);
+  }
+  uint32_t r = change->reasons;
+  if (r == 0) {
+    return fail(error, GLAY_ERR_INVALID, "A change has no reason", "reasons");
+  }
+  if ((r & ~(uint32_t)GLAY_CHANGE_ALL) != 0) {
+    return fail(error, GLAY_ERR_INVALID, "A change has a reason bit that is not defined", "reasons");
+  }
+  if ((r & GLAY_CHANGE_ENVIRONMENT) != 0) {
+    if (r != GLAY_CHANGE_ENVIRONMENT) {
+      return fail(error, GLAY_ERR_INVALID, "An environment change stands alone, with no other reason", "reasons");
+    }
+    if (change->node) {
+      return fail(error, GLAY_ERR_INVALID, "An environment change names no node", "node");
+    }
+    return GLAY_OK;
+  }
+  if (!change->node) {
+    return fail(error, GLAY_ERR_INVALID, "A change other than the environment names its node", "node");
+  }
+  GLAY_Result checked = glay_styled_tree_check(tree, error);
+  if (checked != GLAY_OK) {
+    return checked;
+  }
+  GLAY_NodeKind kind = tree->kind(tree->user, change->node);
+  if (kind != GLAY_NODE_ELEMENT && kind != GLAY_NODE_TEXT) {
+    return fail(error, GLAY_ERR_INVALID, "The tree says the changed node is neither an element nor text", "node");
+  }
+  if (kind == GLAY_NODE_TEXT && r != GLAY_CHANGE_TEXT) {
+    return fail(error, GLAY_ERR_INVALID, "A text node changes only by its text", "reasons");
+  }
+  if (kind == GLAY_NODE_ELEMENT && (r & GLAY_CHANGE_TEXT) != 0) {
+    return fail(error, GLAY_ERR_INVALID, "A text change names a text node, not an element", "reasons");
+  }
+  return GLAY_OK;
+}

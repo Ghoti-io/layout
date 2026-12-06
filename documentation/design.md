@@ -26,8 +26,9 @@ The build allows exactly the libraries it declares (`DEPS`, checked by
 
 What is built: the length unit (§2), the constraint space and the dependency
 report (§3, §4), fragments, break tokens and results (§5), the box tree (§6),
-the modes and the explicit stack that runs them (§7), the limits (§8), and the
-ledgers of what is built and what is refused (§9). **No
+the modes and the explicit stack that runs them (§7), the limits (§8), the
+ledgers of what is built and what is refused (§9), and the styled-tree
+interface with its change contract (§10). **No
 formatting context is built yet.** Block and inline layout come first, then
 positioning, then flex and grid, then floats, tables, multi-column and
 fragmentation. A feature that is not built is refused by name
@@ -151,8 +152,8 @@ stack, with no allocation.
 ## 6. The box tree
 
 Each box (`box.h`) is made from a styled-tree node, from a pseudo-element of one
-(`::before`, `::after`, `::marker`, `::backdrop`, which have no node of their
-own), or anonymously by the box-generation rules. Each names its **mode** and
+(`::before`, `::after`, `::marker`, `::backdrop`, `::first-letter`,
+`::first-line`, which have no node of their own), or anonymously by the box-generation rules. Each names its **mode** and
 carries a style version and a content version, which are part of the cache key.
 Boxes are carved from chunks the tree owns, so a box never moves and the tree is
 freed without recursion. The number of boxes is a limit (§8). Generating boxes
@@ -288,3 +289,42 @@ by hand, in the same way.
 | Ruby | 1b | layout-inline's |
 | Vertical rhythm, line grids, text inside a shape, round displays | 7 | no pinned browser lays these out: built from the spec text with written cases |
 | MathML Core layout | 8 | its own mode |
+
+## 10. The styled tree
+
+A layout reads the caller's tree only through `GLAY_StyledTree` (`styled.h`), a
+table of callbacks whose first field is its own size, as markup's element
+interface is. A table from an older header is shorter, and a callback beyond
+its size counts as absent. A callback a layout needs and the table lacks is
+refused by name, never worked around. `replaced` is the one optional callback:
+without it, no element is replaced content.
+
+The tree is the **flat tree**, of elements and text only. A shadow host's
+children are its shadow tree, and a slot's children are the nodes assigned to
+it. Comments and processing instructions are not nodes here. `display:
+contents` and `display: none` belong to the style, not the tree. Every style
+is markup's computed style (§1). The `style` callback hands layout a retained
+reference, which layout releases. Its version changes exactly when the value
+does, which is what makes it part of the cache key (§4). A pseudo-element's
+style is asked of its originating element. A replaced element reports its
+natural width, height and ratio, each of which may be absent (CSS Images 3).
+`glay_replaced_check()` holds them to their ranges. A replaced element with
+none of them is laid out by the pinned fallback and reported.
+
+**Change notification is part of the interface.** The caller names the node
+and the reasons: style, text, child list, replaced content, a size given from
+outside, or the environment (viewport, scrollbar thickness, scroll offsets).
+An attribute or state change arrives only as the style or structure change it
+causes. `glay_change_check()` is the contract. A reason that is not defined is
+refused, as is an environment change that names a node or carries another
+reason. Every other reason must name a node of its kind: text for a text
+change, an element for the rest. The call that takes changes belongs to the
+layout context and its result cache, which come with block and inline layout.
+
+The adapter for markup's tree is part of this library. It sits on markup's
+CSSOM document, which collects the sheets and caches each element's computed
+style. It is built when markup publishes an accessor for that cached style.
+The report of a refused property needs one more thing from markup: a way to
+ask whether a computed value is the property's initial value. Until markup
+has that, a style read through the adapter cannot say which unbuilt property
+it uses.
