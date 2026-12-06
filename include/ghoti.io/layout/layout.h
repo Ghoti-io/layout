@@ -40,6 +40,7 @@
 #include <ghoti.io/layout/limits.h>
 #include <ghoti.io/layout/libver.h>
 #include <ghoti.io/layout/macros.h>
+#include <ghoti.io/layout/markup_tree.h>
 #include <ghoti.io/layout/run.h>
 #include <ghoti.io/layout/space.h>
 #include <ghoti.io/layout/styled.h>

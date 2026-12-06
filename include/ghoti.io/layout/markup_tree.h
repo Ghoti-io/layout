@@ -1,0 +1,117 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * @file markup_tree.h
+ *
+ * The styled tree of a Markup document (design.md §10): a ::GLAY_StyledTree over markup's own tree, whose styles
+ * are the ones markup's CSSOM document has computed and cached.
+ *
+ * The caller makes the CSSOM document with markup's element interface over the same Markup document
+ * (gmark_css_markup_interface()), so that an element handle is the tree's node, and keeps its sheets current
+ * (a markup binding and its sync). The adapter reads; it changes neither the tree nor the document.
+ *
+ * - **The tree.** A Markup tree has no shadow trees, so its flat tree is the tree itself. Elements, text and
+ *   CDATA sections are nodes; comments, processing instructions and doctypes are not. A `template`'s content is
+ *   not a child of its element. An unresolved XML entity reference is a text node whose text is refused by
+ *   name (::GLAY_ERR_UNSUPPORTED, field `entity-reference`): its replacement text is not in the tree, and layout
+ *   never guesses it.
+ * - **Styles** come from gmark_cssom_document_computed_style(), retained, with the version of
+ *   gmark_cssom_document_computed_style_version(), which moves exactly when the style's value does. An element
+ *   markup reports as not rendered (the document's `element_state`) has no style, and asking for one is
+ *   ::GLAY_ERR_INVALID: such an element is not laid out.
+ * - **Text versions** are the Markup document's generation: they move whenever the text does, and also on any
+ *   other change to the document.
+ * - **Replaced content** is the caller's (`replaced` in the options), because only the caller has decoded the
+ *   image or made the widget. Without it, the table has no `replaced` callback.
+ *
+ * When markup fails a call, the layout error says which kind of failure it was, and
+ * ::glay_markup_tree_last_status() keeps markup's own status.
+ */
+
+#ifndef GHOTI_IO_GLAY_MARKUP_TREE_H
+#define GHOTI_IO_GLAY_MARKUP_TREE_H
+
+#include <ghoti.io/layout/allocator.h>
+#include <ghoti.io/layout/core.h>
+#include <ghoti.io/layout/error.h>
+#include <ghoti.io/layout/macros.h>
+#include <ghoti.io/layout/styled.h>
+#include <ghoti.io/markup/css/css_cssom_core.h>
+#include <ghoti.io/markup/tree/tree_document.h>
+
+#include <stdbool.h>
+#include <stddef.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/** @brief The adapter (the struct is private). Single threaded, like the documents it reads. */
+typedef struct GLAY_MarkupTree GLAY_MarkupTree;
+
+/** @brief The caller's measurement of a replaced element: the same contract as ::GLAY_StyledTree's `replaced`. */
+typedef GLAY_Result (*GLAY_MarkupReplacedFn)(void * user, const GMARK_Tree_Node * element, bool * is_replaced,
+    GLAY_Replaced * out, GLAY_Error * error);
+
+/** @brief What an adapter is made with. Start from glay_markup_tree_options_default(). */
+typedef struct GLAY_MarkupTreeOptions {
+  size_t size;                         ///< `sizeof` this struct as the caller's header has it. Required, and first so that the struct can grow.
+  GMARK_CSSOM_Document * document;     ///< The CSSOM document whose computed styles are read. Required; it outlives the adapter.
+  const GMARK_Tree_Document * tree;    ///< The Markup document it styles. Required; it outlives the adapter.
+  const GMARK_Tree_Node * root;        ///< The element whose subtree is laid out, as the root. NULL: the document element.
+  GLAY_MarkupReplacedFn replaced;      ///< Measures replaced content. NULL: no element is replaced, and the table has no `replaced`.
+  void * replaced_user;                ///< Passed to `replaced`.
+  const GLAY_Allocator * allocator;    ///< NULL: the default.
+} GLAY_MarkupTreeOptions;
+
+/** @brief The defaults: `size` set, everything else NULL. */
+GLAY_API GLAY_MarkupTreeOptions glay_markup_tree_options_default(void);
+
+/**
+ * @brief Make an adapter.
+ *
+ * @return ::GLAY_OK; ::GLAY_ERR_INVALID naming the field (no options or `out`, a size too small, no document or
+ *   tree, a root that is not an element of the tree); ::GLAY_ERR_OOM.
+ */
+GLAY_API GLAY_Result glay_markup_tree_create(const GLAY_MarkupTreeOptions * options, GLAY_MarkupTree ** out,
+    GLAY_Error * error);
+
+/** @brief Free an adapter. NULL is accepted. */
+GLAY_API void glay_markup_tree_destroy(GLAY_MarkupTree * adapter);
+
+/** @brief The styled tree the adapter answers, valid for its life; it passes glay_styled_tree_check(). NULL for NULL. */
+GLAY_API const GLAY_StyledTree * glay_markup_tree_interface(const GLAY_MarkupTree * adapter);
+
+/** @brief markup's status from the last of the adapter's calls that markup failed; ::GMARK_CSS_OK if none has. */
+GLAY_API GMARK_CSS_Status glay_markup_tree_last_status(const GLAY_MarkupTree * adapter);
+
+/**
+ * @brief The layout result for a markup status, for any styled tree whose styles come from markup: ::GMARK_CSS_OK is
+ * ::GLAY_OK; invalid, out of memory and unsupported are themselves; every limit of markup's is ::GLAY_ERR_LIMIT;
+ * anything else (a defect of markup's, or a status no read of a style returns) is ::GLAY_ERR_INTERNAL.
+ */
+GLAY_API GLAY_Result glay_result_from_markup_status(GMARK_CSS_Status status);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif // GHOTI_IO_GLAY_MARKUP_TREE_H

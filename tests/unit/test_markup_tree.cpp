@@ -1,0 +1,489 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ */
+
+// The styled tree of a Markup document (markup_tree.h, design.md §10): the tree as markup holds it, styles from the CSSOM
+// document's cache with their versions, text, replaced content, and every refusal by name.
+
+#include <gtest/gtest.h>
+
+#include <ghoti.io/layout/layout.h>
+#include <ghoti.io/markup/css.h>
+#include <ghoti.io/markup/html.h>
+#include <ghoti.io/markup/tree.h>
+
+#include <cctype>
+#include <cstring>
+#include <functional>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace {
+
+const GMARK_CSS_Registry * registry() {
+  static GMARK_CSS_Registry * r = [] {
+    GMARK_CSS_Registry * out = nullptr;
+    EXPECT_EQ(gmark_css_registry_new(nullptr, &out), GMARK_CSS_OK);
+    return out;
+  }();
+  return r;
+}
+
+const char * kPage =
+    "<!DOCTYPE html><html><head><style>"
+    "#a{width:120px} #a::before{content:'b';width:7px} #a.wide{width:300px} #b{margin-left:5px} p{width:50%}"
+    "</style></head><body><!--c--><div id=a>x<?pi?>y<span id=b>z</span></div><p id=t>t</p></body></html>";
+
+// A Markup page, its CSSOM document with markup's element interface over it, the binding that keeps its sheets, and the adapter.
+struct Page {
+  GMARK_Tree_Document * markup = nullptr;
+  GMARK_CSS_Markup_Adapter * css = nullptr;
+  GMARK_CSS_Selector_Match_Options mo{};
+  GMARK_CSSOM_Document * doc = nullptr;
+  GMARK_CSSOM_Markup_Binding * binding = nullptr;
+  GLAY_MarkupTree * adapter = nullptr;
+  std::set<const void *> unrendered;
+
+  static uint32_t element_state(void * user, const void * element) {
+    const Page * p = static_cast<const Page *>(user);
+    return p->unrendered.count(element) ? 0u : GMARK_CSSOM_ELEMENT_STATE_ALL;
+  }
+
+  explicit Page(const std::string & html = kPage, const std::function<void(GLAY_MarkupTreeOptions &)> & tweak = nullptr,
+      bool element_interface = true) {
+    GMARK_HTML_Result hr;
+    std::memset(&hr, 0, sizeof hr);
+    EXPECT_EQ(gmark_html_parse(html.data(), html.size(), nullptr, &markup, &hr), GMARK_HTML_OK);
+    gmark_html_result_free(&hr);
+    EXPECT_EQ(gmark_css_markup_adapter_new(markup, nullptr, &css), GMARK_CSS_OK);
+    mo = gmark_css_markup_match_options(css);
+    GMARK_CSSOM_Config c = gmark_cssom_config_default();
+    c.registry = registry();
+    if (element_interface) {
+      c.element_interface = gmark_css_markup_interface(css);
+    }
+    c.match_options = &mo;
+    c.tree_version = &gmark_cssom_markup_tree_version;
+    c.tree_version_user = markup;
+    c.element_state = &Page::element_state;
+    c.element_state_user = this;
+    EXPECT_EQ(gmark_cssom_document_new(&c, &doc), GMARK_CSS_OK);
+    GMARK_CSSOM_Markup_Options bo = gmark_cssom_markup_options_default();
+    EXPECT_EQ(gmark_cssom_markup_binding_new(doc, gmark_cssom_document_scope(doc), markup, &bo, &binding), GMARK_CSS_OK);
+    sync();
+    GLAY_MarkupTreeOptions o = glay_markup_tree_options_default();
+    o.document = doc;
+    o.tree = markup;
+    if (tweak) {
+      tweak(o);
+    }
+    EXPECT_EQ(glay_markup_tree_create(&o, &adapter, nullptr), GLAY_OK);
+  }
+  Page(const Page &) = delete;
+  Page & operator=(const Page &) = delete;
+  ~Page() {
+    glay_markup_tree_destroy(adapter);
+    gmark_cssom_markup_binding_free(binding);
+    gmark_cssom_document_release(doc);
+    gmark_css_markup_adapter_free(css);
+    gmark_tree_document_free(markup);
+  }
+  void sync() {
+    EXPECT_EQ(gmark_cssom_markup_sync(binding, nullptr), GMARK_CSS_OK);
+  }
+  GMARK_Tree_Node * el(const char * selector) const {
+    GMARK_Tree_Node * n = nullptr;
+    EXPECT_EQ(gmark_tree_query_selector(gmark_tree_document_root(markup), selector, std::strlen(selector), nullptr, &n, nullptr), GMARK_TREE_OK);
+    EXPECT_NE(n, nullptr) << selector;
+    return n;
+  }
+  const GLAY_StyledTree * t() const {
+    return glay_markup_tree_interface(adapter);
+  }
+};
+
+// One node of a pre-order walk through the interface: its depth, and the element's name or the text.
+std::string describe(const GLAY_StyledTree * t, GLAY_Node n) {
+  if (t->kind(t->user, n) == GLAY_NODE_ELEMENT) {
+    const char * name = gmark_tree_element_local_name(static_cast<const GMARK_Tree_Node *>(n));
+    return std::string("<") + (name ? name : "?") + ">";
+  }
+  const char * s = nullptr;
+  size_t len = 0;
+  uint64_t v = 0;
+  EXPECT_EQ(t->text(t->user, n, &s, &len, &v, nullptr), GLAY_OK);
+  return std::string("'") + std::string(s, len) + "'";
+}
+
+// Walk with the interface only, checking that every node's parent is the one the walk came from.
+std::vector<std::string> walk(const GLAY_StyledTree * t) {
+  std::vector<std::string> out;
+  struct Item {
+    GLAY_Node node;
+    GLAY_Node parent;
+    int depth;
+  };
+  std::vector<Item> stack;
+  GLAY_Node r = t->root(t->user);
+  if (r) stack.push_back({r, nullptr, 0});
+  while (!stack.empty()) {
+    Item it = stack.back();
+    stack.pop_back();
+    EXPECT_EQ(t->parent(t->user, it.node), it.parent) << describe(t, it.node);
+    out.push_back(std::string(static_cast<size_t>(it.depth), ' ') + describe(t, it.node));
+    std::vector<GLAY_Node> kids;
+    for (GLAY_Node c = t->first_child(t->user, it.node); c; c = t->next_sibling(t->user, c)) kids.push_back(c);
+    for (auto k = kids.rbegin(); k != kids.rend(); ++k) stack.push_back({*k, it.node, it.depth + 1});
+  }
+  return out;
+}
+
+GLAY_Unit width_of(const Page & p, GLAY_Node n, GLAY_Pseudo pseudo, const char * property = "width", double basis = -1) {
+  const GLAY_StyledTree * t = p.t();
+  GMARK_CSS_Computed_Style * s = nullptr;
+  uint64_t v = 0;
+  EXPECT_EQ(t->style(t->user, n, pseudo, &s, &v, nullptr), GLAY_OK);
+  EXPECT_NE(s, nullptr);
+  GLAY_Unit out = glay_unit_zero();
+  if (!s) return out;
+  const GMARK_CSS_Value * val = gmark_css_computed_root(s, gmark_css_registry_find_property(registry(), property, std::strlen(property)));
+  EXPECT_NE(val, nullptr);
+  GLAY_LengthKind kind = GLAY_LENGTH_NOT_LENGTH;
+  bool c = false;
+  GLAY_Unit b = glay_unit_zero();
+  if (basis >= 0) {
+    EXPECT_TRUE(glay_unit_from_px(basis, &b, &c));
+  }
+  EXPECT_EQ(glay_length_resolve(val, basis >= 0 ? &b : nullptr, &out, &kind, &c, nullptr), GLAY_OK);
+  EXPECT_EQ(kind, GLAY_LENGTH_RESOLVED);
+  gmark_css_computed_free(s);
+  return out;
+}
+
+GLAY_Unit px(double v) {
+  GLAY_Unit u = glay_unit_zero();
+  bool c = false;
+  EXPECT_TRUE(glay_unit_from_px(v, &u, &c));
+  return u;
+}
+
+uint64_t version_of(const Page & p, GLAY_Node n, GLAY_Pseudo pseudo = GLAY_PSEUDO_NONE) {
+  const GLAY_StyledTree * t = p.t();
+  GMARK_CSS_Computed_Style * s = nullptr;
+  uint64_t v = 0;
+  EXPECT_EQ(t->style(t->user, n, pseudo, &s, &v, nullptr), GLAY_OK);
+  gmark_css_computed_free(s);
+  return v;
+}
+
+} // namespace
+
+TEST(MarkupTree, TheTableIsWhole) {
+  Page p;
+  ASSERT_NE(p.adapter, nullptr);
+  GLAY_Error e{};
+  EXPECT_EQ(glay_styled_tree_check(p.t(), &e), GLAY_OK) << (e.field ? e.field : "");
+  EXPECT_FALSE(glay_styled_tree_has(p.t(), GLAY_STYLED_CB_REPLACED)) << "no replaced callback was given";
+  EXPECT_EQ(glay_markup_tree_interface(nullptr), nullptr);
+  EXPECT_EQ(glay_markup_tree_last_status(p.adapter), GMARK_CSS_OK);
+}
+
+TEST(MarkupTree, ElementsAndTextInTreeOrderAndNothingElse) {
+  Page p;
+  // The comment and the processing instruction (a comment, in HTML) are not nodes; the style element's text is.
+  const std::vector<std::string> want = {
+      "<html>", " <head>", "  <style>",
+      "   '#a{width:120px} #a::before{content:'b';width:7px} #a.wide{width:300px} #b{margin-left:5px} p{width:50%}'",
+      " <body>", "  <div>", "   'x'", "   'y'", "   <span>", "    'z'", "  <p>", "   't'"};
+  EXPECT_EQ(walk(p.t()), want);
+  const GLAY_StyledTree * t = p.t();
+  GLAY_Node text = t->first_child(t->user, p.el("#a"));
+  ASSERT_NE(text, nullptr);
+  EXPECT_EQ(t->kind(t->user, text), GLAY_NODE_TEXT);
+  EXPECT_EQ(t->first_child(t->user, text), nullptr) << "a text node has no children";
+  EXPECT_EQ(t->next_sibling(t->user, t->root(t->user)), nullptr);
+}
+
+TEST(MarkupTree, ARootConfinesTheTree) {
+  GMARK_Tree_Node * a = nullptr;
+  Page p(kPage, [&](GLAY_MarkupTreeOptions & o) {
+    // Found before the adapter is made, from the same document.
+    GMARK_Tree_Node * n = nullptr;
+    EXPECT_EQ(gmark_tree_query_selector(gmark_tree_document_root(o.tree), "#a", 2, nullptr, &n, nullptr), GMARK_TREE_OK);
+    a = n;
+    o.root = n;
+  });
+  const GLAY_StyledTree * t = p.t();
+  EXPECT_EQ(t->root(t->user), a);
+  EXPECT_EQ(t->parent(t->user, a), nullptr) << "the root has no parent here, although it has one in the document";
+  EXPECT_EQ(t->next_sibling(t->user, a), nullptr) << "nor siblings: #t follows it in the document";
+  const std::vector<std::string> want = {"<div>", " 'x'", " 'y'", " <span>", "  'z'"};
+  EXPECT_EQ(walk(t), want);
+}
+
+TEST(MarkupTree, StylesAreMarkupsComputedStyles) {
+  Page p;
+  EXPECT_EQ(glay_unit_cmp(width_of(p, p.el("#a"), GLAY_PSEUDO_NONE), px(120)), 0);
+  EXPECT_EQ(glay_unit_cmp(width_of(p, p.el("#a"), GLAY_PSEUDO_BEFORE), px(7)), 0);
+  EXPECT_EQ(glay_unit_cmp(width_of(p, p.el("#b"), GLAY_PSEUDO_NONE, "margin-left"), px(5)), 0);
+  EXPECT_EQ(glay_unit_cmp(width_of(p, p.el("#t"), GLAY_PSEUDO_NONE, "width", 200), px(100)), 0) << "50% of 200";
+  // Every pseudo-element kind is one markup knows.
+  const GLAY_StyledTree * t = p.t();
+  for (int k = GLAY_PSEUDO_NONE; k <= GLAY_PSEUDO_FIRST_LINE; ++k) {
+    GMARK_CSS_Computed_Style * s = nullptr;
+    uint64_t v = 0;
+    EXPECT_EQ(t->style(t->user, p.el("#a"), static_cast<GLAY_Pseudo>(k), &s, &v, nullptr), GLAY_OK) << k;
+    EXPECT_EQ(s != nullptr, v != 0) << k;
+    EXPECT_NE(s, nullptr) << "markup computes a style for every pseudo-element of a rendered element: " << k;
+    gmark_css_computed_free(s);
+  }
+}
+
+TEST(MarkupTree, AStyleVersionMovesExactlyWithItsValue) {
+  Page p;
+  GMARK_Tree_Node * a = p.el("#a");
+  GMARK_Tree_Node * b = p.el("#b");
+  const uint64_t va = version_of(p, a);
+  const uint64_t vb = version_of(p, b);
+  const uint64_t vbefore = version_of(p, a, GLAY_PSEUDO_BEFORE);
+  EXPECT_NE(va, 0u);
+  EXPECT_EQ(version_of(p, a), va) << "a second read of an unchanged style";
+  ASSERT_EQ(gmark_tree_element_set_attribute(a, nullptr, nullptr, "class", "wide", 4), GMARK_TREE_OK);
+  p.sync();
+  const uint64_t va2 = version_of(p, a);
+  EXPECT_NE(va2, va) << "#a.wide changes #a's width";
+  EXPECT_EQ(glay_unit_cmp(width_of(p, a, GLAY_PSEUDO_NONE), px(300)), 0);
+  EXPECT_EQ(version_of(p, b), vb) << "#b inherits nothing that changed";
+  EXPECT_EQ(version_of(p, a, GLAY_PSEUDO_BEFORE), vbefore) << "#a::before's value did not change";
+  // An attribute that no rule reads leaves the value alone.
+  ASSERT_EQ(gmark_tree_element_set_attribute(a, nullptr, nullptr, "data-x", "1", 1), GMARK_TREE_OK);
+  p.sync();
+  EXPECT_EQ(version_of(p, a), va2);
+}
+
+TEST(MarkupTree, AStyleIsAskedOfARenderedElement) {
+  Page p;
+  const GLAY_StyledTree * t = p.t();
+  GMARK_CSS_Computed_Style * s = nullptr;
+  uint64_t v = 0;
+  GLAY_Error e{};
+  p.unrendered.insert(gmark_css_markup_handle(p.el("#t")));
+  gmark_cssom_document_tree_changed(p.doc);
+  EXPECT_EQ(t->style(t->user, p.el("#t"), GLAY_PSEUDO_NONE, &s, &v, &e), GLAY_ERR_INVALID);
+  EXPECT_STREQ(e.field, "element_state");
+  EXPECT_EQ(s, nullptr);
+  // A text node, an out-of-range kind and missing outputs.
+  GLAY_Node text = t->first_child(t->user, p.el("#a"));
+  e = GLAY_Error{};
+  EXPECT_EQ(t->style(t->user, text, GLAY_PSEUDO_NONE, &s, &v, &e), GLAY_ERR_INVALID);
+  EXPECT_STREQ(e.field, "node");
+  e = GLAY_Error{};
+  EXPECT_EQ(t->style(t->user, p.el("#a"), static_cast<GLAY_Pseudo>(GLAY_PSEUDO_FIRST_LINE + 1), &s, &v, &e), GLAY_ERR_INVALID);
+  EXPECT_STREQ(e.field, "pseudo");
+  EXPECT_EQ(t->style(t->user, p.el("#a"), static_cast<GLAY_Pseudo>(-1), &s, &v, &e), GLAY_ERR_INVALID);
+  EXPECT_EQ(t->style(t->user, p.el("#a"), GLAY_PSEUDO_NONE, nullptr, &v, nullptr), GLAY_ERR_INVALID);
+  EXPECT_EQ(t->style(t->user, p.el("#a"), GLAY_PSEUDO_NONE, &s, nullptr, nullptr), GLAY_ERR_INVALID);
+  EXPECT_EQ(glay_markup_tree_last_status(p.adapter), GMARK_CSS_OK) << "none of these reached markup";
+}
+
+TEST(MarkupTree, MarkupsFailureKeepsItsStatus) {
+  // A CSSOM document with no element interface cannot compute a style.
+  Page p(kPage, nullptr, false);
+  const GLAY_StyledTree * t = p.t();
+  GMARK_CSS_Computed_Style * s = nullptr;
+  uint64_t v = 0;
+  GLAY_Error e{};
+  EXPECT_EQ(t->style(t->user, p.el("#a"), GLAY_PSEUDO_NONE, &s, &v, &e), GLAY_ERR_UNSUPPORTED);
+  EXPECT_STREQ(e.field, "markup");
+  EXPECT_EQ(glay_markup_tree_last_status(p.adapter), GMARK_CSS_E_UNSUPPORTED);
+}
+
+TEST(MarkupTree, TextAndItsVersion) {
+  Page p;
+  const GLAY_StyledTree * t = p.t();
+  GMARK_Tree_Node * x = gmark_tree_node_first_child(p.el("#a"));
+  const char * s = nullptr;
+  size_t len = 0;
+  uint64_t v1 = 0;
+  ASSERT_EQ(t->text(t->user, x, &s, &len, &v1, nullptr), GLAY_OK);
+  EXPECT_EQ(std::string(s, len), "x");
+  uint64_t again = 0;
+  ASSERT_EQ(t->text(t->user, x, &s, &len, &again, nullptr), GLAY_OK);
+  EXPECT_EQ(again, v1);
+  ASSERT_EQ(gmark_tree_node_set_data(x, "xyz", 3), GMARK_TREE_OK);
+  uint64_t v2 = 0;
+  ASSERT_EQ(t->text(t->user, x, &s, &len, &v2, nullptr), GLAY_OK);
+  EXPECT_EQ(std::string(s, len), "xyz");
+  EXPECT_NE(v2, v1) << "a text's version moves when its text does";
+  GLAY_Error e{};
+  EXPECT_EQ(t->text(t->user, p.el("#a"), &s, &len, &v2, &e), GLAY_ERR_INVALID);
+  EXPECT_STREQ(e.field, "node");
+  EXPECT_EQ(t->text(t->user, x, nullptr, &len, &v2, nullptr), GLAY_ERR_INVALID);
+  EXPECT_EQ(t->text(t->user, x, &s, nullptr, &v2, nullptr), GLAY_ERR_INVALID);
+  EXPECT_EQ(t->text(t->user, x, &s, &len, nullptr, nullptr), GLAY_ERR_INVALID);
+}
+
+TEST(MarkupTree, CdataIsTextAndAnEntityReferenceIsRefusedByName) {
+  Page p;
+  const GLAY_StyledTree * t = p.t();
+  GMARK_Tree_Node * a = p.el("#a");
+  GMARK_Tree_Node * cdata = nullptr;
+  GMARK_Tree_Node * ref = nullptr;
+  ASSERT_EQ(gmark_tree_create_cdata(p.markup, "<c>", 3, &cdata), GMARK_TREE_OK);
+  ASSERT_EQ(gmark_tree_append_child(a, cdata), GMARK_TREE_OK);
+  ASSERT_EQ(gmark_tree_create_entity_reference(p.markup, "ext", 3, &ref), GMARK_TREE_OK);
+  ASSERT_EQ(gmark_tree_append_child(a, ref), GMARK_TREE_OK);
+  GLAY_Node last = nullptr;
+  GLAY_Node before_last = nullptr;
+  for (GLAY_Node c = t->first_child(t->user, a); c; c = t->next_sibling(t->user, c)) {
+    before_last = last;
+    last = c;
+  }
+  ASSERT_EQ(before_last, cdata);
+  ASSERT_EQ(last, ref);
+  EXPECT_EQ(t->kind(t->user, cdata), GLAY_NODE_TEXT);
+  EXPECT_EQ(t->kind(t->user, ref), GLAY_NODE_TEXT);
+  const char * s = nullptr;
+  size_t len = 0;
+  uint64_t v = 0;
+  ASSERT_EQ(t->text(t->user, cdata, &s, &len, &v, nullptr), GLAY_OK);
+  EXPECT_EQ(std::string(s, len), "<c>");
+  GLAY_Error e{};
+  EXPECT_EQ(t->text(t->user, ref, &s, &len, &v, &e), GLAY_ERR_UNSUPPORTED);
+  EXPECT_STREQ(e.field, "entity-reference");
+}
+
+namespace {
+struct ReplacedLog {
+  const GMARK_Tree_Node * seen = nullptr;
+};
+GLAY_Result measure(void * user, const GMARK_Tree_Node * element, bool * is_replaced, GLAY_Replaced * out, GLAY_Error *) {
+  static_cast<ReplacedLog *>(user)->seen = element;
+  *is_replaced = true;
+  out->has_natural_ratio = true;
+  out->ratio_width = 4;
+  out->ratio_height = 3;
+  out->version = 9;
+  return GLAY_OK;
+}
+} // namespace
+
+TEST(MarkupTree, ReplacedContentIsTheCallers) {
+  ReplacedLog log;
+  Page p(kPage, [&](GLAY_MarkupTreeOptions & o) {
+    o.replaced = measure;
+    o.replaced_user = &log;
+  });
+  const GLAY_StyledTree * t = p.t();
+  ASSERT_TRUE(glay_styled_tree_has(t, GLAY_STYLED_CB_REPLACED));
+  GLAY_Replaced r;
+  std::memset(&r, 0, sizeof r);
+  r.size = sizeof r;
+  bool is = false;
+  ASSERT_EQ(t->replaced(t->user, p.el("#b"), &is, &r, nullptr), GLAY_OK);
+  EXPECT_TRUE(is);
+  EXPECT_EQ(log.seen, p.el("#b"));
+  EXPECT_EQ(r.version, 9u);
+  EXPECT_EQ(glay_replaced_check(&r, nullptr), GLAY_OK);
+  GLAY_Error e{};
+  log.seen = nullptr;
+  EXPECT_EQ(t->replaced(t->user, t->first_child(t->user, p.el("#b")), &is, &r, &e), GLAY_ERR_INVALID);
+  EXPECT_STREQ(e.field, "node");
+  EXPECT_EQ(log.seen, nullptr) << "a text node never reaches the caller's callback";
+}
+
+TEST(MarkupTree, CreateRefusesEachBadOptionByName) {
+  Page p;
+  GLAY_MarkupTree * a = nullptr;
+  GLAY_Error e{};
+  GLAY_MarkupTreeOptions ok = glay_markup_tree_options_default();
+  ok.document = p.doc;
+  ok.tree = p.markup;
+  EXPECT_EQ(glay_markup_tree_create(nullptr, &a, &e), GLAY_ERR_INVALID);
+  EXPECT_EQ(glay_markup_tree_create(&ok, nullptr, &e), GLAY_ERR_INVALID);
+  struct Case {
+    const char * field;
+    std::function<void(GLAY_MarkupTreeOptions &)> spoil;
+  };
+  GMARK_Tree_Node * text = gmark_tree_node_first_child(p.el("#a"));
+  Page other;
+  const std::vector<Case> cases = {
+      {"size", [](GLAY_MarkupTreeOptions & o) { o.size = offsetof(GLAY_MarkupTreeOptions, allocator); }},
+      {"document", [](GLAY_MarkupTreeOptions & o) { o.document = nullptr; }},
+      {"tree", [](GLAY_MarkupTreeOptions & o) { o.tree = nullptr; }},
+      {"root", [&](GLAY_MarkupTreeOptions & o) { o.root = text; }},
+      {"root", [&](GLAY_MarkupTreeOptions & o) { o.root = other.el("#a"); }},
+  };
+  for (const Case & c : cases) {
+    GLAY_MarkupTreeOptions o = ok;
+    c.spoil(o);
+    e = GLAY_Error{};
+    a = nullptr;
+    EXPECT_EQ(glay_markup_tree_create(&o, &a, &e), GLAY_ERR_INVALID) << c.field;
+    EXPECT_STREQ(e.field, c.field);
+    EXPECT_EQ(a, nullptr);
+  }
+  glay_markup_tree_destroy(nullptr);
+}
+
+namespace {
+void * no_malloc(void *, size_t) { return nullptr; }
+void * no_calloc(void *, size_t, size_t) { return nullptr; }
+void * no_realloc(void *, void *, size_t) { return nullptr; }
+void no_free(void *, void *) {}
+} // namespace
+
+TEST(MarkupTree, OutOfMemoryMakingTheAdapter) {
+  Page p;
+  GLAY_Allocator none{};
+  none.malloc_fn = no_malloc;
+  none.calloc_fn = no_calloc;
+  none.realloc_fn = no_realloc;
+  none.free_fn = no_free;
+  GLAY_MarkupTreeOptions o = glay_markup_tree_options_default();
+  o.document = p.doc;
+  o.tree = p.markup;
+  o.allocator = &none;
+  GLAY_MarkupTree * a = nullptr;
+  GLAY_Error e{};
+  EXPECT_EQ(glay_markup_tree_create(&o, &a, &e), GLAY_ERR_OOM);
+  EXPECT_EQ(a, nullptr);
+}
+
+// Every status markup has maps to a layout result, and every limit of markup's to GLAY_ERR_LIMIT. The mapping lists markup's
+// limits by name, so a status markup adds must be classified here: the count of statuses is pinned, and moves only with a
+// reading of the new one. A status whose description names a limit or a max_ field must map to a limit (the converse does
+// not hold: two limits' descriptions name neither).
+TEST(MarkupTree, EveryMarkupStatusMaps) {
+  EXPECT_EQ(glay_result_from_markup_status(GMARK_CSS_OK), GLAY_OK);
+  EXPECT_EQ(glay_result_from_markup_status(GMARK_CSS_E_INVALID), GLAY_ERR_INVALID);
+  EXPECT_EQ(glay_result_from_markup_status(GMARK_CSS_E_OOM), GLAY_ERR_OOM);
+  EXPECT_EQ(glay_result_from_markup_status(GMARK_CSS_E_UNSUPPORTED), GLAY_ERR_UNSUPPORTED);
+  EXPECT_EQ(glay_result_from_markup_status(GMARK_CSS_E_INTERNAL), GLAY_ERR_INTERNAL);
+  EXPECT_EQ(static_cast<int>(GMARK_CSS_STATUS_COUNT), 60)
+      << "markup's statuses changed: classify each new one in glay_result_from_markup_status(), then move this count";
+  int limits = 0;
+  for (int i = 0; i < GMARK_CSS_STATUS_COUNT; ++i) {
+    const GMARK_CSS_Status st = static_cast<GMARK_CSS_Status>(i);
+    std::string name = gmark_css_status_string(st);
+    for (char & ch : name) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    const bool says_limit = name.find("max_") != std::string::npos || name.find("limit") != std::string::npos;
+    const GLAY_Result r = glay_result_from_markup_status(st);
+    if (r == GLAY_ERR_LIMIT) ++limits;
+    if (says_limit) {
+      EXPECT_EQ(r, GLAY_ERR_LIMIT) << name;
+    }
+  }
+  EXPECT_EQ(limits, 38) << "markup's GMARK_CSS_E_LIMIT_* statuses, every one";
+  EXPECT_EQ(glay_result_from_markup_status(GMARK_CSS_STATUS_COUNT), GLAY_ERR_INTERNAL);
+}
+
+int main(int argc, char ** argv) {
+  ::testing::InitGoogleTest(&argc, argv);
+  return RUN_ALL_TESTS();
+}

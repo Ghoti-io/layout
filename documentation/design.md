@@ -321,9 +321,27 @@ reason. Every other reason must name a node of its kind: text for a text
 change, an element for the rest. The call that takes changes belongs to the
 layout context and its result cache, which come with block and inline layout.
 
-The adapter for markup's tree is part of this library. It sits on markup's
-CSSOM document, which collects the sheets and caches each element's computed
-style. It is built when markup publishes an accessor for that cached style.
+The adapter for markup's tree is part of this library (`markup_tree.h`). It
+reads a Markup document through markup's CSSOM document. The caller makes that
+document with markup's element interface over the same tree and keeps its
+sheets current, so an element is the tree's own node. A Markup tree has no
+shadow trees, so its flat tree is the tree itself. Elements, text and CDATA
+sections are nodes; comments, processing instructions and doctypes are not.
+An unresolved XML entity reference is a text node whose text is refused by
+name, because its replacement text is not in the tree. Styles are the CSSOM
+document's cached ones, with markup's per-element value versions. An element
+markup reports as not rendered has no style and is refused. When markup fails,
+the error names the class of failure (`glay_result_from_markup_status()`, whose
+test pins markup's count of statuses so a new one must be classified), and the
+adapter keeps markup's own status.
+
+Two parts of the adapter are coarser than they will be. A text node's version
+is the Markup document's generation: it moves whenever the text does, but also
+on every other change, until markup gives each node its own change stamp.
+Replaced content is the caller's measurement. Which HTML elements are replaced
+(the HTML Standard's rendering rules) comes with block and inline layout and
+markup's opt-in user-agent sheet.
+
 The report of a refused property needs one more thing from markup: a way to
 ask whether a computed value is the property's initial value. Until markup
 has that, a style read through the adapter cannot say which unbuilt property
