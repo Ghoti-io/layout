@@ -67,7 +67,7 @@ module	css-images	layout	3	replaced content
 module	css-images-4	layout	3	replaced content
 module	css-images-5	layout	3	replaced content
 module	css-inline	inline	3
-module	css-layout-api	layout	?	a layout defined by a script worklet; the seam exists (a mode is a table, design.md §7), the worklet binding needs a script engine: needs a ruling
+module	css-layout-api	layout	9	a layout defined by a script worklet, as a mode through the mode table (design.md §7); built once a script engine runs worklets, until then refused by name
 module	css-line-grid	layout	7	line grids; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05)
 module	css-link-params	none	-	parameters for fetching an SVG resource; the caller's
 module	css-lists	layout	3	list markers and counters

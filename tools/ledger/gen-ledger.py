@@ -26,7 +26,7 @@ import re
 import sys
 
 CLASSES = ("layout", "inline", "paint", "none")
-STEPS = ("1b", "3", "4", "5", "6", "7", "8")
+STEPS = ("1b", "3", "4", "5", "6", "7", "8", "9")
 SATURATION = ("not-a-length", "saturate")
 ROUNDING = ("not-a-length", "zero", "up", "down", "nearest")
 LENGTH_TYPES = ("length", "percentage", "length-percentage")

@@ -20,7 +20,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | --- | --- |
 | In the pin | 122 |
 | no property of the ledger comes from it (classified below) | 35 |
-| of those, unscheduled (`?`, needs a ruling) | 1 |
+| of those, unscheduled (`?`, needs a ruling) | 0 |
 
 Until a property is implemented, a style that gives it a value other than its initial one is refused by
 name (`GLAY_ERR_UNSUPPORTED`).
@@ -870,7 +870,7 @@ feature ledger where they are layout's.
 | css-easing | CSS Easing Functions Module Level 2 | none | - | timing functions; markup gives the computed style at a moment |
 | css-env | CSS Environment Variables Module Level 1 | none | - | env() is substituted by markup from the caller's environment |
 | css-extensions | CSS Extensions Module Level 1 | none | - | custom selectors and extensions are markup's |
-| css-layout-api | CSS Layout API Level 1 | layout | ? | a layout defined by a script worklet; the seam exists (a mode is a table, design.md §7), the worklet binding needs a script engine: needs a ruling |
+| css-layout-api | CSS Layout API Level 1 | layout | 9 | a layout defined by a script worklet, as a mode through the mode table (design.md §7); built once a script engine runs worklets, until then refused by name |
 | css-mixins | CSS Custom Functions and Mixins Module Level 1 | none | - | @function and @mixin are markup's |
 | css-namespaces | CSS Namespaces Module Level 3 | none | - | selector namespaces are markup's |
 | css-navigation | CSS Navigation Matching | none | - | navigation pseudo-classes are markup's selectors |
