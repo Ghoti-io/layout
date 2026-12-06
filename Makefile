@@ -13,10 +13,12 @@ PROJECT := layout
 # source file uses it yet.
 DEPS := cutil markup layout-inline
 
-# The Ghoti libraries this one may include or link (check-edges): the ceiling of the dependency
-# table for this library, of which DEPS is the part that source uses so far. No exemption from
-# check-libm: the engine's arithmetic is integer, and libm's implementations differ by platform.
-EDGES_ALLOWED := cutil|math|markup|layout-inline|font
+# The Ghoti libraries this one may include or link (check-edges): exactly DEPS, never more, so an
+# edge is allowed only once the suite manifest declares it. The design allows `math` and `font`
+# as well (design.md §1); each joins DEPS, this list and the manifest in the commit
+# that first uses it. No exemption from check-libm: the engine's arithmetic is integer, and
+# libm's implementations differ by platform.
+EDGES_ALLOWED := cutil|markup|layout-inline
 LIBM_EXEMPT := no
 
 BUILD ?= release

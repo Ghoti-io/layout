@@ -14,6 +14,16 @@ one inline paragraph per inline formatting context and places the line boxes it
 returns, and it never breaks a line or measures an advance itself. Painting is
 [layout-paint](https://github.com/Ghoti-io/layout-paint)'s.
 
+Dependencies point one way. This library may include and link cutil, markup,
+layout-inline, [math](https://github.com/Ghoti-io/math) and
+[font](https://github.com/Ghoti-io/font) (face metrics for the strut and for
+replaced elements' baselines), and nothing else: no `shape-*` library, no
+painter, no window or GPU library, and no `unicode`, because the text
+processing (white-space collapsing, case mapping, breaking) is layout-inline's.
+The build allows exactly the libraries it declares (`DEPS`, checked by
+`check-edges` against every `#include` and every linked library), so `math` and
+`font` join it in the commit whose code first uses them.
+
 What is built: the length unit (§2), the constraint space and the dependency
 report (§3, §4), fragments, break tokens and results (§5), the box tree (§6),
 the modes and the explicit stack that runs them (§7), the limits (§8), and the
