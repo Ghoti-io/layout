@@ -1,0 +1,129 @@
+/**
+ * @file
+ *
+ * The property ledger's interface: it holds exactly the properties of the markup pin this build links
+ * (read through markup's own registry, not through the generator's input), in byte order, each found by
+ * name; and every entry keeps the ledger's invariants (a step for each layout and inline entry, none for
+ * the rest, saturation and rounding classes set exactly when implemented, an alias naming a real entry).
+ *
+ * Copyright 2026 by Corey Pennycuff
+ */
+
+#include <gtest/gtest.h>
+
+#include <ghoti.io/layout/layout.h>
+#include <ghoti.io/markup/css/css_registry.h>
+
+#include <cstring>
+#include <string>
+
+namespace {
+
+const GLAY_PropertyEntry * Find(const std::string & name) {
+  // Copied into a buffer with no terminator after the name, so a lookup that reads past `length` is seen.
+  std::string padded = name + "zzzz";
+  return glay_property_ledger_find(padded.data(), name.size());
+}
+
+TEST(Ledger, HoldsExactlyThePropertiesOfThePinThisBuildLinks) {
+  GMARK_CSS_Registry * registry = nullptr;
+  ASSERT_EQ(gmark_css_registry_new(nullptr, &registry), GMARK_CSS_OK);
+  size_t count = gmark_css_registry_generated_property_count();
+  EXPECT_EQ(glay_property_ledger_count(), count);
+  for (GMARK_CSS_Property_Id id = 1; id <= count; id++) {
+    GMARK_CSS_Property_Info info;
+    ASSERT_TRUE(gmark_css_registry_property_info(registry, id, &info));
+    const GLAY_PropertyEntry * e = Find(std::string(info.name, info.name_length));
+    ASSERT_NE(e, nullptr) << info.name;
+    EXPECT_STREQ(e->module, info.source ? info.source : "") << info.name;
+    EXPECT_EQ(e->role == GLAY_PROPERTY_SHORTHAND, info.longhand_count > 0 ||
+        (info.alias_of && glay_property_ledger_find(e->alias_of, strlen(e->alias_of))->role == GLAY_PROPERTY_SHORTHAND))
+        << info.name;
+    EXPECT_EQ(e->alias_of != nullptr, info.alias_of != 0) << info.name;
+  }
+  gmark_css_registry_free(registry);
+}
+
+TEST(Ledger, IsInByteOrderAndEveryEntryIsFoundByItsName) {
+  size_t n = glay_property_ledger_count();
+  ASSERT_GT(n, 0u);
+  for (size_t i = 0; i < n; i++) {
+    const GLAY_PropertyEntry * e = glay_property_ledger_at(i);
+    ASSERT_NE(e, nullptr);
+    if (i > 0) {
+      EXPECT_LT(strcmp(glay_property_ledger_at(i - 1)->name, e->name), 0) << e->name;
+    }
+    EXPECT_EQ(Find(e->name), e);
+  }
+  EXPECT_EQ(glay_property_ledger_at(n), nullptr);
+  EXPECT_EQ(glay_property_ledger_find(nullptr, 0), nullptr);
+  EXPECT_EQ(glay_property_ledger_find("width", 0), nullptr);
+  EXPECT_EQ(Find("widt"), nullptr);
+  EXPECT_EQ(Find("widthx"), nullptr);
+  EXPECT_EQ(Find("WIDTH"), nullptr);
+  EXPECT_EQ(Find("--"), nullptr);
+  EXPECT_NE(Find("--*"), nullptr);
+}
+
+TEST(Ledger, EveryEntryKeepsTheLedgersInvariants) {
+  for (size_t i = 0; i < glay_property_ledger_count(); i++) {
+    const GLAY_PropertyEntry * e = glay_property_ledger_at(i);
+    ASSERT_NE(e->steps, nullptr);
+    ASSERT_NE(e->module, nullptr);
+    switch (e->role) {
+      case GLAY_PROPERTY_LAYOUT:
+      case GLAY_PROPERTY_INLINE:
+        EXPECT_STRNE(e->steps, "-") << e->name;
+        EXPECT_NE(e->steps[0], '\0') << e->name;
+        if (strcmp(e->steps, "?") == 0) {
+          EXPECT_NE(e->note, nullptr) << e->name << ": an unscheduled entry says why";
+        }
+        break;
+      case GLAY_PROPERTY_NONE:
+        EXPECT_NE(e->note, nullptr) << e->name << ": a none entry says whose it is";
+        EXPECT_STREQ(e->steps, "-") << e->name;
+        break;
+      case GLAY_PROPERTY_PAINT:
+      case GLAY_PROPERTY_SHORTHAND:
+        EXPECT_STREQ(e->steps, "-") << e->name;
+        break;
+      default:
+        ADD_FAILURE() << e->name << ": role " << (int)e->role;
+    }
+    bool set = e->saturation != GLAY_SATURATION_UNSET && e->rounding != GLAY_ROUNDING_UNSET;
+    bool unset = e->saturation == GLAY_SATURATION_UNSET && e->rounding == GLAY_ROUNDING_UNSET;
+    EXPECT_TRUE(e->implemented ? set : unset) << e->name;
+    if (e->alias_of) {
+      const GLAY_PropertyEntry * t = glay_property_ledger_find(e->alias_of, strlen(e->alias_of));
+      ASSERT_NE(t, nullptr) << e->name;
+      EXPECT_EQ(t->alias_of, nullptr) << e->name;
+      EXPECT_EQ(t->role, e->role) << e->name;
+      EXPECT_STREQ(t->steps, e->steps) << e->name;
+    }
+  }
+}
+
+TEST(Ledger, ClassifiesByTheMostSpecificRule) {
+  // A logical group: both members of `size` share an entry, whatever module defines them.
+  ASSERT_NE(Find("width"), nullptr);
+  ASSERT_NE(Find("inline-size"), nullptr);
+  EXPECT_EQ(Find("width")->role, GLAY_PROPERTY_LAYOUT);
+  EXPECT_STREQ(Find("width")->steps, "3");
+  EXPECT_TRUE(Find("width")->reads_length);
+  EXPECT_STREQ(Find("margin-inline-start")->steps, Find("margin-left")->steps);
+  // A property rule over its module's default: css-borders is paint, its widths are layout.
+  EXPECT_EQ(Find("border-top-color")->role, GLAY_PROPERTY_PAINT);
+  EXPECT_EQ(Find("border-top-width")->role, GLAY_PROPERTY_LAYOUT);
+  EXPECT_STREQ(Find("-webkit-box-orient")->steps, "3,6");
+  EXPECT_EQ(Find("font-size")->role, GLAY_PROPERTY_INLINE);
+  EXPECT_EQ(Find("margin")->role, GLAY_PROPERTY_SHORTHAND);
+  EXPECT_FALSE(Find("z-index")->reads_length);
+  EXPECT_FALSE(Find("width")->implemented); // nothing is implemented before the first formatting context
+}
+
+} // namespace
+
+int main(int argc, char ** argv) {
+  ::testing::InitGoogleTest(&argc, argv);
+  return RUN_ALL_TESTS();
+}

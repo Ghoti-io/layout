@@ -1,0 +1,3 @@
+# Properties layout implements (design.md §9), tab-separated: name, saturation class, rounding class.
+# Saturation: not-a-length or saturate. Rounding: not-a-length, zero, up, down or nearest (the mode of its arithmetic).
+# Empty until the first formatting context is built.

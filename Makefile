@@ -231,7 +231,7 @@ TESTFLAGS := `PKG_CONFIG_PATH=$(PKG_CONFIG_LOOKUP_PATH) pkg-config --libs --cfla
 #
 # coverage clears this: --coverage links the gcov runtime, whose mangle_path
 # check-symbols is right to reject in a shipping library.
-TEST_GATES ?= check-symbols check-aliasing check-stamps check-unit-ops examples check-fp-contract check-edges check-libm check-no-x87 check-gates
+TEST_GATES ?= check-symbols check-aliasing check-stamps check-unit-ops examples check-fp-contract check-edges check-libm check-no-x87 check-gates check-ledger
 
 VALGRIND_FLAGS := --leak-check=full --show-leak-kinds=definite,indirect,possible --track-origins=yes --error-exitcode=1
 
@@ -347,7 +347,24 @@ $(APP_DIR)/examples/%$(EXE_EXTENSION): examples/%.c $(APP_DIR)/$(STATIC_TARGET) 
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) $(INCLUDE) -o $@ $< $(LDFLAGS) $(SELF_LIBRARY) $(DEP_LIBS)
 
-.PHONY: clean cloc docs docs-pdf examples coverage check-symbols check-stamps check-aliasing check-unit-ops check-fp-contract check-edges check-libm check-no-x87 check-gates
+# The property ledger (design.md §9): pin-dump prints markup's installed property list, and the generator
+# turns it and tools/ledger/rules.tsv into the ledger. `make ledger` regenerates it; check-ledger proves the
+# generator refuses each planted defect, then fails if the ledger is not what the installed pin gives.
+PIN_DUMP := $(APP_DIR)/tools/pin-dump$(EXE_EXTENSION)
+
+$(PIN_DUMP): tools/ledger/pin-dump.c $(FLAGS_STAMP)
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) $(INCLUDE) -o $@ $< $(LDFLAGS) $(DEP_LIBS)
+
+ledger: $(PIN_DUMP) ## Regenerate the property ledger from the installed markup pin
+	@LD_LIBRARY_PATH="$(TEST_LD_PATH)" $(PIN_DUMP) > $(BUILD_DIR)/pin.tsv
+	python3 tools/ledger/gen-ledger.py --pin $(BUILD_DIR)/pin.tsv --rules tools/ledger/rules.tsv \
+		--implemented tools/ledger/implemented.tsv --inc src/core/property_ledger.inc --md documentation/property-ledger.md
+
+check-ledger: $(PIN_DUMP) ## Fail if the property ledger misses a pin property or is out of date
+	@LD_LIBRARY_PATH="$(TEST_LD_PATH)" tools/ledger/check-ledger.sh $(PIN_DUMP)
+
+.PHONY: clean cloc docs docs-pdf examples coverage check-symbols check-stamps check-aliasing check-unit-ops check-fp-contract check-edges check-libm check-no-x87 check-gates check-ledger ledger
 .PHONY: libver-gen
 .PHONY: all install test test-quiet test-asan test-valgrind test-valgrind-quiet test-watch uninstall watch
 .PHONY: all-debug install-debug test-debug test-valgrind-debug test-watch-debug uninstall-debug watch-debug

@@ -1,0 +1,302 @@
+#!/usr/bin/env python3
+"""Generate layout's property ledger from markup's pin and the hand-kept rules (design.md §9).
+
+Usage:
+  gen-ledger.py --pin PIN --rules RULES --implemented IMPL --inc OUT.inc --md OUT.md [--check]
+
+PIN is what tools/ledger/pin-dump prints (markup's installed property list). RULES is tools/ledger/rules.tsv,
+IMPL is tools/ledger/implemented.tsv. With --check nothing is written: the outputs are compared with the files
+already there, and a difference fails, naming the command that regenerates them.
+
+The generator refuses, each with its own message and exit status 1:
+  - a malformed row (wrong column count, unknown kind, class, step, saturation or rounding class);
+  - a pin module with no `module` row (the module check);
+  - a rule naming a module, group or property the pin does not have (a stale rule);
+  - two rules of the same kind for the same name;
+  - a layout or inline rule with no step, a paint or none rule with one, a none or unscheduled rule with no note;
+  - an implemented entry that is not a layout or inline longhand, or lacks its saturation or rounding class.
+
+Output is a pure function of the inputs: rows sorted by property name (bytes), no timestamps.
+"""
+
+import argparse
+import re
+import sys
+
+CLASSES = ("layout", "inline", "paint", "none")
+STEPS = ("1b", "3", "4", "5", "6", "7")
+SATURATION = ("not-a-length", "saturate")
+ROUNDING = ("not-a-length", "zero", "up", "down", "nearest")
+LENGTH_TYPES = ("length", "percentage", "length-percentage")
+
+
+class Refusal(Exception):
+    pass
+
+
+def read_rows(path, columns, what, optional=0):
+    """Rows of a tab-separated file, without comments and blank lines, each with `columns` fields, of which the
+    last `optional` may be left off (and read as empty)."""
+    rows = []
+    with open(path, encoding="utf-8") as f:
+        for number, line in enumerate(f, 1):
+            line = line.rstrip("\n")
+            if not line.strip() or line.startswith("#"):
+                continue
+            fields = line.split("\t")
+            if len(fields) < columns - optional or len(fields) > columns:
+                raise Refusal("%s:%d: %s row has %d fields, wants %d" % (path, number, what, len(fields), columns))
+            while len(fields) < columns:
+                fields.append("")
+            rows.append((number, fields))
+    return rows
+
+
+def read_pin(path):
+    props, types = {}, {}
+    with open(path, encoding="utf-8") as f:
+        for number, line in enumerate(f, 1):
+            fields = line.rstrip("\n").split("\t")
+            if fields[0] == "P" and len(fields) == 7:
+                _, name, source, group, kind, target, grammar = fields
+                if kind not in ("longhand", "shorthand", "alias"):
+                    raise Refusal("%s:%d: unknown property kind %r" % (path, number, kind))
+                props[name] = {
+                    "source": source, "group": None if group == "-" else group, "kind": kind,
+                    "target": None if target == "-" else target, "grammar": None if grammar == "-" else grammar,
+                }
+            elif fields[0] == "T" and len(fields) == 4:
+                _, name, scope, grammar = fields
+                types[(name, None if scope == "-" else scope)] = None if grammar == "-" else grammar
+            else:
+                raise Refusal("%s:%d: not a pin record" % (path, number))
+    if not props:
+        raise Refusal("%s: the pin lists no property" % path)
+    return props, types
+
+
+def reads_length(name, props, types):
+    """Whether a value of the property can be a length or a percentage, by following its grammar's type and
+    property references (scoped types first) down to <length>, <percentage> or <length-percentage>."""
+    seen = set()
+
+    def walk(grammar, scope):
+        for m in re.finditer(r"<\s*('?)([a-zA-Z0-9_-]+(?:\(\))?)\1[^>]*>", grammar or ""):
+            quoted, ref = m.group(1), m.group(2)
+            if quoted:
+                key = ("prop", ref)
+                if key in seen or ref not in props:
+                    continue
+                seen.add(key)
+                if walk(grammar_of(ref), ref):
+                    return True
+                continue
+            if ref in LENGTH_TYPES:
+                return True
+            for key in ((ref, scope), (ref, None)):
+                if key in types and ("type",) + key not in seen:
+                    seen.add(("type",) + key)
+                    if walk(types[key], scope):
+                        return True
+                    break
+        return False
+
+    def grammar_of(prop):
+        p = props[prop]
+        return props[p["target"]]["grammar"] if p["kind"] == "alias" and p["target"] in props else p["grammar"]
+
+    return walk(grammar_of(name), name)
+
+
+def parse_steps(text, cls, where, note):
+    if cls in ("paint", "none"):
+        if text != "-":
+            raise Refusal("%s: a %s rule takes no step (`-`), not %r" % (where, cls, text))
+        if cls == "none" and not note:
+            raise Refusal("%s: a none rule needs a note saying whose the property is" % where)
+        return "-"
+    if text == "?":
+        if not note:
+            raise Refusal("%s: an unscheduled rule (`?`) needs a note" % where)
+        return "?"
+    parts = text.split(",")
+    if not text or any(p not in STEPS for p in parts) or len(set(parts)) != len(parts):
+        raise Refusal("%s: steps %r: want a comma-separated list of %s, or `?`" % (where, text, ", ".join(STEPS)))
+    return ",".join(sorted(parts, key=STEPS.index))
+
+
+def build(pin_path, rules_path, impl_path):
+    props, types = read_pin(pin_path)
+    modules_in_pin = {p["source"] for p in props.values()}
+    groups_in_pin = {p["group"] for p in props.values() if p["group"]}
+
+    rules = {"module": {}, "group": {}, "property": {}}
+    for number, (kind, name, cls, steps, note) in read_rows(rules_path, 5, "rule", optional=1):
+        where = "%s:%d" % (rules_path, number)
+        if kind not in rules:
+            raise Refusal("%s: unknown kind %r (module, group or property)" % (where, kind))
+        if cls not in CLASSES:
+            raise Refusal("%s: unknown class %r (%s)" % (where, cls, ", ".join(CLASSES)))
+        if name in rules[kind]:
+            raise Refusal("%s: a second %s rule for %s" % (where, kind, name))
+        known = {"module": modules_in_pin, "group": groups_in_pin, "property": props}[kind]
+        if name not in known:
+            raise Refusal("%s: %s %s is not in the pin (a stale rule)" % (where, kind, name))
+        if kind == "property" and props[name]["kind"] != "longhand":
+            raise Refusal("%s: %s is a %s; its classification is derived" % (where, name, props[name]["kind"]))
+        rules[kind][name] = (cls, parse_steps(steps, cls, where, note), note, kind)
+
+    missing = sorted(modules_in_pin - set(rules["module"]))
+    if missing:
+        raise Refusal("module check: %d pin module(s) named by no `module` rule: %s" % (len(missing), ", ".join(missing)))
+
+    implemented = {}
+    for number, (name, saturation, rounding) in read_rows(impl_path, 3, "implemented"):
+        where = "%s:%d" % (impl_path, number)
+        if name in implemented:
+            raise Refusal("%s: %s listed twice" % (where, name))
+        if name not in props:
+            raise Refusal("%s: %s is not in the pin" % (where, name))
+        if saturation not in SATURATION:
+            raise Refusal("%s: %s has no saturation class (%s)" % (where, name, ", ".join(SATURATION)))
+        if rounding not in ROUNDING:
+            raise Refusal("%s: %s has no rounding class (%s)" % (where, name, ", ".join(ROUNDING)))
+        implemented[name] = (saturation, rounding)
+
+    def classify(name):
+        # Every pin module has a rule (the module check above), so the module rule is the last resort.
+        p = props[name]
+        for kind, key in (("property", name), ("group", p["group"])):
+            if key and key in rules[kind]:
+                return rules[kind][key]
+        return rules["module"][p["source"]]
+
+    entries = []
+    for name in sorted(props, key=lambda n: n.encode()):
+        p = props[name]
+        e = {"name": name, "module": p["source"], "alias_of": None, "implemented": False,
+             "saturation": None, "rounding": None, "length": reads_length(name, props, types)}
+        if p["kind"] == "shorthand":
+            e.update(role="shorthand", steps="-", note="expanded by markup; its longhands are classified", rule="-")
+        else:
+            target = name
+            if p["kind"] == "alias":
+                target = p["target"]
+                if target not in props or props[target]["kind"] == "alias":
+                    raise Refusal("alias %s names %r, which is not a longhand or shorthand of the pin" % (name, target))
+                e["alias_of"] = target
+            if props[target]["kind"] == "shorthand":
+                e.update(role="shorthand", steps="-", note="an alias of a shorthand markup expands", rule="-")
+            else:
+                cls, steps, note, rule = classify(target)
+                e.update(role=cls, steps=steps, note=note, rule=rule)
+        if name in implemented:
+            if p["kind"] != "longhand" or e["role"] not in ("layout", "inline"):
+                raise Refusal("%s is listed as implemented but is a %s %s entry" % (name, e["role"], p["kind"]))
+            if e["steps"] == "?":
+                raise Refusal("%s is listed as implemented but is unscheduled" % name)
+            e["implemented"] = True
+            e["saturation"], e["rounding"] = implemented[name]
+        entries.append(e)
+    return entries
+
+
+def c_string(s):
+    if s is None:
+        return "NULL"
+    return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+ROLE = {"layout": "GLAY_PROPERTY_LAYOUT", "inline": "GLAY_PROPERTY_INLINE", "paint": "GLAY_PROPERTY_PAINT",
+        "none": "GLAY_PROPERTY_NONE", "shorthand": "GLAY_PROPERTY_SHORTHAND"}
+
+
+def render_inc(entries):
+    out = ["/*", " * SPDX-License-Identifier: LGPL-3.0-only", " *", " * Copyright (C) 2026 Corey Pennycuff", " *", " * This file is part of Ghoti.io Layout.", " *", " * Ghoti.io Layout is free software: you can redistribute it and/or modify it", " * under the terms of the GNU Lesser General Public License version 3 as", " * published by the Free Software Foundation.", " *", " * Ghoti.io Layout is distributed in the hope that it will be useful, but", " * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY", " * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public", " * License for more details.", " *", " * You should have received a copy of the GNU Lesser General Public License", " * along with this program.  If not, see <https://www.gnu.org/licenses/>.", " */"] + [
+           "",
+           "/* Generated by tools/ledger/gen-ledger.py from markup's pin and tools/ledger/rules.tsv. Do not edit;",
+           " * run `make ledger`. design.md §9. */", ""]
+    for e in entries:
+        sat = "GLAY_SATURATION_" + (e["saturation"] or "unset").upper().replace("-", "_")
+        rnd = "GLAY_ROUNDING_" + (e["rounding"] or "unset").upper().replace("-", "_")
+        out.append("{%s, %s, %s, %s, %s, %s, %s, %s, %s, %s}," % (
+            c_string(e["name"]), c_string(e["module"]), ROLE[e["role"]], c_string(e["steps"]),
+            c_string(e["alias_of"]), "true" if e["implemented"] else "false", "true" if e["length"] else "false",
+            sat, rnd, c_string(e["note"] or None)))
+    return "\n".join(out) + "\n"
+
+
+def render_md(entries):
+    count = lambda pred: sum(1 for e in entries if pred(e))
+    lines = [
+        "# Property ledger",
+        "",
+        "Generated by `tools/ledger/gen-ledger.py` from markup's pinned property list and `tools/ledger/rules.tsv`.",
+        "Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.",
+        "",
+        "| | Properties |",
+        "| --- | --- |",
+        "| In the pin | %d |" % len(entries),
+        "| layout | %d |" % count(lambda e: e["role"] == "layout"),
+        "| inline (layout-inline's) | %d |" % count(lambda e: e["role"] == "inline"),
+        "| paint (layout-paint's) | %d |" % count(lambda e: e["role"] == "paint"),
+        "| none | %d |" % count(lambda e: e["role"] == "none"),
+        "| shorthand (expanded by markup) | %d |" % count(lambda e: e["role"] == "shorthand"),
+        "| implemented | %d |" % count(lambda e: e["implemented"]),
+        "| unscheduled (`?`, needs a ruling) | %d |" % count(lambda e: e["steps"] == "?"),
+        "| layout or inline, and reads a length | %d |" % count(lambda e: e["role"] in ("layout", "inline") and e["length"]),
+        "",
+        "Until a property is implemented, a style that gives it a value other than its initial one is refused by",
+        "name (`GLAY_ERR_UNSUPPORTED`).",
+        "",
+        "| Property | Module | Class | Steps | State | Length | Note |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for e in entries:
+        state = "implemented (%s, %s)" % (e["saturation"], e["rounding"]) if e["implemented"] else (
+            "unscheduled" if e["steps"] == "?" else ("refused" if e["role"] in ("layout", "inline") else ""))
+        note = e["note"] or ""
+        if e["alias_of"]:
+            note = ("alias of `%s`. " % e["alias_of"]) + note
+        lines.append("| `%s` | %s | %s | %s | %s | %s | %s |" % (
+            e["name"], e["module"], e["role"], e["steps"], state, "yes" if e["length"] else "", note.replace("|", "\\|").strip()))
+    return "\n".join(lines) + "\n"
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--pin", required=True)
+    ap.add_argument("--rules", required=True)
+    ap.add_argument("--implemented", required=True)
+    ap.add_argument("--inc", required=True)
+    ap.add_argument("--md", required=True)
+    ap.add_argument("--check", action="store_true")
+    args = ap.parse_args()
+    try:
+        entries = build(args.pin, args.rules, args.implemented)
+    except (Refusal, OSError) as e:
+        print("gen-ledger: %s" % e, file=sys.stderr)
+        return 1
+    outputs = ((args.inc, render_inc(entries)), (args.md, render_md(entries)))
+    if args.check:
+        stale = []
+        for path, text in outputs:
+            try:
+                with open(path, encoding="utf-8") as f:
+                    if f.read() != text:
+                        stale.append(path)
+            except OSError:
+                stale.append(path)
+        if stale:
+            print("gen-ledger: %s out of date with the pin or the rules; run `make ledger`" % ", ".join(stale),
+                  file=sys.stderr)
+            return 1
+        return 0
+    for path, text in outputs:
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

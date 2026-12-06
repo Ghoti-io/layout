@@ -16,7 +16,8 @@ returns, and it never breaks a line or measures an advance itself. Painting is
 
 What is built: the length unit (§2), the constraint space and the dependency
 report (§3, §4), fragments, break tokens and results (§5), the box tree (§6),
-the modes and the explicit stack that runs them (§7), and the limits (§8). **No
+the modes and the explicit stack that runs them (§7), the limits (§8), and the
+ledgers of what is built and what is refused (§9). **No
 formatting context is built yet.** Block and inline layout come first, then
 positioning, then flex and grid, then floats, tables, multi-column and
 fragmentation. A feature that is not built is refused by name
@@ -171,3 +172,88 @@ algorithm that restarts. A limit's default is chosen, not yet measured; the
 existence of each limit is part of the interface, its value is not. Errors use
 the suite's vocabulary, and a `GLAY_Error` names the field, limit or mode
 concerned.
+
+## 9. The ledgers: nothing silently ignored
+
+No subset of CSS is laid out quietly. Two ledgers between them classify all of
+it, and a property or feature that is not built is refused by name
+(::GLAY_ERR_UNSUPPORTED), never approximated and never dropped. They are the
+denominator of the conformance figures: a refusal stays counted.
+
+### The property ledger
+
+Every property of markup's pinned CSS has an entry (`ledger.h`, listed in
+[property-ledger.md](property-ledger.md)), in one of five classes:
+
+- **layout**: layout reads its computed value and acts on it;
+- **inline**: layout passes it into layout-inline's style, and layout-inline
+  decides it, refusing by name what it does not build;
+- **paint**: it changes no geometry, and drawing it is layout-paint's;
+- **none**: neither layout nor painting reads it, and the entry says whose it
+  is (an animation is markup's, which gives the computed style at a moment; a
+  caret, a cursor or scroll snapping is the caller's; SVG geometry is
+  vector's);
+- **shorthand**: markup expands it, and its longhands are classified.
+
+A property can be both: an opacity below 1 makes a stacking context, which
+layout reports, and its drawing is layout-paint's. Such a property is layout's,
+and the entry says what layout does with it. A layout or inline entry names the
+Build Order steps that own it (block and inline 3, positioning 4, paint 5, flex
+and grid 6, floats, tables, multi-column and fragmentation 7, and layout-inline's
+own 1b). An entry no step owns is marked `?`, and a `?` needs a decision before
+any work starts. Until a property is implemented, a style that gives it a value
+other than its initial one is refused by name. An implemented entry carries its
+saturation class and its rounding class (§2), and the generator refuses one that
+lacks either.
+
+The ledger is generated, not written. `tools/ledger/pin-dump` prints the
+property list of the markup library a build links. `tools/ledger/gen-ledger.py`
+applies the rules in `tools/ledger/rules.tsv` to it. The rules give a default
+for each module, a value for each logical property group (whose members share
+one computed value), and an override for each property that differs from its
+module; the most specific wins, and an alias takes its target's entry. The
+generator refuses:
+
+- a module of the pin with no rule;
+- a rule naming a module, group or property the pin does not have;
+- two rules for one name;
+- a layout or inline rule without a step;
+- a none or unscheduled rule without a note;
+- an implemented entry that is not layout or inline, or that lacks its classes.
+
+`make check-ledger`, part of `make test`, first runs the generator on a small
+pin it must accept and on each of those defects, one at a time, which it must
+refuse with that defect's message. It then fails unless the installed pin gives
+exactly the ledger checked in. So when the pin gains a property, the gate fails
+until the ledger is regenerated (`make ledger`) and the new row is read.
+
+**What the module check cannot see.** It knows a module only through a property
+the module defines. A pinned module with no properties of its own (Pseudo-Elements,
+Values and Units, Syntax) is not in the property list, so the check cannot say
+it is missing. The feature ledger below names the ones layout depends on, and
+until markup lists its pinned modules, nothing checks that list is complete.
+
+### The feature ledger
+
+Algorithms and box-generation rules are not properties. They are classified here,
+by hand, in the same way.
+
+| Feature | Step | Note |
+| --- | --- | --- |
+| Box generation: `display`, anonymous boxes, `display: contents`, `::before`, `::after`, `::marker`, list markers, counters and generated content | 3 | counter scope is document order |
+| Block layout, margin collapsing, collapsing through, independent formatting contexts | 3 | the margin strut is a propagated output (§3) |
+| Inline layout: paragraphs built and placed through layout-inline, `::first-line`, `::first-letter`, `initial-letter` | 3 | |
+| Baseline alignment: inline-block (3), flex and grid (6), table (7); first and last baseline sets | 3, 6, 7 | |
+| The baseline model: `dominant-baseline`, `alignment-baseline` on inline boxes | 3 | layout-inline leaves it to the caller |
+| Text decorations: propagation across inline boxes (3); geometry from the face, style and color (5) | 3, 5 | |
+| Overflow: scrollable overflow, scrollports, clipping, `scrollbar-gutter` | 3 | the scroll offset and the scrollbar thickness are the caller's environment |
+| Containment and `content-visibility`, size containment | 3 | containment changes intrinsic sizing |
+| Replaced content: natural sizes, `aspect-ratio`, `object-fit`, `object-position` | 3 | the caller measures replaced content, form controls included, through an interface that comes with step 3 |
+| `calc()` with a percentage or a layout-time size | 3 | resolved at use from markup's unresolved expression |
+| Line clamping and `text-overflow` | 3 | ellipsis placement is layout-inline's |
+| Container queries | 3 | needs markup's report of which styles read a container size |
+| Positioned layout, anchor positioning, sticky geometry, the top layer, stacking contexts | 4 | |
+| Flex, grid and subgrid | 6 | |
+| Floats, clearance, exclusions, `shape-outside` | 7 | with layout-inline's exclusions in vertical writing modes and with text on both sides |
+| Tables, multi-column, pagination, regions and fragmentation | 7 | |
+| Ruby | 1b | layout-inline's |
