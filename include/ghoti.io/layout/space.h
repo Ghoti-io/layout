@@ -22,11 +22,11 @@
  * @file space.h
  *
  * The constraint space: everything a box's layout or measure may read from outside its
- * subtree (AL-4), and nothing else.
+ * subtree (design.md §3), and nothing else.
  *
  * A mode reads its inputs from the space and its box's style, and from nothing else, so
  * that a result is a function of the space and the subtree, which is what makes a cached
- * result sound (AL-7) and a subtree movable to a worker. Each field the answer depended
+ * result sound (design.md §4) and a subtree movable to a worker. Each field the answer depended
  * on is named in the answer's dependency report (deps.h), keyed by ::GLAY_SpaceField.
  *
  * A space is a plain value. Its two pointers, the exclusion space and the environment,
@@ -129,7 +129,7 @@ GLAY_API const GLAY_Exclusion * glay_exclusions_at(const GLAY_ExclusionSpace * s
 /** @brief Whether two spaces hold the same exclusions in the same order (NULL equals an empty space). */
 GLAY_API bool glay_exclusions_equal(const GLAY_ExclusionSpace * a, const GLAY_ExclusionSpace * b);
 
-/** @brief What kind of fragmentation context a box is laid out in (AL-10). */
+/** @brief What kind of fragmentation context a box is laid out in (design.md §5). */
 typedef enum GLAY_FragmentationKind {
   GLAY_FRAGMENTATION_NONE = 0, ///< One unbroken block axis.
   GLAY_FRAGMENTATION_PAGE,
@@ -145,7 +145,7 @@ typedef struct GLAY_Fragmentainer {
 } GLAY_Fragmentainer;
 
 /**
- * @brief The caller's environment: what a layout reads that no style says (AL-15).
+ * @brief The caller's environment: what a layout reads that no style says (design.md §3).
  *
  * The caller bumps `version` whenever any field changes, scroll state included; two environments
  * are the same input only when their versions and every field are equal, so a caller that forgets
@@ -162,7 +162,7 @@ typedef struct GLAY_Environment {
 /** @brief Whether two environments are the same input (NULL equals only NULL). */
 GLAY_API bool glay_environment_equal(const GLAY_Environment * a, const GLAY_Environment * b);
 
-/** @brief The constraint space (AL-4). Start from glay_space_init(). */
+/** @brief The constraint space (design.md §3). Start from glay_space_init(). */
 typedef struct GLAY_ConstraintSpace {
   size_t size;                       ///< `sizeof(GLAY_ConstraintSpace)`, set by glay_space_init().
   GMARK_CSS_Flow flow;               ///< The writing mode the space is expressed in.

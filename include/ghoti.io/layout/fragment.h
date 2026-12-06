@@ -21,7 +21,7 @@
 /**
  * @file fragment.h
  *
- * What a layout returns (AL-4, AL-7, AL-10): the fragment, its break token, and the
+ * What a layout returns (design.md §3, §4, §5): the fragment, its break token, and the
  * propagated outputs, gathered in a layout result that also carries the dependency report
  * and the space it was made for, so it can be cached and reused on its own.
  *
@@ -59,7 +59,7 @@ typedef struct GLAY_Box GLAY_Box;
 
 /* ---- break token ---- */
 
-/** @brief Where a layout that did not finish stopped (AL-10): immutable, reference-counted. */
+/** @brief Where a layout that did not finish stopped (design.md §5): immutable, reference-counted. */
 typedef struct GLAY_BreakToken GLAY_BreakToken;
 
 /**
@@ -122,7 +122,7 @@ GLAY_API void glay_fragment_builder_set_baselines(GLAY_FragmentBuilder * builder
 GLAY_API GLAY_Result glay_fragment_builder_set_overflow(GLAY_FragmentBuilder * builder, GLAY_LogicalRect overflow,
     GLAY_Error * error);
 
-/** @brief Set when a length in this fragment saturated (AL-6). A child's flag is not copied up; read each. */
+/** @brief Set when a length in this fragment saturated (design.md §2). A child's flag is not copied up; read each. */
 GLAY_API void glay_fragment_builder_set_clamped(GLAY_FragmentBuilder * builder, bool clamped);
 
 /** @brief The break token, when the box did not finish; it gains a reference. NULL clears it. */
@@ -165,7 +165,7 @@ typedef struct GLAY_OutOfFlow {
   GLAY_LogicalOffset static_position; ///< In the returning fragment's writing mode and coordinates.
 } GLAY_OutOfFlow;
 
-/** @brief The propagated outputs of a layout besides its fragment (AL-4). Zeroed: none. */
+/** @brief The propagated outputs of a layout besides its fragment (design.md §3). Zeroed: none. */
 typedef struct GLAY_LayoutOutputs {
   const GLAY_OutOfFlow * out_of_flow;  ///< Copied.
   size_t out_of_flow_count;
@@ -199,7 +199,7 @@ GLAY_API const GLAY_ConstraintSpace * glay_layout_result_key(const GLAY_LayoutRe
 /** @brief Whether this result is the answer for `space` too (glay_deps_admits() against its key). */
 GLAY_API bool glay_layout_result_admits(const GLAY_LayoutResult * result, const GLAY_ConstraintSpace * space);
 
-/** @brief A measure's answer (AL-8): the min-content and max-content contributions. */
+/** @brief A measure's answer (design.md §5): the min-content and max-content contributions. */
 typedef struct GLAY_MeasureResult GLAY_MeasureResult;
 
 /**

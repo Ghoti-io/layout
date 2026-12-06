@@ -1,0 +1,123 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * @file box.h
+ *
+ * The box tree (design.md §6) and the layout mode each box is laid out by.
+ *
+ * A box is made from a styled-tree node, from a pseudo-element of one (which has no node of
+ * its own), or anonymously (a wrapper the box-generation rules require). Each box names its
+ * **mode**, the formatting context that lays it out, as a table of functions: the engine
+ * knows no mode by name (design.md §7), and a mode outside CSS joins by supplying a table.
+ *
+ * Boxes live in a tree that owns them; they are appended parent first and never move, so a
+ * box pointer stays valid for the tree's life, and the tree is freed without recursion.
+ * Box generation itself (`display`, anonymous wrappers, `display: contents`) comes with block
+ * and inline layout; this is the structure it fills.
+ */
+
+#ifndef GHOTI_IO_GLAY_BOX_H
+#define GHOTI_IO_GLAY_BOX_H
+
+#include <ghoti.io/layout/allocator.h>
+#include <ghoti.io/layout/core.h>
+#include <ghoti.io/layout/driver.h>
+#include <ghoti.io/layout/error.h>
+#include <ghoti.io/layout/fragment.h>
+#include <ghoti.io/layout/limits.h>
+#include <ghoti.io/layout/macros.h>
+#include <ghoti.io/layout/space.h>
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/** @brief A layout mode: one formatting context's operations (run.h). */
+typedef struct GLAY_Mode GLAY_Mode;
+
+/** @brief Which pseudo-element a box was generated for, if any. */
+typedef enum GLAY_Pseudo {
+  GLAY_PSEUDO_NONE = 0, ///< The box is its node's own (or anonymous).
+  GLAY_PSEUDO_BEFORE,
+  GLAY_PSEUDO_AFTER,
+  GLAY_PSEUDO_MARKER,
+  GLAY_PSEUDO_BACKDROP
+} GLAY_Pseudo;
+
+/** @brief What a new box is made from. Zeroed fields are none. */
+typedef struct GLAY_BoxInit {
+  const void * node;        ///< The styled-tree node ; NULL for an anonymous box.
+  GLAY_Pseudo pseudo;       ///< The pseudo-element the box is for, with `node` its originating element.
+  bool anonymous;           ///< Made by the box-generation rules, not by a node; `node` is then NULL.
+  const GLAY_Mode * mode;   ///< The mode that lays the box out. Required.
+  const void * style;       ///< The computed style the mode reads, borrowed for the tree's life.
+  uint64_t style_version;   ///< Changes whenever the style does (part of the cache key, design.md §4).
+  uint64_t content_version; ///< Changes whenever the box's own content (text, replaced size) does.
+} GLAY_BoxInit;
+
+/** @brief A tree of boxes that owns them. */
+typedef struct GLAY_BoxTree GLAY_BoxTree;
+
+/**
+ * @brief Make an empty box tree.
+ *
+ * @param limits ::GLAY_Limits::max_boxes caps the number of boxes (NULL: the defaults).
+ * @return ::GLAY_OK, ::GLAY_ERR_INVALID (no `out`, or limits above their maxima), or ::GLAY_ERR_OOM.
+ */
+GLAY_API GLAY_Result glay_box_tree_create(const GLAY_Allocator * allocator, const GLAY_Limits * limits,
+    GLAY_BoxTree ** out, GLAY_Error * error);
+
+/** @brief Free the tree and every box in it. NULL is accepted. */
+GLAY_API void glay_box_tree_destroy(GLAY_BoxTree * tree);
+
+/**
+ * @brief Append a box as the last child of `parent`, or as the root when `parent` is NULL.
+ *
+ * @return ::GLAY_OK, ::GLAY_ERR_INVALID (no tree, init or `out`; no mode; a second root; a parent
+ *   from another tree; an anonymous box with a node, or a pseudo-element box with none; a pseudo
+ *   kind outside the enumeration), ::GLAY_ERR_LIMIT (`max_boxes`), or ::GLAY_ERR_OOM.
+ */
+GLAY_API GLAY_Result glay_box_tree_append(GLAY_BoxTree * tree, GLAY_Box * parent, const GLAY_BoxInit * init,
+    GLAY_Box ** out, GLAY_Error * error);
+
+GLAY_API GLAY_Box * glay_box_tree_root(const GLAY_BoxTree * tree);
+GLAY_API size_t glay_box_tree_count(const GLAY_BoxTree * tree);
+
+GLAY_API GLAY_Box * glay_box_parent(const GLAY_Box * box);
+GLAY_API GLAY_Box * glay_box_first_child(const GLAY_Box * box);
+GLAY_API GLAY_Box * glay_box_next_sibling(const GLAY_Box * box);
+GLAY_API const void * glay_box_node(const GLAY_Box * box);
+GLAY_API GLAY_Pseudo glay_box_pseudo(const GLAY_Box * box);
+GLAY_API bool glay_box_anonymous(const GLAY_Box * box);
+GLAY_API const GLAY_Mode * glay_box_mode(const GLAY_Box * box);
+GLAY_API const void * glay_box_style(const GLAY_Box * box);
+GLAY_API uint64_t glay_box_style_version(const GLAY_Box * box);
+GLAY_API uint64_t glay_box_content_version(const GLAY_Box * box);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif // GHOTI_IO_GLAY_BOX_H

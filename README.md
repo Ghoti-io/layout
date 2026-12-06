@@ -7,30 +7,38 @@ much as for one that draws. Drawing is the work of a separate library,
 [layout-paint](https://github.com/Ghoti-io/layout-paint). It is part of the
 [Ghoti.io suite](https://github.com/Ghoti-io/suite).
 
-**This library is a stub. No layout is implemented.** It builds, installs and
-reports its version. Do not depend on it for anything else yet.
+**No formatting context is implemented yet.** What is built is the contract
+every formatting context is written against; nothing lays out a document. Do
+not depend on it yet. [documentation/design.md](documentation/design.md) says
+how it works and why.
 
 ## What it is to hold
-
-None of the following exists here yet, and no interface for it has been
-decided.
 
 - Taking a styled tree and a containing size, and producing a tree of
   positioned fragments.
 - Block and inline formatting, with line and paragraph layout from
   [layout-inline](https://github.com/Ghoti-io/layout-inline).
-- Flex, grid and table layout.
+- Positioning, flex, grid, floats, tables, multi-column and fragmentation.
 - Reading documents and their computed styles through
   [markup](https://github.com/Ghoti-io/markup).
 
 ## What is implemented
 
-- `glay_version_string()` and `glay_version_number()`.
-- `GLAY_Result` and `glay_result_string()`. No function returns a result yet.
-- `GLAY_Allocator` (cutil's `GCU_Allocator`) and `glay_allocator_default()`.
+- The length unit, `GLAY_Unit` (`unit.h`): 1/64 px in 32 bits, saturating,
+  with the rounding of each source of a length named.
+- The limits record and error detail (`limits.h`, `error.h`): every resource a
+  tree can make large has a named limit and a distinct error.
+- The constraint space and the dependency report (`space.h`, `deps.h`), and the
+  one logical-to-physical mapping of writing modes (`geometry.h`).
+- Immutable, reference-counted fragments and break tokens, and the layout and
+  measure results that carry their own cache key (`fragment.h`).
+- The box tree, the table of functions a layout mode supplies, and the run
+  that executes modes on a heap stack and checks every step against the
+  contract (`box.h`, `run.h`, `driver.h`).
+- `glay_version_string()`, `glay_version_number()`, `GLAY_Result` and
+  `glay_result_string()`, and `GLAY_Allocator` (cutil's `GCU_Allocator`).
 
-There is no parser, no limits structure and no fuzzer, because nothing here
-reads input.
+There is no fuzzer yet, because nothing here reads a document.
 
 ## Example
 
@@ -90,9 +98,8 @@ programs find it at run time.
 Found through pkg-config and named in the installed `.pc` file.
 
 - [ghoti.io-cutil](https://github.com/Ghoti-io/cutil): the allocator.
-- [ghoti.io-markup](https://github.com/Ghoti-io/markup): the documents and
-  styles the engine will read. No source file uses it yet, so the shared
-  library does not link it.
+- [ghoti.io-markup](https://github.com/Ghoti-io/markup): the writing-mode
+  mapping, and the documents and styles the engine will read.
 - [ghoti.io-layout-inline](https://github.com/Ghoti-io/layout-inline): line
   layout. No source file uses it yet, so the shared library does not link it.
 
@@ -102,7 +109,7 @@ their own, and pkg-config lists them with theirs.
 
 ## Status
 
-A stub, at version 0.0.0. Linux is the platform it has been built on; the macOS
+Version 0.0.0, with no formatting context yet. Linux is the platform it has been built on; the macOS
 and Windows branches of the Makefile have not been run.
 
 ## License

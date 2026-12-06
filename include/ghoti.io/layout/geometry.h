@@ -76,7 +76,7 @@ typedef struct GLAY_PhysicalRect {
  *
  * An axis that starts at the top or left edge keeps its offset; one that starts at the bottom or
  * right edge places the rectangle at the container's extent less the offset less the size.
- * The arithmetic saturates (AL-6) and sets `*clamped` (when given) if it did.
+ * The arithmetic saturates (design.md §2) and sets `*clamped` (when given) if it did.
  *
  * @return ::GLAY_OK, or ::GLAY_ERR_INVALID for a NULL `flow`, `rect` or `out`, or a flow whose
  *   values are outside `markup`'s enumerations.

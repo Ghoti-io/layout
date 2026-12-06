@@ -22,7 +22,7 @@
  * @file deps.h
  *
  * The dependency report: which fields of the constraint space an answer read, and for a
- * size field the interval over which the answer would not change (AL-4's `report`, AL-7's
+ * size field the interval over which the answer would not change (design.md §4: the
  * cache key).
  *
  * A mode records each field it reads. A size field read only to compare against a

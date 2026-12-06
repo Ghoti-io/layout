@@ -1,0 +1,227 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * @file
+ *
+ * The box tree (box.h). Boxes are carved from chunks the tree owns, so a box never moves,
+ * appending costs one allocation per chunk, and destroying the tree walks the chunk list.
+ */
+
+#include <ghoti.io/layout/macros.h>
+
+#include <ghoti.io/layout/box.h>
+
+#include <stdint.h>
+#include <string.h>
+
+#define BOXES_PER_CHUNK 256
+
+struct GLAY_Box {
+  GLAY_BoxTree * tree;
+  GLAY_Box * parent;
+  GLAY_Box * first_child;
+  GLAY_Box * last_child;
+  GLAY_Box * next_sibling;
+  const void * node;
+  GLAY_Pseudo pseudo;
+  bool anonymous;
+  const GLAY_Mode * mode;
+  const void * style;
+  uint64_t style_version;
+  uint64_t content_version;
+};
+
+typedef struct Chunk {
+  struct Chunk * next;
+  size_t used;
+  GLAY_Box boxes[BOXES_PER_CHUNK];
+} Chunk;
+
+struct GLAY_BoxTree {
+  const GLAY_Allocator * allocator;
+  uint64_t max_boxes;
+  size_t count;
+  GLAY_Box * root;
+  Chunk * chunks; /* newest first */
+};
+
+static void fail(GLAY_Error * error, GLAY_Result result, const char * message, const char * field) {
+  if (error) {
+    error->result = result;
+    error->message = message;
+    error->field = field;
+  }
+}
+
+GLAY_Result glay_box_tree_create(const GLAY_Allocator * allocator, const GLAY_Limits * limits,
+    GLAY_BoxTree ** out, GLAY_Error * error) {
+  GLAY_Limits lim;
+  GLAY_BoxTree * t;
+  GLAY_Result r;
+  if (!out) {
+    fail(error, GLAY_ERR_INVALID, "A box tree needs somewhere to go", NULL);
+    return GLAY_ERR_INVALID;
+  }
+  r = glay_limits_resolve(limits, &lim, error);
+  if (r != GLAY_OK) {
+    return r;
+  }
+  if (!allocator) {
+    allocator = glay_allocator_default();
+  }
+  t = (GLAY_BoxTree *)allocator->calloc_fn(allocator->ctx, 1, sizeof(*t));
+  if (!t) {
+    fail(error, GLAY_ERR_OOM, "Out of memory making a box tree", NULL);
+    return GLAY_ERR_OOM;
+  }
+  t->allocator = allocator;
+  t->max_boxes = lim.max_boxes;
+  *out = t;
+  return GLAY_OK;
+}
+
+void glay_box_tree_destroy(GLAY_BoxTree * tree) {
+  Chunk * c;
+  if (!tree) {
+    return;
+  }
+  c = tree->chunks;
+  while (c) {
+    Chunk * next = c->next;
+    tree->allocator->free_fn(tree->allocator->ctx, c);
+    c = next;
+  }
+  tree->allocator->free_fn(tree->allocator->ctx, tree);
+}
+
+GLAY_Result glay_box_tree_append(GLAY_BoxTree * tree, GLAY_Box * parent, const GLAY_BoxInit * init,
+    GLAY_Box ** out, GLAY_Error * error) {
+  GLAY_Box * b;
+  if (!tree || !init || !out) {
+    fail(error, GLAY_ERR_INVALID, "Appending a box needs a tree, what the box is made from, and somewhere to put it", NULL);
+    return GLAY_ERR_INVALID;
+  }
+  if (!init->mode) {
+    fail(error, GLAY_ERR_INVALID, "A box needs the mode that lays it out", "mode");
+    return GLAY_ERR_INVALID;
+  }
+  if ((int)init->pseudo < (int)GLAY_PSEUDO_NONE || (int)init->pseudo > (int)GLAY_PSEUDO_BACKDROP) {
+    fail(error, GLAY_ERR_INVALID, "A box's pseudo-element kind is outside the enumeration", "pseudo");
+    return GLAY_ERR_INVALID;
+  }
+  /* An anonymous box has no node, so a pseudo-element on one fails the second test too. */
+  if ((init->anonymous && init->node) || (init->pseudo != GLAY_PSEUDO_NONE && !init->node)) {
+    fail(error, GLAY_ERR_INVALID, "An anonymous box has no node and no pseudo-element; a pseudo-element box has its originating node", "node");
+    return GLAY_ERR_INVALID;
+  }
+  if (parent ? parent->tree != tree : tree->root != NULL) {
+    fail(error, GLAY_ERR_INVALID, parent ? "The parent belongs to another tree" : "The tree already has a root", "parent");
+    return GLAY_ERR_INVALID;
+  }
+  if ((uint64_t)tree->count >= tree->max_boxes) {
+    fail(error, GLAY_ERR_LIMIT, "The tree has as many boxes as the limit allows", "max_boxes");
+    return GLAY_ERR_LIMIT;
+  }
+  if (!tree->chunks || tree->chunks->used == BOXES_PER_CHUNK) {
+    Chunk * c = (Chunk *)tree->allocator->malloc_fn(tree->allocator->ctx, sizeof(Chunk));
+    if (!c) {
+      fail(error, GLAY_ERR_OOM, "Out of memory growing the box tree", NULL);
+      return GLAY_ERR_OOM;
+    }
+    c->next = tree->chunks;
+    c->used = 0;
+    tree->chunks = c;
+  }
+  b = &tree->chunks->boxes[tree->chunks->used++];
+  memset(b, 0, sizeof(*b));
+  b->tree = tree;
+  b->parent = parent;
+  b->node = init->node;
+  b->pseudo = init->pseudo;
+  b->anonymous = init->anonymous;
+  b->mode = init->mode;
+  b->style = init->style;
+  b->style_version = init->style_version;
+  b->content_version = init->content_version;
+  if (parent) {
+    if (parent->last_child) {
+      parent->last_child->next_sibling = b;
+    }
+    else {
+      parent->first_child = b;
+    }
+    parent->last_child = b;
+  }
+  else {
+    tree->root = b;
+  }
+  tree->count++;
+  *out = b;
+  return GLAY_OK;
+}
+
+GLAY_Box * glay_box_tree_root(const GLAY_BoxTree * tree) {
+  return tree->root;
+}
+
+size_t glay_box_tree_count(const GLAY_BoxTree * tree) {
+  return tree->count;
+}
+
+GLAY_Box * glay_box_parent(const GLAY_Box * box) {
+  return box->parent;
+}
+
+GLAY_Box * glay_box_first_child(const GLAY_Box * box) {
+  return box->first_child;
+}
+
+GLAY_Box * glay_box_next_sibling(const GLAY_Box * box) {
+  return box->next_sibling;
+}
+
+const void * glay_box_node(const GLAY_Box * box) {
+  return box->node;
+}
+
+GLAY_Pseudo glay_box_pseudo(const GLAY_Box * box) {
+  return box->pseudo;
+}
+
+bool glay_box_anonymous(const GLAY_Box * box) {
+  return box->anonymous;
+}
+
+const GLAY_Mode * glay_box_mode(const GLAY_Box * box) {
+  return box->mode;
+}
+
+const void * glay_box_style(const GLAY_Box * box) {
+  return box->style;
+}
+
+uint64_t glay_box_style_version(const GLAY_Box * box) {
+  return box->style_version;
+}
+
+uint64_t glay_box_content_version(const GLAY_Box * box) {
+  return box->content_version;
+}

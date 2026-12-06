@@ -8,8 +8,9 @@ SUITE := ghoti.io
 PROJECT := layout
 
 # The libraries this one depends on.  Each is found by pkg-config and is a hard
-# error when it is not.  `markup` and `layout-inline` are what the engine is to
-# be written on; no source file uses either yet.
+# error when it is not.  `markup` gives the writing-mode mapping (geometry.c) and
+# the styles; `layout-inline` is what inline layout will be written on, and no
+# source file uses it yet.
 DEPS := cutil markup layout-inline
 
 # The Ghoti libraries this one may include or link (check-edges): the ceiling of the dependency
