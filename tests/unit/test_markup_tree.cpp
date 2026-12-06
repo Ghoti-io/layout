@@ -239,7 +239,9 @@ TEST(MarkupTree, StylesAreMarkupsComputedStyles) {
     uint64_t v = 0;
     EXPECT_EQ(t->style(t->user, p.el("#a"), static_cast<GLAY_Pseudo>(k), &s, &v, nullptr), GLAY_OK) << k;
     EXPECT_EQ(s != nullptr, v != 0) << k;
-    EXPECT_NE(s, nullptr) << "markup computes a style for every pseudo-element of a rendered element: " << k;
+    // markup computes a style for every pseudo-element of a rendered element; the adapter withholds ::backdrop
+    // (NoElementOriginatesABackdrop).
+    EXPECT_EQ(s != nullptr, k != GLAY_PSEUDO_BACKDROP) << k;
     gmark_css_computed_free(s);
   }
 }
@@ -481,6 +483,128 @@ TEST(MarkupTree, EveryMarkupStatusMaps) {
   }
   EXPECT_EQ(limits, 38) << "markup's GMARK_CSS_E_LIMIT_* statuses, every one";
   EXPECT_EQ(glay_result_from_markup_status(GMARK_CSS_STATUS_COUNT), GLAY_ERR_INTERNAL);
+}
+
+
+// The refusal check over the adapter's tree (refusal.h): every element in tree order, its pseudo-elements beside it,
+// and nothing but what the page declares refused (the HTML user-agent sheet is not registered here).
+namespace {
+struct Seen {
+  std::string where;
+  std::string property;
+};
+struct Walk {
+  std::vector<Seen> seen;
+  const GMARK_Tree_Document * markup = nullptr;
+  size_t stop_after = 0; // 0: never stop
+  size_t undecided = 0;
+};
+const char * pseudo_name(GLAY_Pseudo p) {
+  switch (p) {
+  case GLAY_PSEUDO_NONE: return "";
+  case GLAY_PSEUDO_BEFORE: return "::before";
+  case GLAY_PSEUDO_AFTER: return "::after";
+  case GLAY_PSEUDO_MARKER: return "::marker";
+  case GLAY_PSEUDO_FIRST_LETTER: return "::first-letter";
+  case GLAY_PSEUDO_FIRST_LINE: return "::first-line";
+  default: return "::other";
+  }
+}
+bool on_refusal(void * user, GLAY_Node element, GLAY_Pseudo pseudo, const GLAY_PropertyEntry * property, GLAY_RefusalReason reason) {
+  Walk * w = static_cast<Walk *>(user);
+  if (reason == GLAY_REFUSAL_UNDECIDED) {
+    // Refused in every style while markup computes no value for it (test_refusal.cpp pins which); counted, not listed.
+    w->undecided++;
+    return w->stop_after == 0 || w->seen.size() + w->undecided < w->stop_after;
+  }
+  const GMARK_Tree_Node * n = static_cast<const GMARK_Tree_Node *>(element);
+  GMARK_Tree_Attribute a{};
+  std::string id = gmark_tree_element_get_attribute(n, nullptr, "id", &a) ? std::string(a.value, a.value_length) : "?";
+  w->seen.push_back({id + pseudo_name(pseudo), property->name});
+  return w->stop_after == 0 || w->seen.size() + w->undecided < w->stop_after;
+}
+const char * kRefusalPage =
+    "<!DOCTYPE html><html id=h><head><style>#c{width:1px} #d{height:2px} #a::before{content:'x'} "
+    "#h::first-line{word-spacing:4px} #a::first-line{word-spacing:5px}</style></head>"
+    "<body><div id=a><p id=b><span id=c></span></p>text<em id=d></em></div><i id=e style='letter-spacing:3px'></i></body></html>";
+} // namespace
+
+TEST(MarkupTree, RefusalWalkVisitsEveryElementInTreeOrder) {
+  Page p(kRefusalPage);
+  GLAY_RefusalCheck * check = nullptr;
+  ASSERT_EQ(glay_refusal_check_create(registry(), nullptr, &check, nullptr), GLAY_OK);
+  Walk w;
+  size_t count = 0;
+  GLAY_Error e{};
+  ASSERT_EQ(glay_refusal_check_tree(check, glay_markup_tree_interface(p.adapter), on_refusal, &w, &count, &e), GLAY_OK)
+      << (e.field ? e.field : "");
+  std::vector<std::string> got;
+  for (const Seen & s : w.seen) got.push_back(s.where + " " + s.property);
+  // The root's ::first-line (a's is not asked: a's display is initial, so it is no block container), a's ::before
+  // (content), then c below b, then d after the text beside b, then e after a's subtree.
+  std::vector<std::string> want = {"h::first-line word-spacing", "a::before content", "c inline-size", "c width",
+      "d block-size", "d height", "e letter-spacing"};
+  EXPECT_EQ(got, want);
+  EXPECT_EQ(count, want.size() + w.undecided);
+  EXPECT_GT(w.undecided, 0u);
+
+  // Stopping: the callback's false ends the walk where it is.
+  Walk first;
+  first.stop_after = 2;
+  ASSERT_EQ(glay_refusal_check_tree(check, glay_markup_tree_interface(p.adapter), on_refusal, &first, &count, nullptr), GLAY_OK);
+  EXPECT_EQ(first.seen.size() + first.undecided, 2u);
+  EXPECT_EQ(count, 2u);
+  // NULL counts.
+  ASSERT_EQ(glay_refusal_check_tree(check, glay_markup_tree_interface(p.adapter), nullptr, nullptr, &count, nullptr), GLAY_OK);
+  EXPECT_EQ(count, want.size() + w.undecided);
+  glay_refusal_check_destroy(check);
+}
+
+TEST(MarkupTree, RefusalWalkStaysUnderTheRoot) {
+  Page p(kRefusalPage);
+  GLAY_MarkupTreeOptions o = glay_markup_tree_options_default();
+  o.document = p.doc;
+  o.tree = p.markup;
+  o.root = p.el("#b");
+  GLAY_MarkupTree * sub = nullptr;
+  ASSERT_EQ(glay_markup_tree_create(&o, &sub, nullptr), GLAY_OK);
+  GLAY_RefusalCheck * check = nullptr;
+  ASSERT_EQ(glay_refusal_check_create(registry(), nullptr, &check, nullptr), GLAY_OK);
+  Walk w;
+  ASSERT_EQ(glay_refusal_check_tree(check, glay_markup_tree_interface(sub), on_refusal, &w, nullptr, nullptr), GLAY_OK);
+  std::vector<std::string> got;
+  for (const Seen & s : w.seen) got.push_back(s.where + " " + s.property);
+  EXPECT_EQ(got, (std::vector<std::string>{"c inline-size", "c width"}));
+  glay_refusal_check_destroy(check);
+  glay_markup_tree_destroy(sub);
+}
+
+TEST(MarkupTree, RefusalWalkPassesOnTheTreesFailure) {
+  Page p(kRefusalPage);
+  p.unrendered.insert(gmark_css_markup_handle(p.el("#d")));
+  gmark_cssom_document_tree_changed(p.doc);
+  GLAY_RefusalCheck * check = nullptr;
+  ASSERT_EQ(glay_refusal_check_create(registry(), nullptr, &check, nullptr), GLAY_OK);
+  GLAY_Error e{};
+  EXPECT_EQ(glay_refusal_check_tree(check, glay_markup_tree_interface(p.adapter), nullptr, nullptr, nullptr, &e), GLAY_ERR_INVALID);
+  EXPECT_STREQ(e.field, "element_state");
+  glay_refusal_check_destroy(check);
+}
+
+// markup styles a ::backdrop of any element; only an element in the top layer has one, and the adapter knows of none.
+TEST(MarkupTree, NoElementOriginatesABackdrop) {
+  Page p;
+  const GLAY_StyledTree * t = glay_markup_tree_interface(p.adapter);
+  GMARK_CSS_Computed_Style * s = reinterpret_cast<GMARK_CSS_Computed_Style *>(1);
+  uint64_t v = 7;
+  EXPECT_EQ(t->style(t->user, p.el("#a"), GLAY_PSEUDO_BACKDROP, &s, &v, nullptr), GLAY_OK);
+  EXPECT_EQ(s, nullptr);
+  EXPECT_EQ(v, 0u);
+  // markup itself does give one, which is what the adapter must not pass on.
+  GMARK_CSS_Computed_Style * raw = nullptr;
+  ASSERT_EQ(gmark_cssom_document_computed_style(p.doc, gmark_css_markup_handle(p.el("#a")), "::backdrop", 10, &raw), GMARK_CSS_OK);
+  EXPECT_NE(raw, nullptr);
+  gmark_css_computed_free(raw);
 }
 
 int main(int argc, char ** argv) {

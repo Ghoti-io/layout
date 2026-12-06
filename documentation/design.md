@@ -270,6 +270,30 @@ properties are listed under a later one. The generated ledger lists those
 specifications in a table of their own. Where one is layout's, its features
 are in the feature ledger below.
 
+**Refusal reporting** (`refusal.h`) is how "refused by name" reaches a style.
+A check made from the caller's registry asks markup, for every layout and
+inline longhand that is not implemented and not an alias, whether the style's
+value is the initial one (`gmark_css_computed_is_initial_status()`, which
+compares as markup writes computed values, in the style's own context). A value
+that is not initial is refused with that property's entry. Where markup
+computes no value for a property, whether the style uses it cannot be told, so
+it is refused in every style with its own reason, undecided, and never taken as
+initial. Six are undecided in the current pin (`-webkit-box-align`, `-flex`,
+`-ordinal-group`, `-orient`, `-pack`, and `glyph-orientation-vertical`). The
+test pins that list, and it is markup's to shrink.
+
+The caller chooses how a refusal is reported. The non-strict form calls back
+once per refusal, and a callback that returns false stops it. The strict form
+fails with `GLAY_ERR_UNSUPPORTED` naming the first. A walk over a styled tree
+asks every element in tree order, and `::before` and `::after` where their
+`content` makes them, without recursing. The root is a block container whose
+blockified display still counts as initial, so its `::first-letter` and
+`::first-line` are asked too. Otherwise `::marker`, `::first-letter`,
+`::first-line` and `::backdrop` exist only for a list item, a block container
+or an element in the top layer, which a display that is not initial or a
+positioning property makes, and that property is itself refused. Box
+generation (step 3) decides those and asks their styles where it makes them.
+
 ### The feature ledger
 
 Algorithms and box-generation rules are not properties. They are classified here,
@@ -350,10 +374,10 @@ Replaced content is the caller's measurement. Which HTML elements are replaced
 (the HTML Standard's rendering rules) comes with block and inline layout and
 markup's opt-in user-agent sheet.
 
-The report of a refused property needs one more thing from markup: a way to
-ask whether a computed value is the property's initial value. Until markup
-has that, a style read through the adapter cannot say which unbuilt property
-it uses.
+No element originates a `::backdrop` through the adapter. Only an element in
+the top layer does, and the top layer is the caller's state, which the
+adapter has no way to be told of until positioning is built. markup styles a
+`::backdrop` of any element, so the adapter withholds it.
 
 ## 11. The corpus
 

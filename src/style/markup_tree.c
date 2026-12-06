@@ -220,6 +220,14 @@ static GLAY_Result cb_style(void * user, GLAY_Node element, GLAY_Pseudo pseudo, 
   if (gmark_tree_node_kind(n) != GMARK_TREE_KIND_ELEMENT) {
     return fail(error, GLAY_ERR_INVALID, "A style is asked of an element, and this node is not one", "node");
   }
+  if (pseudo == GLAY_PSEUDO_BACKDROP) {
+    // A ::backdrop exists only for an element in the top layer (CSS Positioned Layout 4), which is the caller's state
+    // and comes with positioning; markup has no top layer and styles a ::backdrop of any element. No element here is
+    // in the top layer, so none originates one.
+    *out = NULL;
+    *version = 0;
+    return GLAY_OK;
+  }
   size_t length = 0;
   const char * selector = pseudo_selector(pseudo, &length);
   const void * handle = gmark_css_markup_handle(n);

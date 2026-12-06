@@ -36,7 +36,9 @@
  * - **Styles** come from gmark_cssom_document_computed_style(), retained, with the version of
  *   gmark_cssom_document_computed_style_version(), which moves exactly when the style's value does. An element
  *   markup reports as not rendered (the document's `element_state`) has no style, and asking for one is
- *   ::GLAY_ERR_INVALID: such an element is not laid out.
+ *   ::GLAY_ERR_INVALID: such an element is not laid out. No element originates a `::backdrop` (its style is NULL):
+ *   only an element in the top layer does, the top layer is the caller's, and the adapter has no way to be told of
+ *   it until positioning is built.
  * - **Text versions** are the Markup document's generation: they move whenever the text does, and also on any
  *   other change to the document.
  * - **Replaced content** is the caller's (`replaced` in the options), because only the caller has decoded the
