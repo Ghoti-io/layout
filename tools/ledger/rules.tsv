@@ -55,7 +55,7 @@ module	css-images	layout	3	replaced content
 module	css-images-4	layout	3	replaced content
 module	css-images-5	layout	3	replaced content
 module	css-inline	inline	3
-module	css-line-grid	layout	?	line grids; no step owns them and no pinned browser implements them
+module	css-line-grid	layout	7	line grids; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05)
 module	css-link-params	none	-	parameters for fetching an SVG resource; the caller's
 module	css-lists	layout	3	list markers and counters
 module	css-logical	layout	3	flow-relative members; each is classified with its logical group
@@ -72,22 +72,22 @@ module	css-page-floats	layout	7
 module	css-position	layout	4
 module	css-position-4	layout	4	the top layer
 module	css-regions	layout	7	regions are fragmentation contexts of the same contract (design.md §5)
-module	css-rhythm	layout	?	vertical rhythm (block-step-*, line-height-step); no step owns it and no pinned browser implements it
-module	css-round-display	layout	?	border-boundary on round displays; no step owns it
+module	css-rhythm	layout	7	vertical rhythm (block-step-*, line-height-step); no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05)
+module	css-round-display	layout	7	border-boundary on round displays; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05)
 module	css-ruby	inline	1b
 module	css-scroll-anchoring	none	-	the caller adjusts its scroll offset from fragment positions; layout reads no scroll anchoring
 module	css-scrollbars	paint	-
 module	css-scroll-snap	none	-	snapping is the caller's scrolling, from fragment geometry
 module	css-scroll-snap-2	none	-	snapping is the caller's scrolling, from fragment geometry
 module	css-shapes	layout	7
-module	css-shapes-2	layout	?	shape-inside and shape-padding; not in Build Order step 7, which has shape-outside
+module	css-shapes-2	layout	7	shape-inside and shape-padding, with shape-outside; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05)
 module	css-size-adjust	none	-	adjusts the computed font size, which is markup's
 module	css-sizing	layout	3
 module	css-sizing-4	layout	3
 module	css-speech	none	-	aural rendering
 module	css-tables	layout	7
 module	css-text-4	inline	3
-module	css-text-5	inline	?	text-fit scales text to fit its line; not on layout-inline's list and no step owns it
+module	css-text-5	inline	1b	text-fit scales text to fit its line; layout-inline's list (Corey, 2026-12-05)
 module	css-text-decor-4	paint	-	decoration geometry, style and color are step 5's (layout-paint); propagation is classified below
 module	css-transforms	layout	3,4	a transform extends scrollable overflow (3) and establishes a containing block and a stacking context (4)
 module	css-transforms-2	layout	3,4	as css-transforms
@@ -103,7 +103,7 @@ module	css-writing-modes	layout	3
 module	fill-stroke	paint	-
 module	filter-effects	none	-	filter primitives of SVG; vector's
 module	filter-effects-2	layout	4	a backdrop filter establishes a containing block and a stacking context; drawing it is layout-paint's
-module	mathml-core	layout	?	MathML layout; no step owns it
+module	mathml-core	layout	8	MathML Core layout, its own mode (Corey, 2026-12-05)
 module	motion	layout	3,4	an offset path transforms the box, as a transform does
 module	pointer-animations	none	-	animation; markup gives the computed style at a moment
 module	scroll-animations	none	-	animation; markup gives the computed style at a moment
@@ -174,7 +174,7 @@ property	baseline-source	layout	3,6
 property	initial-letter	layout	3	an initial letter is an exclusion that layout composes from ordinary paragraphs
 property	initial-letter-align	inline	1b
 property	initial-letter-wrap	inline	1b
-property	inline-sizing	inline	?	stretch of an inline-level box in its line; not on layout-inline's list and no step owns it
+property	inline-sizing	inline	1b	stretch of an inline-level box in its line; layout-inline's list (Corey, 2026-12-05)
 property	text-box-trim	inline	3	layout asks layout-inline for the trim amounts at a block's first and last line
 property	text-box-edge	inline	3
 property	hanging-punctuation	inline	1b

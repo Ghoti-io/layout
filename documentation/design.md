@@ -199,8 +199,8 @@ A property can be both: an opacity below 1 makes a stacking context, which
 layout reports, and its drawing is layout-paint's. Such a property is layout's,
 and the entry says what layout does with it. A layout or inline entry names the
 Build Order steps that own it (block and inline 3, positioning 4, paint 5, flex
-and grid 6, floats, tables, multi-column and fragmentation 7, and layout-inline's
-own 1b). An entry no step owns is marked `?`, and a `?` needs a decision before
+and grid 6, floats, tables, multi-column and fragmentation 7, MathML 8, and
+layout-inline's own 1b). An entry no step owns is marked `?`, and a `?` needs a decision before
 any work starts. Until a property is implemented, a style that gives it a value
 other than its initial one is refused by name. An implemented entry carries its
 saturation class and its rounding class (§2), and the generator refuses one that
@@ -257,3 +257,5 @@ by hand, in the same way.
 | Floats, clearance, exclusions, `shape-outside` | 7 | with layout-inline's exclusions in vertical writing modes and with text on both sides |
 | Tables, multi-column, pagination, regions and fragmentation | 7 | |
 | Ruby | 1b | layout-inline's |
+| Vertical rhythm, line grids, text inside a shape, round displays | 7 | no pinned browser lays these out: built from the spec text with written cases |
+| MathML Core layout | 8 | its own mode |

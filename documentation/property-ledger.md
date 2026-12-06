@@ -12,7 +12,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | none | 153 |
 | shorthand (expanded by markup) | 174 |
 | implemented | 0 |
-| unscheduled (`?`, needs a ruling) | 18 |
+| unscheduled (`?`, needs a ruling) | 3 |
 | layout or inline, and its grammar reaches a length or percentage | 125 |
 
 Until a property is implemented, a style that gives it a value other than its initial one is refused by
@@ -145,10 +145,10 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `block-ellipsis` | css-overflow-4 | layout | 3 | refused |  | line clamping |
 | `block-size` | css-sizing | layout | 3 | refused | yes |  |
 | `block-step` | css-rhythm | shorthand | - |  | yes | expanded by markup; its longhands are classified |
-| `block-step-align` | css-rhythm | layout | ? | unscheduled |  | vertical rhythm (block-step-*, line-height-step); no step owns it and no pinned browser implements it |
-| `block-step-insert` | css-rhythm | layout | ? | unscheduled |  | vertical rhythm (block-step-*, line-height-step); no step owns it and no pinned browser implements it |
-| `block-step-round` | css-rhythm | layout | ? | unscheduled |  | vertical rhythm (block-step-*, line-height-step); no step owns it and no pinned browser implements it |
-| `block-step-size` | css-rhythm | layout | ? | unscheduled | yes | vertical rhythm (block-step-*, line-height-step); no step owns it and no pinned browser implements it |
+| `block-step-align` | css-rhythm | layout | 7 | refused |  | vertical rhythm (block-step-*, line-height-step); no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
+| `block-step-insert` | css-rhythm | layout | 7 | refused |  | vertical rhythm (block-step-*, line-height-step); no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
+| `block-step-round` | css-rhythm | layout | 7 | refused |  | vertical rhythm (block-step-*, line-height-step); no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
+| `block-step-size` | css-rhythm | layout | 7 | refused | yes | vertical rhythm (block-step-*, line-height-step); no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
 | `bookmark-label` | css-content | none | - |  | yes | document outline for an output format; no geometry |
 | `bookmark-level` | css-content | none | - |  |  | document outline for an output format; no geometry |
 | `bookmark-state` | css-content | none | - |  |  | document outline for an output format; no geometry |
@@ -178,7 +178,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `border-bottom-right-radius` | css-borders | layout | 7 | refused | yes | shape-outside's margin-box follows the radius (7); clipping and drawing are layout-paint's |
 | `border-bottom-style` | css-borders | layout | 3,7 | refused |  | a style of none or hidden makes the width zero, which markup computes; table border conflicts read it (7); drawing it is layout-paint's |
 | `border-bottom-width` | css-borders | layout | 3 | refused | yes |  |
-| `border-boundary` | css-round-display | layout | ? | unscheduled |  | border-boundary on round displays; no step owns it |
+| `border-boundary` | css-round-display | layout | 7 | refused |  | border-boundary on round displays; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
 | `border-clip` | css-borders | shorthand | - |  | yes | expanded by markup; its longhands are classified |
 | `border-collapse` | css-tables | layout | 7 | refused |  |  |
 | `border-color` | css-borders | shorthand | - |  | yes | expanded by markup; its longhands are classified |
@@ -244,7 +244,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `box-shadow-position` | css-borders | paint | - |  |  |  |
 | `box-shadow-spread` | css-borders | paint | - |  | yes |  |
 | `box-sizing` | css-sizing | layout | 3 | refused |  |  |
-| `box-snap` | css-line-grid | layout | ? | unscheduled |  | line grids; no step owns them and no pinned browser implements them |
+| `box-snap` | css-line-grid | layout | 7 | refused |  | line grids; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
 | `break-after` | css-break | layout | 7 | refused |  |  |
 | `break-before` | css-break | layout | 7 | refused |  |  |
 | `break-inside` | css-break | layout | 7 | refused |  |  |
@@ -446,7 +446,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `initial-letter-align` | css-inline | inline | 1b | refused |  |  |
 | `initial-letter-wrap` | css-inline | inline | 1b | refused | yes |  |
 | `inline-size` | css-sizing | layout | 3 | refused | yes |  |
-| `inline-sizing` | css-inline | inline | ? | unscheduled |  | stretch of an inline-level box in its line; not on layout-inline's list and no step owns it |
+| `inline-sizing` | css-inline | inline | 1b | refused |  | stretch of an inline-level box in its line; layout-inline's list (Corey, 2026-12-05) |
 | `input-security` | css-forms | none | - |  |  | form controls are the caller's replaced content, which the caller measures |
 | `inset` | css-position | shorthand | - |  | yes | expanded by markup; its longhands are classified |
 | `inset-block` | css-position | shorthand | - |  | yes | expanded by markup; its longhands are classified |
@@ -470,11 +470,11 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `line-break` | css-text-4 | inline | 3 | refused |  |  |
 | `line-clamp` | css-overflow-4 | shorthand | - |  |  | expanded by markup; its longhands are classified |
 | `line-fit-edge` | css-inline | inline | 3 | refused |  |  |
-| `line-grid` | css-line-grid | layout | ? | unscheduled |  | line grids; no step owns them and no pinned browser implements them |
+| `line-grid` | css-line-grid | layout | 7 | refused |  | line grids; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
 | `line-height` | css-inline | inline | 3 | refused | yes |  |
-| `line-height-step` | css-rhythm | layout | ? | unscheduled | yes | vertical rhythm (block-step-*, line-height-step); no step owns it and no pinned browser implements it |
+| `line-height-step` | css-rhythm | layout | 7 | refused | yes | vertical rhythm (block-step-*, line-height-step); no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
 | `line-padding` | css-text-4 | inline | 3 | refused | yes |  |
-| `line-snap` | css-line-grid | layout | ? | unscheduled |  | line grids; no step owns them and no pinned browser implements them |
+| `line-snap` | css-line-grid | layout | 7 | refused |  | line grids; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
 | `link-parameters` | css-link-params | none | - |  |  | parameters for fetching an SVG resource; the caller's |
 | `list-style` | css-lists | shorthand | - |  | yes | expanded by markup; its longhands are classified |
 | `list-style-image` | css-lists | layout | 3 | refused | yes | list markers and counters |
@@ -516,8 +516,8 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `mask-size` | css-masking | paint | - |  | yes |  |
 | `mask-type` | css-masking | paint | - |  |  |  |
 | `math-depth` | mathml-core | none | - |  |  | it changes the computed font-size, which is markup's |
-| `math-shift` | mathml-core | layout | ? | unscheduled |  | MathML layout; no step owns it |
-| `math-style` | mathml-core | layout | ? | unscheduled |  | MathML layout; no step owns it |
+| `math-shift` | mathml-core | layout | 8 | refused |  | MathML Core layout, its own mode (Corey, 2026-12-05) |
+| `math-style` | mathml-core | layout | 8 | refused |  | MathML Core layout, its own mode (Corey, 2026-12-05) |
 | `max-block-size` | css-sizing | layout | 3 | refused | yes |  |
 | `max-height` | css-sizing | layout | 3 | refused | yes |  |
 | `max-inline-size` | css-sizing | layout | 3 | refused | yes |  |
@@ -696,10 +696,10 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `scrollbar-gutter` | css-overflow | layout | 3 | refused |  | the thickness comes from the caller's environment |
 | `scrollbar-width` | css-scrollbars | layout | 3 | refused |  | none and thin change the scrollbar's thickness, which the caller's environment gives |
 | `shape-image-threshold` | css-shapes | layout | 7 | refused |  |  |
-| `shape-inside` | css-shapes-2 | layout | ? | unscheduled | yes | shape-inside and shape-padding; not in Build Order step 7, which has shape-outside |
+| `shape-inside` | css-shapes-2 | layout | 7 | refused | yes | shape-inside and shape-padding, with shape-outside; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
 | `shape-margin` | css-shapes | layout | 7 | refused | yes |  |
 | `shape-outside` | css-shapes | layout | 7 | refused | yes |  |
-| `shape-padding` | css-shapes-2 | layout | ? | unscheduled | yes | shape-inside and shape-padding; not in Build Order step 7, which has shape-outside |
+| `shape-padding` | css-shapes-2 | layout | 7 | refused | yes | shape-inside and shape-padding, with shape-outside; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
 | `shape-rendering` | SVG | paint | - |  |  |  |
 | `size` | css-sizing-4 | shorthand | - |  | yes | expanded by markup; its longhands are classified |
 | `slider-orientation` | css-forms | none | - |  |  | form controls are the caller's replaced content, which the caller measures |
@@ -759,7 +759,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `text-emphasis-position` | css-text-decor-4 | inline | 3 | refused |  |  |
 | `text-emphasis-skip` | css-text-decor-4 | inline | 3 | refused |  |  |
 | `text-emphasis-style` | css-text-decor-4 | inline | 3 | refused |  | emphasis marks can increase the line's height |
-| `text-fit` | css-text-5 | inline | ? | unscheduled | yes | text-fit scales text to fit its line; not on layout-inline's list and no step owns it |
+| `text-fit` | css-text-5 | inline | 1b | refused | yes | text-fit scales text to fit its line; layout-inline's list (Corey, 2026-12-05) |
 | `text-group-align` | css-text-4 | inline | 3 | refused |  |  |
 | `text-indent` | css-text-4 | inline | 3 | refused | yes |  |
 | `text-justify` | css-text-4 | inline | 3 | refused |  |  |
