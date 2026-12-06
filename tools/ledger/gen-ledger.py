@@ -10,7 +10,9 @@ already there, and a difference fails, naming the command that regenerates them.
 
 The generator refuses, each with its own message and exit status 1:
   - a malformed row (wrong column count, unknown kind, class, step, saturation or rounding class);
-  - a pin module with no `module` row (the module check);
+  - a pin module with no `module` row (the module check): every specification of the pin, those that define no
+    property included, and every property's source;
+  - a property whose source is not a specification of the pin (other than markup's own supplements);
   - a rule naming a module, group or property the pin does not have (a stale rule);
   - two rules of the same kind for the same name;
   - a layout or inline rule with no step, a paint or none rule with one, a none or unscheduled rule with no note;
@@ -53,7 +55,7 @@ def read_rows(path, columns, what, optional=0):
 
 
 def read_pin(path):
-    props, types = {}, {}
+    props, types, sources = {}, {}, {}
     with open(path, encoding="utf-8") as f:
         for number, line in enumerate(f, 1):
             fields = line.rstrip("\n").split("\t")
@@ -68,11 +70,18 @@ def read_pin(path):
             elif fields[0] == "T" and len(fields) == 4:
                 _, name, scope, grammar = fields
                 types[(name, None if scope == "-" else scope)] = None if grammar == "-" else grammar
+            elif fields[0] == "S" and len(fields) == 4 and fields[2].isdigit():
+                _, name, count, title = fields
+                if name in sources:
+                    raise Refusal("%s:%d: specification %s listed twice" % (path, number, name))
+                sources[name] = {"properties": int(count), "title": "" if title == "-" else title}
             else:
                 raise Refusal("%s:%d: not a pin record" % (path, number))
     if not props:
         raise Refusal("%s: the pin lists no property" % path)
-    return props, types
+    if not sources:
+        raise Refusal("%s: the pin lists no specification" % path)
+    return props, types, sources
 
 
 def reads_length(name, props, types):
@@ -128,8 +137,13 @@ def parse_steps(text, cls, where, note):
 
 
 def build(pin_path, rules_path, impl_path):
-    props, types = read_pin(pin_path)
-    modules_in_pin = {p["source"] for p in props.values()}
+    props, types, sources = read_pin(pin_path)
+    property_sources = {p["source"] for p in props.values()}
+    # markup marks what it adds to the pin itself (`css-variables-1 (supplement)`); that is no specification.
+    strays = sorted(m for m in property_sources if m not in sources and not m.endswith(" (supplement)"))
+    if strays:
+        raise Refusal("a property's source is not a specification of the pin: %s" % ", ".join(strays))
+    modules_in_pin = set(sources) | property_sources
     groups_in_pin = {p["group"] for p in props.values() if p["group"]}
 
     rules = {"module": {}, "group": {}, "property": {}}
@@ -200,7 +214,14 @@ def build(pin_path, rules_path, impl_path):
             e["implemented"] = True
             e["saturation"], e["rounding"] = implemented[name]
         entries.append(e)
-    return entries
+    # A specification no property of the ledger comes from (it defines none, or its properties are listed under a
+    # later level) is classified by its module rule alone: what layout does with what it defines.
+    modules = []
+    for name in sorted(set(sources) - property_sources, key=lambda n: n.encode()):
+        cls, steps, note, _ = rules["module"][name]
+        modules.append({"module": name, "title": sources[name]["title"], "role": cls, "steps": steps, "note": note,
+                        "listed": sources[name]["properties"]})
+    return entries, modules, len(sources)
 
 
 def c_string(s):
@@ -228,7 +249,7 @@ def render_inc(entries):
     return "\n".join(out) + "\n"
 
 
-def render_md(entries):
+def render_md(entries, modules, spec_count):
     count = lambda pred: sum(1 for e in entries if pred(e))
     lines = [
         "# Property ledger",
@@ -249,6 +270,12 @@ def render_md(entries):
         "| out of scope (`out`, refused by name for good) | %d |" % count(lambda e: e["steps"] == "out"),
         "| layout or inline, and its grammar reaches a length or percentage | %d |" % count(lambda e: e["role"] in ("layout", "inline") and e["length"]),
         "",
+        "| | Specifications |",
+        "| --- | --- |",
+        "| In the pin | %d |" % spec_count,
+        "| no property of the ledger comes from it (classified below) | %d |" % len(modules),
+        "| of those, unscheduled (`?`, needs a ruling) | %d |" % sum(1 for m in modules if m["steps"] == "?"),
+        "",
         "Until a property is implemented, a style that gives it a value other than its initial one is refused by",
         "name (`GLAY_ERR_UNSUPPORTED`).",
         "",
@@ -264,6 +291,20 @@ def render_md(entries):
             note = ("alias of `%s`. " % e["alias_of"]) + note
         lines.append("| `%s` | %s | %s | %s | %s | %s | %s |" % (
             e["name"], e["module"], e["role"], e["steps"], state, "yes" if e["length"] else "", note.replace("|", "\\|").strip()))
+    lines += [
+        "",
+        "## Specifications no property comes from",
+        "",
+        "A specification of the pin that defines no property, or whose properties are listed under a later level, is",
+        "classified by its `module` rule: what layout does with what it defines. Its features are in `design.md` §9's",
+        "feature ledger where they are layout's.",
+        "",
+        "| Specification | Title | Class | Steps | Note |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    for m in modules:
+        lines.append("| %s | %s | %s | %s | %s |" % (m["module"], m["title"].replace("|", "\\|"), m["role"], m["steps"],
+                                                (m["note"] or "").replace("|", "\\|").strip()))
     return "\n".join(lines) + "\n"
 
 
@@ -277,11 +318,11 @@ def main():
     ap.add_argument("--check", action="store_true")
     args = ap.parse_args()
     try:
-        entries = build(args.pin, args.rules, args.implemented)
+        entries, modules, spec_count = build(args.pin, args.rules, args.implemented)
     except (Refusal, OSError) as e:
         print("gen-ledger: %s" % e, file=sys.stderr)
         return 1
-    outputs = ((args.inc, render_inc(entries)), (args.md, render_md(entries)))
+    outputs = ((args.inc, render_inc(entries)), (args.md, render_md(entries, modules, spec_count)))
     if args.check:
         stale = []
         for path, text in outputs:

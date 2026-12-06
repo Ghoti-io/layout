@@ -244,7 +244,8 @@ one computed value), and an override for each property that differs from its
 module; the most specific wins, and an alias takes its target's entry. The
 generator refuses:
 
-- a module of the pin with no rule;
+- a specification of the pin, or a property's source, with no module rule;
+- a property whose source is not a specification of the pin;
 - a rule naming a module, group or property the pin does not have;
 - two rules for one name;
 - a layout or inline rule without a step;
@@ -257,11 +258,17 @@ refuse with that defect's message. It then fails unless the installed pin gives
 exactly the ledger checked in. So when the pin gains a property, the gate fails
 until the ledger is regenerated (`make ledger`) and the new row is read.
 
-**What the module check cannot see.** It knows a module only through a property
-the module defines. A pinned module with no properties of its own (Pseudo-Elements,
-Values and Units, Syntax) is not in the property list, so the check cannot say
-it is missing. The feature ledger below names the ones layout depends on, and
-until markup lists its pinned modules, nothing checks that list is complete.
+**Every specification, property or not.** markup lists every specification of
+its pin, including the ones that define no property (Pseudo-Elements, Values
+and Units, Syntax), and the module check requires a rule for each of them. A
+property whose source is not one of those specifications is refused, except
+for what markup adds to the pin itself, which it marks as a supplement. A
+specification that no property of the ledger comes from is classified by its
+module rule alone, which says what layout does with what it defines. That
+covers a specification with no properties, and an earlier level whose
+properties are listed under a later one. The generated ledger lists those
+specifications in a table of their own. Where one is layout's, its features
+are in the feature ledger below.
 
 ### The feature ledger
 

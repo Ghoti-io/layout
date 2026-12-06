@@ -23,6 +23,7 @@
  *
  *   P  name  source  logical-group  kind  alias-target  grammar
  *   T  name  scope-property  grammar
+ *   S  shortname  property-count  title
  *
  * kind is longhand, shorthand or alias; an empty field is `-`. A tab or newline inside a field is printed as a
  * space. The list is read through markup's installed library, so the ledger is checked against the pin a build
@@ -87,6 +88,21 @@ int main(void) {
     field(type.name);
     field(type.scope && gmark_css_registry_property_info(registry, type.scope, &scope) ? scope.name : NULL);
     field(type.grammar);
+    putchar('\n');
+  }
+  // Every specification of the pin, those that define no property included: the only list that names those.
+  size_t sources = gmark_css_registry_source_count();
+  for (size_t i = 0; i < sources; i++) {
+    GMARK_CSS_Source_Info source;
+    if (!gmark_css_registry_source_at(i, &source)) {
+      fprintf(stderr, "pin-dump: specification %zu of %zu has no record\n", i, sources);
+      gmark_css_registry_free(registry);
+      return 1;
+    }
+    fputs("S", stdout);
+    field(source.shortname);
+    printf("\t%u", (unsigned)source.property_count);
+    field(source.title);
     putchar('\n');
   }
   gmark_css_registry_free(registry);

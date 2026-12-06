@@ -27,21 +27,32 @@ module	compat	layout	6	the legacy -webkit-box properties, which css-compat defin
 module	compositing	paint	-
 module	css-align	layout	3,4,6	block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6)
 module	css-anchor-position	layout	4
+module	css-anchor-position-2	layout	4	anchor positioning's second level; its features join the anchor positioning of step 4
 module	css-animations	none	-	animation; markup gives the computed style at a moment
 module	css-animations-2	none	-	animation; markup gives the computed style at a moment
+module	css-backgrounds	none	-	level 3; its properties are listed, and classified, under css-backgrounds-4
 module	css-backgrounds-4	paint	-
 module	css-borders	paint	-
 module	css-box	layout	3
 module	css-break	layout	7
 module	css-cascade	none	-	the cascade is markup's
+module	css-cascade-6	none	-	the cascade and @scope are markup's
 module	css-color	paint	-
+module	css-color-5	none	-	color functions; markup computes them and the color library converts
+module	css-color-6	none	-	color functions; markup computes them and the color library converts
 module	css-color-adjust	paint	-
 module	css-color-hdr	paint	-
+module	css-conditional	none	-	@media and @supports are markup's cascade
+module	css-conditional-4	none	-	@supports selector() is markup's cascade
 module	css-conditional-5	layout	3	container queries; with markup's dependency report
 module	css-contain	layout	3
 module	css-content	layout	3	generated content
+module	css-counter-styles	layout	3	a counter's text in markers and generated content, through markup's counter-style representation, is box generation's (step 3)
 module	css-display	layout	3
+module	css-easing	none	-	timing functions; markup gives the computed style at a moment
+module	css-env	none	-	env() is substituted by markup from the caller's environment
 module	css-exclusions	layout	7
+module	css-extensions	none	-	custom selectors and extensions are markup's
 module	css-flexbox	layout	6
 module	css-fonts	inline	3
 module	css-fonts-5	inline	3
@@ -56,13 +67,18 @@ module	css-images	layout	3	replaced content
 module	css-images-4	layout	3	replaced content
 module	css-images-5	layout	3	replaced content
 module	css-inline	inline	3
+module	css-layout-api	layout	?	a layout defined by a script worklet; the seam exists (a mode is a table, design.md §7), the worklet binding needs a script engine: needs a ruling
 module	css-line-grid	layout	7	line grids; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05)
 module	css-link-params	none	-	parameters for fetching an SVG resource; the caller's
 module	css-lists	layout	3	list markers and counters
 module	css-logical	layout	3	flow-relative members; each is classified with its logical group
 module	css-masking	paint	-
+module	css-mixins	none	-	@function and @mixin are markup's
 module	css-multicol	layout	7
+module	css-namespaces	none	-	selector namespaces are markup's
 module	css-nav	none	-	spatial navigation is the caller's
+module	css-navigation	none	-	navigation pseudo-classes are markup's selectors
+module	css-nesting	none	-	nested rules are markup's
 module	css-overflow	layout	3
 module	css-overflow-4	layout	3	line clamping
 module	css-overflow-5	layout	4	scroll markers generate boxes (::scroll-marker-group); Chromium 156 lays them out and Firefox 158 does not (WPT, probed 2026-12-05), so Chromium is the one oracle (Corey, 2026-12-05)
@@ -70,8 +86,11 @@ module	css-overscroll	none	-	scrolling behavior is the caller's
 module	CSS	layout	4
 module	css-page	layout	7
 module	css-page-floats	layout	7
+module	css-paint-api	paint	-	a paint worklet; layout-paint's ledger (step 5)
 module	css-position	layout	4
 module	css-position-4	layout	4	the top layer
+module	css-properties-values-api	none	-	@property registrations are markup's
+module	css-pseudo	layout	3	::first-line, ::first-letter and ::marker boxes (step 3); highlight pseudo-elements are painting's
 module	css-regions	layout	7	regions are fragmentation contexts of the same contract (design.md §5)
 module	css-rhythm	layout	7	vertical rhythm (block-step-*, line-height-step); no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05)
 module	css-round-display	layout	7	border-boundary on round displays; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05)
@@ -80,22 +99,28 @@ module	css-scroll-anchoring	none	-	the caller adjusts its scroll offset from fra
 module	css-scrollbars	paint	-
 module	css-scroll-snap	none	-	snapping is the caller's scrolling, from fragment geometry
 module	css-scroll-snap-2	none	-	snapping is the caller's scrolling, from fragment geometry
+module	css-shadow	none	-	shadow trees' selectors are markup's; the flat tree is the styled tree's (design.md §10)
 module	css-shapes	layout	7
 module	css-shapes-2	layout	7	shape-inside and shape-padding, with shape-outside; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05)
 module	css-size-adjust	none	-	adjusts the computed font size, which is markup's
 module	css-sizing	layout	3
 module	css-sizing-4	layout	3
 module	css-speech	none	-	aural rendering
+module	css-syntax	none	-	parsing is markup's
 module	css-tables	layout	7
+module	css-text	none	-	level 3; its properties are listed, and classified, under css-text-4
 module	css-text-4	inline	3
 module	css-text-5	inline	1b	text-fit scales text to fit its line; layout-inline's list (Corey, 2026-12-05)
+module	css-text-decor	none	-	level 3; its properties are listed, and classified, under css-text-decor-4
 module	css-text-decor-4	paint	-	decoration geometry, style and color are step 5's (layout-paint); propagation is classified below
 module	css-transforms	layout	3,4	a transform extends scrollable overflow (3) and establishes a containing block and a stacking context (4)
 module	css-transforms-2	layout	3,4	as css-transforms
 module	css-transitions	none	-	animation; markup gives the computed style at a moment
 module	css-transitions-2	none	-	animation; markup gives the computed style at a moment
 module	css-ui	paint	-
+module	css-values	layout	3	units and calculations: computed by markup, and percentages resolved at use through markup's resolution (design.md §2)
 module	css-values-5	none	-	interpolation; markup gives the computed style at a moment
+module	css-variables	none	-	custom properties are substituted by markup
 module	css-variables-1 (supplement)	none	-	custom properties are substituted by markup
 module	css-view-transitions	none	-	view transitions are the caller's animation over two layouts
 module	css-viewport	layout	3	zoom multiplies the used value of lengths
@@ -104,12 +129,22 @@ module	css-writing-modes	layout	3
 module	fill-stroke	paint	-
 module	filter-effects	none	-	filter primitives of SVG; vector's
 module	filter-effects-2	layout	4	a backdrop filter establishes a containing block and a stacking context; drawing it is layout-paint's
+module	fullscreen	layout	4	the top layer and ::backdrop (step 4)
+module	html	layout	3	the HTML Standard's rendering rules: markup's opt-in user-agent sheet, and which elements are replaced (step 3)
 module	mathml-core	layout	8	MathML Core layout, its own mode (Corey, 2026-12-05)
+module	mediaqueries	none	-	media queries are markup's
+module	mediaqueries-5	none	-	media queries are markup's
 module	motion	layout	3,4	an offset path transforms the box, as a transform does
 module	pointer-animations	none	-	animation; markup gives the computed style at a moment
 module	scroll-animations	none	-	animation; markup gives the computed style at a moment
 module	SVG	none	-	SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's
+module	selectors	none	-	selectors are markup's
+module	selectors-5	none	-	selectors are markup's
 module	svg-strokes	none	-	SVG strokes; vector's
+module	upgrade-insecure-requests	none	-	a fetch policy; nothing in it is styled or laid out
+module	webvtt	none	-	cue boxes are the media player's; a player lays a cue out through layout's fixed-containing-block entry (step 3) as a styled subtree
+module	webxr-dom-overlays	none	-	the overlay is the XR session's; its :xr-overlay is markup's selectors
+module	window-management	none	-	window placement is the window manager's; nothing in it is laid out
 
 # ---- logical property groups ----------------------------------------------------------------------------
 group	margin	layout	3

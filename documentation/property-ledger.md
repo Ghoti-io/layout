@@ -16,6 +16,12 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | out of scope (`out`, refused by name for good) | 1 |
 | layout or inline, and its grammar reaches a length or percentage | 125 |
 
+| | Specifications |
+| --- | --- |
+| In the pin | 122 |
+| no property of the ledger comes from it (classified below) | 35 |
+| of those, unscheduled (`?`, needs a ruling) | 1 |
+
 Until a property is implemented, a style that gives it a value other than its initial one is refused by
 name (`GLAY_ERR_UNSUPPORTED`).
 
@@ -844,3 +850,47 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `y` | SVG | none | - |  | yes | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |
 | `z-index` | CSS | layout | 4 | refused |  |  |
 | `zoom` | css-viewport | layout | 3 | refused | yes | zoom multiplies the used value of lengths |
+
+## Specifications no property comes from
+
+A specification of the pin that defines no property, or whose properties are listed under a later level, is
+classified by its `module` rule: what layout does with what it defines. Its features are in `design.md` §9's
+feature ledger where they are layout's.
+
+| Specification | Title | Class | Steps | Note |
+| --- | --- | --- | --- | --- |
+| css-anchor-position-2 | CSS Anchor Positioning Module Level 2 | layout | 4 | anchor positioning's second level; its features join the anchor positioning of step 4 |
+| css-backgrounds | CSS Backgrounds and Borders Module Level 3 | none | - | level 3; its properties are listed, and classified, under css-backgrounds-4 |
+| css-cascade-6 | CSS Cascading and Inheritance Module Level 6 | none | - | the cascade and @scope are markup's |
+| css-color-5 | CSS Color Module Level 5 | none | - | color functions; markup computes them and the color library converts |
+| css-color-6 | CSS Color Module Level 6 | none | - | color functions; markup computes them and the color library converts |
+| css-conditional | CSS Conditional Rules Module Level 3 | none | - | @media and @supports are markup's cascade |
+| css-conditional-4 | CSS Conditional Rules Module Level 4 | none | - | @supports selector() is markup's cascade |
+| css-counter-styles | CSS Counter Styles Module Level 3 | layout | 3 | a counter's text in markers and generated content, through markup's counter-style representation, is box generation's (step 3) |
+| css-easing | CSS Easing Functions Module Level 2 | none | - | timing functions; markup gives the computed style at a moment |
+| css-env | CSS Environment Variables Module Level 1 | none | - | env() is substituted by markup from the caller's environment |
+| css-extensions | CSS Extensions Module Level 1 | none | - | custom selectors and extensions are markup's |
+| css-layout-api | CSS Layout API Level 1 | layout | ? | a layout defined by a script worklet; the seam exists (a mode is a table, design.md §7), the worklet binding needs a script engine: needs a ruling |
+| css-mixins | CSS Custom Functions and Mixins Module Level 1 | none | - | @function and @mixin are markup's |
+| css-namespaces | CSS Namespaces Module Level 3 | none | - | selector namespaces are markup's |
+| css-navigation | CSS Navigation Matching | none | - | navigation pseudo-classes are markup's selectors |
+| css-nesting | CSS Nesting Module Level 1 | none | - | nested rules are markup's |
+| css-paint-api | CSS Painting API Level 1 | paint | - | a paint worklet; layout-paint's ledger (step 5) |
+| css-properties-values-api | CSS Properties and Values API Level 1 | none | - | @property registrations are markup's |
+| css-pseudo | CSS Pseudo-Elements Module Level 4 | layout | 3 | ::first-line, ::first-letter and ::marker boxes (step 3); highlight pseudo-elements are painting's |
+| css-shadow | CSS Shadow Module Level 1 | none | - | shadow trees' selectors are markup's; the flat tree is the styled tree's (design.md §10) |
+| css-syntax | CSS Syntax Module Level 3 | none | - | parsing is markup's |
+| css-text | CSS Text Module Level 3 | none | - | level 3; its properties are listed, and classified, under css-text-4 |
+| css-text-decor | CSS Text Decoration Module Level 3 | none | - | level 3; its properties are listed, and classified, under css-text-decor-4 |
+| css-values | CSS Values and Units Module Level 4 | layout | 3 | units and calculations: computed by markup, and percentages resolved at use through markup's resolution (design.md §2) |
+| css-variables | CSS Custom Properties for Cascading Variables Module Level 2 | none | - | custom properties are substituted by markup |
+| fullscreen | Fullscreen API Standard | layout | 4 | the top layer and ::backdrop (step 4) |
+| html | HTML Standard | layout | 3 | the HTML Standard's rendering rules: markup's opt-in user-agent sheet, and which elements are replaced (step 3) |
+| mediaqueries | Media Queries Level 4 | none | - | media queries are markup's |
+| mediaqueries-5 | Media Queries Level 5 | none | - | media queries are markup's |
+| selectors | Selectors Level 4 | none | - | selectors are markup's |
+| selectors-5 | Selectors Level 5 | none | - | selectors are markup's |
+| upgrade-insecure-requests | Upgrade Insecure Requests | none | - | a fetch policy; nothing in it is styled or laid out |
+| webvtt | WebVTT: The Web Video Text Tracks Format | none | - | cue boxes are the media player's; a player lays a cue out through layout's fixed-containing-block entry (step 3) as a styled subtree |
+| webxr-dom-overlays | WebXR DOM Overlays Module | none | - | the overlay is the XR session's; its :xr-overlay is markup's selectors |
+| window-management | Window Management | none | - | window placement is the window manager's; nothing in it is laid out |

@@ -23,12 +23,20 @@ control() {
   printf 'P\t-webkit-width\tcompat\t-\talias\twidth\t-\n' >> "$work/pin"
   printf 'P\tsizes\tcss-sizing\t-\tshorthand\t-\t<width> <height>\n' >> "$work/pin"
   printf 'P\tspeak\tcss-speech\t-\tlonghand\t-\tauto | never\n' >> "$work/pin"
+  printf 'P\t--x\tcss-variables-1 (supplement)\t-\tlonghand\t-\t-\n' >> "$work/pin"
   printf 'T\tcolor\t-\t<named-color>\n' >> "$work/pin"
+  printf 'S\tcss-sizing\t3\tCSS Box Sizing\n' >> "$work/pin"
+  printf 'S\tcss-color\t1\tCSS Color\n' >> "$work/pin"
+  printf 'S\tcompat\t1\tCompatibility\n' >> "$work/pin"
+  printf 'S\tcss-speech\t1\tCSS Speech\n' >> "$work/pin"
+  printf 'S\tcss-values\t0\tCSS Values and Units\n' >> "$work/pin"
   {
     printf 'module\tcss-sizing\tlayout\t3\n'
     printf 'module\tcss-color\tpaint\t-\n'
     printf 'module\tcompat\tlayout\t6\n'
     printf 'module\tcss-speech\tnone\t-\taural\n'
+    printf 'module\tcss-variables-1 (supplement)\tnone\t-\tmarkup substitutes custom properties\n'
+    printf 'module\tcss-values\tlayout\t3\tlengths resolved at use\n'
     printf 'group\tsize\tlayout\t3\n'
     printf 'property\theight\tlayout\t3,6\tflex\n'
   } > "$work/rules"
@@ -60,7 +68,10 @@ else
   grep -q '^{"-webkit-width", "compat", GLAY_PROPERTY_LAYOUT, "3", "width", false, true,' "$work/out.inc" &&
   grep -q '^{"height", "css-sizing", GLAY_PROPERTY_LAYOUT, "3,6", NULL, false, true,' "$work/out.inc" &&
   grep -q '^{"color", "css-color", GLAY_PROPERTY_PAINT, "-", NULL, false, false,' "$work/out.inc" &&
-  grep -q '^{"sizes", "css-sizing", GLAY_PROPERTY_SHORTHAND,' "$work/out.inc" ||
+  grep -q '^{"sizes", "css-sizing", GLAY_PROPERTY_SHORTHAND,' "$work/out.inc" &&
+  grep -qF '| css-values | CSS Values and Units | layout | 3 | lengths resolved at use |' "$work/out.md" &&
+  ! grep -qF '| css-sizing | CSS Box Sizing |' "$work/out.md" &&
+  grep -qF '| In the pin | 5 |' "$work/out.md" ||
     { echo "check-ledger: the control's ledger is not the expected one" >&2; failed=1; }
   if ! run --check; then
     echo "check-ledger: --check refused the outputs it had just written" >&2
@@ -83,6 +94,16 @@ fi
 
 control; sed -i '/^module\tcss-speech/d' "$work/rules"
 expect_refusal "pin module with no module rule" "module check: 1 pin module(s) named by no"
+control; sed -i '/^module\tcss-values/d' "$work/rules"
+expect_refusal "property-less specification with no module rule" "module check: 1 pin module(s) named by no"
+control; sed -i '/^S\tcss-speech/d' "$work/pin"
+expect_refusal "property source that is no specification" "a property's source is not a specification of the pin: css-speech"
+control; sed -i '/^S/d' "$work/pin"
+expect_refusal "pin with no specification list" "the pin lists no specification"
+control; printf 'S\tcss-values\t0\tagain\n' >> "$work/pin"
+expect_refusal "specification listed twice" "specification css-values listed twice"
+control; sed -i 's/^module\tcss-values\tlayout\t3\t/module\tcss-values\tlayout\t-\t/' "$work/rules"
+expect_refusal "property-less specification's rule with no step" "want a comma-separated list"
 control; printf 'property\tmargin-top\tlayout\t3\n' >> "$work/rules"
 expect_refusal "rule for a property not in the pin" "property margin-top is not in the pin"
 control; printf 'module\tcss-box\tlayout\t3\n' >> "$work/rules"
@@ -147,4 +168,5 @@ if ! $gen --pin "$work/real-pin" --rules "$here/rules.tsv" --implemented "$here/
   exit 1
 fi
 count=$(grep -c '^P' "$work/real-pin")
-echo "check-ledger: all $count properties of the pin classified; the ledger is current; every planted defect refused"
+specs=$(grep -c '^S' "$work/real-pin")
+echo "check-ledger: all $count properties and $specs specifications of the pin classified; the ledger is current; every planted defect refused"
