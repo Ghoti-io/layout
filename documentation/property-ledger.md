@@ -14,7 +14,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | implemented | 50 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 249 |
-| of those, painting unscheduled (`?`, needs a ruling) | 31 |
+| of those, painting unscheduled (`?`, needs a ruling) | 0 |
 | out of scope (`out`, refused by name for good) | 1 |
 | layout or inline, and its grammar reaches a length or percentage | 125 |
 
@@ -268,7 +268,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `clip-rule` | css-masking | paint | - | 5b |  |  |  |
 | `color` | css-color | paint | - | 5 |  | yes |  |
 | `color-adjust` | css-color-adjust | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
-| `color-interpolation` | SVG | paint | - | ? |  |  | whether HTML text takes fill and stroke (CSS Fill and Stroke 3; neither pinned browser does) is an open ruling |
+| `color-interpolation` | SVG | paint | - | 5b |  |  | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
 | `color-interpolation-filters` | filter-effects | none | - | - |  |  | filter primitives of SVG; vector's |
 | `color-scheme` | css-color-adjust | paint | - | 5 |  |  | the used color scheme of what the user agent draws: scrollbars, form controls, the canvas |
 | `column-count` | css-multicol | layout | 7 | - | refused |  |  |
@@ -360,16 +360,16 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `event-trigger-name` | animation-triggers | none | - | - |  |  | animation; markup gives the computed style at a moment, and layout lays that out |
 | `event-trigger-source` | animation-triggers | none | - | - |  |  | animation; markup gives the computed style at a moment, and layout lays that out |
 | `field-sizing` | css-forms | none | - | - |  |  | form-control intrinsic sizing is the caller's measurement of its replaced content |
-| `fill` | SVG | paint | - | ? |  | yes | fill of text (css-fill-stroke); SVG shapes are vector's; whether HTML text takes fill and stroke (CSS Fill and Stroke 3; neither pinned browser does) is an open ruling |
-| `fill-break` | fill-stroke | paint | - | ? |  |  | whether HTML text takes fill and stroke (CSS Fill and Stroke 3; neither pinned browser does) is an open ruling |
-| `fill-color` | fill-stroke | paint | - | ? |  | yes | whether HTML text takes fill and stroke (CSS Fill and Stroke 3; neither pinned browser does) is an open ruling |
-| `fill-image` | fill-stroke | paint | - | ? |  | yes | whether HTML text takes fill and stroke (CSS Fill and Stroke 3; neither pinned browser does) is an open ruling |
-| `fill-opacity` | fill-stroke | paint | - | ? |  | yes | whether HTML text takes fill and stroke (CSS Fill and Stroke 3; neither pinned browser does) is an open ruling |
-| `fill-origin` | fill-stroke | paint | - | ? |  |  | whether HTML text takes fill and stroke (CSS Fill and Stroke 3; neither pinned browser does) is an open ruling |
-| `fill-position` | fill-stroke | paint | - | ? |  | yes | whether HTML text takes fill and stroke (CSS Fill and Stroke 3; neither pinned browser does) is an open ruling |
-| `fill-repeat` | fill-stroke | paint | - | ? |  |  | whether HTML text takes fill and stroke (CSS Fill and Stroke 3; neither pinned browser does) is an open ruling |
-| `fill-rule` | fill-stroke | paint | - | ? |  |  | whether HTML text takes fill and stroke (CSS Fill and Stroke 3; neither pinned browser does) is an open ruling |
-| `fill-size` | fill-stroke | paint | - | ? |  | yes | whether HTML text takes fill and stroke (CSS Fill and Stroke 3; neither pinned browser does) is an open ruling |
+| `fill` | SVG | paint | - | 5b |  | yes | fill of text (css-fill-stroke); SVG shapes are vector's; HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
+| `fill-break` | fill-stroke | paint | - | 5b |  |  | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
+| `fill-color` | fill-stroke | paint | - | 5b |  | yes | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
+| `fill-image` | fill-stroke | paint | - | 5b |  | yes | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
+| `fill-opacity` | fill-stroke | paint | - | 5b |  | yes | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
+| `fill-origin` | fill-stroke | paint | - | 5b |  |  | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
+| `fill-position` | fill-stroke | paint | - | 5b |  | yes | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
+| `fill-repeat` | fill-stroke | paint | - | 5b |  |  | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
+| `fill-rule` | fill-stroke | paint | - | 5b |  |  | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
+| `fill-size` | fill-stroke | paint | - | 5b |  | yes | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
 | `filter` | filter-effects | layout | 4 | 5b | refused | yes | a containing block and a stacking context; drawing is layout-paint's |
 | `fit-tolerance` | css-grid-3 | layout | out | - | out of scope | yes | grid lanes (masonry): neither pinned browser lays it out (WPT css/css-grid/grid-lanes, probed 2026-12-05); out of scope (Corey, 2026-12-05) |
 | `flex` | css-flexbox | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
@@ -600,7 +600,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `page-break-after` | CSS | layout | 7 | - | refused |  |  |
 | `page-break-before` | CSS | layout | 7 | - | refused |  |  |
 | `page-break-inside` | CSS | layout | 7 | - | refused |  |  |
-| `paint-order` | SVG | paint | - | ? |  |  | whether HTML text takes fill and stroke (CSS Fill and Stroke 3; neither pinned browser does) is an open ruling |
+| `paint-order` | SVG | paint | - | 5b |  |  | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
 | `path-length` | SVG | none | - | - |  | yes | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |
 | `pause` | css-speech | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `pause-after` | css-speech | none | - | - |  |  | aural rendering |
@@ -709,7 +709,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `shape-margin` | css-shapes | layout | 7 | - | refused | yes |  |
 | `shape-outside` | css-shapes | layout | 7 | - | refused | yes |  |
 | `shape-padding` | css-shapes-2 | layout | 7 | - | refused | yes | shape-inside and shape-padding, with shape-outside; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
-| `shape-rendering` | SVG | paint | - | ? |  |  | whether HTML text takes fill and stroke (CSS Fill and Stroke 3; neither pinned browser does) is an open ruling |
+| `shape-rendering` | SVG | paint | - | 5b |  |  | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
 | `size` | css-sizing-4 | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `slider-orientation` | css-forms | none | - | - |  |  | form controls are the caller's replaced content, which the caller measures |
 | `spatial-navigation-action` | css-nav | none | - | - |  |  | spatial navigation is the caller's |
@@ -720,27 +720,27 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `stop-color` | SVG | none | - | - |  | yes | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |
 | `stop-opacity` | SVG | none | - | - |  | yes | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |
 | `string-set` | css-content | layout | 7 | - | refused |  | running strings of paged media |
-| `stroke` | SVG | paint | - | ? |  | yes | stroke of text (css-fill-stroke); SVG shapes are vector's; whether HTML text takes fill and stroke (CSS Fill and Stroke 3; neither pinned browser does) is an open ruling |
-| `stroke-align` | fill-stroke | paint | - | ? |  |  | whether HTML text takes fill and stroke (CSS Fill and Stroke 3; neither pinned browser does) is an open ruling |
+| `stroke` | SVG | paint | - | 5b |  | yes | stroke of text (css-fill-stroke); SVG shapes are vector's; HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
+| `stroke-align` | fill-stroke | paint | - | 5b |  |  | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
 | `stroke-alignment` | svg-strokes | none | - | - |  |  | SVG strokes; vector's |
-| `stroke-break` | fill-stroke | paint | - | ? |  |  | whether HTML text takes fill and stroke (CSS Fill and Stroke 3; neither pinned browser does) is an open ruling |
-| `stroke-color` | fill-stroke | paint | - | ? |  | yes | whether HTML text takes fill and stroke (CSS Fill and Stroke 3; neither pinned browser does) is an open ruling |
-| `stroke-dash-corner` | fill-stroke | paint | - | ? |  | yes | whether HTML text takes fill and stroke (CSS Fill and Stroke 3; neither pinned browser does) is an open ruling |
-| `stroke-dash-justify` | fill-stroke | paint | - | ? |  |  | whether HTML text takes fill and stroke (CSS Fill and Stroke 3; neither pinned browser does) is an open ruling |
+| `stroke-break` | fill-stroke | paint | - | 5b |  |  | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
+| `stroke-color` | fill-stroke | paint | - | 5b |  | yes | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
+| `stroke-dash-corner` | fill-stroke | paint | - | 5b |  | yes | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
+| `stroke-dash-justify` | fill-stroke | paint | - | 5b |  |  | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
 | `stroke-dashadjust` | svg-strokes | none | - | - |  |  | SVG strokes; vector's |
-| `stroke-dasharray` | fill-stroke | paint | - | ? |  | yes | whether HTML text takes fill and stroke (CSS Fill and Stroke 3; neither pinned browser does) is an open ruling |
+| `stroke-dasharray` | fill-stroke | paint | - | 5b |  | yes | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
 | `stroke-dashcorner` | svg-strokes | none | - | - |  | yes | SVG strokes; vector's |
-| `stroke-dashoffset` | fill-stroke | paint | - | ? |  | yes | whether HTML text takes fill and stroke (CSS Fill and Stroke 3; neither pinned browser does) is an open ruling |
-| `stroke-image` | fill-stroke | paint | - | ? |  | yes | whether HTML text takes fill and stroke (CSS Fill and Stroke 3; neither pinned browser does) is an open ruling |
-| `stroke-linecap` | fill-stroke | paint | - | ? |  |  | whether HTML text takes fill and stroke (CSS Fill and Stroke 3; neither pinned browser does) is an open ruling |
-| `stroke-linejoin` | fill-stroke | paint | - | ? |  |  | whether HTML text takes fill and stroke (CSS Fill and Stroke 3; neither pinned browser does) is an open ruling |
-| `stroke-miterlimit` | fill-stroke | paint | - | ? |  |  | whether HTML text takes fill and stroke (CSS Fill and Stroke 3; neither pinned browser does) is an open ruling |
-| `stroke-opacity` | fill-stroke | paint | - | ? |  | yes | whether HTML text takes fill and stroke (CSS Fill and Stroke 3; neither pinned browser does) is an open ruling |
-| `stroke-origin` | fill-stroke | paint | - | ? |  |  | whether HTML text takes fill and stroke (CSS Fill and Stroke 3; neither pinned browser does) is an open ruling |
-| `stroke-position` | fill-stroke | paint | - | ? |  | yes | whether HTML text takes fill and stroke (CSS Fill and Stroke 3; neither pinned browser does) is an open ruling |
-| `stroke-repeat` | fill-stroke | paint | - | ? |  |  | whether HTML text takes fill and stroke (CSS Fill and Stroke 3; neither pinned browser does) is an open ruling |
-| `stroke-size` | fill-stroke | paint | - | ? |  | yes | whether HTML text takes fill and stroke (CSS Fill and Stroke 3; neither pinned browser does) is an open ruling |
-| `stroke-width` | fill-stroke | paint | - | ? |  | yes | whether HTML text takes fill and stroke (CSS Fill and Stroke 3; neither pinned browser does) is an open ruling |
+| `stroke-dashoffset` | fill-stroke | paint | - | 5b |  | yes | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
+| `stroke-image` | fill-stroke | paint | - | 5b |  | yes | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
+| `stroke-linecap` | fill-stroke | paint | - | 5b |  |  | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
+| `stroke-linejoin` | fill-stroke | paint | - | 5b |  |  | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
+| `stroke-miterlimit` | fill-stroke | paint | - | 5b |  |  | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
+| `stroke-opacity` | fill-stroke | paint | - | 5b |  | yes | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
+| `stroke-origin` | fill-stroke | paint | - | 5b |  |  | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
+| `stroke-position` | fill-stroke | paint | - | 5b |  | yes | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
+| `stroke-repeat` | fill-stroke | paint | - | 5b |  |  | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
+| `stroke-size` | fill-stroke | paint | - | 5b |  | yes | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
+| `stroke-width` | fill-stroke | paint | - | 5b |  | yes | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
 | `tab-size` | css-text-4 | inline | 3 | - | refused | yes |  |
 | `table-layout` | css-tables | layout | 7 | - | refused |  |  |
 | `text-align` | css-text-4 | shorthand | - | - |  |  | expanded by markup; its longhands are classified |

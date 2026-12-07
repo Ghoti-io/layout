@@ -129,7 +129,7 @@ module	css-view-transitions	none	-	-	view transitions are the caller's animation
 module	css-viewport	layout	3	-	zoom multiplies the used value of lengths
 module	css-will-change	layout	4	-	will-change establishes a containing block or a stacking context when it names a property that would
 module	css-writing-modes	layout	3	-
-module	fill-stroke	paint	-	?	whether HTML text takes fill and stroke (CSS Fill and Stroke 3; neither pinned browser does) is an open ruling
+module	fill-stroke	paint	-	5b	HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it
 module	filter-effects	none	-	-	filter primitives of SVG; vector's
 module	filter-effects-2	layout	4	-	a backdrop filter establishes a containing block and a stacking context; drawing it is layout-paint's
 module	fullscreen	layout	4	-	the top layer and ::backdrop (step 4)
@@ -254,11 +254,11 @@ property	empty-cells	paint	-	7
 property	math-depth	none	-	-	it changes the computed font-size, which is markup's
 property	text-rendering	inline	3	5	a hint the shaper may read
 property	pointer-events	none	-	-	hit testing is the caller's
-property	paint-order	paint	-	?	whether HTML text takes fill and stroke (CSS Fill and Stroke 3; neither pinned browser does) is an open ruling
-property	color-interpolation	paint	-	?	whether HTML text takes fill and stroke (CSS Fill and Stroke 3; neither pinned browser does) is an open ruling
-property	shape-rendering	paint	-	?	whether HTML text takes fill and stroke (CSS Fill and Stroke 3; neither pinned browser does) is an open ruling
-property	fill	paint	-	?	fill of text (css-fill-stroke); SVG shapes are vector's; whether HTML text takes fill and stroke (CSS Fill and Stroke 3; neither pinned browser does) is an open ruling
-property	stroke	paint	-	?	stroke of text (css-fill-stroke); SVG shapes are vector's; whether HTML text takes fill and stroke (CSS Fill and Stroke 3; neither pinned browser does) is an open ruling
+property	paint-order	paint	-	5b	HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it
+property	color-interpolation	paint	-	5b	HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it
+property	shape-rendering	paint	-	5b	HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it
+property	fill	paint	-	5b	fill of text (css-fill-stroke); SVG shapes are vector's; HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it
+property	stroke	paint	-	5b	stroke of text (css-fill-stroke); SVG shapes are vector's; HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it
 property	field-sizing	none	-	-	form-control intrinsic sizing is the caller's measurement of its replaced content
 property	margin-trim	layout	3,6	-	block containers (3), flex and grid (6)
 property	scroll-axis-lock	none	-	-	scrolling behavior is the caller's

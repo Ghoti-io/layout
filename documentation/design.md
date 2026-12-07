@@ -264,13 +264,13 @@ The steps are:
 - **5**, the first lowering: backgrounds, borders, outlines, text and its
   decorations, images, clipping, paint order and visibility;
 - **5b**: effects, which are shadows, opacity, filters, masks, clip paths,
-  blending, transforms and dynamic range;
+  blending, transforms and dynamic range, and the fill and stroke of text;
 - **6 and 7**: gap decorations and collapsed table borders, with the layouts
   that make them;
 - **9**: the paint worklet.
 
-The fill and stroke of HTML text (CSS Fill and Stroke 3, which neither pinned
-browser implements) is `?` until it is ruled on. layout-paint reads this
+The fill and stroke of HTML text (CSS Fill and Stroke 3) is drawn at 5b, built
+from the spec text because neither pinned browser implements it. layout-paint reads this
 ledger, as layout does, and reports a property it does not draw by name. The
 generator refuses a paint rule without a painting step and a none rule with
 one.
@@ -377,7 +377,7 @@ Painting's features are classified the same way, with layout-paint's steps:
 | Gap decorations (`column-rule`, `row-rule`) | 6, 7 | with flex and grid (6) and multi-column (7) |
 | Collapsed table borders, `empty-cells` | 7 | layout resolves the conflicts |
 | A paint worklet (CSS Painting API) | 9 | once a script engine runs worklets |
-| Fill and stroke of HTML text (CSS Fill and Stroke 3) | ? | an open ruling: neither pinned browser implements it |
+| Fill and stroke of HTML text (CSS Fill and Stroke 3) | 5b | built from the spec text: neither pinned browser implements it |
 
 ## 10. The styled tree
 
