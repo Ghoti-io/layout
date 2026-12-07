@@ -31,14 +31,14 @@ control() {
   printf 'S\tcss-speech\t1\tCSS Speech\n' >> "$work/pin"
   printf 'S\tcss-values\t0\tCSS Values and Units\n' >> "$work/pin"
   {
-    printf 'module\tcss-sizing\tlayout\t3\n'
-    printf 'module\tcss-color\tpaint\t-\n'
-    printf 'module\tcompat\tlayout\t6\n'
-    printf 'module\tcss-speech\tnone\t-\taural\n'
-    printf 'module\tcss-variables-1 (supplement)\tnone\t-\tmarkup substitutes custom properties\n'
-    printf 'module\tcss-values\tlayout\t3\tlengths resolved at use\n'
-    printf 'group\tsize\tlayout\t3\n'
-    printf 'property\theight\tlayout\t3,6\tflex\n'
+    printf 'module\tcss-sizing\tlayout\t3\t-\n'
+    printf 'module\tcss-color\tpaint\t-\t5\n'
+    printf 'module\tcompat\tlayout\t6\t-\n'
+    printf 'module\tcss-speech\tnone\t-\t-\taural\n'
+    printf 'module\tcss-variables-1 (supplement)\tnone\t-\t-\tmarkup substitutes custom properties\n'
+    printf 'module\tcss-values\tlayout\t3\t-\tlengths resolved at use\n'
+    printf 'group\tsize\tlayout\t3\t-\n'
+    printf 'property\theight\tlayout\t3,6\t5b,5\tflex\n'
   } > "$work/rules"
   printf '# none\n' > "$work/impl"
 }
@@ -65,11 +65,11 @@ if ! run; then
 else
   # The control's answers: the alias takes its target's entry, the property rule beats the group rule, and
   # a length is found through the grammar.
-  grep -q '^{"-webkit-width", "compat", GLAY_PROPERTY_LAYOUT, "3", "width", false, true,' "$work/out.inc" &&
-  grep -q '^{"height", "css-sizing", GLAY_PROPERTY_LAYOUT, "3,6", NULL, false, true,' "$work/out.inc" &&
-  grep -q '^{"color", "css-color", GLAY_PROPERTY_PAINT, "-", NULL, false, false,' "$work/out.inc" &&
+  grep -q '^{"-webkit-width", "compat", GLAY_PROPERTY_LAYOUT, "3", "-", "width", false, true,' "$work/out.inc" &&
+  grep -q '^{"height", "css-sizing", GLAY_PROPERTY_LAYOUT, "3,6", "5,5b", NULL, false, true,' "$work/out.inc" &&
+  grep -q '^{"color", "css-color", GLAY_PROPERTY_PAINT, "-", "5", NULL, false, false,' "$work/out.inc" &&
   grep -q '^{"sizes", "css-sizing", GLAY_PROPERTY_SHORTHAND,' "$work/out.inc" &&
-  grep -qF '| css-values | CSS Values and Units | layout | 3 | lengths resolved at use |' "$work/out.md" &&
+  grep -qF '| css-values | CSS Values and Units | layout | 3 | - | lengths resolved at use |' "$work/out.md" &&
   ! grep -qF '| css-sizing | CSS Box Sizing |' "$work/out.md" &&
   grep -qF '| In the pin | 5 |' "$work/out.md" ||
     { echo "check-ledger: the control's ledger is not the expected one" >&2; failed=1; }
@@ -104,38 +104,48 @@ control; printf 'S\tcss-values\t0\tagain\n' >> "$work/pin"
 expect_refusal "specification listed twice" "specification css-values listed twice"
 control; sed -i 's/^module\tcss-values\tlayout\t3\t/module\tcss-values\tlayout\t-\t/' "$work/rules"
 expect_refusal "property-less specification's rule with no step" "want a comma-separated list"
-control; printf 'property\tmargin-top\tlayout\t3\n' >> "$work/rules"
+control; printf 'property\tmargin-top\tlayout\t3\t-\n' >> "$work/rules"
 expect_refusal "rule for a property not in the pin" "property margin-top is not in the pin"
-control; printf 'module\tcss-box\tlayout\t3\n' >> "$work/rules"
+control; printf 'module\tcss-box\tlayout\t3\t-\n' >> "$work/rules"
 expect_refusal "rule for a module not in the pin" "module css-box is not in the pin"
-control; printf 'group\tmargin\tlayout\t3\n' >> "$work/rules"
+control; printf 'group\tmargin\tlayout\t3\t-\n' >> "$work/rules"
 expect_refusal "rule for a group not in the pin" "group margin is not in the pin"
-control; printf 'property\theight\tlayout\t3\n' >> "$work/rules"
+control; printf 'property\theight\tlayout\t3\t-\n' >> "$work/rules"
 expect_refusal "two rules for one property" "a second property rule for height"
-control; printf 'property\twidth\tlayout\t-\n' >> "$work/rules"
+control; printf 'property\twidth\tlayout\t-\t-\n' >> "$work/rules"
 expect_refusal "layout rule with no step" "want a comma-separated list"
-control; printf 'property\twidth\tlayout\t10\n' >> "$work/rules"
+control; printf 'property\twidth\tlayout\t10\t-\n' >> "$work/rules"
 expect_refusal "layout rule with an unknown step" "want a comma-separated list"
-control; printf 'property\twidth\tlayout\t3,3\n' >> "$work/rules"
+control; printf 'property\twidth\tlayout\t3,3\t-\n' >> "$work/rules"
 expect_refusal "layout rule naming a step twice" "want a comma-separated list"
-control; printf 'property\twidth\tlayout\t?\n' >> "$work/rules"
+control; printf 'property\twidth\tlayout\t?\t-\n' >> "$work/rules"
 expect_refusal "unscheduled rule with no note" "an unscheduled rule (\`?\`) needs a note"
-control; printf 'property\twidth\tlayout\tout\n' >> "$work/rules"
+control; printf 'property\twidth\tlayout\tout\t-\n' >> "$work/rules"
 expect_refusal "out-of-scope rule with no note" "an out-of-scope rule (\`out\`) needs a note"
-control; printf 'property\twidth\tlayout\tout\truled out\n' >> "$work/rules"; printf 'width\tsaturate\tzero\n' > "$work/impl"
+control; printf 'property\twidth\tlayout\tout\t-\truled out\n' >> "$work/rules"; printf 'width\tsaturate\tzero\n' > "$work/impl"
 expect_refusal "implemented out-of-scope property" "width is listed as implemented but is out of scope"
-control; printf 'property\tcolor\tpaint\t5\n' >> "$work/rules"
+control; printf 'property\tcolor\tpaint\t5\t5\n' >> "$work/rules"
 expect_refusal "paint rule with a step" "a paint rule takes no step"
-control; printf 'property\tcolor\tnone\t-\n' >> "$work/rules"
+control; printf 'property\tcolor\tpaint\t-\t-\n' >> "$work/rules"
+expect_refusal "paint rule with no painting step" "a paint rule needs the steps that draw it"
+control; printf 'property\tspeak\tnone\t-\t5\tnobody\n' >> "$work/rules"
+expect_refusal "none rule with a painting step" "a none rule takes no painting step"
+control; printf 'property\twidth\tlayout\t3\t4\n' >> "$work/rules"
+expect_refusal "unknown painting step" "painting steps '4'"
+control; printf 'property\twidth\tlayout\t3\t5,5\n' >> "$work/rules"
+expect_refusal "painting step named twice" "painting steps '5,5'"
+control; printf 'property\tcolor\tpaint\t-\t?\n' >> "$work/rules"
+expect_refusal "unscheduled painting rule with no note" "an unscheduled painting rule (\`?\`) needs a note"
+control; printf 'property\tcolor\tnone\t-\t-\n' >> "$work/rules"
 expect_refusal "none rule with no note" "a none rule needs a note"
-control; printf 'property\tcolor\tsometimes\t-\n' >> "$work/rules"
+control; printf 'property\tcolor\tsometimes\t-\t-\n' >> "$work/rules"
 expect_refusal "unknown class" "unknown class 'sometimes'"
-control; printf 'selector\tcolor\tpaint\t-\n' >> "$work/rules"
+control; printf 'selector\tcolor\tpaint\t-\t5\n' >> "$work/rules"
 expect_refusal "unknown kind" "unknown kind 'selector'"
-control; printf 'property\tsizes\tlayout\t3\n' >> "$work/rules"
+control; printf 'property\tsizes\tlayout\t3\t-\n' >> "$work/rules"
 expect_refusal "rule for a shorthand" "sizes is a shorthand; its classification is derived"
 control; printf 'property\tcolor\n' >> "$work/rules"
-expect_refusal "short rule row" "rule row has 2 fields, wants 5"
+expect_refusal "short rule row" "rule row has 2 fields, wants 6"
 control; printf 'width\tsaturate\n' > "$work/impl"
 expect_refusal "implemented with no rounding class" "implemented row has 2 fields"
 control; printf 'width\tsaturate\tsideways\n' > "$work/impl"
@@ -144,7 +154,7 @@ control; printf 'width\tclamp\tzero\n' > "$work/impl"
 expect_refusal "implemented with an unknown saturation class" "width has no saturation class"
 control; printf 'color\tnot-a-length\tnot-a-length\n' > "$work/impl"
 expect_refusal "implemented paint property" "color is listed as implemented but is a paint longhand entry"
-control; printf 'property\twidth\tlayout\t?\tno step yet\n' >> "$work/rules"; printf 'width\tsaturate\tzero\n' > "$work/impl"
+control; printf 'property\twidth\tlayout\t?\t-\tno step yet\n' >> "$work/rules"; printf 'width\tsaturate\tzero\n' > "$work/impl"
 expect_refusal "implemented unscheduled property" "width is listed as implemented but is unscheduled"
 control; printf 'width\tsaturate\tzero\nwidth\tsaturate\tzero\n' > "$work/impl"
 expect_refusal "implemented twice" "width listed twice"

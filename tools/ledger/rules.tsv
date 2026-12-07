@@ -15,247 +15,269 @@
 #                    by name what it does not build);
 #           paint    no effect on geometry; layout-paint's;
 #           none     neither layout nor painting reads it; the note says whose it is.
-#   steps   for layout and inline, the Build Order steps that own it (comma-separated: 1b, 3, 4, 5, 6, 7),
+#   steps   for layout and inline, the Build Order steps that own it (comma-separated: 1b, 3, 4, 5, 6, 7, 8, 9),
 #           `?` when no step owns it yet, which is an unscheduled row and needs a ruling, or `out` when it is ruled
 #           out of scope and refused by name for good;
 #           `-` for paint and none.
-#   note    why, where it is not obvious. Required for none, `?` and `out`.
+#   paint   the Build Order steps at which layout-paint draws it (5, 5b, 6, 7, 9), `?` or `out` as for steps:
+#           required for paint; for layout and inline, the drawing half where layout-paint reads the property
+#           itself (opacity is a stacking context at 4 and drawn at 5b), else `-`; `-` for none.
+#   note    why, where it is not obvious. Required for none and for `?` and `out` in either column.
 
 # ---- module defaults ------------------------------------------------------------------------------------
-module	animation-triggers	none	-	animation; markup gives the computed style at a moment, and layout lays that out
-module	compat	layout	6	the legacy -webkit-box properties, which css-compat defines in terms of flex
-module	compositing	paint	-
-module	css-align	layout	3,4,6	block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6)
-module	css-anchor-position	layout	4
-module	css-anchor-position-2	layout	4	anchor positioning's second level; its features join the anchor positioning of step 4
-module	css-animations	none	-	animation; markup gives the computed style at a moment
-module	css-animations-2	none	-	animation; markup gives the computed style at a moment
-module	css-backgrounds	none	-	level 3; its properties are listed, and classified, under css-backgrounds-4
-module	css-backgrounds-4	paint	-
-module	css-borders	paint	-
-module	css-box	layout	3
-module	css-break	layout	7
-module	css-cascade	none	-	the cascade is markup's
-module	css-cascade-6	none	-	the cascade and @scope are markup's
-module	css-color	paint	-
-module	css-color-5	none	-	color functions; markup computes them and the color library converts
-module	css-color-6	none	-	color functions; markup computes them and the color library converts
-module	css-color-adjust	paint	-
-module	css-color-hdr	paint	-
-module	css-conditional	none	-	@media and @supports are markup's cascade
-module	css-conditional-4	none	-	@supports selector() is markup's cascade
-module	css-conditional-5	layout	3	container queries; with markup's dependency report
-module	css-contain	layout	3
-module	css-content	layout	3	generated content
-module	css-counter-styles	layout	3	a counter's text in markers and generated content, through markup's counter-style representation, is box generation's (step 3)
-module	css-display	layout	3
-module	css-easing	none	-	timing functions; markup gives the computed style at a moment
-module	css-env	none	-	env() is substituted by markup from the caller's environment
-module	css-exclusions	layout	7
-module	css-extensions	none	-	custom selectors and extensions are markup's
-module	css-flexbox	layout	6
-module	css-fonts	inline	3
-module	css-fonts-5	inline	3
-module	css-forms	none	-	form controls are the caller's replaced content, which the caller measures
-module	css-gaps	paint	-	gap decorations; the gaps themselves are classified below
-module	css-gcpm	layout	7	paged media
-module	css-gcpm-4	layout	7	paged media
-module	css-grid	layout	6
-module	css-grid-3	layout	out	grid lanes (masonry): neither pinned browser lays it out (WPT css/css-grid/grid-lanes, probed 2026-12-05); out of scope (Corey, 2026-12-05)
-module	css-image-animation	paint	-
-module	css-images	layout	3	replaced content
-module	css-images-4	layout	3	replaced content
-module	css-images-5	layout	3	replaced content
-module	css-inline	inline	3
-module	css-layout-api	layout	9	a layout defined by a script worklet, as a mode through the mode table (design.md §7); built once a script engine runs worklets, until then refused by name
-module	css-line-grid	layout	7	line grids; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05)
-module	css-link-params	none	-	parameters for fetching an SVG resource; the caller's
-module	css-lists	layout	3	list markers and counters
-module	css-logical	layout	3	flow-relative members; each is classified with its logical group
-module	css-masking	paint	-
-module	css-mixins	none	-	@function and @mixin are markup's
-module	css-multicol	layout	7
-module	css-namespaces	none	-	selector namespaces are markup's
-module	css-nav	none	-	spatial navigation is the caller's
-module	css-navigation	none	-	navigation pseudo-classes are markup's selectors
-module	css-nesting	none	-	nested rules are markup's
-module	css-overflow	layout	3
-module	css-overflow-4	layout	3	line clamping
-module	css-overflow-5	layout	4	scroll markers generate boxes (::scroll-marker-group); Chromium 156 lays them out and Firefox 158 does not (WPT, probed 2026-12-05), so Chromium is the one oracle (Corey, 2026-12-05)
-module	css-overscroll	none	-	scrolling behavior is the caller's
-module	CSS	layout	4
-module	css-page	layout	7
-module	css-page-floats	layout	7
-module	css-paint-api	paint	-	a paint worklet; layout-paint's ledger (step 5)
-module	css-position	layout	4
-module	css-position-4	layout	4	the top layer
-module	css-properties-values-api	none	-	@property registrations are markup's
-module	css-pseudo	layout	3	::first-line, ::first-letter and ::marker boxes (step 3); highlight pseudo-elements are painting's
-module	css-regions	layout	7	regions are fragmentation contexts of the same contract (design.md §5)
-module	css-rhythm	layout	7	vertical rhythm (block-step-*, line-height-step); no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05)
-module	css-round-display	layout	7	border-boundary on round displays; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05)
-module	css-ruby	inline	1b
-module	css-scroll-anchoring	none	-	the caller adjusts its scroll offset from fragment positions; layout reads no scroll anchoring
-module	css-scrollbars	paint	-
-module	css-scroll-snap	none	-	snapping is the caller's scrolling, from fragment geometry
-module	css-scroll-snap-2	none	-	snapping is the caller's scrolling, from fragment geometry
-module	css-shadow	none	-	shadow trees' selectors are markup's; the flat tree is the styled tree's (design.md §10)
-module	css-shapes	layout	7
-module	css-shapes-2	layout	7	shape-inside and shape-padding, with shape-outside; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05)
-module	css-size-adjust	none	-	adjusts the computed font size, which is markup's
-module	css-sizing	layout	3
-module	css-sizing-4	layout	3
-module	css-speech	none	-	aural rendering
-module	css-syntax	none	-	parsing is markup's
-module	css-tables	layout	7
-module	css-text	none	-	level 3; its properties are listed, and classified, under css-text-4
-module	css-text-4	inline	3
-module	css-text-5	inline	1b	text-fit scales text to fit its line; layout-inline's list (Corey, 2026-12-05)
-module	css-text-decor	none	-	level 3; its properties are listed, and classified, under css-text-decor-4
-module	css-text-decor-4	paint	-	decoration geometry, style and color are step 5's (layout-paint); propagation is classified below
-module	css-transforms	layout	3,4	a transform extends scrollable overflow (3) and establishes a containing block and a stacking context (4)
-module	css-transforms-2	layout	3,4	as css-transforms
-module	css-transitions	none	-	animation; markup gives the computed style at a moment
-module	css-transitions-2	none	-	animation; markup gives the computed style at a moment
-module	css-ui	paint	-
-module	css-values	layout	3	units and calculations: computed by markup, and percentages resolved at use through markup's resolution (design.md §2)
-module	css-values-5	none	-	interpolation; markup gives the computed style at a moment
-module	css-variables	none	-	custom properties are substituted by markup
-module	css-variables-1 (supplement)	none	-	custom properties are substituted by markup
-module	css-view-transitions	none	-	view transitions are the caller's animation over two layouts
-module	css-viewport	layout	3	zoom multiplies the used value of lengths
-module	css-will-change	layout	4	will-change establishes a containing block or a stacking context when it names a property that would
-module	css-writing-modes	layout	3
-module	fill-stroke	paint	-
-module	filter-effects	none	-	filter primitives of SVG; vector's
-module	filter-effects-2	layout	4	a backdrop filter establishes a containing block and a stacking context; drawing it is layout-paint's
-module	fullscreen	layout	4	the top layer and ::backdrop (step 4)
-module	html	layout	3	the HTML Standard's rendering rules: markup's opt-in user-agent sheet, and which elements are replaced (step 3)
-module	mathml-core	layout	8	MathML Core layout, its own mode (Corey, 2026-12-05)
-module	mediaqueries	none	-	media queries are markup's
-module	mediaqueries-5	none	-	media queries are markup's
-module	motion	layout	3,4	an offset path transforms the box, as a transform does
-module	pointer-animations	none	-	animation; markup gives the computed style at a moment
-module	scroll-animations	none	-	animation; markup gives the computed style at a moment
-module	SVG	none	-	SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's
-module	selectors	none	-	selectors are markup's
-module	selectors-5	none	-	selectors are markup's
-module	svg-strokes	none	-	SVG strokes; vector's
-module	upgrade-insecure-requests	none	-	a fetch policy; nothing in it is styled or laid out
-module	webvtt	none	-	cue boxes are the media player's; a player lays a cue out through layout's fixed-containing-block entry (step 3) as a styled subtree
-module	webxr-dom-overlays	none	-	the overlay is the XR session's; its :xr-overlay is markup's selectors
-module	window-management	none	-	window placement is the window manager's; nothing in it is laid out
+module	animation-triggers	none	-	-	animation; markup gives the computed style at a moment, and layout lays that out
+module	compat	layout	6	-	the legacy -webkit-box properties, which css-compat defines in terms of flex
+module	compositing	paint	-	5b
+module	css-align	layout	3,4,6	-	block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6)
+module	css-anchor-position	layout	4	-
+module	css-anchor-position-2	layout	4	-	anchor positioning's second level; its features join the anchor positioning of step 4
+module	css-animations	none	-	-	animation; markup gives the computed style at a moment
+module	css-animations-2	none	-	-	animation; markup gives the computed style at a moment
+module	css-backgrounds	none	-	-	level 3; its properties are listed, and classified, under css-backgrounds-4
+module	css-backgrounds-4	paint	-	5
+module	css-borders	paint	-	5
+module	css-box	layout	3	-
+module	css-break	layout	7	-
+module	css-cascade	none	-	-	the cascade is markup's
+module	css-cascade-6	none	-	-	the cascade and @scope are markup's
+module	css-color	paint	-	5
+module	css-color-5	none	-	-	color functions; markup computes them and the color library converts
+module	css-color-6	none	-	-	color functions; markup computes them and the color library converts
+module	css-color-adjust	paint	-	5
+module	css-color-hdr	paint	-	5b
+module	css-conditional	none	-	-	@media and @supports are markup's cascade
+module	css-conditional-4	none	-	-	@supports selector() is markup's cascade
+module	css-conditional-5	layout	3	-	container queries; with markup's dependency report
+module	css-contain	layout	3	-
+module	css-content	layout	3	-	generated content
+module	css-counter-styles	layout	3	-	a counter's text in markers and generated content, through markup's counter-style representation, is box generation's (step 3)
+module	css-display	layout	3	-
+module	css-easing	none	-	-	timing functions; markup gives the computed style at a moment
+module	css-env	none	-	-	env() is substituted by markup from the caller's environment
+module	css-exclusions	layout	7	-
+module	css-extensions	none	-	-	custom selectors and extensions are markup's
+module	css-flexbox	layout	6	-
+module	css-fonts	inline	3	-
+module	css-fonts-5	inline	3	-
+module	css-forms	none	-	-	form controls are the caller's replaced content, which the caller measures
+module	css-gaps	paint	-	6,7	gap decorations; the gaps themselves are classified below
+module	css-gcpm	layout	7	-	paged media
+module	css-gcpm-4	layout	7	-	paged media
+module	css-grid	layout	6	-
+module	css-grid-3	layout	out	-	grid lanes (masonry): neither pinned browser lays it out (WPT css/css-grid/grid-lanes, probed 2026-12-05); out of scope (Corey, 2026-12-05)
+module	css-image-animation	paint	-	5
+module	css-images	layout	3	-	replaced content
+module	css-images-4	layout	3	-	replaced content
+module	css-images-5	layout	3	-	replaced content
+module	css-inline	inline	3	-
+module	css-layout-api	layout	9	-	a layout defined by a script worklet, as a mode through the mode table (design.md §7); built once a script engine runs worklets, until then refused by name
+module	css-line-grid	layout	7	-	line grids; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05)
+module	css-link-params	none	-	-	parameters for fetching an SVG resource; the caller's
+module	css-lists	layout	3	-	list markers and counters
+module	css-logical	layout	3	-	flow-relative members; each is classified with its logical group
+module	css-masking	paint	-	5b
+module	css-mixins	none	-	-	@function and @mixin are markup's
+module	css-multicol	layout	7	-
+module	css-namespaces	none	-	-	selector namespaces are markup's
+module	css-nav	none	-	-	spatial navigation is the caller's
+module	css-navigation	none	-	-	navigation pseudo-classes are markup's selectors
+module	css-nesting	none	-	-	nested rules are markup's
+module	css-overflow	layout	3	5
+module	css-overflow-4	layout	3	-	line clamping
+module	css-overflow-5	layout	4	-	scroll markers generate boxes (::scroll-marker-group); Chromium 156 lays them out and Firefox 158 does not (WPT, probed 2026-12-05), so Chromium is the one oracle (Corey, 2026-12-05)
+module	css-overscroll	none	-	-	scrolling behavior is the caller's
+module	CSS	layout	4	-
+module	css-page	layout	7	-
+module	css-page-floats	layout	7	-
+module	css-paint-api	paint	-	9	a paint worklet; layout-paint's ledger (step 5)
+module	css-position	layout	4	-
+module	css-position-4	layout	4	-	the top layer
+module	css-properties-values-api	none	-	-	@property registrations are markup's
+module	css-pseudo	layout	3	5	::first-line, ::first-letter and ::marker boxes (step 3); highlight pseudo-elements are painting's
+module	css-regions	layout	7	-	regions are fragmentation contexts of the same contract (design.md §5)
+module	css-rhythm	layout	7	-	vertical rhythm (block-step-*, line-height-step); no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05)
+module	css-round-display	layout	7	-	border-boundary on round displays; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05)
+module	css-ruby	inline	1b	-
+module	css-scroll-anchoring	none	-	-	the caller adjusts its scroll offset from fragment positions; layout reads no scroll anchoring
+module	css-scrollbars	paint	-	5
+module	css-scroll-snap	none	-	-	snapping is the caller's scrolling, from fragment geometry
+module	css-scroll-snap-2	none	-	-	snapping is the caller's scrolling, from fragment geometry
+module	css-shadow	none	-	-	shadow trees' selectors are markup's; the flat tree is the styled tree's (design.md §10)
+module	css-shapes	layout	7	-
+module	css-shapes-2	layout	7	-	shape-inside and shape-padding, with shape-outside; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05)
+module	css-size-adjust	none	-	-	adjusts the computed font size, which is markup's
+module	css-sizing	layout	3	-
+module	css-sizing-4	layout	3	-
+module	css-speech	none	-	-	aural rendering
+module	css-syntax	none	-	-	parsing is markup's
+module	css-tables	layout	7	-
+module	css-text	none	-	-	level 3; its properties are listed, and classified, under css-text-4
+module	css-text-4	inline	3	-
+module	css-text-5	inline	1b	-	text-fit scales text to fit its line; layout-inline's list (Corey, 2026-12-05)
+module	css-text-decor	none	-	-	level 3; its properties are listed, and classified, under css-text-decor-4
+module	css-text-decor-4	paint	-	5	decoration geometry, style and color are step 5's (layout-paint); propagation is classified below
+module	css-transforms	layout	3,4	5b	a transform extends scrollable overflow (3) and establishes a containing block and a stacking context (4)
+module	css-transforms-2	layout	3,4	5b	as css-transforms
+module	css-transitions	none	-	-	animation; markup gives the computed style at a moment
+module	css-transitions-2	none	-	-	animation; markup gives the computed style at a moment
+module	css-ui	paint	-	5
+module	css-values	layout	3	-	units and calculations: computed by markup, and percentages resolved at use through markup's resolution (design.md §2)
+module	css-values-5	none	-	-	interpolation; markup gives the computed style at a moment
+module	css-variables	none	-	-	custom properties are substituted by markup
+module	css-variables-1 (supplement)	none	-	-	custom properties are substituted by markup
+module	css-view-transitions	none	-	-	view transitions are the caller's animation over two layouts
+module	css-viewport	layout	3	-	zoom multiplies the used value of lengths
+module	css-will-change	layout	4	-	will-change establishes a containing block or a stacking context when it names a property that would
+module	css-writing-modes	layout	3	-
+module	fill-stroke	paint	-	?	whether HTML text takes fill and stroke (CSS Fill and Stroke 3; neither pinned browser does) is an open ruling
+module	filter-effects	none	-	-	filter primitives of SVG; vector's
+module	filter-effects-2	layout	4	-	a backdrop filter establishes a containing block and a stacking context; drawing it is layout-paint's
+module	fullscreen	layout	4	-	the top layer and ::backdrop (step 4)
+module	html	layout	3	-	the HTML Standard's rendering rules: markup's opt-in user-agent sheet, and which elements are replaced (step 3)
+module	mathml-core	layout	8	-	MathML Core layout, its own mode (Corey, 2026-12-05)
+module	mediaqueries	none	-	-	media queries are markup's
+module	mediaqueries-5	none	-	-	media queries are markup's
+module	motion	layout	3,4	5b	an offset path transforms the box, as a transform does
+module	pointer-animations	none	-	-	animation; markup gives the computed style at a moment
+module	scroll-animations	none	-	-	animation; markup gives the computed style at a moment
+module	SVG	none	-	-	SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's
+module	selectors	none	-	-	selectors are markup's
+module	selectors-5	none	-	-	selectors are markup's
+module	svg-strokes	none	-	-	SVG strokes; vector's
+module	upgrade-insecure-requests	none	-	-	a fetch policy; nothing in it is styled or laid out
+module	webvtt	none	-	-	cue boxes are the media player's; a player lays a cue out through layout's fixed-containing-block entry (step 3) as a styled subtree
+module	webxr-dom-overlays	none	-	-	the overlay is the XR session's; its :xr-overlay is markup's selectors
+module	window-management	none	-	-	window placement is the window manager's; nothing in it is laid out
 
 # ---- logical property groups ----------------------------------------------------------------------------
-group	margin	layout	3
-group	padding	layout	3
-group	size	layout	3
-group	min-size	layout	3
-group	max-size	layout	3
-group	inset	layout	4
-group	border-width	layout	3
-group	border-style	layout	3,7	a style of none or hidden makes the width zero, which markup computes; table border conflicts read it (7); drawing it is layout-paint's
-group	border-color	paint	-
-group	border-clip	paint	-
-group	border-radius	layout	7	shape-outside's margin-box follows the radius (7); clipping and drawing are layout-paint's
-group	corner-shape	layout	7	shape-outside's margin-box follows the corner shape (7); drawing is layout-paint's
-group	overflow	layout	3
-group	overflow-clip-margin	paint	-
-group	overscroll-behavior	none	-	scrolling behavior is the caller's
-group	scroll-margin	none	-	snapping is the caller's scrolling
-group	scroll-padding	none	-	snapping is the caller's scrolling
-group	contain-intrinsic-size	layout	3
-group	background-position	paint	-
-group	background-repeat	paint	-
+group	margin	layout	3	-
+group	padding	layout	3	-
+group	size	layout	3	-
+group	min-size	layout	3	-
+group	max-size	layout	3	-
+group	inset	layout	4	-
+group	border-width	layout	3	-
+group	border-style	layout	3,7	5	a style of none or hidden makes the width zero, which markup computes; table border conflicts read it (7); drawing it is layout-paint's
+group	border-color	paint	-	5
+group	border-clip	paint	-	5
+group	border-radius	layout	7	5	shape-outside's margin-box follows the radius (7); clipping and drawing are layout-paint's
+group	corner-shape	layout	7	5	shape-outside's margin-box follows the corner shape (7); drawing is layout-paint's
+group	overflow	layout	3	5
+group	overflow-clip-margin	paint	-	5
+group	overscroll-behavior	none	-	-	scrolling behavior is the caller's
+group	scroll-margin	none	-	-	snapping is the caller's scrolling
+group	scroll-padding	none	-	-	snapping is the caller's scrolling
+group	contain-intrinsic-size	layout	3	-
+group	background-position	paint	-	5
+group	background-repeat	paint	-	5
 
 # ---- properties ------------------------------------------------------------------------------------------
-property	-webkit-text-fill-color	paint	-
-property	-webkit-text-stroke-color	paint	-
-property	-webkit-text-stroke-width	paint	-
-property	touch-action	none	-	touch handling is the caller's
-property	isolation	layout	4	a stacking context; compositing is layout-paint's
-property	mix-blend-mode	layout	4	a stacking context; blending is layout-paint's
-property	opacity	layout	4	below 1, a stacking context; drawing is layout-paint's
-property	clip-path	layout	4	a stacking context; clipping is layout-paint's
-property	mask-image	layout	4	a stacking context; masking is layout-paint's
-property	mask-border-source	layout	4	a stacking context; masking is layout-paint's
-property	filter	layout	4	a containing block and a stacking context; drawing is layout-paint's
-property	column-gap	layout	6,7	gaps of flex, grid (6) and multi-column (7)
-property	row-gap	layout	6,7	gaps of flex, grid (6) and multi-column (7)
-property	box-decoration-break	layout	3,7	clone on inline boxes broken across lines (3, through layout-inline) and on fragments (7)
-property	box-sizing	layout	3
-property	column-width	layout	7
-property	contain	layout	3
-property	content-visibility	layout	3
-property	container-name	layout	3
-property	container-type	layout	3
-property	order	layout	6
-property	reading-flow	none	-	navigation and reading order; no geometry
-property	reading-order	none	-	navigation and reading order; no geometry
-property	visibility	layout	3,6,7	collapse removes a flex line's item (6) and a table row or column (7); hidden still lays out
-property	display	layout	3,6,7
-property	bookmark-label	none	-	document outline for an output format; no geometry
-property	bookmark-level	none	-	document outline for an output format; no geometry
-property	bookmark-state	none	-	document outline for an output format; no geometry
-property	string-set	layout	7	running strings of paged media
-property	z-index	layout	4
-property	page-break-after	layout	7
-property	page-break-before	layout	7
-property	page-break-inside	layout	7
-property	alignment-baseline	layout	3	the baseline model (layout-inline leaves it to the caller)
-property	dominant-baseline	layout	3	the baseline model (layout-inline leaves it to the caller)
-property	baseline-shift	layout	3	the baseline model (layout-inline leaves it to the caller)
-property	baseline-source	layout	3,6
-property	initial-letter	layout	3	an initial letter is an exclusion that layout composes from ordinary paragraphs
-property	initial-letter-align	inline	1b
-property	initial-letter-wrap	inline	1b
-property	inline-sizing	inline	1b	stretch of an inline-level box in its line; layout-inline's list (Corey, 2026-12-05)
-property	text-box-trim	inline	3	layout asks layout-inline for the trim amounts at a block's first and last line
-property	text-box-edge	inline	3
-property	hanging-punctuation	inline	1b
-property	text-decoration-line	layout	3	propagation to descendants' inline boxes (3); drawing is layout-paint's (5)
-property	text-emphasis-style	inline	3	emphasis marks can increase the line's height
-property	text-emphasis-position	inline	3
-property	text-emphasis-skip	inline	3
-property	text-emphasis-color	paint	-
-property	text-overflow	layout	3	ellipsis placement is layout-inline's (step 1b, built)
-property	backface-visibility	paint	-
-property	scrollbar-gutter	layout	3	the thickness comes from the caller's environment
-property	scroll-behavior	none	-	scrolling is the caller's
-property	scrollbar-width	layout	3	none and thin change the scrollbar's thickness, which the caller's environment gives
-property	appearance	layout	3	none turns a form control into an ordinary box; a native appearance is the caller's replaced content
-property	outline-offset	paint	-
-property	caret-animation	none	-	the caret is the caller's
-property	caret-color	none	-	the caret is the caller's
-property	caret-shape	none	-	the caret is the caller's
-property	cursor	none	-	the pointer is the caller's
-property	interactivity	none	-	interaction is the caller's
-property	interest-delay-end	none	-	interaction is the caller's
-property	interest-delay-start	none	-	interaction is the caller's
-property	nav-down	none	-	navigation is the caller's
-property	nav-left	none	-	navigation is the caller's
-property	nav-right	none	-	navigation is the caller's
-property	nav-up	none	-	navigation is the caller's
-property	resize	none	-	the resize control is the caller's; a resized size arrives as a style
-property	user-select	none	-	selection is the caller's
-property	window-drag	none	-	the window is the caller's
-property	unicode-bidi	inline	3
-property	text-combine-upright	inline	3
-property	image-rendering	paint	-
-property	object-fit	layout	3
-property	object-position	layout	3
-property	image-orientation	layout	3	it swaps the natural width and height of a quarter-turned image
-property	image-resolution	layout	3	it scales the natural size
-property	object-view-box	layout	3	it changes the natural size
-property	empty-cells	paint	-
-property	math-depth	none	-	it changes the computed font-size, which is markup's
-property	text-rendering	inline	3	a hint the shaper may read
-property	pointer-events	none	-	hit testing is the caller's
-property	paint-order	paint	-
-property	color-interpolation	paint	-
-property	shape-rendering	paint	-
-property	fill	paint	-	fill of text (css-fill-stroke); SVG shapes are vector's
-property	stroke	paint	-	stroke of text (css-fill-stroke); SVG shapes are vector's
-property	field-sizing	none	-	form-control intrinsic sizing is the caller's measurement of its replaced content
-property	margin-trim	layout	3,6	block containers (3), flex and grid (6)
-property	scroll-axis-lock	none	-	scrolling behavior is the caller's
+property	-webkit-text-fill-color	paint	-	5
+property	-webkit-text-stroke-color	paint	-	5b
+property	-webkit-text-stroke-width	paint	-	5b
+property	touch-action	none	-	-	touch handling is the caller's
+property	isolation	layout	4	5b	a stacking context; compositing is layout-paint's
+property	mix-blend-mode	layout	4	5b	a stacking context; blending is layout-paint's
+property	opacity	layout	4	5b	below 1, a stacking context; drawing is layout-paint's
+property	clip-path	layout	4	5b	a stacking context; clipping is layout-paint's
+property	mask-image	layout	4	5b	a stacking context; masking is layout-paint's
+property	mask-border-source	layout	4	5b	a stacking context; masking is layout-paint's
+property	filter	layout	4	5b	a containing block and a stacking context; drawing is layout-paint's
+property	column-gap	layout	6,7	-	gaps of flex, grid (6) and multi-column (7)
+property	row-gap	layout	6,7	-	gaps of flex, grid (6) and multi-column (7)
+property	box-decoration-break	layout	3,7	5	clone on inline boxes broken across lines (3, through layout-inline) and on fragments (7)
+property	box-sizing	layout	3	-
+property	column-width	layout	7	-
+property	contain	layout	3	5
+property	content-visibility	layout	3	5
+property	container-name	layout	3	-
+property	container-type	layout	3	-
+property	order	layout	6	-
+property	reading-flow	none	-	-	navigation and reading order; no geometry
+property	reading-order	none	-	-	navigation and reading order; no geometry
+property	visibility	layout	3,6,7	5	collapse removes a flex line's item (6) and a table row or column (7); hidden still lays out
+property	display	layout	3,6,7	-
+property	bookmark-label	none	-	-	document outline for an output format; no geometry
+property	bookmark-level	none	-	-	document outline for an output format; no geometry
+property	bookmark-state	none	-	-	document outline for an output format; no geometry
+property	string-set	layout	7	-	running strings of paged media
+property	z-index	layout	4	5
+property	page-break-after	layout	7	-
+property	page-break-before	layout	7	-
+property	page-break-inside	layout	7	-
+property	alignment-baseline	layout	3	-	the baseline model (layout-inline leaves it to the caller)
+property	dominant-baseline	layout	3	-	the baseline model (layout-inline leaves it to the caller)
+property	baseline-shift	layout	3	-	the baseline model (layout-inline leaves it to the caller)
+property	baseline-source	layout	3,6	-
+property	initial-letter	layout	3	-	an initial letter is an exclusion that layout composes from ordinary paragraphs
+property	initial-letter-align	inline	1b	-
+property	initial-letter-wrap	inline	1b	-
+property	inline-sizing	inline	1b	-	stretch of an inline-level box in its line; layout-inline's list (Corey, 2026-12-05)
+property	text-box-trim	inline	3	-	layout asks layout-inline for the trim amounts at a block's first and last line
+property	text-box-edge	inline	3	-
+property	hanging-punctuation	inline	1b	-
+property	text-decoration-line	layout	3	5	propagation to descendants' inline boxes (3); drawing is layout-paint's (5)
+property	text-emphasis-style	inline	3	5	emphasis marks can increase the line's height
+property	text-emphasis-position	inline	3	5
+property	text-emphasis-skip	inline	3	5
+property	text-emphasis-color	paint	-	5
+property	text-overflow	layout	3	-	ellipsis placement is layout-inline's (step 1b, built)
+property	backface-visibility	paint	-	5b
+property	scrollbar-gutter	layout	3	5	the thickness comes from the caller's environment
+property	scroll-behavior	none	-	-	scrolling is the caller's
+property	scrollbar-width	layout	3	5	none and thin change the scrollbar's thickness, which the caller's environment gives
+property	appearance	layout	3	5	none turns a form control into an ordinary box; a native appearance is the caller's replaced content
+property	outline-offset	paint	-	5
+property	caret-animation	none	-	-	the caret is the caller's
+property	caret-color	none	-	-	the caret is the caller's
+property	caret-shape	none	-	-	the caret is the caller's
+property	cursor	none	-	-	the pointer is the caller's
+property	interactivity	none	-	-	interaction is the caller's
+property	interest-delay-end	none	-	-	interaction is the caller's
+property	interest-delay-start	none	-	-	interaction is the caller's
+property	nav-down	none	-	-	navigation is the caller's
+property	nav-left	none	-	-	navigation is the caller's
+property	nav-right	none	-	-	navigation is the caller's
+property	nav-up	none	-	-	navigation is the caller's
+property	resize	none	-	-	the resize control is the caller's; a resized size arrives as a style
+property	user-select	none	-	-	selection is the caller's
+property	window-drag	none	-	-	the window is the caller's
+property	unicode-bidi	inline	3	-
+property	text-combine-upright	inline	3	-
+property	image-rendering	paint	-	5
+property	object-fit	layout	3	5
+property	object-position	layout	3	5
+property	image-orientation	layout	3	5	it swaps the natural width and height of a quarter-turned image
+property	image-resolution	layout	3	5	it scales the natural size
+property	object-view-box	layout	3	5	it changes the natural size
+property	empty-cells	paint	-	7
+property	math-depth	none	-	-	it changes the computed font-size, which is markup's
+property	text-rendering	inline	3	5	a hint the shaper may read
+property	pointer-events	none	-	-	hit testing is the caller's
+property	paint-order	paint	-	?	whether HTML text takes fill and stroke (CSS Fill and Stroke 3; neither pinned browser does) is an open ruling
+property	color-interpolation	paint	-	?	whether HTML text takes fill and stroke (CSS Fill and Stroke 3; neither pinned browser does) is an open ruling
+property	shape-rendering	paint	-	?	whether HTML text takes fill and stroke (CSS Fill and Stroke 3; neither pinned browser does) is an open ruling
+property	fill	paint	-	?	fill of text (css-fill-stroke); SVG shapes are vector's; whether HTML text takes fill and stroke (CSS Fill and Stroke 3; neither pinned browser does) is an open ruling
+property	stroke	paint	-	?	stroke of text (css-fill-stroke); SVG shapes are vector's; whether HTML text takes fill and stroke (CSS Fill and Stroke 3; neither pinned browser does) is an open ruling
+property	field-sizing	none	-	-	form-control intrinsic sizing is the caller's measurement of its replaced content
+property	margin-trim	layout	3,6	-	block containers (3), flex and grid (6)
+property	scroll-axis-lock	none	-	-	scrolling behavior is the caller's
+
+# ---- drawing halves and paint steps without a rule of their own until now (2026-12-07) ----
+property	box-shadow-blur	paint	-	5b	shadows are effects
+property	box-shadow-color	paint	-	5b	shadows are effects
+property	box-shadow-offset	paint	-	5b	shadows are effects
+property	box-shadow-position	paint	-	5b	shadows are effects
+property	box-shadow-spread	paint	-	5b	shadows are effects
+property	border-shape	paint	-	5b	a border drawn along a shape
+property	text-shadow	paint	-	5b	shadows are effects
+property	backdrop-filter	layout	4	5b	a backdrop filter establishes a containing block and a stacking context; drawing it is layout-paint's
+property	position	layout	4	5	paint order puts positioned boxes in their own layers; fixed and sticky offsets are scene transforms
+property	position-visibility	layout	4	5	a hidden anchored box is laid out and not drawn
+property	overlay	layout	4	5	the top layer is painted above the document
+property	list-style-image	layout	3	5	the marker image is drawn
+property	content	layout	3	5	images in generated content are drawn
+property	font-palette	inline	3	5	color glyphs are drawn in the chosen palette
+property	border-collapse	layout	7	7	collapsed borders are resolved by layout and drawn by layout-paint
+property	accent-color	paint	-	5	passed to the caller's drawing of a native form control
+property	color-scheme	paint	-	5	the used color scheme of what the user agent draws: scrollbars, form controls, the canvas

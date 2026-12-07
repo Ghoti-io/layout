@@ -16,6 +16,7 @@ The generator refuses, each with its own message and exit status 1:
   - a rule naming a module, group or property the pin does not have (a stale rule);
   - two rules of the same kind for the same name;
   - a layout or inline rule with no step, a paint or none rule with one, a none or unscheduled rule with no note;
+  - a paint rule with no painting step, a none rule with one, an unknown or repeated painting step;
   - an implemented entry that is not a layout or inline longhand, or lacks its saturation or rounding class.
 
 Output is a pure function of the inputs: rows sorted by property name (bytes), no timestamps.
@@ -27,6 +28,7 @@ import sys
 
 CLASSES = ("layout", "inline", "paint", "none")
 STEPS = ("1b", "3", "4", "5", "6", "7", "8", "9")
+PAINT_STEPS = ("5", "5b", "6", "7", "9")
 SATURATION = ("not-a-length", "saturate")
 ROUNDING = ("not-a-length", "zero", "up", "down", "nearest")
 LENGTH_TYPES = ("length", "percentage", "length-percentage")
@@ -136,6 +138,25 @@ def parse_steps(text, cls, where, note):
     return ",".join(sorted(parts, key=STEPS.index))
 
 
+def parse_paint(text, cls, where, note):
+    """The steps at which layout-paint draws the property: required for paint, optional for layout and inline (a
+    drawing half), none for none."""
+    if text == "-":
+        if cls == "paint":
+            raise Refusal("%s: a paint rule needs the steps that draw it, not `-`" % where)
+        return "-"
+    if cls == "none":
+        raise Refusal("%s: a none rule takes no painting step (`-`), not %r" % (where, text))
+    if text in ("?", "out"):
+        if not note:
+            raise Refusal("%s: %s painting rule (`%s`) needs a note" % (where, "an unscheduled" if text == "?" else "an out-of-scope", text))
+        return text
+    parts = text.split(",")
+    if not text or any(p not in PAINT_STEPS for p in parts) or len(set(parts)) != len(parts):
+        raise Refusal("%s: painting steps %r: want a comma-separated list of %s, or `?`, `out` or `-`" % (where, text, ", ".join(PAINT_STEPS)))
+    return ",".join(sorted(parts, key=PAINT_STEPS.index))
+
+
 def build(pin_path, rules_path, impl_path):
     props, types, sources = read_pin(pin_path)
     property_sources = {p["source"] for p in props.values()}
@@ -147,7 +168,7 @@ def build(pin_path, rules_path, impl_path):
     groups_in_pin = {p["group"] for p in props.values() if p["group"]}
 
     rules = {"module": {}, "group": {}, "property": {}}
-    for number, (kind, name, cls, steps, note) in read_rows(rules_path, 5, "rule", optional=1):
+    for number, (kind, name, cls, steps, paint, note) in read_rows(rules_path, 6, "rule", optional=1):
         where = "%s:%d" % (rules_path, number)
         if kind not in rules:
             raise Refusal("%s: unknown kind %r (module, group or property)" % (where, kind))
@@ -160,7 +181,7 @@ def build(pin_path, rules_path, impl_path):
             raise Refusal("%s: %s %s is not in the pin (a stale rule)" % (where, kind, name))
         if kind == "property" and props[name]["kind"] != "longhand":
             raise Refusal("%s: %s is a %s; its classification is derived" % (where, name, props[name]["kind"]))
-        rules[kind][name] = (cls, parse_steps(steps, cls, where, note), note, kind)
+        rules[kind][name] = (cls, parse_steps(steps, cls, where, note), parse_paint(paint, cls, where, note), note, kind)
 
     missing = sorted(modules_in_pin - set(rules["module"]))
     if missing:
@@ -193,7 +214,7 @@ def build(pin_path, rules_path, impl_path):
         e = {"name": name, "module": p["source"], "alias_of": None, "implemented": False,
              "saturation": None, "rounding": None, "length": reads_length(name, props, types)}
         if p["kind"] == "shorthand":
-            e.update(role="shorthand", steps="-", note="expanded by markup; its longhands are classified", rule="-")
+            e.update(role="shorthand", steps="-", paint="-", note="expanded by markup; its longhands are classified", rule="-")
         else:
             target = name
             if p["kind"] == "alias":
@@ -202,10 +223,10 @@ def build(pin_path, rules_path, impl_path):
                     raise Refusal("alias %s names %r, which is not a longhand or shorthand of the pin" % (name, target))
                 e["alias_of"] = target
             if props[target]["kind"] == "shorthand":
-                e.update(role="shorthand", steps="-", note="an alias of a shorthand markup expands", rule="-")
+                e.update(role="shorthand", steps="-", paint="-", note="an alias of a shorthand markup expands", rule="-")
             else:
-                cls, steps, note, rule = classify(target)
-                e.update(role=cls, steps=steps, note=note, rule=rule)
+                cls, steps, paint, note, rule = classify(target)
+                e.update(role=cls, steps=steps, paint=paint, note=note, rule=rule)
         if name in implemented:
             if p["kind"] != "longhand" or e["role"] not in ("layout", "inline"):
                 raise Refusal("%s is listed as implemented but is a %s %s entry" % (name, e["role"], p["kind"]))
@@ -218,8 +239,8 @@ def build(pin_path, rules_path, impl_path):
     # later level) is classified by its module rule alone: what layout does with what it defines.
     modules = []
     for name in sorted(set(sources) - property_sources, key=lambda n: n.encode()):
-        cls, steps, note, _ = rules["module"][name]
-        modules.append({"module": name, "title": sources[name]["title"], "role": cls, "steps": steps, "note": note,
+        cls, steps, paint, note, _ = rules["module"][name]
+        modules.append({"module": name, "title": sources[name]["title"], "role": cls, "steps": steps, "paint": paint, "note": note,
                         "listed": sources[name]["properties"]})
     return entries, modules, len(sources)
 
@@ -242,8 +263,8 @@ def render_inc(entries):
     for e in entries:
         sat = "GLAY_SATURATION_" + (e["saturation"] or "unset").upper().replace("-", "_")
         rnd = "GLAY_ROUNDING_" + (e["rounding"] or "unset").upper().replace("-", "_")
-        out.append("{%s, %s, %s, %s, %s, %s, %s, %s, %s, %s}," % (
-            c_string(e["name"]), c_string(e["module"]), ROLE[e["role"]], c_string(e["steps"]),
+        out.append("{%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s}," % (
+            c_string(e["name"]), c_string(e["module"]), ROLE[e["role"]], c_string(e["steps"]), c_string(e["paint"]),
             c_string(e["alias_of"]), "true" if e["implemented"] else "false", "true" if e["length"] else "false",
             sat, rnd, c_string(e["note"] or None)))
     return "\n".join(out) + "\n"
@@ -267,6 +288,8 @@ def render_md(entries, modules, spec_count):
         "| shorthand (expanded by markup) | %d |" % count(lambda e: e["role"] == "shorthand"),
         "| implemented | %d |" % count(lambda e: e["implemented"]),
         "| unscheduled (`?`, needs a ruling) | %d |" % count(lambda e: e["steps"] == "?"),
+        "| drawn by layout-paint (a painting step, or `?`) | %d |" % count(lambda e: e["paint"] != "-"),
+        "| of those, painting unscheduled (`?`, needs a ruling) | %d |" % count(lambda e: e["paint"] == "?"),
         "| out of scope (`out`, refused by name for good) | %d |" % count(lambda e: e["steps"] == "out"),
         "| layout or inline, and its grammar reaches a length or percentage | %d |" % count(lambda e: e["role"] in ("layout", "inline") and e["length"]),
         "",
@@ -279,8 +302,8 @@ def render_md(entries, modules, spec_count):
         "Until a property is implemented, a style that gives it a value other than its initial one is refused by",
         "name (`GLAY_ERR_UNSUPPORTED`).",
         "",
-        "| Property | Module | Class | Steps | State | Length | Note |",
-        "| --- | --- | --- | --- | --- | --- | --- |",
+        "| Property | Module | Class | Steps | Paint | State | Length | Note |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for e in entries:
         state = "implemented (%s, %s)" % (e["saturation"], e["rounding"]) if e["implemented"] else (
@@ -289,8 +312,8 @@ def render_md(entries, modules, spec_count):
         note = e["note"] or ""
         if e["alias_of"]:
             note = ("alias of `%s`. " % e["alias_of"]) + note
-        lines.append("| `%s` | %s | %s | %s | %s | %s | %s |" % (
-            e["name"], e["module"], e["role"], e["steps"], state, "yes" if e["length"] else "", note.replace("|", "\\|").strip()))
+        lines.append("| `%s` | %s | %s | %s | %s | %s | %s | %s |" % (
+            e["name"], e["module"], e["role"], e["steps"], e["paint"], state, "yes" if e["length"] else "", note.replace("|", "\\|").strip()))
     lines += [
         "",
         "## Specifications no property comes from",
@@ -299,11 +322,11 @@ def render_md(entries, modules, spec_count):
         "classified by its `module` rule: what layout does with what it defines. Its features are in `design.md` §9's",
         "feature ledger where they are layout's.",
         "",
-        "| Specification | Title | Class | Steps | Note |",
-        "| --- | --- | --- | --- | --- |",
+        "| Specification | Title | Class | Steps | Paint | Note |",
+        "| --- | --- | --- | --- | --- | --- |",
     ]
     for m in modules:
-        lines.append("| %s | %s | %s | %s | %s |" % (m["module"], m["title"].replace("|", "\\|"), m["role"], m["steps"],
+        lines.append("| %s | %s | %s | %s | %s | %s |" % (m["module"], m["title"].replace("|", "\\|"), m["role"], m["steps"], m["paint"],
                                                 (m["note"] or "").replace("|", "\\|").strip()))
     return "\n".join(lines) + "\n"
 

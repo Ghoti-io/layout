@@ -248,6 +248,31 @@ other than its initial one is refused by name. An implemented entry carries its
 saturation class and its rounding class (§2), and the generator refuses one that
 lacks either.
 
+**Painting is scheduled in the same ledger.** Every entry also names the Build
+Order steps at which layout-paint draws it (`paint_steps`):
+
+- every paint entry has them;
+- a layout or inline entry has them where layout-paint reads the property
+  itself, its drawing half (an opacity is a stacking context at 4 and is
+  drawn at 5b);
+- otherwise they are `-`, and a none entry always has `-`.
+
+The steps are:
+
+- **5**, the first lowering: backgrounds, borders, outlines, text and its
+  decorations, images, clipping, paint order and visibility;
+- **5b**: effects, which are shadows, opacity, filters, masks, clip paths,
+  blending, transforms and dynamic range;
+- **6 and 7**: gap decorations and collapsed table borders, with the layouts
+  that make them;
+- **9**: the paint worklet.
+
+The fill and stroke of HTML text (CSS Fill and Stroke 3, which neither pinned
+browser implements) is `?` until it is ruled on. layout-paint reads this
+ledger, as layout does, and reports a property it does not draw by name. The
+generator refuses a paint rule without a painting step and a none rule with
+one.
+
 The ledger is generated, not written. `tools/ledger/pin-dump` prints the
 property list of the markup library a build links. `tools/ledger/gen-ledger.py`
 applies the rules in `tools/ledger/rules.tsv` to it. The rules give a default
@@ -260,7 +285,7 @@ generator refuses:
 - a property whose source is not a specification of the pin;
 - a rule naming a module, group or property the pin does not have;
 - two rules for one name;
-- a layout or inline rule without a step;
+- a layout or inline rule without a step, a paint rule without a painting step, or a none rule with either;
 - a none or unscheduled rule without a note;
 - an implemented entry that is not layout or inline, or that lacks its classes.
 
@@ -332,6 +357,24 @@ by hand, in the same way.
 | The HTML Standard's rendering rules that have no computed value, which markup's opt-in presentational hints report rather than map: aligning descendants for an `align` attribute and an image's `align=middle` on the parent baseline (3, through `gmark_css_html_alignment()`); which box an image makes from its loading state, the widgets' rendering and intrinsic sizes (`field-sizing`, a `textarea`'s `cols` and `rows`), a `marquee`'s natural height (3); `clear` on an inline `br` (7); `col`, `colgroup`, `colspan` and `rowspan` (7); frameset grids (7) | 3, 7 | markup's legacy value parsers read the attributes |
 | MathML Core layout | 8 | its own mode |
 | Layouts defined by a script worklet (CSS Layout API) | 9 | a mode through the mode table, once a script engine runs worklets; until then refused by name |
+
+Painting's features are classified the same way, with layout-paint's steps:
+
+| Feature | Paint step | Note |
+| --- | --- | --- |
+| Paint order (CSS 2 Appendix E) and stacking contexts as the scene's ordering | 5 | the contexts come from layout (step 4); the scene is told them, it does not infer them |
+| Backgrounds and borders of each fragment, `box-decoration-break`, border images, rounded and shaped corners, outlines | 5 | |
+| Text: glyph runs through `font`, color, decorations from the face's metrics, emphasis marks, color fonts in their palette | 5 | decoration propagation is layout's (3) |
+| Images: replaced content and generated content, `object-view-box`, orientation and resolution, `image-rendering`, an animated image's frame | 5 | the frame shown is the caller's timeline |
+| Clipping: overflow, `overflow-clip-margin`, paint containment; `visibility`; `content-visibility`'s skipped contents | 5 | |
+| Scrollbars and the scroll offsets as scene transforms, fixed backgrounds, sticky offsets | 5 | the offsets are the caller's input |
+| Highlight pseudo-elements (`::selection`, `::target-text`, `::spelling-error`, `::grammar-error`, `::highlight()`) | 5 | the ranges are the caller's |
+| Used color scheme, forced colors, `print-color-adjust`, `accent-color` passed to the caller's form controls | 5 | forced colors' cascade is markup's |
+| Effects: shadows, opacity, filters and backdrop filters, masks, clip paths, blending and isolation, transforms and 3D rendering contexts, `dynamic-range-limit` | 5b | |
+| Gap decorations (`column-rule`, `row-rule`) | 6, 7 | with flex and grid (6) and multi-column (7) |
+| Collapsed table borders, `empty-cells` | 7 | layout resolves the conflicts |
+| A paint worklet (CSS Painting API) | 9 | once a script engine runs worklets |
+| Fill and stroke of HTML text (CSS Fill and Stroke 3) | ? | an open ruling: neither pinned browser implements it |
 
 ## 10. The styled tree
 

@@ -128,6 +128,31 @@ TEST(Ledger, ClassifiesByTheMostSpecificRule) {
   EXPECT_STREQ(Find("scroll-marker-group")->steps, "4");
 }
 
+// Painting is scheduled in the same ledger (design.md §9): every paint entry names the steps that draw it, a none
+// entry none, and a layout entry its drawing half where layout-paint reads the property itself.
+TEST(Ledger, EveryPaintEntryHasAPaintingStep) {
+  size_t paint = 0;
+  for (size_t i = 0; i < glay_property_ledger_count(); i++) {
+    const GLAY_PropertyEntry * e = glay_property_ledger_at(i);
+    ASSERT_NE(e->paint_steps, nullptr) << e->name;
+    if (e->role == GLAY_PROPERTY_PAINT) {
+      paint++;
+      EXPECT_STRNE(e->paint_steps, "-") << e->name;
+    }
+    if (e->role == GLAY_PROPERTY_NONE || e->role == GLAY_PROPERTY_SHORTHAND) {
+      EXPECT_STREQ(e->paint_steps, "-") << e->name;
+    }
+  }
+  EXPECT_GT(paint, 150u);
+  EXPECT_STREQ(Find("background-color")->paint_steps, "5");
+  EXPECT_STREQ(Find("box-shadow-color")->paint_steps, "5b"); // a property rule over its module's 5
+  EXPECT_STREQ(Find("opacity")->steps, "4");                  // a stacking context
+  EXPECT_STREQ(Find("opacity")->paint_steps, "5b");           // and its drawing half
+  EXPECT_STREQ(Find("width")->paint_steps, "-");
+  EXPECT_STREQ(Find("column-rule-color")->paint_steps, "6,7");
+  EXPECT_STREQ(Find("-webkit-background-clip")->paint_steps, Find("background-clip")->paint_steps); // an alias
+}
+
 } // namespace
 
 int main(int argc, char ** argv) {
