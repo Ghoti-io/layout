@@ -127,6 +127,10 @@ TEST(Ledger, ClassifiesByTheMostSpecificRule) {
   EXPECT_STREQ(Find("-webkit-box-pack")->steps, "6");
   EXPECT_EQ(Find("-webkit-box-orient")->alias_of, nullptr);
   EXPECT_STREQ(Find("-webkit-box-orient")->steps, "3,6");
+  // -webkit-box-direction is not in the pin at all; markup supplies it as both pinned browsers take it.
+  ASSERT_NE(Find("-webkit-box-direction"), nullptr);
+  EXPECT_EQ(Find("-webkit-box-direction")->role, GLAY_PROPERTY_LAYOUT);
+  EXPECT_STREQ(Find("-webkit-box-direction")->steps, "6");
   EXPECT_EQ(Find("font-size")->role, GLAY_PROPERTY_INLINE);
   EXPECT_EQ(Find("margin")->role, GLAY_PROPERTY_SHORTHAND);
   EXPECT_FALSE(Find("z-index")->reads_length);

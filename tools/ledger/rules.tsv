@@ -28,6 +28,7 @@
 module	animation-triggers	none	-	-	animation; markup gives the computed style at a moment, and layout lays that out
 module	compat	layout	6	-	the legacy -webkit-box properties, which css-compat defines in terms of flex
 module	compat (the pin lists the name alone); values as Chromium 156 and Firefox 158 take them (supplement)	layout	6	-	the five -webkit-box-* longhands, which the pin names without a grammar; markup takes their values as both pinned browsers do, and layout lays a legacy box out as flex
+module	not in the pin; as Chromium 156 and Firefox 158 take it (supplement)	layout	6	-	-webkit-box-direction, which the pin does not name; markup takes it as both pinned browsers do, and layout lays a legacy box out as flex
 module	compositing	paint	-	5b
 module	css-align	layout	3,4,6	-	block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6)
 module	css-anchor-position	layout	4	-
