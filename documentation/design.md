@@ -73,6 +73,18 @@ own rule for an indefinite basis decides. A computed length in any unit other th
 px, or a calculation still holding a term only the cascade resolves, is an
 internal error: neither is a computed value.
 
+That markup keeps the tree is checked per property, not assumed
+(`tests/unit/test_calc_kept.cpp`). Every length-reading layout and inline
+longhand of the ledger is given `calc(50% - 3px)` in each form its grammar can
+hold it: plain, in a basic shape, a transform function, a gradient stop, a
+pair, `xywh()`, `circle()`, a path's offset, and `fade()`. Wherever markup
+accepts it, the computed value must still hold the calculation with its
+percentage. Where the calculation is the whole value, it must also resolve
+through the reader above, to 97 px against 200 px, and report a missing basis.
+Two properties fold the percentage at compute time because CSS says so:
+`font-size` and `line-height`. Twenty-nine take no layout-time percentage in any
+form. Both lists are fixed in the test, so a pin that changes either fails it.
+
 No libm call is made, and the library is built with `-ffp-contract=off`, so the
 conversions are the same on every target. `tools/check-unit-ops.sh` fails when a
 source file reaches inside a `GLAY_Unit`.
