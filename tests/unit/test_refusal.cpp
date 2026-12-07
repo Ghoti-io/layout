@@ -117,9 +117,11 @@ TEST(Refusal, AnUnstyledElementRefusesNothing) {
 // An alias is asked through its target, and a shorthand through its longhands (markup 84eb501d made the -webkit-box
 // properties aliases and glyph-orientation-vertical a shorthand of text-orientation).
 TEST(Refusal, AnAliasOrAShorthandIsRefusedThroughWhatItSets) {
-  std::vector<std::string> r = refused("-webkit-box-orient: column");
+  std::vector<std::string> r = refused("-webkit-flex-direction: column");
   EXPECT_EQ(r, std::vector<std::string>({"flex-direction"}));
-  EXPECT_EQ(refused("-webkit-box-flex: 2"), std::vector<std::string>({"flex-grow"}));
+  EXPECT_EQ(refused("-webkit-flex-grow: 2"), std::vector<std::string>({"flex-grow"}));
+  // A legacy box longhand is a property of its own, not an alias, so it is refused by its own name.
+  EXPECT_EQ(refused("-webkit-box-flex: 2"), std::vector<std::string>({"-webkit-box-flex"}));
   r = refused("flex: 2");
   EXPECT_FALSE(has(r, "flex"));
   EXPECT_TRUE(has(r, "flex-grow"));

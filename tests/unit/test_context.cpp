@@ -434,6 +434,9 @@ TEST(Refusal, TheStrictFormFailsNamingTheFeature) {
       {"<div>X</div>", "", "inline content"},
       {"<span></span>", "", "display: inline"},
       {"<div id=a></div>", "#a{display:flex}", "display: flex"},
+      {"<div id=a></div>", "#a{display:-webkit-box}", "display: -webkit-box"},
+      {"<div id=a></div>", "#a{display:-webkit-inline-box}", "display: -webkit-inline-box"},
+      {"<div id=a></div>", "#a{display:-webkit-flex}", "display: flex"}, // markup computes it to flex
       {"<div id=a></div>", "#a{display:table-cell}", "display: table-cell"},
       {"<div id=a></div>", "#a{display:list-item}", "display: list-item"},
       {"<div id=a></div>", "#a{display:contents}", "display: contents"},

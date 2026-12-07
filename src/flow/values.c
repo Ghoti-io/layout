@@ -174,6 +174,10 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
       {"inline-flex", "display: inline-flex", "6"},
       {"grid", "display: grid", "6"},
       {"inline-grid", "display: inline-grid", "6"},
+      /* The legacy box, laid out as flex. A vertical one that clamps lines computes to flow-root (inline-block),
+         so it never arrives here; markup computes -webkit-flex and -webkit-inline-flex to flex and inline-flex. */
+      {"-webkit-box", "display: -webkit-box", "6"},
+      {"-webkit-inline-box", "display: -webkit-inline-box", "6"},
       {"table", "display: table", "7"},
       {"inline-table", "display: inline-table", "7"},
       {"table-row-group", "display: table-row-group", "7"},

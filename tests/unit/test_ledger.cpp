@@ -115,11 +115,18 @@ TEST(Ledger, ClassifiesByTheMostSpecificRule) {
   // A property rule over its module's default: css-borders is paint, its widths are layout.
   EXPECT_EQ(Find("border-top-color")->role, GLAY_PROPERTY_PAINT);
   EXPECT_EQ(Find("border-top-width")->role, GLAY_PROPERTY_LAYOUT);
-  // An alias takes its target's entry (-webkit-box-orient is flex-direction's, markup 84eb501d).
-  ASSERT_NE(Find("-webkit-box-orient")->alias_of, nullptr);
-  EXPECT_STREQ(Find("-webkit-box-orient")->alias_of, "flex-direction");
-  EXPECT_STREQ(Find("-webkit-box-orient")->steps, Find("flex-direction")->steps);
-  EXPECT_EQ(Find("-webkit-box-orient")->role, Find("flex-direction")->role);
+  // An alias takes its target's entry.
+  ASSERT_NE(Find("-webkit-flex-direction")->alias_of, nullptr);
+  EXPECT_STREQ(Find("-webkit-flex-direction")->alias_of, "flex-direction");
+  EXPECT_STREQ(Find("-webkit-flex-direction")->steps, Find("flex-direction")->steps);
+  EXPECT_EQ(Find("-webkit-flex-direction")->role, Find("flex-direction")->role);
+  // The legacy box longhands are markup's supplement to the pin, laid out as flex at step 6; -webkit-box-orient is
+  // also read for line clamp at step 3, where a vertical legacy box that clamps applies continue: -webkit-legacy.
+  EXPECT_EQ(Find("-webkit-box-pack")->alias_of, nullptr);
+  EXPECT_EQ(Find("-webkit-box-pack")->role, GLAY_PROPERTY_LAYOUT);
+  EXPECT_STREQ(Find("-webkit-box-pack")->steps, "6");
+  EXPECT_EQ(Find("-webkit-box-orient")->alias_of, nullptr);
+  EXPECT_STREQ(Find("-webkit-box-orient")->steps, "3,6");
   EXPECT_EQ(Find("font-size")->role, GLAY_PROPERTY_INLINE);
   EXPECT_EQ(Find("margin")->role, GLAY_PROPERTY_SHORTHAND);
   EXPECT_FALSE(Find("z-index")->reads_length);
