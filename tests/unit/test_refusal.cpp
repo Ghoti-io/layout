@@ -66,38 +66,21 @@ const Styles & styles() {
   return s;
 }
 
-// The properties markup computes no value for, among those the check asks: each is refused in every style as
-// undecided. This list is markup's to shrink (computing them), and moves only with a reading of markup's change.
-const std::vector<std::string> kUndecided = {
-    "-webkit-box-align", "-webkit-box-flex", "-webkit-box-ordinal-group", "-webkit-box-orient", "-webkit-box-pack",
-    "glyph-orientation-vertical"};
-
-struct Collected {
-  std::vector<std::string> not_initial;
-  std::vector<std::string> undecided;
-};
-
-bool collect(void * user, const GLAY_PropertyEntry * property, GLAY_RefusalReason reason) {
-  Collected * c = static_cast<Collected *>(user);
-  (reason == GLAY_REFUSAL_UNDECIDED ? c->undecided : c->not_initial).push_back(property->name);
+bool collect(void * user, const GLAY_PropertyEntry * property) {
+  static_cast<std::vector<std::string> *>(user)->push_back(property->name);
   return true;
 }
 
-Collected check_style(const std::string & decls) {
+// The names refused in the style of `decls`, in the ledger's order.
+std::vector<std::string> refused(const std::string & decls) {
   GMARK_CSS_Computed_Style * s = styles().style(decls);
-  Collected c;
+  std::vector<std::string> r;
   size_t count = 0;
   GLAY_Error e{};
-  EXPECT_EQ(glay_refusal_check_style(styles().check(), s, collect, &c, &count, &e), GLAY_OK) << decls << ": " << (e.field ? e.field : "");
-  EXPECT_EQ(count, c.not_initial.size() + c.undecided.size());
-  EXPECT_EQ(c.undecided, kUndecided) << decls;
+  EXPECT_EQ(glay_refusal_check_style(styles().check(), s, collect, &r, &count, &e), GLAY_OK) << decls << ": " << (e.field ? e.field : "");
+  EXPECT_EQ(count, r.size());
   gmark_css_computed_free(s);
-  return c;
-}
-
-// The names refused as not initial in the style of `decls`, in the ledger's order.
-std::vector<std::string> refused(const std::string & decls) {
-  return check_style(decls).not_initial;
+  return r;
 }
 
 bool has(const std::vector<std::string> & v, const char * name) {
@@ -121,16 +104,23 @@ TEST(Refusal, AsksEveryUnimplementedLayoutAndInlineLonghand) {
   EXPECT_EQ(glay_refusal_check_count(nullptr), 0u);
 }
 
-// An unstyled element gives no property a value other than its initial one; the properties markup computes no value for
-// are refused as undecided (check_style() holds them to kUndecided), never taken as initial.
-TEST(Refusal, AnUnstyledElementRefusesOnlyWhatMarkupCannotAnswerFor) {
+// An unstyled element gives no property a value other than its initial one, and markup answers for every property the
+// check asks (one it could not answer for would fail the call), so nothing is refused and strict mode passes.
+TEST(Refusal, AnUnstyledElementRefusesNothing) {
   EXPECT_TRUE(refused("").empty());
+  GMARK_CSS_Computed_Style * s = styles().style("");
+  GLAY_Error e{};
+  EXPECT_EQ(glay_refusal_check_strict(styles().check(), s, &e), GLAY_OK) << (e.field ? e.field : "");
+  gmark_css_computed_free(s);
 }
 
-// Declaring one of the undecided properties changes nothing: markup still has no value to compare, so it stays undecided.
-TEST(Refusal, AnUndecidedPropertyStaysUndecidedWhenDeclared) {
-  Collected c = check_style("-webkit-box-orient: vertical");
-  EXPECT_TRUE(c.not_initial.empty());
+// An alias is asked through its target, and a shorthand through its longhands (markup 84eb501d made the -webkit-box
+// properties aliases and glyph-orientation-vertical a shorthand of text-orientation).
+TEST(Refusal, AnAliasOrAShorthandIsRefusedThroughWhatItSets) {
+  std::vector<std::string> r = refused("-webkit-box-orient: column");
+  EXPECT_EQ(r, std::vector<std::string>({"flex-direction"}));
+  EXPECT_EQ(refused("-webkit-box-flex: 2"), std::vector<std::string>({"flex-grow"}));
+  EXPECT_EQ(refused("glyph-orientation-vertical: 0deg"), std::vector<std::string>({"text-orientation"}));
 }
 
 TEST(Refusal, ANonInitialLayoutValueIsRefusedByName) {
@@ -170,7 +160,7 @@ TEST(Refusal, RefusalsComeInTheLedgersOrder) {
 }
 
 namespace {
-bool stop_first(void * user, const GLAY_PropertyEntry *, GLAY_RefusalReason) {
+bool stop_first(void * user, const GLAY_PropertyEntry *) {
   ++*static_cast<int *>(user);
   return false;
 }
@@ -185,26 +175,19 @@ TEST(Refusal, ACallbackThatReturnsFalseStopsTheCheck) {
   EXPECT_EQ(count, 1u);
   // NULL counts them all.
   EXPECT_EQ(glay_refusal_check_style(styles().check(), s, nullptr, nullptr, &count, nullptr), GLAY_OK);
-  EXPECT_EQ(count, refused("width: 10px; display: flex; height: 3px").size() + kUndecided.size());
+  EXPECT_EQ(count, refused("width: 10px; display: flex; height: 3px").size());
   gmark_css_computed_free(s);
 }
 
-// Strict fails on the first refusal in the ledger's order, for either reason, and the message says which. While markup
-// computes no value for the -webkit-box properties, the first of them sorts before `display`, so it is the one named;
-// when kUndecided empties, `display` (before inline-size and width) is, with the not-initial message.
+// Strict fails on the first refusal in the ledger's order: `display` sorts before inline-size and width.
 TEST(Refusal, StrictFailsNamingTheFirstRefusedProperty) {
   GMARK_CSS_Computed_Style * s = styles().style("width: 10px; display: flex");
   GLAY_Error e{};
   EXPECT_EQ(glay_refusal_check_strict(styles().check(), s, &e), GLAY_ERR_UNSUPPORTED);
   ASSERT_NE(e.field, nullptr);
   EXPECT_EQ(e.result, GLAY_ERR_UNSUPPORTED);
-  if (kUndecided.empty()) {
-    EXPECT_STREQ(e.field, "display");
-    EXPECT_NE(std::string(e.message).find("other than its initial"), std::string::npos);
-  } else {
-    EXPECT_EQ(std::string(e.field), kUndecided.front());
-    EXPECT_NE(std::string(e.message).find("cannot be told"), std::string::npos);
-  }
+  EXPECT_STREQ(e.field, "display");
+  EXPECT_NE(std::string(e.message).find("other than its initial"), std::string::npos);
   gmark_css_computed_free(s);
 }
 
@@ -279,8 +262,8 @@ GLAY_Result fake_style(void * u, GLAY_Node n, GLAY_Pseudo p, GMARK_CSS_Computed_
   return GLAY_OK;
 }
 GLAY_Result fake_text(void *, GLAY_Node, const char **, size_t *, uint64_t *, GLAY_Error *) { return GLAY_ERR_INTERNAL; }
-bool fake_collect(void * user, GLAY_Node, GLAY_Pseudo, const GLAY_PropertyEntry * p, GLAY_RefusalReason r) {
-  if (r == GLAY_REFUSAL_NOT_INITIAL) static_cast<std::vector<std::string> *>(user)->push_back(p->name);
+bool fake_collect(void * user, GLAY_Node, GLAY_Pseudo, const GLAY_PropertyEntry * p) {
+  static_cast<std::vector<std::string> *>(user)->push_back(p->name);
   return true;
 }
 } // namespace

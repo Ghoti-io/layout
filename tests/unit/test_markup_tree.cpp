@@ -508,7 +508,6 @@ struct Walk {
   std::vector<Seen> seen;
   const GMARK_Tree_Document * markup = nullptr;
   size_t stop_after = 0; // 0: never stop
-  size_t undecided = 0;
 };
 const char * pseudo_name(GLAY_Pseudo p) {
   switch (p) {
@@ -521,18 +520,13 @@ const char * pseudo_name(GLAY_Pseudo p) {
   default: return "::other";
   }
 }
-bool on_refusal(void * user, GLAY_Node element, GLAY_Pseudo pseudo, const GLAY_PropertyEntry * property, GLAY_RefusalReason reason) {
+bool on_refusal(void * user, GLAY_Node element, GLAY_Pseudo pseudo, const GLAY_PropertyEntry * property) {
   Walk * w = static_cast<Walk *>(user);
-  if (reason == GLAY_REFUSAL_UNDECIDED) {
-    // Refused in every style while markup computes no value for it (test_refusal.cpp pins which); counted, not listed.
-    w->undecided++;
-    return w->stop_after == 0 || w->seen.size() + w->undecided < w->stop_after;
-  }
   const GMARK_Tree_Node * n = static_cast<const GMARK_Tree_Node *>(element);
   GMARK_Tree_Attribute a{};
   std::string id = gmark_tree_element_get_attribute(n, nullptr, "id", &a) ? std::string(a.value, a.value_length) : "?";
   w->seen.push_back({id + pseudo_name(pseudo), property->name});
-  return w->stop_after == 0 || w->seen.size() + w->undecided < w->stop_after;
+  return w->stop_after == 0 || w->seen.size() < w->stop_after;
 }
 const char * kRefusalPage =
     "<!DOCTYPE html><html id=h><head><style>#c{width:1px} #d{height:2px} #a::before{content:'x'} "
@@ -556,18 +550,17 @@ TEST(MarkupTree, RefusalWalkVisitsEveryElementInTreeOrder) {
   std::vector<std::string> want = {"h::first-line word-spacing", "a::before content", "c inline-size", "c width",
       "d block-size", "d height", "e letter-spacing"};
   EXPECT_EQ(got, want);
-  EXPECT_EQ(count, want.size() + w.undecided);
-  EXPECT_GT(w.undecided, 0u);
+  EXPECT_EQ(count, want.size());
 
   // Stopping: the callback's false ends the walk where it is.
   Walk first;
   first.stop_after = 2;
   ASSERT_EQ(glay_refusal_check_tree(check, glay_markup_tree_interface(p.adapter), on_refusal, &first, &count, nullptr), GLAY_OK);
-  EXPECT_EQ(first.seen.size() + first.undecided, 2u);
+  EXPECT_EQ(first.seen.size(), 2u);
   EXPECT_EQ(count, 2u);
   // NULL counts.
   ASSERT_EQ(glay_refusal_check_tree(check, glay_markup_tree_interface(p.adapter), nullptr, nullptr, &count, nullptr), GLAY_OK);
-  EXPECT_EQ(count, want.size() + w.undecided);
+  EXPECT_EQ(count, want.size());
   glay_refusal_check_destroy(check);
 }
 

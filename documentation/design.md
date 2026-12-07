@@ -275,12 +275,10 @@ A check made from the caller's registry asks markup, for every layout and
 inline longhand that is not implemented and not an alias, whether the style's
 value is the initial one (`gmark_css_computed_is_initial_status()`, which
 compares as markup writes computed values, in the style's own context). A value
-that is not initial is refused with that property's entry. Where markup
-computes no value for a property, whether the style uses it cannot be told, so
-it is refused in every style with its own reason, undecided, and never taken as
-initial. Six are undecided in the current pin (`-webkit-box-align`, `-flex`,
-`-ordinal-group`, `-orient`, `-pack`, and `glyph-orientation-vertical`). The
-test pins that list, and it is markup's to shrink.
+that is not initial is refused with that property's entry. Markup computes a
+value for every longhand of its pin, so an unstyled element refuses nothing; a
+property markup had no value for would fail the check, naming it, rather than
+be taken as initial.
 
 The caller chooses how a refusal is reported. The non-strict form calls back
 once per refusal, and a callback that returns false stops it. The strict form

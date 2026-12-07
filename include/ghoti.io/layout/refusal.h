@@ -32,10 +32,9 @@
  * target is. A logical property and the physical one that shares its slot are both asked, so one declaration can
  * name both.
  *
- * Markup's answer is never guessed at. When markup computes no value for a property (it has no initial value in
- * markup's pin), whether the style uses it cannot be told, so it is refused in every style with the reason
- * ::GLAY_REFUSAL_UNDECIDED: what the refusal says, that layout does not lay the property out, is true either way.
- * Any other failure of markup's (out of memory, a style from another registry) fails the call, naming the property.
+ * Markup's answer is never guessed at. Markup computes a value for every longhand of its pin; a failure of markup's
+ * (out of memory, a style from another registry, a property markup has no value for) fails the call, naming the
+ * property.
  *
  * Reporting is the caller's choice. The non-strict form calls back once per refused property and goes on; a
  * callback that returns false stops it, which is how the strict form fails on the first.
@@ -84,14 +83,8 @@ GLAY_API void glay_refusal_check_destroy(GLAY_RefusalCheck * check);
 /** @brief How many properties the check asks of each style (the ledger's unimplemented layout and inline longhands). 0 for NULL. */
 GLAY_API size_t glay_refusal_check_count(const GLAY_RefusalCheck * check);
 
-/** @brief Why a property is refused. */
-typedef enum GLAY_RefusalReason {
-  GLAY_REFUSAL_NOT_INITIAL = 1, ///< The style gives it a value other than its initial one.
-  GLAY_REFUSAL_UNDECIDED        ///< markup computes no value for it, so whether the style uses it cannot be told.
-} GLAY_RefusalReason;
-
 /** @brief Called once per refused property of a style, in the ledger's order. Return false to stop. */
-typedef bool (*GLAY_RefusalFn)(void * user, const GLAY_PropertyEntry * property, GLAY_RefusalReason reason);
+typedef bool (*GLAY_RefusalFn)(void * user, const GLAY_PropertyEntry * property);
 
 /**
  * @brief Ask every property of the check of `style`, calling `fn` for each one refused.
@@ -104,8 +97,9 @@ typedef bool (*GLAY_RefusalFn)(void * user, const GLAY_PropertyEntry * property,
  *   NULL is accepted. Written on ::GLAY_OK.
  * @param error Names the problem, or NULL.
  * @return ::GLAY_OK (also when `fn` stopped the call); ::GLAY_ERR_INVALID (no check or style); otherwise markup's
- *   failure for one property other than "no value" (which is ::GLAY_REFUSAL_UNDECIDED), through
- *   glay_result_from_markup_status() with `field` naming the property: ::GLAY_ERR_OOM, ::GLAY_ERR_INVALID.
+ *   failure for one property, with `field` naming it: ::GLAY_ERR_OOM, ::GLAY_ERR_INVALID (a style from another
+ *   registry), ::GLAY_ERR_INTERNAL (markup has no value for the property, which its pin does not allow, or another
+ *   status), through glay_result_from_markup_status() otherwise.
  */
 GLAY_API GLAY_Result glay_refusal_check_style(const GLAY_RefusalCheck * check, const GMARK_CSS_Computed_Style * style,
     GLAY_RefusalFn fn, void * user, size_t * refused, GLAY_Error * error);
@@ -114,15 +108,13 @@ GLAY_API GLAY_Result glay_refusal_check_style(const GLAY_RefusalCheck * check, c
  * @brief The strict form: fail on the first refused property of `style`.
  *
  * @return ::GLAY_OK when `style` has no refused property; ::GLAY_ERR_UNSUPPORTED with `field` naming the first
- *   refused property in the ledger's order, for either reason (the message says which); or what
- *   glay_refusal_check_style() returns.
+ *   refused property in the ledger's order; or what glay_refusal_check_style() returns.
  */
 GLAY_API GLAY_Result glay_refusal_check_strict(const GLAY_RefusalCheck * check, const GMARK_CSS_Computed_Style * style,
     GLAY_Error * error);
 
 /** @brief Called once per refused property of a node's style or of one of its pseudo-elements'. Return false to stop. */
-typedef bool (*GLAY_TreeRefusalFn)(void * user, GLAY_Node element, GLAY_Pseudo pseudo, const GLAY_PropertyEntry * property,
-    GLAY_RefusalReason reason);
+typedef bool (*GLAY_TreeRefusalFn)(void * user, GLAY_Node element, GLAY_Pseudo pseudo, const GLAY_PropertyEntry * property);
 
 /**
  * @brief Ask the style of every element of a styled tree, and of each pseudo-element it originates, in tree order.

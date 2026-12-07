@@ -109,24 +109,26 @@ static GLAY_Result ask(const GLAY_RefusalCheck * check, const GMARK_CSS_Computed
   for (size_t i = 0; i < check->count; i++) {
     bool initial = false;
     GMARK_CSS_Status status = gmark_css_computed_is_initial_status(style, check->asked[i].id, &initial);
-    GLAY_RefusalReason reason = GLAY_REFUSAL_NOT_INITIAL;
-    if (status == GMARK_CSS_E_UNSUPPORTED) {
-      // markup computes no value for the property: whether the style uses it cannot be told, and it is not guessed.
-      reason = GLAY_REFUSAL_UNDECIDED;
-    } else if (status != GMARK_CSS_OK) {
+    if (status != GMARK_CSS_OK) {
       GLAY_Result r = glay_result_from_markup_status(status);
       const char * message = "markup could not say whether a property's value is its initial value";
-      switch (r) {
-      case GLAY_ERR_OOM: message = "Out of memory in markup comparing a value with its initial value"; break;
-      case GLAY_ERR_INVALID: message = "markup refused a property layout must check (is the style from the check's registry?)"; break;
-      default: break;
+      if (status == GMARK_CSS_E_UNSUPPORTED) {
+        // markup computes a value for every longhand of its pin, so this is markup's fault, never the style's; it is
+        // not the "uses an unimplemented property" that GLAY_ERR_UNSUPPORTED means here, and is not guessed at.
+        r = GLAY_ERR_INTERNAL;
+        message = "markup has no value for a property layout must check";
+      } else if (r == GLAY_ERR_OOM) {
+        message = "Out of memory in markup comparing a value with its initial value";
+      } else if (r == GLAY_ERR_INVALID) {
+        message = "markup refused a property layout must check (is the style from the check's registry?)";
       }
       return fail(error, r == GLAY_OK ? GLAY_ERR_INTERNAL : r, message, check->asked[i].entry->name);
-    } else if (initial) {
+    }
+    if (initial) {
       continue;
     }
     (*refused)++;
-    if (fn && !fn(user, check->asked[i].entry, reason)) {
+    if (fn && !fn(user, check->asked[i].entry)) {
       *stopped = true;
       return GLAY_OK;
     }
@@ -151,31 +153,21 @@ GLAY_Result glay_refusal_check_style(const GLAY_RefusalCheck * check, const GMAR
   return r;
 }
 
-typedef struct First {
-  const GLAY_PropertyEntry * property;
-  GLAY_RefusalReason reason;
-} First;
-
-static bool first(void * user, const GLAY_PropertyEntry * property, GLAY_RefusalReason reason) {
-  First * f = (First *)user;
-  f->property = property;
-  f->reason = reason;
+static bool first(void * user, const GLAY_PropertyEntry * property) {
+  *(const GLAY_PropertyEntry **)user = property;
   return false;
 }
 
 GLAY_Result glay_refusal_check_strict(const GLAY_RefusalCheck * check, const GMARK_CSS_Computed_Style * style,
     GLAY_Error * error) {
-  First f = {NULL, GLAY_REFUSAL_NOT_INITIAL};
-  GLAY_Result r = glay_refusal_check_style(check, style, first, &f, NULL, error);
+  const GLAY_PropertyEntry * property = NULL;
+  GLAY_Result r = glay_refusal_check_style(check, style, first, &property, NULL, error);
   if (r != GLAY_OK) {
     return r;
   }
-  if (f.property) {
+  if (property) {
     return fail(error, GLAY_ERR_UNSUPPORTED,
-        f.reason == GLAY_REFUSAL_UNDECIDED
-            ? "markup computes no value for a property layout does not implement, so whether the style uses it cannot be told"
-            : "The style gives a property layout does not implement a value other than its initial one",
-        f.property->name);
+        "The style gives a property layout does not implement a value other than its initial one", property->name);
   }
   return GLAY_OK;
 }
@@ -188,9 +180,9 @@ typedef struct Relay {
   GLAY_Pseudo pseudo;
 } Relay;
 
-static bool relay(void * user, const GLAY_PropertyEntry * property, GLAY_RefusalReason reason) {
+static bool relay(void * user, const GLAY_PropertyEntry * property) {
   Relay * r = (Relay *)user;
-  return r->fn(r->user, r->element, r->pseudo, property, reason);
+  return r->fn(r->user, r->element, r->pseudo, property);
 }
 
 // The pseudo-elements the walk asks: the element's own style, and ::before and ::after when their `content` makes

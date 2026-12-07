@@ -169,7 +169,6 @@ group	background-position	paint	-
 group	background-repeat	paint	-
 
 # ---- properties ------------------------------------------------------------------------------------------
-property	-webkit-box-orient	layout	3,6	-webkit-line-clamp applies only with -webkit-box-orient: vertical (3)
 property	-webkit-text-fill-color	paint	-
 property	-webkit-text-stroke-color	paint	-
 property	-webkit-text-stroke-width	paint	-
@@ -239,11 +238,9 @@ property	nav-right	none	-	navigation is the caller's
 property	nav-up	none	-	navigation is the caller's
 property	resize	none	-	the resize control is the caller's; a resized size arrives as a style
 property	user-select	none	-	selection is the caller's
-property	-webkit-user-select	none	-	selection is the caller's
 property	window-drag	none	-	the window is the caller's
 property	unicode-bidi	inline	3
 property	text-combine-upright	inline	3
-property	glyph-orientation-vertical	inline	3
 property	image-rendering	paint	-
 property	object-fit	layout	3
 property	object-position	layout	3

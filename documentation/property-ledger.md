@@ -7,10 +7,10 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | --- | --- |
 | In the pin | 823 |
 | layout | 261 |
-| inline (layout-inline's) | 74 |
+| inline (layout-inline's) | 73 |
 | paint (layout-paint's) | 161 |
 | none | 153 |
-| shorthand (expanded by markup) | 174 |
+| shorthand (expanded by markup) | 175 |
 | implemented | 0 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | out of scope (`out`, refused by name for good) | 1 |
@@ -50,11 +50,11 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `-webkit-border-radius` | compat | shorthand | - |  | yes | alias of `border-radius`. an alias of a shorthand markup expands |
 | `-webkit-border-top-left-radius` | compat | layout | 7 | refused | yes | alias of `border-top-left-radius`. shape-outside's margin-box follows the radius (7); clipping and drawing are layout-paint's |
 | `-webkit-border-top-right-radius` | compat | layout | 7 | refused | yes | alias of `border-top-right-radius`. shape-outside's margin-box follows the radius (7); clipping and drawing are layout-paint's |
-| `-webkit-box-align` | compat | layout | 6 | refused |  | the legacy -webkit-box properties, which css-compat defines in terms of flex |
-| `-webkit-box-flex` | compat | layout | 6 | refused |  | the legacy -webkit-box properties, which css-compat defines in terms of flex |
-| `-webkit-box-ordinal-group` | compat | layout | 6 | refused |  | the legacy -webkit-box properties, which css-compat defines in terms of flex |
-| `-webkit-box-orient` | compat | layout | 3,6 | refused |  | -webkit-line-clamp applies only with -webkit-box-orient: vertical (3) |
-| `-webkit-box-pack` | compat | layout | 6 | refused |  | the legacy -webkit-box properties, which css-compat defines in terms of flex |
+| `-webkit-box-align` | compat | layout | 3,4,6 | refused |  | alias of `align-items`. block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6) |
+| `-webkit-box-flex` | compat | layout | 6 | refused |  | alias of `flex-grow`. |
+| `-webkit-box-ordinal-group` | compat | layout | 6 | refused |  | alias of `order`. |
+| `-webkit-box-orient` | compat | layout | 6 | refused |  | alias of `flex-direction`. |
+| `-webkit-box-pack` | compat | layout | 3,4,6 | refused |  | alias of `justify-content`. block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6) |
 | `-webkit-box-shadow` | compat | shorthand | - |  | yes | alias of `box-shadow`. an alias of a shorthand markup expands |
 | `-webkit-box-sizing` | compat | layout | 3 | refused |  | alias of `box-sizing`. |
 | `-webkit-filter` | compat | layout | 4 | refused |  | alias of `filter`. a containing block and a stacking context; drawing is layout-paint's |
@@ -97,7 +97,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `-webkit-transition-duration` | compat | none | - |  |  | alias of `transition-duration`. animation; markup gives the computed style at a moment |
 | `-webkit-transition-property` | compat | none | - |  |  | alias of `transition-property`. animation; markup gives the computed style at a moment |
 | `-webkit-transition-timing-function` | compat | none | - |  | yes | alias of `transition-timing-function`. animation; markup gives the computed style at a moment |
-| `-webkit-user-select` | css-ui | none | - |  |  | selection is the caller's |
+| `-webkit-user-select` | css-ui | none | - |  |  | alias of `user-select`. selection is the caller's |
 | `accent-color` | css-ui | paint | - |  | yes |  |
 | `align-content` | css-align | layout | 3,4,6 | refused |  | block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6) |
 | `align-items` | css-align | layout | 3,4,6 | refused |  | block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6) |
@@ -418,7 +418,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `forced-color-adjust` | css-color-adjust | paint | - |  |  |  |
 | `frame-sizing` | css-sizing-4 | layout | 3 | refused |  |  |
 | `gap` | css-gaps | shorthand | - |  | yes | expanded by markup; its longhands are classified |
-| `glyph-orientation-vertical` | css-writing-modes | inline | 3 | refused |  |  |
+| `glyph-orientation-vertical` | css-writing-modes | shorthand | - |  |  | expanded by markup; its longhands are classified |
 | `grid` | css-grid | shorthand | - |  | yes | expanded by markup; its longhands are classified |
 | `grid-area` | css-grid | shorthand | - |  |  | expanded by markup; its longhands are classified |
 | `grid-auto-columns` | css-grid | layout | 6 | refused | yes |  |
