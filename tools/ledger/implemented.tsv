@@ -1,3 +1,55 @@
 # Properties layout implements (design.md §9), tab-separated: name, saturation class, rounding class.
 # Saturation: not-a-length or saturate. Rounding: not-a-length, zero, up, down or nearest (the mode of its arithmetic).
-# Empty until the first formatting context is built.
+# A property is listed when layout reads it. A value, or a use of it, that a later step builds is refused by name
+# where it is met (box generation refuses `display: flex` for step 6, an intrinsic `width` for step 3.5), so a
+# property shared by several steps is listed with the first that reads it (design.md §9).
+block-size	saturate	zero
+border-block-end-style	not-a-length	not-a-length
+border-block-end-width	saturate	zero
+border-block-start-style	not-a-length	not-a-length
+border-block-start-width	saturate	zero
+border-bottom-style	not-a-length	not-a-length
+border-bottom-width	saturate	zero
+border-inline-end-style	not-a-length	not-a-length
+border-inline-end-width	saturate	zero
+border-inline-start-style	not-a-length	not-a-length
+border-inline-start-width	saturate	zero
+border-left-style	not-a-length	not-a-length
+border-left-width	saturate	zero
+border-right-style	not-a-length	not-a-length
+border-right-width	saturate	zero
+border-top-style	not-a-length	not-a-length
+border-top-width	saturate	zero
+box-sizing	not-a-length	not-a-length
+direction	not-a-length	not-a-length
+display	not-a-length	not-a-length
+height	saturate	zero
+inline-size	saturate	zero
+margin-block-end	saturate	zero
+margin-block-start	saturate	zero
+margin-bottom	saturate	zero
+margin-inline-end	saturate	zero
+margin-inline-start	saturate	zero
+margin-left	saturate	zero
+margin-right	saturate	zero
+margin-top	saturate	zero
+max-block-size	saturate	zero
+max-height	saturate	zero
+max-inline-size	saturate	zero
+max-width	saturate	zero
+min-block-size	saturate	zero
+min-height	saturate	zero
+min-inline-size	saturate	zero
+min-width	saturate	zero
+padding-block-end	saturate	zero
+padding-block-start	saturate	zero
+padding-bottom	saturate	zero
+padding-inline-end	saturate	zero
+padding-inline-start	saturate	zero
+padding-left	saturate	zero
+padding-right	saturate	zero
+padding-top	saturate	zero
+text-orientation	not-a-length	not-a-length
+visibility	not-a-length	not-a-length
+width	saturate	zero
+writing-mode	not-a-length	not-a-length

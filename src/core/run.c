@@ -39,6 +39,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "box_internal.h"
+
 typedef struct Request {
   const GLAY_ConstraintSpace * space;
   const GLAY_BreakToken * token;
@@ -233,6 +235,7 @@ static GLAY_Result run_step(void * ctx, GLAY_Frame * frame, GLAY_Step * out, GLA
     }
     frame->local = w;
   }
+again:
   s.box = box;
   s.op = frame->op;
   s.request = (const Request *)frame->space;
@@ -272,6 +275,16 @@ static GLAY_Result run_step(void * ctx, GLAY_Frame * frame, GLAY_Step * out, GLA
     w->request.token = s.ask_token;
     w->pending = true;
     w->pending_op = s.ask_op;
+    if (s.ask_op == GLAY_OP_LAYOUT) {
+      /* The child's cached result is the answer when it admits the space (design.md §4): the mode is
+         stepped again with it, and no frame is pushed. */
+      GLAY_LayoutResult * hit = glay__box_cached(s.ask_box);
+      if (hit && glay_layout_result_admits(hit, s.ask_space)) {
+        glay__box_tree_counts(glay__box_tree(s.ask_box))->hits++;
+        frame->answer = glay_layout_result_ref(hit);
+        goto again;
+      }
+    }
     out->kind = GLAY_STEP_CALL;
     out->node = (void *)(uintptr_t)s.ask_box; /* the driver's node is untyped; it is handed back as const */
     out->op = s.ask_op;
@@ -290,6 +303,10 @@ static GLAY_Result run_step(void * ctx, GLAY_Frame * frame, GLAY_Step * out, GLA
   }
   run->allocator->free_fn(run->allocator->ctx, w);
   frame->local = NULL;
+  if (frame->op == GLAY_OP_LAYOUT) {
+    glay__box_tree_counts(glay__box_tree(box))->layouts++;
+    glay__box_cache_store(box, s.answer_layout);
+  }
   out->kind = GLAY_STEP_DONE;
   out->result = s.answer_layout ? (void *)s.answer_layout : (void *)s.answer_measure;
   return GLAY_OK;

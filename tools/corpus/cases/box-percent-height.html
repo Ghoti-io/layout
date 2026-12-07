@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>box-percent-height</title>
+<meta name="spec" content="css2 §10.5, §10.7">
+<meta name="assert" content="A percentage height of a box whose containing block's height is auto computes to auto, a percentage min-height to 0 and max-height to none; against a fixed height each is resolved.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#c { } #a { height: 50%; min-height: 10%; max-height: 5%; } #k { height: 20px; } #f { height: 200px; } #b { height: 25%; } #d { height: 50%; max-height: 10%; } #e { height: 1%; min-height: 15%; }
+</style>
+<div id="c"><div id="a"><div id="k"></div></div></div><div id="f"><div id="b"></div><div id="d"></div><div id="e"></div></div>

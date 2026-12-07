@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>collapse-min-height-last-child</title>
+<meta name="spec" content="css2 §8.3.1, §10.7">
+<meta name="assert" content="A min-height or max-height that changes a parent's auto height makes its computed height that value, not auto, so its last child's bottom margin stays inside it; where the content decides, the margin collapses past the parent.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#p { min-height: 100px; } #k { height: 20px; margin-bottom: 30px; } #n { height: 10px; } #q { min-height: 10px; } #m { height: 20px; margin-bottom: 30px; } #o { height: 10px; } #r { min-height: 100px; } #j { height: 80px; margin-bottom: 30px; } #t { height: 10px; } #s { max-height: 40px; } #i { height: 100px; margin-bottom: 30px; } #u { height: 10px; }
+</style>
+<div id="p"><div id="k"></div></div><div id="n"></div><div id="q"><div id="m"></div></div><div id="o"></div><div id="r"><div id="j"></div></div><div id="t"></div><div id="s"><div id="i"></div></div><div id="u"></div>

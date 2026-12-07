@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>collapse-through-empty</title>
+<meta name="spec" content="css2 §8.3.1">
+<meta name="assert" content="An empty block with no height, border or padding has its own top and bottom margins adjoin, and they collapse with its siblings' through it; its position is where its top border edge would be.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#b { height: 20px; margin-bottom: 10px; } #e { margin: 15px 0 35px; } #d { height: 20px; margin-top: 5px; }
+</style>
+<div id="b"></div><div id="e"></div><div id="d"></div>

@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>collapse-siblings</title>
+<meta name="spec" content="css2 §8.3.1">
+<meta name="assert" content="The bottom margin of a block and the top margin of its next in-flow sibling collapse to the larger.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#b { height: 20px; margin-bottom: 20px; } #d { height: 20px; margin-top: 30px; }
+</style>
+<div id="b"></div><div id="d"></div>

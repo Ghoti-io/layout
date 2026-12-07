@@ -1,0 +1,705 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+// The layout context over a Markup page with the HTML Standard's user-agent sheet: box generation, block layout
+// (CSS 2 §10.3.3, §10.6.3, §10.7, §8.3.1), the refusals, and the result cache against a layout from scratch
+// (design.md §12). Every expected length is worked from the section it names, not read off the implementation.
+
+#include <gtest/gtest.h>
+
+#include <ghoti.io/layout/layout.h>
+#include <ghoti.io/markup/css.h>
+#include <ghoti.io/markup/html.h>
+#include <ghoti.io/markup/tree.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <map>
+#include <random>
+#include <string>
+#include <vector>
+
+namespace {
+
+const GMARK_CSS_Registry * registry() {
+  static GMARK_CSS_Registry * r = [] {
+    GMARK_CSS_Registry * out = nullptr;
+    EXPECT_EQ(gmark_css_registry_new(nullptr, &out), GMARK_CSS_OK);
+    return out;
+  }();
+  return r;
+}
+
+int32_t px(double v) {
+  GLAY_Unit u{};
+  bool c = false;
+  EXPECT_TRUE(glay_unit_from_px(v, &u, &c));
+  return glay_unit_to_raw(u);
+}
+
+GLAY_Unit U(double v) {
+  GLAY_Unit u{};
+  bool c = false;
+  EXPECT_TRUE(glay_unit_from_px(v, &u, &c));
+  return u;
+}
+
+uint32_t all_rendered(void *, const void *) {
+  return GMARK_CSSOM_ELEMENT_STATE_ALL;
+}
+
+// A page: markup's tree, its CSSOM document with the HTML user-agent sheet, the binding, the adapter.
+struct Page {
+  GMARK_Tree_Document * markup = nullptr;
+  GMARK_CSS_Markup_Adapter * css = nullptr;
+  GMARK_CSS_Selector_Match_Options mo{};
+  GMARK_CSSOM_Document * doc = nullptr;
+  GMARK_CSSOM_Markup_Binding * binding = nullptr;
+  GLAY_MarkupTree * adapter = nullptr;
+
+  explicit Page(const std::string & body, const std::string & sheet = "") {
+    std::string html = "<!DOCTYPE html><html><head><style>html,body{margin:0;padding:0}" + sheet + "</style></head><body>" +
+        body + "</body></html>";
+    GMARK_HTML_Result hr;
+    std::memset(&hr, 0, sizeof hr);
+    EXPECT_EQ(gmark_html_parse(html.data(), html.size(), nullptr, &markup, &hr), GMARK_HTML_OK);
+    gmark_html_result_free(&hr);
+    EXPECT_EQ(gmark_css_markup_adapter_new(markup, nullptr, &css), GMARK_CSS_OK);
+    mo = gmark_css_markup_match_options(css);
+    GMARK_CSSOM_Config c = gmark_cssom_config_default();
+    c.registry = registry();
+    c.element_interface = gmark_css_markup_interface(css);
+    c.match_options = &mo;
+    c.tree_version = &gmark_cssom_markup_tree_version;
+    c.tree_version_user = markup;
+    c.element_state = &all_rendered;
+    EXPECT_EQ(gmark_cssom_document_new(&c, &doc), GMARK_CSS_OK);
+    EXPECT_EQ(gmark_cssom_document_register_html_ua_sheet(doc, GMARK_CSS_HTML_UA_STANDARD, nullptr, nullptr), GMARK_CSS_OK);
+    GMARK_CSSOM_Markup_Options bo = gmark_cssom_markup_options_default();
+    EXPECT_EQ(gmark_cssom_markup_binding_new(doc, gmark_cssom_document_scope(doc), markup, &bo, &binding), GMARK_CSS_OK);
+    sync();
+    GLAY_MarkupTreeOptions o = glay_markup_tree_options_default();
+    o.document = doc;
+    o.tree = markup;
+    EXPECT_EQ(glay_markup_tree_create(&o, &adapter, nullptr), GLAY_OK);
+  }
+  Page(const Page &) = delete;
+  Page & operator=(const Page &) = delete;
+  ~Page() {
+    glay_markup_tree_destroy(adapter);
+    gmark_cssom_markup_binding_free(binding);
+    gmark_cssom_document_release(doc);
+    gmark_css_markup_adapter_free(css);
+    gmark_tree_document_free(markup);
+  }
+  void sync() {
+    EXPECT_EQ(gmark_cssom_markup_sync(binding, nullptr), GMARK_CSS_OK);
+  }
+  GMARK_Tree_Node * el(const char * selector) const {
+    GMARK_Tree_Node * n = nullptr;
+    EXPECT_EQ(gmark_tree_query_selector(gmark_tree_document_root(markup), selector, std::strlen(selector), nullptr, &n, nullptr),
+        GMARK_TREE_OK);
+    return n;
+  }
+  const GLAY_StyledTree * t() const {
+    return glay_markup_tree_interface(adapter);
+  }
+};
+
+GLAY_Environment viewport(double w = 1280, double h = 800, uint64_t version = 1) {
+  GLAY_Environment e{};
+  e.version = version;
+  e.viewport_width = U(w);
+  e.viewport_height = U(h);
+  return e;
+}
+
+struct Refused {
+  std::vector<std::string> features;
+  std::vector<const void *> nodes;
+  static void fn(void * user, const GLAY_Refusal * r) {
+    static_cast<Refused *>(user)->features.push_back(std::string(r->feature) + " (" + r->step + ")");
+    static_cast<Refused *>(user)->nodes.push_back(r->node);
+  }
+};
+
+struct Context {
+  GLAY_Context * c = nullptr;
+  Refused refused;
+  Context(const Page & p, bool strict = true) {
+    GLAY_ContextOptions o = glay_context_options_default();
+    o.tree = p.t();
+    o.registry = registry();
+    o.strict = strict;
+    if (!strict) {
+      o.refused = &Refused::fn;
+      o.refused_user = &refused;
+    }
+    EXPECT_EQ(glay_context_create(&o, &c, nullptr), GLAY_OK);
+  }
+  Context(const Context &) = delete;
+  Context & operator=(const Context &) = delete;
+  ~Context() {
+    glay_context_destroy(c);
+  }
+};
+
+// A box's border box in the initial containing block, physical, in 1/64 px: {x, y, width, height}.
+struct Rect {
+  int32_t x, y, w, h;
+  bool operator==(const Rect & o) const {
+    return x == o.x && y == o.y && w == o.w && h == o.h;
+  }
+};
+
+std::ostream & operator<<(std::ostream & os, const Rect & r) {
+  return os << "{" << r.x / 64.0 << ", " << r.y / 64.0 << ", " << r.w / 64.0 << ", " << r.h / 64.0 << "}";
+}
+
+// Walk the fragment tree, turning each child's logical rectangle into a physical one in its parent's.
+void walk(const GLAY_Fragment * f, int32_t ox, int32_t oy, std::map<const void *, Rect> & out) {
+  const GMARK_CSS_Flow * flow = glay_fragment_flow(f);
+  GLAY_LogicalSize own = glay_fragment_size(f);
+  bool horizontal = glay_flow_inline_is_horizontal(flow);
+  GLAY_Unit pw = horizontal ? own.inline_size : own.block_size;
+  GLAY_Unit ph = horizontal ? own.block_size : own.inline_size;
+  for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+    const GLAY_Fragment * k = glay_fragment_child(f, i);
+    GLAY_LogicalRect lr{};
+    lr.offset = glay_fragment_child_offset(f, i);
+    lr.size = glay_fragment_size_in(k, flow);
+    GLAY_PhysicalRect pr{};
+    bool c = false;
+    EXPECT_EQ(glay_logical_to_physical(flow, pw, ph, &lr, &pr, &c), GLAY_OK);
+    Rect r{ox + glay_unit_to_raw(pr.x), oy + glay_unit_to_raw(pr.y), glay_unit_to_raw(pr.width), glay_unit_to_raw(pr.height)};
+    const GLAY_Box * b = glay_fragment_box(k);
+    if (b && glay_box_node(b)) {
+      out[glay_box_node(b)] = r;
+    }
+    walk(k, r.x, r.y, out);
+  }
+}
+
+std::map<const void *, Rect> layout(Context & cx, const GLAY_Environment & env, GLAY_Result want = GLAY_OK,
+    GLAY_Error * err = nullptr) {
+  GLAY_LayoutResult * res = nullptr;
+  GLAY_Error e{};
+  std::map<const void *, Rect> out;
+  GLAY_Result r = glay_context_layout(cx.c, &env, &res, &e);
+  EXPECT_EQ(r, want) << (e.message ? e.message : "") << " " << (e.field ? e.field : "");
+  if (err) {
+    *err = e;
+  }
+  if (r == GLAY_OK) {
+    walk(glay_layout_result_fragment(res), 0, 0, out);
+    glay_layout_result_unref(res);
+  }
+  return out;
+}
+
+Rect R(double x, double y, double w, double h) {
+  return Rect{px(x), px(y), px(w), px(h)};
+}
+
+} // namespace
+
+// ---- CSS 2 §10.3.3: widths and inline margins ----
+
+TEST(BlockInline, AutoWidthFillsTheContainingBlock) {
+  Page p("<div id=a></div>", "#a{margin:10px 20px;border:3px solid;padding:5px 7px}");
+  Context cx(p);
+  auto boxes = layout(cx, viewport());
+  // width = 1280 - 2*20 - 2*3 - 2*7 content, so the border box is 1240 wide; no content, so 3+5+5+3 tall.
+  EXPECT_EQ(boxes[p.el("#a")], R(20, 10, 1240, 16));
+}
+
+TEST(BlockInline, OverConstrainedIgnoresTheInlineEndMargin) {
+  Page p("<div id=c><div id=a></div></div><div id=r><div id=b></div></div>",
+      "#c,#r{width:600px} #r{direction:rtl} #a,#b{width:300px;margin-left:10px;margin-right:10px;height:1px}");
+  Context cx(p);
+  auto boxes = layout(cx, viewport());
+  EXPECT_EQ(boxes[p.el("#a")], R(10, 0, 300, 1));
+  // rtl: the inline-start margin is the right one, so the box sits 10px from the right edge.
+  EXPECT_EQ(boxes[p.el("#b")], R(600 - 10 - 300, 1, 300, 1));
+}
+
+TEST(BlockInline, AutoMarginsCenterAndAnOddRemainderGoesToTheEnd) {
+  Page p("<div id=a></div><div id=b></div><div id=c></div>",
+      "div{height:1px} #a{width:300px;margin:0 auto} #b{width:300.015625px;margin:0 auto} "
+      "#c{width:300px;margin-left:auto;margin-right:40px}");
+  Context cx(p);
+  auto boxes = layout(cx, viewport());
+  EXPECT_EQ(boxes[p.el("#a")], R(490, 0, 300, 1));
+  // 1280 px less 19201/64 px leaves 62719/64: the start half is truncated to 31359/64.
+  EXPECT_EQ(boxes[p.el("#b")].x, 31359);
+  EXPECT_EQ(boxes[p.el("#c")], R(1280 - 40 - 300, 2, 300, 1));
+}
+
+TEST(BlockInline, NegativeMarginsWidenAnAutoWidth) {
+  Page p("<div id=c><div id=a></div></div>", "#c{width:400px;margin-left:100px} #a{margin-left:-30px;margin-right:-50px;height:1px}");
+  Context cx(p);
+  auto boxes = layout(cx, viewport());
+  EXPECT_EQ(boxes[p.el("#a")], R(70, 0, 480, 1));
+}
+
+TEST(BlockInline, MinWinsOverMaxAndBothBoundWidth) {
+  Page p("<div id=a></div><div id=b></div><div id=d></div>",
+      "div{height:1px} #a{width:500px;max-width:300px;min-width:400px} #b{width:100px;min-width:150px} #d{width:900px;max-width:250px}");
+  Context cx(p);
+  auto boxes = layout(cx, viewport());
+  EXPECT_EQ(boxes[p.el("#a")].w, px(400));
+  EXPECT_EQ(boxes[p.el("#b")].w, px(150));
+  EXPECT_EQ(boxes[p.el("#d")].w, px(250));
+}
+
+TEST(BlockInline, BorderBoxSizingAndPercentages) {
+  Page p("<div id=a></div><div id=c><div id=t></div><div id=q></div></div>",
+      "#a{box-sizing:border-box;width:200px;height:100px;border:10px solid;padding:5px 15px} "
+      "#c{width:1000px} #t{width:33.3333333%;height:10px} #q{width:50%;padding:10% 2%}");
+  Context cx(p);
+  auto boxes = layout(cx, viewport());
+  EXPECT_EQ(boxes[p.el("#a")], R(0, 0, 200, 100));
+  // 33.3333333% of 1000 px is 333.333333 px, truncated to 21333/64 (design.md §2, rule 1).
+  EXPECT_EQ(boxes[p.el("#t")].w, 21333);
+  // Padding percentages are of the containing block's inline size: 2% and 10% of 1000 px.
+  EXPECT_EQ(boxes[p.el("#q")], R(0, 110, 500 + 40, 200));
+}
+
+// ---- CSS 2 §10.6.3, §10.5, §10.7: heights ----
+
+TEST(BlockHeight, AutoHeightEndsAtTheLastChildsMargin) {
+  Page p("<div id=a><div id=b></div><div id=d></div></div>",
+      "#a{border:2px solid;padding:4px} #b{height:30px;margin:5px 0} #d{height:50px;margin:6px 0}");
+  Context cx(p);
+  auto boxes = layout(cx, viewport());
+  // 5 + 30 + max(5,6) + 50 + 6 inside the padding: 97, plus 2*(2+4).
+  EXPECT_EQ(boxes[p.el("#a")].h, px(109));
+  EXPECT_EQ(boxes[p.el("#b")].y, px(2 + 4 + 5));
+  EXPECT_EQ(boxes[p.el("#d")].y, px(2 + 4 + 5 + 30 + 6));
+}
+
+TEST(BlockHeight, APercentageOfAnIndefiniteHeightIsAuto) {
+  Page p("<div id=a><div id=b></div></div><div id=c><div id=d></div></div>",
+      "#a{} #b{height:50%;min-height:10%;max-height:5%} #c{height:200px} #d{height:50%;min-height:10%;max-height:30%}");
+  Context cx(p);
+  auto boxes = layout(cx, viewport());
+  // Under #a the percentages are auto, 0 and none: no content, so zero tall.
+  EXPECT_EQ(boxes[p.el("#b")].h, 0);
+  // Under #c: 100 px, capped at 60.
+  EXPECT_EQ(boxes[p.el("#d")].h, px(60));
+}
+
+TEST(BlockHeight, TheRootsPercentageIsOfTheViewport) {
+  Page p("<div id=a></div>", "html{height:50%} body{height:100%} #a{height:25%}");
+  Context cx(p);
+  auto boxes = layout(cx, viewport(1280, 800));
+  EXPECT_EQ(boxes[p.el("#a")].h, px(100));
+}
+
+// ---- CSS 2 §8.3.1: margin collapsing ----
+
+TEST(MarginCollapse, AdjacentSiblings) {
+  Page p("<div id=b></div><div id=d></div><div id=e></div><div id=f></div><div id=g></div><div id=h></div>",
+      "div{height:20px} #b{margin-bottom:20px} #d{margin-top:30px;margin-bottom:30px} #e{margin-top:-10px;margin-bottom:-15px} "
+      "#f{margin-top:-25px} #g{margin-bottom:5px} #h{margin-top:-5px}");
+  Context cx(p);
+  auto boxes = layout(cx, viewport());
+  EXPECT_EQ(boxes[p.el("#d")].y, px(20 + 30));
+  EXPECT_EQ(boxes[p.el("#e")].y, px(70 + 30 - 10));          // the largest positive plus the most negative
+  EXPECT_EQ(boxes[p.el("#f")].y, px(110 - 25));              // both negative: the most negative
+  EXPECT_EQ(boxes[p.el("#h")].y, boxes[p.el("#g")].y + px(20)); // they cancel
+}
+
+TEST(MarginCollapse, ParentAndFirstChildUnlessPaddingSeparatesThem) {
+  Page p("<div id=p><div id=k></div></div><div id=q><div id=m></div></div>",
+      "#p,#q{margin-top:10px} #q{padding-top:1px} #k,#m{height:20px;margin-top:25px}");
+  Context cx(p);
+  auto boxes = layout(cx, viewport());
+  // 10 and 25 collapse to 25 outside #p; #k's border box starts at #p's.
+  EXPECT_EQ(boxes[p.el("#p")], R(0, 25, 1280, 20));
+  EXPECT_EQ(boxes[p.el("#k")].y, px(25));
+  // #q's padding keeps them apart: #q at 45 + 10, #m after the padding and its own margin.
+  EXPECT_EQ(boxes[p.el("#q")].y, px(45 + 10));
+  EXPECT_EQ(boxes[p.el("#m")].y, px(55 + 1 + 25));
+  EXPECT_EQ(boxes[p.el("#q")].h, px(1 + 25 + 20));
+}
+
+TEST(MarginCollapse, LastChildAndAnAutoHeightParent) {
+  Page p("<div id=p><div id=k></div></div><div id=d></div><div id=q><div id=m></div></div><div id=e></div>",
+      "#p{margin-bottom:10px} #k{height:20px;margin-bottom:25px} #d{height:5px} "
+      "#q{height:40px;margin-bottom:10px} #m{height:20px;margin-bottom:25px} #e{height:5px}");
+  Context cx(p);
+  auto boxes = layout(cx, viewport());
+  EXPECT_EQ(boxes[p.el("#p")].h, px(20));
+  EXPECT_EQ(boxes[p.el("#d")].y, px(20 + 25));
+  // A height that is not auto keeps the child's margin inside: #e is #q's 40 plus #q's own 10 below.
+  EXPECT_EQ(boxes[p.el("#e")].y, boxes[p.el("#q")].y + px(40 + 10));
+}
+
+TEST(MarginCollapse, ThroughAnEmptyBlock) {
+  Page p("<div id=b></div><div id=e></div><div id=d></div>",
+      "#b{height:20px;margin-bottom:10px} #e{margin:15px 0 35px} #d{height:20px;margin-top:5px}");
+  Context cx(p);
+  auto boxes = layout(cx, viewport());
+  // 10, 15, 35 and 5 all adjoin: 35.
+  EXPECT_EQ(boxes[p.el("#d")].y, px(20 + 35));
+  // #e sits as if it had a bottom border: after 10 and 15 collapsed.
+  EXPECT_EQ(boxes[p.el("#e")], R(0, 20 + 15, 1280, 0));
+}
+
+TEST(MarginCollapse, AFlowRootKeepsItsChildrensMargins) {
+  Page p("<div id=f><div id=k></div></div><div id=g><div id=m></div></div>",
+      "#f{display:flow-root;margin-top:10px} #k{height:20px;margin:25px 0} #g{min-height:1px} #m{margin:30px 0}");
+  Context cx(p);
+  auto boxes = layout(cx, viewport());
+  EXPECT_EQ(boxes[p.el("#f")], R(0, 10, 1280, 25 + 20 + 25));
+  EXPECT_EQ(boxes[p.el("#k")].y, px(10 + 25));
+  // A min-height that is not zero stops #g collapsing through, but its top still adjoins #m's margins.
+  EXPECT_EQ(boxes[p.el("#g")].y, px(80 + 30));
+  EXPECT_EQ(boxes[p.el("#g")].h, px(1));
+}
+
+// CSS 2 §10.7: a min-height or max-height that changes the tentative auto height applies the rules again with it as
+// the computed height, which is not 'auto', so the last child's block-end margin no longer adjoins the parent's
+// (§8.3.1) and stays inside: #p (min-height decides), #r (min-height decides, the margin would have overflowed it)
+// and #s (max-height decides). Where the content decides (#q), the height is auto and the margin collapses past it.
+TEST(MarginCollapse, AMinOrMaxHeightThatDecidesKeepsTheLastChildsMarginInside) {
+  Page p("<div id=p><div id=k></div></div><div id=n></div><div id=q><div id=m></div></div><div id=o></div>"
+         "<div id=r><div id=j></div></div><div id=t></div><div id=s><div id=i></div></div><div id=u></div>",
+      "#p{min-height:100px} #k{height:20px;margin-bottom:30px} #q{min-height:10px} #m{height:20px;margin-bottom:30px}"
+      " #r{min-height:100px} #j{height:80px;margin-bottom:30px} #s{max-height:40px} #i{height:100px;margin-bottom:30px}"
+      " #n,#o,#t,#u{height:10px}");
+  Context cx(p);
+  auto boxes = layout(cx, viewport());
+  EXPECT_EQ(boxes[p.el("#p")].h, px(100));
+  EXPECT_EQ(boxes[p.el("#n")].y, px(100));
+  EXPECT_EQ(boxes[p.el("#q")], R(0, 110, 1280, 20));
+  EXPECT_EQ(boxes[p.el("#o")].y, px(110 + 20 + 30));
+  EXPECT_EQ(boxes[p.el("#r")], R(0, 170, 1280, 100));
+  EXPECT_EQ(boxes[p.el("#t")].y, px(270));
+  EXPECT_EQ(boxes[p.el("#s")], R(0, 280, 1280, 40));
+  EXPECT_EQ(boxes[p.el("#u")].y, px(320));
+}
+
+// ---- box generation and refusals ----
+
+TEST(BoxGeneration, DisplayNoneAndWhiteSpaceMakeNoBoxes) {
+  Page p("\n  <div id=a></div>\n  <div id=n><div id=k></div></div>\n  <div id=b></div>\n",
+      "div{height:10px} #n{display:none}");
+  Context cx(p);
+  auto boxes = layout(cx, viewport());
+  EXPECT_EQ(boxes[p.el("#b")].y, px(10));
+  EXPECT_EQ(boxes.count(p.el("#n")), 0u);
+  EXPECT_EQ(boxes.count(p.el("#k")), 0u);
+}
+
+TEST(BoxGeneration, ARootWithNoBoxLeavesTheViewportEmpty) {
+  Page p("<div id=a></div>", "html{display:none}");
+  Context cx(p);
+  GLAY_LayoutResult * res = nullptr;
+  GLAY_Environment env = viewport();
+  ASSERT_EQ(glay_context_layout(cx.c, &env, &res, nullptr), GLAY_OK);
+  const GLAY_Fragment * f = glay_layout_result_fragment(res);
+  EXPECT_EQ(glay_fragment_child_count(f), 0u);
+  EXPECT_EQ(glay_unit_to_raw(glay_fragment_size(f).inline_size), px(1280));
+  EXPECT_TRUE(glay_box_anonymous(glay_fragment_box(f)));
+  glay_layout_result_unref(res);
+}
+
+TEST(Refusal, TheStrictFormFailsNamingTheFeature) {
+  struct Case {
+    const char * body;
+    const char * sheet;
+    const char * feature;
+  } cases[] = {
+      {"<div>X</div>", "", "inline content"},
+      {"<span></span>", "", "display: inline"},
+      {"<div id=a></div>", "#a{display:flex}", "display: flex"},
+      {"<div id=a></div>", "#a{display:table-cell}", "display: table-cell"},
+      {"<div id=a></div>", "#a{display:list-item}", "display: list-item"},
+      {"<div id=a></div>", "#a{display:contents}", "display: contents"},
+      {"<div id=a></div>", "#a{float:left}", "float"},
+      {"<div id=a></div>", "#a{width:min-content}", "width: an intrinsic size"},
+      {"<div id=a></div>", "#a{max-height:fit-content}", "max-height: an intrinsic size"},
+      {"<div id=a></div>", "#a{writing-mode:vertical-rl}", "writing-mode other than the containing block's"},
+      {"<div id=a></div>", "#a::before{content:'x'}", "::before"},
+      {"<div id=a></div>", "#a{white-space-collapse:preserve}", nullptr}, // no text inside: nothing to refuse
+      {"<div id=a> </div>", "#a{white-space-collapse:preserve}", "inline content"},
+  };
+  for (const Case & k : cases) {
+    Page p(k.body, k.sheet);
+    Context cx(p);
+    GLAY_Error e{};
+    layout(cx, viewport(), k.feature ? GLAY_ERR_UNSUPPORTED : GLAY_OK, &e);
+    if (k.feature) {
+      ASSERT_NE(e.field, nullptr) << k.body << k.sheet;
+      EXPECT_STREQ(e.field, k.feature) << k.body << k.sheet;
+    }
+  }
+}
+
+TEST(Refusal, TheReportingFormLaysOutTheRest) {
+  Page p("<div id=a>X</div><span></span><div id=b></div>", "#a{height:20px;float:left} #b{height:5px}");
+  Context cx(p, false);
+  auto boxes = layout(cx, viewport());
+  // The text reads as absent and the float as none; the span makes no box.
+  EXPECT_EQ(boxes[p.el("#a")], R(0, 0, 1280, 20));
+  EXPECT_EQ(boxes[p.el("#b")].y, px(20));
+  std::vector<std::string> want = {"float (7)", "inline content (3.3)", "display: inline (3.3)"};
+  EXPECT_EQ(cx.refused.features, want);
+  // Reported again at every layout, for the tree as it is.
+  layout(cx, viewport(1000));
+  EXPECT_EQ(cx.refused.features.size(), 6u);
+}
+
+// The document's mode: quirks mode's block quirks are 3.2's and limited-quirks mode's line height quirk 3.3's.
+// The reporting form lays the page out as no-quirks mode, and reports the mode with no node.
+TEST(Refusal, AQuirksModeIsRefusedByStep) {
+  Page p("<div id=a></div>", "#a{height:10px}");
+  struct Case {
+    GLAY_DocumentMode mode;
+    const char * feature;
+  } cases[] = {{GLAY_DOCUMENT_QUIRKS, "quirks mode (3.2)"}, {GLAY_DOCUMENT_LIMITED_QUIRKS, "limited-quirks mode (3.3)"},
+      {GLAY_DOCUMENT_NO_QUIRKS, nullptr}};
+  for (const Case & k : cases) {
+    for (bool strict : {true, false}) {
+      GLAY_ContextOptions o = glay_context_options_default();
+      Refused refused;
+      o.tree = p.t();
+      o.registry = registry();
+      o.strict = strict;
+      o.mode = k.mode;
+      o.refused = &Refused::fn;
+      o.refused_user = &refused;
+      GLAY_Context * c = nullptr;
+      ASSERT_EQ(glay_context_create(&o, &c, nullptr), GLAY_OK);
+      GLAY_Environment env = viewport();
+      GLAY_LayoutResult * res = nullptr;
+      GLAY_Error e{};
+      GLAY_Result r = glay_context_layout(c, &env, &res, &e);
+      if (strict && k.feature) {
+        EXPECT_EQ(r, GLAY_ERR_UNSUPPORTED);
+        EXPECT_EQ(std::string(e.field) + " (" + (k.mode == GLAY_DOCUMENT_QUIRKS ? "3.2" : "3.3") + ")", k.feature);
+      } else {
+        ASSERT_EQ(r, GLAY_OK);
+        std::vector<std::string> want;
+        if (!strict && k.feature) {
+          want.push_back(k.feature);
+        }
+        EXPECT_EQ(refused.features, want);
+        if (!want.empty()) {
+          EXPECT_EQ(refused.nodes[0], nullptr);
+        }
+        // Laid out as no-quirks mode all the same.
+        const GLAY_Fragment * root = glay_fragment_child(glay_layout_result_fragment(res), 0);
+        ASSERT_NE(root, nullptr);
+        EXPECT_EQ(glay_unit_to_raw(glay_fragment_size(root).block_size), px(10));
+        glay_layout_result_unref(res);
+      }
+      glay_context_destroy(c);
+    }
+  }
+}
+
+TEST(Context, OptionsAreChecked) {
+  Page p("");
+  GLAY_Context * c = nullptr;
+  GLAY_ContextOptions o = glay_context_options_default();
+  GLAY_Error e{};
+  EXPECT_EQ(glay_context_create(&o, &c, &e), GLAY_ERR_INVALID);
+  EXPECT_STREQ(e.field, "tree");
+  o.tree = p.t();
+  EXPECT_EQ(glay_context_create(&o, &c, &e), GLAY_ERR_INVALID);
+  EXPECT_STREQ(e.field, "registry");
+  o.registry = registry();
+  o.strict = false;
+  EXPECT_EQ(glay_context_create(&o, &c, &e), GLAY_ERR_INVALID);
+  EXPECT_STREQ(e.field, "refused");
+  o.strict = true;
+  o.size = 4;
+  EXPECT_EQ(glay_context_create(&o, &c, &e), GLAY_ERR_INVALID);
+  EXPECT_STREQ(e.field, "size");
+  o.size = offsetof(GLAY_ContextOptions, mode); // a header from before the mode
+  EXPECT_EQ(glay_context_create(&o, &c, &e), GLAY_ERR_INVALID);
+  EXPECT_STREQ(e.field, "size");
+  o.size = sizeof o;
+  o.mode = static_cast<GLAY_DocumentMode>(3);
+  EXPECT_EQ(glay_context_create(&o, &c, &e), GLAY_ERR_INVALID);
+  EXPECT_STREQ(e.field, "mode");
+  o.mode = GLAY_DOCUMENT_NO_QUIRKS;
+  ASSERT_EQ(glay_context_create(&o, &c, &e), GLAY_OK);
+  GLAY_Environment env = viewport();
+  env.viewport_height = U(-1);
+  GLAY_LayoutResult * res = nullptr;
+  EXPECT_EQ(glay_context_layout(c, &env, &res, &e), GLAY_ERR_INVALID);
+  EXPECT_EQ(glay_context_layout(c, nullptr, &res, &e), GLAY_ERR_INVALID);
+  GLAY_Change bad{};
+  EXPECT_EQ(glay_context_changed(c, &bad, 1, &e), GLAY_ERR_INVALID);
+  glay_context_destroy(c);
+  glay_context_destroy(nullptr);
+}
+
+// ---- the result cache (design.md §4) ----
+
+TEST(Cache, AnUnchangedLayoutIsTheCachedOne) {
+  Page p("<div id=a></div><div id=b></div>", "div{height:10px}");
+  Context cx(p);
+  layout(cx, viewport());
+  GLAY_ContextStats s1 = glay_context_stats(cx.c);
+  EXPECT_EQ(s1.box_builds, 1u);
+  EXPECT_EQ(s1.cache_hits, 0u);
+  layout(cx, viewport());
+  GLAY_ContextStats s2 = glay_context_stats(cx.c);
+  EXPECT_EQ(s2.layouts, s1.layouts);
+  EXPECT_EQ(s2.cache_hits, 1u); // the initial containing block, whole
+  // A wider viewport: every box is laid out again (their used widths changed).
+  layout(cx, viewport(1000));
+  GLAY_ContextStats s3 = glay_context_stats(cx.c);
+  EXPECT_EQ(s3.layouts, s2.layouts + 5); // the viewport, html, body, #a, #b
+}
+
+TEST(Cache, ARestyleRelaysTheBoxAndItsAncestorsOnly) {
+  Page p("<div id=a><div id=k></div></div><div id=b><div id=m></div></div>", "#k,#m{height:10px} #a.w{padding-top:3px}");
+  Context cx(p);
+  layout(cx, viewport());
+  GLAY_ContextStats s1 = glay_context_stats(cx.c);
+  GMARK_Tree_Node * a = p.el("#a");
+  ASSERT_EQ(gmark_tree_element_set_attribute(a, nullptr, nullptr, "class", "w", 1), GMARK_TREE_OK);
+  p.sync();
+  GLAY_Change ch{a, GLAY_CHANGE_STYLE};
+  ASSERT_EQ(glay_context_changed(cx.c, &ch, 1, nullptr), GLAY_OK);
+  auto boxes = layout(cx, viewport());
+  GLAY_ContextStats s2 = glay_context_stats(cx.c);
+  EXPECT_EQ(s2.box_builds, 1u);
+  // #a, body, html and the viewport are laid out again; #k (same space) and #b (same space) come from the cache.
+  EXPECT_EQ(s2.layouts - s1.layouts, 4u);
+  EXPECT_EQ(s2.cache_hits - s1.cache_hits, 2u);
+  EXPECT_EQ(boxes[p.el("#k")].y, px(3));
+  EXPECT_EQ(boxes[p.el("#m")].y, px(13));
+}
+
+TEST(Cache, AChangeOfDisplayRebuildsTheBoxes) {
+  Page p("<div id=a></div><div id=b></div>", "div{height:10px} .gone{display:none}");
+  Context cx(p);
+  layout(cx, viewport());
+  GMARK_Tree_Node * a = p.el("#a");
+  ASSERT_EQ(gmark_tree_element_set_attribute(a, nullptr, nullptr, "class", "gone", 4), GMARK_TREE_OK);
+  p.sync();
+  GLAY_Change ch{a, GLAY_CHANGE_STYLE};
+  ASSERT_EQ(glay_context_changed(cx.c, &ch, 1, nullptr), GLAY_OK);
+  auto boxes = layout(cx, viewport());
+  EXPECT_EQ(glay_context_stats(cx.c).box_builds, 2u);
+  EXPECT_EQ(boxes.count(a), 0u);
+  EXPECT_EQ(boxes[p.el("#b")].y, 0);
+}
+
+// The result cache's gate (design.md §4, §12): over generated edit sequences, the incremental layout equals a
+// layout from scratch after every edit. It is seen to fail: an edit the caller does not report leaves the
+// incremental result stale, and the comparison catches it.
+TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
+  const char * classes[] = {"", "w1", "w2", "m1", "m2", "p1", "h1", "h2", "n", "f", "bb", "mx"};
+  const std::string sheet =
+      ".w1{width:300px} .w2{width:40%} .m1{margin:7px auto 3px} .m2{margin:-5px 11px 13px -2px} .p1{padding:9px 1% 4px}"
+      ".h1{height:33px} .h2{height:20%;min-height:6px} .n{display:none} .f{display:flow-root;margin-top:12px}"
+      ".bb{box-sizing:border-box;width:50%;padding:5px;border:2px solid} .mx{max-width:120px;min-height:9px}";
+  const std::string body = "<div id=e0><div id=e1></div><div id=e2><div id=e3></div><div id=e4></div></div></div>"
+                           "<div id=e5><div id=e6><div id=e7></div></div></div><div id=e8> </div><div id=e9></div>";
+  // Text stays document white space, which makes no box: other text is inline content, refused until step 3.3.
+  const char * spaces[] = {" ", "\n\t", "  \r\n ", ""};
+  std::mt19937 rng(20261207);
+  size_t compared = 0, hits = 0;
+  for (int seq = 0; seq < 40; seq++) {
+    Page live(body, sheet);
+    Context inc(live);
+    GLAY_Environment env = viewport(1280, 800, 1);
+    layout(inc, env);
+    for (int step = 0; step < 12; step++) {
+      unsigned kind = rng() % 10;
+      if (kind < 2) {
+        env = viewport(600 + rng() % 1000, 300 + rng() % 600, env.version + 1);
+      }
+      else if (kind == 2) {
+        // A child list: a new element, with a class, at the end of one of the ten.
+        char sel[8];
+        std::snprintf(sel, sizeof sel, "#e%u", unsigned(rng() % 10));
+        GMARK_Tree_Node * parent = live.el(sel);
+        GMARK_Tree_Node * k = nullptr;
+        ASSERT_EQ(gmark_tree_create_element(live.markup, GMARK_TREE_NS_HTML, nullptr, "div", &k), GMARK_TREE_OK);
+        const char * cls = classes[rng() % (sizeof classes / sizeof classes[0])];
+        ASSERT_EQ(gmark_tree_element_set_attribute(k, nullptr, nullptr, "class", cls, std::strlen(cls)), GMARK_TREE_OK);
+        ASSERT_EQ(gmark_tree_append_child(parent, k), GMARK_TREE_OK);
+        live.sync();
+        GLAY_Change ch{parent, GLAY_CHANGE_CHILDREN};
+        ASSERT_EQ(glay_context_changed(inc.c, &ch, 1, nullptr), GLAY_OK);
+      }
+      else if (kind == 3) {
+        // A text node's data.
+        GMARK_Tree_Node * t = gmark_tree_node_first_child(live.el("#e8"));
+        ASSERT_NE(t, nullptr);
+        const char * sp = spaces[rng() % (sizeof spaces / sizeof spaces[0])];
+        ASSERT_EQ(gmark_tree_node_set_data(t, sp, std::strlen(sp)), GMARK_TREE_OK);
+        live.sync();
+        GLAY_Change ch{t, GLAY_CHANGE_TEXT};
+        ASSERT_EQ(glay_context_changed(inc.c, &ch, 1, nullptr), GLAY_OK);
+      }
+      else {
+        char sel[8];
+        std::snprintf(sel, sizeof sel, "#e%u", unsigned(rng() % 10));
+        GMARK_Tree_Node * n = live.el(sel);
+        const char * cls = classes[rng() % (sizeof classes / sizeof classes[0])];
+        ASSERT_EQ(gmark_tree_element_set_attribute(n, nullptr, nullptr, "class", cls, std::strlen(cls)), GMARK_TREE_OK);
+        live.sync();
+        GLAY_Change ch{n, GLAY_CHANGE_STYLE};
+        ASSERT_EQ(glay_context_changed(inc.c, &ch, 1, nullptr), GLAY_OK);
+      }
+      auto got = layout(inc, env);
+      Context scratch(live);
+      auto want = layout(scratch, env);
+      ASSERT_EQ(got.size(), want.size()) << "sequence " << seq << " step " << step;
+      for (const auto & kv : want) {
+        ASSERT_EQ(got.count(kv.first), 1u);
+        ASSERT_EQ(got[kv.first], kv.second) << "sequence " << seq << " step " << step;
+      }
+      compared++;
+    }
+    hits += glay_context_stats(inc.c).cache_hits;
+  }
+  EXPECT_EQ(compared, 480u);
+  EXPECT_GE(hits, compared); // the cache answered (802 at the seed above), so the comparison measured it
+  std::printf("incremental: %zu layouts compared with scratch, %zu answered in part from the cache\n", compared, hits);
+
+  // The control: a change made and not reported.
+  Page live(body, sheet);
+  Context inc(live);
+  layout(inc, viewport());
+  ASSERT_EQ(gmark_tree_element_set_attribute(live.el("#e3"), nullptr, nullptr, "class", "h1", 2), GMARK_TREE_OK);
+  live.sync();
+  auto got = layout(inc, viewport());
+  Context scratch(live);
+  auto want = layout(scratch, viewport());
+  EXPECT_FALSE(got[live.el("#e3")] == want[live.el("#e3")]);
+}
+
+int main(int argc, char ** argv) {
+  ::testing::InitGoogleTest(&argc, argv);
+  return RUN_ALL_TESTS();
+}

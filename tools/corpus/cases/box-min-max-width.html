@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>box-min-max-width</title>
+<meta name="spec" content="css2 §10.4">
+<meta name="assert" content="When max-width is less than min-width, min-width wins; width is clamped between them, an auto width is clamped too, and a percentage min-width is resolved against the containing block.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+div { height: 10px; } #a { width: 500px; max-width: 300px; min-width: 400px; } #b { width: 100px; min-width: 150px; } #d { width: 900px; max-width: 250px; } #e { max-width: 50%; } #f { width: 100px; min-width: 50%; }
+</style>
+<div id="a"></div><div id="b"></div><div id="d"></div><div id="e"></div><div id="f"></div>

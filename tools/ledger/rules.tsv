@@ -157,7 +157,7 @@ group	min-size	layout	3	-
 group	max-size	layout	3	-
 group	inset	layout	4	-
 group	border-width	layout	3	-
-group	border-style	layout	3,7	5	a style of none or hidden makes the width zero, which markup computes; table border conflicts read it (7); drawing it is layout-paint's
+group	border-style	layout	3,7	5	a style of none or hidden makes the used width zero, which layout applies (markup keeps the computed width, CSS Backgrounds 3, 4.3); table border conflicts read it (7); drawing it is layout-paint's
 group	border-color	paint	-	5
 group	border-clip	paint	-	5
 group	border-radius	layout	7	5	shape-outside's margin-box follows the radius (7); clipping and drawing are layout-paint's

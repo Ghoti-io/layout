@@ -123,7 +123,13 @@ TEST(Ledger, ClassifiesByTheMostSpecificRule) {
   EXPECT_EQ(Find("font-size")->role, GLAY_PROPERTY_INLINE);
   EXPECT_EQ(Find("margin")->role, GLAY_PROPERTY_SHORTHAND);
   EXPECT_FALSE(Find("z-index")->reads_length);
-  EXPECT_FALSE(Find("width")->implemented); // nothing is implemented before the first formatting context
+  // Block layout (step 3.1) implements the sizing, margin, padding and border-width longhands and display; a property
+  // of a later step is not implemented.
+  EXPECT_TRUE(Find("width")->implemented);
+  EXPECT_TRUE(Find("margin-block-start")->implemented);
+  EXPECT_TRUE(Find("display")->implemented);
+  EXPECT_FALSE(Find("float")->implemented);
+  EXPECT_FALSE(Find("vertical-align")->implemented);
   EXPECT_STREQ(Find("fit-tolerance")->steps, "out");       // ruled out of scope 2026-12-05
   EXPECT_STREQ(Find("scroll-marker-group")->steps, "4");
 }

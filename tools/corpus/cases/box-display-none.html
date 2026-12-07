@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>box-display-none</title>
+<meta name="spec" content="css-display-3 §2.7 (display: none)">
+<meta name="assert" content="An element with display none generates no box, and its siblings are laid out as if it were absent.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+div { height: 10px; margin: 5px 0; } #h { height: 100px; margin: 50px 0; display: none; }
+</style>
+<div id="a"></div><div id="h"><div id="k"></div></div><div id="b"></div>

@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>box-width-auto</title>
+<meta name="spec" content="css2 §10.3.3">
+<meta name="assert" content="With width auto and no content, margin, border, padding and width sum to the containing block's width, and the height is the border and padding.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { margin: 10px 20px; border: 3px solid; padding: 5px 7px; }
+</style>
+<div id="a"></div>

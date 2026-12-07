@@ -120,18 +120,25 @@ TEST(Refusal, AnAliasOrAShorthandIsRefusedThroughWhatItSets) {
   std::vector<std::string> r = refused("-webkit-box-orient: column");
   EXPECT_EQ(r, std::vector<std::string>({"flex-direction"}));
   EXPECT_EQ(refused("-webkit-box-flex: 2"), std::vector<std::string>({"flex-grow"}));
-  EXPECT_EQ(refused("glyph-orientation-vertical: 0deg"), std::vector<std::string>({"text-orientation"}));
+  r = refused("flex: 2");
+  EXPECT_FALSE(has(r, "flex"));
+  EXPECT_TRUE(has(r, "flex-grow"));
+  EXPECT_TRUE(has(r, "flex-basis"));
+  // text-orientation is implemented (block layout reads it, step 3.1), so its shorthand refuses nothing here.
+  EXPECT_TRUE(refused("glyph-orientation-vertical: 0deg").empty());
 }
 
 TEST(Refusal, ANonInitialLayoutValueIsRefusedByName) {
-  std::vector<std::string> r = refused("width: 10px");
-  EXPECT_TRUE(has(r, "width"));
+  std::vector<std::string> r = refused("left: 10px");
+  EXPECT_TRUE(has(r, "left"));
   // A logical property and the physical one sharing its slot are both asked.
-  EXPECT_TRUE(has(r, "inline-size"));
-  EXPECT_FALSE(has(r, "height"));
-  // A style with no parent is the root's, whose display is blockified, so `block` is its initial value here.
-  EXPECT_FALSE(has(refused("display: block"), "display"));
-  EXPECT_TRUE(has(refused("display: flex"), "display"));
+  EXPECT_TRUE(has(r, "inset-inline-start"));
+  EXPECT_FALSE(has(r, "top"));
+  EXPECT_TRUE(has(refused("float: left"), "float"));
+  // An implemented property is not asked: block layout (step 3.1) reads width and display, and the layout context
+  // refuses by name the display values it does not build.
+  EXPECT_TRUE(refused("width: 10px").empty());
+  EXPECT_TRUE(refused("display: flex").empty());
   EXPECT_TRUE(has(refused("letter-spacing: 1px"), "letter-spacing")); // an inline property
 }
 
@@ -139,20 +146,22 @@ TEST(Refusal, TheInitialValueHoweverWrittenIsNotRefused) {
   EXPECT_TRUE(refused("width: auto").empty());
   EXPECT_TRUE(refused("margin-top: 0px").empty());
   EXPECT_TRUE(refused("display: initial").empty());
+  EXPECT_TRUE(refused("left: auto").empty());
+  EXPECT_TRUE(refused("float: none").empty());
   EXPECT_TRUE(refused("letter-spacing: normal").empty());
 }
 
 TEST(Refusal, PaintAndNoneAndShorthandEntriesAreNeverRefused) {
   // background-color and color are paint; a shorthand is asked through its longhands, which are what is refused.
   EXPECT_TRUE(refused("background-color: red; color: blue").empty());
-  std::vector<std::string> r = refused("margin: 3px");
-  EXPECT_FALSE(has(r, "margin"));
-  EXPECT_TRUE(has(r, "margin-top"));
-  EXPECT_TRUE(has(r, "margin-left"));
+  std::vector<std::string> r = refused("inset: 3px");
+  EXPECT_FALSE(has(r, "inset"));
+  EXPECT_TRUE(has(r, "top"));
+  EXPECT_TRUE(has(r, "left"));
 }
 
 TEST(Refusal, RefusalsComeInTheLedgersOrder) {
-  std::vector<std::string> r = refused("width: 10px; display: flex; height: 3px");
+  std::vector<std::string> r = refused("left: 10px; float: left; top: 3px");
   ASSERT_GE(r.size(), 3u);
   for (size_t i = 1; i < r.size(); i++) {
     EXPECT_LT(r[i - 1], r[i]);
@@ -167,7 +176,7 @@ bool stop_first(void * user, const GLAY_PropertyEntry *) {
 } // namespace
 
 TEST(Refusal, ACallbackThatReturnsFalseStopsTheCheck) {
-  GMARK_CSS_Computed_Style * s = styles().style("width: 10px; display: flex; height: 3px");
+  GMARK_CSS_Computed_Style * s = styles().style("left: 10px; float: left; top: 3px");
   int calls = 0;
   size_t count = 99;
   EXPECT_EQ(glay_refusal_check_style(styles().check(), s, stop_first, &calls, &count, nullptr), GLAY_OK);
@@ -175,18 +184,18 @@ TEST(Refusal, ACallbackThatReturnsFalseStopsTheCheck) {
   EXPECT_EQ(count, 1u);
   // NULL counts them all.
   EXPECT_EQ(glay_refusal_check_style(styles().check(), s, nullptr, nullptr, &count, nullptr), GLAY_OK);
-  EXPECT_EQ(count, refused("width: 10px; display: flex; height: 3px").size());
+  EXPECT_EQ(count, refused("left: 10px; float: left; top: 3px").size());
   gmark_css_computed_free(s);
 }
 
-// Strict fails on the first refusal in the ledger's order: `display` sorts before inline-size and width.
+// Strict fails on the first refusal in the ledger's order: `float` sorts before inset-inline-start and left.
 TEST(Refusal, StrictFailsNamingTheFirstRefusedProperty) {
-  GMARK_CSS_Computed_Style * s = styles().style("width: 10px; display: flex");
+  GMARK_CSS_Computed_Style * s = styles().style("left: 10px; float: left");
   GLAY_Error e{};
   EXPECT_EQ(glay_refusal_check_strict(styles().check(), s, &e), GLAY_ERR_UNSUPPORTED);
   ASSERT_NE(e.field, nullptr);
   EXPECT_EQ(e.result, GLAY_ERR_UNSUPPORTED);
-  EXPECT_STREQ(e.field, "display");
+  EXPECT_STREQ(e.field, "float");
   EXPECT_NE(std::string(e.message).find("other than its initial"), std::string::npos);
   gmark_css_computed_free(s);
 }
@@ -240,7 +249,7 @@ namespace {
 struct Fake {
   int shape = 0;
   int r = 0, c = 0, s = 0, x = 0;
-  std::string decls(const void * n) const { return n == &r ? "width: 1px" : n == &c ? "height: 1px" : "display: flex"; }
+  std::string decls(const void * n) const { return n == &r ? "left: 1px" : n == &c ? "top: 1px" : "float: left"; }
 };
 GLAY_Node fake_root(void * u) { return &static_cast<Fake *>(u)->r; }
 GLAY_Node fake_parent(void * u, GLAY_Node n) {
@@ -284,8 +293,8 @@ TEST(Refusal, TheWalkNeverLeavesTheRoot) {
     t.text = fake_text;
     std::vector<std::string> got;
     ASSERT_EQ(glay_refusal_check_tree(styles().check(), &t, fake_collect, &got, nullptr, nullptr), GLAY_OK) << shape;
-    // R, then C; never S's display.
-    EXPECT_EQ(got, (std::vector<std::string>{"inline-size", "width", "block-size", "height"})) << shape;
+    // R, then C; never S's float.
+    EXPECT_EQ(got, (std::vector<std::string>{"inset-inline-start", "left", "inset-block-start", "top"})) << shape;
   }
 }
 

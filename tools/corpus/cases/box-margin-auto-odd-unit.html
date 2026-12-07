@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>box-margin-auto-odd-unit</title>
+<meta name="spec" content="css2 §10.3.3; css-values-4 §5">
+<meta name="assert" content="Both horizontal margins auto, with a remainder of one 1/64 px that neither margin can take half of in that unit: how each engine splits it is recorded, and a ruling decides any difference.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#c { width: 100px; } #a { width: 99.984375px; height: 10px; margin: 0 auto; } #b { width: 99.96875px; height: 10px; margin: 0 auto; }
+</style>
+<div id="c"><div id="a"></div><div id="b"></div></div>

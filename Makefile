@@ -363,8 +363,17 @@ ledger: $(PIN_DUMP) ## Regenerate the property ledger from the installed markup 
 	python3 tools/ledger/gen-ledger.py --pin $(BUILD_DIR)/pin.tsv --rules tools/ledger/rules.tsv \
 		--implemented tools/ledger/implemented.tsv --inc src/core/property_ledger.inc --md documentation/property-ledger.md
 
-check-corpus: ## Check the recorded corpus, prove its checks fail on planted defects, and print the score
-	@python3 tools/corpus/corpus.py check
+# The corpus (design.md §11): answers lays out every case through the layout context, and corpus.py scores what it
+# writes against the browsers' recordings and the rulings.
+CORPUS_ANSWERS := $(APP_DIR)/tools/answers$(EXE_EXTENSION)
+
+$(CORPUS_ANSWERS): tools/corpus/answers.c $(APP_DIR)/$(STATIC_TARGET) $(FLAGS_STAMP) | $(APP_DIR)/$(TARGET) $(LIBVER_GEN)
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) $(INCLUDE) -o $@ $< $(LDFLAGS) $(SELF_LIBRARY) $(DEP_LIBS)
+
+check-corpus: $(CORPUS_ANSWERS) ## Check the recorded corpus, prove its checks fail on planted defects, and score layout's answers
+	@LD_LIBRARY_PATH="$(TEST_LD_PATH)" $(CORPUS_ANSWERS) tools/corpus/cases > $(BUILD_DIR)/corpus-answers.jsonl
+	@python3 tools/corpus/corpus.py check --answers $(BUILD_DIR)/corpus-answers.jsonl
 
 check-ledger: $(PIN_DUMP) ## Fail if the property ledger misses a pin property or is out of date
 	@LD_LIBRARY_PATH="$(TEST_LD_PATH)" tools/ledger/check-ledger.sh $(PIN_DUMP)

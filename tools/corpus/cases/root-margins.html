@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>root-margins</title>
+<meta name="spec" content="css2 §8.3.1, §10.1">
+<meta name="assert" content="The root element's margins are its own, never collapsed with the body's: the root establishes the block formatting context the body's margins collapse in.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+html { margin: 10px 20px; } body { margin: 5px; } #a { height: 10px; margin-top: 7px; }
+</style>
+<div id="a"></div>

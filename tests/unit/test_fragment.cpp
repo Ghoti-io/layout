@@ -477,6 +477,23 @@ TEST(LayoutResult, RefusesAnUnderReportAndBadOutputs) {
   out.end_margin_strut = GLAY_MarginStrut{};
   out.end_margin_strut.positive = U(-3);
   EXPECT_EQ(glay_layout_result_create(nullptr, f, &out, &d, &key, &r, &e), GLAY_ERR_INVALID);
+  EXPECT_STREQ(e.field, "end_margin_strut");
+  out = GLAY_LayoutOutputs{};
+  out.start_margin_strut.negative = U(3);
+  EXPECT_EQ(glay_layout_result_create(nullptr, f, &out, &d, &key, &r, &e), GLAY_ERR_INVALID);
+  EXPECT_STREQ(e.field, "start_margin_strut");
+  out.start_margin_strut = GLAY_MarginStrut{};
+  out.start_margin_strut.positive = U(-3);
+  EXPECT_EQ(glay_layout_result_create(nullptr, f, &out, &d, &key, &r, &e), GLAY_ERR_INVALID);
+  EXPECT_STREQ(e.field, "start_margin_strut");
+  // The control: the same outputs with both struts in range are accepted.
+  out.start_margin_strut.positive = U(3);
+  out.start_margin_strut.negative = U(-2);
+  out.end_margin_strut.positive = U(4);
+  out.end_margin_strut.negative = U(-1);
+  ASSERT_EQ(glay_layout_result_create(nullptr, f, &out, &d, &key, &r, &e), GLAY_OK);
+  EXPECT_EQ(Raw(glay_margin_strut_sum(&glay_layout_result_outputs(r)->start_margin_strut)), Raw(U(1)));
+  glay_layout_result_unref(r);
   // No outputs is no outputs.
   ASSERT_EQ(glay_layout_result_create(nullptr, f, nullptr, &d, &key, &r, nullptr), GLAY_OK);
   EXPECT_EQ(glay_layout_result_outputs(r)->out_of_flow, nullptr);

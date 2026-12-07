@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>collapse-negative</title>
+<meta name="spec" content="css2 §8.3.1">
+<meta name="assert" content="A positive and a negative adjoining margin collapse to their sum; two negatives to the most negative.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#c { padding-top: 100px; } #b { height: 20px; margin-bottom: 30px; } #d { height: 20px; margin-top: -10px; } #e { height: 20px; margin-bottom: -15px; } #f { height: 20px; margin-top: -25px; }
+</style>
+<div id="c"><div id="b"></div><div id="d"></div><div id="e"></div><div id="f"></div></div>

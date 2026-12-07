@@ -1,0 +1,771 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * @file
+ *
+ * The layout context (context.h): box generation from the styled tree, the refusals it finds, the changes
+ * the caller reports, and the entry into the run with each box's cached result (design.md §12).
+ */
+
+#include <ghoti.io/layout/macros.h>
+
+#include <ghoti.io/layout/context.h>
+#include <ghoti.io/layout/deps.h>
+#include <ghoti.io/layout/refusal.h>
+#include <ghoti.io/layout/run.h>
+
+#include "../core/box_internal.h"
+#include "flow_internal.h"
+
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+/* ---- node to box ---- */
+
+typedef struct MapSlot {
+  GLAY_Node node;
+  GLAY_Box * box;
+} MapSlot;
+
+typedef struct Map {
+  MapSlot * slots;
+  size_t cap; /* a power of two, or 0 */
+  size_t count;
+} Map;
+
+static size_t map_hash(GLAY_Node n, size_t cap) {
+  uint64_t x = (uint64_t)(uintptr_t)n;
+  x ^= x >> 33;
+  x *= 0xff51afd7ed558ccdULL;
+  x ^= x >> 33;
+  return (size_t)x & (cap - 1);
+}
+
+static void map_clear(const GLAY_Allocator * a, Map * m) {
+  a->free_fn(a->ctx, m->slots);
+  memset(m, 0, sizeof *m);
+}
+
+static bool map_put(const GLAY_Allocator * a, Map * m, GLAY_Node node, GLAY_Box * box) {
+  if ((m->count + 1) * 2 > m->cap) {
+    size_t cap = m->cap ? m->cap * 2 : 64;
+    MapSlot * s = (MapSlot *)a->calloc_fn(a->ctx, cap, sizeof *s);
+    if (!s) {
+      return false;
+    }
+    for (size_t i = 0; i < m->cap; i++) {
+      if (m->slots[i].node) {
+        size_t j = map_hash(m->slots[i].node, cap);
+        while (s[j].node) {
+          j = (j + 1) & (cap - 1);
+        }
+        s[j] = m->slots[i];
+      }
+    }
+    a->free_fn(a->ctx, m->slots);
+    m->slots = s;
+    m->cap = cap;
+  }
+  {
+    size_t j = map_hash(node, m->cap);
+    while (m->slots[j].node && m->slots[j].node != node) {
+      j = (j + 1) & (m->cap - 1);
+    }
+    if (!m->slots[j].node) {
+      m->count++;
+    }
+    m->slots[j].node = node;
+    m->slots[j].box = box;
+  }
+  return true;
+}
+
+static GLAY_Box * map_get(const Map * m, GLAY_Node node) {
+  if (!m->cap || !node) {
+    return NULL;
+  }
+  for (size_t j = map_hash(node, m->cap);; j = (j + 1) & (m->cap - 1)) {
+    if (!m->slots[j].node) {
+      return NULL;
+    }
+    if (m->slots[j].node == node) {
+      return m->slots[j].box;
+    }
+  }
+}
+
+/* ---- the context ---- */
+
+struct GLAY_Context {
+  const GLAY_StyledTree * tree;
+  const GMARK_CSS_Registry * registry;
+  const GLAY_Allocator * a;
+  GLAY_Limits limits;
+  bool strict;
+  GLAY_DocumentMode mode;
+  GLAY_RefusedFn refused;
+  void * refused_user;
+  GLAY_FlowProps props;
+  GLAY_RefusalCheck * check;
+  GLAY_BlockModeData block_data, independent_data;
+  GLAY_Mode block_mode, independent_mode, viewport_mode;
+
+  GLAY_BoxTree * boxes; /* NULL until built, and after a failed build */
+  GMARK_CSS_Flow icb_flow;
+  Map map;
+  bool rebuild;
+  GLAY_Node * restyled;
+  size_t restyled_count, restyled_cap;
+  GLAY_Refusal * refusals; /* the reporting form's, of the current box tree */
+  size_t refusal_count, refusal_cap;
+
+  uint64_t box_builds;
+  GLAY_BoxCounts retired; /* the counts of box trees already freed */
+};
+
+static GLAY_Result fail(GLAY_Error * error, GLAY_Result result, const char * message, const char * field) {
+  if (error) {
+    error->result = result;
+    error->message = message;
+    error->field = field;
+  }
+  return result;
+}
+
+GLAY_ContextOptions glay_context_options_default(void) {
+  GLAY_ContextOptions o;
+  memset(&o, 0, sizeof o);
+  o.size = sizeof o;
+  o.strict = true;
+  return o;
+}
+
+/* Every box's style is a reference box generation took; free them, then the tree. */
+static void free_boxes(GLAY_Context * c) {
+  GLAY_Box * b;
+  if (!c->boxes) {
+    return;
+  }
+  b = glay_box_tree_root(c->boxes);
+  while (b) {
+    GLAY_Box * next;
+    gmark_css_computed_free((GMARK_CSS_Computed_Style *)glay__mutable(glay_box_style(b)));
+    next = glay_box_first_child(b);
+    if (!next) {
+      while (b && !glay_box_next_sibling(b)) {
+        b = glay_box_parent(b);
+      }
+      next = b ? glay_box_next_sibling(b) : NULL;
+    }
+    b = next;
+  }
+  {
+    GLAY_BoxCounts * n = glay__box_tree_counts(c->boxes);
+    c->retired.layouts += n->layouts;
+    c->retired.hits += n->hits;
+  }
+  glay_box_tree_destroy(c->boxes);
+  c->boxes = NULL;
+  map_clear(c->a, &c->map);
+  c->refusal_count = 0;
+}
+
+GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Context ** out, GLAY_Error * error) {
+  GLAY_Context * c;
+  const GLAY_Allocator * a;
+  GLAY_Result r;
+  if (!options || !out) {
+    return fail(error, GLAY_ERR_INVALID, "A context needs options and somewhere to go", options ? "out" : "options");
+  }
+  if (options->size < offsetof(GLAY_ContextOptions, mode) + sizeof(options->mode)) {
+    return fail(error, GLAY_ERR_INVALID, "The options' size is smaller than the struct as first published", "size");
+  }
+  if (!options->tree) {
+    return fail(error, GLAY_ERR_INVALID, "A context needs a styled tree", "tree");
+  }
+  if (!options->registry) {
+    return fail(error, GLAY_ERR_INVALID, "A context needs the registry its styles are computed with", "registry");
+  }
+  if (!options->strict && !options->refused) {
+    return fail(error, GLAY_ERR_INVALID, "The reporting form needs a callback for its refusals", "refused");
+  }
+  if ((int)options->mode < (int)GLAY_DOCUMENT_NO_QUIRKS || (int)options->mode > (int)GLAY_DOCUMENT_QUIRKS) {
+    return fail(error, GLAY_ERR_INVALID, "The document mode is outside the enumeration", "mode");
+  }
+  if ((r = glay_styled_tree_check(options->tree, error)) != GLAY_OK) {
+    return r;
+  }
+  a = options->allocator ? options->allocator : glay_allocator_default();
+  c = (GLAY_Context *)a->calloc_fn(a->ctx, 1, sizeof *c);
+  if (!c) {
+    return fail(error, GLAY_ERR_OOM, "Out of memory making a context", NULL);
+  }
+  c->a = a;
+  c->tree = options->tree;
+  c->registry = options->registry;
+  c->strict = options->strict;
+  c->mode = options->mode;
+  c->refused = options->refused;
+  c->refused_user = options->refused_user;
+  if ((r = glay_limits_resolve(options->limits, &c->limits, error)) != GLAY_OK ||
+      (r = glay__flow_props_init(&c->props, c->registry, error)) != GLAY_OK ||
+      (r = glay_refusal_check_create(c->registry, a, &c->check, error)) != GLAY_OK) {
+    a->free_fn(a->ctx, c);
+    return r;
+  }
+  c->block_data.props = &c->props;
+  c->block_data.independent = false;
+  c->independent_data.props = &c->props;
+  c->independent_data.independent = true;
+  c->block_mode.name = "block";
+  c->block_mode.step = glay__block_step;
+  c->block_mode.release = glay__block_release;
+  c->block_mode.ctx = &c->block_data;
+  c->independent_mode = c->block_mode;
+  c->independent_mode.name = "flow-root";
+  c->independent_mode.ctx = &c->independent_data;
+  c->viewport_mode.name = "initial containing block";
+  c->viewport_mode.step = glay__viewport_step;
+  c->viewport_mode.release = glay__viewport_release;
+  c->viewport_mode.ctx = &c->props;
+  c->rebuild = true;
+  *out = c;
+  return GLAY_OK;
+}
+
+void glay_context_destroy(GLAY_Context * c) {
+  if (!c) {
+    return;
+  }
+  free_boxes(c);
+  glay_refusal_check_destroy(c->check);
+  c->a->free_fn(c->a->ctx, c->restyled);
+  c->a->free_fn(c->a->ctx, c->refusals);
+  c->a->free_fn(c->a->ctx, c);
+}
+
+GLAY_ContextStats glay_context_stats(const GLAY_Context * c) {
+  GLAY_ContextStats s;
+  memset(&s, 0, sizeof s);
+  if (c) {
+    s.box_builds = c->box_builds;
+    s.layouts = c->retired.layouts;
+    s.cache_hits = c->retired.hits;
+    if (c->boxes) {
+      const GLAY_BoxCounts * n = glay__box_tree_counts(c->boxes);
+      s.layouts += n->layouts;
+      s.cache_hits += n->hits;
+    }
+  }
+  return s;
+}
+
+/* ---- refusals ---- */
+
+/* One refusal: the strict form fails with it; the reporting form keeps it (reported at each layout). */
+static GLAY_Result refuse(GLAY_Context * c, GLAY_Node node, GLAY_Pseudo pseudo, const char * feature, const char * step,
+    GLAY_Error * error) {
+  if (c->strict) {
+    return fail(error, GLAY_ERR_UNSUPPORTED, "The tree uses a feature a later Build Order step builds", feature);
+  }
+  if (c->refusal_count == c->refusal_cap) {
+    size_t cap = c->refusal_cap ? c->refusal_cap * 2 : 16;
+    GLAY_Refusal * grown = (GLAY_Refusal *)c->a->realloc_fn(c->a->ctx, c->refusals, cap * sizeof *grown);
+    if (!grown) {
+      return fail(error, GLAY_ERR_OOM, "Out of memory keeping a refusal", NULL);
+    }
+    c->refusals = grown;
+    c->refusal_cap = cap;
+  }
+  c->refusals[c->refusal_count].node = node;
+  c->refusals[c->refusal_count].pseudo = pseudo;
+  c->refusals[c->refusal_count].feature = feature;
+  c->refusals[c->refusal_count].step = step;
+  c->refusal_count++;
+  return GLAY_OK;
+}
+
+typedef struct LedgerWalk {
+  GLAY_Context * c;
+  GLAY_Node node;
+  GLAY_Result status;
+  GLAY_Error * error;
+} LedgerWalk;
+
+/* A ledger refusal of a layout property. An inline property is layout-inline's, decided where a paragraph is
+   built (step 3.3); a block box with no inline content reads none of them. */
+static bool ledger_refused(void * user, const GLAY_PropertyEntry * e) {
+  LedgerWalk * w = (LedgerWalk *)user;
+  if (e->role != GLAY_PROPERTY_LAYOUT) {
+    return true;
+  }
+  w->status = refuse(w->c, w->node, GLAY_PSEUDO_NONE, e->name, e->steps, w->error);
+  return w->status == GLAY_OK;
+}
+
+/* ---- box generation ---- */
+
+typedef struct Made {
+  bool makes_box;
+  const GLAY_Mode * mode;
+  GMARK_CSS_Computed_Style * style; /* a reference, when a box is made */
+  uint64_t version;
+} Made;
+
+static bool flows_equal(const GMARK_CSS_Flow * a, const GMARK_CSS_Flow * b) {
+  return a->writing_mode == b->writing_mode && a->direction == b->direction && a->text_orientation == b->text_orientation;
+}
+
+/* What an element generates, with its refusals: the one predicate both the build and a restyle use. */
+static GLAY_Result element(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Computed_Style * parent_style, bool is_root,
+    bool parent_is_root, Made * out, GLAY_Error * error) {
+  static const struct {
+    int axis; /* index into the sizes read below */
+    const char * feature;
+  } sizes[] = {
+      {0, "width: an intrinsic size"},     {1, "height: an intrinsic size"},     {2, "min-width: an intrinsic size"},
+      {3, "min-height: an intrinsic size"}, {4, "max-width: an intrinsic size"}, {5, "max-height: an intrinsic size"},
+  };
+  GMARK_CSS_Property_Id ids[6];
+  GMARK_CSS_Computed_Style * style = NULL;
+  uint64_t version = 0;
+  GLAY_DisplayRead display;
+  GLAY_Result r;
+  memset(out, 0, sizeof *out);
+  if ((r = c->tree->style(c->tree->user, n, GLAY_PSEUDO_NONE, &style, &version, error)) != GLAY_OK) {
+    return r;
+  }
+  if (!style) {
+    return fail(error, GLAY_ERR_INTERNAL, "The tree gave an element no style", "style");
+  }
+  if ((r = glay__read_display(&c->props, style, &display, error)) != GLAY_OK) {
+    goto done;
+  }
+  if (display.kind == GLAY_DISPLAY_NONE) {
+    goto done;
+  }
+  if (display.kind == GLAY_DISPLAY_REFUSED) {
+    r = refuse(c, n, GLAY_PSEUDO_NONE, display.feature, display.step, error);
+    goto done;
+  }
+  if (glay_styled_tree_has(c->tree, GLAY_STYLED_CB_REPLACED)) {
+    bool replaced = false;
+    GLAY_Replaced measured;
+    memset(&measured, 0, sizeof measured);
+    measured.size = sizeof measured;
+    if ((r = c->tree->replaced(c->tree->user, n, &replaced, &measured, error)) != GLAY_OK) {
+      goto done;
+    }
+    if (replaced) {
+      r = refuse(c, n, GLAY_PSEUDO_NONE, "replaced element", "3.4", error);
+      goto done;
+    }
+  }
+  {
+    GMARK_CSS_Flow flow = gmark_css_computed_flow(style);
+    if (parent_style) {
+      GMARK_CSS_Flow pf = gmark_css_computed_flow(parent_style);
+      if (flow.writing_mode != pf.writing_mode) {
+        /* Orthogonal flows and a reversed block direction are step 3.2's. */
+        r = refuse(c, n, GLAY_PSEUDO_NONE, "writing-mode other than the containing block's", "3.2", error);
+        goto done;
+      }
+      if (parent_is_root && flow.direction != pf.direction) {
+        /* The principal writing mode can come from the body (CSS Writing Modes 4, 8): step 3.2's. */
+        r = refuse(c, n, GLAY_PSEUDO_NONE, "direction other than the root's (the principal writing mode)", "3.2", error);
+        goto done;
+      }
+    }
+  }
+  ids[0] = c->props.width;
+  ids[1] = c->props.height;
+  ids[2] = c->props.min_width;
+  ids[3] = c->props.min_height;
+  ids[4] = c->props.max_width;
+  ids[5] = c->props.max_height;
+  for (size_t i = 0; i < sizeof sizes / sizeof sizes[0]; i++) {
+    GLAY_SizeValue sv;
+    if ((r = glay__read_size(style, ids[sizes[i].axis], &sv, error)) != GLAY_OK) {
+      goto done;
+    }
+    if (sv.kind == GLAY_SV_REFUSED && (r = refuse(c, n, GLAY_PSEUDO_NONE, sizes[i].feature, "3.5", error)) != GLAY_OK) {
+      goto done;
+    }
+  }
+  {
+    LedgerWalk w;
+    w.c = c;
+    w.node = n;
+    w.status = GLAY_OK;
+    w.error = error;
+    if ((r = glay_refusal_check_style(c->check, style, ledger_refused, &w, NULL, error)) != GLAY_OK) {
+      goto done;
+    }
+    if ((r = w.status) != GLAY_OK) {
+      goto done;
+    }
+  }
+  {
+    static const GLAY_Pseudo pseudos[2] = {GLAY_PSEUDO_BEFORE, GLAY_PSEUDO_AFTER};
+    static const char * const names[2] = {"::before", "::after"};
+    for (size_t i = 0; i < 2; i++) {
+      GMARK_CSS_Computed_Style * ps = NULL;
+      uint64_t pv = 0;
+      const GMARK_CSS_Value * content;
+      if ((r = c->tree->style(c->tree->user, n, pseudos[i], &ps, &pv, error)) != GLAY_OK) {
+        goto done;
+      }
+      if (!ps) {
+        continue;
+      }
+      content = gmark_css_computed_root(ps, c->props.content);
+      /* CSS Generated Content 3: `none` (and `normal`, which is `none` on ::before and ::after) makes no box. */
+      if (!content) {
+        gmark_css_computed_free(ps);
+        r = fail(error, GLAY_ERR_INTERNAL, "markup has no computed content for a pseudo-element", "content");
+        goto done;
+      }
+      if (!glay__is_keyword(content, "none") && !glay__is_keyword(content, "normal")) {
+        gmark_css_computed_free(ps);
+        if ((r = refuse(c, n, pseudos[i], names[i], "3.2", error)) != GLAY_OK) {
+          goto done;
+        }
+        continue;
+      }
+      gmark_css_computed_free(ps);
+    }
+  }
+  out->makes_box = true;
+  out->mode = (is_root || display.kind == GLAY_DISPLAY_FLOW_ROOT) ? &c->independent_mode : &c->block_mode;
+  out->style = style;
+  out->version = version;
+  return GLAY_OK;
+done:
+  gmark_css_computed_free(style);
+  return r;
+}
+
+/* Text in a block container: nothing when it is all collapsible white space, which generates no box (CSS 2
+   §9.2.2.1; CSS Text 3, 4.1.1: collapsible spaces at a line's start are removed, and a line box with nothing
+   in it is not there, §9.4.2). Anything else is inline content, step 3.3's. */
+static GLAY_Result text(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Computed_Style * container, GLAY_Error * error) {
+  const char * s = NULL;
+  size_t len = 0;
+  uint64_t version = 0;
+  bool white = true;
+  const GMARK_CSS_Value * collapse;
+  GLAY_Result r = c->tree->text(c->tree->user, n, &s, &len, &version, error);
+  if (r != GLAY_OK) {
+    return r;
+  }
+  for (size_t i = 0; i < len && white; i++) {
+    /* The document white space characters (CSS Text 3, 4): space, tab, and the segment breaks (line feed;
+       a carriage return is treated as a space). */
+    white = s[i] == ' ' || s[i] == '\t' || s[i] == '\n' || s[i] == '\r';
+  }
+  collapse = gmark_css_computed_root(container, c->props.white_space_collapse);
+  if (!collapse) {
+    return fail(error, GLAY_ERR_INTERNAL, "markup has no computed white-space-collapse", "white-space-collapse");
+  }
+  if (white && (glay__is_keyword(collapse, "collapse") || glay__is_keyword(collapse, "discard"))) {
+    return GLAY_OK;
+  }
+  return refuse(c, n, GLAY_PSEUDO_NONE, "inline content", "3.3", error);
+}
+
+static GLAY_Result append(GLAY_Context * c, GLAY_Box * parent, GLAY_Node n, const Made * made, GLAY_Box ** out,
+    GLAY_Error * error) {
+  GLAY_BoxInit init;
+  GLAY_Result r;
+  memset(&init, 0, sizeof init);
+  init.node = n;
+  init.mode = made->mode;
+  init.style = made->style;
+  init.style_version = made->version;
+  if ((r = glay_box_tree_append(c->boxes, parent, &init, out, error)) != GLAY_OK) {
+    gmark_css_computed_free(made->style);
+    return r;
+  }
+  if (!map_put(c->a, &c->map, n, *out)) {
+    return fail(error, GLAY_ERR_OOM, "Out of memory indexing a box by its node", NULL);
+  }
+  return GLAY_OK;
+}
+
+static GLAY_Result build(GLAY_Context * c, GLAY_Error * error) {
+  const GLAY_StyledTree * t = c->tree;
+  GLAY_BoxInit init;
+  GLAY_Box * icb = NULL, * root_box = NULL, * parent;
+  GLAY_Node root, n;
+  uint64_t depth;
+  Made made;
+  GLAY_Result r;
+  free_boxes(c);
+  c->box_builds++;
+  if ((r = glay_box_tree_create(c->a, &c->limits, &c->boxes, error)) != GLAY_OK) {
+    return r;
+  }
+  glay__box_tree_set_caching(c->boxes, true);
+  memset(&init, 0, sizeof init);
+  init.anonymous = true;
+  init.mode = &c->viewport_mode;
+  if ((r = glay_box_tree_append(c->boxes, NULL, &init, &icb, error)) != GLAY_OK) {
+    return r;
+  }
+  memset(&c->icb_flow, 0, sizeof c->icb_flow);
+  if (c->mode == GLAY_DOCUMENT_QUIRKS && (r = refuse(c, NULL, GLAY_PSEUDO_NONE, "quirks mode", "3.2", error)) != GLAY_OK) {
+    return r;
+  }
+  if (c->mode == GLAY_DOCUMENT_LIMITED_QUIRKS &&
+      (r = refuse(c, NULL, GLAY_PSEUDO_NONE, "limited-quirks mode", "3.3", error)) != GLAY_OK) {
+    return r;
+  }
+  root = t->root(t->user);
+  if (!root) {
+    return GLAY_OK;
+  }
+  if (t->kind(t->user, root) != GLAY_NODE_ELEMENT) {
+    return fail(error, GLAY_ERR_INVALID, "The tree's root is not an element", "root");
+  }
+  if ((r = element(c, root, NULL, true, false, &made, error)) != GLAY_OK) {
+    return r;
+  }
+  if (!made.makes_box) {
+    /* The root generates no box: the initial containing block is empty, in its writing mode all the same. */
+    GMARK_CSS_Computed_Style * s = NULL;
+    uint64_t v = 0;
+    if ((r = t->style(t->user, root, GLAY_PSEUDO_NONE, &s, &v, error)) != GLAY_OK) {
+      return r;
+    }
+    c->icb_flow = gmark_css_computed_flow(s);
+    gmark_css_computed_free(s);
+    return GLAY_OK;
+  }
+  c->icb_flow = gmark_css_computed_flow(made.style);
+  if ((r = append(c, icb, root, &made, &root_box, error)) != GLAY_OK) {
+    return r;
+  }
+  /* A pre-order walk of the styled tree that keeps no stack of its own: the box tree is the way back up. */
+  parent = root_box;
+  depth = 2;
+  n = t->first_child(t->user, root);
+  for (;;) {
+    if (!n) {
+      if (parent == root_box) {
+        return GLAY_OK;
+      }
+      n = t->next_sibling(t->user, glay_box_node(parent));
+      parent = glay_box_parent(parent);
+      depth--;
+      continue;
+    }
+    switch (t->kind(t->user, n)) {
+    case GLAY_NODE_TEXT:
+      if ((r = text(c, n, (const GMARK_CSS_Computed_Style *)glay_box_style(parent), error)) != GLAY_OK) {
+        return r;
+      }
+      n = t->next_sibling(t->user, n);
+      break;
+    case GLAY_NODE_ELEMENT: {
+      GLAY_Box * b = NULL;
+      if ((r = element(c, n, (const GMARK_CSS_Computed_Style *)glay_box_style(parent), false, parent == root_box, &made,
+               error)) != GLAY_OK) {
+        return r;
+      }
+      if (!made.makes_box) {
+        n = t->next_sibling(t->user, n);
+        break;
+      }
+      if (depth + 1 > c->limits.max_depth) {
+        gmark_css_computed_free(made.style);
+        return fail(error, GLAY_ERR_LIMIT, "The box tree is deeper than the limit allows", "max_depth");
+      }
+      if ((r = append(c, parent, n, &made, &b, error)) != GLAY_OK) {
+        return r;
+      }
+      parent = b;
+      depth++;
+      n = t->first_child(t->user, n);
+      break;
+    }
+    default:
+      return fail(error, GLAY_ERR_INVALID, "The tree gave a node of a kind that is not one", "kind");
+    }
+  }
+}
+
+/* A restyled element whose boxes are unchanged keeps its box with the new style; anything else rebuilds. */
+static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_Error * error) {
+  GLAY_Box * box = map_get(&c->map, n);
+  GLAY_Box * parent;
+  const GMARK_CSS_Computed_Style * old;
+  const GMARK_CSS_Computed_Style * parent_style;
+  const GMARK_CSS_Value * a, * b;
+  GMARK_CSS_Flow fo, fn;
+  Made made;
+  size_t kept = 0;
+  GLAY_Result r;
+  if (!box) {
+    *rebuild = true; /* an element with no box may now generate one */
+    return GLAY_OK;
+  }
+  parent = glay_box_parent(box);
+  parent_style = glay_box_anonymous(parent) ? NULL : (const GMARK_CSS_Computed_Style *)glay_box_style(parent);
+  /* The element's refusals are found again. */
+  for (size_t i = 0; i < c->refusal_count; i++) {
+    if (c->refusals[i].node != n) {
+      c->refusals[kept++] = c->refusals[i];
+    }
+  }
+  c->refusal_count = kept;
+  if ((r = element(c, n, parent_style, parent_style == NULL, parent_style && glay_box_anonymous(glay_box_parent(parent)),
+           &made, error)) != GLAY_OK) {
+    return r;
+  }
+  if (!made.makes_box || made.mode != glay_box_mode(box)) {
+    gmark_css_computed_free(made.style);
+    *rebuild = true;
+    return GLAY_OK;
+  }
+  /* What box generation read for this element's children: the flow (their writing-mode and, under the root,
+     their direction are checked against it, and the root's is the initial containing block's) and
+     white-space-collapse (their white space). */
+  old = (const GMARK_CSS_Computed_Style *)glay_box_style(box);
+  fo = gmark_css_computed_flow(old);
+  fn = gmark_css_computed_flow(made.style);
+  a = gmark_css_computed_root(old, c->props.white_space_collapse);
+  b = gmark_css_computed_root(made.style, c->props.white_space_collapse);
+  if (!flows_equal(&fo, &fn) || !a || !b || a->text.length != b->text.length ||
+      memcmp(a->text.data, b->text.data, a->text.length) != 0) {
+    gmark_css_computed_free(made.style);
+    *rebuild = true;
+    return GLAY_OK;
+  }
+  gmark_css_computed_free((GMARK_CSS_Computed_Style *)glay__mutable(old));
+  glay__box_set_style(box, made.style, made.version);
+  glay__box_cache_drop_up(box);
+  return GLAY_OK;
+}
+
+GLAY_Result glay_context_changed(GLAY_Context * c, const GLAY_Change * changes, size_t count, GLAY_Error * error) {
+  size_t styled = 0;
+  GLAY_Result r;
+  if (!c || (count && !changes)) {
+    return fail(error, GLAY_ERR_INVALID, "Reporting changes needs a context and the changes", c ? "changes" : "context");
+  }
+  for (size_t i = 0; i < count; i++) {
+    if ((r = glay_change_check(c->tree, &changes[i], error)) != GLAY_OK) {
+      return r;
+    }
+    if (changes[i].reasons == GLAY_CHANGE_STYLE) {
+      styled++;
+    }
+  }
+  if (styled > SIZE_MAX - c->restyled_count) {
+    return fail(error, GLAY_ERR_OOM, "Too many restyled elements to keep", NULL);
+  }
+  if (c->restyled_count + styled > c->restyled_cap) {
+    size_t cap = c->restyled_cap ? c->restyled_cap : 16;
+    GLAY_Node * grown;
+    while (cap < c->restyled_count + styled) {
+      cap *= 2;
+    }
+    grown = (GLAY_Node *)c->a->realloc_fn(c->a->ctx, c->restyled, cap * sizeof *grown);
+    if (!grown) {
+      return fail(error, GLAY_ERR_OOM, "Out of memory keeping the restyled elements", NULL);
+    }
+    c->restyled = grown;
+    c->restyled_cap = cap;
+  }
+  for (size_t i = 0; i < count; i++) {
+    uint32_t why = changes[i].reasons;
+    if (why == GLAY_CHANGE_STYLE) {
+      c->restyled[c->restyled_count++] = changes[i].node;
+    }
+    else if (why != GLAY_CHANGE_ENVIRONMENT) {
+      /* Text (white space or not), a child list, replaced content or a size given from outside: the boxes
+         are generated again. An environment change drops nothing (the cache compares it). */
+      c->rebuild = true;
+    }
+  }
+  return GLAY_OK;
+}
+
+GLAY_Result glay_context_layout(GLAY_Context * c, const GLAY_Environment * env, GLAY_LayoutResult ** out, GLAY_Error * error) {
+  GLAY_ConstraintSpace space;
+  GLAY_LayoutResult * hit;
+  GLAY_Box * icb;
+  GLAY_Result r;
+  if (!c || !env || !out) {
+    return fail(error, GLAY_ERR_INVALID, "A layout needs a context, an environment and somewhere to put the result",
+        !c ? "context" : !env ? "environment" : "out");
+  }
+  if (glay_unit_cmp(env->viewport_width, glay_unit_zero()) < 0 || glay_unit_cmp(env->viewport_height, glay_unit_zero()) < 0) {
+    return fail(error, GLAY_ERR_INVALID, "The viewport's size is negative", "environment");
+  }
+  if (!c->rebuild && c->boxes) {
+    bool rebuild = false;
+    for (size_t i = 0; i < c->restyled_count && !rebuild; i++) {
+      if ((r = restyle(c, c->restyled[i], &rebuild, error)) != GLAY_OK) {
+        c->rebuild = true;
+        c->restyled_count = 0;
+        return r;
+      }
+    }
+    c->rebuild = rebuild;
+  }
+  c->restyled_count = 0;
+  if (c->rebuild || !c->boxes) {
+    if ((r = build(c, error)) != GLAY_OK) {
+      free_boxes(c);
+      c->rebuild = true;
+      return r;
+    }
+    c->rebuild = false;
+  }
+  for (size_t i = 0; i < c->refusal_count; i++) {
+    c->refused(c->refused_user, &c->refusals[i]);
+  }
+  icb = glay_box_tree_root(c->boxes);
+  glay_space_init(&space);
+  space.flow = c->icb_flow;
+  space.environment = env;
+  if (gmark_css_flow_axis(&space.flow, true) == GMARK_CSS_AXIS_HORIZONTAL) {
+    space.available_inline.value = env->viewport_width;
+    space.available_block.value = env->viewport_height;
+  }
+  else {
+    space.available_inline.value = env->viewport_height;
+    space.available_block.value = env->viewport_width;
+  }
+  space.available_inline.kind = GLAY_SIZE_DEFINITE;
+  space.available_block.kind = GLAY_SIZE_DEFINITE;
+  space.percent_inline = space.available_inline;
+  space.percent_block = space.available_block;
+  hit = glay__box_cached(icb);
+  if (hit && glay_layout_result_admits(hit, &space)) {
+    glay__box_tree_counts(c->boxes)->hits++;
+    *out = glay_layout_result_ref(hit);
+    return GLAY_OK;
+  }
+  return glay_layout(icb, &space, &c->limits, c->a, out, error);
+}

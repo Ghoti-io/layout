@@ -497,6 +497,11 @@ GLAY_Result glay_layout_result_create(const GLAY_Allocator * allocator, GLAY_Fra
       return GLAY_ERR_INVALID;
     }
   }
+  if (outputs && (glay_unit_cmp(outputs->start_margin_strut.positive, glay_unit_zero()) < 0 ||
+                     glay_unit_cmp(outputs->start_margin_strut.negative, glay_unit_zero()) > 0)) {
+    fail(error, GLAY_ERR_INVALID, "The start margin strut's positive part is negative or its negative part positive", "start_margin_strut");
+    return GLAY_ERR_INVALID;
+  }
   if (outputs && (glay_unit_cmp(outputs->end_margin_strut.positive, glay_unit_zero()) < 0 ||
                      glay_unit_cmp(outputs->end_margin_strut.negative, glay_unit_zero()) > 0)) {
     fail(error, GLAY_ERR_INVALID, "The end margin strut's positive part is negative or its negative part positive", "end_margin_strut");

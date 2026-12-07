@@ -170,8 +170,9 @@ typedef struct GLAY_LayoutOutputs {
   const GLAY_OutOfFlow * out_of_flow;  ///< Copied.
   size_t out_of_flow_count;
   GLAY_ExclusionSpace * exclusions;    ///< The floats that extend past the box's end (NULL: none); gains a reference.
-  GLAY_MarginStrut end_margin_strut;   ///< The margins collapsing through the box's block-end edge.
-  bool collapsed_through;              ///< Whether the box's own block-start and block-end margins collapsed together.
+  GLAY_MarginStrut start_margin_strut; ///< The margins of its content that collapse through the box's block-start edge (its own margins are its parent's to add).
+  GLAY_MarginStrut end_margin_strut;   ///< The margins of its content that collapse through the box's block-end edge (its own excluded, as above).
+  bool collapsed_through;              ///< Whether the box's own block-start and block-end margins collapsed together; its content's margins are then all in `start_margin_strut`.
 } GLAY_LayoutOutputs;
 
 /** @brief A layout's whole answer: fragment, outputs, dependency report and the space it was made for. */

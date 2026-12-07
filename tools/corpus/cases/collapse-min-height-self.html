@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>collapse-min-height-self</title>
+<meta name="spec" content="css2 §8.3.1">
+<meta name="assert" content="A box with a non-zero min-height does not collapse through, but its top margin still adjoins its previous sibling's.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#b { height: 20px; margin-bottom: 10px; } #e { min-height: 1px; margin: 15px 0 35px; } #d { height: 20px; margin-top: 5px; }
+</style>
+<div id="b"></div><div id="e"></div><div id="d"></div>

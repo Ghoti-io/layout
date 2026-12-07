@@ -29,6 +29,7 @@
 
 #include <ghoti.io/layout/allocator.h>
 #include <ghoti.io/layout/box.h>
+#include <ghoti.io/layout/context.h>
 #include <ghoti.io/layout/core.h>
 #include <ghoti.io/layout/deps.h>
 #include <ghoti.io/layout/driver.h>

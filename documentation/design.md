@@ -27,9 +27,11 @@ The build allows exactly the libraries it declares (`DEPS`, checked by
 What is built: the length unit (§2), the constraint space and the dependency
 report (§3, §4), fragments, break tokens and results (§5), the box tree (§6),
 the modes and the explicit stack that runs them (§7), the limits (§8), the
-ledgers of what is built and what is refused (§9), and the styled-tree
-interface with its change contract (§10). **No
-formatting context is built yet.** Block and inline layout come first, then
+ledgers of what is built and what is refused (§9), the styled-tree
+interface with its change contract (§10), the corpus (§11), and the layout
+context with block layout (§12): block boxes in one block formatting context
+and the independent ones nested in it, with their widths, heights and margin
+collapsing, and the result cache. Inline layout comes next, then
 positioning, then flex and grid, then floats, tables, multi-column and
 fragmentation. A feature that is not built is refused by name
 (::GLAY_ERR_UNSUPPORTED, naming it), never approximated.
@@ -131,9 +133,8 @@ Over-reporting costs a recomputation. Under-reporting serves a stale answer that
 no later pass would find, so it is treated as a defect of the mode: a result
 whose report does not hold the very space it was made for is refused when it is
 made (::GLAY_ERR_INTERNAL), and a malformed report admits nothing. The gate that
-will hold the cache to this compares an incremental relayout against a layout
-from scratch over generated edit sequences; it is built with the first
-formatting context.
+holds the cache to this compares an incremental relayout against a layout from
+scratch over generated edit sequences (§12).
 
 ## 5. Fragments, break tokens and results
 
@@ -168,9 +169,10 @@ Each box (`box.h`) is made from a styled-tree node, from a pseudo-element of one
 `::first-line`, which have no node of their own), or anonymously by the box-generation rules. Each names its **mode** and
 carries a style version and a content version, which are part of the cache key.
 Boxes are carved from chunks the tree owns, so a box never moves and the tree is
-freed without recursion. The number of boxes is a limit (§8). Generating boxes
-from styles (`display`, anonymous wrappers, `display: contents`, generated
-content) comes with block and inline layout.
+freed without recursion. The number of boxes is a limit (§8). The layout
+context generates boxes from styles (§12); what it does not generate yet
+(anonymous wrappers, `display: contents`, generated content) it refuses by
+name.
 
 ## 7. Modes and the explicit stack
 
@@ -355,6 +357,7 @@ by hand, in the same way.
 | Ruby | 1b | layout-inline's |
 | Vertical rhythm, line grids, text inside a shape, round displays | 7 | no pinned browser lays these out: built from the spec text with written cases |
 | The HTML Standard's rendering rules that have no computed value, which markup's opt-in presentational hints report rather than map: aligning descendants for an `align` attribute and an image's `align=middle` on the parent baseline (3, through `gmark_css_html_alignment()`); which box an image makes from its loading state, the widgets' rendering and intrinsic sizes (`field-sizing`, a `textarea`'s `cols` and `rows`), a `marquee`'s natural height (3); `clear` on an inline `br` (7); `col`, `colgroup`, `colspan` and `rowspan` (7); frameset grids (7) | 3, 7 | markup's legacy value parsers read the attributes |
+| The Quirks Mode Standard: quirks mode's block quirks (3.2), the line height calculation quirk of quirks and limited-quirks mode (3.3), the table quirks (7) | 3, 7 | the document mode is a layout context option; a mode with quirks not yet built is refused |
 | MathML Core layout | 8 | its own mode |
 | Layouts defined by a script worklet (CSS Layout API) | 9 | a mode through the mode table, once a script engine runs worklets; until then refused by name |
 
@@ -404,8 +407,8 @@ An attribute or state change arrives only as the style or structure change it
 causes. `glay_change_check()` is the contract. A reason that is not defined is
 refused, as is an environment change that names a node or carries another
 reason. Every other reason must name a node of its kind: text for a text
-change, an element for the rest. The call that takes changes belongs to the
-layout context and its result cache, which come with block and inline layout.
+change, an element for the rest. The call that takes changes is the layout
+context's `glay_context_changed()` (§12).
 
 The adapter for markup's tree is part of this library (`markup_tree.h`). It
 reads a Markup document through markup's CSSOM document. The caller makes that
@@ -425,10 +428,11 @@ A text node's version is markup's per-node data stamp. It moves when that
 node's data is set, and not when another node changes, the node moves or an
 attribute changes. Markup also stamps each element's child list; the change
 that list makes reaches layout as a `GLAY_CHANGE_CHILDREN` from the caller,
-and the result cache that reads it comes with block and inline layout.
+on which the layout context rebuilds its box tree (§12).
 Replaced content is the caller's measurement. Which HTML elements are replaced
-(the HTML Standard's rendering rules) comes with block and inline layout and
-markup's opt-in user-agent sheet.
+(the HTML Standard's rendering rules) comes with replaced elements (step 3.4,
+§12) and markup's opt-in user-agent sheet; until then a replaced element is
+refused by name.
 
 No element originates a `::backdrop` through the adapter. Only an element in
 the top layer does, and the top layer is the caller's state, which the
@@ -471,10 +475,147 @@ multiples of either unit. CSS Values 4 §5 leaves precision to the
 implementation, so those are ruled by rule 1 of §2, truncation to 1/64, which
 is Chromium's value.
 
+The driver loads every font face a case declares before it measures, because a
+face loads only when text uses it, and a case with no text uses none. A face
+that is still not loaded fails the case, so no recording is of a fallback font.
+
 `make test` runs `corpus.py check`. It validates the recordings against the
 cases, the pins and the rulings. A self-test plants each defect the check
 refuses, and each scoring mistake, in a corpus of its own, and the gate fails
-unless every one is caught. Then it prints the score. Layout lays out no case
-yet. The program that writes layout's answers (`{case, boxes}` in 1/64 px, or
-`{case, refused}`) comes with the entry point, in block and inline layout, and
-until then every case is counted unanswered.
+unless every one is caught. Then `tools/corpus/answers.c` lays every case out
+through the layout context (§12), in its reporting form, in the recordings'
+1280 by 800 viewport. Its answers are `{case, icb, boxes}` in 1/64 px, every
+element with an `id` in document order (an element with no box is all zeros, as
+a browser reports it), or `{case, refused}` naming every refusal, because a
+partial layout is never offered as an answer. An answer laid out in another
+viewport is wrong. The gate prints the score and fails if any answer is wrong.
+A refused case is counted, not failed. At block layout the score is 23 of 42
+cases determined-correct, with none wrong. The 19 refused cases are the ones
+with text, which inline layout (step 3.3) answers.
+
+## 12. The layout context and block layout
+
+**The entry point** is the layout context (`context.h`). It is made over a
+styled tree (§10) with the registry its styles were computed with. It
+generates the box tree, lays it out in the initial containing block the
+caller's environment gives, and returns the result of that block. That
+result's fragment has an anonymous box and the viewport's size, and the root
+element's fragment is its one child. The context keeps the box tree and each
+box's last result between calls (below). A document mode is part of its
+options, because the quirks of the Quirks Mode Standard are layout's to apply.
+
+**Step 3 is built in slices**, and what a slice owns is refused by name until
+it lands. A refusal names the step that builds it:
+
+| Slice | Builds |
+| --- | --- |
+| 3.1 | this section: the entry point, block boxes, block layout, the result cache |
+| 3.2 | the rest of box generation: anonymous blocks, `display: contents`, `list-item` and `::marker`, `run-in`, `::before` and `::after` with content, counters; the principal writing mode, orthogonal flows and writing modes in block layout; quirks mode's block quirks |
+| 3.3 | inline layout through layout-inline, and everything that holds text; limited-quirks mode's line height quirk |
+| 3.4 | replaced elements |
+| 3.5 | intrinsic sizing: the measure operation and the intrinsic size keywords |
+| 3.6 | overflow and containment |
+| 3.7 | line clamping |
+| 3.8 | container queries |
+| 3.9 | the rest of step 3 |
+
+**Box generation.** An element makes a block box when its `display` is
+`block` or `flow-root` (the root's display is blockified, CSS Display 3 §2.7),
+and no box when it is `none`. Every other value is refused with the step that
+builds it: `inline`, `inline-block` and `ruby` (3.3); `contents`, `list-item`
+and `run-in` (3.2); flex and grid (6); tables (7); `math` (8). Also refused: a
+replaced element (3.4); a writing mode other than the containing block's, and
+a direction other than the root's (3.2); `::before` or `::after` with content
+(3.2); an intrinsic size keyword or function in a sizing property (3.5); a
+property the property ledger refuses (§9), except an inline one, which
+layout-inline decides when inline layout builds a paragraph. A text node that
+is all document white space (space, tab, line feed, carriage return) under
+`white-space-collapse: collapse` or `discard` makes nothing. Any other text is
+inline content (3.3). The walk is iterative and checks `max_depth` and
+`max_boxes`.
+
+The strict form fails on the first refusal (::GLAY_ERR_UNSUPPORTED, the
+feature in the error's `field`). The reporting form reports each one at every
+layout, and lays out as if the refused thing were absent. An element that
+cannot make its box makes none, and its subtree is not asked. A refused
+property is read as its initial value. Refused text is laid out as absent. A
+refused document mode is laid out as no-quirks mode. Its output is never a
+conforming layout when it reported anything.
+
+**The parent places, the child sizes its block axis.** A block box's parent
+solves the child's inline size and inline margins (CSS 2 §10.3.3, §10.4) and
+gives it, in the space, the border-box inline size as fixed, the containing
+block's inline size as available and as the percentage basis, and its own
+content block size as the block percentage basis when that is definite. The
+child computes its block size and reports its margins relative to itself, so a
+result does not depend on where it is placed and a cached one can be placed
+anywhere.
+
+- **Widths.** `auto` margins become 0 when the width is `auto`. With a width
+  and both margins `auto`, the two are equal. A remainder that does not halve
+  in the unit is split with the inline-start half truncated toward zero (§2's
+  rule 1), so the inline-end margin takes the odd 1/64 px. Both pinned browsers
+  do the same (the corpus's `box-margin-auto-odd-unit`). An over-constrained
+  box ignores its inline-end margin, which is the right margin under `ltr` and
+  the left under `rtl` (the containing block's direction). `min-width` and
+  `max-width` re-solve the equation with the clamped width, and when they
+  conflict, `min-width` wins. `box-sizing: border-box` subtracts the padding
+  and border from a specified size and never takes it below zero.
+- **Heights.** An `auto` height is the content's (§10.6.3), clamped by
+  `min-height` and `max-height` (§10.7). A percentage height of a containing
+  block whose height is not definite computes to `auto`, a `min-height`
+  percentage to 0 and a `max-height` percentage to `none` (§10.5, §10.7). A
+  definite height, clamped, is the basis of the children's percentages.
+  Negative margins never take a content height below zero.
+- **Borders.** A border whose style is `none` or `hidden` is 0 wide. Markup
+  keeps the computed width, and CSS Backgrounds 3 §4.3 zeroes only the used one.
+- **Margin collapsing** (§8.3.1) is carried by margin struts (§3), the largest
+  positive and the most negative of a set of adjoining margins. Each result
+  reports a block-start strut (the margins inside that collapse with its own
+  start margin), a block-end strut, and whether it collapses through. A box's
+  own margins are added by its parent, which is what keeps them relative. The
+  first child's margins collapse with the parent's when no border or padding
+  separates them. The last child's do when nothing separates them and the
+  parent's computed height is `auto`. A `min-height` or `max-height` that
+  changes the tentative `auto` height applies the rules again with itself as the
+  computed height (§10.7). That height is then not `auto`, so the last child's
+  margin stays inside. Both pinned browsers agree (the corpus's
+  `collapse-min-height-last-child`). A box with no border, padding or in-flow
+  content, a zero `min-height` and a zero or `auto` height collapses through.
+  It is placed where its top border edge would be with a bottom border, which
+  is after the margins before it and not the ones after it.
+- **Independent formatting contexts** are the root and `display: flow-root`.
+  Their margins do not collapse with their children's. The root's margins never
+  collapse: it is placed at its margins in the initial containing block, whose
+  size is the viewport and whose writing mode is the root's.
+- Clearance and floats are step 7's. Until then a space's exclusions and its
+  margin strut on entry are not read. A fragment's scrollable overflow is its
+  border box until overflow (3.6).
+
+The block mode's dependency report names what it read: the fixed inline size,
+both percentage bases exactly, and the flow. The initial containing block's
+reads the environment.
+
+**The result cache.** Each box keeps its last layout result. A request to lay
+out a box is answered from that result when its dependency report admits the
+new space (§4), and every result a mode computes is kept. The caller reports
+changes through `glay_context_changed()`, which checks every change before it
+applies any. A style change drops the cached results of the element and of its
+ancestors, and keeps the box in place when the element still makes a box of the
+same mode, with the same flow and the same `white-space-collapse`, because those
+are what its parent's and its children's box generation read. Otherwise, and
+on a text, child list, replaced content or size change, the box tree is
+generated again at the next layout. An environment change drops nothing: a
+cached result that read the environment is tested against the new one when it
+is next asked. `glay_context_stats()` counts the box trees generated, the
+layouts computed and the answers taken from the cache.
+
+The gate is the unit test that lays out generated edit sequences both
+incrementally and from scratch. It runs 40 seeded sequences of 12 random edits,
+which is 480 comparisons of the two fragment trees. The edits are a class
+changed (a style change, which sometimes changes the boxes generated), an
+element appended (a child list), a white-space text node's data, and the
+viewport's size. It requires that the cache answered at least as many layouts as
+were compared, so a cache that never hits cannot pass. Its control is an edit
+made without telling the context, which must produce a different result.
+

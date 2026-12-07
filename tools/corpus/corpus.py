@@ -19,7 +19,8 @@
 """Layout's corpus: its cases, the browsers' recordings of them, the rulings, and the score (design.md §11).
 
 Usage:
-  corpus.py check [--answers FILE]   validate the corpus, run the self-test, and score layout's answers if given
+  corpus.py check [--answers FILE]   validate the corpus, run the self-test, and score layout's answers if given;
+                                     fails if any answer is wrong (a refused case is counted, not failed)
   corpus.py score ANSWERS            score layout's answers only
   corpus.py selftest                 the self-test only
 
@@ -255,7 +256,7 @@ class Corpus:
                     else:
                         values[(cb[0], field)] = int(verdict)
                     self.ruled += 1
-            self.expected[name] = ([b[0] for b in c["boxes"]], values)
+            self.expected[name] = ([b[0] for b in c["boxes"]], values, c["icb"])
         for key in rulings:
             if key not in used:
                 case, ident, field = key
@@ -271,7 +272,7 @@ class Corpus:
         """{correct, wrong, refused, unanswered, undetermined}, each a sorted list of case names (and why)."""
         out = {"correct": [], "wrong": [], "refused": [], "unanswered": [], "undetermined": []}
         for name in sorted(self.cases):
-            ids, values = self.expected[name]
+            ids, values, icb = self.expected[name]
             answer = answers.get(name)
             if answer is None:
                 out["unanswered"].append(name)
@@ -280,6 +281,10 @@ class Corpus:
                 out["refused"].append("%s (%s)" % (name, answer["refused"]))
                 continue
             got = answer["boxes"]
+            if answer["icb"] != icb:
+                # Laid out in another viewport: whatever it measured answers another question.
+                out["wrong"].append("%s (laid out in a viewport of %s/64, not %s/64)" % (name, answer["icb"], icb))
+                continue
             if [b[0] for b in got] != ids:
                 out["wrong"].append("%s (measured %s, not %s)" % (name, [b[0] for b in got], ids))
                 continue
@@ -302,7 +307,7 @@ class Corpus:
 
 
 def read_answers(path):
-    """Layout's answers: a `#{"unit": 64}` header, then {case, boxes} or {case, refused} a line."""
+    """Layout's answers: a `#{"unit": 64}` header, then {case, icb, boxes} or {case, refused} a line."""
     with open(path, encoding="utf-8") as handle:
         lines = [line.rstrip("\n") for line in handle if line.strip()]
     if not lines or not lines[0].startswith("#") or json.loads(lines[0][1:]) != {"unit": LAYOUT_UNIT}:
@@ -316,10 +321,13 @@ def read_answers(path):
             raise CorpusError("%s: %s answered twice" % (where, name))
         if set(record) == {"case", "refused"} and isinstance(record["refused"], str) and record["refused"]:
             out[name] = record
-        elif set(record) == {"case", "boxes"}:
-            out[name] = {"boxes": _boxes("%s: %s" % (where, name), record["boxes"])}
+        elif set(record) == {"case", "icb", "boxes"}:
+            icb = record["icb"]
+            if not (isinstance(icb, list) and len(icb) == 2 and all(type(v) is int and v > 0 for v in icb)):
+                raise CorpusError("%s: %s: the viewport is not two positive integers" % (where, name))
+            out[name] = {"icb": icb, "boxes": _boxes("%s: %s" % (where, name), record["boxes"])}
         else:
-            raise CorpusError("%s: an answer is {case, boxes} or {case, refused}" % where)
+            raise CorpusError("%s: an answer is {case, icb, boxes} or {case, refused}" % where)
     return out
 
 
@@ -435,8 +443,8 @@ def _write_fixture(root, plant=None):
         handle.write("".join(r + "\n" for r in rulings))
 
 
-PERFECT = {"one": {"boxes": [["a", 640, 0, 19200, 1280], ["b", 0, 1280, 6400, 0]]},
-           "two": {"boxes": [["a", 0, 0, 6419, 1280], ["b", 0, 1280, 6400, 0]]}}
+PERFECT = {"one": {"icb": [81920, 51200], "boxes": [["a", 640, 0, 19200, 1280], ["b", 0, 1280, 6400, 0]]},
+           "two": {"icb": [81920, 51200], "boxes": [["a", 0, 0, 6419, 1280], ["b", 0, 1280, 6400, 0]]}}
 
 # Each planted defect of the corpus, and a word its refusal must contain.
 REFUSED = {
@@ -458,6 +466,9 @@ REFUSED = {
     "ruling-no-reason": "gives no reason",
     "ruling-firefox-fraction": "no whole 1/64 px",
 }
+
+
+SCORING_PLANTS = 9
 
 
 def selftest():
@@ -516,7 +527,10 @@ def selftest():
                 "a ruled value one unit off": (lambda a: a["two"]["boxes"][0].__setitem__(3, 6419 + 1), "wrong"),
                 "refused": (lambda a: a.__setitem__("two", {"refused": "no formatting context"}), "refused"),
                 "unanswered": (lambda a: a.pop("two"), "unanswered"),
+                "another viewport": (lambda a: a["one"].__setitem__("icb", [1000 * 64, 800 * 64]), "wrong"),
             }
+            if len(plants) != SCORING_PLANTS:
+                failures.append("the self-test plants %d scoring mistakes, not the %d it reports" % (len(plants), SCORING_PLANTS))
             for label, (change, kind) in plants.items():
                 scored = corpus.score(answers_with(change))
                 if len(scored["correct"]) != 1 or len(scored[kind]) != 1:
@@ -538,7 +552,7 @@ def main(argv):
                 print("corpus self-test: FAILED (%d)" % len(failures), file=sys.stderr)
                 return 1
             print("corpus self-test: %d planted defects and %d scoring mistakes caught, control accepted"
-                  % (len(REFUSED) + 2, 8))
+                  % (len(REFUSED) + 2, SCORING_PLANTS))
             if command == "selftest":
                 return 0
         corpus = load()
@@ -556,7 +570,11 @@ def main(argv):
             if answers_path is None:
                 report(corpus, corpus.score({}))
                 return 0
-            report(corpus, corpus.score(read_answers(answers_path)))
+            scored = corpus.score(read_answers(answers_path))
+            report(corpus, scored)
+            if scored["wrong"]:
+                print("corpus: FAILED: %d wrong answers" % len(scored["wrong"]), file=sys.stderr)
+                return 1
             return 0
         if len(argv) != 3:
             print("usage: corpus.py score ANSWERS", file=sys.stderr)

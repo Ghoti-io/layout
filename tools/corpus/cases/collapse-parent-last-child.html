@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>collapse-parent-last-child</title>
+<meta name="spec" content="css2 §8.3.1">
+<meta name="assert" content="The bottom margin of a last in-flow child adjoins its auto-height parent's bottom margin when nothing separates them, and the two collapse after the parent.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#p { margin-bottom: 10px; } #k { height: 20px; margin-bottom: 30px; } #n { height: 10px; }
+</style>
+<div id="p"><div id="k"></div></div><div id="n"></div>

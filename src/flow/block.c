@@ -1,0 +1,534 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * @file
+ *
+ * The block formatting context (design.md §12): a block container whose children are block-level boxes in
+ * normal flow, and the initial containing block that holds the root element's box.
+ *
+ * **The parent places; the child sizes its block axis.** A parent solves each child's inline size and inline
+ * margins (CSS 2 §10.3.3) and gives the child its border-box inline size as the space's fixed inline size. The
+ * child computes its block size (§10.6.3, §10.7) and lays out its own children. The parent then places it.
+ *
+ * **Margins collapse by struts, relative to the parent (§8.3.1).** A box reports the margins of its content
+ * that collapse through its block-start edge and through its block-end edge, and whether its own two margins
+ * collapse together. Its own margins are its parent's to add, so a box's result does not depend on the margins
+ * above it, and a sibling's margin change does not invalidate it. With no floats and no clearance (step 7), where
+ * a box's border box lands in its formatting context changes nothing inside it, so the space's BFC offset and
+ * margin strut are not read here; step 7 reads them, and reports that it does.
+ */
+
+#include <ghoti.io/layout/macros.h>
+
+#include <ghoti.io/layout/deps.h>
+#include <ghoti.io/layout/length.h>
+
+#include "flow_internal.h"
+
+#include <string.h>
+
+static GLAY_Result fail(GLAY_Error * error, GLAY_Result result, const char * message, const char * field) {
+  if (error) {
+    error->result = result;
+    error->message = message;
+    error->field = field;
+  }
+  return result;
+}
+
+static const GMARK_CSS_Computed_Style * style_of(const GLAY_Box * box) {
+  return (const GMARK_CSS_Computed_Style *)glay_box_style(box);
+}
+
+/* A block-axis sizing value against the containing block's block size (`basis` NULL: indefinite), as a
+   content-box size. `*definite` is false for `auto`, `none` (the max), a refused value (read as its initial
+   value), and a percentage of an indefinite block size, which CSS 2 §10.5 and §10.7 make `auto`, `0` (the min)
+   and `none` (the max): the caller supplies those. */
+static GLAY_Result block_axis(const GLAY_SizeValue * sv, const GLAY_Unit * basis, bool border_box, GLAY_Unit pb,
+    GLAY_Unit * out, bool * definite, bool * clamped, GLAY_Error * error) {
+  GLAY_LengthKind kind;
+  GLAY_Result r;
+  *definite = false;
+  if (sv->kind != GLAY_SV_LENGTH) {
+    return GLAY_OK;
+  }
+  r = glay_length_resolve(sv->value, basis, out, &kind, clamped, error);
+  if (r != GLAY_OK) {
+    return r;
+  }
+  if (kind == GLAY_LENGTH_NEEDS_BASIS) {
+    return GLAY_OK;
+  }
+  if (kind != GLAY_LENGTH_RESOLVED) {
+    return fail(error, GLAY_ERR_INTERNAL, "A block-axis sizing value is not a length", NULL);
+  }
+  if (border_box) {
+    *out = glay_unit_sub(*out, pb, clamped);
+  }
+  *out = glay_unit_max_of(*out, glay_unit_zero());
+  *definite = true;
+  return GLAY_OK;
+}
+
+static bool is_zero(GLAY_Unit u) {
+  return glay_unit_cmp(u, glay_unit_zero()) == 0;
+}
+
+static GLAY_MarginStrut strut_join(GLAY_MarginStrut a, const GLAY_MarginStrut * b) {
+  glay_margin_strut_append(&a, b->positive);
+  glay_margin_strut_append(&a, b->negative);
+  return a;
+}
+
+typedef struct BlockLocal {
+  const GLAY_Allocator * allocator; /* what the local was made with, for glay__block_release() */
+  GLAY_FragmentBuilder * builder;
+  GLAY_ConstraintSpace child_space; /* alive until the child's answer comes back */
+  const GLAY_Box * child;
+  GLAY_Unit child_inline_offset;
+  GLAY_Unit child_margin_start; /* the child's block-start and block-end margins, in this box's flow */
+  GLAY_Unit child_margin_end;
+  GMARK_CSS_Flow flow;
+  GLAY_Unit inline_size;  /* border box */
+  GLAY_Unit content_inline;
+  GLAY_Edges padding, border;
+  GLAY_Size content_block; /* the content-box block size when definite: the children's percentage basis */
+  bool height_auto;        /* `height` behaves as auto (§10.5: auto, or a percentage of an indefinite size) */
+  bool height_zero;        /* `height` is a length that is zero */
+  GLAY_Unit min_block, max_block;
+  bool has_max;
+  bool independent;
+  bool top_adjoins;    /* the block-start margin can collapse with the content's */
+  bool leading;        /* nothing that stops the collapsing has been placed, and the top adjoins */
+  bool placed;         /* a child that does not collapse through has been placed */
+  GLAY_MarginStrut strut;   /* the margins adjoining the next child */
+  GLAY_MarginStrut leading_strut;
+  GLAY_Unit pos;       /* the content block offset after the last placed child's border box */
+  bool clamped;
+} BlockLocal;
+
+static void block_free(const GLAY_Allocator * a, BlockLocal * l) {
+  if (l) {
+    glay_fragment_builder_discard(l->builder);
+    a->free_fn(a->ctx, l);
+  }
+}
+
+void glay__block_release(const GLAY_Mode * mode, void * local) {
+  (void)mode;
+  if (local) {
+    block_free(((BlockLocal *)local)->allocator, (BlockLocal *)local);
+  }
+}
+
+/* Solve the next child's inline axis and block margins, and ask for it. */
+static GLAY_Result ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
+  const GMARK_CSS_Computed_Style * cs = style_of(l->child);
+  GLAY_InlineUsed used;
+  GLAY_Margin is, ie, bs, be;
+  GLAY_Result r;
+  if (!cs) {
+    return fail(error, GLAY_ERR_INTERNAL, "A block-level box has no style", NULL);
+  }
+  if ((r = glay__block_inline_size(props, cs, &l->flow, l->content_inline, &used, &l->clamped, error)) != GLAY_OK ||
+      (r = glay__read_margins(props, cs, &l->flow, l->content_inline, &is, &ie, &bs, &be, &l->clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  /* §10.6.3: an `auto` block-axis margin of a block-level box in normal flow is zero. */
+  l->child_margin_start = bs.value;
+  l->child_margin_end = be.value;
+  l->child_inline_offset = glay_unit_add(glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped),
+      used.margin_start, &l->clamped);
+  glay__child_space(&l->flow, l->content_inline, &l->content_block, used.border_box, glay_step_space(step)->environment,
+      &l->child_space);
+  glay_step_layout(step, l->child, &l->child_space);
+  return GLAY_OK;
+}
+
+/* Place the child whose answer this is (§8.3.1). */
+static GLAY_Result place(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Error * error) {
+  const GLAY_Fragment * f = glay_layout_result_fragment(res);
+  const GLAY_LayoutOutputs * o = glay_layout_result_outputs(res);
+  GLAY_Unit content_start = glay_unit_add(l->border.block_start, l->padding.block_start, &l->clamped);
+  GLAY_MarginStrut before = l->strut;
+  GLAY_LogicalOffset at;
+  glay_margin_strut_append(&before, l->child_margin_start);
+  before = strut_join(before, &o->start_margin_strut);
+  if (l->leading) {
+    /* The margins so far collapse with this box's own block-start margin: they are outside it, and the
+       child's border box starts at this box's (§8.3.1: "the top border edge of the box is defined to be the
+       same as the parent's"). */
+    at.block_offset = content_start;
+  }
+  else {
+    at.block_offset = glay_unit_add(glay_unit_add(content_start, l->pos, &l->clamped), glay_margin_strut_sum(&before),
+        &l->clamped);
+  }
+  at.inline_offset = l->child_inline_offset;
+  if (o->collapsed_through) {
+    /* The child's own margins collapse together, and with everything adjoining them: it is placed as if it
+       had a bottom border, and the strut carries on past it (§8.3.1). */
+    l->strut = before;
+    glay_margin_strut_append(&l->strut, l->child_margin_end);
+  }
+  else {
+    GLAY_Unit start = glay_unit_sub(at.block_offset, content_start, &l->clamped);
+    if (l->leading) {
+      l->leading_strut = before;
+      l->leading = false;
+    }
+    l->placed = true;
+    l->pos = glay_unit_add(start, glay_fragment_size_in(f, &l->flow).block_size, &l->clamped);
+    l->strut = o->end_margin_strut;
+    glay_margin_strut_append(&l->strut, l->child_margin_end);
+  }
+  return glay_fragment_builder_add_child(l->builder, (GLAY_Fragment *)glay__mutable(f), at, error);
+}
+
+static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
+  const GLAY_FlowProps * props = data->props;
+  const GLAY_Box * box = glay_step_box(step);
+  const GLAY_ConstraintSpace * space = glay_step_space(step);
+  const GMARK_CSS_Computed_Style * style = style_of(box);
+  GLAY_SizeValue size, min, max;
+  GLAY_Unit pb_block, v;
+  bool definite, bb;
+  const GLAY_Unit * basis;
+  GLAY_Result r;
+  if (!style) {
+    return fail(error, GLAY_ERR_INTERNAL, "A block box has no style", NULL);
+  }
+  if (space->fixed_inline.kind != GLAY_SIZE_DEFINITE || space->percent_inline.kind != GLAY_SIZE_DEFINITE) {
+    return fail(error, GLAY_ERR_INTERNAL, "A block box was laid out without its used inline size", "fixed_inline");
+  }
+  l->flow = gmark_css_computed_flow(style);
+  l->independent = data->independent;
+  l->inline_size = space->fixed_inline.value;
+  if ((r = glay__read_padding_border(props, style, &l->flow, space->percent_inline.value, &l->padding, &l->border,
+           &l->clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  l->content_inline = glay_unit_max_of(
+      glay_unit_sub(glay_unit_sub(glay_unit_sub(glay_unit_sub(l->inline_size, l->padding.inline_start, &l->clamped),
+                                                  l->padding.inline_end, &l->clamped),
+                                     l->border.inline_start, &l->clamped),
+          l->border.inline_end, &l->clamped),
+      glay_unit_zero());
+  pb_block = glay_unit_add(glay_unit_add(l->padding.block_start, l->padding.block_end, &l->clamped),
+      glay_unit_add(l->border.block_start, l->border.block_end, &l->clamped), &l->clamped);
+  bb = glay__border_box(props, style);
+  basis = space->percent_block.kind == GLAY_SIZE_DEFINITE ? &space->percent_block.value : NULL;
+  if ((r = glay__read_size(style, glay__axis_property(props, &l->flow, false, 0), &size, error)) != GLAY_OK ||
+      (r = glay__read_size(style, glay__axis_property(props, &l->flow, false, 1), &min, error)) != GLAY_OK ||
+      (r = glay__read_size(style, glay__axis_property(props, &l->flow, false, 2), &max, error)) != GLAY_OK) {
+    return r;
+  }
+  /* §10.7: a min of a percentage of an indefinite size is 0, a max `none`. */
+  l->min_block = glay_unit_zero();
+  if ((r = block_axis(&min, basis, bb, pb_block, &v, &definite, &l->clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  if (definite) {
+    l->min_block = v;
+  }
+  if ((r = block_axis(&max, basis, bb, pb_block, &l->max_block, &l->has_max, &l->clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  if ((r = block_axis(&size, basis, bb, pb_block, &v, &definite, &l->clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  l->height_auto = !definite;
+  l->height_zero = false;
+  l->content_block.kind = GLAY_SIZE_INDEFINITE;
+  l->content_block.value = glay_unit_zero();
+  if (definite) {
+    /* A definite height clamped by the min and max stays definite (CSS Sizing 3, 5.1), and is what a child's
+       percentage resolves against. */
+    GLAY_Unit used = v;
+    l->height_zero = is_zero(v);
+    if (l->has_max) {
+      used = glay_unit_min_of(used, l->max_block);
+    }
+    used = glay_unit_max_of(used, l->min_block);
+    l->content_block.kind = GLAY_SIZE_DEFINITE;
+    l->content_block.value = used;
+  }
+  l->top_adjoins = !l->independent && is_zero(l->border.block_start) && is_zero(l->padding.block_start);
+  l->leading = l->top_adjoins;
+  if ((r = glay_fragment_builder_create(glay_step_allocator(step), box, &l->flow, &l->builder, error)) != GLAY_OK) {
+    return r;
+  }
+  return GLAY_OK;
+}
+
+static GLAY_Result finish(GLAY_ModeStep * step, BlockLocal * l, GLAY_LayoutResult ** out, GLAY_Error * error) {
+  const GLAY_ConstraintSpace * space = glay_step_space(step);
+  GLAY_LayoutOutputs outputs;
+  GLAY_Dependencies deps;
+  GLAY_Unit content, block_size;
+  GLAY_LogicalSize size;
+  GLAY_Fragment * frag = NULL;
+  bool end_adjoins;
+  GLAY_Result r;
+  memset(&outputs, 0, sizeof outputs);
+  /* §8.3.1: "top and bottom margins of a box that does not establish a new block formatting context and
+     that has zero computed 'min-height', zero or 'auto' computed 'height', and no in-flow children" adjoin;
+     children whose own margins collapse through count as none. */
+  end_adjoins = !l->independent && is_zero(l->border.block_end) && is_zero(l->padding.block_end);
+  if (!l->placed && l->top_adjoins && end_adjoins && (l->height_auto || l->height_zero) && is_zero(l->min_block)) {
+    outputs.collapsed_through = true;
+    outputs.start_margin_strut = l->strut;
+    content = glay_unit_zero();
+  }
+  else if (l->leading) {
+    /* The top adjoins and nothing stopped it, but the box does not collapse through: every margin inside
+       collapses with its block-start margin. */
+    outputs.start_margin_strut = l->strut;
+    content = glay_unit_zero();
+  }
+  else {
+    outputs.start_margin_strut = l->leading_strut;
+    /* §8.3.1: the last child's block-end margin adjoins this box's "if the parent has 'auto' computed
+       height"; otherwise §10.6.3 counts it into the content. Under §10.7 a min-height or max-height that
+       changes the tentative auto height applies the rules again with that value as the computed height,
+       which is then not 'auto': the margin stays inside, and the height is that value whatever it holds.
+       Both pinned browsers agree (the corpus's collapse-min-height-last-child). */
+    if (end_adjoins && l->height_auto) {
+      GLAY_Unit tentative = glay_unit_max_of(l->pos, glay_unit_zero());
+      GLAY_Unit clamped = l->has_max ? glay_unit_min_of(tentative, l->max_block) : tentative;
+      clamped = glay_unit_max_of(clamped, l->min_block);
+      if (glay_unit_cmp(clamped, tentative) == 0) {
+        outputs.end_margin_strut = l->strut;
+      }
+      content = l->pos;
+    }
+    else {
+      content = glay_unit_add(l->pos, glay_margin_strut_sum(&l->strut), &l->clamped);
+    }
+  }
+  /* A content block size is never negative, whatever negative margins pulled it to. */
+  content = glay_unit_max_of(content, glay_unit_zero());
+  if (l->content_block.kind == GLAY_SIZE_DEFINITE) {
+    block_size = l->content_block.value;
+  }
+  else {
+    block_size = content;
+    if (l->has_max) {
+      block_size = glay_unit_min_of(block_size, l->max_block);
+    }
+    block_size = glay_unit_max_of(block_size, l->min_block);
+  }
+  block_size = glay_unit_add(block_size,
+      glay_unit_add(glay_unit_add(l->padding.block_start, l->padding.block_end, &l->clamped),
+          glay_unit_add(l->border.block_start, l->border.block_end, &l->clamped), &l->clamped),
+      &l->clamped);
+  size.inline_size = l->inline_size;
+  size.block_size = block_size;
+  if ((r = glay_fragment_builder_set_size(l->builder, size, error)) != GLAY_OK) {
+    return r;
+  }
+  glay_fragment_builder_set_clamped(l->builder, l->clamped);
+  r = glay_fragment_builder_finish(l->builder, &frag, error);
+  l->builder = NULL;
+  if (r != GLAY_OK) {
+    return r;
+  }
+  /* What this answer read: its used inline size, the two percentage bases, and the flow (design.md §4). */
+  glay_deps_init(&deps);
+  glay_deps_exact(&deps, GLAY_FIELD_FIXED_INLINE, space->fixed_inline.value);
+  glay_deps_exact(&deps, GLAY_FIELD_PERCENT_INLINE, space->percent_inline.value);
+  glay_deps_exact(&deps, GLAY_FIELD_PERCENT_BLOCK, space->percent_block.value);
+  glay_deps_exact(&deps, GLAY_FIELD_FLOW, glay_unit_zero());
+  r = glay_layout_result_create(glay_step_allocator(step), frag, &outputs, &deps, space, out, error);
+  glay_fragment_unref(frag);
+  return r;
+}
+
+GLAY_Result glay__block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error) {
+  const GLAY_BlockModeData * data = (const GLAY_BlockModeData *)mode->ctx;
+  const GLAY_Allocator * a = glay_step_allocator(step);
+  void ** local = glay_step_local(step);
+  uint32_t * state = glay_step_state(step);
+  BlockLocal * l = (BlockLocal *)*local;
+  GLAY_Result r;
+  if (glay_step_op(step) == GLAY_OP_MEASURE) {
+    return fail(error, GLAY_ERR_UNSUPPORTED, "Intrinsic sizing is built in step 3.5", "intrinsic sizing");
+  }
+  if (glay_step_op(step) == GLAY_OP_RESUME) {
+    return fail(error, GLAY_ERR_UNSUPPORTED, "Fragmentation is built in step 7", "fragmentation");
+  }
+  if (*state == 0) {
+    l = (BlockLocal *)a->calloc_fn(a->ctx, 1, sizeof *l);
+    if (!l) {
+      return fail(error, GLAY_ERR_OOM, "Out of memory starting a block box", NULL);
+    }
+    l->allocator = a;
+    *local = l;
+    if ((r = begin(data, step, l, error)) != GLAY_OK) {
+      return r;
+    }
+    l->child = glay_box_first_child(glay_step_box(step));
+  }
+  else {
+    const GLAY_LayoutResult * res = glay_step_child_layout(step);
+    if (!res) {
+      return fail(error, GLAY_ERR_INTERNAL, "A block box's child answered with no layout", NULL);
+    }
+    if ((r = place(l, res, error)) != GLAY_OK) {
+      return r;
+    }
+    l->child = glay_box_next_sibling(l->child);
+  }
+  if (l->child) {
+    *state = 1;
+    return ask_child(data->props, step, l, error);
+  }
+  {
+    GLAY_LayoutResult * out = NULL;
+    r = finish(step, l, &out, error);
+    block_free(a, l);
+    *local = NULL;
+    if (r != GLAY_OK) {
+      return r;
+    }
+    glay_step_answer_layout(step, out);
+  }
+  return GLAY_OK;
+}
+
+/* ---- the initial containing block ---- */
+
+typedef struct ViewportLocal {
+  const GLAY_Allocator * allocator;
+  GLAY_FragmentBuilder * builder;
+  GLAY_ConstraintSpace child_space;
+  GLAY_LogicalOffset root_at;
+  GMARK_CSS_Flow flow;
+  bool clamped;
+} ViewportLocal;
+
+void glay__viewport_release(const GLAY_Mode * mode, void * local) {
+  ViewportLocal * l = (ViewportLocal *)local;
+  (void)mode;
+  if (l) {
+    glay_fragment_builder_discard(l->builder);
+    l->allocator->free_fn(l->allocator->ctx, l);
+  }
+}
+
+GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error) {
+  const GLAY_FlowProps * props = (const GLAY_FlowProps *)mode->ctx;
+  const GLAY_Allocator * a = glay_step_allocator(step);
+  const GLAY_ConstraintSpace * space = glay_step_space(step);
+  const GLAY_Box * box = glay_step_box(step);
+  void ** local = glay_step_local(step);
+  uint32_t * state = glay_step_state(step);
+  ViewportLocal * l = (ViewportLocal *)*local;
+  const GLAY_Environment * env = space->environment;
+  GLAY_LogicalSize icb;
+  GLAY_Result r;
+  if (glay_step_op(step) != GLAY_OP_LAYOUT) {
+    return fail(error, GLAY_ERR_UNSUPPORTED, "The initial containing block is only laid out", "initial containing block");
+  }
+  if (!env) {
+    return fail(error, GLAY_ERR_INVALID, "The initial containing block needs the environment's viewport", "environment");
+  }
+  /* CSS 2 §10.1: the initial containing block has the dimensions of the viewport, in the root's writing mode. */
+  if (gmark_css_flow_axis(&space->flow, true) == GMARK_CSS_AXIS_HORIZONTAL) {
+    icb.inline_size = env->viewport_width;
+    icb.block_size = env->viewport_height;
+  }
+  else {
+    icb.inline_size = env->viewport_height;
+    icb.block_size = env->viewport_width;
+  }
+  if (*state == 0) {
+    const GLAY_Box * root = glay_box_first_child(box);
+    l = (ViewportLocal *)a->calloc_fn(a->ctx, 1, sizeof *l);
+    if (!l) {
+      return fail(error, GLAY_ERR_OOM, "Out of memory starting the initial containing block", NULL);
+    }
+    l->allocator = a;
+    *local = l;
+    l->flow = space->flow;
+    if ((r = glay_fragment_builder_create(a, box, &l->flow, &l->builder, error)) != GLAY_OK) {
+      return r;
+    }
+    if (root) {
+      const GMARK_CSS_Computed_Style * rs = style_of(root);
+      GLAY_InlineUsed used;
+      GLAY_Margin is, ie, bs, be;
+      GLAY_Size block;
+      if (!rs) {
+        return fail(error, GLAY_ERR_INTERNAL, "The root box has no style", NULL);
+      }
+      if ((r = glay__block_inline_size(props, rs, &l->flow, icb.inline_size, &used, &l->clamped, error)) != GLAY_OK ||
+          (r = glay__read_margins(props, rs, &l->flow, icb.inline_size, &is, &ie, &bs, &be, &l->clamped, error)) != GLAY_OK) {
+        return r;
+      }
+      /* "Margins of the root element's box do not collapse" (§8.3.1): it is placed at its margins. */
+      l->root_at.inline_offset = used.margin_start;
+      l->root_at.block_offset = bs.value;
+      block.kind = GLAY_SIZE_DEFINITE;
+      block.value = icb.block_size;
+      glay__child_space(&l->flow, icb.inline_size, &block, used.border_box, env, &l->child_space);
+      *state = 1;
+      glay_step_layout(step, root, &l->child_space);
+      return GLAY_OK;
+    }
+  }
+  else {
+    const GLAY_LayoutResult * res = glay_step_child_layout(step);
+    if (!res) {
+      return fail(error, GLAY_ERR_INTERNAL, "The root box answered with no layout", NULL);
+    }
+    if ((r = glay_fragment_builder_add_child(l->builder, (GLAY_Fragment *)glay__mutable(glay_layout_result_fragment(res)),
+             l->root_at, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  {
+    GLAY_Fragment * frag = NULL;
+    GLAY_LayoutResult * out = NULL;
+    GLAY_Dependencies deps;
+    if ((r = glay_fragment_builder_set_size(l->builder, icb, error)) != GLAY_OK) {
+      return r;
+    }
+    glay_fragment_builder_set_clamped(l->builder, l->clamped);
+    r = glay_fragment_builder_finish(l->builder, &frag, error);
+    l->builder = NULL;
+    a->free_fn(a->ctx, l);
+    *local = NULL;
+    if (r != GLAY_OK) {
+      return r;
+    }
+    glay_deps_init(&deps);
+    glay_deps_exact(&deps, GLAY_FIELD_ENVIRONMENT, glay_unit_zero());
+    glay_deps_exact(&deps, GLAY_FIELD_FLOW, glay_unit_zero());
+    r = glay_layout_result_create(a, frag, NULL, &deps, space, &out, error);
+    glay_fragment_unref(frag);
+    if (r != GLAY_OK) {
+      return r;
+    }
+    glay_step_answer_layout(step, out);
+  }
+  return GLAY_OK;
+}

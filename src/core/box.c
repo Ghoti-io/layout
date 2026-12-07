@@ -29,6 +29,8 @@
 
 #include <ghoti.io/layout/box.h>
 
+#include "box_internal.h"
+
 #include <stdint.h>
 #include <string.h>
 
@@ -47,6 +49,7 @@ struct GLAY_Box {
   const void * style;
   uint64_t style_version;
   uint64_t content_version;
+  GLAY_LayoutResult * cached; /* the box's last layout result, when the tree caches (box_internal.h) */
 };
 
 typedef struct Chunk {
@@ -61,6 +64,8 @@ struct GLAY_BoxTree {
   size_t count;
   GLAY_Box * root;
   Chunk * chunks; /* newest first */
+  bool caching;
+  GLAY_BoxCounts counts;
 };
 
 static void fail(GLAY_Error * error, GLAY_Result result, const char * message, const char * field) {
@@ -106,6 +111,9 @@ void glay_box_tree_destroy(GLAY_BoxTree * tree) {
   c = tree->chunks;
   while (c) {
     Chunk * next = c->next;
+    for (size_t i = 0; i < c->used; i++) {
+      glay_layout_result_unref(c->boxes[i].cached);
+    }
     tree->allocator->free_fn(tree->allocator->ctx, c);
     c = next;
   }
@@ -224,4 +232,44 @@ uint64_t glay_box_style_version(const GLAY_Box * box) {
 
 uint64_t glay_box_content_version(const GLAY_Box * box) {
   return box->content_version;
+}
+
+/* ---- the result cache (box_internal.h) ---- */
+
+void glay__box_tree_set_caching(GLAY_BoxTree * tree, bool caching) {
+  tree->caching = caching;
+}
+
+GLAY_LayoutResult * glay__box_cached(const GLAY_Box * box) {
+  return box->tree->caching ? box->cached : NULL;
+}
+
+void glay__box_cache_store(const GLAY_Box * box, GLAY_LayoutResult * result) {
+  GLAY_Box * b = (GLAY_Box *)(uintptr_t)box; /* the cache is the tree's, not the mode's view of the box */
+  if (!b->tree->caching) {
+    return;
+  }
+  glay_layout_result_ref(result);
+  glay_layout_result_unref(b->cached);
+  b->cached = result;
+}
+
+void glay__box_cache_drop_up(GLAY_Box * box) {
+  for (GLAY_Box * b = box; b; b = b->parent) {
+    glay_layout_result_unref(b->cached);
+    b->cached = NULL;
+  }
+}
+
+void glay__box_set_style(GLAY_Box * box, const void * style, uint64_t style_version) {
+  box->style = style;
+  box->style_version = style_version;
+}
+
+GLAY_BoxCounts * glay__box_tree_counts(const GLAY_BoxTree * tree) {
+  return &((GLAY_BoxTree *)(uintptr_t)tree)->counts;
+}
+
+GLAY_BoxTree * glay__box_tree(const GLAY_Box * box) {
+  return box->tree;
 }

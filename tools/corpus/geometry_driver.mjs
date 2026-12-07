@@ -23,7 +23,7 @@
 //
 // It serves CASES_DIR at /cases/ and exactly two files of FONTS_DIR at /fonts/ (ahem.css and Ahem.ttf, whose hashes
 // record.py has checked), and nothing else, on a loopback port. For each case it loads /cases/<name>.html in a viewport
-// of 1280x800 at device pixel ratio 1, waits for the document's fonts, and reads the border box of every element with
+// of 1280x800 at device pixel ratio 1, loads the document's fonts and waits for them, and reads the border box of every element with
 // an `id`, in document order, with getBoundingClientRect().
 //
 // Each value is written as an integer in the engine's own unit (1/64 px for Chromium, 1/60 px for Firefox): the
@@ -261,10 +261,14 @@ class Session {
   }
 }
 
-// Runs in the page. Layout is forced, then the fonts are waited for; every face the document has must then be
-// loaded (each case uses Ahem, and a face that is not loaded means the recording is of a fallback font).
+// Runs in the page. Layout is forced, every face the document declares is loaded (a face loads only when text uses
+// it, and a case with no text uses none), and the fonts are waited for; every face must then be loaded (each case
+// is laid out in Ahem, and a face that is not loaded means the recording is of a fallback font).
 const MEASURE = `async function () {
   void document.documentElement.offsetWidth;
+  const loads = [];
+  document.fonts.forEach(function (f) { loads.push(f.load().catch(function () { return null; })); });
+  await Promise.all(loads);
   await document.fonts.ready;
   void document.documentElement.offsetWidth;
   const faces = [];

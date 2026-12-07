@@ -11,7 +11,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 161 |
 | none | 153 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 0 |
+| implemented | 50 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 249 |
 | of those, painting unscheduled (`?`, needs a ruling) | 31 |
@@ -152,7 +152,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `baseline-shift` | css-inline | layout | 3 | - | refused | yes | the baseline model (layout-inline leaves it to the caller) |
 | `baseline-source` | css-inline | layout | 3,6 | - | refused |  |  |
 | `block-ellipsis` | css-overflow-4 | layout | 3 | - | refused |  | line clamping |
-| `block-size` | css-sizing | layout | 3 | - | refused | yes |  |
+| `block-size` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `block-step` | css-rhythm | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `block-step-align` | css-rhythm | layout | 7 | - | refused |  | vertical rhythm (block-step-*, line-height-step); no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
 | `block-step-insert` | css-rhythm | layout | 7 | - | refused |  | vertical rhythm (block-step-*, line-height-step); no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
@@ -169,14 +169,14 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `border-block-end-clip` | css-borders | paint | - | 5 |  | yes |  |
 | `border-block-end-color` | css-borders | paint | - | 5 |  | yes |  |
 | `border-block-end-radius` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `border-block-end-style` | css-borders | layout | 3,7 | 5 | refused |  | a style of none or hidden makes the width zero, which markup computes; table border conflicts read it (7); drawing it is layout-paint's |
-| `border-block-end-width` | css-borders | layout | 3 | - | refused | yes |  |
+| `border-block-end-style` | css-borders | layout | 3,7 | 5 | implemented (not-a-length, not-a-length) |  | a style of none or hidden makes the used width zero, which layout applies (markup keeps the computed width, CSS Backgrounds 3, 4.3); table border conflicts read it (7); drawing it is layout-paint's |
+| `border-block-end-width` | css-borders | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `border-block-start` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `border-block-start-clip` | css-borders | paint | - | 5 |  | yes |  |
 | `border-block-start-color` | css-borders | paint | - | 5 |  | yes |  |
 | `border-block-start-radius` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `border-block-start-style` | css-borders | layout | 3,7 | 5 | refused |  | a style of none or hidden makes the width zero, which markup computes; table border conflicts read it (7); drawing it is layout-paint's |
-| `border-block-start-width` | css-borders | layout | 3 | - | refused | yes |  |
+| `border-block-start-style` | css-borders | layout | 3,7 | 5 | implemented (not-a-length, not-a-length) |  | a style of none or hidden makes the used width zero, which layout applies (markup keeps the computed width, CSS Backgrounds 3, 4.3); table border conflicts read it (7); drawing it is layout-paint's |
+| `border-block-start-width` | css-borders | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `border-block-style` | css-borders | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `border-block-width` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `border-bottom` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
@@ -185,8 +185,8 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `border-bottom-left-radius` | css-borders | layout | 7 | 5 | refused | yes | shape-outside's margin-box follows the radius (7); clipping and drawing are layout-paint's |
 | `border-bottom-radius` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `border-bottom-right-radius` | css-borders | layout | 7 | 5 | refused | yes | shape-outside's margin-box follows the radius (7); clipping and drawing are layout-paint's |
-| `border-bottom-style` | css-borders | layout | 3,7 | 5 | refused |  | a style of none or hidden makes the width zero, which markup computes; table border conflicts read it (7); drawing it is layout-paint's |
-| `border-bottom-width` | css-borders | layout | 3 | - | refused | yes |  |
+| `border-bottom-style` | css-borders | layout | 3,7 | 5 | implemented (not-a-length, not-a-length) |  | a style of none or hidden makes the used width zero, which layout applies (markup keeps the computed width, CSS Backgrounds 3, 4.3); table border conflicts read it (7); drawing it is layout-paint's |
+| `border-bottom-width` | css-borders | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `border-boundary` | css-round-display | layout | 7 | - | refused |  | border-boundary on round displays; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
 | `border-clip` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `border-collapse` | css-tables | layout | 7 | 7 | refused |  | collapsed borders are resolved by layout and drawn by layout-paint |
@@ -206,30 +206,30 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `border-inline-end-clip` | css-borders | paint | - | 5 |  | yes |  |
 | `border-inline-end-color` | css-borders | paint | - | 5 |  | yes |  |
 | `border-inline-end-radius` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `border-inline-end-style` | css-borders | layout | 3,7 | 5 | refused |  | a style of none or hidden makes the width zero, which markup computes; table border conflicts read it (7); drawing it is layout-paint's |
-| `border-inline-end-width` | css-borders | layout | 3 | - | refused | yes |  |
+| `border-inline-end-style` | css-borders | layout | 3,7 | 5 | implemented (not-a-length, not-a-length) |  | a style of none or hidden makes the used width zero, which layout applies (markup keeps the computed width, CSS Backgrounds 3, 4.3); table border conflicts read it (7); drawing it is layout-paint's |
+| `border-inline-end-width` | css-borders | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `border-inline-start` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `border-inline-start-clip` | css-borders | paint | - | 5 |  | yes |  |
 | `border-inline-start-color` | css-borders | paint | - | 5 |  | yes |  |
 | `border-inline-start-radius` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `border-inline-start-style` | css-borders | layout | 3,7 | 5 | refused |  | a style of none or hidden makes the width zero, which markup computes; table border conflicts read it (7); drawing it is layout-paint's |
-| `border-inline-start-width` | css-borders | layout | 3 | - | refused | yes |  |
+| `border-inline-start-style` | css-borders | layout | 3,7 | 5 | implemented (not-a-length, not-a-length) |  | a style of none or hidden makes the used width zero, which layout applies (markup keeps the computed width, CSS Backgrounds 3, 4.3); table border conflicts read it (7); drawing it is layout-paint's |
+| `border-inline-start-width` | css-borders | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `border-inline-style` | css-borders | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `border-inline-width` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `border-left` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `border-left-clip` | css-borders | paint | - | 5 |  | yes |  |
 | `border-left-color` | css-borders | paint | - | 5 |  | yes |  |
 | `border-left-radius` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `border-left-style` | css-borders | layout | 3,7 | 5 | refused |  | a style of none or hidden makes the width zero, which markup computes; table border conflicts read it (7); drawing it is layout-paint's |
-| `border-left-width` | css-borders | layout | 3 | - | refused | yes |  |
+| `border-left-style` | css-borders | layout | 3,7 | 5 | implemented (not-a-length, not-a-length) |  | a style of none or hidden makes the used width zero, which layout applies (markup keeps the computed width, CSS Backgrounds 3, 4.3); table border conflicts read it (7); drawing it is layout-paint's |
+| `border-left-width` | css-borders | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `border-limit` | css-borders | paint | - | 5 |  | yes |  |
 | `border-radius` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `border-right` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `border-right-clip` | css-borders | paint | - | 5 |  | yes |  |
 | `border-right-color` | css-borders | paint | - | 5 |  | yes |  |
 | `border-right-radius` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `border-right-style` | css-borders | layout | 3,7 | 5 | refused |  | a style of none or hidden makes the width zero, which markup computes; table border conflicts read it (7); drawing it is layout-paint's |
-| `border-right-width` | css-borders | layout | 3 | - | refused | yes |  |
+| `border-right-style` | css-borders | layout | 3,7 | 5 | implemented (not-a-length, not-a-length) |  | a style of none or hidden makes the used width zero, which layout applies (markup keeps the computed width, CSS Backgrounds 3, 4.3); table border conflicts read it (7); drawing it is layout-paint's |
+| `border-right-width` | css-borders | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `border-shape` | css-borders | paint | - | 5b |  | yes | a border drawn along a shape |
 | `border-spacing` | css-tables | layout | 7 | - | refused | yes |  |
 | `border-start-end-radius` | css-borders | layout | 7 | 5 | refused | yes | shape-outside's margin-box follows the radius (7); clipping and drawing are layout-paint's |
@@ -241,8 +241,8 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `border-top-left-radius` | css-borders | layout | 7 | 5 | refused | yes | shape-outside's margin-box follows the radius (7); clipping and drawing are layout-paint's |
 | `border-top-radius` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `border-top-right-radius` | css-borders | layout | 7 | 5 | refused | yes | shape-outside's margin-box follows the radius (7); clipping and drawing are layout-paint's |
-| `border-top-style` | css-borders | layout | 3,7 | 5 | refused |  | a style of none or hidden makes the width zero, which markup computes; table border conflicts read it (7); drawing it is layout-paint's |
-| `border-top-width` | css-borders | layout | 3 | - | refused | yes |  |
+| `border-top-style` | css-borders | layout | 3,7 | 5 | implemented (not-a-length, not-a-length) |  | a style of none or hidden makes the used width zero, which layout applies (markup keeps the computed width, CSS Backgrounds 3, 4.3); table border conflicts read it (7); drawing it is layout-paint's |
+| `border-top-width` | css-borders | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `border-width` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `bottom` | css-position | layout | 4 | - | refused | yes |  |
 | `box-decoration-break` | css-break | layout | 3,7 | 5 | refused |  | clone on inline boxes broken across lines (3, through layout-inline) and on fragments (7) |
@@ -252,7 +252,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `box-shadow-offset` | css-borders | paint | - | 5b |  | yes | shadows are effects |
 | `box-shadow-position` | css-borders | paint | - | 5b |  |  | shadows are effects |
 | `box-shadow-spread` | css-borders | paint | - | 5b |  | yes | shadows are effects |
-| `box-sizing` | css-sizing | layout | 3 | - | refused |  |  |
+| `box-sizing` | css-sizing | layout | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `box-snap` | css-line-grid | layout | 7 | - | refused |  | line grids; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
 | `break-after` | css-break | layout | 7 | - | refused |  |  |
 | `break-before` | css-break | layout | 7 | - | refused |  |  |
@@ -351,8 +351,8 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `cx` | SVG | none | - | - |  | yes | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |
 | `cy` | SVG | none | - | - |  | yes | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |
 | `d` | SVG | none | - | - |  |  | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |
-| `direction` | css-writing-modes | layout | 3 | - | refused |  |  |
-| `display` | css-display | layout | 3,6,7 | - | refused |  |  |
+| `direction` | css-writing-modes | layout | 3 | - | implemented (not-a-length, not-a-length) |  |  |
+| `display` | css-display | layout | 3,6,7 | - | implemented (not-a-length, not-a-length) |  |  |
 | `dominant-baseline` | css-inline | layout | 3 | - | refused |  | the baseline model (layout-inline leaves it to the caller) |
 | `dynamic-range-limit` | css-color-hdr | paint | - | 5b |  | yes |  |
 | `empty-cells` | css-tables | paint | - | 7 |  |  |  |
@@ -440,7 +440,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `grid-template-columns` | css-grid | layout | 6 | - | refused | yes |  |
 | `grid-template-rows` | css-grid | layout | 6 | - | refused | yes |  |
 | `hanging-punctuation` | css-text-4 | inline | 1b | - | refused |  |  |
-| `height` | css-sizing | layout | 3 | - | refused | yes |  |
+| `height` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `hyphenate-character` | css-text-4 | inline | 3 | - | refused |  |  |
 | `hyphenate-limit-chars` | css-text-4 | inline | 3 | - | refused |  |  |
 | `hyphenate-limit-last` | css-text-4 | inline | 3 | - | refused |  |  |
@@ -454,7 +454,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `initial-letter` | css-inline | layout | 3 | - | refused |  | an initial letter is an exclusion that layout composes from ordinary paragraphs |
 | `initial-letter-align` | css-inline | inline | 1b | - | refused |  |  |
 | `initial-letter-wrap` | css-inline | inline | 1b | - | refused | yes |  |
-| `inline-size` | css-sizing | layout | 3 | - | refused | yes |  |
+| `inline-size` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `inline-sizing` | css-inline | inline | 1b | - | refused |  | stretch of an inline-level box in its line; layout-inline's list (Corey, 2026-12-05) |
 | `input-security` | css-forms | none | - | - |  |  | form controls are the caller's replaced content, which the caller measures |
 | `inset` | css-position | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
@@ -491,16 +491,16 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `list-style-type` | css-lists | layout | 3 | - | refused | yes | list markers and counters |
 | `margin` | css-box | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `margin-block` | css-logical | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `margin-block-end` | css-logical | layout | 3 | - | refused | yes |  |
-| `margin-block-start` | css-logical | layout | 3 | - | refused | yes |  |
-| `margin-bottom` | css-box | layout | 3 | - | refused | yes |  |
+| `margin-block-end` | css-logical | layout | 3 | - | implemented (saturate, zero) | yes |  |
+| `margin-block-start` | css-logical | layout | 3 | - | implemented (saturate, zero) | yes |  |
+| `margin-bottom` | css-box | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `margin-break` | css-break | layout | 7 | - | refused |  |  |
 | `margin-inline` | css-logical | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `margin-inline-end` | css-logical | layout | 3 | - | refused | yes |  |
-| `margin-inline-start` | css-logical | layout | 3 | - | refused | yes |  |
-| `margin-left` | css-box | layout | 3 | - | refused | yes |  |
-| `margin-right` | css-box | layout | 3 | - | refused | yes |  |
-| `margin-top` | css-box | layout | 3 | - | refused | yes |  |
+| `margin-inline-end` | css-logical | layout | 3 | - | implemented (saturate, zero) | yes |  |
+| `margin-inline-start` | css-logical | layout | 3 | - | implemented (saturate, zero) | yes |  |
+| `margin-left` | css-box | layout | 3 | - | implemented (saturate, zero) | yes |  |
+| `margin-right` | css-box | layout | 3 | - | implemented (saturate, zero) | yes |  |
+| `margin-top` | css-box | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `margin-trim` | css-box | layout | 3,6 | - | refused |  | block containers (3), flex and grid (6) |
 | `marker` | SVG | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `marker-end` | SVG | none | - | - |  |  | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |
@@ -527,18 +527,18 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `math-depth` | mathml-core | none | - | - |  |  | it changes the computed font-size, which is markup's |
 | `math-shift` | mathml-core | layout | 8 | - | refused |  | MathML Core layout, its own mode (Corey, 2026-12-05) |
 | `math-style` | mathml-core | layout | 8 | - | refused |  | MathML Core layout, its own mode (Corey, 2026-12-05) |
-| `max-block-size` | css-sizing | layout | 3 | - | refused | yes |  |
-| `max-height` | css-sizing | layout | 3 | - | refused | yes |  |
-| `max-inline-size` | css-sizing | layout | 3 | - | refused | yes |  |
+| `max-block-size` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |
+| `max-height` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |
+| `max-inline-size` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `max-lines` | css-overflow-4 | layout | 3 | - | refused |  | line clamping |
 | `max-size` | css-sizing-4 | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `max-width` | css-sizing | layout | 3 | - | refused | yes |  |
-| `min-block-size` | css-sizing | layout | 3 | - | refused | yes |  |
-| `min-height` | css-sizing | layout | 3 | - | refused | yes |  |
-| `min-inline-size` | css-sizing | layout | 3 | - | refused | yes |  |
+| `max-width` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |
+| `min-block-size` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |
+| `min-height` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |
+| `min-inline-size` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `min-intrinsic-sizing` | css-sizing-4 | layout | 3 | - | refused |  |  |
 | `min-size` | css-sizing-4 | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `min-width` | css-sizing | layout | 3 | - | refused | yes |  |
+| `min-width` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `mix-blend-mode` | compositing | layout | 4 | 5b | refused |  | a stacking context; blending is layout-paint's |
 | `nav-down` | css-ui | none | - | - |  |  | navigation is the caller's |
 | `nav-left` | css-ui | none | - | - |  |  | navigation is the caller's |
@@ -587,15 +587,15 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `overscroll-behavior-y` | css-overscroll | none | - | - |  |  | scrolling behavior is the caller's |
 | `padding` | css-box | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `padding-block` | css-logical | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `padding-block-end` | css-logical | layout | 3 | - | refused | yes |  |
-| `padding-block-start` | css-logical | layout | 3 | - | refused | yes |  |
-| `padding-bottom` | css-box | layout | 3 | - | refused | yes |  |
+| `padding-block-end` | css-logical | layout | 3 | - | implemented (saturate, zero) | yes |  |
+| `padding-block-start` | css-logical | layout | 3 | - | implemented (saturate, zero) | yes |  |
+| `padding-bottom` | css-box | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `padding-inline` | css-logical | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `padding-inline-end` | css-logical | layout | 3 | - | refused | yes |  |
-| `padding-inline-start` | css-logical | layout | 3 | - | refused | yes |  |
-| `padding-left` | css-box | layout | 3 | - | refused | yes |  |
-| `padding-right` | css-box | layout | 3 | - | refused | yes |  |
-| `padding-top` | css-box | layout | 3 | - | refused | yes |  |
+| `padding-inline-end` | css-logical | layout | 3 | - | implemented (saturate, zero) | yes |  |
+| `padding-inline-start` | css-logical | layout | 3 | - | implemented (saturate, zero) | yes |  |
+| `padding-left` | css-box | layout | 3 | - | implemented (saturate, zero) | yes |  |
+| `padding-right` | css-box | layout | 3 | - | implemented (saturate, zero) | yes |  |
+| `padding-top` | css-box | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `page` | css-page | layout | 7 | - | refused |  |  |
 | `page-break-after` | CSS | layout | 7 | - | refused |  |  |
 | `page-break-before` | CSS | layout | 7 | - | refused |  |  |
@@ -772,7 +772,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `text-group-align` | css-text-4 | inline | 3 | - | refused |  |  |
 | `text-indent` | css-text-4 | inline | 3 | - | refused | yes |  |
 | `text-justify` | css-text-4 | inline | 3 | - | refused |  |  |
-| `text-orientation` | css-writing-modes | layout | 3 | - | refused |  |  |
+| `text-orientation` | css-writing-modes | layout | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `text-overflow` | css-overflow-4 | layout | 3 | - | refused | yes | ellipsis placement is layout-inline's (step 1b, built) |
 | `text-rendering` | SVG | inline | 3 | 5 | refused |  | a hint the shaper may read |
 | `text-shadow` | css-text-decor-4 | paint | - | 5b |  | yes | shadows are effects |
@@ -822,7 +822,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `view-transition-group` | css-view-transitions | none | - | - |  |  | view transitions are the caller's animation over two layouts |
 | `view-transition-name` | css-view-transitions | none | - | - |  |  | view transitions are the caller's animation over two layouts |
 | `view-transition-scope` | css-view-transitions | none | - | - |  |  | view transitions are the caller's animation over two layouts |
-| `visibility` | css-display | layout | 3,6,7 | 5 | refused |  | collapse removes a flex line's item (6) and a table row or column (7); hidden still lays out |
+| `visibility` | css-display | layout | 3,6,7 | 5 | implemented (not-a-length, not-a-length) |  | collapse removes a flex line's item (6) and a table row or column (7); hidden still lays out |
 | `voice-balance` | css-speech | none | - | - |  |  | aural rendering |
 | `voice-duration` | css-speech | none | - | - |  |  | aural rendering |
 | `voice-family` | css-speech | none | - | - |  |  | aural rendering |
@@ -835,7 +835,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `white-space-collapse` | css-text-4 | inline | 3 | - | refused |  |  |
 | `white-space-trim` | css-text-4 | inline | 3 | - | refused |  |  |
 | `widows` | css-break | layout | 7 | - | refused |  |  |
-| `width` | css-sizing | layout | 3 | - | refused | yes |  |
+| `width` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `will-change` | css-will-change | layout | 4 | - | refused |  | will-change establishes a containing block or a stacking context when it names a property that would |
 | `window-drag` | css-ui | none | - | - |  |  | the window is the caller's |
 | `word-break` | css-text-4 | inline | 3 | - | refused |  |  |
@@ -847,7 +847,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `wrap-flow` | css-exclusions | layout | 7 | - | refused |  |  |
 | `wrap-inside` | css-text-4 | inline | 3 | - | refused |  |  |
 | `wrap-through` | css-exclusions | layout | 7 | - | refused |  |  |
-| `writing-mode` | css-writing-modes | layout | 3 | - | refused |  |  |
+| `writing-mode` | css-writing-modes | layout | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `x` | SVG | none | - | - |  | yes | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |
 | `y` | SVG | none | - | - |  | yes | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |
 | `z-index` | CSS | layout | 4 | 5 | refused |  |  |

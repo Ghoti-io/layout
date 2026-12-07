@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>box-min-max-height</title>
+<meta name="spec" content="css2 §10.7">
+<meta name="assert" content="When max-height is less than min-height, min-height wins; a fixed height is clamped between them, and an auto height from the content is clamped too.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { height: 50px; min-height: 80px; max-height: 60px; } #b { max-height: 40px; } #k { height: 100px; } #d { min-height: 30px; } #n { height: 5px; }
+</style>
+<div id="a"></div><div id="b"><div id="k"></div></div><div id="d"></div><div id="n"></div>

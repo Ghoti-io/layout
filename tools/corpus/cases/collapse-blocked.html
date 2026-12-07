@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>collapse-blocked</title>
+<meta name="spec" content="css2 §8.3.1">
+<meta name="assert" content="Top border on the parent, bottom padding on another, and a flow-root parent each separate a parent's margin from its child's, so they do not collapse.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#p { margin-top: 10px; border-top: 1px solid; } #k { height: 20px; margin-top: 25px; } #q { margin-bottom: 10px; padding-bottom: 2px; } #m { height: 20px; margin-bottom: 25px; } #f { display: flow-root; margin-top: 10px; } #g { height: 20px; margin-top: 25px; }
+</style>
+<div id="p"><div id="k"></div></div><div id="q"><div id="m"></div></div><div id="f"><div id="g"></div></div>
