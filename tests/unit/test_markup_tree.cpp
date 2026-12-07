@@ -322,6 +322,17 @@ TEST(MarkupTree, TextAndItsVersion) {
   ASSERT_EQ(t->text(t->user, x, &s, &len, &v2, nullptr), GLAY_OK);
   EXPECT_EQ(std::string(s, len), "xyz");
   EXPECT_NE(v2, v1) << "a text's version moves when its text does";
+  // And only then: another node's text, moving this node and an attribute leave it where it is, though each moves
+  // the document's generation.
+  uint64_t gen = gmark_tree_document_generation(p.markup);
+  GMARK_Tree_Node * z = gmark_tree_node_first_child(p.el("#b"));
+  ASSERT_EQ(gmark_tree_node_set_data(z, "zz", 2), GMARK_TREE_OK);
+  ASSERT_EQ(gmark_tree_append_child(p.el("#t"), x), GMARK_TREE_OK);
+  ASSERT_EQ(gmark_tree_element_set_attribute(p.el("#a"), nullptr, nullptr, "title", "t", 1), GMARK_TREE_OK);
+  EXPECT_NE(gmark_tree_document_generation(p.markup), gen);
+  uint64_t v3 = 0;
+  ASSERT_EQ(t->text(t->user, x, &s, &len, &v3, nullptr), GLAY_OK);
+  EXPECT_EQ(v3, v2) << "a text's version moves with its own text and nothing else";
   GLAY_Error e{};
   EXPECT_EQ(t->text(t->user, p.el("#a"), &s, &len, &v2, &e), GLAY_ERR_INVALID);
   EXPECT_STREQ(e.field, "node");

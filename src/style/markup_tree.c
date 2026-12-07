@@ -256,7 +256,7 @@ static GLAY_Result cb_style(void * user, GLAY_Node element, GLAY_Pseudo pseudo, 
 
 static GLAY_Result cb_text(void * user, GLAY_Node text, const char ** utf8, size_t * length, uint64_t * version,
     GLAY_Error * error) {
-  const GLAY_MarkupTree * a = (const GLAY_MarkupTree *)user;
+  (void)user;
   if (!utf8 || !length || !version) {
     return fail(error, GLAY_ERR_INVALID, "A text read needs its outputs", NULL);
   }
@@ -271,7 +271,8 @@ static GLAY_Result cb_text(void * user, GLAY_Node text, const char ** utf8, size
     }
     *utf8 = d;
     *length = len;
-    *version = gmark_tree_document_generation(a->tree);
+    // markup's per-node stamp: it moves when this node's data is set and on no other change.
+    *version = gmark_tree_node_data_generation(n);
     return GLAY_OK;
   }
   case GMARK_TREE_KIND_ENTITY_REFERENCE:

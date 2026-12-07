@@ -39,8 +39,8 @@
  *   ::GLAY_ERR_INVALID: such an element is not laid out. No element originates a `::backdrop` (its style is NULL):
  *   only an element in the top layer does, the top layer is the caller's, and the adapter has no way to be told of
  *   it until positioning is built.
- * - **Text versions** are the Markup document's generation: they move whenever the text does, and also on any
- *   other change to the document.
+ * - **Text versions** are markup's per-node data stamp (gmark_tree_node_data_generation()): a text node's moves
+ *   when its own data is set, and on no other change (another node's text, a move, an attribute).
  * - **Replaced content** is the caller's (`replaced` in the options), because only the caller has decoded the
  *   image or made the widget. Without it, the table has no `replaced` callback.
  *

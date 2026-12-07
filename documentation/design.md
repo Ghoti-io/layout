@@ -367,9 +367,11 @@ the error names the class of failure (`glay_result_from_markup_status()`, whose
 test pins markup's count of statuses so a new one must be classified), and the
 adapter keeps markup's own status.
 
-Two parts of the adapter are coarser than they will be. A text node's version
-is the Markup document's generation: it moves whenever the text does, but also
-on every other change, until markup gives each node its own change stamp.
+A text node's version is markup's per-node data stamp. It moves when that
+node's data is set, and not when another node changes, the node moves or an
+attribute changes. Markup also stamps each element's child list; the change
+that list makes reaches layout as a `GLAY_CHANGE_CHILDREN` from the caller,
+and the result cache that reads it comes with block and inline layout.
 Replaced content is the caller's measurement. Which HTML elements are replaced
 (the HTML Standard's rendering rules) comes with block and inline layout and
 markup's opt-in user-agent sheet.
