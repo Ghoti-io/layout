@@ -392,7 +392,7 @@ TEST(LayoutResult, KeepsTheOutputsAndOwnsItsKey) {
     out.exclusions = floats;
     glay_margin_strut_append(&out.end_margin_strut, U(8));
     out.collapsed_through = true;
-    GLAY_Environment env{1, U(800), U(600), U(0), nullptr};
+    GLAY_Environment env{1, U(800), U(600), U(0), U(0), nullptr};
     GLAY_ConstraintSpace key = Space(500);
     key.exclusions = incoming;
     key.environment = &env;
@@ -424,7 +424,7 @@ TEST(LayoutResult, KeepsTheOutputsAndOwnsItsKey) {
     EXPECT_EQ(Raw(k->environment->viewport_width), Raw(U(800)));
     EXPECT_EQ(glay_exclusions_count(k->exclusions), 1u);
     // The key admits a space inside the interval with the same environment and floats.
-    GLAY_Environment env2{1, U(800), U(600), U(0), nullptr};
+    GLAY_Environment env2{1, U(800), U(600), U(0), U(0), nullptr};
     GLAY_ExclusionSpace * same = nullptr;
     glay_exclusions_create(&kCounting, &ex, 1, &same, nullptr);
     GLAY_ConstraintSpace s = Space(450);

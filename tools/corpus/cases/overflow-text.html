@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>overflow-text</title>
+<meta name="spec" content="css-overflow-3 2.2">
+<meta name="assert" content="Text that overflows its line extends the scroll container's scrollable overflow: a long unbreakable line, and lines past the block-end.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: 100px; height: 40px; overflow: hidden; white-space: nowrap; } #b { width: 100px; height: 30px; overflow: hidden; }
+</style>
+<div id=a>XXXXXXXXXX</div><div id=b>XXXXX XXXXX XXXXX</div>

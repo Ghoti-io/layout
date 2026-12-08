@@ -23,24 +23,40 @@ Usage:
                                      fails if any answer is wrong (a refused case is counted, not failed)
   corpus.py score ANSWERS            score layout's answers only
   corpus.py selftest                 the self-test only
+  corpus.py scrollbars               each engine's scrollbar thicknesses, from its recording, as answers takes them
 
 A case is tools/corpus/cases/<name>.html. Every element with an `id` is measured: its border box, as x, y, width
-and height. tools/corpus/recorded/<engine>.jsonl holds each browser's recording (record.py makes them), in the
-browser's own unit as integers: 1/64 px for Chromium, 1/60 px for Firefox. They are never converted. Two values
-agree when they are the same length, `c * 60 == f * 64`; layout's unit is 1/64 px, so layout's value L is right
-when `L == c` for a value both browsers agree on.
+and height; and each of them that is a scroll container, its scrolling area and scrollport as CSSOM View reports them
+(scrollWidth, scrollHeight, clientWidth, clientHeight, clientLeft, clientTop). So are the initial containing block,
+as the element `(icb)` (width and height), and the viewport's scrolling area, as the element `(viewport)`
+(scrollWidth and scrollHeight). tools/corpus/recorded/<engine>.jsonl holds each browser's recording (record.py makes
+them), in the browser's own unit as integers: 1/64 px for Chromium, 1/60 px for Firefox. They are never converted.
+Two values agree when they are the same length, `c * 60 == f * 64`.
 
-Where the browsers disagree, a ruling decides (rulings.tsv): which browser the pinned specification text supports,
-or the length it gives, with the reason. A value the browsers disagree on and no ruling decides is undetermined, and
-a case with one stays in the denominator and out of the numerator: the numerator is determined-correct cases, never
-browser-identical ones, and a refused or unanswered case counts against it like a wrong one.
+Each browser draws its own scrollbars, and each recording's header says how thick (`scrollbar`: auto and thin, in
+CSS px). Layout answers each case once in each browser's environment, with that browser's thicknesses, and its value
+L for an engine is that engine's value v when `L * unit == v * 64`. A value is right when:
+- the engines agree, and layout gives it in both environments;
+- a ruling decides it (rulings.tsv: which browser the pinned specification text supports, or the length it gives,
+  with the reason), and layout gives the ruled engine's value in that engine's environment, or the ruled length in both.
+  Where the engines agree a ruling is refused, unless its reason begins `follows ID FIELD: ` naming a ruled
+  disagreement of the same case it is a consequence of (the ruled html height that makes the viewport scroll, say):
+  then the browsers agree on a geometry neither of them has, and the ruling is a length;
+- the engines differ, no ruling decides it, and layout gives each engine's value in that engine's environment: the
+  difference is the environments' (a scrollbar's thickness), which layout reproduces.
+Where the engines differ and no ruling decides, an answer that gives one engine's value (in one environment or in
+both) is undetermined: no environment explains the difference, so the engines disagree on a rule; an answer that gives
+neither is wrong. A case
+with an undetermined value stays in the denominator and out of the numerator: the numerator is determined-correct
+cases, never browser-identical ones, and a refused or unanswered case counts against it like a wrong one.
 
 The check refuses, each with its own message: a case without its `spec` and `assert` metadata or not using the
 pinned Ahem; a recording whose header does not match PINS or was made by another version of the driver or of the images
 (images.py); a case one engine has not recorded, or recorded from
-another version of the case's file; the two engines measuring different elements or a different viewport; a value
-that is not an integer, or a residual above the driver's bound; a ruling that names no disagreement, an unknown
-case, element or field, or gives no reason. Then the self-test plants each of those defects, and each scoring
+another version of the case's file; a header without the browser's scrollbar thicknesses; the two engines measuring
+different elements or scroll containers, or in a different viewport; a value that is not an integer, or a residual
+above the driver's bound; a ruling that names no disagreement, an unknown case, element or field, or gives no reason;
+answers laid out with scrollbars other than the recordings'. Then the self-test plants each of those defects, and each scoring
 mistake, in a small corpus of its own, and the check fails unless each is caught, by its own message.
 """
 
@@ -53,9 +69,13 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIELDS = ("x", "y", "width", "height")
+SCROLL_FIELDS = ("scrollWidth", "scrollHeight", "clientWidth", "clientHeight", "clientLeft", "clientTop")
+ICB, VIEWPORT = "(icb)", "(viewport)"
+RECORD_FIELDS = ("case", "sha256", "viewport", "icb", "page", "boxes", "scrollers", "residual")
 ENGINES = {"chromium": (64, 0.0), "firefox": (60, 0.125)}  # unit, largest residual the driver accepts
 LAYOUT_UNIT = 64
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+FOLLOWS = re.compile(r"^follows (\S+) (\S+): ")
 
 
 class CorpusError(Exception):
@@ -147,9 +167,59 @@ def _boxes(where, rows):
     return out
 
 
+def _pair(where, what, value):
+    if not (isinstance(value, list) and len(value) == 2 and all(type(v) is int and v > 0 for v in value)):
+        raise CorpusError("%s: %s is not two positive integers" % (where, what))
+    return value
+
+
+def _scrollers(where, rows, ids):
+    """[id, scrollWidth, scrollHeight, clientWidth, clientHeight, clientLeft, clientTop] for each scroll container."""
+    if not isinstance(rows, list):
+        raise CorpusError("%s: the scroll containers are not a list" % where)
+    seen = set()
+    for row in rows:
+        if not (isinstance(row, list) and len(row) == 7 and row[0] in ids):
+            raise CorpusError("%s: a scroll container is [id, %s] of a measured element: %r"
+                              % (where, ", ".join(SCROLL_FIELDS), row))
+        if row[0] in seen:
+            raise CorpusError("%s: the scroll container %s is measured twice" % (where, row[0]))
+        seen.add(row[0])
+        for i, value in enumerate(row[1:]):
+            if type(value) is not int or value < 0:
+                raise CorpusError("%s: %s %s of %s is not an integer at least 0" % (where, SCROLL_FIELDS[i], json.dumps(value), row[0]))
+    return rows
+
+
+def _measured(where, record):
+    """The values of one measurement (a recording's or an answer's), {(id, field): value}, and the scroll containers' ids."""
+    boxes = _boxes(where, record["boxes"])
+    ids = [b[0] for b in boxes]
+    scrollers = _scrollers(where, record["scrollers"], set(ids))
+    values = {(ICB, "width"): _pair(where, "the initial containing block", record["icb"])[0], (ICB, "height"): record["icb"][1]}
+    page = _pair(where, "the viewport's scrolling area", record["page"])
+    values[(VIEWPORT, "scrollWidth")], values[(VIEWPORT, "scrollHeight")] = page
+    for box in boxes:
+        for i, field in enumerate(FIELDS):
+            values[(box[0], field)] = box[i + 1]
+    for row in scrollers:
+        for i, field in enumerate(SCROLL_FIELDS):
+            values[(row[0], field)] = row[i + 1]
+    return {"viewport": _pair(where, "the viewport", record["viewport"]), "ids": ids,
+            "scrollers": [r[0] for r in scrollers], "values": values}
+
+
+def check_scrollbar(where, value):
+    """A browser's scrollbar thicknesses: [auto, thin], whole CSS px, 0 < thin <= auto."""
+    if not (isinstance(value, list) and len(value) == 2 and all(type(v) is int for v in value) and 0 < value[1] <= value[0]):
+        raise CorpusError("%s: the scrollbar thicknesses %s are not [auto, thin] in whole px with 0 < thin <= auto"
+                          % (where, json.dumps(value)))
+    return value
+
+
 def read_recording(path, engine, pins, driver, images):
-    """name -> {sha256, icb, boxes} for one engine, after checking its header against the pins, the driver and the
-    images' script."""
+    """(name -> {sha256, viewport, ids, scrollers, values}, [auto, thin] scrollbar px) for one engine, after checking its
+    header against the pins, the driver and the images' script."""
     unit, bound = ENGINES[engine]
     with open(path, encoding="utf-8") as handle:
         lines = [line.rstrip("\n") for line in handle if line.strip()]
@@ -162,8 +232,9 @@ def read_recording(path, engine, pins, driver, images):
         if header.get(key) != value:
             raise CorpusError("%s: the header's %s is %s, where %s is expected (PINS, and the driver's and images.py's SHA-256)" % (path, key, json.dumps(header.get(key)),
                                                                            json.dumps(value)))
-    if set(header) != set(want):
-        raise CorpusError("%s: the header has fields PINS does not name: %s" % (path, sorted(set(header) - set(want))))
+    scrollbar = check_scrollbar("%s: the header" % path, header.get("scrollbar"))
+    if set(header) != set(want) | {"scrollbar"}:
+        raise CorpusError("%s: the header has fields PINS does not name: %s" % (path, sorted(set(header) - set(want) - {"scrollbar"})))
     out = {}
     previous = ""
     for number, line in enumerate(lines[1:], 2):
@@ -175,16 +246,13 @@ def read_recording(path, engine, pins, driver, images):
         if name <= previous:
             raise CorpusError("%s: %s is out of order or repeated (cases are sorted by name)" % (where, name))
         previous = name
-        if set(record) != {"case", "sha256", "icb", "boxes", "residual"}:
-            raise CorpusError("%s: %s has the fields %s, not case, sha256, icb, boxes and residual" % (where, name, sorted(record)))
-        icb = record["icb"]
-        if not (isinstance(icb, list) and len(icb) == 2 and all(type(v) is int and v > 0 for v in icb)):
-            raise CorpusError("%s: %s: the viewport is not two positive integers" % (where, name))
+        if set(record) != set(RECORD_FIELDS):
+            raise CorpusError("%s: %s has the fields %s, not %s" % (where, name, sorted(record), ", ".join(RECORD_FIELDS)))
         residual = record["residual"]
         if not isinstance(residual, (int, float)) or residual < 0 or residual > bound:
             raise CorpusError("%s: %s: residual %s is above the driver's bound of %s unit" % (where, name, residual, bound))
-        out[name] = {"sha256": record["sha256"], "icb": icb, "boxes": _boxes("%s: %s" % (where, name), record["boxes"])}
-    return out
+        out[name] = dict(_measured("%s: %s" % (where, name), record), sha256=record["sha256"])
+    return out, scrollbar
 
 
 def read_rulings(path):
@@ -200,8 +268,8 @@ def read_rulings(path):
             if len(parts) != 5:
                 raise CorpusError("%s: a ruling is case, id, field, verdict, reason: %r" % (where, line))
             case, ident, field, verdict, reason = parts
-            if field not in FIELDS:
-                raise CorpusError("%s: %s is not a field (%s)" % (where, field, ", ".join(FIELDS)))
+            if field not in FIELDS + SCROLL_FIELDS:
+                raise CorpusError("%s: %s is not a field (%s)" % (where, field, ", ".join(FIELDS + SCROLL_FIELDS)))
             if verdict not in ENGINES and not re.match(r"^-?[0-9]+$", verdict):
                 raise CorpusError("%s: the verdict %s is neither an engine nor a length in 1/64 px" % (where, verdict))
             if not reason.strip():
@@ -214,14 +282,16 @@ def read_rulings(path):
 
 
 class Corpus:
-    """The validated corpus: per case, per element and field, the length layout must give, or None."""
+    """The validated corpus: per case, per element and field, each engine's value and the ruling that decides it."""
 
-    def __init__(self, cases, chromium, firefox, rulings):
+    def __init__(self, cases, chromium, firefox, rulings, scrollbars=None):
         self.cases = cases
+        self.scrollbars = scrollbars
         self.expected = {}
         self.ruled = 0
-        self.undetermined = {}
+        self.differ = {}
         used = set()
+        follows = []
         for name, digest in cases.items():
             for engine, recording in (("chromium", chromium), ("firefox", firefox)):
                 if name not in recording:
@@ -229,38 +299,51 @@ class Corpus:
                 if recording[name]["sha256"] != digest:
                     raise CorpusError("%s: %s recorded another version of the case's file (run record.py)" % (name, engine))
             c, f = chromium[name], firefox[name]
-            if c["icb"][0] * 60 != f["icb"][0] * 64 or c["icb"][1] * 60 != f["icb"][1] * 64:
-                raise CorpusError("%s: the engines' viewports differ (%s/64 against %s/60)" % (name, c["icb"], f["icb"]))
-            if [b[0] for b in c["boxes"]] != [b[0] for b in f["boxes"]]:
+            if any(cv * 60 != fv * 64 for cv, fv in zip(c["viewport"], f["viewport"])):
+                raise CorpusError("%s: the engines' viewports differ (%s/64 against %s/60)" % (name, c["viewport"], f["viewport"]))
+            if c["ids"] != f["ids"]:
                 raise CorpusError("%s: the engines measured different elements" % name)
+            if c["scrollers"] != f["scrollers"]:
+                raise CorpusError("%s: the engines measured different scroll containers (%s against %s)"
+                                  % (name, c["scrollers"], f["scrollers"]))
             values = {}
-            for cb, fb in zip(c["boxes"], f["boxes"]):
-                for i, field in enumerate(FIELDS):
-                    cv, fv = cb[i + 1], fb[i + 1]
-                    key = (name, cb[0], field)
-                    if cv * 60 == fv * 64:
-                        if key in rulings:
-                            raise CorpusError("%s %s %s: a ruling, but the engines agree (%d/64, %d/60): remove it"
-                                              % (name, cb[0], field, cv, fv))
-                        values[(cb[0], field)] = cv
+            for key, cv in c["values"].items():
+                fv = f["values"][key]
+                rkey = (name,) + key
+                if cv * 60 == fv * 64:
+                    if rkey in rulings:
+                        source = FOLLOWS.match(rulings[rkey][1])
+                        if not source:
+                            raise CorpusError("%s %s %s: a ruling, but the engines agree (%d/64, %d/60): remove it, or say"
+                                              " which ruled value of the case it follows from (`follows ID FIELD: ...`)"
+                                              % (name, key[0], key[1], cv, fv))
+                        follows.append((rkey, (name, source.group(1), source.group(2))))
+                        used.add(rkey)
+                        values[key] = (cv, fv, rulings[rkey][0])
+                        self.ruled += 1
                         continue
-                    if key not in rulings:
-                        values[(cb[0], field)] = None
-                        self.undetermined.setdefault(name, []).append("%s %s (%d/64, %d/60)" % (cb[0], field, cv, fv))
-                        continue
-                    used.add(key)
-                    verdict = rulings[key][0]
-                    if verdict == "chromium":
-                        values[(cb[0], field)] = cv
-                    elif verdict == "firefox":
-                        if (fv * 64) % 60:
-                            raise CorpusError("%s %s %s: ruled for Firefox's %d/60, which is no whole 1/64 px: rule a length"
-                                              % (name, cb[0], field, fv))
-                        values[(cb[0], field)] = fv * 64 // 60
-                    else:
-                        values[(cb[0], field)] = int(verdict)
-                    self.ruled += 1
-            self.expected[name] = ([b[0] for b in c["boxes"]], values, c["icb"])
+                    values[key] = (cv, fv, None)
+                    continue
+                if rkey not in rulings:
+                    values[key] = (cv, fv, None)
+                    self.differ.setdefault(name, []).append("%s %s (%d/64, %d/60)" % (key[0], key[1], cv, fv))
+                    continue
+                used.add(rkey)
+                verdict = rulings[rkey][0]
+                if verdict == "firefox" and (fv * 64) % 60:
+                    raise CorpusError("%s %s %s: ruled for Firefox's %d/60, which is no whole 1/64 px: rule a length"
+                                      % (name, key[0], key[1], fv))
+                values[key] = (cv, fv, verdict)
+                self.ruled += 1
+            self.expected[name] = {"viewport": c["viewport"], "ids": c["ids"], "scrollers": c["scrollers"], "values": values}
+        # A ruling where the engines agree is one consequence of another ruling of the case, where they disagree: the
+        # geometry the text gives there is one neither browser has, so their agreement is not evidence here.
+        for rkey, source in follows:
+            if source not in rulings or source in [k for k, _ in follows]:
+                raise CorpusError("%s %s %s: follows %s %s, which is no ruled disagreement of the case"
+                                  % (rkey + source[1:]))
+            if rulings[rkey][0] in ENGINES:
+                raise CorpusError("%s %s %s: a ruling where the engines agree gives a length, not an engine" % rkey)
         for key in rulings:
             if key not in used:
                 case, ident, field = key
@@ -272,11 +355,15 @@ class Corpus:
                 if name not in cases:
                     raise CorpusError("%s: %s has a recording of it, and there is no such case" % (name, engine))
 
-    def score(self, answers):
-        """{correct, wrong, refused, unanswered, undetermined}, each a sorted list of case names (and why)."""
+    def score(self, answers, scrollbars=None):
+        """{correct, wrong, refused, unanswered, undetermined}, each a sorted list of case names (and why). `scrollbars`,
+        when given, is what the answers say they were laid out with, which must be the recordings'."""
+        if scrollbars is not None and scrollbars != self.scrollbars:
+            raise CorpusError("the answers were laid out with the scrollbars %s, and the recordings' are %s"
+                              % (json.dumps(scrollbars, sort_keys=True), json.dumps(self.scrollbars, sort_keys=True)))
         out = {"correct": [], "wrong": [], "refused": [], "unanswered": [], "undetermined": []}
         for name in sorted(self.cases):
-            ids, values, icb = self.expected[name]
+            want = self.expected[name]
             answer = answers.get(name)
             if answer is None:
                 out["unanswered"].append(name)
@@ -284,25 +371,43 @@ class Corpus:
             if "refused" in answer:
                 out["refused"].append("%s (%s)" % (name, answer["refused"]))
                 continue
-            got = answer["boxes"]
-            if answer["icb"] != icb:
-                # Laid out in another viewport: whatever it measured answers another question.
-                out["wrong"].append("%s (laid out in a viewport of %s/64, not %s/64)" % (name, answer["icb"], icb))
-                continue
-            if [b[0] for b in got] != ids:
-                out["wrong"].append("%s (measured %s, not %s)" % (name, [b[0] for b in got], ids))
+            problem = None
+            for engine in ENGINES:
+                got = answer[engine]
+                if got["viewport"] != want["viewport"]:
+                    # Laid out in another viewport: whatever it measured answers another question.
+                    problem = "laid out for %s in a viewport of %s/64, not %s/64" % (engine, got["viewport"], want["viewport"])
+                elif got["ids"] != want["ids"]:
+                    problem = "measured %s, not %s" % (got["ids"], want["ids"])
+                elif got["scrollers"] != want["scrollers"]:
+                    problem = "for %s, the scroll containers %s, not %s" % (engine, got["scrollers"], want["scrollers"])
+                if problem:
+                    break
+            if problem:
+                out["wrong"].append("%s (%s)" % (name, problem))
                 continue
             bad = []
             undecided = False
-            for box in got:
-                for i, field in enumerate(FIELDS):
-                    want = values[(box[0], field)]
-                    if want is None:
-                        undecided = True
-                    elif box[i + 1] != want:
-                        bad.append("%s %s %d/64, not %d/64" % (box[0], field, box[i + 1], want))
+            for key, (cv, fv, verdict) in want["values"].items():
+                lc, lf = answer["chromium"]["values"][key], answer["firefox"]["values"][key]
+                mc, mf = lc == cv, lf * 60 == fv * 64
+                what = "%s %s %d/64 and %d/64, for %d/64 and %d/60" % (key[0], key[1], lc, lf, cv, fv)
+                if verdict in ENGINES:
+                    ok = mc if verdict == "chromium" else mf
+                elif verdict is not None:
+                    ok = lc == int(verdict) and lf == int(verdict)
+                    what = "%s %s %d/64 and %d/64, ruled %s/64" % (key[0], key[1], lc, lf, verdict)
+                elif cv * 60 == fv * 64 or (mc and mf):
+                    ok = mc and mf
+                elif mc or mf:
+                    undecided = True
+                    continue
+                else:
+                    ok = False
+                if not ok:
+                    bad.append(what)
             if bad:
-                out["wrong"].append("%s (%s)" % (name, "; ".join(bad)))
+                out["wrong"].append("%s (%s)" % (name, "; ".join(sorted(bad))))
             elif undecided:
                 out["undetermined"].append(name)
             else:
@@ -310,12 +415,21 @@ class Corpus:
         return out
 
 
+ANSWER_FIELDS = ("viewport", "icb", "page", "boxes", "scrollers")
+
+
 def read_answers(path):
-    """Layout's answers: a `#{"unit": 64}` header, then {case, icb, boxes} or {case, refused} a line."""
+    """Layout's answers and the scrollbars they were laid out with: a `#{"unit": 64, "scrollbar": {ENGINE: [AUTO,
+    THIN], ...}}` header, then {case, refused} or {case, chromium: ANSWER, firefox: ANSWER} a line, each ANSWER the
+    case laid out in that engine's environment: {viewport, icb, page, boxes, scrollers}, in 1/64 px."""
     with open(path, encoding="utf-8") as handle:
         lines = [line.rstrip("\n") for line in handle if line.strip()]
-    if not lines or not lines[0].startswith("#") or json.loads(lines[0][1:]) != {"unit": LAYOUT_UNIT}:
-        raise CorpusError("%s: the first line is not #{\"unit\": 64}" % path)
+    header = json.loads(lines[0][1:]) if lines and lines[0].startswith("#") else None
+    if not isinstance(header, dict) or set(header) != {"unit", "scrollbar"} or header["unit"] != LAYOUT_UNIT or \
+            not isinstance(header["scrollbar"], dict) or set(header["scrollbar"]) != set(ENGINES):
+        raise CorpusError("%s: the first line is not #{\"unit\": 64, \"scrollbar\": {each engine: [auto, thin]}}" % path)
+    for engine, value in header["scrollbar"].items():
+        check_scrollbar("%s: the header's %s" % (path, engine), value)
     out = {}
     for number, line in enumerate(lines[1:], 2):
         where = "%s:%d" % (path, number)
@@ -325,13 +439,20 @@ def read_answers(path):
             raise CorpusError("%s: %s answered twice" % (where, name))
         if set(record) == {"case", "refused"} and isinstance(record["refused"], str) and record["refused"]:
             out[name] = record
-        elif set(record) == {"case", "icb", "boxes"}:
-            icb = record["icb"]
-            if not (isinstance(icb, list) and len(icb) == 2 and all(type(v) is int and v > 0 for v in icb)):
-                raise CorpusError("%s: %s: the viewport is not two positive integers" % (where, name))
-            out[name] = {"icb": icb, "boxes": _boxes("%s: %s" % (where, name), record["boxes"])}
+        elif set(record) == {"case"} | set(ENGINES) and all(isinstance(record[e], dict) and set(record[e]) == set(ANSWER_FIELDS)
+                                                          for e in ENGINES):
+            out[name] = {e: _measured("%s: %s for %s" % (where, name, e), record[e]) for e in ENGINES}
         else:
-            raise CorpusError("%s: an answer is {case, icb, boxes} or {case, refused}" % where)
+            raise CorpusError("%s: an answer is {case, refused} or {case, %s}, each engine's {%s}"
+                              % (where, ", ".join(ENGINES), ", ".join(ANSWER_FIELDS)))
+    return header["scrollbar"], out
+
+
+def measured(answers):
+    """Answers written as answers.c writes them, measured as read_answers() measures them (for the self-test)."""
+    out = {}
+    for name, answer in answers.items():
+        out[name] = answer if "refused" in answer else {e: _measured(name, answer[e]) for e in ENGINES}
     return out
 
 
@@ -341,10 +462,23 @@ def load(root=HERE):
     recorded = os.path.join(root, "recorded")
     driver = sha256(os.path.join(root, "geometry_driver.mjs"))
     images = sha256(os.path.join(root, "images.py"))
-    chromium = read_recording(os.path.join(recorded, "chromium.jsonl"), "chromium", pins, driver, images)
-    firefox = read_recording(os.path.join(recorded, "firefox.jsonl"), "firefox", pins, driver, images)
+    chromium, cbar = read_recording(os.path.join(recorded, "chromium.jsonl"), "chromium", pins, driver, images)
+    firefox, fbar = read_recording(os.path.join(recorded, "firefox.jsonl"), "firefox", pins, driver, images)
     rulings = read_rulings(os.path.join(root, "rulings.tsv"))
-    return Corpus(cases, chromium, firefox, rulings)
+    return Corpus(cases, chromium, firefox, rulings, {"chromium": cbar, "firefox": fbar})
+
+
+def scrollbars(root=HERE):
+    """Each engine's scrollbar thicknesses, from its recording's header: what answers.c is to lay out with."""
+    out = {}
+    for engine in ENGINES:
+        path = os.path.join(root, "recorded", engine + ".jsonl")
+        with open(path, encoding="utf-8") as handle:
+            first = handle.readline()
+        if not first.startswith("#"):
+            raise CorpusError("%s: no header line" % path)
+        out[engine] = check_scrollbar("%s: the header" % path, json.loads(first[1:]).get("scrollbar"))
+    return out
 
 
 def report(corpus, scored):
@@ -407,14 +541,21 @@ def _write_fixture(root, plant=None):
         "firefox": {"one": [["a", 600, 0, 18000, 1200], ["b", 0, 1200, 6000, 0]],
                     "two": [["a", 0, 0, 6018, 1200], ["b", 0, 1200, 6000, 0]]},
     }
+    # Case one's a is a scroll container with a scrollbar beside it: its scrollport is 300 px less the engine's own
+    # scrollbar (15 px in Chromium, 12 in Firefox), which no ruling decides.
     for engine, (unit, _) in ENGINES.items():
         header = {"engine": engine, "browser": "1.0" if engine == "chromium" else "2.0", "unit": unit,
                   "image": "ref@sha256:00", "image_id": "sha256:11", "fonts": {"Ahem.ttf": "aa"}, "driver": driver,
-                  "images": images}
+                  "images": images, "scrollbar": list(SCROLLBARS[engine])}
+        if plant == "scrollbar-header" and engine == "firefox":
+            header["scrollbar"] = [6, 12]
         icb = [1280 * unit, 800 * unit]
+        port = (300 - SCROLLBARS[engine][0]) * unit
         rows = []
         for name in ("one", "two"):
-            row = {"case": name, "sha256": digests[name], "icb": list(icb), "boxes": json.loads(json.dumps(boxes[engine][name])),
+            row = {"case": name, "sha256": digests[name], "viewport": list(icb), "icb": list(icb), "page": list(icb),
+                   "boxes": json.loads(json.dumps(boxes[engine][name])),
+                   "scrollers": [["a", port, 20 * unit, port, 20 * unit, 0, 0]] if name == "one" else [],
                    "residual": 0}
             rows.append(row)
         if engine == "firefox":
@@ -429,7 +570,9 @@ def _write_fixture(root, plant=None):
             if plant == "other-elements":
                 rows[1]["boxes"][1][0] = "c"
             if plant == "viewport":
-                rows[0]["icb"] = [1280 * 64, 800 * 64]
+                rows[0]["viewport"] = [1265 * 60, 800 * 60]
+            if plant == "scrollers-differ":
+                rows[0]["scrollers"] = []
             if plant == "unit":
                 header["unit"] = 64
             if plant == "unsorted":
@@ -451,12 +594,31 @@ def _write_fixture(root, plant=None):
         rulings = ["two\ta\twidth\tchromium\t "]
     if plant == "ruling-firefox-fraction":
         rulings = ["two\ta\twidth\tfirefox\tFirefox's 6018/60 is no whole 1/64"]
+    if plant == "ruling-follows-agreement":
+        rulings.append("one\ta\tx\t640\tfollows a y: no ruled disagreement")
+    if plant == "ruling-follows-engine":
+        rulings.append("two\tb\ty\tchromium\tfollows a width: an engine, not a length")
+    if plant == "ruling-follows":
+        rulings.append("two\tb\ty\t1281\tfollows a width: a ruled height of a that moves b")
+    if plant == "ruling-no-field":
+        rulings.append("one\ta\tscrollTop\tchromium\tnot a field")
     with open(os.path.join(root, "rulings.tsv"), "w") as handle:
         handle.write("".join(r + "\n" for r in rulings))
 
 
-PERFECT = {"one": {"icb": [81920, 51200], "boxes": [["a", 640, 0, 19200, 1280], ["b", 0, 1280, 6400, 0]]},
-           "two": {"icb": [81920, 51200], "boxes": [["a", 0, 0, 6419, 1280], ["b", 0, 1280, 6400, 0]]}}
+SCROLLBARS = {"chromium": (15, 10), "firefox": (12, 6)}
+
+
+def _perfect(engine):
+    port = (300 - SCROLLBARS[engine][0]) * 64
+    whole = {"viewport": [81920, 51200], "icb": [81920, 51200], "page": [81920, 51200]}
+    return {"one": dict(whole, boxes=[["a", 640, 0, 19200, 1280], ["b", 0, 1280, 6400, 0]],
+                        scrollers=[["a", port, 1280, port, 1280, 0, 0]]),
+            "two": dict(whole, boxes=[["a", 0, 0, 6419, 1280], ["b", 0, 1280, 6400, 0]], scrollers=[])}
+
+
+# Layout's answers as answers.c writes them: each case in each engine's environment.
+PERFECT = {name: {engine: _perfect(engine)[name] for engine in ENGINES} for name in ("one", "two")}
 
 # Each planted defect of the corpus, and a word its refusal must contain.
 REFUSED = {
@@ -471,6 +633,11 @@ REFUSED = {
     "residual": "above the driver's bound",
     "other-elements": "measured different elements",
     "viewport": "viewports differ",
+    "scrollers-differ": "different scroll containers",
+    "scrollbar-header": "scrollbar thicknesses",
+    "ruling-no-field": "is not a field",
+    "ruling-follows-agreement": "which is no ruled disagreement",
+    "ruling-follows-engine": "gives a length, not an engine",
     "unit": "the header's unit",
     "unsorted": "out of order",
     "stale-recording": "there is no such case",
@@ -481,7 +648,7 @@ REFUSED = {
 }
 
 
-SCORING_PLANTS = 9
+SCORING_PLANTS = 14
 
 
 def selftest():
@@ -495,8 +662,8 @@ def selftest():
         # The control: the fixture is accepted, perfect answers score every case, and nothing is undetermined.
         try:
             corpus = load(fixture(None))
-            scored = corpus.score(PERFECT)
-            if scored["correct"] != ["one", "two"] or corpus.undetermined or corpus.ruled != 1:
+            scored = corpus.score(measured(PERFECT), {e: list(v) for e, v in SCROLLBARS.items()})
+            if scored["correct"] != ["one", "two"] or list(corpus.differ) != ["one"] or corpus.ruled != 1:
                 failures.append("control: perfect answers scored %s" % scored)
         except CorpusError as error:
             failures.append("control: refused: %s" % error)
@@ -510,9 +677,16 @@ def selftest():
                 if needle not in str(error):
                     failures.append("%s: refused for another reason: %s" % (plant, error))
 
+        # A ruling that follows another holds where the engines agree: the agreed value is then wrong.
+        try:
+            scored = load(fixture("ruling-follows")).score(measured(PERFECT))
+            if scored["correct"] != ["one"] or len(scored["wrong"]) != 1 or "b y" not in scored["wrong"][0]:
+                failures.append("ruling-follows: scored %s" % scored)
+        except CorpusError as error:
+            failures.append("ruling-follows: refused: %s" % error)
         # A disagreement no ruling decides keeps its case out of the numerator, even with an answer that matches one engine.
         try:
-            scored = load(fixture("no-ruling")).score(PERFECT)
+            scored = load(fixture("no-ruling")).score(measured(PERFECT))
             if scored["correct"] != ["one"] or scored["undetermined"] != ["two"]:
                 failures.append("no-ruling: scored %s" % scored)
         except CorpusError as error:
@@ -520,27 +694,44 @@ def selftest():
         # A converted value: Firefox's recording with Chromium's integer is a disagreement, not an agreement.
         try:
             converted = load(fixture("converted"))
-            if "one" not in converted.undetermined:
+            if not any(v.startswith("a width") for v in converted.differ.get("one", [])):
                 failures.append("converted: a Chromium integer in Firefox's recording was taken as agreement")
         except CorpusError as error:
             failures.append("converted: refused: %s" % error)
 
         if corpus is not None:
+            # The answers laid out with scrollbars other than the recordings' are refused.
+            try:
+                corpus.score(measured(PERFECT), {"chromium": [15, 10], "firefox": [15, 10]})
+                failures.append("another scrollbar: accepted")
+            except CorpusError as error:
+                if "laid out with the scrollbars" not in str(error):
+                    failures.append("another scrollbar: refused for another reason: %s" % error)
+
             def answers_with(change):
                 out = json.loads(json.dumps(PERFECT))
                 change(out)
-                return out
+                return measured(out)
 
+            C, F = "chromium", "firefox"
+            port = {e: (300 - SCROLLBARS[e][0]) * 64 for e in ENGINES}
             plants = {
-                "one unit off": (lambda a: a["one"]["boxes"][0].__setitem__(3, 19201), "wrong"),
-                "a field moved": (lambda a: a["two"]["boxes"][1].__setitem__(2, 1281), "wrong"),
-                "an element missing": (lambda a: a["one"]["boxes"].pop(), "wrong"),
-                "an element extra": (lambda a: a["one"]["boxes"].append(["c", 0, 0, 0, 0]), "wrong"),
-                "Firefox's integer": (lambda a: a["one"]["boxes"][0].__setitem__(3, 18000), "wrong"),
-                "a ruled value one unit off": (lambda a: a["two"]["boxes"][0].__setitem__(3, 6419 + 1), "wrong"),
+                "one unit off": (lambda a: a["one"][C]["boxes"][0].__setitem__(3, 19201), "wrong"),
+                "a field moved": (lambda a: a["two"][F]["boxes"][1].__setitem__(2, 1281), "wrong"),
+                "an element missing": (lambda a: [a["one"][e]["boxes"].pop() for e in ENGINES], "wrong"),
+                "an element extra": (lambda a: [a["one"][e]["boxes"].append(["c", 0, 0, 0, 0]) for e in ENGINES], "wrong"),
+                "Firefox's integer": (lambda a: a["one"][F]["boxes"][0].__setitem__(3, 18000), "wrong"),
+                "a ruled value one unit off": (lambda a: a["two"][C]["boxes"][0].__setitem__(3, 6419 + 1), "wrong"),
                 "refused": (lambda a: a.__setitem__("two", {"refused": "no formatting context"}), "refused"),
                 "unanswered": (lambda a: a.pop("two"), "unanswered"),
-                "another viewport": (lambda a: a["one"].__setitem__("icb", [1000 * 64, 800 * 64]), "wrong"),
+                "another viewport": (lambda a: a["one"][F].__setitem__("viewport", [1000 * 64, 800 * 64]), "wrong"),
+                "a scroll container missing": (lambda a: a["one"][C]["scrollers"].pop(), "wrong"),
+                "an ICB one unit narrower": (lambda a: a["one"][F]["icb"].__setitem__(0, 81920 - 1), "wrong"),
+                "the environments swapped": (lambda a: [a["one"][e]["scrollers"][0].__setitem__(3, port[C if e == F else F])
+                                                        for e in ENGINES], "wrong"),
+                "one engine's scrollbar in both": (lambda a: a["one"][F]["scrollers"][0].__setitem__(3, port[C]), "undetermined"),
+                "no scrollbar in either": (lambda a: [a["one"][e]["scrollers"][0].__setitem__(3, 300 * 64) for e in ENGINES],
+                                           "wrong"),
             }
             if len(plants) != SCORING_PLANTS:
                 failures.append("the self-test plants %d scoring mistakes, not the %d it reports" % (len(plants), SCORING_PLANTS))
@@ -552,6 +743,13 @@ def selftest():
 
 
 def main(argv):
+    if len(argv) == 2 and argv[1] == "scrollbars":
+        try:
+            print(" ".join("%s=%d,%d" % (e, v[0], v[1]) for e, v in sorted(scrollbars().items())))
+            return 0
+        except CorpusError as error:
+            print("corpus: %s" % error, file=sys.stderr)
+            return 1
     if len(argv) < 2 or argv[1] not in ("check", "score", "selftest"):
         print(__doc__.split("\n\n")[1], file=sys.stderr)
         return 2
@@ -565,15 +763,16 @@ def main(argv):
                 print("corpus self-test: FAILED (%d)" % len(failures), file=sys.stderr)
                 return 1
             print("corpus self-test: %d planted defects and %d scoring mistakes caught, control accepted"
-                  % (len(REFUSED) + 2, SCORING_PLANTS))
+                  % (len(REFUSED) + 4, SCORING_PLANTS))
             if command == "selftest":
                 return 0
         corpus = load()
         if command == "check":
-            print("corpus: %d cases recorded in both engines; %d values ruled; %d cases with an undetermined value"
-                  % (len(corpus.cases), corpus.ruled, len(corpus.undetermined)))
-            for name, values in sorted(corpus.undetermined.items()):
-                print("  undetermined: %s: %s" % (name, "; ".join(values)))
+            print("corpus: %d cases recorded in both engines; %d values ruled; %d cases with a value the engines differ on"
+                  " that no ruling decides (each engine's environment, or undetermined)" % (len(corpus.cases), corpus.ruled,
+                                                                                             len(corpus.differ)))
+            for name, values in sorted(corpus.differ.items()):
+                print("  differ: %s: %s" % (name, "; ".join(values)))
             answers_path = None
             if len(argv) == 4 and argv[2] == "--answers":
                 answers_path = argv[3]
@@ -583,7 +782,8 @@ def main(argv):
             if answers_path is None:
                 report(corpus, corpus.score({}))
                 return 0
-            scored = corpus.score(read_answers(answers_path))
+            bars, answers = read_answers(answers_path)
+            scored = corpus.score(answers, bars)
             report(corpus, scored)
             if scored["wrong"]:
                 print("corpus: FAILED: %d wrong answers" % len(scored["wrong"]), file=sys.stderr)
@@ -592,7 +792,8 @@ def main(argv):
         if len(argv) != 3:
             print("usage: corpus.py score ANSWERS", file=sys.stderr)
             return 2
-        report(corpus, corpus.score(read_answers(argv[2])))
+        bars, answers = read_answers(argv[2])
+        report(corpus, corpus.score(answers, bars))
         return 0
     except CorpusError as error:
         print("corpus: %s" % error, file=sys.stderr)

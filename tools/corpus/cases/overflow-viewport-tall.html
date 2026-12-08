@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>overflow-viewport-tall</title>
+<meta name="spec" content="css-overflow-3 3.3; css-overflow-3 2.2">
+<meta name="assert" content="Content taller than the viewport turns the viewport's auto scrollbar on, which narrows the initial containing block; the viewport's scrolling area holds the content and the root's margin box.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { height: 1000px; margin-bottom: 20px; } #b { height: 10px; }
+</style>
+<div id=a></div><div id=b></div>

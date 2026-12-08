@@ -272,7 +272,7 @@ TEST(Space, FieldNamesAndSizeFields) {
 }
 
 TEST(Environment, EqualByVersionAndEveryField) {
-  GLAY_Environment a{1, U(800), U(600), U(15), nullptr};
+  GLAY_Environment a{1, U(800), U(600), U(15), U(10), nullptr};
   GLAY_Environment b = a;
   EXPECT_TRUE(glay_environment_equal(&a, &b));
   b.viewport_width = U(801); // the caller forgot to bump the version: still a different input
@@ -285,6 +285,9 @@ TEST(Environment, EqualByVersionAndEveryField) {
   EXPECT_FALSE(glay_environment_equal(&a, &b));
   b = a;
   b.scrollbar_thickness = U(0);
+  EXPECT_FALSE(glay_environment_equal(&a, &b));
+  b = a;
+  b.scrollbar_thin_thickness = U(0);
   EXPECT_FALSE(glay_environment_equal(&a, &b));
   b = a;
   b.viewport_height = U(1);
@@ -350,8 +353,8 @@ TEST(Deps, EveryOtherFieldIsComparedForEquality) {
   GLAY_ExclusionSpace * ex2 = nullptr;
   ASSERT_EQ(glay_exclusions_create(nullptr, &one, 1, &ex1, nullptr), GLAY_OK);
   ASSERT_EQ(glay_exclusions_create(nullptr, &one, 1, &ex2, nullptr), GLAY_OK);
-  GLAY_Environment env1{1, U(800), U(600), U(0), nullptr};
-  GLAY_Environment env2{2, U(800), U(600), U(0), nullptr};
+  GLAY_Environment env1{1, U(800), U(600), U(0), U(0), nullptr};
+  GLAY_Environment env2{2, U(800), U(600), U(0), U(0), nullptr};
   GLAY_ConstraintSpace key;
   glay_space_init(&key);
   key.exclusions = ex1;

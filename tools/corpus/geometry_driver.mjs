@@ -27,7 +27,15 @@
 // just written there), and nothing else, on a loopback port; anything else is a 404, which a case uses for an image
 // that fails to load. For each case it loads /cases/<name>.html in a viewport
 // of 1280x800 at device pixel ratio 1, loads the document's fonts and waits for them, and reads the border box of every element with
-// an `id`, in document order, with getBoundingClientRect().
+// an `id`, in document order, with getBoundingClientRect(). It also reads, through CSSOM View, the initial containing
+// block (the viewport less its scrollbars), the viewport's scrolling area (`scrollWidth` and `scrollHeight` of the
+// scrolling element), and for each element with an `id` that is a scroll container its scrolling area, its scrollport
+// (`clientWidth`, `clientHeight`) and the scrollport's offset in its border box (`clientLeft`, `clientTop`). Those are
+// whole CSS px in both engines, and are written in the engine's unit like the rest.
+//
+// The browser's scrollbars are its own: before the cases, it measures the thickness of a scrollbar, and of a
+// `scrollbar-width: thin` one, on a page of its own, and the header carries both, in CSS px, as `scrollbar`. Layout
+// answers each engine's recording in that engine's thickness.
 //
 // Each value is written as an integer in the engine's own unit (1/64 px for Chromium, 1/60 px for Firefox): the
 // integer the engine laid the box out in. Both engines lay out in integers of their unit, and report them through
@@ -43,7 +51,8 @@
 // A value further from a whole unit than that is not rounded to one: the case's answer is an error, because a
 // recording that had to be rounded is not the engine's. The comparison of recordings is exact, in integers.
 //
-// The first line of the output is `#` and a JSON object naming the engine, the browser's version and the unit. The
+// The first line of the output is `#` and a JSON object naming the engine, the browser's version, the unit and the
+// scrollbar thicknesses. The
 // network is off; nothing but the browser's loopback connection to this server is used.
 
 import { spawn } from 'node:child_process';
@@ -288,13 +297,35 @@ const MEASURE = `async function () {
   const faces = [];
   document.fonts.forEach(function (f) { faces.push([String(f.family).replace(/["']/g, ''), f.status]); });
   const boxes = [];
+  const scrollers = [];
+  const root = document.documentElement;
+  const body = document.body;
+  const shown = function (s) { return s === 'hidden' || s === 'scroll' || s === 'auto'; };
+  const rs = getComputedStyle(root);
+  // CSS Overflow 3, 3.3: the element whose overflow the viewport takes, which is then no scroll container itself.
+  const source = rs.overflowX === 'visible' && rs.overflowY === 'visible' && body && body.localName === 'body' &&
+      body.parentElement === root && getComputedStyle(body).display !== 'none' ? body : root;
+  const REPLACED = ['img', 'video', 'canvas', 'iframe', 'embed', 'object', 'input', 'textarea', 'select', 'button'];
   for (const e of document.querySelectorAll('[id]')) {
     const r = e.getBoundingClientRect();
     boxes.push([e.id, r.x, r.y, r.width, r.height]);
+    const s = getComputedStyle(e);
+    // A scroll container (CSS Overflow 3, 3.1): overflow applies to block, flex and grid containers, not to inline
+    // boxes, tables and their parts, or replaced elements. A marquee is left out: what it scrolls over, and where, is
+    // its animation's (HTML rendering, "The marquee element"), which each browser makes by padding its content.
+    if (e !== root && e !== source && (shown(s.overflowX) || shown(s.overflowY)) && e.getClientRects().length > 0 &&
+        s.display !== 'inline' && s.display !== 'contents' && s.display.indexOf('table') < 0 &&
+        REPLACED.indexOf(e.localName) < 0 && e.localName !== 'marquee') {
+      scrollers.push([e.id, e.scrollWidth, e.scrollHeight, e.clientWidth, e.clientHeight, e.clientLeft, e.clientTop]);
+    }
   }
+  const scrolling = document.scrollingElement || root;
   return JSON.stringify({
     faces: faces,
     scroll: [window.scrollX, window.scrollY],
+    viewport: [window.innerWidth, window.innerHeight],
+    page: [scrolling.scrollWidth, scrolling.scrollHeight],
+    scrollers: scrollers,
     // CSSOM View: the viewport's size excluding scrollbars is the root element's client size, except in quirks mode,
     // where the root's is its own box and the body element's is the viewport's.
     icb: (function () {
@@ -305,7 +336,35 @@ const MEASURE = `async function () {
   });
 }`;
 
+// Runs in the probe page: the thickness of each kind of scrollbar, in CSS px, as the browser lays it out.
+const PROBE_PAGE = 'data:text/html,' + encodeURIComponent('<!doctype html><title>p</title>' +
+  '<div id="auto" style="overflow:scroll;width:100px;height:100px;border:0;padding:0"></div>' +
+  '<div id="thin" style="overflow:scroll;scrollbar-width:thin;width:100px;height:100px;border:0;padding:0"></div>');
+const PROBE = `function () {
+  return JSON.stringify(['auto', 'thin'].map(function (id) {
+    const e = document.getElementById(id);
+    return [100 - e.clientWidth, 100 - e.clientHeight];
+  }));
+}`;
+
+// The thicknesses [auto, thin] from the probe's report; an error when a scrollbar is not as thick across as along the
+// other axis, or is not a positive whole px no thicker than an auto one.
+function thickness(raw) {
+  const got = JSON.parse(raw);
+  for (const [w, h] of got) {
+    if (!Number.isInteger(w) || w <= 0 || w !== h) {
+      return { error: `a scrollbar of ${w} by ${h} px: not one positive whole thickness` };
+    }
+  }
+  if (got[1][0] > got[0][0]) {
+    return { error: `a thin scrollbar of ${got[1][0]} px is thicker than an auto one of ${got[0][0]} px` };
+  }
+  return { scrollbar: [got[0][0], got[1][0]] };
+}
+
 // The integer n with n/unit equal to `value` (exactly, as float32, or within `slack` units); null if there is none.
+const SCROLL_FIELDS = ['scrollWidth', 'scrollHeight', 'clientWidth', 'clientHeight', 'clientLeft', 'clientTop'];
+
 function whole(value, unit, slack) {
   if (typeof value !== 'number' || !Number.isFinite(value) || Math.abs(value) > 4 * VIEW_W) {
     return null;
@@ -334,6 +393,15 @@ function convert(raw, unit, slack, families) {
   if (icb.includes(null)) {
     return { error: `the initial containing block ${page.icb} is not whole units` };
   }
+  if (page.viewport[0] !== VIEW_W || page.viewport[1] !== VIEW_H) {
+    return { error: `the viewport is ${page.viewport}, not ${VIEW_W}x${VIEW_H}` };
+  }
+  // CSSOM View's scroll and client sizes are whole CSS px (long), so each is exactly that many px in the unit.
+  const px = (v) => (Number.isInteger(v) && v >= 0 && v <= 4 * VIEW_W ? v * unit : null);
+  const scrolling = page.page.map(px);
+  if (scrolling.includes(null)) {
+    return { error: `the viewport's scrolling area ${page.page} is not whole px` };
+  }
   if (page.boxes.length === 0) {
     return { error: 'no element has an id' };
   }
@@ -353,16 +421,30 @@ function convert(raw, unit, slack, families) {
     values.forEach((v, i) => { residual = Math.max(residual, Math.abs(v * unit - n[i])); });
     boxes.push([id, ...n]);
   }
+  const scrollers = [];
+  for (const [id, ...values] of page.scrollers) {
+    if (!seen.has(id)) {
+      return { error: `${id}: a scroll container that is not a measured element` };
+    }
+    const n = values.map(px);
+    const bad = n.indexOf(null);
+    if (bad >= 0) {
+      return { error: `${id}: ${SCROLL_FIELDS[bad]} ${values[bad]} is not a whole number of px` };
+    }
+    scrollers.push([id, ...n]);
+  }
   // The largest distance of a reported value from the whole unit taken for it, in units: the evidence that the
   // slack above was never close to being needed in full.
-  return { icb, boxes, residual: Number(residual.toPrecision(3)) };
+  return { viewport: page.viewport.map((v) => v * unit), icb, page: scrolling, boxes, scrollers, residual: Number(residual.toPrecision(3)) };
 }
 
 // The driver's own check, which record.py runs in the image before it records: each way a page's report can be
 // unfit to record, planted, must be refused, and the control values must convert to the integers they are.
 function selftest() {
   const PINNED = new Set(['Ahem', 'Lato']);
-  const page = (boxes, faces = [['Ahem', 'loaded']], scroll = [0, 0]) => JSON.stringify({ faces, scroll, icb: [1280, 800], boxes });
+  const page = (boxes, faces = [['Ahem', 'loaded']], scroll = [0, 0], more = {}) => JSON.stringify(Object.assign(
+    { faces, scroll, viewport: [1280, 800], page: [1280, 800], icb: [1280, 800], boxes, scrollers: [] }, more));
+  const scroller = (row) => page([['a', 0, 0, 100, 100]], undefined, undefined, { scrollers: [row] });
   const box = (x) => [['a', x, 0, 1, 1]];
   const cases = [
     ['Firefox float32 noise is the whole unit', convert(page([['a', 0.6999969482421875, 0, 333.33331298828125, 10]]), 60, 1 / 8, PINNED),
@@ -379,6 +461,16 @@ function selftest() {
     ['an id twice', convert(page([['a', 0, 0, 1, 1], ['a', 0, 0, 1, 1]]), 64, 0, PINNED), (r) => 'error' in r],
     ['no element', convert(page([]), 64, 0, PINNED), (r) => 'error' in r],
     ['not a number', convert(page(box(NaN)), 64, 0, PINNED), (r) => 'error' in r],
+    ['a scroll container in whole px', convert(scroller(['a', 120, 300, 85, 100, 0, 0]), 60, 1 / 8, PINNED),
+      (r) => r.scrollers && r.scrollers[0][1] === 7200 && r.scrollers[0][3] === 5100 && r.page[0] === 76800 && r.viewport[0] === 76800],
+    ['a scroll size off the px', convert(scroller(['a', 120.5, 300, 85, 100, 0, 0]), 64, 0, PINNED), (r) => 'error' in r],
+    ['a scroll container not measured', convert(scroller(['b', 120, 300, 85, 100, 0, 0]), 64, 0, PINNED), (r) => 'error' in r],
+    ['another viewport', convert(page(box(0), undefined, undefined, { viewport: [1265, 800] }), 64, 0, PINNED), (r) => 'error' in r],
+    ['a page scrolling area off the px', convert(page(box(0), undefined, undefined, { page: [1280, 800.5] }), 64, 0, PINNED), (r) => 'error' in r],
+    ['two scrollbars', thickness('[[15,15],[10,10]]'), (r) => r.scrollbar && r.scrollbar[0] === 15 && r.scrollbar[1] === 10],
+    ['a scrollbar not square', thickness('[[15,14],[10,10]]'), (r) => 'error' in r],
+    ['no scrollbar', thickness('[[0,0],[0,0]]'), (r) => 'error' in r],
+    ['a thin scrollbar thicker', thickness('[[6,6],[10,10]]'), (r) => 'error' in r],
   ];
   const failed = cases.filter(([, result, good]) => !good(result)).map(([label, result]) => `${label}: ${JSON.stringify(result)}`);
   if (failed.length) {
@@ -417,7 +509,13 @@ async function main() {
   const port = server.address().port;
   const session = new Session(engine);
   await session.start();
-  process.stdout.write('#' + JSON.stringify({ engine, browser: session.browserVersion, unit }) + '\n');
+  await session.send('browsingContext.setViewport', { context: session.context, viewport: { width: VIEW_W, height: VIEW_H }, devicePixelRatio: 1 });
+  await session.send('browsingContext.navigate', { context: session.context, url: PROBE_PAGE, wait: 'complete' });
+  const probed = thickness(await session.call(PROBE));
+  if (probed.error) {
+    fail(`the scrollbar probe: ${probed.error}`);
+  }
+  process.stdout.write('#' + JSON.stringify({ engine, browser: session.browserVersion, unit, scrollbar: probed.scrollbar }) + '\n');
   const names = [];
   const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
   for await (const line of rl) {

@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>overflow-hidden-area</title>
+<meta name="spec" content="css-overflow-3 2.2; css-overflow-3 3.1; cssom-view-1 6">
+<meta name="assert" content="overflow: hidden makes a scroll container with no scrollbar; its scrolling area holds the overflowing child's margin box and the end padding.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: 100px; height: 60px; padding: 5px 10px; border: 3px solid; overflow: hidden; } #a1 { width: 200px; height: 100px; margin: 4px 6px; } #b { width: 100px; height: 40px; overflow: hidden; } #b1 { height: 20px; }
+</style>
+<div id=a><div id=a1></div></div><div id=b><div id=b1></div></div>

@@ -165,7 +165,7 @@ group	border-clip	paint	-	5
 group	border-radius	layout	7	5	shape-outside's margin-box follows the radius (7); clipping and drawing are layout-paint's
 group	corner-shape	layout	7	5	shape-outside's margin-box follows the corner shape (7); drawing is layout-paint's
 group	overflow	layout	3	5
-group	overflow-clip-margin	paint	-	5
+group	overflow-clip-margin	layout	3	5	the overflow clip edge bounds the scrollable overflow a box that clips adds to its ancestors (3); clipping to it is layout-paint's
 group	overscroll-behavior	none	-	-	scrolling behavior is the caller's
 group	scroll-margin	none	-	-	snapping is the caller's scrolling
 group	scroll-padding	none	-	-	snapping is the caller's scrolling

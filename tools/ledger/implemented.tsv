@@ -99,6 +99,14 @@ min-inline-size	saturate	zero
 min-width	saturate	zero
 object-view-box	saturate	zero
 overflow-block	not-a-length	not-a-length
+overflow-clip-margin-block-end	saturate	zero
+overflow-clip-margin-block-start	saturate	zero
+overflow-clip-margin-bottom	saturate	zero
+overflow-clip-margin-inline-end	saturate	zero
+overflow-clip-margin-inline-start	saturate	zero
+overflow-clip-margin-left	saturate	zero
+overflow-clip-margin-right	saturate	zero
+overflow-clip-margin-top	saturate	zero
 overflow-inline	not-a-length	not-a-length
 overflow-wrap	not-a-length	not-a-length
 overflow-x	not-a-length	not-a-length
@@ -116,6 +124,8 @@ ruby-align	not-a-length	not-a-length
 ruby-merge	not-a-length	not-a-length
 ruby-overhang	not-a-length	not-a-length
 ruby-position	not-a-length	not-a-length
+scrollbar-gutter	not-a-length	not-a-length
+scrollbar-width	not-a-length	not-a-length
 tab-size	saturate	up
 text-align-all	not-a-length	not-a-length
 text-align-last	not-a-length	not-a-length

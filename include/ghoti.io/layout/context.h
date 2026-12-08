@@ -263,8 +263,11 @@ GLAY_API GLAY_Result glay_context_changed(GLAY_Context * context, const GLAY_Cha
  * The initial containing block is the environment's viewport (`viewport_width` by `viewport_height`); its
  * writing mode is the principal writing mode: the root element's, or, for an HTML document, its `body`'s (CSS Writing
  * Modes 4, 8). `*out` receives the initial containing block's layout result with one
- * reference: its fragment's box is the block's own anonymous box (no node), its size is the viewport's, and
- * the root element's fragment is its one child, unless the root generates no box.
+ * reference: its fragment's box is the block's own anonymous box (no node), and the root element's fragment is its one
+ * child, unless the root generates no box. The fragment is the viewport's scrollport: its size is the viewport's less the
+ * gutters of the scrollbars the viewport shows (CSS Overflow 3, 3.3), which lie outside it, at the viewport's edges, and
+ * its glay_fragment_scroll() gives the viewport's used overflow, its gutters and which scrollbars show. Its overflow is
+ * the viewport's scrollable overflow.
  *
  * @return ::GLAY_OK; ::GLAY_ERR_INVALID (no context, environment or `out`; a negative viewport size);
  *   ::GLAY_ERR_UNSUPPORTED (the strict form: the first refusal, its feature in `error->field`);

@@ -205,6 +205,7 @@ struct GLAY_Context {
      and the root's (independent, in the principal writing mode). */
   GLAY_BlockModeData block_data[3][3];
   GLAY_Mode block_modes[3][3], viewport_mode;
+  GLAY_ViewportData viewport_data; /* the viewport mode's: whose overflow it takes (CSS Overflow 3, 3.3) */
   /* A list item's outside ::marker box (CSS Lists 3, 3.5): a block container its list item lays out and places beside
      itself; an inside one is an inline box. */
   GLAY_BlockModeData marker_data;
@@ -312,6 +313,9 @@ static void free_boxes(GLAY_Context * c) {
   seen_clear(c->a, &c->typo);
   gmark_css_computed_free(c->fl_style);
   c->fl_style = NULL;
+  gmark_css_computed_free((GMARK_CSS_Computed_Style *)glay__mutable(c->viewport_data.style));
+  c->viewport_data.style = NULL;
+  c->viewport_data.source = NULL;
 }
 
 GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Context ** out, GLAY_Error * error) {
@@ -429,6 +433,7 @@ GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Contex
       c->block_data[f][i].principal = i == 2;
       c->block_data[f][i].quirks = c->mode == GLAY_DOCUMENT_QUIRKS;
       c->block_data[f][i].fill = (GLAY_FillQuirk)f;
+      c->block_data[f][i].viewport = &c->viewport_data;
       c->block_modes[f][i].name = names[f][i];
       c->block_modes[f][i].step = glay__block_step;
       c->block_modes[f][i].release = glay__block_release;
@@ -438,7 +443,9 @@ GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Contex
   c->viewport_mode.name = "initial containing block";
   c->viewport_mode.step = glay__viewport_step;
   c->viewport_mode.release = glay__viewport_release;
-  c->viewport_mode.ctx = &c->props;
+  c->viewport_data.props = &c->props;
+  c->viewport_mode.ctx = &c->viewport_data;
+  c->inl.atomic_data.viewport = &c->viewport_data;
   c->anon_data.props = &c->props;
   c->anon_data.inl = &c->inl;
   c->anon_data.anonymous = true;
@@ -680,6 +687,7 @@ typedef struct Place {
   const GMARK_CSS_Computed_Style * spared;
   bool ruby; /* it would be in a ruby box (CSS Ruby 1, 2.1), at any depth inside its block container */
   bool annotation; /* ... in a ruby annotation or annotation container, whose text is set in a track of its own */
+  bool scroller;   /* a box above it is a scroll container laid out here (scrolls_here()) */
 } Place;
 
 static GLAY_Result ensure_ifc(GLAY_Context * c, size_t block, bool * settable, GLAY_Error * error);
@@ -774,29 +782,46 @@ static GLAY_Result atomic_element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pse
   return GLAY_OK;
 }
 
-/* `overflow` (CSS Overflow 3, 3): a value other than `visible` makes a block container a scroll container (`hidden`,
-   `scroll`, `auto`) or clips it (`clip`), which step 3.6 builds. An atomic inline takes `hidden` and `clip` now: neither
-   changes its layout but for its baseline (CSS 2 §10.8.1; CSS Align 3, 9.1), there being no scrollbar to make room
-   for; `scroll` and `auto` may. An inline box's is not read: `overflow` does not apply to it. */
-static GLAY_Result overflow_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style,
-    bool atomic, GLAY_Error * error) {
-  static const char * const values[] = {"hidden", "clip", "scroll", "auto"};
-  static const char * const features[2][4] = {
-      {"overflow-x: hidden", "overflow-x: clip", "overflow-x: scroll", "overflow-x: auto"},
-      {"overflow-y: hidden", "overflow-y: clip", "overflow-y: scroll", "overflow-y: auto"},
-  };
-  const GMARK_CSS_Property_Id ids[2] = {c->props.overflow_x, c->props.overflow_y};
-  for (int axis = 0; axis < 2; axis++) {
-    const GMARK_CSS_Value * v = gmark_css_computed_root(style, ids[axis]);
-    for (size_t i = 0; i < sizeof values / sizeof values[0]; i++) {
-      if (glay__is_keyword(v, values[i]) && !(atomic && i < 2)) {
-        GLAY_Result r = refuse(c, n, pseudo, features[axis][i], "3.6", error);
-        if (r != GLAY_OK) {
-          return r;
-        }
-      }
+/* Whether a box of `style` (n's) is a scroll container laid out here: one whose overflow did not go to the viewport and
+   whose scrollbars are not refused. */
+static bool scrolls_here(const GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Computed_Style * style) {
+  GMARK_CSS_Flow flow;
+  if (!style || (n && n == c->viewport_data.source) || !glay__overflow_scrolls(&c->props, style)) {
+    return false;
+  }
+  flow = gmark_css_computed_flow(style);
+  return glay__overflow_refusal(&c->props, style, &flow) == NULL;
+}
+
+/* Whether `b` or a box above it is a scroll container laid out here. */
+static bool box_in_scroller(const GLAY_Context * c, const GLAY_Box * b) {
+  for (; b; b = glay_box_parent(b)) {
+    if (!glay_box_anonymous(b) && glay_box_pseudo(b) == GLAY_PSEUDO_NONE &&
+        scrolls_here(c, glay_box_node(b), (const GMARK_CSS_Computed_Style *)glay_box_style(b))) {
+      return true;
     }
   }
+  return false;
+}
+
+/* `overflow` (CSS Overflow 3, 3): a value other than `visible` or `clip` in either axis makes a block container a scroll
+   container (`*scroll`), which establishes an independent formatting context; `clip` clips without one. Where its
+   scrollbars go outside the placements both pinned browsers agree on is refused (glay__overflow_refusal(), step 3.9), and
+   its overflow is laid out as `visible`. The element whose values went to the viewport (CSS Overflow 3, 3.3) has a used
+   `visible`; the viewport's own are checked where the principal writing mode is known (build()). An inline box's is not
+   read: `overflow` does not apply to it. */
+static GLAY_Result overflow_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style,
+    bool * scroll, GLAY_Error * error) {
+  GMARK_CSS_Flow flow = gmark_css_computed_flow(style);
+  const char * refused;
+  *scroll = false;
+  if (pseudo == GLAY_PSEUDO_NONE && n == c->viewport_data.source) {
+    return GLAY_OK;
+  }
+  if ((refused = glay__overflow_refusal(&c->props, style, &flow)) != NULL) {
+    return refuse(c, n, pseudo, refused, "3.9", error);
+  }
+  *scroll = glay__overflow_scrolls(&c->props, style);
   return GLAY_OK;
 }
 
@@ -998,7 +1023,7 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
   const GMARK_CSS_Value * content = NULL;
   uint64_t version = 0;
   GLAY_DisplayRead display;
-  bool independent = false;
+  bool independent = false, scroll = false;
   GLAY_Result r;
   memset(out, 0, sizeof *out);
   if ((r = c->tree->style(c->tree->user, n, pseudo, &style, &version, error)) != GLAY_OK) {
@@ -1106,6 +1131,17 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
     out->version = version;
     return GLAY_OK;
   }
+  if (parent_flow && place && place->scroller) {
+    /* CSS Writing Modes 4, 7.3.1: an orthogonal flow's fallback available inline space is the smallest of its
+       containing block's max size, the nearest ancestor scrollport's inner size and the initial containing block's; a
+       scrollport below the viewport's is not handed down to it, so one inside a scroll container is refused (step 3.9),
+       and laid out with the other two. */
+    GMARK_CSS_Flow own = gmark_css_computed_flow(style);
+    if (gmark_css_flow_axis(&own, true) != gmark_css_flow_axis(parent_flow, true) &&
+        (r = refuse(c, n, pseudo, "an orthogonal flow in a scroll container", "3.9", error)) != GLAY_OK) {
+      goto done;
+    }
+  }
   if (display.kind == GLAY_DISPLAY_INLINE_BLOCK ||
       (display.kind == GLAY_DISPLAY_INLINE && parent_flow &&
           gmark_css_computed_flow(style).writing_mode != parent_flow->writing_mode)) {
@@ -1165,9 +1201,10 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
   /* An atomic inline's own inline properties are read where its content is set, its own inline formatting context's
      container check; in its parent's it is an object, whose vertical-align and font glay__inline_check_atomic() read. */
   if ((r = ledger(c, n, pseudo, style, LEDGER_LAYOUT, error)) != GLAY_OK ||
-      (r = overflow_check(c, n, pseudo, style, out->atomic, error)) != GLAY_OK) {
+      (r = overflow_check(c, n, pseudo, style, &scroll, error)) != GLAY_OK) {
     goto done;
   }
+  independent = independent || scroll;
   out->makes_box = true;
   out->list_item = display.list_item;
   out->run_in = display.run_in;
@@ -1383,6 +1420,10 @@ static Place place_of(const GLAY_Context * c, size_t fi) {
   p.spared = NULL;
   p.ruby = false;
   p.annotation = false;
+  p.scroller = false;
+  for (size_t j = 0; j <= fi && !p.scroller; j++) {
+    p.scroller = c->frames[j].kind == FRAME_BLOCK && scrolls_here(c, c->frames[j].node, c->frames[j].style);
+  }
   for (size_t j = fi + 1; j-- > p.block + 1;) {
     GLAY_RubyRole role = c->frames[j].kind == FRAME_INLINE ? glay__ruby_role_of(&c->props, c->frames[j].style) : GLAY_RUBY_NONE;
     p.ruby = p.ruby || role != GLAY_RUBY_NONE;
@@ -2262,6 +2303,7 @@ static GLAY_Result prescan(GLAY_Context * c, GLAY_Node el, const GMARK_CSS_Compu
   place.spared = NULL;
   place.ruby = false;
   place.annotation = false;
+  place.scroller = false; /* asked quietly: no refusal is recorded */
   *mixed = false;
   c->quiet = true;
   r = pseudos_block(c, el, flow, &place, mixed, error);
@@ -2798,12 +2840,13 @@ static GLAY_Result walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, b
    text lets text-orientation propagate too, and does not require it; it is left the root's. A tree without
    `html_name` has no HTML elements. Containment turns the propagation off; `contain` is refused until overflow and
    containment (3.6) build it, which add that condition here. */
-static GLAY_Result principal(GLAY_Context * c, GLAY_Node root, const GMARK_CSS_Computed_Style * root_style, GMARK_CSS_Flow * out,
-    GLAY_Error * error) {
+static GLAY_Result principal_body(GLAY_Context * c, GLAY_Node root, const GMARK_CSS_Computed_Style * root_style,
+    GMARK_CSS_Flow * out, GLAY_Node * body, GLAY_Error * error) {
   const GLAY_StyledTree * t = c->tree;
   const char * name;
   GLAY_Result r;
   *out = gmark_css_computed_flow(root_style);
+  *body = NULL;
   if (!glay_styled_tree_has(t, GLAY_STYLED_CB_HTML_NAME) || !(name = t->html_name(t->user, root)) || strcmp(name, "html") != 0) {
     return GLAY_OK;
   }
@@ -2829,11 +2872,65 @@ static GLAY_Result principal(GLAY_Context * c, GLAY_Node root, const GMARK_CSS_C
       GMARK_CSS_Flow bf = gmark_css_computed_flow(ks);
       out->writing_mode = bf.writing_mode;
       out->direction = bf.direction;
+      *body = k;
       gmark_css_computed_free(ks);
       return GLAY_OK;
     }
     gmark_css_computed_free(ks);
   }
+  return GLAY_OK;
+}
+
+static GLAY_Result principal(GLAY_Context * c, GLAY_Node root, const GMARK_CSS_Computed_Style * root_style, GMARK_CSS_Flow * out,
+    GLAY_Error * error) {
+  GLAY_Node body;
+  return principal_body(c, root, root_style, out, &body, error);
+}
+
+/* Whether a style's `overflow` is `visible` in both axes. */
+static bool overflow_visible(const GLAY_Context * c, const GMARK_CSS_Computed_Style * style) {
+  return glay__is_keyword(gmark_css_computed_root(style, c->props.overflow_x), "visible") &&
+         glay__is_keyword(gmark_css_computed_root(style, c->props.overflow_y), "visible");
+}
+
+/* The element whose `overflow` the viewport takes (CSS Overflow 3, 3.3): the root, or, when the root is an HTML html
+   element whose overflow is `visible` in both axes, its first body child whose display is not none (the body
+   principal_body() finds, whatever the document mode). `*source` and `*style` (a reference the caller releases). */
+static GLAY_Result viewport_source(GLAY_Context * c, GLAY_Node root, GLAY_Node * source, GMARK_CSS_Computed_Style ** style,
+    GLAY_Error * error) {
+  const GLAY_StyledTree * t = c->tree;
+  GMARK_CSS_Computed_Style * rs = NULL;
+  GMARK_CSS_Flow f;
+  GLAY_Node body = NULL;
+  uint64_t v = 0;
+  GLAY_Result r;
+  *source = NULL;
+  *style = NULL;
+  if ((r = t->style(t->user, root, GLAY_PSEUDO_NONE, &rs, &v, error)) != GLAY_OK) {
+    return r;
+  }
+  if (!rs) {
+    return fail(error, GLAY_ERR_INTERNAL, "The tree gave an element no style", "style");
+  }
+  if ((r = principal_body(c, root, rs, &f, &body, error)) != GLAY_OK) {
+    gmark_css_computed_free(rs);
+    return r;
+  }
+  if (body && overflow_visible(c, rs)) {
+    GMARK_CSS_Computed_Style * bs = NULL;
+    gmark_css_computed_free(rs);
+    if ((r = t->style(t->user, body, GLAY_PSEUDO_NONE, &bs, &v, error)) != GLAY_OK) {
+      return r;
+    }
+    if (!bs) {
+      return fail(error, GLAY_ERR_INTERNAL, "The tree gave an element no style", "style");
+    }
+    *source = body;
+    *style = bs;
+    return GLAY_OK;
+  }
+  *source = root;
+  *style = rs;
   return GLAY_OK;
 }
 
@@ -3656,6 +3753,13 @@ static GLAY_Result build(GLAY_Context * c, GLAY_Error * error) {
   if (t->kind(t->user, root) != GLAY_NODE_ELEMENT) {
     return fail(error, GLAY_ERR_INVALID, "The tree's root is not an element", "root");
   }
+  {
+    GMARK_CSS_Computed_Style * vs = NULL;
+    if ((r = viewport_source(c, root, &c->viewport_data.source, &vs, error)) != GLAY_OK) {
+      return r;
+    }
+    c->viewport_data.style = vs;
+  }
   if (c->mode == GLAY_DOCUMENT_QUIRKS) {
     /* Quirks Mode Standard 2.2: the document's body element is the first child of the document element that is a
        body element, when the document element is an html element. */
@@ -3688,6 +3792,22 @@ static GLAY_Result build(GLAY_Context * c, GLAY_Error * error) {
   if ((r = principal(c, root, made.style, &c->icb_flow, error)) != GLAY_OK) {
     gmark_css_computed_free(made.style);
     return r;
+  }
+  {
+    /* The viewport's scrollbars in the principal writing mode: one box generation knows shows (`scroll`, a stable
+       gutter) where its placement is refused is refused on the element the values come from, and the viewport is
+       laid out as if that element's were `visible` and the root's scrollbars the initial ones. An `auto` one is known
+       only in layout, which fails if it shows there (glay__viewport_step()). */
+    GLAY_OverflowUsed vo;
+    const char * refused;
+    glay__overflow_read_viewport(&c->props, c->viewport_data.style, made.style, NULL, &vo);
+    refused = glay__overflow_placement(&vo, &c->icb_flow, glay__overflow_inline(&vo, &c->icb_flow) == GLAY_OVERFLOW_SCROLL,
+        glay__overflow_block(&vo, &c->icb_flow) == GLAY_OVERFLOW_SCROLL);
+    c->viewport_data.refused = refused != NULL;
+    if (refused && (r = refuse(c, c->viewport_data.source, GLAY_PSEUDO_NONE, refused, "3.9", error)) != GLAY_OK) {
+      gmark_css_computed_free(made.style);
+      return r;
+    }
   }
   if ((r = append(c, icb, root, GLAY_PSEUDO_NONE, &made, &root_box, error)) != GLAY_OK) {
     return r;
@@ -3818,6 +3938,7 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
   place.spared = NULL;
   place.ruby = false;
   place.annotation = false;
+  place.scroller = box_in_scroller(c, parent);
   if ((r = element(c, n, GLAY_PSEUDO_NONE, parent_style ? &pflow : NULL, parent_style == NULL,
            parent_style == NULL ? (c->root_is_html ? GLAY_FILL_HTML : GLAY_FILL_NONE)
                                 : (n == c->body ? GLAY_FILL_BODY : GLAY_FILL_NONE),
@@ -3851,6 +3972,25 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
       return GLAY_OK;
     }
   }
+  /* Overflow: whether the box is a scroll container decides what box generation refuses below it (an orthogonal flow
+     in one); the root's and the body's values decide which element the viewport takes its overflow from, and what it
+     takes (CSS Overflow 3, 3.3), which box generation reads (build()). */
+  {
+    const GMARK_CSS_Computed_Style * was = (const GMARK_CSS_Computed_Style *)glay_box_style(box);
+    const GMARK_CSS_Property_Id ids[4] = {c->props.overflow_x, c->props.overflow_y, c->props.scrollbar_width,
+        c->props.scrollbar_gutter};
+    bool same = scrolls_here(c, n, was) == scrolls_here(c, n, made.style);
+    if (!parent_style || !glay_box_parent(glay_box_parent(parent))) {
+      for (size_t i = 0; i < 4 && same; i++) {
+        same = values_equal(gmark_css_computed_root(was, ids[i]), gmark_css_computed_root(made.style, ids[i]));
+      }
+    }
+    if (!same) {
+      gmark_css_computed_free(made.style);
+      *rebuild = true;
+      return GLAY_OK;
+    }
+  }
   /* Its ::marker, ::before and ::after, found again: a pseudo-element box that is there, or would be now, rebuilds,
      because the style change that reached the element may be one of theirs. */
   {
@@ -3872,7 +4012,8 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
     for (int i = 0; i < 2 && !had; i++) {
       Made pm;
       GMARK_CSS_Flow own = parent_style ? gmark_css_computed_flow(made.style) : c->icb_flow;
-      Place own_place = {made.style, NULL, SIZE_MAX, NULL, NULL, false, false};
+      Place own_place = {made.style, NULL, SIZE_MAX, NULL, NULL, false, false,
+          scrolls_here(c, n, made.style) || box_in_scroller(c, parent)};
       if ((r = element(c, n, i ? GLAY_PSEUDO_AFTER : GLAY_PSEUDO_BEFORE, &own, false, GLAY_FILL_NONE, &own_place, &pm,
                error)) != GLAY_OK) {
         gmark_css_computed_free(made.style);

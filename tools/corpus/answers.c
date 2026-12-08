@@ -19,14 +19,21 @@
  */
 
 /*
- * Layout's answers to the corpus (design.md §11): `answers FONTS FONTS_DIR CASES_DIR IMAGES_DIR [WIDTH HEIGHT]` lays out every
- * CASES_DIR/<name>.html, in name order, in a viewport of WIDTH by HEIGHT CSS px (1280 by 800, the recordings'
- * viewport, by default), with text set in the fonts the table FONTS (tools/fonts/FONTS) pins, each loaded from
- * FONTS_DIR (third_party/fonts, where tools/fonts/fetch.sh puts them and the Makefile checks them by their SHA-256
- * before running this), and writes what corpus.py reads:
+ * Layout's answers to the corpus (design.md §11): `answers FONTS FONTS_DIR CASES_DIR IMAGES_DIR [WIDTH HEIGHT]
+ * ENGINE=AUTO,THIN...` lays out every CASES_DIR/<name>.html, in name order, in a viewport of WIDTH by HEIGHT CSS px
+ * (1280 by 800, the recordings' viewport, by default), once in each ENGINE's environment: with scrollbars AUTO CSS px
+ * thick, and THIN for `scrollbar-width: thin` (the browser's own, which `corpus.py scrollbars` reads from its
+ * recording). Text is set in the fonts the table FONTS (tools/fonts/FONTS) pins, each loaded from FONTS_DIR
+ * (third_party/fonts, where tools/fonts/fetch.sh puts them and the Makefile checks them by their SHA-256 before running
+ * this). It writes what corpus.py reads:
  *
- *   #{"unit": 64}
- *   {"case": NAME, "icb": [W, H], "boxes": [[ID, X, Y, WIDTH, HEIGHT], ...]}   or   {"case": NAME, "refused": WHY}
+ *   #{"unit": 64, "scrollbar": {ENGINE: [AUTO, THIN], ...}}
+ *   {"case": NAME, ENGINE: ANSWER, ...}   or   {"case": NAME, "refused": WHY}
+ *
+ * where each ANSWER is {"viewport": [W, H], "icb": [W, H], "page": [W, H], "boxes": [[ID, X, Y, WIDTH, HEIGHT], ...],
+ * "scrollers": [[ID, SCROLL_WIDTH, SCROLL_HEIGHT, CLIENT_WIDTH, CLIENT_HEIGHT, CLIENT_LEFT, CLIENT_TOP], ...]}: the
+ * viewport it was laid out in, the initial containing block (the viewport less its scrollbars), the viewport's
+ * scrolling area, and, as CSSOM View reports them, each scroll container's scrolling area and scrollport.
  *
  * The boxes are every element with an `id`, in document order, as the driver measures them: the border box in the
  * initial containing block, physical, in 1/64 px, and for an element with several fragments (an inline box broken
@@ -34,7 +41,9 @@
  * rects; an inline box split around a block holds that block too (counts_toward()). An element that generates no box is [ID, 0, 0, 0, 0], which is what a browser's getBoundingClientRect()
  * gives it. A case is laid out by the reporting form of the context, so
  * every refusal in it is named, and a case with any refusal is answered with them all instead of with boxes: a
- * partial layout is never offered as an answer.
+ * partial layout is never offered as an answer. A scroll container is a box with an `id` whose fragment is one
+ * (glay_fragment_scroll()); its values are its scrolling area's size and its scrollport's (glay_fragment_scrolling_area()),
+ * physical, and the scrollport's offset in its border box.
  *
  * Each case is parsed by Markup's HTML parser and styled with the HTML Standard's user-agent sheet (its quirks
  * sheet as well for a document in quirks mode), the CSS modules' own user-agent rules (the ::marker rules of CSS
@@ -235,6 +244,7 @@ static void load_fonts(const char * table, const char * dir) {
 /* ---- the boxes a layout made: every box with a node, at its border box in the initial containing block ---- */
 
 typedef struct Placed {
+  const GLAY_Fragment * f;
   const void * node;
   const void * parent; /* the node of the nearest fragment above it with a box that has one; NULL for none */
   bool in_line;        /* a fragment of an inline box (its parent fragment is a line's, which has no box) */
@@ -289,7 +299,7 @@ static void place_all(const GLAY_Fragment * root, Placements * out) {
           out->cap = out->cap ? out->cap * 2 : 64;
           out->items = (Placed *)xrealloc(out->items, sizeof *out->items * out->cap);
         }
-        out->items[out->count++] = (Placed){glay_box_node(b), fr.node, glay_fragment_box(fr.f) == NULL, x, y,
+        out->items[out->count++] = (Placed){k, glay_box_node(b), fr.node, glay_fragment_box(fr.f) == NULL, x, y,
             glay_unit_to_raw(pr.width), glay_unit_to_raw(pr.height)};
       }
       if (depth == cap) {
@@ -541,6 +551,145 @@ static GLAY_Result caller_image(void * user, const GMARK_Tree_Node * element, GL
 
 /* ---- one case ---- */
 
+/* An environment to answer in: an engine's name and its scrollbars. */
+typedef struct Engine {
+  const char * name;
+  size_t name_len;
+  GLAY_Unit thick, thin;
+} Engine;
+
+enum { MAX_ENGINES = 4 };
+
+static Engine g_engines[MAX_ENGINES];
+static size_t g_engine_count;
+
+/* A logical size in `flow`, physical: width then height. */
+static void physical_size(const GMARK_CSS_Flow * flow, GLAY_LogicalSize size, int64_t * w, int64_t * h) {
+  bool horizontal = glay_flow_inline_is_horizontal(flow);
+  *w = glay_unit_to_raw(horizontal ? size.inline_size : size.block_size);
+  *h = glay_unit_to_raw(horizontal ? size.block_size : size.inline_size);
+}
+
+/* The element's scroll container fragment, if it has one. */
+static const GLAY_Fragment * scroller_of(const Placements * placed, const GMARK_Tree_Node * e) {
+  for (size_t i = 0; i < placed->count; i++) {
+    const GLAY_FragmentScroll * sc;
+    if (placed->items[i].node == (const void *)e && (sc = glay_fragment_scroll(placed->items[i].f)) && sc->scroll_container) {
+      return placed->items[i].f;
+    }
+  }
+  return NULL;
+}
+
+/* One layout's answer: {"viewport", "icb", "page", "boxes", "scrollers"} (design.md §11 and corpus.py). */
+static void print_answer(const GLAY_LayoutResult * result, GMARK_Tree_Document * markup, GLAY_Unit vw, GLAY_Unit vh) {
+  const GLAY_Fragment * icb = glay_layout_result_fragment(result);
+  const GMARK_CSS_Flow * icb_flow = glay_fragment_flow(icb);
+  Placements placed = {NULL, 0, 0};
+  GLAY_LogicalRect area;
+  int64_t w, h;
+  bool first = true;
+  GMARK_Tree_Node * n;
+
+  place_all(icb, &placed);
+  printf("{\"viewport\": [%d, %d]", glay_unit_to_raw(vw), glay_unit_to_raw(vh));
+  physical_size(icb_flow, glay_fragment_size(icb), &w, &h);
+  printf(", \"icb\": [%lld, %lld]", (long long)w, (long long)h);
+  /* The viewport's scrolling area: the initial containing block's, which is the viewport's scrollport. */
+  if (!glay_fragment_scrolling_area(icb, &area)) {
+    die("the initial containing block is not a scroll container", NULL);
+  }
+  physical_size(icb_flow, area.size, &w, &h);
+  printf(", \"page\": [%lld, %lld], \"boxes\": [", (long long)w, (long long)h);
+
+  /* Every element with an id, in document order: a preorder walk of the document. */
+  for (int pass = 0; pass < 2; pass++) {
+    first = true;
+    n = gmark_tree_document_root(markup);
+    if (pass == 1) {
+      printf("], \"scrollers\": [");
+    }
+    while (n) {
+      GMARK_Tree_Attribute id;
+      GMARK_Tree_Node * next;
+      if (gmark_tree_node_kind(n) == GMARK_TREE_KIND_ELEMENT && gmark_tree_element_get_attribute(n, NULL, "id", &id)) {
+        if (pass == 0) {
+          /* The union of the element's fragments (in 1/64 px, which cannot overflow int64), as CSSOM View's
+             getBoundingClientRect() takes it: of those with both a width and a height when there is one (an inline
+             box's fragment that holds only a forced break and no edge is a line tall and no wide, and is left out),
+             else the first. */
+          int64_t x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+          bool any = false, sized = false;
+          for (size_t i = 0; i < placed.count && !sized; i++) {
+            sized = counts_toward(&placed, &placed.items[i], n) && placed.items[i].w > 0 && placed.items[i].h > 0;
+          }
+          for (size_t i = 0; i < placed.count; i++) {
+            const Placed * p = &placed.items[i];
+            if (!counts_toward(&placed, p, n) || (sized && !(p->w > 0 && p->h > 0)) || (!sized && any)) {
+              continue;
+            }
+            if (!any || p->x < x0) {
+              x0 = p->x;
+            }
+            if (!any || p->y < y0) {
+              y0 = p->y;
+            }
+            if (!any || (int64_t)p->x + p->w > x1) {
+              x1 = (int64_t)p->x + p->w;
+            }
+            if (!any || (int64_t)p->y + p->h > y1) {
+              y1 = (int64_t)p->y + p->h;
+            }
+            any = true;
+          }
+          printf("%s[", first ? "" : ", ");
+          json_string(id.value, id.value_length);
+          printf(", %lld, %lld, %lld, %lld]", (long long)x0, (long long)y0, (long long)(x1 - x0), (long long)(y1 - y0));
+          first = false;
+        } else {
+          /* A scroll container: its scrolling area's size, its scrollport's size, and the scrollport's offset in its
+             border box (clientLeft and clientTop: the border and a scrollbar on the left or top), physical. A marquee
+             is left out, as the driver leaves it out: what it scrolls over is its animation's. */
+          const char * local = gmark_tree_element_local_name(n);
+          const GLAY_Fragment * f = local && strcmp(local, "marquee") == 0 ? NULL : scroller_of(&placed, n);
+          if (f) {
+            const GMARK_CSS_Flow * flow = glay_fragment_flow(f);
+            const GLAY_FragmentScroll * sc = glay_fragment_scroll(f);
+            GLAY_LogicalSize own = glay_fragment_size(f);
+            GLAY_LogicalRect port = sc->scrollport;
+            GLAY_PhysicalRect pr;
+            bool clamped = false;
+            int64_t pw, ph, sw, sh;
+            physical_size(flow, own, &pw, &ph);
+            if (!glay_fragment_scrolling_area(f, &area) ||
+                glay_logical_to_physical(flow, glay_unit_from_raw(pw, &clamped), glay_unit_from_raw(ph, &clamped), &port, &pr,
+                    &clamped) != GLAY_OK) {
+              die("a scroll container's scrollport does not map to physical", NULL);
+            }
+            physical_size(flow, area.size, &sw, &sh);
+            printf("%s[", first ? "" : ", ");
+            json_string(id.value, id.value_length);
+            printf(", %lld, %lld, %d, %d, %d, %d]", (long long)sw, (long long)sh, glay_unit_to_raw(pr.width),
+                glay_unit_to_raw(pr.height), glay_unit_to_raw(pr.x), glay_unit_to_raw(pr.y));
+            first = false;
+          }
+        }
+      }
+      /* The next node in preorder: the first child, else the next sibling of the nearest node that has one. */
+      next = gmark_tree_node_first_child(n);
+      while (!next && n) {
+        next = gmark_tree_node_next_sibling(n);
+        if (!next) {
+          n = gmark_tree_node_parent(n);
+        }
+      }
+      n = next;
+    }
+  }
+  printf("]}");
+  free(placed.items);
+}
+
 static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit vh, const GLAY_Fonts * fonts) {
   char path[4096];
   size_t len = 0, name_len = strlen(file) - strlen(".html");
@@ -561,11 +710,10 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
   GLAY_ContextOptions co;
   GLAY_Context * context = NULL;
   GLAY_Environment env;
-  GLAY_LayoutResult * result = NULL;
+  GLAY_LayoutResult * results[MAX_ENGINES] = {NULL};
   GLAY_Error error;
   GLAY_Result r;
   Refusals rs = {NULL, 0, 0};
-  Placements placed = {NULL, 0, 0};
   GMARK_Tree_Mode mode;
 
   if ((size_t)snprintf(path, sizeof path, "%s/%s", dir, file) >= sizeof path) {
@@ -633,81 +781,42 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
   if (glay_context_create(&co, &context, &error) != GLAY_OK) {
     die(path, error.message);
   }
-  memset(&env, 0, sizeof env);
-  env.version = 1;
-  env.viewport_width = vw;
-  env.viewport_height = vh;
-  r = glay_context_layout(context, &env, &result, &error);
+  /* Each engine's environment in turn: the context lays the case out again for each, as its scrollbars differ. The first
+     to refuse is the answer; a refusal is never mixed with another environment's boxes. */
+  for (size_t e = 0; e < g_engine_count && !rs.len; e++) {
+    memset(&env, 0, sizeof env);
+    env.version = 1;
+    env.viewport_width = vw;
+    env.viewport_height = vh;
+    env.scrollbar_thickness = g_engines[e].thick;
+    env.scrollbar_thin_thickness = g_engines[e].thin;
+    r = glay_context_layout(context, &env, &results[e], &error);
+    if (r != GLAY_OK) {
+      /* A failure of the reporting form is not a refusal: say what it was, and fail the run (the check fails). */
+      fprintf(stderr, "answers: %s: layout failed in %s's environment: %s (%s)\n", path, g_engines[e].name,
+          error.message ? error.message : "", error.field ? error.field : "");
+      exit(1);
+    }
+  }
 
   printf("{\"case\": ");
   json_string(file, name_len);
-  if (r != GLAY_OK) {
-    /* A failure of the reporting form is not a refusal: say what it was, and fail the run (the check fails). */
-    fprintf(stderr, "answers: %s: layout failed: %s (%s)\n", path, error.message ? error.message : "",
-        error.field ? error.field : "");
-    exit(1);
-  }
   if (rs.len) {
     printf(", \"refused\": ");
     json_string(rs.text, rs.len);
   } else {
-    /* Every element with an id, in document order: a preorder walk of the document. */
-    GMARK_Tree_Node * n = gmark_tree_document_root(markup);
-    bool first = true;
-    place_all(glay_layout_result_fragment(result), &placed);
-    printf(", \"icb\": [%d, %d], \"boxes\": [", glay_unit_to_raw(vw), glay_unit_to_raw(vh));
-    while (n) {
-      GMARK_Tree_Attribute id;
-      GMARK_Tree_Node * next;
-      if (gmark_tree_node_kind(n) == GMARK_TREE_KIND_ELEMENT && gmark_tree_element_get_attribute(n, NULL, "id", &id)) {
-        /* The union of the element's fragments (in 1/64 px, which cannot overflow int64), as CSSOM View's
-           getBoundingClientRect() takes it: of those with both a width and a height when there is one (an inline box's
-           fragment that holds only a forced break and no edge is a line tall and no wide, and is left out), else the
-           first. */
-        int64_t x0 = 0, y0 = 0, x1 = 0, y1 = 0;
-        bool any = false, sized = false;
-        for (size_t i = 0; i < placed.count && !sized; i++) {
-          sized = counts_toward(&placed, &placed.items[i], n) && placed.items[i].w > 0 && placed.items[i].h > 0;
-        }
-        for (size_t i = 0; i < placed.count; i++) {
-          const Placed * p = &placed.items[i];
-          if (!counts_toward(&placed, p, n) || (sized && !(p->w > 0 && p->h > 0)) || (!sized && any)) {
-            continue;
-          }
-          if (!any || p->x < x0) {
-            x0 = p->x;
-          }
-          if (!any || p->y < y0) {
-            y0 = p->y;
-          }
-          if (!any || (int64_t)p->x + p->w > x1) {
-            x1 = (int64_t)p->x + p->w;
-          }
-          if (!any || (int64_t)p->y + p->h > y1) {
-            y1 = (int64_t)p->y + p->h;
-          }
-          any = true;
-        }
-        printf("%s[", first ? "" : ", ");
-        json_string(id.value, id.value_length);
-        printf(", %lld, %lld, %lld, %lld]", (long long)x0, (long long)y0, (long long)(x1 - x0), (long long)(y1 - y0));
-        first = false;
-      }
-      /* The next node in preorder: the first child, else the next sibling of the nearest node that has one. */
-      next = gmark_tree_node_first_child(n);
-      while (!next && n) {
-        next = gmark_tree_node_next_sibling(n);
-        if (!next) {
-          n = gmark_tree_node_parent(n);
-        }
-      }
-      n = next;
+    for (size_t e = 0; e < g_engine_count; e++) {
+      printf(", ");
+      json_string(g_engines[e].name, g_engines[e].name_len);
+      printf(": ");
+      print_answer(results[e], markup, vw, vh);
     }
-    printf("]");
   }
   printf("}\n");
 
-  glay_layout_result_unref(result);
+  for (size_t e = 0; e < g_engine_count; e++) {
+    glay_layout_result_unref(results[e]);
+  }
   glay_context_destroy(context);
   glay_markup_tree_destroy(adapter);
   gmark_cssom_markup_binding_free(binding);
@@ -716,7 +825,6 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
   gmark_css_registry_free(registry);
   gmark_tree_document_free(markup);
   glay_font_metrics_destroy(metrics);
-  free(placed.items);
   free(rs.text);
   free(html);
 }
@@ -727,7 +835,7 @@ static GLAY_Unit css_px(const char * text) {
   GLAY_Unit u;
   bool clamped = false;
   if (!end || *end || v <= 0 || v > 100000 || !glay_unit_from_px((double)v, &u, &clamped) || clamped) {
-    die("a viewport size is a positive whole number of CSS px", text);
+    die("a viewport size or a scrollbar thickness is a positive whole number of CSS px", text);
   }
   return u;
 }
@@ -739,12 +847,31 @@ int main(int argc, char ** argv) {
   size_t count = 0;
   GLAY_Unit vw, vh;
   GLAY_Fonts fonts;
-  if (argc != 5 && argc != 7) {
-    fprintf(stderr, "usage: answers FONTS FONTS_DIR CASES_DIR IMAGES_DIR [WIDTH HEIGHT]\n");
+  int at = 5;
+  if (argc >= 7 && !strchr(argv[5], '=')) {
+    at = 7;
+  }
+  if (argc < 5 || at == argc || (size_t)(argc - at) > MAX_ENGINES) {
+    fprintf(stderr, "usage: answers FONTS FONTS_DIR CASES_DIR IMAGES_DIR [WIDTH HEIGHT] ENGINE=AUTO,THIN...\n");
     return 2;
   }
-  vw = css_px(argc == 7 ? argv[5] : "1280");
-  vh = css_px(argc == 7 ? argv[6] : "800");
+  vw = css_px(at == 7 ? argv[5] : "1280");
+  vh = css_px(at == 7 ? argv[6] : "800");
+  for (int i = at; i < argc; i++) {
+    /* ENGINE=AUTO,THIN: the engine's scrollbar thicknesses in whole CSS px. */
+    char * eq = strchr(argv[i], '=');
+    char * comma = eq ? strchr(eq, ',') : NULL;
+    if (!eq || eq == argv[i] || !comma) {
+      die("an environment is ENGINE=AUTO,THIN", argv[i]);
+    }
+    *eq = '\0';
+    *comma = '\0';
+    g_engines[g_engine_count].name = argv[i];
+    g_engines[g_engine_count].name_len = strlen(argv[i]);
+    g_engines[g_engine_count].thick = css_px(eq + 1);
+    g_engines[g_engine_count].thin = css_px(comma + 1);
+    g_engine_count++;
+  }
   g_images = argv[4];
   load_fonts(argv[1], argv[2]);
   memset(&fonts, 0, sizeof fonts);
@@ -767,7 +894,13 @@ int main(int argc, char ** argv) {
     die(argv[1], "no case");
   }
   qsort(names, count, sizeof *names, by_name);
-  printf("#{\"unit\": 64}\n");
+  printf("#{\"unit\": 64, \"scrollbar\": {");
+  for (size_t i = 0; i < g_engine_count; i++) {
+    printf("%s", i ? ", " : "");
+    json_string(g_engines[i].name, g_engines[i].name_len);
+    printf(": [%d, %d]", glay_unit_to_raw(g_engines[i].thick) / 64, glay_unit_to_raw(g_engines[i].thin) / 64);
+  }
+  printf("}}\n");
   for (size_t i = 0; i < count; i++) {
     answer(argv[1], names[i], vw, vh, &fonts);
     free(names[i]);

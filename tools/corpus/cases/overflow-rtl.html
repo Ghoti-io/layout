@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>overflow-rtl</title>
+<meta name="spec" content="css-overflow-3 3.2; cssom-view-1 6">
+<meta name="assert" content="In a right-to-left scroll container the block-axis scrollbar is at the inline-end edge, the left, so clientLeft holds it; the scrolling area extends toward the inline end.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: 100px; height: 50px; overflow: scroll; direction: rtl; border-left: 2px solid; } #a1 { width: 150px; height: 20px; } #b { width: 100px; height: 50px; overflow: hidden; direction: rtl; } #b1 { width: 160px; height: 20px; }
+</style>
+<div id=a><div id=a1></div></div><div id=b><div id=b1></div></div>

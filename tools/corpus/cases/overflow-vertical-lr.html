@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>overflow-vertical-lr</title>
+<meta name="spec" content="css-overflow-3 3.2; css-writing-modes-4 2">
+<meta name="assert" content="In vertical-lr the scrollbar that scrolls the block axis (horizontal) sits at the inline-end edge, the bottom, and the one that scrolls the inline axis at the block-end edge, the right.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { writing-mode: vertical-lr; width: 100px; height: 60px; overflow: scroll; } #a1 { inline-size: 20px; block-size: 200px; }
+</style>
+<div id=a><div id=a1></div></div>

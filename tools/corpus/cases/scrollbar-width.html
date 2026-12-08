@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>scrollbar-width</title>
+<meta name="spec" content="css-scrollbars-1 3">
+<meta name="assert" content="scrollbar-width: thin takes the browser's thin scrollbar's gutter; none takes no gutter and stays a scroll container.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a, #b, #c { width: 100px; height: 50px; overflow: scroll; } #b { scrollbar-width: thin; } #c { scrollbar-width: none; } #a1, #b1, #c1 { height: 100px; }
+</style>
+<div id=a><div id=a1></div></div><div id=b><div id=b1></div></div><div id=c><div id=c1></div></div>

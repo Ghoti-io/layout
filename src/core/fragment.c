@@ -33,6 +33,7 @@
 
 #include <ghoti.io/cutil/atomic.h>
 #include <ghoti.io/layout/fragment.h>
+#include <ghoti.io/layout/geometry.h>
 
 #include "fragment_internal.h"
 
@@ -190,6 +191,8 @@ struct GLAY_Fragment {
   GLAY_LogicalSize size;
   GLAY_Baselines baselines;
   GLAY_LogicalRect overflow;
+  bool has_scroll;
+  GLAY_FragmentScroll scroll;
   bool clamped;
   GLAY_BreakToken * break_token;
   void * attachment;               /* internal data a mode keeps reachable from the fragment (fragment_internal.h) */
@@ -207,6 +210,8 @@ struct GLAY_FragmentBuilder {
   GLAY_Baselines baselines;
   GLAY_LogicalRect overflow;
   bool has_overflow;
+  bool has_scroll;
+  GLAY_FragmentScroll scroll;
   bool clamped;
   GLAY_BreakToken * break_token;
   void * attachment;
@@ -299,6 +304,117 @@ GLAY_Result glay_fragment_builder_set_overflow(GLAY_FragmentBuilder * builder, G
   return GLAY_OK;
 }
 
+GLAY_Result glay_fragment_builder_set_scroll(GLAY_FragmentBuilder * builder, const GLAY_FragmentScroll * scroll,
+    GLAY_Error * error) {
+  if (!builder || !scroll) {
+    fail(error, GLAY_ERR_INVALID, "Setting a fragment's overflow handling needs a builder and the record", !builder ? "builder" : "scroll");
+    return GLAY_ERR_INVALID;
+  }
+  if (negative(scroll->scrollport.size.inline_size) || negative(scroll->scrollport.size.block_size) ||
+      negative(scroll->clip.size.inline_size) || negative(scroll->clip.size.block_size) || negative(scroll->gutter_inline_start) ||
+      negative(scroll->gutter_inline_end) || negative(scroll->gutter_block_start) || negative(scroll->gutter_block_end)) {
+    fail(error, GLAY_ERR_INVALID, "A scrollport, an overflow clip edge or a scrollbar gutter is negative", "scroll");
+    return GLAY_ERR_INVALID;
+  }
+  builder->scroll = *scroll;
+  builder->has_scroll = true;
+  return GLAY_OK;
+}
+
+size_t glay__fragment_builder_child_count(const GLAY_FragmentBuilder * builder) {
+  return builder->child_count;
+}
+
+const GLAY_Fragment * glay__fragment_builder_child(const GLAY_FragmentBuilder * builder, size_t index, GLAY_LogicalOffset * offset) {
+  *offset = builder->children[index].offset;
+  return builder->children[index].fragment;
+}
+
+void glay__logical_rect_union(GLAY_LogicalRect * acc, const GLAY_LogicalRect * r, bool * clamped) {
+  GLAY_Unit is = glay_unit_min_of(acc->offset.inline_offset, r->offset.inline_offset);
+  GLAY_Unit bs = glay_unit_min_of(acc->offset.block_offset, r->offset.block_offset);
+  GLAY_Unit ie = glay_unit_max_of(glay_unit_add(acc->offset.inline_offset, acc->size.inline_size, clamped),
+      glay_unit_add(r->offset.inline_offset, r->size.inline_size, clamped));
+  GLAY_Unit be = glay_unit_max_of(glay_unit_add(acc->offset.block_offset, acc->size.block_size, clamped),
+      glay_unit_add(r->offset.block_offset, r->size.block_size, clamped));
+  acc->offset.inline_offset = is;
+  acc->offset.block_offset = bs;
+  acc->size.inline_size = glay_unit_sub(ie, is, clamped);
+  acc->size.block_size = glay_unit_sub(be, bs, clamped);
+}
+
+/* The physical size of a rectangle of logical size `s` in `flow`. */
+static void physical_size(const GMARK_CSS_Flow * flow, GLAY_LogicalSize s, GLAY_Unit * w, GLAY_Unit * h) {
+  bool horizontal = gmark_css_flow_axis(flow, true) == GMARK_CSS_AXIS_HORIZONTAL;
+  *w = horizontal ? s.inline_size : s.block_size;
+  *h = horizontal ? s.block_size : s.inline_size;
+}
+
+/* The logical rectangle in `flow` (a container of physical size w by h) of a physical one: glay_logical_to_physical()'s
+   inverse, each logical axis measured from the side it starts at. */
+static GLAY_LogicalRect to_logical(const GMARK_CSS_Flow * flow, GLAY_Unit w, GLAY_Unit h, const GLAY_PhysicalRect * p, bool * clamped) {
+  GLAY_LogicalRect out;
+  GMARK_CSS_Side sides[2] = {gmark_css_flow_inline_side(flow, false), gmark_css_flow_block_side(flow, false)};
+  GLAY_Unit * offs[2] = {&out.offset.inline_offset, &out.offset.block_offset};
+  GLAY_Unit * sizes[2] = {&out.size.inline_size, &out.size.block_size};
+  for (int i = 0; i < 2; i++) {
+    switch (sides[i]) {
+    case GMARK_CSS_SIDE_LEFT:
+      *offs[i] = p->x;
+      *sizes[i] = p->width;
+      break;
+    case GMARK_CSS_SIDE_RIGHT:
+      *offs[i] = glay_unit_sub(glay_unit_sub(w, p->x, clamped), p->width, clamped);
+      *sizes[i] = p->width;
+      break;
+    case GMARK_CSS_SIDE_TOP:
+      *offs[i] = p->y;
+      *sizes[i] = p->height;
+      break;
+    default:
+      *offs[i] = glay_unit_sub(glay_unit_sub(h, p->y, clamped), p->height, clamped);
+      *sizes[i] = p->height;
+      break;
+    }
+  }
+  return out;
+}
+
+GLAY_LogicalRect glay__fragment_contribution(const GLAY_Fragment * child, GLAY_LogicalOffset at, const GMARK_CSS_Flow * flow,
+    GLAY_LogicalSize parent, bool * clamped) {
+  GLAY_LogicalRect box, own;
+  GLAY_PhysicalRect p, origin;
+  GLAY_Unit cw, ch, pw, ph;
+  if (child->has_scroll && child->scroll.scroll_container) {
+    box.offset.inline_offset = glay_unit_zero();
+    box.offset.block_offset = glay_unit_zero();
+    box.size = child->size;
+  }
+  else {
+    box = child->overflow;
+  }
+  physical_size(&child->flow, child->size, &cw, &ch);
+  physical_size(flow, parent, &pw, &ph);
+  memset(&p, 0, sizeof p);
+  memset(&origin, 0, sizeof origin);
+  (void)glay_logical_to_physical(&child->flow, cw, ch, &box, &p, clamped);
+  /* Where the child's border box lies in the parent, physically. */
+  own.offset = at;
+  own.size = glay_fragment_size_in(child, flow);
+  (void)glay_logical_to_physical(flow, pw, ph, &own, &origin, clamped);
+  p.x = glay_unit_add(p.x, origin.x, clamped);
+  p.y = glay_unit_add(p.y, origin.y, clamped);
+  return to_logical(flow, pw, ph, &p, clamped);
+}
+
+void glay__fragment_builder_children_overflow(const GLAY_FragmentBuilder * builder, GLAY_LogicalRect * acc, bool * clamped) {
+  for (size_t i = 0; i < builder->child_count; i++) {
+    GLAY_LogicalRect r = glay__fragment_contribution(builder->children[i].fragment, builder->children[i].offset, &builder->flow,
+        builder->size, clamped);
+    glay__logical_rect_union(acc, &r, clamped);
+  }
+}
+
 void glay_fragment_builder_set_clamped(GLAY_FragmentBuilder * builder, bool clamped) {
   builder->clamped = clamped;
 }
@@ -346,13 +462,19 @@ GLAY_Result glay_fragment_builder_finish(GLAY_FragmentBuilder * builder, GLAY_Fr
   f->flow = builder->flow;
   f->size = builder->size;
   f->baselines = builder->baselines;
+  f->has_scroll = builder->has_scroll;
+  f->scroll = builder->scroll;
   if (builder->has_overflow) {
     f->overflow = builder->overflow;
   }
   else {
+    /* CSS Overflow 3, 2.2: a box's scrollable overflow is its own border box and what each child adds to it. */
+    bool clamped = false;
     f->overflow.offset.inline_offset = glay_unit_zero();
     f->overflow.offset.block_offset = glay_unit_zero();
     f->overflow.size = builder->size;
+    glay__fragment_builder_children_overflow(builder, &f->overflow, &clamped);
+    builder->clamped = builder->clamped || clamped;
   }
   f->clamped = builder->clamped;
   f->break_token = builder->break_token; /* the builder's reference moves */
@@ -452,6 +574,29 @@ GLAY_LogicalRect glay_fragment_overflow(const GLAY_Fragment * fragment) {
 
 bool glay_fragment_clamped(const GLAY_Fragment * fragment) {
   return fragment->clamped;
+}
+
+const GLAY_FragmentScroll * glay_fragment_scroll(const GLAY_Fragment * fragment) {
+  return fragment && fragment->has_scroll ? &fragment->scroll : NULL;
+}
+
+bool glay_fragment_scrolling_area(const GLAY_Fragment * fragment, GLAY_LogicalRect * out) {
+  const GLAY_FragmentScroll * s = glay_fragment_scroll(fragment);
+  GLAY_Unit is, bs, ie, be, oie, obe;
+  bool clamped = false;
+  if (!s || !s->scroll_container || !out) {
+    return false;
+  }
+  is = s->scrollport.offset.inline_offset;
+  bs = s->scrollport.offset.block_offset;
+  ie = glay_unit_add(is, s->scrollport.size.inline_size, &clamped);
+  be = glay_unit_add(bs, s->scrollport.size.block_size, &clamped);
+  oie = glay_unit_add(fragment->overflow.offset.inline_offset, fragment->overflow.size.inline_size, &clamped);
+  obe = glay_unit_add(fragment->overflow.offset.block_offset, fragment->overflow.size.block_size, &clamped);
+  out->offset = s->scrollport.offset;
+  out->size.inline_size = glay_unit_sub(glay_unit_max_of(ie, oie), is, &clamped);
+  out->size.block_size = glay_unit_sub(glay_unit_max_of(be, obe), bs, &clamped);
+  return true;
 }
 
 const GLAY_BreakToken * glay_fragment_break_token(const GLAY_Fragment * fragment) {

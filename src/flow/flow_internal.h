@@ -54,7 +54,8 @@ typedef struct GLAY_FlowProps {
   GMARK_CSS_Property_Id counter_reset, counter_increment, counter_set, quotes;
   GMARK_CSS_Property_Id list_style_type, list_style_image, list_style_position, marker_side;
   GMARK_CSS_Property_Id width, height, min_width, min_height, max_width, max_height;
-  GMARK_CSS_Property_Id overflow_x, overflow_y;
+  GMARK_CSS_Property_Id overflow_x, overflow_y, scrollbar_gutter, scrollbar_width;
+  GMARK_CSS_Property_Id overflow_clip_margin[4];
   GMARK_CSS_Property_Id aspect_ratio, frame_sizing, image_orientation, image_resolution, object_view_box, appearance;
   GMARK_CSS_Property_Id font_size;
   GMARK_CSS_Property_Id margin[4];
@@ -246,6 +247,17 @@ typedef enum GLAY_FillQuirk {
   GLAY_FILL_BODY      ///< The body element fills the html element: the document's body element, in quirks mode.
 } GLAY_FillQuirk;
 
+/** The viewport's overflow (CSS Overflow 3, 3.3): the viewport takes the `overflow` values of the root element, or of an
+    HTML root's first body child whose display is not none when the root's are `visible` in both axes; the element they
+    come from then has a used overflow of `visible`. Box generation sets it; the initial containing block's mode (whose
+    `ctx` this is) and the block modes read it. */
+typedef struct GLAY_ViewportData {
+  const GLAY_FlowProps * props;
+  GLAY_Node source;                        ///< The element the values come from; NULL when there is no root.
+  const GMARK_CSS_Computed_Style * style;  ///< Its style, which the context holds a reference to.
+  bool refused;                            ///< Its scrollbars' placement is refused: laid out with no values taken.
+} GLAY_ViewportData;
+
 struct GLAY_InlineEnv;
 
 /** What a block mode's `ctx` points to. */
@@ -258,12 +270,61 @@ typedef struct GLAY_BlockModeData {
   GLAY_FillQuirk fill; ///< The fill quirk the box takes, when its computed block size is `auto`.
   bool principal;      ///< The root element's box: its used writing mode and direction are the space's, the principal writing mode (CSS Writing Modes 4, 8), not its computed ones.
   bool atomic;         ///< An atomic inline (`inline-block`): inline-level, independent, placed by its parent's inline layout.
+  const GLAY_ViewportData * viewport; ///< Whose overflow went to the viewport (that box's own is laid out as `visible`).
 } GLAY_BlockModeData;
 
 /** Whether a pseudo-element is a ::marker: a list item's, or a list item ::before's or ::after's. */
 static inline bool glay__pseudo_marker(GLAY_Pseudo pseudo) {
   return pseudo == GLAY_PSEUDO_MARKER || pseudo == GLAY_PSEUDO_BEFORE_MARKER || pseudo == GLAY_PSEUDO_AFTER_MARKER;
 }
+
+/* ---- overflow (overflow.c; CSS Overflow 3 and 4, CSS Scrollbars 1) ---- */
+
+/** How a box treats its overflow, as its style and the environment say. */
+typedef struct GLAY_OverflowUsed {
+  GLAY_Overflow x, y;           ///< The used `overflow-x` and `overflow-y` (3.1: visible and clip beside a scrolling axis become auto and hidden).
+  bool scroll;                  ///< A scroll container: either is hidden, scroll or auto.
+  GLAY_Unit thickness;          ///< Its scrollbars' thickness: the environment's for its `scrollbar-width`, 0 for `none`.
+  bool none;                    ///< `scrollbar-width: none`: no scrollbar shows, and none takes room.
+  bool stable, both_edges;      ///< `scrollbar-gutter: stable`, and `both-edges` with it.
+  GLAY_Unit clip_margin[4];     ///< `overflow-clip-margin`'s length on each physical side (::GMARK_CSS_Side).
+  int clip_box[4];              ///< Its `<visual-box>` on each side: 0 content-box, 1 padding-box, 2 border-box.
+} GLAY_OverflowUsed;
+
+/** The used overflow of `style`; all visible for a box whose overflow is laid out elsewhere (an anonymous box, one whose
+    value went to the viewport): the caller passes NULL `style` for it. `env` may be NULL (no scrollbars take room). */
+GLAY_Result glay__overflow_read(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, const GLAY_Environment * env,
+    GLAY_OverflowUsed * out, bool * clamped, GLAY_Error * error);
+
+/** Whether `style` makes its box a scroll container (CSS Overflow 3, 3): `hidden`, `scroll` or `auto` in either axis. */
+bool glay__overflow_scrolls(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
+
+/** The viewport's used overflow (CSS Overflow 3, 3.3): the values of `source` (the root's or the body's; NULL: none),
+    `visible` as `auto` and `clip` as `hidden`, so always a scroll container; its scrollbars are `root`'s. */
+void glay__overflow_read_viewport(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * source,
+    const GMARK_CSS_Computed_Style * root, const GLAY_Environment * env, GLAY_OverflowUsed * out);
+
+/** What is refused (step 3.9) of placing the scrollbars of a scroll container `o` in `flow`: an inline-axis scrollbar
+    (`inline_bar`), a block-axis one (`block_bar`), and a stable gutter. NULL: nothing. */
+const char * glay__overflow_placement(const GLAY_OverflowUsed * o, const GMARK_CSS_Flow * flow, bool inline_bar, bool block_bar);
+
+/** What box generation refuses of the scrollbars of a box of `style` laid out in `flow` (step 3.9), or NULL: the one
+    predicate box generation records and the block mode reads (a refused box's overflow is laid out as `visible`). */
+const char * glay__overflow_refusal(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow);
+
+/** The used overflow along the inline and block axes of `flow`. */
+GLAY_Overflow glay__overflow_inline(const GLAY_OverflowUsed * o, const GMARK_CSS_Flow * flow);
+GLAY_Overflow glay__overflow_block(const GLAY_OverflowUsed * o, const GMARK_CSS_Flow * flow);
+
+/** The scrollbar gutters of a scroll container in the logical sides of `flow`: the block-axis scrollbar's at the
+    inline-end edge (and the inline-start one too under `stable both-edges`), there when `block_bar` shows or `stable`
+    reserves it; the inline-axis scrollbar's at the block-end edge when `inline_bar` shows. */
+void glay__overflow_gutters(const GLAY_OverflowUsed * o, const GMARK_CSS_Flow * flow, bool inline_bar, bool block_bar, GLAY_Edges * out);
+
+/** The overflow clip edge of a box with its border box `size`, padding and border in the sides of `flow` (CSS Overflow 4,
+    `overflow-clip-margin`): its `<visual-box>` outset by the margin, per side. */
+GLAY_LogicalRect glay__overflow_clip_edge(const GLAY_OverflowUsed * o, const GMARK_CSS_Flow * flow, GLAY_LogicalSize size,
+    const GLAY_Edges * padding, const GLAY_Edges * border, bool * clamped);
 
 /** The block mode's step and release (one function for every block box; the mode's data says which). */
 GLAY_Result glay__block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error);

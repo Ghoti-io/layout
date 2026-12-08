@@ -318,10 +318,10 @@ TEST(Atomic, WhatIsRefusedIsNamed) {
       {"<div>X<span class=ib>Y</span></div>", ".ib{baseline-source:last}", nullptr},
       {"<div>X<span class=ib>Y</span></div>", ".ib{overflow:hidden}", nullptr},
       {"<div>X<span class=ib>Y</span></div>", ".ib{overflow:clip}", nullptr},
-      // overflow-x: visible computes to auto beside a scroll (CSS Overflow 3, 3), which is refused first.
-      {"<div>X<span class=ib>Y</span></div>", ".ib{overflow-y:scroll}", "overflow-x: auto (3.6)"},
-      {"<div>X<span class=ib>Y</span></div>", ".ib{overflow:hidden scroll}", "overflow-y: scroll (3.6)"},
-      {"<div id=a>X</div>", "#a{overflow-x:hidden}", "overflow-x: hidden (3.6)"},
+      // Scroll containers are built (test_overflow.cpp has what is refused of them).
+      {"<div>X<span class=ib>Y</span></div>", ".ib{overflow-y:scroll}", nullptr},
+      {"<div>X<span class=ib>Y</span></div>", ".ib{overflow:hidden scroll}", nullptr},
+      {"<div id=a>X</div>", "#a{overflow-x:hidden}", nullptr},
       {"<div>X<span id=a>Y</span></div>", "#a{overflow:hidden}", nullptr}, // it does not apply to an inline box
       // In a shifted inline box, or one of another font, it is set against that box (layout-inline's tree); only an
       // alignment to an edge or middle there is refused, whose box could not be found on a line of it alone.

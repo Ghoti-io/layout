@@ -3578,14 +3578,6 @@ static GLAY_Result ruby_on_line(Build * b, const Holder * h, const LineView * v,
 
 /* ---- atomic inlines ---- */
 
-/* Whether a style makes its box a scroll container (CSS Overflow 3, 3): `overflow` other than visible or clip in either
-   axis. Box generation lets an atomic inline have only `hidden` of those until step 3.6. */
-static bool scroll_container(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s) {
-  const GMARK_CSS_Value * x = get(s, env->flow->overflow_x), * y = get(s, env->flow->overflow_y);
-  return !(glay__is_keyword(x, "visible") || glay__is_keyword(x, "clip")) ||
-      !(glay__is_keyword(y, "visible") || glay__is_keyword(y, "clip"));
-}
-
 /* An atomic inline laid out, in its block container's flow (horizontal: inline-axis margins are left and right by its
    direction, block-axis ones top and bottom), px: its physical left margin, its border box's height, its margin box's
    width and height, and its baseline as a distance below the top of its margin box. */
@@ -3604,7 +3596,9 @@ static void atom_box(const Build * b, const GLAY_InlineAtom * at, AtomBox * out)
   const GLAY_InlineEnv * env = b->env;
   double ms = glay_unit_to_px(at->margin_inline_start), me = glay_unit_to_px(at->margin_inline_end);
   double baseline;
-  bool has = false, scroll = scroll_container(env, s);
+  /* A scroll container as its block mode laid it out (CSS Overflow 3, 3): not one whose overflow went to the viewport. */
+  const GLAY_FragmentScroll * sc = glay_fragment_scroll(at->fragment);
+  bool has = false, scroll = sc && sc->scroll_container;
   out->left_margin = far_start(b->flow) ? me : ms;
   out->top_margin = glay_unit_to_px(at->margin_block_start);
   out->border_height = glay_unit_to_px(size.block_size);
@@ -5189,6 +5183,23 @@ static GLAY_Result emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_Unit c
     }
     if (r == GLAY_OK) {
       r = ruby_on_line(&p->b, h, &v, width, lb, error);
+    }
+    if (r == GLAY_OK) {
+      /* The line's scrollable overflow (CSS Overflow 3, 2.2): the line box, its text's extent along it (which may
+         pass the line box's end), and what each inline box and atomic inline on it adds. */
+      GLAY_LogicalRect ov, tx;
+      ov.offset.inline_offset = glay_unit_zero();
+      ov.offset.block_offset = glay_unit_zero();
+      ov.size = ls;
+      glay__fragment_builder_children_overflow(lb, &ov, clamped);
+      if (!ph && l->extent > 0 &&
+          glay_unit_from_measure(far_start(flow) ? width - l->offset - l->extent : l->offset, &tx.offset.inline_offset, clamped) &&
+          glay_unit_from_measure(l->extent, &tx.size.inline_size, clamped)) {
+        tx.offset.block_offset = glay_unit_zero();
+        tx.size.block_size = height;
+        glay__logical_rect_union(&ov, &tx, clamped);
+      }
+      r = glay_fragment_builder_set_overflow(lb, ov, error);
     }
     if (r != GLAY_OK) {
       glay_fragment_builder_discard(lb);

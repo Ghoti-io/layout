@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>overflow-auto-shows</title>
+<meta name="spec" content="css-overflow-3 3.1; css-overflow-3 2.2; cssom-view-1 6">
+<meta name="assert" content="overflow: auto shows a scrollbar only when the content overflows the scrollport: none for content that fits, a vertical one (narrowing the auto-width child) for tall content, a horizontal one for wide content.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a, #b, #c { width: 100px; height: 60px; overflow: auto; } #a1 { height: 40px; } #b1 { height: 200px; } #c1 { width: 300px; height: 20px; }
+</style>
+<div id=a><div id=a1></div></div><div id=b><div id=b1></div></div><div id=c><div id=c1></div></div>

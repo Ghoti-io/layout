@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>overflow-clip-axis</title>
+<meta name="spec" content="css-overflow-3 3.1; css-overflow-4 3">
+<meta name="assert" content="overflow: clip is not a scroll container; in a clipped axis its contribution to an ancestor's scrollable overflow stops at the overflow clip edge (its padding box, grown by overflow-clip-margin), and it is visible in the other.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#o1, #o2, #o3 { width: 120px; height: 60px; overflow: hidden; } #a { width: 50px; height: 20px; overflow-x: clip; } #b { width: 50px; height: 20px; overflow: clip; overflow-clip-margin: 10px; } #c { width: 50px; height: 20px; overflow-y: clip; padding: 5px; overflow-clip-margin: content-box 4px; } #a1, #b1, #c1 { width: 300px; height: 200px; }
+</style>
+<div id=o1><div id=a><div id=a1></div></div></div><div id=o2><div id=b><div id=b1></div></div></div><div id=o3><div id=c><div id=c1></div></div></div>

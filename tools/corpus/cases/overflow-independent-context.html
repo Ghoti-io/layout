@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>overflow-independent-context</title>
+<meta name="spec" content="css-overflow-3 3.1; css2 8.3.1">
+<meta name="assert" content="A scroll container establishes an independent formatting context: its child's margins do not collapse through it, while those of a box with overflow: clip do.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { overflow: hidden; } #b { overflow: clip; } #a1, #b1 { height: 20px; margin: 10px 0; } #s { height: 10px; }
+</style>
+<div id=a><div id=a1></div></div><div id=s></div><div id=b><div id=b1></div></div>

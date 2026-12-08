@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>overflow-viewport-body</title>
+<meta name="spec" content="css-overflow-3 3.3; cssom-view-1 6">
+<meta name="assert" content="With the root's overflow visible, the body's applies to the viewport: overflow-y: scroll on the body shows the viewport's vertical scrollbar, and the body is not a scroll container.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+body { overflow-y: scroll; } #a { height: 50px; }
+</style>
+<div id=a></div>

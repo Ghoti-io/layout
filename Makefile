@@ -364,8 +364,9 @@ ledger: $(PIN_DUMP) ## Regenerate the property ledger from the installed markup 
 	python3 tools/ledger/gen-ledger.py --pin $(BUILD_DIR)/pin.tsv --rules tools/ledger/rules.tsv \
 		--implemented tools/ledger/implemented.tsv --inc src/core/property_ledger.inc --md documentation/property-ledger.md
 
-# The corpus (design.md §11): answers lays out every case through the layout context, and corpus.py scores what it
-# writes against the browsers' recordings and the rulings.
+# The corpus (design.md §11): answers lays out every case through the layout context, in each browser's environment
+# (its scrollbars, which its recording's header carries), and corpus.py scores what it writes against the browsers'
+# recordings and the rulings.
 CORPUS_ANSWERS := $(APP_DIR)/tools/answers$(EXE_EXTENSION)
 
 # The fonts the corpus answers and the unit tests set text in: every file tools/fonts/FONTS pins, which
@@ -387,7 +388,8 @@ $(CORPUS_ANSWERS): tools/corpus/answers.c $(APP_DIR)/$(STATIC_TARGET) $(FLAGS_ST
 
 check-corpus: $(CORPUS_ANSWERS) check-fonts ## Check the recorded corpus, prove its checks fail on planted defects, and score layout's answers
 	@rm -rf $(BUILD_DIR)/corpus-images && python3 tools/corpus/images.py $(BUILD_DIR)/corpus-images
-	@LD_LIBRARY_PATH="$(TEST_LD_PATH)" $(CORPUS_ANSWERS) tools/fonts/FONTS $(FONTS_DIR) tools/corpus/cases $(BUILD_DIR)/corpus-images > $(BUILD_DIR)/corpus-answers.jsonl
+	@bars=$$(python3 tools/corpus/corpus.py scrollbars) && \
+	  LD_LIBRARY_PATH="$(TEST_LD_PATH)" $(CORPUS_ANSWERS) tools/fonts/FONTS $(FONTS_DIR) tools/corpus/cases $(BUILD_DIR)/corpus-images $$bars > $(BUILD_DIR)/corpus-answers.jsonl
 	@python3 tools/corpus/corpus.py check --answers $(BUILD_DIR)/corpus-answers.jsonl
 
 check-ledger: $(PIN_DUMP) ## Fail if the property ledger misses a pin property or is out of date

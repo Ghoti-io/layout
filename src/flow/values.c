@@ -83,6 +83,8 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
       {"max-height", &p->max_height},
       {"overflow-x", &p->overflow_x},
       {"overflow-y", &p->overflow_y},
+      {"scrollbar-gutter", &p->scrollbar_gutter},
+      {"scrollbar-width", &p->scrollbar_width},
       {"aspect-ratio", &p->aspect_ratio},
       {"frame-sizing", &p->frame_sizing},
       {"image-orientation", &p->image_orientation},
@@ -95,6 +97,13 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
   memset(p, 0, sizeof *p);
   for (size_t i = 0; i < sizeof one / sizeof one[0]; i++) {
     if ((r = find(registry, one[i].name, one[i].id, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  for (size_t s = 0; s < 4; s++) {
+    static const char * const clip_margin[4] = {"overflow-clip-margin-top", "overflow-clip-margin-right",
+        "overflow-clip-margin-bottom", "overflow-clip-margin-left"};
+    if ((r = find(registry, clip_margin[s], &p->overflow_clip_margin[s], error)) != GLAY_OK) {
       return r;
     }
   }

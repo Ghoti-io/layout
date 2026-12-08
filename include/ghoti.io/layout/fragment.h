@@ -97,6 +97,35 @@ typedef struct GLAY_Baselines {
   GLAY_Unit last;
 } GLAY_Baselines;
 
+/** @brief A used value of `overflow-x` or `overflow-y` (CSS Overflow 3, 3), in a fragment's own axes. */
+typedef enum GLAY_Overflow {
+  GLAY_OVERFLOW_VISIBLE = 0, ///< Content is not clipped.
+  GLAY_OVERFLOW_HIDDEN,      ///< Clipped to the scrollport; scrollable by the caller's program, with no scrollbar.
+  GLAY_OVERFLOW_CLIP,        ///< Clipped to the overflow clip edge; not a scroll container in this axis.
+  GLAY_OVERFLOW_SCROLL,      ///< A scroll container that always shows a scrollbar in this axis.
+  GLAY_OVERFLOW_AUTO         ///< A scroll container that shows a scrollbar in this axis when its content overflows it.
+} GLAY_Overflow;
+
+/**
+ * @brief What a box whose `overflow` is not `visible` in both axes does with its content (CSS Overflow 3, 2 and 3), in
+ * its fragment's coordinates and writing mode. The fragment's overflow (glay_fragment_overflow()) is then the
+ * scrollable overflow rectangle of its content: for a scroll container the area its scrollport scrolls over (its
+ * padding box, its content and its in-flow content's end padding), and for a box that clips its content to the overflow
+ * clip edge in an axis, cut there. What such a box adds to its ancestors' scrollable overflow is its border box in each
+ * axis it does not leave visible.
+ */
+typedef struct GLAY_FragmentScroll {
+  GLAY_Overflow inline_axis;    ///< The used overflow along the fragment's inline axis.
+  GLAY_Overflow block_axis;     ///< Along its block axis.
+  bool scroll_container;        ///< Either axis is hidden, scroll or auto.
+  GLAY_LogicalRect scrollport;  ///< The padding box less the scrollbar gutters: what the scroll offset moves the content under.
+  /** The overflow clip edge (CSS Overflow 4, `overflow-clip-margin`) in each axis that is `clip`; the padding box in the others. */
+  GLAY_LogicalRect clip;
+  GLAY_Unit gutter_inline_start, gutter_inline_end, gutter_block_start, gutter_block_end; ///< The scrollbar gutters, each side.
+  bool inline_scrollbar;        ///< A scrollbar that scrolls the inline axis is shown (in the block-end gutter).
+  bool block_scrollbar;         ///< A scrollbar that scrolls the block axis is shown (in the inline-end gutter).
+} GLAY_FragmentScroll;
+
 /** @brief A fragment being made; glay_fragment_builder_finish() seals it. */
 typedef struct GLAY_FragmentBuilder GLAY_FragmentBuilder;
 
@@ -122,6 +151,13 @@ GLAY_API void glay_fragment_builder_set_baselines(GLAY_FragmentBuilder * builder
 GLAY_API GLAY_Result glay_fragment_builder_set_overflow(GLAY_FragmentBuilder * builder, GLAY_LogicalRect overflow,
     GLAY_Error * error);
 
+/**
+ * @brief What the box does with its overflow (copied). Not set: its overflow is `visible` in both axes. A negative size
+ * in either rectangle or a negative gutter is ::GLAY_ERR_INVALID.
+ */
+GLAY_API GLAY_Result glay_fragment_builder_set_scroll(GLAY_FragmentBuilder * builder, const GLAY_FragmentScroll * scroll,
+    GLAY_Error * error);
+
 /** @brief Set when a length in this fragment saturated (design.md §2). A child's flag is not copied up; read each. */
 GLAY_API void glay_fragment_builder_set_clamped(GLAY_FragmentBuilder * builder, bool clamped);
 
@@ -131,7 +167,9 @@ GLAY_API void glay_fragment_builder_set_break_token(GLAY_FragmentBuilder * build
 /**
  * @brief Seal the fragment: `*out` receives it with one reference, and the builder is freed whatever happens.
  *
- * The overflow defaults to the fragment's own rectangle when none was set.
+ * When no overflow was set it is the scrollable overflow rectangle of CSS Overflow 3, 2.2 for a box that does not clip:
+ * the fragment's own rectangle, grown by what each child adds (a child that is a scroll container its border box, any
+ * other its own overflow rectangle).
  * @return ::GLAY_OK, ::GLAY_ERR_INVALID (no builder or `out`), or ::GLAY_ERR_OOM.
  */
 GLAY_API GLAY_Result glay_fragment_builder_finish(GLAY_FragmentBuilder * builder, GLAY_Fragment ** out,
@@ -155,6 +193,15 @@ GLAY_API GLAY_LogicalOffset glay_fragment_child_offset(const GLAY_Fragment * fra
 GLAY_API GLAY_Baselines glay_fragment_baselines(const GLAY_Fragment * fragment);
 GLAY_API GLAY_LogicalRect glay_fragment_overflow(const GLAY_Fragment * fragment);
 GLAY_API bool glay_fragment_clamped(const GLAY_Fragment * fragment);
+/** @brief What the box does with its overflow; NULL when it is `visible` in both axes. Valid while the fragment is. */
+GLAY_API const GLAY_FragmentScroll * glay_fragment_scroll(const GLAY_Fragment * fragment);
+/**
+ * @brief A scroll container's scrolling area (CSSOM View, "scrolling area"): its scrollport, grown to its scrollable
+ * overflow toward the inline-end and block-end sides (overflow toward the start sides is not reachable by scrolling).
+ * Its size is what CSSOM View's `scrollWidth` and `scrollHeight` report, the scrollport's what `clientWidth` and
+ * `clientHeight` do. False, with `*out` untouched, for a fragment that is not a scroll container.
+ */
+GLAY_API bool glay_fragment_scrolling_area(const GLAY_Fragment * fragment, GLAY_LogicalRect * out);
 GLAY_API const GLAY_BreakToken * glay_fragment_break_token(const GLAY_Fragment * fragment);
 
 /* ---- results ---- */

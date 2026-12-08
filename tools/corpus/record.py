@@ -26,7 +26,8 @@ checked against its SHA-256 before anything runs, and the driver serves those fi
 writes the corpus's images into a fresh directory, which the driver serves at /images/. The browser image must be the
 one PINS names, by image ID. The driver's self-test runs first; then the image is run with no network, with the cases and the fonts mounted read only, and
 geometry_driver.mjs measures every case. Writes recorded/<engine>.jsonl, cases sorted by name, each with the
-SHA-256 of the case file it measured. A case a browser could not measure fails the recording, and nothing is
+SHA-256 of the case file it measured, and the header carries the browser's scrollbar thicknesses as the driver measured
+them. A case a browser could not measure fails the recording, and nothing is
 written for that engine.
 
 The container engine is $GHOTI_CONTAINER_ENGINE (default docker). This needs a container engine, so it is run
@@ -89,8 +90,10 @@ def record(engine, image, pins, fonts, pictures, names):
         raise corpus.CorpusError("%s: the driver wrote no header" % engine)
     said = json.loads(lines[0][1:])
     unit = corpus.ENGINES[engine][0]
+    scrollbar = said.pop("scrollbar", None)
     if said != {"engine": engine, "browser": pins[engine], "unit": unit}:
         raise corpus.CorpusError("%s: the driver's header is %s; PINS says %s at 1/%d px" % (engine, said, pins[engine], unit))
+    corpus.check_scrollbar("%s: the driver's header" % engine, scrollbar)
     answers = [json.loads(line) for line in lines[1:]]
     if [a.get("case") for a in answers] != names:
         raise corpus.CorpusError("%s: the driver answered %d cases of %d" % (engine, len(answers), len(names)))
@@ -100,11 +103,11 @@ def record(engine, image, pins, fonts, pictures, names):
     header = {"engine": engine, "browser": pins[engine], "unit": unit, "image": pins["image"],
               "image_id": pins["image_id"], "fonts": pins["font"],
               "driver": corpus.sha256(os.path.join(HERE, "geometry_driver.mjs")),
-              "images": corpus.sha256(os.path.join(HERE, "images.py"))}
+              "images": corpus.sha256(os.path.join(HERE, "images.py")), "scrollbar": scrollbar}
     out = ["#" + json.dumps(header, sort_keys=True)]
     for answer in answers:
         answer["sha256"] = corpus.sha256(os.path.join(cases, answer["case"] + ".html"))
-        out.append(json.dumps({k: answer[k] for k in ("case", "sha256", "icb", "boxes", "residual")}))
+        out.append(json.dumps({k: answer[k] for k in corpus.RECORD_FIELDS}))
     return "\n".join(out) + "\n"
 
 

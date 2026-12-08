@@ -153,9 +153,16 @@ typedef struct GLAY_Fragmentainer {
  */
 typedef struct GLAY_Environment {
   uint64_t version;
-  GLAY_Unit viewport_width;      ///< The initial containing block's width.
+  GLAY_Unit viewport_width;      ///< The viewport's width; the initial containing block is the viewport less the gutters of the scrollbars it shows.
   GLAY_Unit viewport_height;     ///< Its height.
-  GLAY_Unit scrollbar_thickness; ///< The thickness of a classic scrollbar (`scrollbar-gutter`).
+  /**
+   * The thickness of the scrollbar of a box whose `scrollbar-width` is `auto`, and so of its gutter (CSS Overflow 3,
+   * `scrollbar-gutter`): the room a scroll container sets aside between its border and its padding for each scrollbar
+   * it shows. 0 for scrollbars that overlay the content and take no room. Never negative.
+   */
+  GLAY_Unit scrollbar_thickness;
+  /** The same for a box whose `scrollbar-width` is `thin` (CSS Scrollbars 1); `none` takes no room. Never negative. */
+  GLAY_Unit scrollbar_thin_thickness;
   const void * scroll;           ///< The caller's scroll state (offsets, snap choices), opaque here.
 } GLAY_Environment;
 

@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>scrollbar-gutter-stable</title>
+<meta name="spec" content="css-overflow-3 3.2">
+<meta name="assert" content="scrollbar-gutter: stable reserves the block-axis gutter on a hidden or auto scroll container with no scrollbar; both-edges reserves it on the inline-start side too; it reserves nothing on a box that is not a scroll container.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a, #b, #c, #d { width: 100px; height: 50px; } #a { overflow: hidden; scrollbar-gutter: stable; } #b { overflow: auto; scrollbar-gutter: stable; } #c { overflow: auto; scrollbar-gutter: stable both-edges; } #d { scrollbar-gutter: stable; } #a1, #b1, #c1, #d1 { height: 20px; }
+</style>
+<div id=a><div id=a1></div></div><div id=b><div id=b1></div></div><div id=c><div id=c1></div></div><div id=d><div id=d1></div></div>

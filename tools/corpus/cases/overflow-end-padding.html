@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>overflow-end-padding</title>
+<meta name="spec" content="css-overflow-3 2.2">
+<meta name="assert" content="A scroll container's scrollable overflow holds its in-flow content's margin boxes and its end padding in both axes; a child's own overflow is held as it is.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: 100px; height: 50px; padding: 0 20px 30px 0; overflow: hidden; } #a1 { width: 150px; height: 80px; margin-right: 10px; margin-bottom: 5px; } #b { width: 100px; height: 50px; padding: 0 20px 30px 0; overflow: hidden; } #b1 { width: 50px; height: 20px; } #b2 { width: 150px; height: 70px; }
+</style>
+<div id=a><div id=a1></div></div><div id=b><div id=b1><div id=b2></div></div></div>

@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>overflow-viewport-root</title>
+<meta name="spec" content="css-overflow-3 3.3; cssom-view-1 6">
+<meta name="assert" content="The root element's overflow applies to the viewport: overflow: scroll on the root shows the viewport's scrollbars, which the initial containing block excludes, and the root is not a scroll container.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+html { overflow: scroll; } #a { height: 50px; }
+</style>
+<div id=a></div>

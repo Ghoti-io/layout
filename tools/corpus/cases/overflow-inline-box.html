@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>overflow-inline-box</title>
+<meta name="spec" content="css-overflow-3 3.1">
+<meta name="assert" content="overflow does not apply to an inline box: a span with overflow: hidden is not a scroll container and its text is laid out as usual.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+span { overflow: hidden; } #d { width: 100px; }
+</style>
+<div id=d><span id=s>XX XX XX XX XX XX</span></div>

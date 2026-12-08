@@ -1,0 +1,468 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+// Overflow (design.md §12, step 3.6): scroll containers, their scrollbar gutters and `auto` scrollbars, the scrollable
+// overflow every fragment carries (CSS Overflow 3, 2.2), the overflow clip edge (CSS Overflow 4), and the viewport's
+// overflow (3.3). The environment gives a 15px scrollbar and a 10px thin one; text is set in Ahem (every glyph a 1em
+// square), so every expected length is worked by hand.
+
+#include "test_helpers.h"
+
+#include <cstdint>
+#include <string>
+
+namespace {
+
+GLAY_Environment env(double thick = 15, double thin = 10, double w = 1280, double h = 800) {
+  GLAY_Environment e = viewport(w, h);
+  e.scrollbar_thickness = U(thick);
+  e.scrollbar_thin_thickness = U(thin);
+  return e;
+}
+
+struct Laid {
+  GLAY_LayoutResult * result = nullptr;
+  Laid() = default;
+  Laid(const Laid &) = delete;
+  Laid & operator=(const Laid &) = delete;
+  ~Laid() {
+    glay_layout_result_unref(result);
+  }
+  const GLAY_Fragment * icb() const {
+    return glay_layout_result_fragment(result);
+  }
+  // The fragment of `node`'s box (its first), and where its border box lies in the ICB (horizontal-tb ltr only).
+  const GLAY_Fragment * find(const void * node, int32_t * x = nullptr, int32_t * y = nullptr) const {
+    return walk(icb(), node, 0, 0, x, y);
+  }
+  static const GLAY_Fragment * walk(const GLAY_Fragment * f, const void * node, int32_t ox, int32_t oy, int32_t * x, int32_t * y) {
+    for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+      const GLAY_Fragment * k = glay_fragment_child(f, i);
+      GLAY_LogicalOffset o = glay_fragment_child_offset(f, i);
+      int32_t kx = ox + glay_unit_to_raw(o.inline_offset), ky = oy + glay_unit_to_raw(o.block_offset);
+      const GLAY_Box * b = glay_fragment_box(k);
+      if (b && glay_box_node(b) == node && glay_box_pseudo(b) == GLAY_PSEUDO_NONE) {
+        if (x) {
+          *x = kx;
+        }
+        if (y) {
+          *y = ky;
+        }
+        return k;
+      }
+      if (const GLAY_Fragment * r = walk(k, node, kx, ky, x, y)) {
+        return r;
+      }
+    }
+    return nullptr;
+  }
+};
+
+void lay(Context & cx, Laid & out, const GLAY_Environment & e = env()) {
+  GLAY_Error err{};
+  GLAY_Result r = glay_context_layout(cx.c, &e, &out.result, &err);
+  ASSERT_EQ(r, GLAY_OK) << (err.message ? err.message : "") << " " << (err.field ? err.field : "");
+}
+
+// The scrolling area's size (scrollWidth, scrollHeight) and the scrollport's (clientWidth, clientHeight), px.
+struct Scroll {
+  double sw, sh, cw, ch;
+};
+
+Scroll scroll_of(const GLAY_Fragment * f) {
+  GLAY_LogicalRect a{};
+  const GLAY_FragmentScroll * s = glay_fragment_scroll(f);
+  EXPECT_TRUE(s && s->scroll_container);
+  EXPECT_TRUE(glay_fragment_scrolling_area(f, &a));
+  if (!s) {
+    return Scroll{-1, -1, -1, -1};
+  }
+  return Scroll{glay_unit_to_px(a.size.inline_size), glay_unit_to_px(a.size.block_size), glay_unit_to_px(s->scrollport.size.inline_size),
+      glay_unit_to_px(s->scrollport.size.block_size)};
+}
+
+double W(const GLAY_Fragment * f) {
+  return f ? glay_unit_to_px(glay_fragment_size(f).inline_size) : -1;
+}
+double H(const GLAY_Fragment * f) {
+  return f ? glay_unit_to_px(glay_fragment_size(f).block_size) : -1;
+}
+
+const std::string kBase = "body{font:20px/1 Ahem}";
+
+} // namespace
+
+// ---- the scrollbar gutters ----
+
+// A `scroll` scrollbar always takes its gutter, between the border and the padding (CSS Overflow 3, scrollbar-gutter):
+// the content box is 100 - 15 wide, and a child fills it; at the block end the inline-axis scrollbar's gutter is inside
+// the definite height, so the scrollport is 50 - 15 tall.
+TEST(Overflow, ScrollTakesItsGutterInsideTheSize) {
+  Page p("<div id=a><div id=b>X</div></div><div id=c><div id=d>X</div></div>",
+      kBase + "#a{width:100px;height:50px;overflow:scroll} #c{width:100px;overflow-x:scroll;padding:5px;border:2px solid}");
+  Context cx(p);
+  Laid l;
+  lay(cx, l);
+  const GLAY_Fragment * a = l.find(p.el("#a"));
+  ASSERT_NE(a, nullptr);
+  EXPECT_EQ(W(a), 100);
+  EXPECT_EQ(H(a), 50);
+  EXPECT_EQ(W(l.find(p.el("#b"))), 85);
+  const GLAY_FragmentScroll * s = glay_fragment_scroll(a);
+  ASSERT_NE(s, nullptr);
+  EXPECT_TRUE(s->inline_scrollbar);
+  EXPECT_TRUE(s->block_scrollbar);
+  EXPECT_EQ(s->inline_axis, GLAY_OVERFLOW_SCROLL);
+  EXPECT_EQ(glay_unit_to_px(s->gutter_inline_end), 15);
+  EXPECT_EQ(glay_unit_to_px(s->gutter_block_end), 15);
+  EXPECT_EQ(glay_unit_to_px(s->gutter_inline_start), 0);
+  Scroll sc = scroll_of(a);
+  EXPECT_EQ(sc.cw, 85);
+  EXPECT_EQ(sc.ch, 35);
+  // overflow-x: scroll with an auto height: the content (20px), the gutter, the padding and border on top. Its y is
+  // auto beside it (3.1), and its content does not overflow, so no scrollbar shows in y.
+  const GLAY_Fragment * c = l.find(p.el("#c"));
+  EXPECT_EQ(H(c), 20 + 15 + 10 + 4);
+  EXPECT_EQ(W(l.find(p.el("#d"))), 100); // content-box sizing: the width is the content box
+  EXPECT_FALSE(glay_fragment_scroll(c)->block_scrollbar);
+  EXPECT_EQ(glay_fragment_scroll(c)->block_axis, GLAY_OVERFLOW_AUTO);
+}
+
+// `auto` shows a scrollbar once the content overflows the scrollport, and the box is laid out again around it: a child
+// 200px tall in a 100px box makes the vertical scrollbar show, and the child's auto width becomes 100 - 15.
+TEST(Overflow, AutoShowsWhenTheContentOverflows) {
+  Page p("<div id=a><div id=b style='height:200px'></div></div><div id=c><div id=d>X</div></div>",
+      kBase + "#a,#c{width:100px;height:100px;overflow:auto}");
+  Context cx(p);
+  Laid l;
+  lay(cx, l);
+  EXPECT_EQ(W(l.find(p.el("#b"))), 85);
+  EXPECT_TRUE(glay_fragment_scroll(l.find(p.el("#a")))->block_scrollbar);
+  EXPECT_FALSE(glay_fragment_scroll(l.find(p.el("#a")))->inline_scrollbar);
+  Scroll a = scroll_of(l.find(p.el("#a")));
+  EXPECT_EQ(a.sh, 200);
+  EXPECT_EQ(a.cw, 85);
+  EXPECT_EQ(W(l.find(p.el("#d"))), 100);
+  EXPECT_FALSE(glay_fragment_scroll(l.find(p.el("#c")))->block_scrollbar);
+}
+
+// scrollbar-width (CSS Scrollbars 1): `thin` takes the environment's thin thickness, `none` takes no room and shows no
+// scrollbar though the box still scrolls.
+TEST(Overflow, ScrollbarWidthPicksTheThickness) {
+  Page p("<div id=a><div id=b>X</div></div><div id=c><div id=d>X</div></div>",
+      kBase + "#a,#c{width:100px;height:50px;overflow-y:scroll} #a{scrollbar-width:thin} #c{scrollbar-width:none}");
+  Context cx(p);
+  Laid l;
+  lay(cx, l);
+  EXPECT_EQ(W(l.find(p.el("#b"))), 90);
+  EXPECT_EQ(W(l.find(p.el("#d"))), 100);
+  EXPECT_FALSE(glay_fragment_scroll(l.find(p.el("#c")))->block_scrollbar);
+  EXPECT_TRUE(glay_fragment_scroll(l.find(p.el("#c")))->scroll_container);
+}
+
+// scrollbar-gutter: stable reserves the block-axis scrollbar's gutter whenever the box scrolls, `hidden` too; with
+// both-edges on the inline-start edge as well, which moves the content. In rtl the inline-end edge is the left.
+TEST(Overflow, StableGutterIsReserved) {
+  Page p("<div id=a><div id=b>X</div></div><div id=c><div id=d>X</div></div><div id=e><div id=f>X</div></div>",
+      kBase + "#a,#c,#e{width:100px;height:50px;overflow:hidden;scrollbar-gutter:stable} #c{scrollbar-gutter:stable both-edges}"
+              " #e{direction:rtl}");
+  Context cx(p);
+  Laid l;
+  lay(cx, l);
+  int32_t x = 0;
+  EXPECT_EQ(W(l.find(p.el("#b"), &x)), 85);
+  EXPECT_EQ(x, 0);
+  EXPECT_EQ(W(l.find(p.el("#d"), &x)), 70);
+  EXPECT_EQ(x, px(15));
+  EXPECT_FALSE(glay_fragment_scroll(l.find(p.el("#a")))->block_scrollbar); // hidden: room, no scrollbar
+  // rtl: the logical offset is from the right edge, past the inline-end gutter on the left.
+  EXPECT_EQ(W(l.find(p.el("#f"), &x)), 85);
+  EXPECT_EQ(x, 0);
+  EXPECT_EQ(glay_unit_to_px(glay_fragment_scroll(l.find(p.el("#e")))->gutter_inline_end), 15);
+}
+
+// ---- the scrollable overflow ----
+
+// A scroll container's scrolling area (CSS Overflow 3, 2.2): its in-flow children's margin boxes, as specified, with its
+// end padding past them; a descendant's own overflow without it; a nested scroll container its border box only.
+TEST(Overflow, TheScrollingAreaHoldsTheEndPadding) {
+  Page p("<div id=a><div id=b></div></div>"
+         "<div id=c><div id=d>XXXXXX</div></div>"
+         "<div id=e><div id=f><div id=g></div></div></div>",
+      kBase + "#a{width:100px;height:100px;overflow:hidden;padding:10px} #b{width:200px;height:200px;margin:5px}"
+              " #c{width:100px;height:100px;overflow:hidden;padding:7px} #d{width:50px}"
+              " #e{width:100px;height:100px;overflow:hidden} #f{width:50px;height:50px;overflow:hidden} #g{height:500px}");
+  Context cx(p);
+  Laid l;
+  lay(cx, l);
+  // #b's margin box ends at 10 + 5 + 200 + 5 = 220, and the end padding takes it to 230, both ways.
+  Scroll a = scroll_of(l.find(p.el("#a")));
+  EXPECT_EQ(a.sw, 230);
+  EXPECT_EQ(a.sh, 230);
+  EXPECT_EQ(a.cw, 120);
+  // #d's text overflows it to 7 + 120: #d's own overflow, which is not padded (its margin box ends at 57 + 7).
+  Scroll c = scroll_of(l.find(p.el("#c")));
+  EXPECT_EQ(c.sw, 127);
+  // #f clips: what #e scrolls is #f's border box.
+  Scroll e = scroll_of(l.find(p.el("#e")));
+  EXPECT_EQ(e.sh, 100);
+  EXPECT_EQ(scroll_of(l.find(p.el("#f"))).sh, 500);
+}
+
+// A visible box's overflow is its border box and what its children add; `clip` cuts it at the overflow clip edge in the
+// axis it clips (CSS Overflow 4, overflow-clip-margin: here the padding box outset by 5px) and leaves the other.
+TEST(Overflow, ClipCutsOneAxis) {
+  Page p("<div id=a><div id=b></div></div><div id=c><div id=d></div></div>",
+      kBase + "#a,#c{width:100px;height:100px} #b,#d{width:300px;height:300px} #c{overflow-x:clip;overflow-clip-margin:5px}");
+  Context cx(p);
+  Laid l;
+  lay(cx, l);
+  GLAY_LogicalRect o = glay_fragment_overflow(l.find(p.el("#a")));
+  EXPECT_EQ(glay_unit_to_px(o.size.inline_size), 300);
+  EXPECT_EQ(glay_fragment_scroll(l.find(p.el("#a"))), nullptr);
+  const GLAY_Fragment * c = l.find(p.el("#c"));
+  o = glay_fragment_overflow(c);
+  EXPECT_EQ(glay_unit_to_px(o.size.inline_size), 105);
+  EXPECT_EQ(glay_unit_to_px(o.size.block_size), 300);
+  ASSERT_NE(glay_fragment_scroll(c), nullptr);
+  EXPECT_FALSE(glay_fragment_scroll(c)->scroll_container);
+  EXPECT_EQ(glay_fragment_scroll(c)->inline_axis, GLAY_OVERFLOW_CLIP);
+  EXPECT_EQ(glay_fragment_scroll(c)->block_axis, GLAY_OVERFLOW_VISIBLE);
+  GLAY_LogicalRect a{};
+  EXPECT_FALSE(glay_fragment_scrolling_area(c, &a));
+  // The body holds #a's 300px in x and #c's 300px in y from 100px down.
+  o = glay_fragment_overflow(l.find(p.el("body")));
+  EXPECT_EQ(glay_unit_to_px(o.size.inline_size), 1280);
+  EXPECT_EQ(glay_unit_to_px(o.size.block_size), 400);
+}
+
+// ---- the viewport ----
+
+// The viewport takes the root's overflow, or the body's when the root's is visible (CSS Overflow 3, 3.3); visible is
+// auto there. Content taller than the viewport shows its scrollbar, and the initial containing block is the viewport
+// less it; the body's `hidden` goes to the viewport, which then shows none, and the body itself does not clip.
+TEST(Overflow, TheViewportTakesTheRootsOrTheBodysOverflow) {
+  {
+    Page p("<div id=a style='height:1000px'></div>", kBase);
+    Context cx(p);
+    Laid l;
+    lay(cx, l);
+    EXPECT_EQ(W(l.icb()), 1265);
+    EXPECT_TRUE(glay_fragment_scroll(l.icb())->block_scrollbar);
+    EXPECT_EQ(W(l.find(p.el("#a"))), 1265);
+    Scroll v = scroll_of(l.icb());
+    EXPECT_EQ(v.sh, 1000);
+    EXPECT_EQ(v.cw, 1265);
+  }
+  {
+    Page p("<div id=a style='height:1000px'></div>", kBase + "body{overflow:hidden}");
+    Context cx(p);
+    Laid l;
+    lay(cx, l);
+    EXPECT_EQ(W(l.icb()), 1280);
+    EXPECT_FALSE(glay_fragment_scroll(l.icb())->block_scrollbar);
+    EXPECT_EQ(glay_fragment_scroll(l.icb())->block_axis, GLAY_OVERFLOW_HIDDEN);
+    EXPECT_EQ(glay_fragment_scroll(l.find(p.el("body"))), nullptr);
+  }
+  {
+    // The root's own overflow wins over the body's, which is then the body's own.
+    Page p("<div id=a style='height:1000px'></div>", kBase + "html{overflow:hidden} body{overflow:hidden;height:100px}");
+    Context cx(p);
+    Laid l;
+    lay(cx, l);
+    EXPECT_EQ(W(l.icb()), 1280);
+    ASSERT_NE(glay_fragment_scroll(l.find(p.el("body"))), nullptr);
+    EXPECT_EQ(glay_fragment_scroll(l.find(p.el("html"))), nullptr);
+  }
+}
+
+// A change of the body's overflow is a change of the viewport's, which box generation reads: it rebuilds, and the
+// layout is the one from scratch.
+TEST(Overflow, RestylingTheBodysOverflowEqualsScratch) {
+  Page live("<div id=a style='height:1000px'></div>", kBase + ".h{overflow:hidden}");
+  Context cx(live);
+  {
+    Laid l;
+    lay(cx, l);
+    EXPECT_EQ(W(l.icb()), 1265);
+  }
+  GMARK_Tree_Node * body = live.el("body");
+  ASSERT_EQ(gmark_tree_element_set_attribute(body, nullptr, nullptr, "class", "h", 1), GMARK_TREE_OK);
+  GLAY_Change ch{body, GLAY_CHANGE_STYLE};
+  live.sync();
+  ASSERT_EQ(glay_context_changed(cx.c, &ch, 1, nullptr), GLAY_OK);
+  Laid l;
+  lay(cx, l);
+  EXPECT_EQ(W(l.icb()), 1280);
+  EXPECT_EQ(W(l.find(live.el("#a"))), 1280);
+}
+
+// Whether a box is a scroll container decides its mode (an independent formatting context) and what box generation
+// refuses inside it (an orthogonal flow): a restyle that makes one rebuilds, and the layout and the refusals are a
+// layout's from scratch. The first case changes the mode as well; in the second the box is a flow root before and after,
+// so its mode stays and only what is refused inside it tells the restyle it is now a scroll container.
+TEST(Overflow, RestylingIntoAScrollContainerEqualsScratch) {
+  for (int flow_root = 0; flow_root < 2; flow_root++) {
+    SCOPED_TRACE(flow_root);
+    Page live("<div id=a><div id=c style='margin-top:10px;height:5px'></div><div id=b>X</div></div>",
+        kBase + "#b{writing-mode:vertical-rl} .s{overflow:hidden}" + (flow_root ? " #a{display:flow-root}" : ""));
+    Context cx(live, false);
+    int32_t ay = 0, cy = 0;
+    {
+      Laid l;
+      lay(cx, l);
+      l.find(live.el("#a"), nullptr, &ay);
+      l.find(live.el("#c"), nullptr, &cy);
+      EXPECT_EQ(cy - ay, flow_root ? 10 * 64 : 0); // the child's margin collapses through #a's top unless it is a root
+      EXPECT_TRUE(cx.refused.features.empty());
+    }
+    GMARK_Tree_Node * a = live.el("#a");
+    ASSERT_EQ(gmark_tree_element_set_attribute(a, nullptr, nullptr, "class", "s", 1), GMARK_TREE_OK);
+    GLAY_Change ch{a, GLAY_CHANGE_STYLE};
+    live.sync();
+    ASSERT_EQ(glay_context_changed(cx.c, &ch, 1, nullptr), GLAY_OK);
+    Laid l;
+    lay(cx, l);
+    l.find(live.el("#a"), nullptr, &ay);
+    l.find(live.el("#c"), nullptr, &cy);
+    EXPECT_EQ(cy - ay, 10 * 64);
+    ASSERT_FALSE(cx.refused.features.empty());
+    EXPECT_EQ(cx.refused.features.back(), "an orthogonal flow in a scroll container (3.9)");
+  }
+}
+
+// Text past its line in a right-to-left scroll container runs past the line's inline end, its left: the scrolling area
+// holds it from the scrollport's inline start, so it is the text's 160px wide, and starts at the scrollport's start.
+TEST(Overflow, TextPastAnRtlLineIsScrollableOverflow) {
+  Page p("<div id=a>XXXXXXXX</div>", kBase + "#a{width:100px;height:50px;overflow:hidden;direction:rtl;white-space:nowrap}");
+  Context cx(p);
+  Laid l;
+  lay(cx, l);
+  const GLAY_Fragment * a = l.find(p.el("#a"));
+  ASSERT_NE(a, nullptr);
+  GLAY_LogicalRect area{};
+  ASSERT_TRUE(glay_fragment_scrolling_area(a, &area));
+  EXPECT_EQ(glay_unit_to_px(area.size.inline_size), 160);
+  EXPECT_EQ(glay_unit_to_px(area.offset.inline_offset), 0);
+}
+
+// ---- intrinsic sizes ----
+
+// An inline-block's shrink-to-fit width holds a `scroll` gutter and a stable one, not an `auto` scrollbar's: that one
+// takes its room from the content when it shows (CSS Sizing 4, "Interaction With overflow: auto").
+TEST(Overflow, AnIntrinsicSizeHoldsOnlyAGutterItAlwaysHas) {
+  Page p("<div><span id=a class=ib>X</span></div><div><span id=b class=ib>X</span></div><div><span id=c class=ib>XX</span></div>",
+      kBase + ".ib{display:inline-block} #a{overflow-y:scroll} #b{overflow:hidden;scrollbar-gutter:stable} #c{overflow:auto;height:10px}");
+  Context cx(p);
+  Laid l;
+  lay(cx, l);
+  EXPECT_EQ(W(l.find(p.el("#a"))), 35);
+  EXPECT_EQ(W(l.find(p.el("#b"))), 35);
+  EXPECT_EQ(W(l.find(p.el("#c"))), 40);
+  EXPECT_TRUE(glay_fragment_scroll(l.find(p.el("#c")))->block_scrollbar);
+}
+
+// ---- what is refused ----
+
+TEST(Overflow, WhatIsRefusedIsNamed) {
+  struct Case {
+    const char * body;
+    const char * sheet;
+    const char * feature; // the first refusal, or none
+  };
+  const Case cases[] = {
+      {"<div id=a>X</div>", "#a{overflow:auto}", nullptr},
+      {"<div id=a>X</div>", "#a{writing-mode:vertical-lr;overflow:auto}", nullptr},
+      {"<div id=a>X</div>", "#a{writing-mode:vertical-rl;overflow-x:scroll;overflow-y:hidden}", nullptr},
+      {"<div id=a>X</div>", "#a{writing-mode:vertical-rl;overflow:auto}", "an inline-axis scrollbar in vertical-rl (3.9)"},
+      {"<div id=a>X</div>", "#a{writing-mode:vertical-rl;overflow:auto;scrollbar-width:none}", nullptr},
+      {"<div id=a>X</div>", "#a{writing-mode:vertical-lr;direction:rtl;overflow-x:scroll;overflow-y:hidden}",
+          "a scrollbar in a vertical writing mode with direction: rtl (3.9)"},
+      {"<div id=a>X</div>", "#a{writing-mode:vertical-lr;direction:rtl;overflow:hidden}", nullptr},
+      {"<div id=a>X</div>", "#a{writing-mode:vertical-lr;direction:rtl;overflow:hidden;scrollbar-gutter:stable}",
+          "a scrollbar in a vertical writing mode with direction: rtl (3.9)"},
+      {"<div id=a><div id=b>X</div></div>", "#a{overflow:hidden} #b{writing-mode:vertical-rl}",
+          "an orthogonal flow in a scroll container (3.9)"},
+      {"<div id=a><div id=b>X</div></div>", "#a{overflow:clip} #b{writing-mode:vertical-rl}", nullptr},
+      // The viewport's, known in box generation: `scroll` in its inline axis in vertical-rl.
+      {"<div>X</div>", "html,body{writing-mode:vertical-rl} html{overflow-y:scroll}", "an inline-axis scrollbar in vertical-rl (3.9)"},
+      {"<div>X</div>", "html,body{writing-mode:vertical-rl}", nullptr},
+  };
+  for (const Case & k : cases) {
+    Page p(k.body, kBase + k.sheet);
+    Context cx(p, false);
+    Laid l;
+    lay(cx, l);
+    if (k.feature) {
+      ASSERT_FALSE(cx.refused.features.empty()) << k.sheet;
+      EXPECT_EQ(cx.refused.features[0], k.feature) << k.sheet;
+    } else {
+      EXPECT_TRUE(cx.refused.features.empty()) << k.sheet << ": " << cx.refused.features[0];
+    }
+  }
+}
+
+// An `auto` viewport scrollbar where its placement is refused shows only in layout, which fails naming it.
+TEST(Overflow, AnAutoViewportScrollbarWhereItIsRefusedFailsTheLayout) {
+  Page p("<div style='inline-size:2000px'>X</div>", kBase + "html,body{writing-mode:vertical-rl}");
+  Context cx(p);
+  GLAY_LayoutResult * res = nullptr;
+  GLAY_Error err{};
+  GLAY_Environment e = env();
+  EXPECT_EQ(glay_context_layout(cx.c, &e, &res, &err), GLAY_ERR_UNSUPPORTED);
+  EXPECT_STREQ(err.field, "an inline-axis scrollbar in vertical-rl");
+  glay_layout_result_unref(res);
+}
+
+// The fragment's record is validated as it is set.
+TEST(Overflow, TheScrollRecordIsValidated) {
+  GMARK_CSS_Flow flow{};
+  GLAY_FragmentBuilder * b = nullptr;
+  ASSERT_EQ(glay_fragment_builder_create(glay_allocator_default(), nullptr, &flow, &b, nullptr), GLAY_OK);
+  GLAY_FragmentScroll s{};
+  s.scroll_container = true;
+  s.scrollport.size.inline_size = U(-1);
+  EXPECT_EQ(glay_fragment_builder_set_scroll(b, &s, nullptr), GLAY_ERR_INVALID);
+  s.scrollport.size.inline_size = U(10);
+  s.gutter_block_end = U(-1);
+  EXPECT_EQ(glay_fragment_builder_set_scroll(b, &s, nullptr), GLAY_ERR_INVALID);
+  EXPECT_EQ(glay_fragment_builder_set_scroll(b, nullptr, nullptr), GLAY_ERR_INVALID);
+  s.gutter_block_end = U(0);
+  s.scrollport.size.block_size = U(20);
+  EXPECT_EQ(glay_fragment_builder_set_scroll(b, &s, nullptr), GLAY_OK);
+  GLAY_LogicalSize size{U(10), U(20)};
+  ASSERT_EQ(glay_fragment_builder_set_size(b, size, nullptr), GLAY_OK);
+  GLAY_LogicalRect o{{U(0), U(-5)}, {U(30), U(40)}};
+  ASSERT_EQ(glay_fragment_builder_set_overflow(b, o, nullptr), GLAY_OK);
+  GLAY_Fragment * f = nullptr;
+  ASSERT_EQ(glay_fragment_builder_finish(b, &f, nullptr), GLAY_OK);
+  GLAY_LogicalRect a{};
+  ASSERT_TRUE(glay_fragment_scrolling_area(f, &a));
+  // Grown to the overflow's end sides, not its start: 30 wide, and 35 tall (40 from -5).
+  EXPECT_EQ(glay_unit_to_px(a.size.inline_size), 30);
+  EXPECT_EQ(glay_unit_to_px(a.size.block_size), 35);
+  EXPECT_EQ(glay_unit_to_px(a.offset.block_offset), 0);
+  glay_fragment_unref(f);
+}
+
+int main(int argc, char ** argv) {
+  ::testing::InitGoogleTest(&argc, argv);
+  return RUN_ALL_TESTS();
+}

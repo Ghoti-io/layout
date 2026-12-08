@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>overflow-viewport-body-scroller</title>
+<meta name="spec" content="css-overflow-3 3.3">
+<meta name="assert" content="When the root's overflow is not visible, the root's is propagated and the body is an ordinary scroll container.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+html { overflow: hidden; } body { overflow: auto; height: 100px; } #a { height: 300px; }
+</style>
+<body id=bd><div id=a></div>

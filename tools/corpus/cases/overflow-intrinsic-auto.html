@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>overflow-intrinsic-auto</title>
+<meta name="spec" content="css-sizing-4 5.4; css-overflow-3 3.1">
+<meta name="assert" content="A shrink-to-fit scroll container's intrinsic size holds a scrollbar gutter only where it always has one: overflow: scroll and scrollbar-gutter: stable add it, overflow: auto does not (CSS Sizing 4, Interaction With overflow: auto).">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a, #b, #c { display: inline-block; height: 40px; vertical-align: top; } #a { overflow: scroll; } #b { overflow: auto; } #c { overflow: hidden; scrollbar-gutter: stable; } #a1, #b1, #c1 { width: 60px; height: 100px; }
+</style>
+<div><div id=a><div id=a1></div></div><div id=b><div id=b1></div></div><div id=c><div id=c1></div></div></div>

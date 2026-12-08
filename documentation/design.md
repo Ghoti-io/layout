@@ -494,7 +494,13 @@ and is laid out in the pinned fonts: Ahem, the web platform tests' font, and,
 for the text properties, the fonts `tools/fonts/FONTS` names, each pinned by
 SHA-256 there and in `tools/corpus/PINS`. Cases come from the specification's sections. They are not
 grown from layout's own fixes. Every element with an `id` is measured: its
-border box, as x, y, width and height.
+border box, as x, y, width and height; and, when it is a scroll container, its
+scrolling area and scrollport as CSSOM View reports them (`scrollWidth`,
+`scrollHeight`, `clientWidth`, `clientHeight`, `clientLeft`, `clientTop`). So
+are the initial containing block (the viewport less its scrollbars) and the
+viewport's scrolling area. A marquee's scroll values are not measured: what it
+scrolls over is its animation's, which each browser makes by padding its
+content.
 
 `record.py` measures every case in pinned Chromium and Firefox, in a container
 image with no network, with `geometry_driver.mjs`, in a 1280 by 800 viewport.
@@ -507,12 +513,22 @@ distance it saw, and the first recording's largest is 0.0012 of a unit. The
 driver checks its own conversion on planted reports before every recording.
 A recording names the image, both browser versions, the fonts, the driver's
 SHA-256 and each case's SHA-256. Editing a case or the driver without
-recording again fails the check.
+recording again fails the check. Each browser draws its own scrollbars: before
+the cases the driver measures the thickness of a scrollbar and of a
+`scrollbar-width: thin` one on a page of its own (15px and 10px in Chromium,
+12px and 6px in Firefox), and the recording's header carries them.
 
-Two values agree when they are the same length (`c × 60 = f × 64`). Where they
-do not, `rulings.tsv` says which value the text supports, or gives the length,
-with the section. A value with no ruling is undetermined, and its case stays out
-of the numerator. The numerator counts determined-correct cases, not cases
+Two values agree when they are the same length (`c × 60 = f × 64`). Layout
+answers each case once in each browser's environment, with that browser's
+scrollbar thicknesses (layout holds no browser's number), and its value for a
+browser is compared with that browser's. Where the browsers' values differ and
+layout gives each its own, the difference is the environments', and the value
+is right. Otherwise, where they do not agree, `rulings.tsv` says which value the
+text supports, or gives the length, with the section. A value with no ruling
+that layout gives only one browser's of is undetermined, and its case stays out
+of the numerator; one it gives neither browser's of is wrong. A ruling where
+the browsers agree is refused, unless it names the ruled disagreement of the
+same case it follows from: the browsers then agree on a geometry neither has. The numerator counts determined-correct cases, not cases
 identical to a browser. A case layout refuses, or does not answer, stays in the
 denominator. The first recording disagrees only on lengths that are not whole
 multiples of either unit. CSS Values 4 §5 leaves precision to the
@@ -528,11 +544,14 @@ cases, the pins and the rulings. A self-test plants each defect the check
 refuses, and each scoring mistake, in a corpus of its own, and the gate fails
 unless every one is caught. Then `tools/corpus/answers.c` lays every case out
 through the layout context (§12), in its reporting form, in the recordings'
-1280 by 800 viewport. Its answers are `{case, icb, boxes}` in 1/64 px, every
-element with an `id` in document order (an element with no box is all zeros, as
-a browser reports it), or `{case, refused}` naming every refusal, because a
-partial layout is never offered as an answer. An answer laid out in another
-viewport is wrong. The gate prints the score and fails if any answer is wrong.
+1280 by 800 viewport, once with each browser's scrollbars (`corpus.py
+scrollbars` reads them from the recordings). Its answers are, for each browser,
+the viewport, the initial containing block, the viewport's scrolling area,
+every element with an `id` in document order (an element with no box is all
+zeros, as a browser reports it) and every scroll container's scroll values, in
+1/64 px; or `{case, refused}` naming every refusal, because a partial layout is
+never offered as an answer. An answer laid out in another viewport, or with
+other scrollbars than the recordings', is wrong. The gate prints the score and fails if any answer is wrong.
 A refused case is counted, not failed. The answers program registers markup's
 HTML presentational hints, because the body's 8px margin in a browser is one.
 
@@ -785,6 +804,29 @@ ruled as lengths and the line heights for Chromium, as in
 `marker-image-outside`. The score is 341 of 349 cases determined-correct, with
 none wrong, none undetermined and eight refused.
 
+Overflow (3.6) added scroll values to the recordings, for every case, and 18
+cases, from CSS Overflow 3 and 4, CSS Scrollbars 1 and CSSOM View 1: `scroll`
+in either axis or both, `auto` with and without overflow in each axis,
+`hidden`, the end padding of in-flow content, a child's own overflow and a
+scroll container child's border box, text past its line, `clip` in one axis
+and both with `overflow-clip-margin`, `scrollbar-width` thin and none,
+`scrollbar-gutter: stable` and `both-edges`, a right-to-left and a
+`vertical-lr` scroll container, the intrinsic size of one, the independent
+formatting context of one against `clip`'s, `overflow` on an inline box, and
+the viewport's: the root's `overflow`, the body's propagated, content taller
+than the viewport, and a body that is a scroll container of its own. In 11 of
+them 61 values differ between the browsers only by their scrollbars, and
+layout gives each browser's in its environment. Five values are ruled for
+Firefox: an `overflow: auto` inline-block's width holds no scrollbar gutter
+(CSS Sizing 4, "Interaction With overflow: auto"; Chromium adds one), and its
+scrollport and the boxes after it follow. Measuring the viewport showed that
+`quirks-margin-collapse`'s ruled html height (808px) overflows the 800px
+viewport, which then shows a scrollbar in neither browser, since neither has
+that height; the case's html element was given `overflow: hidden`, which the
+viewport takes, and the viewport's 808px scrolling area is ruled as following
+from the html height. The score is 359 of 367 cases determined-correct, with
+none wrong, none undetermined and eight refused.
+
 ## 12. The layout context, block layout and inline layout
 
 **The entry point** is the layout context (`context.h`). It is made over a
@@ -814,7 +856,7 @@ it lands. A refusal names the step that builds it:
 | 3.3h | ruby: the ruby container and internal ruby boxes, the anonymous ruby boxes and pairing, annotations laid out through layout-inline's, `ruby-position`, `ruby-align`, `ruby-merge`, `ruby-overhang` (built, below); what layout-inline's annotations cannot lay out is refused for it (1b), and the rest by name with its step |
 | 3.4 | replaced elements and aspect ratios: CSS 2's sizing of replaced elements, `aspect-ratio`, contain-fit sizing, `image-orientation`, `image-resolution`, `frame-sizing` and `appearance`, images in generated content and markers, the HTML Standard's rendering rules (built, below); `image-resolution: snap`, `object-view-box` and an image symbol of a counter style wait on what layout does not hold (3.9) |
 | 3.5 | intrinsic sizing: the measure operation and the intrinsic size keywords (built, below) |
-| 3.6 | overflow and containment |
+| 3.6 | overflow and containment: scrollable overflow, scroll containers and scrollports, `overflow-clip-margin`, `scrollbar-gutter` and `scrollbar-width` with the thickness from the caller's environment (built, below) |
 | 3.7 | line clamping |
 | 3.8 | container queries |
 | 3.9 | the rest of step 3 |
@@ -1020,8 +1062,8 @@ anywhere.
   collapse: it is placed at its margins in the initial containing block, whose
   size is the viewport and whose writing mode is the principal one (below).
 - Clearance and floats are step 7's. Until then a space's exclusions and its
-  margin strut on entry are not read. A fragment's scrollable overflow is its
-  border box until overflow (3.6).
+  margin strut on entry are not read. A scroll container is an independent
+  formatting context too ("Overflow", below).
 
 **Writing modes** (CSS Writing Modes 4). The *principal writing mode* is the
 root's flow, except that when the root is an HTML `html` element with a `body`
@@ -1972,8 +2014,8 @@ or atomic non-replaced box, an automatic block size is ratio-dependent: the
 used inline size through the ratio, definite, so that a child's percentage
 resolves against it and its margins do not collapse through it. Its automatic
 minimum is its content's block size, capped by its max (§5.3), unless its
-`min-height` is not `auto` or it clips its overflow (`overflow: hidden` or
-`clip` on an atomic inline, the scroll containers being refused until 3.6). An
+`min-height` is not `auto` or it is a scroll container (`overflow: clip` makes
+none, and keeps the floor). An
 automatic inline size with a definite block size (a length, or a percentage
 of a definite containing block) is that through the ratio, for the used size,
 shrink-to-fit sizing and the intrinsic contributions alike (§5.1). `contain`
@@ -2065,11 +2107,10 @@ section's "Images" has it.
   inline formatting context (§9).
 - `vertical-align: top`, `bottom`, `text-top`, `text-bottom` or `middle` inside
   an inline box whose `vertical-align` moves it (1b, "Line heights" above).
-- `overflow` other than `visible` on a block box (3.6: a scroll container or a
-  clip), and `scroll` or `auto` on an atomic inline, each by axis and value
-  (`overflow-x: hidden`). On an atomic inline `hidden` and `clip` are taken,
-  since without a scrollbar neither changes its layout but for its baseline.
-  `overflow` does not apply to an inline box and is not read there.
+- A scrollbar on a side the overflow model does not reach (3.9, "Overflow"
+  below): in a sideways writing mode, in a vertical writing mode with
+  `direction: rtl`, and an inline-axis scrollbar in `vertical-rl`; and an
+  orthogonal flow in a scroll container (3.9).
 - What layout-inline cannot express of the line height quirks (1b, above).
 - An inside marker whose white space is not its list item's (1b, above).
 - `leader()` in `content` (1b): it is a string repeated to fill the room left
@@ -2165,6 +2206,83 @@ inline box has edges is narrower than that inline box, so the box overflows
 (`sizing-inline-box-edges`). Chromium follows the text in each. Neither
 pinned browser takes `fit-content()` in `width`, so it is tested in the unit
 tests only; nor `calc-size()`, which is refused (3.9).
+
+**Overflow** (step 3.6; CSS Overflow 3 and 4, CSS Scrollbars 1, CSSOM View 1
+§6). `overflow-x` and `overflow-y` are read with their computed pairing
+(CSS Overflow 3, 3.1: `visible` beside `hidden`, `scroll` or `auto` is
+`auto`, and `clip` beside them `hidden`). A box with `hidden`, `scroll` or
+`auto` in either axis is a *scroll container*: it establishes an independent
+formatting context, and its fragment carries a `GLAY_FragmentScroll`
+(`fragment.h`) with the used value in each of its own axes, its scrollport
+(the padding box less the scrollbar gutters), its overflow clip edge, the
+four gutters, and which scrollbars show. Its fragment's overflow is then its
+scrollable overflow, and `glay_fragment_scrolling_area()` gives the area its
+scrollport scrolls over, which is what CSSOM View's `scrollWidth` and
+`scrollHeight` report (the scrollport's size is `clientWidth` and
+`clientHeight`). `clip` makes no scroll container: the box clips at its
+overflow clip edge, which `overflow-clip-margin` grows from the box edge it
+names (`padding-box` by default), and its margins collapse as any block's.
+`overflow` does not apply to an inline box.
+
+*Scrollbars.* Their thickness is the caller's: `GLAY_Environment` gives the
+thickness of a scrollbar and of a `scrollbar-width: thin` one, and `none`
+takes none (the box stays a scroll container). A box that reads it says so in
+its dependency report. The scrollbar that scrolls the block axis sits in a
+gutter at the inline-end edge, and the one that scrolls the inline axis at the
+block-end edge. A gutter sits between the border and the padding and comes
+out of the content box, never out of a specified size. `scroll` shows its
+scrollbar always; `auto` shows it once the box's scrollable overflow passes
+its scrollport's end in that axis: the box is laid out, and laid out again
+with the scrollbar when it does, which can make the other axis overflow in
+turn, so a box is laid out at most three times, and a scrollbar once shown
+stays. `scrollbar-gutter: stable` reserves the block-axis gutter on a scroll
+container with no scrollbar there, and `both-edges` a second one at the
+inline-start edge. An intrinsic size holds only a gutter the box always has
+(`scroll` or `stable`): an `auto` scrollbar's room comes out of the content
+when it shows, as CSS Sizing 4's example of `overflow: auto` in a
+`max-content` box sizes it ("Interaction With overflow: auto").
+
+Where the text or the browsers put a scrollbar on a side this model does not
+reach, the box is refused by name (3.9) rather than given a scrollbar on the
+wrong side: in a sideways writing mode, in a vertical writing mode with
+`direction: rtl`, and an inline-axis scrollbar in `vertical-rl` (both pinned
+browsers draw it at the physical right, which is the block-start side there).
+A box whose overflow is refused this way is laid out as `visible`. An
+orthogonal flow inside a scroll container is refused too (3.9): its available
+size falls back on the scrollport, which box generation does not hand down.
+
+*Scrollable overflow* (CSS Overflow 3, 2.2). A fragment's overflow is its own
+rectangle grown by its children's contributions: a child that is a scroll
+container adds its border box, any other its own overflow. A line box adds its
+own rectangle, its text's extent past it (as layout-inline sets the glyphs,
+before any transform), and its atomic inlines and inline boxes. A scroll
+container's scrollable overflow is its padding box, its children's
+contributions, and its in-flow content grown by its end padding in each axis:
+the margin boxes of its in-flow block children, and the lines of its inline
+content. In an axis a box clips (`clip`, or any axis of a scroll container) the
+overflow it adds to its ancestors stops at its overflow clip edge. An atomic
+inline's own overflow on a line is counted as the line's in-flow content, so
+the container's end padding is added past it.
+
+*The viewport* (CSS Overflow 3, 3.3). The viewport takes the root's
+`overflow`, or, when that is `visible` in both axes and the root is an HTML
+`html` element, the first `body` child's whose `display` is not `none`; that
+element is then no scroll container itself, and `visible` there is `auto`
+and `clip` `hidden`. The viewport's `scrollbar-width` and `scrollbar-gutter`
+are the root's. The initial containing block is the viewport less its
+scrollbars, and its fragment is the viewport's scrollport, whose scrolling
+area holds the root's margin box. Descendants are given the initial
+containing block's size as the viewport's (the fallback size of an orthogonal
+flow, CSS Writing Modes 4, 7.3.1, is of the initial containing block). A
+restyle that changes which element the viewport takes its overflow from, or
+the overflow of the root or of a root's child, rebuilds the boxes. A viewport
+scrollbar on a side this model does not reach is refused as a box's is when
+the style asks for one (`scroll` or `stable`); an `auto` one found only by
+laying the page out fails the layout (`GLAY_ERR_UNSUPPORTED`, naming the
+feature), as a partial layout is never offered.
+
+The scroll offset is not read: it moves the content under the scrollport,
+which is painting's (5), and sticky positioning's (4) when that is built.
 
 **The result cache.** Each box keeps its last layout result. A request to lay
 out a box is answered from that result when its dependency report admits the

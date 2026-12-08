@@ -6,17 +6,17 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | | Properties |
 | --- | --- |
 | In the pin | 824 |
-| layout | 260 |
+| layout | 268 |
 | inline (layout-inline's) | 71 |
-| paint (layout-paint's) | 165 |
+| paint (layout-paint's) | 157 |
 | none | 153 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 145 |
+| implemented | 155 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 249 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
 | out of scope (`out`, refused by name for good) | 1 |
-| layout or inline, and its grammar reaches a length or percentage | 123 |
+| layout or inline, and its grammar reaches a length or percentage | 131 |
 
 | | Specifications |
 | --- | --- |
@@ -567,15 +567,15 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `overflow-block` | css-overflow | layout | 3 | 5 | implemented (not-a-length, not-a-length) |  |  |
 | `overflow-clip-margin` | css-overflow-4 | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `overflow-clip-margin-block` | css-overflow-4 | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `overflow-clip-margin-block-end` | css-overflow-4 | paint | - | 5 |  | yes |  |
-| `overflow-clip-margin-block-start` | css-overflow-4 | paint | - | 5 |  | yes |  |
-| `overflow-clip-margin-bottom` | css-overflow-4 | paint | - | 5 |  | yes |  |
+| `overflow-clip-margin-block-end` | css-overflow-4 | layout | 3 | 5 | implemented (saturate, zero) | yes | the overflow clip edge bounds the scrollable overflow a box that clips adds to its ancestors (3); clipping to it is layout-paint's |
+| `overflow-clip-margin-block-start` | css-overflow-4 | layout | 3 | 5 | implemented (saturate, zero) | yes | the overflow clip edge bounds the scrollable overflow a box that clips adds to its ancestors (3); clipping to it is layout-paint's |
+| `overflow-clip-margin-bottom` | css-overflow-4 | layout | 3 | 5 | implemented (saturate, zero) | yes | the overflow clip edge bounds the scrollable overflow a box that clips adds to its ancestors (3); clipping to it is layout-paint's |
 | `overflow-clip-margin-inline` | css-overflow-4 | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `overflow-clip-margin-inline-end` | css-overflow-4 | paint | - | 5 |  | yes |  |
-| `overflow-clip-margin-inline-start` | css-overflow-4 | paint | - | 5 |  | yes |  |
-| `overflow-clip-margin-left` | css-overflow-4 | paint | - | 5 |  | yes |  |
-| `overflow-clip-margin-right` | css-overflow-4 | paint | - | 5 |  | yes |  |
-| `overflow-clip-margin-top` | css-overflow-4 | paint | - | 5 |  | yes |  |
+| `overflow-clip-margin-inline-end` | css-overflow-4 | layout | 3 | 5 | implemented (saturate, zero) | yes | the overflow clip edge bounds the scrollable overflow a box that clips adds to its ancestors (3); clipping to it is layout-paint's |
+| `overflow-clip-margin-inline-start` | css-overflow-4 | layout | 3 | 5 | implemented (saturate, zero) | yes | the overflow clip edge bounds the scrollable overflow a box that clips adds to its ancestors (3); clipping to it is layout-paint's |
+| `overflow-clip-margin-left` | css-overflow-4 | layout | 3 | 5 | implemented (saturate, zero) | yes | the overflow clip edge bounds the scrollable overflow a box that clips adds to its ancestors (3); clipping to it is layout-paint's |
+| `overflow-clip-margin-right` | css-overflow-4 | layout | 3 | 5 | implemented (saturate, zero) | yes | the overflow clip edge bounds the scrollable overflow a box that clips adds to its ancestors (3); clipping to it is layout-paint's |
+| `overflow-clip-margin-top` | css-overflow-4 | layout | 3 | 5 | implemented (saturate, zero) | yes | the overflow clip edge bounds the scrollable overflow a box that clips adds to its ancestors (3); clipping to it is layout-paint's |
 | `overflow-inline` | css-overflow | layout | 3 | 5 | implemented (not-a-length, not-a-length) |  |  |
 | `overflow-wrap` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `overflow-x` | css-overflow | layout | 3 | 5 | implemented (not-a-length, not-a-length) |  |  |
@@ -703,8 +703,8 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `scroll-timeline-axis` | scroll-animations | none | - | - |  |  | animation; markup gives the computed style at a moment |
 | `scroll-timeline-name` | scroll-animations | none | - | - |  |  | animation; markup gives the computed style at a moment |
 | `scrollbar-color` | css-scrollbars | paint | - | 5 |  | yes |  |
-| `scrollbar-gutter` | css-overflow | layout | 3 | 5 | refused |  | the thickness comes from the caller's environment |
-| `scrollbar-width` | css-scrollbars | layout | 3 | 5 | refused |  | none and thin change the scrollbar's thickness, which the caller's environment gives |
+| `scrollbar-gutter` | css-overflow | layout | 3 | 5 | implemented (not-a-length, not-a-length) |  | the thickness comes from the caller's environment |
+| `scrollbar-width` | css-scrollbars | layout | 3 | 5 | implemented (not-a-length, not-a-length) |  | none and thin change the scrollbar's thickness, which the caller's environment gives |
 | `shape-image-threshold` | css-shapes | layout | 7 | - | refused |  |  |
 | `shape-inside` | css-shapes-2 | layout | 7 | - | refused | yes | shape-inside and shape-padding, with shape-outside; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
 | `shape-margin` | css-shapes | layout | 7 | - | refused | yes |  |
