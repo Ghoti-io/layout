@@ -247,6 +247,29 @@ TEST(Lines, VerticalAlignShifts) {
   EXPECT_NEAR(double(l.at(p.el("#v")).y), double(base - raised - px(8)), 1.0);
 }
 
+// CSS Inline 3, 4: `vertical-align` is an alignment and a shift, and both apply, the shift after the alignment. A 10px
+// Ahem box with no leading: text-top puts its top at the parent's content area's top, and 5px more raises it above
+// the strut, so the line grows by 5px and the parent's text moves down; text-bottom puts its bottom at the parent's
+// content area's bottom, and -10% of its own 10px line height lowers it 1px below.
+TEST(Lines, AnAlignmentAndAShiftBothApply) {
+  Page p("<div id=a><span id=p>X</span><span id=s>X</span></div><div id=b><span id=q>X</span><span id=t>X</span></div>"
+         "<div id=c><span id=r>X</span><span id=u>X</span></div>",
+      std::string(kBase) + "#s,#t,#u{font-size:10px} #s{vertical-align:text-top 5px} #t{vertical-align:text-bottom -10%}"
+                           " #u{vertical-align:text-top}");
+  Context cx(p);
+  Laid l = lay(cx);
+  int32_t a = l.at(p.el("#a")).y, b = l.at(p.el("#b")).y, c = l.at(p.el("#c")).y;
+  EXPECT_EQ(l.at(p.el("#a")).h, px(25));
+  EXPECT_EQ(l.at(p.el("#s")).y, a);
+  EXPECT_EQ(l.at(p.el("#p")).y, a + px(5));
+  EXPECT_EQ(l.at(p.el("#b")).h, px(21));
+  EXPECT_EQ(l.at(p.el("#t")).y, b + px(11));
+  EXPECT_EQ(l.at(p.el("#q")).y, b);
+  // The alignment alone: no growth.
+  EXPECT_EQ(l.at(p.el("#c")).h, px(20));
+  EXPECT_EQ(l.at(p.el("#u")).y, c);
+}
+
 // CSS 2 §9.4.2: a line holding only collapsed white space and inline boxes with no margin, border or padding is
 // zero tall and not there for margin collapsing; an inline box on it is an empty rectangle at its top. Padding on an
 // empty inline box makes the line count.
@@ -387,6 +410,45 @@ TEST(Paragraph, AlignIndentDirectionAndWhiteSpace) {
   EXPECT_EQ(l.at(p.el("#e")).h, px(40));
   EXPECT_EQ(l.at(p.el("#y")).x, 0);
   EXPECT_EQ(l.at(p.el("#z")).x, px(40));
+}
+
+// CSS Text 4, `white-space-collapse` and `text-wrap-mode`: each of the six collapse values goes with either wrap mode.
+// discard drops every space, tab and segment break, and with them the break opportunities they made; preserve-spaces
+// keeps every space and makes a segment break one, and its spaces at a line's end hang as preserve's do; nowrap keeps
+// a paragraph on one line but for its forced breaks.
+TEST(Paragraph, EveryWhiteSpaceCollapseWithEitherWrapMode) {
+  Page p("<div id=a><span id=s>X</span>  <span id=t>X</span>\n<span id=u>X</span></div>"
+         "<div id=b>XX XX</div>"
+         "<div id=c><span>X</span>  <span id=v>X</span>\n<span id=w>X</span></div>"
+         "<div id=d>XX   <span id=x>XX</span></div>"
+         "<div id=e>XX XX\nXX</div><div id=f>XX XX\nXX</div>"
+         "<div id=g>XX XX XX</div><div id=h>XX XX XX</div>",
+      std::string(kBase) + "#a,#b{white-space-collapse:discard} #b{width:60px}"
+                           " #c,#d{white-space-collapse:preserve-spaces} #d{width:60px}"
+                           " #e,#f{white-space-collapse:preserve-breaks;width:60px} #f{text-wrap-mode:nowrap}"
+                           " #g,#h{white-space:break-spaces;width:60px} #h{text-wrap-mode:nowrap}");
+  Context cx(p);
+  Laid l = lay(cx);
+  // discard: the three X are adjacent, on one line.
+  EXPECT_EQ(l.at(p.el("#t")).x, px(20));
+  EXPECT_EQ(l.at(p.el("#u")).x, px(40));
+  EXPECT_EQ(l.lines[p.el("#a")].size(), 1u);
+  // ...and XXXX has no break opportunity left, so it overflows its 60px on one line.
+  EXPECT_EQ(l.lines[p.el("#b")].size(), 1u);
+  // preserve-spaces: both spaces are kept and the segment break is a space.
+  EXPECT_EQ(l.at(p.el("#v")).x, px(20 + 40));
+  EXPECT_EQ(l.at(p.el("#w")).x, px(20 + 40 + 20 + 20));
+  EXPECT_EQ(l.lines[p.el("#c")].size(), 1u);
+  // preserve-spaces at a line's end: the three spaces after XX hang, and the next XX starts the second line.
+  ASSERT_EQ(l.lines[p.el("#d")].size(), 2u);
+  EXPECT_EQ(l.at(p.el("#x")).x, 0);
+  EXPECT_EQ(l.at(p.el("#x")).y, l.at(p.el("#d")).y + px(20));
+  // preserve-breaks: wrapping makes three lines in 60px, nowrap two (the segment break still forces one).
+  EXPECT_EQ(l.lines[p.el("#e")].size(), 3u);
+  EXPECT_EQ(l.lines[p.el("#f")].size(), 2u);
+  // break-spaces: wrapping breaks after each space; nowrap keeps one line.
+  EXPECT_EQ(l.lines[p.el("#g")].size(), 3u);
+  EXPECT_EQ(l.lines[p.el("#h")].size(), 1u);
 }
 
 // CSS Text 4: a `letter-spacing` or `word-spacing` percentage is of the used font size, alone or in a calculation, and
@@ -632,11 +694,16 @@ TEST(Refusals, InlineContentIsRefusedByName) {
       {"<div id=a>X</div>", "#a{letter-spacing:10%;word-spacing:calc(1px + 5%)}", nullptr}, // of the font size
       {"<div id=a>X</div>", "#a{font-size:0}", nullptr},
       {"<div id=a>X<span>Y</span></div>", "#a span{font-size:0}", nullptr},
-      {"<div id=a>X</div>", "#a{white-space-collapse:discard}", "white-space: a combination layout-inline cannot take (1b)"},
-      {"<div id=a>X</div>", "#a{white-space:break-spaces;text-wrap-mode:nowrap}",
-          "white-space: a combination layout-inline cannot take (1b)"},
-      {"<div><span id=a>X</span></div>", "#a{vertical-align:text-top 5px}",
-          "vertical-align: an alignment baseline with a shift (1b)"},
+      // Every white-space-collapse value with either text-wrap-mode, and an alignment with a shift, are taken.
+      {"<div id=a>X</div>", "#a{white-space-collapse:discard}", nullptr},
+      {"<div id=a>X</div>", "#a{white-space-collapse:preserve-spaces;text-wrap-mode:nowrap}", nullptr},
+      {"<div id=a>X</div>", "#a{white-space-collapse:preserve-breaks;text-wrap-mode:nowrap}", nullptr},
+      {"<div id=a>X</div>", "#a{white-space:break-spaces;text-wrap-mode:nowrap}", nullptr},
+      {"<div><span id=a>X</span></div>", "#a{vertical-align:text-top 5px}", nullptr},
+      {"<div><span id=a>X</span></div>", "#a{vertical-align:middle sub}", nullptr},
+      // A baseline other than those four is refused, shifted or not.
+      {"<div><span id=a>X</span></div>", "#a{alignment-baseline:central;baseline-shift:5px}",
+          "alignment-baseline: a baseline other than the alphabetic, text-top, text-bottom or middle (3.3b)"},
       {"<div id=a>X</div>", "#a{text-align:'.'}", "text-align: a string (character alignment in a table column) (7)"},
       {"<div id=a>X</div>", "#a{text-align:justify-all}", nullptr},
       {"<div id=a>X</div>", "#a{text-transform:uppercase}", "text-transform (3)"},

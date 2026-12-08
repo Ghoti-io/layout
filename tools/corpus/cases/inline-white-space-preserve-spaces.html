@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>inline-white-space-preserve-spaces</title>
+<meta name="spec" content="css-text-4 white-space-collapse; css-text-4 4.1.1; css-text-4 4.1.3">
+<meta name="assert" content="white-space-collapse: preserve-spaces keeps every space and makes a segment break a space, so nothing forces a line; spaces at the end of a line hang, so the text after them starts the next line.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a, #b { white-space-collapse: preserve-spaces; } #b { width: 60px; }
+</style>
+<div id="a"><span id="s">X</span>  <span id="t">X</span>
+<span id="u">X</span></div><div id="b">XX   <span id="v">XX</span></div><div id="c"></div>

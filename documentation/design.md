@@ -865,7 +865,8 @@ caller's font table answers (a generic family by its keyword), `font-size`,
 `word-spacing` (lengths; a percentage, alone or in a calculation, is of the
 box's used font size, CSS Text 4, resolved by layout, so an inherited one is
 of each box's own size), `white-space-collapse` and `text-wrap-mode` (the
-paragraph's white space), and, on the container, `text-align`,
+paragraph's white space: each of the six collapse values, with either wrap
+mode), and, on the container, `text-align`,
 `text-align-last` (with `justify`), `text-indent` (with `hanging` and
 `each-line`, a percentage of the content box) and `direction`. markup
 computes `match-parent` (to the parent's value, `start` and `end` made `left`
@@ -873,6 +874,7 @@ and `right` by the parent's direction) and `justify-all` (`justify` on both
 longhands), so layout reads keywords. A computed value markup's grammar and
 computation cannot hold (a `line-height` that is not `normal`, a number or a
 length; a `baseline-shift` that is not a keyword or a length-percentage; a
+`white-space-collapse` or `text-wrap-mode` that is not one of its keywords; a
 `text-indent` without a length-percentage; a `text-align-all` or
 `text-align-last` that is not one of its keywords, or a string for the first)
 is `GLAY_ERR_INTERNAL`, not a refusal. The content box's inline size is the
@@ -912,13 +914,14 @@ is its font's ascent and descent at its size (§10.6.1), and its layout bounds
 add half of the leading (its used `line-height` less the content area) above
 and below, which layout-inline applies to its text. `line-height: normal` is
 the ascent, descent and line gap metrics (CSS Inline 3 §5.3). `vertical-align`
-is read as markup computes it, into `alignment-baseline` and `baseline-shift`:
-the alphabetic baseline, `text-top`, `text-bottom` and `middle`, and a shift by
-a length, a percentage of the box's own line height, or `sub` and `super`,
-which are a fifth and a third of the parent's font size (CSS Inline 3, 4.2:
-layout does not read a font's subscript and superscript metrics), given to
-layout-inline as lengths. An inline box inside a shifted one sits on its
-baseline.
+is read as markup computes it, into `alignment-baseline` and `baseline-shift`,
+and both apply, the shift after the alignment (`vertical-align: text-top 5px`
+aligns the text top and then raises it 5px): the alphabetic baseline,
+`text-top`, `text-bottom` and `middle`, and a shift by a length, a percentage of
+the box's own line height, or `sub` and `super`, which are a fifth and a third
+of the parent's font size (CSS Inline 3, 4.2: layout does not read a font's
+subscript and superscript metrics), given to layout-inline as lengths. An
+inline box inside a shifted one sits on its baseline.
 
 **Line boxes and fragments.** The paragraph is laid out once per layout of the
 container, with `glayinline_paragraph_layout_boxes()` under the layout budget.
@@ -964,12 +967,6 @@ lines.
   margin, border or padding whose content begins or ends with text that is all
   collapsible white space (layout-inline gives a span that collapses away no
   edge).
-- Also layout-inline's to build (1b): a white-space combination it has no mode
-  for (`white-space-collapse: discard` or
-  `preserve-spaces`, and `preserve-breaks` or `break-spaces` with
-  `text-wrap-mode: nowrap`); and `text-top`, `text-bottom` or `middle`
-  together with a shift (`vertical-align: text-top 5px`), which it takes as one
-  alignment.
 - The inline properties the property ledger refuses, on a style set in an
   inline formatting context (§9).
 - Quirks mode and limited-quirks mode's line height quirks (3.3e): inline

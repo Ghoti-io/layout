@@ -638,59 +638,72 @@ static Verdict read_spacing(const GLAY_InlineEnv * env, const GMARK_CSS_Computed
   return ok_verdict();
 }
 
-/* `white-space-collapse` with `text-wrap-mode` (the `white-space` shorthand's longhands that layout-inline takes). */
-static Verdict read_white_space(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, GLAYINLINE_WhiteSpace * out) {
+/* `white-space-collapse` with `text-wrap-mode` (the `white-space` shorthand's longhands that layout-inline takes):
+   every collapse value goes with either wrap mode. */
+typedef struct WhiteSpace {
+  GLAYINLINE_WhiteSpaceCollapse collapse;
+  bool no_wrap;
+} WhiteSpace;
+
+static Verdict read_white_space(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, WhiteSpace * out) {
+  static const struct {
+    const char * word;
+    GLAYINLINE_WhiteSpaceCollapse collapse;
+  } words[] = {
+      {"collapse", GLAYINLINE_WHITE_SPACE_COLLAPSE_COLLAPSE},
+      {"discard", GLAYINLINE_WHITE_SPACE_COLLAPSE_DISCARD},
+      {"preserve", GLAYINLINE_WHITE_SPACE_COLLAPSE_PRESERVE},
+      {"preserve-breaks", GLAYINLINE_WHITE_SPACE_COLLAPSE_PRESERVE_BREAKS},
+      {"preserve-spaces", GLAYINLINE_WHITE_SPACE_COLLAPSE_PRESERVE_SPACES},
+      {"break-spaces", GLAYINLINE_WHITE_SPACE_COLLAPSE_BREAK_SPACES},
+  };
   const GMARK_CSS_Value * c = get(s, env->p.white_space_collapse);
   const GMARK_CSS_Value * m = get(s, env->p.text_wrap_mode);
-  bool wrap = !glay__is_keyword(m, "nowrap");
-  *out = GLAYINLINE_WHITE_SPACE_NORMAL;
-  if (glay__is_keyword(c, "collapse")) {
-    *out = wrap ? GLAYINLINE_WHITE_SPACE_NORMAL : GLAYINLINE_WHITE_SPACE_NOWRAP;
+  out->collapse = GLAYINLINE_WHITE_SPACE_COLLAPSE_COLLAPSE;
+  out->no_wrap = glay__is_keyword(m, "nowrap");
+  if (!out->no_wrap && !glay__is_keyword(m, "wrap")) {
+    /* CSS Text 4, `text-wrap-mode`: wrap | nowrap. */
+    return impossible("markup gave a text-wrap-mode that is not wrap or nowrap", "text-wrap-mode");
   }
-  else if (glay__is_keyword(c, "preserve")) {
-    *out = wrap ? GLAYINLINE_WHITE_SPACE_PRE_WRAP : GLAYINLINE_WHITE_SPACE_PRE;
+  for (size_t i = 0; i < sizeof words / sizeof words[0]; i++) {
+    if (glay__is_keyword(c, words[i].word)) {
+      out->collapse = words[i].collapse;
+      return ok_verdict();
+    }
   }
-  else if (glay__is_keyword(c, "preserve-breaks") && wrap) {
-    *out = GLAYINLINE_WHITE_SPACE_PRE_LINE;
-  }
-  else if (glay__is_keyword(c, "break-spaces") && wrap) {
-    *out = GLAYINLINE_WHITE_SPACE_BREAK_SPACES;
-  }
-  else {
-    return refused("white-space: a combination layout-inline cannot take", "1b");
-  }
-  return ok_verdict();
+  /* CSS Text 4, `white-space-collapse`: one of its six keywords. */
+  return impossible("markup gave a white-space-collapse that is not a keyword of it", "white-space-collapse");
 }
 
 /* The baseline-shift and alignment-baseline of an inline box (the `vertical-align` shorthand's longhands, CSS Inline
-   3, 4): one of layout-inline's alignments, the length or percentage of a shift kept for the caller to resolve. */
+   3, 4), which both apply: one of layout-inline's alignments, and a shift after it, whose length or percentage is
+   kept for the caller to resolve. */
 typedef struct Shift {
-  GLAYINLINE_VerticalAlign kind;
+  GLAYINLINE_Alignment align;
+  GLAYINLINE_BaselineShift kind;
   const GMARK_CSS_Value * amount; /* for a length or percentage shift */
 } Shift;
 
 static Verdict read_shift(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, Shift * out) {
   const GMARK_CSS_Value * ab = get(s, env->p.alignment_baseline);
   const GMARK_CSS_Value * bs = get(s, env->p.baseline_shift);
-  GLAYINLINE_VerticalAlign align = GLAYINLINE_VERTICAL_ALIGN_BASELINE;
   memset(out, 0, sizeof *out);
+  out->align = GLAYINLINE_ALIGNMENT_BASELINE;
+  out->kind = GLAYINLINE_BASELINE_SHIFT_NONE;
   if (glay__is_keyword(ab, "text-top")) {
-    align = GLAYINLINE_VERTICAL_ALIGN_TEXT_TOP;
+    out->align = GLAYINLINE_ALIGNMENT_TEXT_TOP;
   }
   else if (glay__is_keyword(ab, "text-bottom")) {
-    align = GLAYINLINE_VERTICAL_ALIGN_TEXT_BOTTOM;
+    out->align = GLAYINLINE_ALIGNMENT_TEXT_BOTTOM;
   }
   else if (glay__is_keyword(ab, "middle")) {
-    align = GLAYINLINE_VERTICAL_ALIGN_MIDDLE;
+    out->align = GLAYINLINE_ALIGNMENT_MIDDLE;
   }
   else if (!glay__is_keyword(ab, "baseline") && !glay__is_keyword(ab, "alphabetic")) {
     return refused("alignment-baseline: a baseline other than the alphabetic, text-top, text-bottom or middle", "3.3b");
   }
   if (glay__is_keyword(bs, "sub") || glay__is_keyword(bs, "super")) {
-    if (align != GLAYINLINE_VERTICAL_ALIGN_BASELINE) {
-      return refused("vertical-align: an alignment baseline with a shift", "1b");
-    }
-    out->kind = glay__is_keyword(bs, "sub") ? GLAYINLINE_VERTICAL_ALIGN_SUB : GLAYINLINE_VERTICAL_ALIGN_SUPER;
+    out->kind = glay__is_keyword(bs, "sub") ? GLAYINLINE_BASELINE_SHIFT_SUB : GLAYINLINE_BASELINE_SHIFT_SUPER;
     return ok_verdict();
   }
   if (glay__is_keyword(bs, "top") || glay__is_keyword(bs, "center") || glay__is_keyword(bs, "bottom")) {
@@ -705,20 +718,16 @@ static Verdict read_shift(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_S
       return impossible("markup gave a baseline-shift that is not a keyword or a length-percentage", "baseline-shift");
     }
     if (kind == GLAY_LENGTH_RESOLVED && glay_unit_cmp(u, glay_unit_zero()) == 0) {
-      out->kind = align;
       return ok_verdict();
     }
-    if (align != GLAYINLINE_VERTICAL_ALIGN_BASELINE) {
-      return refused("vertical-align: an alignment baseline with a shift", "1b");
-    }
-    out->kind = GLAYINLINE_VERTICAL_ALIGN_LENGTH;
+    out->kind = GLAYINLINE_BASELINE_SHIFT_LENGTH;
     out->amount = bs;
   }
   return ok_verdict();
 }
 
 static bool shifted(const Shift * s) {
-  return s->kind != GLAYINLINE_VERTICAL_ALIGN_BASELINE;
+  return s->align != GLAYINLINE_ALIGNMENT_BASELINE || s->kind != GLAYINLINE_BASELINE_SHIFT_NONE;
 }
 
 /* `text-align-all` and `text-align-last` of a block container. */
@@ -830,7 +839,7 @@ GLAY_Result glay__inline_check_style(GLAY_InlineEnv * env, const GMARK_CSS_Compu
   Verdict v[5];
   double size, d;
   GLAYINLINE_LineHeight lh;
-  GLAYINLINE_WhiteSpace ws;
+  WhiteSpace ws;
   Shift sh;
   const GLAY_FontEntry * fe = NULL;
   GLAY_Result r;
@@ -1302,21 +1311,23 @@ static GLAY_Result text_style(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Sty
   return GLAY_OK;
 }
 
-/* A shift's selector and value for layout-inline: a length or percentage (of the shifted box's line height, CSS
-   Inline 3, 4.3) resolved here. */
-static void shift_to(const Build * b, const Elem * e, GLAYINLINE_VerticalAlign * kind, double * value, bool * clamped) {
+/* A shift's alignment, selector and value for layout-inline: a length or percentage (of the shifted box's line height,
+   CSS Inline 3, 4.3) resolved here. */
+static void shift_to(const Build * b, const Elem * e, GLAYINLINE_Alignment * align, GLAYINLINE_BaselineShift * kind,
+    double * value, bool * clamped) {
   double parent = e->parent == SIZE_MAX ? b->root_size : b->elems[e->parent].size;
+  *align = e->shift.align;
   *kind = e->shift.kind;
   *value = 0;
   /* CSS Inline 3, 4.2 (baseline-shift): sub lowers by the offset for subscripts of the parent's box and super raises
      by the one for superscripts, which, without using the parent's font metrics, are a fifth and a third of the
      parent's used font-size. Given to layout-inline as lengths, because it takes them from the box's own size. */
-  if (e->shift.kind == GLAYINLINE_VERTICAL_ALIGN_SUB || e->shift.kind == GLAYINLINE_VERTICAL_ALIGN_SUPER) {
-    *kind = GLAYINLINE_VERTICAL_ALIGN_LENGTH;
-    *value = e->shift.kind == GLAYINLINE_VERTICAL_ALIGN_SUB ? -parent / 5 : parent / 3;
+  if (e->shift.kind == GLAYINLINE_BASELINE_SHIFT_SUB || e->shift.kind == GLAYINLINE_BASELINE_SHIFT_SUPER) {
+    *kind = GLAYINLINE_BASELINE_SHIFT_LENGTH;
+    *value = e->shift.kind == GLAYINLINE_BASELINE_SHIFT_SUB ? -parent / 5 : parent / 3;
     return;
   }
-  if (e->shift.kind == GLAYINLINE_VERTICAL_ALIGN_LENGTH) {
+  if (e->shift.kind == GLAYINLINE_BASELINE_SHIFT_LENGTH) {
     GLAY_Unit basis, u;
     GLAY_LengthKind lk = GLAY_LENGTH_NOT_LENGTH;
     double px = 0;
@@ -1463,10 +1474,11 @@ static bool near(double a, double b) {
 /* Whether a line is phantom (CSS 2 §9.4.2): no text but collapsible white space, no preserved white space, no inline
    box with a nonzero margin, border or padding, no other content. Such a line box is treated as zero height, and as
    not there for margin collapsing. */
-static bool phantom(const Build * b, const char * text, const GLAYINLINE_Line * l, GLAYINLINE_WhiteSpace ws) {
-  bool spaces_kept = ws == GLAYINLINE_WHITE_SPACE_PRE || ws == GLAYINLINE_WHITE_SPACE_PRE_WRAP ||
-      ws == GLAYINLINE_WHITE_SPACE_BREAK_SPACES;
-  bool breaks_kept = spaces_kept || ws == GLAYINLINE_WHITE_SPACE_PRE_LINE;
+static bool phantom(const Build * b, const char * text, const GLAYINLINE_Line * l, GLAYINLINE_WhiteSpaceCollapse ws) {
+  /* Preserve-spaces keeps a segment break as a space, which is preserved white space too. */
+  bool spaces_kept = ws == GLAYINLINE_WHITE_SPACE_COLLAPSE_PRESERVE || ws == GLAYINLINE_WHITE_SPACE_COLLAPSE_BREAK_SPACES ||
+      ws == GLAYINLINE_WHITE_SPACE_COLLAPSE_PRESERVE_SPACES;
+  bool breaks_kept = spaces_kept || ws == GLAYINLINE_WHITE_SPACE_COLLAPSE_PRESERVE_BREAKS;
   for (size_t k = 0; k < l->run_count; k++) {
     const GLAYINLINE_LineRun * r = &l->runs[k];
     const SpanInfo * s = &b->info[r->span];
@@ -1623,7 +1635,7 @@ typedef struct Para {
   Build b;
   Holder * h;
   GLAYINLINE_ParagraphOptions po;
-  GLAYINLINE_WhiteSpace ws;
+  WhiteSpace ws;
 } Para;
 
 /* Make the paragraph of `box`'s inline formatting context: inline box edge percentages resolve against `edge_basis` and
@@ -1690,7 +1702,8 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
       h->spans[i].length = p->b.info[i].end - p->b.info[i].start;
       *ts = base;
       if (owner != SIZE_MAX && p->b.elems[owner].shift_owner != SIZE_MAX) {
-        shift_to(&p->b, &p->b.elems[p->b.elems[owner].shift_owner], &ts->vertical_align, &ts->vertical_align_value, clamped);
+        shift_to(&p->b, &p->b.elems[p->b.elems[owner].shift_owner], &ts->alignment, &ts->baseline_shift,
+            &ts->baseline_shift_value, clamped);
       }
       if (owner != SIZE_MAX && p->b.elems[owner].object) {
         const Elem * e = &p->b.elems[owner];
@@ -1702,8 +1715,9 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
            §10.8.1), as text of its font would be. */
         ob->ascent = asc + half;
         ob->descent = desc + half;
-        ob->align = ts->vertical_align;
-        ob->align_value = ts->vertical_align_value;
+        ob->alignment = ts->alignment;
+        ob->baseline_shift = ts->baseline_shift;
+        ob->baseline_shift_value = ts->baseline_shift_value;
         ob->break_transparent = true;
         ts->inline_object = ob;
       }
@@ -1749,7 +1763,8 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
     p->po.indent_each_line = each;
   }
   p->po.direction = flow->direction == GMARK_CSS_DIRECTION_RTL ? GFNT_BIDI_RTL : GFNT_BIDI_LTR;
-  p->po.white_space = p->ws;
+  p->po.white_space_collapse = p->ws.collapse;
+  p->po.no_wrap = p->ws.no_wrap;
   p->po.strut = true; /* the root inline box (CSS 2 §10.8.1: each line box starts with a zero-width inline box of the block's font) */
   p->po.strut_style = &h->strut;
   p->po.font_provider = env->fonts.provider;
@@ -1816,7 +1831,7 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   for (size_t li = 0; li < h->layout.line_count; li++) {
     const GLAYINLINE_Line * l = &h->layout.lines[li];
     LineView v;
-    bool ph = phantom(&p.b, h->text, l, p.ws);
+    bool ph = phantom(&p.b, h->text, l, p.ws.collapse);
     GLAY_FragmentBuilder * lb = NULL;
     GLAY_Fragment * lf = NULL;
     GLAY_LogicalSize ls;

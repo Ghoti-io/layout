@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>inline-white-space-nowrap-breaks</title>
+<meta name="spec" content="css-text-4 white-space-collapse; css-text-4 text-wrap-mode">
+<meta name="assert" content="text-wrap-mode: nowrap with white-space-collapse preserve-breaks or break-spaces keeps text that is too wide on one line, and a preserved segment break still forces a line.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a, #b { text-wrap-mode: nowrap; width: 60px; }
+#a { white-space-collapse: preserve-breaks; } #b { white-space-collapse: break-spaces; }
+</style>
+<div id="a">XX  <span id="s">XX</span>
+<span id="t">XX</span></div><div id="b">XX <span id="u">XX</span> XX</div><div id="c"></div>

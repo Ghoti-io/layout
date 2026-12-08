@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>inline-vertical-align-shifted-alignment</title>
+<meta name="spec" content="css-inline-3 4.1 alignment-baseline; css-inline-3 4.2 baseline-shift; css-inline-3 4 vertical-align">
+<meta name="assert" content="vertical-align with an alignment and a shift applies both, the shift after the alignment: text-top 5px puts a 10px box's top 5px above the parent's text top and the line grows, and text-bottom -10% puts its bottom 10% of its own line-height below the parent's text bottom.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#s, #t { font-size: 10px; } #s { vertical-align: text-top 5px; } #t { vertical-align: text-bottom -10%; }
+</style>
+<div id="a"><span id="p">X</span><span id="s">X</span></div><div id="b"><span id="q">X</span><span id="t">X</span></div><div id="c"></div>
