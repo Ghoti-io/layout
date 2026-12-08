@@ -1,0 +1,509 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+// List markers and run-in boxes (design.md §12): the ::marker inside and outside (CSS Lists 3, 3.5), a list item
+// ::before's ::before::marker, marker-side, inline list items, `display: run-in` (CSS Display 3, 2.5), and the
+// generated-content values still refused. Text is Ahem (ascent 0.8em, descent 0.2em, every glyph a 1em square), so
+// each length is worked by hand. The pages register the CSS modules' UA sheet, whose ::marker rule is `white-space:
+// pre` among others, as the corpus driver does; a marker's width is then its whole string, "1. " three glyphs.
+//
+// No pinned browser lays out run-in, so its cases are here only, worked from the spec's text (design.md §11).
+
+#include "test_helpers.h"
+
+#include <algorithm>
+#include <map>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace {
+
+using Key = std::pair<const void *, int>; // a node and a pseudo-element
+
+struct Laid {
+  std::map<Key, std::vector<Rect>> rects;
+  std::map<Key, std::string> text;
+  GLAY_LayoutResult * result = nullptr;
+  Laid() = default;
+  Laid(const Laid &) = delete;
+  Laid & operator=(const Laid &) = delete;
+  Laid(Laid && o) noexcept : rects(std::move(o.rects)), text(std::move(o.text)), result(o.result) {
+    o.result = nullptr;
+  }
+  ~Laid() {
+    glay_layout_result_unref(result);
+  }
+  Rect at(const void * n, int pseudo = GLAY_PSEUDO_NONE) const {
+    auto it = rects.find(Key(n, pseudo));
+    if (it == rects.end() || it->second.empty()) {
+      return Rect{0, 0, 0, 0};
+    }
+    int32_t x0 = INT32_MAX, y0 = INT32_MAX, x1 = INT32_MIN, y1 = INT32_MIN;
+    for (const Rect & r : it->second) {
+      x0 = std::min(x0, r.x);
+      y0 = std::min(y0, r.y);
+      x1 = std::max(x1, r.x + r.w);
+      y1 = std::max(y1, r.y + r.h);
+    }
+    return Rect{x0, y0, x1 - x0, y1 - y0};
+  }
+  bool has(const void * n, int pseudo) const {
+    return rects.count(Key(n, pseudo)) != 0;
+  }
+};
+
+void collect(const GLAY_Fragment * f, int32_t ox, int32_t oy, Laid & out) {
+  const GMARK_CSS_Flow * flow = glay_fragment_flow(f);
+  GLAY_LogicalSize own = glay_fragment_size(f);
+  bool horizontal = glay_flow_inline_is_horizontal(flow);
+  GLAY_Unit pw = horizontal ? own.inline_size : own.block_size;
+  GLAY_Unit ph = horizontal ? own.block_size : own.inline_size;
+  for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+    const GLAY_Fragment * k = glay_fragment_child(f, i);
+    GLAY_LogicalRect lr{};
+    lr.offset = glay_fragment_child_offset(f, i);
+    lr.size = glay_fragment_size_in(k, flow);
+    GLAY_PhysicalRect pr{};
+    bool c = false;
+    EXPECT_EQ(glay_logical_to_physical(flow, pw, ph, &lr, &pr, &c), GLAY_OK);
+    Rect r{ox + glay_unit_to_raw(pr.x), oy + glay_unit_to_raw(pr.y), glay_unit_to_raw(pr.width), glay_unit_to_raw(pr.height)};
+    const GLAY_Box * b = glay_fragment_box(k);
+    if (b && glay_box_node(b)) {
+      Key key(glay_box_node(b), glay_box_pseudo(b));
+      out.rects[key].push_back(r);
+      size_t n = 0;
+      const char * t = glay_box_text(b, &n);
+      if (t) {
+        out.text[key] = std::string(t, n);
+      }
+    }
+    collect(k, r.x, r.y, out);
+  }
+}
+
+Laid lay(Context & cx, const GLAY_Environment & env = viewport()) {
+  Laid out;
+  GLAY_Error e{};
+  GLAY_Result r = glay_context_layout(cx.c, &env, &out.result, &e);
+  EXPECT_EQ(r, GLAY_OK) << (e.message ? e.message : "") << " " << (e.field ? e.field : "");
+  if (r == GLAY_OK) {
+    collect(glay_layout_result_fragment(out.result), 0, 0, out);
+  }
+  return out;
+}
+
+const char * const kAhem = "body{font:20px/1 Ahem}ol,ul{margin:0}";
+
+std::string sheet(const std::string & more) {
+  return std::string(kAhem) + more;
+}
+
+// A page with the CSS modules' sheet.
+struct MPage : Page {
+  explicit MPage(const std::string & body, const std::string & more = "") : Page(body, sheet(more), false, true) {}
+};
+
+// ---- outside markers ----
+
+// Both pinned browsers: the marker box's inline-end edge is on the principal box's border-box start, its baseline on
+// the first line's; "1. " is 60px wide, so it runs from 40 to 100 (marker-decimal-outside).
+TEST(Marker, OutsideBesideTheBorderBoxOnTheFirstBaseline) {
+  MPage p("<ol id=o><li id=a><span id=s>XX</span><li id=b><span id=t>XX</span></ol>", "ol{padding-left:100px}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_MARKER), R(40, 0, 60, 20));
+  EXPECT_EQ(l.at(p.el("#b"), GLAY_PSEUDO_MARKER), R(40, 20, 60, 20));
+  EXPECT_EQ(l.text[Key(p.el("#a"), GLAY_PSEUDO_MARKER)], "1. ");
+  EXPECT_EQ(l.text[Key(p.el("#b"), GLAY_PSEUDO_MARKER)], "2. ");
+  EXPECT_EQ(l.at(p.el("#s")), R(100, 0, 40, 20));
+  EXPECT_EQ(l.at(p.el("#a")), R(100, 0, 1180, 20));
+}
+
+// The marker's own line box joins the list item's first line (the ruled marker-tall case: Firefox's 40, against
+// Chromium's 36): a 40px marker's line is 32 above the baseline and 8 below, the text's 16 and 4.
+TEST(Marker, OutsideTallMarkerGrowsTheFirstLine) {
+  MPage p("<ol id=o><li id=a><span id=s>XX</span></ol>", "ol{padding-left:200px} li::marker{font-size:40px}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#a")), R(200, 0, 1080, 40));
+  EXPECT_EQ(l.at(p.el("#s")), R(200, 16, 40, 20));
+  EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_MARKER), R(80, 0, 120, 40));
+}
+
+// Its line height is its own: 60px of line height on a 20px marker puts 20 of half-leading on each side, so the line is
+// 60 and the baseline 36 down (marker-line-height, ruled: Chromium takes only the part above the baseline, 40).
+TEST(Marker, OutsideMarkerLineHeightIsItsOwn) {
+  MPage p("<ol id=o><li id=a><span id=s>XX</span></ol>", "ol{padding-left:100px} li::marker{line-height:60px}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#a")).h, px(60));
+  EXPECT_EQ(l.at(p.el("#s")).y, px(20));
+  EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_MARKER), R(40, 0, 60, 60));
+}
+
+// A line height below the content area: the li's 10px line height, inherited by a 40px marker, gives it a line box 17
+// above the baseline and -7 below (a negative descent). Both browsers: 26 high, the text 1 down (marker-small-line-height).
+TEST(Marker, OutsideMarkerNegativeDescent) {
+  MPage p("<ol id=o><li id=a><span id=s>XX</span> <span id=t>XX</span></ol>",
+      "ol{padding-left:100px} li{line-height:10px;width:40px} li::marker{font-size:40px}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#a")).h, px(26));
+  EXPECT_EQ(l.at(p.el("#s")).y, px(1));
+  EXPECT_EQ(l.at(p.el("#t")).y, px(11));
+}
+
+// A list item with nothing in it but its marker: the marker makes a line box (marker-empty-item).
+TEST(Marker, OutsideEmptyItemMakesALine) {
+  MPage p("<ol id=o><li id=a></li><li id=b> </li><li id=c><span id=t>XX</span></ol>", "ol{padding-left:100px}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#a")), R(100, 0, 1180, 20));
+  EXPECT_EQ(l.at(p.el("#b")), R(100, 20, 1180, 20));
+  EXPECT_EQ(l.at(p.el("#t")), R(100, 40, 40, 20));
+  EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_MARKER), R(40, 0, 60, 20));
+}
+
+// A first line inside a block child is the child's: the marker is aligned with it and does not join it (Firefox; the
+// ruled marker-block-child-tall), and an empty block before it has no line (marker-block-child).
+TEST(Marker, OutsideAlignedWithADescendantsFirstLine) {
+  MPage p("<ol id=o><li id=a><div id=e style='height:10px'></div><div id=d><span id=s>XX</span></div></ol>",
+      "ol{padding-left:100px} li::marker{font-size:40px}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#a")), R(100, 0, 1180, 30));
+  EXPECT_EQ(l.at(p.el("#s")), R(100, 10, 40, 20));
+  // The baseline is at 26: the marker's 32 above it.
+  EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_MARKER), R(-20, -6, 120, 40));
+}
+
+// Inline content before a block child is in an anonymous block box, which is the list item's own first line: the marker
+// joins it (Firefox's 60; Chromium 56).
+TEST(Marker, OutsideJoinsAnAnonymousFirstLine) {
+  MPage p("<ol id=o><li id=a><span id=s>XX</span><div id=d>YY</div></ol>", "ol{padding-left:100px} li::marker{font-size:40px}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#a")).h, px(60));
+  EXPECT_EQ(l.at(p.el("#s")).y, px(16));
+  EXPECT_EQ(l.at(p.el("#d")).y, px(40));
+}
+
+// No line box anywhere: the marker is at the top of the content box, and the list item keeps its height.
+TEST(Marker, OutsideNoLineAtAll) {
+  MPage p("<ol id=o><li id=a style='padding-top:7px'><div id=e style='height:10px'></div></ol>", "ol{padding-left:100px}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#a")).h, px(17));
+  EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_MARKER), R(40, 7, 60, 20));
+}
+
+// The principal box's border edge, past its margin, border and padding: 111 - 120 (marker-edges).
+TEST(Marker, OutsideAgainstTheBorderEdge) {
+  MPage p("<ol id=o><li id=a><span id=s>XX</span></ol>",
+      "ol{padding-left:100px} li::marker{font-size:40px} li{border-left:7px solid;padding-left:5px;margin-left:11px}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_MARKER), R(-9, 0, 120, 40));
+  EXPECT_EQ(l.at(p.el("#s")), R(123, 16, 40, 20));
+}
+
+// Right to left: the inline-start side is the right, so the marker is past the right border edge.
+TEST(Marker, OutsideRightToLeft) {
+  MPage p("<ol id=o><li id=a><span id=s>XX</span></ol>", "ol{padding-right:100px;direction:rtl}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#a")), R(0, 0, 1180, 20));
+  EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_MARKER), R(1180, 0, 60, 20));
+}
+
+// marker-side: match-parent puts a right-to-left item's marker on its list's side, the left.
+TEST(Marker, MarkerSideMatchParent) {
+  MPage p("<ol id=o><li id=a dir=rtl><span id=s>XX</span><li id=b dir=rtl><span id=t>XX</span></ol>",
+      "ol{padding-left:100px} #b{marker-side:match-parent}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_MARKER).x, px(1280));
+  EXPECT_EQ(l.at(p.el("#b"), GLAY_PSEUDO_MARKER).x, px(40));
+}
+
+// Nested lists: each marker beside its own item (marker-nested).
+TEST(Marker, Nested) {
+  MPage p("<ol id=o><li id=a><ol id=q><li id=b><span id=s>XX</span></ol></ol>", "ol{padding-left:100px}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_MARKER), R(40, 0, 60, 20));
+  EXPECT_EQ(l.at(p.el("#b"), GLAY_PSEUDO_MARKER), R(140, 0, 60, 20));
+  EXPECT_EQ(l.at(p.el("#s")), R(200, 0, 40, 20));
+}
+
+// A marker string, and a ::marker content string.
+TEST(Marker, StringsAndContent) {
+  MPage p("<ul id=o><li id=a><span id=s>XX</span><li id=b><span id=t>XX</span></ul>",
+      "ul{padding-left:100px;list-style-type:'-- '} #b::marker{content:'QQQQ'}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_MARKER), R(40, 0, 60, 20));
+  EXPECT_EQ(l.at(p.el("#b"), GLAY_PSEUDO_MARKER), R(20, 20, 80, 20));
+}
+
+// ---- inside markers ----
+
+// An inline box at the start of the list item's content; its white space is the UA sheet's `pre`, so the list item's
+// must be too, layout-inline taking one white space for a paragraph (marker-inside).
+TEST(Marker, InsideIsTheFirstInlineBox) {
+  MPage p("<ol id=o><li id=a><span id=s>XX</span><li id=b> <span id=t>XX</span><li id=c></li></ol>",
+      "ol{padding-left:100px;list-style-position:inside} li{white-space:pre}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#s")), R(160, 0, 40, 20));
+  EXPECT_EQ(l.at(p.el("#t")), R(180, 20, 40, 20));
+  EXPECT_EQ(l.at(p.el("#c")), R(100, 40, 1180, 20));
+  EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_MARKER), R(100, 0, 60, 20));
+}
+
+TEST(Marker, InsideTallMarker) {
+  MPage p("<ol id=o><li id=a><span id=s>XX</span></ol>",
+      "ol{padding-left:100px;list-style-position:inside} li{white-space:pre} li::marker{font-size:40px}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#a")).h, px(40));
+  EXPECT_EQ(l.at(p.el("#s")), R(220, 16, 40, 20));
+}
+
+// Before a block child it is inline content of its own anonymous block box: a line of its own (marker-inside-block-child).
+TEST(Marker, InsideBeforeABlockChild) {
+  MPage p("<ol id=o><li id=a><div id=d>XX</div></ol>", "ol{padding-left:100px;list-style-position:inside} li{white-space:pre}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#a")).h, px(40));
+  EXPECT_EQ(l.at(p.el("#d")).y, px(20));
+}
+
+// Under the list item's own white space, which is not the marker's `pre`, it is refused: layout-inline sets one white
+// space for a paragraph.
+TEST(Marker, InsideWhiteSpaceRefused) {
+  MPage p("<ol id=o><li id=a><span id=s>XX</span></ol>", "ol{list-style-position:inside}");
+  Context cx(p, false);
+  Laid l = lay(cx);
+  ASSERT_FALSE(cx.refused.features.empty());
+  EXPECT_EQ(cx.refused.features[0], "white-space: an inline box's other than its block container's (1b)");
+}
+
+// An inline list item's marker is inside whatever list-style-position says (CSS Lists 3, 3.5).
+TEST(Marker, InlineListItem) {
+  MPage p("<div id=d><span id=a style='display:inline list-item;white-space:pre'>XX</span></div>",
+      "div{white-space:pre} #a::marker{content:'M'}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#a")), R(0, 0, 60, 20));
+  EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_MARKER), R(0, 0, 20, 20));
+}
+
+// An atomic inline list item (`inline flow-root list-item`) is a block container: its marker is outside it.
+TEST(Marker, AtomicListItem) {
+  MPage p("<div id=d style='padding-left:100px'><span id=a style='display:inline flow-root list-item'>XX</span></div>",
+      "#a::marker{content:'M'}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#a")), R(100, 0, 40, 20));
+  EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_MARKER), R(80, 0, 20, 20));
+}
+
+// ---- list item ::before and ::after ----
+
+// Markup's style cache takes one pseudo-element, so it has no style for `::before::marker` (layout refuses the marker,
+// Marker.Refusals). These tests stand a styled tree in that answers `::before::marker` and `::after::marker` with the
+// ::marker style of a list item `#m` after the content, which has the same font; the list-style-type is read from the
+// originating ::before or ::after, so the layout below is what a style of the nested marker would give.
+const GLAY_StyledTree * g_inner = nullptr;
+GLAY_Node g_stand = nullptr;
+
+GLAY_Result stand_style(void * user, GLAY_Node element, GLAY_Pseudo pseudo, GMARK_CSS_Computed_Style ** out, uint64_t * version,
+    GLAY_Error * error) {
+  if (pseudo == GLAY_PSEUDO_BEFORE_MARKER || pseudo == GLAY_PSEUDO_AFTER_MARKER) {
+    return g_inner->style(user, g_stand, GLAY_PSEUDO_MARKER, out, version, error);
+  }
+  return g_inner->style(user, element, pseudo, out, version, error);
+}
+
+struct NestedPage : MPage {
+  GLAY_StyledTree wrapped{};
+  explicit NestedPage(const std::string & body, const std::string & more = "")
+      : MPage(body + "<ol style='margin-top:100px'><li id=m>M</ol>", more) {
+    g_inner = glay_markup_tree_interface(adapter);
+    g_stand = el("#m");
+    wrapped = *g_inner;
+    wrapped.style = &stand_style;
+    tree = &wrapped;
+  }
+};
+
+// `display: list-item` on ::after: its ::after::marker, outside it (marker-pseudo-list-item).
+TEST(Marker, AfterListItem) {
+  NestedPage p("<div id=a><span id=s>XX</span></div><div id=z>X</div>",
+      "div{padding-left:100px} #a::after{display:list-item;content:'BB';list-style-type:'Q'}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#a")).h, px(40));
+  EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_AFTER), R(100, 20, 1180, 20));
+  EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_AFTER_MARKER), R(80, 20, 20, 20));
+  EXPECT_EQ(l.text[Key(p.el("#a"), GLAY_PSEUDO_AFTER_MARKER)], "Q");
+}
+
+// A list item ::before increments list-item (CSS Lists 3, 4.5): its marker counts with the element list items.
+TEST(Marker, BeforeListItemCounts) {
+  NestedPage p("<ol id=o><li id=a>XX</li><li id=b>XX</li></ol>",
+      "ol{padding-left:100px} #b::before{display:list-item;content:'BB'}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.text[Key(p.el("#a"), GLAY_PSEUDO_MARKER)], "1. ");
+  EXPECT_EQ(l.text[Key(p.el("#b"), GLAY_PSEUDO_MARKER)], "2. ");
+  EXPECT_EQ(l.text[Key(p.el("#b"), GLAY_PSEUDO_BEFORE_MARKER)], "3. ");
+}
+
+// An empty list item ::before still has its marker's line.
+TEST(Marker, EmptyBeforeListItem) {
+  NestedPage p("<div id=a></div>", "div{padding-left:100px} #a::before{display:list-item;content:'';list-style-type:'Q'}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#a")).h, px(20));
+  EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_BEFORE_MARKER), R(80, 0, 20, 20));
+}
+
+// ---- values still refused ----
+
+TEST(Marker, Refusals) {
+  struct Case {
+    const char * sheet;
+    const char * feature;
+  } cases[] = {
+      {"#a::before{content:open-quote;quotes:auto}", "generated content: quotes: auto (3.9)"},
+      {"#a::before{content:leader('.')}", "generated content: leader() (1b)"},
+      {"#a{display:list-item;list-style-type:disc}", "generated content: a counter style other than decimal (3.2)"},
+      {"#a{display:list-item;list-style-image:url(x.png)}", "list-style-image: an image (3.4)"},
+      {"#a::before{display:run-in;content:'R'}", "display: run-in on ::before (3.9)"},
+      {"#a::before{display:list-item;content:'B'}",
+          "display: list-item on ::before or ::after: no style for its ::before::marker or ::after::marker (3.9)"},
+  };
+  for (const Case & k : cases) {
+    MPage p("<div id=a>XX</div><div>YY</div>", k.sheet);
+    Context cx(p, false);
+    GLAY_LayoutResult * res = nullptr;
+    GLAY_Error e{};
+    GLAY_Environment env = viewport();
+    (void)glay_context_layout(cx.c, &env, &res, &e);
+    glay_layout_result_unref(res);
+    EXPECT_NE(std::find(cx.refused.features.begin(), cx.refused.features.end(), std::string(k.feature)),
+        cx.refused.features.end())
+        << k.sheet;
+  }
+}
+
+// font-variant-numeric is read (the UA sheet's tabular-nums on every marker): no refusal.
+TEST(Marker, FontVariantNumericTaken) {
+  MPage p("<div id=a style='font-variant-numeric:oldstyle-nums tabular-nums diagonal-fractions ordinal slashed-zero'>12</div>");
+  Context cx(p, false);
+  Laid l = lay(cx);
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+  EXPECT_EQ(l.at(p.el("#a")).h, px(20));
+}
+
+// ---- run-in (CSS Display 3, 2.5) ----
+
+// A run-in sequence followed by a block box goes into that box's first inline formatting context, before its content.
+TEST(RunIn, JoinsTheFollowingBlock) {
+  MPage p("<span id=r style='display:run-in'>AB</span> <div id=b><span id=s>CD</span></div>");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#b")), R(0, 0, 1280, 20));
+  EXPECT_EQ(l.at(p.el("#r")), R(0, 0, 40, 20));
+  EXPECT_EQ(l.at(p.el("#s")), R(40, 0, 40, 20));
+}
+
+// Several run-ins with the white space between them are one sequence, the white space moving with them; white space at
+// the block's start now follows them, so it is kept.
+TEST(RunIn, ASequence) {
+  MPage p("<span id=r style='display:run-in'>AB</span> <span id=q style='display:run-in'>C</span><div id=b> <span id=s>D</span></div>");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#r")), R(0, 0, 40, 20));
+  EXPECT_EQ(l.at(p.el("#q")), R(60, 0, 20, 20));
+  EXPECT_EQ(l.at(p.el("#s")), R(100, 0, 20, 20));
+}
+
+// The block box's first inline formatting context is its first block child's when its content starts with one.
+TEST(RunIn, IntoTheFirstLineOfADescendant) {
+  MPage p("<span id=r style='display:run-in'>AB</span><div id=b><p id=q style='margin:0'><span id=s>CD</span></p></div>");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#r")), R(0, 0, 40, 20));
+  EXPECT_EQ(l.at(p.el("#s")), R(40, 0, 40, 20));
+  EXPECT_EQ(l.at(p.el("#b")).h, px(20));
+}
+
+// Not followed by a block box that establishes no formatting context: an inline box like any other, in an anonymous
+// block box with the inline content after it.
+TEST(RunIn, OtherwiseInline) {
+  {
+    MPage p("<span id=r style='display:run-in'>AB</span><div id=b style='display:flow-root'>CD</div>");
+    Context cx(p);
+    Laid l = lay(cx);
+    EXPECT_EQ(l.at(p.el("#r")), R(0, 0, 40, 20));
+    EXPECT_EQ(l.at(p.el("#b")), R(0, 20, 1280, 20));
+  }
+  {
+    MPage p("<span id=r style='display:run-in'>AB</span>CD<div id=b>EF</div>");
+    Context cx(p);
+    Laid l = lay(cx);
+    EXPECT_EQ(l.at(p.el("#r")), R(0, 0, 40, 20));
+    EXPECT_EQ(l.at(p.el("#b")), R(0, 20, 1280, 20));
+  }
+  {
+    MPage p("<span><span id=r style='display:run-in'>AB</span></span><div id=b>EF</div>");
+    Context cx(p);
+    Laid l = lay(cx);
+    EXPECT_EQ(l.at(p.el("#b")), R(0, 20, 1280, 20));
+  }
+}
+
+// A restyle that makes or unmakes a run-in rebuilds: where it goes is a box generation decision.
+TEST(RunIn, RestyleRebuilds) {
+  MPage p("<span id=r>AB</span><div id=b>CD</div>");
+  Context cx(p);
+  {
+    Laid l = lay(cx);
+    EXPECT_EQ(l.at(p.el("#b")).y, px(20));
+  }
+  ASSERT_EQ(gmark_tree_element_set_attribute(p.el("#r"), nullptr, nullptr, "style", "display:run-in", 14), GMARK_TREE_OK);
+  p.sync();
+  GLAY_Change ch{p.el("#r"), GLAY_CHANGE_STYLE};
+  ASSERT_EQ(glay_context_changed(cx.c, &ch, 1, nullptr), GLAY_OK);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#b")).y, px(0));
+  EXPECT_EQ(l.at(p.el("#r")), R(0, 0, 40, 20));
+}
+
+} // namespace
+
+int main(int argc, char ** argv) {
+  ::testing::InitGoogleTest(&argc, argv);
+  return RUN_ALL_TESTS();
+}

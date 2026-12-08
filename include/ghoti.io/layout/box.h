@@ -65,7 +65,9 @@ typedef enum GLAY_Pseudo {
   GLAY_PSEUDO_MARKER,
   GLAY_PSEUDO_BACKDROP,
   GLAY_PSEUDO_FIRST_LETTER, ///< Its box is an inline box, or a float, or an initial letter (CSS Inline 3).
-  GLAY_PSEUDO_FIRST_LINE    ///< Its box is the fictional inline box around the first formatted line's content (CSS Pseudo 4, §2.1).
+  GLAY_PSEUDO_FIRST_LINE,   ///< Its box is the fictional inline box around the first formatted line's content (CSS Pseudo 4, §2.1).
+  GLAY_PSEUDO_BEFORE_MARKER, ///< The ::marker of a ::before that is a list item (`::before::marker`, CSS Lists 3, 3.1).
+  GLAY_PSEUDO_AFTER_MARKER   ///< The ::marker of an ::after that is a list item (`::after::marker`).
 } GLAY_Pseudo;
 
 /** @brief What a new box is made from. Zeroed fields are none. */

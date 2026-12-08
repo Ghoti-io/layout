@@ -485,7 +485,7 @@ TEST(Generated, ContentIsRefusedByItsStep) {
       {"content:counter(c, upper-roman)", "generated content: a counter style other than decimal (3.2)"},
       {"content:counter(c, decimal)", nullptr},
       {"content:disc", "generated content: a counter style other than decimal (3.2)"},
-      {"content:open-quote", "generated content: quotes: auto (3.3c)"}, // the initial quotes
+      {"content:open-quote", "generated content: quotes: auto (3.9)"}, // the initial quotes
       {"content:open-quote;quotes:none", nullptr},
       {"content:open-quote;quotes:'' ''", nullptr},
       {"content:open-quote;quotes:'<' '>'", nullptr},
@@ -494,7 +494,7 @@ TEST(Generated, ContentIsRefusedByItsStep) {
       {"content:target-counter('#a', c)", "generated content: cross-references (7)"},
       {"content:target-text('#a')", "generated content: cross-references (7)"},
       {"content:string(x)", "generated content: named strings (7)"},
-      {"content:leader(dotted)", "generated content: leader() (3.3c)"},
+      {"content:leader(dotted)", "generated content: leader() (1b)"},
       {"content:url(a.png)", "generated content: an image (3.4)"},
       {"content:linear-gradient(red, blue)", "generated content: an image (3.4)"},
       {"content:'' / 'alt text'", nullptr},
@@ -548,7 +548,8 @@ TEST(Generated, APseudoElementsDisplayAndPropertiesAreChecked) {
     const char * feature;
   } cases[] = {
       {"content:'';unicode-bidi:isolate", "unicode-bidi (3)"}, // display: inline, an inline box
-      {"content:'';display:list-item", "display: list-item on ::before or ::after (3.3c)"},
+      {"content:'';display:list-item",
+          "display: list-item on ::before or ::after: no style for its ::before::marker or ::after::marker (3.9)"},
       {"content:'';display:table", "display: table (7)"},
       {"content:'';display:block;float:left", "float (7)"},
       {"content:'';display:block;width:calc-size(auto, size)", "width: calc-size() (3.9)"},
@@ -800,7 +801,7 @@ TEST(Counters, ARefusedItemIsAbsentFromTheText) {
   EXPECT_EQ(TX(p, "#b", GLAY_PSEUDO_BEFORE), "()");
   ASSERT_EQ(cx.refused.features.size(), 2u);
   EXPECT_EQ(cx.refused.features[0], "generated content: a counter style other than decimal (3.2)");
-  EXPECT_EQ(cx.refused.features[1], "generated content: quotes: auto (3.3c)");
+  EXPECT_EQ(cx.refused.features[1], "generated content: quotes: auto (3.9)");
 }
 
 // ---- CSS Lists 3, 2 and 3: list items and their markers ----
@@ -844,8 +845,8 @@ TEST(Lists, OnlyAListItemHasAMarker) {
   EXPECT_EQ(TX(p, "#a", GLAY_PSEUDO_MARKER), "<none>");
 }
 
-// A list item is a block box; with no marker it is laid out in full, and with one the marker is refused for inline
-// layout and the list item laid out as if it had none.
+// A list item is a block box; with no marker it is laid out in full, and with one its marker is laid out beside it
+// (test_marker.cpp has the placement), the list item's height its own.
 TEST(Lists, AListItemIsABlock) {
   Page p("<ul id=u><li id=l1></li><li id=l2></li></ul>", "ul{list-style:none} li{height:10px}");
   Context cx(p);
@@ -856,8 +857,8 @@ TEST(Lists, AListItemIsABlock) {
   Context cq(q, false);
   boxes = layout(cq, viewport());
   EXPECT_EQ(boxes[q.el("#b")].y, px(7));
-  ASSERT_EQ(cq.refused.features.size(), 1u);
-  EXPECT_EQ(cq.refused.features[0], "::marker (list-style-position: outside) (3.3c)");
+  EXPECT_TRUE(cq.refused.features.empty());
+  EXPECT_EQ(boxes[q.el("#a")].h, px(7));
   Page f("<div id=a></div>", "#a{display:flow-root list-item;list-style-type:none;height:4px}");
   Context cf(f);
   boxes = layout(cf, viewport());
@@ -994,11 +995,11 @@ TEST(Refusal, TheStrictFormFailsNamingTheFeature) {
       {"<div id=a></div>", "#a{display:-webkit-inline-box}", "display: -webkit-inline-box"},
       {"<div id=a></div>", "#a{display:-webkit-flex}", "display: flex"}, // markup computes it to flex
       {"<div id=a></div>", "#a{display:table-cell}", "display: table-cell"},
-      {"<div id=a></div>", "#a{display:list-item}", "::marker (list-style-position: outside)"},
-      {"<div id=a></div>", "#a{display:list-item;list-style-position:inside}", "::marker (list-style-position: inside)"},
+      {"<div id=a></div>", "#a{display:list-item}", "generated content: a counter style other than decimal"},
+      {"<div id=a></div>", "#a{display:list-item;list-style-position:inside}", "generated content: a counter style other than decimal"},
       {"<div id=a></div>", "#a{display:list-item;list-style-type:none}", nullptr},
-      {"<div id=a></div>", "#a{display:list-item;list-style-type:none;list-style-image:url(a.png)}", "::marker (list-style-position: outside)"},
-      {"<div id=a></div>", "#a{display:run-in}", "display: run-in"},
+      {"<div id=a></div>", "#a{display:list-item;list-style-type:none;list-style-image:url(a.png)}", "list-style-image: an image"},
+      {"<span id=a>X</span><div>Y</div>", "#a{display:run-in}", nullptr},
       {"<div id=a></div>", "#a{float:left}", "float"},
       {"<div id=a></div>", "#a{width:min-content}", nullptr},
       {"<div id=a></div>", "#a{max-height:fit-content}", nullptr},
@@ -1007,7 +1008,8 @@ TEST(Refusal, TheStrictFormFailsNamingTheFeature) {
       {"<div id=a></div>", "#a{writing-mode:vertical-rl;height:50%}", nullptr},
       {"<div id=a></div>", "#a{writing-mode:vertical-rl;height:50px}", nullptr},
       {"<div id=a></div>", "#a::before{content:'x'}", nullptr},
-      {"<div id=a></div>", "#a::before{content:'x';display:list-item}", "display: list-item on ::before or ::after"},
+      {"<div id=a></div>", "#a::before{content:'x';display:list-item}",
+          "display: list-item on ::before or ::after: no style for its ::before::marker or ::after::marker"},
       {"<div id=a></div>", "#a{white-space-collapse:preserve}", nullptr},
       {"<div id=a> </div>", "#a{white-space-collapse:preserve}", nullptr},
       {"<div id=a> <span id=s>x</span></div>", "#s{white-space-collapse:preserve}",
@@ -1325,7 +1327,7 @@ std::map<const void *, Rect> try_layout(Context & cx, const GLAY_Environment & e
 TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
   const char * classes[] = {"", "w1", "w2", "m1", "m2", "p1", "h1", "h2", "n", "f", "bb", "mx", "c", "g", "vr", "vl", "ht", "li",
       "q", "i1", "i2", "i3", "i4", "t1", "t2", "t3", "k1", "k2", "k3", "k4", "k5", "k6", "k7", "ko", "a1", "a2", "a3", "a4",
-      "a5"};
+      "a5", "l1", "l2", "l3", "cr", "ri"};
   const std::string sheet =
       ".w1{width:300px} .w2{width:40%} .m1{margin:7px auto 3px} .m2{margin:-5px 11px 13px -2px} .p1{padding:9px 1% 4px}"
       ".h1{height:33px} .h2{height:20%;min-height:6px} .n{display:none} .f{display:flow-root;margin-top:12px}"
@@ -1349,7 +1351,13 @@ TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
       // and its vertical-align; a4 makes any box one, a5 an inline-block that is a scroll container.
       " span#e11{display:inline-block;unicode-bidi:normal} .a1{width:35px} .a2{vertical-align:top}"
       " .a3{vertical-align:7px;margin:3px -4px 0 6px} .a4{display:inline-block;padding:2px}"
-      " .a5{display:inline-block;overflow:hidden;width:50%;margin-bottom:4px}";
+      " .a5{display:inline-block;overflow:hidden;width:50%;margin-bottom:4px}"
+      // Markers (step 3.3c): a list-style-type change (l1 and l2), a list-style-position change (l3), a counter change
+      // (cr, which every decimal marker after it reads), and a run-in (ri) inserted before a parent's first child, so
+      // that it joins the block after it when there is one.
+      " .l1,.l2,.l3{display:list-item;padding-left:30px} .l1{list-style-type:'* '} .l2{list-style-type:decimal}"
+      " .l3{list-style-type:'- ';list-style-position:inside} .cr{counter-reset:list-item 4}"
+      " .ri{display:run-in;unicode-bidi:normal}";
   const std::string body_text = "<div id=e0><div id=e1></div><div id=e2><div id=e3></div><div id=e4></div></div></div>"
                            "<div id=e5><div id=e6><div id=e7></div></div></div><div id=e8> </div><div id=e9>Y<span "
                            "id=e10>Z Z</span><span id=e11>W W</span></div>";
@@ -1360,7 +1368,8 @@ TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
   // White space, which makes no box between blocks, and text, which makes lines (wrapping in the narrower widths).
   const char * spaces[] = {" ", "\n\t", "  \r\n ", "", "X", "XX XX XXX", " X  X\nX XXXXXXX XX X X X "};
   std::mt19937 rng(20261207);
-  size_t compared = 0, hits = 0, refused = 0, measures = 0, measure_hits = 0;
+  size_t compared = 0, hits = 0, refused = 0, measures = 0, measure_hits = 0, run_ins = 0;
+  std::map<std::string, size_t> why; // what was refused, and how often
   // Forty sequences in no-quirks mode, then twenty in quirks mode, where the html and body fill quirks read the
   // available block size and percentage heights walk up through auto heights (the h2 class).
   for (int seq = 0; seq < 60; seq++) {
@@ -1373,21 +1382,37 @@ TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
     Context inc(live, true, mode);
     GLAY_Environment env = viewport(1280, 800, 1);
     layout(inc, env);
+    // A class; in quirks mode a marker class is none, since a marker is inline content and would be refused.
+    auto pick = [&]() {
+      const char * cls = classes[rng() % (sizeof classes / sizeof classes[0])];
+      return quirks && cls[0] == 'l' && cls[1] != 'i' ? "" : cls;
+    };
     for (int step = 0; step < 12; step++) {
       unsigned kind = rng() % 10;
       if (kind < 2) {
         env = viewport(600 + rng() % 1000, 300 + rng() % 600, env.version + 1);
       }
       else if (kind == 2) {
-        // A child list: a new element, with a class, at the end of one of the ten.
+        // A child list: a new element, with a class, at the end of one of the ten; a run-in is a span with text,
+        // inserted before the first child.
         char sel[8];
         std::snprintf(sel, sizeof sel, "#e%u", unsigned(rng() % 12));
         GMARK_Tree_Node * parent = live.el(sel);
         GMARK_Tree_Node * k = nullptr;
-        ASSERT_EQ(gmark_tree_create_element(live.markup, GMARK_TREE_NS_HTML, nullptr, "div", &k), GMARK_TREE_OK);
-        const char * cls = classes[rng() % (sizeof classes / sizeof classes[0])];
+        // One in four is a run-in, so that the sequences hold enough of them; none in quirks mode, where its text
+        // would be refused.
+        bool run_in = rng() % 4 == 0 && !quirks;
+        const char * cls = run_in ? "ri" : pick();
+        run_ins += run_in;
+        ASSERT_EQ(gmark_tree_create_element(live.markup, GMARK_TREE_NS_HTML, nullptr, run_in ? "span" : "div", &k),
+            GMARK_TREE_OK);
         ASSERT_EQ(gmark_tree_element_set_attribute(k, nullptr, nullptr, "class", cls, std::strlen(cls)), GMARK_TREE_OK);
-        ASSERT_EQ(gmark_tree_append_child(parent, k), GMARK_TREE_OK);
+        if (run_in) {
+          GMARK_Tree_Node * t = nullptr;
+          ASSERT_EQ(gmark_tree_create_text(live.markup, "R", 1, &t), GMARK_TREE_OK);
+          ASSERT_EQ(gmark_tree_append_child(k, t), GMARK_TREE_OK);
+        }
+        ASSERT_EQ(gmark_tree_insert_before(parent, k, run_in ? gmark_tree_node_first_child(parent) : nullptr), GMARK_TREE_OK);
         live.sync();
         GLAY_Change ch{parent, GLAY_CHANGE_CHILDREN};
         ASSERT_EQ(glay_context_changed(inc.c, &ch, 1, nullptr), GLAY_OK);
@@ -1396,7 +1421,11 @@ TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
         // A text node's data.
         // #e8's, #e10's, or the text inside the inline-block #e11.
         static const char * const holders[] = {"#e8", "#e10", "#e11"};
+        // (Its first text child: a run-in may have been inserted before it.)
         GMARK_Tree_Node * t = gmark_tree_node_first_child(live.el(quirks ? "#e8" : holders[rng() % 3]));
+        while (t && gmark_tree_node_kind(t) != GMARK_TREE_KIND_TEXT) {
+          t = gmark_tree_node_next_sibling(t);
+        }
         ASSERT_NE(t, nullptr);
         const char * sp = texts[rng() % text_count];
         ASSERT_EQ(gmark_tree_node_set_data(t, sp, std::strlen(sp)), GMARK_TREE_OK);
@@ -1415,7 +1444,7 @@ TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
           std::snprintf(sel, sizeof sel, "%s", which == 12 ? "html" : "body");
         }
         GMARK_Tree_Node * n = live.el(sel);
-        const char * cls = classes[rng() % (sizeof classes / sizeof classes[0])];
+        const char * cls = pick();
         ASSERT_EQ(gmark_tree_element_set_attribute(n, nullptr, nullptr, "class", cls, std::strlen(cls)), GMARK_TREE_OK);
         live.sync();
         GLAY_Change ch{n, GLAY_CHANGE_STYLE};
@@ -1430,6 +1459,9 @@ TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
       ASSERT_EQ(rg, rw) << "sequence " << seq << " step " << step << ": " << fg << " / " << fw;
       ASSERT_EQ(fg, fw) << "sequence " << seq << " step " << step;
       refused += rg != GLAY_OK;
+      if (rg != GLAY_OK) {
+        why[fg]++;
+      }
       ASSERT_EQ(got.size(), want.size()) << "sequence " << seq << " step " << step;
       for (const auto & kv : want) {
         ASSERT_EQ(got.count(kv.first), 1u);
@@ -1449,9 +1481,13 @@ TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
   // Measures were asked for, and some answered from the cache, so the comparison measured the measure cache too.
   EXPECT_GT(measures, 0u);
   EXPECT_GT(measure_hits, 0u);
+  EXPECT_GE(run_ins, 10u);
   std::printf("incremental: %zu layouts compared with scratch, %zu answered in part from the cache, %zu refused alike;"
-              " %zu measures, %zu answered from the cache\n",
-      compared, hits, refused, measures, measure_hits);
+              " %zu measures, %zu answered from the cache; %zu run-ins inserted\n",
+      compared, hits, refused, measures, measure_hits, run_ins);
+  for (const auto & kv : why) {
+    std::printf("  refused %zu times: %s\n", kv.second, kv.first.c_str());
+  }
 
   // The control: a change made and not reported.
   Page live(body_text, sheet);

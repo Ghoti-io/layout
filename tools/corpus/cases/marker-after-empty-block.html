@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>marker-after-empty-block</title>
+<meta name="spec" content="css-lists-3 3.5">
+<meta name="assert" content="An empty block before the first line does not move the line: the marker aligns with the first line box in the list item, below the empty block.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+ol, ul { margin: 0; }
+ol{padding-left:100px} #e{height:10px}
+</style>
+<ol id=o><li id=l1><div id=e></div><div id=d1><span id=s1>XX</span></div></li></ol>

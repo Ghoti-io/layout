@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>marker-outside-edges</title>
+<meta name="spec" content="css-lists-3 3.5">
+<meta name="assert" content="A list item's margin, border and padding move its content and not the line its outside marker shares.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+ol, ul { margin: 0; }
+ol{padding-left:100px} li{padding-left:10px;border-left:5px solid;margin-left:30px}
+</style>
+<ol id=o><li id=l1><span id=s1>XX</span></ol>

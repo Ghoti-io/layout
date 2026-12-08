@@ -38,6 +38,15 @@
  * wrapped in anonymous block boxes (glay_box_anonymous()), and a text node's run is a box whose node is the
  * text node, whose text is glay_box_text()'s.
  *
+ * **Markers and run-in boxes** (design.md §12, "Markers", "Run-in boxes"). A list item's `::marker` box (a list
+ * item `::before`'s or `::after`'s is ::GLAY_PSEUDO_BEFORE_MARKER or ::GLAY_PSEUDO_AFTER_MARKER, whose style the
+ * tree's `style` callback gives) is its first child. An inside one is an inline box at the start of its inline
+ * content. An outside one is a block container whose fragment is a child of the list item's, placed on the
+ * inline-start side of its border box with its first baseline on the list item's, and its line height joins the
+ * list item's first line when that line is the list item's own or its first anonymous block's. A `run-in` box
+ * that a block box follows is generated at the start of that box's first inline formatting context; any other is
+ * an inline box.
+ *
  * **What is not built is refused by name.** A property the ledger refuses (refusal.h), a `display` value, a
  * kind of content or a flow a later step builds is a refusal: a ::GLAY_Refusal naming the element, the
  * feature and the Build Order step that owns it. The strict form fails the layout on the first, with
@@ -46,8 +55,8 @@
  * generated generates none (its subtree is neither laid out nor asked); a refused property is laid out as
  * if it had its initial value; refused content (text whose block container cannot hold an inline formatting
  * context, or whose style no face matches, and every inline box set in it) is laid out as if absent, and a
- * refused item of generated content is absent from its box's text (glay_box_text()); a list item's marker box is
- * generated, with its text, and laid out as if absent. A refused element and its subtree change no counter. The
+ * refused item of generated content is absent from its box's text (glay_box_text()); a marker whose placement is
+ * refused is laid out as if absent. A refused element and its subtree change no counter. The
  * reporting form's output is never a conforming layout when it reported anything.
  *
  * **Lifetimes.** The result's fragments name boxes (glay_fragment_box()), which belong to the context: a box
@@ -90,7 +99,7 @@ typedef struct GLAY_Refusal {
   GLAY_Node node;      ///< The element (for text, its parent element, or the pseudo-element's) the refusal is about.
   GLAY_Pseudo pseudo;  ///< The pseudo-element, or ::GLAY_PSEUDO_NONE.
   const char * feature; ///< What is refused: a property's name (`float`), or a feature (`display: inline-block`, `inline content (no fonts given)`).
-  const char * step;   ///< The Build Order step that builds it (`3.3c`, `7`), `?` for one no step owns yet, or `-` for what the caller gives (fonts).
+  const char * step;   ///< The Build Order step that builds it (`3.9`, `7`), `?` for one no step owns yet, or `-` for what the caller gives (fonts).
 } GLAY_Refusal;
 
 /** @brief The reporting form's callback: called once per refusal, in tree order. */

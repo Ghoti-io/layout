@@ -546,9 +546,10 @@ static GLAY_Result quote(GLAY_Counters * c, const GLAY_FlowProps * props, const 
     return GLAY_OK;
   }
   if (glay__is_keyword(quotes, "auto")) {
-    /* The content language's quotation marks (the parent's, from CLDR or the like): the language and the marks reach
-       layout with inline layout, which lays the text out. */
-    return g->refuse(g->user, g->node, g->pseudo, "generated content: quotes: auto", "3.3c", error);
+    /* The content language's quotation marks (Generated Content 3, `quotes: auto`: "appropriate for the content
+       language", CLDR's delimiters suggested). No table of them is on hand and the spec gives no fixed fallback, so
+       the value waits on that data (design.md §12, quotation marks). */
+    return g->refuse(g->user, g->node, g->pseudo, "generated content: quotes: auto", "3.9", error);
   }
   if (quotes->kind != GMARK_CSS_VAL_LIST || quotes->child_count == 0) {
     return fail(error, GLAY_ERR_INTERNAL, "markup gave quotes that are neither a keyword nor pairs of strings", "quotes");
@@ -624,7 +625,7 @@ GLAY_Result glay__counters_pseudo(GLAY_Counters * c, const GLAY_FlowProps * prop
     return fail(error, GLAY_ERR_INTERNAL, "markup has no computed content for a pseudo-element", "content");
   }
   if (g->applies) {
-    if ((r = apply(c, props, g->style, false, error)) != GLAY_OK) {
+    if ((r = apply(c, props, g->style, g->list_item, error)) != GLAY_OK) {
       return r;
     }
   }
@@ -701,8 +702,9 @@ GLAY_Result glay__counters_pseudo(GLAY_Counters * c, const GLAY_FlowProps * prop
           r = g->refuse(g->user, g->node, g->pseudo, "generated content: named strings", "7", error);
           break;
         case GLAY_CONTENT_FN_LEADER:
-          /* A leader fills the rest of its line. */
-          r = g->refuse(g->user, g->node, g->pseudo, "generated content: leader()", "3.3c", error);
+          /* A leader fills the rest of its line with copies of its string, aligned across lines (Generated Content
+             3, leaders): layout-inline has no span that fills the space left on a line (design.md §12, leaders). */
+          r = g->refuse(g->user, g->node, g->pseudo, "generated content: leader()", "1b", error);
           break;
         case GLAY_CONTENT_FN_IMAGE:
           r = g->refuse(g->user, g->node, g->pseudo, "generated content: an image", "3.4", error);

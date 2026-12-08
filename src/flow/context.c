@@ -133,7 +133,10 @@ struct GLAY_Context {
      and the root's (independent, in the principal writing mode). */
   GLAY_BlockModeData block_data[3][3];
   GLAY_Mode block_modes[3][3], viewport_mode;
-  GLAY_Mode marker_mode; /* a list item's ::marker box, which inline layout places (3.3c); the block mode passes over it */
+  /* A list item's outside ::marker box (CSS Lists 3, 3.5): a block container its list item lays out and places beside
+     itself; an inside one is an inline box. */
+  GLAY_BlockModeData marker_data;
+  GLAY_Mode marker_mode;
   GLAY_BlockModeData anon_data; /* an anonymous block box's (CSS 2 §9.2.1.1) */
   GLAY_Mode anon_mode;
   GLAY_InlineEnv inl;       /* inline layout's: the fonts, the modes of inline-level boxes, the parts of split inline boxes */
@@ -154,6 +157,14 @@ struct GLAY_Context {
   size_t frame_cap;
   GLAY_Refusal * refusals; /* the reporting form's, of the current box tree */
   size_t refusal_count, refusal_cap;
+
+  /* A run-in sequence waiting for the block box it goes into (CSS Display 3, 2.5): its run-in elements, in tree order,
+     and that block's node; the run-in being generated there now. */
+  GLAY_Node * runin;
+  const GMARK_CSS_Computed_Style ** runin_text; /* for each: NULL for a run-in, the style of white space between two */
+  size_t runin_count, runin_cap;
+  size_t runin_frame; /* the frame whose children they are */
+  GLAY_Node runin_target, runin_emitting;
 
   uint64_t box_builds;
   GLAY_BoxCounts retired; /* the counts of box trees already freed */
@@ -207,20 +218,6 @@ static void free_boxes(GLAY_Context * c) {
   map_clear(c->a, &c->map);
   glay__inline_parts_clear(&c->inl);
   c->refusal_count = 0;
-}
-
-/* A list item's ::marker box is placed against its first line box, or inline at the start of its contents (CSS Lists 3,
-   3.5): inline layout's (3.3). Box generation reports it, and the block mode lays the list item out as if it were absent,
-   so this mode is never run; it fails if it is. */
-static GLAY_Result marker_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error) {
-  (void)mode;
-  (void)step;
-  return fail(error, GLAY_ERR_INTERNAL, "A list marker was laid out, which inline layout (3.3c) builds", "::marker");
-}
-
-static void marker_release(const GLAY_Mode * mode, void * local) {
-  (void)mode;
-  (void)local;
 }
 
 GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Context ** out, GLAY_Error * error) {
@@ -339,9 +336,14 @@ GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Contex
   c->anon_mode.step = glay__block_step;
   c->anon_mode.release = glay__block_release;
   c->anon_mode.ctx = &c->anon_data;
-  c->marker_mode.name = "list marker";
-  c->marker_mode.step = marker_step;
-  c->marker_mode.release = marker_release;
+  c->marker_data.props = &c->props;
+  c->marker_data.inl = &c->inl;
+  c->marker_data.independent = true;
+  c->marker_data.quirks = c->mode == GLAY_DOCUMENT_QUIRKS;
+  c->marker_mode.name = "list marker (outside)";
+  c->marker_mode.step = glay__block_step;
+  c->marker_mode.release = glay__block_release;
+  c->marker_mode.ctx = &c->marker_data;
   c->rebuild = true;
   *out = c;
   return GLAY_OK;
@@ -357,6 +359,8 @@ void glay_context_destroy(GLAY_Context * c) {
   glay__counters_destroy(c->counters);
   c->a->free_fn(c->a->ctx, c->inherited);
   c->a->free_fn(c->a->ctx, c->restyled);
+  c->a->free_fn(c->a->ctx, c->runin);
+  c->a->free_fn(c->a->ctx, (void *)c->runin_text);
   c->a->free_fn(c->a->ctx, c->frames);
   c->a->free_fn(c->a->ctx, c->refusals);
   c->a->free_fn(c->a->ctx, c);
@@ -489,6 +493,7 @@ typedef struct Made {
   bool makes_box;
   bool contents; /* `display: contents`: no box, and its children (a pseudo-element's content) stand in its place */
   bool list_item; /* the box is a list item (CSS Lists 3, 2) */
+  bool run_in;    /* its outer display is run-in (CSS Display 3, 2.5): inline-level, unless it joins the block after it */
   bool inline_level; /* an inline box or an atomic inline */
   bool atomic; /* an atomic inline (CSS 2 §9.2.2): inline-level, and a block container of its own content */
   const GLAY_Mode * mode;
@@ -730,6 +735,8 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
     }
     out->makes_box = true;
     out->inline_level = true;
+    out->list_item = display.list_item;
+    out->run_in = display.run_in;
     out->mode = &c->inl.inline_mode;
     out->style = style;
     out->version = version;
@@ -769,14 +776,9 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
       (r = overflow_check(c, n, pseudo, style, out->atomic, error)) != GLAY_OK) {
     goto done;
   }
-  if (pseudo != GLAY_PSEUDO_NONE && display.list_item) {
-    /* A ::before or ::after list item has a ::before::marker or ::after::marker, which the styled tree cannot name yet;
-       a marker is inline layout's to place. */
-    r = refuse(c, n, pseudo, "display: list-item on ::before or ::after", "3.3c", error);
-    goto done;
-  }
   out->makes_box = true;
   out->list_item = display.list_item;
+  out->run_in = display.run_in;
   if (out->atomic) {
     out->inline_level = true;
     out->mode = &c->inl.atomic_mode;
@@ -1011,7 +1013,19 @@ static GLAY_Result loose_text_check(GLAY_Context * c, size_t fi, GLAY_Node node,
 /* A text node in frame `fi` (CSS 2 §9.2.2.1: an anonymous inline box of its parent's style). All white space that
    collapses generates nothing where nothing inline has gone into its block container yet, or between block-level boxes
    (CSS Text 3, 4.1.1 removes it at a line's start; §9.2.1.1 lets white space between blocks make no anonymous block). */
+static GLAY_Result text_styled(GLAY_Context * c, size_t fi, GLAY_Node n, const GMARK_CSS_Computed_Style * style,
+    GLAY_Error * error);
+
 static GLAY_Result text(GLAY_Context * c, size_t fi, GLAY_Node n, GLAY_Error * error) {
+  return text_styled(c, fi, n, c->frames[fi].style, error);
+}
+
+static GLAY_Result loose_text_check(GLAY_Context * c, size_t fi, GLAY_Node node, GLAY_Pseudo pseudo,
+    const GMARK_CSS_Computed_Style * style, bool * ok, GLAY_Error * error);
+
+/* The same, in `style`: the frame's, or the parent's of white space moved with a run-in sequence. */
+static GLAY_Result text_styled(GLAY_Context * c, size_t fi, GLAY_Node n, const GMARK_CSS_Computed_Style * style,
+    GLAY_Error * error) {
   Frame * f = &c->frames[fi];
   const Frame * bf = &c->frames[f->block];
   const char * s = NULL;
@@ -1023,7 +1037,7 @@ static GLAY_Result text(GLAY_Context * c, size_t fi, GLAY_Node n, GLAY_Error * e
   if (r != GLAY_OK) {
     return r;
   }
-  if (!len || (glay__inline_collapsible(&c->inl, f->style, s, len) && ((bf->mixed && !bf->anon) || !bf->any_inline))) {
+  if (!len || (glay__inline_collapsible(&c->inl, style, s, len) && ((bf->mixed && !bf->anon) || !bf->any_inline))) {
     return GLAY_OK;
   }
   if ((uint64_t)len > c->limits.max_text_bytes) {
@@ -1043,8 +1057,14 @@ static GLAY_Result text(GLAY_Context * c, size_t fi, GLAY_Node n, GLAY_Error * e
       return GLAY_OK;
     }
   }
+  if (style != f->style) {
+    /* Moved here from another element: beside this box, as text of a style no box here has checked. */
+    if ((r = loose_text_check(c, fi, n, GLAY_PSEUDO_NONE, style, &ok, error)) != GLAY_OK || !ok) {
+      return r;
+    }
+  }
   if ((r = inline_target(c, fi, &parent, error)) != GLAY_OK ||
-      (r = append_sharing(c, parent, n, GLAY_PSEUDO_NONE, &c->inl.text_mode, f->style, glay_box_style_version(parent), version,
+      (r = append_sharing(c, parent, n, GLAY_PSEUDO_NONE, &c->inl.text_mode, style, glay_box_style_version(parent), version,
            &box, error)) != GLAY_OK) {
     return r;
   }
@@ -1056,54 +1076,120 @@ static GLAY_Result gen_refuse(void * user, GLAY_Node node, GLAY_Pseudo pseudo, c
   return refuse((GLAY_Context *)user, node, pseudo, feature, step, error);
 }
 
-/* The ::marker of the list item of frame `count - 1` (CSS Lists 3, 3): its first child, before its ::before. Only
-   text-combine-upright, unicode-bidi, direction, content and the animation and transition properties apply to a marker
-   box (3.1.1), so neither its display nor its counter properties are read, nor is its style checked against the ledger.
-   It is placed against the list item's first line box, or inline (3.5), which 3.3c builds: the box is generated, its
-   text resolved, its placement refused, and the block mode lays the list item out as if it were not there. */
-static GLAY_Result marker(GLAY_Context * c, size_t count, GLAY_GenContent * g, GLAY_Error * error) {
-  const Frame * f = &c->frames[count - 1];
+/* The ::marker of a list item (CSS Lists 3, 3): the element of frame `fi` (`item` NULL), or that element's ::before or
+   ::after box `item` (`pseudo` ::GLAY_PSEUDO_BEFORE_MARKER or ::GLAY_PSEUDO_AFTER_MARKER), whose style is `originating`.
+   It is the list item's first child, before its ::before. Only text-combine-upright, unicode-bidi, direction, content
+   and the animation and transition properties apply to a marker box (3.1.1), so neither its display nor its counter
+   properties are read.
+   - `list-style-position: inside` (and `outside` on an inline list item, which is the same, 3.5): an inline box at
+     the start of the list item's inline content, checked as one is.
+   - `outside`: a block container whose inline formatting context is its text, laid out and placed by its list item
+     (block.c). It joins the list item's first line box when that is the list item's own (inline.c's hosted_marker()),
+     making it when the list item has no other content, so the list item's inline formatting context is asked for. */
+static GLAY_Result marker(GLAY_Context * c, size_t fi, GLAY_Box * item, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * originating,
+    GLAY_Error * error) {
+  const Frame * f = &c->frames[fi];
   GMARK_CSS_Computed_Style * style = NULL;
   uint64_t version = 0;
   const GMARK_CSS_Value * position;
-  GLAY_Box * b = NULL;
-  bool nonempty = false;
+  GLAY_Box * b = NULL, * parent = NULL;
+  GLAY_GenContent g;
+  bool nonempty = false, item_inline, ok = false;
   Made made;
-  GLAY_Result r = c->tree->style(c->tree->user, f->node, GLAY_PSEUDO_MARKER, &style, &version, error);
+  GLAY_Result r = c->tree->style(c->tree->user, f->node, pseudo, &style, &version, error);
+  if (r == GLAY_OK && !style && pseudo != GLAY_PSEUDO_MARKER) {
+    /* A list item ::before or ::after always originates a marker (CSS Lists 3, 3.1), so a styled tree that has no style
+       for it cannot name it: markup's style cache takes one pseudo-element and not `::before::marker`. The list item is
+       laid out with no marker. */
+    return refuse(c, f->node, pseudo == GLAY_PSEUDO_BEFORE_MARKER ? GLAY_PSEUDO_BEFORE : GLAY_PSEUDO_AFTER,
+        "display: list-item on ::before or ::after: no style for its ::before::marker or ::after::marker", "3.9", error);
+  }
   if (r != GLAY_OK || !style) {
     return r;
   }
-  if (!glay__marker_generates(&c->props, style, g->originating)) {
+  if (!glay__marker_generates(&c->props, style, originating)) {
     gmark_css_computed_free(style);
     return GLAY_OK;
   }
-  position = gmark_css_computed_root(g->originating, c->props.list_style_position);
+  position = gmark_css_computed_root(originating, c->props.list_style_position);
   if (!position) {
     gmark_css_computed_free(style);
     return fail(error, GLAY_ERR_INTERNAL, "markup has no computed list-style-position", "list-style-position");
   }
-  if ((r = refuse(c, f->node, GLAY_PSEUDO_MARKER,
-           glay__is_keyword(position, "inside") ? "::marker (list-style-position: inside)" : "::marker (list-style-position: outside)",
-           "3.3c", error)) != GLAY_OK) {
-    gmark_css_computed_free(style);
-    return r;
-  }
-  if ((uint64_t)count + 2 > c->limits.max_depth) {
+  if ((uint64_t)fi + 3 > c->limits.max_depth) {
     gmark_css_computed_free(style);
     return fail(error, GLAY_ERR_LIMIT, "The tree is deeper than the limit allows", "max_depth");
   }
+  item_inline = item ? glay__inline_level(&c->inl, item) && !glay__inline_atomic(&c->inl, item) : f->kind == FRAME_INLINE;
   memset(&made, 0, sizeof made);
   made.makes_box = true;
-  made.mode = &c->marker_mode;
   made.style = style;
   made.version = version;
-  if ((r = append(c, f->box, f->node, GLAY_PSEUDO_MARKER, &made, &b, error)) != GLAY_OK) {
+  if (!item_inline && !glay__is_keyword(position, "inside")) {
+    GMARK_CSS_Flow own = gmark_css_computed_flow(style);
+    if (!item && !f->mixed) {
+      /* The list item's own inline formatting context holds the marker's line box contribution. */
+      if ((r = ensure_ifc(c, fi, &ok, error)) != GLAY_OK || !ok) {
+        gmark_css_computed_free(style);
+        return r;
+      }
+    }
+    /* Its own inline formatting context: its text. */
+    if ((r = container_check(c, f->node, pseudo, style, &own, &ok, error)) != GLAY_OK || !ok) {
+      gmark_css_computed_free(style);
+      return r;
+    }
+    made.mode = &c->marker_mode;
+    parent = item ? item : f->box;
+  }
+  else {
+    const GMARK_CSS_Computed_Style * container, * in;
+    InlineRefusal ir;
+    ir.c = c;
+    ir.node = f->node;
+    ir.pseudo = pseudo;
+    if (!item) {
+      if ((r = ensure_ifc(c, f->block, &ok, error)) != GLAY_OK || !ok) {
+        gmark_css_computed_free(style);
+        return r;
+      }
+      container = c->frames[f->block].style;
+      in = inline_parent(c, fi);
+    }
+    else {
+      /* An inline ::before or ::after is in its element's block container's inline formatting context, already
+         asked for; a block-level or atomic one's is its own. */
+      container = item_inline ? c->frames[f->block].style : (const GMARK_CSS_Computed_Style *)glay_box_style(item);
+      in = item_inline ? (const GMARK_CSS_Computed_Style *)glay_box_style(item) : NULL;
+    }
+    if ((r = glay__inline_check_style(&c->inl, style, inline_refuse, &ir, &ok, error)) != GLAY_OK || !ok ||
+        (r = glay__inline_check_marker(&c->inl, container, in, style, inline_refuse, &ir, error)) != GLAY_OK ||
+        (r = ledger(c, f->node, pseudo, style, LEDGER_INLINE, error)) != GLAY_OK) {
+      gmark_css_computed_free(style);
+      return r;
+    }
+    if (item) {
+      parent = item;
+    }
+    else if ((r = inline_target(c, fi, &parent, error)) != GLAY_OK) {
+      gmark_css_computed_free(style);
+      return r;
+    }
+    made.mode = &c->inl.inline_mode;
+  }
+  if ((r = append(c, parent, f->node, pseudo, &made, &b, error)) != GLAY_OK) {
     return r;
   }
-  g->style = style;
-  g->box = b;
-  g->applies = false;
-  return glay__counters_pseudo(c->counters, &c->props, g, &nonempty, error);
+  memset(&g, 0, sizeof g);
+  g.node = f->node;
+  g.pseudo = pseudo;
+  g.originating = originating;
+  g.refuse = gen_refuse;
+  g.user = c;
+  g.style = style;
+  g.box = b;
+  g.applies = false;
+  return glay__counters_pseudo(c->counters, &c->props, &g, &nonempty, error);
 }
 
 /* Whether a pseudo-element's style can set its text, asked before its content is known (refusals not kept). */
@@ -1144,9 +1230,6 @@ static GLAY_Result generated(GLAY_Context * c, size_t count, GLAY_Pseudo pseudo,
   g.originating = f->style;
   g.refuse = gen_refuse;
   g.user = c;
-  if (pseudo == GLAY_PSEUDO_MARKER) {
-    return marker(c, count, &g, error);
-  }
   pf = box_flow(c, c->frames[f->block].box);
   if ((r = element(c, f->node, pseudo, &pf, false, GLAY_FILL_NONE, &place, &made, error)) != GLAY_OK) {
     return r;
@@ -1173,6 +1256,12 @@ static GLAY_Result generated(GLAY_Context * c, size_t count, GLAY_Pseudo pseudo,
   }
   if (!made.makes_box) {
     return GLAY_OK;
+  }
+  if (made.run_in && pseudo == GLAY_PSEUDO_BEFORE) {
+    /* A run-in ::before goes into the block box after it when there is one (CSS Display 3, 2.5), which is the
+       element's first box-generating child; only elements are moved there (the walk's run-in sequences). */
+    gmark_css_computed_free(made.style);
+    return refuse(c, f->node, pseudo, "display: run-in on ::before", "3.9", error);
   }
   if ((uint64_t)count + 2 > c->limits.max_depth) {
     gmark_css_computed_free(made.style);
@@ -1203,9 +1292,19 @@ static GLAY_Result generated(GLAY_Context * c, size_t count, GLAY_Pseudo pseudo,
   }
   g.style = (const GMARK_CSS_Computed_Style *)glay_box_style(b);
   g.applies = true;
+  g.list_item = made.list_item;
   g.box = ok ? b : NULL;
   if ((r = glay__counters_pseudo(c->counters, &c->props, &g, &nonempty, error)) != GLAY_OK) {
     return r;
+  }
+  if (made.list_item && ok) {
+    /* A list item ::before or ::after has a ::before::marker or ::after::marker (CSS Lists 3, 3.1), after its own
+       counters, which increment list-item. An outside one makes the line box of a list item with no text. */
+    if ((r = marker(c, fi, b, pseudo == GLAY_PSEUDO_BEFORE ? GLAY_PSEUDO_BEFORE_MARKER : GLAY_PSEUDO_AFTER_MARKER, g.style,
+             error)) != GLAY_OK) {
+      return r;
+    }
+    nonempty = nonempty || glay_box_first_child(b) != NULL;
   }
   if ((!made.inline_level || made.atomic) && nonempty) {
     GMARK_CSS_Flow own = gmark_css_computed_flow(g.style);
@@ -1218,15 +1317,21 @@ static GLAY_Result generated(GLAY_Context * c, size_t count, GLAY_Pseudo pseudo,
   return GLAY_OK;
 }
 
-/* The walk has just pushed frame `count - 1`: its element's counters (when it generates a box), then its ::marker and
-   ::before. */
+static GLAY_Result runin_emit(GLAY_Context * c, size_t count, GLAY_Error * error);
+
+/* The walk has just pushed frame `count - 1`: its element's counters (when it generates a box), then its ::marker, the
+   run-in sequence that goes into it, and its ::before. */
 static GLAY_Result enter(GLAY_Context * c, size_t count, GLAY_Error * error) {
   const Frame * f = &c->frames[count - 1];
   GLAY_Result r = glay__counters_element(c->counters, &c->props, f->kind == FRAME_CONTENTS ? NULL : f->style, f->list_item, error);
   if (r != GLAY_OK) {
     return r;
   }
-  if (f->list_item && (r = generated(c, count, GLAY_PSEUDO_MARKER, error)) != GLAY_OK) {
+  if (f->list_item && (r = marker(c, count - 1, NULL, GLAY_PSEUDO_MARKER, f->style, error)) != GLAY_OK) {
+    return r;
+  }
+  f = &c->frames[count - 1];
+  if (c->runin_count && f->node == c->runin_target && f->kind == FRAME_BLOCK && (r = runin_emit(c, count, error)) != GLAY_OK) {
     return r;
   }
   return generated(c, count, GLAY_PSEUDO_BEFORE, error);
@@ -1294,30 +1399,172 @@ static GLAY_Result prescan(GLAY_Context * c, GLAY_Node el, const GMARK_CSS_Compu
   return r;
 }
 
-/* A pre-order walk of the styled tree below the root, on an explicit stack. */
-static GLAY_Result walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, bool root_list_item, GLAY_Error * error) {
+/* A block box after a run-in sequence, from `s` on among the children of frame `fi`'s element: the first that
+   generates a box, past white space that collapses, elements that generate none and other run-ins, when that is a block
+   box that establishes no independent formatting context (CSS Display 3, 2.5). `*out` NULL: there is none. Asked
+   quietly, of the predicate the walk uses. */
+static GLAY_Result following_block(GLAY_Context * c, size_t fi, GLAY_Node s, GLAY_Node * out, GLAY_Error * error) {
   const GLAY_StyledTree * t = c->tree;
-  size_t count = 0;
-  GLAY_Node n;
-  Made made;
-  Frame fr;
+  const Frame * f = &c->frames[fi];
+  GMARK_CSS_Flow pf = box_flow(c, c->frames[f->block].box);
+  Place place = place_of(c, fi);
+  bool was = c->quiet;
+  GLAY_Result r = GLAY_OK;
+  place.block = SIZE_MAX;
+  *out = NULL;
+  c->quiet = true;
+  for (; s; s = t->next_sibling(t->user, s)) {
+    GLAY_NodeKind kind = t->kind(t->user, s);
+    if (kind == GLAY_NODE_TEXT) {
+      const char * text = NULL;
+      size_t len = 0;
+      uint64_t version = 0;
+      if ((r = t->text(t->user, s, &text, &len, &version, error)) != GLAY_OK) {
+        break;
+      }
+      if (!len || glay__inline_collapsible(&c->inl, f->style, text, len)) {
+        continue;
+      }
+      break;
+    }
+    if (kind == GLAY_NODE_ELEMENT) {
+      Made m;
+      bool block;
+      if ((r = element(c, s, GLAY_PSEUDO_NONE, &pf, false, s == c->body ? GLAY_FILL_BODY : GLAY_FILL_NONE, &place, &m, error)) !=
+          GLAY_OK) {
+        break;
+      }
+      gmark_css_computed_free(m.style);
+      if (!m.makes_box && !m.contents) {
+        continue;
+      }
+      if (m.makes_box && m.run_in) {
+        continue;
+      }
+      block = m.makes_box && !m.inline_level &&
+          (m.mode == &c->block_modes[0][0] || m.mode == &c->block_modes[1][0] || m.mode == &c->block_modes[2][0]);
+      *out = block ? s : NULL;
+      break;
+    }
+    break;
+  }
+  c->quiet = was;
+  return r;
+}
+
+static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GLAY_Node n, GLAY_Error * error);
+
+/* Generate the run-in sequence waiting for the block box of frame `count - 1` (CSS Display 3, 2.5): "inserted as direct
+   children of the block box's first inline formatting context ... before that box's contents". When the box's content
+   starts with another such block box, that one's first inline formatting context is the first, and the sequence waits
+   for it. Each run-in is walked where it now is, as an inline-level box of this box's inline formatting context. */
+static GLAY_Result runin_emit(GLAY_Context * c, size_t count, GLAY_Error * error) {
+  const GLAY_StyledTree * t = c->tree;
+  const GMARK_CSS_Computed_Style ** styles;
+  GLAY_Node * list;
+  size_t k;
   GLAY_Result r;
-  memset(&fr, 0, sizeof fr);
-  fr.node = root;
-  fr.kind = FRAME_BLOCK;
-  fr.box = root_box;
-  fr.style = (const GMARK_CSS_Computed_Style *)glay_box_style(root_box);
-  fr.list_item = root_list_item;
-  fr.block = 0;
-  if ((r = prescan(c, root, fr.style, &c->icb_flow, &fr.mixed, error)) != GLAY_OK || (r = push(c, count, &fr, error)) != GLAY_OK) {
+  if (c->frames[count - 1].mixed) {
+    GLAY_Node next = NULL;
+    if ((r = following_block(c, count - 1, t->first_child(t->user, c->frames[count - 1].node), &next, error)) != GLAY_OK) {
+      return r;
+    }
+    if (next) {
+      c->runin_target = next;
+      return GLAY_OK;
+    }
+  }
+  list = c->runin;
+  styles = c->runin_text;
+  k = c->runin_count;
+  c->runin = NULL;
+  c->runin_text = NULL;
+  c->runin_count = c->runin_cap = 0;
+  c->runin_target = NULL;
+  /* White space after the last run-in is not between two: it stays where it was, where it collapses (at the end of a
+     line, or between block-level boxes, where it makes no box). */
+  while (k && styles[k - 1]) {
+    k--;
+  }
+  r = GLAY_OK;
+  for (size_t i = 0; i < k && r == GLAY_OK; i++) {
+    size_t at = count;
+    if (styles[i]) {
+      r = text_styled(c, count - 1, list[i], styles[i], error);
+      continue;
+    }
+    c->runin_emitting = list[i];
+    r = walk_loop(c, &at, count, list[i], error);
+    c->runin_emitting = NULL;
+  }
+  c->a->free_fn(c->a->ctx, list);
+  c->a->free_fn(c->a->ctx, (void *)styles);
+  return r;
+}
+
+/* Keep `n` in the waiting run-in sequence: a run-in (`text_style` NULL), or white space after one in that style. */
+static GLAY_Result runin_keep(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Computed_Style * text_style, GLAY_Error * error) {
+  if (c->runin_count == c->runin_cap) {
+    size_t cap = c->runin_cap ? c->runin_cap * 2 : 8;
+    GLAY_Node * grown = (GLAY_Node *)c->a->realloc_fn(c->a->ctx, c->runin, cap * sizeof *grown);
+    const GMARK_CSS_Computed_Style ** styles;
+    if (!grown) {
+      return fail(error, GLAY_ERR_OOM, "Out of memory keeping a run-in sequence", NULL);
+    }
+    c->runin = grown;
+    styles = (const GMARK_CSS_Computed_Style **)c->a->realloc_fn(c->a->ctx, (void *)c->runin_text, cap * sizeof *styles);
+    if (!styles) {
+      return fail(error, GLAY_ERR_OOM, "Out of memory keeping a run-in sequence", NULL);
+    }
+    c->runin_text = styles;
+    c->runin_cap = cap;
+  }
+  c->runin[c->runin_count] = n;
+  c->runin_text[c->runin_count] = text_style;
+  c->runin_count++;
+  return GLAY_OK;
+}
+
+/* A run-in element `n` of block frame `fi`: whether it waits for the block box after it, and if so it is kept. */
+static GLAY_Result runin_defer(GLAY_Context * c, size_t fi, GLAY_Node n, bool * deferred, GLAY_Error * error) {
+  GLAY_Node target = NULL;
+  GLAY_Result r;
+  *deferred = false;
+  if (n == c->runin_emitting || c->frames[fi].kind != FRAME_BLOCK) {
+    return GLAY_OK; /* being generated where it goes; or not a block container's child, where it is inline-level */
+  }
+  if ((r = following_block(c, fi, c->tree->next_sibling(c->tree->user, n), &target, error)) != GLAY_OK || !target) {
     return r;
   }
-  count = 1;
-  if ((r = enter(c, count, error)) != GLAY_OK) {
-    goto fail;
+  if (c->runin_count && (c->runin_target != target || c->runin_frame != fi)) {
+    return fail(error, GLAY_ERR_INTERNAL, "A run-in sequence waits for a block box another one does not", "run-in");
   }
-  n = t->first_child(t->user, root);
-  while (count) {
+  if ((r = runin_keep(c, n, NULL, error)) != GLAY_OK) {
+    return r;
+  }
+  c->runin_target = target;
+  c->runin_frame = fi;
+  *deferred = true;
+  return GLAY_OK;
+}
+
+/* A pre-order walk of the styled tree from `n`, on an explicit stack of `*countp` frames. With `floor` 0 it is the
+   whole walk, which ends when the last frame is left. Otherwise it walks the one node `n` in frame `floor - 1` (a
+   run-in generated where it goes) and returns once that node is done, leaving the frames below `floor` as they were. */
+static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GLAY_Node n, GLAY_Error * error) {
+  const GLAY_StyledTree * t = c->tree;
+  size_t count = *countp;
+  Made made;
+  Frame fr;
+  GLAY_Result r = GLAY_OK;
+#define WALK_NEXT(node)                                                                                                      \
+  do {                                                                                                                     \
+    if (count == floor) {                                                                                                  \
+      goto done;                                                                                                           \
+    }                                                                                                                      \
+    n = t->next_sibling(t->user, (node));                                                                                  \
+  } while (0)
+  while (count > 0 && count >= floor) {
     size_t fi = count - 1;
     Frame * f = &c->frames[fi];
     if (!n) {
@@ -1334,30 +1581,60 @@ static GLAY_Result walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, b
         }
       }
       glay__counters_close(c->counters);
-      n = t->next_sibling(t->user, f->node);
+      n = f->node;
       gmark_css_computed_free(f->contents);
       count--;
       if (count == 0) {
         break;
       }
+      WALK_NEXT(n);
       continue;
     }
     switch (t->kind(t->user, n)) {
-    case GLAY_NODE_TEXT:
-      /* A text node's style is its parent element's, which is the frame's element. */
+    case GLAY_NODE_TEXT: {
+      /* A text node's style is its parent element's, which is the frame's element. White space after a run-in that
+         waits for a block box waits with it: the white space between two run-ins is part of their sequence (CSS
+         Display 3, 2.5); after the last it collapses where it is. */
+      const char * ts = NULL;
+      size_t tl = 0;
+      uint64_t tv = 0;
+      if (c->runin_count && c->runin_frame == fi) {
+        if ((r = t->text(t->user, n, &ts, &tl, &tv, error)) != GLAY_OK) {
+          goto fail;
+        }
+        if (glay__inline_collapsible(&c->inl, f->style, ts, tl)) {
+          if ((r = runin_keep(c, n, f->style, error)) != GLAY_OK) {
+            goto fail;
+          }
+          WALK_NEXT(n);
+          break;
+        }
+      }
       if ((r = text(c, fi, n, error)) != GLAY_OK) {
         goto fail;
       }
-      n = t->next_sibling(t->user, n);
+      WALK_NEXT(n);
       break;
+    }
     case GLAY_NODE_ELEMENT: {
       GLAY_Box * b = NULL;
       /* The containing block, against whose flow the element's is checked, is its block container. */
       GMARK_CSS_Flow pf = box_flow(c, c->frames[f->block].box);
       Place place = place_of(c, fi);
+      bool deferred = false;
       if ((r = element(c, n, GLAY_PSEUDO_NONE, &pf, false, n == c->body ? GLAY_FILL_BODY : GLAY_FILL_NONE, &place, &made,
                error)) != GLAY_OK) {
         goto fail;
+      }
+      if (made.makes_box && made.run_in && (r = runin_defer(c, fi, n, &deferred, error)) != GLAY_OK) {
+        gmark_css_computed_free(made.style);
+        goto fail;
+      }
+      if (deferred) {
+        /* It goes into the block box after it, where that box's frame generates it. */
+        gmark_css_computed_free(made.style);
+        WALK_NEXT(n);
+        break;
       }
       memset(&fr, 0, sizeof fr);
       fr.node = n;
@@ -1378,7 +1655,7 @@ static GLAY_Result walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, b
         break;
       }
       if (!made.makes_box) {
-        n = t->next_sibling(t->user, n);
+        WALK_NEXT(n);
         break;
       }
       if ((uint64_t)count + 2 > c->limits.max_depth) {
@@ -1438,12 +1715,47 @@ static GLAY_Result walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, b
       goto fail;
     }
   }
+done:
+#undef WALK_NEXT
+  *countp = count;
   return GLAY_OK;
 fail:
-  while (count) {
+  while (count > floor) {
     gmark_css_computed_free(c->frames[--count].contents);
   }
+  *countp = count;
   return r;
+}
+
+/* The walk of the styled tree below the root. */
+static GLAY_Result walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, bool root_list_item, GLAY_Error * error) {
+  size_t count = 0;
+  Frame fr;
+  GLAY_Result r;
+  c->runin_count = 0;
+  c->runin_target = c->runin_emitting = NULL;
+  memset(&fr, 0, sizeof fr);
+  fr.node = root;
+  fr.kind = FRAME_BLOCK;
+  fr.box = root_box;
+  fr.style = (const GMARK_CSS_Computed_Style *)glay_box_style(root_box);
+  fr.list_item = root_list_item;
+  fr.block = 0;
+  if ((r = prescan(c, root, fr.style, &c->icb_flow, &fr.mixed, error)) != GLAY_OK || (r = push(c, count, &fr, error)) != GLAY_OK) {
+    return r;
+  }
+  count = 1;
+  if ((r = enter(c, count, error)) != GLAY_OK) {
+    gmark_css_computed_free(c->frames[0].contents);
+    return r;
+  }
+  if ((r = walk_loop(c, &count, 0, c->tree->first_child(c->tree->user, root), error)) != GLAY_OK) {
+    return r;
+  }
+  if (c->runin_count) {
+    return fail(error, GLAY_ERR_INTERNAL, "A run-in sequence's block box was not generated", "run-in");
+  }
+  return GLAY_OK;
 }
 
 /* The principal writing mode (CSS Writing Modes 4, 8): the root's flow, except that when the root has an HTML body child

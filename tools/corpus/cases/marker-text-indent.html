@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>marker-text-indent</title>
+<meta name="spec" content="css-lists-3 3.5; css-text-3 8.1">
+<meta name="assert" content="text-indent indents the list item's first line and not the outside marker.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+ol, ul { margin: 0; }
+ol{padding-left:100px} li{text-indent:30px}
+</style>
+<ol id=o><li id=l1><span id=s1>XX</span></ol>

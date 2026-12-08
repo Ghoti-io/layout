@@ -52,7 +52,7 @@ typedef struct GLAY_FlowProps {
   GMARK_CSS_Property_Id white_space_collapse;
   GMARK_CSS_Property_Id box_sizing;
   GMARK_CSS_Property_Id counter_reset, counter_increment, counter_set, quotes;
-  GMARK_CSS_Property_Id list_style_type, list_style_image, list_style_position;
+  GMARK_CSS_Property_Id list_style_type, list_style_image, list_style_position, marker_side;
   GMARK_CSS_Property_Id width, height, min_width, min_height, max_width, max_height;
   GMARK_CSS_Property_Id overflow_x, overflow_y;
   GMARK_CSS_Property_Id margin[4];
@@ -123,7 +123,8 @@ typedef enum GLAY_DisplayKind {
 
 typedef struct GLAY_DisplayRead {
   GLAY_DisplayKind kind;
-  bool list_item;       ///< For ::GLAY_DISPLAY_BLOCK and ::GLAY_DISPLAY_FLOW_ROOT: the box is a list item (CSS Lists 3, 2).
+  bool list_item;       ///< The box is a list item (CSS Lists 3, 2): block-level, or an inline box or atomic inline.
+  bool run_in;          ///< For ::GLAY_DISPLAY_INLINE and ::GLAY_DISPLAY_INLINE_BLOCK: the outer display is `run-in` (CSS Display 3, 2.5).
   const char * feature; ///< For ::GLAY_DISPLAY_REFUSED: static.
   const char * step;    ///< For ::GLAY_DISPLAY_REFUSED: static.
 } GLAY_DisplayRead;
@@ -239,6 +240,11 @@ typedef struct GLAY_BlockModeData {
   bool atomic;         ///< An atomic inline (`inline-block`): inline-level, independent, placed by its parent's inline layout.
 } GLAY_BlockModeData;
 
+/** Whether a pseudo-element is a ::marker: a list item's, or a list item ::before's or ::after's. */
+static inline bool glay__pseudo_marker(GLAY_Pseudo pseudo) {
+  return pseudo == GLAY_PSEUDO_MARKER || pseudo == GLAY_PSEUDO_BEFORE_MARKER || pseudo == GLAY_PSEUDO_AFTER_MARKER;
+}
+
 /** The block mode's step and release (one function for every block box; the mode's data says which). */
 GLAY_Result glay__block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error);
 void glay__block_release(const GLAY_Mode * mode, void * local);
@@ -301,6 +307,7 @@ typedef struct GLAY_GenContent {
   const GMARK_CSS_Computed_Style * style;       ///< The pseudo-element's: its content, quotes and counter properties.
   const GMARK_CSS_Computed_Style * originating; ///< The originating element's (a marker's `normal` reads its list-style-*).
   bool applies;                                 ///< Its counter properties take effect: it generates a box, and is not a ::marker (CSS Lists 3, 3.1.1).
+  bool list_item;                               ///< With `applies`: it is a list item, which increments list-item (CSS Lists 3, 4.5).
   GLAY_Box * box;                               ///< The box its text goes to; NULL for none (its content still moves the quote depth).
   GLAY_GenRefuseFn refuse;
   void * user;

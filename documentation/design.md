@@ -38,8 +38,8 @@ and the independent ones nested in it, with their widths, heights and margin
 collapsing, and the result cache; and inline formatting contexts (§12, "Inline
 formatting contexts"): text and inline boxes set in lines through
 layout-inline, anonymous block boxes, line heights, the strut and the
-baselines a block takes from its lines. Atomic inlines and the rest of the
-baseline model come next, then markers and run-in, the first line and letter,
+baselines a block takes from its lines; atomic inlines and the rest of the
+baseline model; and markers and run-in. The first line and letter come next,
 then positioning, then flex and grid, then floats, tables, multi-column and
 fragmentation. A feature that is not built is refused by name
 (::GLAY_ERR_UNSUPPORTED, naming it), never approximated.
@@ -179,7 +179,8 @@ stack, with no allocation.
 
 Each box (`box.h`) is made from a styled-tree node, from a pseudo-element of one
 (`::before`, `::after`, `::marker`, `::backdrop`, `::first-letter`,
-`::first-line`, which have no node of their own), or anonymously by the box-generation rules. Each names its **mode** and
+`::first-line`, and a list item `::before`'s or `::after`'s `::marker`, which
+have no node of their own), or anonymously by the box-generation rules. Each names its **mode** and
 carries a style version and a content version, which are part of the cache key.
 Boxes are carved from chunks the tree owns, so a box never moves and the tree is
 freed without recursion. The number of boxes is a limit (§8). The layout
@@ -190,7 +191,7 @@ splits into one box per side, each with the element as its node), a text run
 the text, whose content version is the text's), and anonymous block boxes
 around the inline runs of a block container that also has block-level
 children (no node, the container's style). What it does not generate yet
-(atomic inlines, table wrappers, run-in) it refuses by name.
+(table wrappers among others) it refuses by name.
 
 ## 7. Modes and the explicit stack
 
@@ -568,6 +569,25 @@ text, and an orthogonal one. Both pinned browsers agree on every value, so
 none needed a ruling. The score is 144 of 144 cases determined-correct, with
 none wrong and none refused.
 
+Markers (3.3c) added 25 cases, from CSS Lists 3 §3.1 to §3.5 and §4.5: ordered
+and unordered lists, decimal and string markers, outside and inside, a
+`::marker` content string and `content: none`, list items with padding,
+borders, margins, a line height, a text indent, centered text and a narrow
+width, empty and white-space-only list items, ones whose content starts with
+a block or an empty block, a `flow-root list-item`, nested lists, a
+right-to-left list, and markers larger and smaller than their text. The
+corpus driver now registers markup's sheet of the CSS modules' user-agent
+rules (the `::marker` rule among them) beside the HTML Standard's, as a browser
+has both; every earlier case is unchanged by it. Two cases needed rulings,
+both for Firefox: a tall outside marker's share of its list item's first line,
+which CSS Lists 3 leaves undefined and layout takes as Firefox does (§12,
+"Markers"), and the white space after an inside marker, which CSS Text 3
+§4.1.1 keeps because the marker's own is preserved. Three inside-marker cases
+are refused, because the marker's `white-space: pre` against its list item's
+`normal` waits on layout-inline (1b). `run-in` is in no pinned browser, so it
+has no case. The score is 166 of 169 cases determined-correct, with none wrong
+and three refused.
+
 ## 12. The layout context, block layout and inline layout
 
 **The entry point** is the layout context (`context.h`). It is made over a
@@ -589,7 +609,7 @@ it lands. A refusal names the step that builds it:
 | 3.3 | inline layout through layout-inline, and everything that holds text, in five parts: |
 | 3.3a | inline formatting contexts: text and inline boxes, anonymous block boxes, inline box edges, line heights and the strut, the lines' baselines (built, below) |
 | 3.3b | atomic inlines (`inline-block`, `inline flow-root`, an inline of another writing mode) and the baseline model: `vertical-align: top` and `bottom`, `baseline-source`, `dominant-baseline` (built, below); `vertical-align: center` and the baselines other than the alphabetic one are layout-inline's to give (1b) |
-| 3.3c | markers placed inside and outside, `run-in`, `list-item` on `::before` and `::after`, `quotes: auto`, `leader()` |
+| 3.3c | markers placed inside and outside, `marker-side`, `font-variant-numeric`, inline list items, `run-in` (built, below); `list-item` on `::before` and `::after` waits on markup for the nested marker's style, `quotes: auto` on locale data (both 3.9), and `leader()` on layout-inline (1b) |
 | 3.3d | `::first-line`, `::first-letter`, `initial-letter`, `text-box-trim`, decoration propagation |
 | 3.3e | the line height quirks of quirks and limited-quirks mode, the scripts that break by dictionary |
 | 3.4 | replaced elements |
@@ -614,10 +634,11 @@ refused as replaced before `contents` is read in any case. `list-item` makes a b
 one that establishes an independent formatting context (below). `inline`
 makes an inline box (below, "Inline formatting contexts"), and `inline-block`
 and `inline flow-root` (which markup computes to `inline-block`) an atomic
-inline (below, "Atomic inlines"). Every other
-value is refused with the step that builds it: `run-in` (3.3c: a run-in box is inline-level, and
-goes into the first inline formatting context of the block after it or into an
-anonymous block with the inline content after it, CSS Display 3 §2.5), `ruby`
+inline (below, "Atomic inlines"). `inline list-item` (`inline flow
+list-item`) makes an inline box that is a list item, and `inline flow-root
+list-item` an atomic inline that is one. `run-in` makes a run-in box (below,
+"Run-in boxes"). Every other
+value is refused with the step that builds it: `ruby`
 (3.3); flex and grid (6); tables (7); `math` (8). Also refused: a
 replaced element (3.4), and an element whose `content` is a single image,
 which makes it one (CSS Generated Content 3; on an element any other `content`
@@ -634,9 +655,19 @@ its own would have gone into. The pseudo-element's own `display`, sizes,
 flow and ledger properties are read as an element's are, and its refusals
 name it. A `block` or `flow-root` one is a block box; a `contents` one is
 replaced by its content, which for text is a text run in the pseudo-element's
-style; the default, `inline`, is an inline box holding its text; a `list-item`
-one is refused (3.3c), since its `::before::marker` the styled tree cannot yet
-name. Its content list is resolved item by item into the box's **generated
+style; the default, `inline`, is an inline box holding its text. A
+`list-item` one is a list item: it increments `list-item` (CSS Lists 3 §4.5)
+and has a `::before::marker` or `::after::marker` (§3.1), whose style the
+styled tree gives as ::GLAY_PSEUDO_BEFORE_MARKER or
+::GLAY_PSEUDO_AFTER_MARKER. A list item always has its marker, so a tree that
+gives no style for one cannot name it: the marker is refused (`display:
+list-item on ::before or ::after: no style for its ::before::marker or
+::after::marker`, 3.9) and the box laid out without it. Markup's tree is such a
+tree for now. Markup's style cache reads one pseudo-element, as
+`getComputedStyle()` takes it, and not a nested one, though markup's cascade
+computes `::before::marker` from the `::before`'s style. A `run-in` one is
+refused (`display: run-in on ::before`, 3.9), since it would move into its own
+element's first block child. Its content list is resolved item by item into the box's **generated
 text** (`glay_box_text()`): a string, `attr()` (which markup has already
 substituted) included, is itself; `counter()` and `counters()` are the
 counters' values; `open-quote` and `close-quote` are quotation marks (below);
@@ -645,7 +676,8 @@ counters' values; `open-quote` and `close-quote` are quotation marks (below);
 (its own `content` computes to `contents`, behaves as `normal`, or has no
 effect; CSS Generated Content 3 §3's example, which moves the contents into
 `::after` when the element's `content` is `none`, contradicts the definition
-of `none`, and the definition is followed). Refused: `leader()` (3.3c); an
+of `none`, and the definition is followed). Refused: `leader()` (1b: it
+fills the rest of a line, which only layout-inline knows; below); an
 image (3.4); the cross-references, `target-counter()`, `target-counters()`
 and `target-text()`, which read a link target's counters or text and most
 often the page counter, and the named strings, `string()` and `content()`,
@@ -684,9 +716,13 @@ mark of the pair at its depth and deepens it, `close-quote` shallows it and
 inserts the closing mark of the pair at the new depth, and past the last pair
 the last repeats. A close that would take the depth below 0 is ignored, mark
 and all. `quotes: none` inserts nothing; `quotes: auto`, the initial value,
-picks the marks of the content language, which reaches layout with markers
-(3.3c), so a mark it would insert is refused, and moves the depth all the
-same.
+picks "a typographically appropriate quotation mark system" for the content
+language of the parent (CSS Generated Content 3 §4.1), which the spec points
+at CLDR for: CLDR's delimiters
+(`quotationStart`, `quotationEnd`, `alternateQuotationStart`,
+`alternateQuotationEnd` for each locale). That data is not in this
+repository, so a mark it would insert is refused (3.9), and moves the depth
+all the same.
 
 **List items** (CSS Lists 3 §2, §3) generate a `::marker` box as their first
 child, before `::before`, when the marker has contents: its own `content` list
@@ -695,11 +731,9 @@ replaced content, 3.4, and then read as `none`), else a marker string from
 `list-style-type` (a string, or the `list-item` counter in `decimal` with its
 suffix `. `); `none` makes none. Only `content` and a few text properties
 apply to a marker, so its counter properties do nothing and its `display` is
-not read. Its text is resolved as a `::before`'s, but it is placed against the
-list item's first line box when `list-style-position` is `outside` and inline
-at the start of its contents when `inside`: the box is generated, its
-placement refused (3.3c), and the list item laid out as a block as if it had no
-marker. An element that is not a list item has no
+not read. Its text is resolved as a `::before`'s, and it is placed against
+the list item's first line box when `list-style-position` is `outside` and
+inline at the start of its contents when `inside` (below, "Markers"). An element that is not a list item has no
 marker, whatever its `::marker`'s `content` computes to. A change of a counter
 property, of whether an element is a list item, or of whether its marker makes
 a box rebuilds the boxes, since generated text anywhere after it may read it.
@@ -716,8 +750,8 @@ property is read as its initial value. Refused text is laid out as absent (text
 whose block container cannot hold an inline formatting context, whose fonts
 match no face, or with no fonts given), and
 a refused item of generated content is absent from the box's text. A refused
-element and its subtree change no counter. A list item's marker is generated,
-with its text, and laid out as absent. Its output is never a conforming layout
+element and its subtree change no counter. A marker whose placement is refused
+is laid out as absent, its list item without it. Its output is never a conforming layout
 when it reported anything.
 
 **The parent places, the child sizes its block axis.** A block box's parent
@@ -1017,6 +1051,71 @@ there is cyclic and behaves as `auto`. layout-inline's own min-content and
 max-content measure counts inline objects, so the paragraph is made twice, once
 with each contribution.
 
+**Markers** (step 3.3c; CSS Lists 3 §3.5, §3.7; CSS 2 §12.5.1). The
+`content`, `white-space`, `unicode-bidi` and `font-variant-numeric` a marker
+uses are its own; CSS Lists 3 §3.1.1 has user agents give every marker
+`unicode-bidi: isolate`, `font-variant-numeric: tabular-nums` and `white-space:
+pre`, which markup's sheet of the CSS modules' rules does.
+`font-variant-numeric` is read on every inline-level style, a marker's among
+them, as the OpenType features it names (`lnum`, `onum`, `pnum`, `tnum`,
+`frac`, `afrc`, `ordn`, `zero`; CSS Fonts 4 §6.7, `font-variant-numeric`), and `marker-side` is read on
+the list item.
+
+An **inside** marker is an inline box at the start of its list item's inline
+content, before `::before`, isolated in its own direction (its `unicode-bidi:
+isolate`), and checked as any inline box is. Its `white-space: pre` against a
+list item's `normal` is the white space of an inline box other than its block
+container's, which layout-inline does not yet take (1b, below), so with the
+user-agent rule an inside marker is refused unless its list item's white space
+is preserved too. An inline list item has an inside marker whatever its
+`list-style-position` (§3.5: for an inline box `outside` "is equivalent to
+`inside`"); an atomic inline one is a block container, and its outside marker
+is placed as a block-level one's.
+
+An **outside** marker is a block container (§3.5) whose inline formatting
+context is its text. Its list item lays it out at its max-content inline size
+before its own content, and places it once its content is laid out. The spec
+leaves the position open except that it is on the inline-start side ("CSS does
+not specify the precise location of the marker box"), so layout puts its
+inline-end margin edge on the list item's border-box inline-start edge, as
+both pinned browsers do. Under `marker-side: match-parent`, when the list
+item's parent's direction is not the list item's, the marker is on the
+parent's inline-start side, which is the list item's inline-end side. In the
+block axis its first baseline is put on the list item's first baseline; a list
+item with no baseline (no line box in it, an orthogonal or empty one) has the
+marker's top at its content-box top.
+
+How the marker's size affects the first line box "is also not defined"
+(§3.5). Layout follows Firefox's model, the one that makes an empty list item
+one line tall as both browsers do: when the list item's first line box is its
+own, or that of the anonymous block box its inline content starts in, the
+marker joins that line as a zero-width object at its start that cannot be
+broken at, whose height above and below the baseline is the marker's font
+ascent and descent with the half-leading of the marker's own `line-height`. A
+tall marker grows its line; a marker whose descent is above the baseline is
+given as a shift. A list item whose first line is a descendant's (its content
+starts with a block) is aligned with that line by baseline and adds nothing to
+it. A list item with no inline content but its marker makes an inline
+formatting context to hold the marker's line. Where the browsers differ the
+corpus rules for Firefox (`marker-tall-outside`).
+
+**Run-in boxes** (step 3.3c; CSS Display 3 §2.5). An element whose outer
+display is `run-in` is an inline box (`run-in flow-root`, an atomic inline).
+Box generation follows the section's text: a run-in sequence (run-ins, with
+the white space between them that collapses) followed in its block container
+by a block box that establishes no formatting context of its own (past white
+space that collapses, elements that make no box and other run-ins) is moved
+into that block box, "as direct children of its first inline formatting
+context": the run-ins and the white space between them are generated at the
+start of that box's content, after its marker and before its `::before`, and
+when its content starts with a block box, at the start of that box's, down to
+the first box that holds inline content. White space after the last run-in is
+not between two, so it stays where it was, and collapses. Any other run-in is
+an inline box like any other, in an anonymous block box with the inline
+content after it. No pinned browser implements `run-in`, so its cases are unit
+tests only (`test_marker.cpp`), worked from the section's text. A restyle that
+makes or unmakes a run-in rebuilds the boxes.
+
 **What is refused**, by name, the box's or the text's element named:
 
 - No fonts in the options: `inline content (no fonts given)`; a style whose
@@ -1060,6 +1159,14 @@ with each contribution.
   `overflow` does not apply to an inline box and is not read there.
 - Quirks mode and limited-quirks mode's line height quirks (3.3e): inline
   content in either mode.
+- An inside marker whose white space is not its list item's (1b, above).
+- `leader()` in `content` (1b): it is a string repeated to fill the room left
+  on its line between the content before and after it, at least one whole
+  copy, aligned from the line's end edge (CSS Generated Content 3 §5), which only
+  layout-inline knows once it has broken the line; it waits on a span in
+  layout-inline that fills the rest of its line with a string.
+- `quotes: auto` (3.9, above) and `list-item` on `::before` and `::after`
+  (3.9, above), each waiting on something layout does not hold.
 
 **Intrinsic sizing** (step 3.5; CSS Sizing 3 and 4). The measure operation
 (§5, §7) answers a box's min-content and max-content sizes in its own inline

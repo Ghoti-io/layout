@@ -187,6 +187,10 @@ typedef struct BlockLocal {
   GLAY_LayoutResult ** held;
   size_t atom_count, atom;
   bool ifc; /* the box lays out an inline formatting context */
+  /* A list item's outside ::marker (CSS Lists 3, 3.5): laid out before its content, held, and placed beside the
+     principal box once the first line box's baseline is known. */
+  const GLAY_Box * marker;
+  GLAY_LayoutResult * marker_res;
   bool clamped;
 } BlockLocal;
 
@@ -198,6 +202,7 @@ static void block_free(const GLAY_Allocator * a, BlockLocal * l) {
     }
     a->free_fn(a->ctx, l->held);
     a->free_fn(a->ctx, l->atoms);
+    glay_layout_result_unref(l->marker_res);
     a->free_fn(a->ctx, l);
   }
 }
@@ -209,10 +214,11 @@ void glay__block_release(const GLAY_Mode * mode, void * local) {
   }
 }
 
-/* The first box from `b` on that this mode lays out: a list item's ::marker is placed by inline layout (CSS Lists 3, 3.5;
-   3.3), and box generation reports it, so the list item is laid out as if it had none. */
+/* The first box from `b` on that this mode lays out in flow: a list item's outside ::marker is not in flow (CSS Lists 3,
+   3.5), and is laid out and placed by the list item itself (marker_ask(), place_marker()). An inside one is an inline
+   box, never a block container's child here. */
 static const GLAY_Box * in_flow(const GLAY_Box * b) {
-  while (b && glay_box_pseudo(b) == GLAY_PSEUDO_MARKER) {
+  while (b && glay__pseudo_marker(glay_box_pseudo(b))) {
     b = glay_box_next_sibling(b);
   }
   return b;
@@ -469,6 +475,74 @@ static GLAY_Result atom_laid_out(const GLAY_FlowProps * props, GLAY_ModeStep * s
   l->child_sized = false;
   l->atom++;
   return GLAY_OK;
+}
+
+/* ---- list markers (CSS Lists 3, 3.5) ---- */
+
+/* The box's outside ::marker: its first child when that is one, NULL otherwise. */
+static const GLAY_Box * outside_marker(const GLAY_BlockModeData * data, const GLAY_Box * box) {
+  const GLAY_Box * k = glay_box_first_child(box);
+  return data->inl && k && glay__inline_outside_marker(data->inl, k) ? k : NULL;
+}
+
+/* Ask for the outside marker's min-content and max-content sizes: it is a block container sized to its content, its
+   max-content size (it is not wrapped: the CSS Lists 3 UA sheet's `white-space: pre`, and a marker string is one
+   line however narrow the list item is, as both pinned browsers keep it). */
+static void marker_ask(GLAY_ModeStep * step, BlockLocal * l) {
+  GLAY_Size indefinite;
+  indefinite.kind = GLAY_SIZE_INDEFINITE;
+  indefinite.value = glay_unit_zero();
+  glay__measure_space(&l->flow, &indefinite, &l->child_percent_block, &l->content_block, glay_step_space(step)->environment,
+      &l->child_space);
+  *glay_step_state(step) = 8;
+  glay_step_measure(step, l->marker, &l->child_space);
+}
+
+/* Where the content of the box starts: its inline formatting context, or its first in-flow child. */
+static GLAY_Result content_start(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
+  if (data->inl && glay__inline_owner(data->inl, glay_step_box(step))) {
+    /* An inline formatting context (CSS 2 §9.4.2): its atomic inlines laid out, then its lines, in one go. */
+    l->ifc = true;
+    l->child = NULL;
+    return atoms_find(data, step, l, error);
+  }
+  l->child = in_flow(glay_box_first_child(glay_step_box(step)));
+  return GLAY_OK;
+}
+
+/* Place the outside marker against the principal box (CSS Lists 3, `list-style-position: outside`): on its inline-start
+   side, by the directionality `marker-side` names (the list item's, or its parent's under `match-parent`), its edge
+   against the principal box's border edge, and its baseline on the list item's first baseline, which is its first line
+   box's, the list item's own or a descendant's (CSS Align 3, 9.1). A list item with no line box at all has the marker
+   at the top of its content box. The spec leaves the placement to the UA; both pinned browsers place it so (the
+   corpus's marker cases; design.md §12, list markers). */
+static GLAY_Result place_marker(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
+  const GLAY_Box * box = glay_step_box(step);
+  const GLAY_Fragment * mf = glay_layout_result_fragment(l->marker_res);
+  GLAY_LogicalSize size = glay_fragment_size_in(mf, &l->flow);
+  GLAY_Baselines mb = glay_fragment_baselines(mf);
+  const GMARK_CSS_Value * side = gmark_css_computed_root(style_of(box), data->props->marker_side);
+  GLAY_LogicalOffset at;
+  bool end_side = false;
+  if (glay__is_keyword(side, "match-parent")) {
+    /* The parent element's directionality: the parent box's (an anonymous block box's is its parent's). The root's
+       parent is the initial containing block, which is no element: the root's own. */
+    const GLAY_Box * parent = glay_box_parent(box);
+    while (parent && glay_box_anonymous(parent) && glay_box_parent(parent)) {
+      parent = glay_box_parent(parent);
+    }
+    if (parent && glay_box_parent(parent) && style_of(parent)) {
+      end_side = gmark_css_computed_flow(style_of(parent)).direction != l->flow.direction;
+    }
+  }
+  at.inline_offset = end_side ? l->inline_size : glay_unit_sub(glay_unit_zero(), size.inline_size, &l->clamped);
+  if (l->baselines.has_first) {
+    at.block_offset = glay_unit_sub(l->baselines.first, mb.has_first ? mb.first : glay_unit_zero(), &l->clamped);
+  }
+  else {
+    at.block_offset = glay_unit_add(l->border.block_start, l->padding.block_start, &l->clamped);
+  }
+  return glay_fragment_builder_add_child(l->builder, (GLAY_Fragment *)glay__mutable(mf), at, error);
 }
 
 /* Lay the inline formatting context out, its atomic inlines laid out: its lines are its content. A line box stops margins
@@ -730,7 +804,8 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
   return GLAY_OK;
 }
 
-static GLAY_Result finish(GLAY_ModeStep * step, BlockLocal * l, GLAY_LayoutResult ** out, GLAY_Error * error) {
+static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_LayoutResult ** out,
+    GLAY_Error * error) {
   const GLAY_ConstraintSpace * space = glay_step_space(step);
   GLAY_LayoutOutputs outputs;
   GLAY_Dependencies deps;
@@ -740,6 +815,9 @@ static GLAY_Result finish(GLAY_ModeStep * step, BlockLocal * l, GLAY_LayoutResul
   bool end_adjoins;
   GLAY_Result r;
   memset(&outputs, 0, sizeof outputs);
+  if (l->marker_res && (r = place_marker(data, step, l, error)) != GLAY_OK) {
+    return r;
+  }
   /* §8.3.1: "top and bottom margins of a box that does not establish a new block formatting context and
      that has zero computed 'min-height', zero or 'auto' computed 'height', and no in-flow children" adjoin;
      children whose own margins collapse through count as none. */
@@ -1150,16 +1228,38 @@ GLAY_Result glay__block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_
     if ((r = begin(data, step, l, false, error)) != GLAY_OK) {
       return r;
     }
-    if (data->inl && glay__inline_owner(data->inl, glay_step_box(step))) {
-      /* An inline formatting context (CSS 2 §9.4.2): its atomic inlines laid out, then its lines, in one go. */
-      l->ifc = true;
-      l->child = NULL;
-      if ((r = atoms_find(data, step, l, error)) != GLAY_OK) {
-        return r;
-      }
+    if ((l->marker = outside_marker(data, glay_step_box(step))) != NULL) {
+      marker_ask(step, l);
+      return GLAY_OK;
     }
-    else {
-      l->child = in_flow(glay_box_first_child(glay_step_box(step)));
+    if ((r = content_start(data, step, l, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  else if (*state == 8) {
+    /* The outside marker's sizes: it is laid out at its max-content size. */
+    const GLAY_MeasureResult * res = glay_step_child_measure(step);
+    if (!res) {
+      return fail(error, GLAY_ERR_INTERNAL, "A list marker answered a measure with no sizes", NULL);
+    }
+    absorb(l, glay_measure_result_deps(res));
+    l->clamped = l->clamped || glay_measure_result_clamped(res);
+    glay__child_space(&l->flow, l->content_inline, &l->child_percent_block, &l->content_block,
+        glay_measure_result_max_content(res), glay_step_space(step)->environment, &l->child_space);
+    *state = 9;
+    glay_step_layout(step, l->marker, &l->child_space);
+    return GLAY_OK;
+  }
+  else if (*state == 9) {
+    /* The outside marker laid out: held until the list item's first baseline is known; then its content. */
+    const GLAY_LayoutResult * res = glay_step_child_layout(step);
+    if (!res) {
+      return fail(error, GLAY_ERR_INTERNAL, "A list marker answered with no layout", NULL);
+    }
+    absorb(l, glay_layout_result_deps(res));
+    l->marker_res = glay_layout_result_ref((GLAY_LayoutResult *)glay__mutable(res));
+    if ((r = content_start(data, step, l, error)) != GLAY_OK) {
+      return r;
     }
   }
   else if (*state == 4) {
@@ -1216,7 +1316,7 @@ GLAY_Result glay__block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_
   }
   {
     GLAY_LayoutResult * out = NULL;
-    r = finish(step, l, &out, error);
+    r = finish(data, step, l, &out, error);
     block_free(a, l);
     *local = NULL;
     if (r != GLAY_OK) {

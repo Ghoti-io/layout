@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>marker-inside-preserved</title>
+<meta name="spec" content="css-lists-3 3.5; css-text-3 4.1">
+<meta name="assert" content="Inside markers in list items whose white space is preserved: the marker's text and the item's own white space each take their room.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+ol, ul { margin: 0; }
+ol{padding-left:100px;list-style-position:inside} li{white-space:pre}
+</style>
+<ol id=o><li id=l1><span id=s1>XX</span><li id=l2> <span id=s2>XX</span><li id=l3></li></ol>

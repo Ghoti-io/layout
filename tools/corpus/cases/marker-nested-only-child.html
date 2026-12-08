@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>marker-nested-only-child</title>
+<meta name="spec" content="css-lists-3 3.5">
+<meta name="assert" content="A list item whose only content is a nested list: the outer marker is beside the first line of the inner item.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+ol, ul { margin: 0; }
+ol{padding-left:100px}
+</style>
+<ol id=o><li id=l1><ol id=o2><li id=l2><span id=s2>XX</span></ol></ol>

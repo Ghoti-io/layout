@@ -244,6 +244,14 @@ TEST(MarkupTree, StylesAreMarkupsComputedStyles) {
     EXPECT_EQ(s != nullptr, k != GLAY_PSEUDO_BACKDROP) << k;
     gmark_css_computed_free(s);
   }
+  // The nested ones are valid kinds that markup's style cache does not serve (it takes one pseudo-element): no style,
+  // and layout refuses the marker of a list item ::before or ::after by name.
+  for (int k : {GLAY_PSEUDO_BEFORE_MARKER, GLAY_PSEUDO_AFTER_MARKER}) {
+    GMARK_CSS_Computed_Style * s = nullptr;
+    uint64_t v = 0;
+    EXPECT_EQ(t->style(t->user, p.el("#a"), static_cast<GLAY_Pseudo>(k), &s, &v, nullptr), GLAY_OK) << k;
+    EXPECT_EQ(s, nullptr) << k;
+  }
 }
 
 TEST(MarkupTree, AStyleVersionMovesExactlyWithItsValue) {
@@ -285,7 +293,7 @@ TEST(MarkupTree, AStyleIsAskedOfARenderedElement) {
   EXPECT_EQ(t->style(t->user, text, GLAY_PSEUDO_NONE, &s, &v, &e), GLAY_ERR_INVALID);
   EXPECT_STREQ(e.field, "node");
   e = GLAY_Error{};
-  EXPECT_EQ(t->style(t->user, p.el("#a"), static_cast<GLAY_Pseudo>(GLAY_PSEUDO_FIRST_LINE + 1), &s, &v, &e), GLAY_ERR_INVALID);
+  EXPECT_EQ(t->style(t->user, p.el("#a"), static_cast<GLAY_Pseudo>(GLAY_PSEUDO_AFTER_MARKER + 1), &s, &v, &e), GLAY_ERR_INVALID);
   EXPECT_STREQ(e.field, "pseudo");
   EXPECT_EQ(t->style(t->user, p.el("#a"), static_cast<GLAY_Pseudo>(-1), &s, &v, &e), GLAY_ERR_INVALID);
   EXPECT_EQ(t->style(t->user, p.el("#a"), GLAY_PSEUDO_NONE, nullptr, &v, nullptr), GLAY_ERR_INVALID);
@@ -517,6 +525,8 @@ const char * pseudo_name(GLAY_Pseudo p) {
   case GLAY_PSEUDO_MARKER: return "::marker";
   case GLAY_PSEUDO_FIRST_LETTER: return "::first-letter";
   case GLAY_PSEUDO_FIRST_LINE: return "::first-line";
+  case GLAY_PSEUDO_BEFORE_MARKER: return "::before::marker";
+  case GLAY_PSEUDO_AFTER_MARKER: return "::after::marker";
   default: return "::other";
   }
 }

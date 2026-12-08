@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>marker-right-to-left</title>
+<meta name="spec" content="css-lists-3 3.5; css-writing-modes-4 2.1">
+<meta name="assert" content="In a right-to-left list the outside marker is on the right, and the content starts at the item's right content edge.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+ol, ul { margin: 0; }
+ol{padding-right:100px;padding-left:0}
+</style>
+<ol id=o dir=rtl><li id=l1><span id=s1>XX</span></ol>

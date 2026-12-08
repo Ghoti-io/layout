@@ -601,7 +601,7 @@ TEST(BoxTree, RefusesWhatTheRulesForbidAndHoldsItsLimit) {
     EXPECT_EQ(glay_box_tree_append(t, nullptr, &nomode, &b, &e), GLAY_ERR_INVALID);
     EXPECT_STREQ(e.field, "mode");
     GLAY_BoxInit badpseudo = ok;
-    badpseudo.pseudo = (GLAY_Pseudo)(GLAY_PSEUDO_FIRST_LINE + 1);
+    badpseudo.pseudo = (GLAY_Pseudo)(GLAY_PSEUDO_AFTER_MARKER + 1);
     EXPECT_EQ(glay_box_tree_append(t, nullptr, &badpseudo, &b, &e), GLAY_ERR_INVALID);
     EXPECT_STREQ(e.field, "pseudo");
     GLAY_BoxInit anon_with_node = ok;

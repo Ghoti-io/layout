@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>marker-empty-item</title>
+<meta name="spec" content="css-lists-3 3.5; css2 §9.4.2">
+<meta name="assert" content="An empty list item with an outside marker is one line tall: the marker makes its first line box.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+ol, ul { margin: 0; }
+ol{padding-left:100px}
+</style>
+<ol id=o><li id=l1></li><li id=l2><span id=s2>XX</span></ol>

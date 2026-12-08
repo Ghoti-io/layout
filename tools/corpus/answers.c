@@ -36,8 +36,10 @@
  * partial layout is never offered as an answer.
  *
  * Each case is parsed by Markup's HTML parser and styled with the HTML Standard's user-agent sheet (its quirks
- * sheet as well for a document in quirks mode), its presentational hints (which give `body` its 8px margins), and
- * the case's own <style> elements, as a browser styles a page. A <link> stylesheet is not
+ * sheet as well for a document in quirks mode), the CSS modules' own user-agent rules (the ::marker rules of CSS
+ * Lists 3, which both browsers have: `unicode-bidi: isolate`, `font-variant-numeric: tabular-nums`, `white-space:
+ * pre`, `text-transform: none`), its presentational hints (which give `body` its 8px margins), and the case's own
+ * <style> elements, as a browser styles a page. A <link> stylesheet is not
  * fetched: the corpus links only the pinned Ahem's @font-face sheet, which sets no layout property. Its one font is
  * given to the context as the family `Ahem`; a query naming no family that is Ahem has no face, so text set in any
  * other family is refused (`font-family: no face matches`) rather than set in a font the browsers did not use.
@@ -328,6 +330,7 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
   config.tree_version_user = markup; /* no element_state: every element is rendered */
   if (gmark_cssom_document_new(&config, &doc) != GMARK_CSS_OK ||
       gmark_cssom_document_register_html_ua_sheet(doc, GMARK_CSS_HTML_UA_STANDARD, NULL, NULL) != GMARK_CSS_OK ||
+      gmark_cssom_document_register_html_ua_sheet(doc, GMARK_CSS_HTML_UA_CSS_MODULES, NULL, NULL) != GMARK_CSS_OK ||
       (mode == GMARK_TREE_MODE_QUIRKS &&
           gmark_cssom_document_register_html_ua_sheet(doc, GMARK_CSS_HTML_UA_QUIRKS, NULL, NULL) != GMARK_CSS_OK) ||
       gmark_cssom_document_register_html_presentational_hints(doc, NULL, NULL) != GMARK_CSS_OK) {

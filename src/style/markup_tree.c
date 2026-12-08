@@ -202,6 +202,8 @@ static const char * pseudo_selector(GLAY_Pseudo pseudo, size_t * length) {
   case GLAY_PSEUDO_BACKDROP: s = "::backdrop"; break;
   case GLAY_PSEUDO_FIRST_LETTER: s = "::first-letter"; break;
   case GLAY_PSEUDO_FIRST_LINE: s = "::first-line"; break;
+  case GLAY_PSEUDO_BEFORE_MARKER: s = "::before::marker"; break;
+  case GLAY_PSEUDO_AFTER_MARKER: s = "::after::marker"; break;
   }
   *length = s ? strlen(s) : 0;
   return s;
@@ -213,7 +215,7 @@ static GLAY_Result cb_style(void * user, GLAY_Node element, GLAY_Pseudo pseudo, 
   if (!out || !version) {
     return fail(error, GLAY_ERR_INVALID, "A style read needs an output and a version", NULL);
   }
-  if ((int)pseudo < (int)GLAY_PSEUDO_NONE || (int)pseudo > (int)GLAY_PSEUDO_FIRST_LINE) {
+  if ((int)pseudo < (int)GLAY_PSEUDO_NONE || (int)pseudo > (int)GLAY_PSEUDO_AFTER_MARKER) {
     return fail(error, GLAY_ERR_INVALID, "A pseudo-element kind is outside the enumeration", "pseudo");
   }
   const GMARK_Tree_Node * n = (const GMARK_Tree_Node *)element;

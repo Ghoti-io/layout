@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>marker-wrapping-item</title>
+<meta name="spec" content="css-lists-3 3.5; css-text-3 5">
+<meta name="assert" content="An outside marker does not take room on its item's first line: the item's text wraps in its own width.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+ol, ul { margin: 0; }
+ol{padding-left:100px} li{width:40px}
+</style>
+<ol id=o><li id=l1><span id=s1>XX XX</span></ol>

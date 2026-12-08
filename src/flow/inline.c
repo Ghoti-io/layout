@@ -174,6 +174,7 @@ GLAY_Result glay__inline_env_init(GLAY_InlineEnv * env, const GMARK_CSS_Registry
       {offsetof(GLAY_InlineProps, unicode_bidi), "unicode-bidi"},
       {offsetof(GLAY_InlineProps, dominant_baseline), "dominant-baseline"},
       {offsetof(GLAY_InlineProps, baseline_source), "baseline-source"},
+      {offsetof(GLAY_InlineProps, font_variant_numeric), "font-variant-numeric"},
   };
   memset(env, 0, sizeof *env);
   env->a = a;
@@ -310,16 +311,27 @@ bool glay__inline_text(const GLAY_InlineEnv * env, const GLAY_Box * box) {
   return glay_box_mode(box) == &env->text_mode;
 }
 
+bool glay__inline_outside_marker(const GLAY_InlineEnv * env, const GLAY_Box * box) {
+  return glay__pseudo_marker(glay_box_pseudo(box)) && !glay__inline_level(env, box);
+}
+
 bool glay__inline_owner(const GLAY_InlineEnv * env, const GLAY_Box * box) {
   const GLAY_Box * k = glay_box_first_child(box);
   size_t n = 0;
-  while (k && glay_box_pseudo(k) == GLAY_PSEUDO_MARKER) {
+  bool marker = false;
+  while (k && glay__inline_outside_marker(env, k)) {
+    marker = true;
     k = glay_box_next_sibling(k);
   }
   if (k) {
     return glay__inline_level(env, k);
   }
-  return glay_box_pseudo(box) != GLAY_PSEUDO_NONE && glay_box_text(box, &n) && n > 0;
+  if (glay_box_pseudo(box) != GLAY_PSEUDO_NONE && glay_box_text(box, &n) && n > 0) {
+    return true;
+  }
+  /* A list item with nothing in it but its outside marker: the marker makes its one line box (CSS Lists 3, 3.5: "may
+     cause the creation of a new line box"; both pinned browsers make one, the corpus's marker-empty-item). */
+  return marker;
 }
 
 /* The family list, weight, width and slant of `style` as a query (CSS Fonts 4, 5.1), and its serialization as a key.
@@ -1050,6 +1062,21 @@ GLAY_Result glay__inline_check_nested(GLAY_InlineEnv * env, const GMARK_CSS_Comp
   return GLAY_OK;
 }
 
+GLAY_Result glay__inline_check_marker(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container,
+    const GMARK_CSS_Computed_Style * parent, const GMARK_CSS_Computed_Style * style, GLAY_InlineRefuseFn refuse, void * user,
+    GLAY_Error * error) {
+  GLAY_Result r;
+  /* A marker's content is one span, its text, so an isolate around it is the isolate around that span, which
+     layout-inline opens (CSS Lists 3, 3.1: the UA sheet's `unicode-bidi: isolate`). An embedding or override would be
+     too, but reorders what the marker's direction does not, and no sheet sets one: refused as an inline box's is. */
+  const GMARK_CSS_Value * ub = get(style, env->p.unicode_bidi);
+  if (!glay__is_keyword(ub, "normal") && !glay__is_keyword(ub, "isolate") &&
+      (r = refuse(user, "unicode-bidi", "3", error)) != GLAY_OK) {
+    return r;
+  }
+  return glay__inline_check_nested(env, container, parent, style, false, refuse, user, error);
+}
+
 GLAY_Result glay__inline_check_atomic(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container,
     const GMARK_CSS_Computed_Style * parent, const GMARK_CSS_Computed_Style * shifted_box, const GMARK_CSS_Computed_Style * style,
     GLAY_InlineRefuseFn refuse, void * user, GLAY_Error * error) {
@@ -1141,6 +1168,7 @@ typedef struct Holder {
   size_t text_length;
   GLAYINLINE_TextSpan * spans;
   GLAYINLINE_InlineObject * objects;
+  GFNT_ShapeFeature * features; /* the spans' `font-variant-numeric` features, NUMERIC_MAX for each span; NULL: none */
   GLAYINLINE_TextStyle strut;
 } Holder;
 
@@ -1156,6 +1184,7 @@ static void holder_release(void * p) {
   h->a->free_fn(h->a->ctx, h->text);
   h->a->free_fn(h->a->ctx, h->spans);
   h->a->free_fn(h->a->ctx, h->objects);
+  h->a->free_fn(h->a->ctx, h->features);
   h->a->free_fn(h->a->ctx, h);
 }
 
@@ -1193,6 +1222,7 @@ typedef struct Elem {
   size_t parent; /* SIZE_MAX: the root inline box */
   size_t first, last; /* its spans */
   bool object;        /* empty: its one span is an object as long as its edges */
+  bool tail;          /* a pseudo-element's inline box: its text follows its children (its ::marker) */
   bool cloned;        /* box-decoration-break: clone */
   bool start_on, end_on; /* its start and end edges are drawn (not the inner side of a split under slice) */
   double ms, me;      /* inline-start and inline-end margins, px */
@@ -1211,6 +1241,7 @@ typedef struct SpanInfo {
   size_t owner;      /* the innermost inline box, SIZE_MAX the root */
   const GMARK_CSS_Computed_Style * style;
   size_t atom;       /* the atomic inline it holds, SIZE_MAX none */
+  const GLAY_Box * marker; /* the outside ::marker whose line box contribution it is, NULL none */
   bool own_shift;    /* an atomic inline set off the baseline of the box it is in */
 } SpanInfo;
 
@@ -1278,6 +1309,7 @@ static GLAY_Result add_span(Build * b, const char * text, size_t length, const G
   b->info[b->count].owner = owner;
   b->info[b->count].style = style;
   b->info[b->count].atom = SIZE_MAX;
+  b->info[b->count].marker = NULL;
   b->info[b->count].own_shift = false;
   b->length += length;
   b->count++;
@@ -1349,6 +1381,16 @@ static GLAY_Result enter(Build * b, const GLAY_Box * box, size_t parent, GLAY_Er
 
 static GLAY_Result leave(Build * b, size_t i, GLAY_Error * error) {
   Elem * e = &b->elems[i];
+  if (e->tail) {
+    /* An inline ::before or ::after: its content is its text, after its ::marker when it is a list item. */
+    size_t n = 0;
+    const char * t = glay_box_text(e->box, &n);
+    GLAY_Result r = t && n ? add_span(b, t, n, e->style, i, error) : GLAY_OK;
+    if (r != GLAY_OK) {
+      return r;
+    }
+    e = &b->elems[i];
+  }
   if (b->count == e->first) {
     /* Empty: an object as long as its edges, which takes no part in line breaking (it goes where the text around it
        would break), so the box is on the line its place in the text is (CSS 2 §10.8: an empty inline box still has
@@ -1363,22 +1405,44 @@ static GLAY_Result leave(Build * b, size_t i, GLAY_Error * error) {
   return GLAY_OK;
 }
 
+/* The outside ::marker whose list item's first line box is this inline formatting context's first: the list item's own
+   (its marker is its first child), or its first in-flow child's when that is the anonymous block box holding the inline
+   content it starts with. A first line inside a block-level descendant is that descendant's, which the marker is
+   aligned with but does not join (design.md §12, list markers). NULL: none. */
+static const GLAY_Box * hosted_marker(const GLAY_InlineEnv * env, const GLAY_Box * owner) {
+  const GLAY_Box * k = glay_box_first_child(owner);
+  const GLAY_Box * parent = glay_box_parent(owner);
+  if (k && glay__inline_outside_marker(env, k)) {
+    return k;
+  }
+  if (glay_box_anonymous(owner) && parent && (k = glay_box_first_child(parent)) != NULL && glay__inline_outside_marker(env, k) &&
+      glay_box_next_sibling(k) == owner) {
+    return k;
+  }
+  return NULL;
+}
+
 /* Every inline-level box under `owner`, in tree order, as spans. */
 static GLAY_Result collect(Build * b, const GLAY_Box * owner, GLAY_Error * error) {
   GLAY_InlineEnv * env = b->env;
   const GLAY_Box * k = glay_box_first_child(owner);
+  const GLAY_Box * m = hosted_marker(env, owner);
   size_t cur = SIZE_MAX;
   size_t n = 0;
   const char * t;
   GLAY_Result r;
-  if (!k && (t = glay_box_text(owner, &n)) != NULL && n) {
-    /* A pseudo-element's block box whose content is its text. */
-    return add_span(b, t, n, (const GMARK_CSS_Computed_Style *)glay_box_style(owner), SIZE_MAX, error);
+  if (m && (t = glay_box_text(m, &n)) != NULL && n) {
+    /* The outside marker's part in the first line box: an object of no advance, as tall as the marker's own line (CSS
+       Lists 3, 3.5: its size "may affect ... the height of its first line box"), at the paragraph's start. */
+    if ((r = add_span(b, "\xEF\xBF\xBC", 3, b->root_style, SIZE_MAX, error)) != GLAY_OK) {
+      return r;
+    }
+    b->info[b->count - 1].marker = m;
   }
   while (k) {
     bool descend = false;
-    if (glay_box_pseudo(k) == GLAY_PSEUDO_MARKER) {
-      /* A ::marker is placed by 3.3c; box generation refused it. */
+    if (glay__inline_outside_marker(env, k)) {
+      /* Placed by its list item, outside it (block.c); its line box contribution is the object above. */
     }
     else if (glay__inline_text(env, k)) {
       t = glay_box_text(k, &n);
@@ -1403,11 +1467,10 @@ static GLAY_Result collect(Build * b, const GLAY_Box * owner, GLAY_Error * error
       }
       cur = b->ecount - 1;
       if (glay_box_pseudo(k) != GLAY_PSEUDO_NONE) {
-        /* An inline ::before or ::after: its content is its text. */
-        t = glay_box_text(k, &n);
-        if (t && n && (r = add_span(b, t, n, b->elems[cur].style, cur, error)) != GLAY_OK) {
-          return r;
-        }
+        /* An inline ::before, ::after or ::marker: its content is its text, which leave() adds after its children (an
+           inline list item ::before's ::marker). */
+        b->elems[cur].tail = true;
+        descend = glay_box_first_child(k) != NULL;
       }
       else if (glay_box_first_child(k)) {
         descend = true;
@@ -1441,10 +1504,63 @@ static GLAY_Result collect(Build * b, const GLAY_Box * owner, GLAY_Error * error
       k = glay_box_next_sibling(k);
     }
   }
+  if (glay_box_pseudo(owner) != GLAY_PSEUDO_NONE && (t = glay_box_text(owner, &n)) != NULL && n) {
+    /* A pseudo-element's block box whose content is its text (after its ::marker, when it is a list item). */
+    return add_span(b, t, n, (const GMARK_CSS_Computed_Style *)glay_box_style(owner), SIZE_MAX, error);
+  }
   return GLAY_OK;
 }
 
-/* How text in `style` is set, without what depends on its place in the paragraph (edges, shift). */
+/* `font-variant-numeric` (CSS Fonts 4, 6.7): each value its OpenType feature, on for the whole span. At most one of each
+   of the figure, spacing and fraction pairs, and ordinal and slashed-zero, so five. */
+enum { NUMERIC_MAX = 5 };
+
+static const struct {
+  const char * word;
+  GFNT_Tag tag;
+} numeric_values[] = {
+    {"lining-nums", GFNT_TAG('l', 'n', 'u', 'm')},
+    {"oldstyle-nums", GFNT_TAG('o', 'n', 'u', 'm')},
+    {"proportional-nums", GFNT_TAG('p', 'n', 'u', 'm')},
+    {"tabular-nums", GFNT_TAG('t', 'n', 'u', 'm')},
+    {"diagonal-fractions", GFNT_TAG('f', 'r', 'a', 'c')},
+    {"stacked-fractions", GFNT_TAG('a', 'f', 'r', 'c')},
+    {"ordinal", GFNT_TAG('o', 'r', 'd', 'n')},
+    {"slashed-zero", GFNT_TAG('z', 'e', 'r', 'o')},
+};
+
+/* The values of `font-variant-numeric` in `s`, one bit each by numeric_values[]; 0 for `normal`. */
+static unsigned read_numeric(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s) {
+  const GMARK_CSS_Value * v = get(s, env->p.font_variant_numeric);
+  unsigned mask = 0;
+  size_t n = v ? (v->kind == GMARK_CSS_VAL_LIST ? v->child_count : 1) : 0;
+  for (size_t i = 0; i < n; i++) {
+    const GMARK_CSS_Value * k = v->kind == GMARK_CSS_VAL_LIST ? &v->children[i] : v;
+    for (size_t j = 0; j < sizeof numeric_values / sizeof numeric_values[0]; j++) {
+      if (glay__is_keyword(k, numeric_values[j].word)) {
+        mask |= 1u << j;
+      }
+    }
+  }
+  return mask;
+}
+
+/* The features of `mask` in `out` (NUMERIC_MAX long), and how many. */
+static size_t numeric_features(unsigned mask, GFNT_ShapeFeature * out) {
+  size_t n = 0;
+  for (size_t j = 0; j < sizeof numeric_values / sizeof numeric_values[0] && n < NUMERIC_MAX; j++) {
+    if (mask & (1u << j)) {
+      out[n].tag = numeric_values[j].tag;
+      out[n].value = 1;
+      out[n].start = 0;
+      out[n].end = GFNT_SHAPE_END;
+      n++;
+    }
+  }
+  return n;
+}
+
+/* How text in `style` is set, without what depends on its place in the paragraph (edges, shift, features). */
 static GLAY_Result text_style(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, GLAYINLINE_TextStyle * out,
     bool * clamped, GLAY_Error * error) {
   const GLAY_FontEntry * f = NULL;
@@ -1928,6 +2044,61 @@ static GLAY_Result atom_object(Build * b, size_t span, GLAYINLINE_TextStyle * ts
   return GLAY_OK;
 }
 
+/* The object an outside ::marker is in its list item's first line box (collect()): no advance, no part in line breaking,
+   and the extent of the marker's own line box, which is its text's in its own style: its first face's ascent and
+   descent with the half-leading of its used line height on each side (CSS 2 §10.8.1), on the baseline. A line height
+   below the content area makes the extent start or end on the wrong side of the baseline (a negative descent):
+   layout-inline takes the object at an edge, shifted back to where it is, as atom_object() does. */
+static GLAY_Result marker_object(Build * b, size_t span, GLAYINLINE_TextStyle * ts, GLAYINLINE_InlineObject * ob,
+    GLAY_Error * error) {
+  const GMARK_CSS_Computed_Style * s = (const GMARK_CSS_Computed_Style *)glay_box_style(b->info[span].marker);
+  const GLAY_FontEntry * f = NULL;
+  double size = 0, lh, asc, desc, half, ascent, descent;
+  GLAY_Result r;
+  if ((r = fonts_for(b->env, s, &f, error)) != GLAY_OK) {
+    return r;
+  }
+  if (!f) {
+    return fail(error, GLAY_ERR_INTERNAL, "A list marker whose font matches no face was generated", "font-family");
+  }
+  read_size(b->env, s, &size, b->clamped);
+  lh = used_line_height(b->env, s, f, size, b->clamped);
+  asc = f->ascent * size;
+  desc = f->descent * size;
+  half = (lh - (asc + desc)) / 2;
+  ascent = asc + half;
+  descent = desc + half;
+  ts->line_height.kind = GLAYINLINE_LINE_HEIGHT_NORMAL;
+  ts->line_height.value = 0;
+  ts->letter_spacing = 0;
+  ts->word_spacing = 0;
+  memset(ob, 0, sizeof *ob);
+  ob->advance = 0;
+  ob->break_before = false;
+  ob->break_after = false;
+  ob->break_transparent = true;
+  ob->alignment = GLAYINLINE_ALIGNMENT_BASELINE;
+  ob->baseline_shift = GLAYINLINE_BASELINE_SHIFT_NONE;
+  ob->baseline_shift_value = 0;
+  if (ascent < 0 || descent < 0) {
+    double extra = ascent < 0 ? ascent : -descent;
+    if (ascent < 0) {
+      descent += ascent;
+      ascent = 0;
+    }
+    else {
+      ascent += descent;
+      descent = 0;
+    }
+    ob->baseline_shift = GLAYINLINE_BASELINE_SHIFT_LENGTH;
+    ob->baseline_shift_value = extra;
+  }
+  ob->ascent = ascent > 0 ? ascent : 0;
+  ob->descent = descent > 0 ? descent : 0;
+  ts->inline_object = ob;
+  return GLAY_OK;
+}
+
 /* Add the fragment of the atomic inline whose object run `run` is to `line_builder`, where layout-inline put it. */
 static GLAY_Result atom_on_line(Build * b, const GLAYINLINE_TextSpan * spans, const GLAYINLINE_Line * l,
     const GLAYINLINE_LineRun * run, double content_px, GLAY_FragmentBuilder * line_builder, GLAY_Error * error) {
@@ -2009,6 +2180,9 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
   for (size_t i = 0; i < p->b.ecount; i++) {
     objects += p->b.elems[i].object;
   }
+  for (size_t i = 0; i < p->b.count; i++) {
+    objects += p->b.info[i].marker != NULL;
+  }
   objects += atom_count;
   h->spans = (GLAYINLINE_TextSpan *)a->calloc_fn(a->ctx, p->b.count ? p->b.count : 1, sizeof *h->spans);
   h->objects = (GLAYINLINE_InlineObject *)a->calloc_fn(a->ctx, objects ? objects : 1, sizeof *h->objects);
@@ -2023,6 +2197,7 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
   {
     const GMARK_CSS_Computed_Style * memo = NULL;
     GLAYINLINE_TextStyle base;
+    unsigned numeric = 0;
     size_t o = 0;
     memset(&base, 0, sizeof base);
     for (size_t i = 0; i < p->b.count; i++) {
@@ -2033,15 +2208,38 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
           goto done;
         }
         memo = p->b.info[i].style;
+        numeric = read_numeric(env, memo);
       }
       h->spans[i].length = p->b.info[i].end - p->b.info[i].start;
       *ts = base;
+      if (numeric) {
+        if (!h->features &&
+            !(h->features = (GFNT_ShapeFeature *)a->calloc_fn(a->ctx, p->b.count * NUMERIC_MAX, sizeof *h->features))) {
+          r = fail(error, GLAY_ERR_OOM, "Out of memory building a paragraph", NULL);
+          goto done;
+        }
+        ts->features = &h->features[i * NUMERIC_MAX];
+        ts->feature_count = numeric_features(numeric, &h->features[i * NUMERIC_MAX]);
+      }
+      if (owner != SIZE_MAX && glay__pseudo_marker(glay_box_pseudo(p->b.elems[owner].box)) &&
+          glay__is_keyword(get(p->b.elems[owner].style, env->p.unicode_bidi), "isolate")) {
+        /* An inside marker's isolate (glay__inline_check_marker()): around its one span, in its own direction. */
+        ts->unicode_bidi = GLAYINLINE_UNICODE_BIDI_ISOLATE;
+        ts->direction = gmark_css_computed_flow(p->b.elems[owner].style).direction == GMARK_CSS_DIRECTION_RTL
+                            ? GLAYINLINE_SPAN_DIRECTION_RTL
+                            : GLAYINLINE_SPAN_DIRECTION_LTR;
+      }
       if (owner != SIZE_MAX && p->b.elems[owner].shift_owner != SIZE_MAX) {
         shift_to(&p->b, &p->b.elems[p->b.elems[owner].shift_owner], &ts->alignment, &ts->baseline_shift,
             &ts->baseline_shift_value, clamped);
       }
       if (p->b.info[i].atom != SIZE_MAX) {
         if ((r = atom_object(&p->b, i, ts, &h->objects[o++], error)) != GLAY_OK) {
+          goto done;
+        }
+      }
+      else if (p->b.info[i].marker) {
+        if ((r = marker_object(&p->b, i, ts, &h->objects[o++], error)) != GLAY_OK) {
           goto done;
         }
       }

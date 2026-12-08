@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>marker-centered</title>
+<meta name="spec" content="css-lists-3 3.5; css-text-3 7.1">
+<meta name="assert" content="text-align: center moves the list item's content and not the outside marker, which is outside the line's alignment.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+ol, ul { margin: 0; }
+ol{padding-left:100px} li{width:200px;text-align:center}
+</style>
+<ol id=o><li id=l1><span id=s1>XX</span></ol>

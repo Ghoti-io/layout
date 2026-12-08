@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>marker-first-child-block</title>
+<meta name="spec" content="css-lists-3 3.5; css2 §8.3.1">
+<meta name="assert" content="A list item whose content starts with a block: the marker is beside that block's first line, and the block's margin is not collapsed away by the marker.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+ol, ul { margin: 0; }
+ol{padding-left:100px} div{margin-top:7px}
+</style>
+<ol id=o><li id=l1><div id=d1><span id=s1>XX</span></div></li><li id=l2><span id=s2>XX</span></ol>

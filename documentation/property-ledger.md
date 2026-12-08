@@ -11,7 +11,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 161 |
 | none | 153 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 81 |
+| implemented | 83 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 249 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -411,7 +411,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `font-variant-east-asian` | css-fonts | inline | 3 | - | refused |  |  |
 | `font-variant-emoji` | css-fonts | inline | 3 | - | refused |  |  |
 | `font-variant-ligatures` | css-fonts | inline | 3 | - | refused |  |  |
-| `font-variant-numeric` | css-fonts | inline | 3 | - | refused |  |  |
+| `font-variant-numeric` | css-fonts | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `font-variant-position` | css-fonts | inline | 3 | - | refused |  |  |
 | `font-variation-settings` | css-fonts | inline | 3 | - | refused |  |  |
 | `font-weight` | css-fonts | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
@@ -506,7 +506,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `marker` | SVG | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `marker-end` | SVG | none | - | - |  |  | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |
 | `marker-mid` | SVG | none | - | - |  |  | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |
-| `marker-side` | css-lists | layout | 3 | - | refused |  | list markers and counters |
+| `marker-side` | css-lists | layout | 3 | - | implemented (not-a-length, not-a-length) |  | list markers and counters |
 | `marker-start` | SVG | none | - | - |  |  | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |
 | `mask` | css-masking | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `mask-border` | css-masking | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |

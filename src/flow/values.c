@@ -74,6 +74,7 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
       {"list-style-type", &p->list_style_type},
       {"list-style-image", &p->list_style_image},
       {"list-style-position", &p->list_style_position},
+      {"marker-side", &p->marker_side},
       {"width", &p->width},
       {"height", &p->height},
       {"min-width", &p->min_width},
@@ -227,10 +228,6 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
     const char * feature;
     const char * step;
   } later[] = {
-      /* A run-in box is inline-level, and a run-in sequence goes into the first inline formatting context of the block
-         that follows it, or into an anonymous block with the inline content after it (CSS Display 3, 2.5): inline
-         layout's. */
-      {"run-in", "display: run-in", "3.3c"},
       {"ruby", "display: ruby", "3.3"},
       {"ruby-base", "display: ruby-base", "3.3"},
       {"ruby-text", "display: ruby-text", "3.3"},
@@ -264,6 +261,7 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
   out->feature = NULL;
   out->step = NULL;
   out->list_item = false;
+  out->run_in = false;
   if (glay__is_keyword(v, "none")) {
     out->kind = GLAY_DISPLAY_NONE;
     return GLAY_OK;
@@ -290,6 +288,13 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
     out->kind = GLAY_DISPLAY_INLINE_BLOCK;
     return GLAY_OK;
   }
+  if (glay__is_keyword(v, "run-in")) {
+    /* `run-in flow`, which markup keeps as the one keyword: an inline box, which box generation moves into the block
+       box after it when there is one (CSS Display 3, 2.5). */
+    out->kind = GLAY_DISPLAY_INLINE;
+    out->run_in = true;
+    return GLAY_OK;
+  }
   if (glay__is_keyword(v, "list-item")) {
     /* `block flow list-item`, which markup keeps as the one keyword. */
     out->kind = GLAY_DISPLAY_BLOCK;
@@ -308,6 +313,35 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
     out->kind = GLAY_DISPLAY_FLOW_ROOT;
     out->list_item = true;
     return GLAY_OK;
+  }
+  if (v->kind == GMARK_CSS_VAL_LIST && v->child_count >= 2 && v->child_count <= 3 &&
+      (glay__is_keyword(&v->children[0], "inline") || glay__is_keyword(&v->children[0], "run-in"))) {
+    /* An inline-level outer display with a flow inside, and perhaps `list-item`: `inline flow list-item` (an inline box
+       that is a list item, whose marker is inside, CSS Lists 3, 3.5), `inline flow-root list-item`, `run-in flow-root`,
+       `run-in flow list-item` and `run-in flow-root list-item`. `flow` may be left out beside `list-item`. */
+    bool root = false, item = false, other = false, inner = false;
+    for (size_t i = 1; i < v->child_count; i++) {
+      const GMARK_CSS_Value * c = &v->children[i];
+      if (glay__is_keyword(c, "flow") && !inner) {
+        inner = true;
+      }
+      else if (glay__is_keyword(c, "flow-root") && !inner) {
+        inner = true;
+        root = true;
+      }
+      else if (glay__is_keyword(c, "list-item") && !item) {
+        item = true;
+      }
+      else {
+        other = true;
+      }
+    }
+    if (!other) {
+      out->kind = root ? GLAY_DISPLAY_INLINE_BLOCK : GLAY_DISPLAY_INLINE;
+      out->list_item = item;
+      out->run_in = glay__is_keyword(&v->children[0], "run-in");
+      return GLAY_OK;
+    }
   }
   out->kind = GLAY_DISPLAY_REFUSED;
   for (size_t i = 0; i < sizeof later / sizeof later[0]; i++) {
@@ -330,9 +364,8 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
     for (size_t i = 0; i < v->child_count; i++) {
       const GMARK_CSS_Value * c = &v->children[i];
       if (glay__is_keyword(c, "inline") || glay__is_keyword(c, "ruby") || glay__is_keyword(c, "run-in")) {
-        /* An inline list item (`inline flow list-item`, `inline flow-root list-item`) has a marker, which 3.3c places;
-           run-in is 3.3c's; ruby is 3.3's. */
-        out->step = item || glay__is_keyword(c, "run-in") ? "3.3c" : "3.3";
+        /* What is left inline-level with a ruby inside (`inline ruby`, `block ruby`'s inline twin) is ruby, 3.3's. */
+        out->step = "3.3";
       }
     }
     for (size_t i = 0; i < v->child_count; i++) {

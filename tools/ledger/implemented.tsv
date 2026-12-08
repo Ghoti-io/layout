@@ -35,6 +35,7 @@ dominant-baseline	not-a-length	not-a-length
 font-family	not-a-length	not-a-length
 font-size	saturate	up
 font-style	not-a-length	not-a-length
+font-variant-numeric	not-a-length	not-a-length
 font-weight	not-a-length	not-a-length
 font-width	not-a-length	not-a-length
 height	saturate	zero
@@ -52,6 +53,7 @@ margin-inline-start	saturate	zero
 margin-left	saturate	zero
 margin-right	saturate	zero
 margin-top	saturate	zero
+marker-side	not-a-length	not-a-length
 max-block-size	saturate	zero
 max-height	saturate	zero
 max-inline-size	saturate	zero

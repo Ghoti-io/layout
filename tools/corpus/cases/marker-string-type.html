@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>marker-string-type</title>
+<meta name="spec" content="css-lists-3 3.4">
+<meta name="assert" content="A string list-style-type is the marker's text, with no suffix; outside, it takes no room in the item.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+ol, ul { margin: 0; }
+ol{padding-left:200px;list-style-type:'-->'} ul{padding-left:100px;list-style-type:'-- '}
+</style>
+<ol id=o><li id=l1><span id=s1>XX</span></ol><ul id=u><li id=l2><span id=s2>XX</span></ul>

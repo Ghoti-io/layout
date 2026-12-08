@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>marker-inside-block-child</title>
+<meta name="spec" content="css-lists-3 3.5; css2 §9.2.1.1">
+<meta name="assert" content="An inside marker before a block child, with white space preserved, is in an anonymous block above the block.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+ol, ul { margin: 0; }
+ol{padding-left:100px;list-style-position:inside} li{white-space:pre}
+</style>
+<ol id=o><li id=l1><div id=d1>XX</div></ol>

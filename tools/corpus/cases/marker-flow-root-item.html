@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>marker-flow-root-item</title>
+<meta name="spec" content="css-display-3 2.1; css-lists-3 3.5">
+<meta name="assert" content="display: flow-root list-item is a list item that establishes a formatting context; its marker is outside it all the same.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+ol, ul { margin: 0; }
+ol{padding-left:100px} li{display:flow-root list-item}
+</style>
+<ol id=o><li id=l1><div id=d1><span id=s1>XX</span></div></li></ol>

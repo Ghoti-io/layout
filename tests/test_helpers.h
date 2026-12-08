@@ -88,7 +88,8 @@ struct Page {
   GLAY_MarkupTree * adapter = nullptr;
 
   // `quirks`: no doctype, so Markup parses the page in quirks mode, and the HTML Standard's quirks sheet is registered.
-  explicit Page(const std::string & body, const std::string & sheet = "", bool quirks = false) {
+  // `modules`: the CSS modules' own UA rules too (CSS Lists 3's ::marker rules), as the corpus driver has them.
+  explicit Page(const std::string & body, const std::string & sheet = "", bool quirks = false, bool modules = false) {
     std::string html = std::string(quirks ? "" : "<!DOCTYPE html>") + "<html><head><style>html,body{margin:0;padding:0}" +
         sheet + "</style></head><body>" + body + "</body></html>";
     GMARK_HTML_Result hr;
@@ -106,6 +107,9 @@ struct Page {
     c.element_state = &all_rendered;
     EXPECT_EQ(gmark_cssom_document_new(&c, &doc), GMARK_CSS_OK);
     EXPECT_EQ(gmark_cssom_document_register_html_ua_sheet(doc, GMARK_CSS_HTML_UA_STANDARD, nullptr, nullptr), GMARK_CSS_OK);
+    if (modules) {
+      EXPECT_EQ(gmark_cssom_document_register_html_ua_sheet(doc, GMARK_CSS_HTML_UA_CSS_MODULES, nullptr, nullptr), GMARK_CSS_OK);
+    }
     // The HTML Standard's presentational hints, as a browser has them (ol's start and reversed, li's value).
     EXPECT_EQ(gmark_cssom_document_register_html_presentational_hints(doc, nullptr, nullptr), GMARK_CSS_OK);
     if (quirks) {
@@ -138,8 +142,10 @@ struct Page {
         GMARK_TREE_OK);
     return n;
   }
+  // A test may stand another styled tree in for the adapter's (one that wraps it), set before a Context is made.
+  const GLAY_StyledTree * tree = nullptr;
   const GLAY_StyledTree * t() const {
-    return glay_markup_tree_interface(adapter);
+    return tree ? tree : glay_markup_tree_interface(adapter);
   }
 };
 

@@ -46,7 +46,7 @@ typedef struct GLAY_InlineProps {
   GMARK_CSS_Property_Id letter_spacing, word_spacing, white_space_collapse, text_wrap_mode;
   GMARK_CSS_Property_Id text_indent, text_align_all, text_align_last;
   GMARK_CSS_Property_Id alignment_baseline, baseline_shift, box_decoration_break, unicode_bidi;
-  GMARK_CSS_Property_Id dominant_baseline, baseline_source;
+  GMARK_CSS_Property_Id dominant_baseline, baseline_source, font_variant_numeric;
 } GLAY_InlineProps;
 
 /** One font query's answer, as the context keeps it. */
@@ -102,9 +102,12 @@ bool glay__inline_atomic(const GLAY_InlineEnv * env, const GLAY_Box * box);
 const GLAY_Box * glay__inline_next_atom(const GLAY_InlineEnv * env, const GLAY_Box * owner, const GLAY_Box * after);
 /** Whether a box is a text run's box. */
 bool glay__inline_text(const GLAY_InlineEnv * env, const GLAY_Box * box);
-/** Whether a block container lays out an inline formatting context: its first in-flow child is inline-level, or it is a
-    pseudo-element box whose text is its content. */
+/** Whether a block container lays out an inline formatting context: its first in-flow child is inline-level, it is a
+    pseudo-element box whose text is its content, or its only child is its outside ::marker, whose line it makes. */
 bool glay__inline_owner(const GLAY_InlineEnv * env, const GLAY_Box * box);
+/** Whether a box is an outside ::marker (CSS Lists 3, `list-style-position: outside`): a block container placed by its
+    list item, outside it, and not in flow. An inside one is an inline box. */
+bool glay__inline_outside_marker(const GLAY_InlineEnv * env, const GLAY_Box * box);
 
 /** How a check refuses: the feature and its step, both static. */
 typedef GLAY_Result (*GLAY_InlineRefuseFn)(void * user, const char * feature, const char * step, GLAY_Error * error);
@@ -133,6 +136,12 @@ GLAY_Result glay__inline_check_container(GLAY_InlineEnv * env, const GMARK_CSS_C
 GLAY_Result glay__inline_check_nested(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container,
     const GMARK_CSS_Computed_Style * parent, const GMARK_CSS_Computed_Style * child, bool box, GLAY_InlineRefuseFn refuse,
     void * user, GLAY_Error * error);
+
+/** An inside ::marker's style (CSS Lists 3, 3.5), an inline box beside `container` and `parent` as
+    glay__inline_check_nested() has it, whose `unicode-bidi: isolate` (the UA sheet's) is taken: its content is one span. */
+GLAY_Result glay__inline_check_marker(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container,
+    const GMARK_CSS_Computed_Style * parent, const GMARK_CSS_Computed_Style * style, GLAY_InlineRefuseFn refuse, void * user,
+    GLAY_Error * error);
 
 /** Whether a style's vertical-align moves what is inside its box off that box's baseline: an alignment other than the
     baseline, or a shift. */
