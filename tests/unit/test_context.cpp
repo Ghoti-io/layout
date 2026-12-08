@@ -431,6 +431,103 @@ TEST(BoxGeneration, ARootWithNoBoxLeavesTheViewportEmpty) {
   glay_layout_result_unref(res);
 }
 
+// ---- CSS Display 3, box generation: display: contents ----
+
+// The element makes no box and its children are laid out where it was: their margins adjoin its siblings' and its
+// parent's, and its own box properties apply to nothing.
+TEST(Contents, TheChildrenStandInTheElementsPlace) {
+  Page p("<div id=p><div id=a></div><div id=c><div id=k></div><div id=d><div id=m></div></div></div><div id=b></div></div>",
+      "#p{border:1px solid} #a{height:10px;margin-bottom:20px} "
+      "#c,#d{display:contents;margin:100px;padding:50px;border:5px solid;width:10px;height:400px} "
+      "#k{margin-top:30px;height:5px} #m{height:5px;margin-bottom:40px} #b{height:7px;margin-top:15px}");
+  Context cx(p);
+  auto boxes = layout(cx, viewport());
+  EXPECT_EQ(boxes.count(p.el("#c")), 0u);
+  EXPECT_EQ(boxes.count(p.el("#d")), 0u);
+  EXPECT_EQ(boxes[p.el("#k")], R(1, 1 + 10 + 30, 1278, 5));
+  EXPECT_EQ(boxes[p.el("#m")], R(1, 46, 1278, 5));
+  EXPECT_EQ(boxes[p.el("#b")].y, px(51 + 40));
+  EXPECT_EQ(boxes[p.el("#p")].h, px(2 + 10 + 30 + 5 + 5 + 40 + 7));
+}
+
+// Inheritance follows the element tree, not the box tree (CSS Display 3's note on contents).
+TEST(Contents, InheritanceStillPassesThroughTheElement) {
+  Page p("<div id=c><div id=k></div></div>", "#c{display:contents;height:33px} #k{height:inherit}");
+  Context cx(p);
+  auto boxes = layout(cx, viewport());
+  EXPECT_EQ(boxes[p.el("#k")].h, px(33));
+}
+
+// A text node's style is its parent element's, so white space under a contents element is judged by that element's
+// white-space-collapse; and a child's writing mode is checked against the box it goes into.
+TEST(Contents, TextAndFlowAreJudgedByTheRightElement) {
+  struct Case {
+    const char * body;
+    const char * sheet;
+    const char * feature;
+  } cases[] = {
+      {"<div id=c> </div>", "#c{display:contents;white-space-collapse:preserve}", "inline content"},
+      {"<div id=p><div id=c> </div></div>", "#p{white-space-collapse:preserve} #c{display:contents;white-space-collapse:collapse}",
+          nullptr},
+      {"<div id=c><div id=k></div></div>", "#c{display:contents;writing-mode:vertical-rl}",
+          "writing-mode other than the containing block's"},
+      {"<div id=c><div id=k></div></div>", "#c{display:contents;writing-mode:vertical-rl} #k{writing-mode:horizontal-tb}",
+          nullptr},
+      {"<div id=c></div>", "#c{display:contents} #c::before{content:'x'}", "::before"},
+      {"<div id=c></div>", "#c{display:contents;float:left;width:min-content}", nullptr},
+  };
+  for (const Case & k : cases) {
+    Page p(k.body, k.sheet);
+    Context cx(p);
+    GLAY_Error e{};
+    layout(cx, viewport(), k.feature ? GLAY_ERR_UNSUPPORTED : GLAY_OK, &e);
+    if (k.feature) {
+      ASSERT_NE(e.field, nullptr) << k.body << k.sheet;
+      EXPECT_STREQ(e.field, k.feature) << k.body << k.sheet;
+    }
+  }
+}
+
+// The depth limit bounds the walk, so a contents element counts though it makes no box.
+TEST(Contents, AContentsElementCountsTowardTheDepthLimit) {
+  // Only contents elements below the body, so no box is ever appended past the limit: the walk itself must stop.
+  Page p("<div id=c><div id=d><div id=k></div></div></div>", "#c,#d,#k{display:contents}");
+  GLAY_Limits l{};
+  l.max_depth = 5; // the initial containing block, html, body, #c, #d: #k would be the sixth
+  GLAY_ContextOptions o = glay_context_options_default();
+  o.tree = p.t();
+  o.registry = registry();
+  o.limits = &l;
+  GLAY_Context * c = nullptr;
+  ASSERT_EQ(glay_context_create(&o, &c, nullptr), GLAY_OK);
+  GLAY_Environment env = viewport();
+  GLAY_LayoutResult * res = nullptr;
+  GLAY_Error e{};
+  EXPECT_EQ(glay_context_layout(c, &env, &res, &e), GLAY_ERR_LIMIT);
+  EXPECT_STREQ(e.field, "max_depth");
+  glay_context_destroy(c);
+}
+
+// A change of display between block and contents changes which boxes there are.
+TEST(Contents, ARestyleIntoAndOutOfContentsRebuilds) {
+  Page p("<div id=c><div id=k></div></div>", "#c{padding-top:10px} #k{height:5px} #c.u{display:contents}");
+  Context cx(p);
+  auto boxes = layout(cx, viewport());
+  EXPECT_EQ(boxes[p.el("#k")].y, px(10));
+  ASSERT_EQ(gmark_tree_element_set_attribute(p.el("#c"), nullptr, nullptr, "class", "u", 1), GMARK_TREE_OK);
+  p.sync();
+  GLAY_Change ch{p.el("#c"), GLAY_CHANGE_STYLE};
+  ASSERT_EQ(glay_context_changed(cx.c, &ch, 1, nullptr), GLAY_OK);
+  boxes = layout(cx, viewport());
+  EXPECT_EQ(boxes.count(p.el("#c")), 0u);
+  EXPECT_EQ(boxes[p.el("#k")].y, 0);
+  ASSERT_EQ(gmark_tree_element_set_attribute(p.el("#c"), nullptr, nullptr, "class", "", 0), GMARK_TREE_OK);
+  p.sync();
+  ASSERT_EQ(glay_context_changed(cx.c, &ch, 1, nullptr), GLAY_OK);
+  boxes = layout(cx, viewport());
+  EXPECT_EQ(boxes[p.el("#k")].y, px(10));
+}
+
 TEST(Refusal, TheStrictFormFailsNamingTheFeature) {
   struct Case {
     const char * body;
@@ -445,7 +542,6 @@ TEST(Refusal, TheStrictFormFailsNamingTheFeature) {
       {"<div id=a></div>", "#a{display:-webkit-flex}", "display: flex"}, // markup computes it to flex
       {"<div id=a></div>", "#a{display:table-cell}", "display: table-cell"},
       {"<div id=a></div>", "#a{display:list-item}", "display: list-item"},
-      {"<div id=a></div>", "#a{display:contents}", "display: contents"},
       {"<div id=a></div>", "#a{float:left}", "float"},
       {"<div id=a></div>", "#a{width:min-content}", "width: an intrinsic size"},
       {"<div id=a></div>", "#a{max-height:fit-content}", "max-height: an intrinsic size"},
@@ -745,11 +841,12 @@ TEST(Cache, AChangeOfDisplayRebuildsTheBoxes) {
 // layout from scratch after every edit. It is seen to fail: an edit the caller does not report leaves the
 // incremental result stale, and the comparison catches it.
 TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
-  const char * classes[] = {"", "w1", "w2", "m1", "m2", "p1", "h1", "h2", "n", "f", "bb", "mx"};
+  const char * classes[] = {"", "w1", "w2", "m1", "m2", "p1", "h1", "h2", "n", "f", "bb", "mx", "c"};
   const std::string sheet =
       ".w1{width:300px} .w2{width:40%} .m1{margin:7px auto 3px} .m2{margin:-5px 11px 13px -2px} .p1{padding:9px 1% 4px}"
       ".h1{height:33px} .h2{height:20%;min-height:6px} .n{display:none} .f{display:flow-root;margin-top:12px}"
-      ".bb{box-sizing:border-box;width:50%;padding:5px;border:2px solid} .mx{max-width:120px;min-height:9px}";
+      ".bb{box-sizing:border-box;width:50%;padding:5px;border:2px solid} .mx{max-width:120px;min-height:9px}"
+      ".c{display:contents;padding-top:8px}";
   const std::string body = "<div id=e0><div id=e1></div><div id=e2><div id=e3></div><div id=e4></div></div></div>"
                            "<div id=e5><div id=e6><div id=e7></div></div></div><div id=e8> </div><div id=e9></div>";
   // Text stays document white space, which makes no box: other text is inline content, refused until step 3.3.

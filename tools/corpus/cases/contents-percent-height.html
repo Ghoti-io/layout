@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>contents-percent-height</title>
+<meta name="spec" content="css-display-3 box generation (display: contents); css2 §10.5">
+<meta name="assert" content="A percentage height of a child of a display: contents element is of its containing block, the box it is laid out in, not of the element.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#p { height: 200px; } #c { display: contents; height: 50px; } #k { height: 50%; } #n { height: 25%; }
+</style>
+<div id="p"><div id="c"><div id="k"></div><div id="c2" style="display: contents"><div id="n"></div></div></div></div>

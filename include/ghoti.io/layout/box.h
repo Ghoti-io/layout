@@ -30,8 +30,8 @@
  *
  * Boxes live in a tree that owns them; they are appended parent first and never move, so a
  * box pointer stays valid for the tree's life, and the tree is freed without recursion.
- * Box generation itself (`display`, anonymous wrappers, `display: contents`) comes with block
- * and inline layout; this is the structure it fills.
+ * Box generation itself (`display`, anonymous wrappers, `display: contents`) is the layout
+ * context's (context.h); this is the structure it fills.
  */
 
 #ifndef GHOTI_IO_GLAY_BOX_H

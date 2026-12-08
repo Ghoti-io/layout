@@ -152,7 +152,7 @@ GLAY_Result glay__read_size(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Pr
 }
 
 /* The computed `display` is markup's shortest spelling (css_compute_algo.c), so one keyword names every
-   pair this step builds: `block`, `flow-root`, `none`. Every other value is named and given to its step. */
+   pair this step builds: `block`, `flow-root`, `none`, `contents`. Every other value is named and given to its step. */
 GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, GLAY_DisplayRead * out,
     GLAY_Error * error) {
   static const struct {
@@ -160,7 +160,6 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
     const char * feature;
     const char * step;
   } later[] = {
-      {"contents", "display: contents", "3.2"},
       {"list-item", "display: list-item", "3.2"},
       {"run-in", "display: run-in", "3.2"},
       {"inline", "display: inline", "3.3"},
@@ -207,6 +206,10 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
   }
   if (glay__is_keyword(v, "flow-root")) {
     out->kind = GLAY_DISPLAY_FLOW_ROOT;
+    return GLAY_OK;
+  }
+  if (glay__is_keyword(v, "contents")) {
+    out->kind = GLAY_DISPLAY_CONTENTS;
     return GLAY_OK;
   }
   out->kind = GLAY_DISPLAY_REFUSED;

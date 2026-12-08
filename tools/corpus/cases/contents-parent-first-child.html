@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>contents-parent-first-child</title>
+<meta name="spec" content="css-display-3 box generation (display: contents); css2 §8.3.1">
+<meta name="assert" content="The first child of a display: contents element is the first in-flow child of the box it is laid out in, so its top margin collapses with that box's.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#p { margin-top: 10px; } #c { display: contents; } #k { margin-top: 25px; height: 20px; } #q { height: 5px; }
+</style>
+<div id="q"></div><div id="p"><div id="c"><div id="k"></div></div></div>

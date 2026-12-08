@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>contents-flow-root</title>
+<meta name="spec" content="css-display-3 box generation (display: contents); css2 §8.3.1">
+<meta name="assert" content="Children of a display: contents element inside a flow-root are in the flow-root's formatting context: their margins stay inside it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#f { display: flow-root; } #c { display: contents; } #k { margin: 25px 0; height: 20px; } #m { height: 5px; }
+</style>
+<div id="f"><div id="c"><div id="k"></div></div></div><div id="m"></div>

@@ -94,6 +94,7 @@ typedef enum GLAY_DisplayKind {
   GLAY_DISPLAY_NONE = 0, ///< No box.
   GLAY_DISPLAY_BLOCK,    ///< A block box: a block container in its parent's formatting context.
   GLAY_DISPLAY_FLOW_ROOT, ///< A block box that establishes an independent block formatting context.
+  GLAY_DISPLAY_CONTENTS, ///< No box of its own: its children and its `::before` and `::after` stand in its place.
   GLAY_DISPLAY_REFUSED   ///< A value a later step builds: `feature` and `step` name it.
 } GLAY_DisplayKind;
 

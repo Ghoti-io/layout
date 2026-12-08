@@ -138,6 +138,8 @@ struct GLAY_Context {
   bool rebuild;
   GLAY_Node * restyled;
   size_t restyled_count, restyled_cap;
+  struct Frame * frames; /* box generation's walk: one per element whose children are being walked */
+  size_t frame_cap;
   GLAY_Refusal * refusals; /* the reporting form's, of the current box tree */
   size_t refusal_count, refusal_cap;
 
@@ -272,6 +274,7 @@ void glay_context_destroy(GLAY_Context * c) {
   free_boxes(c);
   glay_refusal_check_destroy(c->check);
   c->a->free_fn(c->a->ctx, c->restyled);
+  c->a->free_fn(c->a->ctx, c->frames);
   c->a->free_fn(c->a->ctx, c->refusals);
   c->a->free_fn(c->a->ctx, c);
 }
@@ -339,10 +342,42 @@ static bool ledger_refused(void * user, const GLAY_PropertyEntry * e) {
 
 typedef struct Made {
   bool makes_box;
+  bool contents; /* `display: contents`: no box, and its children stand in its place */
   const GLAY_Mode * mode;
-  GMARK_CSS_Computed_Style * style; /* a reference, when a box is made */
+  GMARK_CSS_Computed_Style * style; /* a reference, when a box is made or for contents */
   uint64_t version;
 } Made;
+
+/* An element's ::before and ::after, whichever has content (CSS Generated Content 3: `none`, and `normal`, which is
+   `none` on them, make no box). */
+static GLAY_Result pseudos(GLAY_Context * c, GLAY_Node n, GLAY_Error * error) {
+  static const GLAY_Pseudo kinds[2] = {GLAY_PSEUDO_BEFORE, GLAY_PSEUDO_AFTER};
+  static const char * const names[2] = {"::before", "::after"};
+  GLAY_Result r;
+  for (size_t i = 0; i < 2; i++) {
+    GMARK_CSS_Computed_Style * ps = NULL;
+    uint64_t pv = 0;
+    const GMARK_CSS_Value * content;
+    bool none;
+    if ((r = c->tree->style(c->tree->user, n, kinds[i], &ps, &pv, error)) != GLAY_OK) {
+      return r;
+    }
+    if (!ps) {
+      continue;
+    }
+    content = gmark_css_computed_root(ps, c->props.content);
+    if (!content) {
+      gmark_css_computed_free(ps);
+      return fail(error, GLAY_ERR_INTERNAL, "markup has no computed content for a pseudo-element", "content");
+    }
+    none = glay__is_keyword(content, "none") || glay__is_keyword(content, "normal");
+    gmark_css_computed_free(ps);
+    if (!none && (r = refuse(c, n, kinds[i], names[i], "3.2", error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  return GLAY_OK;
+}
 
 static bool flows_equal(const GMARK_CSS_Flow * a, const GMARK_CSS_Flow * b) {
   return a->writing_mode == b->writing_mode && a->direction == b->direction && a->text_orientation == b->text_orientation;
@@ -380,7 +415,14 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Comput
     r = refuse(c, n, GLAY_PSEUDO_NONE, display.feature, display.step, error);
     goto done;
   }
+  if (display.kind == GLAY_DISPLAY_CONTENTS && is_root) {
+    /* CSS Display 3, the root element's principal box: `contents` computes to `block` there. */
+    r = fail(error, GLAY_ERR_INTERNAL, "markup computed display: contents on the root, where it is block", "display");
+    goto done;
+  }
   if (glay_styled_tree_has(c->tree, GLAY_STYLED_CB_REPLACED)) {
+    /* Before `contents`: markup computes `contents` to `none` on a replaced element (CSS Display 3, Appendix B), so one
+       that arrives here is refused as replaced, never unboxed. */
     bool replaced = false;
     GLAY_Replaced measured;
     memset(&measured, 0, sizeof measured);
@@ -392,6 +434,17 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Comput
       r = refuse(c, n, GLAY_PSEUDO_NONE, "replaced element", "3.4", error);
       goto done;
     }
+  }
+  if (display.kind == GLAY_DISPLAY_CONTENTS) {
+    /* CSS Display 3, box generation: the element generates no box and is replaced by its contents, its ::before and
+       ::after included. Its own box properties apply to no box, so neither they nor its flow are read. */
+    if ((r = pseudos(c, n, error)) != GLAY_OK) {
+      goto done;
+    }
+    out->contents = true;
+    out->style = style;
+    out->version = version;
+    return GLAY_OK;
   }
   {
     GMARK_CSS_Flow flow = gmark_css_computed_flow(style);
@@ -437,35 +490,8 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Comput
       goto done;
     }
   }
-  {
-    static const GLAY_Pseudo pseudos[2] = {GLAY_PSEUDO_BEFORE, GLAY_PSEUDO_AFTER};
-    static const char * const names[2] = {"::before", "::after"};
-    for (size_t i = 0; i < 2; i++) {
-      GMARK_CSS_Computed_Style * ps = NULL;
-      uint64_t pv = 0;
-      const GMARK_CSS_Value * content;
-      if ((r = c->tree->style(c->tree->user, n, pseudos[i], &ps, &pv, error)) != GLAY_OK) {
-        goto done;
-      }
-      if (!ps) {
-        continue;
-      }
-      content = gmark_css_computed_root(ps, c->props.content);
-      /* CSS Generated Content 3: `none` (and `normal`, which is `none` on ::before and ::after) makes no box. */
-      if (!content) {
-        gmark_css_computed_free(ps);
-        r = fail(error, GLAY_ERR_INTERNAL, "markup has no computed content for a pseudo-element", "content");
-        goto done;
-      }
-      if (!glay__is_keyword(content, "none") && !glay__is_keyword(content, "normal")) {
-        gmark_css_computed_free(ps);
-        if ((r = refuse(c, n, pseudos[i], names[i], "3.2", error)) != GLAY_OK) {
-          goto done;
-        }
-        continue;
-      }
-      gmark_css_computed_free(ps);
-    }
+  if ((r = pseudos(c, n, error)) != GLAY_OK) {
+    goto done;
   }
   out->makes_box = true;
   /* Quirks Mode Standard §3.7 applies to a body that is not inline-level, absolutely positioned, floated or a
@@ -528,12 +554,121 @@ static GLAY_Result append(GLAY_Context * c, GLAY_Box * parent, GLAY_Node n, cons
   return GLAY_OK;
 }
 
+/* One element whose children the walk is in: they go into `box`, which is the element's own, or for `display: contents`
+   the box its own children would have gone into (then `contents` is the element's style, a reference). */
+typedef struct Frame {
+  GLAY_Node node;
+  GLAY_Box * box;
+  GMARK_CSS_Computed_Style * contents;
+} Frame;
+
+static GLAY_Result push(GLAY_Context * c, size_t count, GLAY_Node node, GLAY_Box * box, GMARK_CSS_Computed_Style * contents,
+    GLAY_Error * error) {
+  /* The depth counts the initial containing block and every element walked into, `display: contents` ones too: the
+     limit bounds the walk's stack as well as the box tree. */
+  if ((uint64_t)count + 2 > c->limits.max_depth) {
+    return fail(error, GLAY_ERR_LIMIT, "The tree is deeper than the limit allows", "max_depth");
+  }
+  if (count == c->frame_cap) {
+    size_t cap = c->frame_cap ? c->frame_cap * 2 : 64;
+    Frame * grown = (Frame *)c->a->realloc_fn(c->a->ctx, c->frames, cap * sizeof *grown);
+    if (!grown) {
+      return fail(error, GLAY_ERR_OOM, "Out of memory walking the tree", NULL);
+    }
+    c->frames = grown;
+    c->frame_cap = cap;
+  }
+  c->frames[count].node = node;
+  c->frames[count].box = box;
+  c->frames[count].contents = contents;
+  return GLAY_OK;
+}
+
+/* A pre-order walk of the styled tree below the root, on an explicit stack. */
+static GLAY_Result walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, GLAY_Error * error) {
+  const GLAY_StyledTree * t = c->tree;
+  size_t count = 0;
+  GLAY_Node n;
+  Made made;
+  GLAY_Result r = push(c, count, root, root_box, NULL, error);
+  if (r != GLAY_OK) {
+    return r;
+  }
+  count = 1;
+  n = t->first_child(t->user, root);
+  while (count) {
+    Frame * f = &c->frames[count - 1];
+    if (!n) {
+      n = t->next_sibling(t->user, f->node);
+      gmark_css_computed_free(f->contents);
+      count--;
+      if (count == 0) {
+        break;
+      }
+      continue;
+    }
+    switch (t->kind(t->user, n)) {
+    case GLAY_NODE_TEXT:
+      /* A text node's style is its parent element's, which is the frame's element. */
+      r = text(c, n, f->contents ? f->contents : (const GMARK_CSS_Computed_Style *)glay_box_style(f->box), error);
+      if (r != GLAY_OK) {
+        goto fail;
+      }
+      n = t->next_sibling(t->user, n);
+      break;
+    case GLAY_NODE_ELEMENT: {
+      GLAY_Box * b = NULL;
+      /* The containing block, against whose flow the element's is checked, is the box its own box goes into. */
+      if ((r = element(c, n, (const GMARK_CSS_Computed_Style *)glay_box_style(f->box), false, f->box == root_box,
+               n == c->body ? GLAY_FILL_BODY : GLAY_FILL_NONE, &made, error)) != GLAY_OK) {
+        goto fail;
+      }
+      if (made.contents) {
+        if ((r = push(c, count, n, f->box, made.style, error)) != GLAY_OK) {
+          gmark_css_computed_free(made.style);
+          goto fail;
+        }
+        count++;
+        n = t->first_child(t->user, n);
+        break;
+      }
+      if (!made.makes_box) {
+        n = t->next_sibling(t->user, n);
+        break;
+      }
+      if ((uint64_t)count + 2 > c->limits.max_depth) {
+        gmark_css_computed_free(made.style);
+        r = fail(error, GLAY_ERR_LIMIT, "The tree is deeper than the limit allows", "max_depth");
+        goto fail;
+      }
+      if ((r = append(c, f->box, n, &made, &b, error)) != GLAY_OK) {
+        goto fail;
+      }
+      if ((r = push(c, count, n, b, NULL, error)) != GLAY_OK) {
+        goto fail;
+      }
+      count++;
+      n = t->first_child(t->user, n);
+      break;
+    }
+    default:
+      r = fail(error, GLAY_ERR_INVALID, "The tree gave a node of a kind that is not one", "kind");
+      goto fail;
+    }
+  }
+  return GLAY_OK;
+fail:
+  while (count) {
+    gmark_css_computed_free(c->frames[--count].contents);
+  }
+  return r;
+}
+
 static GLAY_Result build(GLAY_Context * c, GLAY_Error * error) {
   const GLAY_StyledTree * t = c->tree;
   GLAY_BoxInit init;
-  GLAY_Box * icb = NULL, * root_box = NULL, * parent;
-  GLAY_Node root, n;
-  uint64_t depth;
+  GLAY_Box * icb = NULL, * root_box = NULL;
+  GLAY_Node root;
   Made made;
   GLAY_Result r;
   free_boxes(c);
@@ -590,53 +725,7 @@ static GLAY_Result build(GLAY_Context * c, GLAY_Error * error) {
   if ((r = append(c, icb, root, &made, &root_box, error)) != GLAY_OK) {
     return r;
   }
-  /* A pre-order walk of the styled tree that keeps no stack of its own: the box tree is the way back up. */
-  parent = root_box;
-  depth = 2;
-  n = t->first_child(t->user, root);
-  for (;;) {
-    if (!n) {
-      if (parent == root_box) {
-        return GLAY_OK;
-      }
-      n = t->next_sibling(t->user, glay_box_node(parent));
-      parent = glay_box_parent(parent);
-      depth--;
-      continue;
-    }
-    switch (t->kind(t->user, n)) {
-    case GLAY_NODE_TEXT:
-      if ((r = text(c, n, (const GMARK_CSS_Computed_Style *)glay_box_style(parent), error)) != GLAY_OK) {
-        return r;
-      }
-      n = t->next_sibling(t->user, n);
-      break;
-    case GLAY_NODE_ELEMENT: {
-      GLAY_Box * b = NULL;
-      if ((r = element(c, n, (const GMARK_CSS_Computed_Style *)glay_box_style(parent), false, parent == root_box,
-               n == c->body ? GLAY_FILL_BODY : GLAY_FILL_NONE, &made, error)) != GLAY_OK) {
-        return r;
-      }
-      if (!made.makes_box) {
-        n = t->next_sibling(t->user, n);
-        break;
-      }
-      if (depth + 1 > c->limits.max_depth) {
-        gmark_css_computed_free(made.style);
-        return fail(error, GLAY_ERR_LIMIT, "The box tree is deeper than the limit allows", "max_depth");
-      }
-      if ((r = append(c, parent, n, &made, &b, error)) != GLAY_OK) {
-        return r;
-      }
-      parent = b;
-      depth++;
-      n = t->first_child(t->user, n);
-      break;
-    }
-    default:
-      return fail(error, GLAY_ERR_INVALID, "The tree gave a node of a kind that is not one", "kind");
-    }
-  }
+  return walk(c, root, root_box, error);
 }
 
 /* A restyled element whose boxes are unchanged keeps its box with the new style; anything else rebuilds. */

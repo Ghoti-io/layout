@@ -171,8 +171,7 @@ carries a style version and a content version, which are part of the cache key.
 Boxes are carved from chunks the tree owns, so a box never moves and the tree is
 freed without recursion. The number of boxes is a limit (§8). The layout
 context generates boxes from styles (§12); what it does not generate yet
-(anonymous wrappers, `display: contents`, generated content) it refuses by
-name.
+(anonymous wrappers, generated content) it refuses by name.
 
 ## 7. Modes and the explicit stack
 
@@ -490,7 +489,8 @@ a browser reports it), or `{case, refused}` naming every refusal, because a
 partial layout is never offered as an answer. An answer laid out in another
 viewport is wrong. The gate prints the score and fails if any answer is wrong.
 A refused case is counted, not failed. With block layout and quirks mode's
-block quirks the score is 33 of 52 cases determined-correct, with none wrong.
+block quirks and `display: contents` the score is 38 of 57 cases
+determined-correct, with none wrong.
 The 19 refused cases are the ones with text, which inline layout (step 3.3)
 answers. The answers program registers markup's HTML presentational hints,
 because the body's 8px margin in a browser is one.
@@ -523,9 +523,18 @@ it lands. A refusal names the step that builds it:
 
 **Box generation.** An element makes a block box when its `display` is
 `block` or `flow-root` (the root's display is blockified, CSS Display 3 §2.7),
-and no box when it is `none`. Every other value is refused with the step that
-builds it: `inline`, `inline-block` and `ruby` (3.3); `contents`, `list-item`
-and `run-in` (3.2); flex and grid (6); tables (7); `math` (8). Also refused: a
+and no box when it is `none`. An element whose `display` is `contents` makes
+no box and is replaced by its contents, its `::before` and `::after` included
+(CSS Display 3, box generation): its children's boxes go into the box its own
+would have gone into, their flow is checked against that box's, and a text
+node under it is judged by its own `white-space-collapse`, since a text node's
+style is its parent element's. Its box properties apply to nothing. `contents`
+computes to `block` on the root and to `none` on replaced elements and the
+others whose rendering CSS does not wholly control (CSS Display 3, Appendix
+B); those are computed values, markup's to give, and a replaced element is
+refused as replaced before `contents` is read in any case. Every other value is refused with the step that
+builds it: `inline`, `inline-block` and `ruby` (3.3); `list-item` and
+`run-in` (3.2); flex and grid (6); tables (7); `math` (8). Also refused: a
 replaced element (3.4); a writing mode other than the containing block's, and
 a direction other than the root's (3.2); `::before` or `::after` with content
 (3.2); an intrinsic size keyword or function in a sizing property (3.5); a
@@ -533,8 +542,9 @@ property the property ledger refuses (§9), except an inline one, which
 layout-inline decides when inline layout builds a paragraph. A text node that
 is all document white space (space, tab, line feed, carriage return) under
 `white-space-collapse: collapse` or `discard` makes nothing. Any other text is
-inline content (3.3). The walk is iterative and checks `max_depth` and
-`max_boxes`.
+inline content (3.3). The walk is iterative, on a stack of the elements it is
+inside, and checks `max_depth` against that stack (a `contents` element counts,
+though it makes no box) and `max_boxes`.
 
 The strict form fails on the first refusal (::GLAY_ERR_UNSUPPORTED, the
 feature in the error's `field`). The reporting form reports each one at every

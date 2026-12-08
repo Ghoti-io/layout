@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>contents-inherit</title>
+<meta name="spec" content="css-display-3 box generation (display: contents); css-cascade inheritance">
+<meta name="assert" content="Inheritance follows the element tree: a child of a display: contents element inherits from it, though it has no box.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#c { display: contents; height: 33px; } #k { height: inherit; }
+</style>
+<div id="c"><div id="k"></div></div>
