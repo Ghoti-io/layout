@@ -169,6 +169,18 @@ TEST(Sa, ThaiBreaksAtTheWordListsBoundariesWithOneSegmenterPerContext) {
   }
 }
 
+// word-break: keep-all keeps the breaks a dictionary finds (CSS Text 4, #word-break-property: "except where
+// opportunities exist due to dictionary-based breaking"): Thai under it breaks where it does without it.
+TEST(Sa, KeepAllKeepsTheDictionarysBreaks) {
+  Page p(std::string("<div id=a>") + kThai + "</div>", std::string(kSheet) + " div{word-break:keep-all}");
+  GLAY_Context * c = make(p);
+  Laid l;
+  lay(c, l);
+  ASSERT_EQ(l.status, GLAY_OK);
+  EXPECT_EQ(line_starts(glay_layout_result_fragment(l.result), p.el("#a")), dictionary_breaks(kThai));
+  glay_context_destroy(c);
+}
+
 namespace {
 
 struct Asked {

@@ -806,6 +806,14 @@ static bool shifted(const Shift * s) {
   return s->align != GLAYINLINE_ALIGNMENT_BASELINE || s->kind != GLAYINLINE_BASELINE_SHIFT_NONE;
 }
 
+/* Whether a shift is one a box or object is raised or lowered by a length (a length, a percentage of its line height,
+   sub or super, all lengths to layout-inline, shift_to()), from its parent's baseline. */
+static bool by_length(const Shift * s) {
+  return s->align == GLAYINLINE_ALIGNMENT_BASELINE &&
+         (s->kind == GLAYINLINE_BASELINE_SHIFT_LENGTH || s->kind == GLAYINLINE_BASELINE_SHIFT_SUB ||
+             s->kind == GLAYINLINE_BASELINE_SHIFT_SUPER);
+}
+
 bool glay__inline_shifted(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style) {
   Shift sh;
   return taken(read_shift(env, style, &sh)) && shifted(&sh);
@@ -1276,6 +1284,45 @@ static GFNT_BidiDirection plaintext_direction(const char * text, size_t length) 
 
 /* ---- the checks ---- */
 
+static double used_line_height(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, const GLAY_FontEntry * f,
+    double size, bool * clamped);
+
+/* Emphasis marks (CSS Text Decoration 4, #text-emphasis-position-property: "The effect of emphasis marks on the line
+   height is the same as for ruby text"). CSS Ruby 1, #line-height adds leading only where the ruby container's
+   line-height is less than the distance from the top of its top annotation to the bottom of its bottom one, "such that if
+   a block consisted of three lines each containing ruby identical to this, none of the ruby containers would overlap":
+   a mark of height R over text whose half-leading is h fits while R <= 2h, standing in the previous line's half-leading
+   as well as its own (the figure there: "it occupies space belonging to the half-leading of the previous line"), and
+   past that the box grows by R - 2h. Chromium does that; layout-inline grows a line by what the mark reaches past the
+   line's own room on its side, h or more, and leaves the neighbor's half-leading to block layout, which lays its lines
+   with layout-inline's line boxes and cannot give it back. The two agree where the mark fits in the text's own
+   half-leading (R <= h, no growth in either) and where there is none (h = 0, growth R in both); between, and under a
+   line-height below the content area, they do not, and that is refused for layout-inline's step 1b. The mark is set at
+   half the text's size in its first face (emphasis_make()), its height that face's ascent and descent. */
+static GLAY_Result emphasis_check(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, const GLAY_FontEntry * fe,
+    double size, GLAY_InlineRefuseFn refuse, void * user, GLAY_Error * error) {
+  GLAYINLINE_Annotation one;
+  double area, h, mark;
+  if (!glay__text_emphasis(&env->t, style, &one)) {
+    return GLAY_OK;
+  }
+  area = (fe->ascent + fe->descent) * size;
+  h = (used_line_height(env, style, fe, size, NULL) - area) / 2;
+  mark = area / 2;
+  if (h != 0 && !(h > 0 && mark <= h)) {
+    return refuse(user,
+        "text-emphasis-style: marks taller than the text's half-leading where it has some (they may stand in the previous "
+        "line's half-leading too; layout-inline grows the line)",
+        "1b", error);
+  }
+  /* Where the two agree the marks are still refused: layout-inline shapes each mark as a paragraph of its own made with
+     the options of the paragraph it marks, inline boxes included, which do not fit the mark's text, so a paragraph with
+     an inline box and a mark is not made at all (GLAYINLINE_ERR_INVALID, "could not shape ruby annotation text"). A
+     paragraph has no inline box only where it has no inline element, which this style cannot tell. */
+  return refuse(user, "text-emphasis-style: marks (layout-inline cannot make them in a paragraph with inline boxes)", "1b",
+      error);
+}
+
 GLAY_Result glay__inline_check_style(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, GLAY_InlineRefuseFn refuse,
     void * user, bool * settable, GLAY_Error * error) {
   Verdict v[5];
@@ -1307,7 +1354,8 @@ GLAY_Result glay__inline_check_style(GLAY_InlineEnv * env, const GMARK_CSS_Compu
   }
   if ((r = deliver(read_shift(env, style, &sh), refuse, user, error)) != GLAY_OK ||
       (r = deliver(read_dominant(env, style), refuse, user, error)) != GLAY_OK ||
-      (r = glay__text_check_span(&env->t, style, refuse, user, error)) != GLAY_OK) {
+      (r = glay__text_check_span(&env->t, style, refuse, user, error)) != GLAY_OK ||
+      (r = emphasis_check(env, style, fe, size, refuse, user, error)) != GLAY_OK) {
     return r;
   }
   *settable = true;
@@ -1421,12 +1469,34 @@ static bool quirk_spared(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_St
   return !glay__inline_has_edges(env, style, &flow);
 }
 
-GLAY_Result glay__inline_check_nested(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container,
-    const GMARK_CSS_Computed_Style * parent, const GMARK_CSS_Computed_Style * child, bool box, GLAY_InlineRefuseFn refuse,
+static bool vertical_container(const GMARK_CSS_Computed_Style * container) {
+  GMARK_CSS_Flow f = gmark_css_computed_flow(container);
+  return vertical_flow(&f);
+}
+
+/* An inline box or atomic inline of `style` in a shifted inline box (`shifted_in`), in a row (in a column a shifted
+   box is refused itself): layout-inline places it from that box's baseline, but gives no box's place on a line, which
+   layout takes from its content's glyphs (tree_baseline()); on a line where the shifted box has nothing else, only a
+   shift by a length can be undone to find it. */
+
+static GLAY_Result shifted_check(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container,
+    const GMARK_CSS_Computed_Style * shifted_in, const GMARK_CSS_Computed_Style * style, GLAY_InlineRefuseFn refuse,
     void * user, GLAY_Error * error) {
+  Shift sh;
+  if (!shifted_in || vertical_container(container) || !taken(read_shift(env, style, &sh)) || !shifted(&sh) ||
+      by_length(&sh)) {
+    return GLAY_OK;
+  }
+  return refuse(user, "vertical-align: top, bottom, text-top, text-bottom or middle inside an inline box whose vertical-align "
+                      "moves it",
+      "1b", error);
+}
+
+GLAY_Result glay__inline_check_nested(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container,
+    const GMARK_CSS_Computed_Style * shifted_in, const GMARK_CSS_Computed_Style * child, bool box, GLAY_InlineRefuseFn refuse, void * user, GLAY_Error * error) {
   GLAY_Result r;
   GMARK_CSS_Flow cflow = gmark_css_computed_flow(container);
-  (void)box; /* an inline box's `unicode-bidi` is set on its spans (paragraph_make()); the box tree checks its shape */
+  /* An inline box's `unicode-bidi` is set on its spans (paragraph_make()). */
   if (vertical_flow(&cflow)) {
     /* In a column, every run is on the line's central axis and the column is as thick as the runs' alphabetic-aligned
        extents (glay__inline_check_container()): the line box CSS Inline 3 makes, and the place of each inline box in
@@ -1457,31 +1527,19 @@ GLAY_Result glay__inline_check_nested(GLAY_InlineEnv * env, const GMARK_CSS_Comp
   if ((r = glay__text_check_nested(&env->t, container, child, refuse, user, error)) != GLAY_OK) {
     return r;
   }
-  if (parent && parent != child && !quirk_spared(env, parent)) {
-    /* An inline box's own line box contribution (its strut, CSS 2 §10.8.1) is made by its own text, which layout-inline
-       sets; on a line where it has none, only what is inside it counts. That is the same when what is inside it has its
-       font, its line height and its baseline; anything else would be a line box layout-inline cannot make. Under the
-       line height calculation quirk an inline box with no inline-axis edges has no such contribution where it has no
-       text of its own, which is what layout-inline makes (quirk_spared()). */
-    bool differ = false;
-    if ((r = glay__inline_contribution_differs(env, parent, child, &differ, error)) != GLAY_OK) {
-      return r;
-    }
-    if (differ && (r = refuse(user, "an inline box in another of a different font, line-height or vertical-align", "1b",
-                       error)) != GLAY_OK) {
-      return r;
-    }
+  if (box && (r = shifted_check(env, container, shifted_in, child, refuse, user, error)) != GLAY_OK) {
+    return r;
   }
   return GLAY_OK;
 }
 
 GLAY_Result glay__inline_check_marker(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container,
-    const GMARK_CSS_Computed_Style * parent, const GMARK_CSS_Computed_Style * style, GLAY_InlineRefuseFn refuse, void * user,
-    GLAY_Error * error) {
+    const GMARK_CSS_Computed_Style * shifted_in, const GMARK_CSS_Computed_Style * style,
+    GLAY_InlineRefuseFn refuse, void * user, GLAY_Error * error) {
   /* A marker's content is one span, its text, so its `unicode-bidi` (CSS Lists 3, 3.1: the UA sheet's isolate) is the
      control around that span, which layout-inline opens (paragraph_make()); an outside marker's is its own block
      container's. */
-  return glay__inline_check_nested(env, container, parent, style, false, refuse, user, error);
+  return glay__inline_check_nested(env, container, shifted_in, style, true, refuse, user, error);
 }
 
 GLAY_Result glay__inline_check_atomic(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container,
@@ -1519,39 +1577,16 @@ GLAY_Result glay__inline_check_atomic(GLAY_InlineEnv * env, const GMARK_CSS_Comp
       }
     }
   }
-  /* In a shifted inline box it would move with the box's baseline; on a line where the box has no text of its own,
-     layout-inline has nothing that carries that baseline (the box's strut, CSS 2 §10.8.1, is made by its text). */
-  if (shifted_box && (r = refuse(user, "an atomic inline in an inline box whose vertical-align moves it", "1b", error)) != GLAY_OK) {
+  /* In a column a shifted inline box is refused itself (glay__inline_check_nested()), and the box it is in is at the
+     root inline box's metrics; in a row the box is layout-inline's, with its strut and shift. Under the line height
+     quirks a shifted box with no inline-axis edges around it is refused in the box tree (context.c,
+     quirk_shift_check()). */
+  if (shifted_box && vertical_container(container) &&
+      (r = refuse(user, "an atomic inline in an inline box whose vertical-align moves it", "1b", error)) != GLAY_OK) {
     return r;
   }
-  if (parent && parent != container && env->line_quirks) {
-    /* Under the line height quirks the block container has no strut (paragraph_make()), so an inline box's own line box
-       contribution, which one with inline-axis edges makes on every line it is on, is nothing layout-inline makes for
-       a line where its only content is the atomic inline; one with none makes no contribution of its own. */
-    if (!quirk_spared(env, parent) &&
-        (r = refuse(user, "an atomic inline in an inline box with margin, border or padding in quirks or limited-quirks mode",
-             "1b", error)) != GLAY_OK) {
-      return r;
-    }
-  }
-  else if (parent && parent != container) {
-    /* The same reason for the inline box's own line box contribution: it is the block container's strut's only when the
-       box has the container's font metrics, size and used line height. */
-    const GLAY_FontEntry * fp = NULL, * fc = NULL;
-    double sp = 0, sc = 0;
-    if ((r = fonts_for(env, parent, &fp, error)) != GLAY_OK || (r = fonts_for(env, container, &fc, error)) != GLAY_OK) {
-      return r;
-    }
-    if (fp && fc) {
-      read_size(env, parent, &sp, NULL);
-      read_size(env, container, &sc, NULL);
-      if ((fp->ascent != fc->ascent || fp->descent != fc->descent || fp->gap != fc->gap || sp != sc ||
-              used_line_height(env, parent, fp, sp, NULL) != used_line_height(env, container, fc, sc, NULL)) &&
-          (r = refuse(user, "an atomic inline in an inline box of a different font or line-height from its block container's",
-               "1b", error)) != GLAY_OK) {
-        return r;
-      }
-    }
+  if ((r = shifted_check(env, container, shifted_box, style, refuse, user, error)) != GLAY_OK) {
+    return r;
   }
   return GLAY_OK;
 }
@@ -1677,6 +1712,8 @@ typedef struct Holder {
   GLAYINLINE_InlineObject * objects;
   GLAY_TextStore store; /* what the span styles' text properties point to (features, locations, annotations) */
   GLAYINLINE_TextStyle strut;
+  GLAYINLINE_InlineBox * boxes; /* the paragraph's inline boxes (Build::tree), in the options; NULL none */
+  size_t box_count;
   /* The decorating boxes of each span (glay__inline_run_decorations()): span i's are decos[deco_start[i]] up to
      decos[deco_start[i + 1]]. NULL: none at all. */
   GLAY_InlineDecoration * decos;
@@ -1698,12 +1735,14 @@ static void holder_release(void * p) {
   glayinline_paragraph_free(h->paragraph);
   if (h->base) {
     h->a->free_fn(h->a->ctx, h->spans);
+    h->a->free_fn(h->a->ctx, h->boxes);
     holder_release(h->base);
     h->a->free_fn(h->a->ctx, h);
     return;
   }
   h->a->free_fn(h->a->ctx, h->text);
   h->a->free_fn(h->a->ctx, h->spans);
+  h->a->free_fn(h->a->ctx, h->boxes);
   h->a->free_fn(h->a->ctx, h->objects);
   glay__text_store_free(&h->store);
   h->a->free_fn(h->a->ctx, h->decos);
@@ -1785,7 +1824,6 @@ typedef struct Elem {
   double ms, me;      /* inline-start and inline-end margins, px */
   double bps, bpe;    /* border and padding at the inline start and end, px */
   double block_before, block_after; /* border and padding at the block start and end, px */
-  size_t shift_owner; /* the inline box whose shift moves its baseline: itself or an ancestor; SIZE_MAX none */
   Shift shift;
   const GLAY_FontEntry * font;
   double size;
@@ -1794,6 +1832,7 @@ typedef struct Elem {
   bool initial;       /* a ::first-letter with `initial-letter`: its text is laid out on its own (Letter) */
   bool stretch;       /* `inline-sizing: stretch`: its margin box fills its line box in the block axis */
   double mbs, mbe;    /* with `stretch`, its block-start and block-end margins, px */
+  size_t tree;        /* 1 + its index among the paragraph's inline boxes (boxes_make()); 0 none */
 } Elem;
 
 typedef struct SpanInfo {
@@ -1964,7 +2003,6 @@ static GLAY_Result enter(Build * b, const GLAY_Box * box, size_t parent, GLAY_Er
   read_size(env, s, &e->size, b->clamped);
   e->line_height = used_line_height(env, s, e->font, e->size, b->clamped);
   read_shift(env, s, &e->shift);
-  e->shift_owner = shifted(&e->shift) ? b->ecount : parent == SIZE_MAX ? SIZE_MAX : b->elems[parent].shift_owner;
   {
     size_t n = 0;
     e->initial = glay_box_pseudo(box) == GLAY_PSEUDO_FIRST_LETTER && !b->letter.on && glay_box_text(box, &n) && n > 0 &&
@@ -2021,10 +2059,13 @@ static bool starts_with_break(const char * text, const SpanInfo * info, size_t s
 }
 
 /* Where inline box `i`'s edges go (Elem::edge_first, edge_last). layout-inline hangs a forced line break, a br's or a
-   preserved segment break, and a hanging unit has no edge of its own: a start edge on it is dropped, and an end edge
-   joins the last unit before it on the line that does not hang. So a box whose content begins with a forced break has
-   its start edge drawn nowhere, where both pinned browsers draw it on the break's line; refused by name (context.c,
-   edge_check(), whose predicate is this one's), and laid out without it. A box whose content ends with a br has its end
+   preserved segment break, and a hanging unit has no edge of its own: a start edge or an end edge on it joins the last
+   unit before it on the line that does not hang. A start edge there is on the break's line, where both pinned browsers
+   draw it, but it comes back as the `edge_after` of the run before, which is another box's (GLAYINLINE_LineRun says that
+   is the end edge of a span the run ends), and the break's run has no `edge_before`: layout cannot tell it from the end
+   edges of the boxes that end there, so a box whose content begins with a forced break is refused by name (context.c,
+   edge_check(), whose predicate is this one's) until layout-inline reports the edge on the break's run, and laid out
+   without it. A box whose content ends with a br has its end
    edge on the span before the br, which is where layout-inline draws it and where the browsers do, against the text
    the br follows, unless that is white space the break removes or another forced break, which leave the edge on a
    line of its own or nowhere: refused alike, and laid out without it. */
@@ -2340,6 +2381,7 @@ static double line_axis(const GMARK_CSS_Flow * flow, const GLAYINLINE_Line * l) 
 typedef struct LineView {
   const GLAYINLINE_Line * line;
   const SpanInfo * info;
+  const GLAYINLINE_TextSpan * spans; /* the spans the line was laid out from (an object's own shift) */
   bool phantom; /* CSS 2 §9.4.2: the line is zero height, and so is every inline box on it */
   double resolution; /* the paragraph's grid step, glayinline_paragraph_resolution() */
   double scale;      /* the line's text-fit factor: 1, or the scale its text was laid again at */
@@ -2469,6 +2511,66 @@ static bool phantom(const Build * b, const char * text, const GLAYINLINE_Line * 
 static GLAY_Result box_fragment(Build * b, const Elem * e, double left, double right, double top, double bottom, double origin,
     double content_px, GLAY_FragmentBuilder * line_builder, GLAY_Error * error);
 
+/* The y of inline box `ei`'s baseline on line `v`. layout-inline places
+   each box from its parent's baseline but gives no box's place, only its glyphs' (GLAYINLINE_LineGlyph::pen_y): so the
+   pen of a run in the box, its own or a descendant's that nothing between moves, is its baseline. Without one on the
+   line: the line's root baseline where neither the box nor a box it is in is shifted; else a run of a descendant
+   whose boxes between are raised or lowered by lengths, less what they add up to (the box tree refuses another shift
+   inside a shifted box, glay__inline_check_nested(), because nothing on the line would carry it). A line of none of
+   these (no glyph of the box's on it) has the root baseline. */
+static double tree_baseline(const Build * b, size_t ei, const LineView * v) {
+  const GLAYINLINE_Line * l = v->line;
+  double by = 0;
+  bool have = false, moved = false;
+  for (size_t k = 0; k < l->run_count; k++) {
+    const GLAYINLINE_LineRun * run = &l->runs[k];
+    const SpanInfo * si = &b->info[run->span];
+    double up = 0;
+    bool exact = true, usable = true, mine = false;
+    if (!run->glyph_count) {
+      continue;
+    }
+    if (si->own_shift) {
+      /* An object set off its box's baseline: by a length, or it says nothing of the box's. */
+      const GLAYINLINE_InlineObject * ob = v->spans[run->span].style.inline_object;
+      usable = ob && ob->alignment == GLAYINLINE_ALIGNMENT_BASELINE && ob->baseline_shift == GLAYINLINE_BASELINE_SHIFT_LENGTH;
+      up = usable ? ob->baseline_shift_value : 0;
+      exact = false;
+    }
+    for (size_t x = si->owner; x != SIZE_MAX && usable; x = b->elems[x].parent) {
+      const Elem * xe = &b->elems[x];
+      if (x == ei) {
+        mine = true;
+        break;
+      }
+      if (xe->tree && shifted(&xe->shift)) {
+        GLAYINLINE_Alignment al;
+        GLAYINLINE_BaselineShift kind;
+        double value = 0;
+        bool clamped = false;
+        usable = by_length(&xe->shift);
+        shift_to(b, xe, &al, &kind, &value, &clamped);
+        up += value;
+        exact = false;
+      }
+    }
+    if (!mine || !usable) {
+      continue;
+    }
+    if (exact) {
+      return run->glyphs[0].pen_y;
+    }
+    if (!have) {
+      by = run->glyphs[0].pen_y + up;
+      have = true;
+    }
+  }
+  for (size_t x = ei; x != SIZE_MAX && !moved; x = b->elems[x].parent) {
+    moved = shifted(&b->elems[x].shift);
+  }
+  return have && moved ? by : l->baseline;
+}
+
 /* The fragments of inline box `e` on line `v` (its runs rf and rl found), added to `line_builder`. */
 static GLAY_Result box_on_line(Build * b, size_t ei, const LineView * v, double content_px, GLAY_FragmentBuilder * line_builder,
     GLAY_Error * error) {
@@ -2565,15 +2667,8 @@ static GLAY_Result box_on_line(Build * b, size_t ei, const LineView * v, double 
     top = y - half - e->block_before;
     bottom = y + half + e->block_after;
   }
-  else if (e->shift_owner != SIZE_MAX) {
-    for (size_t k = 0; k < l->run_count; k++) {
-      const GLAYINLINE_LineRun * run = &l->runs[k];
-      size_t o = b->info[run->span].owner;
-      if (o != SIZE_MAX && b->elems[o].shift_owner == e->shift_owner && run->glyph_count && !b->info[run->span].own_shift) {
-        y = run->glyphs[0].pen_y;
-        break;
-      }
-    }
+  else {
+    y = tree_baseline(b, ei, v);
   }
   if (!vert) {
     top = y - e->font->ascent * e->size * v->scale - e->block_before;
@@ -3313,6 +3408,11 @@ static GLAY_Result emphasis_make(Para * p, GLAY_Error * error) {
   Holder * h = p->h;
   GLAYINLINE_Annotation * out = NULL, one;
   size_t n = 0;
+  if (h->box_count) {
+    /* layout-inline makes no paragraph with inline boxes and marks (emphasis_check(), which refuses them): the
+       reporting form lays it out without them. */
+    return GLAY_OK;
+  }
   for (size_t pass = 0; pass < 2; pass++) {
     n = 0;
     for (size_t i = 0; i < b->count; i++) {
@@ -3328,9 +3428,6 @@ static GLAY_Result emphasis_make(Para * p, GLAY_Error * error) {
         one.style.size = ts->size / 2;
         one.style.letter_spacing = 0;
         one.style.word_spacing = 0;
-        one.style.edge_start = one.style.edge_end = 0;
-        one.style.clone_edge_start = one.style.clone_edge_end = 0;
-        one.style.carry_edge_start = one.style.carry_edge_end = 0;
         one.style.line_height.kind = GLAYINLINE_LINE_HEIGHT_NORMAL;
         one.style.line_height.value = 0;
         one.style.alignment = GLAYINLINE_ALIGNMENT_BASELINE;
@@ -3352,6 +3449,71 @@ static GLAY_Result emphasis_make(Para * p, GLAY_Error * error) {
   return GLAY_OK;
 }
 
+/* The paragraph's inline boxes as layout-inline's tree (GLAYINLINE_ParagraphOptions::boxes): each element's inline box
+   over the bytes of its spans, its parent the nearest box it is in, set in its own style (its strut, CSS 2 §10.8.1,
+   which counts on every line holding some of its content), shifted by its own vertical-align from its parent's baseline
+   (CSS Inline 3, 4), which its content's spans do not carry, and with its inline-axis margin, border and padding at
+   each end it is drawn at (CSS 2 §10.3.1; CSS Break 3, 5.4: `clone` draws both on every line). Where an edge is not
+   drawn (edge_spans(), refused by the box tree) it is 0. Not one: an initial letter, whose object is in its line with
+   no height (CSS Inline 3, 7.4) and its text laid out on its own; and under the line height calculation quirk an
+   unshifted box with no inline-axis edges, which counts towards its line's height only through its own text (the
+   Quirks Mode Standard; design.md §12, "The line height quirks"), as its spans do. An empty box, or one of forced
+   breaks alone, is an object as long as its edges (leave()), and its box has none of its own. */
+/* Whether element `e` is one of layout-inline's inline boxes: every inline box but a ::first-letter with `initial-letter`
+   (laid out on its own), and under the line height quirks not one with no inline-axis margin, border or padding that is not shifted,
+   which contributes to a line only through its own text, as its parent does. */
+static bool in_tree(const GLAY_InlineEnv * env, const Elem * e) {
+  return !e->initial && (!env->line_quirks || !quirk_spared(env, e->style) || shifted(&e->shift));
+}
+
+static GLAY_Result boxes_make(Para * p, bool * clamped, GLAY_Error * error) {
+  Build * b = &p->b;
+  Holder * h = p->h;
+  GLAY_InlineEnv * env = b->env;
+  size_t n = 0;
+  GLAY_Result r;
+  for (size_t i = 0; i < b->ecount; i++) {
+    const Elem * e = &b->elems[i];
+    b->elems[i].tree = 0;
+    n += in_tree(env, e);
+  }
+  if (!n) {
+    return GLAY_OK;
+  }
+  if (!(h->boxes = (GLAYINLINE_InlineBox *)b->a->calloc_fn(b->a->ctx, n, sizeof *h->boxes))) {
+    return fail(error, GLAY_ERR_OOM, "Out of memory building a paragraph's inline boxes", NULL);
+  }
+  for (size_t i = 0; i < b->ecount; i++) {
+    Elem * e = &b->elems[i];
+    GLAYINLINE_InlineBox * x;
+    size_t up = e->parent;
+    if (!in_tree(env, e)) {
+      continue;
+    }
+    x = &h->boxes[h->box_count];
+    while (up != SIZE_MAX && !b->elems[up].tree) {
+      up = b->elems[up].parent;
+    }
+    x->parent = up == SIZE_MAX ? 0 : b->elems[up].tree;
+    x->start = b->info[e->first].start;
+    x->end = b->info[e->last].end;
+    if ((r = text_style(env, e->style, &x->style, clamped, error)) != GLAY_OK ||
+        (r = text_props(env, e->style, glay__inline_lang(env, e->box), &x->style, &h->store, error)) != GLAY_OK) {
+      return r;
+    }
+    if (shifted(&e->shift)) {
+      shift_to(b, e, &x->style.alignment, &x->style.baseline_shift, &x->style.baseline_shift_value, clamped);
+    }
+    if (!e->object) {
+      x->edge_start = e->start_on && e->edge_first != SIZE_MAX ? e->ms + e->bps : 0;
+      x->edge_end = e->end_on && e->edge_last != SIZE_MAX ? e->me + e->bpe : 0;
+      x->clone = e->cloned;
+    }
+    e->tree = ++h->box_count;
+  }
+  return GLAY_OK;
+}
+
 static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Unit edge_basis,
     const GLAY_Unit * indent_basis, const GLAY_InlineAtom * atoms, size_t atom_count, int pass, const FirstLine * first,
     const GLAY_Allocator * a, Para * p, bool * clamped, GLAY_Error * error) {
@@ -3359,7 +3521,6 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
   Holder * h = NULL;
   GLAYINLINE_Error ie;
   GLAYINLINE_Result lr = GLAYINLINE_OK; /* the call's own result: a failure is not always recorded in `ie` */
-  double * cstart = NULL, * cend = NULL;
   GLAY_Result r;
   size_t objects = 0;
   memset(p, 0, sizeof *p);
@@ -3404,9 +3565,7 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
   objects += atom_count;
   h->spans = (GLAYINLINE_TextSpan *)a->calloc_fn(a->ctx, p->b.count ? p->b.count : 1, sizeof *h->spans);
   h->objects = (GLAYINLINE_InlineObject *)a->calloc_fn(a->ctx, objects ? objects : 1, sizeof *h->objects);
-  cstart = (double *)a->calloc_fn(a->ctx, p->b.count + 1, sizeof *cstart);
-  cend = (double *)a->calloc_fn(a->ctx, p->b.count + 1, sizeof *cend);
-  if (!h->spans || !h->objects || !cstart || !cend) {
+  if (!h->spans || !h->objects) {
     r = fail(error, GLAY_ERR_OOM, "Out of memory building a paragraph", NULL);
     goto done;
   }
@@ -3424,8 +3583,7 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
       goto done;
     }
   }
-  /* The spans: each one's style, then the edges of the inline boxes that begin and end at it (CSS 2 §10.3.1 and CSS
-     Break 3, 5.4: a cloned box's edges at every line it is on, which is what carry and clone are). */
+  /* The spans: each one's style; the inline boxes they are in, with their edges, are boxes_make()'s. */
   {
     const GMARK_CSS_Computed_Style * memo = NULL;
     GLAY_Lang memo_lang = {NULL, 0};
@@ -3472,10 +3630,6 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
         ts->text_orientation = sf.text_orientation == GMARK_CSS_TEXT_ORIENTATION_UPRIGHT    ? GLAYINLINE_SPAN_ORIENT_UPRIGHT
                                : sf.text_orientation == GMARK_CSS_TEXT_ORIENTATION_SIDEWAYS ? GLAYINLINE_SPAN_ORIENT_SIDEWAYS
                                                                                             : GLAYINLINE_SPAN_ORIENT_MIXED;
-      }
-      if (owner != SIZE_MAX && p->b.elems[owner].shift_owner != SIZE_MAX) {
-        shift_to(&p->b, &p->b.elems[p->b.elems[owner].shift_owner], &ts->alignment, &ts->baseline_shift,
-            &ts->baseline_shift_value, clamped);
       }
       if (p->b.info[i].atom != SIZE_MAX) {
         /* Its own style is not the line's content's: the first line's overlay does not reach it. */
@@ -3548,48 +3702,16 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
         ts->inline_object = ob;
       }
     }
-    for (size_t i = 0; i < p->b.ecount; i++) {
-      const Elem * e = &p->b.elems[i];
-      double s = e->start_on ? e->ms + e->bps : 0, t = e->end_on ? e->me + e->bpe : 0;
-      if (e->object || e->initial) {
-        continue; /* their edges are in their object's advance */
-      }
-      /* Each edge on its span (edge_spans()), none where it is not drawn. The cloned edges a line repeats are the
-         box's own at every line it continues on: from its first span, and up to its end edge's. */
-      size_t end = e->edge_last != SIZE_MAX ? e->edge_last : e->last;
-      if (e->edge_first != SIZE_MAX) {
-        h->spans[e->edge_first].style.edge_start += s;
-      }
-      if (e->edge_last != SIZE_MAX) {
-        h->spans[e->edge_last].style.edge_end += t;
-      }
-      if (e->cloned) {
-        if (e->edge_first != SIZE_MAX) {
-          h->spans[e->edge_first].style.clone_edge_start += s;
-        }
-        if (e->edge_last != SIZE_MAX) {
-          h->spans[e->edge_last].style.clone_edge_end += t;
-        }
-        cstart[e->first + 1] += s;
-        cstart[e->last + 1] -= s;
-        cend[e->first] += t;
-        cend[end] -= t;
-      }
-    }
-    {
-      double run_s = 0, run_e = 0;
-      for (size_t i = 0; i < p->b.count; i++) {
-        run_s += cstart[i];
-        run_e += cend[i];
-        h->spans[i].style.carry_edge_start = run_s;
-        h->spans[i].style.carry_edge_end = run_e;
-      }
-    }
+  }
+  if ((r = boxes_make(p, clamped, error)) != GLAY_OK) {
+    goto done;
   }
   if ((r = decorations_make(p, error)) != GLAY_OK) {
     goto done;
   }
   memset(&p->po, 0, sizeof p->po);
+  p->po.boxes = h->boxes;
+  p->po.box_count = h->box_count;
   read_white_space(env, cs, &p->ws);
   if (p->ws.collapse == GLAYINLINE_WHITE_SPACE_COLLAPSE_COLLAPSE) {
     /* A forced line break in a paragraph whose white space collapses (glay__inline_break_settable()): layout-inline breaks
@@ -3670,8 +3792,6 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
   }
   r = GLAY_OK;
 done:
-  a->free_fn(a->ctx, cstart);
-  a->free_fn(a->ctx, cend);
   return r;
 }
 
@@ -3850,6 +3970,18 @@ static GLAY_Result fit_line(Para * p, size_t li, const GLAYINLINE_Line * l, Room
     fh->strut = h->strut;
     fh->strut.size *= f;
     po.strut_style = &fh->strut;
+    if (h->box_count) {
+      if (!(fh->boxes = (GLAYINLINE_InlineBox *)a->calloc_fn(a->ctx, h->box_count, sizeof *fh->boxes))) {
+        holder_release(fh);
+        return fail(error, GLAY_ERR_OOM, "Out of memory laying a line again at its text-fit factor", NULL);
+      }
+      memcpy(fh->boxes, h->boxes, h->box_count * sizeof *fh->boxes);
+      for (size_t i = 0; i < h->box_count; i++) {
+        fh->boxes[i].style.size *= f;
+      }
+      fh->box_count = h->box_count;
+      po.boxes = fh->boxes;
+    }
     memset(&ie, 0, sizeof ie);
     if ((lr = glayinline_paragraph_create(fh->text, p->b.length, fh->spans, p->b.count, &po, a, &fh->paragraph, &ie)) !=
         GLAYINLINE_OK) {
@@ -4056,6 +4188,7 @@ static GLAY_Result emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_Unit c
     GLAY_Unit height = glay_unit_zero();
     v.line = l;
     v.info = p->b.info;
+    v.spans = lh->spans;
     v.phantom = ph;
     v.resolution = glayinline_paragraph_resolution(lh->paragraph);
     v.scale = lh == h ? 1 : p->factor[li];

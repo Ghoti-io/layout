@@ -232,14 +232,14 @@ GLAY_Result glay__inline_check_container(GLAY_InlineEnv * env, const GMARK_CSS_C
     const GMARK_CSS_Flow * flow, GLAY_InlineRefuseFn refuse, void * user, bool * settable, GLAY_Error * error);
 
 /**
- * A style set inside an inline formatting context beside the box it is in: `container` the block container's,
- * `parent` the inline box it is directly in (NULL for the root inline box), `child` its own; `box`: it is an inline
- * box's (not text's, whose style is an element's that generates no box here). The paragraph-wide
- * properties must be the container's, and an inline box inside another must not need a line box contribution of the
- * outer one that layout-inline cannot make.
+ * A style set inside an inline formatting context: `container` the block container's, `child` its own; `box`: it is
+ * an inline box's (not text's, whose style is an element's that generates no box here); `shifted` the nearest inline box
+ * it is inside whose vertical-align moves its content (NULL for none, and for text). The paragraph-wide properties must
+ * be the container's, in a column every box must be at the container's metrics, and a box in a shifted box must be one
+ * whose place on a line can be told from its content's (inline.c, tree_baseline()).
  */
 GLAY_Result glay__inline_check_nested(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container,
-    const GMARK_CSS_Computed_Style * parent, const GMARK_CSS_Computed_Style * child, bool box, GLAY_InlineRefuseFn refuse,
+    const GMARK_CSS_Computed_Style * shifted, const GMARK_CSS_Computed_Style * child, bool box, GLAY_InlineRefuseFn refuse,
     void * user, GLAY_Error * error);
 
 /**
@@ -255,11 +255,11 @@ GLAY_Result glay__inline_contribution_differs(GLAY_InlineEnv * env, const GMARK_
 GLAY_Result glay__inline_spans_baseline(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, bool * spans,
     GLAY_Error * error);
 
-/** An inside ::marker's style (CSS Lists 3, 3.5), an inline box beside `container` and `parent` as
+/** An inside ::marker's style (CSS Lists 3, 3.5), an inline box beside `container` and `shifted` as
     glay__inline_check_nested() has it, whose `unicode-bidi: isolate` (the UA sheet's) is taken: its content is one span. */
 GLAY_Result glay__inline_check_marker(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container,
-    const GMARK_CSS_Computed_Style * parent, const GMARK_CSS_Computed_Style * style, GLAY_InlineRefuseFn refuse, void * user,
-    GLAY_Error * error);
+    const GMARK_CSS_Computed_Style * shifted, const GMARK_CSS_Computed_Style * style,
+    GLAY_InlineRefuseFn refuse, void * user, GLAY_Error * error);
 
 /** Whether a style's vertical-align moves what is inside its box off that box's baseline: an alignment other than the
     baseline, or a shift. */

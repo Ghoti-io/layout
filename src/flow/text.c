@@ -374,14 +374,7 @@ GLAY_Result glay__text_check_span(const GLAY_TextProps * t, const GMARK_CSS_Comp
   if (has(root(s, t->text_autospace), "punctuation")) {
     REFUSE("text-autospace: punctuation (the pinned text defines it only by a reference outside the pin)", "out");
   }
-  /* CSS Text Decoration 4, #text-emphasis-position-property: emphasis marks take room in the line as ruby does (CSS
-     Ruby 1, #line-height: only what the line-height leaves no room for, the half-leading absorbing the rest).
-     layout-inline adds every mark's height on a line, summed over the marked spans, to the line's ascent taken with its
-     half-leading, so a line with leading, or with two marked spans, is laid taller than the specification makes it. The marks are passed (emphasis_make() in
-     inline.c, glay__text_emphasis()) and refused until that is layout-inline's. */
-  if (!is(root(s, t->text_emphasis_style), "none")) {
-    REFUSE("text-emphasis-style: marks (layout-inline adds their height above the half-leading, once per marked span)", "1b");
-  }
+  /* text-emphasis-style: the marks' room in the line is checked against the font (inline.c, emphasis_check()). */
   /* CSS Text Decoration 4, #text-emphasis-skip: layout-inline marks every unit but separators and punctuation, which is the initial
      `spaces punctuation`. */
   v = root(s, t->text_emphasis_skip);
@@ -475,26 +468,6 @@ GLAY_Result glay__text_check_hyphens(const GLAY_TextProps * t, const GLAY_Hyphen
      text in a language it gave none for is not hyphenated, which is reported (the caller's fonts and data decide it). */
   if (is(root(s, t->hyphens), "auto") && !glay__hyphenation_for(hyph, lang)) {
     REFUSE("hyphens: auto in a language no hyphenation patterns were given for", "-");
-  }
-  return GLAY_OK;
-}
-
-GLAY_Result glay__text_check_text(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s, const char * text,
-    size_t length, GLAY_TextRefuseFn refuse, void * user, GLAY_Error * error) {
-  /* CSS Text 4, #word-break-property, `keep-all`: breaks between letters are suppressed "except where opportunities exist due to
-     dictionary-based breaking". layout-inline suppresses those too, so Thai, Lao, Khmer or Myanmar text (line breaking
-     class SA, UAX #14) under keep-all would lose the word breaks its dictionary finds. */
-  if (!is(root(s, t->word_break), "keep-all") || is(root(s, t->line_break), "anywhere")) {
-    return GLAY_OK;
-  }
-  for (size_t i = 0; i < length;) {
-    uint32_t cp = 0;
-    size_t n = guni_utf8_decode(text + i, length - i, &cp, NULL);
-    if ((unsigned char)text[i] >= 0xE0 && guni_line_break(cp) == GUNI_LB_SA) {
-      REFUSE("word-break: keep-all in text a dictionary breaks (Thai, Lao, Khmer, Myanmar)", "1b");
-      break;
-    }
-    i += n ? n : 1;
   }
   return GLAY_OK;
 }

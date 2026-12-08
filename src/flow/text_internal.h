@@ -118,11 +118,6 @@ GLAY_Result glay__text_check_nested(const GLAY_TextProps * t, const GMARK_CSS_Co
 GLAY_Result glay__text_check_hyphens(const GLAY_TextProps * t, const GLAY_Hyphenation * hyph, const GMARK_CSS_Computed_Style * style,
     GLAY_Lang lang, GLAY_TextRefuseFn refuse, void * user, GLAY_Error * error);
 
-/** The text `text` (`length` bytes) of a paragraph whose block container's style is `style`: `word-break: keep-all` on
-    text a dictionary breaks is refused by name (layout-inline suppresses the dictionary's breaks under it). */
-GLAY_Result glay__text_check_text(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style, const char * text,
-    size_t length, GLAY_TextRefuseFn refuse, void * user, GLAY_Error * error);
-
 /** Whether text in `style` is hyphenated automatically (`hyphens: auto`). */
 bool glay__text_hyphenates(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style);
 

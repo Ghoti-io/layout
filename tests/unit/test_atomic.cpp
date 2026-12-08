@@ -323,10 +323,17 @@ TEST(Atomic, WhatIsRefusedIsNamed) {
       {"<div>X<span class=ib>Y</span></div>", ".ib{overflow:hidden scroll}", "overflow-y: scroll (3.6)"},
       {"<div id=a>X</div>", "#a{overflow-x:hidden}", "overflow-x: hidden (3.6)"},
       {"<div>X<span id=a>Y</span></div>", "#a{overflow:hidden}", nullptr}, // it does not apply to an inline box
-      {"<div>X<span id=s>Y<span class=ib>Z</span></span></div>", "#s{vertical-align:5px}",
-          "an atomic inline in an inline box whose vertical-align moves it (1b)"},
-      {"<div>X<span id=s>Y<span class=ib>Z</span></span></div>", "#s{font-size:30px}",
-          "an atomic inline in an inline box of a different font or line-height from its block container's (1b)"},
+      // In a shifted inline box, or one of another font, it is set against that box (layout-inline's tree); only an
+      // alignment to an edge or middle there is refused, whose box could not be found on a line of it alone.
+      {"<div>X<span id=s>Y<span class=ib>Z</span></span></div>", "#s{vertical-align:5px}", nullptr},
+      {"<div>X<span id=s>Y<span class=ib>Z</span></span></div>", "#s{font-size:30px}", nullptr},
+      {"<div>X<span id=s>Y<span class=ib>Z</span></span></div>", "#s{vertical-align:5px} .ib{vertical-align:-3px}", nullptr},
+      {"<div>X<span id=s>Y<span class=ib>Z</span></span></div>", "#s{vertical-align:super} .ib{vertical-align:20%}", nullptr},
+      {"<div>X<span id=s>Y<span class=ib>Z</span></span></div>", "#s{font-size:30px} .ib{vertical-align:top}", nullptr},
+      {"<div>X<span id=s>Y<span class=ib>Z</span></span></div>", "#s{vertical-align:5px} .ib{vertical-align:top}",
+          "vertical-align: top, bottom, text-top, text-bottom or middle inside an inline box whose vertical-align moves it (1b)"},
+      {"<div>X<span id=s>Y<span class=ib>Z</span></span></div>", "#s{vertical-align:top} .ib{vertical-align:middle}",
+          "vertical-align: top, bottom, text-top, text-bottom or middle inside an inline box whose vertical-align moves it (1b)"},
       {"<div>X<span id=a>Y</span></div>", "#a{display:inline-flex}", "display: inline-flex (6)"},
       {"<div>X<span id=a>Y</span></div>", "#a{display:inline-grid}", "display: inline-grid (6)"},
       {"<div>X<span id=a>Y</span></div>", "#a{display:inline-table}", "display: inline-table (7)"},

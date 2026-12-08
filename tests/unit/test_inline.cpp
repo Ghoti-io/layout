@@ -741,8 +741,15 @@ TEST(Refusals, InlineContentIsRefusedByName) {
       {"<div><span id=a>X<b>Y</b></span></div>", "#a{unicode-bidi:isolate}",
           "unicode-bidi: isolate, isolate-override or plaintext on an inline box whose content is more than one text run (1b)"},
       {"<div><span id=a>X</span></div>", "#a{white-space:pre}", "white-space: an inline box's other than its block container's (1b)"},
-      {"<div><span id=a>X<span id=b>Y</span></span></div>", "#b{font-size:30px}",
-          "an inline box in another of a different font, line-height or vertical-align (1b)"},
+      // Nested boxes are layout-inline's tree, each with its strut and shift; only an alignment to an edge or middle
+      // inside a shifted box is refused, which could not be found on a line of it alone.
+      {"<div><span id=a>X<span id=b>Y</span></span></div>", "#b{font-size:30px}", nullptr},
+      {"<div><span id=a>X<span id=b>Y</span></span></div>", "#a{vertical-align:5px} #b{vertical-align:sub}", nullptr},
+      {"<div><span id=a>X<span id=b>Y</span></span></div>", "#a{font-size:30px} #b{vertical-align:text-top}", nullptr},
+      {"<div><span id=a>X<span id=b>Y</span></span></div>", "#a{vertical-align:5px} #b{vertical-align:text-top}",
+          "vertical-align: top, bottom, text-top, text-bottom or middle inside an inline box whose vertical-align moves it (1b)"},
+      {"<div><span id=a>X<span><span id=b>Y</span></span></span></div>", "#a{vertical-align:-5px} #b{vertical-align:bottom}",
+          "vertical-align: top, bottom, text-top, text-bottom or middle inside an inline box whose vertical-align moves it (1b)"},
       {"<div><span id=a>X<b>Y</b></span></div>", "", nullptr}, // bold Ahem: the same metrics
       {"<div><span id=a> <span>X</span></span></div>", "#a{padding-left:3px}",
           "an inline box with margin, border or padding at text that is all collapsible white space (1b)"},
@@ -875,7 +882,7 @@ TEST(Quirks, TheLineHeightCalculationQuirk) {
     // goes (the pinned Chromium; Firefox gives it no height, design.md §12).
     QuirkOut o = quirk_lay("<div id=a style='line-height:20px'>X<span id=s style='line-height:80px'></span></div>", mode);
     EXPECT_EQ(o.s, R(20, 0, 0, 20)) << mode;
-    // One holding only an atomic inline: the atomic inline alone (no-quirks mode refuses it: the box's own strut).
+    // One holding only an atomic inline: the atomic inline alone (in no-quirks mode the box's own strut counts as well).
     o = quirk_lay("<div id=a><span id=s style='line-height:20px'><span class=ib></span></span></div>", mode);
     EXPECT_TRUE(o.refused.features.empty()) << mode;
     EXPECT_EQ(o.a.h, px(10)) << mode;
@@ -890,15 +897,20 @@ TEST(Quirks, TheLineHeightCalculationQuirk) {
   }
 }
 
-// What layout-inline cannot make under the quirks is refused by name, for its step 1b (design.md §12): an inline box
-// with inline-axis edges makes a line box contribution of its own on every line it is on, which layout-inline makes
-// only from text in it; collapsible white space removed at a line's end is counted in its style, harmless only after
-// text making the same contribution; and an empty inline box set aside is an object at its baseline, harmless only
-// where nothing is moved off the baseline.
+// What layout-inline cannot make under the quirks is refused by name, for its step 1b (design.md §12): a shifted
+// inline box with no inline-axis edges is one of layout-inline's boxes, whose strut counts on every line of its content,
+// where the quirk counts it only through its own text, so content of another contribution in it is refused;
+// collapsible white space removed at a line's end is counted in its style, harmless only after text making the same
+// contribution; and an empty inline box set aside is an object at its baseline, harmless only where nothing is moved off
+// the baseline. An inline box with inline-axis edges makes a line box contribution of its own on every line it is on,
+// which is layout-inline's box's strut: laid out, as both pinned browsers lay it out.
 TEST(Quirks, WhatLayoutInlineCannotMakeIsRefused) {
   const std::string nested = "<div id=a style='line-height:20px'><span id=s style='line-height:80px;padding-left:2px'>"
                              "<span style='line-height:20px'>X</span></span></div>";
   const std::string atomic = "<div id=a><span id=s style='padding-left:2px;line-height:20px'><span class=ib></span></span></div>";
+  const char * const shift = "an inline box of another font, line-height or vertical-align, or an atomic inline, in an inline box "
+                             "whose vertical-align moves it and that has no margin, border or padding, in quirks or "
+                             "limited-quirks mode (1b)";
   const char * const space = "white space after an atomic inline or other text, in quirks or limited-quirks mode (its line height) (1b)";
   const char * const empty = "an empty inline box the line height calculation quirk sets aside, beside content off the baseline (1b)";
   static const struct {
@@ -914,28 +926,43 @@ TEST(Quirks, WhatLayoutInlineCannotMakeIsRefused) {
       {"<div id=a><span class=ib style='vertical-align:30px'></span><span id=s></span></div>", empty},
       {"<div id=a><span style='line-height:0'>X</span><span id=s></span></div>", empty}, // text short of the baseline
   };
+  static const char * const shifted[] = {
+      "<div id=a><span id=s style='vertical-align:5px'>X<span style='font-size:30px'>Y</span></span></div>",
+      "<div id=a><span id=s style='vertical-align:5px'>X<span style='vertical-align:2px'>Y</span></span></div>",
+      "<div id=a><span id=s style='vertical-align:5px'>X<span class=ib></span></span></div>",
+      "<div id=a><span style='vertical-align:5px'>X<span id=s style='padding-left:2px'><span class=ib></span></span></span></div>",
+  };
   for (GLAY_DocumentMode mode : kQuirkModes) {
-    EXPECT_EQ(quirk_lay(nested, mode).refused.features,
-        (std::vector<std::string>{"an inline box in another of a different font, line-height or vertical-align (1b)"}))
+    QuirkOut n = quirk_lay(nested, mode), at = quirk_lay(atomic, mode);
+    EXPECT_TRUE(n.refused.features.empty()) << mode;
+    EXPECT_EQ(n.a.h, px(80)) << mode; // the box's 80px strut
+    EXPECT_EQ(n.s, R(0, 30, 22, 20)) << mode;
+    EXPECT_TRUE(at.refused.features.empty()) << mode;
+    EXPECT_EQ(at.a.h, px(20)) << mode; // the box's 20px strut, the 10px atomic inline on its baseline
+    EXPECT_EQ(at.s, R(0, 0, 22, 20)) << mode;
+    for (const char * body : shifted) {
+      EXPECT_EQ(quirk_lay(body, mode).refused.features, (std::vector<std::string>{shift})) << body << " " << mode;
+    }
+    // Of the shifted box's own contribution, or with edges of its own: laid out.
+    EXPECT_TRUE(quirk_lay("<div id=a><span id=s style='vertical-align:5px'>X<b>Y</b></span></div>", mode).refused.features.empty())
         << mode;
-    EXPECT_EQ(quirk_lay(atomic, mode).refused.features,
-        (std::vector<std::string>{
-            "an atomic inline in an inline box with margin, border or padding in quirks or limited-quirks mode (1b)"}))
+    EXPECT_TRUE(quirk_lay("<div id=a><span id=s style='vertical-align:5px;padding-left:2px'>X<span class=ib></span></span></div>",
+        mode).refused.features.empty())
         << mode;
     for (const auto & c : refused) {
       QuirkOut o = quirk_lay(c.body, mode);
       EXPECT_EQ(o.refused.features, (std::vector<std::string>{c.feature})) << c.body << " " << mode;
     }
   }
-  // No-quirks mode: the box's own strut is the 1b gap, as before, and the rest is laid out.
-  EXPECT_EQ(quirk_lay("<div id=a style='line-height:20px'><span id=s style='line-height:80px'><span style='line-height:20px'>"
-                      "X</span></span></div>",
-                GLAY_DOCUMENT_NO_QUIRKS)
-                .refused.features,
-      (std::vector<std::string>{"an inline box in another of a different font, line-height or vertical-align (1b)"}));
-  EXPECT_EQ(quirk_lay(atomic, GLAY_DOCUMENT_NO_QUIRKS).refused.features,
-      (std::vector<std::string>{
-          "an atomic inline in an inline box of a different font or line-height from its block container's (1b)"}));
+  // No-quirks mode: every box's strut counts, and all of it is laid out.
+  EXPECT_TRUE(quirk_lay("<div id=a style='line-height:20px'><span id=s style='line-height:80px'><span style='line-height:20px'>"
+                        "X</span></span></div>",
+      GLAY_DOCUMENT_NO_QUIRKS)
+                  .refused.features.empty());
+  EXPECT_TRUE(quirk_lay(atomic, GLAY_DOCUMENT_NO_QUIRKS).refused.features.empty());
+  for (const char * body : shifted) {
+    EXPECT_TRUE(quirk_lay(body, GLAY_DOCUMENT_NO_QUIRKS).refused.features.empty()) << body;
+  }
   for (const auto & c : refused) {
     EXPECT_TRUE(quirk_lay(c.body, GLAY_DOCUMENT_NO_QUIRKS).refused.features.empty()) << c.body;
   }
@@ -1096,16 +1123,110 @@ TEST(Br, AnInlineBoxsEdgesTakeRoomOnItsLine) {
   EXPECT_EQ(l.at(p.el("#u")), R(1270, 60, 0, 20));
 }
 
+// The box tree (CSS 2 §10.8.1, CSS Inline 3 §4): each inline box's strut counts on every line holding its content, each
+// vertical-align is against its parent box, nesting, and a box's edges are on the box, wherever its line ends. Every
+// value here is what both pinned browsers lay out (Chromium 156 and Firefox 158, 20px Ahem, 1280px wide). q1, q2 and q4
+// to q6 are in quirks mode, q4 to q6 a shifted box with no edges, which stays in the tree; r1 to r5 and e15 put an empty
+// inline box or an atomic inline before a forced break, r5 and e15 right to left.
+struct TreeCase {
+  const char * name;
+  bool quirks;
+  const char * sheet;
+  const char * body;
+  std::vector<std::pair<const char *, Rect>> boxes;
+};
+
+TEST(Tree, NestedInlineBoxesAreLaidOutAsBothBrowsersDo) {
+  const TreeCase cases[] = {
+      {"n1", false, "",
+          "<div id=a><span id=s>X<span id=b style='font-size:30px'>Y</span></span></div>",
+          {{"a", R(0, 0, 1280, 30)}, {"s", R(0, 8, 50, 20)}, {"b", R(20, 0, 30, 30)}}},
+      {"n2", false, "",
+          "<div id=a>X<span id=s style='vertical-align:5px'>Y<span id=b style='vertical-align:5px'>Z</span></span></div>",
+          {{"a", R(0, 0, 1280, 30)}, {"s", R(20, 5, 40, 20)}, {"b", R(40, 0, 20, 20)}}},
+      {"n4", false, "",
+          "<div id=a style='line-height:20px'>X<span id=s style='line-height:60px'><span id=b style='line-height:20px'>Y</span></span></div>",
+          {{"a", R(0, 0, 1280, 60)}, {"s", R(20, 20, 20, 20)}, {"b", R(20, 20, 20, 20)}}},
+      {"n5", false, "",
+          "<div id=a>X<span id=s style='vertical-align:10px'>Y<span id=b class=ib></span></span></div>",
+          {{"a", R(0, 0, 1280, 30)}, {"s", R(20, 0, 30, 20)}, {"b", R(40, 6, 10, 10)}}},
+      {"n6", false, "",
+          "<div id=a>X<span id=s style='font-size:40px'><span id=b class=ib></span></span></div>",
+          {{"a", R(0, 0, 1280, 40)}, {"s", R(20, 0, 10, 40)}, {"b", R(20, 22, 10, 10)}}},
+      {"n7", false, "",
+          "<div id=a>X<span id=s style='vertical-align:top'>Y<span id=b style='font-size:40px'>Z</span></span></div>",
+          {{"a", R(0, 0, 1280, 40)}, {"s", R(20, 16, 60, 20)}, {"b", R(40, 0, 40, 40)}}},
+      {"n8", false, "",
+          "<div id=a>X<span id=s style='font-size:40px'>Y<span id=b style='vertical-align:text-top'>Z</span></span></div>",
+          {{"a", R(0, 0, 1280, 40)}, {"s", R(20, 0, 80, 40)}, {"b", R(60, 0, 40, 40)}}},
+      {"n9", false, "",
+          "<div id=a>X<span id=s style='font-size:40px'>Y<span id=b style='vertical-align:middle'>Z</span></span></div>",
+          {{"a", R(0, 0, 1280, 44)}, {"s", R(20, 4, 80, 40)}, {"b", R(60, 0, 40, 40)}}},
+      {"n10", false, "",
+          "<div id=a style='width:60px'>X <span id=s style='vertical-align:10px'>Y <span id=b style='vertical-align:5px'>ZZZ</span></span></div>",
+          {{"a", R(0, 0, 60, 65)}, {"s", R(0, 0, 60, 55)}, {"b", R(0, 30, 60, 20)}}},
+      {"n11", false, "",
+          "<div id=a>X<span id=s style='vertical-align:bottom;font-size:40px'>Y<span id=b style='font-size:10px;vertical-align:5px'>Z</span></span></div>",
+          {{"a", R(0, 0, 1280, 40)}, {"s", R(20, 0, 50, 40)}, {"b", R(60, 19, 10, 10)}}},
+      {"n12", false, "",
+          "<div id=a style='line-height:20px'>X<span id=s style='font-size:40px;line-height:40px'><span id=b class=ib style='vertical-align:text-bottom'></span></span></div>",
+          {{"a", R(0, 0, 1280, 40)}, {"s", R(20, 0, 10, 40)}, {"b", R(20, 30, 10, 10)}}},
+      {"n13", false, "",
+          "<div id=a>X<span id=s style='padding:0 4px;border-left:2px solid;margin-right:3px'>Y<span id=b style='margin-left:5px;font-size:30px'>Z</span></span>Q</div>",
+          {{"a", R(0, 0, 1280, 30)}, {"s", R(20, 8, 65, 20)}, {"b", R(51, 0, 30, 30)}}},
+      {"n14", false, "",
+          "<div id=a style='width:50px'><span id=s style='box-decoration-break:clone;padding:0 4px'>XX YY<span id=b style='font-size:10px'>ZZ</span></span></div>",
+          {{"a", R(0, 0, 50, 40)}, {"s", R(0, 0, 68, 40)}, {"b", R(44, 28, 20, 10)}}},
+      {"q1", true, "",
+          "<div id=a style='line-height:20px'><span id=s style='line-height:80px;padding-left:2px'><span id=b style='line-height:20px'>X</span></span></div>",
+          {{"a", R(0, 0, 1280, 80)}, {"s", R(0, 30, 22, 20)}, {"b", R(2, 30, 20, 20)}}},
+      {"q2", true, "",
+          "<div id=a><span id=s style='padding-left:2px;line-height:20px'><span id=b class=ib></span></span></div>",
+          {{"a", R(0, 0, 1280, 20)}, {"s", R(0, 0, 12, 20)}, {"b", R(2, 6, 10, 10)}}},
+      {"r1", false, "#a{direction:rtl}",
+          "<div id=a>Y<span id=s style='margin:0 6px'><br></span>Z</div>",
+          {{"a", R(0, 0, 1280, 40)}, {"s", R(1254, 0, 0, 20)}}},
+      {"r2", false, "#a{direction:rtl}",
+          "<div id=a>Y<span id=s style='margin:0 6px'></span><br>Z</div>",
+          {{"a", R(0, 0, 1280, 40)}, {"s", R(1254, 0, 0, 20)}}},
+      {"r3", false, "#a{direction:rtl}",
+          "<div id=a>Y<span id=s style='margin:0 6px'></span> <br>Z</div>",
+          {{"a", R(0, 0, 1280, 40)}, {"s", R(1254, 0, 0, 20)}}},
+      {"r5", false, "#a{direction:rtl;text-align:right}",
+          "<div id=a><span id=y>Y</span><span id=s style='margin:0 6px'><br></span><span id=z>Z</span></div>",
+          {{"a", R(0, 0, 1280, 40)}, {"y", R(1260, 0, 20, 20)}, {"s", R(1254, 0, 0, 20)}, {"z", R(1260, 20, 20, 20)}}},
+      {"q4", true, "",
+          "<div id=a>X<span id=s style='vertical-align:10px'>Y</span></div>",
+          {{"a", R(0, 0, 1280, 30)}, {"s", R(20, 0, 20, 20)}}},
+      {"q5", true, "",
+          "<div id=a>X<span id=s style='vertical-align:10px'><span id=b>Y</span></span></div>",
+          {{"a", R(0, 0, 1280, 30)}, {"s", R(20, 0, 20, 20)}, {"b", R(20, 0, 20, 20)}}},
+      {"q6", true, "",
+          "<div id=a style='line-height:40px'>X<span id=s style='vertical-align:10px;line-height:40px'><span id=b style='line-height:40px'>Y</span></span></div>",
+          {{"a", R(0, 0, 1280, 50)}, {"s", R(20, 10, 20, 20)}, {"b", R(20, 10, 20, 20)}}},
+      {"e15", false, "#a{text-align:right;direction:rtl}",
+          "<div id=a><span id=y>Y</span><span id=s style='display:inline-block;width:5px;height:5px'></span><br><span id=z>Z</span></div>",
+          {{"a", R(0, 0, 1280, 40)}, {"y", R(1260, 0, 20, 20)}, {"s", R(1255, 11, 5, 5)}, {"z", R(1260, 20, 20, 20)}}},
+  };
+  for (const auto & k : cases) {
+    Page p(k.body, std::string(kBase) + ".ib{display:inline-block;width:10px;height:10px}" + k.sheet, k.quirks);
+    Context cx(p, true, k.quirks ? GLAY_DOCUMENT_QUIRKS : GLAY_DOCUMENT_NO_QUIRKS);
+    Laid l = lay(cx);
+    for (const auto & b : k.boxes) {
+      EXPECT_EQ(l.at(p.el((std::string("#") + b.first).c_str())), b.second) << k.name << " #" << b.first;
+    }
+  }
+}
+
 // What layout-inline draws elsewhere than the browsers is refused by name: a start edge on a box whose content begins
-// with a forced break (a br, or a segment break the paragraph keeps), which layout-inline hangs and gives no edge; an
-// end edge after a br that follows white space the break removes, or another forced break; and an object directly
-// before a forced break in a paragraph with right-to-left text.
+// with a forced break (a br, or a segment break the paragraph keeps), which layout-inline joins to the run before as
+// though it were that run's end edge; and an end edge after a br that follows white space the break removes, or another
+// forced break. An object directly before a forced break in a paragraph with right-to-left text is where both pinned
+// browsers put it, with the text before it.
 TEST(Br, EdgesAndObjectsLayoutInlineDrawsElsewhereAreRefused) {
   const char * start = "an inline box with margin, border or padding at its start whose content begins with a forced line break (1b)";
   const char * end = "an inline box with margin, border or padding at its end whose content ends with a br after white space or "
                      "another forced line break (1b)";
-  const char * rtl = "an atomic inline or empty inline box directly before a forced line break in a paragraph with "
-                     "right-to-left text (1b)";
   struct Case {
     const char * body;
     const char * sheet;
@@ -1122,11 +1243,11 @@ TEST(Br, EdgesAndObjectsLayoutInlineDrawsElsewhereAreRefused) {
       {"<div><span style='margin-left:6px'>Z<br><br></span>Q</div>", "", nullptr},
       {"<div style='white-space:pre'><span style='margin-right:6px'>Z\n<br></span>Q</div>", "", end},
       {"<div><span style='margin:0 6px'><span style='margin:0 9px'><br></span>Z</span></div>", "", nullptr}, // an object first
-      {"<div id=a>Y<span style='margin:0 6px'><br></span>Z</div>", "#a{direction:rtl}", rtl},
-      {"<div id=a>Y<span style='margin:0 6px'></span><br>Z</div>", "#a{direction:rtl}", rtl},
-      {"<div id=a>Y<span style='margin:0 6px'></span> <br>Z</div>", "#a{direction:rtl}", rtl},
-      {"<div id=a>Y<span style='display:inline-block;width:5px'></span><br>Z</div>", "#a{direction:rtl}", rtl},
-      {"<div id=a>א<span style='margin:0 6px'></span><br>Z</div>", "", rtl},
+      {"<div id=a>Y<span style='margin:0 6px'><br></span>Z</div>", "#a{direction:rtl}", nullptr},
+      {"<div id=a>Y<span style='margin:0 6px'></span><br>Z</div>", "#a{direction:rtl}", nullptr},
+      {"<div id=a>Y<span style='margin:0 6px'></span> <br>Z</div>", "#a{direction:rtl}", nullptr},
+      {"<div id=a>Y<span style='display:inline-block;width:5px'></span><br>Z</div>", "#a{direction:rtl}", nullptr},
+      {"<div id=a>א<span style='margin:0 6px'></span><br>Z</div>", "", nullptr},
       {"<div id=a>Y<span style='margin:0 6px'></span><br>Z</div>", "", nullptr},
       {"<div id=a>Y<span style='margin:0 6px'></span>Z<br>Z</div>", "#a{direction:rtl}", nullptr},
   };

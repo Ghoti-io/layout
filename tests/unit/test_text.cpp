@@ -379,7 +379,7 @@ TEST(Refusals, TextValuesAreRefusedByName) {
       {"<div>X</div>", "div{text-autospace:punctuation}",
           "text-autospace: punctuation (the pinned text defines it only by a reference outside the pin) (out)"},
       {"<div>X</div>", "div{text-emphasis-style:dot}",
-          "text-emphasis-style: marks (layout-inline adds their height above the half-leading, once per marked span) (1b)"},
+          "text-emphasis-style: marks (layout-inline cannot make them in a paragraph with inline boxes) (1b)"},
       {"<div>X</div>", "div{white-space-trim:discard-before}", "white-space-trim (1b)"},
       {"<div>X</div>", "div{word-space-transform:ideographic-space}", "word-space-transform (1b)"},
       {"<div><span style='wrap-before:avoid'>X</span></div>", "", "wrap-before and wrap-after other than auto (1b)"},
@@ -392,8 +392,6 @@ TEST(Refusals, TextValuesAreRefusedByName) {
       {"<div>X</div>", "div{hyphenate-limit-last:always}", "hyphenate-limit-last (1b)"},
       {"<div>X</div>", "div{hyphenate-limit-zone:4px}", "hyphenate-limit-zone (1b)"},
       {"<div>X</div>", "div{text-group-align:start}", "text-group-align (1b)"},
-      {"<div lang=th>\xe0\xb8\x82\xe0\xb8\x99\xe0\xb8\xa1</div>", "div{word-break:keep-all}",
-          "word-break: keep-all in text a dictionary breaks (Thai, Lao, Khmer, Myanmar) (1b)"},
       {"<div>X <span style='word-break:break-all'>X</span></div>", "",
           "word-break: an inline box's other than its block container's (1b)"},
       {"<div>X <span style='text-justify:inter-character'>X</span></div>", "",
@@ -409,11 +407,40 @@ TEST(Refusals, TextValuesAreRefusedByName) {
   }
 }
 
+// Emphasis marks, 10px over 20px Ahem text, take room as ruby does (CSS Ruby 1, #line-height): they may stand in
+// their own line's half-leading and the previous line's, and layout-inline grows a line past its own only. Where the
+// two differ (a 5px half-leading, a 2px one, a line-height below the content area) the half-leading is named; where
+// they agree (none, and 15px) only layout-inline's defect is, which refuses marks in a paragraph with inline boxes.
+TEST(Refusals, EmphasisMarksAreRefusedWhereTheHalfLeadingDecides) {
+  const std::string defect = "text-emphasis-style: marks (layout-inline cannot make them in a paragraph with inline boxes) (1b)";
+  const std::string leading = "text-emphasis-style: marks taller than the text's half-leading where it has some (they may "
+                              "stand in the previous line's half-leading too; layout-inline grows the line) (1b)";
+  const struct {
+    const char * line_height;
+    bool differs;
+  } cases[] = {{"20px", false}, {"40px", false}, {"50px", false}, {"39px", true}, {"30px", true}, {"24px", true},
+      {"10px", true}};
+  for (const auto & k : cases) {
+    Page p("<div>X</div>", std::string(kAhem) + "div{text-emphasis-style:dot;line-height:" + k.line_height + "}");
+    TextContext cx(p);
+    Laid l;
+    lay(cx, l);
+    EXPECT_EQ(cx.refused.features, std::vector<std::string>{k.differs ? leading : defect}) << k.line_height;
+  }
+  // The reporting form lays out a paragraph with an inline box and marks, without the marks layout-inline cannot make.
+  Page p("<div>X<span>Y</span></div>", std::string(kAhem) + "div{text-emphasis-style:dot}");
+  TextContext cx(p);
+  Laid l;
+  lay(cx, l);
+  EXPECT_EQ(cx.refused.features, (std::vector<std::string>{defect, defect})); // the div's and the span's
+}
+
 // The values layout builds are not refused, and a value an inline box shares with its container is not either.
 TEST(Refusals, BuiltValuesAreNotRefused) {
   const char * styles[] = {
       "div{font-variant-alternates:historical-forms}",
       "div{text-emphasis-style:none;text-emphasis-skip:spaces}",
+      "div{word-break:keep-all}",
       "div{text-transform:uppercase full-width full-size-kana}",
       "div{hyphenate-limit-zone:0}",
       "div{text-justify:inter-character}",

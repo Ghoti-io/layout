@@ -1,0 +1,11 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-emphasis-half-leading</title>
+<meta name="spec" content="css-text-decor-4 #text-emphasis-position-property; css-ruby-1 #line-height">
+<meta name="assert" content="An emphasis mark takes room in the line as ruby does: it may stand in the half-leading of its own line and of the line before, so the line grows only by what the mark reaches past twice its half-leading.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/30px Ahem; }
+</style>
+<div id="a" style="text-emphasis: dot">XX</div><div id="b">XX</div><div id="c" style="text-emphasis: dot; line-height: 24px">XX</div><div id="d">XX</div>

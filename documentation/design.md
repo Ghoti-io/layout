@@ -726,6 +726,16 @@ to right, the default of UAX #9's rule P3, which layout had taken from the
 block's `direction` and now follows. The score is 304 of 312 cases
 determined-correct, with none wrong, none undetermined and eight refused.
 
+Giving layout-inline the inline boxes as a tree (above, "Inline boxes") made
+two refused cases correct, `first-letter-in-span` and `text-thai-keep-all`
+(layout-inline now keeps the dictionary's breaks under `keep-all`, as CSS Text
+4 says and Chromium does). One case was added, `text-emphasis-half-leading`:
+marks on 20px Ahem in lines of 30px and 24px. Chromium grows the line past the
+text's own half-leading (35px and 27px); Firefox keeps 30px and 24px, as the
+text allows (§12 "Emphasis marks"), and its five values are ruled for Firefox.
+The case is refused. The score is 306 of 313 cases determined-correct, with
+none wrong, none undetermined and seven refused.
+
 ## 12. The layout context, block layout and inline layout
 
 **The entry point** is the layout context (`context.h`). It is made over a
@@ -1145,14 +1155,24 @@ that measures in one of these units under a declined metric is decided by the
 assumption with no refusal, which a caller avoids by giving a table that
 declines nothing.
 
-**Inline box edges.** An inline box's inline-start margin, border and padding
-are the `edge_start` of its first span and the inline-end ones the `edge_end`
-of its last (summed where several boxes begin or end at one span), so
-layout-inline counts them on the line where the box starts and ends. Under
-`box-decoration-break: clone` they are also each span's clone edges, and the
-running sums of the clone edges of the boxes a span is inside are its carry
-edges, so every line a cloned box is on carries both of its edges. The edges
-go through the length unit, so they are whole 1/64 px.
+**Inline boxes.** A paragraph's inline boxes are given to layout-inline as a
+tree (`GLAYINLINE_InlineBox`): each box names its parent box, the range of the
+paragraph's text it holds, its own text style (font, size, line height,
+`vertical-align` and language), its inline-start margin, border and padding
+(`edge_start`), its inline-end ones (`edge_end`), and whether
+`box-decoration-break: clone` puts both on every line it is on. layout-inline
+counts each box's strut on every line that holds its content, whether or not
+the box has text of its own there, and takes each box's `vertical-align`
+against its parent box, so shifts nest (CSS 2 §10.8.1, CSS Inline 3 §4); a span
+and an object take their alignment against the box they are in. The edges go
+through the length unit, so they are whole 1/64 px. Under the line height
+quirks (below) a box with no inline-axis margin, border or padding is left out
+of the tree unless it is shifted, since it contributes nothing of its own to a
+line; its content belongs to the nearest box that is given. An inline box with
+no content stays an object of its line height and edges, as it was before the
+tree: layout-inline accepts a box over an empty range but gives it no effect
+until its next stage, so what an empty box needs beyond an object is refused
+(1b, the line height quirks below).
 
 layout-inline does not keep them so. It holds every length on its paragraph's
 own grid (its `documentation/design.md` §3 and
@@ -1167,7 +1187,11 @@ within the grid: each length the drawn edge is summed from (a span's
 `edge_start`, its carry and clone edges, the end edge of each span a run takes)
 is rounded once and holds at least one of the boxes counted, so the two agree
 within half a step a box. Past that the edge is one layout did not compose, an
-internal error. The positions that come back, on the grid, are converted once by
+internal error. Where a box's edges go on its line follows the bidi level of
+its first and last character in layout-inline, not the box's own `direction`
+(CSS 2 §8.6), so a box whose text may read against its direction is refused
+with an edge at its start or end (1b; a request to layout-inline to place
+edges by the box's direction). The positions that come back, on the grid, are converted once by
 §2's rules, so the geometry is within 1/64 px of the exact lengths
 (`Edges.PercentageEdgesAtSeveralWidthsAreLaidOut`, 1% to 20% at six viewport
 widths). The block-axis margins
@@ -1210,10 +1234,14 @@ browsers do, on the break's line:
   so it is refused (1b).
 - So is an end edge after a `br` that follows white space the break removes,
   or another forced break, since that edge would be on a line of its own.
-- In a paragraph with right-to-left text or direction, layout-inline sets an
-  atomic inline or an empty box directly before a forced break at another bidi
-  level than the browsers, which keep it with the text before it. That is
-  refused too (1b), and is the case without a `br` as well.
+
+layout-inline joins the start edge of a box whose content begins at a hanging
+forced break to the end edge of the run before it, where its own documentation
+puts that edge on the break; that is why the third case above stays refused. An
+atomic inline or an empty inline box directly before a forced break in a
+right-to-left paragraph is placed with the text before it, as both pinned
+browsers place it (`Tree.NestedInlineBoxesAreLaidOutAsBothBrowsersDo`, r5 and
+e15).
 
 **Line heights** (§10.8.1). Each line starts from the strut: a zero-width
 inline box in the container's first available font and line height, which
@@ -1228,8 +1256,16 @@ aligns the text top and then raises it 5px): the alphabetic baseline,
 `text-top`, `text-bottom` and `middle`, and a shift by a length, a percentage of
 the box's own line height, or `sub` and `super`, which are a fifth and a third
 of the parent's font size (CSS Inline 3, 4.2: layout does not read a font's
-subscript and superscript metrics), given to layout-inline as lengths. An
-inline box inside a shifted one sits on its baseline.
+subscript and superscript metrics), given to layout-inline as lengths. A
+box's alignment is against its parent inline box, so a box inside a shifted one
+is shifted with it, and `top` and `bottom` make a box an anchor whose content
+aligns within it. Layout reads each box's baseline back from the runs
+layout-inline sets: the baseline of a run in the box with no shifted box
+between them, else the line's if nothing on the way to the paragraph is
+shifted, else a run inside it moved by lengths alone (a length, `sub` or
+`super`) less those lengths. A `top`, `bottom`, `text-top`, `text-bottom` or
+`middle` box inside a shifted box leaves no such run, so it is refused (1b:
+layout-inline gives no box its baseline position).
 
 **The line height quirks** (step 3.3e; the Quirks Mode Standard §3.3 and
 §3.4, which this library does not pin, read against both pinned browsers). The
@@ -1251,8 +1287,8 @@ apply both here:
   the baseline. Its fragment is its content area as §10.6.1 gives it, from the
   baseline (Chromium's; Firefox gives it no height). One that holds only other
   inline boxes or an atomic inline is not given its own line height, so it
-  does not need the strut layout-inline lacks (above), and the nested box or
-  the atomic inline alone decides the line.
+  is left out of the tree (above), and the nested box or the atomic inline
+  alone decides the line.
 
 What layout-inline cannot express of the quirks is refused (1b), in either
 mode:
@@ -1272,12 +1308,15 @@ mode:
   `an empty inline box the line height calculation quirk sets aside, beside
   content off the baseline`. It waits on a flag on `GLAYINLINE_InlineObject`
   under which an object takes no part in its line box's height.
-- An atomic inline inside an inline box with margin, border or padding: the
-  box contributes in quirks mode, and layout-inline has no strut for it on a
-  line where it has no text (`an atomic inline in an inline box with margin,
-  border or padding in quirks or limited-quirks mode`). An inline box with
-  edges inside another of a different line height is refused as in no-quirks
-  mode, and for the same reason.
+- A shifted inline box with no inline-axis margin, border or padding holding
+  an atomic inline, or an inline box whose font, line height or
+  `vertical-align` differs from it: the quirk sets the outer box's own strut
+  aside, which a box in layout-inline's tree always counts, and leaving it out
+  of the tree would lose its shift. Refused as `an inline box of another font,
+  line-height or vertical-align, or an atomic inline, in an inline box whose
+  vertical-align moves it and that has no margin, border or padding, in quirks
+  or limited-quirks mode`. It waits on a box in layout-inline's tree whose
+  strut is not counted.
 
 The probes the two browsers disagree on are not in the corpus: an empty inline
 box with only block-axis padding or margin (Chromium sets it aside, Firefox
@@ -1744,21 +1783,15 @@ same.
 - What layout-inline does not yet build, on its own list (1b): what it takes
   once a paragraph, refused where an inline box differs from its container:
   white space other than the container's (`white-space: an inline box's
-  other than its block container's`); an inline box inside another inline box with other face
-  metrics, size or line height, or shifted (layout-inline has no strut for an
-  inline box, so the outer box's own contribution to a line where only the
-  inner one has text is not made); an inline box with a nonzero inline-axis
+  other than its block container's`); an inline box with a nonzero inline-axis
   margin, border or padding whose content begins or ends with text that is all
   collapsible white space (layout-inline gives a span that collapses away no
   edge); and at a forced line break, the edges and objects above ("Forced line
   breaks").
 - The inline properties the property ledger refuses, on a style set in an
   inline formatting context (§9).
-- An atomic inline inside an inline box whose `vertical-align` moves it, or
-  inside one whose font metrics, size or line height are not its block
-  container's (1b): on a line where that box has no text of its own,
-  layout-inline makes no strut for it, so the line box would lack the box's
-  contribution and its shifted baseline.
+- `vertical-align: top`, `bottom`, `text-top`, `text-bottom` or `middle` inside
+  an inline box whose `vertical-align` moves it (1b, "Line heights" above).
 - `overflow` other than `visible` on a block box (3.6: a scroll container or a
   clip), and `scroll` or `auto` on an atomic inline, each by axis and value
   (`overflow-x: hidden`). On an atomic inline `hidden` and `clip` are taken,
@@ -1773,18 +1806,15 @@ same.
   layout-inline that fills the rest of its line with a string.
 - `quotes: auto` (3.9, above) and `list-item` on `::before` and `::after`
   (3.9, above), each waiting on something layout does not hold.
-- The text property values layout-inline does not build (1b): `text-emphasis-style`
-  other than `none` (layout-inline adds each mark's height above the line's
-  half-leading, once per marked span, where CSS Ruby 1 §3.4 lets the leading
-  hold it; the marks are passed, and the refusal lifts when that is fixed),
+- The text property values layout-inline does not build (1b): emphasis marks
+  where the half-leading decides, and in a paragraph with inline boxes (§12
+  "Emphasis marks" below),
   `text-emphasis-skip` other than `spaces punctuation`, `font-variant-emoji`,
   `text-transform: math-auto`, a `hyphenate-character` string,
   `hyphenate-limit-lines`, `-last` and `-zone`, `white-space-trim`,
   `word-space-transform`, `wrap-before`, `wrap-after` and `wrap-inside` other
   than `auto`, `line-padding`, `line-fit-edge`, `text-group-align`,
-  `text-justify: ruby` and `no-compress`, `word-break: manual`, and `word-break:
-  keep-all` on text of line breaking class `SA` (CSS Text 4 keeps the
-  dictionary's breaks under `keep-all`, and layout-inline suppresses them); each
+  `text-justify: ruby` and `no-compress`, and `word-break: manual`; each
   paragraph-wide property above where an inline box differs from its container.
 - `font-variant-alternates` other than `historical-forms` (3.9: the values are
   named by `@font-feature-values` rules, which layout is not given), a
