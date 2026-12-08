@@ -43,9 +43,11 @@ const void * glay__fragment_attachment(const GLAY_Fragment * fragment);
 /* What a child fragment placed at `at` in a parent of logical size `parent` laid out in `flow` adds to the parent's
    scrollable overflow (CSS Overflow 3, 2.2), in the parent's logical axes: a scroll container's border box (what
    overflows it is inside its scrolling area), any other fragment's own overflow rectangle (its border box and what its
-   content adds, cut at its overflow clip edge where it clips). */
-GLAY_LogicalRect glay__fragment_contribution(const GLAY_Fragment * child, GLAY_LogicalOffset at, const GMARK_CSS_Flow * flow,
-    GLAY_LogicalSize parent, bool * clamped);
+   content adds, cut at its overflow clip edge where it clips), under the child's transform and the parent's
+   `perspective` (NULL: none), as the smallest rectangle of whole units holding what they map it to. False when the
+   transform puts all of it behind the viewer, where it adds nothing. */
+bool glay__fragment_contribution(const GLAY_Fragment * child, GLAY_LogicalOffset at, const GMARK_CSS_Flow * flow,
+    GLAY_LogicalSize parent, const GLAY_FragmentTransform * perspective, GLAY_LogicalRect * out, bool * clamped);
 
 /* `acc` grown to hold `r`. */
 void glay__logical_rect_union(GLAY_LogicalRect * acc, const GLAY_LogicalRect * r, bool * clamped);
@@ -56,5 +58,17 @@ const GLAY_Fragment * glay__fragment_builder_child(const GLAY_FragmentBuilder * 
 
 /* `acc` grown by the contribution of every child added to `builder` so far, at the builder's size (set it first). */
 void glay__fragment_builder_children_overflow(const GLAY_FragmentBuilder * builder, GLAY_LogicalRect * acc, bool * clamped);
+
+/* The fragment's overflow as its layout placed it, before any transform in it (CSS Overflow 3, 2.2: the in-flow content
+   a scroll container's end padding is added past is laid out, not projected): its own rectangle and its children's,
+   each a scroll container's border box or another's own such overflow, at the place layout gave it. A fragment whose
+   overflow was set has it as this unless a mode set this as well. */
+GLAY_LogicalRect glay__fragment_inflow(const GLAY_Fragment * fragment);
+
+/* `acc` grown as glay__fragment_builder_children_overflow() grows it, with no transform or perspective. */
+void glay__fragment_builder_children_inflow(const GLAY_FragmentBuilder * builder, GLAY_LogicalRect * acc, bool * clamped);
+
+/* Set the fragment's untransformed overflow (glay__fragment_inflow()), for a mode that sets its overflow too. */
+void glay__fragment_builder_set_inflow(GLAY_FragmentBuilder * builder, GLAY_LogicalRect inflow);
 
 #endif // GHOTI_IO_GLAY_FRAGMENT_INTERNAL_H

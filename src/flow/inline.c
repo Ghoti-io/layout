@@ -5187,18 +5187,24 @@ static GLAY_Result emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_Unit c
     if (r == GLAY_OK) {
       /* The line's scrollable overflow (CSS Overflow 3, 2.2): the line box, its text's extent along it (which may
          pass the line box's end), and what each inline box and atomic inline on it adds. */
-      GLAY_LogicalRect ov, tx;
+      GLAY_LogicalRect ov, tx, flat;
       ov.offset.inline_offset = glay_unit_zero();
       ov.offset.block_offset = glay_unit_zero();
       ov.size = ls;
+      flat = ov;
       glay__fragment_builder_children_overflow(lb, &ov, clamped);
+      /* What it holds as layout placed it, before any transform: the in-flow content a scroll container's end padding
+         goes past (block.c). */
+      glay__fragment_builder_children_inflow(lb, &flat, clamped);
       if (!ph && l->extent > 0 &&
           glay_unit_from_measure(far_start(flow) ? width - l->offset - l->extent : l->offset, &tx.offset.inline_offset, clamped) &&
           glay_unit_from_measure(l->extent, &tx.size.inline_size, clamped)) {
         tx.offset.block_offset = glay_unit_zero();
         tx.size.block_size = height;
         glay__logical_rect_union(&ov, &tx, clamped);
+        glay__logical_rect_union(&flat, &tx, clamped);
       }
+      glay__fragment_builder_set_inflow(lb, flat);
       r = glay_fragment_builder_set_overflow(lb, ov, error);
     }
     if (r != GLAY_OK) {

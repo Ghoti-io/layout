@@ -966,6 +966,39 @@ static void report(const GLAY_ConstraintSpace * space, GLAY_Dependencies * deps,
   glay_deps_exact(deps, GLAY_FIELD_FLOW, glay_unit_zero());
 }
 
+/* A replaced element's transform (transform.c): its border box is `w` by `h` px physically. An anonymous replaced box has
+   none (`transform` is not inherited). `perspective` applies to it too, but it has no children for it to reach. */
+static GLAY_Result set_transform(const GLAY_FlowProps * props, const GLAY_Box * box, const GLAY_ReplacedSpace * space,
+    GLAY_FragmentBuilder * builder, GLAY_Unit w, GLAY_Unit h, bool * clamped, GLAY_Error * error) {
+  const GLAY_BoxReplaced * rep = glay__box_replaced(box);
+  const GMARK_CSS_Computed_Style * style = style_of(box);
+  GLAY_FragmentTransform m;
+  GMARK_CSS_Flow phys;
+  GLAY_Edges padding, border;
+  GLAY_PhysicalRect content;
+  GLAY_Unit zero = glay_unit_zero();
+  GLAY_Unit pbasis = space->percent_inline.kind == GLAY_SIZE_DEFINITE ? space->percent_inline.value : zero;
+  GLAY_Result r;
+  if (!rep || rep->anonymous || !style || !glay__transform_any(props, style)) {
+    return GLAY_OK;
+  }
+  /* Read in physical sides, as sizer_init() does: horizontal-tb's inline sides are left and right. */
+  memset(&phys, 0, sizeof phys);
+  if ((r = glay__read_padding_border(props, style, &phys, pbasis, &padding, &border, clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  content.x = glay_unit_add(border.inline_start, padding.inline_start, clamped);
+  content.y = glay_unit_add(border.block_start, padding.block_start, clamped);
+  content.width = glay_unit_max_of(glay_unit_sub(glay_unit_sub(w, content.x, clamped),
+      glay_unit_add(border.inline_end, padding.inline_end, clamped), clamped), zero);
+  content.height = glay_unit_max_of(glay_unit_sub(glay_unit_sub(h, content.y, clamped),
+      glay_unit_add(border.block_end, padding.block_end, clamped), clamped), zero);
+  if ((r = glay__transform_matrix(props, style, w, h, &content, m.m, clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  return glay_fragment_builder_set_transform(builder, &m, error);
+}
+
 GLAY_Result glay__replaced_step(const GLAY_BlockModeData * data, GLAY_ModeStep * step, GLAY_Error * error) {
   const GLAY_FlowProps * props = data->props;
   const GLAY_Box * box = glay_step_box(step);
@@ -1010,7 +1043,7 @@ GLAY_Result glay__replaced_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
     GLAY_LayoutResult * out = NULL;
     GLAY_Baselines bl;
     GLAY_Unit pbasis = space->percent_inline.kind == GLAY_SIZE_DEFINITE ? space->percent_inline.value : glay_unit_zero();
-    bool own_orthogonal;
+    bool own_orthogonal, own_horizontal = gmark_css_flow_axis(&own, true) == GMARK_CSS_AXIS_HORIZONTAL;
     if ((r = glay__replaced_size(props, box, &sp, &used, &clamped, error)) != GLAY_OK) {
       return r;
     }
@@ -1023,7 +1056,9 @@ GLAY_Result glay__replaced_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
         (r = glay_fragment_builder_create(a, box, &own, &builder, error)) != GLAY_OK) {
       return r;
     }
-    if ((r = glay_fragment_builder_set_size(builder, size, error)) != GLAY_OK) {
+    if ((r = glay_fragment_builder_set_size(builder, size, error)) != GLAY_OK ||
+        (r = set_transform(props, box, &sp, builder, own_horizontal ? size.inline_size : size.block_size,
+            own_horizontal ? size.block_size : size.inline_size, &clamped, error)) != GLAY_OK) {
       glay_fragment_builder_discard(builder);
       return r;
     }

@@ -57,6 +57,8 @@ typedef struct GLAY_FlowProps {
   GMARK_CSS_Property_Id overflow_x, overflow_y, scrollbar_gutter, scrollbar_width;
   GMARK_CSS_Property_Id overflow_clip_margin[4];
   GMARK_CSS_Property_Id contain, content_visibility, contain_intrinsic_width, contain_intrinsic_height;
+  GMARK_CSS_Property_Id transform, translate, rotate, scale, transform_origin, transform_box, transform_style;
+  GMARK_CSS_Property_Id perspective, perspective_origin, offset_path;
   GMARK_CSS_Property_Id aspect_ratio, frame_sizing, image_orientation, image_resolution, object_view_box, appearance;
   GMARK_CSS_Property_Id font_size;
   GMARK_CSS_Property_Id margin[4];
@@ -354,6 +356,22 @@ GLAY_Result glay__contain_intrinsic(const GLAY_FlowProps * props, const GMARK_CS
     overflow clip edge, as `overflow: clip` does in each axis (`overflow-clip-margin` too). */
 GLAY_Result glay__overflow_paint_contain(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
     GLAY_OverflowUsed * out, bool * clamped, GLAY_Error * error);
+
+/* ---- transforms (transform.c; CSS Transforms 1 and 2) ---- */
+
+/** Whether `style` transforms its box: `transform`, `translate`, `rotate` or `scale` other than `none`. */
+bool glay__transform_any(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
+
+/** The current transformation matrix of a box of `style` (CSS Transforms 2, 6), column-major, in px, in its own physical
+    coordinates: the origin at its border box's top-left, whose size is `width` by `height`. `content` is its content
+    box there (the reference box of `transform-box: content-box`). */
+GLAY_Result glay__transform_matrix(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, GLAY_Unit width,
+    GLAY_Unit height, const GLAY_PhysicalRect * content, double out[16], bool * clamped, GLAY_Error * error);
+
+/** The perspective matrix a box of `style` and border box `width` by `height` gives its children (`perspective` and
+    `perspective-origin`), in its own coordinates as above: false for `perspective: none` (or a failure, in `*result`). */
+bool glay__perspective_matrix(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, GLAY_Unit width,
+    GLAY_Unit height, double out[16], bool * clamped, GLAY_Error * error, GLAY_Result * result);
 
 /** The block mode's step and release (one function for every block box; the mode's data says which). */
 GLAY_Result glay__block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error);

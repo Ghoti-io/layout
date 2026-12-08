@@ -11,7 +11,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 157 |
 | none | 153 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 161 |
+| implemented | 175 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 249 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -549,11 +549,11 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `object-position` | css-images | paint | - | 5 |  | yes | it places the image inside the content box layout sized; it never changes that box |
 | `object-view-box` | css-images-5 | layout | 3 | 5 | implemented (saturate, zero) | yes | it changes the natural size |
 | `offset` | motion | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `offset-anchor` | motion | layout | 3,4 | 5b | refused | yes | an offset path transforms the box, as a transform does |
-| `offset-distance` | motion | layout | 3,4 | 5b | refused | yes | an offset path transforms the box, as a transform does |
-| `offset-path` | motion | layout | 3,4 | 5b | refused | yes | an offset path transforms the box, as a transform does |
-| `offset-position` | motion | layout | 3,4 | 5b | refused | yes | an offset path transforms the box, as a transform does |
-| `offset-rotate` | motion | layout | 3,4 | 5b | refused |  | an offset path transforms the box, as a transform does |
+| `offset-anchor` | motion | layout | 3,4 | 5b | implemented (saturate, zero) | yes | an offset path transforms the box, as a transform does |
+| `offset-distance` | motion | layout | 3,4 | 5b | implemented (saturate, zero) | yes | an offset path transforms the box, as a transform does |
+| `offset-path` | motion | layout | 3,4 | 5b | implemented (not-a-length, not-a-length) | yes | an offset path transforms the box, as a transform does |
+| `offset-position` | motion | layout | 3,4 | 5b | implemented (saturate, zero) | yes | an offset path transforms the box, as a transform does |
+| `offset-rotate` | motion | layout | 3,4 | 5b | implemented (not-a-length, not-a-length) |  | an offset path transforms the box, as a transform does |
 | `opacity` | css-color | layout | 4 | 5b | refused | yes | below 1, a stacking context; drawing is layout-paint's |
 | `order` | css-display | layout | 6 | - | refused |  |  |
 | `orphans` | css-break | layout | 7 | - | refused |  |  |
@@ -606,8 +606,8 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `pause` | css-speech | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `pause-after` | css-speech | none | - | - |  |  | aural rendering |
 | `pause-before` | css-speech | none | - | - |  |  | aural rendering |
-| `perspective` | css-transforms-2 | layout | 3,4 | 5b | refused | yes | as css-transforms |
-| `perspective-origin` | css-transforms-2 | layout | 3,4 | 5b | refused | yes | as css-transforms |
+| `perspective` | css-transforms-2 | layout | 3,4 | 5b | implemented (saturate, zero) | yes | as css-transforms |
+| `perspective-origin` | css-transforms-2 | layout | 3,4 | 5b | implemented (saturate, zero) | yes | as css-transforms |
 | `place-content` | css-align | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `place-items` | css-align | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `place-self` | css-align | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
@@ -633,7 +633,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `rest-after` | css-speech | none | - | - |  |  | aural rendering |
 | `rest-before` | css-speech | none | - | - |  |  | aural rendering |
 | `right` | css-position | layout | 4 | - | refused | yes |  |
-| `rotate` | css-transforms-2 | layout | 3,4 | 5b | refused |  | as css-transforms |
+| `rotate` | css-transforms-2 | layout | 3,4 | 5b | implemented (not-a-length, not-a-length) |  | as css-transforms |
 | `row-gap` | css-gaps | layout | 6,7 | - | refused | yes | gaps of flex, grid (6) and multi-column (7) |
 | `row-rule` | css-gaps | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `row-rule-break` | css-gaps | paint | - | 6,7 |  |  | gap decorations; the gaps themselves are classified below |
@@ -668,7 +668,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `rule-width` | css-gaps | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `rx` | SVG | none | - | - |  | yes | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |
 | `ry` | SVG | none | - | - |  | yes | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |
-| `scale` | css-transforms-2 | layout | 3,4 | 5b | refused | yes | as css-transforms |
+| `scale` | css-transforms-2 | layout | 3,4 | 5b | implemented (not-a-length, not-a-length) | yes | as css-transforms |
 | `scroll-axis-lock` | css-overflow-5 | none | - | - |  |  | scrolling behavior is the caller's |
 | `scroll-behavior` | css-overflow | none | - | - |  |  | scrolling is the caller's |
 | `scroll-initial-target` | css-scroll-snap-2 | none | - | - |  |  | snapping is the caller's scrolling, from fragment geometry |
@@ -799,17 +799,17 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `timeline-trigger-source` | animation-triggers | none | - | - |  | yes | animation; markup gives the computed style at a moment, and layout lays that out |
 | `top` | css-position | layout | 4 | - | refused | yes |  |
 | `touch-action` | compat | none | - | - |  |  | touch handling is the caller's |
-| `transform` | css-transforms | layout | 3,4 | 5b | refused | yes | a transform extends scrollable overflow (3) and establishes a containing block and a stacking context (4) |
-| `transform-box` | css-transforms | layout | 3,4 | 5b | refused |  | a transform extends scrollable overflow (3) and establishes a containing block and a stacking context (4) |
-| `transform-origin` | css-transforms | layout | 3,4 | 5b | refused | yes | a transform extends scrollable overflow (3) and establishes a containing block and a stacking context (4) |
-| `transform-style` | css-transforms-2 | layout | 3,4 | 5b | refused |  | as css-transforms |
+| `transform` | css-transforms | layout | 3,4 | 5b | implemented (saturate, zero) | yes | a transform extends scrollable overflow (3) and establishes a containing block and a stacking context (4) |
+| `transform-box` | css-transforms | layout | 3,4 | 5b | implemented (not-a-length, not-a-length) |  | a transform extends scrollable overflow (3) and establishes a containing block and a stacking context (4) |
+| `transform-origin` | css-transforms | layout | 3,4 | 5b | implemented (saturate, zero) | yes | a transform extends scrollable overflow (3) and establishes a containing block and a stacking context (4) |
+| `transform-style` | css-transforms-2 | layout | 3,4 | 5b | implemented (not-a-length, not-a-length) |  | as css-transforms |
 | `transition` | css-transitions | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `transition-behavior` | css-transitions-2 | none | - | - |  |  | animation; markup gives the computed style at a moment |
 | `transition-delay` | css-transitions | none | - | - |  |  | animation; markup gives the computed style at a moment |
 | `transition-duration` | css-transitions | none | - | - |  |  | animation; markup gives the computed style at a moment |
 | `transition-property` | css-transitions | none | - | - |  |  | animation; markup gives the computed style at a moment |
 | `transition-timing-function` | css-transitions | none | - | - |  | yes | animation; markup gives the computed style at a moment |
-| `translate` | css-transforms-2 | layout | 3,4 | 5b | refused | yes | as css-transforms |
+| `translate` | css-transforms-2 | layout | 3,4 | 5b | implemented (saturate, zero) | yes | as css-transforms |
 | `trigger-scope` | animation-triggers | none | - | - |  |  | animation; markup gives the computed style at a moment, and layout lays that out |
 | `unicode-bidi` | css-writing-modes | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `user-select` | css-ui | none | - | - |  |  | selection is the caller's |

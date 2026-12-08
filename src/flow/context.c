@@ -690,6 +690,7 @@ typedef struct Place {
   bool ruby; /* it would be in a ruby box (CSS Ruby 1, 2.1), at any depth inside its block container */
   bool annotation; /* ... in a ruby annotation or annotation container, whose text is set in a track of its own */
   bool scroller;   /* a box above it is a scroll container laid out here (scrolls_here()) */
+  bool perspective; /* its block container has a `perspective` other than `none` (atomic_element()) */
 } Place;
 
 static GLAY_Result ensure_ifc(GLAY_Context * c, size_t block, bool * settable, GLAY_Error * error);
@@ -780,6 +781,14 @@ static GLAY_Result atomic_element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pse
       (r = quirk_shift_check(c, n, pseudo, place->spared, NULL, error)) != GLAY_OK) {
     return r;
   }
+  /* A block container's perspective reaches its children (CSS Transforms 2, 6), but an atomic inline is a child of a
+     line box, which carries none: a transformed one under its block container's perspective is refused (3.9), and
+     laid out without it. */
+  if (place->perspective && glay__transform_any(&c->props, style) &&
+      (r = refuse(c, n, pseudo, "a transformed atomic inline under its block container's perspective", "3.9", error)) !=
+          GLAY_OK) {
+    return r;
+  }
   *ok = true;
   return GLAY_OK;
 }
@@ -857,6 +866,27 @@ static GLAY_Result containment_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo 
   *independent = k.layout || k.paint;
   *skips = k.skips && pseudo == GLAY_PSEUDO_NONE && !replaced;
   *style_contain = k.style && pseudo == GLAY_PSEUDO_NONE;
+  return GLAY_OK;
+}
+
+/* Transforms on a transformable box (CSS Transforms 1, 3: a block-level or atomic inline-level box; an inline box takes
+   none). Its matrix is the block mode's (transform.c), and it extends its parent's scrollable overflow; the containing
+   block it makes for fixed and absolute descendants and its stacking context are step 4's, and its painting 5b's. Not
+   built, and refused (step 3.9) and laid out as the initial value: an `offset-path` other than `none` (Motion Path 1),
+   whose path geometry places the box; and `transform-style: preserve-3d` (CSS Transforms 2, 4), whose 3D rendering
+   context keeps a descendant's depth instead of flattening it at each box. With `offset-path: none` the other `offset-*`
+   properties move nothing. */
+static GLAY_Result transform_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style,
+    GLAY_Error * error) {
+  GLAY_Result r;
+  if (!glay__is_keyword(gmark_css_computed_root(style, c->props.offset_path), "none") &&
+      (r = refuse(c, n, pseudo, "offset-path (a motion path)", "3.9", error)) != GLAY_OK) {
+    return r;
+  }
+  if (glay__is_keyword(gmark_css_computed_root(style, c->props.transform_style), "preserve-3d") &&
+      (r = refuse(c, n, pseudo, "transform-style: preserve-3d (a 3D rendering context)", "3.9", error)) != GLAY_OK) {
+    return r;
+  }
   return GLAY_OK;
 }
 
@@ -1046,7 +1076,8 @@ static GLAY_Result replaced_element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo p
   }
   {
     bool independent, skips;
-    if ((r = containment_check(c, n, pseudo, style, true, &independent, &skips, &out->style_contain, error)) != GLAY_OK) {
+    if ((r = containment_check(c, n, pseudo, style, true, &independent, &skips, &out->style_contain, error)) != GLAY_OK ||
+        (r = transform_check(c, n, pseudo, style, error)) != GLAY_OK) {
       goto done;
     }
   }
@@ -1278,7 +1309,8 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
   }
   {
     bool contained;
-    if ((r = containment_check(c, n, pseudo, style, false, &contained, &out->skips, &out->style_contain, error)) != GLAY_OK) {
+    if ((r = containment_check(c, n, pseudo, style, false, &contained, &out->skips, &out->style_contain, error)) != GLAY_OK ||
+        (r = transform_check(c, n, pseudo, style, error)) != GLAY_OK) {
       goto done;
     }
     independent = independent || scroll || contained;
@@ -1500,6 +1532,8 @@ static Place place_of(const GLAY_Context * c, size_t fi) {
   p.spared = NULL;
   p.ruby = false;
   p.annotation = false;
+  p.perspective = p.block != SIZE_MAX && c->frames[p.block].style &&
+                  !glay__is_keyword(gmark_css_computed_root(c->frames[p.block].style, c->props.perspective), "none");
   p.scroller = false;
   for (size_t j = 0; j <= fi && !p.scroller; j++) {
     p.scroller = c->frames[j].kind == FRAME_BLOCK && scrolls_here(c, c->frames[j].node, c->frames[j].style);
@@ -2409,6 +2443,7 @@ static GLAY_Result prescan(GLAY_Context * c, GLAY_Node el, const GMARK_CSS_Compu
   place.ruby = false;
   place.annotation = false;
   place.scroller = false; /* asked quietly: no refusal is recorded */
+  place.perspective = false;
   *mixed = false;
   c->quiet = true;
   r = pseudos_block(c, el, flow, &place, mixed, error);
@@ -4067,6 +4102,9 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
   place.ruby = false;
   place.annotation = false;
   place.scroller = box_in_scroller(c, parent);
+  /* The element is block-level here (an inline or atomic inline box was rebuilt above); one made an atomic inline now
+     changes its mode, which rebuilds, so atomic_element()'s reading of this is never kept. */
+  place.perspective = false;
   if ((r = element(c, n, GLAY_PSEUDO_NONE, parent_style ? &pflow : NULL, parent_style == NULL,
            parent_style == NULL ? (c->root_is_html ? GLAY_FILL_HTML : GLAY_FILL_NONE)
                                 : (n == c->body ? GLAY_FILL_BODY : GLAY_FILL_NONE),
@@ -4119,6 +4157,8 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
     for (size_t i = 0; i < 2 && same; i++) {
       same = values_equal(gmark_css_computed_root(was, contain[i]), gmark_css_computed_root(made.style, contain[i]));
     }
+    /* Perspective needs no check: what it decides is refused in inline content (atomic_element()), and a block
+       container with inline content was rebuilt above. */
     if (!same) {
       gmark_css_computed_free(made.style);
       *rebuild = true;
@@ -4147,7 +4187,8 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
       Made pm;
       GMARK_CSS_Flow own = parent_style ? gmark_css_computed_flow(made.style) : c->icb_flow;
       Place own_place = {made.style, NULL, SIZE_MAX, NULL, NULL, false, false,
-          scrolls_here(c, n, made.style) || box_in_scroller(c, parent)};
+          scrolls_here(c, n, made.style) || box_in_scroller(c, parent), !glay__is_keyword(gmark_css_computed_root(
+              made.style, c->props.perspective), "none")};
       if ((r = element(c, n, i ? GLAY_PSEUDO_AFTER : GLAY_PSEUDO_BEFORE, &own, false, GLAY_FILL_NONE, &own_place, &pm,
                error)) != GLAY_OK) {
         gmark_css_computed_free(made.style);

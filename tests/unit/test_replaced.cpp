@@ -505,6 +505,37 @@ TEST(Replaced, SizeContainmentReplacesTheNaturalSize) {
   run_cases(cases, sizeof cases / sizeof cases[0]);
 }
 
+// A replaced element's transform extends its parent's scrollable overflow as any box's does. #i's border box is 50 by 30
+// and its content box starts at (5, 5): scale(3) about that maps it to x -10 to 140 and y -10 to 80.
+TEST(Replaced, ATransformExtendsItsParentsScrollableOverflow) {
+  RPage p("<div id=a><img id=i data-m='w40 h20 r2:1'></div>",
+      kBase + " #a{width:100px;height:50px;overflow:hidden} #i{display:block;padding:5px;transform-box:content-box;"
+              "transform-origin:0 0;scale:3}");
+  Context cx(p.p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#i")), R(0, 0, 50, 30)); // its layout is unchanged
+  const GLAY_Fragment * a = nullptr;
+  for (const GLAY_Fragment * f = glay_layout_result_fragment(l.result); f && !a;) {
+    const GLAY_Fragment * next = nullptr;
+    for (size_t i = 0; i < glay_fragment_child_count(f) && !a; i++) {
+      const GLAY_Fragment * k = glay_fragment_child(f, i);
+      if (glay_fragment_box(k) && glay_box_node(glay_fragment_box(k)) == p.el("#a")) {
+        a = k;
+      }
+      else if (!next) {
+        next = k;
+      }
+    }
+    f = next;
+  }
+  ASSERT_NE(a, nullptr);
+  GLAY_LogicalRect r{};
+  ASSERT_TRUE(glay_fragment_scrolling_area(a, &r));
+  EXPECT_EQ(glay_unit_to_px(r.size.inline_size), 140);
+  EXPECT_EQ(glay_unit_to_px(r.size.block_size), 80);
+  ASSERT_NE(glay_fragment_transform(glay_fragment_child(a, 0)), nullptr);
+}
+
 TEST(Replaced, WhatIsNotBuiltIsRefusedByName) {
   struct K {
     const char * style;

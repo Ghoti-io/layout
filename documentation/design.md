@@ -22,9 +22,9 @@ baselines), and nothing else: no `shape-*` library, no
 painter, no window or GPU library, and no `unicode`, because the text
 processing (white-space collapsing, case mapping, breaking) is layout-inline's.
 The build allows exactly the libraries it declares (`DEPS`, checked by
-`check-edges` against every `#include` and every linked library): cutil, markup,
-layout-inline and font today; `math` joins it in the commit whose code first
-uses it. Fonts are the caller's: a `GLAY_Fonts` table in the context's options
+`check-edges` against every `#include` and every linked library): cutil,
+markup, layout-inline, font and `math`, whose functions give the same bits on
+every host for the trigonometry of transforms (§12). Fonts are the caller's: a `GLAY_Fonts` table in the context's options
 matches a query built from the computed font properties to faces (§12), so this
 library never reads a file or a system font list.
 
@@ -149,8 +149,10 @@ scratch over generated edit sequences (§12).
 
 A **fragment** (`fragment.h`) is immutable once sealed: the box it came from,
 its writing mode, its logical size, its children at logical offsets in its own
-writing mode, its first and last baselines, its scrollable overflow, its
-`clamped` flag and its break token. A relayout makes new fragments and shares
+writing mode, its first and last baselines, its scrollable overflow, what it
+does with its overflow (`GLAY_FragmentScroll`, §12 "Overflow"), its transform
+and the perspective it gives its children (§12 "Transforms"), its `clamped`
+flag and its break token. A relayout makes new fragments and shares
 every unchanged subtree by reference. Counts are atomic, so a sealed tree is
 read from any thread with no lock.
 
@@ -843,6 +845,25 @@ size, so its last child's block-end margin stays inside it (CSS Containment 2,
 follow. The score is 369 of 377 cases determined-correct, with none wrong,
 none undetermined and eight refused.
 
+Transforms (3.6) added 12 cases, from CSS Transforms 1 and 2 and Motion Path 1:
+a translation and its `-webkit-` alias, the order of the individual properties
+and `transform`, quarter and half turns about the origin and the centre,
+`transform-box` and a length and z origin, a parent's perspective against none,
+`matrix()`, `matrix3d()` and a skew, an inline-block's transform against an
+inline box's, a vertical-rl scroll container, a transformed scroll container,
+the root's transform, the end padding past a translated block and
+inline-block, and `offset-*` with `offset-path: none`. The recordings'
+boxes are `getBoundingClientRect()`'s, which maps a box through its own and its
+ancestors' transforms; the answers do the same (`answers.c`), and a box whose
+mapped corners are not whole units in the engines' float arithmetic carries no
+`id`, so the scroll values speak for it. Two values
+are ruled for Chromium: a child's border box adds to its scroll container's
+scrollable overflow as its accumulated 3D transformation matrix projects it,
+which takes in the parent's perspective (CSS Overflow 3, 2.2; CSS Transforms 2,
+6), so `translateZ(50px)` under `perspective: 100px` doubles a 60px box to
+120px (Firefox has 110px). The score is 381 of 389 cases determined-correct,
+with none wrong, none undetermined and eight refused.
+
 ## 12. The layout context, block layout and inline layout
 
 **The entry point** is the layout context (`context.h`). It is made over a
@@ -872,7 +893,7 @@ it lands. A refusal names the step that builds it:
 | 3.3h | ruby: the ruby container and internal ruby boxes, the anonymous ruby boxes and pairing, annotations laid out through layout-inline's, `ruby-position`, `ruby-align`, `ruby-merge`, `ruby-overhang` (built, below); what layout-inline's annotations cannot lay out is refused for it (1b), and the rest by name with its step |
 | 3.4 | replaced elements and aspect ratios: CSS 2's sizing of replaced elements, `aspect-ratio`, contain-fit sizing, `image-orientation`, `image-resolution`, `frame-sizing` and `appearance`, images in generated content and markers, the HTML Standard's rendering rules (built, below); `image-resolution: snap`, `object-view-box` and an image symbol of a counter style wait on what layout does not hold (3.9) |
 | 3.5 | intrinsic sizing: the measure operation and the intrinsic size keywords (built, below) |
-| 3.6 | overflow and containment: scrollable overflow, scroll containers and scrollports, `overflow-clip-margin`, `scrollbar-gutter` and `scrollbar-width` with the thickness from the caller's environment; `contain`, `content-visibility: hidden` and `contain-intrinsic-*` (built, below); `content-visibility: auto`, a last remembered size and what style containment does to `counter()` and quotation marks wait (3.9) |
+| 3.6 | overflow and containment: scrollable overflow, scroll containers and scrollports, `overflow-clip-margin`, `scrollbar-gutter` and `scrollbar-width` with the thickness from the caller's environment; `contain`, `content-visibility: hidden` and `contain-intrinsic-*`; the transforms' and motion's share of scrollable overflow (built, below); `content-visibility: auto`, a last remembered size, what style containment does to `counter()` and quotation marks, an `offset-path`, `transform-style: preserve-3d`, and a perspective over a line's atomic inlines wait (3.9) |
 | 3.7 | line clamping |
 | 3.8 | container queries |
 | 3.9 | the rest of step 3 |
@@ -2135,6 +2156,9 @@ section's "Images" has it.
   `counters()` inside a style-contained element that would read a counter
   from outside it, a quotation mark inside one, and a run-in before a block
   whose contents are skipped.
+- Of transforms ("Transforms" below), each 3.9: an `offset-path` other than
+  `none`, `transform-style: preserve-3d`, and a transformed atomic inline under
+  its block container's `perspective`.
 - What layout-inline cannot express of the line height quirks (1b, above).
 - An inside marker whose white space is not its list item's (1b, above).
 - `leader()` in `content` (1b): it is a string repeated to fill the room left
@@ -2286,7 +2310,9 @@ the margin boxes of its in-flow block children, and the lines of its inline
 content. In an axis a box clips (`clip`, or any axis of a scroll container) the
 overflow it adds to its ancestors stops at its overflow clip edge. An atomic
 inline's own overflow on a line is counted as the line's in-flow content, so
-the container's end padding is added past it.
+the container's end padding is added past it; the in-flow content is as layout
+placed it, before any transform, so the end padding is never added past what a
+transform moves (both pinned browsers).
 
 *The viewport* (CSS Overflow 3, 3.3). The viewport takes the root's
 `overflow`, or, when that is `visible` in both axes and the root is an HTML
@@ -2347,6 +2373,52 @@ none to a `::marker`.
 Containment of any kind on the html element or on the body keeps the body's
 `overflow` and writing mode from propagating to the viewport and the root.
 A restyle that changes `contain` or `content-visibility` rebuilds the boxes.
+
+**Transforms** (step 3.6's share; CSS Transforms 1 and 2, Motion Path 1). A
+transform changes no box's layout: it extends scrollable overflow. A
+transformable box (a block-level box, an atomic inline or a replaced element;
+an inline box takes none, and an anonymous box or a `::marker` has none) whose
+`transform`, `translate`, `rotate` or `scale` is not `none` carries its
+*current transformation matrix* on its fragment (`GLAY_FragmentTransform`,
+`fragment.h`): sixteen numbers, column by column as `matrix3d()` lists them,
+in px, in the fragment's own physical coordinates with the origin at its
+border box's top-left. It is the product, in this order, of a translation to
+the `transform-origin`, `translate`, `rotate`, `scale`, the offset transform,
+each function of `transform`, and the translation back (CSS Transforms 2, 6).
+The reference box is the border box, or the content box under
+`transform-box: content-box` (`fill-box` is `content-box` and `stroke-box` and
+`view-box` are `border-box` for a box with a CSS layout box). A percentage in
+a translation or an origin is resolved by markup against the reference box as
+a `double`, not as a layout length; a length is a computed length (§2). Sines,
+cosines, tangents and square roots are `math`'s, so a matrix has the same bits
+on every host. The `-webkit-` aliases are the same properties (markup's).
+
+A box with a `perspective` other than `none` carries the perspective matrix it
+gives its children (translate to `perspective-origin`, `perspective(d)`, and
+back; a length below 1px is 1px). What a child adds to its parent's
+scrollable overflow is its own (its border box when it is a scroll container)
+mapped through the parent's perspective, its place in the parent and its own
+matrix, a point (x, y, 0, 1) drawn at (x/w, y/w); the part of it at or behind
+the viewer is cut away first, at w = 2^-20, and what is left is bounded by the
+smallest rectangle of whole layout units around it, each coordinate first
+snapped to 2^-20 px as a computed length is, so that a quarter turn lands on
+the units it should. Each level is flattened (`transform-style: flat`): the
+bound is taken at every box. The root's transform reaches the viewport's
+scrollable overflow in the same way.
+
+Not built, and refused by name (3.9) and laid out as the initial value: an
+`offset-path` other than `none` (Motion Path 1), whose path geometry places
+the box; with `none` the other `offset-*` properties move nothing, and are
+read as such. `transform-style: preserve-3d`, whose 3D rendering context keeps
+a descendant's depth instead of flattening it at each box (and which the
+grouping properties turn back to `flat`). A transformed atomic inline under its
+block container's `perspective`: the perspective reaches a block container's
+children, and an atomic inline is a child of a line box, which carries none. A
+restyle of the block container finds that refusal again without a check of
+its own: a block container with an atomic inline has inline content, and
+inline content is generated again whole. The containing block a transform makes for
+fixed and absolutely positioned descendants, and its stacking context, are
+step 4's; `backface-visibility` and the drawing are painting's (5b).
 
 **The result cache.** Each box keeps its last layout result. A request to lay
 out a box is answered from that result when its dependency report admits the

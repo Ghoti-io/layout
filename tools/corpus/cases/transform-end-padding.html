@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>transform-end-padding</title>
+<meta name="spec" content="css-overflow-3 2.2; css-transforms-1 3">
+<meta name="assert" content="The end padding a scroll container adds past its in-flow content is past the content's layout boxes, not past what a transform moves: a translated block child or inline-block adds its transformed border box alone.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#o1, #o2, #o3 { width: 100px; height: 50px; overflow: hidden; padding: 10px; } .k { width: 40px; height: 20px; } #a { transform: translate(100px, 50px); } #b { display: inline-block; vertical-align: top; transform: translate(100px, 50px); } #c { margin-left: 80px; }
+</style>
+<div id=o1><div id=a class=k></div></div><div id=o2><span id=b class=k></span></div><div id=o3><div id=c class=k></div></div>

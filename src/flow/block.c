@@ -675,10 +675,12 @@ static void inflow_reach(BlockLocal * l, GLAY_Unit inline_end, GLAY_Unit block_e
 }
 
 /* A line box placed at `at` (in this box's flow) as in-flow content: its block extent, and along it what it holds, its
-   overflow (its text's extent and what its inline boxes and atomic inlines add, inline.c). */
+   overflow (its text's extent and what its inline boxes and atomic inlines add, inline.c) as layout placed it, before
+   any transform: a transformed atomic inline adds its projected box to the scrollable overflow (its contribution), and
+   the end padding is not added past that (both pinned browsers, the corpus's transform-end-padding). */
 static void inflow_line(BlockLocal * l, const GLAY_Fragment * line, GLAY_LogicalOffset at) {
   GLAY_LogicalSize ls = glay_fragment_size_in(line, &l->flow);
-  GLAY_LogicalRect o = glay_fragment_overflow(line);
+  GLAY_LogicalRect o = glay__fragment_inflow(line);
   GLAY_Unit ie = glay_unit_add(at.inline_offset, glay_unit_add(o.offset.inline_offset, o.size.inline_size, &l->clamped), &l->clamped);
   inflow_reach(l, ie, glay_unit_add(at.block_offset, ls.block_size, &l->clamped));
 }
@@ -1188,6 +1190,55 @@ static GLAY_Result overflow_finish(BlockLocal * l, GLAY_LogicalSize size, bool *
   return r != GLAY_OK ? r : glay_fragment_builder_set_scroll(l->builder, &sc, error);
 }
 
+/* The box's transform and the perspective it gives its children (transform.c), in its own physical coordinates. An
+   anonymous box has neither (`transform` and `perspective` are not inherited); nor has a ::marker (CSS Lists 3, 3.1.1:
+   neither applies to one). */
+static GLAY_Result set_transforms(const GLAY_BlockModeData * data, const GLAY_Box * box, BlockLocal * l, GLAY_LogicalSize size,
+    GLAY_Error * error) {
+  const GMARK_CSS_Computed_Style * style = style_of(box);
+  GLAY_FragmentTransform m;
+  GLAY_LogicalRect content;
+  GLAY_PhysicalRect pcontent;
+  GLAY_Unit w, h, zero = glay_unit_zero();
+  GLAY_Result r = GLAY_OK;
+  if (data->anonymous || !style || glay__pseudo_marker(glay_box_pseudo(box))) {
+    return GLAY_OK;
+  }
+  if (gmark_css_flow_axis(&l->flow, true) == GMARK_CSS_AXIS_HORIZONTAL) {
+    w = size.inline_size;
+    h = size.block_size;
+  }
+  else {
+    w = size.block_size;
+    h = size.inline_size;
+  }
+  if (glay__perspective_matrix(data->props, style, w, h, m.m, &l->clamped, error, &r)) {
+    if ((r = glay_fragment_builder_set_perspective(l->builder, &m, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  else if (r != GLAY_OK) {
+    return r;
+  }
+  if (!glay__transform_any(data->props, style)) {
+    return GLAY_OK;
+  }
+  /* The content box: inside the border (which holds the gutters here) and the padding. */
+  content.offset.inline_offset = glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped);
+  content.offset.block_offset = glay_unit_add(l->border.block_start, l->padding.block_start, &l->clamped);
+  content.size.inline_size = glay_unit_max_of(glay_unit_sub(glay_unit_sub(size.inline_size, content.offset.inline_offset,
+      &l->clamped), glay_unit_add(l->border.inline_end, l->padding.inline_end, &l->clamped), &l->clamped), zero);
+  content.size.block_size = glay_unit_max_of(glay_unit_sub(glay_unit_sub(size.block_size, content.offset.block_offset,
+      &l->clamped), glay_unit_add(l->border.block_end, l->padding.block_end, &l->clamped), &l->clamped), zero);
+  if (glay_logical_to_physical(&l->flow, w, h, &content, &pcontent, &l->clamped) != GLAY_OK) {
+    return fail(error, GLAY_ERR_INTERNAL, "A box's used flow is outside markup's enumerations", NULL);
+  }
+  if ((r = glay__transform_matrix(data->props, style, w, h, &pcontent, m.m, &l->clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  return glay_fragment_builder_set_transform(l->builder, &m, error);
+}
+
 static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_LayoutResult ** out,
     bool * again, GLAY_Error * error) {
   const GLAY_ConstraintSpace * space = glay_step_space(step);
@@ -1283,6 +1334,7 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
   size.inline_size = l->inline_size;
   size.block_size = block_size;
   if ((r = glay_fragment_builder_set_size(l->builder, size, error)) != GLAY_OK ||
+      (r = set_transforms(data, glay_step_box(step), l, size, error)) != GLAY_OK ||
       (r = overflow_finish(l, size, again, error)) != GLAY_OK || *again) {
     return r;
   }
@@ -1942,8 +1994,9 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
     rf = glay_layout_result_fragment(res);
     /* The viewport's scrollable overflow (CSS Overflow 3, 2.2): the initial containing block, what the root adds, and
        the root's margin box, its in-flow content (the viewport has no padding). */
-    contrib = glay__fragment_contribution(rf, l->root_at, &l->flow, l->icb, &l->clamped);
-    glay__logical_rect_union(&area, &contrib, &l->clamped);
+    if (glay__fragment_contribution(rf, l->root_at, &l->flow, l->icb, NULL, &contrib, &l->clamped)) {
+      glay__logical_rect_union(&area, &contrib, &l->clamped);
+    }
     margin.offset = area.offset;
     margin.size.inline_size = glay_unit_max_of(glay_unit_add(glay_unit_add(l->root_at.inline_offset,
         glay_fragment_size_in(rf, &l->flow).inline_size, &l->clamped), l->root_inline_end, &l->clamped), zero);

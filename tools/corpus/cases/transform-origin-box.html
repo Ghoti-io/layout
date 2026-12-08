@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>transform-origin-box</title>
+<meta name="spec" content="css-transforms-1 5, 6">
+<meta name="assert" content="transform-box: content-box takes the origin from the content box: a 60 by 40 border box with 10px padding scaled 2 about the content box's top-left reaches 110 by 70; about the border box's, 120 by 80. A length origin and a z origin are px.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#o1, #o2, #o3 { width: 100px; height: 50px; overflow: hidden; } .k { width: 40px; height: 20px; padding: 10px; transform-origin: 0 0; scale: 2; } #a { transform-box: content-box; } #c { transform-origin: 20px 5px 7px; scale: 3 2; }
+</style>
+<div id=o1><div id=a class=k></div></div><div id=o2><div id=b class=k></div></div><div id=o3><div id=c class=k></div></div>

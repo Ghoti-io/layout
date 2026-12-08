@@ -126,6 +126,15 @@ typedef struct GLAY_FragmentScroll {
   bool block_scrollbar;         ///< A scrollbar that scrolls the block axis is shown (in the inline-end gutter).
 } GLAY_FragmentScroll;
 
+/**
+ * @brief A 3D transformation matrix (CSS Transforms 2): sixteen numbers, column by column as `matrix3d()` lists them, that
+ * map a point (x, y, z, 1) of a fragment's own physical coordinate space, in px, with x to the right, y down and the
+ * origin at the fragment's border box's top-left corner, to the homogeneous point it is drawn at in the same space.
+ */
+typedef struct GLAY_FragmentTransform {
+  double m[16];
+} GLAY_FragmentTransform;
+
 /** @brief A fragment being made; glay_fragment_builder_finish() seals it. */
 typedef struct GLAY_FragmentBuilder GLAY_FragmentBuilder;
 
@@ -157,6 +166,22 @@ GLAY_API GLAY_Result glay_fragment_builder_set_overflow(GLAY_FragmentBuilder * b
  */
 GLAY_API GLAY_Result glay_fragment_builder_set_scroll(GLAY_FragmentBuilder * builder, const GLAY_FragmentScroll * scroll,
     GLAY_Error * error);
+
+/**
+ * @brief The box's current transformation matrix (CSS Transforms 2, 6), copied; NULL clears it. What the fragment adds
+ * to its parent's scrollable overflow is its own (its border box when it is a scroll container) under it, and under the
+ * parent's perspective (glay_fragment_builder_set_perspective()). A number that is not finite is ::GLAY_ERR_INVALID.
+ */
+GLAY_API GLAY_Result glay_fragment_builder_set_transform(GLAY_FragmentBuilder * builder, const GLAY_FragmentTransform * transform,
+    GLAY_Error * error);
+
+/**
+ * @brief The perspective matrix the box gives its children (CSS Transforms 2, 6: `perspective` and
+ * `perspective-origin`), in this fragment's coordinates as a transform is in its own; copied, NULL clears it. A number
+ * that is not finite is ::GLAY_ERR_INVALID.
+ */
+GLAY_API GLAY_Result glay_fragment_builder_set_perspective(GLAY_FragmentBuilder * builder,
+    const GLAY_FragmentTransform * perspective, GLAY_Error * error);
 
 /** @brief Set when a length in this fragment saturated (design.md §2). A child's flag is not copied up; read each. */
 GLAY_API void glay_fragment_builder_set_clamped(GLAY_FragmentBuilder * builder, bool clamped);
@@ -193,6 +218,10 @@ GLAY_API GLAY_LogicalOffset glay_fragment_child_offset(const GLAY_Fragment * fra
 GLAY_API GLAY_Baselines glay_fragment_baselines(const GLAY_Fragment * fragment);
 GLAY_API GLAY_LogicalRect glay_fragment_overflow(const GLAY_Fragment * fragment);
 GLAY_API bool glay_fragment_clamped(const GLAY_Fragment * fragment);
+/** @brief The box's transform; NULL when it has none. Valid while the fragment is. */
+GLAY_API const GLAY_FragmentTransform * glay_fragment_transform(const GLAY_Fragment * fragment);
+/** @brief The perspective the box gives its children; NULL when it gives none. Valid while the fragment is. */
+GLAY_API const GLAY_FragmentTransform * glay_fragment_perspective(const GLAY_Fragment * fragment);
 /** @brief What the box does with its overflow; NULL when it is `visible` in both axes. Valid while the fragment is. */
 GLAY_API const GLAY_FragmentScroll * glay_fragment_scroll(const GLAY_Fragment * fragment);
 /**

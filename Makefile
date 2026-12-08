@@ -11,15 +11,16 @@ PROJECT := layout
 # error when it is not.  `markup` gives the writing-mode mapping (geometry.c) and
 # the styles; `layout-inline` sets inline formatting contexts' lines (inline.c),
 # in the faces `font` gives (the caller's GLAY_Fonts table names them); `unicode`
-# gives the word-list segmenter for Thai, Lao, Khmer and Myanmar line breaks.
-DEPS := cutil unicode markup layout-inline font
+# gives the word-list segmenter for Thai, Lao, Khmer and Myanmar line breaks;
+# `math` gives the same bits on every host for the trigonometry of transforms
+# (transform.c) and the square root of a rotation's axis.
+DEPS := cutil unicode markup layout-inline font math
 
 # The Ghoti libraries this one may include or link (check-edges): exactly DEPS, never more, so an
-# edge is allowed only once the suite manifest declares it. The design allows `math` as well
-# (design.md §1); it joins DEPS, this list and the manifest in the commit that first uses it.
-# No exemption from check-libm: the engine's arithmetic is integer, and
-# libm's implementations differ by platform.
-EDGES_ALLOWED := cutil|unicode|markup|layout-inline|font
+# edge is allowed only once the suite manifest declares it.
+# No exemption from check-libm: the engine's arithmetic is integer, its floating point (transforms)
+# goes through `math`, and libm's implementations differ by platform.
+EDGES_ALLOWED := cutil|unicode|markup|layout-inline|font|math
 LIBM_EXEMPT := no
 
 BUILD ?= release

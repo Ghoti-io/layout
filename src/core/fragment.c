@@ -37,6 +37,8 @@
 
 #include "fragment_internal.h"
 
+#include <ghoti.io/math/basic.h>
+
 #include <stdint.h>
 #include <string.h>
 
@@ -191,8 +193,11 @@ struct GLAY_Fragment {
   GLAY_LogicalSize size;
   GLAY_Baselines baselines;
   GLAY_LogicalRect overflow;
+  GLAY_LogicalRect inflow; /* the overflow before any transform (glay__fragment_inflow()) */
   bool has_scroll;
   GLAY_FragmentScroll scroll;
+  bool has_transform, has_perspective;
+  GLAY_FragmentTransform transform, perspective;
   bool clamped;
   GLAY_BreakToken * break_token;
   void * attachment;               /* internal data a mode keeps reachable from the fragment (fragment_internal.h) */
@@ -210,8 +215,12 @@ struct GLAY_FragmentBuilder {
   GLAY_Baselines baselines;
   GLAY_LogicalRect overflow;
   bool has_overflow;
+  GLAY_LogicalRect inflow;
+  bool has_inflow;
   bool has_scroll;
   GLAY_FragmentScroll scroll;
+  bool has_transform, has_perspective;
+  GLAY_FragmentTransform transform, perspective;
   bool clamped;
   GLAY_BreakToken * break_token;
   void * attachment;
@@ -321,6 +330,45 @@ GLAY_Result glay_fragment_builder_set_scroll(GLAY_FragmentBuilder * builder, con
   return GLAY_OK;
 }
 
+static bool matrix_finite(const GLAY_FragmentTransform * t) {
+  for (int i = 0; i < 16; i++) {
+    /* Finite: not NaN, and inside the double range (x - x is NaN for an infinity). */
+    if (!(t->m[i] - t->m[i] == 0)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+static GLAY_Result set_matrix(GLAY_FragmentBuilder * builder, const GLAY_FragmentTransform * t, bool * has,
+    GLAY_FragmentTransform * into, const char * field, GLAY_Error * error) {
+  if (!builder) {
+    fail(error, GLAY_ERR_INVALID, "Setting a fragment's matrix needs a builder", "builder");
+    return GLAY_ERR_INVALID;
+  }
+  if (t && !matrix_finite(t)) {
+    fail(error, GLAY_ERR_INVALID, "A fragment's matrix holds a number that is not finite", field);
+    return GLAY_ERR_INVALID;
+  }
+  *has = t != NULL;
+  if (t) {
+    *into = *t;
+  }
+  return GLAY_OK;
+}
+
+GLAY_Result glay_fragment_builder_set_transform(GLAY_FragmentBuilder * builder, const GLAY_FragmentTransform * transform,
+    GLAY_Error * error) {
+  return set_matrix(builder, transform, builder ? &builder->has_transform : NULL, builder ? &builder->transform : NULL,
+      "transform", error);
+}
+
+GLAY_Result glay_fragment_builder_set_perspective(GLAY_FragmentBuilder * builder, const GLAY_FragmentTransform * perspective,
+    GLAY_Error * error) {
+  return set_matrix(builder, perspective, builder ? &builder->has_perspective : NULL, builder ? &builder->perspective : NULL,
+      "perspective", error);
+}
+
 size_t glay__fragment_builder_child_count(const GLAY_FragmentBuilder * builder) {
   return builder->child_count;
 }
@@ -380,8 +428,111 @@ static GLAY_LogicalRect to_logical(const GMARK_CSS_Flow * flow, GLAY_Unit w, GLA
   return out;
 }
 
-GLAY_LogicalRect glay__fragment_contribution(const GLAY_Fragment * child, GLAY_LogicalOffset at, const GMARK_CSS_Flow * flow,
-    GLAY_LogicalSize parent, bool * clamped) {
+/* A homogeneous point. */
+typedef struct Point4 {
+  double v[4];
+} Point4;
+
+static Point4 apply(const double m[16], double x, double y) {
+  Point4 o;
+  for (int r = 0; r < 4; r++) {
+    o.v[r] = m[r] * x + m[4 + r] * y + m[12 + r];
+  }
+  return o;
+}
+
+/* Below this a homogeneous point's w is at or behind the viewer's plane. */
+#define W_MIN (1.0 / 1048576.0)
+
+/* A mapped coordinate in px to a whole unit, outward (`up` for an end, down for a start). It is snapped to a multiple of
+   2^-20 px first (round half away from zero), as a computed length is (design.md §2): that absorbs the few ulps a sine
+   or a product leaves, so that a corner a quarter turn maps exactly onto a unit is not pushed a unit outward. */
+static GLAY_Unit to_unit(double px, bool up, bool * clamped) {
+  double raw;
+  if (gmath_fabs(px) < 1048576.0 * 1048576.0) {
+    px = gmath_round(px * 1048576.0) / 1048576.0;
+  }
+  raw = px * 64.0;
+  raw = up ? gmath_ceil(raw) : gmath_floor(raw);
+  if (!(raw > -2147483648.0)) {
+    raw = -2147483648.0;
+  }
+  if (!(raw < 2147483647.0)) {
+    raw = 2147483647.0;
+  }
+  return glay_unit_from_raw((int64_t)raw, clamped);
+}
+
+/* `*p` (units, in the coordinates `m` maps from) replaced by the smallest rectangle of whole units holding what `m` maps
+   it to (CSS Transforms 2, 6: a point is (x, y, 0, 1), and drawn at x/w, y/w). The part of the rectangle at or behind
+   the viewer (w <= 0) is cut away first, as a renderer clips it; false when that is all of it. */
+static bool map_rect(const double m[16], GLAY_PhysicalRect * p, bool * clamped) {
+  double x0 = glay_unit_to_raw(p->x) / 64.0, y0 = glay_unit_to_raw(p->y) / 64.0;
+  double x1 = x0 + glay_unit_to_raw(p->width) / 64.0, y1 = y0 + glay_unit_to_raw(p->height) / 64.0;
+  Point4 in[4], out[8];
+  size_t n = 0;
+  double minx = 0, miny = 0, maxx = 0, maxy = 0;
+  in[0] = apply(m, x0, y0);
+  in[1] = apply(m, x1, y0);
+  in[2] = apply(m, x1, y1);
+  in[3] = apply(m, x0, y1);
+  /* Sutherland-Hodgman against the plane w = W_MIN. */
+  for (int i = 0; i < 4; i++) {
+    const Point4 * a = &in[i];
+    const Point4 * b = &in[(i + 1) % 4];
+    bool ain = a->v[3] >= W_MIN, bin = b->v[3] >= W_MIN;
+    if (ain) {
+      out[n++] = *a;
+    }
+    if (ain != bin) {
+      double t = (W_MIN - a->v[3]) / (b->v[3] - a->v[3]);
+      Point4 c;
+      for (int k = 0; k < 4; k++) {
+        c.v[k] = a->v[k] + (b->v[k] - a->v[k]) * t;
+      }
+      out[n++] = c;
+    }
+  }
+  if (n == 0) {
+    return false;
+  }
+  for (size_t i = 0; i < n; i++) {
+    double x = out[i].v[0] / out[i].v[3], y = out[i].v[1] / out[i].v[3];
+    if (i == 0 || x < minx) {
+      minx = x;
+    }
+    if (i == 0 || x > maxx) {
+      maxx = x;
+    }
+    if (i == 0 || y < miny) {
+      miny = y;
+    }
+    if (i == 0 || y > maxy) {
+      maxy = y;
+    }
+  }
+  p->x = to_unit(minx, false, clamped);
+  p->y = to_unit(miny, false, clamped);
+  p->width = glay_unit_sub(to_unit(maxx, true, clamped), p->x, clamped);
+  p->height = glay_unit_sub(to_unit(maxy, true, clamped), p->y, clamped);
+  return true;
+}
+
+/* `a` x `b`, column-major. */
+static void multiply(double out[16], const double a[16], const double b[16]) {
+  for (int c = 0; c < 4; c++) {
+    for (int r = 0; r < 4; r++) {
+      double s = 0;
+      for (int k = 0; k < 4; k++) {
+        s += a[k * 4 + r] * b[c * 4 + k];
+      }
+      out[c * 4 + r] = s;
+    }
+  }
+}
+
+static bool contribution(const GLAY_Fragment * child, GLAY_LogicalOffset at, const GMARK_CSS_Flow * flow, GLAY_LogicalSize parent,
+    const GLAY_FragmentTransform * perspective, bool flat, GLAY_LogicalRect * out, bool * clamped) {
   GLAY_LogicalRect box, own;
   GLAY_PhysicalRect p, origin;
   GLAY_Unit cw, ch, pw, ph;
@@ -391,7 +542,7 @@ GLAY_LogicalRect glay__fragment_contribution(const GLAY_Fragment * child, GLAY_L
     box.size = child->size;
   }
   else {
-    box = child->overflow;
+    box = flat ? child->inflow : child->overflow;
   }
   physical_size(&child->flow, child->size, &cw, &ch);
   physical_size(flow, parent, &pw, &ph);
@@ -402,16 +553,64 @@ GLAY_LogicalRect glay__fragment_contribution(const GLAY_Fragment * child, GLAY_L
   own.offset = at;
   own.size = glay_fragment_size_in(child, flow);
   (void)glay_logical_to_physical(flow, pw, ph, &own, &origin, clamped);
-  p.x = glay_unit_add(p.x, origin.x, clamped);
-  p.y = glay_unit_add(p.y, origin.y, clamped);
-  return to_logical(flow, pw, ph, &p, clamped);
+  if (child->has_transform && !flat) {
+    /* The parent's perspective, then the child's place in the parent, then its own transform (CSS Transforms 2, 6, the
+       accumulated 3D transformation matrix), in px. A box with no transform is flat at z = 0, which a perspective
+       leaves where it is. */
+    double m[16], t[16];
+    memset(t, 0, sizeof t);
+    t[0] = t[5] = t[10] = t[15] = 1.0;
+    t[12] = glay_unit_to_raw(origin.x) / 64.0;
+    t[13] = glay_unit_to_raw(origin.y) / 64.0;
+    if (perspective) {
+      double pt[16];
+      multiply(pt, perspective->m, t);
+      memcpy(t, pt, sizeof t);
+    }
+    multiply(m, t, child->transform.m);
+    if (!map_rect(m, &p, clamped)) {
+      return false;
+    }
+  }
+  else {
+    p.x = glay_unit_add(p.x, origin.x, clamped);
+    p.y = glay_unit_add(p.y, origin.y, clamped);
+  }
+  *out = to_logical(flow, pw, ph, &p, clamped);
+  return true;
+}
+
+bool glay__fragment_contribution(const GLAY_Fragment * child, GLAY_LogicalOffset at, const GMARK_CSS_Flow * flow,
+    GLAY_LogicalSize parent, const GLAY_FragmentTransform * perspective, GLAY_LogicalRect * out, bool * clamped) {
+  return contribution(child, at, flow, parent, perspective, false, out, clamped);
+}
+
+GLAY_LogicalRect glay__fragment_inflow(const GLAY_Fragment * fragment) {
+  return fragment->inflow;
+}
+
+void glay__fragment_builder_set_inflow(GLAY_FragmentBuilder * builder, GLAY_LogicalRect inflow) {
+  builder->inflow = inflow;
+  builder->has_inflow = true;
+}
+
+void glay__fragment_builder_children_inflow(const GLAY_FragmentBuilder * builder, GLAY_LogicalRect * acc, bool * clamped) {
+  for (size_t i = 0; i < builder->child_count; i++) {
+    GLAY_LogicalRect r;
+    if (contribution(builder->children[i].fragment, builder->children[i].offset, &builder->flow, builder->size, NULL, true, &r,
+            clamped)) {
+      glay__logical_rect_union(acc, &r, clamped);
+    }
+  }
 }
 
 void glay__fragment_builder_children_overflow(const GLAY_FragmentBuilder * builder, GLAY_LogicalRect * acc, bool * clamped) {
   for (size_t i = 0; i < builder->child_count; i++) {
-    GLAY_LogicalRect r = glay__fragment_contribution(builder->children[i].fragment, builder->children[i].offset, &builder->flow,
-        builder->size, clamped);
-    glay__logical_rect_union(acc, &r, clamped);
+    GLAY_LogicalRect r;
+    if (contribution(builder->children[i].fragment, builder->children[i].offset, &builder->flow, builder->size,
+            builder->has_perspective ? &builder->perspective : NULL, false, &r, clamped)) {
+      glay__logical_rect_union(acc, &r, clamped);
+    }
   }
 }
 
@@ -464,8 +663,13 @@ GLAY_Result glay_fragment_builder_finish(GLAY_FragmentBuilder * builder, GLAY_Fr
   f->baselines = builder->baselines;
   f->has_scroll = builder->has_scroll;
   f->scroll = builder->scroll;
+  f->has_transform = builder->has_transform;
+  f->transform = builder->transform;
+  f->has_perspective = builder->has_perspective;
+  f->perspective = builder->perspective;
   if (builder->has_overflow) {
     f->overflow = builder->overflow;
+    f->inflow = builder->has_inflow ? builder->inflow : builder->overflow;
   }
   else {
     /* CSS Overflow 3, 2.2: a box's scrollable overflow is its own border box and what each child adds to it. */
@@ -473,7 +677,9 @@ GLAY_Result glay_fragment_builder_finish(GLAY_FragmentBuilder * builder, GLAY_Fr
     f->overflow.offset.inline_offset = glay_unit_zero();
     f->overflow.offset.block_offset = glay_unit_zero();
     f->overflow.size = builder->size;
+    f->inflow = f->overflow;
     glay__fragment_builder_children_overflow(builder, &f->overflow, &clamped);
+    glay__fragment_builder_children_inflow(builder, &f->inflow, &clamped);
     builder->clamped = builder->clamped || clamped;
   }
   f->clamped = builder->clamped;
@@ -574,6 +780,14 @@ GLAY_LogicalRect glay_fragment_overflow(const GLAY_Fragment * fragment) {
 
 bool glay_fragment_clamped(const GLAY_Fragment * fragment) {
   return fragment->clamped;
+}
+
+const GLAY_FragmentTransform * glay_fragment_transform(const GLAY_Fragment * fragment) {
+  return fragment && fragment->has_transform ? &fragment->transform : NULL;
+}
+
+const GLAY_FragmentTransform * glay_fragment_perspective(const GLAY_Fragment * fragment) {
+  return fragment && fragment->has_perspective ? &fragment->perspective : NULL;
 }
 
 const GLAY_FragmentScroll * glay_fragment_scroll(const GLAY_Fragment * fragment) {

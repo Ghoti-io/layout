@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>transform-rotate</title>
+<meta name="spec" content="css-transforms-1 3; css-transforms-2 6">
+<meta name="assert" content="A quarter turn about the default origin (the centre) stands a 40 by 20 box 20 wide and 40 tall about the same centre; a half turn about its top-left puts it above and to the left, out of reach of the scrollport's start. The rotated boxes carry no id: a sine's last ulp is the engine's.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#o1, #o2, #o3 { width: 100px; height: 50px; overflow: hidden; } .k { width: 40px; height: 20px; } #o1 .k { margin-top: 30px; rotate: 90deg; } #o2 .k { margin-left: 80px; transform: rotate(0.5turn); transform-origin: 0 0; } #o3 .k { margin-left: 80px; transform: rotate(-90deg); transform-origin: 100% 100%; }
+</style>
+<div id=o1><div class=k></div></div><div id=o2><div class=k></div></div><div id=o3><div class=k></div></div>

@@ -38,7 +38,10 @@
  * The boxes are every element with an `id`, in document order, as the driver measures them: the border box in the
  * initial containing block, physical, in 1/64 px, and for an element with several fragments (an inline box broken
  * across lines) the smallest rectangle holding all of them, as getBoundingClientRect() unions an element's client
- * rects; an inline box split around a block holds that block too (counts_toward()). An element that generates no box is [ID, 0, 0, 0, 0], which is what a browser's getBoundingClientRect()
+ * rects; an inline box split around a block holds that block too (counts_toward()). A box under a transform, its own or
+ * an ancestor's, is the smallest rectangle of whole 1/64 px holding its border box mapped through them, as
+ * getBoundingClientRect() maps an element's border box through its accumulated transformation matrix (CSS Transforms 2,
+ * 6, each element's flattened as `transform-style: flat` flattens it, and the parent's perspective with it). An element that generates no box is [ID, 0, 0, 0, 0], which is what a browser's getBoundingClientRect()
  * gives it. A case is laid out by the reporting form of the context, so
  * every refusal in it is named, and a case with any refusal is answered with them all instead of with boxes: a
  * partial layout is never offered as an answer. A scroll container is a box with an `id` whose fragment is one
@@ -75,6 +78,7 @@
 #include <ghoti.io/markup/css.h>
 #include <ghoti.io/markup/html.h>
 #include <ghoti.io/markup/tree.h>
+#include <ghoti.io/math/basic.h>
 
 #include <dirent.h>
 #include <errno.h>
@@ -256,6 +260,84 @@ typedef struct Placements {
   size_t count, cap;
 } Placements;
 
+/* A 4x4 matrix, column-major as GLAY_FragmentTransform is. */
+typedef struct Matrix {
+  double m[16];
+} Matrix;
+
+static Matrix identity(void) {
+  Matrix o;
+  memset(&o, 0, sizeof o);
+  o.m[0] = o.m[5] = o.m[10] = o.m[15] = 1.0;
+  return o;
+}
+
+static Matrix multiply(const Matrix * a, const double b[16]) {
+  Matrix o;
+  for (int c = 0; c < 4; c++) {
+    for (int r = 0; r < 4; r++) {
+      double s = 0;
+      for (int k = 0; k < 4; k++) {
+        s += a->m[k * 4 + r] * b[c * 4 + k];
+      }
+      o.m[c * 4 + r] = s;
+    }
+  }
+  return o;
+}
+
+/* CSS Transforms 2, 6: a flat element's accumulated matrix, as its children take it: its z row and column dropped. */
+static Matrix flatten(Matrix a) {
+  a.m[2] = a.m[6] = a.m[14] = 0;
+  a.m[8] = a.m[9] = a.m[11] = 0;
+  a.m[10] = 1;
+  return a;
+}
+
+/* A coordinate in px to 1/64 px, outward: `up` for an end. A browser's rectangle is a float one; a corpus case puts an
+   `id` only on a box whose mapped corners fall on whole layout units, so this rounds nothing there. */
+static int32_t outward(double px, bool up) {
+  double raw = gmath_round(px * 1048576.0) / 1048576.0 * 64.0;
+  raw = up ? gmath_ceil(raw) : gmath_floor(raw);
+  if (!(raw > -2147483648.0) || !(raw < 2147483647.0)) {
+    die("a transformed box lies outside the layout unit's range", NULL);
+  }
+  return (int32_t)raw;
+}
+
+/* The box `w` by `h` (1/64 px) at the origin of the coordinates `m` maps to the initial containing block's. */
+static void map_box(const Matrix * m, int32_t w, int32_t h, Placed * out) {
+  double xs[2] = {0, w / 64.0}, ys[2] = {0, h / 64.0};
+  double x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+  for (int i = 0; i < 4; i++) {
+    double x = xs[i & 1], y = ys[i >> 1];
+    double px = m->m[0] * x + m->m[4] * y + m->m[12];
+    double py = m->m[1] * x + m->m[5] * y + m->m[13];
+    double pw = m->m[3] * x + m->m[7] * y + m->m[15];
+    if (!(pw > 0)) {
+      die("a corpus box lies behind the viewer", NULL);
+    }
+    px /= pw;
+    py /= pw;
+    if (i == 0 || px < x0) {
+      x0 = px;
+    }
+    if (i == 0 || py < y0) {
+      y0 = py;
+    }
+    if (i == 0 || px > x1) {
+      x1 = px;
+    }
+    if (i == 0 || py > y1) {
+      y1 = py;
+    }
+  }
+  out->x = outward(x0, false);
+  out->y = outward(y0, false);
+  out->w = outward(x1, true) - out->x;
+  out->h = outward(y1, true) - out->y;
+}
+
 /* Each child's logical rectangle turned into a physical one in its parent's, and offset by the parent's position.
    Iterative: a fragment tree is as deep as the document, and the limits allow more depth than a C stack. */
 static void place_all(const GLAY_Fragment * root, Placements * out) {
@@ -263,11 +345,13 @@ static void place_all(const GLAY_Fragment * root, Placements * out) {
     const GLAY_Fragment * f;
     const void * node; /* the node of the nearest fragment at or above f whose box has one */
     int32_t x, y;
+    bool mapped; /* under a transform: `m` maps f's own coordinates (px) to the initial containing block's */
+    Matrix m;
   } Frame;
   Frame * stack = NULL;
   size_t depth = 0, cap = 0;
   stack = (Frame *)xrealloc(stack, sizeof *stack * (cap = 64));
-  stack[depth++] = (Frame){root, NULL, 0, 0};
+  stack[depth++] = (Frame){root, NULL, 0, 0, false, identity()};
   while (depth) {
     Frame fr = stack[--depth];
     const GMARK_CSS_Flow * flow = glay_fragment_flow(fr.f);
@@ -283,6 +367,8 @@ static void place_all(const GLAY_Fragment * root, Placements * out) {
       bool clamped = false;
       const GLAY_Box * b;
       int32_t x, y;
+      bool mapped;
+      Matrix m = identity();
       memset(&lr, 0, sizeof lr);
       memset(&pr, 0, sizeof pr);
       lr.offset = glay_fragment_child_offset(fr.f, i);
@@ -293,6 +379,29 @@ static void place_all(const GLAY_Fragment * root, Placements * out) {
       x = fr.x + glay_unit_to_raw(pr.x);
       y = fr.y + glay_unit_to_raw(pr.y);
       b = glay_fragment_box(k);
+      {
+        const GLAY_FragmentTransform * t = glay_fragment_transform(k);
+        const GLAY_FragmentTransform * persp = glay_fragment_perspective(fr.f);
+        mapped = fr.mapped || t;
+        if (mapped) {
+          /* The parent's accumulated matrix, its perspective, the child's place in it, and the child's transform. */
+          Matrix base = fr.mapped ? fr.m : identity(), at = identity();
+          if (!fr.mapped) {
+            base.m[12] = fr.x / 64.0;
+            base.m[13] = fr.y / 64.0;
+          }
+          if (persp && t) {
+            base = multiply(&base, persp->m);
+          }
+          at.m[12] = glay_unit_to_raw(pr.x) / 64.0;
+          at.m[13] = glay_unit_to_raw(pr.y) / 64.0;
+          m = multiply(&base, at.m);
+          if (t) {
+            m = multiply(&m, t->m);
+          }
+          m = flatten(m);
+        }
+      }
       /* A pseudo-element's box carries its element as its node; the browsers measure only the element. */
       if (b && glay_box_node(b) && glay_box_pseudo(b) == GLAY_PSEUDO_NONE) {
         if (out->count == out->cap) {
@@ -301,11 +410,14 @@ static void place_all(const GLAY_Fragment * root, Placements * out) {
         }
         out->items[out->count++] = (Placed){k, glay_box_node(b), fr.node, glay_fragment_box(fr.f) == NULL, x, y,
             glay_unit_to_raw(pr.width), glay_unit_to_raw(pr.height)};
+        if (mapped) {
+          map_box(&m, glay_unit_to_raw(pr.width), glay_unit_to_raw(pr.height), &out->items[out->count - 1]);
+        }
       }
       if (depth == cap) {
         stack = (Frame *)xrealloc(stack, sizeof *stack * (cap *= 2));
       }
-      stack[depth++] = (Frame){k, b && glay_box_node(b) ? glay_box_node(b) : fr.node, x, y};
+      stack[depth++] = (Frame){k, b && glay_box_node(b) ? glay_box_node(b) : fr.node, x, y, mapped, m};
     }
   }
   free(stack);

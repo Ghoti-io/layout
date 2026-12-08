@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>transform-matrix</title>
+<meta name="spec" content="css-transforms-1 7.1; css-transforms-2 12">
+<meta name="assert" content="matrix() and matrix3d() take their numbers column by column: a horizontal scale of 2 and a translation of 10px, and a skew.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#o1, #o2, #o3 { width: 100px; height: 50px; overflow: hidden; } .k { width: 60px; height: 20px; transform-origin: 0 0; } #a { transform: matrix(2, 0, 0, 1, 10, 0); } #b { transform: matrix3d(1, 0, 0, 0, 0, 3, 0, 0, 0, 0, 1, 0, 0, 5, 0, 1); } #o3 .k { transform: skewX(45deg); height: 40px; transform-origin: 0 100%; margin-left: 60px; }
+</style>
+<div id=o1><div id=a class=k></div></div><div id=o2><div id=b class=k></div></div><div id=o3><div class=k></div></div>
