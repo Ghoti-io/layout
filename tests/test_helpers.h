@@ -86,10 +86,13 @@ struct Page {
   GMARK_CSSOM_Document * doc = nullptr;
   GMARK_CSSOM_Markup_Binding * binding = nullptr;
   GLAY_MarkupTree * adapter = nullptr;
+  GLAY_FontMetrics * metrics = nullptr; // the font-metric callbacks of the document's environment, or none
 
   // `quirks`: no doctype, so Markup parses the page in quirks mode, and the HTML Standard's quirks sheet is registered.
   // `modules`: the CSS modules' own UA rules too (CSS Lists 3's ::marker rules), as the corpus driver has them.
-  explicit Page(const std::string & body, const std::string & sheet = "", bool quirks = false, bool modules = false) {
+  // `metric_fonts`: markup's font-metric callbacks are answered from this table (font_metrics.h); none: markup assumes.
+  explicit Page(const std::string & body, const std::string & sheet = "", bool quirks = false, bool modules = false,
+      const GLAY_Fonts * metric_fonts = nullptr) {
     std::string html = std::string(quirks ? "" : "<!DOCTYPE html>") + "<html><head><style>html,body{margin:0;padding:0}" +
         sheet + "</style></head><body>" + body + "</body></html>";
     GMARK_HTML_Result hr;
@@ -105,6 +108,12 @@ struct Page {
     c.tree_version = &gmark_cssom_markup_tree_version;
     c.tree_version_user = markup;
     c.element_state = &all_rendered;
+    GMARK_CSS_Environment env = gmark_css_environment_default();
+    if (metric_fonts) {
+      EXPECT_EQ(glay_font_metrics_create(metric_fonts, nullptr, &metrics, nullptr), GLAY_OK);
+      EXPECT_EQ(glay_font_metrics_environment(metrics, &env, nullptr), GLAY_OK);
+      c.environment = &env;
+    }
     EXPECT_EQ(gmark_cssom_document_new(&c, &doc), GMARK_CSS_OK);
     EXPECT_EQ(gmark_cssom_document_register_html_ua_sheet(doc, GMARK_CSS_HTML_UA_STANDARD, nullptr, nullptr), GMARK_CSS_OK);
     if (modules) {
@@ -132,6 +141,7 @@ struct Page {
     gmark_cssom_document_release(doc);
     gmark_css_markup_adapter_free(css);
     gmark_tree_document_free(markup);
+    glay_font_metrics_destroy(metrics);
   }
   void sync() {
     EXPECT_EQ(gmark_cssom_markup_sync(binding, nullptr), GMARK_CSS_OK);
@@ -174,6 +184,7 @@ struct Context {
       const GLAY_Fonts * fonts = glay_test_fonts(true)) {
     GLAY_ContextOptions o = glay_context_options_default();
     o.fonts = fonts;
+    o.font_metrics = p.metrics;
     o.tree = p.t();
     o.registry = registry();
     o.strict = strict;

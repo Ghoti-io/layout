@@ -524,7 +524,9 @@ fetches from the web platform tests at the pinned commit and the build checks
 by its SHA-256 (`make check-ahem`) before anything sets text in it; its font
 table matches the family `Ahem` and nothing else, so a case whose text would
 fall back to another font is refused rather than set in a font the browsers did
-not use. An element's answer is the union of its fragments, as
+not use. The same table answers markup's font-metric callbacks (§12,
+"Font-relative lengths"), so `ex`, `ch`, `cap`, `ic` and `lh` are Ahem's, and a
+metric the table cannot give is refused rather than assumed. An element's answer is the union of its fragments, as
 `getBoundingClientRect()` unions an element's client rects: an inline box has
 one fragment a line, and an inline box split around a block covers the block
 too, which both pinned browsers include in its rectangle. A box on a line inside
@@ -586,6 +588,13 @@ which CSS Lists 3 leaves undefined and layout takes as Firefox does (§12,
 are refused, because the marker's `white-space: pre` against its list item's
 `normal` waits on layout-inline (1b). `run-in` is in no pinned browser, so it
 has no case. The score is 166 of 169 cases determined-correct, with none wrong
+and three refused.
+
+Font-relative lengths (§12) added one case, `ex`, `cap` and `ch` in Ahem at
+two sizes, which the answers program computes through the font-metric
+callbacks over its one font. Chromium's `ch` is 1/64 px short of Ahem's
+advance of "0" (exactly 1em), so the four values it reaches are ruled for
+Firefox. The score is 167 of 170 cases determined-correct, with none wrong
 and three refused.
 
 ## 12. The layout context, block layout and inline layout
@@ -947,6 +956,36 @@ of its paragraph's grid (at most 1/1024 of the smallest em), which for Ahem at
 beyond it, fails the layout with `GLAY_ERR_LIMIT`, its field `layout-inline`,
 rather than being clamped further.
 
+**Font-relative lengths** (CSS Values 4 §6.1.1). markup computes `ex`, `ch`,
+`cap`, `ic` and `lh` (and `rex`, `rch`, `rcap`, `ric`, `rlh`) through two
+callbacks of its environment, and where one is absent or declines it uses
+what the section says to assume (0.5em for `ex`, 0.5em or upright 1em for
+`ch`, 1em for `ic`, the ascent for `cap`) with nothing in the style to say so.
+`font_metrics.h` answers those callbacks from the caller's font table, the one
+text is set in, asking it once per distinct query as inline layout does: `ex`
+and `cap` are the first face's `OS/2` `sxHeight` and `sCapHeight` (version 2
+and later, nonzero), at its variation through `MVAR`'s `xhgt` and `cpht`; `ch`
+and `ic` the advance of U+0030 and U+6C34 in the first listed face that maps
+it; `lh` of `normal` the first face's ascent, descent and line gap, as
+inline layout's own `normal`. Where `cap` has no field, markup asks for the
+ascent, which is answered: the section's own value ("the font's ascent must
+be used"), recorded as a fallback, not as an assumption. An advance in the
+vertical axis is declined (`ch` set upright; `ic` in any vertical writing
+mode, since the query cannot tell `mixed` from `sideways`): font has no reader
+for `vmtx`. A query whose font matches no face, or that names no family,
+declines. The section also lets a user agent measure a glyph for the x-height
+or the cap height; nothing here measures one, so a face without the fields
+declines. Each decline is recorded against the query's element (a root unit's
+against no element). Given that record (`font_metrics` in the options), the
+context refuses a style whose element has a declined unit, `ex units without
+the font's metric` (step `-`, the caller's fonts deciding it), once for the
+element and its pseudo-elements; a root unit's decline is refused once, on the
+first element checked after it. markup's query says `italic` for both
+`italic` and an `oblique` with no angle, so the callbacks ask the table for
+italic there where inline layout asks for oblique. The record is kept until
+the caller clears it, so a style that stops using the unit after a change is
+still refused until then.
+
 **Inline box edges.** An inline box's inline-start margin, border and padding
 are the `edge_start` of its first span and the inline-end ones the `edge_end`
 of its last (summed where several boxes begin or end at one span), so
@@ -1139,6 +1178,10 @@ makes or unmakes a run-in rebuilds the boxes.
 - No fonts in the options: `inline content (no fonts given)`; a style whose
   query matches no face: `font-family: no face matches` (both step `-`: the
   caller's to give).
+- A style holding a font-relative length whose metric the font-metric callbacks
+  declined, so that markup assumed it: `ex units without the font's metric`,
+  and likewise `ch`, `cap`, `ic`, `lh` and the root forms (step `-`). The
+  reporting form lays the style out with the assumed value.
 - A block container in a vertical writing mode (3.3: the line geometry is
   horizontal so far), an inline-block's own included.
 - What layout-inline has no alignment for, each by its value (1b):

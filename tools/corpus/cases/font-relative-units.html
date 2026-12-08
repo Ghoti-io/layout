@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>font-relative-units</title>
+<meta name="spec" content="css-values-4 6.1.1">
+<meta name="assert" content="ex and cap are the first available font's x-height and cap height, and ch the advance of its 0: in Ahem 0.8em, 0.8em and 1em.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#x { width: 10ex; height: 2ex; } #c { width: 10cap; height: 1cap; margin-top: 1ex; } #h { width: 10ch; height: 1ch; padding-left: 2ch; }
+#s { font-size: 40px; width: 2ex; height: 1cap; margin-left: 3ch; }
+</style>
+<div id="x"></div><div id="c"></div><div id="h"></div><div id="s"></div>

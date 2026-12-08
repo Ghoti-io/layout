@@ -42,7 +42,9 @@
  * <style> elements, as a browser styles a page. A <link> stylesheet is not
  * fetched: the corpus links only the pinned Ahem's @font-face sheet, which sets no layout property. Its one font is
  * given to the context as the family `Ahem`; a query naming no family that is Ahem has no face, so text set in any
- * other family is refused (`font-family: no face matches`) rather than set in a font the browsers did not use.
+ * other family is refused (`font-family: no face matches`) rather than set in a font the browsers did not use. The
+ * same table answers markup's font-metric callbacks (font_metrics.h), so `ex`, `ch`, `cap` and `lh` are Ahem's, and
+ * a unit whose metric Ahem lacks (`ic`: it has no U+6C34) is refused rather than assumed.
  */
 
 #include <ghoti.io/font/blob.h>
@@ -291,6 +293,8 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
   GMARK_CSS_Markup_Adapter * css = NULL;
   GMARK_CSS_Selector_Match_Options mo;
   GMARK_CSSOM_Config config;
+  GMARK_CSS_Environment cenv;
+  GLAY_FontMetrics * metrics = NULL;
   GMARK_CSSOM_Document * doc = NULL;
   GMARK_CSSOM_Markup_Options bo;
   GMARK_CSSOM_Markup_Binding * binding = NULL;
@@ -328,6 +332,13 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
   config.match_options = &mo;
   config.tree_version = &gmark_cssom_markup_tree_version;
   config.tree_version_user = markup; /* no element_state: every element is rendered */
+  cenv = gmark_css_environment_default();
+  memset(&error, 0, sizeof error);
+  if (glay_font_metrics_create(fonts, NULL, &metrics, &error) != GLAY_OK ||
+      glay_font_metrics_environment(metrics, &cenv, &error) != GLAY_OK) {
+    die(path, error.message);
+  }
+  config.environment = &cenv;
   if (gmark_cssom_document_new(&config, &doc) != GMARK_CSS_OK ||
       gmark_cssom_document_register_html_ua_sheet(doc, GMARK_CSS_HTML_UA_STANDARD, NULL, NULL) != GMARK_CSS_OK ||
       gmark_cssom_document_register_html_ua_sheet(doc, GMARK_CSS_HTML_UA_CSS_MODULES, NULL, NULL) != GMARK_CSS_OK ||
@@ -356,6 +367,7 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
   co.refused = &refused;
   co.refused_user = &rs;
   co.fonts = fonts;
+  co.font_metrics = metrics;
   co.mode = mode == GMARK_TREE_MODE_QUIRKS           ? GLAY_DOCUMENT_QUIRKS
       : mode == GMARK_TREE_MODE_LIMITED_QUIRKS ? GLAY_DOCUMENT_LIMITED_QUIRKS
                                                : GLAY_DOCUMENT_NO_QUIRKS;
@@ -438,6 +450,7 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
   gmark_css_markup_adapter_free(css);
   gmark_css_registry_free(registry);
   gmark_tree_document_free(markup);
+  glay_font_metrics_destroy(metrics);
   free(placed.items);
   free(rs.text);
   free(html);

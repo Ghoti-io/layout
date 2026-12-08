@@ -29,6 +29,7 @@
 
 #include <ghoti.io/layout/context.h>
 #include <ghoti.io/layout/deps.h>
+#include <ghoti.io/layout/font_metrics.h>
 #include <ghoti.io/layout/ledger.h>
 #include <ghoti.io/layout/length.h>
 #include <ghoti.io/layout/refusal.h>
@@ -116,6 +117,72 @@ static GLAY_Box * map_get(const Map * m, GLAY_Node node) {
   }
 }
 
+/* ---- node to the font-metric refusals already made for it ---- */
+
+typedef struct SeenSlot {
+  GLAY_Node node;
+  unsigned bits;
+} SeenSlot;
+
+typedef struct Seen {
+  SeenSlot * slots;
+  size_t cap; /* a power of two, or 0 */
+  size_t count;
+  unsigned root; /* the root units' */
+} Seen;
+
+static void seen_clear(const GLAY_Allocator * a, Seen * m) {
+  a->free_fn(a->ctx, m->slots);
+  memset(m, 0, sizeof *m);
+}
+
+static unsigned seen_get(const Seen * m, GLAY_Node node) {
+  if (!m->cap) {
+    return 0;
+  }
+  for (size_t j = map_hash(node, m->cap);; j = (j + 1) & (m->cap - 1)) {
+    if (!m->slots[j].node) {
+      return 0;
+    }
+    if (m->slots[j].node == node) {
+      return m->slots[j].bits;
+    }
+  }
+}
+
+static bool seen_add(const GLAY_Allocator * a, Seen * m, GLAY_Node node, unsigned bits) {
+  size_t j;
+  if ((m->count + 1) * 2 > m->cap) {
+    size_t cap = m->cap ? m->cap * 2 : 16;
+    SeenSlot * s = (SeenSlot *)a->calloc_fn(a->ctx, cap, sizeof *s);
+    if (!s) {
+      return false;
+    }
+    for (size_t i = 0; i < m->cap; i++) {
+      if (m->slots[i].node) {
+        size_t k = map_hash(m->slots[i].node, cap);
+        while (s[k].node) {
+          k = (k + 1) & (cap - 1);
+        }
+        s[k] = m->slots[i];
+      }
+    }
+    a->free_fn(a->ctx, m->slots);
+    m->slots = s;
+    m->cap = cap;
+  }
+  j = map_hash(node, m->cap);
+  while (m->slots[j].node && m->slots[j].node != node) {
+    j = (j + 1) & (m->cap - 1);
+  }
+  if (!m->slots[j].node) {
+    m->slots[j].node = node;
+    m->count++;
+  }
+  m->slots[j].bits |= bits;
+  return true;
+}
+
 /* ---- the context ---- */
 
 struct GLAY_Context {
@@ -140,6 +207,8 @@ struct GLAY_Context {
   GLAY_BlockModeData anon_data; /* an anonymous block box's (CSS 2 §9.2.1.1) */
   GLAY_Mode anon_mode;
   GLAY_InlineEnv inl;       /* inline layout's: the fonts, the modes of inline-level boxes, the parts of split inline boxes */
+  const GLAY_FontMetrics * metrics; /* the font-metric callbacks' record, or NULL */
+  Seen metrics_seen;        /* the font-metric refusals made in the current box tree, by element */
   GLAY_Counters * counters; /* box generation's counters and quote depth (counters.c) */
   bool quiet;               /* box generation is only asking what an element would generate: refusals are not kept */
   GMARK_CSS_Property_Id * inherited; /* the inherited properties layout or layout-inline reads (the ledger's) */
@@ -218,6 +287,7 @@ static void free_boxes(GLAY_Context * c) {
   map_clear(c->a, &c->map);
   glay__inline_parts_clear(&c->inl);
   c->refusal_count = 0;
+  seen_clear(c->a, &c->metrics_seen);
 }
 
 GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Context ** out, GLAY_Error * error) {
@@ -261,6 +331,9 @@ GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Contex
   c->mode = options->mode;
   c->refused = options->refused;
   c->refused_user = options->refused_user;
+  c->metrics = options->size >= offsetof(GLAY_ContextOptions, font_metrics) + sizeof(options->font_metrics)
+                   ? options->font_metrics
+                   : NULL;
   if ((r = glay_limits_resolve(options->limits, &c->limits, error)) != GLAY_OK ||
       (r = glay__flow_props_init(&c->props, c->registry, error)) != GLAY_OK ||
       (r = glay_refusal_check_create(c->registry, a, &c->check, error)) != GLAY_OK) {
@@ -354,6 +427,7 @@ void glay_context_destroy(GLAY_Context * c) {
     return;
   }
   free_boxes(c);
+  seen_clear(c->a, &c->metrics_seen);
   glay__inline_env_free(&c->inl);
   glay_refusal_check_destroy(c->check);
   glay__counters_destroy(c->counters);
@@ -615,6 +689,41 @@ static GLAY_Result overflow_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pse
   return GLAY_OK;
 }
 
+/* The font-relative units of `n`'s styles (its own and its pseudo-elements', which markup asks of the element) whose
+   metric a callback declined, so that markup used an assumed value: each refused once per box tree, step `-` (the
+   caller's fonts decide it). A root unit's decline is asked with no element; it is refused on the first element
+   checked after it. A failure the callbacks kept fails the layout. */
+static GLAY_Result metrics_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, GLAY_Error * error) {
+  unsigned own, root;
+  GLAY_Result r;
+  if (!c->metrics) {
+    return GLAY_OK;
+  }
+  if ((r = glay_font_metrics_status(c->metrics, error)) != GLAY_OK) {
+    return r;
+  }
+  own = glay_font_metrics_assumed(c->metrics, n) & ~seen_get(&c->metrics_seen, n);
+  root = glay_font_metrics_assumed(c->metrics, NULL) & ~c->metrics_seen.root;
+  for (unsigned u = 0; u < (unsigned)GLAY_FONT_METRIC_COUNT; u++) {
+    if ((own & GLAY_FONT_METRIC_BIT(u)) &&
+        (r = refuse(c, n, pseudo, glay_font_metric_feature((GLAY_FontMetricUnit)u, false), "-", error)) != GLAY_OK) {
+      return r;
+    }
+    if ((root & GLAY_FONT_METRIC_BIT(u)) &&
+        (r = refuse(c, n, pseudo, glay_font_metric_feature((GLAY_FontMetricUnit)u, true), "-", error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  if (c->quiet) {
+    return GLAY_OK; /* nothing was kept, so nothing is seen */
+  }
+  if (own && !seen_add(c->a, &c->metrics_seen, n, own)) {
+    return fail(error, GLAY_ERR_OOM, "Out of memory keeping a refusal", NULL);
+  }
+  c->metrics_seen.root |= root;
+  return GLAY_OK;
+}
+
 /* What an element, or one of its pseudo-elements, generates, with its refusals: the one predicate both the build and a
    restyle use. `parent_flow` is the used flow of the box its box would go into (NULL for the root); `place` says
    whose inline content an inline box would be. */
@@ -670,6 +779,9 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
   }
   if (display.kind == GLAY_DISPLAY_REFUSED) {
     r = refuse(c, n, pseudo, display.feature, display.step, error);
+    goto done;
+  }
+  if ((r = metrics_check(c, n, pseudo, error)) != GLAY_OK) {
     goto done;
   }
   if (display.kind == GLAY_DISPLAY_CONTENTS && is_root) {

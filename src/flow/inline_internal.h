@@ -35,6 +35,7 @@
 #include <ghoti.io/layout/macros.h>
 #include <ghoti.io/layout-inline/layout.h>
 
+#include "../style/fonts_internal.h"
 #include "flow_internal.h"
 
 #include <stdbool.h>
@@ -48,14 +49,6 @@ typedef struct GLAY_InlineProps {
   GMARK_CSS_Property_Id alignment_baseline, baseline_shift, box_decoration_break, unicode_bidi;
   GMARK_CSS_Property_Id dominant_baseline, baseline_source, font_variant_numeric;
 } GLAY_InlineProps;
-
-/** One font query's answer, as the context keeps it. */
-typedef struct GLAY_FontEntry {
-  GLAY_FontMatch match;
-  double ascent;  ///< The first face's ascent (font-wide metrics), in ems.
-  double descent; ///< Its descent, positive, in ems.
-  double gap;     ///< Its line gap, in ems.
-} GLAY_FontEntry;
 
 /** Inline layout's state in a context: one per context, shared by its block modes. */
 typedef struct GLAY_InlineEnv {
@@ -73,8 +66,7 @@ typedef struct GLAY_InlineEnv {
   GLAY_BlockModeData atomic_data;
   GLAY_Mode atomic_mode;
   /* The font cache: one entry per distinct query, kept until the context is destroyed. */
-  struct GLAY_FontSlot * fonts_slots;
-  size_t fonts_cap, fonts_count;
+  GLAY_FontCache fonts_cache;
   /* The parts of an inline box split by a block-level box inside it (CSS 2 §9.2.1.1): box to flags. */
   struct GLAY_PartSlot * parts;
   size_t parts_cap, parts_count;

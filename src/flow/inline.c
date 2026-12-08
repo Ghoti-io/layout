@@ -120,26 +120,10 @@ static void never_release(const GLAY_Mode * mode, void * local) {
 
 /* ---- the fonts ---- */
 
-typedef struct GLAY_FontSlot {
-  char * key; /* NULL: empty */
-  size_t key_length;
-  uint64_t hash;
-  GLAY_FontEntry * entry; /* its own allocation, so that a pointer to it outlives the table's growth */
-} GLAY_FontSlot;
-
 typedef struct GLAY_PartSlot {
   const GLAY_Box * box; /* NULL: empty */
   unsigned flags;
 } GLAY_PartSlot;
-
-static uint64_t hash_bytes(const char * s, size_t n) {
-  uint64_t h = 1469598103934665603ULL;
-  for (size_t i = 0; i < n; i++) {
-    h ^= (unsigned char)s[i];
-    h *= 1099511628211ULL;
-  }
-  return h;
-}
 
 static uint64_t hash_ptr(const void * p) {
   uint64_t x = (uint64_t)(uintptr_t)p;
@@ -193,6 +177,12 @@ GLAY_Result glay__inline_env_init(GLAY_InlineEnv * env, const GMARK_CSS_Registry
     env->has_fonts = true;
     env->fonts = *fonts;
   }
+  {
+    GLAY_Result r = glay__font_cache_init(&env->fonts_cache, fonts, a, error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+  }
   env->max_text_bytes = limits->max_text_bytes;
   env->inline_mode.name = "inline box";
   env->inline_mode.step = never_step;
@@ -212,15 +202,10 @@ GLAY_Result glay__inline_env_init(GLAY_InlineEnv * env, const GMARK_CSS_Registry
 }
 
 void glay__inline_env_free(GLAY_InlineEnv * env) {
-  for (size_t i = 0; i < env->fonts_cap; i++) {
-    env->a->free_fn(env->a->ctx, env->fonts_slots[i].key);
-    env->a->free_fn(env->a->ctx, env->fonts_slots[i].entry);
-  }
-  env->a->free_fn(env->a->ctx, env->fonts_slots);
+  glay__font_cache_free(&env->fonts_cache);
   env->a->free_fn(env->a->ctx, env->parts);
-  env->fonts_slots = NULL;
   env->parts = NULL;
-  env->fonts_cap = env->fonts_count = env->parts_cap = env->parts_count = 0;
+  env->parts_cap = env->parts_count = 0;
 }
 
 GLAY_Result glay__inline_part_mark(GLAY_InlineEnv * env, const GLAY_Box * box, unsigned flags, GLAY_Error * error) {
@@ -334,243 +319,59 @@ bool glay__inline_owner(const GLAY_InlineEnv * env, const GLAY_Box * box) {
   return marker;
 }
 
-/* The family list, weight, width and slant of `style` as a query (CSS Fonts 4, 5.1), and its serialization as a key.
-   `buf` holds the family names, NUL-terminated, `names` points into it. */
-typedef struct Query {
-  GFNT_FontQuery q;
-  char * buf;
-  size_t length, cap;
-  const char ** names;
-  size_t name_cap;
-} Query;
-
-static bool query_put(const GLAY_Allocator * a, Query * k, const void * bytes, size_t n) {
-  if (k->length + n > k->cap) {
-    size_t cap = k->cap ? k->cap : 64;
-    char * grown;
-    while (cap < k->length + n) {
-      if (cap > SIZE_MAX / 2) {
-        return false;
-      }
-      cap *= 2;
-    }
-    grown = (char *)a->realloc_fn(a->ctx, k->buf, cap);
-    if (!grown) {
-      return false;
-    }
-    k->buf = grown;
-    k->cap = cap;
-  }
-  memcpy(k->buf + k->length, bytes, n);
-  k->length += n;
-  return true;
-}
-
-static void query_free(const GLAY_Allocator * a, Query * k) {
-  a->free_fn(a->ctx, k->buf);
-  a->free_fn(a->ctx, k->names);
-}
-
-static GFNT_F16Dot16 fixed(double v) {
-  return (GFNT_F16Dot16)(v >= 0 ? v * 65536.0 + 0.5 : v * 65536.0 - 0.5);
-}
-
-/* One family of the computed list: a string, a sequence of identifiers (joined by spaces), or a generic keyword. */
-static bool family_put(const GLAY_Allocator * a, Query * k, const GMARK_CSS_Value * f) {
-  if (f->kind == GMARK_CSS_VAL_LIST) {
-    for (size_t i = 0; i < f->child_count; i++) {
-      if ((i && !query_put(a, k, " ", 1)) || !query_put(a, k, f->children[i].text.data, f->children[i].text.length)) {
-        return false;
-      }
-    }
-  }
-  else if (!query_put(a, k, f->text.data, f->text.length)) {
-    return false;
-  }
-  return query_put(a, k, "", 1);
-}
-
-static GLAY_Result query_of(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, Query * k, GLAY_Error * error) {
-  const GLAY_Allocator * a = env->a;
+/* The family list, weight, width and slant of `style` as a query (CSS Fonts 4, 5.1). */
+static GLAY_Result key_of(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, GLAY_FontKey * k,
+    GLAY_Error * error) {
   const GMARK_CSS_Value * fam = gmark_css_computed_root(style, env->p.font_family);
   const GMARK_CSS_Value * w = get(style, env->p.font_weight);
   const GMARK_CSS_Value * wd = get(style, env->p.font_width);
   const GMARK_CSS_Value * st = gmark_css_computed_root(style, env->p.font_style);
-  size_t count = 0;
   memset(k, 0, sizeof *k);
-  gfnt_fontquery_init(&k->q);
+  k->slant = GFNT_SLANT_ROMAN;
   if (!fam || !w || !wd || !st) {
     return fail(error, GLAY_ERR_INTERNAL, "markup has no computed font for a style", "font-family");
   }
-  if (fam->kind == GMARK_CSS_VAL_LIST && fam->separator == GMARK_CSS_SEP_COMMA) {
-    for (size_t i = 0; i < fam->child_count; i++) {
-      if (!family_put(a, k, &fam->children[i])) {
-        goto oom;
-      }
-    }
-    count = fam->child_count;
-  }
-  else {
-    if (!family_put(a, k, fam)) {
-      goto oom;
-    }
-    count = 1;
-  }
+  k->family = fam;
   if (w->kind == GMARK_CSS_VAL_NUMBER || w->kind == GMARK_CSS_VAL_INTEGER) {
-    k->q.weight = fixed(w->number);
+    k->has_weight = true;
+    k->weight = w->number;
   }
   if (wd->kind == GMARK_CSS_VAL_PERCENTAGE) {
-    k->q.width = fixed(wd->number);
+    k->has_width = true;
+    k->width = wd->number;
   }
   {
     const GMARK_CSS_Value * s0 = st->kind == GMARK_CSS_VAL_LIST && st->child_count ? &st->children[0] : st;
     if (glay__is_keyword(s0, "italic")) {
-      k->q.slant = GFNT_SLANT_ITALIC;
+      k->slant = GFNT_SLANT_ITALIC;
     }
     else if (glay__is_keyword(s0, "oblique")) {
-      k->q.slant = GFNT_SLANT_OBLIQUE;
+      k->slant = GFNT_SLANT_OBLIQUE;
       if (st->kind == GMARK_CSS_VAL_LIST && st->child_count > 1 && st->children[1].kind == GMARK_CSS_VAL_DIMENSION) {
         double deg = 0;
         if (gmark_css_unit_to_canonical(st->children[1].unit, st->children[1].number, &deg)) {
-          k->q.oblique_angle = fixed(deg);
-          k->q.oblique_angle_set = true;
+          k->oblique_angle = deg;
+          k->oblique_angle_set = true;
         }
       }
     }
   }
-  {
-    /* The key: the names, then the numbers. */
-    int32_t nums[4];
-    nums[0] = k->q.weight;
-    nums[1] = k->q.width;
-    nums[2] = (int32_t)k->q.slant;
-    nums[3] = k->q.oblique_angle_set ? k->q.oblique_angle : INT32_MIN;
-    if (!query_put(a, k, nums, sizeof nums)) {
-      goto oom;
-    }
-  }
-  k->names = (const char **)a->calloc_fn(a->ctx, count ? count : 1, sizeof *k->names);
-  if (!k->names) {
-    goto oom;
-  }
-  {
-    size_t at = 0;
-    for (size_t i = 0; i < count; i++) {
-      k->names[i] = k->buf + at;
-      at += strlen(k->buf + at) + 1;
-    }
-  }
-  k->q.families = k->names;
-  k->q.family_count = count;
   return GLAY_OK;
-oom:
-  query_free(a, k);
-  memset(k, 0, sizeof *k);
-  return fail(error, GLAY_ERR_OOM, "Out of memory making a font query", NULL);
 }
 
 /* The faces `style` is set in, from the cache or the table. `*out` NULL: no face matches. */
 static GLAY_Result fonts_for(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, const GLAY_FontEntry ** out,
     GLAY_Error * error) {
-  const GLAY_Allocator * a = env->a;
-  Query k;
-  uint64_t h;
-  GLAY_FontEntry e;
+  GLAY_FontKey k;
   GLAY_Result r;
   *out = NULL;
   if (!env->has_fonts) {
     return GLAY_OK;
   }
-  if ((r = query_of(env, style, &k, error)) != GLAY_OK) {
+  if ((r = key_of(env, style, &k, error)) != GLAY_OK) {
     return r;
   }
-  h = hash_bytes(k.buf, k.length);
-  if (env->fonts_cap) {
-    for (size_t j = (size_t)h & (env->fonts_cap - 1); env->fonts_slots[j].key; j = (j + 1) & (env->fonts_cap - 1)) {
-      GLAY_FontSlot * s = &env->fonts_slots[j];
-      if (s->hash == h && s->key_length == k.length && memcmp(s->key, k.buf, k.length) == 0) {
-        query_free(a, &k);
-        *out = s->entry->match.count ? s->entry : NULL;
-        return GLAY_OK;
-      }
-    }
-  }
-  memset(&e, 0, sizeof e);
-  if ((r = env->fonts.match(env->fonts.user, &k.q, &e.match, error)) != GLAY_OK) {
-    query_free(a, &k);
-    return r;
-  }
-  if (e.match.count && (!e.match.faces || !e.match.faces[0])) {
-    query_free(a, &k);
-    return fail(error, GLAY_ERR_INVALID, "The fonts table matched faces it did not give", "fonts");
-  }
-  for (size_t i = 0; i < e.match.count; i++) {
-    if (!e.match.faces[i]) {
-      query_free(a, &k);
-      return fail(error, GLAY_ERR_INVALID, "The fonts table matched faces it did not give", "fonts");
-    }
-  }
-  if (e.match.count) {
-    GFNT_LineMetrics m;
-    uint16_t upem = 0;
-    GFNT_Error fe;
-    memset(&fe, 0, sizeof fe);
-    if (gfnt_face_units_per_em(e.match.faces[0], &upem, &fe) != GFNT_OK || !upem ||
-        gfnt_face_line_metrics(e.match.faces[0], GFNT_LINE_METRICS_FONT, e.match.variations ? e.match.variations[0] : NULL, &m,
-            &fe) != GFNT_OK) {
-      query_free(a, &k);
-      return fail(error, GLAY_ERR_CORRUPT, "A matched face has no line metrics", "fonts");
-    }
-    e.ascent = (double)m.ascent / upem;
-    e.descent = -(double)m.descent / upem;
-    e.gap = (double)m.line_gap / upem;
-  }
-  /* Keep it: grow at half full. */
-  {
-    GLAY_FontEntry * kept = (GLAY_FontEntry *)a->malloc_fn(a->ctx, sizeof *kept);
-    if (!kept) {
-      query_free(a, &k);
-      return fail(error, GLAY_ERR_OOM, "Out of memory keeping a font match", NULL);
-    }
-    *kept = e;
-    e.match.faces = NULL;
-    if ((env->fonts_count + 1) * 2 > env->fonts_cap) {
-      size_t cap = env->fonts_cap ? env->fonts_cap * 2 : 16;
-      GLAY_FontSlot * s = (GLAY_FontSlot *)a->calloc_fn(a->ctx, cap, sizeof *s);
-      if (!s) {
-        a->free_fn(a->ctx, kept);
-        query_free(a, &k);
-        return fail(error, GLAY_ERR_OOM, "Out of memory keeping a font match", NULL);
-      }
-      for (size_t i = 0; i < env->fonts_cap; i++) {
-        if (env->fonts_slots[i].key) {
-          size_t j = (size_t)env->fonts_slots[i].hash & (cap - 1);
-          while (s[j].key) {
-            j = (j + 1) & (cap - 1);
-          }
-          s[j] = env->fonts_slots[i];
-        }
-      }
-      a->free_fn(a->ctx, env->fonts_slots);
-      env->fonts_slots = s;
-      env->fonts_cap = cap;
-    }
-    {
-      size_t j = (size_t)h & (env->fonts_cap - 1);
-      while (env->fonts_slots[j].key) {
-        j = (j + 1) & (env->fonts_cap - 1);
-      }
-      env->fonts_slots[j].key = k.buf; /* the key's bytes move to the slot */
-      env->fonts_slots[j].key_length = k.length;
-      env->fonts_slots[j].hash = h;
-      env->fonts_slots[j].entry = kept;
-      env->fonts_count++;
-      k.buf = NULL;
-      query_free(a, &k);
-      *out = kept->match.count ? kept : NULL;
-    }
-  }
-  return GLAY_OK;
+  return glay__font_cache_find(&env->fonts_cache, &k, out, error);
 }
 
 /* ---- the values: one reader each, which the checks and the layout share ---- */

@@ -1,0 +1,83 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * @file
+ *
+ * The caller's fonts, asked once per query (design.md §12, "Fonts"): a query made from a computed font (its family
+ * list, weight, width and slant), and a cache of the table's answers, one per distinct query, kept until the cache
+ * is freed. Inline layout and the font-metric callbacks (font_metrics.h) each keep one.
+ */
+
+#ifndef GHOTI_IO_GLAY_FONTS_INTERNAL_H
+#define GHOTI_IO_GLAY_FONTS_INTERNAL_H
+
+#include <ghoti.io/layout/allocator.h>
+#include <ghoti.io/layout/context.h>
+#include <ghoti.io/layout/error.h>
+#include <ghoti.io/layout/macros.h>
+#include <ghoti.io/markup/css/css_value.h>
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+/** One font query's answer, as a cache keeps it. */
+typedef struct GLAY_FontEntry {
+  GLAY_FontMatch match;
+  double ascent;  ///< The first face's ascent (font-wide metrics), in ems.
+  double descent; ///< Its descent, positive, in ems.
+  double gap;     ///< Its line gap, in ems.
+} GLAY_FontEntry;
+
+/** A computed font as a query: what the table is asked, and what the cache's key is made of. */
+typedef struct GLAY_FontKey {
+  const GMARK_CSS_Value * family; ///< The computed `font-family`: a comma-separated list, or one family. Not NULL.
+  bool has_weight;                ///< `weight` is given; else the query's default.
+  double weight;
+  bool has_width;                 ///< `width` (a percentage) is given; else the query's default.
+  double width;
+  GFNT_Slant slant;
+  bool oblique_angle_set;         ///< `oblique_angle` (degrees) is given.
+  double oblique_angle;
+} GLAY_FontKey;
+
+/** A cache of the table's answers. Zeroed and with no table, it answers no face to every query. */
+typedef struct GLAY_FontCache {
+  const GLAY_Allocator * a;
+  bool has_fonts;
+  GLAY_Fonts fonts;
+  struct GLAY_FontSlot * slots;
+  size_t cap, count;
+} GLAY_FontCache;
+
+/** Check `fonts` (NULL: none) and keep a copy. ::GLAY_ERR_INVALID naming `fonts` for a table without its size or `match`. */
+GLAY_Result glay__font_cache_init(GLAY_FontCache * cache, const GLAY_Fonts * fonts, const GLAY_Allocator * a, GLAY_Error * error);
+void glay__font_cache_free(GLAY_FontCache * cache);
+
+/**
+ * The faces `key` matches, from the cache or the table. `*out` NULL: no face matches (or there is no table). Fails
+ * with what the table's `match` returns, ::GLAY_ERR_INVALID for an answer naming a face it did not give,
+ * ::GLAY_ERR_CORRUPT for a first face with no line metrics, ::GLAY_ERR_OOM.
+ */
+GLAY_Result glay__font_cache_find(GLAY_FontCache * cache, const GLAY_FontKey * key, const GLAY_FontEntry ** out,
+    GLAY_Error * error);
+
+#endif // GHOTI_IO_GLAY_FONTS_INTERNAL_H
