@@ -721,35 +721,32 @@ TEST(RunIn, OtherwiseInline) {
   }
 }
 
-// A run-in that holds a block-level box is an inline box broken around it (CSS 2 §9.2.1.1), which cannot move into the
-// block after it: refused by name for step 3.9 where a block follows, before the run-in is deferred (it once reached
-// layout as a block among that block's inline content, an internal error). With no block after it, it is an inline
-// box like any other; one holding only inline content runs in.
-TEST(RunIn, HoldingABlockIsRefused) {
-  const char * holds = "display: run-in on an element that holds a block-level box (3.9)";
-  struct Case {
-    const char * body;
-    const char * feature;
-  } cases[] = {
-      {"<span style='display:run-in'>A<div>B</div></span><div>C</div>", holds},
-      {"<span style='display:run-in'>A<span><div>B</div></span></span><div>C</div>", holds},
-      {"<span style='display:run-in'>A<div>B</div></span>C", nullptr},
-      {"<span style='display:run-in'>A<b>B</b></span><div>C</div>", nullptr},
+// A run-in inlinifies its contents (CSS Display 3, 2.4), and an inline box inlinified inlinifies its own in-flow children in
+// turn (2.7), as markup computes: a block inside it, directly, in an inline box or in a `display: contents` element, is an
+// inline-block, and the run-in runs in. (Before markup computed it, such a run-in was refused: an inline box broken
+// around the block, CSS 2 §9.2.1.1, cannot move into the block after it.) With no block after it, it is an inline box
+// like any other.
+TEST(RunIn, ItsContentIsInlinified) {
+  const char * bodies[] = {
+      "<span id=r style='display:run-in'>A<div id=k>B</div></span><div id=b>C</div>",
+      "<span id=r style='display:run-in'>A<span><div id=k>B</div></span></span><div id=b>C</div>",
+      "<span id=r style='display:run-in'>A<span style='display:contents'><div id=k>B</div></span></span><div id=b>C</div>",
   };
-  for (const Case & k : cases) {
-    MPage p(k.body);
+  for (const char * body : bodies) {
+    MPage p(body);
     Context cx(p, false);
-    {
-      Laid discarded;
-      ASSERT_NO_FATAL_FAILURE(lay(discarded, cx));
-    }
-    if (k.feature) {
-      ASSERT_FALSE(cx.refused.features.empty()) << k.body;
-      EXPECT_EQ(cx.refused.features[0], k.feature) << k.body;
-    } else {
-      EXPECT_TRUE(cx.refused.features.empty()) << k.body << ": " << cx.refused.features[0];
-    }
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << body << ": " << cx.refused.features[0];
+    EXPECT_EQ(l.at(p.el("#k")), R(20, 0, 20, 20)) << body;
+    EXPECT_EQ(l.at(p.el("#b")), R(0, 0, 1280, 20)) << body;
   }
+  MPage p("<span id=r style='display:run-in'>A<div id=k>B</div></span>C");
+  Context cx(p, false);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+  EXPECT_EQ(l.at(p.el("#k")), R(20, 0, 20, 20));
 }
 
 // A restyle that makes or unmakes a run-in rebuilds: where it goes is a box generation decision.

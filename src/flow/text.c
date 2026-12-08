@@ -434,7 +434,7 @@ GLAY_Result glay__text_check_paragraph(const GLAY_TextProps * t, const GMARK_CSS
 }
 
 GLAY_Result glay__text_check_nested(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * container,
-    const GMARK_CSS_Computed_Style * s, GLAY_TextRefuseFn refuse, void * user, GLAY_Error * error) {
+    const GMARK_CSS_Computed_Style * s, bool annotation, GLAY_TextRefuseFn refuse, void * user, GLAY_Error * error) {
   /* What applies to text and is inherited, which layout-inline sets once for a paragraph. */
   static const struct {
     size_t offset;
@@ -455,6 +455,12 @@ GLAY_Result glay__text_check_nested(const GLAY_TextProps * t, const GMARK_CSS_Co
   for (size_t i = 0; i < sizeof per_paragraph / sizeof per_paragraph[0]; i++) {
     GMARK_CSS_Property_Id id;
     memcpy(&id, (const char *)t + per_paragraph[i].offset, sizeof id);
+    /* A ruby annotation's text is laid out on its own, and never justified with its line: its text-justify (the UA
+       sheet's `ruby`, CSS Ruby 1, Appendix A.1) says only where `ruby-align` may spread it, which the ruby's verdict
+       reads (inline.c, ruby_verdict()). */
+    if (annotation && per_paragraph[i].offset == offsetof(GLAY_TextProps, text_justify)) {
+      continue;
+    }
     if (!same(root(container, id), root(s, id))) {
       REFUSE(per_paragraph[i].feature, "1b");
     }
@@ -499,7 +505,7 @@ bool glay__text_hyphenates(const GLAY_TextProps * t, const GMARK_CSS_Computed_St
 }
 
 /* The text properties read per span, which a ::first-line could set (CSS Pseudo 4, 2.4: the font properties and
-   `text-transform`) and its overlay does not carry. */
+   `text-transform`), that the first line's paragraph is not made with (context.c, block_pseudos()). */
 const char * glay__text_first_line_differs(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * first,
     const GMARK_CSS_Computed_Style * origin) {
   static const struct {

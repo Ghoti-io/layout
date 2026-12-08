@@ -66,6 +66,10 @@ void glay__box_measure_store(const GLAY_Box * box, GLAY_MeasureResult * result);
 void glay__box_cache_drop_up(GLAY_Box * box);
 /* Replace a box's style in place (a style change that generates the same boxes). */
 void glay__box_set_style(GLAY_Box * box, const void * style, uint64_t style_version);
+/* The style a box is set in on a first formatted line a ::first-line styles (CSS Pseudo 4, 2.4), or NULL where that is
+   its own style: owned by whoever owns its style (the layout context), which sets it once and releases it with the box. */
+void glay__box_set_line_style(GLAY_Box * box, const void * style);
+const void * glay__box_line_style(const GLAY_Box * box);
 /* Set a box's generated text (box.h, glay_box_text()) to a copy of `length` bytes. ::GLAY_ERR_OOM leaves it as it was. */
 GLAY_Result glay__box_set_text(GLAY_Box * box, const char * utf8, size_t length, GLAY_Error * error);
 /* What box generation found of a replaced box's content (design.md §12, replaced elements). */

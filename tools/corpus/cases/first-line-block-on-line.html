@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>first-line-block-on-line</title>
+<meta name="spec" content="css-pseudo-4 2.3; css-pseudo-4 2.4">
+<meta name="assert" content="The first formatted line of a block inside the ::first-line element is nested in its ::first-line, which is nested in that block: the inner block's text takes the 40px and its parent's line-height of 2, and the 40px wins over a font size the inner block sets itself.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a::first-line, #e::first-line { font-size: 40px; } #b { line-height: 2; } #f { font-size: 10px; }
+</style>
+<div id="a"><div id="b"><div id="c">X <span id="s">X</span></div></div></div><div id="e"><div id="f">X <span id="t">X</span></div><div id="d">X</div></div><div id="z">X</div>

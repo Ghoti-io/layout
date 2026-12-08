@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>first-line-span-own-font</title>
+<meta name="spec" content="css-pseudo-4 2.4">
+<meta name="assert" content="A box on the first line inherits from the ::first-line what it does not set and keeps what it sets: one span takes the line's 40px, one sets 10px, one adds letter-spacing to the 40px; the second line is the element's 20px.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: 200px; } #a::first-line { font-size: 40px; } #t { font-size: 10px; } #u { letter-spacing: 4px; }
+</style>
+<div id="a"><span id="s">X</span><span id="t">X</span><span id="u">X</span> <span id="v">XX</span> XX</div><div id="z">X</div>

@@ -282,11 +282,27 @@ TEST(Ruby, RefusalsNameTheirStep) {
       {"<ruby>X<br>X<rt>pp</rt></ruby>", "", "a forced line break in a ruby base", "3.9"},
       {"<ruby>XX<rt>p<br>p</rt></ruby>", "", "a forced line break in a ruby annotation", "3.9"},
       {"<ruby>XX<rt>p</rt> <rt>p</rt></ruby>", "", "white space between ruby annotations", "3.9"},
-      {"<ruby>X<div>X</div><rt>p</rt></ruby>", "", "display: a block-level box inside a ruby box", "3.9"},
+      // In flow, inlinified (Ruby.ABlockInsideIsInlinified); out of flow, not built.
+      {"<ruby>X<span style='float:left'>X</span><rt>p</rt></ruby>", "", "float on a box inside a ruby box", "7"},
+      {"<ruby>X<span style='position:absolute'>X</span><rt>p</rt></ruby>", "",
+          "position: absolute or fixed on a box inside a ruby box", "4"},
+      // The UA sheet's (CSS Ruby 1, Appendix A.1) `text-justify: ruby` and `nowrap` on what layout-inline cannot honor.
+      {"<ruby>XX<rt>\xE3\x81\x8B\xE3\x82\x93</rt></ruby>", "",
+          "ruby-align: space-around or space-between on a ruby annotation with a justification opportunity", "1b"},
+      {"<ruby style='ruby-align:space-between'>XX<rt>p p</rt></ruby>", "rt{text-justify:inter-word}",
+          "ruby-align: space-around or space-between on a ruby annotation with a justification opportunity", "1b"},
+      {"<ruby>XX<rt>pp</rt></ruby>", "rt{text-justify:ruby no-compress}", "text-justify: no-compress on a ruby annotation", "1b"},
+      {"<ruby><rb>X </rb><rb>X</rb><rt>p</rt><rt>p</rt></ruby>", "",
+          "a ruby base ending in white space whose text-wrap-mode is not its ruby container's", "1b"},
+      {"<ruby style='white-space:nowrap'>XX<rt>pp</rt></ruby>", "", "white-space: an inline box's other than its block container's",
+          "1b"},
       {"<ruby>XX<rt style='visibility:collapse'>pp</rt></ruby>", "", "visibility: collapse on a ruby annotation", "3.9"},
       {"<ruby style='text-emphasis:dot'>XX<rt>pp</rt></ruby>", "", "text-emphasis-style in a ruby", "3.9"},
       {"<ruby>XX<rt>XX</rt></ruby>", "", "a ruby annotation of its base's own text", "3.9"},
-      {"<ruby dir=rtl>XX<rt>pp</rt></ruby>", "", "ruby in bidirectional text", "3.9"},
+      {"<ruby dir=rtl>XX<rt>pp</rt></ruby>", "", "ruby in bidirectional text", "1b"},
+      {"<ruby>XX<rt>pp</rt></ruby>\xD7\x90", "", "ruby in bidirectional text", "1b"},
+      {"<span dir=rtl style='unicode-bidi:embed'>X<ruby dir=ltr>XX<rt>pp</rt></ruby></span>", "", "ruby in bidirectional text",
+          "1b"},
       {"<ruby>XX<rtc style='display:ruby-text-container'></rtc></ruby>", "", "an empty ruby annotation container", "3.9"},
       {"<ruby>X<i><rt>a</rt></i><i><rt>b</rt></i><i><rt>c</rt></i><i><rt>d</rt></i><i><rt>e</rt></i><i><rt>f</rt></i>"
        "<i><rt>g</rt></i><i><rt>h</rt></i><i><rt>i</rt></i></ruby>",
@@ -294,11 +310,31 @@ TEST(Ruby, RefusalsNameTheirStep) {
       {"<span style='display:block ruby'>X<rt>p</rt></span>", "", "display: block ruby", "3.9"},
   };
   for (const auto & k : cases) {
-    Page p(std::string("<div>Y") + k.body + "Y</div>", std::string(kBase) + k.style);
+    Page p(std::string("<div>Y") + k.body + "Y</div>", std::string(kBase) + k.style, false, true);
     Context cx(p, false);
     Laid l;
     ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_TRUE(refused(cx, k.feature, k.step)) << k.body << ": " << all(cx);
+  }
+}
+
+// CSS Ruby 1, 2.2 step 1: an in-flow block inside a ruby box is inlinified, at any depth through inline boxes and
+// `display: contents` (CSS Display 3, 2.7), as markup computes: an inline-block in its base, the ruby laid out.
+TEST(Ruby, ABlockInsideIsInlinified) {
+  const char * bodies[] = {
+      "<ruby id=r>X<div id=k>X</div><rt id=t>pppppp</rt></ruby>",
+      "<ruby id=r>X<span><div id=k>X</div></span><rt id=t>pppppp</rt></ruby>",
+      "<ruby id=r>X<span style='display:contents'><div id=k>X</div></span><rt id=t>pppppp</rt></ruby>",
+      "<ruby id=r><rb>X<div id=k>X</div></rb><rt id=t>pppppp</rt></ruby>",
+  };
+  for (const char * body : bodies) {
+    Page p(std::string("<div>Y") + body + "Y</div>", kBase, false, true);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << body << ": " << all(cx);
+    EXPECT_EQ(l.at(p.el("#k")), R(50, 10, 20, 20)) << body;
+    EXPECT_EQ(l.at(p.el("#t")), R(20, 0, 60, 10)) << body;
   }
 }
 
@@ -316,9 +352,16 @@ TEST(Ruby, BuiltValuesAreNotRefused) {
       "ruby{ruby-position:under}",
       "ruby{ruby-position:alternate under}",
       "ruby{ruby-position:over}",
+      // The UA sheet's text-justify, and one of no opportunity in this text, under the alignments that read it.
+      "ruby{ruby-align:space-between} rt{text-justify:auto}",
+      "ruby{ruby-align:space-around} rt{text-justify:inter-word}",
+      "ruby{ruby-align:space-around} rt{text-justify:none}",
+      "ruby{ruby-align:center} rt{text-justify:inter-character}",
+      // A ruby box's own isolate in a paragraph that reorders nothing.
+      "ruby, rt{unicode-bidi:isolate}",
   };
   for (const char * s : styles) {
-    Page p("<div>Y<ruby>XX<rt>pppppp</rt></ruby>Y</div>", std::string(kBase) + s);
+    Page p("<div>Y<ruby>XX<rt>pppppp</rt></ruby>Y</div>", std::string(kBase) + s, false, true);
     Context cx(p, false);
     Laid l;
     ASSERT_NO_FATAL_FAILURE(lay(l, cx));

@@ -261,6 +261,50 @@ static GLAY_Result cb_style(void * user, GLAY_Node element, GLAY_Pseudo pseudo, 
   return GLAY_OK;
 }
 
+// A style made from parents layout gives (gmark_cssom_document_computed_style_with_parents()): uncached, so its version is
+// the document's, which moves whenever anything it is made from may have.
+static GLAY_Result cb_style_with_parents(void * user, GLAY_Node element, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * parent,
+    const GMARK_CSS_Computed_Style * first_line_parent, GMARK_CSS_Computed_Style ** out, uint64_t * version, GLAY_Error * error) {
+  GLAY_MarkupTree * a = (GLAY_MarkupTree *)user;
+  if (!out || !version) {
+    return fail(error, GLAY_ERR_INVALID, "A style read needs an output and a version", NULL);
+  }
+  if ((int)pseudo < (int)GLAY_PSEUDO_NONE || (int)pseudo > (int)GLAY_PSEUDO_AFTER_MARKER) {
+    return fail(error, GLAY_ERR_INVALID, "A pseudo-element kind is outside the enumeration", "pseudo");
+  }
+  const GMARK_Tree_Node * n = (const GMARK_Tree_Node *)element;
+  if (gmark_tree_node_kind(n) != GMARK_TREE_KIND_ELEMENT) {
+    return fail(error, GLAY_ERR_INVALID, "A style is asked of an element, and this node is not one", "node");
+  }
+  if (!parent && !first_line_parent) {
+    return cb_style(user, element, pseudo, out, version, error);
+  }
+  if (pseudo == GLAY_PSEUDO_BACKDROP) {
+    *out = NULL; // as cb_style: no element here is in the top layer
+    *version = 0;
+    return GLAY_OK;
+  }
+  size_t length = 0;
+  const char * selector = pseudo_selector(pseudo, &length);
+  const void * handle = gmark_css_markup_handle(n);
+  uint64_t v = 0;
+  GMARK_CSS_Status st = gmark_cssom_document_computed_style_document_version(a->document, &v);
+  if (st != GMARK_CSS_OK) {
+    return markup_failed(a, st, error);
+  }
+  GMARK_CSS_Computed_Style * s = NULL;
+  st = gmark_cssom_document_computed_style_with_parents(a->document, handle, selector, length, parent, first_line_parent, &s);
+  if (st != GMARK_CSS_OK) {
+    return markup_failed(a, st, error);
+  }
+  if (!s && pseudo == GLAY_PSEUDO_NONE) {
+    return fail(error, GLAY_ERR_INVALID, "markup says the element is not rendered (its element_state), so it is not laid out", "element_state");
+  }
+  *out = s;
+  *version = v;
+  return GLAY_OK;
+}
+
 static GLAY_Result cb_text(void * user, GLAY_Node text, const char ** utf8, size_t * length, uint64_t * version,
     GLAY_Error * error) {
   (void)user;
@@ -486,6 +530,7 @@ GLAY_Result glay_markup_tree_create(const GLAY_MarkupTreeOptions * options, GLAY
   a->table.lang = cb_lang;
   a->table.image = a->image ? cb_image : NULL;
   a->table.html_rendering = cb_html_rendering;
+  a->table.style_with_parents = cb_style_with_parents;
   *out = a;
   return GLAY_OK;
 }

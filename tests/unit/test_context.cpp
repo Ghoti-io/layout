@@ -1312,6 +1312,47 @@ TEST(Cache, AChangeOfDisplayRebuildsTheBoxes) {
   EXPECT_EQ(boxes[p.el("#b")].y, 0);
 }
 
+// markup makes a document's compute context again when an @property rule changes. The styles the kept boxes hold are of
+// the old one, and a restyle reads them beside the new ones (it compares the two): they keep their context alive (a run
+// under ASan sees a read of freed memory where they do not).
+TEST(Cache, HeldStylesOutliveTheirComputeContext) {
+  Page p("<style id=s2>#a{color:red}</style><div id=a><div id=k></div></div>", "#k{height:10px}");
+  Context cx(p);
+  layout(cx, viewport());
+  GMARK_CSSOM_Sheet * sh = gmark_cssom_markup_sheet_of(p.binding, p.el("#s2"));
+  ASSERT_NE(sh, nullptr);
+  const std::string reg = "@property --m { syntax: \"<length>\"; inherits: false; initial-value: 4px }";
+  const std::string use = "#a { padding-top: var(--m) }";
+  ASSERT_EQ(gmark_cssom_sheet_insert_rule(sh, reg.data(), reg.size(), 0, nullptr, nullptr), GMARK_CSS_OK);
+  ASSERT_EQ(gmark_cssom_sheet_insert_rule(sh, use.data(), use.size(), 1, nullptr, nullptr), GMARK_CSS_OK);
+  gmark_cssom_sheet_release(sh);
+  p.sync();
+  GLAY_Change ch{p.el("#a"), GLAY_CHANGE_STYLE};
+  ASSERT_EQ(glay_context_changed(cx.c, &ch, 1, nullptr), GLAY_OK);
+  auto boxes = layout(cx, viewport());
+  EXPECT_EQ(glay_context_stats(cx.c).box_builds, 1u) << "restyled in place";
+  EXPECT_EQ(boxes[p.el("#k")].y, px(4));
+}
+
+// A style made with its parents given (a box on a ::first-line's line) has no version to compare: a context that holds
+// one builds its boxes again at every layout, and lays out the same.
+TEST(Cache, ParentedStylesRebuildEveryLayout) {
+  Page p("<div id=a><span id=s>X</span></div>", "body{font:20px/1 Ahem} #a::first-line{font-size:30px}");
+  Context cx(p);
+  auto first = layout(cx, viewport());
+  EXPECT_EQ(glay_context_stats(cx.c).box_builds, 1u);
+  auto second = layout(cx, viewport());
+  EXPECT_EQ(glay_context_stats(cx.c).box_builds, 2u);
+  EXPECT_EQ(first[p.el("#s")], second[p.el("#s")]);
+  EXPECT_EQ(second[p.el("#s")].w, px(30));
+  // Without a ::first-line that reaches a box, the boxes are kept.
+  Page q("<div id=a>X</div>", "body{font:20px/1 Ahem} #a::first-line{font-size:30px}");
+  Context cq(q);
+  layout(cq, viewport());
+  layout(cq, viewport());
+  EXPECT_EQ(glay_context_stats(cq.c).box_builds, 1u);
+}
+
 // The result cache's gate (design.md §4, §12): over generated edit sequences, the incremental layout equals a
 // layout from scratch after every edit. It is seen to fail: an edit the caller does not report leaves the
 // incremental result stale, and the comparison catches it.

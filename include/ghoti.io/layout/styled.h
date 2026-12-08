@@ -172,6 +172,7 @@ typedef enum GLAY_StyledCallback {
   GLAY_STYLED_CB_LANG,
   GLAY_STYLED_CB_IMAGE,
   GLAY_STYLED_CB_HTML_RENDERING,
+  GLAY_STYLED_CB_STYLE_WITH_PARENTS,
   GLAY_STYLED_CB_COUNT ///< The number of callbacks; not one.
 } GLAY_StyledCallback;
 
@@ -276,6 +277,26 @@ typedef struct GLAY_StyledTree {
    * text-representing `img` elements need it is laid out without them, as a tree with no HTML elements is.
    */
   GLAY_Result (*html_rendering)(void * user, GLAY_Node element, GLAY_HtmlRendering * out, GLAY_Error * error);
+  /**
+   * The computed style of `element` (`pseudo` as for `style`) made from parent styles layout gives, for a box that does
+   * not inherit from its parent in the tree (CSS Pseudo 4): `parent` is the style it is made from in place of the one the
+   * tree would take (for a pseudo-element, its originating element's), NULL for the tree's own; `first_line_parent` is
+   * what it inherits from on a first formatted line (every inherited property but `writing-mode`, `direction` and
+   * `text-orientation`; the rest come from the parent), NULL for none. Layout asks it for each inline box on a first
+   * line a `::first-line` styles, from the top down, with `first_line_parent` its parent box's style there (the
+   * `::first-line` itself for a child of the block container), and for a `::first-letter` inside an inline box, with
+   * `parent` that box's style. Both are styles the tree gave this layout (from `style` or from this callback), not kept
+   * by the caller past the call.
+   *
+   * On ::GLAY_OK `*out` is retained for layout, which releases it with gmark_css_computed_free(); NULL as for `style`.
+   * `*version` is not read: the result has no version of its own, so a context that holds one generates its boxes again
+   * at every layout (design.md §4). With both parents NULL it is `style`. Without it, a `::first-line` that sets what an
+   * inline box on its line sets, and a `::first-letter` inside an inline box of another font or line height, are
+   * refused by name (step `-`: the caller decides it).
+   */
+  GLAY_Result (*style_with_parents)(void * user, GLAY_Node element, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * parent,
+      const GMARK_CSS_Computed_Style * first_line_parent, GMARK_CSS_Computed_Style ** out, uint64_t * version,
+      GLAY_Error * error);
 } GLAY_StyledTree;
 
 /** @brief The name of a callback ("root", "parent", ...); "unknown" for a number that is not one. Static. */
@@ -286,7 +307,7 @@ GLAY_API bool glay_styled_tree_has(const GLAY_StyledTree * tree, GLAY_StyledCall
 
 /**
  * @brief Check the table: it is there, its `size` holds at least `size` and `user`, and every callback a layout needs
- * (all but `replaced`, `html_name`, `counter_style` and `lang`) is present.
+ * (all but `replaced`, `html_name`, `counter_style`, `lang`, `image`, `html_rendering` and `style_with_parents`) is present.
  *
  * @param tree The table.
  * @param error Names the first missing callback (::GLAY_Error::field), or NULL.

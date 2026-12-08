@@ -66,17 +66,8 @@ static const GMARK_CSS_Value * get(const GMARK_CSS_Computed_Style * s, GMARK_CSS
   return glay__value_single(gmark_css_computed_root(s, id));
 }
 
-/* A property of a style set in inline content, as the first formatted line has it while its paragraph is made (the
-   environment's overlay): a property the ::first-line sets is its value there (CSS Pseudo 4, 2.4: what is on the first
-   line inherits from the ::first-line; box generation refused any style of the line's content that sets one itself). */
 static const GMARK_CSS_Value * oroot(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, GMARK_CSS_Property_Id id) {
-  if (env->overlay && !env->overlay_off) {
-    for (size_t i = 0; i < env->overlay_count; i++) {
-      if (env->overlay_ids[i] == id) {
-        return gmark_css_computed_root(env->overlay, id);
-      }
-    }
-  }
+  (void)env;
   return gmark_css_computed_root(s, id);
 }
 
@@ -188,6 +179,7 @@ GLAY_Result glay__inline_env_init(GLAY_InlineEnv * env, const GMARK_CSS_Registry
       {offsetof(GLAY_InlineProps, initial_letter_wrap), "initial-letter-wrap"},
       {offsetof(GLAY_InlineProps, text_decoration_line), "text-decoration-line"},
       {offsetof(GLAY_InlineProps, float_), "float"},
+      {offsetof(GLAY_InlineProps, position), "position"},
       {offsetof(GLAY_InlineProps, ruby_position), "ruby-position"},
       {offsetof(GLAY_InlineProps, ruby_align), "ruby-align"},
       {offsetof(GLAY_InlineProps, ruby_merge), "ruby-merge"},
@@ -1237,9 +1229,17 @@ static GLAYINLINE_WritingMode inline_writing_mode(const GMARK_CSS_Flow * f) {
   }
 }
 
-/* A computed `unicode-bidi` as layout-inline's span value (CSS Writing Modes 4, 2.2). */
+/* A computed `unicode-bidi` as layout-inline's span value (CSS Writing Modes 4, 2.2). CSS Ruby 1, 3.5 forces bidi
+   isolation on a ruby container and its internal boxes (`normal` and `embed` compute to `isolate`). Ruby is laid out
+   only in a paragraph that reorders nothing, its boxes and what is round them left to right (ruby_verdict(): ruby in
+   bidirectional text is refused), where every level is even and an isolate changes no character's level parity nor
+   any order: that isolate is taken as `normal`, so that a ruby's content is not one span's control (context.c,
+   bidi_check()). A ruby refused, laid out as the inline boxes it is, is laid out so too. */
 static GLAYINLINE_UnicodeBidi bidi_kind(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s) {
   const GMARK_CSS_Value * v = get(s, env->p.unicode_bidi);
+  if (glay__is_keyword(v, "isolate") && glay__ruby_role_of(env->flow, s) != GLAY_RUBY_NONE) {
+    return GLAYINLINE_UNICODE_BIDI_NORMAL;
+  }
   return glay__is_keyword(v, "embed")            ? GLAYINLINE_UNICODE_BIDI_EMBED
          : glay__is_keyword(v, "isolate")        ? GLAYINLINE_UNICODE_BIDI_ISOLATE
          : glay__is_keyword(v, "bidi-override")  ? GLAYINLINE_UNICODE_BIDI_OVERRIDE
@@ -1495,7 +1495,7 @@ static GLAY_Result shifted_check(GLAY_InlineEnv * env, const GMARK_CSS_Computed_
 
 GLAY_Result glay__inline_check_nested(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container,
     const GMARK_CSS_Computed_Style * shifted_in, const GMARK_CSS_Computed_Style * child, bool box, bool annotation,
-    GLAY_InlineRefuseFn refuse, void * user, GLAY_Error * error) {
+    bool unbroken, GLAY_InlineRefuseFn refuse, void * user, GLAY_Error * error) {
   GLAY_Result r;
   GMARK_CSS_Flow cflow = gmark_css_computed_flow(container);
   /* An inline box's `unicode-bidi` is set on its spans (paragraph_make()). A ruby annotation's text is not on the
@@ -1521,13 +1521,18 @@ GLAY_Result glay__inline_check_nested(GLAY_InlineEnv * env, const GMARK_CSS_Comp
       return r;
     }
   }
-  /* The paragraph's white space is its block container's: layout-inline sets one for the whole paragraph. */
+  /* The paragraph's white space is its block container's: layout-inline sets one for the whole paragraph. A ruby base or
+     annotation, and what is inside one, is never broken across lines (ruby_make(), `group_break`: CSS Ruby 1, 3.4.2
+     allows breaking inside one and does not require it), and whether the line breaks between two bases, or beside the
+     ruby, is the text-wrap-mode of the box both sides are in (CSS Text 4, #white-space-wrapping), a base container's or
+     a ruby container's at the innermost: there its text-wrap-mode (the UA sheet's `nowrap`, CSS Ruby 1, Appendix A.1)
+     changes nothing. */
   if ((!same(get(container, env->p.white_space_collapse), get(child, env->p.white_space_collapse)) ||
-          !same(get(container, env->p.text_wrap_mode), get(child, env->p.text_wrap_mode))) &&
+          (!unbroken && !same(get(container, env->p.text_wrap_mode), get(child, env->p.text_wrap_mode)))) &&
       (r = refuse(user, "white-space: an inline box's other than its block container's", "1b", error)) != GLAY_OK) {
     return r;
   }
-  if ((r = glay__text_check_nested(&env->t, container, child, refuse, user, error)) != GLAY_OK) {
+  if ((r = glay__text_check_nested(&env->t, container, child, annotation, refuse, user, error)) != GLAY_OK) {
     return r;
   }
   if (box && (r = shifted_check(env, container, shifted_in, child, refuse, user, error)) != GLAY_OK) {
@@ -1542,7 +1547,7 @@ GLAY_Result glay__inline_check_marker(GLAY_InlineEnv * env, const GMARK_CSS_Comp
   /* A marker's content is one span, its text, so its `unicode-bidi` (CSS Lists 3, 3.1: the UA sheet's isolate) is the
      control around that span, which layout-inline opens (paragraph_make()); an outside marker's is its own block
      container's. */
-  return glay__inline_check_nested(env, container, shifted_in, style, true, false, refuse, user, error);
+  return glay__inline_check_nested(env, container, shifted_in, style, true, false, false, refuse, user, error);
 }
 
 GLAY_Result glay__inline_check_atomic(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container,
@@ -2056,6 +2061,8 @@ static const GLAY_Box * walk_next(const GLAY_InlineEnv * env, const GLAY_Box * k
 static Verdict base_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan, const GLAY_RubyBase * base,
     const GMARK_CSS_Computed_Style * rs, bool * rtl, GLAY_Error * error, GLAY_Result * r) {
   GLAYINLINE_Annotation one;
+  const GMARK_CSS_Computed_Style * last_style = NULL;
+  bool last_space = false;
   *r = GLAY_OK;
   if (base->kind == GLAY_RUBY_BASE_EMPTY) {
     return ok_verdict();
@@ -2074,6 +2081,10 @@ static Verdict base_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan, co
       if (glay__inline_text(env, k)) {
         t = glay_box_text(k, &n);
         *rtl = *rtl || bidi_text(t, n);
+        if (t && n) {
+          last_style = s;
+          last_space = t[n - 1] == ' ' || t[n - 1] == '\t' || t[n - 1] == '\n' || t[n - 1] == '\r';
+        }
       }
       else if (glay_box_mode(k) == &env->inline_mode) {
         if (glay__inline_has_edges(env, s, &flow)) {
@@ -2102,12 +2113,21 @@ static Verdict base_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan, co
       }
     }
   }
+  /* A soft wrap opportunity after a space is the text-wrap-mode of the box the space is in (CSS Text 4,
+     #white-space-wrapping): one ending a base that does not wrap (the UA sheet's `nowrap`, CSS Ruby 1, Appendix A.1)
+     where its ruby container does is no opportunity, which layout-inline, breaking by one text-wrap-mode for the
+     paragraph, takes for one. */
+  if (last_space && !same(get(last_style, env->p.text_wrap_mode), get(rs, env->p.text_wrap_mode))) {
+    return refused("a ruby base ending in white space whose text-wrap-mode is not its ruby container's (layout-inline "
+                   "breaks after it by the paragraph's)",
+        "1b");
+  }
   (void)plan;
   return ok_verdict();
 }
 
-/* Whether the paragraph a box is in reorders: its block container's direction is right-to-left, or its text (outside
-   atomic inlines) holds a character the bidirectional algorithm reorders by. */
+/* Whether the paragraph a box is in may reorder: its block container's direction is right-to-left, an inline box in it
+   (outside atomic inlines) is, or its text holds a character the bidirectional algorithm reorders by. */
 static bool bidi_paragraph(const GLAY_InlineEnv * env, const GLAY_Box * box) {
   const GLAY_Box * owner = box;
   GMARK_CSS_Flow f;
@@ -2128,7 +2148,78 @@ static bool bidi_paragraph(const GLAY_InlineEnv * env, const GLAY_Box * box) {
       if (glay__inline_text(env, k) && (t = glay_box_text(k, &n)) != NULL && bidi_text(t, n)) {
         return true;
       }
+      if (glay_box_mode(k) == &env->inline_mode && box_style(k)) {
+        GMARK_CSS_Flow kf = gmark_css_computed_flow(box_style(k));
+        if (kf.direction == GMARK_CSS_DIRECTION_RTL) {
+          return true;
+        }
+      }
     }
+  }
+  return false;
+}
+
+/* Whether a keyword or a list of them holds `word`. */
+static bool has_keyword(const GMARK_CSS_Value * v, const char * word) {
+  if (v && v->kind == GMARK_CSS_VAL_LIST) {
+    for (size_t i = 0; i < v->child_count; i++) {
+      if (has_keyword(&v->children[i], word)) {
+        return true;
+      }
+    }
+    return false;
+  }
+  return v && glay__is_keyword(v, word);
+}
+
+/* A word separator (CSS Text 4, #word-separator). */
+static bool word_separator(uint32_t cp) {
+  return cp == 0x20 || cp == 0xA0 || cp == 0x1361 || cp == 0x10100 || cp == 0x10101 || cp == 0x1039F || cp == 0x1091F;
+}
+
+/* A character of the scripts CSS Text 4 justifies between under `auto` (#justify-auto: Han, Kana, Hangul and Bopomofo),
+   or one the East Asian Width property makes wide (punctuation and marks set with them): taken widely, so that what
+   cannot be told is refused rather than laid out. */
+static bool cjk_char(uint32_t cp) {
+  GUNI_Script sc = guni_script(cp);
+  GUNI_EastAsianWidth w = guni_east_asian_width(cp);
+  return sc == GUNI_SCRIPT_HAN || sc == GUNI_SCRIPT_HIRAGANA || sc == GUNI_SCRIPT_KATAKANA ||
+         sc == GUNI_SCRIPT_KATAKANA_OR_HIRAGANA || sc == GUNI_SCRIPT_HANGUL || sc == GUNI_SCRIPT_BOPOMOFO ||
+         w == GUNI_EAW_WIDE || w == GUNI_EAW_FULLWIDTH;
+}
+
+/* Whether ruby annotation text `t` of style `s` may have a justification opportunity (CSS Text 4,
+   #justification-opportunity) inside it, by its text-justify: none has none; inter-word one at each word separator;
+   inter-character one between any two characters; auto one at a word separator and between two characters of which one
+   is CJK (cjk_char()); and ruby auto's but at word separators and between two Bopomofo characters
+   (#valdef-text-justify-ruby). Read by character, not by typographic character unit, which only finds more. */
+static bool annotation_justifiable(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, const char * t, size_t n) {
+  const GMARK_CSS_Value * v = get(s, env->t.text_justify);
+  bool ruby = has_keyword(v, "ruby"), none = has_keyword(v, "none");
+  bool word = has_keyword(v, "inter-word"), chr = has_keyword(v, "inter-character");
+  uint32_t prev = 0;
+  bool have = false;
+  if (none) {
+    return false;
+  }
+  for (size_t i = 0; t && i < n;) {
+    uint32_t cp = 0;
+    size_t m = guni_utf8_decode(t + i, n - i, &cp, NULL);
+    i += m ? m : 1;
+    if (have) {
+      if (chr) {
+        return true;
+      }
+      if (!ruby && word_separator(prev)) {
+        return true;
+      }
+      if (!word && (cjk_char(prev) || cjk_char(cp)) &&
+          !(ruby && guni_script(prev) == GUNI_SCRIPT_BOPOMOFO && guni_script(cp) == GUNI_SCRIPT_BOPOMOFO)) {
+        return true;
+      }
+    }
+    prev = cp;
+    have = true;
   }
   return false;
 }
@@ -2158,8 +2249,8 @@ static GLAY_Result ruby_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan
     *v = refused(plan->feature, plan->step);
     return GLAY_OK;
   }
-  /* The box generation's ::first-line overlay reads the first line's values in every style of the line's content, an
-     annotation's included, which CSS gives it only through inheritance. */
+  /* An annotation's text on the first line inherits from the ::first-line through its boxes, which the annotations
+     layout-inline sets (ruby_make()) do not take from the first line's styles. */
   for (const GLAY_Box * a = glay_box_parent(at); a; a = glay_box_parent(a)) {
     const GMARK_CSS_Computed_Style * fl = glay__inline_first_line_get(env, a);
     GMARK_CSS_Property_Id ids[GLAY_FIRST_LINE_PROPS];
@@ -2297,6 +2388,20 @@ static GLAY_Result ruby_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan
         *v = refused("an empty ruby annotation (layout-inline's ruby has text)", "1b");
         goto deliver;
       }
+      /* CSS Ruby 1, 4.3: under space-around and space-between an annotation narrower than its column is spread at its
+         justification opportunities (by its text-justify, CSS Text 4), and centered where it has none. layout-inline
+         centers it always (and compresses nothing), so an annotation that could be spread is refused. */
+      if (has_keyword(get(as, env->t.text_justify), "no-compress")) {
+        *v = refused("text-justify: no-compress on a ruby annotation", "1b");
+        goto deliver;
+      }
+      if ((align == GLAYINLINE_ANNOTATION_ALIGN_SPACE_AROUND || align == GLAYINLINE_ANNOTATION_ALIGN_SPACE_BETWEEN) &&
+          annotation_justifiable(env, as, text, n)) {
+        *v = refused("ruby-align: space-around or space-between on a ruby annotation with a justification opportunity "
+                     "(layout-inline centers an annotation narrower than its base, and does not spread it)",
+            "1b");
+        goto deliver;
+      }
       rtl = rtl || bidi_text(text, n);
       if (a->base_first == a->base_last) {
         char * bt = NULL;
@@ -2365,10 +2470,14 @@ static GLAY_Result ruby_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan
       }
     }
   }
+  /* CSS Ruby 1, 3.5: the ruby container and its internal boxes are isolates, their segments, bases and annotations
+     ordered by their containers' direction. layout-inline opens one control around one span's text, and none around
+     more than one span or nested in another (context.c, bidi_check()), so a ruby, whose content is spans of its own, is
+     laid out only where the isolates change no order (bidi_kind()). */
   if (rtl || bidi_paragraph(env, at)) {
-    *v = refused("ruby in bidirectional text (CSS Ruby 1, 3.5 forces bidi isolation on ruby boxes, which markup does not "
-                 "compute)",
-        "3.9");
+    *v = refused("ruby in bidirectional text (CSS Ruby 1, 3.5 isolates the ruby container and each base and annotation; "
+                 "layout-inline opens one control per span, not one around several spans or nested in another)",
+        "1b");
   }
   return GLAY_OK;
 deliver:
@@ -2541,8 +2650,15 @@ static double used_line_height(const GLAY_InlineEnv * env, const GMARK_CSS_Compu
   return saturate_px((f->ascent + f->descent + f->gap) * size, clamped);
 }
 
+/* The style `box` is set in: in the first line's paragraph (b->first), its style on that line as box generation made it
+   (context.c, first_line_styles(): inherited from the ::first-line), where it has one; else its own. */
+static const GMARK_CSS_Computed_Style * set_in(const Build * b, const GLAY_Box * box) {
+  const void * l = b->first ? glay__box_line_style(box) : NULL;
+  return (const GMARK_CSS_Computed_Style *)(l ? l : glay_box_style(box));
+}
+
 static GLAY_Result enter(Build * b, const GLAY_Box * box, size_t parent, GLAY_Error * error) {
-  const GMARK_CSS_Computed_Style * s = (const GMARK_CSS_Computed_Style *)glay_box_style(box);
+  const GMARK_CSS_Computed_Style * s = set_in(b, box);
   GLAY_InlineEnv * env = b->env;
   GLAY_Edges pad, bor;
   GLAY_Margin ms, me, bs, be;
@@ -2866,7 +2982,7 @@ static GLAY_Result collect_run(Build * b, const GLAY_Box * k, const GLAY_Box * l
     else if (glay__inline_text(env, k)) {
       t = glay_box_text(k, &n);
       if (t && n) {
-        if ((r = add_span(b, t, n, (const GMARK_CSS_Computed_Style *)glay_box_style(k), cur, error)) != GLAY_OK) {
+        if ((r = add_span(b, t, n, set_in(b, k), cur, error)) != GLAY_OK) {
           return r;
         }
         b->info[b->count - 1].box = k;
@@ -2963,7 +3079,7 @@ static GLAY_Result collect(Build * b, const GLAY_Box * owner, GLAY_Error * error
   }
   if (glay_box_pseudo(owner) != GLAY_PSEUDO_NONE && (t = glay_box_text(owner, &n)) != NULL && n) {
     /* A pseudo-element's block box whose content is its text (after its ::marker, when it is a list item). */
-    if ((r = add_span(b, t, n, (const GMARK_CSS_Computed_Style *)glay_box_style(owner), SIZE_MAX, error)) != GLAY_OK) {
+    if ((r = add_span(b, t, n, set_in(b, owner), SIZE_MAX, error)) != GLAY_OK) {
       return r;
     }
     b->info[b->count - 1].box = owner;
@@ -2995,7 +3111,7 @@ static GLAY_Result text_style(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Sty
 }
 
 /* The text properties of a span style `ts` set by text_style() from `s`, for text in `lang` (text.c): its features (with
-   `font-variant-numeric` as the first line's overlay has it), language, locations, capitals, transform and spacing,
+   `font-variant-numeric`), language, locations, capitals, transform and spacing,
    pointing into `store`. */
 static GLAY_Result text_props(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, GLAY_Lang lang, GLAYINLINE_TextStyle * ts,
     GLAY_TextStore * store, GLAY_Error * error) {
@@ -3863,8 +3979,6 @@ static GLAY_Result atom_on_line(Build * b, const GLAYINLINE_TextSpan * spans, co
 typedef struct FirstLine {
   const GMARK_CSS_Computed_Style * style; /* NULL: none */
   const GLAY_Box * origin;
-  GMARK_CSS_Property_Id ids[GLAY_FIRST_LINE_PROPS];
-  size_t count;
   bool decorates;
 } FirstLine;
 
@@ -3883,7 +3997,6 @@ static void first_line_of(const GLAY_InlineEnv * env, const GLAY_Box * x, FirstL
     a = parent;
   }
   if (out->style) {
-    out->count = glay__inline_first_line_props(env, out->style, (const GMARK_CSS_Computed_Style *)glay_box_style(out->origin), out->ids);
     out->decorates = glay__inline_decorates(env, out->style);
   }
 }
@@ -4157,7 +4270,7 @@ static GLAY_Result decorations_make(Para * p, GLAY_Error * error) {
 }
 
 /* Make the paragraph of `box`'s inline formatting context: inline box edge percentages resolve against `edge_basis` and
-   text-indent ones against `indent_basis` (NULL: none, which is 0). `first` is the ::first-line whose overlay is in
+   text-indent ones against `indent_basis` (NULL: none, which is 0). `first` is the ::first-line whose styles are in
    effect when this is the first line's paragraph, NULL otherwise. paragraph_free() it, whether this succeeds or not. */
 /* ---- line breaks inside SA runs ---- */
 
@@ -4426,19 +4539,21 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
   GLAYINLINE_Result lr = GLAYINLINE_OK; /* the call's own result: a failure is not always recorded in `ie` */
   GLAY_Result r;
   size_t objects = 0;
+  const GMARK_CSS_Computed_Style * ls; /* the root inline box's: its own, or on the first line the ::first-line's */
   memset(p, 0, sizeof *p);
   p->b.env = env;
   p->b.a = a;
   p->b.flow = flow;
   p->b.content_inline = edge_basis;
-  read_size(env, (const GMARK_CSS_Computed_Style *)glay_box_style(box), &p->b.root_size, clamped);
+  p->b.first = first;
+  ls = set_in(&p->b, box);
+  read_size(env, ls, &p->b.root_size, clamped);
   p->b.clamped = clamped;
-  p->b.root_style = cs;
+  p->b.root_style = ls;
   p->b.root_box = box;
   p->b.atoms = atoms;
   p->b.atom_count = atom_count;
   p->b.pass = pass;
-  p->b.first = first;
   if ((r = collect(&p->b, box, error)) != GLAY_OK) {
     goto done;
   }
@@ -4473,14 +4588,14 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
     goto done;
   }
   /* The root inline box's style, the strut's; an initial letter is sized against it. */
-  if ((r = text_style(env, cs, &h->strut, clamped, error)) != GLAY_OK ||
-      (r = text_props(env, cs, glay__inline_lang(env, box), &h->strut, &h->store, error)) != GLAY_OK) {
+  if ((r = text_style(env, ls, &h->strut, clamped, error)) != GLAY_OK ||
+      (r = text_props(env, ls, glay__inline_lang(env, box), &h->strut, &h->store, error)) != GLAY_OK) {
     goto done;
   }
   if (p->b.letter.on) {
     /* The text is the paragraph's own (collect() put the letter's object in it), which the letter's span reads. */
     p->b.text = h->text;
-    r = initial_make(p, cs, &h->strut, clamped, error);
+    r = initial_make(p, ls, &h->strut, clamped, error);
     p->b.text = NULL;
     if (r != GLAY_OK) {
       goto done;
@@ -4535,18 +4650,14 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
                                                                                             : GLAYINLINE_SPAN_ORIENT_MIXED;
       }
       if (p->b.info[i].atom != SIZE_MAX) {
-        /* Its own style is not the line's content's: the first line's overlay does not reach it. */
-        env->overlay_off++;
+        /* Its own style, not the first line's: its content is not the line's. */
         r = atom_object(&p->b, i, ts, &h->objects[o++], error);
-        env->overlay_off--;
         if (r != GLAY_OK) {
           goto done;
         }
       }
       else if (p->b.info[i].marker) {
-        env->overlay_off++;
         r = marker_object(&p->b, i, ts, &h->objects[o++], error);
-        env->overlay_off--;
         if (r != GLAY_OK) {
           goto done;
         }
@@ -5286,13 +5397,8 @@ static GLAY_Result paragraphs_make(GLAY_InlineEnv * env, const GLAY_Box * box, c
   if (!fl->style || !o->b.length) {
     return GLAY_OK;
   }
-  /* The first line's paragraph: the same text, its content's styles read through the ::first-line's overlay. */
-  memcpy(env->overlay_ids, fl->ids, fl->count * sizeof fl->ids[0]);
-  env->overlay_count = fl->count;
-  env->overlay = fl->style;
+  /* The first line's paragraph: the same text, each box in its style on the first line (set_in()). */
   r = paragraph_make(env, box, flow, edge_basis, indent_basis, atoms, atom_count, pass, fl, a, f, clamped, error);
-  env->overlay = NULL;
-  env->overlay_count = 0;
   *twin = true;
   return r;
 }

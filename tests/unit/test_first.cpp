@@ -278,6 +278,96 @@ TEST(FirstLine, IntrinsicSizesCountTheFirstLine) {
   EXPECT_EQ(l.at(p.el("#d")).w, px(80));
 }
 
+// CSS Pseudo 4, 2.4: a box on the first line inherits from the ::first-line (its parent there), every inherited property
+// but writing-mode, direction and text-orientation; what it sets itself is its own. #s inherits the 30px; #t sets 10px,
+// on the 30px line's baseline (24px down); #u inherits 30px and adds its letter-spacing to it. The second line is the
+// element's own 20px.
+TEST(FirstLine, ABoxOnTheLineInheritsFromIt) {
+  Page p("<div id=a><span id=s>X</span><span id=t>X</span><span id=u>X</span> <span id=v>X</span></div>",
+      std::string(kBase) + "#a{width:100px} #a::first-line{font-size:30px} #t{font-size:10px} #u{letter-spacing:4px}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+  EXPECT_EQ(l.at(p.el("#s")), R(0, 0, 30, 30));
+  EXPECT_EQ(l.at(p.el("#t")), R(30, 16, 10, 10));
+  EXPECT_EQ(l.at(p.el("#u")), R(40, 0, 34, 30));
+  EXPECT_EQ(l.at(p.el("#v")), R(0, 30, 20, 20));
+}
+
+// A block whose first line is its ancestor's ::first-line's is styled by it there too (CSS Pseudo 4, 2.3: the line's
+// contents, its root inline box included, are nested in the ::first-line, which is nested in that block): what the
+// ::first-line sets wins, and what it does not is inherited from the block. #c takes the 40px and #b's line-height of 2
+// (#s 20px down in an 80px line); #f's text and #t take the 40px over the 10px #f sets; #d, past the first line, is its
+// own 20px.
+TEST(FirstLine, ABlockOnTheLineInheritsFromIt) {
+  Page p("<div id=a><div id=b><div id=c>X <span id=s>X</span></div></div></div><div id=e><div id=f>X <span id=t>X</span></div><div id=d>X</div></div>",
+      std::string(kBase) + "#a::first-line,#e::first-line{font-size:40px} #b{line-height:2} #f{font-size:10px}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+  EXPECT_EQ(l.at(p.el("#c")), R(0, 0, 1280, 80));
+  EXPECT_EQ(l.at(p.el("#s")), R(80, 20, 40, 40));
+  EXPECT_EQ(l.at(p.el("#f")), R(0, 80, 1280, 40));
+  EXPECT_EQ(l.at(p.el("#t")), R(80, 80, 40, 40));
+  EXPECT_EQ(l.at(p.el("#d")), R(0, 120, 1280, 20));
+}
+
+// Without style_with_parents the line's text is laid out in the ::first-line as its element has it: #c's own, and #b's,
+// a block on #a's line that sets only what the ::first-line changes (its 10px gives way to the 40px).
+TEST(FirstLine, WithoutParentedStylesTheLineIsInTheFirstLinesStyle) {
+  Page p("<div id=a><div id=b>XX</div></div><div id=c>XX</div>",
+      std::string(kBase) + "#a::first-line,#c::first-line{font-size:40px} #b{font-size:10px}");
+  GLAY_StyledTree older = *p.t();
+  older.style_with_parents = nullptr;
+  p.tree = &older;
+  Context cx(p, false);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+  EXPECT_EQ(l.at(p.el("#b")), R(0, 0, 1280, 40));
+  EXPECT_EQ(l.at(p.el("#c")), R(0, 40, 1280, 40));
+}
+
+// Without the styled tree's style_with_parents a box or block on the line, or a ::first-letter in an inline box, cannot be
+// given its style there: refused by name.
+TEST(FirstLine, WithoutParentedStylesABoxOnTheLineIsRefused) {
+  Page p("<div id=a><span id=s>X</span></div>", std::string(kBase) + "#a::first-line{font-size:30px}");
+  GLAY_StyledTree older = *p.t();
+  older.style_with_parents = nullptr;
+  p.tree = &older;
+  Context cx(p, false);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  ASSERT_FALSE(cx.refused.features.empty());
+  EXPECT_EQ(cx.refused.features[0], "an inline box on the line of a ::first-line that changes its font, line height or spacing "
+                                    "(the styled tree has no style_with_parents to make its style there) (-)");
+  const struct {
+    const char * body;
+    const char * sheet;
+    const char * feature;
+  } more[] = {
+      {"<div id=a><div id=b>X</div></div>", "#a::first-line{font-size:30px} #b{line-height:2}",
+          "a block on a ::first-line's line whose font, line height or spacing, where the ::first-line does not change it, "
+          "is not the ::first-line element's (the styled tree has no style_with_parents to make the line's style there) (-)"},
+      {"<div id=a><span id=s>XX</span></div>", "#a::first-letter{color:red} #s{letter-spacing:2px}",
+          "::first-letter inside a box whose font or line height is not its element's (the styled tree has no "
+          "style_with_parents to inherit from that box) (-)"},
+  };
+  for (const auto & k : more) {
+    Page q(k.body, std::string(kBase) + k.sheet);
+    GLAY_StyledTree t = *q.t();
+    t.style_with_parents = nullptr;
+    q.tree = &t;
+    Context cq(q, false);
+    Laid m;
+    ASSERT_NO_FATAL_FAILURE(lay(m, cq));
+    ASSERT_FALSE(cq.refused.features.empty()) << k.body;
+    EXPECT_EQ(cq.refused.features[0], k.feature);
+  }
+}
+
 TEST(FirstLine, Refusals) {
   refusals({
       {"<div id=a>X</div>", "#a::first-line{color:red}", nullptr},
@@ -290,17 +380,14 @@ TEST(FirstLine, Refusals) {
           "::first-line: its first formatted line in an independent formatting context (3.9)"},
       {"<div id=a><div id=b></div><div id=c>X</div></div>", "#a::first-line{font-size:30px}",
           "::first-line: its first formatted line past an empty block (3.9)"},
-      // A box on the line that sets what the ::first-line sets does not inherit it.
-      {"<div id=a><span id=s>X</span></div>", "#a::first-line{font-size:30px} #s{font-size:10px}",
-          "an inline box that sets what its ::first-line sets (3.9)"},
-      {"<div id=a><span id=s>X</span></div>", "#a::first-line{font-size:30px} #s{letter-spacing:1px}",
-          "an inline box that sets what its ::first-line sets (3.9)"},
+      // A box on the line that sets what the ::first-line sets keeps its own (FirstLine.ABoxOnTheLineInheritsFromIt).
+      {"<div id=a><span id=s>X</span></div>", "#a::first-line{font-size:30px} #s{font-size:10px}", nullptr},
+      {"<div id=a><span id=s>X</span></div>", "#a::first-line{font-size:30px} #s{letter-spacing:1px}", nullptr},
       // A size the ::first-line does not set is the box's own on the line too.
       {"<div id=a><span id=s>X</span></div>", "#a::first-line{letter-spacing:3px} #s{font-size:10px}", nullptr},
       {"<div id=a>X<span id=s>Y</span></div>", "#a::first-line{font-size:30px} #s{display:inline-block}",
           "an atomic inline under a ::first-line that changes the font or line height (its content inherits it) (3.9)"},
-      {"<div id=a><div id=b>X</div></div>", "#a::first-line{font-size:30px} #b{font-size:10px}",
-          "a block on a ::first-line's line whose font or line height is not the ::first-line element's (3.9)"},
+      {"<div id=a><div id=b>X</div></div>", "#a::first-line{font-size:30px} #b{font-size:10px}", nullptr},
       {"<div id=a>X</div>", "#a::first-line{white-space:pre}", "::first-line: white-space-collapse other than its element's (1b)"},
       {"<div id=a>X</div>", "#a::first-line{text-transform:uppercase}",
           "::first-line: text-transform other than its element's (3.9)"},
@@ -392,6 +479,18 @@ TEST(FirstLetter, PaddingAndTheFirstLine) {
   }
 }
 
+// CSS Pseudo 4, 3.5: a ::first-letter inside an inline box inherits from that box, not from its element: #s's
+// letter-spacing is the letter's too, so each X takes 22px.
+TEST(FirstLetter, InsideAnInlineBoxItInheritsFromIt) {
+  Page p("<div id=a><span id=s>XX</span></div>", std::string(kBase) + "#a::first-letter{color:red} #s{letter-spacing:2px}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+  EXPECT_EQ(letter_texts(l), std::vector<std::string>{"X"});
+  EXPECT_EQ(l.at(p.el("#s")), R(0, 0, 44, 20));
+}
+
 TEST(FirstLetter, Refusals) {
   refusals({
       {"<div id=a>X</div>", "#a::first-letter{color:red}", nullptr},
@@ -404,8 +503,8 @@ TEST(FirstLetter, Refusals) {
           "::first-letter inside another block's ::first-letter (3.9)"},
       {"<div id=a><div id=b></div>XX</div>", "#a::first-letter{font-size:30px}",
           "::first-letter: its first formatted line past an empty block (3.9)"},
-      {"<div id=a><span id=s>XX</span></div>", "#a::first-letter{color:red} #s{letter-spacing:2px}",
-          "::first-letter inside a box whose font or line height is not its element's (which it inherits from) (3.9)"},
+      // It inherits from the box it is in (FirstLetter.InsideAnInlineBoxItInheritsFromIt).
+      {"<div id=a><span id=s>XX</span></div>", "#a::first-letter{color:red} #s{letter-spacing:2px}", nullptr},
       {"<div id=a>X\xC2\xBB YY</div>", "#a::first-letter{font-size:30px}",
           "::first-letter: punctuation after its letter outside ASCII (opening punctuation and dashes are not part of it) (1b)"},
   });

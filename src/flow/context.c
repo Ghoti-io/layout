@@ -231,6 +231,9 @@ struct GLAY_Context {
   GMARK_CSS_Flow icb_flow;
   Map map;
   bool rebuild;
+  /* A box of the tree holds a style made from parents layout gave (the styled tree's style_with_parents): it has no
+     version of its own, so the boxes are generated again at every layout (design.md §4). */
+  bool parented;
   GLAY_Node * restyled;
   size_t restyled_count, restyled_cap;
   struct Frame * frames; /* box generation's walk: one per element whose children are being walked */
@@ -288,6 +291,7 @@ static void free_boxes(GLAY_Context * c) {
   while (b) {
     GLAY_Box * next;
     gmark_css_computed_free((GMARK_CSS_Computed_Style *)glay__mutable(glay_box_style(b)));
+    gmark_css_computed_free((GMARK_CSS_Computed_Style *)glay__mutable(glay__box_line_style(b)));
     next = glay_box_first_child(b);
     if (!next) {
       while (b && !glay_box_next_sibling(b)) {
@@ -306,6 +310,7 @@ static void free_boxes(GLAY_Context * c) {
   }
   glay_box_tree_destroy(c->boxes);
   c->boxes = NULL;
+  c->parented = false;
   map_clear(c->a, &c->map);
   glay__inline_parts_clear(&c->inl);
   glay__inline_first_lines_clear(&c->inl);
@@ -689,6 +694,7 @@ typedef struct Place {
   const GMARK_CSS_Computed_Style * spared;
   bool ruby; /* it would be in a ruby box (CSS Ruby 1, 2.1), at any depth inside its block container */
   bool annotation; /* ... in a ruby annotation or annotation container, whose text is set in a track of its own */
+  bool unbroken;   /* ... in a ruby base, annotation or annotation container, which is not broken across lines */
   bool scroller;   /* a box above it is a scroll container laid out here (scrolls_here()) */
   bool perspective; /* its block container has a `perspective` other than `none` (atomic_element()) */
 } Place;
@@ -715,6 +721,7 @@ static GLAY_Result inline_element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pse
     const GMARK_CSS_Flow * parent_flow, const Place * place, bool * ok, GLAY_Error * error) {
   InlineRefusal ir;
   bool settable = false;
+  GLAY_RubyRole role = glay__ruby_role_of(&c->props, style);
   GLAY_Result r;
   *ok = false;
   (void)parent_flow; /* one of another writing mode is an atomic inline (element()) */
@@ -737,8 +744,8 @@ static GLAY_Result inline_element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pse
     return r;
   }
   if ((r = glay__inline_check_nested(&c->inl, place->container, place->shifted, style, true,
-           place->annotation || glay__ruby_role_of(&c->props, style) == GLAY_RUBY_TEXT ||
-               glay__ruby_role_of(&c->props, style) == GLAY_RUBY_TEXT_CONTAINER,
+           place->annotation || role == GLAY_RUBY_TEXT || role == GLAY_RUBY_TEXT_CONTAINER,
+           place->unbroken || role == GLAY_RUBY_BASE || role == GLAY_RUBY_TEXT || role == GLAY_RUBY_TEXT_CONTAINER,
            inline_refuse, &ir, error)) != GLAY_OK ||
       (r = quirk_shift_check(c, n, pseudo, place->spared, style, error)) != GLAY_OK ||
       (r = hyphens_check(c, n, place->block != SIZE_MAX ? frame_node(c, place->block) : NULL, style, &ir, error)) != GLAY_OK ||
@@ -1152,9 +1159,21 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
   }
   if (place && place->ruby && display.kind != GLAY_DISPLAY_INLINE && display.kind != GLAY_DISPLAY_INLINE_BLOCK &&
       display.kind != GLAY_DISPLAY_CONTENTS) {
-    /* CSS Ruby 1, 2.2 step 1: an in-flow block-level box inside a ruby box is inlinified, its display computing to an
-       inline-level one; markup does not compute it, so it is refused, and makes no box. */
-    r = refuse(c, n, pseudo, "display: a block-level box inside a ruby box (which CSS Ruby 1 inlinifies)", "3.9", error);
+    /* CSS Ruby 1, 2.2 step 1 inlinifies every in-flow box a ruby box directly contains, and an inline box inlinified
+       inlinifies its own in-flow children in turn (CSS Display 3, 2.7), which markup computes: no in-flow box inside a
+       ruby box is block-level. One that is, is out of flow, a float or an absolutely positioned box, which make no box
+       here (their steps, 7 and 4, are not built). */
+    const GMARK_CSS_Value * pos = gmark_css_computed_root(style, c->inl.p.position);
+    if (!glay__is_keyword(gmark_css_computed_root(style, c->inl.p.float_), "none")) {
+      r = refuse(c, n, pseudo, "float on a box inside a ruby box", "7", error);
+    }
+    else if (glay__is_keyword(pos, "absolute") || glay__is_keyword(pos, "fixed")) {
+      r = refuse(c, n, pseudo, "position: absolute or fixed on a box inside a ruby box", "4", error);
+    }
+    else {
+      r = fail(error, GLAY_ERR_INTERNAL, "markup computed a block-level display for an in-flow box inside a ruby box, which "
+                                          "CSS Ruby 1, 2.2 inlinifies", "display");
+    }
     goto done;
   }
   if ((r = metrics_check(c, n, pseudo, style, error)) != GLAY_OK) {
@@ -1532,6 +1551,7 @@ static Place place_of(const GLAY_Context * c, size_t fi) {
   p.spared = NULL;
   p.ruby = false;
   p.annotation = false;
+  p.unbroken = false;
   p.perspective = p.block != SIZE_MAX && c->frames[p.block].style &&
                   !glay__is_keyword(gmark_css_computed_root(c->frames[p.block].style, c->props.perspective), "none");
   p.scroller = false;
@@ -1542,6 +1562,7 @@ static Place place_of(const GLAY_Context * c, size_t fi) {
     GLAY_RubyRole role = c->frames[j].kind == FRAME_INLINE ? glay__ruby_role_of(&c->props, c->frames[j].style) : GLAY_RUBY_NONE;
     p.ruby = p.ruby || role != GLAY_RUBY_NONE;
     p.annotation = p.annotation || role == GLAY_RUBY_TEXT || role == GLAY_RUBY_TEXT_CONTAINER;
+    p.unbroken = p.unbroken || role == GLAY_RUBY_BASE || role == GLAY_RUBY_TEXT || role == GLAY_RUBY_TEXT_CONTAINER;
   }
   for (size_t j = fi + 1; j-- > p.block + 1;) {
     if (c->frames[j].kind == FRAME_INLINE && glay__inline_shifted(&c->inl, c->frames[j].style)) {
@@ -1595,7 +1616,8 @@ static GLAY_Result loose_text_check(GLAY_Context * c, size_t fi, GLAY_Node node,
   if ((r = glay__inline_check_style(&c->inl, style, inline_refuse, &ir, ok, error)) != GLAY_OK || !*ok) {
     return r;
   }
-  if ((r = glay__inline_check_nested(&c->inl, p.container, NULL, style, false, p.annotation, inline_refuse, &ir, error)) !=
+  if ((r = glay__inline_check_nested(&c->inl, p.container, NULL, style, false, p.annotation, p.unbroken, inline_refuse, &ir,
+           error)) !=
           GLAY_OK ||
       (r = quirk_shift_check(c, node, pseudo, p.spared, style, error)) != GLAY_OK) {
     return r;
@@ -1604,6 +1626,23 @@ static GLAY_Result loose_text_check(GLAY_Context * c, size_t fi, GLAY_Node node,
 }
 
 /* ---- ::first-line and ::first-letter ---- */
+
+/* The style of `node` (`pseudo`) made from `parent` and `first_line_parent` (the styled tree's style_with_parents), for a
+   box that does not inherit from its parent in the tree. The caller has checked that the tree has the callback. */
+static GLAY_Result parented_style(GLAY_Context * c, GLAY_Node node, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * parent,
+    const GMARK_CSS_Computed_Style * first_line_parent, GMARK_CSS_Computed_Style ** out, GLAY_Error * error) {
+  uint64_t v = 0;
+  GLAY_Result r;
+  *out = NULL;
+  if ((r = c->tree->style_with_parents(c->tree->user, node, pseudo, parent, first_line_parent, out, &v, error)) != GLAY_OK) {
+    return r;
+  }
+  if (!*out) {
+    return fail(error, GLAY_ERR_INTERNAL, "The styled tree gave no style made from parents to a box it styles", "style_with_parents");
+  }
+  c->parented = true;
+  return GLAY_OK;
+}
 
 /* Whether a pseudo-element's style sets anything: a declaration won in its cascade. One with no cascade (a style made
    from a block) is taken to. */
@@ -1651,8 +1690,8 @@ static GLAY_Result block_pseudos(GLAY_Context * c, size_t fi, GLAY_Error * error
       }
     }
     {
-      /* The text properties a span reads that the first line's overlay does not carry (its properties are the fonts',
-         line-height and the spacing; inline.c). */
+      /* The text properties a span reads that change its text or its marks (text-transform, emphasis) or that the first
+         line's paragraph is not checked against: the two paragraphs are of one text, one line taken from each. */
       const char * differs = glay__text_first_line_differs(&c->inl.t, s, f->style);
       GLAYINLINE_TextFitMode mode;
       GLAYINLINE_TextFitScope scope;
@@ -1847,6 +1886,25 @@ static GLAY_Result first_letter(GLAY_Context * c, size_t fi, GLAY_Node n, const 
   if (oom) {
     return fail(error, GLAY_ERR_OOM, "Out of memory finding a first letter", NULL);
   }
+  if (style != c->fl_origin) {
+    /* Inside an inline box (or a block box it was looked for in): the letter's box wraps it there and inherits from that
+       box (CSS Pseudo 4, 3.1: "even if that text is in a descendant"), not from its element. */
+    if (glay_styled_tree_has(c->tree, GLAY_STYLED_CB_STYLE_WITH_PARENTS)) {
+      GMARK_CSS_Computed_Style * in = NULL;
+      if ((r = parented_style(c, node, GLAY_PSEUDO_FIRST_LETTER, style, NULL, &in, error)) != GLAY_OK) {
+        return r;
+      }
+      gmark_css_computed_free(c->fl_style);
+      c->fl_style = in;
+    }
+    else if (glay__inline_first_line_props(&c->inl, style, c->fl_origin, ids) > 0 &&
+             (r = refuse(c, node, GLAY_PSEUDO_FIRST_LETTER,
+                  "::first-letter inside a box whose font or line height is not its element's (the styled tree has no "
+                  "style_with_parents to inherit from that box)",
+                  "-", error)) != GLAY_OK) {
+      return r;
+    }
+  }
   /* The box, checked as an inline box of its style is. */
   place = place_of(c, fi);
   ir.c = c;
@@ -1864,12 +1922,6 @@ static GLAY_Result first_letter(GLAY_Context * c, size_t fi, GLAY_Node n, const 
     return r;
   }
   if ((r = glay__inline_check_initial_letter(&c->inl, c->fl_style, inline_refuse, &ir, error)) != GLAY_OK) {
-    return r;
-  }
-  if (style != c->fl_origin && glay__inline_first_line_props(&c->inl, style, c->fl_origin, ids) > 0 &&
-      (r = refuse(c, node, GLAY_PSEUDO_FIRST_LETTER,
-           "::first-letter inside a box whose font or line height is not its element's (which it inherits from)", "3.9", error)) !=
-          GLAY_OK) {
     return r;
   }
   memset(&made, 0, sizeof made);
@@ -2604,8 +2656,9 @@ static GLAY_Result runin_keep(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Com
   return GLAY_OK;
 }
 
-/* Whether element `n`'s content holds a block-level box in its own flow: a child whose display is block-level, or one
-   inside a child that is an inline box or has `display: contents`. */
+/* Whether element `n`'s content holds an in-flow block-level box in its own flow: a child whose display is block-level
+   and that is neither floated nor absolutely positioned, or one inside a child that is an inline box or has `display:
+   contents`. */
 static GLAY_Result holds_block(GLAY_Context * c, GLAY_Node n, bool * out, GLAY_Error * error) {
   const GLAY_StyledTree * t = c->tree;
   GLAY_Result r = GLAY_OK;
@@ -2624,11 +2677,16 @@ static GLAY_Result holds_block(GLAY_Context * c, GLAY_Node n, bool * out, GLAY_E
       continue;
     }
     r = glay__read_display(&c->props, s, &d, error);
-    gmark_css_computed_free(s);
     if (r == GLAY_OK && (d.kind == GLAY_DISPLAY_BLOCK || d.kind == GLAY_DISPLAY_FLOW_ROOT)) {
-      *out = true;
+      const GMARK_CSS_Value * pos = gmark_css_computed_root(s, c->inl.p.position);
+      *out = glay__is_keyword(gmark_css_computed_root(s, c->inl.p.float_), "none") &&
+             !glay__is_keyword(pos, "absolute") && !glay__is_keyword(pos, "fixed");
     }
-    else if (r == GLAY_OK && (d.kind == GLAY_DISPLAY_INLINE || d.kind == GLAY_DISPLAY_CONTENTS)) {
+    gmark_css_computed_free(s);
+    if (r != GLAY_OK || *out) {
+      continue;
+    }
+    if (d.kind == GLAY_DISPLAY_INLINE || d.kind == GLAY_DISPLAY_CONTENTS) {
       r = holds_block(c, k, out, error);
     }
   }
@@ -2647,15 +2705,15 @@ static GLAY_Result runin_defer(GLAY_Context * c, size_t fi, GLAY_Node n, bool * 
   if ((r = following_block(c, fi, c->tree->next_sibling(c->tree->user, n), &target, error)) != GLAY_OK || !target) {
     return r;
   }
-  /* A run-in box that holds a block-level box is an inline box broken around it (CSS 2 §9.2.1.1), which box generation
-     makes in the block container whose children the inline box's are; moved into the block after it, that block's
-     content would be a broken inline box among block children it did not generate for. Refused by name; the reporting
-     form leaves it where it is, an inline box like any other. */
+  /* A run-in box with a flow inner display inlinifies its contents (CSS Display 3, 2.4), and an inline box inlinified
+     inlinifies its own in-flow children in turn (2.7), which markup computes: it holds no in-flow block-level box, which
+     would break it around that block (CSS 2 §9.2.1.1) and which the block after it, moved into, could not hold. */
   if ((r = holds_block(c, n, &block, error)) != GLAY_OK) {
     return r;
   }
   if (block) {
-    return refuse(c, n, GLAY_PSEUDO_NONE, "display: run-in on an element that holds a block-level box", "3.9", error);
+    return fail(error, GLAY_ERR_INTERNAL,
+        "markup computed a block-level display for an in-flow box inside a run-in, which CSS Display 3, 2.4 inlinifies", "display");
   }
   if (c->runin_count && (c->runin_target != target || c->runin_frame != fi)) {
     return fail(error, GLAY_ERR_INTERNAL, "A run-in sequence waits for a block box another one does not", "run-in");
@@ -3465,36 +3523,123 @@ static GLAY_Result quirk_check(GLAY_Context * c, const GLAY_Box * owner, GLAY_Er
   return GLAY_OK;
 }
 
-/* Whether `style`, of a box on a first line whose ::first-line sets the properties `ids` (`count` of them) over its
-   element, sets one itself where it is: then its value is not the one it would inherit from the ::first-line (CSS
-   Pseudo 4, 2.4), which the layout's overlay gives it. With the font size among them, a length it sets relative to the
-   font is computed from the size it has off the first line, so it counts too. A style with no cascade counts where its
-   value is not `parent`'s. */
-static bool sets_over(const GLAY_Context * c, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Computed_Style * parent,
-    const GMARK_CSS_Property_Id * ids, size_t count) {
-  const GMARK_CSS_Property_Id relative[4] = {c->inl.p.line_height, c->inl.p.letter_spacing, c->inl.p.word_spacing,
-      c->inl.p.baseline_shift};
-  bool cascade = gmark_css_computed_cascaded(style) != NULL, font = false;
-  for (size_t i = 0; i < count; i++) {
-    if (cascade ? gmark_css_computed_specified(style, ids[i], NULL)
-                : !values_equal(gmark_css_computed_root(style, ids[i]), gmark_css_computed_root(parent, ids[i]))) {
-      return true;
-    }
-    font = font || ids[i] == c->inl.p.font_size;
+/* Keep `style` (a new reference) as the style `box` is set in on the first line. */
+static void line_style_keep(const GLAY_Box * box, const GMARK_CSS_Computed_Style * style) {
+  glay__box_set_line_style((GLAY_Box *)glay__mutable(box), gmark_css_computed_retain((GMARK_CSS_Computed_Style *)glay__mutable(style)));
+}
+
+/* The element a box's style is inherited from in the tree: its own, or for a box with none (anonymous, a text run's)
+   the nearest box above it with one. */
+static GLAY_Node style_node(const GLAY_Box * box) {
+  while (box && !glay_box_node(box)) {
+    box = glay_box_parent(box);
   }
-  if (font) {
-    GMARK_CSS_Flow flow = gmark_css_computed_flow(style);
-    for (size_t i = 0; i < 4; i++) {
-      if (cascade ? gmark_css_computed_specified(style, relative[i], NULL)
-                  : !values_equal(gmark_css_computed_root(style, relative[i]), gmark_css_computed_root(parent, relative[i]))) {
-        return true;
+  return box ? glay_box_node(box) : NULL;
+}
+
+/* Inline box `q`'s style on a first line, the box it is in having `up` there and standing for element `top`: made with
+   each element between its own and `top` that generates no box (`display: contents`), from the top down, as the first-line
+   parent of the next. */
+static GLAY_Result contents_line_style(GLAY_Context * c, const GLAY_Box * q, GLAY_Node top, const GMARK_CSS_Computed_Style * up,
+    GMARK_CSS_Computed_Style ** out, GLAY_Error * error) {
+  const GLAY_StyledTree * t = c->tree;
+  GMARK_CSS_Computed_Style * held = NULL;
+  GLAY_Node node = glay_box_node(q), done = top;
+  GLAY_Result r;
+  *out = NULL;
+  while (glay_box_pseudo(q) == GLAY_PSEUDO_NONE) {
+    GLAY_Node e = node, above = NULL;
+    while ((above = t->parent(t->user, e)) != NULL && above != done) {
+      e = above;
+    }
+    if (e == node || !above) {
+      break; /* none left between (or `top` is not above it, which only an element of the box itself is) */
+    }
+    {
+      GMARK_CSS_Computed_Style * made = NULL;
+      if ((r = parented_style(c, e, GLAY_PSEUDO_NONE, NULL, held ? held : up, &made, error)) != GLAY_OK) {
+        gmark_css_computed_free(held);
+        return r;
       }
-    }
-    if (glay__inline_has_edges(&c->inl, style, &flow)) {
-      return true;
+      gmark_css_computed_free(held);
+      held = made;
+      done = e;
     }
   }
-  return false;
+  r = parented_style(c, node, glay_box_pseudo(q), NULL, held ? held : up, out, error);
+  gmark_css_computed_free(held);
+  return r;
+}
+
+/* The styles of what is on the first formatted line of block container `b`, whose ::first-line is `fls`, that line being
+   in block container `a` (`b` or a block it reaches it through), as box generation keeps them for the first line's
+   paragraph (inline.c): CSS Pseudo 4, 2.4, every inherited property but `writing-mode`, `direction` and
+   `text-orientation` inherited from the ::first-line, each box's own declarations winning over it. From the top down:
+   `a`'s style there (its root inline box's, which the line's content inherits from) is the ::first-line, made with
+   `a` as its parent. CSS Pseudo 4, 2.3: the line's inline-level contents, "including its root inline box fragment",
+   are nested within the innermost ::first-line, and the ::first-lines are nested inside `a` (the fictional tag
+   sequence there: `<P><DIV::first-line><P::first-line>`), so what the ::first-line does not set is inherited from `a`
+   and what it sets wins over what `a` and the blocks between set (only one ::first-line is on a line: a second is
+   refused, first_line_check()). Then each inline-level box in `a`'s inline content is made with its parent's. An
+   anonymous box and a text run share their parent's; a `display: contents` element between a box and the box it is in
+   has its own made on the way (it generates no box, but what is in it inherits from it); a ::first-letter is made from
+   the box it is in, both ways; a marker and an atomic inline keep their own (their content is not the line's: an atomic
+   inline under a ::first-line that changes its font is refused, first_line_check()). The paragraph of the first line is
+   made in these styles for the whole of `a`'s content, of which it keeps the first line. Without the styled tree's
+   style_with_parents (`parents` false) `a`'s is `fls` itself, which first_line_check() has found to be that style, and
+   only a text run and an anonymous box take it from there: an element's box on the line is refused. */
+static GLAY_Result first_line_styles(GLAY_Context * c, const GLAY_Box * b, const GLAY_Box * a, const GMARK_CSS_Computed_Style * fls,
+    bool parents, GLAY_Error * error) {
+  GLAY_Result r;
+  if (a == b || !parents) {
+    line_style_keep(a, fls);
+  }
+  else {
+    /* An anonymous block inherits all it has that the ::first-line could take from the element it is in. */
+    const GLAY_Box * in = a;
+    GMARK_CSS_Computed_Style * made = NULL;
+    while (glay_box_anonymous(in)) {
+      in = glay_box_parent(in);
+    }
+    if ((r = parented_style(c, glay_box_node(b), GLAY_PSEUDO_FIRST_LINE, (const GMARK_CSS_Computed_Style *)glay_box_style(in), NULL,
+             &made, error)) != GLAY_OK) {
+      return r;
+    }
+    glay__box_set_line_style((GLAY_Box *)glay__mutable(a), made);
+  }
+  for (const GLAY_Box * q = glay_box_first_child(a); q;) {
+    const GLAY_Box * parent = glay_box_parent(q);
+    const GMARK_CSS_Computed_Style * up = (const GMARK_CSS_Computed_Style *)glay__box_line_style(parent);
+    GMARK_CSS_Computed_Style * made = NULL;
+    if (glay__inline_outside_marker(&c->inl, q) || glay__pseudo_marker(glay_box_pseudo(q)) || glay__inline_atomic(&c->inl, q) ||
+        !glay__inline_level(&c->inl, q) || !up) {
+      q = next_over(q, a);
+      continue;
+    }
+    if (!glay_box_node(q) || glay__inline_text(&c->inl, q) || glay__inline_break(&c->inl, q)) {
+      line_style_keep(q, up);
+      q = next_in(q, a);
+      continue;
+    }
+    if (!parents) {
+      q = next_over(q, a); /* refused (first_line_check()) */
+      continue;
+    }
+    if (glay_box_pseudo(q) == GLAY_PSEUDO_FIRST_LETTER) {
+      r = parented_style(c, glay_box_node(q), GLAY_PSEUDO_FIRST_LETTER, (const GMARK_CSS_Computed_Style *)glay_box_style(parent), up,
+          &made, error);
+    }
+    else {
+      r = contents_line_style(c, q, style_node(parent), up, &made, error);
+    }
+    if (r != GLAY_OK) {
+      gmark_css_computed_free(made);
+      return r;
+    }
+    glay__box_set_line_style((GLAY_Box *)glay__mutable(q), made);
+    q = next_in(q, a);
+  }
+  return GLAY_OK;
 }
 
 /* What a ::first-line kept for the layout cannot style, found once the boxes are known (CSS Pseudo 4, 2.3 and 2.4):
@@ -3506,7 +3651,7 @@ static GLAY_Result first_line_check(GLAY_Context * c, const GLAY_Box * b, GLAY_E
   const GMARK_CSS_Computed_Style * x = (const GMARK_CSS_Computed_Style *)glay_box_style(b);
   GMARK_CSS_Property_Id ids[GLAY_FIRST_LINE_PROPS], other[GLAY_FIRST_LINE_PROPS];
   const GLAY_Box * a = b, * k;
-  bool independent = false;
+  bool independent = false, parents = glay_styled_tree_has(c->tree, GLAY_STYLED_CB_STYLE_WITH_PARENTS);
   size_t d;
   GLAY_Result r;
   if (!fls) {
@@ -3520,11 +3665,25 @@ static GLAY_Result first_line_check(GLAY_Context * c, const GLAY_Box * b, GLAY_E
                "3.9", error)) != GLAY_OK) {
         return r;
       }
-      if (d && glay__inline_first_line_props(&c->inl, (const GMARK_CSS_Computed_Style *)glay_box_style(k), x, other) > 0 &&
-          (r = refuse(c, glay_box_node(k), GLAY_PSEUDO_NONE,
-               "a block on a ::first-line's line whose font or line height is not the ::first-line element's", "3.9", error)) !=
-              GLAY_OK) {
-        return r;
+      /* The line's style is the ::first-line made with the innermost block as its parent (first_line_styles()), with
+         the styled tree's style_with_parents. Without it the ::first-line as its element has it stands, which is that
+         style where the block has what the ::first-line does not change as the element has it. */
+      if (d && !parents) {
+        size_t n = glay__inline_first_line_props(&c->inl, (const GMARK_CSS_Computed_Style *)glay_box_style(k), x, other);
+        bool differs = false;
+        for (size_t i = 0; i < n && !differs; i++) {
+          differs = true;
+          for (size_t j = 0; j < d; j++) {
+            differs = differs && other[i] != ids[j];
+          }
+        }
+        if (differs && (r = refuse(c, glay_box_node(k), GLAY_PSEUDO_NONE,
+                            "a block on a ::first-line's line whose font, line height or spacing, where the ::first-line does "
+                            "not change it, is not the ::first-line element's (the styled tree has no style_with_parents to "
+                            "make the line's style there)",
+                            "-", error)) != GLAY_OK) {
+          return r;
+        }
       }
     }
     a = k;
@@ -3556,9 +3715,8 @@ static GLAY_Result first_line_check(GLAY_Context * c, const GLAY_Box * b, GLAY_E
   for (const GLAY_Box * q = glay_box_first_child(a); q;
        q = glay__inline_atomic(&c->inl, q) || glay__inline_outside_marker(&c->inl, q) ? next_over(q, a) : next_in(q, a)) {
     const GMARK_CSS_Computed_Style * qs = (const GMARK_CSS_Computed_Style *)glay_box_style(q);
-    const GMARK_CSS_Computed_Style * ps = (const GMARK_CSS_Computed_Style *)glay_box_style(glay_box_parent(q));
     if (glay__inline_outside_marker(&c->inl, q) || glay__pseudo_marker(glay_box_pseudo(q))) {
-      continue; /* a marker's style is its own, which the overlay leaves */
+      continue; /* a marker's style is its own (first_line_styles()) */
     }
     if (glay_box_pseudo(q) == GLAY_PSEUDO_FIRST_LETTER && glay__inline_initial_letter(&c->inl, qs)) {
       bool metric = false;
@@ -3582,13 +3740,15 @@ static GLAY_Result first_line_check(GLAY_Context * c, const GLAY_Box * b, GLAY_E
       }
       continue;
     }
-    if (qs != ps && sets_over(c, qs, ps, ids, d) &&
-        (r = refuse(c, glay_box_node(q), glay_box_pseudo(q), "an inline box that sets what its ::first-line sets", "3.9", error)) !=
-            GLAY_OK) {
+    if (!parents && glay_box_node(q) && !glay__inline_text(&c->inl, q) && !glay__inline_break(&c->inl, q) &&
+        (r = refuse(c, glay_box_node(q), glay_box_pseudo(q),
+             "an inline box on the line of a ::first-line that changes its font, line height or spacing (the styled tree "
+             "has no style_with_parents to make its style there)",
+             "-", error)) != GLAY_OK) {
       return r;
     }
   }
-  return GLAY_OK;
+  return d ? first_line_styles(c, b, a, fls, parents, error) : GLAY_OK;
 }
 
 /* Whether a code point is East Asian wide: East Asian Width F, W or H. */
@@ -4186,7 +4346,7 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
     for (int i = 0; i < 2 && !had; i++) {
       Made pm;
       GMARK_CSS_Flow own = parent_style ? gmark_css_computed_flow(made.style) : c->icb_flow;
-      Place own_place = {made.style, NULL, SIZE_MAX, NULL, NULL, false, false,
+      Place own_place = {made.style, NULL, SIZE_MAX, NULL, NULL, false, false, false,
           scrolls_here(c, n, made.style) || box_in_scroller(c, parent), !glay__is_keyword(gmark_css_computed_root(
               made.style, c->props.perspective), "none")};
       if ((r = element(c, n, i ? GLAY_PSEUDO_AFTER : GLAY_PSEUDO_BEFORE, &own, false, GLAY_FILL_NONE, &own_place, &pm,
@@ -4298,6 +4458,9 @@ GLAY_Result glay_context_layout(GLAY_Context * c, const GLAY_Environment * env, 
   }
   if (glay_unit_cmp(env->viewport_width, glay_unit_zero()) < 0 || glay_unit_cmp(env->viewport_height, glay_unit_zero()) < 0) {
     return fail(error, GLAY_ERR_INVALID, "The viewport's size is negative", "environment");
+  }
+  if (c->parented) {
+    c->rebuild = true; /* its styles made from given parents have no version to compare (style_with_parents) */
   }
   if (!c->rebuild && c->boxes) {
     bool rebuild = false;

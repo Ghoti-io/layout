@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ruby-block-child</title>
+<meta name="spec" content="css-ruby-1 2.2; css-display-3 2.7">
+<meta name="assert" content="An in-flow block inside a ruby base, directly or in an inline box, is inlinified to an inline-block and laid out in its base. The annotation is narrower than the base, so that how far a wider one overhangs, which CSS Ruby 1, 4.4 leaves to the UA under ruby-overhang: auto, is not measured.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+rt { font-size: 10px; line-height: 1; } #k, #m { width: 20px; }
+</style>
+<div id="a">Y<ruby id="r">X<div id="k">X</div><rt id="t">pp</rt></ruby>Y</div><div id="b">Y<ruby id="r2">X<span><div id="m">X</div></span><rt id="t2">pp</rt></ruby>Y</div><div id="z">X</div>

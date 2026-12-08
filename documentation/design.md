@@ -417,9 +417,10 @@ A layout reads the caller's tree only through `GLAY_StyledTree` (`styled.h`), a
 table of callbacks whose first field is its own size, as markup's element
 interface is. A table from an older header is shorter, and a callback beyond
 its size counts as absent. A callback a layout needs and the table lacks is
-refused by name, never worked around. Three callbacks are optional:
-`replaced`, without which no element is replaced content; `html_name`; and
-`counter_style`, which answers a counter style name with markup's style of
+refused by name, never worked around. The optional callbacks are `replaced`,
+without which no element is replaced content; `html_name`; `lang`; `image`;
+`html_rendering`; `style_with_parents` (below); and `counter_style`, which
+answers a counter style name with markup's style of
 that name in a declaration's tree scope and the version of the definitions.
 Without it a counter in `decimal` is written and any other named style fails
 the layout (::GLAY_ERR_UNSUPPORTED, the field `counter_style`). The version is
@@ -434,7 +435,24 @@ contents` and `display: none` belong to the style, not the tree. Every style
 is markup's computed style (§1). The `style` callback hands layout a retained
 reference, which layout releases. Its version changes exactly when the value
 does, which is what makes it part of the cache key (§4). A pseudo-element's
-style is asked of its originating element. A replaced element reports its
+style is asked of its originating element.
+
+`style_with_parents` asks for an element's (or pseudo-element's) style computed
+from given parents rather than its own: the style it inherits from, and the
+`::first-line` style that inherited properties come from on a first line (CSS
+Pseudo 4 §2.4). Layout asks it for a `::first-line` whose line is a
+descendant block's, with that block as its parent, and for each box on a
+`::first-line`'s line, top down, so that what a box inherits from is made
+before it, and for a `::first-letter` inside an inline box, whose parent is
+that box (§3.2). Such a style has no version to compare: a context that holds one
+builds its boxes again at every layout (§12). The adapter answers it with
+markup's `gmark_cssom_document_computed_style_with_parents()`. Without it, a
+box on the line of a `::first-line` that changes the font, line height or
+spacing, a block on that line with a font, line height or spacing the
+`::first-line` leaves as it is and the block does not, and a `::first-letter`
+in an inline box of another font are refused (step `-`).
+
+A replaced element reports its
 natural width, height and ratio, each of which may be absent (CSS Images 3).
 `glay_replaced_check()` holds them to their ranges. A replaced element with
 none of them is laid out by the pinned fallback and reported.
@@ -1512,9 +1530,22 @@ or over text whose line height is below its content area, is refused (1b).
 **Ruby** (step 3.3h; CSS Ruby 1). A ruby container is an inline box, and so is
 each internal ruby box. markup's sheet has the HTML Standard's rendering rules:
 `ruby` is `display: ruby`, `rt` is `ruby-text` and `rp` is `none`; `rb` and
-`rtc` have no rule there and are inline boxes, as in Chromium. A block-level
-box inside a ruby box is refused (3.9): CSS Ruby 1, 2.2 inlinifies it, a
-computed value markup does not give.
+`rtc` have no rule there and are inline boxes, as in Chromium. markup's CSS
+modules sheet adds CSS Ruby 1's Appendix A.1, which the corpus driver
+registers. An in-flow block-level box inside a ruby box is inlinified (2.2
+step 1, recursively through inline boxes as CSS Display 3 §2.7 has it): markup
+computes it an `inline-block`, so one that reaches layout block-level is an
+internal error. A float or an absolutely positioned box inside a ruby box is
+refused (7 and 4).
+
+The ruby container and its internal boxes are isolates (3.5: `normal` and
+`embed` compute to `isolate`). Ruby is laid out only in a paragraph that
+reorders nothing: no right-to-left block container or inline box, and no
+character the bidirectional algorithm reorders by. There every level is even
+and the isolates change no order, so layout takes them as `normal`. A ruby
+base or annotation is never broken across lines, so its `text-wrap-mode` (the
+sheet's `nowrap`) is not compared with its block container's. An annotation's
+`text-justify` (the sheet's `ruby`) is read where `ruby-align` would spread it.
 
 The anonymous boxes and the pairing (2.2, 2.3) are worked out when the inline
 layout gathers its paragraph (`ruby.c`), as a plan over the boxes, and are not
@@ -1567,10 +1598,21 @@ taller than a nonzero half-leading of its ruby container is refused (1b).
   layout-inline reserves only a share of the room a wider annotation takes past
   it, and the annotation overlaps what follows. A base whose `ruby-align`
   differs from its annotation's is refused (1b), because layout-inline aligns
-  both by one value.
+  both by one value. Under `space-around` and `space-between` an annotation
+  narrower than its column is spread at its justification opportunities (by
+  its `text-justify`, CSS Text 4) and centered where it has none;
+  layout-inline centers it always, so an annotation whose text has one is
+  refused (1b). Under the sheet's `text-justify: ruby` that is two adjacent
+  characters of which one is CJK (Han, Kana, Hangul, or wide), not both
+  Bopomofo. `text-justify: no-compress` on an annotation is refused (1b).
 
 The rest of what layout-inline cannot lay out is refused for it (1b):
 
+- ruby in bidirectional text, as above: layout-inline opens one control around
+  one span's text, not one around several spans or nested in another;
+- a base ending in white space whose `text-wrap-mode` is not its ruby
+  container's: the soft wrap opportunity after a space is the box's that holds
+  it (CSS Text 4), which layout-inline takes by the paragraph's;
 - an inline box with inline-axis margin, border or padding in a ruby
   (layout-inline places an annotation from its base's glyphs, not its boxes);
 - base content in a font, size or line height other than its ruby
@@ -1581,8 +1623,6 @@ The rest of what layout-inline cannot lay out is refused for it (1b):
 
 The following are refused for 3.9:
 
-- ruby in bidirectional text (3.5 forces bidi isolation on ruby boxes, which
-  markup does not compute);
 - a ruby box whose writing mode is not its parent's;
 - a forced line break in a base or an annotation, and a segment break in an
   annotation's text;
@@ -1771,12 +1811,10 @@ when its content starts with a block box, at the start of that box's, down to
 the first box that holds inline content. White space after the last run-in is
 not between two, so it stays where it was, and collapses. Any other run-in is
 an inline box like any other, in an anonymous block box with the inline
-content after it. A run-in that holds a block-level box (in its own flow, or
-inside an inline box or a `display: contents` element in it) is an inline box
-broken around that block (CSS 2 §9.2.1.1), which cannot move into the block
-box after it; where one would run in it is refused (`display: run-in on an
-element that holds a block-level box`, 3.9), and the reporting form leaves it
-where it is. No pinned browser implements `run-in`, so its cases are unit
+content after it. A run-in inlinifies its contents (CSS Display 3 §2.4, and
+§2.7 through the inline boxes in it), which markup computes: a block inside it
+is an `inline-block`, so it holds no in-flow block-level box, and one that
+reaches layout is an internal error. No pinned browser implements `run-in`, so its cases are unit
 tests only (`test_marker.cpp`), worked from the section's text. A restyle that
 makes or unmakes a run-in rebuilds the boxes.
 
@@ -1800,10 +1838,18 @@ those of its style whose value is not its element's: the font (family, size,
 weight, style, width), `line-height`, `letter-spacing`, `word-spacing` and
 `font-variant-numeric` (§2.4: the rest that apply to it, color and
 background, are the painter's). The paragraph is then made twice over the same
-text: once in the first-line style, where every style in
-the formatting context (the root inline box's strut included) reads those
-properties from the `::first-line` (it inherits them, so that is their value
-there), and once in its own. `glayinline_first_line_stop()` says where the
+text: once in the first-line styles and once in its own. Each box on the line
+has a first-line style of its own, made by the styled tree's
+`style_with_parents` (§10) from its parent's first-line style, top down from
+the `::first-line`: an inline box inherits from the `::first-line` what it does
+not set, and keeps what it sets (§2.4). When the line is a descendant block's,
+the `::first-line` is made with that block as its parent: §2.3 nests the
+line's contents, its root inline box included, in the `::first-line`, and its
+fictional tag sequence puts the `::first-line` inside the block
+(`<P><DIV::first-line><P::first-line>`), so what the `::first-line` sets wins
+over what the blocks between set, and what it does not set is the block's.
+Chromium does this; Firefox styles none of a descendant block's line with an
+ancestor's `::first-line` font. A text run and an anonymous box take their parent's. `glayinline_first_line_stop()` says where the
 first line ends, from both paragraphs (the ordinary one's `balance` or
 `pretty` included, which only it can weigh); the first-line paragraph is laid
 out to that byte (`end_byte`) and the ordinary one from it (`start_byte`), its
@@ -1816,13 +1862,9 @@ zero width and at the wider of the two max-content widths.
 Refused (3.9 unless named): a `::first-line` on the first line of another
 block's (`::first-line on the first line of another block's ::first-line`,
 which would nest); a first formatted line inside an independent formatting
-context, or past an empty block; on the line, a block whose font or line
-height is not the `::first-line` element's (it would not inherit them); a box
-that sets one of the properties the `::first-line` sets (its own value would
-win where layout reads the `::first-line`'s), and with the font size among
-them, one that sets a length relative to the font (`line-height`, the
-spacings, `baseline-shift`, inline margins, borders and padding, computed from
-the size it has off the line); an atomic inline under a `::first-line` that
+context, or past an empty block; without `style_with_parents`, a box on the
+line that the `::first-line` changes, or a block whose line style is not the
+`::first-line` as its element has it (`-`); an atomic inline under a `::first-line` that
 changes the font or line height, whose content would inherit it; a
 `white-space-collapse` or `text-wrap-mode` other than its element's (1b: the
 paragraph's, one for its whole text in layout-inline); and the ledger's
@@ -1849,9 +1891,9 @@ Refused (3.9 unless named): `float` on it (7); its text in a `::before` or
 `::after`; preserved white space before it; punctuation before a letter that
 is in another box, or punctuation after it that continues in another box; a
 `::first-letter` inside another block's (they would nest); one whose first
-formatted line is past an empty block; one inside a box whose font or line
-height is not its element's (markup computes it from its element, where §3.2
-has it inherit from the box it is in); punctuation after the letter outside
+formatted line is past an empty block; without `style_with_parents`, one
+inside a box whose font or line height is not its element's (§3.2 has it
+inherit from the box it is in, `-`); punctuation after the letter outside
 ASCII (1b: layout-inline does not leave out opening punctuation and dashes).
 
 *`initial-letter`* (CSS Inline 3 §7) on a `::first-letter` makes it an initial
@@ -2431,7 +2473,11 @@ same values of every inherited property the property ledger lists for layout or
 inline layout, because those are what its parent's and its descendants' box
 generation read and what its descendants' boxes keep. Otherwise, and on a text,
 child list, replaced content or size change, the box tree is generated again at
-the next layout. Inline content is generated again whole: a restyle of an
+the next layout, and so at every layout while the boxes hold a style made from
+given parents (`style_with_parents`, §10), which has no version. A style a kept
+box holds stays valid when markup makes the document's compute context again
+(an `@property` rule changed): the style holds the context it was made with.
+Inline content is generated again whole: a restyle of an
 inline box, of a box in an anonymous block, or of a block container with inline
 content rebuilds, because an inline box's style decides boxes that are not its
 own (its parts, and its text's checks). An environment change drops nothing: a

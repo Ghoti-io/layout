@@ -48,6 +48,7 @@ struct GLAY_Box {
   const GLAY_Mode * mode;
   const void * style;
   uint64_t style_version;
+  const void * line_style;    /* on a ::first-line's first line (box_internal.h); NULL: its own style */
   uint64_t content_version;
   GLAY_LayoutResult * cached; /* the box's last layout result, when the tree caches (box_internal.h) */
   GLAY_MeasureResult * measured[GLAY_MEASURE_SLOTS]; /* its last measure results, most recent first */
@@ -348,6 +349,14 @@ void glay__box_set_html(GLAY_Box * box, const GLAY_BoxHtml * html) {
 
 const GLAY_BoxHtml * glay__box_html(const GLAY_Box * box) {
   return &box->html;
+}
+
+void glay__box_set_line_style(GLAY_Box * box, const void * style) {
+  box->line_style = style;
+}
+
+const void * glay__box_line_style(const GLAY_Box * box) {
+  return box->line_style;
 }
 
 void glay__box_set_style(GLAY_Box * box, const void * style, uint64_t style_version) {

@@ -51,12 +51,12 @@ typedef struct GLAY_InlineProps {
   GMARK_CSS_Property_Id alignment_baseline, baseline_shift, box_decoration_break, unicode_bidi;
   GMARK_CSS_Property_Id dominant_baseline, baseline_source, font_variant_numeric;
   GMARK_CSS_Property_Id text_box_trim, text_box_edge, initial_letter, initial_letter_align, initial_letter_wrap;
-  GMARK_CSS_Property_Id text_decoration_line, float_;
+  GMARK_CSS_Property_Id text_decoration_line, float_, position;
   GMARK_CSS_Property_Id ruby_position, ruby_align, ruby_merge, ruby_overhang, visibility;
 } GLAY_InlineProps;
 
 /** How many properties a ::first-line can set over its originating element that inline layout reads (the font, the
-    line height, the spacing, the numeric variants): its overlay's room. */
+    line height, the spacing, the numeric variants). */
 enum { GLAY_FIRST_LINE_PROPS = 9 };
 
 /** Inline layout's state in a context: one per context, shared by its block modes. */
@@ -86,13 +86,6 @@ typedef struct GLAY_InlineEnv {
      style. */
   struct GLAY_FirstLineSlot * first_lines;
   size_t first_lines_cap, first_lines_count;
-  /* The first line's overlay, set while the paragraph of a first formatted line is made: the properties of
-     `overlay_ids` are read from `overlay` (the ::first-line's style) in every style of the paragraph's inline content,
-     except where `overlay_off` says a style is not that content's (an atomic inline's own, a marker's). */
-  const GMARK_CSS_Computed_Style * overlay;
-  GMARK_CSS_Property_Id overlay_ids[GLAY_FIRST_LINE_PROPS];
-  size_t overlay_count;
-  int overlay_off;
   /* The Quirks Mode Standard's line height quirks (quirks and limited-quirks mode): the blocks ignore line-height quirk
      (no paragraph strut) and the line height calculation quirk (an empty inline box with no inline-axis margin, border
      or padding adds nothing to its line's height). */
@@ -238,11 +231,12 @@ GLAY_Result glay__inline_check_container(GLAY_InlineEnv * env, const GMARK_CSS_C
  * it is inside whose vertical-align moves its content (NULL for none, and for text). The paragraph-wide properties must
  * be the container's, in a column every box must be at the container's metrics, and a box in a shifted box must be one
  * whose place on a line can be told from its content's (inline.c, tree_baseline()). `annotation`: it is a ruby
- * annotation's, or inside one, whose text is set in a track of its own and not on the column's axis.
+ * annotation's, or inside one, whose text is set in a track of its own and not on the column's axis. `unbroken`: it is
+ * a ruby base's or annotation's, or inside one, which is never broken across lines, so its text-wrap-mode is not read.
  */
 GLAY_Result glay__inline_check_nested(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container,
     const GMARK_CSS_Computed_Style * shifted, const GMARK_CSS_Computed_Style * child, bool box, bool annotation,
-    GLAY_InlineRefuseFn refuse, void * user, GLAY_Error * error);
+    bool unbroken, GLAY_InlineRefuseFn refuse, void * user, GLAY_Error * error);
 
 /**
  * Whether text set in `inner` makes a line box contribution (CSS 2 §10.8.1) other than text set in `outer` would: a face

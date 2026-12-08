@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>first-letter-in-span-own-style</title>
+<meta name="spec" content="css-pseudo-4 3.2; css-pseudo-4 3.5">
+<meta name="assert" content="A ::first-letter inside an inline box inherits from that box: its letter-spacing and font size are the letter's too.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a::first-letter { color: green; } #s { letter-spacing: 2px; font-size: 40px; }
+</style>
+<div id="a"><span id="s">XX XX</span> <span id="t">X</span></div><div id="z">X</div>

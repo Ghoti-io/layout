@@ -109,10 +109,11 @@ GLAY_Result glay__text_check_paragraph(const GLAY_TextProps * t, const GMARK_CSS
 /**
  * What layout-inline takes for a whole paragraph and CSS sets per element: refused for an inline box (or its text) whose
  * value is not its block container's. `hyphens: auto` in a language with no patterns is refused here too, `lang` being
- * the element's language and `hyph` the context's patterns.
+ * the element's language and `hyph` the context's patterns. In a ruby annotation (`annotation`) its text-justify is not
+ * compared: the ruby's verdict reads it.
  */
 GLAY_Result glay__text_check_nested(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * container,
-    const GMARK_CSS_Computed_Style * style, GLAY_TextRefuseFn refuse, void * user, GLAY_Error * error);
+    const GMARK_CSS_Computed_Style * style, bool annotation, GLAY_TextRefuseFn refuse, void * user, GLAY_Error * error);
 
 /** `hyphens: auto` on `style`, whose element is in `lang`, with no patterns for it: refused by name (reported, not silent). */
 GLAY_Result glay__text_check_hyphens(const GLAY_TextProps * t, const GLAY_Hyphenation * hyph, const GMARK_CSS_Computed_Style * style,

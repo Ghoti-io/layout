@@ -42,7 +42,7 @@ static GLAY_Result fail(GLAY_Error * error, GLAY_Result result, const char * mes
 
 static const char * const callback_names[GLAY_STYLED_CB_COUNT] = {
     "root", "parent", "first_child", "next_sibling", "kind", "style", "text", "replaced", "html_name", "counter_style", "lang",
-    "image", "html_rendering",
+    "image", "html_rendering", "style_with_parents",
 };
 
 // The end of each callback's field: a table whose size reaches it has the field.
@@ -62,6 +62,8 @@ static size_t callback_end(GLAY_StyledCallback callback) {
   case GLAY_STYLED_CB_IMAGE: return offsetof(GLAY_StyledTree, image) + sizeof(((GLAY_StyledTree *)0)->image);
   case GLAY_STYLED_CB_HTML_RENDERING:
     return offsetof(GLAY_StyledTree, html_rendering) + sizeof(((GLAY_StyledTree *)0)->html_rendering);
+  case GLAY_STYLED_CB_STYLE_WITH_PARENTS:
+    return offsetof(GLAY_StyledTree, style_with_parents) + sizeof(((GLAY_StyledTree *)0)->style_with_parents);
   case GLAY_STYLED_CB_COUNT: break;
   }
   return 0;
@@ -82,6 +84,7 @@ static bool callback_present(const GLAY_StyledTree * tree, GLAY_StyledCallback c
   case GLAY_STYLED_CB_LANG: return tree->lang != NULL;
   case GLAY_STYLED_CB_IMAGE: return tree->image != NULL;
   case GLAY_STYLED_CB_HTML_RENDERING: return tree->html_rendering != NULL;
+  case GLAY_STYLED_CB_STYLE_WITH_PARENTS: return tree->style_with_parents != NULL;
   case GLAY_STYLED_CB_COUNT: break;
   }
   return false;
@@ -115,10 +118,12 @@ GLAY_Result glay_styled_tree_check(const GLAY_StyledTree * tree, GLAY_Error * er
   for (int i = 0; i < (int)GLAY_STYLED_CB_COUNT; ++i) {
     GLAY_StyledCallback cb = (GLAY_StyledCallback)i;
     if (cb == GLAY_STYLED_CB_REPLACED || cb == GLAY_STYLED_CB_HTML_NAME || cb == GLAY_STYLED_CB_COUNTER_STYLE ||
-        cb == GLAY_STYLED_CB_LANG || cb == GLAY_STYLED_CB_IMAGE || cb == GLAY_STYLED_CB_HTML_RENDERING) {
+        cb == GLAY_STYLED_CB_LANG || cb == GLAY_STYLED_CB_IMAGE || cb == GLAY_STYLED_CB_HTML_RENDERING ||
+        cb == GLAY_STYLED_CB_STYLE_WITH_PARENTS) {
       continue; // optional: without replaced no element is replaced; html_name only quirks mode needs, counter_style
                 // only a counter style other than decimal; without lang no text has a known language; without image
-                // an image in generated content is refused; without html_rendering no element has those rules
+                // an image in generated content is refused; without html_rendering no element has those rules;
+                // without style_with_parents what inherits from a ::first-line or a box around a ::first-letter is refused
     }
     if (!glay_styled_tree_has(tree, cb)) {
       return fail(error, GLAY_ERR_UNSUPPORTED, "The styled tree lacks a callback a layout needs", callback_names[i]);
