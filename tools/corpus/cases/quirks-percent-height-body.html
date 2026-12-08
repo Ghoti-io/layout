@@ -1,0 +1,11 @@
+<html id="html">
+<meta charset="utf-8">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<title>quirks-percent-height-body</title>
+<meta name="spec" content="quirks §3.5, §3.7">
+<meta name="assert" content="A body with a percentage height resolves it against the initial containing block through the auto-height html element, and the fill quirk does not apply to it. (No doctype: the document is in quirks mode.)">
+<style>
+body { height: 50%; margin: 10px; }
+</style>
+<body id="body"><div id="a" style="height: 10%"></div></body>
+</html>

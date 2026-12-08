@@ -1,0 +1,11 @@
+<html id="html">
+<meta charset="utf-8">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<title>quirks-percent-height</title>
+<meta name="spec" content="quirks §3.5">
+<meta name="assert" content="In quirks mode a percentage height resolves against the nearest ancestor containing block whose height is not auto, skipping auto-height block containers, and against the initial containing block when there is none. (No doctype: the document is in quirks mode.)">
+<style>
+body { margin: 0; }
+</style>
+<body id="body"><div id="a" style="height: 25%"></div><div id="f" style="height: 200px"><div id="c"><div id="d" style="height: 25%"></div></div><div id="e" style="height: 10%; min-height: 20%"></div></div></body>
+</html>

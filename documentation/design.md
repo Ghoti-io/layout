@@ -357,7 +357,7 @@ by hand, in the same way.
 | Ruby | 1b | layout-inline's |
 | Vertical rhythm, line grids, text inside a shape, round displays | 7 | no pinned browser lays these out: built from the spec text with written cases |
 | The HTML Standard's rendering rules that have no computed value, which markup's opt-in presentational hints report rather than map: aligning descendants for an `align` attribute and an image's `align=middle` on the parent baseline (3, through `gmark_css_html_alignment()`); which box an image makes from its loading state, the widgets' rendering and intrinsic sizes (`field-sizing`, a `textarea`'s `cols` and `rows`), a `marquee`'s natural height (3); `clear` on an inline `br` (7); `col`, `colgroup`, `colspan` and `rowspan` (7); frameset grids (7) | 3, 7 | markup's legacy value parsers read the attributes |
-| The Quirks Mode Standard: quirks mode's block quirks (3.2), the line height calculation quirk of quirks and limited-quirks mode (3.3), the table quirks (7) | 3, 7 | the document mode is a layout context option; a mode with quirks not yet built is refused |
+| The Quirks Mode Standard: quirks mode's block quirks (3.2), the line height calculation quirk of quirks and limited-quirks mode (3.3), the table quirks (7) | 3, 7 | the document mode is a layout context option; the block quirks are applied (§12), and the line and table quirks act on content refused until their steps build it |
 | MathML Core layout | 8 | its own mode |
 | Layouts defined by a script worklet (CSS Layout API) | 9 | a mode through the mode table, once a script engine runs worklets; until then refused by name |
 
@@ -489,9 +489,11 @@ element with an `id` in document order (an element with no box is all zeros, as
 a browser reports it), or `{case, refused}` naming every refusal, because a
 partial layout is never offered as an answer. An answer laid out in another
 viewport is wrong. The gate prints the score and fails if any answer is wrong.
-A refused case is counted, not failed. At block layout the score is 23 of 42
-cases determined-correct, with none wrong. The 19 refused cases are the ones
-with text, which inline layout (step 3.3) answers.
+A refused case is counted, not failed. With block layout and quirks mode's
+block quirks the score is 33 of 52 cases determined-correct, with none wrong.
+The 19 refused cases are the ones with text, which inline layout (step 3.3)
+answers. The answers program registers markup's HTML presentational hints,
+because the body's 8px margin in a browser is one.
 
 ## 12. The layout context and block layout
 
@@ -510,7 +512,7 @@ it lands. A refusal names the step that builds it:
 | Slice | Builds |
 | --- | --- |
 | 3.1 | this section: the entry point, block boxes, block layout, the result cache |
-| 3.2 | the rest of box generation: anonymous blocks, `display: contents`, `list-item` and `::marker`, `run-in`, `::before` and `::after` with content, counters; the principal writing mode, orthogonal flows and writing modes in block layout; quirks mode's block quirks |
+| 3.2 | the rest of box generation: anonymous blocks, `display: contents`, `list-item` and `::marker`, `run-in`, `::before` and `::after` with content, counters; the principal writing mode, orthogonal flows and writing modes in block layout; quirks mode's block quirks (built, below) |
 | 3.3 | inline layout through layout-inline, and everything that holds text; limited-quirks mode's line height quirk |
 | 3.4 | replaced elements |
 | 3.5 | intrinsic sizing: the measure operation and the intrinsic size keywords |
@@ -538,8 +540,7 @@ The strict form fails on the first refusal (::GLAY_ERR_UNSUPPORTED, the
 feature in the error's `field`). The reporting form reports each one at every
 layout, and lays out as if the refused thing were absent. An element that
 cannot make its box makes none, and its subtree is not asked. A refused
-property is read as its initial value. Refused text is laid out as absent. A
-refused document mode is laid out as no-quirks mode. Its output is never a
+property is read as its initial value. Refused text is laid out as absent. Its output is never a
 conforming layout when it reported anything.
 
 **The parent places, the child sizes its block axis.** A block box's parent
@@ -592,8 +593,46 @@ anywhere.
   margin strut on entry are not read. A fragment's scrollable overflow is its
   border box until overflow (3.6).
 
+**Quirks mode's block quirks** (the Quirks Mode Standard §3.5 to §3.7) are
+applied when the context's document mode is quirks. Limited-quirks mode has no
+block quirk; its line quirks are inline layout's (3.3). Finding the html and
+body elements needs the tree's `html_name`, so a quirks-mode context over a
+tree without it is refused when it is made.
+
+- **The percentage height calculation quirk** (§3.5) applies to an element
+  whose `height` is a percentage. Its containing block, for that, is the
+  nearest ancestor that is not a block container with an `auto` height, or the
+  initial containing block. A space carries that walk in its block percentage
+  basis: a block box whose computed height is `auto` passes its own basis on
+  instead of an indefinite one. Its `min-height` and `max-height` are not
+  walked, because the text names only `height`. Firefox resolves them so, and
+  Chromium extends the quirk to them.
+- **The html element fills the initial containing block** (§3.6) when it is
+  the root and its computed height is `auto`: its border box is the larger of
+  the initial containing block's block size less its block margins and its
+  normal border box after `min-height` and `max-height`. A `max-height` does not
+  cap the fill, because the text takes the larger of the two after the normal
+  size is found. Chromium caps it; Firefox has no fill quirk.
+- **The body element fills the html element** (§3.7): the first `body` child of
+  an html root, with an `auto` height, gets the larger of the html element's
+  content box less the body's own used block margins and its normal border box.
+  Chromium subtracts the margin that collapses through the body's end instead,
+  which the text does not say. The html element's content box is offered to the
+  body as the space's available block size, and only to it. A margin that
+  collapses through the end of a filled box still does, since its computed
+  height is `auto`.
+- The body fill's condition reads only what is built. `position`, `float` and
+  `column-span` are refused until their steps, which add their own conditions to
+  it.
+
+The HTML Standard's margin collapsing quirks are markup's: its quirks sheet and
+`substantial_siblings` decide the margins, and layout sees computed values.
+Those depend on sibling text, so a text edit rebuilds the box tree (below) and
+a style version that moves is never missed.
+
 The block mode's dependency report names what it read: the fixed inline size,
-both percentage bases exactly, and the flow. The initial containing block's
+both percentage bases exactly, the available block size exactly when a fill or
+a quirks-mode height read it, and the flow. The initial containing block's
 reads the environment.
 
 **The result cache.** Each box keeps its last layout result. A request to lay

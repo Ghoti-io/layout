@@ -33,7 +33,8 @@
  * partial layout is never offered as an answer.
  *
  * Each case is parsed by Markup's HTML parser and styled with the HTML Standard's user-agent sheet (its quirks
- * sheet as well for a document in quirks mode) and the case's own <style> elements. A <link> stylesheet is not
+ * sheet as well for a document in quirks mode), its presentational hints (which give `body` its 8px margins), and
+ * the case's own <style> elements, as a browser styles a page. A <link> stylesheet is not
  * fetched: the corpus links only the pinned Ahem's @font-face sheet, which sets no layout property.
  */
 
@@ -260,7 +261,8 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
   if (gmark_cssom_document_new(&config, &doc) != GMARK_CSS_OK ||
       gmark_cssom_document_register_html_ua_sheet(doc, GMARK_CSS_HTML_UA_STANDARD, NULL, NULL) != GMARK_CSS_OK ||
       (mode == GMARK_TREE_MODE_QUIRKS &&
-          gmark_cssom_document_register_html_ua_sheet(doc, GMARK_CSS_HTML_UA_QUIRKS, NULL, NULL) != GMARK_CSS_OK)) {
+          gmark_cssom_document_register_html_ua_sheet(doc, GMARK_CSS_HTML_UA_QUIRKS, NULL, NULL) != GMARK_CSS_OK) ||
+      gmark_cssom_document_register_html_presentational_hints(doc, NULL, NULL) != GMARK_CSS_OK) {
     die(path, "the CSSOM document or the user-agent sheet");
   }
   bo = gmark_cssom_markup_options_default();

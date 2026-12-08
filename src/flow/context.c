@@ -126,10 +126,13 @@ struct GLAY_Context {
   void * refused_user;
   GLAY_FlowProps props;
   GLAY_RefusalCheck * check;
-  GLAY_BlockModeData block_data, independent_data;
-  GLAY_Mode block_mode, independent_mode, viewport_mode;
+  /* The block modes, by fill quirk and by whether the box is an independent formatting context. */
+  GLAY_BlockModeData block_data[3][2];
+  GLAY_Mode block_modes[3][2], viewport_mode;
 
   GLAY_BoxTree * boxes; /* NULL until built, and after a failed build */
+  bool root_is_html;    /* the root is an HTML html element, in quirks mode (§3.6 fills it) */
+  GLAY_Node body;       /* the document's body element, in quirks mode (§3.7 fills it); NULL for none */
   GMARK_CSS_Flow icb_flow;
   Map map;
   bool rebuild;
@@ -214,6 +217,10 @@ GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Contex
   if ((r = glay_styled_tree_check(options->tree, error)) != GLAY_OK) {
     return r;
   }
+  if (options->mode == GLAY_DOCUMENT_QUIRKS && !glay_styled_tree_has(options->tree, GLAY_STYLED_CB_HTML_NAME)) {
+    return fail(error, GLAY_ERR_UNSUPPORTED, "Quirks mode's quirks name the html and body elements, and the tree cannot",
+        "html_name");
+  }
   a = options->allocator ? options->allocator : glay_allocator_default();
   c = (GLAY_Context *)a->calloc_fn(a->ctx, 1, sizeof *c);
   if (!c) {
@@ -232,17 +239,23 @@ GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Contex
     a->free_fn(a->ctx, c);
     return r;
   }
-  c->block_data.props = &c->props;
-  c->block_data.independent = false;
-  c->independent_data.props = &c->props;
-  c->independent_data.independent = true;
-  c->block_mode.name = "block";
-  c->block_mode.step = glay__block_step;
-  c->block_mode.release = glay__block_release;
-  c->block_mode.ctx = &c->block_data;
-  c->independent_mode = c->block_mode;
-  c->independent_mode.name = "flow-root";
-  c->independent_mode.ctx = &c->independent_data;
+  for (int f = 0; f < 3; f++) {
+    static const char * const names[3][2] = {
+        {"block", "flow-root"},
+        {"block (the html element fills the viewport)", "flow-root (the html element fills the viewport)"},
+        {"block (the body element fills the html element)", "flow-root (the body element fills the html element)"},
+    };
+    for (int i = 0; i < 2; i++) {
+      c->block_data[f][i].props = &c->props;
+      c->block_data[f][i].independent = i == 1;
+      c->block_data[f][i].quirks = c->mode == GLAY_DOCUMENT_QUIRKS;
+      c->block_data[f][i].fill = (GLAY_FillQuirk)f;
+      c->block_modes[f][i].name = names[f][i];
+      c->block_modes[f][i].step = glay__block_step;
+      c->block_modes[f][i].release = glay__block_release;
+      c->block_modes[f][i].ctx = &c->block_data[f][i];
+    }
+  }
   c->viewport_mode.name = "initial containing block";
   c->viewport_mode.step = glay__viewport_step;
   c->viewport_mode.release = glay__viewport_release;
@@ -337,7 +350,7 @@ static bool flows_equal(const GMARK_CSS_Flow * a, const GMARK_CSS_Flow * b) {
 
 /* What an element generates, with its refusals: the one predicate both the build and a restyle use. */
 static GLAY_Result element(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Computed_Style * parent_style, bool is_root,
-    bool parent_is_root, Made * out, GLAY_Error * error) {
+    bool parent_is_root, GLAY_FillQuirk fill, Made * out, GLAY_Error * error) {
   static const struct {
     int axis; /* index into the sizes read below */
     const char * feature;
@@ -455,7 +468,11 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Comput
     }
   }
   out->makes_box = true;
-  out->mode = (is_root || display.kind == GLAY_DISPLAY_FLOW_ROOT) ? &c->independent_mode : &c->block_mode;
+  /* Quirks Mode Standard §3.7 applies to a body that is not inline-level, absolutely positioned, floated or a
+     column spanner: here every box is block-level, and `position`, `float` and `column-span` are refused by the
+     ledger unless initial (a refused value reads as its initial value), so the conditions hold. The step that builds
+     each of them adds its condition here (design.md §12). */
+  out->mode = &c->block_modes[fill][(is_root || display.kind == GLAY_DISPLAY_FLOW_ROOT) ? 1 : 0];
   out->style = style;
   out->version = version;
   return GLAY_OK;
@@ -532,13 +549,8 @@ static GLAY_Result build(GLAY_Context * c, GLAY_Error * error) {
     return r;
   }
   memset(&c->icb_flow, 0, sizeof c->icb_flow);
-  if (c->mode == GLAY_DOCUMENT_QUIRKS && (r = refuse(c, NULL, GLAY_PSEUDO_NONE, "quirks mode", "3.2", error)) != GLAY_OK) {
-    return r;
-  }
-  if (c->mode == GLAY_DOCUMENT_LIMITED_QUIRKS &&
-      (r = refuse(c, NULL, GLAY_PSEUDO_NONE, "limited-quirks mode", "3.3", error)) != GLAY_OK) {
-    return r;
-  }
+  c->root_is_html = false;
+  c->body = NULL;
   root = t->root(t->user);
   if (!root) {
     return GLAY_OK;
@@ -546,7 +558,21 @@ static GLAY_Result build(GLAY_Context * c, GLAY_Error * error) {
   if (t->kind(t->user, root) != GLAY_NODE_ELEMENT) {
     return fail(error, GLAY_ERR_INVALID, "The tree's root is not an element", "root");
   }
-  if ((r = element(c, root, NULL, true, false, &made, error)) != GLAY_OK) {
+  if (c->mode == GLAY_DOCUMENT_QUIRKS) {
+    /* Quirks Mode Standard 2.2: the document's body element is the first child of the document element that is a
+       body element, when the document element is an html element. */
+    const char * name = t->html_name(t->user, root);
+    c->root_is_html = name && strcmp(name, "html") == 0;
+    for (GLAY_Node k = c->root_is_html ? t->first_child(t->user, root) : NULL; k && !c->body; k = t->next_sibling(t->user, k)) {
+      if (t->kind(t->user, k) == GLAY_NODE_ELEMENT) {
+        const char * kn = t->html_name(t->user, k);
+        if (kn && strcmp(kn, "body") == 0) {
+          c->body = k;
+        }
+      }
+    }
+  }
+  if ((r = element(c, root, NULL, true, false, c->root_is_html ? GLAY_FILL_HTML : GLAY_FILL_NONE, &made, error)) != GLAY_OK) {
     return r;
   }
   if (!made.makes_box) {
@@ -587,8 +613,8 @@ static GLAY_Result build(GLAY_Context * c, GLAY_Error * error) {
       break;
     case GLAY_NODE_ELEMENT: {
       GLAY_Box * b = NULL;
-      if ((r = element(c, n, (const GMARK_CSS_Computed_Style *)glay_box_style(parent), false, parent == root_box, &made,
-               error)) != GLAY_OK) {
+      if ((r = element(c, n, (const GMARK_CSS_Computed_Style *)glay_box_style(parent), false, parent == root_box,
+               n == c->body ? GLAY_FILL_BODY : GLAY_FILL_NONE, &made, error)) != GLAY_OK) {
         return r;
       }
       if (!made.makes_box) {
@@ -638,6 +664,8 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
   }
   c->refusal_count = kept;
   if ((r = element(c, n, parent_style, parent_style == NULL, parent_style && glay_box_anonymous(glay_box_parent(parent)),
+           parent_style == NULL ? (c->root_is_html ? GLAY_FILL_HTML : GLAY_FILL_NONE)
+                                : (n == c->body ? GLAY_FILL_BODY : GLAY_FILL_NONE),
            &made, error)) != GLAY_OK) {
     return r;
   }

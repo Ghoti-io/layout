@@ -88,6 +88,17 @@ static GLAY_Result block_axis(const GLAY_SizeValue * sv, const GLAY_Unit * basis
   return GLAY_OK;
 }
 
+/* Whether a sizing value is a length-percentage with a percentage in it. */
+static bool needs_basis(const GLAY_SizeValue * sv) {
+  GLAY_Unit out;
+  GLAY_LengthKind kind;
+  bool clamped = false;
+  if (sv->kind != GLAY_SV_LENGTH) {
+    return false;
+  }
+  return glay_length_resolve(sv->value, NULL, &out, &kind, &clamped, NULL) == GLAY_OK && kind == GLAY_LENGTH_NEEDS_BASIS;
+}
+
 static bool is_zero(GLAY_Unit u) {
   return glay_unit_cmp(u, glay_unit_zero()) == 0;
 }
@@ -110,7 +121,12 @@ typedef struct BlockLocal {
   GLAY_Unit inline_size;  /* border box */
   GLAY_Unit content_inline;
   GLAY_Edges padding, border;
-  GLAY_Size content_block; /* the content-box block size when definite: the children's percentage basis */
+  GLAY_Size content_block; /* the content-box block size when definite */
+  GLAY_Size child_percent_block;   /* what a child's block-axis percentages resolve against */
+  GLAY_Size child_available_block; /* the block size this box's content box offers a child (the fill quirks read it) */
+  bool fill;                       /* a fill quirk applies to this box (Quirks Mode Standard §3.6, §3.7) */
+  GLAY_Unit fill_size;             /* its filled border-box block size */
+  bool reads_available;            /* the space's available block size decided something (a basis, the fill) */
   bool height_auto;        /* `height` behaves as auto (§10.5: auto, or a percentage of an indefinite size) */
   bool height_zero;        /* `height` is a length that is zero */
   GLAY_Unit min_block, max_block;
@@ -157,8 +173,14 @@ static GLAY_Result ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * step,
   l->child_margin_end = be.value;
   l->child_inline_offset = glay_unit_add(glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped),
       used.margin_start, &l->clamped);
-  glay__child_space(&l->flow, l->content_inline, &l->content_block, used.border_box, glay_step_space(step)->environment,
-      &l->child_space);
+  {
+    /* The body element fills this box's content box (§3.7); every other child is offered the content box as it is. */
+    const GLAY_Mode * m = glay_box_mode(l->child);
+    bool body = m && m->step == glay__block_step && ((const GLAY_BlockModeData *)m->ctx)->fill == GLAY_FILL_BODY;
+    glay__child_space(&l->flow, l->content_inline, &l->child_percent_block,
+        body ? &l->child_available_block : &l->content_block, used.border_box, glay_step_space(step)->environment,
+        &l->child_space);
+  }
   glay_step_layout(step, l->child, &l->child_space);
   return GLAY_OK;
 }
@@ -235,11 +257,21 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
   pb_block = glay_unit_add(glay_unit_add(l->padding.block_start, l->padding.block_end, &l->clamped),
       glay_unit_add(l->border.block_start, l->border.block_end, &l->clamped), &l->clamped);
   bb = glay__border_box(props, style);
-  basis = space->percent_block.kind == GLAY_SIZE_DEFINITE ? &space->percent_block.value : NULL;
   if ((r = glay__read_size(style, glay__axis_property(props, &l->flow, false, 0), &size, error)) != GLAY_OK ||
       (r = glay__read_size(style, glay__axis_property(props, &l->flow, false, 1), &min, error)) != GLAY_OK ||
       (r = glay__read_size(style, glay__axis_property(props, &l->flow, false, 2), &max, error)) != GLAY_OK) {
     return r;
+  }
+  /* The containing block's block size, for the percentages of this box's height, min-height and max-height. The
+     space's percentage basis is where the percentage height calculation quirk's walk has got to (in no-quirks mode,
+     the containing block's own size); the quirk applies to "an element whose height is a <percentage>" (Quirks
+     Mode Standard §3.5), so any other box resolves against its containing block's content box, which the parent
+     offers as the available block size. Firefox resolves a min-height or max-height so; Chromium extends the quirk
+     to them (the corpus's quirks-percent-height-minmax, ruled). */
+  basis = space->percent_block.kind == GLAY_SIZE_DEFINITE ? &space->percent_block.value : NULL;
+  if (data->quirks && !needs_basis(&size)) {
+    basis = space->available_block.kind == GLAY_SIZE_DEFINITE ? &space->available_block.value : NULL;
+    l->reads_available = true;
   }
   /* §10.7: a min of a percentage of an indefinite size is 0, a max `none`. */
   l->min_block = glay_unit_zero();
@@ -271,6 +303,38 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
     l->content_block.kind = GLAY_SIZE_DEFINITE;
     l->content_block.value = used;
   }
+  {
+    /* A computed block size of `auto` (a refused value reads as its initial value, `auto`). */
+    bool computed_auto = size.kind == GLAY_SV_AUTO || size.kind == GLAY_SV_REFUSED;
+    l->child_percent_block = l->content_block;
+    l->child_available_block = l->content_block;
+    if (l->content_block.kind != GLAY_SIZE_DEFINITE && data->quirks && computed_auto) {
+      /* Quirks Mode Standard §3.5: a percentage height's containing block skips an ancestor block container whose
+         computed height is auto, up to the initial containing block; this box's own basis is where that walk has
+         got to. Both pinned browsers resolve `height` so. */
+      l->child_percent_block = space->percent_block;
+    }
+    l->fill = data->fill != GLAY_FILL_NONE && computed_auto && space->available_block.kind == GLAY_SIZE_DEFINITE;
+    if (l->fill) {
+      /* §3.6 and §3.7, step 1 and 2: the containing block's block size (the initial containing block's for the html
+         element, the html element's content box's for the body element) less the sum of the box's used block
+         margins. Step 3, the larger of that and the border box the box has otherwise, is finish()'s. */
+      GLAY_Margin is, ie, bs, be;
+      GLAY_Unit content;
+      if ((r = glay__read_margins(props, style, &space->flow, space->percent_inline.value, &is, &ie, &bs, &be, &l->clamped,
+               error)) != GLAY_OK) {
+        return r;
+      }
+      l->fill_size = glay_unit_max_of(
+          glay_unit_sub(glay_unit_sub(space->available_block.value, bs.value, &l->clamped), be.value, &l->clamped),
+          glay_unit_zero());
+      /* The content box the body element fills: at least the filled border box's, and the min-height's. The
+         html element's size depends on the body's, so its own content cannot be waited for; it is at least this. */
+      content = glay_unit_max_of(glay_unit_sub(l->fill_size, pb_block, &l->clamped), l->min_block);
+      l->child_available_block.kind = GLAY_SIZE_DEFINITE;
+      l->child_available_block.value = glay_unit_max_of(content, glay_unit_zero());
+    }
+  }
   l->top_adjoins = !l->independent && is_zero(l->border.block_start) && is_zero(l->padding.block_start);
   l->leading = l->top_adjoins;
   if ((r = glay_fragment_builder_create(glay_step_allocator(step), box, &l->flow, &l->builder, error)) != GLAY_OK) {
@@ -293,7 +357,7 @@ static GLAY_Result finish(GLAY_ModeStep * step, BlockLocal * l, GLAY_LayoutResul
      that has zero computed 'min-height', zero or 'auto' computed 'height', and no in-flow children" adjoin;
      children whose own margins collapse through count as none. */
   end_adjoins = !l->independent && is_zero(l->border.block_end) && is_zero(l->padding.block_end);
-  if (!l->placed && l->top_adjoins && end_adjoins && (l->height_auto || l->height_zero) && is_zero(l->min_block)) {
+  if (!l->placed && l->top_adjoins && end_adjoins && (l->height_auto || l->height_zero) && is_zero(l->min_block) && !l->fill) {
     outputs.collapsed_through = true;
     outputs.start_margin_strut = l->strut;
     content = glay_unit_zero();
@@ -326,6 +390,7 @@ static GLAY_Result finish(GLAY_ModeStep * step, BlockLocal * l, GLAY_LayoutResul
   }
   /* A content block size is never negative, whatever negative margins pulled it to. */
   content = glay_unit_max_of(content, glay_unit_zero());
+
   if (l->content_block.kind == GLAY_SIZE_DEFINITE) {
     block_size = l->content_block.value;
   }
@@ -340,6 +405,12 @@ static GLAY_Result finish(GLAY_ModeStep * step, BlockLocal * l, GLAY_LayoutResul
       glay_unit_add(glay_unit_add(l->padding.block_start, l->padding.block_end, &l->clamped),
           glay_unit_add(l->border.block_start, l->border.block_end, &l->clamped), &l->clamped),
       &l->clamped);
+  if (l->fill) {
+    /* Quirks Mode Standard §3.6 and §3.7, step 3: "the bigger of size and the normal border box size the element
+       would have according to the CSS specification", which is after its min-height and max-height. The computed
+       height stays auto, so the last child's block-end margin still collapses through (§8.3.1). */
+    block_size = glay_unit_max_of(block_size, l->fill_size);
+  }
   size.inline_size = l->inline_size;
   size.block_size = block_size;
   if ((r = glay_fragment_builder_set_size(l->builder, size, error)) != GLAY_OK) {
@@ -357,6 +428,9 @@ static GLAY_Result finish(GLAY_ModeStep * step, BlockLocal * l, GLAY_LayoutResul
   glay_deps_exact(&deps, GLAY_FIELD_PERCENT_INLINE, space->percent_inline.value);
   glay_deps_exact(&deps, GLAY_FIELD_PERCENT_BLOCK, space->percent_block.value);
   glay_deps_exact(&deps, GLAY_FIELD_FLOW, glay_unit_zero());
+  if (l->fill || l->reads_available) {
+    glay_deps_exact(&deps, GLAY_FIELD_AVAILABLE_BLOCK, space->available_block.value);
+  }
   r = glay_layout_result_create(glay_step_allocator(step), frag, &outputs, &deps, space, out, error);
   glay_fragment_unref(frag);
   return r;
@@ -489,7 +563,7 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
       l->root_at.block_offset = bs.value;
       block.kind = GLAY_SIZE_DEFINITE;
       block.value = icb.block_size;
-      glay__child_space(&l->flow, icb.inline_size, &block, used.border_box, env, &l->child_space);
+      glay__child_space(&l->flow, icb.inline_size, &block, &block, used.border_box, env, &l->child_space);
       *state = 1;
       glay_step_layout(step, root, &l->child_space);
       return GLAY_OK;

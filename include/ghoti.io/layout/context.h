@@ -36,8 +36,7 @@
  * ::GLAY_ERR_UNSUPPORTED and the feature in ::GLAY_Error::field. The reporting form calls back once per
  * refusal and lays out the rest, in a way that is defined for each kind: an element whose box cannot be
  * generated generates none (its subtree is neither laid out nor asked); a refused property is laid out as
- * if it had its initial value; refused content (text, until inline layout) is laid out as if absent; a refused
- * document mode (quirks, limited quirks) is laid out as no-quirks mode, the quirks not applied. The
+ * if it had its initial value; refused content (text, until inline layout) is laid out as if absent. The
  * reporting form's output is never a conforming layout when it reported anything.
  *
  * **Lifetimes.** The result's fragments name boxes (glay_fragment_box()), which belong to the context: a box
@@ -89,8 +88,8 @@ typedef void (*GLAY_RefusedFn)(void * user, const GLAY_Refusal * refusal);
  */
 typedef enum GLAY_DocumentMode {
   GLAY_DOCUMENT_NO_QUIRKS = 0, ///< The default.
-  GLAY_DOCUMENT_LIMITED_QUIRKS, ///< Its one layout quirk, the line height calculation quirk, is inline layout's (step 3.3) and refused until then.
-  GLAY_DOCUMENT_QUIRKS          ///< Its block quirks are step 3.2's, its line quirks step 3.3's and its table quirks step 7's; refused until built.
+  GLAY_DOCUMENT_LIMITED_QUIRKS, ///< Its quirks, the line height calculation quirk and the blocks ignore line-height quirk, act on inline content only, which is refused until inline layout (step 3.3) builds them with it.
+  GLAY_DOCUMENT_QUIRKS          ///< The block quirks (the html element fills the viewport, the body element fills the html element, the percentage height calculation quirk) are applied; its line quirks act on inline content and its table quirks on tables, each refused until built. Needs the tree's `html_name`.
 } GLAY_DocumentMode;
 
 /** @brief What a context is made with. Start from glay_context_options_default(). */
@@ -114,8 +113,8 @@ GLAY_API GLAY_ContextOptions glay_context_options_default(void);
  *
  * @return ::GLAY_OK; ::GLAY_ERR_INVALID naming the field (no options or `out`, a size too small, no tree or
  *   registry, the reporting form with no callback, limits above their maxima, a mode outside the enumeration);
- *   what glay_styled_tree_check()
- *   returns for the tree; ::GLAY_ERR_OOM.
+ *   what glay_styled_tree_check() returns for the tree; ::GLAY_ERR_UNSUPPORTED naming `html_name` (quirks mode, and
+ *   the tree has no `html_name`); ::GLAY_ERR_OOM.
  */
 GLAY_API GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Context ** out, GLAY_Error * error);
 

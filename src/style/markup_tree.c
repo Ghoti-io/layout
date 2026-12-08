@@ -291,6 +291,19 @@ static GLAY_Result cb_replaced(void * user, GLAY_Node element, bool * is_replace
   return a->replaced(a->replaced_user, n, is_replaced, out, error);
 }
 
+static const char * cb_html_name(void * user, GLAY_Node element) {
+  const GMARK_Tree_Node * n = (const GMARK_Tree_Node *)element;
+  (void)user;
+  if (gmark_tree_node_kind(n) != GMARK_TREE_KIND_ELEMENT) {
+    return NULL;
+  }
+  const char * ns = gmark_tree_element_namespace(n);
+  if (!ns || strcmp(ns, GMARK_TREE_NS_HTML) != 0) {
+    return NULL;
+  }
+  return gmark_tree_element_local_name(n);
+}
+
 GLAY_MarkupTreeOptions glay_markup_tree_options_default(void) {
   GLAY_MarkupTreeOptions o;
   memset(&o, 0, sizeof o);
@@ -340,6 +353,7 @@ GLAY_Result glay_markup_tree_create(const GLAY_MarkupTreeOptions * options, GLAY
   a->table.style = cb_style;
   a->table.text = cb_text;
   a->table.replaced = options->replaced ? cb_replaced : NULL;
+  a->table.html_name = cb_html_name;
   *out = a;
   return GLAY_OK;
 }

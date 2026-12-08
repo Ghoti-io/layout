@@ -1,0 +1,11 @@
+<html id="html">
+<meta charset="utf-8">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<title>quirks-fill-max-height</title>
+<meta name="spec" content="quirks §3.6, §3.7">
+<meta name="assert" content="The fill quirks take the larger of the filled size and the size the element would otherwise have, which a max-height limits. (No doctype: the document is in quirks mode.)">
+<style>
+html { max-height: 200px; } body { max-height: 100px; }
+</style>
+<body id="body"><div id="a" style="height: 20px"></div></body>
+</html>

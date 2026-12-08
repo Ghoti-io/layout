@@ -456,15 +456,16 @@ GLAY_Result glay__block_inline_size(const GLAY_FlowProps * props, const GMARK_CS
   return GLAY_OK;
 }
 
-void glay__child_space(const GMARK_CSS_Flow * flow, GLAY_Unit cb_inline, const GLAY_Size * cb_block,
-    GLAY_Unit border_box_inline, const GLAY_Environment * environment, GLAY_ConstraintSpace * out) {
+void glay__child_space(const GMARK_CSS_Flow * flow, GLAY_Unit cb_inline, const GLAY_Size * cb_percent_block,
+    const GLAY_Size * cb_available_block, GLAY_Unit border_box_inline, const GLAY_Environment * environment,
+    GLAY_ConstraintSpace * out) {
   glay_space_init(out);
   out->flow = *flow;
   out->available_inline.kind = GLAY_SIZE_DEFINITE;
   out->available_inline.value = cb_inline;
   out->percent_inline = out->available_inline;
-  out->available_block = *cb_block;
-  out->percent_block = *cb_block;
+  out->available_block = *cb_available_block;
+  out->percent_block = *cb_percent_block;
   out->fixed_inline.kind = GLAY_SIZE_DEFINITE;
   out->fixed_inline.value = border_box_inline;
   out->environment = environment;

@@ -103,6 +103,7 @@ typedef enum GLAY_StyledCallback {
   GLAY_STYLED_CB_STYLE,
   GLAY_STYLED_CB_TEXT,
   GLAY_STYLED_CB_REPLACED,
+  GLAY_STYLED_CB_HTML_NAME,
   GLAY_STYLED_CB_COUNT ///< The number of callbacks; not one.
 } GLAY_StyledCallback;
 
@@ -150,6 +151,13 @@ typedef struct GLAY_StyledTree {
    * dimensions is laid out by the pinned fallback and reported, never guessed.
    */
   GLAY_Result (*replaced)(void * user, GLAY_Node element, bool * is_replaced, GLAY_Replaced * out, GLAY_Error * error);
+  /**
+   * The local name of `element` when it is in the HTML namespace (`http://www.w3.org/1999/xhtml`), as NUL-terminated
+   * UTF-8 that stays valid until the layout call returns; NULL for an element in any other namespace or none. The
+   * Quirks Mode Standard's quirks name the `html` and `body` elements, so a context in quirks mode needs it: without
+   * it glay_context_create() fails with ::GLAY_ERR_UNSUPPORTED naming `html_name`. An element's name never changes.
+   */
+  const char * (*html_name)(void * user, GLAY_Node element);
 } GLAY_StyledTree;
 
 /** @brief The name of a callback ("root", "parent", ...); "unknown" for a number that is not one. Static. */
@@ -160,7 +168,7 @@ GLAY_API bool glay_styled_tree_has(const GLAY_StyledTree * tree, GLAY_StyledCall
 
 /**
  * @brief Check the table: it is there, its `size` holds at least `size` and `user`, and every callback a layout needs
- * (all but `replaced`) is present.
+ * (all but `replaced` and `html_name`) is present.
  *
  * @param tree The table.
  * @param error Names the first missing callback (::GLAY_Error::field), or NULL.

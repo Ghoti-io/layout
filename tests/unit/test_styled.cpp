@@ -63,6 +63,10 @@ GLAY_Result f_replaced(void *, GLAY_Node, bool * is_replaced, GLAY_Replaced *, G
   return GLAY_OK;
 }
 
+const char * f_html_name(void *, GLAY_Node) {
+  return nullptr;
+}
+
 GLAY_StyledTree full(Fake * f) {
   GLAY_StyledTree t;
   std::memset(&t, 0, sizeof t);
@@ -76,6 +80,7 @@ GLAY_StyledTree full(Fake * f) {
   t.style = f_style;
   t.text = f_text;
   t.replaced = f_replaced;
+  t.html_name = f_html_name;
   return t;
 }
 
@@ -89,6 +94,7 @@ void clear(GLAY_StyledTree & t, GLAY_StyledCallback cb) {
   case GLAY_STYLED_CB_STYLE: t.style = nullptr; break;
   case GLAY_STYLED_CB_TEXT: t.text = nullptr; break;
   case GLAY_STYLED_CB_REPLACED: t.replaced = nullptr; break;
+  case GLAY_STYLED_CB_HTML_NAME: t.html_name = nullptr; break;
   case GLAY_STYLED_CB_COUNT: break;
   }
 }
@@ -104,6 +110,7 @@ size_t size_before(GLAY_StyledCallback cb) {
   case GLAY_STYLED_CB_STYLE: return offsetof(GLAY_StyledTree, style);
   case GLAY_STYLED_CB_TEXT: return offsetof(GLAY_StyledTree, text);
   case GLAY_STYLED_CB_REPLACED: return offsetof(GLAY_StyledTree, replaced);
+  case GLAY_STYLED_CB_HTML_NAME: return offsetof(GLAY_StyledTree, html_name);
   case GLAY_STYLED_CB_COUNT: break;
   }
   return 0;
@@ -127,7 +134,7 @@ GLAY_Replaced replaced_ok() {
 } // namespace
 
 TEST(StyledTree, CallbackNames) {
-  const char * want[] = {"root", "parent", "first_child", "next_sibling", "kind", "style", "text", "replaced"};
+  const char * want[] = {"root", "parent", "first_child", "next_sibling", "kind", "style", "text", "replaced", "html_name"};
   ASSERT_EQ(sizeof want / sizeof want[0], static_cast<size_t>(GLAY_STYLED_CB_COUNT));
   for (int i = 0; i < GLAY_STYLED_CB_COUNT; ++i) {
     EXPECT_STREQ(glay_styled_callback_name(static_cast<GLAY_StyledCallback>(i)), want[i]);
@@ -167,8 +174,8 @@ TEST(StyledTree, CheckNamesEachMissingCallback) {
     clear(missing, cb);
     e = GLAY_Error{};
     GLAY_Result got = glay_styled_tree_check(&missing, &e);
-    if (cb == GLAY_STYLED_CB_REPLACED) {
-      EXPECT_EQ(got, GLAY_OK) << "replaced is optional";
+    if (cb == GLAY_STYLED_CB_REPLACED || cb == GLAY_STYLED_CB_HTML_NAME) {
+      EXPECT_EQ(got, GLAY_OK) << glay_styled_callback_name(cb) << " is optional";
       continue;
     }
     EXPECT_EQ(got, GLAY_ERR_UNSUPPORTED) << glay_styled_callback_name(cb);

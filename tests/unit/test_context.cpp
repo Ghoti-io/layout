@@ -76,9 +76,10 @@ struct Page {
   GMARK_CSSOM_Markup_Binding * binding = nullptr;
   GLAY_MarkupTree * adapter = nullptr;
 
-  explicit Page(const std::string & body, const std::string & sheet = "") {
-    std::string html = "<!DOCTYPE html><html><head><style>html,body{margin:0;padding:0}" + sheet + "</style></head><body>" +
-        body + "</body></html>";
+  // `quirks`: no doctype, so Markup parses the page in quirks mode, and the HTML Standard's quirks sheet is registered.
+  explicit Page(const std::string & body, const std::string & sheet = "", bool quirks = false) {
+    std::string html = std::string(quirks ? "" : "<!DOCTYPE html>") + "<html><head><style>html,body{margin:0;padding:0}" +
+        sheet + "</style></head><body>" + body + "</body></html>";
     GMARK_HTML_Result hr;
     std::memset(&hr, 0, sizeof hr);
     EXPECT_EQ(gmark_html_parse(html.data(), html.size(), nullptr, &markup, &hr), GMARK_HTML_OK);
@@ -94,6 +95,10 @@ struct Page {
     c.element_state = &all_rendered;
     EXPECT_EQ(gmark_cssom_document_new(&c, &doc), GMARK_CSS_OK);
     EXPECT_EQ(gmark_cssom_document_register_html_ua_sheet(doc, GMARK_CSS_HTML_UA_STANDARD, nullptr, nullptr), GMARK_CSS_OK);
+    if (quirks) {
+      EXPECT_EQ(gmark_tree_document_mode(markup), GMARK_TREE_MODE_QUIRKS);
+      EXPECT_EQ(gmark_cssom_document_register_html_ua_sheet(doc, GMARK_CSS_HTML_UA_QUIRKS, nullptr, nullptr), GMARK_CSS_OK);
+    }
     GMARK_CSSOM_Markup_Options bo = gmark_cssom_markup_options_default();
     EXPECT_EQ(gmark_cssom_markup_binding_new(doc, gmark_cssom_document_scope(doc), markup, &bo, &binding), GMARK_CSS_OK);
     sync();
@@ -145,11 +150,12 @@ struct Refused {
 struct Context {
   GLAY_Context * c = nullptr;
   Refused refused;
-  Context(const Page & p, bool strict = true) {
+  Context(const Page & p, bool strict = true, GLAY_DocumentMode mode = GLAY_DOCUMENT_NO_QUIRKS) {
     GLAY_ContextOptions o = glay_context_options_default();
     o.tree = p.t();
     o.registry = registry();
     o.strict = strict;
+    o.mode = mode;
     if (!strict) {
       o.refused = &Refused::fn;
       o.refused_user = &refused;
@@ -474,52 +480,172 @@ TEST(Refusal, TheReportingFormLaysOutTheRest) {
   EXPECT_EQ(cx.refused.features.size(), 6u);
 }
 
-// The document's mode: quirks mode's block quirks are 3.2's and limited-quirks mode's line height quirk 3.3's.
-// The reporting form lays the page out as no-quirks mode, and reports the mode with no node.
-TEST(Refusal, AQuirksModeIsRefusedByStep) {
-  Page p("<div id=a></div>", "#a{height:10px}");
-  struct Case {
-    GLAY_DocumentMode mode;
-    const char * feature;
-  } cases[] = {{GLAY_DOCUMENT_QUIRKS, "quirks mode (3.2)"}, {GLAY_DOCUMENT_LIMITED_QUIRKS, "limited-quirks mode (3.3)"},
-      {GLAY_DOCUMENT_NO_QUIRKS, nullptr}};
-  for (const Case & k : cases) {
-    for (bool strict : {true, false}) {
-      GLAY_ContextOptions o = glay_context_options_default();
-      Refused refused;
-      o.tree = p.t();
-      o.registry = registry();
-      o.strict = strict;
-      o.mode = k.mode;
-      o.refused = &Refused::fn;
-      o.refused_user = &refused;
-      GLAY_Context * c = nullptr;
-      ASSERT_EQ(glay_context_create(&o, &c, nullptr), GLAY_OK);
-      GLAY_Environment env = viewport();
-      GLAY_LayoutResult * res = nullptr;
-      GLAY_Error e{};
-      GLAY_Result r = glay_context_layout(c, &env, &res, &e);
-      if (strict && k.feature) {
-        EXPECT_EQ(r, GLAY_ERR_UNSUPPORTED);
-        EXPECT_EQ(std::string(e.field) + " (" + (k.mode == GLAY_DOCUMENT_QUIRKS ? "3.2" : "3.3") + ")", k.feature);
-      } else {
-        ASSERT_EQ(r, GLAY_OK);
-        std::vector<std::string> want;
-        if (!strict && k.feature) {
-          want.push_back(k.feature);
-        }
-        EXPECT_EQ(refused.features, want);
-        if (!want.empty()) {
-          EXPECT_EQ(refused.nodes[0], nullptr);
-        }
-        // Laid out as no-quirks mode all the same.
-        const GLAY_Fragment * root = glay_fragment_child(glay_layout_result_fragment(res), 0);
-        ASSERT_NE(root, nullptr);
-        EXPECT_EQ(glay_unit_to_raw(glay_fragment_size(root).block_size), px(10));
-        glay_layout_result_unref(res);
-      }
-      glay_context_destroy(c);
+// A context in one document mode over a page (the reporting form, its refusals kept).
+struct ModeContext {
+  Refused refused;
+  GLAY_Context * c = nullptr;
+  ModeContext(const GLAY_StyledTree * t, GLAY_DocumentMode mode) {
+    GLAY_ContextOptions o = glay_context_options_default();
+    o.tree = t;
+    o.registry = registry();
+    o.strict = false;
+    o.mode = mode;
+    o.refused = &Refused::fn;
+    o.refused_user = &refused;
+    EXPECT_EQ(glay_context_create(&o, &c, nullptr), GLAY_OK);
+  }
+  ModeContext(const ModeContext &) = delete;
+  ModeContext & operator=(const ModeContext &) = delete;
+  ~ModeContext() {
+    glay_context_destroy(c);
+  }
+  // The block sizes of the root, the body and the body's children, in 1/64 px.
+  std::vector<int32_t> sizes(const GLAY_Environment & env) {
+    std::vector<int32_t> out;
+    GLAY_LayoutResult * res = nullptr;
+    EXPECT_EQ(glay_context_layout(c, &env, &res, nullptr), GLAY_OK);
+    if (!res) {
+      return out;
     }
+    const GLAY_Fragment * root = glay_fragment_child(glay_layout_result_fragment(res), 0);
+    const GLAY_Fragment * body = root ? glay_fragment_child(root, 0) : nullptr;
+    if (root && body) {
+      out.push_back(glay_unit_to_raw(glay_fragment_size(root).block_size));
+      out.push_back(glay_unit_to_raw(glay_fragment_size(body).block_size));
+      for (size_t i = 0; i < glay_fragment_child_count(body); i++) {
+        out.push_back(glay_unit_to_raw(glay_fragment_size(glay_fragment_child(body, i)).block_size));
+      }
+    }
+    glay_layout_result_unref(res);
+    return out;
+  }
+};
+
+// The Quirks Mode Standard's block quirks, in quirks mode only: the html element fills the viewport less its margins
+// (§3.6), the body element fills the html element's content box less its own (§3.7), and a percentage height skips
+// auto-height block containers up to the initial containing block (§3.5). Limited-quirks mode has only line quirks,
+// so its blocks lay out as no-quirks mode's, and nothing is refused for the mode itself.
+TEST(Quirks, TheBlockQuirksHoldInQuirksModeOnly) {
+  Page p("<div id=a></div><div id=p></div>", "body{margin:5px 0 7px} #a{height:10px} #p{height:25%}", true);
+  {
+    ModeContext q(p.t(), GLAY_DOCUMENT_QUIRKS);
+    std::vector<int32_t> want = {px(800), px(800 - 12), px(10), px(200)};
+    EXPECT_EQ(q.sizes(viewport()), want);
+    EXPECT_TRUE(q.refused.features.empty());
+  }
+  for (GLAY_DocumentMode m : {GLAY_DOCUMENT_NO_QUIRKS, GLAY_DOCUMENT_LIMITED_QUIRKS}) {
+    ModeContext q(p.t(), m);
+    // The percentage of an auto height is auto, and nothing fills.
+    std::vector<int32_t> want = {px(5 + 10 + 7), px(10), px(10), px(0)};
+    EXPECT_EQ(q.sizes(viewport()), want) << m;
+    EXPECT_TRUE(q.refused.features.empty()) << m;
+  }
+}
+
+// §3.6 and §3.7 step 3 take the larger of the filled size and the size the box has otherwise, after its max-height;
+// content taller than the fill makes the box taller; a non-auto height does not fill.
+TEST(Quirks, TheFillIsAFloorOverTheNormalSize) {
+  struct Case {
+    const char * sheet;
+    std::vector<int32_t> want;
+  } cases[] = {
+      {"html{max-height:200px} body{max-height:100px} #a{height:10px}", {px(800), px(800), px(10)}},
+      {"#a{height:900px}", {px(900), px(900), px(900)}},
+      {"html{height:300px;padding:6px} body{margin:8px} #a{height:10px}", {px(312), px(284), px(10)}},
+      {"body{height:50px} #a{height:10px}", {px(800), px(50), px(10)}},
+  };
+  for (const Case & k : cases) {
+    Page p("<div id=a></div>", k.sheet, true);
+    ModeContext q(p.t(), GLAY_DOCUMENT_QUIRKS);
+    EXPECT_EQ(q.sizes(viewport()), k.want) << k.sheet;
+  }
+}
+
+// §3.5 is for "an element whose height is a <percentage>": a min-height or max-height percentage of a box whose
+// height is not one resolves against its containing block, which is auto here (0 and none); a percentage height's
+// min and max share its walked containing block.
+TEST(Quirks, OnlyAPercentageHeightWalksUp) {
+  Page p("<div id=m></div><div id=n><div id=k></div></div><div id=h></div>",
+      "#m{min-height:10%} #n{max-height:5%} #k{height:100px} #h{height:1%;min-height:20%}", true);
+  ModeContext q(p.t(), GLAY_DOCUMENT_QUIRKS);
+  std::vector<int32_t> want = {px(800), px(800), px(0), px(100), px(160)};
+  EXPECT_EQ(q.sizes(viewport()), want);
+}
+
+// The quirks name the html and body elements, so quirks mode needs a tree that can say which they are.
+TEST(Quirks, QuirksModeNeedsTheTreesHtmlNames) {
+  Page p("", "", true);
+  GLAY_StyledTree t = *p.t();
+  t.html_name = nullptr;
+  for (GLAY_DocumentMode m : {GLAY_DOCUMENT_NO_QUIRKS, GLAY_DOCUMENT_LIMITED_QUIRKS, GLAY_DOCUMENT_QUIRKS}) {
+    GLAY_ContextOptions o = glay_context_options_default();
+    o.tree = &t;
+    o.registry = registry();
+    o.strict = true;
+    o.mode = m;
+    GLAY_Context * c = nullptr;
+    GLAY_Error e{};
+    GLAY_Result r = glay_context_create(&o, &c, &e);
+    if (m == GLAY_DOCUMENT_QUIRKS) {
+      EXPECT_EQ(r, GLAY_ERR_UNSUPPORTED);
+      EXPECT_STREQ(e.field, "html_name");
+    } else {
+      EXPECT_EQ(r, GLAY_OK) << m;
+    }
+    glay_context_destroy(c);
+  }
+}
+
+// The margin collapsing quirks (HTML Standard, Rendering) are markup's, and depend on the body's other children: a
+// blank `p` with no substantial previous sibling loses both its block margins, and a text sibling that is not white
+// space makes it keep them. Markup's style version for the `p` moves exactly when its computed value changes, after
+// the tree version moves on the text edit; a text edit regenerates layout's boxes, so the layout after it is the
+// scratch layout of the page as it now is. (The non-blank text is refused as inline content until 3.3, and laid out
+// as absent, but it is still a substantial sibling to markup.)
+TEST(Quirks, ASiblingTextEditReachesTheMarginQuirk) {
+  Page p("<p id=a style=height:10px></p><div id=b style=height:5px></div>", "body{margin:0}", true);
+  GMARK_Tree_Node * body = p.el("body");
+  GMARK_Tree_Node * a = p.el("#a");
+  GMARK_Tree_Node * text = nullptr;
+  ASSERT_EQ(gmark_tree_create_text(p.markup, " ", 1, &text), GMARK_TREE_OK);
+  ASSERT_EQ(gmark_tree_insert_before(body, text, a), GMARK_TREE_OK);
+  p.sync();
+  ModeContext q(p.t(), GLAY_DOCUMENT_QUIRKS);
+  auto version = [&]() {
+    uint64_t v = 0;
+    EXPECT_EQ(gmark_cssom_document_computed_style_version(p.doc, a, nullptr, 0, &v), GMARK_CSS_OK);
+    return v;
+  };
+  // The body fills the viewport (800); the p's two margins are zero, so b is right under it.
+  auto b_offset = [&]() {
+    GLAY_LayoutResult * res = nullptr;
+    GLAY_Environment env = viewport();
+    EXPECT_EQ(glay_context_layout(q.c, &env, &res, nullptr), GLAY_OK);
+    const GLAY_Fragment * bd = glay_fragment_child(glay_fragment_child(glay_layout_result_fragment(res), 0), 0);
+    int32_t y = glay_unit_to_raw(glay_fragment_child_offset(bd, 1).block_offset);
+    glay_layout_result_unref(res);
+    return y;
+  };
+  EXPECT_EQ(b_offset(), px(10));
+  const char * edits[] = {"x", "y"};
+  uint64_t before = version();
+  uint64_t tree = gmark_cssom_markup_tree_version(p.markup);
+  for (const char * d : edits) {
+    ASSERT_EQ(gmark_tree_node_set_data(text, d, std::strlen(d)), GMARK_TREE_OK);
+    p.sync();
+    EXPECT_NE(gmark_cssom_markup_tree_version(p.markup), tree) << "the tree version moves on a text-data edit";
+    tree = gmark_cssom_markup_tree_version(p.markup);
+    GLAY_Change ch{text, GLAY_CHANGE_TEXT};
+    ASSERT_EQ(glay_context_changed(q.c, &ch, 1, nullptr), GLAY_OK);
+    // The p now has a substantial previous sibling: both its 1em margins come back. Its block-start margin collapses
+    // through the body's top (the refused text is laid out as absent), so inside the body only the end margin shows.
+    EXPECT_EQ(b_offset(), px(10 + 16)) << d;
+    if (std::strcmp(d, "x") == 0) {
+      EXPECT_NE(version(), before) << "white space to text changes the p's computed margins";
+    } else {
+      EXPECT_EQ(version(), before) << "one text for another leaves them";
+    }
+    before = version();
   }
 }
 
@@ -630,9 +756,13 @@ TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
   const char * spaces[] = {" ", "\n\t", "  \r\n ", ""};
   std::mt19937 rng(20261207);
   size_t compared = 0, hits = 0;
-  for (int seq = 0; seq < 40; seq++) {
-    Page live(body, sheet);
-    Context inc(live);
+  // Forty sequences in no-quirks mode, then twenty in quirks mode, where the html and body fill quirks read the
+  // available block size and percentage heights walk up through auto heights (the h2 class).
+  for (int seq = 0; seq < 60; seq++) {
+    bool quirks = seq >= 40;
+    GLAY_DocumentMode mode = quirks ? GLAY_DOCUMENT_QUIRKS : GLAY_DOCUMENT_NO_QUIRKS;
+    Page live(body, sheet, quirks);
+    Context inc(live, true, mode);
     GLAY_Environment env = viewport(1280, 800, 1);
     layout(inc, env);
     for (int step = 0; step < 12; step++) {
@@ -665,8 +795,15 @@ TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
         ASSERT_EQ(glay_context_changed(inc.c, &ch, 1, nullptr), GLAY_OK);
       }
       else {
+        // A class on one of the ten, or on the html or the body element: in quirks mode a change of the html
+        // element's margins changes what the body is offered to fill and nothing the body's percentages read.
         char sel[8];
-        std::snprintf(sel, sizeof sel, "#e%u", unsigned(rng() % 10));
+        unsigned which = rng() % 12;
+        if (which < 10) {
+          std::snprintf(sel, sizeof sel, "#e%u", which);
+        } else {
+          std::snprintf(sel, sizeof sel, "%s", which == 10 ? "html" : "body");
+        }
         GMARK_Tree_Node * n = live.el(sel);
         const char * cls = classes[rng() % (sizeof classes / sizeof classes[0])];
         ASSERT_EQ(gmark_tree_element_set_attribute(n, nullptr, nullptr, "class", cls, std::strlen(cls)), GMARK_TREE_OK);
@@ -675,7 +812,7 @@ TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
         ASSERT_EQ(glay_context_changed(inc.c, &ch, 1, nullptr), GLAY_OK);
       }
       auto got = layout(inc, env);
-      Context scratch(live);
+      Context scratch(live, true, mode);
       auto want = layout(scratch, env);
       ASSERT_EQ(got.size(), want.size()) << "sequence " << seq << " step " << step;
       for (const auto & kv : want) {
@@ -686,8 +823,8 @@ TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
     }
     hits += glay_context_stats(inc.c).cache_hits;
   }
-  EXPECT_EQ(compared, 480u);
-  EXPECT_GE(hits, compared); // the cache answered (802 at the seed above), so the comparison measured it
+  EXPECT_EQ(compared, 720u);
+  EXPECT_GE(hits, compared); // the cache answered, so the comparison measured it
   std::printf("incremental: %zu layouts compared with scratch, %zu answered in part from the cache\n", compared, hits);
 
   // The control: a change made and not reported.

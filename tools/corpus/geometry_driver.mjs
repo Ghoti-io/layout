@@ -281,7 +281,12 @@ const MEASURE = `async function () {
   return JSON.stringify({
     faces: faces,
     scroll: [window.scrollX, window.scrollY],
-    icb: [document.documentElement.clientWidth, document.documentElement.clientHeight],
+    // CSSOM View: the viewport's size excluding scrollbars is the root element's client size, except in quirks mode,
+    // where the root's is its own box and the body element's is the viewport's.
+    icb: (function () {
+      const v = document.compatMode === 'BackCompat' && document.body ? document.body : document.documentElement;
+      return [v.clientWidth, v.clientHeight];
+    })(),
     boxes: boxes,
   });
 }`;

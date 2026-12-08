@@ -1,0 +1,11 @@
+<html id="html">
+<meta charset="utf-8">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<title>quirks-fill-margins</title>
+<meta name="spec" content="quirks §3.6, §3.7">
+<meta name="assert" content="The html element fills the viewport less its used block margins; the body fills the html element's content box (inside its padding and border) less the body's margins, and the floor is on the body's border box. (No doctype: the document is in quirks mode.)">
+<style>
+html { margin: 10px 0 30px; padding: 4px; border: 2px solid; } body { margin: 5px 0 7px; padding: 3px; border: 1px solid; }
+</style>
+<body id="body"><div id="a" style="height: 20px"></div></body>
+</html>

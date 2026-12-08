@@ -1,0 +1,11 @@
+<html id="html">
+<meta charset="utf-8">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<title>quirks-fill-html-height</title>
+<meta name="spec" content="quirks §3.6, §3.7">
+<meta name="assert" content="An html element with a non-auto height does not fill the viewport; the body still fills the html element's content box. (No doctype: the document is in quirks mode.)">
+<style>
+html { height: 300px; padding: 6px; } body { margin: 8px; }
+</style>
+<body id="body"><div id="a" style="height: 20px"></div></body>
+</html>

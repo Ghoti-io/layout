@@ -1,0 +1,11 @@
+<html id="html">
+<meta charset="utf-8">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<title>quirks-percent-height-minmax</title>
+<meta name="spec" content="quirks §3.5; css2 §10.7">
+<meta name="assert" content="In quirks mode a percentage min-height or max-height under auto-height block containers resolves against the containing block the percentage height calculation quirk finds, where in no-quirks mode they would be 0 and none. (No doctype: the document is in quirks mode.)">
+<style>
+body { margin: 0; }
+</style>
+<body id="body"><div id="m" style="min-height: 10%"></div><div id="n" style="max-height: 5%"><div id="k" style="height: 100px"></div></div></body>
+</html>

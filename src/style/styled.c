@@ -41,7 +41,7 @@ static GLAY_Result fail(GLAY_Error * error, GLAY_Result result, const char * mes
 }
 
 static const char * const callback_names[GLAY_STYLED_CB_COUNT] = {
-    "root", "parent", "first_child", "next_sibling", "kind", "style", "text", "replaced",
+    "root", "parent", "first_child", "next_sibling", "kind", "style", "text", "replaced", "html_name",
 };
 
 // The end of each callback's field: a table whose size reaches it has the field.
@@ -55,6 +55,7 @@ static size_t callback_end(GLAY_StyledCallback callback) {
   case GLAY_STYLED_CB_STYLE: return offsetof(GLAY_StyledTree, style) + sizeof(((GLAY_StyledTree *)0)->style);
   case GLAY_STYLED_CB_TEXT: return offsetof(GLAY_StyledTree, text) + sizeof(((GLAY_StyledTree *)0)->text);
   case GLAY_STYLED_CB_REPLACED: return offsetof(GLAY_StyledTree, replaced) + sizeof(((GLAY_StyledTree *)0)->replaced);
+  case GLAY_STYLED_CB_HTML_NAME: return offsetof(GLAY_StyledTree, html_name) + sizeof(((GLAY_StyledTree *)0)->html_name);
   case GLAY_STYLED_CB_COUNT: break;
   }
   return 0;
@@ -70,6 +71,7 @@ static bool callback_present(const GLAY_StyledTree * tree, GLAY_StyledCallback c
   case GLAY_STYLED_CB_STYLE: return tree->style != NULL;
   case GLAY_STYLED_CB_TEXT: return tree->text != NULL;
   case GLAY_STYLED_CB_REPLACED: return tree->replaced != NULL;
+  case GLAY_STYLED_CB_HTML_NAME: return tree->html_name != NULL;
   case GLAY_STYLED_CB_COUNT: break;
   }
   return false;
@@ -102,8 +104,8 @@ GLAY_Result glay_styled_tree_check(const GLAY_StyledTree * tree, GLAY_Error * er
   }
   for (int i = 0; i < (int)GLAY_STYLED_CB_COUNT; ++i) {
     GLAY_StyledCallback cb = (GLAY_StyledCallback)i;
-    if (cb == GLAY_STYLED_CB_REPLACED) {
-      continue; // optional: without it no element is replaced
+    if (cb == GLAY_STYLED_CB_REPLACED || cb == GLAY_STYLED_CB_HTML_NAME) {
+      continue; // optional: without replaced no element is replaced; html_name only quirks mode needs
     }
     if (!glay_styled_tree_has(tree, cb)) {
       return fail(error, GLAY_ERR_UNSUPPORTED, "The styled tree lacks a callback a layout needs", callback_names[i]);

@@ -158,10 +158,19 @@ GLAY_Result glay__block_inline_size(const GLAY_FlowProps * props, const GMARK_CS
 
 /* ---- modes ---- */
 
+/** Which of the Quirks Mode Standard's fill quirks a block box takes (§3.6, §3.7). */
+typedef enum GLAY_FillQuirk {
+  GLAY_FILL_NONE = 0, ///< Neither.
+  GLAY_FILL_HTML,     ///< The html element fills the viewport: the root, an HTML `html` element, in quirks mode.
+  GLAY_FILL_BODY      ///< The body element fills the html element: the document's body element, in quirks mode.
+} GLAY_FillQuirk;
+
 /** What a block mode's `ctx` points to. */
 typedef struct GLAY_BlockModeData {
   const GLAY_FlowProps * props;
-  bool independent; ///< The box establishes an independent block formatting context (flow-root, the root element).
+  bool independent;    ///< The box establishes an independent block formatting context (flow-root, the root element).
+  bool quirks;         ///< The document is in quirks mode: the percentage height calculation quirk holds (§3.5).
+  GLAY_FillQuirk fill; ///< The fill quirk the box takes, when its computed block size is `auto`.
 } GLAY_BlockModeData;
 
 /** The block mode's step and release (one function for every block box; the mode's data says which). */
@@ -172,8 +181,11 @@ void glay__block_release(const GLAY_Mode * mode, void * local);
 GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error);
 void glay__viewport_release(const GLAY_Mode * mode, void * local);
 
-/** Lay a block-level child out in a containing block: the space its parent gives it (design.md §12). */
-void glay__child_space(const GMARK_CSS_Flow * flow, GLAY_Unit cb_inline, const GLAY_Size * cb_block,
-    GLAY_Unit border_box_inline, const GLAY_Environment * environment, GLAY_ConstraintSpace * out);
+/** Lay a block-level child out in a containing block: the space its parent gives it (design.md §12). `cb_percent_block`
+    is what the child's block-axis percentages resolve against; `cb_available_block` the block size the containing
+    block's content box offers (the fill quirks read it). */
+void glay__child_space(const GMARK_CSS_Flow * flow, GLAY_Unit cb_inline, const GLAY_Size * cb_percent_block,
+    const GLAY_Size * cb_available_block, GLAY_Unit border_box_inline, const GLAY_Environment * environment,
+    GLAY_ConstraintSpace * out);
 
 #endif // GHOTI_IO_GLAY_FLOW_INTERNAL_H
