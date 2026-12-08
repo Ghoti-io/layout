@@ -1,0 +1,168 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * @file
+ * The text properties (design.md §12, "The text properties"): each computed value of CSS Fonts 4 and 5, CSS Text 4,
+ * the emphasis marks of CSS Text Decoration 4 and `text-combine-upright` mapped to the field of layout-inline's span
+ * style or paragraph options that takes it, the values layout-inline has no field for refused by name, and the
+ * content language those need.
+ */
+
+#ifndef GHOTI_IO_GLAY_TEXT_INTERNAL_H
+#define GHOTI_IO_GLAY_TEXT_INTERNAL_H
+
+#include <ghoti.io/layout/allocator.h>
+#include <ghoti.io/layout/context.h>
+#include <ghoti.io/layout/error.h>
+#include <ghoti.io/layout/macros.h>
+#include <ghoti.io/layout-inline/layout.h>
+#include <ghoti.io/markup/css/css_computed.h>
+
+#include <stdbool.h>
+#include <stddef.h>
+
+/** The text properties layout reads, by id. */
+typedef struct GLAY_TextProps {
+  GMARK_CSS_Property_Id font_feature_settings, font_kerning, font_language_override, font_optical_sizing, font_size_adjust;
+  GMARK_CSS_Property_Id font_synthesis_weight, font_synthesis_style, font_synthesis_small_caps, font_synthesis_position;
+  GMARK_CSS_Property_Id font_variant_alternates, font_variant_caps, font_variant_east_asian, font_variant_emoji;
+  GMARK_CSS_Property_Id font_variant_ligatures, font_variant_position, font_variation_settings;
+  GMARK_CSS_Property_Id hyphens, hyphenate_character, hyphenate_limit_chars, hyphenate_limit_last, hyphenate_limit_lines,
+      hyphenate_limit_zone;
+  GMARK_CSS_Property_Id line_break, word_break, overflow_wrap, tab_size, text_transform, text_justify, text_wrap_style;
+  GMARK_CSS_Property_Id text_autospace, text_spacing_trim, white_space_trim, word_space_transform, wrap_before, wrap_after,
+      wrap_inside;
+  GMARK_CSS_Property_Id text_group_align, line_padding, line_fit_edge, text_emphasis_style, text_emphasis_position,
+      text_emphasis_skip;
+  GMARK_CSS_Property_Id text_combine_upright, inline_sizing, text_fit, hanging_punctuation;
+} GLAY_TextProps;
+
+/** Find every id in `registry`; ::GLAY_ERR_INTERNAL naming the first it lacks. */
+GLAY_Result glay__text_props_init(GLAY_TextProps * t, const GMARK_CSS_Registry * registry, GLAY_Error * error);
+
+/** An element's content language (BCP 47, as the styled tree's `lang` gives it): `tag` NULL when it is not known. */
+typedef struct GLAY_Lang {
+  const char * tag;
+  size_t length;
+} GLAY_Lang;
+
+/** The hyphenation patterns of the context (::GLAY_ContextOptions::hyphenation), one hyphenator per entry. */
+typedef struct GLAY_Hyphenation {
+  const GLAY_Allocator * a;
+  struct GLAY_HyphEntry * items;
+  size_t count;
+} GLAY_Hyphenation;
+
+/** Build one hyphenator per entry of `patterns` (copying the language tags). ::GLAY_ERR_INVALID naming `hyphenation` for
+    an entry without a language or patterns, or patterns layout-inline refuses; ::GLAY_ERR_OOM. */
+GLAY_Result glay__hyphenation_init(GLAY_Hyphenation * h, const GLAY_HyphenationPatterns * patterns, size_t count,
+    const GLAY_Allocator * a, GLAY_Error * error);
+void glay__hyphenation_free(GLAY_Hyphenation * h);
+
+/** The hyphenator for `lang`: the entry whose language is `lang` or a prefix of it that ends at a subtag (RFC 4647's
+    basic filtering, `en` serving `en-US`), the longest such; NULL for none. */
+const GLAYINLINE_PatternHyphenator * glay__hyphenation_for(const GLAY_Hyphenation * h, GLAY_Lang lang);
+
+/** Memory a paragraph's span styles point into (features, variation coordinates, the hyphenation table): freed with the
+    paragraph. */
+typedef struct GLAY_TextStore {
+  const GLAY_Allocator * a;
+  void ** blocks;
+  size_t count, cap;
+} GLAY_TextStore;
+
+void * glay__text_store_alloc(GLAY_TextStore * s, size_t bytes);
+void glay__text_store_free(GLAY_TextStore * s);
+
+/** How a check refuses (the inline checks' form): the feature and its step, both static. */
+typedef GLAY_Result (*GLAY_TextRefuseFn)(void * user, const char * feature, const char * step, GLAY_Error * error);
+
+/**
+ * The values of `style` that apply to its text and that layout-inline has no field for, or that a later step builds:
+ * each refused by name. What is taken is set by glay__text_span().
+ */
+GLAY_Result glay__text_check_span(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style, GLAY_TextRefuseFn refuse,
+    void * user, GLAY_Error * error);
+
+/** The values of a block container's `style` that its paragraph takes and that are not built, each refused by name. */
+GLAY_Result glay__text_check_paragraph(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style,
+    GLAY_TextRefuseFn refuse, void * user, GLAY_Error * error);
+
+/**
+ * What layout-inline takes for a whole paragraph and CSS sets per element: refused for an inline box (or its text) whose
+ * value is not its block container's. `hyphens: auto` in a language with no patterns is refused here too, `lang` being
+ * the element's language and `hyph` the context's patterns.
+ */
+GLAY_Result glay__text_check_nested(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * container,
+    const GMARK_CSS_Computed_Style * style, GLAY_TextRefuseFn refuse, void * user, GLAY_Error * error);
+
+/** `hyphens: auto` on `style`, whose element is in `lang`, with no patterns for it: refused by name (reported, not silent). */
+GLAY_Result glay__text_check_hyphens(const GLAY_TextProps * t, const GLAY_Hyphenation * hyph, const GMARK_CSS_Computed_Style * style,
+    GLAY_Lang lang, GLAY_TextRefuseFn refuse, void * user, GLAY_Error * error);
+
+/** The text `text` (`length` bytes) of a paragraph whose block container's style is `style`: `word-break: keep-all` on
+    text a dictionary breaks is refused by name (layout-inline suppresses the dictionary's breaks under it). */
+GLAY_Result glay__text_check_text(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style, const char * text,
+    size_t length, GLAY_TextRefuseFn refuse, void * user, GLAY_Error * error);
+
+/** Whether text in `style` is hyphenated automatically (`hyphens: auto`). */
+bool glay__text_hyphenates(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style);
+
+/** The ::first-line properties layout reads per span that a ::first-line `first` sets other than its element `origin`
+    does: the first such property's name, or NULL. */
+const char * glay__text_first_line_differs(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * first,
+    const GMARK_CSS_Computed_Style * origin);
+
+/**
+ * Fill the text properties of a span style `ts` (whose faces, size and spacing are set) from `style`, set in `lang`:
+ * features (`numeric` is the `font-variant-numeric` value the span is set with, the ::first-line's where it sets one),
+ * the language system, the content language, the case tailoring, each face's location, the capitals, position and
+ * synthesis, `font-size-adjust`, `text-transform`, `text-combine-upright` and the spacing values. What it points to is
+ * allocated from `store`. ::GLAY_ERR_OOM; ::GLAY_ERR_INTERNAL for a face whose axes the font library cannot read.
+ */
+GLAY_Result glay__text_span(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Value * numeric,
+    GLAY_Lang lang, GLAYINLINE_TextStyle * ts, GLAY_TextStore * store, GLAY_Error * error);
+
+/** The spacing values (`text-autospace`, `text-spacing-trim`) of `style`, as a span's ::GLAYINLINE_TextSpacingValues. */
+void glay__text_spacing(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style, GLAYINLINE_TextSpacingValues * out);
+
+/**
+ * The paragraph options a block container's `style` sets (line breaking, word breaking, wrapping, hyphenation, justification,
+ * tabs, hanging punctuation and the spacing defaults). `strut` is the root inline box's span style, whose first face's space
+ * a `tab-size` number counts in; `letter` and `word` its letter- and word-spacing in px. A paragraph whose `hyphens` is
+ * `auto` takes `hyphenator` (NULL: no patterns for its language, so manual).
+ */
+void glay__text_paragraph(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style, const GLAYINLINE_TextStyle * strut,
+    const GLAYINLINE_PatternHyphenator * hyphenator, GLAYINLINE_ParagraphOptions * po);
+
+/** `text-emphasis-style` of `style`: whether it has marks, and the annotation (kind, position, mark) for a span with them.
+    The caller sets the range and the style. */
+bool glay__text_emphasis(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style, GLAYINLINE_Annotation * out);
+
+/** `inline-sizing: stretch` on an inline box's `style`. */
+bool glay__text_stretch(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style);
+
+/** CSS Text 5 `text-fit` of a block container's style, as layout-inline's glayinline_layout_text_fit() takes it: false
+    for `none`. A limit of 0 is none (an omitted percentage). */
+bool glay__text_fit(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style, GLAYINLINE_TextFitMode * mode,
+    GLAYINLINE_TextFitScope * scope, double * limit);
+
+#endif // GHOTI_IO_GLAY_TEXT_INTERNAL_H

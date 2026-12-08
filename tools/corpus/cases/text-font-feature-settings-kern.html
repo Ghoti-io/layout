@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-font-feature-settings-kern</title>
+<meta name="spec" content="css-fonts-4 #font-feature-settings-prop">
+<meta name="assert" content="font-feature-settings: &quot;kern&quot; 0 turns the kerning off, as font-kerning: none does; &quot;kern&quot; 1 leaves it on.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: Lato; src: url(/fonts/Lato-Medium.ttf); }
+html, body { margin: 0; padding: 0; }
+.m { width: max-content; }
+body { font: 31.25px/40px Lato; }
+</style>
+<div class="m" id="a" style='font-feature-settings: "kern" 0'>AVTo</div><div class="m" id="b" style='font-feature-settings: "kern" 1'>AVTo</div>

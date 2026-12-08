@@ -540,8 +540,8 @@ bool on_refusal(void * user, GLAY_Node element, GLAY_Pseudo pseudo, const GLAY_P
 }
 const char * kRefusalPage =
     "<!DOCTYPE html><html id=h><head><style>#c{left:1px} #d{top:2px} #a::before{content:'x';float:left} "
-    "#h::first-line{text-transform:uppercase} #a::first-line{text-transform:lowercase}</style></head>"
-    "<body><div id=a><p id=b><span id=c></span></p>text<em id=d></em></div><i id=e style='text-transform:uppercase'></i></body></html>";
+    "#h::first-line{zoom:2} #a::first-line{zoom:3}</style></head>"
+    "<body><div id=a><p id=b><span id=c></span></p>text<em id=d></em></div><i id=e style='zoom:2'></i></body></html>";
 } // namespace
 
 TEST(MarkupTree, RefusalWalkVisitsEveryElementInTreeOrder) {
@@ -557,8 +557,8 @@ TEST(MarkupTree, RefusalWalkVisitsEveryElementInTreeOrder) {
   for (const Seen & s : w.seen) got.push_back(s.where + " " + s.property);
   // The root's ::first-line (a's is not asked: a's display is initial, so it is no block container), a's ::before
   // (float), then c below b, then d after the text beside b, then e after a's subtree.
-  std::vector<std::string> want = {"h::first-line text-transform", "a::before float", "c inset-inline-start", "c left",
-      "d inset-block-start", "d top", "e text-transform"};
+  std::vector<std::string> want = {"h::first-line zoom", "a::before float", "c inset-inline-start", "c left",
+      "d inset-block-start", "d top", "e zoom"};
   EXPECT_EQ(got, want);
   EXPECT_EQ(count, want.size());
 

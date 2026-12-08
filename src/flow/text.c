@@ -1,0 +1,1095 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include "text_internal.h"
+
+#include <ghoti.io/font/face.h>
+#include <ghoti.io/font/metrics.h>
+#include <ghoti.io/font/shape.h>
+#include <ghoti.io/font/variation.h>
+#include <ghoti.io/unicode/break.h>
+#include <ghoti.io/unicode/utf.h>
+
+#include "flow_internal.h"
+
+#include <stdint.h>
+#include <string.h>
+
+static GLAY_Result fail(GLAY_Error * error, GLAY_Result result, const char * message, const char * field) {
+  if (error) {
+    error->result = result;
+    error->message = message;
+    error->field = field;
+  }
+  return result;
+}
+
+GLAY_Result glay__text_props_init(GLAY_TextProps * t, const GMARK_CSS_Registry * registry, GLAY_Error * error) {
+  static const struct {
+    size_t offset;
+    const char * name;
+  } names[] = {
+#define P(field, name) {offsetof(GLAY_TextProps, field), name}
+      P(font_feature_settings, "font-feature-settings"), P(font_kerning, "font-kerning"),
+      P(font_language_override, "font-language-override"), P(font_optical_sizing, "font-optical-sizing"),
+      P(font_size_adjust, "font-size-adjust"), P(font_synthesis_weight, "font-synthesis-weight"),
+      P(font_synthesis_style, "font-synthesis-style"), P(font_synthesis_small_caps, "font-synthesis-small-caps"),
+      P(font_synthesis_position, "font-synthesis-position"), P(font_variant_alternates, "font-variant-alternates"),
+      P(font_variant_caps, "font-variant-caps"), P(font_variant_east_asian, "font-variant-east-asian"),
+      P(font_variant_emoji, "font-variant-emoji"), P(font_variant_ligatures, "font-variant-ligatures"),
+      P(font_variant_position, "font-variant-position"), P(font_variation_settings, "font-variation-settings"),
+      P(hyphens, "hyphens"), P(hyphenate_character, "hyphenate-character"), P(hyphenate_limit_chars, "hyphenate-limit-chars"),
+      P(hyphenate_limit_last, "hyphenate-limit-last"), P(hyphenate_limit_lines, "hyphenate-limit-lines"),
+      P(hyphenate_limit_zone, "hyphenate-limit-zone"), P(line_break, "line-break"), P(word_break, "word-break"),
+      P(overflow_wrap, "overflow-wrap"), P(tab_size, "tab-size"), P(text_transform, "text-transform"),
+      P(text_justify, "text-justify"), P(text_wrap_style, "text-wrap-style"), P(text_autospace, "text-autospace"),
+      P(text_spacing_trim, "text-spacing-trim"), P(white_space_trim, "white-space-trim"),
+      P(word_space_transform, "word-space-transform"), P(wrap_before, "wrap-before"), P(wrap_after, "wrap-after"),
+      P(wrap_inside, "wrap-inside"), P(text_group_align, "text-group-align"), P(line_padding, "line-padding"),
+      P(line_fit_edge, "line-fit-edge"), P(text_emphasis_style, "text-emphasis-style"),
+      P(text_emphasis_position, "text-emphasis-position"), P(text_emphasis_skip, "text-emphasis-skip"),
+      P(text_combine_upright, "text-combine-upright"), P(inline_sizing, "inline-sizing"), P(text_fit, "text-fit"),
+      P(hanging_punctuation, "hanging-punctuation"),
+#undef P
+  };
+  memset(t, 0, sizeof *t);
+  for (size_t i = 0; i < sizeof names / sizeof names[0]; i++) {
+    GMARK_CSS_Property_Id id = gmark_css_registry_find_property(registry, names[i].name, strlen(names[i].name));
+    if (id == GMARK_CSS_PROPERTY_NONE) {
+      return fail(error, GLAY_ERR_INTERNAL, "The registry lacks a text property layout reads", names[i].name);
+    }
+    memcpy((char *)t + names[i].offset, &id, sizeof id);
+  }
+  return GLAY_OK;
+}
+
+/* ---- values ---- */
+
+static const GMARK_CSS_Value * root(const GMARK_CSS_Computed_Style * s, GMARK_CSS_Property_Id id) {
+  return s ? gmark_css_computed_root(s, id) : NULL;
+}
+
+/* Whether keyword `word` is anywhere in `v` (itself, or an item of a list, at any depth). */
+static bool has(const GMARK_CSS_Value * v, const char * word) {
+  if (!v) {
+    return false;
+  }
+  if (v->kind == GMARK_CSS_VAL_LIST) {
+    for (size_t i = 0; i < v->child_count; i++) {
+      if (has(&v->children[i], word)) {
+        return true;
+      }
+    }
+    return false;
+  }
+  return glay__is_keyword(v, word);
+}
+
+/* `v` as one keyword: `word` when it is that keyword alone (or a list of one item that is). */
+static bool is(const GMARK_CSS_Value * v, const char * word) {
+  return glay__is_keyword(glay__value_single(v), word);
+}
+
+/* Two computed values equal, as markup writes them (kind, keyword, number, unit, text, children). */
+static bool same(const GMARK_CSS_Value * a, const GMARK_CSS_Value * b) {
+  if (a == b) {
+    return true;
+  }
+  if (!a || !b || a->kind != b->kind || a->child_count != b->child_count || a->number != b->number || a->unit != b->unit ||
+      a->text.length != b->text.length || (a->text.length && memcmp(a->text.data, b->text.data, a->text.length) != 0)) {
+    return false;
+  }
+  for (size_t i = 0; i < a->child_count; i++) {
+    if (!same(&a->children[i], &b->children[i])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+static bool number(const GMARK_CSS_Value * v, double * out) {
+  if (v && (v->kind == GMARK_CSS_VAL_NUMBER || v->kind == GMARK_CSS_VAL_INTEGER)) {
+    *out = v->number;
+    return true;
+  }
+  if (v && v->kind == GMARK_CSS_VAL_ZERO) {
+    *out = 0;
+    return true;
+  }
+  return false;
+}
+
+static bool px(const GMARK_CSS_Value * v, double * out) {
+  double d = 0;
+  if (v && v->kind == GMARK_CSS_VAL_ZERO) {
+    *out = 0;
+    return true;
+  }
+  if (v && v->kind == GMARK_CSS_VAL_DIMENSION && gmark_css_unit_to_canonical(v->unit, v->number, &d)) {
+    *out = d;
+    return true;
+  }
+  return false;
+}
+
+/* A 4-character tag from a string value (`"liga"`), padded with spaces; 0 for anything else. */
+static GFNT_Tag tag_of(const GMARK_CSS_Value * v) {
+  unsigned char c[4] = {' ', ' ', ' ', ' '};
+  if (!v || v->kind != GMARK_CSS_VAL_STRING || v->text.length == 0 || v->text.length > 4) {
+    return 0;
+  }
+  for (size_t i = 0; i < v->text.length; i++) {
+    c[i] = (unsigned char)v->text.data[i];
+    if (c[i] < 0x20 || c[i] > 0x7e) {
+      return 0;
+    }
+  }
+  return GFNT_TAG(c[0], c[1], c[2], c[3]);
+}
+
+/* ---- the language ---- */
+
+/* The primary language subtag of `lang`, lowercased into `out` (at most 8 letters and a NUL); false for none. */
+static bool primary(GLAY_Lang lang, char out[9]) {
+  size_t n = 0;
+  if (!lang.tag) {
+    return false;
+  }
+  while (n < lang.length && n < 8 && lang.tag[n] != '-' && lang.tag[n] != '_') {
+    char ch = lang.tag[n];
+    out[n] = ch >= 'A' && ch <= 'Z' ? (char)(ch - 'A' + 'a') : ch;
+    n++;
+  }
+  out[n] = '\0';
+  return n > 0;
+}
+
+/* Unicode's language-specific case mappings (SpecialCasing.txt): Turkish and Azeri, and Lithuanian. */
+static GLAYINLINE_CaseTailoring tailoring(GLAY_Lang lang) {
+  char p[9];
+  if (!primary(lang, p)) {
+    return GLAYINLINE_CASE_TAILORING_NONE;
+  }
+  if (strcmp(p, "tr") == 0 || strcmp(p, "az") == 0) {
+    return GLAYINLINE_CASE_TAILORING_TURKIC;
+  }
+  return strcmp(p, "lt") == 0 ? GLAYINLINE_CASE_TAILORING_LITHUANIAN : GLAYINLINE_CASE_TAILORING_NONE;
+}
+
+/* The OpenType language system and the CJK content language a BCP 47 tag selects (font's table). */
+static void lang_tags(GLAY_Lang lang, GFNT_Tag * ot, GLAYINLINE_ContentLanguage * content) {
+  GFNT_Tag script = 0, language = 0;
+  bool found = false;
+  *ot = 0;
+  *content = GLAYINLINE_CONTENT_LANGUAGE_UNSPECIFIED;
+  if (!lang.tag || lang.length == 0 || gfnt_language_from_bcp47(lang.tag, lang.length, &script, &language, &found) != GFNT_OK) {
+    return;
+  }
+  *ot = language;
+  if (language == GFNT_TAG('J', 'A', 'N', ' ')) {
+    *content = GLAYINLINE_CONTENT_LANGUAGE_JAPANESE;
+  }
+  else if (language == GFNT_TAG('K', 'O', 'R', ' ')) {
+    *content = GLAYINLINE_CONTENT_LANGUAGE_KOREAN;
+  }
+  else if (language == GFNT_TAG('Z', 'H', 'S', ' ')) {
+    *content = GLAYINLINE_CONTENT_LANGUAGE_CHINESE_SIMPLIFIED;
+  }
+  else if (language == GFNT_TAG('Z', 'H', 'T', ' ') || language == GFNT_TAG('Z', 'H', 'H', ' ')) {
+    *content = GLAYINLINE_CONTENT_LANGUAGE_CHINESE_TRADITIONAL;
+  }
+}
+
+/* ---- hyphenation patterns ---- */
+
+typedef struct GLAY_HyphEntry {
+  char * language;
+  size_t length;
+  GLAYINLINE_PatternHyphenator * h;
+} GLAY_HyphEntry;
+
+GLAY_Result glay__hyphenation_init(GLAY_Hyphenation * h, const GLAY_HyphenationPatterns * patterns, size_t count,
+    const GLAY_Allocator * a, GLAY_Error * error) {
+  memset(h, 0, sizeof *h);
+  h->a = a;
+  if (!count) {
+    return GLAY_OK;
+  }
+  if (!patterns) {
+    return fail(error, GLAY_ERR_INVALID, "A count of hyphenation patterns with no patterns", "hyphenation");
+  }
+  if (count > SIZE_MAX / sizeof *h->items || !(h->items = (GLAY_HyphEntry *)a->calloc_fn(a->ctx, count, sizeof *h->items))) {
+    return fail(error, GLAY_ERR_OOM, "Out of memory keeping the hyphenation patterns", NULL);
+  }
+  for (size_t i = 0; i < count; i++) {
+    const GLAY_HyphenationPatterns * p = &patterns[i];
+    GLAY_HyphEntry * e = &h->items[i];
+    GLAYINLINE_Error ie;
+    GLAYINLINE_Result r;
+    size_t n = p->language ? strlen(p->language) : 0;
+    if (!n || !p->patterns || !p->patterns_length || (p->exceptions_length && !p->exceptions)) {
+      glay__hyphenation_free(h);
+      return fail(error, GLAY_ERR_INVALID, "A hyphenation entry needs a language and its patterns", "hyphenation");
+    }
+    if (!(e->language = (char *)a->malloc_fn(a->ctx, n + 1))) {
+      glay__hyphenation_free(h);
+      return fail(error, GLAY_ERR_OOM, "Out of memory keeping the hyphenation patterns", NULL);
+    }
+    memcpy(e->language, p->language, n + 1);
+    e->length = n;
+    h->count = i + 1;
+    memset(&ie, 0, sizeof ie);
+    if ((r = glayinline_pattern_hyphenator_create(p->patterns, p->patterns_length, p->exceptions ? p->exceptions : "",
+             p->exceptions_length, NULL, &e->h, &ie)) != GLAYINLINE_OK) {
+      glay__hyphenation_free(h);
+      return r == GLAYINLINE_ERR_OOM ? fail(error, GLAY_ERR_OOM, "Out of memory building a hyphenator", NULL)
+                                     : fail(error, GLAY_ERR_INVALID, "layout-inline refused a language's hyphenation patterns",
+                                           "hyphenation");
+    }
+  }
+  return GLAY_OK;
+}
+
+void glay__hyphenation_free(GLAY_Hyphenation * h) {
+  for (size_t i = 0; i < h->count; i++) {
+    glayinline_pattern_hyphenator_free(h->items[i].h);
+    h->a->free_fn(h->a->ctx, h->items[i].language);
+  }
+  if (h->a) {
+    h->a->free_fn(h->a->ctx, h->items);
+  }
+  h->items = NULL;
+  h->count = 0;
+}
+
+static bool lower_eq(char a, char b) {
+  a = a >= 'A' && a <= 'Z' ? (char)(a - 'A' + 'a') : a;
+  b = b >= 'A' && b <= 'Z' ? (char)(b - 'A' + 'a') : b;
+  return a == b;
+}
+
+const GLAYINLINE_PatternHyphenator * glay__hyphenation_for(const GLAY_Hyphenation * h, GLAY_Lang lang) {
+  const GLAY_HyphEntry * best = NULL;
+  if (!h || !lang.tag) {
+    return NULL;
+  }
+  for (size_t i = 0; i < h->count; i++) {
+    const GLAY_HyphEntry * e = &h->items[i];
+    bool match = e->length <= lang.length && (e->length == lang.length || lang.tag[e->length] == '-');
+    for (size_t k = 0; match && k < e->length; k++) {
+      match = lower_eq(e->language[k], lang.tag[k]);
+    }
+    if (match && (!best || e->length > best->length)) {
+      best = e;
+    }
+  }
+  return best ? best->h : NULL;
+}
+
+/* ---- the store ---- */
+
+void * glay__text_store_alloc(GLAY_TextStore * s, size_t bytes) {
+  void * p;
+  if (s->count == s->cap) {
+    size_t cap = s->cap ? s->cap * 2 : 8;
+    void ** grown = (void **)s->a->realloc_fn(s->a->ctx, s->blocks, cap * sizeof *grown);
+    if (!grown) {
+      return NULL;
+    }
+    s->blocks = grown;
+    s->cap = cap;
+  }
+  if (!(p = s->a->calloc_fn(s->a->ctx, 1, bytes ? bytes : 1))) {
+    return NULL;
+  }
+  s->blocks[s->count++] = p;
+  return p;
+}
+
+void glay__text_store_free(GLAY_TextStore * s) {
+  if (!s->a) {
+    return;
+  }
+  for (size_t i = 0; i < s->count; i++) {
+    s->a->free_fn(s->a->ctx, s->blocks[i]);
+  }
+  s->a->free_fn(s->a->ctx, s->blocks);
+  s->blocks = NULL;
+  s->count = s->cap = 0;
+}
+
+/* ---- the checks ---- */
+
+#define REFUSE(feature, step)                                                                                          \
+  do {                                                                                                                 \
+    GLAY_Result r_ = refuse(user, feature, step, error);                                                               \
+    if (r_ != GLAY_OK) {                                                                                               \
+      return r_;                                                                                                       \
+    }                                                                                                                  \
+  } while (0)
+
+GLAY_Result glay__text_check_span(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s, GLAY_TextRefuseFn refuse,
+    void * user, GLAY_Error * error) {
+  const GMARK_CSS_Value * v;
+  /* CSS Fonts 4, 6.8: the functional values name a feature value through the document's @font-feature-values rules for
+     the family, which layout is not given; `historical-forms` is a plain feature. */
+  v = root(s, t->font_variant_alternates);
+  if (v && !is(v, "normal")) {
+    size_t n = v->kind == GMARK_CSS_VAL_LIST ? v->child_count : 1;
+    for (size_t i = 0; i < n; i++) {
+      const GMARK_CSS_Value * k = v->kind == GMARK_CSS_VAL_LIST ? &v->children[i] : v;
+      if (!glay__is_keyword(k, "historical-forms")) {
+        REFUSE("font-variant-alternates: a value named by @font-feature-values", "3.9");
+        break;
+      }
+    }
+  }
+  /* CSS Fonts 4, 6.11: the presentation chosen among the faces, which layout-inline's fallback has no input for. */
+  if (!is(root(s, t->font_variant_emoji), "normal")) {
+    REFUSE("font-variant-emoji", "1b");
+  }
+  if (has(root(s, t->text_transform), "math-auto")) {
+    REFUSE("text-transform: math-auto", "1b");
+  }
+  if (!is(root(s, t->hyphenate_character), "auto")) {
+    REFUSE("hyphenate-character: a string", "1b");
+  }
+  if (has(root(s, t->text_autospace), "punctuation")) {
+    REFUSE("text-autospace: punctuation (the pinned text defines it only by a reference outside the pin)", "out");
+  }
+  /* CSS Text Decoration 4, #text-emphasis-position-property: emphasis marks take room in the line as ruby does (CSS
+     Ruby 1, #line-height: only what the line-height leaves no room for, the half-leading absorbing the rest).
+     layout-inline adds every mark's height on a line, summed over the marked spans, to the line's ascent taken with its
+     half-leading, so a line with leading, or with two marked spans, is laid taller than the specification makes it. The marks are passed (emphasis_make() in
+     inline.c, glay__text_emphasis()) and refused until that is layout-inline's. */
+  if (!is(root(s, t->text_emphasis_style), "none")) {
+    REFUSE("text-emphasis-style: marks (layout-inline adds their height above the half-leading, once per marked span)", "1b");
+  }
+  /* CSS Text Decoration 4, #text-emphasis-skip: layout-inline marks every unit but separators and punctuation, which is the initial
+     `spaces punctuation`. */
+  v = root(s, t->text_emphasis_skip);
+  if (!is(root(s, t->text_emphasis_style), "none") && !(has(v, "spaces") && has(v, "punctuation") && !has(v, "symbols") && !has(v, "narrow"))) {
+    REFUSE("text-emphasis-skip other than spaces punctuation", "1b");
+  }
+  if (!is(root(s, t->white_space_trim), "none")) {
+    REFUSE("white-space-trim", "1b");
+  }
+  if (!is(root(s, t->word_space_transform), "none")) {
+    REFUSE("word-space-transform", "1b");
+  }
+  if (!is(root(s, t->wrap_before), "auto") || !is(root(s, t->wrap_after), "auto")) {
+    REFUSE("wrap-before and wrap-after other than auto", "1b");
+  }
+  if (!is(root(s, t->wrap_inside), "auto")) {
+    REFUSE("wrap-inside: avoid", "1b");
+  }
+  {
+    double d = 0;
+    if (!px(root(s, t->line_padding), &d) || d != 0) {
+      REFUSE("line-padding", "1b");
+    }
+  }
+  if (!is(root(s, t->line_fit_edge), "leading")) {
+    REFUSE("line-fit-edge", "1b");
+  }
+  return GLAY_OK;
+}
+
+GLAY_Result glay__text_check_paragraph(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s, GLAY_TextRefuseFn refuse,
+    void * user, GLAY_Error * error) {
+  const GMARK_CSS_Value * v = root(s, t->text_justify);
+  if (has(v, "ruby") || has(v, "no-compress")) {
+    REFUSE("text-justify: ruby or no-compress", "1b");
+  }
+  if (is(root(s, t->word_break), "manual")) {
+    REFUSE("word-break: manual", "1b");
+  }
+  if (!is(root(s, t->hyphenate_limit_lines), "no-limit")) {
+    REFUSE("hyphenate-limit-lines", "1b");
+  }
+  if (!is(root(s, t->hyphenate_limit_last), "none")) {
+    REFUSE("hyphenate-limit-last", "1b");
+  }
+  {
+    const GMARK_CSS_Value * z = glay__value_single(root(s, t->hyphenate_limit_zone));
+    double d = 1;
+    if (!(z && ((z->kind == GMARK_CSS_VAL_PERCENTAGE && z->number == 0) || (px(z, &d) && d == 0)))) {
+      REFUSE("hyphenate-limit-zone", "1b");
+    }
+  }
+  if (!is(root(s, t->text_group_align), "none")) {
+    REFUSE("text-group-align", "1b");
+  }
+  return GLAY_OK;
+}
+
+GLAY_Result glay__text_check_nested(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * container,
+    const GMARK_CSS_Computed_Style * s, GLAY_TextRefuseFn refuse, void * user, GLAY_Error * error) {
+  /* What applies to text and is inherited, which layout-inline sets once for a paragraph. */
+  static const struct {
+    size_t offset;
+    const char * feature;
+  } per_paragraph[] = {
+      {offsetof(GLAY_TextProps, line_break), "line-break: an inline box's other than its block container's"},
+      {offsetof(GLAY_TextProps, word_break), "word-break: an inline box's other than its block container's"},
+      {offsetof(GLAY_TextProps, overflow_wrap), "overflow-wrap: an inline box's other than its block container's"},
+      {offsetof(GLAY_TextProps, hyphens), "hyphens: an inline box's other than its block container's"},
+      {offsetof(GLAY_TextProps, hyphenate_limit_chars), "hyphenate-limit-chars: an inline box's other than its block container's"},
+      {offsetof(GLAY_TextProps, tab_size), "tab-size: an inline box's other than its block container's"},
+      {offsetof(GLAY_TextProps, hanging_punctuation), "hanging-punctuation: an inline box's other than its block container's"},
+      {offsetof(GLAY_TextProps, text_justify), "text-justify: an inline box's other than its block container's"},
+  };
+  if (!container || container == s) {
+    return GLAY_OK;
+  }
+  for (size_t i = 0; i < sizeof per_paragraph / sizeof per_paragraph[0]; i++) {
+    GMARK_CSS_Property_Id id;
+    memcpy(&id, (const char *)t + per_paragraph[i].offset, sizeof id);
+    if (!same(root(container, id), root(s, id))) {
+      REFUSE(per_paragraph[i].feature, "1b");
+    }
+  }
+  return GLAY_OK;
+}
+
+GLAY_Result glay__text_check_hyphens(const GLAY_TextProps * t, const GLAY_Hyphenation * hyph, const GMARK_CSS_Computed_Style * s,
+    GLAY_Lang lang, GLAY_TextRefuseFn refuse, void * user, GLAY_Error * error) {
+  /* CSS Text 4, #hyphenation: `auto` breaks words where the content language's rules allow; the caller supplies those rules, and
+     text in a language it gave none for is not hyphenated, which is reported (the caller's fonts and data decide it). */
+  if (is(root(s, t->hyphens), "auto") && !glay__hyphenation_for(hyph, lang)) {
+    REFUSE("hyphens: auto in a language no hyphenation patterns were given for", "-");
+  }
+  return GLAY_OK;
+}
+
+GLAY_Result glay__text_check_text(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s, const char * text,
+    size_t length, GLAY_TextRefuseFn refuse, void * user, GLAY_Error * error) {
+  /* CSS Text 4, #word-break-property, `keep-all`: breaks between letters are suppressed "except where opportunities exist due to
+     dictionary-based breaking". layout-inline suppresses those too, so Thai, Lao, Khmer or Myanmar text (line breaking
+     class SA, UAX #14) under keep-all would lose the word breaks its dictionary finds. */
+  if (!is(root(s, t->word_break), "keep-all") || is(root(s, t->line_break), "anywhere")) {
+    return GLAY_OK;
+  }
+  for (size_t i = 0; i < length;) {
+    uint32_t cp = 0;
+    size_t n = guni_utf8_decode(text + i, length - i, &cp, NULL);
+    if ((unsigned char)text[i] >= 0xE0 && guni_line_break(cp) == GUNI_LB_SA) {
+      REFUSE("word-break: keep-all in text a dictionary breaks (Thai, Lao, Khmer, Myanmar)", "1b");
+      break;
+    }
+    i += n ? n : 1;
+  }
+  return GLAY_OK;
+}
+
+bool glay__text_fit(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s, GLAYINLINE_TextFitMode * mode,
+    GLAYINLINE_TextFitScope * scope, double * limit) {
+  /* CSS Text 5, `text-fit`: [ none | grow | shrink ] [ consistent | per-line | per-line-all ]? <percentage>?. An omitted
+     scope is consistent, and an omitted percentage no limit (layout-inline's 0). */
+  const GMARK_CSS_Value * v = root(s, t->text_fit);
+  size_t n = v && v->kind == GMARK_CSS_VAL_LIST ? v->child_count : 1;
+  *mode = has(v, "grow") ? GLAYINLINE_TEXT_FIT_GROW : has(v, "shrink") ? GLAYINLINE_TEXT_FIT_SHRINK : GLAYINLINE_TEXT_FIT_NONE;
+  *scope = has(v, "per-line-all") ? GLAYINLINE_TEXT_FIT_PER_LINE_ALL
+           : has(v, "per-line")   ? GLAYINLINE_TEXT_FIT_PER_LINE
+                                  : GLAYINLINE_TEXT_FIT_CONSISTENT;
+  *limit = 0;
+  for (size_t i = 0; v && i < n; i++) {
+    const GMARK_CSS_Value * k = v->kind == GMARK_CSS_VAL_LIST ? &v->children[i] : v;
+    double f = 0;
+    /* The percentage as a factor: markup's resolution against a basis of 1 (design.md §2.1). */
+    if (k->kind == GMARK_CSS_VAL_PERCENTAGE && gmark_css_percentage_resolve(k, 1, &f) && f > 0 && f < 1e7) {
+      *limit = f;
+    }
+  }
+  return *mode != GLAYINLINE_TEXT_FIT_NONE;
+}
+
+bool glay__text_hyphenates(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s) {
+  return is(root(s, t->hyphens), "auto");
+}
+
+/* The text properties read per span, which a ::first-line could set (CSS Pseudo 4, 2.4: the font properties and
+   `text-transform`) and its overlay does not carry. */
+const char * glay__text_first_line_differs(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * first,
+    const GMARK_CSS_Computed_Style * origin) {
+  static const struct {
+    size_t offset;
+    const char * feature;
+  } props[] = {
+      {offsetof(GLAY_TextProps, font_feature_settings), "::first-line: font-feature-settings other than its element's"},
+      {offsetof(GLAY_TextProps, font_kerning), "::first-line: font-kerning other than its element's"},
+      {offsetof(GLAY_TextProps, font_language_override), "::first-line: font-language-override other than its element's"},
+      {offsetof(GLAY_TextProps, font_optical_sizing), "::first-line: font-optical-sizing other than its element's"},
+      {offsetof(GLAY_TextProps, font_size_adjust), "::first-line: font-size-adjust other than its element's"},
+      {offsetof(GLAY_TextProps, font_synthesis_small_caps), "::first-line: font-synthesis-small-caps other than its element's"},
+      {offsetof(GLAY_TextProps, font_synthesis_position), "::first-line: font-synthesis-position other than its element's"},
+      {offsetof(GLAY_TextProps, font_variant_caps), "::first-line: font-variant-caps other than its element's"},
+      {offsetof(GLAY_TextProps, font_variant_east_asian), "::first-line: font-variant-east-asian other than its element's"},
+      {offsetof(GLAY_TextProps, font_variant_ligatures), "::first-line: font-variant-ligatures other than its element's"},
+      {offsetof(GLAY_TextProps, font_variant_position), "::first-line: font-variant-position other than its element's"},
+      {offsetof(GLAY_TextProps, font_variant_alternates), "::first-line: font-variant-alternates other than its element's"},
+      {offsetof(GLAY_TextProps, font_variation_settings), "::first-line: font-variation-settings other than its element's"},
+      {offsetof(GLAY_TextProps, text_transform), "::first-line: text-transform other than its element's"},
+      {offsetof(GLAY_TextProps, text_emphasis_style), "::first-line: text-emphasis-style other than its element's"},
+      {offsetof(GLAY_TextProps, text_emphasis_position), "::first-line: text-emphasis-position other than its element's"},
+  };
+  for (size_t i = 0; i < sizeof props / sizeof props[0]; i++) {
+    GMARK_CSS_Property_Id id;
+    memcpy(&id, (const char *)t + props[i].offset, sizeof id);
+    if (!same(root(first, id), root(origin, id))) {
+      return props[i].feature;
+    }
+  }
+  return NULL;
+}
+
+/* ---- a span ---- */
+
+/* The features of a span, at most FEATURES_MAX, each tag once (a later setting of a tag replaces the earlier: CSS Fonts 4,
+   7.2's precedence is the order they are set in). */
+enum { FEATURES_MAX = 64 };
+
+typedef struct Features {
+  GFNT_ShapeFeature f[FEATURES_MAX];
+  size_t n;
+} Features;
+
+static void feature(Features * fs, GFNT_Tag tag, uint32_t value) {
+  for (size_t i = 0; i < fs->n; i++) {
+    if (fs->f[i].tag == tag) {
+      fs->f[i].value = value;
+      return;
+    }
+  }
+  if (fs->n < FEATURES_MAX) {
+    fs->f[fs->n].tag = tag;
+    fs->f[fs->n].value = value;
+    fs->f[fs->n].start = 0;
+    fs->f[fs->n].end = GFNT_SHAPE_END;
+    fs->n++;
+  }
+}
+
+static const struct {
+  const char * word;
+  GFNT_Tag tag;
+  uint32_t value;
+} keyword_features[] = {
+    /* font-variant-ligatures (CSS Fonts 4, 6.4) */
+    {"common-ligatures", GFNT_TAG('l', 'i', 'g', 'a'), 1},
+    {"common-ligatures", GFNT_TAG('c', 'l', 'i', 'g'), 1},
+    {"no-common-ligatures", GFNT_TAG('l', 'i', 'g', 'a'), 0},
+    {"no-common-ligatures", GFNT_TAG('c', 'l', 'i', 'g'), 0},
+    {"discretionary-ligatures", GFNT_TAG('d', 'l', 'i', 'g'), 1},
+    {"no-discretionary-ligatures", GFNT_TAG('d', 'l', 'i', 'g'), 0},
+    {"historical-ligatures", GFNT_TAG('h', 'l', 'i', 'g'), 1},
+    {"no-historical-ligatures", GFNT_TAG('h', 'l', 'i', 'g'), 0},
+    {"contextual", GFNT_TAG('c', 'a', 'l', 't'), 1},
+    {"no-contextual", GFNT_TAG('c', 'a', 'l', 't'), 0},
+    /* font-variant-numeric (#font-variant-numeric-prop) */
+    {"lining-nums", GFNT_TAG('l', 'n', 'u', 'm'), 1},
+    {"oldstyle-nums", GFNT_TAG('o', 'n', 'u', 'm'), 1},
+    {"proportional-nums", GFNT_TAG('p', 'n', 'u', 'm'), 1},
+    {"tabular-nums", GFNT_TAG('t', 'n', 'u', 'm'), 1},
+    {"diagonal-fractions", GFNT_TAG('f', 'r', 'a', 'c'), 1},
+    {"stacked-fractions", GFNT_TAG('a', 'f', 'r', 'c'), 1},
+    {"ordinal", GFNT_TAG('o', 'r', 'd', 'n'), 1},
+    {"slashed-zero", GFNT_TAG('z', 'e', 'r', 'o'), 1},
+    /* font-variant-east-asian (#font-variant-east-asian-prop) */
+    {"jis78", GFNT_TAG('j', 'p', '7', '8'), 1},
+    {"jis83", GFNT_TAG('j', 'p', '8', '3'), 1},
+    {"jis90", GFNT_TAG('j', 'p', '9', '0'), 1},
+    {"jis04", GFNT_TAG('j', 'p', '0', '4'), 1},
+    {"simplified", GFNT_TAG('s', 'm', 'p', 'l'), 1},
+    {"traditional", GFNT_TAG('t', 'r', 'a', 'd'), 1},
+    {"full-width", GFNT_TAG('f', 'w', 'i', 'd'), 1},
+    {"proportional-width", GFNT_TAG('p', 'w', 'i', 'd'), 1},
+    {"ruby", GFNT_TAG('r', 'u', 'b', 'y'), 1},
+    /* font-variant-alternates (#font-variant-alternates-prop) */
+    {"historical-forms", GFNT_TAG('h', 'i', 's', 't'), 1},
+};
+
+/* Each keyword of `v` (a list or one) that keyword_features[] names, its features. */
+static void keywords(Features * fs, const GMARK_CSS_Value * v) {
+  size_t n;
+  if (!v) {
+    return;
+  }
+  n = v->kind == GMARK_CSS_VAL_LIST ? v->child_count : 1;
+  for (size_t i = 0; i < n; i++) {
+    const GMARK_CSS_Value * k = v->kind == GMARK_CSS_VAL_LIST ? &v->children[i] : v;
+    for (size_t j = 0; j < sizeof keyword_features / sizeof keyword_features[0]; j++) {
+      if (glay__is_keyword(k, keyword_features[j].word)) {
+        feature(fs, keyword_features[j].tag, keyword_features[j].value);
+      }
+    }
+  }
+}
+
+/* The features in the order of CSS Fonts 4, 7.2: the defaults (the shaper's), then those `font-kerning`,
+   `font-variant-*` and spacing imply, then `font-feature-settings`. */
+static void features_of(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s, const GMARK_CSS_Value * numeric,
+    double letter_spacing, Features * fs) {
+  const GMARK_CSS_Value * v;
+  fs->n = 0;
+  /* 7.2 step 3: "letter-spacing" non-zero disables the optional ligatures (CSS Text 3, 8.2: the user agent should not
+     apply optional ligatures between letters spaced apart). */
+  if (letter_spacing != 0) {
+    feature(fs, GFNT_TAG('l', 'i', 'g', 'a'), 0);
+    feature(fs, GFNT_TAG('c', 'l', 'i', 'g'), 0);
+    feature(fs, GFNT_TAG('d', 'l', 'i', 'g'), 0);
+    feature(fs, GFNT_TAG('h', 'l', 'i', 'g'), 0);
+  }
+  /* font-kerning (#font-kerning-prop): `auto` leaves the font's kerning to the shaper, which applies it, as both pinned browsers do. */
+  v = root(s, t->font_kerning);
+  if (is(v, "normal")) {
+    feature(fs, GFNT_TAG('k', 'e', 'r', 'n'), 1);
+  }
+  else if (is(v, "none")) {
+    feature(fs, GFNT_TAG('k', 'e', 'r', 'n'), 0);
+  }
+  v = root(s, t->font_variant_ligatures);
+  if (is(v, "none")) {
+    static const GFNT_Tag all[] = {GFNT_TAG('l', 'i', 'g', 'a'), GFNT_TAG('c', 'l', 'i', 'g'), GFNT_TAG('d', 'l', 'i', 'g'),
+        GFNT_TAG('h', 'l', 'i', 'g'), GFNT_TAG('c', 'a', 'l', 't')};
+    for (size_t i = 0; i < sizeof all / sizeof all[0]; i++) {
+      feature(fs, all[i], 0);
+    }
+  }
+  else {
+    keywords(fs, v);
+  }
+  keywords(fs, numeric);
+  keywords(fs, root(s, t->font_variant_east_asian));
+  keywords(fs, root(s, t->font_variant_alternates));
+  /* font-feature-settings (#font-feature-settings-prop): `normal`, or a list of [<string> <integer>?|on|off]. */
+  v = root(s, t->font_feature_settings);
+  if (v && v->kind == GMARK_CSS_VAL_LIST) {
+    for (size_t i = 0; i < v->child_count; i++) {
+      const GMARK_CSS_Value * item = &v->children[i];
+      const GMARK_CSS_Value * name = item->kind == GMARK_CSS_VAL_LIST ? (item->child_count ? &item->children[0] : NULL) : item;
+      const GMARK_CSS_Value * value = item->kind == GMARK_CSS_VAL_LIST && item->child_count > 1 ? &item->children[1] : NULL;
+      GFNT_Tag tag = tag_of(name);
+      double n = 1;
+      if (!tag) {
+        continue; /* markup refuses an invalid tag at parse time */
+      }
+      if (value && glay__is_keyword(value, "off")) {
+        n = 0;
+      }
+      else if (value && !glay__is_keyword(value, "on") && !number(value, &n)) {
+        n = 1;
+      }
+      feature(fs, tag, n < 0 ? 0 : n > 0xffff ? 0xffff : (uint32_t)n);
+    }
+  }
+}
+
+/* The location of face `face` (at `given`, the caller's, or NULL for its default) with the axes `settings` names set
+   (user coordinates; `optical` the size `opsz` takes unless the settings name it, or < 0 for none): `*out` the given
+   location when nothing applies to the face's axes, else a new one from `store`. */
+static GLAY_Result locate(const GFNT_Face * face, const GFNT_Variation * given, const GMARK_CSS_Value * settings, double optical,
+    GLAY_TextStore * store, const GFNT_Variation ** out, GLAY_Error * error) {
+  size_t axes = 0, applied = 0;
+  GFNT_F16Dot16 * user;
+  GFNT_F2Dot14 * norm;
+  bool * set;
+  GFNT_Variation * var;
+  *out = given;
+  if (!gfnt_face_is_variable(face) || gfnt_face_axis_count(face, &axes, NULL) != GFNT_OK || axes == 0) {
+    return GLAY_OK;
+  }
+  if (axes > 4096) {
+    return fail(error, GLAY_ERR_LIMIT, "A face has more axes of variation than layout reads", "font-variation-settings");
+  }
+  user = (GFNT_F16Dot16 *)glay__text_store_alloc(store, axes * sizeof *user);
+  norm = (GFNT_F2Dot14 *)glay__text_store_alloc(store, axes * sizeof *norm);
+  set = (bool *)glay__text_store_alloc(store, axes * sizeof *set);
+  var = (GFNT_Variation *)glay__text_store_alloc(store, sizeof *var);
+  if (!user || !norm || !set || !var) {
+    return fail(error, GLAY_ERR_OOM, "Out of memory locating a face", NULL);
+  }
+  for (size_t i = 0; i < axes; i++) {
+    GFNT_Axis axis;
+    double want = 0;
+    bool wanted = false;
+    if (gfnt_face_axis_at(face, i, &axis, NULL) != GFNT_OK) {
+      return fail(error, GLAY_ERR_INTERNAL, "The font library could not read a face's axis of variation", "font-variation-settings");
+    }
+    user[i] = axis.def;
+    /* CSS Fonts 4, #font-optical-sizing-def: `font-optical-sizing: auto` sets `opsz` to the used font size in CSS px; then
+       `font-variation-settings` sets the axes it names, a later setting of one axis replacing an earlier. */
+    if (axis.tag == GFNT_TAG('o', 'p', 's', 'z') && optical >= 0) {
+      want = optical;
+      wanted = true;
+    }
+    if (settings && settings->kind == GMARK_CSS_VAL_LIST) {
+      for (size_t k = 0; k < settings->child_count; k++) {
+        const GMARK_CSS_Value * item = &settings->children[k];
+        double n = 0;
+        if (item->kind == GMARK_CSS_VAL_LIST && item->child_count == 2 && tag_of(&item->children[0]) == axis.tag &&
+            number(&item->children[1], &n)) {
+          want = n;
+          wanted = true;
+        }
+      }
+    }
+    if (wanted) {
+      /* To 16.16, the nearest (ties away from zero), saturated to its range. */
+      double fixed = want * 65536.0;
+      fixed = fixed > 2147483647.0 ? 2147483647.0 : fixed < -2147483647.0 ? -2147483647.0 : fixed;
+      user[i] = (GFNT_F16Dot16)(fixed >= 0 ? (int64_t)(fixed + 0.5) : -(int64_t)(-fixed + 0.5));
+      set[i] = true;
+      applied++;
+    }
+  }
+  if (!applied) {
+    return GLAY_OK;
+  }
+  if (gfnt_face_normalize(face, user, axes, norm, axes, NULL) != GFNT_OK) {
+    return fail(error, GLAY_ERR_INTERNAL, "The font library could not normalize a face's location", "font-variation-settings");
+  }
+  /* An axis the settings leave keeps the caller's coordinate (each axis is normalized on its own, so the others are
+     unchanged by those that are set). */
+  for (size_t i = 0; i < axes; i++) {
+    if (!set[i]) {
+      norm[i] = given && given->coords && i < given->count ? given->coords[i] : 0;
+    }
+  }
+  var->coords = norm;
+  var->count = axes;
+  var->delta_rounding = given ? given->delta_rounding : GFNT_DELTA_ROUND_HALF_UP;
+  *out = var;
+  return GLAY_OK;
+}
+
+static GLAYINLINE_TextSpacingValues spacing_of(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s) {
+  GLAYINLINE_TextSpacingValues out;
+  glay__text_spacing(t, s, &out);
+  return out;
+}
+
+void glay__text_spacing(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s, GLAYINLINE_TextSpacingValues * out) {
+  const GMARK_CSS_Value * a = root(s, t->text_autospace), * m = root(s, t->text_spacing_trim);
+  memset(out, 0, sizeof *out);
+  out->text_autospace_set = true;
+  out->text_spacing_trim_set = true;
+  /* CSS Text 4, #text-autospace-property: `normal` and `auto` (the user agent's choice, which is its `normal`) are ideograph-alpha and
+     ideograph-numeric. */
+  if (has(a, "no-autospace")) {
+    out->text_autospace = GLAYINLINE_TEXT_AUTOSPACE_NONE;
+  }
+  else if (has(a, "ideograph-alpha") && !has(a, "ideograph-numeric")) {
+    out->text_autospace = GLAYINLINE_TEXT_AUTOSPACE_ALPHA;
+  }
+  else if (has(a, "ideograph-numeric") && !has(a, "ideograph-alpha")) {
+    out->text_autospace = GLAYINLINE_TEXT_AUTOSPACE_NUMERIC;
+  }
+  else {
+    out->text_autospace = GLAYINLINE_TEXT_AUTOSPACE_NORMAL;
+  }
+  out->text_autospace_replace = has(a, "replace");
+  /* 6.4: the single keywords, or the three positions (omitted ones trim-start, trim-adjacent, allow-end). */
+  if (is(m, "normal") || is(m, "auto")) {
+    out->text_spacing_trim = GLAYINLINE_TEXT_SPACING_TRIM_NORMAL;
+  }
+  else if (is(m, "space-all")) {
+    out->text_spacing_trim = GLAYINLINE_TEXT_SPACING_TRIM_SPACE_ALL;
+  }
+  else if (is(m, "trim-both")) {
+    out->text_spacing_trim = GLAYINLINE_TEXT_SPACING_TRIM_TRIM_BOTH;
+  }
+  else if (is(m, "trim-all")) {
+    out->text_spacing_trim = GLAYINLINE_TEXT_SPACING_TRIM_TRIM_ALL;
+  }
+  else {
+    out->text_spacing_trim = GLAYINLINE_TEXT_SPACING_TRIM_POSITIONS;
+    out->text_spacing_trim_start = has(m, "space-start")   ? GLAYINLINE_TRIM_START_SPACE
+                                   : has(m, "space-first") ? GLAYINLINE_TRIM_START_SPACE_FIRST
+                                                           : GLAYINLINE_TRIM_START_TRIM;
+    out->text_spacing_trim_adjacent = has(m, "space-adjacent") ? GLAYINLINE_TRIM_ADJACENT_SPACE : GLAYINLINE_TRIM_ADJACENT_TRIM;
+    out->text_spacing_trim_end = has(m, "trim-end")    ? GLAYINLINE_TRIM_END_TRIM
+                                 : has(m, "space-end") ? GLAYINLINE_TRIM_END_SPACE
+                                                       : GLAYINLINE_TRIM_END_ALLOW;
+  }
+}
+
+GLAY_Result glay__text_span(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s, const GMARK_CSS_Value * numeric,
+    GLAY_Lang lang, GLAYINLINE_TextStyle * ts, GLAY_TextStore * store, GLAY_Error * error) {
+  Features fs;
+  const GMARK_CSS_Value * v;
+  GLAYINLINE_ContentLanguage content;
+  GFNT_Tag ot;
+  GLAY_Result r;
+  features_of(t, s, numeric, ts->letter_spacing, &fs);
+  if (fs.n) {
+    GFNT_ShapeFeature * f = (GFNT_ShapeFeature *)glay__text_store_alloc(store, fs.n * sizeof *f);
+    if (!f) {
+      return fail(error, GLAY_ERR_OOM, "Out of memory setting a span's features", NULL);
+    }
+    memcpy(f, fs.f, fs.n * sizeof *f);
+    ts->features = f;
+    ts->feature_count = fs.n;
+  }
+  /* The language: the content language's (for the shaper's language system, the CJK rules, the case mappings), with
+     `font-language-override` replacing the language system (CSS Fonts 4, #font-language-override-prop). */
+  lang_tags(lang, &ot, &content);
+  ts->content_language = content;
+  ts->case_tailoring = tailoring(lang);
+  v = root(s, t->font_language_override);
+  ts->language = v && v->kind == GMARK_CSS_VAL_STRING ? tag_of(v) : ot;
+  /* Each face's location. */
+  {
+    const GMARK_CSS_Value * settings = root(s, t->font_variation_settings);
+    double optical = is(root(s, t->font_optical_sizing), "auto") ? ts->size : -1;
+    const GFNT_Variation ** each = NULL;
+    bool any = false;
+    if (ts->face_count) {
+      if (!(each = (const GFNT_Variation **)glay__text_store_alloc(store, ts->face_count * sizeof *each))) {
+        return fail(error, GLAY_ERR_OOM, "Out of memory locating a span's faces", NULL);
+      }
+    }
+    for (size_t i = 0; i < ts->face_count; i++) {
+      const GFNT_Variation * given = ts->face_variations ? ts->face_variations[i] : ts->variation;
+      if ((r = locate(ts->faces[i], given, settings, optical, store, &each[i], error)) != GLAY_OK) {
+        return r;
+      }
+      any = any || each[i] != given;
+    }
+    if (any) {
+      ts->face_variations = each;
+      ts->variation = NULL;
+    }
+  }
+  /* font-variant-caps and -position (CSS Fonts 4, #font-variant-caps-prop, #font-variant-position-prop), synthesized where the face lacks them unless font-synthesis says not. */
+  v = root(s, t->font_variant_caps);
+  ts->caps = is(v, "small-caps")        ? GFNT_CAPS_SMALL
+             : is(v, "all-small-caps")  ? GFNT_CAPS_ALL_SMALL
+             : is(v, "petite-caps")     ? GFNT_CAPS_PETITE
+             : is(v, "all-petite-caps") ? GFNT_CAPS_ALL_PETITE
+             : is(v, "unicase")         ? GFNT_CAPS_UNICASE
+             : is(v, "titling-caps")    ? GFNT_CAPS_TITLING
+                                        : GFNT_CAPS_NORMAL;
+  v = root(s, t->font_variant_position);
+  ts->position = is(v, "sub") ? GFNT_POSITION_SUB : is(v, "super") ? GFNT_POSITION_SUPER : GFNT_POSITION_NORMAL;
+  ts->forbid_synthesis = (is(root(s, t->font_synthesis_small_caps), "none") ? GFNT_SYNTHESIS_NO_SMALL_CAPS : 0u) |
+                         (is(root(s, t->font_synthesis_position), "none") ? GFNT_SYNTHESIS_NO_POSITION : 0u);
+  /* font-size-adjust (CSS Fonts 4, #font-size-adjust-prop): none, or a metric (ex-height when omitted) and a number or from-font. */
+  v = root(s, t->font_size_adjust);
+  memset(&ts->size_adjust, 0, sizeof ts->size_adjust);
+  if (v && !is(v, "none")) {
+    double n = 0;
+    ts->size_adjust.metric = has(v, "cap-height")   ? GLAYINLINE_SIZE_ADJUST_CAP_HEIGHT
+                             : has(v, "ch-width")   ? GLAYINLINE_SIZE_ADJUST_CH_WIDTH
+                             : has(v, "ic-width")   ? GLAYINLINE_SIZE_ADJUST_IC_WIDTH
+                             : has(v, "ic-height")  ? GLAYINLINE_SIZE_ADJUST_IC_HEIGHT
+                                                    : GLAYINLINE_SIZE_ADJUST_EX_HEIGHT;
+    ts->size_adjust.from_font = has(v, "from-font");
+    if (!ts->size_adjust.from_font) {
+      const GMARK_CSS_Value * last = v->kind == GMARK_CSS_VAL_LIST && v->child_count ? &v->children[v->child_count - 1] : v;
+      ts->size_adjust.value = number(last, &n) && n >= 0 ? n : 0;
+    }
+  }
+  /* text-transform (CSS Text 4, 2.1). */
+  v = root(s, t->text_transform);
+  {
+    unsigned tt = 0;
+    tt |= has(v, "capitalize") ? (unsigned)GLAYINLINE_TEXT_TRANSFORM_CAPITALIZE
+          : has(v, "uppercase") ? (unsigned)GLAYINLINE_TEXT_TRANSFORM_UPPERCASE
+          : has(v, "lowercase") ? (unsigned)GLAYINLINE_TEXT_TRANSFORM_LOWERCASE
+                                : 0u;
+    tt |= has(v, "full-width") ? (unsigned)GLAYINLINE_TEXT_TRANSFORM_FULL_WIDTH : 0u;
+    tt |= has(v, "full-size-kana") ? (unsigned)GLAYINLINE_TEXT_TRANSFORM_FULL_SIZE_KANA : 0u;
+    ts->text_transform = (GLAYINLINE_TextTransform)tt;
+    /* The language's case mappings are for a case transform; layout-inline takes a tailoring only with one. */
+    if (!(tt & (unsigned)GLAYINLINE_TEXT_TRANSFORM_CASE_MASK)) {
+      ts->case_tailoring = GLAYINLINE_CASE_TAILORING_NONE;
+    }
+  }
+  /* text-combine-upright (CSS Writing Modes 4, #text-combine-upright): no effect in horizontal text, which layout-inline knows. */
+  v = root(s, t->text_combine_upright);
+  ts->text_combine_upright = is(v, "all") ? GLAYINLINE_TEXT_COMBINE_ALL : has(v, "digits") ? GLAYINLINE_TEXT_COMBINE_DIGITS
+                                                                                         : GLAYINLINE_TEXT_COMBINE_NONE;
+  ts->combine_digits = 0;
+  if (ts->text_combine_upright == GLAYINLINE_TEXT_COMBINE_DIGITS && v->kind == GMARK_CSS_VAL_LIST && v->child_count > 1) {
+    double n = 2;
+    if (number(&v->children[1], &n) && n >= 2 && n <= 4) {
+      ts->combine_digits = (unsigned)n;
+    }
+  }
+  ts->spacing = spacing_of(t, s);
+  return GLAY_OK;
+}
+
+/* ---- the paragraph ---- */
+
+/* The advance of a space in `ts`'s first face at its size, px (0 when it cannot be had). */
+static double space_advance(const GLAYINLINE_TextStyle * ts) {
+  uint32_t sp = 0x20;
+  uint16_t upem = 0;
+  GFNT_ShapeOptions o;
+  GFNT_ShapedRun run;
+  double adv = 0;
+  if (!ts || !ts->face_count || gfnt_face_units_per_em(ts->faces[0], &upem, NULL) != GFNT_OK || !upem) {
+    return 0;
+  }
+  memset(&o, 0, sizeof o);
+  memset(&run, 0, sizeof run);
+  o.features = ts->features;
+  o.feature_count = ts->feature_count;
+  o.variation = ts->face_variations ? ts->face_variations[0] : ts->variation;
+  if (gfnt_face_shape(ts->faces[0], &sp, 1, &o, NULL, &run, NULL) != GFNT_OK) {
+    return 0;
+  }
+  for (size_t i = 0; i < run.count; i++) {
+    adv += run.glyphs[i].x_advance;
+  }
+  gfnt_shaped_run_free(&run);
+  return adv * ts->size / upem;
+}
+
+void glay__text_paragraph(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s, const GLAYINLINE_TextStyle * strut,
+    const GLAYINLINE_PatternHyphenator * hyphenator, GLAYINLINE_ParagraphOptions * po) {
+  const GMARK_CSS_Value * v;
+  /* line-break (CSS Text 4, #line-break-property): `auto` is the user agent's, its `normal`. */
+  v = root(s, t->line_break);
+  po->line_break = is(v, "strict")     ? GLAYINLINE_LINE_BREAK_STRICT
+                   : is(v, "loose")    ? GLAYINLINE_LINE_BREAK_LOOSE
+                   : is(v, "anywhere") ? GLAYINLINE_LINE_BREAK_ANYWHERE
+                                       : GLAYINLINE_LINE_BREAK_NORMAL;
+  v = root(s, t->word_break);
+  po->word_break = is(v, "break-all")     ? GLAYINLINE_WORD_BREAK_BREAK_ALL
+                   : is(v, "keep-all")    ? GLAYINLINE_WORD_BREAK_KEEP_ALL
+                   : is(v, "break-word")  ? GLAYINLINE_WORD_BREAK_BREAK_WORD
+                   : is(v, "auto-phrase") ? GLAYINLINE_WORD_BREAK_AUTO_PHRASE
+                                          : GLAYINLINE_WORD_BREAK_NORMAL;
+  v = root(s, t->overflow_wrap);
+  po->overflow_wrap = is(v, "anywhere")     ? GLAYINLINE_OVERFLOW_WRAP_ANYWHERE
+                      : is(v, "break-word") ? GLAYINLINE_OVERFLOW_WRAP_BREAK_WORD
+                                            : GLAYINLINE_OVERFLOW_WRAP_NORMAL;
+  v = root(s, t->text_wrap_style);
+  po->text_wrap_style = is(v, "balance")                 ? GLAYINLINE_TEXT_WRAP_BALANCE
+                        : is(v, "stable")                ? GLAYINLINE_TEXT_WRAP_STABLE
+                        : is(v, "pretty")                ? GLAYINLINE_TEXT_WRAP_PRETTY
+                        : is(v, "avoid-short-last-line") ? GLAYINLINE_TEXT_WRAP_AVOID_SHORT_LAST_LINE
+                                                         : GLAYINLINE_TEXT_WRAP_AUTO;
+  /* hyphens and hyphenate-limit-chars (CSS Text 4, #hyphenation): `auto` limits are the user agent's, 5, 2 and 2 as Chromium has them. */
+  v = root(s, t->hyphens);
+  po->hyphens = is(v, "none") ? GLAYINLINE_HYPHENS_NONE : GLAYINLINE_HYPHENS_MANUAL;
+  if (is(v, "auto") && hyphenator) {
+    po->hyphens = GLAYINLINE_HYPHENS_AUTO;
+    po->hyphenator = glayinline_pattern_hyphenator_callback(hyphenator);
+  }
+  v = root(s, t->hyphenate_limit_chars);
+  {
+    double limit[3] = {5, 2, 2}, n = 0;
+    size_t count = v && v->kind == GMARK_CSS_VAL_LIST ? v->child_count : 1;
+    bool given[3] = {false, false, false};
+    for (size_t i = 0; i < count && i < 3; i++) {
+      const GMARK_CSS_Value * k = v && v->kind == GMARK_CSS_VAL_LIST ? &v->children[i] : v;
+      if (number(k, &n) && n >= 0) {
+        limit[i] = n;
+        given[i] = true;
+      }
+    }
+    /* A missing third value is the second; a missing second is auto. */
+    if (count == 2 && given[1]) {
+      limit[2] = limit[1];
+    }
+    po->hyphenate_limit_word = (size_t)limit[0];
+    po->hyphenate_limit_before = (size_t)limit[1];
+    po->hyphenate_limit_after = (size_t)limit[2];
+  }
+  /* text-justify (CSS Text 4, #text-justify-property): auto is the user agent's, which layout-inline's AUTO is (Chromium's). */
+  v = root(s, t->text_justify);
+  po->justify = has(v, "none")              ? GLAYINLINE_JUSTIFY_NONE
+                : has(v, "inter-word")      ? GLAYINLINE_JUSTIFY_INTER_WORD
+                : has(v, "inter-character") ? GLAYINLINE_JUSTIFY_INTER_CHARACTER
+                                            : GLAYINLINE_JUSTIFY_AUTO;
+  /* tab-size (CSS Text 4, #tab-size-property): a number of the block container's spaces (with its letter- and
+     word-spacing), or a length; either saturated at layout's largest length (design.md §2), as a spacing past it is. */
+  v = glay__value_single(root(s, t->tab_size));
+  {
+    double n = 0;
+    if (px(v, &n)) {
+      po->tab_width = n;
+    }
+    else if (number(v, &n)) {
+      po->tab_width = n * (space_advance(strut) + (strut ? strut->letter_spacing + strut->word_spacing : 0));
+    }
+    if (po->tab_width > 33554431.984375) {
+      po->tab_width = 33554431.984375;
+    }
+    /* A width of 0 is layout-inline's eight spaces: a tab-size of 0 is the smallest it takes instead. */
+    if (po->tab_width <= 0) {
+      po->tab_width = 1.0 / 1024;
+    }
+  }
+  /* hanging-punctuation (CSS Text 4, #hanging-punctuation-property). */
+  v = root(s, t->hanging_punctuation);
+  po->hanging_punctuation = (has(v, "first") ? (unsigned)GLAYINLINE_HANGING_FIRST : 0u) |
+                            (has(v, "last") ? (unsigned)GLAYINLINE_HANGING_LAST : 0u) |
+                            (has(v, "force-end") ? (unsigned)GLAYINLINE_HANGING_FORCE_END : 0u) |
+                            (has(v, "allow-end") ? (unsigned)GLAYINLINE_HANGING_ALLOW_END : 0u);
+  /* The spacing defaults: the block container's own, which each span overrides with its element's. */
+  {
+    GLAYINLINE_TextSpacingValues sv;
+    glay__text_spacing(t, s, &sv);
+    po->text_autospace = sv.text_autospace;
+    po->text_autospace_replace = sv.text_autospace_replace;
+    po->text_spacing_trim = sv.text_spacing_trim;
+    po->text_spacing_trim_start = sv.text_spacing_trim_start;
+    po->text_spacing_trim_adjacent = sv.text_spacing_trim_adjacent;
+    po->text_spacing_trim_end = sv.text_spacing_trim_end;
+  }
+}
+
+bool glay__text_emphasis(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s, GLAYINLINE_Annotation * out) {
+  const GMARK_CSS_Value * v = root(s, t->text_emphasis_style), * pos = root(s, t->text_emphasis_position);
+  memset(out, 0, sizeof *out);
+  if (!v || is(v, "none")) {
+    return false;
+  }
+  out->kind = GLAYINLINE_ANNOTATION_EMPHASIS;
+  /* CSS Text Decoration 4, #text-emphasis-position-property: over or under in horizontal text (left and right are for vertical text). */
+  out->position = has(pos, "under") ? GLAYINLINE_ANNOTATION_UNDER : GLAYINLINE_ANNOTATION_OVER;
+  {
+    const GMARK_CSS_Value * one = glay__value_single(v);
+    if (one && one->kind == GMARK_CSS_VAL_STRING) {
+      out->mark_kind = GLAYINLINE_EMPHASIS_MARK_STRING;
+      out->text = one->text.data;
+      out->text_length = one->text.length;
+      out->filled = true;
+      return out->text_length > 0;
+    }
+  }
+  out->filled = !has(v, "open");
+  out->mark_kind = has(v, "dot")            ? GLAYINLINE_EMPHASIS_MARK_DOT
+                   : has(v, "circle")       ? GLAYINLINE_EMPHASIS_MARK_CIRCLE
+                   : has(v, "double-circle") ? GLAYINLINE_EMPHASIS_MARK_DOUBLE_CIRCLE
+                   : has(v, "triangle")     ? GLAYINLINE_EMPHASIS_MARK_TRIANGLE
+                   : has(v, "sesame")       ? GLAYINLINE_EMPHASIS_MARK_SESAME
+                                            : GLAYINLINE_EMPHASIS_MARK_DEFAULT;
+  return true;
+}
+
+bool glay__text_stretch(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s) {
+  return is(root(s, t->inline_sizing), "stretch");
+}

@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-font-variant-ligatures</title>
+<meta name="spec" content="css-fonts-4 #font-variant-ligatures-prop">
+<meta name="assert" content="Common ligatures are on by default (fi and ffi are one glyph each); none and no-common-ligatures set the letters apart.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: Lato; src: url(/fonts/Lato-Medium.ttf); }
+html, body { margin: 0; padding: 0; }
+.m { width: max-content; }
+body { font: 31.25px/40px Lato; }
+</style>
+<div class="m" id="a">office fit</div><div class="m" id="b" style="font-variant-ligatures: none">office fit</div><div class="m" id="c" style="font-variant-ligatures: no-common-ligatures">office fit</div>

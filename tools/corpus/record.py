@@ -21,8 +21,8 @@
 Usage:
   record.py --fonts DIR [--engine chromium|firefox]...
 
-DIR holds the pinned Ahem (Ahem.ttf and ahem.css; the copy Ghoti.io Markup pins under third_party/css/wpt/fonts/
-will do). Every file PINS names is checked against its SHA-256 before anything runs. The browser image must be the
+DIR holds the pinned fonts, every file PINS names (third_party/fonts/, where tools/fonts/fetch.sh puts them). Each is
+checked against its SHA-256 before anything runs, and the driver serves those files and no other. The browser image must be the
 one PINS names, by image ID. The driver's self-test runs first; then the image is run with no network, with the cases and the fonts mounted read only, and
 geometry_driver.mjs measures every case. Writes recorded/<engine>.jsonl, cases sorted by name, each with the
 SHA-256 of the case file it measured. A case a browser could not measure fails the recording, and nothing is
@@ -74,6 +74,8 @@ def record(engine, image, pins, fonts, names):
     argv = [ENGINE, "run", "--rm", "-i", "--network", "none",
             "--volume", "%s:/corpus:ro" % HERE, "--volume", "%s:/fonts:ro" % fonts,
             image, "node", "/corpus/geometry_driver.mjs", engine, "/corpus/cases", "/fonts"]
+    # Each pinned file, with the family its faces must have (none for a style sheet).
+    argv += ["%s=%s" % (name, pins["family"].get(name, "")) for name in sorted(pins["font"])]
     stdin = "".join(json.dumps(name) + "\n" for name in names)
     done = subprocess.run(argv, input=stdin, capture_output=True, text=True, timeout=1800)
     if done.returncode != 0:
@@ -103,7 +105,7 @@ def record(engine, image, pins, fonts, names):
 
 def main():
     parser = argparse.ArgumentParser(description="Record layout's corpus in the pinned browsers.")
-    parser.add_argument("--fonts", required=True, help="the directory holding the pinned Ahem.ttf and ahem.css")
+    parser.add_argument("--fonts", required=True, help="the directory holding every font PINS names (third_party/fonts)")
     parser.add_argument("--engine", action="append", choices=sorted(corpus.ENGINES), help="default: both")
     args = parser.parse_args()
     try:

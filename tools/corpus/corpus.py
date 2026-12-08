@@ -67,7 +67,7 @@ def sha256(path):
 
 
 def read_pins(path):
-    pins = {"font": {}}
+    pins = {"font": {}, "family": {}}
     with open(path, encoding="utf-8") as handle:
         for number, line in enumerate(handle, 1):
             line = line.rstrip("\n")
@@ -79,8 +79,10 @@ def read_pins(path):
                 pins["image_id"] = parts[2]
             elif parts[0] in ENGINES and len(parts) == 2:
                 pins[parts[0]] = parts[1]
-            elif parts[0] == "font" and len(parts) == 3:
+            elif parts[0] == "font" and len(parts) in (3, 4):
                 pins["font"][parts[1]] = parts[2]
+                if len(parts) == 4:
+                    pins["family"][parts[1]] = parts[3]
             else:
                 raise CorpusError("%s:%d: not a pin line: %r" % (path, number, line))
     for key in ("image", "image_id", "chromium", "firefox"):

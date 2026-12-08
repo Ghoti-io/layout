@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-hyphens-manual</title>
+<meta name="spec" content="css-text-4 #hyphenation">
+<meta name="assert" content="A soft hyphen is a break opportunity with hyphens: manual (and auto), which shows a hyphen at the end of the line; with none it is not.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+.m { width: max-content; }
+body { font: 20px/20px Ahem; }
+div { width: 100px; }
+</style>
+<div id="a">aaaa&shy;bbbb</div><div id="b" style="hyphens: none">aaaa&shy;bbbb</div><div id="c" style="hyphens: manual">aa&shy;bb&shy;cc&shy;dd&shy;ee</div>

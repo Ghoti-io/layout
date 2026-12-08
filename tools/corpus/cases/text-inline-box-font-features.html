@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-inline-box-font-features</title>
+<meta name="spec" content="css-fonts-4 #font-kerning-prop; css-fonts-4 #font-variant-ligatures-prop">
+<meta name="assert" content="An inline box's font-kerning and ligatures apply to its own text; the text around it keeps its block's (a is wider than e, all kerned, and narrower than f, none kerned; c is between g and h the same way).">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: Lato; src: url(/fonts/Lato-Medium.ttf); }
+html, body { margin: 0; padding: 0; }
+.m { width: max-content; }
+body { font: 31.25px/40px Lato; }
+</style>
+<div class="m" id="a">AV<span style="font-kerning: none">AV</span>AV</div><div class="m" id="c">fi<span style="font-variant-ligatures: none">fi</span>fi</div><div class="m" id="e">AVAVAV</div><div class="m" id="f" style="font-kerning: none">AVAVAV</div><div class="m" id="g">fififi</div><div class="m" id="h" style="font-variant-ligatures: none">fififi</div>

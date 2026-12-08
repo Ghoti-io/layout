@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-emphasis-line-height</title>
+<meta name="spec" content="css-text-decor-4 #text-emphasis-style-property; css-text-decor-4 #text-emphasis-position-property">
+<meta name="assert" content="Emphasis marks are drawn over the text by default and under it with text-emphasis-position: under; where the line has no room for them the line grows to hold them.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+.m { width: max-content; }
+body { font: 20px/20px Ahem; }
+</style>
+<div id="a"><span style="text-emphasis: dot">XX</span></div><div id="b"><span style="text-emphasis: dot; text-emphasis-position: under right">XX</span></div><div id="c">XX</div><div id="d" style="line-height: 60px"><span style="text-emphasis-style: circle">XX</span></div>

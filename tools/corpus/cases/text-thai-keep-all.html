@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-thai-keep-all</title>
+<meta name="spec" content="css-text-4 #word-break-property; uax14">
+<meta name="assert" content="word-break: keep-all suppresses breaks between letters except where a dictionary finds them: the two Thai words of this text are still two lines in a box too narrow for both.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: CSSFWOrientationTest; src: url(/fonts/CSSFWOrientationTest.otf); }
+html, body { margin: 0; padding: 0; }
+.m { width: max-content; }
+body { font: 16px/20px CSSFWOrientationTest; } div { width: 70px; }
+</style>
+<div id="c" lang="th" style="word-break: keep-all">ขนมตลาด</div>

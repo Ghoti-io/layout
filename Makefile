@@ -234,7 +234,7 @@ TESTFLAGS := `PKG_CONFIG_PATH=$(PKG_CONFIG_LOOKUP_PATH) pkg-config --libs --cfla
 #
 # coverage clears this: --coverage links the gcov runtime, whose mangle_path
 # check-symbols is right to reject in a shipping library.
-TEST_GATES ?= check-symbols check-aliasing check-stamps check-unit-ops check-percent examples check-fp-contract check-edges check-libm check-no-x87 check-gates check-ledger check-corpus check-sanitizer-build check-ahem
+TEST_GATES ?= check-symbols check-aliasing check-stamps check-unit-ops check-percent examples check-fp-contract check-edges check-libm check-no-x87 check-gates check-ledger check-corpus check-sanitizer-build check-fonts
 
 VALGRIND_FLAGS := --leak-check=full --show-leak-kinds=definite,indirect,possible --track-origins=yes --error-exitcode=1
 
@@ -368,28 +368,31 @@ ledger: $(PIN_DUMP) ## Regenerate the property ledger from the installed markup 
 # writes against the browsers' recordings and the rulings.
 CORPUS_ANSWERS := $(APP_DIR)/tools/answers$(EXE_EXTENSION)
 
-# The font the corpus answers and the unit tests set text in: Ahem, which tools/fonts/fetch.sh fetches by its pin. A
-# file that is missing or does not hash as pinned fails here, naming the fetch, rather than failing the tests that set
-# text in it one by one.
-AHEM := third_party/fonts/Ahem.ttf
+# The fonts the corpus answers and the unit tests set text in: every file tools/fonts/FONTS pins, which
+# tools/fonts/fetch.sh puts in third_party/fonts/. A file that is missing or does not hash as pinned fails here, naming
+# the fetch, rather than failing the tests that set text in it one by one.
+FONTS_DIR ?= third_party/fonts
+AHEM := $(FONTS_DIR)/Ahem.ttf
 
-check-ahem: ## Fail unless the pinned Ahem is fetched (tools/fonts/fetch.sh)
-	@test -f $(AHEM) || { printf 'check-ahem: %s is missing: run tools/fonts/fetch.sh\n' '$(AHEM)' >&2; exit 1; }
-	@got=$$(sha256sum $(AHEM) | cut -d' ' -f1); want=$$(cat tools/fonts/AHEM_SHA256); \
-	  if [ "$$got" != "$$want" ]; then printf 'check-ahem: %s hashes %s, pinned %s: run tools/fonts/fetch.sh\n' '$(AHEM)' "$$got" "$$want" >&2; exit 1; fi
+check-fonts: ## Fail unless every pinned font is in third_party/fonts (tools/fonts/fetch.sh)
+	@grep -v '^#' tools/fonts/FONTS | grep -v '^$$' | while IFS='	' read -r name family want source license; do \
+	  test -f $(FONTS_DIR)/$$name || { printf 'check-fonts: %s is missing: run tools/fonts/fetch.sh\n' "$(FONTS_DIR)/$$name" >&2; exit 1; }; \
+	  got=$$(sha256sum $(FONTS_DIR)/$$name | cut -d' ' -f1); \
+	  if [ "$$got" != "$$want" ]; then printf 'check-fonts: %s hashes %s, pinned %s: run tools/fonts/fetch.sh\n' "$(FONTS_DIR)/$$name" "$$got" "$$want" >&2; exit 1; fi; \
+	done
 
 $(CORPUS_ANSWERS): tools/corpus/answers.c $(APP_DIR)/$(STATIC_TARGET) $(FLAGS_STAMP) | $(APP_DIR)/$(TARGET) $(LIBVER_GEN)
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) $(INCLUDE) -o $@ $< $(LDFLAGS) $(SELF_LIBRARY) $(DEP_LIBS)
 
-check-corpus: $(CORPUS_ANSWERS) check-ahem ## Check the recorded corpus, prove its checks fail on planted defects, and score layout's answers
-	@LD_LIBRARY_PATH="$(TEST_LD_PATH)" $(CORPUS_ANSWERS) $(AHEM) tools/corpus/cases > $(BUILD_DIR)/corpus-answers.jsonl
+check-corpus: $(CORPUS_ANSWERS) check-fonts ## Check the recorded corpus, prove its checks fail on planted defects, and score layout's answers
+	@LD_LIBRARY_PATH="$(TEST_LD_PATH)" $(CORPUS_ANSWERS) tools/fonts/FONTS $(FONTS_DIR) tools/corpus/cases > $(BUILD_DIR)/corpus-answers.jsonl
 	@python3 tools/corpus/corpus.py check --answers $(BUILD_DIR)/corpus-answers.jsonl
 
 check-ledger: $(PIN_DUMP) ## Fail if the property ledger misses a pin property or is out of date
 	@LD_LIBRARY_PATH="$(TEST_LD_PATH)" tools/ledger/check-ledger.sh $(PIN_DUMP)
 
-.PHONY: clean cloc docs docs-pdf examples coverage check-symbols check-stamps check-aliasing check-unit-ops check-percent check-fp-contract check-edges check-libm check-no-x87 check-gates check-ledger check-corpus check-ahem ledger
+.PHONY: clean cloc docs docs-pdf examples coverage check-symbols check-stamps check-aliasing check-unit-ops check-percent check-fp-contract check-edges check-libm check-no-x87 check-gates check-ledger check-corpus check-fonts ledger
 .PHONY: libver-gen
 .PHONY: all install test test-quiet test-asan test-valgrind test-valgrind-quiet test-watch uninstall watch check-sanitizer-build
 .PHONY: all-debug install-debug test-debug test-valgrind-debug test-watch-debug uninstall-debug watch-debug
@@ -525,7 +528,7 @@ test: $(APP_DIR)/$(TARGET) $(TEST_EXECUTABLES) $(TEST_GATES) ## Build and run th
 		LD_LIBRARY_PATH="$(TEST_LD_PATH)" $$test_exe --gtest_brief=1 || exit 1; \
 	done
 
-test-quiet: $(APP_DIR)/$(TARGET) $(TEST_EXECUTABLES) check-ahem ## Run tests, one line per suite
+test-quiet: $(APP_DIR)/$(TARGET) $(TEST_EXECUTABLES) check-fonts ## Run tests, one line per suite
 	@total_tests=0; total_passed=0; total_failed=0; total_time=0; failed_suites=""; any_failed=0; \
 	printf '\n%-30s %8s %10s %s\n' "Test Suite" "Tests" "Time" "Status"; \
 	for test_exe in $(TEST_EXECUTABLES); do \
@@ -560,7 +563,7 @@ test-quiet: $(APP_DIR)/$(TARGET) $(TEST_EXECUTABLES) check-ahem ## Run tests, on
 		exit 1; \
 	fi
 
-test-valgrind: $(APP_DIR)/$(TARGET) $(TEST_EXECUTABLES) check-ahem ## Run the tests under Valgrind
+test-valgrind: $(APP_DIR)/$(TARGET) $(TEST_EXECUTABLES) check-fonts ## Run the tests under Valgrind
 ifeq ($(OS_NAME), Linux)
 	@for test_exe in $(TEST_EXECUTABLES); do \
 		printf '\n### Valgrind %s ###\n\n' "$$(basename $$test_exe)"; \
@@ -662,7 +665,7 @@ $(foreach pair,$(TEST_PAIRS),\
 ASAN_TEST_EXECUTABLES := $(addprefix $(ASAN_APP_DIR)/,$(addsuffix $(EXE_EXTENSION),$(TEST_NAMES)))
 ASAN_RUNTIME := $(shell $(CC) -print-file-name=libasan.so 2>/dev/null)
 
-test-asan: $(ASAN_TEST_EXECUTABLES) check-ahem ## Build with ASan+UBSan and run the tests
+test-asan: $(ASAN_TEST_EXECUTABLES) check-fonts ## Build with ASan+UBSan and run the tests
 	@for test_exe in $(ASAN_TEST_EXECUTABLES); do \
 		printf '\n### ASan+UBSan %s ###\n\n' "$$(basename $$test_exe)"; \
 		LD_PRELOAD="$(ASAN_RUNTIME)$${LD_PRELOAD:+:$$LD_PRELOAD}" \

@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-tab-size-inline</title>
+<meta name="spec" content="css-text-4 #tab-size-property">
+<meta name="assert" content="Tab stops are measured from the start of the block container's content box, in its font's spaces, whatever font the text around the tab is in.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+.m { width: max-content; }
+body { font: 20px/20px Ahem; }
+div { white-space: pre; tab-size: 3; }
+</style>
+<div class="m" id="a">a	<span id="b" style="font-size: 10px">b</span></div><div class="m" id="c">aaaa	<span id="d">b</span></div>

@@ -1,0 +1,14 @@
+# The fonts layout's tests and corpus set text in (design.md §11), each pinned by its SHA-256. Tab-separated:
+#
+#   file     its name in third_party/fonts/, where tools/fonts/fetch.sh puts it, and at /fonts/ in the corpus
+#   family   the family a case's @font-face gives it, which tools/corpus/answers.c matches; `-` for a style sheet
+#   sha256   its SHA-256
+#   source   where it comes from: `wpt:PATH`, PATH in web-platform-tests/wpt at the commit in tools/fonts/WPT_COMMIT,
+#            or `repo:PATH`, PATH in this repository
+#   license  its license, as its file or its source states it
+Ahem.ttf	Ahem	b719ecb31c5b21fc573c03f6421c74ac63c271a5a3ff841e34f9705fb94b8448	wpt:fonts/Ahem.ttf	3-Clause BSD (wpt LICENSE.md)
+ahem.css	-	5d8b9526d7be573871022125d5ec44f4893e4d851c26ab3fb6df44219422111c	wpt:fonts/ahem.css	3-Clause BSD (wpt LICENSE.md)
+Lato-Medium.ttf	Lato	be8bbf7105500e8fc1f9429307fb396905a0e6cff63fe1eb751bb319d0f1b0db	wpt:fonts/Lato-Medium.ttf	SIL Open Font License 1.1 (its name table: Lukasz Dziedzic, tyPoland)
+RobotoExtremo-VF.subset.ttf	RobotoExtremo	19422bb684997a7e2ea77a09c2f0c0becba559094aa9662aae63107d81049808	wpt:css/css-fonts/support/fonts/RobotoExtremo-VF.subset.ttf	3-Clause BSD (wpt LICENSE.md; its name table: Copyright 2011, 2017 Google Inc.)
+CSSFWOrientationTest.otf	CSSFWOrientationTest	6415b31659d4137850f284484574b9232a00ce23ee4400a6655d98031a034cce	wpt:fonts/adobe-fonts/CSSFWOrientationTest.otf	SIL Open Font License 1.1 (wpt fonts/adobe-fonts/LICENSE: Adobe Systems Incorporated)
+vertical-text.ttf	VerticalText	f84ca72700912e6ef07a49609173d7e592e7eb2f79573dbfece5f4a0533cbc4c	repo:tests/data/fonts/vertical-text.ttf	LGPL-3.0-only (generated for the suite's tests; drawn from outlines, no third-party glyphs)

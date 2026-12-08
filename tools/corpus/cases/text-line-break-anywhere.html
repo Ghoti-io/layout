@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-line-break-anywhere</title>
+<meta name="spec" content="css-text-4 #line-break-property">
+<meta name="assert" content="line-break: anywhere puts a soft wrap opportunity around every typographic character unit, including in a word and before punctuation.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+.m { width: max-content; }
+body { font: 20px/20px Ahem; }
+.w { width: 100px; } .i { display: inline-block; width: min-content; }
+</style>
+<div class="w" id="a" style="line-break: anywhere">aaaaaaa.bbbbbbb</div><div><span class="i" id="b" style="line-break: anywhere">aaaa</span></div>

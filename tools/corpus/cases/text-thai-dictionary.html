@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-thai-dictionary</title>
+<meta name="spec" content="css-text-4 #line-breaking; uax14">
+<meta name="assert" content="Thai has no spaces between words: a line breaks between dictionary words, so the two words of this text are two lines in a box too narrow for both.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: CSSFWOrientationTest; src: url(/fonts/CSSFWOrientationTest.otf); }
+html, body { margin: 0; padding: 0; }
+.m { width: max-content; }
+body { font: 16px/20px CSSFWOrientationTest; } div { width: 70px; }
+</style>
+<div id="a" lang="th">ขนมตลาด</div><div class="m" id="b" lang="th">ขนมตลาด</div>

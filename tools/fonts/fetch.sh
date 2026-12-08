@@ -18,49 +18,64 @@
 # You should have received a copy of the GNU Lesser General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #
-# Fetch the font the inline layout tests and the corpus answers are set in:
-# Ahem, the web-platform-tests' test font, from web-platform-tests/wpt at the
-# commit in tools/fonts/WPT_COMMIT, checked against the SHA-256 in
-# tools/fonts/AHEM_SHA256 (the same bytes tools/corpus/PINS names, so the
-# browsers' recordings and layout's answers are set in one font).
+# Put the fonts the tests and the corpus set text in into third_party/fonts/:
+# every file tools/fonts/FONTS names, checked against the SHA-256 it pins
+# there (the same bytes tools/corpus/PINS names, so the browsers' recordings
+# and layout's answers are set in one font).
 #
-# It lands in third_party/fonts/Ahem.ttf, which .gitignore excludes. A file
-# that does not hash as pinned is removed and the fetch fails, naming it. A
+# A `wpt:PATH` file is PATH in web-platform-tests/wpt at the commit in
+# tools/fonts/WPT_COMMIT: copied from WPT_DIR, a checkout of that commit, when
+# one is given, and fetched from that commit otherwise. A `repo:PATH` file is
+# copied from this repository. third_party/ is excluded by .gitignore. A file
+# that does not hash as pinned is removed and the script fails, naming it. A
 # file already there that hashes as pinned is kept, so this needs no network
 # once it has run.
 #
-# Usage:  tools/fonts/fetch.sh [SOURCE]
-#   SOURCE: a local Ahem.ttf to copy instead of fetching (it is checked the same way).
+# Usage:  tools/fonts/fetch.sh [WPT_DIR]
 
 set -eu
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
 dest="$root/third_party/fonts"
 commit=$(cat "$root/tools/fonts/WPT_COMMIT")
-want=$(cat "$root/tools/fonts/AHEM_SHA256")
-file="$dest/Ahem.ttf"
+wpt=${1:-}
 
 hash_of() {
 	sha256sum "$1" | cut -d' ' -f1
 }
 
-if [ -f "$file" ] && [ "$(hash_of "$file")" = "$want" ]; then
-	printf 'have    Ahem.ttf @ %s\n' "$commit"
-	exit 0
-fi
 mkdir -p "$dest"
-rm -f "$file.partial"
-if [ $# -ge 1 ]; then
-	printf 'copy    Ahem.ttf from %s\n' "$1"
-	cp "$1" "$file.partial"
-else
-	printf 'fetch   Ahem.ttf @ %s\n' "$commit"
-	curl -fsSL -o "$file.partial" "https://raw.githubusercontent.com/web-platform-tests/wpt/$commit/fonts/Ahem.ttf"
-fi
-got=$(hash_of "$file.partial")
-if [ "$got" != "$want" ]; then
+grep -v '^#' "$root/tools/fonts/FONTS" | grep -v '^$' | while IFS='	' read -r name family want source license; do
+	file="$dest/$name"
+	if [ -f "$file" ] && [ "$(hash_of "$file")" = "$want" ]; then
+		printf 'have    %s\n' "$name"
+		continue
+	fi
 	rm -f "$file.partial"
-	printf 'Ahem.ttf: SHA-256 %s, pinned %s\n' "$got" "$want" >&2
-	exit 1
-fi
-mv "$file.partial" "$file"
+	case "$source" in
+	repo:*)
+		printf 'copy    %s from %s\n' "$name" "${source#repo:}"
+		cp "$root/${source#repo:}" "$file.partial"
+		;;
+	wpt:*)
+		if [ -n "$wpt" ]; then
+			printf 'copy    %s from %s\n' "$name" "$wpt/${source#wpt:}"
+			cp "$wpt/${source#wpt:}" "$file.partial"
+		else
+			printf 'fetch   %s @ %s\n' "$name" "$commit"
+			curl -fsSL -o "$file.partial" "https://raw.githubusercontent.com/web-platform-tests/wpt/$commit/${source#wpt:}"
+		fi
+		;;
+	*)
+		printf '%s: the source %s is neither wpt: nor repo:\n' "$name" "$source" >&2
+		exit 1
+		;;
+	esac
+	got=$(hash_of "$file.partial")
+	if [ "$got" != "$want" ]; then
+		rm -f "$file.partial"
+		printf '%s: SHA-256 %s, pinned %s\n' "$name" "$got" "$want" >&2
+		exit 1
+	fi
+	mv "$file.partial" "$file"
+done

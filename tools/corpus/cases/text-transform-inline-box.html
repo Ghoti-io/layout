@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-transform-inline-box</title>
+<meta name="spec" content="css-text-4 #text-transform-property; css-text-4 #boundary-shaping">
+<meta name="assert" content="text-transform applies to the text of the inline box that sets it, and inherits into its children: a is as wide as d, the same text with those letters capital, and not as e, with none.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: Lato; src: url(/fonts/Lato-Medium.ttf); }
+html, body { margin: 0; padding: 0; }
+.m { width: max-content; }
+body { font: 31.25px/40px Lato; }
+</style>
+<div class="m" id="a">ab<span style="text-transform: uppercase">ab<span>ab</span></span>ab</div><div class="m" id="d">abABABab</div><div class="m" id="e">abababab</div>

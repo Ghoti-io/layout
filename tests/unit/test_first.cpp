@@ -292,7 +292,9 @@ TEST(FirstLine, Refusals) {
       {"<div id=a><div id=b>X</div></div>", "#a::first-line{font-size:30px} #b{font-size:10px}",
           "a block on a ::first-line's line whose font or line height is not the ::first-line element's (3.9)"},
       {"<div id=a>X</div>", "#a::first-line{white-space:pre}", "::first-line: white-space-collapse other than its element's (1b)"},
-      {"<div id=a>X</div>", "#a::first-line{text-transform:uppercase}", "text-transform (3)"},
+      {"<div id=a>X</div>", "#a::first-line{text-transform:uppercase}",
+          "::first-line: text-transform other than its element's (3.9)"},
+      {"<div id=a>X</div>", "#a::first-line{font-kerning:none}", "::first-line: font-kerning other than its element's (3.9)"},
   });
 }
 

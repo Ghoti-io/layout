@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-combine-upright-horizontal</title>
+<meta name="spec" content="css-writing-modes-4 #text-combine-upright">
+<meta name="assert" content="text-combine-upright has no effect in horizontal text: the digits are set as they are.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+.m { width: max-content; }
+body { font: 20px/20px Ahem; }
+</style>
+<div class="m" id="a" style="text-combine-upright: all">1234</div><div class="m" id="b" style="text-combine-upright: digits 2">12</div><div class="m" id="c">1234</div>

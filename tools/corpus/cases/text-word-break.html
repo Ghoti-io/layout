@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-word-break</title>
+<meta name="spec" content="css-text-4 #word-break-property">
+<meta name="assert" content="break-all allows a break between any two letters; keep-all keeps CJK runs together as words; normal breaks between ideographs.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: VerticalText; src: url(/fonts/vertical-text.ttf); }
+html, body { margin: 0; padding: 0; }
+.m { width: max-content; }
+body { font: 20px/20px Ahem; }
+div { width: 100px; } .j { font: 25px/40px VerticalText; }
+</style>
+<div id="a" style="word-break: break-all">aaaaaaaaaaaa</div><div id="b">aaaaaaaaaaaa</div><div class="j" id="c">日本語日本語日本語</div><div class="j" id="d" style="word-break: keep-all">日本語日本語日本語</div>

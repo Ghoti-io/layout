@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-font-variation-settings</title>
+<meta name="spec" content="css-fonts-4 #font-variation-settings-def">
+<meta name="assert" content="font-variation-settings sets the face's axes: a heavier weight and a narrower width change the advances.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: RobotoExtremo; src: url(/fonts/RobotoExtremo-VF.subset.ttf); }
+html, body { margin: 0; padding: 0; }
+.m { width: max-content; }
+body { font: 32px/40px RobotoExtremo; }
+.o { font-optical-sizing: none; }
+</style>
+<div class="m o" id="a">text</div><div class="m o" id="b" style='font-variation-settings: "wght" 900'>text</div><div class="m o" id="c" style='font-variation-settings: "wdth" 75'>text</div><div class="m o" id="d" style='font-variation-settings: "wght" 900, "wdth" 75'>text</div>

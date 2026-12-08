@@ -18,11 +18,12 @@
 
 // The geometry driver of layout's corpus (design.md §11), run inside the pinned browser image by record.py.
 //
-//   geometry_driver.mjs chromium|firefox CASES_DIR FONTS_DIR    read case names (one JSON string a line) on standard input, write one answer a line
+//   geometry_driver.mjs chromium|firefox CASES_DIR FONTS_DIR FILE=FAMILY...    read case names (one JSON string a line) on standard input, write one answer a line
 //   geometry_driver.mjs selftest                                 check the conversion of a page's report on planted reports
 //
-// It serves CASES_DIR at /cases/ and exactly two files of FONTS_DIR at /fonts/ (ahem.css and Ahem.ttf, whose hashes
-// record.py has checked), and nothing else, on a loopback port. For each case it loads /cases/<name>.html in a viewport
+// It serves CASES_DIR at /cases/ and exactly the files of FONTS_DIR named on its command line at /fonts/ (the files PINS
+// names, whose hashes record.py has checked; each a font with the family its faces must have, or a style sheet with
+// none), and nothing else, on a loopback port. For each case it loads /cases/<name>.html in a viewport
 // of 1280x800 at device pixel ratio 1, loads the document's fonts and waits for them, and reads the border box of every element with
 // an `id`, in document order, with getBoundingClientRect().
 //
@@ -114,8 +115,13 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function serve(cases, fonts) {
-  const FONT_FILES = { '/fonts/ahem.css': 'text/css', '/fonts/Ahem.ttf': 'font/ttf' };
+const FONT_TYPES = { css: 'text/css', ttf: 'font/ttf', otf: 'font/otf' };
+
+function serve(cases, fonts, files) {
+  const FONT_FILES = {};
+  for (const name of Object.keys(files)) {
+    FONT_FILES['/fonts/' + name] = FONT_TYPES[name.split('.').pop()];
+  }
   const server = createServer((req, res) => {
     const path = decodeURIComponent((req.url || '/').split('?')[0].split('#')[0]);
     let file = null;
@@ -262,8 +268,9 @@ class Session {
 }
 
 // Runs in the page. Layout is forced, every face the document declares is loaded (a face loads only when text uses
-// it, and a case with no text uses none), and the fonts are waited for; every face must then be loaded (each case
-// is laid out in Ahem, and a face that is not loaded means the recording is of a fallback font).
+// it, and a case with no text uses none), and the fonts are waited for; every face must then be loaded, and be of a
+// pinned family (each case is laid out in the pinned fonts, and a face that is not loaded means the recording is of a
+// fallback font).
 const MEASURE = `async function () {
   void document.documentElement.offsetWidth;
   const loads = [];
@@ -303,14 +310,14 @@ function whole(value, unit, slack) {
   return null;
 }
 
-function convert(raw, unit, slack) {
+function convert(raw, unit, slack, families) {
   const page = JSON.parse(raw);
   if (page.faces.length === 0) {
-    return { error: 'the page has no font face: every case uses Ahem' };
+    return { error: 'the page has no font face: every case uses the pinned fonts' };
   }
   for (const [family, status] of page.faces) {
-    if (family !== 'Ahem' || status !== 'loaded') {
-      return { error: `font face ${family} is ${status}, not a loaded Ahem` };
+    if (!families.has(family) || status !== 'loaded') {
+      return { error: `font face ${family} is ${status}, not a loaded pinned family` };
     }
   }
   if (page.scroll[0] !== 0 || page.scroll[1] !== 0) {
@@ -347,21 +354,24 @@ function convert(raw, unit, slack) {
 // The driver's own check, which record.py runs in the image before it records: each way a page's report can be
 // unfit to record, planted, must be refused, and the control values must convert to the integers they are.
 function selftest() {
+  const PINNED = new Set(['Ahem', 'Lato']);
   const page = (boxes, faces = [['Ahem', 'loaded']], scroll = [0, 0]) => JSON.stringify({ faces, scroll, icb: [1280, 800], boxes });
   const box = (x) => [['a', x, 0, 1, 1]];
   const cases = [
-    ['Firefox float32 noise is the whole unit', convert(page([['a', 0.6999969482421875, 0, 333.33331298828125, 10]]), 60, 1 / 8),
+    ['Firefox float32 noise is the whole unit', convert(page([['a', 0.6999969482421875, 0, 333.33331298828125, 10]]), 60, 1 / 8, PINNED),
       (r) => r.boxes && r.boxes[0][1] === 42 && r.boxes[0][3] === 20000],
-    ['Chromium 1/64 is exact', convert(page(box(0.6875)), 64, 0), (r) => r.boxes && r.boxes[0][1] === 44],
-    ['Firefox 3/8 unit off', convert(page(box(0.70625)), 60, 1 / 8), (r) => 'error' in r],
-    ['Chromium off the grid', convert(page(box(0.69)), 64, 0), (r) => 'error' in r],
-    ['a face not loaded', convert(page(box(0), [['Ahem', 'unloaded']]), 64, 0), (r) => 'error' in r],
-    ['another face', convert(page(box(0), [['Times', 'loaded']]), 64, 0), (r) => 'error' in r],
-    ['no face', convert(page(box(0), []), 64, 0), (r) => 'error' in r],
-    ['a scrolled page', convert(page(box(0), undefined, [0, 5]), 64, 0), (r) => 'error' in r],
-    ['an id twice', convert(page([['a', 0, 0, 1, 1], ['a', 0, 0, 1, 1]]), 64, 0), (r) => 'error' in r],
-    ['no element', convert(page([]), 64, 0), (r) => 'error' in r],
-    ['not a number', convert(page(box(NaN)), 64, 0), (r) => 'error' in r],
+    ['Chromium 1/64 is exact', convert(page(box(0.6875)), 64, 0, PINNED), (r) => r.boxes && r.boxes[0][1] === 44],
+    ['two pinned families', convert(page(box(0), [['Ahem', 'loaded'], ['Lato', 'loaded']]), 64, 0, PINNED), (r) => r.boxes],
+    ['Firefox 3/8 unit off', convert(page(box(0.70625)), 60, 1 / 8, PINNED), (r) => 'error' in r],
+    ['Chromium off the grid', convert(page(box(0.69)), 64, 0, PINNED), (r) => 'error' in r],
+    ['a face not loaded', convert(page(box(0), [['Ahem', 'unloaded']]), 64, 0, PINNED), (r) => 'error' in r],
+    ['a pinned face not loaded', convert(page(box(0), [['Ahem', 'loaded'], ['Lato', 'error']]), 64, 0, PINNED), (r) => 'error' in r],
+    ['another face', convert(page(box(0), [['Times', 'loaded']]), 64, 0, PINNED), (r) => 'error' in r],
+    ['no face', convert(page(box(0), []), 64, 0, PINNED), (r) => 'error' in r],
+    ['a scrolled page', convert(page(box(0), undefined, [0, 5]), 64, 0, PINNED), (r) => 'error' in r],
+    ['an id twice', convert(page([['a', 0, 0, 1, 1], ['a', 0, 0, 1, 1]]), 64, 0, PINNED), (r) => 'error' in r],
+    ['no element', convert(page([]), 64, 0, PINNED), (r) => 'error' in r],
+    ['not a number', convert(page(box(NaN)), 64, 0, PINNED), (r) => 'error' in r],
   ];
   const failed = cases.filter(([, result, good]) => !good(result)).map(([label, result]) => `${label}: ${JSON.stringify(result)}`);
   if (failed.length) {
@@ -378,11 +388,24 @@ async function main() {
   const engine = process.argv[2];
   const cases = normalize(process.argv[3] || '');
   const fonts = normalize(process.argv[4] || '');
-  if (!ENGINES[engine] || !process.argv[3] || !process.argv[4]) {
-    fail('usage: geometry_driver.mjs chromium|firefox CASES_DIR FONTS_DIR');
+  if (!ENGINES[engine] || !process.argv[3] || !process.argv[4] || process.argv.length < 6) {
+    fail('usage: geometry_driver.mjs chromium|firefox CASES_DIR FONTS_DIR FILE=FAMILY...');
+  }
+  const files = {};
+  const families = new Set();
+  for (const arg of process.argv.slice(5)) {
+    const at = arg.indexOf('=');
+    const name = arg.slice(0, at);
+    if (at <= 0 || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name) || !FONT_TYPES[name.split('.').pop()]) {
+      fail(`not a pinned file: ${arg}`);
+    }
+    files[name] = arg.slice(at + 1);
+    if (files[name]) {
+      families.add(files[name]);
+    }
   }
   const unit = ENGINES[engine].unit;
-  const server = await serve(cases, fonts);
+  const server = await serve(cases, fonts, files);
   const port = server.address().port;
   const session = new Session(engine);
   await session.start();
@@ -405,7 +428,7 @@ async function main() {
       await session.send('browsingContext.setViewport', { context: session.context, viewport: { width: VIEW_W, height: VIEW_H }, devicePixelRatio: 1 });
       await session.send('browsingContext.navigate', { context: session.context, url: BLANK, wait: 'complete' });
       await session.send('browsingContext.navigate', { context: session.context, url: `http://127.0.0.1:${port}/cases/${name}.html`, wait: 'complete' });
-      answer = Object.assign({ case: name }, convert(await session.call(MEASURE), unit, ENGINES[engine].slack));
+      answer = Object.assign({ case: name }, convert(await session.call(MEASURE), unit, ENGINES[engine].slack, families));
     } catch (e) {
       answer = { case: name, error: String(e.message).slice(0, 300) };
     }

@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-font-variant-numeric-oldstyle</title>
+<meta name="spec" content="css-fonts-4 #font-variant-numeric-prop">
+<meta name="assert" content="oldstyle-nums selects the face's old-style figures, whose advances are not the lining ones; tabular-nums with them is the tabular old-style set.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: Lato; src: url(/fonts/Lato-Medium.ttf); }
+html, body { margin: 0; padding: 0; }
+.m { width: max-content; }
+body { font: 31.25px/40px Lato; }
+</style>
+<div class="m" id="a">1234567890</div><div class="m" id="b" style="font-variant-numeric: oldstyle-nums">1234567890</div><div class="m" id="c" style="font-variant-numeric: oldstyle-nums proportional-nums">1111</div>

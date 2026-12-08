@@ -73,6 +73,10 @@ GLAY_Result f_counter_style(void *, const char *, size_t, uint32_t, const GMARK_
   *version = 0;
   return GLAY_OK;
 }
+const char * f_lang(void *, GLAY_Node, size_t * length) {
+  *length = 0;
+  return nullptr;
+}
 
 GLAY_StyledTree full(Fake * f) {
   GLAY_StyledTree t;
@@ -89,6 +93,7 @@ GLAY_StyledTree full(Fake * f) {
   t.replaced = f_replaced;
   t.html_name = f_html_name;
   t.counter_style = f_counter_style;
+  t.lang = f_lang;
   return t;
 }
 
@@ -104,6 +109,7 @@ void clear(GLAY_StyledTree & t, GLAY_StyledCallback cb) {
   case GLAY_STYLED_CB_REPLACED: t.replaced = nullptr; break;
   case GLAY_STYLED_CB_HTML_NAME: t.html_name = nullptr; break;
   case GLAY_STYLED_CB_COUNTER_STYLE: t.counter_style = nullptr; break;
+  case GLAY_STYLED_CB_LANG: t.lang = nullptr; break;
   case GLAY_STYLED_CB_COUNT: break;
   }
 }
@@ -121,6 +127,7 @@ size_t size_before(GLAY_StyledCallback cb) {
   case GLAY_STYLED_CB_REPLACED: return offsetof(GLAY_StyledTree, replaced);
   case GLAY_STYLED_CB_HTML_NAME: return offsetof(GLAY_StyledTree, html_name);
   case GLAY_STYLED_CB_COUNTER_STYLE: return offsetof(GLAY_StyledTree, counter_style);
+  case GLAY_STYLED_CB_LANG: return offsetof(GLAY_StyledTree, lang);
   case GLAY_STYLED_CB_COUNT: break;
   }
   return 0;
@@ -145,7 +152,7 @@ GLAY_Replaced replaced_ok() {
 
 TEST(StyledTree, CallbackNames) {
   const char * want[] = {"root", "parent", "first_child", "next_sibling", "kind", "style", "text", "replaced", "html_name",
-      "counter_style"};
+      "counter_style", "lang"};
   ASSERT_EQ(sizeof want / sizeof want[0], static_cast<size_t>(GLAY_STYLED_CB_COUNT));
   for (int i = 0; i < GLAY_STYLED_CB_COUNT; ++i) {
     EXPECT_STREQ(glay_styled_callback_name(static_cast<GLAY_StyledCallback>(i)), want[i]);
@@ -185,7 +192,8 @@ TEST(StyledTree, CheckNamesEachMissingCallback) {
     clear(missing, cb);
     e = GLAY_Error{};
     GLAY_Result got = glay_styled_tree_check(&missing, &e);
-    if (cb == GLAY_STYLED_CB_REPLACED || cb == GLAY_STYLED_CB_HTML_NAME || cb == GLAY_STYLED_CB_COUNTER_STYLE) {
+    if (cb == GLAY_STYLED_CB_REPLACED || cb == GLAY_STYLED_CB_HTML_NAME || cb == GLAY_STYLED_CB_COUNTER_STYLE ||
+        cb == GLAY_STYLED_CB_LANG) {
       EXPECT_EQ(got, GLAY_OK) << glay_styled_callback_name(cb) << " is optional";
       continue;
     }

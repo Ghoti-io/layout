@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-line-break-cjk</title>
+<meta name="spec" content="css-text-4 #line-break-property">
+<meta name="assert" content="In Japanese, line-break: loose allows a break before an iteration mark, which normal and strict do not; strict forbids a break before the prolonged sound mark, which normal allows.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: VerticalText; src: url(/fonts/vertical-text.ttf); }
+html, body { margin: 0; padding: 0; }
+.m { width: max-content; }
+body { font: 25px/40px VerticalText; }
+div { width: 50px; }
+</style>
+<div id="a" lang="ja">日々</div><div id="b" lang="ja" style="line-break: loose">日々</div><div id="c" lang="ja">日ー</div><div id="d" lang="ja" style="line-break: strict">日ー</div>

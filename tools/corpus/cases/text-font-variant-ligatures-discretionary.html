@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-font-variant-ligatures-discretionary</title>
+<meta name="spec" content="css-fonts-4 #font-variant-ligatures-prop">
+<meta name="assert" content="discretionary-ligatures turns the face's dlig on; contextual alternates are on by default and no-contextual turns them off.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: Lato; src: url(/fonts/Lato-Medium.ttf); }
+html, body { margin: 0; padding: 0; }
+.m { width: max-content; }
+body { font: 31.25px/40px Lato; }
+</style>
+<div class="m" id="a">ct st</div><div class="m" id="b" style="font-variant-ligatures: discretionary-ligatures">ct st</div><div class="m" id="c" style="font-variant-ligatures: no-contextual">ct st</div>

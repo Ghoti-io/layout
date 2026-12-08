@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-font-kerning</title>
+<meta name="spec" content="css-fonts-4 #font-kerning-prop">
+<meta name="assert" content="font-kerning: normal and auto apply the face's kerning (AV and To come closer), none does not; each box is its text's advance.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: Lato; src: url(/fonts/Lato-Medium.ttf); }
+html, body { margin: 0; padding: 0; }
+.m { width: max-content; }
+body { font: 31.25px/40px Lato; }
+</style>
+<div class="m" id="a">AVTo</div><div class="m" id="b" style="font-kerning: none">AVTo</div><div class="m" id="c" style="font-kerning: normal">AVTo</div>

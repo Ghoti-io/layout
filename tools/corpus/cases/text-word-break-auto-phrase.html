@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-word-break-auto-phrase</title>
+<meta name="spec" content="css-text-4 #word-break-property">
+<meta name="assert" content="word-break: auto-phrase in Japanese breaks between phrases rather than between any two ideographs; in content of another language it is normal.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: VerticalText; src: url(/fonts/vertical-text.ttf); }
+html, body { margin: 0; padding: 0; }
+.m { width: max-content; }
+body { font: 25px/40px VerticalText; }
+div { width: 100px; }
+</style>
+<div id="a" lang="ja" style="word-break: auto-phrase">日本語あ本日本</div><div id="b" lang="ja">日本語あ本日本</div><div id="c" lang="en" style="word-break: auto-phrase">日本語あ本日本</div>

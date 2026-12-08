@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-justify</title>
+<meta name="spec" content="css-text-4 #text-justify-property; css-text-4 #expanding-text">
+<meta name="assert" content="text-justify: none turns justification off; inter-word puts the space only at word separators; inter-character between the letters too.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+.m { width: max-content; }
+body { font: 20px/20px Ahem; }
+div { width: 200px; text-align: justify; text-align-last: justify; }
+</style>
+<div id="a" style="text-justify: none">aa <span id="b">bb</span></div><div id="c" style="text-justify: inter-word">aa <span id="d">bb</span></div><div id="e" style="text-justify: inter-character">aa <span id="f">bb</span></div>

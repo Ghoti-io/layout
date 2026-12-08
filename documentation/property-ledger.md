@@ -7,16 +7,16 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | --- | --- |
 | In the pin | 824 |
 | layout | 262 |
-| inline (layout-inline's) | 73 |
-| paint (layout-paint's) | 161 |
+| inline (layout-inline's) | 71 |
+| paint (layout-paint's) | 163 |
 | none | 153 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 89 |
+| implemented | 135 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 249 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
 | out of scope (`out`, refused by name for good) | 1 |
-| layout or inline, and its grammar reaches a length or percentage | 125 |
+| layout or inline, and its grammar reaches a length or percentage | 124 |
 
 | | Specifications |
 | --- | --- |
@@ -391,29 +391,29 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `flow-into` | css-regions | layout | 7 | - | refused |  | regions are fragmentation contexts of the same contract (design.md §5) |
 | `font` | css-fonts | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `font-family` | css-fonts | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
-| `font-feature-settings` | css-fonts | inline | 3 | - | refused |  |  |
-| `font-kerning` | css-fonts | inline | 3 | - | refused |  |  |
-| `font-language-override` | css-fonts | inline | 3 | - | refused |  |  |
-| `font-optical-sizing` | css-fonts | inline | 3 | - | refused |  |  |
-| `font-palette` | css-fonts | inline | 3 | 5 | refused | yes | color glyphs are drawn in the chosen palette |
+| `font-feature-settings` | css-fonts | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
+| `font-kerning` | css-fonts | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
+| `font-language-override` | css-fonts | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
+| `font-optical-sizing` | css-fonts | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
+| `font-palette` | css-fonts | paint | - | 5 |  | yes | color glyphs are drawn in the chosen palette; a palette changes no advance |
 | `font-size` | css-fonts | inline | 3 | - | implemented (saturate, up) | yes |  |
-| `font-size-adjust` | css-fonts-5 | inline | 3 | - | refused |  |  |
+| `font-size-adjust` | css-fonts-5 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `font-stretch` | css-fonts | inline | 3 | - | refused | yes | alias of `font-width`. |
 | `font-style` | css-fonts | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `font-synthesis` | css-fonts | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
-| `font-synthesis-position` | css-fonts | inline | 3 | - | refused |  |  |
-| `font-synthesis-small-caps` | css-fonts | inline | 3 | - | refused |  |  |
-| `font-synthesis-style` | css-fonts | inline | 3 | - | refused |  |  |
-| `font-synthesis-weight` | css-fonts | inline | 3 | - | refused |  |  |
+| `font-synthesis-position` | css-fonts | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
+| `font-synthesis-small-caps` | css-fonts | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
+| `font-synthesis-style` | css-fonts | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
+| `font-synthesis-weight` | css-fonts | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `font-variant` | css-fonts | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
-| `font-variant-alternates` | css-fonts | inline | 3 | - | refused |  |  |
-| `font-variant-caps` | css-fonts | inline | 3 | - | refused |  |  |
-| `font-variant-east-asian` | css-fonts | inline | 3 | - | refused |  |  |
-| `font-variant-emoji` | css-fonts | inline | 3 | - | refused |  |  |
-| `font-variant-ligatures` | css-fonts | inline | 3 | - | refused |  |  |
+| `font-variant-alternates` | css-fonts | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
+| `font-variant-caps` | css-fonts | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
+| `font-variant-east-asian` | css-fonts | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
+| `font-variant-emoji` | css-fonts | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
+| `font-variant-ligatures` | css-fonts | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `font-variant-numeric` | css-fonts | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
-| `font-variant-position` | css-fonts | inline | 3 | - | refused |  |  |
-| `font-variation-settings` | css-fonts | inline | 3 | - | refused |  |  |
+| `font-variant-position` | css-fonts | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
+| `font-variation-settings` | css-fonts | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `font-weight` | css-fonts | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `font-width` | css-fonts | inline | 3 | - | implemented (not-a-length, not-a-length) | yes |  |
 | `footnote-display` | css-gcpm | layout | 7 | - | refused |  | paged media |
@@ -440,14 +440,14 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `grid-template-areas` | css-grid | layout | 6 | - | refused |  |  |
 | `grid-template-columns` | css-grid | layout | 6 | - | refused | yes |  |
 | `grid-template-rows` | css-grid | layout | 6 | - | refused | yes |  |
-| `hanging-punctuation` | css-text-4 | inline | 1b | - | refused |  |  |
+| `hanging-punctuation` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  | layout-inline hangs it (1b, built); layout passes its block container's value (3) |
 | `height` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |
-| `hyphenate-character` | css-text-4 | inline | 3 | - | refused |  |  |
-| `hyphenate-limit-chars` | css-text-4 | inline | 3 | - | refused |  |  |
-| `hyphenate-limit-last` | css-text-4 | inline | 3 | - | refused |  |  |
-| `hyphenate-limit-lines` | css-text-4 | inline | 3 | - | refused |  |  |
-| `hyphenate-limit-zone` | css-text-4 | inline | 3 | - | refused | yes |  |
-| `hyphens` | css-text-4 | inline | 3 | - | refused |  |  |
+| `hyphenate-character` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
+| `hyphenate-limit-chars` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
+| `hyphenate-limit-last` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
+| `hyphenate-limit-lines` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
+| `hyphenate-limit-zone` | css-text-4 | inline | 3 | - | implemented (saturate, up) | yes |  |
+| `hyphens` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `image-animation` | css-image-animation | paint | - | 5 |  |  |  |
 | `image-orientation` | css-images | layout | 3 | 5 | refused |  | it swaps the natural width and height of a quarter-turned image |
 | `image-rendering` | css-images | paint | - | 5 |  |  |  |
@@ -456,7 +456,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `initial-letter-align` | css-inline | inline | 3 | - | implemented (not-a-length, not-a-length) |  | the alignments are layout-inline's sizing and border-box (alphabetic) is layout's (3); border-box with another alignment waits on layout-inline (1b) |
 | `initial-letter-wrap` | css-inline | inline | 3 | - | implemented (saturate, up) | yes | none, first, all and a length through layout-inline's exclusion (3); grid waits on layout-inline (1b), a percentage on box generation knowing its containing block (3.9) |
 | `inline-size` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |
-| `inline-sizing` | css-inline | inline | 1b | - | refused |  | stretch of an inline-level box in its line; layout-inline's list (Corey, 2026-12-05) |
+| `inline-sizing` | css-inline | inline | 3 | - | implemented (not-a-length, not-a-length) |  | stretch of an inline box in its line: layout sizes its fragment to the line box (3), as layout-inline's inline-box rectangles do |
 | `input-security` | css-forms | none | - | - |  |  | form controls are the caller's replaced content, which the caller measures |
 | `inset` | css-position | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `inset-block` | css-position | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
@@ -477,13 +477,13 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `left` | css-position | layout | 4 | - | refused | yes |  |
 | `letter-spacing` | css-text-4 | inline | 3 | - | implemented (saturate, up) | yes |  |
 | `lighting-color` | filter-effects | none | - | - |  | yes | filter primitives of SVG; vector's |
-| `line-break` | css-text-4 | inline | 3 | - | refused |  |  |
+| `line-break` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `line-clamp` | css-overflow-4 | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
-| `line-fit-edge` | css-inline | inline | 3 | - | refused |  |  |
+| `line-fit-edge` | css-inline | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `line-grid` | css-line-grid | layout | 7 | - | refused |  | line grids; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
 | `line-height` | css-inline | inline | 3 | - | implemented (saturate, up) | yes |  |
 | `line-height-step` | css-rhythm | layout | 7 | - | refused | yes | vertical rhythm (block-step-*, line-height-step); no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
-| `line-padding` | css-text-4 | inline | 3 | - | refused | yes |  |
+| `line-padding` | css-text-4 | inline | 3 | - | implemented (saturate, up) | yes |  |
 | `line-snap` | css-line-grid | layout | 7 | - | refused |  | line grids; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
 | `link-parameters` | css-link-params | none | - | - |  |  | parameters for fetching an SVG resource; the caller's |
 | `list-style` | css-lists | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
@@ -577,7 +577,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `overflow-clip-margin-right` | css-overflow-4 | paint | - | 5 |  | yes |  |
 | `overflow-clip-margin-top` | css-overflow-4 | paint | - | 5 |  | yes |  |
 | `overflow-inline` | css-overflow | layout | 3 | 5 | implemented (not-a-length, not-a-length) |  |  |
-| `overflow-wrap` | css-text-4 | inline | 3 | - | refused |  |  |
+| `overflow-wrap` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `overflow-x` | css-overflow | layout | 3 | 5 | implemented (not-a-length, not-a-length) |  |  |
 | `overflow-y` | css-overflow | layout | 3 | 5 | implemented (not-a-length, not-a-length) |  |  |
 | `overlay` | css-position-4 | layout | 4 | 5 | refused |  | the top layer is painted above the document |
@@ -742,17 +742,17 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `stroke-repeat` | fill-stroke | paint | - | 5b |  |  | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
 | `stroke-size` | fill-stroke | paint | - | 5b |  | yes | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
 | `stroke-width` | fill-stroke | paint | - | 5b |  | yes | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
-| `tab-size` | css-text-4 | inline | 3 | - | refused | yes |  |
+| `tab-size` | css-text-4 | inline | 3 | - | implemented (saturate, up) | yes |  |
 | `table-layout` | css-tables | layout | 7 | - | refused |  |  |
 | `text-align` | css-text-4 | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `text-align-all` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `text-align-last` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `text-anchor` | SVG | none | - | - |  |  | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |
-| `text-autospace` | css-text-4 | inline | 3 | - | refused |  |  |
+| `text-autospace` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `text-box` | css-inline | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `text-box-edge` | css-inline | inline | 3 | - | implemented (not-a-length, not-a-length) |  | the edges of a block container's first and last lines (3); an inline box's, with its text-box-trim, wait on layout-inline (1b) |
 | `text-box-trim` | css-inline | inline | 3 | - | implemented (not-a-length, not-a-length) |  | layout asks layout-inline for the trim amounts at a block's first and last line |
-| `text-combine-upright` | css-writing-modes | inline | 3 | - | refused |  |  |
+| `text-combine-upright` | css-writing-modes | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `text-decoration` | css-text-decor-4 | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `text-decoration-color` | css-text-decor-4 | paint | - | 5 |  | yes | decoration geometry, style and color are step 5's (layout-paint); propagation is classified below |
 | `text-decoration-inset` | css-text-decor-4 | paint | - | 5 |  | yes | decoration geometry, style and color are step 5's (layout-paint); propagation is classified below |
@@ -766,26 +766,26 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `text-decoration-thickness` | css-text-decor-4 | paint | - | 5 |  | yes | decoration geometry, style and color are step 5's (layout-paint); propagation is classified below |
 | `text-emphasis` | css-text-decor-4 | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `text-emphasis-color` | css-text-decor-4 | paint | - | 5 |  | yes |  |
-| `text-emphasis-position` | css-text-decor-4 | inline | 3 | 5 | refused |  |  |
-| `text-emphasis-skip` | css-text-decor-4 | inline | 3 | 5 | refused |  |  |
-| `text-emphasis-style` | css-text-decor-4 | inline | 3 | 5 | refused |  | emphasis marks can increase the line's height |
-| `text-fit` | css-text-5 | inline | 1b | - | refused | yes | text-fit scales text to fit its line; layout-inline's list (Corey, 2026-12-05) |
-| `text-group-align` | css-text-4 | inline | 3 | - | refused |  |  |
+| `text-emphasis-position` | css-text-decor-4 | inline | 3 | 5 | implemented (not-a-length, not-a-length) |  |  |
+| `text-emphasis-skip` | css-text-decor-4 | inline | 3 | 5 | implemented (not-a-length, not-a-length) |  |  |
+| `text-emphasis-style` | css-text-decor-4 | inline | 1b | 5 | implemented (not-a-length, not-a-length) |  | emphasis marks can increase the line's height; layout passes the marks (3, built) and refuses them until layout-inline grows a line only by what its half-leading does not hold, once per position (1b) |
+| `text-fit` | css-text-5 | inline | 3 | - | implemented (not-a-length, not-a-length) | yes | layout-inline measures each line's factor (1b, built); layout lays each scaled line again as a line of its own (3), off beside an initial letter; a block with a ::first-line is refused (3.9) |
+| `text-group-align` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `text-indent` | css-text-4 | inline | 3 | - | implemented (saturate, up) | yes |  |
-| `text-justify` | css-text-4 | inline | 3 | - | refused |  |  |
+| `text-justify` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `text-orientation` | css-writing-modes | layout | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `text-overflow` | css-overflow-4 | layout | 3 | - | refused | yes | ellipsis placement is layout-inline's (step 1b, built) |
-| `text-rendering` | SVG | inline | 3 | 5 | refused |  | a hint the shaper may read |
+| `text-rendering` | SVG | paint | - | 5 |  |  | a rendering hint: the shaper is not given it, and layout-paint's rasterizer may read it |
 | `text-shadow` | css-text-decor-4 | paint | - | 5b |  | yes | shadows are effects |
 | `text-size-adjust` | css-size-adjust | none | - | - |  | yes | adjusts the computed font size, which is markup's |
 | `text-spacing` | css-text-4 | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
-| `text-spacing-trim` | css-text-4 | inline | 3 | - | refused |  |  |
-| `text-transform` | css-text-4 | inline | 3 | - | refused |  |  |
+| `text-spacing-trim` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
+| `text-transform` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `text-underline-offset` | css-text-decor-4 | paint | - | 5 |  | yes | decoration geometry, style and color are step 5's (layout-paint); propagation is classified below |
 | `text-underline-position` | css-text-decor-4 | paint | - | 5 |  |  | decoration geometry, style and color are step 5's (layout-paint); propagation is classified below |
 | `text-wrap` | css-text-4 | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `text-wrap-mode` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
-| `text-wrap-style` | css-text-4 | inline | 3 | - | refused |  |  |
+| `text-wrap-style` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `timeline-scope` | scroll-animations | none | - | - |  |  | animation; markup gives the computed style at a moment |
 | `timeline-trigger` | animation-triggers | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `timeline-trigger-activation-range` | animation-triggers | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
@@ -834,19 +834,19 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `voice-volume` | css-speech | none | - | - |  |  | aural rendering |
 | `white-space` | css-text-4 | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `white-space-collapse` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
-| `white-space-trim` | css-text-4 | inline | 3 | - | refused |  |  |
+| `white-space-trim` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `widows` | css-break | layout | 7 | - | refused |  |  |
 | `width` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `will-change` | css-will-change | layout | 4 | - | refused |  | will-change establishes a containing block or a stacking context when it names a property that would |
 | `window-drag` | css-ui | none | - | - |  |  | the window is the caller's |
-| `word-break` | css-text-4 | inline | 3 | - | refused |  |  |
-| `word-space-transform` | css-text-4 | inline | 3 | - | refused |  |  |
+| `word-break` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
+| `word-space-transform` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `word-spacing` | css-text-4 | inline | 3 | - | implemented (saturate, up) | yes |  |
 | `word-wrap` | css-text-4 | inline | 3 | - | refused |  | alias of `overflow-wrap`. |
-| `wrap-after` | css-text-4 | inline | 3 | - | refused |  |  |
-| `wrap-before` | css-text-4 | inline | 3 | - | refused |  |  |
+| `wrap-after` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
+| `wrap-before` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `wrap-flow` | css-exclusions | layout | 7 | - | refused |  |  |
-| `wrap-inside` | css-text-4 | inline | 3 | - | refused |  |  |
+| `wrap-inside` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `wrap-through` | css-exclusions | layout | 7 | - | refused |  |  |
 | `writing-mode` | css-writing-modes | layout | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `x` | SVG | none | - | - |  | yes | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |

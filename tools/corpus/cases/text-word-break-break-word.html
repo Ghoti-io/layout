@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-word-break-break-word</title>
+<meta name="spec" content="css-text-4 #word-break-property; css-text-4 #overflow-wrap-property">
+<meta name="assert" content="word-break: break-word is overflow-wrap: anywhere with word-break: normal, so it lowers the min-content size too.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+.m { width: max-content; }
+body { font: 20px/20px Ahem; }
+.w { width: 100px; } .i { display: inline-block; width: min-content; }
+</style>
+<div class="w" id="a" style="word-break: break-word">aaaaaaaaaa</div><div><span class="i" id="b" style="word-break: break-word">aaaa aa</span></div>

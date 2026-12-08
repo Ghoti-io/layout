@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-font-variant-position</title>
+<meta name="spec" content="css-fonts-4 #font-variant-position-prop; css-fonts-4 #font-synthesis-position">
+<meta name="assert" content="super uses the face's superior forms where it has them for every character of the run; font-synthesis-position: none sets a run it cannot cover as it is.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: Lato; src: url(/fonts/Lato-Medium.ttf); }
+html, body { margin: 0; padding: 0; }
+.m { width: max-content; }
+body { font: 31.25px/40px Lato; }
+</style>
+<div class="m" id="a">H2O</div><div class="m" id="b">H<span style="font-variant-position: super">2</span>O</div><div class="m" id="c">H<span style="font-variant-position: sub; font-synthesis-position: none">2</span>O</div>

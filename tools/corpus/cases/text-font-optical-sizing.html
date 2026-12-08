@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-font-optical-sizing</title>
+<meta name="spec" content="css-fonts-4 #font-optical-sizing-def">
+<meta name="assert" content="font-optical-sizing: auto sets the opsz axis to the font size (32px here, not the default 12), which changes the advances; none leaves it at its default; font-variation-settings sets it over auto.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: RobotoExtremo; src: url(/fonts/RobotoExtremo-VF.subset.ttf); }
+html, body { margin: 0; padding: 0; }
+.m { width: max-content; }
+body { font: 32px/40px RobotoExtremo; }
+</style>
+<div class="m" id="a">text</div><div class="m" id="b" style="font-optical-sizing: none">text</div><div class="m" id="c" style='font-variation-settings: "opsz" 144'>text</div>

@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-wrap-balance</title>
+<meta name="spec" content="css-text-4 #text-wrap-style">
+<meta name="assert" content="text-wrap-style: balance makes the lines of a block of few lines about the same length, so the second line of five words holds two or three of them rather than one.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+.m { width: max-content; }
+body { font: 20px/20px Ahem; }
+div { width: 300px; }
+</style>
+<div id="a" style="text-wrap-style: balance">aaa bbb ccc ddd eee <span id="b">fff</span></div><div id="c">aaa bbb ccc ddd eee <span id="d">fff</span></div>

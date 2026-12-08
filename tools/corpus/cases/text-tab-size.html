@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-tab-size</title>
+<meta name="spec" content="css-text-4 #tab-size-property">
+<meta name="assert" content="tab-size sets the distance between tab stops: a number of spaces (with letter-spacing) of the block container's font, or a length.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+.m { width: max-content; }
+body { font: 20px/20px Ahem; }
+div { white-space: pre; }
+</style>
+<div class="m" id="a">a	b</div><div class="m" id="b" style="tab-size: 4">a	b</div><div class="m" id="c" style="tab-size: 50px">a	b</div><div class="m" id="d" style="tab-size: 2; letter-spacing: 5px">a	b</div>

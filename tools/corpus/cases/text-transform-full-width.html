@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-transform-full-width</title>
+<meta name="spec" content="css-text-4 #text-transform-property">
+<meta name="assert" content="full-width sets a Latin letter as its fullwidth form (A as U+FF21), a full em wide.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: VerticalText; src: url(/fonts/vertical-text.ttf); }
+html, body { margin: 0; padding: 0; }
+.m { width: max-content; }
+body { font: 25px/40px VerticalText; }
+</style>
+<div class="m" id="a">AA</div><div class="m" id="b" style="text-transform: full-width">AA</div>

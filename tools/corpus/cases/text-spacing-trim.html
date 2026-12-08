@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-spacing-trim</title>
+<meta name="spec" content="css-text-4 #text-spacing-trim-property">
+<meta name="assert" content="text-spacing-trim trims the half of a fullwidth opening bracket at the start of a line (normal, trim-start) and keeps it with space-all.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: VerticalText; src: url(/fonts/vertical-text.ttf); }
+html, body { margin: 0; padding: 0; }
+.m { width: max-content; }
+body { font: 25px/40px VerticalText; }
+</style>
+<div class="m" id="a" lang="ja">「日」</div><div class="m" id="b" lang="ja" style="text-spacing-trim: space-all">「日」</div><div class="m" id="c" lang="ja" style="text-spacing-trim: trim-both">「日」</div>

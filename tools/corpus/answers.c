@@ -19,10 +19,11 @@
  */
 
 /*
- * Layout's answers to the corpus (design.md §11): `answers AHEM CASES_DIR [WIDTH HEIGHT]` lays out every
+ * Layout's answers to the corpus (design.md §11): `answers FONTS FONTS_DIR CASES_DIR [WIDTH HEIGHT]` lays out every
  * CASES_DIR/<name>.html, in name order, in a viewport of WIDTH by HEIGHT CSS px (1280 by 800, the recordings'
- * viewport, by default), with text set in AHEM (the pinned Ahem.ttf, which tools/fonts/fetch.sh fetches and the
- * Makefile checks by its SHA-256 before running this), and writes what corpus.py reads:
+ * viewport, by default), with text set in the fonts the table FONTS (tools/fonts/FONTS) pins, each loaded from
+ * FONTS_DIR (third_party/fonts, where tools/fonts/fetch.sh puts them and the Makefile checks them by their SHA-256
+ * before running this), and writes what corpus.py reads:
  *
  *   #{"unit": 64}
  *   {"case": NAME, "icb": [W, H], "boxes": [[ID, X, Y, WIDTH, HEIGHT], ...]}   or   {"case": NAME, "refused": WHY}
@@ -40,11 +41,14 @@
  * Lists 3, which both browsers have: `unicode-bidi: isolate`, `font-variant-numeric: tabular-nums`, `white-space:
  * pre`, `text-transform: none`), its presentational hints (which give `body` its 8px margins), and the case's own
  * <style> elements, as a browser styles a page. A <link> stylesheet is not
- * fetched: the corpus links only the pinned Ahem's @font-face sheet, which sets no layout property. Its one font is
- * given to the context as the family `Ahem`; a query naming no family that is Ahem has no face, so text set in any
- * other family is refused (`font-family: no face matches`) rather than set in a font the browsers did not use. The
- * same table answers markup's font-metric callbacks (font_metrics.h), so `ex`, `ch`, `cap` and `lh` are Ahem's, and
- * a unit whose metric Ahem lacks (`ic`: it has no U+6C34) is refused rather than assumed.
+ * fetched: the corpus links only the pinned Ahem's @font-face sheet, which sets no layout property, and a case that
+ * sets text in another pinned font declares its @font-face in its own <style>, by the family FONTS gives it. Each
+ * font is given to the context by that family: a query is answered with the pinned families it names, in its order
+ * (so a character the first lacks falls back to the next, as in a browser), and a query naming none of them has no
+ * face, so text set in any other family is refused (`font-family: no face matches`) rather than set in a font the
+ * browsers did not use. The same table answers markup's font-metric callbacks (font_metrics.h), so `ex`, `ch`, `cap`
+ * and `lh` are the pinned font's, and a unit whose metric it lacks (`ic` in Ahem: it has no U+6C34) is refused rather
+ * than assumed. Each case's elements have their content language from `lang` (the markup tree's), as in a browser.
  */
 
 #include <ghoti.io/font/blob.h>
@@ -56,6 +60,7 @@
 
 #include <dirent.h>
 #include <errno.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -122,25 +127,100 @@ static void json_string(const char * s, size_t n) {
   putchar('"');
 }
 
-/* ---- the font: Ahem, by that family name only ---- */
+/* ---- the fonts: the pinned families, by name ---- */
 
-static const GFNT_Face * g_ahem;
+enum { MAX_FAMILIES = 8 };
 
-static GLAY_Result match_ahem(void * user, const GFNT_FontQuery * query, GLAY_FontMatch * out, GLAY_Error * error) {
-  static const GFNT_Face * faces[1];
+static struct {
+  char family[64];
+  GFNT_Blob * blob;
+  GFNT_Face * face;
+} g_fonts[MAX_FAMILIES];
+static size_t g_font_count;
+/* The face lists the answers give, one per set of families in an order: kept until the program ends, as the context
+   keeps an answer. */
+static const GFNT_Face ** g_lists[64];
+static size_t g_list_count;
+
+static GLAY_Result match_pinned(void * user, const GFNT_FontQuery * query, GLAY_FontMatch * out, GLAY_Error * error) {
+  const GFNT_Face * found[MAX_FAMILIES];
+  size_t n = 0;
   (void)user;
   (void)error;
-  faces[0] = g_ahem;
-  out->faces = faces;
   out->variations = NULL;
   out->count = 0;
+  out->faces = NULL;
   for (size_t i = 0; i < query->family_count; i++) {
-    if (strcasecmp(query->families[i], "Ahem") == 0) {
-      out->count = 1;
-      break;
+    for (size_t k = 0; k < g_font_count; k++) {
+      bool dup = false;
+      for (size_t m = 0; m < n; m++) {
+        dup = dup || found[m] == g_fonts[k].face;
+      }
+      if (!dup && n < MAX_FAMILIES && strcasecmp(query->families[i], g_fonts[k].family) == 0) {
+        found[n++] = g_fonts[k].face;
+      }
     }
   }
+  if (!n) {
+    return GLAY_OK;
+  }
+  for (size_t l = 0; l < g_list_count; l++) {
+    size_t m = 0;
+    while (m < n && g_lists[l][m] == found[m]) {
+      m++;
+    }
+    if (m == n && !g_lists[l][n]) {
+      out->faces = g_lists[l];
+      out->count = n;
+      return GLAY_OK;
+    }
+  }
+  if (g_list_count == sizeof g_lists / sizeof g_lists[0]) {
+    die("the fonts", "more lists of pinned families than answers.c keeps");
+  }
+  g_lists[g_list_count] = (const GFNT_Face **)xrealloc(NULL, sizeof *found * (n + 1));
+  memcpy(g_lists[g_list_count], found, sizeof *found * n);
+  g_lists[g_list_count][n] = NULL;
+  out->faces = g_lists[g_list_count++];
+  out->count = n;
   return GLAY_OK;
+}
+
+/* Load every font of the table (tab-separated: file, family, ...; `-` a style sheet, `#` a comment) from `dir`. */
+static void load_fonts(const char * table, const char * dir) {
+  FILE * f = fopen(table, "r");
+  char line[2048], path[4096];
+  if (!f) {
+    die(table, strerror(errno));
+  }
+  while (fgets(line, sizeof line, f)) {
+    char * file = line, * family, * end;
+    if (line[0] == '#' || line[0] == '\n') {
+      continue;
+    }
+    if (!(family = strchr(file, '\t')) || !(end = strchr(family + 1, '\t'))) {
+      die(table, "a row is not file, family, ... tab-separated");
+    }
+    *family++ = '\0';
+    *end = '\0';
+    if (strcmp(family, "-") == 0) {
+      continue;
+    }
+    if (g_font_count == MAX_FAMILIES || strlen(family) >= sizeof g_fonts[0].family) {
+      die(table, "more fonts, or a longer family name, than answers.c keeps");
+    }
+    snprintf(path, sizeof path, "%s/%s", dir, file);
+    if (gfnt_blob_create_file(path, NULL, NULL, &g_fonts[g_font_count].blob, NULL) != GFNT_OK ||
+        gfnt_face_load(g_fonts[g_font_count].blob, 0, NULL, NULL, &g_fonts[g_font_count].face, NULL) != GFNT_OK) {
+      die(path, "cannot be loaded as a font (tools/fonts/fetch.sh puts it there)");
+    }
+    memcpy(g_fonts[g_font_count].family, family, strlen(family) + 1);
+    g_font_count++;
+  }
+  fclose(f);
+  if (!g_font_count) {
+    die(table, "no font");
+  }
 }
 
 /* ---- the boxes a layout made: every box with a node, at its border box in the initial containing block ---- */
@@ -473,24 +553,18 @@ int main(int argc, char ** argv) {
   char ** names = NULL;
   size_t count = 0;
   GLAY_Unit vw, vh;
-  GFNT_Blob * blob = NULL;
-  GFNT_Face * face = NULL;
   GLAY_Fonts fonts;
-  if (argc != 3 && argc != 5) {
-    fprintf(stderr, "usage: answers AHEM CASES_DIR [WIDTH HEIGHT]\n");
+  if (argc != 4 && argc != 6) {
+    fprintf(stderr, "usage: answers FONTS FONTS_DIR CASES_DIR [WIDTH HEIGHT]\n");
     return 2;
   }
-  vw = css_px(argc == 5 ? argv[3] : "1280");
-  vh = css_px(argc == 5 ? argv[4] : "800");
-  if (gfnt_blob_create_file(argv[1], NULL, NULL, &blob, NULL) != GFNT_OK ||
-      gfnt_face_load(blob, 0, NULL, NULL, &face, NULL) != GFNT_OK) {
-    die(argv[1], "cannot be loaded as a font (tools/fonts/fetch.sh fetches it)");
-  }
-  g_ahem = face;
+  vw = css_px(argc == 6 ? argv[4] : "1280");
+  vh = css_px(argc == 6 ? argv[5] : "800");
+  load_fonts(argv[1], argv[2]);
   memset(&fonts, 0, sizeof fonts);
   fonts.size = sizeof fonts;
-  fonts.match = &match_ahem;
-  argv++; /* the cases directory is argv[1] from here */
+  fonts.match = &match_pinned;
+  argv += 2; /* the cases directory is argv[1] from here */
   if (!(d = opendir(argv[1]))) {
     die(argv[1], strerror(errno));
   }
@@ -513,8 +587,13 @@ int main(int argc, char ** argv) {
     free(names[i]);
   }
   free(names);
-  gfnt_face_free(face);
-  gfnt_blob_destroy(blob);
+  for (size_t i = 0; i < g_list_count; i++) {
+    free(g_lists[i]);
+  }
+  for (size_t i = 0; i < g_font_count; i++) {
+    gfnt_face_free(g_fonts[i].face);
+    gfnt_blob_destroy(g_fonts[i].blob);
+  }
   if (fflush(stdout) != 0 || ferror(stdout)) {
     die("writing the answers", strerror(errno));
   }

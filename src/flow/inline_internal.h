@@ -38,6 +38,7 @@
 
 #include "../style/fonts_internal.h"
 #include "flow_internal.h"
+#include "text_internal.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -106,6 +107,11 @@ typedef struct GLAY_InlineEnv {
   GUNI_Allocator sa_alloc;
   bool sa_failed;
   uint64_t sa_made;
+  /* The text properties (text.c): their ids, the hyphenators of the context's patterns, and the styled tree whose
+     `lang` gives each element's content language (NULL, or a tree without it: no language is known). */
+  GLAY_TextProps t;
+  GLAY_Hyphenation hyph;
+  const GLAY_StyledTree * tree;
 } GLAY_InlineEnv;
 
 /** A part of a split inline box: it continues one before it, or one after it. */
@@ -114,6 +120,9 @@ enum { GLAY_PART_PREV = 1, GLAY_PART_NEXT = 2 };
 GLAY_Result glay__inline_env_init(GLAY_InlineEnv * env, const GMARK_CSS_Registry * registry, const GLAY_FlowProps * flow,
     const GLAY_Fonts * fonts, const GLAY_Limits * limits, const GLAY_Allocator * a, GLAY_Error * error);
 void glay__inline_env_free(GLAY_InlineEnv * env);
+
+/** The content language of `box`'s text: the styled tree's `lang` of the nearest element box at or above it. */
+GLAY_Lang glay__inline_lang(const GLAY_InlineEnv * env, const GLAY_Box * box);
 
 /** Record a split inline box's part flags (ORed in). */
 GLAY_Result glay__inline_part_mark(GLAY_InlineEnv * env, const GLAY_Box * box, unsigned flags, GLAY_Error * error);

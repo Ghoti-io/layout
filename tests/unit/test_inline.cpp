@@ -755,7 +755,8 @@ TEST(Refusals, InlineContentIsRefusedByName) {
           "alignment-baseline: central (1b)"},
       {"<div id=a>X</div>", "#a{text-align:'.'}", "text-align: a string (character alignment in a table column) (7)"},
       {"<div id=a>X</div>", "#a{text-align:justify-all}", nullptr},
-      {"<div id=a>X</div>", "#a{text-transform:uppercase}", "text-transform (3)"},
+      {"<div id=a>X</div>", "#a{text-transform:uppercase}", nullptr}, // the text properties are passed (test_text.cpp)
+      {"<div id=a>X</div>", "#a{text-transform:math-auto}", "text-transform: math-auto (1b)"},
       {"<div id=a>X</div>", "#a::first-line{color:red}", nullptr},
   };
   for (const Case & k : cases) {
@@ -1149,28 +1150,42 @@ TEST(Br, Display) {
 
 // ---- the cache ----
 
-// An edit of text, and a restyle of an inline box or of its block container, give what a layout from scratch gives.
+// An edit of text, and a restyle of an inline box or of its block container, give what a layout from scratch gives: the
+// text properties' among them (a font feature, text-transform, hyphens, and the content language, an edit of `lang`
+// being a style change of the element, as the tree's contract says).
 TEST(Cache, TextAndInlineEditsEqualScratch) {
   Page live("<div id=a>XX <span id=s>YY</span> ZZ</div><div id=b>Q</div>",
       std::string(kBase) + "#a{width:100px} .p{padding:0 9px} .c{text-align:center} .f{font-size:10px}"
-                           " .u{unicode-bidi:bidi-override}");
-  Context inc(live, false);
+                           " .u{unicode-bidi:bidi-override} .k{font-feature-settings:'kern' 0;font-variant-ligatures:none}"
+                           " .t{text-transform:uppercase} .h{hyphens:auto}");
+  static const char kX[] = "x1x"; // Liang's patterns: a break between any two x
+  GLAY_HyphenationPatterns en{};
+  en.language = "en";
+  en.patterns = kX;
+  en.patterns_length = sizeof kX - 1;
+  std::vector<GLAY_HyphenationPatterns> hyph{en};
+  Context inc(live, false, GLAY_DOCUMENT_NO_QUIRKS, glay_test_fonts(true), &hyph);
   lay(inc);
   struct Edit {
     const char * selector;
     const char * cls;   // nullptr: a text edit of the selector's first child
     const char * text;
+    const char * attr = "class";
   } edits[] = {
       {"#s", "p", nullptr}, {"#a", "c", nullptr}, {"#a", nullptr, "XX XX XX XX"}, {"#s", "f", nullptr},
       {"#b", "f", nullptr}, {"#a", "", nullptr},  {"#s", nullptr, "Y Y Y Y Y Y Y"}, {"#b", nullptr, " "},
       // A refusal of the container found when its inline content is met: a restyle in place would not meet it.
       {"#a", "u", nullptr}, {"#a", "", nullptr},
+      // The text properties: a font feature, a case transform, then hyphens (refused: no patterns for no language)
+      // and the language that the patterns serve, which hyphenates the long word into lines.
+      {"#s", "k", nullptr}, {"#s", "t", nullptr}, {"#a", nullptr, "XXXXXXXXXXXX "}, {"#a", "h", nullptr},
+      {"#a", "en", nullptr, "lang"}, {"#a", "de", nullptr, "lang"}, {"#a", "en", nullptr, "lang"}, {"#a", "", nullptr},
   };
   for (const Edit & ed : edits) {
     GMARK_Tree_Node * n = live.el(ed.selector);
     GLAY_Change ch{};
     if (ed.cls) {
-      ASSERT_EQ(gmark_tree_element_set_attribute(n, nullptr, nullptr, "class", ed.cls, std::strlen(ed.cls)), GMARK_TREE_OK);
+      ASSERT_EQ(gmark_tree_element_set_attribute(n, nullptr, nullptr, ed.attr, ed.cls, std::strlen(ed.cls)), GMARK_TREE_OK);
       ch = GLAY_Change{n, GLAY_CHANGE_STYLE};
     } else {
       GMARK_Tree_Node * t = gmark_tree_node_first_child(n);
@@ -1181,7 +1196,7 @@ TEST(Cache, TextAndInlineEditsEqualScratch) {
     ASSERT_EQ(glay_context_changed(inc.c, &ch, 1, nullptr), GLAY_OK);
     size_t before = inc.refused.features.size(); // every layout reports all of its refusals
     Laid got = lay(inc);
-    Context scratch(live, false);
+    Context scratch(live, false, GLAY_DOCUMENT_NO_QUIRKS, glay_test_fonts(true), &hyph);
     Laid want = lay(scratch);
     EXPECT_EQ(std::vector<std::string>(inc.refused.features.begin() + before, inc.refused.features.end()),
         scratch.refused.features) << ed.selector << " " << (ed.cls ? ed.cls : ed.text);
@@ -1192,6 +1207,16 @@ TEST(Cache, TextAndInlineEditsEqualScratch) {
       EXPECT_EQ(got.at(live.el(sel)), want.at(live.el(sel))) << ed.selector << " " << (ed.cls ? ed.cls : ed.text) << " " << sel;
     }
     EXPECT_EQ(got.lines[live.el("#a")], want.lines[live.el("#a")]);
+    if (ed.attr != std::string("class") && std::strcmp(ed.cls, "en") == 0) {
+      // "XXXX-" (100px) and on: the long word hyphenated, which it is not in German, for which no patterns were given.
+      EXPECT_GT(want.lines[live.el("#a")].size(), 3u) << "lang " << ed.cls;
+      EXPECT_TRUE(scratch.refused.features.empty()) << scratch.refused.features[0];
+    }
+    if (ed.attr != std::string("class") && std::strcmp(ed.cls, "de") == 0) {
+      // The block container and the inline box in it, which inherits both.
+      const char * none = "hyphens: auto in a language no hyphenation patterns were given for (-)";
+      EXPECT_EQ(scratch.refused.features, (std::vector<std::string>{none, none}));
+    }
   }
 }
 

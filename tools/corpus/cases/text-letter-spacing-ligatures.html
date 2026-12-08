@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-letter-spacing-ligatures</title>
+<meta name="spec" content="css-text-4 #letter-spacing-property; css-fonts-4 #feature-variation-precedence">
+<meta name="assert" content="A letter-spacing other than 0 turns the optional ligatures off, so each letter is spaced apart; a word with no ligature is the same with either.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: Lato; src: url(/fonts/Lato-Medium.ttf); }
+html, body { margin: 0; padding: 0; }
+.m { width: max-content; }
+body { font: 31.25px/40px Lato; }
+</style>
+<div class="m" id="a" style="letter-spacing: 2px">office</div><div class="m" id="b">office</div><div class="m" id="c" style="letter-spacing: 2px">house</div>

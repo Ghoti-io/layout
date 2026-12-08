@@ -191,7 +191,30 @@ typedef struct GLAY_ContextOptions {
    */
   bool (*sa_break_at)(void * user, const GUNI_BreakText * text, size_t start, size_t end, size_t position);
   void * sa_break_user; ///< Passed to `sa_break_at`. Read only when `size` reaches it.
+  /**
+   * The hyphenation patterns `hyphens: auto` uses, one entry per language (::GLAY_HyphenationPatterns), or NULL. A
+   * paragraph whose block container's `hyphens` is `auto` is hyphenated with the entry whose language is the
+   * container's content language or a prefix of it ending at a subtag (`en` serves `en-US`), the longest such. Text
+   * whose `hyphens` is `auto` in a language no entry serves is refused as `hyphens: auto in a language no hyphenation
+   * patterns were given for`, step `-`, and the reporting form lays it out with manual hyphenation. The patterns are
+   * built into hyphenators when the context is made, so the entries need not outlive the call. Read only when `size`
+   * reaches it.
+   */
+  const struct GLAY_HyphenationPatterns * hyphenation;
+  size_t hyphenation_count; ///< The entries of `hyphenation`. Read only when `size` reaches it.
 } GLAY_ContextOptions;
+
+/**
+ * @brief One language's hyphenation patterns: Liang's patterns and an exception list, in layout-inline's text form
+ * (glayinline_pattern_hyphenator_create()).
+ */
+typedef struct GLAY_HyphenationPatterns {
+  const char * language;   ///< A BCP 47 tag, NUL-terminated (`en-US`, `de`), compared without regard to case. Required.
+  const char * patterns;   ///< The patterns. Required.
+  size_t patterns_length;  ///< Their bytes. Not 0.
+  const char * exceptions; ///< The exceptions (hyphenated words), or NULL for none.
+  size_t exceptions_length; ///< Their bytes; 0 with NULL.
+} GLAY_HyphenationPatterns;
 
 /** @brief The defaults: `size` set, `strict` true, everything else NULL. */
 GLAY_API GLAY_ContextOptions glay_context_options_default(void);

@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-autospace</title>
+<meta name="spec" content="css-text-4 #text-autospace-property">
+<meta name="assert" content="text-autospace inserts a 1/8 em gap between an ideograph and a Latin letter or a digit (normal), only one of those (ideograph-alpha), or none (no-autospace).">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: VerticalText; src: url(/fonts/vertical-text.ttf); }
+html, body { margin: 0; padding: 0; }
+.m { width: max-content; }
+body { font: 25px/40px VerticalText; }
+</style>
+<div class="m" id="a">日A日1</div><div class="m" id="b" style="text-autospace: no-autospace">日A日1</div><div class="m" id="c" style="text-autospace: ideograph-alpha">日A日1</div>

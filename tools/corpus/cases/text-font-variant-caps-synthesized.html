@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-font-variant-caps-synthesized</title>
+<meta name="spec" content="css-fonts-4 #font-variant-caps-prop; css-fonts-4 #font-synthesis-small-caps">
+<meta name="assert" content="A face with no small capitals has them synthesized from its capitals for small-caps; font-synthesis-small-caps: none leaves the text as it is.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: Lato; src: url(/fonts/Lato-Medium.ttf); }
+html, body { margin: 0; padding: 0; }
+.m { width: max-content; }
+body { font: 31.25px/40px Lato; }
+</style>
+<div class="m" id="a">Hamburg</div><div class="m" id="b" style="font-variant-caps: small-caps">Hamburg</div><div class="m" id="c" style="font-variant-caps: small-caps; font-synthesis-small-caps: none">Hamburg</div>

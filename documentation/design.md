@@ -481,8 +481,9 @@ browsers are evidence, and where they disagree a written ruling decides.
 
 A case is one HTML file in `tools/corpus/cases/`. Each names the section it is
 written from (`<meta name="spec">`) and what it asserts (`<meta name="assert">`),
-and is laid out in Ahem, the web platform tests' font, pinned by SHA-256 in
-`tools/corpus/PINS`. Cases come from the specification's sections. They are not
+and is laid out in the pinned fonts: Ahem, the web platform tests' font, and,
+for the text properties, the fonts `tools/fonts/FONTS` names, each pinned by
+SHA-256 there and in `tools/corpus/PINS`. Cases come from the specification's sections. They are not
 grown from layout's own fixes. Every element with an `id` is measured: its
 border box, as x, y, width and height.
 
@@ -526,14 +527,33 @@ viewport is wrong. The gate prints the score and fails if any answer is wrong.
 A refused case is counted, not failed. The answers program registers markup's
 HTML presentational hints, because the body's 8px margin in a browser is one.
 
-The answers program sets text in the pinned Ahem, which `tools/fonts/fetch.sh`
-fetches from the web platform tests at the pinned commit and the build checks
-by its SHA-256 (`make check-ahem`) before anything sets text in it; its font
-table matches the family `Ahem` and nothing else, so a case whose text would
-fall back to another font is refused rather than set in a font the browsers did
-not use. The same table answers markup's font-metric callbacks (§12,
-"Font-relative lengths"), so `ex`, `ch`, `cap`, `ic` and `lh` are Ahem's, and a
-metric the table cannot give is refused rather than assumed. An element's answer is the union of its fragments, as
+The answers program sets text in the pinned fonts. `tools/fonts/FONTS` names
+each file, the family a case's `@font-face` gives it, its SHA-256, its source
+and its license:
+
+| File | Family | Source | License |
+|---|---|---|---|
+| `Ahem.ttf`, `ahem.css` | Ahem | web platform tests, `fonts/` | 3-Clause BSD |
+| `Lato-Medium.ttf` | Lato | web platform tests, `fonts/` | SIL Open Font License 1.1 |
+| `RobotoExtremo-VF.subset.ttf` | RobotoExtremo | web platform tests, `css/css-fonts/support/fonts/` | 3-Clause BSD |
+| `CSSFWOrientationTest.otf` | CSSFWOrientationTest | web platform tests, `fonts/adobe-fonts/` | SIL Open Font License 1.1 |
+| `vertical-text.ttf` | VerticalText | this repository, `tests/data/fonts/` | LGPL-3.0-only |
+
+`tools/fonts/fetch.sh [WPT_DIR]` puts them in `third_party/fonts/`: a web
+platform tests file is copied from a checkout of the pinned commit
+(`tools/fonts/WPT_COMMIT`) when one is given, a repository file is copied, and
+each is checked against its SHA-256. `make check-fonts` checks every file by
+its SHA-256 before anything sets text in it. The answers program's font table
+answers a query with the pinned families it names, in the query's order, so a
+character the first lacks falls back to the next as in a browser, and a query
+naming none of them has no face: a case whose text would fall back to another
+font is refused rather than set in a font the browsers did not use. The
+recording serves exactly the files `PINS` names, and fails a case with a face
+of any other family or one not loaded. The same table answers markup's
+font-metric callbacks (§12, "Font-relative lengths"), so `ex`, `ch`, `cap`, `ic`
+and `lh` are the pinned font's, and a metric the table cannot give is refused
+rather than assumed. Each case's elements have the content language their
+`lang` gives them, as in a browser. An element's answer is the union of its fragments, as
 `getBoundingClientRect()` unions an element's client rects: an inline box has
 one fragment a line, and an inline box split around a block covers the block
 too, which both pinned browsers include in its rectangle. A box on a line inside
@@ -627,6 +647,42 @@ list at 20px (Chromium's, both). Two cases are refused: `clear` waits on floats
 space other than its container's (1b). The score is 237 of 243 cases
 determined-correct, with none wrong and six refused.
 
+The text properties (3.3f) added 36 cases, from CSS Fonts 4, CSS Text 4, CSS
+Text Decoration 4 and CSS Writing Modes 4: kerning, ligatures and letter-spacing,
+`font-feature-settings` over the keywords, numeric, caps and position variants,
+`font-variation-settings` and optical sizing in RobotoExtremo,
+`font-size-adjust`, case transforms (Turkish among them, by `lang`),
+`full-width`, a transform and features on an inline box, `word-break`,
+`overflow-wrap`, `line-break`, `auto-phrase` in Japanese, manual hyphens,
+`tab-size`, `text-wrap-style: balance`, `text-justify`, `text-autospace`,
+`text-spacing-trim`, Thai dictionary breaking (CSSFWOrientationTest maps Thai),
+emphasis marks and horizontal `text-combine-upright`. The text is set at sizes
+where a font unit is a whole 1/64 px (Lato and VerticalText at 31.25px and
+25px, RobotoExtremo at 32px) in blocks of `max-content` width and a fixed
+line-height, so a case measures advances and lines, and not ascents and
+descents, which both browsers round to whole pixels and layout does not.
+Firefox rounds each glyph's advance to 1/60 px, so 50 values differ from
+Chromium's exact sum by less than a tenth of a pixel; they are ruled for
+Chromium by CSS Values 4 §5 as the earlier precision rulings are, and five where
+Chromium adds 1/64 px to a max-content width for Firefox. Ten rulings follow
+the text against a browser: `text-autospace: normal` is `ideograph-alpha
+ideograph-numeric` (neither browser spaces it; ruled as a length), and
+`ideograph-alpha` spaces Latin letters only (Firefox, as a length);
+`text-spacing-trim: trim-both` trims the blank half of a fullwidth bracket
+whether or not the font has `halt` (neither browser does in VerticalText; a
+length); `full-width` (Firefox; Chromium does not transform); Thai breaks between
+dictionary words, under `keep-all` too (Chromium; Firefox keeps the words on one
+line); `inter-character` justification puts no space after a line's last unit
+(Chromium); and shaping is not broken at an inline box boundary with no edges
+(Chromium). Two cases stay undetermined, because the text leaves the value to
+the user agent: the scale of synthesized small capitals ("scaled versions of
+the glyphs for uppercase characters", CSS Fonts 4 §6.6), and the x-height and
+cap height `font-size-adjust` reads ("Some fonts contain reliable metrics",
+CSS Values 4, the `ex` unit), where Chromium reads the OS/2 table as layout does and
+Firefox measures otherwise. Two cases are refused: emphasis marks and
+`keep-all` on Thai (1b, §12 "The text properties"). The score is 269 of 279
+cases determined-correct, with none wrong and eight refused.
+
 ## 12. The layout context, block layout and inline layout
 
 **The entry point** is the layout context (`context.h`). It is made over a
@@ -645,12 +701,13 @@ it lands. A refusal names the step that builds it:
 | --- | --- |
 | 3.1 | this section: the entry point, block boxes, block layout, the result cache |
 | 3.2 | the rest of box generation: `display: contents`, `list-item` and `::marker`, `::before` and `::after` with content, counters and quotation marks; the principal writing mode, orthogonal flows and writing modes in block layout; quirks mode's block quirks (built, below) |
-| 3.3 | inline layout through layout-inline, and everything that holds text, in five parts: |
+| 3.3 | inline layout through layout-inline, and everything that holds text, in six parts: |
 | 3.3a | inline formatting contexts: text and inline boxes, anonymous block boxes, inline box edges, line heights and the strut, the lines' baselines (built, below) |
 | 3.3b | atomic inlines (`inline-block`, `inline flow-root`, an inline of another writing mode) and the baseline model: `vertical-align: top` and `bottom`, `baseline-source`, `dominant-baseline` (built, below); `vertical-align: center` and the baselines other than the alphabetic one are layout-inline's to give (1b) |
 | 3.3c | markers placed inside and outside, `marker-side`, `font-variant-numeric`, inline list items, `run-in` (built, below); `list-item` on `::before` and `::after` waits on markup for the nested marker's style, `quotes: auto` on locale data (both 3.9), and `leader()` on layout-inline (1b) |
 | 3.3d | `::first-line`, `::first-letter`, `initial-letter`, `text-box-trim`, decoration propagation (built, below); what layout-inline does not give is refused for it (1b), and the rest by name with its step |
 | 3.3e | the line height quirks of quirks and limited-quirks mode, the scripts that break by dictionary, the x-height and cap height measured from glyphs (built, below); what layout-inline does not give is refused for it (1b) |
+| 3.3f | the text properties: font features and variations, case transforms, line breaking, hyphenation by the caller's patterns, `tab-size`, justification and spacing, `inline-sizing`, `text-fit`, the content language (built, below); what layout-inline does not give is refused for it (1b) |
 | 3.4 | replaced elements |
 | 3.5 | intrinsic sizing: the measure operation and the intrinsic size keywords (built, below) |
 | 3.6 | overflow and containment |
@@ -1190,6 +1247,63 @@ answers "no break" when memory runs out inside it, so the context watches its
 allocations: a paragraph during which one failed fails the layout with
 `GLAY_ERR_OOM`, never laying out a paragraph without its breaks.
 
+**The text properties** (step 3.3f; CSS Fonts 4, CSS Text 4 and 5, CSS Text
+Decoration 4, CSS Inline 3). `src/flow/text.c` maps markup's computed values to
+layout-inline's span and paragraph fields, by property name, so a property the
+registry lacks reads as its initial value:
+
+- Per span: the font features (`font-kerning`, every `font-variant-*` keyword,
+  then `font-feature-settings`, applied last as CSS Fonts 4 §7.2 orders them;
+  a nonzero `letter-spacing` turns the optional ligatures off), the variation
+  coordinates (`font-optical-sizing: auto` sets `opsz` to the size in px, then
+  `font-variation-settings`, each normalized against the face's axes),
+  `font-variant-caps` and `-position` with `font-synthesis-*`,
+  `font-size-adjust`, `font-language-override` or else the language system the
+  content language maps to, `text-transform` with the language's case mapping
+  (Turkish and Azerbaijani, Lithuanian), `text-combine-upright` (no effect in
+  horizontal text), `text-autospace` and `text-spacing-trim`.
+- Per paragraph, its block container's: `line-break`, `word-break` (with
+  `auto-phrase`), `overflow-wrap`, `text-wrap-style`, `hyphens` and
+  `hyphenate-limit-chars`, `text-justify`, `tab-size` (a number of the
+  container's space advances with its letter- and word-spacing, or a length,
+  saturated at layout's largest), and `hanging-punctuation`. layout-inline takes
+  these once a paragraph, so an inline box whose value differs from its
+  container's is refused by name (1b).
+- `inline-sizing: stretch`: the inline box's margin box fills its line box in
+  the block axis, which the line box does not grow for.
+
+**The content language** is the styled tree's optional `lang` callback
+(`styled.h`): the language of an element, from the nearest `xml:lang` or HTML
+`lang` attribute (the markup adapter's), or none. A tree that offers it reports
+a change of an element's language as a style change of every element whose
+language changes, as for a property that inherits. It selects the case mapping,
+the OpenType language system and the hyphenation patterns.
+
+**Hyphenation** is the caller's data: `GLAY_ContextOptions::hyphenation` gives
+Liang's patterns and exceptions per BCP 47 language, built into hyphenators
+when the context is made. A paragraph under `hyphens: auto` is hyphenated with
+the entry whose language is its block container's or the longest prefix of it
+ending at a subtag; with none it is refused by name (step `-`, the caller's to
+give) and laid out with manual hyphens. An inline box in a language another
+entry serves is refused (1b), because layout-inline takes one hyphenator a
+paragraph.
+
+**Text fitting** (`text-fit`, CSS Text 5). layout-inline measures each line's
+factor (glayinline_layout_text_fit()) on the paragraph laid without
+justification, which would have used the room. Each line whose factor is not 1
+is laid again as a paragraph of its own: the same text and spans at their sizes
+times the factor (an inline object keeps its size; the root inline box's strut
+is scaled with the text), as a flow of one line from the line's first byte to
+its last in the same room, where the paragraph's alignment, justification
+included, is applied. The line fragment carries that paragraph's line, its
+inline boxes' content areas are scaled with it, and the lines after it move by
+the change in its height. The factor fills the room in real arithmetic, and the
+scaled advances are on layout-inline's grid, so a line that comes out one step
+too wide is laid again at a factor a thousandth smaller. Scaling is off beside
+an initial letter, whose room depends on the block position, and a block with a
+::first-line is refused it (3.9), because its first line is a paragraph of its
+own. Intrinsic sizes are of the unscaled text.
+
 **Line boxes and fragments.** The paragraph is laid out once per layout of the
 container, with `glayinline_paragraph_layout_boxes()` under the layout budget.
 Each line is a fragment with no box, a child of the container's fragment, at
@@ -1518,6 +1632,26 @@ box.
   layout-inline that fills the rest of its line with a string.
 - `quotes: auto` (3.9, above) and `list-item` on `::before` and `::after`
   (3.9, above), each waiting on something layout does not hold.
+- The text property values layout-inline does not build (1b): `text-emphasis-style`
+  other than `none` (layout-inline adds each mark's height above the line's
+  half-leading, once per marked span, where CSS Ruby 1 §3.4 lets the leading
+  hold it; the marks are passed, and the refusal lifts when that is fixed),
+  `text-emphasis-skip` other than `spaces punctuation`, `font-variant-emoji`,
+  `text-transform: math-auto`, a `hyphenate-character` string,
+  `hyphenate-limit-lines`, `-last` and `-zone`, `white-space-trim`,
+  `word-space-transform`, `wrap-before`, `wrap-after` and `wrap-inside` other
+  than `auto`, `line-padding`, `line-fit-edge`, `text-group-align`,
+  `text-justify: ruby` and `no-compress`, `word-break: manual`, and `word-break:
+  keep-all` on text of line breaking class `SA` (CSS Text 4 keeps the
+  dictionary's breaks under `keep-all`, and layout-inline suppresses them); each
+  paragraph-wide property above where an inline box differs from its container.
+- `font-variant-alternates` other than `historical-forms` (3.9: the values are
+  named by `@font-feature-values` rules, which layout is not given), a
+  ::first-line that sets a text property a span reads, and `text-fit` with a
+  ::first-line (3.9, above).
+- `text-autospace: punctuation` (out: the pinned text defines it only by a
+  reference outside the pin).
+- `hyphens: auto` in a language no patterns were given for (`-`, above).
 
 **Intrinsic sizing** (step 3.5; CSS Sizing 3 and 4). The measure operation
 (§5, §7) answers a box's min-content and max-content sizes in its own inline

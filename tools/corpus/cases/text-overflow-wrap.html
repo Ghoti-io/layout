@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-overflow-wrap</title>
+<meta name="spec" content="css-text-4 #overflow-wrap-property">
+<meta name="assert" content="anywhere and break-word break a word that would overflow its line; anywhere counts the soft wrap opportunities it adds in the min-content size and break-word does not.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+.m { width: max-content; }
+body { font: 20px/20px Ahem; }
+.w { width: 100px; } .i { display: inline-block; width: min-content; }
+</style>
+<div class="w" id="a" style="overflow-wrap: anywhere">aaaaaaaaaa</div><div class="w" id="b" style="overflow-wrap: break-word">aaaaaaaaaa</div><div class="w" id="c">aaaaaaaaaa</div><div><span class="i" id="d" style="overflow-wrap: anywhere">aaaa</span></div><div><span class="i" id="e" style="overflow-wrap: break-word">aaaa</span></div>

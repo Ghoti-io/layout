@@ -106,6 +106,7 @@ typedef enum GLAY_StyledCallback {
   GLAY_STYLED_CB_REPLACED,
   GLAY_STYLED_CB_HTML_NAME,
   GLAY_STYLED_CB_COUNTER_STYLE,
+  GLAY_STYLED_CB_LANG,
   GLAY_STYLED_CB_COUNT ///< The number of callbacks; not one.
 } GLAY_StyledCallback;
 
@@ -176,6 +177,17 @@ typedef struct GLAY_StyledTree {
    */
   GLAY_Result (*counter_style)(void * user, const char * name, size_t length, uint32_t context,
       const GMARK_CSS_Counter_Style ** out, uint64_t * version, GLAY_Error * error);
+  /**
+   * The content language of `element` as its document language defines it (HTML's `lang`, XML's `xml:lang`, each
+   * inherited from the nearest ancestor that has one): a BCP 47 tag of `*length` bytes, not NUL-terminated, that stays
+   * valid until the layout call returns. NULL, or a `*length` of 0, when the language is not known. The language selects
+   * the OpenType language system text is shaped with, the case mappings of `text-transform` (Turkish, Azerbaijani and
+   * Lithuanian), the CJK rules of line breaking and spacing, and the hyphenation patterns of `hyphens: auto`
+   * (::GLAY_ContextOptions::hyphenation). A change of an element's language is reported as a ::GLAY_CHANGE_STYLE of
+   * every element whose language it changes (its own and each descendant's that inherits it). Without it no text has a
+   * known language.
+   */
+  const char * (*lang)(void * user, GLAY_Node element, size_t * length);
 } GLAY_StyledTree;
 
 /** @brief The name of a callback ("root", "parent", ...); "unknown" for a number that is not one. Static. */
@@ -186,7 +198,7 @@ GLAY_API bool glay_styled_tree_has(const GLAY_StyledTree * tree, GLAY_StyledCall
 
 /**
  * @brief Check the table: it is there, its `size` holds at least `size` and `user`, and every callback a layout needs
- * (all but `replaced`, `html_name` and `counter_style`) is present.
+ * (all but `replaced`, `html_name`, `counter_style` and `lang`) is present.
  *
  * @param tree The table.
  * @param error Names the first missing callback (::GLAY_Error::field), or NULL.

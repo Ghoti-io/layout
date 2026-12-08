@@ -215,12 +215,13 @@ property	baseline-source	layout	3,6	-
 property	initial-letter	layout	3	-	an initial letter is an exclusion that layout composes from ordinary paragraphs; a fractional size or a sink past it waits on layout-inline (1b)
 property	initial-letter-align	inline	3	-	the alignments are layout-inline's sizing and border-box (alphabetic) is layout's (3); border-box with another alignment waits on layout-inline (1b)
 property	initial-letter-wrap	inline	3	-	none, first, all and a length through layout-inline's exclusion (3); grid waits on layout-inline (1b), a percentage on box generation knowing its containing block (3.9)
-property	inline-sizing	inline	1b	-	stretch of an inline-level box in its line; layout-inline's list (Corey, 2026-12-05)
+property	inline-sizing	inline	3	-	stretch of an inline box in its line: layout sizes its fragment to the line box (3), as layout-inline's inline-box rectangles do
 property	text-box-trim	inline	3	-	layout asks layout-inline for the trim amounts at a block's first and last line
 property	text-box-edge	inline	3	-	the edges of a block container's first and last lines (3); an inline box's, with its text-box-trim, wait on layout-inline (1b)
-property	hanging-punctuation	inline	1b	-
+property	hanging-punctuation	inline	3	-	layout-inline hangs it (1b, built); layout passes its block container's value (3)
+property	text-fit	inline	3	-	layout-inline measures each line's factor (1b, built); layout lays each scaled line again as a line of its own (3), off beside an initial letter; a block with a ::first-line is refused (3.9)
 property	text-decoration-line	layout	3	5	propagation to descendants' inline boxes (3), recorded per text fragment; drawing is layout-paint's (5)
-property	text-emphasis-style	inline	3	5	emphasis marks can increase the line's height
+property	text-emphasis-style	inline	1b	5	emphasis marks can increase the line's height; layout passes the marks (3, built) and refuses them until layout-inline grows a line only by what its half-leading does not hold, once per position (1b)
 property	text-emphasis-position	inline	3	5
 property	text-emphasis-skip	inline	3	5
 property	text-emphasis-color	paint	-	5
@@ -255,7 +256,7 @@ property	image-resolution	layout	3	5	it scales the natural size
 property	object-view-box	layout	3	5	it changes the natural size
 property	empty-cells	paint	-	7
 property	math-depth	none	-	-	it changes the computed font-size, which is markup's
-property	text-rendering	inline	3	5	a hint the shaper may read
+property	text-rendering	paint	-	5	a rendering hint: the shaper is not given it, and layout-paint's rasterizer may read it
 property	pointer-events	none	-	-	hit testing is the caller's
 property	paint-order	paint	-	5b	HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it
 property	color-interpolation	paint	-	5b	HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it
@@ -280,7 +281,7 @@ property	position-visibility	layout	4	5	a hidden anchored box is laid out and no
 property	overlay	layout	4	5	the top layer is painted above the document
 property	list-style-image	layout	3	5	the marker image is drawn
 property	content	layout	3	5	images in generated content are drawn
-property	font-palette	inline	3	5	color glyphs are drawn in the chosen palette
+property	font-palette	paint	-	5	color glyphs are drawn in the chosen palette; a palette changes no advance
 property	border-collapse	layout	7	7	collapsed borders are resolved by layout and drawn by layout-paint
 property	accent-color	paint	-	5	passed to the caller's drawing of a native form control
 property	color-scheme	paint	-	5	the used color scheme of what the user agent draws: scrollbars, form controls, the canvas

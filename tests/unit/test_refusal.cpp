@@ -141,7 +141,8 @@ TEST(Refusal, ANonInitialLayoutValueIsRefusedByName) {
   // refuses by name the display values it does not build.
   EXPECT_TRUE(refused("width: 10px").empty());
   EXPECT_TRUE(refused("display: flex").empty());
-  EXPECT_TRUE(has(refused("text-transform: uppercase"), "text-transform")); // an inline property
+  EXPECT_TRUE(refused("text-transform: uppercase").empty()); // an inline property the text properties pass on
+  EXPECT_TRUE(has(refused("zoom: 2"), "zoom"));
 }
 
 TEST(Refusal, TheInitialValueHoweverWrittenIsNotRefused) {
@@ -150,7 +151,7 @@ TEST(Refusal, TheInitialValueHoweverWrittenIsNotRefused) {
   EXPECT_TRUE(refused("display: initial").empty());
   EXPECT_TRUE(refused("left: auto").empty());
   EXPECT_TRUE(refused("float: none").empty());
-  EXPECT_TRUE(refused("text-transform: none").empty());
+  EXPECT_TRUE(refused("zoom: 1").empty());
 }
 
 TEST(Refusal, PaintAndNoneAndShorthandEntriesAreNeverRefused) {

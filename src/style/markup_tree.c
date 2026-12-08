@@ -320,6 +320,25 @@ static GLAY_Result cb_counter_style(void * user, const char * name, size_t lengt
   return GLAY_OK;
 }
 
+/* The content language (HTML 3.2.6.2, XML 1.0 2.12): the `xml:lang` or, on an HTML element, the `lang` attribute of the
+   element or its nearest ancestor that has one, `xml:lang` first where an element has both; "" for an empty one, which
+   says the language is unknown. */
+static const char * cb_lang(void * user, GLAY_Node element, size_t * length) {
+  const GMARK_Tree_Node * n = (const GMARK_Tree_Node *)element;
+  (void)user;
+  *length = 0;
+  for (; n && gmark_tree_node_kind(n) == GMARK_TREE_KIND_ELEMENT; n = gmark_tree_node_parent(n)) {
+    GMARK_Tree_Attribute at;
+    const char * ns = gmark_tree_element_namespace(n);
+    if (gmark_tree_element_get_attribute(n, GMARK_TREE_NS_XML, "lang", &at) ||
+        (ns && strcmp(ns, GMARK_TREE_NS_HTML) == 0 && gmark_tree_element_get_attribute(n, NULL, "lang", &at))) {
+      *length = at.value_length;
+      return at.value_length ? at.value : NULL;
+    }
+  }
+  return NULL;
+}
+
 GLAY_MarkupTreeOptions glay_markup_tree_options_default(void) {
   GLAY_MarkupTreeOptions o;
   memset(&o, 0, sizeof o);
@@ -371,6 +390,7 @@ GLAY_Result glay_markup_tree_create(const GLAY_MarkupTreeOptions * options, GLAY
   a->table.replaced = options->replaced ? cb_replaced : NULL;
   a->table.html_name = cb_html_name;
   a->table.counter_style = cb_counter_style;
+  a->table.lang = cb_lang;
   *out = a;
   return GLAY_OK;
 }

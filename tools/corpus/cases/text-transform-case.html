@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-transform-case</title>
+<meta name="spec" content="css-text-4 #text-transform-property">
+<meta name="assert" content="uppercase, lowercase and capitalize change the characters that are set, and so their advances.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: Lato; src: url(/fonts/Lato-Medium.ttf); }
+html, body { margin: 0; padding: 0; }
+.m { width: max-content; }
+body { font: 31.25px/40px Lato; }
+</style>
+<div class="m" id="a">hello world</div><div class="m" id="b" style="text-transform: uppercase">hello world</div><div class="m" id="c" style="text-transform: capitalize">hello world</div><div class="m" id="d" style="text-transform: lowercase">HELLO WORLD</div>

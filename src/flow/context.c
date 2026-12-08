@@ -374,6 +374,14 @@ GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Contex
     c->inl.sa_given = options->sa_break_at;
     c->inl.sa_given_user = options->sa_break_user;
   }
+  c->inl.tree = c->tree;
+  if (options->size >= offsetof(GLAY_ContextOptions, hyphenation_count) + sizeof(options->hyphenation_count) &&
+      (r = glay__hyphenation_init(&c->inl.hyph, options->hyphenation, options->hyphenation_count, a, error)) != GLAY_OK) {
+    glay__inline_env_free(&c->inl);
+    glay_refusal_check_destroy(c->check);
+    a->free_fn(a->ctx, c);
+    return r;
+  }
   if ((r = glay__counters_create(a, &c->counters, error)) != GLAY_OK) {
     glay__inline_env_free(&c->inl);
     glay_refusal_check_destroy(c->check);
@@ -586,6 +594,41 @@ static GLAY_Result inline_refuse(void * user, const char * feature, const char *
   return refuse(ir->c, ir->node, ir->pseudo, feature, step, error);
 }
 
+/* `hyphens: auto` on the style of element `node` (or a pseudo-element of it), in a language the context has no
+   hyphenation patterns for (text.c). An anonymous box's language is its parent element's, which is checked there. */
+static GLAY_Lang node_lang(const GLAY_Context * c, GLAY_Node node) {
+  GLAY_Lang lang = {NULL, 0};
+  if (node && glay_styled_tree_has(c->tree, GLAY_STYLED_CB_LANG)) {
+    lang.tag = c->tree->lang(c->tree->user, node, &lang.length);
+    if (!lang.tag || !lang.length) {
+      lang.tag = NULL;
+      lang.length = 0;
+    }
+  }
+  return lang;
+}
+
+/* `container`: the element of the block container whose paragraph the style's text is in, or NULL for that element's own
+   style or one not known. A paragraph is hyphenated with its block container's language's patterns (layout-inline's
+   hyphenator is asked with a span's OpenType language system, which does not name a BCP 47 language), so text in an
+   inline box whose language's patterns are other than its container's is refused when it would be hyphenated. */
+static GLAY_Result hyphens_check(GLAY_Context * c, GLAY_Node node, GLAY_Node container, const GMARK_CSS_Computed_Style * style,
+    InlineRefusal * ir, GLAY_Error * error) {
+  GLAY_Lang lang = node_lang(c, node);
+  GLAY_Result r;
+  if (!node) {
+    return GLAY_OK;
+  }
+  if ((r = glay__text_check_hyphens(&c->inl.t, &c->inl.hyph, style, lang, inline_refuse, ir, error)) != GLAY_OK) {
+    return r;
+  }
+  if (container && container != node && glay__text_hyphenates(&c->inl.t, style) &&
+      glay__hyphenation_for(&c->inl.hyph, lang) != glay__hyphenation_for(&c->inl.hyph, node_lang(c, container))) {
+    return inline_refuse(ir, "hyphens: auto in text whose language is not its block container's", "1b", error);
+  }
+  return GLAY_OK;
+}
+
 /* A block container's style set as an inline formatting context's root inline box: its inline properties and what
    its paragraph takes. `*settable` false: its inline content cannot be set (refused). */
 static GLAY_Result container_check(GLAY_Context * c, GLAY_Node node, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style,
@@ -599,7 +642,8 @@ static GLAY_Result container_check(GLAY_Context * c, GLAY_Node node, GLAY_Pseudo
   if ((r = glay__inline_check_container(&c->inl, style, flow, inline_refuse, &ir, settable, error)) != GLAY_OK || !*settable) {
     return r;
   }
-  if ((r = glay__inline_check_text_box(&c->inl, style, inline_refuse, &ir, error)) != GLAY_OK) {
+  if ((r = glay__inline_check_text_box(&c->inl, style, inline_refuse, &ir, error)) != GLAY_OK ||
+      (r = hyphens_check(c, node, NULL, style, &ir, error)) != GLAY_OK) {
     return r;
   }
   return ledger(c, node, pseudo, style, LEDGER_INLINE, error);
@@ -630,6 +674,7 @@ typedef struct Place {
 } Place;
 
 static GLAY_Result ensure_ifc(GLAY_Context * c, size_t block, bool * settable, GLAY_Error * error);
+static GLAY_Node frame_node(const GLAY_Context * c, size_t fi);
 
 /* A box's used flow: the root's is the principal writing mode (CSS Writing Modes 4, 8), every other box's its own. */
 static GMARK_CSS_Flow box_flow(const GLAY_Context * c, const GLAY_Box * box) {
@@ -670,6 +715,7 @@ static GLAY_Result inline_element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pse
     return r;
   }
   if ((r = glay__inline_check_nested(&c->inl, place->container, place->parent, style, true, inline_refuse, &ir, error)) != GLAY_OK ||
+      (r = hyphens_check(c, n, place->block != SIZE_MAX ? frame_node(c, place->block) : NULL, style, &ir, error)) != GLAY_OK ||
       (r = ledger(c, n, pseudo, style, LEDGER_LAYOUT | LEDGER_INLINE, error)) != GLAY_OK) {
     return r;
   }
@@ -1175,6 +1221,10 @@ static const GMARK_CSS_Computed_Style * inline_parent(const GLAY_Context * c, si
   return NULL;
 }
 
+static GLAY_Node frame_node(const GLAY_Context * c, size_t fi) {
+  return c->frames[fi].node;
+}
+
 static Place place_of(const GLAY_Context * c, size_t fi) {
   Place p;
   p.container = c->frames[c->frames[fi].block].style;
@@ -1253,6 +1303,24 @@ static GLAY_Result block_pseudos(GLAY_Context * c, size_t fi, GLAY_Error * error
           (r = refuse(c, f->node, GLAY_PSEUDO_FIRST_LINE,
                i ? "::first-line: text-wrap-mode other than its element's" : "::first-line: white-space-collapse other than its element's",
                "1b", error)) != GLAY_OK) {
+        gmark_css_computed_free(s);
+        return r;
+      }
+    }
+    {
+      /* The text properties a span reads that the first line's overlay does not carry (its properties are the fonts',
+         line-height and the spacing; inline.c). */
+      const char * differs = glay__text_first_line_differs(&c->inl.t, s, f->style);
+      GLAYINLINE_TextFitMode mode;
+      GLAYINLINE_TextFitScope scope;
+      double limit;
+      if (differs && (r = refuse(c, f->node, GLAY_PSEUDO_FIRST_LINE, differs, "3.9", error)) != GLAY_OK) {
+        gmark_css_computed_free(s);
+        return r;
+      }
+      /* text-fit lays each line again at its factor (inline.c fit_lines()); the first line's own paragraph is not. */
+      if (glay__text_fit(&c->inl.t, f->style, &mode, &scope, &limit) &&
+          (r = refuse(c, f->node, GLAY_PSEUDO_FIRST_LINE, "text-fit in a block with a ::first-line", "3.9", error)) != GLAY_OK) {
         gmark_css_computed_free(s);
         return r;
       }
@@ -1541,6 +1609,16 @@ static GLAY_Result text_styled(GLAY_Context * c, size_t fi, GLAY_Node n, const G
   if (style != f->style) {
     /* Moved here from another element: beside this box, as text of a style no box here has checked. */
     if ((r = loose_text_check(c, fi, n, GLAY_PSEUDO_NONE, style, &ok, error)) != GLAY_OK || !ok) {
+      return r;
+    }
+  }
+  {
+    /* The paragraph's line breaking is its block container's (an inline box that differs is refused). */
+    InlineRefusal ir;
+    ir.c = c;
+    ir.node = n;
+    ir.pseudo = GLAY_PSEUDO_NONE;
+    if ((r = glay__text_check_text(&c->inl.t, bf->style ? bf->style : style, s, len, inline_refuse, &ir, error)) != GLAY_OK) {
       return r;
     }
   }

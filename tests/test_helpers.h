@@ -179,10 +179,15 @@ struct Refused {
 struct Context {
   GLAY_Context * c = nullptr;
   Refused refused;
-  // `fonts`: the test fonts (every family is Ahem) unless another table, or none, is named.
+  // `fonts`: the test fonts (every family is Ahem) unless another table, or none, is named. `hyphenation`: the
+  // patterns `hyphens: auto` uses, by language, or none.
   Context(const Page & p, bool strict = true, GLAY_DocumentMode mode = GLAY_DOCUMENT_NO_QUIRKS,
-      const GLAY_Fonts * fonts = glay_test_fonts(true)) {
+      const GLAY_Fonts * fonts = glay_test_fonts(true), const std::vector<GLAY_HyphenationPatterns> * hyphenation = nullptr) {
     GLAY_ContextOptions o = glay_context_options_default();
+    if (hyphenation) {
+      o.hyphenation = hyphenation->data();
+      o.hyphenation_count = hyphenation->size();
+    }
     o.fonts = fonts;
     o.font_metrics = p.metrics;
     o.tree = p.t();
