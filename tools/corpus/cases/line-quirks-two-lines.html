@@ -1,0 +1,14 @@
+<html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<title>line-quirks-two-lines</title>
+<meta name="spec" content="quirks §3.4">
+<meta name="assert" content="Each line is sized by what is on it: the first line's text has the block's line height (50px), the second line holds only the span's (20px). (No doctype: the document is in quirks mode.)">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { line-height: 50px; }
+.ib { display: inline-block; width: 20px; height: 10px; }
+</style>
+<body><div id="a" style="width: 40px">XX <span id="s" style="line-height: 20px">XX</span></div><div id="z">X</div></body>
+</html>

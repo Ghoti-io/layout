@@ -168,28 +168,15 @@ static const GFNT_Variation * variation_of(const GLAY_FontEntry * f, size_t i) {
   return f->match.variations ? f->match.variations[i] : NULL;
 }
 
-/* An OS/2 height of the first face (`sxHeight` or `sCapHeight`, version 2 and later), at its variation, in ems.
-   False: the face has none. */
-static bool os2_height(const GLAY_FontEntry * f, bool cap, double * em) {
-  const GFNT_Face * face = f->match.faces[0];
-  const GFNT_Os2 * os2 = NULL;
-  uint16_t upem = 0;
-  int32_t v = 0;
-  int16_t base;
-  if (gfnt_face_os2(face, &os2, NULL) != GFNT_OK || !os2 || os2->version < 2 ||
-      gfnt_face_units_per_em(face, &upem, NULL) != GFNT_OK || !upem) {
+/* The first face's x-height or cap height (glay__font_height()), in ems. False: it has none, or a failure (kept). */
+static bool face_height(GLAY_FontMetrics * m, const GLAY_FontEntry * f, bool cap, double * em) {
+  GLAY_Error e = {GLAY_OK, NULL, NULL};
+  bool found = false;
+  if (glay__font_height(f, cap, m->a, &found, em, &e) != GLAY_OK) {
+    note_failure(m, &e);
     return false;
   }
-  base = cap ? os2->cap_height : os2->x_height;
-  if (base <= 0) {
-    return false; /* zero is the field's "not set"; a negative height is no height */
-  }
-  if (gfnt_face_mvar_value(face, cap ? GFNT_TAG('c', 'p', 'h', 't') : GFNT_TAG('x', 'h', 'g', 't'), base,
-          variation_of(f, 0), &v, NULL) != GFNT_OK || v < 0) {
-    return false;
-  }
-  *em = (double)v / upem;
-  return true;
+  return found;
 }
 
 /* The horizontal advance of `cp` in the first listed face that maps it, in ems. False: none does. */
@@ -228,10 +215,10 @@ static bool font_metric(void * user, const GMARK_CSS_Font_Query * q, GMARK_CSS_F
   }
   if (f) {
     switch (metric) {
-    case GMARK_CSS_METRIC_EX: ok = os2_height(f, false, &em); break;
+    case GMARK_CSS_METRIC_EX: ok = face_height(m, f, false, &em); break;
     case GMARK_CSS_METRIC_CAP:
       /* Declined, markup asks for the ascent next (CSS Values 4: "the font's ascent must be used"), which records. */
-      if (!os2_height(f, true, &em)) {
+      if (!face_height(m, f, true, &em)) {
         return false;
       }
       ok = true;

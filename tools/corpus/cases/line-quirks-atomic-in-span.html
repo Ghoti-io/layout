@@ -1,0 +1,14 @@
+<html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<title>line-quirks-atomic-in-span</title>
+<meta name="spec" content="quirks §3.3, §3.4">
+<meta name="assert" content="An atomic inline inside an edgeless inline box: neither the box's line height nor the strut counts, so the line is the atomic inline's height. (No doctype: the document is in quirks mode.)">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { line-height: 50px; }
+.ib { display: inline-block; width: 20px; height: 10px; }
+</style>
+<body><div id="a"><span id="s" style="line-height: 20px"><span id="b" class="ib"></span></span></div><div id="z">X</div></body>
+</html>

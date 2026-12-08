@@ -26,7 +26,9 @@
 
 #include <ghoti.io/layout/macros.h>
 
+#include <ghoti.io/font/cmap.h>
 #include <ghoti.io/font/metrics.h>
+#include <ghoti.io/font/outline.h>
 
 #include "fonts_internal.h"
 
@@ -302,5 +304,65 @@ GLAY_Result glay__font_cache_find(GLAY_FontCache * cache, const GLAY_FontKey * k
       *out = kept->match.count ? kept : NULL;
     }
   }
+  return GLAY_OK;
+}
+
+GLAY_Result glay__font_height(const GLAY_FontEntry * f, bool cap, const GLAY_Allocator * a, bool * found, double * em,
+    GLAY_Error * error) {
+  const GFNT_Face * face;
+  const GFNT_Variation * variation;
+  const GFNT_Os2 * os2 = NULL;
+  GFNT_Outline * outline = NULL;
+  GFNT_Box box;
+  GFNT_Result fr;
+  uint16_t upem = 0;
+  uint32_t glyph = 0;
+  int64_t height;
+  *found = false;
+  if (!f || !f->match.count || !f->match.faces[0]) {
+    return GLAY_OK;
+  }
+  face = f->match.faces[0];
+  variation = f->match.variations ? f->match.variations[0] : NULL;
+  if (gfnt_face_units_per_em(face, &upem, NULL) != GFNT_OK || !upem) {
+    return GLAY_OK;
+  }
+  if (gfnt_face_os2(face, &os2, NULL) == GFNT_OK && os2 && os2->version >= 2) {
+    int16_t base = cap ? os2->cap_height : os2->x_height;
+    int32_t v = 0;
+    /* Zero is the field's "not set"; a negative height is no height. */
+    if (base > 0 && gfnt_face_mvar_value(face, cap ? GFNT_TAG('c', 'p', 'h', 't') : GFNT_TAG('x', 'h', 'g', 't'), base,
+                        variation, &v, NULL) == GFNT_OK && v >= 0) {
+      *em = (double)v / upem;
+      *found = true;
+      return GLAY_OK;
+    }
+  }
+  /* CSS Values 4, `ex` and `cap`: "If reliable font metrics are not available, UAs may determine the x-height from the
+     height of a lowercase glyph. One possible heuristic is to look at how far the glyph for the lowercase "o" extends
+     below the baseline, and subtract that value from the top of its bounding box" (the uppercase "O" for the cap
+     height). */
+  if (gfnt_face_glyph_for_codepoint(face, cap ? 0x4F : 0x6F, &glyph, NULL) != GFNT_OK || !glyph) {
+    return GLAY_OK;
+  }
+  fr = gfnt_face_glyph_outline(face, glyph, variation, a, &outline, NULL);
+  if (fr == GFNT_ERR_OOM) {
+    return fail(error, GLAY_ERR_OOM, "Out of memory reading a glyph's outline for a font's height", NULL);
+  }
+  if (fr != GFNT_OK) {
+    return GLAY_OK; /* an outline this build cannot read: the height cannot be determined */
+  }
+  fr = gfnt_outline_bounds(outline, &box);
+  gfnt_outline_destroy(outline);
+  if (fr != GFNT_OK || gfnt_box_is_empty(&box)) {
+    return GLAY_OK;
+  }
+  /* 26.6 font units: the top, less the overshoot below the baseline. */
+  height = (int64_t)box.y_max + (box.y_min < 0 ? (int64_t)box.y_min : 0);
+  if (height <= 0) {
+    return GLAY_OK;
+  }
+  *em = (double)height / 64.0 / upem;
+  *found = true;
   return GLAY_OK;
 }

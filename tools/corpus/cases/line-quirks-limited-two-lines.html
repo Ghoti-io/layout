@@ -1,0 +1,15 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<title>line-quirks-limited-two-lines</title>
+<meta name="spec" content="quirks §3.4">
+<meta name="assert" content="Each line is sized by what is on it: the first line's text has the block's line height (50px), the second line holds only the span's (20px). (A transitional doctype with a system identifier: the document is in limited-quirks mode, where both browsers apply the line height quirks too.)">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { line-height: 50px; }
+.ib { display: inline-block; width: 20px; height: 10px; }
+</style>
+<body><div id="a" style="width: 40px">XX <span id="s" style="line-height: 20px">XX</span></div><div id="z">X</div></body>
+</html>

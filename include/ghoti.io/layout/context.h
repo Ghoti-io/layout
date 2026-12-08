@@ -91,6 +91,7 @@
 #include <ghoti.io/font/match.h>
 #include <ghoti.io/font/shape.h>
 #include <ghoti.io/markup/css/css_registry.h>
+#include <ghoti.io/unicode/break.h>
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -120,8 +121,8 @@ typedef void (*GLAY_RefusedFn)(void * user, const GLAY_Refusal * refusal);
  */
 typedef enum GLAY_DocumentMode {
   GLAY_DOCUMENT_NO_QUIRKS = 0, ///< The default.
-  GLAY_DOCUMENT_LIMITED_QUIRKS, ///< Its quirks, the line height calculation quirk and the blocks ignore line-height quirk, act on inline content only, which is refused in this mode until step 3.3e builds them.
-  GLAY_DOCUMENT_QUIRKS          ///< The block quirks (the html element fills the viewport, the body element fills the html element, the percentage height calculation quirk) are applied; its line quirks act on inline content, refused in this mode until step 3.3e, and its table quirks on tables, refused until built. Needs the tree's `html_name`.
+  GLAY_DOCUMENT_LIMITED_QUIRKS, ///< Its quirks, the line height calculation quirk and the blocks ignore line-height quirk, are applied to inline content (design.md §12, "The line height quirks").
+  GLAY_DOCUMENT_QUIRKS          ///< The block quirks (the html element fills the viewport, the body element fills the html element, the percentage height calculation quirk) and the line height quirks of limited-quirks mode are applied; its table quirks act on tables, refused until built. Needs the tree's `html_name`.
 } GLAY_DocumentMode;
 
 /**
@@ -179,6 +180,17 @@ typedef struct GLAY_ContextOptions {
    * it outlives the context. Read only when `size` reaches it.
    */
   const struct GLAY_FontMetrics * font_metrics;
+  /**
+   * Where a line may break inside a run of the scripts only a dictionary segments (Thai, Lao, Khmer, Myanmar: Unicode's
+   * line breaking class `SA`), as a ::GUNI_BreakProvider's callback: asked about one position strictly inside one run,
+   * it answers whether a break is allowed there; offsets are codepoints of the paragraph's text. NULL (the default):
+   * the context's own word-list segmenter, `unicode`'s (guni_sa_dictionary_create()), which it makes the first time a
+   * paragraph holds an `SA` character and keeps until it is destroyed, one per context. A caller who wants no breaks
+   * inside such runs passes a callback that answers false. Asked only while the context lays out, and only from the
+   * thread that does. Read only when `size` reaches it.
+   */
+  bool (*sa_break_at)(void * user, const GUNI_BreakText * text, size_t start, size_t end, size_t position);
+  void * sa_break_user; ///< Passed to `sa_break_at`. Read only when `size` reaches it.
 } GLAY_ContextOptions;
 
 /** @brief The defaults: `size` set, `strict` true, everything else NULL. */
@@ -236,6 +248,7 @@ typedef struct GLAY_ContextStats {
   uint64_t cache_hits;   ///< Layouts answered from a box's cached result.
   uint64_t measures;     ///< Measures a mode computed: a box's min-content and max-content sizes found, not taken from the cache.
   uint64_t measure_hits; ///< Measures answered from a box's cached measure results.
+  uint64_t sa_dictionaries; ///< Word-list segmenters the context made for `SA` runs: 0 or 1 (::GLAY_ContextOptions::sa_break_at).
 } GLAY_ContextStats;
 
 /** @brief The context's counts. Zeroes for NULL. */

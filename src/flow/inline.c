@@ -41,6 +41,9 @@
 #include <ghoti.io/layout-inline/layout.h>
 #include <ghoti.io/layout/box.h>
 #include <ghoti.io/layout/length.h>
+#include <ghoti.io/unicode/break.h>
+#include <ghoti.io/unicode/char.h>
+#include <ghoti.io/unicode/utf.h>
 
 #include "../core/fragment_internal.h"
 #include "inline_internal.h"
@@ -227,6 +230,8 @@ GLAY_Result glay__inline_env_init(GLAY_InlineEnv * env, const GMARK_CSS_Registry
 }
 
 void glay__inline_env_free(GLAY_InlineEnv * env) {
+  guni_sa_dictionary_free(env->sa_dict);
+  env->sa_dict = NULL;
   glay__font_cache_free(&env->fonts_cache);
   env->a->free_fn(env->a->ctx, env->parts);
   env->parts = NULL;
@@ -1219,6 +1224,60 @@ GLAY_Result glay__inline_check_container(GLAY_InlineEnv * env, const GMARK_CSS_C
 static double used_line_height(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, const GLAY_FontEntry * f,
     double size, bool * clamped);
 
+GLAY_Result glay__inline_contribution_differs(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * outer,
+    const GMARK_CSS_Computed_Style * inner, bool * differ, GLAY_Error * error) {
+  const GLAY_FontEntry * fp = NULL, * fc = NULL;
+  double sp = 0, sc = 0;
+  Shift s;
+  GLAY_Result r;
+  *differ = false;
+  if ((r = fonts_for(env, outer, &fp, error)) != GLAY_OK || (r = fonts_for(env, inner, &fc, error)) != GLAY_OK) {
+    return r;
+  }
+  /* The same face metrics, size and used line height: a bold or italic face of the same metrics is the same box. A
+     style with no face is refused where it is checked itself. */
+  if (fp && fc) {
+    read_size(env, outer, &sp, NULL);
+    read_size(env, inner, &sc, NULL);
+    *differ = fp->ascent != fc->ascent || fp->descent != fc->descent || fp->gap != fc->gap || sp != sc ||
+              used_line_height(env, outer, fp, sp, NULL) != used_line_height(env, inner, fc, sc, NULL);
+  }
+  if (!*differ && taken(read_shift(env, inner, &s))) {
+    *differ = shifted(&s);
+  }
+  return GLAY_OK;
+}
+
+GLAY_Result glay__inline_spans_baseline(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, bool * spans,
+    GLAY_Error * error) {
+  const GLAY_FontEntry * f = NULL;
+  double size = 0, a, d;
+  GLAY_Result r;
+  *spans = true;
+  if ((r = fonts_for(env, style, &f, error)) != GLAY_OK || !f) {
+    return r; /* a style with no face is refused where it is checked itself */
+  }
+  read_size(env, style, &size, NULL);
+  a = f->ascent * size;
+  d = f->descent * size;
+  /* Its inline box is the content area grown or shrunk by half the leading on each side (CSS 2 §10.8.1): it reaches
+     the baseline from both sides while the line height is at least the difference of the ascent and the descent. */
+  *spans = used_line_height(env, style, f, size, NULL) >= fabs(a - d);
+  return GLAY_OK;
+}
+
+/* Whether an inline box of `style` takes the line height calculation quirk (the Quirks Mode Standard; design.md §12,
+   "The line height quirks"): in quirks and limited-quirks mode, an inline box with no margin, border or padding at its
+   inline start or end counts towards its line's height only through its own text. */
+static bool quirk_spared(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style) {
+  GMARK_CSS_Flow flow;
+  if (!env->line_quirks) {
+    return false;
+  }
+  flow = gmark_css_computed_flow(style);
+  return !glay__inline_has_edges(env, style, &flow);
+}
+
 GLAY_Result glay__inline_check_nested(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container,
     const GMARK_CSS_Computed_Style * parent, const GMARK_CSS_Computed_Style * child, bool box, GLAY_InlineRefuseFn refuse,
     void * user, GLAY_Error * error) {
@@ -1235,27 +1294,15 @@ GLAY_Result glay__inline_check_nested(GLAY_InlineEnv * env, const GMARK_CSS_Comp
       (r = refuse(user, "white-space: an inline box's other than its block container's", "1b", error)) != GLAY_OK) {
     return r;
   }
-  if (parent && parent != child) {
+  if (parent && parent != child && !quirk_spared(env, parent)) {
     /* An inline box's own line box contribution (its strut, CSS 2 §10.8.1) is made by its own text, which layout-inline
        sets; on a line where it has none, only what is inside it counts. That is the same when what is inside it has its
-       font, its line height and its baseline; anything else would be a line box layout-inline cannot make. */
+       font, its line height and its baseline; anything else would be a line box layout-inline cannot make. Under the
+       line height calculation quirk an inline box with no inline-axis edges has no such contribution where it has no
+       text of its own, which is what layout-inline makes (quirk_spared()). */
     bool differ = false;
-    const GLAY_FontEntry * fp = NULL, * fc = NULL;
-    double sp = 0, sc = 0;
-    Shift s;
-    if ((r = fonts_for(env, parent, &fp, error)) != GLAY_OK || (r = fonts_for(env, child, &fc, error)) != GLAY_OK) {
+    if ((r = glay__inline_contribution_differs(env, parent, child, &differ, error)) != GLAY_OK) {
       return r;
-    }
-    /* The same face metrics, size and used line height: a bold or italic face of the same metrics is the same box. A
-       style with no face is refused where it is checked itself. */
-    if (fp && fc) {
-      read_size(env, parent, &sp, NULL);
-      read_size(env, child, &sc, NULL);
-      differ = fp->ascent != fc->ascent || fp->descent != fc->descent || fp->gap != fc->gap || sp != sc ||
-               used_line_height(env, parent, fp, sp, NULL) != used_line_height(env, child, fc, sc, NULL);
-    }
-    if (!differ && taken(read_shift(env, child, &s))) {
-      differ = shifted(&s);
     }
     if (differ && (r = refuse(user, "an inline box in another of a different font, line-height or vertical-align", "1b",
                        error)) != GLAY_OK) {
@@ -1295,7 +1342,17 @@ GLAY_Result glay__inline_check_atomic(GLAY_InlineEnv * env, const GMARK_CSS_Comp
   if (shifted_box && (r = refuse(user, "an atomic inline in an inline box whose vertical-align moves it", "1b", error)) != GLAY_OK) {
     return r;
   }
-  if (parent && parent != container) {
+  if (parent && parent != container && env->line_quirks) {
+    /* Under the line height quirks the block container has no strut (paragraph_make()), so an inline box's own line box
+       contribution, which one with inline-axis edges makes on every line it is on, is nothing layout-inline makes for
+       a line where its only content is the atomic inline; one with none makes no contribution of its own. */
+    if (!quirk_spared(env, parent) &&
+        (r = refuse(user, "an atomic inline in an inline box with margin, border or padding in quirks or limited-quirks mode",
+             "1b", error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  else if (parent && parent != container) {
     /* The same reason for the inline box's own line box contribution: it is the block container's strut's only when the
        box has the container's font metrics, size and used line height. */
     const GLAY_FontEntry * fp = NULL, * fc = NULL;
@@ -2560,6 +2617,7 @@ static GLAY_Result initial_make(Para * p, const GMARK_CSS_Computed_Style * cs, c
   GLAYINLINE_ParagraphOptions po;
   GLAYINLINE_TextSpan span;
   GLAYINLINE_Error ie;
+  GLAYINLINE_Result lr = GLAYINLINE_OK; /* the call's own result: a failure is not always recorded in `ie` */
   GLAY_Edges pad, bor;
   GLAY_Margin ms, me, bs, be;
   const char * t;
@@ -2596,9 +2654,9 @@ static GLAY_Result initial_make(Para * p, const GMARK_CSS_Computed_Style * cs, c
     ib.baseline = over + drop + e->block_before + e->font->ascent * ib.size;
     ib.extent = (double)in.sink * pitch;
   }
-  else if (glayinline_initial_letter_box_aligned(body, &letter, align, pitch, first_baseline, (size_t)in.size, in.sink, &ib, &ie) !=
-           GLAYINLINE_OK) {
-    return to_glay(ie.result, &ie, error);
+  else if ((lr = glayinline_initial_letter_box_aligned(body, &letter, align, pitch, first_baseline, (size_t)in.size, in.sink, &ib,
+                &ie)) != GLAYINLINE_OK) {
+    return to_glay(lr, &ie, error);
   }
   L->size = ib.size;
   L->baseline = ib.baseline;
@@ -2626,9 +2684,9 @@ static GLAY_Result initial_make(Para * p, const GMARK_CSS_Computed_Style * cs, c
   po.no_wrap = true;
   po.font_provider = env->fonts.provider;
   po.writing_mode = GLAYINLINE_WRITING_HORIZONTAL_TB;
-  if (glayinline_paragraph_create(h->text, n, h->spans, 1, &po, b->a, &h->paragraph, &ie) != GLAYINLINE_OK ||
-      glayinline_paragraph_layout(h->paragraph, GLAYINLINE_UNBOUNDED, &h->layout, &ie) != GLAYINLINE_OK) {
-    return to_glay(ie.result, &ie, error);
+  if ((lr = glayinline_paragraph_create(h->text, n, h->spans, 1, &po, b->a, &h->paragraph, &ie)) != GLAYINLINE_OK ||
+      (lr = glayinline_paragraph_layout(h->paragraph, GLAYINLINE_UNBOUNDED, &h->layout, &ie)) != GLAYINLINE_OK) {
+    return to_glay(lr, &ie, error);
   }
   h->laid_out = true;
   L->text_width = h->layout.width;
@@ -2652,8 +2710,8 @@ static GLAY_Result initial_make(Para * p, const GMARK_CSS_Computed_Style * cs, c
     L->wrap.followed_by_space = after < b->length && (b->text[after] == ' ' || (after + 1 < b->length &&
         (unsigned char)b->text[after] == 0xC2 && (unsigned char)b->text[after + 1] == 0xA0));
   }
-  if (glayinline_initial_letter_exclusion(&h->layout, &L->wrap, 0, pitch, true, &w, &ie) != GLAYINLINE_OK) {
-    return to_glay(ie.result, &ie, error);
+  if ((lr = glayinline_initial_letter_exclusion(&h->layout, &L->wrap, 0, pitch, true, &w, &ie)) != GLAYINLINE_OK) {
+    return to_glay(lr, &ie, error);
   }
   L->advance = w;
   return GLAY_OK;
@@ -2713,12 +2771,84 @@ static GLAY_Result decorations_make(Para * p, GLAY_Error * error) {
 /* Make the paragraph of `box`'s inline formatting context: inline box edge percentages resolve against `edge_basis` and
    text-indent ones against `indent_basis` (NULL: none, which is 0). `first` is the ::first-line whose overlay is in
    effect when this is the first line's paragraph, NULL otherwise. paragraph_free() it, whether this succeeds or not. */
+/* ---- line breaks inside SA runs ---- */
+
+/* The segmenter's allocator: the context's, noting a failure (glay__inline_env::sa_failed). */
+static void * sa_malloc(void * ctx, size_t size) {
+  GLAY_InlineEnv * env = (GLAY_InlineEnv *)ctx;
+  void * p = env->a->malloc_fn(env->a->ctx, size);
+  env->sa_failed = env->sa_failed || !p;
+  return p;
+}
+
+static void * sa_calloc(void * ctx, size_t n, size_t size) {
+  GLAY_InlineEnv * env = (GLAY_InlineEnv *)ctx;
+  void * p = env->a->calloc_fn(env->a->ctx, n, size);
+  env->sa_failed = env->sa_failed || !p;
+  return p;
+}
+
+static void * sa_realloc(void * ctx, void * old, size_t size) {
+  GLAY_InlineEnv * env = (GLAY_InlineEnv *)ctx;
+  void * p = env->a->realloc_fn(env->a->ctx, old, size);
+  env->sa_failed = env->sa_failed || !p;
+  return p;
+}
+
+static void sa_free(void * ctx, void * p) {
+  GLAY_InlineEnv * env = (GLAY_InlineEnv *)ctx;
+  env->a->free_fn(env->a->ctx, p);
+}
+
+/* Whether `text` holds a character of line breaking class SA (UAX #14: Thai, Lao, Khmer, Myanmar and the other scripts
+   whose words only a dictionary finds). */
+static bool holds_sa(const char * text, size_t length) {
+  for (size_t i = 0; i < length;) {
+    uint32_t cp = 0;
+    size_t n = guni_utf8_decode(text + i, length - i, &cp, NULL);
+    if ((unsigned char)text[i] >= 0xE0 && guni_line_break(cp) == GUNI_LB_SA) {
+      return true;
+    }
+    i += n ? n : 1;
+  }
+  return false;
+}
+
+/* The break provider a paragraph of `text` is made with (CSS Text 3, 5.1: the UA breaks such text by words, which needs
+   a dictionary): the caller's, or the context's own segmenter, made the first time a paragraph holds an SA character and
+   given to every paragraph from then on. Zeroed: no SA character has been seen, so none is needed. */
+static GLAY_Result sa_provider(GLAY_InlineEnv * env, const char * text, size_t length, GUNI_BreakProvider * out,
+    GLAY_Error * error) {
+  memset(out, 0, sizeof *out);
+  if (env->sa_given) {
+    out->ctx = env->sa_given_user;
+    out->sa_break_at = env->sa_given;
+    return GLAY_OK;
+  }
+  if (!env->sa_dict && holds_sa(text, length)) {
+    env->sa_alloc.ctx = env;
+    env->sa_alloc.malloc_fn = sa_malloc;
+    env->sa_alloc.calloc_fn = sa_calloc;
+    env->sa_alloc.realloc_fn = sa_realloc;
+    env->sa_alloc.free_fn = sa_free;
+    if (!(env->sa_dict = guni_sa_dictionary_create(&env->sa_alloc))) {
+      return fail(error, GLAY_ERR_OOM, "Out of memory making the word-list segmenter for Thai, Lao, Khmer and Myanmar text", NULL);
+    }
+    env->sa_made++;
+  }
+  if (env->sa_dict) {
+    *out = guni_sa_dictionary_provider(env->sa_dict);
+  }
+  return GLAY_OK;
+}
+
 static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Unit edge_basis,
     const GLAY_Unit * indent_basis, const GLAY_InlineAtom * atoms, size_t atom_count, int pass, const FirstLine * first,
     const GLAY_Allocator * a, Para * p, bool * clamped, GLAY_Error * error) {
   const GMARK_CSS_Computed_Style * cs = (const GMARK_CSS_Computed_Style *)glay_box_style(box);
   Holder * h = NULL;
   GLAYINLINE_Error ie;
+  GLAYINLINE_Result lr = GLAYINLINE_OK; /* the call's own result: a failure is not always recorded in `ie` */
   double * cstart = NULL, * cend = NULL;
   GLAY_Result r;
   size_t objects = 0;
@@ -2870,6 +3000,22 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
            §10.8.1), as text of its font would be. */
         ob->ascent = asc + half;
         ob->descent = desc + half;
+        if (env->line_quirks && e->ms == 0 && e->me == 0 && e->bps == 0 && e->bpe == 0) {
+          /* The line height calculation quirk (the Quirks Mode Standard): an inline box with no text and no
+             inline-axis margin, border or padding does not affect the line's height (design.md §12, "The line height
+             quirks"). layout-inline has no object that takes no part in its line box, so this one is a point at its
+             baseline: no extent, and its span set at size 0 with a line height of 0, whose inline box (CSS 2 §10.8.1)
+             is that point. Every line of content set on the baseline reaches it already; a context with content off
+             the baseline is refused (the box tree's quirk check), and a line of nothing else is phantom (§9.4.2). The
+             box's fragment is its content area all the same (box_on_line()). */
+          ob->ascent = 0;
+          ob->descent = 0;
+          ts->size = 0;
+          ts->line_height.kind = GLAYINLINE_LINE_HEIGHT_LENGTH;
+          ts->line_height.value = 0;
+          ts->letter_spacing = 0;
+          ts->word_spacing = 0;
+        }
         ob->alignment = ts->alignment;
         ob->baseline_shift = ts->baseline_shift;
         ob->baseline_shift_value = ts->baseline_shift_value;
@@ -2920,21 +3066,36 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
   p->po.direction = flow->direction == GMARK_CSS_DIRECTION_RTL ? GFNT_BIDI_RTL : GFNT_BIDI_LTR;
   p->po.white_space_collapse = p->ws.collapse;
   p->po.no_wrap = p->ws.no_wrap;
-  p->po.strut = true; /* the root inline box (CSS 2 §10.8.1: each line box starts with a zero-width inline box of the block's font) */
+  /* The root inline box (CSS 2 §10.8.1: each line box starts with a zero-width inline box of the block's font), except
+     under the blocks ignore line-height quirk (the Quirks Mode Standard, 3.3 and 3.4): there the block container's
+     line-height is ignored for the minimal height of its line boxes, so the root inline box counts on a line only
+     through text of its own there, whose spans carry its style (design.md §12, "The line height quirks"). */
+  p->po.strut = !env->line_quirks;
   p->po.strut_style = &h->strut;
   p->po.font_provider = env->fonts.provider;
   p->po.writing_mode = GLAYINLINE_WRITING_HORIZONTAL_TB;
+  if ((r = sa_provider(env, h->text, p->b.length, &p->po.sa_break_provider, error)) != GLAY_OK) {
+    goto done;
+  }
+  env->sa_failed = false;
   memset(&ie, 0, sizeof ie);
   {
     /* A paragraph of no characters still has one span; the root's style sets it. */
     GLAYINLINE_TextSpan none;
     memset(&none, 0, sizeof none);
     none.style = h->strut;
-    if (glayinline_paragraph_create(h->text, p->b.length, p->b.count ? h->spans : &none, p->b.count ? p->b.count : 1, &p->po, a,
-            &h->paragraph, &ie) != GLAYINLINE_OK) {
-      r = to_glay(ie.result, &ie, error);
+    if ((lr = glayinline_paragraph_create(h->text, p->b.length, p->b.count ? h->spans : &none, p->b.count ? p->b.count : 1, &p->po, a,
+            &h->paragraph, &ie)) != GLAYINLINE_OK) {
+      r = to_glay(lr, &ie, error);
       goto done;
     }
+  }
+  if (env->sa_failed) {
+    /* The segmenter ran out of memory while the paragraph was made (its provider is read then and not after), and
+       answered "no break" for the rest of the run: a paragraph missing breaks is not laid out. */
+    env->sa_failed = false;
+    r = fail(error, GLAY_ERR_OOM, "Out of memory segmenting Thai, Lao, Khmer or Myanmar text into words", NULL);
+    goto done;
   }
   r = GLAY_OK;
 done:
@@ -3005,6 +3166,7 @@ typedef struct Laid {
 static GLAY_Result lay_paragraphs(Para * o, Para * f, Room * room, double top, Laid * out, GLAY_Error * error) {
   GLAYINLINE_FlowOptions fo;
   GLAYINLINE_Error ie;
+  GLAYINLINE_Result lr = GLAYINLINE_OK; /* the call's own result: a failure is not always recorded in `ie` */
   memset(&ie, 0, sizeof ie);
   memset(&fo, 0, sizeof fo);
   memset(out, 0, sizeof *out);
@@ -3014,8 +3176,8 @@ static GLAY_Result lay_paragraphs(Para * o, Para * f, Room * room, double top, L
   fo.policy = GLAYINLINE_FLOW_PROGRESS;
   room->first_top = top;
   if (!f) {
-    if (glayinline_paragraph_layout_boxes(o->h->paragraph, &fo, &o->h->layout, &ie) != GLAYINLINE_OK) {
-      return to_glay(ie.result, &ie, error);
+    if ((lr = glayinline_paragraph_layout_boxes(o->h->paragraph, &fo, &o->h->layout, &ie)) != GLAYINLINE_OK) {
+      return to_glay(lr, &ie, error);
     }
     o->h->laid_out = true;
     out->rest = o;
@@ -3025,12 +3187,12 @@ static GLAY_Result lay_paragraphs(Para * o, Para * f, Room * room, double top, L
        stops (greedy, or with the ordinary paragraph's balance or pretty), and the ordinary paragraph goes on from there
        as its second line. */
     size_t stop = 0;
-    if (glayinline_first_line_stop(f->h->paragraph, o->h->paragraph, &fo, &stop, &ie) != GLAYINLINE_OK) {
-      return to_glay(ie.result, &ie, error);
+    if ((lr = glayinline_first_line_stop(f->h->paragraph, o->h->paragraph, &fo, &stop, &ie)) != GLAYINLINE_OK) {
+      return to_glay(lr, &ie, error);
     }
     if (stop >= f->b.length || stop == 0) {
-      if (glayinline_paragraph_layout_boxes(f->h->paragraph, &fo, &f->h->layout, &ie) != GLAYINLINE_OK) {
-        return to_glay(ie.result, &ie, error);
+      if ((lr = glayinline_paragraph_layout_boxes(f->h->paragraph, &fo, &f->h->layout, &ie)) != GLAYINLINE_OK) {
+        return to_glay(lr, &ie, error);
       }
       f->h->laid_out = true;
       out->first = f;
@@ -3038,8 +3200,8 @@ static GLAY_Result lay_paragraphs(Para * o, Para * f, Room * room, double top, L
     else {
       GLAYINLINE_FlowOptions ff = fo;
       ff.end_byte = stop;
-      if (glayinline_paragraph_layout_boxes(f->h->paragraph, &ff, &f->h->layout, &ie) != GLAYINLINE_OK) {
-        return to_glay(ie.result, &ie, error);
+      if ((lr = glayinline_paragraph_layout_boxes(f->h->paragraph, &ff, &f->h->layout, &ie)) != GLAYINLINE_OK) {
+        return to_glay(lr, &ie, error);
       }
       f->h->laid_out = true;
       out->first = f;
@@ -3049,8 +3211,8 @@ static GLAY_Result lay_paragraphs(Para * o, Para * f, Room * room, double top, L
       fo.start_byte = stop;
       fo.line_base = f->h->layout.line_count;
       fo.top = f->h->layout.lines[f->h->layout.line_count - 1].box.y + f->h->layout.lines[f->h->layout.line_count - 1].box.height;
-      if (glayinline_paragraph_layout_boxes(o->h->paragraph, &fo, &o->h->layout, &ie) != GLAYINLINE_OK) {
-        return to_glay(ie.result, &ie, error);
+      if ((lr = glayinline_paragraph_layout_boxes(o->h->paragraph, &fo, &o->h->layout, &ie)) != GLAYINLINE_OK) {
+        return to_glay(lr, &ie, error);
       }
       o->h->laid_out = true;
       out->rest = o;
@@ -3311,18 +3473,19 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   if (tr.start || tr.end) {
     const Para * fp = first_real(&laid), * lp = last_real(&laid);
     GLAYINLINE_Error ie;
+    GLAYINLINE_Result lr = GLAYINLINE_OK; /* the call's own result: a failure is not always recorded in `ie` */
     double ts = 0, te = 0;
     memset(&ie, 0, sizeof ie);
     if (tr.start && fp) {
-      if (glayinline_text_box_trim(&fp->h->layout, &fp->h->strut, tr.over, tr.under, &ts, &te, &ie) != GLAYINLINE_OK) {
-        r = to_glay(ie.result, &ie, error);
+      if ((lr = glayinline_text_box_trim(&fp->h->layout, &fp->h->strut, tr.over, tr.under, &ts, &te, &ie)) != GLAYINLINE_OK) {
+        r = to_glay(lr, &ie, error);
         goto done;
       }
       trim_start = ts;
     }
     if (tr.end && lp) {
-      if (glayinline_text_box_trim(&lp->h->layout, &lp->h->strut, tr.over, tr.under, &ts, &te, &ie) != GLAYINLINE_OK) {
-        r = to_glay(ie.result, &ie, error);
+      if ((lr = glayinline_text_box_trim(&lp->h->layout, &lp->h->strut, tr.over, tr.under, &ts, &te, &ie)) != GLAYINLINE_OK) {
+        r = to_glay(lr, &ie, error);
         goto done;
       }
       trim_end = te;
@@ -3375,6 +3538,7 @@ GLAY_Result glay__inline_measure(GLAY_InlineEnv * env, const GLAY_Box * box, con
   FirstLine fl;
   bool twin = false;
   GLAYINLINE_Error ie;
+  GLAYINLINE_Result lr = GLAYINLINE_OK; /* the call's own result: a failure is not always recorded in `ie` */
   GLAYINLINE_Layout lay;
   double px[2] = {0, 0};
   GLAY_Unit zero = glay_unit_zero();
@@ -3419,8 +3583,8 @@ GLAY_Result glay__inline_measure(GLAY_InlineEnv * env, const GLAY_Box * box, con
       memset(&laid, 0, sizeof laid);
       room.width = k == 0 ? 0.0 : GLAYINLINE_UNBOUNDED;
       if (!twin) {
-        if (glayinline_paragraph_layout(p.h->paragraph, room.width, &p.h->layout, &ie) != GLAYINLINE_OK) {
-          r = to_glay(ie.result, &ie, error);
+        if ((lr = glayinline_paragraph_layout(p.h->paragraph, room.width, &p.h->layout, &ie)) != GLAYINLINE_OK) {
+          r = to_glay(lr, &ie, error);
           goto done;
         }
         p.h->laid_out = true;

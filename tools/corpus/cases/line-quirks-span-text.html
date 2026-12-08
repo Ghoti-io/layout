@@ -1,0 +1,14 @@
+<html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<title>line-quirks-span-text</title>
+<meta name="spec" content="quirks §3.4">
+<meta name="assert" content="An inline box's text sets the line's height alone: the block's own line height (its strut) does not count. (In standards mode the strut gives 50px.) (No doctype: the document is in quirks mode.)">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { line-height: 50px; }
+.ib { display: inline-block; width: 20px; height: 10px; }
+</style>
+<body><div id="a"><span id="s" style="line-height: 20px">X</span></div><div id="z">X</div></body>
+</html>

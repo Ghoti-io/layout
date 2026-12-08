@@ -1,0 +1,14 @@
+<html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<title>line-quirks-root-text</title>
+<meta name="spec" content="quirks §3.4">
+<meta name="assert" content="Text directly in the block has the block's line height, so its line keeps it; the quirk removes only the strut. (No doctype: the document is in quirks mode.)">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { line-height: 50px; }
+.ib { display: inline-block; width: 20px; height: 10px; }
+</style>
+<body><div id="a">X</div><div id="z">X</div></body>
+</html>

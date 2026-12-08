@@ -1,0 +1,14 @@
+<html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<title>line-quirks-atomic</title>
+<meta name="spec" content="quirks §3.4">
+<meta name="assert" content="A line that holds only an atomic inline is as tall as the atomic inline: the block's strut does not count. (No doctype: the document is in quirks mode.)">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { line-height: 50px; }
+.ib { display: inline-block; width: 20px; height: 10px; }
+</style>
+<body><div id="a"><span id="b" class="ib"></span></div><div id="z">X</div></body>
+</html>

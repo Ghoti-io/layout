@@ -1369,31 +1369,27 @@ TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
   const std::string body_text = "<div id=e0><div id=e1></div><div id=e2><div id=e3></div><div id=e4></div></div></div>"
                            "<div id=e5><div id=e6><div id=e7></div></div></div><div id=e8> </div><div id=e9>Y<span "
                            "id=e10>Z Z</span><span id=e11>W W</span></div>";
-  // In quirks mode inline content is refused (the line height quirks, step 3.3e): the same elements, no text.
-  const std::string body_quirks = "<div id=e0><div id=e1></div><div id=e2><div id=e3></div><div id=e4></div></div></div>"
-                                  "<div id=e5><div id=e6><div id=e7></div></div></div><div id=e8> </div><div id=e9></div>"
-                                  "<div id=e10></div><div id=e11></div>";
-  // White space, which makes no box between blocks, and text, which makes lines (wrapping in the narrower widths).
-  const char * spaces[] = {" ", "\n\t", "  \r\n ", "", "X", "XX XX XXX", " X  X\nX XXXXXXX XX X X X "};
+  // White space, which makes no box between blocks, and text, which makes lines (wrapping in the narrower widths); the
+  // last is Thai, whose breaks the context's word-list segmenter finds (step 3.3e).
+  const char * spaces[] = {" ", "\n\t", "  \r\n ", "", "X", "XX XX XXX", " X  X\nX XXXXXXX XX X X X ",
+      "\u0e20\u0e32\u0e29\u0e32\u0e44\u0e17\u0e22 \u0e1b\u0e23\u0e30\u0e40\u0e17\u0e28\u0e44\u0e17\u0e22"};
   std::mt19937 rng(20261207);
-  size_t compared = 0, hits = 0, refused = 0, measures = 0, measure_hits = 0, run_ins = 0;
+  size_t compared = 0, hits = 0, refused = 0, measures = 0, measure_hits = 0, run_ins = 0, segmenters = 0;
   std::map<std::string, size_t> why; // what was refused, and how often
   // Forty sequences in no-quirks mode, then twenty in quirks mode, where the html and body fill quirks read the
-  // available block size and percentage heights walk up through auto heights (the h2 class).
+  // available block size, percentage heights walk up through auto heights (the h2 class), and the line height quirks
+  // shape every line box (step 3.3e).
   for (int seq = 0; seq < 60; seq++) {
     bool quirks = seq >= 40;
     GLAY_DocumentMode mode = quirks ? GLAY_DOCUMENT_QUIRKS : GLAY_DOCUMENT_NO_QUIRKS;
-    const std::string & body = quirks ? body_quirks : body_text;
     const char * const * texts = spaces;
-    size_t text_count = quirks ? 4 : sizeof spaces / sizeof spaces[0]; // white space only, in quirks mode
-    Page live(body, sheet, quirks);
+    size_t text_count = sizeof spaces / sizeof spaces[0];
+    Page live(body_text, sheet, quirks);
     Context inc(live, true, mode);
     GLAY_Environment env = viewport(1280, 800, 1);
     layout(inc, env);
-    // A class; in quirks mode a marker class is none, since a marker is inline content and would be refused.
     auto pick = [&]() {
-      const char * cls = classes[rng() % (sizeof classes / sizeof classes[0])];
-      return quirks && cls[0] == 'l' && cls[1] != 'i' ? "" : cls;
+      return classes[rng() % (sizeof classes / sizeof classes[0])];
     };
     for (int step = 0; step < 12; step++) {
       unsigned kind = rng() % 10;
@@ -1407,9 +1403,8 @@ TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
         std::snprintf(sel, sizeof sel, "#e%u", unsigned(rng() % 12));
         GMARK_Tree_Node * parent = live.el(sel);
         GMARK_Tree_Node * k = nullptr;
-        // One in four is a run-in, so that the sequences hold enough of them; none in quirks mode, where its text
-        // would be refused.
-        bool run_in = rng() % 4 == 0 && !quirks;
+        // One in four is a run-in, so that the sequences hold enough of them.
+        bool run_in = rng() % 4 == 0;
         const char * cls = run_in ? "ri" : pick();
         run_ins += run_in;
         ASSERT_EQ(gmark_tree_create_element(live.markup, GMARK_TREE_NS_HTML, nullptr, run_in ? "span" : "div", &k),
@@ -1430,7 +1425,7 @@ TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
         // #e8's, #e10's, or the text inside the inline-block #e11.
         static const char * const holders[] = {"#e8", "#e10", "#e11"};
         // (Its first text child: a run-in may have been inserted before it.)
-        GMARK_Tree_Node * t = gmark_tree_node_first_child(live.el(quirks ? "#e8" : holders[rng() % 3]));
+        GMARK_Tree_Node * t = gmark_tree_node_first_child(live.el(holders[rng() % 3]));
         while (t && gmark_tree_node_kind(t) != GMARK_TREE_KIND_TEXT) {
           t = gmark_tree_node_next_sibling(t);
         }
@@ -1488,6 +1483,9 @@ TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
     hits += glay_context_stats(inc.c).cache_hits;
     measures += glay_context_stats(inc.c).measures;
     measure_hits += glay_context_stats(inc.c).measure_hits;
+    // One segmenter a context, however many paragraphs and layouts held Thai.
+    EXPECT_LE(glay_context_stats(inc.c).sa_dictionaries, 1u) << "sequence " << seq;
+    segmenters += glay_context_stats(inc.c).sa_dictionaries;
   }
   EXPECT_EQ(compared, 720u);
   // The cache answered, so the comparison measured it. Fewer than one hit a layout: a restyle of a block container with
@@ -1498,9 +1496,10 @@ TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
   EXPECT_GT(measures, 0u);
   EXPECT_GT(measure_hits, 0u);
   EXPECT_GE(run_ins, 10u);
+  EXPECT_GE(segmenters, 5u); // Thai text was laid out in enough of the sequences (8 with this seed)
   std::printf("incremental: %zu layouts compared with scratch, %zu answered in part from the cache, %zu refused alike;"
-              " %zu measures, %zu answered from the cache; %zu run-ins inserted\n",
-      compared, hits, refused, measures, measure_hits, run_ins);
+              " %zu measures, %zu answered from the cache; %zu run-ins inserted; %zu contexts segmented Thai\n",
+      compared, hits, refused, measures, measure_hits, run_ins, segmenters);
   for (const auto & kv : why) {
     std::printf("  refused %zu times: %s\n", kv.second, kv.first.c_str());
   }

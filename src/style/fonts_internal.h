@@ -80,4 +80,16 @@ void glay__font_cache_free(GLAY_FontCache * cache);
 GLAY_Result glay__font_cache_find(GLAY_FontCache * cache, const GLAY_FontKey * key, const GLAY_FontEntry ** out,
     GLAY_Error * error);
 
+/**
+ * The x-height (`cap` false) or the cap height (`cap` true) of the first face of `f`, at its variation, in ems (CSS Values
+ * 4, the `ex` and `cap` units): the face's own OS/2 `sxHeight` or `sCapHeight` (version 2 and later, after MVAR), and
+ * where it has none the height of a glyph, as the specification's heuristic measures it: the lowercase "o" (the
+ * uppercase "O"), the top of its bounding box less how far it reaches below the baseline. `*found` false: neither,
+ * because the face does not map that letter, the glyph draws nothing, or its outline cannot be read (which is the
+ * specification's "impossible or impractical"). ::GLAY_ERR_OOM when an outline could not be allocated; the allocator
+ * is the outline's.
+ */
+GLAY_Result glay__font_height(const GLAY_FontEntry * f, bool cap, const GLAY_Allocator * a, bool * found, double * em,
+    GLAY_Error * error);
+
 #endif // GHOTI_IO_GLAY_FONTS_INTERNAL_H

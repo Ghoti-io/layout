@@ -797,21 +797,140 @@ TEST(Refusals, TextNeedsFonts) {
   }
 }
 
-// Quirks mode and limited-quirks mode change line boxes (the Quirks Mode Standard's line height quirks, 3.3e): inline
-// content is refused in both, by name, and the blocks around it still lay out; a page with none is not refused.
-TEST(Refusals, QuirksModeInlineContent) {
-  const char * const want = "inline content in quirks or limited-quirks mode (the line height quirks) (3.3e)";
-  for (GLAY_DocumentMode mode : {GLAY_DOCUMENT_QUIRKS, GLAY_DOCUMENT_LIMITED_QUIRKS}) {
-    bool quirks = mode == GLAY_DOCUMENT_QUIRKS;
-    Page p("<div id=a>X</div><div id=b></div>", std::string(kBase) + "#b{height:1px}", quirks);
-    Context cx(p, false, mode);
-    Laid l = lay(cx);
-    EXPECT_EQ(cx.refused.features, (std::vector<std::string>{want})) << mode;
-    EXPECT_EQ(cx.refused.nodes, (std::vector<const void *>{p.el("#a")})) << mode;
-    EXPECT_EQ(l.at(p.el("#b")).h, px(1)) << mode;
-    Page none("<div id=a> </div><div id=b></div>", std::string(kBase) + "#b{height:1px}", quirks);
-    Context cn(none, true, mode);
-    lay(cn);
+// The Quirks Mode Standard's line height quirks (design.md §12, "The line height quirks"), which quirks mode and
+// limited-quirks mode both have, as both pinned browsers do: a block container's line-height counts on a line only
+// through its own text there (the blocks ignore line-height quirk), and an inline box with no text and no inline-axis
+// margin, border or padding adds nothing to its line's height (the line height calculation quirk). Each value is the
+// two browsers' (both agree on every one here); no-quirks mode is the control, each value differing from it.
+struct QuirkCase {
+  const char * body;
+  double quirks_h, standard_h; // #a's height in px under the quirks, and in no-quirks mode
+};
+
+// The page laid out in `mode` (a quirks-mode page has no doctype): `#a`'s border box and `#s`'s (one line), and what was
+// refused.
+struct QuirkOut {
+  Rect a{}, s{};
+  Refused refused;
+};
+
+QuirkOut quirk_lay(const std::string & body, GLAY_DocumentMode mode) {
+  QuirkOut out;
+  Page p(body, std::string(kBase) + "#a{line-height:50px}.ib{display:inline-block;width:20px;height:10px}",
+      mode == GLAY_DOCUMENT_QUIRKS);
+  Context cx(p, false, mode);
+  Laid l = lay(cx);
+  out.a = l.at(p.el("#a"));
+  if (std::string(body).find("id=s") != std::string::npos) {
+    out.s = l.at(p.el("#s"));
+  }
+  out.refused = cx.refused;
+  return out;
+}
+
+const GLAY_DocumentMode kQuirkModes[] = {GLAY_DOCUMENT_QUIRKS, GLAY_DOCUMENT_LIMITED_QUIRKS};
+
+void quirk_cases(const QuirkCase * cases, size_t n) {
+  for (GLAY_DocumentMode mode : {GLAY_DOCUMENT_QUIRKS, GLAY_DOCUMENT_LIMITED_QUIRKS, GLAY_DOCUMENT_NO_QUIRKS}) {
+    for (size_t i = 0; i < n; i++) {
+      QuirkOut o = quirk_lay(cases[i].body, mode);
+      EXPECT_TRUE(o.refused.features.empty()) << cases[i].body << " mode " << mode << ": " << o.refused.features[0];
+      EXPECT_EQ(o.a.h, px(mode == GLAY_DOCUMENT_NO_QUIRKS ? cases[i].standard_h : cases[i].quirks_h))
+          << cases[i].body << " mode " << mode;
+    }
+  }
+}
+
+TEST(Quirks, TheBlocksIgnoreLineHeightQuirk) {
+  static const QuirkCase cases[] = {
+      {"<div id=a>X</div>", 50, 50},                                              // its own text: its line-height counts
+      {"<div id=a><span style='line-height:20px'>X</span></div>", 20, 50},         // text only in an inline box
+      {"<div id=a><span class=ib></span></div>", 10, 50},                          // an atomic inline only
+      {"<div id=a style='width:40px'>XX <span style='line-height:20px'>XX</span></div>", 70, 100}, // line by line
+      {"<div id=a>\n<span style='line-height:20px'>X</span></div>", 20, 50},       // white space removed before the line
+      {"<div id=a style='width:30px'>X <span style='line-height:20px'>X</span></div>", 70, 100}, // a space after its text
+      {"<div id=a><b>X</b> X <b>X</b>\n</div>", 50, 50},                          // white space after text like its own
+  };
+  quirk_cases(cases, sizeof cases / sizeof cases[0]);
+}
+
+TEST(Quirks, TheLineHeightCalculationQuirk) {
+  static const QuirkCase cases[] = {
+      // An empty inline box with no inline-axis edges: its line-height does not count.
+      {"<div id=a style='line-height:20px'>X<span id=s style='line-height:80px'></span></div>", 20, 80},
+      // With padding at either inline side it does.
+      {"<div id=a style='line-height:20px'>X<span style='line-height:80px;padding-left:5px'></span></div>", 80, 80},
+      {"<div id=a style='line-height:20px'>X<span style='line-height:80px;padding-right:5px'></span></div>", 80, 80},
+  };
+  quirk_cases(cases, sizeof cases / sizeof cases[0]);
+  for (GLAY_DocumentMode mode : kQuirkModes) {
+    // The box itself keeps its content area (CSS 2 §10.6.1) about the baseline: only its share of the line's height
+    // goes (the pinned Chromium; Firefox gives it no height, design.md §12).
+    QuirkOut o = quirk_lay("<div id=a style='line-height:20px'>X<span id=s style='line-height:80px'></span></div>", mode);
+    EXPECT_EQ(o.s, R(20, 0, 0, 20)) << mode;
+    // One holding only an atomic inline: the atomic inline alone (no-quirks mode refuses it: the box's own strut).
+    o = quirk_lay("<div id=a><span id=s style='line-height:20px'><span class=ib></span></span></div>", mode);
+    EXPECT_TRUE(o.refused.features.empty()) << mode;
+    EXPECT_EQ(o.a.h, px(10)) << mode;
+    EXPECT_EQ(o.s, R(0, -6, 20, 20)) << mode;
+    // Text only in an inner box: the outer box's line-height is not asked for.
+    o = quirk_lay("<div id=a style='line-height:20px'><span id=s style='line-height:80px'><span style='line-height:20px'>X"
+                  "</span></span></div>",
+        mode);
+    EXPECT_TRUE(o.refused.features.empty()) << mode;
+    EXPECT_EQ(o.a.h, px(20)) << mode;
+    EXPECT_EQ(o.s, R(0, 0, 20, 20)) << mode;
+  }
+}
+
+// What layout-inline cannot make under the quirks is refused by name, for its step 1b (design.md §12): an inline box
+// with inline-axis edges makes a line box contribution of its own on every line it is on, which layout-inline makes
+// only from text in it; collapsible white space removed at a line's end is counted in its style, harmless only after
+// text making the same contribution; and an empty inline box set aside is an object at its baseline, harmless only
+// where nothing is moved off the baseline.
+TEST(Quirks, WhatLayoutInlineCannotMakeIsRefused) {
+  const std::string nested = "<div id=a style='line-height:20px'><span id=s style='line-height:80px;padding-left:2px'>"
+                             "<span style='line-height:20px'>X</span></span></div>";
+  const std::string atomic = "<div id=a><span id=s style='padding-left:2px;line-height:20px'><span class=ib></span></span></div>";
+  const char * const space = "white space after an atomic inline or other text, in quirks or limited-quirks mode (its line height) (1b)";
+  const char * const empty = "an empty inline box the line height calculation quirk sets aside, beside content off the baseline (1b)";
+  static const struct {
+    const char * body;
+    const char * feature;
+  } refused[] = {
+      {"<div id=a><span class=ib></span> </div>", space},                           // `<img> ` in a cell
+      {"<div id=a><span class=ib></span> <span class=ib></span></div>", space},
+      {"<div id=a><span class=ib></span><span style='line-height:20px'> </span><span class=ib></span></div>", space},
+      {"<div id=a>\n<span style='line-height:20px'>X</span>\n</div>", space},        // after text of another line height
+      {"<div id=a><span class=ib></span><span id=s style='vertical-align:30px'></span></div>", empty},
+      {"<div id=a><span class=ib></span><span style='vertical-align:30px'>X<span id=s></span></span></div>", empty},
+      {"<div id=a><span class=ib style='vertical-align:30px'></span><span id=s></span></div>", empty},
+      {"<div id=a><span style='line-height:0'>X</span><span id=s></span></div>", empty}, // text short of the baseline
+  };
+  for (GLAY_DocumentMode mode : kQuirkModes) {
+    EXPECT_EQ(quirk_lay(nested, mode).refused.features,
+        (std::vector<std::string>{"an inline box in another of a different font, line-height or vertical-align (1b)"}))
+        << mode;
+    EXPECT_EQ(quirk_lay(atomic, mode).refused.features,
+        (std::vector<std::string>{
+            "an atomic inline in an inline box with margin, border or padding in quirks or limited-quirks mode (1b)"}))
+        << mode;
+    for (const auto & c : refused) {
+      QuirkOut o = quirk_lay(c.body, mode);
+      EXPECT_EQ(o.refused.features, (std::vector<std::string>{c.feature})) << c.body << " " << mode;
+    }
+  }
+  // No-quirks mode: the box's own strut is the 1b gap, as before, and the rest is laid out.
+  EXPECT_EQ(quirk_lay("<div id=a style='line-height:20px'><span id=s style='line-height:80px'><span style='line-height:20px'>"
+                      "X</span></span></div>",
+                GLAY_DOCUMENT_NO_QUIRKS)
+                .refused.features,
+      (std::vector<std::string>{"an inline box in another of a different font, line-height or vertical-align (1b)"}));
+  EXPECT_EQ(quirk_lay(atomic, GLAY_DOCUMENT_NO_QUIRKS).refused.features,
+      (std::vector<std::string>{
+          "an atomic inline in an inline box of a different font or line-height from its block container's (1b)"}));
+  for (const auto & c : refused) {
+    EXPECT_TRUE(quirk_lay(c.body, GLAY_DOCUMENT_NO_QUIRKS).refused.features.empty()) << c.body;
   }
 }
 

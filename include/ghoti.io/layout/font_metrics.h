@@ -33,8 +33,12 @@
  * It answers, in the faces the table matches for the query's font (its family list, weight, width and slant):
  *
  * - `ex`: the `OS/2` table's `sxHeight` of the first face (the first available font), moved to the face's
- *   variation by `MVAR`'s `xhgt`. A face with no `OS/2`, one before version 2, or an `sxHeight` of zero declines.
- * - `cap`: `sCapHeight`, by `cpht`, likewise. Where it declines markup asks for the ascent, which is answered
+ *   variation by `MVAR`'s `xhgt`. A face with no `OS/2`, one before version 2, or an `sxHeight` of zero is measured
+ *   instead, by the heuristic CSS Values 4 gives: the top of the bounding box of its lowercase "o", less how far that
+ *   glyph extends below the baseline, at the face's variation. A face that maps no "o", or whose "o" has an empty
+ *   outline or one font cannot read, declines.
+ * - `cap`: `sCapHeight`, by `cpht`, likewise, measured from the uppercase "O" where there is no field. Where it
+ *   declines markup asks for the ascent, which is answered
  *   from the first face's line metrics (the font's own choice of table, as inline layout reads them): the
  *   specification's own value ("the font's ascent must be used"), recorded as a fallback and not as an assumption.
  * - `ch` and `ic`: the advance of U+0030 and of U+6C34 in the first face whose `cmap` maps it, at that face's

@@ -36,6 +36,8 @@
 #include <ghoti.io/font/metrics.h>
 
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <map>
 #include <set>
 #include <string>
@@ -258,6 +260,174 @@ TEST(FontMetrics, XHeightAndCapHeightAreEachTheirOwn) {
   Page p("<div id=x></div><div id=c></div>", "div{font:100px Ahem} #x{width:1ex} #c{width:1cap}", false, false, v2_fonts());
   EXPECT_EQ(computed(p, "#x", "width"), 52.0);
   EXPECT_EQ(computed(p, "#c", "width"), 72.0);
+  EXPECT_EQ(assumed(p, "#x") | assumed(p, "#c") | fell_back(p, "#c"), 0u);
+}
+
+// ---- the heights measured from the glyphs ----
+
+namespace {
+
+uint16_t be16(const std::string & d, size_t at) {
+  return static_cast<uint16_t>((static_cast<uint8_t>(d[at]) << 8) | static_cast<uint8_t>(d[at + 1]));
+}
+
+uint32_t be32(const std::string & d, size_t at) {
+  return (static_cast<uint32_t>(be16(d, at)) << 16) | be16(d, at + 2);
+}
+
+void put16(std::string & d, size_t at, uint16_t v) {
+  d[at] = static_cast<char>(v >> 8);
+  d[at + 1] = static_cast<char>(v & 0xFF);
+}
+
+void put32(std::string & d, size_t at, uint32_t v) {
+  put16(d, at, static_cast<uint16_t>(v >> 16));
+  put16(d, at + 2, static_cast<uint16_t>(v & 0xFFFF));
+}
+
+// A font file's bytes, and the offset of a table in it (its directory record's offset in `record`).
+std::string slurp(const char * path) {
+  std::string out;
+  if (FILE * f = std::fopen(path, "rb")) {
+    char buf[4096];
+    size_t n;
+    while ((n = std::fread(buf, 1, sizeof buf, f)) > 0) {
+      out.append(buf, n);
+    }
+    std::fclose(f);
+  }
+  return out;
+}
+
+size_t table(const std::string & d, const char * tag, size_t * record = nullptr) {
+  for (size_t i = 0, n = be16(d, 4); i < n; i++) {
+    size_t r = 12 + 16 * i;
+    if (d.compare(r, 4, tag) == 0) {
+      if (record) {
+        *record = r;
+      }
+      return be32(d, r + 8);
+    }
+  }
+  ADD_FAILURE() << "no " << tag << " table";
+  return 0;
+}
+
+// Recompute a table's checksum after an edit (OpenType's sum of big-endian 32-bit words, zero-padded).
+void resum(std::string & d, const char * tag) {
+  size_t r = 0;
+  size_t off = table(d, tag, &r);
+  size_t len = be32(d, r + 12);
+  uint32_t sum = 0;
+  for (size_t i = 0; i < len; i += 4) {
+    uint32_t w = 0;
+    for (size_t k = 0; k < 4; k++) {
+      w = (w << 8) | (i + k < len ? static_cast<uint8_t>(d[off + i + k]) : 0u);
+    }
+    sum += w;
+  }
+  put32(d, r + 4, sum);
+}
+
+// A face loaded from bytes this test edited.
+struct Edited {
+  std::string bytes;
+  GFNT_Blob * blob = nullptr;
+  GFNT_Face * face = nullptr;
+  GLAY_Fonts fonts{};
+  explicit Edited(std::string b) : bytes(std::move(b)) {
+    if (gfnt_blob_create_memory(bytes.data(), bytes.size(), GFNT_BLOB_BORROWED, nullptr, nullptr, &blob, nullptr) != GFNT_OK ||
+        gfnt_face_load(blob, 0, nullptr, nullptr, &face, nullptr) != GFNT_OK) {
+      ADD_FAILURE() << "the edited font does not load";
+      face = nullptr;
+    }
+    fonts = one_face(face);
+  }
+  ~Edited() {
+    gfnt_face_free(face);
+    gfnt_blob_destroy(blob);
+  }
+  Edited(const Edited &) = delete;
+  Edited & operator=(const Edited &) = delete;
+};
+
+// os2-v1.ttf's cmap (format 4, both subtables share it) has three segments: U+0020 (glyph 1), U+0041-U+0042 (glyphs 2,
+// 3) and the 0xFFFF terminator. Its glyphs, in a 1000-unit em: 2 and 3 run from 0 to 720, the unmapped 4 from 0 to 560,
+// none below the baseline. `upper` and `lower` are given glyphs 2 and 4: one code each in the first two segments.
+std::string v1_mapping(uint16_t upper, uint16_t lower) {
+  std::string d = slurp("tests/data/fonts/os2-v1.ttf");
+  size_t cmap = table(d, "cmap");
+  size_t sub = cmap + be32(d, cmap + 4 + 4); // the first encoding record's subtable
+  EXPECT_EQ(be16(d, sub), 4);
+  EXPECT_EQ(be16(d, sub + 6), 6); // three segments
+  size_t ends = sub + 14, starts = ends + 6 + 2, deltas = starts + 6;
+  EXPECT_EQ(be16(d, ends + 2), 0x42);
+  const uint16_t code[2] = {upper < lower ? upper : lower, upper < lower ? lower : upper};
+  for (size_t i = 0; i < 2; i++) {
+    uint16_t glyph = code[i] == upper ? 2 : 4;
+    put16(d, ends + 2 * i, code[i]);
+    put16(d, starts + 2 * i, code[i]);
+    put16(d, deltas + 2 * i, static_cast<uint16_t>(glyph - code[i]));
+  }
+  resum(d, "cmap");
+  return d;
+}
+
+std::string ahem_path() {
+  const char * p = std::getenv("GLAY_AHEM");
+  return p && *p ? p : "third_party/fonts/Ahem.ttf";
+}
+
+} // namespace
+
+// Without sxHeight and sCapHeight, `ex` and `cap` are measured from the glyphs, by CSS Values 4's heuristic: the top of
+// "o"'s bounding box (of "O"'s for `cap`) less how far it extends below the baseline. os2-v1 with "O" mapped to a glyph
+// 720 units tall and "o" to one 560 tall: 0.56em and 0.72em, neither assumed nor fallen back on. The two codes are
+// distinct glyphs so that reading one for the other is seen.
+TEST(FontMetrics, WithoutTheFieldsTheHeightsAreTheGlyphs) {
+  Edited f(v1_mapping('O', 'o'));
+  uint32_t g = 0;
+  ASSERT_EQ(gfnt_face_glyph_for_codepoint(f.face, 'O', &g, nullptr), GFNT_OK);
+  EXPECT_EQ(g, 2u);
+  ASSERT_EQ(gfnt_face_glyph_for_codepoint(f.face, 'o', &g, nullptr), GFNT_OK);
+  EXPECT_EQ(g, 4u);
+  Page p("<div id=x></div><div id=c></div>", "div{font:100px Ahem} #x{width:1ex} #c{width:1cap}", false, false, &f.fonts);
+  EXPECT_DOUBLE_EQ(computed(p, "#x", "width"), 56.0);
+  EXPECT_EQ(computed(p, "#c", "width"), 72.0);
+  EXPECT_EQ(assumed(p, "#x") | assumed(p, "#c") | fell_back(p, "#c"), 0u);
+  Context cx(p, true, GLAY_DOCUMENT_NO_QUIRKS, &f.fonts);
+  auto boxes = lay(cx);
+  EXPECT_EQ(boxes[p.el("#x")].w, px(56));
+  EXPECT_EQ(boxes[p.el("#c")].w, px(72));
+}
+
+// A face that maps "o" and no "O" measures `ex` and falls back to the ascent for `cap` (0.8em), as one with neither
+// field nor glyph does (AFaceWithoutSxHeight): "o" alone maps here to glyph 4, and "O" not at all.
+TEST(FontMetrics, OnlyTheGlyphAFaceMapsIsMeasured) {
+  Edited f(v1_mapping('P', 'o'));
+  Page p("<div id=x></div><div id=c></div>", "div{font:100px Ahem} #x{width:1ex} #c{width:1cap}", false, false, &f.fonts);
+  EXPECT_DOUBLE_EQ(computed(p, "#x", "width"), 56.0);
+  EXPECT_EQ(assumed(p, "#x"), 0u);
+  EXPECT_EQ(computed(p, "#c", "width"), 80.0);
+  EXPECT_EQ(fell_back(p, "#c"), CAP);
+}
+
+// The overshoot: Ahem with its sxHeight and sCapHeight set to zero ("not set"). Its "o" and "O" are the 1em square,
+// from 0.2em below the baseline to 0.8em above it, so each height is 0.8em - 0.2em = 0.6em, not the top's 0.8em.
+TEST(FontMetrics, TheDepthBelowTheBaselineIsSubtracted) {
+  std::string d = slurp(ahem_path().c_str());
+  ASSERT_EQ(d.size(), 21768u);
+  size_t os2 = table(d, "OS/2");
+  ASSERT_GE(be16(d, os2), 2);
+  ASSERT_EQ(be16(d, os2 + 86), 800); // sxHeight
+  ASSERT_EQ(be16(d, os2 + 88), 800); // sCapHeight
+  put16(d, os2 + 86, 0);
+  put16(d, os2 + 88, 0);
+  resum(d, "OS/2");
+  Edited f(std::move(d));
+  Page p("<div id=x></div><div id=c></div>", "div{font:100px Ahem} #x{width:1ex} #c{width:1cap}", false, false, &f.fonts);
+  EXPECT_EQ(computed(p, "#x", "width"), 60.0);
+  EXPECT_EQ(computed(p, "#c", "width"), 60.0);
   EXPECT_EQ(assumed(p, "#x") | assumed(p, "#c") | fell_back(p, "#c"), 0u);
 }
 

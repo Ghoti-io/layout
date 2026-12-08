@@ -366,6 +366,12 @@ GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Contex
     a->free_fn(a->ctx, c);
     return r;
   }
+  /* The Quirks Mode Standard's line height quirks: in quirks and limited-quirks mode alike, as both name them. */
+  c->inl.line_quirks = c->mode != GLAY_DOCUMENT_NO_QUIRKS;
+  if (options->size >= offsetof(GLAY_ContextOptions, sa_break_user) + sizeof(options->sa_break_user)) {
+    c->inl.sa_given = options->sa_break_at;
+    c->inl.sa_given_user = options->sa_break_user;
+  }
   if ((r = glay__counters_create(a, &c->counters, error)) != GLAY_OK) {
     glay__inline_env_free(&c->inl);
     glay_refusal_check_destroy(c->check);
@@ -469,6 +475,7 @@ GLAY_ContextStats glay_context_stats(const GLAY_Context * c) {
     s.cache_hits = c->retired.hits;
     s.measures = c->retired.measures;
     s.measure_hits = c->retired.measure_hits;
+    s.sa_dictionaries = c->inl.sa_made;
     if (c->boxes) {
       const GLAY_BoxCounts * n = glay__box_tree_counts(c->boxes);
       s.layouts += n->layouts;
@@ -587,11 +594,6 @@ static GLAY_Result container_check(GLAY_Context * c, GLAY_Node node, GLAY_Pseudo
   ir.node = node;
   ir.pseudo = pseudo;
   *settable = false;
-  if (c->mode != GLAY_DOCUMENT_NO_QUIRKS) {
-    /* The Quirks Mode Standard §3.3 and §3.4 (the line height calculation quirk and the blocks ignore line-height
-       quirk) change the line boxes of quirks and limited-quirks mode. */
-    return refuse(c, node, pseudo, "inline content in quirks or limited-quirks mode (the line height quirks)", "3.3e", error);
-  }
   if ((r = glay__inline_check_container(&c->inl, style, flow, inline_refuse, &ir, settable, error)) != GLAY_OK || !*settable) {
     return r;
   }
@@ -2355,6 +2357,123 @@ static GLAY_Result edge_check(GLAY_Context * c, const GLAY_Box * b, GLAY_Error *
       "an inline box with margin, border or padding at text that is all collapsible white space", "1b", error);
 }
 
+/* The nearest element a box stands for: its own, or its parent's (a text run's, an anonymous box's). */
+static const GLAY_Box * element_box(const GLAY_Box * b) {
+  while (b && !glay_box_node(b)) {
+    b = glay_box_parent(b);
+  }
+  return b;
+}
+
+/* What layout-inline cannot make under the line height quirks (design.md §12, "The line height quirks"), found once an
+   inline formatting context's content is known; `owner` is its block container. layout-inline counts every run on a line
+   towards the line's height and has no object that takes no part in it, where the quirks count a box only through text
+   of its own that stays on the line:
+
+   - collapsible white space removed at the end of a line is counted in the style it is set in. Harmless where what comes
+     before it is text making the same contribution, which is on the same line (no line breaks before a space, UAX #14
+     LB7); otherwise refused (after an atomic inline, or text of another font, size or line height: `<img> ` in a cell).
+     White space at the start of the content is removed before the first line and counted nowhere.
+   - an empty inline box the line height calculation quirk sets aside is a point at its baseline, which every line of
+     content set on the baseline reaches already; in a context with content moved off the baseline (a `vertical-align`
+     other than `baseline`), or text whose line height is too small to reach its own baseline, it would not be, and is
+     refused.
+
+   Each is refused by name for layout-inline's step 1b, once per inline formatting context; the reporting form lays it
+   out as layout-inline does. */
+static GLAY_Result quirk_check(GLAY_Context * c, const GLAY_Box * owner, GLAY_Error * error) {
+  const GMARK_CSS_Computed_Style * prev = NULL; /* the style of the last text, which ended in other than white space */
+  bool prev_text = false;                      /* nothing but text since the start, and some of it */
+  bool started = false;                        /* any content yet */
+  bool moved = false;
+  const GLAY_Box * empty = NULL, * removed = NULL;
+  GLAY_Result r;
+  if (!c->inl.line_quirks || !glay__inline_owner(&c->inl, owner)) {
+    return GLAY_OK;
+  }
+  for (const GLAY_Box * b = glay_box_first_child(owner); b;) {
+    const GMARK_CSS_Computed_Style * s = (const GMARK_CSS_Computed_Style *)glay_box_style(b);
+    bool atomic = glay_box_mode(b) == &c->inl.atomic_mode;
+    if (glay__inline_outside_marker(&c->inl, b) || (!atomic && !glay__inline_level(&c->inl, b))) {
+      b = next_over(b, owner); /* not this context's content */
+      continue;
+    }
+    if (atomic || glay_box_mode(b) == &c->inl.inline_mode) {
+      moved = moved || glay__inline_shifted(&c->inl, s);
+    }
+    if (atomic) {
+      started = true;
+      prev_text = false;
+      prev = NULL;
+      b = next_over(b, owner);
+      continue;
+    }
+    {
+      size_t n = 0;
+      const char * t = (glay__inline_text(&c->inl, b) || glay_box_pseudo(b) != GLAY_PSEUDO_NONE) ? glay_box_text(b, &n) : NULL;
+      if (glay_box_mode(b) == &c->inl.inline_mode && !glay_box_first_child(b) && !(t && n)) {
+        GMARK_CSS_Flow flow = gmark_css_computed_flow(s);
+        if (!empty && !glay__inline_has_edges(&c->inl, s, &flow)) {
+          empty = b; /* set aside: it takes no part, and the text around it stays on its line */
+        }
+        started = true; /* white space after it is not taken to be removed before the first line */
+      }
+      for (size_t i = 0; t && i < n && !removed; i++) {
+        bool ws = glay__inline_collapsible(&c->inl, s, t + i, 1);
+        if (t[i] == '\n' && !ws && glay__inline_collapsible(&c->inl, s, " ", 1)) {
+          prev = NULL; /* a preserved segment break: the collapsible spaces after it are removed with it */
+          prev_text = false;
+          started = false;
+          continue;
+        }
+        if (!ws) {
+          if (prev != s && !moved) {
+            bool spans = true;
+            if ((r = glay__inline_spans_baseline(&c->inl, s, &spans, error)) != GLAY_OK) {
+              return r;
+            }
+            moved = !spans; /* text whose line height is too small to reach its own baseline */
+          }
+          prev = s;
+          prev_text = true;
+          started = true;
+          continue;
+        }
+        if (!started) {
+          continue; /* removed before the line it would start */
+        }
+        if (i > 0 && !glay__inline_collapsible(&c->inl, s, t + i - 1, 1)) {
+          continue; /* after its own text: the same contribution */
+        }
+        if (prev_text && prev) {
+          bool differ = false;
+          if ((r = glay__inline_contribution_differs(&c->inl, prev, s, &differ, error)) != GLAY_OK) {
+            return r;
+          }
+          if (!differ) {
+            continue;
+          }
+        }
+        removed = b;
+      }
+    }
+    b = next_in(b, owner);
+  }
+  if (removed) {
+    const GLAY_Box * e = element_box(removed);
+    if ((r = refuse(c, e ? glay_box_node(e) : NULL, e ? glay_box_pseudo(e) : GLAY_PSEUDO_NONE,
+             "white space after an atomic inline or other text, in quirks or limited-quirks mode (its line height)", "1b",
+             error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  if (empty && moved) {
+    return refuse(c, glay_box_node(empty), glay_box_pseudo(empty),
+        "an empty inline box the line height calculation quirk sets aside, beside content off the baseline", "1b", error);
+  }
+  return GLAY_OK;
+}
+
 /* Whether `style`, of a box on a first line whose ::first-line sets the properties `ids` (`count` of them) over its
    element, sets one itself where it is: then its value is not the one it would inherit from the ::first-line (CSS
    Pseudo 4, 2.4), which the layout's overlay gives it. With the font size among them, a length it sets relative to the
@@ -2541,7 +2660,8 @@ static GLAY_Result build(GLAY_Context * c, GLAY_Error * error) {
   }
   /* Once every text is known: the inline boxes whose edges layout-inline would lose. */
   for (const GLAY_Box * b = root_box; b; b = next_in(b, icb)) {
-    if ((r = edge_check(c, b, error)) != GLAY_OK || (r = first_line_check(c, b, error)) != GLAY_OK) {
+    if ((r = edge_check(c, b, error)) != GLAY_OK || (r = quirk_check(c, b, error)) != GLAY_OK ||
+        (r = first_line_check(c, b, error)) != GLAY_OK) {
       return r;
     }
   }

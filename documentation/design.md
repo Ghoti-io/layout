@@ -384,7 +384,7 @@ by hand, in the same way.
 | Ruby | 1b | layout-inline's |
 | Vertical rhythm, line grids, text inside a shape, round displays | 7 | no pinned browser lays these out: built from the spec text with written cases |
 | The HTML Standard's rendering rules that have no computed value, which markup's opt-in presentational hints report rather than map: aligning descendants for an `align` attribute and an image's `align=middle` on the parent baseline (3, through `gmark_css_html_alignment()`); which box an image makes from its loading state, the widgets' rendering and intrinsic sizes (`field-sizing`, a `textarea`'s `cols` and `rows`), a `marquee`'s natural height (3); `clear` on an inline `br` (7); `col`, `colgroup`, `colspan` and `rowspan` (7); frameset grids (7) | 3, 7 | markup's legacy value parsers read the attributes |
-| The Quirks Mode Standard: quirks mode's block quirks (3.2), the line height calculation quirk of quirks and limited-quirks mode (3.3), the table quirks (7) | 3, 7 | the document mode is a layout context option; the block quirks are applied (§12), and the line and table quirks act on content refused until their steps build it |
+| The Quirks Mode Standard: quirks mode's block quirks (3.2), the line height calculation and blocks-ignore-line-height quirks (3.3e), the table quirks (7) | 3, 7 | the document mode is a layout context option; the block quirks and the line height quirks are applied (§12), and the table quirks act on content refused until their step builds it |
 | MathML Core layout | 8 | its own mode |
 | Layouts defined by a script worklet (CSS Layout API) | 9 | a mode through the mode table, once a script engine runs worklets; until then refused by name |
 
@@ -620,7 +620,7 @@ it lands. A refusal names the step that builds it:
 | 3.3b | atomic inlines (`inline-block`, `inline flow-root`, an inline of another writing mode) and the baseline model: `vertical-align: top` and `bottom`, `baseline-source`, `dominant-baseline` (built, below); `vertical-align: center` and the baselines other than the alphabetic one are layout-inline's to give (1b) |
 | 3.3c | markers placed inside and outside, `marker-side`, `font-variant-numeric`, inline list items, `run-in` (built, below); `list-item` on `::before` and `::after` waits on markup for the nested marker's style, `quotes: auto` on locale data (both 3.9), and `leader()` on layout-inline (1b) |
 | 3.3d | `::first-line`, `::first-letter`, `initial-letter`, `text-box-trim`, decoration propagation (built, below); what layout-inline does not give is refused for it (1b), and the rest by name with its step |
-| 3.3e | the line height quirks of quirks and limited-quirks mode, the scripts that break by dictionary |
+| 3.3e | the line height quirks of quirks and limited-quirks mode, the scripts that break by dictionary, the x-height and cap height measured from glyphs (built, below); what layout-inline does not give is refused for it (1b) |
 | 3.4 | replaced elements |
 | 3.5 | intrinsic sizing: the measure operation and the intrinsic size keywords (built, below) |
 | 3.6 | overflow and containment |
@@ -855,7 +855,8 @@ size is multi-column (7.3.1), which step 7 builds with multi-column layout.
 
 **Quirks mode's block quirks** (the Quirks Mode Standard §3.5 to §3.7) are
 applied when the context's document mode is quirks. Limited-quirks mode has no
-block quirk; its line quirks are inline layout's (3.3). Finding the html and
+block quirk; the line height quirks are inline layout's, in both modes (below).
+Finding the html and
 body elements needs the tree's `html_name`, so a quirks-mode context over a
 tree without it is refused when it is made.
 
@@ -973,9 +974,14 @@ be used"), recorded as a fallback, not as an assumption. An advance in the
 vertical axis is declined (`ch` set upright; `ic` in any vertical writing
 mode, since the query cannot tell `mixed` from `sideways`): font has no reader
 for `vmtx`. A query whose font matches no face, or that names no family,
-declines. The section also lets a user agent measure a glyph for the x-height
-or the cap height; nothing here measures one, so a face without the fields
-declines. Each decline is recorded against the query's element (a root unit's
+declines. Where the first face has no `sxHeight` (or `sCapHeight`), the height
+is measured from a glyph, by the heuristic the section gives: the top of the
+bounding box of the face's lowercase "o" (its uppercase "O" for `cap`), less
+how far the glyph extends below the baseline, at the face's variation. A face
+that maps neither glyph, or whose glyph has an empty outline or one font cannot
+read, declines `ex`, and `cap` falls back to the ascent as above; memory
+running out while reading the outline is a failure, recorded as the table's
+are. Each decline is recorded against the query's element (a root unit's
 against no element). Given that record (`font_metrics` in the options), the
 context refuses a style whose element has a declined unit, `ex units without
 the font's metric` (step `-`, the caller's fonts deciding it), once for the
@@ -1030,6 +1036,74 @@ the box's own line height, or `sub` and `super`, which are a fifth and a third
 of the parent's font size (CSS Inline 3, 4.2: layout does not read a font's
 subscript and superscript metrics), given to layout-inline as lengths. An
 inline box inside a shifted one sits on its baseline.
+
+**The line height quirks** (step 3.3e; the Quirks Mode Standard §3.3 and
+§3.4, which this library does not pin, read against both pinned browsers). The
+text applies the line height calculation quirk in quirks mode and the blocks
+ignore line-height quirk in quirks and limited-quirks mode. Chromium and Firefox
+both apply both quirks in both modes, measured with the same cases in each
+(`line-quirks-*` and `line-quirks-limited-*` in the corpus), so both modes
+apply both here:
+
+- **Blocks ignore line-height.** A line box has no strut: its height comes
+  only from what is on it. A line that holds only an atomic inline is the
+  atomic inline's height; text directly in the block container still has the
+  container's line height, because it is the container's text. layout-inline's
+  `strut` option is turned off for the paragraph.
+- **The line height calculation.** An inline box with no inline-axis margin,
+  border or padding and no content of its own on a line contributes nothing to
+  that line's height. An empty one is given to layout-inline as a zero-size
+  object in a text style of size 0 and `line-height` 0, which puts its point on
+  the baseline. Its fragment is its content area as §10.6.1 gives it, from the
+  baseline (Chromium's; Firefox gives it no height). One that holds only other
+  inline boxes or an atomic inline is not given its own line height, so it
+  does not need the strut layout-inline lacks (above), and the nested box or
+  the atomic inline alone decides the line.
+
+What layout-inline cannot express of the quirks is refused (1b), in either
+mode:
+
+- Collapsible white space that is removed at a line's start or end, or that
+  follows an atomic inline or text of another line height: browsers count only
+  characters that stay on the line, and layout-inline counts a hanging or
+  removed space's line height too. Refused as `white space after an atomic
+  inline or other text, in quirks or limited-quirks mode (its line height)`.
+  It waits on a paragraph option in layout-inline under which the strut and
+  each span contribute to a line's height only through characters on that line
+  that are not collapsible white space removed at its start or end.
+- An empty inline box the quirk sets aside on a line whose other content is
+  off the baseline (a shifted box or atomic inline, or text whose line height
+  does not reach the baseline): the zero object still holds the line's
+  baseline at its own position, where browsers have nothing there. Refused as
+  `an empty inline box the line height calculation quirk sets aside, beside
+  content off the baseline`. It waits on a flag on `GLAYINLINE_InlineObject`
+  under which an object takes no part in its line box's height.
+- An atomic inline inside an inline box with margin, border or padding: the
+  box contributes in quirks mode, and layout-inline has no strut for it on a
+  line where it has no text (`an atomic inline in an inline box with margin,
+  border or padding in quirks or limited-quirks mode`). An inline box with
+  edges inside another of a different line height is refused as in no-quirks
+  mode, and for the same reason.
+
+The probes the two browsers disagree on are not in the corpus: an empty inline
+box with only block-axis padding or margin (Chromium sets it aside, Firefox
+counts it), and an empty inline box beside a shifted one (Chromium 10px, Firefox
+30px).
+
+**Dictionary line breaking** (step 3.3e; UAX #14, class `SA`). Thai, Lao, Khmer
+and Myanmar have no spaces between words; a line may break only between words,
+which takes a dictionary. The context makes one word-list segmenter
+(unicode's `guni_sa_dictionary`) the first time a paragraph holds a character
+of class `SA`, passes its provider to every paragraph after, and frees it with
+the context. It is not shared between threads, and neither is the context. A
+context's statistics count the segmenters it made
+(`GLAY_ContextStats::sa_dictionaries`). The caller can give its own callback
+instead (`GLAY_ContextOptions::sa_break_at` and `sa_break_user`), asked about
+each position inside each run of such characters, and then no segmenter is
+made. The segmenter allocates through the context's allocator, and unicode
+answers "no break" when memory runs out inside it, so the context watches its
+allocations: a paragraph during which one failed fails the layout with
+`GLAY_ERR_OOM`, never laying out a paragraph without its breaks.
 
 **Line boxes and fragments.** The paragraph is laid out once per layout of the
 container, with `glayinline_paragraph_layout_boxes()` under the layout budget.
@@ -1349,8 +1423,7 @@ box.
   (`overflow-x: hidden`). On an atomic inline `hidden` and `clip` are taken,
   since without a scrollbar neither changes its layout but for its baseline.
   `overflow` does not apply to an inline box and is not read there.
-- Quirks mode and limited-quirks mode's line height quirks (3.3e): inline
-  content in either mode.
+- What layout-inline cannot express of the line height quirks (1b, above).
 - An inside marker whose white space is not its list item's (1b, above).
 - `leader()` in `content` (1b): it is a string repeated to fill the room left
   on its line between the content before and after it, at least one whole

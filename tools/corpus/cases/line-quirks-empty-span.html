@@ -1,0 +1,14 @@
+<html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<title>line-quirks-empty-span</title>
+<meta name="spec" content="quirks §3.3">
+<meta name="assert" content="An empty inline box with no margin, border or padding does not count toward the line's height: the 80px line height of the empty span is set aside. (No doctype: the document is in quirks mode.)">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { line-height: 50px; }
+.ib { display: inline-block; width: 20px; height: 10px; }
+</style>
+<body><div id="a" style="line-height: 20px">X<span id="s" style="line-height: 80px"></span></div><div id="z">X</div></body>
+</html>

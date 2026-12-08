@@ -34,6 +34,7 @@
 #include <ghoti.io/layout/fragment.h>
 #include <ghoti.io/layout/macros.h>
 #include <ghoti.io/layout-inline/layout.h>
+#include <ghoti.io/unicode/break.h>
 
 #include "../style/fonts_internal.h"
 #include "flow_internal.h"
@@ -87,6 +88,21 @@ typedef struct GLAY_InlineEnv {
   GMARK_CSS_Property_Id overlay_ids[GLAY_FIRST_LINE_PROPS];
   size_t overlay_count;
   int overlay_off;
+  /* The Quirks Mode Standard's line height quirks (quirks and limited-quirks mode): the blocks ignore line-height quirk
+     (no paragraph strut) and the line height calculation quirk (an empty inline box with no inline-axis margin, border
+     or padding adds nothing to its line's height). */
+  bool line_quirks;
+  /* Where a line breaks inside an `SA` run: the caller's callback (`sa_given`), or the context's word-list segmenter,
+     made the first time a paragraph holds an `SA` character (`sa_dict`, with `sa_made` counting it). The segmenter
+     allocates through `sa_alloc`, which forwards to the context's allocator and sets `sa_failed` when it returns NULL:
+     unicode's segmenter answers "no break" when memory runs out, and a paragraph made while that happened is failed
+     with ::GLAY_ERR_OOM rather than laid out without its breaks. */
+  bool (*sa_given)(void * user, const GUNI_BreakText * text, size_t start, size_t end, size_t position);
+  void * sa_given_user;
+  GUNI_SaDictionary * sa_dict;
+  GUNI_Allocator sa_alloc;
+  bool sa_failed;
+  uint64_t sa_made;
 } GLAY_InlineEnv;
 
 /** A part of a split inline box: it continues one before it, or one after it. */
@@ -191,6 +207,19 @@ GLAY_Result glay__inline_check_container(GLAY_InlineEnv * env, const GMARK_CSS_C
 GLAY_Result glay__inline_check_nested(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container,
     const GMARK_CSS_Computed_Style * parent, const GMARK_CSS_Computed_Style * child, bool box, GLAY_InlineRefuseFn refuse,
     void * user, GLAY_Error * error);
+
+/**
+ * Whether text set in `inner` makes a line box contribution (CSS 2 §10.8.1) other than text set in `outer` would: a face
+ * of other metrics, another size or used line height, or a baseline `inner` moves. The predicate
+ * glay__inline_check_nested() refuses by.
+ */
+GLAY_Result glay__inline_contribution_differs(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * outer,
+    const GMARK_CSS_Computed_Style * inner, bool * differ, GLAY_Error * error);
+
+/** Whether text set in `style`, on its own baseline, makes a line box contribution (CSS 2 §10.8.1) that reaches that
+    baseline: its line height is at least the difference of its first face's ascent and descent. */
+GLAY_Result glay__inline_spans_baseline(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, bool * spans,
+    GLAY_Error * error);
 
 /** An inside ::marker's style (CSS Lists 3, 3.5), an inline box beside `container` and `parent` as
     glay__inline_check_nested() has it, whose `unicode-bidi: isolate` (the UA sheet's) is taken: its content is one span. */
