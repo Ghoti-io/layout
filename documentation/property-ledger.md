@@ -11,7 +11,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 161 |
 | none | 153 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 50 |
+| implemented | 51 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 249 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -304,7 +304,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `container` | css-conditional-5 | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `container-name` | css-conditional-5 | layout | 3 | - | refused |  |  |
 | `container-type` | css-conditional-5 | layout | 3 | - | refused |  |  |
-| `content` | css-content | layout | 3 | 5 | refused | yes | images in generated content are drawn |
+| `content` | css-content | layout | 3 | 5 | implemented (not-a-length, not-a-length) | yes | images in generated content are drawn |
 | `content-visibility` | css-contain | layout | 3 | 5 | refused |  |  |
 | `continue` | css-overflow-4 | layout | 3 | - | refused |  | line clamping |
 | `copy-into` | css-gcpm-4 | layout | 7 | - | refused | yes | paged media |

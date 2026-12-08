@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>generated-contents-element</title>
+<meta name="spec" content="css-content-3 2; css-display-3 box generation; css2 §8.3.1">
+<meta name="assert" content="The ::before and ::after of a display: contents element are laid out where the element is, around its children.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#p { padding-top: 3px; } #c { display: contents; } #c::before { content: ''; display: block; height: 10px; }
+#c::after { content: ''; display: block; height: 4px; } #k { height: 5px; }
+</style>
+<div id="p"><div id="c"><div id="k"></div></div></div>

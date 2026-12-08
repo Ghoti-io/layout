@@ -181,6 +181,9 @@ std::ostream & operator<<(std::ostream & os, const Rect & r) {
   return os << "{" << r.x / 64.0 << ", " << r.y / 64.0 << ", " << r.w / 64.0 << ", " << r.h / 64.0 << "}";
 }
 
+// The boxes of ::before and ::after found by the last walk, by originating element and pseudo-element.
+std::map<std::pair<const void *, int>, Rect> g_pseudo;
+
 // Walk the fragment tree, turning each child's logical rectangle into a physical one in its parent's.
 void walk(const GLAY_Fragment * f, int32_t ox, int32_t oy, std::map<const void *, Rect> & out) {
   const GMARK_CSS_Flow * flow = glay_fragment_flow(f);
@@ -198,8 +201,11 @@ void walk(const GLAY_Fragment * f, int32_t ox, int32_t oy, std::map<const void *
     EXPECT_EQ(glay_logical_to_physical(flow, pw, ph, &lr, &pr, &c), GLAY_OK);
     Rect r{ox + glay_unit_to_raw(pr.x), oy + glay_unit_to_raw(pr.y), glay_unit_to_raw(pr.width), glay_unit_to_raw(pr.height)};
     const GLAY_Box * b = glay_fragment_box(k);
-    if (b && glay_box_node(b)) {
+    if (b && glay_box_node(b) && glay_box_pseudo(b) == GLAY_PSEUDO_NONE) {
       out[glay_box_node(b)] = r;
+    }
+    else if (b && glay_box_node(b)) {
+      g_pseudo[{glay_box_node(b), int(glay_box_pseudo(b))}] = r;
     }
     walk(k, r.x, r.y, out);
   }
@@ -210,6 +216,7 @@ std::map<const void *, Rect> layout(Context & cx, const GLAY_Environment & env, 
   GLAY_LayoutResult * res = nullptr;
   GLAY_Error e{};
   std::map<const void *, Rect> out;
+  g_pseudo.clear();
   GLAY_Result r = glay_context_layout(cx.c, &env, &res, &e);
   EXPECT_EQ(r, want) << (e.message ? e.message : "") << " " << (e.field ? e.field : "");
   if (err) {
@@ -473,7 +480,7 @@ TEST(Contents, TextAndFlowAreJudgedByTheRightElement) {
           "writing-mode other than the containing block's"},
       {"<div id=c><div id=k></div></div>", "#c{display:contents;writing-mode:vertical-rl} #k{writing-mode:horizontal-tb}",
           nullptr},
-      {"<div id=c></div>", "#c{display:contents} #c::before{content:'x'}", "::before"},
+      {"<div id=c></div>", "#c{display:contents} #c::before{content:'x';display:block}", "inline content"},
       {"<div id=c></div>", "#c{display:contents;float:left;width:min-content}", nullptr},
   };
   for (const Case & k : cases) {
@@ -528,6 +535,166 @@ TEST(Contents, ARestyleIntoAndOutOfContentsRebuilds) {
   EXPECT_EQ(boxes[p.el("#k")].y, px(10));
 }
 
+// ---- CSS Generated Content 3 and CSS Display 3: ::before and ::after ----
+
+Rect PS(const Page & p, const char * sel, GLAY_Pseudo which) {
+  auto it = g_pseudo.find({p.el(sel), int(which)});
+  return it == g_pseudo.end() ? Rect{-1, -1, -1, -1} : it->second;
+}
+
+// A ::before box is its element's first child and an ::after box its last, laid out as any block child: the
+// ::before's margin collapses with its parent's, and the ::after's with the sibling after the parent.
+TEST(Generated, BeforeAndAfterAreTheFirstAndLastChildren) {
+  Page p("<div id=q></div><div id=a><div id=k></div></div><div id=r></div>",
+      "#q,#r{height:1px} #a{margin-top:10px} #a::before{content:'';display:block;height:10px;margin:30px 0 5px}"
+      " #a::after{content:'' '';display:flow-root;height:7px;margin-bottom:20px} #k{height:20px}");
+  Context cx(p);
+  auto boxes = layout(cx, viewport());
+  EXPECT_EQ(boxes[p.el("#a")], R(0, 1 + 30, 1280, 10 + 5 + 20 + 7));
+  EXPECT_EQ(PS(p, "#a", GLAY_PSEUDO_BEFORE), R(0, 31, 1280, 10));
+  EXPECT_EQ(boxes[p.el("#k")].y, px(31 + 15));
+  EXPECT_EQ(PS(p, "#a", GLAY_PSEUDO_AFTER), R(0, 31 + 35, 1280, 7));
+  EXPECT_EQ(boxes[p.el("#r")].y, px(31 + 42 + 20));
+}
+
+// `content: none` (and `normal`) makes no box whatever the display, and `display: none` makes none whatever the content.
+// A display: contents pseudo-element is replaced by its content, which is nothing for empty strings.
+TEST(Generated, NoneMakesNoBox) {
+  Page p("<div id=a><div id=k></div></div><div id=b><div id=m></div></div><div id=c><div id=n></div></div>",
+      "#a::before{content:none;display:block;height:10px} #b::before{content:'';display:none;height:10px}"
+      " #c::before{content:'';display:contents;height:10px} #k,#m,#n{height:5px}");
+  Context cx(p);
+  auto boxes = layout(cx, viewport());
+  EXPECT_EQ(boxes[p.el("#k")].y, 0);
+  EXPECT_EQ(boxes[p.el("#m")].y, px(5));
+  EXPECT_EQ(boxes[p.el("#n")].y, px(10));
+  EXPECT_TRUE(g_pseudo.empty());
+}
+
+// The ::before and ::after of a display: contents element are laid out where it is, around its children.
+TEST(Generated, AContentsElementsPseudoElementsGoWhereItIs) {
+  Page p("<div id=p><div id=c><div id=k></div></div></div>",
+      "#p{padding-top:3px} #c{display:contents} #c::before{content:'';display:block;height:10px}"
+      " #c::after{content:'';display:block;height:4px} #k{height:5px}");
+  Context cx(p);
+  auto boxes = layout(cx, viewport());
+  EXPECT_EQ(PS(p, "#c", GLAY_PSEUDO_BEFORE), R(0, 3, 1280, 10));
+  EXPECT_EQ(boxes[p.el("#k")].y, px(13));
+  EXPECT_EQ(PS(p, "#c", GLAY_PSEUDO_AFTER), R(0, 18, 1280, 4));
+  EXPECT_EQ(boxes[p.el("#p")].h, px(3 + 10 + 5 + 4));
+}
+
+// The root's ::before is the first child of the root's box, before the body.
+TEST(Generated, TheRootHasThemToo) {
+  Page p("<div id=k></div>", "html::before{content:'';display:block;height:12px} #k{height:5px}");
+  Context cx(p);
+  auto boxes = layout(cx, viewport());
+  EXPECT_EQ(boxes[p.el("body")].y, px(12));
+  EXPECT_EQ(boxes[p.el("#k")].y, px(12));
+}
+
+// What content puts in the box is refused by the step that builds it, the pseudo-element named; the box is laid out.
+TEST(Generated, ContentIsRefusedByItsStep) {
+  struct Case {
+    const char * decl;
+    const char * feature; // nullptr: built, nothing refused
+  } cases[] = {
+      {"content:''", nullptr},
+      {"content:'' '' no-open-quote no-close-quote", nullptr},
+      {"content:'x'", "inline content (3.3)"},
+      {"content:attr(title)", "inline content (3.3)"},
+      {"content:counter(c)", "generated content: counters (3.2)"},
+      {"content:counters(c, '.')", "generated content: counters (3.2)"},
+      {"content:open-quote", "generated content: quotes (3.2)"},
+      {"content:close-quote", "generated content: quotes (3.2)"},
+      {"content:url(a.png)", "generated content: an image (3.4)"},
+      {"content:linear-gradient(red, blue)", "generated content: an image (3.4)"},
+      {"content:'' / 'alt text'", nullptr},
+  };
+  for (const Case & k : cases) {
+    std::string sheet = std::string("#a::after{display:block;height:6px;") + k.decl + "} #b{height:1px}";
+    Page p("<div id=a title=T></div><div id=b></div>", sheet);
+    Context cx(p, false);
+    auto boxes = layout(cx, viewport());
+    EXPECT_EQ(boxes[p.el("#b")].y, px(6)) << k.decl;
+    if (k.feature) {
+      ASSERT_EQ(cx.refused.features.size(), 1u) << k.decl;
+      EXPECT_EQ(cx.refused.features[0], k.feature) << k.decl;
+      EXPECT_EQ(cx.refused.nodes[0], p.el("#a")) << k.decl;
+    } else {
+      EXPECT_TRUE(cx.refused.features.empty()) << k.decl << " " << (cx.refused.features.empty() ? "" : cx.refused.features[0]);
+    }
+  }
+}
+
+// On an element, content has no effect unless it is a single image, which makes the element replaced (CSS Generated
+// Content 3, <content-replacement>).
+TEST(Generated, ContentOnAnElement) {
+  struct Case {
+    const char * decl;
+    const char * feature;
+  } cases[] = {
+      {"content:normal", nullptr},
+      {"content:none", nullptr},
+      {"content:'x' counter(c)", nullptr},
+      {"content:url(a.png)", "replaced element (content: an image)"},
+      {"content:linear-gradient(red, blue)", "replaced element (content: an image)"},
+  };
+  for (const Case & k : cases) {
+    Page p("<div id=a></div>", std::string("#a{height:3px;") + k.decl + "}");
+    Context cx(p);
+    GLAY_Error e{};
+    auto boxes = layout(cx, viewport(), k.feature ? GLAY_ERR_UNSUPPORTED : GLAY_OK, &e);
+    if (k.feature) {
+      EXPECT_STREQ(e.field, k.feature) << k.decl;
+    } else {
+      EXPECT_EQ(boxes[p.el("#a")].h, px(3)) << k.decl;
+    }
+  }
+}
+
+// A pseudo-element's own display, sizes and ledger properties are checked as an element's are.
+TEST(Generated, APseudoElementsDisplayAndPropertiesAreChecked) {
+  struct Case {
+    const char * decl;
+    const char * feature;
+  } cases[] = {
+      {"content:''", "display: inline (3.3)"},
+      {"content:'';display:list-item", "display: list-item (3.2)"},
+      {"content:'';display:table", "display: table (7)"},
+      {"content:'';display:block;float:left", "float (7)"},
+      {"content:'';display:block;width:max-content", "width: an intrinsic size (3.5)"},
+      {"content:'';display:block;writing-mode:vertical-lr", "writing-mode other than the containing block's (3.2)"},
+  };
+  for (const Case & k : cases) {
+    Page p("<div id=a></div>", std::string("#a::before{") + k.decl + "}");
+    Context cx(p, false);
+    layout(cx, viewport());
+    ASSERT_FALSE(cx.refused.features.empty()) << k.decl;
+    EXPECT_EQ(cx.refused.features[0], k.feature) << k.decl;
+  }
+}
+
+// A style change that gives an element a pseudo-element box, or takes one away, rebuilds.
+TEST(Generated, ARestyleThatMakesOrRemovesOneRebuilds) {
+  Page p("<div id=a><div id=k></div></div>", "#k{height:5px} #a.g::before{content:'';display:block;height:9px}");
+  Context cx(p);
+  auto boxes = layout(cx, viewport());
+  EXPECT_EQ(boxes[p.el("#k")].y, 0);
+  GMARK_Tree_Node * a = p.el("#a");
+  GLAY_Change ch{a, GLAY_CHANGE_STYLE};
+  ASSERT_EQ(gmark_tree_element_set_attribute(a, nullptr, nullptr, "class", "g", 1), GMARK_TREE_OK);
+  p.sync();
+  ASSERT_EQ(glay_context_changed(cx.c, &ch, 1, nullptr), GLAY_OK);
+  boxes = layout(cx, viewport());
+  EXPECT_EQ(boxes[p.el("#k")].y, px(9));
+  ASSERT_EQ(gmark_tree_element_set_attribute(a, nullptr, nullptr, "class", "", 0), GMARK_TREE_OK);
+  p.sync();
+  ASSERT_EQ(glay_context_changed(cx.c, &ch, 1, nullptr), GLAY_OK);
+  boxes = layout(cx, viewport());
+  EXPECT_EQ(boxes[p.el("#k")].y, 0);
+}
+
 TEST(Refusal, TheStrictFormFailsNamingTheFeature) {
   struct Case {
     const char * body;
@@ -546,7 +713,7 @@ TEST(Refusal, TheStrictFormFailsNamingTheFeature) {
       {"<div id=a></div>", "#a{width:min-content}", "width: an intrinsic size"},
       {"<div id=a></div>", "#a{max-height:fit-content}", "max-height: an intrinsic size"},
       {"<div id=a></div>", "#a{writing-mode:vertical-rl}", "writing-mode other than the containing block's"},
-      {"<div id=a></div>", "#a::before{content:'x'}", "::before"},
+      {"<div id=a></div>", "#a::before{content:'x'}", "display: inline"},
       {"<div id=a></div>", "#a{white-space-collapse:preserve}", nullptr}, // no text inside: nothing to refuse
       {"<div id=a> </div>", "#a{white-space-collapse:preserve}", "inline content"},
   };
@@ -841,12 +1008,13 @@ TEST(Cache, AChangeOfDisplayRebuildsTheBoxes) {
 // layout from scratch after every edit. It is seen to fail: an edit the caller does not report leaves the
 // incremental result stale, and the comparison catches it.
 TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
-  const char * classes[] = {"", "w1", "w2", "m1", "m2", "p1", "h1", "h2", "n", "f", "bb", "mx", "c"};
+  const char * classes[] = {"", "w1", "w2", "m1", "m2", "p1", "h1", "h2", "n", "f", "bb", "mx", "c", "g"};
   const std::string sheet =
       ".w1{width:300px} .w2{width:40%} .m1{margin:7px auto 3px} .m2{margin:-5px 11px 13px -2px} .p1{padding:9px 1% 4px}"
       ".h1{height:33px} .h2{height:20%;min-height:6px} .n{display:none} .f{display:flow-root;margin-top:12px}"
       ".bb{box-sizing:border-box;width:50%;padding:5px;border:2px solid} .mx{max-width:120px;min-height:9px}"
-      ".c{display:contents;padding-top:8px}";
+      ".c{display:contents;padding-top:8px} .g::before{content:'';display:block;height:4px;margin-top:6px}"
+      ".g::after{content:'';display:flow-root;height:3px}";
   const std::string body = "<div id=e0><div id=e1></div><div id=e2><div id=e3></div><div id=e4></div></div></div>"
                            "<div id=e5><div id=e6><div id=e7></div></div></div><div id=e8> </div><div id=e9></div>";
   // Text stays document white space, which makes no box: other text is inline content, refused until step 3.3.

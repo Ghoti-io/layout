@@ -171,7 +171,7 @@ carries a style version and a content version, which are part of the cache key.
 Boxes are carved from chunks the tree owns, so a box never moves and the tree is
 freed without recursion. The number of boxes is a limit (§8). The layout
 context generates boxes from styles (§12); what it does not generate yet
-(anonymous wrappers, generated content) it refuses by name.
+(anonymous wrappers, the text of generated content) it refuses by name.
 
 ## 7. Modes and the explicit stack
 
@@ -489,8 +489,8 @@ a browser reports it), or `{case, refused}` naming every refusal, because a
 partial layout is never offered as an answer. An answer laid out in another
 viewport is wrong. The gate prints the score and fails if any answer is wrong.
 A refused case is counted, not failed. With block layout and quirks mode's
-block quirks and `display: contents` the score is 38 of 57 cases
-determined-correct, with none wrong.
+block quirks, `display: contents` and block `::before` and `::after` the score
+is 43 of 62 cases determined-correct, with none wrong.
 The 19 refused cases are the ones with text, which inline layout (step 3.3)
 answers. The answers program registers markup's HTML presentational hints,
 because the body's 8px margin in a browser is one.
@@ -535,14 +535,35 @@ B); those are computed values, markup's to give, and a replaced element is
 refused as replaced before `contents` is read in any case. Every other value is refused with the step that
 builds it: `inline`, `inline-block` and `ruby` (3.3); `list-item` and
 `run-in` (3.2); flex and grid (6); tables (7); `math` (8). Also refused: a
-replaced element (3.4); a writing mode other than the containing block's, and
-a direction other than the root's (3.2); `::before` or `::after` with content
-(3.2); an intrinsic size keyword or function in a sizing property (3.5); a
+replaced element (3.4), and an element whose `content` is a single image,
+which makes it one (CSS Generated Content 3; on an element any other `content`
+has no effect); a writing mode other than the containing block's, and a
+direction other than the root's (3.2); an intrinsic size keyword or function in
+a sizing property (3.5); a
 property the property ledger refuses (§9), except an inline one, which
 layout-inline decides when inline layout builds a paragraph. A text node that
 is all document white space (space, tab, line feed, carriage return) under
 `white-space-collapse: collapse` or `discard` makes nothing. Any other text is
-inline content (3.3). The walk is iterative, on a stack of the elements it is
+inline content (3.3).
+
+**`::before` and `::after`** whose `content` is not `none` (or `normal`, which
+is `none` on them) generate a box as the first and the last child of the box
+their element's children go into, which for a `contents` element is the box
+its own would have gone into. The pseudo-element's own `display`, sizes,
+flow and ledger properties are read as an element's are, and its refusals
+name it. A `block` or `flow-root` one is a block box; a `contents` one is
+replaced by its content; the default, `inline`, is inline layout's (3.3). Its
+content list is checked item by item: an empty string puts nothing in; any
+other string, `attr()` (which markup has already substituted) included, is
+inline content (3.3); `open-quote` and `close-quote`, `counter()` and
+`counters()`, and the cross-references are refused for 3.2 until counters and
+quotes are built; `no-open-quote` and `no-close-quote` put no text in;
+`leader()` is inline layout's (3.3); an image is replaced content (3.4). The
+alternative text after a slash is never rendered. A restyled element that has a
+pseudo-element box, or would have one now, rebuilds the boxes, since the change
+may have been the pseudo-element's.
+
+The walk is iterative, on a stack of the elements it is
 inside, and checks `max_depth` against that stack (a `contents` element counts,
 though it makes no box) and `max_boxes`.
 

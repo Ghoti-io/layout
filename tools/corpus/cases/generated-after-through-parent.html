@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>generated-after-through-parent</title>
+<meta name="spec" content="css-content-3 2; css-display-3 box generation; css2 §8.3.1">
+<meta name="assert" content="An empty block ::after collapses through, and its margins with its parent's end margin and the next sibling's.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { margin-bottom: 4px; } #a::after { content: ''; display: block; margin: 9px 0 13px; } #k { height: 5px; } #b { height: 2px; margin-top: 6px; }
+</style>
+<div id="a"><div id="k"></div></div><div id="b"></div>

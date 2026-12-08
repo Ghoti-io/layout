@@ -158,7 +158,8 @@ static void place_all(const GLAY_Fragment * root, Placements * out) {
       x = fr.x + glay_unit_to_raw(pr.x);
       y = fr.y + glay_unit_to_raw(pr.y);
       b = glay_fragment_box(k);
-      if (b && glay_box_node(b)) {
+      /* A pseudo-element's box carries its element as its node; the browsers measure only the element. */
+      if (b && glay_box_node(b) && glay_box_pseudo(b) == GLAY_PSEUDO_NONE) {
         if (out->count == out->cap) {
           out->cap = out->cap ? out->cap * 2 : 64;
           out->items = (Placed *)xrealloc(out->items, sizeof *out->items * out->cap);

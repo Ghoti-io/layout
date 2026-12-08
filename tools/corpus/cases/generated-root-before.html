@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>generated-root-before</title>
+<meta name="spec" content="css-content-3 2; css-display-3 box generation; css2 §8.3.1">
+<meta name="assert" content="The root element's ::before box is the first child of its box, before the body's.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+html::before { content: ''; display: block; height: 12px; } #k { height: 5px; }
+</style>
+<div id="k"></div>

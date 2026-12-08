@@ -529,7 +529,7 @@ bool on_refusal(void * user, GLAY_Node element, GLAY_Pseudo pseudo, const GLAY_P
   return w->stop_after == 0 || w->seen.size() < w->stop_after;
 }
 const char * kRefusalPage =
-    "<!DOCTYPE html><html id=h><head><style>#c{left:1px} #d{top:2px} #a::before{content:'x'} "
+    "<!DOCTYPE html><html id=h><head><style>#c{left:1px} #d{top:2px} #a::before{content:'x';float:left} "
     "#h::first-line{word-spacing:4px} #a::first-line{word-spacing:5px}</style></head>"
     "<body><div id=a><p id=b><span id=c></span></p>text<em id=d></em></div><i id=e style='letter-spacing:3px'></i></body></html>";
 } // namespace
@@ -546,8 +546,8 @@ TEST(MarkupTree, RefusalWalkVisitsEveryElementInTreeOrder) {
   std::vector<std::string> got;
   for (const Seen & s : w.seen) got.push_back(s.where + " " + s.property);
   // The root's ::first-line (a's is not asked: a's display is initial, so it is no block container), a's ::before
-  // (content), then c below b, then d after the text beside b, then e after a's subtree.
-  std::vector<std::string> want = {"h::first-line word-spacing", "a::before content", "c inset-inline-start", "c left",
+  // (float), then c below b, then d after the text beside b, then e after a's subtree.
+  std::vector<std::string> want = {"h::first-line word-spacing", "a::before float", "c inset-inline-start", "c left",
       "d inset-block-start", "d top", "e letter-spacing"};
   EXPECT_EQ(got, want);
   EXPECT_EQ(count, want.size());

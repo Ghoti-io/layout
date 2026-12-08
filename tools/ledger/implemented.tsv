@@ -21,6 +21,7 @@ border-right-width	saturate	zero
 border-top-style	not-a-length	not-a-length
 border-top-width	saturate	zero
 box-sizing	not-a-length	not-a-length
+content	not-a-length	not-a-length
 direction	not-a-length	not-a-length
 display	not-a-length	not-a-length
 height	saturate	zero

@@ -296,7 +296,7 @@
 {"container", "css-conditional-5", GLAY_PROPERTY_SHORTHAND, "-", "-", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "expanded by markup; its longhands are classified"},
 {"container-name", "css-conditional-5", GLAY_PROPERTY_LAYOUT, "3", "-", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, NULL},
 {"container-type", "css-conditional-5", GLAY_PROPERTY_LAYOUT, "3", "-", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, NULL},
-{"content", "css-content", GLAY_PROPERTY_LAYOUT, "3", "5", NULL, false, true, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "images in generated content are drawn"},
+{"content", "css-content", GLAY_PROPERTY_LAYOUT, "3", "5", NULL, true, true, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, "images in generated content are drawn"},
 {"content-visibility", "css-contain", GLAY_PROPERTY_LAYOUT, "3", "5", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, NULL},
 {"continue", "css-overflow-4", GLAY_PROPERTY_LAYOUT, "3", "-", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "line clamping"},
 {"copy-into", "css-gcpm-4", GLAY_PROPERTY_LAYOUT, "7", "-", NULL, false, true, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "paged media"},
