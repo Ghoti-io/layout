@@ -21,14 +21,14 @@
 /**
  * @file
  *
- * markup's font-metric callbacks answered from the caller's fonts, and the record of what they declined
- * (font_metrics.h).
+ * markup's font-metric callbacks answered from the caller's fonts (font_metrics.h).
  */
 
 #include <ghoti.io/layout/macros.h>
 
 #include <ghoti.io/font/cmap.h>
 #include <ghoti.io/font/metrics.h>
+#include <ghoti.io/font/shape.h>
 #include <ghoti.io/layout/font_metrics.h>
 
 #include "fonts_internal.h"
@@ -45,41 +45,11 @@ static GLAY_Result fail(GLAY_Error * error, GLAY_Result result, const char * mes
   return result;
 }
 
-typedef struct Slot {
-  const void * element; /* NULL: empty */
-  unsigned assumed, fell_back;
-} Slot;
-
 struct GLAY_FontMetrics {
   const GLAY_Allocator * a;
   GLAY_FontCache cache;
-  Slot * slots;
-  size_t cap, count;
-  unsigned root_assumed, root_fell_back; /* the root units', asked with no element */
-  GLAY_Error failure;                    /* the first failure inside a callback; result GLAY_OK: none */
+  GLAY_Error failure; /* the first failure inside a callback; result GLAY_OK: none */
 };
-
-static size_t slot_hash(const void * p, size_t cap) {
-  uint64_t x = (uint64_t)(uintptr_t)p;
-  x ^= x >> 33;
-  x *= 0xff51afd7ed558ccdULL;
-  x ^= x >> 33;
-  return (size_t)x & (cap - 1);
-}
-
-static const Slot * slot_find(const GLAY_FontMetrics * m, const void * element) {
-  if (!m->cap) {
-    return NULL;
-  }
-  for (size_t j = slot_hash(element, m->cap);; j = (j + 1) & (m->cap - 1)) {
-    if (!m->slots[j].element) {
-      return NULL;
-    }
-    if (m->slots[j].element == element) {
-      return &m->slots[j];
-    }
-  }
-}
 
 static void note_failure(GLAY_FontMetrics * m, const GLAY_Error * e) {
   if (m->failure.result == GLAY_OK) {
@@ -88,47 +58,6 @@ static void note_failure(GLAY_FontMetrics * m, const GLAY_Error * e) {
       m->failure.result = GLAY_ERR_INTERNAL;
     }
   }
-}
-
-/* Record a decline (`fallback` false) or the specification's fallback of `unit` for `element`. Out of memory is kept
-   as the failure: the record is then incomplete, and a context fails on it. */
-static void record(GLAY_FontMetrics * m, const void * element, GLAY_FontMetricUnit unit, bool fallback) {
-  unsigned bit = GLAY_FONT_METRIC_BIT(unit);
-  size_t j;
-  if (!element) {
-    *(fallback ? &m->root_fell_back : &m->root_assumed) |= bit;
-    return;
-  }
-  if ((m->count + 1) * 2 > m->cap) {
-    size_t cap = m->cap ? m->cap * 2 : 32;
-    Slot * s = (Slot *)m->a->calloc_fn(m->a->ctx, cap, sizeof *s);
-    if (!s) {
-      GLAY_Error e = {GLAY_ERR_OOM, "Out of memory recording a declined font metric", NULL};
-      note_failure(m, &e);
-      return;
-    }
-    for (size_t i = 0; i < m->cap; i++) {
-      if (m->slots[i].element) {
-        size_t k = slot_hash(m->slots[i].element, cap);
-        while (s[k].element) {
-          k = (k + 1) & (cap - 1);
-        }
-        s[k] = m->slots[i];
-      }
-    }
-    m->a->free_fn(m->a->ctx, m->slots);
-    m->slots = s;
-    m->cap = cap;
-  }
-  j = slot_hash(element, m->cap);
-  while (m->slots[j].element && m->slots[j].element != element) {
-    j = (j + 1) & (m->cap - 1);
-  }
-  if (!m->slots[j].element) {
-    m->slots[j].element = element;
-    m->count++;
-  }
-  *(fallback ? &m->slots[j].fell_back : &m->slots[j].assumed) |= bit;
 }
 
 /* The faces of the query's font, or NULL: no family, no face, or a failure (kept). */
@@ -145,17 +74,15 @@ static const GLAY_FontEntry * faces_of(GLAY_FontMetrics * m, const GMARK_CSS_Fon
   key.weight = q->weight;
   key.has_width = true;
   key.width = q->width_percent;
-  /* markup's query has `italic` for both `italic` and `oblique`, and the angle of `oblique <angle>` only: an
-     `oblique` with no angle reads as `italic` here. */
-  if (q->italic) {
-    if (q->oblique_degrees != 0.0) {
-      key.slant = GFNT_SLANT_OBLIQUE;
-      key.oblique_angle_set = true;
-      key.oblique_angle = q->oblique_degrees;
-    }
-    else {
-      key.slant = GFNT_SLANT_ITALIC;
-    }
+  /* As inline layout asks for the faces text is set in (inline.c): `italic`, and `oblique` with its angle where it
+     has one (without, the table's to choose); `left` and `right` are not slants a face is matched by. */
+  if (q->style == GMARK_CSS_FONT_STYLE_ITALIC) {
+    key.slant = GFNT_SLANT_ITALIC;
+  }
+  else if (q->style == GMARK_CSS_FONT_STYLE_OBLIQUE) {
+    key.slant = GFNT_SLANT_OBLIQUE;
+    key.oblique_angle_set = q->has_oblique_angle;
+    key.oblique_angle = q->has_oblique_angle ? q->oblique_degrees : 0.0;
   }
   if (glay__font_cache_find(&m->cache, &key, &out, &e) != GLAY_OK) {
     note_failure(m, &e);
@@ -179,8 +106,10 @@ static bool face_height(GLAY_FontMetrics * m, const GLAY_FontEntry * f, bool cap
   return found;
 }
 
-/* The horizontal advance of `cp` in the first listed face that maps it, in ems. False: none does. */
-static bool advance_of(const GLAY_FontEntry * f, uint32_t cp, double * em) {
+/* The advance of `cp` in the first listed face that maps it, in ems: the horizontal one, or (`upright`) the one down a
+   vertical line, as text set upright is shaped (`vmtx`, and for a face without it the height of the face's line). False:
+   none maps it, or the face that does cannot say; out of memory is kept. */
+static bool advance_of(GLAY_FontMetrics * m, const GLAY_FontEntry * f, uint32_t cp, bool upright, double * em) {
   for (size_t i = 0; i < f->match.count; i++) {
     const GFNT_Face * face = f->match.faces[i];
     uint32_t glyph = 0;
@@ -189,9 +118,35 @@ static bool advance_of(const GLAY_FontEntry * f, uint32_t cp, double * em) {
     if (gfnt_face_glyph_for_codepoint(face, cp, &glyph, NULL) != GFNT_OK || !glyph) {
       continue;
     }
-    if (gfnt_face_units_per_em(face, &upem, NULL) != GFNT_OK || !upem ||
-        gfnt_face_glyph_advance(face, glyph, variation_of(f, i), &adv, NULL) != GFNT_OK || adv < 0) {
+    if (gfnt_face_units_per_em(face, &upem, NULL) != GFNT_OK || !upem) {
       return false; /* the face that renders it cannot say its advance */
+    }
+    if (upright) {
+      GFNT_ShapeOptions so;
+      GFNT_ShapedRun run;
+      GFNT_Result got;
+      memset(&so, 0, sizeof so);
+      memset(&run, 0, sizeof run);
+      so.variation = variation_of(f, i);
+      so.direction = GFNT_DIRECTION_TTB;
+      got = gfnt_face_shape(face, &cp, 1, &so, m->a, &run, NULL);
+      if (got == GFNT_ERR_OOM) {
+        GLAY_Error e = {GLAY_ERR_OOM, "Out of memory shaping a character to measure its vertical advance", NULL};
+        note_failure(m, &e);
+        return false;
+      }
+      if (got != GFNT_OK || run.count != 1 || !run.glyphs[0].glyph) {
+        gfnt_shaped_run_free(&run);
+        return false; /* not one glyph (`vert` may have put its alternate there): no advance of it alone */
+      }
+      adv = -run.glyphs[0].y_advance;
+      gfnt_shaped_run_free(&run);
+    }
+    else if (gfnt_face_glyph_advance(face, glyph, variation_of(f, i), &adv, NULL) != GFNT_OK) {
+      return false;
+    }
+    if (adv < 0) {
+      return false;
     }
     *em = (double)adv / upem;
     return true;
@@ -202,22 +157,18 @@ static bool advance_of(const GLAY_FontEntry * f, uint32_t cp, double * em) {
 static bool font_metric(void * user, const GMARK_CSS_Font_Query * q, GMARK_CSS_Font_Metric metric, double * px) {
   GLAY_FontMetrics * m = (GLAY_FontMetrics *)user;
   const GLAY_FontEntry * f = faces_of(m, q);
-  GLAY_FontMetricUnit unit;
+  /* In `vertical-rl` and `vertical-lr`, `upright` sets "0" and U+6C34 upright and `mixed` U+6C34 only; `sideways`, and
+     the sideways writing modes, rotate both, so that their advance is the horizontal one (markup's query). */
+  bool vertical = q->writing_mode == GMARK_CSS_WRITING_MODE_VERTICAL_RL ||
+                  q->writing_mode == GMARK_CSS_WRITING_MODE_VERTICAL_LR;
   double em = 0.0;
   bool ok = false;
-  switch (metric) {
-  case GMARK_CSS_METRIC_EX: unit = GLAY_FONT_METRIC_EX; break;
-  case GMARK_CSS_METRIC_CH: unit = GLAY_FONT_METRIC_CH; break;
-  case GMARK_CSS_METRIC_CAP: case GMARK_CSS_METRIC_ASCENT: unit = GLAY_FONT_METRIC_CAP; break;
-  case GMARK_CSS_METRIC_IC: unit = GLAY_FONT_METRIC_IC; break;
-  default:
-    return false; /* a metric this build does not know: markup assumes, and nothing here can record which unit */
-  }
   if (f) {
     switch (metric) {
     case GMARK_CSS_METRIC_EX: ok = face_height(m, f, false, &em); break;
     case GMARK_CSS_METRIC_CAP:
-      /* Declined, markup asks for the ascent next (CSS Values 4: "the font's ascent must be used"), which records. */
+      /* Declined, markup asks for the ascent next (CSS Values 4: "the font's ascent must be used"), which is
+         the specification's value and not an assumption: markup marks `cap` only where that is declined too. */
       if (!face_height(m, f, true, &em)) {
         return false;
       }
@@ -228,22 +179,16 @@ static bool font_metric(void * user, const GMARK_CSS_Font_Query * q, GMARK_CSS_F
       ok = em >= 0.0;
       break;
     case GMARK_CSS_METRIC_CH:
-      /* "0" set upright advances in the block-ward direction, which needs `vmtx`. */
-      ok = !q->upright && advance_of(f, 0x30, &em);
+      ok = advance_of(m, f, 0x30, vertical && q->text_orientation == GMARK_CSS_TEXT_ORIENTATION_UPRIGHT, &em);
       break;
     case GMARK_CSS_METRIC_IC:
-      /* U+6C34 is set upright in any vertical writing mode but `sideways`, which the query cannot tell apart. */
-      ok = !q->vertical && !q->upright && advance_of(f, 0x6C34, &em);
+      ok = advance_of(m, f, 0x6C34, vertical && q->text_orientation != GMARK_CSS_TEXT_ORIENTATION_SIDEWAYS, &em);
       break;
     default: break;
     }
   }
   if (!ok) {
-    record(m, q->element, unit, false);
-    return false;
-  }
-  if (metric == GMARK_CSS_METRIC_ASCENT) {
-    record(m, q->element, unit, true);
+    return false; /* markup assumes, and marks the values made from it */
   }
   *px = em * q->size_px;
   return true;
@@ -253,7 +198,6 @@ static bool normal_line_height(void * user, const GMARK_CSS_Font_Query * q, doub
   GLAY_FontMetrics * m = (GLAY_FontMetrics *)user;
   const GLAY_FontEntry * f = faces_of(m, q);
   if (!f) {
-    record(m, q->element, GLAY_FONT_METRIC_LH, false);
     return false;
   }
   /* CSS Values 4, `lh`: "converting normal to an absolute length by using only the metrics of the first available
@@ -288,7 +232,6 @@ void glay_font_metrics_destroy(GLAY_FontMetrics * metrics) {
     return;
   }
   glay__font_cache_free(&metrics->cache);
-  metrics->a->free_fn(metrics->a->ctx, metrics->slots);
   metrics->a->free_fn(metrics->a->ctx, metrics);
 }
 
@@ -310,40 +253,10 @@ GLAY_Result glay_font_metrics_environment(GLAY_FontMetrics * metrics, GMARK_CSS_
   return GLAY_OK;
 }
 
-unsigned glay_font_metrics_assumed(const GLAY_FontMetrics * metrics, const void * element) {
-  const Slot * s;
-  if (!metrics) {
-    return 0;
-  }
-  if (!element) {
-    return metrics->root_assumed;
-  }
-  s = slot_find(metrics, element);
-  return s ? s->assumed : 0;
-}
-
-unsigned glay_font_metrics_fell_back(const GLAY_FontMetrics * metrics, const void * element) {
-  const Slot * s;
-  if (!metrics) {
-    return 0;
-  }
-  if (!element) {
-    return metrics->root_fell_back;
-  }
-  s = slot_find(metrics, element);
-  return s ? s->fell_back : 0;
-}
-
 void glay_font_metrics_clear(GLAY_FontMetrics * metrics) {
-  if (!metrics) {
-    return;
+  if (metrics) {
+    memset(&metrics->failure, 0, sizeof metrics->failure);
   }
-  if (metrics->cap) {
-    memset(metrics->slots, 0, metrics->cap * sizeof *metrics->slots);
-  }
-  metrics->count = 0;
-  metrics->root_assumed = metrics->root_fell_back = 0;
-  memset(&metrics->failure, 0, sizeof metrics->failure);
 }
 
 GLAY_Result glay_font_metrics_status(const GLAY_FontMetrics * metrics, GLAY_Error * error) {
@@ -356,23 +269,24 @@ GLAY_Result glay_font_metrics_status(const GLAY_FontMetrics * metrics, GLAY_Erro
   return metrics->failure.result;
 }
 
-const char * glay_font_metric_feature(GLAY_FontMetricUnit unit, bool root) {
-  static const char * const local[GLAY_FONT_METRIC_COUNT] = {
+const char * glay_font_metric_feature(uint32_t bit) {
+  /* By bit, in GMARK_CSS_Assumed_Metric's order. */
+  static const char * const features[] = {
       "ex units without the font's metric",
       "ch units without the font's metric",
       "cap units without the font's metric",
       "ic units without the font's metric",
       "lh units without the font's metric",
-  };
-  static const char * const rooted[GLAY_FONT_METRIC_COUNT] = {
       "rex units without the font's metric",
       "rch units without the font's metric",
       "rcap units without the font's metric",
       "ric units without the font's metric",
       "rlh units without the font's metric",
   };
-  if ((unsigned)unit >= (unsigned)GLAY_FONT_METRIC_COUNT) {
-    return NULL;
+  for (size_t i = 0; i < sizeof features / sizeof features[0]; i++) {
+    if (bit == (uint32_t)1 << i) {
+      return features[i];
+    }
   }
-  return root ? rooted[unit] : local[unit];
+  return NULL;
 }

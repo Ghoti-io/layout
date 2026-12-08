@@ -799,13 +799,11 @@ style; the default, `inline`, is an inline box holding its text. A
 `list-item` one is a list item: it increments `list-item` (CSS Lists 3 §4.5)
 and has a `::before::marker` or `::after::marker` (§3.1), whose style the
 styled tree gives as ::GLAY_PSEUDO_BEFORE_MARKER or
-::GLAY_PSEUDO_AFTER_MARKER. A list item always has its marker, so a tree that
-gives no style for one cannot name it: the marker is refused (`display:
-list-item on ::before or ::after: no style for its ::before::marker or
-::after::marker`, 3.9) and the box laid out without it. Markup's tree is such a
-tree for now. Markup's style cache reads one pseudo-element, as
-`getComputedStyle()` takes it, and not a nested one, though markup's cascade
-computes `::before::marker` from the `::before`'s style. A `run-in` one is
+::GLAY_PSEUDO_AFTER_MARKER. markup's tree asks markup's style cache for the
+chain `::before::marker`, which inherits from the `::before`'s style. A list
+item always has its marker, so a tree that gives no style for one fails the
+layout (`GLAY_ERR_INVALID`, field `style`), as one that gives an element no
+style does. A `run-in` one is
 refused (`display: run-in on ::before`, 3.9), since it would move into its own
 element's first block child. Its content list is resolved item by item into the box's **generated
 text** (`glay_box_text()`): a string, `attr()` (which markup has already
@@ -1106,36 +1104,46 @@ rather than being clamped further.
 `cap`, `ic` and `lh` (and `rex`, `rch`, `rcap`, `ric`, `rlh`) through two
 callbacks of its environment, and where one is absent or declines it uses
 what the section says to assume (0.5em for `ex`, 0.5em or upright 1em for
-`ch`, 1em for `ic`, the ascent for `cap`) with nothing in the style to say so.
-`font_metrics.h` answers those callbacks from the caller's font table, the one
-text is set in, asking it once per distinct query as inline layout does: `ex`
-and `cap` are the first face's `OS/2` `sxHeight` and `sCapHeight` (version 2
-and later, nonzero), at its variation through `MVAR`'s `xhgt` and `cpht`; `ch`
-and `ic` the advance of U+0030 and U+6C34 in the first listed face that maps
-it; `lh` of `normal` the first face's ascent, descent and line gap, as
-inline layout's own `normal`. Where `cap` has no field, markup asks for the
-ascent, which is answered: the section's own value ("the font's ascent must
-be used"), recorded as a fallback, not as an assumption. An advance in the
-vertical axis is declined (`ch` set upright; `ic` in any vertical writing
-mode, since the query cannot tell `mixed` from `sideways`): font has no reader
-for `vmtx`. A query whose font matches no face, or that names no family,
-declines. Where the first face has no `sxHeight` (or `sCapHeight`), the height
-is measured from a glyph, by the heuristic the section gives: the top of the
+`ch`, 1em for `ic`, the ascent for `cap`) and marks every value made from the
+assumption. `font_metrics.h` answers those callbacks from the caller's font
+table, the one text is set in, asking it once per distinct query as inline
+layout does, and for the face inline layout would ask for (the query's
+`font-style` keyword: `italic`, and `oblique` with its angle where it has
+one): `ex` and `cap` are the first face's `OS/2` `sxHeight` and `sCapHeight`
+(version 2 and later, nonzero), at its variation through `MVAR`'s `xhgt` and
+`cpht`; `ch` and `ic` the advance of U+0030 and U+6C34 in the first listed
+face that maps it; `lh` of `normal` the first face's ascent, descent and line
+gap, as inline layout's own `normal`. The advance is the horizontal one unless
+the glyph is set upright, which in `vertical-rl` and `vertical-lr` U+6C34 is
+under `text-orientation: mixed` and `upright` and "0" under `upright` (the
+section: "the used advance measure", and css-writing-modes-4 for which glyphs
+stand upright; the sideways writing modes and `sideways` rotate both). An
+upright glyph's advance is the one inline layout sets it with, shaped top to
+bottom: `vmtx`, or for a face without it the height of the face's line. Where
+`cap` has no field, markup asks for the ascent, which is answered: the
+section's own value ("the font's ascent must be used"), which markup does not
+mark. A query whose font matches no face, or that names no family, declines.
+Where the first face has no `sxHeight` (or `sCapHeight`), the height is
+measured from a glyph, by the heuristic the section gives: the top of the
 bounding box of the face's lowercase "o" (its uppercase "O" for `cap`), less
 how far the glyph extends below the baseline, at the face's variation. A face
 that maps neither glyph, or whose glyph has an empty outline or one font cannot
 read, declines `ex`, and `cap` falls back to the ascent as above; memory
-running out while reading the outline is a failure, recorded as the table's
-are. Each decline is recorded against the query's element (a root unit's
-against no element). Given that record (`font_metrics` in the options), the
-context refuses a style whose element has a declined unit, `ex units without
-the font's metric` (step `-`, the caller's fonts deciding it), once for the
-element and its pseudo-elements; a root unit's decline is refused once, on the
-first element checked after it. markup's query says `italic` for both
-`italic` and an `oblique` with no angle, so the callbacks ask the table for
-italic there where inline layout asks for oblique. The record is kept until
-the caller clears it, so a style that stops using the unit after a change is
-still refused until then.
+running out while reading the outline or shaping is a failure, kept as the
+table's are, and a context given the object (`font_metrics` in the options)
+fails its layout with it.
+
+The context refuses a style that holds a marked value
+(`gmark_css_computed_assumed_any()`), with or without the object: `ex units
+without the font's metric` (step `-`, the caller's fonts deciding it), one
+refusal per unit marked, and `rex units without the font's metric` for a root
+form. markup's mark follows the value, so an element that inherits an assumed
+length, or reads one through a custom property or an animation, is refused
+too, and a style that stops using the unit after a change is no longer
+refused. A condition is not a value and is not marked: a `@container` query
+that measures in one of these units under a declined metric is decided by the
+assumption with no refusal, which a caller avoids by giving a table that
+declines nothing.
 
 **Inline box edges.** An inline box's inline-start margin, border and padding
 are the `edge_start` of its first span and the inline-end ones the `edge_end`
@@ -1718,10 +1726,10 @@ same.
 - No fonts in the options: `inline content (no fonts given)`; a style whose
   query matches no face: `font-family: no face matches` (both step `-`: the
   caller's to give).
-- A style holding a font-relative length whose metric the font-metric callbacks
-  declined, so that markup assumed it: `ex units without the font's metric`,
-  and likewise `ch`, `cap`, `ic`, `lh` and the root forms (step `-`). The
-  reporting form lays the style out with the assumed value.
+- A style holding a value markup made from an assumed font metric:
+  `ex units without the font's metric`, and likewise `ch`, `cap`, `ic`, `lh`
+  and the root forms (step `-`). The reporting form lays the style out with
+  the assumed value.
 - What a column of layout-inline cannot make, and what one bidi control a
   span cannot carry (1b, "Vertical text and bidi" above).
 - What layout-inline has no alignment for, each by its value (1b):

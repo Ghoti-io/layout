@@ -244,13 +244,15 @@ TEST(MarkupTree, StylesAreMarkupsComputedStyles) {
     EXPECT_EQ(s != nullptr, k != GLAY_PSEUDO_BACKDROP) << k;
     gmark_css_computed_free(s);
   }
-  // The nested ones are valid kinds that markup's style cache does not serve (it takes one pseudo-element): no style,
-  // and layout refuses the marker of a list item ::before or ::after by name.
+  // The nested ones are markup's chains `::before::marker` and `::after::marker`, styled as a single pseudo-element is
+  // whether or not its box is generated (layout asks for one only of a list item ::before or ::after).
   for (int k : {GLAY_PSEUDO_BEFORE_MARKER, GLAY_PSEUDO_AFTER_MARKER}) {
     GMARK_CSS_Computed_Style * s = nullptr;
     uint64_t v = 0;
     EXPECT_EQ(t->style(t->user, p.el("#a"), static_cast<GLAY_Pseudo>(k), &s, &v, nullptr), GLAY_OK) << k;
-    EXPECT_EQ(s, nullptr) << k;
+    EXPECT_NE(s, nullptr) << k;
+    EXPECT_NE(v, 0u) << k;
+    gmark_css_computed_free(s);
   }
 }
 

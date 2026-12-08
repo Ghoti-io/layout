@@ -170,9 +170,11 @@ inline GLAY_Environment viewport(double w = 1280, double h = 800, uint64_t versi
 struct Refused {
   std::vector<std::string> features;
   std::vector<const void *> nodes;
+  std::vector<GLAY_Pseudo> pseudos;
   static void fn(void * user, const GLAY_Refusal * r) {
     static_cast<Refused *>(user)->features.push_back(std::string(r->feature) + " (" + r->step + ")");
     static_cast<Refused *>(user)->nodes.push_back(r->node);
+    static_cast<Refused *>(user)->pseudos.push_back(r->pseudo);
   }
 };
 

@@ -180,14 +180,14 @@ typedef struct GLAY_ContextOptions {
    */
   const GLAY_Fonts * fonts;
   /**
-   * The record of the font-metric callbacks that computed the tree's styles (font_metrics.h), or NULL. Given, a
-   * style is refused where a callback declined a metric for its element, so that markup used an assumed value:
-   * `ex units without the font's metric` (and `ch`, `cap`, `ic`, `lh`), step `-`, the caller's fonts deciding it;
-   * a root unit's decline (`rex units without the font's metric`) is refused once, on the first element checked
-   * after it. The reporting form lays the style out with the assumed value. A failure kept by the callbacks
-   * (glay_font_metrics_status()) fails the layout with it. The record is read by node, so the tree's element nodes
-   * must be the element handles markup computed the styles for, as the markup tree's are (markup_tree.h). Borrowed:
-   * it outlives the context. Read only when `size` reaches it.
+   * The font-metric callbacks that computed the tree's styles (font_metrics.h), or NULL. Given, a failure they kept
+   * (glay_font_metrics_status()) fails the layout with it. Borrowed: it outlives the context. Read only when `size`
+   * reaches it.
+   *
+   * Whether or not it is given, a style that holds a value markup made from an assumed font metric
+   * (gmark_css_computed_assumed_any()) is refused, by each unit marked: `ex units without the font's metric` (and
+   * `ch`, `cap`, `ic`, `lh`, and `rex` and the other root forms), step `-`, the caller's fonts deciding it. The
+   * reporting form lays the style out with the assumed value.
    */
   const struct GLAY_FontMetrics * font_metrics;
   /**

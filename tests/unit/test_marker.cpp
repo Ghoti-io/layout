@@ -329,36 +329,12 @@ TEST(Marker, AtomicListItem) {
 
 // ---- list item ::before and ::after ----
 
-// Markup's style cache takes one pseudo-element, so it has no style for `::before::marker` (layout refuses the marker,
-// Marker.Refusals). These tests stand a styled tree in that answers `::before::marker` and `::after::marker` with the
-// ::marker style of a list item `#m` after the content, which has the same font; the list-style-type is read from the
-// originating ::before or ::after, so the layout below is what a style of the nested marker would give.
-const GLAY_StyledTree * g_inner = nullptr;
-GLAY_Node g_stand = nullptr;
-
-GLAY_Result stand_style(void * user, GLAY_Node element, GLAY_Pseudo pseudo, GMARK_CSS_Computed_Style ** out, uint64_t * version,
-    GLAY_Error * error) {
-  if (pseudo == GLAY_PSEUDO_BEFORE_MARKER || pseudo == GLAY_PSEUDO_AFTER_MARKER) {
-    return g_inner->style(user, g_stand, GLAY_PSEUDO_MARKER, out, version, error);
-  }
-  return g_inner->style(user, element, pseudo, out, version, error);
-}
-
-struct NestedPage : MPage {
-  GLAY_StyledTree wrapped{};
-  explicit NestedPage(const std::string & body, const std::string & more = "")
-      : MPage(body + "<ol style='margin-top:100px'><li id=m>M</ol>", more) {
-    g_inner = glay_markup_tree_interface(adapter);
-    g_stand = el("#m");
-    wrapped = *g_inner;
-    wrapped.style = &stand_style;
-    tree = &wrapped;
-  }
-};
+// markup's style cache answers the chain `::before::marker` (and `::after::marker`), inheriting from the ::before's
+// style: the markers below are styled by markup itself, as an element list item's are.
 
 // `display: list-item` on ::after: its ::after::marker, outside it (marker-pseudo-list-item).
 TEST(Marker, AfterListItem) {
-  NestedPage p("<div id=a><span id=s>XX</span></div><div id=z>X</div>",
+  MPage p("<div id=a><span id=s>XX</span></div><div id=z>X</div>",
       "div{padding-left:100px} #a::after{display:list-item;content:'BB';list-style-type:'Q'}");
   Context cx(p);
   Laid l = lay(cx);
@@ -370,7 +346,7 @@ TEST(Marker, AfterListItem) {
 
 // A list item ::before increments list-item (CSS Lists 3, 4.5): its marker counts with the element list items.
 TEST(Marker, BeforeListItemCounts) {
-  NestedPage p("<ol id=o><li id=a>XX</li><li id=b>XX</li></ol>",
+  MPage p("<ol id=o><li id=a>XX</li><li id=b>XX</li></ol>",
       "ol{padding-left:100px} #b::before{display:list-item;content:'BB'}");
   Context cx(p);
   Laid l = lay(cx);
@@ -379,13 +355,53 @@ TEST(Marker, BeforeListItemCounts) {
   EXPECT_EQ(l.text[Key(p.el("#b"), GLAY_PSEUDO_BEFORE_MARKER)], "3. ");
 }
 
+// A rule for `::before::marker` styles the nested marker, as `li::marker` styles an element's: its 40px line joins the
+// ::before's first line (OutsideTallMarkerGrowsTheFirstLine), and the rule does not reach #a's own ::before text.
+TEST(Marker, BeforeMarkerTakesItsOwnRule) {
+  MPage p("<div id=a></div>",
+      "div{padding-left:200px} #a::before{display:list-item;content:'BB';list-style-type:'Q'} #a::before::marker{font-size:40px}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_BEFORE), R(200, 0, 1080, 40));
+  EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_BEFORE_MARKER), R(160, 0, 40, 40));
+}
+
 // An empty list item ::before still has its marker's line.
 TEST(Marker, EmptyBeforeListItem) {
-  NestedPage p("<div id=a></div>", "div{padding-left:100px} #a::before{display:list-item;content:'';list-style-type:'Q'}");
+  MPage p("<div id=a></div>", "div{padding-left:100px} #a::before{display:list-item;content:'';list-style-type:'Q'}");
   Context cx(p);
   Laid l = lay(cx);
   EXPECT_EQ(l.at(p.el("#a")).h, px(20));
   EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_BEFORE_MARKER), R(80, 0, 20, 20));
+}
+
+// A list item ::before has a marker, so a styled tree that gives it no style is wrong about its own pseudo-elements,
+// as one that gives an element none is: the layout fails rather than lay the list item out without its marker.
+const GLAY_StyledTree * g_inner = nullptr;
+
+GLAY_Result no_nested_marker(void * user, GLAY_Node element, GLAY_Pseudo pseudo, GMARK_CSS_Computed_Style ** out,
+    uint64_t * version, GLAY_Error * error) {
+  if (pseudo == GLAY_PSEUDO_BEFORE_MARKER || pseudo == GLAY_PSEUDO_AFTER_MARKER) {
+    *out = nullptr;
+    *version = 0;
+    return GLAY_OK;
+  }
+  return g_inner->style(user, element, pseudo, out, version, error);
+}
+
+TEST(Marker, ATreeWithoutTheNestedMarkersStyleFails) {
+  MPage p("<div id=a>XX</div>", "#a::before{display:list-item;content:'B'}");
+  g_inner = glay_markup_tree_interface(p.adapter);
+  GLAY_StyledTree wrapped = *g_inner;
+  wrapped.style = &no_nested_marker;
+  p.tree = &wrapped;
+  Context cx(p, false);
+  GLAY_LayoutResult * res = nullptr;
+  GLAY_Error e{};
+  GLAY_Environment env = viewport();
+  EXPECT_EQ(glay_context_layout(cx.c, &env, &res, &e), GLAY_ERR_INVALID);
+  EXPECT_STREQ(e.field, "style");
+  EXPECT_TRUE(cx.refused.features.empty());
 }
 
 // ---- values still refused ----
@@ -401,8 +417,6 @@ TEST(Marker, Refusals) {
           "generated content: a counter style with an image symbol (3.4)"},
       {"#a{display:list-item;list-style-image:url(x.png)}", "list-style-image: an image (3.4)"},
       {"#a::before{display:run-in;content:'R'}", "display: run-in on ::before (3.9)"},
-      {"#a::before{display:list-item;content:'B'}",
-          "display: list-item on ::before or ::after: no style for its ::before::marker or ::after::marker (3.9)"},
   };
   for (const Case & k : cases) {
     MPage p("<div id=a>XX</div><div>YY</div>", k.sheet);

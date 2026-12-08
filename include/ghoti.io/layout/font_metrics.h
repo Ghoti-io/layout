@@ -25,10 +25,10 @@
  *
  * markup computes `ex`, `ch`, `cap`, `ic` and `lh` (and their root forms `rex`, `rch`, `rcap`, `ric`, `rlh`) from
  * two callbacks of its environment (GMARK_CSS_Environment::font_metric and ::normal_line_height), and when one is
- * absent or declines it uses what CSS Values 4 §6.1.1 says to assume (0.5em for `ex`, and so on) with nothing in
- * the style to say so. A ::GLAY_FontMetrics answers those callbacks from a ::GLAY_Fonts table, the same table the
- * context sets text in, and records each query it declined, so that a layout can refuse a style that holds an assumed
- * value (::GLAY_ContextOptions::font_metrics).
+ * absent or declines it uses what CSS Values 4 §6.1.1 says to assume (0.5em for `ex`, and so on) and marks every
+ * value made from the assumption (gmark_css_computed_assumed()), which a context refuses. A ::GLAY_FontMetrics
+ * answers those callbacks from a ::GLAY_Fonts table, the same table the context sets text in, so that only what that
+ * table cannot answer is assumed.
  *
  * It answers, in the faces the table matches for the query's font (its family list, weight, width and slant):
  *
@@ -40,22 +40,23 @@
  * - `cap`: `sCapHeight`, by `cpht`, likewise, measured from the uppercase "O" where there is no field. Where it
  *   declines markup asks for the ascent, which is answered
  *   from the first face's line metrics (the font's own choice of table, as inline layout reads them): the
- *   specification's own value ("the font's ascent must be used"), recorded as a fallback and not as an assumption.
+ *   specification's own value ("the font's ascent must be used"), which markup does not mark.
  * - `ch` and `ic`: the advance of U+0030 and of U+6C34 in the first face whose `cmap` maps it, at that face's
- *   variation (`hmtx`, `HVAR`). No listed face mapping it declines (the table's fallback provider is not asked). An
- *   advance in the vertical axis (`ch` set upright; `ic` in any vertical writing mode, where the query cannot tell
- *   `mixed` from `sideways`) is declined: font has no reader for `vmtx`.
+ *   variation. No listed face mapping it declines (the table's fallback provider is not asked). The advance is the
+ *   horizontal one (`hmtx`, `HVAR`) unless the glyph is set upright: in `vertical-rl` and `vertical-lr`, U+6C34
+ *   under `text-orientation: mixed` or `upright` and "0" under `upright`. An upright glyph's advance is the one down
+ *   the line that inline layout sets it with, shaped top to bottom: `vmtx`, and for a face without it the height
+ *   of the face's line.
  * - `lh` of `line-height: normal`: the first face's ascent, descent and line gap, as inline layout uses them.
  *
  * A query whose font matches no face, or that names no family (markup asks for a root unit while the root's own
  * style is being computed), declines every metric. A failure of the table's `match` (or memory) declines the query
  * and is kept: glay_font_metrics_status() returns it, and a context given the object fails its next layout with it.
  *
- * **The record.** A decline is recorded against the query's element (GMARK_CSS_Font_Query::element): the element
- * whose style is being computed for a local unit, and NULL for a root unit (markup asks those of the root's font
- * with no element). The record is kept for the object's life: a style that no longer uses the unit after a change is
- * still recorded until glay_font_metrics_clear(), after which the caller has the styles computed again
- * (gmark_cssom_document_environment_changed()).
+ * The object keeps no record of what it declined: markup's marks follow an assumed value into the styles that
+ * inherit it, the custom properties that carry it and the animations made from it, where a record by element could
+ * not. A condition is no part of a style and is not marked (a `@container` query's length, say): a caller that must
+ * not decide one by an assumption answers it with a table that declines nothing.
  *
  * The object is single threaded, as markup's computations are, and must outlive every compute context and CSSOM
  * document whose environment it filled.
@@ -72,26 +73,14 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-/** @brief The callbacks' state and record (the struct is private). */
+/** @brief The callbacks' state (the struct is private). */
 typedef struct GLAY_FontMetrics GLAY_FontMetrics;
-
-/** @brief A font-relative unit whose metric the callbacks answer; a set of them is a mask of GLAY_FONT_METRIC_BIT(). */
-typedef enum GLAY_FontMetricUnit {
-  GLAY_FONT_METRIC_EX = 0, ///< `ex` (`rex`): the x-height.
-  GLAY_FONT_METRIC_CH,     ///< `ch` (`rch`): the advance of "0".
-  GLAY_FONT_METRIC_CAP,    ///< `cap` (`rcap`): the cap height.
-  GLAY_FONT_METRIC_IC,     ///< `ic` (`ric`): the advance of U+6C34.
-  GLAY_FONT_METRIC_LH,     ///< `lh` (`rlh`) of `line-height: normal`.
-  GLAY_FONT_METRIC_COUNT   ///< How many; not a unit.
-} GLAY_FontMetricUnit;
-
-/** @brief The bit of a unit in a mask. */
-#define GLAY_FONT_METRIC_BIT(unit) (1u << (unsigned)(unit))
 
 /**
  * @brief Make the callbacks' state over a copy of `fonts`.
@@ -100,7 +89,7 @@ typedef enum GLAY_FontMetricUnit {
 GLAY_API GLAY_Result glay_font_metrics_create(const GLAY_Fonts * fonts, const GLAY_Allocator * allocator,
     GLAY_FontMetrics ** out, GLAY_Error * error);
 
-/** @brief Free the object and its record. NULL is accepted. */
+/** @brief Free the object. NULL is accepted. */
 GLAY_API void glay_font_metrics_destroy(GLAY_FontMetrics * metrics);
 
 /**
@@ -115,19 +104,7 @@ GLAY_API void glay_font_metrics_destroy(GLAY_FontMetrics * metrics);
  */
 GLAY_API GLAY_Result glay_font_metrics_environment(GLAY_FontMetrics * metrics, GMARK_CSS_Environment * env, GLAY_Error * error);
 
-/**
- * @brief The units whose metric was declined for `element`, so that markup used an assumed value: a mask of
- * GLAY_FONT_METRIC_BIT(). `element` NULL: the root units' (`rex` and the others). 0 for a NULL object.
- */
-GLAY_API unsigned glay_font_metrics_assumed(const GLAY_FontMetrics * metrics, const void * element);
-
-/**
- * @brief The units whose metric was the specification's fallback for `element` (`cap` taken from the ascent): a mask
- * of GLAY_FONT_METRIC_BIT(). Not an assumption, and not refused. `element` NULL: the root units'.
- */
-GLAY_API unsigned glay_font_metrics_fell_back(const GLAY_FontMetrics * metrics, const void * element);
-
-/** @brief Forget the record and the kept failure (the cache of the table's answers is kept). NULL is accepted. */
+/** @brief Forget the kept failure (the cache of the table's answers is kept). NULL is accepted. */
 GLAY_API void glay_font_metrics_clear(GLAY_FontMetrics * metrics);
 
 /**
@@ -138,10 +115,11 @@ GLAY_API void glay_font_metrics_clear(GLAY_FontMetrics * metrics);
 GLAY_API GLAY_Result glay_font_metrics_status(const GLAY_FontMetrics * metrics, GLAY_Error * error);
 
 /**
- * @brief The refusal's feature for a unit whose metric was assumed: `ex units without the font's metric`, or for the
- * root form (`root` true) `rex units without the font's metric`. NULL for a unit outside the enumeration. Static.
+ * @brief The refusal's feature for one bit of GMARK_CSS_Assumed_Metric (css_computed.h): `ex units without the font's
+ * metric`, and for a root form's bit `rex units without the font's metric`. NULL for 0, for more than one bit and for
+ * a bit that is none. Static.
  */
-GLAY_API const char * glay_font_metric_feature(GLAY_FontMetricUnit unit, bool root);
+GLAY_API const char * glay_font_metric_feature(uint32_t bit);
 
 #ifdef __cplusplus
 }

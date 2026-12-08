@@ -19,7 +19,7 @@
  */
 
 // markup's font-metric callbacks answered from the caller's fonts (font_metrics.h, design.md §12, "Font-relative
-// lengths"), and the refusal of a style that holds an assumed value.
+// lengths"), and the refusal of a style that holds a value markup marked as made from an assumed metric.
 //
 // Ahem's metrics are the web-platform-tests' own: every glyph (U+0030 and U+6C34 among them) is a 1em square, the
 // ascent is 0.8em and the descent 0.2em with no line gap, and the OS/2 table (version 3) gives an x-height and a
@@ -131,12 +131,16 @@ double computed(Page & p, const char * sel, const char * property) {
   return out;
 }
 
-unsigned assumed(const Page & p, const char * sel) {
-  return glay_font_metrics_assumed(p.metrics, sel ? static_cast<const void *>(p.el(sel)) : nullptr);
-}
-
-unsigned fell_back(const Page & p, const char * sel) {
-  return glay_font_metrics_fell_back(p.metrics, sel ? static_cast<const void *>(p.el(sel)) : nullptr);
+// markup's marks of assumed metrics on the style of `sel` (or of its pseudo-element): bits of GMARK_CSS_Assumed_Metric.
+uint32_t assumed(Page & p, const char * sel, const char * pseudo = nullptr) {
+  GMARK_CSS_Computed_Style * s = nullptr;
+  EXPECT_EQ(gmark_cssom_document_computed_style(p.doc, gmark_css_markup_handle(p.el(sel)), pseudo,
+                pseudo ? std::strlen(pseudo) : 0, &s),
+      GMARK_CSS_OK);
+  EXPECT_NE(s, nullptr) << sel;
+  uint32_t out = gmark_css_computed_assumed_any(s);
+  gmark_css_computed_free(s);
+  return out;
 }
 
 // The block boxes' physical border boxes, by node (horizontal-tb pages only: a child's logical offset is physical).
@@ -172,11 +176,12 @@ std::map<const void *, Rect> lay(Context & cx, GLAY_Result want = GLAY_OK, GLAY_
   return out;
 }
 
-constexpr unsigned EX = GLAY_FONT_METRIC_BIT(GLAY_FONT_METRIC_EX);
-constexpr unsigned CH = GLAY_FONT_METRIC_BIT(GLAY_FONT_METRIC_CH);
-constexpr unsigned CAP = GLAY_FONT_METRIC_BIT(GLAY_FONT_METRIC_CAP);
-constexpr unsigned IC = GLAY_FONT_METRIC_BIT(GLAY_FONT_METRIC_IC);
-constexpr unsigned LH = GLAY_FONT_METRIC_BIT(GLAY_FONT_METRIC_LH);
+constexpr uint32_t EX = GMARK_CSS_ASSUMED_EX;
+constexpr uint32_t CH = GMARK_CSS_ASSUMED_CH;
+constexpr uint32_t CAP = GMARK_CSS_ASSUMED_CAP;
+constexpr uint32_t IC = GMARK_CSS_ASSUMED_IC;
+constexpr uint32_t LH = GMARK_CSS_ASSUMED_LH;
+constexpr uint32_t REX = GMARK_CSS_ASSUMED_REX;
 
 } // namespace
 
@@ -197,7 +202,6 @@ TEST(FontMetrics, AhemAnswersEveryUnit) {
   EXPECT_EQ(computed(p, "#l", "width"), 60.0);
   for (const char * sel : {"#x", "#c", "#h", "#i", "#l"}) {
     EXPECT_EQ(assumed(p, sel), 0u) << sel;
-    EXPECT_EQ(fell_back(p, sel), 0u) << sel;
   }
   Context cx(p);
   auto boxes = lay(cx);
@@ -214,25 +218,28 @@ TEST(FontMetrics, AhemRootUnitsAreTheRootsFont) {
       glay_test_fonts(true));
   EXPECT_EQ(computed(p, "#t", "width"), 80.0);
   EXPECT_EQ(computed(p, "#t", "height"), 100.0);
-  EXPECT_EQ(assumed(p, nullptr), 0u);
+  EXPECT_EQ(assumed(p, "#t"), 0u);
   Context cx(p);
   lay(cx);
 }
 
-// With no callbacks markup assumes CSS Values 4's values (0.5em for `ex`), and a context has no record to refuse by.
+// With no callbacks markup assumes CSS Values 4's values (0.5em for `ex`) and marks the value, which a context
+// refuses without the object as with it.
 TEST(FontMetrics, WithoutTheCallbacksMarkupAssumes) {
   Page p("<div id=t></div>", "#t{font:20px Ahem;width:10ex}");
   EXPECT_EQ(p.metrics, nullptr);
   EXPECT_EQ(computed(p, "#t", "width"), 100.0);
+  EXPECT_EQ(assumed(p, "#t"), EX);
   Context cx(p);
-  lay(cx);
+  GLAY_Error e{};
+  lay(cx, GLAY_ERR_UNSUPPORTED, &e);
+  EXPECT_STREQ(e.field, "ex units without the font's metric");
 }
 
 // ---- a face without the metrics ----
 
-// OS/2 version 1 has no sxHeight: `ex` is declined, markup assumes 0.5em, and the decline is recorded. It has no
-// sCapHeight either: `cap` is the ascent ("the font's ascent must be used"), the specification's value, recorded as a
-// fallback and not as an assumption. It maps no "0" and no U+6C34: `ch` (0.5em) and `ic` (1em) are assumed. Its line
+// OS/2 version 1 has no sxHeight: `ex` is declined, markup assumes 0.5em, and marks the value. It has no sCapHeight
+// either: `cap` is the ascent ("the font's ascent must be used"), the specification's value, which is not marked. It maps no "0" and no U+6C34: `ch` (0.5em) and `ic` (1em) are assumed. Its line
 // metrics answer `lh`.
 TEST(FontMetrics, AFaceWithoutSxHeight) {
   Page p("<div id=x></div><div id=c></div><div id=h></div><div id=i></div><div id=l></div>",
@@ -246,7 +253,6 @@ TEST(FontMetrics, AFaceWithoutSxHeight) {
   EXPECT_EQ(assumed(p, "#x"), EX);
   EXPECT_EQ(computed(p, "#c", "width"), 160.0);
   EXPECT_EQ(assumed(p, "#c"), 0u);
-  EXPECT_EQ(fell_back(p, "#c"), CAP);
   EXPECT_EQ(computed(p, "#h", "width"), 100.0);
   EXPECT_EQ(assumed(p, "#h"), CH);
   EXPECT_EQ(computed(p, "#i", "width"), 200.0);
@@ -260,7 +266,43 @@ TEST(FontMetrics, XHeightAndCapHeightAreEachTheirOwn) {
   Page p("<div id=x></div><div id=c></div>", "div{font:100px Ahem} #x{width:1ex} #c{width:1cap}", false, false, v2_fonts());
   EXPECT_EQ(computed(p, "#x", "width"), 52.0);
   EXPECT_EQ(computed(p, "#c", "width"), 72.0);
-  EXPECT_EQ(assumed(p, "#x") | assumed(p, "#c") | fell_back(p, "#c"), 0u);
+  EXPECT_EQ(assumed(p, "#x") | assumed(p, "#c"), 0u);
+}
+
+// The face asked for is the one text is set in: `italic` asks for italic, and `oblique` for oblique, with its angle
+// only where it has one (CSS Fonts 4: a bare `oblique` leaves the angle to the user agent). A table that answers each
+// slant with a different face: roman os2-v1 (no x-height, so `ex` is assumed), italic os2-v2 (0.52em), oblique Ahem
+// (0.8em).
+std::vector<std::pair<bool, double>> g_obliques; // the oblique queries' angle, where one was given
+
+GLAY_Result match_by_slant(void *, const GFNT_FontQuery * q, GLAY_FontMatch * out, GLAY_Error *) {
+  static const GFNT_Face * faces[1];
+  faces[0] = q->slant == GFNT_SLANT_ITALIC ? os2_v2() : q->slant == GFNT_SLANT_OBLIQUE ? glay_test_ahem() : os2_v1();
+  if (q->slant == GFNT_SLANT_OBLIQUE) {
+    g_obliques.emplace_back(q->oblique_angle_set, q->oblique_angle / 65536.0);
+  }
+  out->faces = faces;
+  out->variations = nullptr;
+  out->count = 1;
+  return GLAY_OK;
+}
+
+TEST(FontMetrics, TheSlantIsTheOneTextIsSetIn) {
+  GLAY_Fonts fonts{};
+  fonts.size = sizeof fonts;
+  fonts.match = &match_by_slant;
+  g_obliques.clear();
+  Page p("<div id=n></div><div id=i></div><div id=o></div><div id=a></div>",
+      "div{font:100px Ahem;width:1ex} #i{font-style:italic} #o{font-style:oblique} #a{font-style:oblique 20deg}", false,
+      false, &fonts);
+  EXPECT_EQ(computed(p, "#n", "width"), 50.0);
+  EXPECT_EQ(assumed(p, "#n"), EX);
+  EXPECT_EQ(computed(p, "#i", "width"), 52.0);
+  EXPECT_EQ(computed(p, "#o", "width"), 80.0);
+  EXPECT_EQ(computed(p, "#a", "width"), 80.0);
+  EXPECT_EQ(assumed(p, "#i") | assumed(p, "#o") | assumed(p, "#a"), 0u);
+  std::set<std::pair<bool, double>> got(g_obliques.begin(), g_obliques.end());
+  EXPECT_EQ(got, (std::set<std::pair<bool, double>>{{false, 0.0}, {true, 20.0}}));
 }
 
 // ---- the heights measured from the glyphs ----
@@ -394,7 +436,7 @@ TEST(FontMetrics, WithoutTheFieldsTheHeightsAreTheGlyphs) {
   Page p("<div id=x></div><div id=c></div>", "div{font:100px Ahem} #x{width:1ex} #c{width:1cap}", false, false, &f.fonts);
   EXPECT_DOUBLE_EQ(computed(p, "#x", "width"), 56.0);
   EXPECT_EQ(computed(p, "#c", "width"), 72.0);
-  EXPECT_EQ(assumed(p, "#x") | assumed(p, "#c") | fell_back(p, "#c"), 0u);
+  EXPECT_EQ(assumed(p, "#x") | assumed(p, "#c"), 0u);
   Context cx(p, true, GLAY_DOCUMENT_NO_QUIRKS, &f.fonts);
   auto boxes = lay(cx);
   EXPECT_EQ(boxes[p.el("#x")].w, px(56));
@@ -409,7 +451,7 @@ TEST(FontMetrics, OnlyTheGlyphAFaceMapsIsMeasured) {
   EXPECT_DOUBLE_EQ(computed(p, "#x", "width"), 56.0);
   EXPECT_EQ(assumed(p, "#x"), 0u);
   EXPECT_EQ(computed(p, "#c", "width"), 80.0);
-  EXPECT_EQ(fell_back(p, "#c"), CAP);
+  EXPECT_EQ(assumed(p, "#c"), 0u);
 }
 
 // The overshoot: Ahem with its sxHeight and sCapHeight set to zero ("not set"). Its "o" and "O" are the 1em square,
@@ -428,7 +470,7 @@ TEST(FontMetrics, TheDepthBelowTheBaselineIsSubtracted) {
   Page p("<div id=x></div><div id=c></div>", "div{font:100px Ahem} #x{width:1ex} #c{width:1cap}", false, false, &f.fonts);
   EXPECT_EQ(computed(p, "#x", "width"), 60.0);
   EXPECT_EQ(computed(p, "#c", "width"), 60.0);
-  EXPECT_EQ(assumed(p, "#x") | assumed(p, "#c") | fell_back(p, "#c"), 0u);
+  EXPECT_EQ(assumed(p, "#x") | assumed(p, "#c"), 0u);
 }
 
 // The strict form refuses a style that holds an assumed value, by its unit, step `-`: the caller's fonts decide it.
@@ -447,9 +489,9 @@ TEST(FontMetrics, TheAscentForCapIsNotRefused) {
   lay(cx);
 }
 
-// The reporting form names each unit once for its element, its pseudo-elements' styles included (markup asks those
-// of the element), and lays the style out with the assumed value.
-TEST(FontMetrics, ReportingNamesEachUnitOncePerElement) {
+// The reporting form names each unit marked on a style once, the element's and each pseudo-element's on their own,
+// and lays the style out with the assumed value.
+TEST(FontMetrics, ReportingNamesEachUnitOncePerStyle) {
   Page p("<div id=t></div><div id=u></div>",
       "div{font:20px Ahem} #t{width:10ex;height:1ex;margin-top:1ch} #t::before{content:'';display:block;width:2ex}"
       " #u{width:10cap}",
@@ -457,38 +499,59 @@ TEST(FontMetrics, ReportingNamesEachUnitOncePerElement) {
   Context cx(p, false, GLAY_DOCUMENT_NO_QUIRKS, v1_fonts());
   auto boxes = lay(cx);
   std::multiset<std::string> got(cx.refused.features.begin(), cx.refused.features.end());
-  EXPECT_EQ(got, (std::multiset<std::string>{"ex units without the font's metric (-)", "ch units without the font's metric (-)"}));
+  EXPECT_EQ(got, (std::multiset<std::string>{"ex units without the font's metric (-)", "ch units without the font's metric (-)",
+                     "ex units without the font's metric (-)"}));
   for (const void * n : cx.refused.nodes) {
     EXPECT_EQ(n, p.el("#t"));
   }
+  std::multiset<GLAY_Pseudo> pseudos(cx.refused.pseudos.begin(), cx.refused.pseudos.end());
+  EXPECT_EQ(pseudos, (std::multiset<GLAY_Pseudo>{GLAY_PSEUDO_NONE, GLAY_PSEUDO_NONE, GLAY_PSEUDO_BEFORE}));
   EXPECT_EQ(boxes[p.el("#t")].w, px(100));
   // The next layout reports them again, and only them.
   cx.refused = Refused{};
   lay(cx);
-  EXPECT_EQ(cx.refused.features.size(), 2u);
+  EXPECT_EQ(cx.refused.features.size(), 3u);
 }
 
-// markup asks a pseudo-element's metrics of its originating element, so a unit only a ::before uses is refused on the
-// element, with the pseudo-element named where it was found.
-TEST(FontMetrics, APseudoElementsUnitIsTheElements) {
+// A unit only a ::before uses is marked on the ::before's style, not the element's, and refused there.
+TEST(FontMetrics, APseudoElementsUnitIsItsOwn) {
   Page p("<div id=t></div>", "#t{width:10px} #t::before{content:'';display:block;width:2ex}", false, false, v1_fonts());
+  EXPECT_EQ(assumed(p, "#t"), 0u);
+  EXPECT_EQ(assumed(p, "#t", "::before"), EX);
   Context cx(p, false, GLAY_DOCUMENT_NO_QUIRKS, v1_fonts());
   lay(cx);
   EXPECT_EQ(cx.refused.features, (std::vector<std::string>{"ex units without the font's metric (-)"}));
   ASSERT_EQ(cx.refused.nodes.size(), 1u);
   EXPECT_EQ(cx.refused.nodes[0], p.el("#t"));
-  EXPECT_EQ(assumed(p, "#t"), EX);
+  EXPECT_EQ(cx.refused.pseudos[0], GLAY_PSEUDO_BEFORE);
 }
 
-// A root unit's metric is asked of the root's font with no element: recorded as the root's, refused once.
-TEST(FontMetrics, ARootUnitIsRefusedOnce) {
-  Page p("<div id=t></div><div id=u></div>", "#t,#u{width:10rex}", false, false, v1_fonts());
+// A root unit's metric is asked of the root's font; the value made from it is marked with the root form's bit on the
+// style that uses it, and refused there: on each element that does, and not on the root, which does not.
+TEST(FontMetrics, ARootUnitIsRefusedWhereItIsUsed) {
+  Page p("<div id=t></div><div id=u></div><div id=v></div>", "#t,#u{width:10rex}", false, false, v1_fonts());
   EXPECT_EQ(computed(p, "#t", "width"), 80.0); // 0.5 of the initial 16px
-  EXPECT_EQ(assumed(p, nullptr), EX);
-  EXPECT_EQ(assumed(p, "#t"), 0u);
+  EXPECT_EQ(assumed(p, "#t"), REX);
+  EXPECT_EQ(assumed(p, "html"), 0u);
+  EXPECT_EQ(assumed(p, "#v"), 0u);
   Context cx(p, false, GLAY_DOCUMENT_NO_QUIRKS, v1_fonts());
   lay(cx);
-  EXPECT_EQ(cx.refused.features, (std::vector<std::string>{"rex units without the font's metric (-)"}));
+  EXPECT_EQ(cx.refused.features,
+      (std::vector<std::string>{"rex units without the font's metric (-)", "rex units without the font's metric (-)"}));
+  EXPECT_EQ(cx.refused.nodes, (std::vector<const void *>{p.el("#t"), p.el("#u")}));
+}
+
+// The mark follows the value: a font size made from an assumed `ex` is inherited, and so is the assumption, which the
+// heir is refused for as well (a record by element saw only the element that wrote the unit).
+TEST(FontMetrics, AnInheritedAssumptionIsRefusedOnTheHeir) {
+  Page p("<div id=t><div id=c></div></div><div id=d></div>", "#t{font-size:4ex}", false, false, v1_fonts());
+  EXPECT_EQ(computed(p, "#c", "font-size"), 32.0); // 4 times 0.5 of 16px
+  EXPECT_EQ(assumed(p, "#t"), EX);
+  EXPECT_EQ(assumed(p, "#c"), EX);
+  EXPECT_EQ(assumed(p, "#d"), 0u);
+  Context cx(p, false, GLAY_DOCUMENT_NO_QUIRKS, v1_fonts());
+  lay(cx);
+  EXPECT_EQ(cx.refused.nodes, (std::vector<const void *>{p.el("#t"), p.el("#c")}));
 }
 
 // A style that comes to use an assumed value through a restyle is refused at the next layout.
@@ -508,20 +571,46 @@ TEST(FontMetrics, ARestyleIntoAnAssumedValueIsRefused) {
 
 // ---- what the callbacks decline ----
 
-// `ch` set upright advances in the block axis, and `ic` in any vertical writing mode: font has no vmtx reader, so
-// they are declined, and markup assumes 1em ("0.5em wide by 1em tall").
-TEST(FontMetrics, AVerticalAdvanceIsDeclined) {
-  Page p("<div id=h></div><div id=i></div><div id=s></div>",
-      "div{font:20px Ahem;writing-mode:vertical-rl} #h{text-orientation:upright;width:10ch} #i{width:10ic}"
-      " #s{width:10ch}",
-      false, false, glay_test_fonts(true));
+// A glyph set upright advances down the line, and that advance is the unit's (CSS Values 4: "the used advance
+// measure"): "0" under `text-orientation: upright` and U+6C34 under `mixed` and `upright` in `vertical-rl` and
+// `vertical-lr`; `sideways`, and the sideways writing modes, rotate both, so that their advance is the horizontal one.
+// os2-v1 edited to map "0" to glyph 2 (640 units across) and U+6C34 to glyph 4 (700): it has no `vmtx`, so a glyph's
+// vertical advance is the height of its line, ascent 800 and descent 200, one em, as inline layout sets it.
+TEST(FontMetrics, AnUprightGlyphsAdvanceIsTheVerticalOne) {
+  Edited f(v1_mapping('0', 0x6C34));
+  Page p("<div id=h0></div><div id=h1></div><div id=h2></div><div id=h3></div>"
+         "<div id=i0></div><div id=i1></div><div id=i2></div><div id=i3></div><div id=i4></div><div id=i5></div>",
+      "div{font:100px Ahem} #h0,#i0{width:1ch} #h0{writing-mode:horizontal-tb}"
+      " #h1,#h2,#h3,#i1,#i2,#i3{writing-mode:vertical-rl} #i4{writing-mode:vertical-lr} #i5{writing-mode:sideways-rl}"
+      " #h1,#i1{text-orientation:mixed} #h2,#i2,#i4,#i5{text-orientation:upright} #h3,#i3{text-orientation:sideways}"
+      " #h1,#h2,#h3{height:1ch} #i0{width:1ic} #i1,#i2,#i3,#i4,#i5{height:1ic}",
+      false, false, &f.fonts);
+  EXPECT_EQ(computed(p, "#h0", "width"), 64.0);
+  EXPECT_EQ(computed(p, "#h1", "height"), 64.0);  // mixed: "0" is set sideways
+  EXPECT_EQ(computed(p, "#h2", "height"), 100.0); // upright
+  EXPECT_EQ(computed(p, "#h3", "height"), 64.0);
+  EXPECT_EQ(computed(p, "#i0", "width"), 70.0);
+  EXPECT_EQ(computed(p, "#i1", "height"), 100.0); // mixed: U+6C34 is set upright
+  EXPECT_EQ(computed(p, "#i2", "height"), 100.0);
+  EXPECT_EQ(computed(p, "#i3", "height"), 70.0);
+  EXPECT_EQ(computed(p, "#i4", "height"), 100.0);
+  EXPECT_EQ(computed(p, "#i5", "height"), 70.0);  // sideways-rl rotates every glyph, whatever text-orientation says
+  for (const char * sel : {"#h0", "#h1", "#h2", "#h3", "#i0", "#i1", "#i2", "#i3", "#i4", "#i5"}) {
+    EXPECT_EQ(assumed(p, sel), 0u) << sel;
+  }
+}
+
+// A face whose `vmtx` gives the glyph its own vertical advance is read for it, as inline layout's shaping reads it. Ahem
+// has no `vmtx` and is a 1em square, so the upright and the horizontal advance agree there.
+TEST(FontMetrics, AhemsUprightAdvanceIsOneEm) {
+  Page p("<div id=h></div><div id=i></div>",
+      "div{font:20px Ahem;writing-mode:vertical-rl} #h{text-orientation:upright;width:10ch} #i{width:10ic}", false, false,
+      glay_test_fonts(true));
   EXPECT_EQ(computed(p, "#h", "width"), 200.0);
-  EXPECT_EQ(assumed(p, "#h"), CH);
   EXPECT_EQ(computed(p, "#i", "width"), 200.0);
-  EXPECT_EQ(assumed(p, "#i"), IC);
-  // "0" in a vertical writing mode that is not upright is set sideways: its horizontal advance.
-  EXPECT_EQ(computed(p, "#s", "width"), 200.0);
-  EXPECT_EQ(assumed(p, "#s"), 0u);
+  EXPECT_EQ(assumed(p, "#h") | assumed(p, "#i"), 0u);
+  Context cx(p);
+  lay(cx);
 }
 
 // A font that matches no face declines every metric.
@@ -548,7 +637,7 @@ TEST(FontMetrics, AFailureOfTheTableIsKept) {
   lay(cx, GLAY_ERR_LIMIT);
   glay_font_metrics_clear(p.metrics);
   EXPECT_EQ(glay_font_metrics_status(p.metrics, nullptr), GLAY_OK);
-  EXPECT_EQ(assumed(p, "#t"), 0u);
+  glay_font_metrics_clear(nullptr);
 }
 
 // ---- the object ----
@@ -577,20 +666,30 @@ TEST(FontMetrics, TheEnvironmentIsFilledOnlyWhenItsUserIsFree) {
   EXPECT_NE(env.font_metric, nullptr);
   EXPECT_NE(env.normal_line_height, nullptr);
   EXPECT_EQ(glay_font_metrics_environment(m, &env, nullptr), GLAY_OK); // its own user again
-  EXPECT_EQ(glay_font_metrics_assumed(nullptr, nullptr), 0u);
   EXPECT_EQ(glay_font_metrics_status(nullptr, nullptr), GLAY_ERR_INVALID);
   glay_font_metrics_destroy(m);
   glay_font_metrics_destroy(nullptr);
 }
 
+// One feature per bit of markup's marks, named by the unit markup names for the bit.
 TEST(FontMetrics, FeatureNames) {
-  EXPECT_STREQ(glay_font_metric_feature(GLAY_FONT_METRIC_EX, false), "ex units without the font's metric");
-  EXPECT_STREQ(glay_font_metric_feature(GLAY_FONT_METRIC_CH, false), "ch units without the font's metric");
-  EXPECT_STREQ(glay_font_metric_feature(GLAY_FONT_METRIC_CAP, false), "cap units without the font's metric");
-  EXPECT_STREQ(glay_font_metric_feature(GLAY_FONT_METRIC_IC, false), "ic units without the font's metric");
-  EXPECT_STREQ(glay_font_metric_feature(GLAY_FONT_METRIC_LH, false), "lh units without the font's metric");
-  EXPECT_STREQ(glay_font_metric_feature(GLAY_FONT_METRIC_IC, true), "ric units without the font's metric");
-  EXPECT_EQ(glay_font_metric_feature(GLAY_FONT_METRIC_COUNT, false), nullptr);
+  EXPECT_STREQ(glay_font_metric_feature(GMARK_CSS_ASSUMED_EX), "ex units without the font's metric");
+  EXPECT_STREQ(glay_font_metric_feature(GMARK_CSS_ASSUMED_RLH), "rlh units without the font's metric");
+  int named = 0;
+  for (uint32_t bit = 1; bit; bit <<= 1) {
+    const char * unit = gmark_css_assumed_metric_name(bit);
+    const char * feature = glay_font_metric_feature(bit);
+    if (!unit) {
+      EXPECT_EQ(feature, nullptr) << bit;
+      continue;
+    }
+    named++;
+    ASSERT_NE(feature, nullptr) << unit;
+    EXPECT_EQ(std::string(feature), std::string(unit) + " units without the font's metric");
+  }
+  EXPECT_EQ(named, 10);
+  EXPECT_EQ(glay_font_metric_feature(0), nullptr);
+  EXPECT_EQ(glay_font_metric_feature(GMARK_CSS_ASSUMED_EX | GMARK_CSS_ASSUMED_CH), nullptr);
 }
 
 int main(int argc, char ** argv) {

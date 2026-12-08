@@ -123,7 +123,7 @@ static GLAY_Box * map_get(const Map * m, GLAY_Node node) {
   }
 }
 
-/* ---- node to the font-metric refusals already made for it ---- */
+/* ---- a set of bits by node ---- */
 
 typedef struct SeenSlot {
   GLAY_Node node;
@@ -134,7 +134,6 @@ typedef struct Seen {
   SeenSlot * slots;
   size_t cap; /* a power of two, or 0 */
   size_t count;
-  unsigned root; /* the root units' */
 } Seen;
 
 static void seen_clear(const GLAY_Allocator * a, Seen * m) {
@@ -214,7 +213,6 @@ struct GLAY_Context {
   GLAY_Mode anon_mode;
   GLAY_InlineEnv inl;       /* inline layout's: the fonts, the modes of inline-level boxes, the parts of split inline boxes */
   const GLAY_FontMetrics * metrics; /* the font-metric callbacks' record, or NULL */
-  Seen metrics_seen;        /* the font-metric refusals made in the current box tree, by element */
   GLAY_Counters * counters; /* box generation's counters and quote depth (counters.c) */
   bool quiet;               /* box generation is only asking what an element would generate: refusals are not kept */
   GMARK_CSS_Property_Id * inherited; /* the inherited properties layout or layout-inline reads (the ledger's) */
@@ -305,7 +303,6 @@ static void free_boxes(GLAY_Context * c) {
   glay__inline_parts_clear(&c->inl);
   glay__inline_first_lines_clear(&c->inl);
   c->refusal_count = 0;
-  seen_clear(c->a, &c->metrics_seen);
   seen_clear(c->a, &c->typo);
   gmark_css_computed_free(c->fl_style);
   c->fl_style = NULL;
@@ -462,7 +459,6 @@ void glay_context_destroy(GLAY_Context * c) {
     return;
   }
   free_boxes(c);
-  seen_clear(c->a, &c->metrics_seen);
   seen_clear(c->a, &c->typo);
   glay__inline_env_free(&c->inl);
   glay_refusal_check_destroy(c->check);
@@ -784,38 +780,30 @@ static GLAY_Result overflow_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pse
   return GLAY_OK;
 }
 
-/* The font-relative units of `n`'s styles (its own and its pseudo-elements', which markup asks of the element) whose
-   metric a callback declined, so that markup used an assumed value: each refused once per box tree, step `-` (the
-   caller's fonts decide it). A root unit's decline is asked with no element; it is refused on the first element
-   checked after it. A failure the callbacks kept fails the layout. */
-static GLAY_Result metrics_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, GLAY_Error * error) {
-  unsigned own, root;
+/* The font-relative units whose metric markup assumed in making a value of `style` (n's, or its pseudo-element's):
+   each refused, step `-` (the caller's fonts decide it). markup marks the value, so a style that inherits or reads it
+   is refused as well, and a style that stops using it is not. A failure the callbacks kept fails the layout. */
+static GLAY_Result metrics_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style,
+    GLAY_Error * error) {
+  uint32_t marks;
   GLAY_Result r;
-  if (!c->metrics) {
-    return GLAY_OK;
-  }
-  if ((r = glay_font_metrics_status(c->metrics, error)) != GLAY_OK) {
+  if (c->metrics && (r = glay_font_metrics_status(c->metrics, error)) != GLAY_OK) {
     return r;
   }
-  own = glay_font_metrics_assumed(c->metrics, n) & ~seen_get(&c->metrics_seen, n);
-  root = glay_font_metrics_assumed(c->metrics, NULL) & ~c->metrics_seen.root;
-  for (unsigned u = 0; u < (unsigned)GLAY_FONT_METRIC_COUNT; u++) {
-    if ((own & GLAY_FONT_METRIC_BIT(u)) &&
-        (r = refuse(c, n, pseudo, glay_font_metric_feature((GLAY_FontMetricUnit)u, false), "-", error)) != GLAY_OK) {
+  marks = gmark_css_computed_assumed_any(style);
+  for (uint32_t bit = 1; marks; bit <<= 1) {
+    const char * feature;
+    if (!(marks & bit)) {
+      continue;
+    }
+    marks &= ~bit;
+    if (!(feature = glay_font_metric_feature(bit))) {
+      feature = "a font-relative unit without the font's metric"; /* a mark newer than this build */
+    }
+    if ((r = refuse(c, n, pseudo, feature, "-", error)) != GLAY_OK) {
       return r;
     }
-    if ((root & GLAY_FONT_METRIC_BIT(u)) &&
-        (r = refuse(c, n, pseudo, glay_font_metric_feature((GLAY_FontMetricUnit)u, true), "-", error)) != GLAY_OK) {
-      return r;
-    }
   }
-  if (c->quiet) {
-    return GLAY_OK; /* nothing was kept, so nothing is seen */
-  }
-  if (own && !seen_add(c->a, &c->metrics_seen, n, own)) {
-    return fail(error, GLAY_ERR_OOM, "Out of memory keeping a refusal", NULL);
-  }
-  c->metrics_seen.root |= root;
   return GLAY_OK;
 }
 
@@ -883,7 +871,7 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
     r = refuse(c, n, pseudo, display.feature, display.step, error);
     goto done;
   }
-  if ((r = metrics_check(c, n, pseudo, error)) != GLAY_OK) {
+  if ((r = metrics_check(c, n, pseudo, style, error)) != GLAY_OK) {
     goto done;
   }
   if (pseudo != GLAY_PSEUDO_FIRST_LETTER && glay__inline_initial_letter(&c->inl, style) &&
@@ -1699,11 +1687,9 @@ static GLAY_Result marker(GLAY_Context * c, size_t fi, GLAY_Box * item, GLAY_Pse
   Made made;
   GLAY_Result r = c->tree->style(c->tree->user, f->node, pseudo, &style, &version, error);
   if (r == GLAY_OK && !style && pseudo != GLAY_PSEUDO_MARKER) {
-    /* A list item ::before or ::after always originates a marker (CSS Lists 3, 3.1), so a styled tree that has no style
-       for it cannot name it: markup's style cache takes one pseudo-element and not `::before::marker`. The list item is
-       laid out with no marker. */
-    return refuse(c, f->node, pseudo == GLAY_PSEUDO_BEFORE_MARKER ? GLAY_PSEUDO_BEFORE : GLAY_PSEUDO_AFTER,
-        "display: list-item on ::before or ::after: no style for its ::before::marker or ::after::marker", "3.9", error);
+    /* A list item ::before or ::after always originates a marker (CSS Lists 3, 3.1): a tree that says it has none is
+       wrong about its own pseudo-elements, as one that gives an element no style is. */
+    return fail(error, GLAY_ERR_INVALID, "The tree gave a list item ::before or ::after no ::marker style", "style");
   }
   if (r != GLAY_OK || !style) {
     return r;

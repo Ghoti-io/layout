@@ -550,8 +550,6 @@ TEST(Generated, APseudoElementsDisplayAndPropertiesAreChecked) {
     const char * feature;
   } cases[] = {
       {"content:'';vertical-align:center", "vertical-align: center (1b)"}, // display: inline, an inline box
-      {"content:'';display:list-item",
-          "display: list-item on ::before or ::after: no style for its ::before::marker or ::after::marker (3.9)"},
       {"content:'';display:table", "display: table (7)"},
       {"content:'';display:block;float:left", "float (7)"},
       {"content:'';display:block;width:calc-size(auto, size)", "width: calc-size() (3.9)"},
@@ -1017,8 +1015,7 @@ TEST(Refusal, TheStrictFormFailsNamingTheFeature) {
       {"<div id=a></div>", "#a{writing-mode:vertical-rl;height:50%}", nullptr},
       {"<div id=a></div>", "#a{writing-mode:vertical-rl;height:50px}", nullptr},
       {"<div id=a></div>", "#a::before{content:'x'}", nullptr},
-      {"<div id=a></div>", "#a::before{content:'x';display:list-item}",
-          "display: list-item on ::before or ::after: no style for its ::before::marker or ::after::marker"},
+      {"<div id=a></div>", "#a::before{content:'x';display:list-item}", nullptr},
       {"<div id=a></div>", "#a{white-space-collapse:preserve}", nullptr},
       {"<div id=a> </div>", "#a{white-space-collapse:preserve}", nullptr},
       {"<div id=a> <span id=s>x</span></div>", "#s{white-space-collapse:preserve}",
