@@ -24,6 +24,10 @@
 
 #include "test_helpers.h"
 
+extern "C" {
+#include "../../src/flow/inline_internal.h"
+}
+
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
@@ -311,6 +315,135 @@ TEST(Ruby, BuiltValuesAreNotRefused) {
     Context cx(p, false);
     Laid l = lay(cx);
     EXPECT_TRUE(cx.refused.features.empty()) << s << ": " << all(cx);
+  }
+}
+
+namespace {
+
+// The box a node generated, found through the fragments that carry it.
+const GLAY_Box * box_of(const GLAY_Fragment * f, const void * node) {
+  for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+    const GLAY_Fragment * k = glay_fragment_child(f, i);
+    const GLAY_Box * b = glay_fragment_box(k);
+    if (b && glay_box_node(b) == node) {
+      return b;
+    }
+    if (const GLAY_Box * in = box_of(k, node)) {
+      return in;
+    }
+  }
+  return nullptr;
+}
+
+} // namespace
+
+// A ruby plan that disagrees with itself or with its boxes is an internal error, never indexed: the plan's own check
+// (which glay__ruby_plan() ends with and every reader of a plan begins with) and the inline layout's reader of a plan
+// both refuse each inconsistency with GLAY_ERR_INTERNAL. The plan is built by hand over the boxes of a laid-out ruby,
+// one base under one annotation, and then broken one way at a time.
+TEST(Ruby, AnInconsistentPlanIsAnInternalError) {
+  Page p("<div>Y<ruby>XX<rt>pp</rt></ruby>Y</div>", kBase);
+  Context cx(p, false);
+  Laid l = lay(cx);
+  ASSERT_NE(l.result, nullptr);
+  const GLAY_Box * ruby = box_of(glay_layout_result_fragment(l.result), p.el("ruby"));
+  ASSERT_NE(ruby, nullptr);
+  const GLAY_Box * text = glay_box_first_child(ruby);
+  ASSERT_NE(text, nullptr);
+  const GLAY_Box * rt = glay_box_next_sibling(text);
+  ASSERT_NE(rt, nullptr);
+
+  GLAY_RubyBase base{};
+  base.kind = GLAY_RUBY_BASE_ANON;
+  base.first = base.last = text;
+  GLAY_RubyAnnotation ann{};
+  ann.box = rt;
+  ann.first = glay_box_first_child(rt);
+  auto plan_of = [&](GLAY_RubyBase * b, GLAY_RubyAnnotation * a) {
+    GLAY_RubyPlan plan{};
+    plan.ruby = ruby;
+    plan.first = text;
+    plan.bases = b;
+    plan.base_count = 1;
+    plan.annotations = a;
+    plan.annotation_count = 1;
+    plan.segment_count = 1;
+    return plan;
+  };
+  {
+    GLAY_RubyBase b = base;
+    GLAY_RubyAnnotation a = ann;
+    GLAY_RubyPlan plan = plan_of(&b, &a);
+    GLAY_Error e{};
+    EXPECT_EQ(glay__ruby_plan_check(&plan, &e), GLAY_OK) << (e.message ? e.message : "");
+  }
+  const struct {
+    const char * what;
+    void (*breakit)(GLAY_RubyPlan &, GLAY_RubyBase &, GLAY_RubyAnnotation &, const GLAY_Box *);
+  } cases[] = {
+      {"an annotation past the last base", [](GLAY_RubyPlan &, GLAY_RubyBase &, GLAY_RubyAnnotation & a, const GLAY_Box *) {
+         a.base_last = 1;
+       }},
+      {"an annotation whose bases run backwards", [](GLAY_RubyPlan & p, GLAY_RubyBase &, GLAY_RubyAnnotation & a, const GLAY_Box *) {
+         p.base_count = 2; // the second base is held (bases[1] below)
+         a.base_first = 1;
+         a.base_last = 0;
+       }},
+      {"an annotation in a segment the plan does not hold",
+          [](GLAY_RubyPlan &, GLAY_RubyBase &, GLAY_RubyAnnotation & a, const GLAY_Box *) { a.segment = 1; }},
+      {"bases counted but not held", [](GLAY_RubyPlan & p, GLAY_RubyBase &, GLAY_RubyAnnotation &, const GLAY_Box *) {
+         p.bases = nullptr;
+       }},
+      {"annotations counted but not held", [](GLAY_RubyPlan & p, GLAY_RubyBase &, GLAY_RubyAnnotation &, const GLAY_Box *) {
+         p.annotations = nullptr;
+       }},
+      {"no container and no first box", [](GLAY_RubyPlan & p, GLAY_RubyBase &, GLAY_RubyAnnotation &, const GLAY_Box *) {
+         p.ruby = nullptr;
+         p.first = nullptr;
+       }},
+      {"an anonymous ruby whose run does not reach its last box",
+          [](GLAY_RubyPlan & p, GLAY_RubyBase &, GLAY_RubyAnnotation &, const GLAY_Box * r) {
+            p.ruby = nullptr;
+            p.last = r;
+          }},
+      {"a base box with no box", [](GLAY_RubyPlan &, GLAY_RubyBase & b, GLAY_RubyAnnotation &, const GLAY_Box *) {
+         b.kind = GLAY_RUBY_BASE_BOX;
+         b.first = nullptr;
+       }},
+      {"an anonymous base whose run does not reach its last box",
+          [](GLAY_RubyPlan &, GLAY_RubyBase & b, GLAY_RubyAnnotation &, const GLAY_Box * r) { b.last = r; }},
+      {"white space with no run", [](GLAY_RubyPlan &, GLAY_RubyBase & b, GLAY_RubyAnnotation &, const GLAY_Box *) {
+         b.kind = GLAY_RUBY_BASE_SPACE;
+         b.last = nullptr;
+       }},
+      {"a base of no known kind", [](GLAY_RubyPlan &, GLAY_RubyBase & b, GLAY_RubyAnnotation &, const GLAY_Box *) {
+         b.kind = (GLAY_RubyBaseKind)9;
+       }},
+      {"an anonymous annotation with no run", [](GLAY_RubyPlan &, GLAY_RubyBase &, GLAY_RubyAnnotation & a, const GLAY_Box *) {
+         a.box = nullptr;
+         a.last = nullptr;
+       }},
+  };
+  for (const auto & k : cases) {
+    GLAY_RubyBase bases[2] = {base, base};
+    GLAY_RubyBase & b = bases[0];
+    GLAY_RubyAnnotation a = ann;
+    GLAY_RubyPlan plan = plan_of(bases, &a);
+    k.breakit(plan, b, a, ruby);
+    GLAY_Error e{};
+    GLAY_Result checked = glay__ruby_plan_check(&plan, &e);
+    EXPECT_EQ(checked, GLAY_ERR_INTERNAL) << k.what;
+    EXPECT_NE(e.message, nullptr) << k.what;
+    if (checked != GLAY_ERR_INTERNAL) {
+      continue; // the reader below would index the inconsistency (with an environment it never reaches)
+    }
+    // The inline layout's reader refuses it before it reads anything of the plan or of its environment.
+    GLAY_InlineEnv env{};
+    GLAY_Error e2{};
+    bool ok = true;
+    EXPECT_EQ(glay__inline_ruby_check(&env, &plan, nullptr, nullptr, &ok, &e2), GLAY_ERR_INTERNAL) << k.what;
+    EXPECT_FALSE(ok) << k.what;
+    EXPECT_NE(e2.message, nullptr) << k.what;
   }
 }
 

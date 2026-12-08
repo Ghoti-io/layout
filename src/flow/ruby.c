@@ -554,6 +554,10 @@ static GLAY_Result segment_pair(Fix * f, const Items * items, const Segment * sg
         a.base_last = p->base_count - 1;
       }
       else {
+        if (j >= real) {
+          r = fail(f->error, GLAY_ERR_INTERNAL, "A ruby annotation was paired past its segment's last base", NULL);
+          goto done;
+        }
         a.base_first = a.base_last = real_at[j++];
       }
       if (a.box) {
@@ -694,6 +698,61 @@ GLAY_Result glay__ruby_plan(const GLAY_InlineEnv * env, const GLAY_Box * ruby, c
   }
   items_free(&f, &items);
   return r;
+}
+
+/* Whether `last` is `first` or one of its later siblings. */
+static bool run_reaches(const GLAY_Box * first, const GLAY_Box * last) {
+  for (const GLAY_Box * k = first; k; k = glay_box_next_sibling(k)) {
+    if (k == last) {
+      return true;
+    }
+  }
+  return false;
+}
+
+GLAY_Result glay__ruby_plan_check(const GLAY_RubyPlan * plan, GLAY_Error * error) {
+  if (!plan || (!plan->ruby && !plan->first)) {
+    return fail(error, GLAY_ERR_INTERNAL, "A ruby plan names neither its container nor its first box", NULL);
+  }
+  if ((plan->base_count && !plan->bases) || (plan->annotation_count && !plan->annotations)) {
+    return fail(error, GLAY_ERR_INTERNAL, "A ruby plan counts bases or annotations it does not hold", NULL);
+  }
+  if (!plan->ruby && plan->last && !run_reaches(plan->first, plan->last)) {
+    return fail(error, GLAY_ERR_INTERNAL, "An anonymous ruby's run does not reach its last box", NULL);
+  }
+  for (size_t i = 0; i < plan->base_count; i++) {
+    const GLAY_RubyBase * base = &plan->bases[i];
+    switch (base->kind) {
+    case GLAY_RUBY_BASE_EMPTY:
+      break;
+    case GLAY_RUBY_BASE_BOX:
+      if (!base->first) {
+        return fail(error, GLAY_ERR_INTERNAL, "A ruby base box in a ruby plan has no box", NULL);
+      }
+      break;
+    case GLAY_RUBY_BASE_ANON:
+    case GLAY_RUBY_BASE_SPACE:
+      if (!base->first || !base->last || !run_reaches(base->first, base->last)) {
+        return fail(error, GLAY_ERR_INTERNAL, "A ruby base's run in a ruby plan does not reach its last box", NULL);
+      }
+      break;
+    default:
+      return fail(error, GLAY_ERR_INTERNAL, "A ruby base in a ruby plan is of no known kind", NULL);
+    }
+  }
+  for (size_t i = 0; i < plan->annotation_count; i++) {
+    const GLAY_RubyAnnotation * a = &plan->annotations[i];
+    if (a->base_first > a->base_last || a->base_last >= plan->base_count) {
+      return fail(error, GLAY_ERR_INTERNAL, "A ruby annotation in a ruby plan spans bases the plan does not hold", NULL);
+    }
+    if (a->segment >= plan->segment_count) {
+      return fail(error, GLAY_ERR_INTERNAL, "A ruby annotation in a ruby plan is in a segment the plan does not hold", NULL);
+    }
+    if (!a->box && (!a->first || !a->last || !run_reaches(a->first, a->last))) {
+      return fail(error, GLAY_ERR_INTERNAL, "An anonymous ruby annotation's run in a ruby plan does not reach its last box", NULL);
+    }
+  }
+  return GLAY_OK;
 }
 
 void glay__ruby_plan_free(const GLAY_InlineEnv * env, GLAY_RubyPlan * plan) {

@@ -2136,16 +2136,24 @@ static bool bidi_paragraph(const GLAY_InlineEnv * env, const GLAY_Box * box) {
 /* The verdict on a planned ruby (glay__inline_ruby_check()), and, when `out` is given (plan->annotation_count long),
    each annotation as layout-inline takes it, its text allocated (the caller frees each). */
 static GLAY_Result ruby_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan, RubyAnn * out, Verdict * v, GLAY_Error * error) {
-  const GMARK_CSS_Computed_Style * rs = ruby_style(plan);
-  const GLAY_Box * at = plan->ruby ? plan->ruby : plan->first;
-  GMARK_CSS_Flow rflow = gmark_css_computed_flow(rs);
-  bool vertical = vertical_flow(&rflow), rtl = rflow.direction == GMARK_CSS_DIRECTION_RTL;
+  const GMARK_CSS_Computed_Style * rs;
+  const GLAY_Box * at;
+  GMARK_CSS_Flow rflow;
+  bool vertical, rtl;
   const GLAY_FontEntry * fe = NULL;
   double size = 0, h = 0, area;
   GLAY_Result r = GLAY_OK;
   char * text = NULL;
   size_t n = 0;
   *v = ok_verdict();
+  if ((r = glay__ruby_plan_check(plan, error)) != GLAY_OK) {
+    return r;
+  }
+  rs = ruby_style(plan);
+  at = plan->ruby ? plan->ruby : plan->first;
+  rflow = gmark_css_computed_flow(rs);
+  vertical = vertical_flow(&rflow);
+  rtl = rflow.direction == GMARK_CSS_DIRECTION_RTL;
   if (plan->feature) {
     *v = refused(plan->feature, plan->step);
     return GLAY_OK;
