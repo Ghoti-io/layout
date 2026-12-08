@@ -105,7 +105,7 @@ TEST(Contain, SizeContainmentSizesAsIfEmpty) {
               "width:max-content} #d{contain:inline-size;width:fit-content} #e{contain:size;min-height:10px;padding:3px;width:max-content}");
   Context cx(p);
   Laid l;
-  lay(cx, l);
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   const GLAY_Fragment * a = l.find(p.el("#a"));
   EXPECT_EQ(W(a), 1280);
   EXPECT_EQ(H(a), 0);
@@ -130,7 +130,7 @@ TEST(Contain, SizeContainmentAndMarginCollapsing) {
       kBase + "#a{contain:size} #b{contain:size;contain-intrinsic-height:20px}");
   Context cx(p);
   Laid l;
-  lay(cx, l);
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   EXPECT_EQ(l.y(p.el("#a")), 15);
   EXPECT_EQ(l.y(p.el("#a1")), 15);
   EXPECT_EQ(l.y(p.el("#t")), 15);
@@ -149,7 +149,7 @@ TEST(Contain, AnEmptySizeContainedBoxDoesNotCollapseThrough) {
       kBase + " #a,#b{margin:10px 0;contain:size} #a{contain-intrinsic-height:30px}");
   Context cx(p);
   Laid l;
-  lay(cx, l);
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   EXPECT_EQ(l.y(p.el("#a")), 15);
   EXPECT_EQ(H(l.find(p.el("#a"))), 30);
   EXPECT_EQ(l.y(p.el("#t")), 55);
@@ -163,7 +163,7 @@ TEST(Contain, LayoutAndPaintContainmentAreIndependent) {
       kBase + ".m{height:20px;margin:10px 0} #a{contain:layout} #b{contain:paint} #c{contain:style}");
   Context cx(p);
   Laid l;
-  lay(cx, l);
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   EXPECT_EQ(l.y(p.el("#a")), 0);
   EXPECT_EQ(l.y(p.el("#a1")), 10);
   EXPECT_EQ(H(l.find(p.el("#a"))), 40);
@@ -180,7 +180,7 @@ TEST(Contain, PaintContainmentClips) {
       kBase + ".big{width:300px;height:200px} #a,#b{width:50px;height:20px;contain:paint} #b{overflow-clip-margin:10px}");
   Context cx(p);
   Laid l;
-  lay(cx, l);
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   const GLAY_Fragment * a = l.find(p.el("#a"));
   GLAY_LogicalRect o = glay_fragment_overflow(a);
   EXPECT_EQ(glay_unit_to_px(o.size.inline_size), 50);
@@ -201,7 +201,7 @@ TEST(Contain, LayoutContainmentHasNoBaseline) {
       kBase + ".ib{display:inline-block} #b{contain:layout} #c{contain:size;contain-intrinsic-height:40px}");
   Context cx(p);
   Laid l;
-  lay(cx, l);
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   GLAY_Baselines a = glay_fragment_baselines(l.find(p.el("#a")));
   GLAY_Baselines b = glay_fragment_baselines(l.find(p.el("#b")));
   GLAY_Baselines c = glay_fragment_baselines(l.find(p.el("#c")));
@@ -220,7 +220,7 @@ TEST(Contain, StyleContainmentScopesCounters) {
               "#e{contain:style;counter-increment:n 5}");
   Context cx(p);
   Laid l;
-  lay(cx, l);
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   // a: 10; b and b2: a new counter each, 1; d: 11; f: e's own new counter, 5, then 6; g: 12.
   const char * ids[] = {"#a", "#b", "#b2", "#d", "#f", "#g"};
   const double want[] = {40, 20, 20, 40, 20, 40};
@@ -239,7 +239,7 @@ TEST(Contain, ContentVisibilityHiddenSkipsTheContents) {
               "#d::before{content:'XX';display:block}");
   Context cx(p);
   Laid l;
-  lay(cx, l);
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   const char * ids[] = {"#a", "#b", "#c", "#d"};
   for (const char * id : ids) {
     const GLAY_Fragment * f = l.find(p.el(id));
@@ -262,7 +262,7 @@ TEST(Contain, ContainmentStopsTheBodysPropagation) {
     Page p("<div id=a style='height:400px'></div>", kBase + "html,body{margin:0} body{contain:paint;overflow:scroll;height:200px}");
     Context cx(p);
     Laid l;
-    lay(cx, l);
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
     const GLAY_FragmentScroll * s = glay_fragment_scroll(l.find(p.el("body")));
     ASSERT_NE(s, nullptr);
     EXPECT_TRUE(s->scroll_container);
@@ -273,7 +273,7 @@ TEST(Contain, ContainmentStopsTheBodysPropagation) {
     Page p("<div id=a style='width:100px;height:40px'></div>", kBase + "html{contain:layout} body{writing-mode:vertical-rl}");
     Context cx(p);
     Laid l;
-    lay(cx, l);
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
     EXPECT_EQ(glay_fragment_flow(l.icb())->writing_mode, GMARK_CSS_WRITING_MODE_HORIZONTAL_TB);
   }
   {
@@ -281,7 +281,7 @@ TEST(Contain, ContainmentStopsTheBodysPropagation) {
     Page p("<div id=a style='width:100px;height:40px'></div>", kBase + "body{writing-mode:vertical-rl}");
     Context cx(p);
     Laid l;
-    lay(cx, l);
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
     EXPECT_EQ(glay_fragment_flow(l.icb())->writing_mode, GMARK_CSS_WRITING_MODE_VERTICAL_RL);
   }
 }
@@ -293,7 +293,7 @@ TEST(Contain, RestylingContainmentEqualsScratch) {
   Context cx(live);
   {
     Laid l;
-    lay(cx, l);
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
     EXPECT_EQ(H(l.find(live.el("#a"))), 50);
   }
   GMARK_Tree_Node * a = live.el("#a");
@@ -303,7 +303,7 @@ TEST(Contain, RestylingContainmentEqualsScratch) {
   ASSERT_EQ(glay_context_changed(cx.c, &ch, 1, nullptr), GLAY_OK);
   {
     Laid l;
-    lay(cx, l);
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
     EXPECT_EQ(H(l.find(live.el("#a"))), 0);
     EXPECT_EQ(l.find(live.el("#a1")), nullptr);
   }
@@ -311,7 +311,7 @@ TEST(Contain, RestylingContainmentEqualsScratch) {
   live.sync();
   ASSERT_EQ(glay_context_changed(cx.c, &ch, 1, nullptr), GLAY_OK);
   Laid l;
-  lay(cx, l);
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   EXPECT_EQ(H(l.find(live.el("#a"))), 50);
   EXPECT_NE(l.find(live.el("#a1")), nullptr);
 }
@@ -345,7 +345,7 @@ TEST(Contain, WhatIsRefusedIsNamed) {
     Page p(k.body, kBase + k.sheet);
     Context cx(p, false);
     Laid l;
-    lay(cx, l);
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
     if (k.feature) {
       ASSERT_FALSE(cx.refused.features.empty()) << k.sheet;
       EXPECT_EQ(cx.refused.features[0], k.feature) << k.sheet;

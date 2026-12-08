@@ -57,14 +57,16 @@ struct Laid {
     if (it == rects.end() || it->second.empty()) {
       return Rect{0, 0, 0, 0};
     }
-    int32_t x0 = INT32_MAX, y0 = INT32_MAX, x1 = INT32_MIN, y1 = INT32_MIN;
+    // In 64 bits: a saturated box sits at the largest length, and its end is past what an int32_t holds.
+    int64_t x0 = INT64_MAX, y0 = INT64_MAX, x1 = INT64_MIN, y1 = INT64_MIN;
     for (const Rect & r : it->second) {
-      x0 = std::min(x0, r.x);
-      y0 = std::min(y0, r.y);
-      x1 = std::max(x1, r.x + r.w);
-      y1 = std::max(y1, r.y + r.h);
+      x0 = std::min<int64_t>(x0, r.x);
+      y0 = std::min<int64_t>(y0, r.y);
+      x1 = std::max<int64_t>(x1, (int64_t)r.x + r.w);
+      y1 = std::max<int64_t>(y1, (int64_t)r.y + r.h);
     }
-    return Rect{x0, y0, x1 - x0, y1 - y0};
+    return Rect{(int32_t)x0, (int32_t)y0, (int32_t)std::min<int64_t>(x1 - x0, INT32_MAX),
+        (int32_t)std::min<int64_t>(y1 - y0, INT32_MAX)};
   }
 };
 
@@ -96,15 +98,13 @@ void collect(const GLAY_Fragment * f, int32_t ox, int32_t oy, const void * owner
   }
 }
 
-Laid lay(Context & cx, const GLAY_Environment & env = viewport()) {
-  Laid out;
+void lay(Laid & out, Context & cx, const GLAY_Environment & env = viewport()) {
   GLAY_Error e{};
   GLAY_Result r = glay_context_layout(cx.c, &env, &out.result, &e);
-  EXPECT_EQ(r, GLAY_OK) << (e.message ? e.message : "") << " " << (e.field ? e.field : "");
+  ASSERT_EQ(r, GLAY_OK) << (e.message ? e.message : "") << " " << (e.field ? e.field : "");
   if (r == GLAY_OK) {
     collect(glay_layout_result_fragment(out.result), 0, 0, nullptr, out);
   }
-  return out;
 }
 
 // Every case: 20px Ahem (16px ascent, 4px descent) on 20px lines, annotations at 10px. markup's sheet gives `rt` no
@@ -139,7 +139,8 @@ TEST(Ruby, AnAnnotationStandsOverItsBase) {
          "<div id=b style='line-height:40px'>Y<ruby id=r2>XX<rt id=t2>pp</rt></ruby></div>",
       kBase);
   Context cx(p, false);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
   EXPECT_EQ(l.at(p.el("#a")), R(0, 0, 1280, 30));
   EXPECT_EQ(l.at(p.el("#r")), R(20, 10, 40, 20));
@@ -158,7 +159,8 @@ TEST(Ruby, ColumnsAreAsWideAsTheirWidestContent) {
          "<div id=b>Y<ruby id=r2>XX<rt id=t3>pppppppppp</rt></ruby><span id=y2>Y</span></div>",
       kBase);
   Context cx(p, false);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
   EXPECT_EQ(l.at(p.el("#r")), R(20, 10, 80, 20));
   EXPECT_EQ(l.at(p.el("#b1")), R(20, 10, 40, 20));
@@ -177,7 +179,8 @@ TEST(Ruby, AnOverflowingRubyKeepsEachAnnotationOverItsBase) {
          "</div>",
       kBase);
   Context cx(p, false);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
   EXPECT_EQ(l.at(p.el("#r")), R(60, 10, 120, 20));
   EXPECT_EQ(l.at(p.el("#t1")), R(60, 0, 40, 10));
@@ -196,7 +199,8 @@ TEST(Ruby, AnonymousBoxesAndPairing) {
          "</div>",
       kBase);
   Context cx(p, false);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
   EXPECT_EQ(l.at(p.el("#s")), R(20, 0, 20, 10));
   EXPECT_EQ(l.at(p.el("#y")), R(40, 10, 20, 20));
@@ -216,7 +220,8 @@ TEST(Ruby, LevelsAndAnnotationContainers) {
          "<rtc id=c2 style='display:ruby-text-container;ruby-position:under'><rt id=t6>ppp</rt></rtc></ruby>Y</div>",
       kBase);
   Context cx(p, false);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
   EXPECT_EQ(l.at(p.el("#a")), R(0, 0, 1280, 30));
   EXPECT_EQ(l.at(p.el("#r")), R(20, 10, 70, 20));
@@ -238,7 +243,8 @@ TEST(Ruby, VerticalText) {
          "<div id=c>Y<ruby id=r3 style='ruby-position:inter-character'>XX<rt id=t3>pp</rt></ruby>Y</div>",
       std::string(kBase) + "div{writing-mode:vertical-rl;height:100px}");
   Context cx(p, false);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
   EXPECT_EQ(l.at(p.el("#r")), R(0, 20, 20, 40));
   EXPECT_EQ(l.at(p.el("#t")), R(20, 20, 10, 40));
@@ -290,7 +296,8 @@ TEST(Ruby, RefusalsNameTheirStep) {
   for (const auto & k : cases) {
     Page p(std::string("<div>Y") + k.body + "Y</div>", std::string(kBase) + k.style);
     Context cx(p, false);
-    Laid l = lay(cx);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_TRUE(refused(cx, k.feature, k.step)) << k.body << ": " << all(cx);
   }
 }
@@ -313,7 +320,8 @@ TEST(Ruby, BuiltValuesAreNotRefused) {
   for (const char * s : styles) {
     Page p("<div>Y<ruby>XX<rt>pppppp</rt></ruby>Y</div>", std::string(kBase) + s);
     Context cx(p, false);
-    Laid l = lay(cx);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_TRUE(cx.refused.features.empty()) << s << ": " << all(cx);
   }
 }
@@ -344,7 +352,8 @@ const GLAY_Box * box_of(const GLAY_Fragment * f, const void * node) {
 TEST(Ruby, AnInconsistentPlanIsAnInternalError) {
   Page p("<div>Y<ruby>XX<rt>pp</rt></ruby>Y</div>", kBase);
   Context cx(p, false);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   ASSERT_NE(l.result, nullptr);
   const GLAY_Box * ruby = box_of(glay_layout_result_fragment(l.result), p.el("ruby"));
   ASSERT_NE(ruby, nullptr);

@@ -226,15 +226,13 @@ void collect(const GLAY_Fragment * f, int32_t ox, int32_t oy, Laid & out) {
   }
 }
 
-Laid lay(Context & cx, const GLAY_Environment & env = viewport()) {
-  Laid out;
+void lay(Laid & out, Context & cx, const GLAY_Environment & env = viewport()) {
   GLAY_Error e{};
   GLAY_Result r = glay_context_layout(cx.c, &env, &out.result, &e);
-  EXPECT_EQ(r, GLAY_OK) << (e.message ? e.message : "") << " " << (e.field ? e.field : "");
+  ASSERT_EQ(r, GLAY_OK) << (e.message ? e.message : "") << " " << (e.field ? e.field : "");
   if (r == GLAY_OK) {
     collect(glay_layout_result_fragment(out.result), 0, 0, out);
   }
-  return out;
 }
 
 const std::string kBase = "body{font:20px/1 Ahem} .b{display:block}";
@@ -252,7 +250,8 @@ void run_cases(const Case * cases, size_t n, const std::string & wrap_open = "",
     const Case & k = cases[i];
     RPage p(wrap_open + "<img id=i " + k.attrs + ">" + wrap_close, kBase + " #i{display:block;" + k.style + "} " + extra);
     Context cx(p.p);
-    Laid l = lay(cx);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_EQ(l.at(p.el("#i")), k.want) << k.attrs << " {" << k.style << "}";
   }
 }
@@ -367,7 +366,8 @@ TEST(AspectRatio, OnANonReplacedBox) {
   for (const K & k : cases) {
     RPage p(std::string("<div id=a>") + k.content + "</div>", kBase + " #a{" + k.style + "}");
     Context cx(p.p);
-    Laid l = lay(cx);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_EQ(l.at(p.el("#a")), k.want) << k.style;
   }
 }
@@ -378,7 +378,8 @@ TEST(AspectRatio, TheTransferInContributions) {
   RPage p("<div><span id=f><div id=a></div></span></div><div><span id=ib></span></div>",
       kBase + " #f{display:inline-block} #a{height:30px;aspect-ratio:2} #ib{display:inline-block;height:20px;aspect-ratio:3}");
   Context cx(p.p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#a")).w, px(60));
   EXPECT_EQ(l.at(p.el("#a")).h, px(30));
   EXPECT_EQ(l.at(p.el("#f")).w, px(60));
@@ -391,7 +392,8 @@ TEST(AspectRatio, AClippingBoxKeepsTheRatio) {
   RPage p("<div><span id=a>XX XX</span></div><div><span id=b>XX XX</span></div>",
       kBase + " #a,#b{display:inline-block;width:20px;aspect-ratio:2} #b{overflow:hidden}");
   Context cx(p.p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#a")).h, px(40));
   EXPECT_EQ(l.at(p.el("#b")).h, px(10));
 }
@@ -401,7 +403,8 @@ TEST(AspectRatio, ItsHeightIsDefinite) {
   RPage p("<div id=a><div id=c></div></div><div id=b></div>",
       kBase + " #a{width:100px;aspect-ratio:4;margin:10px 0} #c{height:50%} #b{height:1px;margin-top:10px}");
   Context cx(p.p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#a")), R(0, 10, 100, 25));
   EXPECT_EQ(l.at(p.el("#c")).h, px(12.5));
   EXPECT_EQ(l.at(p.el("#b")).y, px(45));
@@ -437,7 +440,8 @@ TEST(Contain, OnANonReplacedBox) {
   for (const K & k : cases) {
     RPage p("<div id=cb><div id=a></div></div>", kBase + " #cb{width:300px;height:100px} #a{" + k.style + "}");
     Context cx(p.p);
-    Laid l = lay(cx);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_EQ(l.at(p.el("#a")), k.want) << k.style;
   }
 }
@@ -512,7 +516,8 @@ TEST(Replaced, ATransformExtendsItsParentsScrollableOverflow) {
       kBase + " #a{width:100px;height:50px;overflow:hidden} #i{display:block;padding:5px;transform-box:content-box;"
               "transform-origin:0 0;scale:3}");
   Context cx(p.p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#i")), R(0, 0, 50, 30)); // its layout is unchanged
   const GLAY_Fragment * a = nullptr;
   for (const GLAY_Fragment * f = glay_layout_result_fragment(l.result); f && !a;) {
@@ -551,14 +556,18 @@ TEST(Replaced, WhatIsNotBuiltIsRefusedByName) {
   for (const K & k : cases) {
     RPage p("<img id=i data-m='w40 h20 r2:1 raster'>", kBase + " #i{" + k.style + "}");
     Context cx(p.p, false);
-    lay(cx);
+    {
+      Laid discarded;
+      ASSERT_NO_FATAL_FAILURE(lay(discarded, cx));
+    }
     ASSERT_EQ(cx.refused.features.size(), 1u) << k.style;
     EXPECT_EQ(cx.refused.features[0], k.feature) << k.style;
   }
   // object-fit and object-position place the image in the box and change no size: neither is refused.
   RPage p("<img id=i data-m='w40 h20 r2:1'>", kBase + " #i{display:block;object-fit:cover;object-position:left top}");
   Context cx(p.p, false);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_TRUE(cx.refused.features.empty());
   EXPECT_EQ(l.at(p.el("#i")), R(0, 0, 40, 20));
 }
@@ -570,7 +579,8 @@ TEST(Replaced, AppearanceNoneDevolvesAWidget) {
   RPage p("<div id=a data-m='w50 h20 devolve'>XY</div><div id=b data-m='w50 h20 devolve'>XY</div><div id=c data-m='w50 h20'>XY</div>",
       kBase + " #a{appearance:auto} #b,#c{appearance:none}");
   Context cx(p.p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#a")), R(0, 0, 50, 20));
   EXPECT_EQ(l.at(p.el("#b")), R(0, 20, 1280, 20)); // its children, an ordinary block
   EXPECT_EQ(l.at(p.el("#c")), R(0, 40, 50, 20));   // not devolvable: still replaced
@@ -584,7 +594,8 @@ TEST(Replaced, AsAnAtomicInline) {
   RPage p("<div id=a>X<img id=i data-m='w40 h30 r4:3'>X</div><span id=ib><img id=j data-m='w40 h20 r2:1' style='width:50%'></span>",
       kBase + " #ib{display:inline-block}");
   Context cx(p.p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   // The strut's ascent is 16 and descent 4; the image's 30 is all above the baseline.
   EXPECT_EQ(l.at(p.el("#i")), R(20, 0, 40, 30));
   EXPECT_EQ(l.at(p.el("#a")).h, px(34));
@@ -600,7 +611,8 @@ TEST(Replaced, AsAnAtomicInline) {
 TEST(Replaced, ARatioAloneInAShrinkToFitBox) {
   RPage p("<span id=ib><img id=i data-m='r1:1'></span>", kBase + " #ib{display:inline-block}");
   Context cx(p.p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#ib")).w, px(150));
   EXPECT_EQ(l.at(p.el("#i")).w, px(150));
   EXPECT_EQ(l.at(p.el("#i")).h, px(150));
@@ -610,7 +622,8 @@ TEST(Replaced, ARatioAloneInAShrinkToFitBox) {
 TEST(Replaced, AWidgetsBaseline) {
   RPage p("<div id=a>X<span id=w data-m='w40 h30 base10'></span>X</div>", kBase);
   Context cx(p.p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   // Its baseline 10px down is on the line's, 16px down from the line's top: it sticks up 0, the strut's ascent wins;
   // it sticks down 20 below the baseline.
   EXPECT_EQ(l.at(p.el("#w")), R(20, 6, 40, 30));
@@ -623,7 +636,8 @@ TEST(Generated, AnImageOnAnElementReplacesIt) {
   RPage p("<div id=a>XX</div><div id=b>XX</div><div id=c>XX</div>",
       kBase + " #a{content:url(w40_h20_r2:1)} #b{content:url(bad)} #c{content:url(w40_h20_r2:1);display:contents}");
   Context cx(p.p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#a")), R(0, 0, 40, 20));
   // An invalid image: replaced with nothing, 0x0.
   EXPECT_EQ(l.at(p.el("#b")), R(0, 20, 0, 0));
@@ -636,7 +650,8 @@ TEST(Generated, ImagesInAPseudoElement) {
       kBase + " #a::before{content:url(w40_h20_r2:1)} #b::before{content:'A' url(w10_h10) 'B'}"
               " #c::before{content:url(bad) 'A'} #d::before{content:url(w40_h20_r2:1);width:80px}");
   Context cx(p.p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   // A lone image makes the pseudo-element itself replaced: 40x20, on the baseline.
   EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_BEFORE), R(0, 0, 40, 20));
   // ...whose own sizing properties apply.
@@ -657,7 +672,8 @@ TEST(Marker, ListStyleImage) {
               " #a{list-style-image:url(w10_h10)} #b{list-style-image:url(bad)} #c{list-style-image:url(r1:1)}"
               " #d{list-style-image:url()}");
   Context cx(p.p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   // The image, then a space: 10 + 20, and the text after it.
   EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_MARKER).w, px(30));
   // An invalid image: the list-style-type's marker, "• ", two glyphs.
@@ -672,7 +688,8 @@ TEST(Marker, AnOutsideImageGrowsTheFirstLine) {
   RPage p("<div id=a>X</div><div id=b>X</div>",
       kBase + " div{display:list-item;margin-left:50px} #a{list-style-image:url(w10_h10)} #b{list-style-image:url(w30_h30)}");
   Context cx(p.p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#a")).h, px(20));
   EXPECT_EQ(l.at(p.el("#b")).h, px(34));
 }
@@ -684,7 +701,8 @@ TEST(Html, AlignAndCenterAlignDescendants) {
           "<div align=center><div id=d style='margin-left:10px'></div></div><div align=center><div id=e style='margin:0 auto 0 0'></div></div>",
       kBase + " #a,#b,#c,#d,#e{width:100px;height:1px}");
   Context cx(p.p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#a")).x, px(590));
   EXPECT_EQ(l.at(p.el("#b")).x, px(590));
   EXPECT_EQ(l.at(p.el("#c")).x, px(1180));
@@ -699,7 +717,8 @@ TEST(Html, AMarqueeUpOrDownIs200pxTall) {
   RPage p("<marquee id=a direction=up>X</marquee><marquee id=b>X</marquee><marquee id=c direction=down style='height:10px'>X</marquee>",
       kBase);
   Context cx(p.p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#a")).h, px(200));
   EXPECT_EQ(l.at(p.el("#b")).h, px(20));
   EXPECT_EQ(l.at(p.el("#c")).h, px(10));
@@ -708,7 +727,8 @@ TEST(Html, AMarqueeUpOrDownIs200pxTall) {
 TEST(Html, AnImageThatRepresentsText) {
   RPage p("<div id=a><img id=i alt='AB' data-m='w40 h20'></div><div id=b><img id=j alt='CD' data-m='w40 h20'></div>", kBase, "AB");
   Context cx(p.p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   // The caller says #i represents its text: an inline box with "AB" in it, 40x20; #j is its image.
   EXPECT_EQ(l.at(p.el("#a")).h, px(20));
   EXPECT_EQ(l.at(p.el("#j")), R(0, 20, 40, 20));
@@ -717,7 +737,8 @@ TEST(Html, AnImageThatRepresentsText) {
 TEST(Html, AnImageAlignedMiddle) {
   RPage p("<div id=a>X<img id=i align=middle data-m='w40 h20'></div>", kBase);
   Context cx(p.p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   // Its vertical middle on the baseline: 10 above and 10 below, the strut's 16 above and 4 below.
   EXPECT_EQ(l.at(p.el("#i")), R(20, 6, 40, 20));
   EXPECT_EQ(l.at(p.el("#a")).h, px(26));
@@ -729,7 +750,8 @@ TEST(Replaced, AStyleChangeResizesIt) {
   RPage p("<img id=i data-m='w40 h20 r2:1 swap'>", kBase + " #i{display:block}");
   Context cx(p.p);
   {
-    Laid l = lay(cx);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_EQ(l.at(p.el("#i")), R(0, 0, 20, 40));
   }
   GMARK_Tree_Node * i = p.el("#i");
@@ -738,7 +760,8 @@ TEST(Replaced, AStyleChangeResizesIt) {
   p.p.sync();
   GLAY_Change ch{i, GLAY_CHANGE_STYLE};
   ASSERT_EQ(glay_context_changed(cx.c, &ch, 1, nullptr), GLAY_OK);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#i")), R(0, 0, 40, 20));
 }
 

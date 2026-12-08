@@ -29,6 +29,7 @@
 #include "test_helpers.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <map>
 #include <string>
 #include <utility>
@@ -56,14 +57,16 @@ struct Laid {
     if (it == rects.end() || it->second.empty()) {
       return Rect{0, 0, 0, 0};
     }
-    int32_t x0 = INT32_MAX, y0 = INT32_MAX, x1 = INT32_MIN, y1 = INT32_MIN;
+    // In 64 bits: a saturated box sits at the largest length, and its end is past what an int32_t holds.
+    int64_t x0 = INT64_MAX, y0 = INT64_MAX, x1 = INT64_MIN, y1 = INT64_MIN;
     for (const Rect & r : it->second) {
-      x0 = std::min(x0, r.x);
-      y0 = std::min(y0, r.y);
-      x1 = std::max(x1, r.x + r.w);
-      y1 = std::max(y1, r.y + r.h);
+      x0 = std::min<int64_t>(x0, r.x);
+      y0 = std::min<int64_t>(y0, r.y);
+      x1 = std::max<int64_t>(x1, (int64_t)r.x + r.w);
+      y1 = std::max<int64_t>(y1, (int64_t)r.y + r.h);
     }
-    return Rect{x0, y0, x1 - x0, y1 - y0};
+    return Rect{(int32_t)x0, (int32_t)y0, (int32_t)std::min<int64_t>(x1 - x0, INT32_MAX),
+        (int32_t)std::min<int64_t>(y1 - y0, INT32_MAX)};
   }
   bool has(const void * n, int pseudo) const {
     return rects.count(Key(n, pseudo)) != 0;
@@ -99,15 +102,13 @@ void collect(const GLAY_Fragment * f, int32_t ox, int32_t oy, Laid & out) {
   }
 }
 
-Laid lay(Context & cx, const GLAY_Environment & env = viewport()) {
-  Laid out;
+void lay(Laid & out, Context & cx, const GLAY_Environment & env = viewport()) {
   GLAY_Error e{};
   GLAY_Result r = glay_context_layout(cx.c, &env, &out.result, &e);
-  EXPECT_EQ(r, GLAY_OK) << (e.message ? e.message : "") << " " << (e.field ? e.field : "");
+  ASSERT_EQ(r, GLAY_OK) << (e.message ? e.message : "") << " " << (e.field ? e.field : "");
   if (r == GLAY_OK) {
     collect(glay_layout_result_fragment(out.result), 0, 0, out);
   }
-  return out;
 }
 
 const char * const kAhem = "body{font:20px/1 Ahem}ol,ul{margin:0}";
@@ -128,7 +129,8 @@ struct MPage : Page {
 TEST(Marker, OutsideBesideTheBorderBoxOnTheFirstBaseline) {
   MPage p("<ol id=o><li id=a><span id=s>XX</span><li id=b><span id=t>XX</span></ol>", "ol{padding-left:100px}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_MARKER), R(40, 0, 60, 20));
   EXPECT_EQ(l.at(p.el("#b"), GLAY_PSEUDO_MARKER), R(40, 20, 60, 20));
   EXPECT_EQ(l.text[Key(p.el("#a"), GLAY_PSEUDO_MARKER)], "1. ");
@@ -142,7 +144,8 @@ TEST(Marker, OutsideBesideTheBorderBoxOnTheFirstBaseline) {
 TEST(Marker, OutsideTallMarkerGrowsTheFirstLine) {
   MPage p("<ol id=o><li id=a><span id=s>XX</span></ol>", "ol{padding-left:200px} li::marker{font-size:40px}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#a")), R(200, 0, 1080, 40));
   EXPECT_EQ(l.at(p.el("#s")), R(200, 16, 40, 20));
   EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_MARKER), R(80, 0, 120, 40));
@@ -153,7 +156,8 @@ TEST(Marker, OutsideTallMarkerGrowsTheFirstLine) {
 TEST(Marker, OutsideMarkerLineHeightIsItsOwn) {
   MPage p("<ol id=o><li id=a><span id=s>XX</span></ol>", "ol{padding-left:100px} li::marker{line-height:60px}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#a")).h, px(60));
   EXPECT_EQ(l.at(p.el("#s")).y, px(20));
   EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_MARKER), R(40, 0, 60, 60));
@@ -165,7 +169,8 @@ TEST(Marker, OutsideMarkerNegativeDescent) {
   MPage p("<ol id=o><li id=a><span id=s>XX</span> <span id=t>XX</span></ol>",
       "ol{padding-left:100px} li{line-height:10px;width:40px} li::marker{font-size:40px}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#a")).h, px(26));
   EXPECT_EQ(l.at(p.el("#s")).y, px(1));
   EXPECT_EQ(l.at(p.el("#t")).y, px(11));
@@ -175,7 +180,8 @@ TEST(Marker, OutsideMarkerNegativeDescent) {
 TEST(Marker, OutsideEmptyItemMakesALine) {
   MPage p("<ol id=o><li id=a></li><li id=b> </li><li id=c><span id=t>XX</span></ol>", "ol{padding-left:100px}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#a")), R(100, 0, 1180, 20));
   EXPECT_EQ(l.at(p.el("#b")), R(100, 20, 1180, 20));
   EXPECT_EQ(l.at(p.el("#t")), R(100, 40, 40, 20));
@@ -188,7 +194,8 @@ TEST(Marker, OutsideAlignedWithADescendantsFirstLine) {
   MPage p("<ol id=o><li id=a><div id=e style='height:10px'></div><div id=d><span id=s>XX</span></div></ol>",
       "ol{padding-left:100px} li::marker{font-size:40px}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#a")), R(100, 0, 1180, 30));
   EXPECT_EQ(l.at(p.el("#s")), R(100, 10, 40, 20));
   // The baseline is at 26: the marker's 32 above it.
@@ -200,7 +207,8 @@ TEST(Marker, OutsideAlignedWithADescendantsFirstLine) {
 TEST(Marker, OutsideJoinsAnAnonymousFirstLine) {
   MPage p("<ol id=o><li id=a><span id=s>XX</span><div id=d>YY</div></ol>", "ol{padding-left:100px} li::marker{font-size:40px}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#a")).h, px(60));
   EXPECT_EQ(l.at(p.el("#s")).y, px(16));
   EXPECT_EQ(l.at(p.el("#d")).y, px(40));
@@ -210,7 +218,8 @@ TEST(Marker, OutsideJoinsAnAnonymousFirstLine) {
 TEST(Marker, OutsideNoLineAtAll) {
   MPage p("<ol id=o><li id=a style='padding-top:7px'><div id=e style='height:10px'></div></ol>", "ol{padding-left:100px}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#a")).h, px(17));
   EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_MARKER), R(40, 7, 60, 20));
 }
@@ -220,7 +229,8 @@ TEST(Marker, OutsideAgainstTheBorderEdge) {
   MPage p("<ol id=o><li id=a><span id=s>XX</span></ol>",
       "ol{padding-left:100px} li::marker{font-size:40px} li{border-left:7px solid;padding-left:5px;margin-left:11px}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_MARKER), R(-9, 0, 120, 40));
   EXPECT_EQ(l.at(p.el("#s")), R(123, 16, 40, 20));
 }
@@ -229,7 +239,8 @@ TEST(Marker, OutsideAgainstTheBorderEdge) {
 TEST(Marker, OutsideRightToLeft) {
   MPage p("<ol id=o><li id=a><span id=s>XX</span></ol>", "ol{padding-right:100px;direction:rtl}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#a")), R(0, 0, 1180, 20));
   EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_MARKER), R(1180, 0, 60, 20));
 }
@@ -239,7 +250,8 @@ TEST(Marker, MarkerSideMatchParent) {
   MPage p("<ol id=o><li id=a dir=rtl><span id=s>XX</span><li id=b dir=rtl><span id=t>XX</span></ol>",
       "ol{padding-left:100px} #b{marker-side:match-parent}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_MARKER).x, px(1280));
   EXPECT_EQ(l.at(p.el("#b"), GLAY_PSEUDO_MARKER).x, px(40));
 }
@@ -248,7 +260,8 @@ TEST(Marker, MarkerSideMatchParent) {
 TEST(Marker, Nested) {
   MPage p("<ol id=o><li id=a><ol id=q><li id=b><span id=s>XX</span></ol></ol>", "ol{padding-left:100px}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_MARKER), R(40, 0, 60, 20));
   EXPECT_EQ(l.at(p.el("#b"), GLAY_PSEUDO_MARKER), R(140, 0, 60, 20));
   EXPECT_EQ(l.at(p.el("#s")), R(200, 0, 40, 20));
@@ -259,7 +272,8 @@ TEST(Marker, StringsAndContent) {
   MPage p("<ul id=o><li id=a><span id=s>XX</span><li id=b><span id=t>XX</span></ul>",
       "ul{padding-left:100px;list-style-type:'-- '} #b::marker{content:'QQQQ'}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_MARKER), R(40, 0, 60, 20));
   EXPECT_EQ(l.at(p.el("#b"), GLAY_PSEUDO_MARKER), R(20, 20, 80, 20));
 }
@@ -272,7 +286,8 @@ TEST(Marker, InsideIsTheFirstInlineBox) {
   MPage p("<ol id=o><li id=a><span id=s>XX</span><li id=b> <span id=t>XX</span><li id=c></li></ol>",
       "ol{padding-left:100px;list-style-position:inside} li{white-space:pre}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#s")), R(160, 0, 40, 20));
   EXPECT_EQ(l.at(p.el("#t")), R(180, 20, 40, 20));
   EXPECT_EQ(l.at(p.el("#c")), R(100, 40, 1180, 20));
@@ -283,7 +298,8 @@ TEST(Marker, InsideTallMarker) {
   MPage p("<ol id=o><li id=a><span id=s>XX</span></ol>",
       "ol{padding-left:100px;list-style-position:inside} li{white-space:pre} li::marker{font-size:40px}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#a")).h, px(40));
   EXPECT_EQ(l.at(p.el("#s")), R(220, 16, 40, 20));
 }
@@ -292,7 +308,8 @@ TEST(Marker, InsideTallMarker) {
 TEST(Marker, InsideBeforeABlockChild) {
   MPage p("<ol id=o><li id=a><div id=d>XX</div></ol>", "ol{padding-left:100px;list-style-position:inside} li{white-space:pre}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#a")).h, px(40));
   EXPECT_EQ(l.at(p.el("#d")).y, px(20));
 }
@@ -302,7 +319,8 @@ TEST(Marker, InsideBeforeABlockChild) {
 TEST(Marker, InsideWhiteSpaceRefused) {
   MPage p("<ol id=o><li id=a><span id=s>XX</span></ol>", "ol{list-style-position:inside}");
   Context cx(p, false);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   ASSERT_FALSE(cx.refused.features.empty());
   EXPECT_EQ(cx.refused.features[0], "white-space: an inline box's other than its block container's (1b)");
 }
@@ -312,7 +330,8 @@ TEST(Marker, InlineListItem) {
   MPage p("<div id=d><span id=a style='display:inline list-item;white-space:pre'>XX</span></div>",
       "div{white-space:pre} #a::marker{content:'M'}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#a")), R(0, 0, 60, 20));
   EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_MARKER), R(0, 0, 20, 20));
 }
@@ -322,7 +341,8 @@ TEST(Marker, AtomicListItem) {
   MPage p("<div id=d style='padding-left:100px'><span id=a style='display:inline flow-root list-item'>XX</span></div>",
       "#a::marker{content:'M'}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#a")), R(100, 0, 40, 20));
   EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_MARKER), R(80, 0, 20, 20));
 }
@@ -337,7 +357,8 @@ TEST(Marker, AfterListItem) {
   MPage p("<div id=a><span id=s>XX</span></div><div id=z>X</div>",
       "div{padding-left:100px} #a::after{display:list-item;content:'BB';list-style-type:'Q'}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#a")).h, px(40));
   EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_AFTER), R(100, 20, 1180, 20));
   EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_AFTER_MARKER), R(80, 20, 20, 20));
@@ -349,7 +370,8 @@ TEST(Marker, BeforeListItemCounts) {
   MPage p("<ol id=o><li id=a>XX</li><li id=b>XX</li></ol>",
       "ol{padding-left:100px} #b::before{display:list-item;content:'BB'}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.text[Key(p.el("#a"), GLAY_PSEUDO_MARKER)], "1. ");
   EXPECT_EQ(l.text[Key(p.el("#b"), GLAY_PSEUDO_MARKER)], "2. ");
   EXPECT_EQ(l.text[Key(p.el("#b"), GLAY_PSEUDO_BEFORE_MARKER)], "3. ");
@@ -361,7 +383,8 @@ TEST(Marker, BeforeMarkerTakesItsOwnRule) {
   MPage p("<div id=a></div>",
       "div{padding-left:200px} #a::before{display:list-item;content:'BB';list-style-type:'Q'} #a::before::marker{font-size:40px}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_BEFORE), R(200, 0, 1080, 40));
   EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_BEFORE_MARKER), R(160, 0, 40, 40));
 }
@@ -370,7 +393,8 @@ TEST(Marker, BeforeMarkerTakesItsOwnRule) {
 TEST(Marker, EmptyBeforeListItem) {
   MPage p("<div id=a></div>", "div{padding-left:100px} #a::before{display:list-item;content:'';list-style-type:'Q'}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#a")).h, px(20));
   EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_BEFORE_MARKER), R(80, 0, 20, 20));
 }
@@ -445,7 +469,8 @@ TEST(CounterStyle, PredefinedStylesAndTheirRanges) {
           "<ol style='list-style-type:lower-alpha'><li id=d value=27><li id=e value=0></ol>"
           "<ol style='list-style-type:lower-roman' start=-3><li id=f></ol>");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(MT(l, p.el("#a")), "I. ");
   EXPECT_EQ(MT(l, p.el("#b")), "MMMCMXCIX. ");
   EXPECT_EQ(MT(l, p.el("#c")), "4000. ");
@@ -462,7 +487,8 @@ TEST(CounterStyle, PrefixSuffixAndNegativeSign) {
       " .b{list-style-type:bin} #c{counter-reset:k -5} #c::before{content:counter(k, bin)} #d{counter-reset:k -5}"
       " #d::before{content:counter(k)}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(MT(l, p.el("#a")), "<10>");
   EXPECT_EQ(MT(l, p.el("#b")), "<(10)>");
   EXPECT_EQ(MT(l, p.el("#c"), GLAY_PSEUDO_BEFORE), "(101)");
@@ -475,7 +501,8 @@ TEST(CounterStyle, PastTheLengthLimitTheFallback) {
   MPage p("<ol class=t><li id=a value=150><li id=b></ol>",
       "@counter-style tally{system:additive;additive-symbols:1 X;suffix:'|'} .t{list-style-type:tally}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(MT(l, p.el("#a")), std::string(150, 'X') + "|");
   EXPECT_EQ(MT(l, p.el("#b")), "151|");
 }
@@ -488,7 +515,8 @@ TEST(CounterStyle, CountersJoinsEachValueInTheStyle) {
       ".r{counter-reset:c} .i{counter-increment:c} #x::before{content:counters(c, '//', upper-roman)}"
       " #x::after{content:counters(c, '')}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(MT(l, p.el("#x"), GLAY_PSEUDO_BEFORE), "II//III");
   EXPECT_EQ(MT(l, p.el("#x"), GLAY_PSEUDO_AFTER), "23");
 }
@@ -499,7 +527,8 @@ TEST(CounterStyle, SymbolsStringsAndGlyphs) {
   MPage p("<ol class=s><li id=a><li id=b><li id=c></ol><ol class=q><li id=d></ol><div id=e></div>",
       ".s{list-style-type:symbols(cyclic '*' '+')} .q{list-style-type:'1. '} #e::before{content:disc '|' square}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(MT(l, p.el("#a")), "* ");
   EXPECT_EQ(MT(l, p.el("#b")), "+ ");
   EXPECT_EQ(MT(l, p.el("#c")), "* ");
@@ -527,7 +556,8 @@ TEST(CounterStyle, AnImageSymbolIsRefusedByName) {
   for (const Case & k : cases) {
     MPage p("<div id=a>XX</div>", std::string(rules) + " " + k.sheet);
     Context cx(p, false);
-    Laid l = lay(cx);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     ASSERT_EQ(cx.refused.features.size(), 1u) << k.sheet;
     EXPECT_EQ(cx.refused.features[0], "generated content: a counter style with an image symbol (3.9)") << k.sheet;
     EXPECT_EQ(MT(l, p.el("#a"), k.pseudo), k.text) << k.sheet;
@@ -535,7 +565,8 @@ TEST(CounterStyle, AnImageSymbolIsRefusedByName) {
   // The same fixed style without the image fallback, in range and out of it: no refusal.
   MPage p("<ol class=f><li id=a><li id=b></ol>", "@counter-style fx{system:fixed;symbols:A} .f{list-style-type:fx}");
   Context cx(p, false);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_TRUE(cx.refused.features.empty());
   EXPECT_EQ(MT(l, p.el("#a")), "A. ");
   EXPECT_EQ(MT(l, p.el("#b")), "2. ");
@@ -573,7 +604,8 @@ TEST(CounterStyle, WithoutTheCallbackOnlyDecimal) {
   {
     CSPage p("<ol><li id=a></ol><div id=b></div>", "#b{counter-reset:c 4} #b::before{content:counter(c, decimal)}", false);
     Context cx(p);
-    Laid l = lay(cx);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_EQ(MT(l, p.el("#a")), "1. ");
     EXPECT_EQ(MT(l, p.el("#b"), GLAY_PSEUDO_BEFORE), "4");
   }
@@ -595,17 +627,20 @@ TEST(CounterStyle, ANewVersionRebuilds) {
   CSPage p("<ol style='list-style-type:x'><li id=a><li id=b></ol>", "", true);
   Context cx(p);
   {
-    Laid l = lay(cx);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_EQ(MT(l, p.el("#b")), "II. ");
   }
   g_name = "lower-alpha";
   {
-    Laid l = lay(cx); // the version has not moved: the boxes, and their text, are kept
+    Laid l; // the version has not moved: the boxes, and their text, are kept
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_EQ(MT(l, p.el("#b")), "II. ");
   }
   g_version = 2;
   {
-    Laid l = lay(cx);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_EQ(MT(l, p.el("#b")), "b. ");
   }
   g_name = "upper-roman";
@@ -616,7 +651,8 @@ TEST(CounterStyle, ANewVersionRebuilds) {
 TEST(Marker, FontVariantNumericTaken) {
   MPage p("<div id=a style='font-variant-numeric:oldstyle-nums tabular-nums diagonal-fractions ordinal slashed-zero'>12</div>");
   Context cx(p, false);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
   EXPECT_EQ(l.at(p.el("#a")).h, px(20));
 }
@@ -627,7 +663,8 @@ TEST(Marker, FontVariantNumericTaken) {
 TEST(RunIn, JoinsTheFollowingBlock) {
   MPage p("<span id=r style='display:run-in'>AB</span> <div id=b><span id=s>CD</span></div>");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#b")), R(0, 0, 1280, 20));
   EXPECT_EQ(l.at(p.el("#r")), R(0, 0, 40, 20));
   EXPECT_EQ(l.at(p.el("#s")), R(40, 0, 40, 20));
@@ -638,7 +675,8 @@ TEST(RunIn, JoinsTheFollowingBlock) {
 TEST(RunIn, ASequence) {
   MPage p("<span id=r style='display:run-in'>AB</span> <span id=q style='display:run-in'>C</span><div id=b> <span id=s>D</span></div>");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#r")), R(0, 0, 40, 20));
   EXPECT_EQ(l.at(p.el("#q")), R(60, 0, 20, 20));
   EXPECT_EQ(l.at(p.el("#s")), R(100, 0, 20, 20));
@@ -648,7 +686,8 @@ TEST(RunIn, ASequence) {
 TEST(RunIn, IntoTheFirstLineOfADescendant) {
   MPage p("<span id=r style='display:run-in'>AB</span><div id=b><p id=q style='margin:0'><span id=s>CD</span></p></div>");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#r")), R(0, 0, 40, 20));
   EXPECT_EQ(l.at(p.el("#s")), R(40, 0, 40, 20));
   EXPECT_EQ(l.at(p.el("#b")).h, px(20));
@@ -660,21 +699,24 @@ TEST(RunIn, OtherwiseInline) {
   {
     MPage p("<span id=r style='display:run-in'>AB</span><div id=b style='display:flow-root'>CD</div>");
     Context cx(p);
-    Laid l = lay(cx);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_EQ(l.at(p.el("#r")), R(0, 0, 40, 20));
     EXPECT_EQ(l.at(p.el("#b")), R(0, 20, 1280, 20));
   }
   {
     MPage p("<span id=r style='display:run-in'>AB</span>CD<div id=b>EF</div>");
     Context cx(p);
-    Laid l = lay(cx);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_EQ(l.at(p.el("#r")), R(0, 0, 40, 20));
     EXPECT_EQ(l.at(p.el("#b")), R(0, 20, 1280, 20));
   }
   {
     MPage p("<span><span id=r style='display:run-in'>AB</span></span><div id=b>EF</div>");
     Context cx(p);
-    Laid l = lay(cx);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_EQ(l.at(p.el("#b")), R(0, 20, 1280, 20));
   }
 }
@@ -697,7 +739,10 @@ TEST(RunIn, HoldingABlockIsRefused) {
   for (const Case & k : cases) {
     MPage p(k.body);
     Context cx(p, false);
-    lay(cx);
+    {
+      Laid discarded;
+      ASSERT_NO_FATAL_FAILURE(lay(discarded, cx));
+    }
     if (k.feature) {
       ASSERT_FALSE(cx.refused.features.empty()) << k.body;
       EXPECT_EQ(cx.refused.features[0], k.feature) << k.body;
@@ -712,14 +757,16 @@ TEST(RunIn, RestyleRebuilds) {
   MPage p("<span id=r>AB</span><div id=b>CD</div>");
   Context cx(p);
   {
-    Laid l = lay(cx);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_EQ(l.at(p.el("#b")).y, px(20));
   }
   ASSERT_EQ(gmark_tree_element_set_attribute(p.el("#r"), nullptr, nullptr, "style", "display:run-in", 14), GMARK_TREE_OK);
   p.sync();
   GLAY_Change ch{p.el("#r"), GLAY_CHANGE_STYLE};
   ASSERT_EQ(glay_context_changed(cx.c, &ch, 1, nullptr), GLAY_OK);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#b")).y, px(0));
   EXPECT_EQ(l.at(p.el("#r")), R(0, 0, 40, 20));
 }

@@ -54,14 +54,16 @@ struct Laid {
     if (it == rects.end() || it->second.empty()) {
       return Rect{0, 0, 0, 0};
     }
-    int32_t x0 = INT32_MAX, y0 = INT32_MAX, x1 = INT32_MIN, y1 = INT32_MIN;
+    // In 64 bits: a saturated box sits at the largest length, and its end is past what an int32_t holds.
+    int64_t x0 = INT64_MAX, y0 = INT64_MAX, x1 = INT64_MIN, y1 = INT64_MIN;
     for (const Rect & r : it->second) {
-      x0 = std::min(x0, r.x);
-      y0 = std::min(y0, r.y);
-      x1 = std::max(x1, r.x + r.w);
-      y1 = std::max(y1, r.y + r.h);
+      x0 = std::min<int64_t>(x0, r.x);
+      y0 = std::min<int64_t>(y0, r.y);
+      x1 = std::max<int64_t>(x1, (int64_t)r.x + r.w);
+      y1 = std::max<int64_t>(y1, (int64_t)r.y + r.h);
     }
-    return Rect{x0, y0, x1 - x0, y1 - y0};
+    return Rect{(int32_t)x0, (int32_t)y0, (int32_t)std::min<int64_t>(x1 - x0, INT32_MAX),
+        (int32_t)std::min<int64_t>(y1 - y0, INT32_MAX)};
   }
 };
 
@@ -93,15 +95,13 @@ void collect(const GLAY_Fragment * f, int32_t ox, int32_t oy, const void * owner
   }
 }
 
-Laid lay(Context & cx, const GLAY_Environment & env = viewport()) {
-  Laid out;
+void lay(Laid & out, Context & cx, const GLAY_Environment & env = viewport()) {
   GLAY_Error e{};
   GLAY_Result r = glay_context_layout(cx.c, &env, &out.result, &e);
-  EXPECT_EQ(r, GLAY_OK) << (e.message ? e.message : "") << " " << (e.field ? e.field : "");
+  ASSERT_EQ(r, GLAY_OK) << (e.message ? e.message : "") << " " << (e.field ? e.field : "");
   if (r == GLAY_OK) {
     collect(glay_layout_result_fragment(out.result), 0, 0, nullptr, out);
   }
-  return out;
 }
 
 // Every case: 20px Ahem on 20px lines, in a 200px block.
@@ -117,7 +117,8 @@ TEST(Inline, EmbedReorders) {
     Page p("<div><span id=e><span id=p>ab</span>א<span id=q>cd</span></span></div>",
         std::string(kBase) + (embed ? "#e{unicode-bidi:embed;direction:rtl}" : "#e{direction:rtl}"));
     Context cx(p);
-    Laid l = lay(cx);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_EQ(l.at(p.el("#p")), R(embed ? 60 : 0, 0, 40, 20)) << embed;
     EXPECT_EQ(l.at(p.el("#q")), R(embed ? 0 : 60, 0, 40, 20)) << embed;
     EXPECT_EQ(l.at(p.el("#e")), R(0, 0, 100, 20)) << embed;
@@ -131,7 +132,8 @@ TEST(Inline, OverrideReversesLetters) {
   Page p("<div><span id=o><span id=p>ab</span><span id=q>cd</span></span>x</div>",
       std::string(kBase) + "#o{unicode-bidi:bidi-override;direction:rtl}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#q")), R(0, 0, 40, 20));
   EXPECT_EQ(l.at(p.el("#p")), R(40, 0, 40, 20));
   EXPECT_EQ(l.at(p.el("#o")), R(0, 0, 80, 20));
@@ -146,7 +148,8 @@ TEST(Inline, IsolateKeepsItsContentApart) {
     Page p("<div id=a><span id=p>אב</span> <span id=s>ab</span> <span id=n>12</span></div>",
         std::string(kBase) + "#a{direction:rtl}" + (iso ? " #s{unicode-bidi:isolate;direction:ltr}" : ""));
     Context cx(p);
-    Laid l = lay(cx);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_EQ(l.at(p.el("#p")), R(160, 0, 40, 20)) << iso;
     EXPECT_EQ(l.at(p.el("#s")), R(iso ? 100 : 40, 0, 40, 20)) << iso;
     EXPECT_EQ(l.at(p.el("#n")), R(iso ? 40 : 100, 0, 40, 20)) << iso;
@@ -159,7 +162,8 @@ TEST(Inline, IsolateKeepsItsContentApart) {
 TEST(Inline, AnIsolateIsOneFragment) {
   Page p("<div id=a><span id=u>ab גד</span></div>", std::string(kBase) + "#a{direction:rtl} #u{unicode-bidi:isolate;direction:ltr}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.rects[p.el("#u")].size(), 1u);
   EXPECT_EQ(l.at(p.el("#u")), R(100, 0, 100, 20));
 }
@@ -170,7 +174,8 @@ TEST(Inline, AnIsolateIsOneFragment) {
 TEST(Inline, ReorderingSplitsABox) {
   Page p("<div><span id=s>a א</span>ב</div>", kBase);
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   const void * s = p.el("#s");
   ASSERT_EQ(l.rects[s].size(), 2u);
   std::vector<Rect> got = l.rects[s];
@@ -187,7 +192,8 @@ TEST(Block, PlaintextFindsItsDirection) {
          "<div class=p id=c>12 <span id=u>34</span></div><div class=p id=d>‏<span id=w>ab</span></div>",
       std::string(kBase) + ".p{unicode-bidi:plaintext;direction:rtl} #a{direction:ltr}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   // Right to left, 100px from the right: the Hebrew at 160, the Latin at 100.
   EXPECT_EQ(l.at(p.el("#s")), R(100, 0, 40, 20));
   // Left to right, though the block is rtl: from the left.
@@ -203,7 +209,8 @@ TEST(Block, PlaintextFindsItsDirection) {
 TEST(Block, OverrideReversesAllOfIt) {
   Page p("<div id=a><span id=p>ab</span> <span id=q>cd</span>e</div>", std::string(kBase) + "#a{unicode-bidi:bidi-override;direction:rtl}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#q")), R(100, 0, 40, 20));
   EXPECT_EQ(l.at(p.el("#p")), R(160, 0, 40, 20));
   EXPECT_TRUE(cx.refused.features.empty());
@@ -248,7 +255,10 @@ TEST(Refusals, WhatOneControlASpanCannotCarry) {
   for (const Case & k : cases) {
     Page p(k.body, std::string(kBase) + k.sheet);
     Context cx(p, false);
-    lay(cx);
+    {
+      Laid discarded;
+      ASSERT_NO_FATAL_FAILURE(lay(discarded, cx));
+    }
     if (k.feature) {
       ASSERT_FALSE(cx.refused.features.empty()) << k.body << k.sheet;
       EXPECT_EQ(cx.refused.features[0], k.feature) << k.body << k.sheet;
@@ -264,7 +274,10 @@ TEST(Cache, ABidiEditEqualsScratch) {
       std::string(kBase) + ".r{direction:rtl} .i{unicode-bidi:isolate;direction:ltr} .o{unicode-bidi:bidi-override;direction:rtl}"
                            " .p{unicode-bidi:plaintext}");
   Context inc(live);
-  lay(inc);
+  {
+    Laid discarded;
+    ASSERT_NO_FATAL_FAILURE(lay(discarded, inc));
+  }
   struct Edit {
     const char * sel;
     const char * cls;
@@ -275,9 +288,11 @@ TEST(Cache, ABidiEditEqualsScratch) {
     live.sync();
     GLAY_Change ch{n, GLAY_CHANGE_STYLE};
     ASSERT_EQ(glay_context_changed(inc.c, &ch, 1, nullptr), GLAY_OK);
-    Laid got = lay(inc);
+    Laid got;
+    ASSERT_NO_FATAL_FAILURE(lay(got, inc));
     Context scratch(live);
-    Laid want = lay(scratch);
+    Laid want;
+    ASSERT_NO_FATAL_FAILURE(lay(want, scratch));
     for (const char * sel : {"#a", "#s", "#n"}) {
       EXPECT_EQ(got.rects[live.el(sel)], want.rects[live.el(sel)]) << ed.sel << "." << ed.cls << " " << sel;
     }

@@ -26,6 +26,8 @@
 
 #include "test_helpers.h"
 
+#include <algorithm>
+#include <cstdint>
 #include <map>
 #include <string>
 #include <strings.h>
@@ -150,14 +152,16 @@ struct Laid {
     if (it == rects.end() || it->second.empty()) {
       return Rect{0, 0, 0, 0};
     }
-    int32_t x0 = INT32_MAX, y0 = INT32_MAX, x1 = INT32_MIN, y1 = INT32_MIN;
+    // In 64 bits: a saturated box sits at the largest length, and its end is past what an int32_t holds.
+    int64_t x0 = INT64_MAX, y0 = INT64_MAX, x1 = INT64_MIN, y1 = INT64_MIN;
     for (const Rect & r : it->second) {
-      x0 = std::min(x0, r.x);
-      y0 = std::min(y0, r.y);
-      x1 = std::max(x1, r.x + r.w);
-      y1 = std::max(y1, r.y + r.h);
+      x0 = std::min<int64_t>(x0, r.x);
+      y0 = std::min<int64_t>(y0, r.y);
+      x1 = std::max<int64_t>(x1, (int64_t)r.x + r.w);
+      y1 = std::max<int64_t>(y1, (int64_t)r.y + r.h);
     }
-    return Rect{x0, y0, x1 - x0, y1 - y0};
+    return Rect{(int32_t)x0, (int32_t)y0, (int32_t)std::min<int64_t>(x1 - x0, INT32_MAX),
+        (int32_t)std::min<int64_t>(y1 - y0, INT32_MAX)};
   }
 };
 
@@ -212,7 +216,7 @@ TEST(Hyphens, AutoUsesTheLanguagesPatterns) {
       std::string(kAhem) + "div{width:80px;hyphens:auto}");
   TextContext cx(p, {patterns("en")});
   Laid l;
-  lay(cx, l);
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   EXPECT_TRUE(cx.refused.features.empty()) << cx.all();
   // "abc-" fits in 80px (four 20px glyphs) and "def" goes on: two lines. Under manual the word is not broken.
   EXPECT_EQ(l.at(p.el("#a")), R(0, 0, 80, 40));
@@ -224,7 +228,7 @@ TEST(Hyphens, ALanguageWithNoPatternsIsRefused) {
   Page p("<div id=a lang=fr>abcdef</div>", std::string(kAhem) + "div{width:80px;hyphens:auto}");
   TextContext cx(p, {patterns("en")});
   Laid l;
-  lay(cx, l);
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   EXPECT_TRUE(cx.refused_with("hyphens: auto in a language no hyphenation patterns were given for (-)")) << cx.all();
   EXPECT_EQ(l.at(p.el("#a")), R(0, 0, 80, 20));
 }
@@ -235,7 +239,7 @@ TEST(Hyphens, AnInlineBoxInAnotherLanguageIsRefused) {
   Page p("<div lang=en>abcdef <span lang=de>abcdef</span></div>", std::string(kAhem) + "div{width:80px;hyphens:auto}");
   TextContext cx(p, {patterns("en"), patterns("de")});
   Laid l;
-  lay(cx, l);
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   EXPECT_TRUE(cx.refused_with("hyphens: auto in text whose language is not its block container's (1b)")) << cx.all();
 }
 
@@ -246,7 +250,7 @@ TEST(Language, TextTransformUsesTheLanguagesCaseMapping) {
       kLato);
   TextContext cx(p, {}, true);
   Laid l;
-  lay(cx, l);
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   EXPECT_EQ(l.at(p.el("#a")).w, 4 * 488);
   EXPECT_EQ(l.at(p.el("#b")).w, 4 * 487);
 }
@@ -263,7 +267,7 @@ TEST(Features, KerningAndItsOverrides) {
       kLato);
   TextContext cx(p, {}, true);
   Laid l;
-  lay(cx, l);
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   int32_t kerned = l.at(p.el("#a")).w, plain = l.at(p.el("#b")).w;
   EXPECT_LT(kerned, plain);
   EXPECT_EQ(l.at(p.el("#c")).w, plain);
@@ -280,7 +284,7 @@ TEST(Features, LetterSpacingTurnsLigaturesOff) {
       kLato);
   TextContext cx(p, {}, true);
   Laid l;
-  lay(cx, l);
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   EXPECT_NE(l.at(p.el("#a")).w, l.at(p.el("#b")).w);
   EXPECT_EQ(l.at(p.el("#c")).w, l.at(p.el("#b")).w + 2 * 64);
 }
@@ -294,7 +298,7 @@ TEST(TabSize, NumberAndLength) {
       std::string(kAhem) + "div{white-space:pre}");
   TextContext cx(p, {}, true);
   Laid l;
-  lay(cx, l);
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   EXPECT_EQ(l.at(p.el("#s")).x, px(180)); // stops every 160px: the tab ends at 160, b, then s
   EXPECT_EQ(l.at(p.el("#t")).x, px(60));  // every 40px
   EXPECT_EQ(l.at(p.el("#u")).x, px(70));  // every 50px
@@ -309,7 +313,7 @@ TEST(InlineSizing, StretchFillsTheLineBox) {
       std::string(kAhem) + "div{line-height:40px}");
   TextContext cx(p, {}, true);
   Laid l;
-  lay(cx, l);
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   EXPECT_EQ(l.at(p.el("#s")), R(0, 10, 20, 20)); // its content area, centered in the 40px line
   EXPECT_EQ(l.at(p.el("#t")), R(0, 40, 20, 40));
   EXPECT_EQ(l.at(p.el("#u")), R(0, 85, 20, 35)); // its border box: the line less the 5px top margin
@@ -330,7 +334,7 @@ TEST(TextFit, LinesAreLaidAgainAtTheirFactor) {
       "body{font:20px Ahem} div{width:160px}");
   TextContext cx(p, {}, true);
   Laid l;
-  lay(cx, l);
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   EXPECT_EQ(l.at(p.el("#s")), R(120, 0, 40, 40));
   EXPECT_EQ(l.at(p.el("#a")), R(0, 0, 160, 40));
   EXPECT_EQ(l.at(p.el("#t")), R(0, 40, 100, 10));
@@ -348,7 +352,7 @@ TEST(TextFit, JustifyIsAppliedAfter) {
       "body{font:20px Ahem} div{width:200px}");
   TextContext cx(p, {}, true);
   Laid l;
-  lay(cx, l);
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   // "XX XX" (100px, the line before the break) grows by 2: the second XX at 120px.
   EXPECT_EQ(l.at(p.el("#s")), R(120, 0, 80, 40));
 }
@@ -358,7 +362,7 @@ TEST(TextFit, AFirstLineIsRefused) {
   Page p("<div id=a>XX X</div>", std::string(kAhem) + "#a{width:160px;text-fit:grow} #a::first-line{color:red}");
   TextContext cx(p);
   Laid l;
-  lay(cx, l);
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   EXPECT_TRUE(cx.refused_with("text-fit in a block with a ::first-line (3.9)")) << cx.all();
 }
 
@@ -400,7 +404,7 @@ TEST(Refusals, TextValuesAreRefusedByName) {
     Page p(k.body, std::string(kAhem) + k.style);
     TextContext cx(p);
     Laid l;
-    lay(cx, l);
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
     EXPECT_TRUE(cx.refused_with(k.refusal)) << k.body << " " << k.style << ": " << cx.all();
   }
 }
@@ -421,7 +425,7 @@ TEST(Refusals, EmphasisMarksAreRefusedWhereTheHalfLeadingDecides) {
     Page p("<div>X</div>", std::string(kAhem) + "div{text-emphasis-style:dot;line-height:" + k.line_height + "}");
     TextContext cx(p);
     Laid l;
-    lay(cx, l);
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
     EXPECT_EQ(cx.refused.features, k.differs ? std::vector<std::string>{leading} : std::vector<std::string>{})
         << k.line_height;
   }
@@ -433,7 +437,7 @@ TEST(Refusals, EmphasisMarksAreRefusedWhereTheHalfLeadingDecides) {
       kAhem);
   TextContext cx(p);
   Laid l;
-  lay(cx, l);
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   EXPECT_TRUE(cx.refused.features.empty()) << cx.all();
   EXPECT_EQ(l.at(p.el("#a")), R(0, 0, 1280, 30));
   EXPECT_EQ(l.at(p.el("#s")), R(0, 10, 40, 20));
@@ -460,7 +464,7 @@ TEST(Refusals, BuiltValuesAreNotRefused) {
     Page p("<div>X <span>X</span></div>", std::string(kAhem) + s);
     TextContext cx(p);
     Laid l;
-    lay(cx, l);
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
     EXPECT_TRUE(cx.refused.features.empty()) << s << ": " << cx.all();
   }
 }

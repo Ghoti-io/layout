@@ -61,14 +61,16 @@ struct Laid {
     if (it == rects.end() || it->second.empty()) {
       return Rect{0, 0, 0, 0};
     }
-    int32_t x0 = INT32_MAX, y0 = INT32_MAX, x1 = INT32_MIN, y1 = INT32_MIN;
+    // In 64 bits: a saturated box sits at the largest length, and its end is past what an int32_t holds.
+    int64_t x0 = INT64_MAX, y0 = INT64_MAX, x1 = INT64_MIN, y1 = INT64_MIN;
     for (const Rect & r : it->second) {
-      x0 = std::min(x0, r.x);
-      y0 = std::min(y0, r.y);
-      x1 = std::max(x1, r.x + r.w);
-      y1 = std::max(y1, r.y + r.h);
+      x0 = std::min<int64_t>(x0, r.x);
+      y0 = std::min<int64_t>(y0, r.y);
+      x1 = std::max<int64_t>(x1, (int64_t)r.x + r.w);
+      y1 = std::max<int64_t>(y1, (int64_t)r.y + r.h);
     }
-    return Rect{x0, y0, x1 - x0, y1 - y0};
+    return Rect{(int32_t)x0, (int32_t)y0, (int32_t)std::min<int64_t>(x1 - x0, INT32_MAX),
+        (int32_t)std::min<int64_t>(y1 - y0, INT32_MAX)};
   }
 };
 
@@ -101,15 +103,13 @@ void collect(const GLAY_Fragment * f, int32_t ox, int32_t oy, const void * owner
   }
 }
 
-Laid lay(Context & cx, const GLAY_Environment & env = viewport()) {
-  Laid out;
+void lay(Laid & out, Context & cx, const GLAY_Environment & env = viewport()) {
   GLAY_Error e{};
   GLAY_Result r = glay_context_layout(cx.c, &env, &out.result, &e);
-  EXPECT_EQ(r, GLAY_OK) << (e.message ? e.message : "") << " " << (e.field ? e.field : "");
+  ASSERT_EQ(r, GLAY_OK) << (e.message ? e.message : "") << " " << (e.field ? e.field : "");
   if (r == GLAY_OK) {
     collect(glay_layout_result_fragment(out.result), 0, 0, nullptr, out);
   }
-  return out;
 }
 
 const char * const kBase = "body{font:20px/1 Ahem}";
@@ -150,7 +150,8 @@ void refusals(const std::vector<Case> & cases) {
   for (const Case & k : cases) {
     Page p(k.body, std::string(kBase) + k.sheet);
     Context cx(p, false);
-    Laid l = lay(cx);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     if (k.feature) {
       // Among them: a box may also be refused for something else first (a ledger property).
       ASSERT_FALSE(cx.refused.features.empty()) << k.body << k.sheet;
@@ -172,7 +173,8 @@ TEST(FirstLine, ItsFontSizeBreaksTheFirstLineSooner) {
   Page p("<div id=a><span id=s>XX</span> XX XX XX <span id=t>XX</span> XX XX</div>",
       std::string(kBase) + "#a{width:200px} #a::first-line{font-size:40px}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#s")), R(0, 0, 80, 40));
   EXPECT_EQ(l.at(p.el("#t")), R(120, 40, 40, 20));
   EXPECT_EQ(l.at(p.el("#a")), R(0, 0, 200, 80));
@@ -186,7 +188,8 @@ TEST(FirstLine, SpacingOnTheFirstLineOnly) {
     Page p("<div id=a>XX XX <span id=s>XX</span> XX XX <span id=t>XX</span> XX</div>",
         std::string(kBase) + "#a{width:200px} #a::first-line{letter-spacing:10px}");
     Context cx(p);
-    Laid l = lay(cx);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     // Each letter 30px with its spacing: "XX XX " is 180px, so #s starts the second line, in the ordinary spacing.
     EXPECT_EQ(l.at(p.el("#s")), R(0, 20, 40, 20));
     EXPECT_EQ(l.at(p.el("#t")), R(0, 40, 40, 20));
@@ -195,7 +198,8 @@ TEST(FirstLine, SpacingOnTheFirstLineOnly) {
     Page p("<div id=a>XX XX XX XX <span id=s>XX</span> XX XX XX <span id=t>XX</span></div>",
         std::string(kBase) + "#a{width:300px} #a::first-line{word-spacing:20px}");
     Context cx(p);
-    Laid l = lay(cx);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_EQ(l.at(p.el("#s")), R(0, 20, 40, 20));
     EXPECT_EQ(l.at(p.el("#t")), R(240, 20, 40, 20));
   }
@@ -206,7 +210,8 @@ TEST(FirstLine, ItsLineHeightIsTheStruts) {
   Page p("<div id=a><span id=s>XX</span> XX XX <span id=t>XX</span></div><div id=b>X</div>",
       std::string(kBase) + "#a{width:100px} #a::first-line{line-height:50px}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#s")), R(0, 15, 40, 20));
   EXPECT_EQ(l.at(p.el("#t")), R(60, 50, 40, 20));
   EXPECT_EQ(l.at(p.el("#b")).y, px(70));
@@ -217,7 +222,8 @@ TEST(FirstLine, ThroughNestedBlocks) {
   Page p("<div id=a><div id=b><span id=s>XX</span> XX XX XX <span id=t>XX</span></div><div id=c>XX</div></div>",
       std::string(kBase) + "#a{width:200px} #a::first-line{font-size:40px}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#s")), R(0, 0, 80, 40));
   EXPECT_EQ(l.at(p.el("#t")), R(120, 40, 40, 20));
   EXPECT_EQ(l.at(p.el("#c")), R(0, 60, 200, 20));
@@ -230,7 +236,8 @@ TEST(FirstLine, AllOnTheFirstLineAndAnAnonymousBlock) {
     Page p("<div id=a><span id=s>XX</span> XX <span id=t>X</span></div>",
         std::string(kBase) + "#a{width:400px} #a::first-line{font-size:30px}");
     Context cx(p);
-    Laid l = lay(cx);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_EQ(l.at(p.el("#s")), R(0, 0, 60, 30));
     EXPECT_EQ(l.at(p.el("#t")), R(180, 0, 30, 30));
     EXPECT_EQ(l.at(p.el("#a")).h, px(30));
@@ -239,7 +246,8 @@ TEST(FirstLine, AllOnTheFirstLineAndAnAnonymousBlock) {
     Page p("<div id=a><span id=s>XX</span> XX XX<div id=b>XX</div><span id=t>XX</span></div>",
         std::string(kBase) + "#a{width:200px} #a::first-line{font-size:30px}");
     Context cx(p);
-    Laid l = lay(cx);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_EQ(l.at(p.el("#s")), R(0, 0, 60, 30));
     EXPECT_EQ(l.at(p.el("#b")), R(0, 50, 200, 20));
     EXPECT_EQ(l.at(p.el("#t")), R(0, 70, 40, 20));
@@ -251,7 +259,8 @@ TEST(FirstLine, AnInlineBoxAcrossTheFirstLinesEnd) {
   Page p("<div id=a>XX <span id=s>XX XX XX</span> <span id=t>XX</span></div>",
       std::string(kBase) + "#a{width:200px} #a::first-line{letter-spacing:10px} #s{padding:0 5px;border-left:3px solid}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   ASSERT_EQ(l.rects[p.el("#s")].size(), 2u);
   EXPECT_EQ(l.at(p.el("#s")), R(0, 0, 158, 40));
   EXPECT_EQ(l.at(p.el("#t")), R(125, 20, 40, 20));
@@ -263,7 +272,8 @@ TEST(FirstLine, IntrinsicSizesCountTheFirstLine) {
   Page p("<div id=a><div id=b>XX XX</div></div><div id=c><div id=d>XX XX</div></div>",
       std::string(kBase) + "#b{width:max-content} #b::first-line{font-size:40px} #d{width:min-content} #d::first-line{font-size:40px}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#b")).w, px(200));
   EXPECT_EQ(l.at(p.el("#d")).w, px(80));
 }
@@ -305,7 +315,8 @@ TEST(FirstLetter, AnInlineBoxThatTakesRoomOnItsLine) {
   Page p("<div id=a>XX <span id=s>XX</span> XX XX <span id=t>XX</span></div>",
       std::string(kBase) + "#a{width:200px} #a::first-letter{font-size:40px}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(letter_texts(l), std::vector<std::string>{"X"});
   // The letter is 40px with its 32px ascent: the first line is 40px tall with its baseline at 32px.
   ASSERT_EQ(l.letters[p.el("#a")].size(), 1u);
@@ -331,7 +342,8 @@ TEST(FirstLetter, TheLetterAndItsPunctuation) {
   for (const L & k : cases) {
     Page p(k.body, std::string(kBase) + "#a::first-letter{color:red}");
     Context cx(p);
-    Laid l = lay(cx);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_EQ(letter_texts(l), std::vector<std::string>{k.text}) << k.body;
   }
 }
@@ -346,13 +358,15 @@ TEST(FirstLetter, ContentBeforeTheLetter) {
   for (const char * b : bodies) {
     Page p(b, std::string(kBase) + "#a::first-letter{font-size:40px} #i{display:inline-block} #f{display:flow-root}");
     Context cx(p);
-    Laid l = lay(cx);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_TRUE(letter_texts(l).empty()) << b;
   }
   // A control character ends the search with none.
   Page p("<div id=a>\x01X</div>", std::string(kBase) + "#a::first-letter{font-size:40px}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_TRUE(letter_texts(l).empty());
 }
 
@@ -362,7 +376,8 @@ TEST(FirstLetter, PaddingAndTheFirstLine) {
     Page p("<div id=a>XX <span id=s>XX</span> XX XX <span id=t>XX</span></div>",
         std::string(kBase) + "#a{width:200px} #a::first-letter{padding:0 10px}");
     Context cx(p);
-    Laid l = lay(cx);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_EQ(l.at(p.el("#s")), R(80, 0, 40, 20));
     EXPECT_EQ(l.at(p.el("#t")), R(60, 20, 40, 20));
   }
@@ -370,7 +385,8 @@ TEST(FirstLetter, PaddingAndTheFirstLine) {
     Page p("<div id=a>XX <span id=s>XX</span> XX XX XX <span id=t>XX</span></div>",
         std::string(kBase) + "#a{width:300px} #a::first-line{letter-spacing:5px} #a::first-letter{font-size:40px}");
     Context cx(p);
-    Laid l = lay(cx);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_EQ(l.at(p.el("#s")), R(95, 16, 50, 20));
     EXPECT_EQ(l.at(p.el("#t")), R(60, 40, 40, 20));
   }
@@ -404,7 +420,8 @@ TEST(InitialLetter, ADropCapExcludesTheLinesBesideIt) {
   Page p("<div id=a>XX <span id=s>XX</span> XX XX XX <span id=t>XX</span> XX XX XX <span id=u>XX</span> XX XX</div>",
       std::string(kBase) + "#a{width:200px} #a::first-letter{initial-letter:2}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   ASSERT_EQ(l.letters[p.el("#a")].size(), 1u);
   EXPECT_EQ(l.letters[p.el("#a")][0], R(0, 0, 45, 45));
   EXPECT_EQ(l.at(p.el("#s")), R(85, 0, 40, 20));
@@ -426,7 +443,8 @@ TEST(InitialLetter, TheOrdinaryParagraphGoesOnBelowTheFirstLine) {
   Page p("<div id=a>XX <span id=s>XX</span> XX XX XX <span id=t>XX</span> XX XX XX <span id=u>XX</span> XX XX</div>",
       std::string(kBase) + "#a{width:200px} #a::first-line{word-spacing:5px} #a::first-letter{initial-letter:2}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   ASSERT_EQ(l.letters[p.el("#a")].size(), 1u);
   EXPECT_EQ(l.letters[p.el("#a")][0], R(0, 0, 45, 45));
   EXPECT_EQ(l.at(p.el("#s")), R(90, 0, 40, 20));
@@ -440,7 +458,8 @@ TEST(InitialLetter, ARaisedCapMovesTheLinesDown) {
   Page p("<div id=a>XX <span id=s>XX</span> XX XX XX <span id=t>XX</span> XX XX XX</div><div id=b>X</div>",
       std::string(kBase) + "#a{width:200px} #a::first-letter{initial-letter:2 1}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#s")), R(85, 20, 40, 20));
   EXPECT_EQ(l.at(p.el("#t")), R(0, 60, 40, 20));
   EXPECT_EQ(l.at(p.el("#b")).y, px(100));
@@ -479,7 +498,8 @@ TEST(TextBoxTrim, TheFirstAndLastLines) {
     Page p("<div id=a><span id=s>XX</span> XX XX <span id=t>XX</span></div><div id=b>X</div>",
         std::string(kBase) + "#a{width:100px;line-height:40px;text-box-trim:" + k.trim + ";text-box-edge:cap alphabetic}");
     Context cx(p);
-    Laid l = lay(cx);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_EQ(l.at(p.el("#a")).h, px(k.height)) << k.trim;
     EXPECT_EQ(l.at(p.el("#s")).y, px(k.s_y)) << k.trim;
     EXPECT_EQ(l.at(p.el("#b")).y, px(k.height)) << k.trim;
@@ -491,7 +511,8 @@ TEST(TextBoxTrim, ThroughNestedBlocks) {
   Page p("<div id=a><div id=c><span id=s>XX</span> XX</div><div id=d>XX <span id=t>XX</span></div></div><div id=b>X</div>",
       std::string(kBase) + "#a{width:100px;line-height:40px;text-box:trim-both cap alphabetic}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#c")), R(0, 0, 100, 30));
   EXPECT_EQ(l.at(p.el("#d")), R(0, 30, 100, 26));
   EXPECT_EQ(l.at(p.el("#b")).y, px(56));
@@ -537,7 +558,8 @@ TEST(Decorations, PropagatedToTheTextTheyDecorate) {
       std::string(kBase) +
           "#a{width:400px;text-decoration:underline} #s{text-decoration:line-through} #i{display:inline-block;text-decoration:overline}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   std::map<const void *, std::string> names{{p.el("#a"), "a"}, {p.el("#s"), "s"}, {p.el("#t"), "t"}, {p.el("#i"), "i"}};
   ASSERT_EQ(l.line_fragments[p.el("#a")].size(), 1u);
   auto d = decorations(l.line_fragments[p.el("#a")][0], names);
@@ -557,7 +579,8 @@ TEST(Decorations, PropagatedToTheTextTheyDecorate) {
 TEST(Decorations, TheFirstLinesOnTheFirstLine) {
   Page p("<div id=a>AA <span id=s>BB</span> CC DD</div>", std::string(kBase) + "#a{width:200px} #a::first-line{text-decoration:underline}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   std::map<const void *, std::string> names{{p.el("#a"), "a"}, {p.el("#s"), "s"}};
   ASSERT_EQ(l.line_fragments[p.el("#a")].size(), 2u);
   auto first = decorations(l.line_fragments[p.el("#a")][0], names);
@@ -587,7 +610,8 @@ TEST(FirstRestyle, AnEditOfEitherIsLaidOutAgain) {
     Page p(body, std::string(kBase) +
         "#a{width:200px} .f::first-line{font-size:40px} .g::first-letter{font-size:40px} .h::first-letter{color:red}");
     Context cx(p);
-    Laid before = lay(cx);
+    Laid before;
+    ASSERT_NO_FATAL_FAILURE(lay(before, cx));
     EXPECT_EQ(before.at(p.el("#t")), R(60, 20, 40, 20));
     GMARK_Tree_Node * a = p.el("#a");
     const char * classes[] = {"f", "g", "", "f h", "", "g"};
@@ -596,9 +620,11 @@ TEST(FirstRestyle, AnEditOfEitherIsLaidOutAgain) {
       p.sync();
       GLAY_Change ch{a, GLAY_CHANGE_STYLE};
       ASSERT_EQ(glay_context_changed(cx.c, &ch, 1, nullptr), GLAY_OK);
-      Laid got = lay(cx);
+      Laid got;
+      ASSERT_NO_FATAL_FAILURE(lay(got, cx));
       Context scratch(p);
-      Laid want = lay(scratch);
+      Laid want;
+      ASSERT_NO_FATAL_FAILURE(lay(want, scratch));
       EXPECT_EQ(got.at(p.el("#s")), want.at(p.el("#s"))) << body << " " << cls;
       EXPECT_EQ(got.at(p.el("#t")), want.at(p.el("#t"))) << body << " " << cls;
       EXPECT_EQ(letter_texts(got), letter_texts(want)) << body << " " << cls;

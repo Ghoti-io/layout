@@ -119,7 +119,7 @@ TEST(Overflow, ScrollTakesItsGutterInsideTheSize) {
       kBase + "#a{width:100px;height:50px;overflow:scroll} #c{width:100px;overflow-x:scroll;padding:5px;border:2px solid}");
   Context cx(p);
   Laid l;
-  lay(cx, l);
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   const GLAY_Fragment * a = l.find(p.el("#a"));
   ASSERT_NE(a, nullptr);
   EXPECT_EQ(W(a), 100);
@@ -152,7 +152,7 @@ TEST(Overflow, AutoShowsWhenTheContentOverflows) {
       kBase + "#a,#c{width:100px;height:100px;overflow:auto}");
   Context cx(p);
   Laid l;
-  lay(cx, l);
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   EXPECT_EQ(W(l.find(p.el("#b"))), 85);
   EXPECT_TRUE(glay_fragment_scroll(l.find(p.el("#a")))->block_scrollbar);
   EXPECT_FALSE(glay_fragment_scroll(l.find(p.el("#a")))->inline_scrollbar);
@@ -170,7 +170,7 @@ TEST(Overflow, ScrollbarWidthPicksTheThickness) {
       kBase + "#a,#c{width:100px;height:50px;overflow-y:scroll} #a{scrollbar-width:thin} #c{scrollbar-width:none}");
   Context cx(p);
   Laid l;
-  lay(cx, l);
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   EXPECT_EQ(W(l.find(p.el("#b"))), 90);
   EXPECT_EQ(W(l.find(p.el("#d"))), 100);
   EXPECT_FALSE(glay_fragment_scroll(l.find(p.el("#c")))->block_scrollbar);
@@ -185,7 +185,7 @@ TEST(Overflow, StableGutterIsReserved) {
               " #e{direction:rtl}");
   Context cx(p);
   Laid l;
-  lay(cx, l);
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   int32_t x = 0;
   EXPECT_EQ(W(l.find(p.el("#b"), &x)), 85);
   EXPECT_EQ(x, 0);
@@ -211,7 +211,7 @@ TEST(Overflow, TheScrollingAreaHoldsTheEndPadding) {
               " #e{width:100px;height:100px;overflow:hidden} #f{width:50px;height:50px;overflow:hidden} #g{height:500px}");
   Context cx(p);
   Laid l;
-  lay(cx, l);
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   // #b's margin box ends at 10 + 5 + 200 + 5 = 220, and the end padding takes it to 230, both ways.
   Scroll a = scroll_of(l.find(p.el("#a")));
   EXPECT_EQ(a.sw, 230);
@@ -233,7 +233,7 @@ TEST(Overflow, ClipCutsOneAxis) {
       kBase + "#a,#c{width:100px;height:100px} #b,#d{width:300px;height:300px} #c{overflow-x:clip;overflow-clip-margin:5px}");
   Context cx(p);
   Laid l;
-  lay(cx, l);
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   GLAY_LogicalRect o = glay_fragment_overflow(l.find(p.el("#a")));
   EXPECT_EQ(glay_unit_to_px(o.size.inline_size), 300);
   EXPECT_EQ(glay_fragment_scroll(l.find(p.el("#a"))), nullptr);
@@ -263,7 +263,7 @@ TEST(Overflow, TheViewportTakesTheRootsOrTheBodysOverflow) {
     Page p("<div id=a style='height:1000px'></div>", kBase);
     Context cx(p);
     Laid l;
-    lay(cx, l);
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
     EXPECT_EQ(W(l.icb()), 1265);
     EXPECT_TRUE(glay_fragment_scroll(l.icb())->block_scrollbar);
     EXPECT_EQ(W(l.find(p.el("#a"))), 1265);
@@ -275,7 +275,7 @@ TEST(Overflow, TheViewportTakesTheRootsOrTheBodysOverflow) {
     Page p("<div id=a style='height:1000px'></div>", kBase + "body{overflow:hidden}");
     Context cx(p);
     Laid l;
-    lay(cx, l);
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
     EXPECT_EQ(W(l.icb()), 1280);
     EXPECT_FALSE(glay_fragment_scroll(l.icb())->block_scrollbar);
     EXPECT_EQ(glay_fragment_scroll(l.icb())->block_axis, GLAY_OVERFLOW_HIDDEN);
@@ -286,7 +286,7 @@ TEST(Overflow, TheViewportTakesTheRootsOrTheBodysOverflow) {
     Page p("<div id=a style='height:1000px'></div>", kBase + "html{overflow:hidden} body{overflow:hidden;height:100px}");
     Context cx(p);
     Laid l;
-    lay(cx, l);
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
     EXPECT_EQ(W(l.icb()), 1280);
     ASSERT_NE(glay_fragment_scroll(l.find(p.el("body"))), nullptr);
     EXPECT_EQ(glay_fragment_scroll(l.find(p.el("html"))), nullptr);
@@ -300,7 +300,7 @@ TEST(Overflow, RestylingTheBodysOverflowEqualsScratch) {
   Context cx(live);
   {
     Laid l;
-    lay(cx, l);
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
     EXPECT_EQ(W(l.icb()), 1265);
   }
   GMARK_Tree_Node * body = live.el("body");
@@ -309,7 +309,7 @@ TEST(Overflow, RestylingTheBodysOverflowEqualsScratch) {
   live.sync();
   ASSERT_EQ(glay_context_changed(cx.c, &ch, 1, nullptr), GLAY_OK);
   Laid l;
-  lay(cx, l);
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   EXPECT_EQ(W(l.icb()), 1280);
   EXPECT_EQ(W(l.find(live.el("#a"))), 1280);
 }
@@ -327,7 +327,7 @@ TEST(Overflow, RestylingIntoAScrollContainerEqualsScratch) {
     int32_t ay = 0, cy = 0;
     {
       Laid l;
-      lay(cx, l);
+      ASSERT_NO_FATAL_FAILURE(lay(cx, l));
       l.find(live.el("#a"), nullptr, &ay);
       l.find(live.el("#c"), nullptr, &cy);
       EXPECT_EQ(cy - ay, flow_root ? 10 * 64 : 0); // the child's margin collapses through #a's top unless it is a root
@@ -339,7 +339,7 @@ TEST(Overflow, RestylingIntoAScrollContainerEqualsScratch) {
     live.sync();
     ASSERT_EQ(glay_context_changed(cx.c, &ch, 1, nullptr), GLAY_OK);
     Laid l;
-    lay(cx, l);
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
     l.find(live.el("#a"), nullptr, &ay);
     l.find(live.el("#c"), nullptr, &cy);
     EXPECT_EQ(cy - ay, 10 * 64);
@@ -354,7 +354,7 @@ TEST(Overflow, TextPastAnRtlLineIsScrollableOverflow) {
   Page p("<div id=a>XXXXXXXX</div>", kBase + "#a{width:100px;height:50px;overflow:hidden;direction:rtl;white-space:nowrap}");
   Context cx(p);
   Laid l;
-  lay(cx, l);
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   const GLAY_Fragment * a = l.find(p.el("#a"));
   ASSERT_NE(a, nullptr);
   GLAY_LogicalRect area{};
@@ -372,7 +372,7 @@ TEST(Overflow, AnIntrinsicSizeHoldsOnlyAGutterItAlwaysHas) {
       kBase + ".ib{display:inline-block} #a{overflow-y:scroll} #b{overflow:hidden;scrollbar-gutter:stable} #c{overflow:auto;height:10px}");
   Context cx(p);
   Laid l;
-  lay(cx, l);
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   EXPECT_EQ(W(l.find(p.el("#a"))), 35);
   EXPECT_EQ(W(l.find(p.el("#b"))), 35);
   EXPECT_EQ(W(l.find(p.el("#c"))), 40);
@@ -409,7 +409,7 @@ TEST(Overflow, WhatIsRefusedIsNamed) {
     Page p(k.body, kBase + k.sheet);
     Context cx(p, false);
     Laid l;
-    lay(cx, l);
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
     if (k.feature) {
       ASSERT_FALSE(cx.refused.features.empty()) << k.sheet;
       EXPECT_EQ(cx.refused.features[0], k.feature) << k.sheet;

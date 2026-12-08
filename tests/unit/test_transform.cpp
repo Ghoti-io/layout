@@ -124,7 +124,7 @@ TEST(Transform, ATranslationExtendsTheScrollingArea) {
       kBase + " #b{transform:translate(100px, 50px)} #d{-webkit-transform:translate(100px, 50px)}");
   Context cx(p);
   Laid l;
-  lay(cx, l);
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   EXPECT_EQ(area(l.find(p.el("#a"))), (A{0, 0, 140, 70}));
   EXPECT_EQ(area(l.find(p.el("#c"))), (A{0, 0, 140, 70})); // the -webkit- alias is the same property
   const GLAY_FragmentTransform * t = glay_fragment_transform(l.find(p.el("#b")));
@@ -144,7 +144,7 @@ TEST(Transform, TheIndividualPropertiesComeBeforeTransformInOrder) {
       kBase + " #b{transform-origin:0 0;translate:10px;scale:3;transform:translateX(5px)}");
   Context cx(p);
   Laid l;
-  lay(cx, l);
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   EXPECT_EQ(area(l.find(p.el("#a"))), (A{0, 0, 145, 60}));
 }
 
@@ -157,7 +157,7 @@ TEST(Transform, AQuarterTurnAboutTheCentre) {
       kBase);
   Context cx(p);
   Laid l;
-  lay(cx, l);
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   EXPECT_EQ(overflow(l.find(p.el("#a"))), (A{0, -10, 100, 60}));
   EXPECT_EQ(overflow(l.find(p.el("#c"))), (A{0, -10, 100, 60}));
 }
@@ -170,7 +170,7 @@ TEST(Transform, TransformBoxContentBox) {
       kBase + " #b,#d{padding:10px;transform-origin:0 0;scale:2} #b{transform-box:content-box}");
   Context cx(p);
   Laid l;
-  lay(cx, l);
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   EXPECT_EQ(area(l.find(p.el("#a"))), (A{0, 0, 110, 70}));
   EXPECT_EQ(area(l.find(p.el("#c"))), (A{0, 0, 120, 80}));
 }
@@ -186,7 +186,7 @@ TEST(Transform, TheParentsPerspective) {
               " #f{width:200px;transform:rotateY(-60deg)}");
   Context cx(p);
   Laid l;
-  lay(cx, l);
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   EXPECT_EQ(area(l.find(p.el("#a"))), (A{0, 0, 120, 120}));
   EXPECT_EQ(area(l.find(p.el("#c"))), (A{0, 0, 100, 100})); // behind the viewer: its untransformed box alone
   EXPECT_EQ(area(l.find(p.el("#g"))), (A{0, 0, 100, 100})); // no perspective: translateZ moves nothing on the page
@@ -205,7 +205,7 @@ TEST(Transform, AnAtomicInlineInALine) {
       kBase + " #b{display:inline-block;vertical-align:top;transform:translateX(200px)}");
   Context cx(p);
   Laid l;
-  lay(cx, l);
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   EXPECT_EQ(area(l.find(p.el("#a"))), (A{0, 0, 240, 50}));
 }
 
@@ -219,7 +219,7 @@ TEST(Transform, NoEndPaddingPastATransformedBox) {
       kBase + " .s{padding:10px}");
   Context cx(p);
   Laid l;
-  lay(cx, l);
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   for (const char * id : {"#a", "#b"}) {
     A r = area(l.find(p.el(id)));
     EXPECT_EQ(r[2], 150) << id;
@@ -236,7 +236,7 @@ TEST(Transform, IsPhysicalInAVerticalWritingMode) {
               "transform:translateX(-60px)}");
   Context cx(p);
   Laid l;
-  lay(cx, l);
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   EXPECT_EQ(area(l.find(p.el("#a"))), (A{0, 0, 100, 80}));
 }
 
@@ -245,7 +245,7 @@ TEST(Transform, TheRootsTransformReachesTheViewport) {
   Page p("<div></div>", kBase + " html{height:100px;transform:translateY(1000px)}");
   Context cx(p);
   Laid l;
-  lay(cx, l);
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   EXPECT_EQ(overflow(l.icb())[3], 1100);
 }
 
@@ -257,7 +257,7 @@ TEST(Transform, RestylesEqualScratch) {
   Context cx(live, false);
   {
     Laid l;
-    lay(cx, l);
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
     EXPECT_EQ(area(l.find(live.el("#a"))), (A{0, 0, 100, 50}));
     EXPECT_TRUE(cx.refused.features.empty());
   }
@@ -267,7 +267,7 @@ TEST(Transform, RestylesEqualScratch) {
   live.sync();
   ASSERT_EQ(glay_context_changed(cx.c, ch, 2, nullptr), GLAY_OK);
   Laid l;
-  lay(cx, l);
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   EXPECT_EQ(area(l.find(live.el("#a"))), (A{0, 0, 140, 50}));
   ASSERT_EQ(cx.refused.features.size(), 1u);
   EXPECT_EQ(cx.refused.features[0], "a transformed atomic inline under its block container's perspective (3.9)");
@@ -297,7 +297,7 @@ TEST(Transform, WhatIsNotBuiltIsRefusedByName) {
     Page p(k.html, kBase + " " + k.style);
     Context cx(p, false);
     Laid l;
-    lay(cx, l);
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
     if (k.feature) {
       ASSERT_EQ(cx.refused.features.size(), 1u) << k.style;
       EXPECT_EQ(cx.refused.features[0], k.feature) << k.style;

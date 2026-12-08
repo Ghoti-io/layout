@@ -107,18 +107,16 @@ void collect(const GLAY_Fragment * f, int32_t ox, int32_t oy, const void * owner
   }
 }
 
-Laid lay(Context & cx, const GLAY_Environment & env = viewport(), GLAY_Result want = GLAY_OK, GLAY_Error * err = nullptr) {
-  Laid out;
+void lay(Laid & out, Context & cx, const GLAY_Environment & env = viewport(), GLAY_Result want = GLAY_OK, GLAY_Error * err = nullptr) {
   GLAY_Error e{};
   GLAY_Result r = glay_context_layout(cx.c, &env, &out.result, &e);
-  EXPECT_EQ(r, want) << (e.message ? e.message : "") << " " << (e.field ? e.field : "");
+  ASSERT_EQ(r, want) << (e.message ? e.message : "") << " " << (e.field ? e.field : "");
   if (err) {
     *err = e;
   }
   if (r == GLAY_OK) {
     collect(glay_layout_result_fragment(out.result), 0, 0, nullptr, out);
   }
-  return out;
 }
 
 // The page's body: every case styles it 20px/1 Ahem.
@@ -158,7 +156,8 @@ const GLAY_Box * icb_box(const Laid & l) {
 TEST(Lines, TextMakesLineFragmentsAndTheHeight) {
   Page p("<div id=a>XX XX XX</div><div id=b></div>", std::string(kBase) + "#a{width:60px;padding:3px} #b{height:1px}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   const void * a = p.el("#a");
   ASSERT_EQ(l.lines[a].size(), 3u);
   for (size_t i = 0; i < 3; i++) {
@@ -178,7 +177,8 @@ TEST(Lines, TextMakesLineFragmentsAndTheHeight) {
 TEST(Lines, TheGlyphDataIsReachableFromALine) {
   Page p("<div id=a>XX YY</div>", std::string(kBase) + "#a{width:40px}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   const auto & lf = l.line_fragments[p.el("#a")];
   ASSERT_EQ(lf.size(), 2u);
   const char * text = nullptr;
@@ -204,7 +204,8 @@ TEST(Lines, TheStrutAndLineHeight) {
   Page p("<div id=a><span id=s>XX</span></div><div id=b>X<span id=t>X</span></div><div id=c><span id=u>X</span></div>",
       std::string(kBase) + "#s{font-size:10px} #t{line-height:50px} #c{line-height:40px}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   // The 10px box sits on the 16px baseline: its content area is 8px up and 2px down.
   EXPECT_EQ(l.at(p.el("#a")).h, px(20));
   EXPECT_EQ(l.at(p.el("#s")), R(0, 16 - 8, 20, 10));
@@ -222,7 +223,8 @@ TEST(Lines, TheStrutAndLineHeight) {
 TEST(Lines, AnEmptyInlineBoxHasItsLineHeight) {
   Page p("<div id=a><span id=s></span></div>", std::string(kBase) + "#s{padding-left:1px;line-height:60px}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#a")).h, px(60));
   EXPECT_EQ(l.at(p.el("#s")), R(0, 20, 1, 20));
 }
@@ -234,7 +236,8 @@ TEST(Lines, VerticalAlignShifts) {
       std::string(kBase) + "#s{vertical-align:10px} #t{vertical-align:-25%;line-height:40px} #u{vertical-align:sub}"
                            " #v{font-size:10px;vertical-align:super}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#a")).h, px(16 + 10 + 4));
   EXPECT_EQ(l.at(p.el("#s")).y, 0);
   // -25% of 40px lowers by 10px: the box's 10px of half-leading below its 4px descent reaches 24px under the baseline,
@@ -259,7 +262,8 @@ TEST(Lines, AnAlignmentAndAShiftBothApply) {
       std::string(kBase) + "#s,#t,#u{font-size:10px} #s{vertical-align:text-top 5px} #t{vertical-align:text-bottom -10%}"
                            " #u{vertical-align:text-top}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   int32_t a = l.at(p.el("#a")).y, b = l.at(p.el("#b")).y, c = l.at(p.el("#c")).y;
   EXPECT_EQ(l.at(p.el("#a")).h, px(25));
   EXPECT_EQ(l.at(p.el("#s")).y, a);
@@ -280,7 +284,8 @@ TEST(Lines, PhantomLinesAreZeroHeight) {
       std::string(kBase) + "#q{height:1px;margin-bottom:10px} #a{margin:20px 0} #s{line-height:60px} #b{height:1px}"
                            " #e{padding-left:1px}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   // #s has no edges, so its line is phantom although layout-inline gives the line #s's 60px: the line is zero tall.
   EXPECT_EQ(l.at(p.el("#a")), R(0, 21, 1280, 0));
   ASSERT_EQ(l.lines[p.el("#a")].size(), 1u);
@@ -299,7 +304,8 @@ TEST(Boxes, MixedContentGetsAnonymousBlocks) {
   Page p("<div id=a>XX<div id=b>X</div>XXX</div><div id=c>X<span>Y</span></div>",
       std::string(kBase) + "#a{width:200px} #b{margin-top:10px}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   const GLAY_Box * a = boxes_of(icb_box(l), p.el("#a"))[0];
   std::vector<bool> anonymous;
   for (const GLAY_Box * k = glay_box_first_child(a); k; k = glay_box_next_sibling(k)) {
@@ -320,7 +326,8 @@ TEST(Boxes, MixedContentGetsAnonymousBlocks) {
 TEST(Boxes, ABlockInAnInlineBoxSplitsIt) {
   Page p("<div id=a><span id=s>XX<div id=b>X</div>XXX</span></div>", std::string(kBase) + "#a{width:200px} #s{padding:0 5px}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   auto parts = boxes_of(icb_box(l), p.el("#s"));
   ASSERT_EQ(parts.size(), 2u);
   EXPECT_TRUE(glay_box_anonymous(glay_box_parent(parts[0])));
@@ -337,7 +344,8 @@ TEST(Boxes, WhiteSpaceBetweenBlocksMakesNoBox) {
   Page p("<div id=a>\n  <div id=b></div>\n  <div id=c></div>\n</div><div id=d>  <span id=s>X</span></div>",
       std::string(kBase) + "#b,#c{height:7px}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   const GLAY_Box * a = boxes_of(icb_box(l), p.el("#a"))[0];
   size_t kids = 0;
   for (const GLAY_Box * k = glay_box_first_child(a); k; k = glay_box_next_sibling(k)) {
@@ -355,7 +363,8 @@ TEST(Boxes, InlinePseudoElementsAreSpans) {
       std::string(kBase) + "#a::before{content:'AB';padding-left:3px} #a::after{content:'C'}"
                            " #b::before{content:'DE';display:contents}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.lines[p.el("#a")].size(), 1u);
   const GLAYINLINE_Line * line = glay__inline_fragment_line(l.line_fragments[p.el("#a")][0], nullptr, nullptr);
   ASSERT_NE(line, nullptr);
@@ -372,7 +381,8 @@ TEST(Edges, InlineAxisEdgesTakeRoomAndBlockAxisOnesDoNot) {
       std::string(kBase) + "#s{margin-left:2px;border-left:3px solid;padding:0 5px;margin-right:7px}"
                            " #u{padding:4px 0;border-top:3px solid}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#s")), R(2, 0, 3 + 5 + 40 + 5, 20));
   EXPECT_EQ(l.at(p.el("#t")).x, px(2 + 53 + 7));
   // Vertical padding and border extend the box's rectangle and leave the line alone.
@@ -385,7 +395,8 @@ TEST(Edges, BoxDecorationBreak) {
   Page p("<div id=a><span id=s>XX XX XX</span></div><div id=b><span id=t>XX XX XX</span></div>",
       std::string(kBase) + "div{width:120px} span{padding:0 10px} #t{box-decoration-break:clone}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   ASSERT_EQ(l.rects[p.el("#s")].size(), 2u);
   EXPECT_EQ(l.rects[p.el("#s")][0], R(0, 0, 10 + 100, 20));
   EXPECT_EQ(l.rects[p.el("#s")][1], R(0, 20, 40 + 10, 20));
@@ -402,7 +413,8 @@ TEST(Edges, AnEdgeOffLayoutInlinesGridIsTakenOnIt) {
   Page p("<div id=a><span id=s>X</span><span id=b></span></div>",
       std::string(kBase) + "body{margin:0} #s{padding-left:5%} #b{display:inline-block;width:10px;height:10px}");
   Context cx(p);
-  Laid l = lay(cx, viewport(1196, 800));
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx, viewport(1196, 800)));
   ASSERT_NE(l.result, nullptr);
   int32_t pad = 3827; // 59.796875 px: 5% of 1196px truncated to 1/64 (design.md §2, rule 1)
   Rect s = l.at(p.el("#s")), b = l.at(p.el("#b"));
@@ -426,7 +438,8 @@ TEST(Edges, PercentageEdgesAtSeveralWidthsAreLaidOut) {
       Page p("<div id=a><span id=t><span id=s>X</span></span><span id=b></span></div>", sheet);
       Context cx(p);
       GLAY_Error e{};
-      Laid l = lay(cx, viewport(w, 800), GLAY_OK, &e);
+      Laid l;
+      ASSERT_NO_FATAL_FAILURE(lay(l, cx, viewport(w, 800), GLAY_OK, &e));
       ASSERT_NE(l.result, nullptr) << pct << "% at " << w << "px: " << (e.message ? e.message : "");
       // The length: pct% of w in 1/64 px, truncated (rule 1), in integers so that no double rounds it.
       int32_t pad = int32_t(int64_t(pct) * w * 64 / 100);
@@ -451,7 +464,8 @@ TEST(Paragraph, AlignIndentDirectionAndWhiteSpace) {
       std::string(kBase) + "#a,#b,#c{width:100px} #a{text-align:center} #b{text-align:right} #c{direction:rtl}"
                            " #d{width:200px;text-indent:10%} #e{white-space:pre}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#s")).x, px(30));
   EXPECT_EQ(l.at(p.el("#t")).x, px(60));
   EXPECT_EQ(l.at(p.el("#u")).x, px(60));
@@ -478,7 +492,8 @@ TEST(Paragraph, EveryWhiteSpaceCollapseWithEitherWrapMode) {
                            " #e,#f{white-space-collapse:preserve-breaks;width:60px} #f{text-wrap-mode:nowrap}"
                            " #g,#h{white-space:break-spaces;width:60px} #h{text-wrap-mode:nowrap}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   // discard: the three X are adjacent, on one line.
   EXPECT_EQ(l.at(p.el("#t")).x, px(20));
   EXPECT_EQ(l.at(p.el("#u")).x, px(40));
@@ -510,7 +525,8 @@ TEST(Paragraph, SpacingPercentagesAreOfTheFontSize) {
                            " #c{} #d{letter-spacing:calc(1px + 5%)} #e{letter-spacing:10%} #f{font-size:40px}"
                            " #g{font-size:40px;letter-spacing:4px}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   auto extent = [&](const char * sel) {
     const auto & lf = l.line_fragments[p.el(sel)];
     EXPECT_EQ(lf.size(), 1u) << sel;
@@ -532,7 +548,8 @@ TEST(Paragraph, MatchParentUsesTheParentsDirection) {
   Page p("<div id=a><div id=b><span id=s>X</span></div><div id=c><span id=t>X</span></div></div>",
       std::string(kBase) + " #a{direction:rtl;text-align:start;width:100px} #b,#c{direction:ltr} #b{text-align:match-parent}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#s")).x, px(80));
   EXPECT_EQ(l.at(p.el("#t")).x, 0);
 }
@@ -551,7 +568,8 @@ TEST(FontSizeZero, TextAtSizeZero) {
                            " #g,#h{font-size:0;line-height:normal} #t,#u{font-size:20px} #t{vertical-align:sub}"
                            " #u{vertical-align:super}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
   auto extent = [&](const char * sel) {
     const auto & lf = l.line_fragments[p.el(sel)];
@@ -636,7 +654,8 @@ TEST(Saturation, LengthsPastTheRangeSaturateAndAreFlagged) {
   for (const PastRange & k : kPastRange) {
     Page want_page(k.body, base + with(k.sheet, kMaxLength));
     Context want_cx(want_page);
-    Laid want = lay(want_cx);
+    Laid want;
+    ASSERT_NO_FATAL_FAILURE(lay(want, want_cx));
     EXPECT_TRUE(want_cx.refused.features.empty()) << k.name;
     if (std::string(k.name) == "line-height") {
       EXPECT_EQ(want.at(want_page.el("#a")).h, INT32_MAX); // the saturated length, so the case reaches the range
@@ -645,7 +664,8 @@ TEST(Saturation, LengthsPastTheRangeSaturateAndAreFlagged) {
       std::string what = std::string(k.name) + ": " + value;
       Page p(k.body, base + with(k.sheet, value));
       Context cx(p);
-      Laid l = lay(cx);
+      Laid l;
+      ASSERT_NO_FATAL_FAILURE(lay(l, cx));
       EXPECT_TRUE(cx.refused.features.empty()) << what;
       for (const char * sel : {"#a", "#s", "#b"}) {
         EXPECT_EQ(l.at(p.el(sel)), want.at(want_page.el(sel))) << what << " " << sel;
@@ -679,12 +699,14 @@ TEST(Saturation, ALineHeightNumberPastTheRangeIsTheSaturatedLength) {
   const char * const body = "<div id=a><span id=s>X</span></div><div id=b></div>";
   Page want_page(body, base + "#a{line-height:" + kMaxLength + "}");
   Context want_cx(want_page);
-  Laid want = lay(want_cx);
+  Laid want;
+  ASSERT_NO_FATAL_FAILURE(lay(want, want_cx));
   EXPECT_EQ(want.at(want_page.el("#a")).h, INT32_MAX);
   for (const char * value : {"calc(infinity)", "1e30"}) {
     Page p(body, base + "#a{line-height:" + value + "}");
     Context cx(p);
-    Laid l = lay(cx);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_TRUE(cx.refused.features.empty()) << value;
     for (const char * sel : {"#a", "#s", "#b"}) {
       EXPECT_EQ(l.at(p.el(sel)), want.at(want_page.el(sel))) << value << " " << sel;
@@ -777,7 +799,8 @@ TEST(Refusals, InlineContentIsRefusedByName) {
   for (const Case & k : cases) {
     Page p(k.body, std::string(kBase) + k.sheet);
     Context cx(p, false);
-    Laid l = lay(cx);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     if (k.feature) {
       ASSERT_FALSE(cx.refused.features.empty()) << k.body << k.sheet;
       EXPECT_EQ(cx.refused.features[0], k.feature) << k.body << k.sheet;
@@ -792,7 +815,8 @@ TEST(Refusals, TextNeedsFonts) {
   Page p("<div id=a>X<span id=s>Y</span></div><div id=b></div>", "#b{height:1px}");
   {
     Context cx(p, false, GLAY_DOCUMENT_NO_QUIRKS, nullptr);
-    Laid l = lay(cx);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     ASSERT_FALSE(cx.refused.features.empty());
     EXPECT_EQ(cx.refused.features[0], "inline content (no fonts given) (-)");
     EXPECT_EQ(l.at(p.el("#b")).y, 0);
@@ -800,7 +824,8 @@ TEST(Refusals, TextNeedsFonts) {
   {
     // Only the family Ahem matches; the page's is the user-agent sheet's serif.
     Context cx(p, false, GLAY_DOCUMENT_NO_QUIRKS, glay_test_fonts(false));
-    Laid l = lay(cx);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     ASSERT_FALSE(cx.refused.features.empty());
     EXPECT_EQ(cx.refused.features[0], "font-family: no face matches (-)");
     EXPECT_EQ(l.at(p.el("#b")).y, 0);
@@ -808,7 +833,10 @@ TEST(Refusals, TextNeedsFonts) {
   {
     Context cx(p, true, GLAY_DOCUMENT_NO_QUIRKS, nullptr);
     GLAY_Error e{};
-    lay(cx, viewport(), GLAY_ERR_UNSUPPORTED, &e);
+    {
+      Laid discarded;
+      ASSERT_NO_FATAL_FAILURE(lay(discarded, cx, viewport(), GLAY_ERR_UNSUPPORTED, &e));
+    }
     EXPECT_STREQ(e.field, "inline content (no fonts given)");
   }
 }
@@ -835,7 +863,8 @@ QuirkOut quirk_lay(const std::string & body, GLAY_DocumentMode mode) {
   Page p(body, std::string(kBase) + "#a{line-height:50px}.ib{display:inline-block;width:20px;height:10px}",
       mode == GLAY_DOCUMENT_QUIRKS);
   Context cx(p, false, mode);
-  Laid l = lay(cx);
+  Laid l;
+  lay(l, cx); // a failure is recorded, and leaves the maps empty for at() to read
   out.a = l.at(p.el("#a"));
   if (std::string(body).find("id=s") != std::string::npos) {
     out.s = l.at(p.el("#s"));
@@ -999,7 +1028,8 @@ TEST(Br, EndsTheLine) {
          "<div id=b><span id=u>XX<br>YY</span></div><div id=z>X</div>",
       kBase);
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.lines[p.el("#a")].size(), 2u);
   EXPECT_EQ(l.at(p.el("#s")), R(0, 0, 40, 20));
   EXPECT_EQ(l.at(p.el("#t")), R(0, 20, 40, 20));
@@ -1017,7 +1047,8 @@ TEST(Br, TwoMakeAnEmptyLineAndOneAtTheEndNone) {
          "<div id=d>XX<br><br></div><div id=e>XX<br> </div><div id=z>X</div>",
       kBase);
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.lines[p.el("#a")].size(), 3u);
   EXPECT_EQ(l.at(p.el("#s")).y, px(40));
   EXPECT_EQ(l.at(p.el("#a")).h, px(60));
@@ -1035,7 +1066,8 @@ TEST(Br, BreaksUnderNowrapAndKeepsCollapsing) {
          "<div id=b><span>XX</span>\n<span id=v>YY</span>   <br>   <span id=w>ZZ</span></div>",
       std::string(kBase) + "#a{white-space:nowrap;width:30px} #b{width:300px}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#t")), R(60, 0, 40, 20));
   EXPECT_EQ(l.at(p.el("#u")), R(0, 20, 40, 20));
   EXPECT_EQ(l.at(p.el("#v")), R(60, 40, 40, 20));
@@ -1048,7 +1080,8 @@ TEST(Br, GeneratedLineFeedsAndPre) {
   Page p("<div id=a><span class=k>X</span><span id=s>X</span></div><div id=b>X<br>\n<span id=t>X</span></div>",
       std::string(kBase) + "#a{white-space:pre-line} #a .k::after{content:'\\A'} #b{white-space:pre}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#s")), R(0, 20, 20, 20));
   EXPECT_EQ(l.at(p.el("#t")), R(0, 80, 20, 20));
 }
@@ -1081,7 +1114,8 @@ TEST(Br, Refusals) {
   for (const Case & k : cases) {
     Page p(k.body, std::string(kBase) + k.sheet);
     Context cx(p, false);
-    Laid l = lay(cx);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     if (k.feature) {
       ASSERT_FALSE(cx.refused.features.empty()) << k.body << k.sheet;
       EXPECT_EQ(cx.refused.features[0], k.feature) << k.body << k.sheet;
@@ -1100,7 +1134,8 @@ TEST(Br, AnInlineBoxsEdgesBesideIt) {
          "<div id=c><span id=y>Z</span><span id=u style='margin-left:6px;margin-right:9px'><br><br></span><span id=w>Q</span></div>",
       kBase);
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#z")), R(20, 0, 20, 20));
   EXPECT_EQ(l.at(p.el("#q")), R(0, 20, 20, 20));
   EXPECT_EQ(l.at(p.el("#t")), R(6, 40, 0, 20));
@@ -1116,7 +1151,8 @@ TEST(Br, AnInlineBoxsEdgesTakeRoomOnItsLine) {
          "<div id=c><span id=v>Y</span><span id=u style='margin-left:6px;margin-right:10px'><br></span></div>",
       std::string(kBase) + "div{text-align:right}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#y")).x, px(1254));
   EXPECT_EQ(l.at(p.el("#s")), R(1280, 0, 0, 20));
   EXPECT_EQ(l.at(p.el("#z")), R(1260, 20, 20, 20));
@@ -1213,7 +1249,8 @@ TEST(Tree, NestedInlineBoxesAreLaidOutAsBothBrowsersDo) {
   for (const auto & k : cases) {
     Page p(k.body, std::string(kBase) + ".ib{display:inline-block;width:10px;height:10px}" + k.sheet, k.quirks);
     Context cx(p, true, k.quirks ? GLAY_DOCUMENT_QUIRKS : GLAY_DOCUMENT_NO_QUIRKS);
-    Laid l = lay(cx);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     for (const auto & b : k.boxes) {
       EXPECT_EQ(l.at(p.el((std::string("#") + b.first).c_str())), b.second) << k.name << " #" << b.first;
     }
@@ -1254,7 +1291,8 @@ TEST(Br, EdgesAndObjectsLayoutInlineDrawsElsewhereAreRefused) {
   for (const Case & k : cases) {
     Page p(k.body, std::string(kBase) + k.sheet);
     Context cx(p, false);
-    Laid l = lay(cx);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     if (k.feature) {
       ASSERT_FALSE(cx.refused.features.empty()) << k.body << k.sheet;
       EXPECT_EQ(cx.refused.features[0], k.feature) << k.body << k.sheet;
@@ -1273,7 +1311,8 @@ TEST(Br, AStartEdgeAtAForcedBreakIsOnTheBreaksLine) {
          "<div id=e style='white-space:pre'>Y<span id=s5 style='padding-left:4px'>\n</span>ZZZ</div>",
       kBase);
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#s2")), R(0, 0, 28, 40));
   EXPECT_EQ(l.at(p.el("#s3")), R(0, 40, 30, 40));
   EXPECT_EQ(l.at(p.el("#s5")), R(20, 80, 4, 20));
@@ -1285,7 +1324,8 @@ TEST(Br, Display) {
   Page p("<div id=a>X<br>X</div><div id=b>X<br>X</div><div id=z>X</div>",
       std::string(kBase) + "#a br{display:block} #b br{display:none}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#a")).h, px(40));
   EXPECT_EQ(l.at(p.el("#b")).h, px(20));
 }
@@ -1308,7 +1348,10 @@ TEST(Cache, TextAndInlineEditsEqualScratch) {
   en.patterns_length = sizeof kX - 1;
   std::vector<GLAY_HyphenationPatterns> hyph{en};
   Context inc(live, false, GLAY_DOCUMENT_NO_QUIRKS, glay_test_fonts(true), &hyph);
-  lay(inc);
+  {
+    Laid discarded;
+    ASSERT_NO_FATAL_FAILURE(lay(discarded, inc));
+  }
   struct Edit {
     const char * selector;
     const char * cls;   // nullptr: a text edit of the selector's first child
@@ -1341,9 +1384,11 @@ TEST(Cache, TextAndInlineEditsEqualScratch) {
     live.sync();
     ASSERT_EQ(glay_context_changed(inc.c, &ch, 1, nullptr), GLAY_OK);
     size_t before = inc.refused.features.size(); // every layout reports all of its refusals
-    Laid got = lay(inc);
+    Laid got;
+    ASSERT_NO_FATAL_FAILURE(lay(got, inc));
     Context scratch(live, false, GLAY_DOCUMENT_NO_QUIRKS, glay_test_fonts(true), &hyph);
-    Laid want = lay(scratch);
+    Laid want;
+    ASSERT_NO_FATAL_FAILURE(lay(want, scratch));
     EXPECT_EQ(std::vector<std::string>(inc.refused.features.begin() + before, inc.refused.features.end()),
         scratch.refused.features) << ed.selector << " " << (ed.cls ? ed.cls : ed.text);
     if (ed.cls && std::strcmp(ed.cls, "q") == 0) {

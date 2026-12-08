@@ -55,14 +55,16 @@ struct Laid {
     if (it == rects.end() || it->second.empty()) {
       return Rect{0, 0, 0, 0};
     }
-    int32_t x0 = INT32_MAX, y0 = INT32_MAX, x1 = INT32_MIN, y1 = INT32_MIN;
+    // In 64 bits: a saturated box sits at the largest length, and its end is past what an int32_t holds.
+    int64_t x0 = INT64_MAX, y0 = INT64_MAX, x1 = INT64_MIN, y1 = INT64_MIN;
     for (const Rect & r : it->second) {
-      x0 = std::min(x0, r.x);
-      y0 = std::min(y0, r.y);
-      x1 = std::max(x1, r.x + r.w);
-      y1 = std::max(y1, r.y + r.h);
+      x0 = std::min<int64_t>(x0, r.x);
+      y0 = std::min<int64_t>(y0, r.y);
+      x1 = std::max<int64_t>(x1, (int64_t)r.x + r.w);
+      y1 = std::max<int64_t>(y1, (int64_t)r.y + r.h);
     }
-    return Rect{x0, y0, x1 - x0, y1 - y0};
+    return Rect{(int32_t)x0, (int32_t)y0, (int32_t)std::min<int64_t>(x1 - x0, INT32_MAX),
+        (int32_t)std::min<int64_t>(y1 - y0, INT32_MAX)};
   }
   // A box's first or last baseline, from the top of its border box, in 1/64 px (-1: none).
   int32_t baseline(const void * n, bool last = false) const {
@@ -104,15 +106,13 @@ void collect(const GLAY_Fragment * f, int32_t ox, int32_t oy, const void * owner
   }
 }
 
-Laid lay(Context & cx, const GLAY_Environment & env = viewport()) {
-  Laid out;
+void lay(Laid & out, Context & cx, const GLAY_Environment & env = viewport()) {
   GLAY_Error e{};
   GLAY_Result r = glay_context_layout(cx.c, &env, &out.result, &e);
-  EXPECT_EQ(r, GLAY_OK) << (e.message ? e.message : "") << " " << (e.field ? e.field : "");
+  ASSERT_EQ(r, GLAY_OK) << (e.message ? e.message : "") << " " << (e.field ? e.field : "");
   if (r == GLAY_OK) {
     collect(glay_layout_result_fragment(out.result), 0, 0, nullptr, out);
   }
-  return out;
 }
 
 // The page's body: every case styles it 20px/1 Ahem, and .ib is an inline-block.
@@ -128,7 +128,8 @@ TEST(Atomic, ItsBaselineIsItsLastLines) {
   Page p("<div id=a>X<span class=ib id=b>YY YY</span>X</div><div id=c>X<span class=ib id=d>YY YY</span>X</div>",
       kBase + "#b,#d{width:40px} #d{baseline-source:first}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#b")), R(20, 0, 40, 40));
   ASSERT_EQ(l.lines[p.el("#b")].size(), 2u); // its own lines, inside it
   EXPECT_EQ(l.baseline(p.el("#a")), px(36));
@@ -147,7 +148,8 @@ TEST(Atomic, NoLineOrOverflowPutsTheBaselineAtTheBottomMarginEdge) {
       kBase + "#b{width:30px;height:20px;margin-bottom:3px} #d,#f{width:40px;margin-bottom:5px} #d{overflow:hidden}"
               " #f{overflow:clip}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.baseline(p.el("#a")), px(23));
   EXPECT_EQ(l.at(p.el("#b")), R(20, 0, 30, 20));
   EXPECT_EQ(l.baseline(p.el("#c")), px(45));
@@ -162,7 +164,8 @@ TEST(Atomic, ItsAutomaticWidthIsShrinkToFit) {
          "<div id=e><span class=ib id=f>XXXXXXX XX</span></div><div id=g><span class=ib id=h></span></div>",
       kBase + "#a,#c,#e,#g{width:100px} #b{padding:0 5px;margin-left:10px} #h{width:50%;height:1px}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#b")), R(10, 0, 90, 80)); // fills the 90px left beside its margin: 80px of text a line
   EXPECT_EQ(l.at(p.el("#d")).w, px(40));          // its max-content width
   EXPECT_EQ(l.at(p.el("#f")).w, px(140));         // its min-content width, wider than the room
@@ -177,7 +180,8 @@ TEST(Atomic, ItIsOneUnbreakableItemOfItsMarginBox) {
       kBase + "#a{width:60px} #b{width:40px;height:10px} #d{width:20px;height:10px;margin:0 7px 0 -10px}"
               " #e{width:10px;height:10px;margin-right:-30px}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   // XX, then the 40px box alone, then XX: the box is on the second line, its bottom (its baseline) on the strut's.
   ASSERT_EQ(l.lines[p.el("#a")].size(), 3u);
   EXPECT_EQ(l.at(p.el("#b")), R(0, 20 + 16 - 10, 40, 10));
@@ -194,7 +198,8 @@ TEST(Atomic, ANegativeMarginMovesTheBaseline) {
   Page p("<div id=a>X<span class=ib id=b></span></div><div id=c>X<span class=ib id=d></span></div>",
       kBase + "#b{width:10px;height:20px;margin-top:-30px} #d{width:10px;height:20px;margin-bottom:-25px}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   // #b's margin box is -10px tall and ends at its border box's bottom, which is on the line's baseline, 16px down.
   EXPECT_EQ(l.at(p.el("#b")).y, px(16 - 20));
   // #d's ends 25px above its border box's bottom: that is on the baseline, so the border box reaches 9px below it.
@@ -209,7 +214,8 @@ TEST(Atomic, TopAndBottomAlignToTheLineBox) {
       kBase + "#b{width:10px;height:40px;vertical-align:top} #c{width:10px;height:10px;vertical-align:bottom}"
               " #e{vertical-align:top;line-height:50px} #f{vertical-align:bottom;font-size:10px}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#a")).h, px(40));
   EXPECT_EQ(l.at(p.el("#b")).y, 0);
   EXPECT_EQ(l.at(p.el("#c")).y, px(30));
@@ -225,7 +231,8 @@ TEST(Atomic, ALengthRaisesIt) {
   Page p("<div id=a>X<span class=ib id=b></span></div><div id=c>X<span class=ib id=d></span></div>",
       kBase + "#b,#d{width:10px;height:10px} #b{vertical-align:10px} #d{vertical-align:50%;line-height:40px}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#b")).y, 0); // its bottom 10px above the baseline, which is 20px down
   EXPECT_EQ(l.baseline(p.el("#a")), px(20));
   EXPECT_EQ(l.at(p.el("#d")).y - l.at(p.el("#c")).y, 0);
@@ -239,7 +246,8 @@ TEST(Atomic, ItsContributionsAreTheContainers) {
          "<div id=e>X<span class=ib id=f></span></div>",
       kBase + "#a{width:min-content} #c{width:max-content} #b,#d{margin-left:5px} #f{width:50%;height:1px}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#a")).w, px(5 + 60));                // its own min-content width and its margin
   EXPECT_EQ(l.at(p.el("#b")).w, px(60));
   EXPECT_EQ(l.at(p.el("#c")).w, px(20 + 5 + 120 + 20));     // on one line with the text
@@ -252,7 +260,8 @@ TEST(Atomic, AnOrthogonalInlineIsAnInlineBlock) {
   Page p("<div id=a>X<span id=b><div id=c></div></span></div>",
       kBase + "#b{writing-mode:vertical-rl;height:40px} #c{width:15px}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#b")), R(20, 0, 15, 40));
   EXPECT_EQ(l.baseline(p.el("#a")), px(40));
 }
@@ -263,7 +272,8 @@ TEST(Atomic, InAnInlineBox) {
   Page p("<div id=a>X<span id=s>X<span class=ib id=b></span>X</span>X</div>",
       kBase + "#s{padding:0 5px;border-left:3px solid} #b{width:30px;height:30px}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#b")), R(20 + 8 + 20, 0, 30, 30));
   EXPECT_EQ(l.at(p.el("#s")), R(20, 30 - 16, 8 + 20 + 30 + 20 + 5, 20));
 }
@@ -274,7 +284,8 @@ TEST(Atomic, AloneInAnInlineBox) {
   Page p("<div id=a>X<span id=s><span class=ib id=b></span></span>X</div>",
       kBase + "#s{padding:0 5px;margin-left:2px} #b{width:30px;height:30px}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#b")), R(20 + 2 + 5, 0, 30, 30));
   EXPECT_EQ(l.at(p.el("#s")), R(20 + 2, 30 - 16, 5 + 30 + 5, 20));
 }
@@ -283,7 +294,8 @@ TEST(Atomic, AloneInAnInlineBox) {
 TEST(Atomic, RightToLeft) {
   Page p("<div id=a dir=rtl>X<span class=ib id=b></span>X</div>", kBase + "#a{width:200px} #b{width:30px;height:5px;margin:0 7px 0 5px}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#b")).x, px(200 - 20 - 7 - 30));
 }
 
@@ -291,7 +303,8 @@ TEST(Atomic, RightToLeft) {
 TEST(Atomic, APseudoElement) {
   Page p("<div id=a><span id=s>X</span></div>", kBase + "#a::before{content:'YY';display:inline-block;padding-left:5px}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#s")).x, px(45));
 }
 
@@ -341,7 +354,8 @@ TEST(Atomic, WhatIsRefusedIsNamed) {
   for (const Case & k : cases) {
     Page p(k.body, kBase + k.sheet);
     Context cx(p, false);
-    Laid l = lay(cx);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     if (k.feature) {
       ASSERT_FALSE(cx.refused.features.empty()) << k.body << k.sheet;
       EXPECT_EQ(cx.refused.features[0], k.feature) << k.body << k.sheet;
@@ -359,7 +373,10 @@ TEST(Atomic, EditsEqualScratch) {
   Page live("<div id=a>XX <span class=ib id=b>YY YY</span> ZZ</div><div id=c>Q</div>",
       kBase + "#a{width:100px} .w{width:70px} .v{vertical-align:top} .n{vertical-align:-4px;margin-bottom:6px}");
   Context inc(live, false);
-  lay(inc);
+  {
+    Laid discarded;
+    ASSERT_NO_FATAL_FAILURE(lay(discarded, inc));
+  }
   struct Edit {
     const char * selector;
     const char * cls;  // nullptr: a text edit of the selector's first child
@@ -381,9 +398,11 @@ TEST(Atomic, EditsEqualScratch) {
     }
     live.sync();
     ASSERT_EQ(glay_context_changed(inc.c, &ch, 1, nullptr), GLAY_OK);
-    Laid got = lay(inc);
+    Laid got;
+    ASSERT_NO_FATAL_FAILURE(lay(got, inc));
     Context scratch(live, false);
-    Laid want = lay(scratch);
+    Laid want;
+    ASSERT_NO_FATAL_FAILURE(lay(want, scratch));
     for (const char * sel : {"#a", "#b", "#c"}) {
       EXPECT_EQ(got.at(live.el(sel)), want.at(live.el(sel))) << ed.selector << " " << (ed.cls ? ed.cls : ed.text) << " " << sel;
     }

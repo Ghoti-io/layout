@@ -53,14 +53,16 @@ struct Laid {
     if (it == rects.end() || it->second.empty()) {
       return Rect{0, 0, 0, 0};
     }
-    int32_t x0 = INT32_MAX, y0 = INT32_MAX, x1 = INT32_MIN, y1 = INT32_MIN;
+    // In 64 bits: a saturated box sits at the largest length, and its end is past what an int32_t holds.
+    int64_t x0 = INT64_MAX, y0 = INT64_MAX, x1 = INT64_MIN, y1 = INT64_MIN;
     for (const Rect & r : it->second) {
-      x0 = std::min(x0, r.x);
-      y0 = std::min(y0, r.y);
-      x1 = std::max(x1, r.x + r.w);
-      y1 = std::max(y1, r.y + r.h);
+      x0 = std::min<int64_t>(x0, r.x);
+      y0 = std::min<int64_t>(y0, r.y);
+      x1 = std::max<int64_t>(x1, (int64_t)r.x + r.w);
+      y1 = std::max<int64_t>(y1, (int64_t)r.y + r.h);
     }
-    return Rect{x0, y0, x1 - x0, y1 - y0};
+    return Rect{(int32_t)x0, (int32_t)y0, (int32_t)std::min<int64_t>(x1 - x0, INT32_MAX),
+        (int32_t)std::min<int64_t>(y1 - y0, INT32_MAX)};
   }
 };
 
@@ -92,15 +94,13 @@ void collect(const GLAY_Fragment * f, int32_t ox, int32_t oy, const void * owner
   }
 }
 
-Laid lay(Context & cx, const GLAY_Environment & env = viewport()) {
-  Laid out;
+void lay(Laid & out, Context & cx, const GLAY_Environment & env = viewport()) {
   GLAY_Error e{};
   GLAY_Result r = glay_context_layout(cx.c, &env, &out.result, &e);
-  EXPECT_EQ(r, GLAY_OK) << (e.message ? e.message : "") << " " << (e.field ? e.field : "");
+  ASSERT_EQ(r, GLAY_OK) << (e.message ? e.message : "") << " " << (e.field ? e.field : "");
   if (r == GLAY_OK) {
     collect(glay_layout_result_fragment(out.result), 0, 0, nullptr, out);
   }
-  return out;
 }
 
 // Every case: 20px Ahem (16px ascent, 4px descent) on 20px lines, in a column 100px long.
@@ -115,7 +115,8 @@ TEST(Columns, StackFromTheRightOrTheLeft) {
     Page p("<div class=v id=a>XX <span id=s>XXX</span></div>",
         std::string(kBase) + (lr ? ".v{writing-mode:vertical-lr}" : ".v{writing-mode:vertical-rl}"));
     Context cx(p);
-    Laid l = lay(cx);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     const void * a = p.el("#a");
     EXPECT_EQ(l.at(a), R(0, 0, 40, 100)) << lr;
     ASSERT_EQ(l.lines[a].size(), 2u) << lr;
@@ -147,7 +148,8 @@ TEST(Columns, TheInlineStartSide) {
   for (const Case & k : cases) {
     Page p("<div class=v id=a><span id=s>XX</span>X</div>", std::string(kBase) + k.sheet);
     Context cx(p);
-    Laid l = lay(cx);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_EQ(l.at(p.el("#s")), R(0, k.y, 20, 40)) << k.sheet;
     EXPECT_TRUE(cx.refused.features.empty()) << k.sheet;
   }
@@ -160,7 +162,8 @@ TEST(Columns, EdgesInSidewaysLr) {
   Page p("<div class=v id=a>X<span id=s>XX</span></div>",
       std::string(kBase) + ".v{writing-mode:sideways-lr} #s{padding-inline:7px 3px}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#s")), R(0, 30, 20, 50));
   EXPECT_TRUE(cx.refused.features.empty());
 }
@@ -171,7 +174,8 @@ TEST(Columns, TextAlign) {
          "<div class=v id=c>X<span id=u>X</span></div>",
       std::string(kBase) + ".v{writing-mode:vertical-rl} #a{text-align:center} #b{text-align:end} #c{text-align:end;direction:rtl}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#s")).y, px(50));
   EXPECT_EQ(l.at(p.el("#t")).y - l.at(p.el("#b")).y, px(80));
   EXPECT_EQ(l.at(p.el("#u")).y - l.at(p.el("#c")).y, px(20)); // rtl: the end is the top, the run of two read down from it
@@ -186,7 +190,8 @@ TEST(Columns, InlineBoxesAboutTheCentralAxis) {
         std::string(kBase) + (lr ? ".v{writing-mode:vertical-lr}" : ".v{writing-mode:vertical-rl}") +
             " #s{padding-inline:7px 3px;padding-block:2px 5px;border:1px solid;margin-inline:4px 6px} #b{line-height:40px}");
     Context cx(p);
-    Laid l = lay(cx);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     const void * a = p.el("#a");
     EXPECT_EQ(l.at(a).w, px(20)) << lr;
     // Along the column: after X (20px) and its 4px margin, 1 + 7 + 40 + 3 + 1 long.
@@ -204,7 +209,8 @@ TEST(Columns, InlineBoxesAboutTheCentralAxis) {
 TEST(Columns, AnInlineBoxAcrossColumns) {
   Page p("<div class=v id=a>XX <span id=s>XXX XXXX</span></div>", std::string(kBase) + ".v{writing-mode:vertical-rl}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#a")).w, px(60));
   EXPECT_EQ(l.rects[p.el("#s")].size(), 2u);
   EXPECT_EQ(l.at(p.el("#s")), R(0, 0, 40, 80));
@@ -230,7 +236,8 @@ TEST(Columns, TheDominantBaseline) {
   for (const Case & k : cases) {
     Page p("<div class=v id=a>XX XXX</div>", std::string(kBase) + k.sheet);
     Context cx(p);
-    Laid l = lay(cx);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     GLAY_Baselines bl = l.baselines[p.el("#a")];
     ASSERT_TRUE(bl.has_first) << k.sheet;
     EXPECT_EQ(glay_unit_to_raw(bl.first), px(k.baseline)) << k.sheet;
@@ -246,7 +253,8 @@ TEST(Atomic, AnOrthogonalInlineBlockIsCentered) {
           ".v{writing-mode:vertical-rl} .h{display:inline-block;writing-mode:horizontal-tb}"
           " #b{width:10px;height:12px} #d{width:36px;height:8px;margin:2px 3px 4px 5px}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   // A 20px column, the 10px box 5px in from either side, after X.
   EXPECT_EQ(l.at(p.el("#b")), R(5, 20, 10, 12));
   // A 44px column (5 + 36 + 3); the box's right margin (the block start) 3px from the right.
@@ -263,7 +271,8 @@ TEST(Text, UprightIsLeftToRight) {
     Page p("<div class=v id=a><span id=p>\u05d0</span><span id=s>\u05d1\u05d2</span></div>",
         std::string(kBase) + ".v{writing-mode:vertical-rl}" + (up ? " #s{text-orientation:upright}" : ""));
     Context cx(p);
-    Laid l = lay(cx);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_EQ(l.at(p.el("#p")), R(0, up ? 0 : 40, 20, 20)) << up;
     EXPECT_EQ(l.at(p.el("#s")), R(0, up ? 20 : 0, 20, 40)) << up;
   }
@@ -274,7 +283,8 @@ TEST(Text, CombineUpright) {
   Page p("<div class=v id=a>X<span id=c>12</span><span id=d>X</span></div>",
       std::string(kBase) + ".v{writing-mode:vertical-rl} #c{text-combine-upright:all}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#c")), R(0, 20, 20, 20));
   EXPECT_EQ(l.at(p.el("#d")).y, px(40));
 }
@@ -285,7 +295,8 @@ TEST(Text, CombineDigits) {
   Page p("<div class=v id=a>X<span id=c>12</span>X<span id=d>123</span><span id=e>X</span></div>",
       std::string(kBase) + ".v{writing-mode:vertical-rl;height:200px;text-combine-upright:digits 2}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#c")), R(0, 20, 20, 20));
   EXPECT_EQ(l.at(p.el("#d")), R(0, 60, 20, 60));
   EXPECT_EQ(l.at(p.el("#e")).y, px(120));
@@ -300,7 +311,8 @@ TEST(Intrinsic, AVerticalBlocksHeight) {
           "#a,#b{writing-mode:vertical-rl} #a{height:max-content} #b{height:min-content}"
           " #c{writing-mode:vertical-lr;height:200px} #d{height:min-content}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#a")), R(0, 0, 20, 160));
   EXPECT_EQ(l.at(p.el("#b")), R(0, 160, 60, 60));
   EXPECT_EQ(l.at(p.el("#d")), R(0, 220, 40, 60));
@@ -313,7 +325,8 @@ TEST(Atomic, AVerticalInlineBlockInARow) {
   Page p("<div id=a>X<span id=b>XX <span id=s>X</span></span></div>",
       std::string(kBase) + "#b{display:inline-block;writing-mode:vertical-rl;height:40px}");
   Context cx(p);
-  Laid l = lay(cx);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#b")), R(20, 0, 40, 40));
   EXPECT_EQ(l.at(p.el("#s")), R(20, 0, 20, 20));
 }
@@ -356,7 +369,10 @@ TEST(Refusals, WhatAColumnCannotHold) {
   for (const Case & k : cases) {
     Page p(k.body, std::string(kBase) + k.sheet);
     Context cx(p, false);
-    lay(cx);
+    {
+      Laid discarded;
+      ASSERT_NO_FATAL_FAILURE(lay(discarded, cx));
+    }
     if (k.feature) {
       ASSERT_FALSE(cx.refused.features.empty()) << k.body << k.sheet;
       EXPECT_EQ(cx.refused.features[0], k.feature) << k.body << k.sheet;
@@ -370,7 +386,10 @@ TEST(Refusals, WhatAColumnCannotHold) {
 TEST(Refusals, QuirksMode) {
   Page p("<div class=v>X</div>", std::string(kBase) + ".v{writing-mode:vertical-rl}", true);
   Context cx(p, false, GLAY_DOCUMENT_QUIRKS);
-  lay(cx);
+  {
+    Laid discarded;
+    ASSERT_NO_FATAL_FAILURE(lay(discarded, cx));
+  }
   ASSERT_FALSE(cx.refused.features.empty());
   EXPECT_EQ(cx.refused.features[0], "inline layout in a vertical writing mode in quirks or limited-quirks mode (1b)");
 }
@@ -381,16 +400,21 @@ TEST(Cache, AWritingModeEditEqualsScratch) {
       std::string(kBase) + "#a{height:100px;width:100px} .v{writing-mode:vertical-rl} .l{writing-mode:vertical-lr;direction:rtl}"
                            " .w{writing-mode:sideways-lr}");
   Context inc(live);
-  lay(inc);
+  {
+    Laid discarded;
+    ASSERT_NO_FATAL_FAILURE(lay(discarded, inc));
+  }
   for (const char * cls : {"v", "l", "w", "", "v"}) {
     GMARK_Tree_Node * n = live.el("#a");
     ASSERT_EQ(gmark_tree_element_set_attribute(n, nullptr, nullptr, "class", cls, std::strlen(cls)), GMARK_TREE_OK);
     live.sync();
     GLAY_Change ch{n, GLAY_CHANGE_STYLE};
     ASSERT_EQ(glay_context_changed(inc.c, &ch, 1, nullptr), GLAY_OK);
-    Laid got = lay(inc);
+    Laid got;
+    ASSERT_NO_FATAL_FAILURE(lay(got, inc));
     Context scratch(live);
-    Laid want = lay(scratch);
+    Laid want;
+    ASSERT_NO_FATAL_FAILURE(lay(want, scratch));
     for (const char * sel : {"#a", "#s", "#b"}) {
       EXPECT_EQ(got.at(live.el(sel)), want.at(live.el(sel))) << cls << " " << sel;
     }
