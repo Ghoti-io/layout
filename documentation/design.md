@@ -853,6 +853,22 @@ length; a `baseline-shift` that is not a keyword or a length-percentage; a
 is `GLAY_ERR_INTERNAL`, not a refusal. The content box's inline size is the
 line width; layout breaks no line and measures no advance itself.
 
+A `font-size` of zero is passed through as it is: its text takes no room and
+its content area has no height, so with `line-height: normal` or a number its
+line is 0 tall and with a length the whole length is leading (§10.8.1), and
+what is a share of the size (a spacing percentage, `sub` and `super` under a
+parent at 0) is 0. A length that `font-size`, `line-height`, `letter-spacing`,
+`word-spacing`, `text-indent` or a `vertical-align` shift gives past the range
+of §2 (an infinity, `calc(infinity * 1px)`, or a finite length such as 1e30px)
+is saturated to +/- (2^25 - 1/64) px before it is passed on, as is a used
+line height (a number times the size) past it, and the block container's
+fragment, its lines and its inline boxes carry the `clamped` flag. A length in
+the range is passed unrounded. layout-inline holds lengths within 2^30 steps
+of its paragraph's grid (at most 1/1024 of the smallest em), which for Ahem at
+20px is about 10.7 million px: a saturated length beyond that, or any length
+beyond it, fails the layout with `GLAY_ERR_LIMIT`, its field `layout-inline`,
+rather than being clamped further.
+
 **Inline box edges.** An inline box's inline-start margin, border and padding
 are the `edge_start` of its first span and the inline-end ones the `edge_end`
 of its last (summed where several boxes begin or end at one span), so
@@ -923,8 +939,8 @@ lines.
   margin, border or padding whose content begins or ends with text that is all
   collapsible white space (layout-inline gives a span that collapses away no
   edge).
-- Also layout-inline's to build (1b): a `font-size` of zero; a white-space
-  combination it has no mode for (`white-space-collapse: discard` or
+- Also layout-inline's to build (1b): a white-space combination it has no mode
+  for (`white-space-collapse: discard` or
   `preserve-spaces`, and `preserve-breaks` or `break-spaces` with
   `text-wrap-mode: nowrap`); and `text-top`, `text-bottom` or `middle`
   together with a shift (`vertical-align: text-top 5px`), which it takes as one

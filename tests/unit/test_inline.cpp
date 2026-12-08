@@ -30,6 +30,7 @@ extern "C" {
 }
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <map>
 #include <string>
@@ -44,12 +45,13 @@ struct Laid {
   std::map<const void *, std::vector<Rect>> lines;               // by the node of the box the lines are in
   std::map<const void *, std::vector<const GLAY_Fragment *>> line_fragments;
   std::map<const void *, GLAY_Baselines> baselines;
+  std::map<const void *, std::vector<bool>> clamped;      // each fragment's flag, by node; a line's under its owner's node
   GLAY_LayoutResult * result = nullptr;
   Laid() = default;
   Laid(const Laid &) = delete;
   Laid & operator=(const Laid &) = delete;
   Laid(Laid && o) noexcept : rects(std::move(o.rects)), lines(std::move(o.lines)), line_fragments(std::move(o.line_fragments)),
-      baselines(std::move(o.baselines)), result(o.result) {
+      baselines(std::move(o.baselines)), clamped(std::move(o.clamped)), result(o.result) {
     o.result = nullptr;
   }
   ~Laid() {
@@ -92,8 +94,10 @@ void collect(const GLAY_Fragment * f, int32_t ox, int32_t oy, const void * owner
     if (!b) {
       out.lines[owner].push_back(r);
       out.line_fragments[owner].push_back(k);
+      out.clamped[owner].push_back(glay_fragment_clamped(k));
     } else if (glay_box_node(b) && glay_box_pseudo(b) == GLAY_PSEUDO_NONE) {
       out.rects[glay_box_node(b)].push_back(r);
+      out.clamped[glay_box_node(b)].push_back(glay_fragment_clamped(k));
       out.baselines[glay_box_node(b)] = glay_fragment_baselines(k);
       next = glay_box_node(b);
     }
@@ -421,6 +425,188 @@ TEST(Paragraph, MatchParentUsesTheParentsDirection) {
   EXPECT_EQ(l.at(p.el("#t")).x, 0);
 }
 
+// ---- font-size: 0 ----
+
+// CSS 2 §10.8 with CSS Inline 3 §5.3: text at font-size 0 has a content area of no height and takes no room, so with
+// line-height: normal (Ahem's line gap is 0) or a multiple its line is 0 tall, and with a length the whole length is
+// leading, half above and half below; a span at 0 among 20px text takes no room and sits on the baseline. The half of
+// a percentage spacing and of sub and super that come from the size are 0 too, and a length of spacing still adds.
+TEST(FontSizeZero, TextAtSizeZero) {
+  Page p("<div id=a>XX XX</div><div id=b>XX</div><div id=c>XX<span id=s>YY</span>XX</div><div id=d>XX</div>"
+         "<div id=e>XX</div><div id=f>XX</div><div id=g><span id=t>X</span></div><div id=h><span id=u>X</span></div>",
+      std::string(kBase) + " #a{font-size:0;line-height:normal} #b{font-size:0;line-height:30px} #s{font-size:0}"
+                           " #d{font-size:0} #e{font-size:0;letter-spacing:10%;word-spacing:50%} #f{font-size:0;letter-spacing:3px}"
+                           " #g,#h{font-size:0;line-height:normal} #t,#u{font-size:20px} #t{vertical-align:sub}"
+                           " #u{vertical-align:super}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+  auto extent = [&](const char * sel) {
+    const auto & lf = l.line_fragments[p.el(sel)];
+    EXPECT_EQ(lf.size(), 1u) << sel;
+    const GLAYINLINE_Line * line = lf.empty() ? nullptr : glay__inline_fragment_line(lf[0], nullptr, nullptr);
+    EXPECT_NE(line, nullptr) << sel;
+    return line ? line->extent : -1.0;
+  };
+  // normal: the line is the content area, 0 tall; so is the block.
+  EXPECT_EQ(l.at(p.el("#a")), R(0, 0, 1280, 0));
+  // A 30px line-height is all leading: the line is 30px.
+  EXPECT_EQ(l.at(p.el("#b")), R(0, 0, 1280, 30));
+  // The span at 0 takes no room and its content area is the point at the baseline, 16px down the 20px line.
+  EXPECT_EQ(l.at(p.el("#c")), R(0, 30, 1280, 20));
+  EXPECT_EQ(l.at(p.el("#s")), R(40, 30 + 16, 0, 0));
+  EXPECT_DOUBLE_EQ(extent("#c"), 80);
+  // The body's line-height: 1 inherited is 0 at size 0.
+  EXPECT_EQ(l.at(p.el("#d")).h, 0);
+  // 10% and 50% of 0 add nothing; 3px of letter-spacing still adds after each of the two letters.
+  EXPECT_DOUBLE_EQ(extent("#e"), 0);
+  EXPECT_DOUBLE_EQ(extent("#f"), 6);
+  // sub and super under a parent at 0 shift by 0: each box sits on the 0-tall strut's baseline.
+  EXPECT_EQ(l.at(p.el("#g")).h, px(20));
+  EXPECT_EQ(l.at(p.el("#t")), R(0, l.at(p.el("#g")).y / 64.0, 20, 20));
+  EXPECT_EQ(l.at(p.el("#h")).h, px(20));
+  EXPECT_EQ(l.at(p.el("#u")), R(0, l.at(p.el("#h")).y / 64.0, 20, 20));
+}
+
+// ---- lengths past the unit's range (design.md §2) ----
+
+namespace {
+
+// The largest length, 2^25 - 1/64 px, as CSS text.
+const char * const kMaxLength = "33554431.984375px";
+
+std::string with(const char * pattern, const char * value) {
+  std::string s(pattern);
+  for (size_t at; (at = s.find('@')) != std::string::npos;) {
+    s.replace(at, 1, value);
+  }
+  return s;
+}
+
+// Every fragment under `n` (n's own, and the lines and inline boxes in it) flagged clamped.
+void expect_flagged(const Laid & l, const std::vector<const void *> & nodes, const std::string & what) {
+  for (const void * n : nodes) {
+    auto it = l.clamped.find(n);
+    ASSERT_NE(it, l.clamped.end()) << what;
+    ASSERT_FALSE(it->second.empty()) << what;
+    for (size_t i = 0; i < it->second.size(); i++) {
+      EXPECT_TRUE(it->second[i]) << what << " fragment " << i;
+    }
+  }
+}
+
+// Each inline property layout reads a length of directly, with a length past the range in it ('@').
+struct PastRange {
+  const char * name;
+  const char * body;
+  const char * sheet;
+} const kPastRange[] = {
+    {"line-height", "<div id=a><span id=s>X</span></div><div id=b></div>", "#a{line-height:@}"},
+    {"vertical-align", "<div id=a>X<span id=s>X</span></div><div id=b></div>", "#s{vertical-align:@}"},
+    {"vertical-align, negative", "<div id=a>X<span id=s>X</span></div><div id=b></div>", "#s{vertical-align:calc(-1 * @)}"},
+    {"letter-spacing", "<div id=a><span id=s>X</span></div><div id=b></div>", "#a{letter-spacing:@}"},
+    {"word-spacing", "<div id=a><span id=s>X X</span></div><div id=b></div>", "#a{word-spacing:@}"},
+    {"text-indent", "<div id=a><span id=s>X</span></div><div id=b></div>", "#a{text-indent:@}"},
+    {"font-size", "<div id=a><span id=s>X</span></div><div id=b></div>", "#a{font-size:@;line-height:normal}"},
+};
+
+const char * const kPastRangeValues[] = {"calc(infinity * 1px)", "1e30px"};
+
+} // namespace
+
+// An infinite length (`calc(infinity * 1px)`) and a finite one past the range (1e30px) in each inline property layout
+// reads directly saturate to 2^25 - 1/64 px: the layout is the one the saturated length gives, every line's lengths
+// are finite, and the block container's fragment, its lines and its inline boxes are flagged clamped. The text is
+// 64px, so that layout-inline's own range (2^30 steps of its paragraph grid, about 34 million px for a 64px Ahem em)
+// holds the saturated length; at 20px it does not (the next test).
+TEST(Saturation, LengthsPastTheRangeSaturateAndAreFlagged) {
+  const std::string base = "body{font:64px/1 Ahem}";
+  for (const PastRange & k : kPastRange) {
+    Page want_page(k.body, base + with(k.sheet, kMaxLength));
+    Context want_cx(want_page);
+    Laid want = lay(want_cx);
+    EXPECT_TRUE(want_cx.refused.features.empty()) << k.name;
+    if (std::string(k.name) == "line-height") {
+      EXPECT_EQ(want.at(want_page.el("#a")).h, INT32_MAX); // the saturated length, so the case reaches the range
+    }
+    for (const char * value : kPastRangeValues) {
+      std::string what = std::string(k.name) + ": " + value;
+      Page p(k.body, base + with(k.sheet, value));
+      Context cx(p);
+      Laid l = lay(cx);
+      EXPECT_TRUE(cx.refused.features.empty()) << what;
+      for (const char * sel : {"#a", "#s", "#b"}) {
+        EXPECT_EQ(l.at(p.el(sel)), want.at(want_page.el(sel))) << what << " " << sel;
+      }
+      const auto & lf = l.line_fragments[p.el("#a")];
+      const auto & wf = want.line_fragments[want_page.el("#a")];
+      EXPECT_EQ(lf.size(), wf.size()) << what;
+      EXPECT_FALSE(lf.empty()) << what;
+      for (size_t i = 0; i < lf.size() && i < wf.size(); i++) {
+        const GLAYINLINE_Line * line = glay__inline_fragment_line(lf[i], nullptr, nullptr);
+        const GLAYINLINE_Line * wline = glay__inline_fragment_line(wf[i], nullptr, nullptr);
+        if (!line || !wline) {
+          ADD_FAILURE() << what << ": a line fragment without its line";
+          continue;
+        }
+        EXPECT_TRUE(std::isfinite(line->extent) && std::isfinite(line->box.height) && std::isfinite(line->baseline)) << what;
+        EXPECT_EQ(line->extent, wline->extent) << what;
+        EXPECT_EQ(line->box.height, wline->box.height) << what;
+        EXPECT_EQ(line->baseline, wline->baseline) << what;
+      }
+      EXPECT_EQ(l.lines[p.el("#a")], want.lines[want_page.el("#a")]) << what;
+      expect_flagged(l, {p.el("#a"), p.el("#s")}, what);
+    }
+  }
+}
+
+// A line-height number whose used line height (the number times the font size) is past the range, an infinity
+// (`calc(infinity)`) or a huge finite one, is the saturated length, flagged.
+TEST(Saturation, ALineHeightNumberPastTheRangeIsTheSaturatedLength) {
+  const std::string base = "body{font:64px/1 Ahem}";
+  const char * const body = "<div id=a><span id=s>X</span></div><div id=b></div>";
+  Page want_page(body, base + "#a{line-height:" + kMaxLength + "}");
+  Context want_cx(want_page);
+  Laid want = lay(want_cx);
+  EXPECT_EQ(want.at(want_page.el("#a")).h, INT32_MAX);
+  for (const char * value : {"calc(infinity)", "1e30"}) {
+    Page p(body, base + "#a{line-height:" + value + "}");
+    Context cx(p);
+    Laid l = lay(cx);
+    EXPECT_TRUE(cx.refused.features.empty()) << value;
+    for (const char * sel : {"#a", "#s", "#b"}) {
+      EXPECT_EQ(l.at(p.el(sel)), want.at(want_page.el(sel))) << value << " " << sel;
+    }
+    EXPECT_EQ(l.lines[p.el("#a")], want.lines[want_page.el("#a")]) << value;
+    expect_flagged(l, {p.el("#a"), p.el("#s")}, value);
+  }
+}
+
+// Where layout-inline's range does not hold the saturated length (2^30 steps of a 20px Ahem paragraph's grid, of 100
+// steps a px, is about 10.7 million px), an infinite or huge length has the outcome the saturated one has: never an
+// infinity or a NaN handed on, which layout-inline refuses as an invalid argument.
+TEST(Saturation, PastLayoutInlinesRangeTheOutcomeIsTheSaturatedLengths) {
+  for (const PastRange & k : kPastRange) {
+    auto outcome = [&](const char * value, GLAY_Error * e) {
+      Page p(k.body, std::string(kBase) + with(k.sheet, value));
+      Context cx(p);
+      GLAY_LayoutResult * res = nullptr;
+      GLAY_Environment env = viewport();
+      GLAY_Result r = glay_context_layout(cx.c, &env, &res, e);
+      glay_layout_result_unref(res);
+      return r;
+    };
+    GLAY_Error we{};
+    GLAY_Result want = outcome(kMaxLength, &we);
+    for (const char * value : kPastRangeValues) {
+      GLAY_Error e{};
+      EXPECT_EQ(outcome(value, &e), want) << k.name << ": " << value << " " << (e.message ? e.message : "");
+      EXPECT_STREQ(e.field, we.field) << k.name << ": " << value;
+      EXPECT_STREQ(e.message, we.message) << k.name << ": " << value;
+    }
+  }
+}
+
 // ---- refusals ----
 
 TEST(Refusals, InlineContentIsRefusedByName) {
@@ -444,7 +630,8 @@ TEST(Refusals, InlineContentIsRefusedByName) {
       {"<div><span id=a> <span>X</span></span></div>", "#a{padding-left:3px}",
           "an inline box with margin, border or padding at text that is all collapsible white space (1b)"},
       {"<div id=a>X</div>", "#a{letter-spacing:10%;word-spacing:calc(1px + 5%)}", nullptr}, // of the font size
-      {"<div id=a>X</div>", "#a{font-size:0}", "font-size: zero (1b)"},
+      {"<div id=a>X</div>", "#a{font-size:0}", nullptr},
+      {"<div id=a>X<span>Y</span></div>", "#a span{font-size:0}", nullptr},
       {"<div id=a>X</div>", "#a{white-space-collapse:discard}", "white-space: a combination layout-inline cannot take (1b)"},
       {"<div id=a>X</div>", "#a{white-space:break-spaces;text-wrap-mode:nowrap}",
           "white-space: a combination layout-inline cannot take (1b)"},
