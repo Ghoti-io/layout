@@ -18,12 +18,14 @@
 
 // The geometry driver of layout's corpus (design.md §11), run inside the pinned browser image by record.py.
 //
-//   geometry_driver.mjs chromium|firefox CASES_DIR FONTS_DIR FILE=FAMILY...    read case names (one JSON string a line) on standard input, write one answer a line
+//   geometry_driver.mjs chromium|firefox CASES_DIR FONTS_DIR IMAGES_DIR FILE=FAMILY...    read case names (one JSON string a line) on standard input, write one answer a line
 //   geometry_driver.mjs selftest                                 check the conversion of a page's report on planted reports
 //
-// It serves CASES_DIR at /cases/ and exactly the files of FONTS_DIR named on its command line at /fonts/ (the files PINS
+// It serves CASES_DIR at /cases/, exactly the files of FONTS_DIR named on its command line at /fonts/ (the files PINS
 // names, whose hashes record.py has checked; each a font with the family its faces must have, or a style sheet with
-// none), and nothing else, on a loopback port. For each case it loads /cases/<name>.html in a viewport
+// none), and the PNG, JPEG and SVG files of IMAGES_DIR at /images/ (the images images.py writes, which record.py has
+// just written there), and nothing else, on a loopback port; anything else is a 404, which a case uses for an image
+// that fails to load. For each case it loads /cases/<name>.html in a viewport
 // of 1280x800 at device pixel ratio 1, loads the document's fonts and waits for them, and reads the border box of every element with
 // an `id`, in document order, with getBoundingClientRect().
 //
@@ -116,8 +118,10 @@ function sleep(ms) {
 }
 
 const FONT_TYPES = { css: 'text/css', ttf: 'font/ttf', otf: 'font/otf' };
+const IMAGE_TYPES = { png: 'image/png', jpg: 'image/jpeg', svg: 'image/svg+xml' };
+const IMAGE_NAME = /^[a-z0-9][a-z0-9-]*\.(png|jpg|svg)$/;
 
-function serve(cases, fonts, files) {
+function serve(cases, fonts, images, files) {
   const FONT_FILES = {};
   for (const name of Object.keys(files)) {
     FONT_FILES['/fonts/' + name] = FONT_TYPES[name.split('.').pop()];
@@ -129,6 +133,9 @@ function serve(cases, fonts, files) {
     if (FONT_FILES[path]) {
       file = join(fonts, path.slice('/fonts/'.length));
       type = FONT_FILES[path];
+    } else if (path.startsWith('/images/') && IMAGE_NAME.test(path.slice(8))) {
+      file = join(images, path.slice(8));
+      type = IMAGE_TYPES[path.split('.').pop()];
     } else if (path.startsWith('/cases/') && path.endsWith('.html') && NAME.test(path.slice(7, -5))) {
       file = normalize(join(cases, path.slice(7)));
       type = 'text/html; charset=utf-8';
@@ -388,12 +395,13 @@ async function main() {
   const engine = process.argv[2];
   const cases = normalize(process.argv[3] || '');
   const fonts = normalize(process.argv[4] || '');
-  if (!ENGINES[engine] || !process.argv[3] || !process.argv[4] || process.argv.length < 6) {
-    fail('usage: geometry_driver.mjs chromium|firefox CASES_DIR FONTS_DIR FILE=FAMILY...');
+  const images = normalize(process.argv[5] || '');
+  if (!ENGINES[engine] || !process.argv[3] || !process.argv[4] || !process.argv[5] || process.argv.length < 7) {
+    fail('usage: geometry_driver.mjs chromium|firefox CASES_DIR FONTS_DIR IMAGES_DIR FILE=FAMILY...');
   }
   const files = {};
   const families = new Set();
-  for (const arg of process.argv.slice(5)) {
+  for (const arg of process.argv.slice(6)) {
     const at = arg.indexOf('=');
     const name = arg.slice(0, at);
     if (at <= 0 || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name) || !FONT_TYPES[name.split('.').pop()]) {
@@ -405,7 +413,7 @@ async function main() {
     }
   }
   const unit = ENGINES[engine].unit;
-  const server = await serve(cases, fonts, files);
+  const server = await serve(cases, fonts, images, files);
   const port = server.address().port;
   const session = new Session(engine);
   await session.start();

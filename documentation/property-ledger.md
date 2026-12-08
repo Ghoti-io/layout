@@ -6,17 +6,17 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | | Properties |
 | --- | --- |
 | In the pin | 824 |
-| layout | 262 |
+| layout | 260 |
 | inline (layout-inline's) | 71 |
-| paint (layout-paint's) | 163 |
+| paint (layout-paint's) | 165 |
 | none | 153 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 135 |
+| implemented | 141 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 249 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
 | out of scope (`out`, refused by name for good) | 1 |
-| layout or inline, and its grammar reaches a length or percentage | 124 |
+| layout or inline, and its grammar reaches a length or percentage | 123 |
 
 | | Specifications |
 | --- | --- |
@@ -127,8 +127,8 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `animation-timeline` | css-animations-2 | none | - | - |  | yes | animation; markup gives the computed style at a moment |
 | `animation-timing-function` | css-animations | none | - | - |  | yes | animation; markup gives the computed style at a moment |
 | `animation-trigger` | animation-triggers | none | - | - |  |  | animation; markup gives the computed style at a moment, and layout lays that out |
-| `appearance` | css-ui | layout | 3 | 5 | refused |  | none turns a form control into an ordinary box; a native appearance is the caller's replaced content |
-| `aspect-ratio` | css-sizing-4 | layout | 3 | - | refused |  |  |
+| `appearance` | css-ui | layout | 3 | 5 | implemented (not-a-length, not-a-length) |  | none turns a form control into an ordinary box; a native appearance is the caller's replaced content |
+| `aspect-ratio` | css-sizing-4 | layout | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `backdrop-filter` | filter-effects-2 | layout | 4 | 5b | refused |  | a backdrop filter establishes a containing block and a stacking context; drawing it is layout-paint's |
 | `backface-visibility` | css-transforms-2 | paint | - | 5b |  |  |  |
 | `background` | css-backgrounds-4 | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
@@ -419,7 +419,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `footnote-display` | css-gcpm | layout | 7 | - | refused |  | paged media |
 | `footnote-policy` | css-gcpm | layout | 7 | - | refused |  | paged media |
 | `forced-color-adjust` | css-color-adjust | paint | - | 5 |  |  |  |
-| `frame-sizing` | css-sizing-4 | layout | 3 | - | refused |  |  |
+| `frame-sizing` | css-sizing-4 | layout | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `gap` | css-gaps | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `glyph-orientation-vertical` | css-writing-modes | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `grid` | css-grid | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
@@ -449,9 +449,9 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `hyphenate-limit-zone` | css-text-4 | inline | 3 | - | implemented (saturate, up) | yes |  |
 | `hyphens` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `image-animation` | css-image-animation | paint | - | 5 |  |  |  |
-| `image-orientation` | css-images | layout | 3 | 5 | refused |  | it swaps the natural width and height of a quarter-turned image |
+| `image-orientation` | css-images | layout | 3 | 5 | implemented (not-a-length, not-a-length) |  | it swaps the natural width and height of a quarter-turned image |
 | `image-rendering` | css-images | paint | - | 5 |  |  |  |
-| `image-resolution` | css-images-4 | layout | 3 | 5 | refused |  | it scales the natural size |
+| `image-resolution` | css-images-4 | layout | 3 | 5 | implemented (not-a-length, not-a-length) |  | it scales the natural size |
 | `initial-letter` | css-inline | layout | 3 | - | implemented (not-a-length, not-a-length) |  | an initial letter is an exclusion that layout composes from ordinary paragraphs; a fractional size or a sink past it waits on layout-inline (1b) |
 | `initial-letter-align` | css-inline | inline | 3 | - | implemented (not-a-length, not-a-length) |  | the alignments are layout-inline's sizing and border-box (alphabetic) is layout's (3); border-box with another alignment waits on layout-inline (1b) |
 | `initial-letter-wrap` | css-inline | inline | 3 | - | implemented (saturate, up) | yes | none, first, all and a length through layout-inline's exclusion (3); grid waits on layout-inline (1b), a percentage on box generation knowing its containing block (3.9) |
@@ -545,9 +545,9 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `nav-left` | css-ui | none | - | - |  |  | navigation is the caller's |
 | `nav-right` | css-ui | none | - | - |  |  | navigation is the caller's |
 | `nav-up` | css-ui | none | - | - |  |  | navigation is the caller's |
-| `object-fit` | css-images-4 | layout | 3 | 5 | refused |  |  |
-| `object-position` | css-images | layout | 3 | 5 | refused | yes |  |
-| `object-view-box` | css-images-5 | layout | 3 | 5 | refused | yes | it changes the natural size |
+| `object-fit` | css-images-4 | paint | - | 5 |  |  | it places the image inside the content box layout sized; it never changes that box |
+| `object-position` | css-images | paint | - | 5 |  | yes | it places the image inside the content box layout sized; it never changes that box |
+| `object-view-box` | css-images-5 | layout | 3 | 5 | implemented (saturate, zero) | yes | it changes the natural size |
 | `offset` | motion | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `offset-anchor` | motion | layout | 3,4 | 5b | refused | yes | an offset path transforms the box, as a transform does |
 | `offset-distance` | motion | layout | 3,4 | 5b | refused | yes | an offset path transforms the box, as a transform does |

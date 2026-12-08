@@ -386,7 +386,8 @@ $(CORPUS_ANSWERS): tools/corpus/answers.c $(APP_DIR)/$(STATIC_TARGET) $(FLAGS_ST
 	$(CC) $(CFLAGS) $(INCLUDE) -o $@ $< $(LDFLAGS) $(SELF_LIBRARY) $(DEP_LIBS)
 
 check-corpus: $(CORPUS_ANSWERS) check-fonts ## Check the recorded corpus, prove its checks fail on planted defects, and score layout's answers
-	@LD_LIBRARY_PATH="$(TEST_LD_PATH)" $(CORPUS_ANSWERS) tools/fonts/FONTS $(FONTS_DIR) tools/corpus/cases > $(BUILD_DIR)/corpus-answers.jsonl
+	@rm -rf $(BUILD_DIR)/corpus-images && python3 tools/corpus/images.py $(BUILD_DIR)/corpus-images
+	@LD_LIBRARY_PATH="$(TEST_LD_PATH)" $(CORPUS_ANSWERS) tools/fonts/FONTS $(FONTS_DIR) tools/corpus/cases $(BUILD_DIR)/corpus-images > $(BUILD_DIR)/corpus-answers.jsonl
 	@python3 tools/corpus/corpus.py check --answers $(BUILD_DIR)/corpus-answers.jsonl
 
 check-ledger: $(PIN_DUMP) ## Fail if the property ledger misses a pin property or is out of date

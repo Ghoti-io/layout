@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>html-marquee-vertical</title>
+<meta name="spec" content="html rendering the marquee element">
+<meta name="assert" content="A marquee whose direction is up or down has a natural height of 200px; a left one is as tall as its content.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+marquee { width: 100px; vertical-align: top; }
+</style>
+<div><marquee id=a direction=up>X</marquee></div><div><marquee id=b>X</marquee></div><div><marquee id=c direction=down style="height: 10px">X</marquee></div>

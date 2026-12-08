@@ -42,6 +42,7 @@ static GLAY_Result fail(GLAY_Error * error, GLAY_Result result, const char * mes
 
 static const char * const callback_names[GLAY_STYLED_CB_COUNT] = {
     "root", "parent", "first_child", "next_sibling", "kind", "style", "text", "replaced", "html_name", "counter_style", "lang",
+    "image", "html_rendering",
 };
 
 // The end of each callback's field: a table whose size reaches it has the field.
@@ -58,6 +59,9 @@ static size_t callback_end(GLAY_StyledCallback callback) {
   case GLAY_STYLED_CB_HTML_NAME: return offsetof(GLAY_StyledTree, html_name) + sizeof(((GLAY_StyledTree *)0)->html_name);
   case GLAY_STYLED_CB_COUNTER_STYLE: return offsetof(GLAY_StyledTree, counter_style) + sizeof(((GLAY_StyledTree *)0)->counter_style);
   case GLAY_STYLED_CB_LANG: return offsetof(GLAY_StyledTree, lang) + sizeof(((GLAY_StyledTree *)0)->lang);
+  case GLAY_STYLED_CB_IMAGE: return offsetof(GLAY_StyledTree, image) + sizeof(((GLAY_StyledTree *)0)->image);
+  case GLAY_STYLED_CB_HTML_RENDERING:
+    return offsetof(GLAY_StyledTree, html_rendering) + sizeof(((GLAY_StyledTree *)0)->html_rendering);
   case GLAY_STYLED_CB_COUNT: break;
   }
   return 0;
@@ -76,6 +80,8 @@ static bool callback_present(const GLAY_StyledTree * tree, GLAY_StyledCallback c
   case GLAY_STYLED_CB_HTML_NAME: return tree->html_name != NULL;
   case GLAY_STYLED_CB_COUNTER_STYLE: return tree->counter_style != NULL;
   case GLAY_STYLED_CB_LANG: return tree->lang != NULL;
+  case GLAY_STYLED_CB_IMAGE: return tree->image != NULL;
+  case GLAY_STYLED_CB_HTML_RENDERING: return tree->html_rendering != NULL;
   case GLAY_STYLED_CB_COUNT: break;
   }
   return false;
@@ -109,9 +115,10 @@ GLAY_Result glay_styled_tree_check(const GLAY_StyledTree * tree, GLAY_Error * er
   for (int i = 0; i < (int)GLAY_STYLED_CB_COUNT; ++i) {
     GLAY_StyledCallback cb = (GLAY_StyledCallback)i;
     if (cb == GLAY_STYLED_CB_REPLACED || cb == GLAY_STYLED_CB_HTML_NAME || cb == GLAY_STYLED_CB_COUNTER_STYLE ||
-        cb == GLAY_STYLED_CB_LANG) {
+        cb == GLAY_STYLED_CB_LANG || cb == GLAY_STYLED_CB_IMAGE || cb == GLAY_STYLED_CB_HTML_RENDERING) {
       continue; // optional: without replaced no element is replaced; html_name only quirks mode needs, counter_style
-                // only a counter style other than decimal; without lang no text has a known language
+                // only a counter style other than decimal; without lang no text has a known language; without image
+                // an image in generated content is refused; without html_rendering no element has those rules
     }
     if (!glay_styled_tree_has(tree, cb)) {
       return fail(error, GLAY_ERR_UNSUPPORTED, "The styled tree lacks a callback a layout needs", callback_names[i]);
@@ -148,8 +155,23 @@ GLAY_Result glay_replaced_check(const GLAY_Replaced * replaced, GLAY_Error * err
       return fail(error, GLAY_ERR_INVALID, "A natural ratio's height is not finite and above 0", "ratio_height");
     }
   }
+  // The fields added after `version`, each read only when the caller's size reaches it.
+#define REPLACED_HAS(field) (replaced->size >= offsetof(GLAY_Replaced, field) + sizeof replaced->field)
+  if (REPLACED_HAS(baseline) && replaced->has_baseline && glay_unit_cmp(replaced->baseline, glay_unit_zero()) < 0) {
+    return fail(error, GLAY_ERR_INVALID, "A baseline is negative", "baseline");
+  }
+  if (REPLACED_HAS(resolution) && replaced->has_resolution && !ratio_side_ok(replaced->resolution)) {
+    return fail(error, GLAY_ERR_INVALID, "An image resolution is not finite and above 0", "resolution");
+  }
+  if (REPLACED_HAS(frame_height) && replaced->has_frame_size &&
+      (glay_unit_cmp(replaced->frame_width, glay_unit_zero()) < 0 || glay_unit_cmp(replaced->frame_height, glay_unit_zero()) < 0)) {
+    return fail(error, GLAY_ERR_INVALID, "A frame's internal layout size is negative",
+        glay_unit_cmp(replaced->frame_width, glay_unit_zero()) < 0 ? "frame_width" : "frame_height");
+  }
+#undef REPLACED_HAS
   return GLAY_OK;
 }
+
 
 GLAY_Result glay_change_check(const GLAY_StyledTree * tree, const GLAY_Change * change, GLAY_Error * error) {
   if (!change) {

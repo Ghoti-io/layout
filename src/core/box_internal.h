@@ -37,6 +37,7 @@
 #include <ghoti.io/layout/box.h>
 #include <ghoti.io/layout/fragment.h>
 #include <ghoti.io/layout/macros.h>
+#include <ghoti.io/layout/styled.h>
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -67,6 +68,33 @@ void glay__box_cache_drop_up(GLAY_Box * box);
 void glay__box_set_style(GLAY_Box * box, const void * style, uint64_t style_version);
 /* Set a box's generated text (box.h, glay_box_text()) to a copy of `length` bytes. ::GLAY_ERR_OOM leaves it as it was. */
 GLAY_Result glay__box_set_text(GLAY_Box * box, const char * utf8, size_t length, GLAY_Error * error);
+/* What box generation found of a replaced box's content (design.md §12, replaced elements). */
+typedef struct GLAY_BoxReplaced {
+  GLAY_Replaced content;  /* the caller's measurement, every field (an older caller's missing ones absent) */
+  bool anonymous;         /* an anonymous replaced element (an image among generated content, a marker image): its
+                             non-inherited properties are their initial values, whatever the style it shares says */
+  GLAY_Unit default_width, default_height; /* the default object size (CSS Images 3, 4.3): 300px by 150px, or a marker
+                                              image's 1em square (CSS Lists 3, 3.3) */
+  bool object_sized;      /* sized by CSS Images 3's default sizing algorithm alone (a marker image): a ratio with no
+                             natural size is contained in the default object size, never stretched to its container */
+} GLAY_BoxReplaced;
+
+/* Keep a copy of `replaced` as the box's: the box is a replaced element. ::GLAY_ERR_OOM leaves it as it was. */
+GLAY_Result glay__box_set_replaced(GLAY_Box * box, const GLAY_BoxReplaced * replaced, GLAY_Error * error);
+/* The box's replaced content, or NULL when it is not a replaced element. */
+const GLAY_BoxReplaced * glay__box_replaced(const GLAY_Box * box);
+
+/* What the HTML Standard's rendering rules ask of a box (styled.h, GLAY_HtmlRendering), as box generation resolved them. */
+typedef struct GLAY_BoxHtml {
+  GLAY_HtmlAlign aligned;  /* the "align descendants" of the nearest ancestor that has one, when the box has no applicable
+                              align of its own: what an over-constrained box is aligned by (block.c) */
+  bool middle_on_baseline; /* its margin box's vertical middle is its baseline */
+  bool vertical_marquee;   /* its automatic block size is 200px */
+} GLAY_BoxHtml;
+
+void glay__box_set_html(GLAY_Box * box, const GLAY_BoxHtml * html);
+/* Never NULL for a box: zero when nothing applies. */
+const GLAY_BoxHtml * glay__box_html(const GLAY_Box * box);
 GLAY_BoxCounts * glay__box_tree_counts(const GLAY_BoxTree * tree);
 GLAY_BoxTree * glay__box_tree(const GLAY_Box * box);
 

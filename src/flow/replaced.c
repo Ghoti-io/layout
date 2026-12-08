@@ -1,0 +1,1028 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * @file
+ *
+ * Replaced elements (design.md §12, step 3.4): the size of a box whose content the caller measured, and its layout.
+ *
+ * **Sized physically.** A replaced element's natural dimensions are a width and a height, and CSS 2 §10.3.2 and §10.6.2
+ * are written in them, so the size is found in physical axes and given to the caller in its containing block's logical
+ * ones. The element's own writing mode changes nothing but which of `frame-sizing`'s logical keywords is which.
+ *
+ * **One function** (glay__replaced_size()) answers the parent that places the box, the box laying itself out, and a
+ * measure of either, from the same inputs, so that they cannot disagree.
+ *
+ * **Ratios are integers** (AL-6): a natural ratio and an `aspect-ratio` arrive as `double`s, at the caller's and markup's
+ * edges, and are held from there as a pair of integers (glay__ratio_from()); a size through a ratio is one muldiv,
+ * rounded toward zero as a specified length is.
+ */
+
+#include <ghoti.io/layout/macros.h>
+
+#include <ghoti.io/layout/deps.h>
+#include <ghoti.io/layout/length.h>
+
+#include "../core/box_internal.h"
+#include "flow_internal.h"
+
+#include <math.h>
+#include <string.h>
+
+static GLAY_Result fail(GLAY_Error * error, GLAY_Result result, const char * message, const char * field) {
+  if (error) {
+    error->result = result;
+    error->message = message;
+    error->field = field;
+  }
+  return result;
+}
+
+static const GMARK_CSS_Computed_Style * style_of(const GLAY_Box * box) {
+  return (const GMARK_CSS_Computed_Style *)glay_box_style(box);
+}
+
+/* ---- ratios ---- */
+
+static int32_t gcd32(int32_t a, int32_t b) {
+  while (b) {
+    int32_t t = a % b;
+    a = b;
+    b = t;
+  }
+  return a;
+}
+
+bool glay__ratio_from(double w, double h, GLAY_Ratio * out) {
+  double scale = 65536.0, big;
+  int64_t a, b;
+  int32_t g;
+  if (!isfinite(w) || !isfinite(h) || !(w > 0.0) || !(h > 0.0)) {
+    return false;
+  }
+  big = w > h ? w : h;
+  /* Fewer fraction bits for a side too large for 1/65536: the larger side then keeps 31 bits. */
+  while (scale > 1.0 && big * scale > 2147483647.0) {
+    scale /= 2.0;
+  }
+  while (big * scale > 2147483647.0) {
+    /* A side past 2^31 even in whole units: the two scaled down together, the smaller kept at least 1. */
+    w /= 2.0;
+    h /= 2.0;
+    big /= 2.0;
+  }
+  a = (int64_t)(w * scale + 0.5);
+  b = (int64_t)(h * scale + 0.5);
+  if (a < 1) {
+    a = 1;
+  }
+  if (b < 1) {
+    b = 1;
+  }
+  g = gcd32((int32_t)a, (int32_t)b);
+  out->w = (int32_t)a / g;
+  out->h = (int32_t)b / g;
+  return true;
+}
+
+void glay__replaced_read(const GLAY_Replaced * given, GLAY_Replaced * out) {
+  size_t n = given->size < sizeof *out ? given->size : sizeof *out;
+  memset(out, 0, sizeof *out);
+  memcpy(out, given, n);
+  out->size = sizeof *out;
+}
+
+/* ---- the computed values replaced sizing reads ---- */
+
+/* A computed value, as markup gives it: a keyword may come as a list of one (glay__is_keyword takes its one part) and a
+   juxtaposition as nested lists (markup gives `image-resolution: 2dppx` as a list of one list of one: parts_of
+   flattens them). */
+static const GMARK_CSS_Value * value_of(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id id) {
+  return style ? gmark_css_computed_root(style, id) : NULL;
+}
+
+/* The parts of a juxtaposed value (`from-image 2dppx snap`), its nested lists flattened, at most `max`: their number. */
+#define PARTS_MAX 8
+static size_t parts_of(const GMARK_CSS_Value * v, const GMARK_CSS_Value ** out, size_t n, size_t max) {
+  if (!v) {
+    return n;
+  }
+  if (v->kind != GMARK_CSS_VAL_LIST) {
+    if (n < max) {
+      out[n++] = v;
+    }
+    return n;
+  }
+  for (size_t i = 0; i < v->child_count; i++) {
+    n = parts_of(&v->children[i], out, n, max);
+  }
+  return n;
+}
+
+/* `aspect-ratio: auto || <ratio>` (CSS Sizing 4, 5.1): whether `auto` is in it, and its ratio when there is one that is not
+   degenerate. markup gives a `<ratio>` as a ratio value, and a lone number as the number (a ratio over 1). */
+static void read_aspect_ratio(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, bool * has_auto,
+    bool * has_ratio, GLAY_Ratio * ratio) {
+  const GMARK_CSS_Value * v = value_of(style, props->aspect_ratio);
+  size_t n = 0;
+  *has_auto = false;
+  *has_ratio = false;
+  if (!v) {
+    *has_auto = true;
+    return;
+  }
+  const GMARK_CSS_Value * parts[PARTS_MAX];
+  n = parts_of(v, parts, 0, PARTS_MAX);
+  for (size_t i = 0; i < n; i++) {
+    const GMARK_CSS_Value * c = parts[i];
+    if (glay__is_keyword(c, "auto")) {
+      *has_auto = true;
+    }
+    else if (c->kind == GMARK_CSS_VAL_RATIO) {
+      *has_ratio = glay__ratio_from(c->number, c->number2, ratio);
+    }
+    else if (c->kind == GMARK_CSS_VAL_NUMBER || c->kind == GMARK_CSS_VAL_INTEGER) {
+      *has_ratio = glay__ratio_from(c->number, 1.0, ratio);
+    }
+  }
+  if (!*has_ratio) {
+    /* A degenerate ratio makes the property behave as `auto`. */
+    *has_auto = true;
+  }
+}
+
+bool glay__aspect_ratio(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, GLAY_Ratio * ratio,
+    bool * border_box) {
+  bool has_auto, has_ratio;
+  read_aspect_ratio(props, style, &has_auto, &has_ratio, ratio);
+  /* A non-replaced box has no natural ratio: `auto` alone gives none, and `auto && <ratio>` the ratio, of the content box. */
+  *border_box = has_ratio && !has_auto && glay__border_box(props, style);
+  return has_ratio;
+}
+
+bool glay__appearance_devolves(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style) {
+  /* CSS UI 4, 7.1: `none` renders the element by the usual rules of CSS, which for a devolvable widget is its children; the
+     HTML Standard's rendering section says the same of each widget. `auto` and the compatibility keywords keep the
+     native appearance, which the caller draws. */
+  return glay__is_keyword(value_of(style, props->appearance), "none");
+}
+
+void glay__replaced_refused(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, const char ** feature,
+    const char ** step) {
+  const GMARK_CSS_Value * parts[PARTS_MAX];
+  size_t n = parts_of(value_of(style, props->image_resolution), parts, 0, PARTS_MAX);
+  const GMARK_CSS_Value * ov = value_of(style, props->object_view_box);
+  *feature = NULL;
+  *step = NULL;
+  for (size_t i = 0; i < n; i++) {
+    const GMARK_CSS_Value * c = parts[i];
+    if (glay__is_keyword(c, "snap")) {
+      /* CSS Images 4, 6.1: `snap` rounds the resolution to one that maps an image pixel to a whole number of device
+         pixels; the environment carries no device pixel ratio yet. */
+      *feature = "image-resolution: snap";
+      *step = "3.9";
+      return;
+    }
+  }
+  if (ov && !glay__is_keyword(ov, "none")) {
+    /* CSS Images 5's view box crops the natural size to a <basic-shape-rect>, whose geometry is the shapes slice's. */
+    *feature = "object-view-box";
+    *step = "3.9";
+  }
+}
+
+/* CSS Images 4, 6.1: a resolution as image pixels per CSS px (markup's canonical resolution unit is dppx). */
+static bool resolution_dppx(const GMARK_CSS_Value * v, double * out) {
+  if (!v || v->kind != GMARK_CSS_VAL_DIMENSION || !gmark_css_unit_to_canonical(v->unit, v->number, out)) {
+    return false;
+  }
+  return isfinite(*out) && *out > 0.0;
+}
+
+/* A length scaled by 1/dppx, as a computed length becomes a unit (truncated toward zero, saturated). */
+static GLAY_Unit scale_by(GLAY_Unit v, double dppx, bool * clamped) {
+  double raw = (double)glay_unit_to_raw(v) / dppx;
+  if (raw >= 2147483647.0) {
+    *clamped = true;
+    return glay_unit_max();
+  }
+  return glay_unit_from_raw((int64_t)raw, clamped);
+}
+
+/* What the box's content measures, as CSS makes it: physical, its natural width, height and ratio. */
+typedef struct Natural {
+  bool has_w, has_h, has_ratio;
+  GLAY_Unit w, h;
+  GLAY_Ratio ratio;
+} Natural;
+
+static void natural_of(const GLAY_FlowProps * props, const GLAY_BoxReplaced * rep, const GMARK_CSS_Computed_Style * style,
+    Natural * out, bool * clamped) {
+  const GLAY_Replaced * c = &rep->content;
+  bool swap = false;
+  double dppx = 1.0;
+  memset(out, 0, sizeof *out);
+  out->has_w = c->has_natural_width;
+  out->w = c->natural_width;
+  out->has_h = c->has_natural_height;
+  out->h = c->natural_height;
+  out->has_ratio = c->has_natural_ratio && glay__ratio_from(c->ratio_width, c->ratio_height, &out->ratio);
+  {
+    /* CSS Images 3, 5.1 `image-orientation`: `from-image` (the initial value) turns the image by its own orientation
+       data; `none` does not. The deprecated `<angle>` (CSS Images 3, appendix) turns it by the nearest quarter turns. */
+    const GMARK_CSS_Value * v = value_of(style, props->image_orientation);
+    if (!v || glay__is_keyword(v, "from-image")) {
+      swap = c->orientation_swaps;
+    }
+    else {
+      /* An angle, alone or before `flip` (which mirrors and does not change the size); markup's canonical angle unit is
+         the degree. */
+      const GMARK_CSS_Value * angle = NULL;
+      double deg = 0;
+      const GMARK_CSS_Value * parts[PARTS_MAX];
+      size_t n = parts_of(v, parts, 0, PARTS_MAX);
+      for (size_t i = 0; i < n; i++) {
+        const GMARK_CSS_Value * k = parts[i];
+        if (k->kind == GMARK_CSS_VAL_DIMENSION) {
+          angle = k;
+        }
+      }
+      if (angle && gmark_css_unit_to_canonical(angle->unit, angle->number, &deg) && isfinite(deg) && deg < 1e9 && deg > -1e9) {
+        /* The nearest quarter turn, a half rounded up: floor(deg / 90 + 1/2), without libm (the library links none). */
+        double t = deg / 90.0 + 0.5;
+        int64_t q = (int64_t)t;
+        if ((double)q > t) {
+          q--;
+        }
+        swap = (q % 2) != 0;
+      }
+    }
+  }
+  if (swap) {
+    GLAY_Unit t = out->w;
+    bool th = out->has_w;
+    out->w = out->h;
+    out->has_w = out->has_h;
+    out->h = t;
+    out->has_h = th;
+    if (out->has_ratio) {
+      int32_t r = out->ratio.w;
+      out->ratio.w = out->ratio.h;
+      out->ratio.h = r;
+    }
+  }
+  if (c->raster) {
+    /* CSS Images 4, 6.1 `image-resolution: [from-image || <resolution>] && snap?`: `from-image` takes the image's own
+       resolution when it has one, else the given one, else 1dppx (the initial value is 1dppx). */
+    const GMARK_CSS_Value * parts[PARTS_MAX];
+    size_t n = parts_of(value_of(style, props->image_resolution), parts, 0, PARTS_MAX);
+    bool from_image = false;
+    double given = 0;
+    bool has_given = false;
+    for (size_t i = 0; i < n; i++) {
+      const GMARK_CSS_Value * k = parts[i];
+      if (glay__is_keyword(k, "from-image")) {
+        from_image = true;
+      }
+      else if (resolution_dppx(k, &given)) {
+        has_given = true;
+      }
+    }
+    if (from_image && c->has_resolution) {
+      dppx = c->resolution;
+    }
+    else if (has_given) {
+      dppx = given;
+    }
+    if (dppx != 1.0) {
+      out->w = scale_by(out->w, dppx, clamped);
+      out->h = scale_by(out->h, dppx, clamped);
+    }
+  }
+  if (c->has_frame_size && style && !rep->anonymous) {
+    /* CSS Sizing 4, 4.4 `frame-sizing`: the internal layout intrinsic size in the axis it names, logical keywords by
+       the element's own writing mode. */
+    const GMARK_CSS_Value * v = value_of(style, props->frame_sizing);
+    GMARK_CSS_Flow own = gmark_css_computed_flow(style);
+    bool horizontal_inline = gmark_css_flow_axis(&own, true) == GMARK_CSS_AXIS_HORIZONTAL;
+    int axis = -1; /* 0 width, 1 height */
+    if (glay__is_keyword(v, "content-width")) {
+      axis = 0;
+    }
+    else if (glay__is_keyword(v, "content-height")) {
+      axis = 1;
+    }
+    else if (glay__is_keyword(v, "content-inline-size")) {
+      axis = horizontal_inline ? 0 : 1;
+    }
+    else if (glay__is_keyword(v, "content-block-size")) {
+      axis = horizontal_inline ? 1 : 0;
+    }
+    if (axis == 0) {
+      out->has_w = true;
+      out->w = c->frame_width;
+    }
+    else if (axis == 1) {
+      out->has_h = true;
+      out->h = c->frame_height;
+    }
+  }
+}
+
+/* ---- one axis ---- */
+
+/* What one physical axis's sizing properties resolve to, as content-box sizes. */
+typedef struct Ax {
+  GLAY_SizeValue sv[3];
+  const GLAY_Unit * basis;  /* percentages: NULL where indefinite */
+  GLAY_Size avail;          /* stretch-fit room (the containing block's content box in the axis) */
+  GLAY_Unit pb, margins;    /* padding and border; the two margins, `auto` as zero */
+  bool border_box;
+  bool zero_cyclic;         /* a cyclic percentage resolves against zero (a min-content contribution's inline axis) */
+  /* resolved */
+  bool has_pref;
+  GLAY_Unit pref;
+  GLAY_Unit min;            /* 0 for `auto` (a replaced element's automatic minimum size is 0) */
+  bool has_max;
+  GLAY_Unit max;
+  bool contain;             /* the preferred size is `contain`, with a ratio: contain-fit sizing, found below */
+} Ax;
+
+typedef struct Sizer {
+  Natural nat;
+  bool has_ratio;
+  GLAY_Ratio ratio;
+  bool ratio_border; /* the ratio is of the border box (an `aspect-ratio` `<ratio>` alone under border-box sizing) */
+  GLAY_Unit dw, dh;  /* the default object size */
+  Ax ax[2];          /* width, height */
+  int inline_axis;   /* the containing block's inline axis: 0 width, 1 height */
+  bool object_sized; /* CSS Images 3's default sizing algorithm alone (GLAY_BoxReplaced) */
+  bool * clamped;
+} Sizer;
+
+static GLAY_Unit floor0(GLAY_Unit v) {
+  return glay_unit_max_of(v, glay_unit_zero());
+}
+
+/* The content size in axis `to` that the ratio gives for content size `v` in the other axis. */
+static GLAY_Unit through(const Sizer * s, int to, GLAY_Unit v) {
+  const Ax * from = &s->ax[1 - to];
+  const Ax * dest = &s->ax[to];
+  int32_t num = to == 0 ? s->ratio.w : s->ratio.h;
+  int32_t den = to == 0 ? s->ratio.h : s->ratio.w;
+  GLAY_Unit r;
+  if (s->ratio_border) {
+    v = glay_unit_add(v, from->pb, s->clamped);
+  }
+  r = glay_unit_mul_div(v, num, den, GLAY_ROUND_ZERO, s->clamped);
+  if (s->ratio_border) {
+    r = glay_unit_sub(r, dest->pb, s->clamped);
+  }
+  return floor0(r);
+}
+
+/* The box's size in axis `a` were both its preferred sizes `auto`, its min and max not applied, and no space to stretch
+   into: its natural size, or the default object size the ratio is fitted into (CSS Images 3, 4.3, the default sizing
+   algorithm). What an intrinsic size keyword reads. `other` is the definite preferred size of the other axis, or NULL. */
+static GLAY_Unit intrinsic_in(const Sizer * s, int a, const GLAY_Unit * other) {
+  const Natural * n = &s->nat;
+  bool has_a = a == 0 ? n->has_w : n->has_h;
+  GLAY_Unit nat_a = a == 0 ? n->w : n->h;
+  bool has_o = a == 0 ? n->has_h : n->has_w;
+  GLAY_Unit nat_o = a == 0 ? n->h : n->w;
+  if (other && s->has_ratio) {
+    return through(s, a, *other);
+  }
+  if (has_a) {
+    return nat_a;
+  }
+  if (s->has_ratio && has_o) {
+    return through(s, a, nat_o);
+  }
+  if (s->has_ratio) {
+    /* Contain the ratio in the default object size. */
+    GLAY_Unit w = through(s, 0, s->dh);
+    if (glay_unit_cmp(w, s->dw) <= 0) {
+      return a == 0 ? w : s->dh;
+    }
+    return a == 0 ? s->dw : through(s, 1, s->dw);
+  }
+  return a == 0 ? s->dw : s->dh;
+}
+
+/* The stretch-fit content size into the axis's room, or false where the room is not definite. */
+static bool stretch_in(const Ax * x, GLAY_Unit outer, GLAY_Unit * out, bool * clamped) {
+  *out = floor0(glay_unit_sub(glay_unit_sub(outer, x->margins, clamped), x->pb, clamped));
+  return true;
+}
+
+/* One sizing value of axis `a` (`which`: 0 preferred, 1 min, 2 max), as a content size; false for its initial value. */
+static GLAY_Result resolve(Sizer * s, int a, int which, bool * has, GLAY_Unit * out, GLAY_Error * error) {
+  Ax * x = &s->ax[a];
+  const GLAY_SizeValue * sv = &x->sv[which];
+  GLAY_LengthKind kind;
+  GLAY_Unit v;
+  GLAY_Result r;
+  *has = false;
+  *out = glay_unit_zero();
+  switch (sv->kind) {
+  case GLAY_SV_LENGTH: {
+    GLAY_Unit zero = glay_unit_zero();
+    const GLAY_Unit * basis = x->basis;
+    if ((r = glay_length_resolve(sv->value, basis, &v, &kind, s->clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    if (kind == GLAY_LENGTH_NEEDS_BASIS) {
+      /* No basis: a preferred size behaves as `auto` and a max as `none` (CSS 2 §10.5, §10.7); a min resolves against
+         zero. A replaced box's min-content contribution resolves a cyclic preferred or max percentage against zero
+         (CSS Sizing 3, 5.2.1), which is what lets an image of `width: 100%` shrink with its container. */
+      if (which != 1 && !x->zero_cyclic) {
+        return GLAY_OK;
+      }
+      if ((r = glay_length_resolve(sv->value, &zero, &v, &kind, s->clamped, error)) != GLAY_OK) {
+        return r;
+      }
+    }
+    if (kind != GLAY_LENGTH_RESOLVED) {
+      return fail(error, GLAY_ERR_INTERNAL, "A replaced element's sizing value is not a length", NULL);
+    }
+    *out = x->border_box ? floor0(glay_unit_sub(v, x->pb, s->clamped)) : floor0(v);
+    *has = true;
+    return GLAY_OK;
+  }
+  case GLAY_SV_MIN_CONTENT:
+  case GLAY_SV_MAX_CONTENT:
+  case GLAY_SV_FIT_CONTENT:
+  case GLAY_SV_FIT_CONTENT_FN:
+    /* A replaced element's min-content and max-content sizes are the same, the size it has with `auto` sizes and nothing
+       to stretch into (CSS Sizing 3, 5.1), so fit-content, which lies between them, is that size too. */
+    *out = intrinsic_in(s, a, NULL);
+    *has = true;
+    return GLAY_OK;
+  case GLAY_SV_STRETCH:
+    if (x->avail.kind == GLAY_SIZE_DEFINITE) {
+      *has = stretch_in(x, x->avail.value, out, s->clamped);
+    }
+    return GLAY_OK;
+  case GLAY_SV_CONTAIN:
+    if (s->has_ratio && which == 0) {
+      /* Found once both axes are read (contain_fit()). */
+      x->contain = true;
+      return GLAY_OK;
+    }
+    if (x->avail.kind == GLAY_SIZE_DEFINITE) {
+      *has = stretch_in(x, x->avail.value, out, s->clamped);
+    }
+    return GLAY_OK;
+  case GLAY_SV_STRETCH_FN:
+    if ((r = glay_length_resolve(sv->value, x->basis, &v, &kind, s->clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    if (kind == GLAY_LENGTH_RESOLVED) {
+      *has = stretch_in(x, v, out, s->clamped);
+    }
+    return GLAY_OK;
+  default:
+    /* auto, none, and a refused value (box generation reported it; it reads as the initial value). */
+    return GLAY_OK;
+  }
+}
+
+/* CSS Sizing 4, 7.1 contain-fit sizing, for the axes whose preferred size is `contain`: the target rectangle is the
+   containing block (an indefinite side infinite; both indefinite, the stretch-fit size, which is then the initial value
+   and leaves the axis `auto`), clamped to the margin box at the max sizes, then reduced in one dimension to the ratio. */
+static void contain_fit(Sizer * s) {
+  GLAY_Unit t[2];
+  bool inf[2];
+  if (!s->ax[0].contain && !s->ax[1].contain) {
+    return;
+  }
+  for (int a = 0; a < 2; a++) {
+    Ax * x = &s->ax[a];
+    inf[a] = x->avail.kind != GLAY_SIZE_DEFINITE;
+    /* As a content box: the room less the margins and the padding and border. */
+    t[a] = inf[a] ? glay_unit_max() : floor0(glay_unit_sub(glay_unit_sub(x->avail.value, x->margins, s->clamped), x->pb, s->clamped));
+    if (x->has_max) {
+      GLAY_Unit m = glay_unit_max_of(x->max, x->min);
+      t[a] = inf[a] ? m : glay_unit_min_of(t[a], m);
+      inf[a] = false;
+    }
+  }
+  if (inf[0] && inf[1]) {
+    s->ax[0].contain = s->ax[1].contain = false;
+    return;
+  }
+  if (inf[0]) {
+    t[0] = through(s, 0, t[1]);
+  }
+  else if (inf[1]) {
+    t[1] = through(s, 1, t[0]);
+  }
+  else {
+    GLAY_Unit h = through(s, 1, t[0]);
+    if (glay_unit_cmp(h, t[1]) > 0) {
+      t[0] = through(s, 0, t[1]);
+    }
+    else {
+      t[1] = h;
+    }
+  }
+  for (int a = 0; a < 2; a++) {
+    if (s->ax[a].contain) {
+      s->ax[a].has_pref = true;
+      s->ax[a].pref = t[a];
+      s->ax[a].contain = false;
+    }
+  }
+}
+
+/* min, then max floored by it: CSS 2 §10.4 and §10.7, the min winning a conflict. */
+static GLAY_Unit clamp_axis(const Ax * x, GLAY_Unit v) {
+  if (x->has_max) {
+    v = glay_unit_min_of(v, x->max);
+  }
+  return glay_unit_max_of(v, x->min);
+}
+
+/* CSS 2 §10.4's constraint table, for a replaced element with a ratio whose width and height are both `auto`: `w` and `h`
+   the tentative content sizes the ratio relates, each max first taken as max(min, max). */
+static void constraint_table(Sizer * s, GLAY_Unit * pw, GLAY_Unit * ph) {
+  const Ax * X = &s->ax[0];
+  const Ax * Y = &s->ax[1];
+  GLAY_Unit w = *pw, h = *ph, minw = X->min, minh = Y->min;
+  GLAY_Unit maxw = X->has_max ? glay_unit_max_of(X->max, minw) : glay_unit_max();
+  GLAY_Unit maxh = Y->has_max ? glay_unit_max_of(Y->max, minh) : glay_unit_max();
+  bool wmax = glay_unit_cmp(w, maxw) > 0, wmin = glay_unit_cmp(w, minw) < 0;
+  bool hmax = glay_unit_cmp(h, maxh) > 0, hmin = glay_unit_cmp(h, minh) < 0;
+  /* The diagonal cases compare max-width/w with max-height/h: cross-multiplied in 64 bits (each side below 2^31). */
+  int64_t W = glay_unit_to_raw(w), H = glay_unit_to_raw(h);
+  if (wmax && hmax) {
+    if ((int64_t)glay_unit_to_raw(maxw) * H <= (int64_t)glay_unit_to_raw(maxh) * W) {
+      w = maxw;
+      h = glay_unit_max_of(minh, through(s, 1, maxw));
+    }
+    else {
+      w = glay_unit_max_of(minw, through(s, 0, maxh));
+      h = maxh;
+    }
+  }
+  else if (wmin && hmin) {
+    if ((int64_t)glay_unit_to_raw(minw) * H <= (int64_t)glay_unit_to_raw(minh) * W) {
+      w = glay_unit_min_of(maxw, through(s, 0, minh));
+      h = minh;
+    }
+    else {
+      w = minw;
+      h = glay_unit_min_of(maxh, through(s, 1, minw));
+    }
+  }
+  else if (wmin && hmax) {
+    w = minw;
+    h = maxh;
+  }
+  else if (wmax && hmin) {
+    w = maxw;
+    h = minh;
+  }
+  else if (wmax) {
+    w = maxw;
+    h = glay_unit_max_of(through(s, 1, maxw), minh);
+  }
+  else if (wmin) {
+    w = minw;
+    h = glay_unit_min_of(through(s, 1, minw), maxh);
+  }
+  else if (hmax) {
+    w = glay_unit_max_of(through(s, 0, maxh), minw);
+    h = maxh;
+  }
+  else if (hmin) {
+    w = glay_unit_min_of(through(s, 0, minh), maxw);
+    h = minh;
+  }
+  *pw = w;
+  *ph = h;
+}
+
+/* The two content sizes (§10.3.2, §10.6.2, §10.4, §10.7). */
+static void solve_sizes(Sizer * s, GLAY_Unit * cw, GLAY_Unit * ch) {
+  Ax * X = &s->ax[0];
+  Ax * Y = &s->ax[1];
+  const Natural * n = &s->nat;
+  GLAY_Unit w, h;
+  if (X->has_pref && Y->has_pref) {
+    *cw = clamp_axis(X, X->pref);
+    *ch = clamp_axis(Y, Y->pref);
+    return;
+  }
+  if (X->has_pref || Y->has_pref) {
+    /* One definite: the other from the used size through the ratio (§10.3.2's third rule, §10.6.2's second), else its
+       natural size, else the default object size; then its own min and max. The transferred min and max (CSS Sizing 4,
+       5.4) change nothing here: the used size already lies within them. */
+    int d = X->has_pref ? 0 : 1, o = 1 - d;
+    const Ax * D = &s->ax[d];
+    GLAY_Unit used = clamp_axis(D, D->pref), other;
+    bool has_o = o == 0 ? n->has_w : n->has_h;
+    if (s->has_ratio) {
+      other = through(s, o, used);
+    }
+    else if (has_o) {
+      other = o == 0 ? n->w : n->h;
+    }
+    else {
+      other = o == 0 ? s->dw : s->dh;
+    }
+    other = clamp_axis(&s->ax[o], other);
+    *cw = d == 0 ? used : other;
+    *ch = d == 0 ? other : used;
+    return;
+  }
+  /* Both `auto`: the natural size, what the ratio makes of one natural side, or for a ratio alone the containing block's
+     inline size by the constraint equation of a block-level box (CSS 2 §10.3.2, its suggestion for the case it leaves
+     undefined: "if the containing block's width does not itself depend on the replaced element's width"), the other side
+     through the ratio. Where that size does depend on it (an intrinsic contribution) the ratio is contained in the default
+     object size (CSS Images 3, 4.3). */
+  if (n->has_w && n->has_h) {
+    w = n->w;
+    h = n->h;
+  }
+  else if (n->has_w && s->has_ratio) {
+    w = n->w;
+    h = through(s, 1, w);
+  }
+  else if (n->has_h && s->has_ratio) {
+    h = n->h;
+    w = through(s, 0, h);
+  }
+  else if (s->has_ratio && !s->object_sized && s->ax[s->inline_axis].avail.kind == GLAY_SIZE_DEFINITE) {
+    int i = s->inline_axis;
+    GLAY_Unit v;
+    stretch_in(&s->ax[i], s->ax[i].avail.value, &v, s->clamped);
+    if (i == 0) {
+      w = v;
+      h = through(s, 1, w);
+    }
+    else {
+      h = v;
+      w = through(s, 0, h);
+    }
+  }
+  else {
+    w = intrinsic_in(s, 0, NULL);
+    h = intrinsic_in(s, 1, NULL);
+  }
+  if (s->has_ratio) {
+    constraint_table(s, &w, &h);
+  }
+  else {
+    w = clamp_axis(X, w);
+    h = clamp_axis(Y, h);
+  }
+  *cw = w;
+  *ch = h;
+}
+
+static GLAY_Result read_axis(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, bool anonymous, int a,
+    GLAY_SizeValue sv[3], GLAY_Error * error) {
+  const GMARK_CSS_Property_Id ids[2][3] = {
+      {props->width, props->min_width, props->max_width},
+      {props->height, props->min_height, props->max_height},
+  };
+  GLAY_Result r;
+  for (int i = 0; i < 3; i++) {
+    if (anonymous) {
+      memset(&sv[i], 0, sizeof sv[i]);
+      sv[i].kind = i == 2 ? GLAY_SV_NONE : GLAY_SV_AUTO;
+      continue;
+    }
+    if ((r = glay__read_size(style, ids[a][i], &sv[i], error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  return GLAY_OK;
+}
+
+/* The sizer of a replaced box in `space`; its padding and border (`pb`) and margins per physical axis. */
+static GLAY_Result sizer_init(const GLAY_FlowProps * props, const GLAY_Box * box, const GLAY_ReplacedSpace * space, Sizer * s,
+    bool * clamped, GLAY_Error * error) {
+  const GLAY_BoxReplaced * rep = glay__box_replaced(box);
+  const GMARK_CSS_Computed_Style * style = style_of(box);
+  GMARK_CSS_Flow phys;
+  GLAY_Edges padding, border;
+  GLAY_Margin ms, me, bs, be;
+  GLAY_Unit zero = glay_unit_zero(), pbasis;
+  bool has_auto, has_value;
+  GLAY_Ratio value;
+  GLAY_Result r;
+  if (!rep || !style) {
+    return fail(error, GLAY_ERR_INTERNAL, "A replaced box has no content or no style", NULL);
+  }
+  memset(s, 0, sizeof *s);
+  s->clamped = clamped;
+  s->dw = rep->default_width;
+  s->dh = rep->default_height;
+  s->object_sized = rep->object_sized;
+  natural_of(props, rep, style, &s->nat, clamped);
+  /* CSS Sizing 4, 5.1: the preferred aspect ratio. */
+  if (rep->anonymous) {
+    has_auto = true;
+    has_value = false;
+  }
+  else {
+    read_aspect_ratio(props, style, &has_auto, &has_value, &value);
+  }
+  if (has_value && !has_auto) {
+    s->has_ratio = true;
+    s->ratio = value;
+    s->ratio_border = glay__border_box(props, style);
+  }
+  else if (s->nat.has_ratio) {
+    s->has_ratio = true;
+    s->ratio = s->nat.ratio;
+  }
+  else if (has_value) {
+    s->has_ratio = true;
+    s->ratio = value;
+  }
+  /* Padding and margins: percentages of the containing block's inline size, cyclic (zero) where it is not definite. Read
+     in physical sides: a flow whose inline axis is horizontal names left and right as its inline sides. */
+  pbasis = space->percent_inline.kind == GLAY_SIZE_DEFINITE ? space->percent_inline.value : zero;
+  memset(&phys, 0, sizeof phys); /* horizontal-tb, ltr: left and right its inline sides, top and bottom its block ones */
+  if (rep->anonymous) {
+    memset(&padding, 0, sizeof padding);
+    memset(&border, 0, sizeof border);
+    memset(&ms, 0, sizeof ms);
+    me = bs = be = ms;
+  }
+  else if ((r = glay__read_padding_border(props, style, &phys, pbasis, &padding, &border, clamped, error)) != GLAY_OK ||
+           (r = glay__read_margins(props, style, &phys, pbasis, &ms, &me, &bs, &be, clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  s->ax[0].pb = glay_unit_add(glay_unit_add(padding.inline_start, padding.inline_end, clamped),
+      glay_unit_add(border.inline_start, border.inline_end, clamped), clamped);
+  s->ax[1].pb = glay_unit_add(glay_unit_add(padding.block_start, padding.block_end, clamped),
+      glay_unit_add(border.block_start, border.block_end, clamped), clamped);
+  s->ax[0].margins = glay_unit_add(ms.value, me.value, clamped);
+  s->ax[1].margins = glay_unit_add(bs.value, be.value, clamped);
+  s->inline_axis = gmark_css_flow_axis(&space->cb_flow, true) == GMARK_CSS_AXIS_HORIZONTAL ? 0 : 1;
+  if (has_value && !has_auto && s->nat.has_w && s->nat.has_h) {
+    /* CSS Sizing 4, 5.1: a `<ratio>` without `auto` replaces the natural ratio, and the automatic sizes are found as for
+       a replaced element with that ratio "and an unspecified natural size in that dimension": the ratio-dependent one,
+       which with both sizes automatic is the block axis (5.2), so its natural size is not used. */
+    GMARK_CSS_Flow own = gmark_css_computed_flow(style);
+    if (gmark_css_flow_axis(&own, true) == GMARK_CSS_AXIS_HORIZONTAL) {
+      s->nat.has_h = false;
+    }
+    else {
+      s->nat.has_w = false;
+    }
+  }
+  for (int a = 0; a < 2; a++) {
+    Ax * x = &s->ax[a];
+    bool inl = a == s->inline_axis;
+    const GLAY_Size * pct = inl ? &space->percent_inline : &space->percent_block;
+    x->basis = pct->kind == GLAY_SIZE_DEFINITE ? &pct->value : NULL;
+    x->avail = inl ? space->available_inline : space->available_block;
+    x->border_box = !rep->anonymous && glay__border_box(props, style);
+    x->zero_cyclic = inl && space->contribution == 1;
+    if ((r = read_axis(props, style, rep->anonymous, a, x->sv, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  /* The min and max first, then the preferred sizes (an intrinsic keyword reads the other axis's preferred size). */
+  for (int a = 0; a < 2; a++) {
+    Ax * x = &s->ax[a];
+    bool has;
+    if ((r = resolve(s, a, 1, &has, &x->min, error)) != GLAY_OK || (r = resolve(s, a, 2, &x->has_max, &x->max, error)) != GLAY_OK) {
+      return r;
+    }
+    if (!has) {
+      x->min = glay_unit_zero();
+    }
+  }
+  for (int a = 0; a < 2; a++) {
+    if ((r = resolve(s, a, 0, &s->ax[a].has_pref, &s->ax[a].pref, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  for (int a = 0; a < 2; a++) {
+    /* An intrinsic keyword whose axis is ratio-dependent: through the other axis's definite preferred size. */
+    Ax * x = &s->ax[a];
+    if (glay__size_is_intrinsic(x->sv[0].kind) && s->ax[1 - a].has_pref && !glay__size_is_intrinsic(s->ax[1 - a].sv[0].kind)) {
+      GLAY_Unit o = clamp_axis(&s->ax[1 - a], s->ax[1 - a].pref);
+      x->pref = intrinsic_in(s, a, &o);
+    }
+  }
+  contain_fit(s);
+  return GLAY_OK;
+}
+
+GLAY_Result glay__replaced_size(const GLAY_FlowProps * props, const GLAY_Box * box, const GLAY_ReplacedSpace * space,
+    GLAY_LogicalSize * border, bool * clamped, GLAY_Error * error) {
+  Sizer s;
+  GLAY_Unit cw, ch, bw, bh;
+  GLAY_Result r = sizer_init(props, box, space, &s, clamped, error);
+  if (r != GLAY_OK) {
+    return r;
+  }
+  solve_sizes(&s, &cw, &ch);
+  bw = glay_unit_add(cw, s.ax[0].pb, clamped);
+  bh = glay_unit_add(ch, s.ax[1].pb, clamped);
+  border->inline_size = s.inline_axis == 0 ? bw : bh;
+  border->block_size = s.inline_axis == 0 ? bh : bw;
+  return GLAY_OK;
+}
+
+/* The min-content and max-content contributions, with or without the inline margins. */
+static GLAY_Result contributions(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Flow * cb_flow,
+    const GLAY_Size * percent_block, bool margins, GLAY_Intrinsic * out, bool * clamped, GLAY_Error * error) {
+  GLAY_ReplacedSpace sp;
+  for (int c = 1; c <= 2; c++) {
+    Sizer s;
+    GLAY_Unit cw, ch, v;
+    GLAY_Result r;
+    memset(&sp, 0, sizeof sp);
+    sp.cb_flow = *cb_flow;
+    sp.percent_block = *percent_block;
+    sp.available_inline.kind = c == 1 ? GLAY_SIZE_MIN_CONTENT : GLAY_SIZE_MAX_CONTENT;
+    sp.available_block = *percent_block;
+    sp.contribution = c;
+    if ((r = sizer_init(props, box, &sp, &s, clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    solve_sizes(&s, &cw, &ch);
+    v = s.inline_axis == 0 ? glay_unit_add(cw, s.ax[0].pb, clamped) : glay_unit_add(ch, s.ax[1].pb, clamped);
+    if (margins) {
+      v = glay_unit_add(v, s.ax[s.inline_axis].margins, clamped);
+    }
+    if (c == 1) {
+      out->min_content = v;
+    }
+    else {
+      out->max_content = v;
+    }
+  }
+  return GLAY_OK;
+}
+
+GLAY_Result glay__replaced_contribution(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Flow * cb_flow,
+    const GLAY_Size * percent_block, GLAY_Intrinsic * out, bool * clamped, GLAY_Error * error) {
+  return contributions(props, box, cb_flow, percent_block, true, out, clamped, error);
+}
+
+/* ---- the mode ---- */
+
+/* The box's baselines in its own flow (fragment.h: from the block-start of its border box): the caller's baseline below the
+   content box's start; or, for `align=middle` on an image, the middle of its margin box (the HTML Standard's rendering,
+   "aligns the vertical middle of the element with the parent element's baseline"); otherwise none, and a line synthesizes
+   one from its margin box (CSS 2 §10.8.1). */
+static GLAY_Result baselines_of(const GLAY_FlowProps * props, const GLAY_Box * box, bool atomic, const GMARK_CSS_Flow * own,
+    GLAY_Unit pbasis, GLAY_Unit block_size, GLAY_Baselines * out, bool * clamped, GLAY_Error * error) {
+  const GLAY_BoxReplaced * rep = glay__box_replaced(box);
+  GLAY_Edges padding, border;
+  GLAY_Margin is, ie, bs, be;
+  GLAY_Result r;
+  memset(out, 0, sizeof *out);
+  if (rep->anonymous) {
+    return GLAY_OK;
+  }
+  if (atomic && glay__box_html(box)->middle_on_baseline) {
+    GLAY_Unit margin_box;
+    if ((r = glay__read_margins(props, style_of(box), own, pbasis, &is, &ie, &bs, &be, clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    margin_box = glay_unit_add(glay_unit_add(block_size, bs.value, clamped), be.value, clamped);
+    out->has_first = out->has_last = true;
+    out->first = out->last =
+        glay_unit_sub(glay_unit_mul_div(margin_box, 1, 2, GLAY_ROUND_ZERO, clamped), bs.value, clamped);
+    return GLAY_OK;
+  }
+  if (rep->content.has_baseline) {
+    if ((r = glay__read_padding_border(props, style_of(box), own, pbasis, &padding, &border, clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    out->has_first = out->has_last = true;
+    out->first = out->last = glay_unit_add(glay_unit_add(border.block_start, padding.block_start, clamped),
+        rep->content.baseline, clamped);
+  }
+  return GLAY_OK;
+}
+
+static GLAY_ReplacedSpace space_from(const GLAY_ConstraintSpace * space) {
+  GLAY_ReplacedSpace sp;
+  memset(&sp, 0, sizeof sp);
+  sp.cb_flow = space->flow;
+  sp.percent_inline = space->percent_inline;
+  sp.percent_block = space->percent_block;
+  sp.available_inline = space->available_inline;
+  sp.available_block = space->available_block;
+  return sp;
+}
+
+static void report(const GLAY_ConstraintSpace * space, GLAY_Dependencies * deps, bool fixed) {
+  /* What the size read: both percentage bases, both rooms (stretch, contain-fit and a ratio alone fill them), the flow
+     (its axes), and for a layout the inline size its parent gave it. */
+  glay_deps_init(deps);
+  if (fixed) {
+    glay_deps_exact(deps, GLAY_FIELD_FIXED_INLINE, space->fixed_inline.value);
+  }
+  glay_deps_exact(deps, GLAY_FIELD_PERCENT_INLINE, space->percent_inline.value);
+  glay_deps_exact(deps, GLAY_FIELD_PERCENT_BLOCK, space->percent_block.value);
+  glay_deps_exact(deps, GLAY_FIELD_AVAILABLE_INLINE, space->available_inline.value);
+  glay_deps_exact(deps, GLAY_FIELD_AVAILABLE_BLOCK, space->available_block.value);
+  glay_deps_exact(deps, GLAY_FIELD_FLOW, glay_unit_zero());
+}
+
+GLAY_Result glay__replaced_step(const GLAY_BlockModeData * data, GLAY_ModeStep * step, GLAY_Error * error) {
+  const GLAY_FlowProps * props = data->props;
+  const GLAY_Box * box = glay_step_box(step);
+  const GLAY_ConstraintSpace * space = glay_step_space(step);
+  const GLAY_Allocator * a = glay_step_allocator(step);
+  GLAY_ReplacedSpace sp = space_from(space);
+  GLAY_Dependencies deps;
+  bool clamped = false;
+  GLAY_Result r;
+  if (glay_step_op(step) == GLAY_OP_MEASURE) {
+    /* Its own min-content and max-content sizes, border box, in the space's inline axis: its contributions without its
+       margins. */
+    GLAY_Intrinsic c;
+    GLAY_MeasureResult * out = NULL;
+    if ((r = contributions(props, box, &space->flow, &space->percent_block, false, &c, &clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    glay_deps_init(&deps);
+    glay_deps_exact(&deps, GLAY_FIELD_PERCENT_BLOCK, space->percent_block.value);
+    glay_deps_exact(&deps, GLAY_FIELD_AVAILABLE_BLOCK, space->available_block.value);
+    glay_deps_exact(&deps, GLAY_FIELD_FLOW, glay_unit_zero());
+    r = glay_measure_result_create(a, c.min_content, glay_unit_max_of(c.max_content, c.min_content), clamped, &deps, space,
+        &out, error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+    glay_step_answer_measure(step, out);
+    return GLAY_OK;
+  }
+  if (glay_step_op(step) != GLAY_OP_LAYOUT) {
+    return fail(error, GLAY_ERR_UNSUPPORTED, "Fragmentation is built in step 7", "fragmentation");
+  }
+  if (space->fixed_inline.kind != GLAY_SIZE_DEFINITE) {
+    return fail(error, GLAY_ERR_INTERNAL, "A replaced box was laid out without its used inline size", "fixed_inline");
+  }
+  {
+    const GMARK_CSS_Computed_Style * style = style_of(box);
+    GMARK_CSS_Flow own = gmark_css_computed_flow(style);
+    GLAY_LogicalSize used, size;
+    GLAY_FragmentBuilder * builder = NULL;
+    GLAY_Fragment * frag = NULL;
+    GLAY_LayoutResult * out = NULL;
+    GLAY_Baselines bl;
+    GLAY_Unit pbasis = space->percent_inline.kind == GLAY_SIZE_DEFINITE ? space->percent_inline.value : glay_unit_zero();
+    bool own_orthogonal;
+    if ((r = glay__replaced_size(props, box, &sp, &used, &clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    /* The parent placed it at the inline size glay__replaced_size() gave it; that is its used size. */
+    used.inline_size = space->fixed_inline.value;
+    own_orthogonal = gmark_css_flow_axis(&own, true) != gmark_css_flow_axis(&space->flow, true);
+    size.inline_size = own_orthogonal ? used.block_size : used.inline_size;
+    size.block_size = own_orthogonal ? used.inline_size : used.block_size;
+    if ((r = baselines_of(props, box, data->atomic, &own, pbasis, size.block_size, &bl, &clamped, error)) != GLAY_OK ||
+        (r = glay_fragment_builder_create(a, box, &own, &builder, error)) != GLAY_OK) {
+      return r;
+    }
+    if ((r = glay_fragment_builder_set_size(builder, size, error)) != GLAY_OK) {
+      glay_fragment_builder_discard(builder);
+      return r;
+    }
+    glay_fragment_builder_set_baselines(builder, bl);
+    glay_fragment_builder_set_clamped(builder, clamped);
+    if ((r = glay_fragment_builder_finish(builder, &frag, error)) != GLAY_OK) {
+      return r;
+    }
+    report(space, &deps, true);
+    r = glay_layout_result_create(a, frag, NULL, &deps, space, &out, error);
+    glay_fragment_unref(frag);
+    if (r != GLAY_OK) {
+      return r;
+    }
+    glay_step_answer_layout(step, out);
+  }
+  return GLAY_OK;
+}

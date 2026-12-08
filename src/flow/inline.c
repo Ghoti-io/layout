@@ -45,6 +45,7 @@
 #include <ghoti.io/unicode/char.h>
 #include <ghoti.io/unicode/utf.h>
 
+#include "../core/box_internal.h"
 #include "../core/fragment_internal.h"
 #include "inline_internal.h"
 
@@ -2172,9 +2173,10 @@ static GLAY_Result collect(Build * b, const GLAY_Box * owner, GLAY_Error * error
   size_t n = 0;
   const char * t;
   GLAY_Result r;
-  if (m && (t = glay_box_text(m, &n)) != NULL && n) {
+  if (m && (((t = glay_box_text(m, &n)) != NULL && n) || glay_box_first_child(m))) {
     /* The outside marker's part in the first line box: an object of no advance, as tall as the marker's own line (CSS
-       Lists 3, 3.5: its size "may affect ... the height of its first line box"), at the paragraph's start. */
+       Lists 3, 3.5: its size "may affect ... the height of its first line box"), at the paragraph's start. A marker
+       with an image holds it and its text as children. */
     if ((r = add_span(b, "\xEF\xBF\xBC", 3, b->root_style, SIZE_MAX, error)) != GLAY_OK) {
       return r;
     }
@@ -2900,7 +2902,16 @@ static GLAY_Result atom_object(Build * b, size_t span, GLAYINLINE_TextStyle * ts
   /* Its own vertical-align, a percentage of its own line height (CSS Inline 3, 4.2). */
   own.style = s;
   own.parent = b->info[span].owner;
-  read_shift(b->env, s, &own.shift);
+  if (glay__box_replaced(at->box) && glay__box_replaced(at->box)->anonymous) {
+    /* An anonymous replaced element (an image among generated content, a marker image): its vertical-align is the initial
+       value, baseline, whatever the pseudo-element's style it shares says. */
+    memset(&own.shift, 0, sizeof own.shift);
+    own.shift.align = GLAYINLINE_ALIGNMENT_BASELINE;
+    own.shift.kind = GLAYINLINE_BASELINE_SHIFT_NONE;
+  }
+  else {
+    read_shift(b->env, s, &own.shift);
+  }
   if (shifted(&own.shift)) {
     double size = 0;
     if ((r = fonts_for(b->env, s, &own.font, error)) != GLAY_OK) {
@@ -2944,13 +2955,31 @@ static GLAY_Result atom_object(Build * b, size_t span, GLAYINLINE_TextStyle * ts
    and the extent of the marker's own line box, which is its text's in its own style: its first face's ascent and
    descent with the half-leading of its used line height on each side (CSS 2 §10.8.1), on the baseline. A line height
    below the content area makes the extent start or end on the wrong side of the baseline (a negative descent):
-   layout-inline takes the object at an edge, shifted back to where it is, as atom_object() does. */
+   layout-inline takes the object at an edge, shifted back to where it is, as atom_object() does. A marker image (an
+   anonymous replaced element in the marker, on its baseline with its bottom margin edge, CSS 2 §10.8.1) is in that
+   line box too: its height raises the extent above the baseline to it. */
 static GLAY_Result marker_object(Build * b, size_t span, GLAYINLINE_TextStyle * ts, GLAYINLINE_InlineObject * ob,
     GLAY_Error * error) {
   const GMARK_CSS_Computed_Style * s = (const GMARK_CSS_Computed_Style *)glay_box_style(b->info[span].marker);
   const GLAY_FontEntry * f = NULL;
-  double size = 0, lh, asc, desc, half, ascent, descent;
+  double size = 0, lh, asc, desc, half, ascent, descent, image = 0;
   GLAY_Result r;
+  for (const GLAY_Box * k = glay_box_first_child(b->info[span].marker); k; k = glay_box_next_sibling(k)) {
+    if (glay__box_replaced(k)) {
+      /* Its size does not depend on the marker's (an anonymous replaced element is sized by the default sizing
+         algorithm alone, glay__replaced_size()), so no containing block size is given. */
+      GLAY_ReplacedSpace sp;
+      GLAY_LogicalSize used;
+      memset(&sp, 0, sizeof sp);
+      sp.cb_flow = gmark_css_computed_flow(s);
+      if ((r = glay__replaced_size(b->env->flow, k, &sp, &used, b->clamped, error)) != GLAY_OK) {
+        return r;
+      }
+      if (glay_unit_to_px(used.block_size) > image) {
+        image = glay_unit_to_px(used.block_size);
+      }
+    }
+  }
   if ((r = fonts_for(b->env, s, &f, error)) != GLAY_OK) {
     return r;
   }
@@ -2964,6 +2993,9 @@ static GLAY_Result marker_object(Build * b, size_t span, GLAYINLINE_TextStyle * 
   half = (lh - (asc + desc)) / 2;
   ascent = asc + half;
   descent = desc + half;
+  if (image > ascent) {
+    ascent = image;
+  }
   ts->line_height.kind = GLAYINLINE_LINE_HEIGHT_NORMAL;
   ts->line_height.value = 0;
   ts->letter_spacing = 0;

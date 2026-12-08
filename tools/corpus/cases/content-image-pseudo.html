@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>content-image-pseudo</title>
+<meta name="spec" content="css-content-3 2">
+<meta name="assert" content="content: a single image on ::before makes it replaced; an image among strings is an inline replaced box between them; an image that fails to load among strings is skipped.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.ib { display: inline-block; } #a::before { content: url(/images/png-40x20.png); } #b::before { content: 'A' url(/images/png-10x10.png) 'B'; } #c::before { content: url(/images/missing.png) 'A'; }
+</style>
+<div><span class=ib id=a></span></div><div><span class=ib id=b></span></div><div><span class=ib id=c></span></div>

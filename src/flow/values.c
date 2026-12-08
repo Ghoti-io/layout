@@ -83,6 +83,13 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
       {"max-height", &p->max_height},
       {"overflow-x", &p->overflow_x},
       {"overflow-y", &p->overflow_y},
+      {"aspect-ratio", &p->aspect_ratio},
+      {"frame-sizing", &p->frame_sizing},
+      {"image-orientation", &p->image_orientation},
+      {"image-resolution", &p->image_resolution},
+      {"object-view-box", &p->object_view_box},
+      {"appearance", &p->appearance},
+      {"font-size", &p->font_size},
   };
   GLAY_Result r;
   memset(p, 0, sizeof *p);
@@ -628,7 +635,9 @@ static GLAY_Result limit(Axis * x, const GLAY_SizeValue * sv, int which, Limit *
   case GLAY_SV_STRETCH:
   case GLAY_SV_CONTAIN:
     /* CSS Sizing 3: with no definite available space (a min-content or max-content constraint, which is how an
-       intrinsic contribution is found), stretch behaves as the property's initial value. */
+       intrinsic contribution is found), stretch behaves as the property's initial value. `contain` is the stretch-fit
+       size here; with a preferred aspect ratio the caller reduces a preferred size to contain-fit (contain_inline()).
+       CSS Sizing 4 gives `contain` as a min or max size no ratio to fit, so it is stretch there. */
     if (x->available.kind == GLAY_SIZE_DEFINITE) {
       out->value = stretch_fit(x, x->available.value);
       out->has = true;
@@ -687,6 +696,126 @@ static GLAY_Unit inline_pb(const GLAY_Edges * padding, const GLAY_Edges * border
       glay_unit_add(border->inline_start, border->inline_end, clamped), clamped);
 }
 
+/* CSS Sizing 4, 5.1 and 5.2: a box with a preferred aspect ratio whose inline size is automatic takes it from a definite
+   block size through the ratio (the content boxes, or the border boxes for a `<ratio>` alone under border-box sizing). The
+   block size is the box's preferred block size clamped by its min and max; only a length, or a percentage of a definite
+   `block_basis`, is definite here (an intrinsic keyword or `stretch` in the block axis needs the box laid out, and is
+   treated as automatic). `*has` is false when there is no ratio or no definite block size. `flow` names the box's own
+   axes; `pb_inline` and `pb_block` are its padding and border in each. */
+static GLAY_Result ratio_transfer(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
+    const GMARK_CSS_Flow * flow, const GLAY_Size * block_basis, GLAY_Unit pb_inline, GLAY_Unit pb_block, bool * has,
+    GLAY_Unit * border_box, bool * clamped, GLAY_Error * error) {
+  GLAY_Ratio ratio;
+  bool ratio_border = false;
+  GLAY_SizeValue sv[3];
+  Limit lim[3];
+  Axis x;
+  GLAY_Unit block, inl;
+  GLAY_Result r;
+  *has = false;
+  if (!glay__aspect_ratio(props, style, &ratio, &ratio_border)) {
+    return GLAY_OK;
+  }
+  if ((r = read_axis_sizes(props, style, flow, false, sv, error)) != GLAY_OK) {
+    return r;
+  }
+  if (sv[0].kind != GLAY_SV_LENGTH) {
+    return GLAY_OK;
+  }
+  for (int i = 1; i < 3; i++) {
+    if (sv[i].kind != GLAY_SV_LENGTH) {
+      sv[i].kind = i == 1 ? GLAY_SV_AUTO : GLAY_SV_NONE;
+    }
+  }
+  memset(&x, 0, sizeof x);
+  x.basis = block_basis;
+  x.available.kind = GLAY_SIZE_INDEFINITE;
+  x.pb = pb_block;
+  x.border_box = glay__border_box(props, style);
+  x.clamped = clamped;
+  if ((r = limits(&x, sv, lim, error)) != GLAY_OK) {
+    return r;
+  }
+  if (!lim[0].has) {
+    return GLAY_OK;
+  }
+  block = clamp_size(lim[0].value, lim);
+  if (ratio_border) {
+    inl = glay_unit_max_of(glay_unit_mul_div(block, ratio.w, ratio.h, GLAY_ROUND_ZERO, clamped), pb_inline);
+  }
+  else {
+    inl = glay_unit_add(
+        glay_unit_mul_div(glay_unit_sub(block, pb_block, clamped), ratio.w, ratio.h, GLAY_ROUND_ZERO, clamped), pb_inline,
+        clamped);
+  }
+  *border_box = inl;
+  *has = true;
+  return GLAY_OK;
+}
+
+static GLAY_Unit block_pb(const GLAY_Edges * padding, const GLAY_Edges * border, bool * clamped) {
+  return glay_unit_add(glay_unit_add(padding->block_start, padding->block_end, clamped),
+      glay_unit_add(border->block_start, border->block_end, clamped), clamped);
+}
+
+/* CSS Sizing 4, 7.1: an inline size of `contain` on a box with a preferred aspect ratio is contain-fit sizing, the largest
+   size with the ratio inside the containing block (`block_avail`, the block size its content box offers; indefinite, an
+   infinite side), each side first held to the box's max size. The inline side is `stretch` (the stretch-fit size,
+   `*inline_bb`, a border box, already held to the inline max by the caller's clamp); this reduces it to what the block
+   side allows through the ratio. `margins` are the block-axis margins, `auto` as zero. */
+static GLAY_Result contain_inline(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
+    const GMARK_CSS_Flow * flow, const GLAY_Size * block_basis, const GLAY_Size * block_avail, GLAY_Unit margins,
+    GLAY_Unit pb_inline, GLAY_Unit pb_block, GLAY_Unit * inline_bb, bool * clamped, GLAY_Error * error) {
+  GLAY_Ratio ratio;
+  bool ratio_border = false;
+  GLAY_SizeValue sv[3];
+  Limit lim[3];
+  Axis x;
+  GLAY_Unit target, inl;
+  GLAY_Result r;
+  if (!glay__aspect_ratio(props, style, &ratio, &ratio_border)) {
+    return GLAY_OK; /* no ratio: `contain` is stretch-fit sizing */
+  }
+  if ((r = read_axis_sizes(props, style, flow, false, sv, error)) != GLAY_OK) {
+    return r;
+  }
+  memset(&x, 0, sizeof x);
+  x.basis = block_basis;
+  x.available.kind = GLAY_SIZE_INDEFINITE;
+  x.pb = pb_block;
+  x.border_box = glay__border_box(props, style);
+  x.clamped = clamped;
+  /* Only the block max bounds the target; a max the box cannot resolve here (an intrinsic keyword) is none. */
+  if (sv[2].kind != GLAY_SV_LENGTH) {
+    sv[2].kind = GLAY_SV_NONE;
+  }
+  if ((r = limit(&x, &sv[2], 2, &lim[2], error)) != GLAY_OK) {
+    return r;
+  }
+  if (block_avail && block_avail->kind == GLAY_SIZE_DEFINITE) {
+    target = glay_unit_max_of(glay_unit_sub(block_avail->value, margins, clamped), pb_block);
+    if (lim[2].has) {
+      target = glay_unit_min_of(target, lim[2].value);
+    }
+  }
+  else if (lim[2].has) {
+    target = lim[2].value;
+  }
+  else {
+    return GLAY_OK; /* an infinite block side: the inline side's stretch-fit size is the fit */
+  }
+  if (ratio_border) {
+    inl = glay_unit_max_of(glay_unit_mul_div(target, ratio.w, ratio.h, GLAY_ROUND_ZERO, clamped), pb_inline);
+  }
+  else {
+    inl = glay_unit_add(
+        glay_unit_mul_div(glay_unit_sub(target, pb_block, clamped), ratio.w, ratio.h, GLAY_ROUND_ZERO, clamped), pb_inline,
+        clamped);
+  }
+  *inline_bb = glay_unit_min_of(*inline_bb, inl);
+  return GLAY_OK;
+}
+
 /* What a value needing the intrinsic sizes does when they were not given: tell the caller, which measures and asks again. */
 static GLAY_Result report_needed(bool * needs, GLAY_Error * error) {
   if (!needs) {
@@ -738,14 +867,15 @@ static void solve(GLAY_Unit cb, GLAY_Unit pb, const GLAY_Unit * width, GLAY_Marg
 }
 
 GLAY_Result glay__block_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
-    const GMARK_CSS_Flow * cb_flow, GLAY_Unit cb, const GLAY_Intrinsic * sizes, GLAY_InlineUsed * out, bool * needs,
-    bool * clamped, GLAY_Error * error) {
+    const GMARK_CSS_Flow * cb_flow, GLAY_Unit cb, const GLAY_Size * block_basis, const GLAY_Size * block_avail,
+    const GLAY_Intrinsic * sizes, GLAY_InlineUsed * out, bool * needs, bool * clamped, GLAY_Error * error) {
   GLAY_Edges padding, border;
   GLAY_Margin ms, me, bs, be;
   GLAY_SizeValue sv[3];
   Limit lim[3];
   GLAY_Size basis;
-  GLAY_Unit content, used_ms, used_me, w, lo, hi;
+  GLAY_Unit content, used_ms, used_me, w, lo, hi, ratio_inline = glay_unit_zero();
+  bool has_ratio = false;
   Axis x;
   GLAY_Result r;
   if (needs) {
@@ -774,9 +904,23 @@ GLAY_Result glay__block_inline_size(const GLAY_FlowProps * props, const GMARK_CS
   if (x.needed) {
     return report_needed(needs, error);
   }
-  /* §10.3.3 with the preferred size as the tentative width (an intrinsic keyword, stretch and fit-content give one), or
-     `auto`, which fills the containing block. */
-  if (lim[0].has) {
+  if (!lim[0].has && (r = ratio_transfer(props, style, cb_flow, block_basis, x.pb, block_pb(&padding, &border, clamped),
+                          &has_ratio, &ratio_inline, clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  if (lim[0].has && sv[0].kind == GLAY_SV_CONTAIN &&
+      (r = contain_inline(props, style, cb_flow, block_basis, block_avail, glay_unit_add(bs.value, be.value, clamped), x.pb,
+           block_pb(&padding, &border, clamped), &lim[0].value, clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  /* §10.3.3 with the preferred size as the tentative width (an intrinsic keyword, stretch and fit-content give one; an
+     automatic one with a ratio and a definite block size, that through the ratio), or `auto`, which fills the containing
+     block. */
+  if (has_ratio) {
+    w = glay_unit_sub(ratio_inline, x.pb, clamped);
+    solve(cb, x.pb, &w, ms, me, &content, &used_ms, &used_me, clamped);
+  }
+  else if (lim[0].has) {
     w = glay_unit_sub(lim[0].value, x.pb, clamped);
     solve(cb, x.pb, &w, ms, me, &content, &used_ms, &used_me, clamped);
   }
@@ -823,8 +967,9 @@ void glay__solve_inline_margins(GLAY_Unit cb_inline, GLAY_Unit extent, GLAY_Marg
 }
 
 GLAY_Result glay__fit_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
-    const GMARK_CSS_Flow * flow, const GLAY_Size * cb_inline, const GLAY_Size * basis, GLAY_Unit available,
-    const GLAY_Intrinsic * sizes, GLAY_Unit * border_box, bool * needs, bool * clamped, GLAY_Error * error) {
+    const GMARK_CSS_Flow * flow, const GLAY_Size * cb_inline, const GLAY_Size * basis, const GLAY_Size * block_basis,
+    const GLAY_Size * block_avail, GLAY_Unit available, const GLAY_Intrinsic * sizes, GLAY_Unit * border_box, bool * needs,
+    bool * clamped, GLAY_Error * error) {
   GLAY_Edges padding, border;
   GLAY_Margin ms, me, bs, be;
   GLAY_SizeValue sv[3];
@@ -858,8 +1003,25 @@ GLAY_Result glay__fit_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_
   if ((r = limits(&x, sv, lim, error)) != GLAY_OK) {
     return r;
   }
+  if (lim[0].has && sv[0].kind == GLAY_SV_CONTAIN &&
+      (r = contain_inline(props, style, flow, block_basis, block_avail, glay_unit_add(bs.value, be.value, clamped), x.pb,
+           block_pb(&padding, &border, clamped), &lim[0].value, clamped, error)) != GLAY_OK) {
+    return r;
+  }
   used = lim[0].value;
   if (!lim[0].has) {
+    bool has_ratio = false;
+    if ((r = ratio_transfer(props, style, flow, block_basis, x.pb, block_pb(&padding, &border, clamped), &has_ratio, &used,
+             clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    if (has_ratio) {
+      *border_box = clamp_size(used, lim);
+      if (x.needed) {
+        return report_needed(needs, error);
+      }
+      return GLAY_OK;
+    }
     /* An automatic inline size (or a percentage of an indefinite basis, which is one): CSS 2 §10.3.9's shrink-to-fit
        width, min(max(preferred minimum width, available width), preferred width), which is CSS Writing Modes 4, 7.3.2's
        min(max-content, max(min-content, constraint)), the constraint stretch-fitting the available space. */
@@ -873,13 +1035,14 @@ GLAY_Result glay__fit_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_
 }
 
 GLAY_Result glay__inline_contribution(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
-    const GMARK_CSS_Flow * cb_flow, const GLAY_Size * basis, const GLAY_Intrinsic * sizes, GLAY_Intrinsic * out, bool * needs,
-    bool * clamped, GLAY_Error * error) {
+    const GMARK_CSS_Flow * cb_flow, const GLAY_Size * basis, const GLAY_Size * block_basis, const GLAY_Intrinsic * sizes,
+    GLAY_Intrinsic * out, bool * needs, bool * clamped, GLAY_Error * error) {
   GLAY_Edges padding, border;
   GLAY_Margin ms, me, bs, be;
   GLAY_SizeValue sv[3];
-  GLAY_Unit zero = glay_unit_zero(), v[2];
+  GLAY_Unit zero = glay_unit_zero(), v[2], ratio_inline = glay_unit_zero();
   const GLAY_Unit * pbasis = basis_of(basis);
+  bool has_ratio = false;
   Axis x;
   GLAY_Result r;
   if (needs) {
@@ -901,6 +1064,10 @@ GLAY_Result glay__inline_contribution(const GLAY_FlowProps * props, const GMARK_
   x.border_box = glay__border_box(props, style);
   x.sizes = sizes;
   x.clamped = clamped;
+  if ((r = ratio_transfer(props, style, cb_flow, block_basis, x.pb, block_pb(&padding, &border, clamped), &has_ratio,
+           &ratio_inline, clamped, error)) != GLAY_OK) {
+    return r;
+  }
   for (int c = 0; c < 2; c++) {
     /* The min-content contribution is the box's outer size under a min-content constraint, the max-content one under a
        max-content constraint: `fit-content` gives the box's min-content and max-content sizes, `stretch` its initial
@@ -912,7 +1079,12 @@ GLAY_Result glay__inline_contribution(const GLAY_FlowProps * props, const GMARK_
       return r;
     }
     v[c] = lim[0].value;
-    if (!lim[0].has) {
+    if (!lim[0].has && has_ratio) {
+      /* An automatic size with a ratio and a definite block size contributes that through the ratio (CSS Sizing 4,
+         5.1). */
+      v[c] = ratio_inline;
+    }
+    else if (!lim[0].has) {
       /* An automatic size contributes the box's own min-content or max-content size. */
       const GLAY_Intrinsic * s = sizes_of(&x);
       v[c] = s ? (c == 0 ? s->min_content : s->max_content) : glay_unit_zero();

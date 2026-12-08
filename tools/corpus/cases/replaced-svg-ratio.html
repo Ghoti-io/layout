@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>replaced-svg-ratio</title>
+<meta name="spec" content="css2 10.3.2; css-images-3 4.3">
+<meta name="assert" content="An SVG image with a viewBox and no size has a ratio and no natural size: as a block, the stretch-fit width and the height through the ratio; a width gives the height; inline, the containing block&#39;s width.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+img { display: block; } #b { width: 100px; } #w { width: 200px; } #c { display: inline; }
+</style>
+<img id=a src=/images/svg-ratio.svg><img id=b src=/images/svg-ratio.svg><div id=w><img id=c src=/images/svg-ratio.svg></div>

@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>aspect-ratio-block</title>
+<meta name="spec" content="css-sizing-4 5.1; css-sizing-4 5.2">
+<meta name="assert" content="aspect-ratio on a block: the height through the ratio from the width; the width through it from a definite height; a definite height and width win; a degenerate ratio is auto.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: 100px; aspect-ratio: 2; } #b { width: 160px; aspect-ratio: 16 / 9; } #c { height: 30px; aspect-ratio: 2; } #d { width: 100px; height: 10px; aspect-ratio: 2; } #e { width: 100px; aspect-ratio: 1 / 0; } #f { width: 100px; aspect-ratio: 2; min-height: 80px; }
+</style>
+<div id=a></div><div id=b></div><div id=c></div><div id=d></div><div id=e></div><div id=f></div>

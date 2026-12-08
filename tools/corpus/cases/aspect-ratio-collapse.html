@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>aspect-ratio-collapse</title>
+<meta name="spec" content="css-sizing-4 5.2; css2 8.3.1">
+<meta name="assert" content="A block whose height comes from its ratio is not of auto height: its margins do not collapse through it, and a percentage height inside it resolves.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: 100px; aspect-ratio: 4; margin: 10px 0; } #c { height: 50%; } #b { height: 1px; margin-top: 10px; }
+</style>
+<div id=a><div id=c></div></div><div id=b></div>

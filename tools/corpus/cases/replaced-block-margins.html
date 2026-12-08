@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>replaced-block-margins</title>
+<meta name="spec" content="css2 10.3.4">
+<meta name="assert" content="A block-level image&#39;s auto margins center it, as for a non-replaced block with that width.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+img { display: block; margin: 0 auto; }
+</style>
+<img id=a src=/images/png-40x20.png>

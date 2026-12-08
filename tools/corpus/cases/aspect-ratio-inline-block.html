@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>aspect-ratio-inline-block</title>
+<meta name="spec" content="css-sizing-4 5.1; css2 10.3.9">
+<meta name="assert" content="An inline-block with a ratio and a definite height takes its width through the ratio, and a shrink-to-fit box around a block with one contributes that width.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#ib { display: inline-block; height: 20px; aspect-ratio: 3; } #f { display: inline-block; } #c { height: 30px; aspect-ratio: 2; }
+</style>
+<div><span id=ib></span></div><div><span id=f><div id=c></div></span></div>

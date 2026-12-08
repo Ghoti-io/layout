@@ -77,6 +77,13 @@ const char * f_lang(void *, GLAY_Node, size_t * length) {
   *length = 0;
   return nullptr;
 }
+GLAY_Result f_image(void *, GLAY_Node, GLAY_Pseudo, const GMARK_CSS_Value *, bool * valid, GLAY_Replaced *, GLAY_Error *) {
+  *valid = false;
+  return GLAY_OK;
+}
+GLAY_Result f_html_rendering(void *, GLAY_Node, GLAY_HtmlRendering *, GLAY_Error *) {
+  return GLAY_OK;
+}
 
 GLAY_StyledTree full(Fake * f) {
   GLAY_StyledTree t;
@@ -94,6 +101,8 @@ GLAY_StyledTree full(Fake * f) {
   t.html_name = f_html_name;
   t.counter_style = f_counter_style;
   t.lang = f_lang;
+  t.image = f_image;
+  t.html_rendering = f_html_rendering;
   return t;
 }
 
@@ -110,6 +119,8 @@ void clear(GLAY_StyledTree & t, GLAY_StyledCallback cb) {
   case GLAY_STYLED_CB_HTML_NAME: t.html_name = nullptr; break;
   case GLAY_STYLED_CB_COUNTER_STYLE: t.counter_style = nullptr; break;
   case GLAY_STYLED_CB_LANG: t.lang = nullptr; break;
+  case GLAY_STYLED_CB_IMAGE: t.image = nullptr; break;
+  case GLAY_STYLED_CB_HTML_RENDERING: t.html_rendering = nullptr; break;
   case GLAY_STYLED_CB_COUNT: break;
   }
 }
@@ -128,6 +139,8 @@ size_t size_before(GLAY_StyledCallback cb) {
   case GLAY_STYLED_CB_HTML_NAME: return offsetof(GLAY_StyledTree, html_name);
   case GLAY_STYLED_CB_COUNTER_STYLE: return offsetof(GLAY_StyledTree, counter_style);
   case GLAY_STYLED_CB_LANG: return offsetof(GLAY_StyledTree, lang);
+  case GLAY_STYLED_CB_IMAGE: return offsetof(GLAY_StyledTree, image);
+  case GLAY_STYLED_CB_HTML_RENDERING: return offsetof(GLAY_StyledTree, html_rendering);
   case GLAY_STYLED_CB_COUNT: break;
   }
   return 0;
@@ -152,7 +165,7 @@ GLAY_Replaced replaced_ok() {
 
 TEST(StyledTree, CallbackNames) {
   const char * want[] = {"root", "parent", "first_child", "next_sibling", "kind", "style", "text", "replaced", "html_name",
-      "counter_style", "lang"};
+      "counter_style", "lang", "image", "html_rendering"};
   ASSERT_EQ(sizeof want / sizeof want[0], static_cast<size_t>(GLAY_STYLED_CB_COUNT));
   for (int i = 0; i < GLAY_STYLED_CB_COUNT; ++i) {
     EXPECT_STREQ(glay_styled_callback_name(static_cast<GLAY_StyledCallback>(i)), want[i]);
@@ -193,7 +206,7 @@ TEST(StyledTree, CheckNamesEachMissingCallback) {
     e = GLAY_Error{};
     GLAY_Result got = glay_styled_tree_check(&missing, &e);
     if (cb == GLAY_STYLED_CB_REPLACED || cb == GLAY_STYLED_CB_HTML_NAME || cb == GLAY_STYLED_CB_COUNTER_STYLE ||
-        cb == GLAY_STYLED_CB_LANG) {
+        cb == GLAY_STYLED_CB_LANG || cb == GLAY_STYLED_CB_IMAGE || cb == GLAY_STYLED_CB_HTML_RENDERING) {
       EXPECT_EQ(got, GLAY_OK) << glay_styled_callback_name(cb) << " is optional";
       continue;
     }
@@ -256,6 +269,19 @@ TEST(Replaced, AcceptsWhatContentCanMeasure) {
   unread.ratio_width = std::nan("");
   unread.ratio_height = -1;
   EXPECT_EQ(glay_replaced_check(&unread, nullptr), GLAY_OK);
+  // The fields after `version` are not read when the caller's size stops before them, nor when their flag is clear.
+  GLAY_Replaced v1 = none;
+  v1.size = offsetof(GLAY_Replaced, version) + sizeof v1.version;
+  v1.has_baseline = true;
+  v1.baseline = glay_unit_from_raw(-1, &c);
+  v1.has_resolution = true;
+  v1.resolution = -1.0;
+  EXPECT_EQ(glay_replaced_check(&v1, nullptr), GLAY_OK);
+  GLAY_Replaced unflagged = none;
+  unflagged.baseline = glay_unit_from_raw(-1, &c);
+  unflagged.resolution = -1.0;
+  unflagged.frame_width = glay_unit_from_raw(-1, &c);
+  EXPECT_EQ(glay_replaced_check(&unflagged, nullptr), GLAY_OK);
 }
 
 TEST(Replaced, RefusesEachBadFieldByName) {
@@ -278,6 +304,12 @@ TEST(Replaced, RefusesEachBadFieldByName) {
       {"ratio_height", [](GLAY_Replaced & r) { r.ratio_height = -0.0; }},
       {"ratio_height", [](GLAY_Replaced & r) { r.ratio_height = std::nan(""); }},
       {"ratio_height", [](GLAY_Replaced & r) { r.ratio_height = std::numeric_limits<double>::infinity(); }},
+      {"baseline", [](GLAY_Replaced & r) { bool k = false; r.has_baseline = true; r.baseline = glay_unit_from_raw(-1, &k); }},
+      {"resolution", [](GLAY_Replaced & r) { r.has_resolution = true; r.resolution = 0.0; }},
+      {"resolution", [](GLAY_Replaced & r) { r.has_resolution = true; r.resolution = std::nan(""); }},
+      {"resolution", [](GLAY_Replaced & r) { r.has_resolution = true; r.resolution = std::numeric_limits<double>::infinity(); }},
+      {"frame_width", [](GLAY_Replaced & r) { bool k = false; r.has_frame_size = true; r.frame_width = glay_unit_from_raw(-1, &k); }},
+      {"frame_height", [](GLAY_Replaced & r) { bool k = false; r.has_frame_size = true; r.frame_height = glay_unit_from_raw(-1, &k); }},
   };
   (void)c;
   for (const Case & k : cases) {

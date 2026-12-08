@@ -4,6 +4,8 @@
 # where it is met (box generation refuses `display: flex` for step 6, `width: calc-size()` for step 3.9), so a
 # property shared by several steps is listed with the first that reads it (design.md §9).
 alignment-baseline	not-a-length	not-a-length
+appearance	not-a-length	not-a-length
+aspect-ratio	not-a-length	not-a-length
 baseline-shift	saturate	up
 baseline-source	not-a-length	not-a-length
 block-size	saturate	zero
@@ -54,6 +56,7 @@ font-variant-position	not-a-length	not-a-length
 font-variation-settings	not-a-length	not-a-length
 font-weight	not-a-length	not-a-length
 font-width	not-a-length	not-a-length
+frame-sizing	not-a-length	not-a-length
 hanging-punctuation	not-a-length	not-a-length
 height	saturate	zero
 hyphenate-character	not-a-length	not-a-length
@@ -62,6 +65,8 @@ hyphenate-limit-last	not-a-length	not-a-length
 hyphenate-limit-lines	not-a-length	not-a-length
 hyphenate-limit-zone	saturate	up
 hyphens	not-a-length	not-a-length
+image-orientation	not-a-length	not-a-length
+image-resolution	not-a-length	not-a-length
 initial-letter	not-a-length	not-a-length
 initial-letter-align	not-a-length	not-a-length
 initial-letter-wrap	saturate	up
@@ -92,6 +97,7 @@ min-block-size	saturate	zero
 min-height	saturate	zero
 min-inline-size	saturate	zero
 min-width	saturate	zero
+object-view-box	saturate	zero
 overflow-block	not-a-length	not-a-length
 overflow-inline	not-a-length	not-a-length
 overflow-wrap	not-a-length	not-a-length

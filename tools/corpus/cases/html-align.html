@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>html-align</title>
+<meta name="spec" content="html rendering flow content; html rendering the center element">
+<meta name="assert" content="A div with align=center or align=right, and a center element, align their block-level descendants whose margins are not auto.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a, #b, #c, #d, #e { width: 100px; height: 1px; }
+</style>
+<div align=center><div id=a></div></div><center><div id=b></div></center><div align=right><div id=c></div></div><div align=center><div id=d style="margin-left: 10px"></div></div><div align=center><div id=e style="margin: 0 auto 0 0"></div></div>

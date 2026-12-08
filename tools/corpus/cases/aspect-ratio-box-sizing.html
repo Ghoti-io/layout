@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>aspect-ratio-box-sizing</title>
+<meta name="spec" content="css-sizing-4 5.1">
+<meta name="assert" content="A ratio alone under border-box sizing is the border box&#39;s; auto and a ratio, the content box&#39;s.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+div { width: 100px; box-sizing: border-box; padding: 10px; } #a { aspect-ratio: 2; } #b { aspect-ratio: auto 2; }
+</style>
+<div id=a></div><div id=b></div>

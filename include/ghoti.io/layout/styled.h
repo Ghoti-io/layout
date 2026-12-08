@@ -80,19 +80,82 @@ typedef enum GLAY_NodeKind {
  * @brief What a replaced element's content measures (CSS Images 3, §4: natural dimensions).
  *
  * Each of the three may be absent: an SVG image with neither `width` nor `height` has a natural ratio and no
- * natural size. Zero it, then set `size` and what the content has.
+ * natural size, and one with neither a size nor a `viewBox` has none of them. Zero it, then set `size` and what the
+ * content has. The fields after `version` were added later: a caller whose `size` stops short of one leaves it absent.
+ *
+ * The natural dimensions are the content's own, before CSS changes them: layout applies `image-orientation` (with
+ * `orientation_swaps`), `image-resolution` (with `raster` and `resolution`) and `frame-sizing` (with the frame
+ * fields) itself, so that a change of those properties is a style change and not a new measurement.
  */
 typedef struct GLAY_Replaced {
   size_t size;               ///< `sizeof` this struct as the caller's header has it. Required, and first so that the struct can grow.
   bool has_natural_width;    ///< Whether `natural_width` is set.
-  GLAY_Unit natural_width;   ///< Not negative.
+  GLAY_Unit natural_width;   ///< Not negative. For a raster image, its width in image pixels taken as CSS px (1dppx).
   bool has_natural_height;   ///< Whether `natural_height` is set.
-  GLAY_Unit natural_height;  ///< Not negative.
+  GLAY_Unit natural_height;  ///< Not negative. As `natural_width`.
   bool has_natural_ratio;    ///< Whether the ratio is set.
   double ratio_width;        ///< The natural aspect ratio, `ratio_width / ratio_height`: both finite and above 0.
   double ratio_height;
   uint64_t version;          ///< Changes whenever any of the above does (part of the cache key, design.md §4).
+  /** Whether `baseline` is set. An image has none: its baseline is synthesized from its margin box (CSS 2 §10.8.1). A
+      form control the caller draws has one, its text's. */
+  bool has_baseline;
+  /** The content's alphabetic baseline, from the block-start edge of the element's content box, in its own writing
+      mode. Not negative. */
+  GLAY_Unit baseline;
+  /** The image's own orientation data (EXIF) turns it a quarter turn (orientations 5 to 8): under `image-orientation:
+      from-image`, the initial value, its natural width and height are swapped (CSS Images 3, 5.1). */
+  bool orientation_swaps;
+  /** The content is a raster image, whose natural size `image-resolution` scales (CSS Images 4, 6.1). A vector image's,
+      an embedded document's and a widget's are not scaled. */
+  bool raster;
+  /** Whether `resolution` is set: the raster image's own resolution, which `image-resolution: from-image` uses. */
+  bool has_resolution;
+  /** The image's own resolution, in image pixels per CSS px (dppx): finite and above 0. */
+  double resolution;
+  /** A form control whose native appearance the caller draws (a devolvable widget, CSS UI 4, 7.1): `appearance: none`
+      makes it an ordinary element, laid out from its children, as the HTML Standard's rendering section has it. */
+  bool devolvable;
+  /** Whether the frame fields are set: an embedded document's internal layout intrinsic size (CSS Sizing 4, 4.4), which
+      `frame-sizing` other than `auto` takes in its axis. Its document opted in; the caller knows whether it did. */
+  bool has_frame_size;
+  GLAY_Unit frame_width;     ///< Not negative.
+  GLAY_Unit frame_height;    ///< Not negative.
 } GLAY_Replaced;
+
+/**
+ * @brief What the HTML Standard's rendering section asks of an element beyond its computed values (design.md §12).
+ *
+ * markup reports these (gmark_css_html_alignment(), the `marquee` element's `direction`); the markup adapter fills them.
+ * Zero it, then set `size` and what applies.
+ */
+typedef enum GLAY_HtmlAlign {
+  GLAY_HTML_ALIGN_NONE = 0, ///< No alignment of descendants.
+  GLAY_HTML_ALIGN_LEFT,     ///< Descendants aligned to the left (`align=left`, and `justify`).
+  GLAY_HTML_ALIGN_CENTER,   ///< Centered (`center`, `align=center` or `middle`).
+  GLAY_HTML_ALIGN_RIGHT     ///< To the right.
+} GLAY_HtmlAlign;
+
+typedef struct GLAY_HtmlRendering {
+  size_t size; ///< `sizeof` this struct as the caller's header has it. Required, and first so that the struct can grow.
+  /** "Align descendants" (Rendering, "Alignment"): the block-level descendants whose inline margins are both other than
+      `auto` and over-constrained, with the end one forced larger, and that have no applicable `align` of their own, are
+      aligned so; the most deeply nested such element wins. */
+  GLAY_HtmlAlign align_descendants;
+  /** The element has an `align` attribute that applies to it, which keeps an ancestor's from aligning it. */
+  bool applicable_align;
+  /** `align=center` or `middle` on an image, an embedded element or an image button: the vertical middle of its margin box
+      sits on its parent's baseline. */
+  bool middle_on_baseline;
+  /** A `marquee` whose `direction` is `up` or `down`: its natural height is 200px (Rendering, "The marquee element"). */
+  bool vertical_marquee;
+  /** An `img` that represents text (Rendering, "Images", the third case): it is a non-replaced phrasing element whose
+      content is `text`, `text_length` bytes of UTF-8 that stay valid until the layout call returns. The element is then
+      not replaced, whatever `replaced` says. */
+  bool represents_text;
+  const char * text;
+  size_t text_length;
+} GLAY_HtmlRendering;
 
 /** @brief The callbacks of the styled tree, by number (for the errors that name one). */
 typedef enum GLAY_StyledCallback {
@@ -107,6 +170,8 @@ typedef enum GLAY_StyledCallback {
   GLAY_STYLED_CB_HTML_NAME,
   GLAY_STYLED_CB_COUNTER_STYLE,
   GLAY_STYLED_CB_LANG,
+  GLAY_STYLED_CB_IMAGE,
+  GLAY_STYLED_CB_HTML_RENDERING,
   GLAY_STYLED_CB_COUNT ///< The number of callbacks; not one.
 } GLAY_StyledCallback;
 
@@ -152,7 +217,9 @@ typedef struct GLAY_StyledTree {
    * Whether `element` is replaced content (an image, a video, a canvas, a form control the caller draws, an
    * embedded document) and, if it is, what that content measures. `out->size` is set by layout before the
    * call. When the table has no `replaced`, no element is replaced. A replaced element with no natural
-   * dimensions is laid out by the pinned fallback and reported, never guessed.
+   * dimensions is sized by CSS 2 §10.3.2 and §10.6.2, whose last resort is 300px by 150px. An HTML `img` that
+   * represents nothing (the Rendering section's fourth case) is replaced with a natural size of 0 by 0; one that
+   * represents text is not replaced (`html_rendering`).
    */
   GLAY_Result (*replaced)(void * user, GLAY_Node element, bool * is_replaced, GLAY_Replaced * out, GLAY_Error * error);
   /**
@@ -189,6 +256,26 @@ typedef struct GLAY_StyledTree {
    * known language.
    */
   const char * (*lang)(void * user, GLAY_Node element, size_t * length);
+  /**
+   * What a CSS `<image>` measures (CSS Images 3): a `url()` or an image function in the computed `content` of `element`
+   * (`pseudo` ::GLAY_PSEUDO_NONE) or of one of its pseudo-elements, or in `list-style-image` of a list item (`pseudo`
+   * ::GLAY_PSEUDO_MARKER, ::GLAY_PSEUDO_BEFORE_MARKER or ::GLAY_PSEUDO_AFTER_MARKER). `image` is the computed value
+   * (a ::GMARK_CSS_VAL_URL, or a ::GMARK_CSS_VAL_FUNCTION such as `linear-gradient()`, which has no natural size).
+   * `*valid` false is an invalid image (CSS Images 3, 2.2: one that failed to load or decode): `content` on an
+   * element or a lone image on a pseudo-element then makes it replaced with a natural size of 0x0 (CSS Generated
+   * Content 3 leaves the size open; 0x0 is what both pinned browsers give and what "nothing" is), an image among
+   * other content is skipped (CSS Generated Content 3, 2), and a marker has no marker image (CSS Lists 3, 3.3).
+   * `out->size` is set by layout before the call; `version` and the fields a widget or a document has are not read.
+   * Without it an image in generated content or a marker image is refused by name (step `-`: the caller decides it).
+   */
+  GLAY_Result (*image)(void * user, GLAY_Node element, GLAY_Pseudo pseudo, const GMARK_CSS_Value * image, bool * valid,
+      GLAY_Replaced * out, GLAY_Error * error);
+  /**
+   * What the HTML Standard's rendering section asks of an HTML `element` beyond its computed values. `out->size` is set
+   * by layout before the call. Without it no element has any of them: a document whose `center`, `align`, `marquee` or
+   * text-representing `img` elements need it is laid out without them, as a tree with no HTML elements is.
+   */
+  GLAY_Result (*html_rendering)(void * user, GLAY_Node element, GLAY_HtmlRendering * out, GLAY_Error * error);
 } GLAY_StyledTree;
 
 /** @brief The name of a callback ("root", "parent", ...); "unknown" for a number that is not one. Static. */

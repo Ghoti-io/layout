@@ -214,6 +214,12 @@ struct GLAY_Context {
   GLAY_InlineEnv inl;       /* inline layout's: the fonts, the modes of inline-level boxes, the parts of split inline boxes */
   const GLAY_FontMetrics * metrics; /* the font-metric callbacks' record, or NULL */
   GLAY_Counters * counters; /* box generation's counters and quote depth (counters.c) */
+  /* The pseudo-element whose content is being generated: where its images and text runs go (gen_image(), gen_segment()). */
+  GLAY_Box * gen_box;
+  GLAY_Node gen_node;
+  GLAY_Pseudo gen_pseudo;
+  const GMARK_CSS_Computed_Style * gen_style;
+  uint64_t gen_version;
   bool quiet;               /* box generation is only asking what an element would generate: refusals are not kept */
   GMARK_CSS_Property_Id * inherited; /* the inherited properties layout or layout-inline reads (the ledger's) */
   size_t inherited_count;
@@ -659,6 +665,9 @@ typedef struct Made {
   GMARK_CSS_Computed_Style * style; /* a reference, when a box is made or for contents */
   uint64_t version;
   uint64_t content; /* the box's content version (a text run's text) */
+  bool replaced;    /* a replaced element (design.md §12): `rep` is what its content measures, and nothing inside it is walked */
+  GLAY_BoxReplaced rep;
+  GLAY_HtmlRendering html; /* what the HTML rendering rules ask of the element (zero for a pseudo-element) */
 } Made;
 
 /* Where a box would go: the inline formatting context its inline content would join. */
@@ -824,6 +833,147 @@ static bool html_named(const GLAY_Context * c, GLAY_Node n, const char * name) {
          strcmp(got, name) == 0;
 }
 
+/* The computed font size of `style`, a length (the em a marker image's default object size is). */
+static GLAY_Unit font_size_of(const GLAY_Context * c, const GMARK_CSS_Computed_Style * style) {
+  const GMARK_CSS_Value * v = glay__value_single(gmark_css_computed_root(style, c->props.font_size));
+  GLAY_Unit out = glay_unit_zero();
+  GLAY_LengthKind kind;
+  bool clamped = false;
+  if (!v || glay_length_resolve(v, NULL, &out, &kind, &clamped, NULL) != GLAY_OK || kind != GLAY_LENGTH_RESOLVED) {
+    return glay_unit_zero();
+  }
+  return out;
+}
+
+/* What the caller measured, checked and kept whole, with the default object size of CSS Images 3, 4.3 (300px by 150px, the
+   size CSS 2 §10.3.2 and §10.6.2 end on). */
+static GLAY_Result take_replaced(const GLAY_Replaced * given, bool anonymous, GLAY_BoxReplaced * out, GLAY_Error * error) {
+  GLAY_Result r = glay_replaced_check(given, error);
+  if (r != GLAY_OK) {
+    return r;
+  }
+  memset(out, 0, sizeof *out);
+  glay__replaced_read(given, &out->content);
+  out->anonymous = anonymous;
+  out->default_width = glay_unit_from_px_int(300, NULL);
+  out->default_height = glay_unit_from_px_int(150, NULL);
+  return GLAY_OK;
+}
+
+/* Whether element `n` (or its pseudo-element) is replaced, and what its content measures (`out->rep`): its `content` one
+   image (CSS Generated Content 3, 2, which the styled tree's `image` measures: an invalid image makes a natural size of 0
+   by 0, the first of the section's suggestions for what it leaves undefined), or, for an element, the caller's
+   `replaced`. A devolvable widget whose `appearance` is `none` is not (CSS UI 4, 7.1), nor an `img` the caller says
+   represents text (the HTML Standard's rendering, "Images"). */
+static GLAY_Result replaced_of(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style,
+    const GLAY_DisplayRead * display, Made * out, bool * replaced, GLAY_Error * error) {
+  const GMARK_CSS_Value * image = glay__pseudo_marker(pseudo) ? NULL : glay__content_replacement(&c->props, style);
+  GLAY_Replaced m;
+  GLAY_Result r;
+  (void)display;
+  *replaced = false;
+  memset(&m, 0, sizeof m);
+  m.size = sizeof m;
+  if (image) {
+    bool valid = true;
+    if (!glay_styled_tree_has(c->tree, GLAY_STYLED_CB_IMAGE)) {
+      /* Only the caller can say what the image measures. On an element it is refused here, and `content` reads as its
+         initial value, which has no effect; a pseudo-element's content is refused as its other images are (counters.c). */
+      if (pseudo == GLAY_PSEUDO_NONE &&
+          (r = refuse(c, n, pseudo, "content: an image, with no image callback in the styled tree", "-", error)) != GLAY_OK) {
+        return r;
+      }
+    }
+    else {
+      if ((r = c->tree->image(c->tree->user, n, pseudo, image, &valid, &m, error)) != GLAY_OK) {
+        return r;
+      }
+      if (!valid) {
+        memset(&m, 0, sizeof m);
+        m.size = sizeof m;
+        m.has_natural_width = m.has_natural_height = true;
+      }
+      *replaced = true;
+    }
+  }
+  else if (pseudo == GLAY_PSEUDO_NONE && glay_styled_tree_has(c->tree, GLAY_STYLED_CB_REPLACED) && !out->html.represents_text) {
+    if ((r = c->tree->replaced(c->tree->user, n, replaced, &m, error)) != GLAY_OK) {
+      return r;
+    }
+    if (*replaced) {
+      GLAY_Replaced whole;
+      glay__replaced_read(&m, &whole);
+      if (whole.devolvable && glay__appearance_devolves(&c->props, style)) {
+        *replaced = false;
+      }
+    }
+  }
+  if (*replaced) {
+    return take_replaced(&m, false, &out->rep, error);
+  }
+  return GLAY_OK;
+}
+
+/* A replaced element's box (design.md §12): an atomic inline when its display is inline-level, else block-level and
+   independent (a replaced element establishes no formatting context for content it has none of). Its sizes are read
+   here as a block container's are; `overflow` changes only what is painted of it (its content is never laid out), so it
+   is not refused. */
+static GLAY_Result replaced_element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, GMARK_CSS_Computed_Style * style,
+    uint64_t version, const GLAY_DisplayRead * display, const Place * place, Made * out, GLAY_Error * error) {
+  static const char * const calc[6] = {"width: calc-size()", "height: calc-size()", "min-width: calc-size()",
+      "min-height: calc-size()", "max-width: calc-size()", "max-height: calc-size()"};
+  static const char * const anchor[6] = {"width: anchor-size()", "height: anchor-size()", "min-width: anchor-size()",
+      "min-height: anchor-size()", "max-width: anchor-size()", "max-height: anchor-size()"};
+  const GMARK_CSS_Property_Id ids[6] = {c->props.width, c->props.height, c->props.min_width, c->props.min_height,
+      c->props.max_width, c->props.max_height};
+  const char * feature = NULL, * step = NULL;
+  bool inline_level = display->kind == GLAY_DISPLAY_INLINE || display->kind == GLAY_DISPLAY_INLINE_BLOCK;
+  GLAY_Result r;
+  if (display->list_item &&
+      (r = refuse(c, n, pseudo, "display: list-item on a replaced element (its marker)", "3.9", error)) != GLAY_OK) {
+    goto done;
+  }
+  if (display->run_in && (r = refuse(c, n, pseudo, "display: run-in on a replaced element", "3.9", error)) != GLAY_OK) {
+    goto done;
+  }
+  for (int i = 0; i < 6; i++) {
+    GLAY_SizeValue sv;
+    if ((r = glay__read_size(style, ids[i], &sv, error)) != GLAY_OK) {
+      goto done;
+    }
+    if (sv.kind == GLAY_SV_REFUSED &&
+        (r = refuse(c, n, pseudo, strcmp(sv.feature, "calc-size()") == 0 ? calc[i] : anchor[i], sv.step, error)) != GLAY_OK) {
+      goto done;
+    }
+  }
+  glay__replaced_refused(&c->props, style, &feature, &step);
+  if (feature && (r = refuse(c, n, pseudo, feature, step, error)) != GLAY_OK) {
+    goto done;
+  }
+  if (inline_level) {
+    bool ok = false;
+    if ((r = atomic_element(c, n, pseudo, style, place, &ok, error)) != GLAY_OK || !ok) {
+      goto done;
+    }
+  }
+  if ((r = ledger(c, n, pseudo, style, LEDGER_LAYOUT, error)) != GLAY_OK) {
+    goto done;
+  }
+  out->makes_box = true;
+  out->replaced = true;
+  out->inline_level = inline_level;
+  out->atomic = inline_level;
+  out->mode = inline_level ? &c->inl.atomic_mode : &c->block_modes[GLAY_FILL_NONE][1];
+  out->style = style;
+  out->version = version;
+  return GLAY_OK;
+done:
+  gmark_css_computed_free(style);
+  out->makes_box = false;
+  out->replaced = false;
+  return r;
+}
+
 static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Flow * parent_flow,
     bool is_root, GLAY_FillQuirk fill, const Place * place, Made * out, GLAY_Error * error) {
   /* A sizing value a later step builds (glay__read_size()), by property: calc-size() and anchor-size(). */
@@ -890,32 +1040,23 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
     r = fail(error, GLAY_ERR_INTERNAL, "markup computed display: contents on the root, where it is block", "display");
     goto done;
   }
-  if (pseudo == GLAY_PSEUDO_NONE) {
-    /* CSS Generated Content 3: on an element, `normal` computes to `contents` and a content list has no effect, but a
-       single image makes the element replaced, its own contents generating no boxes. */
-    const GMARK_CSS_Value * v = gmark_css_computed_root(style, c->props.content);
-    const GMARK_CSS_Value * first = v && v->kind == GMARK_CSS_VAL_LIST && v->child_count ? &v->children[0] : NULL;
-    if (first && first->kind == GMARK_CSS_VAL_LIST && first->child_count == 1) {
-      first = &first->children[0];
-    }
-    if (first && (first->kind == GMARK_CSS_VAL_URL || glay__content_function(first) == GLAY_CONTENT_FN_IMAGE)) {
-      r = refuse(c, n, GLAY_PSEUDO_NONE, "replaced element (content: an image)", "3.4", error);
+  if (pseudo == GLAY_PSEUDO_NONE && glay_styled_tree_has(c->tree, GLAY_STYLED_CB_HTML_RENDERING)) {
+    out->html.size = sizeof out->html;
+    if ((r = c->tree->html_rendering(c->tree->user, n, &out->html, error)) != GLAY_OK) {
       goto done;
     }
   }
-  if (pseudo == GLAY_PSEUDO_NONE && glay_styled_tree_has(c->tree, GLAY_STYLED_CB_REPLACED)) {
-    /* Before `contents`: `contents` computes to `none` on a replaced element (CSS Display 3, Appendix B), so one that
-       arrives here is refused as replaced, never unboxed. */
+  {
     bool replaced = false;
-    GLAY_Replaced measured;
-    memset(&measured, 0, sizeof measured);
-    measured.size = sizeof measured;
-    if ((r = c->tree->replaced(c->tree->user, n, &replaced, &measured, error)) != GLAY_OK) {
+    if ((r = replaced_of(c, n, pseudo, style, &display, out, &replaced, error)) != GLAY_OK) {
       goto done;
     }
     if (replaced) {
-      r = refuse(c, n, GLAY_PSEUDO_NONE, "replaced element", "3.4", error);
-      goto done;
+      if (display.kind == GLAY_DISPLAY_CONTENTS) {
+        /* CSS Display 3, Appendix B: `contents` computes to `none` on a replaced element. */
+        goto done;
+      }
+      return replaced_element(c, n, pseudo, style, version, &display, place, out, error);
     }
   }
   if (display.kind == GLAY_DISPLAY_CONTENTS) {
@@ -1065,6 +1206,8 @@ typedef struct Frame {
   bool any_inline;     /* an inline-level box has gone into it (or the open anonymous block) */
   /* a contents frame's: its style asked about as the style of text (0 not yet, 1 settable, 2 refused) */
   int text_ok;
+  /* the "align descendants" of the HTML rendering rules in force for its children (glay__box_html()) */
+  GLAY_HtmlAlign align;
 } Frame;
 
 static GLAY_Result push(GLAY_Context * c, size_t count, const Frame * frame, GLAY_Error * error) {
@@ -1601,18 +1744,28 @@ static GLAY_Result loose_text_check(GLAY_Context * c, size_t fi, GLAY_Node node,
     const GMARK_CSS_Computed_Style * style, bool * ok, GLAY_Error * error);
 
 /* The same, in `style`: the frame's, or the parent's of white space moved with a run-in sequence. */
+static GLAY_Result text_given(GLAY_Context * c, size_t fi, GLAY_Node n, const GMARK_CSS_Computed_Style * style, const char * s,
+    size_t len, uint64_t version, GLAY_Error * error);
+
 static GLAY_Result text_styled(GLAY_Context * c, size_t fi, GLAY_Node n, const GMARK_CSS_Computed_Style * style,
     GLAY_Error * error) {
-  Frame * f = &c->frames[fi];
-  const Frame * bf = &c->frames[f->block];
   const char * s = NULL;
   size_t len = 0;
   uint64_t version = 0;
-  bool ok = false;
   GLAY_Result r = c->tree->text(c->tree->user, n, &s, &len, &version, error);
   if (r != GLAY_OK) {
     return r;
   }
+  return text_given(c, fi, n, style, s, len, version, error);
+}
+
+/* Text of `len` bytes in frame `fi`, as a text node of node `n` would be (an `img` that represents text gives its own). */
+static GLAY_Result text_given(GLAY_Context * c, size_t fi, GLAY_Node n, const GMARK_CSS_Computed_Style * style, const char * s,
+    size_t len, uint64_t version, GLAY_Error * error) {
+  Frame * f = &c->frames[fi];
+  const Frame * bf = &c->frames[f->block];
+  bool ok = false;
+  GLAY_Result r;
   if (!len || (glay__inline_collapsible(&c->inl, style, s, len) && ((bf->mixed && !bf->anon) || !bf->any_inline))) {
     return GLAY_OK;
   }
@@ -1704,6 +1857,59 @@ static GLAY_Result gen_refuse(void * user, GLAY_Node node, GLAY_Pseudo pseudo, c
    - `outside`: a block container whose inline formatting context is its text, laid out and placed by its list item
      (block.c). It joins the list item's first line box when that is the list item's own (inline.c's hosted_marker()),
      making it when the list item has no other content, so the list item's inline formatting context is asked for. */
+/* An image of the content of the pseudo-element being generated (`c->gen_*`), or its marker image: an anonymous inline
+   replaced element in its box (CSS Generated Content 3, 2; CSS Lists 3, 3.2), sized by its natural size, else the default
+   object size, 300px by 150px, or 1em square for a marker image (CSS Lists 3, 3.3). An invalid image makes none. */
+static GLAY_Result gen_image(void * user, const GMARK_CSS_Value * image, bool marker, bool * made, GLAY_Error * error) {
+  GLAY_Context * c = (GLAY_Context *)user;
+  GLAY_Replaced m;
+  GLAY_BoxReplaced rep;
+  GLAY_Box * b = NULL;
+  bool valid = true;
+  GLAY_Result r;
+  *made = false;
+  memset(&m, 0, sizeof m);
+  m.size = sizeof m;
+  if ((r = c->tree->image(c->tree->user, c->gen_node, c->gen_pseudo, image, &valid, &m, error)) != GLAY_OK) {
+    return r;
+  }
+  if (!valid) {
+    return GLAY_OK;
+  }
+  if ((r = take_replaced(&m, true, &rep, error)) != GLAY_OK) {
+    return r;
+  }
+  if (marker) {
+    rep.default_width = rep.default_height = font_size_of(c, c->gen_style);
+    rep.object_sized = true;
+  }
+  if ((r = append_sharing(c, c->gen_box, c->gen_node, c->gen_pseudo, &c->inl.atomic_mode, c->gen_style, c->gen_version, 0, &b,
+           error)) != GLAY_OK ||
+      (r = glay__box_set_replaced(b, &rep, error)) != GLAY_OK) {
+    return r;
+  }
+  *made = true;
+  return GLAY_OK;
+}
+
+/* A text run of the pseudo-element being generated: its content's text between images. */
+static GLAY_Result gen_segment(void * user, GLAY_Box ** out, GLAY_Error * error) {
+  GLAY_Context * c = (GLAY_Context *)user;
+  return append_sharing(c, c->gen_box, c->gen_node, c->gen_pseudo, &c->inl.text_mode, c->gen_style, c->gen_version, 0, out,
+      error);
+}
+
+/* Make `g` the content of pseudo-element box `box`: where its images and text runs go. */
+static void gen_begin(GLAY_Context * c, GLAY_GenContent * g, GLAY_Box * box, uint64_t version) {
+  c->gen_box = box;
+  c->gen_node = g->node;
+  c->gen_pseudo = g->pseudo;
+  c->gen_style = g->style;
+  c->gen_version = version;
+  g->image = glay_styled_tree_has(c->tree, GLAY_STYLED_CB_IMAGE) ? gen_image : NULL;
+  g->segment = gen_segment;
+}
+
 static GLAY_Result marker(GLAY_Context * c, size_t fi, GLAY_Box * item, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * originating,
     GLAY_Error * error) {
   const Frame * f = &c->frames[fi];
@@ -1820,6 +2026,7 @@ static GLAY_Result marker(GLAY_Context * c, size_t fi, GLAY_Box * item, GLAY_Pse
   g.style = style;
   g.box = b;
   g.applies = false;
+  gen_begin(c, &g, b, version);
   return glay__counters_pseudo(c->counters, &c->props, &g, &nonempty, error);
 }
 
@@ -1876,6 +2083,8 @@ static GLAY_Result generated(GLAY_Context * c, size_t count, GLAY_Pseudo pseudo,
       r = append_sharing(c, parent, f->node, pseudo, &c->inl.text_mode, made.style, made.version, 0, &g.box, error);
     }
     if (r == GLAY_OK) {
+      /* Its images, and its text between them, go where its text does: beside that text run, in its place. */
+      gen_begin(c, &g, parent, made.version);
       r = glay__counters_pseudo(c->counters, &c->props, &g, &nonempty, error);
     }
     if (r == GLAY_OK && nonempty) {
@@ -1891,11 +2100,40 @@ static GLAY_Result generated(GLAY_Context * c, size_t count, GLAY_Pseudo pseudo,
   if (!made.makes_box) {
     return GLAY_OK;
   }
-  if (made.run_in && pseudo == GLAY_PSEUDO_BEFORE) {
+  if (made.run_in && pseudo == GLAY_PSEUDO_BEFORE && !made.replaced) {
     /* A run-in ::before goes into the block box after it when there is one (CSS Display 3, 2.5), which is the
        element's first box-generating child; only elements are moved there (the walk's run-in sequences). */
     gmark_css_computed_free(made.style);
     return refuse(c, f->node, pseudo, "display: run-in on ::before", "3.9", error);
+  }
+  if (made.replaced) {
+    /* Replaced by its one image (CSS Generated Content 3, 2, `<content-replacement>`): a replaced element of its own
+       style, whose counter properties apply and whose content makes no text. */
+    GLAY_Box * parent = NULL;
+    if ((uint64_t)count + 2 > c->limits.max_depth) {
+      gmark_css_computed_free(made.style);
+      return fail(error, GLAY_ERR_LIMIT, "The tree is deeper than the limit allows", "max_depth");
+    }
+    if (made.inline_level) {
+      if (c->fl_style) {
+        fl_cancel(c);
+      }
+      if ((r = inline_target(c, fi, &parent, error)) != GLAY_OK) {
+        gmark_css_computed_free(made.style);
+        return r;
+      }
+    }
+    else {
+      parent = block_target(c, fi);
+    }
+    if ((r = append(c, parent, f->node, pseudo, &made, &b, error)) != GLAY_OK ||
+        (r = glay__box_set_replaced(b, &made.rep, error)) != GLAY_OK) {
+      return r;
+    }
+    g.style = (const GMARK_CSS_Computed_Style *)glay_box_style(b);
+    g.applies = true;
+    g.replaced = true;
+    return glay__counters_pseudo(c->counters, &c->props, &g, &nonempty, error);
   }
   if ((uint64_t)count + 2 > c->limits.max_depth) {
     gmark_css_computed_free(made.style);
@@ -1928,6 +2166,7 @@ static GLAY_Result generated(GLAY_Context * c, size_t count, GLAY_Pseudo pseudo,
   g.applies = true;
   g.list_item = made.list_item;
   g.box = ok ? b : NULL;
+  gen_begin(c, &g, b, made.version);
   if ((r = glay__counters_pseudo(c->counters, &c->props, &g, &nonempty, error)) != GLAY_OK) {
     return r;
   }
@@ -2339,6 +2578,45 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
       memset(&fr, 0, sizeof fr);
       fr.node = n;
       fr.block = f->block;
+      fr.align = made.html.align_descendants != GLAY_HTML_ALIGN_NONE ? made.html.align_descendants : f->align;
+      if (made.replaced) {
+        /* A replaced element: its box, its counters, and nothing of what is inside it (CSS Generated Content 3, 2: its
+           contents generate no boxes; it has no ::before or ::after). */
+        GLAY_BoxHtml bh;
+        memset(&bh, 0, sizeof bh);
+        bh.aligned = made.html.applicable_align ? GLAY_HTML_ALIGN_NONE : f->align;
+        bh.middle_on_baseline = made.html.middle_on_baseline;
+        if (made.inline_level) {
+          GLAY_Box * parent = NULL;
+          /* An atomic inline before any letter: a pending ::first-letter has none (CSS Pseudo 4, 3.1). */
+          if (c->fl_style) {
+            fl_cancel(c);
+          }
+          if ((r = inline_target(c, fi, &parent, error)) != GLAY_OK) {
+            gmark_css_computed_free(made.style);
+            goto fail;
+          }
+          if ((r = append(c, parent, n, GLAY_PSEUDO_NONE, &made, &b, error)) != GLAY_OK) {
+            goto fail;
+          }
+        }
+        else {
+          if (c->fl_style && c->fl_frame == f->block) {
+            fl_cancel(c); /* content the first formatted line does not enter: it establishes no line of its own */
+          }
+          if ((r = append(c, block_target(c, fi), n, GLAY_PSEUDO_NONE, &made, &b, error)) != GLAY_OK) {
+            goto fail;
+          }
+        }
+        glay__box_set_html(b, &bh);
+        if ((r = glay__box_set_replaced(b, &made.rep, error)) != GLAY_OK ||
+            (r = glay__counters_element(c->counters, &c->props, made.style, false, error)) != GLAY_OK) {
+          goto fail;
+        }
+        glay__counters_close(c->counters);
+        WALK_NEXT(n);
+        break;
+      }
       if (made.contents) {
         if (glay__inline_decorates(&c->inl, made.style) &&
             (r = refuse(c, n, GLAY_PSEUDO_NONE, "text-decoration-line on display: contents (no box to propagate from)", "3.9",
@@ -2422,11 +2700,24 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
       fr.box = b;
       fr.style = made.style;
       fr.list_item = made.list_item;
+      {
+        GLAY_BoxHtml bh;
+        memset(&bh, 0, sizeof bh);
+        bh.aligned = made.html.applicable_align ? GLAY_HTML_ALIGN_NONE : f->align;
+        bh.vertical_marquee = made.html.vertical_marquee;
+        glay__box_set_html(b, &bh);
+      }
       if ((r = push(c, count, &fr, error)) != GLAY_OK) {
         goto fail;
       }
       count++;
       if ((fr.kind == FRAME_BLOCK && (r = block_pseudos(c, count - 1, error)) != GLAY_OK) || (r = enter(c, count, error)) != GLAY_OK) {
+        goto fail;
+      }
+      if (made.html.represents_text && made.html.text_length &&
+          (r = text_given(c, count - 1, n, c->frames[count - 1].style, made.html.text, made.html.text_length, 0, error)) != GLAY_OK) {
+        /* An `img` that represents text: a non-replaced phrasing element whose content is that text (the HTML Standard's
+           rendering, "Images"), before its children, which an `img` has none of. */
         goto fail;
       }
       n = t->first_child(t->user, n);
@@ -3436,7 +3727,8 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
      inline content (a text run, an inline box or an anonymous block among its children), because what an inline box's
      style decides (its splits, its edges, its text's white space) reaches boxes that are not its own. */
   if (glay_box_mode(box) == &c->inl.inline_mode || glay_box_mode(box) == &c->inl.atomic_mode ||
-      (glay_box_anonymous(parent) && glay_box_parent(parent))) {
+      (glay_box_anonymous(parent) && glay_box_parent(parent)) || glay__box_replaced(box)) {
+    /* A replaced element too: its style decides what its content is (`content`, `appearance`). */
     *rebuild = true;
     return GLAY_OK;
   }
@@ -3485,7 +3777,9 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
            &place, &made, error)) != GLAY_OK) {
     return r;
   }
-  if (!made.makes_box || made.mode != glay_box_mode(box) || c->refusal_count != kept) {
+  if (!made.makes_box || made.mode != glay_box_mode(box) || c->refusal_count != kept || made.replaced ||
+      made.html.align_descendants != GLAY_HTML_ALIGN_NONE || made.html.applicable_align ||
+      made.html.vertical_marquee != glay__box_html(box)->vertical_marquee) {
     gmark_css_computed_free(made.style);
     *rebuild = true;
     return GLAY_OK;

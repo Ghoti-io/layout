@@ -19,7 +19,7 @@
  */
 
 /*
- * Layout's answers to the corpus (design.md §11): `answers FONTS FONTS_DIR CASES_DIR [WIDTH HEIGHT]` lays out every
+ * Layout's answers to the corpus (design.md §11): `answers FONTS FONTS_DIR CASES_DIR IMAGES_DIR [WIDTH HEIGHT]` lays out every
  * CASES_DIR/<name>.html, in name order, in a viewport of WIDTH by HEIGHT CSS px (1280 by 800, the recordings'
  * viewport, by default), with text set in the fonts the table FONTS (tools/fonts/FONTS) pins, each loaded from
  * FONTS_DIR (third_party/fonts, where tools/fonts/fetch.sh puts them and the Makefile checks them by their SHA-256
@@ -49,6 +49,15 @@
  * browsers did not use. The same table answers markup's font-metric callbacks (font_metrics.h), so `ex`, `ch`, `cap`
  * and `lh` are the pinned font's, and a unit whose metric it lacks (`ic` in Ahem: it has no U+6C34) is refused rather
  * than assumed. Each case's elements have their content language from `lang` (the markup tree's), as in a browser.
+ *
+ * Images are what this program measures as the caller (the styled tree's `replaced` and `image`), from IMAGES_DIR,
+ * where tools/corpus/images.py has written the files the driver serves at /images/: an HTML `img` whose `src` is
+ * /images/<name>, and a `url(/images/<name>)` in `content` or `list-style-image`. A PNG's natural size is its pixel
+ * size (IHDR); a JPEG's its frame's (SOF0), turned by its EXIF orientation; an SVG's its root's `width` and `height`
+ * in px, its ratio theirs or else its `viewBox`'s. Each is read as a browser's decoder reads it, and only as far as the
+ * files images.py writes need: a file that is missing, or that this cannot read, is an image that failed to load. An
+ * `img` with any other `src` (or none) is not replaced, so a case that has one is answered with what layout makes of
+ * that, and differs from the browsers'.
  */
 
 #include <ghoti.io/font/blob.h>
@@ -362,6 +371,174 @@ static void refused(void * user, const GLAY_Refusal * r) {
   rs->text[rs->len] = '\0';
 }
 
+/* ---- the images: what a browser's decoder reports of the files images.py writes ---- */
+
+static const char * g_images; /* IMAGES_DIR */
+
+static uint32_t be32(const unsigned char * p) {
+  return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3];
+}
+
+static uint16_t be16(const unsigned char * p) {
+  return (uint16_t)(p[0] << 8 | p[1]);
+}
+
+/* An SVG root attribute's value as a number of px (a bare number or one followed by `px`), false when it is absent. */
+static bool svg_number(const char * svg, const char * name, double * out) {
+  char key[32];
+  const char * at;
+  char * end = NULL;
+  snprintf(key, sizeof key, " %s=\"", name);
+  if (!(at = strstr(svg, key))) {
+    return false;
+  }
+  *out = strtod(at + strlen(key), &end);
+  return end && (*end == '"' || strncmp(end, "px\"", 3) == 0);
+}
+
+/* The measurement of /images/<name>, false when it is not one of the images or cannot be read (failed to load). */
+static bool measure_image(const char * url, size_t url_len, GLAY_Replaced * out) {
+  static const char prefix[] = "/images/";
+  char path[4096];
+  size_t len = 0, n = sizeof prefix - 1;
+  unsigned char * data;
+  bool ok = false, clamped = false;
+  FILE * f;
+  if (url_len <= n || memcmp(url, prefix, n) != 0 || url_len - n > 200 || memchr(url + n, '/', url_len - n)) {
+    return false;
+  }
+  snprintf(path, sizeof path, "%s/%.*s", g_images, (int)(url_len - n), url + n);
+  if (!(f = fopen(path, "rb"))) {
+    return false;
+  }
+  fclose(f);
+  data = (unsigned char *)read_file(path, &len);
+  memset(out, 0, sizeof *out);
+  out->size = sizeof *out;
+  out->version = 1;
+  if (len >= 24 && memcmp(data, "\x89PNG\r\n\x1a\n", 8) == 0 && memcmp(data + 12, "IHDR", 4) == 0) {
+    uint32_t w = be32(data + 16), h = be32(data + 20);
+    out->has_natural_width = out->has_natural_height = true;
+    out->natural_width = glay_unit_from_px_int((int32_t)w, &clamped);
+    out->natural_height = glay_unit_from_px_int((int32_t)h, &clamped);
+    out->has_natural_ratio = w > 0 && h > 0;
+    out->ratio_width = w;
+    out->ratio_height = h;
+    out->raster = true;
+    ok = w > 0 && h > 0;
+  } else if (len >= 4 && data[0] == 0xFF && data[1] == 0xD8) {
+    /* The segments up to the frame: APP1's EXIF orientation (a big-endian TIFF, IFD0's 0x0112), SOF0's size. */
+    size_t i = 2;
+    unsigned orientation = 1;
+    while (i + 4 <= len && data[i] == 0xFF) {
+      unsigned marker = data[i + 1];
+      size_t seg = be16(data + i + 2);
+      const unsigned char * p = data + i + 4;
+      if (i + 2 + seg > len || seg < 2) {
+        break;
+      }
+      if (marker == 0xE1 && seg >= 2 + 6 + 8 + 2 + 12 && memcmp(p, "Exif\0\0MM", 8) == 0) {
+        const unsigned char * tiff = p + 6;
+        uint32_t ifd = be32(tiff + 4);
+        if (6 + ifd + 2 <= seg - 2) {
+          unsigned count = be16(tiff + ifd);
+          for (unsigned k = 0; k < count && 6 + ifd + 2 + 12 * (k + 1) <= seg - 2; k++) {
+            const unsigned char * entry = tiff + ifd + 2 + 12 * k;
+            if (be16(entry) == 0x0112 && be16(entry + 2) == 3) {
+              orientation = be16(entry + 8);
+            }
+          }
+        }
+      } else if (marker == 0xC0 && seg >= 2 + 5) {
+        uint32_t h = be16(p + 1), w = be16(p + 3);
+        out->has_natural_width = out->has_natural_height = true;
+        out->natural_width = glay_unit_from_px_int((int32_t)w, &clamped);
+        out->natural_height = glay_unit_from_px_int((int32_t)h, &clamped);
+        out->has_natural_ratio = w > 0 && h > 0;
+        out->ratio_width = w;
+        out->ratio_height = h;
+        out->raster = true;
+        out->orientation_swaps = orientation >= 5 && orientation <= 8;
+        ok = w > 0 && h > 0;
+        break;
+      }
+      i += 2 + seg;
+    }
+  } else if (len >= 5 && memcmp(data, "<svg ", 5) == 0) {
+    /* The root element's start tag only. */
+    char * svg = (char *)xrealloc(NULL, len + 1);
+    char * close;
+    double w = 0, h = 0, vb[4];
+    bool has_w, has_h;
+    memcpy(svg, data, len);
+    svg[len] = '\0';
+    if ((close = strchr(svg, '>'))) {
+      const char * vbox;
+      *close = '\0';
+      has_w = svg_number(svg, "width", &w) && w >= 0;
+      has_h = svg_number(svg, "height", &h) && h >= 0;
+      out->has_natural_width = has_w;
+      out->has_natural_height = has_h;
+      out->natural_width = glay_unit_from_px_int((int32_t)w, &clamped);
+      out->natural_height = glay_unit_from_px_int((int32_t)h, &clamped);
+      if (has_w && has_h && w > 0 && h > 0) {
+        out->has_natural_ratio = true;
+        out->ratio_width = w;
+        out->ratio_height = h;
+      } else if ((vbox = strstr(svg, " viewBox=\"")) &&
+                 sscanf(vbox + 10, "%lf %lf %lf %lf", &vb[0], &vb[1], &vb[2], &vb[3]) == 4 && vb[2] > 0 && vb[3] > 0) {
+        out->has_natural_ratio = true;
+        out->ratio_width = vb[2];
+        out->ratio_height = vb[3];
+      }
+      ok = true;
+    }
+    free(svg);
+  }
+  free(data);
+  return ok && !clamped;
+}
+
+/* The styled tree's `replaced`: an HTML img whose src is one of the images. */
+static GLAY_Result caller_replaced(void * user, const GMARK_Tree_Node * element, bool * is_replaced, GLAY_Replaced * out,
+    GLAY_Error * error) {
+  GMARK_Tree_Attribute src;
+  const char * ns = gmark_tree_element_namespace(element);
+  GLAY_Replaced m;
+  (void)user;
+  (void)error;
+  *is_replaced = false;
+  if (!ns || strcmp(ns, GMARK_TREE_NS_HTML) != 0 || strcmp(gmark_tree_element_local_name(element), "img") != 0 ||
+      !gmark_tree_element_get_attribute(element, NULL, "src", &src) || !measure_image(src.value, src.value_length, &m)) {
+    return GLAY_OK;
+  }
+  m.size = out->size < sizeof m ? out->size : sizeof m;
+  memcpy(out, &m, m.size);
+  *is_replaced = true;
+  return GLAY_OK;
+}
+
+/* The styled tree's `image`: a url() of one of the images; an image function has no natural size. */
+static GLAY_Result caller_image(void * user, const GMARK_Tree_Node * element, GLAY_Pseudo pseudo, const GMARK_CSS_Value * image,
+    bool * valid, GLAY_Replaced * out, GLAY_Error * error) {
+  GLAY_Replaced m;
+  size_t size = out->size;
+  (void)user;
+  (void)element;
+  (void)pseudo;
+  (void)error;
+  memset(&m, 0, sizeof m);
+  m.size = sizeof m;
+  if (image->kind == GMARK_CSS_VAL_URL) {
+    *valid = image->text.data && measure_image(image->text.data, image->text.length, &m);
+  } else {
+    *valid = true;
+  }
+  m.size = size < sizeof m ? size : sizeof m;
+  memcpy(out, &m, m.size);
+  return GLAY_OK;
+}
+
 /* ---- one case ---- */
 
 static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit vh, const GLAY_Fonts * fonts) {
@@ -435,6 +612,8 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
   to = glay_markup_tree_options_default();
   to.document = doc;
   to.tree = markup;
+  to.replaced = &caller_replaced;
+  to.image = &caller_image;
   memset(&error, 0, sizeof error);
   if (glay_markup_tree_create(&to, &adapter, &error) != GLAY_OK) {
     die(path, error.message);
@@ -554,12 +733,13 @@ int main(int argc, char ** argv) {
   size_t count = 0;
   GLAY_Unit vw, vh;
   GLAY_Fonts fonts;
-  if (argc != 4 && argc != 6) {
-    fprintf(stderr, "usage: answers FONTS FONTS_DIR CASES_DIR [WIDTH HEIGHT]\n");
+  if (argc != 5 && argc != 7) {
+    fprintf(stderr, "usage: answers FONTS FONTS_DIR CASES_DIR IMAGES_DIR [WIDTH HEIGHT]\n");
     return 2;
   }
-  vw = css_px(argc == 6 ? argv[4] : "1280");
-  vh = css_px(argc == 6 ? argv[5] : "800");
+  vw = css_px(argc == 7 ? argv[5] : "1280");
+  vh = css_px(argc == 7 ? argv[6] : "800");
+  g_images = argv[4];
   load_fonts(argv[1], argv[2]);
   memset(&fonts, 0, sizeof fonts);
   fonts.size = sizeof fonts;

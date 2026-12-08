@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>replaced-svg-none</title>
+<meta name="spec" content="css2 10.3.2; css2 10.6.2; css-images-3 4.3">
+<meta name="assert" content="An SVG image with no size and no viewBox is the default object size, 300x150; a width alone leaves the height at 150px.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+img { display: block; } #b { width: 100px; }
+</style>
+<img id=a src=/images/svg-none.svg><img id=b src=/images/svg-none.svg>

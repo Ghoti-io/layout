@@ -486,7 +486,7 @@ TEST(Generated, ContentIsRefusedByItsStep) {
       {"content:counter(c, upper-roman)", nullptr},
       {"content:counter(c, decimal)", nullptr},
       {"content:disc", nullptr},
-      {"content:counter(c, symbols(cyclic url(a.png)))", "generated content: a counter style with an image symbol (3.4)"},
+      {"content:counter(c, symbols(cyclic url(a.png)))", "generated content: a counter style with an image symbol (3.9)"},
       {"content:open-quote", "generated content: quotes: auto (3.9)"}, // the initial quotes
       {"content:open-quote;quotes:none", nullptr},
       {"content:open-quote;quotes:'' ''", nullptr},
@@ -497,8 +497,8 @@ TEST(Generated, ContentIsRefusedByItsStep) {
       {"content:target-text('#a')", "generated content: cross-references (7)"},
       {"content:string(x)", "generated content: named strings (7)"},
       {"content:leader(dotted)", "generated content: leader() (1b)"},
-      {"content:url(a.png)", "generated content: an image (3.4)"},
-      {"content:linear-gradient(red, blue)", "generated content: an image (3.4)"},
+      {"content:url(a.png)", "generated content: an image, with no image callback in the styled tree (-)"},
+      {"content:linear-gradient(red, blue)", "generated content: an image, with no image callback in the styled tree (-)"},
       {"content:'' / 'alt text'", nullptr},
   };
   for (const Case & k : cases) {
@@ -527,8 +527,8 @@ TEST(Generated, ContentOnAnElement) {
       {"content:normal", nullptr},
       {"content:none", nullptr},
       {"content:'x' counter(c)", nullptr},
-      {"content:url(a.png)", "replaced element (content: an image)"},
-      {"content:linear-gradient(red, blue)", "replaced element (content: an image)"},
+      {"content:url(a.png)", "content: an image, with no image callback in the styled tree"},
+      {"content:linear-gradient(red, blue)", "content: an image, with no image callback in the styled tree"},
   };
   for (const Case & k : cases) {
     Page p("<div id=a></div>", std::string("#a{height:3px;") + k.decl + "}");
@@ -801,7 +801,7 @@ TEST(Counters, ARefusedItemIsAbsentFromTheText) {
   EXPECT_EQ(TX(p, "#a", GLAY_PSEUDO_BEFORE), "[]");
   EXPECT_EQ(TX(p, "#b", GLAY_PSEUDO_BEFORE), "()");
   ASSERT_EQ(cx.refused.features.size(), 2u);
-  EXPECT_EQ(cx.refused.features[0], "generated content: a counter style with an image symbol (3.4)");
+  EXPECT_EQ(cx.refused.features[0], "generated content: a counter style with an image symbol (3.9)");
   EXPECT_EQ(cx.refused.features[1], "generated content: quotes: auto (3.9)");
 }
 
@@ -822,7 +822,7 @@ TEST(Lists, MarkerContents) {
       {"#a::marker{content:none}", "<none>"},
       {"#a{list-style-type:upper-roman}", "I. "},
       {"#a{list-style-type:disc}", "\u2022 "},
-      {"#a{list-style-type:symbols(cyclic url(a.png))}", ""}, // refused by name (3.4): an image symbol
+      {"#a{list-style-type:symbols(cyclic url(a.png))}", ""}, // refused by name (3.9): an image symbol
   };
   for (const Case & k : cases) {
     Page p("<div id=a></div>", std::string("#a{display:list-item} ") + k.sheet);
@@ -1005,7 +1005,7 @@ TEST(Refusal, TheStrictFormFailsNamingTheFeature) {
       {"<div id=a></div>", "#a{display:list-item;list-style-type:symbols(cyclic url(a.png))}",
           "generated content: a counter style with an image symbol"},
       {"<div id=a></div>", "#a{display:list-item;list-style-type:none}", nullptr},
-      {"<div id=a></div>", "#a{display:list-item;list-style-type:none;list-style-image:url(a.png)}", "list-style-image: an image"},
+      {"<div id=a></div>", "#a{display:list-item;list-style-type:none;list-style-image:url(a.png)}", "list-style-image: an image, with no image callback in the styled tree"},
       {"<span id=a>X</span><div>Y</div>", "#a{display:run-in}", nullptr},
       {"<div id=a></div>", "#a{float:left}", "float"},
       {"<div id=a></div>", "#a{width:min-content}", nullptr},

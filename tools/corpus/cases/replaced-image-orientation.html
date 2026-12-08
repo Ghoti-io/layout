@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>replaced-image-orientation</title>
+<meta name="spec" content="css-images-3 5.1">
+<meta name="assert" content="A JPEG whose EXIF orientation turns it a quarter has its natural width and height swapped under from-image, the initial value, and not under none.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+img { display: block; } #b { image-orientation: none; }
+</style>
+<img id=a src=/images/jpeg-40x20-turned.jpg><img id=b src=/images/jpeg-40x20-turned.jpg>

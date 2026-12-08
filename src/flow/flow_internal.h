@@ -55,6 +55,8 @@ typedef struct GLAY_FlowProps {
   GMARK_CSS_Property_Id list_style_type, list_style_image, list_style_position, marker_side;
   GMARK_CSS_Property_Id width, height, min_width, min_height, max_width, max_height;
   GMARK_CSS_Property_Id overflow_x, overflow_y;
+  GMARK_CSS_Property_Id aspect_ratio, frame_sizing, image_orientation, image_resolution, object_view_box, appearance;
+  GMARK_CSS_Property_Id font_size;
   GMARK_CSS_Property_Id margin[4];
   GMARK_CSS_Property_Id padding[4];
   GMARK_CSS_Property_Id border_width[4];
@@ -86,8 +88,8 @@ typedef enum GLAY_SizeValueKind {
   GLAY_SV_FIT_CONTENT_FN, ///< `fit-content(L)`: `value` is L.
   GLAY_SV_STRETCH,        ///< `stretch`.
   GLAY_SV_STRETCH_FN,     ///< `stretch(L)`: `value` is L.
-  GLAY_SV_CONTAIN,        ///< `contain`: stretch-fit sizing for a box with no preferred aspect ratio, which is every box until
-                          ///< replaced elements and `aspect-ratio` are built (3.4); contain-fit sizing is theirs.
+  GLAY_SV_CONTAIN,        ///< `contain`: contain-fit sizing for a box with a preferred aspect ratio (glay__replaced_size(),
+                          ///< and a non-replaced box's ratio-dependent axis), stretch-fit sizing for one without (CSS Sizing 4).
   GLAY_SV_REFUSED         ///< A value a later step builds: `feature` and `step` name it. Laid out as the initial value.
 } GLAY_SizeValueKind;
 
@@ -190,10 +192,13 @@ typedef struct GLAY_InlineUsed {
  * long), with the intrinsic size keywords (CSS Sizing 3 and 4, the sizing values): `sizes` are the box's own min-content and
  * max-content sizes, NULL when they have not been measured. When a value needs them and `sizes` is NULL, `*needs` is
  * set and `out` is not written: the caller measures the box and calls again. `needs` may be NULL only with `sizes`.
+ * `block_basis` is what the box's block-axis percentages resolve against: an automatic inline size with a preferred aspect
+ * ratio comes from a definite block size through it (CSS Sizing 4, 5.1). `block_avail` is the block size the containing
+ * block's content box offers, which an inline size of `contain` fits the ratio into (CSS Sizing 4, 7.1).
  */
 GLAY_Result glay__block_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
-    const GMARK_CSS_Flow * cb_flow, GLAY_Unit cb_inline, const GLAY_Intrinsic * sizes, GLAY_InlineUsed * out, bool * needs,
-    bool * clamped, GLAY_Error * error);
+    const GMARK_CSS_Flow * cb_flow, GLAY_Unit cb_inline, const GLAY_Size * block_basis, const GLAY_Size * block_avail,
+    const GLAY_Intrinsic * sizes, GLAY_InlineUsed * out, bool * needs, bool * clamped, GLAY_Error * error);
 
 /** The inline margins of a block-level box whose extent in the containing block's inline axis is already known
     (`extent`, its margin box less its margins): CSS 2 §10.3.3 with that as the width and no padding or border apart. */
@@ -209,8 +214,8 @@ void glay__solve_inline_margins(GLAY_Unit cb_inline, GLAY_Unit extent, GLAY_Marg
  * are as for glay__block_inline_size(). A contribution may be negative (negative margins); the container floors its sum.
  */
 GLAY_Result glay__inline_contribution(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
-    const GMARK_CSS_Flow * cb_flow, const GLAY_Size * basis, const GLAY_Intrinsic * sizes, GLAY_Intrinsic * out, bool * needs,
-    bool * clamped, GLAY_Error * error);
+    const GMARK_CSS_Flow * cb_flow, const GLAY_Size * basis, const GLAY_Size * block_basis, const GLAY_Intrinsic * sizes,
+    GLAY_Intrinsic * out, bool * needs, bool * clamped, GLAY_Error * error);
 
 /** Whether the inline-axis padding of `style` (sides by `flow`) has a percentage: a measure of the box then reads its
     containing block's inline size. */
@@ -269,8 +274,9 @@ void glay__child_space(const GMARK_CSS_Flow * flow, GLAY_Unit cb_inline, const G
  * sides. `sizes` and `needs` are as for glay__block_inline_size().
  */
 GLAY_Result glay__fit_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
-    const GMARK_CSS_Flow * flow, const GLAY_Size * cb_inline, const GLAY_Size * basis, GLAY_Unit available,
-    const GLAY_Intrinsic * sizes, GLAY_Unit * border_box, bool * needs, bool * clamped, GLAY_Error * error);
+    const GMARK_CSS_Flow * flow, const GLAY_Size * cb_inline, const GLAY_Size * basis, const GLAY_Size * block_basis,
+    const GLAY_Size * block_avail, GLAY_Unit available, const GLAY_Intrinsic * sizes, GLAY_Unit * border_box, bool * needs,
+    bool * clamped, GLAY_Error * error);
 
 /** Measure a block-level child of a containing block (design.md §12): the space its parent gives it. `cb_inline` is the
     containing block's inline size, indefinite while the containing block is itself being measured (its children's
@@ -278,7 +284,65 @@ GLAY_Result glay__fit_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_
 void glay__measure_space(const GMARK_CSS_Flow * flow, const GLAY_Size * cb_inline, const GLAY_Size * cb_percent_block,
     const GLAY_Size * cb_available_block, const GLAY_Environment * environment, GLAY_ConstraintSpace * out);
 
+/* ---- replaced elements (replaced.c) ---- */
+
+/** A ratio, `w / h`: a pair of integers, both above 0 (AL-6: never a `double` compared). */
+typedef struct GLAY_Ratio {
+  int32_t w, h;
+} GLAY_Ratio;
+
+/** A ratio from two finite numbers above 0, each held to 1/65536 (fewer bits for a side too large for that) and reduced:
+    false when either is not finite and above 0, a degenerate ratio. */
+bool glay__ratio_from(double w, double h, GLAY_Ratio * out);
+
+/** Copy what a caller's callback filled (its `size` may stop short of the struct's end) into `out`, every field there. */
+void glay__replaced_read(const GLAY_Replaced * given, GLAY_Replaced * out);
+
+/** Where a replaced box is sized (design.md §12): its containing block's flow and sizes. `contribution` 0 lays it out; 1 and
+    2 find its min-content and max-content contributions in the containing block's inline axis (CSS Sizing 3, 5.2), where
+    a cyclic percentage resolves against zero for the min-content one and behaves as its initial value for the other. */
+typedef struct GLAY_ReplacedSpace {
+  GMARK_CSS_Flow cb_flow;
+  GLAY_Size percent_inline, percent_block;     ///< What percentages resolve against (padding and margins: the inline one).
+  GLAY_Size available_inline, available_block; ///< What stretch-fit and contain-fit sizing fill: the containing block's content box.
+  int contribution;
+} GLAY_ReplacedSpace;
+
+/**
+ * The used border-box size of replaced box `box`, in its containing block's logical axes (CSS 2 §10.3.2, §10.3.4, §10.6.2,
+ * the min and max of §10.4 and §10.7 with their constraint table; CSS Sizing 3 and 4's sizing values, `aspect-ratio`, its
+ * min and max transfers and contain-fit sizing; the natural size as `image-orientation`, `image-resolution` and
+ * `frame-sizing` make it). One function for every caller, so that the size a parent gives a replaced box and the size the
+ * box lays itself out at are the same.
+ */
+GLAY_Result glay__replaced_size(const GLAY_FlowProps * props, const GLAY_Box * box, const GLAY_ReplacedSpace * space,
+    GLAY_LogicalSize * border, bool * clamped, GLAY_Error * error);
+
+/** A replaced box's min-content and max-content contributions to its containing block's inline size, its inline margins
+    included (`auto` and a cyclic percentage as zero), with `percent_block` the block-axis percentage basis. */
+GLAY_Result glay__replaced_contribution(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Flow * cb_flow,
+    const GLAY_Size * percent_block, GLAY_Intrinsic * out, bool * clamped, GLAY_Error * error);
+
+/** A value of `style` (a replaced element's) that a later step builds: `*feature` and `*step` name it, NULL when none. */
+void glay__replaced_refused(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, const char ** feature,
+    const char ** step);
+
+/** Whether `style`'s `appearance` makes a devolvable widget an ordinary element (CSS UI 4, 7.1: `none`). */
+bool glay__appearance_devolves(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
+
+/** The layout and measure of a replaced box, which the block mode hands it (its mode is a block mode whose box is replaced). */
+GLAY_Result glay__replaced_step(const GLAY_BlockModeData * data, GLAY_ModeStep * step, GLAY_Error * error);
+
+/** The preferred aspect ratio `aspect-ratio` gives a non-replaced box (CSS Sizing 4, 5.1): false for none (`auto`, or a
+    degenerate ratio). `*border_box` says the ratio is of the border box (a `<ratio>` alone under `box-sizing: border-box`). */
+bool glay__aspect_ratio(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, GLAY_Ratio * ratio,
+    bool * border_box);
+
 /* ---- generated content (counters.c) ---- */
+
+/** The `<image>` that makes an element or pseudo-element replaced (CSS Generated Content 3, 2: `<content-replacement>`, and
+    a content list of a single image, which is one), or NULL when its content is not one image. */
+const GMARK_CSS_Value * glay__content_replacement(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
 
 /** What a `content` function is (CSS Generated Content 3, 2). */
 typedef enum GLAY_ContentFunction {
@@ -309,8 +373,15 @@ typedef struct GLAY_GenContent {
   bool applies;                                 ///< Its counter properties take effect: it generates a box, and is not a ::marker (CSS Lists 3, 3.1.1).
   bool list_item;                               ///< With `applies`: it is a list item, which increments list-item (CSS Lists 3, 4.5).
   GLAY_Box * box;                               ///< The box its text goes to; NULL for none (its content still moves the quote depth).
+  bool replaced;                                ///< Its content is one image that replaces it (glay__content_replacement()): its
+                                                ///< counter properties apply, and its content makes no text.
   GLAY_GenRefuseFn refuse;
   void * user;
+  /** An image of the content, or a marker image (`marker`): append an anonymous inline replaced element for it to `box`;
+      `*made` false for an invalid image, which makes none. NULL: images are refused by name. */
+  GLAY_Result (*image)(void * user, const GMARK_CSS_Value * image, bool marker, bool * made, GLAY_Error * error);
+  /** A text run of the pseudo-element's style appended to `box`, which a run of the content's text between images goes to. */
+  GLAY_Result (*segment)(void * user, GLAY_Box ** out, GLAY_Error * error);
 } GLAY_GenContent;
 
 GLAY_Result glay__counters_create(const GLAY_Allocator * allocator, GLAY_Counters ** out, GLAY_Error * error);

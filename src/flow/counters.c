@@ -46,7 +46,12 @@
  * omitted style need nothing from the tree; any other name is looked up through the styled tree's `counter_style`, in
  * the tree scope of the declaration that wrote it, and a `symbols()` value is made into a style kept until the next
  * reset. A style that can put an image in the text (an image symbol, prefix, suffix, pad or negative sign, its own or a
- * fallback's) is refused by name: marker images are replaced content (step 3.4).
+ * fallback's) is refused by name: markup's generator writes a representation as text, with no place for an image in it
+ * (step 3.9, which asks markup for one).
+ *
+ * **Images** in a content list, and a marker image, are anonymous inline replaced elements among the pseudo-element's
+ * boxes (CSS Generated Content 3, 2; CSS Lists 3, 3.2): the context makes them (GLAY_GenContent's `image`), and the text
+ * around them goes into text runs of the pseudo-element's style it makes (`segment`), each one a target here.
  */
 
 #include <ghoti.io/layout/macros.h>
@@ -544,8 +549,8 @@ static bool has_image(const GMARK_CSS_Counter_Style * s) {
    9.1): `*out` NULL for `decimal` (an omitted style, the name `decimal`, which cannot be redefined, and a name that
    denotes none); the anonymous style of a `symbols()` value, kept until the next reset; or what the styled tree's
    `counter_style` answers for any other name, in the tree scope of the declaration that wrote it. A style that can put
-   an image in the text is refused by name (marker images and image symbols are replaced content, 3.4): `*out` is then
-   not set and `*refused` is. */
+   an image in the text is refused by name (markup's generator writes a representation as text, with no place for an
+   image in it, 3.9): `*out` is then not set and `*refused` is. */
 static GLAY_Result counter_style(GLAY_Counters * c, const GLAY_GenContent * g, const GMARK_CSS_Value * v,
     const GMARK_CSS_Computed_Style * holder, GMARK_CSS_Property_Id property, const char * field,
     const GMARK_CSS_Counter_Style ** out, bool * refused, GLAY_Error * error) {
@@ -591,7 +596,7 @@ static GLAY_Result counter_style(GLAY_Counters * c, const GLAY_GenContent * g, c
   }
   if (style && has_image(style)) {
     *refused = true;
-    return g->refuse(g->user, g->node, g->pseudo, "generated content: a counter style with an image symbol", "3.4", error);
+    return g->refuse(g->user, g->node, g->pseudo, "generated content: a counter style with an image symbol", "3.9", error);
   }
   *out = style;
   return GLAY_OK;
@@ -768,10 +773,65 @@ bool glay__marker_generates(const GLAY_FlowProps * props, const GMARK_CSS_Comput
          !glay__is_keyword(gmark_css_computed_root(originating, props->list_style_type), "none");
 }
 
+/* Close the text since `*start` as a text run of its own (a target), when there is any: content with images in it. */
+static GLAY_Result flush_segment(GLAY_Counters * c, const GLAY_GenContent * g, size_t * start, GLAY_Error * error) {
+  GLAY_Box * box = NULL;
+  GLAY_Result r;
+  if (c->piece_count == *start) {
+    return GLAY_OK;
+  }
+  if ((r = g->segment(g->user, &box, error)) != GLAY_OK) {
+    return r;
+  }
+  GROW(c, targets, target_count, target_cap);
+  c->targets[c->target_count].box = box;
+  c->targets[c->target_count].piece = *start;
+  c->targets[c->target_count].pieces = c->piece_count - *start;
+  c->target_count++;
+  *start = c->piece_count;
+  return GLAY_OK;
+}
+
+/* An image in the content (`marker`: a marker image): an anonymous inline replaced element after the text so far, which
+   is closed first. `*made` false when the context made none (an invalid image, CSS Images 3, 2.2: skipped, and a marker
+   then has its string). Without the context's `image`, refused by name: only the caller can say what it measures. */
+static GLAY_Result content_image(GLAY_Counters * c, const GLAY_GenContent * g, const GMARK_CSS_Value * v, bool marker,
+    size_t * start, bool * made, GLAY_Error * error) {
+  GLAY_Result r;
+  *made = false;
+  if (!g->image) {
+    return g->refuse(g->user, g->node, g->pseudo,
+        marker ? "list-style-image: an image, with no image callback in the styled tree"
+               : "generated content: an image, with no image callback in the styled tree",
+        "-", error);
+  }
+  if (!g->box) {
+    return GLAY_OK; /* no box to put it in: its text cannot be set, which is refused where the box is */
+  }
+  if ((r = flush_segment(c, g, start, error)) != GLAY_OK) {
+    return r;
+  }
+  return g->image(g->user, v, marker, made, error);
+}
+
+const GMARK_CSS_Value * glay__content_replacement(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style) {
+  const GMARK_CSS_Value * v = gmark_css_computed_root(style, props->content);
+  const GMARK_CSS_Value * list = v && v->kind == GMARK_CSS_VAL_LIST && v->child_count ? &v->children[0] : NULL;
+  const GMARK_CSS_Value * first = list;
+  if (list && list->kind == GMARK_CSS_VAL_LIST) {
+    first = list->child_count == 1 ? &list->children[0] : NULL;
+  }
+  if (first && (first->kind == GMARK_CSS_VAL_URL || glay__content_function(first) == GLAY_CONTENT_FN_IMAGE)) {
+    return first;
+  }
+  return NULL;
+}
+
 GLAY_Result glay__counters_pseudo(GLAY_Counters * c, const GLAY_FlowProps * props, const GLAY_GenContent * g, bool * nonempty,
     GLAY_Error * error) {
   const GMARK_CSS_Value * content = gmark_css_computed_root(g->style, props->content);
-  size_t first = c->piece_count;
+  size_t first = c->piece_count, start = c->piece_count;
+  bool images = false, made = false;
   GLAY_Result r;
   *nonempty = false;
   if (!content) {
@@ -785,6 +845,9 @@ GLAY_Result glay__counters_pseudo(GLAY_Counters * c, const GLAY_FlowProps * prop
   else {
     c->seq++;
   }
+  if (g->replaced) {
+    return GLAY_OK;
+  }
   if (glay__is_keyword(content, "normal")) {
     /* A marker's (Lists 3, 3.2): its image, else its string. */
     const GMARK_CSS_Value * image = gmark_css_computed_root(g->originating, props->list_style_image);
@@ -792,12 +855,19 @@ GLAY_Result glay__counters_pseudo(GLAY_Counters * c, const GLAY_FlowProps * prop
       return fail(error, GLAY_ERR_INTERNAL, "markup has no computed list-style-image", "list-style-image");
     }
     if (!glay__is_keyword(image, "none")) {
-      /* An image, which is replaced content. Refused, the property reads as its initial value, none. */
-      if ((r = g->refuse(g->user, g->node, g->pseudo, "list-style-image: an image", "3.4", error)) != GLAY_OK) {
+      /* A marker image: an anonymous inline replaced element followed by a single space, in place of the marker string;
+         an invalid one leaves the marker its string (CSS Lists 3, 3.2 and 3.3). */
+      if ((r = content_image(c, g, glay__value_single(image), true, &start, &made, error)) != GLAY_OK) {
+        return r;
+      }
+      images = images || made;
+    }
+    if (made) {
+      if ((r = text_piece(c, " ", 1, error)) != GLAY_OK) {
         return r;
       }
     }
-    if ((r = marker_string(c, props, g, error)) != GLAY_OK) {
+    else if ((r = marker_string(c, props, g, error)) != GLAY_OK) {
       return r;
     }
   }
@@ -859,14 +929,16 @@ GLAY_Result glay__counters_pseudo(GLAY_Counters * c, const GLAY_FlowProps * prop
           r = g->refuse(g->user, g->node, g->pseudo, "generated content: leader()", "1b", error);
           break;
         case GLAY_CONTENT_FN_IMAGE:
-          r = g->refuse(g->user, g->node, g->pseudo, "generated content: an image", "3.4", error);
+          r = content_image(c, g, v, false, &start, &made, error);
+          images = images || made;
           break;
         default:
           return fail(error, GLAY_ERR_INTERNAL, "markup gave a content function layout does not know", "content");
         }
       }
       else if (v->kind == GMARK_CSS_VAL_URL) {
-        r = g->refuse(g->user, g->node, g->pseudo, "generated content: an image", "3.4", error);
+        r = content_image(c, g, v, false, &start, &made, error);
+        images = images || made;
       }
       else {
         return fail(error, GLAY_ERR_INTERNAL, "markup gave a content item of a kind that is not one", "content");
@@ -876,6 +948,7 @@ GLAY_Result glay__counters_pseudo(GLAY_Counters * c, const GLAY_FlowProps * prop
       }
     }
   }
+  *nonempty = images;
   for (size_t i = first; i < c->piece_count && !*nonempty; i++) {
     /* A counter's or a glyph's representation is taken to be text: decimal's is never empty, and another style's is
        empty only when its symbols are (an empty representation is still a representation). */
@@ -884,6 +957,10 @@ GLAY_Result glay__counters_pseudo(GLAY_Counters * c, const GLAY_FlowProps * prop
   if (!g->box) {
     c->piece_count = first; /* its snapshots stay; nothing reads them */
     return GLAY_OK;
+  }
+  if (images || start != first) {
+    /* Text after the last image is a run of its own; the pseudo-element's box has none. */
+    return flush_segment(c, g, &start, error);
   }
   GROW(c, targets, target_count, target_cap);
   c->targets[c->target_count].box = g->box;

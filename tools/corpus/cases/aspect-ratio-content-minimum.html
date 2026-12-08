@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>aspect-ratio-content-minimum</title>
+<meta name="spec" content="css-sizing-4 5.3">
+<meta name="assert" content="A block with a ratio is never shorter than its content, which its max caps, unless its min-height is not auto.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+div { width: 20px; aspect-ratio: 2; } #b { max-height: 25px; } #c { min-height: 0; } #d { height: auto; }
+</style>
+<div id=a>XX XX</div><div id=b>XX XX</div><div id=c>XX XX</div><div id=d></div>

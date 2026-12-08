@@ -44,7 +44,12 @@
  * - **Counter styles** are gmark_cssom_document_counter_style()'s: the document's `@counter-style` rules over the
  *   predefined styles, each name looked up in the tree scope of the declaration that wrote it.
  * - **Replaced content** is the caller's (`replaced` in the options), because only the caller has decoded the
- *   image or made the widget. Without it, the table has no `replaced` callback.
+ *   image or made the widget. Without it, the table has no `replaced` callback. So is what a CSS `<image>` measures
+ *   (`image`): without it, the table has no `image` callback.
+ * - **The HTML rendering rules** (`html_rendering`) are markup's where markup reports them: the alignment of
+ *   gmark_css_html_alignment() and a `marquee`'s `direction`. Whether an `img` represents text depends on whether its
+ *   image is available, which only the caller knows: the options' `html_rendering`, when set, is called after the
+ *   adapter has filled its part, and may set `represents_text` and its text.
  *
  * When markup fails a call, the layout error says which kind of failure it was, and
  * ::glay_markup_tree_last_status() keeps markup's own status.
@@ -75,6 +80,14 @@ typedef struct GLAY_MarkupTree GLAY_MarkupTree;
 typedef GLAY_Result (*GLAY_MarkupReplacedFn)(void * user, const GMARK_Tree_Node * element, bool * is_replaced,
     GLAY_Replaced * out, GLAY_Error * error);
 
+/** @brief The caller's measurement of a CSS `<image>`: the same contract as ::GLAY_StyledTree's `image`. */
+typedef GLAY_Result (*GLAY_MarkupImageFn)(void * user, const GMARK_Tree_Node * element, GLAY_Pseudo pseudo,
+    const GMARK_CSS_Value * image, bool * valid, GLAY_Replaced * out, GLAY_Error * error);
+
+/** @brief The caller's part of an element's HTML rendering rules: `out` holds what markup reported, which it may add to. */
+typedef GLAY_Result (*GLAY_MarkupHtmlRenderingFn)(void * user, const GMARK_Tree_Node * element, GLAY_HtmlRendering * out,
+    GLAY_Error * error);
+
 /** @brief What an adapter is made with. Start from glay_markup_tree_options_default(). */
 typedef struct GLAY_MarkupTreeOptions {
   size_t size;                         ///< `sizeof` this struct as the caller's header has it. Required, and first so that the struct can grow.
@@ -84,6 +97,10 @@ typedef struct GLAY_MarkupTreeOptions {
   GLAY_MarkupReplacedFn replaced;      ///< Measures replaced content. NULL: no element is replaced, and the table has no `replaced`.
   void * replaced_user;                ///< Passed to `replaced`.
   const GLAY_Allocator * allocator;    ///< NULL: the default.
+  GLAY_MarkupImageFn image;            ///< Measures a CSS `<image>`. NULL, or a size that stops short of it: the table has no `image`.
+  void * image_user;                   ///< Passed to `image`.
+  GLAY_MarkupHtmlRenderingFn html_rendering; ///< The caller's part of the HTML rendering rules (an `img` as text). NULL: none.
+  void * html_rendering_user;          ///< Passed to `html_rendering`.
 } GLAY_MarkupTreeOptions;
 
 /** @brief The defaults: `size` set, everything else NULL. */

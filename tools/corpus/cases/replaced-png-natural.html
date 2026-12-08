@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>replaced-png-natural</title>
+<meta name="spec" content="css2 10.3.2; css2 10.6.2">
+<meta name="assert" content="A PNG&#39;s natural size is its pixel size: 40x20 as a block and as an inline image, whose bottom margin edge is on the baseline (css2 10.8.1).">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#b { display: block; }
+</style>
+<div id=w>X<img id=a src=/images/png-40x20.png>X</div><img id=b src=/images/png-40x20.png>

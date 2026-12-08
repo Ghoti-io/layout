@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>marker-image-outside</title>
+<meta name="spec" content="css-lists-3 3.1; css-lists-3 3.5">
+<meta name="assert" content="An outside marker image sits on the first line&#39;s baseline beside the content, and a tall one makes the line taller.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.li { display: list-item; margin-left: 50px; } #a { list-style-image: url(/images/png-10x10.png); } #b { list-style-image: url(/images/png-30x30.png); }
+</style>
+<div class=li id=a><span id=sa>X</span></div><div class=li id=b><span id=sb>X</span></div>

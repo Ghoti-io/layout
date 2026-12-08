@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>content-image-element</title>
+<meta name="spec" content="css-content-3 2">
+<meta name="assert" content="content: a single image on an element replaces its contents: the element is a replaced element of the image&#39;s size.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { content: url(/images/png-40x20.png); } #b { display: inline-block; content: url(/images/svg-40x20.svg); width: 80px; }
+</style>
+<div id=a>XXXX</div><div><span id=b>XX</span></div>

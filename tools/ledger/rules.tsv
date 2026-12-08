@@ -249,8 +249,8 @@ property	window-drag	none	-	-	the window is the caller's
 property	unicode-bidi	inline	3	-
 property	text-combine-upright	inline	3	-
 property	image-rendering	paint	-	5
-property	object-fit	layout	3	5
-property	object-position	layout	3	5
+property	object-fit	paint	-	5	it places the image inside the content box layout sized; it never changes that box
+property	object-position	paint	-	5	it places the image inside the content box layout sized; it never changes that box
 property	image-orientation	layout	3	5	it swaps the natural width and height of a quarter-turned image
 property	image-resolution	layout	3	5	it scales the natural size
 property	object-view-box	layout	3	5	it changes the natural size

@@ -414,8 +414,8 @@ TEST(Marker, Refusals) {
       {"#a::before{content:open-quote;quotes:auto}", "generated content: quotes: auto (3.9)"},
       {"#a::before{content:leader('.')}", "generated content: leader() (1b)"},
       {"#a{display:list-item;list-style-type:symbols(cyclic url(x.png))}",
-          "generated content: a counter style with an image symbol (3.4)"},
-      {"#a{display:list-item;list-style-image:url(x.png)}", "list-style-image: an image (3.4)"},
+          "generated content: a counter style with an image symbol (3.9)"},
+      {"#a{display:list-item;list-style-image:url(x.png)}", "list-style-image: an image, with no image callback in the styled tree (-)"},
       {"#a::before{display:run-in;content:'R'}", "display: run-in on ::before (3.9)"},
   };
   for (const Case & k : cases) {
@@ -507,8 +507,8 @@ TEST(CounterStyle, SymbolsStringsAndGlyphs) {
   EXPECT_EQ(MT(l, p.el("#e"), GLAY_PSEUDO_BEFORE), "•|▪");
 }
 
-// A style that can put an image in the text is refused by name (marker images are replaced content, 3.4): an image
-// among its symbols, in its prefix, or on its fallback chain. The box stays, without the refused item's text.
+// A style that can put an image in the text is refused by name (step 3.9: markup's counter generator gives text, with no
+// place for an image): an image among its symbols, in its prefix, or on its fallback chain. The box stays, without the refused item's text.
 TEST(CounterStyle, AnImageSymbolIsRefusedByName) {
   const char * rules = "@counter-style img{system:cyclic;symbols:url(a.png)}"
                        " @counter-style pre{system:cyclic;symbols:A;prefix:url(a.png)}"
@@ -529,7 +529,7 @@ TEST(CounterStyle, AnImageSymbolIsRefusedByName) {
     Context cx(p, false);
     Laid l = lay(cx);
     ASSERT_EQ(cx.refused.features.size(), 1u) << k.sheet;
-    EXPECT_EQ(cx.refused.features[0], "generated content: a counter style with an image symbol (3.4)") << k.sheet;
+    EXPECT_EQ(cx.refused.features[0], "generated content: a counter style with an image symbol (3.9)") << k.sheet;
     EXPECT_EQ(MT(l, p.el("#a"), k.pseudo), k.text) << k.sheet;
   }
   // The same fixed style without the image fallback, in range and out of it: no refusal.

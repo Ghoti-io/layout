@@ -36,7 +36,8 @@ a case with one stays in the denominator and out of the numerator: the numerator
 browser-identical ones, and a refused or unanswered case counts against it like a wrong one.
 
 The check refuses, each with its own message: a case without its `spec` and `assert` metadata or not using the
-pinned Ahem; a recording whose header does not match PINS or was made by another version of the driver; a case one engine has not recorded, or recorded from
+pinned Ahem; a recording whose header does not match PINS or was made by another version of the driver or of the images
+(images.py); a case one engine has not recorded, or recorded from
 another version of the case's file; the two engines measuring different elements or a different viewport; a value
 that is not an integer, or a residual above the driver's bound; a ruling that names no disagreement, an unknown
 case, element or field, or gives no reason. Then the self-test plants each of those defects, and each scoring
@@ -146,8 +147,9 @@ def _boxes(where, rows):
     return out
 
 
-def read_recording(path, engine, pins, driver):
-    """name -> {sha256, icb, boxes} for one engine, after checking its header against the pins and the driver."""
+def read_recording(path, engine, pins, driver, images):
+    """name -> {sha256, icb, boxes} for one engine, after checking its header against the pins, the driver and the
+    images' script."""
     unit, bound = ENGINES[engine]
     with open(path, encoding="utf-8") as handle:
         lines = [line.rstrip("\n") for line in handle if line.strip()]
@@ -155,10 +157,10 @@ def read_recording(path, engine, pins, driver):
         raise CorpusError("%s: no header line" % path)
     header = json.loads(lines[0][1:])
     want = {"engine": engine, "browser": pins[engine], "unit": unit, "image": pins["image"],
-            "image_id": pins["image_id"], "fonts": pins["font"], "driver": driver}
+            "image_id": pins["image_id"], "fonts": pins["font"], "driver": driver, "images": images}
     for key, value in want.items():
         if header.get(key) != value:
-            raise CorpusError("%s: the header's %s is %s, where %s is expected (PINS, and the driver's SHA-256)" % (path, key, json.dumps(header.get(key)),
+            raise CorpusError("%s: the header's %s is %s, where %s is expected (PINS, and the driver's and images.py's SHA-256)" % (path, key, json.dumps(header.get(key)),
                                                                            json.dumps(value)))
     if set(header) != set(want):
         raise CorpusError("%s: the header has fields PINS does not name: %s" % (path, sorted(set(header) - set(want))))
@@ -338,8 +340,9 @@ def load(root=HERE):
     cases = read_cases(os.path.join(root, "cases"))
     recorded = os.path.join(root, "recorded")
     driver = sha256(os.path.join(root, "geometry_driver.mjs"))
-    chromium = read_recording(os.path.join(recorded, "chromium.jsonl"), "chromium", pins, driver)
-    firefox = read_recording(os.path.join(recorded, "firefox.jsonl"), "firefox", pins, driver)
+    images = sha256(os.path.join(root, "images.py"))
+    chromium = read_recording(os.path.join(recorded, "chromium.jsonl"), "chromium", pins, driver, images)
+    firefox = read_recording(os.path.join(recorded, "firefox.jsonl"), "firefox", pins, driver, images)
     rulings = read_rulings(os.path.join(root, "rulings.tsv"))
     return Corpus(cases, chromium, firefox, rulings)
 
@@ -374,6 +377,12 @@ def _write_fixture(root, plant=None):
     if plant == "driver-edited":
         with open(os.path.join(root, "geometry_driver.mjs"), "a") as handle:
             handle.write("// edited after recording\n")
+    with open(os.path.join(root, "images.py"), "w") as handle:
+        handle.write("# the images\n")
+    images = hashlib.sha256(b"# the images\n").hexdigest()
+    if plant == "images-edited":
+        with open(os.path.join(root, "images.py"), "a") as handle:
+            handle.write("# edited after recording\n")
     texts = {"one": CASE % "first", "two": CASE % "second"}
     if plant == "no-spec":
         texts["two"] = texts["two"].replace('<meta name="spec" content="css2 §10.3.3">\n', "")
@@ -400,7 +409,8 @@ def _write_fixture(root, plant=None):
     }
     for engine, (unit, _) in ENGINES.items():
         header = {"engine": engine, "browser": "1.0" if engine == "chromium" else "2.0", "unit": unit,
-                  "image": "ref@sha256:00", "image_id": "sha256:11", "fonts": {"Ahem.ttf": "aa"}, "driver": driver}
+                  "image": "ref@sha256:00", "image_id": "sha256:11", "fonts": {"Ahem.ttf": "aa"}, "driver": driver,
+                  "images": images}
         icb = [1280 * unit, 800 * unit]
         rows = []
         for name in ("one", "two"):
@@ -455,6 +465,7 @@ REFUSED = {
     "no-ahem": "does not link /fonts/ahem.css",
     "edited": "recorded another version",
     "driver-edited": "the header's driver",
+    "images-edited": "the header's images",
     "unrecorded": "firefox has not recorded it",
     "fraction": "is not an integer",
     "residual": "above the driver's bound",

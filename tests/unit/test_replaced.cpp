@@ -1,0 +1,695 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+// Replaced elements and aspect-ratio (design.md §12, step 3.4): CSS 2 §10.3.2, §10.6.2 and §10.4's constraint table, the
+// default object size, CSS Sizing 4's aspect-ratio, contain-fit sizing and the ratio transfers, image-orientation,
+// image-resolution, frame-sizing and appearance, images in generated content and markers, and the HTML Standard's
+// rendering rules (align, center, marquee, an image that represents text). Text is set in Ahem (ascent 0.8em, descent
+// 0.2em, every glyph a 1em square), so every expected length is worked by hand from the section it names.
+//
+// The caller's measurements are written into the page: an element with a `data-m` attribute is replaced, and an image's
+// URL is the same description. Words, space-separated in an attribute and `_`-separated in a URL: `wN` and `hN` the
+// natural width and height in px, `rA:B` the natural ratio, `swap` an orientation that turns it a quarter, `raster`,
+// `resN` its own resolution in dppx, `baseN` a baseline, `devolve` a widget `appearance: none` devolves, `frameWxH` an
+// embedded document's internal size, and `bad` an image that failed to load.
+
+#include "test_helpers.h"
+
+#include <algorithm>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <map>
+#include <string>
+#include <tuple>
+#include <vector>
+
+namespace {
+
+// Parse a description into `out`; false for `bad`.
+bool describe(const std::string & text, GLAY_Replaced * out) {
+  bool c = false;
+  std::string s = text;
+  std::replace(s.begin(), s.end(), '_', ' ');
+  size_t slash = s.rfind('/');
+  if (slash != std::string::npos) {
+    s = s.substr(slash + 1);
+  }
+  std::memset(out, 0, sizeof *out);
+  out->size = sizeof *out;
+  out->version = 1;
+  size_t i = 0;
+  while (i < s.size()) {
+    size_t j = s.find(' ', i);
+    std::string w = s.substr(i, j == std::string::npos ? std::string::npos : j - i);
+    i = j == std::string::npos ? s.size() : j + 1;
+    double a = 0, b = 0;
+    if (w == "bad") {
+      return false;
+    } else if (w == "swap") {
+      out->orientation_swaps = true;
+    } else if (w == "raster") {
+      out->raster = true;
+    } else if (w == "devolve") {
+      out->devolvable = true;
+    } else if (std::sscanf(w.c_str(), "frame%lfx%lf", &a, &b) == 2) {
+      out->has_frame_size = true;
+      out->frame_width = glay_unit_from_raw(static_cast<int64_t>(a * 64), &c);
+      out->frame_height = glay_unit_from_raw(static_cast<int64_t>(b * 64), &c);
+    } else if (std::sscanf(w.c_str(), "res%lf", &a) == 1) {
+      out->has_resolution = true;
+      out->resolution = a;
+    } else if (std::sscanf(w.c_str(), "base%lf", &a) == 1) {
+      out->has_baseline = true;
+      out->baseline = glay_unit_from_raw(static_cast<int64_t>(a * 64), &c);
+    } else if (std::sscanf(w.c_str(), "r%lf:%lf", &a, &b) == 2) {
+      out->has_natural_ratio = true;
+      out->ratio_width = a;
+      out->ratio_height = b;
+    } else if (std::sscanf(w.c_str(), "w%lf", &a) == 1) {
+      out->has_natural_width = true;
+      out->natural_width = glay_unit_from_raw(static_cast<int64_t>(a * 64), &c);
+    } else if (std::sscanf(w.c_str(), "h%lf", &a) == 1) {
+      out->has_natural_height = true;
+      out->natural_height = glay_unit_from_raw(static_cast<int64_t>(a * 64), &c);
+    }
+  }
+  return true;
+}
+
+struct Caller {
+  int images = 0;              // how many times the image callback was asked
+  std::string alt;             // an img with this `alt` represents its text
+};
+
+GLAY_Result on_replaced(void *, const GMARK_Tree_Node * element, bool * is_replaced, GLAY_Replaced * out, GLAY_Error *) {
+  GMARK_Tree_Attribute at;
+  *is_replaced = false;
+  if (!gmark_tree_element_get_attribute(element, nullptr, "data-m", &at)) {
+    return GLAY_OK;
+  }
+  GLAY_Replaced r;
+  describe(std::string(at.value, at.value_length), &r);
+  size_t size = out->size;
+  std::memcpy(out, &r, std::min(size, sizeof r));
+  out->size = size;
+  *is_replaced = true;
+  return GLAY_OK;
+}
+
+GLAY_Result on_image(void * user, const GMARK_Tree_Node *, GLAY_Pseudo, const GMARK_CSS_Value * image, bool * valid,
+    GLAY_Replaced * out, GLAY_Error *) {
+  static_cast<Caller *>(user)->images++;
+  GLAY_Replaced r;
+  std::string text = image->kind == GMARK_CSS_VAL_URL && image->text.data ? std::string(image->text.data, image->text.length) : "";
+  *valid = describe(text, &r);
+  size_t size = out->size;
+  std::memcpy(out, &r, std::min(size, sizeof r));
+  out->size = size;
+  return GLAY_OK;
+}
+
+GLAY_Result on_html(void * user, const GMARK_Tree_Node * element, GLAY_HtmlRendering * out, GLAY_Error *) {
+  const Caller * k = static_cast<const Caller *>(user);
+  GMARK_Tree_Attribute at;
+  if (!k->alt.empty() && gmark_tree_element_get_attribute(element, nullptr, "alt", &at) &&
+      std::string(at.value, at.value_length) == k->alt) {
+    out->represents_text = true;
+    out->text = k->alt.data();
+    out->text_length = k->alt.size();
+  }
+  return GLAY_OK;
+}
+
+// A page whose styled tree measures replaced content and images from the descriptions above.
+struct RPage {
+  Page p;
+  Caller caller;
+  GLAY_MarkupTree * adapter = nullptr;
+  explicit RPage(const std::string & body, const std::string & sheet = "", const std::string & alt = "") : p(body, sheet) {
+    caller.alt = alt;
+    GLAY_MarkupTreeOptions o = glay_markup_tree_options_default();
+    o.document = p.doc;
+    o.tree = p.markup;
+    o.replaced = on_replaced;
+    o.image = on_image;
+    o.image_user = &caller;
+    o.html_rendering = on_html;
+    o.html_rendering_user = &caller;
+    EXPECT_EQ(glay_markup_tree_create(&o, &adapter, nullptr), GLAY_OK);
+    p.tree = glay_markup_tree_interface(adapter);
+  }
+  ~RPage() {
+    glay_markup_tree_destroy(adapter);
+  }
+  GMARK_Tree_Node * el(const char * s) const {
+    return p.el(s);
+  }
+};
+
+// Every fragment that has a box, by its node and pseudo-element, in tree order; and each one's baselines.
+struct Laid {
+  std::map<std::pair<const void *, int>, std::vector<Rect>> rects;
+  std::map<std::pair<const void *, int>, GLAY_Baselines> baselines;
+  GLAY_LayoutResult * result = nullptr;
+  Laid() = default;
+  Laid(const Laid &) = delete;
+  Laid & operator=(const Laid &) = delete;
+  Laid(Laid && o) noexcept : rects(std::move(o.rects)), baselines(std::move(o.baselines)), result(o.result) {
+    o.result = nullptr;
+  }
+  ~Laid() {
+    glay_layout_result_unref(result);
+  }
+  // The `i`th fragment of the node's (or its pseudo-element's) boxes, in tree order; {0, 0, 0, 0} when there is none.
+  Rect at(const void * n, int pseudo = GLAY_PSEUDO_NONE, size_t i = 0) const {
+    auto it = rects.find({n, pseudo});
+    if (it == rects.end() || it->second.size() <= i) {
+      return Rect{0, 0, 0, 0};
+    }
+    return it->second[i];
+  }
+  size_t count(const void * n, int pseudo = GLAY_PSEUDO_NONE) const {
+    auto it = rects.find({n, pseudo});
+    return it == rects.end() ? 0 : it->second.size();
+  }
+  int32_t baseline(const void * n) const {
+    auto it = baselines.find({n, GLAY_PSEUDO_NONE});
+    if (it == baselines.end() || !it->second.has_first) {
+      return -1;
+    }
+    return glay_unit_to_raw(it->second.first);
+  }
+};
+
+void collect(const GLAY_Fragment * f, int32_t ox, int32_t oy, Laid & out) {
+  const GMARK_CSS_Flow * flow = glay_fragment_flow(f);
+  GLAY_LogicalSize own = glay_fragment_size(f);
+  bool horizontal = glay_flow_inline_is_horizontal(flow);
+  GLAY_Unit pw = horizontal ? own.inline_size : own.block_size;
+  GLAY_Unit ph = horizontal ? own.block_size : own.inline_size;
+  for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+    const GLAY_Fragment * k = glay_fragment_child(f, i);
+    GLAY_LogicalRect lr{};
+    lr.offset = glay_fragment_child_offset(f, i);
+    lr.size = glay_fragment_size_in(k, flow);
+    GLAY_PhysicalRect pr{};
+    bool c = false;
+    EXPECT_EQ(glay_logical_to_physical(flow, pw, ph, &lr, &pr, &c), GLAY_OK);
+    Rect r{ox + glay_unit_to_raw(pr.x), oy + glay_unit_to_raw(pr.y), glay_unit_to_raw(pr.width), glay_unit_to_raw(pr.height)};
+    const GLAY_Box * b = glay_fragment_box(k);
+    if (b && glay_box_node(b) && !glay_box_anonymous(b)) {
+      std::pair<const void *, int> key{glay_box_node(b), glay_box_pseudo(b)};
+      out.rects[key].push_back(r);
+      if (out.baselines.find(key) == out.baselines.end()) {
+        out.baselines[key] = glay_fragment_baselines(k);
+      }
+    }
+    collect(k, r.x, r.y, out);
+  }
+}
+
+Laid lay(Context & cx, const GLAY_Environment & env = viewport()) {
+  Laid out;
+  GLAY_Error e{};
+  GLAY_Result r = glay_context_layout(cx.c, &env, &out.result, &e);
+  EXPECT_EQ(r, GLAY_OK) << (e.message ? e.message : "") << " " << (e.field ? e.field : "");
+  if (r == GLAY_OK) {
+    collect(glay_layout_result_fragment(out.result), 0, 0, out);
+  }
+  return out;
+}
+
+const std::string kBase = "body{font:20px/1 Ahem} .b{display:block}";
+
+struct Case {
+  const char * attrs; // the img's attributes
+  const char * style; // its declarations
+  Rect want;          // its border box
+};
+
+// Each case is an img (display: block, at the body's top-left) with the attributes and style given.
+void run_cases(const Case * cases, size_t n, const std::string & wrap_open = "", const std::string & wrap_close = "",
+    const std::string & extra = "") {
+  for (size_t i = 0; i < n; i++) {
+    const Case & k = cases[i];
+    RPage p(wrap_open + "<img id=i " + k.attrs + ">" + wrap_close, kBase + " #i{display:block;" + k.style + "} " + extra);
+    Context cx(p.p);
+    Laid l = lay(cx);
+    EXPECT_EQ(l.at(p.el("#i")), k.want) << k.attrs << " {" << k.style << "}";
+  }
+}
+
+} // namespace
+
+// ---- CSS 2 §10.3.2 and §10.6.2, and the default object size ----
+
+// A block-level replaced element in a 1280px-wide body: the used size from the natural size, the ratio and the specified
+// sizes, each case worked from the paragraph named.
+TEST(Replaced, NaturalSizesAndTheRatio) {
+  static const Case cases[] = {
+      // Both auto with a natural size: the natural size (§10.3.2 ¶3, §10.6.2 ¶2).
+      {"data-m='w40 h20 r2:1'", "", R(0, 0, 40, 20)},
+      // A width: the height through the ratio (§10.6.2 ¶3); a height: the width through it (§10.3.2 ¶4).
+      {"data-m='w40 h20 r2:1'", "width:80px", R(0, 0, 80, 40)},
+      {"data-m='w40 h20 r2:1'", "height:10px", R(0, 0, 20, 10)},
+      {"data-m='w40 h20 r2:1'", "width:80px;height:10px", R(0, 0, 80, 10)},
+      // A width alone and no ratio: the height is the default object size's, 150px (CSS Images 3, 5.2).
+      {"data-m='w40'", "", R(0, 0, 40, 150)},
+      {"data-m='h30'", "", R(0, 0, 300, 30)},
+      // Nothing: the default object size, 300x150 (§10.3.2 ¶6, §10.6.2 ¶5).
+      {"data-m=''", "", R(0, 0, 300, 150)},
+      // A ratio alone, and a definite containing block: the stretch-fit width, the height through the ratio (§10.3.2 ¶5).
+      {"data-m='r2:1'", "", R(0, 0, 1280, 640)},
+      {"data-m='r2:1'", "width:100px", R(0, 0, 100, 50)},
+      {"data-m='r2:1'", "height:100px", R(0, 0, 200, 100)},
+      // Padding and border are outside the content box the ratio sizes.
+      {"data-m='w40 h20 r2:1'", "width:80px;padding:5px;border:1px solid", R(0, 0, 92, 52)},
+      // A percentage width of the 1280px body.
+      {"data-m='w40 h20 r2:1'", "width:10%", R(0, 0, 128, 64)},
+      // Natural zero sizes.
+      {"data-m='w0 h0'", "", R(0, 0, 0, 0)},
+  };
+  run_cases(cases, sizeof cases / sizeof cases[0]);
+}
+
+// §10.4's constraint table, for a replaced element with a ratio whose width and height are both auto.
+TEST(Replaced, TheConstraintTable) {
+  static const Case cases[] = {
+      // w > max-width: (max-width, max(min-height, max-width/r)).
+      {"data-m='w40 h20 r2:1'", "max-width:30px", R(0, 0, 30, 15)},
+      // w < min-width: (min-width, min(max-height, min-width/r)).
+      {"data-m='w40 h20 r2:1'", "min-width:60px", R(0, 0, 60, 30)},
+      // h > max-height: (max(min-width, max-height*r), max-height).
+      {"data-m='w40 h20 r2:1'", "max-height:10px", R(0, 0, 20, 10)},
+      // h < min-height: (min(max-width, min-height*r), min-height).
+      {"data-m='w40 h20 r2:1'", "min-height:30px", R(0, 0, 60, 30)},
+      // (w > max-width) and (h < min-height): (max-width, min-height), the ratio given up.
+      {"data-m='w40 h20 r2:1'", "max-width:30px;min-height:30px", R(0, 0, 30, 30)},
+      // (w > max-width) and (h > max-height), (max-width/w <= max-height/h): (max(min-width, max-height*w/h), max-height).
+      {"data-m='w40 h20 r2:1'", "max-width:30px;max-height:5px", R(0, 0, 10, 5)},
+      // (w < min-width) and (h < min-height), (min-width/w <= min-height/h): (min-width, min(max-height, ...)) no:
+      // min-height/h (2) > min-width/w (1.25): (min(max-width, min-height*w/h), min-height).
+      {"data-m='w40 h20 r2:1'", "min-width:50px;min-height:40px", R(0, 0, 80, 40)},
+      // Neither limit violated: the natural size.
+      {"data-m='w40 h20 r2:1'", "min-width:10px;max-width:100px", R(0, 0, 40, 20)},
+  };
+  run_cases(cases, sizeof cases / sizeof cases[0]);
+}
+
+// ---- aspect-ratio (CSS Sizing 4, 5) ----
+
+TEST(AspectRatio, OnAReplacedElement) {
+  static const Case cases[] = {
+      // A <ratio> alone replaces the natural ratio: the width is natural, the height through 1/1.
+      {"data-m='w40 h20 r2:1'", "aspect-ratio:1", R(0, 0, 40, 40)},
+      // auto && <ratio>: the natural ratio, which the image has.
+      {"data-m='w40 h20 r2:1'", "aspect-ratio:auto 1", R(0, 0, 40, 20)},
+      // ...and the <ratio> where it has none.
+      {"data-m='w40'", "aspect-ratio:auto 4/1", R(0, 0, 40, 10)},
+      // A ratio and no natural size: stretch-fit, through the ratio.
+      {"data-m=''", "aspect-ratio:4", R(0, 0, 1280, 320)},
+      // A degenerate ratio behaves as auto.
+      {"data-m='w40 h20 r2:1'", "aspect-ratio:0/1", R(0, 0, 40, 20)},
+      // A <ratio> alone under border-box sizing is the border box's: 40 wide, 40 tall with its 10px of padding.
+      {"data-m='w40 h20 r2:1'", "aspect-ratio:1;box-sizing:border-box;padding:5px;width:40px", R(0, 0, 40, 40)},
+      // ...and auto && <ratio> the content box's: 30x15 inside it.
+      {"data-m='w40 h20 r2:1'", "aspect-ratio:auto 1;box-sizing:border-box;padding:5px;width:40px", R(0, 0, 40, 25)},
+  };
+  run_cases(cases, sizeof cases / sizeof cases[0]);
+}
+
+// A non-replaced box: the ratio-dependent axis takes its size from the other through the ratio.
+TEST(AspectRatio, OnANonReplacedBox) {
+  struct K {
+    const char * style;
+    const char * content;
+    Rect want;
+  } cases[] = {
+      // A block's width is its stretch-fit size; its height follows through the ratio (5.2).
+      {"width:100px;aspect-ratio:2", "", R(0, 0, 100, 50)},
+      {"aspect-ratio:16/9", "", R(0, 0, 1280, 720)},
+      // A definite height and an automatic width: the width through the ratio (5.1), not the stretch-fit size.
+      {"height:30px;aspect-ratio:2", "", R(0, 0, 60, 30)},
+      // Its automatic minimum is its content's size: two 20px lines (5.3)...
+      {"width:20px;aspect-ratio:2", "XX XX", R(0, 0, 20, 40)},
+      // ...capped by its max...
+      {"width:20px;aspect-ratio:2;max-height:25px", "XX XX", R(0, 0, 20, 25)},
+      // ...and not at all when its min is not auto, or it clips its overflow.
+      {"width:20px;aspect-ratio:2;min-height:0", "XX XX", R(0, 0, 20, 10)},
+      // A min-height above the ratio's.
+      {"width:100px;aspect-ratio:2;min-height:80px", "", R(0, 0, 100, 80)},
+      // A <ratio> alone under border-box sizing is the border box's; auto && <ratio> the content box's.
+      {"width:100px;aspect-ratio:2;box-sizing:border-box;padding:10px", "", R(0, 0, 100, 50)},
+      {"width:100px;aspect-ratio:auto 2;box-sizing:border-box;padding:10px", "", R(0, 0, 100, 60)},
+      // A definite height wins over the ratio.
+      {"width:100px;height:10px;aspect-ratio:2", "", R(0, 0, 100, 10)},
+      // A degenerate ratio is auto: an empty block is 0 tall.
+      {"width:100px;aspect-ratio:1/0", "", R(0, 0, 100, 0)},
+  };
+  for (const K & k : cases) {
+    RPage p(std::string("<div id=a>") + k.content + "</div>", kBase + " #a{" + k.style + "}");
+    Context cx(p.p);
+    Laid l = lay(cx);
+    EXPECT_EQ(l.at(p.el("#a")), k.want) << k.style;
+  }
+}
+
+// An inline-block's (shrink-to-fit) width from a definite height through the ratio, and its intrinsic contribution: a
+// shrink-to-fit box around a ratio box of definite height is as wide as the ratio makes it.
+TEST(AspectRatio, TheTransferInContributions) {
+  RPage p("<div><span id=f><div id=a></div></span></div><div><span id=ib></span></div>",
+      kBase + " #f{display:inline-block} #a{height:30px;aspect-ratio:2} #ib{display:inline-block;height:20px;aspect-ratio:3}");
+  Context cx(p.p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#a")).w, px(60));
+  EXPECT_EQ(l.at(p.el("#a")).h, px(30));
+  EXPECT_EQ(l.at(p.el("#f")).w, px(60));
+  EXPECT_EQ(l.at(p.el("#ib")).w, px(60));
+  EXPECT_EQ(l.at(p.el("#ib")).h, px(20));
+}
+
+// An atomic inline that clips its overflow has no content-based minimum: the ratio holds.
+TEST(AspectRatio, AClippingBoxKeepsTheRatio) {
+  RPage p("<div><span id=a>XX XX</span></div><div><span id=b>XX XX</span></div>",
+      kBase + " #a,#b{display:inline-block;width:20px;aspect-ratio:2} #b{overflow:hidden}");
+  Context cx(p.p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#a")).h, px(40));
+  EXPECT_EQ(l.at(p.el("#b")).h, px(10));
+}
+
+// A ratio box's height is definite: its margins do not collapse through it, and a child's percentage resolves.
+TEST(AspectRatio, ItsHeightIsDefinite) {
+  RPage p("<div id=a><div id=c></div></div><div id=b></div>",
+      kBase + " #a{width:100px;aspect-ratio:4;margin:10px 0} #c{height:50%} #b{height:1px;margin-top:10px}");
+  Context cx(p.p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#a")), R(0, 10, 100, 25));
+  EXPECT_EQ(l.at(p.el("#c")).h, px(12.5));
+  EXPECT_EQ(l.at(p.el("#b")).y, px(45));
+}
+
+// ---- contain-fit sizing (CSS Sizing 4, 7.1) ----
+
+TEST(Contain, FitsTheRatioInsideTheContainingBlock) {
+  // A 300x100 containing block: an image of ratio 2 fits at 200x100; a ratio-less one stretches.
+  static const Case cases[] = {
+      {"data-m='w40 h20 r2:1'", "width:contain;height:contain", R(0, 0, 200, 100)},
+      {"data-m='w40 h20 r2:1'", "width:contain", R(0, 0, 200, 100)},
+      {"data-m='w40 h20 r2:1'", "height:contain", R(0, 0, 200, 100)},
+      {"data-m='w40 h20 r2:1'", "width:contain;height:contain;max-height:50px", R(0, 0, 100, 50)},
+      {"data-m='w40'", "width:contain;height:contain", R(0, 0, 300, 100)},
+  };
+  run_cases(cases, sizeof cases / sizeof cases[0], "<div id=cb>", "</div>", "#cb{width:300px;height:100px}");
+}
+
+TEST(Contain, OnANonReplacedBox) {
+  struct K {
+    const char * style;
+    Rect want;
+  } cases[] = {
+      {"width:contain;aspect-ratio:1", R(0, 0, 100, 100)},
+      {"width:contain;aspect-ratio:1;max-height:40px", R(0, 0, 40, 40)},
+      {"width:contain;aspect-ratio:1/2", R(0, 0, 50, 100)},
+      {"height:contain;aspect-ratio:4", R(0, 0, 300, 75)},
+      {"height:contain;aspect-ratio:1", R(0, 0, 300, 100)},
+      // Without a ratio, contain is stretch.
+      {"width:contain;height:contain", R(0, 0, 300, 100)},
+  };
+  for (const K & k : cases) {
+    RPage p("<div id=cb><div id=a></div></div>", kBase + " #cb{width:300px;height:100px} #a{" + k.style + "}");
+    Context cx(p.p);
+    Laid l = lay(cx);
+    EXPECT_EQ(l.at(p.el("#a")), k.want) << k.style;
+  }
+}
+
+// ---- image-orientation, image-resolution, object-view-box, frame-sizing ----
+
+TEST(Replaced, ImageOrientationSwapsAQuarterTurn) {
+  static const Case cases[] = {
+      {"data-m='w40 h20 r2:1 swap'", "", R(0, 0, 20, 40)},
+      {"data-m='w40 h20 r2:1 swap'", "image-orientation:none", R(0, 0, 40, 20)},
+      {"data-m='w40 h20 r2:1 swap'", "width:10px", R(0, 0, 10, 20)},
+      {"data-m='w40 h20 r2:1'", "image-orientation:none", R(0, 0, 40, 20)},
+  };
+  run_cases(cases, sizeof cases / sizeof cases[0]);
+}
+
+TEST(Replaced, ImageResolutionScalesARasterImage) {
+  static const Case cases[] = {
+      {"data-m='w40 h20 r2:1 raster'", "image-resolution:2dppx", R(0, 0, 20, 10)},
+      {"data-m='w40 h20 r2:1 raster'", "image-resolution:192dpi", R(0, 0, 20, 10)},
+      {"data-m='w40 h20 r2:1 raster'", "image-resolution:0.5x", R(0, 0, 80, 40)},
+      // A vector image is not scaled.
+      {"data-m='w40 h20 r2:1'", "image-resolution:2dppx", R(0, 0, 40, 20)},
+      // from-image: the image's own resolution, else the one given, else 1dppx.
+      {"data-m='w40 h20 r2:1 raster res4'", "image-resolution:from-image 2dppx", R(0, 0, 10, 5)},
+      {"data-m='w40 h20 r2:1 raster res4'", "image-resolution:from-image", R(0, 0, 10, 5)},
+      {"data-m='w40 h20 r2:1 raster'", "image-resolution:from-image 2dppx", R(0, 0, 20, 10)},
+      {"data-m='w40 h20 r2:1 raster'", "image-resolution:from-image", R(0, 0, 40, 20)},
+      // The initial value is 1dppx: the image's own resolution is not used without from-image.
+      {"data-m='w40 h20 r2:1 raster res4'", "", R(0, 0, 40, 20)},
+  };
+  run_cases(cases, sizeof cases / sizeof cases[0]);
+}
+
+TEST(Replaced, FrameSizingTakesTheDocumentsSize) {
+  static const Case cases[] = {
+      {"data-m='frame100x50'", "", R(0, 0, 300, 150)},
+      {"data-m='frame100x50'", "frame-sizing:content-height", R(0, 0, 300, 50)},
+      {"data-m='frame100x50'", "frame-sizing:content-width", R(0, 0, 100, 150)},
+      {"data-m='frame100x50'", "frame-sizing:content-block-size", R(0, 0, 300, 50)},
+      {"data-m='frame100x50'", "frame-sizing:content-inline-size", R(0, 0, 100, 150)},
+      {"data-m='frame100x50'", "frame-sizing:content-block-size;writing-mode:vertical-rl", R(0, 0, 100, 150)},
+      // A document that did not opt in has no frame size: frame-sizing is ignored.
+      {"data-m=''", "frame-sizing:content-height", R(0, 0, 300, 150)},
+  };
+  run_cases(cases, sizeof cases / sizeof cases[0]);
+}
+
+TEST(Replaced, WhatIsNotBuiltIsRefusedByName) {
+  struct K {
+    const char * style;
+    const char * feature;
+  } cases[] = {
+      {"image-resolution:2dppx snap", "image-resolution: snap (3.9)"},
+      {"object-view-box:inset(1px)", "object-view-box (3.9)"},
+      {"display:list-item", "display: list-item on a replaced element (its marker) (3.9)"},
+  };
+  for (const K & k : cases) {
+    RPage p("<img id=i data-m='w40 h20 r2:1 raster'>", kBase + " #i{" + k.style + "}");
+    Context cx(p.p, false);
+    lay(cx);
+    ASSERT_EQ(cx.refused.features.size(), 1u) << k.style;
+    EXPECT_EQ(cx.refused.features[0], k.feature) << k.style;
+  }
+  // object-fit and object-position place the image in the box and change no size: neither is refused.
+  RPage p("<img id=i data-m='w40 h20 r2:1'>", kBase + " #i{display:block;object-fit:cover;object-position:left top}");
+  Context cx(p.p, false);
+  Laid l = lay(cx);
+  EXPECT_TRUE(cx.refused.features.empty());
+  EXPECT_EQ(l.at(p.el("#i")), R(0, 0, 40, 20));
+}
+
+// ---- appearance (CSS UI 4, 7.1) ----
+
+// The initial value is none; the HTML user-agent sheet gives a form control auto, as #a has here.
+TEST(Replaced, AppearanceNoneDevolvesAWidget) {
+  RPage p("<div id=a data-m='w50 h20 devolve'>XY</div><div id=b data-m='w50 h20 devolve'>XY</div><div id=c data-m='w50 h20'>XY</div>",
+      kBase + " #a{appearance:auto} #b,#c{appearance:none}");
+  Context cx(p.p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#a")), R(0, 0, 50, 20));
+  EXPECT_EQ(l.at(p.el("#b")), R(0, 20, 1280, 20)); // its children, an ordinary block
+  EXPECT_EQ(l.at(p.el("#c")), R(0, 40, 50, 20));   // not devolvable: still replaced
+}
+
+// ---- inline replaced elements ----
+
+// An inline image sits on the baseline with its bottom margin edge (§10.8.1: a replaced element with no baseline), and
+// its natural size is its contribution to its container's intrinsic size.
+TEST(Replaced, AsAnAtomicInline) {
+  RPage p("<div id=a>X<img id=i data-m='w40 h30 r4:3'>X</div><span id=ib><img id=j data-m='w40 h20 r2:1' style='width:50%'></span>",
+      kBase + " #ib{display:inline-block}");
+  Context cx(p.p);
+  Laid l = lay(cx);
+  // The strut's ascent is 16 and descent 4; the image's 30 is all above the baseline.
+  EXPECT_EQ(l.at(p.el("#i")), R(20, 0, 40, 30));
+  EXPECT_EQ(l.at(p.el("#a")).h, px(34));
+  // A cyclic percentage: the min-content contribution resolves it against zero, the max-content behaves as auto (40).
+  // The inline-block is 40 wide, and the image half that.
+  EXPECT_EQ(l.at(p.el("#ib")).w, px(40));
+  EXPECT_EQ(l.at(p.el("#j")).w, px(20));
+  EXPECT_EQ(l.at(p.el("#j")).h, px(10));
+}
+
+// A ratio alone inside a box being measured: its size depends on the container's, so it is contained in the default
+// object size (CSS Images 3, 5.2) for the contribution.
+TEST(Replaced, ARatioAloneInAShrinkToFitBox) {
+  RPage p("<span id=ib><img id=i data-m='r1:1'></span>", kBase + " #ib{display:inline-block}");
+  Context cx(p.p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#ib")).w, px(150));
+  EXPECT_EQ(l.at(p.el("#i")).w, px(150));
+  EXPECT_EQ(l.at(p.el("#i")).h, px(150));
+}
+
+// A widget the caller draws has its own baseline.
+TEST(Replaced, AWidgetsBaseline) {
+  RPage p("<div id=a>X<span id=w data-m='w40 h30 base10'></span>X</div>", kBase);
+  Context cx(p.p);
+  Laid l = lay(cx);
+  // Its baseline 10px down is on the line's, 16px down from the line's top: it sticks up 0, the strut's ascent wins;
+  // it sticks down 20 below the baseline.
+  EXPECT_EQ(l.at(p.el("#w")), R(20, 6, 40, 30));
+  EXPECT_EQ(l.at(p.el("#a")).h, px(36));
+}
+
+// ---- generated content: <image> (CSS Generated Content 3, 2) ----
+
+TEST(Generated, AnImageOnAnElementReplacesIt) {
+  RPage p("<div id=a>XX</div><div id=b>XX</div><div id=c>XX</div>",
+      kBase + " #a{content:url(w40_h20_r2:1)} #b{content:url(bad)} #c{content:url(w40_h20_r2:1);display:contents}");
+  Context cx(p.p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#a")), R(0, 0, 40, 20));
+  // An invalid image: replaced with nothing, 0x0.
+  EXPECT_EQ(l.at(p.el("#b")), R(0, 20, 0, 0));
+  // display: contents on a replaced element: no box (CSS Display 3, 2.7, "unusual elements").
+  EXPECT_EQ(l.count(p.el("#c")), 0u);
+}
+
+TEST(Generated, ImagesInAPseudoElement) {
+  RPage p("<div id=a></div><div id=b></div><div id=c></div><div id=d></div>",
+      kBase + " #a::before{content:url(w40_h20_r2:1)} #b::before{content:'A' url(w10_h10) 'B'}"
+              " #c::before{content:url(bad) 'A'} #d::before{content:url(w40_h20_r2:1);width:80px}");
+  Context cx(p.p);
+  Laid l = lay(cx);
+  // A lone image makes the pseudo-element itself replaced: 40x20, on the baseline.
+  EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_BEFORE), R(0, 0, 40, 20));
+  // ...whose own sizing properties apply.
+  EXPECT_EQ(l.at(p.el("#d"), GLAY_PSEUDO_BEFORE).w, px(80));
+  EXPECT_EQ(l.at(p.el("#d"), GLAY_PSEUDO_BEFORE).h, px(40));
+  // Among text: an anonymous inline replaced box between the two runs, 20 + 10 + 20 wide.
+  EXPECT_EQ(l.at(p.el("#b"), GLAY_PSEUDO_BEFORE).w, px(50));
+  // An invalid image among other content is skipped.
+  EXPECT_EQ(l.at(p.el("#c"), GLAY_PSEUDO_BEFORE).w, px(20));
+  EXPECT_GE(p.caller.images, 4);
+}
+
+// ---- marker images (CSS Lists 3, 3.3) ----
+
+TEST(Marker, ListStyleImage) {
+  RPage p("<div id=a>X</div><div id=b>X</div><div id=c>X</div><div id=d>X</div>",
+      kBase + " div{display:list-item;list-style-position:inside}"
+              " #a{list-style-image:url(w10_h10)} #b{list-style-image:url(bad)} #c{list-style-image:url(r1:1)}"
+              " #d{list-style-image:url()}");
+  Context cx(p.p);
+  Laid l = lay(cx);
+  // The image, then a space: 10 + 20, and the text after it.
+  EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_MARKER).w, px(30));
+  // An invalid image: the list-style-type's marker, "• ", two glyphs.
+  EXPECT_EQ(l.at(p.el("#b"), GLAY_PSEUDO_MARKER).w, px(40));
+  // No natural size: the default object size of a marker image is 1em square.
+  EXPECT_EQ(l.at(p.el("#c"), GLAY_PSEUDO_MARKER).w, px(40));
+}
+
+// An outside marker image is in its list item's first line box: a tall one makes that line taller (its 30px above the
+// baseline, the strut's 4 below).
+TEST(Marker, AnOutsideImageGrowsTheFirstLine) {
+  RPage p("<div id=a>X</div><div id=b>X</div>",
+      kBase + " div{display:list-item;margin-left:50px} #a{list-style-image:url(w10_h10)} #b{list-style-image:url(w30_h30)}");
+  Context cx(p.p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#a")).h, px(20));
+  EXPECT_EQ(l.at(p.el("#b")).h, px(34));
+}
+
+// ---- the HTML Standard's rendering rules ----
+
+TEST(Html, AlignAndCenterAlignDescendants) {
+  RPage p("<div align=center><div id=a></div></div><center><div id=b></div></center><div align=right><div id=c></div></div>"
+          "<div align=center><div id=d style='margin-left:10px'></div></div><div align=center><div id=e style='margin:0 auto 0 0'></div></div>",
+      kBase + " #a,#b,#c,#d,#e{width:100px;height:1px}");
+  Context cx(p.p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#a")).x, px(590));
+  EXPECT_EQ(l.at(p.el("#b")).x, px(590));
+  EXPECT_EQ(l.at(p.el("#c")).x, px(1180));
+  // Margins as given are kept: the leftover is shared outside them.
+  EXPECT_EQ(l.at(p.el("#d")).x, px(595));
+  // An auto margin: the usual rules.
+  EXPECT_EQ(l.at(p.el("#e")).x, px(0));
+}
+
+// The user-agent sheet makes a marquee an inline-block that clips.
+TEST(Html, AMarqueeUpOrDownIs200pxTall) {
+  RPage p("<marquee id=a direction=up>X</marquee><marquee id=b>X</marquee><marquee id=c direction=down style='height:10px'>X</marquee>",
+      kBase);
+  Context cx(p.p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#a")).h, px(200));
+  EXPECT_EQ(l.at(p.el("#b")).h, px(20));
+  EXPECT_EQ(l.at(p.el("#c")).h, px(10));
+}
+
+TEST(Html, AnImageThatRepresentsText) {
+  RPage p("<div id=a><img id=i alt='AB' data-m='w40 h20'></div><div id=b><img id=j alt='CD' data-m='w40 h20'></div>", kBase, "AB");
+  Context cx(p.p);
+  Laid l = lay(cx);
+  // The caller says #i represents its text: an inline box with "AB" in it, 40x20; #j is its image.
+  EXPECT_EQ(l.at(p.el("#a")).h, px(20));
+  EXPECT_EQ(l.at(p.el("#j")), R(0, 20, 40, 20));
+}
+
+TEST(Html, AnImageAlignedMiddle) {
+  RPage p("<div id=a>X<img id=i align=middle data-m='w40 h20'></div>", kBase);
+  Context cx(p.p);
+  Laid l = lay(cx);
+  // Its vertical middle on the baseline: 10 above and 10 below, the strut's 16 above and 4 below.
+  EXPECT_EQ(l.at(p.el("#i")), R(20, 6, 40, 20));
+  EXPECT_EQ(l.at(p.el("#a")).h, px(26));
+}
+
+// ---- incremental layout ----
+
+TEST(Replaced, AStyleChangeResizesIt) {
+  RPage p("<img id=i data-m='w40 h20 r2:1 swap'>", kBase + " #i{display:block}");
+  Context cx(p.p);
+  {
+    Laid l = lay(cx);
+    EXPECT_EQ(l.at(p.el("#i")), R(0, 0, 20, 40));
+  }
+  GMARK_Tree_Node * i = p.el("#i");
+  ASSERT_EQ(gmark_tree_element_set_attribute(i, nullptr, nullptr, "style", "image-orientation:none", std::strlen("image-orientation:none")),
+      GMARK_TREE_OK);
+  p.p.sync();
+  GLAY_Change ch{i, GLAY_CHANGE_STYLE};
+  ASSERT_EQ(glay_context_changed(cx.c, &ch, 1, nullptr), GLAY_OK);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#i")), R(0, 0, 40, 20));
+}
+
+int main(int argc, char ** argv) {
+  ::testing::InitGoogleTest(&argc, argv);
+  return RUN_ALL_TESTS();
+}

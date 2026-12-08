@@ -53,6 +53,8 @@ struct GLAY_Box {
   GLAY_MeasureResult * measured[GLAY_MEASURE_SLOTS]; /* its last measure results, most recent first */
   char * text;                /* a pseudo-element box's generated text, owned by the tree; NULL for none */
   size_t text_length;
+  GLAY_BoxReplaced * replaced; /* a replaced box's content, owned by the tree; NULL for a box that is not one */
+  GLAY_BoxHtml html;           /* what the HTML rendering rules ask of the box (box_internal.h) */
 };
 
 typedef struct Chunk {
@@ -120,6 +122,7 @@ void glay_box_tree_destroy(GLAY_BoxTree * tree) {
         glay_measure_result_unref(c->boxes[i].measured[k]);
       }
       tree->allocator->free_fn(tree->allocator->ctx, c->boxes[i].text);
+      tree->allocator->free_fn(tree->allocator->ctx, c->boxes[i].replaced);
     }
     tree->allocator->free_fn(tree->allocator->ctx, c);
     c = next;
@@ -321,6 +324,30 @@ GLAY_Result glay__box_set_text(GLAY_Box * box, const char * utf8, size_t length,
   box->text = copy;
   box->text_length = length;
   return GLAY_OK;
+}
+
+GLAY_Result glay__box_set_replaced(GLAY_Box * box, const GLAY_BoxReplaced * replaced, GLAY_Error * error) {
+  const GLAY_Allocator * a = box->tree->allocator;
+  GLAY_BoxReplaced * copy = box->replaced;
+  if (!copy && !(copy = (GLAY_BoxReplaced *)a->malloc_fn(a->ctx, sizeof *copy))) {
+    fail(error, GLAY_ERR_OOM, "Out of memory keeping a replaced box's content", NULL);
+    return GLAY_ERR_OOM;
+  }
+  *copy = *replaced;
+  box->replaced = copy;
+  return GLAY_OK;
+}
+
+const GLAY_BoxReplaced * glay__box_replaced(const GLAY_Box * box) {
+  return box ? box->replaced : NULL;
+}
+
+void glay__box_set_html(GLAY_Box * box, const GLAY_BoxHtml * html) {
+  box->html = *html;
+}
+
+const GLAY_BoxHtml * glay__box_html(const GLAY_Box * box) {
+  return &box->html;
 }
 
 void glay__box_set_style(GLAY_Box * box, const void * style, uint64_t style_version) {

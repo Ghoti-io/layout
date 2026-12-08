@@ -29,6 +29,7 @@
 #include <ghoti.io/layout/markup_tree.h>
 #include <ghoti.io/markup/css/css_computed.h>
 #include <ghoti.io/markup/css/css_cssom_computed.h>
+#include <ghoti.io/markup/css/css_html_hints.h>
 #include <ghoti.io/markup/css/css_markup.h>
 
 #include <stddef.h>
@@ -43,6 +44,10 @@ struct GLAY_MarkupTree {
   const GMARK_Tree_Node * root; // NULL: the document element, read at each call
   GLAY_MarkupReplacedFn replaced;
   void * replaced_user;
+  GLAY_MarkupImageFn image;
+  void * image_user;
+  GLAY_MarkupHtmlRenderingFn html_rendering;
+  void * html_rendering_user;
   GMARK_CSS_Status last_status;
 };
 
@@ -293,6 +298,88 @@ static GLAY_Result cb_replaced(void * user, GLAY_Node element, bool * is_replace
   return a->replaced(a->replaced_user, n, is_replaced, out, error);
 }
 
+static GLAY_Result cb_image(void * user, GLAY_Node element, GLAY_Pseudo pseudo, const GMARK_CSS_Value * image, bool * valid,
+    GLAY_Replaced * out, GLAY_Error * error) {
+  const GLAY_MarkupTree * a = (const GLAY_MarkupTree *)user;
+  const GMARK_Tree_Node * n = (const GMARK_Tree_Node *)element;
+  if (gmark_tree_node_kind(n) != GMARK_TREE_KIND_ELEMENT) {
+    return fail(error, GLAY_ERR_INVALID, "An image is asked of an element, and this node is not one", "node");
+  }
+  return a->image(a->image_user, n, pseudo, image, valid, out, error);
+}
+
+/* An HTML element's local name, or NULL. */
+static const char * html_local(const GMARK_Tree_Node * n) {
+  const char * ns = gmark_tree_element_namespace(n);
+  if (!ns || strcmp(ns, GMARK_TREE_NS_HTML) != 0) {
+    return NULL;
+  }
+  return gmark_tree_element_local_name(n);
+}
+
+/* Whether an attribute's value is `word`, ASCII case-insensitively (the HTML Standard's enumerated attributes). */
+static bool attribute_is(const GMARK_Tree_Node * n, const char * name, const char * word) {
+  GMARK_Tree_Attribute at;
+  size_t len = strlen(word);
+  if (!gmark_tree_element_get_attribute(n, NULL, name, &at) || !at.value || at.value_length != len) {
+    return false;
+  }
+  for (size_t i = 0; i < len; i++) {
+    char c = at.value[i];
+    if (c >= 'A' && c <= 'Z') {
+      c = (char)(c - 'A' + 'a');
+    }
+    if (c != word[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/* The HTML Standard's rendering rules that markup reports and no computed value carries: the alignment of an `align`
+   attribute or a `center` element (gmark_css_html_alignment(), asked only of an element that has one, through an
+   element interface made for the call so that nothing it caches outlives a change of the tree), and a vertical
+   `marquee` (Rendering, "The marquee element": `direction` is an enumerated attribute whose up and down states are
+   its two keywords). Then the caller's part. */
+static GLAY_Result cb_html_rendering(void * user, GLAY_Node element, GLAY_HtmlRendering * out, GLAY_Error * error) {
+  GLAY_MarkupTree * a = (GLAY_MarkupTree *)user;
+  const GMARK_Tree_Node * n = (const GMARK_Tree_Node *)element;
+  const char * name;
+  if (gmark_tree_node_kind(n) != GMARK_TREE_KIND_ELEMENT) {
+    return fail(error, GLAY_ERR_INVALID, "HTML rendering is asked of an element, and this node is not one", "node");
+  }
+  name = html_local(n);
+  if (name && (strcmp(name, "center") == 0 || gmark_tree_element_get_attribute(n, NULL, "align", NULL))) {
+    GMARK_CSS_Markup_Adapter * css = NULL;
+    GMARK_CSS_HTML_Alignment al;
+    GMARK_CSS_Status st = gmark_css_markup_adapter_new(gmark_tree_node_document(n), NULL, &css);
+    if (st == GMARK_CSS_OK) {
+      memset(&al, 0, sizeof al);
+      st = gmark_css_html_alignment(gmark_css_markup_interface(css), gmark_css_markup_handle(n), &al);
+      gmark_css_markup_adapter_free(css);
+    }
+    if (st != GMARK_CSS_OK) {
+      a->last_status = st;
+      return fail(error, glay_result_from_markup_status(st), "markup could not report an element's HTML alignment", "html_rendering");
+    }
+    out->applicable_align = al.applicable_align;
+    out->middle_on_baseline = al.middle_on_baseline;
+    switch (al.descendants) {
+    case GMARK_CSS_HTML_ALIGN_LEFT: out->align_descendants = GLAY_HTML_ALIGN_LEFT; break;
+    case GMARK_CSS_HTML_ALIGN_CENTER: out->align_descendants = GLAY_HTML_ALIGN_CENTER; break;
+    case GMARK_CSS_HTML_ALIGN_RIGHT: out->align_descendants = GLAY_HTML_ALIGN_RIGHT; break;
+    default: out->align_descendants = GLAY_HTML_ALIGN_NONE; break;
+    }
+  }
+  if (name && strcmp(name, "marquee") == 0) {
+    out->vertical_marquee = attribute_is(n, "direction", "up") || attribute_is(n, "direction", "down");
+  }
+  if (a->html_rendering) {
+    return a->html_rendering(a->html_rendering_user, n, out, error);
+  }
+  return GLAY_OK;
+}
+
 static const char * cb_html_name(void * user, GLAY_Node element) {
   const GMARK_Tree_Node * n = (const GMARK_Tree_Node *)element;
   (void)user;
@@ -377,6 +464,12 @@ GLAY_Result glay_markup_tree_create(const GLAY_MarkupTreeOptions * options, GLAY
   a->root = options->root;
   a->replaced = options->replaced;
   a->replaced_user = options->replaced_user;
+#define OPTION_HAS(field) (options->size >= offsetof(GLAY_MarkupTreeOptions, field) + sizeof options->field)
+  a->image = OPTION_HAS(image) ? options->image : NULL;
+  a->image_user = OPTION_HAS(image_user) ? options->image_user : NULL;
+  a->html_rendering = OPTION_HAS(html_rendering) ? options->html_rendering : NULL;
+  a->html_rendering_user = OPTION_HAS(html_rendering_user) ? options->html_rendering_user : NULL;
+#undef OPTION_HAS
   a->last_status = GMARK_CSS_OK;
   a->table.size = sizeof a->table;
   a->table.user = a;
@@ -391,6 +484,8 @@ GLAY_Result glay_markup_tree_create(const GLAY_MarkupTreeOptions * options, GLAY
   a->table.html_name = cb_html_name;
   a->table.counter_style = cb_counter_style;
   a->table.lang = cb_lang;
+  a->table.image = a->image ? cb_image : NULL;
+  a->table.html_rendering = cb_html_rendering;
   *out = a;
   return GLAY_OK;
 }

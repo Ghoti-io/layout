@@ -22,7 +22,8 @@ Usage:
   record.py --fonts DIR [--engine chromium|firefox]...
 
 DIR holds the pinned fonts, every file PINS names (third_party/fonts/, where tools/fonts/fetch.sh puts them). Each is
-checked against its SHA-256 before anything runs, and the driver serves those files and no other. The browser image must be the
+checked against its SHA-256 before anything runs, and the driver serves those files and no other fonts; images.py
+writes the corpus's images into a fresh directory, which the driver serves at /images/. The browser image must be the
 one PINS names, by image ID. The driver's self-test runs first; then the image is run with no network, with the cases and the fonts mounted read only, and
 geometry_driver.mjs measures every case. Writes recorded/<engine>.jsonl, cases sorted by name, each with the
 SHA-256 of the case file it measured. A case a browser could not measure fails the recording, and nothing is
@@ -35,10 +36,13 @@ where one is, not inside the build container; `make test` checks the recordings,
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 
 import corpus
+import images as corpus_images
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ENGINE = os.environ.get("GHOTI_CONTAINER_ENGINE", "docker")
@@ -69,11 +73,11 @@ def driver_selftest(image):
     print("record: %s" % done.stdout.strip())
 
 
-def record(engine, image, pins, fonts, names):
+def record(engine, image, pins, fonts, pictures, names):
     cases = os.path.join(HERE, "cases")
     argv = [ENGINE, "run", "--rm", "-i", "--network", "none",
-            "--volume", "%s:/corpus:ro" % HERE, "--volume", "%s:/fonts:ro" % fonts,
-            image, "node", "/corpus/geometry_driver.mjs", engine, "/corpus/cases", "/fonts"]
+            "--volume", "%s:/corpus:ro" % HERE, "--volume", "%s:/fonts:ro" % fonts, "--volume", "%s:/images:ro" % pictures,
+            image, "node", "/corpus/geometry_driver.mjs", engine, "/corpus/cases", "/fonts", "/images"]
     # Each pinned file, with the family its faces must have (none for a style sheet).
     argv += ["%s=%s" % (name, pins["family"].get(name, "")) for name in sorted(pins["font"])]
     stdin = "".join(json.dumps(name) + "\n" for name in names)
@@ -95,7 +99,8 @@ def record(engine, image, pins, fonts, names):
         raise corpus.CorpusError("%s could not measure:\n  %s" % (engine, "\n  ".join(errors)))
     header = {"engine": engine, "browser": pins[engine], "unit": unit, "image": pins["image"],
               "image_id": pins["image_id"], "fonts": pins["font"],
-              "driver": corpus.sha256(os.path.join(HERE, "geometry_driver.mjs"))}
+              "driver": corpus.sha256(os.path.join(HERE, "geometry_driver.mjs")),
+              "images": corpus.sha256(os.path.join(HERE, "images.py"))}
     out = ["#" + json.dumps(header, sort_keys=True)]
     for answer in answers:
         answer["sha256"] = corpus.sha256(os.path.join(cases, answer["case"] + ".html"))
@@ -121,13 +126,23 @@ def main():
         image = image_to_run(pins)
         driver_selftest(image)
         os.makedirs(os.path.join(HERE, "recorded"), exist_ok=True)
-        for engine in args.engine or sorted(corpus.ENGINES):
-            text = record(engine, image, pins, fonts, names)
-            path = os.path.join(HERE, "recorded", engine + ".jsonl")
-            with open(path + ".new", "w", encoding="utf-8") as handle:
-                handle.write(text)
-            os.replace(path + ".new", path)
-            print("record: %s: %d cases" % (engine, len(names)))
+        # The images, written afresh by images.py for this recording; the container reads them, so they are made
+        # readable to it whatever the umask.
+        pictures = tempfile.mkdtemp(prefix="corpus-images.")
+        os.chmod(pictures, 0o755)
+        corpus_images.write(pictures)
+        for name in os.listdir(pictures):
+            os.chmod(os.path.join(pictures, name), 0o644)
+        try:
+            for engine in args.engine or sorted(corpus.ENGINES):
+                text = record(engine, image, pins, fonts, pictures, names)
+                path = os.path.join(HERE, "recorded", engine + ".jsonl")
+                with open(path + ".new", "w", encoding="utf-8") as handle:
+                    handle.write(text)
+                os.replace(path + ".new", path)
+                print("record: %s: %d cases" % (engine, len(names)))
+        finally:
+            shutil.rmtree(pictures, ignore_errors=True)
     except corpus.CorpusError as error:
         print("record: %s" % error, file=sys.stderr)
         return 1

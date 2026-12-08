@@ -466,10 +466,16 @@ node's data is set, and not when another node changes, the node moves or an
 attribute changes. Markup also stamps each element's child list; the change
 that list makes reaches layout as a `GLAY_CHANGE_CHILDREN` from the caller,
 on which the layout context rebuilds its box tree (§12).
-Replaced content is the caller's measurement. Which HTML elements are replaced
-(the HTML Standard's rendering rules) comes with replaced elements (step 3.4,
-§12) and markup's opt-in user-agent sheet; until then a replaced element is
-refused by name.
+Replaced content is the caller's measurement: the adapter's `replaced` option
+is the caller's function, which says which elements are replaced and what each
+measures, and its `image` option measures a CSS `<image>`. Without them no
+element is replaced, and an image in generated content is refused (step `-`).
+The HTML Standard's rendering rules that no computed value carries (an `align`
+attribute or a `center` element, a vertical `marquee`) the adapter asks of
+markup (`gmark_css_html_alignment()`, the `marquee` element's `direction`) and
+gives as the styled tree's `html_rendering`, after which its
+`html_rendering` option adds the caller's part (an `img` that represents its
+text). §12, "Replaced elements", says how layout uses each.
 
 No element originates a `::backdrop` through the adapter. Only an element in
 the top layer does, and the top layer is the caller's state, which the
@@ -762,7 +768,7 @@ it lands. A refusal names the step that builds it:
 | 3.3e | the line height quirks of quirks and limited-quirks mode, the scripts that break by dictionary, the x-height and cap height measured from glyphs (built, below); what layout-inline does not give is refused for it (1b) |
 | 3.3f | the text properties: font features and variations, case transforms, line breaking, hyphenation by the caller's patterns, `tab-size`, justification and spacing, `inline-sizing`, `text-fit`, the content language (built, below); what layout-inline does not give is refused for it (1b) |
 | 3.3g | vertical text and bidi: inline formatting contexts in vertical writing modes, `text-orientation`, `sideways-rl` and `sideways-lr`, `text-combine-upright`, the central baseline, `unicode-bidi` on inline boxes and block containers, intrinsic sizes in vertical modes (built, below); what layout-inline does not give is refused for it (1b) |
-| 3.4 | replaced elements |
+| 3.4 | replaced elements and aspect ratios: CSS 2's sizing of replaced elements, `aspect-ratio`, contain-fit sizing, `image-orientation`, `image-resolution`, `frame-sizing` and `appearance`, images in generated content and markers, the HTML Standard's rendering rules (built, below); `image-resolution: snap`, `object-view-box` and an image symbol of a counter style wait on what layout does not hold (3.9) |
 | 3.5 | intrinsic sizing: the measure operation and the intrinsic size keywords (built, below) |
 | 3.6 | overflow and containment |
 | 3.7 | line clamping |
@@ -789,11 +795,11 @@ list-item`) makes an inline box that is a list item, and `inline flow-root
 list-item` an atomic inline that is one. `run-in` makes a run-in box (below,
 "Run-in boxes"). Every other
 value is refused with the step that builds it: `ruby`
-(3.3); flex and grid (6); tables (7); `math` (8). Also refused: a
-replaced element (3.4), and an element whose `content` is a single image,
-which makes it one (CSS Generated Content 3; on an element any other `content`
-has no effect); `calc-size()` in a sizing property (3.9) and `anchor-size()`
-(4); a
+(3.3); flex and grid (6); tables (7); `math` (8). A replaced element, and an
+element whose `content` is a single image, which makes it one (CSS Generated
+Content 3; on an element any other `content` has no effect), make a replaced
+box (below, "Replaced elements"). Also refused: `calc-size()` in a sizing
+property (3.9) and `anchor-size()` (4); a
 property the property ledger refuses (§9), except an inline one, which is
 refused only where it is set in an inline formatting context. Text is inline
 content (below).
@@ -825,8 +831,8 @@ counters' values; `open-quote` and `close-quote` are quotation marks (below);
 effect; CSS Generated Content 3 §3's example, which moves the contents into
 `::after` when the element's `content` is `none`, contradicts the definition
 of `none`, and the definition is followed). Refused: `leader()` (1b: it
-fills the rest of a line, which only layout-inline knows; below); an
-image (3.4); the cross-references, `target-counter()`, `target-counters()`
+fills the rest of a line, which only layout-inline knows; below); the
+cross-references, `target-counter()`, `target-counters()`
 and `target-text()`, which read a link target's counters or text and most
 often the page counter, and the named strings, `string()` and `content()`,
 which are read as of a page: both with pagination (7). Text that is not empty
@@ -865,8 +871,10 @@ in the tree scope of the declaration (§10), or the anonymous style of a
 separator, each in the style. A `<symbolic-glyph>` in `content` is the
 predefined style's symbol, without prefix or suffix. A style that can put an
 image in the text, through an image among its symbols, prefix, suffix, pad
-symbol or negative sign, or its fallback's, is refused by name (marker images
-are replaced content, 3.4); a refused counter contributes nothing to the text.
+symbol or negative sign, or its fallback's, is refused by name (3.9: markup's
+counter generator gives a counter as text, with no place for an image in it,
+so an image symbol waits on markup giving one); a refused counter contributes
+nothing to the text.
 The draft lets a user agent draw the `disc`, `circle`, `square` and disclosure
 styles as images of its own; layout writes their characters, which is what
 the text defines (§11, `counter-disc`).
@@ -887,8 +895,8 @@ all the same.
 
 **List items** (CSS Lists 3 §2, §3) generate a `::marker` box as their first
 child, before `::before`, when the marker has contents: its own `content` list
-when that is not `normal`, else a marker image (`list-style-image`, refused as
-replaced content, 3.4, and then read as `none`), else a marker string from
+when that is not `normal`, else a marker image (`list-style-image`, an image
+that loads: below, "Replaced elements"), else a marker string from
 `list-style-type` (a string, which is the marker string itself, or the
 `list-item` counter in the counter style, after the style's own prefix and
 before its own suffix, never a fallback's); `none` makes none. Only `content` and a few text properties
@@ -1512,8 +1520,9 @@ one line tall as both browsers do: when the list item's first line box is its
 own, or that of the anonymous block box its inline content starts in, the
 marker joins that line as a zero-width object at its start that cannot be
 broken at, whose height above and below the baseline is the marker's font
-ascent and descent with the half-leading of the marker's own `line-height`. A
-tall marker grows its line; a marker whose descent is above the baseline is
+ascent and descent with the half-leading of the marker's own `line-height`, and
+above the baseline at least as high as a marker image in it (an image on its
+baseline). A tall marker grows its line; a marker whose descent is above the baseline is
 given as a shift. A list item whose first line is a descendant's (its content
 starts with a block) is aligned with that line by baseline and adds nothing to
 it. A list item with no inline content but its marker makes an inline
@@ -1760,7 +1769,122 @@ sits at an even level), a bidi control or an inline box of its own
 neutrals, its paragraph holds any of those and its two sides' edges are not the
 same.
 
+**Replaced elements** (step 3.4; CSS 2 §10.3.2, §10.3.4, §10.4, §10.6.2,
+§10.7; CSS Images 3 and 4; CSS Sizing 4 §4.4, §5, §7; CSS Generated Content 3
+§2; CSS Lists 3 §3; CSS UI 4 §7.1; the HTML Standard's rendering section). A
+replaced element's content is the caller's: the styled tree's `replaced` says
+whether an element is replaced and measures it, and `image` measures a CSS
+`<image>` (§10). A measurement gives what the content has of a natural width,
+a natural height and a natural ratio, and, as the caller knows them, a
+baseline (a widget's text), whether it is a raster image and its own
+resolution, whether its orientation data turns it a quarter, whether it is a
+devolvable widget, and an embedded document's internal layout size. Layout
+applies the properties to it itself, so that a change of them is a style change
+and not a new measurement: `image-orientation: from-image`, the initial value,
+swaps the natural width and height of a quarter-turned image, `none` does not,
+and the deprecated angle turns it by the nearest quarter turns;
+`image-resolution` scales a raster image's natural size by its resolution
+(`from-image` the image's own, else the one given, else 1dppx, the initial
+value); `frame-sizing` other than `auto` takes the document's internal size in
+the axis it names, its logical keywords by the element's own writing mode.
+
+A replaced element makes a replaced box: inline-level, an atomic inline, set in
+its line like any other (§12, "Atomic inlines"); block-level, a block-level box
+in normal flow. A replaced box is a leaf, laid out by the replaced mode
+(`replaced.c`), which sizes it and gives it its baselines: a measurement's
+baseline, else, as CSS 2 §10.8.1 has it for a replaced element, none, so that
+an inline one sits on its bottom margin edge. Its size is found in physical
+axes, where the natural sizes are, and given in its containing block's: CSS 2
+§10.3.2 and §10.6.2 for each axis, the natural size where there is one, the
+other side through the ratio where one side is known, and the default object
+size where nothing is, 300px by 150px (CSS Images 3 §4.3; the HTML Standard
+gives no other). A ratio with no natural size takes, as CSS 2 §10.3.2
+suggests, the stretch-fit inline size of a containing block whose size does
+not depend on it; where it does (the box's own intrinsic contribution), the
+ratio is contained in the default object size. With a ratio and both sizes
+`auto`, §10.4's constraint table resolves the min and max sizes; otherwise
+each axis is clamped by its own. A block-level replaced element's inline
+margins are §10.3.4's, the equation of §10.3.3 with its used width. The
+intrinsic keywords are the natural size, or the default object size, or the
+other axis's definite preferred size through the ratio. A replaced box's
+min-content and max-content contributions are its outer size under each
+constraint: a cyclic percentage in its preferred or max size resolves against
+zero for the min-content contribution (CSS Sizing 3 §5.2.1, the "compressible"
+replaced element) and behaves as its initial value for the max-content one.
+
+`aspect-ratio` (CSS Sizing 4 §5) is the box's preferred aspect ratio: a
+`<ratio>` alone replaces a replaced element's natural ratio, and is of the
+border box under `box-sizing: border-box`; with `auto` the natural ratio is
+used where there is one, else the `<ratio>`, of the content box; a degenerate
+ratio is `auto`. On a replaced element a `<ratio>` alone also sets aside the
+natural size of the ratio-dependent axis, the block axis when both sizes are
+automatic ("an unspecified natural size in that dimension"). On a block-level
+or atomic non-replaced box, an automatic block size is ratio-dependent: the
+used inline size through the ratio, definite, so that a child's percentage
+resolves against it and its margins do not collapse through it. Its automatic
+minimum is its content's block size, capped by its max (§5.3), unless its
+`min-height` is not `auto` or it clips its overflow (`overflow: hidden` or
+`clip` on an atomic inline, the scroll containers being refused until 3.6). An
+automatic inline size with a definite block size (a length, or a percentage
+of a definite containing block) is that through the ratio, for the used size,
+shrink-to-fit sizing and the intrinsic contributions alike (§5.1). `contain`
+(§7.1) is contain-fit sizing for a box with a ratio: the largest size with the
+ratio inside its containing block, each side held to its max first, an
+indefinite side infinite; for a replaced element both axes at once, for a
+non-replaced box the inline axis against the containing block's block size and
+the block axis from the used inline size. Without a ratio it is `stretch`.
+
+`appearance` (CSS UI 4 §7.1): `none` turns a devolvable widget into an ordinary
+element, laid out from its children; `auto` and the compatibility keywords
+keep the caller's widget, which layout sizes as replaced. The initial value is
+`none`; the HTML user-agent sheet gives the form controls `auto`.
+`object-fit` and `object-position` place the content inside the content box
+layout sized and change no size: they are painting's (§9's ledger).
+
+**Generated images.** An element whose `content` is a single image is replaced
+by it, and so is a pseudo-element whose `content` is one (CSS Generated
+Content 3 §2, `<content-replacement>`): the pseudo-element's own sizing
+properties apply to it. An image that fails to load (the styled tree's `image`
+says it is invalid) makes it replaced with a natural size of 0 by 0, what the
+section leaves undefined, and which is "nothing". An image among other content
+is an anonymous inline replaced element in the pseudo-element's box, between
+the text before and after it; one that fails to load is skipped, as the section
+says. An anonymous replaced element's non-inherited properties are their
+initial values (no margin, border or padding, automatic sizes, no
+`aspect-ratio`, `vertical-align: baseline`); `image-orientation` and
+`image-resolution` are inherited, and read from the pseudo-element's style. A
+marker image (`list-style-image` that loads, CSS Lists 3 §3) is an anonymous
+replaced element followed by a space in the ::marker box, sized by CSS Images
+3's default sizing algorithm alone, with a default object size of 1em square,
+so a ratio with no natural size is contained in that square; one that fails to
+load leaves the marker string of `list-style-type`. A `display: contents`
+replaced element makes no box (CSS Display 3 §2.7: it computes to `none`).
+
+**The HTML Standard's rendering rules.** A `center` element, and an element
+whose `align` attribute markup reports (`gmark_css_html_alignment()`), align
+their block-level descendants: a box in normal flow whose inline margins are
+both not `auto`, over-constrained by the equation of CSS 2 §10.3.3, has the
+leftover put on the side the alignment says (`left` and `right` the physical
+sides; a center alignment halves it), down the tree until an element sets
+another. An `img` whose `align` is `middle` (or another value markup reports
+as aligning its middle) has its baseline at the middle of its margin box, so
+that its vertical middle is on its line's baseline. A `marquee` whose
+`direction` is `up` or `down` has a natural height of 200px, which its
+automatic height is. An `img` the caller says represents text (its `alt`, with
+no image to show) is laid out as that text in an inline box, as the rendering
+section's "Images" has it.
+
 **What is refused**, by name, the box's or the text's element named:
+
+- `image-resolution: snap` (3.9: it rounds the resolution to one that maps an
+  image pixel to whole device pixels, and the environment carries no device
+  pixel ratio); `object-view-box` other than `none` (3.9: it changes the
+  natural size by a view box, which waits on the caller measuring the content
+  in it); `display: list-item` and `display: run-in` on a replaced element
+  (3.9: its marker or its run-in would need a box a replaced element does not
+  have); a counter style with an image symbol (3.9, above).
+- An image in generated content or a marker image when the styled tree has no
+  `image` (step `-`: the caller's to measure).
 
 - No fonts in the options: `inline content (no fonts given)`; a style whose
   query matches no face: `font-family: no face matches` (both step `-`: the
@@ -1863,8 +1987,9 @@ axis, as border-box sizes, for a containing block whose flow is the space's.
   is found, `stretch` is the property's initial value. A preferred size is
   clamped by the max and then the min, which wins, and every one of them may be
   a keyword: a box asks for its measure only when one of them, or the automatic
-  size of an orthogonal flow, needs it. `contain` is `stretch` until replaced
-  elements (3.4) give it an aspect ratio to keep.
+  size of an orthogonal flow, needs it. `contain` is contain-fit sizing for a
+  box with a preferred aspect ratio, and `stretch` for one without (below,
+  "Replaced elements").
 - **The keywords in the block axis.** In `height` they behave as `auto`, which
   is the content's height. In `min-height` and `max-height` they are the
   content's height, so they clamp nothing in a box whose height is `auto`

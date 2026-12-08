@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>content-image-element-invalid</title>
+<meta name="spec" content="css-content-3 2">
+<meta name="assert" content="content: an image that fails to load, on an element, still replaces its contents, with nothing: no natural size.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { content: url(/images/missing.png); } #b { height: 5px; }
+</style>
+<div id=a>XXXX</div><div id=b></div>
