@@ -48,7 +48,13 @@ typedef struct GLAY_InlineProps {
   GMARK_CSS_Property_Id text_indent, text_align_all, text_align_last;
   GMARK_CSS_Property_Id alignment_baseline, baseline_shift, box_decoration_break, unicode_bidi;
   GMARK_CSS_Property_Id dominant_baseline, baseline_source, font_variant_numeric;
+  GMARK_CSS_Property_Id text_box_trim, text_box_edge, initial_letter, initial_letter_align, initial_letter_wrap;
+  GMARK_CSS_Property_Id text_decoration_line, float_;
 } GLAY_InlineProps;
+
+/** How many properties a ::first-line can set over its originating element that inline layout reads (the font, the
+    line height, the spacing, the numeric variants): its overlay's room. */
+enum { GLAY_FIRST_LINE_PROPS = 9 };
 
 /** Inline layout's state in a context: one per context, shared by its block modes. */
 typedef struct GLAY_InlineEnv {
@@ -70,6 +76,17 @@ typedef struct GLAY_InlineEnv {
   /* The parts of an inline box split by a block-level box inside it (CSS 2 §9.2.1.1): box to flags. */
   struct GLAY_PartSlot * parts;
   size_t parts_cap, parts_count;
+  /* The ::first-line styles of block container boxes that box generation found one for (a reference each): box to
+     style. */
+  struct GLAY_FirstLineSlot * first_lines;
+  size_t first_lines_cap, first_lines_count;
+  /* The first line's overlay, set while the paragraph of a first formatted line is made: the properties of
+     `overlay_ids` are read from `overlay` (the ::first-line's style) in every style of the paragraph's inline content,
+     except where `overlay_off` says a style is not that content's (an atomic inline's own, a marker's). */
+  const GMARK_CSS_Computed_Style * overlay;
+  GMARK_CSS_Property_Id overlay_ids[GLAY_FIRST_LINE_PROPS];
+  size_t overlay_count;
+  int overlay_off;
 } GLAY_InlineEnv;
 
 /** A part of a split inline box: it continues one before it, or one after it. */
@@ -84,6 +101,54 @@ GLAY_Result glay__inline_part_mark(GLAY_InlineEnv * env, const GLAY_Box * box, u
 unsigned glay__inline_part_flags(const GLAY_InlineEnv * env, const GLAY_Box * box);
 /** Forget every part (the box tree is generated again). */
 void glay__inline_parts_clear(GLAY_InlineEnv * env);
+
+/** How a check refuses: the feature and its step, both static. */
+typedef GLAY_Result (*GLAY_InlineRefuseFn)(void * user, const char * feature, const char * step, GLAY_Error * error);
+
+/** Keep `style`, the ::first-line of block container `box` (a reference is taken), for the box tree's life. */
+GLAY_Result glay__inline_first_line_put(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Computed_Style * style,
+    GLAY_Error * error);
+/** The ::first-line style kept for `box`, or NULL. */
+const GMARK_CSS_Computed_Style * glay__inline_first_line_get(const GLAY_InlineEnv * env, const GLAY_Box * box);
+/** Release every ::first-line style kept (the box tree is generated again). */
+void glay__inline_first_lines_clear(GLAY_InlineEnv * env);
+
+/**
+ * The properties inline layout reads that a ::first-line style `first` gives values other than its originating
+ * element's `origin` (CSS Pseudo 4, 2.4: what it applies besides its decorations), written to `ids`
+ * (::GLAY_FIRST_LINE_PROPS long); how many.
+ */
+size_t glay__inline_first_line_props(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * first,
+    const GMARK_CSS_Computed_Style * origin, GMARK_CSS_Property_Id * ids);
+
+/**
+ * Where the first formatted line of block container `box` is when it is not in its own inline formatting context
+ * (CSS Pseudo 4, 2.3): its first in-flow child, when that is a block container in the same block formatting context.
+ * NULL when `box` lays out an inline formatting context, has no in-flow child, or its first one is not such a block
+ * container; `*independent` (when given) is then set when that child is a block container that establishes an
+ * independent formatting context, which the first formatted line does not enter. The one predicate box generation's
+ * checks and the layout's walk up share.
+ */
+const GLAY_Box * glay__inline_first_line_child(const GLAY_InlineEnv * env, const GLAY_Box * box, bool * independent);
+/** The same for the last line box (CSS Inline 3, 6.1 `text-box-trim`): its last in-flow child. */
+const GLAY_Box * glay__inline_last_line_child(const GLAY_InlineEnv * env, const GLAY_Box * box, bool * independent);
+
+/** Whether a style's `text-decoration-line` is not `none`: its box decorates the text it propagates to. */
+bool glay__inline_decorates(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style);
+
+/** Whether a style's `initial-letter` is not `normal`. */
+bool glay__inline_initial_letter(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style);
+
+/**
+ * A ::first-letter's `initial-letter`, `initial-letter-align` and `initial-letter-wrap` (CSS Inline 3, 7), checked
+ * where box generation makes it: what layout-inline cannot size or wrap is refused by name.
+ */
+GLAY_Result glay__inline_check_initial_letter(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style,
+    GLAY_InlineRefuseFn refuse, void * user, GLAY_Error * error);
+
+/** A block container's `text-box-edge` (CSS Inline 3, 6.2), checked where its inline content is set. */
+GLAY_Result glay__inline_check_text_box(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, GLAY_InlineRefuseFn refuse,
+    void * user, GLAY_Error * error);
 
 /** Whether a box is inline-level: an inline box, an atomic inline or a text run's box. */
 bool glay__inline_level(const GLAY_InlineEnv * env, const GLAY_Box * box);
@@ -101,8 +166,6 @@ bool glay__inline_owner(const GLAY_InlineEnv * env, const GLAY_Box * box);
     list item, outside it, and not in flow. An inside one is an inline box. */
 bool glay__inline_outside_marker(const GLAY_InlineEnv * env, const GLAY_Box * box);
 
-/** How a check refuses: the feature and its step, both static. */
-typedef GLAY_Result (*GLAY_InlineRefuseFn)(void * user, const char * feature, const char * step, GLAY_Error * error);
 
 /**
  * A style text or an inline box is set in: each value of an inline property layout implements that layout-inline
@@ -199,5 +262,25 @@ GLAY_Result glay__inline_measure(GLAY_InlineEnv * env, const GLAY_Box * box, con
  * into; NULL for any other fragment. The public accessor for painting is designed with painting (step 5).
  */
 const GLAYINLINE_Line * glay__inline_fragment_line(const GLAY_Fragment * fragment, const char ** text, size_t * length);
+
+/** A box whose `text-decoration-line` decorates a run of text (CSS Text Decoration 4, 2.1): the box, or with
+    `first_line` the ::first-line of that box. */
+typedef struct GLAY_InlineDecoration {
+  const GLAY_Box * box;
+  bool first_line;
+} GLAY_InlineDecoration;
+
+/**
+ * The decorating boxes of run `run` of a line's fragment (one glay__inline_layout() made), innermost first, and how
+ * many: the boxes the run's text is in, and the block containers above them, up to and including the nearest atomic
+ * inline (whose ancestors' decorations do not reach its content), each whose `text-decoration-line` is not `none`, and
+ * on the first formatted line the ::first-line of a box that has one that decorates. NULL with 0 for an atomic inline's
+ * run, an outside marker's, and any fragment that is not a line's. Geometry only: what each line looks like is step 5's.
+ */
+const GLAY_InlineDecoration * glay__inline_run_decorations(const GLAY_Fragment * fragment, size_t run, size_t * count);
+
+/** The glyph data of an initial letter's fragment (an inline box fragment of a ::first-letter with `initial-letter`): its
+    own one-line paragraph's line, laid out at its size, and its text; NULL for any other fragment. */
+const GLAYINLINE_Line * glay__inline_fragment_letter(const GLAY_Fragment * fragment, const char ** text, size_t * length);
 
 #endif // GHOTI_IO_GLAY_INLINE_INTERNAL_H

@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>first-line-line-height</title>
+<meta name="spec" content="css-pseudo-4 2.4; css2 10.8.1">
+<meta name="assert" content="A ::first-line line-height makes the first line box taller, the root inline box's strut included; later lines keep the block's.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: 100px; } #a::first-line { line-height: 50px; }
+</style>
+<div id="a"><span id="s">XX</span> XX XX <span id="t">XX</span></div><div id="b">X</div>

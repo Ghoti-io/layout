@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>first-letter-in-span</title>
+<meta name="spec" content="css-pseudo-4 3.1">
+<meta name="assert" content="A first letter inside an inline box is part of that box's content: the inline box is as tall as the letter on the first line.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: 200px; } #a::first-letter { font-size: 40px; }
+</style>
+<div id="a"><span id="s">XX XX</span> XX <span id="t">XX</span></div>

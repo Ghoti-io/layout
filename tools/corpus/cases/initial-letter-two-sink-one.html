@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>initial-letter-two-sink-one</title>
+<meta name="spec" content="css-inline-3 7.1; css-inline-3 7.2">
+<meta name="assert" content="initial-letter: 2 1 is a raised cap: its baseline is the first line's, and only the first line is set beside it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: 200px; } #a::first-letter { initial-letter: 2 1; }
+</style>
+<div id="a">XX <span id="s">XX</span> XX XX XX <span id="t">XX</span> XX XX XX</div><div id="b">X</div>

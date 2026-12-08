@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>first-line-all-fits</title>
+<meta name="spec" content="css-pseudo-4 2.3">
+<meta name="assert" content="When the whole paragraph fits on the first line, all of it is in the first-line style.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: 400px; } #a::first-line { font-size: 30px; }
+</style>
+<div id="a"><span id="s">XX</span> XX <span id="t">X</span></div>

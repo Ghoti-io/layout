@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>first-line-nested-two</title>
+<meta name="spec" content="css-pseudo-4 2.3">
+<meta name="assert" content="The first formatted line passes through two nested blocks and an anonymous one is not needed; the outer block's second child is not on it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: 300px; } #a::first-line { letter-spacing: 5px; }
+</style>
+<div id="a"><div id="b"><div id="c"><span id="s">XXX</span> XX XX XX XX XX XX</div></div><div id="d"><span id="t">XX</span></div></div>

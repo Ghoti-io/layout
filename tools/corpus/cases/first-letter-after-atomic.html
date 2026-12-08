@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>first-letter-after-atomic</title>
+<meta name="spec" content="css-pseudo-4 3.1">
+<meta name="assert" content="An inline-block before any letter is content before it, so the block has no ::first-letter, and the inline-block's own text is not its first letter.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: 200px; } #a::first-letter { font-size: 40px; } #i { display: inline-block; }
+</style>
+<div id="a"><span id="i">XX</span> XX <span id="s">XX</span></div>

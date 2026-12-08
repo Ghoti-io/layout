@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>first-line-inline-box-spans</title>
+<meta name="spec" content="css-pseudo-4 2.4; css2 9.4.2">
+<meta name="assert" content="An inline box that starts on the first line and ends on the second has its first fragment in the first-line style and its second in its own.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: 200px; } #a::first-line { letter-spacing: 10px; } #s { padding: 0 5px; border-left: 3px solid; }
+</style>
+<div id="a">XX <span id="s">XX XX XX</span> <span id="t">XX</span></div>

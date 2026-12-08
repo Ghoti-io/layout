@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>first-line-anonymous-block</title>
+<meta name="spec" content="css-pseudo-4 2.3; css2 9.2.1.1">
+<meta name="assert" content="Inline content before a block child is in an anonymous block, whose first line is the element's first formatted line.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: 200px; } #a::first-line { font-size: 30px; }
+</style>
+<div id="a"><span id="s">XX</span> XX XX<div id="b">XX</div><span id="t">XX</span></div>

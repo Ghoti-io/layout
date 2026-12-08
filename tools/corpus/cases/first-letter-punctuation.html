@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>first-letter-punctuation</title>
+<meta name="spec" content="css-pseudo-4 3.1">
+<meta name="assert" content="Punctuation before the first letter and after it is part of the ::first-letter: an opening parenthesis and a quote before it, a full stop after it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: 300px; } #a::first-letter { font-size: 40px; }
+</style>
+<div id="a">("X." <span id="s">XX</span> XX XX XX XX <span id="t">XX</span></div>

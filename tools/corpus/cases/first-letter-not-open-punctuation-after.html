@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>first-letter-not-open-punctuation-after</title>
+<meta name="spec" content="css-pseudo-4 3.1">
+<meta name="assert" content="Opening punctuation and a dash after the letter are not part of it: only the letter is set larger.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: 300px; } #a::first-letter { font-size: 40px; }
+</style>
+<div id="a">X(<span id="s">XX</span> XX XX XX <span id="t">XX</span></div>

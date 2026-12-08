@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>first-letter-nested-div</title>
+<meta name="spec" content="css-pseudo-4 3.1; css-pseudo-4 2.3">
+<meta name="assert" content="The first letter of a block is in its first formatted line, here inside a nested block.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: 200px; } #a::first-letter { font-size: 40px; }
+</style>
+<div id="a"><div id="b">XX <span id="s">XX</span> XX XX</div><div id="c"><span id="t">XX</span></div></div>

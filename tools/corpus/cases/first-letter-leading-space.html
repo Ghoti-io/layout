@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>first-letter-leading-space</title>
+<meta name="spec" content="css-pseudo-4 3.1; css-text-3 4.1.1">
+<meta name="assert" content="White space before the first letter is collapsed away at the line start and is not part of it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: 200px; } #a::first-letter { font-size: 40px; }
+</style>
+<div id="a">   
+  XX <span id="s">XX</span> XX XX <span id="t">XX</span></div>

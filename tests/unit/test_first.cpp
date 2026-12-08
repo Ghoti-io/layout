@@ -1,0 +1,610 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+// The first line and the first letter (design.md §12): ::first-line through the first formatted line (CSS Pseudo 4,
+// 2.3 and 2.4), ::first-letter (3), initial-letter (CSS Inline 3, 7), text-box-trim (6), the decorating boxes recorded
+// per text run (CSS Text Decoration 4, 2.1), and what is refused. Text is set in Ahem (ascent 0.8em, descent 0.2em, no
+// line gap; every glyph a 1em square, its cap height 0.8em), so every length is worked by hand from the section named.
+
+#include "test_helpers.h"
+
+extern "C" {
+#include "../../src/flow/inline_internal.h"
+}
+
+#include <algorithm>
+#include <cstdint>
+#include <map>
+#include <string>
+#include <vector>
+
+namespace {
+
+// Every fragment's border box by node: an element's own (pseudo NONE), and separately its ::first-letter's; and the line
+// fragments of each block container, by its node.
+struct Laid {
+  std::map<const void *, std::vector<Rect>> rects;
+  std::map<const void *, std::vector<Rect>> letters;
+  std::map<const void *, std::vector<const GLAY_Fragment *>> letter_fragments;
+  std::map<const void *, std::vector<Rect>> lines;
+  std::map<const void *, std::vector<const GLAY_Fragment *>> line_fragments;
+  GLAY_LayoutResult * result = nullptr;
+  Laid() = default;
+  Laid(const Laid &) = delete;
+  Laid & operator=(const Laid &) = delete;
+  Laid(Laid && o) noexcept : rects(std::move(o.rects)), letters(std::move(o.letters)), letter_fragments(std::move(o.letter_fragments)),
+      lines(std::move(o.lines)), line_fragments(std::move(o.line_fragments)), result(o.result) {
+    o.result = nullptr;
+  }
+  ~Laid() {
+    glay_layout_result_unref(result);
+  }
+  Rect at(const void * n) const {
+    auto it = rects.find(n);
+    if (it == rects.end() || it->second.empty()) {
+      return Rect{0, 0, 0, 0};
+    }
+    int32_t x0 = INT32_MAX, y0 = INT32_MAX, x1 = INT32_MIN, y1 = INT32_MIN;
+    for (const Rect & r : it->second) {
+      x0 = std::min(x0, r.x);
+      y0 = std::min(y0, r.y);
+      x1 = std::max(x1, r.x + r.w);
+      y1 = std::max(y1, r.y + r.h);
+    }
+    return Rect{x0, y0, x1 - x0, y1 - y0};
+  }
+};
+
+void collect(const GLAY_Fragment * f, int32_t ox, int32_t oy, const void * owner, Laid & out) {
+  const GMARK_CSS_Flow * flow = glay_fragment_flow(f);
+  GLAY_LogicalSize own = glay_fragment_size(f);
+  GLAY_Unit pw = own.inline_size, ph = own.block_size; // horizontal-tb throughout
+  for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+    const GLAY_Fragment * k = glay_fragment_child(f, i);
+    GLAY_LogicalRect lr{};
+    lr.offset = glay_fragment_child_offset(f, i);
+    lr.size = glay_fragment_size_in(k, flow);
+    GLAY_PhysicalRect pr{};
+    bool c = false;
+    EXPECT_EQ(glay_logical_to_physical(flow, pw, ph, &lr, &pr, &c), GLAY_OK);
+    Rect r{ox + glay_unit_to_raw(pr.x), oy + glay_unit_to_raw(pr.y), glay_unit_to_raw(pr.width), glay_unit_to_raw(pr.height)};
+    const GLAY_Box * b = glay_fragment_box(k);
+    const void * next = owner;
+    if (!b) {
+      out.lines[owner].push_back(r);
+      out.line_fragments[owner].push_back(k);
+    } else if (glay_box_node(b) && glay_box_pseudo(b) == GLAY_PSEUDO_NONE) {
+      out.rects[glay_box_node(b)].push_back(r);
+      next = glay_box_node(b);
+    } else if (glay_box_pseudo(b) == GLAY_PSEUDO_FIRST_LETTER) {
+      out.letters[glay_box_node(b)].push_back(r);
+      out.letter_fragments[glay_box_node(b)].push_back(k);
+    }
+    collect(k, r.x, r.y, next, out);
+  }
+}
+
+Laid lay(Context & cx, const GLAY_Environment & env = viewport()) {
+  Laid out;
+  GLAY_Error e{};
+  GLAY_Result r = glay_context_layout(cx.c, &env, &out.result, &e);
+  EXPECT_EQ(r, GLAY_OK) << (e.message ? e.message : "") << " " << (e.field ? e.field : "");
+  if (r == GLAY_OK) {
+    collect(glay_layout_result_fragment(out.result), 0, 0, nullptr, out);
+  }
+  return out;
+}
+
+const char * const kBase = "body{font:20px/1 Ahem}";
+
+// The first-letter boxes the build made, with their text, in tree order.
+std::vector<std::string> letter_texts(const Laid & l) {
+  std::vector<std::string> out;
+  if (!l.result) {
+    return out;
+  }
+  std::vector<const GLAY_Box *> stack{glay_fragment_box(glay_layout_result_fragment(l.result))};
+  while (!stack.empty()) {
+    const GLAY_Box * b = stack.back();
+    stack.pop_back();
+    if (glay_box_pseudo(b) == GLAY_PSEUDO_FIRST_LETTER) {
+      size_t n = 0;
+      const char * s = glay_box_text(b, &n);
+      out.push_back(std::string(s ? s : "", n));
+    }
+    std::vector<const GLAY_Box *> kids;
+    for (const GLAY_Box * k = glay_box_first_child(b); k; k = glay_box_next_sibling(k)) {
+      kids.push_back(k);
+    }
+    for (auto it = kids.rbegin(); it != kids.rend(); ++it) {
+      stack.push_back(*it);
+    }
+  }
+  return out;
+}
+
+struct Case {
+  const char * body;
+  const char * sheet;
+  const char * feature; // the first refusal, or nullptr for none
+};
+
+void refusals(const std::vector<Case> & cases) {
+  for (const Case & k : cases) {
+    Page p(k.body, std::string(kBase) + k.sheet);
+    Context cx(p, false);
+    Laid l = lay(cx);
+    if (k.feature) {
+      // Among them: a box may also be refused for something else first (a ledger property).
+      ASSERT_FALSE(cx.refused.features.empty()) << k.body << k.sheet;
+      EXPECT_NE(std::find(cx.refused.features.begin(), cx.refused.features.end(), k.feature), cx.refused.features.end())
+          << k.body << k.sheet << ": " << cx.refused.features[0];
+    } else {
+      EXPECT_TRUE(cx.refused.features.empty()) << k.body << k.sheet << ": " << cx.refused.features[0];
+    }
+  }
+}
+
+} // namespace
+
+// ---- ::first-line (CSS Pseudo 4, 2) ----
+
+// A larger font on the first line: the first line breaks sooner (two words of 80px fit in 200px), its line box is the
+// 40px font's, and the text after it is in the ordinary 20px (the second line holds four words, the fourth on it #t).
+TEST(FirstLine, ItsFontSizeBreaksTheFirstLineSooner) {
+  Page p("<div id=a><span id=s>XX</span> XX XX XX <span id=t>XX</span> XX XX</div>",
+      std::string(kBase) + "#a{width:200px} #a::first-line{font-size:40px}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#s")), R(0, 0, 80, 40));
+  EXPECT_EQ(l.at(p.el("#t")), R(120, 40, 40, 20));
+  EXPECT_EQ(l.at(p.el("#a")), R(0, 0, 200, 80));
+  ASSERT_EQ(l.lines[p.el("#a")].size(), 3u);
+  EXPECT_EQ(l.lines[p.el("#a")][0], R(0, 0, 200, 40));
+}
+
+// Letter and word spacing on the first line only.
+TEST(FirstLine, SpacingOnTheFirstLineOnly) {
+  {
+    Page p("<div id=a>XX XX <span id=s>XX</span> XX XX <span id=t>XX</span> XX</div>",
+        std::string(kBase) + "#a{width:200px} #a::first-line{letter-spacing:10px}");
+    Context cx(p);
+    Laid l = lay(cx);
+    // Each letter 30px with its spacing: "XX XX " is 180px, so #s starts the second line, in the ordinary spacing.
+    EXPECT_EQ(l.at(p.el("#s")), R(0, 20, 40, 20));
+    EXPECT_EQ(l.at(p.el("#t")), R(0, 40, 40, 20));
+  }
+  {
+    Page p("<div id=a>XX XX XX XX <span id=s>XX</span> XX XX XX <span id=t>XX</span></div>",
+        std::string(kBase) + "#a{width:300px} #a::first-line{word-spacing:20px}");
+    Context cx(p);
+    Laid l = lay(cx);
+    EXPECT_EQ(l.at(p.el("#s")), R(0, 20, 40, 20));
+    EXPECT_EQ(l.at(p.el("#t")), R(240, 20, 40, 20));
+  }
+}
+
+// The first line's line-height is its strut's too (§10.8.1 in the ::first-line's style); the later lines keep the block's.
+TEST(FirstLine, ItsLineHeightIsTheStruts) {
+  Page p("<div id=a><span id=s>XX</span> XX XX <span id=t>XX</span></div><div id=b>X</div>",
+      std::string(kBase) + "#a{width:100px} #a::first-line{line-height:50px}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#s")), R(0, 15, 40, 20));
+  EXPECT_EQ(l.at(p.el("#t")), R(60, 50, 40, 20));
+  EXPECT_EQ(l.at(p.el("#b")).y, px(70));
+}
+
+// The first formatted line is found through nested blocks (2.3): #a's ::first-line styles #b's first line and not #c.
+TEST(FirstLine, ThroughNestedBlocks) {
+  Page p("<div id=a><div id=b><span id=s>XX</span> XX XX XX <span id=t>XX</span></div><div id=c>XX</div></div>",
+      std::string(kBase) + "#a{width:200px} #a::first-line{font-size:40px}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#s")), R(0, 0, 80, 40));
+  EXPECT_EQ(l.at(p.el("#t")), R(120, 40, 40, 20));
+  EXPECT_EQ(l.at(p.el("#c")), R(0, 60, 200, 20));
+}
+
+// When everything fits on the first line, all of it is in the first-line style; inline content before a block child is
+// an anonymous block's, whose first line is the element's.
+TEST(FirstLine, AllOnTheFirstLineAndAnAnonymousBlock) {
+  {
+    Page p("<div id=a><span id=s>XX</span> XX <span id=t>X</span></div>",
+        std::string(kBase) + "#a{width:400px} #a::first-line{font-size:30px}");
+    Context cx(p);
+    Laid l = lay(cx);
+    EXPECT_EQ(l.at(p.el("#s")), R(0, 0, 60, 30));
+    EXPECT_EQ(l.at(p.el("#t")), R(180, 0, 30, 30));
+    EXPECT_EQ(l.at(p.el("#a")).h, px(30));
+  }
+  {
+    Page p("<div id=a><span id=s>XX</span> XX XX<div id=b>XX</div><span id=t>XX</span></div>",
+        std::string(kBase) + "#a{width:200px} #a::first-line{font-size:30px}");
+    Context cx(p);
+    Laid l = lay(cx);
+    EXPECT_EQ(l.at(p.el("#s")), R(0, 0, 60, 30));
+    EXPECT_EQ(l.at(p.el("#b")), R(0, 50, 200, 20));
+    EXPECT_EQ(l.at(p.el("#t")), R(0, 70, 40, 20));
+  }
+}
+
+// An inline box that starts on the first line and ends on the next is in both styles, one fragment each.
+TEST(FirstLine, AnInlineBoxAcrossTheFirstLinesEnd) {
+  Page p("<div id=a>XX <span id=s>XX XX XX</span> <span id=t>XX</span></div>",
+      std::string(kBase) + "#a{width:200px} #a::first-line{letter-spacing:10px} #s{padding:0 5px;border-left:3px solid}");
+  Context cx(p);
+  Laid l = lay(cx);
+  ASSERT_EQ(l.rects[p.el("#s")].size(), 2u);
+  EXPECT_EQ(l.at(p.el("#s")), R(0, 0, 158, 40));
+  EXPECT_EQ(l.at(p.el("#t")), R(125, 20, 40, 20));
+}
+
+// The intrinsic sizes count the first line in its own style: its max-content is the first line's, all of it, and its
+// min-content the widest unbreakable stretch, the first word at 40px.
+TEST(FirstLine, IntrinsicSizesCountTheFirstLine) {
+  Page p("<div id=a><div id=b>XX XX</div></div><div id=c><div id=d>XX XX</div></div>",
+      std::string(kBase) + "#b{width:max-content} #b::first-line{font-size:40px} #d{width:min-content} #d::first-line{font-size:40px}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#b")).w, px(200));
+  EXPECT_EQ(l.at(p.el("#d")).w, px(80));
+}
+
+TEST(FirstLine, Refusals) {
+  refusals({
+      {"<div id=a>X</div>", "#a::first-line{color:red}", nullptr},
+      {"<div id=a>X</div>", "#a::first-line{font-size:30px}", nullptr},
+      // A ::first-line on the first line of another's: two nest, and the inner is not built.
+      {"<div id=a><div id=b>X</div></div>", "#a::first-line{font-size:30px} #b::first-line{font-size:10px}",
+          "::first-line on the first line of another block's ::first-line (3.9)"},
+      // The first formatted line inside an independent formatting context is not the outer block's.
+      {"<div id=a><div id=b>X</div></div>", "#a::first-line{font-size:30px} #b{display:flow-root}",
+          "::first-line: its first formatted line in an independent formatting context (3.9)"},
+      {"<div id=a><div id=b></div><div id=c>X</div></div>", "#a::first-line{font-size:30px}",
+          "::first-line: its first formatted line past an empty block (3.9)"},
+      // A box on the line that sets what the ::first-line sets does not inherit it.
+      {"<div id=a><span id=s>X</span></div>", "#a::first-line{font-size:30px} #s{font-size:10px}",
+          "an inline box that sets what its ::first-line sets (3.9)"},
+      {"<div id=a><span id=s>X</span></div>", "#a::first-line{font-size:30px} #s{letter-spacing:1px}",
+          "an inline box that sets what its ::first-line sets (3.9)"},
+      // A size the ::first-line does not set is the box's own on the line too.
+      {"<div id=a><span id=s>X</span></div>", "#a::first-line{letter-spacing:3px} #s{font-size:10px}", nullptr},
+      {"<div id=a>X<span id=s>Y</span></div>", "#a::first-line{font-size:30px} #s{display:inline-block}",
+          "an atomic inline under a ::first-line that changes the font or line height (its content inherits it) (3.9)"},
+      {"<div id=a><div id=b>X</div></div>", "#a::first-line{font-size:30px} #b{font-size:10px}",
+          "a block on a ::first-line's line whose font or line height is not the ::first-line element's (3.9)"},
+      {"<div id=a>X</div>", "#a::first-line{white-space:pre}", "::first-line: white-space-collapse other than its element's (1b)"},
+      {"<div id=a>X</div>", "#a::first-line{text-transform:uppercase}", "text-transform (3)"},
+  });
+}
+
+// ---- ::first-letter (CSS Pseudo 4, 3) ----
+
+// The first letter is an inline box of its style, the first child of the box its text is in, and takes room on its line.
+TEST(FirstLetter, AnInlineBoxThatTakesRoomOnItsLine) {
+  Page p("<div id=a>XX <span id=s>XX</span> XX XX <span id=t>XX</span></div>",
+      std::string(kBase) + "#a{width:200px} #a::first-letter{font-size:40px}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(letter_texts(l), std::vector<std::string>{"X"});
+  // The letter is 40px with its 32px ascent: the first line is 40px tall with its baseline at 32px.
+  ASSERT_EQ(l.letters[p.el("#a")].size(), 1u);
+  EXPECT_EQ(l.letters[p.el("#a")][0], R(0, 0, 40, 40));
+  EXPECT_EQ(l.at(p.el("#s")), R(80, 16, 40, 20));
+  EXPECT_EQ(l.at(p.el("#t")), R(60, 40, 40, 20));
+}
+
+// Which characters: punctuation before the letter and after it, but not an opening one or a dash after it; white space
+// before it collapses away.
+TEST(FirstLetter, TheLetterAndItsPunctuation) {
+  struct L {
+    const char * body;
+    const char * text;
+  } cases[] = {
+      {"<div id=a>(\"X.\" XX</div>", "(\"X.\""},
+      {"<div id=a>X( XX</div>", "X"},
+      {"<div id=a>X- XX</div>", "X"},
+      {"<div id=a>   \n  XX</div>", "X"},
+      {"<div id=a><span>XX XX</span></div>", "X"},
+      {"<div id=a><div>XX</div><div>YY</div></div>", "X"},
+  };
+  for (const L & k : cases) {
+    Page p(k.body, std::string(kBase) + "#a::first-letter{color:red}");
+    Context cx(p);
+    Laid l = lay(cx);
+    EXPECT_EQ(letter_texts(l), std::vector<std::string>{k.text}) << k.body;
+  }
+}
+
+// What comes before any letter: an inline-block is content, so there is no first letter, and its own content's first
+// letter is not the block's; nor is a block with a letter that is an independent formatting context.
+TEST(FirstLetter, ContentBeforeTheLetter) {
+  const char * bodies[] = {
+      "<div id=a><span id=i>XX</span> XX</div>",
+      "<div id=a><div id=f>XX</div> XX</div>",
+  };
+  for (const char * b : bodies) {
+    Page p(b, std::string(kBase) + "#a::first-letter{font-size:40px} #i{display:inline-block} #f{display:flow-root}");
+    Context cx(p);
+    Laid l = lay(cx);
+    EXPECT_TRUE(letter_texts(l).empty()) << b;
+  }
+  // A control character ends the search with none.
+  Page p("<div id=a>\x01X</div>", std::string(kBase) + "#a::first-letter{font-size:40px}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_TRUE(letter_texts(l).empty());
+}
+
+// Padding on the letter takes room; a first letter on a ::first-line's line takes the line's spacing as the rest does.
+TEST(FirstLetter, PaddingAndTheFirstLine) {
+  {
+    Page p("<div id=a>XX <span id=s>XX</span> XX XX <span id=t>XX</span></div>",
+        std::string(kBase) + "#a{width:200px} #a::first-letter{padding:0 10px}");
+    Context cx(p);
+    Laid l = lay(cx);
+    EXPECT_EQ(l.at(p.el("#s")), R(80, 0, 40, 20));
+    EXPECT_EQ(l.at(p.el("#t")), R(60, 20, 40, 20));
+  }
+  {
+    Page p("<div id=a>XX <span id=s>XX</span> XX XX XX <span id=t>XX</span></div>",
+        std::string(kBase) + "#a{width:300px} #a::first-line{letter-spacing:5px} #a::first-letter{font-size:40px}");
+    Context cx(p);
+    Laid l = lay(cx);
+    EXPECT_EQ(l.at(p.el("#s")), R(95, 16, 50, 20));
+    EXPECT_EQ(l.at(p.el("#t")), R(60, 40, 40, 20));
+  }
+}
+
+TEST(FirstLetter, Refusals) {
+  refusals({
+      {"<div id=a>X</div>", "#a::first-letter{color:red}", nullptr},
+      {"<div id=a>XX</div>", "#a::first-letter{float:left}", "::first-letter: float (7)"},
+      {"<div id=a>XX</div>", "#a::before{content:'Y'} #a::first-letter{font-size:30px}", "::first-letter in ::before content (3.9)"},
+      {"<div id=a>  XX</div>", "#a{white-space:pre} #a::first-letter{font-size:30px}", "::first-letter after preserved white space (3.9)"},
+      {"<div id=a>(<b>X</b></div>", "#a::first-letter{font-size:30px}", "::first-letter: punctuation before a letter in another box (3.9)"},
+      {"<div id=a>X<b>.Y</b></div>", "#a::first-letter{font-size:30px}", "::first-letter: punctuation after its letter in another box (3.9)"},
+      {"<div id=a><div id=b>XX</div></div>", "#a::first-letter{font-size:30px} #b::first-letter{font-size:10px}",
+          "::first-letter inside another block's ::first-letter (3.9)"},
+      {"<div id=a><div id=b></div>XX</div>", "#a::first-letter{font-size:30px}",
+          "::first-letter: its first formatted line past an empty block (3.9)"},
+      {"<div id=a><span id=s>XX</span></div>", "#a::first-letter{color:red} #s{letter-spacing:2px}",
+          "::first-letter inside a box whose font or line height is not its element's (which it inherits from) (3.9)"},
+      {"<div id=a>X\xC2\xBB YY</div>", "#a::first-letter{font-size:30px}",
+          "::first-letter: punctuation after its letter outside ASCII (opening punctuation and dashes are not part of it) (1b)"},
+  });
+}
+
+// ---- initial-letter (CSS Inline 3, 7) ----
+
+// A two-line drop cap: sized so its cap height spans two lines (16px + 20px over 0.8 is 45px), its baseline on the
+// second line's (36px); its margin box (45px wide, from 0 to 45px down) excludes every line it reaches but the first,
+// which holds it.
+TEST(InitialLetter, ADropCapExcludesTheLinesBesideIt) {
+  Page p("<div id=a>XX <span id=s>XX</span> XX XX XX <span id=t>XX</span> XX XX XX <span id=u>XX</span> XX XX</div>",
+      std::string(kBase) + "#a{width:200px} #a::first-letter{initial-letter:2}");
+  Context cx(p);
+  Laid l = lay(cx);
+  ASSERT_EQ(l.letters[p.el("#a")].size(), 1u);
+  EXPECT_EQ(l.letters[p.el("#a")][0], R(0, 0, 45, 45));
+  EXPECT_EQ(l.at(p.el("#s")), R(85, 0, 40, 20));
+  EXPECT_EQ(l.at(p.el("#t")), R(45, 40, 40, 20));
+  EXPECT_EQ(l.at(p.el("#u")), R(120, 60, 40, 20));
+  EXPECT_EQ(l.at(p.el("#a")).h, px(100));
+  // The letter's fragment carries its own laid-out line.
+  const char * text = nullptr;
+  size_t n = 0;
+  ASSERT_EQ(l.letter_fragments[p.el("#a")].size(), 1u);
+  const GLAYINLINE_Line * line = glay__inline_fragment_letter(l.letter_fragments[p.el("#a")][0], &text, &n);
+  ASSERT_NE(line, nullptr);
+  EXPECT_EQ(std::string(text, n), "X");
+}
+
+// Under a kept ::first-line the ordinary paragraph goes on below the first line: its lines ask for room where they
+// are, so the third line is clear of a two-line cap.
+TEST(InitialLetter, TheOrdinaryParagraphGoesOnBelowTheFirstLine) {
+  Page p("<div id=a>XX <span id=s>XX</span> XX XX XX <span id=t>XX</span> XX XX XX <span id=u>XX</span> XX XX</div>",
+      std::string(kBase) + "#a{width:200px} #a::first-line{word-spacing:5px} #a::first-letter{initial-letter:2}");
+  Context cx(p);
+  Laid l = lay(cx);
+  ASSERT_EQ(l.letters[p.el("#a")].size(), 1u);
+  EXPECT_EQ(l.letters[p.el("#a")][0], R(0, 0, 45, 45));
+  EXPECT_EQ(l.at(p.el("#s")), R(90, 0, 40, 20));
+  EXPECT_EQ(l.at(p.el("#t")), R(45, 40, 40, 20));
+  EXPECT_EQ(l.at(p.el("#u")), R(120, 60, 40, 20));
+  EXPECT_EQ(l.at(p.el("#a")).h, px(100));
+}
+
+// A raised cap (sink below size) moves every line down, and the block holds the letter.
+TEST(InitialLetter, ARaisedCapMovesTheLinesDown) {
+  Page p("<div id=a>XX <span id=s>XX</span> XX XX XX <span id=t>XX</span> XX XX XX</div><div id=b>X</div>",
+      std::string(kBase) + "#a{width:200px} #a::first-letter{initial-letter:2 1}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#s")), R(85, 20, 40, 20));
+  EXPECT_EQ(l.at(p.el("#t")), R(0, 60, 40, 20));
+  EXPECT_EQ(l.at(p.el("#b")).y, px(100));
+}
+
+TEST(InitialLetter, Refusals) {
+  refusals({
+      {"<div id=a>XX</div>", "#a::first-letter{initial-letter:2}", nullptr},
+      {"<div id=a>XX</div>", "#a::first-letter{initial-letter:2.5}",
+          "initial-letter: a size that is not a whole number of lines, or past a thousand (1b)"},
+      {"<div id=a>XX</div>", "#a::first-letter{initial-letter:2 3}", "initial-letter: a sink deeper than its size (1b)"},
+      {"<div id=a>XX</div>", "#a::first-letter{initial-letter:2;initial-letter-align:border-box leading}",
+          "initial-letter-align: border-box with ideographic, hanging or leading (1b)"},
+      {"<div id=a>XX</div>", "#a::first-letter{initial-letter:2;initial-letter-wrap:grid}",
+          "initial-letter-wrap: grid (the 1ic of the containing block's font) (1b)"},
+      {"<div id=a>XX</div>", "#a::first-letter{initial-letter:2;initial-letter-wrap:10%}", "initial-letter-wrap: a percentage (3.9)"},
+      {"<div id=a><span id=s>XX</span></div>", "#s{initial-letter:2}", "initial-letter on a box that is not a ::first-letter (3.9)"},
+      {"<div id=a>XX</div>", "#a::first-line{font-size:30px} #a::first-letter{initial-letter:2}",
+          "initial-letter under a ::first-line that changes the font or line height it is sized against (3.9)"},
+      {"<div id=a>XX</div>", "#a::first-line{line-height:30px} #a::first-letter{initial-letter:2}",
+          "initial-letter under a ::first-line that changes the font or line height it is sized against (3.9)"},
+  });
+}
+
+// ---- text-box-trim (CSS Inline 3, 6) ----
+
+// Trimmed to the cap height over and the alphabetic baseline under: a 40px line box's half-leading is 10px, Ahem's
+// cap height 16px of its 16px ascent, so the first line loses 10px over and the last 10px of half-leading and 4px of
+// descent under.
+TEST(TextBoxTrim, TheFirstAndLastLines) {
+  struct T {
+    const char * trim;
+    double height, s_y;
+  } cases[] = {{"trim-both", 56, 0}, {"trim-start", 70, 0}, {"trim-end", 66, 10}, {"none", 80, 10}};
+  for (const T & k : cases) {
+    Page p("<div id=a><span id=s>XX</span> XX XX <span id=t>XX</span></div><div id=b>X</div>",
+        std::string(kBase) + "#a{width:100px;line-height:40px;text-box-trim:" + k.trim + ";text-box-edge:cap alphabetic}");
+    Context cx(p);
+    Laid l = lay(cx);
+    EXPECT_EQ(l.at(p.el("#a")).h, px(k.height)) << k.trim;
+    EXPECT_EQ(l.at(p.el("#s")).y, px(k.s_y)) << k.trim;
+    EXPECT_EQ(l.at(p.el("#b")).y, px(k.height)) << k.trim;
+  }
+}
+
+// It reaches the first and last formatted lines through nested blocks with no padding or border between.
+TEST(TextBoxTrim, ThroughNestedBlocks) {
+  Page p("<div id=a><div id=c><span id=s>XX</span> XX</div><div id=d>XX <span id=t>XX</span></div></div><div id=b>X</div>",
+      std::string(kBase) + "#a{width:100px;line-height:40px;text-box:trim-both cap alphabetic}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#c")), R(0, 0, 100, 30));
+  EXPECT_EQ(l.at(p.el("#d")), R(0, 30, 100, 26));
+  EXPECT_EQ(l.at(p.el("#b")).y, px(56));
+}
+
+TEST(TextBoxTrim, Refusals) {
+  refusals({
+      {"<div id=a>X</div>", "#a{text-box:trim-both cap alphabetic}", nullptr},
+      {"<div id=a><span id=s>X</span></div>", "#s{text-box-trim:trim-both}", "text-box-trim on an inline box (its content area's edges) (1b)"},
+  });
+}
+
+// ---- decorations (CSS Text Decoration 4, 2.1) ----
+
+namespace {
+
+// The decorating boxes of each run of a line's fragment, as nodes (with the ::first-line's flagged by a trailing '*'),
+// keyed by the run's text.
+std::map<std::string, std::vector<std::string>> decorations(const GLAY_Fragment * line, const std::map<const void *, std::string> & names) {
+  std::map<std::string, std::vector<std::string>> out;
+  const char * text = nullptr;
+  size_t n = 0;
+  const GLAYINLINE_Line * l = glay__inline_fragment_line(line, &text, &n);
+  EXPECT_NE(l, nullptr);
+  for (size_t i = 0; l && i < l->run_count; i++) {
+    size_t count = 0;
+    const GLAY_InlineDecoration * d = glay__inline_run_decorations(line, i, &count);
+    std::vector<std::string> v;
+    for (size_t j = 0; j < count; j++) {
+      auto it = names.find(glay_box_node(d[j].box));
+      v.push_back((it == names.end() ? std::string("?") : it->second) + (d[j].first_line ? "*" : ""));
+    }
+    out[std::string(text + l->runs[i].start, l->runs[i].end - l->runs[i].start)] = v;
+  }
+  return out;
+}
+
+} // namespace
+
+// From the block through an inline box, innermost first; not into an atomic inline, whose own decorates its content.
+TEST(Decorations, PropagatedToTheTextTheyDecorate) {
+  Page p("<div id=a>AA <span id=s>BB <span id=t>CC</span></span> <span id=i>DD</span> EE</div>",
+      std::string(kBase) +
+          "#a{width:400px;text-decoration:underline} #s{text-decoration:line-through} #i{display:inline-block;text-decoration:overline}");
+  Context cx(p);
+  Laid l = lay(cx);
+  std::map<const void *, std::string> names{{p.el("#a"), "a"}, {p.el("#s"), "s"}, {p.el("#t"), "t"}, {p.el("#i"), "i"}};
+  ASSERT_EQ(l.line_fragments[p.el("#a")].size(), 1u);
+  auto d = decorations(l.line_fragments[p.el("#a")][0], names);
+  EXPECT_EQ(d["AA "], (std::vector<std::string>{"a"}));
+  EXPECT_EQ(d["BB "], (std::vector<std::string>{"s", "a"}));
+  EXPECT_EQ(d["CC"], (std::vector<std::string>{"s", "a"})); // #t sets none
+  EXPECT_EQ(d[" EE"], (std::vector<std::string>{"a"}));
+  // The inline-block's text decorates with its own only.
+  ASSERT_EQ(l.line_fragments[p.el("#i")].size(), 1u);
+  auto di = decorations(l.line_fragments[p.el("#i")][0], names);
+  EXPECT_EQ(di["DD"], (std::vector<std::string>{"i"}));
+  // And it moves nothing.
+  EXPECT_EQ(l.at(p.el("#t")), R(120, 0, 40, 20));
+}
+
+// A ::first-line that decorates is a decorating box on the first line only, just inside its element.
+TEST(Decorations, TheFirstLinesOnTheFirstLine) {
+  Page p("<div id=a>AA <span id=s>BB</span> CC DD</div>", std::string(kBase) + "#a{width:200px} #a::first-line{text-decoration:underline}");
+  Context cx(p);
+  Laid l = lay(cx);
+  std::map<const void *, std::string> names{{p.el("#a"), "a"}, {p.el("#s"), "s"}};
+  ASSERT_EQ(l.line_fragments[p.el("#a")].size(), 2u);
+  auto first = decorations(l.line_fragments[p.el("#a")][0], names);
+  auto second = decorations(l.line_fragments[p.el("#a")][1], names);
+  EXPECT_EQ(first["AA "], (std::vector<std::string>{"a*"}));
+  EXPECT_EQ(first["BB"], (std::vector<std::string>{"a*"}));
+  for (const auto & kv : second) {
+    EXPECT_TRUE(kv.second.empty()) << kv.first;
+  }
+}
+
+TEST(Decorations, Refusals) {
+  refusals({
+      {"<div id=a><span id=c>X</span></div>", "#c{display:contents;text-decoration:underline}",
+          "text-decoration-line on display: contents (no box to propagate from) (3.9)"},
+  });
+}
+
+// ---- restyles ----
+
+// An edit of a ::first-line or ::first-letter rebuilds, and the result is a layout from scratch's: on a block with inline
+// content, and on one whose first formatted line is a child's (whose own restyle would otherwise keep the boxes).
+TEST(FirstRestyle, AnEditOfEitherIsLaidOutAgain) {
+  const char * bodies[] = {"<div id=a>XX <span id=s>XX</span> XX XX <span id=t>XX</span></div>",
+      "<div id=a><div id=b>XX <span id=s>XX</span> XX XX <span id=t>XX</span></div></div>"};
+  for (const char * body : bodies) {
+    Page p(body, std::string(kBase) +
+        "#a{width:200px} .f::first-line{font-size:40px} .g::first-letter{font-size:40px} .h::first-letter{color:red}");
+    Context cx(p);
+    Laid before = lay(cx);
+    EXPECT_EQ(before.at(p.el("#t")), R(60, 20, 40, 20));
+    GMARK_Tree_Node * a = p.el("#a");
+    const char * classes[] = {"f", "g", "", "f h", "", "g"};
+    for (const char * cls : classes) {
+      ASSERT_EQ(gmark_tree_element_set_attribute(a, nullptr, nullptr, "class", cls, std::strlen(cls)), GMARK_TREE_OK);
+      p.sync();
+      GLAY_Change ch{a, GLAY_CHANGE_STYLE};
+      ASSERT_EQ(glay_context_changed(cx.c, &ch, 1, nullptr), GLAY_OK);
+      Laid got = lay(cx);
+      Context scratch(p);
+      Laid want = lay(scratch);
+      EXPECT_EQ(got.at(p.el("#s")), want.at(p.el("#s"))) << body << " " << cls;
+      EXPECT_EQ(got.at(p.el("#t")), want.at(p.el("#t"))) << body << " " << cls;
+      EXPECT_EQ(letter_texts(got), letter_texts(want)) << body << " " << cls;
+    }
+  }
+}
+
+int main(int argc, char ** argv) {
+  ::testing::InitGoogleTest(&argc, argv);
+  return RUN_ALL_TESTS();
+}

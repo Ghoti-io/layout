@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>initial-letter-three</title>
+<meta name="spec" content="css-inline-3 7.1; css-inline-3 7.2">
+<meta name="assert" content="initial-letter: 3 makes a drop cap three lines tall; three lines are set beside it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: 300px; } #a::first-letter { initial-letter: 3; }
+</style>
+<div id="a">XX <span id="s">XX</span> XX XX XX XX XX <span id="t">XX</span> XX XX XX XX XX XX <span id="u">XX</span> XX XX XX XX XX XX XX XX XX</div>

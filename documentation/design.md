@@ -359,7 +359,7 @@ by hand, in the same way.
 | --- | --- | --- |
 | Box generation: `display`, anonymous boxes, `display: contents`, `::before`, `::after`, `::marker`, list markers, counters and generated content | 3 | counter scope is document order |
 | Block layout, margin collapsing, collapsing through, independent formatting contexts | 3 | the margin strut is a propagated output (§3) |
-| Inline layout: paragraphs built and placed through layout-inline, `::first-line`, `::first-letter`, `initial-letter` | 3 | |
+| Inline layout: paragraphs built and placed through layout-inline, `::first-line`, `::first-letter`, `initial-letter` | 3 | built (3.3a to 3.3d) |
 | Intrinsic sizing: the measure operation, contributions, the intrinsic size keywords and functions in both axes | 3 | built (3.5); `calc-size()` is 3.9's and `anchor-size()` 4's |
 | Cyclic percentage: a preferred size percentage inside a measure | 3 | behaves as `auto` (CSS Sizing 3, 5.2.1); built (3.5) |
 | Cyclic percentage: a max size percentage inside a measure | 3 | behaves as `none`; built (3.5) |
@@ -370,7 +370,7 @@ by hand, in the same way.
 | Cyclic percentage: a percentage of a containing block's block size that is not definite | 3 | the CSS 2 rules (§10.5, §10.7), as in a layout; an orthogonal flow's inline size percentage is automatic (CSS Writing Modes 4, 7.3); built (3.5) |
 | Baseline alignment: inline-block (3), flex and grid (6), table (7); first and last baseline sets | 3, 6, 7 | |
 | The baseline model: `dominant-baseline`, `alignment-baseline` on inline boxes | 3 | layout-inline leaves it to the caller |
-| Text decorations: propagation across inline boxes (3); geometry from the face, style and color (5) | 3, 5 | |
+| Text decorations: propagation across inline boxes (3); geometry from the face, style and color (5) | 3, 5 | propagation built (3.3d): the decorating boxes of each text run, recorded with its line (§12) |
 | Overflow: scrollable overflow, scrollports, clipping, `scrollbar-gutter` | 3 | the scroll offset and the scrollbar thickness are the caller's environment |
 | Containment and `content-visibility`, size containment | 3 | containment changes intrinsic sizing |
 | Replaced content: natural sizes, `aspect-ratio`, `object-fit`, `object-position` | 3 | the caller measures replaced content, form controls included, through an interface that comes with step 3 |
@@ -619,7 +619,7 @@ it lands. A refusal names the step that builds it:
 | 3.3a | inline formatting contexts: text and inline boxes, anonymous block boxes, inline box edges, line heights and the strut, the lines' baselines (built, below) |
 | 3.3b | atomic inlines (`inline-block`, `inline flow-root`, an inline of another writing mode) and the baseline model: `vertical-align: top` and `bottom`, `baseline-source`, `dominant-baseline` (built, below); `vertical-align: center` and the baselines other than the alphabetic one are layout-inline's to give (1b) |
 | 3.3c | markers placed inside and outside, `marker-side`, `font-variant-numeric`, inline list items, `run-in` (built, below); `list-item` on `::before` and `::after` waits on markup for the nested marker's style, `quotes: auto` on locale data (both 3.9), and `leader()` on layout-inline (1b) |
-| 3.3d | `::first-line`, `::first-letter`, `initial-letter`, `text-box-trim`, decoration propagation |
+| 3.3d | `::first-line`, `::first-letter`, `initial-letter`, `text-box-trim`, decoration propagation (built, below); what layout-inline does not give is refused for it (1b), and the rest by name with its step |
 | 3.3e | the line height quirks of quirks and limited-quirks mode, the scripts that break by dictionary |
 | 3.4 | replaced elements |
 | 3.5 | intrinsic sizing: the measure operation and the intrinsic size keywords (built, below) |
@@ -1172,6 +1172,137 @@ an inline box like any other, in an anonymous block box with the inline
 content after it. No pinned browser implements `run-in`, so its cases are unit
 tests only (`test_marker.cpp`), worked from the section's text. A restyle that
 makes or unmakes a run-in rebuilds the boxes.
+
+**The first line and the first letter** (step 3.3d; CSS Pseudo 4 §2 and §3;
+CSS Inline 3 §6 and §7; CSS Text Decoration 4 §2.1).
+
+*The first formatted line* (CSS Pseudo 4 §2.3) of a block container is its own
+first line when it holds an inline formatting context, and otherwise the first
+formatted line of its first in-flow child, when that is a block container in
+the same block formatting context (an anonymous block box included, an outside
+marker passed over). One predicate, `glay__inline_first_line_child()`, decides
+it for box generation's checks and for the layout's walk up; its mirror for
+the last line box serves `text-box-trim`.
+
+*`::first-line`.* Box generation asks the tree for each block container's
+`::first-line` and keeps the style, for the layout, when its cascade has a
+winner (a style made from a block, which has no cascade, counts). The layout of
+an inline formatting context walks up the first-line chain from its container
+to the nearest kept one. The properties it sets that inline layout reads are
+those of its style whose value is not its element's: the font (family, size,
+weight, style, width), `line-height`, `letter-spacing`, `word-spacing` and
+`font-variant-numeric` (§2.4: the rest that apply to it, color and
+background, are the painter's). The paragraph is then made twice over the same
+text: once in the first-line style, where every style in
+the formatting context (the root inline box's strut included) reads those
+properties from the `::first-line` (it inherits them, so that is their value
+there), and once in its own. `glayinline_first_line_stop()` says where the
+first line ends, from both paragraphs (the ordinary one's `balance` or
+`pretty` included, which only it can weigh); the first-line paragraph is laid
+out to that byte (`end_byte`) and the ordinary one from it (`start_byte`), its
+line count and its first line box's top continuing the first's. When all the
+text fits on the first line the first-line paragraph holds it all. An atomic
+inline's and a marker's own style are not read through the `::first-line`:
+they are not the line's text. The intrinsic sizes lay both out the same way, at
+zero width and at the wider of the two max-content widths.
+
+Refused (3.9 unless named): a `::first-line` on the first line of another
+block's (`::first-line on the first line of another block's ::first-line`,
+which would nest); a first formatted line inside an independent formatting
+context, or past an empty block; on the line, a block whose font or line
+height is not the `::first-line` element's (it would not inherit them); a box
+that sets one of the properties the `::first-line` sets (its own value would
+win where layout reads the `::first-line`'s), and with the font size among
+them, one that sets a length relative to the font (`line-height`, the
+spacings, `baseline-shift`, inline margins, borders and padding, computed from
+the size it has off the line); an atomic inline under a `::first-line` that
+changes the font or line height, whose content would inherit it; a
+`white-space-collapse` or `text-wrap-mode` other than its element's (1b: the
+paragraph's, one for its whole text in layout-inline); and the ledger's
+properties, where the `::first-line`'s value is not its element's.
+
+*`::first-letter`.* A block container's `::first-letter` that sets anything
+waits for the first text of its first formatted line: box generation carries
+it into a first in-flow block child before any inline content, drops it at an
+atomic inline (content before any letter: there is no first letter, and the
+inline-block's own first letter is not the block's) or at a block that
+establishes an independent formatting context, and drops it when its block
+closes. In the first text node that is not all collapsible white space, the
+white space before the letter collapses away, and `glayinline_first_letter_length()`
+gives the letter with the punctuation before it and after it. The punctuation
+after it leaves out opening punctuation and dashes (§3.1: P − (Ps ∪ Pd)), which
+layout-inline keeps; an ASCII one ends the match, and any match past the
+letter in other characters is refused (1b, below). The letter is an inline box
+of the `::first-letter`'s style, node its element and pseudo
+`GLAY_PSEUDO_FIRST_LETTER`, holding that text; it is the first child of the box
+the text was in, and the rest of the text node is a text run after it. It is
+checked as an inline box is.
+
+Refused (3.9 unless named): `float` on it (7); its text in a `::before` or
+`::after`; preserved white space before it; punctuation before a letter that
+is in another box, or punctuation after it that continues in another box; a
+`::first-letter` inside another block's (they would nest); one whose first
+formatted line is past an empty block; one inside a box whose font or line
+height is not its element's (markup computes it from its element, where §3.2
+has it inherit from the box it is in); punctuation after the letter outside
+ASCII (1b: layout-inline does not leave out opening punctuation and dashes).
+
+*`initial-letter`* (CSS Inline 3 §7) on a `::first-letter` makes it an initial
+letter, laid out in layout-inline's terms. Its size and baseline are
+`glayinline_initial_letter_box_aligned()`'s, against the body's line pitch and
+first baseline, which are its root inline box's (§7.2: the lines are its
+containing block's). `border-box` alignment (alphabetic) is layout's: the
+letter's border box spans the body's cap height on the first line to the
+baseline of its last line, and its font size is what makes its content area
+fill the rest. Its text is its own one-line paragraph at that size. In its line
+it is one object as wide as its margin box's exclusion on the first line
+(`glayinline_initial_letter_exclusion()`), of no height (§7.4: it does not add
+to the line's height). Every line box after the first that its margin box
+reaches is narrowed by its exclusion beside that band (through the line box
+callback). A raised letter, whose margin box starts above the first line box,
+moves every line down by the difference; the block grows to hold a letter that
+reaches below its last line. Its fragment is its border box with its baseline
+where it was put, carrying its own laid-out line
+(`glay__inline_fragment_letter()`). Its exclusion of the blocks after its own,
+as a float's, is step 7's. The kerned inset of §7.5 is not taken (1b).
+
+Refused: a size that is not a whole number of lines, or past a thousand, and a
+sink deeper than the size (1b: layout-inline sizes whole lines); `border-box`
+with `ideographic`, `hanging` or `leading` (1b); `initial-letter-wrap: grid`
+(1b: the `1ic` is the font's) and a percentage (3.9: box generation does not
+know the containing block); `initial-letter` on a box that is not a
+`::first-letter` (3.9); an initial letter under a `::first-line` that changes
+the font or line height it is sized against (3.9). A refused one is laid out
+as an ordinary `::first-letter`.
+
+*`text-box-trim`* (CSS Inline 3 §6.1). An inline formatting context's first
+line box is trimmed at its over side when its container, or a box up the
+first-line chain with no block-start border or padding below it, has
+`trim-start` or `trim-both`; its last line box at its under side likewise
+with the last-line chain and `trim-end`. The edges are the container's
+`text-box-edge`, and the amounts `glayinline_text_box_trim()`'s, against the
+root inline box's font on that line. The lines move up by the first and the
+block's content ends short by the last. On an inline box it is refused (1b:
+its content area's edges are layout-inline's to give).
+
+*Decorations* (CSS Text Decoration 4 §2.1) move nothing; layout records what
+the painter needs to draw them where they belong. For each span of a
+paragraph it keeps the list of decorating boxes, innermost first: from the
+box its text is in, up through every box whose `text-decoration-line` is not
+`none` (an anonymous box shares its parent's style and a text run its
+element's, so each is counted at its own box), to the nearest atomic inline,
+whose ancestors' decorations do not reach its content. On the first formatted
+line a `::first-line` that decorates is one more, just inside its element, as
+a record with `first_line` set. An atomic inline and a marker have no list.
+The list is internal for now (`glay__inline_run_decorations()`, by a line
+fragment's run) and becomes the painter's at step 5, which draws each from
+its box's style and the face's metrics. Refused: `text-decoration-line` on a
+`display: contents` element (3.9), which has no box to propagate from.
+
+*Restyles.* An element that had, or now has, a `::first-line` or
+`::first-letter` that sets anything rebuilds the boxes, as does a change of an
+element's `text-decoration-line` or `text-box-trim`, which reach past its own
+box.
 
 **What is refused**, by name, the box's or the text's element named:
 

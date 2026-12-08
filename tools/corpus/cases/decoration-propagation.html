@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>decoration-propagation</title>
+<meta name="spec" content="css-text-decor-4 2.1">
+<meta name="assert" content="Text decorations propagate from a block to its inline content and through inline boxes, and are not drawn into atomic inlines; none of it moves anything.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: 200px; text-decoration: underline; } #s { text-decoration: line-through; padding: 0 5px; } #i { display: inline-block; text-decoration: overline; }
+</style>
+<div id="a">XX <span id="s">XX <span id="t">XX</span></span> <span id="i">XX</span> XX</div>

@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>decoration-first-line</title>
+<meta name="spec" content="css-text-decor-4 2.1; css-pseudo-4 2.4">
+<meta name="assert" content="A ::first-line text-decoration decorates the first line's text and moves nothing.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: 200px; } #a::first-line { text-decoration: underline; }
+</style>
+<div id="a">XX <span id="s">XX</span> XX XX <span id="t">XX</span></div>

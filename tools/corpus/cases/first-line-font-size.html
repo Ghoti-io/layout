@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>first-line-font-size</title>
+<meta name="spec" content="css-pseudo-4 2.3; css-pseudo-4 2.4">
+<meta name="assert" content="A ::first-line font-size sets the first line's text larger, so it breaks sooner, and an inline box on it is as tall as that text; the lines after are in the ordinary size.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: 200px; } #a::first-line { font-size: 40px; }
+</style>
+<div id="a"><span id="s">XX</span> XX XX XX <span id="t">XX</span> XX XX</div>

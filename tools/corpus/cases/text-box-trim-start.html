@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-box-trim-start</title>
+<meta name="spec" content="css-inline-3 6.1; css-inline-3 6.2">
+<meta name="assert" content="text-box-trim: trim-start trims only the first line's over side, to the text edge.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: 100px; line-height: 40px; text-box-trim: trim-start; text-box-edge: text; }
+</style>
+<div id="a"><span id="s">XX</span> XX XX <span id="t">XX</span></div><div id="b">X</div>

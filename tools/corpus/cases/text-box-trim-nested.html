@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-box-trim-nested</title>
+<meta name="spec" content="css-inline-3 6.1">
+<meta name="assert" content="A block's text-box-trim trims its first formatted line inside a nested block, and its last line inside its last child.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: 100px; line-height: 40px; text-box: trim-both cap alphabetic; }
+</style>
+<div id="a"><div id="c"><span id="s">XX</span> XX</div><div id="d">XX <span id="t">XX</span></div></div><div id="b">X</div>

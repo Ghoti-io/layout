@@ -47,6 +47,15 @@
  * that a block box follows is generated at the start of that box's first inline formatting context; any other is
  * an inline box.
  *
+ * **The first line and the first letter** (design.md §12, "The first line and the first letter"). A `::first-line`
+ * styles the content of its element's first formatted line, found through nested blocks; it generates no box, and a
+ * line fragment's text is in its style where it is on that line. A `::first-letter` is an inline box whose node is
+ * its element and whose pseudo is ::GLAY_PSEUDO_FIRST_LETTER, holding the letter and its punctuation as its text
+ * (glay_box_text()), the first child of the box that text was in; the rest of the text node is a text run after it.
+ * With `initial-letter` its fragment is the letter's border box, placed beside the lines it excludes. A block
+ * container's `text-box-trim` trims its first and last line boxes. A text decoration moves nothing; the boxes that
+ * decorate each run of text are recorded with the line for the painter.
+ *
  * **What is not built is refused by name.** A property the ledger refuses (refusal.h), a `display` value, a
  * kind of content or a flow a later step builds is a refusal: a ::GLAY_Refusal naming the element, the
  * feature and the Build Order step that owns it. The strict form fails the layout on the first, with

@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>first-letter-font-size</title>
+<meta name="spec" content="css-pseudo-4 3; css-pseudo-4 3.2">
+<meta name="assert" content="A ::first-letter font-size makes the first letter an inline box of that size, which takes room on the first line and raises it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: 200px; } #a::first-letter { font-size: 40px; }
+</style>
+<div id="a">XX <span id="s">XX</span> XX XX <span id="t">XX</span></div>

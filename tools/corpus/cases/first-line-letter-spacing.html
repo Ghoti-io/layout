@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>first-line-letter-spacing</title>
+<meta name="spec" content="css-pseudo-4 2.4; css-text-4 9.2">
+<meta name="assert" content="A ::first-line letter-spacing widens the first line's letters, so fewer fit; the second line has none.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: 200px; } #a::first-line { letter-spacing: 10px; }
+</style>
+<div id="a">XX XX <span id="s">XX</span> XX XX <span id="t">XX</span> XX</div>

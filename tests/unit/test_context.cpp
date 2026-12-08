@@ -1329,7 +1329,7 @@ std::map<const void *, Rect> try_layout(Context & cx, const GLAY_Environment & e
 TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
   const char * classes[] = {"", "w1", "w2", "m1", "m2", "p1", "h1", "h2", "n", "f", "bb", "mx", "c", "g", "vr", "vl", "ht", "li",
       "q", "i1", "i2", "i3", "i4", "t1", "t2", "t3", "k1", "k2", "k3", "k4", "k5", "k6", "k7", "ko", "a1", "a2", "a3", "a4",
-      "a5", "l1", "l2", "l3", "cr", "ri"};
+      "a5", "l1", "l2", "l3", "cr", "ri", "fl", "fe", "fx", "ix", "tb", "td"};
   const std::string sheet =
       ".w1{width:300px} .w2{width:40%} .m1{margin:7px auto 3px} .m2{margin:-5px 11px 13px -2px} .p1{padding:9px 1% 4px}"
       ".h1{height:33px} .h2{height:20%;min-height:6px} .n{display:none} .f{display:flow-root;margin-top:12px}"
@@ -1359,7 +1359,13 @@ TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
       // that it joins the block after it when there is one.
       " .l1,.l2,.l3{display:list-item;padding-left:30px} .l1{list-style-type:'* '} .l2{list-style-type:decimal}"
       " .l3{list-style-type:'- ';list-style-position:inside} .cr{counter-reset:list-item 4}"
-      " .ri{display:run-in;unicode-bidi:normal}";
+      " .ri{display:run-in;unicode-bidi:normal}"
+      // The first line and the first letter (step 3.3d): a ::first-line font size and spacing, which move where the
+      // first line ends (fl, fe), a ::first-letter (fx) and an initial letter (ix), text-box-trim (tb) and a decoration
+      // (td), which moves nothing.
+      " .fl::first-line{font-size:30px} .fe::first-line{word-spacing:25px;text-decoration:underline}"
+      " .fx::first-letter{font-size:35px;padding-left:2px} .ix::first-letter{initial-letter:2}"
+      " .tb{text-box:trim-both cap alphabetic;line-height:30px} .td{text-decoration:underline}";
   const std::string body_text = "<div id=e0><div id=e1></div><div id=e2><div id=e3></div><div id=e4></div></div></div>"
                            "<div id=e5><div id=e6><div id=e7></div></div></div><div id=e8> </div><div id=e9>Y<span "
                            "id=e10>Z Z</span><span id=e11>W W</span></div>";

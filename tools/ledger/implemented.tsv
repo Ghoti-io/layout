@@ -39,6 +39,9 @@ font-variant-numeric	not-a-length	not-a-length
 font-weight	not-a-length	not-a-length
 font-width	not-a-length	not-a-length
 height	saturate	zero
+initial-letter	not-a-length	not-a-length
+initial-letter-align	not-a-length	not-a-length
+initial-letter-wrap	saturate	up
 inline-size	saturate	zero
 letter-spacing	saturate	up
 line-height	saturate	up
@@ -77,6 +80,9 @@ padding-top	saturate	zero
 quotes	not-a-length	not-a-length
 text-align-all	not-a-length	not-a-length
 text-align-last	not-a-length	not-a-length
+text-box-edge	not-a-length	not-a-length
+text-box-trim	not-a-length	not-a-length
+text-decoration-line	not-a-length	not-a-length
 text-indent	saturate	up
 text-orientation	not-a-length	not-a-length
 text-wrap-mode	not-a-length	not-a-length

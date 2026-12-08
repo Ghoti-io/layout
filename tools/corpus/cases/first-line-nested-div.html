@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>first-line-nested-div</title>
+<meta name="spec" content="css-pseudo-4 2.3">
+<meta name="assert" content="The first formatted line of a block whose first in-flow child is a block is that child's first line, so the outer ::first-line styles it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: 200px; } #a::first-line { font-size: 40px; }
+</style>
+<div id="a"><div id="b"><span id="s">XX</span> XX XX XX <span id="t">XX</span></div><div id="c">XX</div></div>

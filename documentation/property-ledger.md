@@ -11,7 +11,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 161 |
 | none | 153 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 83 |
+| implemented | 89 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 249 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -452,9 +452,9 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `image-orientation` | css-images | layout | 3 | 5 | refused |  | it swaps the natural width and height of a quarter-turned image |
 | `image-rendering` | css-images | paint | - | 5 |  |  |  |
 | `image-resolution` | css-images-4 | layout | 3 | 5 | refused |  | it scales the natural size |
-| `initial-letter` | css-inline | layout | 3 | - | refused |  | an initial letter is an exclusion that layout composes from ordinary paragraphs |
-| `initial-letter-align` | css-inline | inline | 1b | - | refused |  |  |
-| `initial-letter-wrap` | css-inline | inline | 1b | - | refused | yes |  |
+| `initial-letter` | css-inline | layout | 3 | - | implemented (not-a-length, not-a-length) |  | an initial letter is an exclusion that layout composes from ordinary paragraphs; a fractional size or a sink past it waits on layout-inline (1b) |
+| `initial-letter-align` | css-inline | inline | 3 | - | implemented (not-a-length, not-a-length) |  | the alignments are layout-inline's sizing and border-box (alphabetic) is layout's (3); border-box with another alignment waits on layout-inline (1b) |
+| `initial-letter-wrap` | css-inline | inline | 3 | - | implemented (saturate, up) | yes | none, first, all and a length through layout-inline's exclusion (3); grid waits on layout-inline (1b), a percentage on box generation knowing its containing block (3.9) |
 | `inline-size` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `inline-sizing` | css-inline | inline | 1b | - | refused |  | stretch of an inline-level box in its line; layout-inline's list (Corey, 2026-12-05) |
 | `input-security` | css-forms | none | - | - |  |  | form controls are the caller's replaced content, which the caller measures |
@@ -750,13 +750,13 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `text-anchor` | SVG | none | - | - |  |  | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |
 | `text-autospace` | css-text-4 | inline | 3 | - | refused |  |  |
 | `text-box` | css-inline | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
-| `text-box-edge` | css-inline | inline | 3 | - | refused |  |  |
-| `text-box-trim` | css-inline | inline | 3 | - | refused |  | layout asks layout-inline for the trim amounts at a block's first and last line |
+| `text-box-edge` | css-inline | inline | 3 | - | implemented (not-a-length, not-a-length) |  | the edges of a block container's first and last lines (3); an inline box's, with its text-box-trim, wait on layout-inline (1b) |
+| `text-box-trim` | css-inline | inline | 3 | - | implemented (not-a-length, not-a-length) |  | layout asks layout-inline for the trim amounts at a block's first and last line |
 | `text-combine-upright` | css-writing-modes | inline | 3 | - | refused |  |  |
 | `text-decoration` | css-text-decor-4 | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `text-decoration-color` | css-text-decor-4 | paint | - | 5 |  | yes | decoration geometry, style and color are step 5's (layout-paint); propagation is classified below |
 | `text-decoration-inset` | css-text-decor-4 | paint | - | 5 |  | yes | decoration geometry, style and color are step 5's (layout-paint); propagation is classified below |
-| `text-decoration-line` | css-text-decor-4 | layout | 3 | 5 | refused |  | propagation to descendants' inline boxes (3); drawing is layout-paint's (5) |
+| `text-decoration-line` | css-text-decor-4 | layout | 3 | 5 | implemented (not-a-length, not-a-length) |  | propagation to descendants' inline boxes (3), recorded per text fragment; drawing is layout-paint's (5) |
 | `text-decoration-skip` | css-text-decor-4 | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `text-decoration-skip-box` | css-text-decor-4 | paint | - | 5 |  |  | decoration geometry, style and color are step 5's (layout-paint); propagation is classified below |
 | `text-decoration-skip-ink` | css-text-decor-4 | paint | - | 5 |  |  | decoration geometry, style and color are step 5's (layout-paint); propagation is classified below |
