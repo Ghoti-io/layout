@@ -11,7 +11,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 161 |
 | none | 153 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 51 |
+| implemented | 58 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 249 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -342,9 +342,9 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `corner-top-right` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `corner-top-right-shape` | css-borders | layout | 7 | 5 | refused |  | shape-outside's margin-box follows the corner shape (7); drawing is layout-paint's |
 | `corner-top-shape` | css-borders | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
-| `counter-increment` | css-lists | layout | 3 | - | refused |  | list markers and counters |
-| `counter-reset` | css-lists | layout | 3 | - | refused |  | list markers and counters |
-| `counter-set` | css-lists | layout | 3 | - | refused |  | list markers and counters |
+| `counter-increment` | css-lists | layout | 3 | - | implemented (not-a-length, not-a-length) |  | list markers and counters |
+| `counter-reset` | css-lists | layout | 3 | - | implemented (not-a-length, not-a-length) |  | list markers and counters |
+| `counter-set` | css-lists | layout | 3 | - | implemented (not-a-length, not-a-length) |  | list markers and counters |
 | `cue` | css-speech | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `cue-after` | css-speech | none | - | - |  |  | aural rendering |
 | `cue-before` | css-speech | none | - | - |  |  | aural rendering |
@@ -487,9 +487,9 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `line-snap` | css-line-grid | layout | 7 | - | refused |  | line grids; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
 | `link-parameters` | css-link-params | none | - | - |  |  | parameters for fetching an SVG resource; the caller's |
 | `list-style` | css-lists | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `list-style-image` | css-lists | layout | 3 | 5 | refused | yes | the marker image is drawn |
-| `list-style-position` | css-lists | layout | 3 | - | refused |  | list markers and counters |
-| `list-style-type` | css-lists | layout | 3 | - | refused | yes | list markers and counters |
+| `list-style-image` | css-lists | layout | 3 | 5 | implemented (not-a-length, not-a-length) | yes | the marker image is drawn |
+| `list-style-position` | css-lists | layout | 3 | - | implemented (not-a-length, not-a-length) |  | list markers and counters |
+| `list-style-type` | css-lists | layout | 3 | - | implemented (not-a-length, not-a-length) | yes | list markers and counters |
 | `margin` | css-box | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `margin-block` | css-logical | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `margin-block-end` | css-logical | layout | 3 | - | implemented (saturate, zero) | yes |  |
@@ -623,7 +623,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `position-try-order` | css-anchor-position | layout | 4 | - | refused |  |  |
 | `position-visibility` | css-anchor-position | layout | 4 | 5 | refused |  | a hidden anchored box is laid out and not drawn |
 | `print-color-adjust` | css-color-adjust | paint | - | 5 |  |  |  |
-| `quotes` | css-content | layout | 3 | - | refused |  | generated content |
+| `quotes` | css-content | layout | 3 | - | implemented (not-a-length, not-a-length) |  | generated content |
 | `r` | SVG | none | - | - |  | yes | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |
 | `reading-flow` | css-display | none | - | - |  |  | navigation and reading order; no geometry |
 | `reading-order` | css-display | none | - | - |  |  | navigation and reading order; no geometry |

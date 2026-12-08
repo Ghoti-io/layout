@@ -131,6 +131,8 @@ struct GLAY_Context {
      and the root's (independent, in the principal writing mode). */
   GLAY_BlockModeData block_data[3][3];
   GLAY_Mode block_modes[3][3], viewport_mode;
+  GLAY_Mode marker_mode; /* a list item's ::marker box, which inline layout places (3.3); the block mode passes over it */
+  GLAY_Counters * counters; /* box generation's counters and quote depth (counters.c) */
 
   GLAY_BoxTree * boxes; /* NULL until built, and after a failed build */
   bool root_is_html;    /* the root is an HTML html element, in quirks mode (§3.6 fills it) */
@@ -196,6 +198,20 @@ static void free_boxes(GLAY_Context * c) {
   c->refusal_count = 0;
 }
 
+/* A list item's ::marker box is placed against its first line box, or inline at the start of its contents (CSS Lists 3,
+   3.5): inline layout's (3.3). Box generation reports it, and the block mode lays the list item out as if it were absent,
+   so this mode is never run; it fails if it is. */
+static GLAY_Result marker_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error) {
+  (void)mode;
+  (void)step;
+  return fail(error, GLAY_ERR_INTERNAL, "A list marker was laid out, which inline layout (3.3) builds", "::marker");
+}
+
+static void marker_release(const GLAY_Mode * mode, void * local) {
+  (void)mode;
+  (void)local;
+}
+
 GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Context ** out, GLAY_Error * error) {
   GLAY_Context * c;
   const GLAY_Allocator * a;
@@ -243,6 +259,11 @@ GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Contex
     a->free_fn(a->ctx, c);
     return r;
   }
+  if ((r = glay__counters_create(a, &c->counters, error)) != GLAY_OK) {
+    glay_refusal_check_destroy(c->check);
+    a->free_fn(a->ctx, c);
+    return r;
+  }
   for (int f = 0; f < 3; f++) {
     static const char * const names[3][3] = {
         {"block", "flow-root", "root"},
@@ -267,6 +288,9 @@ GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Contex
   c->viewport_mode.step = glay__viewport_step;
   c->viewport_mode.release = glay__viewport_release;
   c->viewport_mode.ctx = &c->props;
+  c->marker_mode.name = "list marker";
+  c->marker_mode.step = marker_step;
+  c->marker_mode.release = marker_release;
   c->rebuild = true;
   *out = c;
   return GLAY_OK;
@@ -278,6 +302,7 @@ void glay_context_destroy(GLAY_Context * c) {
   }
   free_boxes(c);
   glay_refusal_check_destroy(c->check);
+  glay__counters_destroy(c->counters);
   c->a->free_fn(c->a->ctx, c->restyled);
   c->a->free_fn(c->a->ctx, c->frames);
   c->a->free_fn(c->a->ctx, c->refusals);
@@ -348,96 +373,12 @@ static bool ledger_refused(void * user, const GLAY_PropertyEntry * e) {
 
 typedef struct Made {
   bool makes_box;
-  bool contents; /* `display: contents`: no box, and its children stand in its place */
+  bool contents; /* `display: contents`: no box, and its children (a pseudo-element's content) stand in its place */
+  bool list_item; /* the box is a list item (CSS Lists 3, 2) */
   const GLAY_Mode * mode;
   GMARK_CSS_Computed_Style * style; /* a reference, when a box is made or for contents */
   uint64_t version;
 } Made;
-
-/* What a pseudo-element's `content` puts in its box (CSS Generated Content 3, 2: `<content-list>`, then an optional
-   alternative text after a slash, which is for accessibility and never rendered). An empty string puts nothing; every
-   other item is refused until the step that builds it, with the pseudo-element named. */
-/* Whether a function value's name is `word` (ASCII case-insensitive, as CSS names are). */
-static bool function_is(const GMARK_CSS_Value * v, const char * word) {
-  GMARK_CSS_Value k = *v;
-  k.kind = GMARK_CSS_VAL_KEYWORD;
-  k.child_count = 0;
-  return glay__is_keyword(&k, word);
-}
-
-static GLAY_Result content_items(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Value * content,
-    GLAY_Error * error) {
-  static const char * const images[] = {"image", "image-set", "-webkit-image-set", "cross-fade", "element", "paint",
-      "linear-gradient", "radial-gradient", "conic-gradient", "repeating-linear-gradient", "repeating-radial-gradient",
-      "repeating-conic-gradient", "-webkit-linear-gradient", "-webkit-radial-gradient", "-webkit-repeating-linear-gradient",
-      "-webkit-repeating-radial-gradient", "-webkit-gradient", "-webkit-cross-fade", "light-dark"};
-  const GMARK_CSS_Value * list;
-  bool text = false;
-  GLAY_Result r;
-  /* markup gives a list whose first part is the content list (itself a list, or one image), the second the
-     alternative text. */
-  if (content->kind != GMARK_CSS_VAL_LIST || content->child_count == 0) {
-    return fail(error, GLAY_ERR_INTERNAL, "markup gave a computed content that is not a content list", "content");
-  }
-  list = &content->children[0];
-  for (size_t i = 0, count = list->kind == GMARK_CSS_VAL_LIST ? list->child_count : 1; i < count; i++) {
-    const GMARK_CSS_Value * v = list->kind == GMARK_CSS_VAL_LIST ? &list->children[i] : list;
-    const char * feature = NULL, * step = NULL;
-    if (v->kind == GMARK_CSS_VAL_STRING) {
-      text = text || v->text.length > 0;
-      continue;
-    }
-    if (v->kind == GMARK_CSS_VAL_KEYWORD) {
-      if (glay__is_keyword(v, "no-open-quote") || glay__is_keyword(v, "no-close-quote")) {
-        /* They put no text in; they move the quote depth, which only the quotes' own text reads. */
-        continue;
-      }
-      feature = "generated content: quotes";
-      step = "3.2";
-    }
-    else if (v->kind == GMARK_CSS_VAL_FUNCTION) {
-      feature = "generated content: an image";
-      step = "3.4";
-      if (function_is(v, "counter") ||
-          function_is(v, "counters")) {
-        feature = "generated content: counters";
-        step = "3.2";
-      }
-      else if (function_is(v, "target-counter") ||
-               function_is(v, "target-counters") ||
-               function_is(v, "target-text")) {
-        feature = "generated content: cross-references";
-        step = "3.2";
-      }
-      else if (function_is(v, "leader")) {
-        /* A leader fills the rest of its line. */
-        feature = "generated content: leader()";
-        step = "3.3";
-      }
-      else {
-        bool image = false;
-        for (size_t k = 0; k < sizeof images / sizeof images[0] && !image; k++) {
-          image = function_is(v, images[k]);
-        }
-        if (!image) {
-          return fail(error, GLAY_ERR_INTERNAL, "markup gave a content function layout does not know", "content");
-        }
-      }
-    }
-    else if (v->kind == GMARK_CSS_VAL_URL) {
-      feature = "generated content: an image";
-      step = "3.4";
-    }
-    else {
-      return fail(error, GLAY_ERR_INTERNAL, "markup gave a content item of a kind that is not one", "content");
-    }
-    if ((r = refuse(c, n, pseudo, feature, step, error)) != GLAY_OK) {
-      return r;
-    }
-  }
-  /* The strings are text in the pseudo-element's box: inline content, as a text node's is. */
-  return text ? refuse(c, n, pseudo, "inline content", "3.3", error) : GLAY_OK;
-}
 
 /* A box's used flow: the root's is the principal writing mode (CSS Writing Modes 4, 8), every other box's its own. */
 static GMARK_CSS_Flow box_flow(const GLAY_Context * c, const GLAY_Box * box) {
@@ -511,11 +452,7 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
     if (first && first->kind == GMARK_CSS_VAL_LIST && first->child_count == 1) {
       first = &first->children[0];
     }
-    if (first && (first->kind == GMARK_CSS_VAL_URL ||
-                     (first->kind == GMARK_CSS_VAL_FUNCTION && !function_is(first, "counter") &&
-                         !function_is(first, "counters") && !function_is(first, "target-counter") &&
-                         !function_is(first, "target-counters") && !function_is(first, "target-text") &&
-                         !function_is(first, "leader")))) {
+    if (first && (first->kind == GMARK_CSS_VAL_URL || glay__content_function(first) == GLAY_CONTENT_FN_IMAGE)) {
       r = refuse(c, n, GLAY_PSEUDO_NONE, "replaced element (content: an image)", "3.4", error);
       goto done;
     }
@@ -539,10 +476,6 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
     /* CSS Display 3, box generation: no box, replaced by its contents (for an element, its children and its ::before
        and ::after, which the walk generates; for a pseudo-element, its content). Its own box properties apply to no
        box, so neither they nor its flow are read. */
-    if (pseudo != GLAY_PSEUDO_NONE) {
-      r = content_items(c, n, pseudo, content, error);
-      goto done;
-    }
     out->contents = true;
     out->style = style;
     out->version = version;
@@ -606,10 +539,14 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
       goto done;
     }
   }
-  if (pseudo != GLAY_PSEUDO_NONE && (r = content_items(c, n, pseudo, content, error)) != GLAY_OK) {
+  if (pseudo != GLAY_PSEUDO_NONE && display.list_item) {
+    /* A ::before or ::after list item has a ::before::marker or ::after::marker, which the styled tree cannot name yet;
+       a marker is inline layout's to place. */
+    r = refuse(c, n, pseudo, "display: list-item on ::before or ::after", "3.3", error);
     goto done;
   }
   out->makes_box = true;
+  out->list_item = display.list_item;
   /* Quirks Mode Standard §3.7 applies to a body that is not inline-level, absolutely positioned, floated or a
      column spanner: here every box is block-level, and `position`, `float` and `column-span` are refused by the
      ledger unless initial (a refused value reads as its initial value), so the conditions hold. The step that builds
@@ -678,10 +615,11 @@ typedef struct Frame {
   GLAY_Node node;
   GLAY_Box * box;
   GMARK_CSS_Computed_Style * contents;
+  bool list_item; /* the element is a list item, so it has a ::marker (CSS Lists 3, 3.1) */
 } Frame;
 
 static GLAY_Result push(GLAY_Context * c, size_t count, GLAY_Node node, GLAY_Box * box, GMARK_CSS_Computed_Style * contents,
-    GLAY_Error * error) {
+    bool list_item, GLAY_Error * error) {
   /* The depth counts the initial containing block and every element walked into, `display: contents` ones too: the
      limit bounds the walk's stack as well as the box tree. */
   if ((uint64_t)count + 2 > c->limits.max_depth) {
@@ -699,50 +637,159 @@ static GLAY_Result push(GLAY_Context * c, size_t count, GLAY_Node node, GLAY_Box
   c->frames[count].node = node;
   c->frames[count].box = box;
   c->frames[count].contents = contents;
+  c->frames[count].list_item = list_item;
   return GLAY_OK;
 }
 
-/* The ::before or ::after of the element of frame `count - 1`: a box at the start or end of the box that frame's
-   children go into, which for a `display: contents` element is the box its own would have gone into (CSS Display 3,
-   box generation). A pseudo-element's content is inline, so nothing is walked inside its box. */
-static GLAY_Result generated(GLAY_Context * c, size_t count, GLAY_Box * root_box, GLAY_Pseudo pseudo, GLAY_Error * error) {
+static GLAY_Result gen_refuse(void * user, GLAY_Node node, GLAY_Pseudo pseudo, const char * feature, const char * step,
+    GLAY_Error * error) {
+  return refuse((GLAY_Context *)user, node, pseudo, feature, step, error);
+}
+
+/* The ::marker of the list item of frame `count - 1` (CSS Lists 3, 3): its first child, before its ::before. Only
+   text-combine-upright, unicode-bidi, direction, content and the animation and transition properties apply to a marker
+   box (3.1.1), so neither its display nor its counter properties are read, nor is its style checked against the ledger.
+   It is placed against the list item's first line box, or inline (3.5), which inline layout builds: the box is
+   generated, its text resolved, its placement refused, and the block mode lays the list item out as if it were not
+   there. */
+static GLAY_Result marker(GLAY_Context * c, size_t count, GLAY_GenContent * g, GLAY_Error * error) {
   const Frame * f = &c->frames[count - 1];
+  GMARK_CSS_Computed_Style * style = NULL;
+  uint64_t version = 0;
+  const GMARK_CSS_Value * position;
   GLAY_Box * b = NULL;
-  GMARK_CSS_Flow pf = box_flow(c, f->box);
+  bool nonempty = false;
   Made made;
-  GLAY_Result r = element(c, f->node, pseudo, &pf, false, GLAY_FILL_NONE, &made, error);
-  (void)root_box;
-  if (r != GLAY_OK || !made.makes_box) {
+  GLAY_Result r = c->tree->style(c->tree->user, f->node, GLAY_PSEUDO_MARKER, &style, &version, error);
+  if (r != GLAY_OK || !style) {
     return r;
+  }
+  if (!glay__marker_generates(&c->props, style, g->originating)) {
+    gmark_css_computed_free(style);
+    return GLAY_OK;
+  }
+  position = gmark_css_computed_root(g->originating, c->props.list_style_position);
+  if (!position) {
+    gmark_css_computed_free(style);
+    return fail(error, GLAY_ERR_INTERNAL, "markup has no computed list-style-position", "list-style-position");
+  }
+  if ((r = refuse(c, f->node, GLAY_PSEUDO_MARKER,
+           glay__is_keyword(position, "inside") ? "::marker (list-style-position: inside)" : "::marker (list-style-position: outside)",
+           "3.3", error)) != GLAY_OK) {
+    gmark_css_computed_free(style);
+    return r;
+  }
+  if ((uint64_t)count + 2 > c->limits.max_depth) {
+    gmark_css_computed_free(style);
+    return fail(error, GLAY_ERR_LIMIT, "The tree is deeper than the limit allows", "max_depth");
+  }
+  memset(&made, 0, sizeof made);
+  made.makes_box = true;
+  made.mode = &c->marker_mode;
+  made.style = style;
+  made.version = version;
+  if ((r = append(c, f->box, f->node, GLAY_PSEUDO_MARKER, &made, &b, error)) != GLAY_OK) {
+    return r;
+  }
+  g->style = style;
+  g->box = b;
+  g->applies = false;
+  return glay__counters_pseudo(c->counters, &c->props, g, &nonempty, error);
+}
+
+/* The ::marker, ::before or ::after of the element of frame `count - 1`: a box at the start or end of the box that frame's
+   children go into, which for a `display: contents` element is the box its own would have gone into (CSS Display 3,
+   box generation). A pseudo-element's content is inline, so nothing is walked inside its box; its text is resolved
+   here, with its counters (counters.c). */
+static GLAY_Result generated(GLAY_Context * c, size_t count, GLAY_Pseudo pseudo, GLAY_Error * error) {
+  const Frame * f = &c->frames[count - 1];
+  GLAY_GenContent g;
+  GLAY_Box * b = NULL;
+  GMARK_CSS_Flow pf;
+  bool nonempty = false;
+  Made made;
+  GLAY_Result r;
+  memset(&g, 0, sizeof g);
+  g.node = f->node;
+  g.pseudo = pseudo;
+  g.originating = f->contents ? f->contents : (const GMARK_CSS_Computed_Style *)glay_box_style(f->box);
+  g.refuse = gen_refuse;
+  g.user = c;
+  if (pseudo == GLAY_PSEUDO_MARKER) {
+    return marker(c, count, &g, error);
+  }
+  pf = box_flow(c, f->box);
+  if ((r = element(c, f->node, pseudo, &pf, false, GLAY_FILL_NONE, &made, error)) != GLAY_OK) {
+    return r;
+  }
+  if (made.contents) {
+    /* `display: contents` on the pseudo-element: no box, so its counter properties take no effect (CSS Lists 3, 4.4.3),
+       and its content stands in its place, inline content in the box its own would have gone into. */
+    g.style = made.style;
+    r = glay__counters_pseudo(c->counters, &c->props, &g, &nonempty, error);
+    if (r == GLAY_OK && nonempty) {
+      r = refuse(c, f->node, pseudo, "inline content", "3.3", error);
+    }
+    gmark_css_computed_free(made.style);
+    return r;
+  }
+  if (!made.makes_box) {
+    return GLAY_OK;
   }
   if ((uint64_t)count + 2 > c->limits.max_depth) {
     gmark_css_computed_free(made.style);
     return fail(error, GLAY_ERR_LIMIT, "The tree is deeper than the limit allows", "max_depth");
   }
-  return append(c, f->box, f->node, pseudo, &made, &b, error);
+  if ((r = append(c, f->box, f->node, pseudo, &made, &b, error)) != GLAY_OK) {
+    return r;
+  }
+  g.style = (const GMARK_CSS_Computed_Style *)glay_box_style(b);
+  g.applies = true;
+  g.box = b;
+  if ((r = glay__counters_pseudo(c->counters, &c->props, &g, &nonempty, error)) != GLAY_OK) {
+    return r;
+  }
+  /* Its text is inline content in its box, as a text node's is. */
+  return nonempty ? refuse(c, f->node, pseudo, "inline content", "3.3", error) : GLAY_OK;
+}
+
+/* The walk has just pushed frame `count - 1`: its element's counters (when it generates a box), then its ::marker and
+   ::before. */
+static GLAY_Result enter(GLAY_Context * c, size_t count, GLAY_Error * error) {
+  const Frame * f = &c->frames[count - 1];
+  GLAY_Result r = glay__counters_element(c->counters, &c->props,
+      f->contents ? NULL : (const GMARK_CSS_Computed_Style *)glay_box_style(f->box), f->list_item, error);
+  if (r != GLAY_OK) {
+    return r;
+  }
+  if (f->list_item && (r = generated(c, count, GLAY_PSEUDO_MARKER, error)) != GLAY_OK) {
+    return r;
+  }
+  return generated(c, count, GLAY_PSEUDO_BEFORE, error);
 }
 
 /* A pre-order walk of the styled tree below the root, on an explicit stack. */
-static GLAY_Result walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, GLAY_Error * error) {
+static GLAY_Result walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, bool root_list_item, GLAY_Error * error) {
   const GLAY_StyledTree * t = c->tree;
   size_t count = 0;
   GLAY_Node n;
   Made made;
-  GLAY_Result r = push(c, count, root, root_box, NULL, error);
+  GLAY_Result r = push(c, count, root, root_box, NULL, root_list_item, error);
   if (r != GLAY_OK) {
     return r;
   }
   count = 1;
-  if ((r = generated(c, count, root_box, GLAY_PSEUDO_BEFORE, error)) != GLAY_OK) {
+  if ((r = enter(c, count, error)) != GLAY_OK) {
     goto fail;
   }
   n = t->first_child(t->user, root);
   while (count) {
     Frame * f = &c->frames[count - 1];
     if (!n) {
-      if ((r = generated(c, count, root_box, GLAY_PSEUDO_AFTER, error)) != GLAY_OK) {
+      if ((r = generated(c, count, GLAY_PSEUDO_AFTER, error)) != GLAY_OK) {
         goto fail;
       }
+      glay__counters_close(c->counters);
       n = t->next_sibling(t->user, f->node);
       gmark_css_computed_free(f->contents);
       count--;
@@ -769,12 +816,12 @@ static GLAY_Result walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, G
         goto fail;
       }
       if (made.contents) {
-        if ((r = push(c, count, n, f->box, made.style, error)) != GLAY_OK) {
+        if ((r = push(c, count, n, f->box, made.style, false, error)) != GLAY_OK) {
           gmark_css_computed_free(made.style);
           goto fail;
         }
         count++;
-        if ((r = generated(c, count, root_box, GLAY_PSEUDO_BEFORE, error)) != GLAY_OK) {
+        if ((r = enter(c, count, error)) != GLAY_OK) {
           goto fail;
         }
         n = t->first_child(t->user, n);
@@ -792,11 +839,11 @@ static GLAY_Result walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, G
       if ((r = append(c, f->box, n, GLAY_PSEUDO_NONE, &made, &b, error)) != GLAY_OK) {
         goto fail;
       }
-      if ((r = push(c, count, n, b, NULL, error)) != GLAY_OK) {
+      if ((r = push(c, count, n, b, NULL, made.list_item, error)) != GLAY_OK) {
         goto fail;
       }
       count++;
-      if ((r = generated(c, count, root_box, GLAY_PSEUDO_BEFORE, error)) != GLAY_OK) {
+      if ((r = enter(c, count, error)) != GLAY_OK) {
         goto fail;
       }
       n = t->first_child(t->user, n);
@@ -924,7 +971,28 @@ static GLAY_Result build(GLAY_Context * c, GLAY_Error * error) {
   if ((r = append(c, icb, root, GLAY_PSEUDO_NONE, &made, &root_box, error)) != GLAY_OK) {
     return r;
   }
-  return walk(c, root, root_box, error);
+  glay__counters_reset(c->counters);
+  if ((r = walk(c, root, root_box, made.list_item, error)) != GLAY_OK) {
+    return r;
+  }
+  return glay__counters_finish(c->counters, error);
+}
+
+/* Whether two computed values are the same value: kind, keyword or text, number, unit and parts. */
+static bool values_equal(const GMARK_CSS_Value * a, const GMARK_CSS_Value * b) {
+  if (!a || !b) {
+    return a == b;
+  }
+  if (a->kind != b->kind || a->number != b->number || a->unit != b->unit || a->child_count != b->child_count ||
+      a->text.length != b->text.length || (a->text.length && memcmp(a->text.data, b->text.data, a->text.length) != 0)) {
+    return false;
+  }
+  for (size_t i = 0; i < a->child_count; i++) {
+    if (!values_equal(&a->children[i], &b->children[i])) {
+      return false;
+    }
+  }
+  return true;
 }
 
 static bool flows_equal(const GMARK_CSS_Flow * a, const GMARK_CSS_Flow * b) {
@@ -981,13 +1049,43 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
     *rebuild = true;
     return GLAY_OK;
   }
-  /* Its ::before and ::after, found again: a pseudo-element box that is there, or would be now, rebuilds, because the
-     style change that reached the element may be one of theirs. */
+  /* Counters: a change of what the element does to them, or of whether it is a list item (which increments list-item
+     and has a ::marker), changes generated text anywhere after it, so it rebuilds. */
+  {
+    const GMARK_CSS_Computed_Style * was = (const GMARK_CSS_Computed_Style *)glay_box_style(box);
+    const GMARK_CSS_Property_Id ids[3] = {c->props.counter_reset, c->props.counter_increment, c->props.counter_set};
+    GLAY_DisplayRead d;
+    bool same = true;
+    if ((r = glay__read_display(&c->props, was, &d, error)) != GLAY_OK) {
+      gmark_css_computed_free(made.style);
+      return r;
+    }
+    for (size_t i = 0; i < 3 && same; i++) {
+      same = values_equal(gmark_css_computed_root(was, ids[i]), gmark_css_computed_root(made.style, ids[i]));
+    }
+    if (!same || d.list_item != made.list_item) {
+      gmark_css_computed_free(made.style);
+      *rebuild = true;
+      return GLAY_OK;
+    }
+  }
+  /* Its ::marker, ::before and ::after, found again: a pseudo-element box that is there, or would be now, rebuilds,
+     because the style change that reached the element may be one of theirs. */
   {
     const GLAY_Box * first = glay_box_first_child(box);
     bool had = false;
     for (const GLAY_Box * k = first; k; k = glay_box_next_sibling(k)) {
       had = had || glay_box_pseudo(k) != GLAY_PSEUDO_NONE;
+    }
+    if (!had && made.list_item) {
+      GMARK_CSS_Computed_Style * ms = NULL;
+      uint64_t mv = 0;
+      if ((r = c->tree->style(c->tree->user, n, GLAY_PSEUDO_MARKER, &ms, &mv, error)) != GLAY_OK) {
+        gmark_css_computed_free(made.style);
+        return r;
+      }
+      had = ms && glay__marker_generates(&c->props, ms, made.style);
+      gmark_css_computed_free(ms);
     }
     for (int i = 0; i < 2 && !had; i++) {
       Made pm;

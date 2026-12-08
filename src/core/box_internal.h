@@ -56,6 +56,8 @@ void glay__box_cache_store(const GLAY_Box * box, GLAY_LayoutResult * result);
 void glay__box_cache_drop_up(GLAY_Box * box);
 /* Replace a box's style in place (a style change that generates the same boxes). */
 void glay__box_set_style(GLAY_Box * box, const void * style, uint64_t style_version);
+/* Set a box's generated text (box.h, glay_box_text()) to a copy of `length` bytes. ::GLAY_ERR_OOM leaves it as it was. */
+GLAY_Result glay__box_set_text(GLAY_Box * box, const char * utf8, size_t length, GLAY_Error * error);
 GLAY_BoxCounts * glay__box_tree_counts(const GLAY_BoxTree * tree);
 GLAY_BoxTree * glay__box_tree(const GLAY_Box * box);
 

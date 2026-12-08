@@ -95,6 +95,8 @@ struct Page {
     c.element_state = &all_rendered;
     EXPECT_EQ(gmark_cssom_document_new(&c, &doc), GMARK_CSS_OK);
     EXPECT_EQ(gmark_cssom_document_register_html_ua_sheet(doc, GMARK_CSS_HTML_UA_STANDARD, nullptr, nullptr), GMARK_CSS_OK);
+    // The HTML Standard's presentational hints, as a browser has them (ol's start and reversed, li's value).
+    EXPECT_EQ(gmark_cssom_document_register_html_presentational_hints(doc, nullptr, nullptr), GMARK_CSS_OK);
     if (quirks) {
       EXPECT_EQ(gmark_tree_document_mode(markup), GMARK_TREE_MODE_QUIRKS);
       EXPECT_EQ(gmark_cssom_document_register_html_ua_sheet(doc, GMARK_CSS_HTML_UA_QUIRKS, nullptr, nullptr), GMARK_CSS_OK);
@@ -183,6 +185,18 @@ std::ostream & operator<<(std::ostream & os, const Rect & r) {
 
 // The boxes of ::before and ::after found by the last walk, by originating element and pseudo-element.
 std::map<std::pair<const void *, int>, Rect> g_pseudo;
+// The generated text of every pseudo-element box under a laid-out box (a ::marker has no fragment), "<null>" for none.
+std::map<std::pair<const void *, int>, std::string> g_text;
+
+void texts_under(const GLAY_Box * b) {
+  for (const GLAY_Box * k = glay_box_first_child(b); k; k = glay_box_next_sibling(k)) {
+    if (glay_box_pseudo(k) != GLAY_PSEUDO_NONE) {
+      size_t n = 0;
+      const char * t = glay_box_text(k, &n);
+      g_text[{glay_box_node(k), int(glay_box_pseudo(k))}] = t ? std::string(t, n) : std::string("<null>");
+    }
+  }
+}
 
 // Walk the fragment tree, turning each child's logical rectangle into a physical one in its parent's.
 void walk(const GLAY_Fragment * f, int32_t ox, int32_t oy, std::map<const void *, Rect> & out) {
@@ -201,6 +215,9 @@ void walk(const GLAY_Fragment * f, int32_t ox, int32_t oy, std::map<const void *
     EXPECT_EQ(glay_logical_to_physical(flow, pw, ph, &lr, &pr, &c), GLAY_OK);
     Rect r{ox + glay_unit_to_raw(pr.x), oy + glay_unit_to_raw(pr.y), glay_unit_to_raw(pr.width), glay_unit_to_raw(pr.height)};
     const GLAY_Box * b = glay_fragment_box(k);
+    if (b) {
+      texts_under(b);
+    }
     if (b && glay_box_node(b) && glay_box_pseudo(b) == GLAY_PSEUDO_NONE) {
       out[glay_box_node(b)] = r;
     }
@@ -217,6 +234,7 @@ std::map<const void *, Rect> layout(Context & cx, const GLAY_Environment & env, 
   GLAY_Error e{};
   std::map<const void *, Rect> out;
   g_pseudo.clear();
+  g_text.clear();
   GLAY_Result r = glay_context_layout(cx.c, &env, &res, &e);
   EXPECT_EQ(r, want) << (e.message ? e.message : "") << " " << (e.field ? e.field : "");
   if (err) {
@@ -603,10 +621,21 @@ TEST(Generated, ContentIsRefusedByItsStep) {
       {"content:'' '' no-open-quote no-close-quote", nullptr},
       {"content:'x'", "inline content (3.3)"},
       {"content:attr(title)", "inline content (3.3)"},
-      {"content:counter(c)", "generated content: counters (3.2)"},
-      {"content:counters(c, '.')", "generated content: counters (3.2)"},
-      {"content:open-quote", "generated content: quotes (3.2)"},
-      {"content:close-quote", "generated content: quotes (3.2)"},
+      {"content:counter(c)", "inline content (3.3)"},
+      {"content:counters(c, '.')", "inline content (3.3)"},
+      {"content:counter(c, upper-roman)", "generated content: a counter style other than decimal (3.2)"},
+      {"content:counter(c, decimal)", "inline content (3.3)"},
+      {"content:disc", "generated content: a counter style other than decimal (3.2)"},
+      {"content:open-quote", "generated content: quotes: auto (3.3)"}, // the initial quotes
+      {"content:open-quote;quotes:none", nullptr},
+      {"content:open-quote;quotes:'' ''", nullptr},
+      {"content:open-quote;quotes:'<' '>'", "inline content (3.3)"},
+      {"content:close-quote;quotes:'<' '>'", nullptr}, // at depth 0: ignored, no mark
+      {"content:contents", nullptr},                   // the element has used its contents
+      {"content:target-counter('#a', c)", "generated content: cross-references (7)"},
+      {"content:target-text('#a')", "generated content: cross-references (7)"},
+      {"content:string(x)", "generated content: named strings (7)"},
+      {"content:leader(dotted)", "generated content: leader() (3.3)"},
       {"content:url(a.png)", "generated content: an image (3.4)"},
       {"content:linear-gradient(red, blue)", "generated content: an image (3.4)"},
       {"content:'' / 'alt text'", nullptr},
@@ -660,7 +689,7 @@ TEST(Generated, APseudoElementsDisplayAndPropertiesAreChecked) {
     const char * feature;
   } cases[] = {
       {"content:''", "display: inline (3.3)"},
-      {"content:'';display:list-item", "display: list-item (3.2)"},
+      {"content:'';display:list-item", "display: list-item on ::before or ::after (3.3)"},
       {"content:'';display:table", "display: table (7)"},
       {"content:'';display:block;float:left", "float (7)"},
       {"content:'';display:block;width:max-content", "width: an intrinsic size (3.5)"},
@@ -693,6 +722,313 @@ TEST(Generated, ARestyleThatMakesOrRemovesOneRebuilds) {
   ASSERT_EQ(glay_context_changed(cx.c, &ch, 1, nullptr), GLAY_OK);
   boxes = layout(cx, viewport());
   EXPECT_EQ(boxes[p.el("#k")].y, 0);
+}
+
+// ---- CSS Lists 3, 4 and CSS Generated Content 3, 4: counters and quotation marks ----
+
+namespace {
+
+// The generated text of an element's pseudo-element box; "<none>" when it has no such box.
+std::string TX(const Page & p, const char * sel, GLAY_Pseudo which) {
+  auto it = g_text.find({p.el(sel), int(which)});
+  return it == g_text.end() ? std::string("<none>") : it->second;
+}
+
+} // namespace
+
+// Lists 3, 4.3, the nested-lists example: an instantiation inside a counter's scope nests a new counter.
+TEST(Counters, NestedCountersNest) {
+  Page p("<div class=ol><div class=li id=a1></div><div class=li id=a2><div class=ol><div class=li id=b1></div>"
+         "<div class=li id=b2></div><div class=li id=b3><div class=ol><div class=li id=c1></div></div></div>"
+         "<div class=li id=b4><div class=ol><div class=li id=d1></div></div></div><div class=li id=b5></div></div></div>"
+         "<div class=li id=a3></div><div class=li id=a4></div></div>"
+         "<div class=ol><div class=li id=e1></div><div class=li id=e2></div></div>",
+      ".ol{counter-reset:item} .li::before{display:block;content:counters(item,'.');counter-increment:item}");
+  Context cx(p, false);
+  layout(cx, viewport());
+  const char * want[][2] = {{"#a1", "1"}, {"#a2", "2"}, {"#b1", "2.1"}, {"#b2", "2.2"}, {"#b3", "2.3"}, {"#c1", "2.3.1"},
+      {"#b4", "2.4"}, {"#d1", "2.4.1"}, {"#b5", "2.5"}, {"#a3", "3"}, {"#a4", "4"}, {"#e1", "1"}, {"#e2", "2"}};
+  for (auto & w : want) {
+    EXPECT_EQ(TX(p, w[0], GLAY_PSEUDO_BEFORE), w[1]) << w[0];
+  }
+}
+
+// Lists 3, 4.4.1's example: an element takes a counter from its preceding sibling and the value from the element just
+// before it in tree order.
+TEST(Counters, TheValueComesFromThePrecedingElement) {
+  Page p("<div id=u><div id=foo><div id=bar></div></div><div id=baz></div></div>",
+      "#u{counter-reset:example 0} #foo,#bar{counter-increment:example}"
+      " #foo::before,#bar::before,#baz::before{display:block;content:counter(example)}");
+  Context cx(p, false);
+  layout(cx, viewport());
+  EXPECT_EQ(TX(p, "#foo", GLAY_PSEUDO_BEFORE), "1");
+  EXPECT_EQ(TX(p, "#bar", GLAY_PSEUDO_BEFORE), "2");
+  EXPECT_EQ(TX(p, "#baz", GLAY_PSEUDO_BEFORE), "2");
+}
+
+// Lists 3, 4.6's headings example (in decimal): a reset on a later sibling replaces a sibling's counter rather than
+// nesting in it.
+TEST(Counters, ASiblingsResetReplacesTheCounter) {
+  Page p("<div class=h1 id=x1></div><div class=h2 id=x2></div><div class=h2 id=x3></div><div class=h3 id=x4></div>"
+         "<div class=h1 id=x5></div><div class=h2 id=x6></div>",
+      "body{counter-reset:h1 h2 h3} .h1{counter-increment:h1;counter-reset:h2 h3} .h2{counter-increment:h2;counter-reset:h3}"
+      " .h3{counter-increment:h3} .h1::before{display:block;content:counter(h1) ' '}"
+      " .h2::before{display:block;content:counter(h1) '.' counter(h2) ' '}"
+      " .h3::before{display:block;content:counter(h1) '.' counter(h2) '.' counter(h3) ' '}");
+  Context cx(p, false);
+  layout(cx, viewport());
+  EXPECT_EQ(TX(p, "#x1", GLAY_PSEUDO_BEFORE), "1 ");
+  EXPECT_EQ(TX(p, "#x2", GLAY_PSEUDO_BEFORE), "1.1 ");
+  EXPECT_EQ(TX(p, "#x3", GLAY_PSEUDO_BEFORE), "1.2 ");
+  EXPECT_EQ(TX(p, "#x4", GLAY_PSEUDO_BEFORE), "1.2.1 ");
+  EXPECT_EQ(TX(p, "#x5", GLAY_PSEUDO_BEFORE), "2 ");
+  EXPECT_EQ(TX(p, "#x6", GLAY_PSEUDO_BEFORE), "2.1 ");
+}
+
+// Lists 3, 4.4.3: an element that generates no box, display: none or contents, changes no counter (the web platform
+// tests counter-reset-increment-set-display-contents and counter-increment-inside-display-contents, in blocks).
+TEST(Counters, AnElementWithoutABoxChangesNoCounter) {
+  Page p("<div><div class=r6></div><div class='c r666 inc'></div><div class='c s666'></div><div class='n inc'></div>"
+         "<div class='inc res' id=t></div></div>"
+         "<div><div class=r6></div><div class=c><div class=inc></div></div><div class=res id=t2></div></div>"
+         "<div id=w3><div id=cp></div><div class=res id=t3></div></div>",
+      ".inc{counter-increment:x} .r6{counter-reset:x 6} .r666{counter-reset:x 666} .s666{counter-set:x 666}"
+      " .c{display:contents} .n{display:none} .res::before{display:block;content:counter(x)}"
+      " #w3{counter-reset:x} #cp::before{display:contents;content:'';counter-increment:x 5}");
+  Context cx(p, false);
+  layout(cx, viewport());
+  EXPECT_EQ(TX(p, "#t", GLAY_PSEUDO_BEFORE), "7");
+  EXPECT_EQ(TX(p, "#t2", GLAY_PSEUDO_BEFORE), "7");
+  EXPECT_EQ(TX(p, "#t3", GLAY_PSEUDO_BEFORE), "0"); // a display: contents ::before has no box either
+}
+
+// Lists 3, 4.5's tiered-numbering example: list-item follows li's value, ol's start and ol's reversed (the presentational
+// hints), and a reversed counter without a starting value takes one computed from its scope (4.4.2).
+TEST(Counters, TheListItemCounterFollowsTheHTMLAttributes) {
+  Page p("<ol><li id=i1></li><li id=i2 value=5><ol start=3><li id=j1></li><li id=j2><ol reversed><li id=k1></li>"
+         "<li id=k2></li><li id=k3></li><li id=k4></li></ol></li><li id=j3></li></ol></li><li id=i3></li></ol>",
+      "ol > li::marker { content: counters(list-item,'.') '.'; }");
+  Context cx(p, false);
+  layout(cx, viewport());
+  const char * want[][2] = {{"#i1", "1."}, {"#i2", "5."}, {"#j1", "5.3."}, {"#j2", "5.4."}, {"#k1", "5.4.4."},
+      {"#k2", "5.4.3."}, {"#k3", "5.4.2."}, {"#k4", "5.4.1."}, {"#j3", "5.5."}, {"#i3", "6."}};
+  for (auto & w : want) {
+    EXPECT_EQ(TX(p, w[0], GLAY_PSEUDO_MARKER), w[1]) << w[0];
+  }
+}
+
+// A marker string in decimal is the list-item counter with decimal's suffix, ". " (CSS Counter Styles 3).
+TEST(Counters, DecimalMarkers) {
+  Page p("<ol reversed><li id=r1></li><li id=r2></li><li id=r3></li></ol><ol start=-2><li id=s1></li><li id=s2></li></ol>"
+         "<ol><li id=t1 value=2147483647></li><li id=t2></li></ol>");
+  Context cx(p, false);
+  layout(cx, viewport());
+  EXPECT_EQ(TX(p, "#r1", GLAY_PSEUDO_MARKER), "3. ");
+  EXPECT_EQ(TX(p, "#r2", GLAY_PSEUDO_MARKER), "2. ");
+  EXPECT_EQ(TX(p, "#r3", GLAY_PSEUDO_MARKER), "1. ");
+  EXPECT_EQ(TX(p, "#s1", GLAY_PSEUDO_MARKER), "-2. ");
+  EXPECT_EQ(TX(p, "#s2", GLAY_PSEUDO_MARKER), "-1. ");
+  // Lists 3, 4: a value pushed past the implementation's range is clamped to it.
+  EXPECT_EQ(TX(p, "#t1", GLAY_PSEUDO_MARKER), "2147483647. ");
+  EXPECT_EQ(TX(p, "#t2", GLAY_PSEUDO_MARKER), "2147483647. ");
+}
+
+// Lists 3, 4.4.2: the computed starting value of a reversed counter, from the increments of its scope and the first set.
+TEST(Counters, AReversedCountersStartingValue) {
+  Page p("<div class=r><div class='i t' id=f1></div><div class='i t' id=f2></div><div class='i t' id=f3></div></div>"
+         "<div class=r><div class='j t' id=g1></div><div class='j t' id=g2></div><div class='s t' id=g3></div>"
+         "<div class='j t' id=g4></div></div>",
+      ".r{counter-reset:reversed(c)} .i{counter-increment:c -2} .j{counter-increment:c -1} .s{counter-set:c 10}"
+      " .t::before{display:block;content:counter(c)}");
+  Context cx(p, false);
+  layout(cx, viewport());
+  // -2 three times: num = 6, plus the last non-zero negated increment, 2: 8.
+  EXPECT_EQ(TX(p, "#f1", GLAY_PSEUDO_BEFORE), "6");
+  EXPECT_EQ(TX(p, "#f2", GLAY_PSEUDO_BEFORE), "4");
+  EXPECT_EQ(TX(p, "#f3", GLAY_PSEUDO_BEFORE), "2");
+  // 1 + 1, then the set's 10 ends the loop: 12, plus 1: 13.
+  EXPECT_EQ(TX(p, "#g1", GLAY_PSEUDO_BEFORE), "12");
+  EXPECT_EQ(TX(p, "#g2", GLAY_PSEUDO_BEFORE), "11");
+  EXPECT_EQ(TX(p, "#g3", GLAY_PSEUDO_BEFORE), "10");
+  EXPECT_EQ(TX(p, "#g4", GLAY_PSEUDO_BEFORE), "9");
+}
+
+// The rules of one element's counter properties (Lists 3, 4.1 and 4.2) and their order: reset, increment, set.
+TEST(Counters, OneElementsProperties) {
+  struct Case {
+    const char * decl;
+    const char * text;
+  } cases[] = {
+      {"#a{counter-reset:c 3 c 7}", "7"},          // of the same name, only the last reset
+      {"#a{counter-increment:c 2 c 3}", "5"},      // increments compound
+      {"#a{counter-set:c 1 c 4}", "4"},            // the last set takes effect
+      {"#a{counter-increment:c}", "1"},            // instantiated with 0, then incremented
+      {"#a{counter-reset:c;counter-increment:c;counter-set:c 9}", "9"},
+      {"#a{counter-reset:c 3} #a::before{counter-set:c}", "0"}, // the pseudo-element's own apply before its content
+      {"#a::before{counter-increment:c 4}", "4"},
+      {"#a{counter-reset:reversed(c) 5}", "5"},
+      {"#a{counter-reset:c 2147483647;counter-increment:c}", "2147483647"},
+      {"#a{counter-reset:c -2147483648;counter-increment:c -1}", "-2147483648"},
+      {"#a{counter-reset:list-item 4}", "4"},      // not a list item: no implicit increment
+      {"#a{counter-reset:C 4}", "0"},              // names are case-sensitive
+  };
+  for (const Case & k : cases) {
+    Page p("<div id=a></div>", std::string("#a::before{display:block;content:counter(c) } ") + k.decl +
+        " #a::before{content:counter(" + (std::strstr(k.decl, "list-item") ? "list-item" : "c") + ")}");
+    Context cx(p, false);
+    layout(cx, viewport());
+    EXPECT_EQ(TX(p, "#a", GLAY_PSEUDO_BEFORE), k.text) << k.decl;
+  }
+}
+
+// counter() with no counter in scope instantiates one, at the pseudo-element (Lists 3, 4.6): its scope is what follows
+// it inside the element.
+TEST(Counters, ACounterFunctionInstantiates) {
+  Page p("<div id=a><div id=k></div></div><div id=b></div>",
+      "#a::before,#b::before{display:block;content:counter(x)} #k::before{display:block;counter-increment:x;content:counter(x)}");
+  Context cx(p, false);
+  layout(cx, viewport());
+  EXPECT_EQ(TX(p, "#a", GLAY_PSEUDO_BEFORE), "0");
+  EXPECT_EQ(TX(p, "#k", GLAY_PSEUDO_BEFORE), "1");
+  EXPECT_EQ(TX(p, "#b", GLAY_PSEUDO_BEFORE), "0");
+}
+
+// Lists 3, 4.5: a list item increments list-item by 1 unless its counter-increment names list-item.
+TEST(Counters, TheImplicitListItemIncrement) {
+  Page p("<ol><li id=a1></li><li id=a2></li><li id=a3></li></ol><ol class=z><li id=b1></li><li id=b2></li></ol>"
+         "<ol class=n><li id=c1></li><li id=c2></li></ol>",
+      "li{counter-increment:list-item 2} .z li{counter-increment:list-item 0} .n li{counter-increment:other}");
+  Context cx(p, false);
+  layout(cx, viewport());
+  EXPECT_EQ(TX(p, "#a1", GLAY_PSEUDO_MARKER), "2. ");
+  EXPECT_EQ(TX(p, "#a2", GLAY_PSEUDO_MARKER), "4. ");
+  EXPECT_EQ(TX(p, "#a3", GLAY_PSEUDO_MARKER), "6. ");
+  EXPECT_EQ(TX(p, "#b2", GLAY_PSEUDO_MARKER), "0. ");
+  EXPECT_EQ(TX(p, "#c2", GLAY_PSEUDO_MARKER), "2. "); // another counter's increment leaves list-item's
+}
+
+// Generated Content 3, 4.2: the quote depth runs through all generated text in tree order; deeper than the pairs, the
+// last repeats; a close that would go below 0 is ignored; no-close-quote moves the depth without a mark.
+TEST(Counters, QuotationMarks) {
+  Page p("<div class=q id=q1><div class=q id=q2><div class=q id=q3></div></div></div>"
+         "<div class=bq><p id=p1></p><p id=p2></p></div><div id=z></div>",
+      ".q{quotes:'«' '»' '’' '’'} .q::before{display:block;content:open-quote} .q::after{display:block;content:close-quote}"
+      " .bq{quotes:'“' '”'} .bq p::before{display:block;content:open-quote} .bq p::after{display:block;content:no-close-quote}"
+      " .bq p:last-child::after{content:close-quote}"
+      " #z::before{display:block;content:'x' close-quote 'y';quotes:'<' '>'}");
+  Context cx(p, false);
+  layout(cx, viewport());
+  EXPECT_EQ(TX(p, "#q1", GLAY_PSEUDO_BEFORE), "«");
+  EXPECT_EQ(TX(p, "#q2", GLAY_PSEUDO_BEFORE), "’");
+  EXPECT_EQ(TX(p, "#q3", GLAY_PSEUDO_BEFORE), "’");
+  EXPECT_EQ(TX(p, "#q3", GLAY_PSEUDO_AFTER), "’");
+  EXPECT_EQ(TX(p, "#q2", GLAY_PSEUDO_AFTER), "’");
+  EXPECT_EQ(TX(p, "#q1", GLAY_PSEUDO_AFTER), "»");
+  EXPECT_EQ(TX(p, "#p1", GLAY_PSEUDO_BEFORE), "“");
+  EXPECT_EQ(TX(p, "#p1", GLAY_PSEUDO_AFTER), "");
+  EXPECT_EQ(TX(p, "#p2", GLAY_PSEUDO_BEFORE), "“");
+  EXPECT_EQ(TX(p, "#p2", GLAY_PSEUDO_AFTER), "”");
+  EXPECT_EQ(TX(p, "#z", GLAY_PSEUDO_BEFORE), "xy");
+}
+
+// A refused item contributes nothing to the text, and the box is still there.
+TEST(Counters, ARefusedItemIsAbsentFromTheText) {
+  Page p("<div id=a></div><div id=b></div>",
+      "#a::before{display:block;content:'[' counter(c, upper-roman) ']'} #b::before{display:block;content:'(' open-quote ')'}");
+  Context cx(p, false);
+  layout(cx, viewport());
+  EXPECT_EQ(TX(p, "#a", GLAY_PSEUDO_BEFORE), "[]");
+  EXPECT_EQ(TX(p, "#b", GLAY_PSEUDO_BEFORE), "()");
+  ASSERT_EQ(cx.refused.features.size(), 4u);
+  EXPECT_EQ(cx.refused.features[0], "generated content: a counter style other than decimal (3.2)");
+  EXPECT_EQ(cx.refused.features[1], "inline content (3.3)");
+  EXPECT_EQ(cx.refused.features[2], "generated content: quotes: auto (3.3)");
+  EXPECT_EQ(cx.refused.features[3], "inline content (3.3)");
+}
+
+// ---- CSS Lists 3, 2 and 3: list items and their markers ----
+
+// A marker's content: its own content list, else the list item's marker string; none makes no box (3.2). It comes
+// before ::before in tree order (3.1).
+TEST(Lists, MarkerContents) {
+  struct Case {
+    const char * sheet;
+    const char * text;
+  } cases[] = {
+      {"#a{list-style-type:'* '}", "* "},
+      {"#a{list-style-type:decimal}", "1. "},
+      {"#a{list-style-type:none}", "<none>"},
+      {"#a{list-style-type:none} #a::marker{content:'m'}", "m"},
+      {"#a{counter-increment:note} #a::marker{content:'Note ' counter(note) ':'}", "Note 1:"},
+      {"#a::marker{content:none}", "<none>"},
+      {"#a{list-style-type:upper-roman}", ""}, // refused by name until markup gives the counter styles
+  };
+  for (const Case & k : cases) {
+    Page p("<div id=a></div>", std::string("#a{display:list-item} ") + k.sheet);
+    Context cx(p, false);
+    layout(cx, viewport());
+    EXPECT_EQ(TX(p, "#a", GLAY_PSEUDO_MARKER), k.text) << k.sheet;
+  }
+  {
+    Page p("<div id=a></div>", "#a{display:list-item;quotes:'[' ']' '(' ')'} #a::marker{content:open-quote}"
+                               " #a::before{display:block;content:open-quote}");
+    Context cx(p, false);
+    layout(cx, viewport());
+    EXPECT_EQ(TX(p, "#a", GLAY_PSEUDO_MARKER), "[");
+    EXPECT_EQ(TX(p, "#a", GLAY_PSEUDO_BEFORE), "(");
+  }
+}
+
+// Only a list item has a marker (3.1), whatever its ::marker's content.
+TEST(Lists, OnlyAListItemHasAMarker) {
+  Page p("<div id=a></div>", "#a::marker{content:'m'}");
+  Context cx(p);
+  layout(cx, viewport());
+  EXPECT_EQ(TX(p, "#a", GLAY_PSEUDO_MARKER), "<none>");
+}
+
+// A list item is a block box; with no marker it is laid out in full, and with one the marker is refused for inline
+// layout and the list item laid out as if it had none.
+TEST(Lists, AListItemIsABlock) {
+  Page p("<ul id=u><li id=l1></li><li id=l2></li></ul>", "ul{list-style:none} li{height:10px}");
+  Context cx(p);
+  auto boxes = layout(cx, viewport());
+  EXPECT_EQ(boxes[p.el("#l1")], R(40, 16, 1240, 10));
+  EXPECT_EQ(boxes[p.el("#l2")], R(40, 26, 1240, 10));
+  Page q("<div id=a></div><div id=b></div>", "#a{display:list-item;list-style-type:'x';height:7px} #b{height:1px}");
+  Context cq(q, false);
+  boxes = layout(cq, viewport());
+  EXPECT_EQ(boxes[q.el("#b")].y, px(7));
+  ASSERT_EQ(cq.refused.features.size(), 1u);
+  EXPECT_EQ(cq.refused.features[0], "::marker (list-style-position: outside) (3.3)");
+  Page f("<div id=a></div>", "#a{display:flow-root list-item;list-style-type:none;height:4px}");
+  Context cf(f);
+  boxes = layout(cf, viewport());
+  EXPECT_EQ(boxes[f.el("#a")].h, px(4));
+}
+
+// A style change that changes a counter, whether an element is a list item, or whether a list item's marker makes a box,
+// rebuilds, so the text after it follows.
+TEST(Lists, ARestyleOfACounterRebuilds) {
+  Page p("<div id=a></div><div id=b></div>",
+      ".inc{counter-increment:c} #b::before{display:block;content:counter(c) '/' counter(list-item)} #a.li{display:list-item}"
+      " #a{list-style-type:none} #a.t{list-style-type:'m'}");
+  Context cx(p, false);
+  layout(cx, viewport());
+  EXPECT_EQ(TX(p, "#b", GLAY_PSEUDO_BEFORE), "0/0");
+  GMARK_Tree_Node * a = p.el("#a");
+  GLAY_Change ch{a, GLAY_CHANGE_STYLE};
+  // A list item increments list-item (Lists 3, 4.5), which #b then reads.
+  const char * steps[][2] = {{"inc", "1/0"}, {"inc li", "1/1"}, {"inc li t", "1/1"}, {"li t", "0/1"}};
+  const char * markers[] = {"<none>", "<none>", "m", "m"};
+  for (size_t i = 0; i < 4; i++) {
+    ASSERT_EQ(gmark_tree_element_set_attribute(a, nullptr, nullptr, "class", steps[i][0], std::strlen(steps[i][0])), GMARK_TREE_OK);
+    p.sync();
+    ASSERT_EQ(glay_context_changed(cx.c, &ch, 1, nullptr), GLAY_OK);
+    layout(cx, viewport());
+    EXPECT_EQ(TX(p, "#b", GLAY_PSEUDO_BEFORE), steps[i][1]) << steps[i][0];
+    EXPECT_EQ(TX(p, "#a", GLAY_PSEUDO_MARKER), markers[i]) << steps[i][0];
+  }
 }
 
 // ---- CSS Writing Modes 4: the principal writing mode, parallel and orthogonal flows ----
@@ -798,7 +1134,11 @@ TEST(Refusal, TheStrictFormFailsNamingTheFeature) {
       {"<div id=a></div>", "#a{display:-webkit-inline-box}", "display: -webkit-inline-box"},
       {"<div id=a></div>", "#a{display:-webkit-flex}", "display: flex"}, // markup computes it to flex
       {"<div id=a></div>", "#a{display:table-cell}", "display: table-cell"},
-      {"<div id=a></div>", "#a{display:list-item}", "display: list-item"},
+      {"<div id=a></div>", "#a{display:list-item}", "::marker (list-style-position: outside)"},
+      {"<div id=a></div>", "#a{display:list-item;list-style-position:inside}", "::marker (list-style-position: inside)"},
+      {"<div id=a></div>", "#a{display:list-item;list-style-type:none}", nullptr},
+      {"<div id=a></div>", "#a{display:list-item;list-style-type:none;list-style-image:url(a.png)}", "::marker (list-style-position: outside)"},
+      {"<div id=a></div>", "#a{display:run-in}", "display: run-in"},
       {"<div id=a></div>", "#a{float:left}", "float"},
       {"<div id=a></div>", "#a{width:min-content}", "width: an intrinsic size"},
       {"<div id=a></div>", "#a{max-height:fit-content}", "max-height: an intrinsic size"},
@@ -1100,7 +1440,7 @@ TEST(Cache, AChangeOfDisplayRebuildsTheBoxes) {
 // layout from scratch after every edit. It is seen to fail: an edit the caller does not report leaves the
 // incremental result stale, and the comparison catches it.
 TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
-  const char * classes[] = {"", "w1", "w2", "m1", "m2", "p1", "h1", "h2", "n", "f", "bb", "mx", "c", "g", "vr", "vl", "ht"};
+  const char * classes[] = {"", "w1", "w2", "m1", "m2", "p1", "h1", "h2", "n", "f", "bb", "mx", "c", "g", "vr", "vl", "ht", "li", "q"};
   const std::string sheet =
       ".w1{width:300px} .w2{width:40%} .m1{margin:7px auto 3px} .m2{margin:-5px 11px 13px -2px} .p1{padding:9px 1% 4px}"
       ".h1{height:33px} .h2{height:20%;min-height:6px} .n{display:none} .f{display:flow-root;margin-top:12px}"
@@ -1108,7 +1448,9 @@ TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
       ".c{display:contents;padding-top:8px} .g::before{content:'';display:block;height:4px;margin-top:6px}"
       ".g::after{content:'';display:flow-root;height:3px}"
       ".vr{writing-mode:vertical-rl;height:60px;margin:4px auto} .vl{writing-mode:vertical-lr;height:40px}"
-      ".ht{writing-mode:horizontal-tb;width:50px;margin-left:auto}";
+      ".ht{writing-mode:horizontal-tb;width:50px;margin-left:auto}"
+      ".li{display:list-item;list-style-type:none;counter-increment:k;margin-top:3px}"
+      ".q::after{content:open-quote;quotes:none;display:block;height:2px}";
   const std::string body = "<div id=e0><div id=e1></div><div id=e2><div id=e3></div><div id=e4></div></div></div>"
                            "<div id=e5><div id=e6><div id=e7></div></div></div><div id=e8> </div><div id=e9></div>";
   // Text stays document white space, which makes no box: other text is inline content, refused until step 3.3.

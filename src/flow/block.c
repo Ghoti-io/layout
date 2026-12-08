@@ -158,6 +158,15 @@ void glay__block_release(const GLAY_Mode * mode, void * local) {
   }
 }
 
+/* The first box from `b` on that this mode lays out: a list item's ::marker is placed by inline layout (CSS Lists 3, 3.5;
+   3.3), and box generation reports it, so the list item is laid out as if it had none. */
+static const GLAY_Box * in_flow(const GLAY_Box * b) {
+  while (b && glay_box_pseudo(b) == GLAY_PSEUDO_MARKER) {
+    b = glay_box_next_sibling(b);
+  }
+  return b;
+}
+
 /* Solve the next child's inline axis and block margins, and ask for it. */
 static GLAY_Result ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
   const GMARK_CSS_Computed_Style * cs = style_of(l->child);
@@ -516,7 +525,7 @@ GLAY_Result glay__block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_
     if ((r = begin(data, step, l, error)) != GLAY_OK) {
       return r;
     }
-    l->child = glay_box_first_child(glay_step_box(step));
+    l->child = in_flow(glay_box_first_child(glay_step_box(step)));
   }
   else {
     const GLAY_LayoutResult * res = glay_step_child_layout(step);
@@ -526,7 +535,7 @@ GLAY_Result glay__block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_
     if ((r = place(l, res, error)) != GLAY_OK) {
       return r;
     }
-    l->child = glay_box_next_sibling(l->child);
+    l->child = in_flow(glay_box_next_sibling(l->child));
   }
   if (l->child) {
     *state = 1;

@@ -67,6 +67,13 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
       {"content", &p->content},
       {"white-space-collapse", &p->white_space_collapse},
       {"box-sizing", &p->box_sizing},
+      {"counter-reset", &p->counter_reset},
+      {"counter-increment", &p->counter_increment},
+      {"counter-set", &p->counter_set},
+      {"quotes", &p->quotes},
+      {"list-style-type", &p->list_style_type},
+      {"list-style-image", &p->list_style_image},
+      {"list-style-position", &p->list_style_position},
       {"width", &p->width},
       {"height", &p->height},
       {"min-width", &p->min_width},
@@ -160,8 +167,10 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
     const char * feature;
     const char * step;
   } later[] = {
-      {"list-item", "display: list-item", "3.2"},
-      {"run-in", "display: run-in", "3.2"},
+      /* A run-in box is inline-level, and a run-in sequence goes into the first inline formatting context of the block
+         that follows it, or into an anonymous block with the inline content after it (CSS Display 3, 2.5): inline
+         layout's. */
+      {"run-in", "display: run-in", "3.3"},
       {"inline", "display: inline", "3.3"},
       {"inline-block", "display: inline-block", "3.3"},
       {"ruby", "display: ruby", "3.3"},
@@ -196,6 +205,7 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
   }
   out->feature = NULL;
   out->step = NULL;
+  out->list_item = false;
   if (glay__is_keyword(v, "none")) {
     out->kind = GLAY_DISPLAY_NONE;
     return GLAY_OK;
@@ -212,6 +222,19 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
     out->kind = GLAY_DISPLAY_CONTENTS;
     return GLAY_OK;
   }
+  if (glay__is_keyword(v, "list-item")) {
+    /* `block flow list-item`, which markup keeps as the one keyword. */
+    out->kind = GLAY_DISPLAY_BLOCK;
+    out->list_item = true;
+    return GLAY_OK;
+  }
+  if (v->kind == GMARK_CSS_VAL_LIST && v->child_count == 3 && glay__is_keyword(&v->children[0], "block") &&
+      glay__is_keyword(&v->children[1], "flow-root") && glay__is_keyword(&v->children[2], "list-item")) {
+    /* The other list item a block-level box can be: markup spells every other one with `list-item` in three keywords. */
+    out->kind = GLAY_DISPLAY_FLOW_ROOT;
+    out->list_item = true;
+    return GLAY_OK;
+  }
   out->kind = GLAY_DISPLAY_REFUSED;
   for (size_t i = 0; i < sizeof later / sizeof later[0]; i++) {
     if (glay__is_keyword(v, later[i].word)) {
@@ -220,14 +243,15 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
       return GLAY_OK;
     }
   }
-  /* A pair markup keeps as two or three keywords (`inline flow-root list-item`, `block ruby`). Every such
-     value has an inside or a list-item this step does not build; the parts decide which step. */
+  /* A pair markup keeps as two or three keywords (`inline flow-root list-item`, `block ruby`). Every such value
+     other than the block-level list items read above is inline-level or has an inside a later step builds; the parts
+     decide which step. One that names none of them is a value layout does not know. */
   out->feature = "display: a multi-keyword value";
-  out->step = "3.2";
-  if (v->child_count) {
+  out->step = NULL;
+  if (v->kind == GMARK_CSS_VAL_LIST) {
     for (size_t i = 0; i < v->child_count; i++) {
       const GMARK_CSS_Value * c = &v->children[i];
-      if (glay__is_keyword(c, "inline") || glay__is_keyword(c, "ruby")) {
+      if (glay__is_keyword(c, "inline") || glay__is_keyword(c, "ruby") || glay__is_keyword(c, "run-in")) {
         out->step = "3.3";
       }
     }
@@ -243,6 +267,9 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
         out->step = "8";
       }
     }
+  }
+  if (!out->step) {
+    return fail(error, GLAY_ERR_INTERNAL, "markup computed a display layout does not know", "display");
   }
   return GLAY_OK;
 }

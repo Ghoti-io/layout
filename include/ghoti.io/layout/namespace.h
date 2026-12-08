@@ -106,6 +106,7 @@
 #define glay_box_pseudo GHOTIIO_LAYOUT(glay_box_pseudo)
 #define glay_box_style GHOTIIO_LAYOUT(glay_box_style)
 #define glay_box_style_version GHOTIIO_LAYOUT(glay_box_style_version)
+#define glay_box_text GHOTIIO_LAYOUT(glay_box_text)
 #define glay_box_tree_append GHOTIIO_LAYOUT(glay_box_tree_append)
 #define glay_box_tree_count GHOTIIO_LAYOUT(glay_box_tree_count)
 #define glay_box_tree_create GHOTIIO_LAYOUT(glay_box_tree_create)

@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>lists-style-none</title>
+<meta name="spec" content="css-lists-3 2, 3.2; html rendering lists; css2 §8.3.1">
+<meta name="assert" content="A list item is a block box; with list-style: none it has no marker and is laid out in full, inside the user agent's list margins and padding.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+ul { list-style: none; margin: 10px 0; padding-left: 25px; } li { height: 12px; } li + li { margin-top: 3px; }
+</style>
+<ul id="u"><li id="a"></li><li id="b"></li><li id="c"></li></ul>

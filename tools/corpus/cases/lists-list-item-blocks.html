@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>lists-list-item-blocks</title>
+<meta name="spec" content="css-lists-3 2; css-display-3 2; css2 §8.3.1">
+<meta name="assert" content="display: list-item is a block box in its parent's formatting context (its first child's margin collapses through it); flow-root list-item establishes an independent one.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#q { height: 1px; } #a { display: flow-root list-item; list-style-type: none; } #k { margin-top: 20px; height: 5px; }
+#b { display: list-item; list-style-type: none; } #m { margin-top: 20px; height: 5px; }
+</style>
+<div id="q"></div><div id="a"><div id="k"></div></div><div id="b"><div id="m"></div></div>

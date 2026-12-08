@@ -51,6 +51,8 @@ typedef struct GLAY_FlowProps {
   GMARK_CSS_Property_Id content;
   GMARK_CSS_Property_Id white_space_collapse;
   GMARK_CSS_Property_Id box_sizing;
+  GMARK_CSS_Property_Id counter_reset, counter_increment, counter_set, quotes;
+  GMARK_CSS_Property_Id list_style_type, list_style_image, list_style_position;
   GMARK_CSS_Property_Id width, height, min_width, min_height, max_width, max_height;
   GMARK_CSS_Property_Id margin[4];
   GMARK_CSS_Property_Id padding[4];
@@ -100,6 +102,7 @@ typedef enum GLAY_DisplayKind {
 
 typedef struct GLAY_DisplayRead {
   GLAY_DisplayKind kind;
+  bool list_item;       ///< For ::GLAY_DISPLAY_BLOCK and ::GLAY_DISPLAY_FLOW_ROOT: the box is a list item (CSS Lists 3, 2).
   const char * feature; ///< For ::GLAY_DISPLAY_REFUSED: static.
   const char * step;    ///< For ::GLAY_DISPLAY_REFUSED: static.
 } GLAY_DisplayRead;
@@ -202,5 +205,58 @@ void glay__viewport_release(const GLAY_Mode * mode, void * local);
 void glay__child_space(const GMARK_CSS_Flow * flow, GLAY_Unit cb_inline, const GLAY_Size * cb_percent_block,
     const GLAY_Size * cb_available_block, GLAY_Unit border_box_inline, const GLAY_Environment * environment,
     GLAY_ConstraintSpace * out);
+
+/* ---- generated content (counters.c) ---- */
+
+/** What a `content` function is (CSS Generated Content 3, 2). */
+typedef enum GLAY_ContentFunction {
+  GLAY_CONTENT_FN_UNKNOWN = 0,  ///< Not a function, or one layout does not know.
+  GLAY_CONTENT_FN_COUNTER,      ///< counter()
+  GLAY_CONTENT_FN_COUNTERS,     ///< counters()
+  GLAY_CONTENT_FN_TARGET,       ///< target-counter(), target-counters(), target-text()
+  GLAY_CONTENT_FN_NAMED_STRING, ///< string(), content()
+  GLAY_CONTENT_FN_LEADER,       ///< leader()
+  GLAY_CONTENT_FN_IMAGE         ///< An `<image>` function.
+} GLAY_ContentFunction;
+
+GLAY_ContentFunction glay__content_function(const GMARK_CSS_Value * value);
+
+/** The counters, quote depth and generated text of one box generation (counters.c). */
+typedef struct GLAY_Counters GLAY_Counters;
+
+/** How a refusal found in generated content is reported: the context's own (context.c). */
+typedef GLAY_Result (*GLAY_GenRefuseFn)(void * user, GLAY_Node node, GLAY_Pseudo pseudo, const char * feature, const char * step,
+    GLAY_Error * error);
+
+/** One pseudo-element's generated content. */
+typedef struct GLAY_GenContent {
+  GLAY_Node node;                               ///< The originating element.
+  GLAY_Pseudo pseudo;
+  const GMARK_CSS_Computed_Style * style;       ///< The pseudo-element's: its content, quotes and counter properties.
+  const GMARK_CSS_Computed_Style * originating; ///< The originating element's (a marker's `normal` reads its list-style-*).
+  bool applies;                                 ///< Its counter properties take effect: it generates a box, and is not a ::marker (CSS Lists 3, 3.1.1).
+  GLAY_Box * box;                               ///< The box its text goes to; NULL for none (its content still moves the quote depth).
+  GLAY_GenRefuseFn refuse;
+  void * user;
+} GLAY_GenContent;
+
+GLAY_Result glay__counters_create(const GLAY_Allocator * allocator, GLAY_Counters ** out, GLAY_Error * error);
+void glay__counters_destroy(GLAY_Counters * counters);
+/** Start a box generation: no counters, depth 0, quote depth 0. */
+void glay__counters_reset(GLAY_Counters * counters);
+/** An element in tree order that generates a box (`style` its own, whose counter properties apply), or one with
+    `display: contents` (`style` NULL), whose pseudo-elements and children follow until glay__counters_close(). */
+GLAY_Result glay__counters_element(GLAY_Counters * counters, const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
+    bool list_item, GLAY_Error * error);
+void glay__counters_close(GLAY_Counters * counters);
+/** A pseudo-element of the element last opened, in tree order: its counter properties when they apply, then its content's
+    text, recorded for its box. `*nonempty` says whether that text is anything (inline content). Refusals go to `g->refuse`. */
+GLAY_Result glay__counters_pseudo(GLAY_Counters * counters, const GLAY_FlowProps * props, const GLAY_GenContent * g,
+    bool * nonempty, GLAY_Error * error);
+/** Whether a list item's ::marker generates a box (CSS Lists 3, 3.1 and 3.2). */
+bool glay__marker_generates(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * marker,
+    const GMARK_CSS_Computed_Style * originating);
+/** The end of the walk: every counter's values, and each recorded box's text (glay_box_text()). */
+GLAY_Result glay__counters_finish(GLAY_Counters * counters, GLAY_Error * error);
 
 #endif // GHOTI_IO_GLAY_FLOW_INTERNAL_H

@@ -50,6 +50,8 @@ struct GLAY_Box {
   uint64_t style_version;
   uint64_t content_version;
   GLAY_LayoutResult * cached; /* the box's last layout result, when the tree caches (box_internal.h) */
+  char * text;                /* a pseudo-element box's generated text, owned by the tree; NULL for none */
+  size_t text_length;
 };
 
 typedef struct Chunk {
@@ -113,6 +115,7 @@ void glay_box_tree_destroy(GLAY_BoxTree * tree) {
     Chunk * next = c->next;
     for (size_t i = 0; i < c->used; i++) {
       glay_layout_result_unref(c->boxes[i].cached);
+      tree->allocator->free_fn(tree->allocator->ctx, c->boxes[i].text);
     }
     tree->allocator->free_fn(tree->allocator->ctx, c);
     c = next;
@@ -234,6 +237,13 @@ uint64_t glay_box_content_version(const GLAY_Box * box) {
   return box->content_version;
 }
 
+const char * glay_box_text(const GLAY_Box * box, size_t * length) {
+  if (length) {
+    *length = box ? box->text_length : 0;
+  }
+  return box ? box->text : NULL;
+}
+
 /* ---- the result cache (box_internal.h) ---- */
 
 void glay__box_tree_set_caching(GLAY_BoxTree * tree, bool caching) {
@@ -259,6 +269,23 @@ void glay__box_cache_drop_up(GLAY_Box * box) {
     glay_layout_result_unref(b->cached);
     b->cached = NULL;
   }
+}
+
+GLAY_Result glay__box_set_text(GLAY_Box * box, const char * utf8, size_t length, GLAY_Error * error) {
+  const GLAY_Allocator * a = box->tree->allocator;
+  char * copy = (char *)a->malloc_fn(a->ctx, length + 1);
+  if (!copy) {
+    fail(error, GLAY_ERR_OOM, "Out of memory keeping a box's generated text", NULL);
+    return GLAY_ERR_OOM;
+  }
+  if (length) {
+    memcpy(copy, utf8, length);
+  }
+  copy[length] = '\0';
+  a->free_fn(a->ctx, box->text);
+  box->text = copy;
+  box->text_length = length;
+  return GLAY_OK;
 }
 
 void glay__box_set_style(GLAY_Box * box, const void * style, uint64_t style_version) {

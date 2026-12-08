@@ -22,10 +22,16 @@ border-top-style	not-a-length	not-a-length
 border-top-width	saturate	zero
 box-sizing	not-a-length	not-a-length
 content	not-a-length	not-a-length
+counter-increment	not-a-length	not-a-length
+counter-reset	not-a-length	not-a-length
+counter-set	not-a-length	not-a-length
 direction	not-a-length	not-a-length
 display	not-a-length	not-a-length
 height	saturate	zero
 inline-size	saturate	zero
+list-style-image	not-a-length	not-a-length
+list-style-position	not-a-length	not-a-length
+list-style-type	not-a-length	not-a-length
 margin-block-end	saturate	zero
 margin-block-start	saturate	zero
 margin-bottom	saturate	zero
@@ -50,6 +56,7 @@ padding-inline-start	saturate	zero
 padding-left	saturate	zero
 padding-right	saturate	zero
 padding-top	saturate	zero
+quotes	not-a-length	not-a-length
 text-orientation	not-a-length	not-a-length
 visibility	not-a-length	not-a-length
 width	saturate	zero

@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>lists-ordered-style-none</title>
+<meta name="spec" content="css-lists-3 2, 4.5; html rendering lists">
+<meta name="assert" content="An ol with list-style-type: none: its items are blocks with no markers, whatever their list-item counter.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+ol { list-style-type: none; margin: 0; padding-left: 7px; } li { height: 4px; margin-bottom: 2px; }
+</style>
+<ol reversed start="9" id="o"><li id="a"></li><li id="b" value="3"></li></ol>

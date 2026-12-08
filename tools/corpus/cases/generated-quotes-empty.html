@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>generated-quotes-empty</title>
+<meta name="spec" content="css-content-3 4.1, 4.2">
+<meta name="assert" content="A close-quote at depth 0 inserts nothing; with quotes: none an open-quote inserts nothing; an empty pair inserts the empty string: each ::before is an empty block.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#b::before { content: close-quote; display: block; padding-top: 7px; quotes: '<' '>'; }
+#a::before { content: open-quote; display: block; padding-top: 5px; quotes: none; }
+#c::before { content: open-quote; display: block; padding-top: 3px; quotes: '' ''; } #k { height: 2px; }
+</style>
+<div id="b"></div><div id="a"></div><div id="c"></div><div id="k"></div>

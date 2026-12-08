@@ -489,8 +489,9 @@ a browser reports it), or `{case, refused}` naming every refusal, because a
 partial layout is never offered as an answer. An answer laid out in another
 viewport is wrong. The gate prints the score and fails if any answer is wrong.
 A refused case is counted, not failed. With block layout and quirks mode's
-block quirks, `display: contents`, block `::before` and `::after`, and writing modes the
-score is 49 of 68 cases determined-correct, with none wrong.
+block quirks, `display: contents`, block `::before` and `::after`, writing
+modes, list items and the generated content that puts no text in, the score is
+54 of 73 cases determined-correct, with none wrong.
 The 19 refused cases are the ones with text, which inline layout (step 3.3)
 answers. The answers program registers markup's HTML presentational hints,
 because the body's 8px margin in a browser is one.
@@ -512,8 +513,8 @@ it lands. A refusal names the step that builds it:
 | Slice | Builds |
 | --- | --- |
 | 3.1 | this section: the entry point, block boxes, block layout, the result cache |
-| 3.2 | the rest of box generation: anonymous blocks, `display: contents`, `list-item` and `::marker`, `run-in`, `::before` and `::after` with content, counters; the principal writing mode, orthogonal flows and writing modes in block layout; quirks mode's block quirks (built, below) |
-| 3.3 | inline layout through layout-inline, and everything that holds text; limited-quirks mode's line height quirk |
+| 3.2 | the rest of box generation: `display: contents`, `list-item` and `::marker`, `::before` and `::after` with content, counters and quotation marks; the principal writing mode, orthogonal flows and writing modes in block layout; quirks mode's block quirks (built, below) |
+| 3.3 | inline layout through layout-inline, and everything that holds text: anonymous block boxes around inline-level content, `run-in`, a marker's placement, the content language's quotation marks; limited-quirks mode's line height quirk |
 | 3.4 | replaced elements |
 | 3.5 | intrinsic sizing: the measure operation and the intrinsic size keywords |
 | 3.6 | overflow and containment |
@@ -532,9 +533,15 @@ style is its parent element's. Its box properties apply to nothing. `contents`
 computes to `block` on the root and to `none` on replaced elements and the
 others whose rendering CSS does not wholly control (CSS Display 3, Appendix
 B); those are computed values, markup's to give, and a replaced element is
-refused as replaced before `contents` is read in any case. Every other value is refused with the step that
-builds it: `inline`, `inline-block` and `ruby` (3.3); `list-item` and
-`run-in` (3.2); flex and grid (6); tables (7); `math` (8). Also refused: a
+refused as replaced before `contents` is read in any case. `list-item` makes a block box that is a list item, and `flow-root list-item`
+one that establishes an independent formatting context (below). Every other
+value is refused with the step that builds it: `inline`, `inline-block`,
+`ruby` and `run-in` (3.3: a run-in box is inline-level, and goes into the
+first inline formatting context of the block after it or into an anonymous
+block with the inline content after it, CSS Display 3 §2.5); flex and grid
+(6); tables (7); `math` (8). Anonymous block boxes wrap inline-level content
+beside block-level boxes, so they come with inline-level boxes (3.3); until
+then no block container has both. Also refused: a
 replaced element (3.4), and an element whose `content` is a single image,
 which makes it one (CSS Generated Content 3; on an element any other `content`
 has no effect); a box in an orthogonal flow whose inline size is automatic or
@@ -552,16 +559,74 @@ their element's children go into, which for a `contents` element is the box
 its own would have gone into. The pseudo-element's own `display`, sizes,
 flow and ledger properties are read as an element's are, and its refusals
 name it. A `block` or `flow-root` one is a block box; a `contents` one is
-replaced by its content; the default, `inline`, is inline layout's (3.3). Its
-content list is checked item by item: an empty string puts nothing in; any
-other string, `attr()` (which markup has already substituted) included, is
-inline content (3.3); `open-quote` and `close-quote`, `counter()` and
-`counters()`, and the cross-references are refused for 3.2 until counters and
-quotes are built; `no-open-quote` and `no-close-quote` put no text in;
-`leader()` is inline layout's (3.3); an image is replaced content (3.4). The
-alternative text after a slash is never rendered. A restyled element that has a
-pseudo-element box, or would have one now, rebuilds the boxes, since the change
-may have been the pseudo-element's.
+replaced by its content; the default, `inline`, is inline layout's (3.3), and
+so is a `list-item` one, whose `::before::marker` the styled tree cannot yet
+name. Its content list is resolved item by item into the box's **generated
+text** (`glay_box_text()`): a string, `attr()` (which markup has already
+substituted) included, is itself; `counter()` and `counters()` are the
+counters' values; `open-quote` and `close-quote` are quotation marks (below);
+`no-open-quote` and `no-close-quote` move the quote depth and put nothing in;
+`contents` is nothing, because the element itself always uses its contents
+(its own `content` computes to `contents`, behaves as `normal`, or has no
+effect; CSS Generated Content 3 §3's example, which moves the contents into
+`::after` when the element's `content` is `none`, contradicts the definition
+of `none`, and the definition is followed). Refused: `leader()` (3.3); an
+image (3.4); the cross-references, `target-counter()`, `target-counters()`
+and `target-text()`, which read a link target's counters or text and most
+often the page counter, and the named strings, `string()` and `content()`,
+which are read as of a page: both with pagination (7). Text that is not empty
+is inline content (3.3). The alternative text after a slash is never
+rendered. A restyled element that has a pseudo-element box, or would have one
+now, rebuilds the boxes, since the change may have been the pseudo-element's.
+
+**Counters** (CSS Lists 3 §4) are resolved while the boxes are generated, in
+tree order: an element that generates a box, then its `::marker`, `::before`,
+children and `::after`. An element that generates no box, `display: none` or
+`contents`, changes no counter (§4.4.3), nor does a `contents` pseudo-element.
+Each element instantiates (`counter-reset`), increments (`counter-increment`,
+and a list item's implicit `list-item 1`, or `-1` on a reversed counter,
+unless its `counter-increment` names `list-item`, §4.5) and sets
+(`counter-set`), in that order. A counter stays in scope until the element one
+level above its creator closes; an instantiation replaces a counter of the
+same name made by the element itself or a preceding sibling, and nests inside
+any other, so of several resets of one name only the last is left; `counter()`
+or `counters()` with no counter of the name in scope instantiates one at the
+pseudo-element. A `reversed()` counter with no starting value takes one
+computed from the increments and the first set in its scope (§4.4.2), which
+may come after the text that reads it, so the values are resolved when the walk
+ends: each counter keeps its operations, a reading records how many had
+happened, and the operations are replayed from the starting value, each step
+clamped to the range of a 32-bit integer (§4). The value is written in
+`decimal`, its sign `-` (CSS Counter Styles 3). Every other counter style,
+`symbols()` and the `<symbolic-glyph>` keywords are refused by name until the
+predefined styles and `@counter-style` rules reach layout from markup; a
+refused counter contributes nothing to the text. Names are case-sensitive.
+
+**Quotation marks** (CSS Generated Content 3 §4) follow one quote depth
+through all generated content in tree order: `open-quote` inserts the opening
+mark of the pair at its depth and deepens it, `close-quote` shallows it and
+inserts the closing mark of the pair at the new depth, and past the last pair
+the last repeats. A close that would take the depth below 0 is ignored, mark
+and all. `quotes: none` inserts nothing; `quotes: auto`, the initial value,
+picks the marks of the content language, which reaches layout with the text
+that is laid out (3.3), so a mark it would insert is refused, and moves the
+depth all the same.
+
+**List items** (CSS Lists 3 §2, §3) generate a `::marker` box as their first
+child, before `::before`, when the marker has contents: its own `content` list
+when that is not `normal`, else a marker image (`list-style-image`, refused as
+replaced content, 3.4, and then read as `none`), else a marker string from
+`list-style-type` (a string, or the `list-item` counter in `decimal` with its
+suffix `. `); `none` makes none. Only `content` and a few text properties
+apply to a marker, so its counter properties do nothing and its `display` is
+not read. Its text is resolved as a `::before`'s, but it is placed against the
+list item's first line box when `list-style-position` is `outside` and inline
+at the start of its contents when `inside`, which inline layout builds: the box
+is generated, its placement refused (3.3), and the list item laid out as a
+block as if it had no marker. An element that is not a list item has no
+marker, whatever its `::marker`'s `content` computes to. A change of a counter
+property, of whether an element is a list item, or of whether its marker makes
+a box rebuilds the boxes, since generated text anywhere after it may read it.
 
 The walk is iterative, on a stack of the elements it is
 inside, and checks `max_depth` against that stack (a `contents` element counts,
@@ -571,8 +636,11 @@ The strict form fails on the first refusal (::GLAY_ERR_UNSUPPORTED, the
 feature in the error's `field`). The reporting form reports each one at every
 layout, and lays out as if the refused thing were absent. An element that
 cannot make its box makes none, and its subtree is not asked. A refused
-property is read as its initial value. Refused text is laid out as absent. Its output is never a
-conforming layout when it reported anything.
+property is read as its initial value. Refused text is laid out as absent, and
+a refused item of generated content is absent from the box's text. A refused
+element and its subtree change no counter. A list item's marker is generated,
+with its text, and laid out as absent. Its output is never a conforming layout
+when it reported anything.
 
 **The parent places, the child sizes its block axis.** A block box's parent
 solves the child's inline size and inline margins (CSS 2 §10.3.3, §10.4) and

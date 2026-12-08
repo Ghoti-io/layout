@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>lists-marker-content-none</title>
+<meta name="spec" content="css-lists-3 3.2; css-content-3 2">
+<meta name="assert" content="A list item whose ::marker has content: none has no marker box, and is laid out as a block.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { display: list-item; height: 8px; } #a::marker { content: none; } #b { height: 2px; }
+</style>
+<div id="a"></div><div id="b"></div>

@@ -36,7 +36,9 @@
  * ::GLAY_ERR_UNSUPPORTED and the feature in ::GLAY_Error::field. The reporting form calls back once per
  * refusal and lays out the rest, in a way that is defined for each kind: an element whose box cannot be
  * generated generates none (its subtree is neither laid out nor asked); a refused property is laid out as
- * if it had its initial value; refused content (text, until inline layout) is laid out as if absent. The
+ * if it had its initial value; refused content (text, until inline layout) is laid out as if absent, and a
+ * refused item of generated content is absent from its box's text (glay_box_text()); a list item's marker box is
+ * generated, with its text, and laid out as if absent. A refused element and its subtree change no counter. The
  * reporting form's output is never a conforming layout when it reported anything.
  *
  * **Lifetimes.** The result's fragments name boxes (glay_fragment_box()), which belong to the context: a box
