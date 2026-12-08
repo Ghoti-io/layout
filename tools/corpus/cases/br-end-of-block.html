@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>br-end-of-block</title>
+<meta name="spec" content="html rendering phrasing content; css-text-3 4.1.2">
+<meta name="assert" content="A br at the end of a block makes no line after it; a br alone makes one line; two at the end make one empty line; a br at the end of an inline box at the end of a block makes none either.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+ol, ul { margin: 0; padding: 0; }
+
+</style>
+<div id=a>XX<br></div><div id=b><br></div><div id=c>X<br><br></div><div id=d><span>X<br></span></div><div id=z>X</div>

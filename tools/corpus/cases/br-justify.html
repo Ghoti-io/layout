@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>br-justify</title>
+<meta name="spec" content="html rendering phrasing content; css-text-3 7.1">
+<meta name="assert" content="Under text-align: justify the line a br ends is not justified, as the last line of a paragraph is not.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+ol, ul { margin: 0; padding: 0; }
+#a{text-align:justify;width:100px}
+</style>
+<div id=a><span id=s>X X</span><br>X</div><div id=z>X</div>

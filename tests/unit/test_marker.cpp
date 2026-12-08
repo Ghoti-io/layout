@@ -397,7 +397,8 @@ TEST(Marker, Refusals) {
   } cases[] = {
       {"#a::before{content:open-quote;quotes:auto}", "generated content: quotes: auto (3.9)"},
       {"#a::before{content:leader('.')}", "generated content: leader() (1b)"},
-      {"#a{display:list-item;list-style-type:disc}", "generated content: a counter style other than decimal (3.2)"},
+      {"#a{display:list-item;list-style-type:symbols(cyclic url(x.png))}",
+          "generated content: a counter style with an image symbol (3.4)"},
       {"#a{display:list-item;list-style-image:url(x.png)}", "list-style-image: an image (3.4)"},
       {"#a::before{display:run-in;content:'R'}", "display: run-in on ::before (3.9)"},
       {"#a::before{display:list-item;content:'B'}",
@@ -415,6 +416,186 @@ TEST(Marker, Refusals) {
         cx.refused.features.end())
         << k.sheet;
   }
+}
+
+// ---- counter styles (CSS Counter Styles 3), from markup ----
+
+std::string MT(const Laid & l, const void * n, int pseudo = GLAY_PSEUDO_MARKER) {
+  auto it = l.text.find(Key(n, pseudo));
+  return it == l.text.end() ? std::string("<none>") : it->second;
+}
+
+// The predefined styles, each value past its range in the fallback, decimal (counter-lower-roman, counter-upper-alpha).
+TEST(CounterStyle, PredefinedStylesAndTheirRanges) {
+  MPage p("<ol style='list-style-type:upper-roman'><li id=a><li id=b value=3999><li id=c></ol>"
+          "<ol style='list-style-type:lower-alpha'><li id=d value=27><li id=e value=0></ol>"
+          "<ol style='list-style-type:lower-roman' start=-3><li id=f></ol>");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(MT(l, p.el("#a")), "I. ");
+  EXPECT_EQ(MT(l, p.el("#b")), "MMMCMXCIX. ");
+  EXPECT_EQ(MT(l, p.el("#c")), "4000. ");
+  EXPECT_EQ(MT(l, p.el("#d")), "aa. ");
+  EXPECT_EQ(MT(l, p.el("#e")), "0. ");
+  EXPECT_EQ(MT(l, p.el("#f")), "-3. ");
+}
+
+// A marker is the style's prefix, the representation and its suffix, in that order; a negative value takes the
+// negative sign inside them ("generate a counter representation"). counter() takes neither prefix nor suffix.
+TEST(CounterStyle, PrefixSuffixAndNegativeSign) {
+  MPage p("<ol class=b><li id=a value=2><li id=b value=-2></ol><div id=c></div><div id=d></div>",
+      "@counter-style bin{system:numeric;symbols:'0' '1';prefix:'<';suffix:'>';negative:'(' ')'}"
+      " .b{list-style-type:bin} #c{counter-reset:k -5} #c::before{content:counter(k, bin)} #d{counter-reset:k -5}"
+      " #d::before{content:counter(k)}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(MT(l, p.el("#a")), "<10>");
+  EXPECT_EQ(MT(l, p.el("#b")), "<(10)>");
+  EXPECT_EQ(MT(l, p.el("#c"), GLAY_PSEUDO_BEFORE), "(101)");
+  EXPECT_EQ(MT(l, p.el("#d"), GLAY_PSEUDO_BEFORE), "-5");
+}
+
+// An additive representation of more code points than the limit (markup's default, 150) is the fallback style's
+// (counter-length-limit); the prefix and suffix stay the style's own.
+TEST(CounterStyle, PastTheLengthLimitTheFallback) {
+  MPage p("<ol class=t><li id=a value=150><li id=b></ol>",
+      "@counter-style tally{system:additive;additive-symbols:1 X;suffix:'|'} .t{list-style-type:tally}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(MT(l, p.el("#a")), std::string(150, 'X') + "|");
+  EXPECT_EQ(MT(l, p.el("#b")), "151|");
+}
+
+// counters() joins every counter of the name in scope, outermost first, with its separator, each in the style
+// (counter-counters-nested).
+TEST(CounterStyle, CountersJoinsEachValueInTheStyle) {
+  MPage p("<div class=r><div class=i></div><div class=i><div class=r><div class=i></div><div class=i></div>"
+          "<div class=i id=x></div></div></div></div>",
+      ".r{counter-reset:c} .i{counter-increment:c} #x::before{content:counters(c, '//', upper-roman)}"
+      " #x::after{content:counters(c, '')}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(MT(l, p.el("#x"), GLAY_PSEUDO_BEFORE), "II//III");
+  EXPECT_EQ(MT(l, p.el("#x"), GLAY_PSEUDO_AFTER), "23");
+}
+
+// symbols() is an anonymous style (prefix none, suffix a space), a list-style-type string is the string itself, and a
+// <symbolic-glyph> in content is the predefined style's symbol alone.
+TEST(CounterStyle, SymbolsStringsAndGlyphs) {
+  MPage p("<ol class=s><li id=a><li id=b><li id=c></ol><ol class=q><li id=d></ol><div id=e></div>",
+      ".s{list-style-type:symbols(cyclic '*' '+')} .q{list-style-type:'1. '} #e::before{content:disc '|' square}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(MT(l, p.el("#a")), "* ");
+  EXPECT_EQ(MT(l, p.el("#b")), "+ ");
+  EXPECT_EQ(MT(l, p.el("#c")), "* ");
+  EXPECT_EQ(MT(l, p.el("#d")), "1. ");
+  EXPECT_EQ(MT(l, p.el("#e"), GLAY_PSEUDO_BEFORE), "•|▪");
+}
+
+// A style that can put an image in the text is refused by name (marker images are replaced content, 3.4): an image
+// among its symbols, in its prefix, or on its fallback chain. The box stays, without the refused item's text.
+TEST(CounterStyle, AnImageSymbolIsRefusedByName) {
+  const char * rules = "@counter-style img{system:cyclic;symbols:url(a.png)}"
+                       " @counter-style pre{system:cyclic;symbols:A;prefix:url(a.png)}"
+                       " @counter-style fb{system:fixed;symbols:A;fallback:img}";
+  struct Case {
+    const char * sheet;
+    int pseudo;
+    const char * text;
+  } cases[] = {
+      {"#a{display:list-item;list-style-type:img}", GLAY_PSEUDO_MARKER, ""},
+      {"#a{display:list-item;list-style-type:pre}", GLAY_PSEUDO_MARKER, ""},
+      {"#a{display:list-item;list-style-type:fb}", GLAY_PSEUDO_MARKER, ""},
+      {"#a::before{content:'[' counter(c, img) ']'}", GLAY_PSEUDO_BEFORE, "[]"},
+      {"#a::before{content:'[' counters(c, '.', fb) ']'}", GLAY_PSEUDO_BEFORE, "[]"},
+  };
+  for (const Case & k : cases) {
+    MPage p("<div id=a>XX</div>", std::string(rules) + " " + k.sheet);
+    Context cx(p, false);
+    Laid l = lay(cx);
+    ASSERT_EQ(cx.refused.features.size(), 1u) << k.sheet;
+    EXPECT_EQ(cx.refused.features[0], "generated content: a counter style with an image symbol (3.4)") << k.sheet;
+    EXPECT_EQ(MT(l, p.el("#a"), k.pseudo), k.text) << k.sheet;
+  }
+  // The same fixed style without the image fallback, in range and out of it: no refusal.
+  MPage p("<ol class=f><li id=a><li id=b></ol>", "@counter-style fx{system:fixed;symbols:A} .f{list-style-type:fx}");
+  Context cx(p, false);
+  Laid l = lay(cx);
+  EXPECT_TRUE(cx.refused.features.empty());
+  EXPECT_EQ(MT(l, p.el("#a")), "A. ");
+  EXPECT_EQ(MT(l, p.el("#b")), "2. ");
+}
+
+// A styled tree that stands in for the adapter's: its counter_style answers the name `x` with the style named in
+// g_name and the version g_version, or is absent.
+const GLAY_StyledTree * g_cs_inner = nullptr;
+const char * g_name = "upper-roman";
+uint64_t g_version = 1;
+
+GLAY_Result stand_counter_style(void * user, const char * name, size_t length, uint32_t context,
+    const GMARK_CSS_Counter_Style ** out, uint64_t * version, GLAY_Error * error) {
+  if (length == 1 && name[0] == 'x') {
+    name = g_name;
+    length = std::strlen(g_name);
+  }
+  GLAY_Result r = g_cs_inner->counter_style(user, name, length, context, out, version, error);
+  *version = g_version;
+  return r;
+}
+
+struct CSPage : MPage {
+  GLAY_StyledTree wrapped{};
+  CSPage(const std::string & body, const std::string & more, bool with_callback) : MPage(body, more) {
+    g_cs_inner = glay_markup_tree_interface(adapter);
+    wrapped = *g_cs_inner;
+    wrapped.counter_style = with_callback ? &stand_counter_style : nullptr;
+    tree = &wrapped;
+  }
+};
+
+// Without the optional counter_style a page in decimal is laid out, and one naming another style fails.
+TEST(CounterStyle, WithoutTheCallbackOnlyDecimal) {
+  {
+    CSPage p("<ol><li id=a></ol><div id=b></div>", "#b{counter-reset:c 4} #b::before{content:counter(c, decimal)}", false);
+    Context cx(p);
+    Laid l = lay(cx);
+    EXPECT_EQ(MT(l, p.el("#a")), "1. ");
+    EXPECT_EQ(MT(l, p.el("#b"), GLAY_PSEUDO_BEFORE), "4");
+  }
+  CSPage p("<ol style='list-style-type:upper-roman'><li id=a></ol>", "", false);
+  Context cx(p);
+  GLAY_LayoutResult * res = nullptr;
+  GLAY_Error e{};
+  GLAY_Environment env = viewport();
+  EXPECT_EQ(glay_context_layout(cx.c, &env, &res, &e), GLAY_ERR_UNSUPPORTED);
+  EXPECT_STREQ(e.field, "counter_style");
+  glay_layout_result_unref(res);
+}
+
+// The counter styles are an input of the layout: a new version rebuilds the boxes with no change reported, and the
+// same version reuses them.
+TEST(CounterStyle, ANewVersionRebuilds) {
+  g_name = "upper-roman";
+  g_version = 1;
+  CSPage p("<ol style='list-style-type:x'><li id=a><li id=b></ol>", "", true);
+  Context cx(p);
+  {
+    Laid l = lay(cx);
+    EXPECT_EQ(MT(l, p.el("#b")), "II. ");
+  }
+  g_name = "lower-alpha";
+  {
+    Laid l = lay(cx); // the version has not moved: the boxes, and their text, are kept
+    EXPECT_EQ(MT(l, p.el("#b")), "II. ");
+  }
+  g_version = 2;
+  {
+    Laid l = lay(cx);
+    EXPECT_EQ(MT(l, p.el("#b")), "b. ");
+  }
+  g_name = "upper-roman";
+  g_version = 1;
 }
 
 // font-variant-numeric is read (the UA sheet's tabular-nums on every marker): no refusal.

@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>counter-cjk</title>
+<meta name="spec" content="css-counter-styles-3 6.1; css-counter-styles-3 7.1.2">
+<meta name="assert" content="The algorithmic East Asian styles: simp-chinese-informal writes 11 as two characters, 99 as three and 20 as two; cjk-decimal writes 2026 as four digits. Each inline-block is as wide as its counter&#39;s text.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+ol, ul { margin: 0; padding: 0; }
+.k{display:inline-block} #a{counter-reset:c 11} #b{counter-reset:c 99} #c{counter-reset:c 20} #d{counter-reset:c 2026} #a::before,#b::before,#c::before{content:counter(c, simp-chinese-informal)} #d::before{content:counter(c, cjk-decimal)}
+</style>
+<div><span class=k id=a></span></div><div><span class=k id=b></span></div><div><span class=k id=c></span></div><div><span class=k id=d></span></div>

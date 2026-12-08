@@ -315,8 +315,11 @@ typedef struct GLAY_GenContent {
 
 GLAY_Result glay__counters_create(const GLAY_Allocator * allocator, GLAY_Counters ** out, GLAY_Error * error);
 void glay__counters_destroy(GLAY_Counters * counters);
-/** Start a box generation: no counters, depth 0, quote depth 0. */
-void glay__counters_reset(GLAY_Counters * counters);
+/** Start a box generation: no counters, depth 0, quote depth 0; counter style names are looked up in `tree`. */
+void glay__counters_reset(GLAY_Counters * counters, const GLAY_StyledTree * tree);
+/** Whether the generation since the reset looked a counter style name up, and the definitions' version it was given
+    (the styled tree's `counter_style`): what the boxes' text depends on beyond the styles. */
+bool glay__counters_styles_read(const GLAY_Counters * counters, uint64_t * version);
 /** An element in tree order that generates a box (`style` its own, whose counter properties apply), or one with
     `display: contents` (`style` NULL), whose pseudo-elements and children follow until glay__counters_close(). */
 GLAY_Result glay__counters_element(GLAY_Counters * counters, const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,

@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>br-generated-newline-pre</title>
+<meta name="spec" content="css-content-3 2; css-text-3 4.1.1">
+<meta name="assert" content="A ::after whose content is a line feed and whose own white-space is pre breaks the line, in a block whose white space collapses.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+ol, ul { margin: 0; padding: 0; }
+#b .k::after{content:"\A";white-space:pre}
+</style>
+<div id=b><span class=k>X</span><span id=s2>X</span></div><div id=z>X</div>

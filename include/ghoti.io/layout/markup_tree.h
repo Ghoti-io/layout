@@ -41,6 +41,8 @@
  *   it until positioning is built.
  * - **Text versions** are markup's per-node data stamp (gmark_tree_node_data_generation()): a text node's moves
  *   when its own data is set, and on no other change (another node's text, a move, an attribute).
+ * - **Counter styles** are gmark_cssom_document_counter_style()'s: the document's `@counter-style` rules over the
+ *   predefined styles, each name looked up in the tree scope of the declaration that wrote it.
  * - **Replaced content** is the caller's (`replaced` in the options), because only the caller has decoded the
  *   image or made the widget. Without it, the table has no `replaced` callback.
  *

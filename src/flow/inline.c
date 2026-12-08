@@ -218,6 +218,9 @@ GLAY_Result glay__inline_env_init(GLAY_InlineEnv * env, const GMARK_CSS_Registry
   env->text_mode.name = "text run";
   env->text_mode.step = never_step;
   env->text_mode.release = never_release;
+  env->break_mode.name = "forced line break";
+  env->break_mode.step = never_step;
+  env->break_mode.release = never_release;
   env->atomic_data.props = flow;
   env->atomic_data.inl = env;
   env->atomic_data.independent = true;
@@ -369,7 +372,7 @@ void glay__inline_parts_clear(GLAY_InlineEnv * env) {
 
 bool glay__inline_level(const GLAY_InlineEnv * env, const GLAY_Box * box) {
   const GLAY_Mode * m = glay_box_mode(box);
-  return m == &env->inline_mode || m == &env->text_mode || m == &env->atomic_mode;
+  return m == &env->inline_mode || m == &env->text_mode || m == &env->atomic_mode || m == &env->break_mode;
 }
 
 bool glay__inline_atomic(const GLAY_InlineEnv * env, const GLAY_Box * box) {
@@ -398,6 +401,10 @@ const GLAY_Box * glay__inline_next_atom(const GLAY_InlineEnv * env, const GLAY_B
 
 bool glay__inline_text(const GLAY_InlineEnv * env, const GLAY_Box * box) {
   return glay_box_mode(box) == &env->text_mode;
+}
+
+bool glay__inline_break(const GLAY_InlineEnv * env, const GLAY_Box * box) {
+  return glay_box_mode(box) == &env->break_mode;
 }
 
 bool glay__inline_outside_marker(const GLAY_InlineEnv * env, const GLAY_Box * box) {
@@ -1396,6 +1403,48 @@ bool glay__inline_has_edges(const GLAY_InlineEnv * env, const GMARK_CSS_Computed
   return false;
 }
 
+bool glay__inline_break_settable(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container) {
+  const GMARK_CSS_Value * c = get(container, env->p.white_space_collapse);
+  return !glay__is_keyword(c, "discard") && !glay__is_keyword(c, "preserve-spaces");
+}
+
+bool glay__inline_breaks_collapse(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container) {
+  return glay__is_keyword(get(container, env->p.white_space_collapse), "collapse");
+}
+
+bool glay__inline_lf_breaks(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container) {
+  return glay__inline_break_settable(env, container) && !glay__inline_breaks_collapse(env, container);
+}
+
+void glay__inline_edge_sides(const GLAY_InlineEnv * env, const GLAY_Box * box, bool * start, bool * end) {
+  const GMARK_CSS_Computed_Style * s = (const GMARK_CSS_Computed_Style *)glay_box_style(box);
+  const GLAY_FlowProps * fp = env->flow;
+  GMARK_CSS_Flow flow = gmark_css_computed_flow(s);
+  unsigned parts = glay__inline_part_flags(env, box);
+  GLAY_Edges pad, bor;
+  GLAY_Margin ms, me, bs, be;
+  GLAY_Unit one = glay_unit_from_px_int(1 << 20, NULL);
+  bool clamped = false, clone = cloned(env, s);
+  *start = *end = false;
+  /* Read twice against two bases, as glay__inline_has_edges() does: a percentage that is not zero is nonzero against
+     one of them. */
+  for (int i = 0; i < 2; i++) {
+    GLAY_Unit basis = i ? one : glay_unit_zero();
+    if (glay__read_padding_border(fp, s, &flow, basis, &pad, &bor, &clamped, NULL) != GLAY_OK ||
+        glay__read_margins(fp, s, &flow, basis, &ms, &me, &bs, &be, &clamped, NULL) != GLAY_OK) {
+      *start = *end = true;
+      break;
+    }
+    *start = *start || glay_unit_cmp(pad.inline_start, glay_unit_zero()) || glay_unit_cmp(bor.inline_start, glay_unit_zero()) ||
+             glay_unit_cmp(ms.value, glay_unit_zero());
+    *end = *end || glay_unit_cmp(pad.inline_end, glay_unit_zero()) || glay_unit_cmp(bor.inline_end, glay_unit_zero()) ||
+           glay_unit_cmp(me.value, glay_unit_zero());
+  }
+  /* The side a box split around a block does not draw (Elem::start_on, end_on). */
+  *start = *start && (clone || !(parts & GLAY_PART_PREV));
+  *end = *end && (clone || !(parts & GLAY_PART_NEXT));
+}
+
 bool glay__inline_collapsible(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, const char * text, size_t length) {
   const GMARK_CSS_Value * c = get(style, env->p.white_space_collapse);
   bool spaces = glay__is_keyword(c, "collapse") || glay__is_keyword(c, "discard") || glay__is_keyword(c, "preserve-breaks");
@@ -1519,7 +1568,10 @@ typedef struct Elem {
   const GMARK_CSS_Computed_Style * style;
   size_t parent; /* SIZE_MAX: the root inline box */
   size_t first, last; /* its spans */
-  bool object;        /* empty: its one span is an object as long as its edges */
+  /* The spans its start and end edges are on (edge_spans()): its first and last, but for a forced line break at either
+     end of its content; SIZE_MAX where that edge is not drawn (refused, context.c). */
+  size_t edge_first, edge_last;
+  bool object;        /* empty, or holding only forced line breaks: its first span is an object as long as its edges */
   bool tail;          /* a pseudo-element's inline box: its text follows its children (its ::marker) */
   bool cloned;        /* box-decoration-break: clone */
   bool start_on, end_on; /* its start and end edges are drawn (not the inner side of a split under slice) */
@@ -1545,6 +1597,7 @@ typedef struct SpanInfo {
   const GLAY_Box * box; /* where its decorations are found from: its text run's box, or its own inline box; NULL none */
   bool own;          /* `box` is its own inline box (its decoration counts), not a text run's (whose parent's does) */
   bool initial;      /* the object an initial letter is in its line */
+  bool brk;          /* a forced line break's segment break (glay__inline_break()) */
 } SpanInfo;
 
 /* An initial letter (CSS Inline 3, 7): a ::first-letter with `initial-letter`, laid out as its own one-line paragraph at
@@ -1634,6 +1687,7 @@ static GLAY_Result add_span(Build * b, const char * text, size_t length, const G
   b->info[b->count].box = NULL;
   b->info[b->count].own = false;
   b->info[b->count].initial = false;
+  b->info[b->count].brk = false;
   b->length += length;
   b->count++;
   return GLAY_OK;
@@ -1711,6 +1765,80 @@ static GLAY_Result enter(Build * b, const GLAY_Box * box, size_t parent, GLAY_Er
   return GLAY_OK;
 }
 
+/* Whether spans [first, end) are forced line breaks, and there is one. */
+static bool only_breaks(const SpanInfo * info, size_t first, size_t end) {
+  for (size_t k = first; k < end; k++) {
+    if (!info[k].brk) {
+      return false;
+    }
+  }
+  return end > first;
+}
+
+/* Inline box `i`'s object (leave()), put before the forced line breaks that are all its content: they are spans
+   b->info[first, count), each one segment break, and the object's text goes where theirs began. */
+static GLAY_Result object_before_breaks(Build * b, size_t i, GLAY_Error * error) {
+  size_t first = b->elems[i].first, breaks = b->count - first, at = b->info[first].start;
+  SpanInfo obj;
+  GLAY_Result r = add_span(b, "\xEF\xBF\xBC", 3, b->elems[i].style, i, error);
+  if (r != GLAY_OK) {
+    return r;
+  }
+  obj = b->info[b->count - 1];
+  memmove(&b->info[first + 1], &b->info[first], breaks * sizeof *b->info);
+  obj.start = at;
+  obj.end = at + 3;
+  obj.box = b->elems[i].box;
+  obj.own = true;
+  b->info[first] = obj;
+  memcpy(b->text + at, "\xEF\xBF\xBC", 3);
+  for (size_t k = 0; k < breaks; k++) {
+    b->text[at + 3 + k] = '\n';
+    b->info[first + 1 + k].start = at + 3 + k;
+    b->info[first + 1 + k].end = at + 4 + k;
+  }
+  b->elems[i].object = true;
+  return GLAY_OK;
+}
+
+/* Whether span `span` begins with a forced line break: it is a br's, or its text begins with a segment break the
+   paragraph keeps (`lf`, glay__inline_lf_breaks()). */
+static bool starts_with_break(const char * text, const SpanInfo * info, size_t span, bool lf) {
+  return info[span].brk || (lf && info[span].end > info[span].start && text[info[span].start] == '\n');
+}
+
+/* Where inline box `i`'s edges go (Elem::edge_first, edge_last). layout-inline hangs a forced line break, a br's or a
+   preserved segment break, and a hanging unit has no edge of its own: a start edge on it is dropped, and an end edge
+   joins the last unit before it on the line that does not hang. So a box whose content begins with a forced break has
+   its start edge drawn nowhere, where both pinned browsers draw it on the break's line; refused by name (context.c,
+   edge_check(), whose predicate is this one's), and laid out without it. A box whose content ends with a br has its end
+   edge on the span before the br, which is where layout-inline draws it and where the browsers do, against the text
+   the br follows, unless that is white space the break removes or another forced break, which leave the edge on a
+   line of its own or nowhere: refused alike, and laid out without it. */
+static void edge_spans(Build * b, size_t i) {
+  Elem * e = &b->elems[i];
+  bool lf = glay__inline_lf_breaks(b->env, b->root_style);
+  e->edge_first = e->first;
+  e->edge_last = e->last;
+  if (e->object || e->initial) {
+    return;
+  }
+  if (starts_with_break(b->text, b->info, e->first, lf)) {
+    e->edge_first = SIZE_MAX;
+  }
+  if (b->info[e->last].brk) {
+    /* Not all its content is breaks (it would be an object), so there is a span before; were there none, the edge
+       would be drawn nowhere. */
+    size_t j = e->last > e->first ? e->last - 1 : e->first;
+    const SpanInfo * s = &b->info[j];
+    e->edge_last = j;
+    if (j == e->last || s->brk || (s->end > s->start && ((lf && b->text[s->end - 1] == '\n') ||
+                                          glay__inline_collapsible(b->env, s->style, b->text + s->start, s->end - s->start)))) {
+      e->edge_last = SIZE_MAX;
+    }
+  }
+}
+
 static GLAY_Result leave(Build * b, size_t i, GLAY_Error * error) {
   Elem * e = &b->elems[i];
   if (e->initial) {
@@ -1721,6 +1849,7 @@ static GLAY_Result leave(Build * b, size_t i, GLAY_Error * error) {
     }
     b->info[b->count - 1].initial = true;
     b->elems[i].last = b->count - 1;
+    edge_spans(b, i);
     return GLAY_OK;
   }
   if (e->tail) {
@@ -1749,7 +1878,17 @@ static GLAY_Result leave(Build * b, size_t i, GLAY_Error * error) {
     b->info[b->count - 1].box = b->elems[i].box;
     b->info[b->count - 1].own = true;
   }
+  else if (only_breaks(b->info, e->first, b->count)) {
+    /* Nothing but forced line breaks: the box is as an empty one, its object before them, so that its edges are on
+       the line the first of them ends, as both pinned browsers draw them (layout-inline hangs a forced break, and gives
+       a hanging unit no edge of its own). */
+    GLAY_Result r = object_before_breaks(b, i, error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+  }
   b->elems[i].last = b->count - 1;
+  edge_spans(b, i);
   return GLAY_OK;
 }
 
@@ -1791,6 +1930,14 @@ static GLAY_Result collect(Build * b, const GLAY_Box * owner, GLAY_Error * error
     bool descend = false;
     if (glay__inline_outside_marker(env, k)) {
       /* Placed by its list item, outside it (block.c); its line box contribution is the object above. */
+    }
+    else if (glay__inline_break(env, k)) {
+      /* A forced line break: one segment break, in the style of the box it is in, as that box's own text would be. */
+      if ((r = add_span(b, "\n", 1, cur == SIZE_MAX ? b->root_style : b->elems[cur].style, cur, error)) != GLAY_OK) {
+        return r;
+      }
+      b->info[b->count - 1].box = k;
+      b->info[b->count - 1].brk = true;
     }
     else if (glay__inline_text(env, k)) {
       t = glay_box_text(k, &n);
@@ -2062,19 +2209,21 @@ static bool draws_start(const Elem * x, size_t i, bool hf, bool lf) {
     return false;
   }
   if (x->first == i) {
-    return hf || (lf && x->cloned);
+    return x->edge_first == i && (hf || (lf && x->cloned));
   }
   return x->cloned && lf && x->first < i && i <= x->last;
 }
 
+/* The end side (edge_spans()): its end edge at its edge_last span, and, cloned, at the end of every line before. */
 static bool draws_end(const Elem * x, size_t i, bool hl, bool ll) {
+  size_t end = x->edge_last != SIZE_MAX ? x->edge_last : x->last;
   if (x->object || !x->end_on) {
     return false;
   }
-  if (x->last == i) {
+  if (x->edge_last == i) {
     return hl || (ll && x->cloned);
   }
-  return x->cloned && ll && x->first <= i && i < x->last;
+  return x->cloned && ll && x->first <= i && i < end;
 }
 
 /* Whether an edge layout-inline drew, `drawn`, is the one layout composed, `whole`, summed from `terms` boxes' edges.
@@ -2990,7 +3139,8 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
         ts->baseline_shift_value = 0;
         ts->inline_object = ob;
       }
-      else if (owner != SIZE_MAX && p->b.elems[owner].object) {
+      else if (owner != SIZE_MAX && p->b.elems[owner].object && p->b.elems[owner].first == i) {
+        /* (Its first span: the forced breaks after it, when it holds only them, are text.) */
         const Elem * e = &p->b.elems[owner];
         GLAYINLINE_InlineObject * ob = &h->objects[o++];
         double asc = e->font->ascent * e->size, desc = e->font->descent * e->size;
@@ -3029,15 +3179,26 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
       if (e->object || e->initial) {
         continue; /* their edges are in their object's advance */
       }
-      h->spans[e->first].style.edge_start += s;
-      h->spans[e->last].style.edge_end += t;
+      /* Each edge on its span (edge_spans()), none where it is not drawn. The cloned edges a line repeats are the
+         box's own at every line it continues on: from its first span, and up to its end edge's. */
+      size_t end = e->edge_last != SIZE_MAX ? e->edge_last : e->last;
+      if (e->edge_first != SIZE_MAX) {
+        h->spans[e->edge_first].style.edge_start += s;
+      }
+      if (e->edge_last != SIZE_MAX) {
+        h->spans[e->edge_last].style.edge_end += t;
+      }
       if (e->cloned) {
-        h->spans[e->first].style.clone_edge_start += s;
-        h->spans[e->last].style.clone_edge_end += t;
+        if (e->edge_first != SIZE_MAX) {
+          h->spans[e->edge_first].style.clone_edge_start += s;
+        }
+        if (e->edge_last != SIZE_MAX) {
+          h->spans[e->edge_last].style.clone_edge_end += t;
+        }
         cstart[e->first + 1] += s;
         cstart[e->last + 1] -= s;
         cend[e->first] += t;
-        cend[e->last] -= t;
+        cend[end] -= t;
       }
     }
     {
@@ -3055,6 +3216,28 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
   }
   memset(&p->po, 0, sizeof p->po);
   read_white_space(env, cs, &p->ws);
+  if (p->ws.collapse == GLAYINLINE_WHITE_SPACE_COLLAPSE_COLLAPSE) {
+    /* A forced line break in a paragraph whose white space collapses (glay__inline_break_settable()): layout-inline breaks
+       a line at a segment break only where it keeps them, so the paragraph is set as `preserve-breaks`, and every other
+       segment break (and carriage return) of its text, which `collapse` would make a collapsible space, is that space
+       already. Spaces and tabs collapse alike under both, and a forced break removes the spaces after it as a line
+       start does; the segment breaks `collapse` would remove between East Asian wide characters are refused before
+       this (context.c, break_check()). */
+    bool forced = false;
+    for (size_t i = 0; i < p->b.count && !forced; i++) {
+      forced = p->b.info[i].brk;
+    }
+    if (forced) {
+      p->ws.collapse = GLAYINLINE_WHITE_SPACE_COLLAPSE_PRESERVE_BREAKS;
+      for (size_t i = 0; i < p->b.count; i++) {
+        for (size_t k = p->b.info[i].start; !p->b.info[i].brk && k < p->b.info[i].end; k++) {
+          if (h->text[k] == '\n' || h->text[k] == '\r') {
+            h->text[k] = ' ';
+          }
+        }
+      }
+    }
+  }
   {
     bool hanging = false, each = false;
     read_align(env, cs, &p->po.align, &p->po.align_last);
@@ -3319,6 +3502,9 @@ static GLAY_Result emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_Unit c
       const GLAYINLINE_LineRun * run = &l->runs[k];
       for (size_t x = p->b.info[run->span].owner; x != SIZE_MAX; x = p->b.elems[x].parent) {
         Elem * e = &p->b.elems[x];
+        if (e->object && p->b.info[run->span].brk) {
+          continue; /* a box of forced breaks alone is its object (object_before_breaks()) */
+        }
         if (e->rf == SIZE_MAX || run->start < l->runs[e->rf].start) {
           e->rf = k;
         }

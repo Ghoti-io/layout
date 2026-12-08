@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>br-box-edges</title>
+<meta name="spec" content="html rendering phrasing content; css2 10.3.1; css-text-3 4.1.2">
+<meta name="assert" content="An inline box's edges beside a br are on the br's line: the end edge of a box that ends with a br against the text before it, and a box of brs alone an empty box before them, its edges on that line; white space before the br in the same text is removed with the break.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+ol, ul { margin: 0; padding: 0; }
+#s1{margin-right:6px} #s2{margin-left:6px;margin-right:9px} #s3{margin-left:6px;margin-right:9px} #s4{margin-right:6px}
+</style>
+<div id=a>Y<span id=s1><span id=z1>Z</span><br></span><span id=q1>Q</span></div><div id=b><span id=s2><br></span><span id=q2>Q</span></div><div id=c><span id=z3>Z</span><span id=s3><br></span><span id=q3>Q</span></div><div id=d><span id=s4>Z <br></span><span id=q4>Q</span></div><div id=z>X</div>

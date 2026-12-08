@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>br-two</title>
+<meta name="spec" content="html rendering phrasing content; css2 10.8">
+<meta name="assert" content="Two consecutive brs make an empty line between them, as tall as the strut.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+ol, ul { margin: 0; padding: 0; }
+
+</style>
+<div id=a>XX<br><br><span id=s>X</span></div><div id=z>X</div>

@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>counter-string-inside</title>
+<meta name="spec" content="css-lists-3 3.4">
+<meta name="assert" content="A string list-style-type is the marker string itself, with no suffix: inside, it takes its own width before the item&#39;s content.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+ol, ul { margin: 0; padding: 0; }
+ol{white-space:pre;list-style-position:inside;list-style-type:"ab"} ul{white-space:pre;list-style-position:inside;list-style-type:""}
+</style>
+<ol id=o><li><span id=s1>X</span></ol><ul id=u><li><span id=s2>X</span></ul>

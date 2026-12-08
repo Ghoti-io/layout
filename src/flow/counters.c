@@ -36,6 +36,17 @@
  * keeps its operations, a reading records how many had happened, and glay__counters_finish() replays them from each
  * counter's starting value, clamping to the range of a 32-bit integer at every step (4: "the value must be clamped"),
  * and writes each box's text. Refusals are found during the walk, so they are reported in tree order.
+ *
+ * **Counter text** is markup's (CSS Counter Styles 3): gmark_css_counter_style_generate() writes each value in the
+ * counter style that `counter()`, `counters()` or `list-style-type` names, with the fallback, the range, the negative
+ * sign, the pad and the length limit applied there (markup's default limit, 150 code points; past it, and outside the
+ * range, the fallback style's representation). A marker string is its own style's prefix, the representation and its
+ * own style's suffix, never a fallback's; `counters()` joins its values with its separator, each in the style; a
+ * <symbolic-glyph> is the predefined style's symbol alone; a `list-style-type` string is that string. `decimal` and an
+ * omitted style need nothing from the tree; any other name is looked up through the styled tree's `counter_style`, in
+ * the tree scope of the declaration that wrote it, and a `symbols()` value is made into a style kept until the next
+ * reset. A style that can put an image in the text (an image symbol, prefix, suffix, pad or negative sign, its own or a
+ * fallback's) is refused by name: marker images are replaced content (step 3.4).
  */
 
 #include <ghoti.io/layout/macros.h>
@@ -73,11 +84,20 @@ typedef struct Snap {
   size_t k; /* the counter's value after its first `k` operations */
 } Snap;
 
+typedef enum PieceKind {
+  PIECE_TEXT,     /* `text` alone */
+  PIECE_COUNTERS, /* the values of snapshots `snap` to `snap + snaps` in `style`, joined by `text` (counter(), counters()) */
+  PIECE_MARKER,   /* `style`'s prefix, the value of snapshot `snap` in `style`, its suffix (a marker string) */
+  PIECE_GLYPH     /* `style`'s symbol, a predefined symbolic style without its prefix or suffix (a <symbolic-glyph>) */
+} PieceKind;
+
 typedef struct Piece {
-  bool counters;      /* the values of snapshots `snap` to `snap + snaps`, joined by the text; or the text alone */
+  PieceKind kind;
   const char * text;
   size_t length;
   size_t snap, snaps;
+  const GMARK_CSS_Counter_Style * style; /* NULL: decimal */
+  GMARK_CSS_Flow flow;                   /* of the element that shows it (the disclosure styles read it) */
 } Piece;
 
 typedef struct Target {
@@ -102,6 +122,11 @@ struct GLAY_Counters {
   size_t piece_count, piece_cap;
   Target * targets;
   size_t target_count, target_cap;
+  const GLAY_StyledTree * tree;    /* where counter style names are looked up */
+  bool styles_read;                /* a name was looked up since the reset */
+  uint64_t styles_version;         /* the definitions' version as the last lookup gave it */
+  GMARK_CSS_Counter_Style ** owned; /* the styles of symbols() values, freed at the next reset */
+  size_t owned_count, owned_cap;
 };
 
 static GLAY_Result fail(GLAY_Error * error, GLAY_Result result, const char * message, const char * field) {
@@ -155,10 +180,19 @@ GLAY_Result glay__counters_create(const GLAY_Allocator * a, GLAY_Counters ** out
   return GLAY_OK;
 }
 
+static void free_owned(GLAY_Counters * c) {
+  for (size_t i = 0; i < c->owned_count; i++) {
+    gmark_css_counter_style_free(c->owned[i]);
+  }
+  c->owned_count = 0;
+}
+
 void glay__counters_destroy(GLAY_Counters * c) {
   if (!c) {
     return;
   }
+  free_owned(c);
+  c->a->free_fn(c->a->ctx, c->owned);
   c->a->free_fn(c->a->ctx, c->inst);
   c->a->free_fn(c->a->ctx, c->ops);
   c->a->free_fn(c->a->ctx, c->scope);
@@ -168,7 +202,11 @@ void glay__counters_destroy(GLAY_Counters * c) {
   c->a->free_fn(c->a->ctx, c);
 }
 
-void glay__counters_reset(GLAY_Counters * c) {
+void glay__counters_reset(GLAY_Counters * c, const GLAY_StyledTree * tree) {
+  free_owned(c);
+  c->tree = tree;
+  c->styles_read = false;
+  c->styles_version = 0;
   c->depth = 0;
   c->seq = 0;
   c->quote_depth = 0;
@@ -463,21 +501,110 @@ static void arguments(const GMARK_CSS_Value * v, const GMARK_CSS_Value ** out, s
   }
 }
 
-/* Whether a counter style is `decimal`, the one every other style falls back to and the only one built: the predefined
-   styles and `@counter-style` rules come from markup (CSS Counter Styles 3), and until it gives them every other style
-   is refused by name. A predefined style's name is matched ASCII case-insensitively, and `decimal` cannot be redefined. */
-static bool decimal_style(const GMARK_CSS_Value * v) {
-  return !v || ((v->kind == GMARK_CSS_VAL_CUSTOM_IDENT || v->kind == GMARK_CSS_VAL_KEYWORD) && text_is(v, "decimal"));
+bool glay__counters_styles_read(const GLAY_Counters * c, uint64_t * version) {
+  *version = c->styles_version;
+  return c->styles_read;
 }
 
-#define STYLE_FEATURE "generated content: a counter style other than decimal"
+/* Whether a symbol is an `<image>`. */
+static bool image_symbol(const GMARK_CSS_Counter_Symbol * s) {
+  return s->image;
+}
+
+/* Whether a counter style can put an image in its text: an `<image>` among its symbols or additive symbols (its base's,
+   for an `extends` style), its prefix, suffix, pad symbol or negative sign, or a fallback style's, followed as
+   gmark_css_counter_style_generate() would (to `decimal` on a loop, which has none). */
+static bool has_image(const GMARK_CSS_Counter_Style * s) {
+  const GMARK_CSS_Counter_Style * start = s;
+  for (size_t step = 0; s && step < 4096; step++) {
+    const GMARK_CSS_Counter_Style * sym = s->base ? s->base : s;
+    if (image_symbol(&s->prefix) || image_symbol(&s->suffix) || image_symbol(&s->pad_symbol) ||
+        image_symbol(&s->negative_prefix) || image_symbol(&s->negative_suffix)) {
+      return true;
+    }
+    for (size_t i = 0; i < sym->symbol_count; i++) {
+      if (image_symbol(&sym->symbols[i])) {
+        return true;
+      }
+    }
+    for (size_t i = 0; i < sym->additive_count; i++) {
+      if (image_symbol(&sym->additive[i].symbol)) {
+        return true;
+      }
+    }
+    s = s->fallback_style;
+    if (s == start) {
+      break;
+    }
+  }
+  return false;
+}
+
+/* The counter style a `<counter-style>` value denotes, for the property `property` of `holder` (CSS Counter Styles 3,
+   9.1): `*out` NULL for `decimal` (an omitted style, the name `decimal`, which cannot be redefined, and a name that
+   denotes none); the anonymous style of a `symbols()` value, kept until the next reset; or what the styled tree's
+   `counter_style` answers for any other name, in the tree scope of the declaration that wrote it. A style that can put
+   an image in the text is refused by name (marker images and image symbols are replaced content, 3.4): `*out` is then
+   not set and `*refused` is. */
+static GLAY_Result counter_style(GLAY_Counters * c, const GLAY_GenContent * g, const GMARK_CSS_Value * v,
+    const GMARK_CSS_Computed_Style * holder, GMARK_CSS_Property_Id property, const char * field,
+    const GMARK_CSS_Counter_Style ** out, bool * refused, GLAY_Error * error) {
+  const GMARK_CSS_Counter_Style * style = NULL;
+  *out = NULL;
+  *refused = false;
+  if (!v) {
+    return GLAY_OK;
+  }
+  if (v->kind == GMARK_CSS_VAL_FUNCTION && text_is(v, "symbols")) {
+    GMARK_CSS_Counter_Style * made = NULL;
+    GMARK_CSS_Status st;
+    GROW(c, owned, owned_count, owned_cap);
+    st = gmark_css_counter_style_from_symbols(v, c->a, &made);
+    if (st == GMARK_CSS_E_OOM) {
+      return fail(error, GLAY_ERR_OOM, "Out of memory making the counter style of a symbols() value", NULL);
+    }
+    if (st != GMARK_CSS_OK || !made) {
+      return fail(error, GLAY_ERR_INTERNAL, "markup gave a symbols() value it makes no counter style of", field);
+    }
+    c->owned[c->owned_count++] = made;
+    style = made;
+  }
+  else if ((v->kind == GMARK_CSS_VAL_CUSTOM_IDENT || v->kind == GMARK_CSS_VAL_KEYWORD) && v->text.data) {
+    uint64_t version = 0;
+    GLAY_Result r;
+    if (text_is(v, "decimal")) {
+      return GLAY_OK;
+    }
+    if (!glay_styled_tree_has(c->tree, GLAY_STYLED_CB_COUNTER_STYLE)) {
+      return fail(error, GLAY_ERR_UNSUPPORTED, "A counter style other than decimal is named, and the styled tree has no counter_style",
+          "counter_style");
+    }
+    if ((r = c->tree->counter_style(c->tree->user, v->text.data, v->text.length, gmark_css_computed_declaration_context(holder, property),
+             &style, &version, error)) != GLAY_OK) {
+      return r;
+    }
+    c->styles_read = true;
+    c->styles_version = version;
+  }
+  else {
+    return fail(error, GLAY_ERR_INTERNAL, "markup gave a counter style that is neither a name nor symbols()", field);
+  }
+  if (style && has_image(style)) {
+    *refused = true;
+    return g->refuse(g->user, g->node, g->pseudo, "generated content: a counter style with an image symbol", "3.4", error);
+  }
+  *out = style;
+  return GLAY_OK;
+}
 
 /* counter() or counters(): instantiate the counter if there is none, and read it (Lists 3, 4.6). */
-static GLAY_Result counter_function(GLAY_Counters * c, const GLAY_GenContent * g, const GMARK_CSS_Value * v, bool plural,
-    GLAY_Error * error) {
+static GLAY_Result counter_function(GLAY_Counters * c, const GLAY_FlowProps * props, const GLAY_GenContent * g,
+    const GMARK_CSS_Value * v, bool plural, GLAY_Error * error) {
   const GMARK_CSS_Value * args[3] = {NULL, NULL, NULL};
   size_t count = 0, inst, first = c->snap_count;
   const GMARK_CSS_Value * name, * sep = NULL, * style;
+  const GMARK_CSS_Counter_Style * cs = NULL;
+  bool refused = false;
   GLAY_Result r;
   arguments(v, args, &count, 3);
   if (count < (plural ? 2u : 1u) || count > (plural ? 3u : 2u) || args[0]->kind != GMARK_CSS_VAL_CUSTOM_IDENT ||
@@ -493,8 +620,9 @@ static GLAY_Result counter_function(GLAY_Counters * c, const GLAY_GenContent * g
   if ((r = existing(c, name->text.data, name->text.length, &inst, error)) != GLAY_OK) {
     return r;
   }
-  if (!decimal_style(style)) {
-    return g->refuse(g->user, g->node, g->pseudo, STYLE_FEATURE, "3.2", error);
+  /* The style is the declaration's: a name is looked up in the tree scope of the `content` that wrote it. */
+  if ((r = counter_style(c, g, style, g->style, props->content, "content", &cs, &refused, error)) != GLAY_OK || refused) {
+    return r;
   }
   if (plural) {
     /* Every counter of the name in scope, outermost first. */
@@ -511,11 +639,30 @@ static GLAY_Result counter_function(GLAY_Counters * c, const GLAY_GenContent * g
   }
   GROW(c, pieces, piece_count, piece_cap);
   memset(&c->pieces[c->piece_count], 0, sizeof c->pieces[c->piece_count]);
-  c->pieces[c->piece_count].counters = true;
+  c->pieces[c->piece_count].kind = PIECE_COUNTERS;
   c->pieces[c->piece_count].text = sep ? sep->text.data : NULL;
   c->pieces[c->piece_count].length = sep ? sep->text.length : 0;
   c->pieces[c->piece_count].snap = first;
   c->pieces[c->piece_count].snaps = c->snap_count - first;
+  c->pieces[c->piece_count].style = cs;
+  c->pieces[c->piece_count].flow = gmark_css_computed_flow(g->style);
+  c->piece_count++;
+  return GLAY_OK;
+}
+
+/* A <symbolic-glyph> in `content` (CSS Generated Content 3, 2): the predefined symbolic counter style of the name,
+   without its prefix or suffix. Only the predefined styles are allowed and none of them can be replaced, so the name is
+   never looked up in a tree scope. They are cyclic with one symbol, so any value gives it. */
+static GLAY_Result glyph(GLAY_Counters * c, const GLAY_GenContent * g, const GMARK_CSS_Value * v, GLAY_Error * error) {
+  const GMARK_CSS_Counter_Style * s = gmark_css_counter_style_predefined(v->text.data, v->text.length);
+  if (!s) {
+    return fail(error, GLAY_ERR_INTERNAL, "markup gave a <symbolic-glyph> that names no predefined counter style", "content");
+  }
+  GROW(c, pieces, piece_count, piece_cap);
+  memset(&c->pieces[c->piece_count], 0, sizeof c->pieces[c->piece_count]);
+  c->pieces[c->piece_count].kind = PIECE_GLYPH;
+  c->pieces[c->piece_count].style = s;
+  c->pieces[c->piece_count].flow = gmark_css_computed_flow(g->style);
   c->piece_count++;
   return GLAY_OK;
 }
@@ -573,6 +720,8 @@ static GLAY_Result quote(GLAY_Counters * c, const GLAY_FlowProps * props, const 
 static GLAY_Result marker_string(GLAY_Counters * c, const GLAY_FlowProps * props, const GLAY_GenContent * g,
     GLAY_Error * error) {
   const GMARK_CSS_Value * type = gmark_css_computed_root(g->originating, props->list_style_type);
+  const GMARK_CSS_Counter_Style * cs = NULL;
+  bool refused = false;
   size_t inst;
   GLAY_Result r;
   if (!type) {
@@ -584,21 +733,25 @@ static GLAY_Result marker_string(GLAY_Counters * c, const GLAY_FlowProps * props
   if (glay__is_keyword(type, "none")) {
     return GLAY_OK;
   }
-  if (!decimal_style(type)) {
-    return g->refuse(g->user, g->node, g->pseudo, STYLE_FEATURE, "3.2", error);
+  /* A <counter-style>: the list-item counter in it, after its prefix and before its suffix, both the style's own and
+     never a fallback's (CSS Lists 3, 3.4; Counter Styles 3). A list item has incremented its list-item counter, so
+     there is one. The name is the list item's `list-style-type`, looked up in the tree scope that wrote it. */
+  if ((r = counter_style(c, g, type, g->originating, props->list_style_type, "list-style-type", &cs, &refused, error)) != GLAY_OK ||
+      refused) {
+    return r;
   }
-  /* decimal: the list-item counter, with decimal's prefix (empty) and suffix (". "), CSS Counter Styles 3. A list
-     item has incremented its list-item counter, so there is one. */
   if ((r = existing(c, "list-item", 9, &inst, error)) != GLAY_OK || (r = snap(c, inst, error)) != GLAY_OK) {
     return r;
   }
   GROW(c, pieces, piece_count, piece_cap);
   memset(&c->pieces[c->piece_count], 0, sizeof c->pieces[c->piece_count]);
-  c->pieces[c->piece_count].counters = true;
+  c->pieces[c->piece_count].kind = PIECE_MARKER;
   c->pieces[c->piece_count].snap = c->snap_count - 1;
   c->pieces[c->piece_count].snaps = 1;
+  c->pieces[c->piece_count].style = cs;
+  c->pieces[c->piece_count].flow = gmark_css_computed_flow(g->style);
   c->piece_count++;
-  return text_piece(c, ". ", 2, error);
+  return GLAY_OK;
 }
 
 bool glay__marker_generates(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * marker,
@@ -677,8 +830,7 @@ GLAY_Result glay__counters_pseudo(GLAY_Counters * c, const GLAY_FlowProps * prop
         }
         else if (text_is(v, "disc") || text_is(v, "circle") || text_is(v, "square") || text_is(v, "disclosure-open") ||
                  text_is(v, "disclosure-closed")) {
-          /* A <symbolic-glyph>: a predefined symbolic counter style's symbol. */
-          r = g->refuse(g->user, g->node, g->pseudo, STYLE_FEATURE, "3.2", error);
+          r = glyph(c, g, v, error);
         }
         else {
           return fail(error, GLAY_ERR_INTERNAL, "markup gave a content keyword layout does not know", "content");
@@ -687,10 +839,10 @@ GLAY_Result glay__counters_pseudo(GLAY_Counters * c, const GLAY_FlowProps * prop
       else if (v->kind == GMARK_CSS_VAL_FUNCTION) {
         switch (glay__content_function(v)) {
         case GLAY_CONTENT_FN_COUNTER:
-          r = counter_function(c, g, v, false, error);
+          r = counter_function(c, props, g, v, false, error);
           break;
         case GLAY_CONTENT_FN_COUNTERS:
-          r = counter_function(c, g, v, true, error);
+          r = counter_function(c, props, g, v, true, error);
           break;
         case GLAY_CONTENT_FN_TARGET:
           /* A link target's counter or text: a forward reference, and most often to the page counter, so with
@@ -725,8 +877,9 @@ GLAY_Result glay__counters_pseudo(GLAY_Counters * c, const GLAY_FlowProps * prop
     }
   }
   for (size_t i = first; i < c->piece_count && !*nonempty; i++) {
-    /* A counter's representation in decimal is never empty. */
-    *nonempty = c->pieces[i].counters || c->pieces[i].length > 0;
+    /* A counter's or a glyph's representation is taken to be text: decimal's is never empty, and another style's is
+       empty only when its symbols are (an empty representation is still a representation). */
+    *nonempty = c->pieces[i].kind != PIECE_TEXT || c->pieces[i].length > 0;
   }
   if (!g->box) {
     c->piece_count = first; /* its snapshots stay; nothing reads them */
@@ -772,50 +925,58 @@ static int64_t computed_initial(const GLAY_Counters * c, const size_t * order, s
   return clamp32(num + last);
 }
 
-static GLAY_Result append_text(const GLAY_Allocator * a, char ** buf, size_t * length, size_t * cap, const char * s, size_t n,
-    GLAY_Error * error) {
-  if (n > SIZE_MAX - *length - 1) {
-    return fail(error, GLAY_ERR_OOM, "Generated text too long to hold", NULL);
+/* A status of markup's counter text calls, as a layout result. */
+static GLAY_Result text_failed(GMARK_CSS_Status st, GLAY_Error * error) {
+  if (st == GMARK_CSS_E_OOM) {
+    return fail(error, GLAY_ERR_OOM, "Out of memory writing generated text", NULL);
   }
-  if (*length + n + 1 > *cap) {
-    void * g = grow(a, *buf, cap, *length + n + 1, 1);
-    if (!g) {
-      return fail(error, GLAY_ERR_OOM, "Out of memory writing generated text", NULL);
-    }
-    *buf = (char *)g;
-  }
-  if (n) {
-    memcpy(*buf + *length, s, n);
-  }
-  *length += n;
-  return GLAY_OK;
+  return fail(error, GLAY_ERR_INTERNAL, "markup refused to generate the text of a counter", "content");
 }
 
-/* decimal (CSS Counter Styles 3): the digits, after `-` (its negative sign) when below zero. */
-static size_t decimal(int64_t v, char * out) {
-  char digits[24];
-  size_t n = 0, len = 0;
-  uint64_t m = v < 0 ? (uint64_t)(-(v + 1)) + 1u : (uint64_t)v;
-  do {
-    digits[n++] = (char)('0' + (int)(m % 10u));
-    m /= 10u;
-  } while (m);
-  if (v < 0) {
-    out[len++] = '-';
+/* One piece of a box's text, appended to `out`, the counter values in `values` (counter i's after k operations at
+   values[offset[i] + i + k]). The style is the piece's own throughout: a marker's prefix and suffix are never a fallback
+   style's (CSS Counter Styles 3, "generate a counter representation"). */
+static GMARK_CSS_Status piece_text(const GLAY_Counters * c, const Piece * pc, const size_t * offset, const int64_t * values,
+    GMARK_CSS_Counter_Text * out) {
+  GMARK_CSS_Counter_Options options;
+  GMARK_CSS_Status st = GMARK_CSS_OK;
+  memset(&options, 0, sizeof options);
+  options.flow = pc->flow;
+  switch (pc->kind) {
+  case PIECE_TEXT:
+    return pc->length ? gmark_css_counter_text_append(out, pc->text, pc->length) : GMARK_CSS_OK;
+  case PIECE_GLYPH:
+    return gmark_css_counter_style_generate(pc->style, 1, &options, out);
+  case PIECE_MARKER:
+    if ((st = gmark_css_counter_style_append_prefix(pc->style, out)) != GMARK_CSS_OK) {
+      return st;
+    }
+    break;
+  case PIECE_COUNTERS:
+    break;
   }
-  while (n) {
-    out[len++] = digits[--n];
+  for (size_t s = 0; s < pc->snaps && st == GMARK_CSS_OK; s++) {
+    const Snap * sn = &c->snaps[pc->snap + s];
+    if (s && pc->length) {
+      st = gmark_css_counter_text_append(out, pc->text, pc->length);
+    }
+    if (st == GMARK_CSS_OK) {
+      st = gmark_css_counter_style_generate(pc->style, values[offset[sn->inst] + sn->inst + sn->k], &options, out);
+    }
   }
-  return len;
+  if (st == GMARK_CSS_OK && pc->kind == PIECE_MARKER) {
+    st = gmark_css_counter_style_append_suffix(pc->style, out);
+  }
+  return st;
 }
 
 GLAY_Result glay__counters_finish(GLAY_Counters * c, GLAY_Error * error) {
   const GLAY_Allocator * a = c->a;
   size_t * offset = NULL, * order = NULL, * fill = NULL;
   int64_t * values = NULL;
-  char * buf = NULL;
-  size_t buf_length = 0, buf_cap = 0;
+  GMARK_CSS_Counter_Text text;
   GLAY_Result r = GLAY_OK;
+  gmark_css_counter_text_init(&text, a);
   if (c->target_count == 0) {
     return GLAY_OK;
   }
@@ -853,27 +1014,19 @@ GLAY_Result glay__counters_finish(GLAY_Counters * c, GLAY_Error * error) {
   }
   for (size_t t = 0; t < c->target_count && r == GLAY_OK; t++) {
     const Target * tg = &c->targets[t];
-    buf_length = 0;
+    gmark_css_counter_text_clear(&text);
     for (size_t p = tg->piece; p < tg->piece + tg->pieces && r == GLAY_OK; p++) {
-      const Piece * pc = &c->pieces[p];
-      if (!pc->counters) {
-        r = append_text(a, &buf, &buf_length, &buf_cap, pc->text, pc->length, error);
-        continue;
-      }
-      for (size_t s = 0; s < pc->snaps && r == GLAY_OK; s++) {
-        const Snap * sn = &c->snaps[pc->snap + s];
-        char digits[24];
-        size_t n = decimal(values[offset[sn->inst] + sn->inst + sn->k], digits);
-        if (s) {
-          r = append_text(a, &buf, &buf_length, &buf_cap, pc->text, pc->length, error);
-        }
-        if (r == GLAY_OK) {
-          r = append_text(a, &buf, &buf_length, &buf_cap, digits, n, error);
-        }
+      GMARK_CSS_Status st = piece_text(c, &c->pieces[p], offset, values, &text);
+      if (st != GMARK_CSS_OK) {
+        r = text_failed(st, error);
       }
     }
+    if (r == GLAY_OK && text.image_count) {
+      /* Every style that can make an image was refused when its text was asked for (counter_style()). */
+      r = fail(error, GLAY_ERR_INTERNAL, "A counter style made an image that its check did not find", "content");
+    }
     if (r == GLAY_OK) {
-      r = glay__box_set_text(tg->box, buf ? buf : "", buf_length, error);
+      r = glay__box_set_text(tg->box, text.data ? text.data : "", text.length, error);
     }
   }
 out:
@@ -881,6 +1034,6 @@ out:
   a->free_fn(a->ctx, fill);
   a->free_fn(a->ctx, order);
   a->free_fn(a->ctx, values);
-  a->free_fn(a->ctx, buf);
+  gmark_css_counter_text_release(&text);
   return r;
 }

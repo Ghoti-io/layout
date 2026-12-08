@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>br-pre</title>
+<meta name="spec" content="html rendering phrasing content; css-text-3 4.1.1">
+<meta name="assert" content="Under white-space: pre a br and a preserved line feed after it are two breaks, with an empty line between.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+ol, ul { margin: 0; padding: 0; }
+#a{white-space:pre}
+</style>
+<div id=a>XX<br>
+X</div><div id=z>X</div>

@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>br-own-font</title>
+<meta name="spec" content="html rendering phrasing content; css2 10.8">
+<meta name="assert" content="A br&#39;s own font size takes no part in its line in either pinned browser: its line is the strut&#39;s height, alone or after text.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+ol, ul { margin: 0; padding: 0; }
+br{font-size:40px}
+</style>
+<div id=a>X<br>X</div><div id=b><br></div><div id=z>X</div>

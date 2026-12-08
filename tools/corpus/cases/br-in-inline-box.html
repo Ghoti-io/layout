@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>br-in-inline-box</title>
+<meta name="spec" content="html rendering phrasing content; css-text-3 5.1">
+<meta name="assert" content="A br inside an inline box breaks the line inside it: the box is on two lines.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+ol, ul { margin: 0; padding: 0; }
+
+</style>
+<div id=a><span id=s>XX<br>XXX</span></div><div id=z>X</div>

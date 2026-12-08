@@ -67,6 +67,13 @@ const char * f_html_name(void *, GLAY_Node) {
   return nullptr;
 }
 
+GLAY_Result f_counter_style(void *, const char *, size_t, uint32_t, const GMARK_CSS_Counter_Style ** out, uint64_t * version,
+    GLAY_Error *) {
+  *out = nullptr;
+  *version = 0;
+  return GLAY_OK;
+}
+
 GLAY_StyledTree full(Fake * f) {
   GLAY_StyledTree t;
   std::memset(&t, 0, sizeof t);
@@ -81,6 +88,7 @@ GLAY_StyledTree full(Fake * f) {
   t.text = f_text;
   t.replaced = f_replaced;
   t.html_name = f_html_name;
+  t.counter_style = f_counter_style;
   return t;
 }
 
@@ -95,6 +103,7 @@ void clear(GLAY_StyledTree & t, GLAY_StyledCallback cb) {
   case GLAY_STYLED_CB_TEXT: t.text = nullptr; break;
   case GLAY_STYLED_CB_REPLACED: t.replaced = nullptr; break;
   case GLAY_STYLED_CB_HTML_NAME: t.html_name = nullptr; break;
+  case GLAY_STYLED_CB_COUNTER_STYLE: t.counter_style = nullptr; break;
   case GLAY_STYLED_CB_COUNT: break;
   }
 }
@@ -111,6 +120,7 @@ size_t size_before(GLAY_StyledCallback cb) {
   case GLAY_STYLED_CB_TEXT: return offsetof(GLAY_StyledTree, text);
   case GLAY_STYLED_CB_REPLACED: return offsetof(GLAY_StyledTree, replaced);
   case GLAY_STYLED_CB_HTML_NAME: return offsetof(GLAY_StyledTree, html_name);
+  case GLAY_STYLED_CB_COUNTER_STYLE: return offsetof(GLAY_StyledTree, counter_style);
   case GLAY_STYLED_CB_COUNT: break;
   }
   return 0;
@@ -134,7 +144,8 @@ GLAY_Replaced replaced_ok() {
 } // namespace
 
 TEST(StyledTree, CallbackNames) {
-  const char * want[] = {"root", "parent", "first_child", "next_sibling", "kind", "style", "text", "replaced", "html_name"};
+  const char * want[] = {"root", "parent", "first_child", "next_sibling", "kind", "style", "text", "replaced", "html_name",
+      "counter_style"};
   ASSERT_EQ(sizeof want / sizeof want[0], static_cast<size_t>(GLAY_STYLED_CB_COUNT));
   for (int i = 0; i < GLAY_STYLED_CB_COUNT; ++i) {
     EXPECT_STREQ(glay_styled_callback_name(static_cast<GLAY_StyledCallback>(i)), want[i]);
@@ -174,7 +185,7 @@ TEST(StyledTree, CheckNamesEachMissingCallback) {
     clear(missing, cb);
     e = GLAY_Error{};
     GLAY_Result got = glay_styled_tree_check(&missing, &e);
-    if (cb == GLAY_STYLED_CB_REPLACED || cb == GLAY_STYLED_CB_HTML_NAME) {
+    if (cb == GLAY_STYLED_CB_REPLACED || cb == GLAY_STYLED_CB_HTML_NAME || cb == GLAY_STYLED_CB_COUNTER_STYLE) {
       EXPECT_EQ(got, GLAY_OK) << glay_styled_callback_name(cb) << " is optional";
       continue;
     }

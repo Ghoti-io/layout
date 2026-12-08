@@ -68,6 +68,9 @@ typedef struct GLAY_InlineEnv {
   /* The modes of an inline box and of a text run's box: never run (the block container that holds them lays their
      content out); each step fails if it is. */
   GLAY_Mode inline_mode, text_mode;
+  /* A forced line break's box (an HTML `br`): a text run of one segment break that ends its line whatever the white space
+     of its paragraph. Never run, like a text run's. */
+  GLAY_Mode break_mode;
   /* An atomic inline's mode: the block mode, independent (an atomic inline is a block formatting context root), which
      the block container holding it runs before laying its paragraph out. */
   GLAY_BlockModeData atomic_data;
@@ -175,6 +178,22 @@ bool glay__inline_atomic(const GLAY_InlineEnv * env, const GLAY_Box * box);
 const GLAY_Box * glay__inline_next_atom(const GLAY_InlineEnv * env, const GLAY_Box * owner, const GLAY_Box * after);
 /** Whether a box is a text run's box. */
 bool glay__inline_text(const GLAY_InlineEnv * env, const GLAY_Box * box);
+/** Whether a box is a forced line break's (an HTML `br`), whose text is one segment break that always ends its line. */
+bool glay__inline_break(const GLAY_InlineEnv * env, const GLAY_Box * box);
+/** Whether the paragraph of a block container in `container` can be given a forced line break: its white space keeps
+    segment breaks, or collapses them (the paragraph is then set as `preserve-breaks`, every segment break of its text
+    turned into the space it collapses to, so that only the forced ones break). `discard` and `preserve-spaces` turn
+    every segment break into nothing or a space, so layout-inline has no forced break under them. */
+bool glay__inline_break_settable(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container);
+/** Whether a block container's white space collapses segment breaks, so that one with a forced break among its
+    content is set as `preserve-breaks` (glay__inline_break_settable()). */
+bool glay__inline_breaks_collapse(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container);
+/** Whether a segment break in the text of a block container's paragraph is a forced line break of its own: its white
+    space keeps them (`preserve`, `preserve-breaks` or `break-spaces`). */
+bool glay__inline_lf_breaks(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container);
+/** Whether an inline box draws an edge at its inline start, and at its end, that can be other than zero: a margin,
+    border or padding there (a percentage that is not zero counted), on a side a split around a block box draws. */
+void glay__inline_edge_sides(const GLAY_InlineEnv * env, const GLAY_Box * box, bool * start, bool * end);
 /** Whether a block container lays out an inline formatting context: its first in-flow child is inline-level, it is a
     pseudo-element box whose text is its content, or its only child is its outside ::marker, whose line it makes. */
 bool glay__inline_owner(const GLAY_InlineEnv * env, const GLAY_Box * box);

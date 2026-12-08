@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>counter-upper-alpha</title>
+<meta name="spec" content="css-lists-3 3.4; css-counter-styles-3 6.2">
+<meta name="assert" content="upper-alpha is alphabetic: 26 is Z and 27 is AA, each with the suffix &quot;. &quot;.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+ol, ul { margin: 0; padding: 0; }
+ol{white-space:pre;list-style-position:inside;list-style-type:upper-alpha}
+</style>
+<ol id=o start=26><li><span id=s1>X</span><li><span id=s2>X</span></ol>

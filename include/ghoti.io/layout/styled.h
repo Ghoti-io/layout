@@ -57,6 +57,7 @@
 #include <ghoti.io/layout/macros.h>
 #include <ghoti.io/layout/unit.h>
 #include <ghoti.io/markup/css/css_computed.h>
+#include <ghoti.io/markup/css/css_counter_style.h>
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -104,6 +105,7 @@ typedef enum GLAY_StyledCallback {
   GLAY_STYLED_CB_TEXT,
   GLAY_STYLED_CB_REPLACED,
   GLAY_STYLED_CB_HTML_NAME,
+  GLAY_STYLED_CB_COUNTER_STYLE,
   GLAY_STYLED_CB_COUNT ///< The number of callbacks; not one.
 } GLAY_StyledCallback;
 
@@ -160,6 +162,20 @@ typedef struct GLAY_StyledTree {
    * `html_name`. An element's name never changes.
    */
   const char * (*html_name)(void * user, GLAY_Node element);
+  /**
+   * The counter style a `<counter-style-name>` denotes (CSS Counter Styles 3: the author's `@counter-style` rules
+   * over the predefined styles), for `list-style-type`, `counter()` and `counters()`. `name` (`length` bytes, not
+   * NUL-terminated) is the name as the computed value holds it; `context` is the tree scope of the declaration that
+   * wrote it, gmark_css_computed_declaration_context() of the style holding it for `list-style-type` or `content`.
+   * `*out` NULL means the name denotes no counter style, which CSS treats as `decimal`; a style returned has its
+   * `extends` and `fallback` chains resolved (gmark_cssom_document_counter_style()) and stays valid until the layout
+   * call returns. `*version` moves whenever the definitions of counter styles do and only then; it is part of the
+   * cache key (design.md §4), so it is asked again at every layout that reuses boxes whose text read a counter style.
+   * Without it, `decimal` and `symbols()` are all a layout can use: any other name fails the layout with
+   * ::GLAY_ERR_UNSUPPORTED naming `counter_style`.
+   */
+  GLAY_Result (*counter_style)(void * user, const char * name, size_t length, uint32_t context,
+      const GMARK_CSS_Counter_Style ** out, uint64_t * version, GLAY_Error * error);
 } GLAY_StyledTree;
 
 /** @brief The name of a callback ("root", "parent", ...); "unknown" for a number that is not one. Static. */
@@ -170,7 +186,7 @@ GLAY_API bool glay_styled_tree_has(const GLAY_StyledTree * tree, GLAY_StyledCall
 
 /**
  * @brief Check the table: it is there, its `size` holds at least `size` and `user`, and every callback a layout needs
- * (all but `replaced` and `html_name`) is present.
+ * (all but `replaced`, `html_name` and `counter_style`) is present.
  *
  * @param tree The table.
  * @param error Names the first missing callback (::GLAY_Error::field), or NULL.

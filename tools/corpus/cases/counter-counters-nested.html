@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>counter-counters-nested</title>
+<meta name="spec" content="css-lists-3 4.4.1; css-lists-3 4.6">
+<meta name="assert" content="counters() joins every counter of the name in scope, outermost first, with its string, each value in the given style: I, then I--I and I--II, then I--II--I to I--II--III.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+ol, ul { margin: 0; padding: 0; }
+div{counter-reset:c} span.k{counter-increment:c} span.k::before{content:counters(c, "--", upper-roman)}
+</style>
+<div><span class=k></span><span id=s1>X</span><div><span class=k></span><span class=k></span><span id=s2>X</span><div><span class=k></span><span class=k></span><span class=k></span><span id=s3>X</span></div></div></div>

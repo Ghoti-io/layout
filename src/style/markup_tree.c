@@ -306,6 +306,20 @@ static const char * cb_html_name(void * user, GLAY_Node element) {
   return gmark_tree_element_local_name(n);
 }
 
+static GLAY_Result cb_counter_style(void * user, const char * name, size_t length, uint32_t context,
+    const GMARK_CSS_Counter_Style ** out, uint64_t * version, GLAY_Error * error) {
+  GLAY_MarkupTree * a = (GLAY_MarkupTree *)user;
+  const GMARK_CSS_Counter_Style * s = NULL;
+  uint64_t v = 0;
+  GMARK_CSS_Status st = gmark_cssom_document_counter_style(a->document, name, length, context, &s, &v);
+  if (st != GMARK_CSS_OK) {
+    return markup_failed(a, st, error);
+  }
+  *out = s;
+  *version = v;
+  return GLAY_OK;
+}
+
 GLAY_MarkupTreeOptions glay_markup_tree_options_default(void) {
   GLAY_MarkupTreeOptions o;
   memset(&o, 0, sizeof o);
@@ -356,6 +370,7 @@ GLAY_Result glay_markup_tree_create(const GLAY_MarkupTreeOptions * options, GLAY
   a->table.text = cb_text;
   a->table.replaced = options->replaced ? cb_replaced : NULL;
   a->table.html_name = cb_html_name;
+  a->table.counter_style = cb_counter_style;
   *out = a;
   return GLAY_OK;
 }

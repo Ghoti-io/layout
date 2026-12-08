@@ -482,9 +482,10 @@ TEST(Generated, ContentIsRefusedByItsStep) {
       {"content:attr(title)", nullptr},
       {"content:counter(c)", nullptr},
       {"content:counters(c, '.')", nullptr},
-      {"content:counter(c, upper-roman)", "generated content: a counter style other than decimal (3.2)"},
+      {"content:counter(c, upper-roman)", nullptr},
       {"content:counter(c, decimal)", nullptr},
-      {"content:disc", "generated content: a counter style other than decimal (3.2)"},
+      {"content:disc", nullptr},
+      {"content:counter(c, symbols(cyclic url(a.png)))", "generated content: a counter style with an image symbol (3.4)"},
       {"content:open-quote", "generated content: quotes: auto (3.9)"}, // the initial quotes
       {"content:open-quote;quotes:none", nullptr},
       {"content:open-quote;quotes:'' ''", nullptr},
@@ -794,13 +795,14 @@ TEST(Counters, QuotationMarks) {
 // A refused item contributes nothing to the text, and the box is still there.
 TEST(Counters, ARefusedItemIsAbsentFromTheText) {
   Page p("<div id=a></div><div id=b></div>",
-      "#a::before{display:block;content:'[' counter(c, upper-roman) ']'} #b::before{display:block;content:'(' open-quote ')'}");
+      "#a::before{display:block;content:'[' counter(c, symbols(cyclic url(a.png))) ']'}"
+      " #b::before{display:block;content:'(' open-quote ')'}");
   Context cx(p, false);
   layout(cx, viewport());
   EXPECT_EQ(TX(p, "#a", GLAY_PSEUDO_BEFORE), "[]");
   EXPECT_EQ(TX(p, "#b", GLAY_PSEUDO_BEFORE), "()");
   ASSERT_EQ(cx.refused.features.size(), 2u);
-  EXPECT_EQ(cx.refused.features[0], "generated content: a counter style other than decimal (3.2)");
+  EXPECT_EQ(cx.refused.features[0], "generated content: a counter style with an image symbol (3.4)");
   EXPECT_EQ(cx.refused.features[1], "generated content: quotes: auto (3.9)");
 }
 
@@ -819,7 +821,9 @@ TEST(Lists, MarkerContents) {
       {"#a{list-style-type:none} #a::marker{content:'m'}", "m"},
       {"#a{counter-increment:note} #a::marker{content:'Note ' counter(note) ':'}", "Note 1:"},
       {"#a::marker{content:none}", "<none>"},
-      {"#a{list-style-type:upper-roman}", ""}, // refused by name until markup gives the counter styles
+      {"#a{list-style-type:upper-roman}", "I. "},
+      {"#a{list-style-type:disc}", "\u2022 "},
+      {"#a{list-style-type:symbols(cyclic url(a.png))}", ""}, // refused by name (3.4): an image symbol
   };
   for (const Case & k : cases) {
     Page p("<div id=a></div>", std::string("#a{display:list-item} ") + k.sheet);
@@ -995,8 +999,9 @@ TEST(Refusal, TheStrictFormFailsNamingTheFeature) {
       {"<div id=a></div>", "#a{display:-webkit-inline-box}", "display: -webkit-inline-box"},
       {"<div id=a></div>", "#a{display:-webkit-flex}", "display: flex"}, // markup computes it to flex
       {"<div id=a></div>", "#a{display:table-cell}", "display: table-cell"},
-      {"<div id=a></div>", "#a{display:list-item}", "generated content: a counter style other than decimal"},
-      {"<div id=a></div>", "#a{display:list-item;list-style-position:inside}", "generated content: a counter style other than decimal"},
+      {"<div id=a></div>", "#a{display:list-item}", nullptr},
+      {"<div id=a></div>", "#a{display:list-item;list-style-type:symbols(cyclic url(a.png))}",
+          "generated content: a counter style with an image symbol"},
       {"<div id=a></div>", "#a{display:list-item;list-style-type:none}", nullptr},
       {"<div id=a></div>", "#a{display:list-item;list-style-type:none;list-style-image:url(a.png)}", "list-style-image: an image"},
       {"<span id=a>X</span><div>Y</div>", "#a{display:run-in}", nullptr},
@@ -1374,7 +1379,10 @@ TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
   const char * spaces[] = {" ", "\n\t", "  \r\n ", "", "X", "XX XX XXX", " X  X\nX XXXXXXX XX X X X ",
       "\u0e20\u0e32\u0e29\u0e32\u0e44\u0e17\u0e22 \u0e1b\u0e23\u0e30\u0e40\u0e17\u0e28\u0e44\u0e17\u0e22"};
   std::mt19937 rng(20261207);
-  size_t compared = 0, hits = 0, refused = 0, measures = 0, measure_hits = 0, run_ins = 0, segmenters = 0;
+  // The br edits draw from a stream of their own, so that the other edits, and the counts below, are what they were.
+  std::mt19937 brng(20261208);
+  size_t compared = 0, hits = 0, refused = 0, measures = 0, measure_hits = 0, run_ins = 0, segmenters = 0, br_inserts = 0,
+         br_removes = 0, br_laid = 0, plain = 0, plain_hits = 0;
   std::map<std::string, size_t> why; // what was refused, and how often
   // Forty sequences in no-quirks mode, then twenty in quirks mode, where the html and body fill quirks read the
   // available block size, percentage heights walk up through auto heights (the h2 class), and the line height quirks
@@ -1388,6 +1396,7 @@ TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
     Context inc(live, true, mode);
     GLAY_Environment env = viewport(1280, 800, 1);
     layout(inc, env);
+    std::vector<std::pair<GMARK_Tree_Node *, GMARK_Tree_Node *>> brs; // each br inserted and still in, with its parent
     auto pick = [&]() {
       return classes[rng() % (sizeof classes / sizeof classes[0])];
     };
@@ -1453,12 +1462,46 @@ TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
         GLAY_Change ch{n, GLAY_CHANGE_STYLE};
         ASSERT_EQ(glay_context_changed(inc.c, &ch, 1, nullptr), GLAY_OK);
       }
+      bool br_step = brng() % 6 == 0;
+      if (br_step) {
+        // A br inserted among the inline content of #e9 or #e10, before any of its children or at the end, or one
+        // inserted earlier removed: a forced line break made or taken away.
+        GMARK_Tree_Node * parent = nullptr;
+        if (brs.empty() || brng() % 2 == 0) {
+          parent = live.el(brng() % 2 ? "#e9" : "#e10");
+          std::vector<GMARK_Tree_Node *> kids{nullptr};
+          for (GMARK_Tree_Node * k = gmark_tree_node_first_child(parent); k; k = gmark_tree_node_next_sibling(k)) {
+            kids.push_back(k);
+          }
+          GMARK_Tree_Node * br = nullptr;
+          ASSERT_EQ(gmark_tree_create_element(live.markup, GMARK_TREE_NS_HTML, nullptr, "br", &br), GMARK_TREE_OK);
+          ASSERT_EQ(gmark_tree_insert_before(parent, br, kids[brng() % kids.size()]), GMARK_TREE_OK);
+          brs.emplace_back(br, parent);
+          br_inserts++;
+        } else {
+          size_t i = brng() % brs.size();
+          parent = brs[i].second;
+          ASSERT_EQ(gmark_tree_remove(brs[i].first), GMARK_TREE_OK);
+          brs.erase(brs.begin() + std::ptrdiff_t(i));
+          br_removes++;
+        }
+        live.sync();
+        GLAY_Change ch{parent, GLAY_CHANGE_CHILDREN};
+        ASSERT_EQ(glay_context_changed(inc.c, &ch, 1, nullptr), GLAY_OK);
+      }
       // A refusal (text in a vertical writing mode, an inline box in another writing mode) must be the same one. A
       // refusal is GLAY_ERR_UNSUPPORTED and nothing else: any other failure of either layout (an internal error above
       // all, which is a defect, never a refusal) fails the gate, even when both layouts fail alike.
       GLAY_Result rg, rw;
       std::string fg, fw, mg, mw;
+      uint64_t hits_before = glay_context_stats(inc.c).cache_hits;
       auto got = try_layout(inc, env, &rg, &fg, &mg);
+      if (br_step) {
+        br_laid += rg == GLAY_OK;
+      } else {
+        plain++;
+        plain_hits += glay_context_stats(inc.c).cache_hits - hits_before;
+      }
       Context scratch(live, true, mode);
       auto want = try_layout(scratch, env, &rw, &fw, &mw);
       ASSERT_TRUE(rg == GLAY_OK || rg == GLAY_ERR_UNSUPPORTED)
@@ -1490,16 +1533,22 @@ TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
   EXPECT_EQ(compared, 720u);
   // The cache answered, so the comparison measured it. Fewer than one hit a layout: a restyle of a block container with
   // inline content, and every text edit, generate the boxes again (design.md §12), and a refused layout asks nothing.
-  EXPECT_GE(hits * 2, compared);
+  // So does a br made or taken away, a change of an inline formatting context's children: the floor is over the
+  // layouts after the other edits.
+  EXPECT_GE(plain_hits * 2, plain);
   EXPECT_LT(refused * 4, compared); // most layouts are laid out, so the comparison measured boxes
   // Measures were asked for, and some answered from the cache, so the comparison measured the measure cache too.
   EXPECT_GT(measures, 0u);
   EXPECT_GT(measure_hits, 0u);
   EXPECT_GE(run_ins, 10u);
   EXPECT_GE(segmenters, 5u); // Thai text was laid out in enough of the sequences (8 with this seed)
+  EXPECT_GE(br_inserts, 50u);
+  EXPECT_GE(br_removes, 20u);
+  EXPECT_GE(br_laid * 2, br_inserts + br_removes); // most of them laid out, not refused
   std::printf("incremental: %zu layouts compared with scratch, %zu answered in part from the cache, %zu refused alike;"
-              " %zu measures, %zu answered from the cache; %zu run-ins inserted; %zu contexts segmented Thai\n",
-      compared, hits, refused, measures, measure_hits, run_ins, segmenters);
+              " %zu measures, %zu answered from the cache; %zu run-ins inserted; %zu contexts segmented Thai;"
+              " %zu brs inserted and %zu removed, %zu of those layouts laid out\n",
+      compared, hits, refused, measures, measure_hits, run_ins, segmenters, br_inserts, br_removes, br_laid);
   for (const auto & kv : why) {
     std::printf("  refused %zu times: %s\n", kv.second, kv.first.c_str());
   }

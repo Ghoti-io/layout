@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>br-clear</title>
+<meta name="spec" content="html rendering phrasing content; css2 9.5.2">
+<meta name="assert" content="br clear=all maps to clear: both, a property of floats.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+ol, ul { margin: 0; padding: 0; }
+
+</style>
+<div id=a>XX<br clear=all>X</div><div id=z>X</div>

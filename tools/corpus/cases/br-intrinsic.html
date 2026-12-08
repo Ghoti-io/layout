@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>br-intrinsic</title>
+<meta name="spec" content="html rendering phrasing content; css-sizing-3 5.1">
+<meta name="assert" content="A br is a forced break in the intrinsic sizes: the max-content width is the widest line between brs, and the min-content width the widest word.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+ol, ul { margin: 0; padding: 0; }
+#a{width:max-content} #b{width:min-content}
+</style>
+<div id=a>XXX<br>X</div><div id=b>XX XX<br>X</div><div id=z>X</div>

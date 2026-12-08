@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>counter-lower-roman</title>
+<meta name="spec" content="css-lists-3 3.4; css-counter-styles-3 6.1">
+<meta name="assert" content="An inside marker in lower-roman is its prefix (none), the list-item value in lower-roman and its suffix &quot;. &quot;: i., ii., iii., iv., each glyph 20px wide.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+ol, ul { margin: 0; padding: 0; }
+ol{white-space:pre;list-style-position:inside;list-style-type:lower-roman}
+</style>
+<ol id=o><li id=l1><span id=s1>X</span><li id=l2><span id=s2>X</span><li id=l3><span id=s3>X</span><li id=l4><span id=s4>X</span></ol>

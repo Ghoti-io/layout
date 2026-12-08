@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>counter-large-negative</title>
+<meta name="spec" content="css-counter-styles-3 3.1.1; css-counter-styles-3 3.1.3; css-counter-styles-3 3.4; css-lists-3 4">
+<meta name="assert" content="A value outside a style&#39;s range uses its fallback, decimal: lower-roman of -5 is -5, upper-roman of 4000 is 4000, lower-alpha of -12 is -12; decimal writes the negative sign before its digits and a nine-digit value whole; a negative marker keeps its style&#39;s suffix.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+ol, ul { margin: 0; padding: 0; }
+#a{counter-reset:c -5} #a::before{content:counter(c, lower-roman)} #b{counter-reset:c 123456789} #b::before{content:counter(c)} #c{counter-reset:c 4000} #c::before{content:counter(c, upper-roman)} #d{counter-reset:c -12} #d::before{content:counter(c, lower-alpha)} #e{counter-reset:c -7} #e::before{content:counter(c)}
+ol{white-space:pre;list-style-position:inside;list-style-type:lower-roman}
+</style>
+<div id=a><span id=s1>X</span></div><div id=b><span id=s2>X</span></div><div id=c><span id=s3>X</span></div><div id=d><span id=s4>X</span></div><div id=e><span id=s5>X</span></div><ol id=o start=-3><li><span id=s6>X</span></ol>

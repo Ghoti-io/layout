@@ -412,8 +412,15 @@ A layout reads the caller's tree only through `GLAY_StyledTree` (`styled.h`), a
 table of callbacks whose first field is its own size, as markup's element
 interface is. A table from an older header is shorter, and a callback beyond
 its size counts as absent. A callback a layout needs and the table lacks is
-refused by name, never worked around. `replaced` is the one optional callback:
-without it, no element is replaced content.
+refused by name, never worked around. Three callbacks are optional:
+`replaced`, without which no element is replaced content; `html_name`; and
+`counter_style`, which answers a counter style name with markup's style of
+that name in a declaration's tree scope and the version of the definitions.
+Without it a counter in `decimal` is written and any other named style fails
+the layout (::GLAY_ERR_UNSUPPORTED, the field `counter_style`). The version is
+part of the cache key: a layout that reuses its boxes asks it again, and a new
+one rebuilds them. The adapter answers it through markup's CSSOM document,
+whose predefined styles and `@counter-style` rules it has.
 
 The tree is the **flat tree**, of elements and text only. A shadow host's
 children are its shadow tree, and a slot's children are the nodes assigned to
@@ -597,6 +604,29 @@ advance of "0" (exactly 1em), so the four values it reaches are ruled for
 Firefox. The score is 167 of 170 cases determined-correct, with none wrong
 and three refused.
 
+Counter styles and `br` added 27 cases. Eleven are counter styles, from CSS
+Counter Styles 3 and CSS Lists 3 §3.4: `lower-roman`, `upper-alpha`, a large
+negative value, nested `counters()` in a style, an `@counter-style` rule with
+a prefix and suffix, `symbols()`, a string `list-style-type`, the CJK styles,
+a representation past the length limit, a `::marker` content of counters, and
+`disc`. Ahem has glyphs for the characters each one writes. Sixteen are `br`,
+from the HTML Standard's rendering section and CSS Text 3 §4.1: one between
+inline-blocks, inside an inline box, two in a row, at the end of a block,
+with `clear`, under `nowrap` and `pre`, with spaces around it, in intrinsic
+sizes, its own font, `display: block` and `none` on it, under `text-align:
+justify`, a generated line feed under `pre-line` and under `pre`, and an inline
+box's edges beside one, aligned and not. Both browsers agree on every value
+but three, all in `counter-disc`. There the draft lets a user agent draw
+`disc` as an image of its own, "sized to attractively fill a 1em by 1em
+square", and each browser draws one of its own size: the item's content is at
+26px in Chromium and at 19.22px, 1.5px lower, in Firefox, whose list is 21.5px
+tall. The text defines the symbol U+2022 and the suffix " ", two Ahem glyphs,
+so the content is ruled at 40px (neither browser), on the line's top, and the
+list at 20px (Chromium's, both). Two cases are refused: `clear` waits on floats
+(7), and a generated line feed under `pre` in a `normal` paragraph is white
+space other than its container's (1b). The score is 237 of 243 cases
+determined-correct, with none wrong and six refused.
+
 ## 12. The layout context, block layout and inline layout
 
 **The entry point** is the layout context (`context.h`). It is made over a
@@ -713,11 +743,24 @@ computed from the increments and the first set in its scope (§4.4.2), which
 may come after the text that reads it, so the values are resolved when the walk
 ends: each counter keeps its operations, a reading records how many had
 happened, and the operations are replayed from the starting value, each step
-clamped to the range of a 32-bit integer (§4). The value is written in
-`decimal`, its sign `-` (CSS Counter Styles 3). Every other counter style,
-`symbols()` and the `<symbolic-glyph>` keywords are refused by name until the
-predefined styles and `@counter-style` rules reach layout from markup; a
-refused counter contributes nothing to the text. Names are case-sensitive.
+clamped to the range of a 32-bit integer (§4). Names are case-sensitive.
+
+**Counter styles** (CSS Counter Styles 3) are markup's: each value is written
+by markup's counter style engine, which applies the style's range, negative
+sign, pad, fallback and length limit (markup's default, 150 code points, more
+than the draft's floor of 60; past it, and outside the range, the fallback's
+representation). The style is the one `counter()`, `counters()` or
+`list-style-type` names, looked up through the styled tree's `counter_style`
+in the tree scope of the declaration (§10), or the anonymous style of a
+`symbols()` value. `counters()` joins its values, outermost first, with its
+separator, each in the style. A `<symbolic-glyph>` in `content` is the
+predefined style's symbol, without prefix or suffix. A style that can put an
+image in the text, through an image among its symbols, prefix, suffix, pad
+symbol or negative sign, or its fallback's, is refused by name (marker images
+are replaced content, 3.4); a refused counter contributes nothing to the text.
+The draft lets a user agent draw the `disc`, `circle`, `square` and disclosure
+styles as images of its own; layout writes their characters, which is what
+the text defines (§11, `counter-disc`).
 
 **Quotation marks** (CSS Generated Content 3 §4) follow one quote depth
 through all generated content in tree order: `open-quote` inserts the opening
@@ -737,8 +780,9 @@ all the same.
 child, before `::before`, when the marker has contents: its own `content` list
 when that is not `normal`, else a marker image (`list-style-image`, refused as
 replaced content, 3.4, and then read as `none`), else a marker string from
-`list-style-type` (a string, or the `list-item` counter in `decimal` with its
-suffix `. `); `none` makes none. Only `content` and a few text properties
+`list-style-type` (a string, which is the marker string itself, or the
+`list-item` counter in the counter style, after the style's own prefix and
+before its own suffix, never a fallback's); `none` makes none. Only `content` and a few text properties
 apply to a marker, so its counter properties do nothing and its `display` is
 not read. Its text is resolved as a `::before`'s, and it is placed against
 the list item's first line box when `list-style-position` is `outside` and
@@ -1020,6 +1064,47 @@ internal error. The positions that come back, on the grid, are converted once by
 widths). The block-axis margins
 of an inline box do nothing (§10.6.1); its block-axis border and padding
 extend its fragment beyond its content area without moving the line.
+
+**Forced line breaks.** The HTML Standard's rendering section gives `br`
+`display-outside: newline` and maps `br[clear]` to `clear`. An inline `br`
+is a forced line break: no box of its own in the fragment tree, and in its
+paragraph one segment break (U+000A) in the style of the box it is in, which
+layout-inline breaks at wherever its white space keeps segment breaks. Under
+`collapse`, where layout-inline has no forced break, a paragraph with a `br`
+is set as `preserve-breaks`, with every other segment break and carriage return
+of its text turned into the space `collapse` makes of it. Spaces collapse the
+same under both, and the spaces before and after the break are removed with it,
+as at any line's end and start. `collapse` also removes a segment break
+between two East Asian wide characters (CSS Text 3 §4.1.3), which
+`preserve-breaks` keeps as a break, so such a break in a paragraph with a `br`
+is refused (1b). Under `discard` and `preserve-spaces`, which turn every
+segment break into nothing or a space, a `br` is refused (1b). Two `br`s make an
+empty line between them. A `br` at the end of a block makes no line after it,
+and a `br` alone makes one line. `nowrap` keeps its break. A `br`'s own font,
+margins and padding take no part in its line; both pinned browsers agree. An
+inline-axis margin, border or padding on it is refused (3.9) so that a value
+which does nothing is not taken silently. `display: block` makes it an empty
+block box. Under `display: none` it breaks nothing. Any other display but
+`inline` is refused (3.9), because both browsers break at an `inline-block`
+`br` too. `clear` is refused with floats (7).
+
+layout-inline hangs a forced break and gives what hangs no edge of its own: a
+start edge on it is dropped, and an end edge joins the unit before it on the
+line. The edges are placed so that layout-inline draws them where both pinned
+browsers do, on the break's line:
+
+- A box whose content ends with a `br` has its end edge on the span before the
+  `br`, against the text the `br` follows.
+- A box whose content is only `br`s is an empty box, its object before them.
+- A box with a start edge whose content begins with a forced break (a `br`,
+  or a segment break the paragraph keeps) would have that edge drawn nowhere,
+  so it is refused (1b).
+- So is an end edge after a `br` that follows white space the break removes,
+  or another forced break, since that edge would be on a line of its own.
+- In a paragraph with right-to-left text or direction, layout-inline sets an
+  atomic inline or an empty box directly before a forced break at another bidi
+  level than the browsers, which keep it with the text before it. That is
+  refused too (1b), and is the case without a `br` as well.
 
 **Line heights** (§10.8.1). Each line starts from the strut: a zero-width
 inline box in the container's first available font and line height, which
@@ -1410,7 +1495,8 @@ box.
   inner one has text is not made); an inline box with a nonzero inline-axis
   margin, border or padding whose content begins or ends with text that is all
   collapsible white space (layout-inline gives a span that collapses away no
-  edge).
+  edge); and at a forced line break, the edges and objects above ("Forced line
+  breaks").
 - The inline properties the property ledger refuses, on a style set in an
   inline formatting context (§9).
 - An atomic inline inside an inline box whose `vertical-align` moves it, or

@@ -955,6 +955,198 @@ TEST(Refusals, TheTextLimitHolds) {
   glay_context_destroy(c);
 }
 
+// ---- br: a forced line break (HTML, "Phrasing content": `br { display-outside: newline; }`) ----
+
+// A br ends its line: what follows starts the next one, and a br in an inline box splits that box's fragments.
+TEST(Br, EndsTheLine) {
+  Page p("<div id=a><span id=s>XX</span><br><span id=t>YY</span></div>"
+         "<div id=b><span id=u>XX<br>YY</span></div><div id=z>X</div>",
+      kBase);
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.lines[p.el("#a")].size(), 2u);
+  EXPECT_EQ(l.at(p.el("#s")), R(0, 0, 40, 20));
+  EXPECT_EQ(l.at(p.el("#t")), R(0, 20, 40, 20));
+  const void * u = p.el("#u");
+  ASSERT_EQ(l.rects[u].size(), 2u);
+  EXPECT_EQ(l.rects[u][0].y, px(40));
+  EXPECT_EQ(l.rects[u][1].y, px(60));
+  EXPECT_EQ(l.at(p.el("#z")).y, px(80));
+}
+
+// Two brs make an empty line between them; a br at the end of a block makes none after it, but a br alone is a line
+// (br-two, br-end-of-block).
+TEST(Br, TwoMakeAnEmptyLineAndOneAtTheEndNone) {
+  Page p("<div id=a>XX<br><br><span id=s>YY</span></div><div id=b>XX<br></div><div id=c><br></div>"
+         "<div id=d>XX<br><br></div><div id=e>XX<br> </div><div id=z>X</div>",
+      kBase);
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.lines[p.el("#a")].size(), 3u);
+  EXPECT_EQ(l.at(p.el("#s")).y, px(40));
+  EXPECT_EQ(l.at(p.el("#a")).h, px(60));
+  EXPECT_EQ(l.at(p.el("#b")).h, px(20));
+  EXPECT_EQ(l.at(p.el("#c")).h, px(20));
+  EXPECT_EQ(l.at(p.el("#d")).h, px(40));
+  EXPECT_EQ(l.at(p.el("#e")).h, px(20)); // the collapsible space after it goes with it
+  EXPECT_EQ(l.at(p.el("#z")).y, px(160));
+}
+
+// Under nowrap a br still breaks; a collapsible segment break elsewhere in the paragraph is still a space, and the
+// spaces around a br are removed with it (br-nowrap, br-spaces).
+TEST(Br, BreaksUnderNowrapAndKeepsCollapsing) {
+  Page p("<div id=a><span id=s>XX</span> <span id=t>XX</span><br><span id=u>YY</span></div>"
+         "<div id=b><span>XX</span>\n<span id=v>YY</span>   <br>   <span id=w>ZZ</span></div>",
+      std::string(kBase) + "#a{white-space:nowrap;width:30px} #b{width:300px}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#t")), R(60, 0, 40, 20));
+  EXPECT_EQ(l.at(p.el("#u")), R(0, 20, 40, 20));
+  EXPECT_EQ(l.at(p.el("#v")), R(60, 40, 40, 20));
+  EXPECT_EQ(l.at(p.el("#w")), R(0, 60, 40, 20));
+}
+
+// A line feed in generated content breaks as a br does where white space keeps segment breaks (br-generated-newline);
+// a br under pre is one break, the line feeds beside it others (br-pre).
+TEST(Br, GeneratedLineFeedsAndPre) {
+  Page p("<div id=a><span class=k>X</span><span id=s>X</span></div><div id=b>X<br>\n<span id=t>X</span></div>",
+      std::string(kBase) + "#a{white-space:pre-line} #a .k::after{content:'\\A'} #b{white-space:pre}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#s")), R(0, 20, 20, 20));
+  EXPECT_EQ(l.at(p.el("#t")), R(0, 80, 20, 20));
+}
+
+// What a br is refused for, by name: a clear (step 7, floats), white space that has no forced break in layout-inline,
+// an inline-level display other than inline, and an inline-axis margin, border or padding.
+TEST(Br, Refusals) {
+  struct Case {
+    const char * body;
+    const char * sheet;
+    const char * feature;
+  } cases[] = {
+      {"<div>X<br>Y</div>", "", nullptr},
+      {"<div>X<br clear=all>Y</div>", "", "clear (7)"},
+      {"<div>X<br>Y</div>", "br{clear:left}", "clear (7)"},
+      {"<div id=a>X<br>Y</div>", "#a{white-space-collapse:discard}",
+          "a br element where white-space-collapse is discard or preserve-spaces (1b)"},
+      {"<div id=a>X<br>Y</div>", "#a{white-space-collapse:preserve-spaces}",
+          "a br element where white-space-collapse is discard or preserve-spaces (1b)"},
+      {"<div>X<br>Y</div>", "br{display:inline-block}", "a br element whose display is inline-level and not inline (3.9)"},
+      {"<div>X<br>Y</div>", "br{margin-left:3px}", "a br element with an inline-axis margin, border or padding (3.9)"},
+      {"<div>X<br>Y</div>", "br{padding-top:3px}", nullptr}, // block-axis: a br's own box has no part in its line
+      // Between two East Asian characters collapse removes a segment break, which layout-inline cannot do beside a
+      // forced break; the same break between Latin letters is a space.
+      {"<div>一\n二<br>Y</div>", "",
+          "a segment break between East Asian characters in a paragraph with a br element (white-space-collapse: collapse) (1b)"},
+      {"<div>A\nB<br>Y</div>", "", nullptr},
+      {"<div>一\n二<br>Y</div>", "div{white-space:pre-line}", nullptr},
+  };
+  for (const Case & k : cases) {
+    Page p(k.body, std::string(kBase) + k.sheet);
+    Context cx(p, false);
+    Laid l = lay(cx);
+    if (k.feature) {
+      ASSERT_FALSE(cx.refused.features.empty()) << k.body << k.sheet;
+      EXPECT_EQ(cx.refused.features[0], k.feature) << k.body << k.sheet;
+    } else {
+      EXPECT_TRUE(cx.refused.features.empty()) << k.body << k.sheet << ": " << cx.refused.features[0];
+    }
+  }
+}
+
+// An inline box's edges beside a br are on the br's line, as both pinned browsers draw them: an end edge before a br it
+// ends with against the text before it; a box of brs alone an empty box before them, its edges taking room on that line
+// (br-box-edges). The numbers are the browsers'.
+TEST(Br, AnInlineBoxsEdgesBesideIt) {
+  Page p("<div id=a>Y<span id=s style='margin-right:6px'><span id=z>Z</span><br></span><span id=q>Q</span></div>"
+         "<div id=b><span id=t style='margin-left:6px;margin-right:9px'><br></span><span id=r>Q</span></div>"
+         "<div id=c><span id=y>Z</span><span id=u style='margin-left:6px;margin-right:9px'><br><br></span><span id=w>Q</span></div>",
+      kBase);
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#z")), R(20, 0, 20, 20));
+  EXPECT_EQ(l.at(p.el("#q")), R(0, 20, 20, 20));
+  EXPECT_EQ(l.at(p.el("#t")), R(6, 40, 0, 20));
+  EXPECT_EQ(l.at(p.el("#r")), R(0, 60, 20, 20));
+  EXPECT_EQ(l.at(p.el("#u")), R(26, 80, 0, 20));
+  EXPECT_EQ(l.at(p.el("#w")), R(0, 120, 20, 20)); // the second br's line is empty
+}
+
+// Under text-align: right the edges take room on the br's line (br-box-edges-aligned).
+TEST(Br, AnInlineBoxsEdgesTakeRoomOnItsLine) {
+  Page p("<div id=a><span id=y>Y</span><span id=s style='margin-left:6px'><br></span><span id=z>Z</span></div>"
+         "<div id=b><span id=t style='margin-right:6px'><span id=x>Y</span><br></span></div>"
+         "<div id=c><span id=v>Y</span><span id=u style='margin-left:6px;margin-right:10px'><br></span></div>",
+      std::string(kBase) + "div{text-align:right}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#y")).x, px(1254));
+  EXPECT_EQ(l.at(p.el("#s")), R(1280, 0, 0, 20));
+  EXPECT_EQ(l.at(p.el("#z")), R(1260, 20, 20, 20));
+  EXPECT_EQ(l.at(p.el("#x")).x, px(1254));
+  EXPECT_EQ(l.at(p.el("#v")).x, px(1244));
+  EXPECT_EQ(l.at(p.el("#u")), R(1270, 60, 0, 20));
+}
+
+// What layout-inline draws elsewhere than the browsers is refused by name: a start edge on a box whose content begins
+// with a forced break (a br, or a segment break the paragraph keeps), which layout-inline hangs and gives no edge; an
+// end edge after a br that follows white space the break removes, or another forced break; and an object directly
+// before a forced break in a paragraph with right-to-left text.
+TEST(Br, EdgesAndObjectsLayoutInlineDrawsElsewhereAreRefused) {
+  const char * start = "an inline box with margin, border or padding at its start whose content begins with a forced line break (1b)";
+  const char * end = "an inline box with margin, border or padding at its end whose content ends with a br after white space or "
+                     "another forced line break (1b)";
+  const char * rtl = "an atomic inline or empty inline box directly before a forced line break in a paragraph with "
+                     "right-to-left text (1b)";
+  struct Case {
+    const char * body;
+    const char * sheet;
+    const char * feature;
+  } cases[] = {
+      {"<div>Y<span style='margin-left:6px'><br>Z</span></div>", "", start},
+      {"<div>Y<span style='padding-left:6px;border-left:2px solid'><br>Z</span></div>", "", start},
+      {"<div>Y<span style='margin-right:6px'><br>Z</span></div>", "", nullptr}, // its start side has no edge
+      {"<div>Y<span style='margin-left:6px'>Z<br>Q</span></div>", "", nullptr},
+      {"<div style='white-space:pre'><span style='margin-left:6px'>\nZ</span></div>", "", start},
+      {"<div><span style='margin-right:6px'>Z<span> </span><br></span>Q</div>", "", end},
+      {"<div><span style='margin-right:6px'>Z <br></span>Q</div>", "", nullptr}, // the edge is on Z's span, with the text
+      {"<div><span style='margin-right:6px'>Z<br><br></span>Q</div>", "", end},
+      {"<div><span style='margin-left:6px'>Z<br><br></span>Q</div>", "", nullptr},
+      {"<div style='white-space:pre'><span style='margin-right:6px'>Z\n<br></span>Q</div>", "", end},
+      {"<div><span style='margin:0 6px'><span style='margin:0 9px'><br></span>Z</span></div>", "", nullptr}, // an object first
+      {"<div id=a>Y<span style='margin:0 6px'><br></span>Z</div>", "#a{direction:rtl}", rtl},
+      {"<div id=a>Y<span style='margin:0 6px'></span><br>Z</div>", "#a{direction:rtl}", rtl},
+      {"<div id=a>Y<span style='margin:0 6px'></span> <br>Z</div>", "#a{direction:rtl}", rtl},
+      {"<div id=a>Y<span style='display:inline-block;width:5px'></span><br>Z</div>", "#a{direction:rtl}", rtl},
+      {"<div id=a>א<span style='margin:0 6px'></span><br>Z</div>", "", rtl},
+      {"<div id=a>Y<span style='margin:0 6px'></span><br>Z</div>", "", nullptr},
+      {"<div id=a>Y<span style='margin:0 6px'></span>Z<br>Z</div>", "#a{direction:rtl}", nullptr},
+  };
+  for (const Case & k : cases) {
+    Page p(k.body, std::string(kBase) + k.sheet);
+    Context cx(p, false);
+    Laid l = lay(cx);
+    if (k.feature) {
+      ASSERT_FALSE(cx.refused.features.empty()) << k.body << k.sheet;
+      EXPECT_EQ(cx.refused.features[0], k.feature) << k.body << k.sheet;
+    } else {
+      EXPECT_TRUE(cx.refused.features.empty()) << k.body << k.sheet << ": " << cx.refused.features[0];
+    }
+  }
+}
+
+// display: none on a br breaks nothing; display: block makes it an empty block box between two anonymous ones
+// (br-display).
+TEST(Br, Display) {
+  Page p("<div id=a>X<br>X</div><div id=b>X<br>X</div><div id=z>X</div>",
+      std::string(kBase) + "#a br{display:block} #b br{display:none}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#a")).h, px(40));
+  EXPECT_EQ(l.at(p.el("#b")).h, px(20));
+}
+
 // ---- the cache ----
 
 // An edit of text, and a restyle of an inline box or of its block container, give what a layout from scratch gives.

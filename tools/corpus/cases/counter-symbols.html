@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>counter-symbols</title>
+<meta name="spec" content="css-counter-styles-3 5.1; css-lists-3 3.4">
+<meta name="assert" content="A symbols() style has no prefix and the suffix &quot; &quot;: cyclic * and + markers are two glyphs wide; numeric a b c writes 5 as bc, alphabetic a b writes 3 as aa.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+ol, ul { margin: 0; padding: 0; }
+ol{white-space:pre;list-style-position:inside;list-style-type:symbols(cyclic "*" "+")} #a{counter-reset:c 5} #a::before{content:counter(c, symbols(numeric "a" "b" "c"))} #b{counter-reset:c 3} #b::before{content:counter(c, symbols(alphabetic "a" "b"))}
+</style>
+<ol id=o><li><span id=s1>X</span><li><span id=s2>X</span></ol><div id=a><span id=s3>X</span></div><div id=b><span id=s4>X</span></div>

@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>br-spaces</title>
+<meta name="spec" content="html rendering phrasing content; css-text-3 4.1.2">
+<meta name="assert" content="The collapsible space before a br hangs at the end of its line, and the one after it is removed at the start of the next.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+ol, ul { margin: 0; padding: 0; }
+
+</style>
+<div id=a>XX <br> <span id=s>X</span></div><div id=z>X</div>

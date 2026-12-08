@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>br-box-edges-aligned</title>
+<meta name="spec" content="html rendering phrasing content; css2 10.3.1; css-text-3 7.1">
+<meta name="assert" content="Under text-align: right an inline box's edges beside a br take room on the br's line.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+ol, ul { margin: 0; padding: 0; }
+div{text-align:right} #s1{margin-left:6px} #s2{margin-right:6px} #s3{margin-left:6px;margin-right:10px}
+</style>
+<div id=a><span id=y1>Y</span><span id=s1><br></span><span id=z1>Z</span></div><div id=b><span id=s2><span id=y2>Y</span><br></span><span id=z2>Z</span></div><div id=c><span id=y3>Y</span><span id=s3><br></span><span id=z3>Z</span></div><div id=z>X</div>

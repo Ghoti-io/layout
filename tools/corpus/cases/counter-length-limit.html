@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>counter-length-limit</title>
+<meta name="spec" content="css-counter-styles-3 3.1.3; css-counter-styles-3 3.1.7">
+<meta name="assert" content="A representation of an additive style longer than the length limit (both pinned browsers&#39; is at least 120 code points) uses the fallback: 200 is written in decimal, and 50 as fifty symbols.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+ol, ul { margin: 0; padding: 0; }
+@counter-style y { system: additive; additive-symbols: 1 "x"; } #a{counter-reset:c 200} #a::before{content:counter(c,y)} #b{counter-reset:c 50} #b::before{content:counter(c,y)}
+</style>
+<div id=a><span id=s1>X</span></div><div id=b><span id=s2>X</span></div>

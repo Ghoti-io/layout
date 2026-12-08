@@ -38,6 +38,8 @@
 #include <ghoti.io/layout-inline/layout.h>
 #include <ghoti.io/markup/css/css_cascade.h>
 #include <ghoti.io/markup/css/css_style.h>
+#include <ghoti.io/unicode/char.h>
+#include <ghoti.io/unicode/utf.h>
 
 #include "../core/box_internal.h"
 #include "flow_internal.h"
@@ -612,6 +614,7 @@ typedef struct Made {
   bool run_in;    /* its outer display is run-in (CSS Display 3, 2.5): inline-level, unless it joins the block after it */
   bool inline_level; /* an inline box or an atomic inline */
   bool atomic; /* an atomic inline (CSS 2 §9.2.2): inline-level, and a block container of its own content */
+  bool br;     /* an HTML `br` that is inline-level: a forced line break (forced_break()), and no box of its own */
   const GLAY_Mode * mode;
   GMARK_CSS_Computed_Style * style; /* a reference, when a box is made or for contents */
   uint64_t version;
@@ -773,6 +776,13 @@ static GLAY_Result metrics_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseu
 /* What an element, or one of its pseudo-elements, generates, with its refusals: the one predicate both the build and a
    restyle use. `parent_flow` is the used flow of the box its box would go into (NULL for the root); `place` says
    whose inline content an inline box would be. */
+/* Whether an element is the HTML element of a local name (the tree's `html_name`; a tree without it has no HTML elements). */
+static bool html_named(const GLAY_Context * c, GLAY_Node n, const char * name) {
+  const char * got;
+  return glay_styled_tree_has(c->tree, GLAY_STYLED_CB_HTML_NAME) && (got = c->tree->html_name(c->tree->user, n)) != NULL &&
+         strcmp(got, name) == 0;
+}
+
 static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Flow * parent_flow,
     bool is_root, GLAY_FillQuirk fill, const Place * place, Made * out, GLAY_Error * error) {
   /* A sizing value a later step builds (glay__read_size()), by property: calc-size() and anchor-size(). */
@@ -872,6 +882,33 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
        and ::after, which the walk generates; for a pseudo-element, its content). Its own box properties apply to no
        box, so neither they nor its flow are read. */
     out->contents = true;
+    out->style = style;
+    out->version = version;
+    return GLAY_OK;
+  }
+  if (pseudo == GLAY_PSEUDO_NONE && (display.kind == GLAY_DISPLAY_INLINE || display.kind == GLAY_DISPLAY_INLINE_BLOCK) &&
+      html_named(c, n, "br")) {
+    /* The HTML Standard's rendering (Rendering, "Phrasing content": `br { display-outside: newline; }`): a forced line
+       break, which CSS has no display value for. It is a segment break that ends its line whatever the white space
+       (forced_break()), set in the style of the box it is in: both pinned browsers give a br's own font and line height
+       no part in its line. An inline-level display other than `inline` is still a break in both browsers, which layout
+       does not model, so it is refused (and read as `inline`); `block` makes an ordinary empty block box, as in both. */
+    GMARK_CSS_Flow flow = gmark_css_computed_flow(style);
+    if ((display.kind != GLAY_DISPLAY_INLINE || display.run_in || display.list_item) &&
+        (r = refuse(c, n, pseudo, "a br element whose display is inline-level and not inline", "3.9", error)) != GLAY_OK) {
+      goto done;
+    }
+    if (glay__inline_has_edges(&c->inl, style, &flow) &&
+        (r = refuse(c, n, pseudo, "a br element with an inline-axis margin, border or padding", "3.9", error)) != GLAY_OK) {
+      goto done;
+    }
+    if ((r = ledger(c, n, pseudo, style, LEDGER_LAYOUT, error)) != GLAY_OK) {
+      goto done;
+    }
+    out->makes_box = true;
+    out->inline_level = true;
+    out->br = true;
+    out->mode = &c->inl.break_mode;
     out->style = style;
     out->version = version;
     return GLAY_OK;
@@ -1024,7 +1061,8 @@ static GLAY_Result append(GLAY_Context * c, GLAY_Box * parent, GLAY_Node n, GLAY
     return r;
   }
   /* The map finds an element's own box (a split inline box's first part); a pseudo-element's box is found through it. */
-  if (pseudo == GLAY_PSEUDO_NONE && made->mode != &c->inl.text_mode && !map_get(&c->map, n) && !map_put(c->a, &c->map, n, *out)) {
+  if (pseudo == GLAY_PSEUDO_NONE && made->mode != &c->inl.text_mode && made->mode != &c->inl.break_mode && !map_get(&c->map, n) &&
+      !map_put(c->a, &c->map, n, *out)) {
     return fail(error, GLAY_ERR_OOM, "Out of memory indexing a box by its node", NULL);
   }
   return GLAY_OK;
@@ -1510,6 +1548,50 @@ static GLAY_Result text_styled(GLAY_Context * c, size_t fi, GLAY_Node n, const G
     return first_letter(c, fi, n, style, s, len, version, error);
   }
   return text_append(c, fi, n, style, s, len, version, error);
+}
+
+/* An HTML `br` element of frame `fi`'s content whose style is `style` (element()): a forced line break, a box of the forced
+   break mode whose text is one segment break in the style text directly in the frame is set in, which ends its line
+   whatever the white space (inline.c). Its counter properties apply, as an element's that generates a box; it has no
+   ::before or ::after, as in both pinned browsers. Before any letter it ends a first line that has none, so a pending
+   ::first-letter has none (CSS Pseudo 4, 2.4). */
+static GLAY_Result forced_break(GLAY_Context * c, size_t fi, GLAY_Node n, const GMARK_CSS_Computed_Style * style, GLAY_Error * error) {
+  Frame * f = &c->frames[fi];
+  const Frame * bf = &c->frames[f->block];
+  GLAY_Box * parent = NULL, * box = NULL;
+  bool ok = false;
+  GLAY_Result r;
+  if ((r = glay__counters_element(c->counters, &c->props, style, false, error)) != GLAY_OK) {
+    return r;
+  }
+  glay__counters_close(c->counters);
+  if ((r = ensure_ifc(c, f->block, &ok, error)) != GLAY_OK || !ok) {
+    return r;
+  }
+  if (!glay__inline_break_settable(&c->inl, bf->style)) {
+    /* layout-inline turns every segment break into nothing or a space under these. */
+    return refuse(c, n, GLAY_PSEUDO_NONE, "a br element where white-space-collapse is discard or preserve-spaces", "1b", error);
+  }
+  if (f->kind == FRAME_CONTENTS) {
+    if (!f->text_ok) {
+      if ((r = loose_text_check(c, fi, f->node, GLAY_PSEUDO_NONE, f->style, &ok, error)) != GLAY_OK) {
+        return r;
+      }
+      f->text_ok = ok ? 1 : 2;
+    }
+    if (f->text_ok != 1) {
+      return GLAY_OK;
+    }
+  }
+  if (c->fl_style) {
+    fl_cancel(c);
+  }
+  if ((r = inline_target(c, fi, &parent, error)) != GLAY_OK ||
+      (r = append_sharing(c, parent, n, GLAY_PSEUDO_NONE, &c->inl.break_mode, c->frames[fi].style, glay_box_style_version(parent),
+           0, &box, error)) != GLAY_OK) {
+    return r;
+  }
+  return glay__box_set_text(box, "\n", 1, error);
 }
 
 static GLAY_Result gen_refuse(void * user, GLAY_Node node, GLAY_Pseudo pseudo, const char * feature, const char * step,
@@ -2084,6 +2166,15 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
                error)) != GLAY_OK) {
         goto fail;
       }
+      if (made.br) {
+        r = forced_break(c, fi, n, made.style, error);
+        gmark_css_computed_free(made.style);
+        if (r != GLAY_OK) {
+          goto fail;
+        }
+        WALK_NEXT(n);
+        break;
+      }
       if (made.makes_box && made.run_in && (r = runin_defer(c, fi, n, &deferred, error)) != GLAY_OK) {
         gmark_css_computed_free(made.style);
         goto fail;
@@ -2313,8 +2404,8 @@ static void ends_collapse(const GLAY_Context * c, const GLAY_Box * top, bool * f
     size_t n = 0;
     const char * t = NULL;
     bool leaf = false;
-    if (glay_box_mode(b) == &c->inl.atomic_mode) {
-      leaf = true; /* an atomic inline: one object, never white space */
+    if (glay_box_mode(b) == &c->inl.atomic_mode || glay__inline_break(&c->inl, b)) {
+      leaf = true; /* an atomic inline: one object, never white space; a forced break, which is never collapsed */
     }
     else if (glay__inline_text(&c->inl, b) || (glay_box_pseudo(b) != GLAY_PSEUDO_NONE && glay_box_mode(b) == &c->inl.inline_mode)) {
       t = glay_box_text(b, &n);
@@ -2339,15 +2430,159 @@ static void ends_collapse(const GLAY_Context * c, const GLAY_Box * top, bool * f
   }
 }
 
+/* A piece of an inline box's content as its paragraph holds it (inline.c, collect() and leave()): a forced line break,
+   text, or an object (an atomic inline, an empty inline box, or one holding only forced line breaks, whose object comes
+   before them). For text: whether it begins and whether it ends with a segment break the paragraph keeps, and whether
+   it is all white space that collapses. */
+typedef struct EdgePiece {
+  enum { EDGE_BREAK, EDGE_TEXT, EDGE_OBJECT } kind;
+  bool lf_first, lf_last, all_ws;
+} EdgePiece;
+
+/* The first and the last two pieces of an inline box's content, how many there are, and how many are forced breaks. */
+typedef struct EdgeEnds {
+  EdgePiece first, prev, last;
+  size_t count, breaks;
+} EdgeEnds;
+
+static void edge_push(EdgeEnds * e, int kind, bool lf_first, bool lf_last, bool all_ws) {
+  EdgePiece p;
+  p.kind = kind;
+  p.lf_first = lf_first;
+  p.lf_last = lf_last;
+  p.all_ws = all_ws;
+  if (e->count == 0) {
+    e->first = p;
+  }
+  e->prev = e->last;
+  e->last = p;
+  e->count++;
+  e->breaks += kind == EDGE_BREAK;
+}
+
+static void edge_text(const GLAY_Context * c, EdgeEnds * e, const GLAY_Box * b, bool lf) {
+  size_t n = 0;
+  const char * t = glay_box_text(b, &n);
+  if (t && n) {
+    edge_push(e, EDGE_TEXT, lf && t[0] == '\n', lf && t[n - 1] == '\n',
+        glay__inline_collapsible(&c->inl, (const GMARK_CSS_Computed_Style *)glay_box_style(b), t, n));
+  }
+}
+
+/* Whether an inline box's paragraph holds an object for it at its start (inline.c, leave()): it has no content, or
+   only forced line breaks. */
+static bool edge_object(const GLAY_Context * c, const GLAY_Box * b) {
+  size_t n = 0;
+  if (glay_box_pseudo(b) != GLAY_PSEUDO_NONE && glay_box_text(b, &n) && n) {
+    return false;
+  }
+  for (const GLAY_Box * k = glay_box_first_child(b); k; k = glay_box_next_sibling(k)) {
+    bool nothing = glay__inline_outside_marker(&c->inl, k) || (glay__inline_text(&c->inl, k) && !(glay_box_text(k, &n) && n));
+    if (!nothing && !glay__inline_break(&c->inl, k)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/* The pieces of the content of inline box `top`, in the order collect() makes its spans; `lf`: a segment break is a
+   forced line break of its own in the paragraph (glay__inline_lf_breaks()). */
+static void edge_ends(const GLAY_Context * c, const GLAY_Box * top, bool lf, EdgeEnds * out) {
+  const GLAY_Box * k = glay_box_first_child(top);
+  memset(out, 0, sizeof *out);
+  while (k) {
+    bool descend = false;
+    if (glay__inline_outside_marker(&c->inl, k)) {
+      /* placed by its list item, not in the paragraph */
+    }
+    else if (glay__inline_break(&c->inl, k)) {
+      edge_push(out, EDGE_BREAK, false, false, false);
+    }
+    else if (glay__inline_text(&c->inl, k)) {
+      edge_text(c, out, k, lf);
+    }
+    else if (glay_box_mode(k) == &c->inl.atomic_mode) {
+      edge_push(out, EDGE_OBJECT, false, false, false);
+    }
+    else if (glay_box_mode(k) == &c->inl.inline_mode) {
+      if (edge_object(c, k)) {
+        edge_push(out, EDGE_OBJECT, false, false, false);
+      }
+      descend = glay_box_first_child(k) != NULL;
+      if (!descend && glay_box_pseudo(k) != GLAY_PSEUDO_NONE) {
+        edge_text(c, out, k, lf); /* an inline pseudo-element's text, after its children */
+      }
+    }
+    if (descend) {
+      k = glay_box_first_child(k);
+      continue;
+    }
+    while (k && !glay_box_next_sibling(k)) {
+      k = glay_box_parent(k);
+      if (k == top) {
+        k = NULL;
+        break;
+      }
+      if (glay_box_pseudo(k) != GLAY_PSEUDO_NONE) {
+        edge_text(c, out, k, lf);
+      }
+    }
+    if (k) {
+      k = glay_box_next_sibling(k);
+    }
+  }
+  if (glay_box_pseudo(top) != GLAY_PSEUDO_NONE) {
+    edge_text(c, out, top, lf);
+  }
+}
+
+/* The block container whose paragraph an inline box is in. */
+static const GLAY_Box * edge_container(const GLAY_Context * c, const GLAY_Box * b) {
+  while (b && glay_box_mode(b) == &c->inl.inline_mode) {
+    b = glay_box_parent(b);
+  }
+  return b;
+}
+
 /* An inline box with a margin, border or padding at its inline start or end whose content begins or ends with text
    that is all collapsible white space: layout-inline gives such a span no edge (its text may be collapsed away), so the
-   box's edge would be lost. Refused by name; the reporting form lays it out without that edge. */
+   box's edge would be lost. Refused by name; the reporting form lays it out without that edge.
+
+   Likewise at a forced line break (inline.c, edge_spans(), whose predicate this is): layout-inline hangs one, and gives
+   what hangs no edge, so a start edge on a box whose content begins with a forced break is drawn nowhere, and an end
+   edge on one whose content ends with a br after white space the break removes, or after another forced break, is on a
+   line of its own or nowhere; both pinned browsers draw each on the line of the break. */
 static GLAY_Result edge_check(GLAY_Context * c, const GLAY_Box * b, GLAY_Error * error) {
   const GMARK_CSS_Computed_Style * s = (const GMARK_CSS_Computed_Style *)glay_box_style(b);
   GMARK_CSS_Flow flow = gmark_css_computed_flow(s);
   bool first_ws, last_ws;
   if (glay_box_mode(b) != &c->inl.inline_mode || !glay__inline_has_edges(&c->inl, s, &flow)) {
     return GLAY_OK;
+  }
+  {
+    const GLAY_Box * owner = edge_container(c, b);
+    bool lf = owner && glay__inline_lf_breaks(&c->inl, (const GMARK_CSS_Computed_Style *)glay_box_style(owner));
+    bool start, end;
+    EdgeEnds ends;
+    GLAY_Result r;
+    edge_ends(c, b, lf, &ends);
+    glay__inline_edge_sides(&c->inl, b, &start, &end);
+    if (ends.count > ends.breaks) {
+      if (start && (ends.first.kind == EDGE_BREAK || (ends.first.kind == EDGE_TEXT && ends.first.lf_first)) &&
+          (r = refuse(c, glay_box_node(b), glay_box_pseudo(b),
+               "an inline box with margin, border or padding at its start whose content begins with a forced line break",
+               "1b", error)) != GLAY_OK) {
+        return r;
+      }
+      if (end && ends.last.kind == EDGE_BREAK &&
+          (ends.prev.kind == EDGE_BREAK || (ends.prev.kind == EDGE_TEXT && (ends.prev.lf_last || ends.prev.all_ws))) &&
+          (r = refuse(c, glay_box_node(b), glay_box_pseudo(b),
+               "an inline box with margin, border or padding at its end whose content ends with a br after white space or "
+               "another forced line break",
+               "1b", error)) != GLAY_OK) {
+        return r;
+      }
+    }
   }
   ends_collapse(c, b, &first_ws, &last_ws);
   if (!first_ws && !last_ws) {
@@ -2406,6 +2641,14 @@ static GLAY_Result quirk_check(GLAY_Context * c, const GLAY_Box * owner, GLAY_Er
       prev_text = false;
       prev = NULL;
       b = next_over(b, owner);
+      continue;
+    }
+    if (glay__inline_break(&c->inl, b)) {
+      /* A forced line break, as a preserved segment break: the collapsible spaces after it are removed with it. */
+      prev = NULL;
+      prev_text = false;
+      started = false;
+      b = next_in(b, owner);
       continue;
     }
     {
@@ -2586,6 +2829,166 @@ static GLAY_Result first_line_check(GLAY_Context * c, const GLAY_Box * b, GLAY_E
   return GLAY_OK;
 }
 
+/* Whether a code point is East Asian wide: East Asian Width F, W or H. */
+static bool east_asian_wide(uint32_t cp) {
+  GUNI_EastAsianWidth w = guni_east_asian_width(cp);
+  return w == GUNI_EAW_F || w == GUNI_EAW_W || w == GUNI_EAW_H;
+}
+
+/* The text of an inline formatting context with a forced line break whose white space collapses is set as
+   `preserve-breaks`, its other segment breaks turned into spaces (inline.c, glay__inline_break_settable()). That is what
+   `collapse` makes of them, except where it removes one between two East Asian characters (CSS Text 3, 4.1.3), which
+   layout-inline decides by its own set of characters: a segment break of the context's text, in a run of white space
+   between two East Asian wide characters (a superset of that set), is refused by name for layout-inline's step 1b, which
+   has no forced break under `collapse`; the reporting form keeps it as a space. `owner` is the block container. */
+typedef struct BreakScan {
+  const GLAY_Box * hazard; /* the first box whose text a segment break between East Asian characters is in */
+  bool pending;            /* a segment break since the last character that is not white space */
+  bool wide;               /* that character is East Asian wide */
+} BreakScan;
+
+static void break_scan(BreakScan * st, const GLAY_Box * at, const char * t, size_t n) {
+  for (size_t i = 0; t && i < n;) {
+    uint32_t cp = 0;
+    size_t k = guni_utf8_decode(t + i, n - i, &cp, NULL);
+    i += k ? k : 1;
+    if (cp == ' ' || cp == '\t' || cp == '\n' || cp == '\r') {
+      st->pending = st->pending || cp == '\n' || cp == '\r';
+      continue;
+    }
+    if (st->pending && st->wide && east_asian_wide(cp) && !st->hazard) {
+      st->hazard = at;
+    }
+    st->pending = false;
+    st->wide = east_asian_wide(cp);
+  }
+}
+
+static GLAY_Result break_check(GLAY_Context * c, const GLAY_Box * owner, GLAY_Error * error) {
+  BreakScan st;
+  bool forced = false;
+  const GLAY_Box * b = glay_box_first_child(owner);
+  size_t n = 0;
+  const char * t;
+  if (!glay__inline_owner(&c->inl, owner) ||
+      !glay__inline_breaks_collapse(&c->inl, (const GMARK_CSS_Computed_Style *)glay_box_style(owner))) {
+    return GLAY_OK;
+  }
+  memset(&st, 0, sizeof st);
+  while (b) {
+    if (glay__inline_outside_marker(&c->inl, b) || glay_box_mode(b) == &c->inl.atomic_mode || !glay__inline_level(&c->inl, b)) {
+      st.pending = st.wide = false; /* an object between: the characters around it are not next to each other */
+      b = next_over(b, owner);
+      continue;
+    }
+    if (glay__inline_break(&c->inl, b)) {
+      forced = true;
+      st.pending = st.wide = false;
+    }
+    else if (glay__inline_text(&c->inl, b) || glay_box_pseudo(b) != GLAY_PSEUDO_NONE) {
+      t = glay_box_text(b, &n);
+      break_scan(&st, b, t, t ? n : 0);
+    }
+    else if (glay_box_mode(b) == &c->inl.inline_mode && !glay_box_first_child(b)) {
+      st.pending = st.wide = false; /* an empty inline box is an object of its paragraph */
+    }
+    b = next_in(b, owner);
+  }
+  if (glay_box_pseudo(owner) != GLAY_PSEUDO_NONE && (t = glay_box_text(owner, &n)) != NULL) {
+    break_scan(&st, owner, t, n); /* a pseudo-element block box's own text, after its content */
+  }
+  if (forced && st.hazard) {
+    const GLAY_Box * e = element_box(st.hazard);
+    return refuse(c, e ? glay_box_node(e) : NULL, e ? glay_box_pseudo(e) : GLAY_PSEUDO_NONE,
+        "a segment break between East Asian characters in a paragraph with a br element (white-space-collapse: collapse)", "1b",
+        error);
+  }
+  return GLAY_OK;
+}
+
+/* Whether a character is right-to-left for the bidirectional algorithm, or opens a right-to-left embedding, override or
+   isolate (UAX #9, its bidi class). */
+static bool rtl_char(uint32_t cp) {
+  GUNI_BidiClass k = guni_bidi_class(cp);
+  return k == GUNI_BIDI_R || k == GUNI_BIDI_AL || k == GUNI_BIDI_AN || k == GUNI_BIDI_RLE || k == GUNI_BIDI_RLO ||
+         k == GUNI_BIDI_RLI || k == GUNI_BIDI_FSI;
+}
+
+static bool rtl_text(const char * t, size_t n) {
+  for (size_t i = 0; t && i < n;) {
+    uint32_t cp = 0;
+    size_t used = guni_utf8_decode(t + i, n - i, &cp, NULL);
+    if (rtl_char(cp)) {
+      return true;
+    }
+    i += used ? used : 1;
+  }
+  return false;
+}
+
+/* An atomic inline, an empty inline box, and one of forced line breaks alone are each an object of their paragraph
+   (inline.c, collect() and leave()). Directly before a forced line break (with only white space the break removes
+   between), in a paragraph that has right-to-left text or direction, layout-inline sets that object at another
+   embedding level than both pinned browsers do, which keep it with the text before it: after `Y` in a right-to-left
+   paragraph (text-align: right, 1280px wide, 20px Ahem), a box holding only a br, with margins of 6px and 10px, is at
+   1250px in both and at 1274px from layout-inline; an empty box with nothing after it is at 1250px in all three. Refused by name for layout-inline's step 1b, once per inline formatting context, the first
+   such box named; the reporting form lays it out as layout-inline does. `owner` is the block container. */
+static GLAY_Result object_break_check(GLAY_Context * c, const GLAY_Box * owner, GLAY_Error * error) {
+  const GMARK_CSS_Computed_Style * os = (const GMARK_CSS_Computed_Style *)glay_box_style(owner);
+  bool lf, rtl, found = false;
+  const GLAY_Box * pending = NULL, * hit = NULL;
+  size_t n = 0;
+  const char * t;
+  if (!glay__inline_owner(&c->inl, owner)) {
+    return GLAY_OK;
+  }
+  lf = glay__inline_lf_breaks(&c->inl, os);
+  rtl = gmark_css_computed_flow(os).direction == GMARK_CSS_DIRECTION_RTL;
+  for (const GLAY_Box * b = glay_box_first_child(owner); b;) {
+    const GMARK_CSS_Computed_Style * s = (const GMARK_CSS_Computed_Style *)glay_box_style(b);
+    if (glay_box_mode(b) == &c->inl.atomic_mode) {
+      pending = b; /* one object; its content is its own */
+      b = next_over(b, owner);
+      continue;
+    }
+    if (glay__inline_outside_marker(&c->inl, b) || !glay__inline_level(&c->inl, b)) {
+      b = next_over(b, owner);
+      continue;
+    }
+    if (glay__inline_break(&c->inl, b)) {
+      found = found || pending != NULL;
+      hit = hit ? hit : pending;
+      pending = NULL;
+    }
+    else if (glay__inline_text(&c->inl, b) || glay_box_pseudo(b) != GLAY_PSEUDO_NONE) {
+      t = glay_box_text(b, &n);
+      if (t && n) {
+        rtl = rtl || rtl_text(t, n);
+        if (lf && t[0] == '\n' && pending) {
+          found = true;
+          hit = hit ? hit : pending;
+        }
+        if (!glay__inline_collapsible(&c->inl, s, t, n)) {
+          pending = NULL;
+        }
+      }
+    }
+    if (glay_box_mode(b) == &c->inl.inline_mode && edge_object(c, b)) {
+      pending = b; /* its object; any breaks inside it follow it */
+    }
+    b = next_in(b, owner);
+  }
+  if (!found || !rtl) {
+    return GLAY_OK;
+  }
+  {
+    const GLAY_Box * e = element_box(hit);
+    return refuse(c, e ? glay_box_node(e) : NULL, e ? glay_box_pseudo(e) : GLAY_PSEUDO_NONE,
+        "an atomic inline or empty inline box directly before a forced line break in a paragraph with right-to-left text",
+        "1b", error);
+  }
+}
+
 static GLAY_Result build(GLAY_Context * c, GLAY_Error * error) {
   const GLAY_StyledTree * t = c->tree;
   GLAY_BoxInit init;
@@ -2651,7 +3054,7 @@ static GLAY_Result build(GLAY_Context * c, GLAY_Error * error) {
   if ((r = append(c, icb, root, GLAY_PSEUDO_NONE, &made, &root_box, error)) != GLAY_OK) {
     return r;
   }
-  glay__counters_reset(c->counters);
+  glay__counters_reset(c->counters, t);
   if ((r = walk(c, root, root_box, made.list_item, error)) != GLAY_OK) {
     return r;
   }
@@ -2661,7 +3064,8 @@ static GLAY_Result build(GLAY_Context * c, GLAY_Error * error) {
   /* Once every text is known: the inline boxes whose edges layout-inline would lose. */
   for (const GLAY_Box * b = root_box; b; b = next_in(b, icb)) {
     if ((r = edge_check(c, b, error)) != GLAY_OK || (r = quirk_check(c, b, error)) != GLAY_OK ||
-        (r = first_line_check(c, b, error)) != GLAY_OK) {
+        (r = first_line_check(c, b, error)) != GLAY_OK || (r = break_check(c, b, error)) != GLAY_OK ||
+        (r = object_break_check(c, b, error)) != GLAY_OK) {
       return r;
     }
   }
@@ -2947,6 +3351,20 @@ GLAY_Result glay_context_layout(GLAY_Context * c, const GLAY_Environment * env, 
     c->rebuild = rebuild;
   }
   c->restyled_count = 0;
+  if (!c->rebuild && c->boxes) {
+    /* Generated text that read a counter style name depends on the definitions too, which no style version follows:
+       when they moved, the boxes are generated again (design.md §4). */
+    uint64_t was = 0;
+    if (glay__counters_styles_read(c->counters, &was)) {
+      const GMARK_CSS_Counter_Style * s = NULL;
+      uint64_t now = 0;
+      if ((r = c->tree->counter_style(c->tree->user, "decimal", 7, 0, &s, &now, error)) != GLAY_OK) {
+        c->rebuild = true;
+        return r;
+      }
+      c->rebuild = now != was;
+    }
+  }
   if (c->rebuild || !c->boxes) {
     if ((r = build(c, error)) != GLAY_OK) {
       free_boxes(c);
