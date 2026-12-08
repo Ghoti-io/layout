@@ -954,7 +954,25 @@ layout-inline counts them on the line where the box starts and ends. Under
 `box-decoration-break: clone` they are also each span's clone edges, and the
 running sums of the clone edges of the boxes a span is inside are its carry
 edges, so every line a cloned box is on carries both of its edges. The edges
-go through the length unit, so they are whole 1/64 px. The block-axis margins
+go through the length unit, so they are whole 1/64 px.
+
+layout-inline does not keep them so. It holds every length on its paragraph's
+own grid (its `documentation/design.md` §3 and
+`glayinline_paragraph_resolution()`): a length goes in as *n* =
+round-half-away(*v* × *s*) and comes out as *n* / *s*, where *s* follows the
+first span's face and size, so the step need not be a power of two. Ahem at 20px
+has a step of 1/100 px: a padding of 5% of 1196px, 59.796875 px as a length,
+comes back on the line as 59.8. That is layout-inline's documented behaviour,
+not a defect. Layout checks that each edge layout-inline drew on a line is the
+sum of the edges of the boxes layout says start or end there, and it compares
+within the grid: each length the drawn edge is summed from (a span's
+`edge_start`, its carry and clone edges, the end edge of each span a run takes)
+is rounded once and holds at least one of the boxes counted, so the two agree
+within half a step a box. Past that the edge is one layout did not compose, an
+internal error. The positions that come back, on the grid, are converted once by
+§2's rules, so the geometry is within 1/64 px of the exact lengths
+(`Edges.PercentageEdgesAtSeveralWidthsAreLaidOut`, 1% to 20% at six viewport
+widths). The block-axis margins
 of an inline box do nothing (§10.6.1); its block-axis border and padding
 extend its fragment beyond its content area without moving the line.
 
@@ -1269,7 +1287,10 @@ sized from its content), an element appended (a child list), a
 text node's data (white space, and text that wraps in the narrower widths, in a
 block and in an inline box), and the viewport's size. A layout either side
 refuses must be refused alike, naming the same feature, and fewer than a
-quarter may be. It requires that the cache answered at least half as many
+quarter may be. A refusal is `GLAY_ERR_UNSUPPORTED` and nothing else: any other
+failure on either side, `GLAY_ERR_INTERNAL` above all, fails the gate even when
+both sides fail alike, because an internal error is a defect and two layouts
+that share a defect agree on it. It requires that the cache answered at least half as many
 layouts as were compared (a rebuild answers none, and inline content's edits
 rebuild), so a cache that never hits cannot pass, and that some measures were
 answered from the cache. Its controls are an edit made without telling the

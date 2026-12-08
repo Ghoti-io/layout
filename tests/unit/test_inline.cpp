@@ -392,6 +392,54 @@ TEST(Edges, BoxDecorationBreak) {
   EXPECT_EQ(l.rects[p.el("#t")][1], R(0, 60, 60, 20));
 }
 
+// An edge layout gives layout-inline is a whole 1/64 px, and layout-inline holds every length on its paragraph's own
+// grid (1/100 px for Ahem at 20px), so it gives the edge back rounded to that grid. The two must be compared within the
+// grid's resolution: 5% of 1196px is 59.8px, 59.796875 as a length, and layout-inline gives back 59.8. The span is
+// laid out (not GLAY_ERR_INTERNAL), and its geometry is the edge's within 1/64 px.
+TEST(Edges, AnEdgeOffLayoutInlinesGridIsTakenOnIt) {
+  Page p("<div id=a><span id=s>X</span><span id=b></span></div>",
+      std::string(kBase) + "body{margin:0} #s{padding-left:5%} #b{display:inline-block;width:10px;height:10px}");
+  Context cx(p);
+  Laid l = lay(cx, viewport(1196, 800));
+  ASSERT_NE(l.result, nullptr);
+  int32_t pad = 3827; // 59.796875 px: 5% of 1196px truncated to 1/64 (design.md §2, rule 1)
+  Rect s = l.at(p.el("#s")), b = l.at(p.el("#b"));
+  EXPECT_EQ(s.x, 0);
+  EXPECT_LE(std::abs(s.w - (pad + px(20))), 1) << s;
+  EXPECT_LE(std::abs(b.x - (pad + px(20))), 1) << b;
+  EXPECT_EQ(b.w, px(10));
+}
+
+// The same over percentages 1% to 20% at a few viewport widths, on both sides of the span and with a border beside the
+// padding, so that edges summed from several lengths are compared too. Every layout succeeds, and every edge is within
+// 1/64 px of its length.
+TEST(Edges, PercentageEdgesAtSeveralWidthsAreLaidOut) {
+  const int widths[] = {1196, 1000, 1234, 1366, 777, 1913};
+  size_t laid = 0;
+  for (int w : widths) {
+    for (int pct = 1; pct <= 20; pct++) {
+      std::string sheet = std::string(kBase) + "body{margin:0} #s{padding:0 " + std::to_string(pct) + "% 0 " + std::to_string(pct) +
+          "%} #t{border-left:1px solid;padding-left:" + std::to_string(pct) +
+          "%} #b{display:inline-block;width:10px;height:10px}";
+      Page p("<div id=a><span id=t><span id=s>X</span></span><span id=b></span></div>", sheet);
+      Context cx(p);
+      GLAY_Error e{};
+      Laid l = lay(cx, viewport(w, 800), GLAY_OK, &e);
+      ASSERT_NE(l.result, nullptr) << pct << "% at " << w << "px: " << (e.message ? e.message : "");
+      // The length: pct% of w in 1/64 px, truncated (rule 1), in integers so that no double rounds it.
+      int32_t pad = int32_t(int64_t(pct) * w * 64 / 100);
+      Rect t = l.at(p.el("#t")), s = l.at(p.el("#s")), b = l.at(p.el("#b"));
+      EXPECT_EQ(t.x, 0) << pct << "% at " << w;
+      EXPECT_LE(std::abs(s.x - (px(1) + pad)), 1) << pct << "% at " << w << ": " << s;
+      EXPECT_LE(std::abs(s.w - (pad + px(20) + pad)), 1) << pct << "% at " << w << ": " << s;
+      EXPECT_LE(std::abs(t.w - (px(1) + pad + pad + px(20) + pad)), 1) << pct << "% at " << w << ": " << t;
+      EXPECT_LE(std::abs(b.x - (px(1) + 3 * pad + px(20))), 1) << pct << "% at " << w << ": " << b;
+      laid++;
+    }
+  }
+  EXPECT_EQ(laid, 120u);
+}
+
 // ---- the paragraph's properties (CSS Text 3) ----
 
 TEST(Paragraph, AlignIndentDirectionAndWhiteSpace) {

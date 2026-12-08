@@ -1308,8 +1308,9 @@ TEST(Cache, AChangeOfDisplayRebuildsTheBoxes) {
 // The result cache's gate (design.md §4, §12): over generated edit sequences, the incremental layout equals a
 // layout from scratch after every edit. It is seen to fail: an edit the caller does not report leaves the
 // incremental result stale, and the comparison catches it.
-// A layout that may be refused: the boxes, or the result and the refused feature.
-std::map<const void *, Rect> try_layout(Context & cx, const GLAY_Environment & env, GLAY_Result * r, std::string * field) {
+// A layout that may be refused: the boxes, or the result, the refused feature and the message.
+std::map<const void *, Rect> try_layout(Context & cx, const GLAY_Environment & env, GLAY_Result * r, std::string * field,
+    std::string * message) {
   GLAY_LayoutResult * res = nullptr;
   GLAY_Error e{};
   std::map<const void *, Rect> out;
@@ -1317,6 +1318,7 @@ std::map<const void *, Rect> try_layout(Context & cx, const GLAY_Environment & e
   g_text.clear();
   *r = glay_context_layout(cx.c, &env, &res, &e);
   *field = e.field ? e.field : "";
+  *message = e.message ? e.message : "";
   if (*r == GLAY_OK) {
     walk(glay_layout_result_fragment(res), 0, 0, out);
     glay_layout_result_unref(res);
@@ -1450,12 +1452,20 @@ TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
         GLAY_Change ch{n, GLAY_CHANGE_STYLE};
         ASSERT_EQ(glay_context_changed(inc.c, &ch, 1, nullptr), GLAY_OK);
       }
-      // A refusal (text in a vertical writing mode, an inline box in another writing mode) must be the same one.
+      // A refusal (text in a vertical writing mode, an inline box in another writing mode) must be the same one. A
+      // refusal is GLAY_ERR_UNSUPPORTED and nothing else: any other failure of either layout (an internal error above
+      // all, which is a defect, never a refusal) fails the gate, even when both layouts fail alike.
       GLAY_Result rg, rw;
-      std::string fg, fw;
-      auto got = try_layout(inc, env, &rg, &fg);
+      std::string fg, fw, mg, mw;
+      auto got = try_layout(inc, env, &rg, &fg, &mg);
       Context scratch(live, true, mode);
-      auto want = try_layout(scratch, env, &rw, &fw);
+      auto want = try_layout(scratch, env, &rw, &fw, &mw);
+      ASSERT_TRUE(rg == GLAY_OK || rg == GLAY_ERR_UNSUPPORTED)
+          << "sequence " << seq << " step " << step << ": the incremental layout failed (" << rg << "): " << mg << " ["
+          << fg << "]";
+      ASSERT_TRUE(rw == GLAY_OK || rw == GLAY_ERR_UNSUPPORTED)
+          << "sequence " << seq << " step " << step << ": the layout from scratch failed (" << rw << "): " << mw << " ["
+          << fw << "]";
       ASSERT_EQ(rg, rw) << "sequence " << seq << " step " << step << ": " << fg << " / " << fw;
       ASSERT_EQ(fg, fw) << "sequence " << seq << " step " << step;
       refused += rg != GLAY_OK;

@@ -1660,6 +1660,7 @@ typedef struct LineView {
   const GLAYINLINE_Line * line;
   const SpanInfo * info;
   bool phantom; /* CSS 2 §9.4.2: the line is zero height, and so is every inline box on it */
+  double resolution; /* the paragraph's grid step, glayinline_paragraph_resolution() */
 } LineView;
 
 /* Whether `r` is the logically first run of its span on the line, and the span begins on it. */
@@ -1736,10 +1737,18 @@ static bool draws_end(const Elem * x, size_t i, bool hl, bool ll) {
   return x->cloned && ll && x->first <= i && i < x->last;
 }
 
-static bool near(double a, double b) {
-  double d = a - b;
-  double m = (a < 0 ? -a : a) + (b < 0 ? -b : b) + 1;
-  return (d < 0 ? -d : d) <= m * 1e-9;
+/* Whether an edge layout-inline drew, `drawn`, is the one layout composed, `whole`, summed from `terms` boxes' edges.
+   layout-inline holds every length on its paragraph's grid (layout-inline's documentation/design.md §3: a length goes
+   in as n = round-half-away(v * s) and comes out as n / s, a step of glayinline_paragraph_resolution()), and an edge
+   layout gives it is a whole 1/64 px (design.md §12), which is not on that grid in general: 59.796875 px comes back as
+   59.8 at a step of 1/100. Each of the lengths a drawn edge is summed from (a span's edge_start, its carry and clone
+   edges, the edge_after of each unit the run takes) is rounded once, and each holds at least one of the boxes layout
+   counted, so the edge is within half a step a box of layout's sum; past that it is an edge layout did not compose.
+   The few ulps a double sum leaves are allowed besides. */
+static bool near(double whole, double drawn, size_t terms, double resolution) {
+  double d = whole - drawn;
+  double m = (whole < 0 ? -whole : whole) + (drawn < 0 ? -drawn : drawn) + 1;
+  return (d < 0 ? -d : d) <= (double)terms * resolution / 2 + m * 1e-9;
 }
 
 /* Whether a line is phantom (CSS 2 §9.4.2): no text but collapsible white space, no preserved white space, no inline
@@ -1798,6 +1807,7 @@ static GLAY_Result box_on_line(Build * b, size_t ei, const LineView * v, double 
     /* The start side, at its first run: the outer edge of the run's room, less the start edges of the boxes it is in
        that are drawn there, less its own margin when its start edge is drawn there. */
     double trim = 0, whole = 0;
+    size_t terms = 0;
     bool hf = holds_first(v, rf), lf = line_first(v, rf);
     for (size_t x = b->info[rf->span].owner; x != SIZE_MAX; x = b->elems[x].parent) {
       const Elem * xe = &b->elems[x];
@@ -1805,6 +1815,7 @@ static GLAY_Result box_on_line(Build * b, size_t ei, const LineView * v, double 
         double part = xe->ms + xe->bps;
         size_t up = ei;
         whole += part;
+        terms++;
         while (up != SIZE_MAX && up != x) {
           up = b->elems[up].parent;
         }
@@ -1816,13 +1827,14 @@ static GLAY_Result box_on_line(Build * b, size_t ei, const LineView * v, double 
         }
       }
     }
-    if (!near(whole, even(rf) ? rf->edge_before : rf->edge_after)) {
+    if (!near(whole, even(rf) ? rf->edge_before : rf->edge_after, terms, v->resolution)) {
       return fail(error, GLAY_ERR_INTERNAL, "layout-inline drew an inline box's start edge where layout did not compose it",
           "layout-inline");
     }
     start_x = even(rf) ? rf->pos - rf->edge_before + trim : rf->pos + rf->advance + rf->edge_after - trim;
     trim = 0;
     whole = 0;
+    terms = 0;
     {
       bool hl = holds_last(v, rl), ll = line_last(v, rl);
       for (size_t x = b->info[rl->span].owner; x != SIZE_MAX; x = b->elems[x].parent) {
@@ -1831,6 +1843,7 @@ static GLAY_Result box_on_line(Build * b, size_t ei, const LineView * v, double 
           double part = xe->me + xe->bpe;
           size_t up = ei;
           whole += part;
+          terms++;
           while (up != SIZE_MAX && up != x) {
             up = b->elems[up].parent;
           }
@@ -1842,7 +1855,7 @@ static GLAY_Result box_on_line(Build * b, size_t ei, const LineView * v, double 
           }
         }
       }
-      if (!near(whole, even(rl) ? rl->edge_after : rl->edge_before)) {
+      if (!near(whole, even(rl) ? rl->edge_after : rl->edge_before, terms, v->resolution)) {
         return fail(error, GLAY_ERR_INTERNAL, "layout-inline drew an inline box's end edge where layout did not compose it",
             "layout-inline");
       }
@@ -2379,6 +2392,7 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
     v.line = l;
     v.info = p.b.info;
     v.phantom = ph;
+    v.resolution = glayinline_paragraph_resolution(h->paragraph);
     if (!ph && !glay_unit_from_measure(l->box.height, &height, clamped)) {
       r = fail(error, GLAY_ERR_INTERNAL, "layout-inline gave a line a height that is not a number", "layout-inline");
       goto done;
