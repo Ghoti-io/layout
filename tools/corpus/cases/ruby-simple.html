@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ruby-simple</title>
+<meta name="spec" content="css-ruby-1 2.1; css-ruby-1 3.1; css-ruby-1 3.6">
+<meta name="assert" content="An annotation over a base takes its column, centered over the base; with no half-leading the line grows by the annotation's height, and with half-leading that holds it the line does not grow.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+rt { font-size: 10px; line-height: 1; }
+#b { line-height: 40px; }</style>
+<div id="a">Y<ruby id="r">XX<rt id="t">pp</rt></ruby>Y</div><div id="b">Y<ruby id="r2">XX<rt id="t2">pp</rt></ruby>Y</div><div id="z">X</div>

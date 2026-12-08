@@ -1,0 +1,320 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+// Ruby (step 3.3h; CSS Ruby 1): box generation, the anonymous ruby boxes and pairing (2.2, 2.3), and the layout of
+// bases and annotations in their columns through layout-inline's annotations (3), with the refusals of what
+// layout-inline cannot lay out (1b) and of what layout does not build yet (3.9).
+
+#include "test_helpers.h"
+
+#include <algorithm>
+#include <cstdint>
+#include <cstring>
+#include <map>
+#include <string>
+#include <vector>
+
+namespace {
+
+struct Laid {
+  std::map<const void *, std::vector<Rect>> rects;
+  std::map<const void *, std::vector<Rect>> lines; // by the node of the box the lines are in
+  std::map<const void *, GLAY_Baselines> baselines;
+  GLAY_LayoutResult * result = nullptr;
+  Laid() = default;
+  Laid(const Laid &) = delete;
+  Laid & operator=(const Laid &) = delete;
+  Laid(Laid && o) noexcept : rects(std::move(o.rects)), lines(std::move(o.lines)), baselines(std::move(o.baselines)), result(o.result) {
+    o.result = nullptr;
+  }
+  ~Laid() {
+    glay_layout_result_unref(result);
+  }
+  // The union of a node's fragments.
+  Rect at(const void * n) const {
+    auto it = rects.find(n);
+    if (it == rects.end() || it->second.empty()) {
+      return Rect{0, 0, 0, 0};
+    }
+    int32_t x0 = INT32_MAX, y0 = INT32_MAX, x1 = INT32_MIN, y1 = INT32_MIN;
+    for (const Rect & r : it->second) {
+      x0 = std::min(x0, r.x);
+      y0 = std::min(y0, r.y);
+      x1 = std::max(x1, r.x + r.w);
+      y1 = std::max(y1, r.y + r.h);
+    }
+    return Rect{x0, y0, x1 - x0, y1 - y0};
+  }
+};
+
+void collect(const GLAY_Fragment * f, int32_t ox, int32_t oy, const void * owner, Laid & out) {
+  const GMARK_CSS_Flow * flow = glay_fragment_flow(f);
+  GLAY_LogicalSize own = glay_fragment_size(f);
+  bool horizontal = glay_flow_inline_is_horizontal(flow);
+  GLAY_Unit pw = horizontal ? own.inline_size : own.block_size;
+  GLAY_Unit ph = horizontal ? own.block_size : own.inline_size;
+  for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+    const GLAY_Fragment * k = glay_fragment_child(f, i);
+    GLAY_LogicalRect lr{};
+    lr.offset = glay_fragment_child_offset(f, i);
+    lr.size = glay_fragment_size_in(k, flow);
+    GLAY_PhysicalRect pr{};
+    bool c = false;
+    EXPECT_EQ(glay_logical_to_physical(flow, pw, ph, &lr, &pr, &c), GLAY_OK);
+    Rect r{ox + glay_unit_to_raw(pr.x), oy + glay_unit_to_raw(pr.y), glay_unit_to_raw(pr.width), glay_unit_to_raw(pr.height)};
+    const GLAY_Box * b = glay_fragment_box(k);
+    const void * next = owner;
+    if (!b) {
+      out.lines[owner].push_back(r);
+    } else if (glay_box_node(b) && glay_box_pseudo(b) == GLAY_PSEUDO_NONE) {
+      out.rects[glay_box_node(b)].push_back(r);
+      out.baselines[glay_box_node(b)] = glay_fragment_baselines(k);
+      next = glay_box_node(b);
+    }
+    collect(k, r.x, r.y, next, out);
+  }
+}
+
+Laid lay(Context & cx, const GLAY_Environment & env = viewport()) {
+  Laid out;
+  GLAY_Error e{};
+  GLAY_Result r = glay_context_layout(cx.c, &env, &out.result, &e);
+  EXPECT_EQ(r, GLAY_OK) << (e.message ? e.message : "") << " " << (e.field ? e.field : "");
+  if (r == GLAY_OK) {
+    collect(glay_layout_result_fragment(out.result), 0, 0, nullptr, out);
+  }
+  return out;
+}
+
+// Every case: 20px Ahem (16px ascent, 4px descent) on 20px lines, annotations at 10px. markup's sheet gives `rt` no
+// font size, so the cases give it one.
+const char * const kBase = "body{font:20px/1 Ahem} rt{font-size:10px;line-height:1}";
+
+// Whether a refusal starts with `feature` and names `step`.
+bool refused(const Context & cx, const std::string & feature, const std::string & step) {
+  for (const std::string & f : cx.refused.features) {
+    if (f.compare(0, feature.size(), feature) == 0 && f.size() >= step.size() + 3 &&
+        f.compare(f.size() - step.size() - 3, std::string::npos, " (" + step + ")") == 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+std::string all(const Context & cx) {
+  std::string s;
+  for (const std::string & f : cx.refused.features) {
+    s += f + "; ";
+  }
+  return s;
+}
+
+} // namespace
+
+// One annotation over a base: the ruby container is the base's column, the annotation stands over it in its own
+// track, and with no half-leading the line grows by the annotation's 10px (CSS Ruby 1, 3.6). rp makes no box.
+TEST(Ruby, AnAnnotationStandsOverItsBase) {
+  Page p("<div id=a>Y<ruby id=r>XX<rp>(</rp><rt id=t>pp</rt><rp>)</rp></ruby><span id=y>Y</span></div>"
+         "<div id=b style='line-height:40px'>Y<ruby id=r2>XX<rt id=t2>pp</rt></ruby></div>",
+      kBase);
+  Context cx(p, false);
+  Laid l = lay(cx);
+  EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+  EXPECT_EQ(l.at(p.el("#a")), R(0, 0, 1280, 30));
+  EXPECT_EQ(l.at(p.el("#r")), R(20, 10, 40, 20));
+  EXPECT_EQ(l.at(p.el("#t")), R(20, 0, 40, 10));
+  EXPECT_EQ(l.at(p.el("#y")), R(60, 10, 20, 20));
+  // A 10px half-leading holds the 10px annotation: the line does not grow.
+  EXPECT_EQ(l.at(p.el("#b")), R(0, 30, 1280, 40));
+  EXPECT_EQ(l.at(p.el("#t2")), R(20, 30, 40, 10));
+}
+
+// Each column is as wide as its widest content, and every base and annotation spans its column (CSS Ruby 1, 3.1.1);
+// an annotation wider than its base widens the column and does not overhang its neighbors.
+TEST(Ruby, ColumnsAreAsWideAsTheirWidestContent) {
+  Page p("<div id=a>Y<ruby id=r><span id=b1 style='display:ruby-base'>X</span><span id=b2 style='display:ruby-base'>XX"
+         "</span><rt id=t1>pppp</rt><rt id=t2>p</rt></ruby><span id=y>Y</span></div>"
+         "<div id=b>Y<ruby id=r2>XX<rt id=t3>pppppppppp</rt></ruby><span id=y2>Y</span></div>",
+      kBase);
+  Context cx(p, false);
+  Laid l = lay(cx);
+  EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+  EXPECT_EQ(l.at(p.el("#r")), R(20, 10, 80, 20));
+  EXPECT_EQ(l.at(p.el("#b1")), R(20, 10, 40, 20));
+  EXPECT_EQ(l.at(p.el("#b2")), R(60, 10, 40, 20));
+  EXPECT_EQ(l.at(p.el("#t1")), R(20, 0, 40, 10));
+  EXPECT_EQ(l.at(p.el("#t2")), R(60, 0, 40, 10));
+  EXPECT_EQ(l.at(p.el("#y")), R(100, 10, 20, 20));
+  EXPECT_EQ(l.at(p.el("#r2")), R(20, 40, 100, 20));
+  EXPECT_EQ(l.at(p.el("#t3")), R(20, 30, 100, 10));
+  EXPECT_EQ(l.at(p.el("#y2")), R(120, 40, 20, 20));
+}
+
+// A ruby wider than its line overflows it with each annotation over its own base: none is moved back into the line.
+TEST(Ruby, AnOverflowingRubyKeepsEachAnnotationOverItsBase) {
+  Page p("<div id=a style='width:100px'>YYY<ruby id=r>XX<rt id=t1>pp</rt>XX<rt id=t2>pp</rt>XX<rt id=t3>pp</rt></ruby>"
+         "</div>",
+      kBase);
+  Context cx(p, false);
+  Laid l = lay(cx);
+  EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+  EXPECT_EQ(l.at(p.el("#r")), R(60, 10, 120, 20));
+  EXPECT_EQ(l.at(p.el("#t1")), R(60, 0, 40, 10));
+  EXPECT_EQ(l.at(p.el("#t2")), R(100, 0, 40, 10));
+  EXPECT_EQ(l.at(p.el("#t3")), R(140, 0, 40, 10));
+}
+
+// CSS Ruby 1, 2.2 and 2.3: internal ruby boxes outside a ruby are wrapped in an anonymous one, a lone annotation pairs
+// with an anonymous empty base whose column is the annotation's, inline content in a ruby is one anonymous base, and
+// an annotation past the bases pairs with an empty base.
+TEST(Ruby, AnonymousBoxesAndPairing) {
+  Page p("<div id=a>Y<span id=s style='display:ruby-text;font-size:10px'>pp</span><span id=y>Y</span></div>"
+         "<div id=b>Y<span id=b1 style='display:ruby-base'>XX</span><span id=t1 style='display:ruby-text;"
+         "font-size:10px'>pppp</span>Y</div>"
+         "<div id=c><ruby id=r2><span id=b2>X</span><span id=b3>YY</span><rt id=t2>p</rt><rt id=t3>pppppp</rt></ruby>"
+         "</div>",
+      kBase);
+  Context cx(p, false);
+  Laid l = lay(cx);
+  EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+  EXPECT_EQ(l.at(p.el("#s")), R(20, 0, 20, 10));
+  EXPECT_EQ(l.at(p.el("#y")), R(40, 10, 20, 20));
+  EXPECT_EQ(l.at(p.el("#b1")), R(20, 40, 40, 20));
+  EXPECT_EQ(l.at(p.el("#t1")), R(20, 30, 40, 10));
+  EXPECT_EQ(l.at(p.el("#r2")), R(0, 70, 120, 20));
+  EXPECT_EQ(l.at(p.el("#b3")), R(20, 70, 40, 20));
+  EXPECT_EQ(l.at(p.el("#t2")), R(0, 60, 60, 10));
+  EXPECT_EQ(l.at(p.el("#t3")), R(60, 60, 60, 10));
+}
+
+// Two annotations after one base are one level: the second pairs with an anonymous empty base after it (CSS Ruby 1,
+// 2.3). Levels are annotation containers, which hold their annotations and take their own ruby-position (3.1.2, 4.1).
+TEST(Ruby, LevelsAndAnnotationContainers) {
+  Page p("<div id=a>Y<ruby id=r>XX<rt id=t1>pp</rt><rt id=t2>ppp</rt></ruby>Y</div>"
+         "<div id=c>Y<ruby id=r4>XX<rtc id=c1 style='display:ruby-text-container'><rt id=t5>pp</rt></rtc>"
+         "<rtc id=c2 style='display:ruby-text-container;ruby-position:under'><rt id=t6>ppp</rt></rtc></ruby>Y</div>",
+      kBase);
+  Context cx(p, false);
+  Laid l = lay(cx);
+  EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+  EXPECT_EQ(l.at(p.el("#a")), R(0, 0, 1280, 30));
+  EXPECT_EQ(l.at(p.el("#r")), R(20, 10, 70, 20));
+  EXPECT_EQ(l.at(p.el("#t1")), R(20, 0, 40, 10));
+  EXPECT_EQ(l.at(p.el("#t2")), R(60, 0, 30, 10));
+  EXPECT_EQ(l.at(p.el("#c")), R(0, 30, 1280, 40));
+  EXPECT_EQ(l.at(p.el("#r4")), R(20, 40, 40, 20));
+  EXPECT_EQ(l.at(p.el("#c1")), R(20, 30, 40, 10));
+  EXPECT_EQ(l.at(p.el("#t5")), R(20, 30, 40, 10));
+  EXPECT_EQ(l.at(p.el("#c2")), R(20, 60, 40, 10));
+  EXPECT_EQ(l.at(p.el("#t6")), R(20, 60, 40, 10));
+}
+
+// In vertical-rl over is the right of the column and under its left; inter-character is over there (CSS Ruby 1, 4.1).
+// The blocks stack down the page, each 100px tall.
+TEST(Ruby, VerticalText) {
+  Page p("<div id=a>Y<ruby id=r>XX<rt id=t>pp</rt></ruby>Y</div>"
+         "<div id=b>Y<ruby id=r2 style='ruby-position:under'>XX<rt id=t2>pp</rt></ruby>Y</div>"
+         "<div id=c>Y<ruby id=r3 style='ruby-position:inter-character'>XX<rt id=t3>pp</rt></ruby>Y</div>",
+      std::string(kBase) + "div{writing-mode:vertical-rl;height:100px}");
+  Context cx(p, false);
+  Laid l = lay(cx);
+  EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+  EXPECT_EQ(l.at(p.el("#r")), R(0, 20, 20, 40));
+  EXPECT_EQ(l.at(p.el("#t")), R(20, 20, 10, 40));
+  EXPECT_EQ(l.at(p.el("#r2")), R(10, 120, 20, 40));
+  EXPECT_EQ(l.at(p.el("#t2")), R(0, 120, 10, 40));
+  EXPECT_EQ(l.at(p.el("#r3")), R(0, 220, 20, 40));
+  EXPECT_EQ(l.at(p.el("#t3")), R(20, 220, 10, 40));
+}
+
+// What layout-inline cannot lay out is refused for it (1b), and what layout does not build yet for 3.9, each by name;
+// the ruby is then laid out as the inline boxes it is made of.
+TEST(Ruby, RefusalsNameTheirStep) {
+  const struct {
+    const char * body;
+    const char * style;
+    const char * feature;
+    const char * step;
+  } cases[] = {
+      {"<ruby style='ruby-align:start'>XX<rt>pppppp</rt></ruby>", "", "ruby-align: start (", "1b"},
+      {"<ruby style='ruby-position:inter-character'>XX<rt>pp</rt></ruby>", "",
+          "ruby-position: inter-character in a horizontal writing mode", "1b"},
+      {"<ruby style='ruby-merge:merge'><span style='display:ruby-base'>X</span><span style='display:ruby-base'>X</span><rt>pp</rt>"
+       "<rt>pp</rt></ruby>",
+          "", "ruby-merge: merge or auto over more than one", "1b"},
+      {"<ruby><rb>X</rb><rb>X</rb><rt>p</rt><rt>p</rt><rtc style='display:ruby-text-container'>pppp</rtc></ruby>", "",
+          "a spanning ruby annotation over bases that another level annotates one by one", "1b"},
+      {"<ruby>X<span style='padding:0 2px'>X</span><rt>p</rt></ruby>", "", "an inline box with margin, border or padding in a ruby",
+          "1b"},
+      {"<ruby>XX<rt style='font-size:30px'>pp</rt></ruby>", "div{line-height:40px}",
+          "ruby annotations taller than the ruby container's half-leading where it has some", "1b"},
+      {"<ruby>XX<rt><span>pp</span></rt></ruby>", "", "an inline box or atomic inline in a ruby annotation", "1b"},
+      {"<ruby>XX<rt></rt></ruby>", "", "an empty ruby annotation", "1b"},
+      {"<ruby><ruby>X<rt>p</rt></ruby><rt>pp</rt></ruby>", "", "ruby inside a ruby base", "1b"},
+      {"<ruby>XX<rt>p<ruby>X<rt>p</rt></ruby></rt></ruby>", "", "ruby inside a ruby annotation", "3.9"},
+      {"<ruby>X<br>X<rt>pp</rt></ruby>", "", "a forced line break in a ruby base", "3.9"},
+      {"<ruby>XX<rt>p<br>p</rt></ruby>", "", "a forced line break in a ruby annotation", "3.9"},
+      {"<ruby>XX<rt>p</rt> <rt>p</rt></ruby>", "", "white space between ruby annotations", "3.9"},
+      {"<ruby>X<div>X</div><rt>p</rt></ruby>", "", "display: a block-level box inside a ruby box", "3.9"},
+      {"<ruby>XX<rt style='visibility:collapse'>pp</rt></ruby>", "", "visibility: collapse on a ruby annotation", "3.9"},
+      {"<ruby style='text-emphasis:dot'>XX<rt>pp</rt></ruby>", "", "text-emphasis-style in a ruby", "3.9"},
+      {"<ruby>XX<rt>XX</rt></ruby>", "", "a ruby annotation of its base's own text", "3.9"},
+      {"<ruby dir=rtl>XX<rt>pp</rt></ruby>", "", "ruby in bidirectional text", "3.9"},
+      {"<ruby>XX<rtc style='display:ruby-text-container'></rtc></ruby>", "", "an empty ruby annotation container", "3.9"},
+      {"<ruby>X<i><rt>a</rt></i><i><rt>b</rt></i><i><rt>c</rt></i><i><rt>d</rt></i><i><rt>e</rt></i><i><rt>f</rt></i>"
+       "<i><rt>g</rt></i><i><rt>h</rt></i><i><rt>i</rt></i></ruby>",
+          "i{display:ruby-text-container}", "more than eight ruby annotation levels", "3.9"},
+      {"<span style='display:block ruby'>X<rt>p</rt></span>", "", "display: block ruby", "3.9"},
+  };
+  for (const auto & k : cases) {
+    Page p(std::string("<div>Y") + k.body + "Y</div>", std::string(kBase) + k.style);
+    Context cx(p, false);
+    Laid l = lay(cx);
+    EXPECT_TRUE(refused(cx, k.feature, k.step)) << k.body << ": " << all(cx);
+  }
+}
+
+// Every ruby property's value layout builds is taken without a refusal: `ruby-overhang` either way (neither
+// overhangs), `ruby-merge: merge` and `auto` over one annotation, and the ruby-align values layout-inline lays out.
+TEST(Ruby, BuiltValuesAreNotRefused) {
+  const char * styles[] = {
+      "ruby{ruby-overhang:none}",
+      "ruby{ruby-overhang:auto}",
+      "ruby{ruby-merge:merge}",
+      "ruby{ruby-merge:auto}",
+      "ruby{ruby-align:center}",
+      "ruby{ruby-align:space-between}",
+      "ruby{ruby-align:space-around}",
+      "ruby{ruby-position:under}",
+      "ruby{ruby-position:alternate under}",
+      "ruby{ruby-position:over}",
+  };
+  for (const char * s : styles) {
+    Page p("<div>Y<ruby>XX<rt>pppppp</rt></ruby>Y</div>", std::string(kBase) + s);
+    Context cx(p, false);
+    Laid l = lay(cx);
+    EXPECT_TRUE(cx.refused.features.empty()) << s << ": " << all(cx);
+  }
+}
+
+int main(int argc, char ** argv) {
+  ::testing::InitGoogleTest(&argc, argv);
+  return RUN_ALL_TESTS();
+}

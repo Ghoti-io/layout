@@ -678,6 +678,8 @@ typedef struct Place {
   const GMARK_CSS_Computed_Style * shifted;   /* the nearest inline box it would be in whose vertical-align moves it */
   /* Under the line height quirks, the nearest such box with no inline-axis margin, border or padding (quirk_shift_check()) */
   const GMARK_CSS_Computed_Style * spared;
+  bool ruby; /* it would be in a ruby box (CSS Ruby 1, 2.1), at any depth inside its block container */
+  bool annotation; /* ... in a ruby annotation or annotation container, whose text is set in a track of its own */
 } Place;
 
 static GLAY_Result ensure_ifc(GLAY_Context * c, size_t block, bool * settable, GLAY_Error * error);
@@ -723,8 +725,10 @@ static GLAY_Result inline_element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pse
   if ((r = glay__inline_check_style(&c->inl, style, inline_refuse, &ir, &settable, error)) != GLAY_OK || !settable) {
     return r;
   }
-  if ((r = glay__inline_check_nested(&c->inl, place->container, place->shifted, style, true, inline_refuse, &ir,
-           error)) != GLAY_OK ||
+  if ((r = glay__inline_check_nested(&c->inl, place->container, place->shifted, style, true,
+           place->annotation || glay__ruby_role_of(&c->props, style) == GLAY_RUBY_TEXT ||
+               glay__ruby_role_of(&c->props, style) == GLAY_RUBY_TEXT_CONTAINER,
+           inline_refuse, &ir, error)) != GLAY_OK ||
       (r = quirk_shift_check(c, n, pseudo, place->spared, style, error)) != GLAY_OK ||
       (r = hyphens_check(c, n, place->block != SIZE_MAX ? frame_node(c, place->block) : NULL, style, &ir, error)) != GLAY_OK ||
       (r = ledger(c, n, pseudo, style, LEDGER_LAYOUT | LEDGER_INLINE, error)) != GLAY_OK) {
@@ -1026,6 +1030,13 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
   }
   if (display.kind == GLAY_DISPLAY_REFUSED) {
     r = refuse(c, n, pseudo, display.feature, display.step, error);
+    goto done;
+  }
+  if (place && place->ruby && display.kind != GLAY_DISPLAY_INLINE && display.kind != GLAY_DISPLAY_INLINE_BLOCK &&
+      display.kind != GLAY_DISPLAY_CONTENTS) {
+    /* CSS Ruby 1, 2.2 step 1: an in-flow block-level box inside a ruby box is inlinified, its display computing to an
+       inline-level one; markup does not compute it, so it is refused, and makes no box. */
+    r = refuse(c, n, pseudo, "display: a block-level box inside a ruby box (which CSS Ruby 1 inlinifies)", "3.9", error);
     goto done;
   }
   if ((r = metrics_check(c, n, pseudo, style, error)) != GLAY_OK) {
@@ -1370,6 +1381,13 @@ static Place place_of(const GLAY_Context * c, size_t fi) {
   p.block = c->frames[fi].block;
   p.shifted = NULL;
   p.spared = NULL;
+  p.ruby = false;
+  p.annotation = false;
+  for (size_t j = fi + 1; j-- > p.block + 1;) {
+    GLAY_RubyRole role = c->frames[j].kind == FRAME_INLINE ? glay__ruby_role_of(&c->props, c->frames[j].style) : GLAY_RUBY_NONE;
+    p.ruby = p.ruby || role != GLAY_RUBY_NONE;
+    p.annotation = p.annotation || role == GLAY_RUBY_TEXT || role == GLAY_RUBY_TEXT_CONTAINER;
+  }
   for (size_t j = fi + 1; j-- > p.block + 1;) {
     if (c->frames[j].kind == FRAME_INLINE && glay__inline_shifted(&c->inl, c->frames[j].style)) {
       GMARK_CSS_Flow flow = gmark_css_computed_flow(c->frames[j].style);
@@ -1422,8 +1440,8 @@ static GLAY_Result loose_text_check(GLAY_Context * c, size_t fi, GLAY_Node node,
   if ((r = glay__inline_check_style(&c->inl, style, inline_refuse, &ir, ok, error)) != GLAY_OK || !*ok) {
     return r;
   }
-  if ((r = glay__inline_check_nested(&c->inl, p.container, NULL, style, false, inline_refuse,
-           &ir, error)) != GLAY_OK ||
+  if ((r = glay__inline_check_nested(&c->inl, p.container, NULL, style, false, p.annotation, inline_refuse, &ir, error)) !=
+          GLAY_OK ||
       (r = quirk_shift_check(c, node, pseudo, p.spared, style, error)) != GLAY_OK) {
     return r;
   }
@@ -2242,6 +2260,8 @@ static GLAY_Result prescan(GLAY_Context * c, GLAY_Node el, const GMARK_CSS_Compu
   place.block = SIZE_MAX;
   place.shifted = NULL;
   place.spared = NULL;
+  place.ruby = false;
+  place.annotation = false;
   *mixed = false;
   c->quiet = true;
   r = pseudos_block(c, el, flow, &place, mixed, error);
@@ -3032,6 +3052,42 @@ static const GLAY_Box * element_box(const GLAY_Box * b) {
   return b;
 }
 
+/* A ruby (CSS Ruby 1), once its content is known: a ruby container box, or the first box of a run of misparented internal
+   ruby boxes that an anonymous one wraps. What its plan (ruby.c) or its properties hold that layout does not lay out
+   as ruby is refused by name, at the box it is found at, or at the ruby; the inline layout asks the same question and
+   lays a refused ruby out as the inline boxes it is made of. */
+static GLAY_Result ruby_check(GLAY_Context * c, const GLAY_Box * b, GLAY_Error * error) {
+  GLAY_RubyPlan plan;
+  InlineRefusal ir;
+  const GLAY_Box * at;
+  bool ok = false;
+  GLAY_Result r;
+  GLAY_RubyRole role;
+  if (glay_box_mode(b) != &c->inl.inline_mode) {
+    return GLAY_OK;
+  }
+  role = glay__ruby_role(&c->inl, b);
+  if (role != GLAY_RUBY_CONTAINER && !glay__ruby_run_start(&c->inl, b)) {
+    return GLAY_OK;
+  }
+  if ((r = glay__ruby_plan(&c->inl, role == GLAY_RUBY_CONTAINER ? b : NULL, b, &plan, error)) != GLAY_OK) {
+    glay__ruby_plan_free(&c->inl, &plan);
+    return r;
+  }
+  at = element_box(plan.feature ? plan.at : b);
+  ir.c = c;
+  ir.node = at ? glay_box_node(at) : NULL;
+  ir.pseudo = at ? glay_box_pseudo(at) : GLAY_PSEUDO_NONE;
+  if (plan.feature) {
+    r = refuse(c, ir.node, ir.pseudo, plan.feature, plan.step, error);
+  }
+  else {
+    r = glay__inline_ruby_check(&c->inl, &plan, inline_refuse, &ir, &ok, error);
+  }
+  glay__ruby_plan_free(&c->inl, &plan);
+  return r;
+}
+
 /* What layout-inline cannot make under the line height quirks (design.md §12, "The line height quirks"), found once an
    inline formatting context's content is known; `owner` is its block container. layout-inline counts every run on a line
    towards the line's height and has no object that takes no part in it, where the quirks count a box only through text
@@ -3647,7 +3703,7 @@ static GLAY_Result build(GLAY_Context * c, GLAY_Error * error) {
   for (const GLAY_Box * b = root_box; b; b = next_in(b, icb)) {
     if ((r = edge_check(c, b, error)) != GLAY_OK || (r = quirk_check(c, b, error)) != GLAY_OK ||
         (r = first_line_check(c, b, error)) != GLAY_OK || (r = break_check(c, b, error)) != GLAY_OK ||
-        (r = bidi_check(c, b, error)) != GLAY_OK) {
+        (r = bidi_check(c, b, error)) != GLAY_OK || (r = ruby_check(c, b, error)) != GLAY_OK) {
       return r;
     }
   }
@@ -3760,6 +3816,8 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
   place.block = SIZE_MAX;
   place.shifted = NULL;
   place.spared = NULL;
+  place.ruby = false;
+  place.annotation = false;
   if ((r = element(c, n, GLAY_PSEUDO_NONE, parent_style ? &pflow : NULL, parent_style == NULL,
            parent_style == NULL ? (c->root_is_html ? GLAY_FILL_HTML : GLAY_FILL_NONE)
                                 : (n == c->body ? GLAY_FILL_BODY : GLAY_FILL_NONE),
@@ -3814,7 +3872,7 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
     for (int i = 0; i < 2 && !had; i++) {
       Made pm;
       GMARK_CSS_Flow own = parent_style ? gmark_css_computed_flow(made.style) : c->icb_flow;
-      Place own_place = {made.style, NULL, SIZE_MAX, NULL, NULL};
+      Place own_place = {made.style, NULL, SIZE_MAX, NULL, NULL, false, false};
       if ((r = element(c, n, i ? GLAY_PSEUDO_AFTER : GLAY_PSEUDO_BEFORE, &own, false, GLAY_FILL_NONE, &own_place, &pm,
                error)) != GLAY_OK) {
         gmark_css_computed_free(made.style);

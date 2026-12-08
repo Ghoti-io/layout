@@ -384,7 +384,7 @@ by hand, in the same way.
 | Flex, grid and subgrid | 6 | |
 | Floats, clearance, exclusions, `shape-outside` | 7 | with layout-inline's exclusions in vertical writing modes and with text on both sides |
 | Tables, multi-column, pagination, regions and fragmentation | 7 | |
-| Ruby | 1b | layout-inline's |
+| Ruby: `display: ruby` and the internal ruby boxes, the anonymous ruby boxes and pairing, `ruby-position`, `ruby-align`, `ruby-merge`, `ruby-overhang` | 3 | built (3.3h); what layout-inline's annotations cannot lay out is refused for it (1b, §12) |
 | Vertical rhythm, line grids, text inside a shape, round displays | 7 | no pinned browser lays these out: built from the spec text with written cases |
 | The HTML Standard's rendering rules that have no computed value, which markup's opt-in presentational hints report rather than map: aligning descendants for an `align` attribute and an image's `align=middle` on the parent baseline (3, through `gmark_css_html_alignment()`); which box an image makes from its loading state, the widgets' rendering and intrinsic sizes (`field-sizing`, a `textarea`'s `cols` and `rows`), a `marquee`'s natural height (3); `clear` on an inline `br` (7); `col`, `colgroup`, `colspan` and `rowspan` (7); frameset grids (7) | 3, 7 | markup's legacy value parsers read the attributes |
 | The Quirks Mode Standard: quirks mode's block quirks (3.2), the line height calculation and blocks-ignore-line-height quirks (3.3e), the table quirks (7) | 3, 7 | the document mode is a layout context option; the block quirks and the line height quirks are applied (§12), and the table quirks act on content refused until their step builds it |
@@ -756,6 +756,35 @@ rectangle when it has a sized one, as `getBoundingClientRect()` does, which no
 earlier case had met. The score is 332 of 339 cases determined-correct, with
 none wrong, none undetermined and seven refused.
 
+Ruby (3.3h) added nine cases, from CSS Ruby 1: an annotation over a base with
+and without half-leading, `rp`, an annotation over several characters under
+three `ruby-align` values and one wider than its base, several bases in one
+ruby and a ruby wider than its line, the anonymous ruby boxes and pairing,
+levels and annotation containers over and under, a line broken between rubies,
+`vertical-rl` and `vertical-lr` with over, under and inter-character, and
+`ruby-align: start`, which is refused. 25 values are ruled. Firefox's are taken
+where each base and annotation box spans its column (CSS Ruby 1, 3.1.1) and
+annotation containers stand on their sides (3.1.2, 4.1), where Chromium sizes
+the boxes to their own content and sets annotation containers in the line; and
+where an annotation outside any ruby pairs with the base before it (2.2).
+Chromium's is taken for a base ending in a collapsible space, which is removed
+at the end of the line (CSS Text 4), where Firefox keeps it in the column. Two
+things CSS leaves to the UA are kept out of the cases: an annotation wider than
+its base beside other text (overhang, which Chromium does part of the way and
+Firefox not at all), and a break inside a base. Horizontal inter-character is
+left out too: both browsers lay it out as over, which CSS Ruby 1, 4.1 makes it
+only in vertical text.
+
+One case was added for marker images, `marker-image-ratio`: an inside marker
+image with a ratio of 2 and no natural size. CSS Lists 3 sizes a marker image by
+the default sizing algorithm with a default object size of 1em square. That
+algorithm contains the ratio in the square, so the image is 20px by 10px at
+20px, which is how layout sizes it. Both browsers make it 0.4em wide and leave
+less room after it than the space CSS puts there. The three text positions are
+ruled as lengths and the line heights for Chromium, as in
+`marker-image-outside`. The score is 341 of 349 cases determined-correct, with
+none wrong, none undetermined and eight refused.
+
 ## 12. The layout context, block layout and inline layout
 
 **The entry point** is the layout context (`context.h`). It is made over a
@@ -774,7 +803,7 @@ it lands. A refusal names the step that builds it:
 | --- | --- |
 | 3.1 | this section: the entry point, block boxes, block layout, the result cache |
 | 3.2 | the rest of box generation: `display: contents`, `list-item` and `::marker`, `::before` and `::after` with content, counters and quotation marks; the principal writing mode, orthogonal flows and writing modes in block layout; quirks mode's block quirks (built, below) |
-| 3.3 | inline layout through layout-inline, and everything that holds text, in seven parts: |
+| 3.3 | inline layout through layout-inline, and everything that holds text, in eight parts: |
 | 3.3a | inline formatting contexts: text and inline boxes, anonymous block boxes, inline box edges, line heights and the strut, the lines' baselines (built, below) |
 | 3.3b | atomic inlines (`inline-block`, `inline flow-root`, an inline of another writing mode) and the baseline model: `vertical-align: top` and `bottom`, `baseline-source`, `dominant-baseline` (built, below); `vertical-align: center` and the baselines other than the alphabetic one are layout-inline's to give (1b) |
 | 3.3c | markers placed inside and outside, `marker-side`, `font-variant-numeric`, inline list items, `run-in` (built, below); `list-item` on `::before` and `::after` waits on markup for the nested marker's style, `quotes: auto` on locale data (both 3.9), and `leader()` on layout-inline (1b) |
@@ -782,6 +811,7 @@ it lands. A refusal names the step that builds it:
 | 3.3e | the line height quirks of quirks and limited-quirks mode, the scripts that break by dictionary, the x-height and cap height measured from glyphs (built, below); what layout-inline does not give is refused for it (1b) |
 | 3.3f | the text properties: font features and variations, case transforms, line breaking, hyphenation by the caller's patterns, `tab-size`, justification and spacing, `inline-sizing`, `text-fit`, the content language (built, below); what layout-inline does not give is refused for it (1b) |
 | 3.3g | vertical text and bidi: inline formatting contexts in vertical writing modes, `text-orientation`, `sideways-rl` and `sideways-lr`, `text-combine-upright`, the central baseline, `unicode-bidi` on inline boxes and block containers, intrinsic sizes in vertical modes (built, below); what layout-inline does not give is refused for it (1b) |
+| 3.3h | ruby: the ruby container and internal ruby boxes, the anonymous ruby boxes and pairing, annotations laid out through layout-inline's, `ruby-position`, `ruby-align`, `ruby-merge`, `ruby-overhang` (built, below); what layout-inline's annotations cannot lay out is refused for it (1b), and the rest by name with its step |
 | 3.4 | replaced elements and aspect ratios: CSS 2's sizing of replaced elements, `aspect-ratio`, contain-fit sizing, `image-orientation`, `image-resolution`, `frame-sizing` and `appearance`, images in generated content and markers, the HTML Standard's rendering rules (built, below); `image-resolution: snap`, `object-view-box` and an image symbol of a counter style wait on what layout does not hold (3.9) |
 | 3.5 | intrinsic sizing: the measure operation and the intrinsic size keywords (built, below) |
 | 3.6 | overflow and containment |
@@ -807,9 +837,11 @@ and `inline flow-root` (which markup computes to `inline-block`) an atomic
 inline (below, "Atomic inlines"). `inline list-item` (`inline flow
 list-item`) makes an inline box that is a list item, and `inline flow-root
 list-item` an atomic inline that is one. `run-in` makes a run-in box (below,
-"Run-in boxes"). Every other
-value is refused with the step that builds it: `ruby`
-(3.3); flex and grid (6); tables (7); `math` (8). A replaced element, and an
+"Run-in boxes"). `ruby` (and `inline ruby`) makes a ruby container, and
+`ruby-base`, `ruby-text`, `ruby-base-container` and `ruby-text-container` the
+internal ruby boxes, each an inline box (below, "Ruby"); `block ruby` is
+refused (3.9). Every other
+value is refused with the step that builds it: flex and grid (6); tables (7); `math` (8). A replaced element, and an
 element whose `content` is a single image, which makes it one (CSS Generated
 Content 3; on an element any other `content` has no effect), make a replaced
 box (below, "Replaced elements"). Also refused: `calc-size()` in a sizing
@@ -1396,6 +1428,97 @@ on its side, and leaves the neighbor's half-leading to block layout, which
 cannot give it back. The two agree where h is 0 (the line grows by R) and where
 R is at most h (it does not grow); a mark taller than a nonzero half-leading,
 or over text whose line height is below its content area, is refused (1b).
+
+**Ruby** (step 3.3h; CSS Ruby 1). A ruby container is an inline box, and so is
+each internal ruby box. markup's sheet has the HTML Standard's rendering rules:
+`ruby` is `display: ruby`, `rt` is `ruby-text` and `rp` is `none`; `rb` and
+`rtc` have no rule there and are inline boxes, as in Chromium. A block-level
+box inside a ruby box is refused (3.9): CSS Ruby 1, 2.2 inlinifies it, a
+computed value markup does not give.
+
+The anonymous boxes and the pairing (2.2, 2.3) are worked out when the inline
+layout gathers its paragraph (`ruby.c`), as a plan over the boxes, and are not
+added to the box tree, so an anonymous ruby box has no fragment. A run of
+internal ruby boxes outside a ruby is wrapped in an anonymous ruby. In a ruby,
+content that is not an internal ruby box is wrapped in an anonymous base, or in
+an anonymous annotation inside an annotation container. A run of bases makes a
+base container and a run of annotations an annotation container. White space
+is discarded at the edges of the containers and between a base container and
+its annotation containers. White space between bases and between segments is
+kept as text, and white space between annotations is refused (3.9). Each level
+pairs its annotations with the segment's bases in order. An annotation past the
+bases pairs with an anonymous empty base, which is an object of no advance
+with its ruby container's content area. A level holding one anonymous
+annotation spans the segment's bases.
+
+The bases are the paragraph's text, in the ruby container's inline box and the
+bases' own where they are elements. Each annotation is one of layout-inline's
+annotations over its bases' bytes, and each annotation container a level, kept
+in order. An annotation is set in its own style except for the line height,
+which does not apply to it (3.3), so its track is its content area.
+layout-inline sizes each column to its widest content. It reserves the room an
+annotation takes past its base after the base's characters, and aligns the
+annotation's text over its column by `ruby-align`. Every base and annotation spans its column
+(3.1.1): an annotation box is the extent of its bases' runs and of its text, and
+an annotation container box holds its annotations' boxes. A base is not broken
+across lines (3.4.2 allows breaking inside a base and does not require it).
+
+Annotations take room in the line as emphasis marks do (above). An annotation
+taller than a nonzero half-leading of its ruby container is refused (1b).
+
+- `ruby-position`: `over`, `under` and `alternate` (the first level over, the
+  next under, and so on) are laid out. `inter-character` is `over` in vertical
+  text (4.1). In horizontal text it is refused (1b): layout-inline lays out
+  inter-character annotations only in vertical text.
+- `ruby-overhang`: neither value overhangs. `auto` leaves whether, how much and
+  when to the UA (5.1), and `spaces` allows overlapping adjacent spaces without
+  requiring it, so no overhang meets both. layout-inline's own overhang is not
+  taken, for two reasons. It hangs an annotation over a whole plain neighbor,
+  whose glyphs it can then collide with, which `auto` does not allow. And it
+  moves an annotation back inside its line box, off its base, when the ruby
+  overflows the line. Firefox does not overhang, and Chromium overhangs part of
+  the way.
+- `ruby-merge`: `separate` is laid out, and so are `merge` and `auto` over a
+  level of one annotation, where they are the same. Over more annotations they
+  are refused (1b): layout-inline gives merged annotations one track and no box
+  for each.
+- `ruby-align`: `space-around`, `center` and `space-between` are laid out.
+  `start` is refused (1b). For a base of more than one character,
+  layout-inline reserves only a share of the room a wider annotation takes past
+  it, and the annotation overlaps what follows. A base whose `ruby-align`
+  differs from its annotation's is refused (1b), because layout-inline aligns
+  both by one value.
+
+The rest of what layout-inline cannot lay out is refused for it (1b):
+
+- an inline box with inline-axis margin, border or padding in a ruby
+  (layout-inline places an annotation from its base's glyphs, not its boxes);
+- base content in a font, size or line height other than its ruby
+  container's;
+- an inline box or atomic inline in an annotation, and an empty annotation;
+- a ruby inside a base;
+- a spanning annotation over bases that another level annotates one by one.
+
+The following are refused for 3.9:
+
+- ruby in bidirectional text (3.5 forces bidi isolation on ruby boxes, which
+  markup does not compute);
+- a ruby box whose writing mode is not its parent's;
+- a forced line break in a base or an annotation, and a segment break in an
+  annotation's text;
+- `white-space-collapse` other than `collapse` in an annotation that holds white
+  space;
+- a ruby inside an annotation;
+- an empty annotation container, and more than eight levels;
+- the hidden annotations of 2.4 (`visibility: collapse`, and an annotation of its
+  base's own text);
+- `text-emphasis-style` and `vertical-align` other than baseline in a ruby;
+- `::first-letter` in a ruby;
+- a ruby in a block container whose `::first-line` sets a property inline layout
+  reads.
+
+A ruby refused in a non-strict layout is laid out as the inline boxes it is
+made of.
 
 **The content language** is the styled tree's optional `lang` callback
 (`styled.h`): the language of an element, from the nearest `xml:lang` or HTML

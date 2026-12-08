@@ -52,6 +52,7 @@ typedef struct GLAY_InlineProps {
   GMARK_CSS_Property_Id dominant_baseline, baseline_source, font_variant_numeric;
   GMARK_CSS_Property_Id text_box_trim, text_box_edge, initial_letter, initial_letter_align, initial_letter_wrap;
   GMARK_CSS_Property_Id text_decoration_line, float_;
+  GMARK_CSS_Property_Id ruby_position, ruby_align, ruby_merge, ruby_overhang, visibility;
 } GLAY_InlineProps;
 
 /** How many properties a ::first-line can set over its originating element that inline layout reads (the font, the
@@ -236,11 +237,12 @@ GLAY_Result glay__inline_check_container(GLAY_InlineEnv * env, const GMARK_CSS_C
  * an inline box's (not text's, whose style is an element's that generates no box here); `shifted` the nearest inline box
  * it is inside whose vertical-align moves its content (NULL for none, and for text). The paragraph-wide properties must
  * be the container's, in a column every box must be at the container's metrics, and a box in a shifted box must be one
- * whose place on a line can be told from its content's (inline.c, tree_baseline()).
+ * whose place on a line can be told from its content's (inline.c, tree_baseline()). `annotation`: it is a ruby
+ * annotation's, or inside one, whose text is set in a track of its own and not on the column's axis.
  */
 GLAY_Result glay__inline_check_nested(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container,
-    const GMARK_CSS_Computed_Style * shifted, const GMARK_CSS_Computed_Style * child, bool box, GLAY_InlineRefuseFn refuse,
-    void * user, GLAY_Error * error);
+    const GMARK_CSS_Computed_Style * shifted, const GMARK_CSS_Computed_Style * child, bool box, bool annotation,
+    GLAY_InlineRefuseFn refuse, void * user, GLAY_Error * error);
 
 /**
  * Whether text set in `inner` makes a line box contribution (CSS 2 §10.8.1) other than text set in `outer` would: a face
@@ -280,6 +282,78 @@ bool glay__inline_has_edges(const GLAY_InlineEnv * env, const GMARK_CSS_Computed
 
 /** Whether `text` is all white space that collapses under `style` (CSS Text 3, 4.1.1). */
 bool glay__inline_collapsible(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, const char * text, size_t length);
+
+/* ---- ruby (ruby.c): CSS Ruby 1's box fixup and pairing, over the box tree ---- */
+
+/** The ruby part a box is (glay__ruby_role_of() of its style): ::GLAY_RUBY_NONE for a text run's box, a forced break's,
+    and every box whose `display` is not a ruby one. */
+GLAY_RubyRole glay__ruby_role(const GLAY_InlineEnv * env, const GLAY_Box * box);
+
+/** What a ruby base is (CSS Ruby 1, 2.2 and 2.3). */
+typedef enum GLAY_RubyBaseKind {
+  GLAY_RUBY_BASE_BOX = 0, ///< A ruby base box (`display: ruby-base`): `first`.
+  GLAY_RUBY_BASE_ANON,    ///< An anonymous ruby base: the run of sibling boxes `first` to `last` it wraps (2.2 step 3).
+  GLAY_RUBY_BASE_SPACE,   ///< Inter-base or inter-segment white space (2.2 step 5): the run `first` to `last`; no
+                          ///< annotation pairs with it alone.
+  GLAY_RUBY_BASE_EMPTY    ///< An anonymous empty base, paired with an annotation that had no base (2.3.2).
+} GLAY_RubyBaseKind;
+
+typedef struct GLAY_RubyBase {
+  GLAY_RubyBaseKind kind;
+  const GLAY_Box * first, * last;
+  const GLAY_Box * container; ///< The ruby base container box it is in; NULL: an anonymous one.
+} GLAY_RubyBase;
+
+/** One ruby annotation, paired. */
+typedef struct GLAY_RubyAnnotation {
+  const GLAY_Box * box;           ///< The ruby annotation box; NULL: an anonymous annotation, the run `first` to `last`.
+  const GLAY_Box * first, * last; ///< Its content: the box's children, or the anonymous one's run (text runs alone).
+  const GLAY_Box * container;     ///< Its annotation container box; NULL: an anonymous one.
+  size_t segment;                 ///< Its ruby segment, from 0.
+  size_t level;                   ///< Its annotation level in its segment, from 0.
+  size_t base_first, base_last;   ///< The bases it spans, indices of GLAY_RubyPlan::bases, inclusive.
+} GLAY_RubyAnnotation;
+
+/**
+ * A ruby structure, fixed up and paired: its base level in order (bases, and the white space kept between them) and its
+ * annotations. `feature` and `step` name what layout does not build in it, found at `at`; NULL when there is none.
+ */
+typedef struct GLAY_RubyPlan {
+  const GLAY_Box * ruby;          ///< The ruby container box; NULL: an anonymous one around the run `first` to `last`.
+  const GLAY_Box * first, * last;
+  GLAY_RubyBase * bases;
+  size_t base_count, base_cap;
+  GLAY_RubyAnnotation * annotations;
+  size_t annotation_count, annotation_cap;
+  size_t segment_count;
+  const char * feature;
+  const char * step;
+  const GLAY_Box * at;
+} GLAY_RubyPlan;
+
+/** Whether `box` begins a run of misparented internal ruby boxes that an anonymous ruby container wraps (CSS Ruby 1,
+    2.2 step 2): it is an internal ruby box whose parent is no ruby box, and no such box is before it in the run. */
+bool glay__ruby_run_start(const GLAY_InlineEnv * env, const GLAY_Box * box);
+
+/** The plan of ruby container box `ruby`, or (`ruby` NULL) of the anonymous ruby container around the run that `first`
+    begins (glay__ruby_run_start()). glay__ruby_plan_free() releases it, whatever the result. */
+GLAY_Result glay__ruby_plan(const GLAY_InlineEnv * env, const GLAY_Box * ruby, const GLAY_Box * first, GLAY_RubyPlan * out,
+    GLAY_Error * error);
+void glay__ruby_plan_free(const GLAY_InlineEnv * env, GLAY_RubyPlan * plan);
+
+/** The text of a run of text boxes `first` to `last` (siblings), concatenated, in `*out` (allocated, NUL-terminated, the
+    caller frees it with the environment's allocator); NULL with 0 when it is empty. */
+GLAY_Result glay__ruby_text(const GLAY_InlineEnv * env, const GLAY_Box * first, const GLAY_Box * last, char ** out,
+    size_t * length, GLAY_Error * error);
+
+/**
+ * What layout cannot lay out of a planned ruby, beyond the plan's own refusal (inline.c): the properties layout-inline's
+ * annotations take, the line height, the text the annotations hold. Refused through `refuse`; `*taken` false when
+ * there is one, and the ruby is then laid out as the inline boxes it is made of. Box generation and the layout ask the
+ * same question.
+ */
+GLAY_Result glay__inline_ruby_check(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan, GLAY_InlineRefuseFn refuse, void * user,
+    bool * taken, GLAY_Error * error);
 
 /** What an inline formatting context's layout gives its block container. */
 typedef struct GLAY_InlineOut {

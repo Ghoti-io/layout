@@ -11,7 +11,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 165 |
 | none | 153 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 141 |
+| implemented | 145 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 249 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -650,10 +650,10 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `row-rule-style` | css-gaps | paint | - | 6,7 |  |  | gap decorations; the gaps themselves are classified below |
 | `row-rule-visibility-items` | css-gaps | paint | - | 6,7 |  |  | gap decorations; the gaps themselves are classified below |
 | `row-rule-width` | css-gaps | paint | - | 6,7 |  | yes | gap decorations; the gaps themselves are classified below |
-| `ruby-align` | css-ruby | inline | 1b | - | refused |  |  |
-| `ruby-merge` | css-ruby | inline | 1b | - | refused |  |  |
-| `ruby-overhang` | css-ruby | inline | 1b | - | refused |  |  |
-| `ruby-position` | css-ruby | inline | 1b | - | refused |  |  |
+| `ruby-align` | css-ruby | inline | 3 | - | implemented (not-a-length, not-a-length) |  | ruby (3.3h): layout reads each and gives it to layout-inline's annotations; a value or use layout-inline does not build is refused by name for 1b |
+| `ruby-merge` | css-ruby | inline | 3 | - | implemented (not-a-length, not-a-length) |  | ruby (3.3h): layout reads each and gives it to layout-inline's annotations; a value or use layout-inline does not build is refused by name for 1b |
+| `ruby-overhang` | css-ruby | inline | 3 | - | implemented (not-a-length, not-a-length) |  | ruby (3.3h): layout reads each and gives it to layout-inline's annotations; a value or use layout-inline does not build is refused by name for 1b |
+| `ruby-position` | css-ruby | inline | 3 | - | implemented (not-a-length, not-a-length) |  | ruby (3.3h): layout reads each and gives it to layout-inline's annotations; a value or use layout-inline does not build is refused by name for 1b |
 | `rule` | css-gaps | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `rule-break` | css-gaps | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `rule-color` | css-gaps | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |

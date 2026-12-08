@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ruby-line-break</title>
+<meta name="spec" content="css-ruby-1 3.4.1">
+<meta name="assert" content="A line breaks between rubies at the spaces between them, and each ruby keeps its annotation.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+rt { font-size: 10px; line-height: 1; }
+div { width: 100px; }</style>
+<div id="a">YYY <ruby id="r">XX<rt id="t1">pp</rt></ruby> <ruby id="r2">XX<rt id="t2">pp</rt></ruby> Y</div><div id="z">X</div>

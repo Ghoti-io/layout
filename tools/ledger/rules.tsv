@@ -99,7 +99,7 @@ module	css-pseudo	layout	3	5	::first-line, ::first-letter and ::marker boxes (st
 module	css-regions	layout	7	-	regions are fragmentation contexts of the same contract (design.md §5)
 module	css-rhythm	layout	7	-	vertical rhythm (block-step-*, line-height-step); no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05)
 module	css-round-display	layout	7	-	border-boundary on round displays; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05)
-module	css-ruby	inline	1b	-
+module	css-ruby	inline	3	-	ruby (3.3h): layout reads each and gives it to layout-inline's annotations; a value or use layout-inline does not build is refused by name for 1b
 module	css-scroll-anchoring	none	-	-	the caller adjusts its scroll offset from fragment positions; layout reads no scroll anchoring
 module	css-scrollbars	paint	-	5
 module	css-scroll-snap	none	-	-	snapping is the caller's scrolling, from fragment geometry

@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ruby-anonymous-fixup</title>
+<meta name="spec" content="css-ruby-1 2.2; css-ruby-1 2.3; css-text-4 #white-space-phase-2">
+<meta name="assert" content="Internal ruby boxes outside a ruby are wrapped in an anonymous one, a lone annotation pairs with an anonymous empty base, inline content in a ruby is wrapped in an anonymous base, and an annotation past the bases pairs with an empty base.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+rt { font-size: 10px; line-height: 1; }
+</style>
+<div id="a">Y<span id="s" style="display: ruby-text; font-size: 10px">pp</span>Y</div><div id="b">Y<span id="b1" style="display: ruby-base">XX</span><span id="t1" style="display: ruby-text; font-size: 10px">pppp</span>Y</div><div id="c"><ruby id="r2"><span id="b2">X</span><span id="b3">YY</span><rt id="t2">p</rt><rt id="t3">pppppp</rt></ruby></div><div id="d"><span id="r3" style="display: ruby">Y <span id="t4" style="display: ruby-text; font-size: 10px">pp</span></span></div><div id="z">X</div>

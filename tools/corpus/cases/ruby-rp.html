@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ruby-rp</title>
+<meta name="spec" content="css-ruby-1 2.1; html #rendering ruby">
+<meta name="assert" content="rp elements generate no box, so the parentheses take no room and the annotation pairs with the base.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+rt { font-size: 10px; line-height: 1; }
+</style>
+<div id="a"><ruby id="r">XX<rp>(</rp><rt id="t">pp</rt><rp>)</rp></ruby>Y</div><div id="z">X</div>

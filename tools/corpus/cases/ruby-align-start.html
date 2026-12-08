@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ruby-align-start</title>
+<meta name="spec" content="css-ruby-1 4.3">
+<meta name="assert" content="ruby-align start, which layout refuses, places the annotation at the start of a wider base.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+rt { font-size: 10px; line-height: 1; }
+</style>
+<div id="a">Y<ruby id="r" style="ruby-align: start">XXXX<rt id="t">pp</rt></ruby>Y</div><div id="z">X</div>

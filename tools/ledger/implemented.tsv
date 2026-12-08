@@ -112,6 +112,10 @@ padding-left	saturate	zero
 padding-right	saturate	zero
 padding-top	saturate	zero
 quotes	not-a-length	not-a-length
+ruby-align	not-a-length	not-a-length
+ruby-merge	not-a-length	not-a-length
+ruby-overhang	not-a-length	not-a-length
+ruby-position	not-a-length	not-a-length
 tab-size	saturate	up
 text-align-all	not-a-length	not-a-length
 text-align-last	not-a-length	not-a-length

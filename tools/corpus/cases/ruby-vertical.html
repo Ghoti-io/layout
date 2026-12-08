@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ruby-vertical</title>
+<meta name="spec" content="css-ruby-1 4.1; css-writing-modes-4 2.1">
+<meta name="assert" content="In vertical text over is the right side of the column and under the left, in vertical-rl and in vertical-lr.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+rt { font-size: 10px; line-height: 1; }
+div { writing-mode: vertical-rl; height: 100px; }</style>
+<div id="a">Y<ruby id="r">XX<rt id="t">pp</rt></ruby>Y</div><div id="b">Y<ruby id="r2" style="ruby-position: under">XX<rt id="t2">pp</rt></ruby>Y</div><div id="c" style="writing-mode: vertical-lr">Y<ruby id="r3">XX<rt id="t3">pp</rt></ruby>Y</div><div id="d">Y<ruby id="r4" style="ruby-position: inter-character">XX<rt id="t4">pp</rt></ruby>Y</div><div id="z">X</div>

@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>marker-image-ratio</title>
+<meta name="spec" content="css-lists-3 3.3; css-images-3 5.2">
+<meta name="assert" content="A marker image with a natural aspect ratio and no natural size is sized by the default sizing algorithm against a default object size of 1em square: contained in it, so a ratio of 2 at 20px is 20px by 10px, and the marker is that image and a space.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/40px Ahem; }
+.li { display: list-item; list-style-position: inside; list-style-image: url(/images/svg-ratio.svg); white-space: pre; } .li::marker { unicode-bidi: normal; } #b { font-size: 10px; } #c { list-style-image: url(/images/svg-40x20.svg); }
+</style>
+<div class=li id=a><span id=sa>X</span></div><div class=li id=b><span id=sb>X</span></div><div class=li id=c><span id=sc>X</span></div><div id=z>X</div>

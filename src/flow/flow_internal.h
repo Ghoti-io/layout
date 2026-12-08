@@ -123,8 +123,20 @@ typedef enum GLAY_DisplayKind {
   GLAY_DISPLAY_REFUSED   ///< A value a later step builds: `feature` and `step` name it.
 } GLAY_DisplayKind;
 
+/** The part of a ruby structure (CSS Ruby 1, 2.1) a box's `display` makes it: each makes an inline box (CSS Ruby 1, 2.1.1:
+    ruby boxes are inline-level), whose part the inline layout reads from its style (glay__ruby_role()). */
+typedef enum GLAY_RubyRole {
+  GLAY_RUBY_NONE = 0,           ///< Not a ruby box.
+  GLAY_RUBY_CONTAINER,          ///< `ruby` (`inline ruby`): a ruby container.
+  GLAY_RUBY_BASE,               ///< `ruby-base`.
+  GLAY_RUBY_TEXT,               ///< `ruby-text`: a ruby annotation.
+  GLAY_RUBY_BASE_CONTAINER,     ///< `ruby-base-container`.
+  GLAY_RUBY_TEXT_CONTAINER      ///< `ruby-text-container`: a ruby annotation container.
+} GLAY_RubyRole;
+
 typedef struct GLAY_DisplayRead {
   GLAY_DisplayKind kind;
+  GLAY_RubyRole ruby;   ///< For ::GLAY_DISPLAY_INLINE: the ruby part the box is, ::GLAY_RUBY_NONE for none.
   bool list_item;       ///< The box is a list item (CSS Lists 3, 2): block-level, or an inline box or atomic inline.
   bool run_in;          ///< For ::GLAY_DISPLAY_INLINE and ::GLAY_DISPLAY_INLINE_BLOCK: the outer display is `run-in` (CSS Display 3, 2.5).
   const char * feature; ///< For ::GLAY_DISPLAY_REFUSED: static.
@@ -133,6 +145,9 @@ typedef struct GLAY_DisplayRead {
 
 GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, GLAY_DisplayRead * out,
     GLAY_Error * error);
+
+/** The ruby part a computed `display` makes (glay__read_display()'s `ruby`), without the rest of the reading. */
+GLAY_RubyRole glay__ruby_role_of(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
 
 /** A list of one part as that part; any other value as itself. */
 const GMARK_CSS_Value * glay__value_single(const GMARK_CSS_Value * value);

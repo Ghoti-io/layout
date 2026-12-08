@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ruby-group</title>
+<meta name="spec" content="css-ruby-1 3.1.1; css-ruby-1 4.3">
+<meta name="assert" content="One annotation over several characters is distributed over its base: space-around (the initial value), center and space-between of an annotation narrower than the base, and a base narrower than its annotation widened to its column.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+rt { font-size: 10px; line-height: 1; }
+</style>
+<div id="a">Y<ruby id="r">XXXX<rt id="t">pp</rt></ruby>Y</div><div id="b">Y<ruby id="r2" style="ruby-align: center">XXXX<rt id="t2">pp</rt></ruby>Y</div><div id="c">Y<ruby id="r3" style="ruby-align: space-between">XXXX<rt id="t3">pp</rt></ruby>Y</div><div id="d"><ruby id="r4">XX<rt id="t4">pppppp</rt></ruby></div><div id="z">X</div>

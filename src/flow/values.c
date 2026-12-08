@@ -235,11 +235,6 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
     const char * feature;
     const char * step;
   } later[] = {
-      {"ruby", "display: ruby", "3.3"},
-      {"ruby-base", "display: ruby-base", "3.3"},
-      {"ruby-text", "display: ruby-text", "3.3"},
-      {"ruby-base-container", "display: ruby-base-container", "3.3"},
-      {"ruby-text-container", "display: ruby-text-container", "3.3"},
       {"flex", "display: flex", "6"},
       {"inline-flex", "display: inline-flex", "6"},
       {"grid", "display: grid", "6"},
@@ -269,6 +264,14 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
   out->step = NULL;
   out->list_item = false;
   out->run_in = false;
+  out->ruby = glay__ruby_role_of(props, style);
+  if (out->ruby != GLAY_RUBY_NONE) {
+    /* CSS Ruby 1, 2.1: a ruby container (`ruby`, `inline ruby`, which markup keeps as the one keyword) and the internal
+       ruby boxes are inline boxes in their parent's inline formatting context; the inline layout reads the part from
+       the style (inline.c) and pairs the parts (ruby.c). */
+    out->kind = GLAY_DISPLAY_INLINE;
+    return GLAY_OK;
+  }
   if (glay__is_keyword(v, "none")) {
     out->kind = GLAY_DISPLAY_NONE;
     return GLAY_OK;
@@ -370,9 +373,10 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
     }
     for (size_t i = 0; i < v->child_count; i++) {
       const GMARK_CSS_Value * c = &v->children[i];
-      if (glay__is_keyword(c, "inline") || glay__is_keyword(c, "ruby") || glay__is_keyword(c, "run-in")) {
-        /* What is left inline-level with a ruby inside (`inline ruby`, `block ruby`'s inline twin) is ruby, 3.3's. */
-        out->step = "3.3";
+      if (glay__is_keyword(c, "ruby")) {
+        /* `block ruby` (CSS Ruby 1, 2.1.2: a block container holding one ruby container), or a ruby with a list item. */
+        out->feature = "display: block ruby";
+        out->step = "3.9";
       }
     }
     for (size_t i = 0; i < v->child_count; i++) {
@@ -392,6 +396,30 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
     return fail(error, GLAY_ERR_INTERNAL, "markup computed a display layout does not know", "display");
   }
   return GLAY_OK;
+}
+
+GLAY_RubyRole glay__ruby_role_of(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style) {
+  static const struct {
+    const char * word;
+    GLAY_RubyRole role;
+  } roles[] = {
+      {"ruby", GLAY_RUBY_CONTAINER},
+      {"ruby-base", GLAY_RUBY_BASE},
+      {"ruby-text", GLAY_RUBY_TEXT},
+      {"ruby-base-container", GLAY_RUBY_BASE_CONTAINER},
+      {"ruby-text-container", GLAY_RUBY_TEXT_CONTAINER},
+  };
+  const GMARK_CSS_Value * v = style ? glay__value_single(gmark_css_computed_root(style, props->display)) : NULL;
+  if (v && v->kind == GMARK_CSS_VAL_LIST && v->child_count == 2 && glay__is_keyword(&v->children[0], "inline") &&
+      glay__is_keyword(&v->children[1], "ruby")) {
+    return GLAY_RUBY_CONTAINER; /* `inline ruby` in two keywords, which markup does not give, read as it would be */
+  }
+  for (size_t i = 0; v && i < sizeof roles / sizeof roles[0]; i++) {
+    if (glay__is_keyword(v, roles[i].word)) {
+      return roles[i].role;
+    }
+  }
+  return GLAY_RUBY_NONE;
 }
 
 bool glay__border_box(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style) {
