@@ -19,25 +19,32 @@
  */
 
 /*
- * Layout's answers to the corpus (design.md §11): `answers CASES_DIR [WIDTH HEIGHT]` lays out every
+ * Layout's answers to the corpus (design.md §11): `answers AHEM CASES_DIR [WIDTH HEIGHT]` lays out every
  * CASES_DIR/<name>.html, in name order, in a viewport of WIDTH by HEIGHT CSS px (1280 by 800, the recordings'
- * viewport, by default), and writes what corpus.py reads:
+ * viewport, by default), with text set in AHEM (the pinned Ahem.ttf, which tools/fonts/fetch.sh fetches and the
+ * Makefile checks by its SHA-256 before running this), and writes what corpus.py reads:
  *
  *   #{"unit": 64}
  *   {"case": NAME, "icb": [W, H], "boxes": [[ID, X, Y, WIDTH, HEIGHT], ...]}   or   {"case": NAME, "refused": WHY}
  *
  * The boxes are every element with an `id`, in document order, as the driver measures them: the border box in the
- * initial containing block, physical, in 1/64 px. An element that generates no box is [ID, 0, 0, 0, 0], which is
- * what a browser's getBoundingClientRect() gives it. A case is laid out by the reporting form of the context, so
+ * initial containing block, physical, in 1/64 px, and for an element with several fragments (an inline box broken
+ * across lines) the smallest rectangle holding all of them, as getBoundingClientRect() unions an element's client
+ * rects; an inline box split around a block holds that block too (counts_toward()). An element that generates no box is [ID, 0, 0, 0, 0], which is what a browser's getBoundingClientRect()
+ * gives it. A case is laid out by the reporting form of the context, so
  * every refusal in it is named, and a case with any refusal is answered with them all instead of with boxes: a
  * partial layout is never offered as an answer.
  *
  * Each case is parsed by Markup's HTML parser and styled with the HTML Standard's user-agent sheet (its quirks
  * sheet as well for a document in quirks mode), its presentational hints (which give `body` its 8px margins), and
  * the case's own <style> elements, as a browser styles a page. A <link> stylesheet is not
- * fetched: the corpus links only the pinned Ahem's @font-face sheet, which sets no layout property.
+ * fetched: the corpus links only the pinned Ahem's @font-face sheet, which sets no layout property. Its one font is
+ * given to the context as the family `Ahem`; a query naming no family that is Ahem has no face, so text set in any
+ * other family is refused (`font-family: no face matches`) rather than set in a font the browsers did not use.
  */
 
+#include <ghoti.io/font/blob.h>
+#include <ghoti.io/font/face.h>
 #include <ghoti.io/layout/layout.h>
 #include <ghoti.io/markup/css.h>
 #include <ghoti.io/markup/html.h>
@@ -49,6 +56,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 static void die(const char * what, const char * detail) {
   fprintf(stderr, "answers: %s%s%s\n", what, detail ? ": " : "", detail ? detail : "");
@@ -110,10 +118,33 @@ static void json_string(const char * s, size_t n) {
   putchar('"');
 }
 
+/* ---- the font: Ahem, by that family name only ---- */
+
+static const GFNT_Face * g_ahem;
+
+static GLAY_Result match_ahem(void * user, const GFNT_FontQuery * query, GLAY_FontMatch * out, GLAY_Error * error) {
+  static const GFNT_Face * faces[1];
+  (void)user;
+  (void)error;
+  faces[0] = g_ahem;
+  out->faces = faces;
+  out->variations = NULL;
+  out->count = 0;
+  for (size_t i = 0; i < query->family_count; i++) {
+    if (strcasecmp(query->families[i], "Ahem") == 0) {
+      out->count = 1;
+      break;
+    }
+  }
+  return GLAY_OK;
+}
+
 /* ---- the boxes a layout made: every box with a node, at its border box in the initial containing block ---- */
 
 typedef struct Placed {
   const void * node;
+  const void * parent; /* the node of the nearest fragment above it with a box that has one; NULL for none */
+  bool in_line;        /* a fragment of an inline box (its parent fragment is a line's, which has no box) */
   int32_t x, y, w, h;
 } Placed;
 
@@ -127,12 +158,13 @@ typedef struct Placements {
 static void place_all(const GLAY_Fragment * root, Placements * out) {
   typedef struct Frame {
     const GLAY_Fragment * f;
+    const void * node; /* the node of the nearest fragment at or above f whose box has one */
     int32_t x, y;
   } Frame;
   Frame * stack = NULL;
   size_t depth = 0, cap = 0;
   stack = (Frame *)xrealloc(stack, sizeof *stack * (cap = 64));
-  stack[depth++] = (Frame){root, 0, 0};
+  stack[depth++] = (Frame){root, NULL, 0, 0};
   while (depth) {
     Frame fr = stack[--depth];
     const GMARK_CSS_Flow * flow = glay_fragment_flow(fr.f);
@@ -164,15 +196,45 @@ static void place_all(const GLAY_Fragment * root, Placements * out) {
           out->cap = out->cap ? out->cap * 2 : 64;
           out->items = (Placed *)xrealloc(out->items, sizeof *out->items * out->cap);
         }
-        out->items[out->count++] = (Placed){glay_box_node(b), x, y, glay_unit_to_raw(pr.width), glay_unit_to_raw(pr.height)};
+        out->items[out->count++] = (Placed){glay_box_node(b), fr.node, glay_fragment_box(fr.f) == NULL, x, y,
+            glay_unit_to_raw(pr.width), glay_unit_to_raw(pr.height)};
       }
       if (depth == cap) {
         stack = (Frame *)xrealloc(stack, sizeof *stack * (cap *= 2));
       }
-      stack[depth++] = (Frame){k, x, y};
+      stack[depth++] = (Frame){k, b && glay_box_node(b) ? glay_box_node(b) : fr.node, x, y};
     }
   }
   free(stack);
+}
+
+/* Whether `n` is `e` or below it in the document. */
+static bool within(const GMARK_Tree_Node * n, const GMARK_Tree_Node * e) {
+  for (; n; n = gmark_tree_node_parent(n)) {
+    if (n == e) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/* Whether placement `p` counts toward element `e`'s rectangle: one of its own fragments, or, for an element with an
+   inline box, a box its descendants generated that the inline box was split around (CSS 2 §9.2.1.1): a fragment of a
+   descendant's box whose parent fragment is not `e`'s or a descendant's. Both pinned browsers' getBoundingClientRect()
+   covers such a block (Chromium lays it out inside the inline box, Firefox makes it a continuation of it); in layout's
+   box tree it is the block container's child, a sibling of the inline box's parts. */
+static bool counts_toward(const Placements * placed, const Placed * p, const GMARK_Tree_Node * e) {
+  bool split = false;
+  if (p->node == (const void *)e) {
+    return true;
+  }
+  if (!within((const GMARK_Tree_Node *)p->node, e) || within((const GMARK_Tree_Node *)p->parent, e)) {
+    return false;
+  }
+  for (size_t i = 0; i < placed->count && !split; i++) {
+    split = placed->items[i].node == (const void *)e && placed->items[i].in_line;
+  }
+  return split;
 }
 
 /* ---- refusals ---- */
@@ -213,7 +275,7 @@ static void refused(void * user, const GLAY_Refusal * r) {
 
 /* ---- one case ---- */
 
-static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit vh) {
+static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit vh, const GLAY_Fonts * fonts) {
   char path[4096];
   size_t len = 0, name_len = strlen(file) - strlen(".html");
   char * html;
@@ -285,6 +347,7 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
   co.strict = false;
   co.refused = &refused;
   co.refused_user = &rs;
+  co.fonts = fonts;
   co.mode = mode == GMARK_TREE_MODE_QUIRKS           ? GLAY_DOCUMENT_QUIRKS
       : mode == GMARK_TREE_MODE_LIMITED_QUIRKS ? GLAY_DOCUMENT_LIMITED_QUIRKS
                                                : GLAY_DOCUMENT_NO_QUIRKS;
@@ -318,16 +381,31 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
       GMARK_Tree_Attribute id;
       GMARK_Tree_Node * next;
       if (gmark_tree_node_kind(n) == GMARK_TREE_KIND_ELEMENT && gmark_tree_element_get_attribute(n, NULL, "id", &id)) {
-        const Placed * p = NULL;
+        /* The union of the element's fragments (in 1/64 px, which cannot overflow int64). */
+        int64_t x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+        bool any = false;
         for (size_t i = 0; i < placed.count; i++) {
-          if (placed.items[i].node == (const void *)n) {
-            p = &placed.items[i];
-            break;
+          const Placed * p = &placed.items[i];
+          if (!counts_toward(&placed, p, n)) {
+            continue;
           }
+          if (!any || p->x < x0) {
+            x0 = p->x;
+          }
+          if (!any || p->y < y0) {
+            y0 = p->y;
+          }
+          if (!any || (int64_t)p->x + p->w > x1) {
+            x1 = (int64_t)p->x + p->w;
+          }
+          if (!any || (int64_t)p->y + p->h > y1) {
+            y1 = (int64_t)p->y + p->h;
+          }
+          any = true;
         }
         printf("%s[", first ? "" : ", ");
         json_string(id.value, id.value_length);
-        printf(", %d, %d, %d, %d]", p ? p->x : 0, p ? p->y : 0, p ? p->w : 0, p ? p->h : 0);
+        printf(", %lld, %lld, %lld, %lld]", (long long)x0, (long long)y0, (long long)(x1 - x0), (long long)(y1 - y0));
         first = false;
       }
       /* The next node in preorder: the first child, else the next sibling of the nearest node that has one. */
@@ -374,12 +452,24 @@ int main(int argc, char ** argv) {
   char ** names = NULL;
   size_t count = 0;
   GLAY_Unit vw, vh;
-  if (argc != 2 && argc != 4) {
-    fprintf(stderr, "usage: answers CASES_DIR [WIDTH HEIGHT]\n");
+  GFNT_Blob * blob = NULL;
+  GFNT_Face * face = NULL;
+  GLAY_Fonts fonts;
+  if (argc != 3 && argc != 5) {
+    fprintf(stderr, "usage: answers AHEM CASES_DIR [WIDTH HEIGHT]\n");
     return 2;
   }
-  vw = css_px(argc == 4 ? argv[2] : "1280");
-  vh = css_px(argc == 4 ? argv[3] : "800");
+  vw = css_px(argc == 5 ? argv[3] : "1280");
+  vh = css_px(argc == 5 ? argv[4] : "800");
+  if (gfnt_blob_create_file(argv[1], NULL, NULL, &blob, NULL) != GFNT_OK ||
+      gfnt_face_load(blob, 0, NULL, NULL, &face, NULL) != GFNT_OK) {
+    die(argv[1], "cannot be loaded as a font (tools/fonts/fetch.sh fetches it)");
+  }
+  g_ahem = face;
+  memset(&fonts, 0, sizeof fonts);
+  fonts.size = sizeof fonts;
+  fonts.match = &match_ahem;
+  argv++; /* the cases directory is argv[1] from here */
   if (!(d = opendir(argv[1]))) {
     die(argv[1], strerror(errno));
   }
@@ -398,10 +488,12 @@ int main(int argc, char ** argv) {
   qsort(names, count, sizeof *names, by_name);
   printf("#{\"unit\": 64}\n");
   for (size_t i = 0; i < count; i++) {
-    answer(argv[1], names[i], vw, vh);
+    answer(argv[1], names[i], vw, vh, &fonts);
     free(names[i]);
   }
   free(names);
+  gfnt_face_free(face);
+  gfnt_blob_destroy(blob);
   if (fflush(stdout) != 0 || ferror(stdout)) {
     die("writing the answers", strerror(errno));
   }

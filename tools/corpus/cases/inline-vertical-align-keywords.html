@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>inline-vertical-align-keywords</title>
+<meta name="spec" content="css2 §10.8.1 vertical-align; css-inline-3 4.2">
+<meta name="assert" content="middle aligns the box's vertical midpoint with the parent's baseline plus half its x-height; text-top and text-bottom align the box's top or bottom with the parent's content area's; sub and super lower and raise it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+span { font-size: 10px; } #m { vertical-align: middle; } #tt { vertical-align: text-top; } #tb { vertical-align: text-bottom; } #sb { vertical-align: sub; } #sp { vertical-align: super; }
+</style>
+<div id="a">X<span id="m">X</span></div><div id="b">X<span id="tt">X</span></div><div id="c">X<span id="tb">X</span></div><div id="d">X<span id="sb">X</span></div><div id="e">X<span id="sp">X</span></div>

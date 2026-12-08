@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>inline-nested-boxes</title>
+<meta name="spec" content="css2 §9.4.2; css2 §10.8.1">
+<meta name="assert" content="Inline boxes nest: each takes its own edges on the line, and a box inside another sits on the same baseline.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#s { padding-left: 5px; border-right: 2px solid; } #t { padding: 0 3px; margin-left: 4px; }
+</style>
+<div id="a"><span id="s">X<span id="t">X</span>X</span><span id="u">X</span></div>

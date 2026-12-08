@@ -16,13 +16,17 @@ returns, and it never breaks a line or measures an advance itself. Painting is
 
 Dependencies point one way. This library may include and link cutil, markup,
 layout-inline, [math](https://github.com/Ghoti-io/math) and
-[font](https://github.com/Ghoti-io/font) (face metrics for the strut and for
-replaced elements' baselines), and nothing else: no `shape-*` library, no
+[font](https://github.com/Ghoti-io/font) (the faces the caller's font table
+gives, and their metrics for the strut, the content area and replaced elements'
+baselines), and nothing else: no `shape-*` library, no
 painter, no window or GPU library, and no `unicode`, because the text
 processing (white-space collapsing, case mapping, breaking) is layout-inline's.
 The build allows exactly the libraries it declares (`DEPS`, checked by
-`check-edges` against every `#include` and every linked library), so `math` and
-`font` join it in the commit whose code first uses them.
+`check-edges` against every `#include` and every linked library): cutil, markup,
+layout-inline and font today; `math` joins it in the commit whose code first
+uses it. Fonts are the caller's: a `GLAY_Fonts` table in the context's options
+matches a query built from the computed font properties to faces (§12), so this
+library never reads a file or a system font list.
 
 What is built: the length unit (§2), the constraint space and the dependency
 report (§3, §4), fragments, break tokens and results (§5), the box tree (§6),
@@ -31,8 +35,12 @@ ledgers of what is built and what is refused (§9), the styled-tree
 interface with its change contract (§10), the corpus (§11), and the layout
 context with block layout (§12): block boxes in one block formatting context
 and the independent ones nested in it, with their widths, heights and margin
-collapsing, and the result cache. Inline layout comes next, then
-positioning, then flex and grid, then floats, tables, multi-column and
+collapsing, and the result cache; and inline formatting contexts (§12, "Inline
+formatting contexts"): text and inline boxes set in lines through
+layout-inline, anonymous block boxes, line heights, the strut and the
+baselines a block takes from its lines. Atomic inlines and the rest of the
+baseline model come next, then markers and run-in, the first line and letter,
+then positioning, then flex and grid, then floats, tables, multi-column and
 fragmentation. A feature that is not built is refused by name
 (::GLAY_ERR_UNSUPPORTED, naming it), never approximated.
 
@@ -170,8 +178,14 @@ Each box (`box.h`) is made from a styled-tree node, from a pseudo-element of one
 carries a style version and a content version, which are part of the cache key.
 Boxes are carved from chunks the tree owns, so a box never moves and the tree is
 freed without recursion. The number of boxes is a limit (§8). The layout
-context generates boxes from styles (§12); what it does not generate yet
-(anonymous wrappers, the text of generated content) it refuses by name.
+context generates boxes from styles (§12): block boxes, inline boxes (an
+element or pseudo-element with `display: inline`, which a block inside it
+splits into one box per side, each with the element as its node), a text run
+(a box with the text node as its node and its parent element's style, holding
+the text, whose content version is the text's), and anonymous block boxes
+around the inline runs of a block container that also has block-level
+children (no node, the container's style). What it does not generate yet
+(atomic inlines, table wrappers, run-in) it refuses by name.
 
 ## 7. Modes and the explicit stack
 
@@ -488,15 +502,35 @@ element with an `id` in document order (an element with no box is all zeros, as
 a browser reports it), or `{case, refused}` naming every refusal, because a
 partial layout is never offered as an answer. An answer laid out in another
 viewport is wrong. The gate prints the score and fails if any answer is wrong.
-A refused case is counted, not failed. With block layout and quirks mode's
-block quirks, `display: contents`, block `::before` and `::after`, writing
-modes, list items and the generated content that puts no text in, the score is
-54 of 73 cases determined-correct, with none wrong.
-The 19 refused cases are the ones with text, which inline layout (step 3.3)
-answers. The answers program registers markup's HTML presentational hints,
-because the body's 8px margin in a browser is one.
+A refused case is counted, not failed. The answers program registers markup's
+HTML presentational hints, because the body's 8px margin in a browser is one.
 
-## 12. The layout context and block layout
+The answers program sets text in the pinned Ahem, which `tools/fonts/fetch.sh`
+fetches from the web platform tests at the pinned commit and the build checks
+by its SHA-256 (`make check-ahem`) before anything sets text in it; its font
+table matches the family `Ahem` and nothing else, so a case whose text would
+fall back to another font is refused rather than set in a font the browsers did
+not use. An element's answer is the union of its fragments, as
+`getBoundingClientRect()` unions an element's client rects: an inline box has
+one fragment a line, and an inline box split around a block covers the block
+too, which both pinned browsers include in its rectangle.
+
+With block layout, quirks mode's block quirks, `display: contents`, block
+`::before` and `::after`, writing modes, list items, generated content and
+inline formatting contexts (text, inline boxes, anonymous blocks, line heights,
+`vertical-align` shifts, `text-align`, `text-indent`, white space,
+`box-decoration-break`), the score is 97 of 97 cases determined-correct, with
+none wrong and none refused. The 19 cases with text that block layout refused
+are all answered, and 24 cases from CSS 2 §9.2.1.1, §9.4.2, §10.6.1 and §10.8,
+CSS Inline 3 and CSS Text 3's white space were added with inline layout. Three
+of them needed rulings. `line-height: normal` in Ahem, whose line gap metric is
+zero, is one em (CSS Inline 3 §5.3), which is Chromium's 30px line and not
+Firefox's 36px. `vertical-align: sub` and `super` without the parent's font
+metrics are a fifth and a third of the parent's font-size (CSS Inline 3, 4.2):
+Firefox's subscript drop is that, Chromium's is not, and neither browser's
+superscript is, so that value is ruled as a length.
+
+## 12. The layout context, block layout and inline layout
 
 **The entry point** is the layout context (`context.h`). It is made over a
 styled tree (§10) with the registry its styles were computed with. It
@@ -514,7 +548,12 @@ it lands. A refusal names the step that builds it:
 | --- | --- |
 | 3.1 | this section: the entry point, block boxes, block layout, the result cache |
 | 3.2 | the rest of box generation: `display: contents`, `list-item` and `::marker`, `::before` and `::after` with content, counters and quotation marks; the principal writing mode, orthogonal flows and writing modes in block layout; quirks mode's block quirks (built, below) |
-| 3.3 | inline layout through layout-inline, and everything that holds text: anonymous block boxes around inline-level content, `run-in`, a marker's placement, the content language's quotation marks; limited-quirks mode's line height quirk |
+| 3.3 | inline layout through layout-inline, and everything that holds text, in five parts: |
+| 3.3a | inline formatting contexts: text and inline boxes, anonymous block boxes, inline box edges, line heights and the strut, the lines' baselines (built, below) |
+| 3.3b | atomic inlines (`inline-block`, `inline-flow-root`) and the baseline model: `vertical-align: top`, `center` and `bottom`, the baselines other than the alphabetic one |
+| 3.3c | markers placed inside and outside, `run-in`, `list-item` on `::before` and `::after`, `quotes: auto`, `leader()` |
+| 3.3d | `::first-line`, `::first-letter`, `initial-letter`, `text-box-trim`, decoration propagation |
+| 3.3e | the line height quirks of quirks and limited-quirks mode, the scripts that break by dictionary |
 | 3.4 | replaced elements |
 | 3.5 | intrinsic sizing: the measure operation and the intrinsic size keywords |
 | 3.6 | overflow and containment |
@@ -534,24 +573,21 @@ computes to `block` on the root and to `none` on replaced elements and the
 others whose rendering CSS does not wholly control (CSS Display 3, Appendix
 B); those are computed values, markup's to give, and a replaced element is
 refused as replaced before `contents` is read in any case. `list-item` makes a block box that is a list item, and `flow-root list-item`
-one that establishes an independent formatting context (below). Every other
-value is refused with the step that builds it: `inline`, `inline-block`,
-`ruby` and `run-in` (3.3: a run-in box is inline-level, and goes into the
-first inline formatting context of the block after it or into an anonymous
-block with the inline content after it, CSS Display 3 §2.5); flex and grid
-(6); tables (7); `math` (8). Anonymous block boxes wrap inline-level content
-beside block-level boxes, so they come with inline-level boxes (3.3); until
-then no block container has both. Also refused: a
+one that establishes an independent formatting context (below). `inline`
+makes an inline box (below, "Inline formatting contexts"). Every other
+value is refused with the step that builds it: `inline-block` and
+`inline-flow-root` (3.3b), `run-in` (3.3c: a run-in box is inline-level, and
+goes into the first inline formatting context of the block after it or into an
+anonymous block with the inline content after it, CSS Display 3 §2.5), `ruby`
+(3.3); flex and grid (6); tables (7); `math` (8). Also refused: a
 replaced element (3.4), and an element whose `content` is a single image,
 which makes it one (CSS Generated Content 3; on an element any other `content`
 has no effect); a box in an orthogonal flow whose inline size is automatic or
 a percentage (3.5, below); an intrinsic size keyword or function in a sizing
 property (3.5); a
-property the property ledger refuses (§9), except an inline one, which
-layout-inline decides when inline layout builds a paragraph. A text node that
-is all document white space (space, tab, line feed, carriage return) under
-`white-space-collapse: collapse` or `discard` makes nothing. Any other text is
-inline content (3.3).
+property the property ledger refuses (§9), except an inline one, which is
+refused only where it is set in an inline formatting context. Text is inline
+content (below).
 
 **`::before` and `::after`** whose `content` is not `none` (or `normal`, which
 is `none` on them) generate a box as the first and the last child of the box
@@ -559,8 +595,9 @@ their element's children go into, which for a `contents` element is the box
 its own would have gone into. The pseudo-element's own `display`, sizes,
 flow and ledger properties are read as an element's are, and its refusals
 name it. A `block` or `flow-root` one is a block box; a `contents` one is
-replaced by its content; the default, `inline`, is inline layout's (3.3), and
-so is a `list-item` one, whose `::before::marker` the styled tree cannot yet
+replaced by its content, which for text is a text run in the pseudo-element's
+style; the default, `inline`, is an inline box holding its text; a `list-item`
+one is refused (3.3c), since its `::before::marker` the styled tree cannot yet
 name. Its content list is resolved item by item into the box's **generated
 text** (`glay_box_text()`): a string, `attr()` (which markup has already
 substituted) included, is itself; `counter()` and `counters()` are the
@@ -570,12 +607,13 @@ counters' values; `open-quote` and `close-quote` are quotation marks (below);
 (its own `content` computes to `contents`, behaves as `normal`, or has no
 effect; CSS Generated Content 3 §3's example, which moves the contents into
 `::after` when the element's `content` is `none`, contradicts the definition
-of `none`, and the definition is followed). Refused: `leader()` (3.3); an
+of `none`, and the definition is followed). Refused: `leader()` (3.3c); an
 image (3.4); the cross-references, `target-counter()`, `target-counters()`
 and `target-text()`, which read a link target's counters or text and most
 often the page counter, and the named strings, `string()` and `content()`,
 which are read as of a page: both with pagination (7). Text that is not empty
-is inline content (3.3). The alternative text after a slash is never
+is inline content: in a block pseudo-element, the content of its own inline
+formatting context. The alternative text after a slash is never
 rendered. A restyled element that has a pseudo-element box, or would have one
 now, rebuilds the boxes, since the change may have been the pseudo-element's.
 
@@ -608,9 +646,9 @@ mark of the pair at its depth and deepens it, `close-quote` shallows it and
 inserts the closing mark of the pair at the new depth, and past the last pair
 the last repeats. A close that would take the depth below 0 is ignored, mark
 and all. `quotes: none` inserts nothing; `quotes: auto`, the initial value,
-picks the marks of the content language, which reaches layout with the text
-that is laid out (3.3), so a mark it would insert is refused, and moves the
-depth all the same.
+picks the marks of the content language, which reaches layout with markers
+(3.3c), so a mark it would insert is refused, and moves the depth all the
+same.
 
 **List items** (CSS Lists 3 §2, §3) generate a `::marker` box as their first
 child, before `::before`, when the marker has contents: its own `content` list
@@ -621,9 +659,9 @@ suffix `. `); `none` makes none. Only `content` and a few text properties
 apply to a marker, so its counter properties do nothing and its `display` is
 not read. Its text is resolved as a `::before`'s, but it is placed against the
 list item's first line box when `list-style-position` is `outside` and inline
-at the start of its contents when `inside`, which inline layout builds: the box
-is generated, its placement refused (3.3), and the list item laid out as a
-block as if it had no marker. An element that is not a list item has no
+at the start of its contents when `inside`: the box is generated, its
+placement refused (3.3c), and the list item laid out as a block as if it had no
+marker. An element that is not a list item has no
 marker, whatever its `::marker`'s `content` computes to. A change of a counter
 property, of whether an element is a list item, or of whether its marker makes
 a box rebuilds the boxes, since generated text anywhere after it may read it.
@@ -636,7 +674,9 @@ The strict form fails on the first refusal (::GLAY_ERR_UNSUPPORTED, the
 feature in the error's `field`). The reporting form reports each one at every
 layout, and lays out as if the refused thing were absent. An element that
 cannot make its box makes none, and its subtree is not asked. A refused
-property is read as its initial value. Refused text is laid out as absent, and
+property is read as its initial value. Refused text is laid out as absent (text
+whose block container cannot hold an inline formatting context, whose fonts
+match no face, or with no fonts given), and
 a refused item of generated content is absent from the box's text. A refused
 element and its subtree change no counter. A list item's marker is generated,
 with its text, and laid out as absent. Its output is never a conforming layout
@@ -770,26 +810,147 @@ both percentage bases exactly, the available block size exactly when a fill or
 a quirks-mode height read it, and the flow. The initial containing block's
 reads the environment.
 
+**Inline formatting contexts** (step 3.3a; CSS 2 §9.2.1.1, §9.2.2.1, §9.4.2,
+§10.6.1, §10.8; CSS Inline 3; CSS Text 3). A block container whose in-flow
+children are all inline-level holds one inline formatting context. One that
+has both block-level and inline-level children wraps each run of inline-level
+content in an anonymous block box (no node, the container's style, zero
+margins, borders and padding, its inline size the container's content box's),
+so that every block container holds either block-level boxes or one inline
+formatting context. Whether a container has block-level content is found
+before its children are generated, through `contents` elements, inline boxes
+and pseudo-elements. A block inside an inline box splits it: the inline box
+(and every inline box it is inside, up to the container) becomes one box
+before the block and one after it, each in its own anonymous block, all with
+the element as their node; under `box-decoration-break: slice` the start edges
+are drawn on the first part and the end edges on the last. A run of white
+space that collapses generates nothing between block-level boxes or before
+any inline content of its container, so it makes no anonymous block (§9.2.1.1).
+
+The inline-level boxes are text runs (a text node, under its parent element's
+style), inline boxes (`display: inline` elements and `::before`/`::after`),
+and the text of a `contents` pseudo-element. The paragraph layout-inline sets
+is built from them in tree order: each text run and each inline pseudo-element's
+text is a span in its own computed style, and an inline box with no content is
+an inline object as wide as its edges, which layout-inline breaks around as it
+would around text. Every inline property is passed through as computed:
+`font-family`, `font-weight`, `font-width` and `font-style` become the query the
+caller's font table answers (a generic family by its keyword), `font-size`,
+`line-height` (`normal`, a number or a length), `letter-spacing` and
+`word-spacing` (lengths), `white-space-collapse` and `text-wrap-mode` (the
+paragraph's white space), and, on the container, `text-align`,
+`text-align-last` (with `justify`), `text-indent` (with `hanging` and
+`each-line`, a percentage of the content box) and `direction`. The content
+box's inline size is the line width; layout breaks no line and measures no
+advance itself.
+
+**Inline box edges.** An inline box's inline-start margin, border and padding
+are the `edge_start` of its first span and the inline-end ones the `edge_end`
+of its last (summed where several boxes begin or end at one span), so
+layout-inline counts them on the line where the box starts and ends. Under
+`box-decoration-break: clone` they are also each span's clone edges, and the
+running sums of the clone edges of the boxes a span is inside are its carry
+edges, so every line a cloned box is on carries both of its edges. The edges
+go through the length unit, so they are whole 1/64 px. The block-axis margins
+of an inline box do nothing (§10.6.1); its block-axis border and padding
+extend its fragment beyond its content area without moving the line.
+
+**Line heights** (§10.8.1). Each line starts from the strut: a zero-width
+inline box in the container's first available font and line height, which
+layout-inline makes from the container's style. An inline box's content area
+is its font's ascent and descent at its size (§10.6.1), and its layout bounds
+add half of the leading (its used `line-height` less the content area) above
+and below, which layout-inline applies to its text. `line-height: normal` is
+the ascent, descent and line gap metrics (CSS Inline 3 §5.3). `vertical-align`
+is read as markup computes it, into `alignment-baseline` and `baseline-shift`:
+the alphabetic baseline, `text-top`, `text-bottom` and `middle`, and a shift by
+a length, a percentage of the box's own line height, or `sub` and `super`,
+which are a fifth and a third of the parent's font size (CSS Inline 3, 4.2:
+layout does not read a font's subscript and superscript metrics), given to
+layout-inline as lengths. An inline box inside a shifted one sits on its
+baseline.
+
+**Line boxes and fragments.** The paragraph is laid out once per layout of the
+container, with `glayinline_paragraph_layout_boxes()` under the layout budget.
+Each line is a fragment with no box, a child of the container's fragment, at
+the content box's inline start, as wide as the content box and as tall as the
+line box. Each inline box on a line has a fragment there, a child of the line's,
+covering its content area and block-axis border and padding, and its
+inline-axis edges where it starts or ends on that line; so an inline box broken
+across lines has one fragment a line, and its rectangle is their union. A
+line's fragment holds its paragraph and its line as layout-inline laid them out,
+with the glyphs, for painting; the public accessor is designed with painting at
+step 5. The container's auto height is the lines' total (§10.6.3), and its
+first and last baselines are its first and last lines'. A line that holds no
+text but collapsible white space, no preserved white space and no inline box
+with a nonzero margin, border or padding, and nothing else, is phantom
+(§9.4.2): it is zero tall, the inline boxes on it are empty rectangles at its
+top (as both pinned browsers measure them), and it is not there for margin
+collapsing, so margins collapse through a container that has only phantom
+lines.
+
+**What is refused**, by name, the box's or the text's element named:
+
+- No fonts in the options: `inline content (no fonts given)`; a style whose
+  query matches no face: `font-family: no face matches` (both step `-`: the
+  caller's to give).
+- A block container in a vertical writing mode (3.3: the line geometry is
+  horizontal so far). An inline box in a writing mode other than its parent's,
+  which is an inline-block (3.3b).
+- `vertical-align: top`, `center` and `bottom`, a baseline other than the
+  alphabetic, `text-top`, `text-bottom` and `middle`, and a shift together with
+  such a baseline (3.3b).
+- `unicode-bidi` other than `normal` on an inline box, and `bidi-override`,
+  `isolate-override` and `plaintext` on a block container (3; `embed` and
+  `isolate` do nothing on a block container).
+- What layout-inline takes once a paragraph, refused where an inline box
+  differs from its container (`?`, no step owns them yet): white space other
+  than the container's (`white-space: an inline box's other than its block
+  container's`); an inline box inside another inline box with other face
+  metrics, size or line height, or shifted (layout-inline has no strut for an
+  inline box, so the outer box's own contribution to a line where only the
+  inner one has text is not made); an inline box with a nonzero inline-axis
+  margin, border or padding whose content begins or ends with text that is all
+  collapsible white space (layout-inline gives a span that collapses away no
+  edge).
+- A `font-size` of zero, `letter-spacing` and `word-spacing` percentages, and
+  a white-space combination layout-inline has no mode for (`?`).
+- The inline properties the property ledger refuses, on a style set in an
+  inline formatting context (§9).
+- Quirks mode and limited-quirks mode's line height quirks (3.3e): inline
+  content in either mode.
+
 **The result cache.** Each box keeps its last layout result. A request to lay
 out a box is answered from that result when its dependency report admits the
 new space (§4), and every result a mode computes is kept. The caller reports
 changes through `glay_context_changed()`, which checks every change before it
 applies any. A style change drops the cached results of the element and of its
-ancestors, and keeps the box in place when the element still makes a box of the
-same mode, with the same flow and the same `white-space-collapse`, because those
-are what its parent's and its children's box generation read. Otherwise, and
-on a text, child list, replaced content or size change, the box tree is
-generated again at the next layout. An environment change drops nothing: a
+ancestors, and keeps the box in place when the element still makes a block box
+of the same mode, with the same flow, the same `white-space-collapse` and the
+same values of every inherited property the property ledger lists for layout or
+inline layout, because those are what its parent's and its descendants' box
+generation read and what its descendants' boxes keep. Otherwise, and on a text,
+child list, replaced content or size change, the box tree is generated again at
+the next layout. Inline content is generated again whole: a restyle of an
+inline box, of a box in an anonymous block, or of a block container with inline
+content rebuilds, because an inline box's style decides boxes that are not its
+own (its parts, and its text's checks). An environment change drops nothing: a
 cached result that read the environment is tested against the new one when it
 is next asked. `glay_context_stats()` counts the box trees generated, the
 layouts computed and the answers taken from the cache.
 
 The gate is the unit test that lays out generated edit sequences both
-incrementally and from scratch. It runs 40 seeded sequences of 12 random edits,
-which is 480 comparisons of the two fragment trees. The edits are a class
-changed (a style change, which sometimes changes the boxes generated), an
-element appended (a child list), a white-space text node's data, and the
-viewport's size. It requires that the cache answered at least as many layouts as
-were compared, so a cache that never hits cannot pass. Its control is an edit
+incrementally and from scratch. It runs 60 seeded sequences of 12 random edits
+(40 in no-quirks mode, 20 in quirks mode), which is 720 comparisons of the two
+fragment trees. The edits are a class changed (a style change, which sometimes
+changes the boxes generated; among the classes, inline boxes with edges, a
+shift, a clone and another font size, and block containers with `text-align`,
+`text-indent` and `white-space: pre`), an element appended (a child list), a
+text node's data (white space, and text that wraps in the narrower widths, in a
+block and in an inline box), and the viewport's size. A layout either side
+refuses must be refused alike, naming the same feature, and fewer than a
+quarter may be. It requires that the cache answered at least half as many
+layouts as were compared (a rebuild answers none, and inline content's edits
+rebuild), so a cache that never hits cannot pass. Its control is an edit
 made without telling the context, which must produce a different result.
 

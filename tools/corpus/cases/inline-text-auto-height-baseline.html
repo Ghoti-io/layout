@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>inline-text-auto-height-baseline</title>
+<meta name="spec" content="css2 §10.6.3; css2 §10.8.1">
+<meta name="assert" content="A block's auto height is the sum of its line boxes, and a following block starts after the last line.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: 60px; } #b { height: 1px; }
+</style>
+<div id="a">XX XX XX</div><div id="b"></div>

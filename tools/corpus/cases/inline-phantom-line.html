@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>inline-phantom-line</title>
+<meta name="spec" content="css2 §9.4.2; css2 §8.3.1">
+<meta name="assert" content="A line box holding only collapsed white space and an inline box with no margin, border or padding is treated as zero height and as not there for margin collapsing; an inline box with padding makes the line count.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#q { height: 1px; margin-bottom: 10px; } #a { margin: 20px 0; } #b { height: 1px; } #c span { padding-left: 1px; }
+</style>
+<div id="q"></div><div id="a"> <span></span> </div><div id="b"></div><div id="c"><span id="e"></span></div>

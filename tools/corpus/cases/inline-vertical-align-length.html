@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>inline-vertical-align-length</title>
+<meta name="spec" content="css2 §10.8.1 vertical-align; css-inline-3 baseline-shift">
+<meta name="assert" content="A vertical-align length raises the inline box by that much, and the line box grows to hold it; a negative one lowers it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#s { vertical-align: 10px; } #t { vertical-align: -5px; }
+</style>
+<div id="a">X<span id="s">X</span></div><div id="b">X<span id="t">X</span></div>

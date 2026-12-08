@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>inline-letter-word-spacing</title>
+<meta name="spec" content="css-text-3 8.2; css-text-3 8.1">
+<meta name="assert" content="word-spacing adds to each word separator and letter-spacing after each typographic character unit.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#s { word-spacing: 10px; } #t { letter-spacing: 5px; }
+</style>
+<div id="a"><span id="s">X X</span><span id="z">X</span></div><div id="b"><span id="t">XX</span></div>

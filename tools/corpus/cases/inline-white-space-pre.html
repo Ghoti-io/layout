@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>inline-white-space-pre</title>
+<meta name="spec" content="css-text-3 4.1.1; css-text-3 3">
+<meta name="assert" content="white-space: pre keeps spaces and forced breaks; pre-line keeps the breaks and collapses spaces; nowrap collapses and does not wrap.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { white-space: pre; } #b { white-space: pre-line; } #c { white-space: nowrap; width: 50px; }
+</style>
+<div id="a"><span id="s">X</span>  <span id="t">X</span>
+X</div><div id="b"><span id="u">X</span>  <span id="v">X</span>
+X</div><div id="c"><span id="w">XX XX</span></div>

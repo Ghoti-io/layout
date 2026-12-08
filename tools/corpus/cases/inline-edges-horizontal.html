@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>inline-edges-horizontal</title>
+<meta name="spec" content="css2 §8.3; css2 §9.4.2; css-inline-3">
+<meta name="assert" content="An inline box's inline-axis margins, borders and padding take room on the line at its start and end.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#s { margin-left: 2px; border-left: 3px solid; padding: 0 5px; margin-right: 7px; }
+</style>
+<div id="a"><span id="s">XX</span><span id="t">X</span></div>

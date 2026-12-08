@@ -97,6 +97,7 @@ typedef enum GLAY_DisplayKind {
   GLAY_DISPLAY_BLOCK,    ///< A block box: a block container in its parent's formatting context.
   GLAY_DISPLAY_FLOW_ROOT, ///< A block box that establishes an independent block formatting context.
   GLAY_DISPLAY_CONTENTS, ///< No box of its own: its children and its `::before` and `::after` stand in its place.
+  GLAY_DISPLAY_INLINE,   ///< An inline box (`inline flow`): inline-level, its contents in its parent's inline formatting context.
   GLAY_DISPLAY_REFUSED   ///< A value a later step builds: `feature` and `step` name it.
 } GLAY_DisplayKind;
 
@@ -182,8 +183,12 @@ typedef enum GLAY_FillQuirk {
   GLAY_FILL_BODY      ///< The body element fills the html element: the document's body element, in quirks mode.
 } GLAY_FillQuirk;
 
+struct GLAY_InlineEnv;
+
 /** What a block mode's `ctx` points to. */
 typedef struct GLAY_BlockModeData {
+  struct GLAY_InlineEnv * inl; ///< Inline layout's (inline_internal.h): a block container with inline content lays it out there.
+  bool anonymous;      ///< An anonymous block box (CSS 2 §9.2.1.1): its style is its parent's, and none of its box properties apply.
   const GLAY_FlowProps * props;
   bool independent;    ///< The box establishes an independent block formatting context (flow-root, the root element).
   bool quirks;         ///< The document is in quirks mode: the percentage height calculation quirk holds (§3.5).

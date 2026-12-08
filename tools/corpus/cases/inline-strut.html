@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>inline-strut</title>
+<meta name="spec" content="css2 §10.8.1">
+<meta name="assert" content="The line box starts from the strut, a zero-width inline box in the block's font and line-height: smaller text on the baseline does not make the line shorter.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#s { font-size: 10px; }
+</style>
+<div id="a"><span id="s">XX</span></div>

@@ -1,0 +1,204 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+// What the unit tests share: a Markup page with the HTML Standard's user-agent sheet, a layout context over it, and
+// the fonts the tests set text in (Ahem, the web-platform-tests' font, which tools/fonts/fetch.sh fetches by its pin).
+
+#ifndef GHOTI_IO_GLAY_TEST_HELPERS_H
+#define GHOTI_IO_GLAY_TEST_HELPERS_H
+
+#include <gtest/gtest.h>
+
+#include <ghoti.io/font/blob.h>
+#include <ghoti.io/layout/layout.h>
+#include <ghoti.io/markup/css.h>
+#include <ghoti.io/markup/html.h>
+#include <ghoti.io/markup/tree.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <ostream>
+#include <string>
+#include <vector>
+
+/**
+ * The test fonts: Ahem, loaded once from $GLAY_AHEM or else third_party/fonts/Ahem.ttf (relative to the library's
+ * root, where `make test` runs). `any_family`: every query matches Ahem (so the user-agent sheet's `serif` sets in
+ * it); otherwise only the family `Ahem` does and any other query has no face. A font that cannot be loaded fails the
+ * test that asked, naming the fetch.
+ */
+const GLAY_Fonts * glay_test_fonts(bool any_family);
+
+/** The Ahem face the test fonts give, or NULL (and a failure) when it cannot be loaded. */
+const GFNT_Face * glay_test_ahem();
+
+
+inline const GMARK_CSS_Registry * registry() {
+  static GMARK_CSS_Registry * r = [] {
+    GMARK_CSS_Registry * out = nullptr;
+    EXPECT_EQ(gmark_css_registry_new(nullptr, &out), GMARK_CSS_OK);
+    return out;
+  }();
+  return r;
+}
+
+inline int32_t px(double v) {
+  GLAY_Unit u{};
+  bool c = false;
+  EXPECT_TRUE(glay_unit_from_px(v, &u, &c));
+  return glay_unit_to_raw(u);
+}
+
+inline GLAY_Unit U(double v) {
+  GLAY_Unit u{};
+  bool c = false;
+  EXPECT_TRUE(glay_unit_from_px(v, &u, &c));
+  return u;
+}
+
+inline uint32_t all_rendered(void *, const void *) {
+  return GMARK_CSSOM_ELEMENT_STATE_ALL;
+}
+
+// A page: markup's tree, its CSSOM document with the HTML user-agent sheet, the binding, the adapter.
+struct Page {
+  GMARK_Tree_Document * markup = nullptr;
+  GMARK_CSS_Markup_Adapter * css = nullptr;
+  GMARK_CSS_Selector_Match_Options mo{};
+  GMARK_CSSOM_Document * doc = nullptr;
+  GMARK_CSSOM_Markup_Binding * binding = nullptr;
+  GLAY_MarkupTree * adapter = nullptr;
+
+  // `quirks`: no doctype, so Markup parses the page in quirks mode, and the HTML Standard's quirks sheet is registered.
+  explicit Page(const std::string & body, const std::string & sheet = "", bool quirks = false) {
+    std::string html = std::string(quirks ? "" : "<!DOCTYPE html>") + "<html><head><style>html,body{margin:0;padding:0}" +
+        sheet + "</style></head><body>" + body + "</body></html>";
+    GMARK_HTML_Result hr;
+    std::memset(&hr, 0, sizeof hr);
+    EXPECT_EQ(gmark_html_parse(html.data(), html.size(), nullptr, &markup, &hr), GMARK_HTML_OK);
+    gmark_html_result_free(&hr);
+    EXPECT_EQ(gmark_css_markup_adapter_new(markup, nullptr, &css), GMARK_CSS_OK);
+    mo = gmark_css_markup_match_options(css);
+    GMARK_CSSOM_Config c = gmark_cssom_config_default();
+    c.registry = registry();
+    c.element_interface = gmark_css_markup_interface(css);
+    c.match_options = &mo;
+    c.tree_version = &gmark_cssom_markup_tree_version;
+    c.tree_version_user = markup;
+    c.element_state = &all_rendered;
+    EXPECT_EQ(gmark_cssom_document_new(&c, &doc), GMARK_CSS_OK);
+    EXPECT_EQ(gmark_cssom_document_register_html_ua_sheet(doc, GMARK_CSS_HTML_UA_STANDARD, nullptr, nullptr), GMARK_CSS_OK);
+    // The HTML Standard's presentational hints, as a browser has them (ol's start and reversed, li's value).
+    EXPECT_EQ(gmark_cssom_document_register_html_presentational_hints(doc, nullptr, nullptr), GMARK_CSS_OK);
+    if (quirks) {
+      EXPECT_EQ(gmark_tree_document_mode(markup), GMARK_TREE_MODE_QUIRKS);
+      EXPECT_EQ(gmark_cssom_document_register_html_ua_sheet(doc, GMARK_CSS_HTML_UA_QUIRKS, nullptr, nullptr), GMARK_CSS_OK);
+    }
+    GMARK_CSSOM_Markup_Options bo = gmark_cssom_markup_options_default();
+    EXPECT_EQ(gmark_cssom_markup_binding_new(doc, gmark_cssom_document_scope(doc), markup, &bo, &binding), GMARK_CSS_OK);
+    sync();
+    GLAY_MarkupTreeOptions o = glay_markup_tree_options_default();
+    o.document = doc;
+    o.tree = markup;
+    EXPECT_EQ(glay_markup_tree_create(&o, &adapter, nullptr), GLAY_OK);
+  }
+  Page(const Page &) = delete;
+  Page & operator=(const Page &) = delete;
+  ~Page() {
+    glay_markup_tree_destroy(adapter);
+    gmark_cssom_markup_binding_free(binding);
+    gmark_cssom_document_release(doc);
+    gmark_css_markup_adapter_free(css);
+    gmark_tree_document_free(markup);
+  }
+  void sync() {
+    EXPECT_EQ(gmark_cssom_markup_sync(binding, nullptr), GMARK_CSS_OK);
+  }
+  GMARK_Tree_Node * el(const char * selector) const {
+    GMARK_Tree_Node * n = nullptr;
+    EXPECT_EQ(gmark_tree_query_selector(gmark_tree_document_root(markup), selector, std::strlen(selector), nullptr, &n, nullptr),
+        GMARK_TREE_OK);
+    return n;
+  }
+  const GLAY_StyledTree * t() const {
+    return glay_markup_tree_interface(adapter);
+  }
+};
+
+inline GLAY_Environment viewport(double w = 1280, double h = 800, uint64_t version = 1) {
+  GLAY_Environment e{};
+  e.version = version;
+  e.viewport_width = U(w);
+  e.viewport_height = U(h);
+  return e;
+}
+
+struct Refused {
+  std::vector<std::string> features;
+  std::vector<const void *> nodes;
+  static void fn(void * user, const GLAY_Refusal * r) {
+    static_cast<Refused *>(user)->features.push_back(std::string(r->feature) + " (" + r->step + ")");
+    static_cast<Refused *>(user)->nodes.push_back(r->node);
+  }
+};
+
+struct Context {
+  GLAY_Context * c = nullptr;
+  Refused refused;
+  // `fonts`: the test fonts (every family is Ahem) unless another table, or none, is named.
+  Context(const Page & p, bool strict = true, GLAY_DocumentMode mode = GLAY_DOCUMENT_NO_QUIRKS,
+      const GLAY_Fonts * fonts = glay_test_fonts(true)) {
+    GLAY_ContextOptions o = glay_context_options_default();
+    o.fonts = fonts;
+    o.tree = p.t();
+    o.registry = registry();
+    o.strict = strict;
+    o.mode = mode;
+    if (!strict) {
+      o.refused = &Refused::fn;
+      o.refused_user = &refused;
+    }
+    EXPECT_EQ(glay_context_create(&o, &c, nullptr), GLAY_OK);
+  }
+  Context(const Context &) = delete;
+  Context & operator=(const Context &) = delete;
+  ~Context() {
+    glay_context_destroy(c);
+  }
+};
+
+// A box's border box in the initial containing block, physical, in 1/64 px: {x, y, width, height}.
+struct Rect {
+  int32_t x, y, w, h;
+  bool operator==(const Rect & o) const {
+    return x == o.x && y == o.y && w == o.w && h == o.h;
+  }
+};
+
+inline std::ostream & operator<<(std::ostream & os, const Rect & r) {
+  return os << "{" << r.x / 64.0 << ", " << r.y / 64.0 << ", " << r.w / 64.0 << ", " << r.h / 64.0 << "}";
+}
+
+inline Rect R(double x, double y, double w, double h) {
+  return Rect{px(x), px(y), px(w), px(h)};
+}
+
+#endif // GHOTI_IO_GLAY_TEST_HELPERS_H

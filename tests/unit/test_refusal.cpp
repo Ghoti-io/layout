@@ -141,7 +141,7 @@ TEST(Refusal, ANonInitialLayoutValueIsRefusedByName) {
   // refuses by name the display values it does not build.
   EXPECT_TRUE(refused("width: 10px").empty());
   EXPECT_TRUE(refused("display: flex").empty());
-  EXPECT_TRUE(has(refused("letter-spacing: 1px"), "letter-spacing")); // an inline property
+  EXPECT_TRUE(has(refused("text-transform: uppercase"), "text-transform")); // an inline property
 }
 
 TEST(Refusal, TheInitialValueHoweverWrittenIsNotRefused) {
@@ -150,7 +150,7 @@ TEST(Refusal, TheInitialValueHoweverWrittenIsNotRefused) {
   EXPECT_TRUE(refused("display: initial").empty());
   EXPECT_TRUE(refused("left: auto").empty());
   EXPECT_TRUE(refused("float: none").empty());
-  EXPECT_TRUE(refused("letter-spacing: normal").empty());
+  EXPECT_TRUE(refused("text-transform: none").empty());
 }
 
 TEST(Refusal, PaintAndNoneAndShorthandEntriesAreNeverRefused) {

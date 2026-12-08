@@ -42,6 +42,7 @@
 #include <ghoti.io/layout/length.h>
 
 #include "flow_internal.h"
+#include "inline_internal.h"
 
 #include <string.h>
 
@@ -141,6 +142,7 @@ typedef struct BlockLocal {
   GLAY_MarginStrut strut;   /* the margins adjoining the next child */
   GLAY_MarginStrut leading_strut;
   GLAY_Unit pos;       /* the content block offset after the last placed child's border box */
+  GLAY_Baselines baselines; /* the first and last baselines found so far, as block offsets in this box */
   bool clamped;
 } BlockLocal;
 
@@ -175,6 +177,18 @@ static GLAY_Result ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * step,
   GLAY_Result r;
   if (!cs) {
     return fail(error, GLAY_ERR_INTERNAL, "A block-level box has no style", NULL);
+  }
+  if (glay_box_anonymous(l->child)) {
+    /* An anonymous block box (CSS 2 §9.2.1.1) has no margins, border or padding of its own, and an `auto` width: it
+       fills the content box, in this box's flow. */
+    l->child_orthogonal = false;
+    l->child_margin_start = glay_unit_zero();
+    l->child_margin_end = glay_unit_zero();
+    l->child_inline_offset = glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped);
+    glay__child_space(&l->flow, l->content_inline, &l->child_percent_block, &l->content_block, l->content_inline,
+        glay_step_space(step)->environment, &l->child_space);
+    glay_step_layout(step, l->child, &l->child_space);
+    return GLAY_OK;
   }
   {
     GMARK_CSS_Flow cf = gmark_css_computed_flow(cs);
@@ -250,6 +264,20 @@ static GLAY_Result place(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Err
         &l->clamped);
   }
   at.inline_offset = l->child_inline_offset;
+  if (!l->child_orthogonal && glay_fragment_flow(f)->writing_mode == l->flow.writing_mode) {
+    /* CSS Align 3, 9.1: a block container's first baseline is its first in-flow child's that has one, its last the
+       last such child's. An orthogonal child has none in this axis, and one whose block axis runs the other way
+       (vertical-lr in vertical-rl) gives none here either. */
+    GLAY_Baselines cb = glay_fragment_baselines(f);
+    if (cb.has_first && !l->baselines.has_first) {
+      l->baselines.has_first = true;
+      l->baselines.first = glay_unit_add(at.block_offset, cb.first, &l->clamped);
+    }
+    if (cb.has_last) {
+      l->baselines.has_last = true;
+      l->baselines.last = glay_unit_add(at.block_offset, cb.last, &l->clamped);
+    }
+  }
   if (o->collapsed_through) {
     /* The child's own margins collapse together, and with everything adjoining them: it is placed as if it
        had a bottom border, and the strut carries on past it (§8.3.1). */
@@ -283,9 +311,10 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
   if (!style) {
     return fail(error, GLAY_ERR_INTERNAL, "A block box has no style", NULL);
   }
-  /* The root's used writing mode and direction are the principal writing mode, which is the space's. */
+  /* The root's used writing mode and direction are the principal writing mode, which is the space's; an anonymous
+     block box's are its parent's used ones. */
   l->flow = gmark_css_computed_flow(style);
-  if (data->principal) {
+  if (data->principal || data->anonymous) {
     l->flow.writing_mode = space->flow.writing_mode;
     l->flow.direction = space->flow.direction;
   }
@@ -310,6 +339,12 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
                                      l->border.inline_start, &l->clamped),
           l->border.inline_end, &l->clamped),
       glay_unit_zero());
+  if (data->anonymous) {
+    /* Its style is its parent's, and none of its box properties apply: no padding or border, an `auto` size. */
+    memset(&l->padding, 0, sizeof l->padding);
+    memset(&l->border, 0, sizeof l->border);
+    l->content_inline = l->inline_size;
+  }
   pb_block = glay_unit_add(glay_unit_add(l->padding.block_start, l->padding.block_end, &l->clamped),
       glay_unit_add(l->border.block_start, l->border.block_end, &l->clamped), &l->clamped);
   bb = glay__border_box(props, style);
@@ -317,6 +352,11 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
       (r = glay__read_size(style, glay__axis_property(props, &l->flow, false, 1), &min, error)) != GLAY_OK ||
       (r = glay__read_size(style, glay__axis_property(props, &l->flow, false, 2), &max, error)) != GLAY_OK) {
     return r;
+  }
+  if (data->anonymous) {
+    size.kind = GLAY_SV_AUTO;
+    min.kind = GLAY_SV_AUTO;
+    max.kind = GLAY_SV_NONE;
   }
   /* The containing block's block size, for the percentages of this box's height, min-height and max-height. The
      space's percentage basis is where the percentage height calculation quirk's walk has got to (in no-quirks mode,
@@ -480,6 +520,7 @@ static GLAY_Result finish(GLAY_ModeStep * step, BlockLocal * l, GLAY_LayoutResul
   if ((r = glay_fragment_builder_set_size(l->builder, size, error)) != GLAY_OK) {
     return r;
   }
+  glay_fragment_builder_set_baselines(l->builder, l->baselines);
   glay_fragment_builder_set_clamped(l->builder, l->clamped);
   r = glay_fragment_builder_finish(l->builder, &frag, error);
   l->builder = NULL;
@@ -525,7 +566,32 @@ GLAY_Result glay__block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_
     if ((r = begin(data, step, l, error)) != GLAY_OK) {
       return r;
     }
-    l->child = in_flow(glay_box_first_child(glay_step_box(step)));
+    if (data->inl && glay__inline_owner(data->inl, glay_step_box(step))) {
+      /* An inline formatting context (CSS 2 §9.4.2): its lines, laid out in one go, are its content. A line box stops
+         margins collapsing as a child box does; a phantom one is not there. */
+      GLAY_InlineOut io;
+      GLAY_LogicalOffset origin;
+      origin.inline_offset = glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped);
+      origin.block_offset = glay_unit_add(l->border.block_start, l->padding.block_start, &l->clamped);
+      if ((r = glay__inline_layout(data->inl, glay_step_box(step), &l->flow, l->content_inline, origin, l->builder, a, &io,
+               &l->clamped, error)) != GLAY_OK) {
+        return r;
+      }
+      if (io.has_lines) {
+        if (l->leading) {
+          l->leading_strut = l->strut;
+          l->leading = false;
+        }
+        l->placed = true;
+        l->pos = io.block_size;
+        memset(&l->strut, 0, sizeof l->strut);
+      }
+      l->baselines = io.baselines;
+      l->child = NULL;
+    }
+    else {
+      l->child = in_flow(glay_box_first_child(glay_step_box(step)));
+    }
   }
   else {
     const GLAY_LayoutResult * res = glay_step_child_layout(step);

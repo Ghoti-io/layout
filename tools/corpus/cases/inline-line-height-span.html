@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>inline-line-height-span</title>
+<meta name="spec" content="css2 §10.8.1; css2 §10.8">
+<meta name="assert" content="An inline box with a taller line-height makes its line taller by its half-leading above and below, and its content area sits on the shared baseline.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#s { line-height: 50px; }
+</style>
+<div id="a">X<span id="s">X</span>X</div>

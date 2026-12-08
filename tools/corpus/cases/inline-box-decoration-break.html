@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>inline-box-decoration-break</title>
+<meta name="spec" content="css-break-3 5.4">
+<meta name="assert" content="box-decoration-break: clone gives every fragment of an inline box its own padding at both ends; slice gives the start padding to the first fragment and the end padding to the last.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+div { width: 120px; } span { padding: 0 10px; } #t { box-decoration-break: clone; }
+</style>
+<div id="a"><span id="s">XX XX XX</span></div><div id="b"><span id="t">XX XX XX</span></div>

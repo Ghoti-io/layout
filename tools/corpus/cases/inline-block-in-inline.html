@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>inline-block-in-inline</title>
+<meta name="spec" content="css2 §9.2.1.1; cssom-view-1 getClientRects">
+<meta name="assert" content="A block inside an inline box splits it: the inline box's fragments are on the lines before and after the block, and the block sits between them in an anonymous block of its own.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: 200px; } #s { padding: 0 5px; }
+</style>
+<div id="a"><span id="s">XX<div id="b">X</div>XXX</span></div>

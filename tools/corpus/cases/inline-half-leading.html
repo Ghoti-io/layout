@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>inline-half-leading</title>
+<meta name="spec" content="css2 §10.8.1">
+<meta name="assert" content="Leading is split in half above and below the content area, so a taller line-height on the block grows each line by the difference and centers the text in it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { line-height: 40px; width: 60px; } #b { line-height: 1.5; }
+</style>
+<div id="a"><span id="s">XX XX</span></div><div id="b"><span id="t">X</span></div>

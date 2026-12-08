@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>inline-empty-line-with-edges</title>
+<meta name="spec" content="css2 §9.4.2; css2 §10.8.1">
+<meta name="assert" content="A line box with only an empty inline box with padding is not a phantom line: the block takes the strut's height. Without the padding it is zero tall.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a span { padding-right: 1px; }
+</style>
+<div id="a"><span id="s"></span></div><div id="b"><span id="t"></span></div><div id="z" style="height:1px"></div>

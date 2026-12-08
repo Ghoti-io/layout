@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>inline-content-area</title>
+<meta name="spec" content="css2 §10.6.1; css-inline-3 2">
+<meta name="assert" content="An inline box's height is its content area, from the font's ascent and descent (Ahem: 0.8em and 0.2em), whatever its line-height; its vertical padding and border extend its rectangle without moving the line.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#t { line-height: 50px; } #u { padding: 4px 0; border-top: 3px solid; }
+</style>
+<div id="a">X<span id="t">X</span></div><div id="b">X<span id="u">X</span></div>

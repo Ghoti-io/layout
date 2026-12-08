@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>inline-line-breaking</title>
+<meta name="spec" content="css-text-3 5; css2 §9.4.2">
+<meta name="assert" content="Text breaks at spaces when it does not fit; an inline box broken across lines has a fragment on each, and its bounding rectangle is their union.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: 100px; }
+</style>
+<div id="a"><span id="s">XX XX XX</span></div>

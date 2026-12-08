@@ -34,6 +34,8 @@
 #include <ghoti.io/cutil/atomic.h>
 #include <ghoti.io/layout/fragment.h>
 
+#include "fragment_internal.h"
+
 #include <stdint.h>
 #include <string.h>
 
@@ -190,6 +192,8 @@ struct GLAY_Fragment {
   GLAY_LogicalRect overflow;
   bool clamped;
   GLAY_BreakToken * break_token;
+  void * attachment;               /* internal data a mode keeps reachable from the fragment (fragment_internal.h) */
+  void (*release)(void * attachment);
   GLAY_Fragment * next_free;
   size_t child_count;
   Child children[];
@@ -205,10 +209,24 @@ struct GLAY_FragmentBuilder {
   bool has_overflow;
   bool clamped;
   GLAY_BreakToken * break_token;
+  void * attachment;
+  void (*release)(void * attachment);
   Child * children;
   size_t child_count;
   size_t child_capacity;
 };
+
+void glay__fragment_builder_attach(GLAY_FragmentBuilder * builder, void * attachment, void (*release)(void * attachment)) {
+  if (builder->release) {
+    builder->release(builder->attachment);
+  }
+  builder->attachment = attachment;
+  builder->release = release;
+}
+
+const void * glay__fragment_attachment(const GLAY_Fragment * fragment) {
+  return fragment->attachment;
+}
 
 GLAY_Result glay_fragment_builder_create(const GLAY_Allocator * allocator, const GLAY_Box * box,
     const GMARK_CSS_Flow * flow, GLAY_FragmentBuilder ** out, GLAY_Error * error) {
@@ -300,6 +318,9 @@ void glay_fragment_builder_discard(GLAY_FragmentBuilder * builder) {
     glay_fragment_unref(builder->children[i].fragment);
   }
   glay_break_token_unref(builder->break_token);
+  if (builder->release) {
+    builder->release(builder->attachment);
+  }
   builder->allocator->free_fn(builder->allocator->ctx, builder->children);
   builder->allocator->free_fn(builder->allocator->ctx, builder);
 }
@@ -335,6 +356,8 @@ GLAY_Result glay_fragment_builder_finish(GLAY_FragmentBuilder * builder, GLAY_Fr
   }
   f->clamped = builder->clamped;
   f->break_token = builder->break_token; /* the builder's reference moves */
+  f->attachment = builder->attachment;   /* and so does its attachment */
+  f->release = builder->release;
   f->next_free = NULL;
   f->child_count = builder->child_count;
   if (builder->child_count) {
@@ -372,6 +395,9 @@ void glay_fragment_unref(GLAY_Fragment * fragment) {
       }
     }
     glay_break_token_unref(f->break_token);
+    if (f->release) {
+      f->release(f->attachment);
+    }
     f->allocator->free_fn(f->allocator->ctx, f);
   }
 }

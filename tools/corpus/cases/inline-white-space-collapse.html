@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>inline-white-space-collapse</title>
+<meta name="spec" content="css-text-3 4.1.1">
+<meta name="assert" content="Collapsible spaces at a line's start and end are removed and a run of them between words becomes one space.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+
+</style>
+<div id="a">   <span id="s">X</span>    <span id="t">X</span>   </div>

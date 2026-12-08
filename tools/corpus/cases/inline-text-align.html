@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>inline-text-align</title>
+<meta name="spec" content="css-text-3 7.1; css2 §16.2">
+<meta name="assert" content="text-align places each line's content in its line box: start, center, end and right.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+div { width: 100px; } #a { text-align: center; } #b { text-align: right; } #c { text-align: end; direction: rtl; }
+</style>
+<div id="a"><span id="s">XX</span></div><div id="b"><span id="t">XX</span></div><div id="c"><span id="u">XX</span></div>

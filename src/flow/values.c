@@ -170,9 +170,8 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
       /* A run-in box is inline-level, and a run-in sequence goes into the first inline formatting context of the block
          that follows it, or into an anonymous block with the inline content after it (CSS Display 3, 2.5): inline
          layout's. */
-      {"run-in", "display: run-in", "3.3"},
-      {"inline", "display: inline", "3.3"},
-      {"inline-block", "display: inline-block", "3.3"},
+      {"run-in", "display: run-in", "3.3c"},
+      {"inline-block", "display: inline-block", "3.3b"},
       {"ruby", "display: ruby", "3.3"},
       {"ruby-base", "display: ruby-base", "3.3"},
       {"ruby-text", "display: ruby-text", "3.3"},
@@ -222,6 +221,11 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
     out->kind = GLAY_DISPLAY_CONTENTS;
     return GLAY_OK;
   }
+  if (glay__is_keyword(v, "inline")) {
+    /* `inline flow`, which markup keeps as the one keyword. */
+    out->kind = GLAY_DISPLAY_INLINE;
+    return GLAY_OK;
+  }
   if (glay__is_keyword(v, "list-item")) {
     /* `block flow list-item`, which markup keeps as the one keyword. */
     out->kind = GLAY_DISPLAY_BLOCK;
@@ -249,10 +253,17 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
   out->feature = "display: a multi-keyword value";
   out->step = NULL;
   if (v->kind == GMARK_CSS_VAL_LIST) {
+    bool atomic = false, item = false;
+    for (size_t i = 0; i < v->child_count; i++) {
+      const GMARK_CSS_Value * c = &v->children[i];
+      atomic = atomic || glay__is_keyword(c, "flow-root");
+      item = item || glay__is_keyword(c, "list-item");
+    }
     for (size_t i = 0; i < v->child_count; i++) {
       const GMARK_CSS_Value * c = &v->children[i];
       if (glay__is_keyword(c, "inline") || glay__is_keyword(c, "ruby") || glay__is_keyword(c, "run-in")) {
-        out->step = "3.3";
+        /* An inline list item has a marker (3.3c); an atomic inline (`inline flow-root`) is 3.3b's; ruby is 3.3's. */
+        out->step = item || glay__is_keyword(c, "run-in") ? "3.3c" : atomic ? "3.3b" : "3.3";
       }
     }
     for (size_t i = 0; i < v->child_count; i++) {

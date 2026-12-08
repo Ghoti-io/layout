@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>inline-font-size-line-height-normal</title>
+<meta name="spec" content="css2 §10.8.1; css-inline-3 4">
+<meta name="assert" content="line-height: normal uses the font's ascent, descent and line gap (Ahem: 1em in all), so the line is the font size tall.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { font-size: 30px; line-height: normal; }
+</style>
+<div id="a"><span id="s">X</span></div>

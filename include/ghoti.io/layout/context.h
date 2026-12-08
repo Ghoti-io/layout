@@ -30,13 +30,22 @@
  * call reuses every result whose dependency report still holds (design.md §4). The caller says what changed
  * in between (glay_context_changed()); a change the context is not told of is never seen.
  *
+ * **Text** is laid out in inline formatting contexts (design.md §12): each block container whose content is
+ * inline-level sets it, through layout-inline, in line boxes, in the faces the caller's font table
+ * (::GLAY_Fonts) gives for its computed font properties. Each line box is a fragment with no box, a child of
+ * its block container's fragment; each inline box on a line has a fragment there, a child of the line's, so an
+ * inline box broken across lines has one fragment a line. Inline-level content beside block-level boxes is
+ * wrapped in anonymous block boxes (glay_box_anonymous()), and a text node's run is a box whose node is the
+ * text node, whose text is glay_box_text()'s.
+ *
  * **What is not built is refused by name.** A property the ledger refuses (refusal.h), a `display` value, a
  * kind of content or a flow a later step builds is a refusal: a ::GLAY_Refusal naming the element, the
  * feature and the Build Order step that owns it. The strict form fails the layout on the first, with
  * ::GLAY_ERR_UNSUPPORTED and the feature in ::GLAY_Error::field. The reporting form calls back once per
  * refusal and lays out the rest, in a way that is defined for each kind: an element whose box cannot be
  * generated generates none (its subtree is neither laid out nor asked); a refused property is laid out as
- * if it had its initial value; refused content (text, until inline layout) is laid out as if absent, and a
+ * if it had its initial value; refused content (text whose block container cannot hold an inline formatting
+ * context, or whose style no face matches, and every inline box set in it) is laid out as if absent, and a
  * refused item of generated content is absent from its box's text (glay_box_text()); a list item's marker box is
  * generated, with its text, and laid out as if absent. A refused element and its subtree change no counter. The
  * reporting form's output is never a conforming layout when it reported anything.
@@ -60,6 +69,9 @@
 #include <ghoti.io/layout/macros.h>
 #include <ghoti.io/layout/space.h>
 #include <ghoti.io/layout/styled.h>
+#include <ghoti.io/font/face.h>
+#include <ghoti.io/font/match.h>
+#include <ghoti.io/font/shape.h>
 #include <ghoti.io/markup/css/css_registry.h>
 
 #include <stdbool.h>
@@ -75,10 +87,10 @@ typedef struct GLAY_Context GLAY_Context;
 
 /** @brief One refusal: what is not built, where, and which step builds it. Every string is static. */
 typedef struct GLAY_Refusal {
-  GLAY_Node node;      ///< The element (for text, the text node) the refusal is about; NULL for the document's mode.
+  GLAY_Node node;      ///< The element (for text, its parent element, or the pseudo-element's) the refusal is about.
   GLAY_Pseudo pseudo;  ///< The pseudo-element, or ::GLAY_PSEUDO_NONE.
-  const char * feature; ///< What is refused: a property's name (`float`), or a feature (`display: inline`, `inline content`).
-  const char * step;   ///< The Build Order step that builds it (`3.3`, `7`), or `?` for one no step owns yet.
+  const char * feature; ///< What is refused: a property's name (`float`), or a feature (`display: inline-block`, `inline content (no fonts given)`).
+  const char * step;   ///< The Build Order step that builds it (`3.3b`, `7`), `?` for one no step owns yet, or `-` for what the caller gives (fonts).
 } GLAY_Refusal;
 
 /** @brief The reporting form's callback: called once per refusal, in tree order. */
@@ -90,9 +102,36 @@ typedef void (*GLAY_RefusedFn)(void * user, const GLAY_Refusal * refusal);
  */
 typedef enum GLAY_DocumentMode {
   GLAY_DOCUMENT_NO_QUIRKS = 0, ///< The default.
-  GLAY_DOCUMENT_LIMITED_QUIRKS, ///< Its quirks, the line height calculation quirk and the blocks ignore line-height quirk, act on inline content only, which is refused until inline layout (step 3.3) builds them with it.
-  GLAY_DOCUMENT_QUIRKS          ///< The block quirks (the html element fills the viewport, the body element fills the html element, the percentage height calculation quirk) are applied; its line quirks act on inline content and its table quirks on tables, each refused until built. Needs the tree's `html_name`.
+  GLAY_DOCUMENT_LIMITED_QUIRKS, ///< Its quirks, the line height calculation quirk and the blocks ignore line-height quirk, act on inline content only, which is refused in this mode until step 3.3e builds them.
+  GLAY_DOCUMENT_QUIRKS          ///< The block quirks (the html element fills the viewport, the body element fills the html element, the percentage height calculation quirk) are applied; its line quirks act on inline content, refused in this mode until step 3.3e, and its table quirks on tables, refused until built. Needs the tree's `html_name`.
 } GLAY_DocumentMode;
+
+/**
+ * @brief The faces a font query matched (CSS Fonts 4, 5): the fallback list for text of one style, most preferred
+ * first, and the variation each face is set at.
+ */
+typedef struct GLAY_FontMatch {
+  const GFNT_Face * const * faces;           ///< The faces; at least one when the query matched. Owned by the table.
+  const GFNT_Variation * const * variations; ///< One per face (an entry may be NULL for the face's default), or NULL for all defaults.
+  size_t count;                              ///< How many faces; 0 when no face matches the query.
+} GLAY_FontMatch;
+
+/**
+ * @brief The caller's fonts: how inline layout (design.md §12) finds the faces a computed style names.
+ *
+ * `match` is asked once for each distinct query (a family list, weight, width and slant, as GFNT_FontQuery has them;
+ * a generic family is passed by its keyword, `serif`, `monospace`) and its answer is kept by the context until it is
+ * destroyed, so the faces, variations and arrays it gives must stay valid and unchanged that long. An answer of no
+ * face is a refusal of the text and of every inline box set in that style (`font-family: no face matches`). The
+ * table is copied when the context is made; `user` is the table's.
+ */
+typedef struct GLAY_Fonts {
+  size_t size; ///< `sizeof` this struct as the caller's header has it. Required.
+  /** Match a query: fill `out`, return ::GLAY_OK; anything else fails the layout with that result. Required. */
+  GLAY_Result (*match)(void * user, const GFNT_FontQuery * query, GLAY_FontMatch * out, GLAY_Error * error);
+  void * user;                    ///< Passed to `match`.
+  GFNT_FontProvider provider;     ///< The fallback provider shaping asks for a character no listed face has; zeroed for none.
+} GLAY_Fonts;
 
 /** @brief What a context is made with. Start from glay_context_options_default(). */
 typedef struct GLAY_ContextOptions {
@@ -105,6 +144,12 @@ typedef struct GLAY_ContextOptions {
   const GLAY_Limits * limits;         ///< Resolved when the context is made (NULL: the defaults).
   const GLAY_Allocator * allocator;   ///< NULL: the default.
   GLAY_DocumentMode mode;             ///< The document's mode.
+  /**
+   * The fonts inline content is set in. NULL: none, and every piece of inline content (text, and every inline-level
+   * box) is refused as `inline content (no fonts given)`. Copied when the context is made. Read only when `size`
+   * reaches it, so a caller built against the struct without it has none.
+   */
+  const GLAY_Fonts * fonts;
 } GLAY_ContextOptions;
 
 /** @brief The defaults: `size` set, `strict` true, everything else NULL. */

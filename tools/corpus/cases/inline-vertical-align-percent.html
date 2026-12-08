@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>inline-vertical-align-percent</title>
+<meta name="spec" content="css2 §10.8.1 vertical-align">
+<meta name="assert" content="A vertical-align percentage is of the box's own line-height.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#s { vertical-align: 50%; line-height: 20px; } #t { vertical-align: -25%; line-height: 40px; }
+</style>
+<div id="a">X<span id="s">X</span></div><div id="b">X<span id="t">X</span></div>

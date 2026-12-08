@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>inline-text-indent</title>
+<meta name="spec" content="css-text-3 8.1">
+<meta name="assert" content="text-indent shifts the first line's content from the start edge, a percentage of the block's width; later lines are not indented.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: 200px; text-indent: 30px; } #b { width: 200px; text-indent: 10%; }
+</style>
+<div id="a"><span id="s">X</span></div><div id="b"><span id="t">XXXX XXXX XX</span></div>

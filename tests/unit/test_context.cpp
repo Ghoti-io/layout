@@ -29,6 +29,8 @@
 #include <ghoti.io/markup/html.h>
 #include <ghoti.io/markup/tree.h>
 
+#include "test_helpers.h"
+
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -39,149 +41,6 @@
 #include <vector>
 
 namespace {
-
-const GMARK_CSS_Registry * registry() {
-  static GMARK_CSS_Registry * r = [] {
-    GMARK_CSS_Registry * out = nullptr;
-    EXPECT_EQ(gmark_css_registry_new(nullptr, &out), GMARK_CSS_OK);
-    return out;
-  }();
-  return r;
-}
-
-int32_t px(double v) {
-  GLAY_Unit u{};
-  bool c = false;
-  EXPECT_TRUE(glay_unit_from_px(v, &u, &c));
-  return glay_unit_to_raw(u);
-}
-
-GLAY_Unit U(double v) {
-  GLAY_Unit u{};
-  bool c = false;
-  EXPECT_TRUE(glay_unit_from_px(v, &u, &c));
-  return u;
-}
-
-uint32_t all_rendered(void *, const void *) {
-  return GMARK_CSSOM_ELEMENT_STATE_ALL;
-}
-
-// A page: markup's tree, its CSSOM document with the HTML user-agent sheet, the binding, the adapter.
-struct Page {
-  GMARK_Tree_Document * markup = nullptr;
-  GMARK_CSS_Markup_Adapter * css = nullptr;
-  GMARK_CSS_Selector_Match_Options mo{};
-  GMARK_CSSOM_Document * doc = nullptr;
-  GMARK_CSSOM_Markup_Binding * binding = nullptr;
-  GLAY_MarkupTree * adapter = nullptr;
-
-  // `quirks`: no doctype, so Markup parses the page in quirks mode, and the HTML Standard's quirks sheet is registered.
-  explicit Page(const std::string & body, const std::string & sheet = "", bool quirks = false) {
-    std::string html = std::string(quirks ? "" : "<!DOCTYPE html>") + "<html><head><style>html,body{margin:0;padding:0}" +
-        sheet + "</style></head><body>" + body + "</body></html>";
-    GMARK_HTML_Result hr;
-    std::memset(&hr, 0, sizeof hr);
-    EXPECT_EQ(gmark_html_parse(html.data(), html.size(), nullptr, &markup, &hr), GMARK_HTML_OK);
-    gmark_html_result_free(&hr);
-    EXPECT_EQ(gmark_css_markup_adapter_new(markup, nullptr, &css), GMARK_CSS_OK);
-    mo = gmark_css_markup_match_options(css);
-    GMARK_CSSOM_Config c = gmark_cssom_config_default();
-    c.registry = registry();
-    c.element_interface = gmark_css_markup_interface(css);
-    c.match_options = &mo;
-    c.tree_version = &gmark_cssom_markup_tree_version;
-    c.tree_version_user = markup;
-    c.element_state = &all_rendered;
-    EXPECT_EQ(gmark_cssom_document_new(&c, &doc), GMARK_CSS_OK);
-    EXPECT_EQ(gmark_cssom_document_register_html_ua_sheet(doc, GMARK_CSS_HTML_UA_STANDARD, nullptr, nullptr), GMARK_CSS_OK);
-    // The HTML Standard's presentational hints, as a browser has them (ol's start and reversed, li's value).
-    EXPECT_EQ(gmark_cssom_document_register_html_presentational_hints(doc, nullptr, nullptr), GMARK_CSS_OK);
-    if (quirks) {
-      EXPECT_EQ(gmark_tree_document_mode(markup), GMARK_TREE_MODE_QUIRKS);
-      EXPECT_EQ(gmark_cssom_document_register_html_ua_sheet(doc, GMARK_CSS_HTML_UA_QUIRKS, nullptr, nullptr), GMARK_CSS_OK);
-    }
-    GMARK_CSSOM_Markup_Options bo = gmark_cssom_markup_options_default();
-    EXPECT_EQ(gmark_cssom_markup_binding_new(doc, gmark_cssom_document_scope(doc), markup, &bo, &binding), GMARK_CSS_OK);
-    sync();
-    GLAY_MarkupTreeOptions o = glay_markup_tree_options_default();
-    o.document = doc;
-    o.tree = markup;
-    EXPECT_EQ(glay_markup_tree_create(&o, &adapter, nullptr), GLAY_OK);
-  }
-  Page(const Page &) = delete;
-  Page & operator=(const Page &) = delete;
-  ~Page() {
-    glay_markup_tree_destroy(adapter);
-    gmark_cssom_markup_binding_free(binding);
-    gmark_cssom_document_release(doc);
-    gmark_css_markup_adapter_free(css);
-    gmark_tree_document_free(markup);
-  }
-  void sync() {
-    EXPECT_EQ(gmark_cssom_markup_sync(binding, nullptr), GMARK_CSS_OK);
-  }
-  GMARK_Tree_Node * el(const char * selector) const {
-    GMARK_Tree_Node * n = nullptr;
-    EXPECT_EQ(gmark_tree_query_selector(gmark_tree_document_root(markup), selector, std::strlen(selector), nullptr, &n, nullptr),
-        GMARK_TREE_OK);
-    return n;
-  }
-  const GLAY_StyledTree * t() const {
-    return glay_markup_tree_interface(adapter);
-  }
-};
-
-GLAY_Environment viewport(double w = 1280, double h = 800, uint64_t version = 1) {
-  GLAY_Environment e{};
-  e.version = version;
-  e.viewport_width = U(w);
-  e.viewport_height = U(h);
-  return e;
-}
-
-struct Refused {
-  std::vector<std::string> features;
-  std::vector<const void *> nodes;
-  static void fn(void * user, const GLAY_Refusal * r) {
-    static_cast<Refused *>(user)->features.push_back(std::string(r->feature) + " (" + r->step + ")");
-    static_cast<Refused *>(user)->nodes.push_back(r->node);
-  }
-};
-
-struct Context {
-  GLAY_Context * c = nullptr;
-  Refused refused;
-  Context(const Page & p, bool strict = true, GLAY_DocumentMode mode = GLAY_DOCUMENT_NO_QUIRKS) {
-    GLAY_ContextOptions o = glay_context_options_default();
-    o.tree = p.t();
-    o.registry = registry();
-    o.strict = strict;
-    o.mode = mode;
-    if (!strict) {
-      o.refused = &Refused::fn;
-      o.refused_user = &refused;
-    }
-    EXPECT_EQ(glay_context_create(&o, &c, nullptr), GLAY_OK);
-  }
-  Context(const Context &) = delete;
-  Context & operator=(const Context &) = delete;
-  ~Context() {
-    glay_context_destroy(c);
-  }
-};
-
-// A box's border box in the initial containing block, physical, in 1/64 px: {x, y, width, height}.
-struct Rect {
-  int32_t x, y, w, h;
-  bool operator==(const Rect & o) const {
-    return x == o.x && y == o.y && w == o.w && h == o.h;
-  }
-};
-
-std::ostream & operator<<(std::ostream & os, const Rect & r) {
-  return os << "{" << r.x / 64.0 << ", " << r.y / 64.0 << ", " << r.w / 64.0 << ", " << r.h / 64.0 << "}";
-}
 
 // The boxes of ::before and ::after found by the last walk, by originating element and pseudo-element.
 std::map<std::pair<const void *, int>, Rect> g_pseudo;
@@ -247,9 +106,6 @@ std::map<const void *, Rect> layout(Context & cx, const GLAY_Environment & env, 
   return out;
 }
 
-Rect R(double x, double y, double w, double h) {
-  return Rect{px(x), px(y), px(w), px(h)};
-}
 
 } // namespace
 
@@ -491,14 +347,16 @@ TEST(Contents, TextAndFlowAreJudgedByTheRightElement) {
     const char * sheet;
     const char * feature;
   } cases[] = {
-      {"<div id=c> </div>", "#c{display:contents;white-space-collapse:preserve}", "inline content"},
+      {"<div id=c> </div>", "#c{display:contents;white-space-collapse:preserve}",
+          "white-space: an inline box's other than its block container's"},
       {"<div id=p><div id=c> </div></div>", "#p{white-space-collapse:preserve} #c{display:contents;white-space-collapse:collapse}",
           nullptr},
       {"<div id=c><div id=k></div></div>", "#c{display:contents;writing-mode:vertical-rl}",
           "orthogonal flow: an automatic or percentage inline size"},
       {"<div id=c><div id=k></div></div>", "#c{display:contents;writing-mode:vertical-rl} #k{writing-mode:horizontal-tb}",
           nullptr},
-      {"<div id=c></div>", "#c{display:contents} #c::before{content:'x';display:block}", "inline content"},
+      {"<div id=c></div>", "#c{display:contents} #c::before{content:'x';display:block;writing-mode:vertical-rl;height:9px}",
+          "inline layout in a vertical writing mode"},
       {"<div id=c></div>", "#c{display:contents;float:left;width:min-content}", nullptr},
   };
   for (const Case & k : cases) {
@@ -612,6 +470,7 @@ TEST(Generated, TheRootHasThemToo) {
 }
 
 // What content puts in the box is refused by the step that builds it, the pseudo-element named; the box is laid out.
+// Its text is set (in the test fonts): the box's height is fixed, so the text changes nothing after it.
 TEST(Generated, ContentIsRefusedByItsStep) {
   struct Case {
     const char * decl;
@@ -619,23 +478,23 @@ TEST(Generated, ContentIsRefusedByItsStep) {
   } cases[] = {
       {"content:''", nullptr},
       {"content:'' '' no-open-quote no-close-quote", nullptr},
-      {"content:'x'", "inline content (3.3)"},
-      {"content:attr(title)", "inline content (3.3)"},
-      {"content:counter(c)", "inline content (3.3)"},
-      {"content:counters(c, '.')", "inline content (3.3)"},
+      {"content:'x'", nullptr},
+      {"content:attr(title)", nullptr},
+      {"content:counter(c)", nullptr},
+      {"content:counters(c, '.')", nullptr},
       {"content:counter(c, upper-roman)", "generated content: a counter style other than decimal (3.2)"},
-      {"content:counter(c, decimal)", "inline content (3.3)"},
+      {"content:counter(c, decimal)", nullptr},
       {"content:disc", "generated content: a counter style other than decimal (3.2)"},
-      {"content:open-quote", "generated content: quotes: auto (3.3)"}, // the initial quotes
+      {"content:open-quote", "generated content: quotes: auto (3.3c)"}, // the initial quotes
       {"content:open-quote;quotes:none", nullptr},
       {"content:open-quote;quotes:'' ''", nullptr},
-      {"content:open-quote;quotes:'<' '>'", "inline content (3.3)"},
+      {"content:open-quote;quotes:'<' '>'", nullptr},
       {"content:close-quote;quotes:'<' '>'", nullptr}, // at depth 0: ignored, no mark
       {"content:contents", nullptr},                   // the element has used its contents
       {"content:target-counter('#a', c)", "generated content: cross-references (7)"},
       {"content:target-text('#a')", "generated content: cross-references (7)"},
       {"content:string(x)", "generated content: named strings (7)"},
-      {"content:leader(dotted)", "generated content: leader() (3.3)"},
+      {"content:leader(dotted)", "generated content: leader() (3.3c)"},
       {"content:url(a.png)", "generated content: an image (3.4)"},
       {"content:linear-gradient(red, blue)", "generated content: an image (3.4)"},
       {"content:'' / 'alt text'", nullptr},
@@ -688,8 +547,8 @@ TEST(Generated, APseudoElementsDisplayAndPropertiesAreChecked) {
     const char * decl;
     const char * feature;
   } cases[] = {
-      {"content:''", "display: inline (3.3)"},
-      {"content:'';display:list-item", "display: list-item on ::before or ::after (3.3)"},
+      {"content:'';unicode-bidi:isolate", "unicode-bidi (3)"}, // display: inline, an inline box
+      {"content:'';display:list-item", "display: list-item on ::before or ::after (3.3c)"},
       {"content:'';display:table", "display: table (7)"},
       {"content:'';display:block;float:left", "float (7)"},
       {"content:'';display:block;width:max-content", "width: an intrinsic size (3.5)"},
@@ -939,11 +798,9 @@ TEST(Counters, ARefusedItemIsAbsentFromTheText) {
   layout(cx, viewport());
   EXPECT_EQ(TX(p, "#a", GLAY_PSEUDO_BEFORE), "[]");
   EXPECT_EQ(TX(p, "#b", GLAY_PSEUDO_BEFORE), "()");
-  ASSERT_EQ(cx.refused.features.size(), 4u);
+  ASSERT_EQ(cx.refused.features.size(), 2u);
   EXPECT_EQ(cx.refused.features[0], "generated content: a counter style other than decimal (3.2)");
-  EXPECT_EQ(cx.refused.features[1], "inline content (3.3)");
-  EXPECT_EQ(cx.refused.features[2], "generated content: quotes: auto (3.3)");
-  EXPECT_EQ(cx.refused.features[3], "inline content (3.3)");
+  EXPECT_EQ(cx.refused.features[1], "generated content: quotes: auto (3.3c)");
 }
 
 // ---- CSS Lists 3, 2 and 3: list items and their markers ----
@@ -1000,7 +857,7 @@ TEST(Lists, AListItemIsABlock) {
   boxes = layout(cq, viewport());
   EXPECT_EQ(boxes[q.el("#b")].y, px(7));
   ASSERT_EQ(cq.refused.features.size(), 1u);
-  EXPECT_EQ(cq.refused.features[0], "::marker (list-style-position: outside) (3.3)");
+  EXPECT_EQ(cq.refused.features[0], "::marker (list-style-position: outside) (3.3c)");
   Page f("<div id=a></div>", "#a{display:flow-root list-item;list-style-type:none;height:4px}");
   Context cf(f);
   boxes = layout(cf, viewport());
@@ -1127,8 +984,11 @@ TEST(Refusal, TheStrictFormFailsNamingTheFeature) {
     const char * sheet;
     const char * feature;
   } cases[] = {
-      {"<div>X</div>", "", "inline content"},
-      {"<span></span>", "", "display: inline"},
+      {"<div>X</div>", "", nullptr},
+      {"<span></span>", "", nullptr},
+      {"<div id=a>X</div>", "#a{unicode-bidi:plaintext}", "unicode-bidi"},
+      {"<span id=a></span>", "#a{unicode-bidi:isolate}", "unicode-bidi"},
+      {"<div id=a>X</div>", "#a{writing-mode:vertical-rl;height:50px}", "inline layout in a vertical writing mode"},
       {"<div id=a></div>", "#a{display:flex}", "display: flex"},
       {"<div id=a></div>", "#a{display:-webkit-box}", "display: -webkit-box"},
       {"<div id=a></div>", "#a{display:-webkit-inline-box}", "display: -webkit-inline-box"},
@@ -1145,9 +1005,12 @@ TEST(Refusal, TheStrictFormFailsNamingTheFeature) {
       {"<div id=a></div>", "#a{writing-mode:vertical-rl}", "orthogonal flow: an automatic or percentage inline size"},
       {"<div id=a></div>", "#a{writing-mode:vertical-rl;height:50%}", "orthogonal flow: an automatic or percentage inline size"},
       {"<div id=a></div>", "#a{writing-mode:vertical-rl;height:50px}", nullptr},
-      {"<div id=a></div>", "#a::before{content:'x'}", "display: inline"},
-      {"<div id=a></div>", "#a{white-space-collapse:preserve}", nullptr}, // no text inside: nothing to refuse
-      {"<div id=a> </div>", "#a{white-space-collapse:preserve}", "inline content"},
+      {"<div id=a></div>", "#a::before{content:'x'}", nullptr},
+      {"<div id=a></div>", "#a::before{content:'x';display:list-item}", "display: list-item on ::before or ::after"},
+      {"<div id=a></div>", "#a{white-space-collapse:preserve}", nullptr},
+      {"<div id=a> </div>", "#a{white-space-collapse:preserve}", nullptr},
+      {"<div id=a> <span id=s>x</span></div>", "#s{white-space-collapse:preserve}",
+          "white-space: an inline box's other than its block container's"},
   };
   for (const Case & k : cases) {
     Page p(k.body, k.sheet);
@@ -1162,13 +1025,16 @@ TEST(Refusal, TheStrictFormFailsNamingTheFeature) {
 }
 
 TEST(Refusal, TheReportingFormLaysOutTheRest) {
-  Page p("<div id=a>X</div><span></span><div id=b></div>", "#a{height:20px;float:left} #b{height:5px}");
+  Page p("<div id=a>X</div><span id=s>Y</span><div id=b></div>",
+      "#a{height:20px;float:left;unicode-bidi:plaintext} #s{unicode-bidi:isolate} #b{height:5px}");
   Context cx(p, false);
   auto boxes = layout(cx, viewport());
-  // The text reads as absent and the float as none; the span makes no box.
+  // A refused property is laid out as its initial value: the float as none, unicode-bidi as normal, so the span's
+  // line (16px of the test font at line-height: normal, its anonymous block's) comes after #a.
   EXPECT_EQ(boxes[p.el("#a")], R(0, 0, 1280, 20));
-  EXPECT_EQ(boxes[p.el("#b")].y, px(20));
-  std::vector<std::string> want = {"float (7)", "inline content (3.3)", "display: inline (3.3)"};
+  EXPECT_EQ(boxes[p.el("#s")], R(0, 20, 16, 16));
+  EXPECT_EQ(boxes[p.el("#b")].y, px(20 + 16));
+  std::vector<std::string> want = {"float (7)", "unicode-bidi (3)", "unicode-bidi (3)"};
   EXPECT_EQ(cx.refused.features, want);
   // Reported again at every layout, for the tree as it is.
   layout(cx, viewport(1000));
@@ -1439,8 +1305,25 @@ TEST(Cache, AChangeOfDisplayRebuildsTheBoxes) {
 // The result cache's gate (design.md §4, §12): over generated edit sequences, the incremental layout equals a
 // layout from scratch after every edit. It is seen to fail: an edit the caller does not report leaves the
 // incremental result stale, and the comparison catches it.
+// A layout that may be refused: the boxes, or the result and the refused feature.
+std::map<const void *, Rect> try_layout(Context & cx, const GLAY_Environment & env, GLAY_Result * r, std::string * field) {
+  GLAY_LayoutResult * res = nullptr;
+  GLAY_Error e{};
+  std::map<const void *, Rect> out;
+  g_pseudo.clear();
+  g_text.clear();
+  *r = glay_context_layout(cx.c, &env, &res, &e);
+  *field = e.field ? e.field : "";
+  if (*r == GLAY_OK) {
+    walk(glay_layout_result_fragment(res), 0, 0, out);
+    glay_layout_result_unref(res);
+  }
+  return out;
+}
+
 TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
-  const char * classes[] = {"", "w1", "w2", "m1", "m2", "p1", "h1", "h2", "n", "f", "bb", "mx", "c", "g", "vr", "vl", "ht", "li", "q"};
+  const char * classes[] = {"", "w1", "w2", "m1", "m2", "p1", "h1", "h2", "n", "f", "bb", "mx", "c", "g", "vr", "vl", "ht", "li",
+      "q", "i1", "i2", "i3", "i4", "t1", "t2", "t3"};
   const std::string sheet =
       ".w1{width:300px} .w2{width:40%} .m1{margin:7px auto 3px} .m2{margin:-5px 11px 13px -2px} .p1{padding:9px 1% 4px}"
       ".h1{height:33px} .h2{height:20%;min-height:6px} .n{display:none} .f{display:flow-root;margin-top:12px}"
@@ -1450,18 +1333,31 @@ TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
       ".vr{writing-mode:vertical-rl;height:60px;margin:4px auto} .vl{writing-mode:vertical-lr;height:40px}"
       ".ht{writing-mode:horizontal-tb;width:50px;margin-left:auto}"
       ".li{display:list-item;list-style-type:none;counter-increment:k;margin-top:3px}"
-      ".q::after{content:open-quote;quotes:none;display:block;height:2px}";
-  const std::string body = "<div id=e0><div id=e1></div><div id=e2><div id=e3></div><div id=e4></div></div></div>"
-                           "<div id=e5><div id=e6><div id=e7></div></div></div><div id=e8> </div><div id=e9></div>";
-  // Text stays document white space, which makes no box: other text is inline content, refused until step 3.3.
-  const char * spaces[] = {" ", "\n\t", "  \r\n ", ""};
+      ".q::after{content:open-quote;quotes:none;display:block;height:2px}"
+      // Inline boxes and what an inline formatting context reads (step 3.3a).
+      // (unicode-bidi: the user-agent sheet isolates a div, and an isolated inline box is refused.)
+      ".i1,.i2,.i3,.i4{display:inline;unicode-bidi:normal} .i1{padding:0 3px;margin-left:2px}"
+      ".i2{vertical-align:5px;line-height:30px} .i3{box-decoration-break:clone;border-right:4px solid} .i4{font-size:10px}"
+      ".t1{text-align:center;width:90px} .t2{text-indent:15px;line-height:25px} .t3{white-space:pre;width:70px}";
+  const std::string body_text = "<div id=e0><div id=e1></div><div id=e2><div id=e3></div><div id=e4></div></div></div>"
+                           "<div id=e5><div id=e6><div id=e7></div></div></div><div id=e8> </div><div id=e9>Y<span "
+                           "id=e10>Z Z</span></div>";
+  // In quirks mode inline content is refused (the line height quirks, step 3.3e): the same elements, no text.
+  const std::string body_quirks = "<div id=e0><div id=e1></div><div id=e2><div id=e3></div><div id=e4></div></div></div>"
+                                  "<div id=e5><div id=e6><div id=e7></div></div></div><div id=e8> </div><div id=e9></div>"
+                                  "<div id=e10></div>";
+  // White space, which makes no box between blocks, and text, which makes lines (wrapping in the narrower widths).
+  const char * spaces[] = {" ", "\n\t", "  \r\n ", "", "X", "XX XX XXX", " X  X\nX XXXXXXX XX X X X "};
   std::mt19937 rng(20261207);
-  size_t compared = 0, hits = 0;
+  size_t compared = 0, hits = 0, refused = 0;
   // Forty sequences in no-quirks mode, then twenty in quirks mode, where the html and body fill quirks read the
   // available block size and percentage heights walk up through auto heights (the h2 class).
   for (int seq = 0; seq < 60; seq++) {
     bool quirks = seq >= 40;
     GLAY_DocumentMode mode = quirks ? GLAY_DOCUMENT_QUIRKS : GLAY_DOCUMENT_NO_QUIRKS;
+    const std::string & body = quirks ? body_quirks : body_text;
+    const char * const * texts = spaces;
+    size_t text_count = quirks ? 4 : sizeof spaces / sizeof spaces[0]; // white space only, in quirks mode
     Page live(body, sheet, quirks);
     Context inc(live, true, mode);
     GLAY_Environment env = viewport(1280, 800, 1);
@@ -1474,7 +1370,7 @@ TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
       else if (kind == 2) {
         // A child list: a new element, with a class, at the end of one of the ten.
         char sel[8];
-        std::snprintf(sel, sizeof sel, "#e%u", unsigned(rng() % 10));
+        std::snprintf(sel, sizeof sel, "#e%u", unsigned(rng() % 11));
         GMARK_Tree_Node * parent = live.el(sel);
         GMARK_Tree_Node * k = nullptr;
         ASSERT_EQ(gmark_tree_create_element(live.markup, GMARK_TREE_NS_HTML, nullptr, "div", &k), GMARK_TREE_OK);
@@ -1487,9 +1383,9 @@ TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
       }
       else if (kind == 3) {
         // A text node's data.
-        GMARK_Tree_Node * t = gmark_tree_node_first_child(live.el("#e8"));
+        GMARK_Tree_Node * t = gmark_tree_node_first_child(live.el(quirks || rng() % 2 ? "#e8" : "#e10"));
         ASSERT_NE(t, nullptr);
-        const char * sp = spaces[rng() % (sizeof spaces / sizeof spaces[0])];
+        const char * sp = texts[rng() % text_count];
         ASSERT_EQ(gmark_tree_node_set_data(t, sp, std::strlen(sp)), GMARK_TREE_OK);
         live.sync();
         GLAY_Change ch{t, GLAY_CHANGE_TEXT};
@@ -1499,11 +1395,11 @@ TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
         // A class on one of the ten, or on the html or the body element: in quirks mode a change of the html
         // element's margins changes what the body is offered to fill and nothing the body's percentages read.
         char sel[8];
-        unsigned which = rng() % 12;
-        if (which < 10) {
+        unsigned which = rng() % 13;
+        if (which < 11) {
           std::snprintf(sel, sizeof sel, "#e%u", which);
         } else {
-          std::snprintf(sel, sizeof sel, "%s", which == 10 ? "html" : "body");
+          std::snprintf(sel, sizeof sel, "%s", which == 11 ? "html" : "body");
         }
         GMARK_Tree_Node * n = live.el(sel);
         const char * cls = classes[rng() % (sizeof classes / sizeof classes[0])];
@@ -1512,9 +1408,15 @@ TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
         GLAY_Change ch{n, GLAY_CHANGE_STYLE};
         ASSERT_EQ(glay_context_changed(inc.c, &ch, 1, nullptr), GLAY_OK);
       }
-      auto got = layout(inc, env);
+      // A refusal (text in a vertical writing mode, an inline box in another writing mode) must be the same one.
+      GLAY_Result rg, rw;
+      std::string fg, fw;
+      auto got = try_layout(inc, env, &rg, &fg);
       Context scratch(live, true, mode);
-      auto want = layout(scratch, env);
+      auto want = try_layout(scratch, env, &rw, &fw);
+      ASSERT_EQ(rg, rw) << "sequence " << seq << " step " << step << ": " << fg << " / " << fw;
+      ASSERT_EQ(fg, fw) << "sequence " << seq << " step " << step;
+      refused += rg != GLAY_OK;
       ASSERT_EQ(got.size(), want.size()) << "sequence " << seq << " step " << step;
       for (const auto & kv : want) {
         ASSERT_EQ(got.count(kv.first), 1u);
@@ -1525,11 +1427,15 @@ TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
     hits += glay_context_stats(inc.c).cache_hits;
   }
   EXPECT_EQ(compared, 720u);
-  EXPECT_GE(hits, compared); // the cache answered, so the comparison measured it
-  std::printf("incremental: %zu layouts compared with scratch, %zu answered in part from the cache\n", compared, hits);
+  // The cache answered, so the comparison measured it. Fewer than one hit a layout: a restyle of a block container with
+  // inline content, and every text edit, generate the boxes again (design.md §12), and a refused layout asks nothing.
+  EXPECT_GE(hits * 2, compared);
+  EXPECT_LT(refused * 4, compared); // most layouts are laid out, so the comparison measured boxes
+  std::printf("incremental: %zu layouts compared with scratch, %zu answered in part from the cache, %zu refused alike\n",
+      compared, hits, refused);
 
   // The control: a change made and not reported.
-  Page live(body, sheet);
+  Page live(body_text, sheet);
   Context inc(live);
   layout(inc, viewport());
   ASSERT_EQ(gmark_tree_element_set_attribute(live.el("#e3"), nullptr, nullptr, "class", "h1", 2), GMARK_TREE_OK);

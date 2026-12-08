@@ -12,3 +12,6 @@ docs
 # Python
 **/__pycache__
 *.pyc
+
+# Pinned third-party data, fetched by tools/*/fetch.sh
+third_party

@@ -9,16 +9,16 @@ PROJECT := layout
 
 # The libraries this one depends on.  Each is found by pkg-config and is a hard
 # error when it is not.  `markup` gives the writing-mode mapping (geometry.c) and
-# the styles; `layout-inline` is what inline layout will be written on, and no
-# source file uses it yet.
-DEPS := cutil markup layout-inline
+# the styles; `layout-inline` sets inline formatting contexts' lines (inline.c),
+# in the faces `font` gives (the caller's GLAY_Fonts table names them).
+DEPS := cutil markup layout-inline font
 
 # The Ghoti libraries this one may include or link (check-edges): exactly DEPS, never more, so an
-# edge is allowed only once the suite manifest declares it. The design allows `math` and `font`
-# as well (design.md §1); each joins DEPS, this list and the manifest in the commit
-# that first uses it. No exemption from check-libm: the engine's arithmetic is integer, and
+# edge is allowed only once the suite manifest declares it. The design allows `math` as well
+# (design.md §1); it joins DEPS, this list and the manifest in the commit that first uses it.
+# No exemption from check-libm: the engine's arithmetic is integer, and
 # libm's implementations differ by platform.
-EDGES_ALLOWED := cutil|markup|layout-inline
+EDGES_ALLOWED := cutil|markup|layout-inline|font
 LIBM_EXEMPT := no
 
 BUILD ?= release
@@ -233,7 +233,7 @@ TESTFLAGS := `PKG_CONFIG_PATH=$(PKG_CONFIG_LOOKUP_PATH) pkg-config --libs --cfla
 #
 # coverage clears this: --coverage links the gcov runtime, whose mangle_path
 # check-symbols is right to reject in a shipping library.
-TEST_GATES ?= check-symbols check-aliasing check-stamps check-unit-ops check-percent examples check-fp-contract check-edges check-libm check-no-x87 check-gates check-ledger check-corpus check-sanitizer-build
+TEST_GATES ?= check-symbols check-aliasing check-stamps check-unit-ops check-percent examples check-fp-contract check-edges check-libm check-no-x87 check-gates check-ledger check-corpus check-sanitizer-build check-ahem
 
 VALGRIND_FLAGS := --leak-check=full --show-leak-kinds=definite,indirect,possible --track-origins=yes --error-exitcode=1
 
@@ -367,18 +367,28 @@ ledger: $(PIN_DUMP) ## Regenerate the property ledger from the installed markup 
 # writes against the browsers' recordings and the rulings.
 CORPUS_ANSWERS := $(APP_DIR)/tools/answers$(EXE_EXTENSION)
 
+# The font the corpus answers and the unit tests set text in: Ahem, which tools/fonts/fetch.sh fetches by its pin. A
+# file that is missing or does not hash as pinned fails here, naming the fetch, rather than failing the tests that set
+# text in it one by one.
+AHEM := third_party/fonts/Ahem.ttf
+
+check-ahem: ## Fail unless the pinned Ahem is fetched (tools/fonts/fetch.sh)
+	@test -f $(AHEM) || { printf 'check-ahem: %s is missing: run tools/fonts/fetch.sh\n' '$(AHEM)' >&2; exit 1; }
+	@got=$$(sha256sum $(AHEM) | cut -d' ' -f1); want=$$(cat tools/fonts/AHEM_SHA256); \
+	  if [ "$$got" != "$$want" ]; then printf 'check-ahem: %s hashes %s, pinned %s: run tools/fonts/fetch.sh\n' '$(AHEM)' "$$got" "$$want" >&2; exit 1; fi
+
 $(CORPUS_ANSWERS): tools/corpus/answers.c $(APP_DIR)/$(STATIC_TARGET) $(FLAGS_STAMP) | $(APP_DIR)/$(TARGET) $(LIBVER_GEN)
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) $(INCLUDE) -o $@ $< $(LDFLAGS) $(SELF_LIBRARY) $(DEP_LIBS)
 
-check-corpus: $(CORPUS_ANSWERS) ## Check the recorded corpus, prove its checks fail on planted defects, and score layout's answers
-	@LD_LIBRARY_PATH="$(TEST_LD_PATH)" $(CORPUS_ANSWERS) tools/corpus/cases > $(BUILD_DIR)/corpus-answers.jsonl
+check-corpus: $(CORPUS_ANSWERS) check-ahem ## Check the recorded corpus, prove its checks fail on planted defects, and score layout's answers
+	@LD_LIBRARY_PATH="$(TEST_LD_PATH)" $(CORPUS_ANSWERS) $(AHEM) tools/corpus/cases > $(BUILD_DIR)/corpus-answers.jsonl
 	@python3 tools/corpus/corpus.py check --answers $(BUILD_DIR)/corpus-answers.jsonl
 
 check-ledger: $(PIN_DUMP) ## Fail if the property ledger misses a pin property or is out of date
 	@LD_LIBRARY_PATH="$(TEST_LD_PATH)" tools/ledger/check-ledger.sh $(PIN_DUMP)
 
-.PHONY: clean cloc docs docs-pdf examples coverage check-symbols check-stamps check-aliasing check-unit-ops check-percent check-fp-contract check-edges check-libm check-no-x87 check-gates check-ledger check-corpus ledger
+.PHONY: clean cloc docs docs-pdf examples coverage check-symbols check-stamps check-aliasing check-unit-ops check-percent check-fp-contract check-edges check-libm check-no-x87 check-gates check-ledger check-corpus check-ahem ledger
 .PHONY: libver-gen
 .PHONY: all install test test-quiet test-asan test-valgrind test-valgrind-quiet test-watch uninstall watch check-sanitizer-build
 .PHONY: all-debug install-debug test-debug test-valgrind-debug test-watch-debug uninstall-debug watch-debug
@@ -514,7 +524,7 @@ test: $(APP_DIR)/$(TARGET) $(TEST_EXECUTABLES) $(TEST_GATES) ## Build and run th
 		LD_LIBRARY_PATH="$(TEST_LD_PATH)" $$test_exe --gtest_brief=1 || exit 1; \
 	done
 
-test-quiet: $(APP_DIR)/$(TARGET) $(TEST_EXECUTABLES) ## Run tests, one line per suite
+test-quiet: $(APP_DIR)/$(TARGET) $(TEST_EXECUTABLES) check-ahem ## Run tests, one line per suite
 	@total_tests=0; total_passed=0; total_failed=0; total_time=0; failed_suites=""; any_failed=0; \
 	printf '\n%-30s %8s %10s %s\n' "Test Suite" "Tests" "Time" "Status"; \
 	for test_exe in $(TEST_EXECUTABLES); do \
@@ -549,7 +559,7 @@ test-quiet: $(APP_DIR)/$(TARGET) $(TEST_EXECUTABLES) ## Run tests, one line per 
 		exit 1; \
 	fi
 
-test-valgrind: $(APP_DIR)/$(TARGET) $(TEST_EXECUTABLES) ## Run the tests under Valgrind
+test-valgrind: $(APP_DIR)/$(TARGET) $(TEST_EXECUTABLES) check-ahem ## Run the tests under Valgrind
 ifeq ($(OS_NAME), Linux)
 	@for test_exe in $(TEST_EXECUTABLES); do \
 		printf '\n### Valgrind %s ###\n\n' "$$(basename $$test_exe)"; \
@@ -606,7 +616,8 @@ ASAN_FLAGS_STAMP := $(ASAN_OBJ_DIR)/.flags
 ASAN_APP_DIR := $(ASAN_BUILD_DIR)/apps
 ASAN_LIBOBJECTS := $(patsubst src/%.c,$(ASAN_OBJ_DIR)/%.o,$(SOURCES))
 ASAN_DEPFILES := $(ASAN_LIBOBJECTS:.o=.d) \
-	$(foreach pair,$(TEST_PAIRS),$(ASAN_OBJ_DIR)/tests/$(basename $(notdir $(word 1,$(subst |, ,$(pair))))).d)
+	$(foreach pair,$(TEST_PAIRS),$(ASAN_OBJ_DIR)/tests/$(basename $(notdir $(word 1,$(subst |, ,$(pair))))).d) \
+	$(patsubst tests/%.cpp,$(ASAN_OBJ_DIR)/tests/%.d,$(TEST_HELPER_SRC))
 -include $(ASAN_DEPFILES)
 ASAN_ARCHIVE := $(ASAN_APP_DIR)/$(STATIC_TARGET)
 ASAN_SELF_LIBRARY := -Wl,--whole-archive $(ASAN_ARCHIVE) -Wl,--no-whole-archive $(DEP_LIBS)
@@ -634,12 +645,14 @@ $(ASAN_OBJ_DIR)/tests/%.o: tests/unit/%.cpp $(ASAN_FLAGS_STAMP) | $(LIBVER_GEN)
 	@mkdir -p $(@D)
 	$(CXX) $(ASAN_CXXFLAGS) $(INCLUDE) -Itests -c $< -MMD -MP -MF $(@:.o=.d) -o $@
 
+ASAN_TEST_HELPER_OBJ := $(patsubst tests/%.cpp,$(ASAN_OBJ_DIR)/tests/%.o,$(TEST_HELPER_SRC))
+
 define asan-test-executable-rule
 ASAN_TEST_OBJ_$1 := $(ASAN_OBJ_DIR)/tests/$(basename $(notdir $1)).o
 
-$(ASAN_APP_DIR)/$2$(EXE_EXTENSION): $$(ASAN_TEST_OBJ_$1) $(ASAN_ARCHIVE)
+$(ASAN_APP_DIR)/$2$(EXE_EXTENSION): $$(ASAN_TEST_OBJ_$1) $(ASAN_TEST_HELPER_OBJ) $(ASAN_ARCHIVE)
 	@mkdir -p $$(@D)
-	$(CXX) $(ASAN_CXXFLAGS) -o $$@ $$(ASAN_TEST_OBJ_$1) $(ASAN_LDFLAGS) $(ASAN_SELF_LIBRARY) $(DEP_LIBS) $(TESTFLAGS)
+	$(CXX) $(ASAN_CXXFLAGS) -o $$@ $$(ASAN_TEST_OBJ_$1) $(ASAN_TEST_HELPER_OBJ) $(ASAN_LDFLAGS) $(ASAN_SELF_LIBRARY) $(DEP_LIBS) $(TESTFLAGS)
 endef
 
 $(foreach pair,$(TEST_PAIRS),\
@@ -648,7 +661,7 @@ $(foreach pair,$(TEST_PAIRS),\
 ASAN_TEST_EXECUTABLES := $(addprefix $(ASAN_APP_DIR)/,$(addsuffix $(EXE_EXTENSION),$(TEST_NAMES)))
 ASAN_RUNTIME := $(shell $(CC) -print-file-name=libasan.so 2>/dev/null)
 
-test-asan: $(ASAN_TEST_EXECUTABLES) ## Build with ASan+UBSan and run the tests
+test-asan: $(ASAN_TEST_EXECUTABLES) check-ahem ## Build with ASan+UBSan and run the tests
 	@for test_exe in $(ASAN_TEST_EXECUTABLES); do \
 		printf '\n### ASan+UBSan %s ###\n\n' "$$(basename $$test_exe)"; \
 		LD_PRELOAD="$(ASAN_RUNTIME)$${LD_PRELOAD:+:$$LD_PRELOAD}" \

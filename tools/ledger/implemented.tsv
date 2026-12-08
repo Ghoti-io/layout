@@ -3,6 +3,8 @@
 # A property is listed when layout reads it. A value, or a use of it, that a later step builds is refused by name
 # where it is met (box generation refuses `display: flex` for step 6, an intrinsic `width` for step 3.5), so a
 # property shared by several steps is listed with the first that reads it (design.md §9).
+alignment-baseline	not-a-length	not-a-length
+baseline-shift	saturate	up
 block-size	saturate	zero
 border-block-end-style	not-a-length	not-a-length
 border-block-end-width	saturate	zero
@@ -20,6 +22,7 @@ border-right-style	not-a-length	not-a-length
 border-right-width	saturate	zero
 border-top-style	not-a-length	not-a-length
 border-top-width	saturate	zero
+box-decoration-break	not-a-length	not-a-length
 box-sizing	not-a-length	not-a-length
 content	not-a-length	not-a-length
 counter-increment	not-a-length	not-a-length
@@ -27,8 +30,15 @@ counter-reset	not-a-length	not-a-length
 counter-set	not-a-length	not-a-length
 direction	not-a-length	not-a-length
 display	not-a-length	not-a-length
+font-family	not-a-length	not-a-length
+font-size	saturate	up
+font-style	not-a-length	not-a-length
+font-weight	not-a-length	not-a-length
+font-width	not-a-length	not-a-length
 height	saturate	zero
 inline-size	saturate	zero
+letter-spacing	saturate	up
+line-height	saturate	up
 list-style-image	not-a-length	not-a-length
 list-style-position	not-a-length	not-a-length
 list-style-type	not-a-length	not-a-length
@@ -57,7 +67,14 @@ padding-left	saturate	zero
 padding-right	saturate	zero
 padding-top	saturate	zero
 quotes	not-a-length	not-a-length
+text-align-all	not-a-length	not-a-length
+text-align-last	not-a-length	not-a-length
+text-indent	saturate	up
 text-orientation	not-a-length	not-a-length
+text-wrap-mode	not-a-length	not-a-length
+unicode-bidi	not-a-length	not-a-length
 visibility	not-a-length	not-a-length
+white-space-collapse	not-a-length	not-a-length
 width	saturate	zero
+word-spacing	saturate	up
 writing-mode	not-a-length	not-a-length

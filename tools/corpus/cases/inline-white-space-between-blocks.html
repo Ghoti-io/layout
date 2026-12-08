@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>inline-white-space-between-blocks</title>
+<meta name="spec" content="css2 §9.2.1.1; css-text-3 4.1.1">
+<meta name="assert" content="White space that collapses between block boxes generates no anonymous block: the blocks are stacked as if it were not there.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#b, #c { height: 7px; }
+</style>
+<div id="a">
+  <div id="b"></div>
+  <div id="c"></div>
+</div>

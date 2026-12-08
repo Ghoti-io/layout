@@ -119,10 +119,11 @@ GLAY_API uint64_t glay_box_style_version(const GLAY_Box * box);
 GLAY_API uint64_t glay_box_content_version(const GLAY_Box * box);
 
 /**
- * @brief A pseudo-element box's generated text: its `content` list (or, for a list item's `::marker` whose `content` is
- * `normal`, its marker string) with the strings, counters and quotation marks resolved (CSS Generated Content 3; CSS
- * Lists 3, 3.2 and 4), as UTF-8 with a NUL after it. The layout context sets it when it generates the box tree; an
- * item it refused contributes nothing.
+ * @brief A box's text, as UTF-8 with a NUL after it. A text run's (a box whose node is a text node) is the text node's
+ * data as it was when the box was generated (its content version is the node's). A pseudo-element box's is its
+ * generated text: its `content` list (or, for a list item's `::marker` whose `content` is `normal`, its marker string)
+ * with the strings, counters and quotation marks resolved (CSS Generated Content 3; CSS Lists 3, 3.2 and 4). The
+ * layout context sets it when it generates the box tree; an item it refused contributes nothing.
  *
  * @param length Receives the length in bytes, without the NUL; may be NULL.
  * @return The text, valid as long as the box; NULL (and a length of 0) for a box with none, and for NULL.

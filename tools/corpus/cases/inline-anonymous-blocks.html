@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>inline-anonymous-blocks</title>
+<meta name="spec" content="css2 §9.2.1.1">
+<meta name="assert" content="A block container with block-level and inline-level content wraps each inline run in an anonymous block box: the text before and after the block child each makes a line of its own.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: 200px; } #b { margin-top: 10px; }
+</style>
+<div id="a">XX<div id="b">X</div>XXX</div><div id="z" style="height:1px"></div>

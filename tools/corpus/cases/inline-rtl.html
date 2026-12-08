@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>inline-rtl</title>
+<meta name="spec" content="css-writing-modes-4 2.1; css-text-3 7.1">
+<meta name="assert" content="In a right-to-left block the line's content starts at the right edge.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: 200px; direction: rtl; }
+</style>
+<div id="a"><span id="s">XX</span></div>
