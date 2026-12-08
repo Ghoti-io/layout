@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>atomic-intrinsic-container</title>
+<meta name="spec" content="css-sizing-3 5.1; css-text-3 5.1">
+<meta name="assert" content="In a min-content container an inline-block is one unbreakable item: the container is the widest of it and the words; in a max-content container the line holds the text and the inline-block together.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.ib { display: inline-block; height: 10px; } #a { width: min-content; } #b { width: max-content; } .w { width: 50px; }
+</style>
+<div id="a">XX <span class="ib w" id="c"></span> XXX</div><div id="b">XX <span class="ib w" id="d"></span> XXX</div><div id="e" style="width:max-content">X<span class="ib" id="f">XX X</span></div>

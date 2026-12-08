@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>atomic-baseline-overflow</title>
+<meta name="spec" content="css2 10.8.1; css-align-3 9.1; css-overflow-3 3">
+<meta name="assert" content="An inline-block that is a scroll container (overflow: hidden) takes its bottom margin edge as its baseline whatever its lines; overflow: clip makes no scroll container, so that one keeps its last line's baseline.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.ib { display: inline-block; width: 40px; } #b { overflow: hidden; } #d { overflow: clip; }
+</style>
+<div id="a">X<span class="ib" id="b">XX XX</span>X</div><div id="c">X<span class="ib" id="d">XX XX</span>X</div>

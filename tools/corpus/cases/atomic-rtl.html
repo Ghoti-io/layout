@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>atomic-rtl</title>
+<meta name="spec" content="css2 9.4.2; unicode-bidi; css2 10.3.9">
+<meta name="assert" content="In a right-to-left line inline-blocks are placed from the right, each margin on its own side.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#w { direction: rtl; width: 200px; } .ib { display: inline-block; width: 20px; height: 10px; } #a { margin-left: 10px; } #b { margin-right: 7px; }
+</style>
+<div id="w"><span class="ib" id="a"></span><span class="ib" id="b"></span>X</div>

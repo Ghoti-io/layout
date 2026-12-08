@@ -678,10 +678,11 @@ TEST(Refusals, InlineContentIsRefusedByName) {
     const char * feature; // the first refusal, "feature (step)"
   } cases[] = {
       {"<div>X</div>", "", nullptr},
-      {"<div><span id=a>X</span></div>", "#a{vertical-align:top}", "vertical-align: top, center or bottom (the line-relative values) (3.3b)"},
-      {"<div><span id=a>X</span></div>", "#a{display:inline-block}", "display: inline-block (3.3b)"},
-      {"<div><span id=a>X</span></div>", "#a{writing-mode:vertical-rl}",
-          "display: inline with a writing mode other than its parent's (an inline-block) (3.3b)"},
+      {"<div><span id=a>X</span></div>", "#a{vertical-align:top}", nullptr},
+      {"<div><span id=a>X</span></div>", "#a{vertical-align:center}", "vertical-align: center (1b)"},
+      {"<div><span id=a>X</span></div>", "#a{display:inline-block}", nullptr},
+      // An inline box of another writing mode is an inline-block, whose own text is vertical (3.3).
+      {"<div><span id=a>X</span></div>", "#a{writing-mode:vertical-rl}", "inline layout in a vertical writing mode (3.3)"},
       {"<div><span id=a>X</span></div>", "#a{unicode-bidi:isolate}", "unicode-bidi (3)"},
       {"<div id=a>X</div>", "#a{unicode-bidi:plaintext}", "unicode-bidi (3)"},
       {"<div id=a>X</div>", "#a{writing-mode:vertical-rl;height:9px}", "inline layout in a vertical writing mode (3.3)"},
@@ -703,7 +704,7 @@ TEST(Refusals, InlineContentIsRefusedByName) {
       {"<div><span id=a>X</span></div>", "#a{vertical-align:middle sub}", nullptr},
       // A baseline other than those four is refused, shifted or not.
       {"<div><span id=a>X</span></div>", "#a{alignment-baseline:central;baseline-shift:5px}",
-          "alignment-baseline: a baseline other than the alphabetic, text-top, text-bottom or middle (3.3b)"},
+          "alignment-baseline: central (1b)"},
       {"<div id=a>X</div>", "#a{text-align:'.'}", "text-align: a string (character alignment in a table column) (7)"},
       {"<div id=a>X</div>", "#a{text-align:justify-all}", nullptr},
       {"<div id=a>X</div>", "#a{text-transform:uppercase}", "text-transform (3)"},

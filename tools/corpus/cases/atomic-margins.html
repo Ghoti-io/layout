@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>atomic-margins</title>
+<meta name="spec" content="css2 10.3.9; css2 8.3">
+<meta name="assert" content="An inline-block's margins take room on its line and are never auto: auto margins are 0, and a negative margin pulls what follows over it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.ib { display: inline-block; width: 20px; height: 10px; } #a { margin: 0 20px 0 10px; } #b { margin-left: auto; margin-right: auto; } #c { margin-left: -10px; } #d { margin-right: -15px; }
+</style>
+<div id="w">X<span class="ib" id="a"></span>X<span class="ib" id="b"></span>X<span class="ib" id="c"></span>X<span class="ib" id="d"></span><span id="e">X</span></div>

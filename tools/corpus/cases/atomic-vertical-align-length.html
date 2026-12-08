@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>atomic-vertical-align-length</title>
+<meta name="spec" content="css-inline-3 4.2 baseline-shift; css2 10.8.1">
+<meta name="assert" content="A length or percentage vertical-align raises or lowers an inline-block from its baseline, a percentage of its own line-height, and the line grows to hold it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.ib { display: inline-block; width: 10px; height: 10px; } #p { vertical-align: 10px; } #n { vertical-align: -6px; } #q { vertical-align: 50%; line-height: 40px; }
+</style>
+<div id="a">X<span class="ib" id="p"></span></div><div id="b">X<span class="ib" id="n"></span></div><div id="c">X<span class="ib" id="q"></span></div>

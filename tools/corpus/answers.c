@@ -222,11 +222,16 @@ static bool within(const GMARK_Tree_Node * n, const GMARK_Tree_Node * e) {
    inline box, a box its descendants generated that the inline box was split around (CSS 2 §9.2.1.1): a fragment of a
    descendant's box whose parent fragment is not `e`'s or a descendant's. Both pinned browsers' getBoundingClientRect()
    covers such a block (Chromium lays it out inside the inline box, Firefox makes it a continuation of it); in layout's
-   box tree it is the block container's child, a sibling of the inline box's parts. */
+   box tree it is the block container's child, a sibling of the inline box's parts. A fragment on a line (a descendant's
+   inline box, or an atomic inline the inline box holds) is not one: getBoundingClientRect() unions only the element's
+   own boxes there, and an inline-block taller than the inline box's content area sticks out of it. */
 static bool counts_toward(const Placements * placed, const Placed * p, const GMARK_Tree_Node * e) {
   bool split = false;
   if (p->node == (const void *)e) {
     return true;
+  }
+  if (p->in_line) {
+    return false;
   }
   if (!within((const GMARK_Tree_Node *)p->node, e) || within((const GMARK_Tree_Node *)p->parent, e)) {
     return false;

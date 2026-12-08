@@ -489,7 +489,8 @@ typedef struct Made {
   bool makes_box;
   bool contents; /* `display: contents`: no box, and its children (a pseudo-element's content) stand in its place */
   bool list_item; /* the box is a list item (CSS Lists 3, 2) */
-  bool inline_level; /* an inline box */
+  bool inline_level; /* an inline box or an atomic inline */
+  bool atomic; /* an atomic inline (CSS 2 §9.2.2): inline-level, and a block container of its own content */
   const GLAY_Mode * mode;
   GMARK_CSS_Computed_Style * style; /* a reference, when a box is made or for contents */
   uint64_t version;
@@ -501,6 +502,7 @@ typedef struct Place {
   const GMARK_CSS_Computed_Style * container; /* the block container's style; NULL for the root */
   const GMARK_CSS_Computed_Style * parent;    /* the inline box it would be in; NULL for the root inline box */
   size_t block;                               /* the block container's frame, or SIZE_MAX when the caller checked it */
+  const GMARK_CSS_Computed_Style * shifted;   /* the nearest inline box it would be in whose vertical-align moves it */
 } Place;
 
 static GLAY_Result ensure_ifc(GLAY_Context * c, size_t block, bool * settable, GLAY_Error * error);
@@ -521,10 +523,10 @@ static GMARK_CSS_Flow box_flow(const GLAY_Context * c, const GLAY_Box * box) {
 static GLAY_Result inline_element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style,
     const GMARK_CSS_Flow * parent_flow, const Place * place, bool * ok, GLAY_Error * error) {
   InlineRefusal ir;
-  GMARK_CSS_Flow flow = gmark_css_computed_flow(style);
   bool settable = false;
   GLAY_Result r;
   *ok = false;
+  (void)parent_flow; /* one of another writing mode is an atomic inline (element()) */
   if (!place || !place->container) {
     return fail(error, GLAY_ERR_INTERNAL, "markup computed an inline display on the root, where it is block", "display");
   }
@@ -532,10 +534,6 @@ static GLAY_Result inline_element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pse
     if ((r = ensure_ifc(c, place->block, &settable, error)) != GLAY_OK || !settable) {
       return r; /* the block container's inline content is refused, this box with it */
     }
-  }
-  if (parent_flow && flow.writing_mode != parent_flow->writing_mode) {
-    /* CSS Writing Modes 4, 2.1: an inline box whose writing mode is not its parent's is an inline-block. */
-    return refuse(c, n, pseudo, "display: inline with a writing mode other than its parent's (an inline-block)", "3.3b", error);
   }
   if (c->quiet) {
     *ok = true;
@@ -552,6 +550,63 @@ static GLAY_Result inline_element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pse
     return r;
   }
   *ok = true;
+  return GLAY_OK;
+}
+
+/* An atomic inline: it is set as one object in the inline formatting context of `place`, and is a block formatting
+   context root for its own content. */
+static GLAY_Result atomic_element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style,
+    const Place * place, bool * ok, GLAY_Error * error) {
+  InlineRefusal ir;
+  bool settable = false;
+  GLAY_Result r;
+  *ok = false;
+  if (!place || !place->container) {
+    return fail(error, GLAY_ERR_INTERNAL, "markup computed an inline display on the root, where it is block", "display");
+  }
+  if (place->block != SIZE_MAX && !c->quiet) {
+    if ((r = ensure_ifc(c, place->block, &settable, error)) != GLAY_OK || !settable) {
+      return r; /* the block container's inline content is refused, this box with it */
+    }
+  }
+  if (c->quiet) {
+    *ok = true;
+    return GLAY_OK;
+  }
+  ir.c = c;
+  ir.node = n;
+  ir.pseudo = pseudo;
+  if ((r = glay__inline_check_atomic(&c->inl, place->container, place->parent, place->shifted, style, inline_refuse, &ir,
+           error)) != GLAY_OK) {
+    return r;
+  }
+  *ok = true;
+  return GLAY_OK;
+}
+
+/* `overflow` (CSS Overflow 3, 3): a value other than `visible` makes a block container a scroll container (`hidden`,
+   `scroll`, `auto`) or clips it (`clip`), which step 3.6 builds. An atomic inline takes `hidden` and `clip` now: neither
+   changes its layout but for its baseline (CSS 2 §10.8.1; CSS Align 3, 9.1), there being no scrollbar to make room
+   for; `scroll` and `auto` may. An inline box's is not read: `overflow` does not apply to it. */
+static GLAY_Result overflow_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style,
+    bool atomic, GLAY_Error * error) {
+  static const char * const values[] = {"hidden", "clip", "scroll", "auto"};
+  static const char * const features[2][4] = {
+      {"overflow-x: hidden", "overflow-x: clip", "overflow-x: scroll", "overflow-x: auto"},
+      {"overflow-y: hidden", "overflow-y: clip", "overflow-y: scroll", "overflow-y: auto"},
+  };
+  const GMARK_CSS_Property_Id ids[2] = {c->props.overflow_x, c->props.overflow_y};
+  for (int axis = 0; axis < 2; axis++) {
+    const GMARK_CSS_Value * v = gmark_css_computed_root(style, ids[axis]);
+    for (size_t i = 0; i < sizeof values / sizeof values[0]; i++) {
+      if (glay__is_keyword(v, values[i]) && !(atomic && i < 2)) {
+        GLAY_Result r = refuse(c, n, pseudo, features[axis][i], "3.6", error);
+        if (r != GLAY_OK) {
+          return r;
+        }
+      }
+    }
+  }
   return GLAY_OK;
 }
 
@@ -654,7 +709,19 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
     out->version = version;
     return GLAY_OK;
   }
-  if (display.kind == GLAY_DISPLAY_INLINE) {
+  if (display.kind == GLAY_DISPLAY_INLINE_BLOCK ||
+      (display.kind == GLAY_DISPLAY_INLINE && parent_flow &&
+          gmark_css_computed_flow(style).writing_mode != parent_flow->writing_mode)) {
+    /* CSS 2 §9.2.2: an atomic inline, `inline-block` (or `inline flow-root`); and CSS Writing Modes 4, 2.1: an inline box
+       whose writing mode is not its parent's is an inline-block, an orthogonal flow (7.3) when its inline axis is not
+       its parent's. Its sizes apply (§10.3.9, §10.6.6). */
+    bool ok = false;
+    if ((r = atomic_element(c, n, pseudo, style, place, &ok, error)) != GLAY_OK || !ok) {
+      goto done;
+    }
+    out->atomic = true;
+  }
+  else if (display.kind == GLAY_DISPLAY_INLINE) {
     /* CSS 2 §9.2.2: an inline box, whose content joins its block container's inline formatting context. Its sizes do
        not apply (§10.3.1, §10.6.1), so they are not read. */
     bool ok = false;
@@ -676,7 +743,7 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
          pinned browsers, leaves the computed display as it is, so it is applied here). */
       independent = true;
       /* An orthogonal flow (7.3) is sized in its own writing mode against the containing block's block size, an
-         automatic or percentage inline size by 7.3.1 and 7.3.2 (the block mode, glay__orthogonal_inline_size()). */
+         automatic or percentage inline size by 7.3.1 and 7.3.2 (the block mode, glay__fit_inline_size()). */
     }
   }
   ids[0] = c->props.width;
@@ -696,7 +763,10 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
       goto done;
     }
   }
-  if ((r = ledger(c, n, pseudo, style, LEDGER_LAYOUT, error)) != GLAY_OK) {
+  /* An atomic inline's own inline properties are read where its content is set, its own inline formatting context's
+     container check; in its parent's it is an object, whose vertical-align and font glay__inline_check_atomic() read. */
+  if ((r = ledger(c, n, pseudo, style, LEDGER_LAYOUT, error)) != GLAY_OK ||
+      (r = overflow_check(c, n, pseudo, style, out->atomic, error)) != GLAY_OK) {
     goto done;
   }
   if (pseudo != GLAY_PSEUDO_NONE && display.list_item) {
@@ -707,6 +777,13 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
   }
   out->makes_box = true;
   out->list_item = display.list_item;
+  if (out->atomic) {
+    out->inline_level = true;
+    out->mode = &c->inl.atomic_mode;
+    out->style = style;
+    out->version = version;
+    return GLAY_OK;
+  }
   /* Quirks Mode Standard §3.7 applies to a body that is not inline-level, absolutely positioned, floated or a
      column spanner: here an inline-level body is an inline box, which takes no fill mode, and `position`, `float` and
      `column-span` are refused by the ledger unless initial (a refused value reads as its initial value), so the
@@ -901,6 +978,13 @@ static Place place_of(const GLAY_Context * c, size_t fi) {
   p.container = c->frames[c->frames[fi].block].style;
   p.parent = inline_parent(c, fi);
   p.block = c->frames[fi].block;
+  p.shifted = NULL;
+  for (size_t j = fi + 1; j-- > p.block + 1;) {
+    if (c->frames[j].kind == FRAME_INLINE && glay__inline_shifted(&c->inl, c->frames[j].style)) {
+      p.shifted = c->frames[j].style;
+      break;
+    }
+  }
   return p;
 }
 
@@ -1102,6 +1186,10 @@ static GLAY_Result generated(GLAY_Context * c, size_t count, GLAY_Pseudo pseudo,
     }
     r = append(c, parent, f->node, pseudo, &made, &b, error);
     ok = true;
+    if (r == GLAY_OK && made.atomic) {
+      /* An atomic inline whose inline content is its text, as a block-level one's is. */
+      r = quietly_settable(c, fi, made.style, true, &ok, error);
+    }
   }
   else {
     r = append(c, block_target(c, fi), f->node, pseudo, &made, &b, error);
@@ -1119,7 +1207,7 @@ static GLAY_Result generated(GLAY_Context * c, size_t count, GLAY_Pseudo pseudo,
   if ((r = glay__counters_pseudo(c->counters, &c->props, &g, &nonempty, error)) != GLAY_OK) {
     return r;
   }
-  if (!made.inline_level && nonempty) {
+  if ((!made.inline_level || made.atomic) && nonempty) {
     GMARK_CSS_Flow own = gmark_css_computed_flow(g.style);
     if (!ok) {
       /* Its text cannot be set: say why, aloud. */
@@ -1171,6 +1259,7 @@ static GLAY_Result prescan(GLAY_Context * c, GLAY_Node el, const GMARK_CSS_Compu
   place.container = style;
   place.parent = NULL;
   place.block = SIZE_MAX;
+  place.shifted = NULL;
   *mixed = false;
   c->quiet = true;
   r = pseudos_block(c, el, flow, &place, mixed, error);
@@ -1184,7 +1273,7 @@ static GLAY_Result prescan(GLAY_Context * c, GLAY_Node el, const GMARK_CSS_Compu
       }
       *mixed = m.makes_box && !m.inline_level;
       gmark_css_computed_free(m.style);
-      if (!*mixed && (m.contents || m.inline_level)) {
+      if (!*mixed && (m.contents || (m.inline_level && !m.atomic))) {
         /* Into it: its pseudo-elements, then its children. */
         if ((r = pseudos_block(c, n, flow, &place, mixed, error)) != GLAY_OK) {
           break;
@@ -1306,8 +1395,19 @@ static GLAY_Result walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, b
         if ((r = append(c, parent, n, GLAY_PSEUDO_NONE, &made, &b, error)) != GLAY_OK) {
           goto fail;
         }
-        fr.kind = FRAME_INLINE;
-        fr.gen = c->frames[f->block].anon_gen;
+        if (made.atomic) {
+          /* An atomic inline: the block container of what is inside it. */
+          fr.kind = FRAME_BLOCK;
+          fr.block = count;
+          pf = box_flow(c, b);
+          if ((r = prescan(c, n, made.style, &pf, &fr.mixed, error)) != GLAY_OK) {
+            goto fail;
+          }
+        }
+        else {
+          fr.kind = FRAME_INLINE;
+          fr.gen = c->frames[f->block].anon_gen;
+        }
       }
       else {
         if ((r = append(c, block_target(c, fi), n, GLAY_PSEUDO_NONE, &made, &b, error)) != GLAY_OK) {
@@ -1401,16 +1501,28 @@ static const GLAY_Box * next_in(const GLAY_Box * b, const GLAY_Box * top) {
   return b == top ? NULL : glay_box_next_sibling(b);
 }
 
+/* The next box after `b`'s subtree in a pre-order walk of the subtree of `top`, or NULL. */
+static const GLAY_Box * next_over(const GLAY_Box * b, const GLAY_Box * top) {
+  while (b != top && !glay_box_next_sibling(b)) {
+    b = glay_box_parent(b);
+  }
+  return b == top ? NULL : glay_box_next_sibling(b);
+}
+
 /* An inline box's content's first and last pieces (its first and last spans in its paragraph): a text run's or an
    inline pseudo-element's text, or an empty inline box. Whether each is text that is all white space that collapses. */
 static void ends_collapse(const GLAY_Context * c, const GLAY_Box * top, bool * first_ws, bool * last_ws) {
   bool seen = false;
   *first_ws = *last_ws = false;
-  for (const GLAY_Box * b = glay_box_first_child(top) ? glay_box_first_child(top) : NULL; b; b = next_in(b, top)) {
+  for (const GLAY_Box * b = glay_box_first_child(top) ? glay_box_first_child(top) : NULL; b;
+       b = glay_box_mode(b) == &c->inl.atomic_mode ? next_over(b, top) : next_in(b, top)) {
     size_t n = 0;
     const char * t = NULL;
     bool leaf = false;
-    if (glay__inline_text(&c->inl, b) || (glay_box_pseudo(b) != GLAY_PSEUDO_NONE && glay_box_mode(b) == &c->inl.inline_mode)) {
+    if (glay_box_mode(b) == &c->inl.atomic_mode) {
+      leaf = true; /* an atomic inline: one object, never white space */
+    }
+    else if (glay__inline_text(&c->inl, b) || (glay_box_pseudo(b) != GLAY_PSEUDO_NONE && glay_box_mode(b) == &c->inl.inline_mode)) {
       t = glay_box_text(b, &n);
       leaf = n > 0 || (!glay__inline_text(&c->inl, b));
     }
@@ -1573,12 +1685,13 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
   /* Inline content is generated again whole: an inline box, a box in an anonymous block, and a block container with
      inline content (a text run, an inline box or an anonymous block among its children), because what an inline box's
      style decides (its splits, its edges, its text's white space) reaches boxes that are not its own. */
-  if (glay_box_mode(box) == &c->inl.inline_mode || (glay_box_anonymous(parent) && glay_box_parent(parent))) {
+  if (glay_box_mode(box) == &c->inl.inline_mode || glay_box_mode(box) == &c->inl.atomic_mode ||
+      (glay_box_anonymous(parent) && glay_box_parent(parent))) {
     *rebuild = true;
     return GLAY_OK;
   }
   for (const GLAY_Box * k = glay_box_first_child(box); k; k = glay_box_next_sibling(k)) {
-    if (glay_box_anonymous(k) || glay_box_mode(k) == &c->inl.inline_mode || glay__inline_text(&c->inl, k)) {
+    if (glay_box_anonymous(k) || glay__inline_level(&c->inl, k)) {
       *rebuild = true;
       return GLAY_OK;
     }
@@ -1614,6 +1727,7 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
   place.container = parent_style;
   place.parent = NULL;
   place.block = SIZE_MAX;
+  place.shifted = NULL;
   if ((r = element(c, n, GLAY_PSEUDO_NONE, parent_style ? &pflow : NULL, parent_style == NULL,
            parent_style == NULL ? (c->root_is_html ? GLAY_FILL_HTML : GLAY_FILL_NONE)
                                 : (n == c->body ? GLAY_FILL_BODY : GLAY_FILL_NONE),
@@ -1666,7 +1780,7 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
     for (int i = 0; i < 2 && !had; i++) {
       Made pm;
       GMARK_CSS_Flow own = parent_style ? gmark_css_computed_flow(made.style) : c->icb_flow;
-      Place own_place = {made.style, NULL, SIZE_MAX};
+      Place own_place = {made.style, NULL, SIZE_MAX, NULL};
       if ((r = element(c, n, i ? GLAY_PSEUDO_AFTER : GLAY_PSEUDO_BEFORE, &own, false, GLAY_FILL_NONE, &own_place, &pm,
                error)) != GLAY_OK) {
         gmark_css_computed_free(made.style);

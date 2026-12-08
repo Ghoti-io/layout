@@ -1324,7 +1324,8 @@ std::map<const void *, Rect> try_layout(Context & cx, const GLAY_Environment & e
 
 TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
   const char * classes[] = {"", "w1", "w2", "m1", "m2", "p1", "h1", "h2", "n", "f", "bb", "mx", "c", "g", "vr", "vl", "ht", "li",
-      "q", "i1", "i2", "i3", "i4", "t1", "t2", "t3", "k1", "k2", "k3", "k4", "k5", "k6", "k7", "ko"};
+      "q", "i1", "i2", "i3", "i4", "t1", "t2", "t3", "k1", "k2", "k3", "k4", "k5", "k6", "k7", "ko", "a1", "a2", "a3", "a4",
+      "a5"};
   const std::string sheet =
       ".w1{width:300px} .w2{width:40%} .m1{margin:7px auto 3px} .m2{margin:-5px 11px 13px -2px} .p1{padding:9px 1% 4px}"
       ".h1{height:33px} .h2{height:20%;min-height:6px} .n{display:none} .f{display:flow-root;margin-top:12px}"
@@ -1343,14 +1344,19 @@ TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
       // The intrinsic size keywords, which measure (step 3.5), and an orthogonal flow sized from its content.
       ".k1{width:min-content} .k2{width:max-content;padding-left:5%} .k3{width:fit-content;padding:0 4px}"
       ".k4{width:30px;min-width:max-content} .k5{width:fit-content(50px)} .k6{max-width:min-content}"
-      ".k7{width:stretch;margin:0 5px;min-height:min-content} .ko{writing-mode:vertical-rl;margin:2px}";
+      ".k7{width:stretch;margin:0 5px;min-height:min-content} .ko{writing-mode:vertical-rl;margin:2px}"
+      // Atomic inlines (step 3.3b): #e11 is an inline-block in #e9's line, edited by its own width, its child's text
+      // and its vertical-align; a4 makes any box one, a5 an inline-block that is a scroll container.
+      " span#e11{display:inline-block;unicode-bidi:normal} .a1{width:35px} .a2{vertical-align:top}"
+      " .a3{vertical-align:7px;margin:3px -4px 0 6px} .a4{display:inline-block;padding:2px}"
+      " .a5{display:inline-block;overflow:hidden;width:50%;margin-bottom:4px}";
   const std::string body_text = "<div id=e0><div id=e1></div><div id=e2><div id=e3></div><div id=e4></div></div></div>"
                            "<div id=e5><div id=e6><div id=e7></div></div></div><div id=e8> </div><div id=e9>Y<span "
-                           "id=e10>Z Z</span></div>";
+                           "id=e10>Z Z</span><span id=e11>W W</span></div>";
   // In quirks mode inline content is refused (the line height quirks, step 3.3e): the same elements, no text.
   const std::string body_quirks = "<div id=e0><div id=e1></div><div id=e2><div id=e3></div><div id=e4></div></div></div>"
                                   "<div id=e5><div id=e6><div id=e7></div></div></div><div id=e8> </div><div id=e9></div>"
-                                  "<div id=e10></div>";
+                                  "<div id=e10></div><div id=e11></div>";
   // White space, which makes no box between blocks, and text, which makes lines (wrapping in the narrower widths).
   const char * spaces[] = {" ", "\n\t", "  \r\n ", "", "X", "XX XX XXX", " X  X\nX XXXXXXX XX X X X "};
   std::mt19937 rng(20261207);
@@ -1375,7 +1381,7 @@ TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
       else if (kind == 2) {
         // A child list: a new element, with a class, at the end of one of the ten.
         char sel[8];
-        std::snprintf(sel, sizeof sel, "#e%u", unsigned(rng() % 11));
+        std::snprintf(sel, sizeof sel, "#e%u", unsigned(rng() % 12));
         GMARK_Tree_Node * parent = live.el(sel);
         GMARK_Tree_Node * k = nullptr;
         ASSERT_EQ(gmark_tree_create_element(live.markup, GMARK_TREE_NS_HTML, nullptr, "div", &k), GMARK_TREE_OK);
@@ -1388,7 +1394,9 @@ TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
       }
       else if (kind == 3) {
         // A text node's data.
-        GMARK_Tree_Node * t = gmark_tree_node_first_child(live.el(quirks || rng() % 2 ? "#e8" : "#e10"));
+        // #e8's, #e10's, or the text inside the inline-block #e11.
+        static const char * const holders[] = {"#e8", "#e10", "#e11"};
+        GMARK_Tree_Node * t = gmark_tree_node_first_child(live.el(quirks ? "#e8" : holders[rng() % 3]));
         ASSERT_NE(t, nullptr);
         const char * sp = texts[rng() % text_count];
         ASSERT_EQ(gmark_tree_node_set_data(t, sp, std::strlen(sp)), GMARK_TREE_OK);
@@ -1400,11 +1408,11 @@ TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
         // A class on one of the ten, or on the html or the body element: in quirks mode a change of the html
         // element's margins changes what the body is offered to fill and nothing the body's percentages read.
         char sel[8];
-        unsigned which = rng() % 13;
-        if (which < 11) {
+        unsigned which = rng() % 14;
+        if (which < 12) {
           std::snprintf(sel, sizeof sel, "#e%u", which);
         } else {
-          std::snprintf(sel, sizeof sel, "%s", which == 11 ? "html" : "body");
+          std::snprintf(sel, sizeof sel, "%s", which == 12 ? "html" : "body");
         }
         GMARK_Tree_Node * n = live.el(sel);
         const char * cls = classes[rng() % (sizeof classes / sizeof classes[0])];

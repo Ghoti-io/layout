@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>atomic-vertical-align-keywords</title>
+<meta name="spec" content="css-inline-3 4.1 alignment-baseline; css2 10.8.1">
+<meta name="assert" content="vertical-align on an inline-block aligns its margin box: middle puts its midpoint at the parent's baseline plus half its x-height, text-top and text-bottom its top and bottom at the parent's content area's.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.ib { display: inline-block; width: 10px; height: 40px; } #m { vertical-align: middle; } #t { vertical-align: text-top; } #u { vertical-align: text-bottom; }
+</style>
+<div id="a">X<span class="ib" id="m"></span></div><div id="b">X<span class="ib" id="t"></span></div><div id="c">X<span class="ib" id="u"></span></div>

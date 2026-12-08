@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>atomic-orthogonal</title>
+<meta name="spec" content="css-writing-modes-4 3.1; css-writing-modes-4 7.3; css-align-3 9.1">
+<meta name="assert" content="A vertical inline-block in a horizontal line is an orthogonal flow: its height (its inline size) is fit-content, its content's max-content height where it is automatic, its width its content's, and with no baseline in the line's axis it sits on its bottom margin edge. An inline box whose writing mode is not its parent's is laid out as one.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#v { display: inline-block; writing-mode: vertical-rl; } #i, #h { writing-mode: vertical-rl; } #h { display: inline-block; height: 40px; }
+</style>
+<div id="a">X<span id="v"><div id="vc" style="width: 30px; height: 50px"></div></span>X</div><div id="b">X<span id="i"><div id="ic" style="width: 20px; height: 60px"></div></span>X</div><div id="c">X<span id="h"><div id="hc" style="width: 30px"></div><div id="hd" style="width: 15px; height: 25px"></div></span>X</div>

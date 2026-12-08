@@ -80,6 +80,8 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
       {"min-height", &p->min_height},
       {"max-width", &p->max_width},
       {"max-height", &p->max_height},
+      {"overflow-x", &p->overflow_x},
+      {"overflow-y", &p->overflow_y},
   };
   GLAY_Result r;
   memset(p, 0, sizeof *p);
@@ -229,7 +231,6 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
          that follows it, or into an anonymous block with the inline content after it (CSS Display 3, 2.5): inline
          layout's. */
       {"run-in", "display: run-in", "3.3c"},
-      {"inline-block", "display: inline-block", "3.3b"},
       {"ruby", "display: ruby", "3.3"},
       {"ruby-base", "display: ruby-base", "3.3"},
       {"ruby-text", "display: ruby-text", "3.3"},
@@ -284,10 +285,21 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
     out->kind = GLAY_DISPLAY_INLINE;
     return GLAY_OK;
   }
+  if (glay__is_keyword(v, "inline-block")) {
+    /* `inline flow-root`, which markup keeps as the one keyword (CSS Display 3, `inline-block`). */
+    out->kind = GLAY_DISPLAY_INLINE_BLOCK;
+    return GLAY_OK;
+  }
   if (glay__is_keyword(v, "list-item")) {
     /* `block flow list-item`, which markup keeps as the one keyword. */
     out->kind = GLAY_DISPLAY_BLOCK;
     out->list_item = true;
+    return GLAY_OK;
+  }
+  if (v->kind == GMARK_CSS_VAL_LIST && v->child_count == 2 && glay__is_keyword(&v->children[0], "inline") &&
+      glay__is_keyword(&v->children[1], "flow-root")) {
+    /* The same pair in two keywords, which markup does not give, read as it would be. */
+    out->kind = GLAY_DISPLAY_INLINE_BLOCK;
     return GLAY_OK;
   }
   if (v->kind == GMARK_CSS_VAL_LIST && v->child_count == 3 && glay__is_keyword(&v->children[0], "block") &&
@@ -311,17 +323,16 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
   out->feature = "display: a multi-keyword value";
   out->step = NULL;
   if (v->kind == GMARK_CSS_VAL_LIST) {
-    bool atomic = false, item = false;
+    bool item = false;
     for (size_t i = 0; i < v->child_count; i++) {
-      const GMARK_CSS_Value * c = &v->children[i];
-      atomic = atomic || glay__is_keyword(c, "flow-root");
-      item = item || glay__is_keyword(c, "list-item");
+      item = item || glay__is_keyword(&v->children[i], "list-item");
     }
     for (size_t i = 0; i < v->child_count; i++) {
       const GMARK_CSS_Value * c = &v->children[i];
       if (glay__is_keyword(c, "inline") || glay__is_keyword(c, "ruby") || glay__is_keyword(c, "run-in")) {
-        /* An inline list item has a marker (3.3c); an atomic inline (`inline flow-root`) is 3.3b's; ruby is 3.3's. */
-        out->step = item || glay__is_keyword(c, "run-in") ? "3.3c" : atomic ? "3.3b" : "3.3";
+        /* An inline list item (`inline flow list-item`, `inline flow-root list-item`) has a marker, which 3.3c places;
+           run-in is 3.3c's; ruby is 3.3's. */
+        out->step = item || glay__is_keyword(c, "run-in") ? "3.3c" : "3.3";
       }
     }
     for (size_t i = 0; i < v->child_count; i++) {
@@ -707,7 +718,7 @@ GLAY_Result glay__block_inline_size(const GLAY_FlowProps * props, const GMARK_CS
   if (needs) {
     *needs = false;
   }
-  /* The box's inline axis is its containing block's (an orthogonal one is glay__orthogonal_inline_size()'s), so the
+  /* The box's inline axis is its containing block's (an orthogonal one is glay__fit_inline_size()'s), so the
      containing block's flow names the box's own inline sides, in some order, and the sums are the same. */
   if ((r = glay__read_padding_border(props, style, cb_flow, cb, &padding, &border, clamped, error)) != GLAY_OK ||
       (r = glay__read_margins(props, style, cb_flow, cb, &ms, &me, &bs, &be, clamped, error)) != GLAY_OK ||
@@ -778,7 +789,7 @@ void glay__solve_inline_margins(GLAY_Unit cb_inline, GLAY_Unit extent, GLAY_Marg
   solve(cb_inline, glay_unit_zero(), &extent, ms, me, &content, used_ms, used_me, clamped);
 }
 
-GLAY_Result glay__orthogonal_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
+GLAY_Result glay__fit_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
     const GMARK_CSS_Flow * flow, const GLAY_Size * cb_inline, const GLAY_Size * basis, GLAY_Unit available,
     const GLAY_Intrinsic * sizes, GLAY_Unit * border_box, bool * needs, bool * clamped, GLAY_Error * error) {
   GLAY_Edges padding, border;
@@ -816,7 +827,8 @@ GLAY_Result glay__orthogonal_inline_size(const GLAY_FlowProps * props, const GMA
   }
   used = lim[0].value;
   if (!lim[0].has) {
-    /* An automatic inline size (or a percentage of an indefinite block size, which is one): 7.3.2's
+    /* An automatic inline size (or a percentage of an indefinite basis, which is one): CSS 2 §10.3.9's shrink-to-fit
+       width, min(max(preferred minimum width, available width), preferred width), which is CSS Writing Modes 4, 7.3.2's
        min(max-content, max(min-content, constraint)), the constraint stretch-fitting the available space. */
     fit(&x, x.available, &used);
   }

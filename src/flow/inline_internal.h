@@ -46,6 +46,7 @@ typedef struct GLAY_InlineProps {
   GMARK_CSS_Property_Id letter_spacing, word_spacing, white_space_collapse, text_wrap_mode;
   GMARK_CSS_Property_Id text_indent, text_align_all, text_align_last;
   GMARK_CSS_Property_Id alignment_baseline, baseline_shift, box_decoration_break, unicode_bidi;
+  GMARK_CSS_Property_Id dominant_baseline, baseline_source;
 } GLAY_InlineProps;
 
 /** One font query's answer, as the context keeps it. */
@@ -67,6 +68,10 @@ typedef struct GLAY_InlineEnv {
   /* The modes of an inline box and of a text run's box: never run (the block container that holds them lays their
      content out); each step fails if it is. */
   GLAY_Mode inline_mode, text_mode;
+  /* An atomic inline's mode: the block mode, independent (an atomic inline is a block formatting context root), which
+     the block container holding it runs before laying its paragraph out. */
+  GLAY_BlockModeData atomic_data;
+  GLAY_Mode atomic_mode;
   /* The font cache: one entry per distinct query, kept until the context is destroyed. */
   struct GLAY_FontSlot * fonts_slots;
   size_t fonts_cap, fonts_count;
@@ -88,8 +93,13 @@ unsigned glay__inline_part_flags(const GLAY_InlineEnv * env, const GLAY_Box * bo
 /** Forget every part (the box tree is generated again). */
 void glay__inline_parts_clear(GLAY_InlineEnv * env);
 
-/** Whether a box is inline-level: an inline box or a text run's box. */
+/** Whether a box is inline-level: an inline box, an atomic inline or a text run's box. */
 bool glay__inline_level(const GLAY_InlineEnv * env, const GLAY_Box * box);
+/** Whether a box is an atomic inline (`inline-block`). */
+bool glay__inline_atomic(const GLAY_InlineEnv * env, const GLAY_Box * box);
+/** The next atomic inline of the inline formatting context of `owner` after `after` (NULL: the first), in tree order,
+    the order its paragraph holds them in: inside its inline boxes, not inside another atomic inline. NULL: none. */
+const GLAY_Box * glay__inline_next_atom(const GLAY_InlineEnv * env, const GLAY_Box * owner, const GLAY_Box * after);
 /** Whether a box is a text run's box. */
 bool glay__inline_text(const GLAY_InlineEnv * env, const GLAY_Box * box);
 /** Whether a block container lays out an inline formatting context: its first in-flow child is inline-level, or it is a
@@ -124,6 +134,19 @@ GLAY_Result glay__inline_check_nested(GLAY_InlineEnv * env, const GMARK_CSS_Comp
     const GMARK_CSS_Computed_Style * parent, const GMARK_CSS_Computed_Style * child, bool box, GLAY_InlineRefuseFn refuse,
     void * user, GLAY_Error * error);
 
+/** Whether a style's vertical-align moves what is inside its box off that box's baseline: an alignment other than the
+    baseline, or a shift. */
+bool glay__inline_shifted(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style);
+
+/**
+ * An atomic inline's own style set in an inline formatting context (CSS 2 §9.2.2): its vertical-align, and what it is
+ * aligned against. `container` is the block container's style, `parent` the inline box it is directly in (NULL for the
+ * root inline box), `shifted` the nearest inline box it is inside whose vertical-align moves its content (NULL for none).
+ */
+GLAY_Result glay__inline_check_atomic(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container,
+    const GMARK_CSS_Computed_Style * parent, const GMARK_CSS_Computed_Style * shifted, const GMARK_CSS_Computed_Style * style,
+    GLAY_InlineRefuseFn refuse, void * user, GLAY_Error * error);
+
 /** Whether a style's inline-axis margin, border or padding (at either end) is nonzero, as far as it can be told
     without the containing block: a percentage that is not zero counts. */
 bool glay__inline_has_edges(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow);
@@ -138,22 +161,36 @@ typedef struct GLAY_InlineOut {
   GLAY_Baselines baselines; ///< The first and last line's, as block offsets in the container.
 } GLAY_InlineOut;
 
+/** An atomic inline of a paragraph, as its block container found it: laid out, or measured. */
+typedef struct GLAY_InlineAtom {
+  const GLAY_Box * box;
+  /* Laid out: its fragment (its border box) and its margins, in the block container's flow (an `auto` one is 0, CSS 2
+     §10.3.9 and §10.6.6). */
+  const GLAY_Fragment * fragment;
+  GLAY_Unit margin_inline_start, margin_inline_end, margin_block_start, margin_block_end;
+  /* Measured: its min-content and max-content contributions, margins included (CSS Sizing 3, 5.1). */
+  GLAY_Intrinsic contribution;
+} GLAY_InlineAtom;
+
 /**
  * Lay out the inline formatting context of `box` (glay__inline_owner()), whose content box is `content_inline` long
  * and begins at `origin` in its fragment, in its used `flow`: each line becomes a fragment with no box, a child of
- * `builder`, holding the fragments of the inline boxes on it.
+ * `builder`, holding the fragments of the inline boxes and atomic inlines on it. `atoms` are its atomic inlines, laid
+ * out, in the order glay__inline_next_atom() gives.
  */
 GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Unit content_inline,
-    GLAY_LogicalOffset origin, GLAY_FragmentBuilder * builder, const GLAY_Allocator * a, GLAY_InlineOut * out, bool * clamped,
-    GLAY_Error * error);
+    GLAY_LogicalOffset origin, const GLAY_InlineAtom * atoms, size_t atom_count, GLAY_FragmentBuilder * builder,
+    const GLAY_Allocator * a, GLAY_InlineOut * out, bool * clamped, GLAY_Error * error);
 
 /**
  * The min-content and max-content sizes of the inline formatting context of `box` (glay__inline_owner()), its content
  * box's, in its used `flow` (CSS Sizing 3, intrinsic sizes): the widest unbreakable stretch and the widest line between
  * forced breaks, inline box edges and text-indent counted on the lines they are on, rounded up (design.md §2, rule 2).
+ * `atoms` are its atomic inlines, measured (their contributions), each one unbreakable item.
  */
-GLAY_Result glay__inline_measure(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, const GLAY_Allocator * a,
-    GLAY_Intrinsic * out, bool * clamped, GLAY_Error * error);
+GLAY_Result glay__inline_measure(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow,
+    const GLAY_InlineAtom * atoms, size_t atom_count, const GLAY_Allocator * a, GLAY_Intrinsic * out, bool * clamped,
+    GLAY_Error * error);
 
 /**
  * The glyph data of a line: for a line's fragment (one glay__inline_layout() made, which has no box), its line as

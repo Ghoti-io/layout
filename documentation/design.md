@@ -526,7 +526,10 @@ fall back to another font is refused rather than set in a font the browsers did
 not use. An element's answer is the union of its fragments, as
 `getBoundingClientRect()` unions an element's client rects: an inline box has
 one fragment a line, and an inline box split around a block covers the block
-too, which both pinned browsers include in its rectangle.
+too, which both pinned browsers include in its rectangle. A box on a line inside
+it (an atomic inline it holds, or a nested inline box) is not unioned in:
+`getBoundingClientRect()` takes only the element's own boxes there, and an
+inline-block taller than the inline box's content area sticks out of it.
 
 With block layout, quirks mode's block quirks, `display: contents`, block
 `::before` and `::after`, writing modes, list items, generated content and
@@ -552,6 +555,19 @@ determined-correct, with none wrong and none refused. Fifteen values in five
 cases needed rulings, every one for Chromium, which follows the text where
 Firefox does not (§12, "Intrinsic sizing").
 
+Atomic inlines (3.3b) added 22 cases, from CSS 2 §9.2.2, §10.3.9, §10.6.6 and
+§10.8.1, CSS Inline 3 §4 and CSS Align 3 §9.1: an inline-block's fixed and
+shrink-to-fit widths (text, nested blocks, percentages, min and max widths,
+padding and border), its baseline from its last line, from a nested block's,
+from `baseline-source`, and at its bottom margin edge when it has no line or
+`overflow: hidden` (and not under `overflow: clip`), every `vertical-align`
+keyword and length on it, `top` and `bottom` on an inline box's text, line
+breaking around it, its margins (negative ones too), its contribution to its
+container's intrinsic sizes, one inside an inline box, one in right-to-left
+text, and an orthogonal one. Both pinned browsers agree on every value, so
+none needed a ruling. The score is 144 of 144 cases determined-correct, with
+none wrong and none refused.
+
 ## 12. The layout context, block layout and inline layout
 
 **The entry point** is the layout context (`context.h`). It is made over a
@@ -572,7 +588,7 @@ it lands. A refusal names the step that builds it:
 | 3.2 | the rest of box generation: `display: contents`, `list-item` and `::marker`, `::before` and `::after` with content, counters and quotation marks; the principal writing mode, orthogonal flows and writing modes in block layout; quirks mode's block quirks (built, below) |
 | 3.3 | inline layout through layout-inline, and everything that holds text, in five parts: |
 | 3.3a | inline formatting contexts: text and inline boxes, anonymous block boxes, inline box edges, line heights and the strut, the lines' baselines (built, below) |
-| 3.3b | atomic inlines (`inline-block`, `inline-flow-root`) and the baseline model: `vertical-align: top`, `center` and `bottom`, the baselines other than the alphabetic one |
+| 3.3b | atomic inlines (`inline-block`, `inline flow-root`, an inline of another writing mode) and the baseline model: `vertical-align: top` and `bottom`, `baseline-source`, `dominant-baseline` (built, below); `vertical-align: center` and the baselines other than the alphabetic one are layout-inline's to give (1b) |
 | 3.3c | markers placed inside and outside, `run-in`, `list-item` on `::before` and `::after`, `quotes: auto`, `leader()` |
 | 3.3d | `::first-line`, `::first-letter`, `initial-letter`, `text-box-trim`, decoration propagation |
 | 3.3e | the line height quirks of quirks and limited-quirks mode, the scripts that break by dictionary |
@@ -596,9 +612,10 @@ others whose rendering CSS does not wholly control (CSS Display 3, Appendix
 B); those are computed values, markup's to give, and a replaced element is
 refused as replaced before `contents` is read in any case. `list-item` makes a block box that is a list item, and `flow-root list-item`
 one that establishes an independent formatting context (below). `inline`
-makes an inline box (below, "Inline formatting contexts"). Every other
-value is refused with the step that builds it: `inline-block` and
-`inline-flow-root` (3.3b), `run-in` (3.3c: a run-in box is inline-level, and
+makes an inline box (below, "Inline formatting contexts"), and `inline-block`
+and `inline flow-root` (which markup computes to `inline-block`) an atomic
+inline (below, "Atomic inlines"). Every other
+value is refused with the step that builds it: `run-in` (3.3c: a run-in box is inline-level, and
 goes into the first inline formatting context of the block after it or into an
 anonymous block with the inline content after it, CSS Display 3 §2.5), `ruby`
 (3.3); flex and grid (6); tables (7); `math` (8). Also refused: a
@@ -942,17 +959,79 @@ top (as both pinned browsers measure them), and it is not there for margin
 collapsing, so margins collapse through a container that has only phantom
 lines.
 
+**Atomic inlines** (step 3.3b; CSS 2 §9.2.2, §10.3.9, §10.6.6, §10.8.1; CSS
+Inline 3 §4; CSS Align 3 §9.1). `inline-block`, `inline flow-root`, and an
+inline box whose writing mode is not its parent's (CSS Writing Modes 4, 2.1)
+make an atomic inline: an inline-level box that is a block container and the
+root of an independent block formatting context, laid out by the block mode.
+Box generation puts it in its parent's inline formatting context as it would
+an inline box, and generates its own content inside it, where it is the block
+container (its own inline formatting context, or block-level children with
+anonymous blocks). A `::before` or `::after` of that display is one too, its
+text its content. A restyle of one rebuilds the boxes, as an inline box's does.
+
+The block container holding it lays each atomic inline out, in paragraph order,
+before it lays its paragraph out. Its used width is shrink-to-fit (§10.3.9):
+`min(max-content, max(min-content, available))`, the available width the
+container's content box less its margins (`auto` ones are 0); a percentage width
+is of the content box, as are its padding and margin percentages, and its
+height's of the container's height when that is definite. It is measured first
+when its width reads its intrinsic sizes. An orthogonal one is sized as an
+orthogonal block child is (CSS Writing Modes 4, 7.3), against the container's
+block size. Its fragment is then one inline object in the paragraph, its
+margin box: the object's advance is the margin box's inline size, and a margin
+box narrower than nothing (negative margins) is carried by the span's letter
+spacing, so the content after it is pulled back by that much; its ascent and
+descent are its margin box above and below its baseline. It is an unbreakable
+unit with a soft wrap opportunity before and after it (CSS Text 3, 5.1),
+whatever text is beside it, and its span is in the style of the box it is in,
+whose font `text-top`, `text-bottom` and `middle` read (layout-inline reads the
+block container's for an object, which is that box's: one in an inline box of
+another font is refused, below).
+
+Its baseline (§10.8.1; CSS Align 3, 9.1) is its last baseline under
+`baseline-source: auto` and `last`, its first under `first`: its content's,
+its first or last line box's or in-flow block child's that has one. Under
+`auto` a scroll container's (here, `overflow: hidden` in either axis) is its
+bottom margin edge, and a scroll container's baseline outside its border box is
+taken at that edge. One with no baseline, an orthogonal one among them (CSS
+Writing Modes 4, 4.3), has its baseline synthesized at the bottom of its margin
+box, the alphabetic baseline of a box with no font metrics. A baseline above
+the margin box's top or below its bottom (negative margins) is given to
+layout-inline as the object at that edge, shifted back by the difference,
+since layout-inline takes no negative ascent or descent.
+
+Its own `vertical-align` applies to it as to an inline box: an alignment against
+the parent's baseline, text top, text bottom or middle, and a shift by a length
+or a percentage of its own line height. `vertical-align: top` and `bottom`
+(here and on an inline box's text) put the aligned box's top or bottom at the
+line box's, and the line grows to hold it (CSS Inline 3, 4.2). Its fragment is
+a child of its line's, placed where layout-inline put the object: its border box
+at the object's left edge plus its left margin, and its top at the object's pen
+position less the ascent it was given, plus its top margin.
+
+In the container's intrinsic sizes it is one unbreakable item of its min-content
+contribution in the min-content size and of its max-content contribution in the
+max-content size (CSS Sizing 3, 5.1), its margins included; a percentage width
+there is cyclic and behaves as `auto`. layout-inline's own min-content and
+max-content measure counts inline objects, so the paragraph is made twice, once
+with each contribution.
+
 **What is refused**, by name, the box's or the text's element named:
 
 - No fonts in the options: `inline content (no fonts given)`; a style whose
   query matches no face: `font-family: no face matches` (both step `-`: the
   caller's to give).
 - A block container in a vertical writing mode (3.3: the line geometry is
-  horizontal so far). An inline box in a writing mode other than its parent's,
-  which is an inline-block (3.3b).
-- `vertical-align: top`, `center` and `bottom`, a baseline other than the
-  alphabetic, `text-top`, `text-bottom` and `middle`, and a shift together with
-  such a baseline (3.3b).
+  horizontal so far), an inline-block's own included.
+- What layout-inline has no alignment for, each by its value (1b):
+  `vertical-align: center` (layout-inline has `top` and `bottom` but no
+  centering against the line box); an `alignment-baseline` other than the
+  alphabetic, `text-top`, `text-bottom` and `middle` (`alignment-baseline:
+  central`, `ideographic`, `mathematical`, `hanging` and the others), shifted or
+  not; a `dominant-baseline` other than `auto` and `alphabetic`
+  (`dominant-baseline: central` and the others), because layout-inline aligns
+  by the alphabetic baseline and has no baseline tables for the rest.
 - `unicode-bidi` other than `normal` on an inline box, and `bidi-override`,
   `isolate-override` and `plaintext` on a block container (3; `embed` and
   `isolate` do nothing on a block container).
@@ -969,6 +1048,16 @@ lines.
   edge).
 - The inline properties the property ledger refuses, on a style set in an
   inline formatting context (§9).
+- An atomic inline inside an inline box whose `vertical-align` moves it, or
+  inside one whose font metrics, size or line height are not its block
+  container's (1b): on a line where that box has no text of its own,
+  layout-inline makes no strut for it, so the line box would lack the box's
+  contribution and its shifted baseline.
+- `overflow` other than `visible` on a block box (3.6: a scroll container or a
+  clip), and `scroll` or `auto` on an atomic inline, each by axis and value
+  (`overflow-x: hidden`). On an atomic inline `hidden` and `clip` are taken,
+  since without a scrollbar neither changes its layout but for its baseline.
+  `overflow` does not apply to an inline box and is not read there.
 - Quirks mode and limited-quirks mode's line height quirks (3.3e): inline
   content in either mode.
 
@@ -978,7 +1067,8 @@ axis, as border-box sizes, for a containing block whose flow is the space's.
 
 - **An inline formatting context** is measured by layout-inline: the widest
   unbreakable stretch and the widest line between forced breaks, inline box
-  edges counted where they fall. layout-inline's two sizes leave `text-indent`
+  edges counted where they fall, an atomic inline as one item of its
+  contribution (above). layout-inline's two sizes leave `text-indent`
   out, so a paragraph with an indent is laid out at zero width and with no
   limit, and the size is its widest line with the indent that line has: the
   first line, each line after a forced break under `each-line`, and the other

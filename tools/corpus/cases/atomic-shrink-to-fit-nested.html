@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>atomic-shrink-to-fit-nested</title>
+<meta name="spec" content="css2 10.3.9; css-sizing-3 5.2">
+<meta name="assert" content="An inline-block's automatic width is shrink-to-fit over its block children: the widest child's contribution, a fixed width and a margin counted, and its auto-width children then fill it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.ib { display: inline-block; } #f { width: 70px; margin-left: 10px; }
+</style>
+<div id="w"><span class="ib" id="a"><div id="t">XX</div><div id="f"></div><div id="u">X</div></span></div>

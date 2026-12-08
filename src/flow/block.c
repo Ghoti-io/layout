@@ -181,12 +181,23 @@ typedef struct BlockLocal {
   GLAY_MarginStrut leading_strut;
   GLAY_Unit pos;       /* the content block offset after the last placed child's border box */
   GLAY_Baselines baselines; /* the first and last baselines found so far, as block offsets in this box */
+  /* An inline formatting context's atomic inlines (CSS 2 §9.2.2), in paragraph order, each laid out (its result held)
+     or measured before the paragraph is; `atom` is the one being asked for. */
+  GLAY_InlineAtom * atoms;
+  GLAY_LayoutResult ** held;
+  size_t atom_count, atom;
+  bool ifc; /* the box lays out an inline formatting context */
   bool clamped;
 } BlockLocal;
 
 static void block_free(const GLAY_Allocator * a, BlockLocal * l) {
   if (l) {
     glay_fragment_builder_discard(l->builder);
+    for (size_t i = 0; l->held && i < l->atom_count; i++) {
+      glay_layout_result_unref(l->held[i]);
+    }
+    a->free_fn(a->ctx, l->held);
+    a->free_fn(a->ctx, l->atoms);
     a->free_fn(a->ctx, l);
   }
 }
@@ -261,7 +272,7 @@ static GLAY_Result orthogonal_child_size(const GLAY_FlowProps * props, GLAY_Mode
   GLAY_Result r;
   *asked = false;
   if ((r = orthogonal_available(l, glay_step_space(step), &available, error)) != GLAY_OK ||
-      (r = glay__orthogonal_inline_size(props, cs, &cf, cb_inline, &l->content_block, available,
+      (r = glay__fit_inline_size(props, cs, &cf, cb_inline, &l->content_block, available,
            l->child_sized ? &l->child_sizes : NULL, own_inline, &needs, &l->clamped, error)) != GLAY_OK) {
     return r;
   }
@@ -352,6 +363,137 @@ static GLAY_Result ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * step,
         &l->child_space);
   }
   glay_step_layout(step, l->child, &l->child_space);
+  return GLAY_OK;
+}
+
+/* ---- atomic inlines (CSS 2 §9.2.2, §10.3.9) ---- */
+
+/* Find the atomic inlines of the box's inline formatting context, in the order its paragraph holds them. */
+static GLAY_Result atoms_find(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
+  const GLAY_Allocator * a = glay_step_allocator(step);
+  const GLAY_Box * box = glay_step_box(step);
+  size_t n = 0;
+  for (const GLAY_Box * k = glay__inline_next_atom(data->inl, box, NULL); k; k = glay__inline_next_atom(data->inl, box, k)) {
+    n++;
+  }
+  l->atom_count = 0;
+  l->atom = 0;
+  if (!n) {
+    return GLAY_OK;
+  }
+  l->atoms = (GLAY_InlineAtom *)a->calloc_fn(a->ctx, n, sizeof *l->atoms);
+  l->held = (GLAY_LayoutResult **)a->calloc_fn(a->ctx, n, sizeof *l->held);
+  if (!l->atoms || !l->held) {
+    return fail(error, GLAY_ERR_OOM, "Out of memory holding a paragraph's atomic inlines", NULL);
+  }
+  l->atom_count = n;
+  n = 0;
+  for (const GLAY_Box * k = glay__inline_next_atom(data->inl, box, NULL); k; k = glay__inline_next_atom(data->inl, box, k)) {
+    l->atoms[n++].box = k;
+  }
+  return GLAY_OK;
+}
+
+/* Ask for the current atomic inline's layout, or first its measure when its inline size reads its intrinsic sizes. Its
+   automatic inline size is shrink-to-fit (CSS 2 §10.3.9), into this box's content box; percentages are of that (CSS 2
+   §10.3.9, §10.5: its containing block is this box's content box). An orthogonal one (CSS Writing Modes 4, 7.3) is
+   sized in its own writing mode against this box's block size, as an orthogonal block child is. */
+static GLAY_Result atom_ask(const GLAY_FlowProps * props, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
+  const GLAY_Box * k = l->atoms[l->atom].box;
+  const GMARK_CSS_Computed_Style * cs = style_of(k);
+  GLAY_Size cb_inline;
+  GLAY_Unit bb;
+  bool needs = false, orthogonal;
+  GMARK_CSS_Flow cf;
+  GLAY_Result r;
+  if (!cs) {
+    return fail(error, GLAY_ERR_INTERNAL, "An atomic inline has no style", NULL);
+  }
+  cf = gmark_css_computed_flow(cs);
+  orthogonal = gmark_css_flow_axis(&cf, true) != gmark_css_flow_axis(&l->flow, true);
+  l->child = k; /* what a measure asks for */
+  cb_inline.kind = GLAY_SIZE_DEFINITE;
+  cb_inline.value = l->content_inline;
+  if (orthogonal) {
+    bool asked = false;
+    if ((r = orthogonal_child_size(props, step, l, cs, &cb_inline, &bb, &asked, error)) != GLAY_OK) {
+      return r;
+    }
+    needs = asked;
+  }
+  else if ((r = glay__fit_inline_size(props, cs, &l->flow, &cb_inline, &cb_inline, l->content_inline,
+                l->child_sized ? &l->child_sizes : NULL, &bb, &needs, &l->clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  else if (needs) {
+    ask_measure(step, l, &cb_inline);
+  }
+  if (needs) {
+    *glay_step_state(step) = 4;
+    return GLAY_OK;
+  }
+  glay__child_space(&l->flow, l->content_inline, &l->child_percent_block, &l->content_block, bb,
+      glay_step_space(step)->environment, &l->child_space);
+  if (orthogonal) {
+    /* The space is in this box's flow: the atomic inline's own inline size is its block-axis size here. */
+    l->child_space.fixed_block = l->child_space.fixed_inline;
+    l->child_space.fixed_inline.kind = GLAY_SIZE_INDEFINITE;
+    l->child_space.fixed_inline.value = glay_unit_zero();
+  }
+  *glay_step_state(step) = 5;
+  glay_step_layout(step, k, &l->child_space);
+  return GLAY_OK;
+}
+
+/* The current atomic inline's layout came back: hold it, with its margins in this box's flow (`auto` is 0, §10.3.9 and
+   §10.6.6). */
+static GLAY_Result atom_laid_out(const GLAY_FlowProps * props, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
+  const GLAY_LayoutResult * res = glay_step_child_layout(step);
+  GLAY_InlineAtom * at = &l->atoms[l->atom];
+  GLAY_Margin is, ie, bs, be;
+  GLAY_Result r;
+  if (!res) {
+    return fail(error, GLAY_ERR_INTERNAL, "An atomic inline answered with no layout", NULL);
+  }
+  if ((r = glay__read_margins(props, style_of(at->box), &l->flow, l->content_inline, &is, &ie, &bs, &be, &l->clamped, error)) !=
+      GLAY_OK) {
+    return r;
+  }
+  absorb(l, glay_layout_result_deps(res));
+  l->held[l->atom] = glay_layout_result_ref((GLAY_LayoutResult *)glay__mutable(res));
+  at->fragment = glay_layout_result_fragment(res);
+  at->margin_inline_start = is.value;
+  at->margin_inline_end = ie.value;
+  at->margin_block_start = bs.value;
+  at->margin_block_end = be.value;
+  l->child_sized = false;
+  l->atom++;
+  return GLAY_OK;
+}
+
+/* Lay the inline formatting context out, its atomic inlines laid out: its lines are its content. A line box stops margins
+   collapsing as a child box does; a phantom one is not there (CSS 2 §9.4.2). */
+static GLAY_Result lay_inline(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
+  GLAY_InlineOut io;
+  GLAY_LogicalOffset origin;
+  GLAY_Result r;
+  origin.inline_offset = glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped);
+  origin.block_offset = glay_unit_add(l->border.block_start, l->padding.block_start, &l->clamped);
+  if ((r = glay__inline_layout(data->inl, glay_step_box(step), &l->flow, l->content_inline, origin, l->atoms, l->atom_count,
+           l->builder, glay_step_allocator(step), &io, &l->clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  if (io.has_lines) {
+    if (l->leading) {
+      l->leading_strut = l->strut;
+      l->leading = false;
+    }
+    l->placed = true;
+    l->pos = io.block_size;
+    memset(&l->strut, 0, sizeof l->strut);
+  }
+  l->baselines = io.baselines;
+  l->child = NULL;
   return GLAY_OK;
 }
 
@@ -780,6 +922,58 @@ static GLAY_Result orthogonal_contribution(const GLAY_FlowProps * props, BlockLo
   return GLAY_OK;
 }
 
+/* Find the current atomic inline's contributions (CSS Sizing 3, 5.1), asking for what they need, as measure_child() does
+   for a block-level child: `*asked` when a request was made. */
+static GLAY_Result atom_measure(const GLAY_FlowProps * props, GLAY_ModeStep * step, BlockLocal * l, bool * asked,
+    GLAY_Error * error) {
+  const GLAY_Box * k = l->atoms[l->atom].box;
+  const GMARK_CSS_Computed_Style * cs = style_of(k);
+  GLAY_Size indefinite;
+  bool needs = false;
+  GMARK_CSS_Flow cf;
+  GLAY_Result r;
+  *asked = false;
+  indefinite.kind = GLAY_SIZE_INDEFINITE;
+  indefinite.value = glay_unit_zero();
+  if (!cs) {
+    return fail(error, GLAY_ERR_INTERNAL, "An atomic inline has no style", NULL);
+  }
+  cf = gmark_css_computed_flow(cs);
+  l->child = k;
+  if (gmark_css_flow_axis(&cf, true) != gmark_css_flow_axis(&l->flow, true)) {
+    /* Laid out first, as an orthogonal block child is (CSS Writing Modes 4, 7.3): its extent here is its contribution. */
+    GLAY_Unit own_inline;
+    if ((r = orthogonal_child_size(props, step, l, cs, &indefinite, &own_inline, asked, error)) != GLAY_OK) {
+      return r;
+    }
+    if (*asked) {
+      *glay_step_state(step) = 6;
+      return GLAY_OK;
+    }
+    glay__measure_space(&l->flow, &indefinite, &l->child_percent_block, &l->content_block, glay_step_space(step)->environment,
+        &l->child_space);
+    l->child_space.fixed_block.kind = GLAY_SIZE_DEFINITE;
+    l->child_space.fixed_block.value = own_inline;
+    *glay_step_state(step) = 7;
+    glay_step_layout(step, k, &l->child_space);
+    *asked = true;
+    return GLAY_OK;
+  }
+  if ((r = glay__inline_contribution(props, cs, &l->flow, &indefinite, l->child_sized ? &l->child_sizes : NULL,
+           &l->atoms[l->atom].contribution, &needs, &l->clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  if (needs) {
+    ask_measure(step, l, &indefinite);
+    *glay_step_state(step) = 6;
+    *asked = true;
+    return GLAY_OK;
+  }
+  l->child_sized = false;
+  l->atom++;
+  return GLAY_OK;
+}
+
 /* The box's min-content and max-content sizes: the largest of its content's, which never go below zero, and its own
    inline padding and border. */
 static GLAY_Result measure_finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l,
@@ -833,7 +1027,8 @@ static GLAY_Result measure_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
       return r;
     }
     if (data->inl && glay__inline_owner(data->inl, glay_step_box(step))) {
-      if ((r = glay__inline_measure(data->inl, glay_step_box(step), &l->flow, a, &l->acc, &l->clamped, error)) != GLAY_OK) {
+      l->ifc = true;
+      if ((r = atoms_find(data, step, l, error)) != GLAY_OK) {
         return r;
       }
       l->child = NULL;
@@ -841,6 +1036,38 @@ static GLAY_Result measure_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
     else {
       l->child = in_flow(glay_box_first_child(glay_step_box(step)));
     }
+  }
+  else if (*state == 6) {
+    /* An atomic inline's own sizes, measured: its contributions, or its orthogonal layout, follow from them. */
+    const GLAY_MeasureResult * res = glay_step_child_measure(step);
+    if (!res) {
+      return fail(error, GLAY_ERR_INTERNAL, "An atomic inline answered a measure with no sizes", NULL);
+    }
+    absorb(l, glay_measure_result_deps(res));
+    l->child_sizes.min_content = glay_measure_result_min_content(res);
+    l->child_sizes.max_content = glay_measure_result_max_content(res);
+    l->child_sized = true;
+    l->clamped = l->clamped || glay_measure_result_clamped(res);
+  }
+  else if (*state == 7) {
+    /* An orthogonal atomic inline's layout: its border box's extent in this box's inline axis, and its margins there
+       (`auto` and a cyclic percentage as zero), are both its contributions. */
+    const GLAY_LayoutResult * res = glay_step_child_layout(step);
+    GLAY_Margin is, ie, bs, be;
+    GLAY_Intrinsic * c = &l->atoms[l->atom].contribution;
+    if (!res) {
+      return fail(error, GLAY_ERR_INTERNAL, "An atomic inline answered with no layout", NULL);
+    }
+    if ((r = glay__read_margins(data->props, style_of(l->atoms[l->atom].box), &l->flow, glay_unit_zero(), &is, &ie, &bs, &be,
+             &l->clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    absorb(l, glay_layout_result_deps(res));
+    c->min_content = glay_unit_add(glay_fragment_size_in(glay_layout_result_fragment(res), &l->flow).inline_size,
+        glay_unit_add(is.value, ie.value, &l->clamped), &l->clamped);
+    c->max_content = c->min_content;
+    l->child_sized = false;
+    l->atom++;
   }
   else if (*state == 2) {
     /* The child's own sizes, measured: its contributions follow from them. */
@@ -864,6 +1091,20 @@ static GLAY_Result measure_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
     }
     l->child_sized = false;
     l->child = in_flow(glay_box_next_sibling(l->child));
+  }
+  if (l->ifc) {
+    /* An inline formatting context: its atomic inlines' contributions, then its paragraph's sizes. */
+    while (l->atom < l->atom_count) {
+      bool asked;
+      if ((r = atom_measure(data->props, step, l, &asked, error)) != GLAY_OK || asked) {
+        return r;
+      }
+    }
+    l->child = NULL;
+    if ((r = glay__inline_measure(data->inl, glay_step_box(step), &l->flow, l->atoms, l->atom_count, a, &l->acc, &l->clamped,
+             error)) != GLAY_OK) {
+      return r;
+    }
   }
   while (l->child) {
     bool asked;
@@ -910,30 +1151,32 @@ GLAY_Result glay__block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_
       return r;
     }
     if (data->inl && glay__inline_owner(data->inl, glay_step_box(step))) {
-      /* An inline formatting context (CSS 2 §9.4.2): its lines, laid out in one go, are its content. A line box stops
-         margins collapsing as a child box does; a phantom one is not there. */
-      GLAY_InlineOut io;
-      GLAY_LogicalOffset origin;
-      origin.inline_offset = glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped);
-      origin.block_offset = glay_unit_add(l->border.block_start, l->padding.block_start, &l->clamped);
-      if ((r = glay__inline_layout(data->inl, glay_step_box(step), &l->flow, l->content_inline, origin, l->builder, a, &io,
-               &l->clamped, error)) != GLAY_OK) {
+      /* An inline formatting context (CSS 2 §9.4.2): its atomic inlines laid out, then its lines, in one go. */
+      l->ifc = true;
+      l->child = NULL;
+      if ((r = atoms_find(data, step, l, error)) != GLAY_OK) {
         return r;
       }
-      if (io.has_lines) {
-        if (l->leading) {
-          l->leading_strut = l->strut;
-          l->leading = false;
-        }
-        l->placed = true;
-        l->pos = io.block_size;
-        memset(&l->strut, 0, sizeof l->strut);
-      }
-      l->baselines = io.baselines;
-      l->child = NULL;
     }
     else {
       l->child = in_flow(glay_box_first_child(glay_step_box(step)));
+    }
+  }
+  else if (*state == 4) {
+    /* An atomic inline's min-content and max-content sizes, which its shrink-to-fit width reads. */
+    const GLAY_MeasureResult * res = glay_step_child_measure(step);
+    if (!res) {
+      return fail(error, GLAY_ERR_INTERNAL, "An atomic inline answered a measure with no sizes", NULL);
+    }
+    absorb(l, glay_measure_result_deps(res));
+    l->child_sizes.min_content = glay_measure_result_min_content(res);
+    l->child_sizes.max_content = glay_measure_result_max_content(res);
+    l->child_sized = true;
+    l->clamped = l->clamped || glay_measure_result_clamped(res);
+  }
+  else if (*state == 5) {
+    if ((r = atom_laid_out(data->props, step, l, error)) != GLAY_OK) {
+      return r;
     }
   }
   else if (*state == 2) {
@@ -960,7 +1203,15 @@ GLAY_Result glay__block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_
     l->child_sized = false;
     l->child = in_flow(glay_box_next_sibling(l->child));
   }
-  if (l->child) {
+  if (l->ifc) {
+    if (l->atom < l->atom_count) {
+      return atom_ask(data->props, step, l, error);
+    }
+    if ((r = lay_inline(data, step, l, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  else if (l->child) {
     return ask_child(data->props, step, l, error);
   }
   {

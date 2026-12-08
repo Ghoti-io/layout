@@ -5,6 +5,7 @@
 # property shared by several steps is listed with the first that reads it (design.md §9).
 alignment-baseline	not-a-length	not-a-length
 baseline-shift	saturate	up
+baseline-source	not-a-length	not-a-length
 block-size	saturate	zero
 border-block-end-style	not-a-length	not-a-length
 border-block-end-width	saturate	zero
@@ -30,6 +31,7 @@ counter-reset	not-a-length	not-a-length
 counter-set	not-a-length	not-a-length
 direction	not-a-length	not-a-length
 display	not-a-length	not-a-length
+dominant-baseline	not-a-length	not-a-length
 font-family	not-a-length	not-a-length
 font-size	saturate	up
 font-style	not-a-length	not-a-length
@@ -58,6 +60,10 @@ min-block-size	saturate	zero
 min-height	saturate	zero
 min-inline-size	saturate	zero
 min-width	saturate	zero
+overflow-block	not-a-length	not-a-length
+overflow-inline	not-a-length	not-a-length
+overflow-x	not-a-length	not-a-length
+overflow-y	not-a-length	not-a-length
 padding-block-end	saturate	zero
 padding-block-start	saturate	zero
 padding-bottom	saturate	zero

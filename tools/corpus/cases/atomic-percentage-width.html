@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>atomic-percentage-width</title>
+<meta name="spec" content="css2 10.2; css2 10.3.9; css-sizing-3 5.2.1">
+<meta name="assert" content="A percentage width on an inline-block is of its containing block's width; a percentage width inside an automatic-width inline-block is cyclic, treated as auto for the inline-block's size and then resolved against the size found.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#w { width: 200px; } .ib { display: inline-block; height: 10px; } #a { width: 50%; } #c { width: 50%; height: 10px; }
+</style>
+<div id="w"><span class="ib" id="a"></span><span class="ib" id="b" style="height:auto"><div id="c"></div><div id="d">XXXX</div></span></div>

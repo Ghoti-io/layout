@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>atomic-baseline-last-line</title>
+<meta name="spec" content="css2 10.8.1; css-align-3 9.1; css-inline-3 4.1">
+<meta name="assert" content="An inline-block's baseline is its last line box's baseline, under its padding and border too: a two-line inline-block sits on its second line's baseline.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.ib { display: inline-block; width: 40px; padding: 3px 0 5px; border-bottom: 2px solid; }
+</style>
+<div id="a">X<span class="ib" id="b">XX XX</span>X</div><div id="c">X</div>

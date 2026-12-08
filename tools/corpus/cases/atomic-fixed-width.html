@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>atomic-fixed-width</title>
+<meta name="spec" content="css2 10.3.9; css2 10.6.6; css2 10.8.1">
+<meta name="assert" content="An inline-block with a fixed width and height sits on the line as one box: an empty one's baseline is its bottom margin edge, so it rises from the baseline and the line grows to hold it; one with text sits on that text's baseline.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.ib { display: inline-block; width: 50px; height: 30px; } #c { height: auto; }
+</style>
+<div id="a">X<span class="ib" id="b"></span>X</div><div id="d">X<span class="ib" id="c">X</span>X</div><div id="e">X</div>

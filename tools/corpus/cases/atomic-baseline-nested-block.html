@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>atomic-baseline-nested-block</title>
+<meta name="spec" content="css-align-3 9.1; css2 10.8.1">
+<meta name="assert" content="An inline-block's baseline comes from its last in-flow line box, which may be in a nested block; an empty block after it adds none.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.ib { display: inline-block; width: 60px; } #e { height: 20px; }
+</style>
+<div id="a">X<span class="ib" id="b"><div id="c">X</div><div id="d">XX</div><div id="e"></div></span>X</div>

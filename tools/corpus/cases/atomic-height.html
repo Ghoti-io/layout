@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>atomic-height</title>
+<meta name="spec" content="css2 10.5; css2 10.6.6">
+<meta name="assert" content="An inline-block's percentage height is of its containing block's height when that is definite, and an automatic height is its content's.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#w { height: 100px; } .ib { display: inline-block; width: 10px; } #a { height: 40%; } #b { min-height: 25px; } #c { max-height: 10px; }
+</style>
+<div id="w"><span class="ib" id="a"></span><span class="ib" id="b">X</span><span class="ib" id="c">X X</span></div>

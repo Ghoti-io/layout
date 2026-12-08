@@ -1,0 +1,391 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+// Atomic inlines (design.md §12, step 3.3b): an inline-block is laid out as a block formatting context root, sized
+// shrink-to-fit (CSS 2 §10.3.9), and set in its parent's line as one unbreakable object whose baseline is its last line
+// box's, or its bottom margin edge when it has none or is a scroll container (§10.8.1; CSS Align 3, 9.1). Text is set in
+// Ahem (ascent 0.8em, descent 0.2em, no line gap; every glyph a 1em square), so every expected length is worked by hand
+// from the section it names.
+
+#include "test_helpers.h"
+
+#include <algorithm>
+#include <cstdint>
+#include <cstring>
+#include <map>
+#include <string>
+#include <vector>
+
+namespace {
+
+// Every fragment's physical border box in the initial containing block, by node, and each box's baselines.
+struct Laid {
+  std::map<const void *, std::vector<Rect>> rects;
+  std::map<const void *, std::vector<Rect>> lines; // by the node of the box the lines are in
+  std::map<const void *, GLAY_Baselines> baselines;
+  GLAY_LayoutResult * result = nullptr;
+  Laid() = default;
+  Laid(const Laid &) = delete;
+  Laid & operator=(const Laid &) = delete;
+  Laid(Laid && o) noexcept : rects(std::move(o.rects)), lines(std::move(o.lines)), baselines(std::move(o.baselines)), result(o.result) {
+    o.result = nullptr;
+  }
+  ~Laid() {
+    glay_layout_result_unref(result);
+  }
+  Rect at(const void * n) const {
+    auto it = rects.find(n);
+    if (it == rects.end() || it->second.empty()) {
+      return Rect{0, 0, 0, 0};
+    }
+    int32_t x0 = INT32_MAX, y0 = INT32_MAX, x1 = INT32_MIN, y1 = INT32_MIN;
+    for (const Rect & r : it->second) {
+      x0 = std::min(x0, r.x);
+      y0 = std::min(y0, r.y);
+      x1 = std::max(x1, r.x + r.w);
+      y1 = std::max(y1, r.y + r.h);
+    }
+    return Rect{x0, y0, x1 - x0, y1 - y0};
+  }
+  // A box's first or last baseline, from the top of its border box, in 1/64 px (-1: none).
+  int32_t baseline(const void * n, bool last = false) const {
+    auto it = baselines.find(n);
+    if (it == baselines.end() || !(last ? it->second.has_last : it->second.has_first)) {
+      return -1;
+    }
+    return glay_unit_to_raw(last ? it->second.last : it->second.first);
+  }
+};
+
+void collect(const GLAY_Fragment * f, int32_t ox, int32_t oy, const void * owner, Laid & out) {
+  const GMARK_CSS_Flow * flow = glay_fragment_flow(f);
+  GLAY_LogicalSize own = glay_fragment_size(f);
+  bool horizontal = glay_flow_inline_is_horizontal(flow);
+  GLAY_Unit pw = horizontal ? own.inline_size : own.block_size;
+  GLAY_Unit ph = horizontal ? own.block_size : own.inline_size;
+  for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+    const GLAY_Fragment * k = glay_fragment_child(f, i);
+    GLAY_LogicalRect lr{};
+    lr.offset = glay_fragment_child_offset(f, i);
+    lr.size = glay_fragment_size_in(k, flow);
+    GLAY_PhysicalRect pr{};
+    bool c = false;
+    EXPECT_EQ(glay_logical_to_physical(flow, pw, ph, &lr, &pr, &c), GLAY_OK);
+    Rect r{ox + glay_unit_to_raw(pr.x), oy + glay_unit_to_raw(pr.y), glay_unit_to_raw(pr.width), glay_unit_to_raw(pr.height)};
+    const GLAY_Box * b = glay_fragment_box(k);
+    const void * next = owner;
+    if (!b) {
+      out.lines[owner].push_back(r);
+    } else if (glay_box_node(b)) {
+      if (glay_box_pseudo(b) == GLAY_PSEUDO_NONE) {
+        out.rects[glay_box_node(b)].push_back(r);
+        out.baselines[glay_box_node(b)] = glay_fragment_baselines(k);
+      }
+      next = glay_box_node(b);
+    }
+    collect(k, r.x, r.y, next, out);
+  }
+}
+
+Laid lay(Context & cx, const GLAY_Environment & env = viewport()) {
+  Laid out;
+  GLAY_Error e{};
+  GLAY_Result r = glay_context_layout(cx.c, &env, &out.result, &e);
+  EXPECT_EQ(r, GLAY_OK) << (e.message ? e.message : "") << " " << (e.field ? e.field : "");
+  if (r == GLAY_OK) {
+    collect(glay_layout_result_fragment(out.result), 0, 0, nullptr, out);
+  }
+  return out;
+}
+
+// The page's body: every case styles it 20px/1 Ahem, and .ib is an inline-block.
+const std::string kBase = "body{font:20px/1 Ahem} .ib{display:inline-block}";
+
+} // namespace
+
+// ---- the box and its place in the line ----
+
+// A fixed-size inline-block is a box of its own, after the text before it, its last line's baseline on the line's
+// (§10.8.1): two lines inside, so its baseline is 20 + 16px below its top, and the line's baseline is 36px down.
+TEST(Atomic, ItsBaselineIsItsLastLines) {
+  Page p("<div id=a>X<span class=ib id=b>YY YY</span>X</div><div id=c>X<span class=ib id=d>YY YY</span>X</div>",
+      kBase + "#b,#d{width:40px} #d{baseline-source:first}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#b")), R(20, 0, 40, 40));
+  ASSERT_EQ(l.lines[p.el("#b")].size(), 2u); // its own lines, inside it
+  EXPECT_EQ(l.baseline(p.el("#a")), px(36));
+  EXPECT_EQ(l.at(p.el("#a")).h, px(40));
+  // baseline-source: first (CSS Inline 3, 4.1): its first line's, 16px down, is on the strut's.
+  EXPECT_EQ(l.baseline(p.el("#c")), px(16));
+  EXPECT_EQ(l.at(p.el("#d")), R(20, 40, 40, 40));
+  EXPECT_EQ(l.at(p.el("#c")).h, px(40));
+}
+
+// With no line box, or `overflow` other than visible, its baseline is its bottom margin edge (§10.8.1); `overflow:
+// clip` makes no scroll container (CSS Overflow 3, 3), so its last line's still counts.
+TEST(Atomic, NoLineOrOverflowPutsTheBaselineAtTheBottomMarginEdge) {
+  Page p("<div id=a>X<span class=ib id=b></span></div><div id=c>X<span class=ib id=d>YY YY</span></div>"
+         "<div id=e>X<span class=ib id=f>YY YY</span></div>",
+      kBase + "#b{width:30px;height:20px;margin-bottom:3px} #d,#f{width:40px;margin-bottom:5px} #d{overflow:hidden}"
+              " #f{overflow:clip}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.baseline(p.el("#a")), px(23));
+  EXPECT_EQ(l.at(p.el("#b")), R(20, 0, 30, 20));
+  EXPECT_EQ(l.baseline(p.el("#c")), px(45));
+  EXPECT_EQ(l.at(p.el("#d")).y, l.at(p.el("#c")).y);
+  EXPECT_EQ(l.baseline(p.el("#e")), px(36));
+}
+
+// Shrink-to-fit (§10.3.9): min(max(min-content, available), max-content), the available width the containing block's
+// less the margins; a percentage of the containing block's width.
+TEST(Atomic, ItsAutomaticWidthIsShrinkToFit) {
+  Page p("<div id=a><span class=ib id=b>XX XX XX XX</span></div><div id=c><span class=ib id=d>XX</span></div>"
+         "<div id=e><span class=ib id=f>XXXXXXX XX</span></div><div id=g><span class=ib id=h></span></div>",
+      kBase + "#a,#c,#e,#g{width:100px} #b{padding:0 5px;margin-left:10px} #h{width:50%;height:1px}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#b")), R(10, 0, 90, 80)); // fills the 90px left beside its margin: 80px of text a line
+  EXPECT_EQ(l.at(p.el("#d")).w, px(40));          // its max-content width
+  EXPECT_EQ(l.at(p.el("#f")).w, px(140));         // its min-content width, wider than the room
+  EXPECT_EQ(l.at(p.el("#h")).w, px(50));
+}
+
+// It is one unbreakable object in its parent's paragraph, with a break opportunity before and after it (CSS Text 3,
+// 5.1), and its margin box is what takes room; negative margins pull what follows back.
+TEST(Atomic, ItIsOneUnbreakableItemOfItsMarginBox) {
+  Page p("<div id=a>XX<span class=ib id=b></span>XX</div>"
+         "<div id=c>X<span class=ib id=d></span>X<span class=ib id=e></span><span id=f>X</span></div>",
+      kBase + "#a{width:60px} #b{width:40px;height:10px} #d{width:20px;height:10px;margin:0 7px 0 -10px}"
+              " #e{width:10px;height:10px;margin-right:-30px}");
+  Context cx(p);
+  Laid l = lay(cx);
+  // XX, then the 40px box alone, then XX: the box is on the second line, its bottom (its baseline) on the strut's.
+  ASSERT_EQ(l.lines[p.el("#a")].size(), 3u);
+  EXPECT_EQ(l.at(p.el("#b")), R(0, 20 + 16 - 10, 40, 10));
+  // The box starts 10px into the X before it and takes 20 - 10 + 7 = 17px; the second X is at 37.
+  EXPECT_EQ(l.at(p.el("#d")).x, px(10));
+  // #e at 57 is 10px wide and its margin box -20px: #f is 20px back from where #e starts.
+  EXPECT_EQ(l.at(p.el("#e")).x, px(57));
+  EXPECT_EQ(l.at(p.el("#f")).x, px(37));
+}
+
+// A negative margin can put the baseline outside the border box, or make the margin box's height negative: the
+// baseline of an empty box is still its bottom margin edge, the margin box's top plus its (negative) height.
+TEST(Atomic, ANegativeMarginMovesTheBaseline) {
+  Page p("<div id=a>X<span class=ib id=b></span></div><div id=c>X<span class=ib id=d></span></div>",
+      kBase + "#b{width:10px;height:20px;margin-top:-30px} #d{width:10px;height:20px;margin-bottom:-25px}");
+  Context cx(p);
+  Laid l = lay(cx);
+  // #b's margin box is -10px tall and ends at its border box's bottom, which is on the line's baseline, 16px down.
+  EXPECT_EQ(l.at(p.el("#b")).y, px(16 - 20));
+  // #d's ends 25px above its border box's bottom: that is on the baseline, so the border box reaches 9px below it.
+  EXPECT_EQ(l.at(p.el("#d")).y - l.at(p.el("#c")).y, px(16 + 25 - 20));
+}
+
+// vertical-align: top and bottom put the margin box's top or bottom at the line box's (CSS Inline 3, 4.2), for an
+// inline-block and for an inline box's text; the line grows to hold them.
+TEST(Atomic, TopAndBottomAlignToTheLineBox) {
+  Page p("<div id=a>X<span class=ib id=b></span><span class=ib id=c></span></div>"
+         "<div id=d>X<span id=e>X</span><span id=f>X</span></div>",
+      kBase + "#b{width:10px;height:40px;vertical-align:top} #c{width:10px;height:10px;vertical-align:bottom}"
+              " #e{vertical-align:top;line-height:50px} #f{vertical-align:bottom;font-size:10px}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#a")).h, px(40));
+  EXPECT_EQ(l.at(p.el("#b")).y, 0);
+  EXPECT_EQ(l.at(p.el("#c")).y, px(30));
+  // A 50px line-height at the top: its content area is 15px down; the 10px text's at the bottom: 10px up from 50.
+  int32_t d = l.at(p.el("#d")).y;
+  EXPECT_EQ(l.at(p.el("#d")).h, px(50));
+  EXPECT_EQ(l.at(p.el("#e")).y - d, px(15));
+  EXPECT_EQ(l.at(p.el("#f")).y - d, px(40));
+}
+
+// Its own vertical-align length, and a percentage of its own line-height, raise it from the parent's baseline.
+TEST(Atomic, ALengthRaisesIt) {
+  Page p("<div id=a>X<span class=ib id=b></span></div><div id=c>X<span class=ib id=d></span></div>",
+      kBase + "#b,#d{width:10px;height:10px} #b{vertical-align:10px} #d{vertical-align:50%;line-height:40px}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#b")).y, 0); // its bottom 10px above the baseline, which is 20px down
+  EXPECT_EQ(l.baseline(p.el("#a")), px(20));
+  EXPECT_EQ(l.at(p.el("#d")).y - l.at(p.el("#c")).y, 0);
+  EXPECT_EQ(l.baseline(p.el("#c")), px(30));
+}
+
+// The intrinsic sizes of its container: the box is one item of its min-content contribution in the min-content size,
+// and of its max-content one in the max-content size (CSS Sizing 3, 5.1).
+TEST(Atomic, ItsContributionsAreTheContainers) {
+  Page p("<div id=a>X<span class=ib id=b>YY YYY</span>X</div><div id=c>X<span class=ib id=d>YY YYY</span>X</div>"
+         "<div id=e>X<span class=ib id=f></span></div>",
+      kBase + "#a{width:min-content} #c{width:max-content} #b,#d{margin-left:5px} #f{width:50%;height:1px}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#a")).w, px(5 + 60));                // its own min-content width and its margin
+  EXPECT_EQ(l.at(p.el("#b")).w, px(60));
+  EXPECT_EQ(l.at(p.el("#c")).w, px(20 + 5 + 120 + 20));     // on one line with the text
+  EXPECT_EQ(l.at(p.el("#f")).w, px(640));                    // 50% of the 1280px body: e is not measured
+}
+
+// An inline box whose writing mode is not its parent's is an inline-block (CSS Writing Modes 4, 2.1), here an
+// orthogonal flow: its height is its own inline size, and its baseline the bottom of its margin box (4.3).
+TEST(Atomic, AnOrthogonalInlineIsAnInlineBlock) {
+  Page p("<div id=a>X<span id=b><div id=c></div></span></div>",
+      kBase + "#b{writing-mode:vertical-rl;height:40px} #c{width:15px}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#b")), R(20, 0, 15, 40));
+  EXPECT_EQ(l.baseline(p.el("#a")), px(40));
+}
+
+// Inside an inline box, it is part of its content: the box's edges go around it, and the box's own fragment is its
+// content area, which the taller inline-block sticks out of.
+TEST(Atomic, InAnInlineBox) {
+  Page p("<div id=a>X<span id=s>X<span class=ib id=b></span>X</span>X</div>",
+      kBase + "#s{padding:0 5px;border-left:3px solid} #b{width:30px;height:30px}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#b")), R(20 + 8 + 20, 0, 30, 30));
+  EXPECT_EQ(l.at(p.el("#s")), R(20, 30 - 16, 8 + 20 + 30 + 20 + 5, 20));
+}
+
+// An inline box whose only content is an inline-block: its edges are drawn either side of it, and its fragment is its
+// content area on the baseline the inline-block's bottom sits on.
+TEST(Atomic, AloneInAnInlineBox) {
+  Page p("<div id=a>X<span id=s><span class=ib id=b></span></span>X</div>",
+      kBase + "#s{padding:0 5px;margin-left:2px} #b{width:30px;height:30px}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#b")), R(20 + 2 + 5, 0, 30, 30));
+  EXPECT_EQ(l.at(p.el("#s")), R(20 + 2, 30 - 16, 5 + 30 + 5, 20));
+}
+
+// In a right-to-left paragraph its inline-start margin is its right one.
+TEST(Atomic, RightToLeft) {
+  Page p("<div id=a dir=rtl>X<span class=ib id=b></span>X</div>", kBase + "#a{width:200px} #b{width:30px;height:5px;margin:0 7px 0 5px}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#b")).x, px(200 - 20 - 7 - 30));
+}
+
+// An inline-block ::before is an atomic inline too, its content its own text.
+TEST(Atomic, APseudoElement) {
+  Page p("<div id=a><span id=s>X</span></div>", kBase + "#a::before{content:'YY';display:inline-block;padding-left:5px}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#s")).x, px(45));
+}
+
+// ---- refusals ----
+
+TEST(Atomic, WhatIsRefusedIsNamed) {
+  struct Case {
+    const char * body;
+    const char * sheet;
+    const char * feature; // the first refusal, "feature (step)"
+  } cases[] = {
+      {"<div>X<span class=ib>Y</span></div>", "", nullptr},
+      {"<div>X<span id=a>Y</span></div>", "#a{display:inline flow-root}", nullptr},
+      {"<div>X<span class=ib>Y</span></div>", ".ib{vertical-align:center}", "vertical-align: center (1b)"},
+      {"<div>X<span id=a>Y</span></div>", "#a{vertical-align:center}", "vertical-align: center (1b)"},
+      {"<div>X<span id=a>Y</span></div>", "#a{vertical-align:top}", nullptr},
+      {"<div>X<span class=ib>Y</span></div>", ".ib{alignment-baseline:central}", "alignment-baseline: central (1b)"},
+      {"<div>X<span id=a>Y</span></div>", "#a{alignment-baseline:ideographic}", "alignment-baseline: ideographic (1b)"},
+      {"<div>X<span id=a>Y</span></div>", "#a{alignment-baseline:mathematical}", "alignment-baseline: mathematical (1b)"},
+      {"<div>X<span id=a>Y</span></div>", "#a{alignment-baseline:hanging}", "alignment-baseline: hanging (1b)"},
+      {"<div id=a>X</div>", "#a{dominant-baseline:central}", "dominant-baseline: central (1b)"},
+      {"<div id=a>X</div>", "#a{dominant-baseline:ideographic}", "dominant-baseline: ideographic (1b)"},
+      {"<div id=a>X</div>", "#a{dominant-baseline:alphabetic}", nullptr},
+      {"<div>X<span class=ib>Y</span></div>", ".ib{baseline-source:last}", nullptr},
+      {"<div>X<span class=ib>Y</span></div>", ".ib{overflow:hidden}", nullptr},
+      {"<div>X<span class=ib>Y</span></div>", ".ib{overflow:clip}", nullptr},
+      // overflow-x: visible computes to auto beside a scroll (CSS Overflow 3, 3), which is refused first.
+      {"<div>X<span class=ib>Y</span></div>", ".ib{overflow-y:scroll}", "overflow-x: auto (3.6)"},
+      {"<div>X<span class=ib>Y</span></div>", ".ib{overflow:hidden scroll}", "overflow-y: scroll (3.6)"},
+      {"<div id=a>X</div>", "#a{overflow-x:hidden}", "overflow-x: hidden (3.6)"},
+      {"<div>X<span id=a>Y</span></div>", "#a{overflow:hidden}", nullptr}, // it does not apply to an inline box
+      {"<div>X<span id=s>Y<span class=ib>Z</span></span></div>", "#s{vertical-align:5px}",
+          "an atomic inline in an inline box whose vertical-align moves it (1b)"},
+      {"<div>X<span id=s>Y<span class=ib>Z</span></span></div>", "#s{font-size:30px}",
+          "an atomic inline in an inline box of a different font or line-height from its block container's (1b)"},
+      {"<div>X<span id=a>Y</span></div>", "#a{display:inline-flex}", "display: inline-flex (6)"},
+      {"<div>X<span id=a>Y</span></div>", "#a{display:inline-grid}", "display: inline-grid (6)"},
+      {"<div>X<span id=a>Y</span></div>", "#a{display:inline-table}", "display: inline-table (7)"},
+  };
+  for (const Case & k : cases) {
+    Page p(k.body, kBase + k.sheet);
+    Context cx(p, false);
+    Laid l = lay(cx);
+    if (k.feature) {
+      ASSERT_FALSE(cx.refused.features.empty()) << k.body << k.sheet;
+      EXPECT_EQ(cx.refused.features[0], k.feature) << k.body << k.sheet;
+    } else {
+      EXPECT_TRUE(cx.refused.features.empty()) << k.body << k.sheet << ": " << cx.refused.features[0];
+    }
+  }
+}
+
+// ---- the cache ----
+
+// Its own width, its child's text and its vertical-align, changed and reported: the incremental layout is the one from
+// scratch.
+TEST(Atomic, EditsEqualScratch) {
+  Page live("<div id=a>XX <span class=ib id=b>YY YY</span> ZZ</div><div id=c>Q</div>",
+      kBase + "#a{width:100px} .w{width:70px} .v{vertical-align:top} .n{vertical-align:-4px;margin-bottom:6px}");
+  Context inc(live, false);
+  lay(inc);
+  struct Edit {
+    const char * selector;
+    const char * cls;  // nullptr: a text edit of the selector's first child
+    const char * text;
+  } edits[] = {
+      {"#b", "ib w", nullptr}, {"#b", nullptr, "Y"}, {"#b", "ib v", nullptr}, {"#b", nullptr, "YYYY YYYY YYYY"},
+      {"#b", "ib n", nullptr}, {"#b", "ib", nullptr}, {"#b", "", nullptr}, {"#b", "ib w v", nullptr},
+  };
+  for (const Edit & ed : edits) {
+    GMARK_Tree_Node * n = live.el(ed.selector);
+    GLAY_Change ch{};
+    if (ed.cls) {
+      ASSERT_EQ(gmark_tree_element_set_attribute(n, nullptr, nullptr, "class", ed.cls, std::strlen(ed.cls)), GMARK_TREE_OK);
+      ch = GLAY_Change{n, GLAY_CHANGE_STYLE};
+    } else {
+      GMARK_Tree_Node * t = gmark_tree_node_first_child(n);
+      ASSERT_EQ(gmark_tree_node_set_data(t, ed.text, std::strlen(ed.text)), GMARK_TREE_OK);
+      ch = GLAY_Change{t, GLAY_CHANGE_TEXT};
+    }
+    live.sync();
+    ASSERT_EQ(glay_context_changed(inc.c, &ch, 1, nullptr), GLAY_OK);
+    Laid got = lay(inc);
+    Context scratch(live, false);
+    Laid want = lay(scratch);
+    for (const char * sel : {"#a", "#b", "#c"}) {
+      EXPECT_EQ(got.at(live.el(sel)), want.at(live.el(sel))) << ed.selector << " " << (ed.cls ? ed.cls : ed.text) << " " << sel;
+    }
+    EXPECT_EQ(got.lines[live.el("#a")], want.lines[live.el("#a")]);
+    EXPECT_EQ(got.lines[live.el("#b")], want.lines[live.el("#b")]);
+  }
+}
+
+int main(int argc, char ** argv) {
+  ::testing::InitGoogleTest(&argc, argv);
+  return RUN_ALL_TESTS();
+}

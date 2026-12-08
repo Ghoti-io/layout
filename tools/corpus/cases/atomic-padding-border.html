@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>atomic-padding-border</title>
+<meta name="spec" content="css2 10.3.9; css2 10.6.6; css2 8.1">
+<meta name="assert" content="An inline-block's padding and border surround its content box, and its margin box is what the line holds: the text after it follows the margin.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.ib { display: inline-block; width: 20px; height: 10px; padding: 4px 6px; border: 2px solid; margin: 3px 5px; } #b { box-sizing: border-box; }
+</style>
+<div id="w">X<span class="ib" id="a"></span><span class="ib" id="b"></span><span id="c">X</span></div>

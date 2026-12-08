@@ -54,6 +54,7 @@ typedef struct GLAY_FlowProps {
   GMARK_CSS_Property_Id counter_reset, counter_increment, counter_set, quotes;
   GMARK_CSS_Property_Id list_style_type, list_style_image, list_style_position;
   GMARK_CSS_Property_Id width, height, min_width, min_height, max_width, max_height;
+  GMARK_CSS_Property_Id overflow_x, overflow_y;
   GMARK_CSS_Property_Id margin[4];
   GMARK_CSS_Property_Id padding[4];
   GMARK_CSS_Property_Id border_width[4];
@@ -115,6 +116,8 @@ typedef enum GLAY_DisplayKind {
   GLAY_DISPLAY_FLOW_ROOT, ///< A block box that establishes an independent block formatting context.
   GLAY_DISPLAY_CONTENTS, ///< No box of its own: its children and its `::before` and `::after` stand in its place.
   GLAY_DISPLAY_INLINE,   ///< An inline box (`inline flow`): inline-level, its contents in its parent's inline formatting context.
+  GLAY_DISPLAY_INLINE_BLOCK, ///< An atomic inline (`inline flow-root`, `inline-block`): inline-level, laid out inside as a block
+                             ///< formatting context root, and one unbreakable item in its parent's inline formatting context.
   GLAY_DISPLAY_REFUSED   ///< A value a later step builds: `feature` and `step` name it.
 } GLAY_DisplayKind;
 
@@ -197,19 +200,6 @@ void glay__solve_inline_margins(GLAY_Unit cb_inline, GLAY_Unit extent, GLAY_Marg
     GLAY_Unit * used_me, bool * clamped);
 
 /**
- * The border-box inline size, in its own flow, of a box in an orthogonal flow (CSS Writing Modes 4, 7.3): `basis` is the
- * containing block's size in that axis (its block size), which percentages resolve against, indefinite making a
- * percentage size automatic, a min percentage 0 and a max percentage none; `available` is the definite space an automatic
- * size, `fit-content` and `stretch` fit into (7.3.1's fallback when `basis` is indefinite, and 7.3.2's smallest of the
- * candidates); `cb_inline` the containing block's inline size, which padding and margin percentages resolve against
- * (indefinite: 0, the cyclic case). An automatic size is `min(max-content, max(min-content, stretch-fit))` (7.3.2), so
- * `sizes` and `needs` are as for glay__block_inline_size().
- */
-GLAY_Result glay__orthogonal_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
-    const GMARK_CSS_Flow * flow, const GLAY_Size * cb_inline, const GLAY_Size * basis, GLAY_Unit available,
-    const GLAY_Intrinsic * sizes, GLAY_Unit * border_box, bool * needs, bool * clamped, GLAY_Error * error);
-
-/**
  * A block-level box's min-content and max-content contributions to its containing block's inline size (CSS Sizing 3,
  * intrinsic contributions): its outer size, margins included, under a min-content and a max-content constraint, its own `width`,
  * `min-width` and `max-width` applied. `basis` is the containing block's inline size, indefinite while that size is
@@ -246,6 +236,7 @@ typedef struct GLAY_BlockModeData {
   bool quirks;         ///< The document is in quirks mode: the percentage height calculation quirk holds (§3.5).
   GLAY_FillQuirk fill; ///< The fill quirk the box takes, when its computed block size is `auto`.
   bool principal;      ///< The root element's box: its used writing mode and direction are the space's, the principal writing mode (CSS Writing Modes 4, 8), not its computed ones.
+  bool atomic;         ///< An atomic inline (`inline-block`): inline-level, independent, placed by its parent's inline layout.
 } GLAY_BlockModeData;
 
 /** The block mode's step and release (one function for every block box; the mode's data says which). */
@@ -262,6 +253,18 @@ void glay__viewport_release(const GLAY_Mode * mode, void * local);
 void glay__child_space(const GMARK_CSS_Flow * flow, GLAY_Unit cb_inline, const GLAY_Size * cb_percent_block,
     const GLAY_Size * cb_available_block, GLAY_Unit border_box_inline, const GLAY_Environment * environment,
     GLAY_ConstraintSpace * out);
+
+/**
+ * The border-box inline size, in its own flow, of a box sized by shrink-to-fit (CSS 2 §10.3.9 for an atomic inline) or
+ * by fit-content into `available` (CSS Writing Modes 4, 7.3.2 for an orthogonal flow): an automatic size is
+ * `min(max-content, max(min-content, stretch-fit))`, the stretch-fit size fitting the margin box (`auto` margins as zero)
+ * into `available`; a percentage resolves against `basis` (indefinite: an automatic size, a min of 0, a max of none);
+ * padding and margin percentages against `cb_inline` (indefinite: zero, the cyclic case). `flow` names the box's inline
+ * sides. `sizes` and `needs` are as for glay__block_inline_size().
+ */
+GLAY_Result glay__fit_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
+    const GMARK_CSS_Flow * flow, const GLAY_Size * cb_inline, const GLAY_Size * basis, GLAY_Unit available,
+    const GLAY_Intrinsic * sizes, GLAY_Unit * border_box, bool * needs, bool * clamped, GLAY_Error * error);
 
 /** Measure a block-level child of a containing block (design.md §12): the space its parent gives it. `cb_inline` is the
     containing block's inline size, indefinite while the containing block is itself being measured (its children's

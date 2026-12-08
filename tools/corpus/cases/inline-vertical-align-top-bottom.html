@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>inline-vertical-align-top-bottom</title>
+<meta name="spec" content="css-inline-3 4.2 baseline-shift top bottom; css2 10.8">
+<meta name="assert" content="vertical-align: top and bottom on text spans align their line-height boxes with the line box's top and bottom, which a tall span sets.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.big { font-size: 40px; } .sm { font-size: 10px; } #t { vertical-align: top; } #u { vertical-align: bottom; }
+</style>
+<div id="a">X<span class="big" id="s">X</span><span class="sm" id="t">X</span><span class="sm" id="u">X</span></div><div id="b"><span class="sm" id="v" style="vertical-align: top">X</span></div>

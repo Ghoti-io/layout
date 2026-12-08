@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>atomic-shrink-to-fit-text</title>
+<meta name="spec" content="css2 10.3.9; css-sizing-3 5.1">
+<meta name="assert" content="An inline-block with an automatic width is shrink-to-fit: its text's max-content width where that fits, and where the containing block is narrower the available width, but never below its min-content width.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#w { width: 100px; } #n { width: 30px; } .ib { display: inline-block; }
+</style>
+<div id="w"><span class="ib" id="a">XX X</span></div><div id="w2" style="width:100px"><span class="ib" id="b">XX XXX X</span></div><div id="n"><span class="ib" id="c">XX X</span></div>

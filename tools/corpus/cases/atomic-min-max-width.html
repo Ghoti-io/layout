@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>atomic-min-max-width</title>
+<meta name="spec" content="css2 10.4; css2 10.3.9">
+<meta name="assert" content="min-width and max-width clamp an inline-block's shrink-to-fit width.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.ib { display: inline-block; height: 10px; } #a { min-width: 70px; } #b { max-width: 30px; }
+</style>
+<div id="w"><span class="ib" id="a">X</span></div><div id="x"><span class="ib" id="b">XX XX</span></div>

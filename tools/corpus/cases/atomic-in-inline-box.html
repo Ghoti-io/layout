@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>atomic-in-inline-box</title>
+<meta name="spec" content="css2 9.2.2; css2 10.8.1">
+<meta name="assert" content="An inline-block inside an inline box is part of that box's content: the inline box's edges go around it and its fragment's width covers it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#s { padding: 0 5px; border-left: 3px solid; } .ib { display: inline-block; width: 30px; height: 30px; }
+</style>
+<div id="a">X<span id="s">X<span class="ib" id="b"></span>X</span>X</div>

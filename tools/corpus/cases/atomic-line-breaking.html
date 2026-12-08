@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>atomic-line-breaking</title>
+<meta name="spec" content="css-text-3 5.1; css2 9.4.2">
+<meta name="assert" content="An inline-block is one unbreakable unit with a soft wrap opportunity before and after it: in a narrow line it moves to the next line whole, and one wider than the line overflows it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#w { width: 60px; } .ib { display: inline-block; height: 10px; } #b { width: 40px; } #d { width: 90px; }
+</style>
+<div id="w">XX<span class="ib" id="b"></span>XX</div><div id="w2" style="width:60px">X <span class="ib" id="d"></span> X</div>

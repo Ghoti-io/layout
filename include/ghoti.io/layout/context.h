@@ -90,7 +90,7 @@ typedef struct GLAY_Refusal {
   GLAY_Node node;      ///< The element (for text, its parent element, or the pseudo-element's) the refusal is about.
   GLAY_Pseudo pseudo;  ///< The pseudo-element, or ::GLAY_PSEUDO_NONE.
   const char * feature; ///< What is refused: a property's name (`float`), or a feature (`display: inline-block`, `inline content (no fonts given)`).
-  const char * step;   ///< The Build Order step that builds it (`3.3b`, `7`), `?` for one no step owns yet, or `-` for what the caller gives (fonts).
+  const char * step;   ///< The Build Order step that builds it (`3.3c`, `7`), `?` for one no step owns yet, or `-` for what the caller gives (fonts).
 } GLAY_Refusal;
 
 /** @brief The reporting form's callback: called once per refusal, in tree order. */

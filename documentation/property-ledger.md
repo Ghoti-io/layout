@@ -11,7 +11,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 161 |
 | none | 153 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 75 |
+| implemented | 81 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 249 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -151,7 +151,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `background-size` | css-backgrounds-4 | paint | - | 5 |  | yes |  |
 | `background-tbd` | css-backgrounds-4 | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `baseline-shift` | css-inline | layout | 3 | - | implemented (saturate, up) | yes | the baseline model (layout-inline leaves it to the caller) |
-| `baseline-source` | css-inline | layout | 3,6 | - | refused |  |  |
+| `baseline-source` | css-inline | layout | 3,6 | - | implemented (not-a-length, not-a-length) |  |  |
 | `block-ellipsis` | css-overflow-4 | layout | 3 | - | refused |  | line clamping |
 | `block-size` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `block-step` | css-rhythm | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
@@ -354,7 +354,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `d` | SVG | none | - | - |  |  | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |
 | `direction` | css-writing-modes | layout | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `display` | css-display | layout | 3,6,7 | - | implemented (not-a-length, not-a-length) |  |  |
-| `dominant-baseline` | css-inline | layout | 3 | - | refused |  | the baseline model (layout-inline leaves it to the caller) |
+| `dominant-baseline` | css-inline | layout | 3 | - | implemented (not-a-length, not-a-length) |  | the baseline model (layout-inline leaves it to the caller) |
 | `dynamic-range-limit` | css-color-hdr | paint | - | 5b |  | yes |  |
 | `empty-cells` | css-tables | paint | - | 7 |  |  |  |
 | `event-trigger` | animation-triggers | none | - | - |  |  | animation; markup gives the computed style at a moment, and layout lays that out |
@@ -564,7 +564,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `outline-width` | css-ui | paint | - | 5 |  | yes |  |
 | `overflow` | css-overflow | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `overflow-anchor` | css-scroll-anchoring | none | - | - |  |  | the caller adjusts its scroll offset from fragment positions; layout reads no scroll anchoring |
-| `overflow-block` | css-overflow | layout | 3 | 5 | refused |  |  |
+| `overflow-block` | css-overflow | layout | 3 | 5 | implemented (not-a-length, not-a-length) |  |  |
 | `overflow-clip-margin` | css-overflow-4 | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `overflow-clip-margin-block` | css-overflow-4 | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `overflow-clip-margin-block-end` | css-overflow-4 | paint | - | 5 |  | yes |  |
@@ -576,10 +576,10 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `overflow-clip-margin-left` | css-overflow-4 | paint | - | 5 |  | yes |  |
 | `overflow-clip-margin-right` | css-overflow-4 | paint | - | 5 |  | yes |  |
 | `overflow-clip-margin-top` | css-overflow-4 | paint | - | 5 |  | yes |  |
-| `overflow-inline` | css-overflow | layout | 3 | 5 | refused |  |  |
+| `overflow-inline` | css-overflow | layout | 3 | 5 | implemented (not-a-length, not-a-length) |  |  |
 | `overflow-wrap` | css-text-4 | inline | 3 | - | refused |  |  |
-| `overflow-x` | css-overflow | layout | 3 | 5 | refused |  |  |
-| `overflow-y` | css-overflow | layout | 3 | 5 | refused |  |  |
+| `overflow-x` | css-overflow | layout | 3 | 5 | implemented (not-a-length, not-a-length) |  |  |
+| `overflow-y` | css-overflow | layout | 3 | 5 | implemented (not-a-length, not-a-length) |  |  |
 | `overlay` | css-position-4 | layout | 4 | 5 | refused |  | the top layer is painted above the document |
 | `overscroll-behavior` | css-overscroll | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `overscroll-behavior-block` | css-overscroll | none | - | - |  |  | scrolling behavior is the caller's |
