@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>sizing-stretch</title>
+<meta name="spec" content="css-sizing-3 3.2, 5.1 (stretch-fit sizing)">
+<meta name="assert" content="width: stretch fits the margin box to the containing block, with auto margins as zero; in the block axis it fills a definite containing block and is auto in an indefinite one.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#w { width: 300px; height: 200px; } #a { width: stretch; margin: 0 10px; padding: 0 5px; } #b { width: stretch; margin: 0 auto; max-width: 100px; } #c { height: stretch; padding: 10px 0; border-bottom: 5px solid; width: 50px; } #v { width: 100px; } #d { height: stretch; }
+</style>
+<div id="w"><div id="a">X</div><div id="b">X</div><div id="c"></div></div><div id="v"><div id="d">XX XX</div></div>

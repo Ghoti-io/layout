@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>sizing-inline-box-edges</title>
+<meta name="spec" content="css-sizing-3 5.1; css2 10.3.1">
+<meta name="assert" content="An inline box's inline-axis margin, border and padding count in the intrinsic sizes of its block container: at its first and last stretch in min-content, and on the line in max-content.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+span { padding: 0 10px; } #a { width: min-content; } #b { width: max-content; } #c { width: min-content; } #u { margin-left: 15px; border-right: 5px solid; padding: 0; }
+</style>
+<div id="a">XX <span id="s">XXX</span> X</div><div id="b">XX <span id="t">XXX</span> X</div><div id="c">XXXX <span id="u">XX XXX</span></div>

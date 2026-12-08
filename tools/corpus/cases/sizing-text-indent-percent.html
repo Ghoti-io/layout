@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>sizing-text-indent-percent</title>
+<meta name="spec" content="css-sizing-3 5.2.1; css-text-3 8.1">
+<meta name="assert" content="A percentage text-indent of a box sized by its content is cyclic: it is 0 in the intrinsic size and resolved against the resulting width in layout.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: min-content; text-indent: 50%; } #b { width: max-content; text-indent: 10%; }
+</style>
+<div id="a"><span id="s">XX</span> XXX</div><div id="b"><span id="t">XX</span> XXXX</div>

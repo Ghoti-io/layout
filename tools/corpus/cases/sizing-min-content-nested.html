@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>sizing-min-content-nested</title>
+<meta name="spec" content="css-sizing-3 5.1, 5.2">
+<meta name="assert" content="A block container's min-content size is the largest min-content contribution of its children, each with its margins, borders and padding, and a child of definite width contributes that width.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: min-content; } #k1 { margin-left: 30px; } #k2 { width: 100px; } #k3 { padding: 0 4px; border-left: 3px solid; } #k4 { margin-right: -50px; }
+</style>
+<div id="a"><div id="k1">XX XX</div><div id="k2">X</div><div id="k3">XXX X</div><div id="k4">XXXXXXX</div></div>

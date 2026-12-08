@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>sizing-max-content-text</title>
+<meta name="spec" content="css-sizing-3 3.2, 5.1">
+<meta name="assert" content="width: max-content is the text on one line, spaces included, and a box wider than its containing block overflows it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#w { width: 100px; } #a { width: max-content; } #b { width: max-content; padding-right: 7px; }
+</style>
+<div id="w"><div id="a">XX XXX X</div><div id="b">X X</div></div>

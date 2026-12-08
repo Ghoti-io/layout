@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>sizing-max-content-nested</title>
+<meta name="spec" content="css-sizing-3 5.1, 5.2">
+<meta name="assert" content="A block container's max-content size is the largest max-content contribution of its children; a nested max-content parent sizes from its own children.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: max-content; } #k1 { margin: 0 5px; } #k2 { width: 30px; } #k3 { width: fit-content; padding-left: 6px; }
+</style>
+<div id="a"><div id="k1">XX XX</div><div id="k2">XXXXXX</div><div id="k3"><div id="g">X X X X</div></div></div>

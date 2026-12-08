@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>sizing-keywords-min-max</title>
+<meta name="spec" content="css-sizing-3 3.2; css2 10.4">
+<meta name="assert" content="The intrinsic keywords combine as lengths do: the max is applied, then the min, which wins a conflict.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#w { width: 300px; } #a { width: max-content; max-width: min-content; } #b { width: min-content; min-width: max-content; } #c { width: 10px; min-width: min-content; } #d { width: 1000px; max-width: max-content; } #e { width: max-content; max-width: 50px; min-width: min-content; } #f { max-width: fit-content; } #g { width: 100%; max-width: max-content; padding-right: 10px; }
+</style>
+<div id="w"><div id="a">XX XXX X</div><div id="b">XX XXX X</div><div id="c">XX XXX X</div><div id="d">XX XXX X</div><div id="e">XX XXX X</div><div id="f">XX XXX X</div><div id="g">XX XXX</div></div>

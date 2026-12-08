@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>sizing-text-indent-min-content</title>
+<meta name="spec" content="css-text-3 8.1; css-sizing-3 5.1">
+<meta name="assert" content="text-indent counts in the intrinsic sizes: it adds to the first line, so to the first stretch in min-content and to the first line in max-content; a negative one takes away.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: min-content; text-indent: 30px; } #b { width: min-content; text-indent: 30px; } #c { width: min-content; text-indent: -10px; } #d { width: max-content; text-indent: 30px; } #e { width: max-content; text-indent: -15px; }
+</style>
+<div id="a">XX XXX</div><div id="b">XXX XX</div><div id="c">XXX XX</div><div id="d">XX XX</div><div id="e">XX XX</div>

@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>sizing-auto-margins-contribution</title>
+<meta name="spec" content="css-sizing-3 5.1">
+<meta name="assert" content="An auto margin contributes nothing to its box's intrinsic contribution; in layout the auto margins then share what is left.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: max-content; } #k { margin: 0 auto; } #m { width: 40px; margin-left: auto; } #b { width: min-content; padding: 0 8px; } #n { margin-right: auto; width: fit-content; }
+</style>
+<div id="a"><div id="k">XX XX</div><div id="m">X</div></div><div id="b"><div id="n">XXX XXX</div></div>

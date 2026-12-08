@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>sizing-min-max-stretch</title>
+<meta name="spec" content="css-sizing-3 3.2">
+<meta name="assert" content="stretch in min-width and max-width is the stretch-fit size: a max-width of stretch caps a box at its containing block less its margins, a min-width raises it to that.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#w { width: 200px; } #a { width: 500px; max-width: stretch; margin-right: 20px; } #b { width: 10px; min-width: stretch; margin-left: 30px; } #c { width: max-content; max-width: stretch; }
+</style>
+<div id="w"><div id="a">X</div><div id="b">X</div><div id="c">XXXXXX XXXXXX</div></div>

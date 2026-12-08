@@ -74,22 +74,39 @@ static inline void * glay__mutable(const void * p) {
 
 /* ---- values ---- */
 
-/** What a sizing property's computed value is. */
+/** What a sizing property's computed value is (CSS Sizing 3's and Sizing 4's `<box-size>`). */
 typedef enum GLAY_SizeValueKind {
-  GLAY_SV_AUTO = 0, ///< `auto` (width, height, the min sizes).
-  GLAY_SV_NONE,     ///< `none` (the max sizes).
-  GLAY_SV_LENGTH,   ///< A length-percentage: `value` is read through glay_length_resolve().
-  GLAY_SV_REFUSED   ///< A value step 3.1 does not build (an intrinsic size keyword or function: 3.5).
+  GLAY_SV_AUTO = 0,       ///< `auto` (width, height, the min sizes).
+  GLAY_SV_NONE,           ///< `none` (the max sizes).
+  GLAY_SV_LENGTH,         ///< A length-percentage: `value` is read through glay_length_resolve().
+  GLAY_SV_MIN_CONTENT,    ///< `min-content`.
+  GLAY_SV_MAX_CONTENT,    ///< `max-content`.
+  GLAY_SV_FIT_CONTENT,    ///< `fit-content`.
+  GLAY_SV_FIT_CONTENT_FN, ///< `fit-content(L)`: `value` is L.
+  GLAY_SV_STRETCH,        ///< `stretch`.
+  GLAY_SV_STRETCH_FN,     ///< `stretch(L)`: `value` is L.
+  GLAY_SV_CONTAIN,        ///< `contain`: stretch-fit sizing for a box with no preferred aspect ratio, which is every box until
+                          ///< replaced elements and `aspect-ratio` are built (3.4); contain-fit sizing is theirs.
+  GLAY_SV_REFUSED         ///< A value a later step builds: `feature` and `step` name it. Laid out as the initial value.
 } GLAY_SizeValueKind;
 
 typedef struct GLAY_SizeValue {
   GLAY_SizeValueKind kind;
-  const GMARK_CSS_Value * value;
+  const GMARK_CSS_Value * value; ///< The computed value; for the two functions, their argument.
+  const char * feature;          ///< For ::GLAY_SV_REFUSED: static, without the property's name ("calc-size()").
+  const char * step;             ///< For ::GLAY_SV_REFUSED: static.
 } GLAY_SizeValue;
 
-/** Read a sizing property of `style`. ::GLAY_ERR_INTERNAL when markup has no value for it. */
+/** Read a sizing property of `style`. ::GLAY_ERR_INTERNAL when markup has no value for it, or one layout does not know. */
 GLAY_Result glay__read_size(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id property, GLAY_SizeValue * out,
     GLAY_Error * error);
+
+/** Whether a size value is one of the content-based keywords and functions that read a box's min-content and max-content
+    sizes wherever they are used: `min-content`, `max-content`, `fit-content` and `fit-content()`. */
+bool glay__size_is_intrinsic(GLAY_SizeValueKind kind);
+
+/** Whether a size value is stretch-fit sizing: `stretch`, `stretch()` and `contain` (GLAY_SV_CONTAIN). */
+bool glay__size_is_stretch(GLAY_SizeValueKind kind);
 
 /** What a computed `display` makes, in step 3.1's terms. */
 typedef enum GLAY_DisplayKind {
@@ -151,6 +168,12 @@ GLAY_Result glay__read_margins(const GLAY_FlowProps * props, const GMARK_CSS_Com
 GMARK_CSS_Property_Id glay__axis_property(const GLAY_FlowProps * props, const GMARK_CSS_Flow * flow, bool inline_axis,
     int which /* 0 size, 1 min, 2 max */);
 
+/** A box's intrinsic sizes in one axis (CSS Sizing 3, intrinsic sizes): its min-content and max-content sizes, border box. */
+typedef struct GLAY_Intrinsic {
+  GLAY_Unit min_content;
+  GLAY_Unit max_content;
+} GLAY_Intrinsic;
+
 /** A block-level box's used inline size and inline margins (CSS 2 §10.3.3, §10.4), in the containing block's flow. */
 typedef struct GLAY_InlineUsed {
   GLAY_Unit border_box;   ///< The border-box inline size.
@@ -158,21 +181,50 @@ typedef struct GLAY_InlineUsed {
   GLAY_Unit margin_end;   ///< The used inline-end margin (what the equation leaves it).
 } GLAY_InlineUsed;
 
+/**
+ * The used inline size of a block-level box in normal flow whose inline axis is its containing block's (`cb_inline`
+ * long), with the intrinsic size keywords (CSS Sizing 3 and 4, the sizing values): `sizes` are the box's own min-content and
+ * max-content sizes, NULL when they have not been measured. When a value needs them and `sizes` is NULL, `*needs` is
+ * set and `out` is not written: the caller measures the box and calls again. `needs` may be NULL only with `sizes`.
+ */
 GLAY_Result glay__block_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
-    const GMARK_CSS_Flow * cb_flow, GLAY_Unit cb_inline, GLAY_InlineUsed * out, bool * clamped, GLAY_Error * error);
+    const GMARK_CSS_Flow * cb_flow, GLAY_Unit cb_inline, const GLAY_Intrinsic * sizes, GLAY_InlineUsed * out, bool * needs,
+    bool * clamped, GLAY_Error * error);
 
 /** The inline margins of a block-level box whose extent in the containing block's inline axis is already known
     (`extent`, its margin box less its margins): CSS 2 §10.3.3 with that as the width and no padding or border apart. */
 void glay__solve_inline_margins(GLAY_Unit cb_inline, GLAY_Unit extent, GLAY_Margin ms, GLAY_Margin me, GLAY_Unit * used_ms,
     GLAY_Unit * used_me, bool * clamped);
 
-/** The border-box inline size, in its own flow, of a box in an orthogonal flow whose inline size is a length (box
-    generation refuses any other, CSS Writing Modes 4, 7.3): `basis` is the containing block's size in that axis (its
-    block size; indefinite makes a min percentage 0 and a max percentage none), `cb_inline` the containing block's
-    inline size, which padding and border percentages resolve against. */
+/**
+ * The border-box inline size, in its own flow, of a box in an orthogonal flow (CSS Writing Modes 4, 7.3): `basis` is the
+ * containing block's size in that axis (its block size), which percentages resolve against, indefinite making a
+ * percentage size automatic, a min percentage 0 and a max percentage none; `available` is the definite space an automatic
+ * size, `fit-content` and `stretch` fit into (7.3.1's fallback when `basis` is indefinite, and 7.3.2's smallest of the
+ * candidates); `cb_inline` the containing block's inline size, which padding and margin percentages resolve against
+ * (indefinite: 0, the cyclic case). An automatic size is `min(max-content, max(min-content, stretch-fit))` (7.3.2), so
+ * `sizes` and `needs` are as for glay__block_inline_size().
+ */
 GLAY_Result glay__orthogonal_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
-    const GMARK_CSS_Flow * flow, GLAY_Unit cb_inline, const GLAY_Size * basis, GLAY_Unit * border_box, bool * clamped,
-    GLAY_Error * error);
+    const GMARK_CSS_Flow * flow, const GLAY_Size * cb_inline, const GLAY_Size * basis, GLAY_Unit available,
+    const GLAY_Intrinsic * sizes, GLAY_Unit * border_box, bool * needs, bool * clamped, GLAY_Error * error);
+
+/**
+ * A block-level box's min-content and max-content contributions to its containing block's inline size (CSS Sizing 3,
+ * intrinsic contributions): its outer size, margins included, under a min-content and a max-content constraint, its own `width`,
+ * `min-width` and `max-width` applied. `basis` is the containing block's inline size, indefinite while that size is
+ * itself being found: a percentage that would resolve against it is then cyclic (5.2.1), and a preferred or max size
+ * holding one is its initial value, a min size, margin or padding holding one resolves against zero. `sizes` and `needs`
+ * are as for glay__block_inline_size(). A contribution may be negative (negative margins); the container floors its sum.
+ */
+GLAY_Result glay__inline_contribution(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
+    const GMARK_CSS_Flow * cb_flow, const GLAY_Size * basis, const GLAY_Intrinsic * sizes, GLAY_Intrinsic * out, bool * needs,
+    bool * clamped, GLAY_Error * error);
+
+/** Whether the inline-axis padding of `style` (sides by `flow`) has a percentage: a measure of the box then reads its
+    containing block's inline size. */
+bool glay__inline_padding_needs_basis(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
+    const GMARK_CSS_Flow * flow);
 
 /* ---- modes ---- */
 
@@ -210,6 +262,12 @@ void glay__viewport_release(const GLAY_Mode * mode, void * local);
 void glay__child_space(const GMARK_CSS_Flow * flow, GLAY_Unit cb_inline, const GLAY_Size * cb_percent_block,
     const GLAY_Size * cb_available_block, GLAY_Unit border_box_inline, const GLAY_Environment * environment,
     GLAY_ConstraintSpace * out);
+
+/** Measure a block-level child of a containing block (design.md §12): the space its parent gives it. `cb_inline` is the
+    containing block's inline size, indefinite while the containing block is itself being measured (its children's
+    inline percentages are then cyclic); the rest as glay__child_space(). */
+void glay__measure_space(const GMARK_CSS_Flow * flow, const GLAY_Size * cb_inline, const GLAY_Size * cb_percent_block,
+    const GLAY_Size * cb_available_block, const GLAY_Environment * environment, GLAY_ConstraintSpace * out);
 
 /* ---- generated content (counters.c) ---- */
 

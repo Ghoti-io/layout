@@ -132,30 +132,88 @@ static GLAY_Result root(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Proper
   return GLAY_OK;
 }
 
+/* A function's name: markup keeps it as the value's text. */
+static bool is_function(const GMARK_CSS_Value * v, const char * name) {
+  size_t n = strlen(name);
+  if (!v || v->kind != GMARK_CSS_VAL_FUNCTION || !v->text.data || v->text.length != n) {
+    return false;
+  }
+  for (size_t i = 0; i < n; i++) {
+    char c = v->text.data[i];
+    if (c >= 'A' && c <= 'Z') {
+      c = (char)(c - 'A' + 'a');
+    }
+    if (c != name[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
 GLAY_Result glay__read_size(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id property, GLAY_SizeValue * out,
     GLAY_Error * error) {
+  static const struct {
+    const char * word;
+    GLAY_SizeValueKind kind;
+  } keywords[] = {
+      {"auto", GLAY_SV_AUTO},
+      {"none", GLAY_SV_NONE},
+      {"min-content", GLAY_SV_MIN_CONTENT},
+      {"max-content", GLAY_SV_MAX_CONTENT},
+      {"fit-content", GLAY_SV_FIT_CONTENT},
+      {"stretch", GLAY_SV_STRETCH},
+      {"contain", GLAY_SV_CONTAIN},
+  };
   const GMARK_CSS_Value * v;
   GLAY_Result r = root(style, property, &v, error);
   if (r != GLAY_OK) {
     return r;
   }
   out->value = v;
-  if (glay__is_keyword(v, "auto")) {
-    out->kind = GLAY_SV_AUTO;
+  out->feature = NULL;
+  out->step = NULL;
+  for (size_t i = 0; i < sizeof keywords / sizeof keywords[0]; i++) {
+    if (glay__is_keyword(v, keywords[i].word)) {
+      out->kind = keywords[i].kind;
+      return GLAY_OK;
+    }
   }
-  else if (glay__is_keyword(v, "none")) {
-    out->kind = GLAY_SV_NONE;
-  }
-  else if (v->math || v->kind == GMARK_CSS_VAL_ZERO || v->kind == GMARK_CSS_VAL_DIMENSION ||
-           v->kind == GMARK_CSS_VAL_PERCENTAGE) {
+  if (v->math || v->kind == GMARK_CSS_VAL_ZERO || v->kind == GMARK_CSS_VAL_DIMENSION || v->kind == GMARK_CSS_VAL_PERCENTAGE) {
     out->kind = GLAY_SV_LENGTH;
+    return GLAY_OK;
   }
-  else {
-    /* min-content, max-content, fit-content, fit-content(), stretch and their legacy spellings: the
-       intrinsic sizes are step 3.5's (CSS Sizing 3 and 4). */
+  /* The two functions of CSS Sizing 4 take one <length-percentage>, which markup keeps as the function's one child. The
+     legacy spellings (-webkit-fill-available, -moz-available, -webkit-min-content and the rest) are not in markup's
+     grammar, so they compute to the initial value and never arrive here. */
+  if ((is_function(v, "fit-content") || is_function(v, "stretch")) && v->child_count == 1) {
+    out->kind = is_function(v, "fit-content") ? GLAY_SV_FIT_CONTENT_FN : GLAY_SV_STRETCH_FN;
+    out->value = &v->children[0];
+    return GLAY_OK;
+  }
+  if (is_function(v, "calc-size")) {
+    /* Sizing 4's calc-size(): math on a size whose basis is a keyword. Its own slice of step 3's rest. */
     out->kind = GLAY_SV_REFUSED;
+    out->feature = "calc-size()";
+    out->step = "3.9";
+    return GLAY_OK;
   }
-  return GLAY_OK;
+  if (is_function(v, "anchor-size")) {
+    /* CSS Anchor Positioning 1: the size of an anchor box, which anchor positioning (step 4) finds. */
+    out->kind = GLAY_SV_REFUSED;
+    out->feature = "anchor-size()";
+    out->step = "4";
+    return GLAY_OK;
+  }
+  return fail(error, GLAY_ERR_INTERNAL, "markup computed a sizing value layout does not know", NULL);
+}
+
+bool glay__size_is_intrinsic(GLAY_SizeValueKind kind) {
+  return kind == GLAY_SV_MIN_CONTENT || kind == GLAY_SV_MAX_CONTENT || kind == GLAY_SV_FIT_CONTENT ||
+      kind == GLAY_SV_FIT_CONTENT_FN;
+}
+
+bool glay__size_is_stretch(GLAY_SizeValueKind kind) {
+  return kind == GLAY_SV_STRETCH || kind == GLAY_SV_STRETCH_FN || kind == GLAY_SV_CONTAIN;
 }
 
 /* The computed `display` is markup's shortest spelling (css_compute_algo.c), so one keyword names every
@@ -382,22 +440,215 @@ GMARK_CSS_Property_Id glay__axis_property(const GLAY_FlowProps * props, const GM
   }
 }
 
-/* A sizing value as a content-box size: `box-sizing: border-box` takes the padding and border off, and
-   never below zero (CSS Sizing 3, 3.1: "the content box size is floored at zero"). */
-static GLAY_Result content_size(const GLAY_SizeValue * sv, GLAY_Unit basis, bool border_box, GLAY_Unit pb, GLAY_Unit * out,
-    bool * clamped, GLAY_Error * error) {
+/* ---- the sizing properties of one axis ---- */
+
+/* What one sizing property says, as a border-box size: `has` false for its initial value (`auto`, `none`, and a min
+   size's `auto`, which for a block-level box is 0). */
+typedef struct Limit {
+  bool has;
+  GLAY_Unit value;
+} Limit;
+
+/* What one axis's sizing properties resolve against. */
+typedef struct Axis {
+  const GLAY_Size * basis;      /* what a percentage resolves against: indefinite where there is none (CSS 2 §10.5, §10.7,
+                                   and the cyclic case of CSS Sizing 3, 5.2.1) */
+  GLAY_Size available;          /* what stretch-fit sizing fits the margin box into (CSS Sizing 3, "stretch-fit size"):
+                                   definite, a min-content or max-content constraint, or indefinite */
+  GLAY_Unit pb;                 /* the padding and border in the axis */
+  GLAY_Unit margins;            /* the two margins in the axis, `auto` as zero */
+  bool border_box;              /* `box-sizing: border-box` */
+  const GLAY_Intrinsic * sizes; /* the box's min-content and max-content sizes, NULL when not measured */
+  bool needed;                  /* a value read `sizes` while it was NULL */
+  bool * clamped;
+} Axis;
+
+/* A content box is never negative (CSS Sizing 3: "the content box size is floored at zero"), so a border box is never
+   below the padding and border. */
+static GLAY_Unit border_of_content(const Axis * x, GLAY_Unit content) {
+  return glay_unit_add(glay_unit_max_of(content, glay_unit_zero()), x->pb, x->clamped);
+}
+
+/* The stretch-fit size into `outer`: the border box whose margin box is `outer`, `auto` margins as zero (CSS Sizing 3
+   and 4: stretch fits the margin box, ignoring margin collapsing). */
+static GLAY_Unit stretch_fit(const Axis * x, GLAY_Unit outer) {
+  return border_of_content(x, glay_unit_sub(glay_unit_sub(outer, x->margins, x->clamped), x->pb, x->clamped));
+}
+
+/* A length-percentage against `basis` (NULL: none), `*resolved` false when it needs one it does not have. */
+static GLAY_Result resolve_lp(const GMARK_CSS_Value * v, const GLAY_Unit * basis, GLAY_Unit * out, bool * resolved, bool * clamped,
+    GLAY_Error * error) {
   GLAY_LengthKind kind;
-  GLAY_Result r = glay_length_resolve(sv->value, &basis, out, &kind, clamped, error);
+  GLAY_Result r = glay_length_resolve(v, basis, out, &kind, clamped, error);
+  *resolved = false;
   if (r != GLAY_OK) {
     return r;
   }
+  if (kind == GLAY_LENGTH_NEEDS_BASIS) {
+    return GLAY_OK;
+  }
   if (kind != GLAY_LENGTH_RESOLVED) {
-    return fail(error, GLAY_ERR_INTERNAL, "A sizing length did not resolve against a definite basis", NULL);
+    return fail(error, GLAY_ERR_INTERNAL, "A sizing length-percentage is not a length", NULL);
   }
-  if (border_box) {
-    *out = glay_unit_sub(*out, pb, clamped);
+  *resolved = true;
+  return GLAY_OK;
+}
+
+static const GLAY_Unit * basis_of(const GLAY_Size * s) {
+  return s && s->kind == GLAY_SIZE_DEFINITE ? &s->value : NULL;
+}
+
+/* The box's intrinsic sizes, or NULL having noted that they are needed. */
+static const GLAY_Intrinsic * sizes_of(Axis * x) {
+  if (!x->sizes) {
+    x->needed = true;
   }
-  *out = glay_unit_max_of(*out, glay_unit_zero());
+  return x->sizes;
+}
+
+/* fit-content into `room` (CSS Sizing 3: min(max-content, max(min-content, stretch-fit))): a definite room is fitted
+   into as stretch-fit sizing does; a min-content or max-content constraint gives that size. */
+static bool fit(Axis * x, GLAY_Size room, GLAY_Unit * out) {
+  const GLAY_Intrinsic * s = sizes_of(x);
+  if (!s) {
+    return false;
+  }
+  if (room.kind == GLAY_SIZE_DEFINITE) {
+    room.value = stretch_fit(x, room.value);
+  }
+  *out = glay_fit_content(s->min_content, s->max_content, room);
+  return true;
+}
+
+/* One sizing property (`which`: 0 the preferred size, 1 the min, 2 the max) in the axis. */
+static GLAY_Result limit(Axis * x, const GLAY_SizeValue * sv, int which, Limit * out, GLAY_Error * error) {
+  const GLAY_Intrinsic * s;
+  GLAY_Unit v;
+  bool resolved;
+  GLAY_Result r;
+  out->has = false;
+  out->value = glay_unit_zero();
+  switch (sv->kind) {
+  case GLAY_SV_LENGTH:
+    if ((r = resolve_lp(sv->value, basis_of(x->basis), &v, &resolved, x->clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    if (!resolved) {
+      /* No basis: a preferred size behaves as `auto` and a max size as `none` (CSS 2 §10.5, §10.7; CSS Sizing 3, 5.2.1
+         for the cyclic case); a min size is 0 under §10.7, and resolves against zero in the cyclic case, which for a
+         min size is the same unless a length is added to the percentage, so it is resolved against zero. */
+      GLAY_Unit zero = glay_unit_zero();
+      if (which != 1) {
+        return GLAY_OK;
+      }
+      if ((r = resolve_lp(sv->value, &zero, &v, &resolved, x->clamped, error)) != GLAY_OK) {
+        return r;
+      }
+    }
+    out->value = x->border_box ? glay_unit_max_of(v, x->pb) : border_of_content(x, v);
+    out->has = true;
+    return GLAY_OK;
+  case GLAY_SV_MIN_CONTENT:
+  case GLAY_SV_MAX_CONTENT:
+    if ((s = sizes_of(x)) != NULL) {
+      out->value = sv->kind == GLAY_SV_MIN_CONTENT ? s->min_content : s->max_content;
+      out->has = true;
+    }
+    return GLAY_OK;
+  case GLAY_SV_FIT_CONTENT:
+    out->has = fit(x, x->available, &out->value);
+    return GLAY_OK;
+  case GLAY_SV_FIT_CONTENT_FN:
+    if ((r = resolve_lp(sv->value, basis_of(x->basis), &v, &resolved, x->clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    if (resolved) {
+      /* CSS Sizing 4: the fit-content formula with the available space replaced by stretch(L), which fits the margin
+         box to L. */
+      GLAY_Size room;
+      room.kind = GLAY_SIZE_DEFINITE;
+      room.value = v;
+      out->has = fit(x, room, &out->value);
+      return GLAY_OK;
+    }
+    /* CSS Sizing 4, cyclic percentage contributions: an argument that would resolve to the property's initial value
+       makes a max size max-content, a min size min-content, and a preferred size fit-content. */
+    if (which == 0) {
+      out->has = fit(x, x->available, &out->value);
+    }
+    else if ((s = sizes_of(x)) != NULL) {
+      out->value = which == 1 ? s->min_content : s->max_content;
+      out->has = true;
+    }
+    return GLAY_OK;
+  case GLAY_SV_STRETCH:
+  case GLAY_SV_CONTAIN:
+    /* CSS Sizing 3: with no definite available space (a min-content or max-content constraint, which is how an
+       intrinsic contribution is found), stretch behaves as the property's initial value. */
+    if (x->available.kind == GLAY_SIZE_DEFINITE) {
+      out->value = stretch_fit(x, x->available.value);
+      out->has = true;
+    }
+    return GLAY_OK;
+  case GLAY_SV_STRETCH_FN:
+    if ((r = resolve_lp(sv->value, basis_of(x->basis), &v, &resolved, x->clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    if (resolved) {
+      out->value = stretch_fit(x, v);
+      out->has = true;
+    }
+    return GLAY_OK;
+  default:
+    /* auto, none, and a refused value, which box generation reported and which reads as the initial value. */
+    return GLAY_OK;
+  }
+}
+
+/* The three sizing properties of one axis. */
+static GLAY_Result limits(Axis * x, const GLAY_SizeValue sv[3], Limit out[3], GLAY_Error * error) {
+  GLAY_Result r;
+  for (int i = 0; i < 3; i++) {
+    if ((r = limit(x, &sv[i], i, &out[i], error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  return GLAY_OK;
+}
+
+/* CSS 2 §10.4 and §10.7: the max, then the min, which wins a conflict. */
+static GLAY_Unit clamp_size(GLAY_Unit v, const Limit lim[3]) {
+  if (lim[2].has) {
+    v = glay_unit_min_of(v, lim[2].value);
+  }
+  if (lim[1].has) {
+    v = glay_unit_max_of(v, lim[1].value);
+  }
+  return v;
+}
+
+static GLAY_Result read_axis_sizes(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
+    const GMARK_CSS_Flow * flow, bool inline_axis, GLAY_SizeValue sv[3], GLAY_Error * error) {
+  GLAY_Result r;
+  for (int i = 0; i < 3; i++) {
+    if ((r = glay__read_size(style, glay__axis_property(props, flow, inline_axis, i), &sv[i], error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  return GLAY_OK;
+}
+
+static GLAY_Unit inline_pb(const GLAY_Edges * padding, const GLAY_Edges * border, bool * clamped) {
+  return glay_unit_add(glay_unit_add(padding->inline_start, padding->inline_end, clamped),
+      glay_unit_add(border->inline_start, border->inline_end, clamped), clamped);
+}
+
+/* What a value needing the intrinsic sizes does when they were not given: tell the caller, which measures and asks again. */
+static GLAY_Result report_needed(bool * needs, GLAY_Error * error) {
+  if (!needs) {
+    return fail(error, GLAY_ERR_INTERNAL, "An intrinsic size keyword was resolved without the box's intrinsic sizes", NULL);
+  }
+  *needs = true;
   return GLAY_OK;
 }
 
@@ -443,55 +694,64 @@ static void solve(GLAY_Unit cb, GLAY_Unit pb, const GLAY_Unit * width, GLAY_Marg
 }
 
 GLAY_Result glay__block_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
-    const GMARK_CSS_Flow * cb_flow, GLAY_Unit cb, GLAY_InlineUsed * out, bool * clamped, GLAY_Error * error) {
+    const GMARK_CSS_Flow * cb_flow, GLAY_Unit cb, const GLAY_Intrinsic * sizes, GLAY_InlineUsed * out, bool * needs,
+    bool * clamped, GLAY_Error * error) {
   GLAY_Edges padding, border;
   GLAY_Margin ms, me, bs, be;
-  GLAY_SizeValue size, min, max;
-  GLAY_Unit pb, content, used_ms, used_me, w, lo = glay_unit_zero(), hi = glay_unit_max();
-  bool has_max = false;
-  bool bb = glay__border_box(props, style);
+  GLAY_SizeValue sv[3];
+  Limit lim[3];
+  GLAY_Size basis;
+  GLAY_Unit content, used_ms, used_me, w, lo, hi;
+  Axis x;
   GLAY_Result r;
-  /* The box's inline axis is its containing block's (box generation refused any other flow), so the
+  if (needs) {
+    *needs = false;
+  }
+  /* The box's inline axis is its containing block's (an orthogonal one is glay__orthogonal_inline_size()'s), so the
      containing block's flow names the box's own inline sides, in some order, and the sums are the same. */
   if ((r = glay__read_padding_border(props, style, cb_flow, cb, &padding, &border, clamped, error)) != GLAY_OK ||
       (r = glay__read_margins(props, style, cb_flow, cb, &ms, &me, &bs, &be, clamped, error)) != GLAY_OK ||
-      (r = glay__read_size(style, glay__axis_property(props, cb_flow, true, 0), &size, error)) != GLAY_OK ||
-      (r = glay__read_size(style, glay__axis_property(props, cb_flow, true, 1), &min, error)) != GLAY_OK ||
-      (r = glay__read_size(style, glay__axis_property(props, cb_flow, true, 2), &max, error)) != GLAY_OK) {
+      (r = read_axis_sizes(props, style, cb_flow, true, sv, error)) != GLAY_OK) {
     return r;
   }
-  pb = glay_unit_add(glay_unit_add(padding.inline_start, padding.inline_end, clamped),
-      glay_unit_add(border.inline_start, border.inline_end, clamped), clamped);
-  /* A refused value (reported by box generation) reads as the initial one: auto, auto, none. */
-  if (min.kind == GLAY_SV_LENGTH && (r = content_size(&min, cb, bb, pb, &lo, clamped, error)) != GLAY_OK) {
+  basis.kind = GLAY_SIZE_DEFINITE;
+  basis.value = cb;
+  memset(&x, 0, sizeof x);
+  x.basis = &basis;
+  x.available = basis;
+  x.pb = inline_pb(&padding, &border, clamped);
+  x.margins = glay_unit_add(ms.value, me.value, clamped); /* an `auto` margin's value is 0 */
+  x.border_box = glay__border_box(props, style);
+  x.sizes = sizes;
+  x.clamped = clamped;
+  if ((r = limits(&x, sv, lim, error)) != GLAY_OK) {
     return r;
   }
-  if (max.kind == GLAY_SV_LENGTH) {
-    if ((r = content_size(&max, cb, bb, pb, &hi, clamped, error)) != GLAY_OK) {
-      return r;
-    }
-    has_max = true;
+  if (x.needed) {
+    return report_needed(needs, error);
   }
-  if (size.kind == GLAY_SV_LENGTH) {
-    if ((r = content_size(&size, cb, bb, pb, &w, clamped, error)) != GLAY_OK) {
-      return r;
-    }
-    solve(cb, pb, &w, ms, me, &content, &used_ms, &used_me, clamped);
+  /* §10.3.3 with the preferred size as the tentative width (an intrinsic keyword, stretch and fit-content give one), or
+     `auto`, which fills the containing block. */
+  if (lim[0].has) {
+    w = glay_unit_sub(lim[0].value, x.pb, clamped);
+    solve(cb, x.pb, &w, ms, me, &content, &used_ms, &used_me, clamped);
   }
   else {
-    solve(cb, pb, NULL, ms, me, &content, &used_ms, &used_me, clamped);
+    solve(cb, x.pb, NULL, ms, me, &content, &used_ms, &used_me, clamped);
   }
   /* §10.4: "If the tentative used width is greater than 'max-width', the rules above are applied again,
      but this time using the computed value of 'max-width' as the computed value for 'width'. If the
      resulting width is smaller than 'min-width', the rules above are applied again, but this time using
-     the value of 'min-width' as the computed value for 'width'." */
-  if (has_max && glay_unit_cmp(content, hi) > 0) {
-    solve(cb, pb, &hi, ms, me, &content, &used_ms, &used_me, clamped);
+     the value of 'min-width' as the computed value for 'width'." The limits are border boxes here, never below the
+     padding and border, so their content boxes are never negative. */
+  if (lim[2].has && glay_unit_cmp(content, (hi = glay_unit_sub(lim[2].value, x.pb, clamped))) > 0) {
+    solve(cb, x.pb, &hi, ms, me, &content, &used_ms, &used_me, clamped);
   }
+  lo = lim[1].has ? glay_unit_sub(lim[1].value, x.pb, clamped) : glay_unit_zero();
   if (glay_unit_cmp(content, lo) < 0) {
-    solve(cb, pb, &lo, ms, me, &content, &used_ms, &used_me, clamped);
+    solve(cb, x.pb, &lo, ms, me, &content, &used_ms, &used_me, clamped);
   }
-  out->border_box = glay_unit_add(content, pb, clamped);
+  out->border_box = glay_unit_add(content, x.pb, clamped);
   out->margin_start = used_ms;
   out->margin_end = used_me;
   return GLAY_OK;
@@ -518,63 +778,133 @@ void glay__solve_inline_margins(GLAY_Unit cb_inline, GLAY_Unit extent, GLAY_Marg
   solve(cb_inline, glay_unit_zero(), &extent, ms, me, &content, used_ms, used_me, clamped);
 }
 
-/* A min or max of the orthogonal inline axis: `*has` false for none, for a refused value (read as its initial value)
-   and for a percentage of an indefinite basis (CSS 2 §10.7 makes it 0 or none). */
-static GLAY_Result orthogonal_limit(const GLAY_SizeValue * sv, const GLAY_Size * basis, bool bb, GLAY_Unit pb, GLAY_Unit * out,
-    bool * has, bool * clamped, GLAY_Error * error) {
-  GLAY_LengthKind kind;
+GLAY_Result glay__orthogonal_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
+    const GMARK_CSS_Flow * flow, const GLAY_Size * cb_inline, const GLAY_Size * basis, GLAY_Unit available,
+    const GLAY_Intrinsic * sizes, GLAY_Unit * border_box, bool * needs, bool * clamped, GLAY_Error * error) {
+  GLAY_Edges padding, border;
+  GLAY_Margin ms, me, bs, be;
+  GLAY_SizeValue sv[3];
+  Limit lim[3];
+  GLAY_Unit zero = glay_unit_zero(), used;
+  const GLAY_Unit * pbasis = basis_of(cb_inline);
+  Axis x;
   GLAY_Result r;
-  *has = false;
-  if (sv->kind != GLAY_SV_LENGTH) {
-    return GLAY_OK;
+  if (needs) {
+    *needs = false;
   }
-  r = glay_length_resolve(sv->value, basis->kind == GLAY_SIZE_DEFINITE ? &basis->value : NULL, out, &kind, clamped, error);
-  if (r != GLAY_OK || kind == GLAY_LENGTH_NEEDS_BASIS) {
+  /* Padding and margin percentages are of the containing block's inline size; where that is being found (a measure of
+     the containing block), they are cyclic and resolve against zero (CSS Sizing 3, 5.2.1). */
+  if (!pbasis) {
+    pbasis = &zero;
+  }
+  if ((r = glay__read_padding_border(props, style, flow, *pbasis, &padding, &border, clamped, error)) != GLAY_OK ||
+      (r = glay__read_margins(props, style, flow, *pbasis, &ms, &me, &bs, &be, clamped, error)) != GLAY_OK ||
+      (r = read_axis_sizes(props, style, flow, true, sv, error)) != GLAY_OK) {
     return r;
   }
-  if (kind != GLAY_LENGTH_RESOLVED) {
-    return fail(error, GLAY_ERR_INTERNAL, "An orthogonal flow's sizing value is not a length", NULL);
+  memset(&x, 0, sizeof x);
+  x.basis = basis;
+  x.available.kind = GLAY_SIZE_DEFINITE;
+  x.available.value = available;
+  x.pb = inline_pb(&padding, &border, clamped);
+  x.margins = glay_unit_add(ms.value, me.value, clamped);
+  x.border_box = glay__border_box(props, style);
+  x.sizes = sizes;
+  x.clamped = clamped;
+  if ((r = limits(&x, sv, lim, error)) != GLAY_OK) {
+    return r;
   }
-  if (bb) {
-    *out = glay_unit_sub(*out, pb, clamped);
+  used = lim[0].value;
+  if (!lim[0].has) {
+    /* An automatic inline size (or a percentage of an indefinite block size, which is one): 7.3.2's
+       min(max-content, max(min-content, constraint)), the constraint stretch-fitting the available space. */
+    fit(&x, x.available, &used);
   }
-  *out = glay_unit_max_of(*out, glay_unit_zero());
-  *has = true;
+  if (x.needed) {
+    return report_needed(needs, error);
+  }
+  *border_box = clamp_size(used, lim);
   return GLAY_OK;
 }
 
-GLAY_Result glay__orthogonal_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
-    const GMARK_CSS_Flow * flow, GLAY_Unit cb_inline, const GLAY_Size * basis, GLAY_Unit * border_box, bool * clamped,
-    GLAY_Error * error) {
+GLAY_Result glay__inline_contribution(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
+    const GMARK_CSS_Flow * cb_flow, const GLAY_Size * basis, const GLAY_Intrinsic * sizes, GLAY_Intrinsic * out, bool * needs,
+    bool * clamped, GLAY_Error * error) {
   GLAY_Edges padding, border;
-  GLAY_SizeValue size, min, max;
-  GLAY_Unit pb, used, lo, hi;
-  bool has_size, has_min, has_max;
-  bool bb = glay__border_box(props, style);
+  GLAY_Margin ms, me, bs, be;
+  GLAY_SizeValue sv[3];
+  GLAY_Unit zero = glay_unit_zero(), v[2];
+  const GLAY_Unit * pbasis = basis_of(basis);
+  Axis x;
   GLAY_Result r;
-  if ((r = glay__read_padding_border(props, style, flow, cb_inline, &padding, &border, clamped, error)) != GLAY_OK ||
-      (r = glay__read_size(style, glay__axis_property(props, flow, true, 0), &size, error)) != GLAY_OK ||
-      (r = glay__read_size(style, glay__axis_property(props, flow, true, 1), &min, error)) != GLAY_OK ||
-      (r = glay__read_size(style, glay__axis_property(props, flow, true, 2), &max, error)) != GLAY_OK) {
+  if (needs) {
+    *needs = false;
+  }
+  /* CSS Sizing 3, 5.2.1: a cyclic percentage in a margin or padding resolves against zero. */
+  if (!pbasis) {
+    pbasis = &zero;
+  }
+  if ((r = glay__read_padding_border(props, style, cb_flow, *pbasis, &padding, &border, clamped, error)) != GLAY_OK ||
+      (r = glay__read_margins(props, style, cb_flow, *pbasis, &ms, &me, &bs, &be, clamped, error)) != GLAY_OK ||
+      (r = read_axis_sizes(props, style, cb_flow, true, sv, error)) != GLAY_OK) {
     return r;
   }
-  pb = glay_unit_add(glay_unit_add(padding.inline_start, padding.inline_end, clamped),
-      glay_unit_add(border.inline_start, border.inline_end, clamped), clamped);
-  if ((r = orthogonal_limit(&size, basis, bb, pb, &used, &has_size, clamped, error)) != GLAY_OK ||
-      (r = orthogonal_limit(&min, basis, bb, pb, &lo, &has_min, clamped, error)) != GLAY_OK ||
-      (r = orthogonal_limit(&max, basis, bb, pb, &hi, &has_max, clamped, error)) != GLAY_OK) {
-    return r;
+  memset(&x, 0, sizeof x);
+  x.basis = basis;
+  x.pb = inline_pb(&padding, &border, clamped);
+  x.margins = glay_unit_add(ms.value, me.value, clamped); /* an `auto` margin contributes nothing */
+  x.border_box = glay__border_box(props, style);
+  x.sizes = sizes;
+  x.clamped = clamped;
+  for (int c = 0; c < 2; c++) {
+    /* The min-content contribution is the box's outer size under a min-content constraint, the max-content one under a
+       max-content constraint: `fit-content` gives the box's min-content and max-content sizes, `stretch` its initial
+       value. */
+    Limit lim[3];
+    x.available.kind = c == 0 ? GLAY_SIZE_MIN_CONTENT : GLAY_SIZE_MAX_CONTENT;
+    x.available.value = glay_unit_zero();
+    if ((r = limits(&x, sv, lim, error)) != GLAY_OK) {
+      return r;
+    }
+    v[c] = lim[0].value;
+    if (!lim[0].has) {
+      /* An automatic size contributes the box's own min-content or max-content size. */
+      const GLAY_Intrinsic * s = sizes_of(&x);
+      v[c] = s ? (c == 0 ? s->min_content : s->max_content) : glay_unit_zero();
+    }
+    v[c] = glay_unit_add(clamp_size(v[c], lim), x.margins, clamped);
   }
-  if (!has_size) {
-    return fail(error, GLAY_ERR_INTERNAL, "An orthogonal flow reached layout without a definite inline size", NULL);
+  if (x.needed) {
+    return report_needed(needs, error);
   }
-  /* CSS 2 §10.4 and §10.7: the max, then the min, which wins a conflict. */
-  if (has_max) {
-    used = glay_unit_min_of(used, hi);
-  }
-  if (has_min) {
-    used = glay_unit_max_of(used, lo);
-  }
-  *border_box = glay_unit_add(used, pb, clamped);
+  out->min_content = v[0];
+  out->max_content = v[1];
   return GLAY_OK;
+}
+
+bool glay__inline_padding_needs_basis(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
+    const GMARK_CSS_Flow * flow) {
+  GMARK_CSS_Side side[4];
+  logical_sides(flow, side);
+  for (size_t i = 0; i < 2; i++) {
+    const GMARK_CSS_Value * v = glay__value_single(gmark_css_computed_root(style, props->padding[side[i]]));
+    GLAY_Unit out;
+    GLAY_LengthKind kind = GLAY_LENGTH_RESOLVED;
+    bool clamped = false;
+    if (v && glay_length_resolve(v, NULL, &out, &kind, &clamped, NULL) == GLAY_OK && kind == GLAY_LENGTH_NEEDS_BASIS) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void glay__measure_space(const GMARK_CSS_Flow * flow, const GLAY_Size * cb_inline, const GLAY_Size * cb_percent_block,
+    const GLAY_Size * cb_available_block, const GLAY_Environment * environment, GLAY_ConstraintSpace * out) {
+  glay_space_init(out);
+  out->flow = *flow;
+  out->available_inline = *cb_inline;
+  out->percent_inline = *cb_inline;
+  out->available_block = *cb_available_block;
+  out->percent_block = *cb_percent_block;
+  out->environment = environment;
 }

@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>sizing-block-axis-keywords</title>
+<meta name="spec" content="css-sizing-3 3.2, 5.1">
+<meta name="assert" content="In the block axis of a block container min-content, max-content and fit-content are its content's block size: as a height they behave as auto, as a min-height they raise a smaller height to the content, as a max-height they cap a larger one.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+div { width: 60px; } #a { height: min-content; } #b { height: max-content; } #c { height: fit-content; } #d { height: 10px; min-height: max-content; } #e { height: 200px; max-height: min-content; } #f { height: 5px; min-height: fit-content; }
+</style>
+<div id="a">XX XX XX</div><div id="b">XX XX</div><div id="c">XX</div><div id="d">XX XX XX</div><div id="e">XX XX</div><div id="f">XX XX</div>

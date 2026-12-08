@@ -205,6 +205,8 @@ typedef struct GLAY_ContextStats {
   uint64_t box_builds;   ///< Times the box tree was generated from the styled tree.
   uint64_t layouts;      ///< Layouts a mode computed (a box laid out, not taken from the cache).
   uint64_t cache_hits;   ///< Layouts answered from a box's cached result.
+  uint64_t measures;     ///< Measures a mode computed: a box's min-content and max-content sizes found, not taken from the cache.
+  uint64_t measure_hits; ///< Measures answered from a box's cached measure results.
 } GLAY_ContextStats;
 
 /** @brief The context's counts. Zeroes for NULL. */

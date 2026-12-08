@@ -1617,53 +1617,56 @@ static GLAY_Result box_on_line(Build * b, size_t ei, const LineView * v, double 
   return r;
 }
 
-GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Unit content_inline,
-    GLAY_LogicalOffset origin, GLAY_FragmentBuilder * builder, const GLAY_Allocator * a, GLAY_InlineOut * out, bool * clamped,
-    GLAY_Error * error) {
-  const GMARK_CSS_Computed_Style * cs = (const GMARK_CSS_Computed_Style *)glay_box_style(box);
+/* A paragraph made from a block container's inline formatting context: what was collected from its boxes, and the
+   layout-inline paragraph made from that. */
+typedef struct Para {
   Build b;
-  Holder * h = NULL;
+  Holder * h;
   GLAYINLINE_ParagraphOptions po;
-  GLAYINLINE_FlowOptions fo;
-  GLAYINLINE_Error ie;
   GLAYINLINE_WhiteSpace ws;
-  double width = glay_unit_to_px(content_inline);
+} Para;
+
+/* Make the paragraph of `box`'s inline formatting context: inline box edge percentages resolve against `edge_basis` and
+   text-indent ones against `indent_basis` (NULL: none, which is 0). paragraph_free() it, whether this succeeds or not. */
+static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Unit edge_basis,
+    const GLAY_Unit * indent_basis, const GLAY_Allocator * a, Para * p, bool * clamped, GLAY_Error * error) {
+  const GMARK_CSS_Computed_Style * cs = (const GMARK_CSS_Computed_Style *)glay_box_style(box);
+  Holder * h = NULL;
+  GLAYINLINE_Error ie;
   double * cstart = NULL, * cend = NULL;
-  GLAY_Unit top = glay_unit_zero();
   GLAY_Result r;
   size_t objects = 0;
-  memset(out, 0, sizeof *out);
-  memset(&b, 0, sizeof b);
-  b.env = env;
-  b.a = a;
-  b.flow = flow;
-  b.content_inline = content_inline;
-  read_size(env, (const GMARK_CSS_Computed_Style *)glay_box_style(box), &b.root_size, clamped);
-  b.clamped = clamped;
-  if ((r = collect(&b, box, error)) != GLAY_OK) {
+  memset(p, 0, sizeof *p);
+  p->b.env = env;
+  p->b.a = a;
+  p->b.flow = flow;
+  p->b.content_inline = edge_basis;
+  read_size(env, (const GMARK_CSS_Computed_Style *)glay_box_style(box), &p->b.root_size, clamped);
+  p->b.clamped = clamped;
+  if ((r = collect(&p->b, box, error)) != GLAY_OK) {
     goto done;
   }
-  h = (Holder *)a->calloc_fn(a->ctx, 1, sizeof *h);
+  h = p->h = (Holder *)a->calloc_fn(a->ctx, 1, sizeof *h);
   if (!h) {
     r = fail(error, GLAY_ERR_OOM, "Out of memory holding a paragraph", NULL);
     goto done;
   }
   gcu_atomic_size_init(&h->refs, 1);
   h->a = a;
-  h->text = b.text;
-  h->text_length = b.length;
-  b.text = NULL;
+  h->text = p->b.text;
+  h->text_length = p->b.length;
+  p->b.text = NULL;
   if (!h->text && !(h->text = (char *)a->calloc_fn(a->ctx, 1, 1))) {
     r = fail(error, GLAY_ERR_OOM, "Out of memory holding a paragraph", NULL);
     goto done;
   }
-  for (size_t i = 0; i < b.ecount; i++) {
-    objects += b.elems[i].object;
+  for (size_t i = 0; i < p->b.ecount; i++) {
+    objects += p->b.elems[i].object;
   }
-  h->spans = (GLAYINLINE_TextSpan *)a->calloc_fn(a->ctx, b.count ? b.count : 1, sizeof *h->spans);
+  h->spans = (GLAYINLINE_TextSpan *)a->calloc_fn(a->ctx, p->b.count ? p->b.count : 1, sizeof *h->spans);
   h->objects = (GLAYINLINE_InlineObject *)a->calloc_fn(a->ctx, objects ? objects : 1, sizeof *h->objects);
-  cstart = (double *)a->calloc_fn(a->ctx, b.count + 1, sizeof *cstart);
-  cend = (double *)a->calloc_fn(a->ctx, b.count + 1, sizeof *cend);
+  cstart = (double *)a->calloc_fn(a->ctx, p->b.count + 1, sizeof *cstart);
+  cend = (double *)a->calloc_fn(a->ctx, p->b.count + 1, sizeof *cend);
   if (!h->spans || !h->objects || !cstart || !cend) {
     r = fail(error, GLAY_ERR_OOM, "Out of memory building a paragraph", NULL);
     goto done;
@@ -1675,22 +1678,22 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
     GLAYINLINE_TextStyle base;
     size_t o = 0;
     memset(&base, 0, sizeof base);
-    for (size_t i = 0; i < b.count; i++) {
+    for (size_t i = 0; i < p->b.count; i++) {
       GLAYINLINE_TextStyle * ts = &h->spans[i].style;
-      size_t owner = b.info[i].owner;
-      if (b.info[i].style != memo) {
-        if ((r = text_style(env, b.info[i].style, &base, clamped, error)) != GLAY_OK) {
+      size_t owner = p->b.info[i].owner;
+      if (p->b.info[i].style != memo) {
+        if ((r = text_style(env, p->b.info[i].style, &base, clamped, error)) != GLAY_OK) {
           goto done;
         }
-        memo = b.info[i].style;
+        memo = p->b.info[i].style;
       }
-      h->spans[i].length = b.info[i].end - b.info[i].start;
+      h->spans[i].length = p->b.info[i].end - p->b.info[i].start;
       *ts = base;
-      if (owner != SIZE_MAX && b.elems[owner].shift_owner != SIZE_MAX) {
-        shift_to(&b, &b.elems[b.elems[owner].shift_owner], &ts->vertical_align, &ts->vertical_align_value, clamped);
+      if (owner != SIZE_MAX && p->b.elems[owner].shift_owner != SIZE_MAX) {
+        shift_to(&p->b, &p->b.elems[p->b.elems[owner].shift_owner], &ts->vertical_align, &ts->vertical_align_value, clamped);
       }
-      if (owner != SIZE_MAX && b.elems[owner].object) {
-        const Elem * e = &b.elems[owner];
+      if (owner != SIZE_MAX && p->b.elems[owner].object) {
+        const Elem * e = &p->b.elems[owner];
         GLAYINLINE_InlineObject * ob = &h->objects[o++];
         double asc = e->font->ascent * e->size, desc = e->font->descent * e->size;
         double half = (e->line_height - (asc + desc)) / 2;
@@ -1705,8 +1708,8 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
         ts->inline_object = ob;
       }
     }
-    for (size_t i = 0; i < b.ecount; i++) {
-      const Elem * e = &b.elems[i];
+    for (size_t i = 0; i < p->b.ecount; i++) {
+      const Elem * e = &p->b.elems[i];
       double s = e->start_on ? e->ms + e->bps : 0, t = e->end_on ? e->me + e->bpe : 0;
       if (e->object) {
         continue;
@@ -1724,7 +1727,7 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
     }
     {
       double run_s = 0, run_e = 0;
-      for (size_t i = 0; i < b.count; i++) {
+      for (size_t i = 0; i < p->b.count; i++) {
         run_s += cstart[i];
         run_e += cend[i];
         h->spans[i].style.carry_edge_start = run_s;
@@ -1732,37 +1735,69 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
       }
     }
   }
-  memset(&po, 0, sizeof po);
+  memset(&p->po, 0, sizeof p->po);
   if ((r = text_style(env, cs, &h->strut, clamped, error)) != GLAY_OK) {
     goto done;
   }
-  read_white_space(env, cs, &ws);
+  read_white_space(env, cs, &p->ws);
   {
     bool hanging = false, each = false;
-    read_align(env, cs, &po.align, &po.align_last);
-    po.justify_last = po.align_last == GLAYINLINE_ALIGN_LAST_JUSTIFY;
-    read_indent(env, cs, &content_inline, &po.text_indent, &hanging, &each, clamped);
-    po.hanging_indent = hanging;
-    po.indent_each_line = each;
+    read_align(env, cs, &p->po.align, &p->po.align_last);
+    p->po.justify_last = p->po.align_last == GLAYINLINE_ALIGN_LAST_JUSTIFY;
+    read_indent(env, cs, indent_basis, &p->po.text_indent, &hanging, &each, clamped);
+    p->po.hanging_indent = hanging;
+    p->po.indent_each_line = each;
   }
-  po.direction = flow->direction == GMARK_CSS_DIRECTION_RTL ? GFNT_BIDI_RTL : GFNT_BIDI_LTR;
-  po.white_space = ws;
-  po.strut = true; /* the root inline box (CSS 2 §10.8.1: each line box starts with a zero-width inline box of the block's font) */
-  po.strut_style = &h->strut;
-  po.font_provider = env->fonts.provider;
-  po.writing_mode = GLAYINLINE_WRITING_HORIZONTAL_TB;
+  p->po.direction = flow->direction == GMARK_CSS_DIRECTION_RTL ? GFNT_BIDI_RTL : GFNT_BIDI_LTR;
+  p->po.white_space = p->ws;
+  p->po.strut = true; /* the root inline box (CSS 2 §10.8.1: each line box starts with a zero-width inline box of the block's font) */
+  p->po.strut_style = &h->strut;
+  p->po.font_provider = env->fonts.provider;
+  p->po.writing_mode = GLAYINLINE_WRITING_HORIZONTAL_TB;
   memset(&ie, 0, sizeof ie);
   {
     /* A paragraph of no characters still has one span; the root's style sets it. */
     GLAYINLINE_TextSpan none;
     memset(&none, 0, sizeof none);
     none.style = h->strut;
-    if (glayinline_paragraph_create(h->text, b.length, b.count ? h->spans : &none, b.count ? b.count : 1, &po, a,
+    if (glayinline_paragraph_create(h->text, p->b.length, p->b.count ? h->spans : &none, p->b.count ? p->b.count : 1, &p->po, a,
             &h->paragraph, &ie) != GLAYINLINE_OK) {
       r = to_glay(ie.result, &ie, error);
       goto done;
     }
   }
+  r = GLAY_OK;
+done:
+  a->free_fn(a->ctx, cstart);
+  a->free_fn(a->ctx, cend);
+  return r;
+}
+
+static void paragraph_free(const GLAY_Allocator * a, Para * p) {
+  holder_release(p->h);
+  p->h = NULL;
+  a->free_fn(a->ctx, p->b.text);
+  a->free_fn(a->ctx, p->b.info);
+  a->free_fn(a->ctx, p->b.elems);
+  memset(&p->b, 0, sizeof p->b);
+}
+
+GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Unit content_inline,
+    GLAY_LogicalOffset origin, GLAY_FragmentBuilder * builder, const GLAY_Allocator * a, GLAY_InlineOut * out, bool * clamped,
+    GLAY_Error * error) {
+  Para p;
+  Holder * h;
+  GLAYINLINE_FlowOptions fo;
+  GLAYINLINE_Error ie;
+  double width = glay_unit_to_px(content_inline);
+  GLAY_Unit top = glay_unit_zero();
+  GLAY_Result r;
+  memset(out, 0, sizeof *out);
+  if ((r = paragraph_make(env, box, flow, content_inline, &content_inline, a, &p, clamped, error)) != GLAY_OK) {
+    goto done;
+  }
+  h = p.h;
+  memset(&ie, 0, sizeof ie);
   memset(&fo, 0, sizeof fo);
   fo.boxes = one_box;
   fo.ctx = &width;
@@ -1781,14 +1816,14 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   for (size_t li = 0; li < h->layout.line_count; li++) {
     const GLAYINLINE_Line * l = &h->layout.lines[li];
     LineView v;
-    bool ph = phantom(&b, h->text, l, ws);
+    bool ph = phantom(&p.b, h->text, l, p.ws);
     GLAY_FragmentBuilder * lb = NULL;
     GLAY_Fragment * lf = NULL;
     GLAY_LogicalSize ls;
     GLAY_LogicalOffset at;
     GLAY_Unit height = glay_unit_zero();
     v.line = l;
-    v.info = b.info;
+    v.info = p.b.info;
     v.phantom = ph;
     if (!ph && !glay_unit_from_measure(l->box.height, &height, clamped)) {
       r = fail(error, GLAY_ERR_INTERNAL, "layout-inline gave a line a height that is not a number", "layout-inline");
@@ -1818,8 +1853,8 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
     /* The inline boxes on it: for each, its logically first and last runs. */
     for (size_t k = 0; k < l->run_count; k++) {
       const GLAYINLINE_LineRun * run = &l->runs[k];
-      for (size_t x = b.info[run->span].owner; x != SIZE_MAX; x = b.elems[x].parent) {
-        Elem * e = &b.elems[x];
+      for (size_t x = p.b.info[run->span].owner; x != SIZE_MAX; x = p.b.elems[x].parent) {
+        Elem * e = &p.b.elems[x];
         if (e->rf == SIZE_MAX || run->start < l->runs[e->rf].start) {
           e->rf = k;
         }
@@ -1829,13 +1864,13 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
         }
       }
     }
-    for (size_t x = 0; x < b.ecount && r == GLAY_OK; x++) {
-      if (b.elems[x].rf != SIZE_MAX) {
-        r = box_on_line(&b, x, &v, width, lb, error);
+    for (size_t x = 0; x < p.b.ecount && r == GLAY_OK; x++) {
+      if (p.b.elems[x].rf != SIZE_MAX) {
+        r = box_on_line(&p.b, x, &v, width, lb, error);
       }
     }
-    for (size_t x = 0; x < b.ecount; x++) {
-      b.elems[x].rf = b.elems[x].rl = SIZE_MAX;
+    for (size_t x = 0; x < p.b.ecount; x++) {
+      p.b.elems[x].rf = p.b.elems[x].rl = SIZE_MAX;
     }
     if (r != GLAY_OK) {
       glay_fragment_builder_discard(lb);
@@ -1872,11 +1907,76 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   out->block_size = top;
   r = GLAY_OK;
 done:
-  holder_release(h);
-  a->free_fn(a->ctx, cstart);
-  a->free_fn(a->ctx, cend);
-  a->free_fn(a->ctx, b.text);
-  a->free_fn(a->ctx, b.info);
-  a->free_fn(a->ctx, b.elems);
+  paragraph_free(a, &p);
+  return r;
+}
+
+/* What one line needs to fit without overflowing: its text, and the indent where the line has one (CSS Text 4,
+   `text-indent`: the first line, each line after a forced break under each-line, every other line under hanging),
+   never below zero. A line's `last` flag says it ends the paragraph or a forced break, so the line after it begins one. */
+static double line_need(const GLAYINLINE_Layout * layout, size_t i, const GLAYINLINE_ParagraphOptions * po) {
+  bool begins = i == 0 || (po->indent_each_line && layout->lines[i - 1].last);
+  bool indented = begins != po->hanging_indent;
+  double need = layout->lines[i].extent + (indented ? po->text_indent : 0);
+  return need > 0 ? need : 0;
+}
+
+GLAY_Result glay__inline_measure(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, const GLAY_Allocator * a,
+    GLAY_Intrinsic * out, bool * clamped, GLAY_Error * error) {
+  Para p;
+  GLAYINLINE_Error ie;
+  GLAYINLINE_Layout lay;
+  double px[2] = {0, 0};
+  GLAY_Unit zero = glay_unit_zero();
+  GLAY_Result r;
+  memset(&lay, 0, sizeof lay);
+  memset(&ie, 0, sizeof ie);
+  /* The container's own inline size is what is being found, so a percentage of it is cyclic: an inline box's margin,
+     border or padding percentage resolves against zero (CSS Sizing 3, 5.2.1), and a text-indent percentage is treated
+     as 0 for the intrinsic sizes (CSS Text 4, `text-indent`). */
+  if ((r = paragraph_make(env, box, flow, zero, &zero, a, &p, clamped, error)) != GLAY_OK) {
+    goto done;
+  }
+  if (p.po.text_indent == 0) {
+    /* layout-inline's own: the widest unbreakable stretch, and the widest line between forced breaks, inline box edges
+       counted where they fall. */
+    if (glayinline_paragraph_min_content(p.h->paragraph, &px[0]) != GLAYINLINE_OK ||
+        glayinline_paragraph_max_content(p.h->paragraph, &px[1]) != GLAYINLINE_OK) {
+      r = fail(error, GLAY_ERR_INTERNAL, "layout-inline refused to measure a paragraph it made", "layout-inline");
+      goto done;
+    }
+  }
+  else {
+    /* layout-inline's sizes leave the indent out, and it counts on the lines it is on: lay the paragraph out at zero
+       width, where every line holds one unbreakable stretch, and with no limit, where every line ends at a forced break,
+       and take the line that needs the most room, its indent included. */
+    for (int k = 0; k < 2; k++) {
+      if (glayinline_paragraph_layout(p.h->paragraph, k == 0 ? 0.0 : GLAYINLINE_UNBOUNDED, &lay, &ie) != GLAYINLINE_OK) {
+        r = to_glay(ie.result, &ie, error);
+        goto done;
+      }
+      if (lay.stopped_by_budget) {
+        r = fail(error, GLAY_ERR_LIMIT, "layout-inline ran out of its budget measuring a paragraph", "layout-inline");
+        goto done;
+      }
+      for (size_t i = 0; i < lay.line_count; i++) {
+        double need = line_need(&lay, i, &p.po);
+        px[k] = need > px[k] ? need : px[k];
+      }
+      glayinline_layout_free(&lay);
+      memset(&lay, 0, sizeof lay);
+    }
+  }
+  /* design.md §2, rule 2: a measured size rounds up, so the text it was measured from fits in it. */
+  if (!glay_unit_from_measure(px[0], &out->min_content, clamped) || !glay_unit_from_measure(px[1], &out->max_content, clamped)) {
+    r = fail(error, GLAY_ERR_INTERNAL, "layout-inline measured a paragraph as not a number", "layout-inline");
+    goto done;
+  }
+  /* Laid out with no limit, no line is narrower than its longest stretch; the rounding keeps that order. */
+  out->max_content = glay_unit_max_of(out->max_content, out->min_content);
+  r = GLAY_OK;
+done:
+  glayinline_layout_free(&lay);
+  paragraph_free(a, &p);
   return r;
 }

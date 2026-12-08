@@ -199,6 +199,8 @@ static void free_boxes(GLAY_Context * c) {
     GLAY_BoxCounts * n = glay__box_tree_counts(c->boxes);
     c->retired.layouts += n->layouts;
     c->retired.hits += n->hits;
+    c->retired.measures += n->measures;
+    c->retired.measure_hits += n->measure_hits;
   }
   glay_box_tree_destroy(c->boxes);
   c->boxes = NULL;
@@ -367,10 +369,14 @@ GLAY_ContextStats glay_context_stats(const GLAY_Context * c) {
     s.box_builds = c->box_builds;
     s.layouts = c->retired.layouts;
     s.cache_hits = c->retired.hits;
+    s.measures = c->retired.measures;
+    s.measure_hits = c->retired.measure_hits;
     if (c->boxes) {
       const GLAY_BoxCounts * n = glay__box_tree_counts(c->boxes);
       s.layouts += n->layouts;
       s.cache_hits += n->hits;
+      s.measures += n->measures;
+      s.measure_hits += n->measure_hits;
     }
   }
   return s;
@@ -554,12 +560,18 @@ static GLAY_Result inline_element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pse
    whose inline content an inline box would be. */
 static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Flow * parent_flow,
     bool is_root, GLAY_FillQuirk fill, const Place * place, Made * out, GLAY_Error * error) {
+  /* A sizing value a later step builds (glay__read_size()), by property: calc-size() and anchor-size(). */
   static const struct {
     int axis; /* index into the sizes read below */
-    const char * feature;
+    const char * calc_size;
+    const char * anchor_size;
   } sizes[] = {
-      {0, "width: an intrinsic size"},     {1, "height: an intrinsic size"},     {2, "min-width: an intrinsic size"},
-      {3, "min-height: an intrinsic size"}, {4, "max-width: an intrinsic size"}, {5, "max-height: an intrinsic size"},
+      {0, "width: calc-size()", "width: anchor-size()"},
+      {1, "height: calc-size()", "height: anchor-size()"},
+      {2, "min-width: calc-size()", "min-width: anchor-size()"},
+      {3, "min-height: calc-size()", "min-height: anchor-size()"},
+      {4, "max-width: calc-size()", "max-width: anchor-size()"},
+      {5, "max-height: calc-size()", "max-height: anchor-size()"},
   };
   GMARK_CSS_Property_Id ids[6];
   GMARK_CSS_Computed_Style * style = NULL;
@@ -663,26 +675,8 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
          independent block formatting context (the text makes its inner display type flow-root; markup, like both
          pinned browsers, leaves the computed display as it is, so it is applied here). */
       independent = true;
-      if (gmark_css_flow_axis(&flow, true) != gmark_css_flow_axis(parent_flow, true)) {
-        /* An orthogonal flow (7.3): its inline size is sized in its own writing mode against the containing block's
-           block size. An automatic one is fit-content, from its min-content and max-content sizes (7.3.2), and a
-           percentage one is automatic where that block size is not definite: both are intrinsic sizing's (3.5). */
-        GLAY_SizeValue sv;
-        GLAY_Unit ignored;
-        GLAY_LengthKind kind = GLAY_LENGTH_NEEDS_BASIS;
-        bool clamped = false;
-        if ((r = glay__read_size(style, glay__axis_property(&c->props, &flow, true, 0), &sv, error)) != GLAY_OK) {
-          goto done;
-        }
-        if (sv.kind == GLAY_SV_LENGTH &&
-            (r = glay_length_resolve(sv.value, NULL, &ignored, &kind, &clamped, error)) != GLAY_OK) {
-          goto done;
-        }
-        if (sv.kind != GLAY_SV_LENGTH || kind != GLAY_LENGTH_RESOLVED) {
-          r = refuse(c, n, pseudo, "orthogonal flow: an automatic or percentage inline size", "3.5", error);
-          goto done;
-        }
-      }
+      /* An orthogonal flow (7.3) is sized in its own writing mode against the containing block's block size, an
+         automatic or percentage inline size by 7.3.1 and 7.3.2 (the block mode, glay__orthogonal_inline_size()). */
     }
   }
   ids[0] = c->props.width;
@@ -696,7 +690,9 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
     if ((r = glay__read_size(style, ids[sizes[i].axis], &sv, error)) != GLAY_OK) {
       goto done;
     }
-    if (sv.kind == GLAY_SV_REFUSED && (r = refuse(c, n, pseudo, sizes[i].feature, "3.5", error)) != GLAY_OK) {
+    if (sv.kind == GLAY_SV_REFUSED &&
+        (r = refuse(c, n, pseudo, strcmp(sv.feature, "calc-size()") == 0 ? sizes[i].calc_size : sizes[i].anchor_size, sv.step,
+             error)) != GLAY_OK) {
       goto done;
     }
   }

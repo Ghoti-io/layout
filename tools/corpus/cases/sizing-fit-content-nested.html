@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>sizing-fit-content-nested</title>
+<meta name="spec" content="css-sizing-3 5.1; css2 10.3.5">
+<meta name="assert" content="fit-content of a container whose children have their own intrinsic widths: the container's sizes are its children's contributions.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#w { width: 200px; } #a { width: fit-content; } #k { width: max-content; } #b { width: fit-content; } #m { width: min-content; padding: 0 3px; } #c { width: fit-content; border: 2px solid; }
+</style>
+<div id="w"><div id="a"><div id="k">XX XX XX XX XX</div></div><div id="b"><div id="m">XXX XX</div></div><div id="c">X X X X X X X X X X X X</div></div>

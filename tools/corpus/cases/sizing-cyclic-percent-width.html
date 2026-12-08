@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>sizing-cyclic-percent-width</title>
+<meta name="spec" content="css-sizing-3 5.2.1">
+<meta name="assert" content="Under a min-content parent a percentage width is cyclic: the child contributes as if its width were auto, and the percentage is resolved against the parent's resulting width in layout.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: min-content; } #k { width: 50%; } #b { width: max-content; } #m { width: calc(20px + 25%); } #c { width: min-content; } #n { max-width: 10%; }
+</style>
+<div id="a"><div id="k">XXXX XX</div></div><div id="b"><div id="m">XX XX</div></div><div id="c"><div id="n">XXX X</div></div>

@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>sizing-forced-breaks</title>
+<meta name="spec" content="css-sizing-3 5.1; css-text-3 4.1">
+<meta name="assert" content="A forced break ends a line in max-content: the max-content size is the longest line between breaks, and the min-content size the longest unbreakable stretch.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: max-content; white-space: pre-line; } #b { width: min-content; white-space: pre-line; } #c { width: max-content; white-space: pre; } #d { width: min-content; white-space: pre; }
+</style>
+<div id="a">XX XX
+XXXXXX
+X</div><div id="b">XX XX
+XXX
+X</div><div id="c">XX
+XXXX  X
+
+X</div><div id="d">XX X
+XXX</div>

@@ -162,9 +162,14 @@ fragmentation contexts of the same contract, not special cases.
 A **layout result** gathers the fragment, the propagated outputs, the dependency
 report, and a copy of the space it was made for (its exclusion space referenced,
 its environment copied), so a cache can test it against a later space with
-nothing else in hand. A **measure result** is the min-content and max-content
-contributions with the same report and key; the fit-content size is
-`min(max-content, max(min-content, stretch-fit))`, as CSS Sizing 4 defines it.
+nothing else in hand. A **measure result** is a box's min-content and
+max-content sizes, as border-box sizes in its own inline axis, found from its
+content (an IFC's text, a block container's children's contributions), with the
+same report and key. Its own sizing properties are not applied: the asker turns
+the sizes into the box's contribution, or into a used size, with the box's
+margins and its sizing properties in the asker's space (§12, "Intrinsic
+sizing"). The fit-content size is `min(max-content, max(min-content,
+stretch-fit))`, as CSS Sizing 3 defines it.
 
 Freeing a tree drops each child's reference from a list threaded through the
 dying nodes, so a tree as deep as the depth limit allows is freed on any C
@@ -354,6 +359,14 @@ by hand, in the same way.
 | Box generation: `display`, anonymous boxes, `display: contents`, `::before`, `::after`, `::marker`, list markers, counters and generated content | 3 | counter scope is document order |
 | Block layout, margin collapsing, collapsing through, independent formatting contexts | 3 | the margin strut is a propagated output (§3) |
 | Inline layout: paragraphs built and placed through layout-inline, `::first-line`, `::first-letter`, `initial-letter` | 3 | |
+| Intrinsic sizing: the measure operation, contributions, the intrinsic size keywords and functions in both axes | 3 | built (3.5); `calc-size()` is 3.9's and `anchor-size()` 4's |
+| Cyclic percentage: a preferred size percentage inside a measure | 3 | behaves as `auto` (CSS Sizing 3, 5.2.1); built (3.5) |
+| Cyclic percentage: a max size percentage inside a measure | 3 | behaves as `none`; built (3.5) |
+| Cyclic percentage: a min size percentage inside a measure | 3 | resolves against zero; built (3.5) |
+| Cyclic percentage: a margin or padding percentage inside a measure | 3 | resolves against zero; built (3.5) |
+| Cyclic percentage: `fit-content()` with a percentage inside a measure | 3 | `fit-content`, `min-content` or `max-content` for a preferred, min or max size (CSS Sizing 4); built (3.5) |
+| Cyclic percentage: an inline box's margin, border or padding percentage, `text-indent` percentage | 3 | zero in the intrinsic sizes (CSS Sizing 3, 5.2.1; CSS Text 4); built (3.5) |
+| Cyclic percentage: a percentage of a containing block's block size that is not definite | 3 | the CSS 2 rules (§10.5, §10.7), as in a layout; an orthogonal flow's inline size percentage is automatic (CSS Writing Modes 4, 7.3); built (3.5) |
 | Baseline alignment: inline-block (3), flex and grid (6), table (7); first and last baseline sets | 3, 6, 7 | |
 | The baseline model: `dominant-baseline`, `alignment-baseline` on inline boxes | 3 | layout-inline leaves it to the caller |
 | Text decorations: propagation across inline boxes (3); geometry from the face, style and color (5) | 3, 5 | |
@@ -530,6 +543,15 @@ metrics are a fifth and a third of the parent's font-size (CSS Inline 3, 4.2):
 Firefox's subscript drop is that, Chromium's is not, and neither browser's
 superscript is, so that value is ruled as a length.
 
+Intrinsic sizing (3.5) added 20 cases, from CSS Sizing 3 and 4 and CSS Text 4's
+`text-indent`: the min-content and max-content sizes of text and of nested
+blocks, forced breaks, inline box edges, anonymous blocks, `auto` margins in a
+contribution, cyclic percentages, the keywords in the inline and block axes and
+in min and max sizes, `stretch`, and indents. The score is 119 of 119 cases
+determined-correct, with none wrong and none refused. Fifteen values in five
+cases needed rulings, every one for Chromium, which follows the text where
+Firefox does not (§12, "Intrinsic sizing").
+
 ## 12. The layout context, block layout and inline layout
 
 **The entry point** is the layout context (`context.h`). It is made over a
@@ -555,7 +577,7 @@ it lands. A refusal names the step that builds it:
 | 3.3d | `::first-line`, `::first-letter`, `initial-letter`, `text-box-trim`, decoration propagation |
 | 3.3e | the line height quirks of quirks and limited-quirks mode, the scripts that break by dictionary |
 | 3.4 | replaced elements |
-| 3.5 | intrinsic sizing: the measure operation and the intrinsic size keywords |
+| 3.5 | intrinsic sizing: the measure operation and the intrinsic size keywords (built, below) |
 | 3.6 | overflow and containment |
 | 3.7 | line clamping |
 | 3.8 | container queries |
@@ -582,9 +604,8 @@ anonymous block with the inline content after it, CSS Display 3 §2.5), `ruby`
 (3.3); flex and grid (6); tables (7); `math` (8). Also refused: a
 replaced element (3.4), and an element whose `content` is a single image,
 which makes it one (CSS Generated Content 3; on an element any other `content`
-has no effect); a box in an orthogonal flow whose inline size is automatic or
-a percentage (3.5, below); an intrinsic size keyword or function in a sizing
-property (3.5); a
+has no effect); `calc-size()` in a sizing property (3.9) and `anchor-size()`
+(4); a
 property the property ledger refuses (§9), except an inline one, which is
 refused only where it is set in an inline formatting context. Text is inline
 content (below).
@@ -764,7 +785,11 @@ flow, so an orthogonal box's own inline size arrives as the space's fixed block
 size, and its dependency report names that field. An automatic inline size is
 fit-content from its min-content and max-content sizes (7.3.2), and a
 percentage one is automatic where the containing block's block size is not
-definite: both are intrinsic sizing's (3.5), and box generation refuses them.
+definite. The space that fit-content fits into is the smallest of the
+containing block's content block size when it is definite (otherwise its
+`max-height`, floored by its `min-height`, when it has one) and the initial
+containing block's size in that axis, which the environment gives and which the
+result then reports reading (7.3.1).
 Where the available inline space is infinite a block container's automatic
 size is multi-column (7.3.1), which step 7 builds with multi-column layout.
 
@@ -950,6 +975,74 @@ lines.
 - Quirks mode and limited-quirks mode's line height quirks (3.3e): inline
   content in either mode.
 
+**Intrinsic sizing** (step 3.5; CSS Sizing 3 and 4). The measure operation
+(§5, §7) answers a box's min-content and max-content sizes in its own inline
+axis, as border-box sizes, for a containing block whose flow is the space's.
+
+- **An inline formatting context** is measured by layout-inline: the widest
+  unbreakable stretch and the widest line between forced breaks, inline box
+  edges counted where they fall. layout-inline's two sizes leave `text-indent`
+  out, so a paragraph with an indent is laid out at zero width and with no
+  limit, and the size is its widest line with the indent that line has: the
+  first line, each line after a forced break under `each-line`, and the other
+  lines instead under `hanging` (CSS Text 4). A line never needs less than
+  zero. A measured size rounds up (§2, rule 2).
+- **A block container** takes the largest of its in-flow children's
+  contributions, plus its own inline padding and border. A child's contribution
+  is its outer size under a min-content or a max-content constraint: its
+  margins (an `auto` margin is zero) and the size its sizing properties give,
+  where an automatic size is the child's own measure. An anonymous block
+  contributes its measure. An orthogonal child is laid out, and contributes its
+  block size and its margins in that axis (CSS Writing Modes 4, 7.3).
+- **Cyclic percentages** (CSS Sizing 3, 5.2.1): the children's percentages
+  inside a measure are of the size being found, so they have no basis. A
+  preferred size percentage behaves as `auto`, a max size as `none`, and a min
+  size and a margin or padding percentage resolve against zero. A
+  `fit-content()` whose argument is such a percentage is `fit-content` in a
+  preferred size, `min-content` in a min size and `max-content` in a max size
+  (CSS Sizing 4). `text-indent` and an inline box's edge percentages are zero
+  in the intrinsic sizes (CSS Text 4). A box's own padding percentages are of
+  the containing block in the space, which its measure then reports reading.
+- **The keywords in the inline axis.** `min-content` and `max-content` are the
+  box's measured sizes; `fit-content` fits them into the available space
+  (`min(max-content, max(min-content, stretch-fit))`, with a min-content or
+  max-content constraint giving that size); `fit-content(L)` fits them into L
+  (CSS Sizing 4); `stretch` is the stretch-fit size, whose margin box fills the
+  available space with `auto` margins as zero, and `stretch(L)` fits into L.
+  Under a min-content or max-content constraint, which is how a contribution
+  is found, `stretch` is the property's initial value. A preferred size is
+  clamped by the max and then the min, which wins, and every one of them may be
+  a keyword: a box asks for its measure only when one of them, or the automatic
+  size of an orthogonal flow, needs it. `contain` is `stretch` until replaced
+  elements (3.4) give it an aspect ratio to keep.
+- **The keywords in the block axis.** In `height` they behave as `auto`, which
+  is the content's height. In `min-height` and `max-height` they are the
+  content's height, so they clamp nothing in a box whose height is `auto`
+  (CSS Sizing 3, 3.2; the corpus's `sizing-block-axis-keywords`). `stretch`
+  fits the margin box to the available block size, and is the initial value
+  where that is not definite.
+- **The measure cache.** Each box keeps its last two measure results, the most
+  recent first. A request to measure is answered from one whose dependency
+  report admits the new space (§4). A measure reads the flow always; the
+  containing block's inline size only through the box's own padding
+  percentages; the block-axis basis it derives its children's spaces from; the
+  available block size when it stretches; and the environment where an
+  orthogonal flow fell back on the initial containing block, its own or a
+  descendant's. A change that drops a box's layout results drops its measure
+  results with them.
+
+Where the two pinned browsers disagree, the corpus's rulings take the text.
+Firefox ignores the intrinsic keywords in `min-height` and `max-height`
+(`sizing-block-axis-keywords`), treats `height: stretch` as `auto`
+(`sizing-stretch`), ignores `stretch` in `min-width` and `max-width`
+(`sizing-min-max-stretch`), and counts an indent on the first line only, and
+on no line under `hanging`, in a min-content size
+(`sizing-text-indent-each-line`). Its min-content size of a paragraph whose
+inline box has edges is narrower than that inline box, so the box overflows
+(`sizing-inline-box-edges`). Chromium follows the text in each. Neither
+pinned browser takes `fit-content()` in `width`, so it is tested in the unit
+tests only; nor `calc-size()`, which is refused (3.9).
+
 **The result cache.** Each box keeps its last layout result. A request to lay
 out a box is answered from that result when its dependency report admits the
 new space (§4), and every result a mode computes is kept. The caller reports
@@ -967,7 +1060,8 @@ content rebuilds, because an inline box's style decides boxes that are not its
 own (its parts, and its text's checks). An environment change drops nothing: a
 cached result that read the environment is tested against the new one when it
 is next asked. `glay_context_stats()` counts the box trees generated, the
-layouts computed and the answers taken from the cache.
+layouts computed and the answers taken from the cache, and the measures
+computed and the measures taken from the cache.
 
 The gate is the unit test that lays out generated edit sequences both
 incrementally and from scratch. It runs 60 seeded sequences of 12 random edits
@@ -975,12 +1069,16 @@ incrementally and from scratch. It runs 60 seeded sequences of 12 random edits
 fragment trees. The edits are a class changed (a style change, which sometimes
 changes the boxes generated; among the classes, inline boxes with edges, a
 shift, a clone and another font size, and block containers with `text-align`,
-`text-indent` and `white-space: pre`), an element appended (a child list), a
+`text-indent` and `white-space: pre`, and the intrinsic size keywords in
+`width`, `min-width`, `max-width` and `min-height`, with an orthogonal flow
+sized from its content), an element appended (a child list), a
 text node's data (white space, and text that wraps in the narrower widths, in a
 block and in an inline box), and the viewport's size. A layout either side
 refuses must be refused alike, naming the same feature, and fewer than a
 quarter may be. It requires that the cache answered at least half as many
 layouts as were compared (a rebuild answers none, and inline content's edits
-rebuild), so a cache that never hits cannot pass. Its control is an edit
-made without telling the context, which must produce a different result.
+rebuild), so a cache that never hits cannot pass, and that some measures were
+answered from the cache. Its controls are an edit made without telling the
+context, which must produce a different result, and the same inside a box
+whose width is `min-content`, which must leave that box its old width.
 

@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>sizing-fit-content-text</title>
+<meta name="spec" content="css-sizing-3 3.2, 5.1; css2 10.3.5">
+<meta name="assert" content="width: fit-content is min(max-content, max(min-content, the available space)): text that is longer than the space takes the space, shorter text its own length, and an unbreakable stretch longer than the space its min-content.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#w { width: 100px; } #a, #b, #c { width: fit-content; } #d { width: fit-content; margin: 0 10px; }
+</style>
+<div id="w"><div id="a">XX XXX X</div><div id="b">XX</div><div id="c">XXXXXXX</div><div id="d">XXX XXX</div></div>

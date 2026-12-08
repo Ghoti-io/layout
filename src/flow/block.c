@@ -62,12 +62,43 @@ static const GMARK_CSS_Computed_Style * style_of(const GLAY_Box * box) {
 /* A block-axis sizing value against the containing block's block size (`basis` NULL: indefinite), as a
    content-box size. `*definite` is false for `auto`, `none` (the max), a refused value (read as its initial
    value), and a percentage of an indefinite block size, which CSS 2 §10.5 and §10.7 make `auto`, `0` (the min)
-   and `none` (the max): the caller supplies those. */
-static GLAY_Result block_axis(const GLAY_SizeValue * sv, const GLAY_Unit * basis, bool border_box, GLAY_Unit pb,
-    GLAY_Unit * out, bool * definite, bool * clamped, GLAY_Error * error) {
+   and `none` (the max): the caller supplies those. The intrinsic keywords are the caller's too (`*content`): in the
+   block axis of a block container, `min-content`, `max-content`, `fit-content` and `fit-content()` are its content's
+   block size (CSS Sizing 3: "for a box's block size, unless otherwise specified, this is equivalent to its automatic
+   size"; the corpus's sizing-block-axis-keywords, ruled). `stretch` fits the margin box to `available` (the containing
+   block's content box, NULL: indefinite, where it is the initial value), `margins` the box's block-axis margins with
+   `auto` as zero; `stretch(L)` to L. */
+static GLAY_Result block_axis(const GLAY_SizeValue * sv, const GLAY_Unit * basis, const GLAY_Unit * available, GLAY_Unit margins,
+    bool border_box, GLAY_Unit pb, GLAY_Unit * out, bool * definite, bool * content, bool * clamped, GLAY_Error * error) {
   GLAY_LengthKind kind;
   GLAY_Result r;
   *definite = false;
+  if (content) {
+    *content = glay__size_is_intrinsic(sv->kind);
+  }
+  if (sv->kind == GLAY_SV_STRETCH || sv->kind == GLAY_SV_CONTAIN || sv->kind == GLAY_SV_STRETCH_FN) {
+    GLAY_Unit outer;
+    if (sv->kind == GLAY_SV_STRETCH_FN) {
+      if ((r = glay_length_resolve(sv->value, basis, &outer, &kind, clamped, error)) != GLAY_OK) {
+        return r;
+      }
+      if (kind == GLAY_LENGTH_NEEDS_BASIS) {
+        return GLAY_OK;
+      }
+      if (kind != GLAY_LENGTH_RESOLVED) {
+        return fail(error, GLAY_ERR_INTERNAL, "A block-axis stretch() argument is not a length", NULL);
+      }
+    }
+    else if (available) {
+      outer = *available;
+    }
+    else {
+      return GLAY_OK;
+    }
+    *out = glay_unit_max_of(glay_unit_sub(glay_unit_sub(outer, margins, clamped), pb, clamped), glay_unit_zero());
+    *definite = true;
+    return GLAY_OK;
+  }
   if (sv->kind != GLAY_SV_LENGTH) {
     return GLAY_OK;
   }
@@ -115,6 +146,11 @@ typedef struct BlockLocal {
   GLAY_FragmentBuilder * builder;
   GLAY_ConstraintSpace child_space; /* alive until the child's answer comes back */
   const GLAY_Box * child;
+  bool child_sized;        /* the child has been measured: `child_sizes` are its min-content and max-content sizes */
+  GLAY_Intrinsic child_sizes;
+  GLAY_Intrinsic acc;      /* measuring: the largest min-content and max-content contributions so far */
+  bool reads_environment;  /* an orthogonal child's available space fell back on the initial containing block, here or
+                              in a descendant whose space this box passed its environment to */
   bool child_orthogonal;   /* the child's inline axis is this box's block axis (CSS Writing Modes 4, 7.3) */
   GLAY_Margin child_ms, child_me; /* an orthogonal child's inline margins, solved once its extent is known */
   GLAY_Unit child_inline_offset;
@@ -131,7 +167,9 @@ typedef struct BlockLocal {
   bool fill;                       /* a fill quirk applies to this box (Quirks Mode Standard §3.6, §3.7) */
   GLAY_Unit fill_size;             /* its filled border-box block size */
   bool reads_available;            /* the space's available block size decided something (a basis, the fill) */
-  bool height_auto;        /* `height` behaves as auto (§10.5: auto, or a percentage of an indefinite size) */
+  bool height_auto;        /* `height` behaves as auto (§10.5: auto, or a percentage of an indefinite size; an intrinsic keyword) */
+  bool min_block_content;  /* `min-height` is an intrinsic keyword: the content's block size */
+  bool max_block_content;  /* `max-height` is an intrinsic keyword: the content's block size */
   bool height_zero;        /* `height` is a length that is zero */
   GLAY_Unit min_block, max_block;
   bool has_max;
@@ -169,15 +207,86 @@ static const GLAY_Box * in_flow(const GLAY_Box * b) {
   return b;
 }
 
-/* Solve the next child's inline axis and block margins, and ask for it. */
+/* What an answer read beyond what this box derived its child's space from: the environment, which the space passes on
+   as it is. */
+static void absorb(BlockLocal * l, const GLAY_Dependencies * deps) {
+  if (glay_deps_has(deps, GLAY_FIELD_ENVIRONMENT)) {
+    l->reads_environment = true;
+  }
+}
+
+/* The space an orthogonal child's automatic inline size fits into (CSS Writing Modes 4, 7.3.1 and 7.3.2): the smallest of
+   this box's content block size if that is definite, else its max-height floored by its min-height if that is fixed, and
+   the initial containing block's size in that axis. A scroll container's scrollport, the third candidate, is step 3.6's,
+   which box generation refuses until then. */
+static GLAY_Result orthogonal_available(BlockLocal * l, const GLAY_ConstraintSpace * space, GLAY_Unit * out, GLAY_Error * error) {
+  const GLAY_Environment * env = space->environment;
+  bool have = false;
+  if (l->content_block.kind == GLAY_SIZE_DEFINITE) {
+    *out = l->content_block.value;
+    have = true;
+  }
+  else if (l->has_max) {
+    *out = glay_unit_max_of(l->max_block, l->min_block);
+    have = true;
+  }
+  if (env) {
+    GLAY_Unit icb = gmark_css_flow_axis(&l->flow, false) == GMARK_CSS_AXIS_HORIZONTAL ? env->viewport_width : env->viewport_height;
+    *out = have ? glay_unit_min_of(*out, icb) : icb;
+    l->reads_environment = true;
+    have = true;
+  }
+  if (!have) {
+    return fail(error, GLAY_ERR_INVALID, "An orthogonal flow's automatic inline size needs the environment's viewport",
+        "environment");
+  }
+  return GLAY_OK;
+}
+
+/* Ask for the child to be measured, in this box's flow, against `cb_inline` (its containing block's inline size, as this
+   box knows it). */
+static void ask_measure(GLAY_ModeStep * step, BlockLocal * l, const GLAY_Size * cb_inline) {
+  glay__measure_space(&l->flow, cb_inline, &l->child_percent_block, &l->content_block, glay_step_space(step)->environment,
+      &l->child_space);
+  *glay_step_state(step) = 2;
+  glay_step_measure(step, l->child, &l->child_space);
+}
+
+/* The border-box inline size, in its own flow, of an orthogonal child: `*asked` when it had to be measured first. */
+static GLAY_Result orthogonal_child_size(const GLAY_FlowProps * props, GLAY_ModeStep * step, BlockLocal * l,
+    const GMARK_CSS_Computed_Style * cs, const GLAY_Size * cb_inline, GLAY_Unit * own_inline, bool * asked, GLAY_Error * error) {
+  GMARK_CSS_Flow cf = gmark_css_computed_flow(cs);
+  GLAY_Unit available;
+  bool needs = false;
+  GLAY_Result r;
+  *asked = false;
+  if ((r = orthogonal_available(l, glay_step_space(step), &available, error)) != GLAY_OK ||
+      (r = glay__orthogonal_inline_size(props, cs, &cf, cb_inline, &l->content_block, available,
+           l->child_sized ? &l->child_sizes : NULL, own_inline, &needs, &l->clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  if (needs) {
+    ask_measure(step, l, cb_inline);
+    *asked = true;
+  }
+  return GLAY_OK;
+}
+
+/* Solve the next child's inline axis and block margins, and ask for it: its layout, or first its measure, when its
+   inline size reads its min-content or max-content size. */
 static GLAY_Result ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
   const GMARK_CSS_Computed_Style * cs = style_of(l->child);
   GLAY_InlineUsed used;
   GLAY_Margin is, ie, bs, be;
+  GLAY_Size cb_inline;
+  bool needs = false;
   GLAY_Result r;
   if (!cs) {
     return fail(error, GLAY_ERR_INTERNAL, "A block-level box has no style", NULL);
   }
+  cb_inline.kind = GLAY_SIZE_DEFINITE;
+  cb_inline.value = l->content_inline;
+  *glay_step_state(step) = 1;
   if (glay_box_anonymous(l->child)) {
     /* An anonymous block box (CSS 2 §9.2.1.1) has no margins, border or padding of its own, and an `auto` width: it
        fills the content box, in this box's flow. */
@@ -197,9 +306,11 @@ static GLAY_Result ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * step,
       /* CSS Writing Modes 4, 7.3: sized in its own writing mode, against this box's block size, then positioned in
          this box's, where its margins (and its auto inline margins, once its extent is known) are this box's sides. */
       GLAY_Unit own_inline;
-      if ((r = glay__orthogonal_inline_size(props, cs, &cf, l->content_inline, &l->content_block, &own_inline, &l->clamped,
-               error)) != GLAY_OK ||
-          (r = glay__read_margins(props, cs, &l->flow, l->content_inline, &l->child_ms, &l->child_me, &bs, &be, &l->clamped,
+      bool asked;
+      if ((r = orthogonal_child_size(props, step, l, cs, &cb_inline, &own_inline, &asked, error)) != GLAY_OK || asked) {
+        return r;
+      }
+      if ((r = glay__read_margins(props, cs, &l->flow, l->content_inline, &l->child_ms, &l->child_me, &bs, &be, &l->clamped,
                error)) != GLAY_OK) {
         return r;
       }
@@ -215,8 +326,16 @@ static GLAY_Result ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * step,
       return GLAY_OK;
     }
   }
-  if ((r = glay__block_inline_size(props, cs, &l->flow, l->content_inline, &used, &l->clamped, error)) != GLAY_OK ||
-      (r = glay__read_margins(props, cs, &l->flow, l->content_inline, &is, &ie, &bs, &be, &l->clamped, error)) != GLAY_OK) {
+  if ((r = glay__block_inline_size(props, cs, &l->flow, l->content_inline, l->child_sized ? &l->child_sizes : NULL, &used, &needs,
+           &l->clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  if (needs) {
+    /* An intrinsic size keyword: the child's min-content and max-content sizes first (CSS Sizing 3, intrinsic sizes). */
+    ask_measure(step, l, &cb_inline);
+    return GLAY_OK;
+  }
+  if ((r = glay__read_margins(props, cs, &l->flow, l->content_inline, &is, &ie, &bs, &be, &l->clamped, error)) != GLAY_OK) {
     return r;
   }
   /* §10.6.3: an `auto` block-axis margin of a block-level box in normal flow is zero. */
@@ -243,6 +362,7 @@ static GLAY_Result place(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Err
   GLAY_Unit content_start = glay_unit_add(l->border.block_start, l->padding.block_start, &l->clamped);
   GLAY_MarginStrut before = l->strut;
   GLAY_LogicalOffset at;
+  absorb(l, glay_layout_result_deps(res));
   glay_margin_strut_append(&before, l->child_margin_start);
   before = strut_join(before, &o->start_margin_strut);
   if (l->leading) {
@@ -298,15 +418,19 @@ static GLAY_Result place(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Err
   return glay_fragment_builder_add_child(l->builder, (GLAY_Fragment *)glay__mutable(f), at, error);
 }
 
-static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
+/* What layout and a measure both read of the box: its flow, padding and border, and its block axis. A measure (`measuring`)
+   has no used inline size yet, and makes no fragment. */
+static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, bool measuring,
+    GLAY_Error * error) {
   const GLAY_FlowProps * props = data->props;
   const GLAY_Box * box = glay_step_box(step);
   const GLAY_ConstraintSpace * space = glay_step_space(step);
   const GMARK_CSS_Computed_Style * style = style_of(box);
   GLAY_SizeValue size, min, max;
-  GLAY_Unit pb_block, v;
+  GLAY_Unit pb_block, v, zero = glay_unit_zero(), pbasis, block_margins = glay_unit_zero();
   bool definite, bb;
   const GLAY_Unit * basis;
+  const GLAY_Unit * available = NULL;
   GLAY_Result r;
   if (!style) {
     return fail(error, GLAY_ERR_INTERNAL, "A block box has no style", NULL);
@@ -319,18 +443,21 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
     l->flow.direction = space->flow.direction;
   }
   l->orthogonal = gmark_css_flow_axis(&l->flow, true) != gmark_css_flow_axis(&space->flow, true);
-  {
+  if (!measuring) {
     /* The space is in the containing block's flow: an orthogonal box's own inline size is the space's block-axis one. */
     const GLAY_Size * fixed = l->orthogonal ? &space->fixed_block : &space->fixed_inline;
-    if (fixed->kind != GLAY_SIZE_DEFINITE || space->percent_inline.kind != GLAY_SIZE_DEFINITE) {
+    if (fixed->kind != GLAY_SIZE_DEFINITE) {
       return fail(error, GLAY_ERR_INTERNAL, "A block box was laid out without its used inline size",
           l->orthogonal ? "fixed_block" : "fixed_inline");
     }
     l->inline_size = fixed->value;
   }
   l->independent = data->independent;
-  if ((r = glay__read_padding_border(props, style, &l->flow, space->percent_inline.value, &l->padding, &l->border,
-           &l->clamped, error)) != GLAY_OK) {
+  /* Padding percentages are of the containing block's inline size. It is indefinite only while the containing block is
+     itself being measured, where an orthogonal child is laid out to find its contribution: the percentage is cyclic, and
+     resolves against zero (CSS Sizing 3, 5.2.1). */
+  pbasis = space->percent_inline.kind == GLAY_SIZE_DEFINITE ? space->percent_inline.value : zero;
+  if ((r = glay__read_padding_border(props, style, &l->flow, pbasis, &l->padding, &l->border, &l->clamped, error)) != GLAY_OK) {
     return r;
   }
   l->content_inline = glay_unit_max_of(
@@ -358,6 +485,19 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
     min.kind = GLAY_SV_AUTO;
     max.kind = GLAY_SV_NONE;
   }
+  if (glay__size_is_stretch(size.kind) || glay__size_is_stretch(min.kind) || glay__size_is_stretch(max.kind)) {
+    /* Stretch-fit sizing in the block axis fits the margin box to the containing block's content box, which the parent
+       offers as the available block size (an orthogonal box's block axis is its containing block's inline axis); its
+       margins as specified, `auto` as zero, margin collapsing ignored (CSS Sizing 4, stretch()). */
+    const GLAY_Size * avail = l->orthogonal ? &space->available_inline : &space->available_block;
+    GLAY_Margin is, ie, bs, be;
+    if ((r = glay__read_margins(props, style, &l->flow, pbasis, &is, &ie, &bs, &be, &l->clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    block_margins = glay_unit_add(bs.value, be.value, &l->clamped);
+    available = avail->kind == GLAY_SIZE_DEFINITE ? &avail->value : NULL;
+    l->reads_available = true;
+  }
   /* The containing block's block size, for the percentages of this box's height, min-height and max-height. The
      space's percentage basis is where the percentage height calculation quirk's walk has got to (in no-quirks mode,
      the containing block's own size); the quirk applies to "an element whose height is a <percentage>" (Quirks
@@ -376,16 +516,18 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
   }
   /* §10.7: a min of a percentage of an indefinite size is 0, a max `none`. */
   l->min_block = glay_unit_zero();
-  if ((r = block_axis(&min, basis, bb, pb_block, &v, &definite, &l->clamped, error)) != GLAY_OK) {
+  if ((r = block_axis(&min, basis, available, block_margins, bb, pb_block, &v, &definite, &l->min_block_content, &l->clamped,
+           error)) != GLAY_OK) {
     return r;
   }
   if (definite) {
     l->min_block = v;
   }
-  if ((r = block_axis(&max, basis, bb, pb_block, &l->max_block, &l->has_max, &l->clamped, error)) != GLAY_OK) {
+  if ((r = block_axis(&max, basis, available, block_margins, bb, pb_block, &l->max_block, &l->has_max, &l->max_block_content,
+           &l->clamped, error)) != GLAY_OK) {
     return r;
   }
-  if ((r = block_axis(&size, basis, bb, pb_block, &v, &definite, &l->clamped, error)) != GLAY_OK) {
+  if ((r = block_axis(&size, basis, available, block_margins, bb, pb_block, &v, &definite, NULL, &l->clamped, error)) != GLAY_OK) {
     return r;
   }
   l->height_auto = !definite;
@@ -425,8 +567,7 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
          margins. Step 3, the larger of that and the border box the box has otherwise, is finish()'s. */
       GLAY_Margin is, ie, bs, be;
       GLAY_Unit content;
-      if ((r = glay__read_margins(props, style, &space->flow, space->percent_inline.value, &is, &ie, &bs, &be, &l->clamped,
-               error)) != GLAY_OK) {
+      if ((r = glay__read_margins(props, style, &space->flow, pbasis, &is, &ie, &bs, &be, &l->clamped, error)) != GLAY_OK) {
         return r;
       }
       l->fill_size = glay_unit_max_of(
@@ -441,7 +582,7 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
   }
   l->top_adjoins = !l->independent && is_zero(l->border.block_start) && is_zero(l->padding.block_start);
   l->leading = l->top_adjoins;
-  if ((r = glay_fragment_builder_create(glay_step_allocator(step), box, &l->flow, &l->builder, error)) != GLAY_OK) {
+  if (!measuring && (r = glay_fragment_builder_create(glay_step_allocator(step), box, &l->flow, &l->builder, error)) != GLAY_OK) {
     return r;
   }
   return GLAY_OK;
@@ -505,6 +646,14 @@ static GLAY_Result finish(GLAY_ModeStep * step, BlockLocal * l, GLAY_LayoutResul
     }
     block_size = glay_unit_max_of(block_size, l->min_block);
   }
+  /* An intrinsic keyword in max-height or min-height is the content's block size, applied as any max and min are, the
+     max first (§10.7). */
+  if (l->max_block_content) {
+    block_size = glay_unit_min_of(block_size, content);
+  }
+  if (l->min_block_content) {
+    block_size = glay_unit_max_of(block_size, content);
+  }
   block_size = glay_unit_add(block_size,
       glay_unit_add(glay_unit_add(l->padding.block_start, l->padding.block_end, &l->clamped),
           glay_unit_add(l->border.block_start, l->border.block_end, &l->clamped), &l->clamped),
@@ -538,9 +687,203 @@ static GLAY_Result finish(GLAY_ModeStep * step, BlockLocal * l, GLAY_LayoutResul
     glay_deps_exact(&deps, l->orthogonal ? GLAY_FIELD_AVAILABLE_INLINE : GLAY_FIELD_AVAILABLE_BLOCK,
         l->orthogonal ? space->available_inline.value : space->available_block.value);
   }
+  if (l->reads_environment) {
+    glay_deps_exact(&deps, GLAY_FIELD_ENVIRONMENT, glay_unit_zero());
+  }
   r = glay_layout_result_create(glay_step_allocator(step), frag, &outputs, &deps, space, out, error);
   glay_fragment_unref(frag);
   return r;
+}
+
+/* ---- the measure (design.md §12, step 3.5) ---- */
+
+/* Take a child's contributions into the box's. */
+static void contribute(BlockLocal * l, GLAY_Intrinsic c) {
+  l->acc.min_content = glay_unit_max_of(l->acc.min_content, c.min_content);
+  l->acc.max_content = glay_unit_max_of(l->acc.max_content, c.max_content);
+}
+
+/* Find the current child's contributions, asking for what they need: its measure, or, for an orthogonal child, its
+   layout. `*asked` when a request was made; otherwise the child is done. */
+static GLAY_Result measure_child(const GLAY_FlowProps * props, GLAY_ModeStep * step, BlockLocal * l, bool * asked,
+    GLAY_Error * error) {
+  const GMARK_CSS_Computed_Style * cs = style_of(l->child);
+  GLAY_Size indefinite;
+  GLAY_Intrinsic c;
+  bool needs = false;
+  GLAY_Result r;
+  *asked = false;
+  indefinite.kind = GLAY_SIZE_INDEFINITE;
+  indefinite.value = glay_unit_zero();
+  if (!cs) {
+    return fail(error, GLAY_ERR_INTERNAL, "A block-level box has no style", NULL);
+  }
+  if (glay_box_anonymous(l->child)) {
+    /* An anonymous block box contributes its own sizes: it has no margins, border or padding, and an `auto` width. */
+    if (!l->child_sized) {
+      ask_measure(step, l, &indefinite);
+      *asked = true;
+      return GLAY_OK;
+    }
+    contribute(l, l->child_sizes);
+    return GLAY_OK;
+  }
+  {
+    GMARK_CSS_Flow cf = gmark_css_computed_flow(cs);
+    if (gmark_css_flow_axis(&cf, true) != gmark_css_flow_axis(&l->flow, true)) {
+      /* CSS Writing Modes 4, 7.3 (orthogonal-shrink-to-fit): an orthogonal child is laid out first, its inline size
+         found against this box's block size, and its block size, which lies in this box's inline axis, is both its
+         contributions. */
+      GLAY_Unit own_inline;
+      if ((r = orthogonal_child_size(props, step, l, cs, &indefinite, &own_inline, asked, error)) != GLAY_OK || *asked) {
+        return r;
+      }
+      glay__measure_space(&l->flow, &indefinite, &l->child_percent_block, &l->content_block, glay_step_space(step)->environment,
+          &l->child_space);
+      l->child_space.fixed_block.kind = GLAY_SIZE_DEFINITE;
+      l->child_space.fixed_block.value = own_inline;
+      *glay_step_state(step) = 3;
+      glay_step_layout(step, l->child, &l->child_space);
+      *asked = true;
+      return GLAY_OK;
+    }
+  }
+  if ((r = glay__inline_contribution(props, cs, &l->flow, &indefinite, l->child_sized ? &l->child_sizes : NULL, &c, &needs,
+           &l->clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  if (needs) {
+    ask_measure(step, l, &indefinite);
+    *asked = true;
+    return GLAY_OK;
+  }
+  contribute(l, c);
+  return GLAY_OK;
+}
+
+/* An orthogonal child's layout came back: its border box's extent in this box's inline axis, and its margins there
+   (`auto` and a cyclic percentage as zero), are its contributions. */
+static GLAY_Result orthogonal_contribution(const GLAY_FlowProps * props, BlockLocal * l, const GLAY_LayoutResult * res,
+    GLAY_Error * error) {
+  GLAY_Margin is, ie, bs, be;
+  GLAY_Intrinsic c;
+  GLAY_Result r;
+  if ((r = glay__read_margins(props, style_of(l->child), &l->flow, glay_unit_zero(), &is, &ie, &bs, &be, &l->clamped, error)) !=
+      GLAY_OK) {
+    return r;
+  }
+  absorb(l, glay_layout_result_deps(res));
+  c.min_content = glay_unit_add(glay_fragment_size_in(glay_layout_result_fragment(res), &l->flow).inline_size,
+      glay_unit_add(is.value, ie.value, &l->clamped), &l->clamped);
+  c.max_content = c.min_content;
+  contribute(l, c);
+  return GLAY_OK;
+}
+
+/* The box's min-content and max-content sizes: the largest of its content's, which never go below zero, and its own
+   inline padding and border. */
+static GLAY_Result measure_finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l,
+    GLAY_MeasureResult ** out, GLAY_Error * error) {
+  const GLAY_ConstraintSpace * space = glay_step_space(step);
+  GLAY_Dependencies deps;
+  GLAY_Unit pb = glay_unit_add(glay_unit_add(l->padding.inline_start, l->padding.inline_end, &l->clamped),
+      glay_unit_add(l->border.inline_start, l->border.inline_end, &l->clamped), &l->clamped);
+  GLAY_Unit min = glay_unit_add(glay_unit_max_of(l->acc.min_content, glay_unit_zero()), pb, &l->clamped);
+  GLAY_Unit max = glay_unit_add(glay_unit_max_of(l->acc.max_content, glay_unit_zero()), pb, &l->clamped);
+  /* A child's max-content contribution is never below its min-content one, so neither is the largest of them. */
+  max = glay_unit_max_of(max, min);
+  /* What the answer read (design.md §4): the flow, which its own flow and every child's space follow; the containing
+     block's inline size only through its own padding percentages, since its children's are cyclic and resolve against
+     nothing it was given; the block-axis basis it derives its children's spaces from; and the environment when an
+     orthogonal flow fell back on the initial containing block. */
+  glay_deps_init(&deps);
+  glay_deps_exact(&deps, GLAY_FIELD_FLOW, glay_unit_zero());
+  if (!data->anonymous && glay__inline_padding_needs_basis(data->props, style_of(glay_step_box(step)), &l->flow)) {
+    glay_deps_exact(&deps, GLAY_FIELD_PERCENT_INLINE, space->percent_inline.value);
+  }
+  glay_deps_exact(&deps, l->orthogonal ? GLAY_FIELD_PERCENT_INLINE : GLAY_FIELD_PERCENT_BLOCK,
+      l->orthogonal ? space->percent_inline.value : space->percent_block.value);
+  if (l->fill || l->reads_available) {
+    glay_deps_exact(&deps, l->orthogonal ? GLAY_FIELD_AVAILABLE_INLINE : GLAY_FIELD_AVAILABLE_BLOCK,
+        l->orthogonal ? space->available_inline.value : space->available_block.value);
+  }
+  if (l->reads_environment) {
+    glay_deps_exact(&deps, GLAY_FIELD_ENVIRONMENT, glay_unit_zero());
+  }
+  return glay_measure_result_create(glay_step_allocator(step), min, max, l->clamped, &deps, space, out, error);
+}
+
+/* The measure operation (design.md §5): the box's min-content and max-content sizes in its own inline axis, border box,
+   for a containing block whose flow is the space's (CSS Sizing 3, intrinsic sizes). An inline formatting context asks
+   layout-inline; a block container takes the largest of its children's contributions. */
+static GLAY_Result measure_step(const GLAY_BlockModeData * data, GLAY_ModeStep * step, GLAY_Error * error) {
+  const GLAY_Allocator * a = glay_step_allocator(step);
+  void ** local = glay_step_local(step);
+  uint32_t * state = glay_step_state(step);
+  BlockLocal * l = (BlockLocal *)*local;
+  GLAY_Result r;
+  if (*state == 0) {
+    l = (BlockLocal *)a->calloc_fn(a->ctx, 1, sizeof *l);
+    if (!l) {
+      return fail(error, GLAY_ERR_OOM, "Out of memory measuring a block box", NULL);
+    }
+    l->allocator = a;
+    *local = l;
+    if ((r = begin(data, step, l, true, error)) != GLAY_OK) {
+      return r;
+    }
+    if (data->inl && glay__inline_owner(data->inl, glay_step_box(step))) {
+      if ((r = glay__inline_measure(data->inl, glay_step_box(step), &l->flow, a, &l->acc, &l->clamped, error)) != GLAY_OK) {
+        return r;
+      }
+      l->child = NULL;
+    }
+    else {
+      l->child = in_flow(glay_box_first_child(glay_step_box(step)));
+    }
+  }
+  else if (*state == 2) {
+    /* The child's own sizes, measured: its contributions follow from them. */
+    const GLAY_MeasureResult * res = glay_step_child_measure(step);
+    if (!res) {
+      return fail(error, GLAY_ERR_INTERNAL, "A block box's child answered a measure with no sizes", NULL);
+    }
+    absorb(l, glay_measure_result_deps(res));
+    l->child_sizes.min_content = glay_measure_result_min_content(res);
+    l->child_sizes.max_content = glay_measure_result_max_content(res);
+    l->child_sized = true;
+    l->clamped = l->clamped || glay_measure_result_clamped(res);
+  }
+  else {
+    const GLAY_LayoutResult * res = glay_step_child_layout(step);
+    if (!res) {
+      return fail(error, GLAY_ERR_INTERNAL, "A block box's orthogonal child answered with no layout", NULL);
+    }
+    if ((r = orthogonal_contribution(data->props, l, res, error)) != GLAY_OK) {
+      return r;
+    }
+    l->child_sized = false;
+    l->child = in_flow(glay_box_next_sibling(l->child));
+  }
+  while (l->child) {
+    bool asked;
+    if ((r = measure_child(data->props, step, l, &asked, error)) != GLAY_OK || asked) {
+      return r;
+    }
+    l->child_sized = false;
+    l->child = in_flow(glay_box_next_sibling(l->child));
+  }
+  {
+    GLAY_MeasureResult * out = NULL;
+    r = measure_finish(data, step, l, &out, error);
+    block_free(a, l);
+    *local = NULL;
+    if (r != GLAY_OK) {
+      return r;
+    }
+    glay_step_answer_measure(step, out);
+  }
+  return GLAY_OK;
 }
 
 GLAY_Result glay__block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error) {
@@ -551,7 +894,7 @@ GLAY_Result glay__block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_
   BlockLocal * l = (BlockLocal *)*local;
   GLAY_Result r;
   if (glay_step_op(step) == GLAY_OP_MEASURE) {
-    return fail(error, GLAY_ERR_UNSUPPORTED, "Intrinsic sizing is built in step 3.5", "intrinsic sizing");
+    return measure_step(data, step, error);
   }
   if (glay_step_op(step) == GLAY_OP_RESUME) {
     return fail(error, GLAY_ERR_UNSUPPORTED, "Fragmentation is built in step 7", "fragmentation");
@@ -563,7 +906,7 @@ GLAY_Result glay__block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_
     }
     l->allocator = a;
     *local = l;
-    if ((r = begin(data, step, l, error)) != GLAY_OK) {
+    if ((r = begin(data, step, l, false, error)) != GLAY_OK) {
       return r;
     }
     if (data->inl && glay__inline_owner(data->inl, glay_step_box(step))) {
@@ -593,6 +936,19 @@ GLAY_Result glay__block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_
       l->child = in_flow(glay_box_first_child(glay_step_box(step)));
     }
   }
+  else if (*state == 2) {
+    /* The child's min-content and max-content sizes, which its inline size reads: now it can be asked for. */
+    const GLAY_MeasureResult * res = glay_step_child_measure(step);
+    if (!res) {
+      return fail(error, GLAY_ERR_INTERNAL, "A block box's child answered a measure with no sizes", NULL);
+    }
+    absorb(l, glay_measure_result_deps(res));
+    l->child_sizes.min_content = glay_measure_result_min_content(res);
+    l->child_sizes.max_content = glay_measure_result_max_content(res);
+    l->child_sized = true;
+    l->clamped = l->clamped || glay_measure_result_clamped(res);
+    return ask_child(data->props, step, l, error);
+  }
   else {
     const GLAY_LayoutResult * res = glay_step_child_layout(step);
     if (!res) {
@@ -601,10 +957,10 @@ GLAY_Result glay__block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_
     if ((r = place(l, res, error)) != GLAY_OK) {
       return r;
     }
+    l->child_sized = false;
     l->child = in_flow(glay_box_next_sibling(l->child));
   }
   if (l->child) {
-    *state = 1;
     return ask_child(data->props, step, l, error);
   }
   {
@@ -666,35 +1022,63 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
     icb.inline_size = env->viewport_height;
     icb.block_size = env->viewport_width;
   }
-  if (*state == 0) {
+  if (*state == 0 || *state == 2) {
     const GLAY_Box * root = glay_box_first_child(box);
-    l = (ViewportLocal *)a->calloc_fn(a->ctx, 1, sizeof *l);
-    if (!l) {
-      return fail(error, GLAY_ERR_OOM, "Out of memory starting the initial containing block", NULL);
+    GLAY_Intrinsic sizes;
+    const GLAY_Intrinsic * have = NULL;
+    if (*state == 0) {
+      l = (ViewportLocal *)a->calloc_fn(a->ctx, 1, sizeof *l);
+      if (!l) {
+        return fail(error, GLAY_ERR_OOM, "Out of memory starting the initial containing block", NULL);
+      }
+      l->allocator = a;
+      *local = l;
+      l->flow = space->flow;
+      if ((r = glay_fragment_builder_create(a, box, &l->flow, &l->builder, error)) != GLAY_OK) {
+        return r;
+      }
     }
-    l->allocator = a;
-    *local = l;
-    l->flow = space->flow;
-    if ((r = glay_fragment_builder_create(a, box, &l->flow, &l->builder, error)) != GLAY_OK) {
-      return r;
+    else {
+      /* The root's min-content and max-content sizes, which an intrinsic keyword in its inline size reads. */
+      const GLAY_MeasureResult * res = glay_step_child_measure(step);
+      if (!res) {
+        return fail(error, GLAY_ERR_INTERNAL, "The root box answered a measure with no sizes", NULL);
+      }
+      sizes.min_content = glay_measure_result_min_content(res);
+      sizes.max_content = glay_measure_result_max_content(res);
+      have = &sizes;
+      /* Its report needs no carrying: the viewport's answer reads the whole environment and the flow, which the root's
+         spaces are made from. */
+      l->clamped = l->clamped || glay_measure_result_clamped(res);
     }
     if (root) {
       const GMARK_CSS_Computed_Style * rs = style_of(root);
       GLAY_InlineUsed used;
       GLAY_Margin is, ie, bs, be;
-      GLAY_Size block;
+      GLAY_Size block, inl;
+      bool needs = false;
       if (!rs) {
         return fail(error, GLAY_ERR_INTERNAL, "The root box has no style", NULL);
       }
-      if ((r = glay__block_inline_size(props, rs, &l->flow, icb.inline_size, &used, &l->clamped, error)) != GLAY_OK ||
-          (r = glay__read_margins(props, rs, &l->flow, icb.inline_size, &is, &ie, &bs, &be, &l->clamped, error)) != GLAY_OK) {
+      block.kind = GLAY_SIZE_DEFINITE;
+      block.value = icb.block_size;
+      if ((r = glay__block_inline_size(props, rs, &l->flow, icb.inline_size, have, &used, &needs, &l->clamped, error)) != GLAY_OK) {
+        return r;
+      }
+      if (needs) {
+        inl.kind = GLAY_SIZE_DEFINITE;
+        inl.value = icb.inline_size;
+        glay__measure_space(&l->flow, &inl, &block, &block, env, &l->child_space);
+        *state = 2;
+        glay_step_measure(step, root, &l->child_space);
+        return GLAY_OK;
+      }
+      if ((r = glay__read_margins(props, rs, &l->flow, icb.inline_size, &is, &ie, &bs, &be, &l->clamped, error)) != GLAY_OK) {
         return r;
       }
       /* "Margins of the root element's box do not collapse" (§8.3.1): it is placed at its margins. */
       l->root_at.inline_offset = used.margin_start;
       l->root_at.block_offset = bs.value;
-      block.kind = GLAY_SIZE_DEFINITE;
-      block.value = icb.block_size;
       glay__child_space(&l->flow, icb.inline_size, &block, &block, used.border_box, env, &l->child_space);
       *state = 1;
       glay_step_layout(step, root, &l->child_space);

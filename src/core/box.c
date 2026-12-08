@@ -50,6 +50,7 @@ struct GLAY_Box {
   uint64_t style_version;
   uint64_t content_version;
   GLAY_LayoutResult * cached; /* the box's last layout result, when the tree caches (box_internal.h) */
+  GLAY_MeasureResult * measured[GLAY_MEASURE_SLOTS]; /* its last measure results, most recent first */
   char * text;                /* a pseudo-element box's generated text, owned by the tree; NULL for none */
   size_t text_length;
 };
@@ -115,6 +116,9 @@ void glay_box_tree_destroy(GLAY_BoxTree * tree) {
     Chunk * next = c->next;
     for (size_t i = 0; i < c->used; i++) {
       glay_layout_result_unref(c->boxes[i].cached);
+      for (size_t k = 0; k < GLAY_MEASURE_SLOTS; k++) {
+        glay_measure_result_unref(c->boxes[i].measured[k]);
+      }
       tree->allocator->free_fn(tree->allocator->ctx, c->boxes[i].text);
     }
     tree->allocator->free_fn(tree->allocator->ctx, c);
@@ -264,10 +268,41 @@ void glay__box_cache_store(const GLAY_Box * box, GLAY_LayoutResult * result) {
   b->cached = result;
 }
 
+GLAY_MeasureResult * glay__box_measure_cached(const GLAY_Box * box, const GLAY_ConstraintSpace * space) {
+  if (!box->tree->caching) {
+    return NULL;
+  }
+  for (size_t k = 0; k < GLAY_MEASURE_SLOTS; k++) {
+    if (box->measured[k] && glay_measure_result_admits(box->measured[k], space)) {
+      return box->measured[k];
+    }
+  }
+  return NULL;
+}
+
+void glay__box_measure_store(const GLAY_Box * box, GLAY_MeasureResult * result) {
+  GLAY_Box * b = (GLAY_Box *)(uintptr_t)box;
+  if (!b->tree->caching) {
+    return;
+  }
+  /* The oldest goes: a box is typically measured for one space while its containing block's size is found and laid out
+     for another, and a second slot keeps a measure for an orthogonal child's own flow beside its parent's. */
+  glay_measure_result_ref(result);
+  glay_measure_result_unref(b->measured[GLAY_MEASURE_SLOTS - 1]);
+  for (size_t k = GLAY_MEASURE_SLOTS - 1; k > 0; k--) {
+    b->measured[k] = b->measured[k - 1];
+  }
+  b->measured[0] = result;
+}
+
 void glay__box_cache_drop_up(GLAY_Box * box) {
   for (GLAY_Box * b = box; b; b = b->parent) {
     glay_layout_result_unref(b->cached);
     b->cached = NULL;
+    for (size_t k = 0; k < GLAY_MEASURE_SLOTS; k++) {
+      glay_measure_result_unref(b->measured[k]);
+      b->measured[k] = NULL;
+    }
   }
 }
 

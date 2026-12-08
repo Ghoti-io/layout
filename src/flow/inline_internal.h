@@ -148,6 +148,14 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
     GLAY_Error * error);
 
 /**
+ * The min-content and max-content sizes of the inline formatting context of `box` (glay__inline_owner()), its content
+ * box's, in its used `flow` (CSS Sizing 3, intrinsic sizes): the widest unbreakable stretch and the widest line between
+ * forced breaks, inline box edges and text-indent counted on the lines they are on, rounded up (design.md §2, rule 2).
+ */
+GLAY_Result glay__inline_measure(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, const GLAY_Allocator * a,
+    GLAY_Intrinsic * out, bool * clamped, GLAY_Error * error);
+
+/**
  * The glyph data of a line: for a line's fragment (one glay__inline_layout() made, which has no box), its line as
  * layout-inline laid it out, valid as long as the fragment is, and the paragraph's text its runs' byte offsets are
  * into; NULL for any other fragment. The public accessor for painting is designed with painting (step 5).

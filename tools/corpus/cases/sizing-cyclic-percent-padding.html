@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>sizing-cyclic-percent-padding</title>
+<meta name="spec" content="css-sizing-3 5.2.1">
+<meta name="assert" content="Under a min-content parent a percentage padding or margin is cyclic: it is resolved against zero for the child's contribution, and against the parent's resulting width in layout.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: min-content; } #k { padding-left: 10%; } #b { width: max-content; } #m { margin-left: 25%; padding-right: calc(10px + 10%); } #c { width: min-content; } #n { padding-left: 50%; width: 20px; }
+</style>
+<div id="a"><div id="k">XXXX XX</div></div><div id="b"><div id="m">XX XX</div></div><div id="c"><div id="n">X</div></div>

@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>sizing-min-width-max-content</title>
+<meta name="spec" content="css-sizing-3 3.2; css2 10.4">
+<meta name="assert" content="min-width: max-content keeps a box at least as wide as its text on one line, beyond its width and its containing block.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#w { width: 100px; } #a { width: 50px; min-width: max-content; } #b { width: 200px; min-width: max-content; } #c { min-width: max-content; }
+</style>
+<div id="w"><div id="a">XX XXX X</div><div id="b">XX XXX X</div><div id="c">XXXXXX XX</div></div>

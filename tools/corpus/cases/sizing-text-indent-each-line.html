@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>sizing-text-indent-each-line</title>
+<meta name="spec" content="css-text-3 8.1">
+<meta name="assert" content="With each-line the indent is also on every line after a forced break, so it counts there in max-content and min-content; hanging indents every other line instead.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a, #b, #c, #d { white-space: pre-line; } #a { width: max-content; text-indent: 30px; } #b { width: max-content; text-indent: 30px each-line; } #c { width: max-content; text-indent: 30px hanging; } #d { width: min-content; text-indent: 30px each-line; }
+</style>
+<div id="a">XX
+XXX</div><div id="b">XX
+XXX</div><div id="c">XX
+XXX</div><div id="d">X XX
+XXX</div>

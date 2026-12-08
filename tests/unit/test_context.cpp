@@ -351,8 +351,8 @@ TEST(Contents, TextAndFlowAreJudgedByTheRightElement) {
           "white-space: an inline box's other than its block container's"},
       {"<div id=p><div id=c> </div></div>", "#p{white-space-collapse:preserve} #c{display:contents;white-space-collapse:collapse}",
           nullptr},
-      {"<div id=c><div id=k></div></div>", "#c{display:contents;writing-mode:vertical-rl}",
-          "orthogonal flow: an automatic or percentage inline size"},
+      {"<div id=c><div id=k>X</div></div>", "#c{display:contents;writing-mode:vertical-rl}",
+          "inline layout in a vertical writing mode"},
       {"<div id=c><div id=k></div></div>", "#c{display:contents;writing-mode:vertical-rl} #k{writing-mode:horizontal-tb}",
           nullptr},
       {"<div id=c></div>", "#c{display:contents} #c::before{content:'x';display:block;writing-mode:vertical-rl;height:9px}",
@@ -551,8 +551,8 @@ TEST(Generated, APseudoElementsDisplayAndPropertiesAreChecked) {
       {"content:'';display:list-item", "display: list-item on ::before or ::after (3.3c)"},
       {"content:'';display:table", "display: table (7)"},
       {"content:'';display:block;float:left", "float (7)"},
-      {"content:'';display:block;width:max-content", "width: an intrinsic size (3.5)"},
-      {"content:'';display:block;writing-mode:vertical-lr", "orthogonal flow: an automatic or percentage inline size (3.5)"},
+      {"content:'';display:block;width:calc-size(auto, size)", "width: calc-size() (3.9)"},
+      {"content:'';display:block;max-height:calc-size(fit-content, size + 1px)", "max-height: calc-size() (3.9)"},
   };
   for (const Case & k : cases) {
     Page p("<div id=a></div>", std::string("#a::before{") + k.decl + "}");
@@ -1000,10 +1000,11 @@ TEST(Refusal, TheStrictFormFailsNamingTheFeature) {
       {"<div id=a></div>", "#a{display:list-item;list-style-type:none;list-style-image:url(a.png)}", "::marker (list-style-position: outside)"},
       {"<div id=a></div>", "#a{display:run-in}", "display: run-in"},
       {"<div id=a></div>", "#a{float:left}", "float"},
-      {"<div id=a></div>", "#a{width:min-content}", "width: an intrinsic size"},
-      {"<div id=a></div>", "#a{max-height:fit-content}", "max-height: an intrinsic size"},
-      {"<div id=a></div>", "#a{writing-mode:vertical-rl}", "orthogonal flow: an automatic or percentage inline size"},
-      {"<div id=a></div>", "#a{writing-mode:vertical-rl;height:50%}", "orthogonal flow: an automatic or percentage inline size"},
+      {"<div id=a></div>", "#a{width:min-content}", nullptr},
+      {"<div id=a></div>", "#a{max-height:fit-content}", nullptr},
+      {"<div id=a></div>", "#a{min-width:calc-size(max-content, size * 2)}", "min-width: calc-size()"},
+      {"<div id=a></div>", "#a{writing-mode:vertical-rl}", nullptr},
+      {"<div id=a></div>", "#a{writing-mode:vertical-rl;height:50%}", nullptr},
       {"<div id=a></div>", "#a{writing-mode:vertical-rl;height:50px}", nullptr},
       {"<div id=a></div>", "#a::before{content:'x'}", nullptr},
       {"<div id=a></div>", "#a::before{content:'x';display:list-item}", "display: list-item on ::before or ::after"},
@@ -1323,7 +1324,7 @@ std::map<const void *, Rect> try_layout(Context & cx, const GLAY_Environment & e
 
 TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
   const char * classes[] = {"", "w1", "w2", "m1", "m2", "p1", "h1", "h2", "n", "f", "bb", "mx", "c", "g", "vr", "vl", "ht", "li",
-      "q", "i1", "i2", "i3", "i4", "t1", "t2", "t3"};
+      "q", "i1", "i2", "i3", "i4", "t1", "t2", "t3", "k1", "k2", "k3", "k4", "k5", "k6", "k7", "ko"};
   const std::string sheet =
       ".w1{width:300px} .w2{width:40%} .m1{margin:7px auto 3px} .m2{margin:-5px 11px 13px -2px} .p1{padding:9px 1% 4px}"
       ".h1{height:33px} .h2{height:20%;min-height:6px} .n{display:none} .f{display:flow-root;margin-top:12px}"
@@ -1338,7 +1339,11 @@ TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
       // (unicode-bidi: the user-agent sheet isolates a div, and an isolated inline box is refused.)
       ".i1,.i2,.i3,.i4{display:inline;unicode-bidi:normal} .i1{padding:0 3px;margin-left:2px}"
       ".i2{vertical-align:5px;line-height:30px} .i3{box-decoration-break:clone;border-right:4px solid} .i4{font-size:10px}"
-      ".t1{text-align:center;width:90px} .t2{text-indent:15px;line-height:25px} .t3{white-space:pre;width:70px}";
+      ".t1{text-align:center;width:90px} .t2{text-indent:15px;line-height:25px} .t3{white-space:pre;width:70px}"
+      // The intrinsic size keywords, which measure (step 3.5), and an orthogonal flow sized from its content.
+      ".k1{width:min-content} .k2{width:max-content;padding-left:5%} .k3{width:fit-content;padding:0 4px}"
+      ".k4{width:30px;min-width:max-content} .k5{width:fit-content(50px)} .k6{max-width:min-content}"
+      ".k7{width:stretch;margin:0 5px;min-height:min-content} .ko{writing-mode:vertical-rl;margin:2px}";
   const std::string body_text = "<div id=e0><div id=e1></div><div id=e2><div id=e3></div><div id=e4></div></div></div>"
                            "<div id=e5><div id=e6><div id=e7></div></div></div><div id=e8> </div><div id=e9>Y<span "
                            "id=e10>Z Z</span></div>";
@@ -1349,7 +1354,7 @@ TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
   // White space, which makes no box between blocks, and text, which makes lines (wrapping in the narrower widths).
   const char * spaces[] = {" ", "\n\t", "  \r\n ", "", "X", "XX XX XXX", " X  X\nX XXXXXXX XX X X X "};
   std::mt19937 rng(20261207);
-  size_t compared = 0, hits = 0, refused = 0;
+  size_t compared = 0, hits = 0, refused = 0, measures = 0, measure_hits = 0;
   // Forty sequences in no-quirks mode, then twenty in quirks mode, where the html and body fill quirks read the
   // available block size and percentage heights walk up through auto heights (the h2 class).
   for (int seq = 0; seq < 60; seq++) {
@@ -1425,14 +1430,20 @@ TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
       compared++;
     }
     hits += glay_context_stats(inc.c).cache_hits;
+    measures += glay_context_stats(inc.c).measures;
+    measure_hits += glay_context_stats(inc.c).measure_hits;
   }
   EXPECT_EQ(compared, 720u);
   // The cache answered, so the comparison measured it. Fewer than one hit a layout: a restyle of a block container with
   // inline content, and every text edit, generate the boxes again (design.md §12), and a refused layout asks nothing.
   EXPECT_GE(hits * 2, compared);
   EXPECT_LT(refused * 4, compared); // most layouts are laid out, so the comparison measured boxes
-  std::printf("incremental: %zu layouts compared with scratch, %zu answered in part from the cache, %zu refused alike\n",
-      compared, hits, refused);
+  // Measures were asked for, and some answered from the cache, so the comparison measured the measure cache too.
+  EXPECT_GT(measures, 0u);
+  EXPECT_GT(measure_hits, 0u);
+  std::printf("incremental: %zu layouts compared with scratch, %zu answered in part from the cache, %zu refused alike;"
+              " %zu measures, %zu answered from the cache\n",
+      compared, hits, refused, measures, measure_hits);
 
   // The control: a change made and not reported.
   Page live(body_text, sheet);
@@ -1444,6 +1455,18 @@ TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
   Context scratch(live);
   auto want = layout(scratch, viewport());
   EXPECT_FALSE(got[live.el("#e3")] == want[live.el("#e3")]);
+
+  // And for a measure: a change inside a box sized by its content, not reported, leaves the box its old width.
+  Page mlive(body_text, sheet + " #e2{width:min-content}");
+  Context minc(mlive);
+  layout(minc, viewport());
+  ASSERT_EQ(gmark_tree_element_set_attribute(mlive.el("#e3"), nullptr, nullptr, "class", "w1", 2), GMARK_TREE_OK);
+  mlive.sync();
+  auto mgot = layout(minc, viewport());
+  Context mscratch(mlive);
+  auto mwant = layout(mscratch, viewport());
+  EXPECT_EQ(mwant[mlive.el("#e2")].w, px(300));
+  EXPECT_FALSE(mgot[mlive.el("#e2")] == mwant[mlive.el("#e2")]);
 }
 
 int main(int argc, char ** argv) {

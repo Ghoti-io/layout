@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>sizing-min-content-text</title>
+<meta name="spec" content="css-sizing-3 3.2, 5.1">
+<meta name="assert" content="width: min-content is the widest unbreakable stretch of the text, and the border box adds the box's own padding and border.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: min-content; } #b { width: min-content; padding: 0 5px; border: 2px solid; } #c { width: min-content; box-sizing: border-box; padding: 0 3px; }
+</style>
+<div id="a">XX XXX X</div><div id="b">XX XXX X</div><div id="c">X XXXX</div>
