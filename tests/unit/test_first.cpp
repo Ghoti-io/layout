@@ -536,6 +536,19 @@ TEST(InitialLetter, ADropCapExcludesTheLinesBesideIt) {
   EXPECT_EQ(std::string(text, n), "X");
 }
 
+// Its margins are on the sides its own direction names (CSS 2 §8.6), which it inherits from the box it is in (CSS
+// Pseudo 4 #first-letter-styling does not list `direction` among what applies to it, and markup does not apply it):
+// right to left, its start margin (7px) is on the right and its end margin (3px) on the left, where the line starts.
+TEST(InitialLetter, ItsMarginsAreOnTheSidesItsDirectionNames) {
+  Page p("<div id=a><span style=direction:rtl>XX</span> <span id=s>XX</span> XX XX</div>",
+      std::string(kBase) + "#a{width:200px} #a::first-letter{initial-letter:2;margin-left:3px;margin-right:7px}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  ASSERT_EQ(l.letters[p.el("#a")].size(), 1u);
+  EXPECT_EQ(l.letters[p.el("#a")][0], R(3, 0, 45, 45));
+}
+
 // Under a kept ::first-line the ordinary paragraph goes on below the first line: its lines ask for room where they
 // are, so the third line is clear of a two-line cap.
 TEST(InitialLetter, TheOrdinaryParagraphGoesOnBelowTheFirstLine) {

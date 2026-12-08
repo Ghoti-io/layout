@@ -409,18 +409,19 @@ TEST(Refusals, TextValuesAreRefusedByName) {
   }
 }
 
-// Emphasis marks, 10px over 20px Ahem text, take room as ruby does (CSS Ruby 1, #line-height): they may stand in
-// their own line's half-leading and the previous line's, and layout-inline grows a line past its own only. Where the
-// two differ (a 5px half-leading, a 2px one, a line-height below the content area) the half-leading is named; where
-// they agree (none, 10px and 15px) the marks are laid out, in a paragraph with inline boxes too.
+// Emphasis marks, 10px over 20px Ahem text, take room as ruby does (CSS Ruby 1, 3.6): they stand in their own line's
+// half-leading and the previous line's, and the line grows only past twice its half-leading, by an amount the
+// specification gives and on a side it does not name. Within that (none, and 5px to 15px of half-leading) the marks
+// are laid out, in a paragraph with inline boxes too; past it (4.5px, 2px) and under a line-height below the content area
+// the half-leading is named.
 TEST(Refusals, EmphasisMarksAreRefusedWhereTheHalfLeadingDecides) {
-  const std::string leading = "text-emphasis-style: marks taller than the text's half-leading where it has some (they may "
-                              "stand in the previous line's half-leading too; layout-inline grows the line) (1b)";
+  const std::string leading = "text-emphasis-style: marks taller than twice the text's half-leading where it has some (CSS "
+                              "Ruby 1, 3.6 adds leading for the rest without naming the side; layout-inline adds it on the "
+                              "marks' side) (1b)";
   const struct {
     const char * line_height;
     bool differs;
-  } cases[] = {{"20px", false}, {"40px", false}, {"50px", false}, {"39px", true}, {"30px", true}, {"24px", true},
-      {"10px", true}};
+  } cases[] = {{"20px", false}, {"40px", false}, {"50px", false}, {"39px", false}, {"30px", false}, {"29px", true}, {"24px", true}, {"10px", true}};
   for (const auto & k : cases) {
     Page p("<div>X</div>", std::string(kAhem) + "div{text-emphasis-style:dot;line-height:" + k.line_height + "}");
     TextContext cx(p);
@@ -444,6 +445,15 @@ TEST(Refusals, EmphasisMarksAreRefusedWhereTheHalfLeadingDecides) {
   EXPECT_EQ(l.at(p.el("#t")), R(40, 10, 30, 20));
   EXPECT_EQ(l.at(p.el("#b")), R(0, 30, 1280, 40));
   EXPECT_EQ(l.at(p.el("#u")), R(20, 40, 46, 20));
+  // A 5px half-leading: the 10px marks stand in it and the previous line's, and the 30px line does not grow (CSS Ruby 1,
+  // 3.6).
+  Page q("<div id=c style='line-height:30px;text-emphasis-style:dot'>X</div><div id=d>X</div>", kAhem);
+  TextContext cq(q);
+  Laid m;
+  ASSERT_NO_FATAL_FAILURE(lay(cq, m));
+  EXPECT_TRUE(cq.refused.features.empty()) << cq.all();
+  EXPECT_EQ(m.at(q.el("#c")), R(0, 0, 1280, 30));
+  EXPECT_EQ(m.at(q.el("#d")), R(0, 30, 1280, 20));
 }
 
 // The values layout builds are not refused, and a value an inline box shares with its container is not either.

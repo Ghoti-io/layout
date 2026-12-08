@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>inline-empty-box-edges</title>
+<meta name="spec" content="css2 10.8; css2 8.6; css-writing-modes-4 2.4.5.2">
+<meta name="assert" content="An empty inline box keeps its place in its text, its edges taking room there on the sides its own direction names, mid-line and in a right-to-left paragraph; its border box is its content area on its baseline, with its border and padding.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.e { padding: 0 3px 0 7px; border-left: 2px solid; margin: 0 4px 0 5px; }
+</style>
+<div id="a">X<span id="s" class="e"></span>Y</div><div id="b" dir="rtl">X<span id="t" class="e"></span>Y</div><div id="c">X<span id="u" class="e" dir="rtl"></span>Y</div><div id="d">X<span id="v" class="e" style="font-size: 40px"></span>Y</div><div id="z">X</div>

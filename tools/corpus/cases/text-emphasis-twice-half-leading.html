@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-emphasis-twice-half-leading</title>
+<meta name="spec" content="css-text-decor-4 text-emphasis-position-property; css-ruby-1 3.6">
+<meta name="assert" content="An emphasis mark no taller than twice its text's half-leading stands in that half-leading and the previous line's: the line does not grow.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+
+</style>
+<div id="x">XX</div><div id="a" style="text-emphasis: dot; line-height: 30px">XX</div><div id="b" style="text-emphasis: dot; line-height: 34px">XX</div><div id="z">XX</div>

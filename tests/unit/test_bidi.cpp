@@ -185,6 +185,34 @@ TEST(Inline, ReorderingSplitsABox) {
   EXPECT_TRUE(cx.refused.features.empty());
 }
 
+// A box's edges are on the sides its own direction names (CSS 2 §8.6, CSS Writing Modes 4, 2.4.5.2), whichever way its
+// text reads and whatever its paragraph's direction: its start edge (a right-to-left box's right padding, 3px; a
+// left-to-right box's left padding, 7px) is on that side of its content, which the span inside it shows; broken over
+// two lines, a right-to-left box's start edge ends its first line and its end edge (its left padding) begins its last,
+// in a left-to-right paragraph.
+TEST(Inline, EdgesAreOnTheSidesTheBoxsDirectionNames) {
+  Page p("<div id=a>a<span class=e id=s dir=rtl><span id=s1>bc</span></span></div>"
+         "<div id=b dir=rtl>א<span class=e id=t><span id=t1>ab</span></span></div>"
+         "<div id=c style='width:60px'><span class=e id=u dir=rtl><span id=u1>ab cd</span></span></div>",
+      std::string(kBase) + ".e{padding:0 3px 0 7px}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+  EXPECT_EQ(l.at(p.el("#s")), R(20, 0, 50, 20));
+  EXPECT_EQ(l.at(p.el("#s1")), R(27, 0, 40, 20));
+  EXPECT_EQ(l.at(p.el("#t")), R(130, 20, 50, 20));
+  EXPECT_EQ(l.at(p.el("#t1")), R(137, 20, 40, 20));
+  const void * u = p.el("#u");
+  const void * u1 = p.el("#u1");
+  ASSERT_EQ(l.rects[u].size(), 2u);
+  EXPECT_EQ(l.rects[u][0], R(0, 40, 43, 20));
+  EXPECT_EQ(l.rects[u][1], R(0, 60, 47, 20));
+  ASSERT_EQ(l.rects[u1].size(), 2u);
+  EXPECT_EQ(l.rects[u1][0], R(0, 40, 40, 20));
+  EXPECT_EQ(l.rects[u1][1], R(7, 60, 40, 20));
+}
+
 // A plaintext block's paragraph takes its direction from its first strong character (CSS Writing Modes 4, 2.2; UAX #9,
 // P2 and P3, "rather than by the direction property"), and with none is left to right (P3); its lines align by it.
 TEST(Block, PlaintextFindsItsDirection) {
@@ -216,10 +244,14 @@ TEST(Block, OverrideReversesAllOfIt) {
   EXPECT_TRUE(cx.refused.features.empty());
 }
 
-// What one control per span cannot carry, and the edges layout-inline draws by reading direction, refused by name.
+// What one control per span cannot carry, and the edges of a box bidi reordering may split, refused by name.
 TEST(Refusals, WhatOneControlASpanCannotCarry) {
-  const char * edges = "margin, border or padding at the inline start or end of an inline box whose text may read against "
-                       "its direction (1b)";
+  const char * edges = "margin, border or padding on an inline box that bidi reordering may split (CSS Writing Modes 4, "
+                       "2.4.5.1 counts it split even where its parts end up side by side; layout-inline joins parts that "
+                       "nothing lies between) (1b)";
+  const char * clone = "box-decoration-break: clone on an inline box with margin, border or padding that bidi reordering "
+                       "may split (each fragment takes its edges; layout-inline repeats them on each line, not on each "
+                       "piece of one) (1b)";
   struct Case {
     const char * body;
     const char * sheet;
@@ -239,18 +271,32 @@ TEST(Refusals, WhatOneControlASpanCannotCarry) {
           "unicode-bidi other than normal on an inline box in a block container of bidi-override, isolate-override or plaintext (1b)"},
       {"<div class=o style='white-space:pre'>a\nb</div>", ".o{unicode-bidi:isolate-override}",
           "unicode-bidi: bidi-override or isolate-override on a block container whose text keeps a segment break (1b)"},
-      // Edges: Latin in an ltr box, or Hebrew in an rtl one, read its way.
+      // Edges on a box whose text is at one level, whichever way it reads and whatever the box's direction: one piece.
       {"<div>a<span class=e>bc</span></div>", ".e{padding:0 3px 0 7px}", nullptr},
       {"<div dir=rtl>א<span class=e>בג</span></div>", ".e{padding:0 3px 0 7px}", nullptr},
-      {"<div>a<span class=e>bא</span></div>", ".e{padding:0 3px 0 7px}", edges},
-      {"<div dir=rtl>א<span class=e>12</span></div>", ".e{padding:0 3px 0 7px}", edges},
-      {"<div dir=rtl>א<span class=e>ab</span></div>", ".e{padding:0 3px 0 7px}", edges},
-      {"<div>a<span class=e dir=rtl>bc</span></div>", ".e{padding:0 3px 0 7px}", edges},
+      {"<div dir=rtl>א<span class=e>12</span></div>", ".e{padding:0 3px 0 7px}", nullptr},
+      {"<div dir=rtl>א<span class=e>ab</span></div>", ".e{padding:0 3px 0 7px}", nullptr},
+      {"<div>a<span class=e>אב</span></div>", ".e{padding:0 3px 0 7px}", nullptr},
+      {"<div>a<span class=e dir=rtl>bc</span></div>", ".e{padding:0 3px 0 7px}", nullptr},
       {"<div>a<span class=e>bc</span></div>", ".e{padding:0 3px 0 7px;unicode-bidi:bidi-override;direction:rtl}", nullptr},
-      // Neutrals only: settled by the paragraph, or not mattering where the two sides are the same.
       {"<div>a<span class=e>!</span>b</div>", ".e{padding:0 3px 0 7px}", nullptr},
-      {"<div>א<span class=e>!</span>ב</div>", ".e{padding:0 3px 0 7px}", edges},
-      {"<div>א<span class=e>!</span>ב</div>", ".e{padding:0 5px}", nullptr},
+      {"<div>א<span class=e>!</span>ב</div>", ".e{padding:0 3px 0 7px}", nullptr},
+      // Text that may be at the embedding's level and above it: the box may be split.
+      {"<div>a<span class=e>bא</span></div>", ".e{padding:0 3px 0 7px}", edges},
+      {"<div>a<span class=e>b א</span>ב</div>", ".e{padding:0 3px 0 7px}", edges},
+      {"<div>a<span class=e>אב </span>ג</div>", ".e{padding:0 3px 0 7px}", edges},
+      {"<div dir=rtl>א<span class=e>a 1</span></div>", ".e{padding:0 3px 0 7px}", edges},
+      {"<div>a<span class=e>b א</span>ב</div>", ".e{padding:0 3px 0 7px;box-decoration-break:clone}", clone},
+      // Its own isolate keeps it together, and so does an override round it, and its own embedding two levels above
+      // the paragraph's where nothing else in the paragraph embeds.
+      {"<div>a<span class=e>b א</span>ב</div>", ".e{padding:0 3px 0 7px;unicode-bidi:embed}", nullptr},
+      {"<div>a<span class=e>b א</span>1</div>", ".e{padding:0 3px 0 7px;unicode-bidi:isolate;direction:rtl}", nullptr},
+      // Its own embedding one level above the paragraph's, where a number after it is above it too (U+0661 at 2,
+      // with the box's b, round its א at 1), or beside another embedding: it may be split.
+      {"<div>a<span class=e>b א</span>\xD9\xA1</div>", ".e{padding:0 3px 0 7px;unicode-bidi:embed;direction:rtl}", edges},
+      {"<div>a<span class=e>b א</span><span class=i>ב</span></div>",
+          ".e{padding:0 3px 0 7px;unicode-bidi:embed} .i{unicode-bidi:embed}", edges},
+      {"<div class=o>a<span class=e>b א</span>ב</div>", ".o{unicode-bidi:bidi-override} .e{padding:0 3px 0 7px}", nullptr},
   };
   for (const Case & k : cases) {
     Page p(k.body, std::string(kBase) + k.sheet);

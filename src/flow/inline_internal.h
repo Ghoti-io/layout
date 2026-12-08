@@ -200,9 +200,8 @@ bool glay__inline_lf_breaks(const GLAY_InlineEnv * env, const GMARK_CSS_Computed
 /** Whether an inline box draws an edge at its inline start, and at its end, that can be other than zero: a margin,
     border or padding there (a percentage that is not zero counted), on a side a split around a block box draws. */
 void glay__inline_edge_sides(const GLAY_InlineEnv * env, const GLAY_Box * box, bool * start, bool * end);
-/** Whether an inline box's edges at its inline start and end are the same: the margin, the border width and the padding
-    of each side the same length (against any percentage basis), and each side drawn or neither. */
-bool glay__inline_edges_symmetric(const GLAY_InlineEnv * env, const GLAY_Box * box);
+/** Whether an inline box is `box-decoration-break: clone`. */
+bool glay__inline_cloned(const GLAY_InlineEnv * env, const GLAY_Box * box);
 /** Whether a block container lays out an inline formatting context: its first in-flow child is inline-level, it is a
     pseudo-element box whose text is its content, or its only child is its outside ::marker, whose line it makes. */
 bool glay__inline_owner(const GLAY_InlineEnv * env, const GLAY_Box * box);

@@ -1294,17 +1294,15 @@ static double used_line_height(const GLAY_InlineEnv * env, const GMARK_CSS_Compu
     double size, bool * clamped);
 
 /* Emphasis marks (CSS Text Decoration 4, #text-emphasis-position-property: "The effect of emphasis marks on the line
-   height is the same as for ruby text"). CSS Ruby 1, #line-height adds leading only where the ruby container's
-   line-height is less than the distance from the top of its top annotation to the bottom of its bottom one, "such that if
-   a block consisted of three lines each containing ruby identical to this, none of the ruby containers would overlap":
-   a mark of height R over text whose half-leading is h fits while R <= 2h, standing in the previous line's half-leading
-   as well as its own (the figure there: "it occupies space belonging to the half-leading of the previous line"), and
-   past that the box grows by R - 2h. Firefox does that; layout-inline grows a line by what the mark reaches past the
-   line's own room on its side, h or more, and leaves the neighbor's half-leading to block layout, which lays its lines
-   with layout-inline's line boxes and cannot give it back. The two agree where the mark fits in the text's own
-   half-leading (R <= h, no growth in either) and where there is none (h = 0, growth R in both); between, past 2h, and
-   under a line-height below the content area, they do not, and that is refused for layout-inline's step 1b. The mark is
-   set at half the text's size in its first face (emphasis_make()), its height that face's ascent and descent. */
+   height is the same as for ruby text"). CSS Ruby 1, 3.6 adds leading only where the ruby container's line-height is
+   less than the distance from the top of its top annotation to the bottom of its bottom one, "such that if a block
+   consisted of three lines each containing ruby identical to this, none of the ruby containers would overlap": a mark
+   of height R over text whose half-leading is h fits while R <= 2h, standing in the previous line's half-leading as well
+   as its own (the figure there: "it occupies space belonging to the half-leading of the previous line"), as
+   layout-inline lays it; where there is none (h = 0) the line grows by R on the mark's side. Past 2h, and under a
+   line-height below the content area, the specification says how much leading is added and not on which side, and
+   layout-inline adds it on the mark's: refused for its step 1b. The mark is set at half the text's size in its first
+   face (emphasis_make()), its height that face's ascent and descent. */
 static GLAY_Result emphasis_check(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, const GLAY_FontEntry * fe,
     double size, GLAY_InlineRefuseFn refuse, void * user, GLAY_Error * error) {
   GLAYINLINE_Annotation one;
@@ -1315,10 +1313,10 @@ static GLAY_Result emphasis_check(GLAY_InlineEnv * env, const GMARK_CSS_Computed
   area = (fe->ascent + fe->descent) * size;
   h = (used_line_height(env, style, fe, size, NULL) - area) / 2;
   mark = area / 2;
-  if (h != 0 && !(h > 0 && mark <= h)) {
+  if (h != 0 && !(h > 0 && mark <= 2 * h)) {
     return refuse(user,
-        "text-emphasis-style: marks taller than the text's half-leading where it has some (they may stand in the previous "
-        "line's half-leading too; layout-inline grows the line)",
+        "text-emphasis-style: marks taller than twice the text's half-leading where it has some (CSS Ruby 1, 3.6 adds "
+        "leading for the rest without naming the side; layout-inline adds it on the marks' side)",
         "1b", error);
   }
   return GLAY_OK;
@@ -1663,27 +1661,8 @@ void glay__inline_edge_sides(const GLAY_InlineEnv * env, const GLAY_Box * box, b
   *end = *end && (clone || !(parts & GLAY_PART_NEXT));
 }
 
-bool glay__inline_edges_symmetric(const GLAY_InlineEnv * env, const GLAY_Box * box) {
-  const GMARK_CSS_Computed_Style * s = (const GMARK_CSS_Computed_Style *)glay_box_style(box);
-  GMARK_CSS_Flow flow = gmark_css_computed_flow(s);
-  GLAY_Unit one = glay_unit_from_px_int(1 << 20, NULL);
-  bool clamped = false, start = false, end = false;
-  glay__inline_edge_sides(env, box, &start, &end);
-  if (start != end) {
-    return false;
-  }
-  for (int i = 0; i < 2; i++) {
-    GLAY_Unit basis = i ? one : glay_unit_zero();
-    GLAY_Edges pad, bor;
-    GLAY_Margin ms, me, bs, be;
-    if (glay__read_padding_border(env->flow, s, &flow, basis, &pad, &bor, &clamped, NULL) != GLAY_OK ||
-        glay__read_margins(env->flow, s, &flow, basis, &ms, &me, &bs, &be, &clamped, NULL) != GLAY_OK ||
-        glay_unit_cmp(pad.inline_start, pad.inline_end) || glay_unit_cmp(bor.inline_start, bor.inline_end) ||
-        glay_unit_cmp(ms.value, me.value)) {
-      return false;
-    }
-  }
-  return true;
+bool glay__inline_cloned(const GLAY_InlineEnv * env, const GLAY_Box * box) {
+  return cloned(env, (const GMARK_CSS_Computed_Style *)glay_box_style(box));
 }
 
 bool glay__inline_collapsible(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, const char * text, size_t length) {
@@ -2457,17 +2436,20 @@ static GLAY_Result ruby_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan
       env->a->free_fn(env->a->ctx, text);
       text = NULL;
     }
-    /* CSS Ruby 1, 3.6: the annotations take room past the ruby container's line-height only as far as three lines of
-       such ruby would overlap: R - 2h on a side, where R is that side's annotations and h the container's
-       half-leading. layout-inline grows the line by what reaches past its own room there, R - h (as for emphasis
-       marks, emphasis_check()); the two agree where R <= h and where h = 0. */
-    for (int s = 0; s < 2; s++) {
-      if (worst[s] > 0 && h != 0 && !(h > 0 && worst[s] <= h + 1e-9)) {
-        *v = refused("ruby annotations taller than the ruby container's half-leading where it has some (they may stand in the "
-                     "neighboring line's half-leading too; layout-inline grows the line)",
-            "1b");
-        return GLAY_OK;
-      }
+    /* CSS Ruby 1, 3.6: leading is added only where the ruby container's line-height is less than the distance from
+       the far side of its annotations over the base to the far side of those under it, "such that if a block
+       consisted of three lines each containing ruby identical to this, none of the ruby containers would overlap":
+       while the annotations, both sides together, are no taller than twice its half-leading h, the line does not
+       grow, and they stand in the neighboring lines' half-leading, as layout-inline lays them. Past that, and under a
+       line-height below the content area, the specification says how much leading is added and not on which side;
+       layout-inline adds it on the annotations' side. Where there is no half-leading (h = 0) the line grows by the
+       annotations on their side, as it does in both. */
+    if ((worst[0] > 0 || worst[1] > 0) && h != 0 && !(h > 0 && worst[0] + worst[1] <= 2 * h + 1e-9)) {
+      *v = refused("ruby annotations taller, both sides together, than twice the ruby container's half-leading where it has "
+                   "some (CSS Ruby 1, 3.6 adds leading for the rest without naming the side; layout-inline adds it on the "
+                   "annotations' side)",
+          "1b");
+      return GLAY_OK;
     }
   }
   /* CSS Ruby 1, 3.5: the ruby container and its internal boxes are isolates, their segments, bases and annotations
@@ -2506,7 +2488,11 @@ typedef struct Elem {
   /* The spans its start and end edges are on (edge_spans()): its first and last, but for a forced line break at either
      end of its content; SIZE_MAX where that edge is not drawn (refused, context.c). */
   size_t edge_first, edge_last;
-  bool object;        /* empty, or holding only forced line breaks: its first span is an object as long as its edges */
+  /* An object as long as its edges stands for it in the text: holding only forced line breaks, its first span; or empty
+     and set aside by the line height quirk (no box of layout-inline's would take no part in its line's height). */
+  bool object;
+  bool empty;         /* empty and one of layout-inline's boxes, with no span: it stands at byte `at` of the text */
+  size_t at;
   bool tail;          /* a pseudo-element's inline box: its text follows its children (its ::marker) */
   bool cloned;        /* box-decoration-break: clone */
   bool start_on, end_on; /* its start and end edges are drawn (not the inner side of a split under slice) */
@@ -2518,6 +2504,7 @@ typedef struct Elem {
   double size;
   double line_height; /* used, px */
   size_t rf, rl;      /* on the line being made: its logically first and last runs, SIZE_MAX none */
+  bool on_line;       /* on the line being made: it, or a box in it, has a piece there (GLAYINLINE_Line::boxes) */
   bool initial;       /* a ::first-letter with `initial-letter`: its text is laid out on its own (Letter) */
   bool stretch;       /* `inline-sizing: stretch`: its margin box fills its line box in the block axis */
   double mbs, mbe;    /* with `stretch`, its block-start and block-end margins, px */
@@ -2576,6 +2563,8 @@ typedef struct Build {
   const GLAY_Box * root_box;      /* the block container */
   RubyAnn * ruby;                 /* the ruby annotations, in the order their rubies are met */
   size_t ruby_count, ruby_cap;
+  size_t * tree_elem;             /* each of layout-inline's inline boxes' Elem (boxes_make()); NULL none */
+  size_t tree_count;
 } Build;
 
 /* `p` grown to hold `need` items of `size` (doubling), or `p` unchanged with `*r` set when it cannot be. */
@@ -2680,10 +2669,14 @@ static GLAY_Result enter(Build * b, const GLAY_Box * box, size_t parent, GLAY_Er
   e->start_on = e->cloned || !(parts & GLAY_PART_PREV);
   e->end_on = e->cloned || !(parts & GLAY_PART_NEXT);
   /* An inline box's inline-axis margins, border and padding take room on its line (CSS 2 §10.3.1: an `auto` margin is
-     0); percentages are of the containing block's inline size, the block container's content box. */
-  if ((r = glay__read_padding_border(env->flow, s, b->flow, b->content_inline, &pad, &bor, b->clamped, error)) != GLAY_OK ||
-      (r = glay__read_margins(env->flow, s, b->flow, b->content_inline, &ms, &me, &bs, &be, b->clamped, error)) != GLAY_OK) {
-    return r;
+     0); percentages are of the containing block's inline size, the block container's content box. Its start and end
+     are its own direction's (CSS 2 §8.6), which its writing mode, the block container's, does not change. */
+  {
+    GMARK_CSS_Flow own = gmark_css_computed_flow(s);
+    if ((r = glay__read_padding_border(env->flow, s, &own, b->content_inline, &pad, &bor, b->clamped, error)) != GLAY_OK ||
+        (r = glay__read_margins(env->flow, s, &own, b->content_inline, &ms, &me, &bs, &be, b->clamped, error)) != GLAY_OK) {
+      return r;
+    }
   }
   e->ms = glay_unit_to_px(ms.value);
   e->me = glay_unit_to_px(me.value);
@@ -2780,6 +2773,8 @@ static void edge_spans(Build * b, size_t i) {
   }
 }
 
+static bool in_tree(const GLAY_InlineEnv * env, const Elem * e);
+
 static GLAY_Result leave(Build * b, size_t i, GLAY_Error * error) {
   Elem * e = &b->elems[i];
   if (e->initial) {
@@ -2807,10 +2802,19 @@ static GLAY_Result leave(Build * b, size_t i, GLAY_Error * error) {
     }
     e = &b->elems[i];
   }
+  if (b->count == e->first && in_tree(b->env, e)) {
+    /* Empty: one of layout-inline's boxes with no text, which keeps its place in the text, its edges taking room there
+       and its strut counting on that line (CSS 2 §10.8: an empty inline box still has its margins, borders, padding
+       and line height). */
+    b->elems[i].empty = true;
+    b->elems[i].at = b->length;
+    b->elems[i].edge_first = b->elems[i].edge_last = b->elems[i].first;
+    return GLAY_OK;
+  }
   if (b->count == e->first) {
-    /* Empty: an object as long as its edges, which takes no part in line breaking (it goes where the text around it
-       would break), so the box is on the line its place in the text is (CSS 2 §10.8: an empty inline box still has
-       its margins, borders, padding and line height). */
+    /* Empty and set aside by the line height calculation quirk: an object of no extent, which takes no part in line
+       breaking (it goes where the text around it would break), so the box is on the line its place in the text is
+       (paragraph_make()). */
     GLAY_Result r = add_span(b, "\xEF\xBF\xBC", 3, e->style, i, error);
     if (r != GLAY_OK) {
       return r;
@@ -3172,17 +3176,6 @@ static GLAY_Result to_glay(GLAYINLINE_Result r, const GLAYINLINE_Error * e, GLAY
   return fail(error, g, e->message ? e->message : "layout-inline failed", "layout-inline");
 }
 
-static bool even(const GLAYINLINE_LineRun * r) {
-  return (r->level & 1) == 0;
-}
-
-/* Whether run `r`'s logical start is at its smaller physical coordinate along the line (its left, or its top): a
-   left-to-right run, but in sideways-lr, whose lines read upward, a right-to-left one. layout-inline keeps `pos` and
-   `edge_before` at the smaller coordinate in every mode. */
-static bool forward(const GMARK_CSS_Flow * flow, const GLAYINLINE_LineRun * r) {
-  return even(r) != (flow->writing_mode == GMARK_CSS_WRITING_MODE_SIDEWAYS_LR);
-}
-
 /* A line box's block size: its height in a row, its width in a column. */
 static double line_thickness(const GMARK_CSS_Flow * flow, const GLAYINLINE_Line * l) {
   return vertical_flow(flow) ? l->box.width : l->box.height;
@@ -3209,96 +3202,6 @@ typedef struct LineView {
   double scale;      /* the line's text-fit factor: 1, or the scale its text was laid again at */
 } LineView;
 
-/* Whether `r` is the logically first run of its span on the line, and the span begins on it. */
-static bool holds_first(const LineView * v, const GLAYINLINE_LineRun * r) {
-  const SpanInfo * s = &v->info[r->span];
-  if (s->start < v->line->start) {
-    return false;
-  }
-  for (size_t k = 0; k < v->line->run_count; k++) {
-    const GLAYINLINE_LineRun * o = &v->line->runs[k];
-    if (o->span == r->span && o->start < r->start) {
-      return false;
-    }
-  }
-  return true;
-}
-
-/* Whether `r` is the logically last run of its span on the line that does not hang, and the span ends on it. */
-static bool holds_last(const LineView * v, const GLAYINLINE_LineRun * r) {
-  const SpanInfo * s = &v->info[r->span];
-  if (s->end > v->line->end || r->hanging) {
-    return false;
-  }
-  for (size_t k = 0; k < v->line->run_count; k++) {
-    const GLAYINLINE_LineRun * o = &v->line->runs[k];
-    if (o->span == r->span && !o->hanging && o->start > r->start) {
-      return false;
-    }
-  }
-  return true;
-}
-
-static bool line_first(const LineView * v, const GLAYINLINE_LineRun * r) {
-  for (size_t k = 0; k < v->line->run_count; k++) {
-    if (v->line->runs[k].start < r->start) {
-      return false;
-    }
-  }
-  return true;
-}
-
-static bool line_last(const LineView * v, const GLAYINLINE_LineRun * r) {
-  if (r->hanging) {
-    return false;
-  }
-  for (size_t k = 0; k < v->line->run_count; k++) {
-    if (!v->line->runs[k].hanging && v->line->runs[k].start > r->start) {
-      return false;
-    }
-  }
-  return true;
-}
-
-/* Whether inline box `x` draws its start edge (its margin, border and padding) at run `r`: where its content begins,
-   and, cloned, at the start of every line it continues on (layout-inline's edge_start, clone_edge_start and
-   carry_edge_start). */
-static bool draws_start(const Elem * x, size_t i, bool hf, bool lf) {
-  if (x->object || !x->start_on) {
-    return false;
-  }
-  if (x->first == i) {
-    return x->edge_first == i && (hf || (lf && x->cloned));
-  }
-  return x->cloned && lf && x->first < i && i <= x->last;
-}
-
-/* The end side (edge_spans()): its end edge at its edge_last span, and, cloned, at the end of every line before. */
-static bool draws_end(const Elem * x, size_t i, bool hl, bool ll) {
-  size_t end = x->edge_last != SIZE_MAX ? x->edge_last : x->last;
-  if (x->object || !x->end_on) {
-    return false;
-  }
-  if (x->edge_last == i) {
-    return hl || (ll && x->cloned);
-  }
-  return x->cloned && ll && x->first <= i && i < end;
-}
-
-/* Whether an edge layout-inline drew, `drawn`, is the one layout composed, `whole`, summed from `terms` boxes' edges.
-   layout-inline holds every length on its paragraph's grid (layout-inline's documentation/design.md §3: a length goes
-   in as n = round-half-away(v * s) and comes out as n / s, a step of glayinline_paragraph_resolution()), and an edge
-   layout gives it is a whole 1/64 px (design.md §12), which is not on that grid in general: 59.796875 px comes back as
-   59.8 at a step of 1/100. Each of the lengths a drawn edge is summed from (a span's edge_start, its carry and clone
-   edges, the edge_after of each unit the run takes) is rounded once, and each holds at least one of the boxes layout
-   counted, so the edge is within half a step a box of layout's sum; past that it is an edge layout did not compose.
-   The few ulps a double sum leaves are allowed besides. */
-static bool near(double whole, double drawn, size_t terms, double resolution) {
-  double d = whole - drawn;
-  double m = (whole < 0 ? -whole : whole) + (drawn < 0 ? -drawn : drawn) + 1;
-  return (d < 0 ? -d : d) <= (double)terms * resolution / 2 + m * 1e-9;
-}
-
 /* Whether a line is phantom (CSS 2 §9.4.2): no text but collapsible white space, no preserved white space, no inline
    box with a nonzero margin, border or padding, no other content. Such a line box is treated as zero height, and as
    not there for margin collapsing. */
@@ -3307,6 +3210,14 @@ static bool phantom(const Build * b, const char * text, const GLAYINLINE_Line * 
   bool spaces_kept = ws == GLAYINLINE_WHITE_SPACE_COLLAPSE_PRESERVE || ws == GLAYINLINE_WHITE_SPACE_COLLAPSE_BREAK_SPACES ||
       ws == GLAYINLINE_WHITE_SPACE_COLLAPSE_PRESERVE_SPACES;
   bool breaks_kept = spaces_kept || ws == GLAYINLINE_WHITE_SPACE_COLLAPSE_PRESERVE_BREAKS;
+  for (size_t k = 0; k < l->box_count; k++) {
+    /* An empty box with edges has no run: its piece has them. */
+    const GLAYINLINE_BoxPiece * pc = &l->boxes[k];
+    const Elem * e = pc->box < b->tree_count ? &b->elems[b->tree_elem[pc->box]] : NULL;
+    if (e && ((pc->start_edge && (e->ms != 0 || e->bps != 0)) || (pc->end_edge && (e->me != 0 || e->bpe != 0)))) {
+      return false;
+    }
+  }
   for (size_t k = 0; k < l->run_count; k++) {
     const GLAYINLINE_LineRun * r = &l->runs[k];
     const SpanInfo * s = &b->info[r->span];
@@ -3403,85 +3314,46 @@ static double run_advance(const LineView * v, const GLAYINLINE_LineRun * r) {
   return r->advance;
 }
 
-/* The fragments of inline box `e` on line `v` (its runs rf and rl found), added to `line_builder`. */
+/* Whether inline box `e`'s inline-start side is at the far end of the line (right in a row, bottom in a column): its own
+   direction names the side (CSS 2 §8.6), as layout-inline places its edges (GLAYINLINE_InlineBox::direction). */
+static bool box_far_start(const Elem * e) {
+  GMARK_CSS_Flow f = gmark_css_computed_flow(e->style);
+  return far_start(&f);
+}
+
+/* Whether Elem `x` is `top` or inside it. */
+static bool elem_within(const Build * b, size_t x, size_t top) {
+  for (; x != SIZE_MAX; x = b->elems[x].parent) {
+    if (x == top) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/* A stretch of a box along a line. */
+typedef struct Reach {
+  double lo, hi;
+} Reach;
+
+/* The fragments of inline box `e` on line `v` (its runs rf and rl found, or its pieces on the line), added to
+   `line_builder`. */
 static GLAY_Result box_on_line(Build * b, size_t ei, const LineView * v, double content_px, GLAY_FragmentBuilder * line_builder,
     GLAY_Error * error) {
   const Elem * e = &b->elems[ei];
   const GLAYINLINE_Line * l = v->line;
-  const GLAYINLINE_LineRun * rf = &l->runs[e->rf];
-  const GLAYINLINE_LineRun * rl = &l->runs[e->rl];
   const GMARK_CSS_Flow * flow = b->flow;
-  bool vert = vertical_flow(flow);
-  double start_x = 0, end_x = 0, left = 0, right = 0, y, top, bottom;
+  bool vert = vertical_flow(flow), high = box_far_start(e);
+  double left = 0, right = 0, y, top, bottom;
   /* The block positions below are layout-inline's (y, in a row) or from the line's block-start edge (in a column). */
   double origin = vert ? 0 : l->box.y;
-  GLAY_Result r;
+  GLAY_Result r = GLAY_OK;
   if (e->object) {
-    left = rf->pos + (e->start_on ? e->ms : 0);
-    right = rf->pos + rf->advance - (e->end_on ? e->me : 0);
-    if (!forward(flow, rf)) {
-      left = rf->pos + (e->end_on ? e->me : 0);
-      right = rf->pos + rf->advance - (e->start_on ? e->ms : 0);
-    }
-  }
-  else {
-    /* The start side, at its first run: the outer edge of the run's room, less the start edges of the boxes it is in
-       that are drawn there, less its own margin when its start edge is drawn there. */
-    double trim = 0, whole = 0;
-    size_t terms = 0;
-    bool hf = holds_first(v, rf), lf = line_first(v, rf);
-    for (size_t x = b->info[rf->span].owner; x != SIZE_MAX; x = b->elems[x].parent) {
-      const Elem * xe = &b->elems[x];
-      if (draws_start(xe, rf->span, hf, lf)) {
-        double part = xe->ms + xe->bps;
-        size_t up = ei;
-        whole += part;
-        terms++;
-        while (up != SIZE_MAX && up != x) {
-          up = b->elems[up].parent;
-        }
-        if (x == ei) {
-          trim += xe->ms;
-        }
-        else if (up == x) {
-          trim += part; /* a box e is in: outside e */
-        }
-      }
-    }
-    if (!near(whole, forward(flow, rf) ? rf->edge_before : rf->edge_after, terms, v->resolution)) {
-      return fail(error, GLAY_ERR_INTERNAL, "layout-inline drew an inline box's start edge where layout did not compose it",
-          "layout-inline");
-    }
-    start_x = forward(flow, rf) ? rf->pos - rf->edge_before + trim : rf->pos + run_advance(v, rf) + rf->edge_after - trim;
-    trim = 0;
-    whole = 0;
-    terms = 0;
-    {
-      bool hl = holds_last(v, rl), ll = line_last(v, rl);
-      for (size_t x = b->info[rl->span].owner; x != SIZE_MAX; x = b->elems[x].parent) {
-        const Elem * xe = &b->elems[x];
-        if (draws_end(xe, rl->span, hl, ll)) {
-          double part = xe->me + xe->bpe;
-          size_t up = ei;
-          whole += part;
-          terms++;
-          while (up != SIZE_MAX && up != x) {
-            up = b->elems[up].parent;
-          }
-          if (x == ei) {
-            trim += xe->me;
-          }
-          else if (up == x) {
-            trim += part;
-          }
-        }
-      }
-      if (!near(whole, forward(flow, rl) ? rl->edge_after : rl->edge_before, terms, v->resolution)) {
-        return fail(error, GLAY_ERR_INTERNAL, "layout-inline drew an inline box's end edge where layout did not compose it",
-            "layout-inline");
-      }
-    }
-    end_x = forward(flow, rl) ? rl->pos + run_advance(v, rl) + rl->edge_after - trim : rl->pos - rl->edge_before + trim;
+    /* Its object is as long as its edges: its start margin on the side its direction names. */
+    const GLAYINLINE_LineRun * rf = &l->runs[e->rf];
+    double ms = e->start_on ? e->ms : 0, me = e->end_on ? e->me : 0;
+    left = rf->pos + (high ? me : ms);
+    right = rf->pos + rf->advance - (high ? ms : me);
   }
   if (right < left) {
     right = left;
@@ -3501,8 +3373,15 @@ static GLAY_Result box_on_line(Build * b, size_t ei, const LineView * v, double 
   }
   else {
     y = tree_baseline(b, ei, v);
-  }
-  if (!vert) {
+    if (e->empty) {
+      /* No text of its own to find it from: layout-inline's baseline for the box. */
+      for (size_t k = 0; k < l->box_count; k++) {
+        if (l->boxes[k].box + 1 == e->tree) {
+          y = l->boxes[k].baseline;
+          break;
+        }
+      }
+    }
     top = y - e->font->ascent * e->size * v->scale - e->block_before;
     bottom = y + e->font->descent * e->size * v->scale + e->block_after;
   }
@@ -3526,46 +3405,93 @@ static GLAY_Result box_on_line(Build * b, size_t ei, const LineView * v, double 
   if (e->object) {
     return box_fragment(b, e, left, right, top, bottom, origin, content_px, line_builder, error);
   }
-  /* Its fragments (CSS 2 §9.10 and §8.6, CSS Writing Modes 4, 2.4): its runs in visual order, each stretch of them that
-     no other content lies between one fragment, as bidi reordering can split a box's content apart on a line. Its
-     edges are where layout-inline drew them, at its logically first and last runs (start_x and end_x); its other runs
-     are their glyphs and the edges of the boxes inside it. A hanging run of it adds nothing (it hangs past the end
-     edge), and neither does a run of other content that takes no room. */
-  {
-    bool open = false;
-    double lo_g = 0, hi_g = 0;
-    for (size_t k = 0; k < l->run_count; k++) {
-      const GLAYINLINE_LineRun * run = &l->runs[k];
-      bool mine = false;
-      double lo, hi;
-      for (size_t x = b->info[run->span].owner; x != SIZE_MAX && !mine; x = b->elems[x].parent) {
-        mine = x == ei;
-      }
-      if (!mine || (run->hanging && k != e->rf && k != e->rl)) {
-        if (open && !mine && (run_advance(v, run) != 0 || run->edge_before != 0 || run->edge_after != 0)) {
-          if ((r = box_fragment(b, e, lo_g, hi_g, top, bottom, origin, content_px, line_builder, error)) != GLAY_OK) {
-            return r;
-          }
-          open = false;
-        }
+  if (e->tree) {
+    /* One of layout-inline's boxes: a fragment for each piece of it on the line (CSS 2 §9.10 and §8.6, CSS Writing
+       Modes 4, 2.4.5), which runs outside the edges drawn there; its border box is that less the margin of each. */
+    for (size_t k = 0; k < l->box_count && r == GLAY_OK; k++) {
+      const GLAYINLINE_BoxPiece * pc = &l->boxes[k];
+      double lo = pc->pos, hi = pc->pos + pc->size;
+      if (pc->box + 1 != e->tree) {
         continue;
       }
-      lo = run->pos - run->edge_before;
-      hi = run->pos + run_advance(v, run) + run->edge_after;
-      if (k == e->rf) {
-        *(forward(flow, run) ? &lo : &hi) = start_x;
+      /* A forced line break's glyph in it takes no room (run_advance()), at the end of the piece it is nearer. */
+      for (size_t j = 0; j < l->run_count; j++) {
+        const GLAYINLINE_LineRun * run = &l->runs[j];
+        double cut = run->advance - run_advance(v, run);
+        if (cut == 0 || !elem_within(b, b->info[run->span].owner, ei) || run->pos < lo || run->pos + run->advance > hi) {
+          continue;
+        }
+        if (run->pos - lo > hi - (run->pos + run->advance)) {
+          hi -= cut;
+        }
+        else {
+          lo += cut;
+        }
       }
-      if (k == e->rl) {
-        *(forward(flow, run) ? &hi : &lo) = end_x;
+      if (pc->start_edge) {
+        *(high ? &hi : &lo) += high ? -e->ms : e->ms;
+      }
+      if (pc->end_edge) {
+        *(high ? &lo : &hi) += high ? e->me : -e->me;
       }
       if (hi < lo) {
         hi = lo;
       }
-      lo_g = open && lo_g < lo ? lo_g : lo;
-      hi_g = open && hi_g > hi ? hi_g : hi;
-      open = true;
+      r = box_fragment(b, e, lo, hi, top, bottom, origin, content_px, line_builder, error);
     }
-    return open ? box_fragment(b, e, lo_g, hi_g, top, bottom, origin, content_px, line_builder, error) : GLAY_OK;
+    return r;
+  }
+  /* Set aside by the line height quirk, with no edges of its own: its runs (a hanging one only where it is the first or
+     last), and the pieces of the boxes of layout-inline's inside it, edges and all; each stretch of them that nothing
+     else lies between one fragment, as bidi reordering can split a box's content apart on a line. */
+  {
+    Reach * reach = NULL;
+    size_t n = 0, cap = l->run_count + l->box_count;
+    if (!cap) {
+      return GLAY_OK;
+    }
+    if (!(reach = (Reach *)b->a->calloc_fn(b->a->ctx, cap, sizeof *reach))) {
+      return fail(error, GLAY_ERR_OOM, "Out of memory placing an inline box", NULL);
+    }
+    for (size_t k = 0; k < l->run_count; k++) {
+      const GLAYINLINE_LineRun * run = &l->runs[k];
+      if (!elem_within(b, b->info[run->span].owner, ei) || (run->hanging && k != e->rf && k != e->rl)) {
+        continue;
+      }
+      reach[n].lo = run->pos;
+      reach[n].hi = run->pos + run_advance(v, run);
+      n++;
+    }
+    for (size_t k = 0; k < l->box_count; k++) {
+      const GLAYINLINE_BoxPiece * pc = &l->boxes[k];
+      if (pc->box < b->tree_count && elem_within(b, b->tree_elem[pc->box], ei)) {
+        reach[n].lo = pc->pos;
+        reach[n].hi = pc->pos + pc->size;
+        n++;
+      }
+    }
+    /* In order along the line, joined where they meet. */
+    for (size_t i = 1; i < n; i++) {
+      Reach x = reach[i];
+      size_t j = i;
+      while (j > 0 && reach[j - 1].lo > x.lo) {
+        reach[j] = reach[j - 1];
+        j--;
+      }
+      reach[j] = x;
+    }
+    for (size_t i = 0; i < n && r == GLAY_OK;) {
+      double lo = reach[i].lo, hi = reach[i].hi;
+      size_t j = i + 1;
+      while (j < n && reach[j].lo <= hi + v->resolution / 2) {
+        hi = reach[j].hi > hi ? reach[j].hi : hi;
+        j++;
+      }
+      r = box_fragment(b, e, lo, hi < lo ? lo : hi, top, bottom, origin, content_px, line_builder, error);
+      i = j;
+    }
+    b->a->free_fn(b->a->ctx, reach);
+    return r;
   }
 }
 
@@ -4478,6 +4404,9 @@ static GLAY_Result ruby_make(Para * p, bool * clamped, GLAY_Error * error) {
 /* Whether element `e` is one of layout-inline's inline boxes: every inline box but a ::first-letter with `initial-letter`
    (laid out on its own), and under the line height quirks not one with no inline-axis margin, border or padding that is not shifted,
    which contributes to a line only through its own text, as its parent does. */
+/* Whether inline box `e` is one of layout-inline's boxes (GLAYINLINE_InlineBox): all but an initial letter, which is
+   laid out on its own, and a box the line height calculation quirk sets aside, unless it is shifted (its shift is
+   carried by what is in it). */
 static bool in_tree(const GLAY_InlineEnv * env, const Elem * e) {
   return !e->initial && (!env->line_quirks || !quirk_spared(env, e->style) || shifted(&e->shift));
 }
@@ -4496,7 +4425,8 @@ static GLAY_Result boxes_make(Para * p, bool * clamped, GLAY_Error * error) {
   if (!n) {
     return GLAY_OK;
   }
-  if (!(h->boxes = (GLAYINLINE_InlineBox *)b->a->calloc_fn(b->a->ctx, n, sizeof *h->boxes))) {
+  if (!(h->boxes = (GLAYINLINE_InlineBox *)b->a->calloc_fn(b->a->ctx, n, sizeof *h->boxes)) ||
+      !(b->tree_elem = (size_t *)b->a->calloc_fn(b->a->ctx, n, sizeof *b->tree_elem))) {
     return fail(error, GLAY_ERR_OOM, "Out of memory building a paragraph's inline boxes", NULL);
   }
   for (size_t i = 0; i < b->ecount; i++) {
@@ -4511,8 +4441,13 @@ static GLAY_Result boxes_make(Para * p, bool * clamped, GLAY_Error * error) {
       up = b->elems[up].parent;
     }
     x->parent = up == SIZE_MAX ? 0 : b->elems[up].tree;
-    x->start = b->info[e->first].start;
-    x->end = b->info[e->last].end;
+    x->start = e->empty ? e->at : b->info[e->first].start;
+    x->end = e->empty ? e->at : b->info[e->last].end;
+    {
+      /* Its own direction names the sides its edges are on (CSS 2 §8.6). */
+      GMARK_CSS_Flow f = gmark_css_computed_flow(e->style);
+      x->direction = gmark_css_flow_used_direction(&f) == GMARK_CSS_DIRECTION_RTL ? GFNT_BIDI_RTL : GFNT_BIDI_LTR;
+    }
     if ((r = text_style(env, e->style, &x->style, clamped, error)) != GLAY_OK ||
         (r = text_props(env, e->style, glay__inline_lang(env, e->box), &x->style, &h->store, error)) != GLAY_OK) {
       return r;
@@ -4525,8 +4460,10 @@ static GLAY_Result boxes_make(Para * p, bool * clamped, GLAY_Error * error) {
       x->edge_end = e->end_on && e->edge_last != SIZE_MAX ? e->me + e->bpe : 0;
       x->clone = e->cloned;
     }
+    b->tree_elem[h->box_count] = i;
     e->tree = ++h->box_count;
   }
+  b->tree_count = h->box_count;
   return GLAY_OK;
 }
 
@@ -4849,6 +4786,7 @@ static void paragraph_free(const GLAY_Allocator * a, Para * p) {
   a->free_fn(a->ctx, p->b.text);
   a->free_fn(a->ctx, p->b.info);
   a->free_fn(a->ctx, p->b.elems);
+  a->free_fn(a->ctx, p->b.tree_elem);
   for (size_t i = 0; i < p->b.ruby_count; i++) {
     a->free_fn(a->ctx, p->b.ruby[i].text);
   }
@@ -5151,7 +5089,8 @@ static GLAY_Result letter_on_line(Build * b, const GLAYINLINE_Line * l, const GL
     double first_top, GLAY_FragmentBuilder * line_builder, GLAY_Error * error) {
   const Letter * L = &b->letter;
   const Elem * e = &b->elems[L->elem];
-  double left = run->pos + (b->flow->direction == GMARK_CSS_DIRECTION_RTL ? e->me : e->ms);
+  /* Its start margin on the side its own direction names (CSS 2 §8.6), as it was read (enter()). */
+  double left = run->pos + (box_far_start(e) ? e->me : e->ms);
   double width = e->bps + L->text_width + e->bpe;
   double top = first_top + L->baseline - L->ascent - e->block_before;
   double height = e->block_before + L->ascent + L->descent + e->block_after;
@@ -5275,13 +5214,22 @@ static GLAY_Result emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_Unit c
         }
       }
     }
+    /* And the boxes with a piece on it, and those they are in: an empty box has no run. */
+    for (size_t k = 0; k < l->box_count; k++) {
+      size_t x = l->boxes[k].box < p->b.tree_count ? p->b.tree_elem[l->boxes[k].box] : SIZE_MAX;
+      for (; x != SIZE_MAX && !p->b.elems[x].on_line; x = p->b.elems[x].parent) {
+        p->b.elems[x].on_line = true;
+      }
+    }
     for (size_t x = 0; x < p->b.ecount && r == GLAY_OK; x++) {
-      if (p->b.elems[x].rf != SIZE_MAX && !p->b.elems[x].initial) {
+      const Elem * e = &p->b.elems[x];
+      if ((e->rf != SIZE_MAX || (e->on_line && !e->object)) && !e->initial) {
         r = box_on_line(&p->b, x, &v, width, lb, error);
       }
     }
     for (size_t x = 0; x < p->b.ecount; x++) {
       p->b.elems[x].rf = p->b.elems[x].rl = SIZE_MAX;
+      p->b.elems[x].on_line = false;
     }
     /* The atomic inlines on it, and the initial letter. */
     for (size_t k = 0; k < l->run_count && r == GLAY_OK; k++) {

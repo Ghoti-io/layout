@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ruby-twice-half-leading</title>
+<meta name="spec" content="css-ruby-1 3.6">
+<meta name="assert" content="Ruby annotations taller than the ruby container's half-leading but no taller than twice it stand in that half-leading and the previous line's: the line does not grow.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+rt { font-size: 15px; line-height: 1; } #a { line-height: 40px; }
+</style>
+<div id="x">X</div><div id="a">Y<ruby id="r">XX<rt id="t">pp</rt></ruby>Y</div><div id="z">X</div>

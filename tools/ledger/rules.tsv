@@ -221,7 +221,7 @@ property	text-box-edge	inline	3	-	the edges of a block container's first and las
 property	hanging-punctuation	inline	3	-	layout-inline hangs it (1b, built); layout passes its block container's value (3)
 property	text-fit	inline	3	-	layout-inline measures each line's factor (1b, built); layout lays each scaled line again as a line of its own (3), off beside an initial letter; a block with a ::first-line is refused (3.9)
 property	text-decoration-line	layout	3	5	propagation to descendants' inline boxes (3), recorded per text fragment; drawing is layout-paint's (5)
-property	text-emphasis-style	inline	1b	5	emphasis marks can increase the line's height; layout passes the marks (3, built) and refuses one taller than a nonzero half-leading until layout-inline lets it stand in the previous line's half-leading (1b)
+property	text-emphasis-style	inline	1b	5	emphasis marks can increase the line's height; layout passes the marks (3, built), which stand in their text's half-leading and the previous line's, and refuses one taller than twice a nonzero half-leading, where CSS Ruby 1 adds leading for the rest without naming the side (1b)
 property	text-emphasis-position	inline	3	5
 property	text-emphasis-skip	inline	3	5
 property	text-emphasis-color	paint	-	5

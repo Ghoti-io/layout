@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>inline-edges-own-direction</title>
+<meta name="spec" content="css2 8.6; css-writing-modes-4 2.4.5.2">
+<meta name="assert" content="An inline box's margin, border and padding at its start and end are on the sides its own direction names, whichever way its text reads and whatever its paragraph's direction: on one line its start edge is on the side its direction names, its content after it; broken over two lines, a right-to-left box's start edge ends its first line and its end edge begins its last; a box of only a br in a right-to-left paragraph has its start margin at its right.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: CSSFWOrientationTest; src: url(/fonts/CSSFWOrientationTest.otf); }
+html, body { margin: 0; padding: 0; }
+body { font: 25px/45px CSSFWOrientationTest; }
+.e { padding: 0 3px 0 7px; } #c { width: 75px; }
+</style>
+<div id="a">a<span id="s" class="e" dir="rtl"><span id="s1">bc</span></span>d</div><div id="b" dir="rtl">&#x5D0;<span id="t" class="e"><span id="t1">ab</span></span>&#x5D1;</div><div id="c"><span id="u" class="e" dir="rtl"><span id="u1">ab cd</span></span></div><div id="d" dir="rtl" style="text-align: right"><span id="y">Y</span><span id="v" style="margin-left: 6px; margin-right: 10px"><br></span><span id="w">Z</span></div><div id="e">a<span id="x" class="e">&#x5D0;&#x5D1;</span></div><div id="z">X</div>

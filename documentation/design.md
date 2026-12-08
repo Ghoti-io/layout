@@ -882,6 +882,22 @@ which takes in the parent's perspective (CSS Overflow 3, 2.2; CSS Transforms 2,
 120px (Firefox has 110px). The score is 381 of 389 cases determined-correct,
 with none wrong, none undetermined and eight refused.
 
+Styling first lines and ruby from markup's parented styles added five cases: a
+::first-letter inside a span of its own style, a block on a ::first-line's line
+(its line styled as the ::first-line made with it as parent, CSS Pseudo 4, 2.3;
+17 values ruled for Chromium, as Firefox does not apply an ancestor's
+::first-line font there), a span of its own font on a ::first-line, a ruby
+holding a block, and ruby in right-to-left text, which is refused (1b, §12
+"Ruby"). The score was 385 of 394 cases determined-correct, with none wrong,
+none undetermined and nine refused. Placing inline boxes from layout-inline's
+box pieces, by their own direction, added four: edges on boxes whose direction
+is not their block's (17 values ruled for Firefox, whose positions are the
+exact sums of 25px advances where Chromium's are 1/64 px off them), the edges of
+empty inline boxes, and emphasis marks and ruby annotations no taller than
+twice their text's half-leading (8 values ruled for Firefox, CSS Ruby 1,
+#line-height: the line does not grow). The score is 389 of 398 cases
+determined-correct, with none wrong, none undetermined and nine refused.
+
 ## 12. The layout context, block layout and inline layout
 
 **The entry point** is the layout context (`context.h`). It is made over a
@@ -1311,8 +1327,10 @@ declines nothing.
 tree (`GLAYINLINE_InlineBox`): each box names its parent box, the range of the
 paragraph's text it holds, its own text style (font, size, line height,
 `vertical-align` and language), its inline-start margin, border and padding
-(`edge_start`), its inline-end ones (`edge_end`), and whether
-`box-decoration-break: clone` puts both on every line it is on. layout-inline
+(`edge_start`), its inline-end ones (`edge_end`), whether
+`box-decoration-break: clone` puts both on every line it is on, and its used
+`direction`, which names the side each edge is on (CSS 2 §8.6); its margins and
+padding are read against that direction too. layout-inline
 counts each box's strut on every line that holds its content, whether or not
 the box has text of its own there, and takes each box's `vertical-align`
 against its parent box, so shifts nest (CSS 2 §10.8.1, CSS Inline 3 §4); a span
@@ -1321,10 +1339,10 @@ through the length unit, so they are whole 1/64 px. Under the line height
 quirks (below) a box with no inline-axis margin, border or padding is left out
 of the tree unless it is shifted, since it contributes nothing of its own to a
 line; its content belongs to the nearest box that is given. An inline box with
-no content stays an object of its line height and edges, as it was before the
-tree: layout-inline accepts a box over an empty range but gives it no effect
-until its next stage, so what an empty box needs beyond an object is refused
-(1b, the line height quirks below).
+no content is a box over an empty range at its place in the text, which
+layout-inline keeps on the line that place is on, with its strut and its edges.
+One the line height calculation quirk sets aside (below) has no strut, which a
+box in the tree always has, so it stays a zero-size object.
 
 layout-inline does not keep them so. It holds every length on its paragraph's
 own grid (its `documentation/design.md` §3 and
@@ -1333,18 +1351,29 @@ round-half-away(*v* × *s*) and comes out as *n* / *s*, where *s* follows the
 first span's face and size, so the step need not be a power of two. Ahem at 20px
 has a step of 1/100 px: a padding of 5% of 1196px, 59.796875 px as a length,
 comes back on the line as 59.8. That is layout-inline's documented behaviour,
-not a defect. Layout checks that each edge layout-inline drew on a line is the
-sum of the edges of the boxes layout says start or end there, and it compares
-within the grid: each length the drawn edge is summed from (a span's
-`edge_start`, its carry and clone edges, the end edge of each span a run takes)
-is rounded once and holds at least one of the boxes counted, so the two agree
-within half a step a box. Past that the edge is one layout did not compose, an
-internal error. Where a box's edges go on its line follows the bidi level of
-its first and last character in layout-inline, not the box's own `direction`
-(CSS 2 §8.6), so a box whose text may read against its direction is refused
-with an edge at its start or end (1b; a request to layout-inline to place
-edges by the box's direction). The positions that come back, on the grid, are converted once by
-§2's rules, so the geometry is within 1/64 px of the exact lengths
+not a defect. Each line names the pieces of each box on it
+(`GLAYINLINE_Line::boxes`, a `GLAYINLINE_BoxPiece` each): where a piece starts
+and how long it is, both including the edges drawn on it, and whether its start
+and end edges are drawn there. A box's fragment on a line is each piece less
+the margin of each edge drawn on it, on the side the box's direction names.
+layout-inline reports the glyph advance of U+000A in the piece that holds a
+segment break `white-space: pre` keeps, and layout takes it out at the end of
+the piece it is nearer (below, forced line breaks).
+
+A box whose content bidi reordering may split apart on a line (CSS 2 §9.10)
+has pieces that layout-inline joins where nothing lies between them, and draws
+its edges once on the line, at the ends of the box in its direction. CSS
+Writing Modes 4, 2.4.5.1 counts such a box split wherever the reordering could
+split it, even where its parts end up side by side, and CSS Break 3, 5.4 asks
+`box-decoration-break` to apply at each such break: so a box with an edge whose
+content may be split is refused (1b), and one with `box-decoration-break:
+clone` is refused for its own reason (1b; layout-inline repeats the edges on
+each line, not on each piece of one). A box may be split where text that reads
+against the paragraph's direction, or a number in it, meets text that reads
+with it or a neutral one, and a box that sets its own `unicode-bidi`, or that an
+override sets, is not split. The positions that come back, on the grid, are
+converted once by §2's rules, so the geometry is within 1/64 px of the exact
+lengths
 (`Edges.PercentageEdgesAtSeveralWidthsAreLaidOut`, 1% to 20% at six viewport
 widths). The block-axis margins
 of an inline box do nothing (§10.6.1); its block-axis border and padding
@@ -1521,11 +1550,12 @@ faces, which layout-inline lays out as it does ruby. They take room in the line
 as ruby does (CSS Ruby 1, #line-height): a mark of height R over text whose
 half-leading is h fits while R is at most 2h, standing in the previous line's
 half-leading too, and past that the line grows by R - 2h, as Firefox lays it
-out. layout-inline grows a line by what a mark reaches past the line's own room
-on its side, and leaves the neighbor's half-leading to block layout, which
-cannot give it back. The two agree where h is 0 (the line grows by R) and where
-R is at most h (it does not grow); a mark taller than a nonzero half-leading,
-or over text whose line height is below its content area, is refused (1b).
+out. layout-inline does the same, standing the mark in both half-leadings,
+the line's own on the mark's side and the previous line's. Past 2h the
+specification adds the leading without naming the side, and layout-inline adds
+it on the mark's side, so a mark taller than twice a nonzero half-leading, or
+over text whose line height is below its content area, is refused (1b). Where h
+is 0 the line grows by R.
 
 **Ruby** (step 3.3h; CSS Ruby 1). A ruby container is an inline box, and so is
 each internal ruby box. markup's sheet has the HTML Standard's rendering rules:
@@ -1574,8 +1604,10 @@ annotation's text over its column by `ruby-align`. Every base and annotation spa
 an annotation container box holds its annotations' boxes. A base is not broken
 across lines (3.4.2 allows breaking inside a base and does not require it).
 
-Annotations take room in the line as emphasis marks do (above). An annotation
-taller than a nonzero half-leading of its ruby container is refused (1b).
+Annotations take room in the line as emphasis marks do (above): with R the
+height of the annotations over and under together, a ruby container whose
+half-leading h is nonzero is laid out while R is at most 2h, and refused past
+it (1b).
 
 - `ruby-position`: `over`, `under` and `alternate` (the first level over, the
   next under, and so on) are laid out. `inter-character` is `over` in vertical
@@ -2028,17 +2060,17 @@ container whose inline content has a forced line break (each paragraph would
 have its own direction); and `bidi-override` or `isolate-override` on one whose
 text keeps a segment break. A list of the controls each span opens and closes,
 outermost first, or of byte offsets at which a control is inserted for the bidi
-algorithm alone, would carry all of them. layout-inline also puts a span's
-start and end edges where its text begins and ends in reading order, where CSS
-2 §8.6 puts them on the side the box's own direction names, so an inline box
-with a margin, border or padding at its inline start or end is refused where its
-text may read against its direction: where its content is not overridden in its
-direction and its embedding is of the other direction, or it holds a character
-of the other direction (for a right-to-left box a European number too, which
-sits at an even level), a bidi control or an inline box of its own
-`unicode-bidi`, or, having no strong character of its direction to settle its
-neutrals, its paragraph holds any of those and its two sides' edges are not the
-same.
+algorithm alone, would carry all of them. layout-inline puts an inline box's
+edges on the sides its direction names (CSS 2 §8.6) and joins the pieces of it
+that nothing lies between, so a box with a margin, border or padding at its
+inline start or end that bidi reordering may split is refused (Inline boxes,
+above, says when it may): as `margin, border or padding on an inline box that
+bidi reordering may split`, and with `box-decoration-break: clone` as
+`box-decoration-break: clone on an inline box with margin, border or padding
+that bidi reordering may split`. Each waits on layout-inline drawing a box's
+edges at each end of each of its pieces on a line, with `clone`, and on a
+paragraph option under which it keeps a box's pieces apart where content
+outside the box could come between them on an infinitely long line.
 
 **Replaced elements** (step 3.4; CSS 2 §10.3.2, §10.3.4, §10.4, §10.6.2,
 §10.7; CSS Images 3 and 4; CSS Sizing 4 §4.4, §5, §7; CSS Generated Content 3

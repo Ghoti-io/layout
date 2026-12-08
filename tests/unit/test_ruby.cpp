@@ -274,7 +274,8 @@ TEST(Ruby, RefusalsNameTheirStep) {
       {"<ruby>X<span style='padding:0 2px'>X</span><rt>p</rt></ruby>", "", "an inline box with margin, border or padding in a ruby",
           "1b"},
       {"<ruby>XX<rt style='font-size:30px'>pp</rt></ruby>", "div{line-height:40px}",
-          "ruby annotations taller than the ruby container's half-leading where it has some", "1b"},
+          "ruby annotations taller, both sides together, than twice the ruby container's half-leading where it has some",
+          "1b"},
       {"<ruby>XX<rt><span>pp</span></rt></ruby>", "", "an inline box or atomic inline in a ruby annotation", "1b"},
       {"<ruby>XX<rt></rt></ruby>", "", "an empty ruby annotation", "1b"},
       {"<ruby><ruby>X<rt>p</rt></ruby><rt>pp</rt></ruby>", "", "ruby inside a ruby base", "1b"},
@@ -359,6 +360,8 @@ TEST(Ruby, BuiltValuesAreNotRefused) {
       "ruby{ruby-align:center} rt{text-justify:inter-character}",
       // A ruby box's own isolate in a paragraph that reorders nothing.
       "ruby, rt{unicode-bidi:isolate}",
+      // Annotations past the 10px half-leading but within twice it (CSS Ruby 1, 3.6: the line does not grow).
+      "div{line-height:40px} rt{font-size:15px}",
   };
   for (const char * s : styles) {
     Page p("<div>Y<ruby>XX<rt>pppppp</rt></ruby>Y</div>", std::string(kBase) + s, false, true);
