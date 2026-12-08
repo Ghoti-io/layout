@@ -837,12 +837,21 @@ would around text. Every inline property is passed through as computed:
 `font-family`, `font-weight`, `font-width` and `font-style` become the query the
 caller's font table answers (a generic family by its keyword), `font-size`,
 `line-height` (`normal`, a number or a length), `letter-spacing` and
-`word-spacing` (lengths), `white-space-collapse` and `text-wrap-mode` (the
+`word-spacing` (lengths; a percentage, alone or in a calculation, is of the
+box's used font size, CSS Text 4, resolved by layout, so an inherited one is
+of each box's own size), `white-space-collapse` and `text-wrap-mode` (the
 paragraph's white space), and, on the container, `text-align`,
 `text-align-last` (with `justify`), `text-indent` (with `hanging` and
-`each-line`, a percentage of the content box) and `direction`. The content
-box's inline size is the line width; layout breaks no line and measures no
-advance itself.
+`each-line`, a percentage of the content box) and `direction`. markup
+computes `match-parent` (to the parent's value, `start` and `end` made `left`
+and `right` by the parent's direction) and `justify-all` (`justify` on both
+longhands), so layout reads keywords. A computed value markup's grammar and
+computation cannot hold (a `line-height` that is not `normal`, a number or a
+length; a `baseline-shift` that is not a keyword or a length-percentage; a
+`text-indent` without a length-percentage; a `text-align-all` or
+`text-align-last` that is not one of its keywords, or a string for the first)
+is `GLAY_ERR_INTERNAL`, not a refusal. The content box's inline size is the
+line width; layout breaks no line and measures no advance itself.
 
 **Inline box edges.** An inline box's inline-start margin, border and padding
 are the `edge_start` of its first span and the inline-end ones the `edge_end`
@@ -903,18 +912,23 @@ lines.
 - `unicode-bidi` other than `normal` on an inline box, and `bidi-override`,
   `isolate-override` and `plaintext` on a block container (3; `embed` and
   `isolate` do nothing on a block container).
-- What layout-inline takes once a paragraph, refused where an inline box
-  differs from its container (`?`, no step owns them yet): white space other
-  than the container's (`white-space: an inline box's other than its block
-  container's`); an inline box inside another inline box with other face
+- A `text-align` string, character alignment in a table column (7).
+- What layout-inline does not yet build, on its own list (1b): what it takes
+  once a paragraph, refused where an inline box differs from its container:
+  white space other than the container's (`white-space: an inline box's
+  other than its block container's`); an inline box inside another inline box with other face
   metrics, size or line height, or shifted (layout-inline has no strut for an
   inline box, so the outer box's own contribution to a line where only the
   inner one has text is not made); an inline box with a nonzero inline-axis
   margin, border or padding whose content begins or ends with text that is all
   collapsible white space (layout-inline gives a span that collapses away no
   edge).
-- A `font-size` of zero, `letter-spacing` and `word-spacing` percentages, and
-  a white-space combination layout-inline has no mode for (`?`).
+- Also layout-inline's to build (1b): a `font-size` of zero; a white-space
+  combination it has no mode for (`white-space-collapse: discard` or
+  `preserve-spaces`, and `preserve-breaks` or `break-spaces` with
+  `text-wrap-mode: nowrap`); and `text-top`, `text-bottom` or `middle`
+  together with a shift (`vertical-align: text-top 5px`), which it takes as one
+  alignment.
 - The inline properties the property ledger refuses, on a style set in an
   inline formatting context (§9).
 - Quirks mode and limited-quirks mode's line height quirks (3.3e): inline

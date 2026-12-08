@@ -514,29 +514,53 @@ static GLAY_Result fonts_for(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Styl
 
 /* ---- the values: one reader each, which the checks and the layout share ---- */
 
-/* A reader's verdict: NULL when layout-inline takes the value, else the feature refused and its step. */
+/* A reader's verdict: all NULL when layout-inline takes the value; else the feature refused and its step; or, for a
+   computed value markup cannot give (its grammar and computation hold no such value), the internal error's message and
+   the property it names. */
 typedef struct Verdict {
   const char * feature;
   const char * step;
+  const char * internal;
+  const char * field;
 } Verdict;
 
 static Verdict ok_verdict(void) {
-  Verdict v = {NULL, NULL};
+  Verdict v = {NULL, NULL, NULL, NULL};
   return v;
 }
 
 static Verdict refused(const char * feature, const char * step) {
-  Verdict v;
-  v.feature = feature;
-  v.step = step;
+  Verdict v = {feature, step, NULL, NULL};
   return v;
 }
 
-/* `font-size`: a length that is more than zero (layout-inline refuses a size of zero). */
+static Verdict impossible(const char * message, const char * field) {
+  Verdict v = {NULL, NULL, message, field};
+  return v;
+}
+
+static bool taken(Verdict v) {
+  return !v.feature && !v.internal;
+}
+
+/* A verdict delivered: ::GLAY_ERR_INTERNAL for an impossible value, else the refusal's answer. */
+static GLAY_Result deliver(Verdict v, GLAY_InlineRefuseFn refuse, void * user, GLAY_Error * error) {
+  if (v.internal) {
+    return fail(error, GLAY_ERR_INTERNAL, v.internal, v.field);
+  }
+  return v.feature ? refuse(user, v.feature, v.step, error) : GLAY_OK;
+}
+
+/* `font-size`: a length that is more than zero (layout-inline refuses a size of zero). Its computed value is an
+   absolute length (CSS Fonts 4, `font-size`), which markup gives in px, and never negative. */
 static Verdict read_size(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, double * out) {
-  if (!px_of(get(s, env->p.font_size), out) || !(*out > 0)) {
+  if (!px_of(get(s, env->p.font_size), out) || *out < 0) {
     *out = 16;
-    return refused("font-size: zero", "?");
+    return impossible("markup gave a font-size that is not a length of zero or more", "font-size");
+  }
+  if (!(*out > 0)) {
+    *out = 16;
+    return refused("font-size: zero", "1b");
   }
   return ok_verdict();
 }
@@ -558,19 +582,34 @@ static Verdict read_line_height(const GLAY_InlineEnv * env, const GMARK_CSS_Comp
     out->value = px;
     return ok_verdict();
   }
-  return refused("line-height: a value layout-inline cannot take", "?");
+  /* CSS Inline 3, `line-height`: the computed value is `normal`, a number or a length, never negative; markup
+     computes a percentage, and a calculation with one, to px. */
+  return impossible("markup gave a line-height that is not normal, a number or a length of zero or more", "line-height");
 }
 
-/* `letter-spacing` and `word-spacing`: `normal` or a length (a percentage of the font size is not taken). */
+/* `letter-spacing` and `word-spacing`: `normal` or a length-percentage. CSS Text 4 computes either to "an absolute
+   length and/or a percentage", the percentage of the used font size: resolved here against `size`, the box's used
+   font size, px (so an inherited percentage is of each box's own size). */
 static Verdict read_spacing(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, GMARK_CSS_Property_Id id,
-    double * out) {
+    double size, double * out) {
   const GMARK_CSS_Value * v = get(s, id);
+  bool letter = id == env->p.letter_spacing;
+  GLAY_Unit basis, u;
+  GLAY_LengthKind kind = GLAY_LENGTH_NOT_LENGTH;
+  bool clamped = false;
   *out = 0;
   if (glay__is_keyword(v, "normal") || px_of(v, out)) {
     return ok_verdict();
   }
   *out = 0;
-  return refused(id == env->p.letter_spacing ? "letter-spacing: a percentage" : "word-spacing: a percentage", "?");
+  if (!v || !glay_unit_from_px(size, &basis, &clamped) ||
+      glay_length_resolve(v, &basis, &u, &kind, &clamped, NULL) != GLAY_OK || kind != GLAY_LENGTH_RESOLVED) {
+    return impossible(letter ? "markup gave a letter-spacing that is not normal or a length-percentage"
+                             : "markup gave a word-spacing that is not normal or a length-percentage",
+        letter ? "letter-spacing" : "word-spacing");
+  }
+  *out = glay_unit_to_px(u);
+  return ok_verdict();
 }
 
 /* `white-space-collapse` with `text-wrap-mode` (the `white-space` shorthand's longhands that layout-inline takes). */
@@ -592,7 +631,7 @@ static Verdict read_white_space(const GLAY_InlineEnv * env, const GMARK_CSS_Comp
     *out = GLAYINLINE_WHITE_SPACE_BREAK_SPACES;
   }
   else {
-    return refused("white-space: a combination layout-inline cannot take", "?");
+    return refused("white-space: a combination layout-inline cannot take", "1b");
   }
   return ok_verdict();
 }
@@ -623,7 +662,7 @@ static Verdict read_shift(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_S
   }
   if (glay__is_keyword(bs, "sub") || glay__is_keyword(bs, "super")) {
     if (align != GLAYINLINE_VERTICAL_ALIGN_BASELINE) {
-      return refused("vertical-align: an alignment baseline with a shift", "?");
+      return refused("vertical-align: an alignment baseline with a shift", "1b");
     }
     out->kind = glay__is_keyword(bs, "sub") ? GLAYINLINE_VERTICAL_ALIGN_SUB : GLAYINLINE_VERTICAL_ALIGN_SUPER;
     return ok_verdict();
@@ -636,14 +675,15 @@ static Verdict read_shift(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_S
     GLAY_LengthKind kind = GLAY_LENGTH_NOT_LENGTH;
     bool clamped = false;
     if (!bs || glay_length_resolve(bs, NULL, &u, &kind, &clamped, NULL) != GLAY_OK || kind == GLAY_LENGTH_NOT_LENGTH) {
-      return refused("baseline-shift: a value layout-inline cannot take", "?");
+      /* CSS Inline 3, 4.2: the computed value is one of its keywords or a computed length-percentage. */
+      return impossible("markup gave a baseline-shift that is not a keyword or a length-percentage", "baseline-shift");
     }
     if (kind == GLAY_LENGTH_RESOLVED && glay_unit_cmp(u, glay_unit_zero()) == 0) {
       out->kind = align;
       return ok_verdict();
     }
     if (align != GLAYINLINE_VERTICAL_ALIGN_BASELINE) {
-      return refused("vertical-align: an alignment baseline with a shift", "?");
+      return refused("vertical-align: an alignment baseline with a shift", "1b");
     }
     out->kind = GLAYINLINE_VERTICAL_ALIGN_LENGTH;
     out->amount = bs;
@@ -681,8 +721,14 @@ static Verdict read_align(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_S
       found = true;
     }
   }
+  /* CSS Text 4, `text-align-all` and `text-align-last`: markup computes `match-parent` to the parent's value, with `start` and `end` made `left`
+     and `right` by the parent's direction, and `justify-all` sets `justify` on both longhands; what is left is the
+     `<string>` of table character alignment. */
+  if (!found && all && all->kind == GMARK_CSS_VAL_STRING) {
+    return refused("text-align: a string (character alignment in a table column)", "7");
+  }
   if (!found) {
-    return refused("text-align: a value layout-inline cannot take", "?");
+    return impossible("markup gave a text-align-all that is not a keyword of it or a string", "text-align-all");
   }
   if (glay__is_keyword(la, "auto")) {
     return ok_verdict();
@@ -693,7 +739,7 @@ static Verdict read_align(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_S
       return ok_verdict();
     }
   }
-  return refused("text-align-last: a value layout-inline cannot take", "?");
+  return impossible("markup gave a text-align-last that is not a keyword of it", "text-align-last");
 }
 
 /* `text-indent`: a length-percentage (against the content box's inline size), `hanging`, `each-line`. */
@@ -705,7 +751,7 @@ static Verdict read_indent(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_
   *hanging = false;
   *each_line = false;
   if (!v) {
-    return refused("text-indent: a value layout-inline cannot take", "?");
+    return impossible("markup gave no text-indent", "text-indent");
   }
   if (v->kind == GMARK_CSS_VAL_LIST && v->separator == GMARK_CSS_SEP_SPACE) {
     for (size_t i = 0; i < v->child_count; i++) {
@@ -734,7 +780,8 @@ static Verdict read_indent(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_
       return ok_verdict();
     }
     if (!length || glay_length_resolve(length, basis, &u, &kind, &clamped, NULL) != GLAY_OK || kind == GLAY_LENGTH_NOT_LENGTH) {
-      return refused("text-indent: a value layout-inline cannot take", "?");
+      /* CSS Text 4, `text-indent`: the computed value is a length-percentage, with any of its keywords. */
+      return impossible("markup gave a text-indent that is not a length-percentage with its keywords", "text-indent");
     }
     if (kind == GLAY_LENGTH_RESOLVED) {
       *out = glay_unit_to_px(u);
@@ -752,7 +799,7 @@ static bool cloned(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * 
 GLAY_Result glay__inline_check_style(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, GLAY_InlineRefuseFn refuse,
     void * user, bool * settable, GLAY_Error * error) {
   Verdict v[5];
-  double d;
+  double size, d;
   GLAYINLINE_LineHeight lh;
   GLAYINLINE_WhiteSpace ws;
   Shift sh;
@@ -768,18 +815,17 @@ GLAY_Result glay__inline_check_style(GLAY_InlineEnv * env, const GMARK_CSS_Compu
   if (!fe) {
     return refuse(user, "font-family: no face matches", "-", error);
   }
-  v[0] = read_size(env, style, &d);
+  v[0] = read_size(env, style, &size);
   v[1] = read_line_height(env, style, &lh);
-  v[2] = read_spacing(env, style, env->p.letter_spacing, &d);
-  v[3] = read_spacing(env, style, env->p.word_spacing, &d);
+  v[2] = read_spacing(env, style, env->p.letter_spacing, size, &d);
+  v[3] = read_spacing(env, style, env->p.word_spacing, size, &d);
   v[4] = read_white_space(env, style, &ws);
   for (size_t i = 0; i < 5; i++) {
-    if (v[i].feature && (r = refuse(user, v[i].feature, v[i].step, error)) != GLAY_OK) {
+    if ((r = deliver(v[i], refuse, user, error)) != GLAY_OK) {
       return r;
     }
   }
-  v[0] = read_shift(env, style, &sh);
-  if (v[0].feature && (r = refuse(user, v[0].feature, v[0].step, error)) != GLAY_OK) {
+  if ((r = deliver(read_shift(env, style, &sh), refuse, user, error)) != GLAY_OK) {
     return r;
   }
   *settable = true;
@@ -793,7 +839,6 @@ GLAY_Result glay__inline_check_container(GLAY_InlineEnv * env, const GMARK_CSS_C
   double indent;
   bool hanging, each;
   GLAY_Unit zero = glay_unit_zero();
-  Verdict v;
   GLAY_Result r;
   *settable = false;
   if (gmark_css_flow_axis(flow, true) != GMARK_CSS_AXIS_HORIZONTAL) {
@@ -812,12 +857,8 @@ GLAY_Result glay__inline_check_container(GLAY_InlineEnv * env, const GMARK_CSS_C
       return r;
     }
   }
-  v = read_align(env, style, &align, &last);
-  if (v.feature && (r = refuse(user, v.feature, v.step, error)) != GLAY_OK) {
-    return r;
-  }
-  v = read_indent(env, style, &zero, &indent, &hanging, &each);
-  if (v.feature && (r = refuse(user, v.feature, v.step, error)) != GLAY_OK) {
+  if ((r = deliver(read_align(env, style, &align, &last), refuse, user, error)) != GLAY_OK ||
+      (r = deliver(read_indent(env, style, &zero, &indent, &hanging, &each), refuse, user, error)) != GLAY_OK) {
     return r;
   }
   return GLAY_OK;
@@ -839,7 +880,7 @@ GLAY_Result glay__inline_check_nested(GLAY_InlineEnv * env, const GMARK_CSS_Comp
   /* The paragraph's white space is its block container's: layout-inline sets one for the whole paragraph. */
   if ((!same(get(container, env->p.white_space_collapse), get(child, env->p.white_space_collapse)) ||
           !same(get(container, env->p.text_wrap_mode), get(child, env->p.text_wrap_mode))) &&
-      (r = refuse(user, "white-space: an inline box's other than its block container's", "?", error)) != GLAY_OK) {
+      (r = refuse(user, "white-space: an inline box's other than its block container's", "1b", error)) != GLAY_OK) {
     return r;
   }
   if (parent && parent != child) {
@@ -861,10 +902,10 @@ GLAY_Result glay__inline_check_nested(GLAY_InlineEnv * env, const GMARK_CSS_Comp
       differ = fp->ascent != fc->ascent || fp->descent != fc->descent || fp->gap != fc->gap || sp != sc ||
                used_line_height(env, parent, fp, sp) != used_line_height(env, child, fc, sc);
     }
-    if (!differ && read_shift(env, child, &s).feature == NULL) {
+    if (!differ && taken(read_shift(env, child, &s))) {
       differ = shifted(&s);
     }
-    if (differ && (r = refuse(user, "an inline box in another of a different font, line-height or vertical-align", "?",
+    if (differ && (r = refuse(user, "an inline box in another of a different font, line-height or vertical-align", "1b",
                        error)) != GLAY_OK) {
       return r;
     }
@@ -1226,8 +1267,8 @@ static GLAY_Result text_style(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Sty
   out->face_variations = f->match.variations;
   read_size(env, s, &out->size);
   read_line_height(env, s, &out->line_height);
-  read_spacing(env, s, env->p.letter_spacing, &out->letter_spacing);
-  read_spacing(env, s, env->p.word_spacing, &out->word_spacing);
+  read_spacing(env, s, env->p.letter_spacing, out->size, &out->letter_spacing);
+  read_spacing(env, s, env->p.word_spacing, out->size, &out->word_spacing);
   return GLAY_OK;
 }
 

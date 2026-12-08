@@ -1452,7 +1452,7 @@ static GLAY_Result edge_check(GLAY_Context * c, const GLAY_Box * b, GLAY_Error *
     return GLAY_OK;
   }
   return refuse(c, glay_box_node(b), glay_box_pseudo(b),
-      "an inline box with margin, border or padding at text that is all collapsible white space", "?", error);
+      "an inline box with margin, border or padding at text that is all collapsible white space", "1b", error);
 }
 
 static GLAY_Result build(GLAY_Context * c, GLAY_Error * error) {

@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>inline-spacing-percentage</title>
+<meta name="spec" content="css-text-4, the word-spacing property (#word-spacing-property); css-text-4, the letter-spacing property (#letter-spacing-property)">
+<meta name="assert" content="A letter-spacing or word-spacing percentage, alone or in a calculation, is of the used font size, and an inherited one is of each box's own font size.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#s { word-spacing: calc(2px + 10%); } #t { letter-spacing: 10%; } #b { letter-spacing: 25%; } #u { font-size: 40px; }
+</style>
+<div id="a"><span id="s">X X</span><span id="z">X</span></div><div id="c"><span id="t">XX</span><span id="y">X</span></div><div id="b"><span id="u">XX</span><span id="w">X</span></div>

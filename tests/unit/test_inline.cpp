@@ -385,6 +385,42 @@ TEST(Paragraph, AlignIndentDirectionAndWhiteSpace) {
   EXPECT_EQ(l.at(p.el("#z")).x, px(40));
 }
 
+// CSS Text 4: a `letter-spacing` or `word-spacing` percentage is of the used font size, alone or in a calculation, and
+// an inherited one is of each box's own size. Each line's extent equals the one the same spacing as a length gives.
+TEST(Paragraph, SpacingPercentagesAreOfTheFontSize) {
+  Page p("<div id=a>XX X</div><div id=b>XX X</div><div id=c>XX X</div><div id=d>XX X</div>"
+         "<div id=e><div id=f>XX X</div></div><div id=g>XX X</div>",
+      std::string(kBase) + " #a{letter-spacing:10%;word-spacing:calc(2px + 10%)} #b{letter-spacing:2px;word-spacing:4px}"
+                           " #c{} #d{letter-spacing:calc(1px + 5%)} #e{letter-spacing:10%} #f{font-size:40px}"
+                           " #g{font-size:40px;letter-spacing:4px}");
+  Context cx(p);
+  Laid l = lay(cx);
+  auto extent = [&](const char * sel) {
+    const auto & lf = l.line_fragments[p.el(sel)];
+    EXPECT_EQ(lf.size(), 1u) << sel;
+    const GLAYINLINE_Line * line = lf.empty() ? nullptr : glay__inline_fragment_line(lf[0], nullptr, nullptr);
+    EXPECT_NE(line, nullptr) << sel;
+    return line ? line->extent : -1.0;
+  };
+  // 10% of 20px is 2px a letter, and 2px + 10% is 4px a word separator.
+  EXPECT_DOUBLE_EQ(extent("#a"), extent("#b"));
+  EXPECT_GT(extent("#a"), extent("#c"));
+  EXPECT_DOUBLE_EQ(extent("#d"), extent("#b") - 4); // 1px + 5% is 2px a letter, and no word spacing
+  // 10% inherited by a 40px box is 4px.
+  EXPECT_DOUBLE_EQ(extent("#f"), extent("#g"));
+}
+
+// CSS Text 4, `text-align-all`: `match-parent` takes the parent's value, `start` and `end` read against the parent's
+// direction, so an ltr child of an rtl `start` aligns right; `start` inherited aligns left.
+TEST(Paragraph, MatchParentUsesTheParentsDirection) {
+  Page p("<div id=a><div id=b><span id=s>X</span></div><div id=c><span id=t>X</span></div></div>",
+      std::string(kBase) + " #a{direction:rtl;text-align:start;width:100px} #b,#c{direction:ltr} #b{text-align:match-parent}");
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#s")).x, px(80));
+  EXPECT_EQ(l.at(p.el("#t")).x, 0);
+}
+
 // ---- refusals ----
 
 TEST(Refusals, InlineContentIsRefusedByName) {
@@ -401,13 +437,21 @@ TEST(Refusals, InlineContentIsRefusedByName) {
       {"<div><span id=a>X</span></div>", "#a{unicode-bidi:isolate}", "unicode-bidi (3)"},
       {"<div id=a>X</div>", "#a{unicode-bidi:plaintext}", "unicode-bidi (3)"},
       {"<div id=a>X</div>", "#a{writing-mode:vertical-rl;height:9px}", "inline layout in a vertical writing mode (3.3)"},
-      {"<div><span id=a>X</span></div>", "#a{white-space:pre}", "white-space: an inline box's other than its block container's (?)"},
+      {"<div><span id=a>X</span></div>", "#a{white-space:pre}", "white-space: an inline box's other than its block container's (1b)"},
       {"<div><span id=a>X<span id=b>Y</span></span></div>", "#b{font-size:30px}",
-          "an inline box in another of a different font, line-height or vertical-align (?)"},
+          "an inline box in another of a different font, line-height or vertical-align (1b)"},
       {"<div><span id=a>X<b>Y</b></span></div>", "", nullptr}, // bold Ahem: the same metrics
       {"<div><span id=a> <span>X</span></span></div>", "#a{padding-left:3px}",
-          "an inline box with margin, border or padding at text that is all collapsible white space (?)"},
-      {"<div id=a>X</div>", "#a{letter-spacing:10%}", "letter-spacing: a percentage (?)"},
+          "an inline box with margin, border or padding at text that is all collapsible white space (1b)"},
+      {"<div id=a>X</div>", "#a{letter-spacing:10%;word-spacing:calc(1px + 5%)}", nullptr}, // of the font size
+      {"<div id=a>X</div>", "#a{font-size:0}", "font-size: zero (1b)"},
+      {"<div id=a>X</div>", "#a{white-space-collapse:discard}", "white-space: a combination layout-inline cannot take (1b)"},
+      {"<div id=a>X</div>", "#a{white-space:break-spaces;text-wrap-mode:nowrap}",
+          "white-space: a combination layout-inline cannot take (1b)"},
+      {"<div><span id=a>X</span></div>", "#a{vertical-align:text-top 5px}",
+          "vertical-align: an alignment baseline with a shift (1b)"},
+      {"<div id=a>X</div>", "#a{text-align:'.'}", "text-align: a string (character alignment in a table column) (7)"},
+      {"<div id=a>X</div>", "#a{text-align:justify-all}", nullptr},
       {"<div id=a>X</div>", "#a{text-transform:uppercase}", "text-transform (3)"},
       {"<div id=a>X</div>", "#a::first-line{color:red}", nullptr},
   };
