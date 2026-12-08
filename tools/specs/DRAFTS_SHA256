@@ -1,0 +1,56 @@
+# The Editors' Drafts that layout's rulings, refusals and comments cite, as the
+# Bikeshed sources (Overview.bs) of w3c/csswg-drafts at the commit in
+# tools/specs/DRAFTS_COMMIT. A commit never changes; the rendered pages at
+# drafts.csswg.org do. tools/specs/fetch.sh puts each in third_party/specs/
+# under the name in the second column and checks it against the first.
+#
+# sha256	name	path in csswg-drafts
+4e6a64910cff95b4c758fbd7645f38588d389229d4a857e2e1dc51116ad20e6d	css-align-3.bs	css-align-3/Overview.bs
+518624a57f5496f8f804b3f079da9efdc5493e18e9b00439b9c54ccf3fd9df34	css-animations-2.bs	css-animations-2/Overview.bs
+cb485ae98d11cf0d4b5a49ed97742ec472a8c0a60f51879e80c3de440f7ad793	css-backgrounds-4.bs	css-backgrounds-4/Overview.bs
+e0a619b91094c5490996f9d00f6043b9beac76dd80f2ae508e585749699b38b7	css-box-4.bs	css-box-4/Overview.bs
+1310c4e80ba2c082a49c2b69fbb09e41e0a700ddf625c2fa652b4fd4327fbcff	css-break-3.bs	css-break-3/Overview.bs
+696afd498984ad4f5600e4672ef43dc3550006bee02dd1931d4931cbe1853a51	css-break-4.bs	css-break-4/Overview.bs
+c2433a793927a74ae8583760ead21494de32a89a3bdd0222cbdb95f4ab900298	css-cascade-5.bs	css-cascade-5/Overview.bs
+ef9fb21bcde4062af87363ebd8575647e29c0b287519a789c953c3e1858d405d	css-conditional-5.bs	css-conditional-5/Overview.bs
+34d17dc03b5cc8769fefe483c55f10db99da5ddfd6652685d78e1a194199934f	css-contain-2.bs	css-contain-2/Overview.bs
+4355b8e269b044190a0734df5b8ec1c6ccb3da473b123bb51de58c5e38525531	css-contain-3.bs	css-contain-3/Overview.bs
+d04c611a77f92b85212e83414e3f0e51577ac504d9ee5cf3666c96141153f005	css-content-3.bs	css-content-3/Overview.bs
+4097d146eea07ebb3629afb3de181d060c72b266d3f799de4831c67951943037	css-counter-styles-3.bs	css-counter-styles-3/Overview.bs
+883aa6a221a91f5ee34cab17d8df974891a08921a410901e9328e6ff982671a5	css-display-3.bs	css-display-3/Overview.bs
+979593ab2dff0d4557fd27ba9723a163ea81c8ee535ab4a38181d7acfd06cc17	css-display-4.bs	css-display-4/Overview.bs
+64995f5bcef11e05e859bba3a3888d1fb3ff17fb29d4f395d3df8758b6857893	css-fonts-4.bs	css-fonts-4/Overview.bs
+a3e3e1beccd6f391b2dcc75ee975f28bb89255154e290463f1f342f4ecccebad	css-fonts-5.bs	css-fonts-5/Overview.bs
+da7ca5bcbb7a299dd96bbbfc621201d60b5c193c553e6763fd973f329632d42c	css-gcpm-4.bs	css-gcpm-4/Overview.bs
+27fbcd44e8f7670e6e34f1f91b9670cf946016fd6dbfd14e5779a5e7d090500e	css-grid-3.bs	css-grid-3/Overview.bs
+738e1fdd6baded87e7f0b63f08de3746501f4a9eecf21bece1b7962ccfaf345a	css-images-3.bs	css-images-3/Overview.bs
+6ede5bd2cc61431c16ce61240e4be106c7c2a93a1f3a608f90e775ba36e1d5c4	css-images-4.bs	css-images-4/Overview.bs
+9ef76821bb43a6e94601940098543e9f4af6e540f006d19037950de08c904520	css-images-5.bs	css-images-5/Overview.bs
+d9437b0205060a109028aad685bc9b59ef8ff16d14057e4b3c0b8bc285e34128	css-inline-3.bs	css-inline-3/Overview.bs
+417cec4088605d6c300de17bbac4c2be1ea4c3ce1eaf8d660672a5b91a32d902	css-lists-3.bs	css-lists-3/Overview.bs
+30ec8d40de73dd6dbab3c2004e86956075c4d91d60fb6f2b01225a9b5238ba8f	cssom-view-1.bs	cssom-view-1/Overview.bs
+24022ec6b7c6e64f93350aeac32b36789861366058db360bed10e2a7eb4398cb	css-overflow-3.bs	css-overflow-3/Overview.bs
+a0d0dbb6c9e9697cef9adf91c5deb68e6481f2f46e1109c0df5cf13c66bae857	css-overflow-4.bs	css-overflow-4/Overview.bs
+5a4c3c519d56c9b49769922fe960efe566251bdd745c6aa85ad9ff835d6f7cf7	css-overflow-5.bs	css-overflow-5/Overview.bs
+fef573ef81d55d6f8565ce1c57e088e060c5c48a255620aa1eabce43bec02215	css-position-3.bs	css-position-3/Overview.bs
+c64d3af8ac7ea04250f9dbf2cac1541f50aeb307d57b54fc5130b2903f2e6751	css-position-4.bs	css-position-4/Overview.bs
+5fa772703b17ffc82bb769885288fe6431e2937cd9ac662b7e78e31c63e8fe7f	css-pseudo-4.bs	css-pseudo-4/Overview.bs
+fdafe93b5fb3758f0bbbef8eadeb6e0ce2b43b05dc733b41b81ff1bd8bf215b6	css-ruby-1.bs	css-ruby-1/Overview.bs
+e29bf0b59d3e4fcea8da92715b156413b2cfc31db5d2ec2199cfe8446f1f65c7	css-scrollbars-1.bs	css-scrollbars-1/Overview.bs
+c26d578a627e414db74e9b463c59e2c19e32b05321c395f31499eb4b6f5099af	css-scroll-snap-2.bs	css-scroll-snap-2/Overview.bs
+40ec668c35d4f19fa868b6bdd7914f2365a2fde8dc821179d5f2aa3ccefac423	css-shapes-2.bs	css-shapes-2/Overview.bs
+631362227d3d35352e961d9ed3c790aceba07380569bff0f048bba7257e7ae7f	css-sizing-3.bs	css-sizing-3/Overview.bs
+1930e348af9ac5dc0dbc222689d7f8a3322fd7ca07a8de8caff117286117396c	css-sizing-4.bs	css-sizing-4/Overview.bs
+87014a5f761a435f769754e6ab62be43c80628c6fc7cee59671c810122a9de28	css-text-3.bs	css-text-3/Overview.bs
+9be828d156e80cabd0e1a8be8efee1282b531581480f6168e364c8022ab9b715	css-text-4.bs	css-text-4/Overview.bs
+177c125c99935a633986c2d8c491ab9ab6b39c6075781595ae9ed317b0e6abe8	css-text-5.bs	css-text-5/Overview.bs
+db3f0c5f70d39229833dbee04c3d09a4df422c321350a87311dbc5bdf0761a8f	css-text-decor-4.bs	css-text-decor-4/Overview.bs
+efa546b47442be30a773fd60b1a236b206720ea7942d88cfd539ebc6b32c95ee	css-transforms-1.bs	css-transforms-1/Overview.bs
+088bd50ed41701612c3f9b6672c5092c5749991d4a54fe49d74ea9c903bdd078	css-transforms-2.bs	css-transforms-2/Overview.bs
+28602df2ff183db48ec6dd8739c42726fdd972a98e35be58080c1efadfda7098	css-transitions-2.bs	css-transitions-2/Overview.bs
+f8f2e69eb3af4549cbd486cf916f254195b4a1332f4d1a54fb3b73de688f081e	css-ui-4.bs	css-ui-4/Overview.bs
+a4ae9f7ed3eea2353f3535efda83d0c202ef0178d0fa69318699f277ee9c9100	css-values-4.bs	css-values-4/Overview.bs
+e7530bbc68cda7458bca4c7ba09cafcd92a97d454e8819033f846a6ddde584c6	css-values-5.bs	css-values-5/Overview.bs
+99b56b75eac13bf1c9d0dea99140cb177a08586e693493f2761d37cd07e4c724	css-variables-1.bs	css-variables-1/Overview.bs
+b7346127107657e86868e201cdbe3c476776d094ca4df87096932768efa5cd87	css-writing-modes-4.bs	css-writing-modes-4/Overview.bs
+d9043f6d2f4cfe4e4a2b7d0c7b6e13004b1a6cb8c19be0c1c26164dd1a2199b0	motion-1.bs	motion-1/Overview.bs
