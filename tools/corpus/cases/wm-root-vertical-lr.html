@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>wm-root-vertical-lr</title>
+<meta name="spec" content="css-writing-modes-4 8">
+<meta name="assert" content="A root in vertical-lr, inherited by the body: blocks stack from the left edge, the root's margins are placed in that writing mode.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+html { writing-mode: vertical-lr; margin: 0 0 0 15px; } #a { width: 30px; margin-left: 5px; } #b { width: 20px; margin: 0 10px 0 25px; }
+</style>
+<div id="a"></div><div id="b"></div>

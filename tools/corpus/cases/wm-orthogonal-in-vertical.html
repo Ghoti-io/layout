@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>wm-orthogonal-in-vertical</title>
+<meta name="spec" content="css-writing-modes-4 7.3">
+<meta name="assert" content="A horizontal box with a definite width inside a vertical-rl flow: its width is its inline size, its height its content's, and it is placed from the right edge in its parent's block direction with auto vertical margins centring it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+body { writing-mode: vertical-rl; } #h { writing-mode: horizontal-tb; width: 200px; margin: auto 0; } #k { height: 40px; } #z { width: 6px; }
+</style>
+<div id="z"></div><div id="h"><div id="k"></div></div>

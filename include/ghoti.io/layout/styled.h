@@ -154,8 +154,10 @@ typedef struct GLAY_StyledTree {
   /**
    * The local name of `element` when it is in the HTML namespace (`http://www.w3.org/1999/xhtml`), as NUL-terminated
    * UTF-8 that stays valid until the layout call returns; NULL for an element in any other namespace or none. The
-   * Quirks Mode Standard's quirks name the `html` and `body` elements, so a context in quirks mode needs it: without
-   * it glay_context_create() fails with ::GLAY_ERR_UNSUPPORTED naming `html_name`. An element's name never changes.
+   * principal writing mode (CSS Writing Modes 4, 8) and the Quirks Mode Standard's quirks name the `html` and `body`
+   * elements. Without it a tree has no HTML elements, so the root's own writing mode is the principal one, and a
+   * context in quirks mode cannot be made: glay_context_create() fails with ::GLAY_ERR_UNSUPPORTED naming
+   * `html_name`. An element's name never changes.
    */
   const char * (*html_name)(void * user, GLAY_Node element);
 } GLAY_StyledTree;

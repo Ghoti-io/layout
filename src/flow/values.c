@@ -473,3 +473,70 @@ void glay__child_space(const GMARK_CSS_Flow * flow, GLAY_Unit cb_inline, const G
   out->fixed_inline.value = border_box_inline;
   out->environment = environment;
 }
+
+void glay__solve_inline_margins(GLAY_Unit cb_inline, GLAY_Unit extent, GLAY_Margin ms, GLAY_Margin me, GLAY_Unit * used_ms,
+    GLAY_Unit * used_me, bool * clamped) {
+  GLAY_Unit content;
+  solve(cb_inline, glay_unit_zero(), &extent, ms, me, &content, used_ms, used_me, clamped);
+}
+
+/* A min or max of the orthogonal inline axis: `*has` false for none, for a refused value (read as its initial value)
+   and for a percentage of an indefinite basis (CSS 2 §10.7 makes it 0 or none). */
+static GLAY_Result orthogonal_limit(const GLAY_SizeValue * sv, const GLAY_Size * basis, bool bb, GLAY_Unit pb, GLAY_Unit * out,
+    bool * has, bool * clamped, GLAY_Error * error) {
+  GLAY_LengthKind kind;
+  GLAY_Result r;
+  *has = false;
+  if (sv->kind != GLAY_SV_LENGTH) {
+    return GLAY_OK;
+  }
+  r = glay_length_resolve(sv->value, basis->kind == GLAY_SIZE_DEFINITE ? &basis->value : NULL, out, &kind, clamped, error);
+  if (r != GLAY_OK || kind == GLAY_LENGTH_NEEDS_BASIS) {
+    return r;
+  }
+  if (kind != GLAY_LENGTH_RESOLVED) {
+    return fail(error, GLAY_ERR_INTERNAL, "An orthogonal flow's sizing value is not a length", NULL);
+  }
+  if (bb) {
+    *out = glay_unit_sub(*out, pb, clamped);
+  }
+  *out = glay_unit_max_of(*out, glay_unit_zero());
+  *has = true;
+  return GLAY_OK;
+}
+
+GLAY_Result glay__orthogonal_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
+    const GMARK_CSS_Flow * flow, GLAY_Unit cb_inline, const GLAY_Size * basis, GLAY_Unit * border_box, bool * clamped,
+    GLAY_Error * error) {
+  GLAY_Edges padding, border;
+  GLAY_SizeValue size, min, max;
+  GLAY_Unit pb, used, lo, hi;
+  bool has_size, has_min, has_max;
+  bool bb = glay__border_box(props, style);
+  GLAY_Result r;
+  if ((r = glay__read_padding_border(props, style, flow, cb_inline, &padding, &border, clamped, error)) != GLAY_OK ||
+      (r = glay__read_size(style, glay__axis_property(props, flow, true, 0), &size, error)) != GLAY_OK ||
+      (r = glay__read_size(style, glay__axis_property(props, flow, true, 1), &min, error)) != GLAY_OK ||
+      (r = glay__read_size(style, glay__axis_property(props, flow, true, 2), &max, error)) != GLAY_OK) {
+    return r;
+  }
+  pb = glay_unit_add(glay_unit_add(padding.inline_start, padding.inline_end, clamped),
+      glay_unit_add(border.inline_start, border.inline_end, clamped), clamped);
+  if ((r = orthogonal_limit(&size, basis, bb, pb, &used, &has_size, clamped, error)) != GLAY_OK ||
+      (r = orthogonal_limit(&min, basis, bb, pb, &lo, &has_min, clamped, error)) != GLAY_OK ||
+      (r = orthogonal_limit(&max, basis, bb, pb, &hi, &has_max, clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  if (!has_size) {
+    return fail(error, GLAY_ERR_INTERNAL, "An orthogonal flow reached layout without a definite inline size", NULL);
+  }
+  /* CSS 2 §10.4 and §10.7: the max, then the min, which wins a conflict. */
+  if (has_max) {
+    used = glay_unit_min_of(used, hi);
+  }
+  if (has_min) {
+    used = glay_unit_max_of(used, lo);
+  }
+  *border_box = glay_unit_add(used, pb, clamped);
+  return GLAY_OK;
+}

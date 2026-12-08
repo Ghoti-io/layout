@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>wm-parallel-reversed</title>
+<meta name="spec" content="css-writing-modes-4 3.1, 7.3">
+<meta name="assert" content="A box whose block direction is the reverse of its parent's establishes an independent formatting context: its child's margin stays inside it, and it stacks in its parent's block direction.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+body { writing-mode: vertical-rl; } #c { writing-mode: vertical-lr; margin-right: 7px; } #k { width: 10px; margin-left: 5px; }
+#d { width: 4px; margin-right: 3px; }
+</style>
+<div id="c"><div id="k"></div></div><div id="d"></div>

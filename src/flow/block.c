@@ -114,10 +114,13 @@ typedef struct BlockLocal {
   GLAY_FragmentBuilder * builder;
   GLAY_ConstraintSpace child_space; /* alive until the child's answer comes back */
   const GLAY_Box * child;
+  bool child_orthogonal;   /* the child's inline axis is this box's block axis (CSS Writing Modes 4, 7.3) */
+  GLAY_Margin child_ms, child_me; /* an orthogonal child's inline margins, solved once its extent is known */
   GLAY_Unit child_inline_offset;
   GLAY_Unit child_margin_start; /* the child's block-start and block-end margins, in this box's flow */
   GLAY_Unit child_margin_end;
-  GMARK_CSS_Flow flow;
+  GMARK_CSS_Flow flow;    /* the box's own (used) flow */
+  bool orthogonal;        /* its inline axis is its containing block's block axis */
   GLAY_Unit inline_size;  /* border box */
   GLAY_Unit content_inline;
   GLAY_Edges padding, border;
@@ -164,6 +167,31 @@ static GLAY_Result ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * step,
   if (!cs) {
     return fail(error, GLAY_ERR_INTERNAL, "A block-level box has no style", NULL);
   }
+  {
+    GMARK_CSS_Flow cf = gmark_css_computed_flow(cs);
+    l->child_orthogonal = gmark_css_flow_axis(&cf, true) != gmark_css_flow_axis(&l->flow, true);
+    if (l->child_orthogonal) {
+      /* CSS Writing Modes 4, 7.3: sized in its own writing mode, against this box's block size, then positioned in
+         this box's, where its margins (and its auto inline margins, once its extent is known) are this box's sides. */
+      GLAY_Unit own_inline;
+      if ((r = glay__orthogonal_inline_size(props, cs, &cf, l->content_inline, &l->content_block, &own_inline, &l->clamped,
+               error)) != GLAY_OK ||
+          (r = glay__read_margins(props, cs, &l->flow, l->content_inline, &l->child_ms, &l->child_me, &bs, &be, &l->clamped,
+               error)) != GLAY_OK) {
+        return r;
+      }
+      l->child_margin_start = bs.value;
+      l->child_margin_end = be.value;
+      glay__child_space(&l->flow, l->content_inline, &l->child_percent_block, &l->content_block, own_inline,
+          glay_step_space(step)->environment, &l->child_space);
+      /* The space is in this box's flow: the child's own inline size is its block-axis size here. */
+      l->child_space.fixed_block = l->child_space.fixed_inline;
+      l->child_space.fixed_inline.kind = GLAY_SIZE_INDEFINITE;
+      l->child_space.fixed_inline.value = glay_unit_zero();
+      glay_step_layout(step, l->child, &l->child_space);
+      return GLAY_OK;
+    }
+  }
   if ((r = glay__block_inline_size(props, cs, &l->flow, l->content_inline, &used, &l->clamped, error)) != GLAY_OK ||
       (r = glay__read_margins(props, cs, &l->flow, l->content_inline, &is, &ie, &bs, &be, &l->clamped, error)) != GLAY_OK) {
     return r;
@@ -204,6 +232,14 @@ static GLAY_Result place(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Err
     at.block_offset = glay_unit_add(glay_unit_add(content_start, l->pos, &l->clamped), glay_margin_strut_sum(&before),
         &l->clamped);
   }
+  if (l->child_orthogonal) {
+    GLAY_Unit ms, me;
+    glay__solve_inline_margins(l->content_inline, glay_fragment_size_in(f, &l->flow).inline_size, l->child_ms, l->child_me, &ms,
+        &me, &l->clamped);
+    (void)me;
+    l->child_inline_offset = glay_unit_add(glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped), ms,
+        &l->clamped);
+  }
   at.inline_offset = l->child_inline_offset;
   if (o->collapsed_through) {
     /* The child's own margins collapse together, and with everything adjoining them: it is placed as if it
@@ -238,12 +274,23 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
   if (!style) {
     return fail(error, GLAY_ERR_INTERNAL, "A block box has no style", NULL);
   }
-  if (space->fixed_inline.kind != GLAY_SIZE_DEFINITE || space->percent_inline.kind != GLAY_SIZE_DEFINITE) {
-    return fail(error, GLAY_ERR_INTERNAL, "A block box was laid out without its used inline size", "fixed_inline");
-  }
+  /* The root's used writing mode and direction are the principal writing mode, which is the space's. */
   l->flow = gmark_css_computed_flow(style);
+  if (data->principal) {
+    l->flow.writing_mode = space->flow.writing_mode;
+    l->flow.direction = space->flow.direction;
+  }
+  l->orthogonal = gmark_css_flow_axis(&l->flow, true) != gmark_css_flow_axis(&space->flow, true);
+  {
+    /* The space is in the containing block's flow: an orthogonal box's own inline size is the space's block-axis one. */
+    const GLAY_Size * fixed = l->orthogonal ? &space->fixed_block : &space->fixed_inline;
+    if (fixed->kind != GLAY_SIZE_DEFINITE || space->percent_inline.kind != GLAY_SIZE_DEFINITE) {
+      return fail(error, GLAY_ERR_INTERNAL, "A block box was laid out without its used inline size",
+          l->orthogonal ? "fixed_block" : "fixed_inline");
+    }
+    l->inline_size = fixed->value;
+  }
   l->independent = data->independent;
-  l->inline_size = space->fixed_inline.value;
   if ((r = glay__read_padding_border(props, style, &l->flow, space->percent_inline.value, &l->padding, &l->border,
            &l->clamped, error)) != GLAY_OK) {
     return r;
@@ -268,10 +315,15 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
      Mode Standard §3.5), so any other box resolves against its containing block's content box, which the parent
      offers as the available block size. Firefox resolves a min-height or max-height so; Chromium extends the quirk
      to them (the corpus's quirks-percent-height-minmax, ruled). */
-  basis = space->percent_block.kind == GLAY_SIZE_DEFINITE ? &space->percent_block.value : NULL;
-  if (data->quirks && !needs_basis(&size)) {
-    basis = space->available_block.kind == GLAY_SIZE_DEFINITE ? &space->available_block.value : NULL;
-    l->reads_available = true;
+  /* An orthogonal box's block axis is its containing block's inline axis, whose size is always definite. */
+  {
+    const GLAY_Size * pblock = l->orthogonal ? &space->percent_inline : &space->percent_block;
+    const GLAY_Size * ablock = l->orthogonal ? &space->available_inline : &space->available_block;
+    basis = pblock->kind == GLAY_SIZE_DEFINITE ? &pblock->value : NULL;
+    if (data->quirks && !needs_basis(&size)) {
+      basis = ablock->kind == GLAY_SIZE_DEFINITE ? &ablock->value : NULL;
+      l->reads_available = true;
+    }
   }
   /* §10.7: a min of a percentage of an indefinite size is 0, a max `none`. */
   l->min_block = glay_unit_zero();
@@ -308,13 +360,16 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
     bool computed_auto = size.kind == GLAY_SV_AUTO || size.kind == GLAY_SV_REFUSED;
     l->child_percent_block = l->content_block;
     l->child_available_block = l->content_block;
-    if (l->content_block.kind != GLAY_SIZE_DEFINITE && data->quirks && computed_auto) {
+    if (l->content_block.kind != GLAY_SIZE_DEFINITE && data->quirks && computed_auto && !l->orthogonal) {
       /* Quirks Mode Standard §3.5: a percentage height's containing block skips an ancestor block container whose
          computed height is auto, up to the initial containing block; this box's own basis is where that walk has
          got to. Both pinned browsers resolve `height` so. */
       l->child_percent_block = space->percent_block;
     }
-    l->fill = data->fill != GLAY_FILL_NONE && computed_auto && space->available_block.kind == GLAY_SIZE_DEFINITE;
+    /* The html and body elements are never orthogonal to their containing blocks: the root's writing mode is the
+       body's (CSS Writing Modes 4, 8), and the initial containing block's is the root's. */
+    l->fill = data->fill != GLAY_FILL_NONE && computed_auto && !l->orthogonal &&
+        space->available_block.kind == GLAY_SIZE_DEFINITE;
     if (l->fill) {
       /* §3.6 and §3.7, step 1 and 2: the containing block's block size (the initial containing block's for the html
          element, the html element's content box's for the body element) less the sum of the box's used block
@@ -424,12 +479,14 @@ static GLAY_Result finish(GLAY_ModeStep * step, BlockLocal * l, GLAY_LayoutResul
   }
   /* What this answer read: its used inline size, the two percentage bases, and the flow (design.md §4). */
   glay_deps_init(&deps);
-  glay_deps_exact(&deps, GLAY_FIELD_FIXED_INLINE, space->fixed_inline.value);
+  glay_deps_exact(&deps, l->orthogonal ? GLAY_FIELD_FIXED_BLOCK : GLAY_FIELD_FIXED_INLINE,
+      l->orthogonal ? space->fixed_block.value : space->fixed_inline.value);
   glay_deps_exact(&deps, GLAY_FIELD_PERCENT_INLINE, space->percent_inline.value);
   glay_deps_exact(&deps, GLAY_FIELD_PERCENT_BLOCK, space->percent_block.value);
   glay_deps_exact(&deps, GLAY_FIELD_FLOW, glay_unit_zero());
   if (l->fill || l->reads_available) {
-    glay_deps_exact(&deps, GLAY_FIELD_AVAILABLE_BLOCK, space->available_block.value);
+    glay_deps_exact(&deps, l->orthogonal ? GLAY_FIELD_AVAILABLE_INLINE : GLAY_FIELD_AVAILABLE_BLOCK,
+        l->orthogonal ? space->available_inline.value : space->available_block.value);
   }
   r = glay_layout_result_create(glay_step_allocator(step), frag, &outputs, &deps, space, out, error);
   glay_fragment_unref(frag);

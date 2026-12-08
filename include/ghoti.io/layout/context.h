@@ -140,7 +140,8 @@ GLAY_API GLAY_Result glay_context_changed(GLAY_Context * context, const GLAY_Cha
  * @brief Lay the tree out in the initial containing block of `environment`.
  *
  * The initial containing block is the environment's viewport (`viewport_width` by `viewport_height`); its
- * writing mode is the root element's. `*out` receives the initial containing block's layout result with one
+ * writing mode is the principal writing mode: the root element's, or, for an HTML document, its `body`'s (CSS Writing
+ * Modes 4, 8). `*out` receives the initial containing block's layout result with one
  * reference: its fragment's box is the block's own anonymous box (no node), its size is the viewport's, and
  * the root element's fragment is its one child, unless the root generates no box.
  *

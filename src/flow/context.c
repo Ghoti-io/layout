@@ -29,6 +29,7 @@
 
 #include <ghoti.io/layout/context.h>
 #include <ghoti.io/layout/deps.h>
+#include <ghoti.io/layout/length.h>
 #include <ghoti.io/layout/refusal.h>
 #include <ghoti.io/layout/run.h>
 
@@ -126,9 +127,10 @@ struct GLAY_Context {
   void * refused_user;
   GLAY_FlowProps props;
   GLAY_RefusalCheck * check;
-  /* The block modes, by fill quirk and by whether the box is an independent formatting context. */
-  GLAY_BlockModeData block_data[3][2];
-  GLAY_Mode block_modes[3][2], viewport_mode;
+  /* The block modes, by fill quirk and by kind: a block box, one that establishes an independent formatting context,
+     and the root's (independent, in the principal writing mode). */
+  GLAY_BlockModeData block_data[3][3];
+  GLAY_Mode block_modes[3][3], viewport_mode;
 
   GLAY_BoxTree * boxes; /* NULL until built, and after a failed build */
   bool root_is_html;    /* the root is an HTML html element, in quirks mode (§3.6 fills it) */
@@ -242,14 +244,17 @@ GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Contex
     return r;
   }
   for (int f = 0; f < 3; f++) {
-    static const char * const names[3][2] = {
-        {"block", "flow-root"},
-        {"block (the html element fills the viewport)", "flow-root (the html element fills the viewport)"},
-        {"block (the body element fills the html element)", "flow-root (the body element fills the html element)"},
+    static const char * const names[3][3] = {
+        {"block", "flow-root", "root"},
+        {"block (the html element fills the viewport)", "flow-root (the html element fills the viewport)",
+            "root (the html element fills the viewport)"},
+        {"block (the body element fills the html element)", "flow-root (the body element fills the html element)",
+            "root (the body element fills the html element)"},
     };
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < 3; i++) {
       c->block_data[f][i].props = &c->props;
-      c->block_data[f][i].independent = i == 1;
+      c->block_data[f][i].independent = i >= 1;
+      c->block_data[f][i].principal = i == 2;
       c->block_data[f][i].quirks = c->mode == GLAY_DOCUMENT_QUIRKS;
       c->block_data[f][i].fill = (GLAY_FillQuirk)f;
       c->block_modes[f][i].name = names[f][i];
@@ -434,10 +439,19 @@ static GLAY_Result content_items(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseu
   return text ? refuse(c, n, pseudo, "inline content", "3.3", error) : GLAY_OK;
 }
 
+/* A box's used flow: the root's is the principal writing mode (CSS Writing Modes 4, 8), every other box's its own. */
+static GMARK_CSS_Flow box_flow(const GLAY_Context * c, const GLAY_Box * box) {
+  const GLAY_Box * parent = glay_box_parent(box);
+  if (parent && glay_box_anonymous(parent) && !glay_box_parent(parent)) {
+    return c->icb_flow;
+  }
+  return gmark_css_computed_flow((const GMARK_CSS_Computed_Style *)glay_box_style(box));
+}
+
 /* What an element, or one of its pseudo-elements, generates, with its refusals: the one predicate both the build and a
-   restyle use. `parent_style` is the style of the box its box would go into (NULL for the root). */
-static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * parent_style,
-    bool is_root, bool parent_is_root, GLAY_FillQuirk fill, Made * out, GLAY_Error * error) {
+   restyle use. `parent_flow` is the used flow of the box its box would go into (NULL for the root). */
+static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Flow * parent_flow,
+    bool is_root, GLAY_FillQuirk fill, Made * out, GLAY_Error * error) {
   static const struct {
     int axis; /* index into the sizes read below */
     const char * feature;
@@ -450,6 +464,7 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
   const GMARK_CSS_Value * content = NULL;
   uint64_t version = 0;
   GLAY_DisplayRead display;
+  bool independent = false;
   GLAY_Result r;
   memset(out, 0, sizeof *out);
   if ((r = c->tree->style(c->tree->user, n, pseudo, &style, &version, error)) != GLAY_OK) {
@@ -533,19 +548,32 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
     out->version = version;
     return GLAY_OK;
   }
-  {
+  if (parent_flow) {
     GMARK_CSS_Flow flow = gmark_css_computed_flow(style);
-    if (parent_style) {
-      GMARK_CSS_Flow pf = gmark_css_computed_flow(parent_style);
-      if (flow.writing_mode != pf.writing_mode) {
-        /* Orthogonal flows and a reversed block direction are step 3.2's. */
-        r = refuse(c, n, pseudo, "writing-mode other than the containing block's", "3.2", error);
-        goto done;
-      }
-      if (parent_is_root && flow.direction != pf.direction) {
-        /* The principal writing mode can come from the body (CSS Writing Modes 4, 8): step 3.2's. */
-        r = refuse(c, n, pseudo, "direction other than the root's (the principal writing mode)", "3.2", error);
-        goto done;
+    if (flow.writing_mode != parent_flow->writing_mode) {
+      /* CSS Writing Modes 4, 3.1: a block container whose writing mode is not its parent box's establishes an
+         independent block formatting context (the text makes its inner display type flow-root; markup, like both
+         pinned browsers, leaves the computed display as it is, so it is applied here). */
+      independent = true;
+      if (gmark_css_flow_axis(&flow, true) != gmark_css_flow_axis(parent_flow, true)) {
+        /* An orthogonal flow (7.3): its inline size is sized in its own writing mode against the containing block's
+           block size. An automatic one is fit-content, from its min-content and max-content sizes (7.3.2), and a
+           percentage one is automatic where that block size is not definite: both are intrinsic sizing's (3.5). */
+        GLAY_SizeValue sv;
+        GLAY_Unit ignored;
+        GLAY_LengthKind kind = GLAY_LENGTH_NEEDS_BASIS;
+        bool clamped = false;
+        if ((r = glay__read_size(style, glay__axis_property(&c->props, &flow, true, 0), &sv, error)) != GLAY_OK) {
+          goto done;
+        }
+        if (sv.kind == GLAY_SV_LENGTH &&
+            (r = glay_length_resolve(sv.value, NULL, &ignored, &kind, &clamped, error)) != GLAY_OK) {
+          goto done;
+        }
+        if (sv.kind != GLAY_SV_LENGTH || kind != GLAY_LENGTH_RESOLVED) {
+          r = refuse(c, n, pseudo, "orthogonal flow: an automatic or percentage inline size", "3.5", error);
+          goto done;
+        }
       }
     }
   }
@@ -586,7 +614,7 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
      column spanner: here every box is block-level, and `position`, `float` and `column-span` are refused by the
      ledger unless initial (a refused value reads as its initial value), so the conditions hold. The step that builds
      each of them adds its condition here (design.md §12). */
-  out->mode = &c->block_modes[fill][(is_root || display.kind == GLAY_DISPLAY_FLOW_ROOT) ? 1 : 0];
+  out->mode = &c->block_modes[fill][is_root ? 2 : (independent || display.kind == GLAY_DISPLAY_FLOW_ROOT) ? 1 : 0];
   out->style = style;
   out->version = version;
   return GLAY_OK;
@@ -680,9 +708,10 @@ static GLAY_Result push(GLAY_Context * c, size_t count, GLAY_Node node, GLAY_Box
 static GLAY_Result generated(GLAY_Context * c, size_t count, GLAY_Box * root_box, GLAY_Pseudo pseudo, GLAY_Error * error) {
   const Frame * f = &c->frames[count - 1];
   GLAY_Box * b = NULL;
+  GMARK_CSS_Flow pf = box_flow(c, f->box);
   Made made;
-  GLAY_Result r = element(c, f->node, pseudo, (const GMARK_CSS_Computed_Style *)glay_box_style(f->box), false,
-      f->box == root_box, GLAY_FILL_NONE, &made, error);
+  GLAY_Result r = element(c, f->node, pseudo, &pf, false, GLAY_FILL_NONE, &made, error);
+  (void)root_box;
   if (r != GLAY_OK || !made.makes_box) {
     return r;
   }
@@ -734,8 +763,9 @@ static GLAY_Result walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, G
     case GLAY_NODE_ELEMENT: {
       GLAY_Box * b = NULL;
       /* The containing block, against whose flow the element's is checked, is the box its own box goes into. */
-      if ((r = element(c, n, GLAY_PSEUDO_NONE, (const GMARK_CSS_Computed_Style *)glay_box_style(f->box), false, f->box == root_box,
-               n == c->body ? GLAY_FILL_BODY : GLAY_FILL_NONE, &made, error)) != GLAY_OK) {
+      GMARK_CSS_Flow pf = box_flow(c, f->box);
+      if ((r = element(c, n, GLAY_PSEUDO_NONE, &pf, false, n == c->body ? GLAY_FILL_BODY : GLAY_FILL_NONE, &made, error)) !=
+          GLAY_OK) {
         goto fail;
       }
       if (made.contents) {
@@ -785,6 +815,50 @@ fail:
   return r;
 }
 
+/* The principal writing mode (CSS Writing Modes 4, 8): the root's flow, except that when the root has an HTML body child
+   whose display is not none, the root's used writing-mode and direction are the first such child's computed ones. The
+   text lets text-orientation propagate too, and does not require it; it is left the root's. A tree without
+   `html_name` has no HTML elements. Containment turns the propagation off; `contain` is refused until overflow and
+   containment (3.6) build it, which add that condition here. */
+static GLAY_Result principal(GLAY_Context * c, GLAY_Node root, const GMARK_CSS_Computed_Style * root_style, GMARK_CSS_Flow * out,
+    GLAY_Error * error) {
+  const GLAY_StyledTree * t = c->tree;
+  const char * name;
+  GLAY_Result r;
+  *out = gmark_css_computed_flow(root_style);
+  if (!glay_styled_tree_has(t, GLAY_STYLED_CB_HTML_NAME) || !(name = t->html_name(t->user, root)) || strcmp(name, "html") != 0) {
+    return GLAY_OK;
+  }
+  for (GLAY_Node k = t->first_child(t->user, root); k; k = t->next_sibling(t->user, k)) {
+    const char * kn;
+    GMARK_CSS_Computed_Style * ks = NULL;
+    uint64_t kv = 0;
+    GLAY_DisplayRead d;
+    if (t->kind(t->user, k) != GLAY_NODE_ELEMENT || !(kn = t->html_name(t->user, k)) || strcmp(kn, "body") != 0) {
+      continue;
+    }
+    if ((r = t->style(t->user, k, GLAY_PSEUDO_NONE, &ks, &kv, error)) != GLAY_OK) {
+      return r;
+    }
+    if (!ks) {
+      return fail(error, GLAY_ERR_INTERNAL, "The tree gave an element no style", "style");
+    }
+    if ((r = glay__read_display(&c->props, ks, &d, error)) != GLAY_OK) {
+      gmark_css_computed_free(ks);
+      return r;
+    }
+    if (d.kind != GLAY_DISPLAY_NONE) {
+      GMARK_CSS_Flow bf = gmark_css_computed_flow(ks);
+      out->writing_mode = bf.writing_mode;
+      out->direction = bf.direction;
+      gmark_css_computed_free(ks);
+      return GLAY_OK;
+    }
+    gmark_css_computed_free(ks);
+  }
+  return GLAY_OK;
+}
+
 static GLAY_Result build(GLAY_Context * c, GLAY_Error * error) {
   const GLAY_StyledTree * t = c->tree;
   GLAY_BoxInit init;
@@ -828,7 +902,8 @@ static GLAY_Result build(GLAY_Context * c, GLAY_Error * error) {
       }
     }
   }
-  if ((r = element(c, root, GLAY_PSEUDO_NONE, NULL, true, false, c->root_is_html ? GLAY_FILL_HTML : GLAY_FILL_NONE, &made, error)) != GLAY_OK) {
+  if ((r = element(c, root, GLAY_PSEUDO_NONE, NULL, true, c->root_is_html ? GLAY_FILL_HTML : GLAY_FILL_NONE, &made, error)) !=
+      GLAY_OK) {
     return r;
   }
   if (!made.makes_box) {
@@ -838,11 +913,14 @@ static GLAY_Result build(GLAY_Context * c, GLAY_Error * error) {
     if ((r = t->style(t->user, root, GLAY_PSEUDO_NONE, &s, &v, error)) != GLAY_OK) {
       return r;
     }
-    c->icb_flow = gmark_css_computed_flow(s);
+    r = principal(c, root, s, &c->icb_flow, error);
     gmark_css_computed_free(s);
-    return GLAY_OK;
+    return r;
   }
-  c->icb_flow = gmark_css_computed_flow(made.style);
+  if ((r = principal(c, root, made.style, &c->icb_flow, error)) != GLAY_OK) {
+    gmark_css_computed_free(made.style);
+    return r;
+  }
   if ((r = append(c, icb, root, GLAY_PSEUDO_NONE, &made, &root_box, error)) != GLAY_OK) {
     return r;
   }
@@ -860,7 +938,7 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
   const GMARK_CSS_Computed_Style * old;
   const GMARK_CSS_Computed_Style * parent_style;
   const GMARK_CSS_Value * a, * b;
-  GMARK_CSS_Flow fo, fn;
+  GMARK_CSS_Flow fo, fn, pflow;
   Made made;
   size_t kept = 0;
   GLAY_Result r;
@@ -877,7 +955,22 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
     }
   }
   c->refusal_count = kept;
-  if ((r = element(c, n, GLAY_PSEUDO_NONE, parent_style, parent_style == NULL, parent_style && glay_box_anonymous(glay_box_parent(parent)),
+  if (parent_style && !glay_box_parent(glay_box_parent(parent))) {
+    /* A child of the root: if it is the body, its writing mode or direction may be the principal one, which every box
+       is checked against, so a change of it rebuilds. */
+    GMARK_CSS_Flow now;
+    if ((r = principal(c, glay_box_node(parent), parent_style, &now, error)) != GLAY_OK) {
+      return r;
+    }
+    if (!flows_equal(&now, &c->icb_flow)) {
+      *rebuild = true;
+      return GLAY_OK;
+    }
+  }
+  if (parent_style) {
+    pflow = box_flow(c, parent);
+  }
+  if ((r = element(c, n, GLAY_PSEUDO_NONE, parent_style ? &pflow : NULL, parent_style == NULL,
            parent_style == NULL ? (c->root_is_html ? GLAY_FILL_HTML : GLAY_FILL_NONE)
                                 : (n == c->body ? GLAY_FILL_BODY : GLAY_FILL_NONE),
            &made, error)) != GLAY_OK) {
@@ -898,8 +991,8 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
     }
     for (int i = 0; i < 2 && !had; i++) {
       Made pm;
-      if ((r = element(c, n, i ? GLAY_PSEUDO_AFTER : GLAY_PSEUDO_BEFORE, made.style, false, parent_style == NULL,
-               GLAY_FILL_NONE, &pm, error)) != GLAY_OK) {
+      GMARK_CSS_Flow own = parent_style ? gmark_css_computed_flow(made.style) : c->icb_flow;
+      if ((r = element(c, n, i ? GLAY_PSEUDO_AFTER : GLAY_PSEUDO_BEFORE, &own, false, GLAY_FILL_NONE, &pm, error)) != GLAY_OK) {
         gmark_css_computed_free(made.style);
         return r;
       }

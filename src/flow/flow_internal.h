@@ -157,6 +157,19 @@ typedef struct GLAY_InlineUsed {
 GLAY_Result glay__block_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
     const GMARK_CSS_Flow * cb_flow, GLAY_Unit cb_inline, GLAY_InlineUsed * out, bool * clamped, GLAY_Error * error);
 
+/** The inline margins of a block-level box whose extent in the containing block's inline axis is already known
+    (`extent`, its margin box less its margins): CSS 2 §10.3.3 with that as the width and no padding or border apart. */
+void glay__solve_inline_margins(GLAY_Unit cb_inline, GLAY_Unit extent, GLAY_Margin ms, GLAY_Margin me, GLAY_Unit * used_ms,
+    GLAY_Unit * used_me, bool * clamped);
+
+/** The border-box inline size, in its own flow, of a box in an orthogonal flow whose inline size is a length (box
+    generation refuses any other, CSS Writing Modes 4, 7.3): `basis` is the containing block's size in that axis (its
+    block size; indefinite makes a min percentage 0 and a max percentage none), `cb_inline` the containing block's
+    inline size, which padding and border percentages resolve against. */
+GLAY_Result glay__orthogonal_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
+    const GMARK_CSS_Flow * flow, GLAY_Unit cb_inline, const GLAY_Size * basis, GLAY_Unit * border_box, bool * clamped,
+    GLAY_Error * error);
+
 /* ---- modes ---- */
 
 /** Which of the Quirks Mode Standard's fill quirks a block box takes (§3.6, §3.7). */
@@ -172,6 +185,7 @@ typedef struct GLAY_BlockModeData {
   bool independent;    ///< The box establishes an independent block formatting context (flow-root, the root element).
   bool quirks;         ///< The document is in quirks mode: the percentage height calculation quirk holds (§3.5).
   GLAY_FillQuirk fill; ///< The fill quirk the box takes, when its computed block size is `auto`.
+  bool principal;      ///< The root element's box: its used writing mode and direction are the space's, the principal writing mode (CSS Writing Modes 4, 8), not its computed ones.
 } GLAY_BlockModeData;
 
 /** The block mode's step and release (one function for every block box; the mode's data says which). */

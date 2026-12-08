@@ -489,8 +489,8 @@ a browser reports it), or `{case, refused}` naming every refusal, because a
 partial layout is never offered as an answer. An answer laid out in another
 viewport is wrong. The gate prints the score and fails if any answer is wrong.
 A refused case is counted, not failed. With block layout and quirks mode's
-block quirks, `display: contents` and block `::before` and `::after` the score
-is 43 of 62 cases determined-correct, with none wrong.
+block quirks, `display: contents`, block `::before` and `::after`, and writing modes the
+score is 49 of 68 cases determined-correct, with none wrong.
 The 19 refused cases are the ones with text, which inline layout (step 3.3)
 answers. The answers program registers markup's HTML presentational hints,
 because the body's 8px margin in a browser is one.
@@ -537,9 +537,9 @@ builds it: `inline`, `inline-block` and `ruby` (3.3); `list-item` and
 `run-in` (3.2); flex and grid (6); tables (7); `math` (8). Also refused: a
 replaced element (3.4), and an element whose `content` is a single image,
 which makes it one (CSS Generated Content 3; on an element any other `content`
-has no effect); a writing mode other than the containing block's, and a
-direction other than the root's (3.2); an intrinsic size keyword or function in
-a sizing property (3.5); a
+has no effect); a box in an orthogonal flow whose inline size is automatic or
+a percentage (3.5, below); an intrinsic size keyword or function in a sizing
+property (3.5); a
 property the property ledger refuses (§9), except an inline one, which
 layout-inline decides when inline layout builds a paragraph. A text node that
 is all document white space (space, tab, line feed, carriage return) under
@@ -616,13 +616,49 @@ anywhere.
   content, a zero `min-height` and a zero or `auto` height collapses through.
   It is placed where its top border edge would be with a bottom border, which
   is after the margins before it and not the ones after it.
-- **Independent formatting contexts** are the root and `display: flow-root`.
+- **Independent formatting contexts** are the root, `display: flow-root`, and
+  a box whose writing mode is not its parent box's (CSS Writing Modes 4, 3.1,
+  which makes its inner display type `flow-root`; markup, like both pinned
+  browsers, leaves the computed `display` as it is, so layout applies it).
   Their margins do not collapse with their children's. The root's margins never
   collapse: it is placed at its margins in the initial containing block, whose
-  size is the viewport and whose writing mode is the root's.
+  size is the viewport and whose writing mode is the principal one (below).
 - Clearance and floats are step 7's. Until then a space's exclusions and its
   margin strut on entry are not read. A fragment's scrollable overflow is its
   border box until overflow (3.6).
+
+**Writing modes** (CSS Writing Modes 4). The *principal writing mode* is the
+root's flow, except that when the root is an HTML `html` element with a `body`
+child whose `display` is not `none`, the root's used `writing-mode` and
+`direction` are the first such child's computed ones (8). The text lets
+`text-orientation` propagate too and does not require it; it stays the
+root's. The initial containing block and the root's box are laid out in it, and
+the root's children are checked against it. A tree without `html_name` has no
+HTML elements here. Containment turns the propagation off; `contain` is refused
+until 3.6, which adds that condition. A restyle of a child of the root that
+changes the principal writing mode rebuilds the boxes.
+
+A box whose block direction is the reverse of its parent's (`vertical-lr` in
+`vertical-rl`) is a parallel flow: an independent formatting context, laid out
+as any block box, its own children in its own flow. A box whose inline axis is
+its parent's block axis is an *orthogonal flow* (7.3). It is sized in its own
+writing mode: its inline size is its inline-axis sizing property, clamped by
+its min and max, against the containing block's block size; its padding and
+border percentages are of the containing block's inline size, as every box's
+are; its block size is its content's, and a percentage of it is of the
+containing block's inline size, which is always definite. It is then
+positioned in the parent's writing mode: its margins in the parent's block axis
+collapse with its siblings', and its margins in the parent's inline axis are
+solved by CSS 2 §10.3.3 with its extent as the width, so auto margins centre
+it. Chromium centres it; Firefox leaves it at the start (the corpus's
+`wm-orthogonal-*`, ruled for the text). The space stays in the parent's
+flow, so an orthogonal box's own inline size arrives as the space's fixed block
+size, and its dependency report names that field. An automatic inline size is
+fit-content from its min-content and max-content sizes (7.3.2), and a
+percentage one is automatic where the containing block's block size is not
+definite: both are intrinsic sizing's (3.5), and box generation refuses them.
+Where the available inline space is infinite a block container's automatic
+size is multi-column (7.3.1), which step 7 builds with multi-column layout.
 
 **Quirks mode's block quirks** (the Quirks Mode Standard §3.5 to §3.7) are
 applied when the context's document mode is quirks. Limited-quirks mode has no

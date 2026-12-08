@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>wm-orthogonal-definite</title>
+<meta name="spec" content="css-writing-modes-4 7.3">
+<meta name="assert" content="An orthogonal flow with a definite inline size is sized in its own writing mode and positioned in its parent's: its vertical margins collapse with its siblings', its auto horizontal margins centre it, and percentages are of its containing block's sizes in the physical axes.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { height: 10px; margin-bottom: 30px; } #v { writing-mode: vertical-rl; height: 100px; margin: 20px auto 0; } #k { width: 30px; }
+#w { writing-mode: vertical-lr; height: 50px; width: 25%; padding-top: 10%; } #b { height: 1px; }
+</style>
+<div id="a"></div><div id="v"><div id="k"></div></div><div id="w"></div><div id="b"></div>

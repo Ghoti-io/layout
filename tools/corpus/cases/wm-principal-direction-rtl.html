@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>wm-principal-direction-rtl</title>
+<meta name="spec" content="css-writing-modes-4 8; css2 §10.3.3">
+<meta name="assert" content="The body's direction is the root's used one: under rtl an over-constrained root ignores its left margin and sits at the right of the initial containing block.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+html { width: 600px; } body { direction: rtl; } #k { height: 5px; }
+</style>
+<div id="k"></div>

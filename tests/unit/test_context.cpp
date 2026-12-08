@@ -477,7 +477,7 @@ TEST(Contents, TextAndFlowAreJudgedByTheRightElement) {
       {"<div id=p><div id=c> </div></div>", "#p{white-space-collapse:preserve} #c{display:contents;white-space-collapse:collapse}",
           nullptr},
       {"<div id=c><div id=k></div></div>", "#c{display:contents;writing-mode:vertical-rl}",
-          "writing-mode other than the containing block's"},
+          "orthogonal flow: an automatic or percentage inline size"},
       {"<div id=c><div id=k></div></div>", "#c{display:contents;writing-mode:vertical-rl} #k{writing-mode:horizontal-tb}",
           nullptr},
       {"<div id=c></div>", "#c{display:contents} #c::before{content:'x';display:block}", "inline content"},
@@ -664,7 +664,7 @@ TEST(Generated, APseudoElementsDisplayAndPropertiesAreChecked) {
       {"content:'';display:table", "display: table (7)"},
       {"content:'';display:block;float:left", "float (7)"},
       {"content:'';display:block;width:max-content", "width: an intrinsic size (3.5)"},
-      {"content:'';display:block;writing-mode:vertical-lr", "writing-mode other than the containing block's (3.2)"},
+      {"content:'';display:block;writing-mode:vertical-lr", "orthogonal flow: an automatic or percentage inline size (3.5)"},
   };
   for (const Case & k : cases) {
     Page p("<div id=a></div>", std::string("#a::before{") + k.decl + "}");
@@ -695,6 +695,96 @@ TEST(Generated, ARestyleThatMakesOrRemovesOneRebuilds) {
   EXPECT_EQ(boxes[p.el("#k")].y, 0);
 }
 
+// ---- CSS Writing Modes 4: the principal writing mode, parallel and orthogonal flows ----
+
+// The body's writing mode and direction are the root's used ones and the initial containing block's (8): in vertical-rl
+// the blocks stack from the right edge, each as tall as the viewport.
+TEST(WritingModes, TheBodysWritingModeIsThePrincipalOne) {
+  Page p("<div id=a></div><div id=b></div>", "body{writing-mode:vertical-rl} #a{width:30px} #b{width:20px}");
+  Context cx(p);
+  auto boxes = layout(cx, viewport(1280, 800));
+  EXPECT_EQ(boxes[p.el("#a")], R(1250, 0, 30, 800));
+  EXPECT_EQ(boxes[p.el("#b")], R(1230, 0, 20, 800));
+  EXPECT_EQ(boxes[p.el("html")], R(1230, 0, 50, 800));
+}
+
+// The body's direction, too: under rtl an over-constrained root ignores its left margin, so it sits at the right.
+TEST(WritingModes, TheBodysDirectionIsTheRootsUsedOne) {
+  Page p("", "html{width:600px} body{direction:rtl}");
+  Context cx(p);
+  auto boxes = layout(cx, viewport(1280, 800));
+  EXPECT_EQ(boxes[p.el("html")].x, px(680));
+}
+
+// A body that is display: none gives nothing, and the root keeps its own writing mode.
+TEST(WritingModes, ABodyThatIsNoneIsPassedOver) {
+  Page p("", "html{writing-mode:vertical-lr;height:100px} body{display:none;writing-mode:vertical-rl}");
+  Context cx(p);
+  auto boxes = layout(cx, viewport(1280, 800));
+  // vertical-lr: the root's block-start is the left edge; its inline size (height) is 100px, its width its content's.
+  EXPECT_EQ(boxes[p.el("html")], R(0, 0, 0, 100));
+}
+
+// A parallel flow with the opposite block direction establishes an independent formatting context (3.1): its child's
+// margin stays inside it, and it stacks in its parent's direction.
+TEST(WritingModes, AReversedBlockDirectionIsIndependent) {
+  Page p("<div id=c><div id=k></div></div><div id=d></div>",
+      "body{writing-mode:vertical-rl} #c{writing-mode:vertical-lr;margin-right:7px} #k{width:10px;margin-left:5px}"
+      " #d{width:4px;margin-right:3px}");
+  Context cx(p);
+  auto boxes = layout(cx, viewport(1280, 800));
+  EXPECT_EQ(boxes[p.el("#c")], R(1280 - 7 - 15, 0, 15, 800));
+  EXPECT_EQ(boxes[p.el("#k")], R(1258 + 5, 0, 10, 800));
+  // #c has no margin on its left, so #d's 3px is the whole gap.
+  EXPECT_EQ(boxes[p.el("#d")], R(1258 - 3 - 4, 0, 4, 800));
+}
+
+// An orthogonal flow with a definite inline size (7.3): sized in its own writing mode (its height is its inline size,
+// its width its content's), positioned in its parent's (its vertical margins collapse with its siblings', its auto
+// horizontal margins centre it), and its percentages are of its containing block's sizes in the physical axes.
+TEST(WritingModes, AnOrthogonalFlowWithADefiniteInlineSize) {
+  Page p("<div id=a></div><div id=v><div id=k></div></div><div id=w></div><div id=b></div>",
+      "#a{height:10px;margin-bottom:30px} #v{writing-mode:vertical-rl;height:100px;margin:20px auto 0} #k{width:30px}"
+      " #w{writing-mode:vertical-lr;height:50px;width:25%;padding-top:10%} #b{height:1px}");
+  Context cx(p);
+  auto boxes = layout(cx, viewport(1280, 800));
+  EXPECT_EQ(boxes[p.el("#v")], R((1280 - 30) / 2.0, 40, 30, 100));
+  EXPECT_EQ(boxes[p.el("#k")], R((1280 - 30) / 2.0, 40, 30, 100));
+  EXPECT_EQ(boxes[p.el("#w")], R(0, 140, 320, 128 + 50));
+  EXPECT_EQ(boxes[p.el("#b")].y, px(140 + 178));
+}
+
+// An orthogonal box's inline size is given in the space's block axis, and the cache keys on it. In quirks mode a
+// parent whose height turns from auto to definite gives the child the same percentage basis (the walk had already
+// reached that size) but a different max-height, so only that key tells the cached result is stale.
+TEST(WritingModes, AnOrthogonalBoxsInlineSizeIsInItsCacheKey) {
+  Page p("<div id=g><div id=p><div id=v></div></div></div>",
+      "#g{height:200px} #v{writing-mode:vertical-rl;height:150px;max-height:50%} #p.h{height:200px}", true);
+  Context cx(p, true, GLAY_DOCUMENT_QUIRKS);
+  EXPECT_EQ(layout(cx, viewport())[p.el("#v")].h, px(150));
+  GMARK_Tree_Node * par = p.el("#p");
+  ASSERT_EQ(gmark_tree_element_set_attribute(par, nullptr, nullptr, "class", "h", 1), GMARK_TREE_OK);
+  p.sync();
+  GLAY_Change ch{par, GLAY_CHANGE_STYLE};
+  ASSERT_EQ(glay_context_changed(cx.c, &ch, 1, nullptr), GLAY_OK);
+  EXPECT_EQ(layout(cx, viewport())[p.el("#v")].h, px(100));
+}
+
+// Changing the body's writing mode rebuilds, and the root follows it.
+TEST(WritingModes, ARestyleOfTheBodysWritingModeReachesTheRoot) {
+  Page p("<div id=a></div>", "#a{width:30px;height:20px} body.v{writing-mode:vertical-rl}");
+  Context cx(p);
+  auto boxes = layout(cx, viewport(1280, 800));
+  EXPECT_EQ(boxes[p.el("#a")], R(0, 0, 30, 20));
+  GMARK_Tree_Node * body = p.el("body");
+  ASSERT_EQ(gmark_tree_element_set_attribute(body, nullptr, nullptr, "class", "v", 1), GMARK_TREE_OK);
+  p.sync();
+  GLAY_Change ch{body, GLAY_CHANGE_STYLE};
+  ASSERT_EQ(glay_context_changed(cx.c, &ch, 1, nullptr), GLAY_OK);
+  boxes = layout(cx, viewport(1280, 800));
+  EXPECT_EQ(boxes[p.el("#a")], R(1250, 0, 30, 20));
+}
+
 TEST(Refusal, TheStrictFormFailsNamingTheFeature) {
   struct Case {
     const char * body;
@@ -712,7 +802,9 @@ TEST(Refusal, TheStrictFormFailsNamingTheFeature) {
       {"<div id=a></div>", "#a{float:left}", "float"},
       {"<div id=a></div>", "#a{width:min-content}", "width: an intrinsic size"},
       {"<div id=a></div>", "#a{max-height:fit-content}", "max-height: an intrinsic size"},
-      {"<div id=a></div>", "#a{writing-mode:vertical-rl}", "writing-mode other than the containing block's"},
+      {"<div id=a></div>", "#a{writing-mode:vertical-rl}", "orthogonal flow: an automatic or percentage inline size"},
+      {"<div id=a></div>", "#a{writing-mode:vertical-rl;height:50%}", "orthogonal flow: an automatic or percentage inline size"},
+      {"<div id=a></div>", "#a{writing-mode:vertical-rl;height:50px}", nullptr},
       {"<div id=a></div>", "#a::before{content:'x'}", "display: inline"},
       {"<div id=a></div>", "#a{white-space-collapse:preserve}", nullptr}, // no text inside: nothing to refuse
       {"<div id=a> </div>", "#a{white-space-collapse:preserve}", "inline content"},
@@ -1008,13 +1100,15 @@ TEST(Cache, AChangeOfDisplayRebuildsTheBoxes) {
 // layout from scratch after every edit. It is seen to fail: an edit the caller does not report leaves the
 // incremental result stale, and the comparison catches it.
 TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
-  const char * classes[] = {"", "w1", "w2", "m1", "m2", "p1", "h1", "h2", "n", "f", "bb", "mx", "c", "g"};
+  const char * classes[] = {"", "w1", "w2", "m1", "m2", "p1", "h1", "h2", "n", "f", "bb", "mx", "c", "g", "vr", "vl", "ht"};
   const std::string sheet =
       ".w1{width:300px} .w2{width:40%} .m1{margin:7px auto 3px} .m2{margin:-5px 11px 13px -2px} .p1{padding:9px 1% 4px}"
       ".h1{height:33px} .h2{height:20%;min-height:6px} .n{display:none} .f{display:flow-root;margin-top:12px}"
       ".bb{box-sizing:border-box;width:50%;padding:5px;border:2px solid} .mx{max-width:120px;min-height:9px}"
       ".c{display:contents;padding-top:8px} .g::before{content:'';display:block;height:4px;margin-top:6px}"
-      ".g::after{content:'';display:flow-root;height:3px}";
+      ".g::after{content:'';display:flow-root;height:3px}"
+      ".vr{writing-mode:vertical-rl;height:60px;margin:4px auto} .vl{writing-mode:vertical-lr;height:40px}"
+      ".ht{writing-mode:horizontal-tb;width:50px;margin-left:auto}";
   const std::string body = "<div id=e0><div id=e1></div><div id=e2><div id=e3></div><div id=e4></div></div></div>"
                            "<div id=e5><div id=e6><div id=e7></div></div></div><div id=e8> </div><div id=e9></div>";
   // Text stays document white space, which makes no box: other text is inline content, refused until step 3.3.

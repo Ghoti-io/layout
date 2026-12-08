@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>wm-principal-vertical-rl</title>
+<meta name="spec" content="css-writing-modes-4 8">
+<meta name="assert" content="The body's writing-mode is the root's used one and the initial containing block's: under vertical-rl the blocks stack from the right edge, each as tall as the viewport.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+body { writing-mode: vertical-rl; } #a { width: 30px; } #b { width: 20px; }
+</style>
+<div id="a"></div><div id="b"></div>
