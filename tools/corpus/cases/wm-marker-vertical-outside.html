@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>wm-marker-vertical-outside</title>
+<meta name="spec" content="css-lists-3 #list-style-position-property; css-writing-modes-4 #block-flow">
+<meta name="assert" content="An outside marker in a vertical list stands before the column's start; the list item's text starts at its content edge.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.v { writing-mode: vertical-rl; height: 100px; }
+ul { margin: 0; padding: 0; padding-inline-start: 40px; list-style-type: 'X '; }
+</style>
+<ul class="v" id="a"><li id="i"><span id="s">XX</span> XX</li><li id="j">X<span id="t">X</span></li></ul>

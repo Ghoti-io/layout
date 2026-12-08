@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>bidi-override-inline</title>
+<meta name="spec" content="css-writing-modes-4 #unicode-bidi; css-writing-modes-4 #bidi-control-codes">
+<meta name="assert" content="unicode-bidi: bidi-override sets every character of the inline box in its direction: Latin right to left, Hebrew left to right.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: CSSFWOrientationTest; src: url(/fonts/CSSFWOrientationTest.otf); }
+html, body { margin: 0; padding: 0; }
+body { font: 25px/45px CSSFWOrientationTest; }
+#a, #b { width: 500px; }
+</style>
+<div id="a"><span id="o" style="unicode-bidi: bidi-override; direction: rtl"><span id="p">ab</span><span id="q">cd</span></span>x<span id="r">y</span></div><div id="b" style="direction: rtl"><span id="o2" style="unicode-bidi: bidi-override; direction: ltr"><span id="p2">אב</span><span id="q2">ג</span></span></div>

@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>bidi-override-block</title>
+<meta name="spec" content="css-writing-modes-4 #unicode-bidi; css-writing-modes-4 #bidi-control-codes">
+<meta name="assert" content="unicode-bidi: bidi-override and isolate-override on a block override all of its inline content in its direction.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: CSSFWOrientationTest; src: url(/fonts/CSSFWOrientationTest.otf); }
+html, body { margin: 0; padding: 0; }
+body { font: 25px/45px CSSFWOrientationTest; }
+#a, #b { width: 500px; }
+</style>
+<div id="a" style="unicode-bidi: bidi-override; direction: rtl"><span id="p">ab</span> <span id="q">cd</span>e</div><div id="b" style="unicode-bidi: isolate-override; direction: ltr; text-align: right"><span id="r">אב</span> <span id="s">ג</span></div>

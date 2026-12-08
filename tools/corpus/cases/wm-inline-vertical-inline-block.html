@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>wm-inline-vertical-inline-block</title>
+<meta name="spec" content="css-writing-modes-4 #orthogonal-flows; css-inline-3 #baseline-synthesis-box">
+<meta name="assert" content="A horizontal inline-block in a vertical line is aligned by its central baseline, the middle of its margin box, on the column's axis; it thickens the column it is taller than.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.v { writing-mode: vertical-rl; height: 100px; }
+.h { display: inline-block; writing-mode: horizontal-tb; }
+</style>
+<div class="v" id="a">X<span id="b" class="h" style="width: 10px; height: 12px"></span>X <span id="c" class="h" style="width: 36px; height: 8px; margin: 2px 3px 4px 5px"></span>X</div>

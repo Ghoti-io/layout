@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>bidi-isolate-inline</title>
+<meta name="spec" content="css-writing-modes-4 #unicode-bidi; css-writing-modes-4 #bidi-control-codes">
+<meta name="assert" content="unicode-bidi: isolate makes an inline box's Hebrew and digits a paragraph of their own, set right to left inside, beside the text around it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: CSSFWOrientationTest; src: url(/fonts/CSSFWOrientationTest.otf); }
+html, body { margin: 0; padding: 0; }
+body { font: 25px/45px CSSFWOrientationTest; }
+#a, #b { width: 500px; }
+</style>
+<div id="a"><span id="p">abc</span> <span id="s" style="unicode-bidi: isolate; direction: rtl">אבג 12</span> <span id="q">def</span></div><div id="b" style="direction: rtl"><span id="t">אב</span> <span id="u" style="unicode-bidi: isolate; direction: ltr">ab גד</span> 3</div>

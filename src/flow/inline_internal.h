@@ -167,6 +167,9 @@ bool glay__inline_decorates(const GLAY_InlineEnv * env, const GMARK_CSS_Computed
 /** Whether a style's `initial-letter` is not `normal`. */
 bool glay__inline_initial_letter(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style);
 
+/** A style's `unicode-bidi` as a ::GLAYINLINE_UnicodeBidi: 0 for `normal`. */
+int glay__inline_bidi(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style);
+
 /**
  * A ::first-letter's `initial-letter`, `initial-letter-align` and `initial-letter-wrap` (CSS Inline 3, 7), checked
  * where box generation makes it: what layout-inline cannot size or wrap is refused by name.
@@ -203,6 +206,9 @@ bool glay__inline_lf_breaks(const GLAY_InlineEnv * env, const GMARK_CSS_Computed
 /** Whether an inline box draws an edge at its inline start, and at its end, that can be other than zero: a margin,
     border or padding there (a percentage that is not zero counted), on a side a split around a block box draws. */
 void glay__inline_edge_sides(const GLAY_InlineEnv * env, const GLAY_Box * box, bool * start, bool * end);
+/** Whether an inline box's edges at its inline start and end are the same: the margin, the border width and the padding
+    of each side the same length (against any percentage basis), and each side drawn or neither. */
+bool glay__inline_edges_symmetric(const GLAY_InlineEnv * env, const GLAY_Box * box);
 /** Whether a block container lays out an inline formatting context: its first in-flow child is inline-level, it is a
     pseudo-element box whose text is its content, or its only child is its outside ::marker, whose line it makes. */
 bool glay__inline_owner(const GLAY_InlineEnv * env, const GLAY_Box * box);

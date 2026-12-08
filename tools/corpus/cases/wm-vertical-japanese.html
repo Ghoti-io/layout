@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>wm-vertical-japanese</title>
+<meta name="spec" content="css-writing-modes-4 #text-orientation; css-text-3 #line-breaking">
+<meta name="assert" content="Japanese set upright in vertical-rl, breaking between characters into columns.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: CSSFWOrientationTest; src: url(/fonts/CSSFWOrientationTest.otf); }
+html, body { margin: 0; padding: 0; }
+body { font: 25px/45px CSSFWOrientationTest; }
+.v { writing-mode: vertical-rl; height: 200px; text-autospace: no-autospace; text-spacing-trim: space-all; }
+</style>
+<div class="v" id="a">日本語の文章を<span id="s">縦に</span>書きます。漢字<span id="t">とかな</span></div>

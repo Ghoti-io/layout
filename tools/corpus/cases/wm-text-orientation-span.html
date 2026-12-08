@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>wm-text-orientation-span</title>
+<meta name="spec" content="css-writing-modes-4 #text-orientation">
+<meta name="assert" content="text-orientation on an inline box sets its own text: upright Latin inside a mixed column.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: VerticalText; src: url(/fonts/vertical-text.ttf); }
+html, body { margin: 0; padding: 0; }
+body { font: 25px/45px VerticalText; }
+.v { writing-mode: vertical-rl; height: 300px; text-autospace: no-autospace; }
+</style>
+<div class="v" id="a">Aa<span id="s" style="text-orientation: upright">Aa</span>Aa<span id="t">A</span></div>

@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>wm-text-combine-upright</title>
+<meta name="spec" content="css-writing-modes-4 #text-combine-upright">
+<meta name="assert" content="text-combine-upright: all sets its text in one em of the column, whatever its length.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.v { writing-mode: vertical-rl; height: 200px; }
+</style>
+<div class="v" id="a">X<span id="c" style="text-combine-upright: all">12</span>X<span id="d">X</span></div><div class="v" id="b">X<span id="e" style="text-combine-upright: all">2</span><span id="f">X</span></div>

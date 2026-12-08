@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>wm-inline-vertical-text-align</title>
+<meta name="spec" content="css-text-3 #text-align-property; css-writing-modes-4 #logical-directions">
+<meta name="assert" content="text-align in vertical text aligns along the column: center and end, in both directions.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.v { writing-mode: vertical-rl; height: 100px; }
+</style>
+<div class="v" id="a" style="text-align: center">X<span id="s">X</span></div><div class="v" id="b" style="text-align: end">X<span id="t">XX</span></div><div class="v" id="c" style="text-align: end; direction: rtl">X<span id="u">XX</span></div>

@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>wm-marker-vertical-inside</title>
+<meta name="spec" content="css-lists-3 #list-style-position-property; css-writing-modes-4 #block-flow">
+<meta name="assert" content="An inside marker in a vertical list is an inline box at the start of the first column.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.v { writing-mode: vertical-rl; height: 100px; }
+ol { margin: 0; padding: 0; list-style-position: inside; }
+li { white-space: pre; }
+</style>
+<ol class="v" id="a"><li id="i"><span id="s">XX</span></li><li id="j">X<span id="t">X</span></li></ol>

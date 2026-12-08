@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>wm-inline-vertical-padding</title>
+<meta name="spec" content="css-inline-3 #inline-box; css-writing-modes-4 #logical-directions">
+<meta name="assert" content="An inline box in vertical text has its inline-axis padding, border and margin along the column, and its block-axis padding and border across it about its content area.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.v { writing-mode: vertical-rl; height: 100px; }
+#s, #t, #u { padding-inline: 7px 3px; padding-block: 2px 5px; border: 2px solid; margin-inline: 4px 6px; }
+</style>
+<div class="v" id="a">X<span id="s">XX</span>X <span id="t">XXXXX</span></div><div class="v" id="b" style="writing-mode: vertical-lr">X<span id="u">XX</span>X</div>

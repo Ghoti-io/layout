@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>wm-sideways-lr</title>
+<meta name="spec" content="css-writing-modes-4 #valdef-writing-mode-sideways-lr">
+<meta name="assert" content="sideways-lr sets every character turned counter-clockwise, the columns stacked from the left, the text running up from the bottom.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.v { writing-mode: sideways-lr; height: 100px; }
+</style>
+<div class="v" id="a">XX <span id="s">XXX</span> XXXX X<span id="t">XX</span></div><div class="v" id="b" style="direction: rtl">X <span id="u">XX</span></div><div class="v" id="c" style="text-align: center">X<span id="w">X</span></div>

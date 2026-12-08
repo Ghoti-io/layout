@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>wm-intrinsic-vertical-nested</title>
+<meta name="spec" content="css-sizing-3 #intrinsic-sizes; css-writing-modes-4 #block-flow">
+<meta name="assert" content="In a vertical block, a vertical child of min-content or max-content height is sized by its columns.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.o { writing-mode: vertical-rl; height: 200px; }
+</style>
+<div class="o" id="a"><div id="b" style="height: min-content">XX XXX</div><div id="c" style="height: max-content">XX <span id="s">X</span></div><div id="d" style="height: fit-content; padding-block: 3px">X</div></div>

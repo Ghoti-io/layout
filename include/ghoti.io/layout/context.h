@@ -34,9 +34,19 @@
  * inline-level sets it, through layout-inline, in line boxes, in the faces the caller's font table
  * (::GLAY_Fonts) gives for its computed font properties. Each line box is a fragment with no box, a child of
  * its block container's fragment; each inline box on a line has a fragment there, a child of the line's, so an
- * inline box broken across lines has one fragment a line. Inline-level content beside block-level boxes is
+ * inline box broken across lines has one fragment a line, and one for each piece of a line that bidi reordering
+ * splits its content into. Inline-level content beside block-level boxes is
  * wrapped in anonymous block boxes (glay_box_anonymous()), and a text node's run is a box whose node is the
  * text node, whose text is glay_box_text()'s.
+ *
+ * **Vertical text and bidi** (design.md §12, "Vertical text and bidi"). In a vertical writing mode a line box is a
+ * column, stacked in the block direction (right to left in vertical-rl and sideways-rl, left to right in
+ * vertical-lr and sideways-lr), its text running down the column (up it in sideways-lr) from its inline-start side;
+ * the fragments are logical, so glay_logical_to_physical() turns them into the physical columns. Text is set by
+ * `text-orientation` and `text-combine-upright`, and a line's baselines are its dominant baseline's: the central one
+ * under mixed and upright, the alphabetic one in the sideways modes and under sideways. `unicode-bidi` and
+ * `direction` on inline boxes and block containers reorder the text of each line by the Unicode bidirectional
+ * algorithm.
  *
  * **Markers and run-in boxes** (design.md §12, "Markers", "Run-in boxes"). A list item's `::marker` box (a list
  * item `::before`'s or `::after`'s is ::GLAY_PSEUDO_BEFORE_MARKER or ::GLAY_PSEUDO_AFTER_MARKER, whose style the
@@ -44,8 +54,8 @@
  * content. An outside one is a block container whose fragment is a child of the list item's, placed on the
  * inline-start side of its border box with its first baseline on the list item's, and its line height joins the
  * list item's first line when that line is the list item's own or its first anonymous block's. A `run-in` box
- * that a block box follows is generated at the start of that box's first inline formatting context; any other is
- * an inline box.
+ * that a block box follows is generated at the start of that box's first inline formatting context (one that holds a
+ * block-level box is refused there); any other is an inline box.
  *
  * **The first line and the first letter** (design.md §12, "The first line and the first letter"). A `::first-line`
  * styles the content of its element's first formatted line, found through nested blocks; it generates no box, and a

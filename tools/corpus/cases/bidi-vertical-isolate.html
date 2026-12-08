@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>bidi-vertical-isolate</title>
+<meta name="spec" content="css-writing-modes-4 #unicode-bidi; css-writing-modes-4 #bidi-control-codes; css-writing-modes-4 #text-orientation">
+<meta name="assert" content="In vertical-rl Hebrew is set sideways and right to left reads upward; an isolate keeps its content together.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: CSSFWOrientationTest; src: url(/fonts/CSSFWOrientationTest.otf); }
+html, body { margin: 0; padding: 0; }
+body { font: 25px/45px CSSFWOrientationTest; }
+#a { writing-mode: vertical-rl; height: 500px; }
+</style>
+<div id="a"><span id="p">ab</span> <span id="s" style="unicode-bidi: isolate; direction: rtl">אב cd</span> <span id="q">ג</span></div>

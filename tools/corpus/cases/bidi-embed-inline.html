@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>bidi-embed-inline</title>
+<meta name="spec" content="css-writing-modes-4 #unicode-bidi; css-writing-modes-4 #bidi-control-codes">
+<meta name="assert" content="unicode-bidi: embed opens a right-to-left embedding round the inline box's content, which reorders the Latin and the digits in it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: CSSFWOrientationTest; src: url(/fonts/CSSFWOrientationTest.otf); }
+html, body { margin: 0; padding: 0; }
+body { font: 25px/45px CSSFWOrientationTest; }
+#a { width: 500px; }
+</style>
+<div id="a"><span id="e" style="unicode-bidi: embed; direction: rtl"><span id="p">ab</span> <span id="q">12</span> <span id="r">cd</span></span> <span id="z">ef</span></div>

@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>bidi-plaintext-block</title>
+<meta name="spec" content="css-writing-modes-4 #unicode-bidi; css-writing-modes-4 #bidi-control-codes; css-text-4 #bidi-linebox">
+<meta name="assert" content="unicode-bidi: plaintext on a block takes each paragraph's direction from its first strong character (UAX #9, P2), and with none is left to right (P3) whatever its direction; its lines align by it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: CSSFWOrientationTest; src: url(/fonts/CSSFWOrientationTest.otf); }
+html, body { margin: 0; padding: 0; }
+body { font: 25px/45px CSSFWOrientationTest; }
+.p { width: 500px; unicode-bidi: plaintext; }
+</style>
+<div id="a" class="p">אבג <span id="s">abc</span></div><div id="b" class="p" style="direction: rtl">abc <span id="t">אב</span></div><div id="c" class="p" style="direction: rtl">12 <span id="u">34</span></div><div id="d" class="p">12 <span id="w">א</span> x</div>

@@ -351,12 +351,13 @@ TEST(Contents, TextAndFlowAreJudgedByTheRightElement) {
           "white-space: an inline box's other than its block container's"},
       {"<div id=p><div id=c> </div></div>", "#p{white-space-collapse:preserve} #c{display:contents;white-space-collapse:collapse}",
           nullptr},
-      {"<div id=c><div id=k>X</div></div>", "#c{display:contents;writing-mode:vertical-rl}",
-          "inline layout in a vertical writing mode"},
+      {"<div id=c><div id=k>X</div></div>", "#c{display:contents;writing-mode:vertical-rl;dominant-baseline:alphabetic}",
+          "dominant-baseline other than auto in a vertical writing mode"},
       {"<div id=c><div id=k></div></div>", "#c{display:contents;writing-mode:vertical-rl} #k{writing-mode:horizontal-tb}",
           nullptr},
-      {"<div id=c></div>", "#c{display:contents} #c::before{content:'x';display:block;writing-mode:vertical-rl;height:9px}",
-          "inline layout in a vertical writing mode"},
+      {"<div id=c></div>",
+          "#c{display:contents} #c::before{content:'x';display:block;writing-mode:vertical-rl;height:9px;dominant-baseline:alphabetic}",
+          "dominant-baseline other than auto in a vertical writing mode"},
       {"<div id=c></div>", "#c{display:contents;float:left;width:min-content}", nullptr},
   };
   for (const Case & k : cases) {
@@ -548,7 +549,7 @@ TEST(Generated, APseudoElementsDisplayAndPropertiesAreChecked) {
     const char * decl;
     const char * feature;
   } cases[] = {
-      {"content:'';unicode-bidi:isolate", "unicode-bidi (3)"}, // display: inline, an inline box
+      {"content:'';vertical-align:center", "vertical-align: center (1b)"}, // display: inline, an inline box
       {"content:'';display:list-item",
           "display: list-item on ::before or ::after: no style for its ::before::marker or ::after::marker (3.9)"},
       {"content:'';display:table", "display: table (7)"},
@@ -991,9 +992,12 @@ TEST(Refusal, TheStrictFormFailsNamingTheFeature) {
   } cases[] = {
       {"<div>X</div>", "", nullptr},
       {"<span></span>", "", nullptr},
-      {"<div id=a>X</div>", "#a{unicode-bidi:plaintext}", "unicode-bidi"},
-      {"<span id=a></span>", "#a{unicode-bidi:isolate}", "unicode-bidi"},
-      {"<div id=a>X</div>", "#a{writing-mode:vertical-rl;height:50px}", "inline layout in a vertical writing mode"},
+      {"<div id=a>X</div>", "#a{unicode-bidi:plaintext}", nullptr},
+      {"<div id=a>X<br>Y</div>", "#a{unicode-bidi:plaintext}",
+          "unicode-bidi: plaintext on a block container whose inline content has a forced line break"},
+      {"<span id=a></span>", "#a{unicode-bidi:isolate}", nullptr},
+      {"<div id=a>X</div>", "#a{writing-mode:vertical-rl;height:50px}", nullptr},
+      {"<div id=a>X</div>", "#a{writing-mode:vertical-rl;height:50px;text-box-trim:trim-both}", "text-box-trim in a vertical writing mode"},
       {"<div id=a></div>", "#a{display:flex}", "display: flex"},
       {"<div id=a></div>", "#a{display:-webkit-box}", "display: -webkit-box"},
       {"<div id=a></div>", "#a{display:-webkit-inline-box}", "display: -webkit-inline-box"},
@@ -1034,15 +1038,16 @@ TEST(Refusal, TheStrictFormFailsNamingTheFeature) {
 
 TEST(Refusal, TheReportingFormLaysOutTheRest) {
   Page p("<div id=a>X</div><span id=s>Y</span><div id=b></div>",
-      "#a{height:20px;float:left;unicode-bidi:plaintext} #s{unicode-bidi:isolate} #b{height:5px}");
+      "#a{height:20px;float:left;text-align:'.'} #s{vertical-align:center} #b{height:5px}");
   Context cx(p, false);
   auto boxes = layout(cx, viewport());
-  // A refused property is laid out as its initial value: the float as none, unicode-bidi as normal, so the span's
-  // line (16px of the test font at line-height: normal, its anonymous block's) comes after #a.
+  // A refused property is laid out as its initial value: the float as none, text-align as start and vertical-align as
+  // baseline, so the span's line (16px of the test font at line-height: normal, its anonymous block's) comes after #a.
   EXPECT_EQ(boxes[p.el("#a")], R(0, 0, 1280, 20));
   EXPECT_EQ(boxes[p.el("#s")], R(0, 20, 16, 16));
   EXPECT_EQ(boxes[p.el("#b")].y, px(20 + 16));
-  std::vector<std::string> want = {"float (7)", "unicode-bidi (3)", "unicode-bidi (3)"};
+  std::vector<std::string> want = {"float (7)", "text-align: a string (character alignment in a table column) (7)",
+      "vertical-align: center (1b)"};
   EXPECT_EQ(cx.refused.features, want);
   // Reported again at every layout, for the tree as it is.
   layout(cx, viewport(1000));
@@ -1346,10 +1351,12 @@ TEST(Cache, IncrementalEqualsScratchOverGeneratedEdits) {
       ".li{display:list-item;list-style-type:none;counter-increment:k;margin-top:3px}"
       ".q::after{content:open-quote;quotes:none;display:block;height:2px}"
       // Inline boxes and what an inline formatting context reads (step 3.3a).
-      // (unicode-bidi: the user-agent sheet isolates a div, and an isolated inline box is refused.)
-      ".i1,.i2,.i3,.i4{display:inline;unicode-bidi:normal} .i1{padding:0 3px;margin-left:2px}"
-      ".i2{vertical-align:5px;line-height:30px} .i3{box-decoration-break:clone;border-right:4px solid} .i4{font-size:10px}"
-      ".t1{text-align:center;width:90px} .t2{text-indent:15px;line-height:25px} .t3{white-space:pre;width:70px}"
+      // (unicode-bidi: the user-agent sheet isolates a div, and an isolate around more than one text run is refused; an
+      // override and an embedding are taken on an inline box, and plaintext on a block container, step 3.3g.)
+      ".i1,.i2,.i3,.i4{display:inline;unicode-bidi:normal} .i1{padding:0 3px;margin-left:2px;unicode-bidi:bidi-override;direction:rtl}"
+      ".i2{vertical-align:5px;line-height:30px} .i3{box-decoration-break:clone;border-right:4px solid;unicode-bidi:embed;direction:rtl}"
+      ".i4{font-size:10px}"
+      ".t1{text-align:center;width:90px} .t2{text-indent:15px;line-height:25px;unicode-bidi:plaintext} .t3{white-space:pre;width:70px}"
       // The intrinsic size keywords, which measure (step 3.5), and an orthogonal flow sized from its content.
       ".k1{width:min-content} .k2{width:max-content;padding-left:5%} .k3{width:fit-content;padding:0 4px}"
       ".k4{width:30px;min-width:max-content} .k5{width:fit-content(50px)} .k6{max-width:min-content}"

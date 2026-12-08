@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>bidi-isolate-override-inline</title>
+<meta name="spec" content="css-writing-modes-4 #unicode-bidi; css-writing-modes-4 #bidi-control-codes">
+<meta name="assert" content="unicode-bidi: isolate-override isolates the inline box and overrides its content.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: CSSFWOrientationTest; src: url(/fonts/CSSFWOrientationTest.otf); }
+html, body { margin: 0; padding: 0; }
+body { font: 25px/45px CSSFWOrientationTest; }
+#a, #b { width: 500px; }
+</style>
+<div id="a" style="direction: rtl"><span id="p">אב</span> <span id="s" style="unicode-bidi: isolate-override; direction: ltr">גד 12</span> <span id="q">הו</span></div><div id="b"><span id="t">ab</span><span id="u" style="unicode-bidi: isolate-override; direction: rtl">cd</span><span id="v">ef</span></div>

@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>wm-intrinsic-vertical</title>
+<meta name="spec" content="css-sizing-3 #intrinsic-sizes; css-writing-modes-4 #orthogonal-flows">
+<meta name="assert" content="A vertical block's min-content and max-content heights are its text's longest unbreakable piece and its whole length, laid in columns.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.v { writing-mode: vertical-rl; }
+</style>
+<div class="v" id="a" style="height: max-content">XX XXX X</div><div class="v" id="b" style="height: min-content">XX XXX X</div><div class="v" id="c" style="height: fit-content">XX <span id="s">XXX</span></div>

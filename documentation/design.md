@@ -39,8 +39,9 @@ collapsing, and the result cache; and inline formatting contexts (§12, "Inline
 formatting contexts"): text and inline boxes set in lines through
 layout-inline, anonymous block boxes, line heights, the strut and the
 baselines a block takes from its lines; atomic inlines and the rest of the
-baseline model; and markers and run-in. The first line and letter come next,
-then positioning, then flex and grid, then floats, tables, multi-column and
+baseline model; markers and run-in; the first line and letter; the text
+properties; and vertical writing modes and bidi. Positioning comes next, then
+flex and grid, then floats, tables, multi-column and
 fragmentation. A feature that is not built is refused by name
 (::GLAY_ERR_UNSUPPORTED, naming it), never approximated.
 
@@ -359,7 +360,9 @@ by hand, in the same way.
 | --- | --- | --- |
 | Box generation: `display`, anonymous boxes, `display: contents`, `::before`, `::after`, `::marker`, list markers, counters and generated content | 3 | counter scope is document order |
 | Block layout, margin collapsing, collapsing through, independent formatting contexts | 3 | the margin strut is a propagated output (§3) |
-| Inline layout: paragraphs built and placed through layout-inline, `::first-line`, `::first-letter`, `initial-letter` | 3 | built (3.3a to 3.3d) |
+| Inline layout: paragraphs built and placed through layout-inline, `::first-line`, `::first-letter`, `initial-letter`, the text properties | 3 | built (3.3a to 3.3f) |
+| Inline layout in vertical writing modes: columns, `text-orientation`, `text-combine-upright`, the central baseline | 3 | built (3.3g); what layout-inline's columns cannot make is refused for it (1b, §12) |
+| The bidirectional algorithm in lines: `unicode-bidi` and `direction` on inline boxes and block containers, inline boxes split by reordering | 3 | built (3.3g); what one control per span cannot carry is refused for layout-inline (1b, §12) |
 | Intrinsic sizing: the measure operation, contributions, the intrinsic size keywords and functions in both axes | 3 | built (3.5); `calc-size()` is 3.9's and `anchor-size()` 4's |
 | Cyclic percentage: a preferred size percentage inside a measure | 3 | behaves as `auto` (CSS Sizing 3, 5.2.1); built (3.5) |
 | Cyclic percentage: a max size percentage inside a measure | 3 | behaves as `none`; built (3.5) |
@@ -683,6 +686,46 @@ Firefox measures otherwise. Two cases are refused: emphasis marks and
 `keep-all` on Thai (1b, §12 "The text properties"). The score is 269 of 279
 cases determined-correct, with none wrong and eight refused.
 
+Those two are now settled. Small capitals are capitals "reduced to the size of
+the lowercase letters" (CSS Fonts 4), so the synthesized scale is the face's
+x-height over its cap height, 1016/1436 in Lato, and the width is ruled as a
+length (7691/64 px; Chromium scales by 0.7 and Firefox by 0.8). The
+`font-size-adjust` case was rewritten with ratios that keep each used size a
+whole number of 1/64 px per font unit (1.016, and `cap-height 1.436` at
+15.625px, both 62.5px or 31.25px used), and its two values are ruled for
+Chromium, which reads the x-height and cap height from Lato's OS/2 table, the
+font's own metrics CSS Values 4 prefers where it has them; Firefox's used
+sizes come from another measure.
+
+Vertical text and bidi (3.3g) added 33 cases, from CSS Writing Modes 4, CSS
+Inline 3 and CSS 2: columns in `vertical-rl` and `vertical-lr`, right to left
+and aligned, an inline box with padding and one broken across columns, a line
+height, inline-blocks of the other writing mode, inside and outside markers, a
+`::first-line`, Japanese, intrinsic heights of vertical blocks and of vertical
+children of one, `text-orientation` mixed, upright and sideways and on an
+inline box, `sideways-rl` and `sideways-lr` (with padding), `text-combine-upright`,
+a vertical inline-block in a horizontal line; and `unicode-bidi` embed, isolate,
+bidi-override, isolate-override and plaintext on inline boxes and on blocks, an
+isolate of Arabic, and an isolate in a column. Hebrew and Arabic are set in
+CSSFWOrientationTest and the text orientation cases in VerticalText, at 25px on
+45px lines, so that every half-leading is a whole pixel: on 40px lines Chromium
+truncates a 7.5px half-leading to 7px and Firefox keeps it. 126 values are
+ruled. In those fonts at 25px Chromium's sums of advances drift by a few 1/64 px
+where Firefox's are exact, and 90 values are ruled for Firefox as the earlier
+precision rulings are. Firefox rounds each half of a vertical content area out
+to a whole pixel (9.5px from the line's edge and 26px wide, where the text puts
+the 25px content area on the central axis of a 45px column, 10px in) and each
+upright glyph's vertical advance up to a whole pixel; 32 values are ruled for
+Chromium, whose values are the exact ones. An inline-block in a column is
+aligned by the middle of its margin box, its synthesized central baseline in
+an inline formatting context (CSS Inline 3; Chromium), and in
+`wm-text-orientation-span` a position after sideways and upright runs is ruled
+as a length, 102.5px, between Chromium's float sum and Firefox's rounded
+advances. Both browsers set a plaintext paragraph with no strong character left
+to right, the default of UAX #9's rule P3, which layout had taken from the
+block's `direction` and now follows. The score is 304 of 312 cases
+determined-correct, with none wrong, none undetermined and eight refused.
+
 ## 12. The layout context, block layout and inline layout
 
 **The entry point** is the layout context (`context.h`). It is made over a
@@ -701,13 +744,14 @@ it lands. A refusal names the step that builds it:
 | --- | --- |
 | 3.1 | this section: the entry point, block boxes, block layout, the result cache |
 | 3.2 | the rest of box generation: `display: contents`, `list-item` and `::marker`, `::before` and `::after` with content, counters and quotation marks; the principal writing mode, orthogonal flows and writing modes in block layout; quirks mode's block quirks (built, below) |
-| 3.3 | inline layout through layout-inline, and everything that holds text, in six parts: |
+| 3.3 | inline layout through layout-inline, and everything that holds text, in seven parts: |
 | 3.3a | inline formatting contexts: text and inline boxes, anonymous block boxes, inline box edges, line heights and the strut, the lines' baselines (built, below) |
 | 3.3b | atomic inlines (`inline-block`, `inline flow-root`, an inline of another writing mode) and the baseline model: `vertical-align: top` and `bottom`, `baseline-source`, `dominant-baseline` (built, below); `vertical-align: center` and the baselines other than the alphabetic one are layout-inline's to give (1b) |
 | 3.3c | markers placed inside and outside, `marker-side`, `font-variant-numeric`, inline list items, `run-in` (built, below); `list-item` on `::before` and `::after` waits on markup for the nested marker's style, `quotes: auto` on locale data (both 3.9), and `leader()` on layout-inline (1b) |
 | 3.3d | `::first-line`, `::first-letter`, `initial-letter`, `text-box-trim`, decoration propagation (built, below); what layout-inline does not give is refused for it (1b), and the rest by name with its step |
 | 3.3e | the line height quirks of quirks and limited-quirks mode, the scripts that break by dictionary, the x-height and cap height measured from glyphs (built, below); what layout-inline does not give is refused for it (1b) |
 | 3.3f | the text properties: font features and variations, case transforms, line breaking, hyphenation by the caller's patterns, `tab-size`, justification and spacing, `inline-sizing`, `text-fit`, the content language (built, below); what layout-inline does not give is refused for it (1b) |
+| 3.3g | vertical text and bidi: inline formatting contexts in vertical writing modes, `text-orientation`, `sideways-rl` and `sideways-lr`, `text-combine-upright`, the central baseline, `unicode-bidi` on inline boxes and block containers, intrinsic sizes in vertical modes (built, below); what layout-inline does not give is refused for it (1b) |
 | 3.4 | replaced elements |
 | 3.5 | intrinsic sizing: the measure operation and the intrinsic size keywords (built, below) |
 | 3.6 | overflow and containment |
@@ -1442,7 +1486,12 @@ when its content starts with a block box, at the start of that box's, down to
 the first box that holds inline content. White space after the last run-in is
 not between two, so it stays where it was, and collapses. Any other run-in is
 an inline box like any other, in an anonymous block box with the inline
-content after it. No pinned browser implements `run-in`, so its cases are unit
+content after it. A run-in that holds a block-level box (in its own flow, or
+inside an inline box or a `display: contents` element in it) is an inline box
+broken around that block (CSS 2 §9.2.1.1), which cannot move into the block
+box after it; where one would run in it is refused (`display: run-in on an
+element that holds a block-level box`, 3.9), and the reporting form leaves it
+where it is. No pinned browser implements `run-in`, so its cases are unit
 tests only (`test_marker.cpp`), worked from the section's text. A restyle that
 makes or unmakes a run-in rebuilds the boxes.
 
@@ -1577,6 +1626,93 @@ its box's style and the face's metrics. Refused: `text-decoration-line` on a
 element's `text-decoration-line` or `text-box-trim`, which reach past its own
 box.
 
+**Vertical text and bidi** (step 3.3g; CSS Writing Modes 4 §2 to §5 and §7;
+CSS Inline 3 §3 and §4; CSS 2 §8.6 and §9.10).
+
+*Columns.* In a vertical writing mode layout-inline sets each line as a
+column: its length is the block container's content height, its thickness its
+line height, and its text runs down it (up it in `sideways-lr`, whose lines
+read from the bottom) from the inline-start side, the bottom under `direction:
+rtl` (the top in `sideways-lr`). The columns stack in the block direction, from
+the right in `vertical-rl` and `sideways-rl` and from the left in `vertical-lr`
+and `sideways-lr`. Line fragments stay logical: a column's inline size is the
+container's content height and its block size its thickness, which
+glay_logical_to_physical() turns into the physical column. `text-orientation`
+(mixed, upright, sideways) is passed for the paragraph and for each span, an
+inline box's own; `upright` makes the used direction `ltr` and its characters
+strong left-to-right (§5.1). `text-combine-upright` sets its text in one em of
+the column.
+
+*Baselines.* Under `mixed` and `upright` in `vertical-rl` and `vertical-lr`
+the dominant baseline is central (CSS Inline 3 §3.1): every run sits on the
+column's central axis, and a line fragment's baselines are that axis. In the
+sideways modes and under `sideways` it is alphabetic, which layout-inline sets
+half of the font's ascent less its descent from the axis, toward the line-under
+side (the block end, or the block start in `vertical-lr`), and the line's
+baselines are there. An inline box's content area is its font's ascent and
+descent together, centered on the axis, with its block-axis padding and border
+outside it, the block-start side the right in the `-rl` modes and the left in
+the `-lr` ones. An atomic inline of the other axis is aligned by its central
+baseline, the middle of its margin box (CSS Inline 3 §4.1, the margin box in an
+inline formatting context), and thickens the column it is wider than.
+
+*Bidi.* A computed `unicode-bidi` other than `normal` on an inline box is set
+on each span of its content, in its used direction, so layout-inline opens the
+embedding, override or isolate round each span's text; an embedding or override
+closed and opened again between two spans is the same levels as one round both
+(UAX #9, X9 and X10), and an isolate is not, so an isolate, isolate-override
+or plaintext box holds one span (below). `bidi-override` and `isolate-override`
+on a block container override every span of its content in its direction.
+`plaintext` on a block container gives its paragraph the direction of its first
+strong character outside isolates (UAX #9, P2), left to right where it has none
+(P3: CSS Writing Modes 4 sets the direction "rather than by the direction
+property"); its lines align by that direction. A paragraph whose text is
+reordered can split an inline box apart on a line (CSS 2 §9.10): its fragments
+on the line are the stretches of its runs that no other content lies between,
+in visual order, each a fragment of its own, and its edges are where
+layout-inline drew them.
+
+*Intrinsic sizes.* A vertical block's min-content and max-content heights are
+layout-inline's two sizes of its column text, its longest unbreakable piece and
+its whole length (CSS Sizing 3), as a horizontal block's widths are.
+
+*What layout-inline cannot make* is refused for its step 1b, each by name. A
+column is set on one axis and is as thick as its runs' extents aligned on the
+alphabetic baseline, so every box in it must have its block container's font
+metrics, size, line height and baseline: an inline box in vertical text of
+another font, line height or `vertical-align`; a `::first-line` that changes
+the font or line height of vertical text; `dominant-baseline` other than `auto`
+in a vertical writing mode; an atomic inline in vertical text whose own writing
+mode is vertical (its central baseline is its content's, which layout-inline is
+not given), one whose dominant baseline is alphabetic (`sideways`), and one
+whose `vertical-align` moves it; `initial-letter`, `text-box-trim` and
+`text-fit` in a vertical writing mode; and inline layout in a vertical writing
+mode in quirks and limited-quirks mode (the line height quirks have no column
+form in layout-inline). What layout-inline would need is per-run dominant
+baselines with an alignment of each run in the column (central, alphabetic and
+the shifts), and a strut per inline box. For bidi it opens one control per span
+and none nested, so these are refused: `unicode-bidi: isolate`,
+`isolate-override` or `plaintext` on an inline box whose content is more than
+one text run; `unicode-bidi` other than normal on an inline box in another that
+has one, on one that holds a forced line break (a paragraph break ends every
+embedding, which CSS reopens after it), and on one in a block container of
+`bidi-override`, `isolate-override` or `plaintext`; `plaintext` on a block
+container whose inline content has a forced line break (each paragraph would
+have its own direction); and `bidi-override` or `isolate-override` on one whose
+text keeps a segment break. A list of the controls each span opens and closes,
+outermost first, or of byte offsets at which a control is inserted for the bidi
+algorithm alone, would carry all of them. layout-inline also puts a span's
+start and end edges where its text begins and ends in reading order, where CSS
+2 §8.6 puts them on the side the box's own direction names, so an inline box
+with a margin, border or padding at its inline start or end is refused where its
+text may read against its direction: where its content is not overridden in its
+direction and its embedding is of the other direction, or it holds a character
+of the other direction (for a right-to-left box a European number too, which
+sits at an even level), a bidi control or an inline box of its own
+`unicode-bidi`, or, having no strong character of its direction to settle its
+neutrals, its paragraph holds any of those and its two sides' edges are not the
+same.
+
 **What is refused**, by name, the box's or the text's element named:
 
 - No fonts in the options: `inline content (no fonts given)`; a style whose
@@ -1586,8 +1722,8 @@ box.
   declined, so that markup assumed it: `ex units without the font's metric`,
   and likewise `ch`, `cap`, `ic`, `lh` and the root forms (step `-`). The
   reporting form lays the style out with the assumed value.
-- A block container in a vertical writing mode (3.3: the line geometry is
-  horizontal so far), an inline-block's own included.
+- What a column of layout-inline cannot make, and what one bidi control a
+  span cannot carry (1b, "Vertical text and bidi" above).
 - What layout-inline has no alignment for, each by its value (1b):
   `vertical-align: center` (layout-inline has `top` and `bottom` but no
   centering against the line box); an `alignment-baseline` other than the
@@ -1596,9 +1732,6 @@ box.
   not; a `dominant-baseline` other than `auto` and `alphabetic`
   (`dominant-baseline: central` and the others), because layout-inline aligns
   by the alphabetic baseline and has no baseline tables for the rest.
-- `unicode-bidi` other than `normal` on an inline box, and `bidi-override`,
-  `isolate-override` and `plaintext` on a block container (3; `embed` and
-  `isolate` do nothing on a block container).
 - A `text-align` string, character alignment in a table column (7).
 - What layout-inline does not yet build, on its own list (1b): what it takes
   once a paragraph, refused where an inline box differs from its container:

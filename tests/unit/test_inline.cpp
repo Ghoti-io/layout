@@ -729,11 +729,17 @@ TEST(Refusals, InlineContentIsRefusedByName) {
       {"<div><span id=a>X</span></div>", "#a{vertical-align:top}", nullptr},
       {"<div><span id=a>X</span></div>", "#a{vertical-align:center}", "vertical-align: center (1b)"},
       {"<div><span id=a>X</span></div>", "#a{display:inline-block}", nullptr},
-      // An inline box of another writing mode is an inline-block, whose own text is vertical (3.3).
-      {"<div><span id=a>X</span></div>", "#a{writing-mode:vertical-rl}", "inline layout in a vertical writing mode (3.3)"},
-      {"<div><span id=a>X</span></div>", "#a{unicode-bidi:isolate}", "unicode-bidi (3)"},
-      {"<div id=a>X</div>", "#a{unicode-bidi:plaintext}", "unicode-bidi (3)"},
-      {"<div id=a>X</div>", "#a{writing-mode:vertical-rl;height:9px}", "inline layout in a vertical writing mode (3.3)"},
+      // An inline box of another writing mode is an inline-block, whose own text is vertical.
+      {"<div><span id=a>X</span></div>", "#a{writing-mode:vertical-rl}", nullptr},
+      {"<div><span id=a>X</span></div>", "#a{unicode-bidi:isolate}", nullptr},
+      {"<div id=a>X</div>", "#a{unicode-bidi:plaintext}", nullptr},
+      {"<div id=a>X</div>", "#a{writing-mode:vertical-rl;height:9px}", nullptr},
+      // Vertical text at other metrics than its block container's, and an isolate around two text runs (test_vertical.cpp,
+      // test_bidi.cpp).
+      {"<div id=a>X<span id=b>Y</span></div>", "#a{writing-mode:vertical-rl;height:90px} #b{font-size:30px}",
+          "an inline box in vertical text of a font, line-height or vertical-align other than its block container's (1b)"},
+      {"<div><span id=a>X<b>Y</b></span></div>", "#a{unicode-bidi:isolate}",
+          "unicode-bidi: isolate, isolate-override or plaintext on an inline box whose content is more than one text run (1b)"},
       {"<div><span id=a>X</span></div>", "#a{white-space:pre}", "white-space: an inline box's other than its block container's (1b)"},
       {"<div><span id=a>X<span id=b>Y</span></span></div>", "#b{font-size:30px}",
           "an inline box in another of a different font, line-height or vertical-align (1b)"},
@@ -1156,7 +1162,8 @@ TEST(Br, Display) {
 TEST(Cache, TextAndInlineEditsEqualScratch) {
   Page live("<div id=a>XX <span id=s>YY</span> ZZ</div><div id=b>Q</div>",
       std::string(kBase) + "#a{width:100px} .p{padding:0 9px} .c{text-align:center} .f{font-size:10px}"
-                           " .u{unicode-bidi:bidi-override} .k{font-feature-settings:'kern' 0;font-variant-ligatures:none}"
+                           " .u{unicode-bidi:bidi-override;direction:rtl} .q{text-align:'.'} .v{writing-mode:vertical-rl}"
+                           " .i{unicode-bidi:isolate;direction:rtl} .k{font-feature-settings:'kern' 0;font-variant-ligatures:none}"
                            " .t{text-transform:uppercase} .h{hyphens:auto}");
   static const char kX[] = "x1x"; // Liang's patterns: a break between any two x
   GLAY_HyphenationPatterns en{};
@@ -1174,8 +1181,11 @@ TEST(Cache, TextAndInlineEditsEqualScratch) {
   } edits[] = {
       {"#s", "p", nullptr}, {"#a", "c", nullptr}, {"#a", nullptr, "XX XX XX XX"}, {"#s", "f", nullptr},
       {"#b", "f", nullptr}, {"#a", "", nullptr},  {"#s", nullptr, "Y Y Y Y Y Y Y"}, {"#b", nullptr, " "},
-      // A refusal of the container found when its inline content is met: a restyle in place would not meet it.
-      {"#a", "u", nullptr}, {"#a", "", nullptr},
+      // A refusal of the container found when its inline content is met: a restyle in place would not meet it. Then
+      // an override of the container's content, its writing mode (its lines in columns; the span back at the container's
+      // font size first), and an isolate on the span.
+      {"#a", "q", nullptr}, {"#a", "u", nullptr}, {"#s", "", nullptr}, {"#a", "v", nullptr}, {"#s", "i", nullptr}, {"#a", "v u", nullptr},
+      {"#s", "", nullptr}, {"#a", "", nullptr},
       // The text properties: a font feature, a case transform, then hyphens (refused: no patterns for no language)
       // and the language that the patterns serve, which hyphenates the long word into lines.
       {"#s", "k", nullptr}, {"#s", "t", nullptr}, {"#a", nullptr, "XXXXXXXXXXXX "}, {"#a", "h", nullptr},
@@ -1200,8 +1210,11 @@ TEST(Cache, TextAndInlineEditsEqualScratch) {
     Laid want = lay(scratch);
     EXPECT_EQ(std::vector<std::string>(inc.refused.features.begin() + before, inc.refused.features.end()),
         scratch.refused.features) << ed.selector << " " << (ed.cls ? ed.cls : ed.text);
-    if (ed.cls && std::strcmp(ed.cls, "u") == 0) {
-      EXPECT_EQ(scratch.refused.features, (std::vector<std::string>{"unicode-bidi (3)"}));
+    if (ed.cls && std::strcmp(ed.cls, "q") == 0) {
+      EXPECT_EQ(scratch.refused.features, (std::vector<std::string>{"text-align: a string (character alignment in a table column) (7)"}));
+    }
+    if (ed.cls && (std::strcmp(ed.cls, "u") == 0 || std::strcmp(ed.cls, "v") == 0 || std::strcmp(ed.cls, "i") == 0)) {
+      EXPECT_EQ(scratch.refused.features, std::vector<std::string>{}) << ed.cls;
     }
     for (const char * sel : {"#a", "#s", "#b"}) {
       EXPECT_EQ(got.at(live.el(sel)), want.at(live.el(sel))) << ed.selector << " " << (ed.cls ? ed.cls : ed.text) << " " << sel;

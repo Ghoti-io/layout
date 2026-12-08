@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>wm-text-orientation-mixed</title>
+<meta name="spec" content="css-writing-modes-4 #text-orientation">
+<meta name="assert" content="text-orientation: mixed sets Latin letters sideways, on their horizontal advances, and Japanese upright, on its vertical ones.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: VerticalText; src: url(/fonts/vertical-text.ttf); }
+html, body { margin: 0; padding: 0; }
+body { font: 25px/45px VerticalText; }
+.v { writing-mode: vertical-rl; height: 300px; text-autospace: no-autospace; }
+</style>
+<div class="v" id="a">A<span id="s">あ</span>a<span id="t">1</span>A</div>

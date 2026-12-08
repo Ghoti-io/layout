@@ -2132,9 +2132,41 @@ static GLAY_Result runin_keep(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Com
   return GLAY_OK;
 }
 
+/* Whether element `n`'s content holds a block-level box in its own flow: a child whose display is block-level, or one
+   inside a child that is an inline box or has `display: contents`. */
+static GLAY_Result holds_block(GLAY_Context * c, GLAY_Node n, bool * out, GLAY_Error * error) {
+  const GLAY_StyledTree * t = c->tree;
+  GLAY_Result r = GLAY_OK;
+  *out = false;
+  for (GLAY_Node k = t->first_child(t->user, n); k && !*out && r == GLAY_OK; k = t->next_sibling(t->user, k)) {
+    GMARK_CSS_Computed_Style * s = NULL;
+    uint64_t v = 0;
+    GLAY_DisplayRead d;
+    if (t->kind(t->user, k) != GLAY_NODE_ELEMENT) {
+      continue;
+    }
+    if ((r = t->style(t->user, k, GLAY_PSEUDO_NONE, &s, &v, error)) != GLAY_OK) {
+      return r;
+    }
+    if (!s) {
+      continue;
+    }
+    r = glay__read_display(&c->props, s, &d, error);
+    gmark_css_computed_free(s);
+    if (r == GLAY_OK && (d.kind == GLAY_DISPLAY_BLOCK || d.kind == GLAY_DISPLAY_FLOW_ROOT)) {
+      *out = true;
+    }
+    else if (r == GLAY_OK && (d.kind == GLAY_DISPLAY_INLINE || d.kind == GLAY_DISPLAY_CONTENTS)) {
+      r = holds_block(c, k, out, error);
+    }
+  }
+  return r;
+}
+
 /* A run-in element `n` of block frame `fi`: whether it waits for the block box after it, and if so it is kept. */
 static GLAY_Result runin_defer(GLAY_Context * c, size_t fi, GLAY_Node n, bool * deferred, GLAY_Error * error) {
   GLAY_Node target = NULL;
+  bool block = false;
   GLAY_Result r;
   *deferred = false;
   if (n == c->runin_emitting || c->frames[fi].kind != FRAME_BLOCK) {
@@ -2142,6 +2174,16 @@ static GLAY_Result runin_defer(GLAY_Context * c, size_t fi, GLAY_Node n, bool * 
   }
   if ((r = following_block(c, fi, c->tree->next_sibling(c->tree->user, n), &target, error)) != GLAY_OK || !target) {
     return r;
+  }
+  /* A run-in box that holds a block-level box is an inline box broken around it (CSS 2 §9.2.1.1), which box generation
+     makes in the block container whose children the inline box's are; moved into the block after it, that block's
+     content would be a broken inline box among block children it did not generate for. Refused by name; the reporting
+     form leaves it where it is, an inline box like any other. */
+  if ((r = holds_block(c, n, &block, error)) != GLAY_OK) {
+    return r;
+  }
+  if (block) {
+    return refuse(c, n, GLAY_PSEUDO_NONE, "display: run-in on an element that holds a block-level box", "3.9", error);
   }
   if (c->runin_count && (c->runin_target != target || c->runin_frame != fi)) {
     return fail(error, GLAY_ERR_INTERNAL, "A run-in sequence waits for a block box another one does not", "run-in");
@@ -2869,6 +2911,20 @@ static GLAY_Result first_line_check(GLAY_Context * c, const GLAY_Box * b, GLAY_E
                : refuse(c, glay_box_node(b), GLAY_PSEUDO_FIRST_LINE, "::first-line: its first formatted line past an empty block", "3.9",
                      error);
   }
+  {
+    /* In a column every box is at the root inline box's metrics (inline.c, glay__inline_check_nested()); a ::first-line
+       that changes the font or line height of the first line's content changes them for that line only. */
+    GMARK_CSS_Flow af = box_flow(c, a);
+    bool metric = false;
+    for (size_t i = 0; i < d; i++) {
+      metric = metric || (ids[i] != c->inl.p.letter_spacing && ids[i] != c->inl.p.word_spacing && ids[i] != c->inl.p.font_variant_numeric);
+    }
+    if (metric && gmark_css_flow_axis(&af, true) != GMARK_CSS_AXIS_HORIZONTAL &&
+        (r = refuse(c, glay_box_node(b), GLAY_PSEUDO_FIRST_LINE, "::first-line that changes the font or line height of vertical text",
+             "1b", error)) != GLAY_OK) {
+      return r;
+    }
+  }
   for (const GLAY_Box * q = glay_box_first_child(a); q;
        q = glay__inline_atomic(&c->inl, q) || glay__inline_outside_marker(&c->inl, q) ? next_over(q, a) : next_in(q, a)) {
     const GMARK_CSS_Computed_Style * qs = (const GMARK_CSS_Computed_Style *)glay_box_style(q);
@@ -3067,6 +3123,225 @@ static GLAY_Result object_break_check(GLAY_Context * c, const GLAY_Box * owner, 
   }
 }
 
+/* How many spans of its paragraph inline box `q`'s content is (inline.c, collect() and leave()): each text run with
+   text, forced break and atomic inline in it, each inline box in it with no content (an object), its own text if it is
+   a pseudo-element's; an inline box with none of these is one object of its own. */
+static size_t span_count(GLAY_Context * c, const GLAY_Box * q) {
+  size_t count = 0, n = 0;
+  const char * t;
+  if (glay_box_pseudo(q) != GLAY_PSEUDO_NONE && (t = glay_box_text(q, &n)) != NULL && n) {
+    count++;
+  }
+  for (const GLAY_Box * k = glay_box_first_child(q); k;) {
+    if (glay_box_mode(k) == &c->inl.atomic_mode || glay__inline_break(&c->inl, k)) {
+      count++;
+      k = next_over(k, q);
+      continue;
+    }
+    if (glay__inline_text(&c->inl, k)) {
+      count += (t = glay_box_text(k, &n)) != NULL && n;
+    }
+    else if (glay_box_mode(k) == &c->inl.inline_mode) {
+      count += glay_box_first_child(k) == NULL &&
+               !(glay_box_pseudo(k) != GLAY_PSEUDO_NONE && (t = glay_box_text(k, &n)) != NULL && n);
+      count += glay_box_pseudo(k) != GLAY_PSEUDO_NONE && (t = glay_box_text(k, &n)) != NULL && n;
+    }
+    k = next_in(k, q);
+  }
+  return count ? count : 1;
+}
+
+/* A box's used direction (CSS Writing Modes 4, 2.1 and 5.1: `ltr` under `text-orientation: upright` in vertical text). */
+static bool used_rtl(const GLAY_Box * b) {
+  GMARK_CSS_Flow f = gmark_css_computed_flow((const GMARK_CSS_Computed_Style *)glay_box_style(b));
+  return gmark_css_flow_used_direction(&f) == GMARK_CSS_DIRECTION_RTL;
+}
+
+/* What the text in the subtree of `top` is to the bidi algorithm (atomic inlines' and outside markers' content not
+   counted): whether it has a strong left-to-right character, a strong right-to-left one, a European number, and
+   anything else that can move a level (an Arabic number, a bidi control, an inline box of a `unicode-bidi` other than
+   normal under `top`). */
+typedef struct BidiText {
+  bool l, r, en, other;
+} BidiText;
+
+static void bidi_text(GLAY_Context * c, const GLAY_Box * top, BidiText * out) {
+  memset(out, 0, sizeof *out);
+  for (const GLAY_Box * k = top; k;) {
+    size_t n = 0;
+    const char * t = NULL;
+    if (k != top && (glay_box_mode(k) == &c->inl.atomic_mode || glay__inline_outside_marker(&c->inl, k))) {
+      k = next_over(k, top);
+      continue;
+    }
+    if (k != top && glay_box_mode(k) == &c->inl.inline_mode &&
+        glay__inline_bidi(&c->inl, (const GMARK_CSS_Computed_Style *)glay_box_style(k)) != GLAYINLINE_UNICODE_BIDI_NORMAL) {
+      out->other = true;
+    }
+    if ((glay__inline_text(&c->inl, k) || glay_box_pseudo(k) != GLAY_PSEUDO_NONE) && (t = glay_box_text(k, &n)) != NULL) {
+      for (size_t i = 0; i < n;) {
+        uint32_t cp = 0;
+        size_t m = guni_utf8_decode(t + i, n - i, &cp, NULL);
+        GUNI_BidiClass bc = guni_bidi_class(cp);
+        i += m ? m : 1;
+        out->l = out->l || bc == GUNI_BIDI_L;
+        out->r = out->r || bc == GUNI_BIDI_R || bc == GUNI_BIDI_AL;
+        out->en = out->en || bc == GUNI_BIDI_EN;
+        out->other = out->other || bc == GUNI_BIDI_AN || bc == GUNI_BIDI_LRE || bc == GUNI_BIDI_RLE || bc == GUNI_BIDI_LRO ||
+                     bc == GUNI_BIDI_RLO || bc == GUNI_BIDI_PDF || bc == GUNI_BIDI_LRI || bc == GUNI_BIDI_RLI ||
+                     bc == GUNI_BIDI_FSI || bc == GUNI_BIDI_PDI;
+      }
+    }
+    k = next_in(k, top);
+  }
+}
+
+/* Inline box `q`'s margin, border and padding at its inline start and end against the bidi algorithm (CSS 2 §8.6, CSS
+   Writing Modes 4, 2.4): they go on the side its own direction names, the start edge on the left of an ltr box,
+   whichever way its text reads. layout-inline puts a span's edges where the span's text begins and ends in reading
+   order (GLAYINLINE_TextStyle::edge_start: "on the right of right-to-left text"), which is the same side only where the
+   text at the box's ends reads in the box's direction. That holds where its content is overridden in its direction,
+   and otherwise where its text has a strong character of its direction and none of the other (for an rtl box, no
+   European number either: one sits at an even level, reading left to right), no bidi control and no inline box of its
+   own `unicode-bidi`, and the embedding it is in (the nearest box of a `unicode-bidi` other than normal up to its block
+   container, or the paragraph) has its direction: every neutral in it then resolves to that direction (UAX #9, N1 and
+   N2); and where it has no strong character at all, wherever its paragraph has nothing of the other direction, or
+   where its two sides' edges are the same. A box with edges where that cannot be told is refused by name, for
+   layout-inline's step 1b: a span's edges at the side its `direction` names. `owner` is the block container; `para`
+   is its paragraph's text (bidi_text()). */
+static GLAY_Result edge_bidi_check(GLAY_Context * c, const GLAY_Box * owner, const BidiText * para, const GLAY_Box * q,
+    GLAY_Error * error) {
+  bool on_start = false, on_end = false, rtl = used_rtl(q), against = false;
+  BidiText mine;
+  int ek = GLAYINLINE_UNICODE_BIDI_NORMAL;
+  const GLAY_Box * a = q;
+  glay__inline_edge_sides(&c->inl, q, &on_start, &on_end);
+  if (!on_start && !on_end) {
+    return GLAY_OK;
+  }
+  for (; a != owner; a = glay_box_parent(a)) {
+    if ((ek = glay__inline_bidi(&c->inl, (const GMARK_CSS_Computed_Style *)glay_box_style(a))) != GLAYINLINE_UNICODE_BIDI_NORMAL) {
+      break;
+    }
+  }
+  if (a == owner) {
+    ek = glay__inline_bidi(&c->inl, (const GMARK_CSS_Computed_Style *)glay_box_style(owner));
+    if (ek == GLAYINLINE_UNICODE_BIDI_EMBED || ek == GLAYINLINE_UNICODE_BIDI_ISOLATE) {
+      ek = GLAYINLINE_UNICODE_BIDI_NORMAL; /* a block container's own embedding is its paragraph's direction */
+    }
+  }
+  if ((ek == GLAYINLINE_UNICODE_BIDI_OVERRIDE || ek == GLAYINLINE_UNICODE_BIDI_ISOLATE_OVERRIDE) && used_rtl(a) == rtl) {
+    return GLAY_OK;
+  }
+  against = ek == GLAYINLINE_UNICODE_BIDI_PLAINTEXT || ek == GLAYINLINE_UNICODE_BIDI_OVERRIDE ||
+            ek == GLAYINLINE_UNICODE_BIDI_ISOLATE_OVERRIDE || used_rtl(a) != rtl;
+  /* Against: text of the other direction, or anything else that can move a level, in it; or, where it has no strong
+     character of its own direction to settle its neutrals, any of those in its paragraph. */
+  bidi_text(c, q, &mine);
+  against = against || mine.other || (rtl ? mine.l || mine.en : mine.r);
+  if (!against && !(rtl ? mine.r : mine.l)) {
+    /* No strong character of its own: its text (neutrals, numbers of its direction, objects) resolves to one direction
+       from what is round it, which only its paragraph can tell, and which does not matter where its two sides' edges
+       are the same. */
+    against = (para->other || (rtl ? para->l || para->en : para->r)) && !glay__inline_edges_symmetric(&c->inl, q);
+  }
+  if (!against) {
+    return GLAY_OK;
+  }
+  return refuse(c, glay_box_node(q), glay_box_pseudo(q),
+      "margin, border or padding at the inline start or end of an inline box whose text may read against its direction", "1b",
+      error);
+}
+
+/* `unicode-bidi` in an inline formatting context (CSS Writing Modes 4, 2.2). layout-inline takes one value per span and
+   opens its control around that span's text alone (inline.c, paragraph_make()). An embedding or override around each
+   span of a box's content is the same levels as one around all of it (UAX #9, X9 and X10: the controls are removed and
+   the runs between them join); an isolate, isolate-override or plaintext is not, each span then being an isolate of its
+   own. So refused by name for layout-inline's step 1b, which has one control per span and no nesting (a list of
+   controls each span opens and closes, outermost first, or a list of byte offsets in the paragraph's text at which a
+   control is inserted for the bidi algorithm alone, would carry both): an inline box of isolate, isolate-override or
+   plaintext whose content is more than one span; a box of a value other than normal in another; a forced line break
+   in a box of a value other than normal (a paragraph break ends every embedding, which CSS reopens after it and a
+   control around one span's text does not); in a block container of bidi-override or isolate-override (each span is
+   overridden), an inline box of its own value and a segment break kept in a text run; and in one of plaintext, whose
+   base direction is found from its text (inline.c, plaintext_direction()), an inline box of its own value and any
+   forced line break (each paragraph would have its own direction). `owner` is the block container. */
+static GLAY_Result bidi_check(GLAY_Context * c, const GLAY_Box * owner, GLAY_Error * error) {
+  const GMARK_CSS_Computed_Style * os;
+  BidiText para;
+  int ck;
+  bool lf, whole;
+  GLAY_Result r;
+  if (!glay__inline_owner(&c->inl, owner)) {
+    return GLAY_OK;
+  }
+  os = (const GMARK_CSS_Computed_Style *)glay_box_style(owner);
+  ck = glay__inline_bidi(&c->inl, os);
+  lf = glay__inline_lf_breaks(&c->inl, os);
+  whole = ck == GLAYINLINE_UNICODE_BIDI_OVERRIDE || ck == GLAYINLINE_UNICODE_BIDI_ISOLATE_OVERRIDE ||
+          ck == GLAYINLINE_UNICODE_BIDI_PLAINTEXT;
+  bidi_text(c, owner, &para);
+  for (const GLAY_Box * b = glay_box_first_child(owner); b;) {
+    size_t n = 0;
+    const char * t = NULL;
+    bool br = glay__inline_break(&c->inl, b), kept = false;
+    if (glay_box_mode(b) == &c->inl.atomic_mode || glay__inline_outside_marker(&c->inl, b)) {
+      b = next_over(b, owner); /* its content is its own formatting context's */
+      continue;
+    }
+    if (!br && (glay__inline_text(&c->inl, b) || glay_box_pseudo(b) != GLAY_PSEUDO_NONE) && (t = glay_box_text(b, &n)) != NULL) {
+      kept = lf && memchr(t, '\n', n) != NULL;
+    }
+    if (br || kept) {
+      const GLAY_Box * e = element_box(b);
+      if (ck == GLAYINLINE_UNICODE_BIDI_PLAINTEXT) {
+        return refuse(c, glay_box_node(owner), glay_box_pseudo(owner),
+            "unicode-bidi: plaintext on a block container whose inline content has a forced line break", "1b", error);
+      }
+      if (kept && whole) {
+        return refuse(c, glay_box_node(owner), glay_box_pseudo(owner),
+            "unicode-bidi: bidi-override or isolate-override on a block container whose text keeps a segment break", "1b", error);
+      }
+      for (const GLAY_Box * a = br ? glay_box_parent(b) : b; a && a != owner; a = glay_box_parent(a)) {
+        if (glay_box_mode(a) == &c->inl.inline_mode && glay__inline_bidi(&c->inl, (const GMARK_CSS_Computed_Style *)glay_box_style(a)) &&
+            (r = refuse(c, e ? glay_box_node(e) : glay_box_node(a), e ? glay_box_pseudo(e) : glay_box_pseudo(a),
+                 "unicode-bidi other than normal on an inline box that holds a forced line break", "1b", error)) != GLAY_OK) {
+          return r;
+        }
+      }
+    }
+    if (glay_box_mode(b) == &c->inl.inline_mode && !glay__inline_outside_marker(&c->inl, b) &&
+        (r = edge_bidi_check(c, owner, &para, b, error)) != GLAY_OK) {
+      return r;
+    }
+    if (glay_box_mode(b) == &c->inl.inline_mode) {
+      int k = glay__inline_bidi(&c->inl, (const GMARK_CSS_Computed_Style *)glay_box_style(b));
+      if (k && whole && (r = refuse(c, glay_box_node(b), glay_box_pseudo(b),
+                                "unicode-bidi other than normal on an inline box in a block container of bidi-override, "
+                                "isolate-override or plaintext", "1b", error)) != GLAY_OK) {
+        return r;
+      }
+      for (const GLAY_Box * a = glay_box_parent(b); k && a && a != owner; a = glay_box_parent(a)) {
+        if (glay__inline_bidi(&c->inl, (const GMARK_CSS_Computed_Style *)glay_box_style(a)) &&
+            (r = refuse(c, glay_box_node(b), glay_box_pseudo(b),
+                 "unicode-bidi other than normal on an inline box in another that has one", "1b", error)) != GLAY_OK) {
+          return r;
+        }
+      }
+      if ((k == GLAYINLINE_UNICODE_BIDI_ISOLATE || k == GLAYINLINE_UNICODE_BIDI_ISOLATE_OVERRIDE ||
+              k == GLAYINLINE_UNICODE_BIDI_PLAINTEXT) &&
+          span_count(c, b) > 1 &&
+          (r = refuse(c, glay_box_node(b), glay_box_pseudo(b),
+               "unicode-bidi: isolate, isolate-override or plaintext on an inline box whose content is more than one text run",
+               "1b", error)) != GLAY_OK) {
+        return r;
+      }
+    }
+    b = next_in(b, owner);
+  }
+  return GLAY_OK;
+}
+
 static GLAY_Result build(GLAY_Context * c, GLAY_Error * error) {
   const GLAY_StyledTree * t = c->tree;
   GLAY_BoxInit init;
@@ -3143,7 +3418,7 @@ static GLAY_Result build(GLAY_Context * c, GLAY_Error * error) {
   for (const GLAY_Box * b = root_box; b; b = next_in(b, icb)) {
     if ((r = edge_check(c, b, error)) != GLAY_OK || (r = quirk_check(c, b, error)) != GLAY_OK ||
         (r = first_line_check(c, b, error)) != GLAY_OK || (r = break_check(c, b, error)) != GLAY_OK ||
-        (r = object_break_check(c, b, error)) != GLAY_OK) {
+        (r = object_break_check(c, b, error)) != GLAY_OK || (r = bidi_check(c, b, error)) != GLAY_OK) {
       return r;
     }
   }

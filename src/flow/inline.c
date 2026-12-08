@@ -1186,6 +1186,94 @@ static bool cloned(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * 
   return glay__is_keyword(get(s, env->p.box_decoration_break), "clone");
 }
 
+/* ---- writing modes and bidi ---- */
+
+/* Whether a flow's lines are columns (CSS Writing Modes 4, 3.1: the inline axis is vertical). */
+static bool vertical_flow(const GMARK_CSS_Flow * f) {
+  return gmark_css_flow_axis(f, true) != GMARK_CSS_AXIS_HORIZONTAL;
+}
+
+/* Whether a flow's inline-start side is its right or its bottom side, against the physical axis layout-inline's
+   positions grow along (x in a row, y in a column): right to left in a row, bottom to top in a column. */
+static bool far_start(const GMARK_CSS_Flow * f) {
+  GMARK_CSS_Side s = gmark_css_flow_inline_side(f, false);
+  return s == GMARK_CSS_SIDE_RIGHT || s == GMARK_CSS_SIDE_BOTTOM;
+}
+
+/* Whether the dominant baseline of vertical text in `f` is central (CSS Inline 3, 3.1: `dominant-baseline: auto` is
+   central in vertical-rl and vertical-lr under mixed or upright, and alphabetic under sideways and in the sideways
+   modes). */
+static bool central_flow(const GMARK_CSS_Flow * f) {
+  return (f->writing_mode == GMARK_CSS_WRITING_MODE_VERTICAL_RL || f->writing_mode == GMARK_CSS_WRITING_MODE_VERTICAL_LR) &&
+         f->text_orientation != GMARK_CSS_TEXT_ORIENTATION_SIDEWAYS;
+}
+
+static GLAYINLINE_WritingMode inline_writing_mode(const GMARK_CSS_Flow * f) {
+  switch (f->writing_mode) {
+  case GMARK_CSS_WRITING_MODE_VERTICAL_RL:
+    return GLAYINLINE_WRITING_VERTICAL_RL;
+  case GMARK_CSS_WRITING_MODE_VERTICAL_LR:
+    return GLAYINLINE_WRITING_VERTICAL_LR;
+  case GMARK_CSS_WRITING_MODE_SIDEWAYS_RL:
+    return GLAYINLINE_WRITING_SIDEWAYS_RL;
+  case GMARK_CSS_WRITING_MODE_SIDEWAYS_LR:
+    return GLAYINLINE_WRITING_SIDEWAYS_LR;
+  default:
+    return GLAYINLINE_WRITING_HORIZONTAL_TB;
+  }
+}
+
+/* A computed `unicode-bidi` as layout-inline's span value (CSS Writing Modes 4, 2.2). */
+static GLAYINLINE_UnicodeBidi bidi_kind(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s) {
+  const GMARK_CSS_Value * v = get(s, env->p.unicode_bidi);
+  return glay__is_keyword(v, "embed")            ? GLAYINLINE_UNICODE_BIDI_EMBED
+         : glay__is_keyword(v, "isolate")        ? GLAYINLINE_UNICODE_BIDI_ISOLATE
+         : glay__is_keyword(v, "bidi-override")  ? GLAYINLINE_UNICODE_BIDI_OVERRIDE
+         : glay__is_keyword(v, "isolate-override") ? GLAYINLINE_UNICODE_BIDI_ISOLATE_OVERRIDE
+         : glay__is_keyword(v, "plaintext")      ? GLAYINLINE_UNICODE_BIDI_PLAINTEXT
+                                                 : GLAYINLINE_UNICODE_BIDI_NORMAL;
+}
+
+int glay__inline_bidi(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s) {
+  return (int)bidi_kind(env, s);
+}
+
+/* The direction a box's embedding, override or isolate opens in: its used direction (`ltr` under upright). */
+static GLAYINLINE_SpanDirection span_direction(const GMARK_CSS_Computed_Style * s) {
+  GMARK_CSS_Flow f = gmark_css_computed_flow(s);
+  return gmark_css_flow_used_direction(&f) == GMARK_CSS_DIRECTION_RTL ? GLAYINLINE_SPAN_DIRECTION_RTL
+                                                                       : GLAYINLINE_SPAN_DIRECTION_LTR;
+}
+
+/* The base direction of a paragraph under `unicode-bidi: plaintext` (CSS Writing Modes 4, 2.2: rules P2 and P3 of UAX #9,
+   "rather than by the direction property": where it has no strong character, P3 makes it left to right, whatever the
+   block's `direction`, as both pinned browsers do). The characters
+   between an isolate initiator and its matching PDI are skipped, as P2 says; the box tree refuses inline boxes of a
+   `unicode-bidi` other than normal in such a block and forced breaks in it (context.c, bidi_check()), so the text is one
+   paragraph with no controls but its own. */
+static GFNT_BidiDirection plaintext_direction(const char * text, size_t length) {
+  size_t depth = 0;
+  for (size_t i = 0; text && i < length;) {
+    uint32_t cp = 0;
+    size_t n = guni_utf8_decode(text + i, length - i, &cp, NULL);
+    GUNI_BidiClass k = guni_bidi_class(cp);
+    i += n ? n : 1;
+    if (k == GUNI_BIDI_LRI || k == GUNI_BIDI_RLI || k == GUNI_BIDI_FSI) {
+      depth++;
+    }
+    else if (k == GUNI_BIDI_PDI) {
+      depth -= depth > 0;
+    }
+    else if (depth == 0 && k == GUNI_BIDI_L) {
+      return GFNT_BIDI_LTR;
+    }
+    else if (depth == 0 && (k == GUNI_BIDI_R || k == GUNI_BIDI_AL)) {
+      return GFNT_BIDI_RTL;
+    }
+  }
+  return GFNT_BIDI_LTR;
+}
+
 /* ---- the checks ---- */
 
 GLAY_Result glay__inline_check_style(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, GLAY_InlineRefuseFn refuse,
@@ -1235,20 +1323,37 @@ GLAY_Result glay__inline_check_container(GLAY_InlineEnv * env, const GMARK_CSS_C
   GLAY_Unit zero = glay_unit_zero();
   GLAY_Result r;
   *settable = false;
-  if (gmark_css_flow_axis(flow, true) != GMARK_CSS_AXIS_HORIZONTAL) {
-    return refuse(user, "inline layout in a vertical writing mode", "3.3", error);
-  }
   if ((r = glay__inline_check_style(env, style, refuse, user, settable, error)) != GLAY_OK || !*settable) {
     return r;
   }
   /* CSS Writing Modes 4, 2.2: on a block container, `embed` and `isolate` do nothing (its paragraph is already
      isolated); `bidi-override` and `isolate-override` override its content and `plaintext` sets each paragraph's
-     direction from its text, which layout-inline is not asked to do. */
-  {
-    const GMARK_CSS_Value * ub = get(style, env->p.unicode_bidi);
-    if (!(glay__is_keyword(ub, "normal") || glay__is_keyword(ub, "embed") || glay__is_keyword(ub, "isolate")) &&
-        (r = refuse(user, "unicode-bidi", "3", error)) != GLAY_OK) {
+     direction from its text (paragraph_make()). What an inline box's own value would do inside one of those is the
+     box tree's bidi check (context.c). */
+  if (vertical_flow(flow)) {
+    /* Lines in columns (CSS Writing Modes 4, 3): layout-inline sets every run of a column on its central axis and
+       makes the column as thick as its runs' alphabetic-aligned extents, which is the line CSS Inline 3 makes only
+       where they share the root inline box's metrics (glay__inline_check_nested()), and only with its strut. */
+    if (env->line_quirks && (r = refuse(user, "inline layout in a vertical writing mode in quirks or limited-quirks mode", "1b",
+                                     error)) != GLAY_OK) {
       return r;
+    }
+    if (!glay__is_keyword(get(style, env->p.dominant_baseline), "auto") &&
+        (r = refuse(user, "dominant-baseline other than auto in a vertical writing mode", "1b", error)) != GLAY_OK) {
+      return r;
+    }
+    if (!glay__is_keyword(get(style, env->p.text_box_trim), "none") &&
+        (r = refuse(user, "text-box-trim in a vertical writing mode", "1b", error)) != GLAY_OK) {
+      return r;
+    }
+    {
+      GLAYINLINE_TextFitMode mode;
+      GLAYINLINE_TextFitScope scope;
+      double limit;
+      if (glay__text_fit(&env->t, style, &mode, &scope, &limit) &&
+          (r = refuse(user, "text-fit in a vertical writing mode", "1b", error)) != GLAY_OK) {
+        return r;
+      }
     }
   }
   if ((r = deliver(read_align(env, style, &align, &last), refuse, user, error)) != GLAY_OK ||
@@ -1320,11 +1425,28 @@ GLAY_Result glay__inline_check_nested(GLAY_InlineEnv * env, const GMARK_CSS_Comp
     const GMARK_CSS_Computed_Style * parent, const GMARK_CSS_Computed_Style * child, bool box, GLAY_InlineRefuseFn refuse,
     void * user, GLAY_Error * error) {
   GLAY_Result r;
-  /* CSS Writing Modes 4, 2.2: an inline box's embedding or isolation is a bidi control around its content, which the
-     paragraph is not given. */
-  if (box && !glay__is_keyword(get(child, env->p.unicode_bidi), "normal") &&
-      (r = refuse(user, "unicode-bidi", "3", error)) != GLAY_OK) {
-    return r;
+  GMARK_CSS_Flow cflow = gmark_css_computed_flow(container);
+  (void)box; /* an inline box's `unicode-bidi` is set on its spans (paragraph_make()); the box tree checks its shape */
+  if (vertical_flow(&cflow)) {
+    /* In a column, every run is on the line's central axis and the column is as thick as the runs' alphabetic-aligned
+       extents (glay__inline_check_container()): the line box CSS Inline 3 makes, and the place of each inline box in
+       it, only while every box has the root inline box's font metrics, size, used line height and baseline. */
+    bool differ = false;
+    if ((r = glay__inline_contribution_differs(env, container, child, &differ, error)) != GLAY_OK) {
+      return r;
+    }
+    if (differ && (r = refuse(user, "an inline box in vertical text of a font, line-height or vertical-align other than its block container's",
+                       "1b", error)) != GLAY_OK) {
+      return r;
+    }
+    if (!glay__is_keyword(get(child, env->p.dominant_baseline), "auto") &&
+        (r = refuse(user, "dominant-baseline other than auto in a vertical writing mode", "1b", error)) != GLAY_OK) {
+      return r;
+    }
+    if (glay__inline_initial_letter(env, child) &&
+        (r = refuse(user, "initial-letter in a vertical writing mode", "1b", error)) != GLAY_OK) {
+      return r;
+    }
   }
   /* The paragraph's white space is its block container's: layout-inline sets one for the whole paragraph. */
   if ((!same(get(container, env->p.white_space_collapse), get(child, env->p.white_space_collapse)) ||
@@ -1356,15 +1478,9 @@ GLAY_Result glay__inline_check_nested(GLAY_InlineEnv * env, const GMARK_CSS_Comp
 GLAY_Result glay__inline_check_marker(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container,
     const GMARK_CSS_Computed_Style * parent, const GMARK_CSS_Computed_Style * style, GLAY_InlineRefuseFn refuse, void * user,
     GLAY_Error * error) {
-  GLAY_Result r;
-  /* A marker's content is one span, its text, so an isolate around it is the isolate around that span, which
-     layout-inline opens (CSS Lists 3, 3.1: the UA sheet's `unicode-bidi: isolate`). An embedding or override would be
-     too, but reorders what the marker's direction does not, and no sheet sets one: refused as an inline box's is. */
-  const GMARK_CSS_Value * ub = get(style, env->p.unicode_bidi);
-  if (!glay__is_keyword(ub, "normal") && !glay__is_keyword(ub, "isolate") &&
-      (r = refuse(user, "unicode-bidi", "3", error)) != GLAY_OK) {
-    return r;
-  }
+  /* A marker's content is one span, its text, so its `unicode-bidi` (CSS Lists 3, 3.1: the UA sheet's isolate) is the
+     control around that span, which layout-inline opens (paragraph_make()); an outside marker's is its own block
+     container's. */
   return glay__inline_check_nested(env, container, parent, style, false, refuse, user, error);
 }
 
@@ -1377,6 +1493,31 @@ GLAY_Result glay__inline_check_atomic(GLAY_InlineEnv * env, const GMARK_CSS_Comp
      baseline, which its content inherits. */
   if ((r = glay__inline_check_style(env, style, refuse, user, &settable, error)) != GLAY_OK || !settable) {
     return r;
+  }
+  {
+    GMARK_CSS_Flow cflow = gmark_css_computed_flow(container), own = gmark_css_computed_flow(style);
+    GMARK_CSS_Flow pflow = parent ? gmark_css_computed_flow(parent) : cflow;
+    Shift sh;
+    if (vertical_flow(&cflow)) {
+      /* In a column an atomic inline is aligned by its central baseline (CSS Inline 3, 3.1), which layout makes the
+         middle of its margin box: the synthesized one (CSS Inline 3, 4.1) of a box with no baseline in the column's axis,
+         an orthogonal one. A box of the column's own axis has its content's central baseline, which is not that, and
+         under an alphabetic dominant baseline (the sideways modes, text-orientation: sideways) the box is aligned by its
+         alphabetic one; neither is what layout-inline, which sets every run on the column's axis, is given. */
+      if (vertical_flow(&own) && (r = refuse(user, "an atomic inline in vertical text whose own writing mode is vertical", "1b",
+                                        error)) != GLAY_OK) {
+        return r;
+      }
+      if ((!central_flow(&cflow) || !central_flow(&pflow)) &&
+          (r = refuse(user, "an atomic inline in vertical text whose dominant baseline is alphabetic (sideways)", "1b", error)) !=
+              GLAY_OK) {
+        return r;
+      }
+      if (taken(read_shift(env, style, &sh)) && shifted(&sh) &&
+          (r = refuse(user, "an atomic inline in vertical text whose vertical-align moves it", "1b", error)) != GLAY_OK) {
+        return r;
+      }
+    }
   }
   /* In a shifted inline box it would move with the box's baseline; on a line where the box has no text of its own,
      layout-inline has nothing that carries that baseline (the box's strut, CSS 2 §10.8.1, is made by its text). */
@@ -1477,6 +1618,29 @@ void glay__inline_edge_sides(const GLAY_InlineEnv * env, const GLAY_Box * box, b
   /* The side a box split around a block does not draw (Elem::start_on, end_on). */
   *start = *start && (clone || !(parts & GLAY_PART_PREV));
   *end = *end && (clone || !(parts & GLAY_PART_NEXT));
+}
+
+bool glay__inline_edges_symmetric(const GLAY_InlineEnv * env, const GLAY_Box * box) {
+  const GMARK_CSS_Computed_Style * s = (const GMARK_CSS_Computed_Style *)glay_box_style(box);
+  GMARK_CSS_Flow flow = gmark_css_computed_flow(s);
+  GLAY_Unit one = glay_unit_from_px_int(1 << 20, NULL);
+  bool clamped = false, start = false, end = false;
+  glay__inline_edge_sides(env, box, &start, &end);
+  if (start != end) {
+    return false;
+  }
+  for (int i = 0; i < 2; i++) {
+    GLAY_Unit basis = i ? one : glay_unit_zero();
+    GLAY_Edges pad, bor;
+    GLAY_Margin ms, me, bs, be;
+    if (glay__read_padding_border(env->flow, s, &flow, basis, &pad, &bor, &clamped, NULL) != GLAY_OK ||
+        glay__read_margins(env->flow, s, &flow, basis, &ms, &me, &bs, &be, &clamped, NULL) != GLAY_OK ||
+        glay_unit_cmp(pad.inline_start, pad.inline_end) || glay_unit_cmp(bor.inline_start, bor.inline_end) ||
+        glay_unit_cmp(ms.value, me.value)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 bool glay__inline_collapsible(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, const char * text, size_t length) {
@@ -2150,6 +2314,28 @@ static bool even(const GLAYINLINE_LineRun * r) {
   return (r->level & 1) == 0;
 }
 
+/* Whether run `r`'s logical start is at its smaller physical coordinate along the line (its left, or its top): a
+   left-to-right run, but in sideways-lr, whose lines read upward, a right-to-left one. layout-inline keeps `pos` and
+   `edge_before` at the smaller coordinate in every mode. */
+static bool forward(const GMARK_CSS_Flow * flow, const GLAYINLINE_LineRun * r) {
+  return even(r) != (flow->writing_mode == GMARK_CSS_WRITING_MODE_SIDEWAYS_LR);
+}
+
+/* A line box's block size: its height in a row, its width in a column. */
+static double line_thickness(const GMARK_CSS_Flow * flow, const GLAYINLINE_Line * l) {
+  return vertical_flow(flow) ? l->box.width : l->box.height;
+}
+
+/* Where a line's baseline is, as a distance from its block-start edge: the alphabetic baseline of a row, the central
+   axis of a column (layout-inline's `baseline`, its x). */
+static double line_axis(const GMARK_CSS_Flow * flow, const GLAYINLINE_Line * l) {
+  if (!vertical_flow(flow)) {
+    return l->baseline - l->box.y;
+  }
+  return gmark_css_flow_block_side(flow, false) == GMARK_CSS_SIDE_LEFT ? l->baseline - l->box.x
+                                                                       : l->box.x + l->box.width - l->baseline;
+}
+
 /* Where the runs of a line are, by span: what the edges at a run's two ends are made of. */
 typedef struct LineView {
   const GLAYINLINE_Line * line;
@@ -2280,23 +2466,26 @@ static bool phantom(const Build * b, const char * text, const GLAYINLINE_Line * 
   return true;
 }
 
-/* The fragment of inline box `e` on line `v` (its runs rf and rl found), added to `line_builder`. */
+static GLAY_Result box_fragment(Build * b, const Elem * e, double left, double right, double top, double bottom, double origin,
+    double content_px, GLAY_FragmentBuilder * line_builder, GLAY_Error * error);
+
+/* The fragments of inline box `e` on line `v` (its runs rf and rl found), added to `line_builder`. */
 static GLAY_Result box_on_line(Build * b, size_t ei, const LineView * v, double content_px, GLAY_FragmentBuilder * line_builder,
     GLAY_Error * error) {
   const Elem * e = &b->elems[ei];
   const GLAYINLINE_Line * l = v->line;
   const GLAYINLINE_LineRun * rf = &l->runs[e->rf];
   const GLAYINLINE_LineRun * rl = &l->runs[e->rl];
-  double start_x, end_x, left, right, y, top, bottom;
-  GLAY_FragmentBuilder * fb = NULL;
-  GLAY_Fragment * frag = NULL;
-  GLAY_LogicalSize size;
-  GLAY_LogicalOffset at;
+  const GMARK_CSS_Flow * flow = b->flow;
+  bool vert = vertical_flow(flow);
+  double start_x = 0, end_x = 0, left = 0, right = 0, y, top, bottom;
+  /* The block positions below are layout-inline's (y, in a row) or from the line's block-start edge (in a column). */
+  double origin = vert ? 0 : l->box.y;
   GLAY_Result r;
   if (e->object) {
     left = rf->pos + (e->start_on ? e->ms : 0);
     right = rf->pos + rf->advance - (e->end_on ? e->me : 0);
-    if (!even(rf)) {
+    if (!forward(flow, rf)) {
       left = rf->pos + (e->end_on ? e->me : 0);
       right = rf->pos + rf->advance - (e->start_on ? e->ms : 0);
     }
@@ -2325,11 +2514,11 @@ static GLAY_Result box_on_line(Build * b, size_t ei, const LineView * v, double 
         }
       }
     }
-    if (!near(whole, even(rf) ? rf->edge_before : rf->edge_after, terms, v->resolution)) {
+    if (!near(whole, forward(flow, rf) ? rf->edge_before : rf->edge_after, terms, v->resolution)) {
       return fail(error, GLAY_ERR_INTERNAL, "layout-inline drew an inline box's start edge where layout did not compose it",
           "layout-inline");
     }
-    start_x = even(rf) ? rf->pos - rf->edge_before + trim : rf->pos + rf->advance + rf->edge_after - trim;
+    start_x = forward(flow, rf) ? rf->pos - rf->edge_before + trim : rf->pos + rf->advance + rf->edge_after - trim;
     trim = 0;
     whole = 0;
     terms = 0;
@@ -2353,14 +2542,12 @@ static GLAY_Result box_on_line(Build * b, size_t ei, const LineView * v, double 
           }
         }
       }
-      if (!near(whole, even(rl) ? rl->edge_after : rl->edge_before, terms, v->resolution)) {
+      if (!near(whole, forward(flow, rl) ? rl->edge_after : rl->edge_before, terms, v->resolution)) {
         return fail(error, GLAY_ERR_INTERNAL, "layout-inline drew an inline box's end edge where layout did not compose it",
             "layout-inline");
       }
     }
-    end_x = even(rl) ? rl->pos + rl->advance + rl->edge_after - trim : rl->pos - rl->edge_before + trim;
-    left = start_x < end_x ? start_x : end_x;
-    right = start_x < end_x ? end_x : start_x;
+    end_x = forward(flow, rl) ? rl->pos + rl->advance + rl->edge_after - trim : rl->pos - rl->edge_before + trim;
   }
   if (right < left) {
     right = left;
@@ -2369,7 +2556,16 @@ static GLAY_Result box_on_line(Build * b, size_t ei, const LineView * v, double 
      border and padding outside that. Its baseline is the line's root baseline unless it or a box it is in is shifted;
      then it is the baseline layout-inline set the shifted text on. */
   y = l->baseline;
-  if (e->shift_owner != SIZE_MAX) {
+  if (vert) {
+    /* In a column (CSS Inline 3, 3.1): about the central baseline, the line's axis, its content area as thick as its
+       font's ascent and descent together, each half on either side (its central baseline is their middle); a box set off
+       it is refused (glay__inline_check_nested()). */
+    double half = (e->font->ascent + e->font->descent) * e->size * v->scale / 2;
+    y = line_axis(flow, l);
+    top = y - half - e->block_before;
+    bottom = y + half + e->block_after;
+  }
+  else if (e->shift_owner != SIZE_MAX) {
     for (size_t k = 0; k < l->run_count; k++) {
       const GLAYINLINE_LineRun * run = &l->runs[k];
       size_t o = b->info[run->span].owner;
@@ -2379,15 +2575,17 @@ static GLAY_Result box_on_line(Build * b, size_t ei, const LineView * v, double 
       }
     }
   }
-  top = y - e->font->ascent * e->size * v->scale - e->block_before;
-  bottom = y + e->font->descent * e->size * v->scale + e->block_after;
+  if (!vert) {
+    top = y - e->font->ascent * e->size * v->scale - e->block_before;
+    bottom = y + e->font->descent * e->size * v->scale + e->block_after;
+  }
   if (e->stretch) {
     /* CSS Inline 3, 6.1 `inline-sizing: stretch`: the box's margin box fills its line box in the block axis, its
        content area what its block-axis margins, border and padding leave of it (none, where they leave nothing). It
        does not change the line box, which is made before the box is sized (layout-inline's
        glayinline_layout_inline_box_rects() sizes it the same way). */
-    top = l->box.y + e->mbs;
-    bottom = l->box.y + l->box.height - e->mbe;
+    top = origin + e->mbs;
+    bottom = origin + line_thickness(flow, l) - e->mbe;
     if (bottom < top + e->block_before + e->block_after) {
       bottom = top + e->block_before + e->block_after;
     }
@@ -2396,16 +2594,70 @@ static GLAY_Result box_on_line(Build * b, size_t ei, const LineView * v, double 
     /* A phantom line is treated as zero height for placing what is in it (§9.4.2): the inline boxes on it (with no
        edges and no content, or it would not be phantom) are empty rectangles at its top, as both pinned browsers
        measure them. */
-    top = bottom = l->box.y;
+    top = bottom = origin;
   }
+  if (e->object) {
+    return box_fragment(b, e, left, right, top, bottom, origin, content_px, line_builder, error);
+  }
+  /* Its fragments (CSS 2 §9.10 and §8.6, CSS Writing Modes 4, 2.4): its runs in visual order, each stretch of them that
+     no other content lies between one fragment, as bidi reordering can split a box's content apart on a line. Its
+     edges are where layout-inline drew them, at its logically first and last runs (start_x and end_x); its other runs
+     are their glyphs and the edges of the boxes inside it. A hanging run of it adds nothing (it hangs past the end
+     edge), and neither does a run of other content that takes no room. */
+  {
+    bool open = false;
+    double lo_g = 0, hi_g = 0;
+    for (size_t k = 0; k < l->run_count; k++) {
+      const GLAYINLINE_LineRun * run = &l->runs[k];
+      bool mine = false;
+      double lo, hi;
+      for (size_t x = b->info[run->span].owner; x != SIZE_MAX && !mine; x = b->elems[x].parent) {
+        mine = x == ei;
+      }
+      if (!mine || (run->hanging && k != e->rf && k != e->rl)) {
+        if (open && !mine && (run->advance != 0 || run->edge_before != 0 || run->edge_after != 0)) {
+          if ((r = box_fragment(b, e, lo_g, hi_g, top, bottom, origin, content_px, line_builder, error)) != GLAY_OK) {
+            return r;
+          }
+          open = false;
+        }
+        continue;
+      }
+      lo = run->pos - run->edge_before;
+      hi = run->pos + run->advance + run->edge_after;
+      if (k == e->rf) {
+        *(forward(flow, run) ? &lo : &hi) = start_x;
+      }
+      if (k == e->rl) {
+        *(forward(flow, run) ? &hi : &lo) = end_x;
+      }
+      if (hi < lo) {
+        hi = lo;
+      }
+      lo_g = open && lo_g < lo ? lo_g : lo;
+      hi_g = open && hi_g > hi ? hi_g : hi;
+      open = true;
+    }
+    return open ? box_fragment(b, e, lo_g, hi_g, top, bottom, origin, content_px, line_builder, error) : GLAY_OK;
+  }
+}
+
+/* One fragment of inline box `e` on a line: `left` to `right` along it, `top` to `bottom` across it (from `origin`). */
+static GLAY_Result box_fragment(Build * b, const Elem * e, double left, double right, double top, double bottom, double origin,
+    double content_px, GLAY_FragmentBuilder * line_builder, GLAY_Error * error) {
+  const GMARK_CSS_Flow * flow = b->flow;
+  GLAY_FragmentBuilder * fb = NULL;
+  GLAY_Fragment * frag = NULL;
+  GLAY_LogicalSize size;
+  GLAY_LogicalOffset at;
+  GLAY_Result r;
   if ((r = glay_fragment_builder_create(b->a, e->box, b->flow, &fb, error)) != GLAY_OK) {
     return r;
   }
   if (!glay_unit_from_measure(right - left, &size.inline_size, b->clamped) ||
       !glay_unit_from_measure(bottom - top, &size.block_size, b->clamped) ||
-      !glay_unit_from_measure(b->flow->direction == GMARK_CSS_DIRECTION_RTL ? content_px - right : left, &at.inline_offset,
-          b->clamped) ||
-      !glay_unit_from_measure(top - l->box.y, &at.block_offset, b->clamped)) {
+      !glay_unit_from_measure(far_start(flow) ? content_px - right : left, &at.inline_offset, b->clamped) ||
+      !glay_unit_from_measure(top - origin, &at.block_offset, b->clamped)) {
     glay_fragment_builder_discard(fb);
     return fail(error, GLAY_ERR_INTERNAL, "layout-inline placed an inline box at a position that is not a number", "layout-inline");
   }
@@ -2451,7 +2703,7 @@ static void atom_box(const Build * b, const GLAY_InlineAtom * at, AtomBox * out)
   double ms = glay_unit_to_px(at->margin_inline_start), me = glay_unit_to_px(at->margin_inline_end);
   double baseline;
   bool has = false, scroll = scroll_container(env, s);
-  out->left_margin = b->flow->direction == GMARK_CSS_DIRECTION_RTL ? me : ms;
+  out->left_margin = far_start(b->flow) ? me : ms;
   out->top_margin = glay_unit_to_px(at->margin_block_start);
   out->border_height = glay_unit_to_px(size.block_size);
   out->width = ms + glay_unit_to_px(size.inline_size) + me;
@@ -2485,6 +2737,23 @@ static void atom_box(const Build * b, const GLAY_InlineAtom * at, AtomBox * out)
   out->ascent = out->top_margin + baseline;
 }
 
+/* How far the root inline box's central baseline is above its alphabetic one, px, as layout-inline makes its strut's
+   extents (CSS 2 §10.8.1: the ascent with half the leading above, truncated to whole pixels as layout-inline truncates
+   it, and the rest of the line height below): half the difference of the two. */
+static double central_offset(const Build * b) {
+  const GLAY_FontEntry * f = NULL;
+  double size = 0, lh, a, d, half;
+  if (fonts_for(b->env, b->root_style, &f, NULL) != GLAY_OK || !f) {
+    return 0; /* a container with no face is refused where it is checked */
+  }
+  read_size(b->env, b->root_style, &size, NULL);
+  lh = used_line_height(b->env, b->root_style, f, size, NULL);
+  a = f->ascent * size;
+  d = f->descent * size;
+  half = trunc((lh - (a + d)) / 2);
+  return ((a + half) - (lh - a - half)) / 2;
+}
+
 /* The object an atomic inline is in its paragraph, in span style `ts` (the style of the box it is in, already shifted
    as that box is): its advance, ascent and descent (none negative, as layout-inline takes them), its shift, and the
    letter spacing that carries an advance below zero. Its span's `own_shift` is set when it is set off the baseline of
@@ -2506,6 +2775,16 @@ static GLAY_Result atom_object(Build * b, size_t span, GLAYINLINE_TextStyle * ts
     advance = ab.width;
     ascent = ab.ascent;
     descent = ab.height - ab.ascent;
+    if (vertical_flow(b->flow)) {
+      /* In a column the box is aligned by its central baseline, the middle of its margin box (glay__inline_check_atomic()),
+         to the line's central axis, which is where layout-inline sets every run. layout-inline makes the column as thick
+         as its runs' extents aligned by their alphabetic baselines, the strut's among them, whose central baseline is
+         `c` from its alphabetic one: the object is given that offset, so that the extents it adds are its margin box about
+         the strut's central axis. */
+      double c = central_offset(b);
+      ascent = ab.height / 2 + c;
+      descent = ab.height / 2 - c;
+    }
   }
   else {
     advance = glay_unit_to_px(b->pass == 1 ? at->contribution.min_content : at->contribution.max_content);
@@ -2543,7 +2822,7 @@ static GLAY_Result atom_object(Build * b, size_t span, GLAYINLINE_TextStyle * ts
   /* A baseline above the margin box's top or below its bottom (negative margins): layout-inline takes the object at an
      edge, the shift moving it back to where its baseline is. Only where the baseline is what aligns it; the other
      alignments place its margin box whatever its baseline is. */
-  if (ascent < 0 || descent < 0) {
+  if ((ascent < 0 || descent < 0) && !vertical_flow(b->flow)) {
     double extra = ascent < 0 ? ascent : -descent;
     if (ascent < 0) {
       descent += ascent;
@@ -2634,14 +2913,19 @@ static GLAY_Result atom_on_line(Build * b, const GLAYINLINE_TextSpan * spans, co
     return fail(error, GLAY_ERR_INTERNAL, "layout-inline placed an atomic inline without its object", "layout-inline");
   }
   atom_box(b, at, &ab);
-  /* Its run's left edge is its margin box's (layout-inline's object is the margin box), and the object's top is its
-     pen position less the ascent it was given. */
+  /* Its run's left (or top) edge is its margin box's (layout-inline's object is the margin box), and the object's top is
+     its pen position less the ascent it was given; in a column its margin box is centered on the line's axis
+     (atom_object()), measured from the line's block-start edge. */
   left = run->pos + ab.left_margin;
   right = left + glay_unit_to_px(size.inline_size);
-  top = run->glyphs[0].pen_y - ob->ascent + ab.top_margin;
-  if (!glay_unit_from_measure(b->flow->direction == GMARK_CSS_DIRECTION_RTL ? content_px - right : left, &where.inline_offset,
-          b->clamped) ||
-      !glay_unit_from_measure(top - l->box.y, &where.block_offset, b->clamped)) {
+  if (vertical_flow(b->flow)) {
+    top = line_axis(b->flow, l) - ab.height / 2 + ab.top_margin;
+  }
+  else {
+    top = run->glyphs[0].pen_y - ob->ascent + ab.top_margin - l->box.y;
+  }
+  if (!glay_unit_from_measure(far_start(b->flow) ? content_px - right : left, &where.inline_offset, b->clamped) ||
+      !glay_unit_from_measure(top, &where.block_offset, b->clamped)) {
     return fail(error, GLAY_ERR_INTERNAL, "layout-inline placed an atomic inline at a position that is not a number", "layout-inline");
   }
   return glay_fragment_builder_add_child(line_builder, (GLAY_Fragment *)glay__mutable(at->fragment), where, error);
@@ -3162,13 +3446,32 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
       }
       h->spans[i].length = p->b.info[i].end - p->b.info[i].start;
       *ts = base;
-      if (owner != SIZE_MAX && glay__pseudo_marker(glay_box_pseudo(p->b.elems[owner].box)) &&
-          glay__is_keyword(get(p->b.elems[owner].style, env->p.unicode_bidi), "isolate")) {
-        /* An inside marker's isolate (glay__inline_check_marker()): around its one span, in its own direction. */
-        ts->unicode_bidi = GLAYINLINE_UNICODE_BIDI_ISOLATE;
-        ts->direction = gmark_css_computed_flow(p->b.elems[owner].style).direction == GMARK_CSS_DIRECTION_RTL
-                            ? GLAYINLINE_SPAN_DIRECTION_RTL
-                            : GLAYINLINE_SPAN_DIRECTION_LTR;
+      /* CSS Writing Modes 4, 2.2: the embedding, override or isolate of the inline box the span is in (its nearest with
+         one; the box tree refuses two around one span, and an isolate around more than one span, context.c
+         bidi_check()), in that box's direction, around the span's text, which is the box's control around its content
+         (layout-inline opens one per span, and an embedding or override closed and opened again between two spans is the
+         same levels as one around both). An atomic inline's own value is its own content's: its object is in the box it
+         is in. Under a block container's bidi-override or isolate-override, whose content holds no such box, every span is
+         overridden in the container's direction, which is the override of its root inline box. */
+      for (size_t x = owner; x != SIZE_MAX; x = p->b.elems[x].parent) {
+        GLAYINLINE_UnicodeBidi k = bidi_kind(env, p->b.elems[x].style);
+        if (k != GLAYINLINE_UNICODE_BIDI_NORMAL) {
+          ts->unicode_bidi = k;
+          ts->direction = span_direction(p->b.elems[x].style);
+          break;
+        }
+      }
+      if (ts->unicode_bidi == GLAYINLINE_UNICODE_BIDI_NORMAL && (bidi_kind(env, cs) == GLAYINLINE_UNICODE_BIDI_OVERRIDE ||
+                                                                 bidi_kind(env, cs) == GLAYINLINE_UNICODE_BIDI_ISOLATE_OVERRIDE)) {
+        ts->unicode_bidi = GLAYINLINE_UNICODE_BIDI_OVERRIDE;
+        ts->direction = span_direction(cs);
+      }
+      /* CSS Writing Modes 4, 5.1: `text-orientation` is the span's own (an inline box may set it). */
+      if (vertical_flow(flow)) {
+        GMARK_CSS_Flow sf = gmark_css_computed_flow(p->b.info[i].style);
+        ts->text_orientation = sf.text_orientation == GMARK_CSS_TEXT_ORIENTATION_UPRIGHT    ? GLAYINLINE_SPAN_ORIENT_UPRIGHT
+                               : sf.text_orientation == GMARK_CSS_TEXT_ORIENTATION_SIDEWAYS ? GLAYINLINE_SPAN_ORIENT_SIDEWAYS
+                                                                                            : GLAYINLINE_SPAN_ORIENT_MIXED;
       }
       if (owner != SIZE_MAX && p->b.elems[owner].shift_owner != SIZE_MAX) {
         shift_to(&p->b, &p->b.elems[p->b.elems[owner].shift_owner], &ts->alignment, &ts->baseline_shift,
@@ -3318,7 +3621,10 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
     p->po.hanging_indent = hanging;
     p->po.indent_each_line = each;
   }
-  p->po.direction = flow->direction == GMARK_CSS_DIRECTION_RTL ? GFNT_BIDI_RTL : GFNT_BIDI_LTR;
+  p->po.direction = gmark_css_flow_used_direction(flow) == GMARK_CSS_DIRECTION_RTL ? GFNT_BIDI_RTL : GFNT_BIDI_LTR;
+  if (bidi_kind(env, cs) == GLAYINLINE_UNICODE_BIDI_PLAINTEXT) {
+    p->po.direction = plaintext_direction(h->text, p->b.length);
+  }
   p->po.white_space_collapse = p->ws.collapse;
   p->po.no_wrap = p->ws.no_wrap;
   /* The root inline box (CSS 2 §10.8.1: each line box starts with a zero-width inline box of the block's font), except
@@ -3328,7 +3634,12 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
   p->po.strut = !env->line_quirks;
   p->po.strut_style = &h->strut;
   p->po.font_provider = env->fonts.provider;
-  p->po.writing_mode = GLAYINLINE_WRITING_HORIZONTAL_TB;
+  /* CSS Writing Modes 4, 3 and 5.1: the block container's writing mode and text orientation (the latter only matters in
+     a vertical mode; a span's own is set on the span above). */
+  p->po.writing_mode = inline_writing_mode(flow);
+  p->po.text_orientation = flow->text_orientation == GMARK_CSS_TEXT_ORIENTATION_UPRIGHT    ? GLAYINLINE_ORIENT_UPRIGHT
+                           : flow->text_orientation == GMARK_CSS_TEXT_ORIENTATION_SIDEWAYS ? GLAYINLINE_ORIENT_SIDEWAYS
+                                                                                           : GLAYINLINE_ORIENT_MIXED;
   /* The text properties a paragraph takes (text.c): its block container's, the hyphenation patterns its language's. */
   glay__text_paragraph(&env->t, cs, &h->strut, glay__hyphenation_for(&env->hyph, glay__inline_lang(env, box)), &p->po);
   if ((r = emphasis_make(p, error)) != GLAY_OK) {
@@ -3478,7 +3789,12 @@ static GLAY_Result lay_paragraphs(Para * o, Para * f, Room * room, double top, L
       }
       fo.start_byte = stop;
       fo.line_base = f->h->layout.line_count;
-      fo.top = f->h->layout.lines[f->h->layout.line_count - 1].box.y + f->h->layout.lines[f->h->layout.line_count - 1].box.height;
+      /* Below the first line's paragraph's lines: their block sizes after the top (in a column layout-inline's x is not
+         the flow's block position; it is measured from the paragraph's far edge in vertical-rl). */
+      fo.top = top;
+      for (size_t k = 0; k < f->h->layout.line_count; k++) {
+        fo.top += line_thickness(o->b.flow, &f->h->layout.lines[k]);
+      }
       if ((lr = glayinline_paragraph_layout_boxes(o->h->paragraph, &fo, &o->h->layout, &ie)) != GLAYINLINE_OK) {
         return to_glay(lr, &ie, error);
       }
@@ -3702,6 +4018,24 @@ static GLAY_Result letter_on_line(Build * b, const GLAYINLINE_Line * l, const GL
   return r;
 }
 
+/* Where a line's dominant baseline is from its axis (line_axis()), toward its block end, px. A row's axis is its
+   alphabetic baseline, and a column's its central one, which is the dominant baseline in vertical-rl and vertical-lr
+   under mixed and upright (CSS Inline 3, 3.1). In the sideways modes and under `text-orientation: sideways` the
+   dominant baseline is the alphabetic one, which layout-inline puts half the difference of the root inline box's
+   ascent and descent from the axis (its glyphs turned about their em box's middle; the box tree keeps every box of a
+   column at the root's metrics): on the line-under side, which is the block-end side but in vertical-lr, whose line-over
+   side is its block-end one. */
+static double alphabetic_offset(const Build * b) {
+  const GLAY_FontEntry * f = NULL;
+  double size = 0, d;
+  if (!vertical_flow(b->flow) || central_flow(b->flow) || fonts_for(b->env, b->root_style, &f, NULL) != GLAY_OK || !f) {
+    return 0;
+  }
+  read_size(b->env, b->root_style, &size, NULL);
+  d = (f->ascent - f->descent) * size / 2;
+  return b->flow->writing_mode == GMARK_CSS_WRITING_MODE_VERTICAL_LR ? -d : d;
+}
+
 /* Each line of `p`'s layout a fragment, a child of `builder` at `*top` below `origin`, on from there. */
 static GLAY_Result emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_Unit content_inline, GLAY_LogicalOffset origin,
     const Room * room, GLAY_FragmentBuilder * builder, const GLAY_Allocator * a, GLAY_Unit * top, GLAY_InlineOut * out,
@@ -3725,7 +4059,7 @@ static GLAY_Result emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_Unit c
     v.phantom = ph;
     v.resolution = glayinline_paragraph_resolution(lh->paragraph);
     v.scale = lh == h ? 1 : p->factor[li];
-    if (!ph && !glay_unit_from_measure(l->box.height, &height, clamped)) {
+    if (!ph && !glay_unit_from_measure(line_thickness(flow, l), &height, clamped)) {
       return fail(error, GLAY_ERR_INTERNAL, "layout-inline gave a line a height that is not a number", "layout-inline");
     }
     if ((r = glay_fragment_builder_create(a, NULL, flow, &lb, error)) != GLAY_OK) {
@@ -3799,7 +4133,7 @@ static GLAY_Result emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_Unit c
     }
     if (!ph) {
       GLAY_Unit base;
-      if (!glay_unit_from_measure(l->baseline - l->box.y, &base, clamped)) {
+      if (!glay_unit_from_measure(line_axis(flow, l) + alphabetic_offset(&p->b), &base, clamped)) {
         return fail(error, GLAY_ERR_INTERNAL, "layout-inline gave a line a baseline that is not a number", "layout-inline");
       }
       base = glay_unit_add(at.block_offset, base, clamped);
@@ -3897,7 +4231,7 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   memset(&room, 0, sizeof room);
   room.width = glay_unit_to_px(content_inline);
   room.letter = letter->on ? letter : NULL;
-  room.rtl = flow->direction == GMARK_CSS_DIRECTION_RTL;
+  room.rtl = far_start(flow);
   if (letter->on && letter->top < 0) {
     shift = -letter->top;
   }

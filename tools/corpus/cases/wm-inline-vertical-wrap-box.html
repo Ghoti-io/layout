@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>wm-inline-vertical-wrap-box</title>
+<meta name="spec" content="css-inline-3 #inline-box; css-break-3 #breaking-boxes">
+<meta name="assert" content="An inline box broken across columns measures as the union of its fragments.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.v { writing-mode: vertical-rl; height: 100px; }
+</style>
+<div class="v" id="a">XX <span id="s">XXX XXXX XX</span> X</div><div class="v" id="b" style="writing-mode: vertical-lr">X <span id="t" style="padding-inline: 3px">XXXX XX</span></div>

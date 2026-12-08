@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>wm-orthogonal-text-inline-block</title>
+<meta name="spec" content="css-writing-modes-4 #orthogonal-flows; css-inline-3 #baseline-synthesis-box">
+<meta name="assert" content="A vertical inline-block in a horizontal line lays its own text in columns; with no baseline in the line's axis it sits on its bottom margin edge.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.w { display: inline-block; writing-mode: vertical-rl; height: 40px; }
+</style>
+<div id="a">X<span id="b" class="w">XX <span id="s">X</span></span>X</div><div id="c">X<span id="d" class="w" style="height: max-content">XX X</span></div>

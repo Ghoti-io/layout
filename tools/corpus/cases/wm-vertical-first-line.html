@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>wm-vertical-first-line</title>
+<meta name="spec" content="css-pseudo-4 #first-line-pseudo; css-writing-modes-4 #block-flow">
+<meta name="assert" content="A ::first-line in vertical text styles the first column: its letter-spacing moves where that column ends.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.v { writing-mode: vertical-rl; height: 100px; }
+.v::first-line { letter-spacing: 5px; }
+</style>
+<div class="v" id="a">XX <span id="s">XX</span> XXX <span id="t">X</span></div>

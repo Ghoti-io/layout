@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>wm-sideways-lr-padding</title>
+<meta name="spec" content="css-writing-modes-4 #valdef-writing-mode-sideways-lr; css-inline-3 #inline-box">
+<meta name="assert" content="In sideways-lr an inline box's inline-start edges are at its bottom.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.v { writing-mode: sideways-lr; height: 100px; }
+#s, #t { padding-inline: 7px 3px; border-inline-start: 2px solid; margin-inline: 4px 0; }
+</style>
+<div class="v" id="a">X<span id="s">XX</span>X <span id="t">XXX</span></div>

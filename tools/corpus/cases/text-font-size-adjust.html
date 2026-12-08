@@ -2,7 +2,7 @@
 <meta charset="utf-8">
 <title>text-font-size-adjust</title>
 <meta name="spec" content="css-fonts-4 #font-size-adjust-prop">
-<meta name="assert" content="font-size-adjust scales the used font size so the face's x-height is the given ratio of the computed size; its advances scale with it.">
+<meta name="assert" content="font-size-adjust scales the used font size so the face's x-height is the given ratio of the computed size; its advances scale with it. The ratios are chosen so each used size keeps a font unit on a whole 1/64 px.">
 <link rel="stylesheet" href="/fonts/ahem.css">
 <style>
 @font-face { font-family: Lato; src: url(/fonts/Lato-Medium.ttf); }
@@ -10,4 +10,4 @@ html, body { margin: 0; padding: 0; }
 .m { width: max-content; }
 body { font: 31.25px/40px Lato; }
 </style>
-<div class="m" id="a">abc</div><div class="m" id="b" style="font-size-adjust: 0.4">abc</div><div class="m" id="c" style="font-size-adjust: cap-height 0.5">abc</div>
+<div class="m" id="a">abc</div><div class="m" id="b" style="font-size-adjust: 1.016">abc</div><div class="m" id="c" style="font-size: 15.625px; font-size-adjust: cap-height 1.436">abc</div>

@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>wm-inline-vertical-inline-block-lr</title>
+<meta name="spec" content="css-writing-modes-4 #orthogonal-flows; css-inline-3 #baseline-synthesis-box">
+<meta name="assert" content="The same in vertical-lr, with text inside the inline-block, whose width is its own.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.v { writing-mode: vertical-lr; height: 100px; }
+.h { display: inline-block; writing-mode: horizontal-tb; }
+</style>
+<div class="v" id="a">X<span id="b" class="h" style="width: 30px">XX</span>X</div><div class="v" id="c" style="line-height: 40px">X<span id="d" class="h" style="width: 20px; height: 20px"></span></div>
