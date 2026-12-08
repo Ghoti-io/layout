@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>content-visibility-hidden</title>
+<meta name="spec" content="css-contain-2 4; css-contain-2 3.2; css-sizing-4 5.2">
+<meta name="assert" content="content-visibility: hidden skips the box's contents (its children, ::before and ::marker) and gives it size, layout, style and paint containment, so it is sized by its contain-intrinsic size alone.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.k { width: 100px; height: 50px; } #a, #b, #c, #d { content-visibility: hidden; } #b { contain-intrinsic-size: 80px 40px; width: max-content; } #c { margin-left: 40px; } #d::before { content: "XX"; display: block; } #e { height: 5px; }
+</style>
+<div id=a><div class=k></div></div><div id=b><div class=k></div></div><ul style="margin: 0; padding: 0"><li id=c>text</li></ul><div id=d></div><div id=e></div>

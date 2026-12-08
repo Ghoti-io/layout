@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>contain-size-margins</title>
+<meta name="spec" content="css-contain-2 3.2; css-sizing-4 5.2; css2 8.3.1">
+<meta name="assert" content="Size containment makes no formatting context: a first child's block-start margin still collapses through the contained box; its content block size is its contain-intrinsic size, which stops the last child's block-end margin adjoining the box's.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#s, #t, #u { height: 5px; } #a { contain: size; } #a1 { margin-top: 10px; height: 20px; } #b { contain: size; contain-intrinsic-height: 20px; } #b1 { margin-bottom: 15px; height: 5px; } #c { contain: size; margin: 7px 0; } #c1 { margin: 12px 0; height: 4px; }
+</style>
+<div id=s></div><div id=a><div id=a1></div></div><div id=t></div><div id=b><div id=b1></div></div><div id=u></div><div id=c><div id=c1></div></div><div id=v></div>

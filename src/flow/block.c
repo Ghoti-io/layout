@@ -207,6 +207,11 @@ typedef struct BlockLocal {
   bool has_inflow;
   GLAY_Unit inflow_inline_end, inflow_block_end;
   GLAY_Unit child_margin_inline_end; /* the child's inline-end margin as specified (auto as zero), in this box's flow */
+  /* Containment (CSS Containment 2, 3): size containment in each axis sizes the box as if it had no content but one of
+     its `contain-intrinsic-*` size (CSS Sizing 4, 5.2), in the box's content box; layout containment gives it no
+     baseline. Its paint containment is in `ov`, and its independence in `independent`. */
+  bool contain_inline, contain_block, contain_layout, contain_paint;
+  GLAY_Unit cis_inline, cis_block;
   bool clamped;
 } BlockLocal;
 
@@ -788,6 +793,37 @@ static GLAY_Result place(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Err
   return glay_fragment_builder_add_child(l->builder, (GLAY_Fragment *)glay__mutable(f), at, error);
 }
 
+/* What the box's containment gives it (contain.c): none for an anonymous box (its style is its parent's) or a ::marker
+   (`contain` and `content-visibility` do not apply to one, CSS Lists 3, 3.1.1). Box generation refused what is not
+   built (`content-visibility: auto`, a last remembered size) and made the box independent where it is. */
+static GLAY_Result read_containment(const GLAY_BlockModeData * data, const GLAY_Box * box, BlockLocal * l, GLAY_Error * error) {
+  const GMARK_CSS_Computed_Style * style = style_of(box);
+  GLAY_Containment c;
+  bool remembered, horizontal;
+  GLAY_Result r;
+  l->contain_inline = l->contain_block = l->contain_layout = l->contain_paint = false;
+  l->cis_inline = l->cis_block = glay_unit_zero();
+  if (data->anonymous || glay__pseudo_marker(glay_box_pseudo(box))) {
+    return GLAY_OK;
+  }
+  glay__containment_read(data->props, style, &c);
+  l->contain_layout = c.layout;
+  l->contain_paint = c.paint;
+  /* `inline-size` contains the box's own inline axis (3.2.1), `size` both. */
+  l->contain_inline = c.size || c.inline_size;
+  l->contain_block = c.size;
+  horizontal = gmark_css_flow_axis(&l->flow, true) == GMARK_CSS_AXIS_HORIZONTAL;
+  if (l->contain_inline && (r = glay__contain_intrinsic(data->props, style, horizontal, &l->cis_inline, &remembered,
+                                 &l->clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  if (l->contain_block && (r = glay__contain_intrinsic(data->props, style, !horizontal, &l->cis_block, &remembered,
+                                &l->clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  return GLAY_OK;
+}
+
 /* The box's used overflow, scrollbars and gutters (overflow.c). A box whose overflow is laid out elsewhere reads as
    `visible`: an anonymous box (`overflow` is not inherited, and none of its box properties apply), the one whose values
    went to the viewport (CSS Overflow 3, 3.3), and one whose scrollbars box generation refused (a refused value is laid
@@ -806,6 +842,12 @@ static GLAY_Result read_overflow(const GLAY_BlockModeData * data, GLAY_ModeStep 
     style = NULL;
   }
   if ((r = glay__overflow_read(data->props, style, space->environment, &l->ov, &l->clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  /* Paint containment clips as `overflow: clip` (CSS Containment 2, 3.3), the root's and a propagation source's too:
+     what went to the viewport is their `overflow`, not their containment. */
+  if (l->contain_paint &&
+      (r = glay__overflow_paint_contain(data->props, style_of(box), &l->ov, &l->clamped, error)) != GLAY_OK) {
     return r;
   }
   if (l->ov.scroll) {
@@ -852,6 +894,9 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
     l->inline_size = fixed->value;
   }
   l->independent = data->independent;
+  if ((r = read_containment(data, box, l, error)) != GLAY_OK) {
+    return r;
+  }
   /* Padding percentages are of the containing block's inline size. It is indefinite only while the containing block is
      itself being measured, where an orthogonal child is laid out to find its contribution: the percentage is cyclic, and
      resolves against zero (CSS Sizing 3, 5.2.1). */
@@ -1159,7 +1204,8 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
      that has zero computed 'min-height', zero or 'auto' computed 'height', and no in-flow children" adjoin;
      children whose own margins collapse through count as none. */
   end_adjoins = !l->independent && is_zero(l->border.block_end) && is_zero(l->padding.block_end);
-  if (!l->placed && l->top_adjoins && end_adjoins && (l->height_auto || l->height_zero) && is_zero(l->min_block) && !l->fill) {
+  if (!l->placed && (!l->contain_block || is_zero(l->cis_block)) && l->top_adjoins && end_adjoins &&
+      (l->height_auto || l->height_zero) && is_zero(l->min_block) && !l->fill) {
     outputs.collapsed_through = true;
     outputs.start_margin_strut = l->strut;
     content = glay_unit_zero();
@@ -1189,6 +1235,13 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
     else {
       content = glay_unit_add(l->pos, glay_margin_strut_sum(&l->strut), &l->clamped);
     }
+  }
+  if (l->contain_block && !outputs.collapsed_through) {
+    /* CSS Containment 2, 3.2: sized as if it had no content but its contain-intrinsic block size (CSS Sizing 4, 5.2:
+       "as if it contained a single in-flow child" of it, which stops the last child's margin adjoining the box's). Its
+       children are laid out, and overflow. */
+    content = l->cis_block;
+    outputs.end_margin_strut = (GLAY_MarginStrut){0};
   }
   /* A content block size is never negative, whatever negative margins pulled it to. Under a scrollbar the content box
      holds the block-axis gutter as well (begin()). */
@@ -1236,6 +1289,10 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
   /* The outside marker is placed after: it is outside the box, and what a scroll container scrolls is its content. */
   if (l->marker_res && (r = place_marker(data, step, l, error)) != GLAY_OK) {
     return r;
+  }
+  if (l->contain_layout) {
+    /* CSS Containment 2, 3.1: a layout-contained box's baselines are not its content's; it has none of its own. */
+    memset(&l->baselines, 0, sizeof l->baselines);
   }
   glay_fragment_builder_set_baselines(l->builder, l->baselines);
   glay_fragment_builder_set_clamped(l->builder, l->clamped);
@@ -1468,7 +1525,12 @@ static GLAY_Result measure_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
     if ((r = begin(data, step, l, true, error)) != GLAY_OK) {
       return r;
     }
-    if (data->inl && glay__inline_owner(data->inl, glay_step_box(step))) {
+    if (l->contain_inline) {
+      /* CSS Containment 2, 3.2: its intrinsic sizes are as if it had no content but its contain-intrinsic size. */
+      l->acc.min_content = l->acc.max_content = l->cis_inline;
+      l->child = NULL;
+    }
+    else if (data->inl && glay__inline_owner(data->inl, glay_step_box(step))) {
       l->ifc = true;
       if ((r = atoms_find(data, step, l, error)) != GLAY_OK) {
         return r;

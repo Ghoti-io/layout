@@ -70,6 +70,8 @@ typedef struct Instance {
   bool has_initial; /* false: a reversed counter whose starting value is computed at the end */
   int64_t initial;
   size_t ops; /* its operations so far */
+  uint64_t born; /* how many counters were instantiated before it, and it (a style containment boundary compares) */
+  bool implicit;  /* instantiated by counter-increment or counter-set finding none (4.4.2), not by counter-reset */
 } Instance;
 
 typedef struct Op {
@@ -115,6 +117,14 @@ struct GLAY_Counters {
   size_t depth;        /* the depth the next element or pseudo-element is at */
   uint64_t seq;
   uint64_t quote_depth; /* CSS Generated Content 3, 4.2 */
+  uint64_t births;      /* counters instantiated since the reset */
+  /* The style-contained elements open (CSS Containment 2, 3.4): each one's depth, and the births before it. A counter
+     born before the innermost one is from outside it. */
+  struct {
+    size_t depth;
+    uint64_t births;
+  } * bounds;
+  size_t bound_count, bound_cap;
   Instance * inst;
   size_t inst_count, inst_cap;
   Op * ops;
@@ -199,6 +209,7 @@ void glay__counters_destroy(GLAY_Counters * c) {
   free_owned(c);
   c->a->free_fn(c->a->ctx, c->owned);
   c->a->free_fn(c->a->ctx, c->inst);
+  c->a->free_fn(c->a->ctx, c->bounds);
   c->a->free_fn(c->a->ctx, c->ops);
   c->a->free_fn(c->a->ctx, c->scope);
   c->a->free_fn(c->a->ctx, c->snaps);
@@ -215,6 +226,8 @@ void glay__counters_reset(GLAY_Counters * c, const GLAY_StyledTree * tree) {
   c->depth = 0;
   c->seq = 0;
   c->quote_depth = 0;
+  c->births = 0;
+  c->bound_count = 0;
   c->inst_count = c->op_count = c->scope_count = c->snap_count = c->piece_count = c->target_count = 0;
 }
 
@@ -301,12 +314,22 @@ static size_t innermost(const GLAY_Counters * c, const char * name, size_t lengt
   return SIZE_MAX;
 }
 
+/* Whether counter `inst` is from outside the innermost style-contained element open (CSS Containment 2, 3.4). */
+static bool from_outside(const GLAY_Counters * c, size_t inst) {
+  return c->bound_count && c->inst[inst].born <= c->bounds[c->bound_count - 1].births;
+}
+
+/* A counter() or counters() inside a style-contained element that would read a counter from outside it, and a quotation
+   mark inside one, whose depth CSS Containment 2, 3.4 also scopes: neither is built (3.9). */
+static const char * const OUTSIDE = "contain: style: counter() or counters() reading a counter from outside the style-contained element";
+
 /* Lists 3, 4.4.2, instantiate a counter, at the current depth. */
 static GLAY_Result instantiate(GLAY_Counters * c, const char * name, size_t length, bool reversed, bool has_initial,
     int64_t initial, size_t * out, GLAY_Error * error) {
   size_t i = innermost(c, name, length);
-  if (i != SIZE_MAX && c->scope[i].depth == c->depth) {
-    /* Created by the element itself or by a preceding sibling: the new counter replaces it. */
+  if (i != SIZE_MAX && c->scope[i].depth == c->depth && !from_outside(c, c->scope[i].inst)) {
+    /* Created by the element itself or by a preceding sibling: the new counter replaces it. A counter from outside a
+       style-contained element is not replaced by one inside it, which ends with it (glay__counters_close()). */
     memmove(&c->scope[i], &c->scope[i + 1], (c->scope_count - i - 1) * sizeof *c->scope);
     c->scope_count--;
   }
@@ -318,6 +341,8 @@ static GLAY_Result instantiate(GLAY_Counters * c, const char * name, size_t leng
   c->inst[c->inst_count].has_initial = has_initial;
   c->inst[c->inst_count].initial = has_initial ? clamp32(initial) : 0;
   c->inst[c->inst_count].ops = 0;
+  c->inst[c->inst_count].born = ++c->births;
+  c->inst[c->inst_count].implicit = false;
   c->scope[c->scope_count].inst = c->inst_count;
   c->scope[c->scope_count].depth = c->depth;
   c->scope_count++;
@@ -334,6 +359,23 @@ static GLAY_Result existing(GLAY_Counters * c, const char * name, size_t length,
     return GLAY_OK;
   }
   return instantiate(c, name, length, false, true, 0, out, error);
+}
+
+/* What counter-increment and counter-set act on (CSS Containment 2, 3.4): inside a style-contained element they are
+   "scoped to the element's sub-tree and create a new counter", so a counter from outside it is not theirs, and one is
+   instantiated as if there were none (marked, so that it ends with the element). */
+static GLAY_Result scoped(GLAY_Counters * c, const char * name, size_t length, size_t * out, GLAY_Error * error) {
+  size_t i = innermost(c, name, length);
+  GLAY_Result r;
+  if (i != SIZE_MAX && !from_outside(c, c->scope[i].inst)) {
+    *out = c->scope[i].inst;
+    return GLAY_OK;
+  }
+  if ((r = instantiate(c, name, length, false, true, 0, out, error)) != GLAY_OK) {
+    return r;
+  }
+  c->inst[*out].implicit = true;
+  return GLAY_OK;
 }
 
 static GLAY_Result op(GLAY_Counters * c, size_t inst, bool set, int64_t amount, GLAY_Error * error) {
@@ -422,14 +464,14 @@ static GLAY_Result apply(GLAY_Counters * c, const GLAY_FlowProps * props, const 
       return fail(error, GLAY_ERR_INTERNAL, "markup gave counter-increment a reversed() name", "counter-increment");
     }
     explicit_list_item = explicit_list_item || name_is(name->text.data, name->text.length, "list-item");
-    if ((r = existing(c, name->text.data, name->text.length, &inst, error)) != GLAY_OK ||
+    if ((r = scoped(c, name->text.data, name->text.length, &inst, error)) != GLAY_OK ||
         (r = op(c, inst, false, has_value ? value : 1, error)) != GLAY_OK) {
       return r;
     }
   }
   if (list_item && !explicit_list_item) {
     /* As if `list-item 1`, or `list-item -1` for a reversed counter, were appended to counter-increment. */
-    if ((r = existing(c, "list-item", 9, &inst, error)) != GLAY_OK ||
+    if ((r = scoped(c, "list-item", 9, &inst, error)) != GLAY_OK ||
         (r = op(c, inst, false, c->inst[inst].reversed ? -1 : 1, error)) != GLAY_OK) {
       return r;
     }
@@ -444,7 +486,7 @@ static GLAY_Result apply(GLAY_Counters * c, const GLAY_FlowProps * props, const 
     if (reversed) {
       return fail(error, GLAY_ERR_INTERNAL, "markup gave counter-set a reversed() name", "counter-set");
     }
-    if ((r = existing(c, name->text.data, name->text.length, &inst, error)) != GLAY_OK ||
+    if ((r = scoped(c, name->text.data, name->text.length, &inst, error)) != GLAY_OK ||
         (r = op(c, inst, true, has_value ? value : 0, error)) != GLAY_OK) {
       return r;
     }
@@ -464,10 +506,32 @@ GLAY_Result glay__counters_element(GLAY_Counters * c, const GLAY_FlowProps * pro
   return GLAY_OK;
 }
 
+GLAY_Result glay__counters_contain(GLAY_Counters * c, GLAY_Error * error) {
+  GROW(c, bounds, bound_count, bound_cap);
+  c->bounds[c->bound_count].depth = c->depth;
+  c->bounds[c->bound_count].births = c->births;
+  c->bound_count++;
+  return GLAY_OK;
+}
+
 void glay__counters_close(GLAY_Counters * c) {
   c->depth--;
   while (c->scope_count && c->scope[c->scope_count - 1].depth > c->depth) {
     c->scope_count--;
+  }
+  while (c->bound_count && c->bounds[c->bound_count - 1].depth >= c->depth) {
+    /* The style-contained element closes: the counters its own counter-increment and counter-set created end with it
+       (CSS Containment 2, 3.4), where one a counter-reset created would go on to its following siblings (Lists 3, 4.4.1). */
+    uint64_t births = c->bounds[c->bound_count - 1].births;
+    size_t kept = 0;
+    for (size_t i = 0; i < c->scope_count; i++) {
+      const Instance * in = &c->inst[c->scope[i].inst];
+      if (!(in->implicit && in->born > births)) {
+        c->scope[kept++] = c->scope[i];
+      }
+    }
+    c->scope_count = kept;
+    c->bound_count--;
   }
 }
 
@@ -625,6 +689,9 @@ static GLAY_Result counter_function(GLAY_Counters * c, const GLAY_FlowProps * pr
   if ((r = existing(c, name->text.data, name->text.length, &inst, error)) != GLAY_OK) {
     return r;
   }
+  if (from_outside(c, inst)) {
+    return g->refuse(g->user, g->node, g->pseudo, OUTSIDE, "3.9", error);
+  }
   /* The style is the declaration's: a name is looked up in the tree scope of the `content` that wrote it. */
   if ((r = counter_style(c, g, style, g->style, props->content, "content", &cs, &refused, error)) != GLAY_OK || refused) {
     return r;
@@ -690,6 +757,11 @@ static GLAY_Result quote(GLAY_Counters * c, const GLAY_FlowProps * props, const 
   if (!mark) {
     return GLAY_OK;
   }
+  if (c->bound_count) {
+    /* CSS Containment 2, 3.4 scopes the quote depth to a style-contained element's subtree, which is not built. */
+    return g->refuse(g->user, g->node, g->pseudo, "contain: style: a quotation mark inside a style-contained element", "3.9",
+        error);
+  }
   quotes = gmark_css_computed_root(g->style, props->quotes);
   if (!quotes) {
     return fail(error, GLAY_ERR_INTERNAL, "markup has no computed quotes", "quotes");
@@ -745,7 +817,13 @@ static GLAY_Result marker_string(GLAY_Counters * c, const GLAY_FlowProps * props
       refused) {
     return r;
   }
-  if ((r = existing(c, "list-item", 9, &inst, error)) != GLAY_OK || (r = snap(c, inst, error)) != GLAY_OK) {
+  if ((r = existing(c, "list-item", 9, &inst, error)) != GLAY_OK) {
+    return r;
+  }
+  if (from_outside(c, inst)) {
+    return g->refuse(g->user, g->node, g->pseudo, OUTSIDE, "3.9", error);
+  }
+  if ((r = snap(c, inst, error)) != GLAY_OK) {
     return r;
   }
   GROW(c, pieces, piece_count, piece_cap);

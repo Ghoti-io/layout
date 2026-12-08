@@ -27,7 +27,13 @@ border-top-style	not-a-length	not-a-length
 border-top-width	saturate	zero
 box-decoration-break	not-a-length	not-a-length
 box-sizing	not-a-length	not-a-length
+contain	not-a-length	not-a-length
+contain-intrinsic-block-size	saturate	zero
+contain-intrinsic-height	saturate	zero
+contain-intrinsic-inline-size	saturate	zero
+contain-intrinsic-width	saturate	zero
 content	not-a-length	not-a-length
+content-visibility	not-a-length	not-a-length
 counter-increment	not-a-length	not-a-length
 counter-reset	not-a-length	not-a-length
 counter-set	not-a-length	not-a-length

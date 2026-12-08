@@ -63,14 +63,16 @@ struct Laid {
     if (it == rects.end() || it->second.empty()) {
       return Rect{0, 0, 0, 0};
     }
-    int32_t x0 = INT32_MAX, y0 = INT32_MAX, x1 = INT32_MIN, y1 = INT32_MIN;
+    // In 64 bits: a saturated box sits at the largest length, and its end is past what an int32_t holds.
+    int64_t x0 = INT64_MAX, y0 = INT64_MAX, x1 = INT64_MIN, y1 = INT64_MIN;
     for (const Rect & r : it->second) {
-      x0 = std::min(x0, r.x);
-      y0 = std::min(y0, r.y);
-      x1 = std::max(x1, r.x + r.w);
-      y1 = std::max(y1, r.y + r.h);
+      x0 = std::min<int64_t>(x0, r.x);
+      y0 = std::min<int64_t>(y0, r.y);
+      x1 = std::max<int64_t>(x1, (int64_t)r.x + r.w);
+      y1 = std::max<int64_t>(y1, (int64_t)r.y + r.h);
     }
-    return Rect{x0, y0, x1 - x0, y1 - y0};
+    return Rect{(int32_t)x0, (int32_t)y0, (int32_t)std::min<int64_t>(x1 - x0, INT32_MAX),
+        (int32_t)std::min<int64_t>(y1 - y0, INT32_MAX)};
   }
 };
 

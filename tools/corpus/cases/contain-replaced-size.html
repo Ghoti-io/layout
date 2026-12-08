@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>contain-replaced-size</title>
+<meta name="spec" content="css-contain-2 3.2; css-sizing-4 5.2">
+<meta name="assert" content="A size-contained replaced element is sized as having a natural size of zero and no natural ratio, which contain-intrinsic-size replaces; a given width no longer gives the height through a ratio.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+img { display: block; contain: size; } #b { contain-intrinsic-size: 30px 15px; } #c { width: 80px; } #d { width: 80px; contain-intrinsic-height: 12px; } #e { contain: none; }
+</style>
+<img id=a src=/images/png-40x20.png><img id=b src=/images/png-40x20.png><img id=c src=/images/png-40x20.png><img id=d src=/images/png-40x20.png><img id=e src=/images/png-40x20.png>

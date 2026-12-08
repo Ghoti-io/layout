@@ -740,6 +740,22 @@ static GLAY_Result sizer_init(const GLAY_FlowProps * props, const GLAY_Box * box
   s->dh = rep->default_height;
   s->object_sized = rep->object_sized;
   natural_of(props, rep, style, &s->nat, clamped);
+  if (!rep->anonymous) {
+    /* CSS Containment 2, 3.2: under size containment a replaced element is sized as having a natural width and height
+       of zero and no natural ratio, which `contain-intrinsic-width` and `-height` replace (CSS Sizing 4, 5.2). Box
+       generation refused inline-size containment and a last remembered size. */
+    GLAY_Containment k;
+    glay__containment_read(props, style, &k);
+    if (k.size) {
+      bool remembered;
+      if ((r = glay__contain_intrinsic(props, style, true, &s->nat.w, &remembered, clamped, error)) != GLAY_OK ||
+          (r = glay__contain_intrinsic(props, style, false, &s->nat.h, &remembered, clamped, error)) != GLAY_OK) {
+        return r;
+      }
+      s->nat.has_w = s->nat.has_h = true;
+      s->nat.has_ratio = false;
+    }
+  }
   /* CSS Sizing 4, 5.1: the preferred aspect ratio. */
   if (rep->anonymous) {
     has_auto = true;

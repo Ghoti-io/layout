@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>contain-body-overflow</title>
+<meta name="spec" content="css-contain-2 3; css-overflow-3 3.3">
+<meta name="assert" content="Containment on the body stops its overflow propagating to the viewport: the body is a scroll container of its own, and the viewport takes the root's visible as auto.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; contain: paint; overflow: scroll; height: 200px; }
+#a { width: 100px; height: 400px; }
+</style>
+<body id=bd><div id=a></div></body>

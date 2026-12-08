@@ -486,6 +486,25 @@ TEST(Replaced, FrameSizingTakesTheDocumentsSize) {
   run_cases(cases, sizeof cases / sizeof cases[0]);
 }
 
+// CSS Containment 2, 3.2: under size containment a replaced element is sized as having a natural width and height of
+// zero and no natural ratio, which contain-intrinsic-width and -height replace (CSS Sizing 4, 5.2). With both sizes
+// zero the default object size does not apply, and a width gives no height through a ratio it no longer has.
+TEST(Replaced, SizeContainmentReplacesTheNaturalSize) {
+  static const Case cases[] = {
+      {"data-m='w40 h20 r2:1'", "contain:size", R(0, 0, 0, 0)},
+      {"data-m='w40 h20 r2:1'", "contain:size;contain-intrinsic-size:30px 15px", R(0, 0, 30, 15)},
+      {"data-m='w40 h20 r2:1'", "contain:size;width:80px", R(0, 0, 80, 0)},
+      {"data-m='w40 h20 r2:1'", "contain:size;width:80px;contain-intrinsic-height:12px", R(0, 0, 80, 12)},
+      {"data-m='w40 h20 r2:1'", "contain:strict;padding:2px", R(0, 0, 4, 4)},
+      {"data-m='w40 h20 r2:1'", "content-visibility:hidden;contain-intrinsic-width:7px", R(0, 0, 7, 0)},
+      // An `aspect-ratio` is the box's own, not its content's: it still gives the height.
+      {"data-m='w40 h20 r2:1'", "contain:size;width:80px;aspect-ratio:4/1", R(0, 0, 80, 20)},
+      // Layout and paint containment change no size.
+      {"data-m='w40 h20 r2:1'", "contain:layout paint", R(0, 0, 40, 20)},
+  };
+  run_cases(cases, sizeof cases / sizeof cases[0]);
+}
+
 TEST(Replaced, WhatIsNotBuiltIsRefusedByName) {
   struct K {
     const char * style;
@@ -494,6 +513,9 @@ TEST(Replaced, WhatIsNotBuiltIsRefusedByName) {
       {"image-resolution:2dppx snap", "image-resolution: snap (3.9)"},
       {"object-view-box:inset(1px)", "object-view-box (3.9)"},
       {"display:list-item", "display: list-item on a replaced element (its marker) (3.9)"},
+      {"contain:inline-size", "contain: inline-size on a replaced element (3.9)"},
+      {"contain:size;contain-intrinsic-width:auto 10px", "contain-intrinsic-width: auto (a last remembered size) (3.9)"},
+      {"content-visibility:auto", "content-visibility: auto (3.9)"},
   };
   for (const K & k : cases) {
     RPage p("<img id=i data-m='w40 h20 r2:1 raster'>", kBase + " #i{" + k.style + "}");

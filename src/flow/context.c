@@ -675,6 +675,8 @@ typedef struct Made {
   bool replaced;    /* a replaced element (design.md §12): `rep` is what its content measures, and nothing inside it is walked */
   GLAY_BoxReplaced rep;
   GLAY_HtmlRendering html; /* what the HTML rendering rules ask of the element (zero for a pseudo-element) */
+  bool skips;          /* `content-visibility: hidden` (CSS Containment 2, 4): its contents generate no boxes */
+  bool style_contain;  /* style containment (3.4): counters inside are scoped to it */
 } Made;
 
 /* Where a box would go: the inline formatting context its inline content would join. */
@@ -802,6 +804,60 @@ static bool box_in_scroller(const GLAY_Context * c, const GLAY_Box * b) {
     }
   }
   return false;
+}
+
+/* `contain` and `content-visibility` (CSS Containment 2) on a box they apply to: a block container, an atomic inline or a
+   replaced element (`replaced`). Layout and paint containment make the box independent (`*independent`, 3.1 and 3.3);
+   size containment is the block mode's and the replaced sizing's; `content-visibility: hidden` skips the contents
+   (`*skips`). What is not built is refused (step 3.9) and laid out as the initial value: `content-visibility: auto`,
+   whose skipping follows the box's relevance to the user, which is the caller's to know; a last remembered size
+   (`contain-intrinsic-size: auto`), which is a size from an earlier layout; inline-size containment of a replaced
+   element; and style containment or skipped contents on a ::before or ::after, whose content is generated in one
+   piece with its counters. A containing block for fixed and absolute descendants is step 4's, where `position` is
+   built. */
+static GLAY_Result containment_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style,
+    bool replaced, bool * independent, bool * skips, bool * style_contain, GLAY_Error * error) {
+  GLAY_Containment k;
+  GLAY_Result r;
+  *independent = *skips = *style_contain = false;
+  glay__containment_read(&c->props, style, &k);
+  if (!k.any) {
+    return GLAY_OK;
+  }
+  if (glay__is_keyword(gmark_css_computed_root(style, c->props.content_visibility), "auto") &&
+      (r = refuse(c, n, pseudo, "content-visibility: auto", "3.9", error)) != GLAY_OK) {
+    return r;
+  }
+  if (k.size || k.inline_size) {
+    for (int w = 0; w < 2; w++) {
+      GLAY_Unit ignored;
+      bool remembered = false, clamped = false;
+      if ((r = glay__contain_intrinsic(&c->props, style, w == 0, &ignored, &remembered, &clamped, error)) != GLAY_OK) {
+        return r;
+      }
+      if (remembered && (r = refuse(c, n, pseudo, w == 0 ? "contain-intrinsic-width: auto (a last remembered size)"
+                                                         : "contain-intrinsic-height: auto (a last remembered size)",
+                             "3.9", error)) != GLAY_OK) {
+        return r;
+      }
+    }
+  }
+  if (replaced && k.inline_size && !k.size &&
+      (r = refuse(c, n, pseudo, "contain: inline-size on a replaced element", "3.9", error)) != GLAY_OK) {
+    return r;
+  }
+  if (pseudo != GLAY_PSEUDO_NONE && k.skips &&
+      (r = refuse(c, n, pseudo, "content-visibility: hidden on a ::before or ::after", "3.9", error)) != GLAY_OK) {
+    return r;
+  }
+  if (pseudo != GLAY_PSEUDO_NONE && k.contain_style &&
+      (r = refuse(c, n, pseudo, "contain: style on a ::before or ::after", "3.9", error)) != GLAY_OK) {
+    return r;
+  }
+  *independent = k.layout || k.paint;
+  *skips = k.skips && pseudo == GLAY_PSEUDO_NONE && !replaced;
+  *style_contain = k.style && pseudo == GLAY_PSEUDO_NONE;
+  return GLAY_OK;
 }
 
 /* `overflow` (CSS Overflow 3, 3): a value other than `visible` or `clip` in either axis makes a block container a scroll
@@ -988,6 +1044,12 @@ static GLAY_Result replaced_element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo p
   if ((r = ledger(c, n, pseudo, style, LEDGER_LAYOUT, error)) != GLAY_OK) {
     goto done;
   }
+  {
+    bool independent, skips;
+    if ((r = containment_check(c, n, pseudo, style, true, &independent, &skips, &out->style_contain, error)) != GLAY_OK) {
+      goto done;
+    }
+  }
   out->makes_box = true;
   out->replaced = true;
   out->inline_level = inline_level;
@@ -1161,6 +1223,16 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
     if ((r = inline_element(c, n, pseudo, style, parent_flow, place, &ok, error)) != GLAY_OK || !ok) {
       goto done;
     }
+    {
+      /* Of containment only style containment applies to an inline box (CSS Containment 2, 3). */
+      GLAY_Containment k;
+      glay__containment_read(&c->props, style, &k);
+      if (k.contain_style && pseudo != GLAY_PSEUDO_NONE &&
+          (r = refuse(c, n, pseudo, "contain: style on a ::before or ::after", "3.9", error)) != GLAY_OK) {
+        goto done;
+      }
+      out->style_contain = k.contain_style && pseudo == GLAY_PSEUDO_NONE;
+    }
     out->makes_box = true;
     out->inline_level = true;
     out->list_item = display.list_item;
@@ -1204,7 +1276,13 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
       (r = overflow_check(c, n, pseudo, style, &scroll, error)) != GLAY_OK) {
     goto done;
   }
-  independent = independent || scroll;
+  {
+    bool contained;
+    if ((r = containment_check(c, n, pseudo, style, false, &contained, &out->skips, &out->style_contain, error)) != GLAY_OK) {
+      goto done;
+    }
+    independent = independent || scroll || contained;
+  }
   out->makes_box = true;
   out->list_item = display.list_item;
   out->run_in = display.run_in;
@@ -1256,6 +1334,8 @@ typedef struct Frame {
   int text_ok;
   /* the "align descendants" of the HTML rendering rules in force for its children (glay__box_html()) */
   GLAY_HtmlAlign align;
+  bool skips;         /* its contents are skipped (Made) */
+  bool style_contain; /* it has style containment (Made) */
 } Frame;
 
 static GLAY_Result push(GLAY_Context * c, size_t count, const Frame * frame, GLAY_Error * error) {
@@ -1867,7 +1947,12 @@ static GLAY_Result forced_break(GLAY_Context * c, size_t fi, GLAY_Node n, const 
   const Frame * bf = &c->frames[f->block];
   GLAY_Box * parent = NULL, * box = NULL;
   bool ok = false;
+  GLAY_Containment k;
   GLAY_Result r;
+  glay__containment_read(&c->props, style, &k);
+  if (k.contain_style && (r = glay__counters_contain(c->counters, error)) != GLAY_OK) {
+    return r;
+  }
   if ((r = glay__counters_element(c->counters, &c->props, style, false, error)) != GLAY_OK) {
     return r;
   }
@@ -2113,6 +2198,9 @@ static GLAY_Result quietly_settable(GLAY_Context * c, size_t fi, const GMARK_CSS
    a `display: contents` one's text is a text run of its style where its box would be. */
 static GLAY_Result generated(GLAY_Context * c, size_t count, GLAY_Pseudo pseudo, GLAY_Error * error) {
   const Frame * f = &c->frames[count - 1];
+  if (f->skips) {
+    return GLAY_OK; /* skipped contents (enter()) */
+  }
   size_t fi = count - 1;
   GLAY_GenContent g;
   GLAY_Box * b = NULL;
@@ -2258,9 +2346,26 @@ static GLAY_Result runin_emit(GLAY_Context * c, size_t count, GLAY_Error * error
    run-in sequence that goes into it, and its ::before. */
 static GLAY_Result enter(GLAY_Context * c, size_t count, GLAY_Error * error) {
   const Frame * f = &c->frames[count - 1];
-  GLAY_Result r = glay__counters_element(c->counters, &c->props, f->kind == FRAME_CONTENTS ? NULL : f->style, f->list_item, error);
-  if (r != GLAY_OK) {
+  GLAY_Result r = GLAY_OK;
+  if (f->style_contain && f->kind != FRAME_CONTENTS && (r = glay__counters_contain(c->counters, error)) != GLAY_OK) {
     return r;
+  }
+  if ((r = glay__counters_element(c->counters, &c->props, f->kind == FRAME_CONTENTS ? NULL : f->style, f->list_item,
+           error)) != GLAY_OK) {
+    return r;
+  }
+  f = &c->frames[count - 1];
+  if (f->skips) {
+    /* `content-visibility: hidden` (CSS Containment 2, 4): no ::marker, ::before, ::after or children. A run-in
+       sequence waiting for this block would be its contents, skipped with them; that is refused, and it goes in. */
+    if (c->runin_count && f->node == c->runin_target && f->kind == FRAME_BLOCK) {
+      if ((r = refuse(c, f->node, GLAY_PSEUDO_NONE, "display: run-in before a block whose content-visibility is hidden",
+               "3.9", error)) != GLAY_OK) {
+        return r;
+      }
+      return runin_emit(c, count, error);
+    }
+    return GLAY_OK;
   }
   if (f->list_item && (r = marker(c, count - 1, NULL, GLAY_PSEUDO_MARKER, f->style, error)) != GLAY_OK) {
     return r;
@@ -2672,6 +2777,7 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         }
         glay__box_set_html(b, &bh);
         if ((r = glay__box_set_replaced(b, &made.rep, error)) != GLAY_OK ||
+            (made.style_contain && (r = glay__counters_contain(c->counters, error)) != GLAY_OK) ||
             (r = glay__counters_element(c->counters, &c->props, made.style, false, error)) != GLAY_OK) {
           goto fail;
         }
@@ -2727,7 +2833,7 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
           fr.kind = FRAME_BLOCK;
           fr.block = count;
           pf = box_flow(c, b);
-          if ((r = prescan(c, n, made.style, &pf, &fr.mixed, error)) != GLAY_OK) {
+          if (!made.skips && (r = prescan(c, n, made.style, &pf, &fr.mixed, error)) != GLAY_OK) {
             goto fail;
           }
         }
@@ -2755,13 +2861,15 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         fr.kind = FRAME_BLOCK;
         fr.block = count;
         pf = box_flow(c, b);
-        if ((r = prescan(c, n, made.style, &pf, &fr.mixed, error)) != GLAY_OK) {
+        if (!made.skips && (r = prescan(c, n, made.style, &pf, &fr.mixed, error)) != GLAY_OK) {
           goto fail;
         }
       }
       fr.box = b;
       fr.style = made.style;
       fr.list_item = made.list_item;
+      fr.skips = made.skips;
+      fr.style_contain = made.style_contain;
       {
         GLAY_BoxHtml bh;
         memset(&bh, 0, sizeof bh);
@@ -2773,8 +2881,13 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         goto fail;
       }
       count++;
-      if ((fr.kind == FRAME_BLOCK && (r = block_pseudos(c, count - 1, error)) != GLAY_OK) || (r = enter(c, count, error)) != GLAY_OK) {
+      if ((fr.kind == FRAME_BLOCK && !fr.skips && (r = block_pseudos(c, count - 1, error)) != GLAY_OK) ||
+          (r = enter(c, count, error)) != GLAY_OK) {
         goto fail;
+      }
+      if (fr.skips) {
+        n = NULL; /* its children are skipped (enter()) */
+        break;
       }
       if (made.html.represents_text && made.html.text_length &&
           (r = text_given(c, count - 1, n, c->frames[count - 1].style, made.html.text, made.html.text_length, 0, error)) != GLAY_OK) {
@@ -2804,7 +2917,7 @@ fail:
 }
 
 /* The walk of the styled tree below the root. */
-static GLAY_Result walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, bool root_list_item, GLAY_Error * error) {
+static GLAY_Result walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, const Made * root_made, GLAY_Error * error) {
   size_t count = 0;
   Frame fr;
   GLAY_Result r;
@@ -2815,18 +2928,21 @@ static GLAY_Result walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, b
   fr.kind = FRAME_BLOCK;
   fr.box = root_box;
   fr.style = (const GMARK_CSS_Computed_Style *)glay_box_style(root_box);
-  fr.list_item = root_list_item;
+  fr.list_item = root_made->list_item;
+  fr.skips = root_made->skips;
+  fr.style_contain = root_made->style_contain;
   fr.block = 0;
-  if ((r = prescan(c, root, fr.style, &c->icb_flow, &fr.mixed, error)) != GLAY_OK || (r = push(c, count, &fr, error)) != GLAY_OK) {
+  if ((!fr.skips && (r = prescan(c, root, fr.style, &c->icb_flow, &fr.mixed, error)) != GLAY_OK) ||
+      (r = push(c, count, &fr, error)) != GLAY_OK) {
     return r;
   }
   count = 1;
-  if ((r = block_pseudos(c, 0, error)) != GLAY_OK || (r = enter(c, count, error)) != GLAY_OK) {
+  if ((!fr.skips && (r = block_pseudos(c, 0, error)) != GLAY_OK) || (r = enter(c, count, error)) != GLAY_OK) {
     fl_cancel(c);
     gmark_css_computed_free(c->frames[0].contents);
     return r;
   }
-  if ((r = walk_loop(c, &count, 0, c->tree->first_child(c->tree->user, root), error)) != GLAY_OK) {
+  if ((r = walk_loop(c, &count, 0, fr.skips ? NULL : c->tree->first_child(c->tree->user, root), error)) != GLAY_OK) {
     return r;
   }
   if (c->runin_count) {
@@ -2838,8 +2954,15 @@ static GLAY_Result walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, b
 /* The principal writing mode (CSS Writing Modes 4, 8): the root's flow, except that when the root has an HTML body child
    whose display is not none, the root's used writing-mode and direction are the first such child's computed ones. The
    text lets text-orientation propagate too, and does not require it; it is left the root's. A tree without
-   `html_name` has no HTML elements. Containment turns the propagation off; `contain` is refused until overflow and
-   containment (3.6) build it, which add that condition here. */
+   `html_name` has no HTML elements. Containment on the html element or on the body turns the propagation off (CSS
+   Containment 2, 3: "propagation ... from the body to the root or viewport" does not happen), here and for `overflow`
+   (viewport_source()). */
+static bool contained(const GLAY_Context * c, const GMARK_CSS_Computed_Style * style) {
+  GLAY_Containment k;
+  glay__containment_read(&c->props, style, &k);
+  return k.size || k.inline_size || k.layout || k.style || k.paint;
+}
+
 static GLAY_Result principal_body(GLAY_Context * c, GLAY_Node root, const GMARK_CSS_Computed_Style * root_style,
     GMARK_CSS_Flow * out, GLAY_Node * body, GLAY_Error * error) {
   const GLAY_StyledTree * t = c->tree;
@@ -2847,7 +2970,8 @@ static GLAY_Result principal_body(GLAY_Context * c, GLAY_Node root, const GMARK_
   GLAY_Result r;
   *out = gmark_css_computed_flow(root_style);
   *body = NULL;
-  if (!glay_styled_tree_has(t, GLAY_STYLED_CB_HTML_NAME) || !(name = t->html_name(t->user, root)) || strcmp(name, "html") != 0) {
+  if (!glay_styled_tree_has(t, GLAY_STYLED_CB_HTML_NAME) || !(name = t->html_name(t->user, root)) || strcmp(name, "html") != 0 ||
+      contained(c, root_style)) {
     return GLAY_OK;
   }
   for (GLAY_Node k = t->first_child(t->user, root); k; k = t->next_sibling(t->user, k)) {
@@ -2867,6 +2991,10 @@ static GLAY_Result principal_body(GLAY_Context * c, GLAY_Node root, const GMARK_
     if ((r = glay__read_display(&c->props, ks, &d, error)) != GLAY_OK) {
       gmark_css_computed_free(ks);
       return r;
+    }
+    if (d.kind != GLAY_DISPLAY_NONE && contained(c, ks)) {
+      gmark_css_computed_free(ks);
+      return GLAY_OK; /* the body: it has containment, so nothing of it propagates */
     }
     if (d.kind != GLAY_DISPLAY_NONE) {
       GMARK_CSS_Flow bf = gmark_css_computed_flow(ks);
@@ -3813,7 +3941,7 @@ static GLAY_Result build(GLAY_Context * c, GLAY_Error * error) {
     return r;
   }
   glay__counters_reset(c->counters, t);
-  if ((r = walk(c, root, root_box, made.list_item, error)) != GLAY_OK) {
+  if ((r = walk(c, root, root_box, &made, error)) != GLAY_OK) {
     return r;
   }
   if ((r = glay__counters_finish(c->counters, error)) != GLAY_OK) {
@@ -3979,11 +4107,17 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
     const GMARK_CSS_Computed_Style * was = (const GMARK_CSS_Computed_Style *)glay_box_style(box);
     const GMARK_CSS_Property_Id ids[4] = {c->props.overflow_x, c->props.overflow_y, c->props.scrollbar_width,
         c->props.scrollbar_gutter};
+    const GMARK_CSS_Property_Id contain[2] = {c->props.contain, c->props.content_visibility};
     bool same = scrolls_here(c, n, was) == scrolls_here(c, n, made.style);
     if (!parent_style || !glay_box_parent(glay_box_parent(parent))) {
       for (size_t i = 0; i < 4 && same; i++) {
         same = values_equal(gmark_css_computed_root(was, ids[i]), gmark_css_computed_root(made.style, ids[i]));
       }
+    }
+    /* Containment (CSS Containment 2): the box's mode (independent or not), whether its contents are generated, the
+       counters' scopes, and on the html element or the body what propagates. */
+    for (size_t i = 0; i < 2 && same; i++) {
+      same = values_equal(gmark_css_computed_root(was, contain[i]), gmark_css_computed_root(made.style, contain[i]));
     }
     if (!same) {
       gmark_css_computed_free(made.style);

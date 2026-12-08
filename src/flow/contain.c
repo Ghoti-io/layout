@@ -1,0 +1,133 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * @file
+ *
+ * Containment (design.md §12, "Containment"): what `contain` and `content-visibility` give a box (CSS Containment 2),
+ * and the size its size containment takes (`contain-intrinsic-width` and `-height`, CSS Sizing 4, 5.2). Box generation
+ * and the block mode put them to use.
+ */
+
+#include <ghoti.io/layout/length.h>
+
+#include "flow_internal.h"
+
+#include <string.h>
+
+static GLAY_Result fail(GLAY_Error * error, GLAY_Result result, const char * message, const char * field) {
+  if (error) {
+    error->result = result;
+    error->message = message;
+    error->field = field;
+  }
+  return result;
+}
+
+/* One keyword of `contain`. */
+static void contain_word(const GMARK_CSS_Value * v, GLAY_Containment * out) {
+  if (glay__is_keyword(v, "strict")) {
+    out->size = out->layout = out->style = out->paint = true;
+  }
+  else if (glay__is_keyword(v, "content")) {
+    out->layout = out->style = out->paint = true;
+  }
+  else if (glay__is_keyword(v, "size")) {
+    out->size = true;
+  }
+  else if (glay__is_keyword(v, "inline-size")) {
+    out->inline_size = true;
+  }
+  else if (glay__is_keyword(v, "layout")) {
+    out->layout = true;
+  }
+  else if (glay__is_keyword(v, "style")) {
+    out->style = true;
+  }
+  else if (glay__is_keyword(v, "paint")) {
+    out->paint = true;
+  }
+}
+
+void glay__containment_read(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, GLAY_Containment * out) {
+  const GMARK_CSS_Value * c, * cv;
+  memset(out, 0, sizeof *out);
+  if (!style) {
+    return;
+  }
+  /* `contain: none | strict | content | [[size | inline-size] || layout || style || paint]`: markup gives the keywords
+     as a list, or one keyword alone. */
+  c = gmark_css_computed_root(style, props->contain);
+  if (c && c->kind == GMARK_CSS_VAL_LIST) {
+    for (size_t i = 0; i < c->child_count; i++) {
+      contain_word(&c->children[i], out);
+    }
+  }
+  else if (c) {
+    contain_word(c, out);
+  }
+  /* CSS Containment 2, 4: `hidden` gives the box size, layout, style and paint containment and skips its contents.
+     `auto` is refused (box generation) and so read as its initial value, `visible`, which gives nothing. */
+  out->contain_style = out->style;
+  cv = gmark_css_computed_root(style, props->content_visibility);
+  if (glay__is_keyword(cv, "hidden")) {
+    out->size = out->layout = out->style = out->paint = out->skips = true;
+  }
+  out->any = out->size || out->inline_size || out->layout || out->style || out->paint || (cv && !glay__is_keyword(cv, "visible"));
+}
+
+GLAY_Result glay__contain_intrinsic(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, bool width,
+    GLAY_Unit * out, bool * remembered, bool * clamped, GLAY_Error * error) {
+  const GMARK_CSS_Value * v = style ? gmark_css_computed_root(style, width ? props->contain_intrinsic_width
+                                                                           : props->contain_intrinsic_height)
+                                    : NULL;
+  const GMARK_CSS_Value * parts = v;
+  size_t n = 1;
+  GLAY_Unit zero = glay_unit_zero();
+  *out = zero;
+  *remembered = false;
+  if (!v) {
+    return GLAY_OK;
+  }
+  /* `none | <length [0,∞]> | auto [<length [0,∞]> | none]`. */
+  if (v->kind == GMARK_CSS_VAL_LIST) {
+    parts = v->children;
+    n = v->child_count;
+  }
+  for (size_t i = 0; i < n; i++) {
+    const GMARK_CSS_Value * p = &parts[i];
+    if (glay__is_keyword(p, "auto")) {
+      *remembered = true;
+    }
+    else if (!glay__is_keyword(p, "none")) {
+      GLAY_LengthKind kind;
+      GLAY_Result r = glay_length_resolve(p, &zero, out, &kind, clamped, error);
+      if (r != GLAY_OK) {
+        return r;
+      }
+      if (kind != GLAY_LENGTH_RESOLVED) {
+        return fail(error, GLAY_ERR_INTERNAL, "A computed contain-intrinsic size is not a length",
+            width ? "contain-intrinsic-width" : "contain-intrinsic-height");
+      }
+      *out = glay_unit_max_of(*out, zero);
+    }
+  }
+  return GLAY_OK;
+}

@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>contain-size-block</title>
+<meta name="spec" content="css-contain-2 3.2; css-sizing-4 5.2">
+<meta name="assert" content="A size-contained box is sized as if it had no content but its contain-intrinsic size, in both axes; inline-size containment only in the inline axis. Its children are laid out and overflow it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.k { width: 100px; height: 50px; } #a { contain: size; } #b { contain: size; contain-intrinsic-height: 40px; } #c { contain: size; contain-intrinsic-size: 70px 30px; width: max-content; } #d { contain: inline-size; width: fit-content; } #e { contain: size; min-height: 10px; padding: 3px; border: 2px solid; width: max-content; } #f { contain: size; contain-intrinsic-width: 33px; width: min-content; }
+</style>
+<div id=a><div id=a1 class=k></div></div><div id=b><div id=b1 class=k></div></div><div id=c><div id=c1 class=k></div></div><div id=d><div id=d1 class=k></div></div><div id=e><div id=e1 class=k></div></div><div id=f><div id=f1 class=k></div></div><div id=z class=k></div>

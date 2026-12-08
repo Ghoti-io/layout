@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>contain-paint-clip</title>
+<meta name="spec" content="css-contain-2 3.3; css-overflow-4 3">
+<meta name="assert" content="Paint containment clips the box's contents at its overflow clip edge, as overflow: clip does, with overflow-clip-margin; so what it adds to an ancestor's scrollable overflow stops there. It is no scroll container.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#o1, #o2, #o3 { width: 120px; height: 60px; overflow: hidden; } #a { width: 50px; height: 20px; contain: paint; } #b { width: 50px; height: 20px; contain: paint; overflow-clip-margin: 10px; } #c { width: 50px; contain: strict; contain-intrinsic-height: 25px; padding: 4px; } #a1, #b1, #c1 { width: 300px; height: 200px; }
+</style>
+<div id=o1><div id=a><div id=a1></div></div></div><div id=o2><div id=b><div id=b1></div></div></div><div id=o3><div id=c><div id=c1></div></div></div>

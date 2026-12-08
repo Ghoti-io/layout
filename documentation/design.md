@@ -827,6 +827,22 @@ viewport takes, and the viewport's 808px scrolling area is ruled as following
 from the html height. The score is 359 of 367 cases determined-correct, with
 none wrong, none undetermined and eight refused.
 
+Containment (3.6) added 10 cases, from CSS Containment 2 and CSS Sizing 4:
+size containment in both axes and the inline axis with `contain-intrinsic-*`,
+its margins, the independent formatting context of layout and paint
+containment against style containment's, paint containment's clip with
+`overflow-clip-margin`, the baselines of layout- and size-contained
+inline-blocks, `content-visibility: hidden`, style containment's counters,
+size-contained images, and containment on the body (its `overflow` stays its
+own) and on the html element (the body's writing mode stays its own). The
+recording's driver no longer takes the body as the viewport's source when the
+html element or the body has containment. Four values are ruled for Firefox:
+a size-contained box's content block size is its explicit intrinsic inner
+size, so its last child's block-end margin stays inside it (CSS Containment 2,
+3.2; CSS Sizing 4, 5.2; Chromium collapses it through), and the boxes after
+follow. The score is 369 of 377 cases determined-correct, with none wrong,
+none undetermined and eight refused.
+
 ## 12. The layout context, block layout and inline layout
 
 **The entry point** is the layout context (`context.h`). It is made over a
@@ -856,7 +872,7 @@ it lands. A refusal names the step that builds it:
 | 3.3h | ruby: the ruby container and internal ruby boxes, the anonymous ruby boxes and pairing, annotations laid out through layout-inline's, `ruby-position`, `ruby-align`, `ruby-merge`, `ruby-overhang` (built, below); what layout-inline's annotations cannot lay out is refused for it (1b), and the rest by name with its step |
 | 3.4 | replaced elements and aspect ratios: CSS 2's sizing of replaced elements, `aspect-ratio`, contain-fit sizing, `image-orientation`, `image-resolution`, `frame-sizing` and `appearance`, images in generated content and markers, the HTML Standard's rendering rules (built, below); `image-resolution: snap`, `object-view-box` and an image symbol of a counter style wait on what layout does not hold (3.9) |
 | 3.5 | intrinsic sizing: the measure operation and the intrinsic size keywords (built, below) |
-| 3.6 | overflow and containment: scrollable overflow, scroll containers and scrollports, `overflow-clip-margin`, `scrollbar-gutter` and `scrollbar-width` with the thickness from the caller's environment (built, below) |
+| 3.6 | overflow and containment: scrollable overflow, scroll containers and scrollports, `overflow-clip-margin`, `scrollbar-gutter` and `scrollbar-width` with the thickness from the caller's environment; `contain`, `content-visibility: hidden` and `contain-intrinsic-*` (built, below); `content-visibility: auto`, a last remembered size and what style containment does to `counter()` and quotation marks wait (3.9) |
 | 3.7 | line clamping |
 | 3.8 | container queries |
 | 3.9 | the rest of step 3 |
@@ -1063,7 +1079,8 @@ anywhere.
   size is the viewport and whose writing mode is the principal one (below).
 - Clearance and floats are step 7's. Until then a space's exclusions and its
   margin strut on entry are not read. A scroll container is an independent
-  formatting context too ("Overflow", below).
+  formatting context too ("Overflow", below), and so is a box with layout or
+  paint containment ("Containment", below).
 
 **Writing modes** (CSS Writing Modes 4). The *principal writing mode* is the
 root's flow, except that when the root is an HTML `html` element with a `body`
@@ -1072,8 +1089,8 @@ child whose `display` is not `none`, the root's used `writing-mode` and
 `text-orientation` propagate too and does not require it; it stays the
 root's. The initial containing block and the root's box are laid out in it, and
 the root's children are checked against it. A tree without `html_name` has no
-HTML elements here. Containment turns the propagation off; `contain` is refused
-until 3.6, which adds that condition. A restyle of a child of the root that
+HTML elements here. Containment on the html element or on the body turns the
+propagation off ("Containment", below). A restyle of a child of the root that
 changes the principal writing mode rebuilds the boxes.
 
 A box whose block direction is the reverse of its parent's (`vertical-lr` in
@@ -2111,6 +2128,13 @@ section's "Images" has it.
   below): in a sideways writing mode, in a vertical writing mode with
   `direction: rtl`, and an inline-axis scrollbar in `vertical-rl`; and an
   orthogonal flow in a scroll container (3.9).
+- Of containment ("Containment" below), each 3.9: `content-visibility: auto`,
+  a last remembered size (`contain-intrinsic-*: auto`) where size containment
+  applies, inline-size containment of a replaced element, `contain: style` and
+  `content-visibility: hidden` on a `::before` or `::after`, a `counter()` or
+  `counters()` inside a style-contained element that would read a counter
+  from outside it, a quotation mark inside one, and a run-in before a block
+  whose contents are skipped.
 - What layout-inline cannot express of the line height quirks (1b, above).
 - An inside marker whose white space is not its list item's (1b, above).
 - `leader()` in `content` (1b): it is a string repeated to fill the room left
@@ -2283,6 +2307,46 @@ feature), as a partial layout is never offered.
 
 The scroll offset is not read: it moves the content under the scrollport,
 which is painting's (5), and sticky positioning's (4) when that is built.
+
+**Containment** (step 3.6; CSS Containment 2, and CSS Sizing 4, 5.2 for
+`contain-intrinsic-*`). `contain` and `content-visibility` are read where box
+generation makes a block container, an atomic inline or a replaced element
+(`contain.c`); of them only style containment applies to an inline box, and
+none to a `::marker`.
+
+- *Size containment* (`size`, `strict`): the box is laid out as if it had no
+  contents, and the size of its contents is then its explicit intrinsic inner
+  size in each axis, `contain-intrinsic-width` and `-height` (`none` is
+  zero). Its children are laid out all the same and overflow it. In the
+  inline axis this is its min-content and max-content size; in the block axis
+  its content block size, so the last child's block-end margin is inside the
+  box, while the first child's block-start margin still collapses through its
+  top, size containment making no formatting context (the corpus's
+  `contain-size-margins`, ruled). `inline-size` contains the inline axis
+  alone. A replaced element is sized as having a natural width and height of
+  zero, or its `contain-intrinsic-*` sizes, and no natural ratio.
+- *Layout containment* (`layout`, `content`, `strict`) makes the box an
+  independent formatting context, and gives it no baseline: as an
+  inline-block it sits on its bottom margin edge. Its containing block for
+  fixed and absolutely positioned descendants is step 4's, where `position` is
+  built (it is refused until then).
+- *Paint containment* (`paint`, `content`, `strict`) makes the box an
+  independent formatting context and clips its contents as `overflow: clip`
+  does in both axes, at the overflow clip edge `overflow-clip-margin` gives;
+  a scroll container clips at its padding box already. Drawing the clip is
+  painting's (5).
+- *Style containment* (`style`, `content`, `strict`) scopes
+  `counter-increment` and `counter-set` inside the box to its subtree: there
+  they act on counters of their own, instantiated as if none were in scope,
+  which end with the box, and the counters outside go on unchanged.
+- *`content-visibility: hidden`* gives size, layout, style and paint
+  containment and skips the contents: its children, its `::before`, `::after`
+  and `::marker` generate no boxes. `auto` gives it them while the box is not
+  relevant to the user, which is the caller's to know, and is refused (3.9).
+
+Containment of any kind on the html element or on the body keeps the body's
+`overflow` and writing mode from propagating to the viewport and the root.
+A restyle that changes `contain` or `content-visibility` rebuilds the boxes.
 
 **The result cache.** Each box keeps its last layout result. A request to lay
 out a box is answered from that result when its dependency report admits the

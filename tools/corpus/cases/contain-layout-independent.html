@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>contain-layout-independent</title>
+<meta name="spec" content="css-contain-2 3.1; css-contain-2 3.3; css-contain-2 3.4; css2 8.3.1">
+<meta name="assert" content="Layout and paint containment make the box an independent formatting context, so a child's margins do not collapse through it; style containment does not.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.k { height: 20px; margin: 10px 0; } .s { height: 6px; } #a { contain: layout; } #b { contain: paint; } #c { contain: style; } #d { contain: content; }
+</style>
+<div id=a><div id=a1 class=k></div></div><div id=s1 class=s></div><div id=b><div id=b1 class=k></div></div><div id=s2 class=s></div><div id=c><div id=c1 class=k></div></div><div id=s3 class=s></div><div id=d><div id=d1 class=k></div></div><div id=s4 class=s></div>

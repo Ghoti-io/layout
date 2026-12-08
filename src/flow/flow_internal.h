@@ -56,6 +56,7 @@ typedef struct GLAY_FlowProps {
   GMARK_CSS_Property_Id width, height, min_width, min_height, max_width, max_height;
   GMARK_CSS_Property_Id overflow_x, overflow_y, scrollbar_gutter, scrollbar_width;
   GMARK_CSS_Property_Id overflow_clip_margin[4];
+  GMARK_CSS_Property_Id contain, content_visibility, contain_intrinsic_width, contain_intrinsic_height;
   GMARK_CSS_Property_Id aspect_ratio, frame_sizing, image_orientation, image_resolution, object_view_box, appearance;
   GMARK_CSS_Property_Id font_size;
   GMARK_CSS_Property_Id margin[4];
@@ -326,6 +327,34 @@ void glay__overflow_gutters(const GLAY_OverflowUsed * o, const GMARK_CSS_Flow * 
 GLAY_LogicalRect glay__overflow_clip_edge(const GLAY_OverflowUsed * o, const GMARK_CSS_Flow * flow, GLAY_LogicalSize size,
     const GLAY_Edges * padding, const GLAY_Edges * border, bool * clamped);
 
+/** What `contain` and `content-visibility` give a box (CSS Containment 2), before whether each applies to it: size
+    containment does not apply to an inline box, and none of them to a box that is not a principal box. */
+typedef struct GLAY_Containment {
+  bool size;        ///< Size containment (`size`, `strict`, `content-visibility: hidden`).
+  bool inline_size; ///< Inline-size containment (`inline-size`).
+  bool layout;      ///< Layout containment (`layout`, `content`, `strict`, `content-visibility: hidden`).
+  bool style;       ///< Style containment (as layout).
+  bool paint;       ///< Paint containment (as layout).
+  bool contain_style; ///< Style containment from `contain` alone: an inline box's, which `content-visibility` does not apply to.
+  bool skips;       ///< `content-visibility: hidden`: the box's contents are skipped.
+  bool any;         ///< Any containment, or `content-visibility` other than `visible`.
+} GLAY_Containment;
+
+/** The containment of `style` (NULL: none). `content-visibility: auto`, which box generation refuses (it depends on the
+    box's relevance to the user), gives none, as the initial value it is laid out as; `any` is still set for it. */
+void glay__containment_read(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, GLAY_Containment * out);
+
+/** `contain-intrinsic-width` (`width`) or `-height` of `style`: the size its size containment takes in that axis (CSS
+    Sizing 4, 5.2: `none` is 0). `*remembered` when the value asks for a last remembered size (`auto`), which box
+    generation refuses. */
+GLAY_Result glay__contain_intrinsic(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, bool width,
+    GLAY_Unit * out, bool * remembered, bool * clamped, GLAY_Error * error);
+
+/** Paint containment's clip (CSS Containment 2, 3.3): a box that is no scroll container clips its contents at its
+    overflow clip edge, as `overflow: clip` does in each axis (`overflow-clip-margin` too). */
+GLAY_Result glay__overflow_paint_contain(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
+    GLAY_OverflowUsed * out, bool * clamped, GLAY_Error * error);
+
 /** The block mode's step and release (one function for every block box; the mode's data says which). */
 GLAY_Result glay__block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error);
 void glay__block_release(const GLAY_Mode * mode, void * local);
@@ -472,6 +501,11 @@ bool glay__counters_styles_read(const GLAY_Counters * counters, uint64_t * versi
 GLAY_Result glay__counters_element(GLAY_Counters * counters, const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
     bool list_item, GLAY_Error * error);
 void glay__counters_close(GLAY_Counters * counters);
+
+/** The element about to be given to glay__counters_element() has style containment (CSS Containment 2, 3.4): until it
+    closes, its counter-increment and counter-set and its descendants' act on counters of its own, and a counter() or
+    counters() that would read a counter from outside it, and any quotation mark, is refused (3.9). */
+GLAY_Result glay__counters_contain(GLAY_Counters * counters, GLAY_Error * error);
 /** A pseudo-element of the element last opened, in tree order: its counter properties when they apply, then its content's
     text, recorded for its box. `*nonempty` says whether that text is anything (inline content). Refusals go to `g->refuse`. */
 GLAY_Result glay__counters_pseudo(GLAY_Counters * counters, const GLAY_FlowProps * props, const GLAY_GenContent * g,

@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>contain-style-counter</title>
+<meta name="spec" content="css-contain-2 3.4; css-lists-3 4.4">
+<meta name="assert" content="Inside a style-contained element counter-increment is scoped to its subtree and creates a new counter, so the counter outside goes on unchanged after it; a counter-reset outside is still seen before and after.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#w { counter-reset: n 9; } .i::before { content: counter(n); counter-increment: n; } #c { contain: style; } #e { contain: style; counter-increment: n 5; }
+</style>
+<div id=w><div><span id=a class=i></span></div><div id=c><span id=b class=i></span><span id=b2 class=i></span></div><div><span id=d class=i></span></div><div id=e><span id=f class=i></span></div><div><span id=g class=i></span></div></div>

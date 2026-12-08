@@ -302,9 +302,14 @@ const MEASURE = `async function () {
   const body = document.body;
   const shown = function (s) { return s === 'hidden' || s === 'scroll' || s === 'auto'; };
   const rs = getComputedStyle(root);
-  // CSS Overflow 3, 3.3: the element whose overflow the viewport takes, which is then no scroll container itself.
+  // CSS Overflow 3, 3.3: the element whose overflow the viewport takes, which is then no scroll container itself. CSS
+  // Containment 2, 3: containment on the html element or the body keeps the body's own.
+  const contained = function (s) {
+    return s.contain !== 'none' || (s.contentVisibility !== undefined && s.contentVisibility !== 'visible');
+  };
   const source = rs.overflowX === 'visible' && rs.overflowY === 'visible' && body && body.localName === 'body' &&
-      body.parentElement === root && getComputedStyle(body).display !== 'none' ? body : root;
+      body.parentElement === root && getComputedStyle(body).display !== 'none' && !contained(rs) &&
+      !contained(getComputedStyle(body)) ? body : root;
   const REPLACED = ['img', 'video', 'canvas', 'iframe', 'embed', 'object', 'input', 'textarea', 'select', 'button'];
   for (const e of document.querySelectorAll('[id]')) {
     const r = e.getBoundingClientRect();

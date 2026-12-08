@@ -161,6 +161,24 @@ GLAY_Result glay__overflow_read(const GLAY_FlowProps * props, const GMARK_CSS_Co
   return GLAY_OK;
 }
 
+GLAY_Result glay__overflow_paint_contain(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
+    GLAY_OverflowUsed * out, bool * clamped, GLAY_Error * error) {
+  bool margins = out->x == GLAY_OVERFLOW_CLIP || out->y == GLAY_OVERFLOW_CLIP;
+  if (out->scroll || !style) {
+    return GLAY_OK; /* a scroll container clips at its padding box already, and a box of no style has no containment */
+  }
+  out->x = GLAY_OVERFLOW_CLIP;
+  out->y = GLAY_OVERFLOW_CLIP;
+  for (int s = 0; s < 4 && !margins; s++) {
+    GLAY_Result r = clip_margin(gmark_css_computed_root(style, props->overflow_clip_margin[s]), &out->clip_margin[s],
+        &out->clip_box[s], clamped, error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+  }
+  return GLAY_OK;
+}
+
 void glay__overflow_read_viewport(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * source,
     const GMARK_CSS_Computed_Style * root, const GLAY_Environment * env, GLAY_OverflowUsed * out) {
   GLAY_Overflow * axis[2] = {&out->x, &out->y};

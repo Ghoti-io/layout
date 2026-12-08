@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>contain-html-writing-mode</title>
+<meta name="spec" content="css-contain-2 3; css-writing-modes-4 8">
+<meta name="assert" content="Containment on the html element stops the body's writing mode propagating to the root and the initial containing block.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+html { contain: layout; }
+body { font: 20px/1 Ahem; writing-mode: vertical-rl; }
+#a { width: 100px; height: 40px; }
+</style>
+<body id=bd><div id=a></div><div id=b>XX</div></body>
