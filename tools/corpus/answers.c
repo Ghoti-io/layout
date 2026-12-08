@@ -660,12 +660,18 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
       GMARK_Tree_Attribute id;
       GMARK_Tree_Node * next;
       if (gmark_tree_node_kind(n) == GMARK_TREE_KIND_ELEMENT && gmark_tree_element_get_attribute(n, NULL, "id", &id)) {
-        /* The union of the element's fragments (in 1/64 px, which cannot overflow int64). */
+        /* The union of the element's fragments (in 1/64 px, which cannot overflow int64), as CSSOM View's
+           getBoundingClientRect() takes it: of those with both a width and a height when there is one (an inline box's
+           fragment that holds only a forced break and no edge is a line tall and no wide, and is left out), else the
+           first. */
         int64_t x0 = 0, y0 = 0, x1 = 0, y1 = 0;
-        bool any = false;
+        bool any = false, sized = false;
+        for (size_t i = 0; i < placed.count && !sized; i++) {
+          sized = counts_toward(&placed, &placed.items[i], n) && placed.items[i].w > 0 && placed.items[i].h > 0;
+        }
         for (size_t i = 0; i < placed.count; i++) {
           const Placed * p = &placed.items[i];
-          if (!counts_toward(&placed, p, n)) {
+          if (!counts_toward(&placed, p, n) || (sized && !(p->w > 0 && p->h > 0)) || (!sized && any)) {
             continue;
           }
           if (!any || p->x < x0) {

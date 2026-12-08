@@ -1294,12 +1294,12 @@ static double used_line_height(const GLAY_InlineEnv * env, const GMARK_CSS_Compu
    a block consisted of three lines each containing ruby identical to this, none of the ruby containers would overlap":
    a mark of height R over text whose half-leading is h fits while R <= 2h, standing in the previous line's half-leading
    as well as its own (the figure there: "it occupies space belonging to the half-leading of the previous line"), and
-   past that the box grows by R - 2h. Chromium does that; layout-inline grows a line by what the mark reaches past the
+   past that the box grows by R - 2h. Firefox does that; layout-inline grows a line by what the mark reaches past the
    line's own room on its side, h or more, and leaves the neighbor's half-leading to block layout, which lays its lines
    with layout-inline's line boxes and cannot give it back. The two agree where the mark fits in the text's own
-   half-leading (R <= h, no growth in either) and where there is none (h = 0, growth R in both); between, and under a
-   line-height below the content area, they do not, and that is refused for layout-inline's step 1b. The mark is set at
-   half the text's size in its first face (emphasis_make()), its height that face's ascent and descent. */
+   half-leading (R <= h, no growth in either) and where there is none (h = 0, growth R in both); between, past 2h, and
+   under a line-height below the content area, they do not, and that is refused for layout-inline's step 1b. The mark is
+   set at half the text's size in its first face (emphasis_make()), its height that face's ascent and descent. */
 static GLAY_Result emphasis_check(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, const GLAY_FontEntry * fe,
     double size, GLAY_InlineRefuseFn refuse, void * user, GLAY_Error * error) {
   GLAYINLINE_Annotation one;
@@ -1316,12 +1316,7 @@ static GLAY_Result emphasis_check(GLAY_InlineEnv * env, const GMARK_CSS_Computed
         "line's half-leading too; layout-inline grows the line)",
         "1b", error);
   }
-  /* Where the two agree the marks are still refused: layout-inline shapes each mark as a paragraph of its own made with
-     the options of the paragraph it marks, inline boxes included, which do not fit the mark's text, so a paragraph with
-     an inline box and a mark is not made at all (GLAYINLINE_ERR_INVALID, "could not shape ruby annotation text"). A
-     paragraph has no inline box only where it has no inline element, which this style cannot tell. */
-  return refuse(user, "text-emphasis-style: marks (layout-inline cannot make them in a paragraph with inline boxes)", "1b",
-      error);
+  return GLAY_OK;
 }
 
 GLAY_Result glay__inline_check_style(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, GLAY_InlineRefuseFn refuse,
@@ -2053,23 +2048,13 @@ static GLAY_Result object_before_breaks(Build * b, size_t i, GLAY_Error * error)
   return GLAY_OK;
 }
 
-/* Whether span `span` begins with a forced line break: it is a br's, or its text begins with a segment break the
-   paragraph keeps (`lf`, glay__inline_lf_breaks()). */
-static bool starts_with_break(const char * text, const SpanInfo * info, size_t span, bool lf) {
-  return info[span].brk || (lf && info[span].end > info[span].start && text[info[span].start] == '\n');
-}
-
 /* Where inline box `i`'s edges go (Elem::edge_first, edge_last). layout-inline hangs a forced line break, a br's or a
-   preserved segment break, and a hanging unit has no edge of its own: a start edge or an end edge on it joins the last
-   unit before it on the line that does not hang. A start edge there is on the break's line, where both pinned browsers
-   draw it, but it comes back as the `edge_after` of the run before, which is another box's (GLAYINLINE_LineRun says that
-   is the end edge of a span the run ends), and the break's run has no `edge_before`: layout cannot tell it from the end
-   edges of the boxes that end there, so a box whose content begins with a forced break is refused by name (context.c,
-   edge_check(), whose predicate is this one's) until layout-inline reports the edge on the break's run, and laid out
-   without it. A box whose content ends with a br has its end
-   edge on the span before the br, which is where layout-inline draws it and where the browsers do, against the text
-   the br follows, unless that is white space the break removes or another forced break, which leave the edge on a
-   line of its own or nowhere: refused alike, and laid out without it. */
+   preserved segment break. A box whose content begins with one has its start edge on the break's run (its
+   `edge_before`), on the break's line, where both pinned browsers draw it. A box whose content ends with a br has its
+   end edge on the span before the br, which is where layout-inline draws it and where the browsers do, against the
+   text the br follows, unless that is white space the break removes or another forced break, which leave the edge on a
+   line of its own or nowhere: refused by name (context.c, edge_check(), whose predicate this is), and laid out without
+   it. */
 static void edge_spans(Build * b, size_t i) {
   Elem * e = &b->elems[i];
   bool lf = glay__inline_lf_breaks(b->env, b->root_style);
@@ -2077,9 +2062,6 @@ static void edge_spans(Build * b, size_t i) {
   e->edge_last = e->last;
   if (e->object || e->initial) {
     return;
-  }
-  if (starts_with_break(b->text, b->info, e->first, lf)) {
-    e->edge_first = SIZE_MAX;
   }
   if (b->info[e->last].brk) {
     /* Not all its content is breaks (it would be an object), so there is a span before; were there none, the edge
@@ -2384,6 +2366,7 @@ typedef struct LineView {
   const GLAYINLINE_Line * line;
   const SpanInfo * info;
   const GLAYINLINE_TextSpan * spans; /* the spans the line was laid out from (an object's own shift) */
+  const char * text;                 /* the text they were laid out from */
   bool phantom; /* CSS 2 §9.4.2: the line is zero height, and so is every inline box on it */
   double resolution; /* the paragraph's grid step, glayinline_paragraph_resolution() */
   double scale;      /* the line's text-fit factor: 1, or the scale its text was laid again at */
@@ -2573,6 +2556,16 @@ static double tree_baseline(const Build * b, size_t ei, const LineView * v) {
   return have && moved ? by : l->baseline;
 }
 
+/* The room run `r` takes along its line for the boxes it is in. A forced line break takes none (CSS Text 3, 4.1.2: a
+   preserved segment break is a forced line break, not a character drawn): layout-inline hangs its run, and under
+   `white-space: pre` reports the advance of the font's glyph for U+000A there, which no box holds. */
+static double run_advance(const LineView * v, const GLAYINLINE_LineRun * r) {
+  if (r->hanging && r->end == r->start + 1 && v->text[r->start] == '\n') {
+    return 0;
+  }
+  return r->advance;
+}
+
 /* The fragments of inline box `e` on line `v` (its runs rf and rl found), added to `line_builder`. */
 static GLAY_Result box_on_line(Build * b, size_t ei, const LineView * v, double content_px, GLAY_FragmentBuilder * line_builder,
     GLAY_Error * error) {
@@ -2622,7 +2615,7 @@ static GLAY_Result box_on_line(Build * b, size_t ei, const LineView * v, double 
       return fail(error, GLAY_ERR_INTERNAL, "layout-inline drew an inline box's start edge where layout did not compose it",
           "layout-inline");
     }
-    start_x = forward(flow, rf) ? rf->pos - rf->edge_before + trim : rf->pos + rf->advance + rf->edge_after - trim;
+    start_x = forward(flow, rf) ? rf->pos - rf->edge_before + trim : rf->pos + run_advance(v, rf) + rf->edge_after - trim;
     trim = 0;
     whole = 0;
     terms = 0;
@@ -2651,7 +2644,7 @@ static GLAY_Result box_on_line(Build * b, size_t ei, const LineView * v, double 
             "layout-inline");
       }
     }
-    end_x = forward(flow, rl) ? rl->pos + rl->advance + rl->edge_after - trim : rl->pos - rl->edge_before + trim;
+    end_x = forward(flow, rl) ? rl->pos + run_advance(v, rl) + rl->edge_after - trim : rl->pos - rl->edge_before + trim;
   }
   if (right < left) {
     right = left;
@@ -2712,7 +2705,7 @@ static GLAY_Result box_on_line(Build * b, size_t ei, const LineView * v, double 
         mine = x == ei;
       }
       if (!mine || (run->hanging && k != e->rf && k != e->rl)) {
-        if (open && !mine && (run->advance != 0 || run->edge_before != 0 || run->edge_after != 0)) {
+        if (open && !mine && (run_advance(v, run) != 0 || run->edge_before != 0 || run->edge_after != 0)) {
           if ((r = box_fragment(b, e, lo_g, hi_g, top, bottom, origin, content_px, line_builder, error)) != GLAY_OK) {
             return r;
           }
@@ -2721,7 +2714,7 @@ static GLAY_Result box_on_line(Build * b, size_t ei, const LineView * v, double 
         continue;
       }
       lo = run->pos - run->edge_before;
-      hi = run->pos + run->advance + run->edge_after;
+      hi = run->pos + run_advance(v, run) + run->edge_after;
       if (k == e->rf) {
         *(forward(flow, run) ? &lo : &hi) = start_x;
       }
@@ -3440,11 +3433,6 @@ static GLAY_Result emphasis_make(Para * p, GLAY_Error * error) {
   Holder * h = p->h;
   GLAYINLINE_Annotation * out = NULL, one;
   size_t n = 0;
-  if (h->box_count) {
-    /* layout-inline makes no paragraph with inline boxes and marks (emphasis_check(), which refuses them): the
-       reporting form lays it out without them. */
-    return GLAY_OK;
-  }
   for (size_t pass = 0; pass < 2; pass++) {
     n = 0;
     for (size_t i = 0; i < b->count; i++) {
@@ -4221,6 +4209,7 @@ static GLAY_Result emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_Unit c
     v.line = l;
     v.info = p->b.info;
     v.spans = lh->spans;
+    v.text = lh->text;
     v.phantom = ph;
     v.resolution = glayinline_paragraph_resolution(lh->paragraph);
     v.scale = lh == h ? 1 : p->factor[li];

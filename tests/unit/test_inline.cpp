@@ -1218,13 +1218,11 @@ TEST(Tree, NestedInlineBoxesAreLaidOutAsBothBrowsersDo) {
   }
 }
 
-// What layout-inline draws elsewhere than the browsers is refused by name: a start edge on a box whose content begins
-// with a forced break (a br, or a segment break the paragraph keeps), which layout-inline joins to the run before as
-// though it were that run's end edge; and an end edge after a br that follows white space the break removes, or another
-// forced break. An object directly before a forced break in a paragraph with right-to-left text is where both pinned
-// browsers put it, with the text before it.
+// What layout-inline draws elsewhere than the browsers is refused by name: an end edge after a br that follows white
+// space the break removes, or another forced break. A start edge on a box whose content begins with a forced break (a
+// br, or a segment break the paragraph keeps) is on the break's run, and laid out. An object directly before a forced
+// break in a paragraph with right-to-left text is where both pinned browsers put it, with the text before it.
 TEST(Br, EdgesAndObjectsLayoutInlineDrawsElsewhereAreRefused) {
-  const char * start = "an inline box with margin, border or padding at its start whose content begins with a forced line break (1b)";
   const char * end = "an inline box with margin, border or padding at its end whose content ends with a br after white space or "
                      "another forced line break (1b)";
   struct Case {
@@ -1232,11 +1230,11 @@ TEST(Br, EdgesAndObjectsLayoutInlineDrawsElsewhereAreRefused) {
     const char * sheet;
     const char * feature;
   } cases[] = {
-      {"<div>Y<span style='margin-left:6px'><br>Z</span></div>", "", start},
-      {"<div>Y<span style='padding-left:6px;border-left:2px solid'><br>Z</span></div>", "", start},
+      {"<div>Y<span style='margin-left:6px'><br>Z</span></div>", "", nullptr},
+      {"<div>Y<span style='padding-left:6px;border-left:2px solid'><br>Z</span></div>", "", nullptr},
       {"<div>Y<span style='margin-right:6px'><br>Z</span></div>", "", nullptr}, // its start side has no edge
       {"<div>Y<span style='margin-left:6px'>Z<br>Q</span></div>", "", nullptr},
-      {"<div style='white-space:pre'><span style='margin-left:6px'>\nZ</span></div>", "", start},
+      {"<div style='white-space:pre'><span style='margin-left:6px'>\nZ</span></div>", "", nullptr},
       {"<div><span style='margin-right:6px'>Z<span> </span><br></span>Q</div>", "", end},
       {"<div><span style='margin-right:6px'>Z <br></span>Q</div>", "", nullptr}, // the edge is on Z's span, with the text
       {"<div><span style='margin-right:6px'>Z<br><br></span>Q</div>", "", end},
@@ -1262,6 +1260,21 @@ TEST(Br, EdgesAndObjectsLayoutInlineDrawsElsewhereAreRefused) {
       EXPECT_TRUE(cx.refused.features.empty()) << k.body << k.sheet << ": " << cx.refused.features[0];
     }
   }
+}
+
+// A start edge on a box whose content begins with a forced break is on the break's line, after the text before it, as
+// both pinned browsers draw it (br-start-edge): a br, a segment break white-space: pre keeps (which takes no room of its
+// own), and a box of that segment break alone.
+TEST(Br, AStartEdgeAtAForcedBreakIsOnTheBreaksLine) {
+  Page p("<div id=b>Y<span id=s2 style='padding-left:6px;border-left:2px solid'><br>Z</span></div>"
+         "<div id=c style='white-space:pre'>Y<span id=s3 style='margin-left:6px;padding-left:4px'>\nZ</span></div>"
+         "<div id=e style='white-space:pre'>Y<span id=s5 style='padding-left:4px'>\n</span>ZZZ</div>",
+      kBase);
+  Context cx(p);
+  Laid l = lay(cx);
+  EXPECT_EQ(l.at(p.el("#s2")), R(0, 0, 28, 40));
+  EXPECT_EQ(l.at(p.el("#s3")), R(0, 40, 30, 40));
+  EXPECT_EQ(l.at(p.el("#s5")), R(20, 80, 4, 20));
 }
 
 // display: none on a br breaks nothing; display: block makes it an empty block box between two anonymous ones

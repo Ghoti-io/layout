@@ -2878,24 +2878,20 @@ static void ends_collapse(const GLAY_Context * c, const GLAY_Box * top, bool * f
    it is all white space that collapses. */
 typedef struct EdgePiece {
   enum { EDGE_BREAK, EDGE_TEXT, EDGE_OBJECT } kind;
-  bool lf_first, lf_last, all_ws;
+  bool lf_last, all_ws;
 } EdgePiece;
 
-/* The first and the last two pieces of an inline box's content, how many there are, and how many are forced breaks. */
+/* The last two pieces of an inline box's content, how many there are, and how many are forced breaks. */
 typedef struct EdgeEnds {
-  EdgePiece first, prev, last;
+  EdgePiece prev, last;
   size_t count, breaks;
 } EdgeEnds;
 
-static void edge_push(EdgeEnds * e, int kind, bool lf_first, bool lf_last, bool all_ws) {
+static void edge_push(EdgeEnds * e, int kind, bool lf_last, bool all_ws) {
   EdgePiece p;
   p.kind = kind;
-  p.lf_first = lf_first;
   p.lf_last = lf_last;
   p.all_ws = all_ws;
-  if (e->count == 0) {
-    e->first = p;
-  }
   e->prev = e->last;
   e->last = p;
   e->count++;
@@ -2906,7 +2902,7 @@ static void edge_text(const GLAY_Context * c, EdgeEnds * e, const GLAY_Box * b, 
   size_t n = 0;
   const char * t = glay_box_text(b, &n);
   if (t && n) {
-    edge_push(e, EDGE_TEXT, lf && t[0] == '\n', lf && t[n - 1] == '\n',
+    edge_push(e, EDGE_TEXT, lf && t[n - 1] == '\n',
         glay__inline_collapsible(&c->inl, (const GMARK_CSS_Computed_Style *)glay_box_style(b), t, n));
   }
 }
@@ -2938,17 +2934,17 @@ static void edge_ends(const GLAY_Context * c, const GLAY_Box * top, bool lf, Edg
       /* placed by its list item, not in the paragraph */
     }
     else if (glay__inline_break(&c->inl, k)) {
-      edge_push(out, EDGE_BREAK, false, false, false);
+      edge_push(out, EDGE_BREAK, false, false);
     }
     else if (glay__inline_text(&c->inl, k)) {
       edge_text(c, out, k, lf);
     }
     else if (glay_box_mode(k) == &c->inl.atomic_mode) {
-      edge_push(out, EDGE_OBJECT, false, false, false);
+      edge_push(out, EDGE_OBJECT, false, false);
     }
     else if (glay_box_mode(k) == &c->inl.inline_mode) {
       if (edge_object(c, k)) {
-        edge_push(out, EDGE_OBJECT, false, false, false);
+        edge_push(out, EDGE_OBJECT, false, false);
       }
       descend = glay_box_first_child(k) != NULL;
       if (!descend && glay_box_pseudo(k) != GLAY_PSEUDO_NONE) {
@@ -2991,10 +2987,9 @@ static const GLAY_Box * edge_container(const GLAY_Context * c, const GLAY_Box * 
    box's edge would be lost. Refused by name; the reporting form lays it out without that edge.
 
    Likewise at a forced line break (inline.c, edge_spans(), whose predicate this is): layout-inline hangs one, and joins
-   an edge on what hangs to the run before it, so a start edge on a box whose content begins with a forced break comes
-   back as another box's end edge, and an end edge on one whose content ends with a br after white space the break
-   removes, or after another forced break, is on a line of its own or nowhere; both pinned browsers draw each on the line
-   of the break. */
+   an end edge after what hangs to the run before it, so an end edge on a box whose content ends with a br after white
+   space the break removes, or after another forced break, is on a line of its own or nowhere; both pinned browsers
+   draw it on the line of the break. */
 static GLAY_Result edge_check(GLAY_Context * c, const GLAY_Box * b, GLAY_Error * error) {
   const GMARK_CSS_Computed_Style * s = (const GMARK_CSS_Computed_Style *)glay_box_style(b);
   GMARK_CSS_Flow flow = gmark_css_computed_flow(s);
@@ -3011,12 +3006,6 @@ static GLAY_Result edge_check(GLAY_Context * c, const GLAY_Box * b, GLAY_Error *
     edge_ends(c, b, lf, &ends);
     glay__inline_edge_sides(&c->inl, b, &start, &end);
     if (ends.count > ends.breaks) {
-      if (start && (ends.first.kind == EDGE_BREAK || (ends.first.kind == EDGE_TEXT && ends.first.lf_first)) &&
-          (r = refuse(c, glay_box_node(b), glay_box_pseudo(b),
-               "an inline box with margin, border or padding at its start whose content begins with a forced line break",
-               "1b", error)) != GLAY_OK) {
-        return r;
-      }
       if (end && ends.last.kind == EDGE_BREAK &&
           (ends.prev.kind == EDGE_BREAK || (ends.prev.kind == EDGE_TEXT && (ends.prev.lf_last || ends.prev.all_ws))) &&
           (r = refuse(c, glay_box_node(b), glay_box_pseudo(b),

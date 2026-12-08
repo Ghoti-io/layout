@@ -768,7 +768,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `text-emphasis-color` | css-text-decor-4 | paint | - | 5 |  | yes |  |
 | `text-emphasis-position` | css-text-decor-4 | inline | 3 | 5 | implemented (not-a-length, not-a-length) |  |  |
 | `text-emphasis-skip` | css-text-decor-4 | inline | 3 | 5 | implemented (not-a-length, not-a-length) |  |  |
-| `text-emphasis-style` | css-text-decor-4 | inline | 1b | 5 | implemented (not-a-length, not-a-length) |  | emphasis marks can increase the line's height; layout passes the marks (3, built) and refuses them until layout-inline grows a line only by what its half-leading does not hold, once per position (1b) |
+| `text-emphasis-style` | css-text-decor-4 | inline | 1b | 5 | implemented (not-a-length, not-a-length) |  | emphasis marks can increase the line's height; layout passes the marks (3, built) and refuses one taller than a nonzero half-leading until layout-inline lets it stand in the previous line's half-leading (1b) |
 | `text-fit` | css-text-5 | inline | 3 | - | implemented (not-a-length, not-a-length) | yes | layout-inline measures each line's factor (1b, built); layout lays each scaled line again as a line of its own (3), off beside an initial letter; a block with a ::first-line is refused (3.9) |
 | `text-group-align` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `text-indent` | css-text-4 | inline | 3 | - | implemented (saturate, up) | yes |  |

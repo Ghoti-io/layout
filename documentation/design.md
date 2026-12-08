@@ -563,7 +563,10 @@ font-metric callbacks (§12, "Font-relative lengths"), so `ex`, `ch`, `cap`, `ic
 and `lh` are the pinned font's, and a metric the table cannot give is refused
 rather than assumed. Each case's elements have the content language their
 `lang` gives them, as in a browser. An element's answer is the union of its fragments, as
-`getBoundingClientRect()` unions an element's client rects: an inline box has
+`getBoundingClientRect()` unions an element's client rects, leaving out those
+with no width or no height when it has one with both (a fragment of an inline
+box on a line where it holds only a forced break and no edge is a line tall and
+no wide; with none sized, the answer is the first): an inline box has
 one fragment a line, and an inline box split around a block covers the block
 too, which both pinned browsers include in its rectangle. A box on a line inside
 it (an atomic inline it holds, or a nested inline box) is not unioned in:
@@ -740,6 +743,17 @@ marks on 20px Ahem in lines of 30px and 24px. Chromium grows the line past the
 text's own half-leading (35px and 27px); Firefox keeps 30px and 24px, as the
 text allows (§12 "Emphasis marks"), and its five values are ruled for Firefox.
 The case is refused. The score is 306 of 313 cases determined-correct, with
+none wrong, none undetermined and seven refused.
+
+Taking layout-inline's annotation text shaped without the base's inline boxes,
+and the start edge of a box that begins at a forced break reported on the
+break's run, made `text-emphasis-line-height` correct, and two cases were added
+on which both browsers agree: `text-emphasis-inline-boxes` (marks on text in
+inline boxes with edges, over and under, with and without half-leading) and
+`br-start-edge` (a start edge before a `br` and before a segment break `pre`
+keeps). The answers leave a fragment with no width out of an element's
+rectangle when it has a sized one, as `getBoundingClientRect()` does, which no
+earlier case had met. The score is 332 of 339 cases determined-correct, with
 none wrong, none undetermined and seven refused.
 
 ## 12. The layout context, block layout and inline layout
@@ -1238,15 +1252,15 @@ browsers do, on the break's line:
   `br`, against the text the `br` follows.
 - A box whose content is only `br`s is an empty box, its object before them.
 - A box with a start edge whose content begins with a forced break (a `br`,
-  or a segment break the paragraph keeps) would have that edge drawn nowhere,
-  so it is refused (1b).
-- So is an end edge after a `br` that follows white space the break removes,
-  or another forced break, since that edge would be on a line of its own.
+  or a segment break the paragraph keeps) has that edge on the break's run, on
+  the break's line after the text before it. The break takes no room of its own
+  in the box: layout-inline reports the glyph advance of U+000A on the run of a
+  segment break `white-space: pre` keeps, which layout leaves out.
+- An end edge after a `br` that follows white space the break removes, or
+  another forced break, is refused (1b), since that edge would be on a line of
+  its own.
 
-layout-inline joins the start edge of a box whose content begins at a hanging
-forced break to the end edge of the run before it, where its own documentation
-puts that edge on the break; that is why the third case above stays refused. An
-atomic inline or an empty inline box directly before a forced break in a
+An atomic inline or an empty inline box directly before a forced break in a
 right-to-left paragraph is placed with the text before it, as both pinned
 browsers place it (`Tree.NestedInlineBoxesAreLaidOutAsBothBrowsersDo`, r5 and
 e15).
@@ -1370,6 +1384,18 @@ registry lacks reads as its initial value:
   container's is refused by name (1b).
 - `inline-sizing: stretch`: the inline box's margin box fills its line box in
   the block axis, which the line box does not grow for.
+
+**Emphasis marks** (CSS Text Decoration 4, 3) are annotations over each span of
+text whose `text-emphasis-style` is not `none`, at half the span's size in its
+faces, which layout-inline lays out as it does ruby. They take room in the line
+as ruby does (CSS Ruby 1, #line-height): a mark of height R over text whose
+half-leading is h fits while R is at most 2h, standing in the previous line's
+half-leading too, and past that the line grows by R - 2h, as Firefox lays it
+out. layout-inline grows a line by what a mark reaches past the line's own room
+on its side, and leaves the neighbor's half-leading to block layout, which
+cannot give it back. The two agree where h is 0 (the line grows by R) and where
+R is at most h (it does not grow); a mark taller than a nonzero half-leading,
+or over text whose line height is below its content area, is refused (1b).
 
 **The content language** is the styled tree's optional `lang` callback
 (`styled.h`): the language of an element, from the nearest `xml:lang` or HTML
@@ -1931,8 +1957,7 @@ section's "Images" has it.
 - `quotes: auto` (3.9, above) and `list-item` on `::before` and `::after`
   (3.9, above), each waiting on something layout does not hold.
 - The text property values layout-inline does not build (1b): emphasis marks
-  where the half-leading decides, and in a paragraph with inline boxes (§12
-  "Emphasis marks" below),
+  where the half-leading decides (§12, "Emphasis marks"),
   `text-emphasis-skip` other than `spaces punctuation`, `font-variant-emoji`,
   `text-transform: math-auto`, a `hyphenate-character` string,
   `hyphenate-limit-lines`, `-last` and `-zone`, `white-space-trim`,

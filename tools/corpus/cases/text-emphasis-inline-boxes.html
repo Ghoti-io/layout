@@ -1,0 +1,11 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-emphasis-inline-boxes</title>
+<meta name="spec" content="css-text-decor-4 #text-emphasis-style-property; css-text-decor-4 #text-emphasis-position-property; css-ruby-1 #line-height">
+<meta name="assert" content="Emphasis marks on text in inline boxes, with margins and padding beside them, take room as ruby does: the line grows by the marks where it has no half-leading, and not where they fit in it, over or under.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+</style>
+<div id=a><span id=s style='text-emphasis:dot'>XX</span><span id=s2 style='padding:0 5px'>Y</span></div><div id=b>X<span id=s3 style='text-emphasis:dot;margin-left:4px'>XX</span>X</div><div id=c style='line-height:40px'>X<span id=s4 style='text-emphasis:dot;text-emphasis-position:under;padding:0 3px'>XX</span></div><div id=z>X</div>

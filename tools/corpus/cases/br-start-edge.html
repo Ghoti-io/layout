@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>br-start-edge</title>
+<meta name="spec" content="css2 10.3.1; css-text-3 4.1.2; html rendering phrasing content">
+<meta name="assert" content="The start edge of an inline box whose content begins with a forced break, a br or a segment break white-space: pre keeps, is on the break's line after the text before it; the break itself takes no room, and an empty fragment of the box there is not part of its rectangle.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+</style>
+<div id=a>Y<span id=s1 style='margin-left:6px'><br>Z</span></div><div id=b>Y<span id=s2 style='padding-left:6px;border-left:2px solid'><br>Z</span></div><div id=c style='white-space:pre'>Y<span id=s3 style='margin-left:6px;padding-left:4px'>
+Z</span></div><div id=d><span id=s4 style='padding-left:6px'><br>Z</span></div><div id=e>YY <span id=s5 style='padding-left:6px'><br>Z</span></div><div id=f style='white-space:pre'>Y<span id=s6 style='padding-left:4px'>
+</span>ZZZ</div><div id=z>X</div>

@@ -378,8 +378,6 @@ TEST(Refusals, TextValuesAreRefusedByName) {
       {"<div>X</div>", "div{hyphenate-character:'='}", "hyphenate-character: a string (1b)"},
       {"<div>X</div>", "div{text-autospace:punctuation}",
           "text-autospace: punctuation (the pinned text defines it only by a reference outside the pin) (out)"},
-      {"<div>X</div>", "div{text-emphasis-style:dot}",
-          "text-emphasis-style: marks (layout-inline cannot make them in a paragraph with inline boxes) (1b)"},
       {"<div>X</div>", "div{white-space-trim:discard-before}", "white-space-trim (1b)"},
       {"<div>X</div>", "div{word-space-transform:ideographic-space}", "word-space-transform (1b)"},
       {"<div><span style='wrap-before:avoid'>X</span></div>", "", "wrap-before and wrap-after other than auto (1b)"},
@@ -410,9 +408,8 @@ TEST(Refusals, TextValuesAreRefusedByName) {
 // Emphasis marks, 10px over 20px Ahem text, take room as ruby does (CSS Ruby 1, #line-height): they may stand in
 // their own line's half-leading and the previous line's, and layout-inline grows a line past its own only. Where the
 // two differ (a 5px half-leading, a 2px one, a line-height below the content area) the half-leading is named; where
-// they agree (none, and 15px) only layout-inline's defect is, which refuses marks in a paragraph with inline boxes.
+// they agree (none, 10px and 15px) the marks are laid out, in a paragraph with inline boxes too.
 TEST(Refusals, EmphasisMarksAreRefusedWhereTheHalfLeadingDecides) {
-  const std::string defect = "text-emphasis-style: marks (layout-inline cannot make them in a paragraph with inline boxes) (1b)";
   const std::string leading = "text-emphasis-style: marks taller than the text's half-leading where it has some (they may "
                               "stand in the previous line's half-leading too; layout-inline grows the line) (1b)";
   const struct {
@@ -425,14 +422,24 @@ TEST(Refusals, EmphasisMarksAreRefusedWhereTheHalfLeadingDecides) {
     TextContext cx(p);
     Laid l;
     lay(cx, l);
-    EXPECT_EQ(cx.refused.features, std::vector<std::string>{k.differs ? leading : defect}) << k.line_height;
+    EXPECT_EQ(cx.refused.features, k.differs ? std::vector<std::string>{leading} : std::vector<std::string>{})
+        << k.line_height;
   }
-  // The reporting form lays out a paragraph with an inline box and marks, without the marks layout-inline cannot make.
-  Page p("<div>X<span>Y</span></div>", std::string(kAhem) + "div{text-emphasis-style:dot}");
+  // A paragraph with inline boxes and marks: the line grows by the 10px marks over the span with no half-leading, the
+  // boxes keep their edges, and the marks under the second span stand in its own 10px half-leading.
+  Page p("<div id=a><span id=s style='text-emphasis:dot'>XX</span><span id=t style='padding:0 5px'>Y</span></div>"
+         "<div id=b style='line-height:40px'>X<span id=u style='text-emphasis:dot;text-emphasis-position:under;"
+         "padding:0 3px'>XX</span></div>",
+      kAhem);
   TextContext cx(p);
   Laid l;
   lay(cx, l);
-  EXPECT_EQ(cx.refused.features, (std::vector<std::string>{defect, defect})); // the div's and the span's
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.all();
+  EXPECT_EQ(l.at(p.el("#a")), R(0, 0, 1280, 30));
+  EXPECT_EQ(l.at(p.el("#s")), R(0, 10, 40, 20));
+  EXPECT_EQ(l.at(p.el("#t")), R(40, 10, 30, 20));
+  EXPECT_EQ(l.at(p.el("#b")), R(0, 30, 1280, 40));
+  EXPECT_EQ(l.at(p.el("#u")), R(20, 40, 46, 20));
 }
 
 // The values layout builds are not refused, and a value an inline box shares with its container is not either.
