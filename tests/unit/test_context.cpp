@@ -565,6 +565,9 @@ TEST(Generated, ContentIsRefusedByItsStep) {
       {"content:leader(dotted)", "generated content: leader() (1b)"},
       {"content:url(a.png)", "generated content: an image, with no image callback in the styled tree (-)"},
       {"content:linear-gradient(red, blue)", "generated content: an image, with no image callback in the styled tree (-)"},
+      // The Compatibility Standard's prefixed gradients are aliases of the unprefixed ones: images like them.
+      {"content:-webkit-linear-gradient(top, red, blue)", "generated content: an image, with no image callback in the styled tree (-)"},
+      {"content:-webkit-repeating-radial-gradient(red, blue)", "generated content: an image, with no image callback in the styled tree (-)"},
       {"content:'' / 'alt text'", nullptr},
   };
   for (const Case & k : cases) {
@@ -595,6 +598,7 @@ TEST(Generated, ContentOnAnElement) {
       {"content:'x' counter(c)", nullptr},
       {"content:url(a.png)", "content: an image, with no image callback in the styled tree"},
       {"content:linear-gradient(red, blue)", "content: an image, with no image callback in the styled tree"},
+      {"content:-webkit-radial-gradient(center, red, blue)", "content: an image, with no image callback in the styled tree"},
   };
   for (const Case & k : cases) {
     Page p("<div id=a></div>", std::string("#a{height:3px;") + k.decl + "}");

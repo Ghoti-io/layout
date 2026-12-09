@@ -2319,9 +2319,13 @@ containing block are all first-child inline boxes that have a computed
 'initial-letter' value of normal" (Applicability), and elsewhere its used
 value is `normal` (`glay__inline_initial_applies()`). An inline box there
 whose content is its text, its own or one text run's, is an initial letter as
-a `::first-letter` is, that text its own paragraph, checked as one. A
-`::marker`'s `initial-letter` never reaches layout: markup computes only the
-properties CSS Lists 3 lets apply to a marker.
+a `::first-letter` is, that text its own paragraph, checked as one. So is an
+inside `::marker` first in its list item, which the property applies to
+("inside ::marker boxes"): its whole string, its trailing space kept by the
+CSS Lists 3 sheet's `white-space: pre`, is the letter. markup leaves the
+property out of an outside marker's style (CSS Inline 3 makes it apply to no
+other marker), which stays an ordinary one. Both pinned browsers ignore it on
+a marker, and the corpus rules against both (initial-letter-marker-inside).
 
 An initial letter's content may hold inline boxes: an inline box in it, or the
 `::first-letter`s nested in an outer one (CSS Pseudo 4 §3.2), the outermost

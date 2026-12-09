@@ -325,6 +325,35 @@ TEST(Marker, InsideWhiteSpaceIsItsOwn) {
   EXPECT_EQ(l.at(p.el("#s")).x, l.at(p.el("#a")).x + px(60));
 }
 
+// CSS Inline 3 makes initial-letter apply to "inside ::marker boxes", and to no other marker: an inside marker first in
+// its list item is an initial letter as a ::first-letter is, its whole string (its UA `pre` keeps the trailing space:
+// "1. " is three glyphs) at the letter's size, 45px for two 20px lines of Ahem (cap height 0.8em from the first
+// line's cap height to the second's baseline: 0.8s = 20 + 16), and the first two lines beside its 135px. A string
+// marker likewise. markup leaves the property out of an outside marker's style, which is then an ordinary one. Both
+// pinned browsers ignore initial-letter on ::marker (initial-letter-marker-inside).
+TEST(Marker, InsideMarkerIsAnInitialLetter) {
+  MPage p("<ol id=o><li id=a><span id=s>XX</span> XX XX XX XX XX XX <span id=t>XX</span></li></ol>"
+          "<ol id=o2><li id=b><span id=u>XX</span> XX</li></ol>"
+          "<ul id=w><li id=c><span id=v>XX</span> XX</li></ul>",
+      "ol,ul{padding:0;width:200px} li{list-style-position:inside} li::marker{initial-letter:2}"
+      " #o2{padding-left:100px} #o2 li{list-style-position:outside} #w li::marker{content:'Z'}");
+  Context cx(p, false);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+  EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_MARKER), R(0, 0, 135, 45));
+  EXPECT_EQ(l.at(p.el("#s")), R(135, 0, 40, 20));
+  // Lines three on are not beside the letter.
+  EXPECT_EQ(l.at(p.el("#t")), R(60, 80, 40, 20));
+  EXPECT_EQ(l.at(p.el("#a")).h, px(100));
+  // Outside: an ordinary 20px marker beside the item, the item's lines its own.
+  EXPECT_EQ(l.at(p.el("#b"), GLAY_PSEUDO_MARKER), R(40, 100, 60, 20));
+  EXPECT_EQ(l.at(p.el("#u")), R(100, 100, 40, 20));
+  EXPECT_EQ(l.at(p.el("#c"), GLAY_PSEUDO_MARKER), R(0, 120, 45, 45));
+  EXPECT_EQ(l.at(p.el("#v")), R(45, 120, 40, 20));
+  EXPECT_EQ(l.at(p.el("#c")).h, px(45));
+}
+
 // An inline list item's marker is inside whatever list-style-position says (CSS Lists 3, 3.5).
 TEST(Marker, InlineListItem) {
   MPage p("<div id=d><span id=a style='display:inline list-item;white-space:pre'>XX</span></div>",

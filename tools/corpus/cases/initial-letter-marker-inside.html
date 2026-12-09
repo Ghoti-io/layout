@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>initial-letter-marker-inside</title>
+<meta name="spec" content="css-inline-3 7; css-lists-3 3.1">
+<meta name="assert" content="initial-letter applies to an inside ::marker first in its list item: its whole string, &quot;1. &quot; under the UA sheet's white-space: pre, is a two-line drop cap 135px wide (45px Ahem), the first two lines beside it; an outside marker's initial-letter does not apply, and it is an ordinary marker.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+ol { margin: 0; padding: 0; width: 200px; }
+li { list-style-position: inside; }
+li::marker { initial-letter: 2; }
+#o2 { padding-left: 100px; }
+#o2 li { list-style-position: outside; }
+</style>
+<ol id="o"><li id="l1"><span id="s1">XX</span> XX XX XX XX XX XX <span id="s2">XX</span></li></ol><ol id="o2"><li id="l2"><span id="s4">XX</span> XX</li></ol><div id="z">X</div>
