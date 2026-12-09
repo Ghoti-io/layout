@@ -1991,12 +1991,26 @@ inline's and a marker's own style are not read through the `::first-line`:
 they are not the line's text. The intrinsic sizes lay both out the same way, at
 zero width and at the wider of the two max-content widths.
 
-Refused (3.9 unless named): a `::first-line` on the first line of another
-block's (`::first-line on the first line of another block's ::first-line`,
-which would nest); a first formatted line inside an independent formatting
-context, or past an empty block; without `style_with_parents`, a box on the
-line that the `::first-line` changes, or a block whose line style is not the
-`::first-line` as its element has it (`-`); an atomic inline under a `::first-line` that
+Where the first formatted line of a block is an ancestor's too and both have
+a `::first-line`, §2.3 nests them "in the same order as their originating
+elements", the line's contents and its root inline box "within the innermost",
+all inside the innermost block. So the outermost block on the line makes the
+line: each `::first-line` is computed, outermost first, with the innermost
+block's style as its parent and the one around it as its first-line parent,
+and the innermost of them is the root inline box's style (markup's recipe for
+nested first lines). What an ancestor's `::first-line` does not set is the
+inner block's, not the ancestor's. What the nested ones leave the line is
+checked against the block as one `::first-line` is against its element. Each
+that decorates is a decorating box inside the innermost block, innermost
+first. A block whose first in-flow block child has no line has no first
+formatted line ("If no such line exists, it has no first formatted line"), so
+neither its `::first-line` nor its `::first-letter` applies to anything, and a
+block after that child is set in its own style.
+
+Refused (3.9 unless named): a first formatted line inside an independent
+formatting context; without `style_with_parents`, more than one `::first-line`
+on a line, a box on the line that the `::first-line` changes, or a block whose
+line style is not the `::first-line` as its element has it (`-`); an atomic inline under a `::first-line` that
 changes the font or line height, whose content would inherit it; a
 `white-space-collapse` or `text-wrap-mode` other than its element's (1b: the
 paragraph's, one for its whole text in layout-inline); and the ledger's
@@ -2017,15 +2031,19 @@ letter in other characters is refused (1b, below). The letter is an inline box
 of the `::first-letter`'s style, node its element and pseudo
 `GLAY_PSEUDO_FIRST_LETTER`, holding that text; it is the first child of the box
 the text was in, and the rest of the text node is a text run after it. It is
-checked as an inline box is.
+checked as an inline box is. Where blocks nested on the first formatted line
+each have a `::first-letter`, §3.2 nests them "in the same order as their
+originating elements": a box of each, one in the other, the text in the
+innermost, each made from the one around it (markup's recipe: no first-line
+parent past the outermost).
 
 Refused (3.9 unless named): `float` on it (7); its text in a `::before` or
 `::after`; preserved white space before it; punctuation before a letter that
-is in another box, or punctuation after it that continues in another box; a
-`::first-letter` inside another block's (they would nest); one whose first
-formatted line is past an empty block; without `style_with_parents`, one
+is in another box, or punctuation after it that continues in another box;
+`initial-letter` on one with another block's nested in it (an initial letter
+that is not a `::first-letter`); without `style_with_parents`, one
 inside a box whose font or line height is not its element's (§3.2 has it
-inherit from the box it is in, `-`); punctuation after the letter outside
+inherit from the box it is in), or nested `::first-letter`s (`-`); punctuation after the letter outside
 ASCII (1b: layout-inline does not leave out opening punctuation and dashes).
 
 *`initial-letter`* (CSS Inline 3 §7) on a `::first-letter` makes it an initial

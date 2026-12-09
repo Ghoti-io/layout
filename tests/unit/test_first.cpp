@@ -354,6 +354,11 @@ TEST(FirstLine, WithoutParentedStylesABoxOnTheLineIsRefused) {
       {"<div id=a><span id=s>XX</span></div>", "#a::first-letter{color:red} #s{letter-spacing:2px}",
           "::first-letter inside a box whose font or line height is not its element's (the styled tree has no "
           "style_with_parents to inherit from that box) (-)"},
+      {"<div id=a><div id=b>X</div></div>", "#a::first-line{color:red} #b::first-line{color:blue}",
+          "::first-line on the first line of another block's ::first-line (the styled tree has no style_with_parents to "
+          "nest them) (-)"},
+      {"<div id=a><div id=b>XX</div></div>", "#a::first-letter{color:red} #b::first-letter{color:blue}",
+          "::first-letter inside another block's ::first-letter (the styled tree has no style_with_parents to nest them) (-)"},
   };
   for (const auto & k : more) {
     Page q(k.body, std::string(kBase) + k.sheet);
@@ -368,18 +373,55 @@ TEST(FirstLine, WithoutParentedStylesABoxOnTheLineIsRefused) {
   }
 }
 
+// CSS Pseudo 4, 2.3: the ::first-lines of #a and #b are both on #b's first line, nested outermost first inside #b; what
+// #b's does not set it takes from #a's, which takes from #b what it does not set. The innermost's own wins.
+TEST(FirstLine, NestedOutermostFirst) {
+  struct N {
+    const char * sheet;
+    Rect s;
+  } cases[] = {
+      // #a's font size, #b's letter spacing: 2 x (30 + 5).
+      {"#a::first-line{font-size:30px} #b::first-line{letter-spacing:5px}", R(0, 0, 70, 30)},
+      // #b's own size wins over #a's.
+      {"#a::first-line{font-size:30px} #b::first-line{font-size:10px}", R(0, 0, 20, 10)},
+      // #a's ::first-line sets no letter spacing: the line takes #b's (made with #b as its parent), not #a's 0.
+      {"#b{letter-spacing:3px} #a::first-line{font-size:30px} #b::first-line{color:red}", R(0, 0, 66, 30)},
+      // #a's ::first-line changes nothing of #a, but the line is #b's, whose size it does change.
+      {"#a{font-size:30px} #a::first-line{font-size:30px} #b{font-size:20px} #b::first-line{color:red}", R(0, 0, 60, 30)},
+  };
+  for (const N & k : cases) {
+    Page p("<div id=a><div id=b><span id=s>XX</span> XX XX</div></div>", std::string(kBase) + "#a{width:400px} " + k.sheet);
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << k.sheet << ": " << cx.refused.features[0];
+    EXPECT_EQ(l.at(p.el("#s")), k.s) << k.sheet;
+  }
+}
+
+// CSS Pseudo 4, 2.3: a block whose first in-flow block child has no line has no first formatted line, so the block after
+// that child is set in its own style.
+TEST(FirstLine, NoneAfterAnEmptyBlock) {
+  Page p("<div id=a><div id=b></div><div id=c><span id=s>XX</span></div></div>",
+      std::string(kBase) + "#a::first-line{font-size:30px}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+  EXPECT_EQ(l.at(p.el("#s")), R(0, 0, 40, 20));
+}
+
 TEST(FirstLine, Refusals) {
   refusals({
       {"<div id=a>X</div>", "#a::first-line{color:red}", nullptr},
       {"<div id=a>X</div>", "#a::first-line{font-size:30px}", nullptr},
-      // A ::first-line on the first line of another's: two nest, and the inner is not built.
-      {"<div id=a><div id=b>X</div></div>", "#a::first-line{font-size:30px} #b::first-line{font-size:10px}",
-          "::first-line on the first line of another block's ::first-line (3.9)"},
+      // A ::first-line on the first line of another's: the two nest (FirstLine.NestedOutermostFirst).
+      {"<div id=a><div id=b>X</div></div>", "#a::first-line{font-size:30px} #b::first-line{font-size:10px}", nullptr},
       // The first formatted line inside an independent formatting context is not the outer block's.
       {"<div id=a><div id=b>X</div></div>", "#a::first-line{font-size:30px} #b{display:flow-root}",
           "::first-line: its first formatted line in an independent formatting context (3.9)"},
-      {"<div id=a><div id=b></div><div id=c>X</div></div>", "#a::first-line{font-size:30px}",
-          "::first-line: its first formatted line past an empty block (3.9)"},
+      // Past an empty block there is no first formatted line (FirstLine.NoneAfterAnEmptyBlock).
+      {"<div id=a><div id=b></div><div id=c>X</div></div>", "#a::first-line{font-size:30px}", nullptr},
       // A box on the line that sets what the ::first-line sets keeps its own (FirstLine.ABoxOnTheLineInheritsFromIt).
       {"<div id=a><span id=s>X</span></div>", "#a::first-line{font-size:30px} #s{font-size:10px}", nullptr},
       {"<div id=a><span id=s>X</span></div>", "#a::first-line{font-size:30px} #s{letter-spacing:1px}", nullptr},
@@ -392,6 +434,13 @@ TEST(FirstLine, Refusals) {
       {"<div id=a>X</div>", "#a::first-line{text-transform:uppercase}",
           "::first-line: text-transform other than its element's (3.9)"},
       {"<div id=a>X</div>", "#a::first-line{font-kerning:none}", "::first-line: font-kerning other than its element's (3.9)"},
+      // Nested: what the ::first-lines leave the line is checked against the innermost block, which #a's are not.
+      {"<div id=a><div id=b>X</div></div>",
+          "#a{text-transform:uppercase} #a::first-line{text-transform:uppercase} #b{text-transform:none} #b::first-line{color:red}",
+          "::first-line: text-transform other than its element's (3.9)"},
+      {"<div id=a><div id=b>X</div></div>",
+          "#a{white-space:pre} #a::first-line{white-space:pre} #b{white-space:normal} #b::first-line{color:red}",
+          "::first-line: white-space-collapse other than its element's (1b)"},
   });
 }
 
@@ -491,6 +540,34 @@ TEST(FirstLetter, InsideAnInlineBoxItInheritsFromIt) {
   EXPECT_EQ(l.at(p.el("#s")), R(0, 0, 44, 20));
 }
 
+// CSS Pseudo 4, 3.2: the ::first-letters of #a and #b share #b's first letter and nest in that order, #b's made from
+// #a's: one box in the other, the text in the inner, which takes #a's size and adds its own padding.
+TEST(FirstLetter, NestedOutermostFirst) {
+  Page p("<div id=a><div id=b>XX <span id=s>XX</span></div></div>",
+      std::string(kBase) + "#a{width:400px} #a::first-letter{font-size:40px} #b::first-letter{padding:0 5px}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+  EXPECT_EQ(letter_texts(l), (std::vector<std::string>{"", "X"}));
+  ASSERT_EQ(l.letters[p.el("#a")].size(), 1u);
+  ASSERT_EQ(l.letters[p.el("#b")].size(), 1u);
+  EXPECT_EQ(l.letters[p.el("#a")][0], R(0, 0, 50, 40));
+  EXPECT_EQ(l.letters[p.el("#b")][0], R(0, 0, 50, 40));
+  // 50px of letter, 20px of X, a 20px space: the span at 90px on the 40px line, its baseline at 32px.
+  EXPECT_EQ(l.at(p.el("#s")), R(90, 16, 40, 20));
+}
+
+// CSS Pseudo 4, 2.3 and 3.1: past an empty block there is no first formatted line, so no first letter.
+TEST(FirstLetter, NoneAfterAnEmptyBlock) {
+  Page p("<div id=a><div id=b></div><div id=c>XX</div></div>", std::string(kBase) + "#a::first-letter{font-size:40px}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+  EXPECT_TRUE(letter_texts(l).empty());
+}
+
 TEST(FirstLetter, Refusals) {
   refusals({
       {"<div id=a>X</div>", "#a::first-letter{color:red}", nullptr},
@@ -499,10 +576,12 @@ TEST(FirstLetter, Refusals) {
       {"<div id=a>  XX</div>", "#a{white-space:pre} #a::first-letter{font-size:30px}", "::first-letter after preserved white space (3.9)"},
       {"<div id=a>(<b>X</b></div>", "#a::first-letter{font-size:30px}", "::first-letter: punctuation before a letter in another box (3.9)"},
       {"<div id=a>X<b>.Y</b></div>", "#a::first-letter{font-size:30px}", "::first-letter: punctuation after its letter in another box (3.9)"},
-      {"<div id=a><div id=b>XX</div></div>", "#a::first-letter{font-size:30px} #b::first-letter{font-size:10px}",
-          "::first-letter inside another block's ::first-letter (3.9)"},
-      {"<div id=a><div id=b></div>XX</div>", "#a::first-letter{font-size:30px}",
-          "::first-letter: its first formatted line past an empty block (3.9)"},
+      // Two nest (FirstLetter.NestedOutermostFirst); past an empty block there is none (FirstLetter.NoneAfterAnEmptyBlock).
+      {"<div id=a><div id=b>XX</div></div>", "#a::first-letter{font-size:30px} #b::first-letter{font-size:10px}", nullptr},
+      {"<div id=a><div id=b></div>XX</div>", "#a::first-letter{font-size:30px}", nullptr},
+      // The outer of two is the initial letter, its letter in the inner: an initial letter that is not a ::first-letter.
+      {"<div id=a><div id=b>XX</div></div>", "#a::first-letter{initial-letter:2} #b::first-letter{color:red}",
+          "initial-letter on a box that is not a ::first-letter (3.9)"},
       // It inherits from the box it is in (FirstLetter.InsideAnInlineBoxItInheritsFromIt).
       {"<div id=a><span id=s>XX</span></div>", "#a::first-letter{color:red} #s{letter-spacing:2px}", nullptr},
       {"<div id=a>X\xC2\xBB YY</div>", "#a::first-letter{font-size:30px}",
@@ -701,6 +780,27 @@ TEST(Decorations, TheFirstLinesOnTheFirstLine) {
   EXPECT_EQ(first["BB"], (std::vector<std::string>{"a*"}));
   for (const auto & kv : second) {
     EXPECT_TRUE(kv.second.empty()) << kv.first;
+  }
+}
+
+// Nested ::first-lines that decorate are decorating boxes inside the innermost block, innermost first, and the blocks'
+// own outside them (CSS Pseudo 4, 2.3: all are nested inside the innermost block).
+TEST(Decorations, NestedFirstLinesInsideTheInnermostBlock) {
+  Page p("<div id=a><div id=b>AA <span id=s>BB</span> CC DD</div></div>",
+      std::string(kBase) +
+          "#a{width:200px;text-decoration:overline} #a::first-line{text-decoration:underline} #b::first-line{text-decoration:line-through}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+  std::map<const void *, std::string> names{{p.el("#a"), "a"}, {p.el("#b"), "b"}, {p.el("#s"), "s"}};
+  ASSERT_EQ(l.line_fragments[p.el("#b")].size(), 2u);
+  auto first = decorations(l.line_fragments[p.el("#b")][0], names);
+  auto second = decorations(l.line_fragments[p.el("#b")][1], names);
+  EXPECT_EQ(first["AA "], (std::vector<std::string>{"b*", "a*", "a"}));
+  EXPECT_EQ(first["BB"], (std::vector<std::string>{"b*", "a*", "a"}));
+  for (const auto & kv : second) {
+    EXPECT_EQ(kv.second, (std::vector<std::string>{"a"})) << kv.first;
   }
 }
 

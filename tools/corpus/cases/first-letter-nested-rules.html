@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>first-letter-nested-rules</title>
+<meta name="spec" content="css-pseudo-4 3.2">
+<meta name="assert" content="Where an outer and an inner block both have a ::first-letter, the two wrap the inner block's first letter, nested outermost first: the inner takes the outer's size and adds its own padding.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: 400px; } #a::first-letter { font-size: 40px; } #b::first-letter { padding: 0 5px; }
+</style>
+<div id="a"><div id="b">XX <span id="s">XX</span> XX</div><div id="c"><span id="t">XX</span></div></div>

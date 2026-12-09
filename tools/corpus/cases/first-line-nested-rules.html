@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>first-line-nested-rules</title>
+<meta name="spec" content="css-pseudo-4 2.3; css-pseudo-4 2.5">
+<meta name="assert" content="Where an outer and an inner block both have a ::first-line on one line, the two nest outermost first inside the inner block: the inner one's own value wins, and what neither sets is the inner block's.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.o { width: 400px; }
+#a::first-line { font-size: 30px; } #b::first-line { letter-spacing: 5px; }
+#c::first-line { font-size: 30px; } #d::first-line { font-size: 10px; }
+#e::first-line { font-size: 30px; } #f { letter-spacing: 3px; } #f::first-line { color: blue; }
+</style>
+<div class="o" id="a"><div id="b"><span id="s">XX</span> XX XX</div><div id="g"><span id="t">XX</span></div></div>
+<div class="o" id="c"><div id="d"><span id="u">XX</span> XX XX</div></div>
+<div class="o" id="e"><div id="f"><span id="v">XX</span> XX XX</div></div>

@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>first-line-after-empty-block</title>
+<meta name="spec" content="css-pseudo-4 2.3; css-pseudo-4 3.1">
+<meta name="assert" content="A block whose first in-flow block-level child has no line has no first formatted line, so its ::first-line and ::first-letter style nothing in the block after that child.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.o { width: 400px; }
+#a::first-line { font-size: 30px; }
+#d::first-letter { font-size: 40px; }
+</style>
+<div class="o" id="a"><div id="b"></div><div id="c"><span id="s">XX</span> XX</div></div>
+<div class="o" id="d"><div id="e"></div><div id="f"><span id="t">XX</span> XX</div></div>
