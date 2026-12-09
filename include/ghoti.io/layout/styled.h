@@ -176,7 +176,7 @@ typedef struct GLAY_ContainerSource {
   void * user; ///< Passed to the callbacks.
   /** The content box of `element`'s query container box (`pseudo` ::GMARK_CSS_CONTAINER_NO_PSEUDO for the element's own):
       false when it has none that layout laid out (`display: contents` or `none`, an inline box, a box not yet laid out,
-      any `::details-content`). */
+      the contents a closed `details` skips). */
   bool (*content_box)(void * user, GLAY_Node element, GMARK_CSS_Container_Pseudo pseudo, GMARK_CSS_Container_Metrics * out);
   /** The scroll state of that box at the offsets, last relative scroll and snap choices of the environment's
       ::GLAY_ViewSource (without one, at its initial scroll position with no scroll made and snapped to nothing).
@@ -256,9 +256,12 @@ typedef struct GLAY_StyledTree {
    *
    * On ::GLAY_OK `*out` is a style the caller has retained for layout (gmark_css_computed_retain()); layout
    * releases it with gmark_css_computed_free(). `*out` NULL means the element originates no such
-   * pseudo-element at all (a `::backdrop` of an element outside the top layer); it is never NULL for
-   * ::GLAY_PSEUDO_NONE, nor for the ::GLAY_PSEUDO_BEFORE_MARKER or ::GLAY_PSEUDO_AFTER_MARKER of a `::before` or
-   * `::after` that is a list item (CSS Lists 3, 3.1: a list item has a marker), which fails the layout. `*version` changes whenever the style's value does and only then (part of the cache
+   * pseudo-element at all (a `::backdrop` of an element outside the top layer, a ::GLAY_PSEUDO_DETAILS_CONTENT of an
+   * element that is no HTML `details`); it is never NULL for ::GLAY_PSEUDO_NONE, nor for the
+   * ::GLAY_PSEUDO_BEFORE_MARKER or ::GLAY_PSEUDO_AFTER_MARKER of a `::before` or `::after` that is a list item (CSS
+   * Lists 3, 3.1: a list item has a marker), nor for the ::GLAY_PSEUDO_DETAILS_CONTENT of a `details`, nor for the
+   * ::GLAY_PSEUDO_DEFAULT_SUMMARY and ::GLAY_PSEUDO_DEFAULT_SUMMARY_MARKER of a `details` with no `summary` child,
+   * which fails the layout. `*version` changes whenever the style's value does and only then (part of the cache
    * key, design.md §4). Any other result fails the layout with it; `error` names why.
    */
   GLAY_Result (*style)(void * user, GLAY_Node element, GLAY_Pseudo pseudo, GMARK_CSS_Computed_Style ** out,
@@ -349,7 +352,9 @@ typedef struct GLAY_StyledTree {
    *
    * On ::GLAY_OK `*out` is retained for layout, which releases it with gmark_css_computed_free(); NULL as for `style`.
    * `*version` is not read: the result has no version of its own, so a context that holds one generates its boxes again
-   * at every layout (design.md §4). With both parents NULL it is `style`. Without it, a `::first-line` that sets what an
+   * at every layout (design.md §4). With both parents NULL it is `style`. A `::details-content` is asked for as an inline
+   * box is, and as the element between a `details` and its other children that it is when it generates no box; a
+   * default summary never is. Without it, a `::first-line` that sets what an
    * inline box on its line sets, and a `::first-letter` inside an inline box of another font or line height, are
    * refused by name (step `-`: the caller decides it).
    */

@@ -197,6 +197,7 @@ static bool seen_add(const GLAY_Allocator * a, Seen * m, GLAY_Node node, unsigne
    a block container layout laid out, its scroll state when it is a scroll-state container. */
 typedef struct CQEntry {
   GLAY_Node node;
+  GMARK_CSS_Container_Pseudo pseudo; /* its element's own box, or a details' ::details-content */
   bool has_box;
   double width, height;
   bool has_state;
@@ -209,20 +210,29 @@ typedef struct CQSnap {
   size_t n, cap;
 } CQSnap;
 
-static int cq_order(const void * a, const void * b) {
-  uintptr_t x = (uintptr_t)((const CQEntry *)a)->node, y = (uintptr_t)((const CQEntry *)b)->node;
-  return x < y ? -1 : x > y;
+/* The order of the answers: by node, then by box (the element's own first). */
+static int cq_key(GLAY_Node an, GMARK_CSS_Container_Pseudo ap, GLAY_Node bn, GMARK_CSS_Container_Pseudo bp) {
+  uintptr_t x = (uintptr_t)an, y = (uintptr_t)bn;
+  if (x != y) {
+    return x < y ? -1 : 1;
+  }
+  return (int)ap < (int)bp ? -1 : (int)ap > (int)bp;
 }
 
-static const CQEntry * cq_find(const CQSnap * s, GLAY_Node node) {
+static int cq_order(const void * a, const void * b) {
+  const CQEntry * x = (const CQEntry *)a, * y = (const CQEntry *)b;
+  return cq_key(x->node, x->pseudo, y->node, y->pseudo);
+}
+
+static const CQEntry * cq_find(const CQSnap * s, GLAY_Node node, GMARK_CSS_Container_Pseudo pseudo) {
   size_t lo = 0, hi = s->n;
   while (lo < hi) {
     size_t mid = lo + (hi - lo) / 2;
-    uintptr_t m = (uintptr_t)s->e[mid].node, k = (uintptr_t)node;
-    if (m == k) {
+    int k = cq_key(s->e[mid].node, s->e[mid].pseudo, node, pseudo);
+    if (k == 0) {
       return &s->e[mid];
     }
-    if (m < k) {
+    if (k < 0) {
       lo = mid + 1;
     }
     else {
@@ -257,7 +267,7 @@ static bool cq_snaps_equal(const CQSnap * a, const CQSnap * b) {
     return false;
   }
   for (size_t i = 0; i < a->n; i++) {
-    if (a->e[i].node != b->e[i].node || cq_changed(&a->e[i], &b->e[i])) {
+    if (a->e[i].node != b->e[i].node || a->e[i].pseudo != b->e[i].pseudo || cq_changed(&a->e[i], &b->e[i])) {
       return false;
     }
   }
@@ -348,6 +358,14 @@ struct GLAY_Context {
   size_t runin_count, runin_cap;
   size_t runin_frame; /* the frame whose children they are */
   GLAY_Node runin_target, runin_emitting;
+  GLAY_Pseudo runin_target_pseudo; /* the block box's: its node's own, or a details' ::details-content */
+
+  /* The default summary's text (GLAY_ContextOptions::details_summary), owned. */
+  char * summary_text;
+  size_t summary_length;
+  /* prescan()'s stack: one entry per box whose children it is in. */
+  struct Scan * scan;
+  size_t scan_cap;
 
   /* A ::first-letter waiting for the first text of its element's first formatted line (CSS Pseudo 4, 3.1): its style
      (a reference; NULL for none), its element, and the frame of the block container that line is now looked for in
@@ -426,7 +444,7 @@ GLAY_ContextOptions glay_context_options_default(void) {
 /* The source container queries read (styled.h): the answers the current styles are computed with. */
 static bool cq_content_box(void * user, GLAY_Node element, GMARK_CSS_Container_Pseudo pseudo, GMARK_CSS_Container_Metrics * out) {
   const GLAY_Context * c = (const GLAY_Context *)user;
-  const CQEntry * e = pseudo == GMARK_CSS_CONTAINER_NO_PSEUDO ? cq_find(&c->cq_now, element) : NULL;
+  const CQEntry * e = cq_find(&c->cq_now, element, pseudo);
   if (!e || !e->has_box || !out) {
     return false;
   }
@@ -437,7 +455,7 @@ static bool cq_content_box(void * user, GLAY_Node element, GMARK_CSS_Container_P
 
 static bool cq_scroll_state(void * user, GLAY_Node element, GMARK_CSS_Container_Pseudo pseudo, GMARK_CSS_Container_Scroll_State * out) {
   const GLAY_Context * c = (const GLAY_Context *)user;
-  const CQEntry * e = pseudo == GMARK_CSS_CONTAINER_NO_PSEUDO ? cq_find(&c->cq_now, element) : NULL;
+  const CQEntry * e = cq_find(&c->cq_now, element, pseudo);
   if (!e || !e->has_state || !out) {
     return false;
   }
@@ -485,13 +503,15 @@ static bool cq_push(const GLAY_Allocator * a, CQSnap * s, const CQEntry * e) {
    `overflow` goes to the viewport, and "the element from which the value is propagated must have a used value for
    overflow of visible" (CSS Overflow 3, 3.3), so "none of the values match" (CSS Conditional 5, 6.3.4) for it, whatever
    the viewport scrolls. */
-static void cq_entry(const GLAY_Fragment * f, const GLAY_Box * b, const GLAY_Environment * env, uint32_t types, CQEntry * out) {
+static void cq_entry(const GLAY_Fragment * f, const GLAY_Box * b, const GLAY_Environment * env, uint32_t types,
+    GMARK_CSS_Container_Pseudo pseudo, CQEntry * out) {
   GLAY_LogicalRect cb;
   const GMARK_CSS_Flow * flow = glay_fragment_flow(f);
   const GLAY_ViewSource * src = env ? env->view : NULL;
   bool horizontal = gmark_css_flow_axis(flow, true) == GMARK_CSS_AXIS_HORIZONTAL;
   memset(out, 0, sizeof *out);
   out->node = glay_box_node(b);
+  out->pseudo = pseudo;
   if ((types & (GMARK_CSS_CONTAINER_TYPE_SIZE | GMARK_CSS_CONTAINER_TYPE_INLINE_SIZE)) && glay__fragment_content(f, &cb)) {
     /* An inline-size container answers its inline axis only (CSS Conditional 5, 5.1): markup asks it nothing of its
        block size, which its contents decide, so that size is no answer and is given as 0, and a change of it makes
@@ -510,7 +530,7 @@ static void cq_entry(const GLAY_Fragment * f, const GLAY_Box * b, const GLAY_Env
       memset(&at, 0, sizeof at);
       at.size = sizeof at;
       if (!src || !src->state || src->size < offsetof(GLAY_ViewSource, state) + sizeof src->state ||
-          !src->state(src->user, out->node, &at)) {
+          !src->state(src->user, out->node, (int)glay_box_pseudo(b), &at)) {
         memset(&at, 0, sizeof at);
       }
       out->state.scroll_container = true;
@@ -544,17 +564,23 @@ static void cq_entry(const GLAY_Fragment * f, const GLAY_Box * b, const GLAY_Env
       }
     }
     if (src && src->snapped && src->size >= offsetof(GLAY_ViewSource, snapped) + sizeof src->snapped) {
-      out->state.snapped = src->snapped(src->user, out->node) & (GMARK_CSS_SNAP_AXIS_X | GMARK_CSS_SNAP_AXIS_Y);
+      out->state.snapped = src->snapped(src->user, out->node, (int)glay_box_pseudo(b)) & (GMARK_CSS_SNAP_AXIS_X | GMARK_CSS_SNAP_AXIS_Y);
       out->state.snap_target = out->state.snapped != 0;
     }
   }
+}
+
+/* Whether a box may be a query container: an element's own (its principal box), or a details' ::details-content
+   (markup's GMARK_CSS_CONTAINER_DETAILS_CONTENT); no other pseudo-element is one. */
+static bool cq_box(const GLAY_Box * b) {
+  return glay_box_pseudo(b) == GLAY_PSEUDO_NONE || glay_box_pseudo(b) == GLAY_PSEUDO_DETAILS_CONTENT;
 }
 
 /* The answers of the containers in a layout's fragments, unsorted (cq_sort()). */
 static GLAY_Result cq_collect(GLAY_Context * c, const GLAY_Fragment * f, const GLAY_Environment * env, CQSnap * out, GLAY_Error * error) {
   const GLAY_Box * b = glay_fragment_box(f);
   GLAY_Result r;
-  if (b && !glay_box_anonymous(b) && glay_box_pseudo(b) == GLAY_PSEUDO_NONE && glay_box_node(b) && glay_box_style(b)) {
+  if (b && !glay_box_anonymous(b) && cq_box(b) && glay_box_node(b) && glay_box_style(b)) {
     const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(b);
     GMARK_CSS_Container_Info info;
     uint32_t types;
@@ -564,7 +590,8 @@ static GLAY_Result cq_collect(GLAY_Context * c, const GLAY_Fragment * f, const G
     types = info.types & (GMARK_CSS_CONTAINER_TYPE_SIZE | GMARK_CSS_CONTAINER_TYPE_INLINE_SIZE | GMARK_CSS_CONTAINER_TYPE_SCROLL_STATE);
     if (types) {
       CQEntry e;
-      cq_entry(f, b, env, types, &e);
+      cq_entry(f, b, env, types,
+          glay_box_pseudo(b) == GLAY_PSEUDO_DETAILS_CONTENT ? GMARK_CSS_CONTAINER_DETAILS_CONTENT : GMARK_CSS_CONTAINER_NO_PSEUDO, &e);
       if (!cq_push(c->a, out, &e)) {
         return fail(error, GLAY_ERR_OOM, "Out of memory keeping a query container's answer", NULL);
       }
@@ -586,7 +613,7 @@ static void cq_sort(CQSnap * s) {
     qsort(s->e, s->n, sizeof *s->e, cq_order);
   }
   for (size_t i = 0; i < s->n; i++) {
-    if (!k || s->e[k - 1].node != s->e[i].node) {
+    if (!k || s->e[k - 1].node != s->e[i].node || s->e[k - 1].pseudo != s->e[i].pseudo) {
       s->e[k++] = s->e[i];
     }
   }
@@ -788,6 +815,19 @@ GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Contex
   c->cq_source.scroll_state = cq_scroll_state;
   c->cq_source.anchored_fallback = cq_anchored_fallback;
   c->rebuild = true;
+  {
+    const char * text = options->size >= offsetof(GLAY_ContextOptions, details_summary) + sizeof(options->details_summary) &&
+                                options->details_summary
+                            ? options->details_summary
+                            : "Details";
+    c->summary_length = strlen(text);
+    c->summary_text = (char *)a->malloc_fn(a->ctx, c->summary_length + 1);
+    if (!c->summary_text) {
+      glay_context_destroy(c);
+      return fail(error, GLAY_ERR_OOM, "Out of memory making a context", NULL);
+    }
+    memcpy(c->summary_text, text, c->summary_length + 1);
+  }
   *out = c;
   return GLAY_OK;
 }
@@ -808,6 +848,8 @@ void glay_context_destroy(GLAY_Context * c) {
   c->a->free_fn(c->a->ctx, c->runin_before);
   c->a->free_fn(c->a->ctx, c->fl_nest);
   c->a->free_fn(c->a->ctx, c->frames);
+  c->a->free_fn(c->a->ctx, c->scan);
+  c->a->free_fn(c->a->ctx, c->summary_text);
   c->a->free_fn(c->a->ctx, c->refusals);
   c->a->free_fn(c->a->ctx, c->cq_now.e);
   c->a->free_fn(c->a->ctx, c->cq_prev.e);
@@ -1344,129 +1386,6 @@ static bool html_named(const GLAY_Context * c, GLAY_Node n, const char * name) {
          strcmp(got, name) == 0;
 }
 
-/* Whether the text of a text node is all white space that collapses away in `style`'s white-space-collapse (the
-   spaces, tabs and segment breaks CSS Text 3, 4.1 removes at the start of a block and around a block). */
-static GLAY_Result collapsible_text(GLAY_Context * c, GLAY_Node t, const GMARK_CSS_Computed_Style * style, bool * out,
-    GLAY_Error * error) {
-  const char * s = NULL;
-  size_t len = 0;
-  uint64_t v = 0;
-  GLAY_Result r;
-  *out = false;
-  if (!glay__is_keyword(gmark_css_computed_root(style, c->props.white_space_collapse), "collapse")) {
-    return GLAY_OK;
-  }
-  if ((r = c->tree->text(c->tree->user, t, &s, &len, &v, error)) != GLAY_OK) {
-    return r;
-  }
-  for (size_t i = 0; i < len; i++) {
-    if (s[i] != ' ' && s[i] != '\t' && s[i] != '\n' && s[i] != '\r' && s[i] != '\f') {
-      return GLAY_OK;
-    }
-  }
-  *out = true;
-  return GLAY_OK;
-}
-
-/* An HTML `details` (the HTML Standard's rendering, "The details and summary elements"): its first `summary` child is
-   slotted first and the rest of its children into its `::details-content`, a `display: block` box layout does not
-   generate (step 3.9d2 builds it). Laid out without that box, the children are laid out alike when it would be no box of
-   its own: an open details, its summary first, a slot whose only non-initial value of the properties that make a box is
-   the user agent's `display: block`, and which passes down what its details does. Otherwise it is refused by name:
-   a closed details (its slot's `content-visibility: hidden` skips the contents), a slot that is a query container
-   (CSS Conditional 5, 5.1, whose box layout would have to measure), a slot styled as a box, a details with no summary
-   (the default summary of its user-agent shadow tree) or with content before its summary. */
-static GLAY_Result details_check(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Computed_Style * style, GLAY_Error * error) {
-  GMARK_CSS_Computed_Style * slot = NULL;
-  const char * refused = NULL;
-  GLAY_Result r;
-  if (!c->cq) {
-    return refuse(c, n, GLAY_PSEUDO_NONE, "a details element in a styled tree without the container callbacks (its ::details-content)",
-        "-", error);
-  }
-  if ((r = c->tree->container_style(c->tree->user, n, GMARK_CSS_CONTAINER_DETAILS_CONTENT, &slot, error)) != GLAY_OK) {
-    return r;
-  }
-  if (!slot) {
-    return fail(error, GLAY_ERR_INTERNAL, "The tree gave an HTML details no ::details-content style", "container_style");
-  }
-  {
-    GMARK_CSS_Container_Info info;
-    const GMARK_CSS_Value * cv = gmark_css_computed_root(slot, c->props.content_visibility);
-    GLAY_DisplayRead d;
-    if (gmark_css_container_info(slot, &info) != GMARK_CSS_OK) {
-      gmark_css_computed_free(slot);
-      return fail(error, GLAY_ERR_INTERNAL, "markup could not read a ::details-content's container-type", "container-type");
-    }
-    if ((r = glay__read_display(&c->props, slot, &d, error)) != GLAY_OK) {
-      gmark_css_computed_free(slot);
-      return r;
-    }
-    if (info.types & (GMARK_CSS_CONTAINER_TYPE_SIZE | GMARK_CSS_CONTAINER_TYPE_INLINE_SIZE | GMARK_CSS_CONTAINER_TYPE_SCROLL_STATE)) {
-      refused = "a ::details-content that is a query container";
-    }
-    else if (cv && !glay__is_keyword(cv, "visible")) {
-      refused = "a details element whose ::details-content skips its contents (a closed details)";
-    }
-    else if (d.kind != GLAY_DISPLAY_BLOCK || d.list_item || d.run_in) {
-      refused = "a ::details-content whose display is not block";
-    }
-    else {
-      const GMARK_CSS_Property_Id box[] = {c->props.margin[0], c->props.margin[1], c->props.margin[2], c->props.margin[3],
-          c->props.padding[0], c->props.padding[1], c->props.padding[2], c->props.padding[3], c->props.border_style[0],
-          c->props.border_style[1], c->props.border_style[2], c->props.border_style[3], c->props.width, c->props.height,
-          c->props.min_width, c->props.min_height, c->props.max_width, c->props.max_height, c->props.overflow_x,
-          c->props.overflow_y, c->props.contain, c->props.transform, c->props.translate, c->props.rotate, c->props.scale,
-          c->props.aspect_ratio, c->props.perspective, c->props.offset_path, c->props.counter_reset,
-          c->props.counter_increment, c->props.counter_set, c->inl.p.position, c->inl.p.float_};
-      for (size_t i = 0; i < sizeof box / sizeof box[0] && !refused; i++) {
-        if (!gmark_css_computed_is_initial(slot, box[i])) {
-          refused = "a ::details-content styled as a box of its own";
-        }
-      }
-      for (size_t i = 0; i < c->inherited_count && !refused; i++) {
-        if (!values_equal(gmark_css_computed_root(slot, c->inherited[i]), gmark_css_computed_root(style, c->inherited[i]))) {
-          refused = "a ::details-content that sets what its contents inherit";
-        }
-      }
-    }
-  }
-  gmark_css_computed_free(slot);
-  if (!refused) {
-    /* The first summary child is slotted first: it must be the first child that generates anything. */
-    bool found = false, any = false;
-    for (GLAY_Node k = c->tree->first_child(c->tree->user, n); k && !any; k = c->tree->next_sibling(c->tree->user, k)) {
-      const char * name = c->tree->kind(c->tree->user, k) == GLAY_NODE_ELEMENT && c->tree->html_name
-                              ? c->tree->html_name(c->tree->user, k) : NULL;
-      any = name && strcmp(name, "summary") == 0;
-    }
-    if (!any) {
-      refused = "a details element without a summary child (its default summary)";
-    }
-    for (GLAY_Node k = c->tree->first_child(c->tree->user, n); k && !found && !refused; k = c->tree->next_sibling(c->tree->user, k)) {
-      if (c->tree->kind(c->tree->user, k) == GLAY_NODE_ELEMENT) {
-        const char * name = c->tree->html_name ? c->tree->html_name(c->tree->user, k) : NULL;
-        if (name && strcmp(name, "summary") == 0) {
-          found = true;
-        }
-        else {
-          refused = "a details element with content before its summary";
-        }
-      }
-      else {
-        bool ws = false;
-        if ((r = collapsible_text(c, k, style, &ws, error)) != GLAY_OK) {
-          return r;
-        }
-        if (!ws) {
-          refused = "a details element with content before its summary";
-        }
-      }
-    }
-  }
-  return refused ? refuse(c, n, GLAY_PSEUDO_NONE, refused, "3.9d2", error) : GLAY_OK;
-}
-
 /* `container-type` and `container-name` (CSS Conditional 5, 5.1 and 5.2) on any element: what makes a query container
    is markup's to read, and its box's containment is the box's (containment_check()). A tree without the container
    callbacks cannot be given the boxes, so a query container in one is refused (step `-`: the caller decides what its
@@ -1482,9 +1401,6 @@ static GLAY_Result query_container_check(GLAY_Context * c, GLAY_Node n, GLAY_Pse
                                   GMARK_CSS_CONTAINER_TYPE_SCROLL_STATE)) &&
       (r = refuse(c, n, pseudo, "container-type in a styled tree without the container callbacks", "-", error)) != GLAY_OK) {
     return r;
-  }
-  if (pseudo == GLAY_PSEUDO_NONE && html_named(c, n, "details")) {
-    return details_check(c, n, style, error);
   }
   return GLAY_OK;
 }
@@ -1669,9 +1585,10 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
     }
     return fail(error, GLAY_ERR_INTERNAL, "The tree gave an element no style", "style");
   }
-  if (pseudo != GLAY_PSEUDO_NONE) {
+  if (pseudo != GLAY_PSEUDO_NONE && pseudo != GLAY_PSEUDO_DETAILS_CONTENT && pseudo != GLAY_PSEUDO_DEFAULT_SUMMARY) {
     /* CSS Generated Content 3: `none`, and `normal`, which computes to `none` on ::before and ::after, generate no box
-       whatever the display. */
+       whatever the display. A details' slot and default summary are elements of its shadow tree (an element-backed
+       pseudo-element, CSS Pseudo 4, 9.4), whose `content` is an element's. */
     content = gmark_css_computed_root(style, c->props.content);
     if (!content) {
       r = fail(error, GLAY_ERR_INTERNAL, "markup has no computed content for a pseudo-element", "content");
@@ -1689,6 +1606,20 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
   }
   if (display.kind == GLAY_DISPLAY_REFUSED) {
     r = refuse(c, n, pseudo, display.feature, display.step, error);
+    goto done;
+  }
+  if (pseudo == GLAY_PSEUDO_DETAILS_CONTENT && display.list_item) {
+    /* A list item has a ::marker (CSS Lists 3, 3.1), and markup styles no `::details-content::marker`: refused, and laid
+       out without one. */
+    if ((r = refuse(c, n, pseudo, "a ::details-content that is a list item (markup styles no ::details-content::marker)",
+             "markup (ee)", error)) != GLAY_OK) {
+      goto done;
+    }
+    display.list_item = false;
+  }
+  if (pseudo == GLAY_PSEUDO_DEFAULT_SUMMARY && display.run_in) {
+    /* Only the shadow tree's rules style it (`display: list-item`), and `display` is not inherited. */
+    r = fail(error, GLAY_ERR_INTERNAL, "markup gave a details' default summary a run-in display, which no rule of it sets", "display");
     goto done;
   }
   if (place && place->ruby && display.kind != GLAY_DISPLAY_INLINE && display.kind != GLAY_DISPLAY_INLINE_BLOCK &&
@@ -1925,7 +1856,105 @@ typedef struct Frame {
   GLAY_HtmlAlign align;
   bool skips;         /* its contents are skipped (Made) */
   bool style_contain; /* it has style containment (Made) */
+  /* The box of an HTML details' shadow tree it is (Kids): its node's own (NONE), the ::details-content or the default
+     summary. */
+  GLAY_Pseudo pseudo;
+  bool details;      /* its element is an HTML details, whose children are its summary and its ::details-content */
+  GLAY_Node summary; /* a details', or its ::details-content's: the details' first summary child, or NULL */
 } Frame;
+
+/* What a box's children are, in the order its boxes are generated (CSS Display 3's box tree, over the flat tree): an
+   element's, its children; an HTML details' (the HTML Standard's rendering, "The details and summary elements": "an
+   internal shadow tree with three child elements"), the first slot, which "is expected to take the details element's
+   first summary element child" or holds "the default summary" when it has none, then the second, the
+   ::details-content, which "is expected to take the details element's remaining descendants" (the third, a style
+   sheet, makes no box); the ::details-content's, those children but the summary, in tree order; the default
+   summary's, its text alone (the layout context's), which the walk gives when it enters it. A slot element is
+   `display: contents` (the Standard's `slot { display: contents; }`), so the summary is a child of the details' box;
+   the ::details-content's display is its own style's. An item is a node and the pseudo-element of it: an element or
+   text node (NONE), or the details' DETAILS_CONTENT or DEFAULT_SUMMARY. */
+typedef struct Kids {
+  GLAY_Node node;
+  GLAY_Pseudo pseudo;
+  bool details;
+  GLAY_Node summary;
+} Kids;
+
+static Kids frame_kids(const Frame * f) {
+  Kids k;
+  k.node = f->node;
+  k.pseudo = f->pseudo;
+  k.details = f->details;
+  k.summary = f->summary;
+  return k;
+}
+
+/* Whether `n` is an HTML details, and its first summary child. */
+static bool details_of(const GLAY_Context * c, GLAY_Node n, GLAY_Node * summary) {
+  const GLAY_StyledTree * t = c->tree;
+  *summary = NULL;
+  if (!html_named(c, n, "details")) {
+    return false;
+  }
+  for (GLAY_Node k = t->first_child(t->user, n); k; k = t->next_sibling(t->user, k)) {
+    if (t->kind(t->user, k) == GLAY_NODE_ELEMENT && html_named(c, k, "summary")) {
+      *summary = k;
+      break;
+    }
+  }
+  return true;
+}
+
+/* The kids of element `n` (its own box's or its contents'). */
+static Kids element_kids(const GLAY_Context * c, GLAY_Node n) {
+  Kids k;
+  k.node = n;
+  k.pseudo = GLAY_PSEUDO_NONE;
+  k.details = details_of(c, n, &k.summary);
+  return k;
+}
+
+/* The kids of a details' ::details-content. */
+static Kids slot_kids(const Kids * details) {
+  Kids k = *details;
+  k.pseudo = GLAY_PSEUDO_DETAILS_CONTENT;
+  k.details = false;
+  return k;
+}
+
+/* The first item of `k`, or NULL. */
+static void kids_first(const GLAY_Context * c, const Kids * k, GLAY_Node * n, GLAY_Pseudo * np) {
+  const GLAY_StyledTree * t = c->tree;
+  *np = GLAY_PSEUDO_NONE;
+  if (k->pseudo == GLAY_PSEUDO_DEFAULT_SUMMARY) {
+    *n = NULL;
+    return;
+  }
+  if (k->details) {
+    *n = k->summary ? k->summary : k->node;
+    *np = k->summary ? GLAY_PSEUDO_NONE : GLAY_PSEUDO_DEFAULT_SUMMARY;
+    return;
+  }
+  *n = t->first_child(t->user, k->node);
+  if (*n && k->pseudo == GLAY_PSEUDO_DETAILS_CONTENT && *n == k->summary) {
+    *n = t->next_sibling(t->user, *n);
+  }
+}
+
+/* The item of `k` after `prev` (of pseudo-element `pp`), or NULL. */
+static void kids_next(const GLAY_Context * c, const Kids * k, GLAY_Node prev, GLAY_Pseudo pp, GLAY_Node * n, GLAY_Pseudo * np) {
+  const GLAY_StyledTree * t = c->tree;
+  *np = GLAY_PSEUDO_NONE;
+  if (k->details) {
+    *n = pp == GLAY_PSEUDO_DETAILS_CONTENT ? NULL : k->node;
+    *np = pp == GLAY_PSEUDO_DETAILS_CONTENT ? GLAY_PSEUDO_NONE : GLAY_PSEUDO_DETAILS_CONTENT;
+    return;
+  }
+  *n = t->next_sibling(t->user, prev);
+  if (*n && k->pseudo == GLAY_PSEUDO_DETAILS_CONTENT && *n == k->summary) {
+    *n = t->next_sibling(t->user, *n);
+  }
+}
 
 static GLAY_Result push(GLAY_Context * c, size_t count, const Frame * frame, GLAY_Error * error) {
   /* The depth counts the initial containing block and every element walked into, `display: contents` ones too: the
@@ -3136,7 +3165,8 @@ static GLAY_Result quietly_settable(GLAY_Context * c, size_t fi, const GMARK_CSS
    a `display: contents` one's text is a text run of its style where its box would be. */
 static GLAY_Result runin_keep(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Computed_Style * text_style, bool before,
     GLAY_Error * error);
-static GLAY_Result following_block(GLAY_Context * c, size_t fi, GLAY_Node s, GLAY_Node * out, GLAY_Error * error);
+static GLAY_Result following_block(GLAY_Context * c, size_t fi, GLAY_Node s, GLAY_Pseudo sp, GLAY_Node * out, GLAY_Pseudo * outp,
+    GLAY_Error * error);
 
 /* The same for the element `origin` of style `origin_style`, whose pseudo-element goes where frame `count - 1`'s children
    go: its own frame, or (`moved`) the block box its run-in ::before has moved into. */
@@ -3208,19 +3238,23 @@ static GLAY_Result generated_for(GLAY_Context * c, size_t count, GLAY_Node origi
        first box-generating child, past white space that collapses, elements that make no box and run-ins. It waits
        with the run-in sequence for that box, where runin_emit() generates it; with none it is an inline box here. Its
        counters are then those it reads there, as a run-in element's are. */
-    GLAY_Node target = NULL;
+    GLAY_Node target = NULL, first = NULL;
+    GLAY_Pseudo tp = GLAY_PSEUDO_NONE, fp = GLAY_PSEUDO_NONE;
+    Kids k = frame_kids(f);
     gmark_css_computed_free(made.style);
-    if ((r = following_block(c, fi, c->tree->first_child(c->tree->user, origin), &target, error)) != GLAY_OK) {
+    kids_first(c, &k, &first, &fp);
+    if ((r = following_block(c, fi, first, fp, &target, &tp, error)) != GLAY_OK) {
       return r;
     }
     if (target) {
-      if (c->runin_count && c->runin_target != target) {
+      if (c->runin_count && (c->runin_target != target || c->runin_target_pseudo != tp)) {
         return fail(error, GLAY_ERR_INTERNAL, "A run-in sequence waits for a block box another one does not", "run-in");
       }
       if (!c->runin_count) {
         c->runin_frame = fi;
       }
       c->runin_target = target;
+      c->runin_target_pseudo = tp;
       return runin_keep(c, origin, NULL, true, error);
     }
     if ((r = element(c, origin, pseudo, &pf, false, GLAY_FILL_NONE, &place, &made, error)) != GLAY_OK) {
@@ -3366,14 +3400,20 @@ static GLAY_Result enter(GLAY_Context * c, size_t count, GLAY_Error * error) {
        run-in does not join (following_block()). */
     return GLAY_OK;
   }
-  if (f->list_item && (r = marker(c, count - 1, NULL, GLAY_PSEUDO_MARKER, f->style, error)) != GLAY_OK) {
+  /* The default summary's ::marker is its own pseudo-element; a ::details-content is no list item (element()). */
+  if (f->list_item && (r = marker(c, count - 1, NULL, f->pseudo == GLAY_PSEUDO_DEFAULT_SUMMARY ? GLAY_PSEUDO_DEFAULT_SUMMARY_MARKER
+                                                                                               : GLAY_PSEUDO_MARKER,
+                           f->style, error)) != GLAY_OK) {
     return r;
   }
   f = &c->frames[count - 1];
-  if (c->runin_count && f->node == c->runin_target && f->kind == FRAME_BLOCK && (r = runin_emit(c, count, error)) != GLAY_OK) {
+  if (c->runin_count && f->node == c->runin_target && f->pseudo == c->runin_target_pseudo && f->kind == FRAME_BLOCK &&
+      (r = runin_emit(c, count, error)) != GLAY_OK) {
     return r;
   }
-  return generated(c, count, GLAY_PSEUDO_BEFORE, error);
+  /* A details' slot and default summary have no ::before or ::after: markup styles neither (`::details-content::before`
+     is no style of it). */
+  return f->pseudo == GLAY_PSEUDO_NONE ? generated(c, count, GLAY_PSEUDO_BEFORE, error) : GLAY_OK;
 }
 
 /* Whether the element `el` (whose box is a block container of flow `flow` and style `style`) has a block-level box
@@ -3393,13 +3433,41 @@ static GLAY_Result pseudos_block(GLAY_Context * c, GLAY_Node at, const GMARK_CSS
   return GLAY_OK;
 }
 
-static GLAY_Result prescan(GLAY_Context * c, GLAY_Node el, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow,
+/* One box prescan() is in: its kids and the item it is at. */
+typedef struct Scan {
+  Kids kids;
+  GLAY_Node at;
+  GLAY_Pseudo at_pseudo;
+} Scan;
+
+static GLAY_Result scan_push(GLAY_Context * c, size_t depth, const Kids * k, GLAY_Error * error) {
+  if ((uint64_t)depth + 2 > c->limits.max_depth) {
+    return fail(error, GLAY_ERR_LIMIT, "The tree is deeper than the limit allows", "max_depth");
+  }
+  if (depth == c->scan_cap) {
+    size_t cap = c->scan_cap ? c->scan_cap * 2 : 32;
+    Scan * grown = (Scan *)c->a->realloc_fn(c->a->ctx, c->scan, cap * sizeof *grown);
+    if (!grown) {
+      return fail(error, GLAY_ERR_OOM, "Out of memory walking the tree", NULL);
+    }
+    c->scan = grown;
+    c->scan_cap = cap;
+  }
+  c->scan[depth].kids = *k;
+  kids_first(c, k, &c->scan[depth].at, &c->scan[depth].at_pseudo);
+  return GLAY_OK;
+}
+
+/* Whether the box of `kids` (a block container of flow `flow` and style `style`) has a block-level box among its
+   inline-level content: an item, an element's ::before or ::after, or one of theirs inside `display: contents` or
+   inside an inline box, in the order kids_first() and kids_next() give. Asked quietly, of the predicate the walk uses. */
+static GLAY_Result prescan(GLAY_Context * c, const Kids * kids, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow,
     bool * mixed, GLAY_Error * error) {
   const GLAY_StyledTree * t = c->tree;
   Place place;
-  GLAY_Node n;
+  size_t depth = 0;
   bool was = c->quiet;
-  GLAY_Result r;
+  GLAY_Result r = GLAY_OK;
   place.container = style;
   place.parent = NULL;
   place.block = SIZE_MAX;
@@ -3410,33 +3478,49 @@ static GLAY_Result prescan(GLAY_Context * c, GLAY_Node el, const GMARK_CSS_Compu
   place.perspective = false;
   *mixed = false;
   c->quiet = true;
-  r = pseudos_block(c, el, flow, &place, mixed, error);
-  n = r == GLAY_OK ? t->first_child(t->user, el) : NULL;
-  while (n && !*mixed) {
-    GLAY_Node down = NULL;
-    if (t->kind(t->user, n) == GLAY_NODE_ELEMENT) {
-      Made m;
-      if ((r = element(c, n, GLAY_PSEUDO_NONE, flow, false, GLAY_FILL_NONE, &place, &m, error)) != GLAY_OK) {
-        break;
-      }
-      *mixed = m.makes_box && !m.inline_level;
-      gmark_css_computed_free(m.style);
-      if (!*mixed && (m.contents || (m.inline_level && !m.atomic))) {
-        /* Into it: its pseudo-elements, then its children. */
+  if (kids->pseudo == GLAY_PSEUDO_NONE) {
+    r = pseudos_block(c, kids->node, flow, &place, mixed, error);
+  }
+  if (r == GLAY_OK && !*mixed && (r = scan_push(c, depth, kids, error)) == GLAY_OK) {
+    depth = 1;
+  }
+  while (r == GLAY_OK && depth && !*mixed) {
+    Scan * sc = &c->scan[depth - 1];
+    GLAY_Node n = sc->at;
+    GLAY_Pseudo np = sc->at_pseudo;
+    Made m;
+    if (!n) {
+      depth--;
+      continue;
+    }
+    kids_next(c, &sc->kids, n, np, &sc->at, &sc->at_pseudo);
+    if (t->kind(t->user, n) != GLAY_NODE_ELEMENT) {
+      continue;
+    }
+    if ((r = element(c, n, np, flow, false, GLAY_FILL_NONE, &place, &m, error)) != GLAY_OK) {
+      break;
+    }
+    *mixed = m.makes_box && !m.inline_level;
+    gmark_css_computed_free(m.style);
+    if (!*mixed && !m.replaced && (m.contents || (m.inline_level && !m.atomic))) {
+      /* Into it: an element's pseudo-elements, then its kids. */
+      Kids in;
+      if (np == GLAY_PSEUDO_NONE) {
+        in = element_kids(c, n);
         if ((r = pseudos_block(c, n, flow, &place, mixed, error)) != GLAY_OK) {
           break;
         }
-        down = t->first_child(t->user, n);
+      }
+      else {
+        Kids up = element_kids(c, n);
+        in = np == GLAY_PSEUDO_DETAILS_CONTENT ? slot_kids(&up) : up;
+        in.pseudo = np;
+        in.details = false;
+      }
+      if (!*mixed && (r = scan_push(c, depth, &in, error)) == GLAY_OK) {
+        depth++;
       }
     }
-    if (down) {
-      n = down;
-      continue;
-    }
-    while (n != el && !t->next_sibling(t->user, n)) {
-      n = t->parent(t->user, n);
-    }
-    n = n == el ? NULL : t->next_sibling(t->user, n);
   }
   c->quiet = was;
   return r;
@@ -3446,17 +3530,20 @@ static GLAY_Result prescan(GLAY_Context * c, GLAY_Node el, const GMARK_CSS_Compu
    generates a box, past white space that collapses, elements that generate none and other run-ins, when that is a block
    box that establishes no independent formatting context (CSS Display 3, 2.5). `*out` NULL: there is none. Asked
    quietly, of the predicate the walk uses. */
-static GLAY_Result following_block(GLAY_Context * c, size_t fi, GLAY_Node s, GLAY_Node * out, GLAY_Error * error) {
+static GLAY_Result following_block(GLAY_Context * c, size_t fi, GLAY_Node s, GLAY_Pseudo sp, GLAY_Node * out, GLAY_Pseudo * outp,
+    GLAY_Error * error) {
   const GLAY_StyledTree * t = c->tree;
   const Frame * f = &c->frames[fi];
+  Kids kids = frame_kids(f);
   GMARK_CSS_Flow pf = box_flow(c, c->frames[f->block].box);
   Place place = place_of(c, fi);
   bool was = c->quiet;
   GLAY_Result r = GLAY_OK;
   place.block = SIZE_MAX;
   *out = NULL;
+  *outp = GLAY_PSEUDO_NONE;
   c->quiet = true;
-  for (; s; s = t->next_sibling(t->user, s)) {
+  for (; s; kids_next(c, &kids, s, sp, &s, &sp)) {
     GLAY_NodeKind kind = t->kind(t->user, s);
     if (kind == GLAY_NODE_TEXT) {
       const char * text = NULL;
@@ -3473,8 +3560,8 @@ static GLAY_Result following_block(GLAY_Context * c, size_t fi, GLAY_Node s, GLA
     if (kind == GLAY_NODE_ELEMENT) {
       Made m;
       bool block;
-      if ((r = element(c, s, GLAY_PSEUDO_NONE, &pf, false, s == c->body ? GLAY_FILL_BODY : GLAY_FILL_NONE, &place, &m, error)) !=
-          GLAY_OK) {
+      if ((r = element(c, s, sp, &pf, false, s == c->body && sp == GLAY_PSEUDO_NONE ? GLAY_FILL_BODY : GLAY_FILL_NONE, &place, &m,
+               error)) != GLAY_OK) {
         break;
       }
       gmark_css_computed_free(m.style);
@@ -3487,6 +3574,7 @@ static GLAY_Result following_block(GLAY_Context * c, size_t fi, GLAY_Node s, GLA
       block = m.makes_box && !m.inline_level &&
           (m.mode == &c->block_modes[0][0] || m.mode == &c->block_modes[1][0] || m.mode == &c->block_modes[2][0]);
       *out = block ? s : NULL;
+      *outp = block ? sp : GLAY_PSEUDO_NONE;
       break;
     }
     break;
@@ -3495,7 +3583,7 @@ static GLAY_Result following_block(GLAY_Context * c, size_t fi, GLAY_Node s, GLA
   return r;
 }
 
-static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GLAY_Node n, GLAY_Error * error);
+static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GLAY_Node n, GLAY_Pseudo np, GLAY_Error * error);
 
 /* Generate the run-in sequence waiting for the block box of frame `count - 1` (CSS Display 3, 2.5): "inserted as direct
    children of the block box's first inline formatting context ... before that box's contents". When the box's content
@@ -3509,12 +3597,16 @@ static GLAY_Result runin_emit(GLAY_Context * c, size_t count, GLAY_Error * error
   size_t k;
   GLAY_Result r;
   if (c->frames[count - 1].mixed) {
-    GLAY_Node next = NULL;
-    if ((r = following_block(c, count - 1, t->first_child(t->user, c->frames[count - 1].node), &next, error)) != GLAY_OK) {
+    GLAY_Node next = NULL, first = NULL;
+    GLAY_Pseudo np = GLAY_PSEUDO_NONE, fp = GLAY_PSEUDO_NONE;
+    Kids k = frame_kids(&c->frames[count - 1]);
+    kids_first(c, &k, &first, &fp);
+    if ((r = following_block(c, count - 1, first, fp, &next, &np, error)) != GLAY_OK) {
       return r;
     }
     if (next) {
       c->runin_target = next;
+      c->runin_target_pseudo = np;
       return GLAY_OK;
     }
   }
@@ -3527,6 +3619,7 @@ static GLAY_Result runin_emit(GLAY_Context * c, size_t count, GLAY_Error * error
   c->runin_before = NULL;
   c->runin_count = c->runin_cap = 0;
   c->runin_target = NULL;
+  c->runin_target_pseudo = GLAY_PSEUDO_NONE;
   /* White space after the last run-in is not between two: it stays where it was, where it collapses (at the end of a
      line, or between block-level boxes, where it makes no box). */
   while (k && styles[k - 1]) {
@@ -3551,7 +3644,7 @@ static GLAY_Result runin_emit(GLAY_Context * c, size_t count, GLAY_Error * error
       continue;
     }
     c->runin_emitting = list[i];
-    r = walk_loop(c, &at, count, list[i], error);
+    r = walk_loop(c, &at, count, list[i], GLAY_PSEUDO_NONE, error);
     c->runin_emitting = NULL;
   }
   c->a->free_fn(c->a->ctx, list);
@@ -3630,14 +3723,17 @@ static GLAY_Result holds_block(GLAY_Context * c, GLAY_Node n, bool * out, GLAY_E
 
 /* A run-in element `n` of block frame `fi`: whether it waits for the block box after it, and if so it is kept. */
 static GLAY_Result runin_defer(GLAY_Context * c, size_t fi, GLAY_Node n, bool * deferred, GLAY_Error * error) {
-  GLAY_Node target = NULL;
+  GLAY_Node target = NULL, next = NULL;
+  GLAY_Pseudo tp = GLAY_PSEUDO_NONE, np = GLAY_PSEUDO_NONE;
+  Kids k = frame_kids(&c->frames[fi]);
   bool block = false;
   GLAY_Result r;
   *deferred = false;
   if (n == c->runin_emitting || c->frames[fi].kind != FRAME_BLOCK) {
     return GLAY_OK; /* being generated where it goes; or not a block container's child, where it is inline-level */
   }
-  if ((r = following_block(c, fi, c->tree->next_sibling(c->tree->user, n), &target, error)) != GLAY_OK || !target) {
+  kids_next(c, &k, n, GLAY_PSEUDO_NONE, &next, &np);
+  if ((r = following_block(c, fi, next, np, &target, &tp, error)) != GLAY_OK || !target) {
     return r;
   }
   /* A run-in box with a flow inner display inlinifies its contents (CSS Display 3, 2.4), and an inline box inlinified
@@ -3650,39 +3746,60 @@ static GLAY_Result runin_defer(GLAY_Context * c, size_t fi, GLAY_Node n, bool * 
     return fail(error, GLAY_ERR_INTERNAL,
         "markup computed a block-level display for an in-flow box inside a run-in, which CSS Display 3, 2.4 inlinifies", "display");
   }
-  if (c->runin_count && (c->runin_target != target || c->runin_frame != fi)) {
+  if (c->runin_count && (c->runin_target != target || c->runin_target_pseudo != tp || c->runin_frame != fi)) {
     return fail(error, GLAY_ERR_INTERNAL, "A run-in sequence waits for a block box another one does not", "run-in");
   }
   if ((r = runin_keep(c, n, NULL, false, error)) != GLAY_OK) {
     return r;
   }
   c->runin_target = target;
+  c->runin_target_pseudo = tp;
   c->runin_frame = fi;
   *deferred = true;
+  return GLAY_OK;
+}
+
+/* The first item of frame `count - 1`, just entered. The default summary's kid is its text, the layout context's
+   (GLAY_ContextOptions::details_summary), given here as an `img` gives the text it represents: a text run of the
+   details in the default summary's style. */
+static GLAY_Result kids_enter(GLAY_Context * c, size_t count, GLAY_Node * n, GLAY_Pseudo * np, GLAY_Error * error) {
+  const Frame * f = &c->frames[count - 1];
+  Kids kids = frame_kids(f);
+  GLAY_Result r;
+  if (f->pseudo == GLAY_PSEUDO_DEFAULT_SUMMARY &&
+      (r = text_given(c, count - 1, f->node, f->style, c->summary_text, c->summary_length, 0, error)) != GLAY_OK) {
+    return r;
+  }
+  kids_first(c, &kids, n, np);
   return GLAY_OK;
 }
 
 /* A pre-order walk of the styled tree from `n`, on an explicit stack of `*countp` frames. With `floor` 0 it is the
    whole walk, which ends when the last frame is left. Otherwise it walks the one node `n` in frame `floor - 1` (a
    run-in generated where it goes) and returns once that node is done, leaving the frames below `floor` as they were. */
-static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GLAY_Node n, GLAY_Error * error) {
+static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GLAY_Node n, GLAY_Pseudo np, GLAY_Error * error) {
   const GLAY_StyledTree * t = c->tree;
   size_t count = *countp;
   Made made;
   Frame fr;
   GLAY_Result r = GLAY_OK;
-#define WALK_NEXT(node)                                                                                                      \
+  /* The item after `node` (of pseudo-element `pseudo`) among the kids of the frame it is in. */
+#define WALK_NEXT(node, pseudo)                                                                                              \
   do {                                                                                                                     \
     if (count == floor) {                                                                                                  \
       goto done;                                                                                                           \
     }                                                                                                                      \
-    n = t->next_sibling(t->user, (node));                                                                                  \
+    {                                                                                                                      \
+      Kids kids_ = frame_kids(&c->frames[count - 1]);                                                                      \
+      kids_next(c, &kids_, (node), (pseudo), &n, &np);                                                                     \
+    }                                                                                                                      \
   } while (0)
   while (count > 0 && count >= floor) {
     size_t fi = count - 1;
     Frame * f = &c->frames[fi];
     if (!n) {
-      if ((r = generated(c, count, GLAY_PSEUDO_AFTER, error)) != GLAY_OK) {
+      GLAY_Pseudo left;
+      if (f->pseudo == GLAY_PSEUDO_NONE && (r = generated(c, count, GLAY_PSEUDO_AFTER, error)) != GLAY_OK) {
         goto fail;
       }
       f = &c->frames[fi];
@@ -3702,12 +3819,13 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         fl_cancel(c);
       }
       n = f->node;
+      left = f->pseudo;
       gmark_css_computed_free(f->contents);
       count--;
       if (count == 0) {
         break;
       }
-      WALK_NEXT(n);
+      WALK_NEXT(n, left);
       continue;
     }
     switch (t->kind(t->user, n)) {
@@ -3726,14 +3844,14 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
           if ((r = runin_keep(c, n, f->style, false, error)) != GLAY_OK) {
             goto fail;
           }
-          WALK_NEXT(n);
+          WALK_NEXT(n, GLAY_PSEUDO_NONE);
           break;
         }
       }
       if ((r = text(c, fi, n, error)) != GLAY_OK) {
         goto fail;
       }
-      WALK_NEXT(n);
+      WALK_NEXT(n, GLAY_PSEUDO_NONE);
       break;
     }
     case GLAY_NODE_ELEMENT: {
@@ -3742,8 +3860,8 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
       GMARK_CSS_Flow pf = box_flow(c, c->frames[f->block].box);
       Place place = place_of(c, fi);
       bool deferred = false;
-      if ((r = element(c, n, GLAY_PSEUDO_NONE, &pf, false, n == c->body ? GLAY_FILL_BODY : GLAY_FILL_NONE, &place, &made,
-               error)) != GLAY_OK) {
+      if ((r = element(c, n, np, &pf, false, n == c->body && np == GLAY_PSEUDO_NONE ? GLAY_FILL_BODY : GLAY_FILL_NONE, &place,
+               &made, error)) != GLAY_OK) {
         goto fail;
       }
       if (made.br) {
@@ -3752,21 +3870,30 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         if (r != GLAY_OK) {
           goto fail;
         }
-        WALK_NEXT(n);
+        WALK_NEXT(n, np);
         break;
       }
-      if (made.makes_box && made.run_in && (r = runin_defer(c, fi, n, &deferred, error)) != GLAY_OK) {
+      /* A details' ::details-content is the last of its kids, so no block box follows a run-in one; its default summary
+         is never a run-in (element()). */
+      if (made.makes_box && made.run_in && np == GLAY_PSEUDO_NONE && (r = runin_defer(c, fi, n, &deferred, error)) != GLAY_OK) {
         gmark_css_computed_free(made.style);
         goto fail;
       }
       if (deferred) {
         /* It goes into the block box after it, where that box's frame generates it. */
         gmark_css_computed_free(made.style);
-        WALK_NEXT(n);
+        WALK_NEXT(n, np);
         break;
       }
       memset(&fr, 0, sizeof fr);
       fr.node = n;
+      fr.pseudo = np;
+      if (np == GLAY_PSEUDO_NONE) {
+        fr.details = details_of(c, n, &fr.summary);
+      }
+      else {
+        fr.summary = f->summary; /* the details' (this is its frame) */
+      }
       fr.block = f->block;
       fr.align = made.html.align_descendants != GLAY_HTML_ALIGN_NONE ? made.html.align_descendants : f->align;
       if (made.replaced) {
@@ -3786,7 +3913,7 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
             gmark_css_computed_free(made.style);
             goto fail;
           }
-          if ((r = append(c, parent, n, GLAY_PSEUDO_NONE, &made, &b, error)) != GLAY_OK) {
+          if ((r = append(c, parent, n, np, &made, &b, error)) != GLAY_OK) {
             goto fail;
           }
         }
@@ -3794,7 +3921,7 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
           if (c->fl_style && c->fl_frame == f->block) {
             fl_cancel(c); /* content the first formatted line does not enter: it establishes no line of its own */
           }
-          if ((r = append(c, block_target(c, fi), n, GLAY_PSEUDO_NONE, &made, &b, error)) != GLAY_OK) {
+          if ((r = append(c, block_target(c, fi), n, np, &made, &b, error)) != GLAY_OK) {
             goto fail;
           }
         }
@@ -3805,7 +3932,7 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
           goto fail;
         }
         glay__counters_close(c->counters);
-        WALK_NEXT(n);
+        WALK_NEXT(n, np);
         break;
       }
       if (made.contents) {
@@ -3823,11 +3950,13 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         if ((r = enter(c, count, error)) != GLAY_OK) {
           goto fail;
         }
-        n = t->first_child(t->user, n);
+        if ((r = kids_enter(c, count, &n, &np, error)) != GLAY_OK) {
+          goto fail;
+        }
         break;
       }
       if (!made.makes_box) {
-        WALK_NEXT(n);
+        WALK_NEXT(n, np);
         break;
       }
       if ((uint64_t)count + 2 > c->limits.max_depth) {
@@ -3841,7 +3970,7 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
           gmark_css_computed_free(made.style);
           goto fail;
         }
-        if ((r = append(c, parent, n, GLAY_PSEUDO_NONE, &made, &b, error)) != GLAY_OK) {
+        if ((r = append(c, parent, n, np, &made, &b, error)) != GLAY_OK) {
           goto fail;
         }
         if (made.atomic) {
@@ -3850,10 +3979,11 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
           if (c->fl_style) {
             fl_cancel(c);
           }
+          Kids kids = frame_kids(&fr);
           fr.kind = FRAME_BLOCK;
           fr.block = count;
           pf = box_flow(c, b);
-          if (!made.skips && (r = prescan(c, n, made.style, &pf, &fr.mixed, error)) != GLAY_OK) {
+          if (!made.skips && (r = prescan(c, &kids, made.style, &pf, &fr.mixed, error)) != GLAY_OK) {
             goto fail;
           }
         }
@@ -3871,14 +4001,17 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
           c->fl_frame = count;
           c->fl_moved = true;
         }
-        if ((r = append(c, block_target(c, fi), n, GLAY_PSEUDO_NONE, &made, &b, error)) != GLAY_OK) {
+        if ((r = append(c, block_target(c, fi), n, np, &made, &b, error)) != GLAY_OK) {
           goto fail;
         }
         fr.kind = FRAME_BLOCK;
         fr.block = count;
         pf = box_flow(c, b);
-        if (!made.skips && (r = prescan(c, n, made.style, &pf, &fr.mixed, error)) != GLAY_OK) {
-          goto fail;
+        {
+          Kids kids = frame_kids(&fr);
+          if (!made.skips && (r = prescan(c, &kids, made.style, &pf, &fr.mixed, error)) != GLAY_OK) {
+            goto fail;
+          }
         }
       }
       fr.box = b;
@@ -3897,7 +4030,8 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         goto fail;
       }
       count++;
-      if ((fr.kind == FRAME_BLOCK && !fr.skips && (r = block_pseudos(c, count - 1, error)) != GLAY_OK) ||
+      /* A details' slot and default summary have no ::first-line or ::first-letter of their own: markup styles neither. */
+      if ((fr.kind == FRAME_BLOCK && !fr.skips && fr.pseudo == GLAY_PSEUDO_NONE && (r = block_pseudos(c, count - 1, error)) != GLAY_OK) ||
           (r = enter(c, count, error)) != GLAY_OK) {
         goto fail;
       }
@@ -3911,7 +4045,9 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
            rendering, "Images"), before its children, which an `img` has none of. */
         goto fail;
       }
-      n = t->first_child(t->user, n);
+      if ((r = kids_enter(c, count, &n, &np, error)) != GLAY_OK) {
+        goto fail;
+      }
       break;
     }
     default:
@@ -3939,6 +4075,7 @@ static GLAY_Result walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, c
   GLAY_Result r;
   c->runin_count = 0;
   c->runin_target = c->runin_emitting = NULL;
+  c->runin_target_pseudo = GLAY_PSEUDO_NONE;
   memset(&fr, 0, sizeof fr);
   fr.node = root;
   fr.kind = FRAME_BLOCK;
@@ -3948,9 +4085,13 @@ static GLAY_Result walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, c
   fr.skips = root_made->skips;
   fr.style_contain = root_made->style_contain;
   fr.block = 0;
-  if ((!fr.skips && (r = prescan(c, root, fr.style, &c->icb_flow, &fr.mixed, error)) != GLAY_OK) ||
-      (r = push(c, count, &fr, error)) != GLAY_OK) {
-    return r;
+  fr.details = details_of(c, root, &fr.summary);
+  {
+    Kids kids = frame_kids(&fr);
+    if ((!fr.skips && (r = prescan(c, &kids, fr.style, &c->icb_flow, &fr.mixed, error)) != GLAY_OK) ||
+        (r = push(c, count, &fr, error)) != GLAY_OK) {
+      return r;
+    }
   }
   count = 1;
   if ((!fr.skips && (r = block_pseudos(c, 0, error)) != GLAY_OK) || (r = enter(c, count, error)) != GLAY_OK) {
@@ -3958,8 +4099,15 @@ static GLAY_Result walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, c
     gmark_css_computed_free(c->frames[0].contents);
     return r;
   }
-  if ((r = walk_loop(c, &count, 0, fr.skips ? NULL : c->tree->first_child(c->tree->user, root), error)) != GLAY_OK) {
-    return r;
+  {
+    GLAY_Node first = NULL;
+    GLAY_Pseudo fp = GLAY_PSEUDO_NONE;
+    if (!fr.skips && (r = kids_enter(c, count, &first, &fp, error)) != GLAY_OK) {
+      return r;
+    }
+    if ((r = walk_loop(c, &count, 0, first, fp, error)) != GLAY_OK) {
+      return r;
+    }
   }
   if (c->runin_count) {
     return fail(error, GLAY_ERR_INTERNAL, "A run-in sequence's block box was not generated", "run-in");
@@ -4469,33 +4617,52 @@ static GLAY_Node style_node(const GLAY_Box * box) {
   return box ? glay_box_node(box) : NULL;
 }
 
-/* Inline box `q`'s style on a first line, the box it is in having `up` there and standing for element `top`: made with
-   each element between its own and `top` that generates no box (`display: contents`), from the top down, as the first-line
-   parent of the next. */
-static GLAY_Result contents_line_style(GLAY_Context * c, const GLAY_Box * q, GLAY_Node top, const GMARK_CSS_Computed_Style * up,
-    GMARK_CSS_Computed_Style ** out, GLAY_Error * error) {
-  const GLAY_StyledTree * t = c->tree;
+/* The parent of element `n`, or of `n`'s pseudo-element `*pseudo`, in the flat tree, as a node and pseudo-element
+   (`*pseudo` updated): a child of an HTML details but its first summary is in the details' ::details-content slot (the
+   HTML Standard's rendering, "The details and summary elements"), and inherits from it; the slot's parent is the
+   details. NULL at the root. */
+static GLAY_Node flat_parent(const GLAY_Context * c, GLAY_Node n, GLAY_Pseudo * pseudo) {
+  GLAY_Node up, summary = NULL;
+  if (*pseudo == GLAY_PSEUDO_DETAILS_CONTENT) {
+    *pseudo = GLAY_PSEUDO_NONE;
+    return n;
+  }
+  up = c->tree->parent(c->tree->user, n);
+  *pseudo = up && details_of(c, up, &summary) && summary != n ? GLAY_PSEUDO_DETAILS_CONTENT : GLAY_PSEUDO_NONE;
+  return up;
+}
+
+/* Inline box `q`'s style on a first line, the box it is in having `up` there and standing for element `top`, or its
+   pseudo-element `tp`: made with each element between its own and that in the flat tree that generates no box
+   (`display: contents`, a details' ::details-content among them), from the top down, as the first-line parent of the
+   next. */
+static GLAY_Result contents_line_style(GLAY_Context * c, const GLAY_Box * q, GLAY_Node top, GLAY_Pseudo tp,
+    const GMARK_CSS_Computed_Style * up, GMARK_CSS_Computed_Style ** out, GLAY_Error * error) {
   GMARK_CSS_Computed_Style * held = NULL;
   GLAY_Node node = glay_box_node(q), done = top;
+  GLAY_Pseudo donep = tp;
   GLAY_Result r;
   *out = NULL;
   while (glay_box_pseudo(q) == GLAY_PSEUDO_NONE) {
-    GLAY_Node e = node, above = NULL;
-    while ((above = t->parent(t->user, e)) != NULL && above != done) {
+    GLAY_Node e = node, above = node;
+    GLAY_Pseudo ep = GLAY_PSEUDO_NONE, ap = GLAY_PSEUDO_NONE;
+    while ((above = flat_parent(c, above, &ap)) != NULL && !(above == done && ap == donep)) {
       e = above;
+      ep = ap;
     }
-    if (e == node || !above) {
+    if ((e == node && ep == GLAY_PSEUDO_NONE) || !above) {
       break; /* none left between (or `top` is not above it, which only an element of the box itself is) */
     }
     {
       GMARK_CSS_Computed_Style * made = NULL;
-      if ((r = parented_style(c, e, GLAY_PSEUDO_NONE, NULL, held ? held : up, &made, error)) != GLAY_OK) {
+      if ((r = parented_style(c, e, ep, NULL, held ? held : up, &made, error)) != GLAY_OK) {
         gmark_css_computed_free(held);
         return r;
       }
       gmark_css_computed_free(held);
       held = made;
       done = e;
+      donep = ep;
     }
   }
   r = parented_style(c, node, glay_box_pseudo(q), NULL, held ? held : up, out, error);
@@ -4577,7 +4744,11 @@ static GLAY_Result first_line_styles(GLAY_Context * c, const GLAY_Box * b, const
           &made, error);
     }
     else {
-      r = contents_line_style(c, q, style_node(parent), up, &made, error);
+      const GLAY_Box * sb = parent;
+      while (sb && !glay_box_node(sb)) {
+        sb = glay_box_parent(sb);
+      }
+      r = contents_line_style(c, q, style_node(parent), sb ? glay_box_pseudo(sb) : GLAY_PSEUDO_NONE, up, &made, error);
     }
     if (r != GLAY_OK) {
       gmark_css_computed_free(made);
@@ -5226,7 +5397,7 @@ static GLAY_Result build(GLAY_Context * c, GLAY_Error * error) {
   }
   /* Once every text is known: the inline boxes whose edges layout-inline would lose. */
   for (const GLAY_Box * b = root_box; b; b = next_in(b, icb)) {
-    if (c->cq && !glay_box_anonymous(b) && glay_box_pseudo(b) == GLAY_PSEUDO_NONE && glay_box_style(b)) {
+    if (c->cq && !glay_box_anonymous(b) && cq_box(b) && glay_box_style(b)) {
       GMARK_CSS_Container_Info info;
       if (gmark_css_container_info((const GMARK_CSS_Computed_Style *)glay_box_style(b), &info) == GMARK_CSS_OK &&
           (info.types & (GMARK_CSS_CONTAINER_TYPE_SIZE | GMARK_CSS_CONTAINER_TYPE_INLINE_SIZE | GMARK_CSS_CONTAINER_TYPE_SCROLL_STATE))) {
@@ -5414,7 +5585,9 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
     }
   }
   /* Its ::marker, ::before and ::after, found again: a pseudo-element box that is there, or would be now, rebuilds,
-     because the style change that reached the element may be one of theirs. */
+     because the style change that reached the element may be one of theirs. A details' ::details-content and default
+     summary are among those there (styled from it and its `open` attribute); a slot that makes no box shows its
+     contents open or closed alike (`content-visibility` does not apply to `display: contents` or `none`). */
   {
     const GLAY_Box * first = glay_box_first_child(box);
     bool had = false;
@@ -5682,27 +5855,31 @@ static GLAY_Result cq_compare(GLAY_Context * c, const GLAY_LayoutResult * res, c
     const CQEntry * a = i < c->cq_now.n ? &c->cq_now.e[i] : NULL;
     const CQEntry * b = j < c->cq_next.n ? &c->cq_next.e[j] : NULL;
     GLAY_Node node;
+    GMARK_CSS_Container_Pseudo pseudo;
     uint32_t kinds;
-    if (a && b && a->node == b->node) {
+    int order = a && b ? cq_key(a->node, a->pseudo, b->node, b->pseudo) : a ? -1 : 1;
+    if (order == 0) {
       node = a->node;
+      pseudo = a->pseudo;
       kinds = cq_changed(a, b);
       i++;
       j++;
     }
-    else if (a && (!b || (uintptr_t)a->node < (uintptr_t)b->node)) {
+    else if (order < 0) {
       node = a->node;
+      pseudo = a->pseudo;
       kinds = cq_changed(a, NULL);
       i++;
     }
     else {
       node = b->node;
+      pseudo = b->pseudo;
       kinds = cq_changed(NULL, b);
       j++;
     }
     if (kinds && !*again) {
       CQAny any = {false};
-      if ((r = c->tree->container_reads(c->tree->user, node, GMARK_CSS_CONTAINER_NO_PSEUDO, kinds, cq_any_reader, &any, error)) !=
-          GLAY_OK) {
+      if ((r = c->tree->container_reads(c->tree->user, node, pseudo, kinds, cq_any_reader, &any, error)) != GLAY_OK) {
         return r;
       }
       *again = any.any;
@@ -5727,10 +5904,10 @@ typedef struct CQRefusals {
 } CQRefusals;
 
 /* One refusal found once the layout ended: the strict form fails on the first; the reporting form reports each. */
-static bool cq_refuse(CQRefusals * q, GLAY_Node node, const char * feature, const char * step) {
+static bool cq_refuse(CQRefusals * q, GLAY_Node node, GLAY_Pseudo pseudo, const char * feature, const char * step) {
   GLAY_Refusal rf;
   rf.node = node;
-  rf.pseudo = GLAY_PSEUDO_NONE;
+  rf.pseudo = pseudo;
   rf.feature = feature;
   rf.step = step;
   if (!q->any) {
@@ -5760,7 +5937,7 @@ static bool cq_refuse_read(void * user, const GLAY_ContainerRead * read) {
   for (unsigned bit = 1; bit != 0 && bit <= want; bit <<= 1) {
     if (want & bit) {
       const char * feature = glay_font_metric_feature(bit);
-      if (!cq_refuse(q, read->element, feature ? feature : "a font-relative unit without the font's metric", "-")) {
+      if (!cq_refuse(q, read->element, GLAY_PSEUDO_NONE, feature ? feature : "a font-relative unit without the font's metric", "-")) {
         return false;
       }
     }
@@ -5779,8 +5956,9 @@ static GLAY_Result cq_refusals(GLAY_Context * c, bool cycle, GLAY_Error * error)
   q.error = error;
   for (size_t i = 0; i < c->cq_now.n; i++) {
     const CQEntry * e = &c->cq_now.e[i];
-    if (cycle && cq_changed(e, cq_find(&c->cq_prev, e->node)) &&
-        !cq_refuse(&q, e->node, "a scroll-state query whose answer changes the scroll state it reads (a layout cycle)", "-")) {
+    if (cycle && cq_changed(e, cq_find(&c->cq_prev, e->node, e->pseudo)) &&
+        !cq_refuse(&q, e->node, e->pseudo == GMARK_CSS_CONTAINER_DETAILS_CONTENT ? GLAY_PSEUDO_DETAILS_CONTENT : GLAY_PSEUDO_NONE,
+            "a scroll-state query whose answer changes the scroll state it reads (a layout cycle)", "-")) {
       break;
     }
   }

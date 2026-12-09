@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>details-closed</title>
+<meta name="spec" content="html rendering 15.5.4; css-contain-2 4">
+<meta name="assert" content="A closed details shows its summary and a ::details-content box whose content-visibility: hidden skips its contents: the slot is sized as if empty, with its own margins, padding and borders, and the contents generate no boxes (nothing inside is measured: CSSOM View lays skipped contents out for its own answers).">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+summary { list-style: none; }
+#d1, #d2 { width: 200px; } #s1 { height: 10px; } #d2::details-content { padding: 3px 5px; border: 2px solid; margin: 4px 0; } .k { height: 30px; }
+</style>
+<details id=d1><summary id=s1></summary><div class=k></div></details><div id=z1 style="height:2px"></div><details id=d2><summary id=s2>S</summary><div class=k></div></details><div id=z2 style="height:2px"></div>

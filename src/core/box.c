@@ -143,7 +143,7 @@ GLAY_Result glay_box_tree_append(GLAY_BoxTree * tree, GLAY_Box * parent, const G
     fail(error, GLAY_ERR_INVALID, "A box needs the mode that lays it out", "mode");
     return GLAY_ERR_INVALID;
   }
-  if ((int)init->pseudo < (int)GLAY_PSEUDO_NONE || (int)init->pseudo > (int)GLAY_PSEUDO_AFTER_MARKER) {
+  if ((int)init->pseudo < (int)GLAY_PSEUDO_NONE || (int)init->pseudo > (int)GLAY_PSEUDO_DEFAULT_SUMMARY_MARKER) {
     fail(error, GLAY_ERR_INVALID, "A box's pseudo-element kind is outside the enumeration", "pseudo");
     return GLAY_ERR_INVALID;
   }

@@ -295,12 +295,63 @@ TEST(MarkupTree, AStyleIsAskedOfARenderedElement) {
   EXPECT_EQ(t->style(t->user, text, GLAY_PSEUDO_NONE, &s, &v, &e), GLAY_ERR_INVALID);
   EXPECT_STREQ(e.field, "node");
   e = GLAY_Error{};
-  EXPECT_EQ(t->style(t->user, p.el("#a"), static_cast<GLAY_Pseudo>(GLAY_PSEUDO_AFTER_MARKER + 1), &s, &v, &e), GLAY_ERR_INVALID);
+  EXPECT_EQ(t->style(t->user, p.el("#a"), static_cast<GLAY_Pseudo>(GLAY_PSEUDO_DEFAULT_SUMMARY_MARKER + 1), &s, &v, &e), GLAY_ERR_INVALID);
   EXPECT_STREQ(e.field, "pseudo");
   EXPECT_EQ(t->style(t->user, p.el("#a"), static_cast<GLAY_Pseudo>(-1), &s, &v, &e), GLAY_ERR_INVALID);
   EXPECT_EQ(t->style(t->user, p.el("#a"), GLAY_PSEUDO_NONE, nullptr, &v, nullptr), GLAY_ERR_INVALID);
   EXPECT_EQ(t->style(t->user, p.el("#a"), GLAY_PSEUDO_NONE, &s, nullptr, nullptr), GLAY_ERR_INVALID);
   EXPECT_EQ(glay_markup_tree_last_status(p.adapter), GMARK_CSS_OK) << "none of these reached markup";
+}
+
+// A details' shadow boxes: its ::details-content as the selector styles it, its default summary and that summary's
+// marker as markup styles them apart from any selector, each with a version that moves with `open`; none of them on an
+// element that is no details, and no default summary made from parents.
+TEST(MarkupTree, ADetailsHasItsShadowBoxes) {
+  Page p("<!doctype html><details id=d><div id=k></div></details><div id=x></div>");
+  // The HTML Standard's sheet, whose rules for the shadow tree hide a closed details' contents.
+  ASSERT_EQ(gmark_cssom_document_register_html_ua_sheet(p.doc, GMARK_CSS_HTML_UA_STANDARD, nullptr, nullptr), GMARK_CSS_OK);
+  p.sync();
+  const GLAY_StyledTree * t = p.t();
+  GLAY_Node d = p.el("#d"), x = p.el("#x");
+  uint64_t closed[3] = {0, 0, 0};
+  const GLAY_Pseudo kinds[3] = {GLAY_PSEUDO_DETAILS_CONTENT, GLAY_PSEUDO_DEFAULT_SUMMARY, GLAY_PSEUDO_DEFAULT_SUMMARY_MARKER};
+  for (int i = 0; i < 3; i++) {
+    GMARK_CSS_Computed_Style * s = nullptr;
+    GLAY_Error e{};
+    ASSERT_EQ(t->style(t->user, d, kinds[i], &s, &closed[i], &e), GLAY_OK) << (e.message ? e.message : "");
+    EXPECT_NE(s, nullptr) << i;
+    EXPECT_NE(closed[i], 0u) << i;
+    gmark_css_computed_free(s);
+    s = nullptr;
+    uint64_t v = 7;
+    ASSERT_EQ(t->style(t->user, x, kinds[i], &s, &v, &e), GLAY_OK);
+    EXPECT_EQ(s, nullptr) << i;
+    EXPECT_EQ(v, 0u) << i;
+  }
+  EXPECT_NE(closed[1], closed[2]) << "the marker's version is its own";
+  ASSERT_EQ(gmark_tree_element_set_attribute(p.el("#d"), nullptr, nullptr, "open", "", 0), GMARK_TREE_OK);
+  p.sync();
+  for (int i = 0; i < 3; i++) {
+    GMARK_CSS_Computed_Style * s = nullptr;
+    uint64_t v = 0;
+    ASSERT_EQ(t->style(t->user, d, kinds[i], &s, &v, nullptr), GLAY_OK);
+    EXPECT_NE(v, closed[i]) << i << ": opening it is a change of the box's style";
+    gmark_css_computed_free(s);
+  }
+  // Made from parents: a ::details-content is; a default summary is not, and its style is not asked that way.
+  GMARK_CSS_Computed_Style * parent = nullptr, * s = nullptr;
+  uint64_t v = 0;
+  GLAY_Error e{};
+  ASSERT_EQ(t->style(t->user, d, GLAY_PSEUDO_NONE, &parent, &v, nullptr), GLAY_OK);
+  EXPECT_EQ(t->style_with_parents(t->user, d, GLAY_PSEUDO_DETAILS_CONTENT, nullptr, parent, &s, &v, nullptr), GLAY_OK);
+  EXPECT_NE(s, nullptr);
+  gmark_css_computed_free(s);
+  s = nullptr;
+  EXPECT_EQ(t->style_with_parents(t->user, x, GLAY_PSEUDO_DETAILS_CONTENT, nullptr, parent, &s, &v, nullptr), GLAY_OK);
+  EXPECT_EQ(s, nullptr);
+  EXPECT_EQ(t->style_with_parents(t->user, d, GLAY_PSEUDO_DEFAULT_SUMMARY, nullptr, parent, &s, &v, &e), GLAY_ERR_UNSUPPORTED);
+  EXPECT_STREQ(e.field, "pseudo");
+  gmark_css_computed_free(parent);
 }
 
 TEST(MarkupTree, MarkupsFailureKeepsItsStatus) {

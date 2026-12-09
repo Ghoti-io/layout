@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>details-default-summary</title>
+<meta name="spec" content="html rendering 15.5.4">
+<meta name="assert" content="A details with no summary child shows its default summary, a list item with the disclosure marker inside and the user agent's text, before its ::details-content, which holds every child, text included. Its text is in one face, which has the marker's triangle, so no line mixes faces.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: CSSFWOrientationTest; src: url(/fonts/CSSFWOrientationTest.otf); }
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+summary { list-style: none; }
+#d, #e { font-family: CSSFWOrientationTest; } #d { width: 400px; } #k { height: 10px; }
+</style>
+<details open id=d><div id=k></div><span>X</span></details><div id=z style="height:2px"></div><details id=e><div class=k></div></details><div id=z2 style="height:2px"></div>

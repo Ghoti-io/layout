@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>details-slot-display</title>
+<meta name="spec" content="html rendering 15.5.4; css-display-3 2">
+<meta name="assert" content="The ::details-content's display is its own: flow-root makes it an independent formatting context that holds a float's margin in; inline puts the details' other children in the details' inline content beside an inline summary; contents makes no box; none hides them.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+summary { list-style: none; }
+#a, #b, #c, #e { width: 300px; } #a::details-content { display: flow-root; } #ka { margin-top: 10px; height: 10px; } #b summary { display: inline; } #b::details-content { display: inline; } #c::details-content { display: contents; } #kc { height: 7px; } #e::details-content { display: none; } #ke { height: 9px; }
+</style>
+<details open id=a><summary id=sa></summary><div id=ka></div></details><details open id=b><summary id=sb>S</summary><span id=tb>TT</span></details><details open id=c><summary id=sc></summary><div id=kc></div></details><details open id=e><summary id=se></summary><div id=ke></div></details><div id=z style="height:2px"></div>

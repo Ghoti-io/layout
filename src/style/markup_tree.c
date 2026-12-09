@@ -33,6 +33,7 @@
 #include <ghoti.io/markup/css/css_cssom_computed.h>
 #include <ghoti.io/markup/css/css_cssom_document.h>
 #include <ghoti.io/markup/css/css_html_hints.h>
+#include <ghoti.io/markup/css/css_html_ua.h>
 #include <ghoti.io/markup/css/css_markup.h>
 
 #include <stddef.h>
@@ -227,9 +228,56 @@ static const char * pseudo_selector(GLAY_Pseudo pseudo, size_t * length) {
   case GLAY_PSEUDO_FIRST_LINE: s = "::first-line"; break;
   case GLAY_PSEUDO_BEFORE_MARKER: s = "::before::marker"; break;
   case GLAY_PSEUDO_AFTER_MARKER: s = "::after::marker"; break;
+  case GLAY_PSEUDO_DETAILS_CONTENT: s = "::details-content"; break;
+  case GLAY_PSEUDO_DEFAULT_SUMMARY:
+  case GLAY_PSEUDO_DEFAULT_SUMMARY_MARKER: s = NULL; break; // not a selector: default_summary()
   }
   *length = s ? strlen(s) : 0;
   return s;
+}
+
+static const char * html_local(const GMARK_Tree_Node * n);
+
+// Whether `n` is an HTML details, the one element with a ::details-content and a default summary (the HTML Standard's
+// rendering, "The details and summary elements").
+static bool html_details(const GMARK_Tree_Node * n) {
+  const char * name = html_local(n);
+  return name && strcmp(name, "details") == 0;
+}
+
+// The default summary of a details, or its ::marker: markup styles it apart from any selector
+// (gmark_cssom_document_html_default_summary_style()), from the details and its `open` attribute. Its version is made
+// from the details' style's and its ::details-content's, which together move whenever either of those does: the
+// ::details-content's moves with the `open` attribute (its `content-visibility`), the details' with what it inherits.
+static GLAY_Result default_summary(GLAY_MarkupTree * a, const GMARK_Tree_Node * n, GLAY_Pseudo pseudo, GMARK_CSS_Computed_Style ** out,
+    uint64_t * version, GLAY_Error * error) {
+  const void * handle = gmark_css_markup_handle(n);
+  uint64_t vd = 0, vs = 0;
+  *out = NULL;
+  *version = 0;
+  if (!html_details(n)) {
+    return GLAY_OK;
+  }
+  GMARK_CSS_Status st = gmark_cssom_document_computed_style_version(a->document, handle, NULL, 0, &vd);
+  if (st == GMARK_CSS_OK) {
+    st = gmark_cssom_document_computed_style_version(a->document, handle, "::details-content", 17, &vs);
+  }
+  if (st != GMARK_CSS_OK) {
+    return markup_failed(a, st, error);
+  }
+  const char * marker = pseudo == GLAY_PSEUDO_DEFAULT_SUMMARY_MARKER ? "::marker" : NULL;
+  GMARK_CSS_Computed_Style * s = NULL;
+  st = gmark_cssom_document_html_default_summary_style(a->document, handle, marker, marker ? 8 : 0, &s);
+  if (st != GMARK_CSS_OK) {
+    return markup_failed(a, st, error);
+  }
+  if (s) {
+    // A mix of the two that is never 0 (0 is "no style"); the marker's differs from the summary's.
+    uint64_t v = (vd * UINT64_C(0x9E3779B97F4A7C15)) ^ (vs + UINT64_C(0x632BE59BD9B4E019)) ^ (marker ? UINT64_C(0x5851F42D4C957F2D) : 0);
+    *version = v ? v : 1;
+  }
+  *out = s;
+  return GLAY_OK;
 }
 
 static GLAY_Result cb_style(void * user, GLAY_Node element, GLAY_Pseudo pseudo, GMARK_CSS_Computed_Style ** out,
@@ -238,7 +286,7 @@ static GLAY_Result cb_style(void * user, GLAY_Node element, GLAY_Pseudo pseudo, 
   if (!out || !version) {
     return fail(error, GLAY_ERR_INVALID, "A style read needs an output and a version", NULL);
   }
-  if ((int)pseudo < (int)GLAY_PSEUDO_NONE || (int)pseudo > (int)GLAY_PSEUDO_AFTER_MARKER) {
+  if ((int)pseudo < (int)GLAY_PSEUDO_NONE || (int)pseudo > (int)GLAY_PSEUDO_DEFAULT_SUMMARY_MARKER) {
     return fail(error, GLAY_ERR_INVALID, "A pseudo-element kind is outside the enumeration", "pseudo");
   }
   const GMARK_Tree_Node * n = (const GMARK_Tree_Node *)element;
@@ -250,6 +298,14 @@ static GLAY_Result cb_style(void * user, GLAY_Node element, GLAY_Pseudo pseudo, 
     // and comes with positioning; markup has no top layer and styles a ::backdrop of any element. No element here is
     // in the top layer, so none originates one.
     *out = NULL;
+    *version = 0;
+    return GLAY_OK;
+  }
+  if (pseudo == GLAY_PSEUDO_DEFAULT_SUMMARY || pseudo == GLAY_PSEUDO_DEFAULT_SUMMARY_MARKER) {
+    return default_summary(a, n, pseudo, out, version, error);
+  }
+  if (pseudo == GLAY_PSEUDO_DETAILS_CONTENT && !html_details(n)) {
+    *out = NULL; // only an HTML details has one
     *version = 0;
     return GLAY_OK;
   }
@@ -287,7 +343,7 @@ static GLAY_Result cb_style_with_parents(void * user, GLAY_Node element, GLAY_Ps
   if (!out || !version) {
     return fail(error, GLAY_ERR_INVALID, "A style read needs an output and a version", NULL);
   }
-  if ((int)pseudo < (int)GLAY_PSEUDO_NONE || (int)pseudo > (int)GLAY_PSEUDO_AFTER_MARKER) {
+  if ((int)pseudo < (int)GLAY_PSEUDO_NONE || (int)pseudo > (int)GLAY_PSEUDO_DEFAULT_SUMMARY_MARKER) {
     return fail(error, GLAY_ERR_INVALID, "A pseudo-element kind is outside the enumeration", "pseudo");
   }
   const GMARK_Tree_Node * n = (const GMARK_Tree_Node *)element;
@@ -297,10 +353,14 @@ static GLAY_Result cb_style_with_parents(void * user, GLAY_Node element, GLAY_Ps
   if (!parent && !first_line_parent) {
     return cb_style(user, element, pseudo, out, version, error);
   }
-  if (pseudo == GLAY_PSEUDO_BACKDROP) {
-    *out = NULL; // as cb_style: no element here is in the top layer
+  if (pseudo == GLAY_PSEUDO_BACKDROP || (pseudo == GLAY_PSEUDO_DETAILS_CONTENT && !html_details(n))) {
+    *out = NULL; // as cb_style: no element here is in the top layer, and only an HTML details has a ::details-content
     *version = 0;
     return GLAY_OK;
+  }
+  if (pseudo == GLAY_PSEUDO_DEFAULT_SUMMARY || pseudo == GLAY_PSEUDO_DEFAULT_SUMMARY_MARKER) {
+    // markup makes the default summary's style from its details alone: it takes no parents.
+    return fail(error, GLAY_ERR_UNSUPPORTED, "markup makes no style of a default summary from parents layout gives", "pseudo");
   }
   size_t length = 0;
   const char * selector = pseudo_selector(pseudo, &length);
@@ -719,7 +779,7 @@ static GLAY_Result cb_container_style(void * user, GLAY_Node element, GMARK_CSS_
   case GMARK_CSS_CONTAINER_NO_PSEUDO: break;
   case GMARK_CSS_CONTAINER_DETAILS_CONTENT:
     // Only an HTML details has one (the HTML Standard's rendering, "The details and summary elements").
-    if (!html_local(n) || strcmp(html_local(n), "details") != 0) {
+    if (!html_details(n)) {
       return GLAY_OK;
     }
     selector = "::details-content";

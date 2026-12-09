@@ -215,6 +215,13 @@ typedef struct GLAY_ContextOptions {
    */
   const struct GLAY_HyphenationPatterns * hyphenation;
   size_t hyphenation_count; ///< The entries of `hyphenation`. Read only when `size` reaches it.
+  /**
+   * The text of the default summary of an HTML `details` that has no `summary` child (::GLAY_PSEUDO_DEFAULT_SUMMARY),
+   * UTF-8 and NUL-terminated: the HTML Standard leaves it "implementation-defined (and probably locale-specific)", so it
+   * is the caller's. NULL (the default): `Details`, what both pinned browsers show. Copied when the context is made.
+   * Read only when `size` reaches it.
+   */
+  const char * details_summary;
 } GLAY_ContextOptions;
 
 /**

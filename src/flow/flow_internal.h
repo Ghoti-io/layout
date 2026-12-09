@@ -346,7 +346,8 @@ typedef struct GLAY_BlockModeData {
 
 /** Whether a pseudo-element is a ::marker: a list item's, or a list item ::before's or ::after's. */
 static inline bool glay__pseudo_marker(GLAY_Pseudo pseudo) {
-  return pseudo == GLAY_PSEUDO_MARKER || pseudo == GLAY_PSEUDO_BEFORE_MARKER || pseudo == GLAY_PSEUDO_AFTER_MARKER;
+  return pseudo == GLAY_PSEUDO_MARKER || pseudo == GLAY_PSEUDO_BEFORE_MARKER || pseudo == GLAY_PSEUDO_AFTER_MARKER ||
+         pseudo == GLAY_PSEUDO_DEFAULT_SUMMARY_MARKER;
 }
 
 /* ---- overflow (overflow.c; CSS Overflow 3 and 4, CSS Scrollbars 1) ---- */

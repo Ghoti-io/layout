@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>details-summary-later</title>
+<meta name="spec" content="html rendering 15.5.4">
+<meta name="assert" content="The details' first summary child is slotted first, whatever comes before it; text and elements before it, and a second summary, are in the ::details-content after it, in tree order.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+summary { list-style: none; }
+#d { width: 300px; } #k1 { height: 10px; } #s1 { height: 12px; } #s2 { display: block; height: 5px; }
+</style>
+<details open id=d><span id=t1>ab</span><div id=k1></div><summary id=s1></summary><summary id=s2></summary></details><div id=z style="height:2px"></div>

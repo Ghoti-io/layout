@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>details-slot-container</title>
+<meta name="spec" content="css-conditional-5 5.1; html rendering 15.5.4; css-contain-2 3">
+<meta name="assert" content="A ::details-content that is a size query container answers its contents' queries from its own content box, which its inline-size containment sizes from the details; the summary still queries the details.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+summary { list-style: none; }
+#d { container-type: inline-size; width: 300px; } #d::details-content { container-type: inline-size; padding: 0 50px; } #k { height: 10px; } #s1 { display: block; height: 5px; } @container (width > 250px) { #k { width: 120px; } #s1 { width: 30px; } } @container (width <= 250px) { #k { width: 60px; } }
+</style>
+<details open id=d><summary id=s><span id=s1></span></summary><div id=k></div></details><div id=z style="height:2px"></div>

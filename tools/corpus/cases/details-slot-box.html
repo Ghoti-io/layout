@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>details-slot-box</title>
+<meta name="spec" content="html rendering 15.5.4; css-pseudo-4 9.4">
+<meta name="assert" content="The ::details-content is a block box of its own between the summary and the details' other children: its margins, padding, borders, width and height place and size them, and its margins collapse with the details' and the contents'.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+summary { list-style: none; }
+#d { width: 300px; padding: 1px; } #d::details-content { margin: 6px 0 8px 10px; padding: 4px 7px; border-left: 3px solid; width: 150px; height: 70px; } #k { height: 20px; margin-top: 5px; } #s { height: 12px; }
+</style>
+<details open id=d><summary id=s></summary><div id=k></div><span id=t>ab</span></details><div id=z style="height:2px"></div>

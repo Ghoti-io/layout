@@ -67,7 +67,15 @@ typedef enum GLAY_Pseudo {
   GLAY_PSEUDO_FIRST_LETTER, ///< Its box is an inline box, or a float, or an initial letter (CSS Inline 3).
   GLAY_PSEUDO_FIRST_LINE,   ///< Its box is the fictional inline box around the first formatted line's content (CSS Pseudo 4, §2.1).
   GLAY_PSEUDO_BEFORE_MARKER, ///< The ::marker of a ::before that is a list item (`::before::marker`, CSS Lists 3, 3.1).
-  GLAY_PSEUDO_AFTER_MARKER   ///< The ::marker of an ::after that is a list item (`::after::marker`).
+  GLAY_PSEUDO_AFTER_MARKER,  ///< The ::marker of an ::after that is a list item (`::after::marker`).
+  /** The `::details-content` of an HTML `details` (CSS Pseudo 4, 9.4; the HTML Standard's rendering, "The details and
+      summary elements"): the slot that holds every child of the `details` but its first `summary`, a box of the
+      `details` generated after that summary as an element's would be, whose children are those children. */
+  GLAY_PSEUDO_DETAILS_CONTENT,
+  /** The default summary of an HTML `details` that has no `summary` child: the `summary` of its shadow tree, a box of
+      the `details` before its `::details-content`, whose text is the layout context's (GLAY_ContextOptions::details_summary). */
+  GLAY_PSEUDO_DEFAULT_SUMMARY,
+  GLAY_PSEUDO_DEFAULT_SUMMARY_MARKER ///< The ::marker of the default summary, which is a list item.
 } GLAY_Pseudo;
 
 /** @brief What a new box is made from. Zeroed fields are none. */

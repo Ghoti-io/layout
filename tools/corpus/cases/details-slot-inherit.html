@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>details-slot-inherit</title>
+<meta name="spec" content="html rendering 15.5.4; css-pseudo-4 9.4; css-cascade-5 7">
+<meta name="assert" content="The details' children but its summary inherit from its ::details-content: a font-size and line-height set on the slot size their text, while the summary keeps the details'.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+summary { list-style: none; }
+#d { width: 400px; } #d::details-content { font-size: 10px; line-height: 16px; } #e { width: 400px; font-size: 30px; }
+</style>
+<details open id=d><summary id=s><span id=s1>AB</span></summary><span id=t>ABC</span><div id=k><span id=t2>X</span></div></details><details open id=e><summary id=es>S</summary><span id=et>Q</span></details>

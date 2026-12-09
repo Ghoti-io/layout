@@ -389,7 +389,7 @@ by hand, in the same way.
 | Replaced content: natural sizes, `aspect-ratio`, `object-fit`, `object-position` | 3 | the caller measures replaced content, form controls included, through an interface that comes with step 3 |
 | `calc()` with a percentage or a layout-time size | 3 | resolved at use from markup's unresolved expression |
 | Line clamping and `text-overflow` | 3 | built (3.7): the clamp point, the suppressed content, the automatic clamp point and the block overflow ellipsis (§12, "Line clamping"); `continue: discard` waits on fragmentation (7); a `text-overflow` mark, and an ellipsis layout-inline does not lay out, are refused for it (1b) |
-| Container queries | 3 | built (3.8): size, scroll-state and style queries and `cq*` units answered from the boxes, laid out again until the answers settle, with markup's report of which styles read a container (§12, "Container queries"); a `::details-content`, replaced or generated query container, a scroll-state container on the root, and a `details` whose slot box would change its contents' layout wait (3.9) |
+| Container queries | 3 | built (3.8): size, scroll-state and style queries and `cq*` units answered from the boxes, laid out again until the answers settle, with markup's report of which styles read a container (§12, "Container queries"); a replaced or generated query container and a scroll-state container on the root wait (3.9) |
 | Positioned layout, anchor positioning, sticky geometry, the top layer, stacking contexts | 4 | |
 | Flex, grid and subgrid | 6 | |
 | Floats, clearance, exclusions, `shape-outside` | 7 | with layout-inline's exclusions in vertical writing modes and with text on both sides |
@@ -1016,7 +1016,7 @@ it lands. A refusal names the step that builds it:
 | 3.5 | intrinsic sizing: the measure operation and the intrinsic size keywords (built, below) |
 | 3.6 | overflow and containment: scrollable overflow, scroll containers and scrollports, `overflow-clip-margin`, `scrollbar-gutter` and `scrollbar-width` with the thickness from the caller's environment; `contain`, `content-visibility: hidden` and `contain-intrinsic-*`; the transforms' and motion's share of scrollable overflow (built, below); `content-visibility: auto`, a last remembered size, and what style containment does to `counter()` and quotation marks built in 3.9; an `offset-path`, `transform-style: preserve-3d`, and a perspective over a line's atomic inlines wait (3.9) |
 | 3.7 | line clamping: `line-clamp`, `max-lines`, `continue: collapse` and `-webkit-legacy`, `block-ellipsis`, `-webkit-line-clamp`, and `text-overflow`'s share of layout (built, below); `continue: discard` makes a fragmentation container (7), and what layout-inline does not give is refused for it (1b) |
-| 3.8 | container queries: `container-type` and `container-name`, size, scroll-state and style queries and `cq*` units answered from the boxes, the layout done again until the answers settle, `details` and its `::details-content` (built, below); a query container layout keeps no content box for, a scroll-state container on the root, and a `::details-content` that would change its contents' layout wait (3.9) |
+| 3.8 | container queries: `container-type` and `container-name`, size, scroll-state and style queries and `cq*` units answered from the boxes, the layout done again until the answers settle, `details` and its `::details-content` (built, below; its slot box, 3.9d4); a query container layout keeps no content box for and a scroll-state container on the root wait (3.9) |
 | 3.9 | the rest of step 3 |
 
 **Box generation.** An element makes a block box when its `display` is
@@ -2504,6 +2504,29 @@ automatic height is. An `img` the caller says represents text (its `alt`, with
 no image to show) is laid out as that text in an inline box, as the rendering
 section's "Images" has it.
 
+A `details` (step 3.9d4; the rendering section's "The details and summary
+elements", CSS Pseudo 4 §9.4) is laid out as its shadow tree has it: first its
+first `summary` child, wherever that is among its children, then its
+`::details-content`, a box of the `details` (`GLAY_PSEUDO_DETAILS_CONTENT`)
+generated as an element's would be from the style markup gives it, whose
+children are every other child of the `details`, text included, in tree order.
+They inherit from the slot, on a `::first-line` too (the slot is made there
+with the line's style as its first-line parent, whether it is a box or
+`display: contents`). The user agent sheet gives the slot `display: block`, and
+`content-visibility: hidden` when the `details` is closed, so a closed
+`details` skips its contents (3.6's containment) and its slot keeps only its
+own margins, borders and padding. Its display, edges, sizes and the rest are
+its own, so a slot can be a flow root, an inline box beside an inline summary,
+`display: contents` (no box), `none`, or a query container. A `details` with no
+`summary` child has its default summary (`GLAY_PSEUDO_DEFAULT_SUMMARY`), a list
+item whose `::marker` (`GLAY_PSEUDO_DEFAULT_SUMMARY_MARKER`) is the disclosure
+triangle markup's style gives it, and whose text is the context's
+(`GLAY_ContextOptions.details_summary`, `Details` by default: the Standard
+leaves it "implementation-defined (and probably locale-specific)"). A change of
+`open` is a change of the `details`' style. Refused: a slot that is a list item
+(markup styles no `::details-content::marker`), laid out without its marker
+(`markup (ee)`).
+
 **What is refused**, by name, the box's or the text's element named:
 
 - An image in generated content or a marker image when the styled tree has no
@@ -3020,17 +3043,10 @@ style).
 element's own axes (CSS Conditional 5, 7, evaluates the units "using the same
 rules as container size queries on the relevant axis"): markup turns `cqi` and
 `cqb` into a physical axis by the element's writing mode and asks the nearest
-container that answers that axis. A `details` is laid
-out as its summary followed by its contents, which is what its
-`::details-content`, a `display: block` slot box with nothing of its own, gives
-in the user agent sheet. A `::details-content` that would change that is
-refused (3.9d2): one that is a query container, one that skips its contents (a
-closed `details`), one whose display is not `block`, one styled as a box of its
-own (margins, padding, borders, sizes, overflow, containment, transforms and
-the rest), one that sets what its contents inherit, and a `details` whose
-first child is not its summary or that has none (its default summary). A tree
-without the container callbacks refuses any query container and any `details`
-(step `-`).
+container that answers that axis. A `::details-content` is a query container
+as an element's box is: its content box answers its contents' queries, and the
+view source is asked its scroll state with its pseudo-element. A tree without
+the container callbacks refuses any query container (step `-`).
 
 **Block alignment** (step 3.9b; CSS Box Alignment 3). `align-content` on a
 block container aligns its content, "the entire contents of the block, as a

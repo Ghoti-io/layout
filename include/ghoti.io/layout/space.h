@@ -197,17 +197,19 @@ typedef struct GLAY_ScrollState {
 typedef struct GLAY_ViewSource {
   size_t size; ///< `sizeof` this struct as the caller's header has it.
   void * user; ///< Passed to the callbacks.
-  /** Where `scroll_container` (a ::GLAY_Node, an element whose box is a scroll container) is, which scroll-state
-      container queries read (CSS Conditional 5, 6.3): false for its initial scroll position and no scroll made, which
-      `out` is set to before the call. A box is placed the same at any offset (scrolling moves the painted content,
-      AL-15). NULL: false for every one. */
-  bool (*state)(void * user, const void * scroll_container, GLAY_ScrollState * out);
-  /** The axes in which `element` (a ::GLAY_Node) is the snap target the caller has snapped its snap container to (CSS
-      Scroll Snap 2: "an element ... which the user-agent has chosen to snap a given snap container to"): GMARK_CSS_SNAP_AXIS_*
-      bits of css_container.h, physical; 0 when it is no snap target. NULL: 0 for every one. */
-  uint32_t (*snapped)(void * user, const void * element);
+  /** Where `scroll_container` (a ::GLAY_Node, an element whose box is a scroll container; `pseudo` the ::GLAY_Pseudo of
+      the box, ::GLAY_PSEUDO_NONE for the element's own or ::GLAY_PSEUDO_DETAILS_CONTENT for a details' slot) is, which
+      scroll-state container queries read (CSS Conditional 5, 6.3): false for its initial scroll position and no scroll
+      made, which `out` is set to before the call. A box is placed the same at any offset (scrolling moves the painted
+      content, AL-15). NULL: false for every one. */
+  bool (*state)(void * user, const void * scroll_container, int pseudo, GLAY_ScrollState * out);
+  /** The axes in which `element` (a ::GLAY_Node, with `pseudo` as for `state`) is the snap target the caller has snapped
+      its snap container to (CSS Scroll Snap 2: "an element ... which the user-agent has chosen to snap a given snap
+      container to"): GMARK_CSS_SNAP_AXIS_* bits of css_container.h, physical; 0 when it is no snap target. NULL: 0 for
+      every one. */
+  uint32_t (*snapped)(void * user, const void * element, int pseudo);
   /** The "currently relevant to the user" flag (CSS Containment 2, 4.1) of `element` (a ::GLAY_Node; `pseudo` its
-      ::GLAY_Pseudo, a ::before or ::after, or ::GLAY_PSEUDO_NONE for the element), whose `content-visibility` is
+      ::GLAY_Pseudo, a ::before, an ::after or a details' ::details-content, or ::GLAY_PSEUDO_NONE for the element), whose `content-visibility` is
       `auto`: when false it skips its contents. The caller keeps the flag and updates it as the draft's "update content
       relevancy for a document" says, from the geometry of a layout (its first determination for an element taking
       effect at once: lay out again). Asked at each glay_context_layout(); an answer that changes regenerates the boxes.

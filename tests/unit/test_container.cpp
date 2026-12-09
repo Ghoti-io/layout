@@ -372,13 +372,14 @@ struct Scroller {
   uint32_t scrolled = 0;
   const void * target = nullptr;
   uint32_t axes = 0;
+  int pseudo = GLAY_PSEUDO_NONE; // the box of `container` and `target` answered for
   GLAY_ViewSource source() {
     GLAY_ViewSource s{};
     s.size = sizeof s;
     s.user = this;
-    s.state = [](void * user, const void * node, GLAY_ScrollState * out) {
+    s.state = [](void * user, const void * node, int pseudo, GLAY_ScrollState * out) {
       auto * me = static_cast<Scroller *>(user);
-      if (node != me->container) {
+      if (node != me->container || pseudo != me->pseudo) {
         return false;
       }
       out->inline_offset = me->inline_offset;
@@ -386,9 +387,9 @@ struct Scroller {
       out->scrolled = me->scrolled;
       return true;
     };
-    s.snapped = [](void * user, const void * node) {
+    s.snapped = [](void * user, const void * node, int pseudo) {
       auto * me = static_cast<Scroller *>(user);
-      return node == me->target ? me->axes : 0u;
+      return node == me->target && pseudo == me->pseudo ? me->axes : 0u;
     };
     return s;
   }
@@ -489,33 +490,6 @@ TEST(ContainerDetails, AnOpenDetailsWithItsSummaryFirstIsLaidOut) {
   EXPECT_EQ(boxes[p.el("#k")].y, px(10));
 }
 
-TEST(ContainerDetails, WhatTheSlotBoxWouldChangeIsRefused) {
-  struct Case {
-    const char * body;
-    const char * sheet;
-    const char * feature;
-  } cases[] = {
-      {"<details id=d><summary>S</summary><div>x</div></details>", "",
-          "a details element whose ::details-content skips its contents (a closed details) (3.9d2)"},
-      {"<details open id=d><summary>S</summary></details>", "#d::details-content{container-type:inline-size}",
-          "a ::details-content that is a query container (3.9d2)"},
-      {"<details open id=d><summary>S</summary></details>", "#d::details-content{padding:3px}",
-          "a ::details-content styled as a box of its own (3.9d2)"},
-      {"<details open id=d><summary>S</summary></details>", "#d::details-content{font-size:30px}",
-          "a ::details-content that sets what its contents inherit (3.9d2)"},
-      {"<details open id=d><summary>S</summary></details>", "#d::details-content{display:flow-root}",
-          "a ::details-content whose display is not block (3.9d2)"},
-      {"<details open id=d><div>x</div></details>", "", "a details element without a summary child (its default summary) (3.9d2)"},
-      {"<details open id=d>x<summary>S</summary></details>", "", "a details element with content before its summary (3.9d2)"},
-  };
-  for (const Case & k : cases) {
-    Page p(k.body, k.sheet);
-    Context cx(p, false);
-    layout(cx, viewport());
-    EXPECT_TRUE(has(cx.refused, k.feature)) << k.body << k.sheet << ": " << all(cx.refused);
-  }
-}
-
 // ---- a tree without the container callbacks, and the adapter's conditions ----
 
 TEST(ContainerTree, WithoutTheCallbacksAQueryContainerIsRefused) {
@@ -527,8 +501,8 @@ TEST(ContainerTree, WithoutTheCallbacksAQueryContainerIsRefused) {
   Context cx(p, false);
   layout(cx, viewport());
   EXPECT_TRUE(has(cx.refused, "container-type in a styled tree without the container callbacks (-)")) << all(cx.refused);
-  EXPECT_TRUE(has(cx.refused, "a details element in a styled tree without the container callbacks (its ::details-content) (-)"))
-      << all(cx.refused);
+  // A details is laid out all the same: its ::details-content's style is the tree's `style`, and it is no container.
+  EXPECT_EQ(cx.refused.features.size(), 1u) << all(cx.refused);
 }
 
 TEST(ContainerTree, TheAdapterKeepsTheDocumentsConditions) {
