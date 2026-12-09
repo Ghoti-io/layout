@@ -226,6 +226,25 @@ TEST(Overflow, TheScrollingAreaHoldsTheEndPadding) {
   EXPECT_EQ(scroll_of(l.find(p.el("#f"))).sh, 500);
 }
 
+// A trimmed margin is still in a scroll container's scrollable overflow, as specified (which margin areas are is the UA's,
+// CSS Overflow 3, 2.2; Chromium's choice): #o's last child ends at 60, its margin box at 90, and the two empty boxes
+// after it move to 60, their margins (the larger, 40px) with them, so the in-flow content ends at 100; #x's end padding
+// is added past its 90. #z's last child's margin box, ending at 120, is past the empty box's, moved to 70.
+TEST(Overflow, ATrimmedMarginIsInTheScrollableOverflowAsSpecified) {
+  Page p("<div id=o><div id=k></div><div id=e></div><div id=f></div></div><div id=x><div id=m></div></div>"
+         "<div id=z><div id=n></div><div id=g></div></div>",
+      kBase + "#o,#x{height:50px;overflow:hidden;margin-trim:block-end} #k{height:60px;margin-bottom:30px}"
+              " #e{margin:40px 0} #f{margin:10px 0} #x{padding-bottom:4px}"
+              " #z{height:50px;overflow:hidden;margin-trim:block-end} #n{height:60px;margin-bottom:60px} #g{margin:10px 0}"
+              " #m{height:60px;margin-bottom:30px}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  EXPECT_EQ(scroll_of(l.find(p.el("#o"))).sh, 100);
+  EXPECT_EQ(scroll_of(l.find(p.el("#x"))).sh, 94);
+  EXPECT_EQ(scroll_of(l.find(p.el("#z"))).sh, 120);
+}
+
 // A visible box's overflow is its border box and what its children add; `clip` cuts it at the overflow clip edge in the
 // axis it clips (CSS Overflow 4, overflow-clip-margin: here the padding box outset by 5px) and leaves the other.
 TEST(Overflow, ClipCutsOneAxis) {

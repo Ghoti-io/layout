@@ -11,7 +11,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 157 |
 | none | 153 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 188 |
+| implemented | 189 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 252 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -502,7 +502,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `margin-left` | css-box | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `margin-right` | css-box | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `margin-top` | css-box | layout | 3 | - | implemented (saturate, zero) | yes |  |
-| `margin-trim` | css-box | layout | 3,6 | - | refused |  | block containers (3), flex and grid (6) |
+| `margin-trim` | css-box | layout | 3,6 | - | implemented (not-a-length, not-a-length) |  | block containers (3), flex and grid (6) |
 | `marker` | SVG | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `marker-end` | SVG | none | - | - |  |  | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |
 | `marker-mid` | SVG | none | - | - |  |  | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |

@@ -1,0 +1,46 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>margin-trim-block</title>
+<meta name="spec" content="css-box-4 #margin-trim; css-box-4 #margin-trim-block">
+<meta name="assert" content="margin-trim on a block container discards the block-start margin of its first in-flow child and the block-end margin of its last, with every margin collapsed with them (the children's descendants' and empty boxes' beside them), but not its own margins, its other children's, or an inline-level box's.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.k { height: 20px; }
+#p { margin-top: 10px; margin-trim: block-start; }
+#p1 { margin: 25px 0 5px; }
+#p2 { margin-top: 15px; }
+#q { display: flow-root; padding-top: 3px; margin-trim: block-start; }
+#q1 { margin-top: 25px; }
+#r { padding-top: 1px; margin-trim: block-start; }
+#r1 { margin: 15px 0 35px; }
+#r2 { margin-top: 5px; }
+#s { padding-top: 1px; margin-trim: block; }
+#s1 { margin-top: 10px; }
+#s2 { margin-top: 30px; }
+#t { margin-bottom: 10px; margin-trim: block-end; }
+#t1 { height: 5px; margin-top: 7px; }
+#t2 { margin-bottom: 20px; }
+#t3 { margin-bottom: 25px; }
+#u { height: 5px; }
+#v { padding-bottom: 2px; margin-trim: block-end; }
+#v1 { margin-bottom: 10px; }
+#v2 { margin: 15px 0 35px; }
+#w { height: 50px; overflow: hidden; margin-trim: block-end; }
+#w1 { height: 60px; margin-bottom: 30px; }
+#y { height: 50px; overflow: hidden; margin-trim: block-end; }
+#y1 { height: 60px; margin-bottom: 30px; }
+#y2 { margin: 40px 0; }
+#x { padding: 1px 0; margin-trim: block; }
+#x1 { display: inline-block; margin: 10px 0; }
+</style>
+<div id=p><div id=p1 class=k></div><div id=p2 class=k></div></div>
+<div id=q><div id=q1 class=k></div></div>
+<div id=r><div id=r1></div><div id=r2 class=k></div></div>
+<div id=s><div id=s1><div id=s2 class=k></div></div></div>
+<div id=t><div id=t1></div><div id=t2><div id=t3 class=k></div></div></div><div id=u></div>
+<div id=v><div id=v1 class=k></div><div id=v2></div></div>
+<div id=w><div id=w1></div></div>
+<div id=y><div id=y1></div><div id=y2></div></div>
+<div id=x><span id=x1>X</span><div class=k></div></div>

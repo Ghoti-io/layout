@@ -644,6 +644,10 @@ void glay__fragment_builder_shift_children(GLAY_FragmentBuilder * builder, GLAY_
   }
 }
 
+void glay__fragment_builder_set_child_block_offset(GLAY_FragmentBuilder * builder, size_t index, GLAY_Unit block_offset) {
+  builder->children[index].offset.block_offset = block_offset;
+}
+
 void glay__fragment_builder_children_overflow(const GLAY_FragmentBuilder * builder, GLAY_LogicalRect * acc, bool * clamped) {
   for (size_t i = 0; i < builder->child_count; i++) {
     GLAY_LogicalRect r;

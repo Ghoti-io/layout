@@ -494,7 +494,7 @@
 {"margin-left", "css-box", GLAY_PROPERTY_LAYOUT, "3", "-", NULL, true, true, GLAY_SATURATION_SATURATE, GLAY_ROUNDING_ZERO, NULL},
 {"margin-right", "css-box", GLAY_PROPERTY_LAYOUT, "3", "-", NULL, true, true, GLAY_SATURATION_SATURATE, GLAY_ROUNDING_ZERO, NULL},
 {"margin-top", "css-box", GLAY_PROPERTY_LAYOUT, "3", "-", NULL, true, true, GLAY_SATURATION_SATURATE, GLAY_ROUNDING_ZERO, NULL},
-{"margin-trim", "css-box", GLAY_PROPERTY_LAYOUT, "3,6", "-", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "block containers (3), flex and grid (6)"},
+{"margin-trim", "css-box", GLAY_PROPERTY_LAYOUT, "3,6", "-", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, "block containers (3), flex and grid (6)"},
 {"marker", "SVG", GLAY_PROPERTY_SHORTHAND, "-", "-", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "expanded by markup; its longhands are classified"},
 {"marker-end", "SVG", GLAY_PROPERTY_NONE, "-", "-", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's"},
 {"marker-mid", "SVG", GLAY_PROPERTY_NONE, "-", "-", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's"},

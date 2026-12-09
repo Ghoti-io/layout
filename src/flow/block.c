@@ -46,6 +46,7 @@
 #include "flow_internal.h"
 #include "inline_internal.h"
 
+#include <stdint.h>
 #include <string.h>
 
 static GLAY_Result fail(GLAY_Error * error, GLAY_Result result, const char * message, const char * field) {
@@ -151,6 +152,8 @@ typedef struct ClampSnap {
   GLAY_Baselines baselines;
   bool has_inflow;
   GLAY_Unit inflow_inline_end, inflow_block_end;
+  size_t trail_empty;
+  GLAY_Unit trail_reach, trail_margin;
 } ClampSnap;
 
 /* A line-clamp container's search for its automatic clamp point (CSS Overflow 4, `max-lines: auto`; clamp_decide()).
@@ -204,6 +207,12 @@ typedef struct BlockLocal {
   bool leading;        /* nothing that stops the collapsing has been placed, and the top adjoins */
   bool placed;         /* a child that does not collapse through has been placed */
   GLAY_MarginStrut strut;   /* the margins adjoining the next child */
+  bool trim_start, trim_end; /* margin-trim */
+  /* The first of the in-flow children after the last that does not collapse through (SIZE_MAX: none); the in-flow
+     content's block-end reach before it (zero, the box's block start, when there was none: inside its padding box, which
+     a scrollable overflow holds anyway), and the largest block-end margin of those children. */
+  size_t trail_empty;
+  GLAY_Unit trail_reach, trail_margin;
   GLAY_MarginStrut leading_strut;
   GLAY_Unit pos;       /* the content block offset after the last placed child's border box */
   GLAY_Baselines baselines; /* the first and last baselines found so far, as block offsets in this box */
@@ -336,6 +345,9 @@ static void clamp_snap(BlockLocal * l) {
   l->snap.has_inflow = l->has_inflow;
   l->snap.inflow_inline_end = l->inflow_inline_end;
   l->snap.inflow_block_end = l->inflow_block_end;
+  l->snap.trail_empty = l->trail_empty;
+  l->snap.trail_reach = l->trail_reach;
+  l->snap.trail_margin = l->trail_margin;
 }
 
 /* An opportunity between two of the box's in-flow children, or at a line-clamp container's start: counted as the lines of
@@ -1027,6 +1039,7 @@ static GLAY_Result place(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Err
   GLAY_MarginStrut before = l->strut;
   GLAY_LogicalOffset at;
   bool suppressed = l->clamp_found; /* it follows the clamp point */
+  bool trimmed = false;
   bool counted = l->clamp.active && !l->clamp_found && l->child_space.line_clamp.active;
   GLAY_Result r;
   absorb(l, glay_layout_result_deps(res));
@@ -1038,8 +1051,17 @@ static GLAY_Result place(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Err
           (counted && o->clamp.negative_margins))) {
     l->clamp_negative = true;
   }
-  glay_margin_strut_append(&before, l->child_margin_start);
-  before = strut_join(before, &o->start_margin_strut);
+  if (l->trim_start && !l->placed) {
+    /* CSS Box 4, 4.1: margin-trim discards "The block-start margin of a block-level first child, when trimming at the
+       block-start edge" and "Any margin collapsed with these margins": its descendants' that collapse with it, and,
+       until something that does not collapse through is placed, every later margin collapsing with them. This box's
+       own margin is not trimmed. */
+    trimmed = true;
+  }
+  else {
+    glay_margin_strut_append(&before, l->child_margin_start);
+    before = strut_join(before, &o->start_margin_strut);
+  }
   if (l->leading) {
     /* The margins so far collapse with this box's own block-start margin: they are outside it, and the
        child's border box starts at this box's (§8.3.1: "the top border edge of the box is defined to be the
@@ -1079,7 +1101,9 @@ static GLAY_Result place(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Err
     /* The child's own margins collapse together, and with everything adjoining them: it is placed as if it
        had a bottom border, and the strut carries on past it (§8.3.1). */
     l->strut = before;
-    glay_margin_strut_append(&l->strut, l->child_margin_end);
+    if (!trimmed) {
+      glay_margin_strut_append(&l->strut, l->child_margin_end);
+    }
   }
   else {
     GLAY_Unit start = glay_unit_sub(at.block_offset, content_start, &l->clamped);
@@ -1091,6 +1115,17 @@ static GLAY_Result place(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Err
     l->pos = glay_unit_add(start, glay_fragment_size_in(f, &l->flow).block_size, &l->clamped);
     l->strut = o->end_margin_strut;
     glay_margin_strut_append(&l->strut, l->child_margin_end);
+  }
+  if (!o->collapsed_through) {
+    l->trail_empty = SIZE_MAX;
+  }
+  else if (l->trail_empty == SIZE_MAX) {
+    l->trail_empty = glay__fragment_builder_child_count(l->builder);
+    l->trail_reach = l->inflow_block_end;
+    l->trail_margin = l->child_margin_end;
+  }
+  else {
+    l->trail_margin = glay_unit_max_of(l->trail_margin, l->child_margin_end);
   }
   if (glay_box_anonymous(l->child)) {
     /* An anonymous block box is no content of its own: its line boxes are this box's in-flow content (but those after a
@@ -1322,6 +1357,9 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
   }
   l->independent = data->independent;
   glay__align_content(data->props, style_of(glay_step_box(step)), &l->align, &l->align_safety);
+  /* An anonymous block box's style is its parent's, but it holds only inline-level content, whose margins margin-trim
+     does not touch ("It has no effect on any margins of inline-level descendants"). */
+  glay__margin_trim(data->props, style_of(glay_step_box(step)), &l->trim_start, &l->trim_end);
   if ((r = read_containment(data, box, l, error)) != GLAY_OK) {
     return r;
   }
@@ -1509,6 +1547,7 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
   }
   l->top_adjoins = !l->independent && is_zero(l->border.block_start) && is_zero(l->padding.block_start);
   l->leading = l->top_adjoins;
+  l->trail_empty = SIZE_MAX;
   if (!measuring && (r = glay_fragment_builder_create(glay_step_allocator(step), box, &l->flow, &l->builder, error)) != GLAY_OK) {
     return r;
   }
@@ -1871,6 +1910,29 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
     l->has_inflow = l->snap.has_inflow;
     l->inflow_inline_end = l->snap.inflow_inline_end;
     l->inflow_block_end = l->snap.inflow_block_end;
+    l->trail_empty = l->snap.trail_empty;
+    l->trail_reach = l->snap.trail_reach;
+    l->trail_margin = l->snap.trail_margin;
+  }
+  if (l->trim_end) {
+    /* CSS Box 4, 4.1: margin-trim discards "The block-end margin of a block-level last child, when trimming at the
+       block-end edge" and "Any margin collapsed with these margins": the margins adjoining the content's end, which
+       are out of the content. The children after the last that does not collapse through sit where their margins, now
+       zero, put them: at its border box's end (CSS 2 §8.3.1), the content's end. Which margin areas a scroll
+       container's scrollable overflow holds is the UA's ("the conditions under which such margin areas are included is
+       undefined in this level", CSS Overflow 3, 2.2): it holds the in-flow children's margin boxes as specified, trimmed
+       or not, as Chromium, which implements margin-trim, does (the corpus's margin-trim-block), those of the children
+       moved where they now are. */
+    GLAY_Unit end = glay_unit_add(glay_unit_add(l->border.block_start, l->padding.block_start, &l->clamped), l->pos,
+        &l->clamped);
+    memset(&l->strut, 0, sizeof l->strut);
+    if (l->trail_empty != SIZE_MAX) {
+      GLAY_Unit moved = glay_unit_add(end, l->trail_margin, &l->clamped);
+      l->inflow_block_end = glay_unit_max_of(l->trail_reach, moved);
+      for (size_t i = l->trail_empty; i < glay__fragment_builder_child_count(l->builder); i++) {
+        glay__fragment_builder_set_child_block_offset(l->builder, i, end);
+      }
+    }
   }
   /* §8.3.1: "top and bottom margins of a box that does not establish a new block formatting context and
      that has zero computed 'min-height', zero or 'auto' computed 'height', and no in-flow children" adjoin;

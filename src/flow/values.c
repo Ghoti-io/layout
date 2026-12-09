@@ -112,6 +112,7 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
       {"block-ellipsis", &p->block_ellipsis},
       {"text-overflow", &p->text_overflow},
       {"align-content", &p->align_content},
+      {"margin-trim", &p->margin_trim},
       {"justify-self", &p->justify_self},
       {"justify-items", &p->justify_items},
   };
@@ -166,6 +167,23 @@ bool glay__line_clamp_container(const GLAY_FlowProps * props, const GMARK_CSS_Co
      value of the -webkit-box-orient property is vertical". */
   return glay__is_keyword(v, "collapse") ||
       (glay__is_keyword(v, "-webkit-legacy") && gmark_css_computed_is_vertical_webkit_box(style));
+}
+
+void glay__margin_trim(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, bool * start, bool * end) {
+  const GMARK_CSS_Value * v = gmark_css_computed_root(style, props->margin_trim);
+  size_t n = v && v->kind == GMARK_CSS_VAL_LIST ? v->child_count : (v ? 1 : 0);
+  *start = *end = false;
+  /* "none | block | [ block-start || block-end ]", computed as the set of sides; `block` "Computes to block-start
+     block-end". */
+  for (size_t i = 0; i < n; i++) {
+    const GMARK_CSS_Value * k = v->kind == GMARK_CSS_VAL_LIST ? &v->children[i] : v;
+    if (glay__is_keyword(k, "block") || glay__is_keyword(k, "block-start")) {
+      *start = true;
+    }
+    if (glay__is_keyword(k, "block") || glay__is_keyword(k, "block-end")) {
+      *end = true;
+    }
+  }
 }
 
 void glay__align_content(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, GLAY_AlignPosition * position,

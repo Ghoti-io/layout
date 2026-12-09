@@ -2808,6 +2808,21 @@ ruled for Chromium), and both start-align `last baseline`, ruled against both.
 positioned box, flex and grid, multi-column) box generation refuses the box
 for its own step.
 
+**Margin trimming** (step 3.9b; CSS Box 4, 4.1). `margin-trim` on a block
+container discards the block-start margin of its first in-flow block-level
+child and the block-end margin of its last, with every margin collapsed with
+them: the child's descendants' that collapse with it, and the margins of empty
+boxes collapsing through beside it (until something that does not collapse
+through is placed, at the start; after the last that does not, at the end).
+The container's own margins, its other children's, and inline-level boxes'
+are kept. An empty box after the last child sits where its now-zero margins put
+it, at that child's border box end. Which margin areas a scroll container's
+scrollable overflow holds is left to the UA by CSS Overflow 3, 2.2: layout
+keeps the in-flow children's margin boxes as specified, trimmed or not, as
+Chromium does. Chromium implements margin-trim and Firefox does not
+(`margin-trim-block`, ruled for Chromium). Its effect on a multi-column
+container belongs to step 7, which builds multi-column layout.
+
 **The result cache.** Each box keeps its last layout result. A request to lay
 out a box is answered from that result when its dependency report admits the
 new space (§4), and every result a mode computes is kept. The caller reports

@@ -336,6 +336,23 @@ TEST(Clamp, AutoClampPointStopsAtTheFirstOpportunityThatDoesNotFit) {
   }
 }
 
+// margin-trim's block-end trimming in a line-clamp container is of the content before the clamp point: the automatic
+// clamp point is between the empty #e and "b" (10px fits the 15px; 20px does not), so #e is the last thing before it,
+// and its margins, collapsed with the paragraph's end, are trimmed: it sits at the paragraph's end.
+TEST(Clamp, MarginTrimTrimsTheContentBeforeTheClampPoint) {
+  Page p("<div id=a><p>a</p><div id=e></div><p>b</p></div>",
+      kBase + "#a{continue:collapse;max-height:15px;margin-trim:block-end} #e{margin:3px 0}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  const GLAY_Fragment * a = l.find(p.el("#a"));
+  EXPECT_DOUBLE_EQ(H(a), 10);
+  ASSERT_EQ(glay_fragment_child_count(a), 3u);
+  EXPECT_FALSE(glay_fragment_child_suppressed(a, 1));
+  EXPECT_TRUE(glay_fragment_child_suppressed(a, 2));
+  EXPECT_EQ(glay_unit_to_px(glay_fragment_child_offset(a, 1).block_offset), 10);
+}
+
 // ---- the legacy form, discard, and what is refused ----
 
 // `-webkit-line-clamp` clamps a vertical legacy box ("-webkit-legacy ... only takes effect if the specified value of the

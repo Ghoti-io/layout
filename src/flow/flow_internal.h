@@ -62,7 +62,7 @@ typedef struct GLAY_FlowProps {
   GMARK_CSS_Property_Id aspect_ratio, frame_sizing, image_orientation, image_resolution, object_view_box, appearance;
   GMARK_CSS_Property_Id font_size;
   GMARK_CSS_Property_Id continue_, max_lines, block_ellipsis, text_overflow;
-  GMARK_CSS_Property_Id align_content, justify_self, justify_items;
+  GMARK_CSS_Property_Id align_content, justify_self, justify_items, margin_trim;
   GMARK_CSS_Property_Id margin[4];
   GMARK_CSS_Property_Id padding[4];
   GMARK_CSS_Property_Id border_width[4];
@@ -141,6 +141,8 @@ typedef enum GLAY_AlignSafety {
     a distributed or baseline value taken as its fallback alignment, and its overflow alignment. */
 void glay__align_content(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, GLAY_AlignPosition * position,
     GLAY_AlignSafety * safety);
+/* A block container's margin-trim (CSS Box 4, 4.1): whether it trims at its block-start and its block-end edge. */
+void glay__margin_trim(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, bool * start, bool * end);
 
 /** A block-level box's `justify-self` (CSS Box Alignment 3, 6.1, block-level boxes), `auto` taken from `parent`'s
     `justify-items` without its `legacy` keyword (normal when `parent` is NULL), and resolved to the containing block's

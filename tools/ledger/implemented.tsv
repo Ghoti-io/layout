@@ -105,6 +105,7 @@ margin-inline-start	saturate	zero
 margin-left	saturate	zero
 margin-right	saturate	zero
 margin-top	saturate	zero
+margin-trim	not-a-length	not-a-length
 marker-side	not-a-length	not-a-length
 max-block-size	saturate	zero
 max-height	saturate	zero

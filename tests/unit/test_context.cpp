@@ -287,6 +287,67 @@ TEST(MarginCollapse, AMinOrMaxHeightThatDecidesKeepsTheLastChildsMarginInside) {
   EXPECT_EQ(boxes[p.el("#u")].y, px(320));
 }
 
+// ---- CSS Box 4, 4.1: margin-trim ----
+
+// block-start discards the first in-flow child's block-start margin and every margin collapsed with it: its
+// descendants' (#h in #g; `block` trims #g's end margin too), and, while nothing that does not collapse through is placed, the empty boxes' and the next
+// child's (#e, #f). The container's own margin and the later siblings' are kept (#p's 10, #m's 15).
+TEST(MarginTrim, BlockStartDiscardsTheFirstChildsMarginAndWhatCollapsesWithIt) {
+  Page p("<div id=p><div id=k></div><div id=m></div></div>"
+         "<div id=q><div id=n></div></div>"
+         "<div id=r><div id=e></div><div id=f></div></div>"
+         "<div id=s><div id=g><div id=h></div></div></div>",
+      "#p{margin-top:10px;margin-trim:block-start} #k{height:20px;margin:25px 0 5px} #m{height:20px;margin-top:15px}"
+      " #q{display:flow-root;padding-top:3px;margin-trim:block-start} #n{height:20px;margin-top:25px}"
+      " #r{padding-top:1px;margin-trim:block-start} #e{margin:15px 0 35px} #f{height:20px;margin-top:5px}"
+      " #s{padding:1px 0;margin-trim:block} #g{margin:10px 0 7px} #h{height:20px;margin-top:30px}");
+  Context cx(p);
+  auto boxes = layout(cx, viewport());
+  EXPECT_EQ(boxes[p.el("#p")], R(0, 10, 1280, 20 + 15 + 20));
+  EXPECT_EQ(boxes[p.el("#k")].y, px(10));
+  EXPECT_EQ(boxes[p.el("#m")].y, px(10 + 20 + 15));
+  EXPECT_EQ(boxes[p.el("#n")].y, boxes[p.el("#q")].y + px(3));
+  EXPECT_EQ(boxes[p.el("#e")].y, boxes[p.el("#r")].y + px(1));
+  EXPECT_EQ(boxes[p.el("#e")].h, px(0));
+  EXPECT_EQ(boxes[p.el("#f")].y, boxes[p.el("#r")].y + px(1));
+  EXPECT_EQ(boxes[p.el("#g")].y, boxes[p.el("#s")].y + px(1));
+  EXPECT_EQ(boxes[p.el("#h")].y, boxes[p.el("#s")].y + px(1));
+  EXPECT_EQ(boxes[p.el("#s")].h, px(1 + 20 + 1)); // `block` trims both edges
+  EXPECT_TRUE(cx.refused.features.empty());
+}
+
+// block-end discards the last in-flow child's block-end margin and every margin collapsed with it: its descendants'
+// (#j in #i), and the empty boxes' after it (#c, which sits at #b's end). The container's own margin is kept (#t's 10),
+// and so is the first child's when only the end is trimmed (#d's 7).
+TEST(MarginTrim, BlockEndDiscardsTheLastChildsMarginAndWhatCollapsesWithIt) {
+  Page p("<div id=t><div id=d></div><div id=i><div id=j></div></div></div><div id=u></div>"
+         "<div id=v><div id=b></div><div id=c></div></div>"
+         "<div id=w style='height:50px'><div id=a></div></div>",
+      "#t{margin-bottom:10px;margin-trim:block-end} #d{height:5px;margin-top:7px} #i{margin-bottom:20px}"
+      " #j{height:20px;margin-bottom:25px} #u{height:5px}"
+      " #v{padding-bottom:2px;margin-trim:block-end} #b{height:20px;margin-bottom:10px} #c{margin:15px 0 35px}"
+      " #w{margin-trim:block-end;overflow:hidden} #a{height:20px;margin-bottom:30px}");
+  Context cx(p);
+  auto boxes = layout(cx, viewport());
+  EXPECT_EQ(boxes[p.el("#t")], R(0, 7, 1280, 5 + 20));
+  EXPECT_EQ(boxes[p.el("#u")].y, px(7 + 25 + 10));
+  EXPECT_EQ(boxes[p.el("#v")].h, px(20 + 2));
+  EXPECT_EQ(boxes[p.el("#c")].y, boxes[p.el("#b")].y + px(20));
+  EXPECT_EQ(boxes[p.el("#c")].h, px(0));
+  EXPECT_EQ(boxes[p.el("#a")].y, boxes[p.el("#w")].y);
+  EXPECT_TRUE(cx.refused.features.empty());
+}
+
+// It has no effect on inline-level boxes' margins, nor on an anonymous block box's content.
+TEST(MarginTrim, InlineLevelMarginsAreNotTrimmed) {
+  Page p("<div id=a><span id=s>X</span><div id=b></div></div>",
+      "#a{margin-trim:block;font:20px/1 Ahem} #s{display:inline-block;margin-top:10px;margin-bottom:10px} #b{height:5px}");
+  Context cx(p);
+  auto boxes = layout(cx, viewport());
+  EXPECT_EQ(boxes[p.el("#s")].y, boxes[p.el("#a")].y + px(10));
+  EXPECT_EQ(boxes[p.el("#b")].y, boxes[p.el("#a")].y + px(40));
+}
+
 // ---- box generation and refusals ----
 
 TEST(BoxGeneration, DisplayNoneAndWhiteSpaceMakeNoBoxes) {
