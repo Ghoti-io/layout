@@ -992,7 +992,7 @@ it lands. A refusal names the step that builds it:
 | 3.3 | inline layout through layout-inline, and everything that holds text, in eight parts: |
 | 3.3a | inline formatting contexts: text and inline boxes, anonymous block boxes, inline box edges, line heights and the strut, the lines' baselines (built, below) |
 | 3.3b | atomic inlines (`inline-block`, `inline flow-root`, an inline of another writing mode) and the baseline model: `vertical-align: top` and `bottom`, `baseline-source`, `dominant-baseline` (built, below); `vertical-align: center` and the baselines other than the alphabetic one are layout-inline's to give (1b) |
-| 3.3c | markers placed inside and outside, `marker-side`, `font-variant-numeric`, inline list items, `run-in` (built, below); `quotes: auto` from CLDR's delimiters (built, below); `list-item` on `::before` and `::after` waits on markup for the nested marker's style (3.9), and `leader()` on layout-inline (1b) |
+| 3.3c | markers placed inside and outside, `marker-side`, `font-variant-numeric`, inline list items, `run-in` (built, below); `quotes: auto` from CLDR's delimiters (built, below); `leader()` waits on layout-inline (1b) |
 | 3.3d | `::first-line`, `::first-letter`, `initial-letter`, `text-box-trim`, decoration propagation (built, below); what layout-inline does not give is refused for it (1b), and the rest by name with its step |
 | 3.3e | the line height quirks of quirks and limited-quirks mode, the scripts that break by dictionary, the x-height and cap height measured from glyphs (built, below); what layout-inline does not give is refused for it (1b) |
 | 3.3f | the text properties: font features and variations, case transforms, line breaking, hyphenation by the caller's patterns, `tab-size`, justification and spacing, `inline-sizing`, `text-fit`, the content language (built, below); what layout-inline does not give is refused for it (1b) |
@@ -1026,12 +1026,12 @@ list-item` an atomic inline that is one. `run-in` makes a run-in box (below,
 "Run-in boxes"). `ruby` (and `inline ruby`) makes a ruby container, and
 `ruby-base`, `ruby-text`, `ruby-base-container` and `ruby-text-container` the
 internal ruby boxes, each an inline box (below, "Ruby"); `block ruby` is
-refused (3.9). Every other
+refused (3.9d1). Every other
 value is refused with the step that builds it: flex and grid (6); tables (7); `math` on a MathML element (8; on any other element markup computes it to `inline`, CSS Display 3, 2.6). A replaced element, and an
 element whose `content` is a single image, which makes it one (CSS Generated
 Content 3; on an element any other `content` has no effect), make a replaced
 box (below, "Replaced elements"). Also refused: `calc-size()` in a sizing
-property (3.9) and `anchor-size()` (4); a
+property (3.9d2) and `anchor-size()` (4); a
 property the property ledger refuses (§9), except an inline one, which is
 refused only where it is set in an inline formatting context. Text is inline
 content (below).
@@ -1859,7 +1859,7 @@ the change in its height. The factor fills the room in real arithmetic, and the
 scaled advances are on layout-inline's grid, so a line that comes out one step
 too wide is laid again at a factor a thousandth smaller. Scaling is off beside
 an initial letter, whose room depends on the block position, and a block with a
-::first-line is refused it (3.9), because its first line is a paragraph of its
+::first-line is refused it (3.9d1), because its first line is a paragraph of its
 own. Intrinsic sizes are of the unscaled text.
 
 **Line boxes and fragments.** The paragraph is laid out once per layout of the
@@ -2063,7 +2063,7 @@ formatted line ("If no such line exists, it has no first formatted line"), so
 neither its `::first-line` nor its `::first-letter` applies to anything, and a
 block after that child is set in its own style.
 
-Refused (3.9 unless named): a first formatted line inside an independent
+Refused (3.9d1 unless named): a first formatted line inside an independent
 formatting context; without `style_with_parents`, more than one `::first-line`
 on a line, a box on the line that the `::first-line` changes, or a block whose
 line style is not the `::first-line` as its element has it (`-`); an atomic inline under a `::first-line` that
@@ -2104,7 +2104,7 @@ another element stays out of it: "the user agent may create the
 ::first-letter pseudo-element ... from one of the elements" (§3.3), and it is
 made from the letter's.
 
-Refused (3.9 unless named): `float` on it (7); its text in a `::before` or
+Refused (3.9d1 unless named): `float` on it (7); its text in a `::before` or
 `::after`; punctuation before a letter that is in another box;
 `initial-letter` on one with another block's nested in it (an initial letter
 that is not a `::first-letter`); without `style_with_parents`, one
@@ -2139,8 +2139,8 @@ Refused: a size that is not a whole number of lines, or past a thousand, and a
 sink deeper than the size (1b: layout-inline sizes whole lines); `border-box`
 with `ideographic`, `hanging` or `leading` (1b); `initial-letter-wrap: grid`
 (1b: the `1ic` is the font's); `initial-letter` on a box that is not a
-`::first-letter` (3.9); an initial letter under a `::first-line` that changes
-the font or line height it is sized against (3.9). A refused one is laid out
+`::first-letter` (3.9d1); an initial letter under a `::first-line` that changes
+the font or line height it is sized against (3.9d1). A refused one is laid out
 as an ordinary `::first-letter`.
 
 *`text-box-trim`* (CSS Inline 3 §6.1). An inline formatting context's first
@@ -2376,9 +2376,9 @@ section's "Images" has it.
 
 **What is refused**, by name, the box's or the text's element named:
 
-- `image-resolution: snap` (3.9: it rounds the resolution to one that maps an
+- `image-resolution: snap` (3.9d2: it rounds the resolution to one that maps an
   image pixel to whole device pixels, and the environment carries no device
-  pixel ratio); `object-view-box` other than `none` (3.9: it changes the
+  pixel ratio); `object-view-box` other than `none` (3.9d2: it changes the
   natural size by a view box, which waits on the caller measuring the content
   in it).
 - An image in generated content or a marker image when the styled tree has no
@@ -2416,16 +2416,16 @@ section's "Images" has it.
   inline formatting context (§9).
 - `vertical-align: top`, `bottom`, `text-top`, `text-bottom` or `middle` inside
   an inline box whose `vertical-align` moves it (1b, "Line heights" above).
-- A scrollbar on a side the overflow model does not reach (3.9, "Overflow"
+- A scrollbar on a side the overflow model does not reach (3.9d2, "Overflow"
   below): in a sideways writing mode, in a vertical writing mode with
   `direction: rtl`, and an inline-axis scrollbar in `vertical-rl`.
-- Of containment ("Containment" below), each 3.9: `content-visibility: auto`,
+- Of containment ("Containment" below), each 3.9d2: `content-visibility: auto`,
   a last remembered size (`contain-intrinsic-*: auto`) where size containment
   applies, inline-size containment of a replaced element, `contain: style` and
   `content-visibility: hidden` on a `::before` or `::after`, a `counter()` or
   `counters()` inside a style-contained element that would read a counter
   from outside it, and a run-in before a block whose contents are skipped.
-- Of transforms ("Transforms" below), each 3.9: an `offset-path` other than
+- Of transforms ("Transforms" below), each 3.9d2: an `offset-path` other than
   `none`, `transform-style: preserve-3d`, and a transformed atomic inline under
   its block container's `perspective`.
 - What layout-inline cannot express of the line height quirks (1b, above).
@@ -2434,8 +2434,6 @@ section's "Images" has it.
   copy, aligned from the line's end edge (CSS Generated Content 3 §5), which only
   layout-inline knows once it has broken the line; it waits on a span in
   layout-inline that fills the rest of its line with a string.
-- `list-item` on `::before` and `::after` (3.9, above), waiting on something
-  layout does not hold.
 - The text property values layout-inline does not build (1b): emphasis marks
   where the half-leading decides (§12, "Emphasis marks"),
   `text-emphasis-skip` other than `spaces punctuation`, `font-variant-emoji`,
@@ -2445,10 +2443,10 @@ section's "Images" has it.
   than `auto`, `line-padding`, `line-fit-edge`, `text-group-align`,
   `text-justify: ruby` and `no-compress`, and `word-break: manual`; each
   paragraph-wide property above where an inline box differs from its container.
-- `font-variant-alternates` other than `historical-forms` (3.9: the values are
+- `font-variant-alternates` other than `historical-forms` (3.9d1: the values are
   named by `@font-feature-values` rules, which layout is not given), a
   ::first-line that sets a text property a span reads, and `text-fit` with a
-  ::first-line (3.9, above).
+  ::first-line (3.9d1, above).
 - `text-autospace: punctuation` (out: the pinned text defines it only by a
   reference outside the pin).
 - `hyphens: auto` in a language no patterns were given for (`-`, above).
@@ -2524,7 +2522,7 @@ on no line under `hanging`, in a min-content size
 inline box has edges is narrower than that inline box, so the box overflows
 (`sizing-inline-box-edges`). Chromium follows the text in each. Neither
 pinned browser takes `fit-content()` in `width`, so it is tested in the unit
-tests only; nor `calc-size()`, which is refused (3.9).
+tests only; nor `calc-size()`, which is refused (3.9d2).
 
 **Overflow** (step 3.6; CSS Overflow 3 and 4, CSS Scrollbars 1, CSSOM View 1
 §6). `overflow-x` and `overflow-y` are read with their computed pairing
@@ -2562,7 +2560,7 @@ when it shows, as CSS Sizing 4's example of `overflow: auto` in a
 `max-content` box sizes it ("Interaction With overflow: auto").
 
 Where the text or the browsers put a scrollbar on a side this model does not
-reach, the box is refused by name (3.9) rather than given a scrollbar on the
+reach, the box is refused by name (3.9d2) rather than given a scrollbar on the
 wrong side: in a sideways writing mode, in a vertical writing mode with
 `direction: rtl`, and an inline-axis scrollbar in `vertical-rl` (both pinned
 browsers draw it at the physical right, which is the block-start side there).
@@ -2640,7 +2638,7 @@ none to a `::marker`.
 - *`content-visibility: hidden`* gives size, layout, style and paint
   containment and skips the contents: its children, its `::before`, `::after`
   and `::marker` generate no boxes. `auto` gives it them while the box is not
-  relevant to the user, which is the caller's to know, and is refused (3.9).
+  relevant to the user, which is the caller's to know, and is refused (3.9d2).
 
 Containment of any kind on the html element or on the body keeps the body's
 `overflow` and writing mode from propagating to the viewport and the root.
@@ -2678,7 +2676,7 @@ the units it should. Each level is flattened (`transform-style: flat`): the
 bound is taken at every box. The root's transform reaches the viewport's
 scrollable overflow in the same way.
 
-Not built, and refused by name (3.9) and laid out as the initial value: an
+Not built, and refused by name (3.9d2) and laid out as the initial value: an
 `offset-path` other than `none` (Motion Path 1), whose path geometry places
 the box; with `none` the other `offset-*` properties move nothing, and are
 read as such. `transform-style: preserve-3d`, whose 3D rendering context keeps
@@ -2811,7 +2809,7 @@ snap target, whose `snapped` would be the caller's snapping, is refused (step
 `-`), and so is any scroll-state query in a layout whose environment carries
 the caller's scroll state, which layout does not read (step `-`). The root's
 scroller is the viewport, so a scroll-state container on the root is refused
-(3.9). `anchored` matches `none` only, since layout positions no box (4). A
+(3.9d2). `anchored` matches `none` only, since layout positions no box (4). A
 style query reads computed styles, and needs nothing of layout.
 
 *Laying out again.* The styles inside a container are computed before its box
@@ -2837,9 +2835,9 @@ assume (its `assumed` bits) is refused by the metric's name (step `-`, as for a
 style).
 
 *What is refused.* `container-type` on a replaced element or a `::before` or
-`::after`, whose content box layout does not keep (3.9). A `cq*` unit read by an
+`::after`, whose content box layout does not keep (3.9d2). A `cq*` unit read by an
 element (or its `::before` or `::after`) whose inline axis is not its query
-container's (3.9): markup takes `cqi`, `cqb`, `cqmin` and `cqmax` in the
+container's (3.9d2): markup takes `cqi`, `cqb`, `cqmin` and `cqmax` in the
 container's axes, and both pinned browsers in the element's own (CSS
 Conditional 5, 7, evaluates the units "using the same rules as container size
 queries on the relevant axis"); the corpus case `container-units` is refused
@@ -2847,7 +2845,7 @@ for it until markup answers in the element's axes. A `details` is laid
 out as its summary followed by its contents, which is what its
 `::details-content`, a `display: block` slot box with nothing of its own, gives
 in the user agent sheet. A `::details-content` that would change that is
-refused (3.9): one that is a query container, one that skips its contents (a
+refused (3.9d2): one that is a query container, one that skips its contents (a
 closed `details`), one whose display is not `block`, one styled as a box of its
 own (margins, padding, borders, sizes, overflow, containment, transforms and
 the rest), one that sets what its contents inherit, and a `details` whose
@@ -2892,7 +2890,7 @@ alignment is unsafe: the "smart" default of 4.4.3 is not built, and "UAs that
 have not implemented the smart default behavior must behave as safe for
 align-content on block containers and unsafe otherwise". An orthogonal box is
 aligned by its extent there, its block size. A `stretch` that applies to a
-block-level replaced element, or to an orthogonal box, is refused (step 3.9d): the
+block-level replaced element, or to an orthogonal box, is refused (step 3.9d2): the
 box's own layout sizes it from its space, which carries no stretch, so it is
 laid out as normal. Chromium aligns block-level boxes as the text says;
 Firefox lays them out as normal (`justify-self-block`, `justify-items-block`,
@@ -2930,7 +2928,7 @@ compressed, and a replaced element's contribution is its own. Neither pinned
 browser implements the property, so `min-intrinsic-sizing` is ruled against
 both. An orthogonal flow contributes its block size from its layout; its
 compressed contribution would be that of the box laid out empty, which is not
-built, and is refused by name (step 3.9d).
+built, and is refused by name (step 3.9d2).
 
 **The result cache.** Each box keeps its last layout result. A request to lay
 out a box is answered from that result when its dependency report admits the

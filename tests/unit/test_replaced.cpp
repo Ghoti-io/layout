@@ -548,13 +548,13 @@ TEST(Replaced, WhatIsNotBuiltIsRefusedByName) {
     const char * style;
     const char * feature;
   } cases[] = {
-      {"image-resolution:2dppx snap", "image-resolution: snap (3.9)"},
-      {"object-view-box:inset(1px)", "object-view-box (3.9)"},
-      {"contain:inline-size", "contain: inline-size on a replaced element (3.9)"},
-      {"contain:size;contain-intrinsic-width:auto 10px", "contain-intrinsic-width: auto (a last remembered size) (3.9)"},
-      {"content-visibility:auto", "content-visibility: auto (3.9)"},
+      {"image-resolution:2dppx snap", "image-resolution: snap (3.9d2)"},
+      {"object-view-box:inset(1px)", "object-view-box (3.9d2)"},
+      {"contain:inline-size", "contain: inline-size on a replaced element (3.9d2)"},
+      {"contain:size;contain-intrinsic-width:auto 10px", "contain-intrinsic-width: auto (a last remembered size) (3.9d2)"},
+      {"content-visibility:auto", "content-visibility: auto (3.9d2)"},
       // A query container answers from its content box, which a replaced element's fragment does not keep.
-      {"container-type:size", "container-type on a replaced element (3.9)"},
+      {"container-type:size", "container-type on a replaced element (3.9d2)"},
   };
   for (const K & k : cases) {
     RPage p("<img id=i data-m='w40 h20 r2:1 raster'>", kBase + " #i{" + k.style + "}");
@@ -621,7 +621,7 @@ TEST(Replaced, JustifySelfPlacesABlockLevelReplacedElement) {
       {"justify-self:end", R(160, 0, 40, 20), nullptr},
       {"justify-self:end;margin-right:auto", R(0, 0, 40, 20), nullptr},
       {"justify-self:stretch;width:50px", R(0, 0, 50, 25), nullptr},
-      {"justify-self:stretch", R(0, 0, 40, 20), "justify-self: stretch on a block-level replaced element with an automatic inline size (3.9d)"},
+      {"justify-self:stretch", R(0, 0, 40, 20), "justify-self: stretch on a block-level replaced element with an automatic inline size (3.9d2)"},
   };
   for (const K & k : cases) {
     RPage p("<div id=a><img id=i data-m='w40 h20 r2:1'></div>", kBase + " #a{width:200px} #i{display:block;" + k.style + "}");

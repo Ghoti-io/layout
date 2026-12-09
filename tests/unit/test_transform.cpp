@@ -270,7 +270,7 @@ TEST(Transform, RestylesEqualScratch) {
   ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   EXPECT_EQ(area(l.find(live.el("#a"))), (A{0, 0, 140, 50}));
   ASSERT_EQ(cx.refused.features.size(), 1u);
-  EXPECT_EQ(cx.refused.features[0], "a transformed atomic inline under its block container's perspective (3.9)");
+  EXPECT_EQ(cx.refused.features[0], "a transformed atomic inline under its block container's perspective (3.9d2)");
 }
 
 // What is not built is refused by name, with its step, and laid out as the initial value: a motion path, a 3D rendering
@@ -282,12 +282,12 @@ TEST(Transform, WhatIsNotBuiltIsRefusedByName) {
     const char * style;
     const char * feature;
   } cases[] = {
-      {"<div id=a></div>", "#a{offset-path:path('M0 0 H 10')}", "offset-path (a motion path) (3.9)"},
-      {"<div id=a></div>", "#a{transform-style:preserve-3d}", "transform-style: preserve-3d (a 3D rendering context) (3.9)"},
+      {"<div id=a></div>", "#a{offset-path:path('M0 0 H 10')}", "offset-path (a motion path) (3.9d2)"},
+      {"<div id=a></div>", "#a{transform-style:preserve-3d}", "transform-style: preserve-3d (a 3D rendering context) (3.9d2)"},
       {"<div id=a><span id=b style='display:inline-block;rotate:5deg'></span></div>", "#a{perspective:100px}",
-          "a transformed atomic inline under its block container's perspective (3.9)"},
+          "a transformed atomic inline under its block container's perspective (3.9d2)"},
       {"<div id=a>X<span><span id=b style='display:inline-block;scale:2'></span></span></div>", "#a{perspective:100px}",
-          "a transformed atomic inline under its block container's perspective (3.9)"},
+          "a transformed atomic inline under its block container's perspective (3.9d2)"},
       {"<div id=a></div>", "#a{offset-distance:10px;offset-rotate:30deg;offset-anchor:0 0;offset-position:10px 10px}", nullptr},
       {"<div id=a>X<span id=b style='display:inline-block'></span></div>", "#a{perspective:100px}", nullptr},
       {"<div id=a><div style='rotate:5deg'></div></div>", "#a{perspective:100px}", nullptr},

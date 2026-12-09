@@ -534,8 +534,8 @@ TEST(CounterStyle, SymbolsStringsAndGlyphs) {
   EXPECT_EQ(MT(l, p.el("#e"), GLAY_PSEUDO_BEFORE), "•|▪");
 }
 
-// A style that can put an image in the text is refused by name (step 3.9: markup's counter generator gives text, with no
-// place for an image): an image among its symbols, in its prefix, or on its fallback chain. The box stays, without the refused item's text.
+// A style that can put an image in the text is refused by name for the caller (`-`) where the styled tree has no image
+// callback to measure it: an image among its symbols, in its prefix, or on its fallback chain. The box stays, without the refused item's text.
 TEST(CounterStyle, AnImageSymbolIsRefusedByName) {
   const char * rules = "@counter-style img{system:cyclic;symbols:url(a.png)}"
                        " @counter-style pre{system:cyclic;symbols:A;prefix:url(a.png)}"

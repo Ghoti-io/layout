@@ -20,7 +20,7 @@
 
 // Ruby (step 3.3h; CSS Ruby 1): box generation, the anonymous ruby boxes and pairing (2.2, 2.3), and the layout of
 // bases and annotations in their columns through layout-inline's annotations (3), with the refusals of what
-// layout-inline cannot lay out (1b) and of what layout does not build yet (3.9).
+// layout-inline cannot lay out (1b) and of what layout does not build yet (3.9d1).
 
 #include "test_helpers.h"
 
@@ -276,7 +276,7 @@ TEST(Ruby, VerticalText) {
   EXPECT_EQ(l.at(p.el("#t3")), R(20, 220, 10, 40));
 }
 
-// What layout-inline cannot lay out is refused for it (1b), and what layout does not build yet for 3.9, each by name;
+// What layout-inline cannot lay out is refused for it (1b), and what layout does not build yet for its sub-slice of 3.9, each by name;
 // the ruby is then laid out as the inline boxes it is made of.
 TEST(Ruby, RefusalsNameTheirStep) {
   const struct {
@@ -327,7 +327,7 @@ TEST(Ruby, RefusalsNameTheirStep) {
       {"<span dir=rtl style='unicode-bidi:embed'>X<ruby dir=ltr>XX<rt>pp</rt></ruby></span>", "", "ruby in bidirectional text",
           "1b"},
       {"<ruby>XX<rtc style='display:ruby-text-container'></rtc></ruby>", "", "an empty ruby annotation container", "1b"},
-      {"<span style='display:block ruby'>X<rt>p</rt></span>", "", "display: block ruby", "3.9"},
+      {"<span style='display:block ruby'>X<rt>p</rt></span>", "", "display: block ruby", "3.9d1"},
       // A ruby container or internal ruby box of another writing mode, which no pinned text lays out (context.c).
       {"<ruby>XX<rt style='writing-mode:vertical-rl'>pp</rt></ruby>", "", "a ruby box whose writing mode is not its parent's",
           "out"},

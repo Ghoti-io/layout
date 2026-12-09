@@ -363,7 +363,7 @@ TEST(TextFit, AFirstLineIsRefused) {
   TextContext cx(p);
   Laid l;
   ASSERT_NO_FATAL_FAILURE(lay(cx, l));
-  EXPECT_TRUE(cx.refused_with("text-fit in a block with a ::first-line (3.9)")) << cx.all();
+  EXPECT_TRUE(cx.refused_with("text-fit in a block with a ::first-line (3.9d1)")) << cx.all();
 }
 
 // ---- refused by name ----
@@ -377,7 +377,7 @@ TEST(Refusals, TextValuesAreRefusedByName) {
   } cases[] = {
       {"<div>X</div>", "div{font-variant-emoji:emoji}", "font-variant-emoji (1b)"},
       {"<div>X</div>", "div{font-variant-alternates:stylistic(foo)}",
-          "font-variant-alternates: a value named by @font-feature-values (3.9)"},
+          "font-variant-alternates: a value named by @font-feature-values (3.9d1)"},
       {"<div>X</div>", "div{text-transform:math-auto}", "text-transform: math-auto (1b)"},
       {"<div>X</div>", "div{hyphenate-character:'='}", "hyphenate-character: a string (1b)"},
       {"<div>X</div>", "div{text-autospace:punctuation}",
@@ -398,7 +398,7 @@ TEST(Refusals, TextValuesAreRefusedByName) {
           "word-break: an inline box's other than its block container's (1b)"},
       {"<div>X <span style='text-justify:inter-character'>X</span></div>", "",
           "text-justify: an inline box's other than its block container's (1b)"},
-      {"<div>X</div>", "div::first-line{text-transform:uppercase}", "::first-line: text-transform other than its element's (3.9)"},
+      {"<div>X</div>", "div::first-line{text-transform:uppercase}", "::first-line: text-transform other than its element's (3.9d1)"},
   };
   for (const Case & k : cases) {
     Page p(k.body, std::string(kAhem) + k.style);

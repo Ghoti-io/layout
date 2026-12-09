@@ -465,7 +465,7 @@ GLAY_Result glay__read_size(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Pr
     /* Sizing 4's calc-size(): math on a size whose basis is a keyword. Its own slice of step 3's rest. */
     out->kind = GLAY_SV_REFUSED;
     out->feature = "calc-size()";
-    out->step = "3.9";
+    out->step = "3.9d2";
     return GLAY_OK;
   }
   if (is_function(v, "anchor-size")) {
@@ -637,7 +637,7 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
       if (glay__is_keyword(c, "ruby")) {
         /* `block ruby` (CSS Ruby 1, 2.1.2: a block container holding one ruby container), or a ruby with a list item. */
         out->feature = "display: block ruby";
-        out->step = "3.9";
+        out->step = "3.9d1";
       }
     }
     for (size_t i = 0; i < v->child_count; i++) {

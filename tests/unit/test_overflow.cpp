@@ -470,17 +470,17 @@ TEST(Overflow, WhatIsRefusedIsNamed) {
       {"<div id=a>X</div>", "#a{overflow:auto}", nullptr},
       {"<div id=a>X</div>", "#a{writing-mode:vertical-lr;overflow:auto}", nullptr},
       {"<div id=a>X</div>", "#a{writing-mode:vertical-rl;overflow-x:scroll;overflow-y:hidden}", nullptr},
-      {"<div id=a>X</div>", "#a{writing-mode:vertical-rl;overflow:auto}", "an inline-axis scrollbar in vertical-rl (3.9)"},
+      {"<div id=a>X</div>", "#a{writing-mode:vertical-rl;overflow:auto}", "an inline-axis scrollbar in vertical-rl (3.9d2)"},
       {"<div id=a>X</div>", "#a{writing-mode:vertical-rl;overflow:auto;scrollbar-width:none}", nullptr},
       {"<div id=a>X</div>", "#a{writing-mode:vertical-lr;direction:rtl;overflow-x:scroll;overflow-y:hidden}",
-          "a scrollbar in a vertical writing mode with direction: rtl (3.9)"},
+          "a scrollbar in a vertical writing mode with direction: rtl (3.9d2)"},
       {"<div id=a>X</div>", "#a{writing-mode:vertical-lr;direction:rtl;overflow:hidden}", nullptr},
       {"<div id=a>X</div>", "#a{writing-mode:vertical-lr;direction:rtl;overflow:hidden;scrollbar-gutter:stable}",
-          "a scrollbar in a vertical writing mode with direction: rtl (3.9)"},
+          "a scrollbar in a vertical writing mode with direction: rtl (3.9d2)"},
       {"<div id=a><div id=b>X</div></div>", "#a{overflow:hidden} #b{writing-mode:vertical-rl}", nullptr},
       {"<div id=a><div id=b>X</div></div>", "#a{overflow:clip} #b{writing-mode:vertical-rl}", nullptr},
       // The viewport's, known in box generation: `scroll` in its inline axis in vertical-rl.
-      {"<div>X</div>", "html,body{writing-mode:vertical-rl} html{overflow-y:scroll}", "an inline-axis scrollbar in vertical-rl (3.9)"},
+      {"<div>X</div>", "html,body{writing-mode:vertical-rl} html{overflow-y:scroll}", "an inline-axis scrollbar in vertical-rl (3.9d2)"},
       {"<div>X</div>", "html,body{writing-mode:vertical-rl}", nullptr},
   };
   for (const Case & k : cases) {

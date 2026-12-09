@@ -356,7 +356,7 @@ GLAY_Result glay__text_check_span(const GLAY_TextProps * t, const GMARK_CSS_Comp
     for (size_t i = 0; i < n; i++) {
       const GMARK_CSS_Value * k = v->kind == GMARK_CSS_VAL_LIST ? &v->children[i] : v;
       if (!glay__is_keyword(k, "historical-forms")) {
-        REFUSE("font-variant-alternates: a value named by @font-feature-values", "3.9");
+        REFUSE("font-variant-alternates: a value named by @font-feature-values", "3.9d1");
         break;
       }
     }

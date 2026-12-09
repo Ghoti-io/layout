@@ -325,7 +325,7 @@ static bool from_outside(const GLAY_Counters * c, size_t inst) {
 }
 
 /* A counter() or counters() inside a style-contained element that would read a counter from outside it, and a quotation
-   mark inside one, whose depth CSS Containment 2, 3.4 also scopes: neither is built (3.9). */
+   mark inside one, whose depth CSS Containment 2, 3.4 also scopes: neither is built (3.9d2). */
 static const char * const OUTSIDE = "contain: style: counter() or counters() reading a counter from outside the style-contained element";
 
 /* Lists 3, 4.4.2, instantiate a counter, at the current depth. */
@@ -706,7 +706,7 @@ static GLAY_Result counter_function(GLAY_Counters * c, const GLAY_FlowProps * pr
     return r;
   }
   if (from_outside(c, inst)) {
-    return g->refuse(g->user, g->node, g->pseudo, OUTSIDE, "3.9", error);
+    return g->refuse(g->user, g->node, g->pseudo, OUTSIDE, "3.9d2", error);
   }
   /* The style is the declaration's: a name is looked up in the tree scope of the `content` that wrote it. */
   if ((r = counter_style(c, g, style, g->style, props->content, "content", &cs, &refused, error)) != GLAY_OK || refused) {
@@ -849,7 +849,7 @@ static GLAY_Result marker_string(GLAY_Counters * c, const GLAY_FlowProps * props
     return r;
   }
   if (from_outside(c, inst)) {
-    return g->refuse(g->user, g->node, g->pseudo, OUTSIDE, "3.9", error);
+    return g->refuse(g->user, g->node, g->pseudo, OUTSIDE, "3.9d2", error);
   }
   if ((r = snap(c, inst, error)) != GLAY_OK) {
     return r;

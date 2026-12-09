@@ -616,7 +616,7 @@ static GLAY_Result ask_replaced(const GLAY_FlowProps * props, GLAY_ModeStep * st
       /* A stretch that applies would size the box to fill, which its own layout cannot know: it sizes itself from its
          space alone, which carries no stretch. Laid out as normal, and refused. */
       if ((r = refusal_add(glay_step_allocator(step), l, l->child,
-               "justify-self: stretch on a block-level replaced element with an automatic inline size", "3.9d", error)) != GLAY_OK) {
+               "justify-self: stretch on a block-level replaced element with an automatic inline size", "3.9d2", error)) != GLAY_OK) {
         return r;
       }
       at = GLAY_ALIGN_NORMAL;
@@ -700,7 +700,7 @@ static GLAY_Result ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * step,
           /* A stretch that applies would fill this box's inline axis with the child's block size, which its own layout
              takes from its content. Laid out as normal, and refused. */
           if ((r = refusal_add(glay_step_allocator(step), l, l->child,
-                   "justify-self: stretch on an orthogonal block-level box with an automatic block size", "3.9d", error)) != GLAY_OK) {
+                   "justify-self: stretch on an orthogonal block-level box with an automatic block size", "3.9d2", error)) != GLAY_OK) {
             return r;
           }
           l->child_justify = GLAY_ALIGN_NORMAL;
@@ -2774,7 +2774,7 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
     const char * refused = glay__overflow_placement(&l->ov, &l->flow, l->inline_bar, l->block_bar);
     if (refused) {
       /* Box generation refuses a scrollbar it knows will show (`scroll`, a stable gutter); an `auto` one shows only now. */
-      return fail(error, GLAY_ERR_UNSUPPORTED, "The viewport's scrollbar shows where its placement is built in step 3.9", refused);
+      return fail(error, GLAY_ERR_UNSUPPORTED, "The viewport's scrollbar shows where its placement is built in step 3.9d2", refused);
     }
   }
   memset(&sc, 0, sizeof sc);

@@ -365,11 +365,11 @@ bool glay__overflow_scrolls(const GLAY_FlowProps * props, const GMARK_CSS_Comput
 void glay__overflow_read_viewport(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * source,
     const GMARK_CSS_Computed_Style * root, const GLAY_Environment * env, GLAY_OverflowUsed * out);
 
-/** What is refused (step 3.9) of placing the scrollbars of a scroll container `o` in `flow`: an inline-axis scrollbar
+/** What is refused (step 3.9d2) of placing the scrollbars of a scroll container `o` in `flow`: an inline-axis scrollbar
     (`inline_bar`), a block-axis one (`block_bar`), and a stable gutter. NULL: nothing. */
 const char * glay__overflow_placement(const GLAY_OverflowUsed * o, const GMARK_CSS_Flow * flow, bool inline_bar, bool block_bar);
 
-/** What box generation refuses of the scrollbars of a box of `style` laid out in `flow` (step 3.9), or NULL: the one
+/** What box generation refuses of the scrollbars of a box of `style` laid out in `flow` (step 3.9d2), or NULL: the one
     predicate box generation records and the block mode reads (a refused box's overflow is laid out as `visible`). */
 const char * glay__overflow_refusal(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow);
 
@@ -583,7 +583,7 @@ void glay__counters_close(GLAY_Counters * counters);
 
 /** The element about to be given to glay__counters_element() has style containment (CSS Containment 2, 3.4): until it
     closes, its counter-increment and counter-set and its descendants' act on counters of its own, and a counter() or
-    counters() that would read a counter from outside it, and any quotation mark, is refused (3.9). */
+    counters() that would read a counter from outside it, and any quotation mark, is refused (3.9d2). */
 GLAY_Result glay__counters_contain(GLAY_Counters * counters, GLAY_Error * error);
 /** A pseudo-element of the element last opened, in tree order: its counter properties when they apply, then its content's
     text, recorded for its box. `*nonempty` says whether that text is anything (inline content). Refusals go to `g->refuse`. */

@@ -197,14 +197,14 @@ void glay__replaced_refused(const GLAY_FlowProps * props, const GMARK_CSS_Comput
       /* CSS Images 4, 6.1: `snap` rounds the resolution to one that maps an image pixel to a whole number of device
          pixels; the environment carries no device pixel ratio yet. */
       *feature = "image-resolution: snap";
-      *step = "3.9";
+      *step = "3.9d2";
       return;
     }
   }
   if (ov && !glay__is_keyword(ov, "none")) {
     /* CSS Images 5's view box crops the natural size to a <basic-shape-rect>, whose geometry is the shapes slice's. */
     *feature = "object-view-box";
-    *step = "3.9";
+    *step = "3.9d2";
   }
 }
 

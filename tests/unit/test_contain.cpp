@@ -326,16 +326,16 @@ TEST(Contain, WhatIsRefusedIsNamed) {
   };
   const Case cases[] = {
       {"<div id=a>X</div>", "#a{contain:strict}", nullptr},
-      {"<div id=a>X</div>", "#a{content-visibility:auto}", "content-visibility: auto (3.9)"},
+      {"<div id=a>X</div>", "#a{content-visibility:auto}", "content-visibility: auto (3.9d2)"},
       {"<div id=a>X</div>", "#a{contain:size;contain-intrinsic-height:auto 10px}",
-          "contain-intrinsic-height: auto (a last remembered size) (3.9)"},
+          "contain-intrinsic-height: auto (a last remembered size) (3.9d2)"},
       // A last remembered size is asked for only where size containment applies.
       {"<div id=a>X</div>", "#a{contain-intrinsic-height:auto 10px}", nullptr},
-      {"<div id=a>X</div>", "#a::before{content:'X';contain:style}", "contain: style on a ::before or ::after (3.9)"},
+      {"<div id=a>X</div>", "#a::before{content:'X';contain:style}", "contain: style on a ::before or ::after (3.9d2)"},
       {"<div id=a>X</div>", "#a::after{content:'X';display:block;content-visibility:hidden}",
-          "content-visibility: hidden on a ::before or ::after (3.9)"},
+          "content-visibility: hidden on a ::before or ::after (3.9d2)"},
       {"<div id=a><span id=b>X</span></div>", "#a{counter-reset:n} #b{contain:style} #b::before{content:counter(n)}",
-          "contain: style: counter() or counters() reading a counter from outside the style-contained element (3.9)"},
+          "contain: style: counter() or counters() reading a counter from outside the style-contained element (3.9d2)"},
       {"<div id=a><span id=b>X</span></div>", "#b{contain:style} #b::before{content:counter(n)}", nullptr},
       {"<div id=a><q>X</q></div>", "#a{contain:style;quotes:'<' '>'}", nullptr},
       {"<div id=a><q>X</q></div>", "#a{contain:layout paint size;quotes:'<' '>'}", nullptr},

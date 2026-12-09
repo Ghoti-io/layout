@@ -419,7 +419,7 @@ TEST(FirstLine, Refusals) {
       {"<div id=a><div id=b>X</div></div>", "#a::first-line{font-size:30px} #b::first-line{font-size:10px}", nullptr},
       // The first formatted line inside an independent formatting context is not the outer block's.
       {"<div id=a><div id=b>X</div></div>", "#a::first-line{font-size:30px} #b{display:flow-root}",
-          "::first-line: its first formatted line in an independent formatting context (3.9)"},
+          "::first-line: its first formatted line in an independent formatting context (3.9d1)"},
       // Past an empty block there is no first formatted line (FirstLine.NoneAfterAnEmptyBlock).
       {"<div id=a><div id=b></div><div id=c>X</div></div>", "#a::first-line{font-size:30px}", nullptr},
       // A box on the line that sets what the ::first-line sets keeps its own (FirstLine.ABoxOnTheLineInheritsFromIt).
@@ -428,16 +428,16 @@ TEST(FirstLine, Refusals) {
       // A size the ::first-line does not set is the box's own on the line too.
       {"<div id=a><span id=s>X</span></div>", "#a::first-line{letter-spacing:3px} #s{font-size:10px}", nullptr},
       {"<div id=a>X<span id=s>Y</span></div>", "#a::first-line{font-size:30px} #s{display:inline-block}",
-          "an atomic inline under a ::first-line that changes the font or line height (its content inherits it) (3.9)"},
+          "an atomic inline under a ::first-line that changes the font or line height (its content inherits it) (3.9d1)"},
       {"<div id=a><div id=b>X</div></div>", "#a::first-line{font-size:30px} #b{font-size:10px}", nullptr},
       {"<div id=a>X</div>", "#a::first-line{white-space:pre}", "::first-line: white-space-collapse other than its element's (1b)"},
       {"<div id=a>X</div>", "#a::first-line{text-transform:uppercase}",
-          "::first-line: text-transform other than its element's (3.9)"},
-      {"<div id=a>X</div>", "#a::first-line{font-kerning:none}", "::first-line: font-kerning other than its element's (3.9)"},
+          "::first-line: text-transform other than its element's (3.9d1)"},
+      {"<div id=a>X</div>", "#a::first-line{font-kerning:none}", "::first-line: font-kerning other than its element's (3.9d1)"},
       // Nested: what the ::first-lines leave the line is checked against the innermost block, which #a's are not.
       {"<div id=a><div id=b>X</div></div>",
           "#a{text-transform:uppercase} #a::first-line{text-transform:uppercase} #b{text-transform:none} #b::first-line{color:red}",
-          "::first-line: text-transform other than its element's (3.9)"},
+          "::first-line: text-transform other than its element's (3.9d1)"},
       {"<div id=a><div id=b>X</div></div>",
           "#a{white-space:pre} #a::first-line{white-space:pre} #b{white-space:normal} #b::first-line{color:red}",
           "::first-line: white-space-collapse other than its element's (1b)"},
@@ -618,16 +618,16 @@ TEST(FirstLetter, Refusals) {
   refusals({
       {"<div id=a>X</div>", "#a::first-letter{color:red}", nullptr},
       {"<div id=a>XX</div>", "#a::first-letter{float:left}", "::first-letter: float (7)"},
-      {"<div id=a>XX</div>", "#a::before{content:'Y'} #a::first-letter{font-size:30px}", "::first-letter in ::before content (3.9)"},
+      {"<div id=a>XX</div>", "#a::before{content:'Y'} #a::first-letter{font-size:30px}", "::first-letter in ::before content (3.9d1)"},
       {"<div id=a>  XX</div>", "#a{white-space:pre} #a::first-letter{font-size:30px}", nullptr}, // AfterPreservedWhiteSpace
-      {"<div id=a>(<b>X</b></div>", "#a::first-letter{font-size:30px}", "::first-letter: punctuation before a letter in another box (3.9)"},
+      {"<div id=a>(<b>X</b></div>", "#a::first-letter{font-size:30px}", "::first-letter: punctuation before a letter in another box (3.9d1)"},
       {"<div id=a>X<b>.Y</b></div>", "#a::first-letter{font-size:30px}", nullptr}, // the letter alone (PunctuationInAnotherBoxStaysOut)
       // Two nest (FirstLetter.NestedOutermostFirst); past an empty block there is none (FirstLetter.NoneAfterAnEmptyBlock).
       {"<div id=a><div id=b>XX</div></div>", "#a::first-letter{font-size:30px} #b::first-letter{font-size:10px}", nullptr},
       {"<div id=a><div id=b></div>XX</div>", "#a::first-letter{font-size:30px}", nullptr},
       // The outer of two is the initial letter, its letter in the inner: an initial letter that is not a ::first-letter.
       {"<div id=a><div id=b>XX</div></div>", "#a::first-letter{initial-letter:2} #b::first-letter{color:red}",
-          "initial-letter on a box that is not a ::first-letter (3.9)"},
+          "initial-letter on a box that is not a ::first-letter (3.9d1)"},
       // It inherits from the box it is in (FirstLetter.InsideAnInlineBoxItInheritsFromIt).
       {"<div id=a><span id=s>XX</span></div>", "#a::first-letter{color:red} #s{letter-spacing:2px}", nullptr},
       {"<div id=a>X\xC2\xBB YY</div>", "#a::first-letter{font-size:30px}",
@@ -742,11 +742,11 @@ TEST(InitialLetter, Refusals) {
       {"<div id=a>XX</div>", "#a::first-letter{initial-letter:2;initial-letter-wrap:grid}",
           "initial-letter-wrap: grid (the 1ic of the containing block's font) (1b)"},
       {"<div id=a>XX</div>", "#a::first-letter{initial-letter:2;initial-letter-wrap:10%}", nullptr},
-      {"<div id=a><span id=s>XX</span></div>", "#s{initial-letter:2}", "initial-letter on a box that is not a ::first-letter (3.9)"},
+      {"<div id=a><span id=s>XX</span></div>", "#s{initial-letter:2}", "initial-letter on a box that is not a ::first-letter (3.9d1)"},
       {"<div id=a>XX</div>", "#a::first-line{font-size:30px} #a::first-letter{initial-letter:2}",
-          "initial-letter under a ::first-line that changes the font or line height it is sized against (3.9)"},
+          "initial-letter under a ::first-line that changes the font or line height it is sized against (3.9d1)"},
       {"<div id=a>XX</div>", "#a::first-line{line-height:30px} #a::first-letter{initial-letter:2}",
-          "initial-letter under a ::first-line that changes the font or line height it is sized against (3.9)"},
+          "initial-letter under a ::first-line that changes the font or line height it is sized against (3.9d1)"},
   });
 }
 

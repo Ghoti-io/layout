@@ -135,7 +135,7 @@ TEST(ContainerSize, AUnitAcrossItsContainersAxesIsRefused) {
     Page p("<div id=v><div id=k></div></div>", sheet);
     Context cx(p, false);
     layout(cx, viewport());
-    EXPECT_TRUE(has(cx.refused, "a container query length unit in an element whose inline axis is not its query container's (3.9)"))
+    EXPECT_TRUE(has(cx.refused, "a container query length unit in an element whose inline axis is not its query container's (3.9d2)"))
         << all(cx.refused);
     Context strict(p);
     GLAY_Error e{};
@@ -313,7 +313,7 @@ TEST(ContainerType, RefusedWhereLayoutKeepsNoContentBox) {
     const char * feature;
   } cases[] = {
       {"<div id=a></div>", "#a::before{content:'x';display:block;container-type:inline-size}",
-          "container-type on a ::before or ::after (3.9)"},
+          "container-type on a ::before or ::after (3.9d2)"},
   };
   for (const Case & k : cases) {
     Page p(k.body, k.sheet);
@@ -410,7 +410,7 @@ TEST(ContainerScrollState, WhatLayoutCannotAnswerIsRefused) {
   Page p("", "html{container-type:scroll-state}");
   Context cx(p, false);
   layout(cx, viewport());
-  EXPECT_TRUE(has(cx.refused, "a scroll-state container on the root element (its scroller is the viewport) (3.9)")) << all(cx.refused);
+  EXPECT_TRUE(has(cx.refused, "a scroll-state container on the root element (its scroller is the viewport) (3.9d2)")) << all(cx.refused);
 }
 
 // ---- details and ::details-content ----
@@ -433,17 +433,17 @@ TEST(ContainerDetails, WhatTheSlotBoxWouldChangeIsRefused) {
     const char * feature;
   } cases[] = {
       {"<details id=d><summary>S</summary><div>x</div></details>", "",
-          "a details element whose ::details-content skips its contents (a closed details) (3.9)"},
+          "a details element whose ::details-content skips its contents (a closed details) (3.9d2)"},
       {"<details open id=d><summary>S</summary></details>", "#d::details-content{container-type:inline-size}",
-          "a ::details-content that is a query container (3.9)"},
+          "a ::details-content that is a query container (3.9d2)"},
       {"<details open id=d><summary>S</summary></details>", "#d::details-content{padding:3px}",
-          "a ::details-content styled as a box of its own (3.9)"},
+          "a ::details-content styled as a box of its own (3.9d2)"},
       {"<details open id=d><summary>S</summary></details>", "#d::details-content{font-size:30px}",
-          "a ::details-content that sets what its contents inherit (3.9)"},
+          "a ::details-content that sets what its contents inherit (3.9d2)"},
       {"<details open id=d><summary>S</summary></details>", "#d::details-content{display:flow-root}",
-          "a ::details-content whose display is not block (3.9)"},
-      {"<details open id=d><div>x</div></details>", "", "a details element without a summary child (its default summary) (3.9)"},
-      {"<details open id=d>x<summary>S</summary></details>", "", "a details element with content before its summary (3.9)"},
+          "a ::details-content whose display is not block (3.9d2)"},
+      {"<details open id=d><div>x</div></details>", "", "a details element without a summary child (its default summary) (3.9d2)"},
+      {"<details open id=d>x<summary>S</summary></details>", "", "a details element with content before its summary (3.9d2)"},
   };
   for (const Case & k : cases) {
     Page p(k.body, k.sheet);

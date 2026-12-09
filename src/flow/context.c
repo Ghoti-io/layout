@@ -1043,10 +1043,10 @@ static GLAY_Result atomic_element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pse
     return r;
   }
   /* A block container's perspective reaches its children (CSS Transforms 2, 6), but an atomic inline is a child of a
-     line box, which carries none: a transformed one under its block container's perspective is refused (3.9), and
+     line box, which carries none: a transformed one under its block container's perspective is refused (3.9d2), and
      laid out without it. */
   if (place->perspective && glay__transform_any(&c->props, style) &&
-      (r = refuse(c, n, pseudo, "a transformed atomic inline under its block container's perspective", "3.9", error)) !=
+      (r = refuse(c, n, pseudo, "a transformed atomic inline under its block container's perspective", "3.9d2", error)) !=
           GLAY_OK) {
     return r;
   }
@@ -1068,7 +1068,7 @@ static bool scrolls_here(const GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Co
 /* `contain` and `content-visibility` (CSS Containment 2) on a box they apply to: a block container, an atomic inline or a
    replaced element (`replaced`). Layout and paint containment make the box independent (`*independent`, 3.1 and 3.3);
    size containment is the block mode's and the replaced sizing's; `content-visibility: hidden` skips the contents
-   (`*skips`). What is not built is refused (step 3.9) and laid out as the initial value: `content-visibility: auto`,
+   (`*skips`). What is not built is refused (step 3.9d2) and laid out as the initial value: `content-visibility: auto`,
    whose skipping follows the box's relevance to the user, which is the caller's to know; a last remembered size
    (`contain-intrinsic-size: auto`), which is a size from an earlier layout; inline-size containment of a replaced
    element; and style containment or skipped contents on a ::before or ::after, whose content is generated in one
@@ -1084,7 +1084,7 @@ static GLAY_Result containment_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo 
     return GLAY_OK;
   }
   if (glay__is_keyword(gmark_css_computed_root(style, c->props.content_visibility), "auto") &&
-      (r = refuse(c, n, pseudo, "content-visibility: auto", "3.9", error)) != GLAY_OK) {
+      (r = refuse(c, n, pseudo, "content-visibility: auto", "3.9d2", error)) != GLAY_OK) {
     return r;
   }
   if (k.size || k.inline_size) {
@@ -1096,27 +1096,27 @@ static GLAY_Result containment_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo 
       }
       if (remembered && (r = refuse(c, n, pseudo, w == 0 ? "contain-intrinsic-width: auto (a last remembered size)"
                                                          : "contain-intrinsic-height: auto (a last remembered size)",
-                             "3.9", error)) != GLAY_OK) {
+                             "3.9d2", error)) != GLAY_OK) {
         return r;
       }
     }
   }
   if (replaced && k.inline_size && !k.size &&
-      (r = refuse(c, n, pseudo, "contain: inline-size on a replaced element", "3.9", error)) != GLAY_OK) {
+      (r = refuse(c, n, pseudo, "contain: inline-size on a replaced element", "3.9d2", error)) != GLAY_OK) {
     return r;
   }
   if (pseudo != GLAY_PSEUDO_NONE && k.skips &&
-      (r = refuse(c, n, pseudo, "content-visibility: hidden on a ::before or ::after", "3.9", error)) != GLAY_OK) {
+      (r = refuse(c, n, pseudo, "content-visibility: hidden on a ::before or ::after", "3.9d2", error)) != GLAY_OK) {
     return r;
   }
   if (pseudo != GLAY_PSEUDO_NONE && k.contain_style &&
       (r = refuse(c, n, pseudo, k.query ? "container-type on a ::before or ::after" : "contain: style on a ::before or ::after",
-           "3.9", error)) != GLAY_OK) {
+           "3.9d2", error)) != GLAY_OK) {
     return r;
   }
   /* A query container's content box is a block container's (the block mode keeps it on the fragment); a replaced
      element's is not kept, so `container-type` on one is refused (the containment it gives is laid out). */
-  if (replaced && k.query && (r = refuse(c, n, pseudo, "container-type on a replaced element", "3.9", error)) != GLAY_OK) {
+  if (replaced && k.query && (r = refuse(c, n, pseudo, "container-type on a replaced element", "3.9d2", error)) != GLAY_OK) {
     return r;
   }
   /* CSS Conditional 5, 5.1: a size query container "establishes an independent formatting context". */
@@ -1129,7 +1129,7 @@ static GLAY_Result containment_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo 
 /* Transforms on a transformable box (CSS Transforms 1, 3: a block-level or atomic inline-level box; an inline box takes
    none). Its matrix is the block mode's (transform.c), and it extends its parent's scrollable overflow; the containing
    block it makes for fixed and absolute descendants and its stacking context are step 4's, and its painting 5b's. Not
-   built, and refused (step 3.9) and laid out as the initial value: an `offset-path` other than `none` (Motion Path 1),
+   built, and refused (step 3.9d2) and laid out as the initial value: an `offset-path` other than `none` (Motion Path 1),
    whose path geometry places the box; and `transform-style: preserve-3d` (CSS Transforms 2, 4), whose 3D rendering
    context keeps a descendant's depth instead of flattening it at each box. With `offset-path: none` the other `offset-*`
    properties move nothing. */
@@ -1137,11 +1137,11 @@ static GLAY_Result transform_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo ps
     GLAY_Error * error) {
   GLAY_Result r;
   if (!glay__is_keyword(gmark_css_computed_root(style, c->props.offset_path), "none") &&
-      (r = refuse(c, n, pseudo, "offset-path (a motion path)", "3.9", error)) != GLAY_OK) {
+      (r = refuse(c, n, pseudo, "offset-path (a motion path)", "3.9d2", error)) != GLAY_OK) {
     return r;
   }
   if (glay__is_keyword(gmark_css_computed_root(style, c->props.transform_style), "preserve-3d") &&
-      (r = refuse(c, n, pseudo, "transform-style: preserve-3d (a 3D rendering context)", "3.9", error)) != GLAY_OK) {
+      (r = refuse(c, n, pseudo, "transform-style: preserve-3d (a 3D rendering context)", "3.9d2", error)) != GLAY_OK) {
     return r;
   }
   return GLAY_OK;
@@ -1149,7 +1149,7 @@ static GLAY_Result transform_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo ps
 
 /* `overflow` (CSS Overflow 3, 3): a value other than `visible` or `clip` in either axis makes a block container a scroll
    container (`*scroll`), which establishes an independent formatting context; `clip` clips without one. Where its
-   scrollbars go outside the placements both pinned browsers agree on is refused (glay__overflow_refusal(), step 3.9), and
+   scrollbars go outside the placements both pinned browsers agree on is refused (glay__overflow_refusal(), step 3.9d2), and
    its overflow is laid out as `visible`. The element whose values went to the viewport (CSS Overflow 3, 3.3) has a used
    `visible`; the viewport's own are checked where the principal writing mode is known (build()). An inline box's is not
    read: `overflow` does not apply to it. */
@@ -1162,7 +1162,7 @@ static GLAY_Result overflow_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pse
     return GLAY_OK;
   }
   if ((refused = glay__overflow_refusal(&c->props, style, &flow)) != NULL) {
-    return refuse(c, n, pseudo, refused, "3.9", error);
+    return refuse(c, n, pseudo, refused, "3.9d2", error);
   }
   *scroll = glay__overflow_scrolls(&c->props, style);
   return GLAY_OK;
@@ -1231,7 +1231,7 @@ static GLAY_Result collapsible_text(GLAY_Context * c, GLAY_Node t, const GMARK_C
 
 /* An HTML `details` (the HTML Standard's rendering, "The details and summary elements"): its first `summary` child is
    slotted first and the rest of its children into its `::details-content`, a `display: block` box layout does not
-   generate (step 3.9 builds it). Laid out without that box, the children are laid out alike when it would be no box of
+   generate (step 3.9d2 builds it). Laid out without that box, the children are laid out alike when it would be no box of
    its own: an open details, its summary first, a slot whose only non-initial value of the properties that make a box is
    the user agent's `display: block`, and which passes down what its details does. Otherwise it is refused by name:
    a closed details (its slot's `content-visibility: hidden` skips the contents), a slot that is a query container
@@ -1325,7 +1325,7 @@ static GLAY_Result details_check(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_
       }
     }
   }
-  return refused ? refuse(c, n, GLAY_PSEUDO_NONE, refused, "3.9", error) : GLAY_OK;
+  return refused ? refuse(c, n, GLAY_PSEUDO_NONE, refused, "3.9d2", error) : GLAY_OK;
 }
 
 /* `container-type` and `container-name` (CSS Conditional 5, 5.1 and 5.2) on any element: what makes a query container
@@ -1590,7 +1590,7 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
     goto done;
   }
   if (pseudo != GLAY_PSEUDO_FIRST_LETTER && glay__inline_initial_letter(&c->inl, style) &&
-      (r = refuse(c, n, pseudo, "initial-letter on a box that is not a ::first-letter", "3.9", error)) != GLAY_OK) {
+      (r = refuse(c, n, pseudo, "initial-letter on a box that is not a ::first-letter", "3.9d1", error)) != GLAY_OK) {
     goto done;
   }
   if (display.kind == GLAY_DISPLAY_CONTENTS && is_root) {
@@ -1670,7 +1670,7 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
       glay__containment_read(&c->props, style, &k);
       if (k.contain_style && pseudo != GLAY_PSEUDO_NONE &&
           (r = refuse(c, n, pseudo, k.query ? "container-type on a ::before or ::after" : "contain: style on a ::before or ::after",
-               "3.9", error)) != GLAY_OK) {
+               "3.9d2", error)) != GLAY_OK) {
         goto done;
       }
       out->style_contain = k.contain_style && pseudo == GLAY_PSEUDO_NONE;
@@ -1741,7 +1741,7 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
   if (parent_flow && glay__min_intrinsic_sizing_set(&c->props, style)) {
     GMARK_CSS_Flow own = gmark_css_computed_flow(style);
     if (gmark_css_flow_axis(&own, true) != gmark_css_flow_axis(parent_flow, true) &&
-        (r = refuse(c, n, pseudo, "min-intrinsic-sizing on an orthogonal flow", "3.9d", error)) != GLAY_OK) {
+        (r = refuse(c, n, pseudo, "min-intrinsic-sizing on an orthogonal flow", "3.9d2", error)) != GLAY_OK) {
       goto done;
     }
   }
@@ -2106,13 +2106,13 @@ static GLAY_Result block_pseudos(GLAY_Context * c, size_t fi, GLAY_Error * error
       GLAYINLINE_TextFitMode mode;
       GLAYINLINE_TextFitScope scope;
       double limit;
-      if (differs && (r = refuse(c, f->node, GLAY_PSEUDO_FIRST_LINE, differs, "3.9", error)) != GLAY_OK) {
+      if (differs && (r = refuse(c, f->node, GLAY_PSEUDO_FIRST_LINE, differs, "3.9d1", error)) != GLAY_OK) {
         gmark_css_computed_free(s);
         return r;
       }
       /* text-fit lays each line again at its factor (inline.c fit_lines()); the first line's own paragraph is not. */
       if (glay__text_fit(&c->inl.t, f->style, &mode, &scope, &limit) &&
-          (r = refuse(c, f->node, GLAY_PSEUDO_FIRST_LINE, "text-fit in a block with a ::first-line", "3.9", error)) != GLAY_OK) {
+          (r = refuse(c, f->node, GLAY_PSEUDO_FIRST_LINE, "text-fit in a block with a ::first-line", "3.9d1", error)) != GLAY_OK) {
         gmark_css_computed_free(s);
         return r;
       }
@@ -2250,7 +2250,7 @@ static GLAY_Result first_letter(GLAY_Context * c, size_t fi, GLAY_Node n, const 
       return fail(error, GLAY_ERR_OOM, "Out of memory finding a first letter", NULL);
     }
     if (with > len - skip && (r = refuse(c, node, GLAY_PSEUDO_FIRST_LETTER,
-                                  "::first-letter: punctuation before a letter in another box", "3.9", error)) != GLAY_OK) {
+                                  "::first-letter: punctuation before a letter in another box", "3.9d1", error)) != GLAY_OK) {
       return r;
     }
     return text_append(c, fi, n, style, s, len, version, error);
@@ -2330,7 +2330,7 @@ static GLAY_Result first_letter(GLAY_Context * c, size_t fi, GLAY_Node n, const 
     /* The outermost is the initial letter (CSS Inline 3, 7.2: the first-most inline-level box whose ancestors there
        have `initial-letter: normal`), and the letter's text is in the boxes nested in it. */
     fl_cancel(c);
-    if ((r = refuse(c, node, GLAY_PSEUDO_FIRST_LETTER, "initial-letter on a box that is not a ::first-letter", "3.9", error)) !=
+    if ((r = refuse(c, node, GLAY_PSEUDO_FIRST_LETTER, "initial-letter on a box that is not a ::first-letter", "3.9d1", error)) !=
         GLAY_OK) {
       return r;
     }
@@ -2372,7 +2372,7 @@ static GLAY_Result first_letter(GLAY_Context * c, size_t fi, GLAY_Node n, const 
         (ok && !glay__is_keyword(gmark_css_computed_root(in, c->inl.p.float_), "none") &&
             (r = refuse(c, nn, GLAY_PSEUDO_FIRST_LETTER, "::first-letter: float", "7", error)) != GLAY_OK) ||
         (ok && j + 1 < c->fl_nest_count && glay__inline_initial_letter(&c->inl, in) &&
-            (r = refuse(c, nn, GLAY_PSEUDO_FIRST_LETTER, "initial-letter on a box that is not a ::first-letter", "3.9", error)) !=
+            (r = refuse(c, nn, GLAY_PSEUDO_FIRST_LETTER, "initial-letter on a box that is not a ::first-letter", "3.9d1", error)) !=
                 GLAY_OK) ||
         (ok && (r = glay__inline_check_initial_letter(&c->inl, in, inline_refuse, &ir, error)) != GLAY_OK)) {
       gmark_css_computed_free(in);
@@ -2411,7 +2411,7 @@ static GLAY_Result first_letter_generated(GLAY_Context * c, GLAY_Node node, GLAY
   fl_cancel(c);
   (void)node;
   return refuse(c, at, GLAY_PSEUDO_FIRST_LETTER,
-      pseudo == GLAY_PSEUDO_AFTER ? "::first-letter in ::after content" : "::first-letter in ::before content", "3.9", error);
+      pseudo == GLAY_PSEUDO_AFTER ? "::first-letter in ::after content" : "::first-letter in ::before content", "3.9d1", error);
 }
 
 /* A text node in frame `fi` (CSS 2 §9.2.2.1: an anonymous inline box of its parent's style). All white space that
@@ -2996,7 +2996,7 @@ static GLAY_Result enter(GLAY_Context * c, size_t count, GLAY_Error * error) {
        sequence waiting for this block would be its contents, skipped with them; that is refused, and it goes in. */
     if (c->runin_count && f->node == c->runin_target && f->kind == FRAME_BLOCK) {
       if ((r = refuse(c, f->node, GLAY_PSEUDO_NONE, "display: run-in before a block whose content-visibility is hidden",
-               "3.9", error)) != GLAY_OK) {
+               "3.9d2", error)) != GLAY_OK) {
         return r;
       }
       return runin_emit(c, count, error);
@@ -4324,7 +4324,7 @@ static GLAY_Result first_line_check(GLAY_Context * c, const GLAY_Box * b, GLAY_E
   }
   if (independent) {
     return refuse(c, glay_box_node(b), GLAY_PSEUDO_FIRST_LINE, "::first-line: its first formatted line in an independent formatting context",
-        "3.9", error);
+        "3.9d1", error);
   }
   if (!glay__inline_owner(&c->inl, a)) {
     /* No line: the first in-flow block-level child has no first formatted line, so neither has `b` ("If no such line
@@ -4355,7 +4355,7 @@ static GLAY_Result first_line_check(GLAY_Context * c, const GLAY_Box * b, GLAY_E
       }
     }
     if ((differs = glay__text_first_line_differs(&c->inl.t, nested, s)) != NULL &&
-        (r = refuse(c, glay_box_node(b), GLAY_PSEUDO_FIRST_LINE, differs, "3.9", error)) != GLAY_OK) {
+        (r = refuse(c, glay_box_node(b), GLAY_PSEUDO_FIRST_LINE, differs, "3.9d1", error)) != GLAY_OK) {
       gmark_css_computed_free(nested);
       return r;
     }
@@ -4388,7 +4388,7 @@ static GLAY_Result first_line_check(GLAY_Context * c, const GLAY_Box * b, GLAY_E
         metric = metric || (ids[i] != c->inl.p.letter_spacing && ids[i] != c->inl.p.word_spacing && ids[i] != c->inl.p.font_variant_numeric);
       }
       if (metric && (r = refuse(c, glay_box_node(q), GLAY_PSEUDO_FIRST_LETTER,
-                         "initial-letter under a ::first-line that changes the font or line height it is sized against", "3.9", error)) !=
+                         "initial-letter under a ::first-line that changes the font or line height it is sized against", "3.9d1", error)) !=
                         GLAY_OK) {
         gmark_css_computed_free(nested);
         return r;
@@ -4399,7 +4399,7 @@ static GLAY_Result first_line_check(GLAY_Context * c, const GLAY_Box * b, GLAY_E
     }
     if (glay__inline_atomic(&c->inl, q)) {
       if ((r = refuse(c, glay_box_node(q), glay_box_pseudo(q),
-               "an atomic inline under a ::first-line that changes the font or line height (its content inherits it)", "3.9", error)) !=
+               "an atomic inline under a ::first-line that changes the font or line height (its content inherits it)", "3.9d1", error)) !=
           GLAY_OK) {
         gmark_css_computed_free(nested);
         return r;
@@ -4836,7 +4836,7 @@ static GLAY_Result build(GLAY_Context * c, GLAY_Error * error) {
     refused = glay__overflow_placement(&vo, &c->icb_flow, glay__overflow_inline(&vo, &c->icb_flow) == GLAY_OVERFLOW_SCROLL,
         glay__overflow_block(&vo, &c->icb_flow) == GLAY_OVERFLOW_SCROLL);
     c->viewport_data.refused = refused != NULL;
-    if (refused && (r = refuse(c, c->viewport_data.source, GLAY_PSEUDO_NONE, refused, "3.9", error)) != GLAY_OK) {
+    if (refused && (r = refuse(c, c->viewport_data.source, GLAY_PSEUDO_NONE, refused, "3.9d2", error)) != GLAY_OK) {
       gmark_css_computed_free(made.style);
       return r;
     }
@@ -5385,7 +5385,7 @@ static bool cq_refuse_read(void * user, const GLAY_ContainerRead * read) {
 
 /* The refusals container queries make once the answers stand: an assumed metric behind a query's answer; a scroll-state
    query when the caller gives a scroll state; a scroll-state container that is a snap target (snapping is the caller's
-   scrolling) or the root element (whose scroller is the viewport, step 3.9); and `cycle`, a scroll-state answer that
+   scrolling) or the root element (whose scroller is the viewport, step 3.9d2); and `cycle`, a scroll-state answer that
    flips with the styles it decides. */
 static GLAY_Result cq_refusals(GLAY_Context * c, const GLAY_Environment * env, bool cycle, GLAY_Error * error) {
   CQRefusals q;
@@ -5405,7 +5405,7 @@ static GLAY_Result cq_refusals(GLAY_Context * c, const GLAY_Environment * env, b
       break;
     }
     if (e->has_state && e->root &&
-        !cq_refuse(&q, e->node, "a scroll-state container on the root element (its scroller is the viewport)", "3.9")) {
+        !cq_refuse(&q, e->node, "a scroll-state container on the root element (its scroller is the viewport)", "3.9d2")) {
       break;
     }
   }
@@ -5417,7 +5417,7 @@ static GLAY_Result cq_refusals(GLAY_Context * c, const GLAY_Environment * env, b
   /* Markup takes a `cqi`, `cqb`, `cqmin` or `cqmax` in its query container's axes, which both pinned browsers take in
      the element's own (CSS Conditional 5, 7: the units "are evaluated using the same rules as container size queries
      on the relevant axis"): an element, or its ::before or ::after, whose inline axis is not its container's, and that
-     reads a container through a unit, is refused (3.9, markup's to answer). */
+     reads a container through a unit, is refused (3.9d2, markup's to answer). */
   for (size_t i = 0; r == GLAY_OK && i + 1 < q.units_n && !(c->strict && q.any); i += 2) {
     GLAY_Node el = q.units[i];
     if (seen_get(&q.seen, el) & CQ_AXES) {
@@ -5446,7 +5446,7 @@ static GLAY_Result cq_refusals(GLAY_Context * c, const GLAY_Environment * env, b
       }
     }
     if (r == GLAY_OK && across &&
-        !cq_refuse(&q, el, "a container query length unit in an element whose inline axis is not its query container's", "3.9")) {
+        !cq_refuse(&q, el, "a container query length unit in an element whose inline axis is not its query container's", "3.9d2")) {
       break;
     }
   }
