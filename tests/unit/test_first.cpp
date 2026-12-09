@@ -993,9 +993,8 @@ TEST(FirstLetter, Refusals) {
       // Two nest (FirstLetter.NestedOutermostFirst); past an empty block there is none (FirstLetter.NoneAfterAnEmptyBlock).
       {"<div id=a><div id=b>XX</div></div>", "#a::first-letter{font-size:30px} #b::first-letter{font-size:10px}", nullptr},
       {"<div id=a><div id=b></div>XX</div>", "#a::first-letter{font-size:30px}", nullptr},
-      // The outer of two is the initial letter, its letter in the inner: an initial letter that is not a ::first-letter.
-      {"<div id=a><div id=b>XX</div></div>", "#a::first-letter{initial-letter:2} #b::first-letter{color:red}",
-          "initial-letter on an inline box whose content is not one text run in its style (3.9d3)"},
+      // The outer of two is the initial letter, its letter in the inner (InitialLetter.ItsContentHoldsBoxes).
+      {"<div id=a><div id=b>XX</div></div>", "#a::first-letter{initial-letter:2} #b::first-letter{color:red}", nullptr},
       // It inherits from the box it is in (FirstLetter.InsideAnInlineBoxItInheritsFromIt).
       {"<div id=a><span id=s>XX</span></div>", "#a::first-letter{color:red} #s{letter-spacing:2px}", nullptr},
       {"<div id=a>X\xC2\xBB YY</div>", "#a::first-letter{font-size:30px}",
@@ -1193,6 +1192,71 @@ TEST(InitialLetter, ARaisedCapMovesTheLinesDown) {
   EXPECT_EQ(l.at(p.el("#b")).y, px(100));
 }
 
+// An initial letter whose content holds inline boxes: they are in its own paragraph at its used size (CSS Inline 3,
+// 7.2), each a fragment in the letter's with its own edges. #l's XX is set at 45px (90 by 45px), #b's X the second 45px
+// of it; with 5px of padding on each side #b takes 55px and the letter 100px.
+TEST(InitialLetter, ItsContentHoldsBoxes) {
+  {
+    Page p("<div id=a><span id=l>X<b id=b>X</b></span> <span id=s>XX</span> XX XX</div>",
+        std::string(kBase) + "#a{width:300px} #l{initial-letter:2}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+    EXPECT_EQ(l.at(p.el("#l")), R(0, 0, 90, 45));
+    EXPECT_EQ(l.rects[p.el("#l")].size(), 1u); // its own box is the letter's fragment, not one inside it
+    EXPECT_EQ(l.at(p.el("#b")), R(45, 0, 45, 45));
+    EXPECT_EQ(l.at(p.el("#s")), R(110, 0, 40, 20));
+  }
+  {
+    // The block's indent and alignment are its lines', not the letter's own line's (it inherits them).
+    Page p("<div id=a><span id=l>X<b id=b>X</b></span> <span id=s>XX</span></div>",
+        std::string(kBase) + "#a{width:300px;text-indent:10px;text-align:center} #l{initial-letter:2}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+    EXPECT_EQ(l.at(p.el("#l")).w, px(90));
+    EXPECT_EQ(l.at(p.el("#b")).x - l.at(p.el("#l")).x, px(45));
+  }
+  {
+    // Content it is not laid out from: an ordinary inline box.
+    Page p("<div id=a><span id=l>X<b>X</b></span> XX</div>", std::string(kBase) + "#a{width:300px} #l{initial-letter:2} b{font-size:30px}");
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.at(p.el("#l")).h, px(20));
+  }
+  {
+    Page p("<div id=a><span id=l>X<b id=b>X</b>X</span> <span id=s>XX</span></div>",
+        std::string(kBase) + "#a{width:300px} #l{initial-letter:2;padding:4px 0 0 3px} b{padding:2px 5px}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+    // Its 4px of padding over reach above the first line, which moves the lines down 4px.
+    EXPECT_EQ(l.at(p.el("#l")), R(0, 0, 148, 49));
+    EXPECT_EQ(l.at(p.el("#b")), R(48, 2, 55, 49));
+    EXPECT_EQ(l.at(p.el("#s")), R(168, 4, 40, 20));
+  }
+  {
+    // Nested ::first-letters (CSS Pseudo 4, 3.2): #a's is the initial letter, holding #b's, which holds the text and adds
+    // 5px of padding on each side at the letter's size.
+    Page p("<div id=a><div id=b>XX <span id=s>XX</span></div></div>",
+        std::string(kBase) + "#a{width:300px} #a::first-letter{initial-letter:2} #b::first-letter{padding:0 5px}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+    EXPECT_EQ(letter_texts(l), (std::vector<std::string>{"", "X"}));
+    ASSERT_EQ(l.letters[p.el("#a")].size(), 1u);
+    ASSERT_EQ(l.letters[p.el("#b")].size(), 1u);
+    EXPECT_EQ(l.letters[p.el("#a")][0], R(0, 0, 55, 45));
+    EXPECT_EQ(l.letters[p.el("#b")][0], R(0, 0, 55, 45));
+    EXPECT_EQ(l.at(p.el("#s")), R(95, 0, 40, 20));
+  }
+}
+
 // An atomic initial letter (CSS Inline 3, Initial Letter Layout): an inline-block whose automatic block size "is
 // determined as for an inline initial letter with border-box alignment, and is definite": its border box spans the
 // body's cap height on the first line (16px) and one more line (20px), 36px, at the top of the first line. Its width is
@@ -1326,9 +1390,23 @@ TEST(InitialLetter, Refusals) {
       {"<div id=a>X<span id=s>X<b>X</b></span></div>", "#s{initial-letter:2}", nullptr},
       {"<div id=a><span id=s>XX</span></div>", "#s{initial-letter:2.5}",
           "initial-letter: a size that is not a whole number of lines, or past a thousand (1b)"},
-      // CSS Inline 3's example: the outer is the letter, the inner's is normal.
-      {"<div id=a><em id=s><b>X</b>X</em></div>", "#s{initial-letter:2} b{initial-letter:3}", "initial-letter on an inline box whose content is not one text run in its style (3.9d3)"},
-      {"<div id=a><span id=s>X<b>X</b></span></div>", "#s{initial-letter:2}", "initial-letter on an inline box whose content is not one text run in its style (3.9d3)"},
+      // CSS Inline 3's example: the outer is the letter, the inner's is normal (InitialLetter.ItsContentHoldsBoxes).
+      {"<div id=a><em id=s><b>X</b>X</em></div>", "#s{initial-letter:2} b{initial-letter:3}", nullptr},
+      {"<div id=a><span id=s>X<b>X</b></span></div>", "#s{initial-letter:2}", nullptr},
+      {"<div id=a><div id=b>XX</div></div>", "#a::first-letter{initial-letter:2} #b::first-letter{color:red}", nullptr},
+      {"<div id=a><div id=b>XX</div></div>", "#a::first-letter{color:red} #b::first-letter{initial-letter:2}", nullptr},
+      // What it is not laid out from.
+      {"<div id=a><span id=s>X<b>X</b></span></div>", "#s{initial-letter:2} b{font-size:30px}",
+          "initial-letter on a box whose content holds a box of another font-size (CSS Inline 3, ISSUE 4988: \"What about "
+          "inheritance to descendants?\") (3.9e)"},
+      {"<div id=a><div id=b>XX</div></div>", "#a::first-letter{initial-letter:2} #b::first-letter{font-size:30px}",
+          "initial-letter on a box whose content holds a box of another font-size (CSS Inline 3, ISSUE 4988: \"What about "
+          "inheritance to descendants?\") (3.9e)"},
+      {"<div id=a><span id=s>X<br>X</span></div>", "#s{initial-letter:2}",
+          "initial-letter on a box whose content holds an atomic inline, a forced line break or ruby (3.9e)"},
+      {"<div id=a><span id=s>X<i style=display:inline-block>X</i></span></div>", "#s{initial-letter:2}",
+          "initial-letter on a box whose content holds an atomic inline, a forced line break or ruby (3.9e)"},
+      {"<div id=a><span id=s><b></b></span>X</div>", "#s{initial-letter:2}", "initial-letter on a box with no text (3.9e)"},
       // An atomic initial letter (InitialLetter.AnAtomicInitialLetter), and what it is not laid out with.
       {"<div id=a><span id=s>XX</span></div>", "#s{initial-letter:2;display:inline-block}", nullptr},
       {"<div id=a><span id=s>XX</span></div>", "#s{initial-letter:2.5;display:inline-block}",

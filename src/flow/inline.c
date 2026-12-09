@@ -461,18 +461,6 @@ bool glay__inline_initial_applies(const GLAY_InlineEnv * env, const GLAY_Box * b
   }
 }
 
-const char * glay__inline_initial_text(const GLAY_InlineEnv * env, const GLAY_Box * box, size_t * length) {
-  const GLAY_Box * k = glay_box_first_child(box);
-  const char * t = glay_box_text(box, length);
-  if (k) {
-    if (glay_box_next_sibling(k) || !glay__inline_text(env, k) || (t && *length)) {
-      return NULL;
-    }
-    t = glay_box_text(k, length);
-  }
-  return t && *length ? t : NULL;
-}
-
 bool glay__inline_owner(const GLAY_InlineEnv * env, const GLAY_Box * box) {
   const GLAY_Box * k = glay_box_first_child(box);
   size_t n = 0;
@@ -2681,6 +2669,7 @@ typedef struct Letter {
   size_t span;           /* an atomic initial letter's span */
   bool refuse_first;     /* an atomic initial letter whose `initial-letter-wrap: first` behaves as `all` (refused) */
   struct Holder * h;     /* its paragraph, laid out */
+  struct Para * para;    /* an inline initial letter's paragraph, its boxes' (paragraph_make()); its holder is `h` */
   double size;           /* the font size it is set at */
   double ascent, descent; /* its content area about its baseline, its font's */
   double baseline;
@@ -2696,6 +2685,10 @@ typedef struct Build {
   const GMARK_CSS_Flow * flow;
   GLAY_Unit content_inline;
   bool * clamped;
+  /* An inline initial letter's own paragraph (initial_make()) when above zero: the font size every box and run in it is
+     set at, the letter's used one (CSS Inline 3, 7.2); its first Elem is the letter, whose edges are its fragment's. */
+  double letter_size;
+  double frag_dx, frag_dy; /* where its line's origin is in the letter's fragment, px (letter_on_line()) */
   char * text;
   size_t length, cap;
   SpanInfo * info;
@@ -2845,11 +2838,20 @@ static GLAY_Result enter(Build * b, const GLAY_Box * box, size_t parent, GLAY_Er
   read_size(env, s, &e->size, b->clamped);
   e->line_height = used_line_height(env, s, e->font, e->size, b->clamped);
   read_shift(env, s, &e->shift);
+  if (b->letter_size > 0) {
+    /* In an initial letter's own paragraph every box is at the letter's used size, its line height not used (CSS
+       Inline 3, 7.2: "These used font size calculations do not affect the computed font-size"; box generation refuses
+       a box of another computed size, glay__inline_letter_content()). The letter's own edges are its fragment's. */
+    e->size = b->letter_size;
+    if (b->ecount == 0) {
+      e->ms = e->me = e->bps = e->bpe = e->block_before = e->block_after = e->mbs = e->mbe = 0;
+    }
+  }
   {
     /* An initial letter: a ::first-letter with its text (CSS Pseudo 4, 3), or an inline box first-most in its block
        container (CSS Inline 3, Applicability) whose content is its text; one per paragraph. */
-    size_t n = 0;
-    e->initial = !b->letter.on && initial_taken(env, s) && glay__inline_initial_text(env, box, &n) &&
+    const char * step = NULL;
+    e->initial = !b->letter.on && initial_taken(env, s) && !glay__inline_letter_content(env, box, &step) &&
                  (glay_box_pseudo(box) == GLAY_PSEUDO_FIRST_LETTER || glay__inline_initial_applies(env, box));
   }
   if (e->initial) {
@@ -3183,7 +3185,7 @@ static GLAY_Result collect_run(Build * b, const GLAY_Box * k, const GLAY_Box * l
         }
         cur = b->ecount - 1;
         if (b->elems[cur].initial) {
-          /* An initial letter: its text, a text run's in it or its own, is its own paragraph (initial_make()). */
+          /* An initial letter: its content is its own paragraph (initial_make()). */
         }
         else if (role == GLAY_RUBY_PRINCIPAL && glay_box_first_child(k)) {
           /* A run-in ruby's principal box: its children are its anonymous ruby container's (CSS Ruby 1, 2.1.2). */
@@ -3894,6 +3896,11 @@ static GLAY_Result frag_of(Build * b, const GLAY_Box * box, double left, double 
   if ((r = glay_fragment_builder_create(b->a, box, b->flow, &fb, error)) != GLAY_OK) {
     return r;
   }
+  /* In an initial letter's own paragraph, its line is where the letter's content is in its fragment (letter_on_line()). */
+  left += b->frag_dx;
+  right += b->frag_dx;
+  top += b->frag_dy;
+  bottom += b->frag_dy;
   if (!glay_unit_from_measure(right - left, &size.inline_size, b->clamped) ||
       !glay_unit_from_measure(bottom - top, &size.block_size, b->clamped) ||
       !glay_unit_from_measure(far_start(flow) ? content_px - right : left, &at.inline_offset, b->clamped) ||
@@ -4516,6 +4523,11 @@ static GLAYINLINE_Result letter_exclusion(const Letter * L, double top, double h
   return GLAYINLINE_OK;
 }
 
+static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Unit edge_basis,
+    const GLAY_Unit * indent_basis, const GLAY_InlineAtom * atoms, size_t atom_count, int pass, const FirstLine * first,
+    double letter_size, const GLAY_Allocator * a, Para * p, bool * clamped, GLAY_Error * error);
+static void paragraph_free(const GLAY_Allocator * a, Para * p);
+
 /* The initial letter of a paragraph (Build::letter, found by enter()): its size and place from layout-inline, against
    the body's line pitch and first baseline, which are its root inline box's (CSS Inline 3, 7.2: the lines are the
    containing block's); its own paragraph laid out; its margin box; and its advance in its line. `border-box` alignment
@@ -4535,14 +4547,11 @@ static GLAY_Result initial_make(Para * p, const GMARK_CSS_Computed_Style * cs, c
   double pitch, first_baseline, w = 0;
   GLAYINLINE_TextStyle letter;
   GLAYINLINE_InitialLetterBox ib;
-  GLAYINLINE_ParagraphOptions po;
-  GLAYINLINE_TextSpan span;
   GLAYINLINE_Error ie;
+  GLAY_Unit zero = glay_unit_zero();
   GLAYINLINE_Result lr = GLAYINLINE_OK; /* the call's own result: a failure is not always recorded in `ie` */
   GLAY_Edges pad, bor;
   GLAY_Margin ms, me, bs, be;
-  const char * t;
-  size_t n = 0;
   Holder * h;
   GLAY_Result r;
   memset(&ie, 0, sizeof ie);
@@ -4574,33 +4583,18 @@ static GLAY_Result initial_make(Para * p, const GMARK_CSS_Computed_Style * cs, c
   L->baseline = ib.baseline;
   L->ascent = e->font->ascent * ib.size;
   L->descent = e->font->descent * ib.size;
-  /* Its own paragraph: its text in its style at that size; its line height is not used (7.2). */
-  t = glay__inline_initial_text(env, e->box, &n);
-  if (!(h = L->h = holder_new(b->a)) || !(h->text = (char *)b->a->calloc_fn(b->a->ctx, n + 1, 1)) ||
-      !(h->spans = (GLAYINLINE_TextSpan *)b->a->calloc_fn(b->a->ctx, 1, sizeof *h->spans))) {
+  /* Its own paragraph: its content, text and the inline boxes it is in, in their styles at that size; its line height is
+     not used (7.2). Its boxes are fragments in its own (letter_on_line()). */
+  if (!(L->para = (Para *)b->a->calloc_fn(b->a->ctx, 1, sizeof *L->para))) {
     return fail(error, GLAY_ERR_OOM, "Out of memory making an initial letter", NULL);
   }
-  memcpy(h->text, t, n);
-  h->text_length = n;
-  letter.size = ib.size;
-  letter.line_height.kind = GLAYINLINE_LINE_HEIGHT_NORMAL;
-  letter.line_height.value = 0;
-  if ((r = text_props(env, e->style, glay__inline_lang(env, e->box), &letter, &h->store, error)) != GLAY_OK) {
+  if ((r = paragraph_make(env, e->box, b->flow, b->content_inline, &zero, NULL, 0, 0, b->first, ib.size, b->a, L->para, clamped,
+           error)) != GLAY_OK) {
     return r;
   }
-  h->strut = letter;
-  span.length = n;
-  memset(&span, 0, sizeof span);
-  span.length = n;
-  span.style = letter;
-  h->spans[0] = span;
-  memset(&po, 0, sizeof po);
-  po.direction = b->flow->direction == GMARK_CSS_DIRECTION_RTL ? GFNT_BIDI_RTL : GFNT_BIDI_LTR;
-  po.no_wrap = true;
-  po.font_provider = env->fonts.provider;
-  po.writing_mode = GLAYINLINE_WRITING_HORIZONTAL_TB;
-  if ((lr = glayinline_paragraph_create(h->text, n, h->spans, 1, &po, b->a, &h->paragraph, &ie)) != GLAYINLINE_OK ||
-      (lr = glayinline_paragraph_layout(h->paragraph, GLAYINLINE_UNBOUNDED, &h->layout, &ie)) != GLAYINLINE_OK) {
+  h = L->h = L->para->h;
+  L->para->h = NULL; /* the letter's to release (paragraph_free()) */
+  if ((lr = glayinline_paragraph_layout(h->paragraph, GLAYINLINE_UNBOUNDED, &h->layout, &ie)) != GLAYINLINE_OK) {
     return to_glay(lr, &ie, error);
   }
   h->laid_out = true;
@@ -5000,6 +4994,16 @@ static bool in_tree(const GLAY_InlineEnv * env, const Elem * e) {
   return !e->initial && (!env->line_quirks || !quirk_spared(env, e->style) || shifted(&e->shift));
 }
 
+/* A style in an initial letter's own paragraph (Build::letter_size): at the letter's used size, its line height not
+   used (CSS Inline 3, 7.2), and none set off its baseline. Any other paragraph's is as it is. */
+static void letter_sized(const Para * p, GLAYINLINE_TextStyle * ts) {
+  if (p->b.letter_size > 0) {
+    ts->size = p->b.letter_size;
+    ts->line_height.kind = GLAYINLINE_LINE_HEIGHT_NORMAL;
+    ts->line_height.value = 0;
+  }
+}
+
 static GLAY_Result boxes_make(Para * p, bool * clamped, GLAY_Error * error) {
   Build * b = &p->b;
   Holder * h = p->h;
@@ -5041,6 +5045,7 @@ static GLAY_Result boxes_make(Para * p, bool * clamped, GLAY_Error * error) {
         (r = text_props(env, e->style, glay__inline_lang(env, e->box), &x->style, &h->store, error)) != GLAY_OK) {
       return r;
     }
+    letter_sized(p, &x->style);
     if (shifted(&e->shift)) {
       shift_to(b, e, &x->style.alignment, &x->style.baseline_shift, &x->style.baseline_shift_value, clamped);
     }
@@ -5058,7 +5063,7 @@ static GLAY_Result boxes_make(Para * p, bool * clamped, GLAY_Error * error) {
 
 static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Unit edge_basis,
     const GLAY_Unit * indent_basis, const GLAY_InlineAtom * atoms, size_t atom_count, int pass, const FirstLine * first,
-    const GLAY_Allocator * a, Para * p, bool * clamped, GLAY_Error * error) {
+    double letter_size, const GLAY_Allocator * a, Para * p, bool * clamped, GLAY_Error * error) {
   const GMARK_CSS_Computed_Style * cs = (const GMARK_CSS_Computed_Style *)glay_box_style(box);
   Holder * h = NULL;
   GLAYINLINE_Error ie;
@@ -5081,7 +5086,17 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
   p->b.atoms = atoms;
   p->b.atom_count = atom_count;
   p->b.pass = pass;
-  if ((r = collect(&p->b, box, error)) != GLAY_OK) {
+  p->b.letter_size = letter_size;
+  if (letter_size > 0) {
+    /* An initial letter's own paragraph: the letter is its first box, and holds no initial letter of its own (CSS
+       Inline 3, Applicability: the boxes in it are not first-most). */
+    p->b.letter.on = true;
+    r = collect_run(&p->b, box, box, SIZE_MAX, NULL, error);
+  }
+  else {
+    r = collect(&p->b, box, error);
+  }
+  if (r != GLAY_OK) {
     goto done;
   }
   if (p->b.atom_next != atom_count) {
@@ -5119,7 +5134,8 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
       (r = text_props(env, ls, glay__inline_lang(env, box), &h->strut, &h->store, error)) != GLAY_OK) {
     goto done;
   }
-  if (p->b.letter.on) {
+  letter_sized(p, &h->strut);
+  if (p->b.letter.on && letter_size == 0) {
     /* The text is the paragraph's own (collect() put the letter's object in it), which the letter's span reads. */
     p->b.text = h->text;
     r = p->b.letter.atomic ? atomic_letter_make(p, ls, &h->strut, clamped, error) : initial_make(p, ls, &h->strut, clamped, error);
@@ -5149,6 +5165,7 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
       }
       h->spans[i].length = p->b.info[i].end - p->b.info[i].start;
       *ts = base;
+      letter_sized(p, ts);
       /* CSS Writing Modes 4, 2.2: the embedding, override or isolate of the inline box the span is in (its nearest with
          one; the box tree refuses two around one span, and an isolate around more than one span, context.c
          bidi_check()), in that box's direction, around the span's text, which is the box's control around its content
@@ -5347,6 +5364,11 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
                                                                                            : GLAYINLINE_ORIENT_MIXED;
   /* The text properties a paragraph takes (text.c): its block container's, the hyphenation patterns its language's. */
   glay__text_paragraph(&env->t, cs, &h->strut, glay__hyphenation_for(&env->hyph, glay__inline_lang(env, box)), &p->po);
+  if (letter_size > 0) {
+    /* An initial letter's one line (laid out unbounded, initial_make()) is not indented: the block's indent, which the
+       letter inherits, is its lines'. */
+    p->po.text_indent = 0;
+  }
   if ((r = emphasis_make(p, error)) != GLAY_OK || (r = ruby_make(p, clamped, error)) != GLAY_OK) {
     goto done;
   }
@@ -5379,6 +5401,11 @@ done:
 }
 
 static void paragraph_free(const GLAY_Allocator * a, Para * p) {
+  if (p->b.letter.para) {
+    paragraph_free(a, p->b.letter.para);
+    a->free_fn(a->ctx, p->b.letter.para);
+    p->b.letter.para = NULL;
+  }
   for (size_t i = 0; p->fit && i < p->fit_count; i++) {
     holder_release(p->fit[i]);
   }
@@ -5754,6 +5781,48 @@ static GLAY_Result fit_lines(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Styl
   return GLAY_OK;
 }
 
+/* The fragments of the inline boxes on line `v` of paragraph `b` (held by `h`), from Elem `from` on, added to
+   `line_builder`: for each, its logically first and last runs, and the boxes with a piece on it and those they are in
+   (an empty box has no run). An initial letter's are its own (letter_on_line()). */
+static GLAY_Result boxes_on_line(Build * b, const Holder * h, const LineView * v, size_t from, double content_px,
+    GLAY_FragmentBuilder * line_builder, GLAY_Error * error) {
+  const GLAYINLINE_Line * l = v->line;
+  GLAY_Result r = GLAY_OK;
+  for (size_t k = 0; k < l->run_count; k++) {
+    const GLAYINLINE_LineRun * run = &l->runs[k];
+    for (size_t x = b->info[run->span].owner; x != SIZE_MAX; x = b->elems[x].parent) {
+      Elem * e = &b->elems[x];
+      if (e->object && b->info[run->span].brk) {
+        continue; /* a box of forced breaks alone is its object (object_before_breaks()) */
+      }
+      if (e->rf == SIZE_MAX || run->start < l->runs[e->rf].start) {
+        e->rf = k;
+      }
+      if (e->rl == SIZE_MAX || (l->runs[e->rl].hanging && !run->hanging) ||
+          (run->hanging == l->runs[e->rl].hanging && run->start > l->runs[e->rl].start)) {
+        e->rl = k;
+      }
+    }
+  }
+  for (size_t k = 0; k < l->box_count; k++) {
+    size_t x = l->boxes[k].box < b->tree_count ? b->tree_elem[l->boxes[k].box] : SIZE_MAX;
+    for (; x != SIZE_MAX && !b->elems[x].on_line; x = b->elems[x].parent) {
+      b->elems[x].on_line = true;
+    }
+  }
+  for (size_t x = from; x < b->ecount && r == GLAY_OK; x++) {
+    const Elem * e = &b->elems[x];
+    if ((e->rf != SIZE_MAX || (e->on_line && !e->object)) && !e->initial) {
+      r = box_on_line(b, h, x, v, content_px, line_builder, error);
+    }
+  }
+  for (size_t x = 0; x < b->ecount; x++) {
+    b->elems[x].rf = b->elems[x].rl = SIZE_MAX;
+    b->elems[x].on_line = false;
+  }
+  return r;
+}
+
 /* The fragment of an initial letter (its run `run` on line `l`, its first): its border box, where its baseline was put,
    carrying its own paragraph's line. */
 static GLAY_Result letter_on_line(Build * b, const GLAYINLINE_Line * l, const GLAYINLINE_LineRun * run, double content_px,
@@ -5793,6 +5862,29 @@ static GLAY_Result letter_on_line(Build * b, const GLAYINLINE_Line * l, const GL
   ref->line = 0;
   gcu_atomic_size_fetch_add(&L->h->refs, 1);
   glay__fragment_builder_attach(fb, ref, lineref_release);
+  if (L->para && L->h->layout.line_count) {
+    /* The inline boxes its content is in, each a fragment in its own (CSS Inline 3, 7: "All properties that apply to an
+       inline box also apply to an inline initial letter"; their backgrounds and edges are theirs): its line's origin is
+       its content box's start and, in the block axis, where its baseline is. Its own box, the paragraph's first, is
+       this fragment. */
+    Para * lp = L->para;
+    const GLAYINLINE_Line * ll = &L->h->layout.lines[0];
+    LineView lv;
+    memset(&lv, 0, sizeof lv);
+    lv.line = ll;
+    lv.info = lp->b.info;
+    lv.spans = L->h->spans;
+    lv.text = L->h->text;
+    lv.resolution = glayinline_paragraph_resolution(L->h->paragraph);
+    lv.scale = 1;
+    lp->b.clamped = b->clamped;
+    lp->b.frag_dx = box_far_start(e) ? e->bpe : e->bps;
+    lp->b.frag_dy = e->block_before + L->ascent - (ll->baseline - ll->box.y);
+    if ((r = boxes_on_line(&lp->b, L->h, &lv, 1, width, fb, error)) != GLAY_OK) {
+      glay_fragment_builder_discard(fb);
+      return r;
+    }
+  }
   glay_fragment_builder_set_clamped(fb, *b->clamped);
   if ((r = glay_fragment_builder_finish(fb, &frag, error)) != GLAY_OK) {
     return r;
@@ -6448,40 +6540,7 @@ static GLAY_Result emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_Unit c
       glay_fragment_builder_discard(lb);
       return r;
     }
-    /* The inline boxes on it: for each, its logically first and last runs. */
-    for (size_t k = 0; k < l->run_count; k++) {
-      const GLAYINLINE_LineRun * run = &l->runs[k];
-      for (size_t x = p->b.info[run->span].owner; x != SIZE_MAX; x = p->b.elems[x].parent) {
-        Elem * e = &p->b.elems[x];
-        if (e->object && p->b.info[run->span].brk) {
-          continue; /* a box of forced breaks alone is its object (object_before_breaks()) */
-        }
-        if (e->rf == SIZE_MAX || run->start < l->runs[e->rf].start) {
-          e->rf = k;
-        }
-        if (e->rl == SIZE_MAX || (l->runs[e->rl].hanging && !run->hanging) ||
-            (run->hanging == l->runs[e->rl].hanging && run->start > l->runs[e->rl].start)) {
-          e->rl = k;
-        }
-      }
-    }
-    /* And the boxes with a piece on it, and those they are in: an empty box has no run. */
-    for (size_t k = 0; k < l->box_count; k++) {
-      size_t x = l->boxes[k].box < p->b.tree_count ? p->b.tree_elem[l->boxes[k].box] : SIZE_MAX;
-      for (; x != SIZE_MAX && !p->b.elems[x].on_line; x = p->b.elems[x].parent) {
-        p->b.elems[x].on_line = true;
-      }
-    }
-    for (size_t x = 0; x < p->b.ecount && r == GLAY_OK; x++) {
-      const Elem * e = &p->b.elems[x];
-      if ((e->rf != SIZE_MAX || (e->on_line && !e->object)) && !e->initial) {
-        r = box_on_line(&p->b, h, x, &v, width, lb, error);
-      }
-    }
-    for (size_t x = 0; x < p->b.ecount; x++) {
-      p->b.elems[x].rf = p->b.elems[x].rl = SIZE_MAX;
-      p->b.elems[x].on_line = false;
-    }
+    r = boxes_on_line(&p->b, h, &v, 0, width, lb, error);
     /* The atomic inlines on it, and the initial letter. */
     for (size_t k = 0; k < l->run_count && r == GLAY_OK; k++) {
       if (p->b.info[l->runs[k].span].initial && p->b.letter.on) {
@@ -6623,7 +6682,7 @@ static GLAY_Result paragraphs_make(GLAY_InlineEnv * env, const GLAY_Box * box, c
   memset(f, 0, sizeof *f);
   *twin = false;
   first_line_of(env, box, fl);
-  if ((r = paragraph_make(env, box, flow, edge_basis, indent_basis, atoms, atom_count, pass, NULL, a, o, clamped, error)) !=
+  if ((r = paragraph_make(env, box, flow, edge_basis, indent_basis, atoms, atom_count, pass, NULL, 0, a, o, clamped, error)) !=
       GLAY_OK) {
     return r;
   }
@@ -6631,7 +6690,7 @@ static GLAY_Result paragraphs_make(GLAY_InlineEnv * env, const GLAY_Box * box, c
     return GLAY_OK;
   }
   /* The first line's paragraph: the same text, each box in its style on the first line (set_in()). */
-  r = paragraph_make(env, box, flow, edge_basis, indent_basis, atoms, atom_count, pass, fl, a, f, clamped, error);
+  r = paragraph_make(env, box, flow, edge_basis, indent_basis, atoms, atom_count, pass, fl, 0, a, f, clamped, error);
   *twin = true;
   return r;
 }
@@ -7059,4 +7118,55 @@ GLAY_Result glay__inline_letter_block(GLAY_InlineEnv * env, const GLAY_Box * box
   }
   border_block->kind = GLAY_SIZE_DEFINITE;
   return GLAY_OK;
+}
+
+const char * glay__inline_letter_content(const GLAY_InlineEnv * env, const GLAY_Box * box, const char ** step) {
+  const GMARK_CSS_Computed_Style * s = box_style(box);
+  const GLAY_Box * k = glay_box_first_child(box);
+  double size = 0;
+  bool clamped = false, text = false;
+  size_t n = 0;
+  const char * t = glay_box_text(box, &n);
+  *step = "3.9e";
+  text = t && n;
+  if (!s) {
+    return "initial-letter on a box with no style";
+  }
+  read_size(env, s, &size, &clamped);
+  while (k) {
+    bool descend = false;
+    if (glay__inline_text(env, k)) {
+      t = glay_box_text(k, &n);
+      text = text || (t && n);
+    }
+    else if (glay_box_mode(k) == &env->inline_mode && glay__ruby_role(env, k) == GLAY_RUBY_NONE && box_style(k)) {
+      /* An inline box: laid out in the letter's paragraph at its used size, which "do[es] not affect the computed
+         font-size" (7.2); what a descendant of another computed size is set at is the open question. */
+      double own = 0;
+      read_size(env, box_style(k), &own, &clamped);
+      if (fabs(own - size) > 1e-9) {
+        return "initial-letter on a box whose content holds a box of another font-size (CSS Inline 3, ISSUE 4988: \"What about "
+               "inheritance to descendants?\")";
+      }
+      t = glay_box_text(k, &n);
+      text = text || (t && n);
+      descend = glay_box_first_child(k) != NULL;
+    }
+    else {
+      return "initial-letter on a box whose content holds an atomic inline, a forced line break or ruby";
+    }
+    if (descend) {
+      k = glay_box_first_child(k);
+      continue;
+    }
+    while (k && k != box && !glay_box_next_sibling(k)) {
+      k = glay_box_parent(k);
+    }
+    k = k && k != box ? glay_box_next_sibling(k) : NULL;
+  }
+  if (!text) {
+    return "initial-letter on a box with no text";
+  }
+  *step = NULL;
+  return NULL;
 }

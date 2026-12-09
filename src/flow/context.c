@@ -2246,10 +2246,6 @@ static bool sets_anything(const GMARK_CSS_Computed_Style * s) {
   return !k || gmark_css_cascaded_count(k) > 0;
 }
 
-/* An initial letter laid out from more than its text: the boxes in it would be laid out in its own paragraph, at its
-   size (CSS Inline 3, Initial Letter Layout), which layout does not make. */
-#define LETTER_HOLDS_BOXES "initial-letter on an inline box whose content is not one text run in its style"
-
 static void fl_cancel(GLAY_Context * c) {
   gmark_css_computed_free(c->fl_style);
   c->fl_style = NULL;
@@ -2470,12 +2466,6 @@ static GLAY_Result letter_ready(GLAY_Context * c, const GMARK_CSS_Computed_Style
         "::first-letter inside another block's ::first-letter (the styled tree has no style_with_parents to nest them)", "-",
         error);
   }
-  if (c->fl_nest_count && glay__inline_initial_letter(&c->inl, c->fl_style)) {
-    /* The outermost is the initial letter (CSS Inline 3, Applicability: the first-most inline-level box whose ancestors
-       there have `initial-letter: normal`), and the letter's text is in the boxes nested in it. */
-    fl_cancel(c);
-    return refuse(c, node, GLAY_PSEUDO_FIRST_LETTER, LETTER_HOLDS_BOXES, "3.9d3", error);
-  }
   *ok = true;
   return GLAY_OK;
 }
@@ -2518,8 +2508,6 @@ static GLAY_Result letter_build(GLAY_Context * c, GLAY_Box * parent, const Place
     if ((r = inline_element(c, nn, GLAY_PSEUDO_FIRST_LETTER, in, NULL, place, &ok, error)) != GLAY_OK ||
         (ok && !glay__is_keyword(gmark_css_computed_root(in, c->inl.p.float_), "none") &&
             (r = refuse(c, nn, GLAY_PSEUDO_FIRST_LETTER, "::first-letter: float", "7", error)) != GLAY_OK) ||
-        (ok && j + 1 < c->fl_nest_count && glay__inline_initial_letter(&c->inl, in) &&
-            (r = refuse(c, nn, GLAY_PSEUDO_FIRST_LETTER, LETTER_HOLDS_BOXES, "3.9d3", error)) != GLAY_OK) ||
         (ok && (r = glay__inline_check_initial_letter(&c->inl, in, inline_refuse, &ir, error)) != GLAY_OK)) {
       gmark_css_computed_free(in);
       fl_cancel(c);
@@ -5506,18 +5494,19 @@ static GLAY_Result bidi_check(GLAY_Context * c, const GLAY_Box * owner, GLAY_Err
   return GLAY_OK;
 }
 
-/* `initial-letter` on box `b`, other than a ::first-letter's (letter_ready()'s). It applies to an inline-level box
-   first-most in its block container (glay__inline_initial_applies()), and elsewhere its used value is `normal`, which
-   is no refusal. An inline box whose content is its text is an initial letter as a ::first-letter is (inline.c),
-   checked as one; an inline box holding other boxes is not laid out as one. An atomic inline is an atomic initial
+/* `initial-letter` on box `b`. It applies to an inline-level box first-most in its block container
+   (glay__inline_initial_applies()), and elsewhere its used value is `normal`, which is no refusal. An inline box, or a
+   ::first-letter (whose values letter_ready() checked), is an initial letter whose content, text and the inline boxes
+   it is in, nested ::first-letters among them, is its own paragraph (inline.c); content it is not laid out from is
+   refused (glay__inline_letter_content()). An atomic inline is an atomic initial
    letter (CSS Inline 3, Initial Letter Layout: its box sized as usual but for its automatic block size, and placed as a
    letter), checked as one and marked for layout (glay__box_atomic_letter()). (A ::marker's `initial-letter` is markup's
    to compute, as the properties CSS Lists 3 lets apply to it, which it is not one of.) */
 static GLAY_Result letter_check(GLAY_Context * c, const GLAY_Box * b, GLAY_Error * error) {
   const GMARK_CSS_Computed_Style * s = (const GMARK_CSS_Computed_Style *)glay_box_style(b);
   InlineRefusal ir;
-  size_t n = 0;
-  if (glay_box_pseudo(b) == GLAY_PSEUDO_FIRST_LETTER || glay_box_anonymous(b) || !s || !glay__inline_level(&c->inl, b) ||
+  const char * why, * step = NULL;
+  if (glay_box_anonymous(b) || !s || !glay__inline_level(&c->inl, b) ||
       glay__inline_text(&c->inl, b) || glay__inline_break(&c->inl, b) || !glay__inline_initial_letter(&c->inl, s) ||
       !glay__inline_initial_applies(&c->inl, b)) {
     return GLAY_OK;
@@ -5533,8 +5522,8 @@ static GLAY_Result letter_check(GLAY_Context * c, const GLAY_Box * b, GLAY_Error
     }
     return r;
   }
-  if (!glay__inline_initial_text(&c->inl, b, &n)) {
-    return refuse(c, glay_box_node(b), glay_box_pseudo(b), LETTER_HOLDS_BOXES, "3.9d3", error);
+  if ((why = glay__inline_letter_content(&c->inl, b, &step)) != NULL) {
+    return refuse(c, glay_box_node(b), glay_box_pseudo(b), why, step, error);
   }
   return glay__inline_check_initial_letter(&c->inl, s, inline_refuse, &ir, error);
 }

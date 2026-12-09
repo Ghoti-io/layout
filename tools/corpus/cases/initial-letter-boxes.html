@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>initial-letter-boxes</title>
+<meta name="spec" content="css-inline-3 #initial-letter-properties">
+<meta name="assert" content="A ::first-letter initial letter whose content holds an inline box: the box is set at the letter's used size, with its own padding. #a's letter X(b X) is a two-line letter at 45px, #b taking 45px and 10px of padding; #c's ::first-letter nests #d's, which adds 5px of padding on each side.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+div { width: 300px; }
+#l { initial-letter: 2; }
+#b { padding: 0 5px; }
+#c::first-letter { initial-letter: 2; }
+#d::first-letter { padding: 0 5px; }
+</style>
+<div id="a"><span id="l">X<b id="b">X</b></span> <span id="s">XX</span> XX XX XX XX <span id="t">XX</span></div>
+<div id="c"><div id="d">XX <span id="u">XX</span> XX XX XX XX <span id="v">XX</span></div></div>

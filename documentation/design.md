@@ -2221,8 +2221,7 @@ starting value is computed from the increments after it) is set at the end
 of the walk as usual, and the boxes are then generated once more with every
 counter's starting value from that walk (`box_builds` counts both).
 
-Refused: `float` on it (7); `initial-letter` on one with another block's nested
-in it, whose letter holds boxes (3.9d3, below); without `style_with_parents`, one
+Refused: `float` on it (7); without `style_with_parents`, one
 inside a box whose font or line height is not its element's (§3.2 has it
 inherit from the box it is in), or nested `::first-letter`s (`-`); punctuation after the letter outside
 ASCII (1b: layout-inline does not leave out opening punctuation and dashes).
@@ -2270,11 +2269,23 @@ containing block are all first-child inline boxes that have a computed
 'initial-letter' value of normal" (Applicability), and elsewhere its used
 value is `normal` (`glay__inline_initial_applies()`). An inline box there
 whose content is its text, its own or one text run's, is an initial letter as
-a `::first-letter` is, that text its own paragraph, checked as one. Refused
-(3.9d3): one whose content holds boxes (an inline box, or nested
-`::first-letter`s), which would be laid out in the letter's own paragraph at
-its size. A `::marker`'s `initial-letter` never reaches layout: markup
-computes only the properties CSS Lists 3 lets apply to a marker.
+a `::first-letter` is, that text its own paragraph, checked as one. A
+`::marker`'s `initial-letter` never reaches layout: markup computes only the
+properties CSS Lists 3 lets apply to a marker.
+
+An initial letter's content may hold inline boxes: an inline box in it, or the
+`::first-letter`s nested in an outer one (CSS Pseudo 4 §3.2), the outermost
+whose ancestors there have `initial-letter: normal` being the letter
+(Applicability). Its own paragraph is then made as any other is
+(`paragraph_make()`), rooted at the letter, every box and run in it set at the
+letter's used size; "These used font size calculations do not affect the
+computed font-size" (§7.2). The letter's edges are its fragment's; each box in
+it is a fragment in the letter's, with its own edges, from that paragraph's
+one line. Refused (3.9e): content holding a box whose computed font-size is not
+the letter's, which is CSS Inline 3's open question (ISSUE 4988: "What about
+inheritance to descendants?"); content holding an atomic inline, a forced line
+break or ruby; and a letter with no text. A refused one is an ordinary inline
+box.
 
 An atomic inline there (an inline-block or a replaced element) is an *atomic
 initial letter* (Initial Letter Layout: "the sizing of the box ... and layout

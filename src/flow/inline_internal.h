@@ -210,9 +210,10 @@ bool glay__inline_level(const GLAY_InlineEnv * env, const GLAY_Box * box);
     first child of its parent, and each inline box it is in, up to its block container, is the first child of its own and
     has `initial-letter: normal`. Where it does not, its used value is `normal`. */
 bool glay__inline_initial_applies(const GLAY_InlineEnv * env, const GLAY_Box * box);
-/** The text inline box `box` is an initial letter of: its own, when it has no children, or that of its one child, a text
-    run (in its style); NULL when it has none, or other content, which an initial letter is not laid out from. */
-const char * glay__inline_initial_text(const GLAY_InlineEnv * env, const GLAY_Box * box, size_t * length);
+/** Why the content of initial letter `box` (an inline box: a ::first-letter, nested ones included, or one first-most in
+    its block container) is not laid out as an initial letter's own paragraph (inline.c, initial_make()): the refusal's
+    feature, its step in `*step`; NULL when it is, its content text and inline boxes of its computed font-size. */
+const char * glay__inline_letter_content(const GLAY_InlineEnv * env, const GLAY_Box * box, const char ** step);
 /** Whether a box is an atomic inline (`inline-block`). */
 bool glay__inline_atomic(const GLAY_InlineEnv * env, const GLAY_Box * box);
 /** The next atomic inline of the inline formatting context of `owner` after `after` (NULL: the first), in tree order,
