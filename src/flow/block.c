@@ -992,7 +992,7 @@ static GLAY_Result lay_inline(const GLAY_BlockModeData * data, GLAY_ModeStep * s
   GLAY_Result r;
   origin.inline_offset = glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped);
   origin.block_offset = content_block_start(l);
-  if ((r = glay__inline_layout(data->inl, glay_step_box(step), &l->flow, l->content_inline, origin, l->atoms, l->atom_count,
+  if ((r = glay__inline_layout(data->inl, glay_step_box(step), &l->flow, l->content_inline, &l->child_percent_block, origin, l->atoms, l->atom_count,
            l->clamp.active && !l->clamp_found ? &l->clamp : NULL, l->builder, glay_step_allocator(step), &io, &l->clamped,
            error)) != GLAY_OK) {
     return r;
@@ -2416,7 +2416,7 @@ static GLAY_Result measure_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
       }
     }
     l->child = NULL;
-    if ((r = glay__inline_measure(data->inl, glay_step_box(step), &l->flow, l->atoms, l->atom_count, a, &l->acc, &l->clamped,
+    if ((r = glay__inline_measure(data->inl, glay_step_box(step), &l->flow, &l->child_percent_block, l->atoms, l->atom_count, a, &l->acc, &l->clamped,
              error)) != GLAY_OK) {
       return r;
     }

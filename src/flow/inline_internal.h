@@ -445,20 +445,22 @@ typedef struct GLAY_InlineAtom {
  * `builder`, holding the fragments of the inline boxes and atomic inlines on it. `atoms` are its atomic inlines, laid
  * out, in the order glay__inline_next_atom() gives. Under an active `clamp` (NULL: none) its lines count the clamp
  * down (GLAY_LineClamp); the lines after a clamp point between two of them are marked visually suppressed in `builder`,
- * and the line a block overflow ellipsis goes on carries it (glay__inline_fragment_ellipsis()).
+ * and the line a block overflow ellipsis goes on carries it (glay__inline_fragment_ellipsis()). `percent_block` is what
+ * a block-axis percentage of a box in it resolves against (an inline initial letter's `height`; NULL: indefinite).
  */
 GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Unit content_inline,
-    GLAY_LogicalOffset origin, const GLAY_InlineAtom * atoms, size_t atom_count, const GLAY_LineClamp * clamp,
+    const GLAY_Size * percent_block, GLAY_LogicalOffset origin, const GLAY_InlineAtom * atoms, size_t atom_count, const GLAY_LineClamp * clamp,
     GLAY_FragmentBuilder * builder, const GLAY_Allocator * a, GLAY_InlineOut * out, bool * clamped, GLAY_Error * error);
 
 /**
  * The min-content and max-content sizes of the inline formatting context of `box` (glay__inline_owner()), its content
  * box's, in its used `flow` (CSS Sizing 3, intrinsic sizes): the widest unbreakable stretch and the widest line between
  * forced breaks, inline box edges and text-indent counted on the lines they are on, rounded up (design.md §2, rule 2).
- * `atoms` are its atomic inlines, measured (their contributions), each one unbreakable item.
+ * `atoms` are its atomic inlines, measured (their contributions), each one unbreakable item. `percent_block` is as for
+ * glay__inline_layout(); inline-axis percentages are cyclic here (CSS Sizing 3, 5.2.1).
  */
 GLAY_Result glay__inline_measure(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow,
-    const GLAY_InlineAtom * atoms, size_t atom_count, const GLAY_Allocator * a, GLAY_Intrinsic * out, bool * clamped,
+    const GLAY_Size * percent_block, const GLAY_InlineAtom * atoms, size_t atom_count, const GLAY_Allocator * a, GLAY_Intrinsic * out, bool * clamped,
     GLAY_Error * error);
 
 /**

@@ -2257,6 +2257,25 @@ percentages are "relative to logical width of (last fragment of) initial
 letter" (§7.5), the letter's border box, which is known once its paragraph is
 laid out.
 
+Its box: "if the initial letter's preferred width/preferred height is
+definite, use that value (clamped as required by the min size and max size
+properties, and handling 'box-sizing' as required) for that dimension of the
+box" (Sizing the Initial Letter Box; `glay__letter_size()`); otherwise its
+automatic size, its glyphs' advance and its content area at its used size. A
+percentage is of the block container's size in that axis, automatic while the
+block is measured or its block size is indefinite; an intrinsic keyword is the
+automatic size (its content is one line as wide as it is); the min and max
+sizes hold the automatic size too, as they do for any box that accepts `width`
+(CSS Sizing 3, 5.2). Its content stays at its content box's start, where the
+alignment put the glyphs; under `border-box` its line-under border edge stays
+on its under alignment point and the box grows or shrinks upward. Its font
+size is the alignment's either way (§7.2: "no layout is required in this
+calculation"). The exclusion and the line's object are the box's margin box.
+In the intrinsic sizes it is counted once: the lines its margin box reaches
+after the first hold it and the widest stretch after the first line's. markup
+applies neither `width` nor `height` to a `::first-letter` (it denies the size
+properties there), so only a first-most inline box takes them.
+
 Refused: a size that is not a whole number of lines, or past a thousand, and a
 sink deeper than the size (1b: layout-inline sizes whole lines); `border-box`
 with `ideographic`, `hanging` or `leading` (1b); `initial-letter-wrap: grid`

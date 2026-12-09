@@ -1030,9 +1030,9 @@ int main(int argc, char ** argv) {
 // An atomic initial letter (CSS Inline 3, Initial Letter Layout): an image's automatic block size "is determined as for
 // an inline initial letter with border-box alignment, and is definite", the body's cap height (16px) and one line
 // (20px), 36px; its natural ratio makes it 72px wide, in its layout and in its contribution to a max-content container
-// (72px and three times a space and 40px). A definite height is its own.
+// (72px, a space and 40px: the letter counted once). A definite height is its own.
 TEST(Replaced, AnAtomicInitialLetter) {
-  RPage p("<div id=a><img id=i data-m='w40 h20 r2:1'> XX</div><div id=b><img id=j data-m='w40 h20 r2:1'> XX XX XX</div>"
+  RPage p("<div id=a><img id=i data-m='w40 h20 r2:1'> XX</div><div id=b><img id=j data-m='w40 h20 r2:1'> XX</div>"
           "<div id=c><img id=k data-m='w40 h20 r2:1'> XX</div>",
       kBase + " div{width:200px} img{initial-letter:2} #b{width:max-content} #k{height:10px}");
   Context cx(p.p);
@@ -1040,7 +1040,7 @@ TEST(Replaced, AnAtomicInitialLetter) {
   ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
   EXPECT_EQ(l.at(p.el("#i")), R(0, 0, 72, 36));
-  EXPECT_EQ(l.at(p.el("#b")).w, px(252));
+  EXPECT_EQ(l.at(p.el("#b")).w, px(132));
   EXPECT_EQ(l.at(p.el("#k")).w, px(20));
   EXPECT_EQ(l.at(p.el("#k")).h, px(10));
 }

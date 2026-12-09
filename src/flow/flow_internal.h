@@ -306,6 +306,21 @@ GLAY_Result glay__inline_contribution(const GLAY_FlowProps * props, const GMARK_
     const GMARK_CSS_Flow * cb_flow, const GLAY_Size * basis, const GLAY_Size * block_basis, const GLAY_Size * letter_block,
     const GLAY_Intrinsic * sizes, GLAY_Intrinsic * out, bool * needs, bool * clamped, GLAY_Error * error);
 
+/**
+ * An inline initial letter's border-box size in one axis of `flow` (CSS Inline 3, Sizing the Initial Letter Box): "if
+ * the initial letter's preferred width/preferred height is definite, use that value (clamped as required by the min
+ * size and max size properties, and handling 'box-sizing' as required) for that dimension of the box. Otherwise it is
+ * considered to have an automatic size", `automatic` (its border box). The min and max sizes hold the automatic size
+ * too, since they apply to every box that accepts `width` or `height` (CSS Sizing 3, 5.2). A percentage, and
+ * stretch-fit sizing, are against `basis`, the containing block's size in the axis (NULL or indefinite: a preferred or
+ * max size holding one is automatic, a min size resolves against zero, as for any box). An intrinsic keyword is the
+ * automatic size: the letter's content is one line laid out as wide as it is. `margins` and `pb` are its margins, and
+ * its padding and border, in the axis. No preferred aspect ratio: it does not apply to inline boxes (CSS Sizing 4).
+ */
+GLAY_Result glay__letter_size(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow,
+    bool inline_axis, const GLAY_Size * basis, GLAY_Unit margins, GLAY_Unit pb, GLAY_Unit automatic, GLAY_Unit * border_box,
+    bool * clamped, GLAY_Error * error);
+
 /** Whether the inline-axis padding of `style` (sides by `flow`) has a percentage: a measure of the box then reads its
     containing block's inline size. */
 bool glay__inline_padding_needs_basis(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,

@@ -1443,6 +1443,39 @@ GLAY_Result glay__fit_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_
   return GLAY_OK;
 }
 
+GLAY_Result glay__letter_size(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow,
+    bool inline_axis, const GLAY_Size * basis, GLAY_Unit margins, GLAY_Unit pb, GLAY_Unit automatic, GLAY_Unit * border_box,
+    bool * clamped, GLAY_Error * error) {
+  GLAY_SizeValue sv[3];
+  Limit lim[3];
+  GLAY_Intrinsic own;
+  Axis x;
+  GLAY_Result r;
+  if ((r = read_axis_sizes(props, style, flow, inline_axis, sv, error)) != GLAY_OK) {
+    return r;
+  }
+  /* Its content is one line laid out as wide as it is: its min-content and max-content sizes are both the automatic one. */
+  own.min_content = own.max_content = glay_unit_max_of(automatic, pb);
+  memset(&x, 0, sizeof x);
+  x.basis = basis;
+  if (basis && basis->kind == GLAY_SIZE_DEFINITE) {
+    x.available = *basis;
+  }
+  else {
+    x.available.kind = GLAY_SIZE_INDEFINITE;
+  }
+  x.pb = pb;
+  x.margins = margins;
+  x.border_box = glay__border_box(props, style);
+  x.sizes = &own;
+  x.clamped = clamped;
+  if ((r = limits(&x, sv, lim, error)) != GLAY_OK) {
+    return r;
+  }
+  *border_box = clamp_size(lim[0].has ? lim[0].value : own.max_content, lim);
+  return GLAY_OK;
+}
+
 GLAY_Result glay__inline_contribution(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
     const GMARK_CSS_Flow * cb_flow, const GLAY_Size * basis, const GLAY_Size * block_basis, const GLAY_Size * letter_block,
     const GLAY_Intrinsic * sizes, GLAY_Intrinsic * out, bool * needs, bool * clamped, GLAY_Error * error) {

@@ -1076,6 +1076,88 @@ TEST(InitialLetter, AFirstMostInlineBox) {
   }
 }
 
+// CSS Inline 3, Sizing the Initial Letter Box: "if the initial letter's preferred width/preferred height is definite,
+// use that value (clamped as required by the min size and max size properties, and handling 'box-sizing' as required)
+// for that dimension of the box". The 45px letter in a box 60px wide and 30px tall: its exclusion is that box, so the
+// first line goes on at 60px, the second beside it, and the third, below its 30px, at the line's start. Its glyphs stay
+// where the alignment puts them, at its content box's start. (A first-most inline box: markup does not apply `width`
+// and `height` to a ::first-letter.)
+TEST(InitialLetter, ADefiniteSizeIsItsBoxs) {
+  {
+    Page p("<div id=a><span id=l>X</span>X <span id=s>XX</span> XX XX XX <span id=t>XX</span></div>",
+        std::string(kBase) + "#a{width:200px} #l{initial-letter:2;width:60px;height:30px}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+    EXPECT_EQ(l.at(p.el("#l")), R(0, 0, 60, 30));
+    EXPECT_EQ(l.at(p.el("#s")), R(100, 0, 40, 20));
+    EXPECT_EQ(l.at(p.el("#t")), R(0, 40, 40, 20));
+  }
+  {
+    // A percentage is of the block's inline size; box-sizing counts the padding in; a min size holds an automatic
+    // size too (it applies to every box that accepts width, CSS Sizing 3, 5.2); a max size holds a preferred one.
+    Page p("<div><span id=a>X</span>X</div><div><span id=b>X</span>X</div><div><span id=c>X</span>X</div>"
+           "<div><span id=d>X</span>X</div>",
+        std::string(kBase) + "div{width:200px} span{initial-letter:2} #a{width:50%}"
+                             " #b{width:60px;padding:0 5px;box-sizing:border-box} #c{min-width:50px} #d{width:80px;max-width:70px}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+    EXPECT_EQ(l.at(p.el("#a")).w, px(100));
+    EXPECT_EQ(l.at(p.el("#b")).w, px(60));
+    EXPECT_EQ(l.at(p.el("#c")).w, px(50));
+    EXPECT_EQ(l.at(p.el("#d")).w, px(70));
+  }
+  {
+    // Under border-box alignment its line-under border edge is its under alignment point, the second baseline (36px),
+    // and stays there: a 30px box is 6px down. Its font size is the alignment's (36px: no layout is required in it).
+    Page p("<div id=a><span id=l>X</span>X</div>",
+        std::string(kBase) + "#a{width:200px} #l{initial-letter:2;initial-letter-align:border-box;height:30px}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+    EXPECT_EQ(l.at(p.el("#l")), R(0, 6, 36, 30));
+  }
+  {
+    // initial-letter-wrap's percentage is of the letter's width, its definite one: 50% of 60px is 30px.
+    Page p("<div id=a><span id=l>X</span>X <span id=s>XX</span> XX XX XX</div>"
+           "<div id=b><span id=m>X</span>X <span id=t>XX</span> XX XX XX</div>",
+        std::string(kBase) + "div{width:200px} #l,#m{initial-letter:2;width:60px} #l{initial-letter-wrap:50%}"
+                             " #m{initial-letter-wrap:30px}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+    EXPECT_EQ(l.at(p.el("#s")).x, l.at(p.el("#t")).x);
+    EXPECT_NE(l.at(p.el("#s")).x, px(100));
+  }
+  {
+    // A percentage height is of the block's definite height: 50% of 60px.
+    Page p("<div id=a><span id=l>X</span>X</div>", std::string(kBase) + "#a{width:200px;height:60px} #l{initial-letter:2;height:50%}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+    EXPECT_EQ(l.at(p.el("#l")).h, px(30));
+  }
+  {
+    // Its definite width is its contribution: 60px and 20px in a max-content container; in a min-content one the
+    // letter and the X joined to it (80px), and the line beside it holds the letter and the widest later stretch
+    // (60px and 40px).
+    Page p("<div id=a><span id=l>X</span>X</div><div id=b><span id=m>X</span>X XX</div>",
+        std::string(kBase) + "#a{width:max-content} #b{width:min-content} #l,#m{initial-letter:2;width:60px}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+    EXPECT_EQ(l.at(p.el("#a")).w, px(80));
+    EXPECT_EQ(l.at(p.el("#b")).w, px(100));
+  }
+}
+
 // Under a ::first-line the letter's alignment points are the root inline box's on the first line, which is the
 // ::first-line's (CSS Inline 3, 7.3; CSS Pseudo 4, 2.4), and the lines it spans are paced by the containing block's own
 // line-height (Font Sizing of Initial Letters). At 40px (line-height 1: a 40px first line) the first baseline is 32px and
@@ -1310,16 +1392,16 @@ TEST(InitialLetter, AnAtomicInitialLetter) {
   }
   {
     // Its definite block size is what its preferred aspect ratio transfers: 36px tall at 2:1 is 72px wide, in its
-    // layout and in its contribution to a max-content container (72px and three times 20 + 40px). (A replaced
-    // element's: Replaced.AnAtomicInitialLetter.)
-    Page p("<div id=a><span id=l></span> XX</div><div id=b><span id=m></span> XX XX XX</div>",
+    // layout and in its contribution to a max-content container (72px and 20 + 40px: the letter counted once).
+    // (A replaced element's: Replaced.AnAtomicInitialLetter.)
+    Page p("<div id=a><span id=l></span> XX</div><div id=b><span id=m></span> XX</div>",
         std::string(kBase) + "#a{width:200px} #b{width:max-content} span{display:inline-block;aspect-ratio:2;initial-letter:2}");
     Context cx(p);
     Laid l;
     ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
     EXPECT_EQ(l.at(p.el("#l")), R(0, 0, 72, 36));
-    EXPECT_EQ(l.at(p.el("#b")).w, px(252));
+    EXPECT_EQ(l.at(p.el("#b")).w, px(132));
   }
   {
     // initial-letter-wrap: first, after a space, behaves as none; a length moves the first line's start by it, and
