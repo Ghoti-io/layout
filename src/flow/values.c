@@ -113,6 +113,7 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
       {"text-overflow", &p->text_overflow},
       {"align-content", &p->align_content},
       {"margin-trim", &p->margin_trim},
+      {"min-intrinsic-sizing", &p->min_intrinsic_sizing},
       {"justify-self", &p->justify_self},
       {"justify-items", &p->justify_items},
   };
@@ -979,6 +980,36 @@ static GLAY_Result read_axis_sizes(const GLAY_FlowProps * props, const GMARK_CSS
   return GLAY_OK;
 }
 
+/* Whether a sizing value is extrinsic: CSS Sizing 3, 5: "Extrinsic sizing determines sizes based on the context of an
+   element, without regard for its contents", which a length-percentage and stretch-fit sizing do. */
+static bool extrinsic(const GLAY_SizeValue * sv) {
+  return sv->kind == GLAY_SV_LENGTH || glay__size_is_stretch(sv->kind);
+}
+
+/* CSS Sizing 4, min-intrinsic-sizing: whether the box's min-content contribution in an axis is "compressed":
+   `zero-if-scroll` "if it is a scroll container in that axis", `zero-if-extrinsic` "if has an extrinsic preferred or
+   maximum size" (`sv`, its preferred, min and max sizes in that axis). */
+bool glay__min_intrinsic_sizing_set(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style) {
+  return !glay__is_keyword(gmark_css_computed_root(style, props->min_intrinsic_sizing), "legacy");
+}
+
+static bool compressed(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, const GLAY_SizeValue sv[3]) {
+  const GMARK_CSS_Value * v = gmark_css_computed_root(style, props->min_intrinsic_sizing);
+  size_t n = v && v->kind == GMARK_CSS_VAL_LIST ? v->child_count : (v ? 1 : 0);
+  for (size_t i = 0; i < n; i++) {
+    const GMARK_CSS_Value * k = v->kind == GMARK_CSS_VAL_LIST ? &v->children[i] : v;
+    if (glay__is_keyword(k, "zero-if-extrinsic") && (extrinsic(&sv[0]) || extrinsic(&sv[2]))) {
+      return true;
+    }
+    if (glay__is_keyword(k, "zero-if-scroll") && glay__overflow_scrolls(props, style)) {
+      /* A scroll container is one in both axes: beside a scrolling axis, visible is used as auto and clip as hidden
+         (CSS Overflow 3, 3.1). */
+      return true;
+    }
+  }
+  return false;
+}
+
 static GLAY_Unit inline_pb(const GLAY_Edges * padding, const GLAY_Edges * border, bool * clamped) {
   return glay_unit_add(glay_unit_add(padding->inline_start, padding->inline_end, clamped),
       glay_unit_add(border->inline_start, border->inline_end, clamped), clamped);
@@ -1336,7 +1367,7 @@ GLAY_Result glay__inline_contribution(const GLAY_FlowProps * props, const GMARK_
   GLAY_SizeValue sv[3];
   GLAY_Unit zero = glay_unit_zero(), v[2], ratio_inline = glay_unit_zero();
   const GLAY_Unit * pbasis = basis_of(basis);
-  bool has_ratio = false;
+  bool has_ratio = false, compress;
   Axis x;
   GLAY_Result r;
   if (needs) {
@@ -1358,6 +1389,7 @@ GLAY_Result glay__inline_contribution(const GLAY_FlowProps * props, const GMARK_
   x.border_box = glay__border_box(props, style);
   x.sizes = sizes;
   x.clamped = clamped;
+  compress = compressed(props, style, sv);
   if ((r = ratio_transfer(props, style, cb_flow, block_basis, x.pb, block_pb(&padding, &border, clamped), &has_ratio,
            &ratio_inline, clamped, error)) != GLAY_OK) {
     return r;
@@ -1377,6 +1409,13 @@ GLAY_Result glay__inline_contribution(const GLAY_FlowProps * props, const GMARK_
       /* An automatic size with a ratio and a definite block size contributes that through the ratio (CSS Sizing 4,
          5.1). */
       v[c] = ratio_inline;
+    }
+    else if (!lim[0].has && c == 0 && compress) {
+      /* CSS Sizing 4: a compressed min-content contribution "is calculated by pretending the box were empty, except
+         when factoring in sizing constraints imposed by explicit min-content, max-content, and fit-content values of
+         the sizing properties": an automatic size is an empty content box's, the padding and border; those values, and
+         the min and max, still apply. */
+      v[c] = x.pb;
     }
     else if (!lim[0].has) {
       /* An automatic size contributes the box's own min-content or max-content size. */

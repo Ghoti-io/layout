@@ -1,0 +1,32 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>min-intrinsic-sizing</title>
+<meta name="spec" content="css-sizing-4 #intrinsic-contribution-override">
+<meta name="assert" content="min-intrinsic-sizing compresses a non-replaced box's min-content contribution, computing it as if the box were empty: zero-if-scroll for a scroll container, zero-if-extrinsic for a box with an extrinsic preferred or maximum size; min and max sizes and explicit intrinsic keywords still apply, the max-content contribution is not compressed, and legacy changes nothing.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.m { width: min-content; }
+#k0, #k1, #k2, #m1 { min-intrinsic-sizing: zero-if-scroll; }
+#k0, #k1, #m1 { overflow: hidden; padding: 0 3px; }
+#k3, #k4, #k5, #k6, #k7, #k9 { min-intrinsic-sizing: zero-if-extrinsic; }
+#k9 { width: stretch; }
+#k3 { width: 50%; }
+#k4 { max-width: 500px; }
+#k6 { max-width: 500px; min-width: 30px; }
+#k7 { width: min-content; max-width: 500px; }
+#b { width: max-content; }
+#m2 { min-intrinsic-sizing: legacy; }
+#s { display: inline-block; overflow: hidden; min-intrinsic-sizing: zero-if-scroll; }
+#k8 { max-width: 500px; min-intrinsic-sizing: zero-if-scroll zero-if-extrinsic; }
+</style>
+<div id=a class=m><div id=k1>XXXX</div><div id=k2>XXX</div></div>
+<div id=i class=m><div id=k0>XXXX</div></div>
+<div id=d class=m><div id=k3>XXXX</div><div id=k4>XXXX</div><div id=k5>XX</div><div id=k9>XXXX</div></div>
+<div id=e class=m><div id=k6>XXXX</div></div>
+<div id=f class=m><div id=k7>XXXX</div></div>
+<div id=b><div id=m1>XXXX</div></div>
+<div id=c class=m><div id=m2>XXXX</div></div>
+<div id=g class=m>X<span id=s>XXXX</span></div>
+<div id=h class=m><div id=k8>XXXX</div></div>

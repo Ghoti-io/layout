@@ -1728,6 +1728,16 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
     glay__align_content(&c->props, style, &position, &safety);
     independent = independent || position != GLAY_ALIGN_NORMAL;
   }
+  /* CSS Sizing 4, min-intrinsic-sizing: an orthogonal flow's contribution in its parent's inline axis is its block size,
+     which its layout gives (CSS Writing Modes 4, 7.3); a compressed one is that of the box laid out empty, which is not
+     built. */
+  if (parent_flow && glay__min_intrinsic_sizing_set(&c->props, style)) {
+    GMARK_CSS_Flow own = gmark_css_computed_flow(style);
+    if (gmark_css_flow_axis(&own, true) != gmark_css_flow_axis(parent_flow, true) &&
+        (r = refuse(c, n, pseudo, "min-intrinsic-sizing on an orthogonal flow", "3", error)) != GLAY_OK) {
+      goto done;
+    }
+  }
   out->makes_box = true;
   out->list_item = display.list_item;
   out->run_in = display.run_in;

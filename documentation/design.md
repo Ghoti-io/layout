@@ -2823,6 +2823,21 @@ Chromium does. Chromium implements margin-trim and Firefox does not
 (`margin-trim-block`, ruled for Chromium). Its effect on a multi-column
 container belongs to step 7, which builds multi-column layout.
 
+**Compressed contributions** (step 3.9b; CSS Sizing 4, min-intrinsic-sizing).
+A non-replaced box's min-content contribution is "compressed" under
+`zero-if-scroll` when it is a scroll container (one is in both axes: beside a
+scrolling axis, `visible` is used as `auto`), and under `zero-if-extrinsic`
+when its preferred or maximum size in that axis is extrinsic (a
+length-percentage or stretch-fit sizing). It is computed "by pretending the box
+were empty": an automatic size contributes the padding and border alone, while
+its min and max sizes, and an explicit `min-content`, `max-content` or
+`fit-content` size, apply as they would. The max-content contribution is never
+compressed, and a replaced element's contribution is its own. Neither pinned
+browser implements the property, so `min-intrinsic-sizing` is ruled against
+both. An orthogonal flow contributes its block size from its layout; its
+compressed contribution would be that of the box laid out empty, which is not
+built, and is refused by name (step 3).
+
 **The result cache.** Each box keeps its last layout result. A request to lay
 out a box is answered from that result when its dependency report admits the
 new space (§4), and every result a mode computes is kept. The caller reports

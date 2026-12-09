@@ -229,6 +229,53 @@ TEST(Measure, AutoMarginsContributeNothing) {
   EXPECT_EQ(t.at("#m").x, px(60));
 }
 
+// ---- min-intrinsic-sizing (CSS Sizing 4) ----
+
+// A "compressed" min-content contribution "is calculated by pretending the box were empty": `zero-if-scroll` compresses
+// a scroll container's (#k0 and #k1: their padding alone; #k2 is no scroll container and contributes its text), and
+// `zero-if-extrinsic` one with an extrinsic preferred or maximum size (#k3's percentage, which contributes as auto here,
+// #k4's max-width, #k9's stretch; #k5 has neither). The min and max sizes still apply (#k6), and an explicit min-content
+// keeps its content (#k7, whose max-width would compress it). The max-content contribution is not compressed (#b), and
+// `legacy` changes nothing (#c).
+TEST(Measure, MinIntrinsicSizingCompressesTheMinContentContribution) {
+  Widths t("<div id=a><div id=k1>XXXX</div><div id=k2>XXX</div></div><div id=i><div id=k0>XXXX</div></div>"
+           "<div id=d><div id=k3>XXXX</div><div id=k4>XXXX</div><div id=k5>XX</div><div id=k9>XXXX</div></div>"
+           "<div id=e><div id=k6>XXXX</div></div><div id=f><div id=k7>XXXX</div></div>"
+           "<div id=b><div id=m1>XXXX</div></div><div id=c><div id=m2>XXXX</div></div>",
+      "#a,#d,#e,#f,#c,#i{width:min-content} #b{width:max-content}"
+      " #k0,#k1,#k2,#m1{min-intrinsic-sizing:zero-if-scroll} #k0,#k1,#m1{overflow:hidden;padding:0 3px}"
+      " #k3,#k4,#k5,#k6,#k7,#k9{min-intrinsic-sizing:zero-if-extrinsic}"
+      " #k3{width:50%} #k4{max-width:500px} #k9{width:stretch}"
+      " #k6{max-width:500px;min-width:30px} #k7{width:min-content;max-width:500px} #m2{min-intrinsic-sizing:legacy}");
+  EXPECT_EQ(t.w("#a"), 60);
+  EXPECT_EQ(t.w("#i"), 6); // #k0 alone: its padding
+  EXPECT_EQ(t.w("#d"), 40);
+  EXPECT_EQ(t.w("#e"), 30);
+  EXPECT_EQ(t.w("#f"), 80);
+  EXPECT_EQ(t.w("#b"), 86);
+  EXPECT_EQ(t.w("#c"), 80);
+}
+
+// Both keywords together compress either way; an atomic inline's contribution is compressed as a block's is.
+TEST(Measure, MinIntrinsicSizingOnAnAtomicInlineAndBothKeywords) {
+  Widths t("<div id=a>X<span id=s>XXXX</span></div><div id=b><div id=k>XXXX</div></div>",
+      "#a,#b{width:min-content} #s{display:inline-block;overflow:hidden;min-intrinsic-sizing:zero-if-scroll}"
+      " #k{max-width:500px;min-intrinsic-sizing:zero-if-scroll zero-if-extrinsic}");
+  EXPECT_EQ(t.w("#a"), 20);
+  EXPECT_EQ(t.w("#b"), 0);
+}
+
+// An orthogonal flow's contribution is its block size from its layout; compressing it is not built, and is refused by
+// name; `legacy` on one is not.
+TEST(Measure, MinIntrinsicSizingOnAnOrthogonalFlowIsRefused) {
+  Page p("<div id=a><div id=k>XX</div><div id=m>XX</div></div>",
+      sheet("#a{width:min-content} #k,#m{writing-mode:vertical-rl} #k{min-intrinsic-sizing:zero-if-scroll}"));
+  Context cx(p, false);
+  layout(cx);
+  ASSERT_EQ(cx.refused.features.size(), 1u);
+  EXPECT_EQ(cx.refused.features[0], "min-intrinsic-sizing on an orthogonal flow (3)");
+}
+
 // ---- cyclic percentages (CSS Sizing 3, 5.2.1) ----
 
 // Under a parent sized by its content, a percentage width contributes as auto and a percentage max-width as none; both

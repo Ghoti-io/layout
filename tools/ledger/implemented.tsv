@@ -115,6 +115,7 @@ max-width	saturate	zero
 min-block-size	saturate	zero
 min-height	saturate	zero
 min-inline-size	saturate	zero
+min-intrinsic-sizing	not-a-length	not-a-length
 min-width	saturate	zero
 object-view-box	saturate	zero
 offset-anchor	saturate	zero

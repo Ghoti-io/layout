@@ -529,7 +529,7 @@
 {"min-block-size", "css-sizing", GLAY_PROPERTY_LAYOUT, "3", "-", NULL, true, true, GLAY_SATURATION_SATURATE, GLAY_ROUNDING_ZERO, NULL},
 {"min-height", "css-sizing", GLAY_PROPERTY_LAYOUT, "3", "-", NULL, true, true, GLAY_SATURATION_SATURATE, GLAY_ROUNDING_ZERO, NULL},
 {"min-inline-size", "css-sizing", GLAY_PROPERTY_LAYOUT, "3", "-", NULL, true, true, GLAY_SATURATION_SATURATE, GLAY_ROUNDING_ZERO, NULL},
-{"min-intrinsic-sizing", "css-sizing-4", GLAY_PROPERTY_LAYOUT, "3", "-", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, NULL},
+{"min-intrinsic-sizing", "css-sizing-4", GLAY_PROPERTY_LAYOUT, "3", "-", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, NULL},
 {"min-size", "css-sizing-4", GLAY_PROPERTY_SHORTHAND, "-", "-", NULL, false, true, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "expanded by markup; its longhands are classified"},
 {"min-width", "css-sizing", GLAY_PROPERTY_LAYOUT, "3", "-", NULL, true, true, GLAY_SATURATION_SATURATE, GLAY_ROUNDING_ZERO, NULL},
 {"mix-blend-mode", "compositing", GLAY_PROPERTY_LAYOUT, "4", "5b", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "a stacking context; blending is layout-paint's"},

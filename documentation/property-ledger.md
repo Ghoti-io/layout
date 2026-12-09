@@ -11,7 +11,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 157 |
 | none | 153 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 189 |
+| implemented | 190 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 252 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -537,7 +537,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `min-block-size` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `min-height` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `min-inline-size` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |
-| `min-intrinsic-sizing` | css-sizing-4 | layout | 3 | - | refused |  |  |
+| `min-intrinsic-sizing` | css-sizing-4 | layout | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `min-size` | css-sizing-4 | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `min-width` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `mix-blend-mode` | compositing | layout | 4 | 5b | refused |  | a stacking context; blending is layout-paint's |
