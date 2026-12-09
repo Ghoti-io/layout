@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>first-line-flow-root</title>
+<meta name="spec" content="css-pseudo-4 2.3; css-pseudo-4 3.2; css-inline-3 6.1">
+<meta name="assert" content="A first in-flow block child that establishes an independent formatting context takes part in its parent's block formatting context, so its first line is the parent's first formatted line: the parent's ::first-line and ::first-letter style it, and the parent's text-box-trim trims it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.w { width: 400px; }
+.fl::first-line { font-size: 40px; }
+.lt::first-letter { font-size: 40px; }
+.t { line-height: 40px; text-box: trim-both cap alphabetic; }
+</style>
+<div class="w fl" id="a"><div id="b" style="display: flow-root"><span id="s">XX</span> XX</div></div>
+<div class="w fl" id="c"><div id="d" style="overflow: hidden"><span id="t">XX</span> XX</div></div>
+<div class="w lt" id="e"><div id="f" style="display: flow-root"><span id="u">XX</span></div></div>
+<div class="w t" id="g"><div id="h" style="display: flow-root"><span id="v">XX</span></div></div>
+<div class="w" id="z">X</div>

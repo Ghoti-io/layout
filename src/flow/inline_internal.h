@@ -149,15 +149,16 @@ size_t glay__inline_first_line_props(const GLAY_InlineEnv * env, const GMARK_CSS
 
 /**
  * Where the first formatted line of block container `box` is when it is not in its own inline formatting context
- * (CSS Pseudo 4, 2.3): its first in-flow child, when that is a block container in the same block formatting context.
- * NULL when `box` lays out an inline formatting context, has no in-flow child, or its first one is not such a block
- * container; `*independent` (when given) is then set when that child is a block container that establishes an
- * independent formatting context, which the first formatted line does not enter. The one predicate box generation's
- * checks and the layout's walk up share.
+ * (CSS Pseudo 4, 2.3): its first in-flow child, when that is a block container in the same block formatting context,
+ * one that establishes an independent formatting context of its own included ("The first line of a block container
+ * that does not itself participate in a block formatting context cannot be the first formatted line of an ancestor
+ * element": a flow root does participate in its parent's). NULL when `box` lays out an inline formatting context, has
+ * no in-flow child, or its first one is not a block container (a flex, grid or table formatting context, or a replaced
+ * element). The one predicate box generation's checks and the layout's walk up share.
  */
-const GLAY_Box * glay__inline_first_line_child(const GLAY_InlineEnv * env, const GLAY_Box * box, bool * independent);
+const GLAY_Box * glay__inline_first_line_child(const GLAY_InlineEnv * env, const GLAY_Box * box);
 /** The same for the last line box (CSS Inline 3, 6.1 `text-box-trim`): its last in-flow child. */
-const GLAY_Box * glay__inline_last_line_child(const GLAY_InlineEnv * env, const GLAY_Box * box, bool * independent);
+const GLAY_Box * glay__inline_last_line_child(const GLAY_InlineEnv * env, const GLAY_Box * box);
 
 /** Whether a style's `text-decoration-line` is not `none`: its box decorates the text it propagates to. */
 bool glay__inline_decorates(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style);

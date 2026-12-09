@@ -2036,7 +2036,16 @@ CSS Inline 3 §6 and §7; CSS Text Decoration 4 §2.1).
 first line when it holds an inline formatting context, and otherwise the first
 formatted line of its first in-flow child, when that is a block container in
 the same block formatting context (an anonymous block box included, an outside
-marker passed over). One predicate, `glay__inline_first_line_child()`, decides
+marker passed over). One that establishes an independent formatting context of
+its own, a flow root, a scroll container or a box with layout containment,
+takes part in its parent's block formatting context all the same, and its
+first line is the parent's: the note excludes only "a block container that does
+not itself participate in a block formatting context" (an inline-block, or a
+flex, grid or table formatting context, which no block container's first line
+enters). Chromium carries the line, its first letter and `text-box-trim`
+through a flow root; Firefox carries none of them (nor an ancestor's
+`::first-line` font into any descendant block, below), and the text is
+followed. One predicate, `glay__inline_first_line_child()`, decides
 it for box generation's checks and for the layout's walk up; its mirror for
 the last line box serves `text-box-trim`.
 
@@ -2086,8 +2095,7 @@ formatted line ("If no such line exists, it has no first formatted line"), so
 neither its `::first-line` nor its `::first-letter` applies to anything, and a
 block after that child is set in its own style.
 
-Refused (3.9d1 unless named): a first formatted line inside an independent
-formatting context; without `style_with_parents`, more than one `::first-line`
+Refused (3.9d1 unless named): without `style_with_parents`, more than one `::first-line`
 on a line, a box on the line that the `::first-line` changes, or a block whose
 line style is not the `::first-line` as its element has it (`-`); an atomic inline under a `::first-line` that
 changes the font or line height, whose content would inherit it; a
@@ -2099,9 +2107,11 @@ properties, where the `::first-line`'s value is not its element's.
 waits for the first text of its first formatted line: box generation carries
 it into a first in-flow block child before any inline content, drops it at an
 atomic inline (content before any letter: there is no first letter, and the
-inline-block's own first letter is not the block's) or at a block that
-establishes an independent formatting context, and drops it when its block
-closes. In the first text node that is not all collapsible white space, the
+inline-block's own first letter is not the block's), carries it into a flow
+root as into any block box (the first-letter text of a block container "that
+does not participate in a block formatting context cannot be the first-letter
+text of an ancestor element", §3.2, and a flow root does), and drops it when its
+block closes. In the first text node that is not all collapsible white space, the
 white space before the letter collapses away, and `glayinline_first_letter_length()`
 gives the letter with the punctuation before it and after it. The punctuation
 after it leaves out opening punctuation and dashes (§3.1: P − (Ps ∪ Pd)), which
@@ -2125,11 +2135,21 @@ segment break there ends the first formatted line before any letter, so there
 is none. Punctuation after the letter in
 another element stays out of it: "the user agent may create the
 ::first-letter pseudo-element ... from one of the elements" (§3.3), and it is
-made from the letter's.
+made from the letter's. Punctuation before the letter in another element is
+the other case of the same sentence, and the box is made from the first
+element, the punctuation's: a text whose first-letter match is punctuation (and
+the spaces between) to its end waits, as ordinary text, for the text after it;
+a letter there makes the box around the punctuation and leaves the letter out,
+as both pinned browsers do (`first-letter-punctuation-before`). In the same
+element (two text nodes of it) the punctuation and the letter are one text, and
+one box holds both. More punctuation in another element keeps it waiting
+outside the box; anything else on the line first (an atomic inline, a forced
+break, a block, the block's end) means there is no first-letter text ("If no
+qualifying text exists, then there is no first-letter text", §3.2), where
+Firefox enlarges the punctuation and Chromium does not.
 
 Refused (3.9d1 unless named): `float` on it (7); its text in a `::before` or
-`::after`; punctuation before a letter that is in another box;
-`initial-letter` on one with another block's nested in it (an initial letter
+`::after`; `initial-letter` on one with another block's nested in it (an initial letter
 that is not a `::first-letter`); without `style_with_parents`, one
 inside a box whose font or line height is not its element's (§3.2 has it
 inherit from the box it is in), or nested `::first-letter`s (`-`); punctuation after the letter outside
@@ -2170,7 +2190,10 @@ as an ordinary `::first-letter`.
 line box is trimmed at its over side when its container, or a box up the
 first-line chain with no block-start border or padding below it, has
 `trim-start` or `trim-both`; its last line box at its under side likewise
-with the last-line chain and `trim-end`. The edges are the container's
+with the last-line chain and `trim-end`. The chains pass through a flow root
+as the first formatted line does: "Like ::first-line, this property does not
+apply to, or propagate through, flex, grid, or table formatting contexts". The
+edges are the container's
 `text-box-edge`, and the amounts `glayinline_text_box_trim()`'s, against the
 root inline box's font on that line. The lines move up by the first and the
 block's content ends short by the last. On an inline box it is refused (1b:

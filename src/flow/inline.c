@@ -457,43 +457,29 @@ bool glay__inline_owner(const GLAY_InlineEnv * env, const GLAY_Box * box) {
   return marker;
 }
 
-/* Whether a box is a block container in the block formatting context of its parent: a block box's mode that
-   establishes no independent formatting context (block.c's), an anonymous block box among them. */
-static bool same_context_block(const GLAY_InlineEnv * env, const GLAY_Box * k, bool * independent) {
+/* Whether a box is a block container in the block formatting context of its parent: a block box's mode (block.c's),
+   one that establishes an independent formatting context for its contents included, an anonymous block box among them.
+   A flow root takes part in its parent's block formatting context as any block box does; what does not is a box laid
+   out by another formatting context (CSS Pseudo 4, 2.3's note: "does not itself participate in a block formatting
+   context"; CSS Inline 3, 6.1: text-box-trim does not "propagate through, flex, grid, or table formatting contexts"). */
+static bool same_context_block(const GLAY_InlineEnv * env, const GLAY_Box * k) {
   const GLAY_Mode * m = glay_box_mode(k);
-  const GLAY_BlockModeData * d;
-  if (glay__inline_level(env, k) || glay__inline_outside_marker(env, k) || !m || m->step != glay__block_step) {
-    return false;
-  }
-  d = (const GLAY_BlockModeData *)m->ctx;
-  if (d->independent) {
-    if (independent) {
-      *independent = true;
-    }
-    return false;
-  }
-  return true;
+  return !glay__inline_level(env, k) && !glay__inline_outside_marker(env, k) && m && m->step == glay__block_step;
 }
 
-const GLAY_Box * glay__inline_first_line_child(const GLAY_InlineEnv * env, const GLAY_Box * box, bool * independent) {
+const GLAY_Box * glay__inline_first_line_child(const GLAY_InlineEnv * env, const GLAY_Box * box) {
   const GLAY_Box * k = glay_box_first_child(box);
-  if (independent) {
-    *independent = false;
-  }
   if (glay__inline_owner(env, box)) {
     return NULL;
   }
   while (k && glay__inline_outside_marker(env, k)) {
     k = glay_box_next_sibling(k); /* placed outside its list item, not in its flow */
   }
-  return k && same_context_block(env, k, independent) ? k : NULL;
+  return k && same_context_block(env, k) ? k : NULL;
 }
 
-const GLAY_Box * glay__inline_last_line_child(const GLAY_InlineEnv * env, const GLAY_Box * box, bool * independent) {
+const GLAY_Box * glay__inline_last_line_child(const GLAY_InlineEnv * env, const GLAY_Box * box) {
   const GLAY_Box * k = glay_box_first_child(box), * last = NULL;
-  if (independent) {
-    *independent = false;
-  }
   if (glay__inline_owner(env, box)) {
     return NULL;
   }
@@ -502,7 +488,7 @@ const GLAY_Box * glay__inline_last_line_child(const GLAY_InlineEnv * env, const 
       last = k;
     }
   }
-  return last && same_context_block(env, last, independent) ? last : NULL;
+  return last && same_context_block(env, last) ? last : NULL;
 }
 
 bool glay__inline_decorates(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style) {
@@ -4255,7 +4241,7 @@ static void first_line_of(const GLAY_InlineEnv * env, const GLAY_Box * x, FirstL
       out->top = a;
       out->decorates = out->decorates || glay__inline_decorates(env, f);
     }
-    if (!parent || glay__inline_first_line_child(env, parent, NULL) != a) {
+    if (!parent || glay__inline_first_line_child(env, parent) != a) {
       break;
     }
     a = parent;
@@ -4307,7 +4293,7 @@ static void trims_of(const GLAY_InlineEnv * env, const GLAY_Box * x, Trim * out)
           break;
         }
       }
-      if (!parent || (side == 0 ? glay__inline_first_line_child(env, parent, NULL) : glay__inline_last_line_child(env, parent, NULL)) != a) {
+      if (!parent || (side == 0 ? glay__inline_first_line_child(env, parent) : glay__inline_last_line_child(env, parent)) != a) {
         break;
       }
       a = parent;

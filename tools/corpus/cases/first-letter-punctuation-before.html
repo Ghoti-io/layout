@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>first-letter-punctuation-before</title>
+<meta name="spec" content="css-pseudo-4 3.1; css-pseudo-4 3.2; css-pseudo-4 3.3">
+<meta name="assert" content="Punctuation before the first letter in another element: the user agent may make the ::first-letter from one of the elements; it is made from the punctuation's, the letter left out. With no letter after the punctuation on its line there is no first-letter text.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.w { width: 400px; }
+.w::first-letter { font-size: 40px; }
+</style>
+<div class="w" id="a">(<span id="b">X</span><span id="c">Y</span></div>
+<div class="w" id="d"><span id="e">(</span>X<span id="f">Y</span></div>
+<div class="w" id="g">( <span id="h">X</span><span id="i">Y</span></div>
+<div class="w" id="j">(<span id="k" style="display: inline-block">X</span><span id="l">Y</span></div>
+<div class="w" id="m">(<br><span id="n">X</span></div>

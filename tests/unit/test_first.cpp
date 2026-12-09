@@ -229,6 +229,22 @@ TEST(FirstLine, ThroughNestedBlocks) {
   EXPECT_EQ(l.at(p.el("#c")), R(0, 60, 200, 20));
 }
 
+// A first in-flow block child that establishes an independent formatting context takes part in its parent's block
+// formatting context all the same, so its first line is the parent's first formatted line (CSS Pseudo 4, 2.3: only one
+// that "does not itself participate in a block formatting context" cannot be): a flow root and a scroll container.
+TEST(FirstLine, IntoAFlowRoot) {
+  for (const char * own : {"display:flow-root", "overflow:hidden", "contain:layout"}) {
+    Page p("<div id=a><div id=b><span id=s>XX</span> XX</div></div>",
+        std::string(kBase) + "#a{width:400px} #a::first-line{font-size:40px} #b{" + own + "}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << own << ": " << cx.refused.features[0];
+    EXPECT_EQ(l.at(p.el("#s")), R(0, 0, 80, 40)) << own;
+    EXPECT_EQ(l.at(p.el("#b")), R(0, 0, 400, 40)) << own;
+  }
+}
+
 // When everything fits on the first line, all of it is in the first-line style; inline content before a block child is
 // an anonymous block's, whose first line is the element's.
 TEST(FirstLine, AllOnTheFirstLineAndAnAnonymousBlock) {
@@ -417,9 +433,8 @@ TEST(FirstLine, Refusals) {
       {"<div id=a>X</div>", "#a::first-line{font-size:30px}", nullptr},
       // A ::first-line on the first line of another's: the two nest (FirstLine.NestedOutermostFirst).
       {"<div id=a><div id=b>X</div></div>", "#a::first-line{font-size:30px} #b::first-line{font-size:10px}", nullptr},
-      // The first formatted line inside an independent formatting context is not the outer block's.
-      {"<div id=a><div id=b>X</div></div>", "#a::first-line{font-size:30px} #b{display:flow-root}",
-          "::first-line: its first formatted line in an independent formatting context (3.9d1)"},
+      // The first formatted line inside a flow root is the outer block's too (FirstLine.IntoAFlowRoot).
+      {"<div id=a><div id=b>X</div></div>", "#a::first-line{font-size:30px} #b{display:flow-root}", nullptr},
       // Past an empty block there is no first formatted line (FirstLine.NoneAfterAnEmptyBlock).
       {"<div id=a><div id=b></div><div id=c>X</div></div>", "#a::first-line{font-size:30px}", nullptr},
       // A box on the line that sets what the ::first-line sets keeps its own (FirstLine.ABoxOnTheLineInheritsFromIt).
@@ -485,14 +500,14 @@ TEST(FirstLetter, TheLetterAndItsPunctuation) {
 }
 
 // What comes before any letter: an inline-block is content, so there is no first letter, and its own content's first
-// letter is not the block's; nor is a block with a letter that is an independent formatting context.
+// letter is not the block's (it does not take part in a block formatting context; a flow root does,
+// FirstLetter.IntoAFlowRoot).
 TEST(FirstLetter, ContentBeforeTheLetter) {
   const char * bodies[] = {
       "<div id=a><span id=i>XX</span> XX</div>",
-      "<div id=a><div id=f>XX</div> XX</div>",
   };
   for (const char * b : bodies) {
-    Page p(b, std::string(kBase) + "#a::first-letter{font-size:40px} #i{display:inline-block} #f{display:flow-root}");
+    Page p(b, std::string(kBase) + "#a::first-letter{font-size:40px} #i{display:inline-block}");
     Context cx(p);
     Laid l;
     ASSERT_NO_FATAL_FAILURE(lay(l, cx));
@@ -558,6 +573,20 @@ TEST(FirstLetter, NestedOutermostFirst) {
   EXPECT_EQ(l.at(p.el("#s")), R(90, 16, 40, 20));
 }
 
+// The first letter of a flow root's first line is its parent's too (CSS Pseudo 4, 3.2's note: only a block container that
+// "does not participate in a block formatting context" cannot hold an ancestor's first-letter text).
+TEST(FirstLetter, IntoAFlowRoot) {
+  Page p("<div id=a><div id=b><span id=s>XX</span></div></div>",
+      std::string(kBase) + "#a{width:400px} #a::first-letter{font-size:40px} #b{display:flow-root}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+  EXPECT_EQ(letter_texts(l), (std::vector<std::string>{"X"}));
+  EXPECT_EQ(l.at(p.el("#s")), R(0, 16, 60, 20));
+  EXPECT_EQ(l.at(p.el("#b")), R(0, 0, 400, 40));
+}
+
 // CSS Pseudo 4, 2.3 and 3.1: past an empty block there is no first formatted line, so no first letter.
 TEST(FirstLetter, NoneAfterAnEmptyBlock) {
   Page p("<div id=a><div id=b></div><div id=c>XX</div></div>", std::string(kBase) + "#a::first-letter{font-size:40px}");
@@ -614,13 +643,59 @@ TEST(FirstLetter, PunctuationInAnotherBoxStaysOut) {
   EXPECT_EQ(letter_texts(l), (std::vector<std::string>{"X", "X."}));
 }
 
+// Punctuation before the letter in another element: the first-letter text is in more than one element, and CSS Pseudo 4,
+// 3.3 lets the user agent "create the ::first-letter pseudo-element ... from one of the elements, or all elements, or
+// simply not create" it. It is made from the first, the punctuation's, with the white space between and the letter
+// left out, as both pinned browsers make it. With no letter after the punctuation on the line there is no first-letter
+// text (3.2), and in one element two text nodes are one text.
+TEST(FirstLetter, PunctuationBeforeALetterInAnotherBox) {
+  struct T {
+    const char * body;
+    std::vector<std::string> letters;
+    double c_x; // #c's x
+  } cases[] = {
+      {"<div id=a>(<b id=b>X</b><span id=c>Y</span></div>", {"("}, 60},
+      {"<div id=a>(<b>(</b><i>X</i><span id=c>Y</span></div>", {"("}, 80},
+      {"<div id=a><b>(</b>X<span id=c>Y</span></div>", {"("}, 60},
+      {"<div id=a>( <b>X</b><span id=c>Y</span></div>", {"( "}, 100},
+      {"<div id=a>(<span></span><b> X</b><span id=c>Y</span></div>", {"("}, 80},
+      {"<div id=a>(<!-- -->X<span id=c>Y</span></div>", {"(X"}, 80},
+      // No letter after it on the line: none.
+      {"<div id=a>(<span style='display:inline-block'>X</span><span id=c>Y</span></div>", {}, 40},
+      {"<div id=a>(<span id=c>Y</span><br>X</div>", {"("}, 40},
+      {"<div id=a>(<br><span id=c>X</span></div>", {}, 0},
+      {"<div id=a>(<span id=c>\x01</span>X</div>", {}, 20},
+  };
+  for (const T & k : cases) {
+    Page p(k.body, std::string(kBase) + "#a{width:400px} #a::first-letter{font-size:40px}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << k.body << ": " << cx.refused.features[0];
+    EXPECT_EQ(letter_texts(l), k.letters) << k.body;
+    EXPECT_EQ(l.at(p.el("#c")).x, px(k.c_x)) << k.body;
+  }
+}
+
+// Punctuation that found no letter is ordinary text, and the next block's first letter is its own.
+TEST(FirstLetter, PunctuationWithNoLetterIsForgotten) {
+  Page p("<div id=a>(<span style='display:inline-block'>X</span></div><div id=d>X<span id=c>Y</span></div>",
+      std::string(kBase) + "div{width:400px} div::first-letter{font-size:40px}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+  EXPECT_EQ(letter_texts(l), std::vector<std::string>{"X"});
+  EXPECT_EQ(l.at(p.el("#c")).x, px(40));
+}
+
 TEST(FirstLetter, Refusals) {
   refusals({
       {"<div id=a>X</div>", "#a::first-letter{color:red}", nullptr},
       {"<div id=a>XX</div>", "#a::first-letter{float:left}", "::first-letter: float (7)"},
       {"<div id=a>XX</div>", "#a::before{content:'Y'} #a::first-letter{font-size:30px}", "::first-letter in ::before content (3.9d1)"},
       {"<div id=a>  XX</div>", "#a{white-space:pre} #a::first-letter{font-size:30px}", nullptr}, // AfterPreservedWhiteSpace
-      {"<div id=a>(<b>X</b></div>", "#a::first-letter{font-size:30px}", "::first-letter: punctuation before a letter in another box (3.9d1)"},
+      {"<div id=a>(<b>X</b></div>", "#a::first-letter{font-size:30px}", nullptr}, // PunctuationBeforeALetterInAnotherBox
       {"<div id=a>X<b>.Y</b></div>", "#a::first-letter{font-size:30px}", nullptr}, // the letter alone (PunctuationInAnotherBoxStaysOut)
       // Two nest (FirstLetter.NestedOutermostFirst); past an empty block there is none (FirstLetter.NoneAfterAnEmptyBlock).
       {"<div id=a><div id=b>XX</div></div>", "#a::first-letter{font-size:30px} #b::first-letter{font-size:10px}", nullptr},
@@ -782,6 +857,20 @@ TEST(TextBoxTrim, ThroughNestedBlocks) {
   EXPECT_EQ(l.at(p.el("#c")), R(0, 0, 100, 30));
   EXPECT_EQ(l.at(p.el("#d")), R(0, 30, 100, 26));
   EXPECT_EQ(l.at(p.el("#b")).y, px(56));
+}
+
+// Through a flow root too: "Like ::first-line, this property does not apply to, or propagate through, flex, grid, or
+// table formatting contexts" (CSS Inline 3, 6.1), and a flow root's first and last lines are its parent's first and
+// last formatted lines (CSS Pseudo 4, 2.3).
+TEST(TextBoxTrim, ThroughAFlowRoot) {
+  Page p("<div id=a><div id=c style='display:flow-root'><span id=s>XX</span></div></div><div id=b>X</div>",
+      std::string(kBase) + "#a{width:100px;line-height:40px;text-box:trim-both cap alphabetic}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_EQ(l.at(p.el("#c")), R(0, 0, 100, 16));
+  EXPECT_EQ(l.at(p.el("#s")), R(0, 0, 40, 20));
+  EXPECT_EQ(l.at(p.el("#b")).y, px(16));
 }
 
 TEST(TextBoxTrim, Refusals) {
