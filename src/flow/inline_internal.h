@@ -286,7 +286,8 @@ bool glay__inline_collapsible(const GLAY_InlineEnv * env, const GMARK_CSS_Comput
 /* ---- ruby (ruby.c): CSS Ruby 1's box fixup and pairing, over the box tree ---- */
 
 /** The ruby part a box is (glay__ruby_role_of() of its style): ::GLAY_RUBY_NONE for a text run's box, a forced break's,
-    and every box whose `display` is not a ruby one. */
+    an atomic inline's (a replaced element of a ruby display is an inline one) and every box whose `display` is not a
+    ruby one. */
 GLAY_RubyRole glay__ruby_role(const GLAY_InlineEnv * env, const GLAY_Box * box);
 
 /** What a ruby base is (CSS Ruby 1, 2.2 and 2.3). */

@@ -49,7 +49,9 @@ static GLAY_Result fail(GLAY_Error * error, GLAY_Result result, const char * mes
 }
 
 GLAY_RubyRole glay__ruby_role(const GLAY_InlineEnv * env, const GLAY_Box * box) {
-  if (!box || glay__inline_text(env, box) || glay__inline_break(env, box)) {
+  /* Only an inline box is a ruby box: a text run and a forced break are not, and a replaced element whose display is a
+     ruby one "is handled as having a used value of 'inline'" (CSS Display 3, 2.4), an atomic inline like any other. */
+  if (!box || glay_box_mode(box) != &env->inline_mode) {
     return GLAY_RUBY_NONE;
   }
   return glay__ruby_role_of(env->flow, (const GMARK_CSS_Computed_Style *)glay_box_style(box));
@@ -153,8 +155,7 @@ static void items_free(Fix * f, Items * it) {
   it->n = it->cap = 0;
 }
 
-/* The children `first` to `last` (to the end when `last` is NULL) as items (2.2 steps 2 and 3). A box of another writing
-   mode is an atomic inline, which a ruby box cannot be. */
+/* The children `first` to `last` (to the end when `last` is NULL) as items (2.2 steps 2 and 3). */
 static GLAY_Result items_of(Fix * f, const GLAY_Box * first, const GLAY_Box * last, Items * out) {
   const GLAY_InlineEnv * env = f->env;
   GLAY_Result r;
@@ -162,11 +163,6 @@ static GLAY_Result items_of(Fix * f, const GLAY_Box * first, const GLAY_Box * la
     GLAY_RubyRole role = glay__ruby_role(env, k);
     if (internal(role)) {
       Item item;
-      if (glay_box_mode(k) != &env->inline_mode) {
-        refuse(f->plan, k,
-            "a ruby box whose writing mode is not its parent's (no pinned text lays one out, and the pinned browsers disagree)",
-            "out");
-      }
       memset(&item, 0, sizeof item);
       item.kind = role == GLAY_RUBY_BASE ? IT_BASE : role == GLAY_RUBY_TEXT ? IT_TEXT : role == GLAY_RUBY_BASE_CONTAINER ? IT_BC : IT_TC;
       item.first = item.last = k;

@@ -1810,12 +1810,28 @@ These are refused for layout-inline too (1b):
   reads (layout-inline takes one style for an annotation, whichever line its
   base is set on).
 
-A ruby container or internal ruby box whose writing mode is not its parent's
-is refused as `out`: CSS Writing Modes 4, 3.2 makes an `inline` box of another
-writing mode an inline-block and a block container a flow root, and a ruby box
-is neither, so no pinned text lays one out, and the pinned browsers disagree on
-the sizes and places of such an annotation, base and container. It is laid out
-in its parent's writing mode.
+A ruby container or ruby base or annotation whose writing mode is not its
+line's (its block container's) is refused (1b). CSS Writing Modes 4, 3.2
+changes a box of another writing mode than its parent box's in three ways: an
+in-flow box whose computed `display` would be `inline` computes to
+`inline-block`, a block container establishes an independent block formatting
+context, and a box whose specified inner display type is `flow` gets
+`flow-root`. A ruby container is none of these (its display is `ruby`, its
+inner display type `ruby`), so it stays "a non-atomic inline-level box"
+(CSS Ruby 1, 2.1.1) whose base-level contents participate in its line's inline
+formatting context, while `writing-mode` applies to it and to the ruby bases and
+annotations (its "Applies to" leaves out only "ruby base containers, ruby
+annotation containers", whose contents inherit theirs). What the text leaves
+undefined is how ruby content is laid out in a writing mode other than its
+line's: the only such layout CSS Ruby 1 names is the inter-character
+annotation, a `vertical-rl` annotation in a horizontal ruby, which is
+layout-inline's (1b). The pinned browsers lay such a ruby out differently, each
+unlike any reading of the text. It is laid out in its line's writing mode.
+
+A replaced element whose `display` is a ruby one is not a ruby box: one of a
+layout-internal display "is handled as having a used value of 'inline'"
+(CSS Display 3, 2.4), and `ruby` is an inner display type a replaced element
+does not have, so it is an atomic inline wherever it is.
 
 An annotation's text is set by layout-inline under its paragraph's white space,
 which is the annotation's (one whose `white-space-collapse` is not its block

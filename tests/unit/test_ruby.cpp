@@ -328,13 +328,15 @@ TEST(Ruby, RefusalsNameTheirStep) {
           "1b"},
       {"<ruby>XX<rtc style='display:ruby-text-container'></rtc></ruby>", "", "an empty ruby annotation container", "1b"},
       {"<span style='display:block ruby'>X<rt>p</rt></span>", "", "display: block ruby", "3.9d1"},
-      // A ruby container or internal ruby box of another writing mode, which no pinned text lays out (context.c).
-      {"<ruby>XX<rt style='writing-mode:vertical-rl'>pp</rt></ruby>", "", "a ruby box whose writing mode is not its parent's",
-          "out"},
-      {"<ruby><rb style='writing-mode:vertical-lr'>XX</rb><rt>pp</rt></ruby>", "",
-          "a ruby box whose writing mode is not its parent's", "out"},
-      {"<ruby style='writing-mode:vertical-rl'>XX<rt>pp</rt></ruby>", "", "a ruby box whose writing mode is not its parent's",
-          "out"},
+      // A ruby container or ruby base or annotation of another writing mode than its line's, which CSS Writing Modes 4, 3.2
+      // makes no inline-block and no pinned text lays out (context.c); in an annotation container, whose writing mode
+      // its annotations inherit, too.
+      {"<ruby>XX<rt style='writing-mode:vertical-rl'>pp</rt></ruby>", "", "a ruby box whose writing mode is not its line's", "1b"},
+      {"<ruby><rb style='writing-mode:vertical-lr'>XX</rb><rt>pp</rt></ruby>", "", "a ruby box whose writing mode is not its line's",
+          "1b"},
+      {"<ruby style='writing-mode:vertical-rl'>XX<rt>pp</rt></ruby>", "", "a ruby box whose writing mode is not its line's", "1b"},
+      {"<ruby>XX<rtc style='writing-mode:vertical-rl'><rt>pp</rt></rtc></ruby>", "",
+          "a ruby box whose writing mode is not its line's", "1b"},
   };
   for (const auto & k : cases) {
     Page p(std::string("<div>Y") + k.body + "Y</div>", std::string(kBase) + k.style, false, true);

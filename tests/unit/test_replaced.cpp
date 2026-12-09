@@ -591,6 +591,23 @@ TEST(Replaced, AsAListItem) {
   EXPECT_EQ(l.at(p.el("#n"), GLAY_PSEUDO_BEFORE).w, px(40));
 }
 
+// A replaced element of a ruby display is no ruby box: one of a layout-internal display "is handled as having a used
+// value of 'inline'" (CSS Display 3, 2.4), and `ruby` is an inner display type, which a replaced element does not have.
+// Each is an atomic inline, beside the text and inside a ruby base alike.
+TEST(Replaced, OfARubyDisplay) {
+  RPage p("<div><span id=a>X</span><img id=i data-m='w40 h20' style='display:ruby-text'><img id=j data-m='w40 h20' "
+          "style='display:ruby'><img id=k data-m='w40 h20' style='display:ruby-base-container'><span id=b>X</span></div>",
+      kBase);
+  Context cx(p.p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+  EXPECT_EQ(l.at(p.el("#i")), R(20, 0, 40, 20));
+  EXPECT_EQ(l.at(p.el("#j")), R(60, 0, 40, 20));
+  EXPECT_EQ(l.at(p.el("#k")), R(100, 0, 40, 20));
+  EXPECT_EQ(l.at(p.el("#b")), R(140, 4, 20, 20)); // on the baseline, the images' bottoms
+}
+
 // A replaced run-in (CSS Display 3, 2.5: "Outer display types do affect replaced elements") is an atomic inline that
 // joins the block after it: on its first line, before its text.
 TEST(Replaced, AsARunIn) {
