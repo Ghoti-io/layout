@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>container-units</title>
+<meta name="spec" content="css-conditional-5 7; css-values-4 6.1">
+<meta name="assert" content="The cq units are 1% of the content box of the nearest ancestor container that accepts size queries on the axis; with none, of the small viewport. An inline-size container answers only its own inline axis. A cq unit in a size feature's value reads the container's own query container.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#c { container-type: size; width: 400px; height: 200px; padding: 0 10px; }
+#u1 { width: 10cqw; height: 10cqh; }
+#u2 { width: 10cqi; height: 10cqb; }
+#u3 { width: 10cqmin; height: 10cqmax; }
+#u4 { width: 2cqw; height: calc(5cqh + 3px); margin-left: 1cqi; }
+#i { container-type: inline-size; width: 300px; }
+#u5 { width: 10cqi; height: 10cqb; }
+#u6 { width: 5cqw; height: 1cqh; }
+#v { container-type: inline-size; writing-mode: vertical-rl; height: 150px; width: 60px; }
+#u7 { writing-mode: horizontal-tb; width: 10cqh; height: 10cqi; }
+#q { container-type: inline-size; width: 300px; }
+@container (width > 50cqw) { #q1 { height: 17px; } }
+@container (width > 80cqw) { #q1 { width: 19px; } }
+.k { width: 10px; height: 10px; }
+</style>
+<div id=c><div id=u1></div><div id=u2></div><div id=u3></div><div id=u4></div><div id=i><div id=u5></div></div><div id=q><div id=q1 class=k></div></div></div><div id=u6></div><div id=v><div id=u7></div></div>

@@ -131,6 +131,8 @@ struct Page {
     GLAY_MarkupTreeOptions o = glay_markup_tree_options_default();
     o.document = doc;
     o.tree = markup;
+    o.registry = registry(); // container queries are answered from layout's boxes
+    o.element_interface = gmark_css_markup_interface(css);
     EXPECT_EQ(glay_markup_tree_create(&o, &adapter, nullptr), GLAY_OK);
   }
   Page(const Page &) = delete;

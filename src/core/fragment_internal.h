@@ -73,4 +73,12 @@ void glay__fragment_builder_children_inflow(const GLAY_FragmentBuilder * builder
 /* Set the fragment's untransformed overflow (glay__fragment_inflow()), for a mode that sets its overflow too. */
 void glay__fragment_builder_set_inflow(GLAY_FragmentBuilder * builder, GLAY_LogicalRect inflow);
 
+/* Give the fragment being built its content box, in its own logical coordinates: inside its border (with the scrollbar
+   gutters there) and its padding. The block mode sets it for every block container it lays out, so that a query
+   container's size (container queries, design.md §12) is read from the fragment the layout kept. */
+void glay__fragment_builder_set_content(GLAY_FragmentBuilder * builder, GLAY_LogicalRect content);
+
+/* The fragment's content box, if its mode set one (false otherwise, `*out` untouched). */
+bool glay__fragment_content(const GLAY_Fragment * fragment, GLAY_LogicalRect * out);
+
 #endif // GHOTI_IO_GLAY_FRAGMENT_INTERNAL_H

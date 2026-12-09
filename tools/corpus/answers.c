@@ -872,6 +872,8 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
   to = glay_markup_tree_options_default();
   to.document = doc;
   to.tree = markup;
+  to.registry = registry; /* container queries, answered from the boxes the context lays out */
+  to.element_interface = gmark_css_markup_interface(css);
   to.replaced = &caller_replaced;
   to.image = &caller_image;
   memset(&error, 0, sizeof error);

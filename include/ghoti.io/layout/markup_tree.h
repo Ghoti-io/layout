@@ -51,6 +51,21 @@
  *   image is available, which only the caller knows: the options' `html_rendering`, when set, is called after the
  *   adapter has filled its part, and may set `represents_text` and its text.
  *
+ * - **Container queries** (CSS Conditional 5) are answered from layout's boxes when the options give the document's
+ *   `registry`: the adapter then makes the conditions object the document evaluates with, from the options'
+ *   `conditions` (NULL: markup's defaults) and a container interface of its own, gives it to the document
+ *   (gmark_cssom_document_set_conditions()), and keeps markup's report of which element read which container
+ *   (gmark_cssom_document_track_container_reads()). Its container interface reads the document's computed styles
+ *   and asks layout for a container's content box and scroll state (::GLAY_ContainerSource), so a `cq*` unit and a
+ *   size feature are one fact: the content box of the container's box as the last layout laid it out. The table then
+ *   has `containers`, `container_reads` and `container_style`. The conditions are the adapter's for its life: the
+ *   caller changes the media environment (a resize) with glay_markup_tree_set_conditions(), and a layout fails with
+ *   ::GLAY_ERR_INVALID naming `conditions` if the document's were replaced behind it. When the document's compute
+ *   context changes (its `@property` registrations), the adapter makes its conditions again at the next layout. The
+ *   adapter gives back the conditions the document had when it is destroyed, and stops the report. Without a registry
+ *   the adapter leaves the conditions alone and the table has no container callbacks, so layout refuses a query
+ *   container (design.md §12).
+ *
  * When markup fails a call, the layout error says which kind of failure it was, and
  * ::glay_markup_tree_last_status() keeps markup's own status.
  */
@@ -63,6 +78,7 @@
 #include <ghoti.io/layout/error.h>
 #include <ghoti.io/layout/macros.h>
 #include <ghoti.io/layout/styled.h>
+#include <ghoti.io/markup/css/css_condition.h>
 #include <ghoti.io/markup/css/css_cssom_core.h>
 #include <ghoti.io/markup/tree/tree_document.h>
 
@@ -101,6 +117,18 @@ typedef struct GLAY_MarkupTreeOptions {
   void * image_user;                   ///< Passed to `image`.
   GLAY_MarkupHtmlRenderingFn html_rendering; ///< The caller's part of the HTML rendering rules (an `img` as text). NULL: none.
   void * html_rendering_user;          ///< Passed to `html_rendering`.
+  /** The registry the document was made with: given, the adapter answers container queries (see the file's
+      description). NULL: it does not, and leaves the document's conditions alone. It outlives the adapter. */
+  const GMARK_CSS_Registry * registry;
+  /** What the conditions the adapter makes are made of, but their `container` (the adapter's own); copied. What its
+      pointers name (the media environment, the policy, the definitions, the element interface) must stay valid for the
+      adapter's life or until glay_markup_tree_set_conditions() replaces them: the adapter makes the object again when the
+      document's compute context changes. NULL: gmark_css_conditions_options_default(). Read only with `registry`. */
+  const GMARK_CSS_Conditions_Options * conditions;
+  /** The element interface the document was made with (its config's `element_interface`), which the conditions the
+      adapter makes find query containers and check `selector()` through when `conditions` names none. Required with
+      `registry`, unless `conditions` names one; it outlives the adapter. */
+  const GMARK_CSS_Element_Interface * element_interface;
 } GLAY_MarkupTreeOptions;
 
 /** @brief The defaults: `size` set, everything else NULL. */
@@ -110,10 +138,23 @@ GLAY_API GLAY_MarkupTreeOptions glay_markup_tree_options_default(void);
  * @brief Make an adapter.
  *
  * @return ::GLAY_OK; ::GLAY_ERR_INVALID naming the field (no options or `out`, a size too small, no document or
- *   tree, a root that is not an element of the tree); ::GLAY_ERR_OOM.
+ *   tree, a root that is not an element of the tree); ::GLAY_ERR_OOM; with a `registry`, what markup failed with in
+ *   making and giving the document its conditions.
  */
 GLAY_API GLAY_Result glay_markup_tree_create(const GLAY_MarkupTreeOptions * options, GLAY_MarkupTree ** out,
     GLAY_Error * error);
+
+/**
+ * @brief Give the document new conditions (an environment change: a resize, a color scheme) made from `conditions` as
+ * the options' `conditions` are, with the adapter's container interface. The layout context is told of the change as
+ * of any environment change (::GLAY_CHANGE_ENVIRONMENT, and the style changes that markup's outcome reports).
+ *
+ * @param outcome markup's outcome of gmark_cssom_document_set_conditions(); NULL if not wanted.
+ * @return ::GLAY_OK; ::GLAY_ERR_INVALID (no adapter or conditions, or an adapter made without a registry); what markup
+ *   failed with (glay_markup_tree_last_status() keeps its status); ::GLAY_ERR_OOM.
+ */
+GLAY_API GLAY_Result glay_markup_tree_set_conditions(GLAY_MarkupTree * adapter, const GMARK_CSS_Conditions_Options * conditions,
+    GMARK_CSSOM_Outcome * outcome, GLAY_Error * error);
 
 /** @brief Free an adapter. NULL is accepted. */
 GLAY_API void glay_markup_tree_destroy(GLAY_MarkupTree * adapter);

@@ -30,6 +30,8 @@
 
 #include "flow_internal.h"
 
+#include <ghoti.io/markup/css/css_container.h>
+
 #include <string.h>
 
 static GLAY_Result fail(GLAY_Error * error, GLAY_Result result, const char * message, const char * field) {
@@ -89,6 +91,23 @@ void glay__containment_read(const GLAY_FlowProps * props, const GMARK_CSS_Comput
   cv = gmark_css_computed_root(style, props->content_visibility);
   if (glay__is_keyword(cv, "hidden")) {
     out->size = out->layout = out->style = out->paint = out->skips = true;
+  }
+  /* CSS Conditional 5, 5.1: `container-type: size` "Applies style containment and size containment to the principal
+     box, and establishes an independent formatting context"; `inline-size` the same with inline-size containment;
+     `scroll-state` applies none. */
+  {
+    GMARK_CSS_Container_Info info;
+    if (gmark_css_container_info(style, &info) == GMARK_CSS_OK &&
+        (info.types & (GMARK_CSS_CONTAINER_TYPE_SIZE | GMARK_CSS_CONTAINER_TYPE_INLINE_SIZE))) {
+      if (info.types & GMARK_CSS_CONTAINER_TYPE_SIZE) {
+        out->size = true;
+      }
+      else {
+        out->inline_size = true;
+      }
+      out->style = out->contain_style = true;
+      out->query = true;
+    }
   }
   out->any = out->size || out->inline_size || out->layout || out->style || out->paint || (cv && !glay__is_keyword(cv, "visible"));
 }

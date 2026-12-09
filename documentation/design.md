@@ -381,7 +381,7 @@ by hand, in the same way.
 | Replaced content: natural sizes, `aspect-ratio`, `object-fit`, `object-position` | 3 | the caller measures replaced content, form controls included, through an interface that comes with step 3 |
 | `calc()` with a percentage or a layout-time size | 3 | resolved at use from markup's unresolved expression |
 | Line clamping and `text-overflow` | 3 | built (3.7): the clamp point, the suppressed content, the automatic clamp point and the block overflow ellipsis (§12, "Line clamping"); `continue: discard` waits on fragmentation (7); a `text-overflow` mark, and an ellipsis layout-inline does not lay out, are refused for it (1b) |
-| Container queries | 3 | needs markup's report of which styles read a container size |
+| Container queries | 3 | built (3.8): size, scroll-state and style queries and `cq*` units answered from the boxes, laid out again until the answers settle, with markup's report of which styles read a container (§12, "Container queries"); a `::details-content`, replaced or generated query container, a scroll-state container on the root, and a `details` whose slot box would change its contents' layout wait (3.9) |
 | Positioned layout, anchor positioning, sticky geometry, the top layer, stacking contexts | 4 | |
 | Flex, grid and subgrid | 6 | |
 | Floats, clearance, exclusions, `shape-outside` | 7 | with layout-inline's exclusions in vertical writing modes and with text on both sides |
@@ -419,7 +419,9 @@ interface is. A table from an older header is shorter, and a callback beyond
 its size counts as absent. A callback a layout needs and the table lacks is
 refused by name, never worked around. The optional callbacks are `replaced`,
 without which no element is replaced content; `html_name`; `lang`; `image`;
-`html_rendering`; `style_with_parents` (below); and `counter_style`, which
+`html_rendering`; `style_with_parents` (below); the three container callbacks,
+`containers`, `container_reads` and `container_style`, which go together (§12,
+"Container queries"); and `counter_style`, which
 answers a counter style name with markup's style of
 that name in a declaration's tree scope and the version of the definitions.
 Without it a counter in `decimal` is written and any other named style fails
@@ -496,6 +498,21 @@ markup (`gmark_css_html_alignment()`, the `marquee` element's `direction`) and
 gives as the styled tree's `html_rendering`, after which its
 `html_rendering` option adds the caller's part (an `img` that represents its
 text). §12, "Replaced elements", says how layout uses each.
+
+With the registry and the element interface the CSSOM document was made with
+(the `registry` and `element_interface` options), the adapter answers container
+queries; the conditions it makes find query containers through that interface. It gives the document a conditions object
+of its own, made from the caller's conditions (the `conditions` option, or
+`glay_markup_tree_set_conditions()` later, which keeps it) and a container
+interface whose content box and scroll state are layout's, and it keeps
+markup's report of which styles read a container
+(`gmark_cssom_document_track_container_reads()`). It gives the conditions the
+document had back when it is destroyed. The document's conditions replaced
+behind it fail the next layout (::GLAY_ERR_INVALID, the field `conditions`).
+A new compute context (the document's `@property` registrations changed) is a
+new conditions object, and markup drops the report with its cached styles
+then, so the adapter starts the report again and the boxes are generated
+again. Without the registry the adapter has no container callbacks.
 
 No element originates a `::backdrop` through the adapter. Only an element in
 the top layer does, and the top layer is the caller's state, which the
@@ -959,7 +976,7 @@ it lands. A refusal names the step that builds it:
 | 3.5 | intrinsic sizing: the measure operation and the intrinsic size keywords (built, below) |
 | 3.6 | overflow and containment: scrollable overflow, scroll containers and scrollports, `overflow-clip-margin`, `scrollbar-gutter` and `scrollbar-width` with the thickness from the caller's environment; `contain`, `content-visibility: hidden` and `contain-intrinsic-*`; the transforms' and motion's share of scrollable overflow (built, below); `content-visibility: auto`, a last remembered size, what style containment does to `counter()` and quotation marks, an `offset-path`, `transform-style: preserve-3d`, and a perspective over a line's atomic inlines wait (3.9) |
 | 3.7 | line clamping: `line-clamp`, `max-lines`, `continue: collapse` and `-webkit-legacy`, `block-ellipsis`, `-webkit-line-clamp`, and `text-overflow`'s share of layout (built, below); `continue: discard` makes a fragmentation container (7), and what layout-inline does not give is refused for it (1b) |
-| 3.8 | container queries |
+| 3.8 | container queries: `container-type` and `container-name`, size, scroll-state and style queries and `cq*` units answered from the boxes, the layout done again until the answers settle, `details` and its `::details-content` (built, below); a query container layout keeps no content box for, a scroll-state container on the root, and a `::details-content` that would change its contents' layout wait (3.9) |
 | 3.9 | the rest of step 3 |
 
 **Box generation.** An element makes a block box when its `display` is
@@ -2618,6 +2635,78 @@ layout-inline's to place: refused for it (1b) on that line. The two-value
 form gives the line-left and line-right edges, so in a right-to-left line the
 end is the first value. A line that fits, a suppressed line, or a box that
 does not clip has nothing to mark.
+
+**Container queries** (step 3.8; CSS Conditional 5). `container-type: size`
+and `inline-size` give the box size or inline-size containment and style
+containment, and it establishes an independent formatting context (5.1); the
+containment is 3.6's, so a size container is sized as if empty and an
+inline-size one in its inline axis only. `scroll-state` gives no containment.
+`container-name` only names. A query container is an element and a box of it
+(markup's `GMARK_CSS_Container_Pseudo`): the element's own, or the
+`::details-content` of a `details`.
+
+*The answers.* Markup evaluates the queries; layout gives it the answers
+through the styled tree's `containers` callback (`GLAY_ContainerSource`,
+`styled.h`). A size container's answer is the content box of its box, inside
+its border, padding and scrollbar gutters, which the block layout keeps on the
+fragment; an inline-size container answers its inline axis only, which is all
+markup asks of it (6.1). The same content box answers the `cq*` units: markup
+takes a unit's container from the style and its length from the content box,
+so a query and a unit never disagree. A scroll-state container's answer is the
+state at the scroll origin: `scrollable` names the end edges past which its
+scrollable overflow reaches beyond its scrollport, in an axis whose `overflow`
+is `auto` or `scroll`, and nothing for `hidden` ("'@container/scrollable'
+does not match for a ''overflow/hidden'' container", 6.3.4), nor for a box
+that is no scroll container. A start edge has nothing past it at the origin.
+`stuck`, `snapped` and `scrolled` match nothing, since layout positions no
+sticky box and keeps no scroll history; a scroll-state container that is a
+snap target, whose `snapped` would be the caller's snapping, is refused (step
+`-`), and so is any scroll-state query in a layout whose environment carries
+the caller's scroll state, which layout does not read (step `-`). The root's
+scroller is the viewport, so a scroll-state container on the root is refused
+(3.9). `anchored` matches `none` only, since layout positions no box (4). A
+style query reads computed styles, and needs nothing of layout.
+
+*Laying out again.* The styles inside a container are computed before its box
+is laid out. So a layout lays the tree out, collects every query container's
+answer from the fragments, and asks the tree which styles read an answer that
+changed (`container_reads`, markup's report). While one did, it tells the tree
+(`GLAY_CONTAINERS_CHANGED`, markup's `gmark_cssom_document_containers_changed()`),
+generates the boxes again and lays out again; `GLAY_ContextStats` counts these
+layouts. The first layout has no boxes to answer from and its queries are
+unknown. Because containment keeps a container's size independent of its
+contents, a chain of nested containers settles in as many layouts as it is
+deep. A scroll-state answer can change the styles that change it back: CSS
+Conditional 5, 6.3.1, "Scroll state may cause layout cycles", which a browser
+breaks by answering from the state it snapshotted at the last frame, so that
+the answer flips from frame to frame. A single layout has no frames: when the
+answers return to those of the layout before last, the loop stops and each
+container whose answer flips is refused (step `-`). `max_restarts` (§8) bounds
+the loop and fails the layout past it. The answers are kept for the next call.
+A style read before its containers were laid out may be refused and then not
+be in the boxes the loop ends with, so a strict context fails on a refusal
+only in the final box tree. A query answered with a font metric markup had to
+assume (its `assumed` bits) is refused by the metric's name (step `-`, as for a
+style).
+
+*What is refused.* `container-type` on a replaced element or a `::before` or
+`::after`, whose content box layout does not keep (3.9). A `cq*` unit read by an
+element (or its `::before` or `::after`) whose inline axis is not its query
+container's (3.9): markup takes `cqi`, `cqb`, `cqmin` and `cqmax` in the
+container's axes, and both pinned browsers in the element's own (CSS
+Conditional 5, 7, evaluates the units "using the same rules as container size
+queries on the relevant axis"); the corpus case `container-units` is refused
+for it until markup answers in the element's axes. A `details` is laid
+out as its summary followed by its contents, which is what its
+`::details-content`, a `display: block` slot box with nothing of its own, gives
+in the user agent sheet. A `::details-content` that would change that is
+refused (3.9): one that is a query container, one that skips its contents (a
+closed `details`), one whose display is not `block`, one styled as a box of its
+own (margins, padding, borders, sizes, overflow, containment, transforms and
+the rest), one that sets what its contents inherit, and a `details` whose
+first child is not its summary or that has none (its default summary). A tree
+without the container callbacks refuses any query container and any `details`
+(step `-`).
 
 **The result cache.** Each box keeps its last layout result. A request to lay
 out a box is answered from that result when its dependency report admits the

@@ -11,7 +11,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 157 |
 | none | 153 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 180 |
+| implemented | 182 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 252 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -302,8 +302,8 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `contain-intrinsic-size` | css-sizing-4 | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `contain-intrinsic-width` | css-sizing-4 | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `container` | css-conditional-5 | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
-| `container-name` | css-conditional-5 | layout | 3 | - | refused |  |  |
-| `container-type` | css-conditional-5 | layout | 3 | - | refused |  |  |
+| `container-name` | css-conditional-5 | layout | 3 | - | implemented (not-a-length, not-a-length) |  |  |
+| `container-type` | css-conditional-5 | layout | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `content` | css-content | layout | 3 | 5 | implemented (not-a-length, not-a-length) | yes | images in generated content are drawn |
 | `content-visibility` | css-contain | layout | 3 | 5 | implemented (not-a-length, not-a-length) |  |  |
 | `continue` | css-overflow-4 | layout | 3,7 | 5 | implemented (not-a-length, not-a-length) |  | collapse, and -webkit-legacy on a vertical legacy box, make a block container a line-clamp container (3); discard makes it a fragmentation container (7); leaving out what a clamp point suppresses is layout-paint's |

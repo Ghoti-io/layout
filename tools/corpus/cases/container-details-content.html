@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>container-details-content</title>
+<meta name="spec" content="css-conditional-5 5.1; html rendering 15.5.4">
+<meta name="assert" content="The children of an open details element other than its summary are in its ::details-content slot, which is no container by default, so their query finds the details element itself; its summary queries it too.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#d { container-type: inline-size; width: 300px; }
+#k, #s1 { width: 10px; height: 10px; display: block; }
+summary { list-style: none; }
+@container (width > 200px) { #k { width: 120px; height: 5px; } #s1 { width: 30px; } }
+</style>
+<details open id=d><summary id=s><span id=s1></span></summary><div id=k></div></details><div id=z style="height:2px"></div>

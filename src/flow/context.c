@@ -37,16 +37,19 @@
 
 #include <ghoti.io/layout-inline/layout.h>
 #include <ghoti.io/markup/css/css_cascade.h>
+#include <ghoti.io/markup/css/css_container.h>
 #include <ghoti.io/markup/css/css_style.h>
 #include <ghoti.io/unicode/char.h>
 #include <ghoti.io/unicode/utf.h>
 
 #include "../core/box_internal.h"
+#include "../core/fragment_internal.h"
 #include "flow_internal.h"
 #include "inline_internal.h"
 
 #include <stddef.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 /* ---- node to box ---- */
@@ -188,6 +191,81 @@ static bool seen_add(const GLAY_Allocator * a, Seen * m, GLAY_Node node, unsigne
   return true;
 }
 
+/* ---- query containers' answers ---- */
+
+/* What one container's box answered (CSS px), by its element: its content box when it is a size container whose box is
+   a block container layout laid out, its scroll state when it is a scroll-state container. */
+typedef struct CQEntry {
+  GLAY_Node node;
+  bool has_box;
+  double width, height;
+  bool has_state;
+  GMARK_CSS_Container_Scroll_State state;
+  bool snap; /* a snap target (scroll-snap-align), whose snapping is the caller's */
+  bool root; /* the root element, whose scroller is the viewport */
+} CQEntry;
+
+/* The answers, sorted by node. */
+typedef struct CQSnap {
+  CQEntry * e;
+  size_t n, cap;
+} CQSnap;
+
+static int cq_order(const void * a, const void * b) {
+  uintptr_t x = (uintptr_t)((const CQEntry *)a)->node, y = (uintptr_t)((const CQEntry *)b)->node;
+  return x < y ? -1 : x > y;
+}
+
+static const CQEntry * cq_find(const CQSnap * s, GLAY_Node node) {
+  size_t lo = 0, hi = s->n;
+  while (lo < hi) {
+    size_t mid = lo + (hi - lo) / 2;
+    uintptr_t m = (uintptr_t)s->e[mid].node, k = (uintptr_t)node;
+    if (m == k) {
+      return &s->e[mid];
+    }
+    if (m < k) {
+      lo = mid + 1;
+    }
+    else {
+      hi = mid;
+    }
+  }
+  return NULL;
+}
+
+static bool cq_states_equal(const GMARK_CSS_Container_Scroll_State * a, const GMARK_CSS_Container_Scroll_State * b) {
+  return a->sticky == b->sticky && a->scroll_container == b->scroll_container && a->snap_target == b->snap_target &&
+         a->stuck == b->stuck && a->snapped == b->snapped && a->scrollable == b->scrollable && a->scrolled == b->scrolled;
+}
+
+/* What changed of a container between two answers: GMARK_CSS_CONTAINER_READ_* of the readers it makes stale. */
+static uint32_t cq_changed(const CQEntry * a, const CQEntry * b) {
+  uint32_t kinds = 0;
+  if (!a || !b) {
+    return GMARK_CSS_CONTAINER_READ_SIZE | GMARK_CSS_CONTAINER_READ_UNIT | GMARK_CSS_CONTAINER_READ_SCROLL_STATE;
+  }
+  if (a->has_box != b->has_box || (a->has_box && (a->width != b->width || a->height != b->height))) {
+    kinds |= GMARK_CSS_CONTAINER_READ_SIZE | GMARK_CSS_CONTAINER_READ_UNIT;
+  }
+  if (a->has_state != b->has_state || (a->has_state && !cq_states_equal(&a->state, &b->state))) {
+    kinds |= GMARK_CSS_CONTAINER_READ_SCROLL_STATE;
+  }
+  return kinds;
+}
+
+static bool cq_snaps_equal(const CQSnap * a, const CQSnap * b) {
+  if (a->n != b->n) {
+    return false;
+  }
+  for (size_t i = 0; i < a->n; i++) {
+    if (a->e[i].node != b->e[i].node || cq_changed(&a->e[i], &b->e[i])) {
+      return false;
+    }
+  }
+  return true;
+}
+
 /* ---- the context ---- */
 
 struct GLAY_Context {
@@ -262,6 +340,17 @@ struct GLAY_Context {
 
   uint64_t box_builds;
   GLAY_BoxCounts retired; /* the counts of box trees already freed */
+
+  /* Container queries (design.md §12, "Container queries"): whether the tree has the container callbacks, the source
+     its styles read layout's answers from, and the answers, by node: those the styles were computed with (`cq_now`), the
+     ones before them (`cq_prev`, to find a cycle) and those the last layout found (`cq_next`). */
+  bool cq;
+  GLAY_ContainerSource cq_source;
+  CQSnap cq_now, cq_prev, cq_next;
+  size_t cq_boxes; /* boxes of size and scroll-state containers in the box tree (build()) */
+  GMARK_CSS_Property_Id cq_snap_align; /* scroll-snap-align, which makes a snap target */
+  bool cq_prev_valid; /* `cq_prev` holds the answers of the pass before this layout call's last */
+  uint64_t cq_passes; /* layouts done again because a container answered differently */
 };
 
 static GLAY_Result fail(GLAY_Error * error, GLAY_Result result, const char * message, const char * field) {
@@ -282,6 +371,142 @@ GLAY_ContextOptions glay_context_options_default(void) {
 }
 
 /* Every box's style is a reference box generation took; free them, then the tree. */
+/* The source container queries read (styled.h): the answers the current styles are computed with. */
+static bool cq_content_box(void * user, GLAY_Node element, GMARK_CSS_Container_Pseudo pseudo, GMARK_CSS_Container_Metrics * out) {
+  const GLAY_Context * c = (const GLAY_Context *)user;
+  const CQEntry * e = pseudo == GMARK_CSS_CONTAINER_NO_PSEUDO ? cq_find(&c->cq_now, element) : NULL;
+  if (!e || !e->has_box || !out) {
+    return false;
+  }
+  out->width = e->width;
+  out->height = e->height;
+  return true;
+}
+
+static bool cq_scroll_state(void * user, GLAY_Node element, GMARK_CSS_Container_Pseudo pseudo, GMARK_CSS_Container_Scroll_State * out) {
+  const GLAY_Context * c = (const GLAY_Context *)user;
+  const CQEntry * e = pseudo == GMARK_CSS_CONTAINER_NO_PSEUDO ? cq_find(&c->cq_now, element) : NULL;
+  if (!e || !e->has_state || !out) {
+    return false;
+  }
+  *out = e->state;
+  return true;
+}
+
+static bool cq_anchored_fallback(void * user, GLAY_Node element, GMARK_CSS_Container_Pseudo pseudo, const GMARK_CSS_String * value,
+    bool * matches) {
+  (void)user;
+  (void)element;
+  (void)pseudo;
+  if (!value || !matches) {
+    return false;
+  }
+  /* No box is positioned (`position` other than `static` is refused, step 4), so no position-try fallback is applied. */
+  *matches = value->length == 4 && memcmp(value->data, "none", 4) == 0;
+  return true;
+}
+
+static bool cq_push(const GLAY_Allocator * a, CQSnap * s, const CQEntry * e) {
+  if (s->n == s->cap) {
+    size_t cap = s->cap ? s->cap * 2 : 16;
+    CQEntry * grown = (CQEntry *)a->realloc_fn(a->ctx, s->e, cap * sizeof *grown);
+    if (!grown) {
+      return false;
+    }
+    s->e = grown;
+    s->cap = cap;
+  }
+  s->e[s->n++] = *e;
+  return true;
+}
+
+/* A container's answer from its fragment: the content box of a size container's block container (in its own flow,
+   given as width and height), and a scroll-state container's scroll state at the scroll origin (CSS Conditional 5,
+   6.3): a scroll container, scrollable past each end edge in an axis the user can scroll (`auto` or `scroll`; not
+   `hidden`, CSS Conditional 5, 6.3.4: "does not match for a overflow: hidden container") where its scrolling area
+   passes its scrollport (the area grows toward the end sides only, so nothing is reachable past a start edge). Not
+   sticky (`position: sticky` is refused, step 4), stuck to nothing, snapped in no axis and not scrolled. */
+static void cq_entry(const GLAY_Context * c, const GLAY_Fragment * f, const GLAY_Box * b, const GMARK_CSS_Computed_Style * style,
+    uint32_t types, CQEntry * out) {
+  GLAY_LogicalRect cb;
+  const GMARK_CSS_Flow * flow = glay_fragment_flow(f);
+  bool horizontal = gmark_css_flow_axis(flow, true) == GMARK_CSS_AXIS_HORIZONTAL;
+  memset(out, 0, sizeof *out);
+  out->node = glay_box_node(b);
+  if ((types & (GMARK_CSS_CONTAINER_TYPE_SIZE | GMARK_CSS_CONTAINER_TYPE_INLINE_SIZE)) && glay__fragment_content(f, &cb)) {
+    /* An inline-size container answers its inline axis only (CSS Conditional 5, 5.1): markup asks it nothing of its
+       block size, which its contents decide, so that size is no answer and is given as 0, and a change of it makes
+       nothing stale. */
+    GLAY_Unit block = (types & GMARK_CSS_CONTAINER_TYPE_SIZE) ? cb.size.block_size : glay_unit_zero();
+    out->has_box = true;
+    out->width = glay_unit_to_px(horizontal ? cb.size.inline_size : block);
+    out->height = glay_unit_to_px(horizontal ? block : cb.size.inline_size);
+  }
+  if (types & GMARK_CSS_CONTAINER_TYPE_SCROLL_STATE) {
+    const GLAY_FragmentScroll * sc = glay_fragment_scroll(f);
+    GLAY_LogicalRect area;
+    out->has_state = true;
+    if (sc && sc->scroll_container) {
+      out->state.scroll_container = true;
+      if (glay_fragment_scrolling_area(f, &area)) {
+        bool iu = sc->inline_axis == GLAY_OVERFLOW_AUTO || sc->inline_axis == GLAY_OVERFLOW_SCROLL;
+        bool bu = sc->block_axis == GLAY_OVERFLOW_AUTO || sc->block_axis == GLAY_OVERFLOW_SCROLL;
+        if (iu && glay_unit_cmp(area.size.inline_size, sc->scrollport.size.inline_size) > 0) {
+          out->state.scrollable |= 1u << (unsigned)gmark_css_flow_inline_side(flow, true);
+        }
+        if (bu && glay_unit_cmp(area.size.block_size, sc->scrollport.size.block_size) > 0) {
+          out->state.scrollable |= 1u << (unsigned)gmark_css_flow_block_side(flow, true);
+        }
+      }
+    }
+    out->snap = c->cq_snap_align != GMARK_CSS_PROPERTY_NONE && !gmark_css_computed_is_initial(style, c->cq_snap_align);
+    out->root = glay_box_parent(b) == glay_box_tree_root(c->boxes);
+  }
+}
+
+/* The answers of the containers in a layout's fragments, unsorted (cq_sort()). */
+static GLAY_Result cq_collect(GLAY_Context * c, const GLAY_Fragment * f, CQSnap * out, GLAY_Error * error) {
+  const GLAY_Box * b = glay_fragment_box(f);
+  GLAY_Result r;
+  if (b && !glay_box_anonymous(b) && glay_box_pseudo(b) == GLAY_PSEUDO_NONE && glay_box_node(b) && glay_box_style(b)) {
+    const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(b);
+    GMARK_CSS_Container_Info info;
+    uint32_t types;
+    if (gmark_css_container_info(style, &info) != GMARK_CSS_OK) {
+      return fail(error, GLAY_ERR_INTERNAL, "markup could not read a computed container-type", "container-type");
+    }
+    types = info.types & (GMARK_CSS_CONTAINER_TYPE_SIZE | GMARK_CSS_CONTAINER_TYPE_INLINE_SIZE | GMARK_CSS_CONTAINER_TYPE_SCROLL_STATE);
+    if (types) {
+      CQEntry e;
+      cq_entry(c, f, b, style, types, &e);
+      if (!cq_push(c->a, out, &e)) {
+        return fail(error, GLAY_ERR_OOM, "Out of memory keeping a query container's answer", NULL);
+      }
+    }
+  }
+  for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+    if ((r = cq_collect(c, glay_fragment_child(f, i), out, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  return GLAY_OK;
+}
+
+/* Sort the answers by node, keeping one for each: an element has more than one fragment only as an inline box split
+   across lines, whose answers are all alike (no content box, no scroll container). */
+static void cq_sort(CQSnap * s) {
+  size_t k = 0;
+  if (s->n > 1) {
+    qsort(s->e, s->n, sizeof *s->e, cq_order);
+  }
+  for (size_t i = 0; i < s->n; i++) {
+    if (!k || s->e[k - 1].node != s->e[i].node) {
+      s->e[k++] = s->e[i];
+    }
+  }
+  s->n = k;
+}
+
 static void free_boxes(GLAY_Context * c) {
   GLAY_Box * b;
   if (!c->boxes) {
@@ -467,6 +692,15 @@ GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Contex
   c->marker_mode.step = glay__block_step;
   c->marker_mode.release = glay__block_release;
   c->marker_mode.ctx = &c->marker_data;
+  c->cq = glay_styled_tree_has(c->tree, GLAY_STYLED_CB_CONTAINERS) &&
+          glay_styled_tree_has(c->tree, GLAY_STYLED_CB_CONTAINER_READS) &&
+          glay_styled_tree_has(c->tree, GLAY_STYLED_CB_CONTAINER_STYLE);
+  c->cq_source.size = sizeof c->cq_source;
+  c->cq_source.user = c;
+  c->cq_source.content_box = cq_content_box;
+  c->cq_source.scroll_state = cq_scroll_state;
+  c->cq_source.anchored_fallback = cq_anchored_fallback;
+  c->cq_snap_align = gmark_css_registry_find_property(c->registry, "scroll-snap-align", strlen("scroll-snap-align"));
   c->rebuild = true;
   *out = c;
   return GLAY_OK;
@@ -487,6 +721,9 @@ void glay_context_destroy(GLAY_Context * c) {
   c->a->free_fn(c->a->ctx, (void *)c->runin_text);
   c->a->free_fn(c->a->ctx, c->frames);
   c->a->free_fn(c->a->ctx, c->refusals);
+  c->a->free_fn(c->a->ctx, c->cq_now.e);
+  c->a->free_fn(c->a->ctx, c->cq_prev.e);
+  c->a->free_fn(c->a->ctx, c->cq_next.e);
   c->a->free_fn(c->a->ctx, c);
 }
 
@@ -500,6 +737,7 @@ GLAY_ContextStats glay_context_stats(const GLAY_Context * c) {
     s.measures = c->retired.measures;
     s.measure_hits = c->retired.measure_hits;
     s.sa_dictionaries = c->inl.sa_made;
+    s.container_passes = c->cq_passes;
     if (c->boxes) {
       const GLAY_BoxCounts * n = glay__box_tree_counts(c->boxes);
       s.layouts += n->layouts;
@@ -521,9 +759,12 @@ static GLAY_Result refuse(GLAY_Context * c, GLAY_Node node, GLAY_Pseudo pseudo, 
   if (c->quiet) {
     return GLAY_OK;
   }
-  if (c->strict) {
+  if (c->strict && !c->cq) {
     return fail(error, GLAY_ERR_UNSUPPORTED, "The tree uses a feature a later Build Order step builds", feature);
   }
+  /* With container queries the strict form keeps it too: a style read before its containers' boxes were laid out may
+     not be the style the layout ends with, so it fails on the first refusal of the box tree it ends with
+     (glay_context_layout()). */
   if (c->refusal_count == c->refusal_cap) {
     size_t cap = c->refusal_cap ? c->refusal_cap * 2 : 16;
     GLAY_Refusal * grown = (GLAY_Refusal *)c->a->realloc_fn(c->a->ctx, c->refusals, cap * sizeof *grown);
@@ -867,10 +1108,17 @@ static GLAY_Result containment_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo 
     return r;
   }
   if (pseudo != GLAY_PSEUDO_NONE && k.contain_style &&
-      (r = refuse(c, n, pseudo, "contain: style on a ::before or ::after", "3.9", error)) != GLAY_OK) {
+      (r = refuse(c, n, pseudo, k.query ? "container-type on a ::before or ::after" : "contain: style on a ::before or ::after",
+           "3.9", error)) != GLAY_OK) {
     return r;
   }
-  *independent = k.layout || k.paint;
+  /* A query container's content box is a block container's (the block mode keeps it on the fragment); a replaced
+     element's is not kept, so `container-type` on one is refused (the containment it gives is laid out). */
+  if (replaced && k.query && (r = refuse(c, n, pseudo, "container-type on a replaced element", "3.9", error)) != GLAY_OK) {
+    return r;
+  }
+  /* CSS Conditional 5, 5.1: a size query container "establishes an independent formatting context". */
+  *independent = k.layout || k.paint || k.query;
   *skips = k.skips && pseudo == GLAY_PSEUDO_NONE && !replaced;
   *style_contain = k.style && pseudo == GLAY_PSEUDO_NONE;
   return GLAY_OK;
@@ -953,6 +1201,151 @@ static bool html_named(const GLAY_Context * c, GLAY_Node n, const char * name) {
   const char * got;
   return glay_styled_tree_has(c->tree, GLAY_STYLED_CB_HTML_NAME) && (got = c->tree->html_name(c->tree->user, n)) != NULL &&
          strcmp(got, name) == 0;
+}
+
+/* Whether the text of a text node is all white space that collapses away in `style`'s white-space-collapse (the
+   spaces, tabs and segment breaks CSS Text 3, 4.1 removes at the start of a block and around a block). */
+static GLAY_Result collapsible_text(GLAY_Context * c, GLAY_Node t, const GMARK_CSS_Computed_Style * style, bool * out,
+    GLAY_Error * error) {
+  const char * s = NULL;
+  size_t len = 0;
+  uint64_t v = 0;
+  GLAY_Result r;
+  *out = false;
+  if (!glay__is_keyword(gmark_css_computed_root(style, c->props.white_space_collapse), "collapse")) {
+    return GLAY_OK;
+  }
+  if ((r = c->tree->text(c->tree->user, t, &s, &len, &v, error)) != GLAY_OK) {
+    return r;
+  }
+  for (size_t i = 0; i < len; i++) {
+    if (s[i] != ' ' && s[i] != '\t' && s[i] != '\n' && s[i] != '\r' && s[i] != '\f') {
+      return GLAY_OK;
+    }
+  }
+  *out = true;
+  return GLAY_OK;
+}
+
+/* An HTML `details` (the HTML Standard's rendering, "The details and summary elements"): its first `summary` child is
+   slotted first and the rest of its children into its `::details-content`, a `display: block` box layout does not
+   generate (step 3.9 builds it). Laid out without that box, the children are laid out alike when it would be no box of
+   its own: an open details, its summary first, a slot whose only non-initial value of the properties that make a box is
+   the user agent's `display: block`, and which passes down what its details does. Otherwise it is refused by name:
+   a closed details (its slot's `content-visibility: hidden` skips the contents), a slot that is a query container
+   (CSS Conditional 5, 5.1, whose box layout would have to measure), a slot styled as a box, a details with no summary
+   (the default summary of its user-agent shadow tree) or with content before its summary. */
+static GLAY_Result details_check(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Computed_Style * style, GLAY_Error * error) {
+  GMARK_CSS_Computed_Style * slot = NULL;
+  const char * refused = NULL;
+  GLAY_Result r;
+  if (!c->cq) {
+    return refuse(c, n, GLAY_PSEUDO_NONE, "a details element in a styled tree without the container callbacks (its ::details-content)",
+        "-", error);
+  }
+  if ((r = c->tree->container_style(c->tree->user, n, GMARK_CSS_CONTAINER_DETAILS_CONTENT, &slot, error)) != GLAY_OK) {
+    return r;
+  }
+  if (!slot) {
+    return fail(error, GLAY_ERR_INTERNAL, "The tree gave an HTML details no ::details-content style", "container_style");
+  }
+  {
+    GMARK_CSS_Container_Info info;
+    const GMARK_CSS_Value * cv = gmark_css_computed_root(slot, c->props.content_visibility);
+    GLAY_DisplayRead d;
+    if (gmark_css_container_info(slot, &info) != GMARK_CSS_OK) {
+      gmark_css_computed_free(slot);
+      return fail(error, GLAY_ERR_INTERNAL, "markup could not read a ::details-content's container-type", "container-type");
+    }
+    if ((r = glay__read_display(&c->props, slot, &d, error)) != GLAY_OK) {
+      gmark_css_computed_free(slot);
+      return r;
+    }
+    if (info.types & (GMARK_CSS_CONTAINER_TYPE_SIZE | GMARK_CSS_CONTAINER_TYPE_INLINE_SIZE | GMARK_CSS_CONTAINER_TYPE_SCROLL_STATE)) {
+      refused = "a ::details-content that is a query container";
+    }
+    else if (cv && !glay__is_keyword(cv, "visible")) {
+      refused = "a details element whose ::details-content skips its contents (a closed details)";
+    }
+    else if (d.kind != GLAY_DISPLAY_BLOCK || d.list_item || d.run_in) {
+      refused = "a ::details-content whose display is not block";
+    }
+    else {
+      const GMARK_CSS_Property_Id box[] = {c->props.margin[0], c->props.margin[1], c->props.margin[2], c->props.margin[3],
+          c->props.padding[0], c->props.padding[1], c->props.padding[2], c->props.padding[3], c->props.border_style[0],
+          c->props.border_style[1], c->props.border_style[2], c->props.border_style[3], c->props.width, c->props.height,
+          c->props.min_width, c->props.min_height, c->props.max_width, c->props.max_height, c->props.overflow_x,
+          c->props.overflow_y, c->props.contain, c->props.transform, c->props.translate, c->props.rotate, c->props.scale,
+          c->props.aspect_ratio, c->props.perspective, c->props.offset_path, c->props.counter_reset,
+          c->props.counter_increment, c->props.counter_set, c->inl.p.position, c->inl.p.float_};
+      for (size_t i = 0; i < sizeof box / sizeof box[0] && !refused; i++) {
+        if (!gmark_css_computed_is_initial(slot, box[i])) {
+          refused = "a ::details-content styled as a box of its own";
+        }
+      }
+      for (size_t i = 0; i < c->inherited_count && !refused; i++) {
+        if (!values_equal(gmark_css_computed_root(slot, c->inherited[i]), gmark_css_computed_root(style, c->inherited[i]))) {
+          refused = "a ::details-content that sets what its contents inherit";
+        }
+      }
+    }
+  }
+  gmark_css_computed_free(slot);
+  if (!refused) {
+    /* The first summary child is slotted first: it must be the first child that generates anything. */
+    bool found = false, any = false;
+    for (GLAY_Node k = c->tree->first_child(c->tree->user, n); k && !any; k = c->tree->next_sibling(c->tree->user, k)) {
+      const char * name = c->tree->kind(c->tree->user, k) == GLAY_NODE_ELEMENT && c->tree->html_name
+                              ? c->tree->html_name(c->tree->user, k) : NULL;
+      any = name && strcmp(name, "summary") == 0;
+    }
+    if (!any) {
+      refused = "a details element without a summary child (its default summary)";
+    }
+    for (GLAY_Node k = c->tree->first_child(c->tree->user, n); k && !found && !refused; k = c->tree->next_sibling(c->tree->user, k)) {
+      if (c->tree->kind(c->tree->user, k) == GLAY_NODE_ELEMENT) {
+        const char * name = c->tree->html_name ? c->tree->html_name(c->tree->user, k) : NULL;
+        if (name && strcmp(name, "summary") == 0) {
+          found = true;
+        }
+        else {
+          refused = "a details element with content before its summary";
+        }
+      }
+      else {
+        bool ws = false;
+        if ((r = collapsible_text(c, k, style, &ws, error)) != GLAY_OK) {
+          return r;
+        }
+        if (!ws) {
+          refused = "a details element with content before its summary";
+        }
+      }
+    }
+  }
+  return refused ? refuse(c, n, GLAY_PSEUDO_NONE, refused, "3.9", error) : GLAY_OK;
+}
+
+/* `container-type` and `container-name` (CSS Conditional 5, 5.1 and 5.2) on any element: what makes a query container
+   is markup's to read, and its box's containment is the box's (containment_check()). A tree without the container
+   callbacks cannot be given the boxes, so a query container in one is refused (step `-`: the caller decides what its
+   styles answer). */
+static GLAY_Result query_container_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style,
+    GLAY_Error * error) {
+  GMARK_CSS_Container_Info info;
+  GLAY_Result r;
+  if (gmark_css_container_info(style, &info) != GMARK_CSS_OK) {
+    return fail(error, GLAY_ERR_INTERNAL, "markup could not read a computed container-type", "container-type");
+  }
+  if (!c->cq && (info.types & (GMARK_CSS_CONTAINER_TYPE_SIZE | GMARK_CSS_CONTAINER_TYPE_INLINE_SIZE |
+                                  GMARK_CSS_CONTAINER_TYPE_SCROLL_STATE)) &&
+      (r = refuse(c, n, pseudo, "container-type in a styled tree without the container callbacks", "-", error)) != GLAY_OK) {
+    return r;
+  }
+  if (pseudo == GLAY_PSEUDO_NONE && html_named(c, n, "details")) {
+    return details_check(c, n, style, error);
+  }
+  return GLAY_OK;
 }
 
 /* The computed font size of `style`, a length (the em a marker image's default object size is). */
@@ -1179,6 +1572,9 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
   if ((r = metrics_check(c, n, pseudo, style, error)) != GLAY_OK) {
     goto done;
   }
+  if ((r = query_container_check(c, n, pseudo, style, error)) != GLAY_OK) {
+    goto done;
+  }
   if (pseudo != GLAY_PSEUDO_FIRST_LETTER && glay__inline_initial_letter(&c->inl, style) &&
       (r = refuse(c, n, pseudo, "initial-letter on a box that is not a ::first-letter", "3.9", error)) != GLAY_OK) {
     goto done;
@@ -1277,7 +1673,8 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
       GLAY_Containment k;
       glay__containment_read(&c->props, style, &k);
       if (k.contain_style && pseudo != GLAY_PSEUDO_NONE &&
-          (r = refuse(c, n, pseudo, "contain: style on a ::before or ::after", "3.9", error)) != GLAY_OK) {
+          (r = refuse(c, n, pseudo, k.query ? "container-type on a ::before or ::after" : "contain: style on a ::before or ::after",
+               "3.9", error)) != GLAY_OK) {
         goto done;
       }
       out->style_contain = k.contain_style && pseudo == GLAY_PSEUDO_NONE;
@@ -4095,6 +4492,7 @@ static GLAY_Result build(GLAY_Context * c, GLAY_Error * error) {
   GLAY_Result r;
   free_boxes(c);
   c->box_builds++;
+  c->cq_boxes = 0;
   if ((r = glay_box_tree_create(c->a, &c->limits, &c->boxes, error)) != GLAY_OK) {
     return r;
   }
@@ -4183,6 +4581,13 @@ static GLAY_Result build(GLAY_Context * c, GLAY_Error * error) {
   }
   /* Once every text is known: the inline boxes whose edges layout-inline would lose. */
   for (const GLAY_Box * b = root_box; b; b = next_in(b, icb)) {
+    if (c->cq && !glay_box_anonymous(b) && glay_box_pseudo(b) == GLAY_PSEUDO_NONE && glay_box_style(b)) {
+      GMARK_CSS_Container_Info info;
+      if (gmark_css_container_info((const GMARK_CSS_Computed_Style *)glay_box_style(b), &info) == GMARK_CSS_OK &&
+          (info.types & (GMARK_CSS_CONTAINER_TYPE_SIZE | GMARK_CSS_CONTAINER_TYPE_INLINE_SIZE | GMARK_CSS_CONTAINER_TYPE_SCROLL_STATE))) {
+        c->cq_boxes++;
+      }
+    }
     if ((r = edge_check(c, b, error)) != GLAY_OK || (r = quirk_check(c, b, error)) != GLAY_OK ||
         (r = first_line_check(c, b, error)) != GLAY_OK || (r = break_check(c, b, error)) != GLAY_OK ||
         (r = bidi_check(c, b, error)) != GLAY_OK || (r = ruby_check(c, b, error)) != GLAY_OK) {
@@ -4344,16 +4749,16 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
     const GMARK_CSS_Computed_Style * was = (const GMARK_CSS_Computed_Style *)glay_box_style(box);
     const GMARK_CSS_Property_Id ids[4] = {c->props.overflow_x, c->props.overflow_y, c->props.scrollbar_width,
         c->props.scrollbar_gutter};
-    const GMARK_CSS_Property_Id contain[2] = {c->props.contain, c->props.content_visibility};
+    const GMARK_CSS_Property_Id contain[3] = {c->props.contain, c->props.content_visibility, c->props.container_type};
     bool same = scrolls_here(c, n, was) == scrolls_here(c, n, made.style);
     if (!parent_style || !glay_box_parent(glay_box_parent(parent))) {
       for (size_t i = 0; i < 4 && same; i++) {
         same = values_equal(gmark_css_computed_root(was, ids[i]), gmark_css_computed_root(made.style, ids[i]));
       }
     }
-    /* Containment (CSS Containment 2): the box's mode (independent or not), whether its contents are generated, the
-       counters' scopes, and on the html element or the body what propagates. */
-    for (size_t i = 0; i < 2 && same; i++) {
+    /* Containment (CSS Containment 2, and `container-type`'s, CSS Conditional 5): the box's mode (independent or not),
+       whether its contents are generated, the counters' scopes, and on the html element or the body what propagates. */
+    for (size_t i = 0; i < 3 && same; i++) {
       same = values_equal(gmark_css_computed_root(was, contain[i]), gmark_css_computed_root(made.style, contain[i]));
     }
     /* Perspective needs no check: what it decides is refused in inline content (atomic_element()), and a block
@@ -4486,18 +4891,10 @@ GLAY_Result glay_context_changed(GLAY_Context * c, const GLAY_Change * changes, 
   return GLAY_OK;
 }
 
-GLAY_Result glay_context_layout(GLAY_Context * c, const GLAY_Environment * env, GLAY_LayoutResult ** out, GLAY_Error * error) {
-  GLAY_ConstraintSpace space;
-  GLAY_LayoutResult * hit, * res = NULL;
-  GLAY_Box * icb;
+/* The boxes, current with the tree: the restyled elements restyled, or the box tree generated again. With container
+   queries a generation reads every style again, so the report of reads starts again before it. */
+static GLAY_Result ensure_boxes(GLAY_Context * c, GLAY_Error * error) {
   GLAY_Result r;
-  if (!c || !env || !out) {
-    return fail(error, GLAY_ERR_INVALID, "A layout needs a context, an environment and somewhere to put the result",
-        !c ? "context" : !env ? "environment" : "out");
-  }
-  if (glay_unit_cmp(env->viewport_width, glay_unit_zero()) < 0 || glay_unit_cmp(env->viewport_height, glay_unit_zero()) < 0) {
-    return fail(error, GLAY_ERR_INVALID, "The viewport's size is negative", "environment");
-  }
   if (c->parented) {
     c->rebuild = true; /* its styles made from given parents have no version to compare (style_with_parents) */
   }
@@ -4528,6 +4925,11 @@ GLAY_Result glay_context_layout(GLAY_Context * c, const GLAY_Environment * env, 
     }
   }
   if (c->rebuild || !c->boxes) {
+    bool restyled = false;
+    if (c->cq && (r = c->tree->containers(c->tree->user, &c->cq_source, GLAY_CONTAINERS_RESTART, &restyled, error)) != GLAY_OK) {
+      c->rebuild = true;
+      return r;
+    }
     if ((r = build(c, error)) != GLAY_OK) {
       free_boxes(c);
       c->rebuild = true;
@@ -4535,10 +4937,14 @@ GLAY_Result glay_context_layout(GLAY_Context * c, const GLAY_Environment * env, 
     }
     c->rebuild = false;
   }
-  for (size_t i = 0; i < c->refusal_count; i++) {
-    c->refused(c->refused_user, &c->refusals[i]);
-  }
-  icb = glay_box_tree_root(c->boxes);
+  return GLAY_OK;
+}
+
+/* Lay the box tree out in the initial containing block. */
+static GLAY_Result lay_out(GLAY_Context * c, const GLAY_Environment * env, GLAY_LayoutResult ** out, GLAY_Error * error) {
+  GLAY_ConstraintSpace space;
+  GLAY_LayoutResult * hit;
+  GLAY_Box * icb = glay_box_tree_root(c->boxes);
   glay_space_init(&space);
   space.flow = c->icb_flow;
   space.environment = env;
@@ -4557,9 +4963,313 @@ GLAY_Result glay_context_layout(GLAY_Context * c, const GLAY_Environment * env, 
   hit = glay__box_cached(icb);
   if (hit && glay_layout_result_admits(hit, &space)) {
     glay__box_tree_counts(c->boxes)->hits++;
-    res = glay_layout_result_ref(hit);
+    *out = glay_layout_result_ref(hit);
+    return GLAY_OK;
   }
-  else if ((r = glay_layout(icb, &space, &c->limits, c->a, &res, error)) != GLAY_OK) {
+  return glay_layout(icb, &space, &c->limits, c->a, out, error);
+}
+
+typedef struct CQAny {
+  bool any;
+} CQAny;
+
+static bool cq_any_reader(void * user, const GLAY_ContainerRead * read) {
+  (void)read;
+  ((CQAny *)user)->any = true;
+  return false;
+}
+
+/* After a layout: the containers' answers it found (`cq_next`) against those its styles read (`cq_now`). `*again` when
+   an answer that a style read changed, so the styles must be computed again and the tree laid out again; `*cycle` when
+   the answers are back to those before the last (a scroll-state answer that a style it changes changes back: CSS
+   Conditional 5, 6.3.1, "Scroll state may cause layout cycles"). The answers are taken in either case. */
+static GLAY_Result cq_compare(GLAY_Context * c, const GLAY_LayoutResult * res, bool * again, bool * cycle, GLAY_Error * error) {
+  CQSnap t;
+  size_t i = 0, j = 0;
+  GLAY_Result r;
+  *again = *cycle = false;
+  c->cq_next.n = 0;
+  if ((r = cq_collect(c, glay_layout_result_fragment(res), &c->cq_next, error)) != GLAY_OK) {
+    return r;
+  }
+  cq_sort(&c->cq_next);
+  while (i < c->cq_now.n || j < c->cq_next.n) {
+    const CQEntry * a = i < c->cq_now.n ? &c->cq_now.e[i] : NULL;
+    const CQEntry * b = j < c->cq_next.n ? &c->cq_next.e[j] : NULL;
+    GLAY_Node node;
+    uint32_t kinds;
+    if (a && b && a->node == b->node) {
+      node = a->node;
+      kinds = cq_changed(a, b);
+      i++;
+      j++;
+    }
+    else if (a && (!b || (uintptr_t)a->node < (uintptr_t)b->node)) {
+      node = a->node;
+      kinds = cq_changed(a, NULL);
+      i++;
+    }
+    else {
+      node = b->node;
+      kinds = cq_changed(NULL, b);
+      j++;
+    }
+    if (kinds && !*again) {
+      CQAny any = {false};
+      if ((r = c->tree->container_reads(c->tree->user, node, GMARK_CSS_CONTAINER_NO_PSEUDO, kinds, cq_any_reader, &any, error)) !=
+          GLAY_OK) {
+        return r;
+      }
+      *again = any.any;
+    }
+  }
+  *cycle = *again && c->cq_prev_valid && cq_snaps_equal(&c->cq_next, &c->cq_prev);
+  c->cq_prev_valid = true;
+  t = c->cq_prev;
+  c->cq_prev = c->cq_now;
+  c->cq_now = c->cq_next;
+  c->cq_next = t;
+  return GLAY_OK;
+}
+
+typedef struct CQRefusals {
+  GLAY_Context * c;
+  const GLAY_Environment * env;
+  Seen seen; /* the refusals made, by node: assumed metrics' bits, CQ_SCROLL and CQ_AXES */
+  GLAY_Node * units; /* elements whose `cq*` units read a container, and each one's container: pairs */
+  size_t units_n, units_cap;
+  GLAY_Refusal first;
+  bool any;
+  GLAY_Result status;
+  GLAY_Error * error;
+} CQRefusals;
+
+#define CQ_SCROLL (1u << 24)
+#define CQ_AXES (1u << 25)
+
+/* One refusal found once the layout ended: the strict form fails on the first; the reporting form reports each. */
+static bool cq_refuse(CQRefusals * q, GLAY_Node node, const char * feature, const char * step) {
+  GLAY_Refusal rf;
+  rf.node = node;
+  rf.pseudo = GLAY_PSEUDO_NONE;
+  rf.feature = feature;
+  rf.step = step;
+  if (!q->any) {
+    q->first = rf;
+    q->any = true;
+  }
+  if (q->c->strict) {
+    return false;
+  }
+  q->c->refused(q->c->refused_user, &rf);
+  return true;
+}
+
+static bool cq_refuse_read(void * user, const GLAY_ContainerRead * read) {
+  CQRefusals * q = (CQRefusals *)user;
+  /* A unit's reader and its container, checked once the report has been read (styles are not read inside its visit). */
+  if (read->element && read->container && read->container_pseudo == GMARK_CSS_CONTAINER_NO_PSEUDO &&
+      (read->kinds & GMARK_CSS_CONTAINER_READ_UNIT)) {
+    if (q->units_n + 2 > q->units_cap) {
+      size_t cap = q->units_cap ? q->units_cap * 2 : 16;
+      GLAY_Node * grown = (GLAY_Node *)q->c->a->realloc_fn(q->c->a->ctx, q->units, cap * sizeof *grown);
+      if (!grown) {
+        q->status = fail(q->error, GLAY_ERR_OOM, "Out of memory keeping the refusals of container queries", NULL);
+        return false;
+      }
+      q->units = grown;
+      q->units_cap = cap;
+    }
+    q->units[q->units_n++] = read->element;
+    q->units[q->units_n++] = read->container;
+  }
+  unsigned had = seen_get(&q->seen, read->element);
+  unsigned want = read->assumed & ~had;
+  if (read->element && (read->kinds & GMARK_CSS_CONTAINER_READ_SCROLL_STATE) && q->env->scroll && !(had & CQ_SCROLL)) {
+    want |= CQ_SCROLL;
+  }
+  if (!read->element || !want) {
+    return true;
+  }
+  if (!seen_add(q->c->a, &q->seen, read->element, want)) {
+    q->status = fail(q->error, GLAY_ERR_OOM, "Out of memory keeping the refusals of container queries", NULL);
+    return false;
+  }
+  /* A size feature answered with a font-relative length whose metric nothing measured (GMARK_CSS_Container_Read's
+     `assumed`): refused as the same unit in a value is (metrics_check()), step `-`. */
+  for (unsigned bit = 1; bit < CQ_SCROLL; bit <<= 1) {
+    if (want & bit) {
+      const char * feature = glay_font_metric_feature(bit);
+      if (!cq_refuse(q, read->element, feature ? feature : "a font-relative unit without the font's metric", "-")) {
+        return false;
+      }
+    }
+  }
+  /* Layout keeps no scroll offsets: a scroll-state query of a tree the caller has scrolled is the caller's to answer. */
+  if ((want & CQ_SCROLL) &&
+      !cq_refuse(q, read->element, "a scroll-state query with the caller's scroll state (GLAY_Environment.scroll)", "-")) {
+    return false;
+  }
+  return true;
+}
+
+/* The refusals container queries make once the answers stand: an assumed metric behind a query's answer; a scroll-state
+   query when the caller gives a scroll state; a scroll-state container that is a snap target (snapping is the caller's
+   scrolling) or the root element (whose scroller is the viewport, step 3.9); and `cycle`, a scroll-state answer that
+   flips with the styles it decides. */
+static GLAY_Result cq_refusals(GLAY_Context * c, const GLAY_Environment * env, bool cycle, GLAY_Error * error) {
+  CQRefusals q;
+  GLAY_Result r = GLAY_OK;
+  memset(&q, 0, sizeof q);
+  q.c = c;
+  q.env = env;
+  q.status = GLAY_OK;
+  q.error = error;
+  for (size_t i = 0; i < c->cq_now.n; i++) {
+    const CQEntry * e = &c->cq_now.e[i];
+    if (cycle && cq_changed(e, cq_find(&c->cq_prev, e->node)) &&
+        !cq_refuse(&q, e->node, "a scroll-state query whose answer changes the scroll state it reads (a layout cycle)", "-")) {
+      break;
+    }
+    if (e->has_state && e->snap && !cq_refuse(&q, e->node, "a scroll-state container that is a snap target", "-")) {
+      break;
+    }
+    if (e->has_state && e->root &&
+        !cq_refuse(&q, e->node, "a scroll-state container on the root element (its scroller is the viewport)", "3.9")) {
+      break;
+    }
+  }
+  if (!(c->strict && q.any) &&
+      (r = c->tree->container_reads(c->tree->user, NULL, GMARK_CSS_CONTAINER_NO_PSEUDO, GMARK_CSS_CONTAINER_READ_ALL, cq_refuse_read,
+           &q, error)) == GLAY_OK) {
+    r = q.status;
+  }
+  /* Markup takes a `cqi`, `cqb`, `cqmin` or `cqmax` in its query container's axes, which both pinned browsers take in
+     the element's own (CSS Conditional 5, 7: the units "are evaluated using the same rules as container size queries
+     on the relevant axis"): an element, or its ::before or ::after, whose inline axis is not its container's, and that
+     reads a container through a unit, is refused (3.9, markup's to answer). */
+  for (size_t i = 0; r == GLAY_OK && i + 1 < q.units_n && !(c->strict && q.any); i += 2) {
+    GLAY_Node el = q.units[i];
+    if (seen_get(&q.seen, el) & CQ_AXES) {
+      continue;
+    }
+    if (!seen_add(c->a, &q.seen, el, CQ_AXES)) {
+      r = fail(error, GLAY_ERR_OOM, "Out of memory keeping the refusals of container queries", NULL);
+      break;
+    }
+    GMARK_CSS_Computed_Style * cs = NULL;
+    uint64_t v = 0;
+    if ((r = c->tree->style(c->tree->user, q.units[i + 1], GLAY_PSEUDO_NONE, &cs, &v, error)) != GLAY_OK) {
+      break;
+    }
+    GMARK_CSS_Flow cf = gmark_css_computed_flow(cs);
+    gmark_css_computed_free(cs);
+    const GMARK_CSS_Axis axis = gmark_css_flow_axis(&cf, true);
+    bool across = false;
+    const GLAY_Pseudo which[] = {GLAY_PSEUDO_NONE, GLAY_PSEUDO_BEFORE, GLAY_PSEUDO_AFTER};
+    for (size_t k = 0; k < sizeof which / sizeof which[0] && !across && r == GLAY_OK; k++) {
+      GMARK_CSS_Computed_Style * es = NULL;
+      if ((r = c->tree->style(c->tree->user, el, which[k], &es, &v, error)) == GLAY_OK && es) {
+        GMARK_CSS_Flow ef = gmark_css_computed_flow(es);
+        across = gmark_css_flow_axis(&ef, true) != axis;
+        gmark_css_computed_free(es);
+      }
+    }
+    if (r == GLAY_OK && across &&
+        !cq_refuse(&q, el, "a container query length unit in an element whose inline axis is not its query container's", "3.9")) {
+      break;
+    }
+  }
+  c->a->free_fn(c->a->ctx, q.units);
+  seen_clear(c->a, &q.seen);
+  if (r == GLAY_OK && c->strict && q.any) {
+    r = fail(error, GLAY_ERR_UNSUPPORTED, "The tree uses a feature a later Build Order step builds", q.first.feature);
+  }
+  return r;
+}
+
+GLAY_Result glay_context_layout(GLAY_Context * c, const GLAY_Environment * env, GLAY_LayoutResult ** out, GLAY_Error * error) {
+  GLAY_LayoutResult * res = NULL;
+  bool cycle = false;
+  GLAY_Result r;
+  if (!c || !env || !out) {
+    return fail(error, GLAY_ERR_INVALID, "A layout needs a context, an environment and somewhere to put the result",
+        !c ? "context" : !env ? "environment" : "out");
+  }
+  if (glay_unit_cmp(env->viewport_width, glay_unit_zero()) < 0 || glay_unit_cmp(env->viewport_height, glay_unit_zero()) < 0) {
+    return fail(error, GLAY_ERR_INVALID, "The viewport's size is negative", "environment");
+  }
+  if (c->cq) {
+    bool restyled = false;
+    if ((r = c->tree->containers(c->tree->user, &c->cq_source, 0, &restyled, error)) != GLAY_OK) {
+      return r;
+    }
+    c->rebuild = c->rebuild || restyled;
+    c->cq_prev_valid = false;
+  }
+  /* Container queries (CSS Conditional 5; design.md §12): a container's box is laid out before the styles inside it are
+     final, so the layout is done again, with the answers it found, until no answer a style read changes. A container's
+     size does not depend on what is inside it (the containment `container-type` gives), so a chain of nested containers
+     settles in as many layouts as it is deep; a scroll-state answer can flip with the styles it decides, which ends the
+     loop as a refusal. The count is bounded by `max_restarts` (GLAY_Limits): past it the layout fails, never loops. */
+  for (uint64_t pass = 0;; pass++) {
+    bool again = false;
+    if ((r = ensure_boxes(c, error)) != GLAY_OK) {
+      return r;
+    }
+    if (c->strict && c->refusal_count && (!c->cq || (c->cq_boxes == 0 && c->cq_now.n == 0))) {
+      /* No container's box decides a style: the styles are final, and so is the first refusal. */
+      r = fail(error, GLAY_ERR_UNSUPPORTED, "The tree uses a feature a later Build Order step builds", c->refusals[0].feature);
+      free_boxes(c);
+      c->rebuild = true;
+      return r;
+    }
+    if ((r = lay_out(c, env, &res, error)) != GLAY_OK) {
+      return r;
+    }
+    if (!c->cq || (c->cq_boxes == 0 && c->cq_now.n == 0)) {
+      break;
+    }
+    if ((r = cq_compare(c, res, &again, &cycle, error)) != GLAY_OK) {
+      glay_layout_result_unref(res);
+      return r;
+    }
+    if (!again || cycle) {
+      break;
+    }
+    if (pass >= c->limits.max_restarts) {
+      glay_layout_result_unref(res);
+      return fail(error, GLAY_ERR_LIMIT, "Container queries did not settle within the restart limit", "max_restarts");
+    }
+    glay_layout_result_unref(res);
+    res = NULL;
+    {
+      bool restyled = false;
+      if ((r = c->tree->containers(c->tree->user, &c->cq_source, GLAY_CONTAINERS_CHANGED, &restyled, error)) != GLAY_OK) {
+        return r;
+      }
+    }
+    c->cq_passes++;
+    c->rebuild = true;
+  }
+  if (c->strict && c->refusal_count) {
+    glay_layout_result_unref(res);
+    r = fail(error, GLAY_ERR_UNSUPPORTED, "The tree uses a feature a later Build Order step builds", c->refusals[0].feature);
+    free_boxes(c);
+    c->rebuild = true;
+    return r;
+  }
+  if (c->strict && c->cq) {
+    if ((r = cq_refusals(c, env, cycle, error)) != GLAY_OK) {
+      glay_layout_result_unref(res);
+      return r;
+    }
+  }
+  for (size_t i = 0; i < c->refusal_count; i++) {
+    c->refused(c->refused_user, &c->refusals[i]);
+  }
+  if (!c->strict && c->cq && (r = cq_refusals(c, env, cycle, error)) != GLAY_OK) {
+    glay_layout_result_unref(res);
     return r;
   }
   /* What the layout refused once geometry was known (GLAY_LayoutRefusal): the strict form fails on the first, the

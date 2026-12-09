@@ -1332,6 +1332,11 @@ TEST(Cache, AChangeOfDisplayRebuildsTheBoxes) {
 // under ASan sees a read of freed memory where they do not).
 TEST(Cache, HeldStylesOutliveTheirComputeContext) {
   Page p("<style id=s2>#a{color:red}</style><div id=a><div id=k></div></div>", "#k{height:10px}");
+  // The adapter's table cut short before the container callbacks: with them, a new compute context is a new conditions
+  // object and a new report of container reads, and the boxes are generated again (the test below).
+  GLAY_StyledTree t = *p.t();
+  t.size = offsetof(GLAY_StyledTree, containers);
+  p.tree = &t;
   Context cx(p);
   layout(cx, viewport());
   GMARK_CSSOM_Sheet * sh = gmark_cssom_markup_sheet_of(p.binding, p.el("#s2"));
@@ -1347,6 +1352,30 @@ TEST(Cache, HeldStylesOutliveTheirComputeContext) {
   auto boxes = layout(cx, viewport());
   EXPECT_EQ(glay_context_stats(cx.c).box_builds, 1u) << "restyled in place";
   EXPECT_EQ(boxes[p.el("#k")].y, px(4));
+}
+
+// With the container callbacks, a new compute context (an @property rule inserted) makes the adapter give the document a
+// new conditions object, and markup starts its report of container reads again: the boxes are generated again, with
+// every style read into the new report, and a container query is still answered.
+TEST(Cache, ANewComputeContextStartsTheContainerReportAgain) {
+  Page p("<style id=s2>#a{color:red}</style><div id=a><div id=k></div></div>",
+      "#a{container-type:inline-size;width:300px} #k{height:10px} @container (width > 200px) { #k { width: 7px } }");
+  Context cx(p);
+  layout(cx, viewport());
+  const uint64_t builds = glay_context_stats(cx.c).box_builds;
+  GMARK_CSSOM_Sheet * sh = gmark_cssom_markup_sheet_of(p.binding, p.el("#s2"));
+  ASSERT_NE(sh, nullptr);
+  const std::string reg = "@property --m { syntax: \"<length>\"; inherits: false; initial-value: 4px }";
+  const std::string use = "#a { padding-top: var(--m) }";
+  ASSERT_EQ(gmark_cssom_sheet_insert_rule(sh, reg.data(), reg.size(), 0, nullptr, nullptr), GMARK_CSS_OK);
+  ASSERT_EQ(gmark_cssom_sheet_insert_rule(sh, use.data(), use.size(), 1, nullptr, nullptr), GMARK_CSS_OK);
+  gmark_cssom_sheet_release(sh);
+  p.sync();
+  GLAY_Change ch{p.el("#a"), GLAY_CHANGE_STYLE};
+  ASSERT_EQ(glay_context_changed(cx.c, &ch, 1, nullptr), GLAY_OK);
+  auto boxes = layout(cx, viewport());
+  EXPECT_EQ(glay_context_stats(cx.c).box_builds, builds + 1);
+  EXPECT_EQ(boxes[p.el("#k")], R(0, 4, 7, 10));
 }
 
 // A style made with its parents given (a box on a ::first-line's line) has no version to compare: a context that holds

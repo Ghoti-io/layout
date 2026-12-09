@@ -1,0 +1,28 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>container-size-features</title>
+<meta name="spec" content="css-conditional-5 5.1, 5.2, 6.1">
+<meta name="assert" content="Size features read the query container's content box: width, height, inline-size, block-size, aspect-ratio and orientation, in their plain, range and min-/max- forms. An inline-size container answers no height, aspect-ratio or orientation query, which is unknown and so false.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.k { width: 10px; height: 10px; }
+#a { container-type: inline-size; width: 300px; }
+#b { container-type: inline-size; width: 150px; }
+#c { container-type: inline-size; width: 300px; padding: 10px 20px; border: 5px solid; }
+#d { container-type: size; width: 200px; height: 100px; }
+#e { container-type: size; width: 100px; height: 200px; }
+#f { container-type: inline-size; width: 200px; }
+@container (width > 200px) { .k { width: 50px; } }
+@container (min-inline-size: 100px) and (max-width: 200px) { .k { height: 30px; } }
+@container (width: 260px) { #c1 { height: 33px; } }
+@container (orientation: landscape) { .o { width: 70px; } }
+@container (orientation: portrait) { .o { width: 20px; } }
+@container (aspect-ratio > 3/2) { .o { height: 40px; } }
+@container (block-size >= 150px) { .o { margin-left: 5px; } }
+@container (height >= 0px) { .h { width: 90px; } }
+@container (orientation: landscape) or (aspect-ratio: 1/1) { .h { height: 15px; } }
+@container not (height < 0px) { .h { margin-left: 7px; } }
+</style>
+<div id=a><div id=a1 class=k></div></div><div id=b><div id=b1 class=k></div></div><div id=c><div id=c1 class=k></div></div><div id=d><div id=d1 class="k o"></div></div><div id=e><div id=e1 class="k o"></div></div><div id=f><div id=f1 class="k h"></div></div><div id=z class=k></div>

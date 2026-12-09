@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>container-scroll-state</title>
+<meta name="spec" content="css-conditional-5 6.3, 6.3.4">
+<meta name="assert" content="scrollable matches the edges past which a scroll container has scrollable overflow reachable by scrolling, from its initial scroll position: the end edges where its content overflows, none past a start edge, nothing for overflow: hidden or a box that is no scroll container.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.s { container-type: scroll-state; width: 100px; height: 100px; overflow: auto; }
+#t { overflow: hidden; }
+#u { overflow: visible; }
+.k { width: 10px; height: 300px; }
+@container scroll-state(scrollable: bottom) { .k { width: 50px; } }
+@container scroll-state(scrollable: top) { .k { height: 250px; } }
+@container scroll-state(scrollable: block-end) { .k { margin-left: 7px; } }
+@container scroll-state(scrollable: x) { .k { margin-right: 5px; } }
+</style>
+<div id=s class=s><div id=s1 class=k></div></div><div id=t class=s><div id=t1 class=k></div></div><div id=u class=s><div id=u1 class=k></div></div>

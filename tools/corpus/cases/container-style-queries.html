@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>container-style-queries</title>
+<meta name="spec" content="css-conditional-5 5.1, 6.2">
+<meta name="assert" content="Every element is a query container for style queries, so style() reads the nearest ancestor's computed custom properties (inherited ones included), or a named container's; container-type is not needed. A query combined with a size feature needs a size container.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.k { width: 10px; height: 10px; }
+#p { --t: 1; }
+#q { --t: 2; }
+#r { container-name: named; --t: 3; }
+#r2 { --t: 4; }
+#s { container-type: inline-size; width: 200px; --t: 1; }
+@container style(--t: 1) { .k { width: 41px; } }
+@container style(--t: 2) { .k { width: 42px; } }
+@container named style(--t: 3) { .k { height: 43px; } }
+@container style(--t: 1) and (width > 100px) { .m { height: 44px; } }
+@container not style(--t) { .k { margin-left: 3px; } }
+@container style(--u: 1) { .k { margin-left: 6px; } }
+</style>
+<div id=p><div id=p1 class=k></div><div><div id=p2 class=k></div></div></div><div id=q><div id=q1 class=k></div></div><div id=r><div id=r2><div id=r3 class=k></div></div></div><div id=s><div id=s1 class="k m"></div></div><div id=p3 class="k m"></div>

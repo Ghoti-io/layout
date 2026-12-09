@@ -272,10 +272,23 @@ GLAY_API GLAY_Result glay_context_changed(GLAY_Context * context, const GLAY_Cha
  * its glay_fragment_scroll() gives the viewport's used overflow, its gutters and which scrollbars show. Its overflow is
  * the viewport's scrollable overflow.
  *
+ * **Container queries** (CSS Conditional 5), with a tree that has the container callbacks (styled.h): the styles
+ * inside a query container read its box, which is laid out after them. So the tree is laid out, the containers' answers
+ * taken from its fragments (a size container's content box, a scroll-state container's scroll state) and given to the
+ * tree (`containers`), and, while an answer that some style read (`container_reads`) changed, its boxes are generated
+ * again and it is laid out again (::GLAY_ContextStats::container_passes counts these). A container's size does not
+ * depend on its contents (`container-type` gives it size or inline-size containment), so nested containers settle in as
+ * many layouts as they are deep. A scroll-state answer may change the styles that change it back (CSS Conditional 5,
+ * 6.3.1, "Scroll state may cause layout cycles"; a browser takes the answer of the last frame); when the answers return
+ * to those of the layout before last, the loop ends and each container whose answer flips is refused (step `-`). The
+ * answers are kept for the next call, whose first layout reads them. In the strict form a refusal is final only in the
+ * box tree the loop ends with, so it fails then.
+ *
  * @return ::GLAY_OK; ::GLAY_ERR_INVALID (no context, environment or `out`; a negative viewport size);
  *   ::GLAY_ERR_UNSUPPORTED (the strict form: the first refusal, its feature in `error->field`);
- *   ::GLAY_ERR_LIMIT (`max_boxes`, `max_depth`); ::GLAY_ERR_OOM; what the tree's callbacks return. On failure
- *   `*out` is untouched, and the next call starts again from the tree.
+ *   ::GLAY_ERR_LIMIT (`max_boxes`, `max_depth`; `max_restarts`, container queries that did not settle in that many
+ *   layouts again); ::GLAY_ERR_OOM; what the tree's callbacks return. On failure `*out` is untouched, and the next call
+ *   starts again from the tree.
  */
 GLAY_API GLAY_Result glay_context_layout(GLAY_Context * context, const GLAY_Environment * environment,
     GLAY_LayoutResult ** out, GLAY_Error * error);
@@ -288,6 +301,7 @@ typedef struct GLAY_ContextStats {
   uint64_t measures;     ///< Measures a mode computed: a box's min-content and max-content sizes found, not taken from the cache.
   uint64_t measure_hits; ///< Measures answered from a box's cached measure results.
   uint64_t sa_dictionaries; ///< Word-list segmenters the context made for `SA` runs: 0 or 1 (::GLAY_ContextOptions::sa_break_at).
+  uint64_t container_passes; ///< Layouts done again inside a glay_context_layout() because a query container's box answered otherwise than its styles had read.
 } GLAY_ContextStats;
 
 /** @brief The context's counts. Zeroes for NULL. */

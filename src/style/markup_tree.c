@@ -28,7 +28,9 @@
 
 #include <ghoti.io/layout/markup_tree.h>
 #include <ghoti.io/markup/css/css_computed.h>
+#include <ghoti.io/markup/css/css_container.h>
 #include <ghoti.io/markup/css/css_cssom_computed.h>
+#include <ghoti.io/markup/css/css_cssom_document.h>
 #include <ghoti.io/markup/css/css_html_hints.h>
 #include <ghoti.io/markup/css/css_markup.h>
 
@@ -49,6 +51,18 @@ struct GLAY_MarkupTree {
   GLAY_MarkupHtmlRenderingFn html_rendering;
   void * html_rendering_user;
   GMARK_CSS_Status last_status;
+  // Container queries (only with a registry): the conditions the adapter gave the document and the ones it had
+  // before (a reference of the adapter's each), what they are made of, the document's own container interface whose
+  // computed styles the adapter's reads, and layout's answers.
+  const GMARK_CSS_Registry * registry;
+  const GMARK_CSS_Element_Interface * element_interface;
+  GMARK_CSS_Conditions_Options base;
+  bool has_base;
+  GMARK_CSS_Conditions * installed;
+  GMARK_CSS_Conditions * previous;
+  GMARK_CSS_Container_Interface document_ci;
+  GLAY_ContainerSource source;
+  bool bound;
 };
 
 static GLAY_Result fail(GLAY_Error * error, GLAY_Result result, const char * message, const char * field) {
@@ -470,6 +484,250 @@ static const char * cb_lang(void * user, GLAY_Node element, size_t * length) {
   return NULL;
 }
 
+// ---- container queries ----
+
+// Fail with what markup said of a container-query call, keeping its status, naming the call.
+static GLAY_Result container_failed(GLAY_MarkupTree * a, GMARK_CSS_Status status, const char * message, GLAY_Error * error) {
+  a->last_status = status;
+  GLAY_Result r = glay_result_from_markup_status(status);
+  return fail(error, r == GLAY_OK ? GLAY_ERR_INTERNAL : r, message, "markup");
+}
+
+// The adapter's container interface: the document's computed styles, layout's boxes.
+static const GMARK_CSS_Computed_Style * ci_computed_style(void * user, GMARK_CSS_Element_Handle element, GMARK_CSS_Container_Pseudo pseudo) {
+  GLAY_MarkupTree * a = (GLAY_MarkupTree *)user;
+  return a->document_ci.computed_style ? a->document_ci.computed_style(a->document_ci.user, element, pseudo) : NULL;
+}
+
+static bool ci_content_box(void * user, GMARK_CSS_Element_Handle container, GMARK_CSS_Container_Pseudo pseudo, GMARK_CSS_Container_Metrics * out) {
+  GLAY_MarkupTree * a = (GLAY_MarkupTree *)user;
+  // A markup element handle is the node (gmark_css_markup_handle()).
+  return a->bound && a->source.content_box && a->source.content_box(a->source.user, (GLAY_Node)container, pseudo, out);
+}
+
+static bool ci_scroll_state(void * user, GMARK_CSS_Element_Handle container, GMARK_CSS_Container_Pseudo pseudo, GMARK_CSS_Container_Scroll_State * out) {
+  GLAY_MarkupTree * a = (GLAY_MarkupTree *)user;
+  return a->bound && a->source.scroll_state && a->source.scroll_state(a->source.user, (GLAY_Node)container, pseudo, out);
+}
+
+static bool ci_anchored_fallback(void * user, GMARK_CSS_Element_Handle container, GMARK_CSS_Container_Pseudo pseudo, const GMARK_CSS_String * value,
+    bool * matches) {
+  GLAY_MarkupTree * a = (GLAY_MarkupTree *)user;
+  return a->bound && a->source.anchored_fallback &&
+         a->source.anchored_fallback(a->source.user, (GLAY_Node)container, pseudo, value, matches);
+}
+
+// Make the conditions from the base and the adapter's container interface over the document's current one, and give
+// them to the document.
+static GLAY_Result install(GLAY_MarkupTree * a, GMARK_CSSOM_Outcome * outcome, GLAY_Error * error) {
+  GMARK_CSS_Container_Interface ci;
+  memset(&ci, 0, sizeof ci);
+  ci.size = sizeof ci;
+  GMARK_CSS_Status st = gmark_cssom_document_container_interface(a->document, &ci);
+  if (st != GMARK_CSS_OK) {
+    return container_failed(a, st, "markup failed to give the document's container interface", error);
+  }
+  GMARK_CSS_Container_Interface mine = ci;
+  mine.user = a;
+  mine.computed_style = ci_computed_style;
+  mine.content_box = ci_content_box;
+  mine.scroll_state = ci_scroll_state;
+  mine.anchored_fallback = ci_anchored_fallback;
+  GMARK_CSS_Conditions_Options o = a->has_base ? a->base : gmark_css_conditions_options_default();
+  o.container = &mine;
+  if (!o.element_interface) {
+    o.element_interface = a->element_interface;
+  }
+  GMARK_CSS_Conditions * made = NULL;
+  if ((st = gmark_css_conditions_new(a->registry, &o, &made)) != GMARK_CSS_OK) {
+    return container_failed(a, st, "markup failed to make the conditions object", error);
+  }
+  if ((st = gmark_cssom_document_set_conditions(a->document, made, outcome)) != GMARK_CSS_OK) {
+    gmark_css_conditions_free(made);
+    return container_failed(a, st, "markup failed to give the document its conditions", error);
+  }
+  gmark_css_conditions_free(a->installed);
+  a->installed = made;
+  a->document_ci = ci;
+  return GLAY_OK;
+}
+
+static GLAY_Result cb_containers(void * user, const GLAY_ContainerSource * source, uint32_t flags, bool * restyled, GLAY_Error * error) {
+  GLAY_MarkupTree * a = (GLAY_MarkupTree *)user;
+  if (!source || !restyled || (flags & ~(GLAY_CONTAINERS_CHANGED | GLAY_CONTAINERS_RESTART))) {
+    return fail(error, GLAY_ERR_INVALID, "A containers call needs a source, an output and known flags", NULL);
+  }
+  if (source->size < offsetof(GLAY_ContainerSource, anchored_fallback) + sizeof source->anchored_fallback) {
+    return fail(error, GLAY_ERR_INVALID, "The container source's size is below the struct's", "size");
+  }
+  if (gmark_cssom_document_conditions(a->document) != a->installed) {
+    return fail(error, GLAY_ERR_INVALID,
+        "The CSSOM document's conditions were replaced behind the adapter (replace them with glay_markup_tree_set_conditions())",
+        "conditions");
+  }
+  // The compute context the document's style queries compute in is the conditions object's, as it was when it was made:
+  // a new one (the document's @property registrations changed) needs a new object.
+  GMARK_CSS_Container_Interface now;
+  memset(&now, 0, sizeof now);
+  now.size = sizeof now;
+  GMARK_CSS_Status st = gmark_cssom_document_container_interface(a->document, &now);
+  if (st != GMARK_CSS_OK) {
+    return container_failed(a, st, "markup failed to give the document's container interface", error);
+  }
+  if (now.compute_context != a->document_ci.compute_context) {
+    GLAY_Result r = install(a, NULL, error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+    *restyled = true;
+  }
+  // Markup drops the report with its cached styles when the document's compute context is made again, though the report
+  // is documented to be kept until it is turned off: a report that is no longer kept is started again here, and every
+  // style read again into it, so that no reader is missing from it.
+  const GMARK_CSS_Condition_Call * kept = NULL;
+  if (gmark_cssom_document_container_reads(a->document, &kept) != GMARK_CSS_OK) {
+    if ((st = gmark_cssom_document_track_container_reads(a->document, true)) != GMARK_CSS_OK) {
+      return container_failed(a, st, "markup failed to start the report of container reads again", error);
+    }
+    *restyled = true;
+  }
+  a->source = *source;
+  a->bound = true;
+  if (flags & GLAY_CONTAINERS_CHANGED) {
+    gmark_cssom_document_containers_changed(a->document);
+  }
+  if (flags & GLAY_CONTAINERS_RESTART) {
+    // Starting again drops markup's cached styles, so a report with nothing in it is kept as it is.
+    const GMARK_CSS_Condition_Call * call = NULL;
+    size_t count = 0;
+    if ((st = gmark_cssom_document_container_reads(a->document, &call)) != GMARK_CSS_OK ||
+        (st = gmark_css_condition_call_read_count(call, &count)) != GMARK_CSS_OK) {
+      // An incomplete report (out of memory keeping a line) is started again too.
+      if (st != GMARK_CSS_E_OOM) {
+        return container_failed(a, st, "markup failed to give the report of container reads", error);
+      }
+      count = 1;
+    }
+    if (count && (st = gmark_cssom_document_track_container_reads(a->document, true)) != GMARK_CSS_OK) {
+      return container_failed(a, st, "markup failed to start the report of container reads again", error);
+    }
+  }
+  return GLAY_OK;
+}
+
+static GLAY_ContainerRead read_of(const GMARK_CSS_Container_Read * line) {
+  GLAY_ContainerRead r;
+  memset(&r, 0, sizeof r);
+  r.size = sizeof r;
+  r.element = (GLAY_Node)line->element;
+  r.container = (GLAY_Node)line->container;
+  r.container_pseudo = line->container_pseudo;
+  r.kinds = line->kinds;
+  r.assumed = line->assumed;
+  return r;
+}
+
+typedef struct ReadVisit {
+  GLAY_ContainerReadFn visit;
+  void * user;
+} ReadVisit;
+
+static bool read_visit(void * user, const GMARK_CSS_Container_Read * line) {
+  const ReadVisit * v = (const ReadVisit *)user;
+  GLAY_ContainerRead r = read_of(line);
+  return v->visit(v->user, &r);
+}
+
+static GLAY_Result cb_container_reads(void * user, GLAY_Node container, GMARK_CSS_Container_Pseudo pseudo, uint32_t kinds,
+    GLAY_ContainerReadFn visit, void * visit_user, GLAY_Error * error) {
+  GLAY_MarkupTree * a = (GLAY_MarkupTree *)user;
+  if (!visit) {
+    return fail(error, GLAY_ERR_INVALID, "Reading the report needs a visitor", "visit");
+  }
+  const GMARK_CSS_Condition_Call * call = NULL;
+  GMARK_CSS_Status st = gmark_cssom_document_container_reads(a->document, &call);
+  if (st != GMARK_CSS_OK) {
+    return container_failed(a, st, "markup failed to give the report of container reads", error);
+  }
+  if (container) {
+    ReadVisit v = {visit, visit_user};
+    st = gmark_css_condition_call_visit_readers(call, gmark_css_markup_handle((const GMARK_Tree_Node *)container), pseudo, kinds,
+        read_visit, &v);
+    return st == GMARK_CSS_OK ? GLAY_OK : container_failed(a, st, "markup failed to give the report of container reads", error);
+  }
+  size_t count = 0;
+  if ((st = gmark_css_condition_call_read_count(call, &count)) != GMARK_CSS_OK) {
+    return container_failed(a, st, "markup failed to give the report of container reads", error);
+  }
+  for (size_t i = 0; i < count; i++) {
+    GMARK_CSS_Container_Read line;
+    memset(&line, 0, sizeof line);
+    line.size = sizeof line;
+    if ((st = gmark_css_condition_call_read(call, i, &line)) != GMARK_CSS_OK) {
+      return container_failed(a, st, "markup failed to give the report of container reads", error);
+    }
+    GLAY_ContainerRead r = read_of(&line);
+    if (!visit(visit_user, &r)) {
+      break;
+    }
+  }
+  return GLAY_OK;
+}
+
+static GLAY_Result cb_container_style(void * user, GLAY_Node element, GMARK_CSS_Container_Pseudo pseudo, GMARK_CSS_Computed_Style ** out,
+    GLAY_Error * error) {
+  GLAY_MarkupTree * a = (GLAY_MarkupTree *)user;
+  if (!out) {
+    return fail(error, GLAY_ERR_INVALID, "A container style read needs an output", "out");
+  }
+  *out = NULL;
+  const GMARK_Tree_Node * n = (const GMARK_Tree_Node *)element;
+  if (!n || gmark_tree_node_kind(n) != GMARK_TREE_KIND_ELEMENT) {
+    return fail(error, GLAY_ERR_INVALID, "A container style is asked of an element, and this node is not one", "node");
+  }
+  const char * selector = NULL;
+  size_t length = 0;
+  switch (pseudo) {
+  case GMARK_CSS_CONTAINER_NO_PSEUDO: break;
+  case GMARK_CSS_CONTAINER_DETAILS_CONTENT:
+    // Only an HTML details has one (the HTML Standard's rendering, "The details and summary elements").
+    if (!html_local(n) || strcmp(html_local(n), "details") != 0) {
+      return GLAY_OK;
+    }
+    selector = "::details-content";
+    length = strlen(selector);
+    break;
+  default: return fail(error, GLAY_ERR_INVALID, "A container pseudo-element is outside the enumeration", "pseudo");
+  }
+  GMARK_CSS_Computed_Style * s = NULL;
+  GMARK_CSS_Status st = gmark_cssom_document_computed_style(a->document, gmark_css_markup_handle(n), selector, length, &s);
+  if (st != GMARK_CSS_OK) {
+    return markup_failed(a, st, error);
+  }
+  *out = s;
+  return GLAY_OK;
+}
+
+GLAY_Result glay_markup_tree_set_conditions(GLAY_MarkupTree * adapter, const GMARK_CSS_Conditions_Options * conditions,
+    GMARK_CSSOM_Outcome * outcome, GLAY_Error * error) {
+  if (!adapter || !conditions) {
+    return fail(error, GLAY_ERR_INVALID, "Setting conditions needs an adapter and the conditions", adapter ? "conditions" : "adapter");
+  }
+  if (!adapter->registry) {
+    return fail(error, GLAY_ERR_INVALID, "The adapter was made without a registry, so it does not keep the conditions", "registry");
+  }
+  GMARK_CSS_Conditions_Options was = adapter->base;
+  bool had = adapter->has_base;
+  adapter->base = *conditions;
+  adapter->has_base = true;
+  GLAY_Result r = install(adapter, outcome, error);
+  if (r != GLAY_OK) {
+    adapter->base = was;
+    adapter->has_base = had;
+  }
+  return r;
+}
+
 GLAY_MarkupTreeOptions glay_markup_tree_options_default(void) {
   GLAY_MarkupTreeOptions o;
   memset(&o, 0, sizeof o);
@@ -513,7 +771,20 @@ GLAY_Result glay_markup_tree_create(const GLAY_MarkupTreeOptions * options, GLAY
   a->image_user = OPTION_HAS(image_user) ? options->image_user : NULL;
   a->html_rendering = OPTION_HAS(html_rendering) ? options->html_rendering : NULL;
   a->html_rendering_user = OPTION_HAS(html_rendering_user) ? options->html_rendering_user : NULL;
+  a->registry = OPTION_HAS(registry) ? options->registry : NULL;
+  if (a->registry && OPTION_HAS(conditions) && options->conditions) {
+    a->base = *options->conditions;
+    a->has_base = true;
+  }
+  a->element_interface = a->registry && OPTION_HAS(element_interface) ? options->element_interface : NULL;
 #undef OPTION_HAS
+  if (a->registry && !a->element_interface && !(a->has_base && a->base.element_interface)) {
+    a->registry = NULL; // nothing given to the document yet, so nothing to take back
+    glay_markup_tree_destroy(a);
+    return fail(error, GLAY_ERR_INVALID,
+        "Container queries need the element interface the document was made with (the options' element_interface)",
+        "element_interface");
+  }
   a->last_status = GMARK_CSS_OK;
   a->table.size = sizeof a->table;
   a->table.user = a;
@@ -531,6 +802,23 @@ GLAY_Result glay_markup_tree_create(const GLAY_MarkupTreeOptions * options, GLAY
   a->table.image = a->image ? cb_image : NULL;
   a->table.html_rendering = cb_html_rendering;
   a->table.style_with_parents = cb_style_with_parents;
+  if (a->registry) {
+    GMARK_CSS_Status st;
+    GLAY_Result r;
+    a->previous = gmark_cssom_document_conditions_retained(a->document);
+    if ((r = install(a, NULL, error)) != GLAY_OK) {
+      glay_markup_tree_destroy(a);
+      return r;
+    }
+    if ((st = gmark_cssom_document_track_container_reads(a->document, true)) != GMARK_CSS_OK) {
+      r = container_failed(a, st, "markup failed to start the report of container reads", error);
+      glay_markup_tree_destroy(a);
+      return r;
+    }
+    a->table.containers = cb_containers;
+    a->table.container_reads = cb_container_reads;
+    a->table.container_style = cb_container_style;
+  }
   *out = a;
   return GLAY_OK;
 }
@@ -538,6 +826,35 @@ GLAY_Result glay_markup_tree_create(const GLAY_MarkupTreeOptions * options, GLAY
 void glay_markup_tree_destroy(GLAY_MarkupTree * adapter) {
   if (!adapter) {
     return;
+  }
+  if (adapter->registry) {
+    // Give the document back the conditions it had (if nobody replaced the adapter's), and stop the report.
+    bool kept = adapter->installed && gmark_cssom_document_conditions(adapter->document) == adapter->installed;
+    if (kept) {
+      // The document had none of its own: it gets markup's default conditions over its element interface, which name
+      // no container interface.
+      GMARK_CSS_Conditions * back = adapter->previous;
+      GMARK_CSS_Conditions_Options d = gmark_css_conditions_options_default();
+      d.element_interface = adapter->element_interface;
+      if (back || gmark_css_conditions_new(adapter->registry, &d, &back) == GMARK_CSS_OK) {
+        kept = gmark_cssom_document_set_conditions(adapter->document, back, NULL) != GMARK_CSS_OK;
+        if (back != adapter->previous) {
+          gmark_css_conditions_free(back);
+        }
+      }
+    }
+    (void)gmark_cssom_document_track_container_reads(adapter->document, false);
+    gmark_css_conditions_free(adapter->installed);
+    gmark_css_conditions_free(adapter->previous);
+    if (kept) {
+      // The document still evaluates with the adapter's container interface (markup could not take the old conditions
+      // back, or there were none), whose `user` is the adapter: it is left allocated, answering no container from
+      // here on, rather than freed under the document.
+      adapter->bound = false;
+      adapter->installed = adapter->previous = NULL;
+      adapter->registry = NULL;
+      return;
+    }
   }
   adapter->allocator->free_fn(adapter->allocator->ctx, adapter);
 }

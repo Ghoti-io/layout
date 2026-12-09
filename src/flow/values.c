@@ -89,6 +89,7 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
       {"content-visibility", &p->content_visibility},
       {"contain-intrinsic-width", &p->contain_intrinsic_width},
       {"contain-intrinsic-height", &p->contain_intrinsic_height},
+      {"container-type", &p->container_type},
       {"transform", &p->transform},
       {"translate", &p->translate},
       {"rotate", &p->rotate},

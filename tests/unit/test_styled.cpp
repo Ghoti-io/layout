@@ -90,6 +90,16 @@ GLAY_Result f_style_with_parents(void *, GLAY_Node, GLAY_Pseudo, const GMARK_CSS
   *version = 0;
   return GLAY_OK;
 }
+GLAY_Result f_containers(void *, const GLAY_ContainerSource *, uint32_t, bool *, GLAY_Error *) {
+  return GLAY_OK;
+}
+GLAY_Result f_container_reads(void *, GLAY_Node, GMARK_CSS_Container_Pseudo, uint32_t, GLAY_ContainerReadFn, void *, GLAY_Error *) {
+  return GLAY_OK;
+}
+GLAY_Result f_container_style(void *, GLAY_Node, GMARK_CSS_Container_Pseudo, GMARK_CSS_Computed_Style ** out, GLAY_Error *) {
+  *out = nullptr;
+  return GLAY_OK;
+}
 
 GLAY_StyledTree full(Fake * f) {
   GLAY_StyledTree t;
@@ -110,6 +120,9 @@ GLAY_StyledTree full(Fake * f) {
   t.image = f_image;
   t.html_rendering = f_html_rendering;
   t.style_with_parents = f_style_with_parents;
+  t.containers = f_containers;
+  t.container_reads = f_container_reads;
+  t.container_style = f_container_style;
   return t;
 }
 
@@ -129,6 +142,9 @@ void clear(GLAY_StyledTree & t, GLAY_StyledCallback cb) {
   case GLAY_STYLED_CB_IMAGE: t.image = nullptr; break;
   case GLAY_STYLED_CB_HTML_RENDERING: t.html_rendering = nullptr; break;
   case GLAY_STYLED_CB_STYLE_WITH_PARENTS: t.style_with_parents = nullptr; break;
+  case GLAY_STYLED_CB_CONTAINERS: t.containers = nullptr; break;
+  case GLAY_STYLED_CB_CONTAINER_READS: t.container_reads = nullptr; break;
+  case GLAY_STYLED_CB_CONTAINER_STYLE: t.container_style = nullptr; break;
   case GLAY_STYLED_CB_COUNT: break;
   }
 }
@@ -150,6 +166,9 @@ size_t size_before(GLAY_StyledCallback cb) {
   case GLAY_STYLED_CB_IMAGE: return offsetof(GLAY_StyledTree, image);
   case GLAY_STYLED_CB_HTML_RENDERING: return offsetof(GLAY_StyledTree, html_rendering);
   case GLAY_STYLED_CB_STYLE_WITH_PARENTS: return offsetof(GLAY_StyledTree, style_with_parents);
+  case GLAY_STYLED_CB_CONTAINERS: return offsetof(GLAY_StyledTree, containers);
+  case GLAY_STYLED_CB_CONTAINER_READS: return offsetof(GLAY_StyledTree, container_reads);
+  case GLAY_STYLED_CB_CONTAINER_STYLE: return offsetof(GLAY_StyledTree, container_style);
   case GLAY_STYLED_CB_COUNT: break;
   }
   return 0;
@@ -174,7 +193,7 @@ GLAY_Replaced replaced_ok() {
 
 TEST(StyledTree, CallbackNames) {
   const char * want[] = {"root", "parent", "first_child", "next_sibling", "kind", "style", "text", "replaced", "html_name",
-      "counter_style", "lang", "image", "html_rendering", "style_with_parents"};
+      "counter_style", "lang", "image", "html_rendering", "style_with_parents", "containers", "container_reads", "container_style"};
   ASSERT_EQ(sizeof want / sizeof want[0], static_cast<size_t>(GLAY_STYLED_CB_COUNT));
   for (int i = 0; i < GLAY_STYLED_CB_COUNT; ++i) {
     EXPECT_STREQ(glay_styled_callback_name(static_cast<GLAY_StyledCallback>(i)), want[i]);
@@ -216,7 +235,8 @@ TEST(StyledTree, CheckNamesEachMissingCallback) {
     GLAY_Result got = glay_styled_tree_check(&missing, &e);
     if (cb == GLAY_STYLED_CB_REPLACED || cb == GLAY_STYLED_CB_HTML_NAME || cb == GLAY_STYLED_CB_COUNTER_STYLE ||
         cb == GLAY_STYLED_CB_LANG || cb == GLAY_STYLED_CB_IMAGE || cb == GLAY_STYLED_CB_HTML_RENDERING ||
-        cb == GLAY_STYLED_CB_STYLE_WITH_PARENTS) {
+        cb == GLAY_STYLED_CB_STYLE_WITH_PARENTS || cb == GLAY_STYLED_CB_CONTAINERS || cb == GLAY_STYLED_CB_CONTAINER_READS ||
+        cb == GLAY_STYLED_CB_CONTAINER_STYLE) {
       EXPECT_EQ(got, GLAY_OK) << glay_styled_callback_name(cb) << " is optional";
       continue;
     }

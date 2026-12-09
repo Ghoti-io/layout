@@ -1674,6 +1674,23 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
     /* CSS Containment 2, 3.1: a layout-contained box's baselines are not its content's; it has none of its own. */
     memset(&l->baselines, 0, sizeof l->baselines);
   }
+  if (!data->anonymous) {
+    /* The content box (container queries read a query container's, CSS Conditional 5, 5.1): inside the border, the
+       inline-axis gutters counted with it (begin()), the padding, and the block-axis gutters, which the block size
+       holds. */
+    GLAY_LogicalRect cb;
+    GLAY_Unit pbi = glay_unit_add(glay_unit_add(l->border.inline_start, l->border.inline_end, &l->clamped),
+        glay_unit_add(l->padding.inline_start, l->padding.inline_end, &l->clamped), &l->clamped);
+    GLAY_Unit pbb = glay_unit_add(glay_unit_add(glay_unit_add(l->border.block_start, l->border.block_end, &l->clamped),
+                                      glay_unit_add(l->padding.block_start, l->padding.block_end, &l->clamped), &l->clamped),
+        l->gutter_block, &l->clamped);
+    cb.offset.inline_offset = glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped);
+    cb.offset.block_offset = glay_unit_add(glay_unit_add(l->border.block_start, l->gutter.block_start, &l->clamped),
+        l->padding.block_start, &l->clamped);
+    cb.size.inline_size = glay_unit_max_of(glay_unit_sub(size.inline_size, pbi, &l->clamped), glay_unit_zero());
+    cb.size.block_size = glay_unit_max_of(glay_unit_sub(size.block_size, pbb, &l->clamped), glay_unit_zero());
+    glay__fragment_builder_set_content(l->builder, cb);
+  }
   glay_fragment_builder_set_baselines(l->builder, l->baselines);
   glay_fragment_builder_set_clamped(l->builder, l->clamped);
   r = glay_fragment_builder_finish(l->builder, &frag, error);

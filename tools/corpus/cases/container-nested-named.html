@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>container-nested-named</title>
+<meta name="spec" content="css-conditional-5 5.1, 5.2, 5.3">
+<meta name="assert" content="A query asks the nearest ancestor container eligible for its features, filtered by container-name. A container with no principal box (display: contents) or one whose box is an inline box is skipped, as is a named element with container-type normal; with no eligible container the condition is false.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.k { width: 10px; height: 10px; }
+#o { container: outer / inline-size; width: 400px; }
+#i { container-type: inline-size; width: 50%; }
+#n { container-name: plain; }
+#t { container-type: inline-size; display: contents; }
+#s { container-type: inline-size; }
+@container (width > 300px) { .x { width: 11px; } }
+@container outer (width > 300px) { .y { width: 12px; } }
+@container plain (width > 0px) { .y { height: 13px; } }
+@container inner (width > 0px) { .x { height: 14px; } }
+@container (width > 300px) { .w { height: 16px; } }
+</style>
+<div id=o><div id=o1 class="k x"></div><div id=i><div id=i1 class="k x y"></div><div id=n><div id=n1 class="k x y"></div></div></div><div id=t><div id=t1 class="k w"></div></div><div><span id=s>X<span id=s1 style="display:inline-block" class="k w"></span></span></div></div><div id=z class="k x y"></div>

@@ -56,7 +56,7 @@ typedef struct GLAY_FlowProps {
   GMARK_CSS_Property_Id width, height, min_width, min_height, max_width, max_height;
   GMARK_CSS_Property_Id overflow_x, overflow_y, scrollbar_gutter, scrollbar_width;
   GMARK_CSS_Property_Id overflow_clip_margin[4];
-  GMARK_CSS_Property_Id contain, content_visibility, contain_intrinsic_width, contain_intrinsic_height;
+  GMARK_CSS_Property_Id contain, content_visibility, contain_intrinsic_width, contain_intrinsic_height, container_type;
   GMARK_CSS_Property_Id transform, translate, rotate, scale, transform_origin, transform_box, transform_style;
   GMARK_CSS_Property_Id perspective, perspective_origin, offset_path;
   GMARK_CSS_Property_Id aspect_ratio, frame_sizing, image_orientation, image_resolution, object_view_box, appearance;
@@ -357,7 +357,8 @@ typedef struct GLAY_Containment {
   bool layout;      ///< Layout containment (`layout`, `content`, `strict`, `content-visibility: hidden`).
   bool style;       ///< Style containment (as layout).
   bool paint;       ///< Paint containment (as layout).
-  bool contain_style; ///< Style containment from `contain` alone: an inline box's, which `content-visibility` does not apply to.
+  bool contain_style; ///< Style containment from `contain` or `container-type`: an inline box's, which `content-visibility` does not apply to.
+  bool query;       ///< A size query container (`container-type` `size` or `inline-size`): an independent formatting context.
   bool skips;       ///< `content-visibility: hidden`: the box's contents are skipped.
   bool any;         ///< Any containment, or `content-visibility` other than `visible`.
 } GLAY_Containment;

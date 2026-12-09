@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>container-type-containment</title>
+<meta name="spec" content="css-conditional-5 5.1; css-contain-3 3.1, 3.2">
+<meta name="assert" content="container-type: size gives size containment and inline-size inline-size containment, each with an independent formatting context: the box is sized as if empty in the contained axes (or at its contain-intrinsic size) and its children's margins stay inside it. scroll-state gives no containment.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.k { width: 50px; height: 50px; }
+.m { height: 10px; margin-top: 10px; }
+#a { container-type: size; width: 100px; }
+#b { container-type: inline-size; display: inline-block; vertical-align: top; }
+#c { container-type: inline-size; }
+#d { container-type: size; contain-intrinsic-size: 30px 40px; width: max-content; }
+#e { container-type: scroll-state; }
+#f { container-type: inline-size; width: min-content; }
+#g { container-type: inline-size; width: fit-content; contain-intrinsic-width: 25px; }
+</style>
+<div id=a><div id=a1 class=k></div></div><div><div id=b><div id=b1 class=k></div></div></div><div id=c><div id=c1 class=m></div></div><div id=d><div id=d1 class=k></div></div><div id=e><div id=e1 class=m></div></div><div id=f>XX XX</div><div id=g><div id=g1 class=k></div></div><div id=z style="height:2px"></div>

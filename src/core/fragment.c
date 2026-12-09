@@ -195,6 +195,8 @@ struct GLAY_Fragment {
   GLAY_Baselines baselines;
   GLAY_LogicalRect overflow;
   GLAY_LogicalRect inflow; /* the overflow before any transform (glay__fragment_inflow()) */
+  bool has_content;        /* a block container's content box (glay__fragment_content()) */
+  GLAY_LogicalRect content;
   bool has_scroll;
   GLAY_FragmentScroll scroll;
   bool has_transform, has_perspective;
@@ -218,6 +220,8 @@ struct GLAY_FragmentBuilder {
   bool has_overflow;
   GLAY_LogicalRect inflow;
   bool has_inflow;
+  bool has_content;
+  GLAY_LogicalRect content;
   bool has_scroll;
   GLAY_FragmentScroll scroll;
   bool has_transform, has_perspective;
@@ -604,6 +608,19 @@ GLAY_LogicalRect glay__fragment_inflow(const GLAY_Fragment * fragment) {
   return fragment->inflow;
 }
 
+void glay__fragment_builder_set_content(GLAY_FragmentBuilder * builder, GLAY_LogicalRect content) {
+  builder->content = content;
+  builder->has_content = true;
+}
+
+bool glay__fragment_content(const GLAY_Fragment * fragment, GLAY_LogicalRect * out) {
+  if (!fragment || !fragment->has_content) {
+    return false;
+  }
+  *out = fragment->content;
+  return true;
+}
+
 void glay__fragment_builder_set_inflow(GLAY_FragmentBuilder * builder, GLAY_LogicalRect inflow) {
   builder->inflow = inflow;
   builder->has_inflow = true;
@@ -678,6 +695,8 @@ GLAY_Result glay_fragment_builder_finish(GLAY_FragmentBuilder * builder, GLAY_Fr
   f->flow = builder->flow;
   f->size = builder->size;
   f->baselines = builder->baselines;
+  f->has_content = builder->has_content;
+  f->content = builder->content;
   f->has_scroll = builder->has_scroll;
   f->scroll = builder->scroll;
   f->has_transform = builder->has_transform;

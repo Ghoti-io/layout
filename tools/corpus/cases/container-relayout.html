@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>container-relayout</title>
+<meta name="spec" content="css-conditional-5 5.1, 5.4; css-contain-3 3.2">
+<meta name="assert" content="A query answer that changes a nested container's size changes what that container's own descendants query, down a chain of containers; a query that changes an inline-size container's content changes its block size, and so where the boxes after it go.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#r1 { container-type: inline-size; width: 400px; }
+.r2 { container-type: inline-size; width: 100px; }
+.r3 { container-type: inline-size; width: 10px; }
+.r4 { width: 5px; height: 5px; }
+@container (width > 300px) { .r2 { width: 250px; } .g { height: 60px; } }
+@container (width > 200px) { .r3 { width: 50%; } }
+@container (width > 100px) { .r4 { height: 37px; } }
+@container (width < 100px) { .gone { display: none; } }
+.gone { height: 21px; }
+</style>
+<div id=r1><div id=r2 class=r2><div id=r3 class=r3><div id=r4 class=r4></div><div id=x1 class=gone></div></div><div id=x2 class=gone></div></div><div id=g class=g></div></div><div id=after style="height:3px"></div>

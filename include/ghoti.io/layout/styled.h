@@ -57,6 +57,8 @@
 #include <ghoti.io/layout/macros.h>
 #include <ghoti.io/layout/unit.h>
 #include <ghoti.io/markup/css/css_computed.h>
+#include <ghoti.io/markup/css/css_condition.h>
+#include <ghoti.io/markup/css/css_container.h>
 #include <ghoti.io/markup/css/css_counter_style.h>
 
 #include <stdbool.h>
@@ -157,6 +159,55 @@ typedef struct GLAY_HtmlRendering {
   size_t text_length;
 } GLAY_HtmlRendering;
 
+/**
+ * @brief What a layout knows of its query containers (CSS Conditional 5, 5), which the tree's `containers` callback
+ * answers its container queries from. Layout owns it; its callbacks are valid from the `containers` call that gives it
+ * until the next, and are called only from inside a layout call (the styles that read a container are computed there).
+ *
+ * The answers are those of the last layout that found the container's box, in CSS px: a box of an element whose
+ * `container-type` is not `normal`, laid out by this layout. Before a container's box has been laid out (the first
+ * layout, a container that had no box) there is none, and `content_box` and `scroll_state` return false, which a size
+ * or scroll-state feature reads as unknown; the layout lays the tree out again with the answers it found
+ * (::glay_context_layout()).
+ */
+typedef struct GLAY_ContainerSource {
+  size_t size; ///< `sizeof` this struct as layout's header has it.
+  void * user; ///< Passed to the callbacks.
+  /** The content box of `element`'s query container box (`pseudo` ::GMARK_CSS_CONTAINER_NO_PSEUDO for the element's own):
+      false when it has none that layout laid out (`display: contents` or `none`, an inline box, a box not yet laid out,
+      any `::details-content`). */
+  bool (*content_box)(void * user, GLAY_Node element, GMARK_CSS_Container_Pseudo pseudo, GMARK_CSS_Container_Metrics * out);
+  /** The scroll state of that box, at the scroll origin with no scroll made (layout keeps no scroll offsets; a layout
+      whose environment carries the caller's scroll state refuses a scroll-state query, step `-`). False as for
+      `content_box`. */
+  bool (*scroll_state)(void * user, GLAY_Node element, GMARK_CSS_Container_Pseudo pseudo,
+      GMARK_CSS_Container_Scroll_State * out);
+  /** Whether the position-try fallback applied to an anchored container matches `value` (markup's
+      GMARK_CSS_Container_Interface::anchored_fallback). Layout positions no box (`position` other than `static` is
+      refused for step 4), so no fallback is ever applied: only `none` matches. */
+  bool (*anchored_fallback)(void * user, GLAY_Node element, GMARK_CSS_Container_Pseudo pseudo, const GMARK_CSS_String * value,
+      bool * matches);
+} GLAY_ContainerSource;
+
+/** @name What a `containers` call says: the bits of its `flags`
+ *  @{ */
+#define GLAY_CONTAINERS_CHANGED 0x1u ///< The source answers differently from the last call: a style that read a container is stale.
+#define GLAY_CONTAINERS_RESTART 0x2u ///< Every style is about to be read again: the report of reads may start again.
+/** @} */
+
+/** @brief One line of the report of which element read which query container (markup's GMARK_CSS_Container_Read). */
+typedef struct GLAY_ContainerRead {
+  size_t size;                                 ///< `sizeof` this struct as layout's header has it; set by layout before the call.
+  GLAY_Node element;                           ///< The element whose style read it (a pseudo-element's style is its element's line).
+  GLAY_Node container;                         ///< The element of the container; NULL for one nobody can name (GMARK_CSS_CONTAINER_READ_UNNAMED).
+  GMARK_CSS_Container_Pseudo container_pseudo; ///< Which box of `container` the container is.
+  uint32_t kinds;                              ///< GMARK_CSS_CONTAINER_READ_* bits: how it read it.
+  uint32_t assumed;                            ///< GMARK_CSS_Assumed_Metric bits: the font metrics nothing measured behind the answers it read.
+} GLAY_ContainerRead;
+
+/** @brief A visitor of report lines: return false to stop. */
+typedef bool (*GLAY_ContainerReadFn)(void * user, const GLAY_ContainerRead * read);
+
 /** @brief The callbacks of the styled tree, by number (for the errors that name one). */
 typedef enum GLAY_StyledCallback {
   GLAY_STYLED_CB_ROOT = 0,
@@ -173,6 +224,9 @@ typedef enum GLAY_StyledCallback {
   GLAY_STYLED_CB_IMAGE,
   GLAY_STYLED_CB_HTML_RENDERING,
   GLAY_STYLED_CB_STYLE_WITH_PARENTS,
+  GLAY_STYLED_CB_CONTAINERS,
+  GLAY_STYLED_CB_CONTAINER_READS,
+  GLAY_STYLED_CB_CONTAINER_STYLE,
   GLAY_STYLED_CB_COUNT ///< The number of callbacks; not one.
 } GLAY_StyledCallback;
 
@@ -297,6 +351,36 @@ typedef struct GLAY_StyledTree {
   GLAY_Result (*style_with_parents)(void * user, GLAY_Node element, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * parent,
       const GMARK_CSS_Computed_Style * first_line_parent, GMARK_CSS_Computed_Style ** out, uint64_t * version,
       GLAY_Error * error);
+  /**
+   * Container queries (CSS Conditional 5): the three callbacks below go together, and a tree has container queries only
+   * with all three. Without them an element whose `container-type` is not `normal` is refused (step `-`: the caller
+   * decides how its styles answer a container query), and the styles answer as the caller made them.
+   *
+   * `containers` gives the tree layout's answers, `source`, which its styles' size features, scroll-state features and
+   * `cq*` units read from then on (`source` stays the same object for the layout context's life). Layout calls it at
+   * the start of every layout, with `flags` 0, and again inside one (::GLAY_CONTAINERS_CHANGED,
+   * ::GLAY_CONTAINERS_RESTART) when a container's box answers differently from what the styles read, before it
+   * generates its boxes again. `*restyled` (false on entry) set true says that the tree's styles may have changed
+   * otherwise than the changes reported to layout (the tree remade what it computes its styles with), so the boxes are
+   * generated again.
+   */
+  GLAY_Result (*containers)(void * user, const GLAY_ContainerSource * source, uint32_t flags, bool * restyled,
+      GLAY_Error * error);
+  /**
+   * The report of which element read which container, kept since the last ::GLAY_CONTAINERS_RESTART: every line whose
+   * `container` and `container_pseudo` are those given and whose kinds meet `kinds`, and every line with
+   * GMARK_CSS_CONTAINER_READ_UNNAMED in one of those kinds; `container` NULL visits every line. It may name an element that
+   * no longer reads, and never leaves a reader out. `visit` is called until it returns false.
+   */
+  GLAY_Result (*container_reads)(void * user, GLAY_Node container, GMARK_CSS_Container_Pseudo pseudo, uint32_t kinds,
+      GLAY_ContainerReadFn visit, void * visit_user, GLAY_Error * error);
+  /**
+   * The computed style of a box of `element` that may be a query container other than its principal box: for
+   * GMARK_CSS_CONTAINER_DETAILS_CONTENT the `::details-content` of an HTML `details`. Retained as `style`'s is; `*out` NULL
+   * when the element has no such box.
+   */
+  GLAY_Result (*container_style)(void * user, GLAY_Node element, GMARK_CSS_Container_Pseudo pseudo,
+      GMARK_CSS_Computed_Style ** out, GLAY_Error * error);
 } GLAY_StyledTree;
 
 /** @brief The name of a callback ("root", "parent", ...); "unknown" for a number that is not one. Static. */
@@ -307,7 +391,8 @@ GLAY_API bool glay_styled_tree_has(const GLAY_StyledTree * tree, GLAY_StyledCall
 
 /**
  * @brief Check the table: it is there, its `size` holds at least `size` and `user`, and every callback a layout needs
- * (all but `replaced`, `html_name`, `counter_style`, `lang`, `image`, `html_rendering` and `style_with_parents`) is present.
+ * (all but `replaced`, `html_name`, `counter_style`, `lang`, `image`, `html_rendering`, `style_with_parents`,
+ * `containers`, `container_reads` and `container_style`) is present.
  *
  * @param tree The table.
  * @param error Names the first missing callback (::GLAY_Error::field), or NULL.

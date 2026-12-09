@@ -148,6 +148,8 @@ struct RPage {
     GLAY_MarkupTreeOptions o = glay_markup_tree_options_default();
     o.document = p.doc;
     o.tree = p.markup;
+    o.registry = registry();
+    o.element_interface = gmark_css_markup_interface(p.css);
     o.replaced = on_replaced;
     o.image = on_image;
     o.image_user = &caller;
@@ -552,6 +554,8 @@ TEST(Replaced, WhatIsNotBuiltIsRefusedByName) {
       {"contain:inline-size", "contain: inline-size on a replaced element (3.9)"},
       {"contain:size;contain-intrinsic-width:auto 10px", "contain-intrinsic-width: auto (a last remembered size) (3.9)"},
       {"content-visibility:auto", "content-visibility: auto (3.9)"},
+      // A query container answers from its content box, which a replaced element's fragment does not keep.
+      {"container-type:size", "container-type on a replaced element (3.9)"},
   };
   for (const K & k : cases) {
     RPage p("<img id=i data-m='w40 h20 r2:1 raster'>", kBase + " #i{" + k.style + "}");

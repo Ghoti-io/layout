@@ -34,6 +34,8 @@ contain-intrinsic-block-size	saturate	zero
 contain-intrinsic-height	saturate	zero
 contain-intrinsic-inline-size	saturate	zero
 contain-intrinsic-width	saturate	zero
+container-name	not-a-length	not-a-length
+container-type	not-a-length	not-a-length
 content	not-a-length	not-a-length
 content-visibility	not-a-length	not-a-length
 continue	not-a-length	not-a-length
