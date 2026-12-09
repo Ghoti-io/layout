@@ -1974,7 +1974,9 @@ static Place place_of(const GLAY_Context * c, size_t fi) {
   p.block = c->frames[fi].block;
   p.shifted = NULL;
   p.spared = NULL;
-  p.ruby = false;
+  /* A block ruby's children are in its ruby container (CSS Ruby 1, 2.1.2). */
+  p.ruby = p.block != SIZE_MAX && c->frames[p.block].style &&
+           glay__ruby_role_of(&c->props, c->frames[p.block].style) == GLAY_RUBY_PRINCIPAL;
   p.annotation = false;
   p.unbroken = false;
   p.perspective = p.block != SIZE_MAX && c->frames[p.block].style &&
@@ -4075,14 +4077,21 @@ static GLAY_Result ruby_check(GLAY_Context * c, const GLAY_Box * b, GLAY_Error *
   bool ok = false;
   GLAY_Result r;
   GLAY_RubyRole role;
-  if (glay_box_mode(b) != &c->inl.inline_mode) {
+  const GLAY_Box * first = b;
+  if (glay__ruby_principal(&c->inl, b)) {
+    /* A block or run-in ruby's principal box: the anonymous ruby container of its children (CSS Ruby 1, 2.1.2). */
+    if (!(first = glay_box_first_child(b))) {
+      return GLAY_OK;
+    }
+    role = GLAY_RUBY_PRINCIPAL;
+  }
+  else if (glay_box_mode(b) != &c->inl.inline_mode) {
     return GLAY_OK;
   }
-  role = glay__ruby_role(&c->inl, b);
-  if (role != GLAY_RUBY_CONTAINER && !glay__ruby_run_start(&c->inl, b)) {
+  else if ((role = glay__ruby_role(&c->inl, b)) != GLAY_RUBY_CONTAINER && !glay__ruby_run_start(&c->inl, b)) {
     return GLAY_OK;
   }
-  if ((r = glay__ruby_plan(&c->inl, role == GLAY_RUBY_CONTAINER ? b : NULL, b, &plan, error)) != GLAY_OK) {
+  if ((r = glay__ruby_plan(&c->inl, role == GLAY_RUBY_CONTAINER ? b : NULL, first, &plan, error)) != GLAY_OK) {
     glay__ruby_plan_free(&c->inl, &plan);
     return r;
   }

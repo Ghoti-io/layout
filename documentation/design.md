@@ -1031,8 +1031,8 @@ list-item`) makes an inline box that is a list item, and `inline flow-root
 list-item` an atomic inline that is one. `run-in` makes a run-in box (below,
 "Run-in boxes"). `ruby` (and `inline ruby`) makes a ruby container, and
 `ruby-base`, `ruby-text`, `ruby-base-container` and `ruby-text-container` the
-internal ruby boxes, each an inline box (below, "Ruby"); `block ruby` is
-refused (3.9d1). Every other
+internal ruby boxes, each an inline box (below, "Ruby"); `block ruby` a
+block box and `run-in ruby` a run-in, each the principal box of a ruby. Every other
 value is refused with the step that builds it: flex and grid (6); tables (7); `math` on a MathML element (8; on any other element markup computes it to `inline`, CSS Display 3, 2.6). A replaced element, and an
 element whose `content` is a single image, which makes it one (CSS Generated
 Content 3; on an element any other `content` has no effect), make a replaced
@@ -1696,6 +1696,21 @@ step 1, recursively through inline boxes as CSS Display 3 §2.7 has it): markup
 computes it an `inline-block`, so one that reaches layout block-level is an
 internal error. A float or an absolutely positioned box inside a ruby box is
 refused (7 and 4).
+
+A ruby whose outer display type is not `inline` (`block ruby`, `run-in ruby`,
+and a floated or positioned ruby, which computes to `block ruby`) "generates two
+boxes: a principal box of the required outer display type type, and an
+inline-level ruby container. All properties specified on the element apply to
+the principal box (and if inheritable, inherit to the ruby container box)"
+(2.1.2). The principal box is a block box or a run-in of the element, and the
+ruby container is anonymous: its children are the principal box's (which markup
+inlinifies), and what it inherits is the principal box's style, which is what
+layout reads for it. The plan of a principal box's ruby (`glay__ruby_plan()` with
+no container and its first child) takes every child, as a ruby container's
+does; box generation checks it, and the inline layout lays it out, as any
+other ruby, or the children as the inline boxes they are where it is refused.
+Firefox lays a block ruby out so (`ruby-block`); Chromium sets the annotation in
+the line over nothing.
 
 The ruby container and its internal boxes are isolates (3.5: `normal` and
 `embed` compute to `isolate`). Ruby is laid out only in a paragraph that

@@ -291,6 +291,10 @@ bool glay__inline_collapsible(const GLAY_InlineEnv * env, const GMARK_CSS_Comput
     ruby one. */
 GLAY_RubyRole glay__ruby_role(const GLAY_InlineEnv * env, const GLAY_Box * box);
 
+/** Whether `box` is the principal box of a `block ruby` or `run-in ruby` (::GLAY_RUBY_PRINCIPAL): a block box or an
+    inline box of its element, whose children are those of its anonymous inline-level ruby container. */
+bool glay__ruby_principal(const GLAY_InlineEnv * env, const GLAY_Box * box);
+
 /** What a ruby base is (CSS Ruby 1, 2.2 and 2.3). */
 typedef enum GLAY_RubyBaseKind {
   GLAY_RUBY_BASE_BOX = 0, ///< A ruby base box (`display: ruby-base`): `first`.
@@ -338,7 +342,8 @@ typedef struct GLAY_RubyPlan {
 bool glay__ruby_run_start(const GLAY_InlineEnv * env, const GLAY_Box * box);
 
 /** The plan of ruby container box `ruby`, or (`ruby` NULL) of the anonymous ruby container around the run that `first`
-    begins (glay__ruby_run_start()). glay__ruby_plan_free() releases it, whatever the result. */
+    begins (glay__ruby_run_start()), or around every child of a principal box (glay__ruby_principal()) whose first
+    child `first` is. glay__ruby_plan_free() releases it, whatever the result. */
 GLAY_Result glay__ruby_plan(const GLAY_InlineEnv * env, const GLAY_Box * ruby, const GLAY_Box * first, GLAY_RubyPlan * out,
     GLAY_Error * error);
 void glay__ruby_plan_free(const GLAY_InlineEnv * env, GLAY_RubyPlan * plan);

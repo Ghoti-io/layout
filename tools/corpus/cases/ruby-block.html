@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ruby-block</title>
+<meta name="spec" content="css-ruby-1 2.1.2">
+<meta name="assert" content="A block ruby generates a principal block box, which takes the element's margin, border, padding and width, and an inline-level ruby container inside it that inherits from it: the annotation stands over its base on the block's one line, which it grows, and text-align places the ruby.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+rt { font-size: 10px; line-height: 1; }
+#a { display: block ruby; margin: 5px; border: 2px solid; padding: 3px; width: 200px; text-align: center; }
+#c { display: block ruby; }
+</style>
+<div id="a">XX<rt id="t">pp</rt></div>
+<div id="b">Y</div>
+<div id="c">X<span id="s">X</span><rt id="u">pppp</rt></div>
+<div id="z">X</div>

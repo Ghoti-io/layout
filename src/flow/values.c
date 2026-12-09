@@ -526,6 +526,15 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
   out->list_item = false;
   out->run_in = false;
   out->ruby = glay__ruby_role_of(props, style);
+  if (out->ruby == GLAY_RUBY_PRINCIPAL) {
+    /* CSS Ruby 1, 2.1.2: "a principal box of the required outer display type type, and an inline-level ruby container":
+       a block box, or a run-in (an inline box box generation moves into the block box after it, CSS Display 3, 2.5),
+       whose inline content is the container's (inline.c, ruby.c). A floated or positioned ruby computes to `block
+       ruby`. */
+    out->run_in = glay__is_keyword(&v->children[0], "run-in");
+    out->kind = out->run_in ? GLAY_DISPLAY_INLINE : GLAY_DISPLAY_BLOCK;
+    return GLAY_OK;
+  }
   if (out->ruby != GLAY_RUBY_NONE) {
     /* CSS Ruby 1, 2.1: a ruby container (`ruby`, `inline ruby`, which markup keeps as the one keyword) and the internal
        ruby boxes are inline boxes in their parent's inline formatting context; the inline layout reads the part from
@@ -622,24 +631,12 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
       return GLAY_OK;
     }
   }
-  /* A pair markup keeps as two or three keywords (`inline flow-root list-item`, `block ruby`). Every such value
-     other than the block-level list items read above is inline-level or has an inside a later step builds; the parts
-     decide which step. One that names none of them is a value layout does not know. */
+  /* A pair markup keeps as two or three keywords (`inline flow-root list-item`, `block flex`). Every such value other
+     than those read above has an inside a later step builds; the parts decide which step. One that names none of them
+     is a value layout does not know. */
   out->feature = "display: a multi-keyword value";
   out->step = NULL;
   if (v->kind == GMARK_CSS_VAL_LIST) {
-    bool item = false;
-    for (size_t i = 0; i < v->child_count; i++) {
-      item = item || glay__is_keyword(&v->children[i], "list-item");
-    }
-    for (size_t i = 0; i < v->child_count; i++) {
-      const GMARK_CSS_Value * c = &v->children[i];
-      if (glay__is_keyword(c, "ruby")) {
-        /* `block ruby` (CSS Ruby 1, 2.1.2: a block container holding one ruby container), or a ruby with a list item. */
-        out->feature = "display: block ruby";
-        out->step = "3.9d1";
-      }
-    }
     for (size_t i = 0; i < v->child_count; i++) {
       const GMARK_CSS_Value * c = &v->children[i];
       if (glay__is_keyword(c, "flex") || glay__is_keyword(c, "grid")) {
@@ -671,9 +668,13 @@ GLAY_RubyRole glay__ruby_role_of(const GLAY_FlowProps * props, const GMARK_CSS_C
       {"ruby-text-container", GLAY_RUBY_TEXT_CONTAINER},
   };
   const GMARK_CSS_Value * v = style ? glay__value_single(gmark_css_computed_root(style, props->display)) : NULL;
-  if (v && v->kind == GMARK_CSS_VAL_LIST && v->child_count == 2 && glay__is_keyword(&v->children[0], "inline") &&
-      glay__is_keyword(&v->children[1], "ruby")) {
-    return GLAY_RUBY_CONTAINER; /* `inline ruby` in two keywords, which markup does not give, read as it would be */
+  if (v && v->kind == GMARK_CSS_VAL_LIST && v->child_count == 2 && glay__is_keyword(&v->children[1], "ruby")) {
+    if (glay__is_keyword(&v->children[0], "inline")) {
+      return GLAY_RUBY_CONTAINER; /* `inline ruby` in two keywords, which markup does not give, read as it would be */
+    }
+    if (glay__is_keyword(&v->children[0], "block") || glay__is_keyword(&v->children[0], "run-in")) {
+      return GLAY_RUBY_PRINCIPAL;
+    }
   }
   for (size_t i = 0; v && i < sizeof roles / sizeof roles[0]; i++) {
     if (glay__is_keyword(v, roles[i].word)) {

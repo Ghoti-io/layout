@@ -57,6 +57,15 @@ GLAY_RubyRole glay__ruby_role(const GLAY_InlineEnv * env, const GLAY_Box * box) 
   return glay__ruby_role_of(env->flow, (const GMARK_CSS_Computed_Style *)glay_box_style(box));
 }
 
+bool glay__ruby_principal(const GLAY_InlineEnv * env, const GLAY_Box * box) {
+  const GLAY_Mode * m = box ? glay_box_mode(box) : NULL;
+  /* A text run and an anonymous box share their parent's style, and are no box of its own. */
+  if (!m || glay_box_anonymous(box) || (m != &env->inline_mode && m->step != glay__block_step)) {
+    return false;
+  }
+  return glay__ruby_role_of(env->flow, (const GMARK_CSS_Computed_Style *)glay_box_style(box)) == GLAY_RUBY_PRINCIPAL;
+}
+
 static bool internal(GLAY_RubyRole role) {
   return role == GLAY_RUBY_BASE || role == GLAY_RUBY_TEXT || role == GLAY_RUBY_BASE_CONTAINER || role == GLAY_RUBY_TEXT_CONTAINER;
 }
@@ -85,8 +94,8 @@ static bool white_box(const GLAY_InlineEnv * env, const GLAY_Box * k) {
 bool glay__ruby_run_start(const GLAY_InlineEnv * env, const GLAY_Box * box) {
   const GLAY_Box * p = glay_box_parent(box);
   bool in_run = false; /* the siblings before `box` end in an internal ruby box, and white space after it */
-  if (!internal(glay__ruby_role(env, box)) || !p || glay__ruby_role(env, p) != GLAY_RUBY_NONE) {
-    return false;
+  if (!internal(glay__ruby_role(env, box)) || !p || glay__ruby_role(env, p) != GLAY_RUBY_NONE || glay__ruby_principal(env, p)) {
+    return false; /* properly parented, or in a principal box's ruby container */
   }
   for (const GLAY_Box * k = glay_box_first_child(p); k && k != box; k = glay_box_next_sibling(k)) {
     if (internal(glay__ruby_role(env, k))) {
@@ -711,6 +720,19 @@ GLAY_Result glay__ruby_plan(const GLAY_InlineEnv * env, const GLAY_Box * ruby, c
     out->first = glay_box_first_child(ruby);
     out->last = NULL;
     r = items_of(&f, out->first, NULL, &items);
+  }
+  else if (first && glay__ruby_principal(env, glay_box_parent(first))) {
+    /* The anonymous ruby container of a principal box (CSS Ruby 1, 2.1.2): its children, all of them. */
+    const GLAY_Box * last = first;
+    if (first != glay_box_first_child(glay_box_parent(first))) {
+      return fail(error, GLAY_ERR_INTERNAL, "A principal box's ruby begins after its first child", NULL);
+    }
+    while (glay_box_next_sibling(last)) {
+      last = glay_box_next_sibling(last);
+    }
+    out->first = first;
+    out->last = last;
+    r = items_of(&f, first, last, &items);
   }
   else {
     /* 2.2 step 2: the consecutive misparented internal ruby boxes from `first`, with the white space between them. */

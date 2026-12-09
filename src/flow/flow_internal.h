@@ -191,12 +191,16 @@ typedef enum GLAY_RubyRole {
   GLAY_RUBY_BASE,               ///< `ruby-base`.
   GLAY_RUBY_TEXT,               ///< `ruby-text`: a ruby annotation.
   GLAY_RUBY_BASE_CONTAINER,     ///< `ruby-base-container`.
-  GLAY_RUBY_TEXT_CONTAINER      ///< `ruby-text-container`: a ruby annotation container.
+  GLAY_RUBY_TEXT_CONTAINER,     ///< `ruby-text-container`: a ruby annotation container.
+  /** `block ruby` or `run-in ruby`: the principal box of a ruby whose outer display type is not `inline`, a block box or
+      a run-in, which holds an inline-level ruby container (CSS Ruby 1, 2.1.2). The container is anonymous: its children
+      are the principal box's, which markup inlinifies, and it inherits from it what is inherited. */
+  GLAY_RUBY_PRINCIPAL
 } GLAY_RubyRole;
 
 typedef struct GLAY_DisplayRead {
   GLAY_DisplayKind kind;
-  GLAY_RubyRole ruby;   ///< For ::GLAY_DISPLAY_INLINE: the ruby part the box is, ::GLAY_RUBY_NONE for none.
+  GLAY_RubyRole ruby;   ///< The ruby part the box is, ::GLAY_RUBY_NONE for none: an inline box's, or a principal box's.
   bool list_item;       ///< The box is a list item (CSS Lists 3, 2): block-level, or an inline box or atomic inline.
   bool run_in;          ///< For ::GLAY_DISPLAY_INLINE and ::GLAY_DISPLAY_INLINE_BLOCK: the outer display is `run-in` (CSS Display 3, 2.5).
   const char * feature; ///< For ::GLAY_DISPLAY_REFUSED: static.

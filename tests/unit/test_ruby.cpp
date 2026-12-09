@@ -327,7 +327,10 @@ TEST(Ruby, RefusalsNameTheirStep) {
       {"<span dir=rtl style='unicode-bidi:embed'>X<ruby dir=ltr>XX<rt>pp</rt></ruby></span>", "", "ruby in bidirectional text",
           "1b"},
       {"<ruby>XX<rtc style='display:ruby-text-container'></rtc></ruby>", "", "an empty ruby annotation container", "1b"},
-      {"<span style='display:block ruby'>X<rt>p</rt></span>", "", "display: block ruby", "3.9d1"},
+      // A block ruby's ruby container is a ruby as any other (Ruby.ABlockRuby).
+      {"<span style='display:block ruby'><ruby>X<rt>p</rt></ruby><rt>pp</rt></span>", "", "ruby inside a ruby base", "1b"},
+      {"<span style='display:block ruby'>X<span style='float:left'>X</span><rt>p</rt></span>", "", "float on a box inside a ruby box",
+          "7"},
       // A ruby container or ruby base or annotation of another writing mode than its line's, which CSS Writing Modes 4, 3.2
       // makes no inline-block and no pinned text lays out (context.c); in an annotation container, whose writing mode
       // its annotations inherit, too.
@@ -344,6 +347,54 @@ TEST(Ruby, RefusalsNameTheirStep) {
     Laid l;
     ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_TRUE(refused(cx, k.feature, k.step)) << k.body << ": " << all(cx);
+  }
+}
+
+// A ruby whose outer display type is not inline "generates two boxes: a principal box of the required outer display
+// type type, and an inline-level ruby container. All properties specified on the element apply to the principal box
+// (and if inheritable, inherit to the ruby container box)" (CSS Ruby 1, 2.1.2). A block ruby is a block box with its
+// margin, border, padding and width, whose one line holds the ruby: the annotation over its base as in an inline ruby,
+// the line grown by it, `text-align` placing it; Firefox lays it out so. A floated or positioned ruby computes to
+// `block ruby`. A run-in ruby is a run-in that holds the ruby, here run into the block after it.
+TEST(Ruby, ABlockRuby) {
+  {
+    Page p("<div id=a style='display:block ruby;margin:5px;border:2px solid;padding:3px;width:200px;text-align:center'>"
+           "XX<rt id=t>pp</rt></div><div id=b>Y</div>"
+           "<div id=c><ruby id=r style='text-align:center'>XX<rt id=u>pp</rt></ruby></div>",
+        kBase);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+    EXPECT_EQ(l.at(p.el("#a")), R(5, 5, 210, 40));
+    EXPECT_EQ(l.at(p.el("#t")), R(90, 10, 40, 10));
+    EXPECT_EQ(l.at(p.el("#b")), R(0, 50, 1280, 20));
+    // As the same ruby inline in a block: the annotation over its base, the line grown by it.
+    EXPECT_EQ(l.at(p.el("#c")), R(0, 70, 1280, 30));
+    EXPECT_EQ(l.at(p.el("#u")), R(0, 70, 40, 10));
+  }
+  {
+    // Text and boxes around a base pair as in a ruby container: one anonymous base before the annotation.
+    Page p("<div id=a style='display:block ruby'>X<span id=s>X</span><rt id=t>pppp</rt></div>", kBase);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+    EXPECT_EQ(l.at(p.el("#a")), R(0, 0, 1280, 30));
+    EXPECT_EQ(l.at(p.el("#s")), R(20, 10, 20, 20));
+    EXPECT_EQ(l.at(p.el("#t")), R(0, 0, 40, 10));
+  }
+  {
+    Page p("<div id=a><span id=r style='display:run-in ruby'>XX<rt id=t>pp</rt></span><div id=d>Y<span id=y>Y</span></div></div>",
+        kBase);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+    EXPECT_EQ(l.at(p.el("#d")), R(0, 0, 1280, 30));
+    EXPECT_EQ(l.at(p.el("#r")), R(0, 10, 40, 20));
+    EXPECT_EQ(l.at(p.el("#t")), R(0, 0, 40, 10));
+    EXPECT_EQ(l.at(p.el("#y")), R(60, 10, 20, 20));
   }
 }
 

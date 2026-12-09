@@ -3124,7 +3124,19 @@ static GLAY_Result collect_run(Build * b, const GLAY_Box * k, const GLAY_Box * l
           return r;
         }
         cur = b->ecount - 1;
-        if (glay_box_pseudo(k) != GLAY_PSEUDO_NONE) {
+        if (role == GLAY_RUBY_PRINCIPAL && glay_box_first_child(k)) {
+          /* A run-in ruby's principal box: its children are its anonymous ruby container's (CSS Ruby 1, 2.1.2). */
+          const GLAY_Box * end = NULL;
+          bool held = false;
+          if ((r = ruby_collect(b, NULL, glay_box_first_child(k), cur, &held, &end, error)) != GLAY_OK) {
+            return r;
+          }
+          descend = !held;
+          if (held) {
+            b->elems[cur].tail = glay_box_pseudo(k) != GLAY_PSEUDO_NONE;
+          }
+        }
+        else if (glay_box_pseudo(k) != GLAY_PSEUDO_NONE) {
           /* An inline ::before, ::after or ::marker: its content is its text, which leave() adds after its children (an
              inline list item ::before's ::marker). */
           b->elems[cur].tail = true;
@@ -3184,7 +3196,19 @@ static GLAY_Result collect(Build * b, const GLAY_Box * owner, GLAY_Error * error
     }
     b->info[b->count - 1].marker = m;
   }
-  if ((r = collect_run(b, glay_box_first_child(owner), NULL, SIZE_MAX, NULL, error)) != GLAY_OK) {
+  if (glay__ruby_principal(env, owner) && glay_box_first_child(owner)) {
+    /* A block ruby's principal box: its children are its anonymous ruby container's (CSS Ruby 1, 2.1.2), laid out as
+       the inline boxes they are where it is refused. */
+    const GLAY_Box * end = NULL;
+    bool held = false;
+    if ((r = ruby_collect(b, NULL, glay_box_first_child(owner), SIZE_MAX, &held, &end, error)) != GLAY_OK) {
+      return r;
+    }
+    if (!held && (r = collect_run(b, glay_box_first_child(owner), NULL, SIZE_MAX, NULL, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  else if ((r = collect_run(b, glay_box_first_child(owner), NULL, SIZE_MAX, NULL, error)) != GLAY_OK) {
     return r;
   }
   if (glay_box_pseudo(owner) != GLAY_PSEUDO_NONE && (t = glay_box_text(owner, &n)) != NULL && n) {
