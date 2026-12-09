@@ -119,6 +119,7 @@ typedef struct Item {
   const GLAY_Box * first, * last;
   bool gone;  /* removed (2.2 steps 4 and 5) */
   bool segment; /* white space kept as inter-segment white space (2.2 step 5) */
+  bool between; /* white space kept as inter-annotation white space (2.2 step 6) */
 } Item;
 
 typedef struct Items {
@@ -220,7 +221,7 @@ static const Item * live(const Items * it, size_t i, int step) {
 }
 
 /* 2.2 steps 4 to 6 on the children of one ruby box, `in_tc` for an annotation container's. */
-static void space_fix(Fix * f, Items * it, bool in_tc) {
+static void space_fix(Items * it, bool in_tc) {
   size_t live_count = 0;
   for (size_t i = 0; i < it->n; i++) {
     live_count += !it->v[i].gone;
@@ -264,10 +265,7 @@ static void space_fix(Fix * f, Items * it, bool in_tc) {
     pk = as_seen(prev, in_tc);
     nk = as_seen(next, in_tc);
     if (pk == IT_TEXT && nk == IT_TEXT) {
-      refuse(f->plan, s->first,
-          "white space between ruby annotations (layout-inline trims an annotation's white space, so it has no inter-annotation "
-          "white space column)",
-          "1b");
+      s->between = true;
     }
     else if ((pk == IT_TEXT || pk == IT_TC) && (nk == IT_BASE || nk == IT_BC)) {
       s->segment = true;
@@ -294,7 +292,12 @@ static void base_content(Fix * f, const GLAY_Box * first, const GLAY_Box * last)
                "the same)", "1b");
       }
       else if (glay__inline_break(env, k)) {
-        refuse(f->plan, k, "a forced line break in a ruby base (layout-inline sets a ruby base on one line)", "1b");
+        /* CSS Ruby 1, "Breaking Within Bases": "Line-breaking within a ruby base is only allowed if the 'white-space'
+           property of the ruby base and all its parallel annotations allow it, and there exists a soft wrap
+           opportunity within ... the content of each base/annotation box"; it does not say what a forced break is
+           where that does not hold. */
+        refuse(f->plan, k, "a forced line break in a ruby base (layout-inline breaks the ruby there whatever its annotations "
+               "allow, and splits their text by code point count rather than at a soft wrap opportunity)", "1b");
       }
       if (glay_box_mode(k) == &env->inline_mode && glay_box_first_child(k)) {
         k = glay_box_first_child(k);
@@ -317,7 +320,8 @@ static void annotation_content(Fix * f, const GLAY_Box * first, const GLAY_Box *
       continue;
     }
     if (glay__ruby_role(env, k) != GLAY_RUBY_NONE) {
-      refuse(f->plan, k, "ruby inside a ruby annotation (layout-inline's annotation text has no annotations of its own)", "1b");
+      refuse(f->plan, k, "ruby inside a ruby annotation (layout-inline sets it as the annotation's children, which layout does not make "
+             "yet)", "3.9e");
     }
     else if (glay__inline_break(env, k)) {
       continue; /* converted as a collapsible segment break (glay__ruby_text()) */
@@ -364,6 +368,18 @@ static GLAY_Result add_annotation(Fix * f, GLAY_RubyAnnotation a) {
     p->annotation_cap = cap;
   }
   p->annotations[p->annotation_count++] = a;
+  return GLAY_OK;
+}
+
+/* `base` put at index `at` of the plan's bases, those from there on moved up one. */
+static GLAY_Result insert_base(Fix * f, size_t at, GLAY_RubyBase base) {
+  GLAY_RubyPlan * p = f->plan;
+  GLAY_Result r = add_base(f, base);
+  if (r != GLAY_OK) {
+    return r;
+  }
+  memmove(&p->bases[at + 1], &p->bases[at], (p->base_count - 1 - at) * sizeof *p->bases);
+  p->bases[at] = base;
   return GLAY_OK;
 }
 
@@ -469,8 +485,18 @@ static GLAY_Result level_items(Fix * f, const Items * ruby_items, const Level * 
   if ((r = items_of(f, glay_box_first_child(lv->box), NULL, out)) != GLAY_OK) {
     return r;
   }
-  space_fix(f, out, true);
+  space_fix(out, true);
   return GLAY_OK;
+}
+
+/* Whether a level's items hold an annotation. */
+static bool level_holds_text(const Items * it) {
+  for (size_t i = 0; i < it->n; i++) {
+    if (!it->v[i].gone && as_seen(&it->v[i], true) == IT_TEXT) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /* One segment's bases and annotations, paired (2.3.2), added to the plan. */
@@ -478,7 +504,7 @@ static GLAY_Result segment_pair(Fix * f, const Items * items, const Segment * sg
   GLAY_RubyPlan * p = f->plan;
   size_t seg = p->segment_count++;
   size_t start = p->base_count, real = 0, need = 0, spanning = 0, per_base = 0;
-  size_t * real_at = NULL;
+  size_t * real_at = NULL, * gap = NULL;
   Items * lv_items = NULL;
   bool * spans = NULL;
   Items bc_items;
@@ -497,7 +523,7 @@ static GLAY_Result segment_pair(Fix * f, const Items * items, const Segment * sg
     if ((r = items_of(f, glay_box_first_child(sg->bc), NULL, &bc_items)) != GLAY_OK) {
       goto done;
     }
-    space_fix(f, &bc_items, false);
+    space_fix(&bc_items, false);
   }
   /* The levels' annotations, and how many bases they need. */
   for (size_t l = 0; l < sg->level_count; l++) {
@@ -514,18 +540,17 @@ static GLAY_Result segment_pair(Fix * f, const Items * items, const Segment * sg
       if (as_seen(it, true) != IT_TEXT) {
         if (it->kind != IT_SPACE) {
           refuse(p, it->first,
-              "ruby inside a ruby annotation container (layout-inline's annotation text has no annotations of its own)", "1b");
+              "ruby inside a ruby annotation container (layout-inline sets it as an annotation's children, which layout does "
+              "not make yet)", "3.9e");
         }
         continue;
       }
       count++;
     }
-    if (!count && sg->levels[l].box) {
-      refuse(p, sg->levels[l].box,
-          "an empty ruby annotation container (CSS Ruby 1, 3.1: as one empty annotation, and layout-inline's ruby has text)", "1b");
-    }
-    /* 2.3.2: a container of one anonymous annotation spans its segment's bases. */
-    anon_only = count == 1 && sg->levels[l].box;
+    /* 2.3.2: a container of one anonymous annotation spans its segment's bases; and one with no in-flow content "is
+       sized and positioned as if it contained a single empty ruby annotation" (3.1.2), an anonymous one, which spans
+       them too (segment_pair()'s pairing gives it). */
+    anon_only = (count == 1 || count == 0) && sg->levels[l].box;
     for (size_t i = 0; anon_only && i < lv_items[l].n; i++) {
       if (!lv_items[l].v[i].gone && lv_items[l].v[i].kind == IT_TEXT) {
         anon_only = false;
@@ -570,6 +595,64 @@ static GLAY_Result segment_pair(Fix * f, const Items * items, const Segment * sg
       goto done;
     }
   }
+  /* 2.3.2: "Intra-level white space does not participate in standard annotation pairing. However, if the
+     immediately-adjacent ruby bases or ruby annotations are paired with two ruby bases or annotations that surround
+     corresponding intra-level white space in another level, then the so-corresponding intra-level white space boxes are
+     also paired ... with two ruby bases or annotations with no intervening intra-level white space, then the
+     intra-level white space box pairs with an anonymous empty intra-level white space box assumed to exist between
+     them": the inter-annotation white space after a level's annotation c pairs with the inter-base white space between
+     the bases annotations c and c + 1 pair with, or with an anonymous empty base put between them (`gap[c]`). */
+  if (sg->level_count) {
+    bool * need = NULL;
+    if (!(gap = (size_t *)f->env->a->calloc_fn(f->env->a->ctx, real + 1, sizeof *gap)) ||
+        !(need = (bool *)f->env->a->calloc_fn(f->env->a->ctx, real + 1, sizeof *need))) {
+      f->env->a->free_fn(f->env->a->ctx, need);
+      r = fail(f->error, GLAY_ERR_OOM, "Out of memory pairing a ruby's white space", NULL);
+      goto done;
+    }
+    for (size_t l = 0; l < sg->level_count; l++) {
+      size_t c = 0;
+      for (size_t i = 0; !spans[l] && i < lv_items[l].n; i++) {
+        const Item * it = &lv_items[l].v[i];
+        if (it->gone) {
+          continue;
+        }
+        if (as_seen(it, true) == IT_TEXT) {
+          c++;
+        }
+        else if (it->kind == IT_SPACE && it->between && c > 0 && c < real) {
+          need[c] = true;
+        }
+      }
+    }
+    for (size_t c = 1; c < real && r == GLAY_OK; c++) {
+      size_t lo = real_at[c - 1], hi = real_at[c];
+      if (!need[c]) {
+        continue;
+      }
+      for (size_t k = lo + 1; k < hi && !gap[c]; k++) {
+        if (p->bases[k].kind == GLAY_RUBY_BASE_SPACE) {
+          gap[c] = k;
+        }
+      }
+      if (!gap[c]) {
+        GLAY_RubyBase empty;
+        memset(&empty, 0, sizeof empty);
+        empty.kind = GLAY_RUBY_BASE_EMPTY;
+        empty.container = sg->bc;
+        if ((r = insert_base(f, lo + 1, empty)) == GLAY_OK) {
+          gap[c] = lo + 1;
+          for (size_t d = c; d < real; d++) {
+            real_at[d]++;
+          }
+        }
+      }
+    }
+    f->env->a->free_fn(f->env->a->ctx, need);
+    if (r != GLAY_OK) {
+      goto done;
+    }
+  }
   if (spanning && per_base && real > 1) {
     refuse(p, sg->levels[0].box ? sg->levels[0].box : p->bases[start].first,
         "a spanning ruby annotation over bases that another level annotates one by one (layout-inline's annotations on one "
@@ -579,9 +662,39 @@ static GLAY_Result segment_pair(Fix * f, const Items * items, const Segment * sg
   /* Pairing, level by level. */
   for (size_t l = 0; l < sg->level_count; l++) {
     size_t j = 0;
+    if (spans[l] && !level_holds_text(&lv_items[l])) {
+      /* An empty annotation container's one empty annotation (3.1.2), over its segment's bases. */
+      GLAY_RubyAnnotation a;
+      memset(&a, 0, sizeof a);
+      a.container = sg->levels[l].box;
+      a.empty = true;
+      a.segment = seg;
+      a.level = l;
+      a.base_first = start;
+      a.base_last = p->base_count - 1;
+      if ((r = add_annotation(f, a)) != GLAY_OK) {
+        goto done;
+      }
+      continue;
+    }
     for (size_t i = 0; i < lv_items[l].n; i++) {
       const Item * it = &lv_items[l].v[i];
       GLAY_RubyAnnotation a;
+      if (!it->gone && it->kind == IT_SPACE && it->between && gap && j < real && gap[j]) {
+        /* Inter-annotation white space, in the column of the white space between the bases (above). */
+        memset(&a, 0, sizeof a);
+        a.first = it->first;
+        a.last = it->last;
+        a.container = sg->levels[l].box;
+        a.white_space = true;
+        a.segment = seg;
+        a.level = l;
+        a.base_first = a.base_last = gap[j];
+        if ((r = add_annotation(f, a)) != GLAY_OK) {
+          goto done;
+        }
+        continue;
+      }
       if (it->gone || as_seen(it, true) != IT_TEXT) {
         continue;
       }
@@ -622,6 +735,7 @@ done:
   f->env->a->free_fn(f->env->a->ctx, spans);
   items_free(f, &bc_items);
   f->env->a->free_fn(f->env->a->ctx, real_at);
+  f->env->a->free_fn(f->env->a->ctx, gap);
   return r;
 }
 
@@ -639,6 +753,11 @@ static GLAY_Result segments_of(Fix * f, const Items * items) {
       continue;
     }
     k = it ? as_seen(it, false) : IT_CONTENT;
+    if (it && it->between && open && sg.level_count && !sg.levels[sg.level_count - 1].box) {
+      /* Inter-annotation white space in the run of annotations an anonymous container wraps: part of its level. */
+      sg.levels[sg.level_count - 1].to = i + 1;
+      continue;
+    }
     if (it && (k == IT_TEXT || k == IT_TC)) {
       ItemKind was = prev;
       prev = k;
@@ -750,7 +869,7 @@ GLAY_Result glay__ruby_plan(const GLAY_InlineEnv * env, const GLAY_Box * ruby, c
     r = items_of(&f, first, last, &items);
   }
   if (r == GLAY_OK) {
-    space_fix(&f, &items, false);
+    space_fix(&items, false);
     r = segments_of(&f, &items);
   }
   items_free(&f, &items);
@@ -805,7 +924,7 @@ GLAY_Result glay__ruby_plan_check(const GLAY_RubyPlan * plan, GLAY_Error * error
     if (a->segment >= plan->segment_count) {
       return fail(error, GLAY_ERR_INTERNAL, "A ruby annotation in a ruby plan is in a segment the plan does not hold", NULL);
     }
-    if (!a->box && (!a->first || !a->last || !run_reaches(a->first, a->last))) {
+    if (a->empty ? a->box || a->first || a->last || !a->container : !a->box && (!a->first || !a->last || !run_reaches(a->first, a->last))) {
       return fail(error, GLAY_ERR_INTERNAL, "An anonymous ruby annotation's run in a ruby plan does not reach its last box", NULL);
     }
   }

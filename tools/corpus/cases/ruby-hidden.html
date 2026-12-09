@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ruby-hidden</title>
+<meta name="spec" content="css-ruby-1 2.4">
+<meta name="assert" content="An annotation with visibility: collapse, or whose text is its base's, is hidden: it takes no room, and its base is laid out as plain text; one beside it keeps its own. A hidden annotation is not measured: nothing says where a box with no effect on layout is.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+rt { font-size: 10px; line-height: 1; }
+</style>
+<div id="a">Y<ruby id="r1">XX<rt style="visibility: collapse">pppppp</rt></ruby>Y</div><div id="b">Y<ruby id="r2">XX<rt>XX</rt></ruby>Y</div><div id="c">Y<ruby id="r3"><rb id="b5">XX</rb><rb id="b6">XX</rb><rt id="t5">pppp</rt><rt style="visibility: collapse">pp</rt></ruby>Y</div><div id="z">X</div>

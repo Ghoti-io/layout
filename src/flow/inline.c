@@ -1897,25 +1897,9 @@ typedef struct RubyAnn {
   GLAYINLINE_AnnotationPosition position;
   GLAYINLINE_AnnotationAlign align;
   GLAYINLINE_RubyOverhang overhang;
+  bool hidden;                  /* `visibility: collapse` (CSS Ruby 1, 2.4) */
+  bool white_space;             /* inter-annotation white space (GLAY_RubyAnnotation::white_space) */
 } RubyAnn;
-
-/* Whether a collapsible segment break between `before` and `after` (0 where there is none) is removed rather than made a
-   space. CSS Text 3, 4.1.3 leaves it to the UA ("The rules for this operation are UA-defined in this level"); layout
-   takes the rule CSS Text 4 drafted and cut: removed beside a zero width space (U+200B), and where "the East Asian Width
-   property of both the character before and after the segment break is Fullwidth, Wide, or Halfwidth (not Ambiguous),
-   and neither side is Hangul". */
-static bool segment_break_removed(uint32_t before, uint32_t after) {
-  if (before == 0x200B || after == 0x200B) {
-    return true;
-  }
-  if (before && after) {
-    GUNI_EastAsianWidth wb = guni_east_asian_width(before), wa = guni_east_asian_width(after);
-    bool eb = wb == GUNI_EAW_FULLWIDTH || wb == GUNI_EAW_WIDE || wb == GUNI_EAW_HALFWIDTH;
-    bool ea = wa == GUNI_EAW_FULLWIDTH || wa == GUNI_EAW_WIDE || wa == GUNI_EAW_HALFWIDTH;
-    return eb && ea && guni_script(before) != GUNI_SCRIPT_HANGUL && guni_script(after) != GUNI_SCRIPT_HANGUL;
-  }
-  return false;
-}
 
 /* The character of UTF-8 text `t` that ends at `end` (0 at its start). */
 static uint32_t char_before(const char * t, size_t end) {
@@ -1941,9 +1925,11 @@ static uint32_t char_before(const char * t, size_t end) {
    the paragraph, and nothing is left to do here. Under the others each run of segment breaks is one (CSS Text 3, 4.1.1
    phase I: a collapsible segment break after another is removed); under `preserve-breaks`, whose spaces and tabs
    collapse, "Any sequence of collapsible spaces and tabs immediately preceding or following a segment break is removed";
-   and the break is made a space, or removed (segment_break_removed()), or removed at the annotation's start or end, where
-   it is a collapsible space at the start or end of its line (phase II). */
-static Verdict ruby_space(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, char * t, size_t * n) {
+   and the break is made a space, or removed by the rule layout-inline applies to every segment break
+   (glayinline_segment_break_removed(), in the annotation's content language `lang`), or removed at the annotation's
+   start or end, where it is a collapsible space at the start or end of its line (phase II). */
+static Verdict ruby_space(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, GLAYINLINE_ContentLanguage lang, char * t,
+    size_t * n) {
   WhiteSpace ws;
   Verdict v = read_white_space(env, s, &ws);
   bool spaces_collapse;
@@ -1970,7 +1956,7 @@ static Verdict ruby_space(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_S
     if (i < *n) {
       guni_utf8_decode(t + i, *n - i, &after, NULL);
     }
-    if (o && i < *n && !segment_break_removed(char_before(t, o), after)) {
+    if (o && i < *n && !glayinline_segment_break_removed(char_before(t, o), after, lang)) {
       t[o++] = ' ';
     }
   }
@@ -1979,68 +1965,51 @@ static Verdict ruby_space(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_S
 }
 
 /* A text the plan holds, white space processed (ruby_space()) under `s`: allocated in `*out` (NULL when empty). */
-static GLAY_Result ruby_text(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, const GLAY_Box * first,
-    const GLAY_Box * last, char ** out, size_t * n, Verdict * v, GLAY_Error * error) {
+static GLAY_Result ruby_text(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, GLAYINLINE_ContentLanguage lang,
+    const GLAY_Box * first, const GLAY_Box * last, char ** out, size_t * n, Verdict * v, GLAY_Error * error) {
   GLAY_Result r = glay__ruby_text(env, first, last, out, n, error);
   *v = ok_verdict();
   if (r != GLAY_OK) {
     return r;
   }
   if (*out) {
-    *v = ruby_space(env, s, *out, n);
+    *v = ruby_space(env, s, lang, *out, n);
   }
   return GLAY_OK;
 }
 
-/* The text of a base whose content is text runs alone, or NULL (allocated). */
-static GLAY_Result base_text(const GLAY_InlineEnv * env, const GLAY_RubyBase * base, const GMARK_CSS_Computed_Style * s,
-    char ** out, size_t * n, GLAY_Error * error) {
-  const GLAY_Box * first = base->kind == GLAY_RUBY_BASE_BOX ? glay_box_first_child(base->first) : base->first;
-  const GLAY_Box * last = base->kind == GLAY_RUBY_BASE_BOX ? NULL : base->last;
-  Verdict v;
-  GLAY_Result r;
-  *out = NULL;
-  *n = 0;
-  if (base->kind != GLAY_RUBY_BASE_BOX && base->kind != GLAY_RUBY_BASE_ANON) {
-    return GLAY_OK;
-  }
-  for (const GLAY_Box * k = first; k; k = k == last ? NULL : glay_box_next_sibling(k)) {
-    if (!glay__inline_text(env, k)) {
-      return GLAY_OK;
-    }
-  }
-  if ((r = ruby_text(env, s, first, last, out, n, &v, error)) != GLAY_OK) {
-    return r;
-  }
-  if (!taken(v)) {
-    env->a->free_fn(env->a->ctx, *out);
-    *out = NULL;
-    *n = 0;
-  }
-  return GLAY_OK;
-}
+
 
 static const GMARK_CSS_Computed_Style * box_style(const GLAY_Box * b) {
   return (const GMARK_CSS_Computed_Style *)glay_box_style(b);
 }
 
+/* A ruby box's style: on the first formatted line (`line`), its style there as box generation made it (context.c,
+   first_line_styles(): inherited from the ::first-line), where it has one (set_in()); else its own. */
+static const GMARK_CSS_Computed_Style * style_on(bool line, const GLAY_Box * b) {
+  const void * l = line ? glay__box_line_style(b) : NULL;
+  return l ? (const GMARK_CSS_Computed_Style *)l : box_style(b);
+}
+
 /* The ruby container's style: its box's, or for an anonymous one its parent's (an anonymous box inherits it). */
-static const GMARK_CSS_Computed_Style * ruby_style(const GLAY_RubyPlan * plan) {
-  return box_style(plan->ruby ? plan->ruby : glay_box_parent(plan->first));
+static const GMARK_CSS_Computed_Style * ruby_style(const GLAY_RubyPlan * plan, bool line) {
+  return style_on(line, plan->ruby ? plan->ruby : glay_box_parent(plan->first));
 }
 
 /* A base's style (an anonymous base's is its parent's), and an annotation's text's (an anonymous one's, its
    container's), and the style of a level's annotation container. */
-static const GMARK_CSS_Computed_Style * base_style(const GLAY_RubyPlan * plan, const GLAY_RubyBase * base) {
-  return base->kind == GLAY_RUBY_BASE_BOX ? box_style(base->first) : base->container ? box_style(base->container) : ruby_style(plan);
+static const GMARK_CSS_Computed_Style * base_style(const GLAY_RubyPlan * plan, const GLAY_RubyBase * base, bool line) {
+  return base->kind == GLAY_RUBY_BASE_BOX ? style_on(line, base->first)
+         : base->container               ? style_on(line, base->container)
+                                         : ruby_style(plan, line);
 }
 
-static const GMARK_CSS_Computed_Style * annotation_style(const GLAY_RubyPlan * plan, const GLAY_RubyAnnotation * a) {
-  return a->box ? box_style(a->box) : a->container ? box_style(a->container) : ruby_style(plan);
+static const GMARK_CSS_Computed_Style * annotation_style(const GLAY_RubyPlan * plan, const GLAY_RubyAnnotation * a, bool line) {
+  return a->box ? style_on(line, a->box) : a->container ? style_on(line, a->container) : ruby_style(plan, line);
 }
 
-static const GMARK_CSS_Computed_Style * level_style(const GLAY_RubyPlan * plan, const GLAY_RubyAnnotation * a) {
-  return a->container ? box_style(a->container) : ruby_style(plan);
+static const GMARK_CSS_Computed_Style * level_style(const GLAY_RubyPlan * plan, const GLAY_RubyAnnotation * a, bool line) {
+  return a->container ? style_on(line, a->container) : ruby_style(plan, line);
 }
 
 static Verdict read_ruby_align(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, GLAYINLINE_AnnotationAlign * out) {
@@ -2152,12 +2121,13 @@ static const GLAY_Box * walk_next(const GLAY_InlineEnv * env, const GLAY_Box * k
   return k ? glay_box_next_sibling(k) : NULL;
 }
 
-/* The verdict on a base's content: its boxes' edges, shifts and metrics against the ruby container's (layout-inline
-   places an annotation from its base's glyphs and against their content area, where CSS Ruby 1, 3.1.2 sizes the base
-   container to its bases' margin boxes), its text's emphasis marks and direction. */
+/* The verdict on a base's content: its boxes' edges and metrics against the ruby container's (layout-inline places an
+   annotation from its base's glyphs and against their content area, where CSS Ruby 1, 3.1.2 sizes the base container
+   to its bases' margin boxes), and its direction. A box in it set off the baseline moves the glyphs, which the
+   annotation is placed against where they are; emphasis marks over it are set outside its annotations (CSS Text
+   Decoration 4, 3.6: "the emphasis marks are placed outside the ruby"). */
 static Verdict base_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan, const GLAY_RubyBase * base,
-    const GMARK_CSS_Computed_Style * rs, bool * rtl, GLAY_Error * error, GLAY_Result * r) {
-  GLAYINLINE_Annotation one;
+    const GMARK_CSS_Computed_Style * rs, bool line, bool * rtl, GLAY_Error * error, GLAY_Result * r) {
   const GMARK_CSS_Computed_Style * last_style = NULL;
   bool last_space = false;
   *r = GLAY_OK;
@@ -2166,7 +2136,7 @@ static Verdict base_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan, co
   }
   for (const GLAY_Box * top = base->first; top; top = top == base->last ? NULL : glay_box_next_sibling(top)) {
     for (const GLAY_Box * k = top; k; k = walk_next(env, k, top, top)) {
-      const GMARK_CSS_Computed_Style * s = box_style(k);
+      const GMARK_CSS_Computed_Style * s = style_on(line, k);
       GMARK_CSS_Flow flow;
       bool differ = false;
       size_t n = 0;
@@ -2189,27 +2159,22 @@ static Verdict base_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan, co
                          "glyphs, not its boxes)",
               "1b");
         }
-        if (glay__inline_shifted(env, s)) {
-          return refused("vertical-align other than baseline in a ruby (CSS Ruby 1, 3.3 leaves open how far it moves ruby boxes; layout-inline "
-                         "places ruby from its base's glyphs, not shifted boxes)",
-              "1b");
-        }
         *rtl = *rtl || flow.direction == GMARK_CSS_DIRECTION_RTL;
       }
       else {
         continue; /* an atomic inline: an object in its base, its content its own */
       }
-      if (glay__text_emphasis(&env->t, s, &one)) {
-        return refused("text-emphasis-style in a ruby (layout-inline sets emphasis marks and ruby annotations as one "
-                       "annotation kind each, not both over one base)",
-            "1b");
-      }
       if ((*r = glay__inline_contribution_differs(env, rs, s, &differ, error)) != GLAY_OK) {
         return ok_verdict();
       }
       if (differ) {
-        return refused("ruby base content in a font, size or line-height other than its ruby container's (layout-inline sets "
-                       "an annotation against its base text's content area, CSS against the base container's)",
+        /* Its vertical-align among them: CSS Ruby 1, "Block-axis Interlinear Layout" leaves open "the extent to which
+           'vertical-align' affects these ruby boxes" (Issue 4987), and the pinned browsers place a shifted base and its
+           annotation differently. A shifted ruby container is an inline box like any other, its bases and annotations
+           moved with it. */
+        return refused("ruby base content in a font, size, line-height or vertical-align other than its ruby container's "
+                       "(layout-inline sets an annotation against its base text's content area, CSS against the base "
+                       "container's)",
             "1b");
       }
     }
@@ -2327,7 +2292,8 @@ static bool annotation_justifiable(const GLAY_InlineEnv * env, const GMARK_CSS_C
 
 /* The verdict on a planned ruby (glay__inline_ruby_check()), and, when `out` is given (plan->annotation_count long),
    each annotation as layout-inline takes it, its text allocated (the caller frees each). */
-static GLAY_Result ruby_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan, RubyAnn * out, Verdict * v, GLAY_Error * error) {
+static GLAY_Result ruby_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan, bool line, RubyAnn * out, Verdict * v,
+    GLAY_Error * error) {
   const GMARK_CSS_Computed_Style * rs;
   const GLAY_Box * at;
   GMARK_CSS_Flow rflow;
@@ -2341,7 +2307,7 @@ static GLAY_Result ruby_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan
   if ((r = glay__ruby_plan_check(plan, error)) != GLAY_OK) {
     return r;
   }
-  rs = ruby_style(plan);
+  rs = ruby_style(plan, line);
   at = plan->ruby ? plan->ruby : plan->first;
   rflow = gmark_css_computed_flow(rs);
   vertical = vertical_flow(&rflow);
@@ -2349,18 +2315,6 @@ static GLAY_Result ruby_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan
   if (plan->feature) {
     *v = refused(plan->feature, plan->step);
     return GLAY_OK;
-  }
-  /* An annotation's text on the first line inherits from the ::first-line through its boxes, which the annotations
-     layout-inline sets (ruby_make()) do not take from the first line's styles. */
-  for (const GLAY_Box * a = glay_box_parent(at); a; a = glay_box_parent(a)) {
-    const GMARK_CSS_Computed_Style * fl = glay__inline_first_line_get(env, a);
-    GMARK_CSS_Property_Id ids[GLAY_FIRST_LINE_PROPS];
-    if (fl && box_style(a) && glay__inline_first_line_props(env, fl, box_style(a), ids)) {
-      *v = refused("ruby in a block container whose ::first-line sets a property inline layout reads (layout-inline takes "
-                   "one style for an annotation, whichever line its base is set on)",
-          "1b");
-      return GLAY_OK;
-    }
   }
   /* The ruby container and its base containers: inline boxes around the bases. */
   {
@@ -2377,24 +2331,33 @@ static GLAY_Result ruby_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan
       if (!b) {
         continue;
       }
-      f = gmark_css_computed_flow(box_style(b));
-      if (glay__inline_has_edges(env, box_style(b), &f)) {
+      f = gmark_css_computed_flow(style_on(line, b));
+      if (glay__inline_has_edges(env, style_on(line, b), &f)) {
         *v = refused("an inline box with margin, border or padding in a ruby (layout-inline places ruby from its base's glyphs, "
                      "not its boxes)",
             "1b");
         return GLAY_OK;
       }
-      if (glay__inline_shifted(env, box_style(b))) {
-        *v = refused("vertical-align other than baseline in a ruby (CSS Ruby 1, 3.3 leaves open how far it moves ruby boxes; "
-                     "layout-inline places ruby from its base's glyphs, not shifted boxes)",
-            "1b");
+      if (glay__inline_shifted(env, style_on(line, b))) {
+        /* CSS Ruby 1, "Block-axis Interlinear Layout": "ISSUE: Define the extent to which 'vertical-align' affects these
+           ruby boxes". A shifted ruby container or base container is an inline box like any other, and its bases and
+           annotations move with it (where the pinned browsers agree); layout-inline moves the annotations with the
+           base glyphs but does not grow the line to take them in. An annotation or annotation container set off its
+           own baseline has no place in layout-inline, which sets annotation text on its track. */
+        *v = i <= plan->base_count
+                 ? refused("vertical-align other than baseline on a ruby container or base container (layout-inline moves its "
+                           "annotations with the bases and does not grow the line for them)",
+                       "1b")
+                 : refused("vertical-align other than baseline on a ruby annotation or annotation container (CSS Ruby 1 "
+                           "leaves open how far it moves ruby boxes; layout-inline sets an annotation's text on its track)",
+                       "1b");
         return GLAY_OK;
       }
       rtl = rtl || f.direction == GMARK_CSS_DIRECTION_RTL;
     }
   }
   for (size_t i = 0; i < plan->base_count; i++) {
-    *v = base_verdict(env, plan, &plan->bases[i], rs, &rtl, error, &r);
+    *v = base_verdict(env, plan, &plan->bases[i], rs, line, &rtl, error, &r);
     if (r != GLAY_OK || !taken(*v)) {
       return r;
     }
@@ -2421,7 +2384,7 @@ static GLAY_Result ruby_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan
       GLAYINLINE_AnnotationPosition pos = GLAYINLINE_ANNOTATION_OVER;
       GLAYINLINE_AnnotationAlign align, balign;
       GLAYINLINE_RubyOverhang overhang;
-      bool merges = false;
+      bool merges = false, hidden = false;
       double asize = 0;
       size_t in_level = 0;
       if (!a || a->segment != seg || a->level != level) {
@@ -2441,8 +2404,8 @@ static GLAY_Result ruby_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan
       if (!a) {
         break;
       }
-      as = annotation_style(plan, a);
-      ls = level_style(plan, a);
+      as = annotation_style(plan, a, line);
+      ls = level_style(plan, a, line);
       if (!taken(*v = read_ruby_position(env, ls, vertical, &pos)) || !taken(*v = read_ruby_level(env, ls, &merges, &overhang)) ||
           !taken(*v = read_ruby_align(env, as, &align))) {
         goto deliver;
@@ -2460,7 +2423,7 @@ static GLAY_Result ruby_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan
         if (plan->bases[j].kind == GLAY_RUBY_BASE_SPACE) {
           continue;
         }
-        if (!taken(*v = read_ruby_align(env, base_style(plan, &plan->bases[j]), &balign))) {
+        if (!taken(*v = read_ruby_align(env, base_style(plan, &plan->bases[j], line), &balign))) {
           goto deliver;
         }
         if (balign != align) {
@@ -2472,29 +2435,28 @@ static GLAY_Result ruby_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan
         const GMARK_CSS_Value * vis = get(as, env->p.visibility);
         GMARK_CSS_Flow af = gmark_css_computed_flow(as);
         GLAYINLINE_Annotation one;
-        if (glay__is_keyword(vis, "collapse")) {
-          *v = refused("visibility: collapse on a ruby annotation (CSS Ruby 1, 2.4 hides it: layout-inline has no hidden "
-                       "annotation, which takes no room yet separates its level's annotations into segments)",
-              "1b");
-          goto deliver;
-        }
+        /* CSS Ruby 1, 2.4: "If an annotation has 'visibility: collapse', it is hidden", as is one whose text is its
+           base's, which layout-inline finds itself (auto-hidden). */
+        hidden = glay__is_keyword(vis, "collapse");
         if (glay__text_emphasis(&env->t, as, &one)) {
-          *v = refused("text-emphasis-style in a ruby (layout-inline sets emphasis marks and ruby annotations as one "
-                       "annotation kind each, not both over one base)",
-            "1b");
+          /* CSS Text Decoration 4, 3.6 places emphasis marks over ruby "outside the ruby", which a base's emphasis is
+             (ruby_make()); marks over an annotation's own text are that annotation's children in layout-inline. */
+          *v = refused("text-emphasis-style on a ruby annotation (layout-inline sets marks over annotation text as the "
+                       "annotation's children, which layout does not make yet)",
+            "3.9e");
           goto deliver;
         }
         rtl = rtl || af.direction == GMARK_CSS_DIRECTION_RTL;
         if (a->container) {
-          GMARK_CSS_Flow cf = gmark_css_computed_flow(box_style(a->container));
+          GMARK_CSS_Flow cf = gmark_css_computed_flow(style_on(line, a->container));
           rtl = rtl || cf.direction == GMARK_CSS_DIRECTION_RTL;
         }
       }
-      if ((r = ruby_text(env, as, a->first, a->last, &text, &n, v, error)) != GLAY_OK || !taken(*v)) {
-        goto deliver;
-      }
-      if (!text || !n) {
-        *v = refused("an empty ruby annotation (layout-inline's ruby has text)", "1b");
+      /* Its text, white space processed. None is an empty annotation, which layout-inline sets as nothing along the
+         line with its track over the base (CSS Ruby 1, 3.1.2 sizes an empty annotation container as one). */
+      if ((r = ruby_text(env, as, glay__content_language(glay__inline_lang(env, a->box ? a->box : a->container ? a->container : at)),
+               a->first, a->last, &text, &n, v, error)) != GLAY_OK ||
+          !taken(*v)) {
         goto deliver;
       }
       /* CSS Ruby 1, 4.3: under space-around and space-between an annotation narrower than its column is spread at its
@@ -2512,22 +2474,6 @@ static GLAY_Result ruby_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan
         goto deliver;
       }
       rtl = rtl || bidi_text(text, n);
-      if (a->base_first == a->base_last) {
-        char * bt = NULL;
-        size_t bn = 0;
-        if ((r = base_text(env, &plan->bases[a->base_first], base_style(plan, &plan->bases[a->base_first]), &bt, &bn, error)) !=
-            GLAY_OK) {
-          goto deliver;
-        }
-        if (bt && bn == n && memcmp(bt, text, n) == 0) {
-          env->a->free_fn(env->a->ctx, bt);
-          *v = refused("a ruby annotation of its base's own text (CSS Ruby 1, 2.4 hides it: layout-inline has no hidden "
-                       "annotation, which takes no room yet separates its level's annotations into segments)",
-              "1b");
-          goto deliver;
-        }
-        env->a->free_fn(env->a->ctx, bt);
-      }
       if ((r = fonts_for(env, as, &afe, error)) != GLAY_OK) {
         goto deliver;
       }
@@ -2547,7 +2493,9 @@ static GLAY_Result ruby_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan
                                                                                                : 0;
         prev_side = level_side;
       }
-      {
+      if (!a->white_space) {
+        /* CSS Ruby 1, "Block-axis Interlinear Layout": an annotation container is sized "to contain exactly all of its
+           ruby annotations' margin boxes", which inter-annotation white space is not. */
         double extent = (afe->ascent + afe->descent) * asize;
         level_extent = extent > level_extent ? extent : level_extent;
       }
@@ -2563,6 +2511,8 @@ static GLAY_Result ruby_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan
         o->position = pos;
         o->align = align;
         o->overhang = overhang;
+        o->hidden = hidden;
+        o->white_space = a->white_space;
         text = NULL;
       }
       env->a->free_fn(env->a->ctx, text);
@@ -2602,9 +2552,14 @@ deliver:
 GLAY_Result glay__inline_ruby_check(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan, GLAY_InlineRefuseFn refuse, void * user,
     bool * ok, GLAY_Error * error) {
   Verdict v;
-  GLAY_Result r = ruby_verdict(env, plan, NULL, &v, error);
+  /* On every line, and on the first formatted line in its styles there (ruby_collect() lays it out in the first line's
+     paragraph in those), so that the first line's paragraph meets nothing refused. */
+  GLAY_Result r = ruby_verdict(env, plan, false, NULL, &v, error);
   *ok = false;
   if (r != GLAY_OK) {
+    return r;
+  }
+  if (taken(v) && (r = ruby_verdict(env, plan, true, NULL, &v, error)) != GLAY_OK) {
     return r;
   }
   *ok = taken(v);
@@ -3038,7 +2993,10 @@ static GLAY_Result ruby_collect(Build * b, const GLAY_Box * ruby, const GLAY_Box
     r = fail(error, GLAY_ERR_OOM, "Out of memory laying out a ruby", NULL);
     goto done;
   }
-  if ((r = ruby_verdict(env, &plan, anns, &v, error)) != GLAY_OK || !taken(v)) {
+  /* Laid out as ruby in both paragraphs or in neither: refused on the first formatted line in its styles there, it is
+     refused on every line (glay__inline_ruby_check()). The annotations are kept in this paragraph's styles. */
+  if ((r = ruby_verdict(env, &plan, false, b->first ? NULL : anns, &v, error)) != GLAY_OK || !taken(v) ||
+      (r = ruby_verdict(env, &plan, true, b->first ? anns : NULL, &v, error)) != GLAY_OK || !taken(v)) {
     goto done;
   }
   if (!(spans = (size_t *)b->a->calloc_fn(b->a->ctx, 2 * plan.base_count + 2, sizeof *spans))) {
@@ -3466,8 +3424,8 @@ static GLAY_Result alternates_check(GLAY_InlineEnv * env, const GMARK_CSS_Comput
   if (!al.agree) {
     return refuse(user,
         "font-variant-alternates: a value @font-feature-values defines differently for the families a span can be set in "
-        "(layout-inline takes one list of features for all of a span's faces)",
-        "1b", error);
+        "(a span's faces are shaped with one list of features; one per face is the font library's to give)",
+        "font", error);
   }
   return GLAY_OK;
 }
@@ -3693,60 +3651,9 @@ typedef struct Reach {
   double lo, hi;
 } Reach;
 
-/* A piece [*lo, *hi] of inline box `ei` on line `v`, taken to the ends of the ruby columns it ends with. An annotation
-   that overhangs (CSS Ruby 1, 5.1) reaches past its bases' runs, which layout-inline narrows by the overhang, and
-   "neighbouring content may overlap the ruby container box": the ruby container box, each base box and an inline box in
-   a base still span their columns (3.1), so a piece holding a base's text that ends where that text's runs end ends where
-   its annotation does. Where nothing hangs the runs already hold the annotation's room, and nothing changes.
-   layout-inline widens a box's piece itself where the box lies within one annotation's bases (its piece then already
-   reaches the annotation, and nothing here moves it); it does not widen a box that holds more than one annotation's
-   bases, such as a ruby container box over several columns, whose piece starts or ends with the first or last of them.
-   That box is the one this widens. */
-static void ruby_reach(const Build * b, const Holder * h, const LineView * v, size_t ei, double * lo, double * hi) {
-  const GLAYINLINE_Line * l = v->line;
-  bool vert = vertical_flow(b->flow);
-  double eps = v->resolution / 2 > 1e-9 ? v->resolution / 2 : 1e-9;
-  if (!b->ruby_count || !h->ruby_of) {
-    return;
-  }
-  for (size_t i = 0; i < l->annotation_count; i++) {
-    const GLAYINLINE_LineAnnotation * la = &l->annotations[i];
-    const RubyAnn * a;
-    double blo = 0, bhi = 0, alo, ahi;
-    bool mine = false, any = false;
-    if (la->kind != GLAYINLINE_ANNOTATION_RUBY || la->annotation_index >= h->ruby_of_count ||
-        h->ruby_of[la->annotation_index] == SIZE_MAX) {
-      continue;
-    }
-    a = &b->ruby[h->ruby_of[la->annotation_index]];
-    for (size_t k = 0; k < l->run_count; k++) {
-      const GLAYINLINE_LineRun * run = &l->runs[k];
-      double rl = run->pos, rh = run->pos + run->advance;
-      if (run->span < a->span_first || run->span >= a->span_end || run->hanging) {
-        continue;
-      }
-      blo = !any || rl < blo ? rl : blo;
-      bhi = !any || rh > bhi ? rh : bhi;
-      any = true;
-      mine = mine || elem_within(b, b->info[run->span].owner, ei);
-    }
-    if (!mine) {
-      continue;
-    }
-    alo = vert ? la->box.y : la->box.x;
-    ahi = alo + (vert ? la->box.height : la->box.width);
-    if (alo < *lo && fabs(*lo - blo) <= eps) {
-      *lo = alo;
-    }
-    if (ahi > *hi && fabs(*hi - bhi) <= eps) {
-      *hi = ahi;
-    }
-  }
-}
-
 /* The fragments of inline box `e` on line `v` (its runs rf and rl found, or its pieces on the line), added to
    `line_builder`. */
-static GLAY_Result box_on_line(Build * b, const Holder * h, size_t ei, const LineView * v, double content_px,
+static GLAY_Result box_on_line(Build * b, size_t ei, const LineView * v, double content_px,
     GLAY_FragmentBuilder * line_builder, GLAY_Error * error) {
   const Elem * e = &b->elems[ei];
   const GLAYINLINE_Line * l = v->line;
@@ -3822,7 +3729,6 @@ static GLAY_Result box_on_line(Build * b, const Holder * h, size_t ei, const Lin
       if (pc->box + 1 != e->tree) {
         continue;
       }
-      ruby_reach(b, h, v, ei, &lo, &hi);
       if (pc->start_edge) {
         *(high ? &hi : &lo) += high ? -e->ms : e->ms;
       }
@@ -3988,7 +3894,7 @@ static GLAY_Result ruby_on_line(Build * b, const Holder * h, const LineView * v,
       }
     }
     /* And the other annotations of the same bases: an annotation of another level that hangs past the runs widens the
-       column this one spans too (ruby_reach()). */
+       column this one spans too. */
     for (size_t j = 0; j < l->annotation_count; j++) {
       const GLAYINLINE_LineAnnotation * lj = &l->annotations[j];
       const RubyAnn * aj;
@@ -4982,7 +4888,8 @@ static GLAY_Result ruby_make(Para * p, bool * clamped, GLAY_Error * error) {
     }
     read_size(env, a->style, &size, clamped);
     x->style.line_height.kind = GLAYINLINE_LINE_HEIGHT_LENGTH;
-    x->style.line_height.value = (fe->ascent + fe->descent) * size;
+    /* Inter-annotation white space takes no room across its level (ruby_verdict()). */
+    x->style.line_height.value = a->white_space ? 0 : (fe->ascent + fe->descent) * size;
     x->style.alignment = GLAYINLINE_ALIGNMENT_BASELINE;
     x->style.baseline_shift = GLAYINLINE_BASELINE_SHIFT_NONE;
     x->style.baseline_shift_value = 0;
@@ -4990,6 +4897,8 @@ static GLAY_Result ruby_make(Para * p, bool * clamped, GLAY_Error * error) {
     x->text_length = a->length;
     x->align = a->align;
     x->overhang = a->overhang;
+    x->hidden = a->hidden;
+    x->white_space = a->white_space;
     x->group_break = true;
     of[ne + j] = j;
   }
@@ -5827,7 +5736,7 @@ static GLAY_Result fit_lines(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Styl
 /* The fragments of the inline boxes on line `v` of paragraph `b` (held by `h`), from Elem `from` on, added to
    `line_builder`: for each, its logically first and last runs, and the boxes with a piece on it and those they are in
    (an empty box has no run). An initial letter's are its own (letter_on_line()). */
-static GLAY_Result boxes_on_line(Build * b, const Holder * h, const LineView * v, size_t from, double content_px,
+static GLAY_Result boxes_on_line(Build * b, const LineView * v, size_t from, double content_px,
     GLAY_FragmentBuilder * line_builder, GLAY_Error * error) {
   const GLAYINLINE_Line * l = v->line;
   GLAY_Result r = GLAY_OK;
@@ -5856,7 +5765,7 @@ static GLAY_Result boxes_on_line(Build * b, const Holder * h, const LineView * v
   for (size_t x = from; x < b->ecount && r == GLAY_OK; x++) {
     const Elem * e = &b->elems[x];
     if ((e->rf != SIZE_MAX || (e->on_line && !e->object)) && !e->initial) {
-      r = box_on_line(b, h, x, v, content_px, line_builder, error);
+      r = box_on_line(b, x, v, content_px, line_builder, error);
     }
   }
   for (size_t x = 0; x < b->ecount; x++) {
@@ -5923,7 +5832,7 @@ static GLAY_Result letter_on_line(Build * b, const GLAYINLINE_Line * l, const GL
     lp->b.clamped = b->clamped;
     lp->b.frag_dx = box_far_start(e) ? e->bpe : e->bps;
     lp->b.frag_dy = L->baseline - L->box_top - (ll->baseline - ll->box.y);
-    if ((r = boxes_on_line(&lp->b, L->h, &lv, 1, width, fb, error)) != GLAY_OK) {
+    if ((r = boxes_on_line(&lp->b, &lv, 1, width, fb, error)) != GLAY_OK) {
       glay_fragment_builder_discard(fb);
       return r;
     }
@@ -6084,9 +5993,10 @@ static void clamp_plan(const Laid * laid, ClampCount c, bool follows, Para ** ep
    `no-ellipsis` or the empty string): U+2026 for `ellipsis`, or the `<string>` with "all forced line breaks inside the
    specified string (regardless of 'white-space' value) ... collapsed, as defined for collapsible segment breaks" (CSS
    Text 3, 4.1.1 and 4.1.3: consecutive segment breaks are one; under white space that collapses, the spaces and tabs around
-   one go; then it is removed or made a space, segment_break_removed()). */
+   one go; then it is removed or made a space by the rule layout-inline applies to every segment break,
+   glayinline_segment_break_removed(), in the content language `lang` of the root inline box it is in). */
 static GLAY_Result ellipsis_text(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, GLAYINLINE_WhiteSpaceCollapse ws,
-    char ** out, size_t * length, GLAY_Error * error) {
+    GLAYINLINE_ContentLanguage lang, char ** out, size_t * length, GLAY_Error * error) {
   const GMARK_CSS_Value * v = get(style, env->flow->block_ellipsis);
   const GLAY_Allocator * a = env->a;
   bool collapse = ws == GLAYINLINE_WHITE_SPACE_COLLAPSE_COLLAPSE || ws == GLAYINLINE_WHITE_SPACE_COLLAPSE_PRESERVE_BREAKS ||
@@ -6134,7 +6044,7 @@ static GLAY_Result ellipsis_text(const GLAY_InlineEnv * env, const GMARK_CSS_Com
         guni_utf8_decode(s + j, n - j, &after, NULL);
       }
       i = j;
-      if (!segment_break_removed(before, after)) {
+      if (!glayinline_segment_break_removed(before, after, lang)) {
         t[o++] = ' ';
       }
     }
@@ -6282,7 +6192,7 @@ static GLAY_Result ellipsis_make(GLAY_InlineEnv * env, const GLAY_Box * box, Par
   size_t length = 0;
   GLAY_Result r;
   memset(&ie, 0, sizeof ie);
-  if ((r = ellipsis_text(env, cs, o->po.white_space_collapse, &text, &length, error)) != GLAY_OK || !text) {
+  if ((r = ellipsis_text(env, cs, o->po.white_space_collapse, o->h->strut.content_language, &text, &length, error)) != GLAY_OK || !text) {
     return r;
   }
   /* What the ellipsis cannot yet be laid out with. */
@@ -6583,7 +6493,7 @@ static GLAY_Result emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_Unit c
       glay_fragment_builder_discard(lb);
       return r;
     }
-    r = boxes_on_line(&p->b, h, &v, 0, width, lb, error);
+    r = boxes_on_line(&p->b, &v, 0, width, lb, error);
     /* The atomic inlines on it, and the initial letter. */
     for (size_t k = 0; k < l->run_count && r == GLAY_OK; k++) {
       if (p->b.info[l->runs[k].span].initial && p->b.letter.on) {

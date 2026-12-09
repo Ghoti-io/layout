@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ruby-emphasis</title>
+<meta name="spec" content="css-text-decor-4 3.6; css-ruby-1 3.6">
+<meta name="assert" content="Emphasis marks over text that has ruby are placed outside the ruby, and both take room in the line as annotations do.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+rt { font-size: 10px; line-height: 1; }
+</style>
+<div id="a" style="text-emphasis: filled dot">Y<ruby id="r1">XX<rt id="t1">pp</rt></ruby>YY</div><div id="z">X</div>

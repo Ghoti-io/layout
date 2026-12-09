@@ -633,7 +633,7 @@ TEST(Alternates, ANamedValueSelectsItsFeature) {
 // families have no face (Nothing, and the generic serif here), it is laid out.
 TEST(Alternates, FamiliesThatSelectDifferentlyAreRefused) {
   const std::string refusal = "font-variant-alternates: a value @font-feature-values defines differently for the families a "
-                              "span can be set in (layout-inline takes one list of features for all of a span's faces) (1b)";
+                              "span can be set in (a span's faces are shaped with one list of features; one per face is the font library's to give) (font)";
   {
     Page p(alt_div("a", "font-family:Lato, Ahem; font-variant-alternates:stylistic(alt)") + alt_div("b", ""),
         std::string(kLato) + kLatoAlternates);
@@ -671,7 +671,7 @@ TEST(Alternates, AFallbackProviderTakesNone) {
   ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   ASSERT_EQ(cx.refused.features.size(), 1u) << cx.all();
   EXPECT_TRUE(cx.refused_with("font-variant-alternates: a value @font-feature-values defines differently for the families a "
-                              "span can be set in (layout-inline takes one list of features for all of a span's faces) (1b)"))
+                              "span can be set in (a span's faces are shaped with one list of features; one per face is the font library's to give) (font)"))
       << cx.all();
   EXPECT_EQ(l.at(p.el("#a")).w, l.at(p.el("#b")).w);
   EXPECT_EQ(l.at(p.el("#c")).w, l.at(p.el("#b")).w);
@@ -682,7 +682,7 @@ TEST(Alternates, AFallbackProviderTakesNone) {
 // "monospace" is a family name, and takes the rule's.
 TEST(Alternates, AGenericFamilyTakesNone) {
   const std::string refusal = "font-variant-alternates: a value @font-feature-values defines differently for the families a "
-                              "span can be set in (layout-inline takes one list of features for all of a span's faces) (1b)";
+                              "span can be set in (a span's faces are shaped with one list of features; one per face is the font library's to give) (font)";
   Page p(alt_div("a", "font-family:Lato, monospace; font-variant-alternates:stylistic(alt)"),
       std::string(kLato) + "@font-feature-values Lato, \"monospace\" { @stylistic { alt: 1; } }");
   TextContext cx(p);

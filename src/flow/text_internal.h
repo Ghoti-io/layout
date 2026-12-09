@@ -65,6 +65,10 @@ typedef struct GLAY_Lang {
   size_t length;
 } GLAY_Lang;
 
+/** The CJK content language a BCP 47 tag selects (::GLAYINLINE_TextStyle::content_language, which layout-inline's
+    segment break rule reads), as a span in `lang` is given. */
+GLAYINLINE_ContentLanguage glay__content_language(GLAY_Lang lang);
+
 /** The hyphenation patterns of the context (::GLAY_ContextOptions::hyphenation), one hyphenator per entry. */
 typedef struct GLAY_Hyphenation {
   const GLAY_Allocator * a;

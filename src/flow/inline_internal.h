@@ -350,6 +350,12 @@ typedef struct GLAY_RubyAnnotation {
   size_t segment;                 ///< Its ruby segment, from 0.
   size_t level;                   ///< Its annotation level in its segment, from 0.
   size_t base_first, base_last;   ///< The bases it spans, indices of GLAY_RubyPlan::bases, inclusive.
+  /** The one empty annotation an annotation container with no in-flow content is sized as (CSS Ruby 1, 3.1.2): `box`,
+      `first` and `last` NULL, `container` that container. */
+  bool empty;
+  /** Inter-annotation white space (CSS Ruby 1, 2.2 step 6), the run `first` to `last` (`box` NULL), paired (2.3.2) with
+      the inter-base white space between its neighbors' bases or with an anonymous empty base put between them. */
+  bool white_space;
 } GLAY_RubyAnnotation;
 
 /**

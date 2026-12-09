@@ -217,6 +217,13 @@ static void lang_tags(GLAY_Lang lang, GFNT_Tag * ot, GLAYINLINE_ContentLanguage 
   }
 }
 
+GLAYINLINE_ContentLanguage glay__content_language(GLAY_Lang lang) {
+  GFNT_Tag ot;
+  GLAYINLINE_ContentLanguage content;
+  lang_tags(lang, &ot, &content);
+  return content;
+}
+
 /* ---- hyphenation patterns ---- */
 
 typedef struct GLAY_HyphEntry {

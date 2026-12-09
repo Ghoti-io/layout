@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ruby-first-line</title>
+<meta name="spec" content="css-pseudo-4 2.4; css-ruby-1 3.1">
+<meta name="assert" content="A ruby on the first formatted line takes the ::first-line's style for its base, and its annotation the style it inherits through it (a size of 50% is half the first line's); the ruby on a later line is in its element's own.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+rt { font-size: 10px; line-height: 1; }
+#a { width: 140px; }
+#a::first-line { font-size: 30px; }</style>
+<div id="a">Y<ruby id="r1">XX<rt id="t1">pp</rt></ruby><ruby id="r3">X<rt id="t3" style="font-size: 50%">p</rt></ruby> YY YY <ruby id="r2">XX<rt id="t2">pp</rt></ruby><ruby id="r4">X<rt id="t4" style="font-size: 50%">p</rt></ruby></div><div id="z">X</div>

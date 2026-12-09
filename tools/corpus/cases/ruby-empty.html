@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ruby-empty</title>
+<meta name="spec" content="css-ruby-1 3.1.2; css-ruby-1 2.3.2">
+<meta name="assert" content="An empty annotation, and an annotation container with no in-flow content (sized as if it held one empty annotation, which spans its segment's bases), take no room along the line; their bases are laid out as any other.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+rt { font-size: 10px; line-height: 1; }
+</style>
+<div id="a">Y<ruby id="r1">XX<rt id="t1"></rt></ruby>Y</div><div id="b">Y<ruby id="r2">XX<rtc id="c2" style="display: ruby-text-container"></rtc></ruby>Y</div><div id="c">Y<ruby id="r3"><rb id="b3">XX</rb><rb id="b4">XX</rb><rt id="t3">pp</rt><rt id="t4"></rt></ruby>Y</div><div id="z">X</div>

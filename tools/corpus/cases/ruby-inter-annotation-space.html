@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ruby-inter-annotation-space</title>
+<meta name="spec" content="css-ruby-1 2.2; css-ruby-1 2.3.2">
+<meta name="assert" content="White space between two annotations is inter-annotation white space, kept, and paired with the inter-base white space between their bases or, where there is none, with an empty one between them: a column of its own.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+rt { font-size: 10px; line-height: 1; }
+</style>
+<div id="a">Y<ruby id="r1"><rb id="b1">XX</rb><rb id="b2">XX</rb><rt id="t1">pppp</rt> <rt id="t2">pppp</rt></ruby>Y</div><div id="b">Y<ruby id="r2"><rb id="b3">XX</rb> <rb id="b4">XX</rb><rt id="t3">pp</rt> <rt id="t4">pp</rt></ruby>Y</div><div id="c">Y<ruby id="r3"><rb id="b5">XX</rb><rb id="b6">XX</rb><rtc id="c3" style="display: ruby-text-container"><rt id="t5">pppp</rt> <rt id="t6">pp</rt></rtc></ruby>Y</div><div id="z">X</div>

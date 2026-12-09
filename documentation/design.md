@@ -1738,11 +1738,39 @@ an anonymous annotation inside an annotation container. A run of bases makes a
 base container and a run of annotations an annotation container. White space
 is discarded at the edges of the containers and between a base container and
 its annotation containers. White space between bases and between segments is
-kept as text, and white space between annotations is refused (1b, below). Each level
+kept as text. White space between two annotations of a level is
+inter-annotation white space (2.2 step 6), paired (2.3.2) with the inter-base
+white space between the bases its neighbors pair with or, where there is none,
+with an anonymous empty base put between them: a column of its own, as wide as
+the wider. It is one of layout-inline's annotations (`white_space`), in the
+style of the level it is in, and it takes no room across the line: an
+annotation container is sized "to contain exactly all of its ruby annotations'
+margin boxes" ("Block-axis Interlinear Layout"), which it is not. Each level
 pairs its annotations with the segment's bases in order. An annotation past the
 bases pairs with an anonymous empty base, which is an object of no advance
 with its ruby container's content area. A level holding one anonymous
-annotation spans the segment's bases.
+annotation spans the segment's bases, and so does an annotation container with
+no in-flow content, which "is sized and positioned as if it contained a single
+empty ruby annotation" (3.1.2) and is laid out as that.
+
+An empty annotation spans its column as any annotation does ("Each ruby base
+and ruby annotation is then sized to exactly span its column(s)"), takes no
+room along the line, and takes its level across it. A hidden annotation (2.4:
+`visibility: collapse`, and one whose text is its base's, which layout-inline
+finds itself) "has no impact on layout other than to separate adjacent
+sequences of ruby annotation boxes": it takes no room along or across the line,
+its base is laid out as plain text, and it has no fragment. Both pinned
+browsers keep its level's room across the line, against that text; Chromium
+does not hide either kind.
+
+On the first formatted line a ruby is laid out in its boxes' styles there,
+inherited from the `::first-line` (CSS Pseudo 4, 2.4), its annotations
+included: their font, size and the rest are what they inherit through it, and
+the ruby is checked in those styles as in its own.
+
+Emphasis marks over text that has ruby are "placed outside the ruby" (CSS Text
+Decoration 4, 3.6): a base's are set beyond its annotations on their side, and
+the sheet's `rt { text-emphasis: none }` keeps them off the annotation.
 
 The bases are the paragraph's text, in the ruby container's inline box and the
 bases' own where they are elements. Each annotation is one of layout-inline's
@@ -1805,33 +1833,33 @@ The rest of what layout-inline cannot lay out is refused for it (1b):
   it (CSS Text 4), which layout-inline takes by the paragraph's;
 - an inline box with inline-axis margin, border or padding in a ruby
   (layout-inline places an annotation from its base's glyphs, not its boxes);
-- base content in a font, size or line height other than its ruby
-  container's;
-- an inline box or atomic inline in an annotation, and an empty annotation;
+- base content in a font, size, line height or `vertical-align` other than its
+  ruby container's;
+- an inline box or atomic inline in an annotation;
 - a ruby inside a base;
 - a spanning annotation over bases that another level annotates one by one.
 
 These are refused for layout-inline too (1b):
 
-- a forced line break in a base (layout-inline sets a base on one line);
-- white space between two annotations (an inter-annotation white space column:
-  layout-inline trims an annotation's white space);
-- a ruby inside an annotation or an annotation container (an annotation's text
-  has no annotations of its own);
-- an empty annotation container (CSS Ruby 1, 3.1: it is as one empty
-  annotation, and layout-inline's annotation has text);
-- the hidden annotations of 2.4 (`visibility: collapse`, and an annotation of
-  its base's own text), which take no room yet separate their level's
-  annotations into segments: layout-inline has no such annotation;
-- `vertical-align` other than `baseline` on a ruby box (3.3 leaves open how far
-  it moves ruby boxes, "ISSUE: Define the extent to which 'vertical-align'
-  affects these ruby boxes", and layout-inline places ruby from its base's
-  glyphs, not shifted boxes);
-- `text-emphasis-style` in a ruby (layout-inline sets emphasis marks and ruby
-  as annotations, not both over one base);
-- a ruby in a block container whose `::first-line` sets a property inline layout
-  reads (layout-inline takes one style for an annotation, whichever line its
-  base is set on).
+- a forced line break in a base. "Breaking Within Bases" allows a break inside
+  a base only where "the 'white-space' property of the ruby base and all its
+  parallel annotations allow it, and there exists a soft wrap opportunity
+  within ... the content of each base/annotation box", and does not say what a
+  forced break is where that does not hold; layout-inline breaks the ruby there
+  whatever its annotations allow, and splits their text by code point count
+  rather than at a soft wrap opportunity;
+- `vertical-align` other than `baseline` on a ruby container or base container:
+  it is an inline box like any other, its bases and annotations moved with it
+  (where the pinned browsers agree), and layout-inline moves the annotations
+  with the base glyphs but does not grow the line to take them in;
+- `vertical-align` other than `baseline` on an annotation or an annotation
+  container, or on a base or a box in one (above): "Block-axis Interlinear
+  Layout" leaves open "the extent to which 'vertical-align' affects these ruby
+  boxes" (Issue 4987), and the pinned browsers place a shifted base differently.
+
+Layout does not yet make an annotation's children, which layout-inline takes
+for a ruby inside an annotation or an annotation container and for emphasis
+marks over an annotation's own text: those are refused (3.9e).
 
 A ruby container or ruby base or annotation whose writing mode is not its
 line's (its block container's) is refused (1b). CSS Writing Modes 4, 3.2
@@ -1864,12 +1892,12 @@ for collapsible segment breaks": a `br` in an annotation is a segment break in
 its text. Under `collapse` and `discard` layout-inline collapses or drops it as
 it does any in the paragraph. Under the other values layout converts each run
 of them (one break, CSS Text 3, 4.1.1), with the spaces and tabs beside it where
-they collapse (`preserve-breaks`), to a space, or to nothing beside a zero width
-space, between two East Asian wide characters neither of them Hangul, or at the
-annotation's start or end (4.1.3 leaves the rule to the UA; this is the one CSS
-Text 4 drafted, which the block overflow ellipsis takes too, and which differs
-from layout-inline's paragraph rule, a removal between two ideographic
-characters). A `::first-letter` in
+they collapse (`preserve-breaks`), to nothing at the annotation's start or end,
+and elsewhere to a space or nothing by the rule layout-inline applies in every
+paragraph and annotation and exports (`glayinline_segment_break_removed()`, by
+the annotation's content language): 4.1.3 leaves the rule to the UA, and this is
+the one the CSS Text 4 editors drafted, which the block overflow ellipsis takes
+too. A `::first-letter` in
 a base is an inline box in the base like any other. A ruby has as many
 annotation levels as it has annotation containers.
 
@@ -2664,7 +2692,7 @@ leaves it "implementation-defined (and probably locale-specific)"). A change of
   `text-justify: ruby` and `no-compress`, and `word-break: manual`; each
   paragraph-wide property above where an inline box differs from its container.
 - `font-variant-alternates`: a function whose name `@font-feature-values`
-  defines differently for two families a span can be set in (1b, below), and, without the styled tree's
+  defines differently for two families a span can be set in (font, below), and, without the styled tree's
   `feature_values`, any function (`-`).
 - A `::first-line` whose value of a text property layout-inline sets once for
   a paragraph is not its element's (1b, above).
@@ -2683,11 +2711,12 @@ define, or with a count of values its type does not take, selects nothing ("must
 be ignored when choosing glyphs"). The indices are "defined and used for a given
 set of font families but ignored if fallback occurs", and "never apply to
 generic font families": a family's own indices apply to its faces only.
-layout-inline takes one list of features for all of a span's faces, so the
-list is exact where every family the span can be set in selects the same
+The font library shapes a span with one list of features for all its faces
+(`gfnt_faces_shape`), so the list is exact where every family the span can be set in selects the same
 features: each family of `font-family` the caller's table gives a face for
 (a generic family selects none), and the fallback provider's faces, which no
-family names (none). Where two of them differ the value is refused (1b), and
+family names (none). Where two of them differ the value is refused, its owner
+the font library, which would give a list per face; and
 the span is set without the indices. Both pinned browsers select the same
 glyphs (`text-font-variant-alternates`).
 
