@@ -344,8 +344,9 @@ void glay__ruby_plan_free(const GLAY_InlineEnv * env, GLAY_RubyPlan * plan);
     inconsistent plan is never indexed. */
 GLAY_Result glay__ruby_plan_check(const GLAY_RubyPlan * plan, GLAY_Error * error);
 
-/** The text of a run of text boxes `first` to `last` (siblings), concatenated, in `*out` (allocated, NUL-terminated, the
-    caller frees it with the environment's allocator); NULL with 0 when it is empty. */
+/** The text of a run of text boxes and forced line breaks `first` to `last` (siblings), concatenated, a break as a
+    segment break (U+000A), in `*out` (allocated, NUL-terminated, the caller frees it with the environment's allocator);
+    NULL with 0 when it is empty. */
 GLAY_Result glay__ruby_text(const GLAY_InlineEnv * env, const GLAY_Box * first, const GLAY_Box * last, char ** out,
     size_t * length, GLAY_Error * error);
 

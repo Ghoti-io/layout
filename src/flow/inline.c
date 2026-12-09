@@ -1881,42 +1881,80 @@ typedef struct RubyAnn {
   GLAYINLINE_RubyOverhang overhang;
 } RubyAnn;
 
-/* CSS Text 3, 4.1.1 on an annotation's text, under its `white-space-collapse`: collapsible white space collapses to one
-   space, and the annotation's start and end are a line's for it (its annotation box is all its level's line holds
-   there), so white space there is removed. A segment break inside it may collapse to nothing between East Asian
-   characters (4.1.3), which is not decided here: refused. Text that keeps its white space is taken only without any.
-   In place; the new length in `*n`. */
+/* Whether a collapsible segment break between `before` and `after` (0 where there is none) is removed rather than made a
+   space. CSS Text 3, 4.1.3 leaves it to the UA ("The rules for this operation are UA-defined in this level"); layout
+   takes the rule CSS Text 4 drafted and cut: removed beside a zero width space (U+200B), and where "the East Asian Width
+   property of both the character before and after the segment break is Fullwidth, Wide, or Halfwidth (not Ambiguous),
+   and neither side is Hangul". */
+static bool segment_break_removed(uint32_t before, uint32_t after) {
+  if (before == 0x200B || after == 0x200B) {
+    return true;
+  }
+  if (before && after) {
+    GUNI_EastAsianWidth wb = guni_east_asian_width(before), wa = guni_east_asian_width(after);
+    bool eb = wb == GUNI_EAW_FULLWIDTH || wb == GUNI_EAW_WIDE || wb == GUNI_EAW_HALFWIDTH;
+    bool ea = wa == GUNI_EAW_FULLWIDTH || wa == GUNI_EAW_WIDE || wa == GUNI_EAW_HALFWIDTH;
+    return eb && ea && guni_script(before) != GUNI_SCRIPT_HANGUL && guni_script(after) != GUNI_SCRIPT_HANGUL;
+  }
+  return false;
+}
+
+/* The character of UTF-8 text `t` that ends at `end` (0 at its start). */
+static uint32_t char_before(const char * t, size_t end) {
+  uint32_t cp = 0;
+  size_t k;
+  if (!end) {
+    return 0;
+  }
+  k = end - 1;
+  while (k && ((unsigned char)t[k] & 0xC0) == 0x80) {
+    k--;
+  }
+  guni_utf8_decode(t + k, end - k, &cp, NULL);
+  return cp;
+}
+
+/* An annotation's text with its forced line breaks converted (in place; the new length in `*n`). CSS Ruby 1, 2.2:
+   "Convert all forced line breaks inside ruby annotations (regardless of 'white-space' value) as defined for collapsible
+   segment breaks in CSS Text Level 3 § 4.1.2". A br is one, held in the text as a segment break (glay__ruby_text()),
+   and so is a segment break the annotation's white space keeps. layout-inline sets the text under the paragraph's white
+   space, which is the annotation's (one whose `white-space-collapse` is not its block container's is refused,
+   glay__inline_check_style()): under `collapse` and `discard` it collapses or drops every segment break as it does in
+   the paragraph, and nothing is left to do here. Under the others each run of segment breaks is one (CSS Text 3, 4.1.1
+   phase I: a collapsible segment break after another is removed); under `preserve-breaks`, whose spaces and tabs
+   collapse, "Any sequence of collapsible spaces and tabs immediately preceding or following a segment break is removed";
+   and the break is made a space, or removed (segment_break_removed()), or removed at the annotation's start or end, where
+   it is a collapsible space at the start or end of its line (phase II). */
 static Verdict ruby_space(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, char * t, size_t * n) {
   WhiteSpace ws;
   Verdict v = read_white_space(env, s, &ws);
+  bool spaces_collapse;
   size_t o = 0, i = 0;
   if (!taken(v)) {
     return v;
   }
-  if (ws.collapse != GLAYINLINE_WHITE_SPACE_COLLAPSE_COLLAPSE) {
-    for (size_t k = 0; k < *n; k++) {
-      if (t[k] == ' ' || t[k] == '\t' || t[k] == '\n' || t[k] == '\r') {
-        return refused("white-space-collapse other than collapse in a ruby annotation that holds white space", "3.9");
-      }
-    }
+  if (ws.collapse == GLAYINLINE_WHITE_SPACE_COLLAPSE_COLLAPSE || ws.collapse == GLAYINLINE_WHITE_SPACE_COLLAPSE_DISCARD) {
     return ok_verdict();
   }
+  spaces_collapse = ws.collapse == GLAYINLINE_WHITE_SPACE_COLLAPSE_PRESERVE_BREAKS;
   while (i < *n) {
-    if (t[i] == ' ' || t[i] == '\t' || t[i] == '\n' || t[i] == '\r') {
-      bool brk = false;
-      while (i < *n && (t[i] == ' ' || t[i] == '\t' || t[i] == '\n' || t[i] == '\r')) {
-        brk = brk || t[i] == '\n' || t[i] == '\r';
-        i++;
-      }
-      if (o && i < *n) {
-        if (brk) {
-          return refused("a segment break inside a ruby annotation's text", "3.9");
-        }
-        t[o++] = ' ';
-      }
+    uint32_t after = 0;
+    if (t[i] != '\n' && t[i] != '\r') {
+      t[o++] = t[i++];
       continue;
     }
-    t[o++] = t[i++];
+    while (i < *n && (t[i] == '\n' || t[i] == '\r' || (spaces_collapse && (t[i] == ' ' || t[i] == '\t')))) {
+      i++;
+    }
+    while (spaces_collapse && o && (t[o - 1] == ' ' || t[o - 1] == '\t')) {
+      o--;
+    }
+    if (i < *n) {
+      guni_utf8_decode(t + i, *n - i, &after, NULL);
+    }
+    if (o && i < *n && !segment_break_removed(char_before(t, o), after)) {
+      t[o++] = ' ';
+    }
   }
   *n = o;
   return ok_verdict();
@@ -2134,7 +2172,9 @@ static Verdict base_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan, co
               "1b");
         }
         if (glay__inline_shifted(env, s)) {
-          return refused("vertical-align other than baseline in a ruby", "3.9");
+          return refused("vertical-align other than baseline in a ruby (CSS Ruby 1, 3.3 leaves open how far it moves ruby boxes; layout-inline "
+                         "places ruby from its base's glyphs, not shifted boxes)",
+              "1b");
         }
         *rtl = *rtl || flow.direction == GMARK_CSS_DIRECTION_RTL;
       }
@@ -2142,7 +2182,9 @@ static Verdict base_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan, co
         continue; /* an atomic inline: an object in its base, its content its own */
       }
       if (glay__text_emphasis(&env->t, s, &one)) {
-        return refused("text-emphasis-style in a ruby", "3.9");
+        return refused("text-emphasis-style in a ruby (layout-inline sets emphasis marks and ruby annotations as one "
+                       "annotation kind each, not both over one base)",
+            "1b");
       }
       if ((*r = glay__inline_contribution_differs(env, rs, s, &differ, error)) != GLAY_OK) {
         return ok_verdict();
@@ -2296,7 +2338,9 @@ static GLAY_Result ruby_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan
     const GMARK_CSS_Computed_Style * fl = glay__inline_first_line_get(env, a);
     GMARK_CSS_Property_Id ids[GLAY_FIRST_LINE_PROPS];
     if (fl && box_style(a) && glay__inline_first_line_props(env, fl, box_style(a), ids)) {
-      *v = refused("ruby in a block container whose ::first-line sets a property inline layout reads", "3.9d");
+      *v = refused("ruby in a block container whose ::first-line sets a property inline layout reads (layout-inline takes "
+                   "one style for an annotation, whichever line its base is set on)",
+          "1b");
       return GLAY_OK;
     }
   }
@@ -2323,7 +2367,9 @@ static GLAY_Result ruby_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan
         return GLAY_OK;
       }
       if (glay__inline_shifted(env, box_style(b))) {
-        *v = refused("vertical-align other than baseline in a ruby", "3.9");
+        *v = refused("vertical-align other than baseline in a ruby (CSS Ruby 1, 3.3 leaves open how far it moves ruby boxes; "
+                     "layout-inline places ruby from its base's glyphs, not shifted boxes)",
+            "1b");
         return GLAY_OK;
       }
       rtl = rtl || f.direction == GMARK_CSS_DIRECTION_RTL;
@@ -2409,11 +2455,15 @@ static GLAY_Result ruby_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan
         GMARK_CSS_Flow af = gmark_css_computed_flow(as);
         GLAYINLINE_Annotation one;
         if (glay__is_keyword(vis, "collapse")) {
-          *v = refused("visibility: collapse on a ruby annotation (CSS Ruby 1, 2.4 hides it)", "3.9");
+          *v = refused("visibility: collapse on a ruby annotation (CSS Ruby 1, 2.4 hides it: layout-inline has no hidden "
+                       "annotation, which takes no room yet separates its level's annotations into segments)",
+              "1b");
           goto deliver;
         }
         if (glay__text_emphasis(&env->t, as, &one)) {
-          *v = refused("text-emphasis-style in a ruby", "3.9");
+          *v = refused("text-emphasis-style in a ruby (layout-inline sets emphasis marks and ruby annotations as one "
+                       "annotation kind each, not both over one base)",
+            "1b");
           goto deliver;
         }
         rtl = rtl || af.direction == GMARK_CSS_DIRECTION_RTL;
@@ -2453,7 +2503,9 @@ static GLAY_Result ruby_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan
         }
         if (bt && bn == n && memcmp(bt, text, n) == 0) {
           env->a->free_fn(env->a->ctx, bt);
-          *v = refused("a ruby annotation of its base's own text (CSS Ruby 1, 2.4 hides it)", "3.9");
+          *v = refused("a ruby annotation of its base's own text (CSS Ruby 1, 2.4 hides it: layout-inline has no hidden "
+                       "annotation, which takes no room yet separates its level's annotations into segments)",
+              "1b");
           goto deliver;
         }
         env->a->free_fn(env->a->ctx, bt);
@@ -5425,9 +5477,8 @@ static void clamp_plan(const Laid * laid, ClampCount c, bool follows, Para ** ep
 /* The text of the block overflow ellipsis of `style` (CSS Overflow 4, `block-ellipsis`), in `*out` (owned, NULL for none:
    `no-ellipsis` or the empty string): U+2026 for `ellipsis`, or the `<string>` with "all forced line breaks inside the
    specified string (regardless of 'white-space' value) ... collapsed, as defined for collapsible segment breaks" (CSS
-   Text 3, 4.1.2 and 4.1.3: consecutive segment breaks are one; under white space that collapses, the spaces and tabs around
-   one go; then it is removed beside a zero width space or between two East Asian wide characters neither of them Hangul,
-   and is a space otherwise). */
+   Text 3, 4.1.1 and 4.1.3: consecutive segment breaks are one; under white space that collapses, the spaces and tabs around
+   one go; then it is removed or made a space, segment_break_removed()). */
 static GLAY_Result ellipsis_text(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, GLAYINLINE_WhiteSpaceCollapse ws,
     char ** out, size_t * length, GLAY_Error * error) {
   const GMARK_CSS_Value * v = get(style, env->flow->block_ellipsis);
@@ -5472,29 +5523,14 @@ static GLAY_Result ellipsis_text(const GLAY_InlineEnv * env, const GMARK_CSS_Com
         }
       }
       /* The characters on either side. */
-      if (o) {
-        size_t k = o - 1;
-        while (k && ((unsigned char)t[k] & 0xC0) == 0x80) {
-          k--;
-        }
-        guni_utf8_decode(t + k, o - k, &before, NULL);
-      }
+      before = char_before(t, o);
       if (j < n) {
         guni_utf8_decode(s + j, n - j, &after, NULL);
       }
       i = j;
-      if (before == 0x200B || after == 0x200B) {
-        continue;
+      if (!segment_break_removed(before, after)) {
+        t[o++] = ' ';
       }
-      if (before && after) {
-        GUNI_EastAsianWidth wb = guni_east_asian_width(before), wa = guni_east_asian_width(after);
-        bool eb = wb == GUNI_EAW_FULLWIDTH || wb == GUNI_EAW_WIDE || wb == GUNI_EAW_HALFWIDTH;
-        bool ea = wa == GUNI_EAW_FULLWIDTH || wa == GUNI_EAW_WIDE || wa == GUNI_EAW_HALFWIDTH;
-        if (eb && ea && guni_script(before) != GUNI_SCRIPT_HANGUL && guni_script(after) != GUNI_SCRIPT_HANGUL) {
-          continue;
-        }
-      }
-      t[o++] = ' ';
     }
   }
   if (!o) {

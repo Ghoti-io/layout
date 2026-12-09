@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ruby-annotation-breaks</title>
+<meta name="spec" content="css-ruby-1 2.2; css-text-3 4.1.1; css-text-3 4.1.3">
+<meta name="assert" content="A forced line break in a ruby annotation, a br or a segment break white space keeps, is converted as a collapsible segment break: a space between two letters, the collapsible spaces beside it removed; a segment break in text whose white space collapses is the same; an annotation whose white space is kept, under a paragraph whose white space is kept alike, keeps its spaces.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+rt { font-size: 10px; line-height: 1; }
+div { margin-bottom: 20px; line-height: 40px; }
+</style>
+<div id="a"><ruby id="r1">X<rt id="t1">pp<br>pp</rt></ruby></div>
+<div id="b"><ruby id="r2">X<rt id="t2">pp
+pp</rt></ruby></div>
+<div id="e" style="white-space: pre"><ruby id="r5">X<rt id="t5" style="white-space: pre">p  p</rt></ruby></div>
+<div id="f" style="white-space: pre"><ruby id="r6">X<rt id="t6" style="white-space: pre">pp
+pp</rt></ruby></div>
+<div id="g"><ruby id="r7">X<rt id="t7">pp <br> pp</rt></ruby></div>

@@ -1556,10 +1556,12 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
      container into a flow root; a ruby container (`ruby`, `inline ruby`) and the internal ruby boxes are neither, so no
      pinned text says how one of another writing mode is laid out (CSS Ruby 1 names a writing mode only for
      inter-character annotations, refused at 1b), and the pinned browsers disagree on the sizes and places of such an
-     annotation, base and container. Ruby's slice (3.9d) decides it, with a ruling; until then it is refused, and laid
-     out in its parent's writing mode. */
+     annotation, base and container: neither the text nor the browsers decide it, and it is refused, and laid out in its
+     parent's writing mode. */
   if (parent_flow && display.ruby != GLAY_RUBY_NONE && gmark_css_computed_flow(style).writing_mode != parent_flow->writing_mode &&
-      (r = refuse(c, n, pseudo, "a ruby box whose writing mode is not its parent's", "3.9d", error)) != GLAY_OK) {
+      (r = refuse(c, n, pseudo,
+           "a ruby box whose writing mode is not its parent's (no pinned text lays one out, and the pinned browsers disagree)",
+           "out", error)) != GLAY_OK) {
     goto done;
   }
   if (place && place->ruby && display.kind != GLAY_DISPLAY_INLINE && display.kind != GLAY_DISPLAY_INLINE_BLOCK &&

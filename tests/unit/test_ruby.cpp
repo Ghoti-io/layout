@@ -300,10 +300,9 @@ TEST(Ruby, RefusalsNameTheirStep) {
       {"<ruby>XX<rt><span>pp</span></rt></ruby>", "", "an inline box or atomic inline in a ruby annotation", "1b"},
       {"<ruby>XX<rt></rt></ruby>", "", "an empty ruby annotation", "1b"},
       {"<ruby><ruby>X<rt>p</rt></ruby><rt>pp</rt></ruby>", "", "ruby inside a ruby base", "1b"},
-      {"<ruby>XX<rt>p<ruby>X<rt>p</rt></ruby></rt></ruby>", "", "ruby inside a ruby annotation", "3.9"},
-      {"<ruby>X<br>X<rt>pp</rt></ruby>", "", "a forced line break in a ruby base", "3.9"},
-      {"<ruby>XX<rt>p<br>p</rt></ruby>", "", "a forced line break in a ruby annotation", "3.9"},
-      {"<ruby>XX<rt>p</rt> <rt>p</rt></ruby>", "", "white space between ruby annotations", "3.9"},
+      {"<ruby>XX<rt>p<ruby>X<rt>p</rt></ruby></rt></ruby>", "", "ruby inside a ruby annotation", "1b"},
+      {"<ruby>X<br>X<rt>pp</rt></ruby>", "", "a forced line break in a ruby base", "1b"},
+      {"<ruby>XX<rt>p</rt> <rt>p</rt></ruby>", "", "white space between ruby annotations", "1b"},
       // In flow, inlinified (Ruby.ABlockInsideIsInlinified); out of flow, not built.
       {"<ruby>X<span style='float:left'>X</span><rt>p</rt></ruby>", "", "float on a box inside a ruby box", "7"},
       {"<ruby>X<span style='position:absolute'>X</span><rt>p</rt></ruby>", "",
@@ -318,29 +317,24 @@ TEST(Ruby, RefusalsNameTheirStep) {
           "a ruby base ending in white space whose text-wrap-mode is not its ruby container's", "1b"},
       {"<ruby>XX<rt style='white-space-collapse:preserve'>pp</rt></ruby>", "", "white-space-collapse: a ruby annotation's other than its block container's",
           "1b"},
-      {"<ruby>XX<rt style='visibility:collapse'>pp</rt></ruby>", "", "visibility: collapse on a ruby annotation", "3.9"},
-      {"<ruby style='text-emphasis:dot'>XX<rt>pp</rt></ruby>", "", "text-emphasis-style in a ruby", "3.9"},
-      // Ruby's part of 3.9: what it waits on is how a ruby lays out its bases and annotations (and
-      // Ruby.AFirstLetterInsideIsRuby's).
+      {"<ruby>XX<rt style='visibility:collapse'>pp</rt></ruby>", "", "visibility: collapse on a ruby annotation", "1b"},
+      {"<ruby style='text-emphasis:dot'>XX<rt>pp</rt></ruby>", "", "text-emphasis-style in a ruby", "1b"},
       {"<ruby>XX<rt>pp</rt></ruby>", "div::first-line{font-size:30px}",
-          "ruby in a block container whose ::first-line sets a property inline layout reads", "3.9d"},
-      {"<ruby>XX<rt>XX</rt></ruby>", "", "a ruby annotation of its base's own text", "3.9"},
+          "ruby in a block container whose ::first-line sets a property inline layout reads", "1b"},
+      {"<ruby>XX<rt>XX</rt></ruby>", "", "a ruby annotation of its base's own text", "1b"},
       {"<ruby dir=rtl>XX<rt>pp</rt></ruby>", "", "ruby in bidirectional text", "1b"},
       {"<ruby>XX<rt>pp</rt></ruby>\xD7\x90", "", "ruby in bidirectional text", "1b"},
       {"<span dir=rtl style='unicode-bidi:embed'>X<ruby dir=ltr>XX<rt>pp</rt></ruby></span>", "", "ruby in bidirectional text",
           "1b"},
-      {"<ruby>XX<rtc style='display:ruby-text-container'></rtc></ruby>", "", "an empty ruby annotation container", "3.9"},
-      {"<ruby>X<i><rt>a</rt></i><i><rt>b</rt></i><i><rt>c</rt></i><i><rt>d</rt></i><i><rt>e</rt></i><i><rt>f</rt></i>"
-       "<i><rt>g</rt></i><i><rt>h</rt></i><i><rt>i</rt></i></ruby>",
-          "i{display:ruby-text-container}", "more than eight ruby annotation levels", "3.9"},
+      {"<ruby>XX<rtc style='display:ruby-text-container'></rtc></ruby>", "", "an empty ruby annotation container", "1b"},
       {"<span style='display:block ruby'>X<rt>p</rt></span>", "", "display: block ruby", "3.9"},
       // A ruby container or internal ruby box of another writing mode, which no pinned text lays out (context.c).
       {"<ruby>XX<rt style='writing-mode:vertical-rl'>pp</rt></ruby>", "", "a ruby box whose writing mode is not its parent's",
-          "3.9d"},
+          "out"},
       {"<ruby><rb style='writing-mode:vertical-lr'>XX</rb><rt>pp</rt></ruby>", "",
-          "a ruby box whose writing mode is not its parent's", "3.9d"},
+          "a ruby box whose writing mode is not its parent's", "out"},
       {"<ruby style='writing-mode:vertical-rl'>XX<rt>pp</rt></ruby>", "", "a ruby box whose writing mode is not its parent's",
-          "3.9d"},
+          "out"},
   };
   for (const auto & k : cases) {
     Page p(std::string("<div>Y") + k.body + "Y</div>", std::string(kBase) + k.style, false, true);
@@ -351,14 +345,100 @@ TEST(Ruby, RefusalsNameTheirStep) {
   }
 }
 
-// A ::first-letter whose letter is in a ruby is ruby's part of 3.9, as the ruby under a ::first-line in
-// Ruby.RefusalsNameTheirStep.
-TEST(Ruby, AFirstLetterInsideIsRuby) {
-  Page p("<div><ruby>XX<rt>pp</rt></ruby>Y</div>", std::string(kBase) + "div::first-letter{color:red}", false, true);
+// A ::first-letter whose letter is in a ruby base is an inline box in the base (CSS Pseudo 4, 3.1: "the first letter of
+// the first formatted line"; a ruby base holds inline content), laid out with the ruby as any inline box there is: the
+// 40px base, the 20px annotation centered over it. One in another font or size is ruby base content in a font other
+// than its ruby container's (refused for 1b, as any inline box in a base is).
+TEST(Ruby, AFirstLetterInsideIsLaidOut) {
+  {
+    Page p("<div>Y<ruby id=r>XX<rt id=t>pp</rt></ruby>Y</div>", std::string(kBase) + "div::first-letter{color:red}", false, true);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+    EXPECT_EQ(l.at(p.el("#r")), R(20, 10, 40, 20));
+    EXPECT_EQ(l.at(p.el("#t")), R(20, 0, 40, 10)); // its box spans the column
+  }
+  Page p("<div><ruby>XX<rt>pp</rt></ruby>Y</div>", std::string(kBase) + "div::first-letter{font-size:40px}", false, true);
   Context cx(p, false);
   Laid l;
   ASSERT_NO_FATAL_FAILURE(lay(l, cx));
-  EXPECT_TRUE(refused(cx, "::first-letter in a ruby", "3.9d")) << all(cx);
+  EXPECT_TRUE(refused(cx, "ruby base content in a font, size or line-height other than its ruby container's", "1b")) << all(cx);
+}
+
+// CSS Ruby 1, 2.2: "Convert all forced line breaks inside ruby annotations (regardless of 'white-space' value) as defined
+// for collapsible segment breaks" (CSS Text 3, 4.1.2 and 4.1.3). A br, a segment break the annotation's white space
+// collapses and one it keeps are each one space between two letters, the collapsible spaces around it go, and an
+// annotation whose white space is kept keeps its spaces.
+TEST(Ruby, ForcedBreaksInAnAnnotationAreSegmentBreaks) {
+  Page p("<div id=a>Y<ruby>X<rt id=t1>pp<br>pp</rt></ruby>Y</div>"
+         "<div>Y<ruby>X<rt id=t2>pp\npp</rt></ruby>Y</div>"
+         "<div>Y<ruby>X<rt id=t3>pp <br> pp</rt></ruby>Y</div>"
+         "<div style='white-space:pre'>Y<ruby>X<rt id=t4 style='white-space:pre'>p  p</rt></ruby>Y</div>"
+         "<div style='white-space:pre'>Y<ruby>X<rt id=t5 style='white-space:pre'>pp\npp</rt></ruby>Y</div>"
+         "<div style='white-space:pre-line'>Y<ruby>X<rt id=t6 style='white-space:pre-line'>pp \n\n pp<br></rt></ruby>Y</div>",
+      kBase, false, true);
+  Context cx(p, false);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+  for (const char * id : {"#t1", "#t2", "#t3", "#t5", "#t6"}) {
+    EXPECT_EQ(l.at(p.el(id)).w, 50 * 64) << id;
+  }
+  EXPECT_EQ(l.at(p.el("#t4")).w, 40 * 64);
+}
+
+// The segment break of an annotation is removed, not made a space, between two ideographic characters where its white
+// space collapses, as layout-inline removes one in a paragraph (and kept as a space beside a zero width space, as there);
+// where it is kept (a forced line break, converted), beside
+// a zero width space and between two East Asian wide characters neither of them Hangul (CSS Text 3, 4.1.3 leaves the
+// rule to the UA; this is the one CSS Text 4 drafted, as the block overflow ellipsis has it); under `discard` every space and break goes; under `preserve-breaks` the
+// spaces beside a break go with it; one at the start or end is removed; a run of them is one. Each annotation is
+// measured against the text it should be.
+TEST(Ruby, ASegmentBreakBesideEastAsianTextOrAZeroWidthSpaceIsRemoved) {
+  const char * const a = "\xE3\x81\x82", * const han = "\xED\x95\x9C";
+  auto div = [](const char * id, const std::string & text, const char * style = "") {
+    return std::string("<div style='") + style + "'>Y<ruby>X<rt id=" + id + " style='" + style + "'>" + text + "</rt></ruby>Y</div>";
+  };
+  Page p(div("t1", std::string(a) + "\n" + a) + div("r1", std::string(a) + a) + div("t2", "p\xE2\x80\x8B\np", "white-space-collapse:preserve-breaks") +
+             div("r2", "p\xE2\x80\x8Bp") + div("t3", std::string(han) + "\n" + han) + div("r3", std::string(han) + " " + han) +
+             div("t4", std::string(a) + "<br>p") + div("r4", std::string(a) + " p") +
+             div("t5", "p p\npp", "white-space-collapse:discard") + div("r5", "pppp") +
+             div("t6", std::string(a) + " \n " + a, "white-space-collapse:preserve-breaks") + div("r6", std::string(a) + a) +
+             div("t7", "\npp<br>", "white-space-collapse:preserve") + div("r7", "pp") +
+             div("t8", "p \n\n p", "white-space-collapse:preserve") + div("r8", "p   p", "white-space-collapse:preserve") +
+             div("t9", std::string(han) + "\n" + han, "white-space-collapse:preserve-breaks") + div("r9", std::string(han) + " " + han) +
+             div("t10", "p\xE2\x80\x8B\np") + div("r10", "p\xE2\x80\x8B p"),
+      std::string(kBase) + "ruby{ruby-align:center}", false, true);
+  Context cx(p, false);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+  for (int i = 1; i <= 10; i++) {
+    std::string t = "#t" + std::to_string(i), r = "#r" + std::to_string(i);
+    EXPECT_EQ(l.at(p.el(t.c_str())).w, l.at(p.el(r.c_str())).w) << t;
+  }
+}
+
+// Nine annotation levels, each an annotation container over the one base: each is laid out (CSS Ruby 1, 2.3 sets no
+// limit); under `ruby-position: over` the first is over the base and each later one over the one before it.
+TEST(Ruby, MoreThanEightLevels) {
+  std::string body = "<div>Y<ruby id=r>X";
+  for (int i = 0; i < 9; i++) {
+    body += "<i id=c" + std::to_string(i) + "><rt>p</rt></i>";
+  }
+  body += "</ruby>Y</div>";
+  Page p(body, std::string(kBase) + "i{display:ruby-text-container} ruby{ruby-position:over}", false, true);
+  Context cx(p, false);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+  for (int i = 0; i < 9; i++) {
+    EXPECT_EQ(l.at(p.el(("#c" + std::to_string(i)).c_str())).h, 10 * 64) << i;
+    if (i) {
+      EXPECT_EQ(l.at(p.el(("#c" + std::to_string(i)).c_str())).y + 10 * 64, l.at(p.el(("#c" + std::to_string(i - 1)).c_str())).y) << i;
+    }
+  }
 }
 
 // CSS Ruby 1, 2.2 step 1: an in-flow block inside a ruby box is inlinified, at any depth through inline boxes and

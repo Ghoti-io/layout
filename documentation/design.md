@@ -1708,7 +1708,7 @@ an anonymous annotation inside an annotation container. A run of bases makes a
 base container and a run of annotations an annotation container. White space
 is discarded at the edges of the containers and between a base container and
 its annotation containers. White space between bases and between segments is
-kept as text, and white space between annotations is refused (3.9). Each level
+kept as text, and white space between annotations is refused (1b, below). Each level
 pairs its annotations with the segment's bases in order. An annotation past the
 bases pairs with an anonymous empty base, which is an object of no advance
 with its ruby container's content area. A level holding one anonymous
@@ -1781,28 +1781,51 @@ The rest of what layout-inline cannot lay out is refused for it (1b):
 - a ruby inside a base;
 - a spanning annotation over bases that another level annotates one by one.
 
+These are refused for layout-inline too (1b):
+
+- a forced line break in a base (layout-inline sets a base on one line);
+- white space between two annotations (an inter-annotation white space column:
+  layout-inline trims an annotation's white space);
+- a ruby inside an annotation or an annotation container (an annotation's text
+  has no annotations of its own);
+- an empty annotation container (CSS Ruby 1, 3.1: it is as one empty
+  annotation, and layout-inline's annotation has text);
+- the hidden annotations of 2.4 (`visibility: collapse`, and an annotation of
+  its base's own text), which take no room yet separate their level's
+  annotations into segments: layout-inline has no such annotation;
+- `vertical-align` other than `baseline` on a ruby box (3.3 leaves open how far
+  it moves ruby boxes, "ISSUE: Define the extent to which 'vertical-align'
+  affects these ruby boxes", and layout-inline places ruby from its base's
+  glyphs, not shifted boxes);
+- `text-emphasis-style` in a ruby (layout-inline sets emphasis marks and ruby
+  as annotations, not both over one base);
+- a ruby in a block container whose `::first-line` sets a property inline layout
+  reads (layout-inline takes one style for an annotation, whichever line its
+  base is set on).
+
 A ruby container or internal ruby box whose writing mode is not its parent's
-is refused for 3.9d, ruby's part of that step: CSS Writing Modes 4, 3.2 makes an
-`inline` box of another writing mode an inline-block and a block container a
-flow root, and a ruby box is neither, so no pinned text lays one out, and the
-pinned browsers disagree on the sizes and places of such an annotation, base
-and container. It is laid out in its parent's writing mode meanwhile. Two
-more are 3.9d's, because what they wait on is how a ruby lays out its bases
-and annotations: `::first-letter` in a ruby, and a ruby in a block container
-whose `::first-line` sets a property inline layout reads (layout-inline sets a
-ruby from the styles of its own boxes, not from the first line's).
+is refused as `out`: CSS Writing Modes 4, 3.2 makes an `inline` box of another
+writing mode an inline-block and a block container a flow root, and a ruby box
+is neither, so no pinned text lays one out, and the pinned browsers disagree on
+the sizes and places of such an annotation, base and container. It is laid out
+in its parent's writing mode.
 
-The following are refused for 3.9:
-
-- a forced line break in a base or an annotation, and a segment break in an
-  annotation's text;
-- `white-space-collapse` other than `collapse` in an annotation that holds white
-  space;
-- a ruby inside an annotation;
-- an empty annotation container, and more than eight levels;
-- the hidden annotations of 2.4 (`visibility: collapse`, and an annotation of its
-  base's own text);
-- `text-emphasis-style` and `vertical-align` other than baseline in a ruby.
+An annotation's text is set by layout-inline under its paragraph's white space,
+which is the annotation's (one whose `white-space-collapse` is not its block
+container's is refused, 1b). CSS Ruby 1, 2.2 says to "Convert all forced line
+breaks inside ruby annotations (regardless of 'white-space' value) as defined
+for collapsible segment breaks": a `br` in an annotation is a segment break in
+its text. Under `collapse` and `discard` layout-inline collapses or drops it as
+it does any in the paragraph. Under the other values layout converts each run
+of them (one break, CSS Text 3, 4.1.1), with the spaces and tabs beside it where
+they collapse (`preserve-breaks`), to a space, or to nothing beside a zero width
+space, between two East Asian wide characters neither of them Hangul, or at the
+annotation's start or end (4.1.3 leaves the rule to the UA; this is the one CSS
+Text 4 drafted, which the block overflow ellipsis takes too, and which differs
+from layout-inline's paragraph rule, a removal between two ideographic
+characters). A `::first-letter` in
+a base is an inline box in the base like any other. A ruby has as many
+annotation levels as it has annotation containers.
 
 A ruby refused in a non-strict layout is laid out as the inline boxes it is
 made of.
