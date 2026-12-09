@@ -19,8 +19,8 @@
  */
 
 // unicode-bidi in inline formatting contexts (step 3.3g; CSS Writing Modes 4, 2.2 to 2.4; CSS 2 §8.6, §9.10): embeddings,
-// overrides, isolates and plaintext on inline boxes and on block containers, an inline box split by reordering, and
-// what layout-inline's one control per span cannot carry, refused by name. Text is set in Ahem, whose letters are a
+// overrides, isolates and plaintext on inline boxes and on block containers, nested and across line breaks, an inline box
+// split by reordering, and what a box the line height quirk sets aside cannot carry, refused by name. Text is set in Ahem, whose letters are a
 // 1em square and which has no Hebrew: a Hebrew letter is its .notdef glyph, also 1em, and its bidi class is still R.
 
 #include "test_helpers.h"
@@ -214,7 +214,8 @@ TEST(Inline, EdgesAreOnTheSidesTheBoxsDirectionNames) {
 }
 
 // A plaintext block's paragraph takes its direction from its first strong character (CSS Writing Modes 4, 2.2; UAX #9,
-// P2 and P3, "rather than by the direction property"), and with none is left to right (P3); its lines align by it.
+// P2 and P3, "rather than by the direction property"), and with none is left to right (P3); its lines align by it where
+// it has a strong character.
 TEST(Block, PlaintextFindsItsDirection) {
   Page p("<div class=p id=a>אב <span id=s>ab</span></div><div class=p id=b>ab <span id=t>cd</span></div>"
          "<div class=p id=c>12 <span id=u>34</span></div><div class=p id=d>‏<span id=w>ab</span></div>",
@@ -226,8 +227,10 @@ TEST(Block, PlaintextFindsItsDirection) {
   EXPECT_EQ(l.at(p.el("#s")), R(100, 0, 40, 20));
   // Left to right, though the block is rtl: from the left.
   EXPECT_EQ(l.at(p.el("#t")), R(60, 20, 40, 20));
-  // No strong character: left to right though the block is rtl, so from the left, 12 then 34.
-  EXPECT_EQ(l.at(p.el("#u")), R(60, 40, 40, 20));
+  // No strong character: a left-to-right paragraph (P3), 12 then 34, though the block is rtl; but the line's base
+  // direction, which aligns it, is the block's (CSS Text 3, 7.3: a line with no strong directionality takes the line
+  // before's, and the first line its containing block's), so it is set from the right.
+  EXPECT_EQ(l.at(p.el("#u")), R(160, 40, 40, 20));
   // A right-to-left mark first: rtl, the Latin set at the right (the mark has no advance).
   EXPECT_EQ(l.at(p.el("#w")).x + l.at(p.el("#w")).w, px(200));
   EXPECT_TRUE(cx.refused.features.empty());
@@ -244,64 +247,150 @@ TEST(Block, OverrideReversesAllOfIt) {
   EXPECT_TRUE(cx.refused.features.empty());
 }
 
-// What one control per span cannot carry, and the edges of a box bidi reordering may split, refused by name.
-TEST(Refusals, WhatOneControlASpanCannotCarry) {
-  const char * edges = "margin, border or padding on an inline box that bidi reordering may split (CSS Writing Modes 4, "
-                       "2.4.5.1 counts it split even where its parts end up side by side; layout-inline joins parts that "
-                       "nothing lies between) (1b)";
-  const char * clone = "box-decoration-break: clone on an inline box with margin, border or padding that bidi reordering "
-                       "may split (each fragment takes its edges; layout-inline repeats them on each line, not on each "
-                       "piece of one) (1b)";
+// An override's control spans a forced line break, and each line is reordered apart (UAX #9, L1 and L2, after the
+// embedding levels are found for the whole paragraph): "abcd" then "efgh" right to left read dcba and hgfe, and the box
+// is one fragment on each line.
+TEST(Inline, AControlSpansAForcedBreak) {
+  Page p("<div><span id=o><span id=p>ab</span><span id=q>cd</span><br><span id=r>ef</span><span id=s>gh</span></span></div>",
+      std::string(kBase) + "#o{unicode-bidi:bidi-override;direction:rtl}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+  EXPECT_EQ(l.at(p.el("#q")), R(0, 0, 40, 20));
+  EXPECT_EQ(l.at(p.el("#p")), R(40, 0, 40, 20));
+  EXPECT_EQ(l.at(p.el("#s")), R(0, 20, 40, 20));
+  EXPECT_EQ(l.at(p.el("#r")), R(40, 20, 40, 20));
+  EXPECT_EQ(l.rects[p.el("#o")].size(), 2u);
+}
+
+// Controls nest (X1 to X5): a left-to-right embedding inside a right-to-left override is at level 2, where its letters
+// are left to right again, and the override's own "ab" at level 1 reads ba. L2 reverses cdef (level 2) and then the
+// whole line (level 1 and up): cdef, then ba.
+TEST(Inline, ControlsNest) {
+  Page p("<div><span id=o><span id=p>ab</span><span id=i><span id=q>cd</span><span id=r>ef</span></span></span></div>",
+      std::string(kBase) + "#o{unicode-bidi:bidi-override;direction:rtl} #i{unicode-bidi:embed;direction:ltr}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+  EXPECT_EQ(l.at(p.el("#q")), R(0, 0, 40, 20));
+  EXPECT_EQ(l.at(p.el("#r")), R(40, 0, 40, 20));
+  EXPECT_EQ(l.at(p.el("#p")), R(80, 0, 40, 20));
+  EXPECT_EQ(l.at(p.el("#i")), R(0, 0, 80, 20));
+  EXPECT_EQ(l.at(p.el("#o")), R(0, 0, 120, 20));
+}
+
+// An isolate round more than one text run is one neutral to the text round it all the same (X5a, W1): in a 220px
+// right-to-left paragraph "אב ab cd 12", the isolate of "ab" and "cd" stands between the Hebrew and the digits, read from
+// the right, and inside it the two runs are left to right.
+TEST(Inline, AnIsolateRoundSeveralRuns) {
+  Page p("<div id=a><span id=h>אב</span> <span id=s><span id=x>ab</span> <span id=y>cd</span></span> <span id=n>12</span></div>",
+      std::string(kBase) + "#a{direction:rtl;width:220px} #s{unicode-bidi:isolate;direction:ltr}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+  EXPECT_EQ(l.at(p.el("#h")), R(180, 0, 40, 20));
+  EXPECT_EQ(l.at(p.el("#x")), R(60, 0, 40, 20));
+  EXPECT_EQ(l.at(p.el("#y")), R(120, 0, 40, 20));
+  EXPECT_EQ(l.at(p.el("#s")), R(60, 0, 100, 20));
+  EXPECT_EQ(l.at(p.el("#n")), R(0, 0, 40, 20));
+}
+
+// A plaintext block's forced break ends a bidi paragraph, and each paragraph takes its direction from its own first
+// strong character (CSS Writing Modes 4, 2.2; UAX #9, P2 and P3): the first line is left to right and starts at the left,
+// the second right to left and starts at the right (CSS Text 3, 7.3: under plaintext a line's base direction is its
+// paragraph's, and start alignment follows it).
+TEST(Block, PlaintextEachParagraphItsOwnDirection) {
+  Page p("<div id=a><span id=p>ab</span> <span id=q>cd</span><br><span id=r>אב</span> <span id=t>גד</span></div>",
+      std::string(kBase) + "#a{unicode-bidi:plaintext}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+  EXPECT_EQ(l.at(p.el("#p")), R(0, 0, 40, 20));
+  EXPECT_EQ(l.at(p.el("#q")), R(60, 0, 40, 20));
+  EXPECT_EQ(l.at(p.el("#r")), R(160, 20, 40, 20));
+  EXPECT_EQ(l.at(p.el("#t")), R(100, 20, 40, 20));
+}
+
+// A plaintext line with no strong character takes the line before's direction, and the first the block's (CSS Text 3,
+// 7.3): "12" after a Hebrew line is set from the right, and the first, digits only, from the left of an ltr block.
+TEST(Block, PlaintextNeutralLineTakesThePreviousDirection) {
+  Page p("<div id=a><span id=n>12</span><br><span id=r>אב</span><br><span id=m>34</span></div>",
+      std::string(kBase) + "#a{unicode-bidi:plaintext}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+  EXPECT_EQ(l.at(p.el("#n")), R(0, 0, 40, 20));
+  EXPECT_EQ(l.at(p.el("#r")), R(160, 20, 40, 20));
+  EXPECT_EQ(l.at(p.el("#m")), R(160, 40, 40, 20));
+}
+
+// An override block's text that keeps a segment break: each line is reordered apart, in the block's direction, and
+// aligned to its start, the right.
+TEST(Block, OverrideKeepsItsSegmentBreaks) {
+  Page p("<div id=a><span id=p>ab</span><span id=q>cd</span>\n<span id=r>ef</span></div>",
+      std::string(kBase) + "#a{unicode-bidi:isolate-override;direction:rtl;white-space:pre}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+  EXPECT_EQ(l.at(p.el("#q")), R(120, 0, 40, 20));
+  EXPECT_EQ(l.at(p.el("#p")), R(160, 0, 40, 20));
+  EXPECT_EQ(l.at(p.el("#r")), R(160, 20, 40, 20));
+}
+
+// Reordering splits a box with edges into fragments, as on an infinitely long line (CSS Writing Modes 4, 2.4.5.1):
+// "b א" then an outside ב, in a left-to-right paragraph, put ב between the box's two pieces. With
+// box-decoration-break: slice the box's start edge (left padding, 7px) is on its first piece and its end edge (3px) on
+// its last; with clone each piece has both (CSS Fragmentation 3, 5.4).
+TEST(Inline, EdgesOfABoxReorderingSplits) {
+  for (int clone = 0; clone < 2; clone++) {
+    Page p("<div>a<span id=e><span id=b>b </span><span id=h>א</span></span>ב</div>",
+        std::string(kBase) + "#e{padding:0 3px 0 7px}" + (clone ? " #e{box-decoration-break:clone}" : ""));
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+    const void * e = p.el("#e");
+    ASSERT_EQ(l.rects[e].size(), 2u) << clone;
+    std::vector<Rect> got = l.rects[e];
+    std::sort(got.begin(), got.end(), [](const Rect & x, const Rect & y) { return x.x < y.x; });
+    // a (0 to 20), then the first piece "b " with its start edge, then the right-to-left run בא from the left: ב
+    // outside, then the box's second piece holding א with its end edge.
+    EXPECT_EQ(got[0], R(20, 0, clone ? 50 : 47, 20)) << clone;
+    EXPECT_EQ(l.at(p.el("#b")), R(27, 0, 40, 20)) << clone;
+    int32_t second = clone ? 70 + 20 : 67 + 20;
+    EXPECT_EQ(got[1], R(second, 0, clone ? 30 : 23, 20)) << clone;
+    EXPECT_EQ(l.at(p.el("#h")), R(second + (clone ? 7 : 0), 0, 20, 20)) << clone;
+  }
+}
+
+// What box generation used to refuse round bidi controls, laid out with nothing refused.
+TEST(Refusals, NothingRefusedRoundBidiControls) {
   struct Case {
     const char * body;
     const char * sheet;
-    const char * feature;
   } cases[] = {
-      {"<div>a<span class=i>b</span></div>", ".i{unicode-bidi:isolate}", nullptr},
-      {"<div>a<span class=i>b<b>c</b></span></div>", ".i{unicode-bidi:isolate}",
-          "unicode-bidi: isolate, isolate-override or plaintext on an inline box whose content is more than one text run (1b)"},
-      {"<div>a<span class=i>b<b>c</b></span></div>", ".i{unicode-bidi:embed}", nullptr},
-      {"<div>a<span class=i>b<b class=i>c</b></span></div>", ".i{unicode-bidi:embed}",
-          "unicode-bidi other than normal on an inline box in another that has one (1b)"},
-      {"<div>a<span class=i>b<br>c</span></div>", ".i{unicode-bidi:embed}",
-          "unicode-bidi other than normal on an inline box that holds a forced line break (1b)"},
-      {"<div class=i>a<br>b</div>", ".i{unicode-bidi:plaintext}",
-          "unicode-bidi: plaintext on a block container whose inline content has a forced line break (1b)"},
-      {"<div class=o>a<span class=i>b</span></div>", ".o{unicode-bidi:bidi-override} .i{unicode-bidi:embed}",
-          "unicode-bidi other than normal on an inline box in a block container of bidi-override, isolate-override or plaintext (1b)"},
-      {"<div class=o style='white-space:pre'>a\nb</div>", ".o{unicode-bidi:isolate-override}",
-          "unicode-bidi: bidi-override or isolate-override on a block container whose text keeps a segment break (1b)"},
-      // The segment break is kept by the white space of the box its text is in, not the block container's.
-      {"<div class=o>a<span style='white-space:pre'>\nb</span></div>", ".o{unicode-bidi:isolate-override}",
-          "unicode-bidi: bidi-override or isolate-override on a block container whose text keeps a segment break (1b)"},
-      {"<div class=o style='white-space:pre'>a<span style='white-space:normal'>\nb</span></div>", ".o{unicode-bidi:isolate-override}",
-          nullptr},
-      // Edges on a box whose text is at one level, whichever way it reads and whatever the box's direction: one piece.
-      {"<div>a<span class=e>bc</span></div>", ".e{padding:0 3px 0 7px}", nullptr},
-      {"<div dir=rtl>א<span class=e>בג</span></div>", ".e{padding:0 3px 0 7px}", nullptr},
-      {"<div dir=rtl>א<span class=e>12</span></div>", ".e{padding:0 3px 0 7px}", nullptr},
-      {"<div dir=rtl>א<span class=e>ab</span></div>", ".e{padding:0 3px 0 7px}", nullptr},
-      {"<div>a<span class=e>אב</span></div>", ".e{padding:0 3px 0 7px}", nullptr},
-      {"<div>a<span class=e dir=rtl>bc</span></div>", ".e{padding:0 3px 0 7px}", nullptr},
-      {"<div>a<span class=e>bc</span></div>", ".e{padding:0 3px 0 7px;unicode-bidi:bidi-override;direction:rtl}", nullptr},
-      {"<div>a<span class=e>!</span>b</div>", ".e{padding:0 3px 0 7px}", nullptr},
-      {"<div>א<span class=e>!</span>ב</div>", ".e{padding:0 3px 0 7px}", nullptr},
-      // Text that may be at the embedding's level and above it: the box may be split.
-      {"<div>a<span class=e>bא</span></div>", ".e{padding:0 3px 0 7px}", edges},
-      {"<div>a<span class=e>b א</span>ב</div>", ".e{padding:0 3px 0 7px}", edges},
-      {"<div>a<span class=e>אב </span>ג</div>", ".e{padding:0 3px 0 7px}", edges},
-      {"<div dir=rtl>א<span class=e>a 1</span></div>", ".e{padding:0 3px 0 7px}", edges},
-      {"<div>a<span class=e>b א</span>ב</div>", ".e{padding:0 3px 0 7px;box-decoration-break:clone}", clone},
-      // Its own isolate keeps it together, and so does an override round it, and its own embedding two levels above
-      // the paragraph's where nothing else in the paragraph embeds.
-      {"<div>a<span class=e>b א</span>ב</div>", ".e{padding:0 3px 0 7px;unicode-bidi:embed}", nullptr},
-      {"<div>a<span class=e>b א</span>1</div>", ".e{padding:0 3px 0 7px;unicode-bidi:isolate;direction:rtl}", nullptr},
-      // Its own embedding one level above the paragraph's, where a number after it is above it too (U+0661 at 2,
-      // with the box's b, round its א at 1), or beside another embedding: it may be split.
-      {"<div>a<span class=e>b א</span>\xD9\xA1</div>", ".e{padding:0 3px 0 7px;unicode-bidi:embed;direction:rtl}", edges},
-      {"<div>a<span class=e>b א</span><span class=i>ב</span></div>",
-          ".e{padding:0 3px 0 7px;unicode-bidi:embed} .i{unicode-bidi:embed}", edges},
-      {"<div class=o>a<span class=e>b א</span>ב</div>", ".o{unicode-bidi:bidi-override} .e{padding:0 3px 0 7px}", nullptr},
+      {"<div>a<span class=i>b</span></div>", ".i{unicode-bidi:isolate}"},
+      {"<div>a<span class=i>b<b>c</b></span></div>", ".i{unicode-bidi:isolate}"},
+      {"<div>a<span class=i>b<b>c</b></span></div>", ".i{unicode-bidi:embed}"},
+      {"<div>a<span class=i>b<b class=i>c</b></span></div>", ".i{unicode-bidi:embed}"},
+      {"<div>a<span class=i>b<br>c</span></div>", ".i{unicode-bidi:embed}"},
+      {"<div class=i>a<br>b</div>", ".i{unicode-bidi:plaintext}"},
+      {"<div class=o>a<span class=i>b</span></div>", ".o{unicode-bidi:bidi-override} .i{unicode-bidi:embed}"},
+      {"<div class=o style='white-space:pre'>a\nb</div>", ".o{unicode-bidi:isolate-override}"},
+      {"<div class=o>a<span style='white-space:pre'>\nb</span></div>", ".o{unicode-bidi:isolate-override}"},
+      {"<div>a<span class=e>bא</span></div>", ".e{padding:0 3px 0 7px}"},
+      {"<div>a<span class=e>אב </span>ג</div>", ".e{padding:0 3px 0 7px}"},
+      {"<div dir=rtl>א<span class=e>a 1</span></div>", ".e{padding:0 3px 0 7px}"},
+      {"<div>a<span class=e>b א</span>\xD9\xA1</div>", ".e{padding:0 3px 0 7px;unicode-bidi:embed;direction:rtl}"},
+      {"<div>a<span class=e>b א</span><span class=i>ב</span></div>", ".e{padding:0 3px 0 7px;unicode-bidi:embed} .i{unicode-bidi:embed}"},
+      {"<div>a<span class=i>b<span class=e>c א</span></span>ב</div>",
+          ".i{unicode-bidi:isolate-override;direction:rtl} .e{padding:0 3px;box-decoration-break:clone;unicode-bidi:plaintext}"},
   };
   for (const Case & k : cases) {
     Page p(k.body, std::string(kBase) + k.sheet);
@@ -310,11 +399,56 @@ TEST(Refusals, WhatOneControlASpanCannotCarry) {
       Laid discarded;
       ASSERT_NO_FATAL_FAILURE(lay(discarded, cx));
     }
-    if (k.feature) {
-      ASSERT_FALSE(cx.refused.features.empty()) << k.body << k.sheet;
-      EXPECT_EQ(cx.refused.features[0], k.feature) << k.body << k.sheet;
-    } else {
-      EXPECT_TRUE(cx.refused.features.empty()) << k.body << k.sheet << ": " << cx.refused.features[0];
+    EXPECT_TRUE(cx.refused.features.empty()) << k.body << k.sheet << ": " << cx.refused.features[0];
+  }
+}
+
+// In quirks mode a box the line height calculation quirk sets aside still carries its control, round its text: an
+// override reverses "ab" and "cd" as one, though neither is one of layout-inline's boxes.
+TEST(Inline, AControlOnABoxTheQuirkSetsAside) {
+  Page p("<div><span id=o><span id=p>ab</span><span id=q>cd</span></span></div>",
+      std::string(kBase) + "#o{unicode-bidi:bidi-override;direction:rtl}");
+  Context cx(p, true, GLAY_DOCUMENT_QUIRKS);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_EQ(l.at(p.el("#q")), R(0, 0, 40, 20));
+  EXPECT_EQ(l.at(p.el("#p")), R(40, 0, 40, 20));
+}
+
+// In quirks mode an inline box the line height calculation quirk sets aside (no edges, not shifted) is not one of
+// layout-inline's boxes: its control is opened round each text run of its content, which is the same embedding or override
+// for one run or several, and the same isolate for one. Round more than one run an isolate is refused, and any control
+// round a forced break or with another box's control in or round it (each such box refused); a box with edges, or a
+// shifted one, is in the tree and takes them all.
+TEST(Refusals, WhatABoxTheQuirkSetsAsideCannotCarry) {
+  const char * refused = "unicode-bidi other than normal on an inline box the line height calculation quirk sets aside, round "
+                         "more than one text run, a forced line break or another box's unicode-bidi (1b)";
+  struct Case {
+    const char * body;
+    const char * sheet;
+    size_t refused; // how many boxes are refused
+  } cases[] = {
+      {"<div>a<span class=i>b</span></div>", ".i{unicode-bidi:isolate}", 0},
+      {"<div>a<span class=i>b<b>c</b></span></div>", ".i{unicode-bidi:embed;direction:rtl}", 0},
+      {"<div>a<span class=i>b<b>c</b></span></div>", ".i{unicode-bidi:isolate}", 1},
+      {"<div>a<span class=i>b<b>c</b></span></div>", ".i{unicode-bidi:plaintext}", 1},
+      {"<div>a<span class=i>b<b class=i>c</b></span></div>", ".i{unicode-bidi:embed}", 2},
+      {"<div>a<span class=i>b<br>c</span></div>", ".i{unicode-bidi:embed}", 1},
+      {"<div style='white-space:pre'>a<span class=i>b\nc</span></div>", ".i{unicode-bidi:embed}", 1},
+      {"<div>a<span class=i>b<b>c</b></span></div>", ".i{unicode-bidi:isolate;padding-left:1px}", 0},
+      {"<div>a<span class=i>b<br>c</span></div>", ".i{unicode-bidi:embed;vertical-align:1px}", 0},
+  };
+  for (const Case & k : cases) {
+    Page p(k.body, std::string(kBase) + k.sheet);
+    for (GLAY_DocumentMode mode : {GLAY_DOCUMENT_QUIRKS, GLAY_DOCUMENT_NO_QUIRKS}) {
+      Context cx(p, false, mode);
+      Laid discarded;
+      ASSERT_NO_FATAL_FAILURE(lay(discarded, cx));
+      if (k.refused && mode == GLAY_DOCUMENT_QUIRKS) {
+        EXPECT_EQ(cx.refused.features, std::vector<std::string>(k.refused, refused)) << k.body << k.sheet;
+      } else {
+        EXPECT_TRUE(cx.refused.features.empty()) << k.body << k.sheet << mode << ": " << cx.refused.features[0];
+      }
     }
   }
 }

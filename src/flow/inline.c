@@ -1241,6 +1241,13 @@ static bool far_start(const GMARK_CSS_Flow * f) {
   return s == GMARK_CSS_SIDE_RIGHT || s == GMARK_CSS_SIDE_BOTTOM;
 }
 
+/* far_start() of line `l` of a paragraph made with `po` in flow `f`: a line's inline base direction is the paragraph's
+   but under `unicode-bidi: plaintext`, where it is its bidi paragraph's (CSS Text 3, 7.3; GLAYINLINE_Line::rtl), and the
+   other direction has its start on the other side. */
+static bool line_far(const GMARK_CSS_Flow * f, const GLAYINLINE_ParagraphOptions * po, const GLAYINLINE_Line * l) {
+  return far_start(f) != (l->rtl != (po->direction == GFNT_BIDI_RTL));
+}
+
 /* Whether the dominant baseline of vertical text in `f` is central (CSS Inline 3, 3.1: `dominant-baseline: auto` is
    central in vertical-rl and vertical-lr under mixed or upright, and alphabetic under sideways and in the sideways
    modes). */
@@ -1268,8 +1275,8 @@ static GLAYINLINE_WritingMode inline_writing_mode(const GMARK_CSS_Flow * f) {
    isolation on a ruby container and its internal boxes (`normal` and `embed` compute to `isolate`). Ruby is laid out
    only in a paragraph that reorders nothing, its boxes and what is round them left to right (ruby_verdict(): ruby in
    bidirectional text is refused), where every level is even and an isolate changes no character's level parity nor
-   any order: that isolate is taken as `normal`, so that a ruby's content is not one span's control (context.c,
-   bidi_check()). A ruby refused, laid out as the inline boxes it is, is laid out so too. */
+   any order: that isolate is taken as `normal`, which lays it out the same. A ruby refused, laid out as the inline
+   boxes it is, is laid out so too. */
 static GLAYINLINE_UnicodeBidi bidi_kind(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s) {
   const GMARK_CSS_Value * v = get(s, env->p.unicode_bidi);
   if (glay__is_keyword(v, "isolate") && glay__ruby_role_of(env->flow, s) != GLAY_RUBY_NONE) {
@@ -1292,35 +1299,6 @@ static GLAYINLINE_SpanDirection span_direction(const GMARK_CSS_Computed_Style * 
   GMARK_CSS_Flow f = gmark_css_computed_flow(s);
   return gmark_css_flow_used_direction(&f) == GMARK_CSS_DIRECTION_RTL ? GLAYINLINE_SPAN_DIRECTION_RTL
                                                                        : GLAYINLINE_SPAN_DIRECTION_LTR;
-}
-
-/* The base direction of a paragraph under `unicode-bidi: plaintext` (CSS Writing Modes 4, 2.2: rules P2 and P3 of UAX #9,
-   "rather than by the direction property": where it has no strong character, P3 makes it left to right, whatever the
-   block's `direction`, as both pinned browsers do). The characters
-   between an isolate initiator and its matching PDI are skipped, as P2 says; the box tree refuses inline boxes of a
-   `unicode-bidi` other than normal in such a block and forced breaks in it (context.c, bidi_check()), so the text is one
-   paragraph with no controls but its own. */
-static GFNT_BidiDirection plaintext_direction(const char * text, size_t length) {
-  size_t depth = 0;
-  for (size_t i = 0; text && i < length;) {
-    uint32_t cp = 0;
-    size_t n = guni_utf8_decode(text + i, length - i, &cp, NULL);
-    GUNI_BidiClass k = guni_bidi_class(cp);
-    i += n ? n : 1;
-    if (k == GUNI_BIDI_LRI || k == GUNI_BIDI_RLI || k == GUNI_BIDI_FSI) {
-      depth++;
-    }
-    else if (k == GUNI_BIDI_PDI) {
-      depth -= depth > 0;
-    }
-    else if (depth == 0 && k == GUNI_BIDI_L) {
-      return GFNT_BIDI_LTR;
-    }
-    else if (depth == 0 && (k == GUNI_BIDI_R || k == GUNI_BIDI_AL)) {
-      return GFNT_BIDI_RTL;
-    }
-  }
-  return GFNT_BIDI_LTR;
 }
 
 /* ---- the checks ---- */
@@ -1604,9 +1582,8 @@ GLAY_Result glay__inline_check_nested(GLAY_InlineEnv * env, const GMARK_CSS_Comp
 GLAY_Result glay__inline_check_marker(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container,
     const GMARK_CSS_Computed_Style * parent, const GMARK_CSS_Computed_Style * shifted_in, const GMARK_CSS_Computed_Style * style,
     GLAY_InlineRefuseFn refuse, void * user, GLAY_Error * error) {
-  /* A marker's content is one span, its text, so its `unicode-bidi` (CSS Lists 3, 3.1: the UA sheet's isolate) is the
-     control around that span, which layout-inline opens (paragraph_make()); an outside marker's is its own block
-     container's. */
+  /* A marker's `unicode-bidi` (CSS Lists 3, 3.1: the UA sheet's isolate) is its box's in layout-inline's tree, round
+     its content (box_fill()); an outside marker's is its own block container's. */
   return glay__inline_check_nested(env, container, parent, shifted_in, style, true, false, false, refuse, user, error);
 }
 
@@ -2944,12 +2921,13 @@ static GLAY_Result ruby_verdict_at(GLAY_InlineEnv * env, const GLAY_RubyPlan * p
     }
   }
   /* CSS Ruby 1, 3.5: the ruby container and its internal boxes are isolates, their segments, bases and annotations
-     ordered by their containers' direction. layout-inline opens one control around one span's text, and none around
-     more than one span or nested in another (context.c, bidi_check()), so a ruby, whose content is spans of its own, is
-     laid out only where the isolates change no order (bidi_kind()). */
+     ordered by their containers' direction. layout-inline's annotations are byte ranges of the paragraph, each with its
+     text, which reordering does not keep together as columns, nor orders by a ruby's direction; so a ruby is laid out
+     only where the isolates change no order (bidi_kind()). */
   if (rtl || bidi_paragraph(env, at)) {
-    *v = refused("ruby in bidirectional text (CSS Ruby 1, 3.5 isolates the ruby container and each base and annotation; "
-                 "layout-inline opens one control per span, not one around several spans or nested in another)",
+    *v = refused("ruby in bidirectional text (CSS Ruby 1, 3.5 isolates the ruby container and each base and annotation and "
+                 "orders them by their containers' direction; layout-inline's annotations are byte ranges of the paragraph, "
+                 "which reordering does not keep together as columns)",
         "1b");
   }
   return GLAY_OK;
@@ -5675,9 +5653,6 @@ static GLAY_Result ruby_make(Para * p, bool * clamped, GLAY_Error * error) {
    unshifted box with no inline-axis edges, which counts towards its line's height only through its own text (the
    Quirks Mode Standard; design.md §12, "The line height quirks"), as its spans do. An empty box, or one of forced
    breaks alone, is an object as long as its edges (leave()), and its box has none of its own. */
-/* Whether element `e` is one of layout-inline's inline boxes: every inline box but a ::first-letter with `initial-letter`
-   (laid out on its own), and under the line height quirks not one with no inline-axis margin, border or padding that is not shifted,
-   which contributes to a line only through its own text, as its parent does. */
 /* Whether inline box `e` is one of layout-inline's boxes (GLAYINLINE_InlineBox): all but an initial letter, which is
    laid out on its own, and a box the line height calculation quirk sets aside, unless it is shifted (its shift is
    carried by what is in it). */
@@ -5710,6 +5685,11 @@ static GLAY_Result box_fill(Para * p, const Elem * e, GLAYINLINE_InlineBox * x, 
     return r;
   }
   letter_sized(p, &x->style);
+  /* Its `unicode-bidi`, in its used direction, round all its content (CSS Writing Modes 4, 2.2): nested in its parent
+     box's, and opened again after a paragraph break inside it, by layout-inline. */
+  if ((x->style.unicode_bidi = bidi_kind(env, e->style)) != GLAYINLINE_UNICODE_BIDI_NORMAL) {
+    x->style.direction = span_direction(e->style);
+  }
   if (shifted(&e->shift)) {
     shift_to(b, e, &x->style.alignment, &x->style.baseline_shift, &x->style.baseline_shift_value, clamped);
   }
@@ -5938,25 +5918,19 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
       h->spans[i].length = p->b.info[i].end - p->b.info[i].start;
       *ts = base;
       letter_sized(p, ts);
-      /* CSS Writing Modes 4, 2.2: the embedding, override or isolate of the inline box the span is in (its nearest with
-         one; the box tree refuses two around one span, and an isolate around more than one span, context.c
-         bidi_check()), in that box's direction, around the span's text, which is the box's control around its content
-         (layout-inline opens one per span, and an embedding or override closed and opened again between two spans is the
-         same levels as one around both). An atomic inline's own value is its own content's: its object is in the box it
-         is in. Under a block container's bidi-override or isolate-override, whose content holds no such box, every span is
-         overridden in the container's direction, which is the override of its root inline box. */
-      for (size_t x = owner; x != SIZE_MAX; x = p->b.elems[x].parent) {
+      /* CSS Writing Modes 4, 2.2: an inline box's embedding, override or isolate is its box's in layout-inline's tree,
+         round all its content (box_fill()). An inline box left out of the tree (one the line height calculation quirk
+         sets aside, an initial letter's object) has its control round the span's text instead: the span's nearest such box below the nearest one in
+         the tree, which the box tree lets hold no forced break, no other box of a `unicode-bidi` of its own, and as an
+         isolate one span only (context.c, bidi_check()). An atomic inline's own value is its own content's: its object is
+         in the box it is in. */
+      for (size_t x = owner; x != SIZE_MAX && !in_tree(env, &p->b.elems[x]); x = p->b.elems[x].parent) {
         GLAYINLINE_UnicodeBidi k = bidi_kind(env, p->b.elems[x].style);
         if (k != GLAYINLINE_UNICODE_BIDI_NORMAL) {
           ts->unicode_bidi = k;
           ts->direction = span_direction(p->b.elems[x].style);
           break;
         }
-      }
-      if (ts->unicode_bidi == GLAYINLINE_UNICODE_BIDI_NORMAL && (bidi_kind(env, cs) == GLAYINLINE_UNICODE_BIDI_OVERRIDE ||
-                                                                 bidi_kind(env, cs) == GLAYINLINE_UNICODE_BIDI_ISOLATE_OVERRIDE)) {
-        ts->unicode_bidi = GLAYINLINE_UNICODE_BIDI_OVERRIDE;
-        ts->direction = span_direction(cs);
       }
       if (p->b.info[i].mark) {
         /* The block overflow ellipsis: "an anonymous inline ... assigned unicode-bidi: isolate, with the same embedding
@@ -6123,10 +6097,13 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
     p->po.hanging_indent = hanging;
     p->po.indent_each_line = each;
   }
+  /* CSS Writing Modes 4, 2.2: the block container's `direction`, and its `unicode-bidi`, which on a block does something
+     only as an override (round the text of each of its bidi paragraphs) or as `plaintext` (each bidi paragraph's
+     direction found from its own text by UAX #9 P2 and P3, and each line's from its paragraph, CSS Text 3, 7.3:
+     GLAYINLINE_Line::rtl). Under `text-orientation: upright` the used direction is `ltr` and every character is strong
+     left to right (5.1), where `plaintext` finds left to right as `normal` does. */
   p->po.direction = gmark_css_flow_used_direction(flow) == GMARK_CSS_DIRECTION_RTL ? GFNT_BIDI_RTL : GFNT_BIDI_LTR;
-  if (bidi_kind(env, cs) == GLAYINLINE_UNICODE_BIDI_PLAINTEXT) {
-    p->po.direction = plaintext_direction(h->text, p->b.length);
-  }
+  p->po.unicode_bidi = bidi_kind(env, cs);
   p->po.white_space_collapse = p->ws.collapse;
   p->po.no_wrap = p->ws.no_wrap;
   /* The root inline box (CSS 2 §10.8.1: each line box starts with a zero-width inline box of the block's font), except
@@ -6772,8 +6749,11 @@ typedef struct Emit {
   bool plan_found, tail_cut;
   GLAY_Unit tail_top;
   /* `text-overflow` of the box whose lines these are (CSS Overflow 4: an anonymous block's is its block container's): the
-     mark at the start or end edge of a line, where that box clips, laid out (held; NULL: none). */
-  OverflowMark * mark_start, * mark_end;
+     mark of each slot (GLAY_OverflowMarkSlot), where that box clips, laid out left to right ([0]) and right to left
+     ([1]), the direction of the line it marks (held; NULL: none, or not made, as a line of that direction is not laid
+     out); `marked`, whether any slot has one. */
+  OverflowMark * marks[GLAY_OVERFLOW_MARK_SLOTS][2];
+  bool marked;
 } Emit;
 
 /* Record a refusal of the inline formatting context's box, once each. */
@@ -6923,6 +6903,7 @@ static GLAY_Result mark_lay(const GLAY_Allocator * a, const Para * o, GFNT_BidiD
   span.length = length;
   span.style = strut;
   po.direction = dir;
+  po.unicode_bidi = GLAYINLINE_UNICODE_BIDI_NORMAL; /* (the block's override or plaintext is not the mark's: it is isolated) */
   po.align = GLAYINLINE_ALIGN_START;
   po.align_last = GLAYINLINE_ALIGN_LAST_AUTO;
   po.justify_last = false;
@@ -7180,7 +7161,8 @@ static GLAY_Result ellipsis_make(Relay * x, Para * o, Para * f, bool * twin, Lai
       goto done; /* (laid out as stable, the clamp point is past the last line) */
     }
   }
-  if ((r = mark_advance(a, o, lp->po.direction, text, length, &advance, error)) != GLAY_OK) {
+  /* (Laid out in its line's direction, its bidi paragraph's.) */
+  if ((r = mark_advance(a, o, lp->h->layout.lines[li].rtl ? GFNT_BIDI_RTL : GFNT_BIDI_LTR, text, length, &advance, error)) != GLAY_OK) {
     goto done;
   }
   if ((r = mark_cuts(a, lp, li, advance, &cuts, &ncuts, error)) != GLAY_OK) {
@@ -7240,14 +7222,23 @@ static double line_indent(const Para * p, size_t li) {
 static GLAY_Result overflow_line(const Para * p, const Emit * em, const GMARK_CSS_Flow * flow, size_t li, const Holder * lh, size_t idx,
     LineRef * ref, GLAY_InlineOut * out, GLAY_Error * error) {
   const GLAYINLINE_Line * l = &lh->layout.lines[idx];
-  bool vert = vertical_flow(flow), far = far_start(flow);
+  /* The line's start edge is at the high end where its inline base direction (GLAYINLINE_Line::rtl, its bidi
+     paragraph's under `plaintext`) runs against the axis; a left-to-right line's start edge, line-left, is there where
+     that line's direction differs from a left-to-right one's. */
+  bool vert = vertical_flow(flow), far = line_far(flow, &p->po, l), left_far = far != l->rtl;
   double indent = line_indent(p, li);
-  OverflowMark * low = far ? em->mark_end : em->mark_start, * high = far ? em->mark_start : em->mark_end;
+  OverflowMark * left = em->marks[GLAY_OVERFLOW_MARK_LEFT][l->rtl], * right = em->marks[GLAY_OVERFLOW_MARK_RIGHT][l->rtl];
+  OverflowMark * end = em->marks[GLAY_OVERFLOW_MARK_END][l->rtl];
+  OverflowMark * low = left_far ? right : left, * high = left_far ? left : right;
   GLAYINLINE_TextOverflowOptions o;
   GLAYINLINE_Error ie; /* (layout-inline's text-overflow reports no message: what to_glay() reads is left empty) */
   GLAYINLINE_Result lr;
   size_t count = 0;
   const GLAY_Allocator * a = lh->a;
+  if (end) {
+    /* One value: the end edge's (a value has the two line-relative slots or this one). */
+    *(far ? &low : &high) = end;
+  }
   memset(&o, 0, sizeof o);
   memset(&ie, 0, sizeof ie);
   /* layout-inline's line box is the band the line was laid into, narrowed by the line's indent at its start edge
@@ -7390,7 +7381,7 @@ static GLAY_Result emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_Unit c
       glay__fragment_builder_attach(lb, ref, lineref_release);
       /* CSS Overflow 4, `text-overflow`: where the box clips, a mark in place of what overflows an edge whose value puts
          one. A line suppressed or with nothing on it has none. */
-      if (!ph && !suppressed && (em->mark_start || em->mark_end) &&
+      if (!ph && !suppressed && em->marked &&
           (r = overflow_line(p, em, flow, li, lh, idx, ref, out, error)) != GLAY_OK) {
         glay_fragment_builder_discard(lb);
         return r;
@@ -7546,11 +7537,11 @@ static GLAY_Result paragraphs_make(GLAY_InlineEnv * env, const GLAY_Box * box, c
 }
 
 /* A `text-overflow` mark of value `v` for the lines of the ordinary paragraph `o`: its text (mark_text(), under the
-   paragraph's white space), laid out by mark_lay() in the paragraph's direction ("treated as if they were wrapped in an
-   anonymous inline with 'unicode-bidi: isolate' which inherits 'direction' from the bidi paragraph"). NULL where the
-   string is left empty. */
-static GLAY_Result overflow_mark_make(const GLAY_InlineEnv * env, const Para * o, const GMARK_CSS_Value * v, const GLAY_Allocator * a,
-    OverflowMark ** out, GLAY_Error * error) {
+   paragraph's white space), laid out by mark_lay() in direction `dir`, the bidi paragraph's of the lines it marks ("treated
+   as if they were wrapped in an anonymous inline with 'unicode-bidi: isolate' which inherits 'direction' from the bidi
+   paragraph"). NULL where the string is left empty. */
+static GLAY_Result overflow_mark_make(const GLAY_InlineEnv * env, const Para * o, const GMARK_CSS_Value * v, GFNT_BidiDirection dir,
+    const GLAY_Allocator * a, OverflowMark ** out, GLAY_Error * error) {
   OverflowMark * m;
   GLAY_Result r;
   *out = NULL;
@@ -7564,7 +7555,7 @@ static GLAY_Result overflow_mark_make(const GLAY_InlineEnv * env, const Para * o
     overflow_mark_release(m);
     return r;
   }
-  if ((r = mark_lay(a, o, o->po.direction, m->text, m->length, false, &m->paragraph, &m->layout, &m->advance, error)) != GLAY_OK) {
+  if ((r = mark_lay(a, o, dir, m->text, m->length, false, &m->paragraph, &m->layout, &m->advance, error)) != GLAY_OK) {
     overflow_mark_release(m);
     return r;
   }
@@ -7575,12 +7566,13 @@ static GLAY_Result overflow_mark_make(const GLAY_InlineEnv * env, const Para * o
 /* `text-overflow` of the lines of `box` (Emit), whose ordinary paragraph is `o`: an anonymous block's is its block
    container's ("anonymous block boxes ... take their value from their non-anonymous block container", CSS Overflow 4),
    and it applies "to block containers" that clip ("overflow other than visible"). Its marks are laid out once for every
-   line. */
-static GLAY_Result overflow_marks(const GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, const Para * o,
-    const GLAY_Allocator * a, Emit * em, GLAY_Error * error) {
+   line of its direction: the block's, and under `unicode-bidi: plaintext`, where a line takes its bidi paragraph's (CSS
+   Text 3, 7.3), the other too. */
+static GLAY_Result overflow_marks(const GLAY_InlineEnv * env, const GLAY_Box * box, const Para * o, const GLAY_Allocator * a,
+    Emit * em, GLAY_Error * error) {
   const GLAY_Box * owner = box;
   const GMARK_CSS_Computed_Style * s;
-  const GMARK_CSS_Value * start = NULL, * end = NULL;
+  const GMARK_CSS_Value * v[GLAY_OVERFLOW_MARK_SLOTS];
   GLAY_Result r;
   while (owner && glay_box_anonymous(owner)) {
     owner = glay_box_parent(owner);
@@ -7589,12 +7581,17 @@ static GLAY_Result overflow_marks(const GLAY_InlineEnv * env, const GLAY_Box * b
                                             glay__is_keyword(get(s, env->flow->overflow_y), "visible"))) {
     return GLAY_OK;
   }
-  glay__text_overflow_marks(env->flow, s, flow, &start, &end);
-  if (start && (r = overflow_mark_make(env, o, start, a, &em->mark_start, error)) != GLAY_OK) {
-    return r;
-  }
-  if (end && (r = overflow_mark_make(env, o, end, a, &em->mark_end, error)) != GLAY_OK) {
-    return r;
+  glay__text_overflow_marks(env->flow, s, v);
+  for (int k = 0; k < GLAY_OVERFLOW_MARK_SLOTS; k++) {
+    for (int rtl = 0; rtl < 2 && v[k]; rtl++) {
+      if (rtl != (o->po.direction == GFNT_BIDI_RTL) && o->po.unicode_bidi != GLAYINLINE_UNICODE_BIDI_PLAINTEXT) {
+        continue;
+      }
+      if ((r = overflow_mark_make(env, o, v[k], rtl ? GFNT_BIDI_RTL : GFNT_BIDI_LTR, a, &em->marks[k][rtl], error)) != GLAY_OK) {
+        return r;
+      }
+      em->marked = em->marked || em->marks[k][rtl];
+    }
   }
   return GLAY_OK;
 }
@@ -7625,7 +7622,7 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
            error)) != GLAY_OK) {
     goto done;
   }
-  if ((r = overflow_marks(env, box, flow, &p, a, &em, error)) != GLAY_OK) {
+  if ((r = overflow_marks(env, box, &p, a, &em, error)) != GLAY_OK) {
     goto done;
   }
   /* The initial letter is the first line's: a raised one (its margin box above the first line box's top) moves every
@@ -7656,6 +7653,26 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   }
   if ((r = lay_paragraphs(&p, twin ? &q : NULL, &room, shift, &laid, error)) != GLAY_OK) {
     goto done;
+  }
+  if (room.letter && p.po.unicode_bidi == GLAYINLINE_UNICODE_BIDI_PLAINTEXT) {
+    /* Under `unicode-bidi: plaintext` the first line's inline base direction is its bidi paragraph's (CSS Text 3, 7.3),
+       which its text decides whatever the room: where that puts its start on the other side from the block's, the
+       initial letter, at the start of its line, takes its room there, and the lines are laid out again. */
+    const Para * fp = laid.first ? laid.first : laid.rest;
+    if (fp && fp->h->layout.line_count && line_far(flow, &p.po, &fp->h->layout.lines[0]) != room.rtl) {
+      room.rtl = !room.rtl;
+      if (laid.first) {
+        glayinline_layout_free(&laid.first->h->layout);
+        laid.first->h->laid_out = false;
+      }
+      if (laid.rest) {
+        glayinline_layout_free(&laid.rest->h->layout);
+        laid.rest->h->laid_out = false;
+      }
+      if ((r = lay_paragraphs(&p, twin ? &q : NULL, &room, shift, &laid, error)) != GLAY_OK) {
+        goto done;
+      }
+    }
   }
   /* text-fit (CSS Text 5), over the first line's paragraph and the ordinary one. */
   if ((r = fit_lines(env, (const GMARK_CSS_Computed_Style *)glay_box_style(box), &laid, &room, error)) != GLAY_OK) {
@@ -7786,8 +7803,10 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   }
   r = GLAY_OK;
 done:
-  overflow_mark_release(em.mark_start);
-  overflow_mark_release(em.mark_end);
+  for (int k = 0; k < GLAY_OVERFLOW_MARK_SLOTS; k++) {
+    overflow_mark_release(em.marks[k][0]);
+    overflow_mark_release(em.marks[k][1]);
+  }
   paragraph_free(a, &p);
   paragraph_free(a, &q);
   return r;

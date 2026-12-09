@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>bidi-controls-nest-and-break</title>
+<meta name="spec" content="css-writing-modes-4 #unicode-bidi; css-writing-modes-4 #bidi-embedding-breaks; css-text-3 #bidi-linebox">
+<meta name="assert" content="An inline box's embedding, override or isolate is round all its content: across a forced line break (each line reordered apart), nested in another box's, and round more than one text run; a forced paragraph break closes and reopens them, and under unicode-bidi: plaintext each paragraph and its lines take their own direction, a line with no strong character the line before's.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: CSSFWOrientationTest; src: url(/fonts/CSSFWOrientationTest.otf); }
+html, body { margin: 0; padding: 0; }
+body { font: 25px/45px CSSFWOrientationTest; }
+div { width: 500px; }
+</style>
+<div id="a"><span id="o" style="unicode-bidi: bidi-override; direction: rtl"><span id="p">ab</span><span id="q">cd</span><br><span id="r">ef</span><span id="s">gh</span></span></div>
+<div id="b"><span id="o2" style="unicode-bidi: bidi-override; direction: rtl"><span id="p2">ab</span><span id="i2" style="unicode-bidi: embed; direction: ltr"><span id="q2">cd</span><span id="r2">ef</span></span></span></div>
+<div id="c" style="direction: rtl"><span id="h">אב</span> <span id="s3" style="unicode-bidi: isolate; direction: ltr"><span id="x">ab</span> <span id="y">cd</span></span> <span id="n">12</span></div>
+<div id="d" style="unicode-bidi: plaintext"><span id="p4">ab</span> <span id="q4">cd</span><br><span id="r4">אב</span> <span id="t4">גד</span><br><span id="m4">12</span></div>
+<div id="e" style="unicode-bidi: isolate-override; direction: rtl; white-space: pre"><span id="p5">ab</span><span id="q5">cd</span>
+<span id="r5">ef</span></div>

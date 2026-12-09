@@ -883,7 +883,7 @@ namespace {
 
 // What text-overflow does on a line, px and bytes: each edge's mark (its place and its text), the bytes hidden.
 struct Ov {
-  bool low = false, high = false;
+  bool low = false, high = false, low_rtl = false, high_rtl = false; // the marks and their own lines' directions
   double low_pos = -1, high_pos = -1, low_len = -1, high_len = -1, high_height = -1;
   std::string low_text, high_text;
   std::vector<std::pair<size_t, size_t>> hidden;
@@ -900,11 +900,13 @@ Ov overflow_of(const GLAY_Fragment * line) {
   if (o.low) {
     o.low_pos = t.low.pos;
     o.low_len = t.low.line->extent;
+    o.low_rtl = t.low.line->rtl;
     o.low_text.assign(t.low.text, t.low.length);
   }
   if (o.high) {
     o.high_pos = t.high.pos;
     o.high_len = t.high.line->extent;
+    o.high_rtl = t.high.line->rtl;
     o.high_height = t.high.line->box.height;
     o.high_text.assign(t.high.text, t.high.length);
   }
@@ -1009,6 +1011,50 @@ TEST(Clamp, TextOverflowEdgesAndDirection) {
   EXPECT_FALSE(c.high);
   EXPECT_DOUBLE_EQ(c.low_pos, 5);
   EXPECT_EQ(c.hidden.size(), 2u);
+}
+
+// Under unicode-bidi: plaintext each line's base direction is its bidi paragraph's (CSS Text 3, 7.3), and one value
+// marks that line's end edge: in a right-to-left block, a Latin line's is the right and a Hebrew line's the left. Two
+// values are the line-left and line-right edges whatever the line's direction. Each mark is laid out in its line's
+// direction, as the line's own text would be, not as plaintext would find it in the mark ('x', left to right). A Hebrew
+// first line pulled back by a negative text-indent overflows at its own start, the right.
+TEST(Clamp, TextOverflowFollowsEachPlaintextLine) {
+  Page p("<div id=a>aaaaaaaa\nאאאאאאאא</div>"
+         "<div id=b>aaaaaaaa\nאאאאאאאא</div>"
+         "<div id=c>אאא</div>",
+      kBase + "div{width:50px;white-space:pre;overflow:hidden;unicode-bidi:plaintext;direction:rtl} #a{text-overflow:'x'}"
+              " #b{text-overflow:'x' 'y'} #c{text-overflow:'x' 'y';text-indent:-15px;direction:ltr}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+  Lines a = lines_of(l.find(p.el("#a")));
+  ASSERT_EQ(a.f.size(), 2u);
+  Ov a1 = overflow_of(a.f[0]), a2 = overflow_of(a.f[1]);
+  EXPECT_FALSE(a1.low);
+  ASSERT_TRUE(a1.high);
+  EXPECT_EQ(a1.high_text, "x");
+  EXPECT_DOUBLE_EQ(a1.high_pos, 40);
+  EXPECT_FALSE(a1.high_rtl);
+  EXPECT_FALSE(a2.high);
+  ASSERT_TRUE(a2.low);
+  EXPECT_EQ(a2.low_text, "x");
+  EXPECT_DOUBLE_EQ(a2.low_pos, 0);
+  EXPECT_TRUE(a2.low_rtl);
+  Lines b = lines_of(l.find(p.el("#b")));
+  ASSERT_EQ(b.f.size(), 2u);
+  Ov b1 = overflow_of(b.f[0]), b2 = overflow_of(b.f[1]);
+  EXPECT_FALSE(b1.low);
+  ASSERT_TRUE(b1.high);
+  EXPECT_EQ(b1.high_text, "y");
+  EXPECT_FALSE(b2.high);
+  ASSERT_TRUE(b2.low);
+  EXPECT_EQ(b2.low_text, "x");
+  // #c's one line is right to left though #c is ltr: its 30px of Hebrew start 15px past its right edge, which takes 'y'.
+  Ov c = overflow_of(lines_of(l.find(p.el("#c"))).f[0]);
+  EXPECT_FALSE(c.low);
+  ASSERT_TRUE(c.high);
+  EXPECT_EQ(c.high_text, "y");
 }
 
 // In a vertical line the edges are along the column: one value is the end edge, the bottom of a vertical-rl line.

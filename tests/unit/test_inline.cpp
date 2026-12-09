@@ -759,12 +759,11 @@ TEST(Refusals, InlineContentIsRefusedByName) {
       {"<div><span id=a>X</span></div>", "#a{unicode-bidi:isolate}", nullptr},
       {"<div id=a>X</div>", "#a{unicode-bidi:plaintext}", nullptr},
       {"<div id=a>X</div>", "#a{writing-mode:vertical-rl;height:9px}", nullptr},
-      // Vertical text at other metrics than its block container's, and an isolate around two text runs (test_vertical.cpp,
-      // test_bidi.cpp).
+      // Vertical text at other metrics than its block container's (test_vertical.cpp); an isolate around two text runs is
+      // taken (test_bidi.cpp).
       {"<div id=a>X<span id=b>Y</span></div>", "#a{writing-mode:vertical-rl;height:90px} #b{font-size:30px}",
           "an inline box in vertical text of a font, line-height or vertical-align other than its block container's (1b)"},
-      {"<div><span id=a>X<b>Y</b></span></div>", "#a{unicode-bidi:isolate}",
-          "unicode-bidi: isolate, isolate-override or plaintext on an inline box whose content is more than one text run (1b)"},
+      {"<div><span id=a>X<b>Y</b></span></div>", "#a{unicode-bidi:isolate}", nullptr},
       // Each inline box has its own white space (CSS Text 3, 4.1.1 and 5.1); text with no box of its own in
       // layout-inline's paragraph has the one of the box it is in.
       {"<div><span id=a>X</span></div>", "#a{white-space:pre}", nullptr},

@@ -372,7 +372,7 @@ by hand, in the same way.
 | Block layout, margin collapsing, collapsing through, independent formatting contexts | 3 | the margin strut is a propagated output (§3) |
 | Inline layout: paragraphs built and placed through layout-inline, `::first-line`, `::first-letter`, `initial-letter`, the text properties | 3 | built (3.3a to 3.3f) |
 | Inline layout in vertical writing modes: columns, `text-orientation`, `text-combine-upright`, the central baseline | 3 | built (3.3g); what layout-inline's columns cannot make is refused for it (1b, §12) |
-| The bidirectional algorithm in lines: `unicode-bidi` and `direction` on inline boxes and block containers, inline boxes split by reordering | 3 | built (3.3g); what one control per span cannot carry is refused for layout-inline (1b, §12) |
+| The bidirectional algorithm in lines: `unicode-bidi` and `direction` on inline boxes and block containers, inline boxes split by reordering | 3 | built (3.3g, 3.9e1); what an inline box the line height quirk sets aside cannot carry is refused for layout-inline (1b, §12) |
 | Intrinsic sizing: the measure operation, contributions, the intrinsic size keywords and functions in both axes | 3 | built (3.5); `calc-size()` is 3.9's and `anchor-size()` 4's |
 | Cyclic percentage: a preferred size percentage inside a measure | 3 | behaves as `auto` (CSS Sizing 3, 5.2.1); built (3.5) |
 | Cyclic percentage: a max size percentage inside a measure | 3 | behaves as `none`; built (3.5) |
@@ -1495,18 +1495,15 @@ A segment break the paragraph keeps has no advance in its glyph, its run or
 the piece that holds it (CSS Text 3, 4.1.2: it ends its line and is nothing
 else), as layout-inline reports it.
 
-A box whose content bidi reordering may split apart on a line (CSS 2 §9.10)
-has pieces that layout-inline joins where nothing lies between them, and draws
-its edges once on the line, at the ends of the box in its direction. CSS
-Writing Modes 4, 2.4.5.1 counts such a box split wherever the reordering could
-split it, even where its parts end up side by side, and CSS Break 3, 5.4 asks
-`box-decoration-break` to apply at each such break: so a box with an edge whose
-content may be split is refused (1b), and one with `box-decoration-break:
-clone` is refused for its own reason (1b; layout-inline repeats the edges on
-each line, not on each piece of one). A box may be split where text that reads
-against the paragraph's direction, or a number in it, meets text that reads
-with it or a neutral one, and a box that sets its own `unicode-bidi`, or that an
-override sets, is not split. The positions that come back, on the grid, are
+A box whose content bidi reordering splits apart on a line (CSS 2 §9.10) is
+divided as it would be on an infinitely long line: CSS Writing Modes 4,
+2.4.5.1 counts such a box split wherever the reordering splits it, even where
+its parts end up side by side on a shorter line, and layout-inline gives each
+part a piece of its own. CSS Break 3, 5.4 asks `box-decoration-break` to apply
+at each such break, and layout-inline draws the edges so: under `slice` the
+start edge on the part that holds the box's first content and the end edge on
+the part that holds its last, under `clone` both edges on every part.
+The positions that come back, on the grid, are
 converted once by §2's rules, so the geometry is within 1/64 px of the exact
 lengths
 (`Edges.PercentageEdgesAtSeveralWidthsAreLaidOut`, 1% to 20% at six viewport
@@ -1826,8 +1823,11 @@ it (1b).
 
 The rest of what layout-inline cannot lay out is refused for it (1b):
 
-- ruby in bidirectional text, as above: layout-inline opens one control around
-  one span's text, not one around several spans or nested in another;
+- ruby in bidirectional text (a right-to-left ruby or block container, or text
+  or a box in the paragraph that reorders): CSS Ruby 1, 3.5 isolates the ruby
+  container and each base and annotation and orders them by their containers'
+  direction, and layout-inline's annotations are byte ranges of the paragraph,
+  which reordering does not keep together as columns;
 - a base ending in white space whose `text-wrap-mode` is not its ruby
   container's: the soft wrap opportunity after a space is the box's that holds
   it (CSS Text 4), which layout-inline takes by the paragraph's;
@@ -2479,21 +2479,31 @@ the `-lr` ones. An atomic inline of the other axis is aligned by its central
 baseline, the middle of its margin box (CSS Inline 3 §4.1, the margin box in an
 inline formatting context), and thickens the column it is wider than.
 
-*Bidi.* A computed `unicode-bidi` other than `normal` on an inline box is set
-on each span of its content, in its used direction, so layout-inline opens the
-embedding, override or isolate round each span's text; an embedding or override
-closed and opened again between two spans is the same levels as one round both
-(UAX #9, X9 and X10), and an isolate is not, so an isolate, isolate-override
-or plaintext box holds one span (below). `bidi-override` and `isolate-override`
-on a block container override every span of its content in its direction.
-`plaintext` on a block container gives its paragraph the direction of its first
+*Bidi.* An inline box's computed `unicode-bidi` and its used direction are its
+box's in layout-inline's tree, which opens the embedding, override or isolate
+round all its content, nested in the boxes round it and opened again after a
+paragraph break (CSS Writing Modes 4, 2.4.4: embeddings and isolates are closed
+at a forced paragraph break and reopened on the other side of it). A block
+container's `unicode-bidi` and direction are its paragraph's: `bidi-override`
+and `isolate-override` override each of its bidi paragraphs in its direction,
+and under `plaintext` each bidi paragraph takes the direction of its first
 strong character outside isolates (UAX #9, P2), left to right where it has none
 (P3: CSS Writing Modes 4 sets the direction "rather than by the direction
-property"); its lines align by that direction. A paragraph whose text is
-reordered can split an inline box apart on a line (CSS 2 §9.10): its fragments
-on the line are the stretches of its runs that no other content lies between,
-in visual order, each a fragment of its own, and its edges are where
-layout-inline drew them.
+property"). Each line's base direction is layout-inline's
+(`GLAYINLINE_Line::rtl`): the block container's direction, except under
+`plaintext`, where it is the direction of the bidi paragraph the line holds
+content of, and for a line with no strong character the line before's, the first
+line taking the block container's (CSS Text 3, 7.3). That direction, not the
+block container's, places the line's start and end: its alignment, its
+`text-indent`, its hanging punctuation and its `text-overflow` end edge (where
+one value is given; two values are the line-left and line-right edges). An
+outside marker's side is not the line's: `marker-side` names the list item's
+directionality or its parent's (CSS Lists 3, `marker-side`). Both pinned
+browsers align a line with no strong character by its paragraph's direction,
+against 7.3, and the corpus rules for the text. A paragraph whose text is
+reordered can split an inline box apart on a line (CSS 2 §9.10; Inline boxes,
+above): its fragments on the line are its pieces there, in visual order, each a
+fragment of its own.
 
 *Intrinsic sizes.* A vertical block's min-content and max-content heights are
 layout-inline's two sizes of its column text, its longest unbreakable piece and
@@ -2513,28 +2523,20 @@ whose `vertical-align` moves it; `initial-letter`, `text-box-trim` and
 mode in quirks and limited-quirks mode (the line height quirks have no column
 form in layout-inline). What layout-inline would need is per-run dominant
 baselines with an alignment of each run in the column (central, alphabetic and
-the shifts), and a strut per inline box. For bidi it opens one control per span
-and none nested, so these are refused: `unicode-bidi: isolate`,
-`isolate-override` or `plaintext` on an inline box whose content is more than
-one text run; `unicode-bidi` other than normal on an inline box in another that
-has one, on one that holds a forced line break (a paragraph break ends every
-embedding, which CSS reopens after it), and on one in a block container of
-`bidi-override`, `isolate-override` or `plaintext`; `plaintext` on a block
-container whose inline content has a forced line break (each paragraph would
-have its own direction); and `bidi-override` or `isolate-override` on one whose
-text keeps a segment break. A list of the controls each span opens and closes,
-outermost first, or of byte offsets at which a control is inserted for the bidi
-algorithm alone, would carry all of them. layout-inline puts an inline box's
-edges on the sides its direction names (CSS 2 §8.6) and joins the pieces of it
-that nothing lies between, so a box with a margin, border or padding at its
-inline start or end that bidi reordering may split is refused (Inline boxes,
-above, says when it may): as `margin, border or padding on an inline box that
-bidi reordering may split`, and with `box-decoration-break: clone` as
-`box-decoration-break: clone on an inline box with margin, border or padding
-that bidi reordering may split`. Each waits on layout-inline drawing a box's
-edges at each end of each of its pieces on a line, with `clone`, and on a
-paragraph option under which it keeps a box's pieces apart where content
-outside the box could come between them on an infinitely long line.
+the shifts), and a strut per inline box.
+
+An inline box the line height calculation quirk sets aside (no inline edges and
+not shifted; The line height quirks, above) is not in layout-inline's tree, so
+its `unicode-bidi` is opened round each text run of its content instead. An
+embedding or override closed and opened again between two runs is the same
+levels as one round both (UAX #9, X9 and X10), and an isolate round one run is
+the same isolate, so those are laid out. The rest is refused (1b), as
+`unicode-bidi other than normal on an inline box the line height calculation
+quirk sets aside, round more than one text run, a forced line break or another
+box's unicode-bidi`: an isolate, isolate-override or plaintext round more than
+one run, and any control round a forced line break or a kept segment break, or
+with another box's control in or round it. It waits on layout-inline taking such
+a box in its tree with a strut that is not counted.
 
 **Replaced elements** (step 3.4; CSS 2 §10.3.2, §10.3.4, §10.4, §10.6.2,
 §10.7; CSS Images 3 and 4; CSS Sizing 4 §4.4, §5, §7; CSS Generated Content 3
@@ -2707,8 +2709,9 @@ rule reaches it to refuse.
   `ex units without the font's metric`, and likewise `ch`, `cap`, `ic`, `lh`
   and the root forms (step `-`). The reporting form lays the style out with
   the assumed value.
-- What a column of layout-inline cannot make, and what one bidi control a
-  span cannot carry (1b, "Vertical text and bidi" above).
+- What a column of layout-inline cannot make, and what a box the line height
+  quirk sets aside cannot carry of `unicode-bidi` (1b, "Vertical text and
+  bidi" above).
 - What layout-inline has no alignment for, each by its value (1b):
   `vertical-align: center` (layout-inline has `top` and `bottom` but no
   centering against the line box); an `alignment-baseline` other than the

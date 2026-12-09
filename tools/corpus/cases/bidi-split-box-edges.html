@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>bidi-split-box-edges</title>
+<meta name="spec" content="css-writing-modes-4 #bidi-box-model; css-break-3 #break-decoration">
+<meta name="assert" content="Bidi reordering splits an inline box as on an infinitely long line; under box-decoration-break: slice its start edge is on the piece holding its first content and its end edge on the piece holding its last, and under clone each piece has both.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: CSSFWOrientationTest; src: url(/fonts/CSSFWOrientationTest.otf); }
+html, body { margin: 0; padding: 0; }
+body { font: 25px/45px CSSFWOrientationTest; }
+div { width: 500px; }
+.e { padding: 0 3px 0 7px; }
+.c { box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+</style>
+<div id="a">a<span id="e" class="e"><span id="b">b </span><span id="h">א</span></span>ב</div>
+<div id="c">a<span id="f" class="e c"><span id="b2">b </span><span id="h2">א</span></span>ב</div>
+<div id="d" dir="rtl">א<span id="g" class="e"><span id="b3">ב </span><span id="h3">a</span></span>b</div>

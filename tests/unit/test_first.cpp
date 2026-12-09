@@ -553,9 +553,10 @@ TEST(FirstLine, AnAtomicInlinesContentIsCheckedOnTheLine) {
           "text-emphasis-style: marks taller than twice the text's half-leading where it has some (CSS Ruby 1, 3.6 adds "
           "leading for the rest without naming the side; layout-inline adds it on the marks' side) (1b)"},
       {"<span id=s>X</span>", "#a::first-line{font-size:30px} #s{text-transform:math-auto}", "text-transform: math-auto (1b)"},
-      // Refused for its boxes (bidi_check()) and for its lines (a clamp), in it and in its twin alike: once.
-      {"<span id=s>X<span>Y</span></span>", "#a::first-line{font-size:30px} #s{unicode-bidi:isolate}",
-          "unicode-bidi: isolate, isolate-override or plaintext on an inline box whose content is more than one text run (1b)"},
+      // Refused for its boxes and for its lines (a clamp), in it and in its twin alike: once.
+      {"X<span id=s>Y</span>", "#a::first-line{font-size:30px} #s{display:contents;white-space:pre}",
+          "white-space: text with no inline box of its own in layout-inline's paragraph (a display: contents element's, or an "
+          "inline box the line height quirk sets aside) other than the box it is in (1b)"},
       {"aaaa bbbb cccc dddd", "#a::first-line{word-spacing:1px} #i{width:50px;font-size:10px;line-clamp:2;text-wrap-style:balance}",
           "text-wrap-style: balance in a paragraph a line clamp truncates (layout-inline does not rebalance the lines kept when it "
           "lays them out around floats) (1b)"},
@@ -1210,6 +1211,27 @@ TEST(InitialLetter, ItsMarginsAreOnTheSidesItsDirectionNames) {
   ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   ASSERT_EQ(l.letters[p.el("#a")].size(), 1u);
   EXPECT_EQ(l.letters[p.el("#a")][0], R(3, 0, 45, 45));
+}
+
+// Under unicode-bidi: plaintext the first line's base direction is its bidi paragraph's (CSS Text 3, 7.3), and an
+// initial letter is at that line's start (CSS Inline 3, 7): in a left-to-right block whose text is Hebrew, at the right,
+// and the lines beside it are set from the right short of it; Latin text keeps it at the left.
+TEST(InitialLetter, UnderPlaintextItIsAtTheFirstLinesStart) {
+  Page p("<div id=a>אב <span id=s>גד</span> הו <span id=u>וז</span> חט יכ למ</div><div id=b>XX <span id=t>XX</span> XX XX</div>",
+      std::string(kBase) + "div{width:200px;unicode-bidi:plaintext} div::first-letter{initial-letter:2}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+  ASSERT_EQ(l.letters[p.el("#a")].size(), 1u);
+  EXPECT_EQ(l.letters[p.el("#a")][0], R(155, 0, 45, 45));
+  // ב (20px) at the start of the room beside the letter, 135 to 155, then a space and גד.
+  EXPECT_EQ(l.at(p.el("#s")), R(75, 0, 40, 20));
+  // The second line, beside the letter too, is set from the right short of it: וז at 115 to 155.
+  EXPECT_EQ(l.at(p.el("#u")), R(115, 20, 40, 20));
+  ASSERT_EQ(l.letters[p.el("#b")].size(), 1u);
+  EXPECT_EQ(l.letters[p.el("#b")][0], R(0, 60, 45, 45));
+  EXPECT_EQ(l.at(p.el("#t")), R(85, 60, 40, 20));
 }
 
 // Under a kept ::first-line the ordinary paragraph goes on below the first line: its lines ask for room where they

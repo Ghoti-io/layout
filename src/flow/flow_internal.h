@@ -168,12 +168,21 @@ bool glay__continue_discard(const GLAY_FlowProps * props, const GMARK_CSS_Comput
 /** CSS Overflow 4, `max-lines`: its integer (`*lines`, 0 for none; at most UINT32_MAX - 1) and whether it has `auto`. */
 void glay__max_lines(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, uint32_t * lines, bool * automatic);
 
-/** CSS Overflow 4, `text-overflow`: the value at the start edge of a line and at its end edge (`*start`, `*end`) where it
-    is `ellipsis` or a non-empty `<string>`, which put a mark in place of clipped content; NULL where it is `clip`,
-    `fade` or `fade()`, which only clip. One value is the end edge's; two are the line-left edge's and the line-right
-    edge's, and the line-left edge is the start edge in a left-to-right flow. */
-void glay__text_overflow_marks(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow,
-    const GMARK_CSS_Value ** start, const GMARK_CSS_Value ** end);
+/** Where a `text-overflow` value puts its mark: one value is the end edge's, which is a line's own (its inline base
+    direction's, CSS Writing Modes 4); two are the line-left edge's and the line-right edge's, the start and end edges of a
+    left-to-right line whatever the line's direction. */
+typedef enum GLAY_OverflowMarkSlot {
+  GLAY_OVERFLOW_MARK_LEFT = 0,
+  GLAY_OVERFLOW_MARK_RIGHT,
+  GLAY_OVERFLOW_MARK_END,
+  GLAY_OVERFLOW_MARK_SLOTS
+} GLAY_OverflowMarkSlot;
+
+/** CSS Overflow 4, `text-overflow`: the value for each slot (GLAY_OverflowMarkSlot) where it is `ellipsis` or a non-empty
+    `<string>`, which put a mark in place of clipped content; NULL where it is `clip`, `fade` or `fade()`, which only
+    clip, and for the slots the value does not have. */
+void glay__text_overflow_marks(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
+    const GMARK_CSS_Value * marks[GLAY_OVERFLOW_MARK_SLOTS]);
 
 /** What a computed `display` makes, in step 3.1's terms. */
 typedef enum GLAY_DisplayKind {

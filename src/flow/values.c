@@ -360,24 +360,22 @@ static const GMARK_CSS_Value * overflow_mark(const GMARK_CSS_Value * v) {
   return NULL;
 }
 
-void glay__text_overflow_marks(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow,
-    const GMARK_CSS_Value ** start, const GMARK_CSS_Value ** end) {
+void glay__text_overflow_marks(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
+    const GMARK_CSS_Value * marks[GLAY_OVERFLOW_MARK_SLOTS]) {
   const GMARK_CSS_Value * v = gmark_css_computed_root(style, props->text_overflow);
-  bool ltr = flow->direction != GMARK_CSS_DIRECTION_RTL;
-  *start = *end = NULL;
+  marks[GLAY_OVERFLOW_MARK_LEFT] = marks[GLAY_OVERFLOW_MARK_RIGHT] = marks[GLAY_OVERFLOW_MARK_END] = NULL;
   if (!v) {
     return;
   }
   if (v->kind == GMARK_CSS_VAL_LIST && v->child_count == 2) {
     /* "the first value applies to the line-left edge, and the second value applies to the line-right edge" (CSS
-       Overflow 4, text-overflow); line-left is the start side of a left-to-right line (CSS Writing Modes 4). */
-    const GMARK_CSS_Value * left = overflow_mark(&v->children[0]), * right = overflow_mark(&v->children[1]);
-    *start = ltr ? left : right;
-    *end = ltr ? right : left;
+       Overflow 4, text-overflow). */
+    marks[GLAY_OVERFLOW_MARK_LEFT] = overflow_mark(&v->children[0]);
+    marks[GLAY_OVERFLOW_MARK_RIGHT] = overflow_mark(&v->children[1]);
     return;
   }
   /* "If there is one value, it applies only to the end line box edge." */
-  *end = overflow_mark(glay__value_single(v));
+  marks[GLAY_OVERFLOW_MARK_END] = overflow_mark(glay__value_single(v));
 }
 
 const GMARK_CSS_Value * glay__value_single(const GMARK_CSS_Value * v) {
