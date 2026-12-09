@@ -2386,15 +2386,6 @@ static GLAY_Result ruby_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan
       for (size_t j = 0; j < plan->annotation_count; j++) {
         in_level += plan->annotations[j].segment == a->segment && plan->annotations[j].level == a->level;
       }
-      {
-        /* The conditions of `auto` are the UA's (CSS Ruby 1, 5.1): an annotation over nothing but empty bases does not
-           hang over its neighbors, as in Chromium (whose limits layout-inline's AUTO takes); Firefox hangs none. */
-        bool empty = true;
-        for (size_t j = a->base_first; j <= a->base_last && empty; j++) {
-          empty = plan->bases[j].kind == GLAY_RUBY_BASE_EMPTY;
-        }
-        overhang = empty ? GLAYINLINE_RUBY_OVERHANG_NONE : overhang;
-      }
       if (merges && in_level > 1) {
         *v = refused("ruby-merge: merge or auto over more than one annotation (layout-inline gives merged annotations one track, "
                      "and not each annotation's box)",
@@ -3379,16 +3370,6 @@ static double tree_baseline(const Build * b, size_t ei, const LineView * v) {
   return have && moved ? by : l->baseline;
 }
 
-/* The room run `r` takes along its line for the boxes it is in. A forced line break takes none (CSS Text 3, 4.1.2: a
-   preserved segment break is a forced line break, not a character drawn): layout-inline hangs its run, and under
-   `white-space: pre` reports the advance of the font's glyph for U+000A there, which no box holds. */
-static double run_advance(const LineView * v, const GLAYINLINE_LineRun * r) {
-  if (r->hanging && r->end == r->start + 1 && v->text[r->start] == '\n') {
-    return 0;
-  }
-  return r->advance;
-}
-
 /* Whether inline box `e`'s inline-start side is at the far end of the line (right in a row, bottom in a column): its own
    direction names the side (CSS 2 §8.6), as layout-inline places its edges (GLAYINLINE_InlineBox::direction). */
 static bool box_far_start(const Elem * e) {
@@ -3415,7 +3396,11 @@ typedef struct Reach {
    that overhangs (CSS Ruby 1, 5.1) reaches past its bases' runs, which layout-inline narrows by the overhang, and
    "neighbouring content may overlap the ruby container box": the ruby container box, each base box and an inline box in
    a base still span their columns (3.1), so a piece holding a base's text that ends where that text's runs end ends where
-   its annotation does. Where nothing hangs the runs already hold the annotation's room, and nothing changes. */
+   its annotation does. Where nothing hangs the runs already hold the annotation's room, and nothing changes.
+   layout-inline widens a box's piece itself where the box lies within one annotation's bases (its piece then already
+   reaches the annotation, and nothing here moves it); it does not widen a box that holds more than one annotation's
+   bases, such as a ruby container box over several columns, whose piece starts or ends with the first or last of them.
+   That box is the one this widens. */
 static void ruby_reach(const Build * b, const Holder * h, const LineView * v, size_t ei, double * lo, double * hi) {
   const GLAYINLINE_Line * l = v->line;
   bool vert = vertical_flow(b->flow);
@@ -3435,7 +3420,7 @@ static void ruby_reach(const Build * b, const Holder * h, const LineView * v, si
     a = &b->ruby[h->ruby_of[la->annotation_index]];
     for (size_t k = 0; k < l->run_count; k++) {
       const GLAYINLINE_LineRun * run = &l->runs[k];
-      double rl = run->pos, rh = run->pos + run_advance(v, run);
+      double rl = run->pos, rh = run->pos + run->advance;
       if (run->span < a->span_first || run->span >= a->span_end || run->hanging) {
         continue;
       }
@@ -3536,20 +3521,6 @@ static GLAY_Result box_on_line(Build * b, const Holder * h, size_t ei, const Lin
       if (pc->box + 1 != e->tree) {
         continue;
       }
-      /* A forced line break's glyph in it takes no room (run_advance()), at the end of the piece it is nearer. */
-      for (size_t j = 0; j < l->run_count; j++) {
-        const GLAYINLINE_LineRun * run = &l->runs[j];
-        double cut = run->advance - run_advance(v, run);
-        if (cut == 0 || !elem_within(b, b->info[run->span].owner, ei) || run->pos < lo || run->pos + run->advance > hi) {
-          continue;
-        }
-        if (run->pos - lo > hi - (run->pos + run->advance)) {
-          hi -= cut;
-        }
-        else {
-          lo += cut;
-        }
-      }
       ruby_reach(b, h, v, ei, &lo, &hi);
       if (pc->start_edge) {
         *(high ? &hi : &lo) += high ? -e->ms : e->ms;
@@ -3582,7 +3553,7 @@ static GLAY_Result box_on_line(Build * b, const Holder * h, size_t ei, const Lin
         continue;
       }
       reach[n].lo = run->pos;
-      reach[n].hi = run->pos + run_advance(v, run);
+      reach[n].hi = run->pos + run->advance;
       n++;
     }
     for (size_t k = 0; k < l->box_count; k++) {
@@ -3705,7 +3676,7 @@ static GLAY_Result ruby_on_line(Build * b, const Holder * h, const LineView * v,
     for (size_t k = 0; k < l->run_count; k++) {
       const GLAYINLINE_LineRun * run = &l->runs[k];
       if (run->span >= a->span_first && run->span < a->span_end && !run->hanging) {
-        double rl = run->pos, rh = run->pos + run_advance(v, run);
+        double rl = run->pos, rh = run->pos + run->advance;
         lo = rl < lo ? rl : lo;
         hi = rh > hi ? rh : hi;
       }

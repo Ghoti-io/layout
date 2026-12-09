@@ -1477,9 +1477,9 @@ not a defect. Each line names the pieces of each box on it
 and how long it is, both including the edges drawn on it, and whether its start
 and end edges are drawn there. A box's fragment on a line is each piece less
 the margin of each edge drawn on it, on the side the box's direction names.
-layout-inline reports the glyph advance of U+000A in the piece that holds a
-segment break `white-space: pre` keeps, and layout takes it out at the end of
-the piece it is nearer (below, forced line breaks).
+A segment break the paragraph keeps has no advance in its glyph, its run or
+the piece that holds it (CSS Text 3, 4.1.2: it ends its line and is nothing
+else), as layout-inline reports it.
 
 A box whose content bidi reordering may split apart on a line (CSS 2 §9.10)
 has pieces that layout-inline joins where nothing lies between them, and draws
@@ -1536,8 +1536,7 @@ browsers do, on the break's line:
 - A box with a start edge whose content begins with a forced break (a `br`,
   or a segment break the paragraph keeps) has that edge on the break's run, on
   the break's line after the text before it. The break takes no room of its own
-  in the box: layout-inline reports the glyph advance of U+000A on the run of a
-  segment break `white-space: pre` keeps, which layout leaves out.
+  in the box: layout-inline gives a kept segment break no advance.
 - An end edge after a `br` that follows white space the break removes, or
   another forced break, is refused (1b), since that edge would be on a line of
   its own.
@@ -1725,9 +1724,12 @@ characters in the column, and the annotation's text over it, by `ruby-align`.
 Every base and annotation spans its column (3.1.1): an annotation box is the
 extent of its bases' runs, of its text and of the other annotations of the same
 bases, and an annotation container box holds its annotations' boxes. Where an
-annotation overhangs, layout-inline's runs and pieces stop short of it, and a
-piece of the ruby container, a base or an inline box in one that ends where the
-base's text does is taken on to the annotation's end. A base is not broken
+annotation overhangs, layout-inline's runs stop short of it, and the piece of a
+box that holds a whole base, or its first or last character, reaches the
+annotation on that side (layout-inline widens it). A box that holds the bases
+of more than one annotation, such as a ruby container over several columns, is
+not widened there: layout takes a piece of it that starts or ends where the
+first or last base's text does on to that annotation's end. A base is not broken
 across lines (3.4.2 allows breaking inside a base and does not require it).
 
 Annotations take room in the line as emphasis marks do (above): with R the
@@ -1744,8 +1746,8 @@ it (1b).
   hangs each side by at most half a character of the annotation or half the
   neighbor. It never hangs over a space, an object, annotated text, a change of
   bidi level, a line's edge, or text reaching further toward the ruby than the
-  base does. Layout adds one condition: an annotation over nothing but empty
-  bases hangs over nothing. These are Chromium's limits. Firefox hangs nothing.
+  base does, and an annotation over a base of no width (an empty base) hangs
+  over nothing. These are Chromium's limits. Firefox hangs nothing.
   Neighbors overlap the ruby container box, which keeps spanning its columns.
   `spaces` may overlap adjacent spaces only, and the overhang hangs over none, so
   it is laid out as no overhang, which that value allows.

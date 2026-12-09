@@ -647,10 +647,11 @@ const char * const kPastRangeValues[] = {"calc(infinity * 1px)", "1e30px"};
 // An infinite length (`calc(infinity * 1px)`) and a finite one past the range (1e30px) in each inline property layout
 // reads directly saturate to 2^25 - 1/64 px: the layout is the one the saturated length gives, every line's lengths
 // are finite, and the block container's fragment, its lines and its inline boxes are flagged clamped. The text is
-// 64px, so that layout-inline's own range (2^30 steps of its paragraph grid, about 34 million px for a 64px Ahem em)
-// holds the saturated length; at 20px it does not (the next test).
+// 125px, so that layout-inline's own range (2^30 steps of its paragraph grid, of 16 steps a px for a 125px Ahem em,
+// about 67 million px) holds the saturated length; at 20px (100 steps a px) it does not (the next test), nor at 64px,
+// where the grid is a whole 125 steps a px.
 TEST(Saturation, LengthsPastTheRangeSaturateAndAreFlagged) {
-  const std::string base = "body{font:64px/1 Ahem}";
+  const std::string base = "body{font:125px/1 Ahem}";
   for (const PastRange & k : kPastRange) {
     Page want_page(k.body, base + with(k.sheet, kMaxLength));
     Context want_cx(want_page);
@@ -695,7 +696,7 @@ TEST(Saturation, LengthsPastTheRangeSaturateAndAreFlagged) {
 // A line-height number whose used line height (the number times the font size) is past the range, an infinity
 // (`calc(infinity)`) or a huge finite one, is the saturated length, flagged.
 TEST(Saturation, ALineHeightNumberPastTheRangeIsTheSaturatedLength) {
-  const std::string base = "body{font:64px/1 Ahem}";
+  const std::string base = "body{font:125px/1 Ahem}";
   const char * const body = "<div id=a><span id=s>X</span></div><div id=b></div>";
   Page want_page(body, base + "#a{line-height:" + kMaxLength + "}");
   Context want_cx(want_page);
