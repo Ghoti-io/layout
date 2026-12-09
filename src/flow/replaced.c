@@ -243,7 +243,7 @@ typedef struct Natural {
   GLAY_Ratio ratio;
 } Natural;
 
-/* The arguments of a <basic-shape-rect> before `round`, its nested lists flattened, at most four: their number, or 5
+/* The arguments of an inset() before `round`, its nested lists flattened, at most four: their number, or 5
    for more. */
 static size_t rect_args(const GMARK_CSS_Value * v, const GMARK_CSS_Value ** out, size_t n, bool * stop) {
   for (size_t i = 0; i < v->child_count && !*stop; i++) {
@@ -264,15 +264,10 @@ static size_t rect_args(const GMARK_CSS_Value * v, const GMARK_CSS_Value ** out,
   return n;
 }
 
-/* One argument of a <basic-shape-rect>, against `basis`; `auto` (rect()'s) is `fallback`. */
-static GLAY_Result rect_arg(const GMARK_CSS_Value * v, GLAY_Unit basis, GLAY_Unit fallback, GLAY_Unit * out, bool * clamped,
-    GLAY_Error * error) {
+/* One argument of an inset(), against `basis`. */
+static GLAY_Result rect_arg(const GMARK_CSS_Value * v, GLAY_Unit basis, GLAY_Unit * out, bool * clamped, GLAY_Error * error) {
   GLAY_LengthKind kind;
   GLAY_Result r;
-  if (glay__is_keyword(v, "auto")) {
-    *out = fallback;
-    return GLAY_OK;
-  }
   if ((r = glay_length_resolve(v, &basis, out, &kind, clamped, error)) != GLAY_OK) {
     return r;
   }
@@ -282,9 +277,10 @@ static GLAY_Result rect_arg(const GMARK_CSS_Value * v, GLAY_Unit basis, GLAY_Uni
 /* CSS Images 5, 4 `object-view-box`: a <basic-shape-rect> "has no effect" without both a natural width and height;
    otherwise it is resolved "against a reference box formed by the element's natural sizes", and "the element is now
    treated as having natural sizes equal to the view box's width and height. If the element had a natural aspect ratio,
-   it's now treated as instead having the same ratio as the view box." markup gives the function as written (inset(),
-   xywh() or rect()). A view box of negative width or height is taken as zero: the draft has "not yet defined what
-   happens if the view box is zero-area", which makes it an error case. Painting places the contents in it (5). */
+   it's now treated as instead having the same ratio as the view box." markup computes every <basic-shape-rect> to the
+   equivalent inset() (CSS Shapes 1, 3.2: xywh() and rect() "compute to the equivalent inset() function"). A view box of
+   negative width or height is taken as zero: the draft has "not yet defined what happens if the view box is zero-area",
+   which makes it an error case. Painting places the contents in it (5). */
 static GLAY_Result view_box(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, Natural * out, bool * clamped,
     GLAY_Error * error) {
   const GMARK_CSS_Value * v = value_of(style, props->object_view_box);
@@ -303,30 +299,15 @@ static GLAY_Result view_box(const GLAY_FlowProps * props, const GMARK_CSS_Comput
   if (glay__is_function(v, "inset") && n >= 1 && n <= 4) {
     /* inset(top right bottom left), the later ones defaulting as the margin shorthand's do. */
     const GMARK_CSS_Value * t = a[0], * rt = n > 1 ? a[1] : a[0], * b = n > 2 ? a[2] : a[0], * l = n > 3 ? a[3] : rt;
-    if ((r = rect_arg(t, out->h, zero, &e[0], clamped, error)) != GLAY_OK || (r = rect_arg(rt, out->w, zero, &e[1], clamped, error)) != GLAY_OK ||
-        (r = rect_arg(b, out->h, zero, &e[2], clamped, error)) != GLAY_OK || (r = rect_arg(l, out->w, zero, &e[3], clamped, error)) != GLAY_OK) {
+    if ((r = rect_arg(t, out->h, &e[0], clamped, error)) != GLAY_OK || (r = rect_arg(rt, out->w, &e[1], clamped, error)) != GLAY_OK ||
+        (r = rect_arg(b, out->h, &e[2], clamped, error)) != GLAY_OK || (r = rect_arg(l, out->w, &e[3], clamped, error)) != GLAY_OK) {
       return r;
     }
     w = glay_unit_sub(glay_unit_sub(out->w, e[3], clamped), e[1], clamped);
     h = glay_unit_sub(glay_unit_sub(out->h, e[0], clamped), e[2], clamped);
   }
-  else if (glay__is_function(v, "xywh") && n == 4) {
-    if ((r = rect_arg(a[2], out->w, zero, &w, clamped, error)) != GLAY_OK || (r = rect_arg(a[3], out->h, zero, &h, clamped, error)) != GLAY_OK) {
-      return r;
-    }
-  }
-  else if (glay__is_function(v, "rect") && n == 4) {
-    /* rect(top right bottom left), each an offset from the reference box's top or left edge; `auto` "makes the edge of
-       the box coincide with the corresponding edge of the reference box" (CSS Shapes 1, 3.1). */
-    if ((r = rect_arg(a[0], out->h, zero, &e[0], clamped, error)) != GLAY_OK || (r = rect_arg(a[1], out->w, out->w, &e[1], clamped, error)) != GLAY_OK ||
-        (r = rect_arg(a[2], out->h, out->h, &e[2], clamped, error)) != GLAY_OK || (r = rect_arg(a[3], out->w, zero, &e[3], clamped, error)) != GLAY_OK) {
-      return r;
-    }
-    w = glay_unit_sub(e[1], e[3], clamped);
-    h = glay_unit_sub(e[2], e[0], clamped);
-  }
   else {
-    return fail(error, GLAY_ERR_INTERNAL, "markup gave object-view-box a value that is no <basic-shape-rect>", "object-view-box");
+    return fail(error, GLAY_ERR_INTERNAL, "markup gave object-view-box a value that is no inset()", "object-view-box");
   }
   out->w = glay_unit_max_of(w, zero);
   out->h = glay_unit_max_of(h, zero);

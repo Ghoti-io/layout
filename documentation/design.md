@@ -2525,7 +2525,8 @@ tie to the larger; boxes are made again when the ratio changes);
 `frame-sizing` other than `auto` takes the document's internal size in the
 axis it names, its logical keywords by the element's own writing mode; and
 `object-view-box` (CSS Images 5, 4), on an element with both a natural width
-and height, resolves its `inset()`, `xywh()` or `rect()` against them and
+and height, resolves its `inset()` (to which markup computes `xywh()` and
+`rect()`) against them and
 makes the view box's size the natural size and its ratio the natural ratio (a
 negative size, which the draft leaves undefined, as zero). Placing the
 contents in the view box is painting's (5).
