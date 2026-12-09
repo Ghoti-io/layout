@@ -260,6 +260,7 @@ TEST(Space, CheckNamesTheFieldThatIsWrong) {
 TEST(Space, FieldNamesAndSizeFields) {
   EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_AVAILABLE_INLINE), "available_inline");
   EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_ENVIRONMENT), "environment");
+  EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_LINE_CLAMP), "line_clamp");
   EXPECT_EQ(glay_space_field_name(GLAY_FIELD_COUNT), nullptr);
   EXPECT_EQ(glay_space_field_name((GLAY_SpaceField)-1), nullptr);
   GLAY_ConstraintSpace s;
@@ -373,6 +374,10 @@ TEST(Deps, EveryOtherFieldIsComparedForEquality) {
     {GLAY_FIELD_MARGIN_STRUT, [](GLAY_ConstraintSpace * p, void *) { p->margin_strut.negative = U(-1); }, nullptr},
     {GLAY_FIELD_FRAGMENTAINER, [](GLAY_ConstraintSpace * p, void *) { p->fragmentainer.kind = GLAY_FRAGMENTATION_PAGE; }, nullptr},
     {GLAY_FIELD_ENVIRONMENT, [](GLAY_ConstraintSpace * p, void * a) { p->environment = (const GLAY_Environment *)a; }, &env2},
+    {GLAY_FIELD_LINE_CLAMP, [](GLAY_ConstraintSpace * p, void *) { p->line_clamp.active = true; }, nullptr},
+    {GLAY_FIELD_LINE_CLAMP, [](GLAY_ConstraintSpace * p, void *) { p->line_clamp.lines = 2; }, nullptr},
+    {GLAY_FIELD_LINE_CLAMP, [](GLAY_ConstraintSpace * p, void *) { p->line_clamp.skip = 1; }, nullptr},
+    {GLAY_FIELD_LINE_CLAMP, [](GLAY_ConstraintSpace * p, void *) { p->line_clamp.follows = true; }, nullptr},
   };
   for (const Case & c : cases) {
     GLAY_Dependencies d;

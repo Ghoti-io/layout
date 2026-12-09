@@ -145,6 +145,31 @@ typedef struct GLAY_Fragmentainer {
 } GLAY_Fragmentainer;
 
 /**
+ * @brief The clamp point a box looks for in itself (CSS Overflow 4, "line-clamp containers").
+ *
+ * A line-clamp container sets it for the boxes of its own block formatting context it lays out, which pass it on to
+ * theirs; everywhere else it is zeroed (`active` false), and a box laid out past the clamp point, or one that
+ * establishes an independent formatting context, is given a zeroed one. The clamp opportunities a box holds are the
+ * points between two of its consecutive line boxes and between two of its in-flow block-level children (and theirs,
+ * inside them), in the order of the box tree; the box's own start and end are its parent's. While `lines` is more than
+ * zero each in-flow line box the box holds counts it down, and no opportunity is the clamp point; once it is zero, each
+ * opportunity counts `skip` down, and the one met while `skip` is zero is the clamp point. So `lines` N with `skip` 0
+ * is the line-based clamp point after the Nth line box, and `lines` 0 with `skip` K the Kth opportunity from here.
+ * What the box did not use is in its result (::GLAY_ClampReport).
+ */
+typedef struct GLAY_LineClamp {
+  bool active;    ///< The box is in a line-clamp container's block formatting context, before its clamp point.
+  uint32_t lines; ///< In-flow line boxes still to come before opportunities count.
+  uint32_t skip;  ///< Then opportunities to pass before the one that is the clamp point.
+  /**
+   * An in-flow block-level box follows this one inside the container (a later sibling of it or of an ancestor of it
+   * below the container), so that an opportunity follows the box's last line box with nothing in flow between: the
+   * line a block overflow ellipsis goes on when that opportunity is the clamp point.
+   */
+  bool follows;
+} GLAY_LineClamp;
+
+/**
  * @brief The caller's environment: what a layout reads that no style says (design.md §3).
  *
  * The caller bumps `version` whenever any field changes, scroll state included; two environments
@@ -184,6 +209,7 @@ typedef struct GLAY_ConstraintSpace {
   GLAY_MarginStrut margin_strut;     ///< The margins collapsing into the box's block-start margin so far.
   GLAY_Fragmentainer fragmentainer;  ///< The fragmentation context.
   const GLAY_Environment * environment; ///< The caller's environment; NULL means none was given.
+  GLAY_LineClamp line_clamp;         ///< The clamp point to look for (zeroed: none).
 } GLAY_ConstraintSpace;
 
 /** @brief A zeroed space with `size` set: horizontal-tb, ltr, everything indefinite, no exclusions. */
@@ -212,7 +238,8 @@ typedef enum GLAY_SpaceField {
   GLAY_FIELD_MARGIN_STRUT,         ///< Compared for equality.
   GLAY_FIELD_FRAGMENTAINER,        ///< Compared for equality.
   GLAY_FIELD_ENVIRONMENT,          ///< Compared by glay_environment_equal().
-  GLAY_FIELD_COUNT                 ///< The number of fields; not itself one.
+  GLAY_FIELD_LINE_CLAMP,           ///< Compared for equality, every member.
+  GLAY_FIELD_COUNT                ///< The number of fields; not itself one.
 } GLAY_SpaceField;
 
 /** @brief The number of size fields, which are the first fields of ::GLAY_SpaceField. */

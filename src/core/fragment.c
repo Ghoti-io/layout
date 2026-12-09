@@ -183,6 +183,7 @@ const GLAY_BreakToken * glay_break_token_child(const GLAY_BreakToken * token, si
 typedef struct Child {
   GLAY_Fragment * fragment;
   GLAY_LogicalOffset offset;
+  bool suppressed; /* visually suppressed (CSS Overflow 4): no part in the parent's overflow */
 } Child;
 
 struct GLAY_Fragment {
@@ -294,7 +295,17 @@ GLAY_Result glay_fragment_builder_add_child(GLAY_FragmentBuilder * builder, GLAY
   }
   builder->children[builder->child_count].fragment = glay_fragment_ref(child);
   builder->children[builder->child_count].offset = offset;
+  builder->children[builder->child_count].suppressed = false;
   builder->child_count++;
+  return GLAY_OK;
+}
+
+GLAY_Result glay_fragment_builder_suppress_child(GLAY_FragmentBuilder * builder, size_t index, GLAY_Error * error) {
+  if (!builder || index >= builder->child_count) {
+    fail(error, GLAY_ERR_INVALID, "No child of the fragment has that index", "index");
+    return GLAY_ERR_INVALID;
+  }
+  builder->children[index].suppressed = true;
   return GLAY_OK;
 }
 
@@ -371,6 +382,10 @@ GLAY_Result glay_fragment_builder_set_perspective(GLAY_FragmentBuilder * builder
 
 size_t glay__fragment_builder_child_count(const GLAY_FragmentBuilder * builder) {
   return builder->child_count;
+}
+
+bool glay__fragment_builder_child_suppressed(const GLAY_FragmentBuilder * builder, size_t index) {
+  return index < builder->child_count && builder->children[index].suppressed;
 }
 
 const GLAY_Fragment * glay__fragment_builder_child(const GLAY_FragmentBuilder * builder, size_t index, GLAY_LogicalOffset * offset) {
@@ -597,7 +612,8 @@ void glay__fragment_builder_set_inflow(GLAY_FragmentBuilder * builder, GLAY_Logi
 void glay__fragment_builder_children_inflow(const GLAY_FragmentBuilder * builder, GLAY_LogicalRect * acc, bool * clamped) {
   for (size_t i = 0; i < builder->child_count; i++) {
     GLAY_LogicalRect r;
-    if (contribution(builder->children[i].fragment, builder->children[i].offset, &builder->flow, builder->size, NULL, true, &r,
+    if (!builder->children[i].suppressed &&
+        contribution(builder->children[i].fragment, builder->children[i].offset, &builder->flow, builder->size, NULL, true, &r,
             clamped)) {
       glay__logical_rect_union(acc, &r, clamped);
     }
@@ -607,7 +623,8 @@ void glay__fragment_builder_children_inflow(const GLAY_FragmentBuilder * builder
 void glay__fragment_builder_children_overflow(const GLAY_FragmentBuilder * builder, GLAY_LogicalRect * acc, bool * clamped) {
   for (size_t i = 0; i < builder->child_count; i++) {
     GLAY_LogicalRect r;
-    if (contribution(builder->children[i].fragment, builder->children[i].offset, &builder->flow, builder->size,
+    if (!builder->children[i].suppressed &&
+        contribution(builder->children[i].fragment, builder->children[i].offset, &builder->flow, builder->size,
             builder->has_perspective ? &builder->perspective : NULL, false, &r, clamped)) {
       glay__logical_rect_union(acc, &r, clamped);
     }
@@ -770,6 +787,10 @@ GLAY_LogicalOffset glay_fragment_child_offset(const GLAY_Fragment * fragment, si
   return zero;
 }
 
+bool glay_fragment_child_suppressed(const GLAY_Fragment * fragment, size_t index) {
+  return index < fragment->child_count && fragment->children[index].suppressed;
+}
+
 GLAY_Baselines glay_fragment_baselines(const GLAY_Fragment * fragment) {
   return fragment->baselines;
 }
@@ -867,7 +888,8 @@ GLAY_Result glay_layout_result_create(const GLAY_Allocator * allocator, GLAY_Fra
   GLAY_LayoutResult * r;
   GLAY_Result status;
   size_t n = outputs ? outputs->out_of_flow_count : 0;
-  size_t i;
+  size_t m = outputs ? outputs->refusal_count : 0;
+  size_t i, at;
   if (!fragment || !out) {
     fail(error, GLAY_ERR_INVALID, "A layout result needs a fragment and somewhere to go", NULL);
     return GLAY_ERR_INVALID;
@@ -879,6 +901,16 @@ GLAY_Result glay_layout_result_create(const GLAY_Allocator * allocator, GLAY_Fra
   for (i = 0; i < n; i++) {
     if (!outputs->out_of_flow[i].box) {
       fail(error, GLAY_ERR_INVALID, "An out-of-flow entry has no box", "out_of_flow");
+      return GLAY_ERR_INVALID;
+    }
+  }
+  if (m && !outputs->refusals) {
+    fail(error, GLAY_ERR_INVALID, "The refusal list is NULL with a count", "refusals");
+    return GLAY_ERR_INVALID;
+  }
+  for (i = 0; i < m; i++) {
+    if (!outputs->refusals[i].box || !outputs->refusals[i].feature || !outputs->refusals[i].step) {
+      fail(error, GLAY_ERR_INVALID, "A refusal has no box, feature or step", "refusals");
       return GLAY_ERR_INVALID;
     }
   }
@@ -896,12 +928,16 @@ GLAY_Result glay_layout_result_create(const GLAY_Allocator * allocator, GLAY_Fra
   if (status != GLAY_OK) {
     return status;
   }
-  if (n > (SIZE_MAX - sizeof(GLAY_LayoutResult)) / sizeof(GLAY_OutOfFlow)) {
-    fail(error, GLAY_ERR_OOM, "The out-of-flow list is too long to allocate", NULL);
+  if (n > (SIZE_MAX / 2 - sizeof(GLAY_LayoutResult)) / sizeof(GLAY_OutOfFlow) ||
+      m > (SIZE_MAX / 2 - _Alignof(GLAY_LayoutRefusal)) / sizeof(GLAY_LayoutRefusal)) {
+    fail(error, GLAY_ERR_OOM, "The out-of-flow list or the refusals are too long to allocate", NULL);
     return GLAY_ERR_OOM;
   }
+  /* The refusals follow the out-of-flow list in the same block, aligned for their pointers. */
+  at = sizeof(GLAY_LayoutResult) + n * sizeof(GLAY_OutOfFlow);
+  at = (at + _Alignof(GLAY_LayoutRefusal) - 1) / _Alignof(GLAY_LayoutRefusal) * _Alignof(GLAY_LayoutRefusal);
   allocator = pick(allocator);
-  r = (GLAY_LayoutResult *)allocator->calloc_fn(allocator->ctx, 1, sizeof(GLAY_LayoutResult) + n * sizeof(GLAY_OutOfFlow));
+  r = (GLAY_LayoutResult *)allocator->calloc_fn(allocator->ctx, 1, at + m * sizeof(GLAY_LayoutRefusal));
   if (!r) {
     fail(error, GLAY_ERR_OOM, "Out of memory making a layout result", NULL);
     return GLAY_ERR_OOM;
@@ -918,6 +954,15 @@ GLAY_Result glay_layout_result_create(const GLAY_Allocator * allocator, GLAY_Fra
   }
   r->outputs.out_of_flow = n ? r->out_of_flow : NULL;
   r->outputs.out_of_flow_count = n;
+  if (m) {
+    GLAY_LayoutRefusal * list = (GLAY_LayoutRefusal *)(void *)((char *)r + at);
+    memcpy(list, outputs->refusals, m * sizeof(GLAY_LayoutRefusal));
+    r->outputs.refusals = list;
+  }
+  else {
+    r->outputs.refusals = NULL;
+  }
+  r->outputs.refusal_count = m;
   r->deps = *deps;
   key_take(&r->key, key);
   *out = r;

@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>line-clamp-webkit-lines</title>
+<meta name="spec" content="css-overflow-4 #line-clamp-containers; css-overflow-4 #webkit-line-clamp">
+<meta name="assert" content="-webkit-line-clamp clamps after the Nth line box, counting the lines of anonymous blocks and not those inside an inline-block; exactly N lines are not clamped; it applies only to a vertical -webkit-box.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.c { width: 100px; display: -webkit-box; -webkit-box-orient: vertical; }
+.x { margin-bottom: 7px; }
+</style>
+<div class="c" id="m" style="-webkit-line-clamp: 2">XX<br>XX<br><span id="m1">XX</span></div>
+<div class="x"></div>
+<div class="c" id="q" style="-webkit-line-clamp: 2">XX<br>XX<br></div>
+<div class="x"></div>
+<div class="c" id="r" style="-webkit-line-clamp: 1">XX <div id="r1">XX</div> XX</div>
+<div class="x"></div>
+<div class="c" id="h" style="-webkit-line-clamp: 1"><span id="h1" style="display: inline-block; width: 40px">XX XX XX</span> X<br><span id="h2">XX</span></div>
+<div class="x"></div>
+<div id="i">Y<span class="c" id="i0" style="-webkit-line-clamp: 1; display: -webkit-inline-box">X<br><span id="i1">XX</span></span><span id="i2" style="font-size: 40px">Y</span></div>
+<div class="x"></div>
+<div id="e" style="width: 100px; -webkit-line-clamp: 1">XX XX XX</div>
+<div id="z">X</div>

@@ -106,6 +106,10 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
       {"object-view-box", &p->object_view_box},
       {"appearance", &p->appearance},
       {"font-size", &p->font_size},
+      {"continue", &p->continue_},
+      {"max-lines", &p->max_lines},
+      {"block-ellipsis", &p->block_ellipsis},
+      {"text-overflow", &p->text_overflow},
   };
   GLAY_Result r;
   memset(p, 0, sizeof *p);
@@ -148,6 +152,74 @@ bool glay__is_keyword(const GMARK_CSS_Value * v, const char * word) {
     }
   }
   return true;
+}
+
+bool glay__line_clamp_container(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style) {
+  const GMARK_CSS_Value * v = gmark_css_computed_root(style, props->continue_);
+  /* CSS Overflow 4, `continue`: "If the box is a block container, then it must establish an independent formatting
+     context that also becomes a line-clamp container"; `-webkit-legacy` "behaves identically to collapse, except that
+     it only takes effect if the specified value of the display property is -webkit-box or -webkit-inline-box and the
+     value of the -webkit-box-orient property is vertical". */
+  return glay__is_keyword(v, "collapse") ||
+      (glay__is_keyword(v, "-webkit-legacy") && gmark_css_computed_is_vertical_webkit_box(style));
+}
+
+bool glay__continue_discard(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style) {
+  return glay__is_keyword(gmark_css_computed_root(style, props->continue_), "discard");
+}
+
+void glay__max_lines(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, uint32_t * lines, bool * automatic) {
+  const GMARK_CSS_Value * v = gmark_css_computed_root(style, props->max_lines);
+  size_t n = v && v->kind == GMARK_CSS_VAL_LIST ? v->child_count : (v ? 1 : 0);
+  *lines = 0;
+  *automatic = false;
+  for (size_t i = 0; i < n; i++) {
+    const GMARK_CSS_Value * k = v->kind == GMARK_CSS_VAL_LIST ? &v->children[i] : v;
+    if (glay__is_keyword(k, "auto")) {
+      *automatic = true;
+    }
+    else if (k->kind == GMARK_CSS_VAL_INTEGER || k->kind == GMARK_CSS_VAL_NUMBER) {
+      /* `<integer [1,inf]>`: markup refuses the rest. A count past what a 32-bit counter holds clamps no sooner than
+         that many lines would. */
+      *lines = !(k->number >= 1) ? 0 : k->number >= 4294967294.0 ? UINT32_MAX - 1 : (uint32_t)k->number;
+    }
+  }
+}
+
+/* One value of `text-overflow` puts a mark: `ellipsis`, or a `<string>` that is not empty (`*string` set for it). */
+static bool overflow_mark(const GMARK_CSS_Value * v, bool * string) {
+  if (glay__is_keyword(v, "ellipsis")) {
+    return true;
+  }
+  if (v && v->kind == GMARK_CSS_VAL_STRING && v->text.length > 0) {
+    *string = true;
+    return true;
+  }
+  return false;
+}
+
+void glay__text_overflow_marks(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow,
+    bool * start, bool * end, bool * start_string, bool * end_string) {
+  const GMARK_CSS_Value * v = gmark_css_computed_root(style, props->text_overflow);
+  bool ltr = flow->direction != GMARK_CSS_DIRECTION_RTL;
+  bool s0 = false, s1 = false;
+  *start = *end = *start_string = *end_string = false;
+  if (!v) {
+    return;
+  }
+  if (v->kind == GMARK_CSS_VAL_LIST && v->child_count == 2) {
+    /* "the first value applies to the line-left edge, and the second value applies to the line-right edge" (CSS
+       Overflow 4, text-overflow); line-left is the start side of a left-to-right line (CSS Writing Modes 4). */
+    bool left = overflow_mark(&v->children[0], &s0), right = overflow_mark(&v->children[1], &s1);
+    *start = ltr ? left : right;
+    *end = ltr ? right : left;
+    *start_string = *start && (ltr ? s0 : s1);
+    *end_string = *end && (ltr ? s1 : s0);
+    return;
+  }
+  /* "If there is one value, it applies only to the end line box edge." */
+  *end = overflow_mark(glay__value_single(v), &s0);
+  *end_string = *end && s0;
 }
 
 const GMARK_CSS_Value * glay__value_single(const GMARK_CSS_Value * v) {

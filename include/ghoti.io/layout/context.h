@@ -75,7 +75,10 @@
  * if it had its initial value; refused content (text whose block container cannot hold an inline formatting
  * context, or whose style no face matches, and every inline box set in it) is laid out as if absent, and a
  * refused item of generated content is absent from its box's text (glay_box_text()); a marker whose placement is
- * refused is laid out as if absent. A refused element and its subtree change no counter. The
+ * refused is laid out as if absent. A refused element and its subtree change no counter. A few refusals depend on
+ * geometry, and are found only by the layout (::GLAY_LayoutRefusal: a block overflow ellipsis that would displace a
+ * line's whole content, a line that overflows under `text-overflow: ellipsis`): the reporting form reports them after
+ * box generation's, at each layout, and lays the feature out as it says where it is met. The
  * reporting form's output is never a conforming layout when it reported anything.
  *
  * **Lifetimes.** The result's fragments name boxes (glay_fragment_box()), which belong to the context: a box

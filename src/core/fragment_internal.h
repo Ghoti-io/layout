@@ -55,8 +55,10 @@ void glay__logical_rect_union(GLAY_LogicalRect * acc, const GLAY_LogicalRect * r
 /* The children added so far, for a mode that reads what it placed. */
 size_t glay__fragment_builder_child_count(const GLAY_FragmentBuilder * builder);
 const GLAY_Fragment * glay__fragment_builder_child(const GLAY_FragmentBuilder * builder, size_t index, GLAY_LogicalOffset * offset);
+bool glay__fragment_builder_child_suppressed(const GLAY_FragmentBuilder * builder, size_t index);
 
-/* `acc` grown by the contribution of every child added to `builder` so far, at the builder's size (set it first). */
+/* `acc` grown by the contribution of every child added to `builder` so far but a visually suppressed one, at the
+   builder's size (set it first). */
 void glay__fragment_builder_children_overflow(const GLAY_FragmentBuilder * builder, GLAY_LogicalRect * acc, bool * clamped);
 
 /* The fragment's overflow as its layout placed it, before any transform in it (CSS Overflow 3, 2.2: the in-flow content

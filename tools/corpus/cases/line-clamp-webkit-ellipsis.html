@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>line-clamp-webkit-ellipsis</title>
+<meta name="spec" content="css-overflow-4 #block-ellipsis">
+<meta name="assert" content="The block overflow ellipsis is an anonymous inline in the root inline box: an inline box on the last line before the clamp point holds its own content and not the ellipsis, in either direction.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.c { width: 100px; display: -webkit-box; -webkit-box-orient: vertical; }
+.x { margin-bottom: 7px; }
+</style>
+<div class="c" id="p" style="-webkit-line-clamp: 1; direction: rtl"><span id="p1">XX</span> XXXXX</div>
+<div class="x"></div>
+<div class="c" id="n" style="-webkit-line-clamp: 2"><span id="n1">XX XXXX</span> XX</div>
+<div class="x"></div>
+<div class="c" id="b" style="-webkit-line-clamp: 1"><span id="b1">X</span> <span id="b2">XX</span> XXXX</div>
+<div id="z">X</div>

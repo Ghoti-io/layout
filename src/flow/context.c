@@ -1334,6 +1334,13 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
     }
     independent = independent || scroll || contained;
   }
+  /* CSS Overflow 4, `continue` (it applies to block containers, and an inline box or a replaced element has returned
+     above): `discard` makes the box a fragmentation container (step 7); `collapse`, and `-webkit-legacy` on a vertical
+     legacy box, a line-clamp container, which "must establish an independent formatting context". */
+  if (glay__continue_discard(&c->props, style) && (r = refuse(c, n, pseudo, "continue: discard", "7", error)) != GLAY_OK) {
+    goto done;
+  }
+  independent = independent || glay__line_clamp_container(&c->props, style);
   out->makes_box = true;
   out->list_item = display.list_item;
   out->run_in = display.run_in;
@@ -4488,7 +4495,7 @@ GLAY_Result glay_context_changed(GLAY_Context * c, const GLAY_Change * changes, 
 
 GLAY_Result glay_context_layout(GLAY_Context * c, const GLAY_Environment * env, GLAY_LayoutResult ** out, GLAY_Error * error) {
   GLAY_ConstraintSpace space;
-  GLAY_LayoutResult * hit;
+  GLAY_LayoutResult * hit, * res = NULL;
   GLAY_Box * icb;
   GLAY_Result r;
   if (!c || !env || !out) {
@@ -4557,8 +4564,28 @@ GLAY_Result glay_context_layout(GLAY_Context * c, const GLAY_Environment * env, 
   hit = glay__box_cached(icb);
   if (hit && glay_layout_result_admits(hit, &space)) {
     glay__box_tree_counts(c->boxes)->hits++;
-    *out = glay_layout_result_ref(hit);
-    return GLAY_OK;
+    res = glay_layout_result_ref(hit);
   }
-  return glay_layout(icb, &space, &c->limits, c->a, out, error);
+  else if ((r = glay_layout(icb, &space, &c->limits, c->a, &res, error)) != GLAY_OK) {
+    return r;
+  }
+  /* What the layout refused once geometry was known (GLAY_LayoutRefusal): the strict form fails on the first, the
+     reporting form reports each, after box generation's. A cached result carries its own. */
+  {
+    const GLAY_LayoutOutputs * o = glay_layout_result_outputs(res);
+    for (size_t i = 0; i < o->refusal_count; i++) {
+      GLAY_Refusal rf;
+      if (c->strict) {
+        glay_layout_result_unref(res);
+        return fail(error, GLAY_ERR_UNSUPPORTED, "The tree uses a feature a later Build Order step builds", o->refusals[i].feature);
+      }
+      rf.node = glay_box_node(o->refusals[i].box);
+      rf.pseudo = glay_box_pseudo(o->refusals[i].box);
+      rf.feature = o->refusals[i].feature;
+      rf.step = o->refusals[i].step;
+      c->refused(c->refused_user, &rf);
+    }
+  }
+  *out = res;
+  return GLAY_OK;
 }

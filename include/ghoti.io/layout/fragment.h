@@ -154,6 +154,13 @@ GLAY_API GLAY_Result glay_fragment_builder_set_size(GLAY_FragmentBuilder * build
 GLAY_API GLAY_Result glay_fragment_builder_add_child(GLAY_FragmentBuilder * builder, GLAY_Fragment * child,
     GLAY_LogicalOffset offset, GLAY_Error * error);
 
+/**
+ * @brief Mark the child at `index` visually suppressed (CSS Overflow 4, `continue: collapse`): laid out, but not painted,
+ * and adding nothing to the fragment's scrollable overflow, its baselines or its automatic size. An index past the
+ * children added is ::GLAY_ERR_INVALID.
+ */
+GLAY_API GLAY_Result glay_fragment_builder_suppress_child(GLAY_FragmentBuilder * builder, size_t index, GLAY_Error * error);
+
 GLAY_API void glay_fragment_builder_set_baselines(GLAY_FragmentBuilder * builder, GLAY_Baselines baselines);
 
 /** @brief The scrollable overflow rectangle, in this fragment's coordinates. A negative size is ::GLAY_ERR_INVALID. */
@@ -194,7 +201,7 @@ GLAY_API void glay_fragment_builder_set_break_token(GLAY_FragmentBuilder * build
  *
  * When no overflow was set it is the scrollable overflow rectangle of CSS Overflow 3, 2.2 for a box that does not clip:
  * the fragment's own rectangle, grown by what each child adds (a child that is a scroll container its border box, any
- * other its own overflow rectangle).
+ * other its own overflow rectangle; a visually suppressed child adds nothing).
  * @return ::GLAY_OK, ::GLAY_ERR_INVALID (no builder or `out`), or ::GLAY_ERR_OOM.
  */
 GLAY_API GLAY_Result glay_fragment_builder_finish(GLAY_FragmentBuilder * builder, GLAY_Fragment ** out,
@@ -215,6 +222,11 @@ GLAY_API size_t glay_fragment_child_count(const GLAY_Fragment * fragment);
 GLAY_API const GLAY_Fragment * glay_fragment_child(const GLAY_Fragment * fragment, size_t index);
 /** @brief The child's offset in this fragment's writing mode; a zero offset past the end. */
 GLAY_API GLAY_LogicalOffset glay_fragment_child_offset(const GLAY_Fragment * fragment, size_t index);
+/**
+ * @brief Whether the child is visually suppressed (glay_fragment_builder_suppress_child()): it follows a line-clamp
+ * container's clamp point, and is neither painted nor counted in this fragment's scrollable overflow. False past the end.
+ */
+GLAY_API bool glay_fragment_child_suppressed(const GLAY_Fragment * fragment, size_t index);
 GLAY_API GLAY_Baselines glay_fragment_baselines(const GLAY_Fragment * fragment);
 GLAY_API GLAY_LogicalRect glay_fragment_overflow(const GLAY_Fragment * fragment);
 GLAY_API bool glay_fragment_clamped(const GLAY_Fragment * fragment);
@@ -241,10 +253,50 @@ typedef struct GLAY_OutOfFlow {
   GLAY_LogicalOffset static_position; ///< In the returning fragment's writing mode and coordinates.
 } GLAY_OutOfFlow;
 
+/**
+ * @brief What a box laid out with an active ::GLAY_LineClamp found (CSS Overflow 4, "line-clamp containers"). Zeroed
+ * for any other box.
+ */
+typedef struct GLAY_ClampReport {
+  /**
+   * The clamp point is inside the box: between two of its line boxes or two of its in-flow children, or inside one of
+   * them. What follows it in the box is visually suppressed (glay_fragment_child_suppressed()), and the box's automatic
+   * block size ends at it.
+   */
+  bool found;
+  uint32_t lines;  ///< When not found: the space's `lines` less the in-flow line boxes the box holds (never below 0).
+  uint32_t skip;   ///< When not found: the space's `skip` less the opportunities in the box met once `lines` was 0.
+  uint32_t passed; ///< The clamp opportunities in the box before its clamp point, or all of them when it has none.
+  /**
+   * An in-flow block-level box in the box, or the box itself, has a negative block-axis margin: the automatic block size
+   * of a container clamped at a later opportunity may be less than at an earlier one.
+   */
+  bool negative_margins;
+  /**
+   * When found: the border-box block size the box has, but with the line before the clamp point as it was before a block
+   * overflow ellipsis shrank it (which "must not cause a reevaluation" of the clamp point): what a line-clamp container's
+   * automatic clamp point is measured with.
+   */
+  GLAY_Unit reach;
+} GLAY_ClampReport;
+
+/**
+ * @brief A feature a layout met that a later Build Order step builds, found only once geometry was known (design.md
+ * §9): the reporting form of a context reports it as box generation's refusals are, and its strict form fails.
+ */
+typedef struct GLAY_LayoutRefusal {
+  const GLAY_Box * box;  ///< The box whose style uses it.
+  const char * feature;  ///< Static: what is refused.
+  const char * step;     ///< Static: the step that builds it.
+} GLAY_LayoutRefusal;
+
 /** @brief The propagated outputs of a layout besides its fragment (design.md §3). Zeroed: none. */
 typedef struct GLAY_LayoutOutputs {
   const GLAY_OutOfFlow * out_of_flow;  ///< Copied.
   size_t out_of_flow_count;
+  const GLAY_LayoutRefusal * refusals; ///< Copied: those met in the box's subtree.
+  size_t refusal_count;
+  GLAY_ClampReport clamp;              ///< For a box laid out with an active line clamp.
   GLAY_ExclusionSpace * exclusions;    ///< The floats that extend past the box's end (NULL: none); gains a reference.
   GLAY_MarginStrut start_margin_strut; ///< The margins of its content that collapse through the box's block-start edge (its own margins are its parent's to add).
   GLAY_MarginStrut end_margin_strut;   ///< The margins of its content that collapse through the box's block-end edge (its own excluded, as above).
@@ -269,7 +321,7 @@ GLAY_API GLAY_Result glay_layout_result_create(const GLAY_Allocator * allocator,
 GLAY_API GLAY_LayoutResult * glay_layout_result_ref(GLAY_LayoutResult * result);
 GLAY_API void glay_layout_result_unref(GLAY_LayoutResult * result);
 GLAY_API const GLAY_Fragment * glay_layout_result_fragment(const GLAY_LayoutResult * result);
-/** @brief The outputs; the out-of-flow list and exclusion space belong to the result. */
+/** @brief The outputs; the out-of-flow list, the refusals and the exclusion space belong to the result. */
 GLAY_API const GLAY_LayoutOutputs * glay_layout_result_outputs(const GLAY_LayoutResult * result);
 GLAY_API const GLAY_Dependencies * glay_layout_result_deps(const GLAY_LayoutResult * result);
 GLAY_API const GLAY_ConstraintSpace * glay_layout_result_key(const GLAY_LayoutResult * result);

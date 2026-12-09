@@ -143,6 +143,26 @@ static GLAY_MarginStrut strut_join(GLAY_MarginStrut a, const GLAY_MarginStrut * 
   return a;
 }
 
+/* What a box had placed when its clamp point was found (BlockLocal::snap): finish() lays the box out from it. */
+typedef struct ClampSnap {
+  GLAY_Unit pos;
+  GLAY_MarginStrut strut, leading_strut;
+  bool leading, placed;
+  GLAY_Baselines baselines;
+  bool has_inflow;
+  GLAY_Unit inflow_inline_end, inflow_block_end;
+} ClampSnap;
+
+/* A line-clamp container's search for its automatic clamp point (CSS Overflow 4, `max-lines: auto`; clamp_decide()).
+   Phase 0 is its first pass: its line-based clamp point, or with none a count of its opportunities. Then it is laid out
+   with the clamp point at opportunity `next`, `lo` being the last known to fit and `hi` the first known not to (or the
+   count, which does not), by halves, or one by one where its content has a negative margin; then once more at `lo`. */
+typedef struct ClampSearch {
+  int phase;     /* 0: the first pass; 1: searching; 2: the last pass */
+  bool linear;
+  uint32_t lo, hi, next;
+} ClampSearch;
+
 typedef struct BlockLocal {
   const GLAY_Allocator * allocator; /* what the local was made with, for glay__block_release() */
   GLAY_FragmentBuilder * builder;
@@ -213,6 +233,25 @@ typedef struct BlockLocal {
   bool contain_inline, contain_block, contain_layout, contain_paint;
   GLAY_Unit cis_inline, cis_block;
   bool clamped;
+  /* Line clamping (CSS Overflow 4; design.md §12, "Line clamping"): the clamp counted through the box's content, its
+     space's or, as a line-clamp container, its own pass's (`active` false: none counts here), and what it found. Once the
+     clamp point is found, what the box had placed is kept (`snap`), and the children after it are laid out, placed and
+     suppressed; finish() lays the box out as if they were not there. */
+  GLAY_LineClamp clamp;
+  bool clamp_root;          /* the box is a line-clamp container */
+  uint32_t clamp_passed;    /* the opportunities met before the clamp point */
+  bool clamp_negative;      /* an in-flow block-level box in it has a negative block-axis margin */
+  bool clamp_found;         /* the clamp point is in the box */
+  bool clamp_boundary;      /* it is between two of its children (or at its start): nothing of the one before follows it */
+  bool clamp_any;           /* an in-flow child has been placed: an opportunity lies before the next */
+  size_t clamp_from;        /* the first of the builder's children that follows the clamp point */
+  GLAY_Unit clamp_shrink;   /* what a block overflow ellipsis took off the content before the clamp point */
+  ClampSnap snap;
+  ClampSearch search;       /* a line-clamp container's search for its automatic clamp point, kept from pass to pass */
+  bool clamp_again;         /* the search lays the box out again */
+  /* What the layouts in the box refused once geometry was known (GLAY_LayoutRefusal): its own and its children's. */
+  GLAY_LayoutRefusal * refusals;
+  size_t refusal_count, refusal_cap;
 } BlockLocal;
 
 static void block_free(const GLAY_Allocator * a, BlockLocal * l) {
@@ -224,8 +263,102 @@ static void block_free(const GLAY_Allocator * a, BlockLocal * l) {
     a->free_fn(a->ctx, l->held);
     a->free_fn(a->ctx, l->atoms);
     glay_layout_result_unref(l->marker_res);
+    a->free_fn(a->ctx, l->refusals);
     a->free_fn(a->ctx, l);
   }
+}
+
+/* ---- what a layout refuses (GLAY_LayoutRefusal) ---- */
+
+/* Keep a refusal, once for each box and feature. */
+static GLAY_Result refusal_add(const GLAY_Allocator * a, BlockLocal * l, const GLAY_Box * box, const char * feature, const char * step,
+    GLAY_Error * error) {
+  for (size_t i = 0; i < l->refusal_count; i++) {
+    if (l->refusals[i].box == box && strcmp(l->refusals[i].feature, feature) == 0) {
+      return GLAY_OK;
+    }
+  }
+  if (l->refusal_count == l->refusal_cap) {
+    size_t cap = l->refusal_cap ? l->refusal_cap * 2 : 4;
+    GLAY_LayoutRefusal * n = (GLAY_LayoutRefusal *)a->calloc_fn(a->ctx, cap, sizeof *n);
+    if (!n) {
+      return fail(error, GLAY_ERR_OOM, "Out of memory keeping what a layout refused", NULL);
+    }
+    if (l->refusal_count) {
+      memcpy(n, l->refusals, l->refusal_count * sizeof *n);
+    }
+    a->free_fn(a->ctx, l->refusals);
+    l->refusals = n;
+    l->refusal_cap = cap;
+  }
+  l->refusals[l->refusal_count].box = box;
+  l->refusals[l->refusal_count].feature = feature;
+  l->refusals[l->refusal_count].step = step;
+  l->refusal_count++;
+  return GLAY_OK;
+}
+
+/* Keep what a child's layout refused. */
+static GLAY_Result refusals_take(const GLAY_Allocator * a, BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Error * error) {
+  const GLAY_LayoutOutputs * o = glay_layout_result_outputs(res);
+  GLAY_Result r;
+  for (size_t i = 0; i < o->refusal_count; i++) {
+    if ((r = refusal_add(a, l, o->refusals[i].box, o->refusals[i].feature, o->refusals[i].step, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  return GLAY_OK;
+}
+
+/* ---- line clamping (CSS Overflow 4) ---- */
+
+static const GLAY_Box * in_flow(const GLAY_Box * b);
+
+/* Keep what the box has placed: the clamp point was found. */
+static void clamp_snap(BlockLocal * l) {
+  l->snap.pos = l->pos;
+  l->snap.strut = l->strut;
+  l->snap.leading_strut = l->leading_strut;
+  l->snap.leading = l->leading;
+  l->snap.placed = l->placed;
+  l->snap.baselines = l->baselines;
+  l->snap.has_inflow = l->has_inflow;
+  l->snap.inflow_inline_end = l->inflow_inline_end;
+  l->snap.inflow_block_end = l->inflow_block_end;
+}
+
+/* An opportunity between two of the box's in-flow children, or at a line-clamp container's start: counted as the lines of
+   an inline formatting context count theirs (inline.c, clamp_meet()). True when it is the clamp point. */
+static bool clamp_opportunity(BlockLocal * l, size_t children) {
+  if (!l->clamp.active || l->clamp_found) {
+    return false;
+  }
+  if (l->clamp.lines == 0 && l->clamp.skip == 0) {
+    clamp_snap(l);
+    l->clamp_found = true;
+    l->clamp_boundary = true;
+    l->clamp_from = children;
+    return true;
+  }
+  if (l->clamp.lines == 0) {
+    l->clamp.skip--;
+  }
+  l->clamp_passed++;
+  return false;
+}
+
+/* The clamp the child about to be laid out counts (GLAY_LineClamp): none for one after the clamp point, or one that
+   establishes an independent formatting context, whose line boxes the container's count does not reach ("Independent
+   formatting contexts are skipped", CSS Overflow 4: a flow root, an orthogonal or replaced box). */
+static void clamp_child_space(BlockLocal * l, GLAY_ConstraintSpace * cs) {
+  const GLAY_Mode * m = glay_box_mode(l->child);
+  memset(&cs->line_clamp, 0, sizeof cs->line_clamp);
+  if (!l->clamp.active || l->clamp_found || l->child_orthogonal || glay__box_replaced(l->child) || !m ||
+      m->step != glay__block_step || ((const GLAY_BlockModeData *)m->ctx)->independent) {
+    return;
+  }
+  cs->line_clamp = l->clamp;
+  cs->line_clamp.follows = in_flow(glay_box_next_sibling(l->child)) != NULL || l->clamp.follows;
 }
 
 void glay__block_release(const GLAY_Mode * mode, void * local) {
@@ -407,6 +540,7 @@ static GLAY_Result ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * step,
     l->child_inline_offset = glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped);
     glay__child_space(&l->flow, l->content_inline, &l->child_percent_block, &l->content_block, l->content_inline,
         glay_step_space(step)->environment, &l->child_space);
+    clamp_child_space(l, &l->child_space);
     glay_step_layout(step, l->child, &l->child_space);
     return GLAY_OK;
   }
@@ -469,6 +603,7 @@ static GLAY_Result ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * step,
         body ? &l->child_available_block : &l->content_block, used.border_box, glay_step_space(step)->environment,
         &l->child_space);
   }
+  clamp_child_space(l, &l->child_space);
   glay_step_layout(step, l->child, &l->child_space);
   return GLAY_OK;
 }
@@ -583,6 +718,9 @@ static GLAY_Result atom_laid_out(const GLAY_FlowProps * props, GLAY_ModeStep * s
     return r;
   }
   absorb(l, glay_layout_result_deps(res));
+  if ((r = refusals_take(l->allocator, l, res, error)) != GLAY_OK) {
+    return r;
+  }
   l->held[l->atom] = glay_layout_result_ref((GLAY_LayoutResult *)glay__mutable(res));
   at->fragment = glay_layout_result_fragment(res);
   at->margin_inline_start = is.value;
@@ -694,13 +832,22 @@ static GLAY_Result lay_inline(const GLAY_BlockModeData * data, GLAY_ModeStep * s
   origin.inline_offset = glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped);
   origin.block_offset = glay_unit_add(l->border.block_start, l->padding.block_start, &l->clamped);
   if ((r = glay__inline_layout(data->inl, glay_step_box(step), &l->flow, l->content_inline, origin, l->atoms, l->atom_count,
-           l->builder, glay_step_allocator(step), &io, &l->clamped, error)) != GLAY_OK) {
+           l->clamp.active && !l->clamp_found ? &l->clamp : NULL, l->builder, glay_step_allocator(step), &io, &l->clamped,
+           error)) != GLAY_OK) {
     return r;
+  }
+  for (size_t i = 0; i < io.refused_count; i++) {
+    if ((r = refusal_add(glay_step_allocator(step), l, glay_step_box(step), io.refused[i].feature, io.refused[i].step, error)) !=
+        GLAY_OK) {
+      return r;
+    }
   }
   for (size_t i = 0; i < glay__fragment_builder_child_count(l->builder); i++) {
     GLAY_LogicalOffset at;
     const GLAY_Fragment * line = glay__fragment_builder_child(l->builder, i, &at);
-    inflow_line(l, line, at);
+    if (!glay__fragment_builder_child_suppressed(l->builder, i)) {
+      inflow_line(l, line, at);
+    }
   }
   if (io.has_lines) {
     if (l->leading) {
@@ -712,6 +859,20 @@ static GLAY_Result lay_inline(const GLAY_BlockModeData * data, GLAY_ModeStep * s
     memset(&l->strut, 0, sizeof l->strut);
   }
   l->baselines = io.baselines;
+  if (l->clamp.active && !l->clamp_found) {
+    l->clamp_passed += io.clamp.passed;
+    if (io.clamp.found) {
+      /* The clamp point is between two of its lines: the content ends at the last line before it. */
+      l->clamp_found = true;
+      l->pos = io.clamp_end;
+      l->clamp_shrink = glay_unit_max_of(glay_unit_sub(io.clamp.reach, io.clamp_end, &l->clamped), glay_unit_zero());
+      clamp_snap(l);
+    }
+    else {
+      l->clamp.lines = io.clamp.lines;
+      l->clamp.skip = io.clamp.skip;
+    }
+  }
   l->child = NULL;
   return GLAY_OK;
 }
@@ -723,7 +884,18 @@ static GLAY_Result place(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Err
   GLAY_Unit content_start = glay_unit_add(l->border.block_start, l->padding.block_start, &l->clamped);
   GLAY_MarginStrut before = l->strut;
   GLAY_LogicalOffset at;
+  bool suppressed = l->clamp_found; /* it follows the clamp point */
+  bool counted = l->clamp.active && !l->clamp_found && l->child_space.line_clamp.active;
+  GLAY_Result r;
   absorb(l, glay_layout_result_deps(res));
+  if ((r = refusals_take(l->allocator, l, res, error)) != GLAY_OK) {
+    return r;
+  }
+  if (l->clamp.active && !l->clamp_found &&
+      (glay_unit_cmp(l->child_margin_start, glay_unit_zero()) < 0 || glay_unit_cmp(l->child_margin_end, glay_unit_zero()) < 0 ||
+          (counted && o->clamp.negative_margins))) {
+    l->clamp_negative = true;
+  }
   glay_margin_strut_append(&before, l->child_margin_start);
   before = strut_join(before, &o->start_margin_strut);
   if (l->leading) {
@@ -777,9 +949,13 @@ static GLAY_Result place(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Err
     glay_margin_strut_append(&l->strut, l->child_margin_end);
   }
   if (glay_box_anonymous(l->child)) {
-    /* An anonymous block box is no content of its own: its line boxes are this box's in-flow content. */
+    /* An anonymous block box is no content of its own: its line boxes are this box's in-flow content (but those after a
+       clamp point). */
     for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
       GLAY_LogicalOffset lo = glay_fragment_child_offset(f, i);
+      if (glay_fragment_child_suppressed(f, i)) {
+        continue;
+      }
       lo.inline_offset = glay_unit_add(lo.inline_offset, at.inline_offset, &l->clamped);
       lo.block_offset = glay_unit_add(lo.block_offset, at.block_offset, &l->clamped);
       inflow_line(l, glay_fragment_child(f, i), lo);
@@ -792,7 +968,29 @@ static GLAY_Result place(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Err
         glay_unit_add(glay_unit_add(at.inline_offset, fs.inline_size, &l->clamped), l->child_margin_inline_end, &l->clamped),
         glay_unit_add(glay_unit_add(at.block_offset, fs.block_size, &l->clamped), l->child_margin_end, &l->clamped));
   }
-  return glay_fragment_builder_add_child(l->builder, (GLAY_Fragment *)glay__mutable(f), at, error);
+  if ((r = glay_fragment_builder_add_child(l->builder, (GLAY_Fragment *)glay__mutable(f), at, error)) != GLAY_OK) {
+    return r;
+  }
+  if (suppressed) {
+    return glay_fragment_builder_suppress_child(l->builder, glay__fragment_builder_child_count(l->builder) - 1, error);
+  }
+  if (counted) {
+    /* What the child did with the clamp: its lines and opportunities counted, or the clamp point inside it. */
+    l->clamp_passed += o->clamp.passed;
+    if (o->clamp.found) {
+      l->clamp_found = true;
+      l->clamp_from = glay__fragment_builder_child_count(l->builder);
+      l->clamp_shrink = glay_unit_max_of(glay_unit_sub(o->clamp.reach, glay_fragment_size_in(f, &l->flow).block_size, &l->clamped),
+          glay_unit_zero());
+      clamp_snap(l);
+    }
+    else {
+      l->clamp.lines = o->clamp.lines;
+      l->clamp.skip = o->clamp.skip;
+    }
+  }
+  l->clamp_any = true;
+  return GLAY_OK;
 }
 
 /* What the box's containment gives it (contain.c): none for an anonymous box (its style is its parent's) or a ::marker
@@ -1239,18 +1437,163 @@ static GLAY_Result set_transforms(const GLAY_BlockModeData * data, const GLAY_Bo
   return glay_fragment_builder_set_transform(l->builder, &m, error);
 }
 
+/* A line-clamp container's automatic clamp point (CSS Overflow 4, `max-lines: auto`): "the last clamp opportunity such
+   that, for it and all previous clamp opportunities, the container's automatic block size ... is not greater than the
+   block size the box would have if its automatic block size were infinite. If the block size would be infinite, then
+   there is no auto clamp point", and with a line-based one, "whichever comes earlier takes precedence". `size` is the
+   automatic block size of this pass, measured before a block overflow ellipsis shrank its line ("This must not cause a
+   reevaluation"). The box is laid out once for its line-based clamp point or a count of its opportunities, then for the
+   search (ClampSearch): an automatic block size at a later opportunity holds everything at an earlier one, so it is not
+   less, unless a negative margin pulls content back (then each opportunity is tried in order). Content that fits whole has
+   no automatic clamp point: the rule read literally puts one at its last opportunity, cutting the line after it with
+   nothing to fit for (design.md §12, "Line clamping"). Sets `clamp_again` for another pass. */
+static void clamp_decide(const GLAY_BlockModeData * data, const GLAY_Box * box, BlockLocal * l, GLAY_Unit size) {
+  ClampSearch * s = &l->search;
+  uint32_t n = 0;
+  bool automatic = false, fits;
+  GLAY_Unit limit;
+  l->clamp_again = false;
+  if (s->phase == 2) {
+    return;
+  }
+  glay__max_lines(data->props, style_of(box), &n, &automatic);
+  if (!automatic) {
+    return;
+  }
+  /* The block size it would have were its automatic block size infinite, in the frame of `size`: its definite size, or
+     its max-height (at least its min-height); else infinite. A size-contained box's automatic size is not its content's
+     (CSS Containment 2, 3.2), so every opportunity fits as well as the whole. */
+  if (l->contain_block || l->max_block_content) {
+    return;
+  }
+  if (l->content_block.kind == GLAY_SIZE_DEFINITE) {
+    limit = glay_unit_add(l->content_block.value, l->gutter_block, &l->clamped);
+  }
+  else if (l->has_max) {
+    limit = glay_unit_max_of(l->max_block, l->min_block);
+  }
+  else {
+    return;
+  }
+  fits = glay_unit_cmp(size, limit) <= 0;
+  if (s->phase == 0) {
+    if (fits) {
+      return; /* the line-based clamp point fits (and so does all before it), or the whole content does */
+    }
+    s->lo = 0; /* the container's start: nothing before it */
+    s->hi = l->clamp_passed;
+    s->linear = l->clamp_negative;
+  }
+  else {
+    /* A pass at `next`, which is before `hi`: found there. */
+    if (fits && l->clamp_found) {
+      s->lo = s->next;
+    }
+    else {
+      s->hi = s->next;
+    }
+    if (s->linear) {
+      if (s->lo == s->next && s->next + 1 < s->hi) {
+        s->next++;
+        l->clamp_again = true;
+        return;
+      }
+    }
+    else if (s->hi - s->lo > 1) {
+      s->next = s->lo + (s->hi - s->lo) / 2;
+      l->clamp_again = true;
+      return;
+    }
+    if (s->lo == s->next) {
+      return; /* this pass is at `lo` */
+    }
+    s->next = s->lo;
+    s->phase = 2;
+    l->clamp_again = true;
+    return;
+  }
+  if (s->hi - s->lo <= 1) {
+    s->next = s->lo;
+    s->phase = 2;
+  }
+  else {
+    s->next = s->linear ? s->lo + 1 : s->lo + (s->hi - s->lo) / 2;
+    s->phase = 1;
+  }
+  l->clamp_again = true;
+}
+
+/* The box's border-box block size for its automatic block size `content` (its content box's, the block-axis gutter in it):
+   its height, or that clamped by its min and max (§10.7), and the fill quirk's. */
+static GLAY_Unit used_block(BlockLocal * l, GLAY_Unit content) {
+  GLAY_Unit block_size;
+  if (l->content_block.kind == GLAY_SIZE_DEFINITE) {
+    block_size = glay_unit_add(l->content_block.value, l->gutter_block, &l->clamped);
+    if (l->ratio_floor) {
+      /* CSS Sizing 4, 5.3: never below its content, which its max caps. */
+      GLAY_Unit floor = l->has_max ? glay_unit_min_of(content, l->max_block) : content;
+      block_size = glay_unit_max_of(block_size, floor);
+    }
+  }
+  else {
+    block_size = content;
+    if (l->has_max) {
+      block_size = glay_unit_min_of(block_size, l->max_block);
+    }
+    block_size = glay_unit_max_of(block_size, l->min_block);
+  }
+  /* An intrinsic keyword in max-height or min-height is the content's block size, applied as any max and min are, the
+     max first (§10.7). */
+  if (l->max_block_content) {
+    block_size = glay_unit_min_of(block_size, content);
+  }
+  if (l->min_block_content) {
+    block_size = glay_unit_max_of(block_size, content);
+  }
+  block_size = glay_unit_add(block_size,
+      glay_unit_add(glay_unit_add(l->padding.block_start, l->padding.block_end, &l->clamped),
+          glay_unit_add(l->border.block_start, l->border.block_end, &l->clamped), &l->clamped),
+      &l->clamped);
+  if (l->fill) {
+    /* Quirks Mode Standard §3.6 and §3.7, step 3: "the bigger of size and the normal border box size the element
+       would have according to the CSS specification", which is after its min-height and max-height. The computed
+       height stays auto, so the last child's block-end margin still collapses through (§8.3.1). */
+    block_size = glay_unit_max_of(block_size, l->fill_size);
+  }
+  return block_size;
+}
+
 static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_LayoutResult ** out,
     bool * again, GLAY_Error * error) {
   const GLAY_ConstraintSpace * space = glay_step_space(step);
   GLAY_LayoutOutputs outputs;
   GLAY_Dependencies deps;
-  GLAY_Unit content, block_size;
+  GLAY_Unit content, content_pre, block_size;
   GLAY_LogicalSize size;
   GLAY_Fragment * frag = NULL;
   bool end_adjoins;
   GLAY_Result r;
   memset(&outputs, 0, sizeof outputs);
   *again = false;
+  if (l->clamp_found) {
+    /* CSS Overflow 4: "If a block container contains a clamp point, within itself or in any of its descendants, its
+       automatic block size will not take into account any visually suppressed boxes", and its baselines are determined
+       "except that visually suppressed boxes are not taken into account": the box as it was when the clamp point was
+       found. A clamp point between two children, or at its start, ends the content at the border box of the child
+       before it, without that child's block-end margin (both pinned browsers: the corpus's line-clamp cases). */
+    l->pos = l->snap.pos;
+    l->strut = l->snap.strut;
+    if (l->clamp_boundary) {
+      memset(&l->strut, 0, sizeof l->strut);
+    }
+    l->leading = l->snap.leading;
+    l->leading_strut = l->snap.leading_strut;
+    l->placed = l->snap.placed;
+    l->baselines = l->snap.baselines;
+    l->has_inflow = l->snap.has_inflow;
+    l->inflow_inline_end = l->snap.inflow_inline_end;
+    l->inflow_block_end = l->snap.inflow_block_end;
+  }
   /* §8.3.1: "top and bottom margins of a box that does not establish a new block formatting context and
      that has zero computed 'min-height', zero or 'auto' computed 'height', and no in-flow children" adjoin;
      children whose own margins collapse through count as none. */
@@ -1295,41 +1638,26 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
     outputs.end_margin_strut = (GLAY_MarginStrut){0};
   }
   /* A content block size is never negative, whatever negative margins pulled it to. Under a scrollbar the content box
-     holds the block-axis gutter as well (begin()). */
+     holds the block-axis gutter as well (begin()). Before a block overflow ellipsis shrank the line before a clamp point,
+     it was `shrink` more. */
+  content_pre = glay_unit_add(glay_unit_max_of(glay_unit_add(content, l->clamp_shrink, &l->clamped), glay_unit_zero()),
+      l->gutter_block, &l->clamped);
   content = glay_unit_add(glay_unit_max_of(content, glay_unit_zero()), l->gutter_block, &l->clamped);
-
-  if (l->content_block.kind == GLAY_SIZE_DEFINITE) {
-    block_size = glay_unit_add(l->content_block.value, l->gutter_block, &l->clamped);
-    if (l->ratio_floor) {
-      /* CSS Sizing 4, 5.3: never below its content, which its max caps. */
-      GLAY_Unit floor = l->has_max ? glay_unit_min_of(content, l->max_block) : content;
-      block_size = glay_unit_max_of(block_size, floor);
+  if (l->clamp_root && l->clamp.active) {
+    clamp_decide(data, glay_step_box(step), l, l->contain_block ? content : content_pre);
+    if (l->clamp_again) {
+      return GLAY_OK;
     }
   }
-  else {
-    block_size = content;
-    if (l->has_max) {
-      block_size = glay_unit_min_of(block_size, l->max_block);
-    }
-    block_size = glay_unit_max_of(block_size, l->min_block);
-  }
-  /* An intrinsic keyword in max-height or min-height is the content's block size, applied as any max and min are, the
-     max first (§10.7). */
-  if (l->max_block_content) {
-    block_size = glay_unit_min_of(block_size, content);
-  }
-  if (l->min_block_content) {
-    block_size = glay_unit_max_of(block_size, content);
-  }
-  block_size = glay_unit_add(block_size,
-      glay_unit_add(glay_unit_add(l->padding.block_start, l->padding.block_end, &l->clamped),
-          glay_unit_add(l->border.block_start, l->border.block_end, &l->clamped), &l->clamped),
-      &l->clamped);
-  if (l->fill) {
-    /* Quirks Mode Standard §3.6 and §3.7, step 3: "the bigger of size and the normal border box size the element
-       would have according to the CSS specification", which is after its min-height and max-height. The computed
-       height stays auto, so the last child's block-end margin still collapses through (§8.3.1). */
-    block_size = glay_unit_max_of(block_size, l->fill_size);
+  block_size = used_block(l, content);
+  if (l->clamp.active && !l->clamp_root) {
+    /* What the box did with its space's clamp, for its parent to go on counting from. */
+    outputs.clamp.found = l->clamp_found;
+    outputs.clamp.lines = l->clamp_found ? 0 : l->clamp.lines;
+    outputs.clamp.skip = l->clamp_found ? 0 : l->clamp.skip;
+    outputs.clamp.passed = l->clamp_passed;
+    outputs.clamp.negative_margins = l->clamp_negative;
+    outputs.clamp.reach = l->clamp_found ? used_block(l, content_pre) : glay_unit_zero();
   }
   size.inline_size = l->inline_size;
   size.block_size = block_size;
@@ -1353,6 +1681,8 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
   if (r != GLAY_OK) {
     return r;
   }
+  outputs.refusals = l->refusals;
+  outputs.refusal_count = l->refusal_count;
   /* What this answer read: its used inline size, the two percentage bases, and the flow (design.md §4). */
   glay_deps_init(&deps);
   glay_deps_exact(&deps, l->orthogonal ? GLAY_FIELD_FIXED_BLOCK : GLAY_FIELD_FIXED_INLINE,
@@ -1367,6 +1697,9 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
   if (l->reads_environment) {
     glay_deps_exact(&deps, GLAY_FIELD_ENVIRONMENT, glay_unit_zero());
   }
+  /* Whether a clamp counts through it, and how much of it is left, decides which of its content is suppressed and what
+     it reports: every answer read it, the zeroed one included. */
+  glay_deps_exact(&deps, GLAY_FIELD_LINE_CLAMP, glay_unit_zero());
   r = glay_layout_result_create(glay_step_allocator(step), frag, &outputs, &deps, space, out, error);
   glay_fragment_unref(frag);
   return r;
@@ -1683,14 +2016,40 @@ static GLAY_Result measure_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
   return GLAY_OK;
 }
 
-/* Start laying the box out (again, after an `auto` scrollbar showed): `*waiting` when its outside marker was asked for
-   first. */
+/* The clamp the box counts through its content (BlockLocal::clamp): its space's, or a line-clamp container's own (CSS
+   Overflow 4, `max-lines`): the line-based clamp point after its Nth line box, or for `auto` alone a count of its
+   opportunities, or the search's opportunity (clamp_decide()). A line-clamp container's start is its first opportunity. */
+static void clamp_start(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l) {
+  const GLAY_Box * box = glay_step_box(step);
+  l->clamp = glay_step_space(step)->line_clamp;
+  l->clamp_root = !data->anonymous && !glay__pseudo_marker(glay_box_pseudo(box)) &&
+                  glay__line_clamp_container(data->props, style_of(box));
+  if (l->clamp_root) {
+    uint32_t n = 0;
+    bool automatic = false;
+    glay__max_lines(data->props, style_of(box), &n, &automatic);
+    memset(&l->clamp, 0, sizeof l->clamp);
+    l->clamp.active = n || automatic;
+    if (l->search.phase == 0) {
+      l->clamp.lines = n;
+      l->clamp.skip = n ? 0 : UINT32_MAX;
+    }
+    else {
+      l->clamp.skip = l->search.next;
+    }
+    clamp_opportunity(l, 0);
+  }
+}
+
+/* Start laying the box out (again, after an `auto` scrollbar showed, or for the next pass of a search for an automatic
+   clamp point): `*waiting` when its outside marker was asked for first. */
 static GLAY_Result start(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, bool * waiting, GLAY_Error * error) {
   GLAY_Result r;
   *waiting = false;
   if ((r = begin(data, step, l, false, error)) != GLAY_OK) {
     return r;
   }
+  clamp_start(data, step, l);
   if ((l->marker = outside_marker(data, glay_step_box(step))) != NULL) {
     marker_ask(step, l);
     *waiting = true;
@@ -1749,6 +2108,9 @@ GLAY_Result glay__block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_
       return fail(error, GLAY_ERR_INTERNAL, "A list marker answered with no layout", NULL);
     }
     absorb(l, glay_layout_result_deps(res));
+    if ((r = refusals_take(a, l, res, error)) != GLAY_OK) {
+      return r;
+    }
     l->marker_res = glay_layout_result_ref((GLAY_LayoutResult *)glay__mutable(res));
     if ((r = content_start(data, step, l, error)) != GLAY_OK) {
       return r;
@@ -1794,6 +2156,10 @@ GLAY_Result glay__block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_
     }
     l->child_sized = false;
     l->child = in_flow(glay_box_next_sibling(l->child));
+    if (l->child) {
+      /* Between two in-flow block-level siblings: a clamp opportunity. */
+      clamp_opportunity(l, glay__fragment_builder_child_count(l->builder));
+    }
   }
   for (;;) {
     GLAY_LayoutResult * out = NULL;
@@ -1809,9 +2175,14 @@ GLAY_Result glay__block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_
     else if (l->child) {
       return ask_child(data->props, step, l, error);
     }
-    if ((r = finish(data, step, l, &out, &again, error)) == GLAY_OK && again) {
-      /* An `auto` scrollbar shows: the box is laid out again from the start, around its gutter. */
+    if ((r = finish(data, step, l, &out, &again, error)) == GLAY_OK && (again || l->clamp_again)) {
+      /* An `auto` scrollbar shows: the box is laid out again from the start, around its gutter, and a search for its
+         automatic clamp point starts again in it. Or the search lays it out again for its next pass. */
       bool inline_bar = l->inline_bar, block_bar = l->block_bar;
+      ClampSearch search = l->search;
+      if (again) {
+        memset(&search, 0, sizeof search);
+      }
       block_free(a, l);
       if (!(l = (BlockLocal *)a->calloc_fn(a->ctx, 1, sizeof *l))) {
         *local = NULL;
@@ -1820,6 +2191,7 @@ GLAY_Result glay__block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_
       l->allocator = a;
       l->inline_bar = inline_bar;
       l->block_bar = block_bar;
+      l->search = search;
       *local = l;
       if ((r = start(data, step, l, &waiting, error)) != GLAY_OK || waiting) {
         return r;
@@ -1854,6 +2226,7 @@ typedef struct ViewportLocal {
   /* The environment the root's subtree is laid out in: the caller's, with the viewport's size the initial containing
      block's (what an orthogonal flow's fallback reads, CSS Writing Modes 4, 7.3.1). */
   GLAY_Environment env;
+  GLAY_LayoutResult * root_res; /* held for what its layout refused (GLAY_LayoutRefusal) */
   bool clamped;
 } ViewportLocal;
 
@@ -1862,6 +2235,7 @@ void glay__viewport_release(const GLAY_Mode * mode, void * local) {
   (void)mode;
   if (l) {
     glay_fragment_builder_discard(l->builder);
+    glay_layout_result_unref(l->root_res);
     l->allocator->free_fn(l->allocator->ctx, l);
   }
 }
@@ -2021,6 +2395,7 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
     if ((r = glay_fragment_builder_add_child(l->builder, (GLAY_Fragment *)glay__mutable(rf), l->root_at, error)) != GLAY_OK) {
       return r;
     }
+    l->root_res = glay_layout_result_ref((GLAY_LayoutResult *)glay__mutable(res));
   }
   {
     const char * refused = glay__overflow_placement(&l->ov, &l->flow, l->inline_bar, l->block_bar);
@@ -2045,8 +2420,10 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
   sc.block_scrollbar = l->block_bar && glay_unit_cmp(l->ov.thickness, zero) > 0;
   {
     GLAY_Fragment * frag = NULL;
-    GLAY_LayoutResult * out = NULL;
+    GLAY_LayoutResult * out = NULL, * root_res = l->root_res;
+    GLAY_LayoutOutputs outputs;
     GLAY_Dependencies deps;
+    memset(&outputs, 0, sizeof outputs);
     if ((r = glay_fragment_builder_set_size(l->builder, l->icb, error)) != GLAY_OK ||
         (r = glay_fragment_builder_set_overflow(l->builder, area, error)) != GLAY_OK ||
         (r = glay_fragment_builder_set_scroll(l->builder, &sc, error)) != GLAY_OK) {
@@ -2058,12 +2435,19 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
     a->free_fn(a->ctx, l);
     *local = NULL;
     if (r != GLAY_OK) {
+      glay_layout_result_unref(root_res);
       return r;
     }
     glay_deps_init(&deps);
     glay_deps_exact(&deps, GLAY_FIELD_ENVIRONMENT, glay_unit_zero());
     glay_deps_exact(&deps, GLAY_FIELD_FLOW, glay_unit_zero());
-    r = glay_layout_result_create(a, frag, NULL, &deps, space, &out, error);
+    if (root_res) {
+      /* What the root's layout refused is the tree's. */
+      outputs.refusals = glay_layout_result_outputs(root_res)->refusals;
+      outputs.refusal_count = glay_layout_result_outputs(root_res)->refusal_count;
+    }
+    r = glay_layout_result_create(a, frag, &outputs, &deps, space, &out, error);
+    glay_layout_result_unref(root_res);
     glay_fragment_unref(frag);
     if (r != GLAY_OK) {
       return r;

@@ -11,9 +11,9 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 157 |
 | none | 153 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 175 |
+| implemented | 180 |
 | unscheduled (`?`, needs a ruling) | 0 |
-| drawn by layout-paint (a painting step, or `?`) | 249 |
+| drawn by layout-paint (a painting step, or `?`) | 252 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
 | out of scope (`out`, refused by name for good) | 1 |
 | layout or inline, and its grammar reaches a length or percentage | 131 |
@@ -56,7 +56,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `-webkit-box-direction` | not in the pin; as Chromium 156 and Firefox 158 take it (supplement) | layout | 6 | - | refused |  | -webkit-box-direction, which the pin does not name; markup takes it as both pinned browsers do, and layout lays a legacy box out as flex |
 | `-webkit-box-flex` | compat (the pin lists the name alone); values as Chromium 156 and Firefox 158 take them (supplement) | layout | 6 | - | refused |  | the five -webkit-box-* longhands, which the pin names without a grammar; markup takes their values as both pinned browsers do, and layout lays a legacy box out as flex |
 | `-webkit-box-ordinal-group` | compat (the pin lists the name alone); values as Chromium 156 and Firefox 158 take them (supplement) | layout | 6 | - | refused |  | the five -webkit-box-* longhands, which the pin names without a grammar; markup takes their values as both pinned browsers do, and layout lays a legacy box out as flex |
-| `-webkit-box-orient` | compat (the pin lists the name alone); values as Chromium 156 and Firefox 158 take them (supplement) | layout | 3,6 | - | refused |  | also read for line clamp at step 3: a vertical legacy box that clamps applies continue: -webkit-legacy (markup's gmark_css_computed_is_vertical_webkit_box()) |
+| `-webkit-box-orient` | compat (the pin lists the name alone); values as Chromium 156 and Firefox 158 take them (supplement) | layout | 3,6 | - | implemented (not-a-length, not-a-length) |  | also read for line clamp at step 3: a vertical legacy box that clamps applies continue: -webkit-legacy (markup's gmark_css_computed_is_vertical_webkit_box()) |
 | `-webkit-box-pack` | compat (the pin lists the name alone); values as Chromium 156 and Firefox 158 take them (supplement) | layout | 6 | - | refused |  | the five -webkit-box-* longhands, which the pin names without a grammar; markup takes their values as both pinned browsers do, and layout lays a legacy box out as flex |
 | `-webkit-box-shadow` | compat | shorthand | - | - |  | yes | alias of `box-shadow`. an alias of a shorthand markup expands |
 | `-webkit-box-sizing` | compat | layout | 3 | - | refused |  | alias of `box-sizing`. |
@@ -152,7 +152,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `background-tbd` | css-backgrounds-4 | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `baseline-shift` | css-inline | layout | 3 | - | implemented (saturate, up) | yes | the baseline model (layout-inline leaves it to the caller) |
 | `baseline-source` | css-inline | layout | 3,6 | - | implemented (not-a-length, not-a-length) |  |  |
-| `block-ellipsis` | css-overflow-4 | layout | 3 | - | refused |  | line clamping |
+| `block-ellipsis` | css-overflow-4 | layout | 3 | 5 | implemented (not-a-length, not-a-length) |  | layout places the block overflow ellipsis on the line before a clamp point; drawing it is layout-paint's |
 | `block-size` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `block-step` | css-rhythm | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `block-step-align` | css-rhythm | layout | 7 | - | refused |  | vertical rhythm (block-step-*, line-height-step); no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
@@ -306,7 +306,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `container-type` | css-conditional-5 | layout | 3 | - | refused |  |  |
 | `content` | css-content | layout | 3 | 5 | implemented (not-a-length, not-a-length) | yes | images in generated content are drawn |
 | `content-visibility` | css-contain | layout | 3 | 5 | implemented (not-a-length, not-a-length) |  |  |
-| `continue` | css-overflow-4 | layout | 3 | - | refused |  | line clamping |
+| `continue` | css-overflow-4 | layout | 3,7 | 5 | implemented (not-a-length, not-a-length) |  | collapse, and -webkit-legacy on a vertical legacy box, make a block container a line-clamp container (3); discard makes it a fragmentation container (7); leaving out what a clamp point suppresses is layout-paint's |
 | `copy-into` | css-gcpm-4 | layout | 7 | - | refused | yes | paged media |
 | `corner` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `corner-block-end` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
@@ -531,7 +531,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `max-block-size` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `max-height` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `max-inline-size` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |
-| `max-lines` | css-overflow-4 | layout | 3 | - | refused |  | line clamping |
+| `max-lines` | css-overflow-4 | layout | 3,7 | - | implemented (not-a-length, not-a-length) |  | the line-based and automatic clamp points of a line-clamp container (3); the region break it forces on a fragmentation container (7) |
 | `max-size` | css-sizing-4 | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `max-width` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `min-block-size` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |
@@ -774,7 +774,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `text-indent` | css-text-4 | inline | 3 | - | implemented (saturate, up) | yes |  |
 | `text-justify` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `text-orientation` | css-writing-modes | layout | 3 | - | implemented (not-a-length, not-a-length) |  |  |
-| `text-overflow` | css-overflow-4 | layout | 3 | - | refused | yes | ellipsis placement is layout-inline's (step 1b, built) |
+| `text-overflow` | css-overflow-4 | layout | 1b,3 | 5 | implemented (not-a-length, not-a-length) | yes | layout reads it where a box clips its lines: a line that overflows an edge whose value is ellipsis or a <string> is refused for layout-inline (1b), which places the mark; clip and fade() only clip, which is layout-paint's |
 | `text-rendering` | SVG | paint | - | 5 |  |  | a rendering hint: the shaper is not given it, and layout-paint's rasterizer may read it |
 | `text-shadow` | css-text-decor-4 | paint | - | 5b |  | yes | shadows are effects |
 | `text-size-adjust` | css-size-adjust | none | - | - |  | yes | adjusts the computed font size, which is markup's |

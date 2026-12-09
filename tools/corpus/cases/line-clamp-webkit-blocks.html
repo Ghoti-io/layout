@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>line-clamp-webkit-blocks</title>
+<meta name="spec" content="css-overflow-4 #line-clamp-containers; css-overflow-4 #webkit-line-clamp">
+<meta name="assert" content="-webkit-line-clamp counts line boxes through nested blocks; a clamp point between siblings ends the automatic block size at the border box before it, without its margin, and the boxes after it add nothing.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.c { width: 100px; display: -webkit-box; -webkit-box-orient: vertical; }
+.x { margin-bottom: 7px; }
+</style>
+<div class="c" id="a" style="-webkit-line-clamp: 2"><div id="a1" style="margin-bottom: 5px">XX XX</div><div id="a2">XX</div></div>
+<div class="x"></div>
+<div class="c" id="c" style="-webkit-line-clamp: 1"><div id="c0">XX</div><div id="c1" style="height: 0"></div><div id="c2">XX</div></div>
+<div class="x"></div>
+<div class="c" id="j" style="-webkit-line-clamp: 2"><div id="j1" style="margin-bottom: 10px">XX</div><div id="j2" style="margin-top: 4px">XX<br><span id="j3">XX</span><br>XX</div></div>
+<div class="x"></div>
+<div class="c" id="t" style="-webkit-line-clamp: 1"><div id="t1" style="margin-bottom: 8px">XX</div><div id="t2" style="margin-top: 3px">XX</div></div>
+<div class="x"></div>
+<div class="c" id="b" style="-webkit-line-clamp: 1"><div id="b0" style="padding-bottom: 4px; margin-bottom: 6px"><div id="b1" style="padding-bottom: 3px; margin-bottom: 2px">XX</div></div><div id="b2">XX</div></div>
+<div id="z">X</div>

@@ -502,6 +502,53 @@ TEST(LayoutResult, RefusesAnUnderReportAndBadOutputs) {
   glay_fragment_unref(f);
 }
 
+// What a layout refused once geometry was known (GLAY_LayoutRefusal) is copied into the result, after its out-of-flow
+// list, and a list without a box, a feature or a step is refused.
+TEST(LayoutResult, KeepsItsRefusalsAndRefusesBadOnes) {
+  GLAY_Fragment * f = Leaf(nullptr, 1, 1);
+  GLAY_ConstraintSpace key = Space(500);
+  GLAY_Dependencies d;
+  glay_deps_init(&d);
+  GLAY_LayoutResult * r = nullptr;
+  GLAY_Error e{};
+  GLAY_OutOfFlow oof[3] = {{Box(1), {U(1), U(2)}}, {Box(2), {U(3), U(4)}}, {Box(3), {U(5), U(6)}}};
+  GLAY_LayoutRefusal refusals[2] = {{Box(0), "feature a", "1b"}, {Box(1), "feature b", "7"}};
+  GLAY_LayoutOutputs out{};
+  out.out_of_flow = oof;
+  out.out_of_flow_count = 3;
+  out.refusals = refusals;
+  out.refusal_count = 2;
+  ASSERT_EQ(glay_layout_result_create(nullptr, f, &out, &d, &key, &r, &e), GLAY_OK);
+  refusals[0].box = Box(2);
+  const GLAY_LayoutOutputs * o = glay_layout_result_outputs(r);
+  ASSERT_EQ(o->refusal_count, 2u);
+  ASSERT_NE(o->refusals, refusals);
+  EXPECT_EQ(reinterpret_cast<uintptr_t>(o->refusals) % alignof(GLAY_LayoutRefusal), 0u);
+  EXPECT_EQ(o->refusals[0].box, Box(0));
+  EXPECT_STREQ(o->refusals[1].feature, "feature b");
+  EXPECT_STREQ(o->refusals[1].step, "7");
+  EXPECT_EQ(o->out_of_flow[2].box, Box(3));
+  glay_layout_result_unref(r);
+  // None is none.
+  out.refusal_count = 0;
+  ASSERT_EQ(glay_layout_result_create(nullptr, f, &out, &d, &key, &r, &e), GLAY_OK);
+  EXPECT_EQ(glay_layout_result_outputs(r)->refusals, nullptr);
+  glay_layout_result_unref(r);
+  // A count with no list, and a refusal missing each of its parts.
+  out.refusals = nullptr;
+  out.refusal_count = 1;
+  EXPECT_EQ(glay_layout_result_create(nullptr, f, &out, &d, &key, &r, &e), GLAY_ERR_INVALID);
+  EXPECT_STREQ(e.field, "refusals");
+  GLAY_LayoutRefusal bad[3] = {{nullptr, "f", "1b"}, {Box(1), nullptr, "1b"}, {Box(1), "f", nullptr}};
+  for (GLAY_LayoutRefusal & b : bad) {
+    out.refusals = &b;
+    e = GLAY_Error{};
+    EXPECT_EQ(glay_layout_result_create(nullptr, f, &out, &d, &key, &r, &e), GLAY_ERR_INVALID);
+    EXPECT_STREQ(e.field, "refusals");
+  }
+  glay_fragment_unref(f);
+}
+
 TEST(LayoutResult, EveryAllocationRefusedInTurnLeaksNothing) {
   Counter & c = Fresh();
   for (int64_t n = 0; n < 2; n++) {

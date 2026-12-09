@@ -358,11 +358,30 @@ GLAY_Result glay__ruby_text(const GLAY_InlineEnv * env, const GLAY_Box * first, 
 GLAY_Result glay__inline_ruby_check(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan, GLAY_InlineRefuseFn refuse, void * user,
     bool * taken, GLAY_Error * error);
 
+/** A feature an inline formatting context's layout refused once its lines were known (GLAY_LayoutRefusal, of its box). */
+typedef struct GLAY_InlineRefusal {
+  const char * feature; ///< Static.
+  const char * step;    ///< Static.
+} GLAY_InlineRefusal;
+
+/** The most refusals one inline layout can make: one of each kind it makes. */
+enum { GLAY_INLINE_REFUSALS_MAX = 4 };
+
 /** What an inline formatting context's layout gives its block container. */
 typedef struct GLAY_InlineOut {
   GLAY_Unit block_size; ///< The lines' total block size (phantom lines are none).
-  bool has_lines;       ///< A line that is not phantom (CSS 2 §9.4.2): margins do not collapse through the container.
-  GLAY_Baselines baselines; ///< The first and last line's, as block offsets in the container.
+  bool has_lines;       ///< A line that is not phantom and not visually suppressed (CSS 2 §9.4.2): margins do not collapse through the container.
+  GLAY_Baselines baselines; ///< The first and last such line's, as block offsets in the container.
+  /**
+   * Under an active line clamp (CSS Overflow 4): what the lines did with it, as a box reports it (GLAY_ClampReport), but
+   * that when found its `reach` is where the content ends, before any block overflow ellipsis shrank the line before the
+   * clamp point, as a block offset from the content box's start (the frame of `block_size`). A line that is phantom is not
+   * there, and holds no opportunity.
+   */
+  GLAY_ClampReport clamp;
+  GLAY_Unit clamp_end;  ///< When found: where the content ends (the last line before the clamp point, and an initial letter), in that frame.
+  GLAY_InlineRefusal refused[GLAY_INLINE_REFUSALS_MAX];
+  size_t refused_count;
 } GLAY_InlineOut;
 
 /** An atomic inline of a paragraph, as its block container found it: laid out, or measured. */
@@ -380,11 +399,13 @@ typedef struct GLAY_InlineAtom {
  * Lay out the inline formatting context of `box` (glay__inline_owner()), whose content box is `content_inline` long
  * and begins at `origin` in its fragment, in its used `flow`: each line becomes a fragment with no box, a child of
  * `builder`, holding the fragments of the inline boxes and atomic inlines on it. `atoms` are its atomic inlines, laid
- * out, in the order glay__inline_next_atom() gives.
+ * out, in the order glay__inline_next_atom() gives. Under an active `clamp` (NULL: none) its lines count the clamp
+ * down (GLAY_LineClamp); the lines after a clamp point between two of them are marked visually suppressed in `builder`,
+ * and the line a block overflow ellipsis goes on carries it (glay__inline_fragment_ellipsis()).
  */
 GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Unit content_inline,
-    GLAY_LogicalOffset origin, const GLAY_InlineAtom * atoms, size_t atom_count, GLAY_FragmentBuilder * builder,
-    const GLAY_Allocator * a, GLAY_InlineOut * out, bool * clamped, GLAY_Error * error);
+    GLAY_LogicalOffset origin, const GLAY_InlineAtom * atoms, size_t atom_count, const GLAY_LineClamp * clamp,
+    GLAY_FragmentBuilder * builder, const GLAY_Allocator * a, GLAY_InlineOut * out, bool * clamped, GLAY_Error * error);
 
 /**
  * The min-content and max-content sizes of the inline formatting context of `box` (glay__inline_owner()), its content
@@ -402,6 +423,15 @@ GLAY_Result glay__inline_measure(GLAY_InlineEnv * env, const GLAY_Box * box, con
  * into; NULL for any other fragment. The public accessor for painting is designed with painting (step 5).
  */
 const GLAYINLINE_Line * glay__inline_fragment_line(const GLAY_Fragment * fragment, const char ** text, size_t * length);
+
+/**
+ * The block overflow ellipsis of a line's fragment (CSS Overflow 4, `block-ellipsis`): its text, set as a line of its
+ * own in the style of the block container's root inline box, valid as long as the fragment is; `*shift` is what to add
+ * to each of its runs' `pos` to place it on the line (on the line's baseline, after the line's content in the
+ * paragraph's direction). NULL for a line with none and any other fragment.
+ */
+const GLAYINLINE_Line * glay__inline_fragment_ellipsis(const GLAY_Fragment * fragment, const char ** text, size_t * length,
+    double * shift);
 
 /** A box whose `text-decoration-line` decorates a run of text (CSS Text Decoration 4, 2.1): the box, or with
     `first_line` the ::first-line of that box. */

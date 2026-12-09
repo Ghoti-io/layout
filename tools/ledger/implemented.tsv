@@ -3,11 +3,13 @@
 # A property is listed when layout reads it. A value, or a use of it, that a later step builds is refused by name
 # where it is met (box generation refuses `display: flex` for step 6, `width: calc-size()` for step 3.9), so a
 # property shared by several steps is listed with the first that reads it (design.md §9).
+-webkit-box-orient	not-a-length	not-a-length
 alignment-baseline	not-a-length	not-a-length
 appearance	not-a-length	not-a-length
 aspect-ratio	not-a-length	not-a-length
 baseline-shift	saturate	up
 baseline-source	not-a-length	not-a-length
+block-ellipsis	not-a-length	not-a-length
 block-size	saturate	zero
 border-block-end-style	not-a-length	not-a-length
 border-block-end-width	saturate	zero
@@ -34,6 +36,7 @@ contain-intrinsic-inline-size	saturate	zero
 contain-intrinsic-width	saturate	zero
 content	not-a-length	not-a-length
 content-visibility	not-a-length	not-a-length
+continue	not-a-length	not-a-length
 counter-increment	not-a-length	not-a-length
 counter-reset	not-a-length	not-a-length
 counter-set	not-a-length	not-a-length
@@ -98,6 +101,7 @@ marker-side	not-a-length	not-a-length
 max-block-size	saturate	zero
 max-height	saturate	zero
 max-inline-size	saturate	zero
+max-lines	not-a-length	not-a-length
 max-width	saturate	zero
 min-block-size	saturate	zero
 min-height	saturate	zero
@@ -157,6 +161,7 @@ text-group-align	not-a-length	not-a-length
 text-indent	saturate	up
 text-justify	not-a-length	not-a-length
 text-orientation	not-a-length	not-a-length
+text-overflow	not-a-length	not-a-length
 text-spacing-trim	not-a-length	not-a-length
 text-transform	not-a-length	not-a-length
 text-wrap-mode	not-a-length	not-a-length

@@ -221,7 +221,7 @@ void glay_space_init(GLAY_ConstraintSpace * space) {
 
 static const char * const field_names[GLAY_FIELD_COUNT] = {
   "available_inline", "available_block", "percent_inline", "percent_block", "fixed_inline", "fixed_block",
-  "flow", "bfc_offset", "exclusions", "margin_strut", "fragmentainer", "environment",
+  "flow", "bfc_offset", "exclusions", "margin_strut", "fragmentainer", "environment", "line_clamp",
 };
 
 const char * glay_space_field_name(GLAY_SpaceField field) {
@@ -433,6 +433,12 @@ bool glay_deps_admits(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace
         break;
       case GLAY_FIELD_ENVIRONMENT:
         if (!glay_environment_equal(key->environment, space->environment)) {
+          return false;
+        }
+        break;
+      case GLAY_FIELD_LINE_CLAMP:
+        if (key->line_clamp.active != space->line_clamp.active || key->line_clamp.lines != space->line_clamp.lines ||
+            key->line_clamp.skip != space->line_clamp.skip || key->line_clamp.follows != space->line_clamp.follows) {
           return false;
         }
         break;

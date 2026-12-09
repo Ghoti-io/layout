@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>line-clamp-webkit-sizes</title>
+<meta name="spec" content="css-overflow-4 #line-clamp-containers; css-overflow-4 #continue">
+<meta name="assert" content="A clamped box's automatic block size is still bounded by max-height and min-height; padding is added past the clamp point; suppressed lines do not extend the scrollable overflow area.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.c { width: 100px; display: -webkit-box; -webkit-box-orient: vertical; }
+.x { margin-bottom: 7px; }
+</style>
+<div class="c" id="f" style="-webkit-line-clamp: 3; max-height: 30px">XX XX XX XX</div>
+<div class="x"></div>
+<div class="c" id="g" style="-webkit-line-clamp: 2; min-height: 100px">XX XX XX XX XX</div>
+<div class="x"></div>
+<div class="c" id="s" style="-webkit-line-clamp: 1; padding-bottom: 5px">XX XX XX</div>
+<div class="x"></div>
+<div class="c" id="d" style="-webkit-line-clamp: 1; overflow: auto">XX XX XX XX XX</div>
+<div id="z">X</div>

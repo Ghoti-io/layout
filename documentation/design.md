@@ -380,7 +380,7 @@ by hand, in the same way.
 | Containment and `content-visibility`, size containment | 3 | containment changes intrinsic sizing |
 | Replaced content: natural sizes, `aspect-ratio`, `object-fit`, `object-position` | 3 | the caller measures replaced content, form controls included, through an interface that comes with step 3 |
 | `calc()` with a percentage or a layout-time size | 3 | resolved at use from markup's unresolved expression |
-| Line clamping and `text-overflow` | 3 | ellipsis placement is layout-inline's |
+| Line clamping and `text-overflow` | 3 | built (3.7): the clamp point, the suppressed content, the automatic clamp point and the block overflow ellipsis (§12, "Line clamping"); `continue: discard` waits on fragmentation (7); a `text-overflow` mark, and an ellipsis layout-inline does not lay out, are refused for it (1b) |
 | Container queries | 3 | needs markup's report of which styles read a container size |
 | Positioned layout, anchor positioning, sticky geometry, the top layer, stacking contexts | 4 | |
 | Flex, grid and subgrid | 6 | |
@@ -554,6 +554,12 @@ denominator. The first recording disagrees only on lengths that are not whole
 multiples of either unit. CSS Values 4 §5 leaves precision to the
 implementation, so those are ruled by rule 1 of §2, truncation to 1/64, which
 is Chromium's value.
+
+Neither pinned browser implements the standard `line-clamp`, `max-lines` or
+`continue`, only `-webkit-line-clamp`. So the corpus checks line clamping
+through the legacy form only, and the unit tests check the rest (the automatic
+clamp point, `continue: collapse`, `block-ellipsis` strings, and the cases §12's
+"Line clamping" names).
 
 The driver loads every font face a case declares before it measures, because a
 face loads only when text uses it, and a case with no text uses none. A face
@@ -952,7 +958,7 @@ it lands. A refusal names the step that builds it:
 | 3.4 | replaced elements and aspect ratios: CSS 2's sizing of replaced elements, `aspect-ratio`, contain-fit sizing, `image-orientation`, `image-resolution`, `frame-sizing` and `appearance`, images in generated content and markers, the HTML Standard's rendering rules (built, below); `image-resolution: snap`, `object-view-box` and an image symbol of a counter style wait on what layout does not hold (3.9) |
 | 3.5 | intrinsic sizing: the measure operation and the intrinsic size keywords (built, below) |
 | 3.6 | overflow and containment: scrollable overflow, scroll containers and scrollports, `overflow-clip-margin`, `scrollbar-gutter` and `scrollbar-width` with the thickness from the caller's environment; `contain`, `content-visibility: hidden` and `contain-intrinsic-*`; the transforms' and motion's share of scrollable overflow (built, below); `content-visibility: auto`, a last remembered size, what style containment does to `counter()` and quotation marks, an `offset-path`, `transform-style: preserve-3d`, and a perspective over a line's atomic inlines wait (3.9) |
-| 3.7 | line clamping |
+| 3.7 | line clamping: `line-clamp`, `max-lines`, `continue: collapse` and `-webkit-legacy`, `block-ellipsis`, `-webkit-line-clamp`, and `text-overflow`'s share of layout (built, below); `continue: discard` makes a fragmentation container (7), and what layout-inline does not give is refused for it (1b) |
 | 3.8 | container queries |
 | 3.9 | the rest of step 3 |
 
@@ -2520,6 +2526,97 @@ its own: a block container with an atomic inline has inline content, and
 inline content is generated again whole. The containing block a transform makes for
 fixed and absolutely positioned descendants, and its stacking context, are
 step 4's; `backface-visibility` and the drawing are painting's (5b).
+
+**Line clamping** (step 3.7; CSS Overflow 4, 5 and 6). A *line-clamp
+container* is a block container whose `continue` is `collapse`, or
+`-webkit-legacy` on a box whose specified `display` is `-webkit-box` or
+`-webkit-inline-box` with `-webkit-box-orient: vertical` (markup's
+`gmark_css_computed_is_vertical_webkit_box()`). `line-clamp` and
+`-webkit-line-clamp` are shorthands markup expands; layout reads the longhands.
+A line-clamp container establishes an independent formatting context.
+`continue: discard` makes it a fragmentation container, which is step 7's:
+refused by name (7) and laid out as `auto`.
+
+*The clamp point.* The container's content is walked in layout order, counting
+its descendant in-flow line boxes through the block containers in its own
+block formatting context; an independent formatting context (a flow root, an
+orthogonal flow, a replaced element, a scroll container) is skipped, its lines
+not counted. A *clamp opportunity* is at the container's start, between two
+consecutive in-flow line boxes, and between two in-flow siblings (5.1). With
+`max-lines: N` the clamp point is the first opportunity after the Nth line.
+The spec's own example, an empty block before the Nth line's paragraph, draws
+the clamp point where the normative text does not put it; layout follows the
+normative text, "the first clamp opportunity". With exactly N lines and
+nothing after, there is no clamp point and nothing is clamped. The count is
+passed down in the child's constraint space (`GLAY_LineClamp`, `space.h`:
+lines and opportunities still to pass, and whether a sibling follows) and back
+up in its result (`GLAY_ClampReport`, `fragment.h`), so a child laid out in a
+clamp records it as a dependency like any other input.
+
+*Suppression.* Everything after the clamp point is laid out and then visually
+suppressed: its line boxes and boxes are in the fragment tree, each marked
+(`glay_fragment_child_suppressed()`), and add nothing to the container's
+automatic block size, its baselines or its scrollable overflow (CSS Overflow
+4: visually suppressed content "does not affect layout or otherwise extend the
+scrollable overflow area"; both pinned browsers count it, and the corpus
+rules the length the text gives).
+Floats are step 7's, and with them the clipping of a float in a line-clamp
+container. The
+automatic block size ends at the clamp point. When that is between two
+siblings it ends at the border box of the box before it, its block-end margin
+not counted (both pinned browsers); when it is between two lines it ends at
+the bottom of the line before, and a box the clamp point is inside ends there
+too, with no `text-box-trim` at its end: the edge it trims is suppressed.
+
+*The automatic clamp point.* With `max-lines: auto` (alone or beside a
+number) the clamp point is the last opportunity such that at it and at every
+earlier one the automatic block size is not greater than the size the box
+would have with an infinite automatic size: its definite block size, else its
+`max-height` clamped by its `min-height`; with neither, or under size
+containment or an intrinsic size keyword, there is no automatic clamp point.
+Content that fits whole has none either. Layout finds it by laying the box out
+again: the first layout counts the opportunities, and each further one clamps
+at a chosen opportunity and reports whether it fits, halving the range; a
+negative margin can bring a later opportunity back inside, so with one the
+search goes forward one opportunity at a time and stops at the first that does
+not fit. With both, the earlier clamp point is taken.
+
+*The block overflow ellipsis.* `block-ellipsis: auto` (and `ellipsis`) is
+U+2026, a `<string>` is itself with its forced line breaks collapsed as
+segment breaks are, and `no-ellipsis` or an empty string is none. It goes on
+the last line box before the clamp point, at the end of that line's content,
+in the style of the paragraph's root inline box (never the `::first-line`
+style), its line-height zeroed so it does not grow the line. Layout makes it
+itself: it is laid out as a paragraph of its own through layout-inline, the
+line is laid out again with its room cut at the end by the ellipsis's advance,
+so that content is displaced "as if wrapping" to the last soft wrap
+opportunity (the ones `overflow-wrap` adds and `word-break: break-word`'s are
+not used), and the ellipsis is placed after what remains. Alignment and
+justification measure the ellipsis with the line's content. The displaced
+content wraps onto lines of its own after the line, which follow the clamp
+point and are suppressed, so an inline box displaced whole is on the next
+line, not on the line beside the ellipsis. Both pinned browsers align the line
+without the ellipsis and leave displaced boxes in place, so neither is in the
+corpus, and the unit tests are the check. The ellipsis is held with the
+line (`glay__inline_fragment_ellipsis()`), for painting. Refused for
+layout-inline (1b), the line laid out as it was: a line `text-fit` scales; a
+`<string>` with white space at its start or end or a preserved tab, whose
+collapse is the line's; `hanging-punctuation` at the line's end; a line whose
+whole content would be displaced, which layout-inline would lay out as a strut
+alone; a justified line with a justification opportunity in or beside the
+ellipsis; the line of an initial letter. `text-wrap-style: balance` in a
+paragraph a clamp truncates, which the spec rebalances after the truncation,
+is refused for layout-inline too (1b).
+
+*`text-overflow`.* It applies where a box clips: its owner is the nearest box
+(itself, or its nearest non-anonymous ancestor) whose computed `overflow-x` or
+`overflow-y` is not `visible`. `clip` clips at the edge, which is painting's,
+and needs nothing of layout. `ellipsis` or a `<string>` on an edge a line's
+content overflows replaces the content at that edge, which is
+layout-inline's to place: refused for it (1b) on that line. The two-value
+form gives the line-left and line-right edges, so in a right-to-left line the
+end is the first value. A line that fits, a suppressed line, or a box that
+does not clip has nothing to mark.
 
 **The result cache.** Each box keeps its last layout result. A request to lay
 out a box is answered from that result when its dependency report admits the

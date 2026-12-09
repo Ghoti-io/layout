@@ -61,6 +61,7 @@ typedef struct GLAY_FlowProps {
   GMARK_CSS_Property_Id perspective, perspective_origin, offset_path;
   GMARK_CSS_Property_Id aspect_ratio, frame_sizing, image_orientation, image_resolution, object_view_box, appearance;
   GMARK_CSS_Property_Id font_size;
+  GMARK_CSS_Property_Id continue_, max_lines, block_ellipsis, text_overflow;
   GMARK_CSS_Property_Id margin[4];
   GMARK_CSS_Property_Id padding[4];
   GMARK_CSS_Property_Id border_width[4];
@@ -114,6 +115,25 @@ bool glay__size_is_intrinsic(GLAY_SizeValueKind kind);
 
 /** Whether a size value is stretch-fit sizing: `stretch`, `stretch()` and `contain` (GLAY_SV_CONTAIN). */
 bool glay__size_is_stretch(GLAY_SizeValueKind kind);
+
+/** CSS Overflow 4, `continue`: whether a block container with `style` is a line-clamp container (`continue: collapse`, or
+    `-webkit-legacy` on a vertical legacy box, gmark_css_computed_is_vertical_webkit_box()). Box generation makes such a
+    box independent, and its block layout clamps: the one predicate both read. */
+bool glay__line_clamp_container(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
+
+/** Whether `style`'s `continue` is `discard`, which makes a block container a fragmentation container (step 7). */
+bool glay__continue_discard(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
+
+/** CSS Overflow 4, `max-lines`: its integer (`*lines`, 0 for none; at most UINT32_MAX - 1) and whether it has `auto`. */
+void glay__max_lines(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, uint32_t * lines, bool * automatic);
+
+/** CSS Overflow 4, `text-overflow`: whether the value at the start edge of a line and at its end edge (`*start`, `*end`)
+    is `ellipsis` or a non-empty `<string>`, which put a mark in place of clipped content; `clip`, `fade` and `fade()`
+    only clip. One value is the end edge's; two are the line-left edge's and the line-right edge's, and the line-left
+    edge is the start edge in a left-to-right flow. `*start_string` and `*end_string` say that the edge's mark is a
+    `<string>`. */
+void glay__text_overflow_marks(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow,
+    bool * start, bool * end, bool * start_string, bool * end_string);
 
 /** What a computed `display` makes, in step 3.1's terms. */
 typedef enum GLAY_DisplayKind {
