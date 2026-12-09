@@ -546,7 +546,8 @@ TEST(FirstLine, AnAtomicInlinesContentIsCheckedOnTheLine) {
       {"<span id=s>X<span>Y</span></span>", "#a::first-line{font-size:30px} #s{unicode-bidi:isolate}",
           "unicode-bidi: isolate, isolate-override or plaintext on an inline box whose content is more than one text run (1b)"},
       {"aaaa bbbb cccc dddd", "#a::first-line{word-spacing:1px} #i{width:50px;font-size:10px;line-clamp:2;text-wrap-style:balance}",
-          "text-wrap-style: balance in a paragraph a line clamp truncates (1b)"},
+          "text-wrap-style: balance in a paragraph a line clamp truncates (layout-inline does not rebalance the lines kept when it "
+          "lays them out around floats) (1b)"},
   };
   for (const K & k : cases) {
     Page p(std::string("<div id=a><span id=i>") + k.body + "</span></div>", std::string(kBase) + "#i{display:inline-block} " + k.sheet);

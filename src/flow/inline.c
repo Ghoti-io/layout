@@ -2746,7 +2746,6 @@ typedef struct Build {
   size_t mark_split;              /* the first half of the span it split, SIZE_MAX none (mark_finish()) */
   size_t mark_box;                /* its inline box's index among layout-inline's (boxes_make()) */
   size_t space_split;             /* the first half of the span split where Mark::spaces end, SIZE_MAX none */
-  bool mark_with_ruby; /* the paragraph has ruby: it is not made with the ellipsis (paragraph_make(), ellipsis_make()) */
 } Build;
 
 /* `p` grown to hold `need` items of `size` (doubling), or `p` unchanged with `*r` set when it cannot be. */
@@ -5330,13 +5329,6 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
   if (r != GLAY_OK) {
     goto done;
   }
-  if (p->b.mark_span != SIZE_MAX && p->b.ruby_count) {
-    /* (Refused by ellipsis_make(): layout-inline lays a paragraph's annotations out as paragraphs of their own with the
-       ellipsis's box, which they do not have. A ruby is never broken inside (ruby_make()), so the ellipsis is never put
-       inside one.) */
-    p->b.mark_with_ruby = true;
-    goto done;
-  }
   if (p->b.atom_next != atom_count) {
     r = fail(error, GLAY_ERR_INTERNAL, "An atomic inline its paragraph does not hold was laid out", NULL);
     goto done;
@@ -5615,7 +5607,7 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
   /* The text properties a paragraph takes (text.c): its block container's, the hyphenation patterns its language's. */
   glay__text_paragraph(&env->t, cs, &h->strut, glay__hyphenation_for(&env->hyph, glay__inline_lang(env, box)), &p->po);
   if (mark && mark->stable) {
-    p->po.text_wrap_style = GLAYINLINE_TEXT_WRAP_STABLE;
+    p->po.text_wrap_style = GLAYINLINE_TEXT_WRAP_STABLE; /* laid out as `stable` (ellipsis_make()) */
   }
   if (p->b.mark_box != SIZE_MAX && (first != NULL) == mark->in_first) {
     p->po.block_ellipsis_box = p->b.mark_box + 1;
@@ -6505,55 +6497,46 @@ static GLAY_Result cut_push(const GLAY_Allocator * a, const Para * lp, size_t st
   return r;
 }
 
-/* The places the block overflow ellipsis of `advance` may go on line `li` of `lp` (laid out without it), the last first,
-   each a byte to put it at (mark_at()) and the white space after it, in `*cuts` (allocated by `a`); the last of them is
-   layout-inline's cut, which fits. glayinline_layout_block_ellipsis_cut() measures the content before a soft wrap opportunity with the spaces
-   before it, where CSS Overflow 4 measures it as the line would end there: "until the last soft wrap opportunity ...
-   that would still allow the entire block overflow ellipsis to fit on the line, applying [[css-text-4#white-space-rules]]
-   including [[css-text-4#white-space-phase-2]] before insertion", which removes the collapsible spaces at the end of
-   the line. The opportunities after its cut that collapsible spaces end are the places that may fit that way: the
-   line's own end, and the cuts it gives for an ellipsis narrower by up to its advance, each found by halving the
-   reserve. Whether one fits is the line laid out with the ellipsis there (ellipsis_make()). */
+/* The places the block overflow ellipsis of `advance` may go on line `li` of `lp` (laid out without it), in `*cuts`
+   (allocated by `a`), each a byte to put it at (mark_at()) and the white space after it; the last of them fits. The
+   ellipsis displaces content only "as necessary": first, where a forced break ends the line, the end of the line's
+   content before it and before the white space that hangs there, which it takes in with the break (Mark::spaces) so
+   that the line still ends there; that is no soft wrap opportunity, and whether it fits is the line laid out with the
+   ellipsis there (ellipsis_make()). (A line that ends at a soft wrap opportunity ends at one layout-inline's cut
+   weighs.) Then layout-inline's cut
+   (glayinline_layout_block_ellipsis_cut()), "the last soft wrap opportunity ... that would still allow the entire block
+   overflow ellipsis to fit on the line, applying [[css-text-4#white-space-rules]] including
+   [[css-text-4#white-space-phase-2]] before insertion": the byte before the collapsible spaces that would hang there,
+   which in the layout with the ellipsis hang after it. */
 static GLAY_Result mark_cuts(const GLAY_Allocator * a, const Para * lp, size_t li, double advance, Cut ** cuts, size_t * n,
     GLAY_Error * error) {
   const GLAYINLINE_Line * l = &lp->h->layout.lines[li];
-  size_t base = 0, v = 0, cap = 0;
-  double lo = 0;
+  size_t base = 0, end = l->end, cap = 0;
+  bool forced = false;
   GLAY_Result r;
   *n = 0;
-  if ((r = cut_at(lp, li, advance, &base, error)) != GLAY_OK || (r = cut_at(lp, li, 0, &v, error)) != GLAY_OK) {
+  if ((r = cut_at(lp, li, advance, &base, error)) != GLAY_OK) {
     return r;
   }
-  /* The end of the line's content: the ellipsis displaces content only "as necessary", and goes before a forced break
-     that ends the line. */
-  size_t end = l->end;
   while (end > l->start && (lp->h->text[end - 1] == '\n' || lp->h->text[end - 1] == '\r') && mark_at(lp, l->start, end) == end) {
     end--;
+    forced = true;
   }
-  if (end > base && (r = cut_push(a, lp, l->start, end, l->end, cuts, n, &cap, error)) != GLAY_OK) {
-    return r;
-  }
-  /* Then each distinct cut before the line's end for a reserve from 0 up, the last first. */
-  for (size_t at = v; at > base;) {
-    if (mark_at(lp, l->start, at) != at && (!*n || (*cuts)[*n - 1].at != mark_at(lp, l->start, at)) &&
-        (r = cut_push(a, lp, l->start, at, at, cuts, n, &cap, error)) != GLAY_OK) {
-      return r;
-    }
-    /* The least reserve whose cut is before `v`: between `lo` (whose cut is `v`) and `advance` (whose is `base`). */
-    double hi = advance;
-    for (int k = 0; k < 30 && hi - lo > 1.0 / 1024; k++) {
-      double mid = (lo + hi) / 2;
-      size_t w = 0;
-      if ((r = cut_at(lp, li, mid, &w, error)) != GLAY_OK) {
-        return r;
+  for (bool moved = forced; moved;) {
+    moved = false;
+    for (size_t k = 0; k < l->run_count; k++) {
+      const GLAYINLINE_LineRun * run = &l->runs[k];
+      if (run->hanging && run->start < end && run->end >= end && run->start >= l->start) {
+        end = run->start;
+        moved = true;
       }
-      *(w < v ? &hi : &lo) = mid;
     }
-    if ((r = cut_at(lp, li, hi, &v, error)) != GLAY_OK) {
+  }
+  if (forced && end >= base) {
+    /* (At layout-inline's cut too: there it still takes the break in.) */
+    if ((r = cut_push(a, lp, l->start, end, l->end, cuts, n, &cap, error)) != GLAY_OK || end == base) {
       return r;
     }
-    lo = hi;
-    at = v;
   }
   return cut_push(a, lp, l->start, base, base, cuts, n, &cap, error);
 }
@@ -6562,42 +6545,6 @@ static GLAY_Result mark_cuts(const GLAY_Allocator * a, const Para * lp, size_t l
 static GLAY_Result paragraphs_make(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Unit edge_basis,
     const GLAY_Unit * indent_basis, const GLAY_Size * letter_basis, const GLAY_InlineAtom * atoms, size_t atom_count, int pass, const Mark * mark,
     const GLAY_Allocator * a, FirstLine * fl, Para * o, Para * f, bool * twin, bool * clamped, GLAY_Error * error);
-
-/* Whether layout-inline's order of line `li` of `lp`, which holds the block overflow ellipsis, is UAX #9's. It orders
-   the isolate's content together with the text before it where that is at a higher level than the paragraph's, as if
-   no isolate initiator at a lower level stood between them; UAX #9 does so only where the initiator resolves to that
-   text's direction, which it does (N1) where the next strong direction after the isolate (EN and AN as R; the
-   paragraph's direction at its end) is that text's too. */
-static bool mark_order_ok(const Para * lp, size_t li) {
-  const GLAYINLINE_Line * l = &lp->h->layout.lines[li];
-  const Build * b = &lp->b;
-  const char * t = lp->h->text;
-  size_t ms = b->info[b->mark_span].start, me = b->info[b->mark_span].end + b->mark->spaces;
-  unsigned base = lp->po.direction == GFNT_BIDI_RTL ? 1 : 0, level = base;
-  bool next_rtl = base == 1;
-  for (size_t k = 0; k < l->run_count; k++) {
-    if (l->runs[k].start < ms && l->runs[k].end >= ms) {
-      level = l->runs[k].level;
-    }
-  }
-  if (level <= base) {
-    return true;
-  }
-  for (size_t i = me; i < b->length;) {
-    uint32_t cp = 0;
-    size_t n = guni_utf8_decode(t + i, b->length - i, &cp, NULL);
-    GUNI_BidiClass k = guni_bidi_class(cp);
-    i += n ? n : 1;
-    if (k == GUNI_BIDI_B) {
-      break;
-    }
-    if (k == GUNI_BIDI_L || k == GUNI_BIDI_R || k == GUNI_BIDI_AL || k == GUNI_BIDI_EN || k == GUNI_BIDI_AN) {
-      next_rtl = k != GUNI_BIDI_L;
-      break;
-    }
-  }
-  return next_rtl == ((level & 1) == 1);
-}
 
 /* What the block overflow ellipsis's layout needs of the inline layout: the inputs paragraphs_make() takes again, and
    what lay_paragraphs() gave. */
@@ -6617,21 +6564,16 @@ typedef struct Relay {
 } Relay;
 
 /* `o` and `f` (the first line's, `*twin`) made again with `mark` and laid out into `laid`; on success they replace the
-   ones passed, which are freed. `*refused`: the paragraph has ruby (ellipsis_make()), and nothing is replaced. */
-static GLAY_Result relay(Relay * x, const Mark * mark, Para * o, Para * f, bool * twin, Laid * laid, bool * refused,
-    bool * clamped, GLAY_Error * error) {
+   ones passed, which are freed. */
+static GLAY_Result relay(Relay * x, const Mark * mark, Para * o, Para * f, bool * twin, Laid * laid, bool * clamped,
+    GLAY_Error * error) {
   Para o2, f2;
   bool twin2 = false;
   GLAY_Result r;
-  *refused = false;
   memset(&o2, 0, sizeof o2);
   memset(&f2, 0, sizeof f2);
   if ((r = paragraphs_make(x->env, x->box, x->flow, x->content_inline, &x->content_inline, x->letter_basis, x->atoms, x->atom_count, 0, mark,
            x->a, x->fl, &o2, &f2, &twin2, clamped, error)) != GLAY_OK) {
-    goto failed;
-  }
-  if (o2.b.mark_with_ruby || (twin2 && f2.b.mark_with_ruby)) {
-    *refused = true;
     goto failed;
   }
   if (twin2 != *twin) {
@@ -6667,9 +6609,10 @@ failed:
    zero (Mark, boxes_make()), and the paragraphs are laid out again with it: the line ends after it, and what it
    displaced and the rest are on lines after it, "as if wrapping", which emit_lines() suppresses (Para::tail_after).
    Alignment, justification, hanging punctuation, a text-fit factor and an initial letter take it as the content it is.
-   `*lpp` and `*lip` are where it went. An ellipsis inside a ruby is refused, and the lines are left as they were laid. */
+   `*lpp` and `*lip` are where it went. A ruby is never broken inside (ruby_make()), so the ellipsis is never put inside
+   one; layout-inline lays annotations out without it. */
 static GLAY_Result ellipsis_make(Relay * x, Para * o, Para * f, bool * twin, Laid * laid, ClampCount count, bool follows,
-    Para ** lpp, size_t * lip, bool * found, GLAY_InlineOut * out, bool * clamped, GLAY_Error * error) {
+    Para ** lpp, size_t * lip, bool * found, bool * clamped, GLAY_Error * error) {
   GLAY_InlineEnv * env = x->env;
   const GLAY_Allocator * a = x->a;
   Para * lp = *lpp;
@@ -6678,7 +6621,6 @@ static GLAY_Result ellipsis_make(Relay * x, Para * o, Para * f, bool * twin, Lai
   size_t length = 0, ncuts = 0;
   Cut * cuts = NULL;
   double advance = 0, pre, room;
-  bool refused = false;
   Mark mark;
   GLAY_Result r;
   if ((r = ellipsis_text(env, box_style(x->box), o->po.white_space_collapse, o->h->strut.content_language, &text, &length, error)) !=
@@ -6690,7 +6632,7 @@ static GLAY_Result ellipsis_make(Relay * x, Para * o, Para * f, bool * twin, Lai
   mark.in_object = SIZE_MAX;
   if (o->po.text_wrap_style != GLAYINLINE_TEXT_WRAP_AUTO && o->po.text_wrap_style != GLAYINLINE_TEXT_WRAP_STABLE) {
     mark.stable = true;
-    if ((r = relay(x, &mark, o, f, twin, laid, &refused, clamped, error)) != GLAY_OK) {
+    if ((r = relay(x, &mark, o, f, twin, laid, clamped, error)) != GLAY_OK) {
       goto done;
     }
     clamp_plan(laid, count, follows, lpp, lip, found);
@@ -6715,20 +6657,12 @@ static GLAY_Result ellipsis_make(Relay * x, Para * o, Para * f, bool * twin, Lai
   /* (Its block size without it, as text-fit scaled it; and its room.) */
   pre = line_thickness(x->flow, lp->fit && lp->fit[li] ? &lp->fit[li]->layout.lines[0] : &lp->h->layout.lines[li]);
   room = vertical_flow(x->flow) ? lp->h->layout.lines[li].box.height : lp->h->layout.lines[li].box.width;
-  /* Each place, the last first, until the line holds the content before it and the ellipsis; the last place is the one
-     layout-inline's cut gives, which always does. */
+  /* The end of the content where the line holds it and the ellipsis, else layout-inline's cut, which always fits. */
   for (size_t c = 0; c < ncuts; c++) {
     mark.at = cuts[c].at;
     mark.spaces = cuts[c].spaces;
     mark.in_object = cuts[c].in_object;
-    if ((r = relay(x, &mark, o, f, twin, laid, &refused, clamped, error)) != GLAY_OK) {
-      goto done;
-    }
-    if (refused) {
-      inline_refuse(out,
-          "block-ellipsis in a paragraph with ruby (layout-inline lays its annotations out as paragraphs of their own with "
-          "the ellipsis's box)",
-          "1b");
+    if ((r = relay(x, &mark, o, f, twin, laid, clamped, error)) != GLAY_OK) {
       goto done;
     }
     lp = mark.in_first ? f : o;
@@ -6738,12 +6672,6 @@ static GLAY_Result ellipsis_make(Relay * x, Para * o, Para * f, bool * twin, Lai
   }
   /* Its line, in the paragraph laid again, and what follows it there and after it. */
   lp = mark.in_first ? f : o;
-  if (!mark_order_ok(lp, li)) {
-    inline_refuse(out,
-        "block-ellipsis after text of a higher bidi level than the paragraph's, which the isolate does not resolve to "
-        "(layout-inline orders the ellipsis's content together with that text)",
-        "1b");
-  }
   lp->tail_after = li + 1;
   lp->ellipsis_line = li;
   lp->ellipsis_pre = pre;
@@ -7070,7 +6998,7 @@ static GLAY_Result paragraphs_make(GLAY_InlineEnv * env, const GLAY_Box * box, c
       GLAY_OK) {
     return r;
   }
-  if (!fl->style || !o->b.length || o->b.mark_with_ruby) {
+  if (!fl->style || !o->b.length) {
     return GLAY_OK;
   }
   /* The first line's paragraph: the same text, each box in its style on the first line (set_in()). */
@@ -7219,7 +7147,7 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
       x.room = &room;
       x.top = shift;
       x.relaid = false;
-      if ((r = ellipsis_make(&x, &p, &q, &twin, &laid, em.count, clamp->follows, &ep, &eli, &clamp_found, out, clamped, error)) != GLAY_OK) {
+      if ((r = ellipsis_make(&x, &p, &q, &twin, &laid, em.count, clamp->follows, &ep, &eli, &clamp_found, clamped, error)) != GLAY_OK) {
         goto done;
       }
       em.plan_found = clamp_found;
@@ -7231,9 +7159,15 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
     if ((clamp_found || ep) && balance) {
       /* "layout must first be computed as if 'text-wrap-style' were set to 'stable'. Then, after any excess content has
          been truncated and after any necessary block overflow ellipsis has been inserted, the remaining content must be
-         rebalanced": laid out balanced, then truncated. Where the clamp does not reach a paragraph, its lines are the
-         rebalanced ones (balancing keeps the count of lines the count was made with). */
-      inline_refuse(out, "text-wrap-style: balance in a paragraph a line clamp truncates", "1b");
+         rebalanced": laid out stable where the ellipsis goes in (ellipsis_make()) and balanced where none does, then
+         truncated, and not rebalanced. layout-inline rebalances the lines kept around the ellipsis's box in
+         glayinline_paragraph_layout() only, and lines here are laid out by glayinline_paragraph_layout_boxes(), which
+         flows them around floats. Where the clamp does not reach a paragraph, its lines are the balanced ones (balancing
+         keeps the count of lines the count was made with). */
+      inline_refuse(out,
+          "text-wrap-style: balance in a paragraph a line clamp truncates (layout-inline does not rebalance the lines kept "
+          "when it lays them out around floats)",
+          "1b");
     }
   }
   /* text-box-trim (CSS Inline 3, 6.1): the first line box's over side and the last's under side, measured against the

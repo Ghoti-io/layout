@@ -388,7 +388,7 @@ by hand, in the same way.
 | Containment and `content-visibility`, size containment | 3 | containment changes intrinsic sizing |
 | Replaced content: natural sizes, `aspect-ratio`, `object-fit`, `object-position` | 3 | the caller measures replaced content, form controls included, through an interface that comes with step 3 |
 | `calc()` with a percentage or a layout-time size | 3 | resolved at use from markup's unresolved expression |
-| Line clamping and `text-overflow` | 3 | built (3.7): the clamp point, the suppressed content, the automatic clamp point and the block overflow ellipsis (§12, "Line clamping"); `text-overflow`'s marks (§12, "`text-overflow`"); `continue: discard` waits on fragmentation (7); `balance` under a clamp, an ellipsis in a paragraph with ruby, and a `text-overflow` mark on a line holding a transformed atomic inline are refused for it (1b) |
+| Line clamping and `text-overflow` | 3 | built (3.7): the clamp point, the suppressed content, the automatic clamp point and the block overflow ellipsis (§12, "Line clamping"); `text-overflow`'s marks (§12, "`text-overflow`"); `continue: discard` waits on fragmentation (7); `balance` under a clamp and a `text-overflow` mark on a line holding a transformed atomic inline are refused for it (1b) |
 | Container queries | 3 | built (3.8): size, scroll-state and style queries and `cq*` units answered from the boxes, laid out again until the answers settle, with markup's report of which styles read a container (§12, "Container queries"); a replaced or generated query container and a scroll-state container on the root wait (3.9) |
 | Positioned layout, anchor positioning, sticky geometry, the top layer, stacking contexts | 4 | |
 | Flex, grid and subgrid | 6 | |
@@ -3089,17 +3089,18 @@ ordinary paragraph's lines are all suppressed.
 The spec measures the content "applying [[css-text-4#white-space-rules]]
 including [[css-text-4#white-space-phase-2]] before insertion": the
 collapsible spaces at the end of the kept content are removed as at a line's
-end. layout-inline's cut measures them, so layout puts the ellipsis before
-them and tries each later opportunity they end (the line's own content end
-first, then each cut layout-inline gives for a narrower ellipsis, found by
-halving the width), keeping the first at which the line laid out with the
-ellipsis fits, and layout-inline's own cut last. The ellipsis displaces
-content only as necessary, and goes before a forced break that ends the line.
-Its inline box takes in that white space and that forced break (their text
-keeps its own style, and a box they are in starts, or is empty, after them),
-so they still end its line rather than start the next; on a `::first-line`
-line, the first line stops after them and the ordinary paragraph goes on from
-there. In an inline box of forced breaks alone, which is an object before its
+end. layout-inline's cut leaves them out of what it measures and gives the
+byte before them; in the layout with the ellipsis they follow it and hang at
+the line's end, which removes them, so the ellipsis directly follows the kept
+content and the next line does not begin with them. An inline box they are in
+has a piece after the ellipsis on that line that measures nothing. A space that does not
+hang (`break-spaces`) is content, and stays before the ellipsis. The ellipsis
+displaces content only as necessary: where the line's whole content fits with
+it, it goes before a forced break that ends the line, which its inline box
+takes in (the break's text keeps its own style, and a box it is in starts, or
+is empty, after it), so that the break still ends its line rather than
+starting the next; on a `::first-line` line, the first line stops after it and
+the ordinary paragraph goes on from there. In an inline box of forced breaks alone, which is an object before its
 breaks, the ellipsis goes after the object and before the break that ends its
 line; it is put in when the box is made its object, as until then the box's
 bytes are not those of the text the place was found in. Preserved white space
@@ -3112,20 +3113,18 @@ the line holds the ellipsis alone with its strut. The ellipsis's line's block
 size as it was without the ellipsis is what the clamp measures ("must not
 cause a reevaluation"). Its bytes in the line's text are
 `glay__inline_fragment_mark()`'s, for painting; the byte offsets around it are
-the paragraph's with it, and no element's text is reported in it. An ellipsis
-in a paragraph with ruby is refused for layout-inline (1b), which lays the
-annotations out as paragraphs of their own with the ellipsis's box; the lines
-are left as laid, without it. (A ruby is never broken inside, so the ellipsis
-never falls inside one.) For bidi it is an isolate in the paragraph's
-direction; layout-inline orders an isolate's content together with text
-before it at a higher level than the paragraph's, which UAX #9 does only
-where the isolate resolves to that text's direction (N1, by the next strong
-direction after it, or the paragraph's at its end): where it does not, the
-ellipsis is refused for layout-inline (1b). Both pinned browsers align the line without the ellipsis and
-leave displaced boxes in place, so the corpus rules against both there.
-`text-wrap-style: balance` in a paragraph a clamp truncates, which the spec
-rebalances after the truncation, is refused for layout-inline (1b): it does
-not rebalance under a block ellipsis.
+the paragraph's with it, and no element's text is reported in it. A paragraph
+with ruby takes the ellipsis as any other: its annotations are laid out
+without it, and a ruby is never broken inside, so the ellipsis never falls
+inside one. For bidi it is an isolate in the paragraph's direction, its
+content kept apart from the text beside it as UAX #9 orders an isolate. Both
+pinned browsers align the line without the ellipsis and leave displaced boxes
+in place, so the corpus rules against both there. `text-wrap-style: balance`
+in a paragraph a clamp truncates, which the spec lays out as `stable` and
+rebalances "after any necessary block overflow ellipsis has been inserted", is
+refused for layout-inline (1b): it rebalances the lines kept around the
+ellipsis only in a paragraph it lays out without floats to flow around, and
+layout lays every paragraph out with them.
 
 *`text-overflow`.* It applies where a box clips: its owner is the nearest box
 (itself, or its nearest non-anonymous ancestor) whose computed `overflow-x` or
