@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>object-view-box</title>
+<meta name="spec" content="css-images-5 4">
+<meta name="assert" content="object-view-box resolves its basic-shape-rect against the natural size, and the view box's size is then the natural size and its ratio the natural ratio; it has no effect when the element is under size containment.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+img { display: block; }
+#a { object-view-box: inset(1px 2px); }
+#b { object-view-box: xywh(1px 2px 30px 10px); }
+#c { object-view-box: rect(1px 30px 10px auto); }
+#d { object-view-box: inset(10% calc(5% + 1px) 3px 4px); }
+#e { object-view-box: xywh(0 0 30px 10px); width: 66px; }
+#f { object-view-box: inset(1px); contain: size; contain-intrinsic-size: 7px 3px; }
+</style>
+<img id=a src=/images/png-40x20.png><img id=b src=/images/png-40x20.png><img id=c src=/images/png-40x20.png><img id=d src=/images/png-40x20.png><img id=e src=/images/png-40x20.png><img id=f src=/images/png-40x20.png>

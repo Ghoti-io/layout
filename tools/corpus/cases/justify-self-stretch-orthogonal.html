@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>justify-self-stretch-orthogonal</title>
+<meta name="spec" content="css-align-3 6.1; css-writing-modes-4 7.3">
+<meta name="assert" content="justify-self: stretch on an orthogonal block-level box whose block size is auto and neither inline margin auto fills its containing block's inline axis with its block size, within its min and max; with an auto margin or a block size of its own it keeps its content's.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { width: 200px; }
+#a > div { writing-mode: vertical-rl; justify-self: stretch; }
+#d { margin-left: 10px; padding: 0 5px; } #e { max-width: 120px; } #f { margin-right: auto; } #g { width: 30px; }
+</style>
+<div id=a><div id=c>XX</div><div id=d>XX</div><div id=e>XX</div><div id=f>XX</div><div id=g>XX</div></div>

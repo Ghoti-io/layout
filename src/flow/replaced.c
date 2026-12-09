@@ -185,28 +185,36 @@ bool glay__appearance_devolves(const GLAY_FlowProps * props, const GMARK_CSS_Com
   return glay__is_keyword(value_of(style, props->appearance), "none");
 }
 
-void glay__replaced_refused(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, const char ** feature,
-    const char ** step) {
+bool glay__replaced_snaps(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style) {
   const GMARK_CSS_Value * parts[PARTS_MAX];
   size_t n = parts_of(value_of(style, props->image_resolution), parts, 0, PARTS_MAX);
-  const GMARK_CSS_Value * ov = value_of(style, props->object_view_box);
-  *feature = NULL;
-  *step = NULL;
   for (size_t i = 0; i < n; i++) {
-    const GMARK_CSS_Value * c = parts[i];
-    if (glay__is_keyword(c, "snap")) {
-      /* CSS Images 4, 6.1: `snap` rounds the resolution to one that maps an image pixel to a whole number of device
-         pixels; the environment carries no device pixel ratio yet. */
-      *feature = "image-resolution: snap";
-      *step = "3.9d2";
-      return;
+    if (glay__is_keyword(parts[i], "snap")) {
+      return true;
     }
   }
-  if (ov && !glay__is_keyword(ov, "none")) {
-    /* CSS Images 5's view box crops the natural size to a <basic-shape-rect>, whose geometry is the shapes slice's. */
-    *feature = "object-view-box";
-    *step = "3.9d2";
+  return false;
+}
+
+/* CSS Images 4, 6.1 `snap`: "the specified resolution rounded to the nearest value that would map one image pixel to an
+   integer number of device pixels", `dpr` of them to a CSS px. One image pixel at `dppx` is dpr / dppx device pixels, so
+   the values are dpr / k for a whole k of at least 1: of the two around dppx, the nearer, and of two as near the larger
+   (the smaller image). */
+static double snap_dppx(double dppx, double dpr) {
+  double k, lo, hi;
+  if (!(dppx > 0) || !(dpr > 0)) {
+    return dppx;
   }
+  k = dpr / dppx;
+  if (k <= 1.0 || !(k < 1e9)) {
+    return k <= 1.0 ? dpr : dppx;
+  }
+  {
+    int64_t f = (int64_t)k; /* k > 1: truncation is the floor */
+    hi = dpr / (double)f;       /* k rounded down: the larger resolution */
+    lo = dpr / (double)(f + 1); /* k rounded up */
+  }
+  return hi - dppx <= dppx - lo ? hi : lo;
 }
 
 /* CSS Images 4, 6.1: a resolution as image pixels per CSS px (markup's canonical resolution unit is dppx). */
@@ -234,8 +242,101 @@ typedef struct Natural {
   GLAY_Ratio ratio;
 } Natural;
 
-static void natural_of(const GLAY_FlowProps * props, const GLAY_BoxReplaced * rep, const GMARK_CSS_Computed_Style * style,
-    Natural * out, bool * clamped) {
+/* The arguments of a <basic-shape-rect> before `round`, its nested lists flattened, at most four: their number, or 5
+   for more. */
+static size_t rect_args(const GMARK_CSS_Value * v, const GMARK_CSS_Value ** out, size_t n, bool * stop) {
+  for (size_t i = 0; i < v->child_count && !*stop; i++) {
+    const GMARK_CSS_Value * k = &v->children[i];
+    if (k->kind == GMARK_CSS_VAL_LIST) {
+      n = rect_args(k, out, n, stop);
+    }
+    else if (glay__is_keyword(k, "round")) {
+      *stop = true;
+    }
+    else if (n < 4) {
+      out[n++] = k;
+    }
+    else {
+      n = 5;
+    }
+  }
+  return n;
+}
+
+/* One argument of a <basic-shape-rect>, against `basis`; `auto` (rect()'s) is `fallback`. */
+static GLAY_Result rect_arg(const GMARK_CSS_Value * v, GLAY_Unit basis, GLAY_Unit fallback, GLAY_Unit * out, bool * clamped,
+    GLAY_Error * error) {
+  GLAY_LengthKind kind;
+  GLAY_Result r;
+  if (glay__is_keyword(v, "auto")) {
+    *out = fallback;
+    return GLAY_OK;
+  }
+  if ((r = glay_length_resolve(v, &basis, out, &kind, clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  return kind == GLAY_LENGTH_RESOLVED ? GLAY_OK : fail(error, GLAY_ERR_INTERNAL, "markup gave object-view-box an argument that is no length", "object-view-box");
+}
+
+/* CSS Images 5, 4 `object-view-box`: a <basic-shape-rect> "has no effect" without both a natural width and height;
+   otherwise it is resolved "against a reference box formed by the element's natural sizes", and "the element is now
+   treated as having natural sizes equal to the view box's width and height. If the element had a natural aspect ratio,
+   it's now treated as instead having the same ratio as the view box." markup gives the function as written (inset(),
+   xywh() or rect()). A view box of negative width or height is taken as zero: the draft has "not yet defined what
+   happens if the view box is zero-area", which makes it an error case. Painting places the contents in it (5). */
+static GLAY_Result view_box(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, Natural * out, bool * clamped,
+    GLAY_Error * error) {
+  const GMARK_CSS_Value * v = value_of(style, props->object_view_box);
+  const GMARK_CSS_Value * a[4];
+  GLAY_Unit e[4], w, h, zero = glay_unit_zero();
+  bool stop = false;
+  size_t n;
+  GLAY_Result r = GLAY_OK;
+  while (v && v->kind == GMARK_CSS_VAL_LIST && v->child_count == 1) {
+    v = &v->children[0];
+  }
+  if (!v || glay__is_keyword(v, "none") || !out->has_w || !out->has_h) {
+    return GLAY_OK;
+  }
+  n = v->kind == GMARK_CSS_VAL_FUNCTION ? rect_args(v, a, 0, &stop) : 0;
+  if (glay__is_function(v, "inset") && n >= 1 && n <= 4) {
+    /* inset(top right bottom left), the later ones defaulting as the margin shorthand's do. */
+    const GMARK_CSS_Value * t = a[0], * rt = n > 1 ? a[1] : a[0], * b = n > 2 ? a[2] : a[0], * l = n > 3 ? a[3] : rt;
+    if ((r = rect_arg(t, out->h, zero, &e[0], clamped, error)) != GLAY_OK || (r = rect_arg(rt, out->w, zero, &e[1], clamped, error)) != GLAY_OK ||
+        (r = rect_arg(b, out->h, zero, &e[2], clamped, error)) != GLAY_OK || (r = rect_arg(l, out->w, zero, &e[3], clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    w = glay_unit_sub(glay_unit_sub(out->w, e[3], clamped), e[1], clamped);
+    h = glay_unit_sub(glay_unit_sub(out->h, e[0], clamped), e[2], clamped);
+  }
+  else if (glay__is_function(v, "xywh") && n == 4) {
+    if ((r = rect_arg(a[2], out->w, zero, &w, clamped, error)) != GLAY_OK || (r = rect_arg(a[3], out->h, zero, &h, clamped, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  else if (glay__is_function(v, "rect") && n == 4) {
+    /* rect(top right bottom left), each an offset from the reference box's top or left edge; `auto` "makes the edge of
+       the box coincide with the corresponding edge of the reference box" (CSS Shapes 1, 3.1). */
+    if ((r = rect_arg(a[0], out->h, zero, &e[0], clamped, error)) != GLAY_OK || (r = rect_arg(a[1], out->w, out->w, &e[1], clamped, error)) != GLAY_OK ||
+        (r = rect_arg(a[2], out->h, out->h, &e[2], clamped, error)) != GLAY_OK || (r = rect_arg(a[3], out->w, zero, &e[3], clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    w = glay_unit_sub(e[1], e[3], clamped);
+    h = glay_unit_sub(e[2], e[0], clamped);
+  }
+  else {
+    return fail(error, GLAY_ERR_INTERNAL, "markup gave object-view-box a value that is no <basic-shape-rect>", "object-view-box");
+  }
+  out->w = glay_unit_max_of(w, zero);
+  out->h = glay_unit_max_of(h, zero);
+  if (out->has_ratio) {
+    out->has_ratio = glay__ratio_from((double)glay_unit_to_raw(out->w), (double)glay_unit_to_raw(out->h), &out->ratio);
+  }
+  return GLAY_OK;
+}
+
+static GLAY_Result natural_of(const GLAY_FlowProps * props, const GLAY_BoxReplaced * rep, const GMARK_CSS_Computed_Style * style,
+    Natural * out, bool * clamped, GLAY_Error * error) {
   const GLAY_Replaced * c = &rep->content;
   bool swap = false;
   double dppx = 1.0;
@@ -312,6 +413,11 @@ static void natural_of(const GLAY_FlowProps * props, const GLAY_BoxReplaced * re
     else if (has_given) {
       dppx = given;
     }
+    if (glay__replaced_snaps(props, style)) {
+      /* The computed resolution, or "if the resolution is taken from the image, then the used natural resolution is
+         the image's native resolution similarly adjusted"; the default 1dppx is a computed one too. */
+      dppx = snap_dppx(dppx, rep->device_pixel_ratio > 0 ? rep->device_pixel_ratio : 1.0);
+    }
     if (dppx != 1.0) {
       out->w = scale_by(out->w, dppx, clamped);
       out->h = scale_by(out->h, dppx, clamped);
@@ -345,6 +451,7 @@ static void natural_of(const GLAY_FlowProps * props, const GLAY_BoxReplaced * re
       out->h = c->frame_height;
     }
   }
+  return rep->anonymous ? GLAY_OK : view_box(props, style, out, clamped, error);
 }
 
 /* ---- one axis ---- */
@@ -740,7 +847,9 @@ static GLAY_Result sizer_init(const GLAY_FlowProps * props, const GLAY_Box * box
   s->dw = rep->default_width;
   s->dh = rep->default_height;
   s->object_sized = rep->object_sized;
-  natural_of(props, rep, style, &s->nat, clamped);
+  if ((r = natural_of(props, rep, style, &s->nat, clamped, error)) != GLAY_OK) {
+    return r;
+  }
   if (!rep->anonymous) {
     /* CSS Containment 2, 3.2: under size containment a replaced element is sized as having a natural width and height
        of zero and no natural ratio, which `contain-intrinsic-width` and `-height` replace (CSS Sizing 4, 5.2). One that

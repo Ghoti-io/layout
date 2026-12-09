@@ -144,8 +144,13 @@ void glay__align_content(const GLAY_FlowProps * props, const GMARK_CSS_Computed_
     GLAY_AlignSafety * safety);
 /* A block container's margin-trim (CSS Box 4, 4.1): whether it trims at its block-start and its block-end edge. */
 void glay__margin_trim(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, bool * start, bool * end);
-/* Whether a box's min-intrinsic-sizing is other than `legacy` (CSS Sizing 4): its min-content contribution may be compressed. */
-bool glay__min_intrinsic_sizing_set(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
+/** CSS Sizing 4, min-intrinsic-sizing, for an orthogonal flow (`own` its flow), whose contributions in its parent's
+    inline axis are its block size (CSS Writing Modes 4, 7.3): `*compress` when its min-content contribution is
+    "compressed", "calculated by pretending the box were empty", and then `*empty` that border-box block size: its
+    padding and border, and its min and max where they are lengths. Not compressed where a block size of its own (a
+    length, or an explicit min-content, max-content or fit-content) sizes it as its content does. */
+GLAY_Result glay__orthogonal_compressed(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
+    const GMARK_CSS_Flow * own, bool * compress, GLAY_Unit * empty, bool * clamped, GLAY_Error * error);
 
 /** A block-level box's `justify-self` (CSS Box Alignment 3, 6.1, block-level boxes), `auto` taken from `parent`'s
     `justify-items` without its `legacy` keyword (normal when `parent` is NULL), and resolved to the containing block's
@@ -218,6 +223,8 @@ const GMARK_CSS_Value * glay__value_single(const GMARK_CSS_Value * value);
 
 /** Whether a keyword value is `word` (ASCII case-insensitive, as CSS keywords are). */
 bool glay__is_keyword(const GMARK_CSS_Value * value, const char * word);
+/** Whether `value` is the function `name` (ASCII case-insensitive): markup keeps a function's name as its text. */
+bool glay__is_function(const GMARK_CSS_Value * value, const char * name);
 
 /** `box-sizing: border-box`. */
 bool glay__border_box(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
@@ -517,9 +524,9 @@ GLAY_Result glay__replaced_size(const GLAY_FlowProps * props, const GLAY_Box * b
 GLAY_Result glay__replaced_contribution(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Flow * cb_flow,
     const GLAY_Size * percent_block, GLAY_Intrinsic * out, bool * clamped, GLAY_Error * error);
 
-/** A value of `style` (a replaced element's) that a later step builds: `*feature` and `*step` name it, NULL when none. */
-void glay__replaced_refused(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, const char ** feature,
-    const char ** step);
+/** Whether `style` (a replaced element's) has `image-resolution: snap`, whose natural size depends on the environment's
+    device pixel ratio (GLAY_BoxReplaced). */
+bool glay__replaced_snaps(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
 
 /** Whether `style`'s `appearance` makes a devolvable widget an ordinary element (CSS UI 4, 7.1: `none`). */
 bool glay__appearance_devolves(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);

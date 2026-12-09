@@ -265,15 +265,24 @@ TEST(Measure, MinIntrinsicSizingOnAnAtomicInlineAndBothKeywords) {
   EXPECT_EQ(t.w("#b"), 0);
 }
 
-// An orthogonal flow's contribution is its block size from its layout; compressing it is not built, and is refused by
-// name; `legacy` on one is not.
-TEST(Measure, MinIntrinsicSizingOnAnOrthogonalFlowIsRefused) {
-  Page p("<div id=a><div id=k>XX</div><div id=m>XX</div></div>",
-      sheet("#a{width:min-content} #k,#m{writing-mode:vertical-rl} #k{min-intrinsic-sizing:zero-if-scroll}"));
-  Context cx(p, false);
-  layout(cx);
-  ASSERT_EQ(cx.refused.features.size(), 1u);
-  EXPECT_EQ(cx.refused.features[0], "min-intrinsic-sizing on an orthogonal flow (3.9d2)");
+// An orthogonal flow's contribution is its block size from its layout; compressed, it is that of the box laid out
+// empty: its padding and border, within a min and max that are lengths. A block size of its own, a length or an
+// intrinsic keyword, sizes it as its content does, and `legacy` compresses nothing. In vertical-rl the block axis is
+// the width.
+TEST(Measure, MinIntrinsicSizingOnAnOrthogonalFlow) {
+  Widths t("<div id=a><div id=k>XX</div></div><div id=b><div id=n>XX</div></div><div id=c><div id=o>XX</div></div>"
+           "<div id=d><div id=q>XX</div></div><div id=e><div id=r>XX</div></div>",
+      "#a,#b,#c,#d,#e{width:min-content} #k,#n,#o,#q,#r{writing-mode:vertical-rl}"
+      " #k{overflow:hidden;min-intrinsic-sizing:zero-if-scroll;padding:0 3px}"
+      " #n{min-intrinsic-sizing:zero-if-extrinsic;max-width:500px;min-width:4px}"
+      " #o{min-intrinsic-sizing:zero-if-extrinsic;width:30px}"
+      " #q{overflow:hidden;min-intrinsic-sizing:zero-if-scroll;width:min-content}"
+      " #r{overflow:hidden}");
+  EXPECT_EQ(t.w("#a"), 6);
+  EXPECT_EQ(t.w("#b"), 4);
+  EXPECT_EQ(t.w("#c"), 30);
+  EXPECT_EQ(t.w("#d"), 20);
+  EXPECT_EQ(t.w("#e"), 20);
 }
 
 // ---- cyclic percentages (CSS Sizing 3, 5.2.1) ----

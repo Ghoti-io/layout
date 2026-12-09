@@ -404,7 +404,7 @@ static GLAY_Result root(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Proper
 }
 
 /* A function's name: markup keeps it as the value's text. */
-static bool is_function(const GMARK_CSS_Value * v, const char * name) {
+bool glay__is_function(const GMARK_CSS_Value * v, const char * name) {
   size_t n = strlen(name);
   if (!v || v->kind != GMARK_CSS_VAL_FUNCTION || !v->text.data || v->text.length != n) {
     return false;
@@ -456,19 +456,19 @@ GLAY_Result glay__read_size(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Pr
   /* The two functions of CSS Sizing 4 take one <length-percentage>, which markup keeps as the function's one child. The
      legacy spellings (-webkit-fill-available, -moz-available, -webkit-min-content and the rest) are not in markup's
      grammar, so they compute to the initial value and never arrive here. */
-  if ((is_function(v, "fit-content") || is_function(v, "stretch")) && v->child_count == 1) {
-    out->kind = is_function(v, "fit-content") ? GLAY_SV_FIT_CONTENT_FN : GLAY_SV_STRETCH_FN;
+  if ((glay__is_function(v, "fit-content") || glay__is_function(v, "stretch")) && v->child_count == 1) {
+    out->kind = glay__is_function(v, "fit-content") ? GLAY_SV_FIT_CONTENT_FN : GLAY_SV_STRETCH_FN;
     out->value = &v->children[0];
     return GLAY_OK;
   }
-  if (is_function(v, "calc-size")) {
+  if (glay__is_function(v, "calc-size")) {
     /* Sizing 4's calc-size(): math on a size whose basis is a keyword. Its own slice of step 3's rest. */
     out->kind = GLAY_SV_REFUSED;
     out->feature = "calc-size()";
     out->step = "3.9d2";
     return GLAY_OK;
   }
-  if (is_function(v, "anchor-size")) {
+  if (glay__is_function(v, "anchor-size")) {
     /* CSS Anchor Positioning 1: the size of an anchor box, which anchor positioning (step 4) finds. */
     out->kind = GLAY_SV_REFUSED;
     out->feature = "anchor-size()";
@@ -990,10 +990,6 @@ static bool extrinsic(const GLAY_SizeValue * sv) {
 /* CSS Sizing 4, min-intrinsic-sizing: whether the box's min-content contribution in an axis is "compressed":
    `zero-if-scroll` "if it is a scroll container in that axis", `zero-if-extrinsic` "if has an extrinsic preferred or
    maximum size" (`sv`, its preferred, min and max sizes in that axis). */
-bool glay__min_intrinsic_sizing_set(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style) {
-  return !glay__is_keyword(gmark_css_computed_root(style, props->min_intrinsic_sizing), "legacy");
-}
-
 static bool compressed(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, const GLAY_SizeValue sv[3]) {
   const GMARK_CSS_Value * v = gmark_css_computed_root(style, props->min_intrinsic_sizing);
   size_t n = v && v->kind == GMARK_CSS_VAL_LIST ? v->child_count : (v ? 1 : 0);
@@ -1009,6 +1005,82 @@ static bool compressed(const GLAY_FlowProps * props, const GMARK_CSS_Computed_St
     }
   }
   return false;
+}
+
+static GLAY_Unit block_pb(const GLAY_Edges * padding, const GLAY_Edges * border, bool * clamped);
+
+/* A length of a min or max size (`sv`), as a content-box size; false for anything else, a percentage included (its basis
+   is an inline size being found, indefinite). */
+static GLAY_Result content_length(const GLAY_SizeValue * sv, bool border_box, GLAY_Unit pb, bool * has, GLAY_Unit * out,
+    bool * clamped, GLAY_Error * error) {
+  GLAY_LengthKind kind;
+  GLAY_Result r;
+  *has = false;
+  if (sv->kind != GLAY_SV_LENGTH) {
+    return GLAY_OK;
+  }
+  if ((r = glay_length_resolve(sv->value, NULL, out, &kind, clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  if (kind == GLAY_LENGTH_RESOLVED) {
+    *has = true;
+    if (border_box) {
+      *out = glay_unit_max_of(glay_unit_sub(*out, pb, clamped), glay_unit_zero());
+    }
+  }
+  return GLAY_OK;
+}
+
+GLAY_Result glay__orthogonal_compressed(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
+    const GMARK_CSS_Flow * own, bool * compress, GLAY_Unit * empty, bool * clamped, GLAY_Error * error) {
+  GLAY_SizeValue sv[3];
+  GLAY_Edges padding, border;
+  GLAY_Unit pb, content = glay_unit_zero(), v;
+  GLAY_LengthKind kind;
+  bool has, border_box = glay__border_box(props, style);
+  GLAY_Result r;
+  *compress = false;
+  if ((r = read_axis_sizes(props, style, own, false, sv, error)) != GLAY_OK) {
+    return r;
+  }
+  if (!compressed(props, style, sv)) {
+    return GLAY_OK;
+  }
+  for (int i = 0; i < 3; i++) {
+    /* The sizing constraints of explicit min-content, max-content and fit-content values are the content's, which the
+       box's layout gives: not compressed. */
+    if (glay__size_is_intrinsic(sv[i].kind)) {
+      return GLAY_OK;
+    }
+  }
+  if (sv[0].kind == GLAY_SV_LENGTH) {
+    /* A length is the box's size, empty or not; a percentage of the inline size being found is automatic. */
+    if ((r = glay_length_resolve(sv[0].value, NULL, &v, &kind, clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    if (kind == GLAY_LENGTH_RESOLVED) {
+      return GLAY_OK;
+    }
+  }
+  if ((r = glay__read_padding_border(props, style, own, glay_unit_zero(), &padding, &border, clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  pb = block_pb(&padding, &border, clamped);
+  if ((r = content_length(&sv[2], border_box, pb, &has, &v, clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  if (has) {
+    content = glay_unit_min_of(content, v);
+  }
+  if ((r = content_length(&sv[1], border_box, pb, &has, &v, clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  if (has) {
+    content = glay_unit_max_of(content, v);
+  }
+  *compress = true;
+  *empty = glay_unit_add(content, pb, clamped);
+  return GLAY_OK;
 }
 
 static GLAY_Unit inline_pb(const GLAY_Edges * padding, const GLAY_Edges * border, bool * clamped) {

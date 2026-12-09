@@ -465,12 +465,15 @@ TEST(ContainerScrollState, TheRootIsNoScrollContainer) {
   Page p("<div id=k></div><div id=t></div>",
       "html{container-type:scroll-state;overflow:scroll} #k{height:5px} #t{height:3000px}"
       " @container scroll-state(scrollable: bottom) { #k { width: 30px } }"
-      " @container scroll-state(scrollable: none) { #k { height: 7px } }");
+      " @container scroll-state(scrollable: none) { #k { height: 7px } }"
+      " @container scroll-state(snapped: none) { #k { margin-left: 3px } }");
   Context cx(p, false);
   auto boxes = layout(cx, viewport());
   EXPECT_TRUE(cx.refused.features.empty()) << all(cx.refused);
   EXPECT_NE(boxes[p.el("#k")].w, px(30));
   EXPECT_EQ(boxes[p.el("#k")].h, px(5));
+  // It is a scroll-state container all the same: it is no snap target, which `snapped: none` matches.
+  EXPECT_EQ(boxes[p.el("#k")].x, px(3));
 }
 
 // ---- details and ::details-content ----

@@ -1012,9 +1012,9 @@ it lands. A refusal names the step that builds it:
 | 3.3f | the text properties: font features and variations, case transforms, line breaking, hyphenation by the caller's patterns, `tab-size`, justification and spacing, `inline-sizing`, `text-fit`, the content language (built, below); what layout-inline does not give is refused for it (1b) |
 | 3.3g | vertical text and bidi: inline formatting contexts in vertical writing modes, `text-orientation`, `sideways-rl` and `sideways-lr`, `text-combine-upright`, the central baseline, `unicode-bidi` on inline boxes and block containers, intrinsic sizes in vertical modes (built, below); what layout-inline does not give is refused for it (1b) |
 | 3.3h | ruby: the ruby container and internal ruby boxes, the anonymous ruby boxes and pairing, annotations laid out through layout-inline's, `ruby-position`, `ruby-align`, `ruby-merge`, `ruby-overhang` (built, below); what layout-inline's annotations cannot lay out is refused for it (1b), and the rest by name with its step |
-| 3.4 | replaced elements and aspect ratios: CSS 2's sizing of replaced elements, `aspect-ratio`, contain-fit sizing, `image-orientation`, `image-resolution`, `frame-sizing` and `appearance`, images in generated content and markers, the HTML Standard's rendering rules (built, below); `image-resolution: snap`, `object-view-box` and an image symbol of a counter style wait on what layout does not hold (3.9) |
+| 3.4 | replaced elements and aspect ratios: CSS 2's sizing of replaced elements, `aspect-ratio`, contain-fit sizing, `image-orientation`, `image-resolution`, `frame-sizing` and `appearance`, images in generated content and markers, the HTML Standard's rendering rules (built, below); `image-resolution: snap` and `object-view-box` built in 3.9; an image symbol of a counter style waits on what layout does not hold (3.9) |
 | 3.5 | intrinsic sizing: the measure operation and the intrinsic size keywords (built, below) |
-| 3.6 | overflow and containment: scrollable overflow, scroll containers and scrollports, `overflow-clip-margin`, `scrollbar-gutter` and `scrollbar-width` with the thickness from the caller's environment; `contain`, `content-visibility: hidden` and `contain-intrinsic-*`; the transforms' and motion's share of scrollable overflow (built, below); `content-visibility: auto`, a last remembered size, what style containment does to `counter()` and quotation marks, an `offset-path`, `transform-style: preserve-3d`, and a perspective over a line's atomic inlines wait (3.9) |
+| 3.6 | overflow and containment: scrollable overflow, scroll containers and scrollports, `overflow-clip-margin`, `scrollbar-gutter` and `scrollbar-width` with the thickness from the caller's environment; `contain`, `content-visibility: hidden` and `contain-intrinsic-*`; the transforms' and motion's share of scrollable overflow (built, below); `content-visibility: auto`, a last remembered size, and what style containment does to `counter()` and quotation marks built in 3.9; an `offset-path`, `transform-style: preserve-3d`, and a perspective over a line's atomic inlines wait (3.9) |
 | 3.7 | line clamping: `line-clamp`, `max-lines`, `continue: collapse` and `-webkit-legacy`, `block-ellipsis`, `-webkit-line-clamp`, and `text-overflow`'s share of layout (built, below); `continue: discard` makes a fragmentation container (7), and what layout-inline does not give is refused for it (1b) |
 | 3.8 | container queries: `container-type` and `container-name`, size, scroll-state and style queries and `cq*` units answered from the boxes, the layout done again until the answers settle, `details` and its `::details-content` (built, below); a query container layout keeps no content box for, a scroll-state container on the root, and a `::details-content` that would change its contents' layout wait (3.9) |
 | 3.9 | the rest of step 3 |
@@ -2398,8 +2398,17 @@ swaps the natural width and height of a quarter-turned image, `none` does not,
 and the deprecated angle turns it by the nearest quarter turns;
 `image-resolution` scales a raster image's natural size by its resolution
 (`from-image` the image's own, else the one given, else 1dppx, the initial
-value); `frame-sizing` other than `auto` takes the document's internal size in
-the axis it names, its logical keywords by the element's own writing mode.
+value), and `snap` rounds that resolution to the nearest one that maps an image
+pixel to a whole number of device pixels, `GLAY_Environment`'s
+`device_pixel_ratio` of them to a CSS px (the nearer of the two around it, a
+tie to the larger; boxes are made again when the ratio changes);
+`frame-sizing` other than `auto` takes the document's internal size in the
+axis it names, its logical keywords by the element's own writing mode; and
+`object-view-box` (CSS Images 5, 4), on an element with both a natural width
+and height, resolves its `inset()`, `xywh()` or `rect()` against them and
+makes the view box's size the natural size and its ratio the natural ratio (a
+negative size, which the draft leaves undefined, as zero). Placing the
+contents in the view box is painting's (5).
 
 A replaced element makes a replaced box: inline-level, an atomic inline, set in
 its line like any other (§12, "Atomic inlines"); block-level, a block-level box
@@ -2497,11 +2506,6 @@ section's "Images" has it.
 
 **What is refused**, by name, the box's or the text's element named:
 
-- `image-resolution: snap` (3.9d2: it rounds the resolution to one that maps an
-  image pixel to whole device pixels, and the environment carries no device
-  pixel ratio); `object-view-box` other than `none` (3.9d2: it changes the
-  natural size by a view box, which waits on the caller measuring the content
-  in it).
 - An image in generated content or a marker image when the styled tree has no
   `image` (step `-`: the caller's to measure).
 
@@ -3070,8 +3074,10 @@ within its min and max, and its natural ratio then gives its height, which the
 parent passes to the box's own layout as a fixed size (Chromium does;
 `justify-self-stretch-replaced`, where Chromium also stretches a box with an
 auto margin, which the text excludes, ruled for Firefox there). One that
-applies to an orthogonal box is refused (step 3.9d2): the box's own layout sizes
-it from its space, which carries no stretch, so it is laid out as normal. Chromium aligns block-level boxes as the text says;
+applies to an orthogonal box fills this axis with the box's block size: the
+parent gives its space a fixed size in its own inline axis, the box's block
+axis, and the box's layout then takes its automatic block size as stretch-fit
+sizing, within its min and max (`justify-self-stretch-orthogonal`). Chromium aligns block-level boxes as the text says;
 Firefox lays them out as normal (`justify-self-block`, `justify-items-block`,
 ruled for Chromium), and both start-align `last baseline`, ruled against both.
 `align-self` and `align-items` do not apply to block-level boxes, nor
@@ -3105,9 +3111,11 @@ its min and max sizes, and an explicit `min-content`, `max-content` or
 `fit-content` size, apply as they would. The max-content contribution is never
 compressed, and a replaced element's contribution is its own. Neither pinned
 browser implements the property, so `min-intrinsic-sizing` is ruled against
-both. An orthogonal flow contributes its block size from its layout; its
-compressed contribution would be that of the box laid out empty, which is not
-built, and is refused by name (step 3.9d2).
+both. An orthogonal flow contributes its block size from its layout; compressed, its
+min-content contribution is the block size of the box laid out empty, its
+padding and border within a min and max that are lengths, unless a block size of
+its own (a length, or an explicit intrinsic keyword) sizes it as its content
+does.
 
 **The result cache.** Each box keeps its last layout result. A request to lay
 out a box is answered from that result when its dependency report admits the

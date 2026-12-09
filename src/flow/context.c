@@ -395,6 +395,11 @@ struct GLAY_Context {
   ViewAsk * asked;
   size_t asked_n, asked_cap;
   bool asking;
+  /* The environment's device pixel ratio (glay__device_pixel_ratio()), which `image-resolution: snap` rounds a replaced
+     element's natural size to (GLAY_BoxReplaced): the layout call's, the one the boxes were made with, and whether any
+     box read it, so that boxes are made again when it changes. */
+  double dpr, dpr_built;
+  bool dpr_read;
   /* The last remembered sizes the last layout found (glay_context_remembered_sizes()). */
   GLAY_RememberedSize * remember;
   size_t remember_n, remember_cap;
@@ -1498,12 +1503,17 @@ static GLAY_Unit font_size_of(const GLAY_Context * c, const GMARK_CSS_Computed_S
 
 /* What the caller measured, checked and kept whole, with the default object size of CSS Images 3, 4.3 (300px by 150px, the
    size CSS 2 §10.3.2 and §10.6.2 end on). */
-static GLAY_Result take_replaced(const GLAY_Replaced * given, bool anonymous, GLAY_BoxReplaced * out, GLAY_Error * error) {
+static GLAY_Result take_replaced(GLAY_Context * c, const GMARK_CSS_Computed_Style * style, const GLAY_Replaced * given,
+    bool anonymous, GLAY_BoxReplaced * out, GLAY_Error * error) {
   GLAY_Result r = glay_replaced_check(given, error);
   if (r != GLAY_OK) {
     return r;
   }
   memset(out, 0, sizeof *out);
+  out->device_pixel_ratio = c->dpr;
+  if (glay__replaced_snaps(&c->props, style)) {
+    c->dpr_read = true;
+  }
   glay__replaced_read(given, &out->content);
   out->anonymous = anonymous;
   out->default_width = glay_unit_from_px_int(300, NULL);
@@ -1560,7 +1570,7 @@ static GLAY_Result replaced_of(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo
     }
   }
   if (*replaced) {
-    return take_replaced(&m, false, &out->rep, error);
+    return take_replaced(c, style, &m, false, &out->rep, error);
   }
   return GLAY_OK;
 }
@@ -1577,7 +1587,6 @@ static GLAY_Result replaced_element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo p
       "min-height: anchor-size()", "max-width: anchor-size()", "max-height: anchor-size()"};
   const GMARK_CSS_Property_Id ids[6] = {c->props.width, c->props.height, c->props.min_width, c->props.min_height,
       c->props.max_width, c->props.max_height};
-  const char * feature = NULL, * step = NULL;
   bool inline_level = display->kind == GLAY_DISPLAY_INLINE || display->kind == GLAY_DISPLAY_INLINE_BLOCK;
   GLAY_Result r;
   for (int i = 0; i < 6; i++) {
@@ -1589,10 +1598,6 @@ static GLAY_Result replaced_element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo p
         (r = refuse(c, n, pseudo, strcmp(sv.feature, "calc-size()") == 0 ? calc[i] : anchor[i], sv.step, error)) != GLAY_OK) {
       goto done;
     }
-  }
-  glay__replaced_refused(&c->props, style, &feature, &step);
-  if (feature && (r = refuse(c, n, pseudo, feature, step, error)) != GLAY_OK) {
-    goto done;
   }
   if (inline_level) {
     bool ok = false;
@@ -1866,16 +1871,6 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
     GLAY_AlignSafety safety;
     glay__align_content(&c->props, style, &position, &safety);
     independent = independent || position != GLAY_ALIGN_NORMAL;
-  }
-  /* CSS Sizing 4, min-intrinsic-sizing: an orthogonal flow's contribution in its parent's inline axis is its block size,
-     which its layout gives (CSS Writing Modes 4, 7.3); a compressed one is that of the box laid out empty, which is not
-     built. */
-  if (parent_flow && glay__min_intrinsic_sizing_set(&c->props, style)) {
-    GMARK_CSS_Flow own = gmark_css_computed_flow(style);
-    if (gmark_css_flow_axis(&own, true) != gmark_css_flow_axis(parent_flow, true) &&
-        (r = refuse(c, n, pseudo, "min-intrinsic-sizing on an orthogonal flow", "3.9d2", error)) != GLAY_OK) {
-      goto done;
-    }
   }
   out->makes_box = true;
   out->list_item = display.list_item;
@@ -2870,7 +2865,7 @@ static GLAY_Result gen_image(void * user, const GMARK_CSS_Value * image, bool ma
   if (!valid) {
     return GLAY_OK;
   }
-  if ((r = take_replaced(&m, true, &rep, error)) != GLAY_OK) {
+  if ((r = take_replaced(c, c->gen_style, &m, true, &rep, error)) != GLAY_OK) {
     return r;
   }
   if (marker) {
@@ -2925,7 +2920,7 @@ static GLAY_Result counter_images(void * user, GLAY_Box * run, const GMARK_CSS_C
     r = c->tree->image(c->tree->user, node, pseudo, glay__value_single(gmark_css_value_set_root(parsed.set)), &valid, &m,
         error);
     gmark_css_property_value_free(&parsed);
-    if (r == GLAY_OK && valid && (r = take_replaced(&m, true, &rep, error)) == GLAY_OK) {
+    if (r == GLAY_OK && valid && (r = take_replaced(c, style, &m, true, &rep, error)) == GLAY_OK) {
       rep.default_width = rep.default_height = font_size_of(c, style);
       rep.object_sized = true;
       if ((r = append_sharing(c, parent, node, pseudo, &c->inl.atomic_mode, style, version, 0, &b, error)) == GLAY_OK &&
@@ -5546,6 +5541,8 @@ static GLAY_Result build_asking(GLAY_Context * c, GLAY_Error * error) {
   GLAY_Result r;
   c->asked_n = 0;
   c->asking = true;
+  c->dpr_read = false;
+  c->dpr_built = c->dpr;
   r = build(c, error);
   c->asking = false;
   return r;
@@ -5581,6 +5578,10 @@ static GLAY_Result ensure_boxes(GLAY_Context * c, GLAY_Error * error) {
       }
       c->rebuild = now != was;
     }
+  }
+  if (!c->rebuild && c->boxes && c->dpr_read && c->dpr != c->dpr_built) {
+    /* A replaced element's natural size under `image-resolution: snap` is of the device pixel ratio. */
+    c->rebuild = true;
   }
   if (!c->rebuild && c->boxes && view_changed(c)) {
     /* An element's relevance to the user, or its last remembered size while it skips its contents, decides which boxes
@@ -5859,6 +5860,7 @@ GLAY_Result glay_context_layout(GLAY_Context * c, const GLAY_Environment * env, 
     return fail(error, GLAY_ERR_INVALID, "The viewport's size is negative", "environment");
   }
   c->view = env->view;
+  c->dpr = glay__device_pixel_ratio(env);
   c->remember_n = 0;
   if (c->cq) {
     bool restyled = false;

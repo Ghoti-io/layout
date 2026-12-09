@@ -37,6 +37,7 @@
 #include <ghoti.io/layout/box.h>
 #include <ghoti.io/layout/fragment.h>
 #include <ghoti.io/layout/macros.h>
+#include <ghoti.io/layout/space.h>
 #include <ghoti.io/layout/styled.h>
 
 #include <stdbool.h>
@@ -81,7 +82,12 @@ typedef struct GLAY_BoxReplaced {
                                               image's 1em square (CSS Lists 3, 3.3) */
   bool object_sized;      /* sized by CSS Images 3's default sizing algorithm alone (a marker image): a ratio with no
                              natural size is contained in the default object size, never stretched to its container */
+  double device_pixel_ratio; /* the environment's when the box was made (glay__device_pixel_ratio()), which
+                                `image-resolution: snap` rounds to; box generation makes the boxes again when it changes */
 } GLAY_BoxReplaced;
+
+/* The environment's device pixel ratio as layout uses it: 1 for a value that is not finite and positive (or NULL). */
+double glay__device_pixel_ratio(const GLAY_Environment * env);
 
 /* Keep a copy of `replaced` as the box's: the box is a replaced element. ::GLAY_ERR_OOM leaves it as it was. */
 GLAY_Result glay__box_set_replaced(GLAY_Box * box, const GLAY_BoxReplaced * replaced, GLAY_Error * error);

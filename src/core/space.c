@@ -32,6 +32,8 @@
 #include <ghoti.io/layout/geometry.h>
 #include <ghoti.io/layout/space.h>
 
+#include "box_internal.h"
+
 #include <stdint.h>
 #include <string.h>
 
@@ -201,6 +203,11 @@ bool glay_exclusions_equal(const GLAY_ExclusionSpace * a, const GLAY_ExclusionSp
 
 /* ---- environment and space ---- */
 
+double glay__device_pixel_ratio(const GLAY_Environment * env) {
+  double d = env ? env->device_pixel_ratio : 0;
+  return d > 0 && d <= 1e6 ? d : 1.0; /* NaN fails both */
+}
+
 bool glay_environment_equal(const GLAY_Environment * a, const GLAY_Environment * b) {
   if (a == b) {
     return true;
@@ -212,7 +219,8 @@ bool glay_environment_equal(const GLAY_Environment * a, const GLAY_Environment *
       glay_unit_cmp(a->viewport_height, b->viewport_height) == 0 &&
       glay_unit_cmp(a->scrollbar_thickness, b->scrollbar_thickness) == 0 &&
       glay_unit_cmp(a->scrollbar_thin_thickness, b->scrollbar_thin_thickness) == 0 &&
-      a->scrollbar_placement == b->scrollbar_placement && a->view == b->view;
+      a->scrollbar_placement == b->scrollbar_placement && a->view == b->view &&
+      glay__device_pixel_ratio(a) == glay__device_pixel_ratio(b);
 }
 
 void glay_space_init(GLAY_ConstraintSpace * space) {

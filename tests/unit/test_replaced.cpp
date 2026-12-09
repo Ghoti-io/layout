@@ -477,6 +477,47 @@ TEST(Replaced, ImageResolutionScalesARasterImage) {
   run_cases(cases, sizeof cases / sizeof cases[0]);
 }
 
+// image-resolution: snap (CSS Images 4, 6.1) rounds the resolution "to the nearest value that would map one image pixel
+// to an integer number of device pixels", the environment's device pixel ratio of them to a CSS px: dpr / k for a whole
+// k of at least 1, the nearer of the two around it, a tie to the larger. A changed ratio makes the boxes again.
+TEST(Replaced, ImageResolutionSnapsToDevicePixels) {
+  struct K {
+    const char * attrs;
+    const char * style;
+    double dpr;
+    Rect want;
+  } cases[] = {
+      {"data-m='w40 h20 r2:1 raster'", "image-resolution:3dppx snap", 1, R(0, 0, 40, 20)},     // k 1/3: 1
+      {"data-m='w40 h20 r2:1 raster'", "image-resolution:3dppx snap", 2, R(0, 0, 20, 10)},     // k 2/3: 2
+      {"data-m='w40 h20 r2:1 raster'", "image-resolution:0.4dppx snap", 1, R(0, 0, 120, 60)},  // 1/2 or 1/3: 1/3
+      {"data-m='w40 h20 r2:1 raster'", "image-resolution:1.5dppx snap", 2, R(0, 0, 20, 10)},   // 2 or 1, a tie: 2
+      {"data-m='w40 h20 r2:1 raster'", "image-resolution:1dppx snap", 2.5, R(0, 0, 48, 24)},    // 1.25 or 5/6: 5/6
+      {"data-m='w40 h20 r2:1 raster'", "image-resolution:0.4dppx snap", 0, R(0, 0, 120, 60)},  // 0: a ratio of 1
+      {"data-m='w40 h20 r2:1 raster'", "image-resolution:2dppx", 3, R(0, 0, 20, 10)},          // no snap
+      {"data-m='w40 h20 r2:1 raster res4'", "image-resolution:from-image snap", 2, R(0, 0, 20, 10)}, // 4: 2
+      {"data-m='w40 h20 r2:1'", "image-resolution:0.4dppx snap", 1, R(0, 0, 40, 20)},          // not raster
+  };
+  for (const K & k : cases) {
+    RPage p(std::string("<img id=i ") + k.attrs + ">", kBase + " #i{display:block;" + k.style + "}");
+    Context cx(p.p);
+    Laid l;
+    GLAY_Environment e = viewport();
+    e.device_pixel_ratio = k.dpr;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx, e));
+    EXPECT_EQ(l.at(p.el("#i")), k.want) << k.style << " at " << k.dpr;
+  }
+  // The same context at another ratio lays the image out again at it.
+  RPage p("<img id=i data-m='w40 h20 r2:1 raster'>", kBase + " #i{display:block;image-resolution:3dppx snap}");
+  Context cx(p.p);
+  for (double dpr : {1.0, 2.0, 1.0}) {
+    Laid l;
+    GLAY_Environment e = viewport();
+    e.device_pixel_ratio = dpr;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx, e));
+    EXPECT_EQ(l.at(p.el("#i")), dpr == 2.0 ? R(0, 0, 20, 10) : R(0, 0, 40, 20)) << dpr;
+  }
+}
+
 TEST(Replaced, FrameSizingTakesTheDocumentsSize) {
   static const Case cases[] = {
       {"data-m='frame100x50'", "", R(0, 0, 300, 150)},
@@ -519,6 +560,28 @@ TEST(Replaced, SizeContainmentReplacesTheNaturalSize) {
   run_cases(cases, sizeof cases / sizeof cases[0]);
 }
 
+// object-view-box (CSS Images 5, 4): the view box, resolved against the natural size, is the natural size, and its ratio
+// the natural ratio; without both a natural width and height it has no effect.
+TEST(Replaced, ObjectViewBoxIsTheNaturalSize) {
+  static const Case cases[] = {
+      {"data-m='w40 h20 r2:1'", "object-view-box:inset(1px 2px)", R(0, 0, 36, 18)},
+      {"data-m='w40 h20 r2:1'", "object-view-box:xywh(1px 2px 30px 10px)", R(0, 0, 30, 10)},
+      {"data-m='w40 h20 r2:1'", "object-view-box:rect(1px 30px 10px auto)", R(0, 0, 30, 9)},
+      {"data-m='w40 h20 r2:1'", "object-view-box:rect(auto auto auto auto)", R(0, 0, 40, 20)},
+      {"data-m='w40 h20 r2:1'", "object-view-box:inset(10% calc(5% + 1px) 3px 4px round 2px)", R(0, 0, 33, 15)},
+      {"data-m='w40 h20 r2:1'", "object-view-box:xywh(50% 0 50% 25%)", R(0, 0, 20, 5)},
+      // The ratio is the view box's: a given width gives the height by it.
+      {"data-m='w40 h20 r2:1'", "object-view-box:xywh(0 0 30px 10px);width:66px", R(0, 0, 66, 22)},
+      // A view box of negative size is empty.
+      {"data-m='w40 h20 r2:1'", "object-view-box:inset(30px)", R(0, 0, 0, 0)},
+      // No natural height: no effect.
+      {"data-m='w40 r2:1'", "object-view-box:xywh(0 0 30px 10px);width:60px", R(0, 0, 60, 30)},
+      // Under size containment there is no natural size for it to crop.
+      {"data-m='w40 h20 r2:1'", "object-view-box:inset(1px);contain:size;contain-intrinsic-size:7px 3px", R(0, 0, 7, 3)},
+  };
+  run_cases(cases, sizeof cases / sizeof cases[0]);
+}
+
 // A replaced element's transform extends its parent's scrollable overflow as any box's does. #i's border box is 50 by 30
 // and its content box starts at (5, 5): scale(3) about that maps it to x -10 to 140 and y -10 to 80.
 TEST(Replaced, ATransformExtendsItsParentsScrollableOverflow) {
@@ -551,24 +614,7 @@ TEST(Replaced, ATransformExtendsItsParentsScrollableOverflow) {
   ASSERT_NE(glay_fragment_transform(glay_fragment_child(a, 0)), nullptr);
 }
 
-TEST(Replaced, WhatIsNotBuiltIsRefusedByName) {
-  struct K {
-    const char * style;
-    const char * feature;
-  } cases[] = {
-      {"image-resolution:2dppx snap", "image-resolution: snap (3.9d2)"},
-      {"object-view-box:inset(1px)", "object-view-box (3.9d2)"},
-  };
-  for (const K & k : cases) {
-    RPage p("<img id=i data-m='w40 h20 r2:1 raster'>", kBase + " #i{" + k.style + "}");
-    Context cx(p.p, false);
-    {
-      Laid discarded;
-      ASSERT_NO_FATAL_FAILURE(lay(discarded, cx));
-    }
-    ASSERT_EQ(cx.refused.features.size(), 1u) << k.style;
-    EXPECT_EQ(cx.refused.features[0], k.feature) << k.style;
-  }
+TEST(Replaced, ObjectFitAndPositionChangeNoSize) {
   // object-fit and object-position place the image in the box and change no size: neither is refused.
   RPage p("<img id=i data-m='w40 h20 r2:1'>", kBase + " #i{display:block;object-fit:cover;object-position:left top}");
   Context cx(p.p, false);

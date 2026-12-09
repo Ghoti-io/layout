@@ -25,6 +25,7 @@
 #include "test_helpers.h"
 
 #include <cstdint>
+#include <cstring>
 #include <ostream>
 #include <string>
 #include <utility>
@@ -329,11 +330,58 @@ TEST(Align, JustifyItemsLegacyInheritsAndAnAnonymousBlockIsNormal) {
 }
 
 // An orthogonal child's extent in the containing block's inline axis is its block size, its content's: justify-self
-// places it there. A stretch that applies would fill with its block size, which its own layout takes from its content:
-// it is laid out as normal, and refused by name. The root is aligned in the initial containing block.
+// places it there. A stretch that applies fills that axis with its block size, within its min and max; with an auto
+// margin, or a block size of its own, it does not apply. The root is aligned in the initial containing block.
+// A stretched orthogonal box's block size is its parent's inline size: laid out again at another, it follows (its result
+// depends on the fixed size its parent gives it), and a box that is not stretched keeps its own.
+TEST(Align, AStretchedOrthogonalBoxFollowsItsParent) {
+  Page p("<div id=a><div id=c>XX</div><div id=d>XX</div></div>",
+      kBase + " #a{width:50%} #c,#d{writing-mode:vertical-rl} #c{justify-self:stretch}");
+  Context cx(p);
+  for (double vw : {400.0, 600.0, 400.0}) {
+    Laid l;
+    GLAY_Error err{};
+    GLAY_Environment e = env();
+    e.viewport_width = U(vw);
+    e.version = (uint64_t)vw;
+    ASSERT_EQ(glay_context_layout(cx.c, &e, &l.result, &err), GLAY_OK);
+    const GLAY_Fragment * c = l.find(p.el("#c"));
+    const GLAY_Fragment * d = l.find(p.el("#d"));
+    ASSERT_NE(c, nullptr);
+    ASSERT_NE(d, nullptr);
+    EXPECT_EQ(glay_unit_to_px(glay_fragment_size(c).block_size), vw / 2) << vw;
+    EXPECT_EQ(glay_unit_to_px(glay_fragment_size(d).block_size), 20) << vw;
+  }
+}
+
+// The child's own style does not change when its parent's justify-items does (its justify-self stays auto): a restyle of
+// the parent alone stretches it, and unstretches it, as a layout from scratch does.
+TEST(Align, AParentsJustifyItemsRestyleStretchesAnOrthogonalChild) {
+  Page p("<div id=a><div id=c>XX</div></div>", kBase + " #a{width:200px} #c{writing-mode:vertical-rl} .s{justify-items:stretch}");
+  Context cx(p);
+  {
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  }
+  GMARK_Tree_Node * a = p.el("#a");
+  for (const char * cls : {"s", "", "s"}) {
+    ASSERT_EQ(gmark_tree_element_set_attribute(a, nullptr, nullptr, "class", cls, std::strlen(cls)), GMARK_TREE_OK);
+    p.sync();
+    GLAY_Change ch{a, GLAY_CHANGE_STYLE};
+    ASSERT_EQ(glay_context_changed(cx.c, &ch, 1, nullptr), GLAY_OK);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    const GLAY_Fragment * c = l.find(p.el("#c"));
+    ASSERT_NE(c, nullptr);
+    EXPECT_EQ(glay_unit_to_px(glay_fragment_size(c).block_size), *cls ? 200 : 20) << cls;
+  }
+}
+
 TEST(Align, JustifySelfOnAnOrthogonalBoxAndTheRoot) {
-  Page p("<div id=a><div id=b>XX</div><div id=c>XX</div></div>",
-      kBase + " #a{width:200px} #b,#c{writing-mode:vertical-rl} #b{justify-self:end} #c{justify-self:stretch}");
+  Page p("<div id=a><div id=b>XX</div><div id=c>XX</div><div id=d>XX</div><div id=e>XX</div><div id=f>XX</div>"
+         "<div id=g>XX</div></div>",
+      kBase + " #a{width:200px} #b,#c,#d,#e,#f,#g{writing-mode:vertical-rl} #b{justify-self:end} #c,#d,#e,#f,#g{justify-self:stretch}"
+              " #d{margin-left:10px;padding:0 5px} #e{max-width:120px} #f{margin-right:auto} #g{width:30px}");
   Context cx(p, false);
   Laid l;
   ASSERT_NO_FATAL_FAILURE(lay(cx, l));
@@ -346,8 +394,24 @@ TEST(Align, JustifySelfOnAnOrthogonalBoxAndTheRoot) {
     }
   }
   EXPECT_EQ(bat, 180); // one 20px column
-  ASSERT_EQ(cx.refused.features.size(), 1u);
-  EXPECT_EQ(cx.refused.features[0], "justify-self: stretch on an orthogonal block-level box with an automatic block size (3.9d2)");
+  EXPECT_TRUE(cx.refused.features.empty());
+  // Each one's offset and extent in #a's inline axis: #c fills it; #d less its margin, its padding inside; #e to its
+  // max-width (its block axis, in vertical-rl); #f with an auto margin and #g with a width stay their size, start-aligned.
+  const std::pair<const char *, std::pair<double, double>> want[] = {
+      {"#c", {0, 200}}, {"#d", {10, 190}}, {"#e", {0, 120}}, {"#f", {0, 20}}, {"#g", {0, 30}}};
+  for (const auto & [id, at] : want) {
+    bool seen = false;
+    for (size_t i = 0; i < glay_fragment_child_count(a); i++) {
+      const GLAY_Fragment * k = glay_fragment_child(a, i);
+      if (glay_box_node(glay_fragment_box(k)) == p.el(id)) {
+        seen = true;
+        EXPECT_EQ(glay_unit_to_px(glay_fragment_child_offset(a, i).inline_offset), at.first) << id;
+        // An orthogonal fragment's size is in its own flow: its block size is #a's inline extent.
+        EXPECT_EQ(glay_unit_to_px(glay_fragment_size(k).block_size), at.second) << id;
+      }
+    }
+    EXPECT_TRUE(seen) << id;
+  }
   // self-start is the box's own start side in this axis, an orthogonal box's block start: the left in vertical-lr, the
   // right in vertical-rl.
   for (const auto & [mode, at] : {std::pair<const char *, double>{"vertical-lr", 0}, {"vertical-rl", 180}}) {
