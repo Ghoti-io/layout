@@ -1527,9 +1527,9 @@ TEST(Cache, HeldStylesOutliveTheirComputeContext) {
 }
 
 // With the container callbacks, a new compute context (an @property rule inserted) makes the adapter give the document a
-// new conditions object, and markup starts its report of container reads again: the boxes are generated again, with
-// every style read into the new report, and a container query is still answered.
-TEST(Cache, ANewComputeContextStartsTheContainerReportAgain) {
+// new conditions object, whose container interface computes in that context: the boxes are generated again, and a
+// container query is still answered. Markup keeps its report of container reads across the change.
+TEST(Cache, ANewComputeContextMakesTheConditionsAgain) {
   Page p("<style id=s2>#a{color:red}</style><div id=a><div id=k></div></div>",
       "#a{container-type:inline-size;width:300px} #k{height:10px} @container (width > 200px) { #k { width: 7px } }");
   Context cx(p);

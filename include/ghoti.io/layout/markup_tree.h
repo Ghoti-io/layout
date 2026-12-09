@@ -53,7 +53,7 @@
  *
  * - **Container queries** (CSS Conditional 5) are answered from layout's boxes when the options give the document's
  *   `registry`: the adapter then makes the conditions object the document evaluates with, from the options'
- *   `conditions` (NULL: markup's defaults) and a container interface of its own, gives it to the document
+ *   `conditions` (NULL: those of the conditions the document had) and a container interface of its own, gives it to the document
  *   (gmark_cssom_document_set_conditions()), and keeps markup's report of which element read which container
  *   (gmark_cssom_document_track_container_reads()). Its container interface reads the document's computed styles
  *   and asks layout for a container's content box and scroll state (::GLAY_ContainerSource), so a `cq*` unit and a
@@ -123,12 +123,11 @@ typedef struct GLAY_MarkupTreeOptions {
   /** What the conditions the adapter makes are made of, but their `container` (the adapter's own); copied. What its
       pointers name (the media environment, the policy, the definitions, the element interface) must stay valid for the
       adapter's life or until glay_markup_tree_set_conditions() replaces them: the adapter makes the object again when the
-      document's compute context changes. NULL: gmark_css_conditions_options_default(). Read only with `registry`. */
+      document's compute context changes. An `element_interface` of NULL is the one of the conditions the document had
+      when the adapter was made, so `selector()` in `@supports` is checked as the document checked it. NULL: the options
+      of the conditions the document had (gmark_css_conditions_options()), its media environment included. Read only
+      with `registry`. */
   const GMARK_CSS_Conditions_Options * conditions;
-  /** The element interface the document was made with (its config's `element_interface`), which the conditions the
-      adapter makes find query containers and check `selector()` through when `conditions` names none. Required with
-      `registry`, unless `conditions` names one; it outlives the adapter. */
-  const GMARK_CSS_Element_Interface * element_interface;
 } GLAY_MarkupTreeOptions;
 
 /** @brief The defaults: `size` set, everything else NULL. */

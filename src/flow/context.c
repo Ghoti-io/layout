@@ -5629,9 +5629,7 @@ static GLAY_Result cq_compare(GLAY_Context * c, const GLAY_LayoutResult * res, b
 typedef struct CQRefusals {
   GLAY_Context * c;
   const GLAY_Environment * env;
-  Seen seen; /* the refusals made, by node: assumed metrics' bits, CQ_SCROLL and CQ_AXES */
-  GLAY_Node * units; /* elements whose `cq*` units read a container, and each one's container: pairs */
-  size_t units_n, units_cap;
+  Seen seen; /* the refusals made, by node: assumed metrics' bits and CQ_SCROLL */
   GLAY_Refusal first;
   bool any;
   GLAY_Result status;
@@ -5639,7 +5637,6 @@ typedef struct CQRefusals {
 } CQRefusals;
 
 #define CQ_SCROLL (1u << 24)
-#define CQ_AXES (1u << 25)
 
 /* One refusal found once the layout ended: the strict form fails on the first; the reporting form reports each. */
 static bool cq_refuse(CQRefusals * q, GLAY_Node node, const char * feature, const char * step) {
@@ -5661,22 +5658,6 @@ static bool cq_refuse(CQRefusals * q, GLAY_Node node, const char * feature, cons
 
 static bool cq_refuse_read(void * user, const GLAY_ContainerRead * read) {
   CQRefusals * q = (CQRefusals *)user;
-  /* A unit's reader and its container, checked once the report has been read (styles are not read inside its visit). */
-  if (read->element && read->container && read->container_pseudo == GMARK_CSS_CONTAINER_NO_PSEUDO &&
-      (read->kinds & GMARK_CSS_CONTAINER_READ_UNIT)) {
-    if (q->units_n + 2 > q->units_cap) {
-      size_t cap = q->units_cap ? q->units_cap * 2 : 16;
-      GLAY_Node * grown = (GLAY_Node *)q->c->a->realloc_fn(q->c->a->ctx, q->units, cap * sizeof *grown);
-      if (!grown) {
-        q->status = fail(q->error, GLAY_ERR_OOM, "Out of memory keeping the refusals of container queries", NULL);
-        return false;
-      }
-      q->units = grown;
-      q->units_cap = cap;
-    }
-    q->units[q->units_n++] = read->element;
-    q->units[q->units_n++] = read->container;
-  }
   unsigned had = seen_get(&q->seen, read->element);
   unsigned want = read->assumed & ~had;
   if (read->element && (read->kinds & GMARK_CSS_CONTAINER_READ_SCROLL_STATE) && q->env->scroll && !(had & CQ_SCROLL)) {
@@ -5738,43 +5719,6 @@ static GLAY_Result cq_refusals(GLAY_Context * c, const GLAY_Environment * env, b
            &q, error)) == GLAY_OK) {
     r = q.status;
   }
-  /* Markup takes a `cqi`, `cqb`, `cqmin` or `cqmax` in its query container's axes, which both pinned browsers take in
-     the element's own (CSS Conditional 5, 7: the units "are evaluated using the same rules as container size queries
-     on the relevant axis"): an element, or its ::before or ::after, whose inline axis is not its container's, and that
-     reads a container through a unit, is refused (3.9d2, markup's to answer). */
-  for (size_t i = 0; r == GLAY_OK && i + 1 < q.units_n && !(c->strict && q.any); i += 2) {
-    GLAY_Node el = q.units[i];
-    if (seen_get(&q.seen, el) & CQ_AXES) {
-      continue;
-    }
-    if (!seen_add(c->a, &q.seen, el, CQ_AXES)) {
-      r = fail(error, GLAY_ERR_OOM, "Out of memory keeping the refusals of container queries", NULL);
-      break;
-    }
-    GMARK_CSS_Computed_Style * cs = NULL;
-    uint64_t v = 0;
-    if ((r = c->tree->style(c->tree->user, q.units[i + 1], GLAY_PSEUDO_NONE, &cs, &v, error)) != GLAY_OK) {
-      break;
-    }
-    GMARK_CSS_Flow cf = gmark_css_computed_flow(cs);
-    gmark_css_computed_free(cs);
-    const GMARK_CSS_Axis axis = gmark_css_flow_axis(&cf, true);
-    bool across = false;
-    const GLAY_Pseudo which[] = {GLAY_PSEUDO_NONE, GLAY_PSEUDO_BEFORE, GLAY_PSEUDO_AFTER};
-    for (size_t k = 0; k < sizeof which / sizeof which[0] && !across && r == GLAY_OK; k++) {
-      GMARK_CSS_Computed_Style * es = NULL;
-      if ((r = c->tree->style(c->tree->user, el, which[k], &es, &v, error)) == GLAY_OK && es) {
-        GMARK_CSS_Flow ef = gmark_css_computed_flow(es);
-        across = gmark_css_flow_axis(&ef, true) != axis;
-        gmark_css_computed_free(es);
-      }
-    }
-    if (r == GLAY_OK && across &&
-        !cq_refuse(&q, el, "a container query length unit in an element whose inline axis is not its query container's", "3.9d2")) {
-      break;
-    }
-  }
-  c->a->free_fn(c->a->ctx, q.units);
   seen_clear(c->a, &q.seen);
   if (r == GLAY_OK && c->strict && q.any) {
     r = fail(error, GLAY_ERR_UNSUPPORTED, "The tree uses a feature a later Build Order step builds", q.first.feature);

@@ -149,7 +149,6 @@ struct RPage {
     o.document = p.doc;
     o.tree = p.markup;
     o.registry = registry();
-    o.element_interface = gmark_css_markup_interface(p.css);
     o.replaced = on_replaced;
     o.image = on_image;
     o.image_user = &caller;

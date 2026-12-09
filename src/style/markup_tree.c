@@ -56,7 +56,10 @@ struct GLAY_MarkupTree {
   // before (a reference of the adapter's each), what they are made of, the document's own container interface whose
   // computed styles the adapter's reads, and layout's answers.
   const GMARK_CSS_Registry * registry;
-  const GMARK_CSS_Element_Interface * element_interface;
+  // The options of the conditions the document had (gmark_css_conditions_options() of `previous`, whose pointers live as
+  // long as it does): what the adapter's are made of when the caller gives none, and the element interface when the
+  // caller's name none.
+  GMARK_CSS_Conditions_Options document_options;
   GMARK_CSS_Conditions_Options base;
   bool has_base;
   GMARK_CSS_Conditions * installed;
@@ -561,10 +564,17 @@ static GLAY_Result install(GLAY_MarkupTree * a, GMARK_CSSOM_Outcome * outcome, G
   mine.content_box = ci_content_box;
   mine.scroll_state = ci_scroll_state;
   mine.anchored_fallback = ci_anchored_fallback;
-  GMARK_CSS_Conditions_Options o = a->has_base ? a->base : gmark_css_conditions_options_default();
+  /* `box_contains` (CSS Conditional 5, 5.1: a container whose box is not an ancestor box of the querying element's is not
+     eligible) is left NULL, which markup takes as true: every box layout generates is inside the boxes of its element's
+     ancestors. The cases where it is not are a box taken out of them, the top layer (a modal dialog, a popover,
+     ::backdrop) and an absolutely positioned box, which are step 4's and refused until then; an inline box, which a block
+     inside it splits, is never a size container (content_box answers false); a box that is skipped or not generated
+     answers true. */
+  mine.box_contains = NULL;
+  GMARK_CSS_Conditions_Options o = a->has_base ? a->base : a->document_options;
   o.container = &mine;
   if (!o.element_interface) {
-    o.element_interface = a->element_interface;
+    o.element_interface = a->document_options.element_interface;
   }
   GMARK_CSS_Conditions * made = NULL;
   if ((st = gmark_css_conditions_new(a->registry, &o, &made)) != GMARK_CSS_OK) {
@@ -606,16 +616,6 @@ static GLAY_Result cb_containers(void * user, const GLAY_ContainerSource * sourc
     GLAY_Result r = install(a, NULL, error);
     if (r != GLAY_OK) {
       return r;
-    }
-    *restyled = true;
-  }
-  // Markup drops the report with its cached styles when the document's compute context is made again, though the report
-  // is documented to be kept until it is turned off: a report that is no longer kept is started again here, and every
-  // style read again into it, so that no reader is missing from it.
-  const GMARK_CSS_Condition_Call * kept = NULL;
-  if (gmark_cssom_document_container_reads(a->document, &kept) != GMARK_CSS_OK) {
-    if ((st = gmark_cssom_document_track_container_reads(a->document, true)) != GMARK_CSS_OK) {
-      return container_failed(a, st, "markup failed to start the report of container reads again", error);
     }
     *restyled = true;
   }
@@ -804,15 +804,7 @@ GLAY_Result glay_markup_tree_create(const GLAY_MarkupTreeOptions * options, GLAY
     a->base = *options->conditions;
     a->has_base = true;
   }
-  a->element_interface = a->registry && OPTION_HAS(element_interface) ? options->element_interface : NULL;
 #undef OPTION_HAS
-  if (a->registry && !a->element_interface && !(a->has_base && a->base.element_interface)) {
-    a->registry = NULL; // nothing given to the document yet, so nothing to take back
-    glay_markup_tree_destroy(a);
-    return fail(error, GLAY_ERR_INVALID,
-        "Container queries need the element interface the document was made with (the options' element_interface)",
-        "element_interface");
-  }
   a->last_status = GMARK_CSS_OK;
   a->table.size = sizeof a->table;
   a->table.user = a;
@@ -835,6 +827,12 @@ GLAY_Result glay_markup_tree_create(const GLAY_MarkupTreeOptions * options, GLAY
     GMARK_CSS_Status st;
     GLAY_Result r;
     a->previous = gmark_cssom_document_conditions_retained(a->document);
+    a->document_options = gmark_css_conditions_options_default();
+    if (a->previous && (st = gmark_css_conditions_options(a->previous, &a->document_options)) != GMARK_CSS_OK) {
+      r = container_failed(a, st, "markup failed to give the options of the document's conditions", error);
+      glay_markup_tree_destroy(a);
+      return r;
+    }
     if ((r = install(a, NULL, error)) != GLAY_OK) {
       glay_markup_tree_destroy(a);
       return r;
@@ -864,7 +862,7 @@ void glay_markup_tree_destroy(GLAY_MarkupTree * adapter) {
       // no container interface.
       GMARK_CSS_Conditions * back = adapter->previous;
       GMARK_CSS_Conditions_Options d = gmark_css_conditions_options_default();
-      d.element_interface = adapter->element_interface;
+      d.element_interface = adapter->document_options.element_interface;
       if (back || gmark_css_conditions_new(adapter->registry, &d, &back) == GMARK_CSS_OK) {
         kept = gmark_cssom_document_set_conditions(adapter->document, back, NULL) != GMARK_CSS_OK;
         if (back != adapter->previous) {

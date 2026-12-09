@@ -126,20 +126,18 @@ TEST(ContainerSize, ACqUnitInASizeFeatureReadsTheContainersOwnContainer) {
   EXPECT_NE(boxes[p.el("#m")].w, px(19)); // 300 > 320 is false
 }
 
-TEST(ContainerSize, AUnitAcrossItsContainersAxesIsRefused) {
-  // #k's inline axis is horizontal and its container's vertical: markup takes 10cqi in the container's inline axis,
-  // the pinned browsers in #k's own. #m, in the container's writing mode, is laid out.
+TEST(ContainerSize, AUnitIsInTheElementsOwnAxes) {
+  // #k's inline axis is horizontal and its container's vertical: 10cqi is in #k's own inline axis (CSS Conditional 5,
+  // 7: "the same rules as container size queries on the relevant axis"), the width, which the inline-size container #v
+  // does not answer, so it is 10% of the small viewport's width (1280px). #m, in the container's writing mode, reads
+  // #v's inline size.
   const char * sheet = "#v{container-type:inline-size;writing-mode:vertical-rl;height:150px;width:60px}"
                        " #k{writing-mode:horizontal-tb;width:10px;height:10cqi} #m{width:10cqi;height:5px}";
   {
     Page p("<div id=v><div id=k></div></div>", sheet);
-    Context cx(p, false);
-    layout(cx, viewport());
-    EXPECT_TRUE(has(cx.refused, "a container query length unit in an element whose inline axis is not its query container's (3.9d2)"))
-        << all(cx.refused);
-    Context strict(p);
-    GLAY_Error e{};
-    layout(strict, viewport(), GLAY_ERR_UNSUPPORTED, &e);
+    Context cx(p);
+    auto boxes = layout(cx, viewport());
+    EXPECT_EQ(boxes[p.el("#k")].h, px(128));
   }
   Page p("<div id=v><div id=m></div></div>", sheet);
   Context cx(p);
@@ -511,16 +509,51 @@ TEST(ContainerTree, DestroyingTheAdapterGivesTheConditionsBack) {
   o.tree = p.markup;
   o.registry = registry();
   GLAY_MarkupTree * second = nullptr;
-  // Container queries need the document's element interface.
-  GLAY_Error e{};
-  ASSERT_EQ(glay_markup_tree_create(&o, &second, &e), GLAY_ERR_INVALID);
-  EXPECT_STREQ(e.field, "element_interface");
-  EXPECT_EQ(gmark_cssom_document_conditions(p.doc), mine);
-  o.element_interface = gmark_css_markup_interface(p.css);
   ASSERT_EQ(glay_markup_tree_create(&o, &second, nullptr), GLAY_OK);
   EXPECT_NE(gmark_cssom_document_conditions(p.doc), mine);
   glay_markup_tree_destroy(second);
   EXPECT_EQ(gmark_cssom_document_conditions(p.doc), mine);
+}
+
+TEST(ContainerTree, WithoutConditionsTheAdapterStartsFromTheDocuments) {
+  // The document evaluates in an 800px-wide media environment of its own, through its element interface: an adapter
+  // given no conditions keeps both, so `(width > 1000px)` stays false, where markup's default environment would make it
+  // true.
+  Page p("<div id=c><div id=k></div></div>",
+      "#c{container-type:inline-size;width:300px} #k{height:1px} @container (width > 250px) { #k { width: 40px } }"
+      " @media (width > 1000px) { #k { height: 2px } }");
+  glay_markup_tree_destroy(p.adapter);
+  p.adapter = nullptr;
+  GMARK_CSS_Media_Environment media = gmark_css_media_environment_default(nullptr);
+  media.viewport.width = 800;
+  GMARK_CSS_Conditions_Options co = gmark_css_conditions_options_default();
+  co.media = &media;
+  co.element_interface = gmark_css_markup_interface(p.css);
+  GMARK_CSS_Conditions * own = nullptr;
+  ASSERT_EQ(gmark_css_conditions_new(registry(), &co, &own), GMARK_CSS_OK);
+  ASSERT_EQ(gmark_cssom_document_set_conditions(p.doc, own, nullptr), GMARK_CSS_OK);
+  gmark_css_conditions_free(own);
+  GLAY_MarkupTreeOptions o = glay_markup_tree_options_default();
+  o.document = p.doc;
+  o.tree = p.markup;
+  o.registry = registry();
+  ASSERT_EQ(glay_markup_tree_create(&o, &p.adapter, nullptr), GLAY_OK);
+  GMARK_CSS_Conditions_Options got{};
+  ASSERT_EQ(gmark_css_conditions_options(gmark_cssom_document_conditions(p.doc), &got), GMARK_CSS_OK);
+  EXPECT_EQ(got.element_interface, gmark_css_markup_interface(p.css));
+  ASSERT_NE(got.media, nullptr);
+  EXPECT_EQ(got.media->viewport.width, 800);
+  EXPECT_NE(got.container, nullptr);
+  {
+    Context cx(p);
+    auto boxes = layout(cx, viewport());
+    EXPECT_EQ(boxes[p.el("#k")], R(0, 0, 40, 1));
+    // Conditions the caller gives without an element interface keep the document's.
+    GMARK_CSS_Conditions_Options bare = gmark_css_conditions_options_default();
+    ASSERT_EQ(glay_markup_tree_set_conditions(p.adapter, &bare, nullptr, nullptr), GLAY_OK);
+    ASSERT_EQ(gmark_css_conditions_options(gmark_cssom_document_conditions(p.doc), &got), GMARK_CSS_OK);
+    EXPECT_EQ(got.element_interface, gmark_css_markup_interface(p.css));
+  }
 }
 
 int main(int argc, char ** argv) {

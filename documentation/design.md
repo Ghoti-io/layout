@@ -513,20 +513,28 @@ gives as the styled tree's `html_rendering`, after which its
 `html_rendering` option adds the caller's part (an `img` that represents its
 text). §12, "Replaced elements", says how layout uses each.
 
-With the registry and the element interface the CSSOM document was made with
-(the `registry` and `element_interface` options), the adapter answers container
-queries; the conditions it makes find query containers through that interface. It gives the document a conditions object
-of its own, made from the caller's conditions (the `conditions` option, or
-`glay_markup_tree_set_conditions()` later, which keeps it) and a container
-interface whose content box and scroll state are layout's, and it keeps
-markup's report of which styles read a container
-(`gmark_cssom_document_track_container_reads()`). It gives the conditions the
-document had back when it is destroyed. The document's conditions replaced
-behind it fail the next layout (::GLAY_ERR_INVALID, the field `conditions`).
-A new compute context (the document's `@property` registrations changed) is a
-new conditions object, and markup drops the report with its cached styles
-then, so the adapter starts the report again and the boxes are generated
-again. Without the registry the adapter has no container callbacks.
+With the registry the CSSOM document was made with (the `registry` option),
+the adapter answers container queries. It gives the document a conditions
+object of its own, made from the caller's conditions (the `conditions` option,
+or `glay_markup_tree_set_conditions()` later, which keeps it) or, without them,
+from the options of the conditions the document had
+(`gmark_css_conditions_options()`: its media environment, definitions and
+policy), and a container interface whose content box and scroll state are
+layout's; conditions that name no element interface take the document's, so
+`selector()` in `@supports` is checked as the document checked it. Markup walks
+the document's tree to find a query container, and needs no element interface
+for it. The interface's `box_contains` is left unset (markup then takes every
+query container by its styles as eligible): every box layout generates lies
+inside the boxes of its element's ancestors, and the boxes that leave them (the
+top layer, absolute positioning) are step 4's. The adapter keeps markup's report
+of which styles read a container
+(`gmark_cssom_document_track_container_reads()`), which survives a new compute
+context. It gives the conditions the document had back when it is destroyed.
+The document's conditions replaced behind it fail the next layout
+(::GLAY_ERR_INVALID, the field `conditions`). A new compute context (the
+document's `@property` registrations changed) is a new conditions object, and
+the boxes are generated again. Without the registry the adapter has no
+container callbacks.
 
 No element originates a `::backdrop` through the adapter. Only an element in
 the top layer does, and the top layer is the caller's state, which the
@@ -2968,13 +2976,11 @@ assume (its `assumed` bits) is refused by the metric's name (step `-`, as for a
 style).
 
 *What is refused.* `container-type` on a replaced element or a `::before` or
-`::after`, whose content box layout does not keep (3.9d2). A `cq*` unit read by an
-element (or its `::before` or `::after`) whose inline axis is not its query
-container's (3.9d2): markup takes `cqi`, `cqb`, `cqmin` and `cqmax` in the
-container's axes, and both pinned browsers in the element's own (CSS
-Conditional 5, 7, evaluates the units "using the same rules as container size
-queries on the relevant axis"); the corpus case `container-units` is refused
-for it until markup answers in the element's axes. A `details` is laid
+`::after`, whose content box layout does not keep (3.9d2). A `cq*` unit is in the
+element's own axes (CSS Conditional 5, 7, evaluates the units "using the same
+rules as container size queries on the relevant axis"): markup turns `cqi` and
+`cqb` into a physical axis by the element's writing mode and asks the nearest
+container that answers that axis. A `details` is laid
 out as its summary followed by its contents, which is what its
 `::details-content`, a `display: block` slot box with nothing of its own, gives
 in the user agent sheet. A `::details-content` that would change that is
