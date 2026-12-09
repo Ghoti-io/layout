@@ -462,10 +462,11 @@ GLAY_Result glay__read_size(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Pr
     return GLAY_OK;
   }
   if (glay__is_function(v, "calc-size")) {
-    /* Sizing 4's calc-size(): math on a size whose basis is a keyword. Its own slice of step 3's rest. */
+    /* Sizing 4's calc-size(): a calculation on the used value of its basis, which every place a size is resolved (the
+       block and inline axes, intrinsic contributions, replaced sizing, min and max) applies. Step 3's rest. */
     out->kind = GLAY_SV_REFUSED;
     out->feature = "calc-size()";
-    out->step = "3.9d2";
+    out->step = "3.9e";
     return GLAY_OK;
   }
   if (glay__is_function(v, "anchor-size")) {

@@ -1178,11 +1178,11 @@ static GLAY_Result atomic_element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pse
       (r = quirk_shift_check(c, n, pseudo, place->spared, NULL, error)) != GLAY_OK) {
     return r;
   }
-  /* A block container's perspective reaches its children (CSS Transforms 2, 6), but an atomic inline is a child of a
-     line box, which carries none: a transformed one under its block container's perspective is refused (3.9d2), and
-     laid out without it. */
+  /* A block container's perspective reaches a transformed atomic inline through its containing block (CSS Transforms 2,
+     6, the accumulated 3D transformation matrix), with a perspective-origin in that block's final size, which is known
+     only after the lines that hold the atomic inline are made: refused (3.9e), and laid out without it. */
   if (place->perspective && glay__transform_any(&c->props, style) &&
-      (r = refuse(c, n, pseudo, "a transformed atomic inline under its block container's perspective", "3.9d2", error)) !=
+      (r = refuse(c, n, pseudo, "a transformed atomic inline under its block container's perspective", "3.9e", error)) !=
           GLAY_OK) {
     return r;
   }
@@ -1323,7 +1323,7 @@ static GLAY_Result containment_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo 
 /* Transforms on a transformable box (CSS Transforms 1, 3: a block-level or atomic inline-level box; an inline box takes
    none). Its matrix is the block mode's (transform.c), and it extends its parent's scrollable overflow; the containing
    block it makes for fixed and absolute descendants and its stacking context are step 4's, and its painting 5b's. Not
-   built, and refused (step 3.9d2) and laid out as the initial value: an `offset-path` other than `none` (Motion Path 1),
+   built, and refused (step 3.9e) and laid out as the initial value: an `offset-path` other than `none` (Motion Path 1),
    whose path geometry places the box; and `transform-style: preserve-3d` (CSS Transforms 2, 4), whose 3D rendering
    context keeps a descendant's depth instead of flattening it at each box. With `offset-path: none` the other `offset-*`
    properties move nothing. */
@@ -1331,11 +1331,11 @@ static GLAY_Result transform_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo ps
     GLAY_Error * error) {
   GLAY_Result r;
   if (!glay__is_keyword(gmark_css_computed_root(style, c->props.offset_path), "none") &&
-      (r = refuse(c, n, pseudo, "offset-path (a motion path)", "3.9d2", error)) != GLAY_OK) {
+      (r = refuse(c, n, pseudo, "offset-path (a motion path)", "3.9e", error)) != GLAY_OK) {
     return r;
   }
   if (glay__is_keyword(gmark_css_computed_root(style, c->props.transform_style), "preserve-3d") &&
-      (r = refuse(c, n, pseudo, "transform-style: preserve-3d (a 3D rendering context)", "3.9d2", error)) != GLAY_OK) {
+      (r = refuse(c, n, pseudo, "transform-style: preserve-3d (a 3D rendering context)", "3.9e", error)) != GLAY_OK) {
     return r;
   }
   return GLAY_OK;

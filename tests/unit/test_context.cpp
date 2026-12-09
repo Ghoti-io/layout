@@ -618,8 +618,8 @@ TEST(Generated, APseudoElementsDisplayAndPropertiesAreChecked) {
       {"content:'';vertical-align:center", "vertical-align: center (1b)"}, // display: inline, an inline box
       {"content:'';display:table", "display: table (7)"},
       {"content:'';display:block;float:left", "float (7)"},
-      {"content:'';display:block;width:calc-size(auto, size)", "width: calc-size() (3.9d2)"},
-      {"content:'';display:block;max-height:calc-size(fit-content, size + 1px)", "max-height: calc-size() (3.9d2)"},
+      {"content:'';display:block;width:calc-size(auto, size)", "width: calc-size() (3.9e)"},
+      {"content:'';display:block;max-height:calc-size(fit-content, size + 1px)", "max-height: calc-size() (3.9e)"},
   };
   for (const Case & k : cases) {
     Page p("<div id=a></div>", std::string("#a::before{") + k.decl + "}");

@@ -1045,7 +1045,7 @@ value is refused with the step that builds it: flex and grid (6); tables (7); `i
 element whose `content` is a single image, which makes it one (CSS Generated
 Content 3; on an element any other `content` has no effect), make a replaced
 box (below, "Replaced elements"). Also refused: `calc-size()` in a sizing
-property (3.9d2) and `anchor-size()` (4); a
+property (3.9e) and `anchor-size()` (4); a
 property the property ledger refuses (§9), except an inline one, which is
 refused only where it is set in an inline formatting context. Text is inline
 content (below).
@@ -2564,7 +2564,7 @@ leaves it "implementation-defined (and probably locale-specific)"). A change of
   inline formatting context (§9).
 - `vertical-align: top`, `bottom`, `text-top`, `text-bottom` or `middle` inside
   an inline box whose `vertical-align` moves it (1b, "Line heights" above).
-- Of transforms ("Transforms" below), each 3.9d2: an `offset-path` other than
+- Of transforms ("Transforms" below), each 3.9e: an `offset-path` other than
   `none`, `transform-style: preserve-3d`, and a transformed atomic inline under
   its block container's `perspective`.
 - What layout-inline cannot express of the line height quirks (1b, above).
@@ -2681,7 +2681,7 @@ on no line under `hanging`, in a min-content size
 inline box has edges is narrower than that inline box, so the box overflows
 (`sizing-inline-box-edges`). Chromium follows the text in each. Neither
 pinned browser takes `fit-content()` in `width`, so it is tested in the unit
-tests only; nor `calc-size()`, which is refused (3.9d2).
+tests only; nor `calc-size()`, which is refused (3.9e).
 
 **Overflow** (step 3.6; CSS Overflow 3 and 4, CSS Scrollbars 1, CSSOM View 1
 §6). `overflow-x` and `overflow-y` are read with their computed pairing
@@ -2872,14 +2872,16 @@ the units it should. Each level is flattened (`transform-style: flat`): the
 bound is taken at every box. The root's transform reaches the viewport's
 scrollable overflow in the same way.
 
-Not built, and refused by name (3.9d2) and laid out as the initial value: an
+Not built, and refused by name (3.9e) and laid out as the initial value: an
 `offset-path` other than `none` (Motion Path 1), whose path geometry places
 the box; with `none` the other `offset-*` properties move nothing, and are
 read as such. `transform-style: preserve-3d`, whose 3D rendering context keeps
 a descendant's depth instead of flattening it at each box (and which the
 grouping properties turn back to `flat`). A transformed atomic inline under its
-block container's `perspective`: the perspective reaches a block container's
-children, and an atomic inline is a child of a line box, which carries none. A
+block container's `perspective`: the perspective reaches it through its
+containing block, the block container, with a `perspective-origin` in that
+block's final size, which is known only after the lines that hold it are
+made. A
 restyle of the block container finds that refusal again without a check of
 its own: a block container with an atomic inline has inline content, and
 inline content is generated again whole. The containing block a transform makes for
