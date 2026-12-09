@@ -570,6 +570,9 @@ typedef struct GLAY_GenContent {
   GLAY_Result (*image)(void * user, const GMARK_CSS_Value * image, bool marker, bool * made, GLAY_Error * error);
   /** A text run of the pseudo-element's style appended to `box`, which a run of the content's text between images goes to. */
   GLAY_Result (*segment)(void * user, GLAY_Box ** out, GLAY_Error * error);
+  /** Its text goes to text runs in `box` (`segment`), as with images, never to `box` itself: a ::first-letter waits for
+      it, and is made in a run (context.c). */
+  bool runs;
 } GLAY_GenContent;
 
 GLAY_Result glay__counters_create(const GLAY_Allocator * allocator, GLAY_Counters ** out, GLAY_Error * error);
@@ -602,5 +605,17 @@ typedef GLAY_Result (*GLAY_CounterImagesFn)(void * user, GLAY_Box * run, const G
 /** The end of the walk: every counter's values, and each recorded box's text (glay_box_text()); a text with images in it
     goes to `images`. */
 GLAY_Result glay__counters_finish(GLAY_Counters * counters, GLAY_CounterImagesFn images, void * user, GLAY_Error * error);
+/** How many boxes wait for their text: the first of the next pseudo-element's is this one. */
+size_t glay__counters_target_count(const GLAY_Counters * counters);
+/** Set now the text of the boxes from target `from` on (those of the pseudo-elements generated since
+    glay__counters_target_count() said `from`), as the end of the walk would, for a ::first-letter that waits for it (CSS
+    Pseudo 4, 3.2): with the counter values as of now, which are their values. `*known` false, and nothing set, when one
+    is a reversed counter's whose starting value is computed from operations still to come (CSS Lists 3, 4.4.2): the
+    generation is then to be done again with the values this one computes (glay__counters_again()). */
+GLAY_Result glay__counters_settle(GLAY_Counters * counters, size_t from, GLAY_CounterImagesFn images, void * user, bool * known,
+    GLAY_Error * error);
+/** After glay__counters_finish(): whether text settled during the walk lacked a value, and the generation is to be done
+    again, the next glay__counters_reset() keeping every counter's starting value from this one. */
+bool glay__counters_again(const GLAY_Counters * counters);
 
 #endif // GHOTI_IO_GLAY_FLOW_INTERNAL_H

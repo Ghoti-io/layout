@@ -702,11 +702,117 @@ TEST(FirstLetter, PunctuationWithNoLetterIsForgotten) {
   EXPECT_EQ(l.at(p.el("#c")).x, px(40));
 }
 
+// The first-letter text is selected from the element's content "including that generated content" (CSS Pseudo 4, 3.2):
+// a ::before's text, quotes and counters as they are set; an ::after's when nothing before it has a letter; in a block,
+// inline or `display: contents` pseudo-element; inside the pseudo-element, whose style it inherits.
+TEST(FirstLetter, InGeneratedContent) {
+  struct L {
+    const char * body;
+    const char * sheet;
+    const char * text; // nullptr: none
+  } cases[] = {
+      {"<div id=a>XX</div>", "#a::before{content:'Y'}", "Y"},
+      {"<div id=a>XX</div>", "#a::before{content:'  Y'}", "Y"},
+      {"<div id=a>XX</div>", "#a{quotes:'\xC2\xAB' '\xC2\xBB'} #a::before{content:open-quote 'Y'}", "\xC2\xABY"},
+      {"<div id=a>XX</div>", "#a{counter-reset:n 7} #a::before{content:counter(n) '. '}", "7."},
+      {"<div id=a>XX</div>", "#a{counter-reset:n 7} #a::before{content:counter(n, upper-roman) ' '}", "V"},
+      {"<div id=a></div>", "#a::after{content:'Z'}", "Z"},
+      {"<div id=a>  </div>", "#a::after{content:'Z'}", "Z"},
+      {"<div id=a>XX</div>", "#a::after{content:'Z'}", "X"},
+      {"<div id=a>XX</div>", "#a::before{content:'Y';display:block}", "Y"},
+      {"<div id=a>XX</div>", "#a::before{content:'Y';display:contents}", "Y"},
+      {"<div id=a>XX</div>", "#a::before{content:''}", "X"},
+      {"<div id=a>XX</div>", "#a::before{content:'('}", "("},
+      {"<div id=a>XX</div>", "#a::before{content:'(Y'}", "(Y"},
+      {"<div id=a>(X</div>", "#a::before{content:'(';display:contents}", "("},
+      // A reversed counter's starting value is computed from the increments after it (CSS Lists 3, 4.4.2): 4, which the
+      // first of three -1s takes to 3, as a reversed list numbers its items. The ::before reads it before them.
+      {"<div id=a><b></b><b></b><b></b></div>", "#a{counter-reset:reversed(n)} #a::before{content:counter(n)} b{counter-increment:n -1}",
+          "4"},
+      // An inline-block is content before any letter, and its own content's first letter is not the block's.
+      {"<div id=a>XX</div>", "#a::before{content:'Y';display:inline-block}", nullptr},
+      // A block whose first line has no letter: neither has the block it is in.
+      {"<div id=a>XX</div>", "#a::before{content:'.';display:block}", nullptr},
+  };
+  for (const L & k : cases) {
+    Page p(k.body, std::string(kBase) + k.sheet + " #a::first-letter{color:red}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << k.body << k.sheet << ": " << cx.refused.features[0];
+    EXPECT_EQ(letter_texts(l), k.text ? std::vector<std::string>{k.text} : std::vector<std::string>{}) << k.body << k.sheet;
+  }
+  {
+    // The letter is in the ::before, and inherits from it: 2em of its 10px. What it does not take is text after it.
+    Page p("<div id=a><span id=s>XX</span></div>",
+        std::string(kBase) + "#a::before{content:'YY';font-size:10px} #a::first-letter{font-size:2em}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(letter_texts(l), std::vector<std::string>{"Y"});
+    ASSERT_EQ(l.letters[p.el("#a")].size(), 1u);
+    EXPECT_EQ(l.letters[p.el("#a")][0].w, px(20));
+    EXPECT_EQ(l.at(p.el("#s")).x, px(30));
+  }
+  {
+    // Text whose counter value the walk has not reached is set at its end, and the boxes are generated again with it;
+    // a value it has reached is set at once.
+    struct B {
+      const char * reset;
+      uint64_t builds;
+    } builds[] = {{"#a{counter-reset:reversed(n)}", 2}, {"#a{counter-reset:reversed(n) 5}", 1}, {"#a{counter-reset:n 5}", 1}};
+    for (const B & k : builds) {
+      Page p("<div id=a><b></b></div>", std::string(kBase) + k.reset + " #a::before{content:counter(n)} b{counter-increment:n -1} "
+                                                                       "#a::first-letter{color:red}");
+      Context cx(p);
+      Laid l;
+      ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+      EXPECT_EQ(letter_texts(l), std::vector<std::string>{k.builds == 2 ? "2" : "5"}) << k.reset;
+      EXPECT_EQ(glay_context_stats(cx.c).box_builds, k.builds) << k.reset;
+    }
+  }
+  {
+    // Punctuation before the letter, in the element: the box is made from it (3.3), and the ::after's text stays out.
+    Page p("<div id=a>(</div>", std::string(kBase) + "#a{width:max-content} #a::after{content:'Z'} #a::first-letter{font-size:40px}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(letter_texts(l), std::vector<std::string>{"("});
+    EXPECT_EQ(l.at(p.el("#a")).w, px(60));
+  }
+  {
+    // The letter is checked as a box in the ::before: under the line height quirks, in its white space (the ::before's,
+    // which has edges and so a box of its own), and in its vertical-align, which moves it with no edges.
+    struct Q {
+      const char * sheet;
+      const char * feature;
+    } quirks[] = {
+        {"#a::before{content:'Y';white-space:pre;padding-left:1px} #a::first-letter{color:red}", nullptr},
+        {"#a::before{content:'Y';vertical-align:super} #a::first-letter{font-size:40px}",
+            "an inline box of another font, line-height or vertical-align, or an atomic inline, in an inline box whose "
+            "vertical-align moves it and that has no margin, border or padding, in quirks or limited-quirks mode (1b)"},
+    };
+    for (const Q & k : quirks) {
+      Page p("<div id=a>XX</div>", std::string(kBase) + k.sheet);
+      Context cx(p, false, GLAY_DOCUMENT_QUIRKS);
+      Laid l;
+      ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+      if (k.feature) {
+        EXPECT_NE(std::find(cx.refused.features.begin(), cx.refused.features.end(), k.feature), cx.refused.features.end()) << k.sheet;
+      }
+      else {
+        EXPECT_TRUE(cx.refused.features.empty()) << k.sheet << ": " << cx.refused.features[0];
+        EXPECT_EQ(letter_texts(l), std::vector<std::string>{"Y"});
+      }
+    }
+  }
+}
+
 TEST(FirstLetter, Refusals) {
   refusals({
       {"<div id=a>X</div>", "#a::first-letter{color:red}", nullptr},
       {"<div id=a>XX</div>", "#a::first-letter{float:left}", "::first-letter: float (7)"},
-      {"<div id=a>XX</div>", "#a::before{content:'Y'} #a::first-letter{font-size:30px}", "::first-letter in ::before content (3.9d1)"},
+      {"<div id=a>XX</div>", "#a::before{content:'Y'} #a::first-letter{font-size:30px}", nullptr}, // InGeneratedContent
       {"<div id=a>  XX</div>", "#a{white-space:pre} #a::first-letter{font-size:30px}", nullptr}, // AfterPreservedWhiteSpace
       {"<div id=a>(<b>X</b></div>", "#a::first-letter{font-size:30px}", nullptr}, // PunctuationBeforeALetterInAnotherBox
       {"<div id=a>X<b>.Y</b></div>", "#a::first-letter{font-size:30px}", nullptr}, // the letter alone (PunctuationInAnotherBoxStaysOut)

@@ -1996,6 +1996,22 @@ static GLAY_Node frame_node(const GLAY_Context * c, size_t fi) {
   return c->frames[fi].node;
 }
 
+/* `p` one inline box of style `style` further in: what being in it says (place_of(), whose loop is this, outermost
+   first). */
+static void place_enter(const GLAY_Context * c, Place * p, const GMARK_CSS_Computed_Style * style) {
+  GLAY_RubyRole role = glay__ruby_role_of(&c->props, style);
+  p->ruby = p->ruby || role != GLAY_RUBY_NONE;
+  p->annotation = p->annotation || role == GLAY_RUBY_TEXT || role == GLAY_RUBY_TEXT_CONTAINER;
+  p->unbroken = p->unbroken || role == GLAY_RUBY_BASE || role == GLAY_RUBY_TEXT || role == GLAY_RUBY_TEXT_CONTAINER;
+  if (glay__inline_shifted(&c->inl, style)) {
+    GMARK_CSS_Flow flow = gmark_css_computed_flow(style);
+    p->shifted = style;
+    if (c->inl.line_quirks && !glay__inline_has_edges(&c->inl, style, &flow)) {
+      p->spared = style;
+    }
+  }
+}
+
 static Place place_of(const GLAY_Context * c, size_t fi) {
   Place p;
   p.container = c->frames[c->frames[fi].block].style;
@@ -2010,20 +2026,10 @@ static Place place_of(const GLAY_Context * c, size_t fi) {
   p.unbroken = false;
   p.perspective = p.block != SIZE_MAX && c->frames[p.block].style &&
                   !glay__is_keyword(gmark_css_computed_root(c->frames[p.block].style, c->props.perspective), "none");
-  for (size_t j = fi + 1; j-- > p.block + 1;) {
-    GLAY_RubyRole role = c->frames[j].kind == FRAME_INLINE ? glay__ruby_role_of(&c->props, c->frames[j].style) : GLAY_RUBY_NONE;
-    p.ruby = p.ruby || role != GLAY_RUBY_NONE;
-    p.annotation = p.annotation || role == GLAY_RUBY_TEXT || role == GLAY_RUBY_TEXT_CONTAINER;
-    p.unbroken = p.unbroken || role == GLAY_RUBY_BASE || role == GLAY_RUBY_TEXT || role == GLAY_RUBY_TEXT_CONTAINER;
-  }
-  for (size_t j = fi + 1; j-- > p.block + 1;) {
-    if (c->frames[j].kind == FRAME_INLINE && glay__inline_shifted(&c->inl, c->frames[j].style)) {
-      GMARK_CSS_Flow flow = gmark_css_computed_flow(c->frames[j].style);
-      p.shifted = p.shifted ? p.shifted : c->frames[j].style;
-      if (c->inl.line_quirks && !glay__inline_has_edges(&c->inl, c->frames[j].style, &flow)) {
-        p.spared = c->frames[j].style;
-        break;
-      }
+  /* The nearest shifted box and the nearest of those with no edges: the innermost, each entered after those around it. */
+  for (size_t j = p.block + 1; j <= fi; j++) {
+    if (c->frames[j].kind == FRAME_INLINE) {
+      place_enter(c, &p, c->frames[j].style);
     }
   }
   return p;
@@ -2408,9 +2414,10 @@ static GLAY_Result letter_build(GLAY_Context * c, GLAY_Box * parent, const Place
    "the user agent may create the ::first-letter pseudo-element ... from one of the elements, or all elements, or simply
    not create the pseudo-element(s)" (CSS Pseudo 4, 3.3): it is made from the first, the punctuation's, as both pinned
    browsers make it, and the letter stays outside it. Either way the box goes after the white space before the
-   punctuation, which stays in the run, and this text, or what the box does not take of it, is a text run after it. */
+   punctuation, which stays in the run, and this text, or what the box does not take of it, is a text run after it:
+   `at`, when the text is already one (generated content's, first_letter_run()), keeps it. */
 static GLAY_Result letter_from_punctuation(GLAY_Context * c, size_t fi, GLAY_Node n, const GMARK_CSS_Computed_Style * style,
-    const char * s, size_t len, uint64_t version, GLAY_Error * error) {
+    const char * s, size_t len, uint64_t version, GLAY_Box * at, GLAY_Error * error) {
   GLAY_Box * run = c->fl_punct, * box = NULL, * target = NULL;
   Place place = c->fl_punct_place;
   size_t skip = c->fl_punct_skip, n0 = 0, k, taken = 0;
@@ -2424,11 +2431,13 @@ static GLAY_Result letter_from_punctuation(GLAY_Context * c, size_t fi, GLAY_Nod
     fl_cancel(c);
     return fail(error, GLAY_ERR_INTERNAL, "A text run waiting to begin a first letter lost its text", NULL);
   }
-  if ((r = inline_target(c, fi, &target, error)) != GLAY_OK) {
+  if (!at && (r = inline_target(c, fi, &target, error)) != GLAY_OK) {
     fl_cancel(c);
     return r;
   }
-  same = target == glay_box_parent(run) && !glay_box_next_sibling(run) && (const void *)style == glay_box_style(run);
+  /* Generated content's run is never the next of the same style: one pseudo-element's text is one run, but where an
+     image parts it. */
+  same = !at && target == glay_box_parent(run) && !glay_box_next_sibling(run) && (const void *)style == glay_box_style(run);
   if (!(buf = (char *)c->a->malloc_fn(c->a->ctx, n0 - skip + len))) {
     fl_cancel(c);
     return fail(error, GLAY_ERR_OOM, "Out of memory making a first letter", NULL);
@@ -2462,6 +2471,9 @@ static GLAY_Result letter_from_punctuation(GLAY_Context * c, size_t fi, GLAY_Nod
   if (!ok) {
     taken = 0;
   }
+  if (at) {
+    return GLAY_OK; /* its text stays in its run */
+  }
   return taken < len ? text_append(c, fi, n, style, s + taken, len - taken, version, error) : GLAY_OK;
 }
 
@@ -2471,10 +2483,26 @@ static GLAY_Result letter_from_punctuation(GLAY_Context * c, size_t fi, GLAY_Nod
    Punctuation after it in another element stays out of it, and punctuation before it in another element takes it (the
    first-letter text is in more than one element, and 3.3 lets it be made "from one of the elements": made from the first,
    letter_from_punctuation()). With no letter after, that punctuation is no first-letter text: "If no qualifying text
-   exists, then there is no first-letter text" (3.2). */
+   exists, then there is no first-letter text" (3.2).
+   `run`, when given, is the text run that already holds the text (generated content's, first_letter_run()), in `*at`:
+   it keeps the text before the letter, and the rest goes to a run after the letter's box. */
+static GLAY_Result first_letter_in(GLAY_Context * c, size_t fi, GLAY_Node n, const GMARK_CSS_Computed_Style * style, const char * s,
+    size_t len, uint64_t version, GLAY_Box * run, const Place * at, GLAY_Error * error);
+
 static GLAY_Result first_letter(GLAY_Context * c, size_t fi, GLAY_Node n, const GMARK_CSS_Computed_Style * style, const char * s,
     size_t len, uint64_t version, GLAY_Error * error) {
-  GLAY_Box * parent = NULL, * box = NULL;
+  return first_letter_in(c, fi, n, style, s, len, version, NULL, NULL, error);
+}
+
+/* All of the text as it is: a text run of frame `fi`, or the run that already holds it. */
+static GLAY_Result letter_none(GLAY_Context * c, size_t fi, GLAY_Node n, const GMARK_CSS_Computed_Style * style, const char * s,
+    size_t len, uint64_t version, GLAY_Box * run, GLAY_Error * error) {
+  return run ? GLAY_OK : text_append(c, fi, n, style, s, len, version, error);
+}
+
+static GLAY_Result first_letter_in(GLAY_Context * c, size_t fi, GLAY_Node n, const GMARK_CSS_Computed_Style * style, const char * s,
+    size_t len, uint64_t version, GLAY_Box * run, const Place * at, GLAY_Error * error) {
+  GLAY_Box * parent = NULL, * box = NULL, * rest = NULL;
   GLAYINLINE_Error ie;
   Place place;
   size_t skip = 0, k = 0;
@@ -2492,13 +2520,13 @@ static GLAY_Result first_letter(GLAY_Context * c, size_t fi, GLAY_Node n, const 
   for (size_t i = 0; i < skip; i++) {
     if ((s[i] == '\n' || s[i] == '\r') && !glay__inline_collapsible(&c->inl, style, "\n", 1)) {
       fl_cancel(c);
-      return text_append(c, fi, n, style, s, len, version, error);
+      return letter_none(c, fi, n, style, s, len, version, run, error);
     }
   }
   if (skip == len) {
     /* White space alone (some of it preserved, or the caller would not have asked): the letter may be in the text
        after it, which is still looked in. */
-    return text_append(c, fi, n, style, s, len, version, error);
+    return letter_none(c, fi, n, style, s, len, version, run, error);
   }
   memset(&ie, 0, sizeof ie);
   if (glayinline_first_letter_length(s + skip, len - skip, &k, &ie) != GLAYINLINE_OK) {
@@ -2514,12 +2542,12 @@ static GLAY_Result first_letter(GLAY_Context * c, size_t fi, GLAY_Node n, const 
       return fail(error, GLAY_ERR_OOM, "Out of memory finding a first letter", NULL);
     }
     if (k) {
-      return letter_from_punctuation(c, fi, n, style, s, len, version, error);
+      return letter_from_punctuation(c, fi, n, style, s, len, version, run, error);
     }
     if (with <= len - skip) {
       fl_cancel(c);
     }
-    return text_append(c, fi, n, style, s, len, version, error);
+    return letter_none(c, fi, n, style, s, len, version, run, error);
   }
   if (k == 0) {
     /* Punctuation alone may begin a first letter whose letter is in another box: it waits for the text after it. Anything
@@ -2531,25 +2559,46 @@ static GLAY_Result first_letter(GLAY_Context * c, size_t fi, GLAY_Node n, const 
     }
     if (with <= len - skip) {
       fl_cancel(c);
-      return text_append(c, fi, n, style, s, len, version, error);
+      return letter_none(c, fi, n, style, s, len, version, run, error);
     }
-    if ((r = text_run(c, fi, n, style, s, len, version, &box, error)) != GLAY_OK) {
+    if (run) {
+      box = run;
+    }
+    else if ((r = text_run(c, fi, n, style, s, len, version, &box, error)) != GLAY_OK) {
       return r;
     }
     c->fl_punct = box;
     c->fl_punct_skip = skip;
-    c->fl_punct_place = place_of(c, fi);
+    c->fl_punct_place = run ? *at : place_of(c, fi);
     return GLAY_OK;
   }
   if ((r = letter_trim(c, s + skip, &k, error)) != GLAY_OK) {
     return r;
   }
-  place = place_of(c, fi);
+  place = run ? *at : place_of(c, fi);
   if ((r = letter_ready(c, style, &place, &ok, error)) != GLAY_OK) {
     return r;
   }
   if (!ok) {
-    return text_append(c, fi, n, style, s, len, version, error);
+    return letter_none(c, fi, n, style, s, len, version, run, error);
+  }
+  if (run) {
+    /* The box, then the rest, after the run, which keeps the white space before the letter (its own text, `s`, read
+       to the end before it is cut). */
+    parent = glay_box_parent(run);
+    if ((r = letter_build(c, parent, &place, s + skip, k, &box, error)) != GLAY_OK) {
+      return r;
+    }
+    glay__box_move_after(box, run);
+    if (skip + k < len) {
+      if ((r = append_sharing(c, parent, glay_box_node(run), glay_box_pseudo(run), &c->inl.text_mode, style,
+               glay_box_style_version(run), 0, &rest, error)) != GLAY_OK ||
+          (r = glay__box_set_text(rest, s + skip + k, len - skip - k, error)) != GLAY_OK) {
+        return r;
+      }
+      glay__box_move_after(rest, box);
+    }
+    return glay__box_set_text(run, s, skip, error);
   }
   if (skip && (r = text_append(c, fi, n, style, s, skip, version, error)) != GLAY_OK) {
     fl_cancel(c);
@@ -2565,17 +2614,16 @@ static GLAY_Result first_letter(GLAY_Context * c, size_t fi, GLAY_Node n, const 
   return skip + k < len ? text_append(c, fi, n, style, s + skip + k, len - skip - k, version, error) : GLAY_OK;
 }
 
-/* A ::before or ::after (`pseudo`) of frame `fi` with text, while a ::first-letter waits: its text is the first letter's
-   (CSS Pseudo 4, 3.1), which is not built. */
-static GLAY_Result first_letter_generated(GLAY_Context * c, GLAY_Node node, GLAY_Pseudo pseudo, GLAY_Error * error) {
-  GLAY_Node at = c->fl_node;
-  if (!c->fl_style) {
+/* Text run `run` of generated content, in `*at`, while a ::first-letter waits: its text looked in as a text node's is
+   (first_letter_in()). White space that collapses is passed over, as text_given() passes it. */
+static GLAY_Result first_letter_run(GLAY_Context * c, GLAY_Box * run, const Place * at, GLAY_Error * error) {
+  const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(run);
+  size_t len = 0;
+  const char * s = glay_box_text(run, &len);
+  if (!s || !len || glay__inline_collapsible(&c->inl, style, s, len)) {
     return GLAY_OK;
   }
-  fl_cancel(c);
-  (void)node;
-  return refuse(c, at, GLAY_PSEUDO_FIRST_LETTER,
-      pseudo == GLAY_PSEUDO_AFTER ? "::first-letter in ::after content" : "::first-letter in ::before content", "3.9d1", error);
+  return first_letter_in(c, 0, glay_box_node(run), style, s, len, 0, run, at, error);
 }
 
 /* A text node in frame `fi` (CSS 2 §9.2.2.1: an anonymous inline box of its parent's style). All white space that
@@ -2822,6 +2870,49 @@ static void gen_begin(GLAY_Context * c, GLAY_GenContent * g, GLAY_Box * box, uin
   g->segment = gen_segment;
 }
 
+/* The last child of `box`, or NULL. */
+static GLAY_Box * last_child(GLAY_Box * box) {
+  GLAY_Box * last = NULL;
+  for (GLAY_Box * k = glay_box_first_child(box); k; k = glay_box_next_sibling(k)) {
+    last = k;
+  }
+  return last;
+}
+
+/* A ::before's or ::after's content while a ::first-letter waits: "if an element has in-flow ::before or ::after
+   content, the first-letter text is selected from the content of the element including that generated content" (CSS
+   Pseudo 4, 3.2). Its text went to text runs in `parent` after `prev` (glay__counters_pseudo() with `runs`, from target
+   `from`), with its images between them; the text is set now (glay__counters_settle()), quotes and counters as they
+   would be at the end of the walk, and each run is looked in as a text node is, in `*at`. An image before any letter is
+   in-flow content before it: there is none (3.2). A text that reads a reversed counter whose starting value is not
+   known yet is set at the end of the walk, and the box generation is done again with those values
+   (glay__counters_again()), when it is set now. */
+static GLAY_Result first_letter_generated(GLAY_Context * c, GLAY_Box * parent, GLAY_Box * prev, size_t from, const Place * at,
+    GLAY_Error * error) {
+  bool known = false;
+  GLAY_Result r;
+  if (!c->fl_style) {
+    return GLAY_OK;
+  }
+  if ((r = glay__counters_settle(c->counters, from, counter_images, c, &known, error)) != GLAY_OK) {
+    return r;
+  }
+  if (!known) {
+    return GLAY_OK; /* this generation is not the one laid out */
+  }
+  for (GLAY_Box * k = prev ? glay_box_next_sibling(prev) : glay_box_first_child(parent); k && c->fl_style;) {
+    GLAY_Box * next = glay_box_next_sibling(k);
+    if (glay_box_mode(k) != &c->inl.text_mode) {
+      fl_cancel(c);
+    }
+    else if ((r = first_letter_run(c, k, at, error)) != GLAY_OK) {
+      return r;
+    }
+    k = next;
+  }
+  return GLAY_OK;
+}
+
 static GLAY_Result marker(GLAY_Context * c, size_t fi, GLAY_Box * item, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * originating,
     GLAY_Error * error) {
   const Frame * f = &c->frames[fi];
@@ -2987,9 +3078,11 @@ static GLAY_Result generated_for(GLAY_Context * c, size_t count, GLAY_Node origi
   GLAY_GenContent g;
   GLAY_Box * b = NULL;
   GMARK_CSS_Flow pf;
-  bool nonempty = false, ok = false;
+  bool nonempty = false, ok = false, letter = false;
+  size_t from = 0;
   Made made;
   Place place = place_of(c, fi);
+  Place in = place;
   GLAY_Result r;
   memset(&g, 0, sizeof g);
   g.node = origin;
@@ -3013,15 +3106,17 @@ static GLAY_Result generated_for(GLAY_Context * c, size_t count, GLAY_Node origi
     }
     if (r == GLAY_OK) {
       /* Its images, and its text between them, go where its text does: beside that text run, in its place. */
+      from = glay__counters_target_count(c->counters);
       gen_begin(c, &g, parent, made.version);
+      g.runs = c->fl_style != NULL;
       r = glay__counters_pseudo(c->counters, &c->props, &g, &nonempty, error);
     }
     if (r == GLAY_OK && nonempty) {
       /* Its refusals, now that it is known to have text. */
       r = loose_text_check(c, fi, origin, pseudo, made.style, &ok, error);
     }
-    if (r == GLAY_OK && nonempty) {
-      r = first_letter_generated(c, origin, pseudo, error);
+    if (r == GLAY_OK && nonempty && g.box) {
+      r = first_letter_generated(c, parent, g.box, from, &place, error);
     }
     gmark_css_computed_free(made.style);
     return r;
@@ -3088,6 +3183,9 @@ static GLAY_Result generated_for(GLAY_Context * c, size_t count, GLAY_Node origi
   }
   if (made.inline_level) {
     GLAY_Box * parent = NULL;
+    if (made.atomic && c->fl_style) {
+      fl_cancel(c); /* content before any letter, which its own content's first letter is not (enter()) */
+    }
     if ((r = inline_target(c, fi, &parent, error)) != GLAY_OK) {
       gmark_css_computed_free(made.style);
       return r;
@@ -3114,11 +3212,37 @@ static GLAY_Result generated_for(GLAY_Context * c, size_t count, GLAY_Node origi
   g.list_item = made.list_item;
   g.box = ok ? b : NULL;
   gen_begin(c, &g, b, made.version);
+  /* A pending ::first-letter looks in its text: an inline box's, in the box (CSS Pseudo 4, 3.2), or a block box's that
+     begins the first formatted line, as a block child's does (element()), its text then being the block's first line. */
+  letter = c->fl_style && !made.atomic && (made.inline_level || c->fl_frame == f->block);
+  if (letter) {
+    if (made.inline_level) {
+      /* In the box: it is the inline box the letter's would be in. */
+      place_enter(c, &in, g.style);
+      in.parent = g.style;
+    }
+    else {
+      /* The block container its text is the inline content of, checked by the caller (container_check()). */
+      memset(&in, 0, sizeof in);
+      in.container = g.style;
+      in.block = SIZE_MAX;
+      in.ruby = glay__ruby_role_of(&c->props, g.style) == GLAY_RUBY_PRINCIPAL;
+      in.perspective = !glay__is_keyword(gmark_css_computed_root(g.style, c->props.perspective), "none");
+    }
+    from = glay__counters_target_count(c->counters);
+    g.runs = true;
+  }
   if ((r = glay__counters_pseudo(c->counters, &c->props, &g, &nonempty, error)) != GLAY_OK) {
     return r;
   }
-  if (nonempty && (r = first_letter_generated(c, origin, pseudo, error)) != GLAY_OK) {
-    return r;
+  if (letter) {
+    if (g.box && (r = first_letter_generated(c, b, NULL, from, &in, error)) != GLAY_OK) {
+      return r;
+    }
+    if (!made.inline_level && c->fl_style) {
+      /* Its first formatted line had no letter, or it has none: then neither has the block it is in (enter()). */
+      fl_cancel(c);
+    }
   }
   if (made.list_item && ok) {
     /* A list item ::before or ::after has a ::before::marker or ::after::marker (CSS Lists 3, 3.1), after its own
@@ -5373,7 +5497,16 @@ static GLAY_Result ensure_boxes(GLAY_Context * c, GLAY_Error * error) {
       c->rebuild = true;
       return r;
     }
-    if ((r = build(c, error)) != GLAY_OK) {
+    if ((r = build(c, error)) == GLAY_OK && glay__counters_again(c->counters)) {
+      /* Text a ::first-letter was taken from read a reversed counter whose starting value the walk had not reached
+         (first_letter_generated()): once more, with those values. */
+      if (c->cq && (r = c->tree->containers(c->tree->user, &c->cq_source, GLAY_CONTAINERS_RESTART, &restyled, error)) != GLAY_OK) {
+        c->rebuild = true;
+        return r;
+      }
+      r = build(c, error);
+    }
+    if (r != GLAY_OK) {
       free_boxes(c);
       c->rebuild = true;
       return r;

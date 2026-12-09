@@ -147,6 +147,12 @@ struct GLAY_Counters {
   uint64_t styles_version;         /* the definitions' version as the last lookup gave it */
   GMARK_CSS_Counter_Style ** owned; /* the styles of symbols() values, freed at the next reset */
   size_t owned_count, owned_cap;
+  /* Text settled during the walk (glay__counters_settle()) that read a reversed counter whose starting value is computed
+     at the end (`unsure`): the generation is done again (`again`), with each counter's starting value from this one
+     (`known`, by the order the counters were instantiated in, which the same tree and styles give again). */
+  bool unsure, again;
+  int64_t * known;
+  size_t known_count;
 };
 
 static GLAY_Result fail(GLAY_Error * error, GLAY_Result result, const char * message, const char * field) {
@@ -220,6 +226,7 @@ void glay__counters_destroy(GLAY_Counters * c) {
   c->a->free_fn(c->a->ctx, c->snaps);
   c->a->free_fn(c->a->ctx, c->pieces);
   c->a->free_fn(c->a->ctx, c->targets);
+  c->a->free_fn(c->a->ctx, c->known);
   c->a->free_fn(c->a->ctx, c);
 }
 
@@ -234,6 +241,23 @@ void glay__counters_reset(GLAY_Counters * c, const GLAY_StyledTree * tree) {
   c->births = 0;
   c->bound_count = 0;
   c->inst_count = c->op_count = c->scope_count = c->snap_count = c->piece_count = c->target_count = 0;
+  c->unsure = false;
+  if (c->again) {
+    c->again = false; /* the second generation: `known` holds the first's starting values */
+  }
+  else {
+    c->a->free_fn(c->a->ctx, c->known);
+    c->known = NULL;
+    c->known_count = 0;
+  }
+}
+
+bool glay__counters_again(const GLAY_Counters * c) {
+  return c->again;
+}
+
+size_t glay__counters_target_count(const GLAY_Counters * c) {
+  return c->target_count;
 }
 
 /* ---- values ---- */
@@ -1065,7 +1089,7 @@ GLAY_Result glay__counters_pseudo(GLAY_Counters * c, const GLAY_FlowProps * prop
     c->piece_count = first; /* its snapshots stay; nothing reads them */
     return GLAY_OK;
   }
-  if (images || c->symbol_images || start != first) {
+  if (images || c->symbol_images || start != first || g->runs) {
     /* Text after the last image is a run of its own; the pseudo-element's box has none. A counter style's images are
        made after the run their text is in, at the end. */
     if ((r = flush_segment(c, g, &start, error)) != GLAY_OK) {
@@ -1124,11 +1148,52 @@ static GLAY_Result text_failed(GMARK_CSS_Status st, GLAY_Error * error) {
   return fail(error, GLAY_ERR_INTERNAL, "markup refused to generate the text of a counter", "content");
 }
 
-/* One piece of a box's text, appended to `out`, the counter values in `values` (counter i's after k operations at
-   values[offset[i] + i + k]). The style is the piece's own throughout: a marker's prefix and suffix are never a fallback
-   style's (CSS Counter Styles 3, "generate a counter representation"). */
-static GMARK_CSS_Status piece_text(const GLAY_Counters * c, const Piece * pc, const size_t * offset, const int64_t * values,
-    GMARK_CSS_Counter_Text * out) {
+/* Where piece_text() takes a snapshot's value: at the end, every counter's values (counter i's after k operations at
+   values[offset[i] + i + k]); during the walk (`offset` NULL), the operations so far replayed from the counter's
+   starting value, its own or one an earlier generation computed (`known`). */
+typedef struct Values {
+  const size_t * offset;
+  const int64_t * values;
+} Values;
+
+/* A snapshot's value during the walk, or false when it is a reversed counter's whose starting value is computed from
+   operations still to come (Lists 3, 4.4.2) and no earlier generation gave it. */
+static bool value_now(const GLAY_Counters * c, const Snap * sn, int64_t * out) {
+  const Instance * in = &c->inst[sn->inst];
+  int64_t v;
+  size_t k = 0;
+  if (in->has_initial) {
+    v = in->initial;
+  }
+  else if (sn->inst < c->known_count) {
+    v = c->known[sn->inst];
+  }
+  else {
+    return false;
+  }
+  for (size_t i = 0; i < c->op_count && k < sn->k; i++) {
+    if (c->ops[i].inst == sn->inst) {
+      v = c->ops[i].set ? clamp32(c->ops[i].amount) : clamp32(v + c->ops[i].amount);
+      k++;
+    }
+  }
+  *out = v;
+  return true;
+}
+
+static int64_t value_of(const GLAY_Counters * c, const Values * vs, const Snap * sn) {
+  int64_t v = 0;
+  if (vs->offset) {
+    return vs->values[vs->offset[sn->inst] + sn->inst + sn->k];
+  }
+  (void)value_now(c, sn, &v); /* known: glay__counters_settle() asked first */
+  return v;
+}
+
+/* One piece of a box's text, appended to `out`, the counter values from `vs`. The style is the piece's own throughout:
+   a marker's prefix and suffix are never a fallback style's (CSS Counter Styles 3, "generate a counter
+   representation"). */
+static GMARK_CSS_Status piece_text(const GLAY_Counters * c, const Piece * pc, const Values * vs, GMARK_CSS_Counter_Text * out) {
   GMARK_CSS_Counter_Options options;
   GMARK_CSS_Status st = GMARK_CSS_OK;
   memset(&options, 0, sizeof options);
@@ -1152,7 +1217,7 @@ static GMARK_CSS_Status piece_text(const GLAY_Counters * c, const Piece * pc, co
       st = gmark_css_counter_text_append(out, pc->text, pc->length);
     }
     if (st == GMARK_CSS_OK) {
-      st = gmark_css_counter_style_generate(pc->style, values[offset[sn->inst] + sn->inst + sn->k], &options, out);
+      st = gmark_css_counter_style_generate(pc->style, value_of(c, vs, sn), &options, out);
     }
   }
   if (st == GMARK_CSS_OK && pc->kind == PIECE_MARKER) {
@@ -1166,9 +1231,13 @@ GLAY_Result glay__counters_finish(GLAY_Counters * c, GLAY_CounterImagesFn images
   size_t * offset = NULL, * order = NULL, * fill = NULL;
   int64_t * values = NULL;
   GMARK_CSS_Counter_Text text;
+  Values vs;
   GLAY_Result r = GLAY_OK;
   gmark_css_counter_text_init(&text, a);
-  if (c->target_count == 0) {
+  if (c->known && c->known_count != c->inst_count) {
+    return fail(error, GLAY_ERR_INTERNAL, "Box generation instantiated other counters when it was done again", "content");
+  }
+  if (c->target_count == 0 && !c->unsure) {
     return GLAY_OK;
   }
   /* Each counter's operations in order (`order`, from `offset[i]`), and its value after each of them: counter i's value
@@ -1203,11 +1272,29 @@ GLAY_Result glay__counters_finish(GLAY_Counters * c, GLAY_CounterImagesFn images
       out[k + 1] = v;
     }
   }
+  if (c->unsure) {
+    /* Every counter's starting value, for the generation done again. */
+    int64_t * known = (int64_t *)a->malloc_fn(a->ctx, (c->inst_count + 1) * sizeof *known);
+    if (!known) {
+      r = fail(error, GLAY_ERR_OOM, "Out of memory resolving counters", NULL);
+      goto out;
+    }
+    for (size_t i = 0; i < c->inst_count; i++) {
+      known[i] = values[offset[i] + i];
+    }
+    a->free_fn(a->ctx, c->known);
+    c->known = known;
+    c->known_count = c->inst_count;
+    c->again = true;
+    goto out;
+  }
+  vs.offset = offset;
+  vs.values = values;
   for (size_t t = 0; t < c->target_count && r == GLAY_OK; t++) {
     const Target * tg = &c->targets[t];
     gmark_css_counter_text_clear(&text);
     for (size_t p = tg->piece; p < tg->piece + tg->pieces && r == GLAY_OK; p++) {
-      GMARK_CSS_Status st = piece_text(c, &c->pieces[p], offset, values, &text);
+      GMARK_CSS_Status st = piece_text(c, &c->pieces[p], &vs, &text);
       if (st != GMARK_CSS_OK) {
         r = text_failed(st, error);
       }
@@ -1227,5 +1314,52 @@ out:
   a->free_fn(a->ctx, order);
   a->free_fn(a->ctx, values);
   gmark_css_counter_text_release(&text);
+  return r;
+}
+
+GLAY_Result glay__counters_settle(GLAY_Counters * c, size_t from, GLAY_CounterImagesFn images, void * user, bool * known,
+    GLAY_Error * error) {
+  GMARK_CSS_Counter_Text text;
+  Values vs;
+  GLAY_Result r = GLAY_OK;
+  *known = true;
+  for (size_t t = from; t < c->target_count && *known; t++) {
+    const Target * tg = &c->targets[t];
+    for (size_t p = tg->piece; p < tg->piece + tg->pieces && *known; p++) {
+      const Piece * pc = &c->pieces[p];
+      for (size_t s = 0; s < pc->snaps && *known; s++) {
+        int64_t v;
+        *known = value_now(c, &c->snaps[pc->snap + s], &v);
+      }
+    }
+  }
+  if (!*known) {
+    c->unsure = true;
+    return GLAY_OK;
+  }
+  vs.offset = NULL;
+  vs.values = NULL;
+  gmark_css_counter_text_init(&text, c->a);
+  for (size_t t = from; t < c->target_count && r == GLAY_OK; t++) {
+    const Target * tg = &c->targets[t];
+    gmark_css_counter_text_clear(&text);
+    for (size_t p = tg->piece; p < tg->piece + tg->pieces && r == GLAY_OK; p++) {
+      GMARK_CSS_Status st = piece_text(c, &c->pieces[p], &vs, &text);
+      if (st != GMARK_CSS_OK) {
+        r = text_failed(st, error);
+      }
+    }
+    if (r == GLAY_OK && text.image_count) {
+      r = tg->images ? images(user, tg->box, &text, error)
+                     : fail(error, GLAY_ERR_INTERNAL, "A counter style made an image that its check did not find", "content");
+    }
+    else if (r == GLAY_OK) {
+      r = glay__box_set_text(tg->box, text.data ? text.data : "", text.length, error);
+    }
+  }
+  gmark_css_counter_text_release(&text);
+  if (r == GLAY_OK) {
+    c->target_count = from; /* set: the end of the walk does not set them again */
+  }
   return r;
 }

@@ -736,6 +736,17 @@ TEST(Generated, AnImageOnAnElementReplacesIt) {
   EXPECT_EQ(l.count(p.el("#c")), 0u);
 }
 
+// An image in a ::before is content before any letter: there is no ::first-letter (CSS Pseudo 4, 3.2), and the text after
+// it is set at its own size.
+TEST(Generated, AnImageBeforeTheFirstLetter) {
+  RPage p("<div id=a><span id=s>X</span></div>", kBase + " #a::before{content:url(w40_h20_r2:1) 'Y'} #a::first-letter{font-size:40px}");
+  Context cx(p.p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_EQ(l.at(p.el("#s")).x, px(60));
+  EXPECT_EQ(l.at(p.el("#s")).w, px(20));
+}
+
 TEST(Generated, ImagesInAPseudoElement) {
   RPage p("<div id=a></div><div id=b></div><div id=c></div><div id=d></div>",
       kBase + " #a::before{content:url(w40_h20_r2:1)} #b::before{content:'A' url(w10_h10) 'B'}"

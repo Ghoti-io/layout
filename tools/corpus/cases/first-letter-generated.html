@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>first-letter-generated</title>
+<meta name="spec" content="css-pseudo-4 3.2; css-lists-3 4.4.2">
+<meta name="assert" content="The first-letter text is selected from the element's content including its ::before and ::after content: a ::before's text, its counter's value with the punctuation after it, an ::after's when nothing before it has a letter, and a block ::before's, each taking the 40px letter's room on its line.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+div { width: 300px; } div::first-letter { font-size: 40px; }
+#a::before { content: 'YY'; }
+#b { counter-reset: n 7; } #b::before { content: counter(n) '. '; }
+#c::after { content: 'ZZ'; }
+#d::before { content: 'Y'; display: block; }
+#e { counter-reset: reversed(m); } #e::before { content: counter(m); } #e i { counter-increment: m -1; }
+</style>
+<div id="a">XX <span id="s">XX</span></div>
+<div id="b">XX <span id="t">XX</span></div>
+<div id="c"> </div>
+<div id="d">X<span id="u">X</span></div>
+<div id="e"><i></i><i></i><span id="v">X</span></div>

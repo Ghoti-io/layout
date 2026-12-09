@@ -2178,8 +2178,23 @@ break, a block, the block's end) means there is no first-letter text ("If no
 qualifying text exists, then there is no first-letter text", §3.2), where
 Firefox enlarges the punctuation and Chromium does not.
 
-Refused (3.9d1 unless named): `float` on it (7); its text in a `::before` or
-`::after`; `initial-letter` on one with another block's nested in it (an initial letter
+Generated content is looked in as the element's own: "if an element has in-flow
+::before or ::after content, the first-letter text is selected from the content
+of the element including that generated content" (§3.2). While a
+`::first-letter` waits, a `::before`'s or `::after`'s text goes to text runs
+(as content with images does), and is set at once rather than at the end of
+the walk: its quotes and counter values are already what they will be. Each
+run is then looked in as a text node is, and the letter's box goes inside the
+pseudo-element's box and inherits from it: an inline one's, a `display:
+contents` one's place, or a block one's, whose text is then the first
+formatted line (with no letter there, the block has none). An image before any
+letter, or an atomic pseudo-element, is content before it. A value of a
+reversed counter that the walk has not reached (CSS Lists 3 §4.4.2: its
+starting value is computed from the increments after it) is set at the end
+of the walk as usual, and the boxes are then generated once more with every
+counter's starting value from that walk (`box_builds` counts both).
+
+Refused (3.9d1 unless named): `float` on it (7); `initial-letter` on one with another block's nested in it (an initial letter
 that is not a `::first-letter`); without `style_with_parents`, one
 inside a box whose font or line height is not its element's (§3.2 has it
 inherit from the box it is in), or nested `::first-letter`s (`-`); punctuation after the letter outside
