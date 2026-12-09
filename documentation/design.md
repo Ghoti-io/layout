@@ -1041,7 +1041,7 @@ list-item` an atomic inline that is one. `run-in` makes a run-in box (below,
 `ruby-base`, `ruby-text`, `ruby-base-container` and `ruby-text-container` the
 internal ruby boxes, each an inline box (below, "Ruby"); `block ruby` a
 block box and `run-in ruby` a run-in, each the principal box of a ruby. Every other
-value is refused with the step that builds it: flex and grid (6); tables (7); `math` on a MathML element (8; on any other element markup computes it to `inline`, CSS Display 3, 2.6). A replaced element, and an
+value is refused with the step that builds it: flex and grid (6); tables (7); `inline math` and `block math` on a MathML element (8; on any other element markup computes them to `inline` and `block`, CSS Display 3, 2.6). MathML Core's default displays come from the CSS modules' user agent sheet: `block math` on every MathML element but the `math` root, and `inline-table`, `table-row` and `table-cell` on `mtable`, `mtr` and `mtd`, which are tables (7), so an `mtable` is refused as a table and never laid out as a math or a block box. A replaced element, and an
 element whose `content` is a single image, which makes it one (CSS Generated
 Content 3; on an element any other `content` has no effect), make a replaced
 box (below, "Replaced elements"). Also refused: `calc-size()` in a sizing
