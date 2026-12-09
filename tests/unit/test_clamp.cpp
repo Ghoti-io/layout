@@ -97,23 +97,34 @@ struct Span {
 
 Span ellipsis_of(const GLAY_Fragment * line, std::string * text = nullptr) {
   const char * t = nullptr;
-  size_t n = 0;
-  double shift = 0;
-  const GLAYINLINE_Line * e = glay__inline_fragment_ellipsis(line, &t, &n, &shift);
-  if (!e) {
+  size_t ms = 0, me = 0;
+  const GLAYINLINE_Line * l = glay__inline_fragment_line(line, &t, nullptr);
+  if (!l || !glay__inline_fragment_mark(line, &ms, &me)) {
     return Span{-1, -1};
   }
   if (text) {
-    text->assign(t, n);
+    text->assign(t + ms, me - ms);
   }
-  return Span{shift + e->offset, e->extent};
+  double lo = 1e300, hi = -1e300;
+  for (size_t k = 0; k < l->run_count; k++) {
+    if (l->runs[k].start >= ms && l->runs[k].end <= me) {
+      lo = std::min(lo, l->runs[k].pos);
+      hi = std::max(hi, l->runs[k].pos + l->runs[k].advance);
+    }
+  }
+  return lo > hi ? Span{-1, -1} : Span{lo, hi - lo};
 }
 
-// The far edge of a line's content (its runs that do not hang), px.
+// The far edge of a line's content (its runs that do not hang, the block overflow ellipsis aside), px.
 double content_end(const GLAY_Fragment * line) {
   const GLAYINLINE_Line * l = glay__inline_fragment_line(line, nullptr, nullptr);
+  size_t ms = 0, me = 0;
+  bool mark = glay__inline_fragment_mark(line, &ms, &me);
   double end = 0;
   for (size_t k = 0; l && k < l->run_count; k++) {
+    if (mark && l->runs[k].start >= ms && l->runs[k].end <= me) {
+      continue; // (the ellipsis, not the content it follows)
+    }
     if (!l->runs[k].hanging && l->runs[k].pos + l->runs[k].advance > end) {
       end = l->runs[k].pos + l->runs[k].advance;
     }
@@ -159,7 +170,9 @@ TEST(Clamp, LineBasedClampPointSuppressesTheLinesAfter) {
 
 // "The user agent makes room as necessary of the block overflow ellipsis by displacing content from the end of the line
 // as if wrapping, until the last soft wrap opportunity that would still allow the entire block overflow ellipsis to
-// fit": "cc dd" fills the 50px line, so "dd" goes, and the ellipsis follows "cc" (the space after it hangs, and goes).
+// fit ..., applying [[css-text-4#white-space-rules]] including [[css-text-4#white-space-phase-2]] before insertion":
+// "cc dd" fills the 50px line, so "dd" goes, and the ellipsis follows "cc" (phase 2 removes the space after it, which is
+// at the end of the line before the ellipsis goes in). What it displaced is on the lines after it, suppressed.
 TEST(Clamp, EllipsisDisplacesContentToTheLastSoftWrapOpportunity) {
   Page p("<div id=a>aa bb cc dd ee</div>", kBase + "#a{width:50px;line-clamp:2}");
   Context cx(p);
@@ -167,34 +180,35 @@ TEST(Clamp, EllipsisDisplacesContentToTheLastSoftWrapOpportunity) {
   ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   Lines ls = lines_of(l.find(p.el("#a")));
   ASSERT_EQ(ls.f.size(), 3u);
+  EXPECT_EQ(ls.suppressed, (std::vector<bool>{false, false, true}));
   EXPECT_DOUBLE_EQ(content_end(ls.f[1]), 20);
   EXPECT_DOUBLE_EQ(ellipsis_of(ls.f[1]).start, 20);
   EXPECT_DOUBLE_EQ(H(l.find(p.el("#a"))), 20);
 }
 
-// "For this purpose, soft wrap opportunities added by 'overflow-wrap' are ignored": "aaaaa" fills the line and has no
-// soft wrap opportunity but overflow-wrap's, so the whole content would be displaced and the line hold a strut alone,
-// which layout-inline does not lay out: refused, and the line is left as it was laid.
-TEST(Clamp, EllipsisDisplacingTheWholeLineIsRefused) {
-  Page p("<div id=a>aaaaa bbbbb ccccc</div>", kBase + "#a{width:50px;line-clamp:2;overflow-wrap:anywhere}");
-  Context cx(p, false);
+// "For this purpose, soft wrap opportunities added by 'overflow-wrap' are ignored": "bbbbb" fills the line and has no
+// soft wrap opportunity but overflow-wrap's, so the whole of it is displaced, and the line holds the ellipsis alone with
+// its strut (10px). "bbbbb" is on the suppressed line after it.
+TEST(Clamp, EllipsisDisplacingTheWholeLineStandsAlone) {
+  Page p("<div id=a>aaaaa <span id=s>bbbbb</span> ccccc</div>", kBase + "#a{width:50px;line-clamp:2;overflow-wrap:anywhere}");
+  Context cx(p);
   Laid l;
   ASSERT_NO_FATAL_FAILURE(lay(cx, l));
-  ASSERT_EQ(cx.refused.features.size(), 1u);
-  EXPECT_EQ(cx.refused.features[0], "block-ellipsis displacing the whole content of its line (a line of a strut alone) (1b)");
-  EXPECT_EQ(cx.refused.nodes[0], p.el("#a"));
-  Lines ls = lines_of(l.find(p.el("#a")));
-  ASSERT_EQ(ls.f.size(), 3u);
-  EXPECT_DOUBLE_EQ(ellipsis_of(ls.f[1]).start, -1);
-  EXPECT_DOUBLE_EQ(content_end(ls.f[1]), 50);
-  // The strict form fails on it, naming it.
-  Context strict(p);
-  GLAY_Environment e = viewport();
-  GLAY_LayoutResult * res = nullptr;
-  GLAY_Error err{};
-  EXPECT_EQ(glay_context_layout(strict.c, &e, &res, &err), GLAY_ERR_UNSUPPORTED);
-  EXPECT_STREQ(err.field, "block-ellipsis displacing the whole content of its line (a line of a strut alone)");
-  EXPECT_EQ(res, nullptr);
+  const GLAY_Fragment * a = l.find(p.el("#a"));
+  EXPECT_DOUBLE_EQ(H(a), 20);
+  Lines ls = lines_of(a);
+  ASSERT_GE(ls.f.size(), 3u);
+  EXPECT_EQ(ls.suppressed[1], false);
+  EXPECT_EQ(ls.suppressed[2], true);
+  Span e = ellipsis_of(ls.f[1]);
+  EXPECT_DOUBLE_EQ(e.start, 0);
+  EXPECT_DOUBLE_EQ(e.length, 10);
+  EXPECT_DOUBLE_EQ(content_end(ls.f[1]), 0);
+  EXPECT_DOUBLE_EQ(H(ls.f[1]), 10);
+  for (size_t i = 0; i < glay_fragment_child_count(ls.f[1]); i++) {
+    const GLAY_Box * b = glay_fragment_box(glay_fragment_child(ls.f[1], i));
+    EXPECT_FALSE(b && glay_box_node(b) == p.el("#s"));
+  }
 }
 
 // With exactly N lines and nothing after them there is no clamp opportunity after the Nth, "so there cannot be a clamp
@@ -228,6 +242,7 @@ TEST(Clamp, CountsLinesThroughNestedBlocks) {
   EXPECT_FALSE(glay_fragment_child_suppressed(a, 0));
   EXPECT_FALSE(glay_fragment_child_suppressed(a, 1));
   EXPECT_TRUE(glay_fragment_child_suppressed(a, 2));
+  // The ellipsis goes before the forced break, which still ends its line: it displaces nothing.
   Lines ls = lines_of(l.find(p.el("#p2")));
   ASSERT_EQ(ls.f.size(), 2u);
   EXPECT_EQ(ls.suppressed, (std::vector<bool>{false, true}));
@@ -281,6 +296,25 @@ TEST(Clamp, AutoClampPointFitsTheMaxHeight) {
   ASSERT_EQ(ls.f.size(), 4u);
   EXPECT_EQ(ls.suppressed, (std::vector<bool>{false, false, true, true}));
   EXPECT_DOUBLE_EQ(ellipsis_of(ls.f[1]).start, 40);
+}
+
+// "Displacing content to make room for the block overflow ellipsis can cause the logical height of line box where it is
+// inserted to shrink. This must not cause a reevaluation of the effects of the 'continue' property": the ellipsis on the
+// second line displaces #s, whose 30px line height made that line 30px, and leaves it 10px; the block would then be 20px,
+// within its 35px max-height, but it is measured as it was before, 40px, so the clamp point is after the first line.
+TEST(Clamp, AutoClampPointIsMeasuredBeforeTheEllipsisShrinksItsLine) {
+  Page p("<div id=a>aaaa bb <span id=s>c</span> dddd eeee</div>",
+      kBase + "#a{width:40px;continue:collapse;max-height:35px;block-ellipsis:ellipsis} #s{line-height:30px}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  const GLAY_Fragment * a = l.find(p.el("#a"));
+  Lines ls = lines_of(a);
+  ASSERT_GE(ls.f.size(), 3u);
+  EXPECT_EQ(ls.suppressed[0], false);
+  EXPECT_EQ(ls.suppressed[1], true);
+  EXPECT_DOUBLE_EQ(H(a), 10);
+  EXPECT_GE(ellipsis_of(ls.f[0]).start, 0);
 }
 
 // A definite height is the size it would have whatever its content: 35px holds three lines.
@@ -425,27 +459,80 @@ TEST(Clamp, EllipsisIsNotInTheFirstLine) {
   EXPECT_DOUBLE_EQ(ellipsis_of(a.f[0]).start, content_end(a.f[0]));
 }
 
-// In a right-to-left paragraph the ellipsis follows the content on its left ("with the same embedding level as the bidi
-// paragraph").
-TEST(Clamp, EllipsisFollowsRightToLeftContentOnTheLeft) {
+// The ellipsis is "assigned line-height: 0": set in the block's style, whose 40px line height is not the first line's
+// 10px, it adds nothing to the line's height.
+TEST(Clamp, EllipsisHasNoLineHeight) {
+  Page p("<div id=a>aa bb cc dd</div>", kBase + "#a{width:100px;line-clamp:1;line-height:40px} #a::first-line{line-height:10px}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  Lines a = lines_of(l.find(p.el("#a")));
+  ASSERT_GE(a.f.size(), 2u);
+  EXPECT_DOUBLE_EQ(ellipsis_of(a.f[0]).length, 10);
+  EXPECT_DOUBLE_EQ(H(a.f[0]), 10);
+  EXPECT_DOUBLE_EQ(H(l.find(p.el("#a"))), 10);
+}
+
+// On the first line, after the forced break that ends it: the ordinary paragraph goes on after the break, which the
+// ellipsis's box took in, so the next line is "cc dd" and there is no empty line between.
+TEST(Clamp, FirstLineEllipsisBeforeAForcedBreak) {
+  Page p("<div id=a>aa bb<br>cc dd</div>", kBase + "#a{width:120px;line-clamp:1} #a::first-line{font-size:20px}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  Lines a = lines_of(l.find(p.el("#a")));
+  ASSERT_EQ(a.f.size(), 2u);
+  EXPECT_EQ(a.suppressed[1], true);
+  EXPECT_DOUBLE_EQ(ellipsis_of(a.f[0]).start, 100);
+  EXPECT_DOUBLE_EQ(content_end(a.f[1]), 50);
+}
+
+// "For bidi purposes, the block overflow ellipsis must be treated as an anonymous inline with unicode-bidi: isolate, with
+// the same embedding level as the bidi paragraph": in a right-to-left paragraph of left-to-right text, the isolate is a
+// neutral between "aaaa" and the "bbbb" it displaced, which follows it in the paragraph, so it takes their direction
+// (UAX #9, N1) and is ordered with them: "aaaa" from the line-left edge (aligned to the start, the right, as 50px it
+// fills the line), the ellipsis after it on the right.
+TEST(Clamp, EllipsisInARightToLeftParagraphIsOrderedAsAnIsolate) {
   Page p("<div id=a>aaaa bbbb cccc</div>", kBase + "#a{width:50px;line-clamp:1;direction:rtl}");
   Context cx(p);
   Laid l;
   ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   Lines a = lines_of(l.find(p.el("#a")));
-  ASSERT_EQ(a.f.size(), 3u);
-  const GLAYINLINE_Line * line = glay__inline_fragment_line(a.f[0], nullptr, nullptr);
-  ASSERT_NE(line, nullptr);
-  double lo = 1e9;
-  for (size_t k = 0; k < line->run_count; k++) {
-    if (!line->runs[k].hanging && line->runs[k].pos < lo) {
-      lo = line->runs[k].pos;
-    }
-  }
+  ASSERT_GE(a.f.size(), 2u);
   Span e = ellipsis_of(a.f[0]);
-  EXPECT_DOUBLE_EQ(lo, 10);
-  EXPECT_DOUBLE_EQ(e.start, 0);
+  EXPECT_DOUBLE_EQ(content_end(a.f[0]), 40);
+  EXPECT_DOUBLE_EQ(e.start, 40);
   EXPECT_DOUBLE_EQ(e.length, 10);
+}
+
+// The ellipsis is an isolate, a neutral to the text round it: "x" after Hebrew that the displaced Hebrew follows (the
+// inline-block between is a neutral too) resolves right to left with them, so it goes on the Hebrew's left (UAX #9, N1
+// and L2). Not isolated, "x" would be left to right, on the Hebrew's right.
+TEST(Clamp, EllipsisIsOrderedAsAnIsolate) {
+  Page p("<div id=a>aa \u05d0\u05d1 <span style=\"display:inline-block;width:300px\"></span>\u05d2\u05d3</div>",
+      kBase + "#a{width:200px;line-clamp:1;block-ellipsis:'x'}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  Lines a = lines_of(l.find(p.el("#a")));
+  ASSERT_GE(a.f.size(), 2u);
+  Span e = ellipsis_of(a.f[0]);
+  EXPECT_DOUBLE_EQ(e.start, 30);
+  EXPECT_GT(content_end(a.f[0]), 40);
+}
+
+// Where UAX #9 orders the isolate apart from the text before it (the isolate resolves to the paragraph's direction, not
+// that text's), layout-inline orders the two together: refused for it (1b). Here the forced break after the ellipsis
+// ends the bidi paragraph, so "1" after Hebrew in a left-to-right paragraph would go on the Hebrew's right.
+TEST(Clamp, EllipsisOrderedApartFromTheTextBeforeItIsRefused) {
+  Page p("<div id=a>aa \u05d0\u05d1<br>cc</div>", kBase + "#a{width:200px;line-clamp:1;block-ellipsis:'1'}");
+  Context cx(p, false);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  ASSERT_EQ(cx.refused.features.size(), 1u);
+  EXPECT_EQ(cx.refused.features[0],
+      "block-ellipsis after text of a higher bidi level than the paragraph's, which the isolate does not resolve to "
+      "(layout-inline orders the ellipsis's content together with that text) (1b)");
 }
 
 // "Text alignment and justification occurs after placement, and measures the inserted block overflow ellipsis together
@@ -479,7 +566,7 @@ TEST(Clamp, DisplacedContentWrapsOntoASuppressedLine) {
   EXPECT_EQ(ls.suppressed, (std::vector<bool>{false, true}));
   EXPECT_DOUBLE_EQ(content_end(ls.f[0]), 20);
   EXPECT_DOUBLE_EQ(ellipsis_of(ls.f[0]).start, 20);
-  // #s is on the second line, from its start.
+  // #s is on the second line, from its start: the space before it ended the first line, where phase 2 removed it.
   bool on_second = false;
   for (size_t i = 0; i < glay_fragment_child_count(ls.f[1]); i++) {
     const GLAY_Box * b = glay_fragment_box(glay_fragment_child(ls.f[1], i));
@@ -510,31 +597,228 @@ TEST(Clamp, DisplacedContentBeforeABoundaryClampPointAddsNothing) {
   EXPECT_DOUBLE_EQ(ellipsis_of(ls.f[0]).start, 20);
 }
 
-// What layout-inline does not lay the ellipsis out with is refused for it (1b), naming the case, and the line is left as
-// it was laid: a <string> with white space at an end, which would collapse or hang with the line's own; punctuation that
-// hangs at the line's end, which the ellipsis stops being at the end; a justified line whose slack would reach into or
-// beside the ellipsis; the line of an initial letter; a line text-fit scales.
-TEST(Clamp, EllipsisCasesLayoutInlineDoesNotLayOutAreRefused) {
+// "Layout must first be computed as if 'text-wrap-style' were set to 'stable'": `pretty` would leave "bb" alone on the
+// second line to keep "d" from being alone on the last; laid out as stable, the second line is "bb cc", with which the
+// ellipsis fits in 60px.
+TEST(Clamp, EllipsisLinesAreLaidOutStable) {
+  Page p("<div id=a>aaaa bb cc d</div><div id=b>aaaa bb cc d</div>",
+      kBase + "#a,#b{width:60px;text-wrap-style:pretty} #a{line-clamp:2}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  // (Without the clamp, `pretty` does move "cc".)
+  Lines b = lines_of(l.find(p.el("#b")));
+  ASSERT_EQ(b.f.size(), 3u);
+  EXPECT_DOUBLE_EQ(content_end(b.f[1]), 20);
+  Lines a = lines_of(l.find(p.el("#a")));
+  ASSERT_GE(a.f.size(), 3u);
+  EXPECT_DOUBLE_EQ(content_end(a.f[1]), 50);
+  EXPECT_DOUBLE_EQ(ellipsis_of(a.f[1]).start, 50);
+}
+
+// The content is measured as the line would end at each opportunity, without the space before it: with an ellipsis of
+// 30px, "a b c" (50px) and it fill the 80px line, though "a b c " and it do not.
+TEST(Clamp, EllipsisFitsWithoutTheSpaceBeforeIt) {
+  Page p("<div id=a>a b c d e f</div>", kBase + "#a{width:80px;line-clamp:1;block-ellipsis:'xxx'}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  Lines a = lines_of(l.find(p.el("#a")));
+  ASSERT_GE(a.f.size(), 2u);
+  EXPECT_DOUBLE_EQ(content_end(a.f[0]), 50);
+  EXPECT_DOUBLE_EQ(ellipsis_of(a.f[0]).start, 50);
+}
+
+// An inline box of forced breaks alone is an object before them (on the line the first ends): the ellipsis goes after
+// that object and before the breaks, which the content end leaves out, however many there are.
+TEST(Clamp, EllipsisGoesBeforeTheBreaksOfABoxOfBreaksAlone) {
+  for (const char * brs : {"<br>", "<br><br>", "<br><br><br>", "<br><br><br><br>"}) {
+    SCOPED_TRACE(brs);
+    Page p(std::string("<div id=a>aaa<span id=s>") + brs + "</span>bbbbb</div>", kBase + "#a{width:80px;line-clamp:1}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    Lines a = lines_of(l.find(p.el("#a")));
+    ASSERT_GE(a.f.size(), 2u);
+    EXPECT_EQ(a.suppressed[0], false);
+    EXPECT_EQ(a.suppressed[1], true);
+    EXPECT_DOUBLE_EQ(content_end(a.f[0]), 30);
+    EXPECT_DOUBLE_EQ(ellipsis_of(a.f[0]).start, 30);
+    EXPECT_DOUBLE_EQ(ellipsis_of(a.f[0]).length, 10);
+  }
+}
+
+// The ellipsis's inline box is a child of the root inline box: put inside #s, at the soft wrap opportunity after "bb-",
+// it splits #s in two, the piece on its line ending before it without #s's end margin and padding (which go with the
+// piece after the ellipsis, which has no start edge), and the ellipsis after that piece, outside #s.
+TEST(Clamp, EllipsisInsideAnInlineBoxSplitsIt) {
+  Page p("<div id=a>aa <span id=s>bb-cc</span> dd</div>", kBase + "#a{width:80px;line-clamp:1} #s{padding:0 5px;margin:0 4px}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  Lines a = lines_of(l.find(p.el("#a")));
+  ASSERT_GE(a.f.size(), 2u);
+  // #s's piece on line `li`: its offset and inline size.
+  auto piece = [&](size_t li, double * at, double * size) {
+    const GLAY_Fragment * s = nullptr;
+    for (size_t i = 0; i < glay_fragment_child_count(a.f[li]); i++) {
+      const GLAY_Box * b = glay_fragment_box(glay_fragment_child(a.f[li], i));
+      if (b && glay_box_node(b) == p.el("#s")) {
+        s = glay_fragment_child(a.f[li], i);
+        *at = glay_unit_to_px(glay_fragment_child_offset(a.f[li], i).inline_offset);
+      }
+    }
+    ASSERT_NE(s, nullptr);
+    *size = glay_unit_to_px(glay_fragment_size(s).inline_size);
+  };
+  double at = -1, size = -1;
+  // Its start margin and padding, "bb-", and neither end edge.
+  ASSERT_NO_FATAL_FAILURE(piece(0, &at, &size));
+  EXPECT_DOUBLE_EQ(at, 34);
+  EXPECT_DOUBLE_EQ(size, 35);
+  EXPECT_DOUBLE_EQ(ellipsis_of(a.f[0]).start, 69);
+  // After the ellipsis, on the next line: no start edge, "cc" and its end padding.
+  ASSERT_NO_FATAL_FAILURE(piece(1, &at, &size));
+  EXPECT_DOUBLE_EQ(at, 0);
+  EXPECT_DOUBLE_EQ(size, 25);
+}
+
+// The white space the ellipsis goes before, which ends its line, is taken into the ellipsis's inline box so that it
+// still does, though it is #s's: #s's piece on the line is "aa" alone, the ellipsis after it, and its piece after the
+// ellipsis starts the next line with "bb", the space not at its start.
+TEST(Clamp, WhiteSpaceBeforeTheEllipsisEndsItsLine) {
+  Page p("<div id=a><span id=s>aa bb cc dd</span></div>", kBase + "#a{width:50px;line-clamp:1}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  Lines a = lines_of(l.find(p.el("#a")));
+  ASSERT_EQ(a.f.size(), 3u);
+  EXPECT_EQ(a.suppressed, (std::vector<bool>{false, true, true}));
+  EXPECT_DOUBLE_EQ(ellipsis_of(a.f[0]).start, 20);
+  for (size_t li = 0; li < 2; li++) {
+    bool found = false;
+    for (size_t i = 0; i < glay_fragment_child_count(a.f[li]); i++) {
+      const GLAY_Fragment * c = glay_fragment_child(a.f[li], i);
+      if (glay_fragment_box(c) && glay_box_node(glay_fragment_box(c)) == p.el("#s")) {
+        found = true;
+        EXPECT_DOUBLE_EQ(glay_unit_to_px(glay_fragment_child_offset(a.f[li], i).inline_offset), 0) << li;
+        EXPECT_DOUBLE_EQ(glay_unit_to_px(glay_fragment_size(c).inline_size), li == 0 ? 20 : 50) << li;
+      }
+    }
+    EXPECT_TRUE(found) << li;
+  }
+}
+
+// An ellipsis in a paragraph with ruby is refused for layout-inline (1b), which lays the annotations out as paragraphs
+// of their own with the ellipsis's box, and the lines are left as they were laid, without it. (A ruby is never broken
+// inside, so the ellipsis would never go inside one.)
+TEST(Clamp, EllipsisWithRubyIsRefused) {
   struct Case {
-    const char * css;
-    const char * feature;
+    const char * html;
+    std::vector<std::string> features;
   } cases[] = {
-      {"#a{block-ellipsis:' x'}", "block-ellipsis: a <string> with white space at its start or end, or a preserved tab (1b)"},
-      {"#a{hanging-punctuation:allow-end}", "block-ellipsis on a line whose hanging-punctuation hangs at its end (1b)"},
-      {"#a{text-align:justify;text-justify:inter-character}", "block-ellipsis on a justified line with a justification opportunity in or beside the ellipsis (1b)"},
-      {"#a::first-letter{initial-letter:2}", "block-ellipsis on the line of an initial letter (1b)"},
-      {"#a{text-fit:grow per-line-all}", "block-ellipsis on a line text-fit scales (1b)"},
+      {"<div id=a>aa <ruby>bb<rt>r</rt></ruby> cc dd ee</div>",
+          {"block-ellipsis in a paragraph with ruby (layout-inline lays its annotations out as paragraphs of their own with "
+           "the ellipsis's box) (1b)"}},
+      {"<div id=a>aa <ruby>bb cc<rt>r</rt></ruby> dd</div>",
+          {"block-ellipsis in a paragraph with ruby (layout-inline lays its annotations out as paragraphs of their own with "
+           "the ellipsis's box) (1b)"}},
   };
   for (const Case & c : cases) {
-    Page p("<div id=a>aa bb cc dd ee ff</div>", kBase + "#a{width:100px;line-clamp:1}" + c.css);
+    Page p(c.html, kBase + "#a{width:80px;line-clamp:1}");
     Context cx(p, false);
     Laid l;
     ASSERT_NO_FATAL_FAILURE(lay(cx, l));
-    ASSERT_GE(cx.refused.features.size(), 1u) << c.css;
-    EXPECT_EQ(cx.refused.features.back(), c.feature) << c.css;
+    EXPECT_EQ(cx.refused.features, c.features) << c.html;
     Lines a = lines_of(l.find(p.el("#a")));
-    ASSERT_GE(a.f.size(), 1u) << c.css;
-    EXPECT_DOUBLE_EQ(ellipsis_of(a.f[0]).start, -1) << c.css;
+    ASSERT_GE(a.f.size(), 1u) << c.html;
+    EXPECT_DOUBLE_EQ(ellipsis_of(a.f[0]).start, -1) << c.html;
+  }
+}
+
+// The ellipsis is content of its line: what the line does with its content it does with the ellipsis. A <string> with
+// white space at its start keeps it: " x" is set as it is in the root inline box, 20px, after "aa bb cc" (the space
+// before the string's own is the line's, which phase 2 removes at the line's end before insertion).
+TEST(Clamp, StringEllipsisKeepsItsOwnWhiteSpace) {
+  Page p("<div id=a>aa bb cc dd ee ff</div><div id=b>aa bb cc dd ee ff</div>",
+      kBase + "#a,#b{width:100px;line-clamp:1} #a{block-ellipsis:' x'} #b{block-ellipsis:'\\9 x';white-space:pre-wrap;tab-size:3}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  std::string text;
+  Lines a = lines_of(l.find(p.el("#a")));
+  Span e = ellipsis_of(a.f[0], &text);
+  EXPECT_EQ(text, " x");
+  EXPECT_DOUBLE_EQ(content_end(a.f[0]), 80);
+  EXPECT_DOUBLE_EQ(e.start, 80);
+  EXPECT_DOUBLE_EQ(e.length, 20);
+  // A preserved tab in it ("\9 " is the escape, its space the escape's end) goes to the next tab stop of its line, 30px
+  // apart: after "aa bb" and the preserved space after it (which is not collapsible, and stays), from 60px to 90px.
+  // With "cc" the tab and "x" would not fit.
+  Lines b = lines_of(l.find(p.el("#b")));
+  Span t = ellipsis_of(b.f[0], &text);
+  EXPECT_EQ(text, "\tx");
+  EXPECT_DOUBLE_EQ(t.start, 60);
+  EXPECT_DOUBLE_EQ(t.length, 40);
+}
+
+// Punctuation that would hang at the end of the line does not once the ellipsis follows it: "aa bb," fills the 60px
+// line, so with the comma hanging the ellipsis would fit after it; it is not at the end, so "bb," is displaced too.
+TEST(Clamp, HangingPunctuationBeforeTheEllipsisDoesNotHang) {
+  Page p("<div id=a>aa bb, cc dd</div>", kBase + "#a{width:60px;line-clamp:1;hanging-punctuation:allow-end}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  Lines a = lines_of(l.find(p.el("#a")));
+  ASSERT_GE(a.f.size(), 2u);
+  EXPECT_DOUBLE_EQ(content_end(a.f[0]), 20);
+  EXPECT_DOUBLE_EQ(ellipsis_of(a.f[0]).start, 20);
+}
+
+// "Text alignment and justification occurs after placement": a justified line is justified with the ellipsis in it,
+// which ends at the line's end.
+TEST(Clamp, JustificationTakesTheEllipsisIn) {
+  Page p("<div id=a>aa bb cc dd ee ff</div><div id=b>aa bb cc dd ee ff</div>",
+      kBase + "#a,#b{width:100px;line-clamp:1;text-align:justify} #b{text-justify:inter-character}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  for (const char * id : {"#a", "#b"}) {
+    Lines a = lines_of(l.find(p.el(id)));
+    ASSERT_GE(a.f.size(), 2u) << id;
+    Span e = ellipsis_of(a.f[0]);
+    EXPECT_DOUBLE_EQ(e.start + e.length, 100) << id;
+  }
+}
+
+// The ellipsis on the line of an initial letter, after its content.
+TEST(Clamp, EllipsisOnTheInitialLettersLine) {
+  Page p("<div id=a>aa bb cc dd ee ff</div>", kBase + "#a{width:100px;line-clamp:1} #a::first-letter{initial-letter:2}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  Lines a = lines_of(l.find(p.el("#a")));
+  ASSERT_GE(a.f.size(), 2u);
+  Span e = ellipsis_of(a.f[0]);
+  EXPECT_DOUBLE_EQ(e.length, 10);
+  EXPECT_DOUBLE_EQ(e.start, content_end(a.f[0]));
+  EXPECT_LE(e.start + e.length, 100);
+}
+
+// text-fit scales the line with the ellipsis in it, and the lines of what it displaced: "aa bb cc" and the ellipsis,
+// 90px, grow to fill the 100px line.
+TEST(Clamp, TextFitScalesTheEllipsisLine) {
+  Page p("<div id=a>aa bb cc dd ee ff gg</div>", kBase + "#a{width:100px;line-clamp:1;text-fit:grow per-line-all}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  Lines a = lines_of(l.find(p.el("#a")));
+  ASSERT_GE(a.f.size(), 2u);
+  Span e = ellipsis_of(a.f[0]);
+  EXPECT_GT(e.length, 10);
+  EXPECT_NEAR(e.start + e.length, 100, 1.0 / 64);
+  for (size_t i = 1; i < a.f.size(); i++) {
+    EXPECT_TRUE(a.suppressed[i]) << i;
   }
 }
 

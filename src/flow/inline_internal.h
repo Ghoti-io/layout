@@ -451,7 +451,7 @@ typedef struct GLAY_InlineAtom {
  * `builder`, holding the fragments of the inline boxes and atomic inlines on it. `atoms` are its atomic inlines, laid
  * out, in the order glay__inline_next_atom() gives. Under an active `clamp` (NULL: none) its lines count the clamp
  * down (GLAY_LineClamp); the lines after a clamp point between two of them are marked visually suppressed in `builder`,
- * and the line a block overflow ellipsis goes on carries it (glay__inline_fragment_ellipsis()). `percent_block` is what
+ * and the line a block overflow ellipsis goes on holds it as content (glay__inline_fragment_mark()). `percent_block` is what
  * a block-axis percentage of a box in it resolves against (an inline initial letter's `height`; NULL: indefinite).
  */
 GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Unit content_inline,
@@ -477,13 +477,12 @@ GLAY_Result glay__inline_measure(GLAY_InlineEnv * env, const GLAY_Box * box, con
 const GLAYINLINE_Line * glay__inline_fragment_line(const GLAY_Fragment * fragment, const char ** text, size_t * length);
 
 /**
- * The block overflow ellipsis of a line's fragment (CSS Overflow 4, `block-ellipsis`): its text, set as a line of its
- * own in the style of the block container's root inline box, valid as long as the fragment is; `*shift` is what to add
- * to each of its runs' `pos` to place it on the line (on the line's baseline, after the line's content in the
- * paragraph's direction). NULL for a line with none and any other fragment.
+ * The block overflow ellipsis of a line's fragment (CSS Overflow 4, `block-ellipsis`): true when the line holds it, with
+ * `*start` and `*end` its bytes in the text glay__inline_fragment_line() gives, which its runs are among. It is content
+ * of the line, an inline box of its own (an anonymous inline, a child of the root inline box), not text of any element,
+ * and the line's byte offsets around it are the paragraph's with it. false for a line with none and any other fragment.
  */
-const GLAYINLINE_Line * glay__inline_fragment_ellipsis(const GLAY_Fragment * fragment, const char ** text, size_t * length,
-    double * shift);
+bool glay__inline_fragment_mark(const GLAY_Fragment * fragment, size_t * start, size_t * end);
 
 /** A box whose `text-decoration-line` decorates a run of text (CSS Text Decoration 4, 2.1): the box, or with
     `first_line` the ::first-line of that box. */

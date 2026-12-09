@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>line-clamp-ellipsis-content</title>
+<meta name="spec" content="css-overflow-4 #block-ellipsis">
+<meta name="assert" content="The block overflow ellipsis is content of the last line before the clamp point: it displaces content to the last soft wrap opportunity at which it fits, measured with the white space that ends the kept content removed; what it displaces wraps onto the suppressed lines after it; it goes before a forced break that ends the line; alignment measures it with the line; an inline box it falls inside ends before it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.c { width: 100px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; }
+.x { margin-bottom: 7px; }
+</style>
+<div class="c" id="a"><span id="a1">XXX</span> <span id="a2">X</span> XXXXX</div>
+<div class="x"></div>
+<div class="c" id="b"><span id="b1">XX</span> <span id="b2">XXX</span> XX</div>
+<div class="x"></div>
+<div class="c" id="d" style="-webkit-line-clamp: 2"><span id="d1">XX</span><br><span id="d2">XX</span><br><span id="d3">XX</span></div>
+<div class="x"></div>
+<div class="c" id="e" style="text-align: center"><span id="e1">X</span> XX XXXXX</div>
+<div class="x"></div>
+<div class="c" id="f"><span id="f1" style="padding-right: 5px">X-XX-XXXXX</span></div>
+<div id="z">X</div>
