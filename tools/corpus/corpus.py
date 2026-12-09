@@ -38,10 +38,14 @@ CSS px). Layout answers each case once in each browser's environment, with that 
 L for an engine is that engine's value v when `L * unit == v * 64`. A value is right when:
 - the engines agree, and layout gives it in both environments;
 - a ruling decides it (rulings.tsv: which browser the pinned specification text supports, or the length it gives,
-  with the reason), and layout gives the ruled engine's value in that engine's environment, or the ruled length in both.
+  with the reason), and layout gives the ruled engine's value in that engine's environment, or the ruled length in both
+  (or, for a ruling of two lengths `C,F`, C in Chromium's environment and F in Firefox's, where the length depends on
+  the environment, a scrollbar's thickness say).
   Where the engines agree a ruling is refused, unless its reason begins `follows ID FIELD: ` naming a ruled
   disagreement of the same case it is a consequence of (the ruled html height that makes the viewport scroll, say):
-  then the browsers agree on a geometry neither of them has, and the ruling is a length;
+  then the browsers agree on a geometry neither of them has, and the ruling is a length; or unless its reason begins
+  `against both: `, where the pinned text gives a geometry both browsers lay out otherwise (a property neither
+  implements, or a rule both read alike against the text): then the ruling is a length other than the agreed one;
 - the engines differ, no ruling decides it, and layout gives each engine's value in that engine's environment: the
   difference is the environments' (a scrollbar's thickness), which layout reproduces.
 Where the engines differ and no ruling decides, an answer that gives one engine's value (in one environment or in
@@ -76,6 +80,16 @@ ENGINES = {"chromium": (64, 0.0), "firefox": (60, 0.125)}  # unit, largest resid
 LAYOUT_UNIT = 64
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 FOLLOWS = re.compile(r"^follows (\S+) (\S+): ")
+AGAINST = re.compile(r"^against both: ")
+LENGTHS = re.compile(r"^(-?[0-9]+)(?:,(-?[0-9]+))?$")
+
+
+def verdict_lengths(verdict):
+    """A length verdict's value in each environment, (Chromium's, Firefox's), in 1/64 px; None for an engine."""
+    m = LENGTHS.match(verdict)
+    if not m:
+        return None
+    return int(m.group(1)), int(m.group(2) if m.group(2) is not None else m.group(1))
 
 
 class CorpusError(Exception):
@@ -256,7 +270,8 @@ def read_recording(path, engine, pins, driver, images):
 
 
 def read_rulings(path):
-    """(case, id, field) -> (verdict, reason). A verdict is 'chromium', 'firefox', or a length in 1/64 px."""
+    """(case, id, field) -> (verdict, reason). A verdict is 'chromium', 'firefox', a length in 1/64 px, or two (`C,F`:
+    the length in Chromium's environment and in Firefox's)."""
     out = {}
     with open(path, encoding="utf-8") as handle:
         for number, line in enumerate(handle, 1):
@@ -270,8 +285,9 @@ def read_rulings(path):
             case, ident, field, verdict, reason = parts
             if field not in FIELDS + SCROLL_FIELDS:
                 raise CorpusError("%s: %s is not a field (%s)" % (where, field, ", ".join(FIELDS + SCROLL_FIELDS)))
-            if verdict not in ENGINES and not re.match(r"^-?[0-9]+$", verdict):
-                raise CorpusError("%s: the verdict %s is neither an engine nor a length in 1/64 px" % (where, verdict))
+            if verdict not in ENGINES and not LENGTHS.match(verdict):
+                raise CorpusError("%s: the verdict %s is neither an engine nor a length in 1/64 px (or two, C,F)"
+                                  % (where, verdict))
             if not reason.strip():
                 raise CorpusError("%s: the ruling gives no reason" % where)
             key = (case, ident, field)
@@ -311,6 +327,19 @@ class Corpus:
                 fv = f["values"][key]
                 rkey = (name,) + key
                 if cv * 60 == fv * 64:
+                    if rkey in rulings and AGAINST.match(rulings[rkey][1]):
+                        # The pinned text against both browsers: a length, and not the one they agree on.
+                        lengths = verdict_lengths(rulings[rkey][0])
+                        if lengths is None:
+                            raise CorpusError("%s %s %s: a ruling against both engines gives a length, not an engine"
+                                              % (name, key[0], key[1]))
+                        if lengths[0] == cv and lengths[1] * 60 == fv * 64:
+                            raise CorpusError("%s %s %s: a ruling against both engines gives the value they agree on (%d/64)"
+                                              % (name, key[0], key[1], cv))
+                        used.add(rkey)
+                        values[key] = (cv, fv, rulings[rkey][0])
+                        self.ruled += 1
+                        continue
                     if rkey in rulings:
                         source = FOLLOWS.match(rulings[rkey][1])
                         if not source:
@@ -330,6 +359,9 @@ class Corpus:
                     continue
                 used.add(rkey)
                 verdict = rulings[rkey][0]
+                if AGAINST.match(rulings[rkey][1]):
+                    raise CorpusError("%s %s %s: a ruling against both engines, but the engines differ (%d/64, %d/60): rule"
+                                      " the one the text supports, or the length" % (name, key[0], key[1], cv, fv))
                 if verdict == "firefox" and (fv * 64) % 60:
                     raise CorpusError("%s %s %s: ruled for Firefox's %d/60, which is no whole 1/64 px: rule a length"
                                       % (name, key[0], key[1], fv))
@@ -395,7 +427,8 @@ class Corpus:
                 if verdict in ENGINES:
                     ok = mc if verdict == "chromium" else mf
                 elif verdict is not None:
-                    ok = lc == int(verdict) and lf == int(verdict)
+                    vc, vf = verdict_lengths(verdict)
+                    ok = lc == vc and lf == vf
                     what = "%s %s %d/64 and %d/64, ruled %s/64" % (key[0], key[1], lc, lf, verdict)
                 elif cv * 60 == fv * 64 or (mc and mf):
                     ok = mc and mf
@@ -600,6 +633,16 @@ def _write_fixture(root, plant=None):
         rulings.append("two\tb\ty\tchromium\tfollows a width: an engine, not a length")
     if plant == "ruling-follows":
         rulings.append("two\tb\ty\t1281\tfollows a width: a ruled height of a that moves b")
+    if plant in ("ruling-against", "ruling-against-engine", "ruling-against-same", "ruling-against-differ"):
+        verdict = {"ruling-against": "6464", "ruling-against-engine": "firefox", "ruling-against-same": "6400"}.get(plant)
+        if plant == "ruling-against-differ":
+            rulings = ["two\ta\twidth\t6400\tagainst both: the engines differ here"]
+        else:
+            rulings.append("one\tb\twidth\t%s\tagainst both: a ruled width neither engine gives" % verdict)
+    if plant == "ruling-pair":
+        # The scrollport's width depends on the environment's scrollbar: one length for each, a px narrower than both.
+        rulings.append("one\ta\tclientWidth\t%d,%d\ta ruled scrollport a px narrower in each environment"
+                       % ((300 - SCROLLBARS["chromium"][0] - 1) * 64, (300 - SCROLLBARS["firefox"][0] - 1) * 64))
     if plant == "ruling-no-field":
         rulings.append("one\ta\tscrollTop\tchromium\tnot a field")
     with open(os.path.join(root, "rulings.tsv"), "w") as handle:
@@ -645,6 +688,9 @@ REFUSED = {
     "ruling-unknown": "the case does not measure",
     "ruling-no-reason": "gives no reason",
     "ruling-firefox-fraction": "no whole 1/64 px",
+    "ruling-against-engine": "gives a length, not an engine",
+    "ruling-against-same": "the value they agree on",
+    "ruling-against-differ": "but the engines differ",
 }
 
 
@@ -684,6 +730,26 @@ def selftest():
                 failures.append("ruling-follows: scored %s" % scored)
         except CorpusError as error:
             failures.append("ruling-follows: refused: %s" % error)
+        # A ruling against both engines holds where they agree: their agreed value is then wrong, the ruled one right;
+        # and a ruling of two lengths holds each in its own environment.
+        for plant, element, field, value in (("ruling-against", "b", "width", (6464, 6464)),
+                                             ("ruling-pair", "a", "clientWidth",
+                                              tuple((300 - SCROLLBARS[e][0] - 1) * 64 for e in ENGINES))):
+            try:
+                ruled = load(fixture(plant))
+                scored = ruled.score(measured(PERFECT))
+                fixed = json.loads(json.dumps(PERFECT))
+                for engine, v in zip(ENGINES, value):
+                    if field == "width":
+                        fixed["one"][engine]["boxes"][1][3] = v
+                    else:
+                        fixed["one"][engine]["scrollers"][0][3] = v
+                rescored = ruled.score(measured(fixed))
+                if (scored["correct"] != ["two"] or len(scored["wrong"]) != 1 or "%s %s" % (element, field) not in scored["wrong"][0]
+                        or rescored["correct"] != ["one", "two"]):
+                    failures.append("%s: scored %s, and with the ruled value %s" % (plant, scored, rescored))
+            except CorpusError as error:
+                failures.append("%s: refused: %s" % (plant, error))
         # A disagreement no ruling decides keeps its case out of the numerator, even with an answer that matches one engine.
         try:
             scored = load(fixture("no-ruling")).score(measured(PERFECT))
@@ -763,7 +829,7 @@ def main(argv):
                 print("corpus self-test: FAILED (%d)" % len(failures), file=sys.stderr)
                 return 1
             print("corpus self-test: %d planted defects and %d scoring mistakes caught, control accepted"
-                  % (len(REFUSED) + 4, SCORING_PLANTS))
+                  % (len(REFUSED) + 6, SCORING_PLANTS))
             if command == "selftest":
                 return 0
         corpus = load()

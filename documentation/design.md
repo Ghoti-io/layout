@@ -568,7 +568,13 @@ text supports, or gives the length, with the section. A value with no ruling
 that layout gives only one browser's of is undetermined, and its case stays out
 of the numerator; one it gives neither browser's of is wrong. A ruling where
 the browsers agree is refused, unless it names the ruled disagreement of the
-same case it follows from: the browsers then agree on a geometry neither has. The numerator counts determined-correct cases, not cases
+same case it follows from (the browsers then agree on a geometry neither has),
+or says it is against both: where the pinned text gives a geometry both
+browsers lay out otherwise, a property neither implements or a rule both read
+alike against the text, the ruling gives the text's length, and one equal to
+the agreed value is refused. A ruled length is one for both environments, or
+two, the length in Chromium's environment and in Firefox's, where it depends
+on the environment (a scrollbar's thickness). The numerator counts determined-correct cases, not cases
 identical to a browser. A case layout refuses, or does not answer, stays in the
 denominator. The first recording disagrees only on lengths that are not whole
 multiples of either unit. CSS Values 4 §5 leaves precision to the
@@ -628,10 +634,13 @@ font-metric callbacks (§12, "Font-relative lengths"), so `ex`, `ch`, `cap`, `ic
 and `lh` are the pinned font's, and a metric the table cannot give is refused
 rather than assumed. Each case's elements have the content language their
 `lang` gives them, as in a browser. An element's answer is the union of its fragments, as
-`getBoundingClientRect()` unions an element's client rects, leaving out those
-with no width or no height when it has one with both (a fragment of an inline
-box on a line where it holds only a forced break and no edge is a line tall and
-no wide; with none sized, the answer is the first): an inline box has
+`getBoundingClientRect()` unions an element's client rects: when it has one
+with both a width and a height, the union is of those "of which the height or
+width is not zero" (CSSOM View 1), leaving out only one with neither, so a
+fragment of an inline box on a line where it holds only a forced break and no
+edge, a line tall and no wide, counts (both pinned browsers leave it out, and
+the corpus's br-start-edge is ruled against both); with none sized, the answer
+is the first. An inline box has
 one fragment a line, and an inline box split around a block covers the block
 too, which both pinned browsers include in its rectangle. A box on a line inside
 it (an atomic inline it holds, or a nested inline box) is not unioned in:

@@ -2,7 +2,7 @@
 <meta charset="utf-8">
 <title>br-start-edge</title>
 <meta name="spec" content="css2 10.3.1; css-text-3 4.1.2; html rendering phrasing content">
-<meta name="assert" content="The start edge of an inline box whose content begins with a forced break, a br or a segment break white-space: pre keeps, is on the break's line after the text before it; the break itself takes no room, and an empty fragment of the box there is not part of its rectangle.">
+<meta name="assert" content="The start edge of an inline box whose content begins with a forced break, a br or a segment break white-space: pre keeps, is on the break's line after the text before it; the break itself takes no room, and a fragment of the box there with a height and no width is part of its rectangle (CSSOM View 1, getBoundingClientRect: the rectangles of which the height or width is not zero).">
 <link rel="stylesheet" href="/fonts/ahem.css">
 <style>
 html, body { margin: 0; padding: 0; }
