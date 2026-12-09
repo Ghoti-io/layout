@@ -299,11 +299,12 @@ void glay__solve_inline_margins(GLAY_Unit cb_inline, GLAY_Unit extent, GLAY_Marg
  * `min-width` and `max-width` applied. `basis` is the containing block's inline size, indefinite while that size is
  * itself being found: a percentage that would resolve against it is then cyclic (5.2.1), and a preferred or max size
  * holding one is its initial value, a min size, margin or padding holding one resolves against zero. `sizes` and `needs`
- * are as for glay__block_inline_size(). A contribution may be negative (negative margins); the container floors its sum.
+ * are as for glay__block_inline_size(), and `letter_block` as for glay__fit_inline_size(). A contribution may be negative
+ * (negative margins); the container floors its sum.
  */
 GLAY_Result glay__inline_contribution(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
-    const GMARK_CSS_Flow * cb_flow, const GLAY_Size * basis, const GLAY_Size * block_basis, const GLAY_Intrinsic * sizes,
-    GLAY_Intrinsic * out, bool * needs, bool * clamped, GLAY_Error * error);
+    const GMARK_CSS_Flow * cb_flow, const GLAY_Size * basis, const GLAY_Size * block_basis, const GLAY_Size * letter_block,
+    const GLAY_Intrinsic * sizes, GLAY_Intrinsic * out, bool * needs, bool * clamped, GLAY_Error * error);
 
 /** Whether the inline-axis padding of `style` (sides by `flow`) has a percentage: a measure of the box then reads its
     containing block's inline size. */
@@ -469,12 +470,14 @@ void glay__child_space(const GMARK_CSS_Flow * flow, GLAY_Unit cb_inline, const G
  * `min(max-content, max(min-content, stretch-fit))`, the stretch-fit size fitting the margin box (`auto` margins as zero)
  * into `available`; a percentage resolves against `basis` (indefinite: an automatic size, a min of 0, a max of none);
  * padding and margin percentages against `cb_inline` (indefinite: zero, the cyclic case). `flow` names the box's inline
- * sides. `sizes` and `needs` are as for glay__block_inline_size().
+ * sides. `sizes` and `needs` are as for glay__block_inline_size(). `letter_block` is an atomic initial letter's
+ * automatic block size (glay__inline_letter_block(); NULL or indefinite: none), which a preferred aspect ratio reads as
+ * a definite block size.
  */
 GLAY_Result glay__fit_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
     const GMARK_CSS_Flow * flow, const GLAY_Size * cb_inline, const GLAY_Size * basis, const GLAY_Size * block_basis,
-    const GLAY_Size * block_avail, GLAY_Unit available, const GLAY_Intrinsic * sizes, GLAY_Unit * border_box, bool * needs,
-    bool * clamped, GLAY_Error * error);
+    const GLAY_Size * block_avail, const GLAY_Size * letter_block, GLAY_Unit available, const GLAY_Intrinsic * sizes,
+    GLAY_Unit * border_box, bool * needs, bool * clamped, GLAY_Error * error);
 
 /** Measure a block-level child of a containing block (design.md §12): the space its parent gives it. `cb_inline` is the
     containing block's inline size, indefinite while the containing block is itself being measured (its children's
@@ -508,6 +511,9 @@ typedef struct GLAY_ReplacedSpace {
   /** `justify-self: stretch` applies to it (CSS Box Alignment 3, 6.1: "When the box's computed width/height ... is
       auto and neither of its margins ... are auto"): its automatic inline size is stretch-fit sizing. */
   bool stretch_inline;
+  /** An atomic initial letter's automatic block size, its border box's (inline.c, glay__inline_letter_block()): its
+      block size where its computed one is automatic. Indefinite for any other box. */
+  GLAY_Size letter_block;
 } GLAY_ReplacedSpace;
 
 /**
@@ -521,9 +527,10 @@ GLAY_Result glay__replaced_size(const GLAY_FlowProps * props, const GLAY_Box * b
     GLAY_LogicalSize * border, bool * clamped, GLAY_Error * error);
 
 /** A replaced box's min-content and max-content contributions to its containing block's inline size, its inline margins
-    included (`auto` and a cyclic percentage as zero), with `percent_block` the block-axis percentage basis. */
+    included (`auto` and a cyclic percentage as zero), with `percent_block` the block-axis percentage basis and
+    `letter_block` as GLAY_ReplacedSpace's (NULL: indefinite). */
 GLAY_Result glay__replaced_contribution(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Flow * cb_flow,
-    const GLAY_Size * percent_block, GLAY_Intrinsic * out, bool * clamped, GLAY_Error * error);
+    const GLAY_Size * percent_block, const GLAY_Size * letter_block, GLAY_Intrinsic * out, bool * clamped, GLAY_Error * error);
 
 /** Whether `style` (a replaced element's) has `image-resolution: snap`, whose natural size depends on the environment's
     device pixel ratio (GLAY_BoxReplaced). */

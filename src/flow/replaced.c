@@ -43,6 +43,7 @@
 #include "../core/box_internal.h"
 #include "../core/fragment_internal.h"
 #include "flow_internal.h"
+#include "inline_internal.h"
 
 #include <math.h>
 #include <string.h>
@@ -974,6 +975,17 @@ static GLAY_Result sizer_init(const GLAY_FlowProps * props, const GLAY_Box * box
       return r;
     }
   }
+  if (space->letter_block.kind == GLAY_SIZE_DEFINITE) {
+    /* An atomic initial letter (CSS Inline 3, Sizing the Initial Letter Box): "if the box has an automatic block size
+       (height: auto), then its block size is determined as for an inline initial letter with border-box alignment, and
+       is definite", a preferred size like any other, which its min and max hold and its ratio reads. A percentage of an
+       indefinite basis is automatic (CSS 2 §10.5). */
+    Ax * x = &s->ax[1 - s->inline_axis];
+    if (!x->has_pref && (x->sv[0].kind == GLAY_SV_AUTO || x->sv[0].kind == GLAY_SV_LENGTH)) {
+      x->has_pref = true;
+      x->pref = floor0(glay_unit_sub(space->letter_block.value, x->pb, clamped));
+    }
+  }
   for (int a = 0; a < 2; a++) {
     /* An intrinsic keyword whose axis is ratio-dependent: through the other axis's definite preferred size. */
     Ax * x = &s->ax[a];
@@ -1004,7 +1016,8 @@ GLAY_Result glay__replaced_size(const GLAY_FlowProps * props, const GLAY_Box * b
 
 /* The min-content and max-content contributions, with or without the inline margins. */
 static GLAY_Result contributions(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Flow * cb_flow,
-    const GLAY_Size * percent_block, bool margins, GLAY_Intrinsic * out, bool * clamped, GLAY_Error * error) {
+    const GLAY_Size * percent_block, const GLAY_Size * letter_block, bool margins, GLAY_Intrinsic * out, bool * clamped,
+    GLAY_Error * error) {
   GLAY_ReplacedSpace sp;
   for (int c = 1; c <= 2; c++) {
     Sizer s;
@@ -1016,6 +1029,9 @@ static GLAY_Result contributions(const GLAY_FlowProps * props, const GLAY_Box * 
     sp.available_inline.kind = c == 1 ? GLAY_SIZE_MIN_CONTENT : GLAY_SIZE_MAX_CONTENT;
     sp.available_block = *percent_block;
     sp.contribution = c;
+    if (letter_block) {
+      sp.letter_block = *letter_block;
+    }
     if ((r = sizer_init(props, box, &sp, &s, clamped, error)) != GLAY_OK) {
       return r;
     }
@@ -1035,8 +1051,8 @@ static GLAY_Result contributions(const GLAY_FlowProps * props, const GLAY_Box * 
 }
 
 GLAY_Result glay__replaced_contribution(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Flow * cb_flow,
-    const GLAY_Size * percent_block, GLAY_Intrinsic * out, bool * clamped, GLAY_Error * error) {
-  return contributions(props, box, cb_flow, percent_block, true, out, clamped, error);
+    const GLAY_Size * percent_block, const GLAY_Size * letter_block, GLAY_Intrinsic * out, bool * clamped, GLAY_Error * error) {
+  return contributions(props, box, cb_flow, percent_block, letter_block, true, out, clamped, error);
 }
 
 /* ---- the mode ---- */
@@ -1166,12 +1182,18 @@ GLAY_Result glay__replaced_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
   GLAY_Dependencies deps;
   bool clamped = false;
   GLAY_Result r;
+  /* An atomic initial letter's automatic block size, from its block container's styles (one function for its parent
+     and itself). */
+  if ((r = glay__inline_letter_block(data->inl, box, &sp.letter_block, &clamped, error)) != GLAY_OK) {
+    return r;
+  }
   if (glay_step_op(step) == GLAY_OP_MEASURE) {
     /* Its own min-content and max-content sizes, border box, in the space's inline axis: its contributions without its
        margins. */
     GLAY_Intrinsic c;
     GLAY_MeasureResult * out = NULL;
-    if ((r = contributions(props, box, &space->flow, &space->percent_block, false, &c, &clamped, error)) != GLAY_OK) {
+    if ((r = contributions(props, box, &space->flow, &space->percent_block, &sp.letter_block, false, &c, &clamped, error)) !=
+        GLAY_OK) {
       return r;
     }
     glay_deps_init(&deps);

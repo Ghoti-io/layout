@@ -1153,6 +1153,21 @@ TEST(InitialLetter, WrapPercentagesAreOfTheLettersWidth) {
   EXPECT_NE(l.at(p.el("#s")).x, l.at(p.el("#u")).x);
 }
 
+// A length "behaves the same as first except that the adjustment to the first line is given explicitly" (CSS Inline
+// 3, initial-letter-wrap), and `first` "behaves as none if the first typographic character unit after the initial
+// letter belongs to Unicode General Category Zs": after a space, a length moves nothing (#s as #t); with none, it moves
+// the first line's start (#u, 10px on).
+TEST(InitialLetter, ALengthAfterASpaceBehavesAsNone) {
+  Page p("<div id=a>X <span id=s>XX</span></div><div id=b>X <span id=t>XX</span></div><div id=c>XX <span id=u>XX</span></div>",
+      std::string(kBase) + "div{width:300px} div::first-letter{initial-letter:2} #a::first-letter,#c::first-letter{initial-letter-wrap:10px}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+  EXPECT_EQ(l.at(p.el("#s")).x, l.at(p.el("#t")).x);
+  EXPECT_EQ(l.at(p.el("#u")).x, px(95));
+}
+
 // White space before the letter that collapses is no text before it: the letter is still the first-most thing on the
 // line, and an initial letter.
 TEST(InitialLetter, AfterWhiteSpaceThatCollapses) {
@@ -1178,6 +1193,122 @@ TEST(InitialLetter, ARaisedCapMovesTheLinesDown) {
   EXPECT_EQ(l.at(p.el("#b")).y, px(100));
 }
 
+// An atomic initial letter (CSS Inline 3, Initial Letter Layout): an inline-block whose automatic block size "is
+// determined as for an inline initial letter with border-box alignment, and is definite": its border box spans the
+// body's cap height on the first line (16px) and one more line (20px), 36px, at the top of the first line. Its width is
+// its content's (shrink-to-fit, 20px), and its margin box is excluded from the lines it reaches: the first line holds
+// it and goes on after it, the second starts after it.
+TEST(InitialLetter, AnAtomicInitialLetter) {
+  {
+    Page p("<div id=a><span id=l>X</span> <span id=s>XX</span> XX XX XX <span id=t>XX</span> XX XX <span id=u>XX</span></div>",
+        std::string(kBase) + "#a{width:200px} #l{display:inline-block;initial-letter:2}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+    EXPECT_EQ(l.at(p.el("#l")), R(0, 0, 20, 36));
+    EXPECT_EQ(l.at(p.el("#s")), R(40, 0, 40, 20));
+    EXPECT_EQ(l.at(p.el("#t")), R(80, 20, 40, 20));
+    EXPECT_EQ(l.at(p.el("#u")), R(60, 40, 40, 20)); // the third line, clear of it, starts at the line's start
+  }
+  {
+    // Placed by its content box's under edge (7.3: "If the initial letter is an atomic inline, use its over and under
+    // content-box edges"): 3px of padding and 2px of border hang below the second baseline, and its border box (36px,
+    // the automatic size) starts 5px down. Under border-box alignment its border box's under edge is on it.
+    Page p("<div id=a><span id=l>X</span> XX</div><div id=b><span id=m>X</span> XX</div>",
+        std::string(kBase) + "div{width:200px} span{display:inline-block;initial-letter:2;padding:3px;border:solid 2px}"
+                             " #m{initial-letter-align:border-box}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+    EXPECT_EQ(l.at(p.el("#l")), R(0, 5, 30, 36));
+    EXPECT_EQ(l.at(p.el("#m")).y - l.at(p.el("#b")).y, px(0));
+    EXPECT_EQ(l.at(p.el("#m")).h, px(36));
+  }
+  {
+    // A definite height is its own; a min-height holds the automatic one, and a letter taller than its place reaches
+    // above the first line, which moves every line down by what it reaches (14px). Sunk three lines, its under edge is
+    // on the third baseline (56px).
+    Page p("<div id=a><span id=l>X</span> XX</div><div id=b><span id=m>X</span> XX</div><div id=c><span id=n>X</span> XX</div>",
+        std::string(kBase) + "div{width:200px} span{display:inline-block} #l{initial-letter:2;height:10px}"
+                             " #m{initial-letter:2;min-height:50px} #n{initial-letter:3}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+    EXPECT_EQ(l.at(p.el("#l")), R(0, 26, 20, 10));
+    EXPECT_EQ(l.at(p.el("#m")).h, px(50));
+    EXPECT_EQ(l.at(p.el("#m")).y - l.at(p.el("#b")).y, px(0));
+    EXPECT_EQ(l.lines[p.el("#b")][0].y - l.at(p.el("#b")).y, px(14));
+    EXPECT_EQ(l.at(p.el("#n")).h, px(56));
+    EXPECT_EQ(l.at(p.el("#n")).y - l.at(p.el("#c")).y, px(0));
+  }
+  {
+    // Its definite block size is what its preferred aspect ratio transfers: 36px tall at 2:1 is 72px wide, in its
+    // layout and in its contribution to a max-content container (72px and three times 20 + 40px). (A replaced
+    // element's: Replaced.AnAtomicInitialLetter.)
+    Page p("<div id=a><span id=l></span> XX</div><div id=b><span id=m></span> XX XX XX</div>",
+        std::string(kBase) + "#a{width:200px} #b{width:max-content} span{display:inline-block;aspect-ratio:2;initial-letter:2}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+    EXPECT_EQ(l.at(p.el("#l")), R(0, 0, 72, 36));
+    EXPECT_EQ(l.at(p.el("#b")).w, px(252));
+  }
+  {
+    // initial-letter-wrap: first, after a space, behaves as none; a length moves the first line's start by it, and
+    // after a space it too behaves as none ("behaves the same as first except that the adjustment to the first line is
+    // given explicitly").
+    Page p("<div id=a><span id=l>X</span> <span id=s>XX</span></div><div id=b><span id=m>X</span><span id=t>XX</span></div>"
+           "<div id=c><span id=n>X</span> <span id=u>XX</span></div>",
+        std::string(kBase) + "div{width:200px} #l,#m,#n{display:inline-block;initial-letter:2} #l{initial-letter-wrap:first}"
+                             " #m,#n{initial-letter-wrap:10px}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+    EXPECT_EQ(l.at(p.el("#s")).x, px(40));
+    EXPECT_EQ(l.at(p.el("#t")).x, px(30));
+    EXPECT_EQ(l.at(p.el("#u")).x, px(40));
+  }
+  {
+    // A refused one is an ordinary atomic inline: its height its content's, on the baseline.
+    Page p("<div id=a><span id=l>X</span> XX</div><div id=b><span id=m>X</span> XX</div>",
+        std::string(kBase) + "div{width:200px} span{display:inline-block} #l{initial-letter:2.5} #m{initial-letter:2;initial-letter-wrap:all}");
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.at(p.el("#l")), R(0, 0, 20, 20));
+    EXPECT_EQ(l.at(p.el("#m")).h, px(20));
+  }
+  {
+    // Its margin box is what the lines keep clear of: 5px before it and 3px after.
+    Page p("<div id=a><span id=l>X</span> <span id=s>XX</span> XX XX XX <span id=t>XX</span></div>",
+        std::string(kBase) + "#a{width:200px} #l{display:inline-block;initial-letter:2;margin:0 3px 0 5px}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+    EXPECT_EQ(l.at(p.el("#l")), R(5, 0, 20, 36));
+    EXPECT_EQ(l.at(p.el("#s")).x, px(48));
+    EXPECT_EQ(l.at(p.el("#t")), R(148, 20, 40, 20)); // the second line starts at 28px: XX, XX, then t
+  }
+  {
+    // On the first line under a ::first-line: sized against the ::first-line's root inline box, as an inline letter
+    // is (InitialLetter.UnderAFirstLine): at 40px the over point is at 0 and the under point at 52px.
+    Page p("<div id=a><span id=l>X</span> XX</div>",
+        std::string(kBase) + "#a{width:300px} #a::first-line{font-size:40px} #l{display:inline-block;initial-letter:2}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+    EXPECT_EQ(l.at(p.el("#l")).y, px(0));
+    EXPECT_EQ(l.at(p.el("#l")).h, px(52));
+  }
+}
+
 TEST(InitialLetter, Refusals) {
   refusals({
       {"<div id=a>XX</div>", "#a::first-letter{initial-letter:2}", nullptr},
@@ -1198,8 +1329,24 @@ TEST(InitialLetter, Refusals) {
       // CSS Inline 3's example: the outer is the letter, the inner's is normal.
       {"<div id=a><em id=s><b>X</b>X</em></div>", "#s{initial-letter:2} b{initial-letter:3}", "initial-letter on an inline box whose content is not one text run in its style (3.9d3)"},
       {"<div id=a><span id=s>X<b>X</b></span></div>", "#s{initial-letter:2}", "initial-letter on an inline box whose content is not one text run in its style (3.9d3)"},
-      {"<div id=a><span id=s>XX</span></div>", "#s{initial-letter:2;display:inline-block}",
-          "initial-letter on an atomic inline (an atomic initial letter) (3.9d3)"},
+      // An atomic initial letter (InitialLetter.AnAtomicInitialLetter), and what it is not laid out with.
+      {"<div id=a><span id=s>XX</span></div>", "#s{initial-letter:2;display:inline-block}", nullptr},
+      {"<div id=a><span id=s>XX</span></div>", "#s{initial-letter:2.5;display:inline-block}",
+          "initial-letter: a size that is not a whole number of lines, or past a thousand (1b)"},
+      {"<div id=a><span id=s>XX</span></div>", "#s{initial-letter:2;display:inline-block;initial-letter-align:leading}",
+          "initial-letter-align: ideographic, hanging or leading on an atomic initial letter (the root inline box's alignment points) (1b)"},
+      {"<div id=a><span id=s>XX</span></div>", "#s{initial-letter:2;display:inline-block;initial-letter-align:ideographic}",
+          "initial-letter-align: ideographic, hanging or leading on an atomic initial letter (the root inline box's alignment points) (1b)"},
+      {"<div id=a><span id=s>XX</span></div>", "#s{initial-letter:2;display:inline-block;initial-letter-wrap:all}",
+          "initial-letter-wrap: all on an atomic initial letter (CSS Inline 3 fits the lines to its glyph outline, which an atomic "
+          "inline has none of) (3.9e)"},
+      {"<div id=a><span id=s>XX</span>XX</div>", "#s{initial-letter:2;display:inline-block;initial-letter-wrap:first}",
+          "initial-letter-wrap: first on an atomic initial letter that no space follows (CSS Inline 3 fits the first line to its "
+          "glyph outline, which an atomic inline has none of) (3.9e)"},
+      {"<div id=a><span id=s>XX</span> XX</div>", "#s{initial-letter:2;display:inline-block;initial-letter-wrap:first}", nullptr},
+      {"<div id=a><span id=s>XX</span></div>", "#s{initial-letter:2;display:inline-block;writing-mode:vertical-rl}",
+          "initial-letter on an atomic inline orthogonal to its block container (CSS Inline 3 sizes \"its block size (height: "
+          "auto)\", which for it is not the axis the letter spans) (3.9e)"},
       // Sized against the ::first-line's root inline box (InitialLetter.UnderAFirstLine).
       {"<div id=a>XX</div>", "#a::first-line{font-size:30px} #a::first-letter{initial-letter:2}", nullptr},
       {"<div id=a>XX</div>", "#a::first-line{line-height:30px} #a::first-letter{initial-letter:2}", nullptr},

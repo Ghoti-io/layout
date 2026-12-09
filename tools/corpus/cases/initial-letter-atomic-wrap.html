@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>initial-letter-atomic-wrap</title>
+<meta name="spec" content="css-inline-3 #initial-letter-wrapping">
+<meta name="assert" content="An atomic initial letter's exclusion is its margin box: initial-letter-wrap: first followed by a space behaves as none, and a length moves the first line's start by it where no space follows (#m, 10px) and behaves as none where one does (#n).">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+div { width: 200px; }
+#l, #m, #n { display: inline-block; initial-letter: 2; }
+#l { initial-letter-wrap: first; }
+#m, #n { initial-letter-wrap: 10px; }
+</style>
+<div id="a"><span id="l">X</span> <span id="s">XX</span> XX XX XX <span id="t">XX</span></div>
+<div id="b"><span id="m">X</span><span id="u">XX</span> XX XX XX <span id="v">XX</span></div>
+<div id="c"><span id="n">X</span> <span id="w">XX</span> XX XX XX <span id="x">XX</span></div>

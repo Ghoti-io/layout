@@ -80,6 +80,11 @@ GLAY_Result glay__box_tree_append_detached(GLAY_BoxTree * tree, GLAY_Box * paren
    twin for the first line's paragraph and the box itself for the others. NULL: none. */
 void glay__box_set_line_twin(GLAY_Box * box, GLAY_Box * twin);
 GLAY_Box * glay__box_line_twin(const GLAY_Box * box);
+/* An atomic inline that box generation made its block container's initial letter (CSS Inline 3, Initial Letter Layout:
+   an atomic initial letter), every value it has taken: its automatic block size is the letter's (inline.c,
+   glay__inline_letter_block()), and its line places it as the letter. Its line twin is marked with it. */
+void glay__box_set_atomic_letter(GLAY_Box * box);
+bool glay__box_atomic_letter(const GLAY_Box * box);
 /* Set a box's generated text (box.h, glay_box_text()) to a copy of `length` bytes. ::GLAY_ERR_OOM leaves it as it was. */
 GLAY_Result glay__box_set_text(GLAY_Box * box, const char * utf8, size_t length, GLAY_Error * error);
 /* What box generation found of a replaced box's content (design.md §12, replaced elements). */

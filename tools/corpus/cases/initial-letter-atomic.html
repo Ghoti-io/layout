@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>initial-letter-atomic</title>
+<meta name="spec" content="css-inline-3 #initial-letter-box-size">
+<meta name="assert" content="An inline-block with initial-letter is an atomic initial letter: its automatic block size is that of an inline initial letter with border-box alignment (36px, the 16px cap height and a 20px line), its width its content's, and the lines beside it keep clear of its margin box. #m sinks three lines with padding and a border, its content box's under edge on the third baseline; #n holds a 2:1 ratio, 72px wide.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+div { width: 200px; }
+#l, #m, #n { display: inline-block; }
+#l { initial-letter: 2; }
+#m { initial-letter: 3; padding: 3px; border: solid 2px; }
+#n { initial-letter: 2; aspect-ratio: 2; }
+</style>
+<div id="a"><span id="l">X</span> <span id="s">XX</span> XX XX XX <span id="t">XX</span> XX XX <span id="u">XX</span></div>
+<div id="b"><span id="m">X</span> <span id="v">XX</span> XX XX XX XX XX <span id="w">XX</span></div>
+<div id="c"><span id="n"></span> <span id="x">XX</span> XX XX <span id="y">XX</span></div>

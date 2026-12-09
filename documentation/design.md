@@ -2273,10 +2273,40 @@ whose content is its text, its own or one text run's, is an initial letter as
 a `::first-letter` is, that text its own paragraph, checked as one. Refused
 (3.9d3): one whose content holds boxes (an inline box, or nested
 `::first-letter`s), which would be laid out in the letter's own paragraph at
-its size; and an atomic initial letter, whose box "follows the usual rules"
-and is placed as a letter, with a definite automatic block size (Initial
-Letter Layout). A `::marker`'s `initial-letter` never reaches layout: markup
+its size. A `::marker`'s `initial-letter` never reaches layout: markup
 computes only the properties CSS Lists 3 lets apply to a marker.
+
+An atomic inline there (an inline-block or a replaced element) is an *atomic
+initial letter* (Initial Letter Layout: "the sizing of the box ... and layout
+of the contents within the box follows the usual rules: it is primarily the
+positioning of the box which is special"). Box generation marks it
+(`glay__box_atomic_letter()`, and its `::first-line` twin) once its values are
+taken. Its automatic block size is definite: "if the box has an automatic
+block size (height: auto), then its block size is determined as for an inline
+initial letter with border-box alignment" (Sizing the Initial Letter Box), its
+border box spanning the body's cap height on the first line and `size - 1`
+lines more (`glay__inline_letter_block()`, from the block container's styles
+and fonts alone). The block mode takes it as a definite height (a percentage of
+an indefinite basis included), the replaced sizer as a preferred size, and an
+aspect ratio transfers it, in layout and in a contribution alike; its min and
+max hold it. Its alignment points are "its over and under content-box edges"
+(§7.3), or its border edges under `border-box`: its under point on the
+baseline `sink - 1` lines below the first, with its block-end padding and
+border below that. In its line it is the letter object, as wide as its margin
+box (`initial-letter-wrap: none`, and `first` followed by a space, which
+"behaves as none"); a length "behaves the same as first except that the
+adjustment to the first line is given explicitly", so it moves the first
+line's start only where no space follows (an inline letter's too).
+
+Refused for it: `initial-letter-align` `ideographic`, `hanging` or `leading`
+(1b: layout-inline gives the root inline box's alignment points only through
+its sizing of a letter's glyphs); `initial-letter-wrap: all`, and `first` where
+no space follows, which "behaves as for all on the first line" (3.9e: both fit
+the lines to "the initial letter's glyph outline", which an atomic inline does
+not have; the second is found with the paragraph, and laid out as `none`); one
+orthogonal to its block container (3.9e: "its block size (height: auto)" is
+then not the axis the letter spans). A refused one is an ordinary atomic
+inline.
 
 *`text-box-trim`* (CSS Inline 3 §6.1). An inline formatting context's first
 line box is trimmed at its over side when its container, or a box up the

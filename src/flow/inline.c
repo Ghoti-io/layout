@@ -2672,10 +2672,14 @@ typedef struct SpanInfo {
 
 /* An initial letter (CSS Inline 3, 7): a ::first-letter with `initial-letter`, laid out as its own one-line paragraph at
    the size layout-inline gives, an object of its margin box's advance and no height in the first line, and kept clear
-   of by the lines its margin box reaches. Lengths px; block positions below the top of the first line box. */
+   of by the lines its margin box reaches. Or an atomic initial letter (Initial Letter Layout), an atomic inline laid
+   out by its block container, placed so. Lengths px; block positions below the top of the first line box. */
 typedef struct Letter {
   bool on;
-  size_t elem;           /* its Elem */
+  bool atomic;           /* an atomic initial letter: its span is `span`, its box laid out as an atomic inline's */
+  size_t elem;           /* an inline initial letter's Elem */
+  size_t span;           /* an atomic initial letter's span */
+  bool refuse_first;     /* an atomic initial letter whose `initial-letter-wrap: first` behaves as `all` (refused) */
   struct Holder * h;     /* its paragraph, laid out */
   double size;           /* the font size it is set at */
   double ascent, descent; /* its content area about its baseline, its font's */
@@ -3155,6 +3159,13 @@ static GLAY_Result collect_run(Build * b, const GLAY_Box * k, const GLAY_Box * l
       /* On the first formatted line, its twin restyled for it (context.c, line_twin()); on the others, itself. */
       b->atom_next += twin ? 2 : 1;
       b->info[b->count - 1].atom = twin && b->first ? use + 1 : use;
+      if (glay__box_atomic_letter(k) && !b->letter.on) {
+        /* An atomic initial letter (box generation found it first-most, every value taken): placed as the letter. */
+        b->letter.on = true;
+        b->letter.atomic = true;
+        b->letter.span = b->count - 1;
+        b->info[b->count - 1].initial = true;
+      }
     }
     else if (glay_box_mode(k) == &env->inline_mode) {
       bool laid = false;
@@ -4427,6 +4438,84 @@ static double cap_em(const GLAYINLINE_TextStyle * ts, const GLAY_FontEntry * f) 
   return f->ascent;
 }
 
+/* What an initial letter in block container `root_box` is set against (CSS Inline 3, 7.2 and 7.3), its root inline box
+   being in style `cs` at `root_size` on the first line (its own, or the ::first-line's) and set as `body` there. The
+   letter's over and under alignment points "are matched to corresponding over and under points of the root inline box"
+   (7.3, Alignment of Initial Letters), whose fragment on the first line is the ::first-line's where one styles it (CSS
+   Pseudo 4, 2.4: "Setting line-height on ::first-line inherits to the fragment of the root inline box that wraps the
+   contents of the first line"): the first baseline and the cap height are that fragment's. The lines it spans are paced
+   by "the 'line-height' of the containing block" (Font Sizing of Initial Letters), the block's own, which the
+   ::first-line does not change, and it is shifted by "(sink - 1) x 'line-height' of containing block" below the first
+   baseline (Block-axis Positioning). Lengths px, the baseline below the top of the first line box. */
+typedef struct LetterFrame {
+  double pitch;          /* above zero */
+  double first_baseline; /* not negative */
+  double cap;            /* the root inline box's cap height on the first line */
+} LetterFrame;
+
+static GLAY_Result letter_frame(GLAY_InlineEnv * env, const GLAY_Box * root_box, const GMARK_CSS_Computed_Style * cs,
+    double root_size, const GLAYINLINE_TextStyle * body, LetterFrame * out, bool * clamped, GLAY_Error * error) {
+  const GMARK_CSS_Computed_Style * own = box_style(root_box);
+  const GLAY_FontEntry * rf = NULL, * of;
+  double own_size = root_size, first_pitch;
+  GLAY_Result r;
+  if ((r = fonts_for(env, cs, &rf, error)) != GLAY_OK) {
+    return r;
+  }
+  if (!rf) {
+    return fail(error, GLAY_ERR_INTERNAL, "A block container whose font matches no face was laid out", "font-family");
+  }
+  of = rf;
+  first_pitch = used_line_height(env, cs, rf, root_size, clamped);
+  if (own && own != cs) {
+    if ((r = fonts_for(env, own, &of, error)) != GLAY_OK) {
+      return r;
+    }
+    if (!of) {
+      return fail(error, GLAY_ERR_INTERNAL, "A block container whose font matches no face was laid out", "font-family");
+    }
+    read_size(env, own, &own_size, clamped);
+  }
+  out->pitch = own && own != cs ? used_line_height(env, own, of, own_size, clamped) : first_pitch;
+  out->first_baseline = (first_pitch - (rf->ascent + rf->descent) * root_size) / 2 + rf->ascent * root_size;
+  out->cap = cap_em(body, rf) * root_size;
+  if (!(out->pitch > 0)) {
+    out->pitch = 1.0 / 64; /* layout-inline sizes against a pitch above zero: the least length there is */
+  }
+  if (out->first_baseline < 0) {
+    out->first_baseline = 0;
+  }
+  return GLAY_OK;
+}
+
+/* Whether the first typographic character unit after span `span` of `b` (an initial letter's) belongs to Unicode
+   General Category Zs: a space or a no-break space (`initial-letter-wrap: first`). */
+static bool letter_followed_by_space(const Build * b, size_t span) {
+  size_t after = b->info[span].end;
+  return after < b->length && (b->text[after] == ' ' || (after + 1 < b->length && (unsigned char)b->text[after] == 0xC2 &&
+                                                            (unsigned char)b->text[after + 1] == 0xA0));
+}
+
+/* How far an initial letter's exclusion reaches from the start of a line beside the band [top, top + height) below the
+   first line box's top, on the first line or another (CSS Inline 3, `initial-letter-wrap`). An inline initial letter's
+   is layout-inline's, from its own layout. An atomic initial letter has no glyph outline: its exclusion is its margin
+   box (`none`), on the first line moved by a length, which "behaves the same as first except that the adjustment to
+   the first line is given explicitly", so not where a space follows the letter, where `first` "behaves as none"; `all`,
+   and `first` with no space after it, are refused (box generation and atomic_letter_make()) and laid out as `none`. */
+static GLAYINLINE_Result letter_exclusion(const Letter * L, double top, double height, bool first_line, double * width,
+    GLAYINLINE_Error * ie) {
+  double full;
+  if (!L->atomic) {
+    return glayinline_initial_letter_exclusion(&L->h->layout, &L->wrap, top, height, first_line, width, ie);
+  }
+  full = L->wrap.margin_start + L->text_width + L->wrap.margin_end;
+  if (first_line && L->wrap.wrap == GLAYINLINE_INITIAL_LETTER_WRAP_LENGTH && !L->wrap.followed_by_space) {
+    full += L->wrap.adjust;
+  }
+  *width = full > 0 ? full : 0;
+  return GLAYINLINE_OK;
+}
+
 /* The initial letter of a paragraph (Build::letter, found by enter()): its size and place from layout-inline, against
    the body's line pitch and first baseline, which are its root inline box's (CSS Inline 3, 7.2: the lines are the
    containing block's); its own paragraph laid out; its margin box; and its advance in its line. `border-box` alignment
@@ -4438,7 +4527,7 @@ static GLAY_Result initial_make(Para * p, const GMARK_CSS_Computed_Style * cs, c
   GLAY_InlineEnv * env = b->env;
   Letter * L = &b->letter;
   const Elem * e = &b->elems[L->elem];
-  const GLAY_FontEntry * rf = NULL;
+  LetterFrame fr;
   Initial in;
   GLAYINLINE_InitialLetterAlign align;
   GLAYINLINE_InitialLetterWrap wrap;
@@ -4460,46 +4549,16 @@ static GLAY_Result initial_make(Para * p, const GMARK_CSS_Computed_Style * cs, c
   read_initial(env, e->style, &in);
   read_letter_align(env, e->style, &align, &border_box);
   read_letter_wrap(env, e->style, &wrap);
-  if ((r = fonts_for(env, cs, &rf, error)) != GLAY_OK) {
+  if ((r = letter_frame(env, b->root_box, cs, b->root_size, body, &fr, clamped, error)) != GLAY_OK) {
     return r;
   }
-  if (!rf) {
-    return fail(error, GLAY_ERR_INTERNAL, "A block container whose font matches no face was laid out", "font-family");
-  }
-  {
-    /* The letter's over and under alignment points "are matched to corresponding over and under points of the root
-       inline box" (7.3, Alignment of Initial Letters), whose fragment on the first line is the ::first-line's where one
-       styles it (CSS Pseudo 4, 2.4: "Setting line-height on ::first-line inherits to the fragment of the root inline box
-       that wraps the contents of the first line"): the first baseline and the cap height (`body`) are that fragment's,
-       `cs`. The lines it spans are paced by "the 'line-height' of the containing block" (Font Sizing of Initial
-       Letters), the block's own, which the ::first-line does not change, and it is shifted by "(sink - 1) x 'line-height'
-       of containing block" below the first baseline (Block-axis Positioning). */
-    const GMARK_CSS_Computed_Style * own = box_style(b->root_box);
-    const GLAY_FontEntry * of = rf;
-    double own_size = b->root_size, first_pitch = used_line_height(env, cs, rf, b->root_size, clamped);
-    if (own && own != cs) {
-      if ((r = fonts_for(env, own, &of, error)) != GLAY_OK) {
-        return r;
-      }
-      if (!of) {
-        return fail(error, GLAY_ERR_INTERNAL, "A block container whose font matches no face was laid out", "font-family");
-      }
-      read_size(env, own, &own_size, clamped);
-    }
-    pitch = own && own != cs ? used_line_height(env, own, of, own_size, clamped) : first_pitch;
-    first_baseline = (first_pitch - (rf->ascent + rf->descent) * b->root_size) / 2 + rf->ascent * b->root_size;
-  }
-  if (!(pitch > 0)) {
-    pitch = 1.0 / 64; /* layout-inline sizes against a pitch above zero: the least length there is */
-  }
-  if (first_baseline < 0) {
-    first_baseline = 0;
-  }
+  pitch = fr.pitch;
+  first_baseline = fr.first_baseline;
   if ((r = text_style(env, e->style, &letter, clamped, error)) != GLAY_OK) {
     return r;
   }
   if (border_box) {
-    double over = first_baseline - cap_em(body, rf) * b->root_size;
+    double over = first_baseline - fr.cap;
     double under = first_baseline + (in.size - 1) * pitch;
     double content = under - over - e->block_before - e->block_after;
     double drop = ((double)in.sink - in.size) * pitch;
@@ -4562,13 +4621,93 @@ static GLAY_Result initial_make(Para * p, const GMARK_CSS_Computed_Style * cs, c
   L->wrap.adjust = wrap == GLAYINLINE_INITIAL_LETTER_WRAP_LENGTH
                        ? letter_wrap_adjust(env, e->style, e->bps + L->text_width + e->bpe, clamped)
                        : 0;
-  {
-    /* `first`: whether the first typographic character unit after the letter is a space separator. */
-    size_t after = b->info[e->first].end;
-    L->wrap.followed_by_space = after < b->length && (b->text[after] == ' ' || (after + 1 < b->length &&
-        (unsigned char)b->text[after] == 0xC2 && (unsigned char)b->text[after + 1] == 0xA0));
+  /* `first`: whether the first typographic character unit after the letter is a space separator. A length "behaves the
+     same as first except that the adjustment to the first line is given explicitly", and so as `none` there, which
+     layout-inline's length does not look at. */
+  L->wrap.followed_by_space = letter_followed_by_space(b, e->first);
+  if (wrap == GLAYINLINE_INITIAL_LETTER_WRAP_LENGTH && L->wrap.followed_by_space) {
+    L->wrap.wrap = GLAYINLINE_INITIAL_LETTER_WRAP_NONE;
   }
   if ((lr = glayinline_initial_letter_exclusion(&h->layout, &L->wrap, 0, pitch, true, &w, &ie)) != GLAYINLINE_OK) {
+    return to_glay(lr, &ie, error);
+  }
+  L->advance = w;
+  return GLAY_OK;
+}
+
+/* An atomic initial letter (CSS Inline 3, Initial Letter Layout: "the sizing of the box ... and layout of the contents
+   within the box follows the usual rules: it is primarily the positioning of the box which is special"), its span
+   b->letter.span: its block container laid it out (block.c), its automatic block size the letter's
+   (glay__inline_letter_block()). Its alignment points are "its over and under content-box edges", or under `border-box`
+   its border edges (7.3), and it is "positioned to satisfy its under alignment, and then shifted by (sink - 1) x
+   'line-height' of containing block" (Block-axis Positioning): its under point on the first line's baseline, the
+   body's under point under `alphabetic` (the only body alignment points laid out here; box generation refuses the
+   others). In its line it is an object as wide as its exclusion on the first line, of no height, as an inline initial
+   letter is. Measured (pass 1 or 2), its advance is its contribution, and its block size the automatic one: a measure
+   reads only the advance and whether it reaches past its line. */
+static GLAY_Result atomic_letter_make(Para * p, const GMARK_CSS_Computed_Style * cs, const GLAYINLINE_TextStyle * body,
+    bool * clamped, GLAY_Error * error) {
+  Build * b = &p->b;
+  GLAY_InlineEnv * env = b->env;
+  Letter * L = &b->letter;
+  const GLAY_InlineAtom * at = &b->atoms[b->info[L->span].atom];
+  const GMARK_CSS_Computed_Style * s = box_style(at->box);
+  Initial in;
+  GLAYINLINE_InitialLetterAlign align;
+  GLAYINLINE_InitialLetterWrap wrap;
+  bool border_box = false;
+  LetterFrame fr;
+  double under, width, block, ms = 0, me = 0, mbs = 0, mbe = 0, pb_end = 0, top, w = 0;
+  GLAYINLINE_Error ie;
+  GLAYINLINE_Result lr;
+  GLAY_Result r;
+  memset(&ie, 0, sizeof ie);
+  read_initial(env, s, &in);
+  read_letter_align(env, s, &align, &border_box);
+  read_letter_wrap(env, s, &wrap);
+  if ((r = letter_frame(env, b->root_box, cs, b->root_size, body, &fr, clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  under = fr.first_baseline + ((double)in.sink - 1) * fr.pitch;
+  if (b->pass == 0) {
+    GLAY_LogicalSize size = glay_fragment_size_in(at->fragment, b->flow);
+    width = glay_unit_to_px(size.inline_size);
+    block = glay_unit_to_px(size.block_size);
+    ms = glay_unit_to_px(at->margin_inline_start);
+    me = glay_unit_to_px(at->margin_inline_end);
+    mbs = glay_unit_to_px(at->margin_block_start);
+    mbe = glay_unit_to_px(at->margin_block_end);
+  }
+  else {
+    width = glay_unit_to_px(b->pass == 1 ? at->contribution.min_content : at->contribution.max_content);
+    block = (in.size - 1) * fr.pitch + fr.cap;
+  }
+  if (!border_box) {
+    /* Its content box's under edge is the alignment point: its border and padding there hang below it. */
+    GLAY_Edges pad, bor;
+    if ((r = glay__read_padding_border(env->flow, s, b->flow, b->content_inline, &pad, &bor, clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    pb_end = glay_unit_to_px(glay_unit_add(pad.block_end, bor.block_end, clamped));
+  }
+  top = under + pb_end - block;
+  L->size = 0;
+  L->baseline = under;
+  L->ascent = under - top;
+  L->descent = top + block - under;
+  L->top = top - mbs;
+  L->bottom = top + block + mbe;
+  L->text_width = width;
+  memset(&L->wrap, 0, sizeof L->wrap);
+  L->wrap.wrap = wrap;
+  L->wrap.letter_baseline = under;
+  L->wrap.margin_start = ms;
+  L->wrap.margin_end = me;
+  L->wrap.adjust = wrap == GLAYINLINE_INITIAL_LETTER_WRAP_LENGTH ? letter_wrap_adjust(env, s, width, clamped) : 0;
+  L->wrap.followed_by_space = letter_followed_by_space(b, L->span);
+  /* `first` behaves as `all` on the first line unless a space follows: the glyph outline it fits is undefined here. */
+  L->refuse_first = wrap == GLAYINLINE_INITIAL_LETTER_WRAP_FIRST && !L->wrap.followed_by_space;
+  if ((lr = letter_exclusion(L, 0, fr.pitch, true, &w, &ie)) != GLAYINLINE_OK) {
     return to_glay(lr, &ie, error);
   }
   L->advance = w;
@@ -4983,7 +5122,7 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
   if (p->b.letter.on) {
     /* The text is the paragraph's own (collect() put the letter's object in it), which the letter's span reads. */
     p->b.text = h->text;
-    r = initial_make(p, ls, &h->strut, clamped, error);
+    r = p->b.letter.atomic ? atomic_letter_make(p, ls, &h->strut, clamped, error) : initial_make(p, ls, &h->strut, clamped, error);
     p->b.text = NULL;
     if (r != GLAY_OK) {
       goto done;
@@ -5037,22 +5176,9 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
                                : sf.text_orientation == GMARK_CSS_TEXT_ORIENTATION_SIDEWAYS ? GLAYINLINE_SPAN_ORIENT_SIDEWAYS
                                                                                             : GLAYINLINE_SPAN_ORIENT_MIXED;
       }
-      if (p->b.info[i].atom != SIZE_MAX) {
-        /* Its own style, not the first line's: its content is not the line's. */
-        r = atom_object(&p->b, i, ts, &h->objects[o++], error);
-        if (r != GLAY_OK) {
-          goto done;
-        }
-      }
-      else if (p->b.info[i].marker) {
-        r = marker_object(&p->b, i, ts, &h->objects[o++], error);
-        if (r != GLAY_OK) {
-          goto done;
-        }
-      }
-      else if (p->b.info[i].initial) {
-        /* An initial letter: in its line as wide as its margin box, and no taller than nothing (CSS Inline 3, 7.4: it
-           does not add to the height of the line it is in). */
+      if (p->b.info[i].initial) {
+        /* An initial letter, inline or atomic: in its line as wide as its margin box's exclusion, and no taller than
+           nothing (CSS Inline 3, 7.4: it does not add to the height of the line it is in). */
         GLAYINLINE_InlineObject * ob = &h->objects[o++];
         memset(ob, 0, sizeof *ob);
         ob->advance = p->b.letter.advance > 0 ? p->b.letter.advance : 0;
@@ -5069,6 +5195,19 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
         ts->baseline_shift = GLAYINLINE_BASELINE_SHIFT_NONE;
         ts->baseline_shift_value = 0;
         ts->inline_object = ob;
+      }
+      else if (p->b.info[i].atom != SIZE_MAX) {
+        /* Its own style, not the first line's: its content is not the line's. */
+        r = atom_object(&p->b, i, ts, &h->objects[o++], error);
+        if (r != GLAY_OK) {
+          goto done;
+        }
+      }
+      else if (p->b.info[i].marker) {
+        r = marker_object(&p->b, i, ts, &h->objects[o++], error);
+        if (r != GLAY_OK) {
+          goto done;
+        }
       }
       else if (p->b.info[i].ruby_empty) {
         /* An anonymous empty ruby base (CSS Ruby 1, 2.3.2): no advance of its own (its column is its annotation's, which
@@ -5291,9 +5430,7 @@ static GLAYINLINE_Result room_box(void * ctx, double top, double height, GLAYINL
       GLAYINLINE_Result r;
       memset(&ie, 0, sizeof ie);
       /* layout-inline asks of an empty band too (a line of no height): the letter beside its top. */
-      if ((r = glayinline_initial_letter_exclusion(&room->letter->h->layout, &room->letter->wrap, rel, height > 0 ? height : 1.0 / 64,
-               false, &take, &ie)) !=
-          GLAYINLINE_OK) {
+      if ((r = letter_exclusion(room->letter, rel, height > 0 ? height : 1.0 / 64, false, &take, &ie)) != GLAYINLINE_OK) {
         return r;
       }
       take = take < 0 ? 0 : take > room->width ? room->width : take;
@@ -5663,6 +5800,24 @@ static GLAY_Result letter_on_line(Build * b, const GLAYINLINE_Line * l, const GL
   r = glay_fragment_builder_add_child(line_builder, frag, at, error);
   glay_fragment_unref(frag);
   return r;
+}
+
+/* The fragment of an atomic initial letter (its object run `run` on line `l`, its first): its border box where
+   atomic_letter_make() put it, its start margin on the side the line's direction names, as atom_on_line() places an
+   atomic inline. */
+static GLAY_Result atomic_letter_on_line(Build * b, const GLAYINLINE_Line * l, const GLAYINLINE_LineRun * run, double content_px,
+    double first_top, GLAY_FragmentBuilder * line_builder, GLAY_Error * error) {
+  const Letter * L = &b->letter;
+  const GLAY_InlineAtom * at = &b->atoms[b->info[run->span].atom];
+  double left = run->pos + glay_unit_to_px(far_start(b->flow) ? at->margin_inline_end : at->margin_inline_start);
+  double right = left + L->text_width;
+  double top = first_top + L->baseline - L->ascent;
+  GLAY_LogicalOffset where;
+  if (!glay_unit_from_measure(far_start(b->flow) ? content_px - right : left, &where.inline_offset, b->clamped) ||
+      !glay_unit_from_measure(top - l->box.y, &where.block_offset, b->clamped)) {
+    return fail(error, GLAY_ERR_INTERNAL, "layout-inline placed an initial letter at a position that is not a number", "layout-inline");
+  }
+  return glay_fragment_builder_add_child(line_builder, (GLAY_Fragment *)glay__mutable(at->fragment), where, error);
 }
 
 /* Where a line's dominant baseline is from its axis (line_axis()), toward its block end, px. A row's axis is its
@@ -6329,11 +6484,12 @@ static GLAY_Result emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_Unit c
     }
     /* The atomic inlines on it, and the initial letter. */
     for (size_t k = 0; k < l->run_count && r == GLAY_OK; k++) {
-      if (p->b.info[l->runs[k].span].atom != SIZE_MAX) {
-        r = atom_on_line(&p->b, lh->spans, l, &l->runs[k], width, lb, error);
+      if (p->b.info[l->runs[k].span].initial && p->b.letter.on) {
+        r = p->b.letter.atomic ? atomic_letter_on_line(&p->b, l, &l->runs[k], width, room->first_top, lb, error)
+                               : letter_on_line(&p->b, l, &l->runs[k], width, room->first_top, lb, error);
       }
-      else if (p->b.info[l->runs[k].span].initial && p->b.letter.on) {
-        r = letter_on_line(&p->b, l, &l->runs[k], width, room->first_top, lb, error);
+      else if (p->b.info[l->runs[k].span].atom != SIZE_MAX) {
+        r = atom_on_line(&p->b, lh->spans, l, &l->runs[k], width, lb, error);
       }
     }
     if (r == GLAY_OK) {
@@ -6522,6 +6678,15 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   /* The initial letter is the first line's: a raised one (its margin box above the first line box's top) moves every
      line down to keep it inside the block (CSS Inline 3, 7.4). */
   letter = twin ? &q.b.letter : &p.b.letter;
+  if (letter->on && letter->refuse_first) {
+    /* "Behaves as none if the first typographic character unit after the initial letter belongs to Unicode General
+       Category Zs. Otherwise behaves as for all on the first line": the glyph outline `all` fits, which an atomic
+       inline has none of. Laid out as `none`. */
+    inline_refuse(out,
+        "initial-letter-wrap: first on an atomic initial letter that no space follows (CSS Inline 3 fits the first line to its "
+        "glyph outline, which an atomic inline has none of)",
+        "3.9e");
+  }
   memset(&room, 0, sizeof room);
   room.width = glay_unit_to_px(content_inline);
   room.letter = letter->on ? letter : NULL;
@@ -6790,4 +6955,108 @@ done:
   paragraph_free(a, &p);
   paragraph_free(a, &q);
   return r;
+}
+
+GLAY_Result glay__inline_check_atomic_letter(GLAY_InlineEnv * env, const GLAY_Box * box, GLAY_InlineRefuseFn refuse, void * user,
+    bool * built, GLAY_Error * error) {
+  const GMARK_CSS_Computed_Style * s = box_style(box);
+  const GLAY_Box * owner = glay_box_parent(box);
+  Initial in;
+  GLAYINLINE_InitialLetterAlign align;
+  GLAYINLINE_InitialLetterWrap wrap;
+  bool border_box = false;
+  Verdict v[3];
+  GMARK_CSS_Flow own, cb;
+  GLAY_Result r;
+  *built = false;
+  while (owner && glay_box_mode(owner) == &env->inline_mode) {
+    owner = glay_box_parent(owner);
+  }
+  if (!s || !owner || !box_style(owner)) {
+    return GLAY_OK;
+  }
+  v[0] = read_initial(env, s, &in);
+  v[1] = read_letter_align(env, s, &align, &border_box);
+  v[2] = read_letter_wrap(env, s, &wrap);
+  for (int i = 0; i < 3; i++) {
+    if ((r = deliver(v[i], refuse, user, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  if (in.size == 0 || v[0].feature || v[0].internal || v[1].feature || v[1].internal || v[2].feature || v[2].internal) {
+    return GLAY_OK;
+  }
+  own = gmark_css_computed_flow(s);
+  cb = gmark_css_computed_flow(box_style(owner));
+  if (gmark_css_flow_axis(&own, true) != gmark_css_flow_axis(&cb, true)) {
+    /* "if the box has an automatic block size (height: auto), then its block size is determined as for an inline initial
+       letter": an orthogonal box's block size is its width, which that span does not run along. */
+    return refuse(user,
+        "initial-letter on an atomic inline orthogonal to its block container (CSS Inline 3 sizes \"its block size "
+        "(height: auto)\", which for it is not the axis the letter spans)",
+        "3.9e", error);
+  }
+  if (align != GLAYINLINE_INITIAL_LETTER_ALIGN_ALPHABETIC) {
+    /* The body's alignment points are layout-inline's (GLAYINLINE_InitialLetterAlign), given only through its own sizing
+       of a letter's glyphs, which an atomic letter has none of. */
+    return refuse(user,
+        "initial-letter-align: ideographic, hanging or leading on an atomic initial letter (the root inline box's alignment "
+        "points)",
+        "1b", error);
+  }
+  if (wrap == GLAYINLINE_INITIAL_LETTER_WRAP_ALL) {
+    /* "the start-most point that does not overlap the initial letter's glyph outline" (`initial-letter-wrap: all`): an
+       atomic inline has none. `first` is refused where it behaves as `all`, once its paragraph says what follows it. */
+    return refuse(user,
+        "initial-letter-wrap: all on an atomic initial letter (CSS Inline 3 fits the lines to its glyph outline, which an "
+        "atomic inline has none of)",
+        "3.9e", error);
+  }
+  *built = true;
+  return GLAY_OK;
+}
+
+GLAY_Result glay__inline_letter_block(GLAY_InlineEnv * env, const GLAY_Box * box, GLAY_Size * border_block, bool * clamped,
+    GLAY_Error * error) {
+  const GLAY_Box * owner = glay_box_parent(box);
+  const GMARK_CSS_Computed_Style * ls;
+  const void * line = NULL;
+  FirstLine fl;
+  GLAYINLINE_TextStyle body;
+  LetterFrame fr;
+  Initial in;
+  double root_size = 0;
+  GLAY_Result r;
+  border_block->kind = GLAY_SIZE_INDEFINITE;
+  border_block->value = glay_unit_zero();
+  if (!env || !glay__box_atomic_letter(box)) {
+    return GLAY_OK;
+  }
+  while (owner && glay_box_mode(owner) == &env->inline_mode) {
+    owner = glay_box_parent(owner);
+  }
+  if (!owner) {
+    return fail(error, GLAY_ERR_INTERNAL, "An atomic initial letter is in no block container", NULL);
+  }
+  /* Its root inline box on the first line: the first line's paragraph's (paragraph_make(), set_in()), which the letter
+     is on. */
+  first_line_of(env, owner, &fl);
+  if (fl.style) {
+    line = glay__box_line_style(owner);
+  }
+  ls = (const GMARK_CSS_Computed_Style *)(line ? line : glay_box_style(owner));
+  read_size(env, ls, &root_size, clamped);
+  if ((r = text_style(env, ls, &body, clamped, error)) != GLAY_OK ||
+      (r = letter_frame(env, owner, ls, root_size, &body, &fr, clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  read_initial(env, box_style(box), &in);
+  /* "its block size is determined as for an inline initial letter with border-box alignment" (Sizing the Initial Letter
+     Box): its border box spans the body's over point on the first line, its cap height, to its under point `size - 1`
+     lines lower. */
+  if (!glay_unit_from_measure((in.size - 1) * fr.pitch + fr.cap, &border_block->value, clamped)) {
+    return fail(error, GLAY_ERR_INTERNAL, "An atomic initial letter's block size is not a number", NULL);
+  }
+  border_block->kind = GLAY_SIZE_DEFINITE;
+  return GLAY_OK;
 }

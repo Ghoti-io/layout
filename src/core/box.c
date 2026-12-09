@@ -50,6 +50,7 @@ struct GLAY_Box {
   uint64_t style_version;
   const void * line_style;    /* on a ::first-line's first line (box_internal.h); NULL: its own style */
   GLAY_Box * line_twin;       /* its subtree restyled for a ::first-line's first line (box_internal.h); NULL: none */
+  bool atomic_letter;         /* an atomic initial letter (box_internal.h) */
   uint64_t content_version;
   GLAY_LayoutResult * cached; /* the box's last layout result, when the tree caches (box_internal.h) */
   GLAY_MeasureResult * measured[GLAY_MEASURE_SLOTS]; /* its last measure results, most recent first */
@@ -411,6 +412,14 @@ void glay__box_set_line_twin(GLAY_Box * box, GLAY_Box * twin) {
 
 GLAY_Box * glay__box_line_twin(const GLAY_Box * box) {
   return box ? box->line_twin : NULL;
+}
+
+void glay__box_set_atomic_letter(GLAY_Box * box) {
+  box->atomic_letter = true;
+}
+
+bool glay__box_atomic_letter(const GLAY_Box * box) {
+  return box && box->atomic_letter;
 }
 
 void glay__box_set_style(GLAY_Box * box, const void * style, uint64_t style_version) {

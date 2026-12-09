@@ -496,7 +496,7 @@ static GLAY_Result orthogonal_child_size(const GLAY_FlowProps * props, GLAY_Mode
     basis.kind = GLAY_SIZE_DEFINITE;
     basis.value = available;
   }
-  if ((r = glay__fit_inline_size(props, cs, &cf, cb_inline, &basis, cb_inline, cb_inline, available,
+  if ((r = glay__fit_inline_size(props, cs, &cf, cb_inline, &basis, cb_inline, cb_inline, NULL, available,
            l->child_sized ? &l->child_sizes : NULL, own_inline, &needs, &l->clamped, error)) != GLAY_OK) {
     return r;
   }
@@ -795,16 +795,21 @@ static GLAY_Result atoms_find(const GLAY_BlockModeData * data, GLAY_ModeStep * s
    automatic inline size is shrink-to-fit (CSS 2 §10.3.9), into this box's content box; percentages are of that (CSS 2
    §10.3.9, §10.5: its containing block is this box's content box). An orthogonal one (CSS Writing Modes 4, 7.3) is
    sized in its own writing mode against this box's block size, as an orthogonal block child is. */
-static GLAY_Result atom_ask(const GLAY_FlowProps * props, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
+static GLAY_Result atom_ask(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
+  const GLAY_FlowProps * props = data->props;
   const GLAY_Box * k = l->atoms[l->atom].box;
   const GMARK_CSS_Computed_Style * cs = style_of(k);
-  GLAY_Size cb_inline;
+  GLAY_Size cb_inline, letter;
   GLAY_Unit bb;
   bool needs = false, orthogonal;
   GMARK_CSS_Flow cf;
   GLAY_Result r;
   if (!cs) {
     return fail(error, GLAY_ERR_INTERNAL, "An atomic inline has no style", NULL);
+  }
+  /* An atomic initial letter's automatic block size (CSS Inline 3, Sizing the Initial Letter Box), which its ratio reads. */
+  if ((r = glay__inline_letter_block(data->inl, k, &letter, &l->clamped, error)) != GLAY_OK) {
+    return r;
   }
   cf = gmark_css_computed_flow(cs);
   orthogonal = gmark_css_flow_axis(&cf, true) != gmark_css_flow_axis(&l->flow, true);
@@ -815,6 +820,7 @@ static GLAY_Result atom_ask(const GLAY_FlowProps * props, GLAY_ModeStep * step, 
     /* An inline replaced element (CSS 2 §10.3.2, §10.6.2): sized in this box's axes whatever its own writing mode. */
     GLAY_ReplacedSpace sp = replaced_space(l);
     GLAY_LogicalSize used;
+    sp.letter_block = letter;
     if ((r = glay__replaced_size(props, k, &sp, &used, &l->clamped, error)) != GLAY_OK) {
       return r;
     }
@@ -829,7 +835,7 @@ static GLAY_Result atom_ask(const GLAY_FlowProps * props, GLAY_ModeStep * step, 
     needs = asked;
   }
   else if ((r = glay__fit_inline_size(props, cs, &l->flow, &cb_inline, &cb_inline, &l->child_percent_block, &l->content_block,
-                l->content_inline,
+                &letter, l->content_inline,
                 l->child_sized ? &l->child_sizes : NULL, &bb, &needs, &l->clamped, error)) != GLAY_OK) {
     return r;
   }
@@ -1466,6 +1472,21 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
        200px, which its automatic height is (its content scrolls inside it). */
     v = glay_unit_from_px_int(200, &l->clamped);
     definite = true;
+  }
+  if (!definite && (size.kind == GLAY_SV_AUTO || size.kind == GLAY_SV_REFUSED || size.kind == GLAY_SV_LENGTH) &&
+      !data->anonymous && data->atomic && !l->orthogonal) {
+    /* An atomic initial letter (CSS Inline 3, Sizing the Initial Letter Box): "if the box has an automatic block size
+       (height: auto), then its block size is determined as for an inline initial letter with border-box alignment, and
+       is definite" (a percentage of an indefinite basis is automatic, CSS 2 §10.5). Its border box's; its min and max
+       hold it as any definite size. */
+    GLAY_Size letter;
+    if ((r = glay__inline_letter_block(data->inl, box, &letter, &l->clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    if (letter.kind == GLAY_SIZE_DEFINITE) {
+      v = glay_unit_max_of(glay_unit_sub(letter.value, pb_block, &l->clamped), glay_unit_zero());
+      definite = true;
+    }
   }
   if ((!definite || size.kind == GLAY_SV_CONTAIN) && !data->anonymous && !measuring && !glay__size_is_intrinsic(size.kind)) {
     /* CSS Sizing 4, 5.2: with a preferred aspect ratio and an automatic block size, the block axis is ratio-dependent: its
@@ -2115,7 +2136,8 @@ static GLAY_Result measure_child(const GLAY_FlowProps * props, GLAY_ModeStep * s
     return GLAY_OK;
   }
   if (glay__box_replaced(l->child)) {
-    if ((r = glay__replaced_contribution(props, l->child, &l->flow, &l->child_percent_block, &c, &l->clamped, error)) != GLAY_OK) {
+    if ((r = glay__replaced_contribution(props, l->child, &l->flow, &l->child_percent_block, NULL, &c, &l->clamped, error)) !=
+        GLAY_OK) {
       return r;
     }
     contribute(l, c);
@@ -2141,7 +2163,7 @@ static GLAY_Result measure_child(const GLAY_FlowProps * props, GLAY_ModeStep * s
       return GLAY_OK;
     }
   }
-  if ((r = glay__inline_contribution(props, cs, &l->flow, &indefinite, &l->child_percent_block, l->child_sized ? &l->child_sizes : NULL, &c, &needs,
+  if ((r = glay__inline_contribution(props, cs, &l->flow, &indefinite, &l->child_percent_block, NULL, l->child_sized ? &l->child_sizes : NULL, &c, &needs,
            &l->clamped, error)) != GLAY_OK) {
     return r;
   }
@@ -2192,11 +2214,12 @@ static GLAY_Result orthogonal_contribution(const GLAY_FlowProps * props, BlockLo
 
 /* Find the current atomic inline's contributions (CSS Sizing 3, 5.1), asking for what they need, as measure_child() does
    for a block-level child: `*asked` when a request was made. */
-static GLAY_Result atom_measure(const GLAY_FlowProps * props, GLAY_ModeStep * step, BlockLocal * l, bool * asked,
+static GLAY_Result atom_measure(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, bool * asked,
     GLAY_Error * error) {
+  const GLAY_FlowProps * props = data->props;
   const GLAY_Box * k = l->atoms[l->atom].box;
   const GMARK_CSS_Computed_Style * cs = style_of(k);
-  GLAY_Size indefinite;
+  GLAY_Size indefinite, letter;
   bool needs = false;
   GMARK_CSS_Flow cf;
   GLAY_Result r;
@@ -2206,10 +2229,13 @@ static GLAY_Result atom_measure(const GLAY_FlowProps * props, GLAY_ModeStep * st
   if (!cs) {
     return fail(error, GLAY_ERR_INTERNAL, "An atomic inline has no style", NULL);
   }
+  if ((r = glay__inline_letter_block(data->inl, k, &letter, &l->clamped, error)) != GLAY_OK) {
+    return r;
+  }
   cf = gmark_css_computed_flow(cs);
   l->child = k;
   if (glay__box_replaced(k)) {
-    if ((r = glay__replaced_contribution(props, k, &l->flow, &l->child_percent_block, &l->atoms[l->atom].contribution,
+    if ((r = glay__replaced_contribution(props, k, &l->flow, &l->child_percent_block, &letter, &l->atoms[l->atom].contribution,
              &l->clamped, error)) != GLAY_OK) {
       return r;
     }
@@ -2236,8 +2262,8 @@ static GLAY_Result atom_measure(const GLAY_FlowProps * props, GLAY_ModeStep * st
     *asked = true;
     return GLAY_OK;
   }
-  if ((r = glay__inline_contribution(props, cs, &l->flow, &indefinite, &l->child_percent_block, l->child_sized ? &l->child_sizes : NULL,
-           &l->atoms[l->atom].contribution, &needs, &l->clamped, error)) != GLAY_OK) {
+  if ((r = glay__inline_contribution(props, cs, &l->flow, &indefinite, &l->child_percent_block, &letter,
+           l->child_sized ? &l->child_sizes : NULL, &l->atoms[l->atom].contribution, &needs, &l->clamped, error)) != GLAY_OK) {
     return r;
   }
   if (needs) {
@@ -2385,7 +2411,7 @@ static GLAY_Result measure_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
     /* An inline formatting context: its atomic inlines' contributions, then its paragraph's sizes. */
     while (l->atom < l->atom_count) {
       bool asked;
-      if ((r = atom_measure(data->props, step, l, &asked, error)) != GLAY_OK || asked) {
+      if ((r = atom_measure(data, step, l, &asked, error)) != GLAY_OK || asked) {
         return r;
       }
     }
@@ -2566,7 +2592,7 @@ GLAY_Result glay__block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_
     bool again = false;
     if (l->ifc) {
       if (l->atom < l->atom_count) {
-        return atom_ask(data->props, step, l, error);
+        return atom_ask(data, step, l, error);
       }
       if ((r = lay_inline(data, step, l, error)) != GLAY_OK) {
         return r;

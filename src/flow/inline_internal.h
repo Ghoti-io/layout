@@ -182,6 +182,24 @@ int glay__inline_bidi(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style
 GLAY_Result glay__inline_check_initial_letter(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style,
     GLAY_InlineRefuseFn refuse, void * user, GLAY_Error * error);
 
+/**
+ * An atomic inline `box` first-most in its block container with `initial-letter` (CSS Inline 3, Initial Letter Layout:
+ * an atomic initial letter), checked where box generation finds it: its values as glay__inline_check_initial_letter()
+ * checks them, and what an atomic initial letter is not laid out with refused by name. `*built`: it is laid out as one
+ * (the caller marks it, glay__box_set_atomic_letter()); else as an ordinary atomic inline.
+ */
+GLAY_Result glay__inline_check_atomic_letter(GLAY_InlineEnv * env, const GLAY_Box * box, GLAY_InlineRefuseFn refuse, void * user,
+    bool * built, GLAY_Error * error);
+
+/**
+ * An atomic initial letter's automatic block size (CSS Inline 3, Sizing the Initial Letter Box: "if the box has an
+ * automatic block size (height: auto), then its block size is determined as for an inline initial letter with
+ * border-box alignment, and is definite"): its border box's, from its block container's styles and fonts alone.
+ * Indefinite where `box` is not an atomic initial letter (glay__box_atomic_letter()), or `env` is NULL.
+ */
+GLAY_Result glay__inline_letter_block(GLAY_InlineEnv * env, const GLAY_Box * box, GLAY_Size * border_block, bool * clamped,
+    GLAY_Error * error);
+
 /** A block container's `text-box-edge` (CSS Inline 3, 6.2), checked where its inline content is set. */
 GLAY_Result glay__inline_check_text_box(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, GLAY_InlineRefuseFn refuse,
     void * user, GLAY_Error * error);

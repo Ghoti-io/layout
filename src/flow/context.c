@@ -4966,6 +4966,9 @@ static GLAY_Result line_twin(GLAY_Context * c, const GLAY_Box * q, GLAY_Error * 
     return r;
   }
   glay__box_set_line_twin((GLAY_Box *)glay__mutable(q), t); /* released with the box tree from here (free_boxes()) */
+  if (glay__box_atomic_letter(q)) {
+    glay__box_set_atomic_letter(t); /* the letter on the first line: placed and sized as the box it stands in for */
+  }
   if ((r = twin_extras(c, q, t, error)) != GLAY_OK ||
       (r = line_check(c, glay_box_node(q), glay_box_pseudo(q), q, (const GMARK_CSS_Computed_Style *)glay_box_style(t), error)) != GLAY_OK) {
     return r;
@@ -5506,9 +5509,10 @@ static GLAY_Result bidi_check(GLAY_Context * c, const GLAY_Box * owner, GLAY_Err
 /* `initial-letter` on box `b`, other than a ::first-letter's (letter_ready()'s). It applies to an inline-level box
    first-most in its block container (glay__inline_initial_applies()), and elsewhere its used value is `normal`, which
    is no refusal. An inline box whose content is its text is an initial letter as a ::first-letter is (inline.c),
-   checked as one; an inline box holding other boxes, an atomic inline (an atomic initial letter, whose box is sized as
-   usual and placed as a letter, CSS Inline 3, Initial Letter Layout) are not laid out as one. (A ::marker's
-   `initial-letter` is markup's to compute, as the properties CSS Lists 3 lets apply to it, which it is not one of.) */
+   checked as one; an inline box holding other boxes is not laid out as one. An atomic inline is an atomic initial
+   letter (CSS Inline 3, Initial Letter Layout: its box sized as usual but for its automatic block size, and placed as a
+   letter), checked as one and marked for layout (glay__box_atomic_letter()). (A ::marker's `initial-letter` is markup's
+   to compute, as the properties CSS Lists 3 lets apply to it, which it is not one of.) */
 static GLAY_Result letter_check(GLAY_Context * c, const GLAY_Box * b, GLAY_Error * error) {
   const GMARK_CSS_Computed_Style * s = (const GMARK_CSS_Computed_Style *)glay_box_style(b);
   InlineRefusal ir;
@@ -5518,16 +5522,20 @@ static GLAY_Result letter_check(GLAY_Context * c, const GLAY_Box * b, GLAY_Error
       !glay__inline_initial_applies(&c->inl, b)) {
     return GLAY_OK;
   }
+  ir.c = c;
+  ir.node = glay_box_node(b);
+  ir.pseudo = glay_box_pseudo(b);
   if (glay__inline_atomic(&c->inl, b)) {
-    return refuse(c, glay_box_node(b), glay_box_pseudo(b), "initial-letter on an atomic inline (an atomic initial letter)", "3.9d3",
-        error);
+    bool built = false;
+    GLAY_Result r = glay__inline_check_atomic_letter(&c->inl, b, inline_refuse, &ir, &built, error);
+    if (r == GLAY_OK && built) {
+      glay__box_set_atomic_letter((GLAY_Box *)glay__mutable(b));
+    }
+    return r;
   }
   if (!glay__inline_initial_text(&c->inl, b, &n)) {
     return refuse(c, glay_box_node(b), glay_box_pseudo(b), LETTER_HOLDS_BOXES, "3.9d3", error);
   }
-  ir.c = c;
-  ir.node = glay_box_node(b);
-  ir.pseudo = glay_box_pseudo(b);
   return glay__inline_check_initial_letter(&c->inl, s, inline_refuse, &ir, error);
 }
 
