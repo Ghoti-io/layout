@@ -2118,16 +2118,7 @@ static GLAY_Result block_pseudos(GLAY_Context * c, size_t fi, GLAY_Error * error
       /* The text properties a span reads that change its text or its marks (text-transform, emphasis) or that the first
          line's paragraph is not checked against: the two paragraphs are of one text, one line taken from each. */
       const char * differs = glay__text_first_line_differs(&c->inl.t, s, f->style);
-      GLAYINLINE_TextFitMode mode;
-      GLAYINLINE_TextFitScope scope;
-      double limit;
       if (differs && (r = refuse(c, f->node, GLAY_PSEUDO_FIRST_LINE, differs, "3.9d1", error)) != GLAY_OK) {
-        gmark_css_computed_free(s);
-        return r;
-      }
-      /* text-fit lays each line again at its factor (inline.c fit_lines()); the first line's own paragraph is not. */
-      if (glay__text_fit(&c->inl.t, f->style, &mode, &scope, &limit) &&
-          (r = refuse(c, f->node, GLAY_PSEUDO_FIRST_LINE, "text-fit in a block with a ::first-line", "3.9d1", error)) != GLAY_OK) {
         gmark_css_computed_free(s);
         return r;
       }

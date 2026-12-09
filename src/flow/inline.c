@@ -4316,6 +4316,10 @@ typedef struct Para {
   double * factor;
   Holder ** fit;
   size_t fit_count;
+  /* The flow it was laid out in (lay_paragraphs()): from `start_byte` to `end_byte` (0: its end), its first line the
+     block's line `line_base`, from `top`. */
+  size_t start_byte, end_byte, line_base;
+  double top;
   /* CSS Overflow 4 `block-ellipsis` (ellipsis_make()): the line that carries the block overflow ellipsis (SIZE_MAX: none),
      laid again with room for it (its `fit` holder), and the ellipsis itself, with what places it on that line. */
   size_t ellipsis_line;
@@ -5228,6 +5232,12 @@ static GLAY_Result lay_paragraphs(Para * o, Para * f, Room * room, double top, L
   fo.top = top;
   fo.policy = GLAYINLINE_FLOW_PROGRESS;
   room->first_top = top;
+  o->start_byte = o->end_byte = o->line_base = 0;
+  o->top = top;
+  if (f) {
+    f->start_byte = f->end_byte = f->line_base = 0;
+    f->top = top;
+  }
   if (!f) {
     if ((lr = glayinline_paragraph_layout_boxes(o->h->paragraph, &fo, &o->h->layout, &ie)) != GLAYINLINE_OK) {
       return to_glay(lr, &ie, error);
@@ -5253,6 +5263,7 @@ static GLAY_Result lay_paragraphs(Para * o, Para * f, Room * room, double top, L
     else {
       GLAYINLINE_FlowOptions ff = fo;
       ff.end_byte = stop;
+      f->end_byte = stop;
       if ((lr = glayinline_paragraph_layout_boxes(f->h->paragraph, &ff, &f->h->layout, &ie)) != GLAYINLINE_OK) {
         return to_glay(lr, &ie, error);
       }
@@ -5269,6 +5280,9 @@ static GLAY_Result lay_paragraphs(Para * o, Para * f, Room * room, double top, L
       for (size_t k = 0; k < f->h->layout.line_count; k++) {
         fo.top += line_thickness(o->b.flow, &f->h->layout.lines[k]);
       }
+      o->start_byte = fo.start_byte;
+      o->line_base = fo.line_base;
+      o->top = fo.top;
       if ((lr = glayinline_paragraph_layout_boxes(o->h->paragraph, &fo, &o->h->layout, &ie)) != GLAYINLINE_OK) {
         return to_glay(lr, &ie, error);
       }
@@ -5348,7 +5362,7 @@ static GLAY_Result fit_line(Para * p, size_t li, const GLAYINLINE_Line * l, Room
     fo.top = l->box.y;
     fo.start_byte = l->start;
     fo.end_byte = l->end >= p->b.length ? 0 : l->end;
-    fo.line_base = li;
+    fo.line_base = p->line_base + li;
     fo.policy = GLAYINLINE_FLOW_PROGRESS;
     if ((lr = glayinline_paragraph_layout_boxes(fh->paragraph, &fo, &fh->layout, &ie)) != GLAYINLINE_OK) {
       holder_release(fh);
@@ -5369,12 +5383,12 @@ static GLAY_Result fit_line(Para * p, size_t li, const GLAYINLINE_Line * l, Room
   return fail(error, GLAY_ERR_INTERNAL, "layout-inline did not set a text-fit line on one line at its factor", "layout-inline");
 }
 
-/* CSS Text 5 `text-fit` on the block container `cs` of `p`, laid out as one paragraph (no ::first-line twin): each
-   line's factor from layout-inline, measured on the paragraph laid without justification (a justified line has used its
-   room), and each line whose factor is not 1 laid again at it (fit_line()). Off where the room depends on the block
-   position: with an initial letter (and floats, from step 7). */
-static GLAY_Result fit_lines(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * cs, Para * p, Room * room,
-    GLAY_Error * error) {
+/* CSS Text 5 `text-fit` on the block container `cs`, measured on `p`, one of its paragraphs as lay_paragraphs() laid it:
+   each line's factor from layout-inline (`p->factor`, `*on` true; false where text-fit is off), measured on the paragraph
+   laid without justification in the same flow (a justified line has used its room). Off where the room depends on the
+   block position: with an initial letter (and floats, from step 7). */
+static GLAY_Result fit_measure(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * cs, Para * p, Room * room,
+    GLAYINLINE_TextFitScope * scope_out, bool * on, GLAY_Error * error) {
   Holder * h = p->h;
   const GLAY_Allocator * a = h->a;
   GLAYINLINE_TextFitMode mode;
@@ -5387,11 +5401,12 @@ static GLAY_Result fit_lines(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Styl
   const GLAYINLINE_Paragraph * mp = h->paragraph;
   const GLAYINLINE_Layout * ml = &h->layout;
   size_t n = h->layout.line_count, count = 0;
-  bool any = false;
   GLAY_Result r = GLAY_OK;
+  *on = false;
   if (!glay__text_fit(&env->t, cs, &mode, &scope, &limit) || !n || !p->b.count || room->letter) {
     return GLAY_OK;
   }
+  *scope_out = scope;
   memset(&ie, 0, sizeof ie);
   memset(&plain_layout, 0, sizeof plain_layout);
   if (p->po.align == GLAYINLINE_ALIGN_JUSTIFY) {
@@ -5403,7 +5418,10 @@ static GLAY_Result fit_lines(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Styl
     memset(&fo, 0, sizeof fo);
     fo.boxes = room_box;
     fo.ctx = room;
-    fo.top = room->first_top;
+    fo.top = p->top;
+    fo.start_byte = p->start_byte;
+    fo.end_byte = p->end_byte;
+    fo.line_base = p->line_base;
     fo.policy = GLAYINLINE_FLOW_PROGRESS;
     if ((lr = glayinline_paragraph_create(h->text, p->b.length, h->spans, p->b.count, &po, a, &plain, &ie)) != GLAYINLINE_OK) {
       return to_glay(lr, &ie, error);
@@ -5433,7 +5451,22 @@ static GLAY_Result fit_lines(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Styl
     r = fail(error, GLAY_ERR_INTERNAL, "layout-inline gave a text-fit factor count other than the line count", "layout-inline");
     goto done;
   }
-  for (size_t li = 0; li < n && r == GLAY_OK; li++) {
+  *on = true;
+done:
+  if (plain) {
+    glayinline_layout_free(&plain_layout);
+    glayinline_paragraph_free(plain);
+  }
+  return r;
+}
+
+/* Each line of `p` whose factor (fit_measure()) is not 1 laid again at it (fit_line()). */
+static GLAY_Result fit_apply(Para * p, Room * room, GLAY_Error * error) {
+  Holder * h = p->h;
+  const GLAY_Allocator * a = h->a;
+  bool any = false;
+  GLAY_Result r = GLAY_OK;
+  for (size_t li = 0; li < p->fit_count && r == GLAY_OK; li++) {
     const GLAYINLINE_Line * l = &h->layout.lines[li];
     if (p->factor[li] == 1 || !(p->factor[li] > 0) || l->start >= l->end || phantom(&p->b, h->text, l)) {
       p->factor[li] = 1; /* a factor of 0 (fixed parts overflow) has no text to set: it is left as laid */
@@ -5441,11 +5474,6 @@ static GLAY_Result fit_lines(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Styl
     }
     r = fit_line(p, li, l, room, &p->factor[li], &p->fit[li], error);
     any = true;
-  }
-done:
-  if (plain) {
-    glayinline_layout_free(&plain_layout);
-    glayinline_paragraph_free(plain);
   }
   if (r == GLAY_OK && !any) {
     a->free_fn(a->ctx, p->fit);
@@ -5455,6 +5483,43 @@ done:
     p->fit_count = 0;
   }
   return r;
+}
+
+/* CSS Text 5 `text-fit` on the block container `cs` of the lines `laid` holds: its first line's paragraph, when it has a
+   ::first-line, and the ordinary one. The two are one block's lines: under `consistent` "all lines in the container are
+   scaled with a single scaling factor", the smallest of both; under `per-line` the first line is not scaled where it is
+   the block's last or ends at a forced break, which layout-inline reads from its line, laid to where the ordinary
+   paragraph goes on. */
+static GLAY_Result fit_lines(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * cs, const Laid * laid, Room * room,
+    GLAY_Error * error) {
+  Para * ps[2] = {laid->first, laid->rest};
+  bool on[2] = {false, false};
+  GLAYINLINE_TextFitScope scope = GLAYINLINE_TEXT_FIT_CONSISTENT;
+  double least = INFINITY;
+  GLAY_Result r;
+  for (int i = 0; i < 2; i++) {
+    if (ps[i] && (r = fit_measure(env, cs, ps[i], room, &scope, &on[i], error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  if (scope == GLAYINLINE_TEXT_FIT_CONSISTENT) {
+    for (int i = 0; i < 2; i++) {
+      for (size_t li = 0; on[i] && li < ps[i]->fit_count; li++) {
+        least = ps[i]->factor[li] < least ? ps[i]->factor[li] : least;
+      }
+    }
+    for (int i = 0; i < 2; i++) {
+      for (size_t li = 0; on[i] && li < ps[i]->fit_count; li++) {
+        ps[i]->factor[li] = least;
+      }
+    }
+  }
+  for (int i = 0; i < 2; i++) {
+    if (on[i] && (r = fit_apply(ps[i], room, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  return GLAY_OK;
 }
 
 /* The fragment of an initial letter (its run `run` on line `l`, its first): its border box, where its baseline was put,
@@ -6372,8 +6437,8 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   if ((r = lay_paragraphs(&p, twin ? &q : NULL, &room, shift, &laid, error)) != GLAY_OK) {
     goto done;
   }
-  /* text-fit (CSS Text 5): a block with a ::first-line is refused it (glay__text_first_line_differs()). */
-  if (!twin && (r = fit_lines(env, (const GMARK_CSS_Computed_Style *)glay_box_style(box), &p, &room, error)) != GLAY_OK) {
+  /* text-fit (CSS Text 5), over the first line's paragraph and the ordinary one. */
+  if ((r = fit_lines(env, (const GMARK_CSS_Computed_Style *)glay_box_style(box), &laid, &room, error)) != GLAY_OK) {
     goto done;
   }
   /* A line clamp (CSS Overflow 4): where its clamp point falls among these lines, and the block overflow ellipsis. */

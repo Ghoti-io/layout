@@ -1881,9 +1881,13 @@ inline boxes' content areas are scaled with it, and the lines after it move by
 the change in its height. The factor fills the room in real arithmetic, and the
 scaled advances are on layout-inline's grid, so a line that comes out one step
 too wide is laid again at a factor a thousandth smaller. Scaling is off beside
-an initial letter, whose room depends on the block position, and a block with a
-::first-line is refused it (3.9d1), because its first line is a paragraph of its
-own. Intrinsic sizes are of the unscaled text.
+an initial letter, whose room depends on the block position. A block with a
+::first-line has its first line in a paragraph of its own, laid to where the
+ordinary one goes on; the two are measured in the flows they were laid in and
+are one block's lines: under `consistent` they take the smallest factor of both
+("all lines in the container are scaled with a single scaling factor"), and
+under `per-line` the first line is left where it ends at a forced break or is
+the block's last. Intrinsic sizes are of the unscaled text.
 
 **Line boxes and fragments.** The paragraph is laid out once per layout of the
 container, with `glayinline_paragraph_layout_boxes()` under the layout budget.
@@ -2492,7 +2496,7 @@ section's "Images" has it.
 - `font-variant-alternates`: a function whose name `@font-feature-values`
   defines differently for two families a span can be set in (1b, below), and, without the styled tree's
   `feature_values`, any function (`-`). A ::first-line that sets a text
-  property a span reads, and `text-fit` with a ::first-line (3.9d1, above).
+  property a span reads (3.9d1, above).
 - `text-autospace: punctuation` (out: the pinned text defines it only by a
   reference outside the pin).
 - `hyphens: auto` in a language no patterns were given for (`-`, above).

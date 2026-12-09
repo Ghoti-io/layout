@@ -363,13 +363,79 @@ TEST(TextFit, JustifyIsAppliedAfter) {
   EXPECT_EQ(l.at(p.el("#s")), R(120, 0, 80, 40));
 }
 
-// A block with a ::first-line is refused text-fit (its first line is a paragraph of its own).
-TEST(TextFit, AFirstLineIsRefused) {
-  Page p("<div id=a>XX X</div>", std::string(kAhem) + "#a{width:160px;text-fit:grow} #a::first-line{color:red}");
-  TextContext cx(p);
-  Laid l;
-  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
-  EXPECT_TRUE(cx.refused_with("text-fit in a block with a ::first-line (3.9d1)")) << cx.all();
+// A block with a ::first-line: its first line is a paragraph of its own, and the two are one block's lines. Under
+// `consistent` all of them take the smallest factor ("all lines in the container are scaled with a single scaling
+// factor"); under `per-line` the first line is left where it ends at a forced break ("lines that end in a forced
+// break are not scaled"), and `per-line-all` scales it.
+TEST(TextFit, WithAFirstLine) {
+  struct T {
+    const char * fit;
+    Rect f, g, s;
+  } cases[] = {
+      // The first line, 80px at 10px, grows by 2; the second fills its room; the last, 80px, grows by 2 but under
+      // per-line.
+      {"grow per-line-all", R(0, 0, 160, 20), R(0, 20, 160, 20), R(0, 40, 160, 40)},
+      {"grow per-line", R(0, 0, 160, 20), R(0, 20, 160, 20), R(0, 40, 80, 20)},
+      // The full second line's 1 is the smallest.
+      {"grow", R(0, 0, 80, 10), R(0, 10, 160, 20), R(0, 30, 80, 20)},
+      {"grow consistent", R(0, 0, 80, 10), R(0, 10, 160, 20), R(0, 30, 80, 20)},
+      // Measured without justification, in the flows the two paragraphs were laid in.
+      {"grow per-line-all;text-align:justify", R(0, 0, 160, 20), R(0, 20, 160, 20), R(0, 40, 160, 40)},
+  };
+  for (const T & k : cases) {
+    Page p("<div id=a><span id=f>XXXXXXXX</span> <span id=g>XXXXXXXX</span> <span id=s>XXXX</span></div>",
+        std::string(kAhem) + "#a{width:160px;text-fit:" + k.fit + "} #a::first-line{font-size:10px}");
+    TextContext cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    EXPECT_TRUE(cx.refused.features.empty()) << k.fit << ": " << cx.all();
+    EXPECT_EQ(l.at(p.el("#f")), k.f) << k.fit;
+    EXPECT_EQ(l.at(p.el("#g")), k.g) << k.fit;
+    EXPECT_EQ(l.at(p.el("#s")), k.s) << k.fit;
+  }
+  // The ordinary paragraph's lines are the block's lines after the first: the first-line indent stays on the first.
+  {
+    Page p("<div id=a><span id=f>XXXX</span> <span id=g>XXXXXXXX</span> <span id=s>XX</span></div>",
+        std::string(kAhem) + "#a{width:160px;text-indent:40px;text-fit:grow per-line-all} #a::first-line{font-size:10px}");
+    TextContext cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    EXPECT_TRUE(cx.refused.features.empty()) << cx.all();
+    EXPECT_EQ(l.at(p.el("#f")), R(40, 0, 120, 30)); // 40px of text and 80px of room: by 3
+    EXPECT_EQ(l.at(p.el("#g")), R(0, 30, 160, 20));
+    EXPECT_EQ(l.at(p.el("#s")), R(0, 50, 160, 80));
+  }
+  // And a hanging indent stays off the first line only: the ordinary paragraph's first line, laid again, is indented.
+  {
+    Page p("<div id=a><span id=f>XXXXXXXXXXXXXXXX</span> <span id=g>XXXX</span> <span id=s>XX</span></div>",
+        std::string(kAhem) +
+            "#a{width:160px;text-indent:40px hanging;text-fit:grow per-line-all} #a::first-line{font-size:10px}");
+    TextContext cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    EXPECT_TRUE(cx.refused.features.empty()) << cx.all();
+    EXPECT_EQ(l.at(p.el("#f")), R(0, 0, 160, 10)); // a full first line, not indented
+    EXPECT_EQ(l.at(p.el("#g")), R(40, 10, 120, 30)); // 80px of text in 120px of room: by 1.5
+    EXPECT_EQ(l.at(p.el("#s")), R(40, 40, 120, 60));
+  }
+  // A first line that ends at a forced break.
+  struct U {
+    const char * fit;
+    Rect f, s;
+  } breaks[] = {
+      {"grow per-line", R(0, 0, 40, 10), R(0, 10, 40, 20)},
+      {"grow per-line-all", R(0, 0, 160, 40), R(0, 40, 160, 80)},
+  };
+  for (const U & k : breaks) {
+    Page p("<div id=a><span id=f>XXXX</span><br><span id=s>XX</span></div>",
+        std::string(kAhem) + "#a{width:160px;text-fit:" + k.fit + "} #a::first-line{font-size:10px}");
+    TextContext cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    EXPECT_TRUE(cx.refused.features.empty()) << k.fit << ": " << cx.all();
+    EXPECT_EQ(l.at(p.el("#f")), k.f) << k.fit;
+    EXPECT_EQ(l.at(p.el("#s")), k.s) << k.fit;
+  }
 }
 
 // ---- refused by name ----
