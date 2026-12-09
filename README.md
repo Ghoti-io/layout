@@ -76,6 +76,11 @@ make test
 sudo make install
 ```
 
+`make test` reads pinned third-party data from `third_party/`, which
+`tools/fonts/fetch.sh` (the test fonts) and `tools/cldr/fetch.sh` (the CLDR
+quotation marks the generated table is checked against) put there; each
+checks what it fetches against the SHA-256 it pins.
+
 Pass `PREFIX=` to every `make` command to build against, and install into, a
 prefix of your own. If a dependency is installed under a different prefix, add
 its `share/pkgconfig` to `PKG_CONFIG_PATH`, and pass
@@ -116,7 +121,9 @@ and Windows branches of the Makefile have not been run.
 
 LGPL-3.0-only. See [COPYING.LESSER](COPYING.LESSER) for the license, and
 [COPYING](COPYING) for the GPL text it is written as additional permissions
-on top of.
+on top of. The quotation marks `quotes: auto` uses are generated from Unicode
+CLDR data under the Unicode License v3; [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
+carries its notice.
 
 Contributions are not being accepted at this time; see
 [CONTRIBUTING.md](CONTRIBUTING.md) for what is useful instead.

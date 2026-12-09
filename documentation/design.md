@@ -628,7 +628,16 @@ and its license:
 platform tests file is copied from a checkout of the pinned commit
 (`tools/fonts/WPT_COMMIT`) when one is given, a repository file is copied, and
 each is checked against its SHA-256. `make check-fonts` checks every file by
-its SHA-256 before anything sets text in it. The answers program's font table
+its SHA-256 before anything sets text in it.
+
+`tools/cldr/fetch.sh [SOURCE]` puts the CLDR data `quotes: auto` reads in
+`third_party/cldr/`: LICENSE and every `main/<locale>/delimiters.json` of the
+npm package `tools/cldr/MANIFEST` pins, fetched or taken from a copy of its
+archive (both checked against the archive's SHA-256) or from an extracted
+copy, and checked against the content digest pinned there.
+`tools/cldr/gen_quotes.py` generates `src/flow/quotes_cldr.c` from it, and
+`make check-cldr` fails when that file is not what the generator writes, or
+when the data is missing, naming the fetch. The answers program's font table
 answers a query with the pinned families it names, in the query's order, so a
 character the first lacks falls back to the next as in a browser, and a query
 naming none of them has no face: a case whose text would fall back to another
@@ -983,7 +992,7 @@ it lands. A refusal names the step that builds it:
 | 3.3 | inline layout through layout-inline, and everything that holds text, in eight parts: |
 | 3.3a | inline formatting contexts: text and inline boxes, anonymous block boxes, inline box edges, line heights and the strut, the lines' baselines (built, below) |
 | 3.3b | atomic inlines (`inline-block`, `inline flow-root`, an inline of another writing mode) and the baseline model: `vertical-align: top` and `bottom`, `baseline-source`, `dominant-baseline` (built, below); `vertical-align: center` and the baselines other than the alphabetic one are layout-inline's to give (1b) |
-| 3.3c | markers placed inside and outside, `marker-side`, `font-variant-numeric`, inline list items, `run-in` (built, below); `list-item` on `::before` and `::after` waits on markup for the nested marker's style, `quotes: auto` on locale data (both 3.9), and `leader()` on layout-inline (1b) |
+| 3.3c | markers placed inside and outside, `marker-side`, `font-variant-numeric`, inline list items, `run-in` (built, below); `quotes: auto` from CLDR's delimiters (built, below); `list-item` on `::before` and `::after` waits on markup for the nested marker's style (3.9), and `leader()` on layout-inline (1b) |
 | 3.3d | `::first-line`, `::first-letter`, `initial-letter`, `text-box-trim`, decoration propagation (built, below); what layout-inline does not give is refused for it (1b), and the rest by name with its step |
 | 3.3e | the line height quirks of quirks and limited-quirks mode, the scripts that break by dictionary, the x-height and cap height measured from glyphs (built, below); what layout-inline does not give is refused for it (1b) |
 | 3.3f | the text properties: font features and variations, case transforms, line breaking, hyphenation by the caller's patterns, `tab-size`, justification and spacing, `inline-sizing`, `text-fit`, the content language (built, below); what layout-inline does not give is refused for it (1b) |
@@ -1112,9 +1121,20 @@ picks "a typographically appropriate quotation mark system" for the content
 language of the parent (CSS Generated Content 3 §4.1), which the spec points
 at CLDR for: CLDR's delimiters
 (`quotationStart`, `quotationEnd`, `alternateQuotationStart`,
-`alternateQuotationEnd` for each locale). That data is not in this
-repository, so a mark it would insert is refused (3.9), and moves the depth
-all the same.
+`alternateQuotationEnd` for each locale). Layout carries that data as a
+generated table (`src/flow/quotes_cldr.c`, CLDR 49 under the Unicode License
+v3, `THIRD_PARTY_NOTICES.md`): the first pair at depth 0, the alternate pair
+deeper. "The parent" is the parent of the element whose content or
+pseudo-element holds the mark, so a `<q lang=fr>` in German text is quoted
+as German is (the draft's change for issue 5478, "rather than the content
+language of the element itself"; both pinned browsers agree); the root
+element, which has none, uses its own. The styled tree's `lang` gives it.
+It is matched against CLDR's locale ids by RFC 4647 Lookup, ignoring case and
+dropping subtags from the end; a tag that matches nothing, and an unknown
+language, get the root locale `und`. Likely-subtag data is not used, so
+`zh-TW` gets `zh`'s marks. Under style containment (CSS Containment 2 §3.4)
+the depth starts inside the element where its context puts it, and goes back
+there after it.
 
 **List items** (CSS Lists 3 §2, §3) generate a `::marker` box as their first
 child, before `::before`, when the marker has contents: its own `content` list
@@ -2347,8 +2367,7 @@ section's "Images" has it.
   applies, inline-size containment of a replaced element, `contain: style` and
   `content-visibility: hidden` on a `::before` or `::after`, a `counter()` or
   `counters()` inside a style-contained element that would read a counter
-  from outside it, a quotation mark inside one, and a run-in before a block
-  whose contents are skipped.
+  from outside it, and a run-in before a block whose contents are skipped.
 - Of transforms ("Transforms" below), each 3.9: an `offset-path` other than
   `none`, `transform-style: preserve-3d`, and a transformed atomic inline under
   its block container's `perspective`.
@@ -2358,8 +2377,8 @@ section's "Images" has it.
   copy, aligned from the line's end edge (CSS Generated Content 3 §5), which only
   layout-inline knows once it has broken the line; it waits on a span in
   layout-inline that fills the rest of its line with a string.
-- `quotes: auto` (3.9, above) and `list-item` on `::before` and `::after`
-  (3.9, above), each waiting on something layout does not hold.
+- `list-item` on `::before` and `::after` (3.9, above), waiting on something
+  layout does not hold.
 - The text property values layout-inline does not build (1b): emphasis marks
   where the half-leading decides (§12, "Emphasis marks"),
   `text-emphasis-skip` other than `spaces punctuation`, `font-variant-emoji`,

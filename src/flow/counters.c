@@ -58,6 +58,7 @@
 
 #include "../core/box_internal.h"
 #include "flow_internal.h"
+#include "quotes_internal.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -118,11 +119,12 @@ struct GLAY_Counters {
   uint64_t seq;
   uint64_t quote_depth; /* CSS Generated Content 3, 4.2 */
   uint64_t births;      /* counters instantiated since the reset */
-  /* The style-contained elements open (CSS Containment 2, 3.4): each one's depth, and the births before it. A counter
-     born before the innermost one is from outside it. */
+  /* The style-contained elements open (CSS Containment 2, 3.4): each one's depth, the births before it, and the quote
+     depth there. A counter born before the innermost one is from outside it. */
   struct {
     size_t depth;
     uint64_t births;
+    uint64_t quotes;
   } * bounds;
   size_t bound_count, bound_cap;
   Instance * inst;
@@ -510,6 +512,7 @@ GLAY_Result glay__counters_contain(GLAY_Counters * c, GLAY_Error * error) {
   GROW(c, bounds, bound_count, bound_cap);
   c->bounds[c->bound_count].depth = c->depth;
   c->bounds[c->bound_count].births = c->births;
+  c->bounds[c->bound_count].quotes = c->quote_depth;
   c->bound_count++;
   return GLAY_OK;
 }
@@ -531,6 +534,9 @@ void glay__counters_close(GLAY_Counters * c) {
       }
     }
     c->scope_count = kept;
+    /* The quotes inside it moved the depth for what is inside it only (CSS Containment 2, 3.4: "changes to the depth of
+       quote nesting by these values inside the subtree do not affect the depth of quote nesting outside the subtree"). */
+    c->quote_depth = c->bounds[c->bound_count - 1].quotes;
     c->bound_count--;
   }
 }
@@ -757,11 +763,8 @@ static GLAY_Result quote(GLAY_Counters * c, const GLAY_FlowProps * props, const 
   if (!mark) {
     return GLAY_OK;
   }
-  if (c->bound_count) {
-    /* CSS Containment 2, 3.4 scopes the quote depth to a style-contained element's subtree, which is not built. */
-    return g->refuse(g->user, g->node, g->pseudo, "contain: style: a quotation mark inside a style-contained element", "3.9",
-        error);
-  }
+  /* Under style containment the depth started where its context put it and goes back there after the element
+     (glay__counters_close()), so a mark inside reads the depth as it is. */
   quotes = gmark_css_computed_root(g->style, props->quotes);
   if (!quotes) {
     return fail(error, GLAY_ERR_INTERNAL, "markup has no computed quotes", "quotes");
@@ -770,10 +773,25 @@ static GLAY_Result quote(GLAY_Counters * c, const GLAY_FlowProps * props, const 
     return GLAY_OK;
   }
   if (glay__is_keyword(quotes, "auto")) {
-    /* The content language's quotation marks (Generated Content 3, `quotes: auto`: "appropriate for the content
-       language", CLDR's delimiters suggested). No table of them is on hand and the spec gives no fixed fallback, so
-       the value waits on that data (design.md §12, quotation marks). */
-    return g->refuse(g->user, g->node, g->pseudo, "generated content: quotes: auto", "3.9", error);
+    /* "A typographically appropriate quotation mark system is automatically chosen by the UA based on the content
+       language of the parent (or, if there is no parent, of the element itself)" (Generated Content 3, `quotes`). The
+       property applies to elements, and the element here is the one whose content or pseudo-element holds the mark
+       (`g->node`, that of a ::before::marker included): its parent's language, so that a `<q lang=fr>` in German text
+       is quoted as German is (the change the draft lists for issue 5478, "rather than the content language of the
+       element itself", which reading the parent as the ::before's would undo). The marks are CLDR's for that language
+       (glay__quotes_for_language(): the root locale's when the language is not known); its first pair at depth 0, its
+       alternate pair deeper, as the last pair repeats. */
+    const char * lang = NULL;
+    size_t lang_length = 0;
+    const GLAY_QuoteMarks * marks;
+    const char * mark_text;
+    if (glay_styled_tree_has(c->tree, GLAY_STYLED_CB_LANG)) {
+      GLAY_Node parent = c->tree->parent(c->tree->user, g->node);
+      lang = c->tree->lang(c->tree->user, parent ? parent : g->node, &lang_length);
+    }
+    marks = glay__quotes_for_language(lang, lang ? lang_length : 0);
+    mark_text = open ? marks->open[depth ? 1 : 0] : marks->close[depth ? 1 : 0];
+    return text_piece(c, mark_text, strlen(mark_text), error);
   }
   if (quotes->kind != GMARK_CSS_VAL_LIST || quotes->child_count == 0) {
     return fail(error, GLAY_ERR_INTERNAL, "markup gave quotes that are neither a keyword nor pairs of strings", "quotes");

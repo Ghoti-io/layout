@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>quotes-auto-languages</title>
+<meta name="spec" content="css-content-3 4.1, 4.2">
+<meta name="assert" content="quotes: auto chooses CLDR's quotation marks for the content language of the q's parent (a q in another language than its parent is quoted in its parent's): the first pair at depth 0 and the alternate pair deeper, set in Lato, whose marks differ in width (at a size where a font unit is 1/64 px); a language CLDR does not know gets the root locale's.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: Lato; src: url(/fonts/Lato-Medium.ttf); }
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+q { quotes: auto; }
+span { display: inline-block; font: 31.25px/40px Lato; }
+</style>
+<div id="a" lang="en"><span id="a1"><q></q></span> <span id="a2"><q><q></q></q></span></div>
+<div id="b" lang="fr"><span id="b1"><q></q></span> <span id="b2"><q><q></q></q></span></div>
+<div id="c" lang="de-CH"><span id="c1"><q></q></span> <span id="c2"><q><q></q></q></span></div>
+<div id="d" lang="fr-CH"><span id="d1"><q></q></span> <span id="d2"><q><q></q></q></span></div>
+<div id="e" lang="x-unknown"><span id="e1"><q></q></span> <span id="e2"><q><q></q></q></span></div>
+<div id="f" lang="de"><span id="f1"><q lang="fr"></q></span> <span id="f2"><q lang="fr"><q lang="en"></q></q></span></div>
+<div id="g" lang="pt-AO"><span id="g1"><q></q></span> <span id="g2"><q><q></q><q></q></q></span></div>

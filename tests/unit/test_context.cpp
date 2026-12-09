@@ -31,6 +31,10 @@
 
 #include "test_helpers.h"
 
+extern "C" {
+#include "../../src/flow/quotes_internal.h"
+}
+
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -549,7 +553,7 @@ TEST(Generated, ContentIsRefusedByItsStep) {
       {"content:counter(c, decimal)", nullptr},
       {"content:disc", nullptr},
       {"content:counter(c, symbols(cyclic url(a.png)))", "generated content: a counter style with an image symbol (3.9)"},
-      {"content:open-quote", "generated content: quotes: auto (3.9)"}, // the initial quotes
+      {"content:open-quote", nullptr}, // the initial quotes, auto
       {"content:open-quote;quotes:none", nullptr},
       {"content:open-quote;quotes:'' ''", nullptr},
       {"content:open-quote;quotes:'<' '>'", nullptr},
@@ -853,18 +857,110 @@ TEST(Counters, QuotationMarks) {
   EXPECT_EQ(TX(p, "#z", GLAY_PSEUDO_BEFORE), "xy");
 }
 
+// `quotes: auto` (Generated Content 3, `quotes`): CLDR's marks for the content language of the parent of the element
+// whose ::before or ::after holds the mark; the first pair at depth 0 and the alternate pair at every depth below it. CLDR 49's delimiters: en and the root locale “ ” ‘ ’, fr « » « », fr-CH « » ‹ ›, de and de-CH „ “ ‚ ‘,
+// pt “ ” ‘ ’ and pt-AO « » “ ”, ja 「 」 『 』.
+TEST(Counters, QuotesAutoByLanguage) {
+  Page p("<div lang=en><p id=en></p></div><div lang=fr><p id=fr></p></div><div lang=fr-CH><p id=frch></p></div>"
+         "<div lang=de-CH><p id=dech></p></div><div lang=pt-AO><p id=ptao></p></div><div lang=PT-br><p id=ptbr></p></div>"
+         "<div lang=ja><p id=ja></p></div><div lang=x-unknown><p id=xu></p></div><div><p id=none></p></div>"
+         "<div lang=de><p lang=fr id=in></p></div><div lang=zh-Hant-TW><p id=zh></p></div>",
+      "p::before{display:block;content:open-quote open-quote open-quote}"
+      " p::after{display:block;content:close-quote close-quote close-quote}");
+  Context cx(p, false);
+  layout(cx, viewport());
+  EXPECT_TRUE(cx.refused.features.empty());
+  const struct {
+    const char * id, * before, * after;
+  } want[] = {
+      {"#en", "“‘‘", "’’”"},
+      {"#fr", "«««", "»»»"},
+      {"#frch", "«‹‹", "››»"},
+      {"#dech", "„‚‚", "‘‘“"},
+      {"#ptao", "«““", "””»"},
+      {"#ptbr", "“‘‘", "’’”"},  // pt, case ignored
+      {"#ja", "「『『", "』』」"},
+      {"#xu", "“‘‘", "’’”"},    // nothing matches: the root locale
+      {"#none", "“‘‘", "’’”"},  // no language
+      {"#in", "„‚‚", "‘‘“"},    // its parent's language, not its own
+      {"#zh", "「『『", "』』」"}, // zh-Hant
+  };
+  for (const auto & w : want) {
+    EXPECT_EQ(TX(p, w.id, GLAY_PSEUDO_BEFORE), w.before) << w.id;
+    EXPECT_EQ(TX(p, w.id, GLAY_PSEUDO_AFTER), w.after) << w.id;
+  }
+}
+
+// The root element has no parent, so its own language chooses (a second <html> tag in the body gives the root its
+// attributes, HTML's "in body" insertion mode).
+TEST(Counters, QuotesAutoOnTheRoot) {
+  Page p("<html lang=fr><p>x</p>", "html::before{display:block;content:open-quote}");
+  Context cx(p, false);
+  layout(cx, viewport());
+  EXPECT_TRUE(cx.refused.features.empty());
+  EXPECT_EQ(TX(p, "html", GLAY_PSEUDO_BEFORE), "«");
+}
+
+// Style containment scopes the quote depth (CSS Containment 2, 3.4): inside the element it starts where its context
+// puts it, and what the marks inside do to it does not reach past the element. Here the depth is 1 entering #c, 2 then
+// 3 inside it (alternates past the first pair), and 1 again after it, where a close takes it to 0.
+TEST(Counters, QuotesUnderStyleContainment) {
+  Page p("<div id=o><div id=c><div id=i1></div><div id=i2></div></div><div id=after></div></div>",
+      "div{quotes:'<' '>' '[' ']'} #o::before{display:block;content:open-quote} #c{contain:style}"
+      " #i1::before,#i2::before{display:block;content:open-quote}"
+      " #after::before{display:block;content:close-quote} #after::after{display:block;content:close-quote}");
+  Context cx(p, false);
+  layout(cx, viewport());
+  EXPECT_TRUE(cx.refused.features.empty());
+  EXPECT_EQ(TX(p, "#o", GLAY_PSEUDO_BEFORE), "<");
+  EXPECT_EQ(TX(p, "#i1", GLAY_PSEUDO_BEFORE), "[");
+  EXPECT_EQ(TX(p, "#i2", GLAY_PSEUDO_BEFORE), "[");
+  EXPECT_EQ(TX(p, "#after", GLAY_PSEUDO_BEFORE), ">"); // depth 1 to 0, not 3 to 2
+  EXPECT_EQ(TX(p, "#after", GLAY_PSEUDO_AFTER), "");  // at depth 0: no mark
+}
+
+// The lookup by itself (RFC 4647, 3.4 Lookup): subtags dropped from the end, ASCII case ignored, a whole id matched
+// and never a prefix of one, and the root locale when nothing matches.
+TEST(Counters, QuotesAutoLookup) {
+  const struct {
+    const char * tag, * open0, * open1;
+  } cases[] = {
+      {"fr", "«", "«"},
+      {"FR-ch", "«", "‹"},
+      {"fr-CH-x-private", "«", "‹"},  // x-private, then -x
+      {"fr-a-ext-x", "«", "«"},       // -x, -ext, then -a
+      {"de-CH-1996", "„", "‚"},
+      {"zh-Hant-HK", "「", "『"},
+      {"zh-TW", "“", "‘"},            // no likely subtags: zh
+      {"i-klingon", "“", "‘"},
+      {"x", "“", "‘"},
+      {"jaa", "“", "‘"},              // not ja, which is a prefix of it
+      {"j", "“", "‘"},                // not ja, which it is a prefix of
+      {"-", "“", "‘"},
+      {"", "“", "‘"},
+  };
+  for (const auto & k : cases) {
+    const GLAY_QuoteMarks * m = glay__quotes_for_language(k.tag, std::strlen(k.tag));
+    ASSERT_NE(m, nullptr) << k.tag;
+    EXPECT_STREQ(m->open[0], k.open0) << k.tag;
+    EXPECT_STREQ(m->open[1], k.open1) << k.tag;
+  }
+  EXPECT_STREQ(glay__quotes_for_language(nullptr, 0)->close[0], "”");
+  EXPECT_STREQ(glay__quotes_for_language("fr-CH-extra", 5)->open[1], "‹"); // the length bounds the tag
+}
+
 // A refused item contributes nothing to the text, and the box is still there.
 TEST(Counters, ARefusedItemIsAbsentFromTheText) {
   Page p("<div id=a></div><div id=b></div>",
       "#a::before{display:block;content:'[' counter(c, symbols(cyclic url(a.png))) ']'}"
-      " #b::before{display:block;content:'(' open-quote ')'}");
+      " #b::before{display:block;content:'(' leader('.') ')'}");
   Context cx(p, false);
   layout(cx, viewport());
   EXPECT_EQ(TX(p, "#a", GLAY_PSEUDO_BEFORE), "[]");
   EXPECT_EQ(TX(p, "#b", GLAY_PSEUDO_BEFORE), "()");
   ASSERT_EQ(cx.refused.features.size(), 2u);
   EXPECT_EQ(cx.refused.features[0], "generated content: a counter style with an image symbol (3.9)");
-  EXPECT_EQ(cx.refused.features[1], "generated content: quotes: auto (3.9)");
+  EXPECT_EQ(cx.refused.features[1], "generated content: leader() (1b)");
 }
 
 // zoom is defined by CSS Viewport, which is not among the pinned drafts: a zoom other than 1, on a block box or an inline

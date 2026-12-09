@@ -435,7 +435,6 @@ TEST(Marker, Refusals) {
     const char * sheet;
     const char * feature;
   } cases[] = {
-      {"#a::before{content:open-quote;quotes:auto}", "generated content: quotes: auto (3.9)"},
       {"#a::before{content:leader('.')}", "generated content: leader() (1b)"},
       {"#a{display:list-item;list-style-type:symbols(cyclic url(x.png))}",
           "generated content: a counter style with an image symbol (3.9)"},

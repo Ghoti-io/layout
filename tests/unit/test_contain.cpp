@@ -337,8 +337,7 @@ TEST(Contain, WhatIsRefusedIsNamed) {
       {"<div id=a><span id=b>X</span></div>", "#a{counter-reset:n} #b{contain:style} #b::before{content:counter(n)}",
           "contain: style: counter() or counters() reading a counter from outside the style-contained element (3.9)"},
       {"<div id=a><span id=b>X</span></div>", "#b{contain:style} #b::before{content:counter(n)}", nullptr},
-      {"<div id=a><q>X</q></div>", "#a{contain:style;quotes:'<' '>'}",
-          "contain: style: a quotation mark inside a style-contained element (3.9)"},
+      {"<div id=a><q>X</q></div>", "#a{contain:style;quotes:'<' '>'}", nullptr},
       {"<div id=a><q>X</q></div>", "#a{contain:layout paint size;quotes:'<' '>'}", nullptr},
   };
   for (const Case & k : cases) {

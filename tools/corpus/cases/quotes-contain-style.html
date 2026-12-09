@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>quotes-contain-style</title>
+<meta name="spec" content="css-contain-2 3.4; css-content-3 4.2">
+<meta name="assert" content="Under style containment the quote depth inside the element starts where its context puts it, and what the quotes inside do to it does not reach past the element.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+div { quotes: "A" "B" "XX" "YY" "XXX" "YYY"; }
+span { display: inline-block; }
+.c { contain: style; }
+#c2::before { content: open-quote; }
+</style>
+<div id="a"><span id="a1"><q><span class="c" id="a2"><q></q><q><q></q></q></span><q></q></q></span></div>
+<div id="b"><span id="b1"><span class="c" id="b2"><q>X<q>Y</q></q>X<q></q></span><q></q></span></div>
+<div id="c"><span id="c1"><span class="c" id="c2">X</span><q></q></span></div>
