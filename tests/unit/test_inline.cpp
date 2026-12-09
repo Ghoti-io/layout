@@ -764,7 +764,13 @@ TEST(Refusals, InlineContentIsRefusedByName) {
           "an inline box in vertical text of a font, line-height or vertical-align other than its block container's (1b)"},
       {"<div><span id=a>X<b>Y</b></span></div>", "#a{unicode-bidi:isolate}",
           "unicode-bidi: isolate, isolate-override or plaintext on an inline box whose content is more than one text run (1b)"},
-      {"<div><span id=a>X</span></div>", "#a{white-space:pre}", "white-space: an inline box's other than its block container's (1b)"},
+      // Each inline box has its own white space (CSS Text 3, 4.1.1 and 5.1); text with no box of its own in
+      // layout-inline's paragraph has the one of the box it is in.
+      {"<div><span id=a>X</span></div>", "#a{white-space:pre}", nullptr},
+      {"<div><span id=a>X <span id=b>Y</span></span></div>", "#a{white-space:nowrap} #b{white-space:break-spaces}", nullptr},
+      {"<div>X<span id=c>Y</span></div>", "#c{display:contents;white-space:pre}",
+          "white-space: text with no inline box of its own in layout-inline's paragraph (a display: contents element's, or an "
+          "inline box the line height quirk sets aside) other than the box it is in (1b)"},
       // Nested boxes are layout-inline's tree, each with its strut and shift; only an alignment to an edge or middle
       // inside a shifted box is refused, which could not be found on a line of it alone.
       {"<div><span id=a>X<span id=b>Y</span></span></div>", "#b{font-size:30px}", nullptr},
@@ -1101,6 +1107,13 @@ TEST(Br, Refusals) {
           "a br element where white-space-collapse is discard or preserve-spaces (1b)"},
       {"<div id=a>X<br>Y</div>", "#a{white-space-collapse:preserve-spaces}",
           "a br element where white-space-collapse is discard or preserve-spaces (1b)"},
+      // The white space of the box the br is in decides, not the block container's.
+      {"<div>X<span id=a>Y<br>Z</span></div>", "#a{white-space-collapse:preserve-spaces}",
+          "a br element where white-space-collapse is discard or preserve-spaces (1b)"},
+      {"<div id=a>X<span id=s>Y<br>Z</span></div>", "#a{white-space-collapse:discard} #s{white-space-collapse:collapse}", nullptr},
+      // A wide character in a box that keeps its white space is still the one before a segment break after that box.
+      {"<div>一<span style='white-space:pre'>二</span>\n三<br>Y</div>", "",
+          "a segment break between East Asian characters in a paragraph with a br element (white-space-collapse: collapse) (1b)"},
       {"<div>X<br>Y</div>", "br{display:inline-block}", "a br element whose display is inline-level and not inline (3.9)"},
       {"<div>X<br>Y</div>", "br{margin-left:3px}", "a br element with an inline-axis margin, border or padding (3.9)"},
       {"<div>X<br>Y</div>", "br{padding-top:3px}", nullptr}, // block-axis: a br's own box has no part in its line
@@ -1279,6 +1292,9 @@ TEST(Br, EdgesAndObjectsLayoutInlineDrawsElsewhereAreRefused) {
       {"<div><span style='margin-right:6px'>Z<br><br></span>Q</div>", "", end},
       {"<div><span style='margin-left:6px'>Z<br><br></span>Q</div>", "", nullptr},
       {"<div style='white-space:pre'><span style='margin-right:6px'>Z\n<br></span>Q</div>", "", end},
+      // Whether a segment break is a forced break of its own is its own box's white space, not the block container's.
+      {"<div><span style='margin-right:6px;white-space:pre'>Z\n<br></span>Q</div>", "", end},
+      {"<div style='white-space:pre'><span style='margin-right:6px;white-space:normal'>Z\n<br></span>Q</div>", "", nullptr},
       {"<div><span style='margin:0 6px'><span style='margin:0 9px'><br></span>Z</span></div>", "", nullptr}, // an object first
       {"<div id=a>Y<span style='margin:0 6px'><br></span>Z</div>", "#a{direction:rtl}", nullptr},
       {"<div id=a>Y<span style='margin:0 6px'></span><br>Z</div>", "#a{direction:rtl}", nullptr},

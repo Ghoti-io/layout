@@ -152,7 +152,8 @@ TEST(Ruby, AnAnnotationStandsOverItsBase) {
 }
 
 // Each column is as wide as its widest content, and every base and annotation spans its column (CSS Ruby 1, 3.1.1);
-// an annotation wider than its base widens the column and does not overhang its neighbors.
+// an annotation wider than its base widens the column, and hangs 5 px (0.5ic of its font) over the Y beside the ruby,
+// which overlaps the ruby container box (5.1).
 TEST(Ruby, ColumnsAreAsWideAsTheirWidestContent) {
   Page p("<div id=a>Y<ruby id=r><span id=b1 style='display:ruby-base'>X</span><span id=b2 style='display:ruby-base'>XX"
          "</span><rt id=t1>pppp</rt><rt id=t2>p</rt></ruby><span id=y>Y</span></div>"
@@ -162,15 +163,36 @@ TEST(Ruby, ColumnsAreAsWideAsTheirWidestContent) {
   Laid l;
   ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
-  EXPECT_EQ(l.at(p.el("#r")), R(20, 10, 80, 20));
-  EXPECT_EQ(l.at(p.el("#b1")), R(20, 10, 40, 20));
-  EXPECT_EQ(l.at(p.el("#b2")), R(60, 10, 40, 20));
-  EXPECT_EQ(l.at(p.el("#t1")), R(20, 0, 40, 10));
-  EXPECT_EQ(l.at(p.el("#t2")), R(60, 0, 40, 10));
-  EXPECT_EQ(l.at(p.el("#y")), R(100, 10, 20, 20));
-  EXPECT_EQ(l.at(p.el("#r2")), R(20, 40, 100, 20));
-  EXPECT_EQ(l.at(p.el("#t3")), R(20, 30, 100, 10));
-  EXPECT_EQ(l.at(p.el("#y2")), R(120, 40, 20, 20));
+  EXPECT_EQ(l.at(p.el("#r")), R(15, 10, 80, 20));
+  EXPECT_EQ(l.at(p.el("#b1")), R(15, 10, 40, 20));
+  EXPECT_EQ(l.at(p.el("#b2")), R(55, 10, 40, 20));
+  EXPECT_EQ(l.at(p.el("#t1")), R(15, 0, 40, 10));
+  EXPECT_EQ(l.at(p.el("#t2")), R(55, 0, 40, 10));
+  EXPECT_EQ(l.at(p.el("#y")), R(95, 10, 20, 20));
+  EXPECT_EQ(l.at(p.el("#r2")), R(15, 40, 100, 20));
+  EXPECT_EQ(l.at(p.el("#t3")), R(15, 30, 100, 10));
+  EXPECT_EQ(l.at(p.el("#y2")), R(110, 40, 20, 20));
+}
+
+// CSS Ruby 1, 5.1: an annotation longer than its base hangs over the text beside the ruby (by 0.5ic of its font, as
+// Chromium does). The ruby container box keeps spanning its column, which the text beside it overlaps, and so does an
+// annotation of another level over the same base. Over an empty base nothing hangs.
+TEST(Ruby, AnOverhangKeepsEveryBoxSpanningItsColumn) {
+  Page p("<div>Y<ruby id=r>X<rt id=t1>pppp</rt><rtc style='ruby-position:under'><rt id=t2>pp</rt></rtc></ruby>"
+         "<span id=y>Y</span></div>"
+         "<div>Y<ruby id=e><rt id=t3>pppp</rt></ruby><span id=y2>Y</span></div>",
+      kBase, false, true);
+  Context cx(p, false);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+  EXPECT_EQ(l.at(p.el("#r")), R(15, 10, 40, 20));
+  EXPECT_EQ(l.at(p.el("#t1")), R(15, 0, 40, 10));
+  EXPECT_EQ(l.at(p.el("#t2")), R(15, 30, 40, 10));
+  EXPECT_EQ(l.at(p.el("#y")), R(50, 10, 20, 20));
+  EXPECT_EQ(l.at(p.el("#e")).x, px(20));
+  EXPECT_EQ(l.at(p.el("#t3")).x, px(20));
+  EXPECT_EQ(l.at(p.el("#y2")).x, px(60));
 }
 
 // A ruby wider than its line overflows it with each annotation over its own base: none is moved back into the line.
@@ -263,7 +285,6 @@ TEST(Ruby, RefusalsNameTheirStep) {
     const char * feature;
     const char * step;
   } cases[] = {
-      {"<ruby style='ruby-align:start'>XX<rt>pppppp</rt></ruby>", "", "ruby-align: start (", "1b"},
       {"<ruby style='ruby-position:inter-character'>XX<rt>pp</rt></ruby>", "",
           "ruby-position: inter-character in a horizontal writing mode", "1b"},
       {"<ruby style='ruby-merge:merge'><span style='display:ruby-base'>X</span><span style='display:ruby-base'>X</span><rt>pp</rt>"
@@ -295,7 +316,7 @@ TEST(Ruby, RefusalsNameTheirStep) {
       {"<ruby>XX<rt>pp</rt></ruby>", "rt{text-justify:ruby no-compress}", "text-justify: no-compress on a ruby annotation", "1b"},
       {"<ruby><rb>X </rb><rb>X</rb><rt>p</rt><rt>p</rt></ruby>", "",
           "a ruby base ending in white space whose text-wrap-mode is not its ruby container's", "1b"},
-      {"<ruby style='white-space:nowrap'>XX<rt>pp</rt></ruby>", "", "white-space: an inline box's other than its block container's",
+      {"<ruby>XX<rt style='white-space-collapse:preserve'>pp</rt></ruby>", "", "white-space-collapse: a ruby annotation's other than its block container's",
           "1b"},
       {"<ruby>XX<rt style='visibility:collapse'>pp</rt></ruby>", "", "visibility: collapse on a ruby annotation", "3.9"},
       {"<ruby style='text-emphasis:dot'>XX<rt>pp</rt></ruby>", "", "text-emphasis-style in a ruby", "3.9"},
@@ -334,17 +355,21 @@ TEST(Ruby, ABlockInsideIsInlinified) {
     Laid l;
     ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_TRUE(cx.refused.features.empty()) << body << ": " << all(cx);
-    EXPECT_EQ(l.at(p.el("#k")), R(50, 10, 20, 20)) << body;
-    EXPECT_EQ(l.at(p.el("#t")), R(20, 0, 60, 10)) << body;
+    // The annotation hangs 5 px over each Y (5.1).
+    EXPECT_EQ(l.at(p.el("#k")), R(45, 10, 20, 20)) << body;
+    EXPECT_EQ(l.at(p.el("#t")), R(15, 0, 60, 10)) << body;
   }
 }
 
-// Every ruby property's value layout builds is taken without a refusal: `ruby-overhang` either way (neither
-// overhangs), `ruby-merge: merge` and `auto` over one annotation, and the ruby-align values layout-inline lays out.
+// Every ruby property's value layout builds is taken without a refusal: `ruby-overhang` either way, `ruby-merge: merge`
+// and `auto` over one annotation, and the four ruby-align values.
 TEST(Ruby, BuiltValuesAreNotRefused) {
   const char * styles[] = {
       "ruby{ruby-overhang:none}",
       "ruby{ruby-overhang:auto}",
+      "ruby{ruby-align:start}",
+      // A ruby container's own white space: its annotations' text-wrap-mode is not read (none is broken).
+      "ruby{white-space:nowrap}",
       "ruby{ruby-merge:merge}",
       "ruby{ruby-merge:auto}",
       "ruby{ruby-align:center}",

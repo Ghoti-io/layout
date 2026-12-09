@@ -1492,8 +1492,8 @@ static GLAY_Result shifted_check(GLAY_InlineEnv * env, const GMARK_CSS_Computed_
 }
 
 GLAY_Result glay__inline_check_nested(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container,
-    const GMARK_CSS_Computed_Style * shifted_in, const GMARK_CSS_Computed_Style * child, bool box, bool annotation,
-    bool unbroken, GLAY_InlineRefuseFn refuse, void * user, GLAY_Error * error) {
+    const GMARK_CSS_Computed_Style * parent, const GMARK_CSS_Computed_Style * shifted_in, const GMARK_CSS_Computed_Style * child,
+    bool box, bool annotation, bool unbroken, GLAY_InlineRefuseFn refuse, void * user, GLAY_Error * error) {
   GLAY_Result r;
   GMARK_CSS_Flow cflow = gmark_css_computed_flow(container);
   /* An inline box's `unicode-bidi` is set on its spans (paragraph_make()). A ruby annotation's text is not on the
@@ -1519,16 +1519,38 @@ GLAY_Result glay__inline_check_nested(GLAY_InlineEnv * env, const GMARK_CSS_Comp
       return r;
     }
   }
-  /* The paragraph's white space is its block container's: layout-inline sets one for the whole paragraph. A ruby base or
-     annotation, and what is inside one, is never broken across lines (ruby_make(), `group_break`: CSS Ruby 1, 3.4.2
-     allows breaking inside one and does not require it), and whether the line breaks between two bases, or beside the
-     ruby, is the text-wrap-mode of the box both sides are in (CSS Text 4, #white-space-wrapping), a base container's or
-     a ruby container's at the innermost: there its text-wrap-mode (the UA sheet's `nowrap`, CSS Ruby 1, Appendix A.1)
-     changes nothing. */
-  if ((!same(get(container, env->p.white_space_collapse), get(child, env->p.white_space_collapse)) ||
-          (!unbroken && !same(get(container, env->p.text_wrap_mode), get(child, env->p.text_wrap_mode)))) &&
-      (r = refuse(user, "white-space: an inline box's other than its block container's", "1b", error)) != GLAY_OK) {
-    return r;
+  /* Each of layout-inline's inline boxes has its own white-space-collapse and text-wrap-mode (boxes_make()), and each
+     character is treated as the box that holds it says (CSS Text 3, 4.1.1 and 5.1). Three things hold one of their own:
+     - A ruby annotation's text is set in a track of its own in the paragraph's pair, so an annotation, or what is in
+       one, whose white-space-collapse is other than its block container's is refused for layout-inline's step 1b.
+       Whether a line breaks inside a ruby base or annotation does not arise (`unbroken`: none is broken across lines,
+       ruby_make()'s `group_break`; CSS Ruby 1, 3.4.2 allows breaking inside one and does not require it), and between
+       two bases or beside the ruby it is the text-wrap-mode of the box both sides are in (CSS Text 4,
+       #white-space-wrapping), a base container's or a ruby container's at the innermost, so a text-wrap-mode there
+       (the UA sheet's `nowrap`, CSS Ruby 1, Appendix A.1) changes nothing.
+     - Text with no box of its own in layout-inline's tree (a `display: contents` element's, and under the line height
+       quirks an inline box with no inline-axis margin, border or padding that is not shifted, which takes no part in
+       the line height but through its text: in_tree()) is treated as the box it is in says, so one whose pair is other
+       than that box's is refused for 1b, which has no box that is not also a strut. */
+  {
+    const GMARK_CSS_Computed_Style * outer = parent ? parent : container;
+    GMARK_CSS_Flow chflow = gmark_css_computed_flow(child);
+    bool own = box && !(env->line_quirks && !glay__inline_has_edges(env, child, &chflow) && !glay__inline_shifted(env, child));
+    if (annotation &&
+        (!same(get(container, env->p.white_space_collapse), get(child, env->p.white_space_collapse)) ||
+            (!unbroken && !same(get(container, env->p.text_wrap_mode), get(child, env->p.text_wrap_mode)))) &&
+        (r = refuse(user, "white-space-collapse: a ruby annotation's other than its block container's", "1b", error)) != GLAY_OK) {
+      return r;
+    }
+    if (!annotation && !own &&
+        (!same(get(outer, env->p.white_space_collapse), get(child, env->p.white_space_collapse)) ||
+            !same(get(outer, env->p.text_wrap_mode), get(child, env->p.text_wrap_mode))) &&
+        (r = refuse(user,
+             "white-space: text with no inline box of its own in layout-inline's paragraph (a display: contents element's, or "
+             "an inline box the line height quirk sets aside) other than the box it is in",
+             "1b", error)) != GLAY_OK) {
+      return r;
+    }
   }
   if ((r = glay__text_check_nested(&env->t, container, child, annotation, refuse, user, error)) != GLAY_OK) {
     return r;
@@ -1540,12 +1562,12 @@ GLAY_Result glay__inline_check_nested(GLAY_InlineEnv * env, const GMARK_CSS_Comp
 }
 
 GLAY_Result glay__inline_check_marker(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container,
-    const GMARK_CSS_Computed_Style * shifted_in, const GMARK_CSS_Computed_Style * style,
+    const GMARK_CSS_Computed_Style * parent, const GMARK_CSS_Computed_Style * shifted_in, const GMARK_CSS_Computed_Style * style,
     GLAY_InlineRefuseFn refuse, void * user, GLAY_Error * error) {
   /* A marker's content is one span, its text, so its `unicode-bidi` (CSS Lists 3, 3.1: the UA sheet's isolate) is the
      control around that span, which layout-inline opens (paragraph_make()); an outside marker's is its own block
      container's. */
-  return glay__inline_check_nested(env, container, shifted_in, style, true, false, false, refuse, user, error);
+  return glay__inline_check_nested(env, container, parent, shifted_in, style, true, false, false, refuse, user, error);
 }
 
 GLAY_Result glay__inline_check_atomic(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container,
@@ -1932,11 +1954,6 @@ static Verdict read_ruby_align(const GLAY_InlineEnv * env, const GMARK_CSS_Compu
     /* CSS Ruby 1, `ruby-align`: start | center | space-between | space-around. */
     return impossible("markup gave a ruby-align that is not a keyword of it", "ruby-align");
   }
-  if (*out == GLAYINLINE_ANNOTATION_ALIGN_START) {
-    return refused("ruby-align: start (layout-inline gives a base of more than one character only a share of the room "
-                   "an annotation wider than it takes past it, and the annotation overlaps what follows)",
-        "1b");
-  }
   return ok_verdict();
 }
 
@@ -1993,12 +2010,14 @@ static Verdict read_ruby_level(const GLAY_InlineEnv * env, const GMARK_CSS_Compu
     return impossible("markup gave a ruby-overhang that is not a keyword of it", "ruby-overhang");
   }
   *merges = !glay__is_keyword(m, "separate");
-  /* Neither value overhangs. `auto` leaves "whether, how much, and under which conditions to overhang" to the UA, and
-     `spaces` allows overlapping adjacent spaces without requiring it, so no overhang meets both. layout-inline's
-     GLAYINLINE_RUBY_OVERHANG_AUTO is not taken: it hangs an annotation over a whole plain neighbor, whose glyphs it can
-     then collide with (which `auto` does not allow), and it moves an annotation inside its line box, off its own base,
-     when the ruby overflows the line. */
-  *overhang = GLAYINLINE_RUBY_OVERHANG_NONE;
+  /* `auto` leaves "whether, how much, and under which conditions to overhang" to the UA, as long as the overhang causes
+     no "collisions between the neighboring content and the ruby container's annotation boxes or its overlapped base's
+     contents" (CSS Ruby 1, 5.1). layout-inline's GLAYINLINE_RUBY_OVERHANG_AUTO hangs each side by at most half a
+     character of the annotation (the 0.5ic of JIS X 4051 that section names) or half the neighbor, and never over a
+     space, an object, annotated text, a bidirectional level change, a line's edge or text that reaches further toward the
+     ruby than the base does, which is Chromium's limit. `spaces` may overlap adjacent spaces only, and AUTO hangs over
+     none, so it is laid out as no overhang, which that value allows. */
+  *overhang = glay__is_keyword(o, "auto") ? GLAYINLINE_RUBY_OVERHANG_AUTO : GLAYINLINE_RUBY_OVERHANG_NONE;
   return ok_verdict();
 }
 
@@ -2324,6 +2343,15 @@ static GLAY_Result ruby_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan
       for (size_t j = 0; j < plan->annotation_count; j++) {
         in_level += plan->annotations[j].segment == a->segment && plan->annotations[j].level == a->level;
       }
+      {
+        /* The conditions of `auto` are the UA's (CSS Ruby 1, 5.1): an annotation over nothing but empty bases does not
+           hang over its neighbors, as in Chromium (whose limits layout-inline's AUTO takes); Firefox hangs none. */
+        bool empty = true;
+        for (size_t j = a->base_first; j <= a->base_last && empty; j++) {
+          empty = plan->bases[j].kind == GLAY_RUBY_BASE_EMPTY;
+        }
+        overhang = empty ? GLAYINLINE_RUBY_OVERHANG_NONE : overhang;
+      }
       if (merges && in_level > 1) {
         *v = refused("ruby-merge: merge or auto over more than one annotation (layout-inline gives merged annotations one track, "
                      "and not each annotation's box)",
@@ -2523,6 +2551,7 @@ typedef struct SpanInfo {
   bool initial;      /* the object an initial letter is in its line */
   bool brk;          /* a forced line break's segment break (glay__inline_break()) */
   bool ruby_empty;   /* an anonymous empty ruby base (CSS Ruby 1, 2.3.2): an object of no advance */
+  GLAYINLINE_WhiteSpaceCollapse ws; /* the white-space-collapse its characters are laid out under (paragraph_make()) */
 } SpanInfo;
 
 /* An initial letter (CSS Inline 3, 7): a ::first-letter with `initial-letter`, laid out as its own one-line paragraph at
@@ -2754,7 +2783,6 @@ static GLAY_Result object_before_breaks(Build * b, size_t i, GLAY_Error * error)
    it. */
 static void edge_spans(Build * b, size_t i) {
   Elem * e = &b->elems[i];
-  bool lf = glay__inline_lf_breaks(b->env, b->root_style);
   e->edge_first = e->first;
   e->edge_last = e->last;
   if (e->object || e->initial) {
@@ -2765,6 +2793,8 @@ static void edge_spans(Build * b, size_t i) {
        would be drawn nowhere. */
     size_t j = e->last > e->first ? e->last - 1 : e->first;
     const SpanInfo * s = &b->info[j];
+    /* Whether a segment break is a forced line break is the white space of the box its text is in (CSS Text 3, 4.1.1). */
+    bool lf = glay__inline_lf_breaks(b->env, s->style);
     e->edge_last = j;
     if (j == e->last || s->brk || (s->end > s->start && ((lf && b->text[s->end - 1] == '\n') ||
                                           glay__inline_collapsible(b->env, s->style, b->text + s->start, s->end - s->start)))) {
@@ -3205,11 +3235,7 @@ typedef struct LineView {
 /* Whether a line is phantom (CSS 2 §9.4.2): no text but collapsible white space, no preserved white space, no inline
    box with a nonzero margin, border or padding, no other content. Such a line box is treated as zero height, and as
    not there for margin collapsing. */
-static bool phantom(const Build * b, const char * text, const GLAYINLINE_Line * l, GLAYINLINE_WhiteSpaceCollapse ws) {
-  /* Preserve-spaces keeps a segment break as a space, which is preserved white space too. */
-  bool spaces_kept = ws == GLAYINLINE_WHITE_SPACE_COLLAPSE_PRESERVE || ws == GLAYINLINE_WHITE_SPACE_COLLAPSE_BREAK_SPACES ||
-      ws == GLAYINLINE_WHITE_SPACE_COLLAPSE_PRESERVE_SPACES;
-  bool breaks_kept = spaces_kept || ws == GLAYINLINE_WHITE_SPACE_COLLAPSE_PRESERVE_BREAKS;
+static bool phantom(const Build * b, const char * text, const GLAYINLINE_Line * l) {
   for (size_t k = 0; k < l->box_count; k++) {
     /* An empty box with edges has no run: its piece has them. */
     const GLAYINLINE_BoxPiece * pc = &l->boxes[k];
@@ -3231,6 +3257,12 @@ static bool phantom(const Build * b, const char * text, const GLAYINLINE_Line * 
       }
       continue;
     }
+    /* Each span's white space is its box's. Preserve-spaces keeps a segment break as a space, which is preserved white
+       space too. */
+    GLAYINLINE_WhiteSpaceCollapse ws = s->ws;
+    bool spaces_kept = ws == GLAYINLINE_WHITE_SPACE_COLLAPSE_PRESERVE || ws == GLAYINLINE_WHITE_SPACE_COLLAPSE_BREAK_SPACES ||
+                       ws == GLAYINLINE_WHITE_SPACE_COLLAPSE_PRESERVE_SPACES;
+    bool breaks_kept = spaces_kept || ws == GLAYINLINE_WHITE_SPACE_COLLAPSE_PRESERVE_BREAKS;
     for (size_t i = r->start; i < r->end; i++) {
       char c = text[i];
       if (c == '\n' ? breaks_kept : (c == ' ' || c == '\t' || c == '\r') ? spaces_kept : true) {
@@ -3336,10 +3368,57 @@ typedef struct Reach {
   double lo, hi;
 } Reach;
 
+/* A piece [*lo, *hi] of inline box `ei` on line `v`, taken to the ends of the ruby columns it ends with. An annotation
+   that overhangs (CSS Ruby 1, 5.1) reaches past its bases' runs, which layout-inline narrows by the overhang, and
+   "neighbouring content may overlap the ruby container box": the ruby container box, each base box and an inline box in
+   a base still span their columns (3.1), so a piece holding a base's text that ends where that text's runs end ends where
+   its annotation does. Where nothing hangs the runs already hold the annotation's room, and nothing changes. */
+static void ruby_reach(const Build * b, const Holder * h, const LineView * v, size_t ei, double * lo, double * hi) {
+  const GLAYINLINE_Line * l = v->line;
+  bool vert = vertical_flow(b->flow);
+  double eps = v->resolution / 2 > 1e-9 ? v->resolution / 2 : 1e-9;
+  if (!b->ruby_count || !h->ruby_of) {
+    return;
+  }
+  for (size_t i = 0; i < l->annotation_count; i++) {
+    const GLAYINLINE_LineAnnotation * la = &l->annotations[i];
+    const RubyAnn * a;
+    double blo = 0, bhi = 0, alo, ahi;
+    bool mine = false, any = false;
+    if (la->kind != GLAYINLINE_ANNOTATION_RUBY || la->annotation_index >= h->ruby_of_count ||
+        h->ruby_of[la->annotation_index] == SIZE_MAX) {
+      continue;
+    }
+    a = &b->ruby[h->ruby_of[la->annotation_index]];
+    for (size_t k = 0; k < l->run_count; k++) {
+      const GLAYINLINE_LineRun * run = &l->runs[k];
+      double rl = run->pos, rh = run->pos + run_advance(v, run);
+      if (run->span < a->span_first || run->span >= a->span_end || run->hanging) {
+        continue;
+      }
+      blo = !any || rl < blo ? rl : blo;
+      bhi = !any || rh > bhi ? rh : bhi;
+      any = true;
+      mine = mine || elem_within(b, b->info[run->span].owner, ei);
+    }
+    if (!mine) {
+      continue;
+    }
+    alo = vert ? la->box.y : la->box.x;
+    ahi = alo + (vert ? la->box.height : la->box.width);
+    if (alo < *lo && fabs(*lo - blo) <= eps) {
+      *lo = alo;
+    }
+    if (ahi > *hi && fabs(*hi - bhi) <= eps) {
+      *hi = ahi;
+    }
+  }
+}
+
 /* The fragments of inline box `e` on line `v` (its runs rf and rl found, or its pieces on the line), added to
    `line_builder`. */
-static GLAY_Result box_on_line(Build * b, size_t ei, const LineView * v, double content_px, GLAY_FragmentBuilder * line_builder,
-    GLAY_Error * error) {
+static GLAY_Result box_on_line(Build * b, const Holder * h, size_t ei, const LineView * v, double content_px,
+    GLAY_FragmentBuilder * line_builder, GLAY_Error * error) {
   const Elem * e = &b->elems[ei];
   const GLAYINLINE_Line * l = v->line;
   const GMARK_CSS_Flow * flow = b->flow;
@@ -3428,6 +3507,7 @@ static GLAY_Result box_on_line(Build * b, size_t ei, const LineView * v, double 
           lo += cut;
         }
       }
+      ruby_reach(b, h, v, ei, &lo, &hi);
       if (pc->start_edge) {
         *(high ? &hi : &lo) += high ? -e->ms : e->ms;
       }
@@ -3585,6 +3665,22 @@ static GLAY_Result ruby_on_line(Build * b, const Holder * h, const LineView * v,
         double rl = run->pos, rh = run->pos + run_advance(v, run);
         lo = rl < lo ? rl : lo;
         hi = rh > hi ? rh : hi;
+      }
+    }
+    /* And the other annotations of the same bases: an annotation of another level that hangs past the runs widens the
+       column this one spans too (ruby_reach()). */
+    for (size_t j = 0; j < l->annotation_count; j++) {
+      const GLAYINLINE_LineAnnotation * lj = &l->annotations[j];
+      const RubyAnn * aj;
+      if (j == i || lj->kind != GLAYINLINE_ANNOTATION_RUBY || lj->annotation_index >= h->ruby_of_count ||
+          h->ruby_of[lj->annotation_index] == SIZE_MAX) {
+        continue;
+      }
+      aj = &b->ruby[h->ruby_of[lj->annotation_index]];
+      if (aj->span_first == a->span_first && aj->span_end == a->span_end) {
+        double jl = vert ? lj->box.y : lj->box.x, jh = jl + (vert ? lj->box.height : lj->box.width);
+        lo = jl < lo ? jl : lo;
+        hi = jh > hi ? jh : hi;
       }
     }
     if (a->box) {
@@ -4688,26 +4784,44 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
   p->po.boxes = h->boxes;
   p->po.box_count = h->box_count;
   read_white_space(env, cs, &p->ws);
-  if (p->ws.collapse == GLAYINLINE_WHITE_SPACE_COLLAPSE_COLLAPSE) {
-    /* A forced line break in a paragraph whose white space collapses (glay__inline_break_settable()): layout-inline breaks
-       a line at a segment break only where it keeps them, so the paragraph is set as `preserve-breaks`, and every other
-       segment break (and carriage return) of its text, which `collapse` would make a collapsible space, is that space
-       already. Spaces and tabs collapse alike under both, and a forced break removes the spaces after it as a line
-       start does; the segment breaks `collapse` would remove between East Asian wide characters are refused before
-       this (context.c, break_check()). */
+  {
+    /* Each inline box has its own white-space-collapse and text-wrap-mode, and the root inline box the block
+       container's (CSS Text 3, 4.1.1 and 5.1). A forced line break where white space collapses: layout-inline breaks a
+       line at a segment break only where it keeps them, so a box whose white space collapses is set as
+       `preserve-breaks` in a paragraph with one, and every other segment break (and carriage return) of its text, which
+       `collapse` would make a collapsible space, is that space already. Spaces and tabs collapse alike under both, and a
+       forced break removes the spaces after it as a line start does; the segment breaks `collapse` would remove between
+       East Asian wide characters are refused before this (context.c, break_check()). A span's characters are its
+       innermost inline box's, and one with no box of its own in layout-inline's tree has the pair of the box it is in
+       (glay__inline_check_nested()). */
     bool forced = false;
     for (size_t i = 0; i < p->b.count && !forced; i++) {
       forced = p->b.info[i].brk;
     }
-    if (forced) {
-      p->ws.collapse = GLAYINLINE_WHITE_SPACE_COLLAPSE_PRESERVE_BREAKS;
-      for (size_t i = 0; i < p->b.count; i++) {
-        for (size_t k = p->b.info[i].start; !p->b.info[i].brk && k < p->b.info[i].end; k++) {
-          if (h->text[k] == '\n' || h->text[k] == '\r') {
-            h->text[k] = ' ';
-          }
+    for (size_t i = 0; i < p->b.count; i++) {
+      SpanInfo * si = &p->b.info[i];
+      WhiteSpace w = p->ws;
+      if (si->owner != SIZE_MAX) {
+        read_white_space(env, p->b.elems[si->owner].style, &w);
+      }
+      si->ws = forced && w.collapse == GLAYINLINE_WHITE_SPACE_COLLAPSE_COLLAPSE ? GLAYINLINE_WHITE_SPACE_COLLAPSE_PRESERVE_BREAKS
+                                                                               : w.collapse;
+      for (size_t k = si->start; forced && !si->brk && w.collapse == GLAYINLINE_WHITE_SPACE_COLLAPSE_COLLAPSE && k < si->end; k++) {
+        if (h->text[k] == '\n' || h->text[k] == '\r') {
+          h->text[k] = ' ';
         }
       }
+    }
+    for (size_t k = 0; k < h->box_count; k++) {
+      WhiteSpace w;
+      read_white_space(env, p->b.elems[p->b.tree_elem[k]].style, &w);
+      h->boxes[k].has_white_space = true;
+      h->boxes[k].white_space_collapse =
+          forced && w.collapse == GLAYINLINE_WHITE_SPACE_COLLAPSE_COLLAPSE ? GLAYINLINE_WHITE_SPACE_COLLAPSE_PRESERVE_BREAKS : w.collapse;
+      h->boxes[k].no_wrap = w.no_wrap;
+    }
+    if (forced && p->ws.collapse == GLAYINLINE_WHITE_SPACE_COLLAPSE_COLLAPSE) {
+      p->ws.collapse = GLAYINLINE_WHITE_SPACE_COLLAPSE_PRESERVE_BREAKS;
     }
   }
   {
@@ -5061,7 +5175,7 @@ static GLAY_Result fit_lines(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Styl
   }
   for (size_t li = 0; li < n && r == GLAY_OK; li++) {
     const GLAYINLINE_Line * l = &h->layout.lines[li];
-    if (p->factor[li] == 1 || !(p->factor[li] > 0) || l->start >= l->end || phantom(&p->b, h->text, l, p->ws.collapse)) {
+    if (p->factor[li] == 1 || !(p->factor[li] > 0) || l->start >= l->end || phantom(&p->b, h->text, l)) {
       p->factor[li] = 1; /* a factor of 0 (fixed parts overflow) has no text to set: it is left as laid */
       continue;
     }
@@ -5161,7 +5275,7 @@ static GLAY_Result emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_Unit c
     Holder * lh = p->fit && p->fit[li] ? p->fit[li] : h;
     const GLAYINLINE_Line * l = lh == h ? &h->layout.lines[li] : &lh->layout.lines[0];
     LineView v;
-    bool ph = phantom(&p->b, h->text, l, p->ws.collapse);
+    bool ph = phantom(&p->b, h->text, l);
     GLAY_FragmentBuilder * lb = NULL;
     GLAY_Fragment * lf = NULL;
     GLAY_LogicalSize ls;
@@ -5224,7 +5338,7 @@ static GLAY_Result emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_Unit c
     for (size_t x = 0; x < p->b.ecount && r == GLAY_OK; x++) {
       const Elem * e = &p->b.elems[x];
       if ((e->rf != SIZE_MAX || (e->on_line && !e->object)) && !e->initial) {
-        r = box_on_line(&p->b, x, &v, width, lb, error);
+        r = box_on_line(&p->b, h, x, &v, width, lb, error);
       }
     }
     for (size_t x = 0; x < p->b.ecount; x++) {
@@ -5306,7 +5420,7 @@ static const Para * first_real(const Laid * laid) {
   for (int i = 0; i < 2; i++) {
     if (ps[i] && ps[i]->h->laid_out) {
       for (size_t k = 0; k < ps[i]->h->layout.line_count; k++) {
-        if (!phantom(&ps[i]->b, ps[i]->h->text, &ps[i]->h->layout.lines[k], ps[i]->ws.collapse)) {
+        if (!phantom(&ps[i]->b, ps[i]->h->text, &ps[i]->h->layout.lines[k])) {
           return ps[i];
         }
       }
@@ -5320,7 +5434,7 @@ static const Para * last_real(const Laid * laid) {
   for (int i = 0; i < 2; i++) {
     if (ps[i] && ps[i]->h->laid_out) {
       for (size_t k = 0; k < ps[i]->h->layout.line_count; k++) {
-        if (!phantom(&ps[i]->b, ps[i]->h->text, &ps[i]->h->layout.lines[k], ps[i]->ws.collapse)) {
+        if (!phantom(&ps[i]->b, ps[i]->h->text, &ps[i]->h->layout.lines[k])) {
           return ps[i];
         }
       }

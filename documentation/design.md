@@ -801,7 +801,7 @@ three `ruby-align` values and one wider than its base, several bases in one
 ruby and a ruby wider than its line, the anonymous ruby boxes and pairing,
 levels and annotation containers over and under, a line broken between rubies,
 `vertical-rl` and `vertical-lr` with over, under and inter-character, and
-`ruby-align: start`, which is refused. 25 values are ruled. Firefox's are taken
+`ruby-align: start`, which was refused then. 25 values are ruled. Firefox's are taken
 where each base and annotation box spans its column (CSS Ruby 1, 3.1.1) and
 annotation containers stand on their sides (3.1.2, 4.1), where Chromium sizes
 the boxes to their own content and sets annotation containers in the line; and
@@ -895,8 +895,32 @@ is not their block's (17 values ruled for Firefox, whose positions are the
 exact sums of 25px advances where Chromium's are 1/64 px off them), the edges of
 empty inline boxes, and emphasis marks and ruby annotations no taller than
 twice their text's half-leading (8 values ruled for Firefox, CSS Ruby 1,
-#line-height: the line does not grow). The score is 389 of 398 cases
+#line-height: the line does not grow). The score was 389 of 398 cases
 determined-correct, with none wrong, none undetermined and nine refused.
+
+Overhang and each inline box's own white space added two cases and answered
+six refused ones. `ruby-overhang` hangs annotations longer than their bases
+over the text beside a ruby: one pair, two pairs with the wider annotation
+first, two wider annotations, an inline box holding the base's text, `ruby-align:
+start`, an empty base and `ruby-overhang: spaces`. CSS Ruby 1, 5.1 leaves
+whether, how much and when to overhang to the UA. Layout takes Chromium's
+amount, at most 0.5ic of the annotation's font (the JIS X 4051 maximum the
+section's example names), and Chromium's conditions: nothing hangs over an
+empty base, over a space or past a line's edge. Firefox hangs nothing, which
+`auto` also allows. The ruby container box keeps spanning its columns, because
+"neighbouring content may overlap the ruby container box"; Chromium narrows it
+by the overhang. That ruling, and the overhang in the earlier
+`ruby-multiple-bases`, are lengths (21 values ruled). `inline-white-space-own`
+sets `nowrap`, `pre`, `normal`, `pre-line` and `break-spaces` on inline boxes
+inside blocks that set others. Where a space ends a line, the white space of
+the box holding it decides (CSS Text 3, 5.1): Chromium makes the three lines
+that gives and Firefox two, and both put the inline box with the breaking
+spaces on two lines where its text is on three (3 values ruled). The cases
+refused for white space, `br-generated-newline-pre`, `marker-decimal-inside`,
+`marker-inside-empty-and-block` and `marker-inside-font-size`, and
+`ruby-align-start` are answered. `marker-image` is still refused, for an
+isolate around more than one text run. The score is 396 of 400 cases
+determined-correct, with none wrong, none undetermined and four refused.
 
 ## 12. The layout context, block layout and inline layout
 
@@ -1384,15 +1408,16 @@ extend its fragment beyond its content area without moving the line.
 is a forced line break: no box of its own in the fragment tree, and in its
 paragraph one segment break (U+000A) in the style of the box it is in, which
 layout-inline breaks at wherever its white space keeps segment breaks. Under
-`collapse`, where layout-inline has no forced break, a paragraph with a `br`
-is set as `preserve-breaks`, with every other segment break and carriage return
-of its text turned into the space `collapse` makes of it. Spaces collapse the
+`collapse`, where layout-inline has no forced break, each box of a paragraph
+with a `br` whose white space collapses is set as `preserve-breaks`, with every
+other segment break and carriage return of its text turned into the space
+`collapse` makes of it. Spaces collapse the
 same under both, and the spaces before and after the break are removed with it,
 as at any line's end and start. `collapse` also removes a segment break
 between two East Asian wide characters (CSS Text 3 §4.1.3), which
 `preserve-breaks` keeps as a break, so such a break in a paragraph with a `br`
 is refused (1b). Under `discard` and `preserve-spaces`, which turn every
-segment break into nothing or a space, a `br` is refused (1b). Two `br`s make an
+segment break into nothing or a space, a `br` in a box of either is refused (1b). Two `br`s make an
 empty line between them. A `br` at the end of a block makes no line after it,
 and a `br` alone makes one line. `nowrap` keeps its break. A `br`'s own font,
 margins and padding take no part in its line; both pinned browsers agree. An
@@ -1597,11 +1622,14 @@ bases' own where they are elements. Each annotation is one of layout-inline's
 annotations over its bases' bytes, and each annotation container a level, kept
 in order. An annotation is set in its own style except for the line height,
 which does not apply to it (3.3), so its track is its content area.
-layout-inline sizes each column to its widest content. It reserves the room an
-annotation takes past its base after the base's characters, and aligns the
-annotation's text over its column by `ruby-align`. Every base and annotation spans its column
-(3.1.1): an annotation box is the extent of its bases' runs and of its text, and
-an annotation container box holds its annotations' boxes. A base is not broken
+layout-inline sizes each column to its widest content. It places the base's
+characters in the column, and the annotation's text over it, by `ruby-align`.
+Every base and annotation spans its column (3.1.1): an annotation box is the
+extent of its bases' runs, of its text and of the other annotations of the same
+bases, and an annotation container box holds its annotations' boxes. Where an
+annotation overhangs, layout-inline's runs and pieces stop short of it, and a
+piece of the ruby container, a base or an inline box in one that ends where the
+base's text does is taken on to the annotation's end. A base is not broken
 across lines (3.4.2 allows breaking inside a base and does not require it).
 
 Annotations take room in the line as emphasis marks do (above): with R the
@@ -1613,22 +1641,22 @@ it (1b).
   next under, and so on) are laid out. `inter-character` is `over` in vertical
   text (4.1). In horizontal text it is refused (1b): layout-inline lays out
   inter-character annotations only in vertical text.
-- `ruby-overhang`: neither value overhangs. `auto` leaves whether, how much and
-  when to the UA (5.1), and `spaces` allows overlapping adjacent spaces without
-  requiring it, so no overhang meets both. layout-inline's own overhang is not
-  taken, for two reasons. It hangs an annotation over a whole plain neighbor,
-  whose glyphs it can then collide with, which `auto` does not allow. And it
-  moves an annotation back inside its line box, off its base, when the ruby
-  overflows the line. Firefox does not overhang, and Chromium overhangs part of
-  the way.
+- `ruby-overhang`: `auto` leaves whether, how much and when to overhang to the
+  UA (5.1). Layout takes layout-inline's `GLAYINLINE_RUBY_OVERHANG_AUTO`, which
+  hangs each side by at most half a character of the annotation or half the
+  neighbor. It never hangs over a space, an object, annotated text, a change of
+  bidi level, a line's edge, or text reaching further toward the ruby than the
+  base does. Layout adds one condition: an annotation over nothing but empty
+  bases hangs over nothing. These are Chromium's limits. Firefox hangs nothing.
+  Neighbors overlap the ruby container box, which keeps spanning its columns.
+  `spaces` may overlap adjacent spaces only, and the overhang hangs over none, so
+  it is laid out as no overhang, which that value allows.
 - `ruby-merge`: `separate` is laid out, and so are `merge` and `auto` over a
   level of one annotation, where they are the same. Over more annotations they
   are refused (1b): layout-inline gives merged annotations one track and no box
   for each.
-- `ruby-align`: `space-around`, `center` and `space-between` are laid out.
-  `start` is refused (1b). For a base of more than one character,
-  layout-inline reserves only a share of the room a wider annotation takes past
-  it, and the annotation overlaps what follows. A base whose `ruby-align`
+- `ruby-align`: `start`, `space-around`, `center` and `space-between` are laid
+  out. A base whose `ruby-align`
   differs from its annotation's is refused (1b), because layout-inline aligns
   both by one value. Under `space-around` and `space-between` an annotation
   narrower than its column is spread at its justification opportunities (by
@@ -1793,11 +1821,9 @@ the list item.
 
 An **inside** marker is an inline box at the start of its list item's inline
 content, before `::before`, isolated in its own direction (its `unicode-bidi:
-isolate`), and checked as any inline box is. Its `white-space: pre` against a
-list item's `normal` is the white space of an inline box other than its block
-container's, which layout-inline does not yet take (1b, below), so with the
-user-agent rule an inside marker is refused unless its list item's white space
-is preserved too. An inline list item has an inside marker whatever its
+isolate`), and checked as any inline box is. Its white space is its own, `pre`
+by the user-agent rule whatever its list item's, as every inline box's is: the
+space after its text is preserved and takes room. An inline list item has an inside marker whatever its
 `list-style-position` (§3.5: for an inline box `outside` "is equivalent to
 `inside`"); an atomic inline one is a block container, and its outside marker
 is placed as a block-level one's.
@@ -2207,10 +2233,12 @@ section's "Images" has it.
   (`dominant-baseline: central` and the others), because layout-inline aligns
   by the alphabetic baseline and has no baseline tables for the rest.
 - A `text-align` string, character alignment in a table column (7).
-- What layout-inline does not yet build, on its own list (1b): what it takes
-  once a paragraph, refused where an inline box differs from its container:
-  white space other than the container's (`white-space: an inline box's
-  other than its block container's`); an inline box with a nonzero inline-axis
+- What layout-inline does not yet build, on its own list (1b): white space
+  other than the box it is in for text with no inline box of its own in
+  layout-inline's paragraph (a `display: contents` element's, or an inline box
+  the line height quirk sets aside); a ruby annotation whose
+  `white-space-collapse` differs from its block container's (layout-inline sets
+  annotation text by the paragraph's); an inline box with a nonzero inline-axis
   margin, border or padding whose content begins or ends with text that is all
   collapsible white space (layout-inline gives a span that collapses away no
   edge); and at a forced line break, the edges and objects above ("Forced line
@@ -2234,7 +2262,6 @@ section's "Images" has it.
   `none`, `transform-style: preserve-3d`, and a transformed atomic inline under
   its block container's `perspective`.
 - What layout-inline cannot express of the line height quirks (1b, above).
-- An inside marker whose white space is not its list item's (1b, above).
 - `leader()` in `content` (1b): it is a string repeated to fill the room left
   on its line between the content before and after it, at least one whole
   copy, aligned from the line's end edge (CSS Generated Content 3 §5), which only

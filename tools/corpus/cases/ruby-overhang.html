@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ruby-overhang</title>
+<meta name="spec" content="css-ruby-1 5.1">
+<meta name="assert" content="Under ruby-overhang auto an annotation longer than its base may hang over the text beside the ruby by an amount the UA decides; the ruby container and base boxes keep spanning their columns, and an annotation over an empty base hangs over nothing.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+rt { font-size: 10px; line-height: 1; }
+</style>
+<div id="a">Y<ruby id="ra">X<rt id="ta">pppp</rt></ruby><span id="ya">Y</span></div>
+<div id="b">Y<ruby id="rb"><rt id="tb">pppp</rt></ruby><span id="yb">Y</span></div>
+<div id="c">Y<ruby id="rc">X<rt id="tc">pppp</rt>XX<rt id="tc2">p</rt></ruby><span id="yc">Y</span></div>
+<div id="e">Y<ruby id="re">X<rt id="te">pppp</rt>X<rt id="te2">pppp</rt></ruby><span id="ye">Y</span></div>
+<div id="h">Y<ruby id="rh"><span id="h1">X</span><rt id="ht">pppp</rt></ruby><span id="yh">Y</span></div>
+<div id="s">Y<ruby id="rs" style="ruby-align: start">X<rt id="ts">pppp</rt></ruby><span id="ys">Y</span></div>
+<div id="n">Y<ruby id="rn" style="ruby-overhang: spaces">X<rt id="tn">pppp</rt></ruby><span id="yn">Y</span></div>
+<div id="z">X</div>

@@ -348,7 +348,8 @@ TEST(Contents, TextAndFlowAreJudgedByTheRightElement) {
     const char * feature;
   } cases[] = {
       {"<div id=c> </div>", "#c{display:contents;white-space-collapse:preserve}",
-          "white-space: an inline box's other than its block container's"},
+          "white-space: text with no inline box of its own in layout-inline's paragraph (a display: contents element's, or an "
+          "inline box the line height quirk sets aside) other than the box it is in"},
       {"<div id=p><div id=c> </div></div>", "#p{white-space-collapse:preserve} #c{display:contents;white-space-collapse:collapse}",
           nullptr},
       {"<div id=c><div id=k>X</div></div>", "#c{display:contents;writing-mode:vertical-rl;dominant-baseline:alphabetic}",
@@ -1018,8 +1019,7 @@ TEST(Refusal, TheStrictFormFailsNamingTheFeature) {
       {"<div id=a></div>", "#a::before{content:'x';display:list-item}", nullptr},
       {"<div id=a></div>", "#a{white-space-collapse:preserve}", nullptr},
       {"<div id=a> </div>", "#a{white-space-collapse:preserve}", nullptr},
-      {"<div id=a> <span id=s>x</span></div>", "#s{white-space-collapse:preserve}",
-          "white-space: an inline box's other than its block container's"},
+      {"<div id=a> <span id=s>x</span></div>", "#s{white-space-collapse:preserve}", nullptr},
   };
   for (const Case & k : cases) {
     Page p(k.body, k.sheet);

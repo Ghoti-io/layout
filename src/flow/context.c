@@ -743,7 +743,7 @@ static GLAY_Result inline_element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pse
   if ((r = glay__inline_check_style(&c->inl, style, inline_refuse, &ir, &settable, error)) != GLAY_OK || !settable) {
     return r;
   }
-  if ((r = glay__inline_check_nested(&c->inl, place->container, place->shifted, style, true,
+  if ((r = glay__inline_check_nested(&c->inl, place->container, place->parent, place->shifted, style, true,
            place->annotation || role == GLAY_RUBY_TEXT || role == GLAY_RUBY_TEXT_CONTAINER,
            place->unbroken || role == GLAY_RUBY_BASE || role == GLAY_RUBY_TEXT || role == GLAY_RUBY_TEXT_CONTAINER,
            inline_refuse, &ir, error)) != GLAY_OK ||
@@ -1616,7 +1616,7 @@ static GLAY_Result loose_text_check(GLAY_Context * c, size_t fi, GLAY_Node node,
   if ((r = glay__inline_check_style(&c->inl, style, inline_refuse, &ir, ok, error)) != GLAY_OK || !*ok) {
     return r;
   }
-  if ((r = glay__inline_check_nested(&c->inl, p.container, NULL, style, false, p.annotation, p.unbroken, inline_refuse, &ir,
+  if ((r = glay__inline_check_nested(&c->inl, p.container, p.parent, NULL, style, false, p.annotation, p.unbroken, inline_refuse, &ir,
            error)) !=
           GLAY_OK ||
       (r = quirk_shift_check(c, node, pseudo, p.spared, style, error)) != GLAY_OK) {
@@ -2046,8 +2046,8 @@ static GLAY_Result forced_break(GLAY_Context * c, size_t fi, GLAY_Node n, const 
   if ((r = ensure_ifc(c, f->block, &ok, error)) != GLAY_OK || !ok) {
     return r;
   }
-  if (!glay__inline_break_settable(&c->inl, bf->style)) {
-    /* layout-inline turns every segment break into nothing or a space under these. */
+  if (!glay__inline_break_settable(&c->inl, inline_parent(c, fi) ? inline_parent(c, fi) : bf->style)) {
+    /* layout-inline turns every segment break into nothing or a space under these, in the box the break is in. */
     return refuse(c, n, GLAY_PSEUDO_NONE, "a br element where white-space-collapse is discard or preserve-spaces", "1b", error);
   }
   if (f->kind == FRAME_CONTENTS) {
@@ -2229,7 +2229,7 @@ static GLAY_Result marker(GLAY_Context * c, size_t fi, GLAY_Box * item, GLAY_Pse
       spared = up.spared;
     }
     if ((r = glay__inline_check_style(&c->inl, style, inline_refuse, &ir, &ok, error)) != GLAY_OK || !ok ||
-        (r = glay__inline_check_marker(&c->inl, container, shifted_in, style, inline_refuse, &ir, error)) != GLAY_OK ||
+        (r = glay__inline_check_marker(&c->inl, container, in, shifted_in, style, inline_refuse, &ir, error)) != GLAY_OK ||
         (r = quirk_shift_check(c, f->node, pseudo, spared, style, error)) != GLAY_OK ||
         (r = ledger(c, f->node, pseudo, style, LEDGER_INLINE, error)) != GLAY_OK) {
       gmark_css_computed_free(style);
@@ -3236,12 +3236,14 @@ static void edge_push(EdgeEnds * e, int kind, bool lf_last, bool all_ws) {
   e->breaks += kind == EDGE_BREAK;
 }
 
+/* A text's piece. Whether its segment break is a forced line break of its own in the paragraph (`lf`: it is in one) is
+   the white space of the box it is in (glay__inline_lf_breaks(); CSS Text 3, 4.1.1). */
 static void edge_text(const GLAY_Context * c, EdgeEnds * e, const GLAY_Box * b, bool lf) {
   size_t n = 0;
   const char * t = glay_box_text(b, &n);
+  const GMARK_CSS_Computed_Style * s = (const GMARK_CSS_Computed_Style *)glay_box_style(b);
   if (t && n) {
-    edge_push(e, EDGE_TEXT, lf && t[n - 1] == '\n',
-        glay__inline_collapsible(&c->inl, (const GMARK_CSS_Computed_Style *)glay_box_style(b), t, n));
+    edge_push(e, EDGE_TEXT, lf && glay__inline_lf_breaks(&c->inl, s) && t[n - 1] == '\n', glay__inline_collapsible(&c->inl, s, t, n));
   }
 }
 
@@ -3261,8 +3263,8 @@ static bool edge_object(const GLAY_Context * c, const GLAY_Box * b) {
   return true;
 }
 
-/* The pieces of the content of inline box `top`, in the order collect() makes its spans; `lf`: a segment break is a
-   forced line break of its own in the paragraph (glay__inline_lf_breaks()). */
+/* The pieces of the content of inline box `top`, in the order collect() makes its spans; `lf`: it is in a paragraph,
+   whose segment breaks are forced line breaks of their own where their boxes keep them (glay__inline_lf_breaks()). */
 static void edge_ends(const GLAY_Context * c, const GLAY_Box * top, bool lf, EdgeEnds * out) {
   const GLAY_Box * k = glay_box_first_child(top);
   memset(out, 0, sizeof *out);
@@ -3337,7 +3339,7 @@ static GLAY_Result edge_check(GLAY_Context * c, const GLAY_Box * b, GLAY_Error *
   }
   {
     const GLAY_Box * owner = edge_container(c, b);
-    bool lf = owner && glay__inline_lf_breaks(&c->inl, (const GMARK_CSS_Computed_Style *)glay_box_style(owner));
+    bool lf = owner != NULL;
     bool start, end;
     EdgeEnds ends;
     GLAY_Result r;
@@ -3757,8 +3759,8 @@ static bool east_asian_wide(uint32_t cp) {
   return w == GUNI_EAW_F || w == GUNI_EAW_W || w == GUNI_EAW_H;
 }
 
-/* The text of an inline formatting context with a forced line break whose white space collapses is set as
-   `preserve-breaks`, its other segment breaks turned into spaces (inline.c, glay__inline_break_settable()). That is what
+/* The text of an inline formatting context with a forced line break, in each box whose white space collapses, is set as
+   `preserve-breaks`, its other segment breaks turned into spaces (inline.c, paragraph_make()). That is what
    `collapse` makes of them, except where it removes one between two East Asian characters (CSS Text 3, 4.1.3), which
    layout-inline decides by its own set of characters: a segment break of the context's text, in a run of white space
    between two East Asian wide characters (a superset of that set), is refused by name for layout-inline's step 1b, which
@@ -3792,8 +3794,7 @@ static GLAY_Result break_check(GLAY_Context * c, const GLAY_Box * owner, GLAY_Er
   const GLAY_Box * b = glay_box_first_child(owner);
   size_t n = 0;
   const char * t;
-  if (!glay__inline_owner(&c->inl, owner) ||
-      !glay__inline_breaks_collapse(&c->inl, (const GMARK_CSS_Computed_Style *)glay_box_style(owner))) {
+  if (!glay__inline_owner(&c->inl, owner)) {
     return GLAY_OK;
   }
   memset(&st, 0, sizeof st);
@@ -3809,14 +3810,33 @@ static GLAY_Result break_check(GLAY_Context * c, const GLAY_Box * owner, GLAY_Er
     }
     else if (glay__inline_text(&c->inl, b) || glay_box_pseudo(b) != GLAY_PSEUDO_NONE) {
       t = glay_box_text(b, &n);
-      break_scan(&st, b, t, t ? n : 0);
+      if (glay__inline_breaks_collapse(&c->inl, (const GMARK_CSS_Computed_Style *)glay_box_style(b))) {
+        break_scan(&st, b, t, t ? n : 0);
+      }
+      else if (t && n) {
+        /* Text whose own box keeps its white space (CSS Text 3, 4.1.1): its segment breaks are not removed, and
+           collapsing white space does not run through it; its last character is the one before a segment break that
+           follows it (4.1.3 looks at the characters on each side, whichever box holds them). */
+        size_t i = n;
+        uint32_t cp = 0;
+        while (i > 0 && ((unsigned char)t[i - 1] & 0xC0) == 0x80) {
+          i--;
+        }
+        if (i > 0) {
+          i--;
+        }
+        guni_utf8_decode(t + i, n - i, &cp, NULL);
+        st.pending = false;
+        st.wide = east_asian_wide(cp);
+      }
     }
     else if (glay_box_mode(b) == &c->inl.inline_mode && !glay_box_first_child(b)) {
       st.pending = st.wide = false; /* an empty inline box is an object of its paragraph */
     }
     b = next_in(b, owner);
   }
-  if (glay_box_pseudo(owner) != GLAY_PSEUDO_NONE && (t = glay_box_text(owner, &n)) != NULL) {
+  if (glay_box_pseudo(owner) != GLAY_PSEUDO_NONE && (t = glay_box_text(owner, &n)) != NULL &&
+      glay__inline_breaks_collapse(&c->inl, (const GMARK_CSS_Computed_Style *)glay_box_style(owner))) {
     break_scan(&st, owner, t, n); /* a pseudo-element block box's own text, after its content */
   }
   if (forced && st.hazard) {
@@ -3994,14 +4014,13 @@ static GLAY_Result bidi_check(GLAY_Context * c, const GLAY_Box * owner, GLAY_Err
   const GMARK_CSS_Computed_Style * os;
   BidiText para;
   int ck;
-  bool lf, whole;
+  bool whole;
   GLAY_Result r;
   if (!glay__inline_owner(&c->inl, owner)) {
     return GLAY_OK;
   }
   os = (const GMARK_CSS_Computed_Style *)glay_box_style(owner);
   ck = glay__inline_bidi(&c->inl, os);
-  lf = glay__inline_lf_breaks(&c->inl, os);
   whole = ck == GLAYINLINE_UNICODE_BIDI_OVERRIDE || ck == GLAYINLINE_UNICODE_BIDI_ISOLATE_OVERRIDE ||
           ck == GLAYINLINE_UNICODE_BIDI_PLAINTEXT;
   bidi_text(c, owner, &para);
@@ -4014,7 +4033,8 @@ static GLAY_Result bidi_check(GLAY_Context * c, const GLAY_Box * owner, GLAY_Err
       continue;
     }
     if (!br && (glay__inline_text(&c->inl, b) || glay_box_pseudo(b) != GLAY_PSEUDO_NONE) && (t = glay_box_text(b, &n)) != NULL) {
-      kept = lf && memchr(t, '\n', n) != NULL;
+      /* A segment break its own box keeps (CSS Text 3, 4.1.1). */
+      kept = glay__inline_lf_breaks(&c->inl, (const GMARK_CSS_Computed_Style *)glay_box_style(b)) && memchr(t, '\n', n) != NULL;
     }
     if (br || kept) {
       const GLAY_Box * e = element_box(b);

@@ -271,6 +271,11 @@ TEST(Refusals, WhatOneControlASpanCannotCarry) {
           "unicode-bidi other than normal on an inline box in a block container of bidi-override, isolate-override or plaintext (1b)"},
       {"<div class=o style='white-space:pre'>a\nb</div>", ".o{unicode-bidi:isolate-override}",
           "unicode-bidi: bidi-override or isolate-override on a block container whose text keeps a segment break (1b)"},
+      // The segment break is kept by the white space of the box its text is in, not the block container's.
+      {"<div class=o>a<span style='white-space:pre'>\nb</span></div>", ".o{unicode-bidi:isolate-override}",
+          "unicode-bidi: bidi-override or isolate-override on a block container whose text keeps a segment break (1b)"},
+      {"<div class=o style='white-space:pre'>a<span style='white-space:normal'>\nb</span></div>", ".o{unicode-bidi:isolate-override}",
+          nullptr},
       // Edges on a box whose text is at one level, whichever way it reads and whatever the box's direction: one piece.
       {"<div>a<span class=e>bc</span></div>", ".e{padding:0 3px 0 7px}", nullptr},
       {"<div dir=rtl>א<span class=e>בג</span></div>", ".e{padding:0 3px 0 7px}", nullptr},

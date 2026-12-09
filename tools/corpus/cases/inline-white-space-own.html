@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>inline-white-space-own</title>
+<meta name="spec" content="css-text-3 4.1.1 5.1">
+<meta name="assert" content="Each inline box has its own white-space: an inline box keeps, collapses or wraps its own text by its own white-space-collapse and text-wrap-mode inside a block container that sets others, and a space breaks the line by the white-space of the box it is in.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+div { width: 200px; }
+</style>
+<div id="a">XX XX <span id="s1" style="white-space: nowrap">XX XX XX</span> XX</div>
+<div id="b">X<span id="s2" style="white-space: pre">  X  </span>X</div>
+<div id="c" style="white-space: pre">X  <span id="s3" style="white-space: normal">  X  </span>  X</div>
+<div id="d">X   <span id="s4" style="white-space: pre-line">  X
+X  </span>   X</div>
+<div id="f">XXXX <span id="s6" style="white-space: break-spaces">XX    XX</span> X</div>
+<div id="g">X<span id="s7" style="white-space: pre">X<br>X  </span>X</div>
+<div id="h" style="width: 100px">XXX<span id="s8" style="white-space: nowrap">XX</span>XXX XX</div>
+<div id="e" class="w" style="white-space: nowrap; width: 100px">XX <span id="s5" style="white-space: normal">XX XX XX</span> XX XX</div>
+<div id="z">X</div>

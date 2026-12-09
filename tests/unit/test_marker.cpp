@@ -314,15 +314,15 @@ TEST(Marker, InsideBeforeABlockChild) {
   EXPECT_EQ(l.at(p.el("#d")).y, px(20));
 }
 
-// Under the list item's own white space, which is not the marker's `pre`, it is refused: layout-inline sets one white
-// space for a paragraph.
-TEST(Marker, InsideWhiteSpaceRefused) {
+// The marker keeps its own `pre` (the CSS Lists 3 UA sheet's) under a list item whose white space collapses: its
+// trailing space is preserved and takes room before the content (CSS Text 3, 4.1.1: each box's white space is its own).
+TEST(Marker, InsideWhiteSpaceIsItsOwn) {
   MPage p("<ol id=o><li id=a><span id=s>XX</span></ol>", "ol{list-style-position:inside}");
   Context cx(p, false);
   Laid l;
   ASSERT_NO_FATAL_FAILURE(lay(l, cx));
-  ASSERT_FALSE(cx.refused.features.empty());
-  EXPECT_EQ(cx.refused.features[0], "white-space: an inline box's other than its block container's (1b)");
+  EXPECT_TRUE(cx.refused.features.empty());
+  EXPECT_EQ(l.at(p.el("#s")).x, l.at(p.el("#a")).x + px(60));
 }
 
 // An inline list item's marker is inside whatever list-style-position says (CSS Lists 3, 3.5).

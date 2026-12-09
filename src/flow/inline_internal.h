@@ -226,16 +226,19 @@ GLAY_Result glay__inline_check_container(GLAY_InlineEnv * env, const GMARK_CSS_C
 
 /**
  * A style set inside an inline formatting context: `container` the block container's, `child` its own; `box`: it is
- * an inline box's (not text's, whose style is an element's that generates no box here); `shifted` the nearest inline box
+ * an inline box's (not text's, whose style is an element's that generates no box here); `parent` the inline box it is
+ * in (NULL for the root inline box), whose white space its text takes when it has no box of its own in layout-inline's
+ * paragraph; `shifted` the nearest inline box
  * it is inside whose vertical-align moves its content (NULL for none, and for text). The paragraph-wide properties must
  * be the container's, in a column every box must be at the container's metrics, and a box in a shifted box must be one
- * whose place on a line can be told from its content's (inline.c, tree_baseline()). `annotation`: it is a ruby
+ * whose place on a line can be told from its content's (inline.c, tree_baseline()). White space is each box's own (CSS
+ * Text 3, 4.1.1 and 5.1), except in a ruby annotation and in text with no box of its own. `annotation`: it is a ruby
  * annotation's, or inside one, whose text is set in a track of its own and not on the column's axis. `unbroken`: it is
  * a ruby base's or annotation's, or inside one, which is never broken across lines, so its text-wrap-mode is not read.
  */
 GLAY_Result glay__inline_check_nested(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container,
-    const GMARK_CSS_Computed_Style * shifted, const GMARK_CSS_Computed_Style * child, bool box, bool annotation,
-    bool unbroken, GLAY_InlineRefuseFn refuse, void * user, GLAY_Error * error);
+    const GMARK_CSS_Computed_Style * parent, const GMARK_CSS_Computed_Style * shifted, const GMARK_CSS_Computed_Style * child,
+    bool box, bool annotation, bool unbroken, GLAY_InlineRefuseFn refuse, void * user, GLAY_Error * error);
 
 /**
  * Whether text set in `inner` makes a line box contribution (CSS 2 §10.8.1) other than text set in `outer` would: a face
@@ -253,7 +256,7 @@ GLAY_Result glay__inline_spans_baseline(GLAY_InlineEnv * env, const GMARK_CSS_Co
 /** An inside ::marker's style (CSS Lists 3, 3.5), an inline box beside `container` and `shifted` as
     glay__inline_check_nested() has it, whose `unicode-bidi: isolate` (the UA sheet's) is taken: its content is one span. */
 GLAY_Result glay__inline_check_marker(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container,
-    const GMARK_CSS_Computed_Style * shifted, const GMARK_CSS_Computed_Style * style,
+    const GMARK_CSS_Computed_Style * parent, const GMARK_CSS_Computed_Style * shifted, const GMARK_CSS_Computed_Style * style,
     GLAY_InlineRefuseFn refuse, void * user, GLAY_Error * error);
 
 /** Whether a style's vertical-align moves what is inside its box off that box's baseline: an alignment other than the
