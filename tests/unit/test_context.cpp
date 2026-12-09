@@ -806,6 +806,21 @@ TEST(Counters, ARefusedItemIsAbsentFromTheText) {
   EXPECT_EQ(cx.refused.features[1], "generated content: quotes: auto (3.9)");
 }
 
+// zoom is defined by CSS Viewport, which is not among the pinned drafts: a zoom other than 1, on a block box or an inline
+// one, is refused by name for step 3.9e, which pins it; zoom: 1 (and 100%) is the initial value, and nothing is refused.
+TEST(Refused, ZoomOtherThanOneIsRefusedForItsStep) {
+  Page p("<div id=a>X<span id=b>Y</span></div>", "#a{zoom:2} #b{zoom:50%}");
+  Context cx(p, false);
+  layout(cx, viewport());
+  ASSERT_EQ(cx.refused.features.size(), 2u);
+  EXPECT_EQ(cx.refused.features[0], "zoom (3.9e)");
+  EXPECT_EQ(cx.refused.features[1], "zoom (3.9e)");
+  Page q("<div id=a>X<span id=b>Y</span></div>", "#a{zoom:1} #b{zoom:100%}");
+  Context cq(q, false);
+  layout(cq, viewport());
+  EXPECT_TRUE(cq.refused.features.empty());
+}
+
 // ---- CSS Lists 3, 2 and 3: list items and their markers ----
 
 // A marker's content: its own content list, else the list item's marker string; none makes no box (3.2). It comes

@@ -852,7 +852,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `x` | SVG | none | - | - |  | yes | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |
 | `y` | SVG | none | - | - |  | yes | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |
 | `z-index` | CSS | layout | 4 | 5 | refused |  |  |
-| `zoom` | css-viewport | layout | 3 | - | refused | yes | zoom multiplies the used value of lengths |
+| `zoom` | css-viewport | layout | 3 | - | refused | yes | zoom multiplies the used value of lengths; CSS Viewport is not pinned, so a zoom other than 1 is refused by name for step 3.9e, which pins it |
 
 ## Specifications no property comes from
 

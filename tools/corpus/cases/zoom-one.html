@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>zoom-one</title>
+<meta name="spec" content="css-viewport-1 #zoom-property (not pinned)">
+<meta name="assert" content="zoom: 1 and zoom: 100% are the initial value and change no layout: each box is laid out as it would be without them. (zoom is defined by CSS Viewport, which is not pinned; any other zoom is refused by name.)">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { zoom: 1; width: 100px; padding: 5px; }
+#b { zoom: 100%; margin-left: 30px; }
+#c { zoom: 1; }
+</style>
+<div id=a>XX <span id=c>XX</span></div><div id=b>X</div>

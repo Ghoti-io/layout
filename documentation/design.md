@@ -275,6 +275,11 @@ other than its initial one is refused by name. An implemented entry carries its
 saturation class and its rounding class (§2), and the generator refuses one that
 lacks either.
 
+One entry is refused for a part of its step: `zoom`, a layout entry of step 3,
+is refused for 3.9e. CSS Viewport, which defines it, is not among the pinned
+drafts, so its behaviour cannot be quoted or tested yet; a zoom other than 1
+(or 100%) is refused by name until that sub-slice pins it.
+
 **Painting is scheduled in the same ledger.** Every entry also names the Build
 Order steps at which layout-paint draws it (`paint_steps`):
 

@@ -810,7 +810,9 @@ static bool ledger_refused(void * user, const GLAY_PropertyEntry * e) {
       return true; /* the originating element's own value, refused (or not) where it is */
     }
   }
-  w->status = refuse(w->c, w->node, w->pseudo, e->name, e->steps, w->error);
+  /* zoom is refused for step 3.9e, within step 3: the specification that defines it, CSS Viewport, is not among the pinned
+     drafts, and that sub-slice pins it before zoom is built. */
+  w->status = refuse(w->c, w->node, w->pseudo, e->name, strcmp(e->name, "zoom") == 0 ? "3.9e" : e->steps, w->error);
   return w->status == GLAY_OK;
 }
 
