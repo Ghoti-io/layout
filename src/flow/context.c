@@ -6161,9 +6161,67 @@ static GLAY_Result remember_sizes(GLAY_Context * c, const GLAY_Fragment * f, GLA
   return GLAY_OK;
 }
 
+/* The refusal's feature for one bit of GMARK_CSS_Assumed_Metric behind a media query; NULL for none of them. */
+static const char * media_feature(uint32_t bit) {
+  /* By bit, in GMARK_CSS_Assumed_Metric's order. */
+  static const char * const features[] = {
+      "a media query with ex units without the initial font's metric",
+      "a media query with ch units without the initial font's metric",
+      "a media query with cap units without the initial font's metric",
+      "a media query with ic units without the initial font's metric",
+      "a media query with lh units without the initial font's metric",
+      "a media query with rex units without the initial font's metric",
+      "a media query with rch units without the initial font's metric",
+      "a media query with rcap units without the initial font's metric",
+      "a media query with ric units without the initial font's metric",
+      "a media query with rlh units without the initial font's metric",
+  };
+  for (size_t i = 0; i < sizeof features / sizeof features[0]; i++) {
+    if (bit == (uint32_t)1 << i) {
+      return features[i];
+    }
+  }
+  return NULL;
+}
+
+/* The media queries of the tree's rules that rest on a font metric nothing measured (the styled tree's
+   `media_assumed`): which rules apply to every element is then a guess, refused at the root element, step `-` (the
+   caller's media environment answers the initial font's metrics). Each bit in `*bits`. */
+static GLAY_Result media_assumed(GLAY_Context * c, uint32_t * bits, GLAY_Error * error) {
+  *bits = 0;
+  if (!glay_styled_tree_has(c->tree, GLAY_STYLED_CB_MEDIA_ASSUMED)) {
+    return GLAY_OK;
+  }
+  return c->tree->media_assumed(c->tree->user, bits, error);
+}
+
+static GLAY_Result media_refusals(GLAY_Context * c, uint32_t bits, GLAY_Error * error) {
+  GLAY_Node root = bits ? c->tree->root(c->tree->user) : NULL;
+  for (uint32_t bit = 1; bits && bit; bit <<= 1) {
+    GLAY_Refusal rf;
+    if (!(bits & bit)) {
+      continue;
+    }
+    bits &= ~bit;
+    rf.node = root;
+    rf.pseudo = GLAY_PSEUDO_NONE;
+    rf.feature = media_feature(bit);
+    rf.step = "-";
+    if (!rf.feature) {
+      rf.feature = "a media query with a font-relative unit without the initial font's metric"; /* a mark newer than this build */
+    }
+    if (c->strict) {
+      return fail(error, GLAY_ERR_UNSUPPORTED, "The tree uses a feature a later Build Order step builds", rf.feature);
+    }
+    c->refused(c->refused_user, &rf);
+  }
+  return GLAY_OK;
+}
+
 GLAY_Result glay_context_layout(GLAY_Context * c, const GLAY_Environment * env, GLAY_LayoutResult ** out, GLAY_Error * error) {
   GLAY_LayoutResult * res = NULL;
   bool cycle = false;
+  uint32_t media = 0;
   GLAY_Result r;
   if (!c || !env || !out) {
     return fail(error, GLAY_ERR_INVALID, "A layout needs a context, an environment and somewhere to put the result",
@@ -6182,6 +6240,9 @@ GLAY_Result glay_context_layout(GLAY_Context * c, const GLAY_Environment * env, 
     }
     c->rebuild = c->rebuild || restyled;
     c->cq_prev_valid = false;
+  }
+  if ((r = media_assumed(c, &media, error)) != GLAY_OK || (c->strict && (r = media_refusals(c, media, error)) != GLAY_OK)) {
+    return r;
   }
   /* Container queries (CSS Conditional 5; design.md §12): a container's box is laid out before the styles inside it are
      final, so the layout is done again, with the answers it found, until no answer a style read changes. A container's
@@ -6243,6 +6304,10 @@ GLAY_Result glay_context_layout(GLAY_Context * c, const GLAY_Environment * env, 
   }
   for (size_t i = 0; i < c->refusal_count; i++) {
     c->refused(c->refused_user, &c->refusals[i]);
+  }
+  if (!c->strict && (r = media_refusals(c, media, error)) != GLAY_OK) {
+    glay_layout_result_unref(res);
+    return r;
   }
   if (!c->strict && c->cq && (r = cq_refusals(c, cycle, error)) != GLAY_OK) {
     glay_layout_result_unref(res);

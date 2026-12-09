@@ -28,6 +28,12 @@
  * (gmark_css_markup_interface()), so that an element handle is the tree's node, and keeps its sheets current
  * (a markup binding and its sync). The adapter reads; it changes neither the tree nor the document.
  *
+ * - **Element state** is the caller's, given where markup's element interface is made (gmark_css_markup_adapter_new()'s
+ *   options): `state` for an element (`:hover`, `:focus`), `backing_state` for the element that backs
+ *   `::details-content` (`::details-content:hover`), and `pseudo_state` for a pseudo-element that is no element
+ *   (`::before:hover`, `::file-selector-button:hover`). The styles the document computes carry it, and a change of it
+ *   is a style change of the element (::GLAY_CHANGE_STYLE).
+ *
  * - **The tree.** A Markup tree has no shadow trees, so its flat tree is the tree itself. Elements, text and
  *   CDATA sections are nodes; comments, processing instructions and doctypes are not. A `template`'s content is
  *   not a child of its element. An unresolved XML entity reference is a text node whose text is refused by
@@ -65,6 +71,9 @@
  *   adapter gives back the conditions the document had when it is destroyed, and stops the report. Without a registry
  *   the adapter leaves the conditions alone and the table has no container callbacks, so layout refuses a query
  *   container (design.md §12).
+ * - **Media queries** are the document's conditions' (the media environment above, its `env()` variables and font
+ *   metrics the caller's): the table's `media_assumed` gives the metrics nothing measured behind the media queries of
+ *   the document's rules (gmark_css_rule_index_media_assumed()), which layout refuses.
  *
  * When markup fails a call, the layout error says which kind of failure it was, and
  * ::glay_markup_tree_last_status() keeps markup's own status.

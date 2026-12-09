@@ -35,6 +35,7 @@
 #include <ghoti.io/markup/css/css_html_hints.h>
 #include <ghoti.io/markup/css/css_html_ua.h>
 #include <ghoti.io/markup/css/css_markup.h>
+#include <ghoti.io/markup/css/css_sheet.h>
 
 #include <stddef.h>
 #include <stdint.h>
@@ -586,6 +587,23 @@ static GLAY_Result cb_feature_values(void * user, const char * family, size_t le
   return GLAY_OK;
 }
 
+/* The metrics nothing measured behind the media queries of the document's rules: its rule index's (made current
+   here, as a computed style's read would). */
+static GLAY_Result cb_media_assumed(void * user, uint32_t * out, GLAY_Error * error) {
+  GLAY_MarkupTree * a = (GLAY_MarkupTree *)user;
+  const GMARK_CSS_Rule_Index * idx = NULL;
+  GMARK_CSS_Status st;
+  if (!out) {
+    return fail(error, GLAY_ERR_INVALID, "The metrics behind the media queries need somewhere to go", "out");
+  }
+  *out = 0;
+  if ((st = gmark_cssom_document_index(a->document, &idx)) != GMARK_CSS_OK) {
+    return markup_failed(a, st, error);
+  }
+  *out = gmark_css_rule_index_media_assumed(idx);
+  return GLAY_OK;
+}
+
 /* The content language (HTML 3.2.6.2, XML 1.0 2.12): the `xml:lang` or, on an HTML element, the `lang` attribute of the
    element or its nearest ancestor that has one, `xml:lang` first where an element has both; "" for an empty one, which
    says the language is unknown. */
@@ -909,6 +927,7 @@ GLAY_Result glay_markup_tree_create(const GLAY_MarkupTreeOptions * options, GLAY
   a->table.html_name = cb_html_name;
   a->table.counter_style = cb_counter_style;
   a->table.feature_values = cb_feature_values;
+  a->table.media_assumed = cb_media_assumed;
   a->table.lang = cb_lang;
   a->table.image = a->image ? cb_image : NULL;
   a->table.html_rendering = cb_html_rendering;

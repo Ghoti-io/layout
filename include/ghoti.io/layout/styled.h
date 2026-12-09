@@ -229,6 +229,7 @@ typedef enum GLAY_StyledCallback {
   GLAY_STYLED_CB_CONTAINER_READS,
   GLAY_STYLED_CB_CONTAINER_STYLE,
   GLAY_STYLED_CB_FEATURE_VALUES,
+  GLAY_STYLED_CB_MEDIA_ASSUMED,
   GLAY_STYLED_CB_COUNT ///< The number of callbacks; not one.
 } GLAY_StyledCallback;
 
@@ -405,6 +406,15 @@ typedef struct GLAY_StyledTree {
    */
   GLAY_Result (*feature_values)(void * user, const char * family, size_t length, uint32_t context,
       const GMARK_CSS_Feature_Values ** out, uint64_t * version, GLAY_Error * error);
+  /**
+   * The font metrics that nothing measured behind the media queries that decide which of the tree's rules apply
+   * (`@media`, `@import` and `@when`): GMARK_CSS_Assumed_Metric bits in `*out`, 0 for none. A media query is no part of
+   * a style, so its assumption carries no mark there: a rule it lets in or keeps out is a guess about every element it
+   * reaches. Layout asks at every layout and refuses each bit at the root element (step `-`: the caller answers the
+   * initial font's metrics in its media environment, GMARK_CSS_Media_Environment::font_metric and
+   * ::normal_line_height). Without it no such query is taken to rest on a guess.
+   */
+  GLAY_Result (*media_assumed)(void * user, uint32_t * out, GLAY_Error * error);
 } GLAY_StyledTree;
 
 /** @brief The name of a callback ("root", "parent", ...); "unknown" for a number that is not one. Static. */
@@ -416,7 +426,7 @@ GLAY_API bool glay_styled_tree_has(const GLAY_StyledTree * tree, GLAY_StyledCall
 /**
  * @brief Check the table: it is there, its `size` holds at least `size` and `user`, and every callback a layout needs
  * (all but `replaced`, `html_name`, `counter_style`, `lang`, `image`, `html_rendering`, `style_with_parents`,
- * `containers`, `container_reads`, `container_style` and `feature_values`) is present.
+ * `containers`, `container_reads`, `container_style`, `feature_values` and `media_assumed`) is present.
  *
  * @param tree The table.
  * @param error Names the first missing callback (::GLAY_Error::field), or NULL.

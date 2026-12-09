@@ -48,6 +48,10 @@
  *   the line that inline layout sets it with, shaped top to bottom: `vmtx`, and for a face without it the height
  *   of the face's line.
  * - `lh` of `line-height: normal`: the first face's ascent, descent and line gap, as inline layout uses them.
+ * - `font-size: math` (GMARK_CSS_Environment::math_constants): the first face's OpenType `MATH` table, its
+ *   `scriptPercentScaleDown` and `scriptScriptPercentScaleDown` at the face's variation; a face without the table
+ *   answers that it has none (each level then scales by 0.71, MathML Core's value, unmarked), and a table the font
+ *   library cannot read declines.
  *
  * A query whose font matches no face, or that names no family (markup asks for a root unit while the root's own
  * style is being computed), declines every metric. A failure of the table's `match` (or memory) declines the query
@@ -55,8 +59,9 @@
  *
  * The object keeps no record of what it declined: markup's marks follow an assumed value into the styles that
  * inherit it, the custom properties that carry it and the animations made from it, where a record by element could
- * not. A condition is no part of a style and is not marked (a `@container` query's length, say): a caller that must
- * not decide one by an assumption answers it with a table that declines nothing.
+ * not. A condition is no part of a style and is not marked: a `@container` query's assumption is reported with the
+ * element that read it, and a media query's with the rules (the styled tree's `media_assumed`); a context refuses
+ * both. A media query measures the initial font, which the caller's media environment answers.
  *
  * The object is single threaded, as markup's computations are, and must outlive every compute context and CSSOM
  * document whose environment it filled.
@@ -93,8 +98,8 @@ GLAY_API GLAY_Result glay_font_metrics_create(const GLAY_Fonts * fonts, const GL
 GLAY_API void glay_font_metrics_destroy(GLAY_FontMetrics * metrics);
 
 /**
- * @brief Set an environment's `font_metric` and `normal_line_height` to the object's callbacks, and its `user` to the
- * object.
+ * @brief Set an environment's `font_metric`, `normal_line_height` and (where its `size` reaches the field)
+ * `math_constants` to the object's callbacks, and its `user` to the object.
  *
  * `user` is passed to every callback of the environment, so an environment whose `user` is already another's is
  * refused rather than taken over.
@@ -116,8 +121,8 @@ GLAY_API GLAY_Result glay_font_metrics_status(const GLAY_FontMetrics * metrics, 
 
 /**
  * @brief The refusal's feature for one bit of GMARK_CSS_Assumed_Metric (css_computed.h): `ex units without the font's
- * metric`, and for a root form's bit `rex units without the font's metric`. NULL for 0, for more than one bit and for
- * a bit that is none. Static.
+ * metric`, for a root form's bit `rex units without the font's metric`, and for GMARK_CSS_ASSUMED_MATH `font-size: math
+ * without the font's MATH constants`. NULL for 0, for more than one bit and for a bit that is none. Static.
  */
 GLAY_API const char * glay_font_metric_feature(uint32_t bit);
 

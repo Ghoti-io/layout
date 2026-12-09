@@ -1453,10 +1453,22 @@ refusal per unit marked, and `rex units without the font's metric` for a root
 form. markup's mark follows the value, so an element that inherits an assumed
 length, or reads one through a custom property or an animation, is refused
 too, and a style that stops using the unit after a change is no longer
-refused. A condition is not a value and is not marked: a `@container` query
-that measures in one of these units under a declined metric is decided by the
-assumption with no refusal, which a caller avoids by giving a table that
-declines nothing.
+refused. `font-size: math` is answered from the first face's OpenType `MATH`
+table (`scriptPercentScaleDown` and `scriptScriptPercentScaleDown`, MathML
+Core's "The math-depth property"): a face without one is an answer, each level
+scaling by 0.71, and a table the font library cannot read, or no object, leaves
+markup's assumption and its mark, refused as `font-size: math without the
+font's MATH constants` (`-`). A condition is no part of a style, so its
+assumption is reported beside it instead. A `@container` query that measures
+in one of these units under a declined metric is refused on the element whose
+style read it (markup's container-read report). A media query (`@media`,
+`@import`, `@when`) decides which rules apply to every element, so one that
+rests on an assumed metric of the initial font (the styled tree's
+`media_assumed`, markup's `gmark_css_rule_index_media_assumed()`) is refused at
+the root element at every layout, as `a media query with ex units without the
+initial font's metric` and so on (`-`: the caller's media environment answers
+the initial font's metrics, `GMARK_CSS_Media_Environment::font_metric` and
+`normal_line_height`).
 
 **Inline boxes.** A paragraph's inline boxes are given to layout-inline as a
 tree (`GLAYINLINE_InlineBox`): each box names its parent box, the range of the
@@ -2691,11 +2703,16 @@ after it in the slot, a list item one has its own marker,
 with the rest of its contents when the `details` is closed. On a `::first-line`
 the default summary is made from the line's style as an element is. Refused:
 the slot's own `::first-line` and `::first-letter` where they set anything
-(3.9d4), the slot laid out without them. A user-action pseudo-class after
-`::details-content` (`:hover`, `:focus` and the like, which CSS Pseudo 4 lets
-follow an element-backed pseudo-element) is not matched by markup yet
-(`markup (ee.2)`); layout reads only the styles markup computes, so no such
-rule reaches it to refuse.
+(3.9d4), the slot laid out without them. A pseudo-class after
+`::details-content` (CSS Pseudo 4 lets one follow an element-backed
+pseudo-element) is the slot's state: markup derives `:defined`, `:read-only`
+and `:has-slotted`, and the caller gives the dynamic ones (`:hover`, `:focus`
+and the like) through its own element interface, markup's adapter options
+(`backing_state`), as it gives an element's (`state`); a pseudo-class after a
+pseudo-element that is no element (`::before:hover`,
+`::file-selector-button:hover`) is that pseudo-element's own, `pseudo_state`
+there. Layout reads only the styles markup computes, so the state reaches it
+in them.
 
 **What is refused**, by name, the box's or the text's element named:
 

@@ -91,15 +91,17 @@ struct Page {
   // `quirks`: no doctype, so Markup parses the page in quirks mode, and the HTML Standard's quirks sheet is registered.
   // `modules`: the CSS modules' own UA rules too (CSS Lists 3's ::marker rules), as the corpus driver has them.
   // `metric_fonts`: markup's font-metric callbacks are answered from this table (font_metrics.h); none: markup assumes.
+  // `markup_options`: the caller's options of markup's element interface (the states it adds: `state`, `backing_state`,
+  // `pseudo_state`), which the document matches selectors with.
   explicit Page(const std::string & body, const std::string & sheet = "", bool quirks = false, bool modules = false,
-      const GLAY_Fonts * metric_fonts = nullptr) {
+      const GLAY_Fonts * metric_fonts = nullptr, const GMARK_CSS_Markup_Options * markup_options = nullptr) {
     std::string html = std::string(quirks ? "" : "<!DOCTYPE html>") + "<html><head><style>html,body{margin:0;padding:0}" +
         sheet + "</style></head><body>" + body + "</body></html>";
     GMARK_HTML_Result hr;
     std::memset(&hr, 0, sizeof hr);
     EXPECT_EQ(gmark_html_parse(html.data(), html.size(), nullptr, &markup, &hr), GMARK_HTML_OK);
     gmark_html_result_free(&hr);
-    EXPECT_EQ(gmark_css_markup_adapter_new(markup, nullptr, &css), GMARK_CSS_OK);
+    EXPECT_EQ(gmark_css_markup_adapter_new(markup, markup_options, &css), GMARK_CSS_OK);
     mo = gmark_css_markup_match_options(css);
     GMARK_CSSOM_Config c = gmark_cssom_config_default();
     c.registry = registry();

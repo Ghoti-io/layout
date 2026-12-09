@@ -26,7 +26,8 @@
 // cap height of 0.8em. The two other faces are Ghoti.io Font's generated OS/2 fixtures (tests/data/fonts, its
 // tools/fixtures/make_fixtures.py, LGPL-3.0-only): `os2-v1.ttf` is an OS/2 version 1 table, which has no sxHeight
 // or sCapHeight field, and `os2-v2.ttf` a version 2 one with sxHeight 520 and sCapHeight 720 in a 1000-unit em; both
-// have an hhea ascent of 800, a descent of 200 and no line gap, and map only space, A and B.
+// have an hhea ascent of 800, a descent of 200 and no line gap, and map only space, A and B. `math.ttf`, the same
+// project's MATH fixture, has a MATH table whose scriptPercentScaleDown is 70 and scriptScriptPercentScaleDown 50.
 
 #include "test_helpers.h"
 
@@ -90,6 +91,16 @@ GLAY_Fonts one_face(const GFNT_Face * face) {
   t.match = &match_one;
   t.user = const_cast<GFNT_Face *>(face);
   return t;
+}
+
+const GFNT_Face * math_face() {
+  static Loaded f("tests/data/fonts/math.ttf");
+  return f.face;
+}
+
+const GLAY_Fonts * math_fonts() {
+  static GLAY_Fonts t = one_face(math_face());
+  return &t;
 }
 
 const GLAY_Fonts * v1_fonts() {
@@ -665,10 +676,67 @@ TEST(FontMetrics, TheEnvironmentIsFilledOnlyWhenItsUserIsFree) {
   EXPECT_EQ(env.user, m);
   EXPECT_NE(env.font_metric, nullptr);
   EXPECT_NE(env.normal_line_height, nullptr);
+  EXPECT_NE(env.math_constants, nullptr);
+  {
+    // An environment whose size ends before `math_constants` keeps the two callbacks it has room for.
+    GMARK_CSS_Environment shorter = gmark_css_environment_default();
+    shorter.size = offsetof(GMARK_CSS_Environment, math_constants);
+    ASSERT_EQ(glay_font_metrics_environment(m, &shorter, nullptr), GLAY_OK);
+    EXPECT_NE(shorter.font_metric, nullptr);
+    EXPECT_EQ(shorter.math_constants, nullptr);
+  }
   EXPECT_EQ(glay_font_metrics_environment(m, &env, nullptr), GLAY_OK); // its own user again
   EXPECT_EQ(glay_font_metrics_status(nullptr, nullptr), GLAY_ERR_INVALID);
   glay_font_metrics_destroy(m);
   glay_font_metrics_destroy(nullptr);
+}
+
+// ---- font-size: math ----
+
+// `font-size: math` scales by the inherited font's MATH constants (MathML Core, "The math-depth property"): one level
+// by scriptPercentScaleDown (70%), and from depth 0 to 2 by scriptScriptPercentScaleDown (50%). Read from the table,
+// it is not marked.
+TEST(FontMetrics, MathSizesAreTheFontsMathConstants) {
+  Page p("<div id=a><div id=b></div><div id=c></div></div>",
+      "#a{font-size:20px} #b{font-size:math;math-depth:1} #c{font-size:math;math-depth:2}", false, false, math_fonts());
+  EXPECT_DOUBLE_EQ(computed(p, "#b", "font-size"), 14.0);
+  EXPECT_DOUBLE_EQ(computed(p, "#c", "font-size"), 10.0);
+  EXPECT_EQ(assumed(p, "#b"), 0u);
+  EXPECT_EQ(assumed(p, "#c"), 0u);
+  Context cx(p);
+  lay(cx);
+}
+
+// A face without a MATH table is answered as one: each level scales by 0.71, which MathML Core gives for that case, so
+// nothing is assumed.
+TEST(FontMetrics, AFaceWithoutAMathTableIsAnAnswer) {
+  Page p("<div id=a><div id=b></div></div>", "#a{font-size:20px} #b{font-size:math;math-depth:1}", false, false, v2_fonts());
+  EXPECT_NEAR(computed(p, "#b", "font-size"), 14.2, 1e-9);
+  EXPECT_EQ(assumed(p, "#b"), 0u);
+  Context cx(p);
+  lay(cx);
+}
+
+// Without the callback markup scales as for no table and marks the size, which is refused by name: strict fails, and
+// the reporting form names it on the element.
+TEST(FontMetrics, WithoutTheMathConstantsTheSizeIsRefused) {
+  Page p("<div id=a><div id=b></div></div>", "#a{font-size:20px} #b{font-size:math;math-depth:1}");
+  EXPECT_NEAR(computed(p, "#b", "font-size"), 14.2, 1e-9);
+  EXPECT_EQ(assumed(p, "#b"), (uint32_t)GMARK_CSS_ASSUMED_MATH);
+  {
+    Context cx(p);
+    GLAY_Error e{};
+    lay(cx, GLAY_ERR_UNSUPPORTED, &e);
+    EXPECT_STREQ(e.field, "font-size: math without the font's MATH constants");
+  }
+  Context cx(p, false);
+  lay(cx);
+  bool named = false;
+  for (size_t i = 0; i < cx.refused.features.size(); i++) {
+    named = named || (cx.refused.features[i] == "font-size: math without the font's MATH constants (-)" &&
+                         cx.refused.nodes[i] == p.el("#b"));
+  }
+  EXPECT_TRUE(named);
 }
 
 // One feature per bit of markup's marks, named by the unit markup names for the bit.
@@ -685,9 +753,13 @@ TEST(FontMetrics, FeatureNames) {
     }
     named++;
     ASSERT_NE(feature, nullptr) << unit;
+    if (bit == GMARK_CSS_ASSUMED_MATH) {
+      EXPECT_STREQ(feature, "font-size: math without the font's MATH constants");
+      continue;
+    }
     EXPECT_EQ(std::string(feature), std::string(unit) + " units without the font's metric");
   }
-  EXPECT_EQ(named, 10);
+  EXPECT_EQ(named, 11);
   EXPECT_EQ(glay_font_metric_feature(0), nullptr);
   EXPECT_EQ(glay_font_metric_feature(GMARK_CSS_ASSUMED_EX | GMARK_CSS_ASSUMED_CH), nullptr);
 }

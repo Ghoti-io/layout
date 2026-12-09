@@ -595,6 +595,67 @@ TEST(ContainerTree, WithoutConditionsTheAdapterStartsFromTheDocuments) {
   }
 }
 
+// ---- media queries ----
+
+// The caller's media environment is the document's through the adapter (glay_markup_tree_set_conditions()), its
+// environment variables included: an env() in a media feature takes the caller's value. Layout's own environment
+// (GLAY_Environment) has no environment variables; the caller's media environment is where they are.
+TEST(MediaTree, TheCallersEnvironmentVariablesReachAMediaQuery) {
+  Page p("<div id=k></div>", "#k{height:1px} @media (width > env(safe-area-inset-top, 5000px)) { #k { height: 2px } }");
+  Context cx(p);
+  EXPECT_EQ(layout(cx, viewport())[p.el("#k")].h, px(1)) << "no variable: the fallback, 5000px";
+  GMARK_CSS_Media_Environment media = gmark_css_media_environment_default(nullptr);
+  media.env_variable = [](void *, const GMARK_CSS_String * name, const uint32_t *, size_t count, GMARK_CSS_String * out) {
+    if (count != 0 || name->length != 19 || std::memcmp(name->data, "safe-area-inset-top", 19) != 0) {
+      return false;
+    }
+    out->data = "10px";
+    out->length = 4;
+    return true;
+  };
+  GMARK_CSS_Conditions_Options o = gmark_css_conditions_options_default();
+  o.media = &media;
+  ASSERT_EQ(glay_markup_tree_set_conditions(p.adapter, &o, nullptr, nullptr), GLAY_OK);
+  GLAY_Change ch{p.el("#k"), GLAY_CHANGE_STYLE};
+  ASSERT_EQ(glay_context_changed(cx.c, &ch, 1, nullptr), GLAY_OK);
+  EXPECT_EQ(layout(cx, viewport())[p.el("#k")].h, px(2));
+}
+
+// A media query whose length rests on a font metric nothing measured decides which rules apply to every element by a
+// guess: refused at the root element (step -), the strict form failing; a media environment that answers the metric
+// leaves nothing to refuse.
+TEST(MediaTree, AMediaQueryOnAnAssumedMetricIsRefused) {
+  Page p("<div id=k></div>", "#k{height:1px} @media (width > 10ex) { #k { height: 2px } }");
+  const std::string feature = "a media query with ex units without the initial font's metric";
+  {
+    Context strict(p);
+    GLAY_Error e{};
+    layout(strict, viewport(), GLAY_ERR_UNSUPPORTED, &e);
+    ASSERT_NE(e.field, nullptr);
+    EXPECT_EQ(std::string(e.field), feature);
+  }
+  {
+    Context reporting(p, false);
+    layout(reporting, viewport());
+    ASSERT_EQ(reporting.refused.features.size(), 1u) << all(reporting.refused);
+    EXPECT_EQ(reporting.refused.features[0], feature + " (-)");
+    EXPECT_EQ(reporting.refused.nodes[0], p.t()->root(p.t()->user));
+    // Reported again at the next layout, which reads the same rules.
+    layout(reporting, viewport());
+    EXPECT_EQ(reporting.refused.features.size(), 2u) << all(reporting.refused);
+  }
+  GMARK_CSS_Media_Environment media = gmark_css_media_environment_default(nullptr);
+  media.font_metric = [](void *, const GMARK_CSS_Font_Query * q, GMARK_CSS_Font_Metric, double * px) {
+    *px = q->size_px / 2;
+    return true;
+  };
+  GMARK_CSS_Conditions_Options o = gmark_css_conditions_options_default();
+  o.media = &media;
+  ASSERT_EQ(glay_markup_tree_set_conditions(p.adapter, &o, nullptr, nullptr), GLAY_OK);
+  Context cx(p);
+  EXPECT_EQ(layout(cx, viewport())[p.el("#k")].h, px(2));
+}
+
 int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();

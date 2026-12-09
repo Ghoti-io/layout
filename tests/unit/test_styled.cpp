@@ -108,6 +108,11 @@ GLAY_Result f_feature_values(void *, const char *, size_t, uint32_t, const GMARK
   return GLAY_OK;
 }
 
+GLAY_Result f_media_assumed(void *, uint32_t * out, GLAY_Error *) {
+  *out = 0;
+  return GLAY_OK;
+}
+
 GLAY_StyledTree full(Fake * f) {
   GLAY_StyledTree t;
   std::memset(&t, 0, sizeof t);
@@ -131,6 +136,7 @@ GLAY_StyledTree full(Fake * f) {
   t.container_reads = f_container_reads;
   t.container_style = f_container_style;
   t.feature_values = f_feature_values;
+  t.media_assumed = f_media_assumed;
   return t;
 }
 
@@ -154,6 +160,7 @@ void clear(GLAY_StyledTree & t, GLAY_StyledCallback cb) {
   case GLAY_STYLED_CB_CONTAINER_READS: t.container_reads = nullptr; break;
   case GLAY_STYLED_CB_CONTAINER_STYLE: t.container_style = nullptr; break;
   case GLAY_STYLED_CB_FEATURE_VALUES: t.feature_values = nullptr; break;
+  case GLAY_STYLED_CB_MEDIA_ASSUMED: t.media_assumed = nullptr; break;
   case GLAY_STYLED_CB_COUNT: break;
   }
 }
@@ -179,6 +186,7 @@ size_t size_before(GLAY_StyledCallback cb) {
   case GLAY_STYLED_CB_CONTAINER_READS: return offsetof(GLAY_StyledTree, container_reads);
   case GLAY_STYLED_CB_CONTAINER_STYLE: return offsetof(GLAY_StyledTree, container_style);
   case GLAY_STYLED_CB_FEATURE_VALUES: return offsetof(GLAY_StyledTree, feature_values);
+  case GLAY_STYLED_CB_MEDIA_ASSUMED: return offsetof(GLAY_StyledTree, media_assumed);
   case GLAY_STYLED_CB_COUNT: break;
   }
   return 0;
@@ -204,7 +212,7 @@ GLAY_Replaced replaced_ok() {
 TEST(StyledTree, CallbackNames) {
   const char * want[] = {"root", "parent", "first_child", "next_sibling", "kind", "style", "text", "replaced", "html_name",
       "counter_style", "lang", "image", "html_rendering", "style_with_parents", "containers", "container_reads", "container_style",
-      "feature_values"};
+      "feature_values", "media_assumed"};
   ASSERT_EQ(sizeof want / sizeof want[0], static_cast<size_t>(GLAY_STYLED_CB_COUNT));
   for (int i = 0; i < GLAY_STYLED_CB_COUNT; ++i) {
     EXPECT_STREQ(glay_styled_callback_name(static_cast<GLAY_StyledCallback>(i)), want[i]);
@@ -247,7 +255,7 @@ TEST(StyledTree, CheckNamesEachMissingCallback) {
     if (cb == GLAY_STYLED_CB_REPLACED || cb == GLAY_STYLED_CB_HTML_NAME || cb == GLAY_STYLED_CB_COUNTER_STYLE ||
         cb == GLAY_STYLED_CB_LANG || cb == GLAY_STYLED_CB_IMAGE || cb == GLAY_STYLED_CB_HTML_RENDERING ||
         cb == GLAY_STYLED_CB_STYLE_WITH_PARENTS || cb == GLAY_STYLED_CB_CONTAINERS || cb == GLAY_STYLED_CB_CONTAINER_READS ||
-        cb == GLAY_STYLED_CB_CONTAINER_STYLE || cb == GLAY_STYLED_CB_FEATURE_VALUES) {
+        cb == GLAY_STYLED_CB_CONTAINER_STYLE || cb == GLAY_STYLED_CB_FEATURE_VALUES || cb == GLAY_STYLED_CB_MEDIA_ASSUMED) {
       EXPECT_EQ(got, GLAY_OK) << glay_styled_callback_name(cb) << " is optional";
       continue;
     }

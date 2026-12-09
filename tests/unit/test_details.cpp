@@ -351,6 +351,64 @@ TEST(Details, TheSlotsFirstLineAndFirstLetterAreRefused) {
   EXPECT_EQ(cx.refused.features.size(), 2u) << all(cx.refused);
 }
 
+// A pseudo-class after ::details-content is the slot's state (CSS Pseudo 4, 9.4): markup derives :defined and
+// :read-only, and :has-slotted while the details has a child other than its summary, and the caller adds the dynamic
+// states through its element interface's backing_state (markup's adapter options), which layout reads in the styles
+// markup computes.
+TEST(Details, APseudoClassAfterTheSlotIsTheSlots) {
+  const std::string css = "#d{width:400px} #d::details-content:defined{padding-left:1px}"
+                          " #d::details-content:read-only{padding-top:2px} #d::details-content:has-slotted{padding-right:3px}"
+                          " #d::details-content:hover{padding-left:7px}";
+  {
+    Page p("<details open id=d><summary id=s></summary><div id=k></div></details>", sheet(css));
+    Context cx(p);
+    Laid l;
+    lay(l, cx);
+    EXPECT_EQ(l.at(p.el("#k")), R(1, 2, 396, 0));
+  }
+  {
+    // A details with nothing but its summary: the slot has nothing slotted.
+    Page p("<details open id=d><summary id=s>S</summary></details>", sheet(css));
+    Context cx(p);
+    Laid l;
+    lay(l, cx);
+    EXPECT_EQ(l.at(p.el("#d"), GLAY_PSEUDO_DETAILS_CONTENT), R(0, 20, 400, 2));
+  }
+  {
+    GMARK_CSS_Markup_Options o{};
+    o.backing_state = [](void *, const GMARK_Tree_Node *, GMARK_CSS_Backed_Pseudo pseudo) -> uint64_t {
+      return pseudo == GMARK_CSS_BACKED_DETAILS_CONTENT ? GMARK_CSS_STATE_HOVER : 0;
+    };
+    Page p("<details open id=d><summary id=s></summary><div id=k></div></details>", sheet(css), false, false, nullptr, &o);
+    Context cx(p);
+    Laid l;
+    lay(l, cx);
+    EXPECT_EQ(l.at(p.el("#k")), R(7, 2, 390, 0));
+  }
+}
+
+// A pseudo-class after a pseudo-element that is no element is that pseudo-element's state, which only the caller
+// knows: its element interface's pseudo_state (markup's adapter options). Without it, nothing is hovered.
+TEST(Details, APseudoElementsOwnStateIsTheCallers) {
+  const std::string css = "#k::before{content:'';display:block;height:10px} #k::before:hover{height:30px}";
+  {
+    Page p("<div id=k></div>", sheet(css));
+    Context cx(p);
+    Laid l;
+    lay(l, cx);
+    EXPECT_EQ(l.at(p.el("#k"), GLAY_PSEUDO_BEFORE).h, px(10));
+  }
+  GMARK_CSS_Markup_Options o{};
+  o.pseudo_state = [](void *, const GMARK_Tree_Node *, const GMARK_CSS_Selector_List *, size_t) -> uint64_t {
+    return GMARK_CSS_STATE_HOVER;
+  };
+  Page p("<div id=k></div>", sheet(css), false, false, nullptr, &o);
+  Context cx(p);
+  Laid l;
+  lay(l, cx);
+  EXPECT_EQ(l.at(p.el("#k"), GLAY_PSEUDO_BEFORE).h, px(30));
+}
+
 // No summary child: the default summary, a list item with the disclosure marker inside and the context's text, before
 // the slot, which holds every child, text too.
 TEST(Details, WithoutASummaryTheDefaultSummaryComesFirst) {

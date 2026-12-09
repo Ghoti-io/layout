@@ -27,6 +27,7 @@
 #include <ghoti.io/layout/macros.h>
 
 #include <ghoti.io/font/cmap.h>
+#include <ghoti.io/font/math.h>
 #include <ghoti.io/font/metrics.h>
 #include <ghoti.io/font/shape.h>
 #include <ghoti.io/layout/font_metrics.h>
@@ -206,6 +207,39 @@ static bool normal_line_height(void * user, const GMARK_CSS_Font_Query * q, doub
   return true;
 }
 
+/* `font-size: math` (MathML Core, "The math-depth property"): the OpenType MATH table of the first available font, the
+   first face, and its scriptPercentScaleDown and scriptScriptPercentScaleDown at the face's variation. A face without the
+   table says so, which is an answer and not a guess; a table the font library cannot read declines, and markup assumes
+   (and marks) as for no table. */
+static bool math_constants(void * user, const GMARK_CSS_Font_Query * q, GMARK_CSS_Math_Constants * out) {
+  static const GFNT_MathConstant which[2] = {GFNT_MATH_SCRIPT_PERCENT_SCALE_DOWN, GFNT_MATH_SCRIPT_SCRIPT_PERCENT_SCALE_DOWN};
+  GLAY_FontMetrics * m = (GLAY_FontMetrics *)user;
+  const GLAY_FontEntry * f = faces_of(m, q);
+  int32_t v[2] = {0, 0};
+  if (!f || !f->match.count) {
+    return false;
+  }
+  if (!gfnt_face_has_math(f->match.faces[0])) {
+    out->has_math_table = false;
+    return true;
+  }
+  for (int i = 0; i < 2; i++) {
+    GFNT_Result got = gfnt_face_math_constant(f->match.faces[0], variation_of(f, 0), which[i], &v[i], NULL);
+    if (got == GFNT_ERR_OOM) {
+      GLAY_Error e = {GLAY_ERR_OOM, "Out of memory reading a font's MATH constants", NULL};
+      note_failure(m, &e);
+      return false;
+    }
+    if (got != GFNT_OK) {
+      return false;
+    }
+  }
+  out->has_math_table = true;
+  out->script_percent_scale_down = v[0];
+  out->script_script_percent_scale_down = v[1];
+  return true;
+}
+
 GLAY_Result glay_font_metrics_create(const GLAY_Fonts * fonts, const GLAY_Allocator * allocator, GLAY_FontMetrics ** out,
     GLAY_Error * error) {
   const GLAY_Allocator * a = allocator ? allocator : glay_allocator_default();
@@ -250,6 +284,9 @@ GLAY_Result glay_font_metrics_environment(GLAY_FontMetrics * metrics, GMARK_CSS_
   env->user = metrics;
   env->font_metric = font_metric;
   env->normal_line_height = normal_line_height;
+  if (env->size >= offsetof(GMARK_CSS_Environment, math_constants) + sizeof(env->math_constants)) {
+    env->math_constants = math_constants; /* an environment from before markup had it ends short of the field */
+  }
   return GLAY_OK;
 }
 
@@ -282,6 +319,7 @@ const char * glay_font_metric_feature(uint32_t bit) {
       "rcap units without the font's metric",
       "ric units without the font's metric",
       "rlh units without the font's metric",
+      "font-size: math without the font's MATH constants",
   };
   for (size_t i = 0; i < sizeof features / sizeof features[0]; i++) {
     if (bit == (uint32_t)1 << i) {

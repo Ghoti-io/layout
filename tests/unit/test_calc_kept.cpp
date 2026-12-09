@@ -56,7 +56,8 @@ const char * const kForms[] = {
 const std::set<std::string> kComputeTime = {"font-size", "line-height"};
 
 // Length-reading properties whose grammar admits no layout-time <length-percentage> in any form: a <length> only
-// (the border widths, border-spacing, block-step-size, column-height, contain-intrinsic-*, line-height-step,
+// (the border widths, border-spacing, block-step-size, column-height, column-width (Multicol 2: `auto | <length>`),
+// contain-intrinsic-*, line-height-step,
 // line-padding, overflow-clip-margin-*, perspective, tab-size, float's snap functions), a <percentage> that is a
 // number's and not a length's (font-width, opacity, scale, zoom, text-fit), or no length a layout resolves
 // (copy-into, filter, list-style-type). The ledger's flag over-includes on purpose (design.md §9); this is what that
@@ -64,7 +65,7 @@ const std::set<std::string> kComputeTime = {"font-size", "line-height"};
 const std::set<std::string> kNoLayoutPercentage = {"block-step-size", "border-block-end-width",
     "border-block-start-width", "border-bottom-width", "border-inline-end-width", "border-inline-start-width",
     "border-left-width", "border-right-width", "border-spacing", "border-top-width", "column-height",
-    "contain-intrinsic-block-size", "contain-intrinsic-height", "contain-intrinsic-inline-size",
+    "column-width", "contain-intrinsic-block-size", "contain-intrinsic-height", "contain-intrinsic-inline-size",
     "contain-intrinsic-width", "copy-into", "filter", "float", "font-width", "line-height-step",
     "line-padding", "list-style-type", "opacity", "overflow-clip-margin-block-end", "overflow-clip-margin-block-start",
     "overflow-clip-margin-bottom", "overflow-clip-margin-inline-end", "overflow-clip-margin-inline-start",
@@ -185,7 +186,8 @@ TEST(CalcKept, EveryLayoutTimePercentageKeepsItsCalculation) {
   // A property no form reaches either takes no layout-time percentage (listed above, with why) or needs a form added.
   EXPECT_EQ(none, kNoLayoutPercentage);
   EXPECT_GT(properties, 100u);
-  EXPECT_GE(plain, 50u); // 50 at markup 84eb501d; a drop means the plain form stopped reaching the reader
+  EXPECT_GE(plain, 49u); // 49 at markup de5dfd47 (50 before column-width lost its percentage); a drop means the plain
+                         // form stopped reaching the reader
   std::printf("calc-kept: %zu properties, %zu read whole through the length reader\n", properties, plain);
 }
 
