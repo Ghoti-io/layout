@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>wm-orthogonal-intrinsic</title>
+<meta name="spec" content="css-writing-modes-4 #orthogonal-shrink-to-fit; css-sizing-3 #intrinsic-sizes">
+<meta name="assert" content="An orthogonal child is sized first, and its block size with its margins, border and padding is its contribution to a shrink-to-fit or intrinsically sized parent's width.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.v { writing-mode: vertical-rl; } .stf { display: inline-block; border: 1px solid; } .ib { display: inline-block; vertical-align: top; }
+</style>
+<div><span id=a class=stf><div id=b class=v>XX XXX X</div><div id=c style='width:30px;height:5px'></div></span></div><div id=d style='width:max-content'><div id=e class=v style='height:60px'>XX XX XX XX</div></div><div id=f style='width:min-content'><div id=g class=v style='height:60px'>XX XX XX XX</div><div id=h class=v>XX XX</div></div><div id=i style='width:fit-content'><div id=j class=v style='margin: 0 7px'>XX XX</div></div><span id=k class=ib><div id=l class=v style='margin: 0 4px; padding: 0 3px; border-left: 2px solid'>XX XX</div></span><span id=m class=ib><div id=n class=v style='height: 30px'>XX XX XX</div><div id=o style='width: 15px; height: 5px'></div></span><span id=p class=ib style='width: min-content'><div id=q class=v style='max-height: 50%'>XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX</div></span><div id=r style='width:max-content'><div id=s class=v style='height: 25%'>XX XX XX XX</div></div>

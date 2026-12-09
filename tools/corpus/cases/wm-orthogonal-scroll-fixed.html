@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>wm-orthogonal-scroll-fixed</title>
+<meta name="spec" content="css-writing-modes-4 7.3.1; css-sizing-3 #box-sizing">
+<meta name="assert" content="A scrollport's inner size counts for an orthogonal flow's fallback where its size is a length: under a scroll container whose width stretches to fill its containing block, or is a percentage of it, a horizontal box in a vertical flow falls back on the initial containing block's width, as both pinned browsers lay it out, although CSS Sizing 3 counts a percentage among fixed sizes.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.v { writing-mode: vertical-rl; } .h { writing-mode: horizontal-tb; } .s { overflow: auto; }
+</style>
+<div style='width:600px'><div id=a class=s><div id=b class=v><div id=c class=h>XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX</div></div></div><div id=d class=s style='width:500px'><div id=e class=v><div id=f class=h>XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX</div></div></div><div id=g class=s style='width:50%'><div id=h class=v><div id=i class=h>XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX</div></div></div></div><div id=j class=s style='height: 100px; width: 600px'><div id=k class=v><div id=l class=h>XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX</div></div></div>

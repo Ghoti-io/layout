@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>wm-orthogonal-vertical-in-horizontal</title>
+<meta name="spec" content="css-writing-modes-4 7.3, 7.3.1, 7.3.2">
+<meta name="assert" content="A vertical block in a horizontal flow is sized in its own writing mode: its automatic height is fit-content into its containing block's height where that is definite, and otherwise into the smallest of the containing block's max-height floored by its min-height and the initial containing block's height.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.v { writing-mode: vertical-rl; }
+</style>
+<div id=a class=v>XX XXX X</div><div id=b class=v>XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX</div><div id=c style='height:100px'><div id=d class=v>XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX</div></div><div id=e style='max-height:150px; min-height: 60px'><div id=f class=v>XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX</div></div><div id=g style='max-height:50px; min-height: 60px'><div id=h class=v>XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX</div></div>

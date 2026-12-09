@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>wm-orthogonal-percent</title>
+<meta name="spec" content="css-writing-modes-4 7.3, 7.3.1">
+<meta name="assert" content="An orthogonal box's inline-axis percentages (its height, min-height and max-height) are of its containing block's height, or where that is indefinite of the fallback available space; its block-axis ones (width) and its margins and padding are of the containing block's width.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.v { writing-mode: vertical-rl; }
+</style>
+<div style='width:600px'><div id=c style='height:200px'><div id=d class=v style='height:50%; width:25%; margin: 10% 5%; padding: 5% 2%'>X</div><div id=e class=v style='width:50px; min-height: 30%; max-height: 40%'>XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX</div></div><div id=f><div id=g class=v style='height:50%; margin-top: 10%'>XX XX</div></div><div id=h style='max-height:300px'><div id=i class=v style='height:50%'>XX</div><div id=j class=v style='min-height:10%; max-height: 20%'>XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX</div></div><div id=k><span id=l class=v style='display:inline-block; height:25%'>X</span></div><div id=m style='display:inline-block'><div id=n class=v style='height:50%'>XX</div></div></div>

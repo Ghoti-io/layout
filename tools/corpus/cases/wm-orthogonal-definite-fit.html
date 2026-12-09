@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>wm-orthogonal-definite-fit</title>
+<meta name="spec" content="css-writing-modes-4 7.3, 7.3.3">
+<meta name="assert" content="Where the containing block's block size is definite an orthogonal box's automatic inline size is fit-content into it, short content taking its own length, and a definite size larger than the initial containing block is not capped by it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.v { writing-mode: vertical-rl; }
+</style>
+<div id=a style='height:300px'><div id=b class=v>XX</div></div><div id=c style='max-height:300px'><div id=d class=v>XX</div></div><div id=e style='height:300px'><span id=f class=v style='display:inline-block'>XX</span></div><div id=g style='height:1000px'><div id=h class=v>XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX</div></div><div id=i style='height:1000px'><span id=j class=v style='display:inline-block'>XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX</span></div>

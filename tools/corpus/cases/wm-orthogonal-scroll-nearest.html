@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>wm-orthogonal-scroll-nearest</title>
+<meta name="spec" content="css-writing-modes-4 7.3.1">
+<meta name="assert" content="The fallback reads only the nearest ancestor scrollport, its content box (padding excluded), its max-height floored by its min-height; a nearer scroll container with no fixed height leaves only the initial containing block, whatever a farther one has.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.v { writing-mode: vertical-rl; } .s { overflow: auto; }
+</style>
+<div id=a class=s style='height:120px; padding: 10px 0'><div id=b><div id=c class=v>XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX</div></div></div><div id=d class=s style='max-height:90px; min-height: 100px'><div id=e><div id=f class=v>XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX</div></div></div><div id=g class=s style='height:150px'><div><div id=h class=s><div><div id=i class=v>XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX</div></div></div></div></div>

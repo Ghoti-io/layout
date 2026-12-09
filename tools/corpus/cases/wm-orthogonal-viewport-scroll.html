@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>wm-orthogonal-viewport-scroll</title>
+<meta name="spec" content="css-writing-modes-4 7.3.1; css-display-3 #initial-containing-block; css-values-4 #viewport-relative-lengths">
+<meta name="assert" content="Above every scroll container an orthogonal flow falls back on the initial containing block, whose size is the viewport's taken without its scrollbars, with the root's overflow scroll as without.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+html { overflow: scroll; } .v { writing-mode: vertical-rl; }
+</style>
+<div id=a class=v>XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX</div><div id=b class=v style='height: 50%'>X</div><div id=c style='width: 2000px; height: 5px'></div>

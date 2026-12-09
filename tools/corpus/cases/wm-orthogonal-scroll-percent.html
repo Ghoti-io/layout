@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>wm-orthogonal-scroll-percent</title>
+<meta name="spec" content="css-writing-modes-4 7.3.1">
+<meta name="assert" content="Inside a scroll container of fixed height an orthogonal box's percentage height is of the scrollport's inner height, and an orthogonal inline-block's automatic height fits it; a horizontal box in a vertical-lr scroll container falls back on the initial containing block's width.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.v { writing-mode: vertical-rl; } .s { overflow: auto; } .ib { display: inline-block; vertical-align: top; }
+</style>
+<div id=c class=s style='height:100px'><div id=d><div id=e class=v style='height:50%'>XX</div><div id=f class=v style='display:inline-block'>XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX</div></div></div><div id=g class=s style='height: 100px'><div><span id=h class=ib><div id=i class=v>XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX</div></span></div></div><div id=j class=s style='writing-mode: vertical-lr; height: 200px'><div id=k style='writing-mode: horizontal-tb'>XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX</div></div>

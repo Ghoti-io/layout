@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>wm-orthogonal-scroll-border-box</title>
+<meta name="spec" content="css-writing-modes-4 7.3.1; css-sizing-3 #box-sizing">
+<meta name="assert" content="Under border-box sizing a scrollport's inner size is its content box, the height less its padding and border, which is what an orthogonal descendant's fallback reads.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.v { writing-mode: vertical-rl; } .s { overflow: auto; }
+</style>
+<div id=g class=s style='height: 90px; box-sizing: border-box; padding: 5px; border: 5px solid'><div><div id=h class=v>XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX</div></div></div>

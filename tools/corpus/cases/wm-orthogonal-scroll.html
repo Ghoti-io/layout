@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>wm-orthogonal-scroll</title>
+<meta name="spec" content="css-writing-modes-4 7.3.1; css-sizing-3 #box-sizing">
+<meta name="assert" content="An orthogonal flow whose containing block's height is indefinite falls back on the nearest ancestor scrollport's inner height if that is fixed (a length), else its max-height, and on the initial containing block's where the scroll container has neither; a scroll container that is the containing block with a definite height is used as it is.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.v { writing-mode: vertical-rl; }
+</style>
+<div id=a style='overflow:auto; height:100px'><div id=b class=v>XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX</div></div><div id=c style='overflow:auto; height:120px'><div id=d><div id=e class=v>XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX</div></div></div><div id=f style='overflow:auto; max-height:90px'><div id=g><div id=h class=v>XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX</div></div></div><div id=i style='overflow:hidden'><div id=j class=v>XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX</div></div>

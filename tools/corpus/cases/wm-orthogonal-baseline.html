@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>wm-orthogonal-baseline</title>
+<meta name="spec" content="css-writing-modes-4 4.3, 7.3; css-inline-3 #baseline-synthesis-box">
+<meta name="assert" content="An orthogonal inline-block has no baseline in the line's axis, so it sits on its synthesized one, the line-under edge of its margin box; an inline-block whose in-flow children include an orthogonal one takes its baseline from its other content.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.v { writing-mode: vertical-rl; display: inline-block; } .l { writing-mode: vertical-lr; display: inline-block; } .h { display:inline-block; writing-mode: horizontal-tb; } .ib { display: inline-block; } .w { writing-mode: vertical-rl; }
+</style>
+<div id=a style='line-height: 40px'>X<span id=b class=v style='padding: 3px; margin: 2px 4px'>XX X</span>X<span id=c class=l>XXX</span><span id=d class=v style='height: 30px'>XX XX XX</span></div><div id=e style='writing-mode: vertical-rl; height: 300px'>X<span id=f class=h>XX X</span>X<span id=g class=h style='width:50px; margin: 3px 5px'>XX XX XX</span></div><div id=i>X<span id=j class=ib><div id=k class=w>XX</div>XY</span>X</div><div id=l>X<span id=m class=ib style='margin-bottom: 5px'><div id=n class=w>XX</div></span>X<span id=o class=ib style='baseline-source: first'><div id=p class=w>XXX</div><span>X</span></span></div><div id=q>X<span id=r class=ib><div id=s>XX</div><div id=t class=w>XX</div></span>X</div>

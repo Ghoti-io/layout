@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>wm-direction-blocks</title>
+<meta name="spec" content="css-writing-modes-4 2.1, 7.3; css-2 10.3.3">
+<meta name="assert" content="A block whose direction is not its parent's is placed by its containing block's direction: an over-constrained margin is dropped on the containing block's end side and auto margins resolve in its axes; its own content starts at its own inline start. An orthogonal box in a right-to-left or vertical right-to-left flow is placed so too.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.r { direction: rtl; } .l { direction: ltr; } .v { writing-mode: vertical-rl; }
+</style>
+<div id=a style='width:300px'><div id=b class=r style='width:100px; margin-left: 10px; margin-right: 20px'></div><div id=c class=r style='width:100px; margin: 0 auto 0 0'><div id=d style='width:30px; height: 5px'></div><div id=e style='width:30px; height: 5px; margin-right: 7px'></div></div><div id=f class=r style='text-align:start; height: 20px'><span id=g>XX</span></div></div><div id=h class=r style='width: 300px'><div id=i class=l style='width:100px; margin-left:10px; margin-right:20px'></div><div id=j class=l style='width:100px;margin-left:auto'></div><div id=k class=l style='width:100px'></div></div><div id=m class='v' style='height:200px'><div id=n class=r style='height: 50px; margin-top: 10px; margin-bottom: 20px; width: 10px'></div><div id=o class=r style='height:50px; width: 10px'></div></div><div id=p class=r><div id=q class=v style='width:10px; height: 30px; margin-left: 10px; margin-right: 20px'></div><div id=s class=v>XX XX</div><div id=t class=v style='margin-left:auto; width: 10px; height: 10px'></div></div><div id=u class=v style='height:200px; direction: rtl'><div id=w style='writing-mode: horizontal-tb; width: 30px; height: 10px; margin-top: 5px'></div><div id=x style='writing-mode: horizontal-tb; width: 30px; height: 10px; margin: auto 0'></div><div id=y style='writing-mode: horizontal-tb; width: 30px'>X</div></div>

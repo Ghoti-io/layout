@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>wm-orthogonal-nested</title>
+<meta name="spec" content="css-writing-modes-4 7.3">
+<meta name="assert" content="Orthogonal flows nest: a horizontal box in a vertical one in a horizontal one is sized against the vertical box's width, which is indefinite, so it falls back on the initial containing block's, and percentages there resolve against that fallback.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.v { writing-mode: vertical-rl; } .h { writing-mode: horizontal-tb; } .l { writing-mode: vertical-lr; }
+</style>
+<div id=a class=v style='height:300px'><div id=b class=h><div id=c class=v>XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX</div><div id=d class=l style='height: 50%'>XX</div></div></div><div id=e class=h style='width: 400px'><div id=f class=v><div id=g class=h style='width:50%'>XX</div><div id=h class=h>XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX</div></div></div><div id=i class=v><div id=j class=h>XX XXX XX</div><div id=k class=h style='width: 50px'>XX XX</div></div>
