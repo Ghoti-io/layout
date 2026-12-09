@@ -359,10 +359,11 @@ typedef struct GLAY_BlockModeData {
   const GLAY_ViewportData * viewport; ///< Whose overflow went to the viewport (that box's own is laid out as `visible`).
 } GLAY_BlockModeData;
 
-/** Whether a pseudo-element is a ::marker: a list item's, or a list item ::before's or ::after's. */
+/** Whether a pseudo-element is a ::marker: a list item's (an element, a details' slot or its default summary), or a list item ::before's or ::after's. */
 static inline bool glay__pseudo_marker(GLAY_Pseudo pseudo) {
   return pseudo == GLAY_PSEUDO_MARKER || pseudo == GLAY_PSEUDO_BEFORE_MARKER || pseudo == GLAY_PSEUDO_AFTER_MARKER ||
-         pseudo == GLAY_PSEUDO_DEFAULT_SUMMARY_MARKER;
+         pseudo == GLAY_PSEUDO_DEFAULT_SUMMARY_MARKER || pseudo == GLAY_PSEUDO_DETAILS_CONTENT_MARKER ||
+         pseudo == GLAY_PSEUDO_DETAILS_CONTENT_BEFORE_MARKER || pseudo == GLAY_PSEUDO_DETAILS_CONTENT_AFTER_MARKER;
 }
 
 /* ---- overflow (overflow.c; CSS Overflow 3 and 4, CSS Scrollbars 1) ---- */

@@ -232,25 +232,123 @@ TEST(Details, TheSlotsDisplayIsItsOwn) {
   }
 }
 
-// A slot that is a list item would have a ::marker, which markup does not style: refused, and laid out without it.
-TEST(Details, AListItemSlotIsRefusedForMarkup) {
+// A slot that is a list item has its ::marker (CSS Lists 3, 3.1), `::details-content::marker`, which its selector styles:
+// outside, so the slot's content is where it would be without it.
+TEST(Details, AListItemSlotHasItsMarker) {
   Page p("<details open id=d><summary id=s></summary><div id=k></div></details>",
-      sheet("#d{width:300px} #d::details-content{display:list-item} #k{height:9px}"));
+      sheet("#d{width:300px} #d::details-content{display:list-item} #d::details-content::marker{content:'M'} #k{height:9px}"));
+  Context cx(p);
+  Laid l;
+  lay(l, cx);
+  const void * d = p.el("#d");
+  EXPECT_EQ(l.text[Key(d, GLAY_PSEUDO_DETAILS_CONTENT_MARKER)], "M");
+  EXPECT_EQ(l.up(d, GLAY_PSEUDO_DETAILS_CONTENT_MARKER), Key(d, GLAY_PSEUDO_DETAILS_CONTENT));
+  EXPECT_FALSE(l.has(d, GLAY_PSEUDO_MARKER));
+  EXPECT_EQ(l.at(p.el("#k")), R(0, 0, 300, 9));
+}
+
+// The slot's ::before and ::after (`::details-content::before`, CSS Pseudo 4, 9.4: an element-backed pseudo-element
+// takes the pseudo-elements an element does) are its first and last children, inheriting from it; the details' own are
+// around the summary and the slot. A list item one has its marker. A closed details skips the slot's contents, these
+// with them.
+TEST(Details, TheSlotHasItsBeforeAndAfter) {
+  const std::string css = "#d{width:300px} #d::before{content:'x'} #d::after{content:'y'} #d::details-content{font-size:10px}"
+                          " #d::details-content::before{content:'A';display:block}"
+                          " #d::details-content::after{content:'BB';display:list-item;list-style:inside '*'} #k{height:7px}";
+  Page p("<details open id=d><summary id=s style='display:block;height:5px'></summary><div id=k></div></details>",
+      sheet(css));
   {
     Context cx(p);
-    GLAY_LayoutResult * res = nullptr;
-    GLAY_Error e{};
-    GLAY_Environment env = viewport();
-    EXPECT_EQ(glay_context_layout(cx.c, &env, &res, &e), GLAY_ERR_UNSUPPORTED);
-    glay_layout_result_unref(res);
+    Laid l;
+    lay(l, cx);
+    const void * d = p.el("#d");
+    // "x" (the details' ::before) on its own line, the summary, then the slot: its ::before, #k, its ::after.
+    EXPECT_EQ(l.up(d, GLAY_PSEUDO_DETAILS_CONTENT_BEFORE), Key(d, GLAY_PSEUDO_DETAILS_CONTENT));
+    EXPECT_EQ(l.up(d, GLAY_PSEUDO_DETAILS_CONTENT_AFTER), Key(d, GLAY_PSEUDO_DETAILS_CONTENT));
+    EXPECT_EQ(l.at(d, GLAY_PSEUDO_DETAILS_CONTENT), R(0, 25, 300, 27));
+    EXPECT_EQ(l.at(d, GLAY_PSEUDO_DETAILS_CONTENT_BEFORE), R(0, 25, 300, 10));
+    EXPECT_EQ(l.at(p.el("#k")), R(0, 35, 300, 7));
+    EXPECT_EQ(l.at(d, GLAY_PSEUDO_DETAILS_CONTENT_AFTER), R(0, 42, 300, 10));
+    EXPECT_EQ(l.text[Key(d, GLAY_PSEUDO_DETAILS_CONTENT_AFTER_MARKER)], "*");
+    EXPECT_EQ(l.up(d, GLAY_PSEUDO_DETAILS_CONTENT_AFTER_MARKER), Key(d, GLAY_PSEUDO_DETAILS_CONTENT_AFTER));
+    EXPECT_EQ(l.at(d, GLAY_PSEUDO_AFTER).y, px(52));
   }
+  Page q("<details id=d><summary id=s style='display:block;height:5px'></summary><div id=k></div></details>", sheet(css));
+  Context cx(q);
+  Laid l;
+  lay(l, cx);
+  const void * d = q.el("#d");
+  EXPECT_TRUE(l.has(d, GLAY_PSEUDO_DETAILS_CONTENT));
+  EXPECT_FALSE(l.has(d, GLAY_PSEUDO_DETAILS_CONTENT_BEFORE));
+  EXPECT_FALSE(l.has(d, GLAY_PSEUDO_DETAILS_CONTENT_AFTER));
+}
+
+// A slot that is `display: contents` makes no box: its ::before and ::after are boxes of the details' content in its
+// place; and in a slot that is an inline box, a block-level ::before makes it a block container's mixed content.
+TEST(Details, TheSlotsBeforeAndAfterWhereItIsNoBlock) {
+  {
+    Page p("<details open id=d><summary id=s style='display:block;height:5px'></summary>k</details>",
+        sheet("#d{width:300px} #d::details-content{display:contents} #d::details-content::before{content:'A';display:block}"));
+    Context cx(p);
+    Laid l;
+    lay(l, cx);
+    const void * d = p.el("#d");
+    EXPECT_FALSE(l.has(d, GLAY_PSEUDO_DETAILS_CONTENT));
+    EXPECT_EQ(l.up(d, GLAY_PSEUDO_DETAILS_CONTENT_BEFORE), Key(d, GLAY_PSEUDO_NONE));
+    EXPECT_EQ(l.at(d, GLAY_PSEUDO_DETAILS_CONTENT_BEFORE), R(0, 5, 300, 20));
+    EXPECT_EQ(l.at(d).h, px(45));
+  }
+  {
+    Page p("<details open id=d><summary id=s style='display:inline'>S</summary>k</details>",
+        sheet("#d{width:300px} #d::details-content{display:inline} #d::details-content::before{content:'A';display:block}"));
+    Context cx(p);
+    Laid l;
+    lay(l, cx);
+    const void * d = p.el("#d");
+    // "S" and the slot's start on the first line, its block ::before on the second, "k" on the third.
+    EXPECT_EQ(l.at(d, GLAY_PSEUDO_DETAILS_CONTENT_BEFORE), R(0, 20, 300, 20));
+    EXPECT_EQ(l.at(d).h, px(60));
+  }
+}
+
+// A block-level ::before in a slot whose content is text makes it a block container of block-level boxes (CSS 2,
+// 9.2.1.1): the ::before, then the text in an anonymous block box.
+TEST(Details, ABlockBeforeInASlotOfTextMakesAnAnonymousBlock) {
+  Page p("<details open id=d><summary id=s style='display:block;height:5px'></summary>kk</details>",
+      sheet("#d{width:300px} #d::details-content::before{content:'A';display:block;height:7px}"));
+  Context cx(p);
+  Laid l;
+  lay(l, cx);
+  const void * d = p.el("#d");
+  EXPECT_EQ(l.at(d, GLAY_PSEUDO_DETAILS_CONTENT_BEFORE), R(0, 5, 300, 7));
+  EXPECT_EQ(l.at(d, GLAY_PSEUDO_DETAILS_CONTENT), R(0, 5, 300, 27));
+  EXPECT_EQ(l.at(d).h, px(32));
+}
+
+// A run-in ::before of the slot runs into the block box after it in the slot (CSS Display 3, 2.5).
+TEST(Details, TheSlotsRunInBeforeRunsIn) {
+  Page p("<details open id=d><summary id=s style='display:block;height:5px'></summary><div id=k>K</div></details>",
+      sheet("#d{width:300px} #d::details-content{font-size:10px} #d::details-content::before{content:'R';display:run-in}"));
+  Context cx(p);
+  Laid l;
+  lay(l, cx);
+  const void * d = p.el("#d");
+  EXPECT_EQ(l.up(d, GLAY_PSEUDO_DETAILS_CONTENT_BEFORE), Key(p.el("#k"), GLAY_PSEUDO_NONE));
+  // In the slot's 10px font, which it inherits from the slot and not from the details.
+  EXPECT_EQ(l.at(d, GLAY_PSEUDO_DETAILS_CONTENT_BEFORE).w, px(10));
+}
+
+// The slot's ::first-line and ::first-letter are not built: refused where they set anything (3.9d4), and the slot laid
+// out without them.
+TEST(Details, TheSlotsFirstLineAndFirstLetterAreRefused) {
+  Page p("<details open id=d><summary id=s></summary>k</details>",
+      sheet("#d::details-content::first-line{color:red} #d::details-content::first-letter{color:blue}"));
   Context cx(p, false);
   Laid l;
   lay(l, cx);
-  EXPECT_TRUE(has(cx.refused, "a ::details-content that is a list item (markup styles no ::details-content::marker) (markup (ee))"))
-      << all(cx.refused);
-  EXPECT_FALSE(l.has(p.el("#d"), GLAY_PSEUDO_MARKER));
-  EXPECT_EQ(l.at(p.el("#k")), R(0, 0, 300, 9));
+  EXPECT_TRUE(has(cx.refused, "::details-content::first-line (3.9d4)")) << all(cx.refused);
+  EXPECT_TRUE(has(cx.refused, "::details-content::first-letter (3.9d4)")) << all(cx.refused);
+  EXPECT_EQ(cx.refused.features.size(), 2u) << all(cx.refused);
 }
 
 // No summary child: the default summary, a list item with the disclosure marker inside and the context's text, before
@@ -382,6 +480,30 @@ TEST(Details, OpeningTheDetailsGeneratesTheContents) {
   Laid l;
   lay(l, cx);
   EXPECT_EQ(l.at(p.el("#k")), R(0, 0, 300, 10));
+}
+
+// A change that gives the slot a ::before is a change of the details' style, which generates its children again, even
+// where the slot makes no box of its own (`display: contents`) to find among them.
+TEST(Details, AChangeThatGivesTheSlotABeforeGeneratesIt) {
+  Page p("<details open id=d><summary id=s style='display:block;height:5px'></summary><div id=k></div></details>",
+      sheet("#d{width:300px} #d::details-content{display:contents} #k{height:10px}"
+            " #d.x::details-content::before{content:'A';display:block}"));
+  Context cx(p);
+  {
+    Laid l;
+    lay(l, cx);
+    EXPECT_FALSE(l.has(p.el("#d"), GLAY_PSEUDO_DETAILS_CONTENT_BEFORE));
+    EXPECT_EQ(l.at(p.el("#k")).y, px(5));
+  }
+  GMARK_Tree_Node * d = p.el("#d");
+  ASSERT_EQ(gmark_tree_element_set_attribute(d, nullptr, nullptr, "class", "x", 1), GMARK_TREE_OK);
+  p.sync();
+  GLAY_Change ch{d, GLAY_CHANGE_STYLE};
+  ASSERT_EQ(glay_context_changed(cx.c, &ch, 1, nullptr), GLAY_OK);
+  Laid l;
+  lay(l, cx);
+  EXPECT_EQ(l.at(d, GLAY_PSEUDO_DETAILS_CONTENT_BEFORE), R(0, 5, 300, 20));
+  EXPECT_EQ(l.at(p.el("#k")).y, px(25));
 }
 
 // A run-in summary goes into the first inline formatting context of the block box after it, the slot, when that

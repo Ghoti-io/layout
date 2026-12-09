@@ -256,10 +256,11 @@ typedef struct GLAY_StyledTree {
    *
    * On ::GLAY_OK `*out` is a style the caller has retained for layout (gmark_css_computed_retain()); layout
    * releases it with gmark_css_computed_free(). `*out` NULL means the element originates no such
-   * pseudo-element at all (a `::backdrop` of an element outside the top layer, a ::GLAY_PSEUDO_DETAILS_CONTENT of an
-   * element that is no HTML `details`); it is never NULL for ::GLAY_PSEUDO_NONE, nor for the
-   * ::GLAY_PSEUDO_BEFORE_MARKER or ::GLAY_PSEUDO_AFTER_MARKER of a `::before` or `::after` that is a list item (CSS
-   * Lists 3, 3.1: a list item has a marker), nor for the ::GLAY_PSEUDO_DETAILS_CONTENT of a `details`, nor for the
+   * pseudo-element at all (a `::backdrop` of an element outside the top layer, a ::GLAY_PSEUDO_DETAILS_CONTENT or one
+   * of its pseudo-elements of an element that is no HTML `details`); it is never NULL for ::GLAY_PSEUDO_NONE, nor for
+   * the ::GLAY_PSEUDO_BEFORE_MARKER, ::GLAY_PSEUDO_AFTER_MARKER, ::GLAY_PSEUDO_DETAILS_CONTENT_BEFORE_MARKER or
+   * ::GLAY_PSEUDO_DETAILS_CONTENT_AFTER_MARKER of a `::before` or `::after` that is a list item (CSS Lists 3, 3.1: a list
+   * item has a marker), nor for the ::GLAY_PSEUDO_DETAILS_CONTENT of a `details`, nor for the
    * ::GLAY_PSEUDO_DEFAULT_SUMMARY and ::GLAY_PSEUDO_DEFAULT_SUMMARY_MARKER of a `details` with no `summary` child,
    * which fails the layout. `*version` changes whenever the style's value does and only then (part of the cache
    * key, design.md §4). Any other result fails the layout with it; `error` names why.

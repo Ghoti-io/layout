@@ -2178,8 +2178,6 @@ Refused: without `style_with_parents`, more than one `::first-line`
 on a line, a box on the line that the `::first-line` changes, or a block whose
 line style is not the `::first-line` as its element has it, or an atomic
 inline under a `::first-line` that changes what its content inherits (`-`); a
-default summary in an atomic inline the line restyles (markup (ee): the styled
-tree does not make its style from parents); a
 `white-space-collapse`, `text-wrap-mode`, `line-break`, `word-break`,
 `overflow-wrap`, `hyphens`, `hyphenate-limit-chars`, `-lines`, `-last` or
 `-zone`, `tab-size`, `hanging-punctuation`, `text-justify` or
@@ -2644,9 +2642,22 @@ item whose `::marker` (`GLAY_PSEUDO_DEFAULT_SUMMARY_MARKER`) is the disclosure
 triangle markup's style gives it, and whose text is the context's
 (`GLAY_ContextOptions.details_summary`, `Details` by default: the Standard
 leaves it "implementation-defined (and probably locale-specific)"). A change of
-`open` is a change of the `details`' style. Refused: a slot that is a list item
-(markup styles no `::details-content::marker`), laid out without its marker
-(`markup (ee)`).
+`open` is a change of the `details`' style. The slot is an element-backed
+pseudo-element (CSS Pseudo 4 §9.4), so it has the pseudo-elements an element
+does, each styled by its selector from the slot's style: a `::marker` when it
+is a list item (`GLAY_PSEUDO_DETAILS_CONTENT_MARKER`), and a `::before` and
+`::after` (`GLAY_PSEUDO_DETAILS_CONTENT_BEFORE`, `_AFTER`), its first and last
+children, generated as an element's are (a run-in one runs into the block box
+after it in the slot, a list item one has its own marker,
+`GLAY_PSEUDO_DETAILS_CONTENT_BEFORE_MARKER` and `_AFTER_MARKER`), and skipped
+with the rest of its contents when the `details` is closed. On a `::first-line`
+the default summary is made from the line's style as an element is. Refused:
+the slot's own `::first-line` and `::first-letter` where they set anything
+(3.9d4), the slot laid out without them. A user-action pseudo-class after
+`::details-content` (`:hover`, `:focus` and the like, which CSS Pseudo 4 lets
+follow an element-backed pseudo-element) is not matched by markup yet
+(`markup (ee.2)`); layout reads only the styles markup computes, so no such
+rule reaches it to refuse.
 
 **What is refused**, by name, the box's or the text's element named:
 

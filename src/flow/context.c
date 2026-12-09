@@ -357,7 +357,7 @@ struct GLAY_Context {
      and that block's node; the run-in being generated there now. */
   GLAY_Node * runin;
   const GMARK_CSS_Computed_Style ** runin_text; /* for each: NULL for a run-in, the style of white space between two */
-  bool * runin_before;                          /* for each: the run-in is that element's ::before */
+  GLAY_Pseudo * runin_before;                   /* for each: the run-in is that element's ::before, or its slot's; NONE */
   size_t runin_count, runin_cap;
   size_t runin_frame; /* the frame whose children they are */
   GLAY_Node runin_target, runin_emitting;
@@ -1627,15 +1627,6 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
     r = refuse(c, n, pseudo, display.feature, display.step, error);
     goto done;
   }
-  if (pseudo == GLAY_PSEUDO_DETAILS_CONTENT && display.list_item) {
-    /* A list item has a ::marker (CSS Lists 3, 3.1), and markup styles no `::details-content::marker`: refused, and laid
-       out without one. */
-    if ((r = refuse(c, n, pseudo, "a ::details-content that is a list item (markup styles no ::details-content::marker)",
-             "markup (ee)", error)) != GLAY_OK) {
-      goto done;
-    }
-    display.list_item = false;
-  }
   if (pseudo == GLAY_PSEUDO_DEFAULT_SUMMARY && display.run_in) {
     /* Only the shadow tree's rules style it (`display: list-item`), and `display` is not inherited. */
     r = fail(error, GLAY_ERR_INTERNAL, "markup gave a details' default summary a run-in display, which no rule of it sets", "display");
@@ -1922,6 +1913,32 @@ static bool details_of(const GLAY_Context * c, GLAY_Node n, GLAY_Node * summary)
     }
   }
   return true;
+}
+
+/* The ::before, ::after or ::marker (`which`) of the box of pseudo-element `owner` of an element: the element's own
+   (::GLAY_PSEUDO_NONE), a details' ::details-content, which takes the pseudo-elements an element does (CSS Pseudo 4,
+   9.4: an element-backed pseudo-element), or a details' default summary, a list item with a ::marker; NONE where it
+   has none. */
+static GLAY_Pseudo pseudo_of(GLAY_Pseudo owner, GLAY_Pseudo which) {
+  switch (owner) {
+  case GLAY_PSEUDO_NONE: return which;
+  case GLAY_PSEUDO_DETAILS_CONTENT:
+    return which == GLAY_PSEUDO_BEFORE  ? GLAY_PSEUDO_DETAILS_CONTENT_BEFORE
+           : which == GLAY_PSEUDO_AFTER ? GLAY_PSEUDO_DETAILS_CONTENT_AFTER
+                                        : GLAY_PSEUDO_DETAILS_CONTENT_MARKER;
+  case GLAY_PSEUDO_DEFAULT_SUMMARY: return which == GLAY_PSEUDO_MARKER ? GLAY_PSEUDO_DEFAULT_SUMMARY_MARKER : GLAY_PSEUDO_NONE;
+  default: return GLAY_PSEUDO_NONE;
+  }
+}
+
+/* The ::marker of a ::before or ::after `pseudo` that is a list item (CSS Lists 3, 3.1). */
+static GLAY_Pseudo generated_marker(GLAY_Pseudo pseudo) {
+  switch (pseudo) {
+  case GLAY_PSEUDO_BEFORE: return GLAY_PSEUDO_BEFORE_MARKER;
+  case GLAY_PSEUDO_AFTER: return GLAY_PSEUDO_AFTER_MARKER;
+  case GLAY_PSEUDO_DETAILS_CONTENT_BEFORE: return GLAY_PSEUDO_DETAILS_CONTENT_BEFORE_MARKER;
+  default: return GLAY_PSEUDO_DETAILS_CONTENT_AFTER_MARKER;
+  }
 }
 
 /* The kids of element `n` (its own box's or its contents'). */
@@ -2255,6 +2272,27 @@ static void fl_cancel(GLAY_Context * c) {
   while (c->fl_nest_count) {
     gmark_css_computed_free(c->fl_nest[--c->fl_nest_count].style);
   }
+}
+
+/* The ::first-line and ::first-letter of a details' slot that is a block container, frame `fi`, just pushed: refused
+   where they set anything (3.9d4), and the slot laid out without them. */
+static GLAY_Result slot_pseudos(GLAY_Context * c, size_t fi, GLAY_Error * error) {
+  const Frame * f = &c->frames[fi];
+  const GLAY_Pseudo asked[2] = {GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LINE, GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER};
+  for (int i = 0; i < 2; i++) {
+    GMARK_CSS_Computed_Style * s = NULL;
+    uint64_t v = 0;
+    GLAY_Result r = c->tree->style(c->tree->user, f->node, asked[i], &s, &v, error);
+    bool set = r == GLAY_OK && sets_anything(s);
+    gmark_css_computed_free(s);
+    if (r == GLAY_OK && set) {
+      r = refuse(c, f->node, asked[i], i ? "::details-content::first-letter" : "::details-content::first-line", "3.9d4", error);
+    }
+    if (r != GLAY_OK) {
+      return r;
+    }
+  }
+  return GLAY_OK;
 }
 
 /* The ::first-line and ::first-letter of the block container of frame `fi`, just pushed (CSS Pseudo 4, 2 and 3): a
@@ -3040,9 +3078,10 @@ static GLAY_Result marker(GLAY_Context * c, size_t fi, GLAY_Box * item, GLAY_Pse
   Made made;
   GLAY_Result r = c->tree->style(c->tree->user, f->node, pseudo, &style, &version, error);
   if (r == GLAY_OK && !style && pseudo != GLAY_PSEUDO_MARKER) {
-    /* A list item ::before or ::after always originates a marker (CSS Lists 3, 3.1): a tree that says it has none is
-       wrong about its own pseudo-elements, as one that gives an element no style is. */
-    return fail(error, GLAY_ERR_INVALID, "The tree gave a list item ::before or ::after no ::marker style", "style");
+    /* A list item ::before, ::after or ::details-content always originates a marker (CSS Lists 3, 3.1): a tree that
+       says it has none is wrong about its own pseudo-elements, as one that gives an element no style is. */
+    return fail(error, GLAY_ERR_INVALID, "The tree gave a list item ::before, ::after or ::details-content no ::marker style",
+        "style");
   }
   if (r != GLAY_OK || !style) {
     return r;
@@ -3170,7 +3209,7 @@ static GLAY_Result quietly_settable(GLAY_Context * c, size_t fi, const GMARK_CSS
    box; its text is resolved here, with its counters (counters.c), and set when the walk ends. A block-level one with
    text is a block container whose inline formatting context is that text; an inline one is an inline box holding it;
    a `display: contents` one's text is a text run of its style where its box would be. */
-static GLAY_Result runin_keep(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Computed_Style * text_style, bool before,
+static GLAY_Result runin_keep(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Computed_Style * text_style, GLAY_Pseudo before,
     GLAY_Error * error);
 static GLAY_Result following_block(GLAY_Context * c, size_t fi, GLAY_Node s, GLAY_Pseudo sp, GLAY_Node * out, GLAY_Pseudo * outp,
     GLAY_Error * error);
@@ -3240,7 +3279,8 @@ static GLAY_Result generated_for(GLAY_Context * c, size_t count, GLAY_Node origi
   if (!made.makes_box) {
     return GLAY_OK;
   }
-  if (made.run_in && pseudo == GLAY_PSEUDO_BEFORE && !moved && f->kind == FRAME_BLOCK) {
+  if (made.run_in && (pseudo == GLAY_PSEUDO_BEFORE || pseudo == GLAY_PSEUDO_DETAILS_CONTENT_BEFORE) && !moved &&
+      f->kind == FRAME_BLOCK) {
     /* A run-in goes into the block box after it when there is one (CSS Display 3, 2.5): for a ::before, the element's
        first box-generating child, past white space that collapses, elements that make no box and run-ins. It waits
        with the run-in sequence for that box, where runin_emit() generates it; with none it is an inline box here. Its
@@ -3262,7 +3302,7 @@ static GLAY_Result generated_for(GLAY_Context * c, size_t count, GLAY_Node origi
       }
       c->runin_target = target;
       c->runin_target_pseudo = tp;
-      return runin_keep(c, origin, NULL, true, error);
+      return runin_keep(c, origin, NULL, pseudo, error);
     }
     if ((r = element(c, origin, pseudo, &pf, false, GLAY_FILL_NONE, &place, &made, error)) != GLAY_OK) {
       return r;
@@ -3369,8 +3409,7 @@ static GLAY_Result generated_for(GLAY_Context * c, size_t count, GLAY_Node origi
   if (made.list_item && ok && !made.skips) {
     /* A list item ::before or ::after has a ::before::marker or ::after::marker (CSS Lists 3, 3.1), after its own
        counters, which increment list-item. An outside one makes the line box of a list item with no text. */
-    if ((r = marker(c, fi, b, pseudo == GLAY_PSEUDO_BEFORE ? GLAY_PSEUDO_BEFORE_MARKER : GLAY_PSEUDO_AFTER_MARKER, g.style,
-             error)) != GLAY_OK) {
+    if ((r = marker(c, fi, b, generated_marker(pseudo), g.style, error)) != GLAY_OK) {
       return r;
     }
     nonempty = nonempty || glay_box_first_child(b) != NULL;
@@ -3407,10 +3446,9 @@ static GLAY_Result enter(GLAY_Context * c, size_t count, GLAY_Error * error) {
        run-in does not join (following_block()). */
     return GLAY_OK;
   }
-  /* The default summary's ::marker is its own pseudo-element; a ::details-content is no list item (element()). */
-  if (f->list_item && (r = marker(c, count - 1, NULL, f->pseudo == GLAY_PSEUDO_DEFAULT_SUMMARY ? GLAY_PSEUDO_DEFAULT_SUMMARY_MARKER
-                                                                                               : GLAY_PSEUDO_MARKER,
-                           f->style, error)) != GLAY_OK) {
+  /* The default summary's and the ::details-content's ::marker are pseudo-elements of their own (pseudo_of()). */
+  if (f->list_item && pseudo_of(f->pseudo, GLAY_PSEUDO_MARKER) != GLAY_PSEUDO_NONE &&
+      (r = marker(c, count - 1, NULL, pseudo_of(f->pseudo, GLAY_PSEUDO_MARKER), f->style, error)) != GLAY_OK) {
     return r;
   }
   f = &c->frames[count - 1];
@@ -3418,19 +3456,20 @@ static GLAY_Result enter(GLAY_Context * c, size_t count, GLAY_Error * error) {
       (r = runin_emit(c, count, error)) != GLAY_OK) {
     return r;
   }
-  /* A details' slot and default summary have no ::before or ::after: markup styles neither (`::details-content::before`
-     is no style of it). */
-  return f->pseudo == GLAY_PSEUDO_NONE ? generated(c, count, GLAY_PSEUDO_BEFORE, error) : GLAY_OK;
+  /* A details' slot has its own ::before and ::after; its default summary has none (no selector reaches it). */
+  return pseudo_of(f->pseudo, GLAY_PSEUDO_BEFORE) != GLAY_PSEUDO_NONE
+             ? generated(c, count, pseudo_of(f->pseudo, GLAY_PSEUDO_BEFORE), error)
+             : GLAY_OK;
 }
 
-/* Whether the element `el` (whose box is a block container of flow `flow` and style `style`) has a block-level box
-   among its inline-level content: a child, a ::before or ::after, or one of theirs inside `display: contents` or
-   inside an inline box. Asked quietly, of the predicate the walk uses. */
-static GLAY_Result pseudos_block(GLAY_Context * c, GLAY_Node at, const GMARK_CSS_Flow * flow, const Place * place, bool * mixed,
-    GLAY_Error * error) {
-  for (int i = 0; i < 2 && !*mixed; i++) {
+/* Whether the ::before or ::after of element `at`'s box of pseudo-element `owner` (its own, or its slot) is a
+   block-level box. Asked quietly, of the predicate the walk uses. */
+static GLAY_Result pseudos_block(GLAY_Context * c, GLAY_Node at, GLAY_Pseudo owner, const GMARK_CSS_Flow * flow, const Place * place,
+    bool * mixed, GLAY_Error * error) {
+  for (int i = 0; i < 2 && !*mixed && pseudo_of(owner, GLAY_PSEUDO_BEFORE) != GLAY_PSEUDO_NONE; i++) {
     Made m;
-    GLAY_Result r = element(c, at, i ? GLAY_PSEUDO_AFTER : GLAY_PSEUDO_BEFORE, flow, false, GLAY_FILL_NONE, place, &m, error);
+    GLAY_Result r = element(c, at, pseudo_of(owner, i ? GLAY_PSEUDO_AFTER : GLAY_PSEUDO_BEFORE), flow, false, GLAY_FILL_NONE, place,
+        &m, error);
     if (r != GLAY_OK) {
       return r;
     }
@@ -3485,9 +3524,7 @@ static GLAY_Result prescan(GLAY_Context * c, const Kids * kids, const GMARK_CSS_
   place.perspective = false;
   *mixed = false;
   c->quiet = true;
-  if (kids->pseudo == GLAY_PSEUDO_NONE) {
-    r = pseudos_block(c, kids->node, flow, &place, mixed, error);
-  }
+  r = pseudos_block(c, kids->node, kids->pseudo, flow, &place, mixed, error);
   if (r == GLAY_OK && !*mixed && (r = scan_push(c, depth, kids, error)) == GLAY_OK) {
     depth = 1;
   }
@@ -3512,11 +3549,11 @@ static GLAY_Result prescan(GLAY_Context * c, const Kids * kids, const GMARK_CSS_
     if (!*mixed && !m.replaced && (m.contents || (m.inline_level && !m.atomic))) {
       /* Into it: an element's pseudo-elements, then its kids. */
       Kids in;
+      if ((r = pseudos_block(c, n, np, flow, &place, mixed, error)) != GLAY_OK) {
+        break;
+      }
       if (np == GLAY_PSEUDO_NONE) {
         in = element_kids(c, n);
-        if ((r = pseudos_block(c, n, flow, &place, mixed, error)) != GLAY_OK) {
-          break;
-        }
       }
       else {
         Kids up = element_kids(c, n);
@@ -3599,7 +3636,7 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
 static GLAY_Result runin_emit(GLAY_Context * c, size_t count, GLAY_Error * error) {
   const GLAY_StyledTree * t = c->tree;
   const GMARK_CSS_Computed_Style ** styles;
-  bool * before;
+  GLAY_Pseudo * before;
   GLAY_Node * list;
   size_t k;
   GLAY_Result r;
@@ -3639,12 +3676,13 @@ static GLAY_Result runin_emit(GLAY_Context * c, size_t count, GLAY_Error * error
       r = text_styled(c, count - 1, list[i], styles[i], error);
       continue;
     }
-    if (before[i]) {
-      /* An element's run-in ::before, generated here from its element's style. */
+    if (before[i] != GLAY_PSEUDO_NONE) {
+      /* An element's run-in ::before, or its slot's, generated here from the element's style (the originating style,
+         which only a marker reads: GLAY_GenContent). */
       GMARK_CSS_Computed_Style * os = NULL;
       uint64_t ov = 0;
       if ((r = t->style(t->user, list[i], GLAY_PSEUDO_NONE, &os, &ov, error)) == GLAY_OK) {
-        r = os ? generated_for(c, count, list[i], os, GLAY_PSEUDO_BEFORE, true, error)
+        r = os ? generated_for(c, count, list[i], os, before[i], true, error)
                : fail(error, GLAY_ERR_INVALID, "The styled tree gave no style for an element it gave one before", "style");
       }
       gmark_css_computed_free(os);
@@ -3660,14 +3698,15 @@ static GLAY_Result runin_emit(GLAY_Context * c, size_t count, GLAY_Error * error
   return r;
 }
 
-/* Keep `n` in the waiting run-in sequence: a run-in (`text_style` NULL), or white space after one in that style. */
-static GLAY_Result runin_keep(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Computed_Style * text_style, bool before,
+/* Keep `n` in the waiting run-in sequence: a run-in (`text_style` NULL), or white space after one in that style;
+   `before` the run-in's ::before (::GLAY_PSEUDO_BEFORE, or a details' slot's), or ::GLAY_PSEUDO_NONE for `n` itself. */
+static GLAY_Result runin_keep(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Computed_Style * text_style, GLAY_Pseudo before,
     GLAY_Error * error) {
   if (c->runin_count == c->runin_cap) {
     size_t cap = c->runin_cap ? c->runin_cap * 2 : 8;
     GLAY_Node * grown = (GLAY_Node *)c->a->realloc_fn(c->a->ctx, c->runin, cap * sizeof *grown);
     const GMARK_CSS_Computed_Style ** styles;
-    bool * flags;
+    GLAY_Pseudo * flags;
     if (!grown) {
       return fail(error, GLAY_ERR_OOM, "Out of memory keeping a run-in sequence", NULL);
     }
@@ -3677,7 +3716,7 @@ static GLAY_Result runin_keep(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Com
       return fail(error, GLAY_ERR_OOM, "Out of memory keeping a run-in sequence", NULL);
     }
     c->runin_text = styles;
-    flags = (bool *)c->a->realloc_fn(c->a->ctx, c->runin_before, cap * sizeof *flags);
+    flags = (GLAY_Pseudo *)c->a->realloc_fn(c->a->ctx, c->runin_before, cap * sizeof *flags);
     if (!flags) {
       return fail(error, GLAY_ERR_OOM, "Out of memory keeping a run-in sequence", NULL);
     }
@@ -3756,7 +3795,7 @@ static GLAY_Result runin_defer(GLAY_Context * c, size_t fi, GLAY_Node n, bool * 
   if (c->runin_count && (c->runin_target != target || c->runin_target_pseudo != tp || c->runin_frame != fi)) {
     return fail(error, GLAY_ERR_INTERNAL, "A run-in sequence waits for a block box another one does not", "run-in");
   }
-  if ((r = runin_keep(c, n, NULL, false, error)) != GLAY_OK) {
+  if ((r = runin_keep(c, n, NULL, GLAY_PSEUDO_NONE, error)) != GLAY_OK) {
     return r;
   }
   c->runin_target = target;
@@ -3806,7 +3845,8 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
     Frame * f = &c->frames[fi];
     if (!n) {
       GLAY_Pseudo left;
-      if (f->pseudo == GLAY_PSEUDO_NONE && (r = generated(c, count, GLAY_PSEUDO_AFTER, error)) != GLAY_OK) {
+      if (pseudo_of(f->pseudo, GLAY_PSEUDO_AFTER) != GLAY_PSEUDO_NONE &&
+          (r = generated(c, count, pseudo_of(f->pseudo, GLAY_PSEUDO_AFTER), error)) != GLAY_OK) {
         goto fail;
       }
       f = &c->frames[fi];
@@ -3848,7 +3888,7 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
           goto fail;
         }
         if (glay__inline_collapsible(&c->inl, f->style, ts, tl)) {
-          if ((r = runin_keep(c, n, f->style, false, error)) != GLAY_OK) {
+          if ((r = runin_keep(c, n, f->style, GLAY_PSEUDO_NONE, error)) != GLAY_OK) {
             goto fail;
           }
           WALK_NEXT(n, GLAY_PSEUDO_NONE);
@@ -4037,8 +4077,10 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         goto fail;
       }
       count++;
-      /* A details' slot and default summary have no ::first-line or ::first-letter of their own: markup styles neither. */
+      /* A details' default summary has no ::first-line or ::first-letter of its own: no selector reaches it. */
       if ((fr.kind == FRAME_BLOCK && !fr.skips && fr.pseudo == GLAY_PSEUDO_NONE && (r = block_pseudos(c, count - 1, error)) != GLAY_OK) ||
+          (fr.kind == FRAME_BLOCK && !fr.skips && fr.pseudo == GLAY_PSEUDO_DETAILS_CONTENT &&
+              (r = slot_pseudos(c, count - 1, error)) != GLAY_OK) ||
           (r = enter(c, count, error)) != GLAY_OK) {
         goto fail;
       }
@@ -4931,14 +4973,6 @@ static GLAY_Result line_twin(GLAY_Context * c, const GLAY_Box * q, GLAY_Error * 
   GLAY_Box * t = NULL, * tp;
   const GLAY_Box * o;
   GLAY_Result r;
-  for (o = q; o; o = next_in(o, q)) {
-    if (glay_box_pseudo(o) == GLAY_PSEUDO_DEFAULT_SUMMARY || glay_box_pseudo(o) == GLAY_PSEUDO_DEFAULT_SUMMARY_MARKER) {
-      return refuse(c, glay_box_node(q), glay_box_pseudo(q),
-          "a details' default summary in an atomic inline under a ::first-line that changes what its content inherits (the "
-          "styled tree's style_with_parents does not make a default summary's style)",
-          "markup (ee)", error);
-    }
-  }
   while (sb && !glay_box_node(sb)) {
     sb = glay_box_parent(sb);
   }
@@ -5836,13 +5870,16 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
       had = ms && glay__marker_generates(&c->props, ms, made.style);
       gmark_css_computed_free(ms);
     }
-    for (int i = 0; i < 2 && !had; i++) {
+    /* (And a details' slot's, which may be `display: contents` or make no box.) */
+    GLAY_Node summary = NULL;
+    const GLAY_Pseudo asked[4] = {GLAY_PSEUDO_BEFORE, GLAY_PSEUDO_AFTER, GLAY_PSEUDO_DETAILS_CONTENT_BEFORE,
+        GLAY_PSEUDO_DETAILS_CONTENT_AFTER};
+    for (int i = 0; i < (details_of(c, n, &summary) ? 4 : 2) && !had; i++) {
       Made pm;
       GMARK_CSS_Flow own = parent_style ? gmark_css_computed_flow(made.style) : c->icb_flow;
       Place own_place = {made.style, NULL, SIZE_MAX, NULL, NULL, false, false, false, !glay__is_keyword(gmark_css_computed_root(
               made.style, c->props.perspective), "none")};
-      if ((r = element(c, n, i ? GLAY_PSEUDO_AFTER : GLAY_PSEUDO_BEFORE, &own, false, GLAY_FILL_NONE, &own_place, &pm,
-               error)) != GLAY_OK) {
+      if ((r = element(c, n, asked[i], &own, false, GLAY_FILL_NONE, &own_place, &pm, error)) != GLAY_OK) {
         gmark_css_computed_free(made.style);
         return r;
       }

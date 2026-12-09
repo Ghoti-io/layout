@@ -75,7 +75,17 @@ typedef enum GLAY_Pseudo {
   /** The default summary of an HTML `details` that has no `summary` child: the `summary` of its shadow tree, a box of
       the `details` before its `::details-content`, whose text is the layout context's (GLAY_ContextOptions::details_summary). */
   GLAY_PSEUDO_DEFAULT_SUMMARY,
-  GLAY_PSEUDO_DEFAULT_SUMMARY_MARKER ///< The ::marker of the default summary, which is a list item.
+  GLAY_PSEUDO_DEFAULT_SUMMARY_MARKER, ///< The ::marker of the default summary, which is a list item.
+  /** The `::details-content::before` of an HTML `details`: the slot's ::before, a box of the `details` generated
+      first among the slot's children (CSS Pseudo 4, 9.4: an element-backed pseudo-element takes the pseudo-elements an
+      element does). */
+  GLAY_PSEUDO_DETAILS_CONTENT_BEFORE,
+  GLAY_PSEUDO_DETAILS_CONTENT_AFTER,         ///< The slot's ::after (`::details-content::after`), last among its children.
+  GLAY_PSEUDO_DETAILS_CONTENT_MARKER,        ///< The ::marker of a slot that is a list item (`::details-content::marker`).
+  GLAY_PSEUDO_DETAILS_CONTENT_BEFORE_MARKER, ///< The ::marker of the slot's ::before that is a list item.
+  GLAY_PSEUDO_DETAILS_CONTENT_AFTER_MARKER,  ///< The ::marker of the slot's ::after that is a list item.
+  GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LINE,    ///< The slot's ::first-line (`::details-content::first-line`), a style only.
+  GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER   ///< The slot's ::first-letter (`::details-content::first-letter`).
 } GLAY_Pseudo;
 
 /** @brief What a new box is made from. Zeroed fields are none. */

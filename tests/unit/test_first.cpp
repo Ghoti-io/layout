@@ -447,6 +447,17 @@ TEST(FirstLine, AnAtomicInlinesContentInheritsFromIt) {
     EXPECT_EQ(l.at(p.el("#k")), R(180, 40, 20, 20));
   }
   {
+    // A details' default summary inside it inherits from it too, as markup makes it from the parents given: its line is
+    // in the 40px font.
+    Page p("<div id=a><details id=d open></details></div>",
+        std::string(kBase) + "#a::first-line{font-size:40px} #d{display:inline-block}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+    EXPECT_EQ(l.at(p.el("#d")).h, px(40));
+  }
+  {
     // "For all other properties, inheritance is from the non-pseudo parent": its `margin-left: inherit` is #a's 7px.
     Page p("<div id=a><span id=i>X</span></div>",
         std::string(kBase) + "#a{margin-left:7px} #a::first-line{font-size:40px} #i{display:inline-block;margin-left:inherit}");
@@ -616,9 +627,7 @@ TEST(FirstLine, Refusals) {
       // An atomic inline on the line: its content inherits from it there (FirstLine.AnAtomicInlinesContentInheritsFromIt).
       {"<div id=a>X<span id=s>Y</span></div>", "#a::first-line{font-size:30px} #s{display:inline-block}", nullptr},
       {"<div id=a>X<img id=s></div>", "#a::first-line{font-size:30px} #s{width:1em}", nullptr},
-      {"<div id=a><details id=s open></details></div>", "#a::first-line{font-size:30px} #s{display:inline-block}",
-          "a details' default summary in an atomic inline under a ::first-line that changes what its content inherits (the "
-          "styled tree's style_with_parents does not make a default summary's style) (markup (ee))"},
+      {"<div id=a><details id=s open></details></div>", "#a::first-line{font-size:30px} #s{display:inline-block}", nullptr},
       {"<div id=a><div id=b>X</div></div>", "#a::first-line{font-size:30px} #b{font-size:10px}", nullptr},
       {"<div id=a>X</div>", "#a::first-line{white-space:pre}", "::first-line: white-space-collapse other than its element's (1b)"},
       // The text properties a span reads are the line's own (FirstLine.TextPropertiesAreTheLinesOwn, test_text.cpp).

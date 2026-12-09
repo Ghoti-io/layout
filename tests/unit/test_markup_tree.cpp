@@ -17,6 +17,7 @@
 #include <ghoti.io/markup/tree.h>
 
 #include <cctype>
+#include <cmath>
 #include <cstring>
 #include <functional>
 #include <set>
@@ -106,6 +107,15 @@ struct Page {
     return glay_markup_tree_interface(adapter);
   }
 };
+
+// A computed value in px, or NaN.
+double px_of(const GMARK_CSS_Computed_Style * s, const char * property) {
+  const GMARK_CSS_Value * v = gmark_css_computed_root(s, gmark_css_registry_find_property(registry(), property, std::strlen(property)));
+  if (v && v->kind == GMARK_CSS_VAL_LIST && v->child_count == 1) {
+    v = &v->children[0];
+  }
+  return v && v->kind == GMARK_CSS_VAL_DIMENSION && v->unit == GMARK_CSS_UNIT_PX ? v->number : NAN;
+}
 
 // One node of a pre-order walk through the interface: its depth, and the element's name or the text.
 std::string describe(const GLAY_StyledTree * t, GLAY_Node n) {
@@ -295,7 +305,7 @@ TEST(MarkupTree, AStyleIsAskedOfARenderedElement) {
   EXPECT_EQ(t->style(t->user, text, GLAY_PSEUDO_NONE, &s, &v, &e), GLAY_ERR_INVALID);
   EXPECT_STREQ(e.field, "node");
   e = GLAY_Error{};
-  EXPECT_EQ(t->style(t->user, p.el("#a"), static_cast<GLAY_Pseudo>(GLAY_PSEUDO_DEFAULT_SUMMARY_MARKER + 1), &s, &v, &e), GLAY_ERR_INVALID);
+  EXPECT_EQ(t->style(t->user, p.el("#a"), static_cast<GLAY_Pseudo>(GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER + 1), &s, &v, &e), GLAY_ERR_INVALID);
   EXPECT_STREQ(e.field, "pseudo");
   EXPECT_EQ(t->style(t->user, p.el("#a"), static_cast<GLAY_Pseudo>(-1), &s, &v, &e), GLAY_ERR_INVALID);
   EXPECT_EQ(t->style(t->user, p.el("#a"), GLAY_PSEUDO_NONE, nullptr, &v, nullptr), GLAY_ERR_INVALID);
@@ -305,9 +315,11 @@ TEST(MarkupTree, AStyleIsAskedOfARenderedElement) {
 
 // A details' shadow boxes: its ::details-content as the selector styles it, its default summary and that summary's
 // marker as markup styles them apart from any selector, each with a version that moves with `open`; none of them on an
-// element that is no details, and no default summary made from parents.
+// element that is no details. The slot's own pseudo-elements are its selector's (`::details-content::before`); the
+// default summary made from parents is markup's too.
 TEST(MarkupTree, ADetailsHasItsShadowBoxes) {
-  Page p("<!doctype html><details id=d><div id=k></div></details><div id=x></div>");
+  Page p("<!doctype html><style>#y{letter-spacing:6px}</style><details id=d><div id=k></div></details><div id=x></div>"
+         "<div id=y></div>");
   // The HTML Standard's sheet, whose rules for the shadow tree hide a closed details' contents.
   ASSERT_EQ(gmark_cssom_document_register_html_ua_sheet(p.doc, GMARK_CSS_HTML_UA_STANDARD, nullptr, nullptr), GMARK_CSS_OK);
   p.sync();
@@ -349,9 +361,70 @@ TEST(MarkupTree, ADetailsHasItsShadowBoxes) {
   s = nullptr;
   EXPECT_EQ(t->style_with_parents(t->user, x, GLAY_PSEUDO_DETAILS_CONTENT, nullptr, parent, &s, &v, nullptr), GLAY_OK);
   EXPECT_EQ(s, nullptr);
-  EXPECT_EQ(t->style_with_parents(t->user, d, GLAY_PSEUDO_DEFAULT_SUMMARY, nullptr, parent, &s, &v, &e), GLAY_ERR_UNSUPPORTED);
-  EXPECT_STREQ(e.field, "pseudo");
+  // A default summary from parents: what it inherits it takes from the parent given for the details, and its ::marker
+  // from the one given for the summary.
+  {
+    GMARK_CSS_Computed_Style * spaced = nullptr;
+    ASSERT_EQ(t->style(t->user, p.el("#y"), GLAY_PSEUDO_NONE, &spaced, &v, nullptr), GLAY_OK);
+    EXPECT_EQ(px_of(spaced, "letter-spacing"), 6);
+    for (GLAY_Pseudo k : {GLAY_PSEUDO_DEFAULT_SUMMARY, GLAY_PSEUDO_DEFAULT_SUMMARY_MARKER}) {
+      ASSERT_EQ(t->style(t->user, d, k, &s, &v, &e), GLAY_OK);
+      ASSERT_NE(s, nullptr) << k;
+      EXPECT_NE(px_of(s, "letter-spacing"), 6) << k << ": without parents, from the details";
+      gmark_css_computed_free(s);
+      s = nullptr;
+      ASSERT_EQ(t->style_with_parents(t->user, d, k, spaced, nullptr, &s, &v, &e), GLAY_OK) << (e.message ? e.message : "");
+      ASSERT_NE(s, nullptr) << k;
+      EXPECT_NE(v, 0u) << k;
+      EXPECT_EQ(px_of(s, "letter-spacing"), 6) << k;
+      gmark_css_computed_free(s);
+      s = nullptr;
+      ASSERT_EQ(t->style_with_parents(t->user, x, k, spaced, nullptr, &s, &v, &e), GLAY_OK);
+      EXPECT_EQ(s, nullptr) << k << ": only a details has one";
+    }
+    gmark_css_computed_free(spaced);
+  }
   gmark_css_computed_free(parent);
+}
+
+// The pseudo-elements of a details' slot (CSS Pseudo 4, 9.4: an element-backed pseudo-element takes those an element
+// does) are styled by their selectors, from the slot's style; an element that is no details has none.
+TEST(MarkupTree, TheSlotsPseudoElementsAreItsSelectors) {
+  Page p("<!doctype html><style>#d::details-content{display:list-item;letter-spacing:3px}"
+         " #d::details-content::before{content:'b';display:list-item;letter-spacing:8px}"
+         " #d::details-content::after{content:'a';display:list-item;letter-spacing:7px}"
+         " #d::details-content::first-line{letter-spacing:4px} #d::details-content::first-letter{letter-spacing:5px}</style>"
+         "<details open id=d><div id=k></div></details><div id=x></div>");
+  const GLAY_StyledTree * t = p.t();
+  struct K {
+    GLAY_Pseudo pseudo;
+    double spacing;
+  } kinds[] = {
+      {GLAY_PSEUDO_DETAILS_CONTENT_BEFORE, 8},
+      {GLAY_PSEUDO_DETAILS_CONTENT_AFTER, 7},
+      {GLAY_PSEUDO_DETAILS_CONTENT_MARKER, 3},
+      {GLAY_PSEUDO_DETAILS_CONTENT_BEFORE_MARKER, 8},
+      {GLAY_PSEUDO_DETAILS_CONTENT_AFTER_MARKER, 7},
+      {GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LINE, 4},
+      {GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER, 5},
+  };
+  for (const K & k : kinds) {
+    GMARK_CSS_Computed_Style * s = nullptr;
+    uint64_t v = 0;
+    GLAY_Error e{};
+    ASSERT_EQ(t->style(t->user, p.el("#d"), k.pseudo, &s, &v, &e), GLAY_OK) << (e.message ? e.message : "");
+    ASSERT_NE(s, nullptr) << k.pseudo;
+    EXPECT_NE(v, 0u) << k.pseudo;
+    EXPECT_EQ(px_of(s, "letter-spacing"), k.spacing) << k.pseudo;
+    gmark_css_computed_free(s);
+    s = nullptr;
+    v = 7;
+    ASSERT_EQ(t->style(t->user, p.el("#x"), k.pseudo, &s, &v, &e), GLAY_OK);
+    EXPECT_EQ(s, nullptr) << k.pseudo;
+    EXPECT_EQ(v, 0u) << k.pseudo;
+    ASSERT_EQ(t->style_with_parents(t->user, p.el("#x"), k.pseudo, nullptr, nullptr, &s, &v, &e), GLAY_OK);
+    EXPECT_EQ(s, nullptr) << k.pseudo;
+  }
 }
 
 TEST(MarkupTree, MarkupsFailureKeepsItsStatus) {

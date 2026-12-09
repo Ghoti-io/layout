@@ -231,6 +231,13 @@ static const char * pseudo_selector(GLAY_Pseudo pseudo, size_t * length) {
   case GLAY_PSEUDO_DETAILS_CONTENT: s = "::details-content"; break;
   case GLAY_PSEUDO_DEFAULT_SUMMARY:
   case GLAY_PSEUDO_DEFAULT_SUMMARY_MARKER: s = NULL; break; // not a selector: default_summary()
+  case GLAY_PSEUDO_DETAILS_CONTENT_BEFORE: s = "::details-content::before"; break;
+  case GLAY_PSEUDO_DETAILS_CONTENT_AFTER: s = "::details-content::after"; break;
+  case GLAY_PSEUDO_DETAILS_CONTENT_MARKER: s = "::details-content::marker"; break;
+  case GLAY_PSEUDO_DETAILS_CONTENT_BEFORE_MARKER: s = "::details-content::before::marker"; break;
+  case GLAY_PSEUDO_DETAILS_CONTENT_AFTER_MARKER: s = "::details-content::after::marker"; break;
+  case GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LINE: s = "::details-content::first-line"; break;
+  case GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER: s = "::details-content::first-letter"; break;
   }
   *length = s ? strlen(s) : 0;
   return s;
@@ -243,6 +250,11 @@ static const char * html_local(const GMARK_Tree_Node * n);
 static bool html_details(const GMARK_Tree_Node * n) {
   const char * name = html_local(n);
   return name && strcmp(name, "details") == 0;
+}
+
+// Whether `pseudo` is a ::details-content or one of its pseudo-elements, which only an HTML details has.
+static bool details_content(GLAY_Pseudo pseudo) {
+  return pseudo == GLAY_PSEUDO_DETAILS_CONTENT || (pseudo >= GLAY_PSEUDO_DETAILS_CONTENT_BEFORE && pseudo <= GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER);
 }
 
 // The default summary of a details, or its ::marker: markup styles it apart from any selector
@@ -286,7 +298,7 @@ static GLAY_Result cb_style(void * user, GLAY_Node element, GLAY_Pseudo pseudo, 
   if (!out || !version) {
     return fail(error, GLAY_ERR_INVALID, "A style read needs an output and a version", NULL);
   }
-  if ((int)pseudo < (int)GLAY_PSEUDO_NONE || (int)pseudo > (int)GLAY_PSEUDO_DEFAULT_SUMMARY_MARKER) {
+  if ((int)pseudo < (int)GLAY_PSEUDO_NONE || (int)pseudo > (int)GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER) {
     return fail(error, GLAY_ERR_INVALID, "A pseudo-element kind is outside the enumeration", "pseudo");
   }
   const GMARK_Tree_Node * n = (const GMARK_Tree_Node *)element;
@@ -304,7 +316,7 @@ static GLAY_Result cb_style(void * user, GLAY_Node element, GLAY_Pseudo pseudo, 
   if (pseudo == GLAY_PSEUDO_DEFAULT_SUMMARY || pseudo == GLAY_PSEUDO_DEFAULT_SUMMARY_MARKER) {
     return default_summary(a, n, pseudo, out, version, error);
   }
-  if (pseudo == GLAY_PSEUDO_DETAILS_CONTENT && !html_details(n)) {
+  if (details_content(pseudo) && !html_details(n)) {
     *out = NULL; // only an HTML details has one
     *version = 0;
     return GLAY_OK;
@@ -343,7 +355,7 @@ static GLAY_Result cb_style_with_parents(void * user, GLAY_Node element, GLAY_Ps
   if (!out || !version) {
     return fail(error, GLAY_ERR_INVALID, "A style read needs an output and a version", NULL);
   }
-  if ((int)pseudo < (int)GLAY_PSEUDO_NONE || (int)pseudo > (int)GLAY_PSEUDO_DEFAULT_SUMMARY_MARKER) {
+  if ((int)pseudo < (int)GLAY_PSEUDO_NONE || (int)pseudo > (int)GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER) {
     return fail(error, GLAY_ERR_INVALID, "A pseudo-element kind is outside the enumeration", "pseudo");
   }
   const GMARK_Tree_Node * n = (const GMARK_Tree_Node *)element;
@@ -353,14 +365,32 @@ static GLAY_Result cb_style_with_parents(void * user, GLAY_Node element, GLAY_Ps
   if (!parent && !first_line_parent) {
     return cb_style(user, element, pseudo, out, version, error);
   }
-  if (pseudo == GLAY_PSEUDO_BACKDROP || (pseudo == GLAY_PSEUDO_DETAILS_CONTENT && !html_details(n))) {
+  if (pseudo == GLAY_PSEUDO_BACKDROP || (details_content(pseudo) && !html_details(n))) {
     *out = NULL; // as cb_style: no element here is in the top layer, and only an HTML details has a ::details-content
     *version = 0;
     return GLAY_OK;
   }
   if (pseudo == GLAY_PSEUDO_DEFAULT_SUMMARY || pseudo == GLAY_PSEUDO_DEFAULT_SUMMARY_MARKER) {
-    // markup makes the default summary's style from its details alone: it takes no parents.
-    return fail(error, GLAY_ERR_UNSUPPORTED, "markup makes no style of a default summary from parents layout gives", "pseudo");
+    // As for an element: uncached, its version the document's.
+    uint64_t dv = 0;
+    GMARK_CSS_Computed_Style * ds = NULL;
+    const char * marker = pseudo == GLAY_PSEUDO_DEFAULT_SUMMARY_MARKER ? "::marker" : NULL;
+    *out = NULL;
+    *version = 0;
+    if (!html_details(n)) {
+      return GLAY_OK;
+    }
+    GMARK_CSS_Status ds_st = gmark_cssom_document_computed_style_document_version(a->document, &dv);
+    if (ds_st == GMARK_CSS_OK) {
+      ds_st = gmark_cssom_document_html_default_summary_style_with_parents(a->document, gmark_css_markup_handle(n), marker,
+          marker ? 8 : 0, parent, first_line_parent, &ds);
+    }
+    if (ds_st != GMARK_CSS_OK) {
+      return markup_failed(a, ds_st, error);
+    }
+    *out = ds;
+    *version = ds ? (dv ? dv : 1) : 0;
+    return GLAY_OK;
   }
   size_t length = 0;
   const char * selector = pseudo_selector(pseudo, &length);

@@ -428,13 +428,14 @@ TEST(Marker, EmptyBeforeListItem) {
   EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_BEFORE_MARKER), R(80, 0, 20, 20));
 }
 
-// A list item ::before has a marker, so a styled tree that gives it no style is wrong about its own pseudo-elements,
-// as one that gives an element none is: the layout fails rather than lay the list item out without its marker.
+// A list item ::before, or a details' slot that is a list item, has a marker, so a styled tree that gives it no style is
+// wrong about its own pseudo-elements, as one that gives an element none is: the layout fails rather than lay the list
+// item out without its marker.
 const GLAY_StyledTree * g_inner = nullptr;
 
 GLAY_Result no_nested_marker(void * user, GLAY_Node element, GLAY_Pseudo pseudo, GMARK_CSS_Computed_Style ** out,
     uint64_t * version, GLAY_Error * error) {
-  if (pseudo == GLAY_PSEUDO_BEFORE_MARKER || pseudo == GLAY_PSEUDO_AFTER_MARKER) {
+  if (pseudo == GLAY_PSEUDO_BEFORE_MARKER || pseudo == GLAY_PSEUDO_AFTER_MARKER || pseudo == GLAY_PSEUDO_DETAILS_CONTENT_MARKER) {
     *out = nullptr;
     *version = 0;
     return GLAY_OK;
@@ -443,18 +444,27 @@ GLAY_Result no_nested_marker(void * user, GLAY_Node element, GLAY_Pseudo pseudo,
 }
 
 TEST(Marker, ATreeWithoutTheNestedMarkersStyleFails) {
-  MPage p("<div id=a>XX</div>", "#a::before{display:list-item;content:'B'}");
-  g_inner = glay_markup_tree_interface(p.adapter);
-  GLAY_StyledTree wrapped = *g_inner;
-  wrapped.style = &no_nested_marker;
-  p.tree = &wrapped;
-  Context cx(p, false);
-  GLAY_LayoutResult * res = nullptr;
-  GLAY_Error e{};
-  GLAY_Environment env = viewport();
-  EXPECT_EQ(glay_context_layout(cx.c, &env, &res, &e), GLAY_ERR_INVALID);
-  EXPECT_STREQ(e.field, "style");
-  EXPECT_TRUE(cx.refused.features.empty());
+  struct Case {
+    const char * html;
+    const char * sheet;
+  } cases[] = {
+      {"<div id=a>XX</div>", "#a::before{display:list-item;content:'B'}"},
+      {"<details open id=a>XX</details>", "#a::details-content{display:list-item}"},
+  };
+  for (const Case & c : cases) {
+    MPage p(c.html, c.sheet);
+    g_inner = glay_markup_tree_interface(p.adapter);
+    GLAY_StyledTree wrapped = *g_inner;
+    wrapped.style = &no_nested_marker;
+    p.tree = &wrapped;
+    Context cx(p, false);
+    GLAY_LayoutResult * res = nullptr;
+    GLAY_Error e{};
+    GLAY_Environment env = viewport();
+    EXPECT_EQ(glay_context_layout(cx.c, &env, &res, &e), GLAY_ERR_INVALID) << c.html;
+    EXPECT_STREQ(e.field, "style") << c.html;
+    EXPECT_TRUE(cx.refused.features.empty()) << c.html;
+  }
 }
 
 // ---- values still refused ----
