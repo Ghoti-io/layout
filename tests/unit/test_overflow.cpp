@@ -460,53 +460,73 @@ TEST(Overflow, AnIntrinsicSizeHoldsOnlyAGutterItAlwaysHas) {
 
 // ---- what is refused ----
 
-TEST(Overflow, WhatIsRefusedIsNamed) {
+// Where the scrollbars go outside horizontal-tb, which is UA defined (CSS Overflow 3, 3: "whether scrollbars appear on
+// the start or end edge of the box, is UA defined"): the horizontal one at the bottom, the inline-end or inline-start
+// edge as the inline axis runs; the vertical one at the right, but at the left in vertical-rl and sideways-rl where the
+// environment says so (GLAY_SCROLLBAR_RL_LEFT). A gutter at the block-start edge moves the content after it.
+TEST(Overflow, ScrollbarPlacementInVerticalModes) {
   struct Case {
-    const char * body;
-    const char * sheet;
-    const char * feature; // the first refusal, or none
+    const char * mode;
+    uint32_t placement;
+    int inline_start, inline_end, block_start, block_end; // the gutters
   };
   const Case cases[] = {
-      {"<div id=a>X</div>", "#a{overflow:auto}", nullptr},
-      {"<div id=a>X</div>", "#a{writing-mode:vertical-lr;overflow:auto}", nullptr},
-      {"<div id=a>X</div>", "#a{writing-mode:vertical-rl;overflow-x:scroll;overflow-y:hidden}", nullptr},
-      {"<div id=a>X</div>", "#a{writing-mode:vertical-rl;overflow:auto}", "an inline-axis scrollbar in vertical-rl (3.9d2)"},
-      {"<div id=a>X</div>", "#a{writing-mode:vertical-rl;overflow:auto;scrollbar-width:none}", nullptr},
-      {"<div id=a>X</div>", "#a{writing-mode:vertical-lr;direction:rtl;overflow-x:scroll;overflow-y:hidden}",
-          "a scrollbar in a vertical writing mode with direction: rtl (3.9d2)"},
-      {"<div id=a>X</div>", "#a{writing-mode:vertical-lr;direction:rtl;overflow:hidden}", nullptr},
-      {"<div id=a>X</div>", "#a{writing-mode:vertical-lr;direction:rtl;overflow:hidden;scrollbar-gutter:stable}",
-          "a scrollbar in a vertical writing mode with direction: rtl (3.9d2)"},
-      {"<div id=a><div id=b>X</div></div>", "#a{overflow:hidden} #b{writing-mode:vertical-rl}", nullptr},
-      {"<div id=a><div id=b>X</div></div>", "#a{overflow:clip} #b{writing-mode:vertical-rl}", nullptr},
-      // The viewport's, known in box generation: `scroll` in its inline axis in vertical-rl.
-      {"<div>X</div>", "html,body{writing-mode:vertical-rl} html{overflow-y:scroll}", "an inline-axis scrollbar in vertical-rl (3.9d2)"},
-      {"<div>X</div>", "html,body{writing-mode:vertical-rl}", nullptr},
+      {"writing-mode:vertical-rl", 0, 0, 15, 15, 0},
+      {"writing-mode:vertical-rl", GLAY_SCROLLBAR_RL_LEFT, 0, 15, 0, 15},
+      {"writing-mode:vertical-rl;direction:rtl", 0, 15, 0, 15, 0},
+      {"writing-mode:vertical-lr", GLAY_SCROLLBAR_RL_LEFT, 0, 15, 0, 15},
+      {"writing-mode:vertical-lr;direction:rtl", 0, 15, 0, 0, 15},
+      {"writing-mode:sideways-rl", 0, 0, 15, 15, 0},
+      {"writing-mode:sideways-rl", GLAY_SCROLLBAR_RL_LEFT, 0, 15, 0, 15},
+      {"writing-mode:sideways-lr", 0, 15, 0, 0, 15},
+      {"writing-mode:sideways-lr;direction:rtl", 0, 0, 15, 0, 15},
+      // Only the viewport's bit: a box's stays at the right.
+      {"writing-mode:vertical-rl", GLAY_SCROLLBAR_RL_LEFT_VIEWPORT, 0, 15, 15, 0},
   };
   for (const Case & k : cases) {
-    Page p(k.body, kBase + k.sheet);
-    Context cx(p, false);
+    Page p("<div id=a><div id=b></div></div>", kBase + "#a{width:100px;height:60px;overflow:scroll;" + k.mode + "} #b{block-size:10px}");
+    Context cx(p);
     Laid l;
-    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
-    if (k.feature) {
-      ASSERT_FALSE(cx.refused.features.empty()) << k.sheet;
-      EXPECT_EQ(cx.refused.features[0], k.feature) << k.sheet;
-    } else {
-      EXPECT_TRUE(cx.refused.features.empty()) << k.sheet << ": " << cx.refused.features[0];
+    GLAY_Environment e = env();
+    e.scrollbar_placement = k.placement;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l, e));
+    const GLAY_Fragment * a = l.find(p.el("#a"));
+    ASSERT_NE(a, nullptr);
+    const GLAY_FragmentScroll * sc = glay_fragment_scroll(a);
+    ASSERT_NE(sc, nullptr);
+    EXPECT_EQ(glay_unit_to_raw(sc->gutter_inline_start), px(k.inline_start)) << k.mode << " " << k.placement;
+    EXPECT_EQ(glay_unit_to_raw(sc->gutter_inline_end), px(k.inline_end)) << k.mode << " " << k.placement;
+    EXPECT_EQ(glay_unit_to_raw(sc->gutter_block_start), px(k.block_start)) << k.mode << " " << k.placement;
+    EXPECT_EQ(glay_unit_to_raw(sc->gutter_block_end), px(k.block_end)) << k.mode << " " << k.placement;
+    // #b is at the content box's start, after any start gutter, and as long as the content box is.
+    for (size_t i = 0; i < glay_fragment_child_count(a); i++) {
+      if (glay_box_node(glay_fragment_box(glay_fragment_child(a, i))) == p.el("#b")) {
+        GLAY_LogicalOffset o = glay_fragment_child_offset(a, i);
+        EXPECT_EQ(glay_unit_to_px(o.inline_offset), k.inline_start) << k.mode;
+        EXPECT_EQ(glay_unit_to_px(o.block_offset), k.block_start) << k.mode;
+        EXPECT_EQ(glay_unit_to_px(glay_fragment_size(glay_fragment_child(a, i)).inline_size), 45) << k.mode;
+      }
     }
   }
 }
 
-// An `auto` viewport scrollbar where its placement is refused shows only in layout, which fails naming it.
-TEST(Overflow, AnAutoViewportScrollbarWhereItIsRefusedFailsTheLayout) {
-  Page p("<div style='inline-size:2000px'>X</div>", kBase + "html,body{writing-mode:vertical-rl}");
-  Context cx(p);
-  GLAY_LayoutResult * res = nullptr;
-  GLAY_Error err{};
-  GLAY_Environment e = env();
-  EXPECT_EQ(glay_context_layout(cx.c, &e, &res, &err), GLAY_ERR_UNSUPPORTED);
-  EXPECT_STREQ(err.field, "an inline-axis scrollbar in vertical-rl");
-  glay_layout_result_unref(res);
+// The viewport's scrollbars in a vertical principal writing mode, an `auto` one found in layout as well: at the right
+// by default, and the horizontal one at the bottom; the initial containing block is the viewport less them.
+TEST(Overflow, TheViewportsScrollbarsInVerticalRl) {
+  Page p("<div id=a style='inline-size:2000px;block-size:10px'></div>", kBase + "html,body{writing-mode:vertical-rl}");
+  for (uint32_t placement : {0u, (uint32_t)GLAY_SCROLLBAR_RL_LEFT_VIEWPORT}) {
+    Context cx(p);
+    Laid l;
+    GLAY_Environment e = env();
+    e.scrollbar_placement = placement;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l, e));
+    const GLAY_FragmentScroll * sc = glay_fragment_scroll(l.icb());
+    ASSERT_NE(sc, nullptr);
+    EXPECT_TRUE(sc->inline_scrollbar);
+    EXPECT_EQ(glay_unit_to_raw(sc->gutter_block_start), px(placement ? 0 : 15));
+    EXPECT_EQ(glay_unit_to_raw(sc->gutter_block_end), px(placement ? 15 : 0));
+    EXPECT_EQ(glay_unit_to_px(glay_fragment_size(l.icb()).block_size), 1265);
+  }
 }
 
 // The fragment's record is validated as it is set.

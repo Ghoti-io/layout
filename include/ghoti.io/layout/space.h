@@ -170,9 +170,65 @@ typedef struct GLAY_LineClamp {
 } GLAY_LineClamp;
 
 /**
+ * @brief Where one scroll container is scrolled to, as the caller (the toolkit that scrolls) has it.
+ *
+ * Layout keeps no scroll offsets; it computes a scroll container's scrolling area and scrollport, and the caller says
+ * where in that area it is. The offsets are logical, in the scroll container's own writing mode, from its initial scroll
+ * position (its start edges, CSS Overflow 3, 2.2) toward its end edges, in CSS px: an offset outside 0 to the
+ * scrolling area's size less the scrollport's is taken as the nearer of the two.
+ */
+typedef struct GLAY_ScrollState {
+  size_t size;            ///< `sizeof` this struct as the caller's header has it; set by layout before the call.
+  GLAY_Unit inline_offset; ///< How far it is scrolled toward its inline-end edge.
+  GLAY_Unit block_offset;  ///< How far it is scrolled toward its block-end edge.
+  /** The direction of its most recent relative scroll (CSS Conditional 5, `scrolled`): one GMARK_CSS_EDGE_* bit of
+      css_container.h, or two of different axes for a scroll in both, the physical edge it moved toward; 0 for none. */
+  uint32_t scrolled;
+} GLAY_ScrollState;
+
+/**
+ * @brief What the caller (the toolkit that shows the document) knows of how it is viewed, which no style says: where
+ * its scroll containers are scrolled to and which snap targets it chose (AL-15's input; design.md §3), which elements
+ * are relevant to the user, and the sizes it remembered of them. Each callback may be NULL, and the struct may stop
+ * before it (`size`): then the answer in its description's "NULL:" is taken.
+ *
+ * The pointer is compared, not what it says: a caller whose answers changed bumps the environment's `version`.
+ */
+typedef struct GLAY_ViewSource {
+  size_t size; ///< `sizeof` this struct as the caller's header has it.
+  void * user; ///< Passed to the callbacks.
+  /** Where `scroll_container` (a ::GLAY_Node, an element whose box is a scroll container) is, which scroll-state
+      container queries read (CSS Conditional 5, 6.3): false for its initial scroll position and no scroll made, which
+      `out` is set to before the call. A box is placed the same at any offset (scrolling moves the painted content,
+      AL-15). NULL: false for every one. */
+  bool (*state)(void * user, const void * scroll_container, GLAY_ScrollState * out);
+  /** The axes in which `element` (a ::GLAY_Node) is the snap target the caller has snapped its snap container to (CSS
+      Scroll Snap 2: "an element ... which the user-agent has chosen to snap a given snap container to"): GMARK_CSS_SNAP_AXIS_*
+      bits of css_container.h, physical; 0 when it is no snap target. NULL: 0 for every one. */
+  uint32_t (*snapped)(void * user, const void * element);
+  /** The "currently relevant to the user" flag (CSS Containment 2, 4.1) of `element` (a ::GLAY_Node; `pseudo` its
+      ::GLAY_Pseudo, a ::before or ::after, or ::GLAY_PSEUDO_NONE for the element), whose `content-visibility` is
+      `auto`: when false it skips its contents. The caller keeps the flag and updates it as the draft's "update content
+      relevancy for a document" says, from the geometry of a layout (its first determination for an element taking
+      effect at once: lay out again). Asked at each glay_context_layout(); an answer that changes regenerates the boxes.
+      NULL: false for every one, the flag's initial value. */
+  bool (*relevant)(void * user, const void * element, int pseudo);
+  /** The last remembered size (CSS Sizing 4, 5.2.2) of `element` (a ::GLAY_Node): its principal box's inner width and
+      height in CSS px, as the caller recorded them from glay_context_remembered_sizes(). False when it has none. NULL:
+      none for every one. */
+  bool (*remembered)(void * user, const void * element, GLAY_Unit * width, GLAY_Unit * height);
+} GLAY_ViewSource;
+
+/** @name Where the scrollbars go (::GLAY_Environment::scrollbar_placement)
+ *  @{ */
+#define GLAY_SCROLLBAR_RL_LEFT 0x1u          ///< In vertical-rl and sideways-rl a box's vertical scrollbar is at the left, its block-end edge.
+#define GLAY_SCROLLBAR_RL_LEFT_VIEWPORT 0x2u ///< The same for the viewport's, in such a principal writing mode.
+/** @} */
+
+/**
  * @brief The caller's environment: what a layout reads that no style says (design.md §3).
  *
- * The caller bumps `version` whenever any field changes, scroll state included; two environments
+ * The caller bumps `version` whenever any field changes, or any answer of its `view`; two environments
  * are the same input only when their versions and every field are equal, so a caller that forgets
  * to bump the version still never gets a stale result for a changed size.
  */
@@ -188,7 +244,14 @@ typedef struct GLAY_Environment {
   GLAY_Unit scrollbar_thickness;
   /** The same for a box whose `scrollbar-width` is `thin` (CSS Scrollbars 1); `none` takes no room. Never negative. */
   GLAY_Unit scrollbar_thin_thickness;
-  const void * scroll;           ///< The caller's scroll state (offsets, snap choices), opaque here.
+  /**
+   * Where the scrollbars go where that is the caller's to say (CSS Overflow 3, 3: "whether scrollbars appear on the
+   * start or end edge of the box, is UA defined"): GLAY_SCROLLBAR_* bits; 0 for the default. In horizontal-tb the
+   * scrollbar that scrolls the block axis is at the inline-end edge and the other at the bottom. In a vertical or
+   * sideways writing mode the horizontal scrollbar is at the bottom and the vertical one at the right, but for the bits.
+   */
+  uint32_t scrollbar_placement;
+  const GLAY_ViewSource * view;  ///< What the caller knows of how the document is viewed; NULL for nothing (::GLAY_ViewSource). It outlives the layout call.
 } GLAY_Environment;
 
 /** @brief Whether two environments are the same input (NULL equals only NULL). */

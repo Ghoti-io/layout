@@ -506,6 +506,15 @@ TEST(Replaced, SizeContainmentReplacesTheNaturalSize) {
       {"data-m='w40 h20 r2:1'", "contain:size;width:80px;aspect-ratio:4/1", R(0, 0, 80, 20)},
       // Layout and paint containment change no size.
       {"data-m='w40 h20 r2:1'", "contain:layout paint", R(0, 0, 40, 20)},
+      // Inline-size containment: no natural inline size (its contain-intrinsic one) and no natural ratio, its natural
+      // block size its content's (CSS Containment 2, 3.2.1; the ratio as both pinned browsers drop it).
+      {"data-m='w40 h20 r2:1'", "contain:inline-size", R(0, 0, 0, 20)},
+      {"data-m='w40 h20 r2:1'", "contain:inline-size;width:80px", R(0, 0, 80, 20)},
+      {"data-m='w40 h20 r2:1'", "contain:inline-size;height:40px", R(0, 0, 0, 40)},
+      {"data-m='w40 h20 r2:1'", "contain:inline-size;contain-intrinsic-width:30px", R(0, 0, 30, 20)},
+      {"data-m='w40 h20 r2:1'", "container-type:inline-size", R(0, 0, 0, 20)},
+      // `container-type: size` gives size containment (CSS Conditional 5, 5.1), here as anywhere.
+      {"data-m='w40 h20 r2:1'", "container-type:size;contain-intrinsic-size:6px 5px", R(0, 0, 6, 5)},
   };
   run_cases(cases, sizeof cases / sizeof cases[0]);
 }
@@ -549,11 +558,6 @@ TEST(Replaced, WhatIsNotBuiltIsRefusedByName) {
   } cases[] = {
       {"image-resolution:2dppx snap", "image-resolution: snap (3.9d2)"},
       {"object-view-box:inset(1px)", "object-view-box (3.9d2)"},
-      {"contain:inline-size", "contain: inline-size on a replaced element (3.9d2)"},
-      {"contain:size;contain-intrinsic-width:auto 10px", "contain-intrinsic-width: auto (a last remembered size) (3.9d2)"},
-      {"content-visibility:auto", "content-visibility: auto (3.9d2)"},
-      // A query container answers from its content box, which a replaced element's fragment does not keep.
-      {"container-type:size", "container-type on a replaced element (3.9d2)"},
   };
   for (const K & k : cases) {
     RPage p("<img id=i data-m='w40 h20 r2:1 raster'>", kBase + " #i{" + k.style + "}");
@@ -572,6 +576,63 @@ TEST(Replaced, WhatIsNotBuiltIsRefusedByName) {
   ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_TRUE(cx.refused.features.empty());
   EXPECT_EQ(l.at(p.el("#i")), R(0, 0, 40, 20));
+}
+
+// `content-visibility: auto` on a replaced element (CSS Containment 2, 4) skips its image ("the replaced content of a
+// replaced element") while it is not relevant to the user, which gives it size containment: its contain-intrinsic
+// size, or the last remembered size the caller kept, which the layout that had it relevant found (its content box).
+TEST(Replaced, ContentVisibilityAutoSkipsItsImage) {
+  struct View {
+    bool relevant = false;
+    bool has = false;
+    GLAY_Unit w{}, h{};
+  } v;
+  GLAY_ViewSource src{};
+  src.size = sizeof src;
+  src.user = &v;
+  src.relevant = [](void * user, const void *, int) {
+    return static_cast<View *>(user)->relevant;
+  };
+  src.remembered = [](void * user, const void *, GLAY_Unit * w, GLAY_Unit * h) {
+    auto * me = static_cast<View *>(user);
+    *w = me->w;
+    *h = me->h;
+    return me->has;
+  };
+  RPage p("<img id=i data-m='w40 h20'>", kBase + " #i{display:block;padding:1px;content-visibility:auto;contain-intrinsic-size:auto 9px auto 7px}");
+  Context cx(p.p);
+  GLAY_Environment env = viewport();
+  env.view = &src;
+  {
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx, env));
+    EXPECT_EQ(l.at(p.el("#i")), R(0, 0, 11, 9));
+    size_t n = 1;
+    glay_context_remembered_sizes(cx.c, &n);
+    EXPECT_EQ(n, 0u); // size-contained while it skips: nothing recorded
+  }
+  v.relevant = true;
+  env.version = 2;
+  {
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx, env));
+    EXPECT_EQ(l.at(p.el("#i")), R(0, 0, 42, 22));
+    size_t n = 0;
+    const GLAY_RememberedSize * r = glay_context_remembered_sizes(cx.c, &n);
+    ASSERT_EQ(n, 1u);
+    EXPECT_EQ(r[0].element, (const void *)p.el("#i"));
+    EXPECT_EQ(glay_unit_to_raw(r[0].width), px(40));
+    EXPECT_EQ(glay_unit_to_raw(r[0].height), px(20));
+    v.w = r[0].width;
+    v.h = r[0].height;
+    v.has = true;
+  }
+  v.relevant = false;
+  env.version = 3;
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx, env));
+  EXPECT_TRUE(cx.refused.features.empty());
+  EXPECT_EQ(l.at(p.el("#i")), R(0, 0, 42, 22));
 }
 
 // A replaced list item (CSS Lists 3, 4.5) increments list-item, and its ::marker has nowhere to go (its content is not
@@ -625,8 +686,9 @@ TEST(Replaced, AsARunIn) {
 }
 
 // justify-self places a block-level replaced element in its containing block's inline axis (CSS Box Alignment 3, 6.1),
-// auto margins first; its size is its own. A stretch that applies (an automatic width, no auto margin) would size it to
-// fill, which its own layout cannot know: it is laid out as normal and refused by name.
+// auto margins first; its size is its own, but for a stretch that applies (an automatic width, no auto margin), which
+// sizes it to fill as `width: stretch` does: "the length necessary to make its outer size as close to filling the
+// alignment container as possible while still respecting the constraints imposed by min-width/max-width".
 TEST(Replaced, JustifySelfPlacesABlockLevelReplacedElement) {
   struct K {
     const char * style;
@@ -637,7 +699,13 @@ TEST(Replaced, JustifySelfPlacesABlockLevelReplacedElement) {
       {"justify-self:end", R(160, 0, 40, 20), nullptr},
       {"justify-self:end;margin-right:auto", R(0, 0, 40, 20), nullptr},
       {"justify-self:stretch;width:50px", R(0, 0, 50, 25), nullptr},
-      {"justify-self:stretch", R(0, 0, 40, 20), "justify-self: stretch on a block-level replaced element with an automatic inline size (3.9d2)"},
+      // A stretch that applies fills the 200px, and the ratio gives the height; max-width holds it to 120px, start-aligned.
+      {"justify-self:stretch", R(0, 0, 200, 100), nullptr},
+      {"justify-self:stretch;margin-left:10px;padding:5px", R(10, 0, 190, 100), nullptr},
+      {"justify-self:stretch;max-width:120px", R(0, 0, 120, 60), nullptr},
+      {"justify-self:stretch;height:30px", R(0, 0, 200, 30), nullptr},
+      // An auto margin: the stretch does not apply; the auto margin takes the free space.
+      {"justify-self:stretch;margin-left:auto", R(160, 0, 40, 20), nullptr},
   };
   for (const K & k : cases) {
     RPage p("<div id=a><img id=i data-m='w40 h20 r2:1'></div>", kBase + " #a{width:200px} #i{display:block;" + k.style + "}");

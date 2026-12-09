@@ -97,7 +97,7 @@ static GLAY_Result clip_margin(const GMARK_CSS_Value * v, GLAY_Unit * length, in
 
 /* The scrollbars' thickness and gutter of a scroll container of `style` (`scrollbar-width`, `scrollbar-gutter`). */
 static void scrollbars(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, const GLAY_Environment * env,
-    GLAY_OverflowUsed * out) {
+    bool viewport, GLAY_OverflowUsed * out) {
   const GMARK_CSS_Value * w = style ? gmark_css_computed_root(style, props->scrollbar_width) : NULL;
   const GMARK_CSS_Value * g = style ? gmark_css_computed_root(style, props->scrollbar_gutter) : NULL;
   /* CSS Scrollbars 1, `scrollbar-width`: `none` shows no scrollbar and takes no room; `thin` and `auto` take the
@@ -120,6 +120,7 @@ static void scrollbars(const GLAY_FlowProps * props, const GMARK_CSS_Computed_St
     out->stable = glay__is_keyword(g, "stable");
   }
   out->both_edges = out->both_edges && out->stable;
+  out->rl_left = env && (env->scrollbar_placement & (viewport ? GLAY_SCROLLBAR_RL_LEFT_VIEWPORT : GLAY_SCROLLBAR_RL_LEFT));
 }
 
 static void used_init(GLAY_OverflowUsed * out) {
@@ -147,7 +148,7 @@ GLAY_Result glay__overflow_read(const GLAY_FlowProps * props, const GMARK_CSS_Co
       *axis[i] = *axis[i] == GLAY_OVERFLOW_VISIBLE ? GLAY_OVERFLOW_AUTO : *axis[i] == GLAY_OVERFLOW_CLIP ? GLAY_OVERFLOW_HIDDEN : *axis[i];
     }
     out->scroll = true;
-    scrollbars(props, style, env, out);
+    scrollbars(props, style, env, false, out);
   }
   if (out->x == GLAY_OVERFLOW_CLIP || out->y == GLAY_OVERFLOW_CLIP) {
     for (int s = 0; s < 4; s++) {
@@ -194,48 +195,12 @@ void glay__overflow_read_viewport(const GLAY_FlowProps * props, const GMARK_CSS_
     *axis[i] = *axis[i] == GLAY_OVERFLOW_VISIBLE ? GLAY_OVERFLOW_AUTO : *axis[i] == GLAY_OVERFLOW_CLIP ? GLAY_OVERFLOW_HIDDEN : *axis[i];
   }
   out->scroll = true;
-  scrollbars(props, root, env, out);
+  scrollbars(props, root, env, true, out);
 }
 
 bool glay__overflow_scrolls(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style) {
   return style && (scrolls(kind_of(gmark_css_computed_root(style, props->overflow_x))) ||
                       scrolls(kind_of(gmark_css_computed_root(style, props->overflow_y))));
-}
-
-const char * glay__overflow_placement(const GLAY_OverflowUsed * o, const GMARK_CSS_Flow * flow, bool inline_bar, bool block_bar) {
-  bool vertical = !glay_flow_inline_is_horizontal(flow);
-  bool any = inline_bar || block_bar || o->stable;
-  if (!o->scroll || o->none) {
-    return NULL; /* no scrollbar shows and none takes room: nothing to place */
-  }
-  /* Where a scrollbar sits outside horizontal-tb is CSS Overflow 3's scrollbar layout, whose text the pinned set does
-     not hold, and the pinned browsers place them differently: with direction rtl in a vertical writing mode Chromium and
-     Firefox both put the block-axis scrollbar at the inline-start edge (not the inline-end one, as everywhere else),
-     and in vertical-rl Chromium puts the inline-axis scrollbar on the right (the block-start edge) where Firefox puts it
-     on the left (block-end). The sideways writing modes were not probed. */
-  if (any && (flow->writing_mode == GMARK_CSS_WRITING_MODE_SIDEWAYS_RL || flow->writing_mode == GMARK_CSS_WRITING_MODE_SIDEWAYS_LR)) {
-    return "a scrollbar in a sideways writing mode";
-  }
-  if (any && vertical && flow->direction == GMARK_CSS_DIRECTION_RTL) {
-    return "a scrollbar in a vertical writing mode with direction: rtl";
-  }
-  if (inline_bar && flow->writing_mode == GMARK_CSS_WRITING_MODE_VERTICAL_RL) {
-    return "an inline-axis scrollbar in vertical-rl";
-  }
-  return NULL;
-}
-
-const char * glay__overflow_refusal(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow) {
-  GLAY_OverflowUsed o;
-  bool clamped = false;
-  GLAY_Overflow io, bo;
-  if (!glay__overflow_scrolls(props, style) || glay__overflow_read(props, style, NULL, &o, &clamped, NULL) != GLAY_OK) {
-    return NULL;
-  }
-  io = glay__overflow_inline(&o, flow);
-  bo = glay__overflow_block(&o, flow);
-  return glay__overflow_placement(&o, flow, io == GLAY_OVERFLOW_SCROLL || io == GLAY_OVERFLOW_AUTO,
-      bo == GLAY_OVERFLOW_SCROLL || bo == GLAY_OVERFLOW_AUTO);
 }
 
 GLAY_Overflow glay__overflow_inline(const GLAY_OverflowUsed * o, const GMARK_CSS_Flow * flow) {
@@ -248,25 +213,35 @@ GLAY_Overflow glay__overflow_block(const GLAY_OverflowUsed * o, const GMARK_CSS_
 
 void glay__overflow_gutters(const GLAY_OverflowUsed * o, const GMARK_CSS_Flow * flow, bool inline_bar, bool block_bar, GLAY_Edges * out) {
   GLAY_Unit zero = glay_unit_zero();
-  bool block_gutter;
+  bool block_gutter, block_at_end = true, inline_at_end = true;
   out->inline_start = out->inline_end = out->block_start = out->block_end = zero;
   if (!o->scroll) {
     return;
   }
   /* CSS Overflow 3, `scrollbar-gutter`: `stable` reserves the gutter of the scrollbar that scrolls the block axis
-     whenever that axis is hidden, scroll or auto, on the inline-end edge, and with `both-edges` on the inline-start edge
-     as well; the scrollbar shows in it. Both pinned browsers place the block-axis scrollbar and its gutter there in
-     horizontal-tb (either direction) and in vertical-lr and vertical-rl with an ltr direction, and the inline-axis
-     scrollbar on the block-end edge in horizontal-tb and vertical-lr; box generation refuses the rest. */
+     whenever that axis is hidden, scroll or auto, and with `both-edges` on the opposite edge as well; the scrollbar
+     shows in it. Which edge is UA defined ("whether scrollbars appear on the start or end edge of the box"). In
+     horizontal-tb both pinned browsers put the block-axis scrollbar at the inline-end edge, either direction, and the
+     inline-axis one at the bottom. In a vertical or sideways writing mode both put the horizontal scrollbar at the
+     bottom, whatever the direction, which is the inline-end edge where the inline axis runs downward and the
+     inline-start one where it runs upward; the vertical one is at the right in vertical-lr and sideways-lr, and in
+     vertical-rl and sideways-rl Chromium puts it at the right and Firefox at the left (the corpus's
+     overflow-scrollbar-sides), which the environment says (`rl_left`). */
+  if (!glay_flow_inline_is_horizontal(flow)) {
+    bool rl = flow->writing_mode == GMARK_CSS_WRITING_MODE_VERTICAL_RL || flow->writing_mode == GMARK_CSS_WRITING_MODE_SIDEWAYS_RL;
+    GMARK_CSS_Side vertical_bar = rl && o->rl_left ? GMARK_CSS_SIDE_LEFT : GMARK_CSS_SIDE_RIGHT;
+    block_at_end = gmark_css_flow_inline_side(flow, true) == GMARK_CSS_SIDE_BOTTOM;
+    inline_at_end = gmark_css_flow_block_side(flow, true) == vertical_bar;
+  }
   block_gutter = block_bar || (o->stable && scrolls(glay__overflow_block(o, flow)));
   if (block_gutter) {
-    out->inline_end = o->thickness;
+    *(block_at_end ? &out->inline_end : &out->inline_start) = o->thickness;
     if (o->both_edges) {
-      out->inline_start = o->thickness;
+      out->inline_start = out->inline_end = o->thickness;
     }
   }
   if (inline_bar) {
-    out->block_end = o->thickness;
+    *(inline_at_end ? &out->block_end : &out->block_start) = o->thickness;
   }
 }
 

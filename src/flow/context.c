@@ -201,8 +201,6 @@ typedef struct CQEntry {
   double width, height;
   bool has_state;
   GMARK_CSS_Container_Scroll_State state;
-  bool snap; /* a snap target (scroll-snap-align), whose snapping is the caller's */
-  bool root; /* the root element, whose scroller is the viewport */
 } CQEntry;
 
 /* The answers, sorted by node. */
@@ -281,6 +279,15 @@ typedef struct Place {
   bool unbroken;   /* ... in a ruby base, annotation or annotation container, which is not broken across lines */
   bool perspective; /* its block container has a `perspective` other than `none` (atomic_element()) */
 } Place;
+
+/* One question box generation asked the view source (GLAY_Context::asked). */
+typedef struct ViewAsk {
+  GLAY_Node node;
+  GLAY_Pseudo pseudo;
+  bool remembered;      /* asked for its last remembered size; else whether it is relevant to the user */
+  bool answer;          /* relevant, or has a remembered size */
+  GLAY_Unit width, height; /* that size */
+} ViewAsk;
 
 struct GLAY_Context {
   const GLAY_StyledTree * tree;
@@ -378,9 +385,19 @@ struct GLAY_Context {
   GLAY_ContainerSource cq_source;
   CQSnap cq_now, cq_prev, cq_next;
   size_t cq_boxes; /* boxes of size and scroll-state containers in the box tree (build()) */
-  GMARK_CSS_Property_Id cq_snap_align; /* scroll-snap-align, which makes a snap target */
   bool cq_prev_valid; /* `cq_prev` holds the answers of the pass before this layout call's last */
   uint64_t cq_passes; /* layouts done again because a container answered differently */
+
+  /* What box generation asked the environment's view source (GLAY_ViewSource; `view`, the one of the layout call), and
+     its answers, while `asking` (build()): asked again at each layout, an answer that changed generates the boxes again
+     (view_changed()). */
+  const GLAY_ViewSource * view;
+  ViewAsk * asked;
+  size_t asked_n, asked_cap;
+  bool asking;
+  /* The last remembered sizes the last layout found (glay_context_remembered_sizes()). */
+  GLAY_RememberedSize * remember;
+  size_t remember_n, remember_cap;
 };
 
 static GLAY_Result fail(GLAY_Error * error, GLAY_Result result, const char * message, const char * field) {
@@ -451,15 +468,22 @@ static bool cq_push(const GLAY_Allocator * a, CQSnap * s, const CQEntry * e) {
 }
 
 /* A container's answer from its fragment: the content box of a size container's block container (in its own flow,
-   given as width and height), and a scroll-state container's scroll state at the scroll origin (CSS Conditional 5,
-   6.3): a scroll container, scrollable past each end edge in an axis the user can scroll (`auto` or `scroll`; not
-   `hidden`, CSS Conditional 5, 6.3.4: "does not match for a overflow: hidden container") where its scrolling area
-   passes its scrollport (the area grows toward the end sides only, so nothing is reachable past a start edge). Not
-   sticky (`position: sticky` is refused, step 4), stuck to nothing, snapped in no axis and not scrolled. */
-static void cq_entry(const GLAY_Context * c, const GLAY_Fragment * f, const GLAY_Box * b, const GMARK_CSS_Computed_Style * style,
-    uint32_t types, CQEntry * out) {
+   given as width and height), and a scroll-state container's scroll state (CSS Conditional 5, 6.3) at the offsets the
+   caller's scroll source gives (GLAY_ViewSource; without one, the initial scroll position). A scroll container is
+   scrollable past an edge in an axis the user can scroll (`auto` or `scroll`; not `hidden`, 6.3.4: "does not match for
+   a overflow: hidden container") where its scrolling area reaches past its scrollport there at the caller's offset: the
+   area is its scrollport grown toward the end sides, and toward the block-start side by the overflow content alignment
+   makes reachable (glay_fragment_scrolling_area()). `scrolled` is the
+   caller's last relative scroll, and the axes it is snapped in, and so whether it is a snap target, the caller's snap
+   choice (CSS Scroll Snap 2: a snap target is one "the user-agent has chosen to snap a given snap container to"). Not
+   sticky (`position: sticky` is refused, step 4), stuck to nothing. The root element is no scroll container: its
+   `overflow` goes to the viewport, and "the element from which the value is propagated must have a used value for
+   overflow of visible" (CSS Overflow 3, 3.3), so "none of the values match" (CSS Conditional 5, 6.3.4) for it, whatever
+   the viewport scrolls. */
+static void cq_entry(const GLAY_Fragment * f, const GLAY_Box * b, const GLAY_Environment * env, uint32_t types, CQEntry * out) {
   GLAY_LogicalRect cb;
   const GMARK_CSS_Flow * flow = glay_fragment_flow(f);
+  const GLAY_ViewSource * src = env ? env->view : NULL;
   bool horizontal = gmark_css_flow_axis(flow, true) == GMARK_CSS_AXIS_HORIZONTAL;
   memset(out, 0, sizeof *out);
   out->node = glay_box_node(b);
@@ -477,25 +501,52 @@ static void cq_entry(const GLAY_Context * c, const GLAY_Fragment * f, const GLAY
     GLAY_LogicalRect area;
     out->has_state = true;
     if (sc && sc->scroll_container) {
+      GLAY_ScrollState at;
+      memset(&at, 0, sizeof at);
+      at.size = sizeof at;
+      if (!src || !src->state || src->size < offsetof(GLAY_ViewSource, state) + sizeof src->state ||
+          !src->state(src->user, out->node, &at)) {
+        memset(&at, 0, sizeof at);
+      }
       out->state.scroll_container = true;
+      out->state.scrolled = at.scrolled & (GMARK_CSS_EDGE_TOP | GMARK_CSS_EDGE_RIGHT | GMARK_CSS_EDGE_BOTTOM | GMARK_CSS_EDGE_LEFT);
       if (glay_fragment_scrolling_area(f, &area)) {
-        bool iu = sc->inline_axis == GLAY_OVERFLOW_AUTO || sc->inline_axis == GLAY_OVERFLOW_SCROLL;
-        bool bu = sc->block_axis == GLAY_OVERFLOW_AUTO || sc->block_axis == GLAY_OVERFLOW_SCROLL;
-        if (iu && glay_unit_cmp(area.size.inline_size, sc->scrollport.size.inline_size) > 0) {
-          out->state.scrollable |= 1u << (unsigned)gmark_css_flow_inline_side(flow, true);
-        }
-        if (bu && glay_unit_cmp(area.size.block_size, sc->scrollport.size.block_size) > 0) {
-          out->state.scrollable |= 1u << (unsigned)gmark_css_flow_block_side(flow, true);
+        const bool user[2] = {sc->inline_axis == GLAY_OVERFLOW_AUTO || sc->inline_axis == GLAY_OVERFLOW_SCROLL,
+            sc->block_axis == GLAY_OVERFLOW_AUTO || sc->block_axis == GLAY_OVERFLOW_SCROLL};
+        /* The room the area leaves on each side of the scrollport at the initial scroll position: none before it in
+           the inline axis, and `block_start_reach` before it in the block axis (glay_fragment_scrolling_area()). The
+           caller's offset is from that position, taken within the room. */
+        bool clamped = false; /* a saturated difference still compares as the room it is */
+        const GLAY_Unit before[2] = {glay_unit_sub(sc->scrollport.offset.inline_offset, area.offset.inline_offset, &clamped),
+            glay_unit_sub(sc->scrollport.offset.block_offset, area.offset.block_offset, &clamped)};
+        const GLAY_Unit after[2] = {
+            glay_unit_sub(glay_unit_add(area.offset.inline_offset, area.size.inline_size, &clamped),
+                glay_unit_add(sc->scrollport.offset.inline_offset, sc->scrollport.size.inline_size, &clamped), &clamped),
+            glay_unit_sub(glay_unit_add(area.offset.block_offset, area.size.block_size, &clamped),
+                glay_unit_add(sc->scrollport.offset.block_offset, sc->scrollport.size.block_size, &clamped), &clamped)};
+        const GLAY_Unit offset[2] = {at.inline_offset, at.block_offset};
+        for (int a = 0; a < 2; a++) {
+          if (!user[a]) {
+            continue;
+          }
+          if (glay_unit_cmp(offset[a], after[a]) < 0) {
+            out->state.scrollable |= 1u << (unsigned)(a == 0 ? gmark_css_flow_inline_side(flow, true) : gmark_css_flow_block_side(flow, true));
+          }
+          if (glay_unit_cmp(glay_unit_add(offset[a], before[a], &clamped), glay_unit_zero()) > 0) {
+            out->state.scrollable |= 1u << (unsigned)(a == 0 ? gmark_css_flow_inline_side(flow, false) : gmark_css_flow_block_side(flow, false));
+          }
         }
       }
     }
-    out->snap = c->cq_snap_align != GMARK_CSS_PROPERTY_NONE && !gmark_css_computed_is_initial(style, c->cq_snap_align);
-    out->root = glay_box_parent(b) == glay_box_tree_root(c->boxes);
+    if (src && src->snapped && src->size >= offsetof(GLAY_ViewSource, snapped) + sizeof src->snapped) {
+      out->state.snapped = src->snapped(src->user, out->node) & (GMARK_CSS_SNAP_AXIS_X | GMARK_CSS_SNAP_AXIS_Y);
+      out->state.snap_target = out->state.snapped != 0;
+    }
   }
 }
 
 /* The answers of the containers in a layout's fragments, unsorted (cq_sort()). */
-static GLAY_Result cq_collect(GLAY_Context * c, const GLAY_Fragment * f, CQSnap * out, GLAY_Error * error) {
+static GLAY_Result cq_collect(GLAY_Context * c, const GLAY_Fragment * f, const GLAY_Environment * env, CQSnap * out, GLAY_Error * error) {
   const GLAY_Box * b = glay_fragment_box(f);
   GLAY_Result r;
   if (b && !glay_box_anonymous(b) && glay_box_pseudo(b) == GLAY_PSEUDO_NONE && glay_box_node(b) && glay_box_style(b)) {
@@ -508,14 +559,14 @@ static GLAY_Result cq_collect(GLAY_Context * c, const GLAY_Fragment * f, CQSnap 
     types = info.types & (GMARK_CSS_CONTAINER_TYPE_SIZE | GMARK_CSS_CONTAINER_TYPE_INLINE_SIZE | GMARK_CSS_CONTAINER_TYPE_SCROLL_STATE);
     if (types) {
       CQEntry e;
-      cq_entry(c, f, b, style, types, &e);
+      cq_entry(f, b, env, types, &e);
       if (!cq_push(c->a, out, &e)) {
         return fail(error, GLAY_ERR_OOM, "Out of memory keeping a query container's answer", NULL);
       }
     }
   }
   for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
-    if ((r = cq_collect(c, glay_fragment_child(f, i), out, error)) != GLAY_OK) {
+    if ((r = cq_collect(c, glay_fragment_child(f, i), env, out, error)) != GLAY_OK) {
       return r;
     }
   }
@@ -731,7 +782,6 @@ GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Contex
   c->cq_source.content_box = cq_content_box;
   c->cq_source.scroll_state = cq_scroll_state;
   c->cq_source.anchored_fallback = cq_anchored_fallback;
-  c->cq_snap_align = gmark_css_registry_find_property(c->registry, "scroll-snap-align", strlen("scroll-snap-align"));
   c->rebuild = true;
   *out = c;
   return GLAY_OK;
@@ -757,6 +807,8 @@ void glay_context_destroy(GLAY_Context * c) {
   c->a->free_fn(c->a->ctx, c->cq_now.e);
   c->a->free_fn(c->a->ctx, c->cq_prev.e);
   c->a->free_fn(c->a->ctx, c->cq_next.e);
+  c->a->free_fn(c->a->ctx, c->asked);
+  c->a->free_fn(c->a->ctx, c->remember);
   c->a->free_fn(c->a->ctx, c);
 }
 
@@ -985,7 +1037,8 @@ typedef struct Made {
   bool replaced;    /* a replaced element (design.md §12): `rep` is what its content measures, and nothing inside it is walked */
   GLAY_BoxReplaced rep;
   GLAY_HtmlRendering html; /* what the HTML rendering rules ask of the element (zero for a pseudo-element) */
-  bool skips;          /* `content-visibility: hidden` (CSS Containment 2, 4): its contents generate no boxes */
+  bool skips;          /* it skips its contents (CSS Containment 2, 4): they generate no boxes */
+  GLAY_BoxSkip skip;   /* that, for the box (with its last remembered size), whether or not it has contents to skip */
   bool style_contain;  /* style containment (3.4): counters inside are scoped to it */
 } Made;
 
@@ -1090,74 +1143,132 @@ static GLAY_Result atomic_element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pse
   return GLAY_OK;
 }
 
-/* Whether a box of `style` (n's) is a scroll container laid out here: one whose overflow did not go to the viewport and
-   whose scrollbars are not refused. */
+/* Whether a box of `style` (n's) is a scroll container laid out here: one whose overflow did not go to the viewport. */
 static bool scrolls_here(const GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Computed_Style * style) {
-  GMARK_CSS_Flow flow;
-  if (!style || (n && n == c->viewport_data.source) || !glay__overflow_scrolls(&c->props, style)) {
-    return false;
+  return style && !(n && n == c->viewport_data.source) && glay__overflow_scrolls(&c->props, style);
+}
+
+/* The view source's answers (GLAY_ViewSource): a callback the struct stops before, or NULL, answers as its "NULL:" says. */
+static bool view_relevant(const GLAY_ViewSource * v, GLAY_Node n, GLAY_Pseudo pseudo) {
+  return v && v->size >= offsetof(GLAY_ViewSource, relevant) + sizeof v->relevant && v->relevant &&
+      v->relevant(v->user, n, (int)pseudo);
+}
+
+static bool view_remembered(const GLAY_ViewSource * v, GLAY_Node n, GLAY_Unit * width, GLAY_Unit * height) {
+  *width = *height = glay_unit_zero();
+  if (v && v->size >= offsetof(GLAY_ViewSource, remembered) + sizeof v->remembered && v->remembered &&
+      v->remembered(v->user, n, width, height)) {
+    *width = glay_unit_max_of(*width, glay_unit_zero());
+    *height = glay_unit_max_of(*height, glay_unit_zero());
+    return true;
   }
-  flow = gmark_css_computed_flow(style);
-  return glay__overflow_refusal(&c->props, style, &flow) == NULL;
+  *width = *height = glay_unit_zero();
+  return false;
+}
+
+/* Keep a question box generation asked the view source, while it is generating the boxes. */
+static GLAY_Result view_note(GLAY_Context * c, const ViewAsk * q, GLAY_Error * error) {
+  if (!c->asking) {
+    return GLAY_OK;
+  }
+  if (c->asked_n == c->asked_cap) {
+    size_t cap = c->asked_cap ? c->asked_cap * 2 : 16;
+    ViewAsk * grown = (ViewAsk *)c->a->realloc_fn(c->a->ctx, c->asked, cap * sizeof *grown);
+    if (!grown) {
+      return fail(error, GLAY_ERR_OOM, "Out of memory keeping what the view source answered", NULL);
+    }
+    c->asked = grown;
+    c->asked_cap = cap;
+  }
+  c->asked[c->asked_n++] = *q;
+  return GLAY_OK;
+}
+
+/* Whether the view source answers a question box generation asked differently now. */
+static bool view_changed(const GLAY_Context * c) {
+  for (size_t i = 0; i < c->asked_n; i++) {
+    const ViewAsk * q = &c->asked[i];
+    if (q->remembered) {
+      GLAY_Unit w, h;
+      bool has = view_remembered(c->view, q->node, &w, &h);
+      if (has != q->answer || glay_unit_cmp(w, q->width) != 0 || glay_unit_cmp(h, q->height) != 0) {
+        return true;
+      }
+    }
+    else if (view_relevant(c->view, q->node, q->pseudo) != q->answer) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /* `contain` and `content-visibility` (CSS Containment 2) on a box they apply to: a block container, an atomic inline or a
    replaced element (`replaced`). Layout and paint containment make the box independent (`*independent`, 3.1 and 3.3);
-   size containment is the block mode's and the replaced sizing's; `content-visibility: hidden` skips the contents
-   (`*skips`). What is not built is refused (step 3.9d2) and laid out as the initial value: `content-visibility: auto`,
-   whose skipping follows the box's relevance to the user, which is the caller's to know; a last remembered size
-   (`contain-intrinsic-size: auto`), which is a size from an earlier layout; inline-size containment of a replaced
-   element; and style containment or skipped contents on a ::before or ::after, whose content is generated in one
-   piece with its counters. A containing block for fixed and absolute descendants is step 4's, where `position` is
+   size containment is the block mode's and the replaced sizing's. The box skips its contents (`*skip`) for
+   `content-visibility: hidden`, and for `auto` while the view source says it is not relevant to the user (4.1: its
+   "currently relevant to the user" flag is "initially false"), which gives it size containment too; then its
+   `contain-intrinsic-*: auto` read the element's last remembered size, which the view source keeps (CSS Sizing 4,
+   5.2.2; a pseudo-element, which no ResizeObserver can observe, has none). `*skips`: it has contents to skip, which
+   generate no boxes (a ::before's or ::after's are its generated content; a replaced element's is its image, which the
+   replaced sizing skips). A containing block for fixed and absolute descendants is step 4's, where `position` is
    built. */
 static GLAY_Result containment_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style,
-    bool replaced, bool * independent, bool * skips, bool * style_contain, GLAY_Error * error) {
+    bool replaced, bool * independent, bool * skips, GLAY_BoxSkip * skip, bool * style_contain, GLAY_Error * error) {
   GLAY_Containment k;
   GLAY_Result r;
   *independent = *skips = *style_contain = false;
+  memset(skip, 0, sizeof *skip);
   glay__containment_read(&c->props, style, &k);
   if (!k.any) {
     return GLAY_OK;
   }
-  if (glay__is_keyword(gmark_css_computed_root(style, c->props.content_visibility), "auto") &&
-      (r = refuse(c, n, pseudo, "content-visibility: auto", "3.9d2", error)) != GLAY_OK) {
-    return r;
+  skip->skipping = k.skips;
+  if (k.cv_auto) {
+    ViewAsk q;
+    memset(&q, 0, sizeof q);
+    q.node = n;
+    q.pseudo = pseudo;
+    q.answer = view_relevant(c->view, n, pseudo);
+    if ((r = view_note(c, &q, error)) != GLAY_OK) {
+      return r;
+    }
+    skip->skipping = !q.answer;
   }
-  if (k.size || k.inline_size) {
+  if (skip->skipping && pseudo == GLAY_PSEUDO_NONE) {
+    bool any = false;
     for (int w = 0; w < 2; w++) {
       GLAY_Unit ignored;
       bool remembered = false, clamped = false;
       if ((r = glay__contain_intrinsic(&c->props, style, w == 0, &ignored, &remembered, &clamped, error)) != GLAY_OK) {
         return r;
       }
-      if (remembered && (r = refuse(c, n, pseudo, w == 0 ? "contain-intrinsic-width: auto (a last remembered size)"
-                                                         : "contain-intrinsic-height: auto (a last remembered size)",
-                             "3.9d2", error)) != GLAY_OK) {
+      any = any || remembered;
+    }
+    if (any) {
+      ViewAsk q;
+      memset(&q, 0, sizeof q);
+      q.node = n;
+      q.pseudo = pseudo;
+      q.remembered = true;
+      q.answer = view_remembered(c->view, n, &q.width, &q.height);
+      if ((r = view_note(c, &q, error)) != GLAY_OK) {
         return r;
       }
+      skip->remembered = q.answer;
+      skip->width = q.width;
+      skip->height = q.height;
     }
   }
-  if (replaced && k.inline_size && !k.size &&
-      (r = refuse(c, n, pseudo, "contain: inline-size on a replaced element", "3.9d2", error)) != GLAY_OK) {
-    return r;
-  }
-  if (pseudo != GLAY_PSEUDO_NONE && k.skips &&
-      (r = refuse(c, n, pseudo, "content-visibility: hidden on a ::before or ::after", "3.9d2", error)) != GLAY_OK) {
-    return r;
-  }
-  if (pseudo != GLAY_PSEUDO_NONE && k.contain_style &&
-      (r = refuse(c, n, pseudo, k.query ? "container-type on a ::before or ::after" : "contain: style on a ::before or ::after",
-           "3.9d2", error)) != GLAY_OK) {
-    return r;
-  }
-  /* A query container's content box is a block container's (the block mode keeps it on the fragment); a replaced
-     element's is not kept, so `container-type` on one is refused (the containment it gives is laid out). */
-  if (replaced && k.query && (r = refuse(c, n, pseudo, "container-type on a replaced element", "3.9d2", error)) != GLAY_OK) {
-    return r;
-  }
-  /* CSS Conditional 5, 5.1: a size query container "establishes an independent formatting context". */
+  /* CSS Conditional 5, 5.1: a size query container "establishes an independent formatting context". On a replaced
+     element `container-type` gives that and its containment, which replaced sizing applies; its box is no container any
+     style layout lays out can query, since a replaced element's children make no boxes (CSS Display 3, 2.2: its content
+     is outside CSS's formatting model) and it has no ::before, ::after or ::marker box (glay__replaced_*). */
   *independent = k.layout || k.paint || k.query;
-  *skips = k.skips && pseudo == GLAY_PSEUDO_NONE && !replaced;
+  *skips = skip->skipping && !replaced;
+  /* Style containment scopes what is inside the element (CSS Containment 2, 3.4: "the effects of the property on that
+     element are unaffected by scoping"). Inside a ::before or ::after is only its generated content, whose counter() and
+     quotation marks are the pseudo-element's own `content` and so unaffected, and its ::marker, whose counter
+     properties do not apply (CSS Lists 3, 3.1.1): it changes nothing there. */
   *style_contain = k.style && pseudo == GLAY_PSEUDO_NONE;
   return GLAY_OK;
 }
@@ -1184,24 +1295,11 @@ static GLAY_Result transform_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo ps
 }
 
 /* `overflow` (CSS Overflow 3, 3): a value other than `visible` or `clip` in either axis makes a block container a scroll
-   container (`*scroll`), which establishes an independent formatting context; `clip` clips without one. Where its
-   scrollbars go outside the placements both pinned browsers agree on is refused (glay__overflow_refusal(), step 3.9d2), and
-   its overflow is laid out as `visible`. The element whose values went to the viewport (CSS Overflow 3, 3.3) has a used
-   `visible`; the viewport's own are checked where the principal writing mode is known (build()). An inline box's is not
-   read: `overflow` does not apply to it. */
-static GLAY_Result overflow_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style,
-    bool * scroll, GLAY_Error * error) {
-  GMARK_CSS_Flow flow = gmark_css_computed_flow(style);
-  const char * refused;
-  *scroll = false;
-  if (pseudo == GLAY_PSEUDO_NONE && n == c->viewport_data.source) {
-    return GLAY_OK;
-  }
-  if ((refused = glay__overflow_refusal(&c->props, style, &flow)) != NULL) {
-    return refuse(c, n, pseudo, refused, "3.9d2", error);
-  }
-  *scroll = glay__overflow_scrolls(&c->props, style);
-  return GLAY_OK;
+   container (`*scroll`), which establishes an independent formatting context; `clip` clips without one. The element
+   whose values went to the viewport (CSS Overflow 3, 3.3) has a used `visible`. An inline box's is not read: `overflow`
+   does not apply to it. */
+static void overflow_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style, bool * scroll) {
+  *scroll = !(pseudo == GLAY_PSEUDO_NONE && n == c->viewport_data.source) && glay__overflow_scrolls(&c->props, style);
 }
 
 /* The font-relative units whose metric markup assumed in making a value of `style` (n's, or its pseudo-element's):
@@ -1507,7 +1605,7 @@ static GLAY_Result replaced_element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo p
   }
   {
     bool independent, skips;
-    if ((r = containment_check(c, n, pseudo, style, true, &independent, &skips, &out->style_contain, error)) != GLAY_OK ||
+    if ((r = containment_check(c, n, pseudo, style, true, &independent, &skips, &out->skip, &out->style_contain, error)) != GLAY_OK ||
         (r = transform_check(c, n, pseudo, style, error)) != GLAY_OK) {
       goto done;
     }
@@ -1707,11 +1805,6 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
       /* Of containment only style containment applies to an inline box (CSS Containment 2, 3). */
       GLAY_Containment k;
       glay__containment_read(&c->props, style, &k);
-      if (k.contain_style && pseudo != GLAY_PSEUDO_NONE &&
-          (r = refuse(c, n, pseudo, k.query ? "container-type on a ::before or ::after" : "contain: style on a ::before or ::after",
-               "3.9d2", error)) != GLAY_OK) {
-        goto done;
-      }
       out->style_contain = k.contain_style && pseudo == GLAY_PSEUDO_NONE;
     }
     out->makes_box = true;
@@ -1747,13 +1840,13 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
   }
   /* An atomic inline's own inline properties are read where its content is set, its own inline formatting context's
      container check; in its parent's it is an object, whose vertical-align and font glay__inline_check_atomic() read. */
-  if ((r = ledger(c, n, pseudo, style, LEDGER_LAYOUT, error)) != GLAY_OK ||
-      (r = overflow_check(c, n, pseudo, style, &scroll, error)) != GLAY_OK) {
+  if ((r = ledger(c, n, pseudo, style, LEDGER_LAYOUT, error)) != GLAY_OK) {
     goto done;
   }
+  overflow_check(c, n, pseudo, style, &scroll);
   {
     bool contained;
-    if ((r = containment_check(c, n, pseudo, style, false, &contained, &out->skips, &out->style_contain, error)) != GLAY_OK ||
+    if ((r = containment_check(c, n, pseudo, style, false, &contained, &out->skips, &out->skip, &out->style_contain, error)) != GLAY_OK ||
         (r = transform_check(c, n, pseudo, style, error)) != GLAY_OK) {
       goto done;
     }
@@ -1873,6 +1966,7 @@ static GLAY_Result append(GLAY_Context * c, GLAY_Box * parent, GLAY_Node n, GLAY
     gmark_css_computed_free(made->style);
     return r;
   }
+  glay__box_set_skip(*out, &made->skip);
   /* The map finds an element's own box (a split inline box's first part); a pseudo-element's box is found through it. */
   if (pseudo == GLAY_PSEUDO_NONE && made->mode != &c->inl.text_mode && made->mode != &c->inl.break_mode && !map_get(&c->map, n) &&
       !map_put(c->a, &c->map, n, *out)) {
@@ -3200,7 +3294,9 @@ static GLAY_Result generated_for(GLAY_Context * c, size_t count, GLAY_Node origi
   g.style = (const GMARK_CSS_Computed_Style *)glay_box_style(b);
   g.applies = true;
   g.list_item = made.list_item;
-  g.box = ok ? b : NULL;
+  /* A box that skips its contents (CSS Containment 2, 4) has its counter properties, which are its own, and no text or
+     ::marker: its contents are its generated content and its marker. */
+  g.box = ok && !made.skips ? b : NULL;
   gen_begin(c, &g, b, made.version);
   /* A pending ::first-letter looks in its text: an inline box's, in the box (CSS Pseudo 4, 3.2), or a block box's that
      begins the first formatted line, as a block child's does (element()), its text then being the block's first line. */
@@ -3234,7 +3330,7 @@ static GLAY_Result generated_for(GLAY_Context * c, size_t count, GLAY_Node origi
       fl_cancel(c);
     }
   }
-  if (made.list_item && ok) {
+  if (made.list_item && ok && !made.skips) {
     /* A list item ::before or ::after has a ::before::marker or ::after::marker (CSS Lists 3, 3.1), after its own
        counters, which increment list-item. An outside one makes the line box of a list item with no text. */
     if ((r = marker(c, fi, b, pseudo == GLAY_PSEUDO_BEFORE ? GLAY_PSEUDO_BEFORE_MARKER : GLAY_PSEUDO_AFTER_MARKER, g.style,
@@ -3270,15 +3366,9 @@ static GLAY_Result enter(GLAY_Context * c, size_t count, GLAY_Error * error) {
   }
   f = &c->frames[count - 1];
   if (f->skips) {
-    /* `content-visibility: hidden` (CSS Containment 2, 4): no ::marker, ::before, ::after or children. A run-in
-       sequence waiting for this block would be its contents, skipped with them; that is refused, and it goes in. */
-    if (c->runin_count && f->node == c->runin_target && f->kind == FRAME_BLOCK) {
-      if ((r = refuse(c, f->node, GLAY_PSEUDO_NONE, "display: run-in before a block whose content-visibility is hidden",
-               "3.9d2", error)) != GLAY_OK) {
-        return r;
-      }
-      return runin_emit(c, count, error);
-    }
+    /* `content-visibility: hidden` (CSS Containment 2, 4): no ::marker, ::before, ::after or children. No run-in sequence
+       waits for this block: its layout containment makes it establish an independent formatting context, which a
+       run-in does not join (following_block()). */
     return GLAY_OK;
   }
   if (f->list_item && (r = marker(c, count - 1, NULL, GLAY_PSEUDO_MARKER, f->style, error)) != GLAY_OK) {
@@ -5129,22 +5219,6 @@ static GLAY_Result build(GLAY_Context * c, GLAY_Error * error) {
     gmark_css_computed_free(made.style);
     return r;
   }
-  {
-    /* The viewport's scrollbars in the principal writing mode: one box generation knows shows (`scroll`, a stable
-       gutter) where its placement is refused is refused on the element the values come from, and the viewport is
-       laid out as if that element's were `visible` and the root's scrollbars the initial ones. An `auto` one is known
-       only in layout, which fails if it shows there (glay__viewport_step()). */
-    GLAY_OverflowUsed vo;
-    const char * refused;
-    glay__overflow_read_viewport(&c->props, c->viewport_data.style, made.style, NULL, &vo);
-    refused = glay__overflow_placement(&vo, &c->icb_flow, glay__overflow_inline(&vo, &c->icb_flow) == GLAY_OVERFLOW_SCROLL,
-        glay__overflow_block(&vo, &c->icb_flow) == GLAY_OVERFLOW_SCROLL);
-    c->viewport_data.refused = refused != NULL;
-    if (refused && (r = refuse(c, c->viewport_data.source, GLAY_PSEUDO_NONE, refused, "3.9d2", error)) != GLAY_OK) {
-      gmark_css_computed_free(made.style);
-      return r;
-    }
-  }
   if ((r = append(c, icb, root, GLAY_PSEUDO_NONE, &made, &root_box, error)) != GLAY_OK) {
     return r;
   }
@@ -5467,6 +5541,16 @@ GLAY_Result glay_context_changed(GLAY_Context * c, const GLAY_Change * changes, 
 
 /* The boxes, current with the tree: the restyled elements restyled, or the box tree generated again. With container
    queries a generation reads every style again, so the report of reads starts again before it. */
+/* Generate the boxes, keeping what box generation asks the view source (view_note()). */
+static GLAY_Result build_asking(GLAY_Context * c, GLAY_Error * error) {
+  GLAY_Result r;
+  c->asked_n = 0;
+  c->asking = true;
+  r = build(c, error);
+  c->asking = false;
+  return r;
+}
+
 static GLAY_Result ensure_boxes(GLAY_Context * c, GLAY_Error * error) {
   GLAY_Result r;
   if (c->parented) {
@@ -5498,6 +5582,11 @@ static GLAY_Result ensure_boxes(GLAY_Context * c, GLAY_Error * error) {
       c->rebuild = now != was;
     }
   }
+  if (!c->rebuild && c->boxes && view_changed(c)) {
+    /* An element's relevance to the user, or its last remembered size while it skips its contents, decides which boxes
+       it has and what its size containment takes (containment_check()): the view source answers otherwise now. */
+    c->rebuild = true;
+  }
   if (!c->rebuild && c->boxes && c->inl.feature_values_read) {
     /* So does text set with the alternates a family's @font-feature-values names (inline.c, alternates_of()): the
        paragraphs kept with the boxes hold the features it selected. */
@@ -5515,14 +5604,14 @@ static GLAY_Result ensure_boxes(GLAY_Context * c, GLAY_Error * error) {
       c->rebuild = true;
       return r;
     }
-    if ((r = build(c, error)) == GLAY_OK && glay__counters_again(c->counters)) {
+    if ((r = build_asking(c, error)) == GLAY_OK && glay__counters_again(c->counters)) {
       /* Text a ::first-letter was taken from read a reversed counter whose starting value the walk had not reached
          (first_letter_generated()): once more, with those values. */
       if (c->cq && (r = c->tree->containers(c->tree->user, &c->cq_source, GLAY_CONTAINERS_RESTART, &restyled, error)) != GLAY_OK) {
         c->rebuild = true;
         return r;
       }
-      r = build(c, error);
+      r = build_asking(c, error);
     }
     if (r != GLAY_OK) {
       free_boxes(c);
@@ -5577,13 +5666,14 @@ static bool cq_any_reader(void * user, const GLAY_ContainerRead * read) {
    an answer that a style read changed, so the styles must be computed again and the tree laid out again; `*cycle` when
    the answers are back to those before the last (a scroll-state answer that a style it changes changes back: CSS
    Conditional 5, 6.3.1, "Scroll state may cause layout cycles"). The answers are taken in either case. */
-static GLAY_Result cq_compare(GLAY_Context * c, const GLAY_LayoutResult * res, bool * again, bool * cycle, GLAY_Error * error) {
+static GLAY_Result cq_compare(GLAY_Context * c, const GLAY_LayoutResult * res, const GLAY_Environment * env, bool * again, bool * cycle,
+    GLAY_Error * error) {
   CQSnap t;
   size_t i = 0, j = 0;
   GLAY_Result r;
   *again = *cycle = false;
   c->cq_next.n = 0;
-  if ((r = cq_collect(c, glay_layout_result_fragment(res), &c->cq_next, error)) != GLAY_OK) {
+  if ((r = cq_collect(c, glay_layout_result_fragment(res), env, &c->cq_next, error)) != GLAY_OK) {
     return r;
   }
   cq_sort(&c->cq_next);
@@ -5628,15 +5718,12 @@ static GLAY_Result cq_compare(GLAY_Context * c, const GLAY_LayoutResult * res, b
 
 typedef struct CQRefusals {
   GLAY_Context * c;
-  const GLAY_Environment * env;
-  Seen seen; /* the refusals made, by node: assumed metrics' bits and CQ_SCROLL */
+  Seen seen; /* the refusals made, by node: assumed metrics' bits */
   GLAY_Refusal first;
   bool any;
   GLAY_Result status;
   GLAY_Error * error;
 } CQRefusals;
-
-#define CQ_SCROLL (1u << 24)
 
 /* One refusal found once the layout ended: the strict form fails on the first; the reporting form reports each. */
 static bool cq_refuse(CQRefusals * q, GLAY_Node node, const char * feature, const char * step) {
@@ -5660,9 +5747,6 @@ static bool cq_refuse_read(void * user, const GLAY_ContainerRead * read) {
   CQRefusals * q = (CQRefusals *)user;
   unsigned had = seen_get(&q->seen, read->element);
   unsigned want = read->assumed & ~had;
-  if (read->element && (read->kinds & GMARK_CSS_CONTAINER_READ_SCROLL_STATE) && q->env->scroll && !(had & CQ_SCROLL)) {
-    want |= CQ_SCROLL;
-  }
   if (!read->element || !want) {
     return true;
   }
@@ -5672,7 +5756,7 @@ static bool cq_refuse_read(void * user, const GLAY_ContainerRead * read) {
   }
   /* A size feature answered with a font-relative length whose metric nothing measured (GMARK_CSS_Container_Read's
      `assumed`): refused as the same unit in a value is (metrics_check()), step `-`. */
-  for (unsigned bit = 1; bit < CQ_SCROLL; bit <<= 1) {
+  for (unsigned bit = 1; bit != 0 && bit <= want; bit <<= 1) {
     if (want & bit) {
       const char * feature = glay_font_metric_feature(bit);
       if (!cq_refuse(q, read->element, feature ? feature : "a font-relative unit without the font's metric", "-")) {
@@ -5680,37 +5764,22 @@ static bool cq_refuse_read(void * user, const GLAY_ContainerRead * read) {
       }
     }
   }
-  /* Layout keeps no scroll offsets: a scroll-state query of a tree the caller has scrolled is the caller's to answer. */
-  if ((want & CQ_SCROLL) &&
-      !cq_refuse(q, read->element, "a scroll-state query with the caller's scroll state (GLAY_Environment.scroll)", "-")) {
-    return false;
-  }
   return true;
 }
 
-/* The refusals container queries make once the answers stand: an assumed metric behind a query's answer; a scroll-state
-   query when the caller gives a scroll state; a scroll-state container that is a snap target (snapping is the caller's
-   scrolling) or the root element (whose scroller is the viewport, step 3.9d2); and `cycle`, a scroll-state answer that
-   flips with the styles it decides. */
-static GLAY_Result cq_refusals(GLAY_Context * c, const GLAY_Environment * env, bool cycle, GLAY_Error * error) {
+/* The refusals container queries make once the answers stand: an assumed metric behind a query's answer, and `cycle`, a
+   scroll-state answer that flips with the styles it decides. */
+static GLAY_Result cq_refusals(GLAY_Context * c, bool cycle, GLAY_Error * error) {
   CQRefusals q;
   GLAY_Result r = GLAY_OK;
   memset(&q, 0, sizeof q);
   q.c = c;
-  q.env = env;
   q.status = GLAY_OK;
   q.error = error;
   for (size_t i = 0; i < c->cq_now.n; i++) {
     const CQEntry * e = &c->cq_now.e[i];
     if (cycle && cq_changed(e, cq_find(&c->cq_prev, e->node)) &&
         !cq_refuse(&q, e->node, "a scroll-state query whose answer changes the scroll state it reads (a layout cycle)", "-")) {
-      break;
-    }
-    if (e->has_state && e->snap && !cq_refuse(&q, e->node, "a scroll-state container that is a snap target", "-")) {
-      break;
-    }
-    if (e->has_state && e->root &&
-        !cq_refuse(&q, e->node, "a scroll-state container on the root element (its scroller is the viewport)", "3.9d2")) {
       break;
     }
   }
@@ -5726,6 +5795,58 @@ static GLAY_Result cq_refusals(GLAY_Context * c, const GLAY_Environment * env, b
   return r;
 }
 
+/* The last remembered sizes the layout gives the caller (CSS Sizing 4, 5.2.2): "if an element has a
+   contain-intrinsic-size: auto keyword in contain-intrinsic-size property ... but does not have size containment, record
+   the current inner dimensions of its principal box". The elements whose box layout keeps an inner (content) box: a
+   block container's, an atomic inline's, a replaced element's; an inline box's is no inner box any containment uses
+   (size containment does not apply to one, CSS Containment 2, 3.2), so it records nothing. Physical, in CSS px. */
+static GLAY_Result remember_sizes(GLAY_Context * c, const GLAY_Fragment * f, GLAY_Error * error) {
+  const GLAY_Box * b = glay_fragment_box(f);
+  if (b && !glay_box_anonymous(b) && glay_box_pseudo(b) == GLAY_PSEUDO_NONE && glay_box_node(b) && glay_box_style(b) &&
+      !glay__box_skip(b)->skipping) {
+    const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(b);
+    GLAY_Containment k;
+    GLAY_LogicalRect content;
+    bool any = false;
+    glay__containment_read(&c->props, style, &k);
+    for (int w = 0; w < 2 && !k.size; w++) {
+      GLAY_Unit ignored;
+      bool remembered = false, clamped = false;
+      GLAY_Result r = glay__contain_intrinsic(&c->props, style, w == 0, &ignored, &remembered, &clamped, error);
+      if (r != GLAY_OK) {
+        return r;
+      }
+      any = any || remembered;
+    }
+    if (any && glay__fragment_content(f, &content) &&
+        (c->remember_n == 0 || c->remember[c->remember_n - 1].element != glay_box_node(b))) {
+      const GMARK_CSS_Flow * flow = glay_fragment_flow(f);
+      bool horizontal = gmark_css_flow_axis(flow, true) == GMARK_CSS_AXIS_HORIZONTAL;
+      GLAY_RememberedSize * e;
+      if (c->remember_n == c->remember_cap) {
+        size_t cap = c->remember_cap ? c->remember_cap * 2 : 16;
+        GLAY_RememberedSize * grown = (GLAY_RememberedSize *)c->a->realloc_fn(c->a->ctx, c->remember, cap * sizeof *grown);
+        if (!grown) {
+          return fail(error, GLAY_ERR_OOM, "Out of memory keeping the last remembered sizes", NULL);
+        }
+        c->remember = grown;
+        c->remember_cap = cap;
+      }
+      e = &c->remember[c->remember_n++];
+      e->element = glay_box_node(b);
+      e->width = horizontal ? content.size.inline_size : content.size.block_size;
+      e->height = horizontal ? content.size.block_size : content.size.inline_size;
+    }
+  }
+  for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+    GLAY_Result r = remember_sizes(c, glay_fragment_child(f, i), error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+  }
+  return GLAY_OK;
+}
+
 GLAY_Result glay_context_layout(GLAY_Context * c, const GLAY_Environment * env, GLAY_LayoutResult ** out, GLAY_Error * error) {
   GLAY_LayoutResult * res = NULL;
   bool cycle = false;
@@ -5737,6 +5858,8 @@ GLAY_Result glay_context_layout(GLAY_Context * c, const GLAY_Environment * env, 
   if (glay_unit_cmp(env->viewport_width, glay_unit_zero()) < 0 || glay_unit_cmp(env->viewport_height, glay_unit_zero()) < 0) {
     return fail(error, GLAY_ERR_INVALID, "The viewport's size is negative", "environment");
   }
+  c->view = env->view;
+  c->remember_n = 0;
   if (c->cq) {
     bool restyled = false;
     if ((r = c->tree->containers(c->tree->user, &c->cq_source, 0, &restyled, error)) != GLAY_OK) {
@@ -5768,7 +5891,7 @@ GLAY_Result glay_context_layout(GLAY_Context * c, const GLAY_Environment * env, 
     if (!c->cq || (c->cq_boxes == 0 && c->cq_now.n == 0)) {
       break;
     }
-    if ((r = cq_compare(c, res, &again, &cycle, error)) != GLAY_OK) {
+    if ((r = cq_compare(c, res, env, &again, &cycle, error)) != GLAY_OK) {
       glay_layout_result_unref(res);
       return r;
     }
@@ -5798,7 +5921,7 @@ GLAY_Result glay_context_layout(GLAY_Context * c, const GLAY_Environment * env, 
     return r;
   }
   if (c->strict && c->cq) {
-    if ((r = cq_refusals(c, env, cycle, error)) != GLAY_OK) {
+    if ((r = cq_refusals(c, cycle, error)) != GLAY_OK) {
       glay_layout_result_unref(res);
       return r;
     }
@@ -5806,7 +5929,7 @@ GLAY_Result glay_context_layout(GLAY_Context * c, const GLAY_Environment * env, 
   for (size_t i = 0; i < c->refusal_count; i++) {
     c->refused(c->refused_user, &c->refusals[i]);
   }
-  if (!c->strict && c->cq && (r = cq_refusals(c, env, cycle, error)) != GLAY_OK) {
+  if (!c->strict && c->cq && (r = cq_refusals(c, cycle, error)) != GLAY_OK) {
     glay_layout_result_unref(res);
     return r;
   }
@@ -5827,6 +5950,18 @@ GLAY_Result glay_context_layout(GLAY_Context * c, const GLAY_Environment * env, 
       c->refused(c->refused_user, &rf);
     }
   }
+  if ((r = remember_sizes(c, glay_layout_result_fragment(res), error)) != GLAY_OK) {
+    glay_layout_result_unref(res);
+    c->remember_n = 0;
+    return r;
+  }
   *out = res;
   return GLAY_OK;
+}
+
+const GLAY_RememberedSize * glay_context_remembered_sizes(const GLAY_Context * c, size_t * count) {
+  if (count) {
+    *count = c ? c->remember_n : 0;
+  }
+  return c && c->remember_n ? c->remember : NULL;
 }

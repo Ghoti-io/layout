@@ -2537,15 +2537,6 @@ section's "Images" has it.
   inline formatting context (§9).
 - `vertical-align: top`, `bottom`, `text-top`, `text-bottom` or `middle` inside
   an inline box whose `vertical-align` moves it (1b, "Line heights" above).
-- A scrollbar on a side the overflow model does not reach (3.9d2, "Overflow"
-  below): in a sideways writing mode, in a vertical writing mode with
-  `direction: rtl`, and an inline-axis scrollbar in `vertical-rl`.
-- Of containment ("Containment" below), each 3.9d2: `content-visibility: auto`,
-  a last remembered size (`contain-intrinsic-*: auto`) where size containment
-  applies, inline-size containment of a replaced element, `contain: style` and
-  `content-visibility: hidden` on a `::before` or `::after`, a `counter()` or
-  `counters()` inside a style-contained element that would read a counter
-  from outside it, and a run-in before a block whose contents are skipped.
 - Of transforms ("Transforms" below), each 3.9d2: an `offset-path` other than
   `none`, `transform-style: preserve-3d`, and a transformed atomic inline under
   its block container's `perspective`.
@@ -2687,7 +2678,7 @@ thickness of a scrollbar and of a `scrollbar-width: thin` one, and `none`
 takes none (the box stays a scroll container). A box that reads it says so in
 its dependency report. The scrollbar that scrolls the block axis sits in a
 gutter at the inline-end edge, and the one that scrolls the inline axis at the
-block-end edge. A gutter sits between the border and the padding and comes
+block-end edge, in horizontal-tb. A gutter sits between the border and the padding and comes
 out of the content box, never out of a specified size. `scroll` shows its
 scrollbar always; `auto` shows it once the box's scrollable overflow passes
 its scrollport's end in that axis: the box is laid out, and laid out again
@@ -2700,13 +2691,20 @@ inline-start edge. An intrinsic size holds only a gutter the box always has
 when it shows, as CSS Sizing 4's example of `overflow: auto` in a
 `max-content` box sizes it ("Interaction With overflow: auto").
 
-Where the text or the browsers put a scrollbar on a side this model does not
-reach, the box is refused by name (3.9d2) rather than given a scrollbar on the
-wrong side: in a sideways writing mode, in a vertical writing mode with
-`direction: rtl`, and an inline-axis scrollbar in `vertical-rl` (both pinned
-browsers draw it at the physical right, which is the block-start side there).
-A box whose overflow is refused this way is laid out as `visible`. An
-orthogonal flow inside a scroll container falls back on its scrollport, which
+Which edge a scrollbar is on is UA defined (CSS Overflow 3, 3: "whether
+scrollbars appear on the start or end edge of the box, is UA defined"), so
+outside horizontal-tb it is the caller's: `GLAY_Environment`'s
+`scrollbar_placement`. By default the horizontal scrollbar is at the physical
+bottom and the vertical one at the physical right, in every vertical and
+sideways writing mode and either direction, which is where both pinned
+browsers put them (the corpus's `overflow-scrollbar-sides`), except that
+Firefox puts a box's vertical scrollbar at the left in `vertical-rl` and
+`sideways-rl`: `GLAY_SCROLLBAR_RL_LEFT` says so, and
+`GLAY_SCROLLBAR_RL_LEFT_VIEWPORT` the same of the viewport's, which both put at
+the right (`overflow-viewport-vertical-rl`). The bottom is the inline-end or
+the inline-start edge as the inline axis runs down or up; the right is the
+block-start edge in `vertical-rl` and `sideways-rl`, where a gutter there moves
+the content after it. An orthogonal flow inside a scroll container falls back on its scrollport, which
 the space carries down ("Writing modes" above).
 
 *Scrollable overflow* (CSS Overflow 3, 2.2). A fragment's overflow is its own
@@ -2761,7 +2759,10 @@ none to a `::marker`.
   top, size containment making no formatting context (the corpus's
   `contain-size-margins`, ruled). `inline-size` contains the inline axis
   alone. A replaced element is sized as having a natural width and height of
-  zero, or its `contain-intrinsic-*` sizes, and no natural ratio.
+  zero, or its `contain-intrinsic-*` sizes, and no natural ratio; under
+  `inline-size` it has that natural size in its own inline axis, its content's
+  in the block axis, and no natural ratio, which the draft does not settle and
+  both pinned browsers drop (`contain-inline-size-replaced`).
 - *Layout containment* (`layout`, `content`, `strict`) makes the box an
   independent formatting context, and gives it no baseline: as an
   inline-block it sits on its bottom margin edge. Its containing block for
@@ -2775,11 +2776,38 @@ none to a `::marker`.
 - *Style containment* (`style`, `content`, `strict`) scopes
   `counter-increment` and `counter-set` inside the box to its subtree: there
   they act on counters of their own, instantiated as if none were in scope,
-  which end with the box, and the counters outside go on unchanged.
+  which end with the box, and the counters outside go on unchanged. The box
+  itself is outside its subtree ("the effects of the property on that element
+  are unaffected by scoping"): its own `counter-increment` and `counter-set`
+  act on the counters outside. A
+  `counter()` or `counters()` inside still reads the counters outside ("The
+  counter() and counters() value of the content property is not itself scoped,
+  and can refer to counters established outside of the subtree", 3.4). On a
+  `::before` or `::after` it scopes nothing: what is inside one is its own
+  `content`, which "the effects of the property on that element" leave
+  unscoped, and its `::marker`, whose counter properties do not apply.
 - *`content-visibility: hidden`* gives size, layout, style and paint
   containment and skips the contents: its children, its `::before`, `::after`
-  and `::marker` generate no boxes. `auto` gives it them while the box is not
-  relevant to the user, which is the caller's to know, and is refused (3.9d2).
+  and `::marker` generate no boxes; on a `::before` or `::after` its contents
+  are its generated content and its `::marker`, and its own counter properties
+  still act. `auto` gives layout, style and paint containment, and skips the
+  contents, with the size containment that gives, while the element is not
+  relevant to the user. Relevance is the caller's: the environment's view
+  source (`GLAY_ViewSource`, `relevant`) gives each element's "currently
+  relevant to the user" flag, which the draft makes "initially false" and has
+  the caller update from a layout's geometry; without one every element is
+  irrelevant and skips. It is asked at each layout, and an answer that changed
+  generates the boxes again.
+- *Last remembered size* (CSS Sizing 4, 5.2.2): `contain-intrinsic-*: auto`
+  takes the element's last remembered size while it skips its contents and has
+  one, and its length otherwise. The draft records the size "at the time that
+  ResizeObserver events are determined and delivered", which is the caller's:
+  after each layout `glay_context_remembered_sizes()` lists the inner sizes of
+  the elements that have `auto` and no size containment, the caller keeps them
+  (and removes one whose style no longer has `auto`, box or not), and gives
+  them back through the view source (`remembered`). A pseudo-element, which no
+  ResizeObserver observes, has none, and an inline box records none (size
+  containment does not apply to one).
 
 Containment of any kind on the html element or on the body keeps the body's
 `overflow` and writing mode from propagating to the viewport and the root.
@@ -2939,19 +2967,28 @@ fragment; an inline-size container answers its inline axis only, which is all
 markup asks of it (6.1). The same content box answers the `cq*` units: markup
 takes a unit's container from the style and its length from the content box,
 so a query and a unit never disagree. A scroll-state container's answer is the
-state at the scroll origin: `scrollable` names the end edges past which its
-scrollable overflow reaches beyond its scrollport, in an axis whose `overflow`
-is `auto` or `scroll`, and nothing for `hidden` ("'@container/scrollable'
-does not match for a ''overflow/hidden'' container", 6.3.4), nor for a box
-that is no scroll container. A start edge has nothing past it at the origin.
-`stuck`, `snapped` and `scrolled` match nothing, since layout positions no
-sticky box and keeps no scroll history; a scroll-state container that is a
-snap target, whose `snapped` would be the caller's snapping, is refused (step
-`-`), and so is any scroll-state query in a layout whose environment carries
-the caller's scroll state, which layout does not read (step `-`). The root's
-scroller is the viewport, so a scroll-state container on the root is refused
-(3.9d2). `anchored` matches `none` only, since layout positions no box (4). A
-style query reads computed styles, and needs nothing of layout.
+state at the offsets the caller gives (the environment's view source,
+`GLAY_ViewSource`: `state`, per scroll container, in its own logical axes from
+its initial scroll position, with the direction of its last relative scroll;
+without one, the initial position and no scroll). `scrollable` names the edges
+past which its scrollable overflow reaches beyond its scrollport from there,
+in an axis whose `overflow` is `auto` or `scroll`: the end edge until the
+offset reaches the room there is, the start edge once it is past 0. Nothing
+for `hidden` ("'@container/scrollable' does not match for a
+''overflow/hidden'' container", 6.3.4), nor for a box that is no scroll
+container. `scrolled` is the caller's last relative scroll. `snapped` is the
+caller's snap choice (`snapped`, the axes in which it has snapped to the
+element; CSS Scroll Snap 2: a snap target is one "which the user-agent has
+chosen to snap a given snap container to"), and an element it names in none is
+no snap target. A box is placed the same at any offset. `stuck` matches
+nothing, since layout positions no sticky box (4). The root element is no
+scroll container: its `overflow` goes to the viewport, and "the element from
+which the value is propagated must have a used value for overflow of visible"
+(CSS Overflow 3, 3.3), so none of `scrollable`'s or `scrolled`'s values match
+for it, `none` included (6.3.4, "None of the values match if the container is
+not a scroll container"). `anchored` matches `none` only, since layout
+positions no box (4). A style query reads computed styles, and needs nothing
+of layout.
 
 *Laying out again.* The styles inside a container are computed before its box
 is laid out. So a layout lays the tree out, collects every query container's
@@ -2975,8 +3012,7 @@ only in the final box tree. A query answered with a font metric markup had to
 assume (its `assumed` bits) is refused by the metric's name (step `-`, as for a
 style).
 
-*What is refused.* `container-type` on a replaced element or a `::before` or
-`::after`, whose content box layout does not keep (3.9d2). A `cq*` unit is in the
+*What is refused.* A `cq*` unit is in the
 element's own axes (CSS Conditional 5, 7, evaluates the units "using the same
 rules as container size queries on the relevant axis"): markup turns `cqi` and
 `cqb` into a physical axis by the element's writing mode and asks the nearest
@@ -3029,9 +3065,13 @@ alignment is unsafe: the "smart" default of 4.4.3 is not built, and "UAs that
 have not implemented the smart default behavior must behave as safe for
 align-content on block containers and unsafe otherwise". An orthogonal box is
 aligned by its extent there, its block size. A `stretch` that applies to a
-block-level replaced element, or to an orthogonal box, is refused (step 3.9d2): the
-box's own layout sizes it from its space, which carries no stretch, so it is
-laid out as normal. Chromium aligns block-level boxes as the text says;
+block-level replaced element sizes its automatic width as `width: stretch` does,
+within its min and max, and its natural ratio then gives its height, which the
+parent passes to the box's own layout as a fixed size (Chromium does;
+`justify-self-stretch-replaced`, where Chromium also stretches a box with an
+auto margin, which the text excludes, ruled for Firefox there). One that
+applies to an orthogonal box is refused (step 3.9d2): the box's own layout sizes
+it from its space, which carries no stretch, so it is laid out as normal. Chromium aligns block-level boxes as the text says;
 Firefox lays them out as normal (`justify-self-block`, `justify-items-block`,
 ruled for Chromium), and both start-align `last baseline`, ruled against both.
 `align-self` and `align-items` do not apply to block-level boxes, nor

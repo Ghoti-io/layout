@@ -26,6 +26,8 @@
 
 #include <cstdint>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace {
 
@@ -74,11 +76,13 @@ struct Laid {
   }
 };
 
-void lay(Context & cx, Laid & out) {
+void lay(Context & cx, Laid & out, const GLAY_ViewSource * view = nullptr, uint64_t version = 1) {
   GLAY_Error err{};
   GLAY_Environment e = viewport();
+  e.version = version;
   e.scrollbar_thickness = U(15);
   e.scrollbar_thin_thickness = U(10);
+  e.view = view;
   GLAY_Result r = glay_context_layout(cx.c, &e, &out.result, &err);
   ASSERT_EQ(r, GLAY_OK) << (err.message ? err.message : "") << " " << (err.field ? err.field : "");
 }
@@ -212,18 +216,20 @@ TEST(Contain, LayoutContainmentHasNoBaseline) {
 }
 
 // Style containment scopes counter-increment and counter-set to the subtree, where they create a new counter: the
-// counter outside goes on as if the contained element were not there. Ahem makes the text's length its width.
+// counter outside goes on as if the subtree were not there. The contained element itself is outside its subtree, so
+// its own counter-increment acts on the counter outside (CSS Containment 2, 3.4). Ahem makes the text's length its width.
 TEST(Contain, StyleContainmentScopesCounters) {
   Page p("<div id=w><div><span id=a class=i></span></div><div id=c><span id=b class=i></span><span id=b2 class=i></span></div>"
          "<div><span id=d class=i></span></div><div id=e><span id=f class=i></span></div><div><span id=g class=i></span></div></div>",
       kBase + "#w{counter-reset:n 9} .i::before{content:counter(n);counter-increment:n} #c{contain:style} "
-              "#e{contain:style;counter-increment:n 5}");
+              "#e{contain:style;counter-increment:n 95}");
   Context cx(p);
   Laid l;
   ASSERT_NO_FATAL_FAILURE(lay(cx, l));
-  // a: 10; b and b2: a new counter each, 1; d: 11; f: e's own new counter, 5, then 6; g: 12.
+  // a: 10; b and b2: a new counter each, 1; d: 11; e's own increment takes the outer counter to 106; f: a new counter
+  // inside e, 1; g: 107.
   const char * ids[] = {"#a", "#b", "#b2", "#d", "#f", "#g"};
-  const double want[] = {40, 20, 20, 40, 20, 40};
+  const double want[] = {40, 20, 20, 40, 20, 60};
   for (int i = 0; i < 6; i++) {
     EXPECT_EQ(W(l.find(p.el(ids[i]))), want[i]) << ids[i];
   }
@@ -251,6 +257,134 @@ TEST(Contain, ContentVisibilityHiddenSkipsTheContents) {
   EXPECT_EQ(H(l.find(p.el("#b"))), 40);
   EXPECT_EQ(l.find(p.el("#c"), nullptr, nullptr, GLAY_PSEUDO_MARKER), nullptr);
   EXPECT_EQ(l.find(p.el("#d"), nullptr, nullptr, GLAY_PSEUDO_BEFORE), nullptr);
+}
+
+// A ::before or ::after that skips its contents (CSS Containment 2, 4: its contents are its generated content and its
+// ::marker) is a box of its contain-intrinsic size with none of them; its counter properties are its own, and act.
+TEST(Contain, APseudoElementSkipsItsGeneratedContent) {
+  Page p("<div id=a></div><div id=b></div><div id=c></div>",
+      kBase + "body{counter-reset:n} #a::before{content:'XXX';display:block;content-visibility:hidden;"
+              "contain-intrinsic-size:30px 7px;width:max-content;counter-increment:n 5}"
+              " #b::after{content:'XX';display:inline-block;content-visibility:hidden;contain-intrinsic-width:15px}"
+              " #c::before{content:counter(n)}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  const GLAY_Fragment * a = l.find(p.el("#a"), nullptr, nullptr, GLAY_PSEUDO_BEFORE);
+  const GLAY_Fragment * b = l.find(p.el("#b"), nullptr, nullptr, GLAY_PSEUDO_AFTER);
+  ASSERT_NE(a, nullptr);
+  ASSERT_NE(b, nullptr);
+  EXPECT_EQ(glay_fragment_child_count(a), 0u);
+  EXPECT_EQ(W(a), 30);
+  EXPECT_EQ(H(a), 7);
+  EXPECT_EQ(glay_fragment_child_count(b), 0u);
+  EXPECT_EQ(W(b), 15);
+  EXPECT_EQ(W(l.find(p.el("#c"), nullptr, nullptr, GLAY_PSEUDO_BEFORE)), 20); // "5"
+}
+
+namespace {
+// A caller's view source: which elements are relevant to the user, and the sizes it remembered of them.
+struct View {
+  std::vector<const void *> relevant;
+  std::vector<std::pair<const void *, std::pair<double, double>>> remembered;
+  int asked = 0;
+  GLAY_ViewSource source() {
+    GLAY_ViewSource s{};
+    s.size = sizeof s;
+    s.user = this;
+    s.relevant = [](void * user, const void * element, int) {
+      auto * me = static_cast<View *>(user);
+      me->asked++;
+      for (const void * e : me->relevant) {
+        if (e == element) {
+          return true;
+        }
+      }
+      return false;
+    };
+    s.remembered = [](void * user, const void * element, GLAY_Unit * w, GLAY_Unit * h) {
+      auto * me = static_cast<View *>(user);
+      for (auto & e : me->remembered) {
+        if (e.first == element) {
+          *w = U(e.second.first);
+          *h = U(e.second.second);
+          return true;
+        }
+      }
+      return false;
+    };
+    return s;
+  }
+};
+} // namespace
+
+// `content-visibility: auto` (CSS Containment 2, 4) gives layout, style and paint containment, and skips the contents,
+// with size containment, while the element is not relevant to the user: the caller's "currently relevant to the user"
+// flag, "initially false" (4.1), so without a view source it skips them. A change of the flag generates the boxes again.
+TEST(Contain, ContentVisibilityAutoFollowsRelevance) {
+  Page p("<div id=a><div class=k></div></div><div id=b><div class=k></div></div>",
+      kBase + "#a,#b{content-visibility:auto;contain-intrinsic-size:auto 70px auto 30px} #b{margin-top:5px}");
+  Context cx(p);
+  {
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    EXPECT_EQ(glay_fragment_child_count(l.find(p.el("#a"))), 0u);
+    EXPECT_EQ(H(l.find(p.el("#a"))), 30);
+    // No remembered size yet: the length after `auto`.
+    size_t n = 1;
+    EXPECT_EQ(glay_context_remembered_sizes(cx.c, &n), nullptr);
+    EXPECT_EQ(n, 0u);
+  }
+  View v;
+  v.relevant = {p.el("#a")};
+  GLAY_ViewSource src = v.source();
+  {
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l, &src, 2));
+    const GLAY_Fragment * a = l.find(p.el("#a"));
+    EXPECT_EQ(glay_fragment_child_count(a), 1u);
+    EXPECT_EQ(W(a), 1280);
+    EXPECT_EQ(H(a), 50);
+    EXPECT_EQ(H(l.find(p.el("#b"))), 30);
+    // #a has `auto` and no size containment (layout, style and paint only): its inner size is remembered; #b skips.
+    size_t n = 0;
+    const GLAY_RememberedSize * r = glay_context_remembered_sizes(cx.c, &n);
+    ASSERT_EQ(n, 1u);
+    EXPECT_EQ(r[0].element, (const void *)p.el("#a"));
+    EXPECT_EQ(glay_unit_to_px(r[0].width), 1280);
+    EXPECT_EQ(glay_unit_to_px(r[0].height), 50);
+  }
+  // The caller keeps it; #a stops being relevant and skips, sized by it ("auto 30px" gives way to it).
+  v.relevant.clear();
+  v.remembered = {{p.el("#a"), {1280, 50}}, {p.el("#b"), {200, 12}}};
+  {
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l, &src, 3));
+    EXPECT_EQ(glay_fragment_child_count(l.find(p.el("#a"))), 0u);
+    EXPECT_EQ(H(l.find(p.el("#a"))), 50);
+    EXPECT_EQ(H(l.find(p.el("#b"))), 12);
+    size_t n = 1;
+    glay_context_remembered_sizes(cx.c, &n);
+    EXPECT_EQ(n, 0u);
+  }
+}
+
+// Layout containment, which `auto` always gives, makes the box independent: a child's margin does not collapse through
+// it, while relevant, and its `contain-intrinsic-size: auto` is read only while it skips.
+TEST(Contain, ContentVisibilityAutoContainsLayout) {
+  Page p("<div id=a><div id=c style='margin-top:10px;height:5px'></div></div>",
+      kBase + "#a{content-visibility:auto;contain-intrinsic-size:auto 100px}");
+  View v;
+  v.relevant = {p.el("#a")};
+  v.remembered = {{p.el("#a"), {1280, 99}}};
+  GLAY_ViewSource src = v.source();
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l, &src));
+  int32_t x = 0, y = 0;
+  ASSERT_NE(l.find(p.el("#c"), &x, &y), nullptr);
+  EXPECT_EQ(y, px(10));
+  EXPECT_EQ(H(l.find(p.el("#a"))), 15);
 }
 
 // ---- propagation from the body (3) ----
@@ -316,6 +450,23 @@ TEST(Contain, RestylingContainmentEqualsScratch) {
   EXPECT_NE(l.find(live.el("#a1")), nullptr);
 }
 
+// container-type on a ::before or ::after gives it a query container's containment (CSS Conditional 5, 5.1): an
+// inline-size one sizes its inline axis as if empty, so an inline-block ::before shrinks to no width. markup asks no
+// pseudo-element of these for a size, so no answer of theirs is kept.
+TEST(Contain, AQueryContainersContainmentOnAPseudoElement) {
+  Page p("<div id=a></div><div id=b></div>",
+      kBase + "#a::before,#b::before{content:'xx';display:inline-block} #a::before{container-type:inline-size}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  const GLAY_Fragment * a = l.find(p.el("#a"), nullptr, nullptr, GLAY_PSEUDO_BEFORE);
+  const GLAY_Fragment * b = l.find(p.el("#b"), nullptr, nullptr, GLAY_PSEUDO_BEFORE);
+  ASSERT_NE(a, nullptr);
+  ASSERT_NE(b, nullptr);
+  EXPECT_EQ(W(a), 0);
+  EXPECT_EQ(W(b), 40);
+}
+
 // ---- what is refused ----
 
 TEST(Contain, WhatIsRefusedIsNamed) {
@@ -326,16 +477,12 @@ TEST(Contain, WhatIsRefusedIsNamed) {
   };
   const Case cases[] = {
       {"<div id=a>X</div>", "#a{contain:strict}", nullptr},
-      {"<div id=a>X</div>", "#a{content-visibility:auto}", "content-visibility: auto (3.9d2)"},
-      {"<div id=a>X</div>", "#a{contain:size;contain-intrinsic-height:auto 10px}",
-          "contain-intrinsic-height: auto (a last remembered size) (3.9d2)"},
-      // A last remembered size is asked for only where size containment applies.
+      {"<div id=a>X</div>", "#a{content-visibility:auto}", nullptr},
+      {"<div id=a>X</div>", "#a{contain:size;contain-intrinsic-height:auto 10px}", nullptr},
       {"<div id=a>X</div>", "#a{contain-intrinsic-height:auto 10px}", nullptr},
-      {"<div id=a>X</div>", "#a::before{content:'X';contain:style}", "contain: style on a ::before or ::after (3.9d2)"},
-      {"<div id=a>X</div>", "#a::after{content:'X';display:block;content-visibility:hidden}",
-          "content-visibility: hidden on a ::before or ::after (3.9d2)"},
-      {"<div id=a><span id=b>X</span></div>", "#a{counter-reset:n} #b{contain:style} #b::before{content:counter(n)}",
-          "contain: style: counter() or counters() reading a counter from outside the style-contained element (3.9d2)"},
+      {"<div id=a>X</div>", "#a::before{content:'X';contain:style}", nullptr},
+      {"<div id=a>X</div>", "#a::after{content:'X';display:block;content-visibility:hidden}", nullptr},
+      {"<div id=a><span id=b>X</span></div>", "#a{counter-reset:n} #b{contain:style} #b::before{content:counter(n)}", nullptr},
       {"<div id=a><span id=b>X</span></div>", "#b{contain:style} #b::before{content:counter(n)}", nullptr},
       {"<div id=a><q>X</q></div>", "#a{contain:style;quotes:'<' '>'}", nullptr},
       {"<div id=a><q>X</q></div>", "#a{contain:layout paint size;quotes:'<' '>'}", nullptr},

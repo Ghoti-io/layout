@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>overflow-viewport-vertical-rl</title>
+<meta name="spec" content="css-overflow-3 3.3; css-writing-modes-4 8">
+<meta name="assert" content="The viewport's scrollbars when the principal writing mode is vertical-rl: where the initial containing block sits shows the side of each scrollbar gutter.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; writing-mode: vertical-rl; }
+html { overflow: scroll; }
+body { font: 20px/1 Ahem; }
+#a { block-size: 10px; }
+</style>
+<div id=a></div>

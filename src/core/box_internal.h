@@ -98,6 +98,20 @@ typedef struct GLAY_BoxHtml {
 
 void glay__box_set_html(GLAY_Box * box, const GLAY_BoxHtml * html);
 
+/* Whether a box skips its contents (CSS Containment 2, 4: `content-visibility: hidden`, or `auto` on an element not
+   relevant to the user), as box generation decided: it then has size containment, which `contain` alone may not give
+   it. With it, the element's last remembered size (CSS Sizing 4, 5.2.2), as the caller's view source gave it when the
+   box was made: `contain-intrinsic-width: auto` and `-height: auto` read it while the box skips. */
+typedef struct GLAY_BoxSkip {
+  bool skipping;
+  bool remembered;      /* the element has a last remembered size */
+  GLAY_Unit width, height; /* with it: its principal box's inner width and height */
+} GLAY_BoxSkip;
+
+void glay__box_set_skip(GLAY_Box * box, const GLAY_BoxSkip * skip);
+/* Never NULL for a box: zero when it does not skip. */
+const GLAY_BoxSkip * glay__box_skip(const GLAY_Box * box);
+
 /* Move `box`, its parent's last child, to just after `after`, a child of the same parent (a box made once the boxes after
    it were: the images of a counter representation, known when the walk ends). */
 void glay__box_move_after(GLAY_Box * box, GLAY_Box * after);

@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>container-scroll-state-root</title>
+<meta name="spec" content="css-conditional-5 6.3.4; css-overflow-3 3.3">
+<meta name="assert" content="The root element as a scroll-state container is no scroll container: its overflow goes to the viewport, which takes it with a used visible, so none of scrollable's values match for it, none included, though the viewport has content past its bottom edge.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+html { container-type: scroll-state; }
+body { font: 20px/1 Ahem; }
+#k { height: 5px; width: 10px; }
+#t { height: 3000px; width: 10px; }
+@container scroll-state(scrollable: bottom) { #k { width: 30px; } }
+@container scroll-state(scrollable: y) { #k { height: 9px; } }
+@container scroll-state(scrollable: none) { #k { margin-left: 7px; } }
+</style>
+<div id=k></div><div id=t></div>

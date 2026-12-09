@@ -41,6 +41,7 @@
 #include <ghoti.io/layout/length.h>
 
 #include "../core/box_internal.h"
+#include "../core/fragment_internal.h"
 #include "flow_internal.h"
 
 #include <math.h>
@@ -742,17 +743,37 @@ static GLAY_Result sizer_init(const GLAY_FlowProps * props, const GLAY_Box * box
   natural_of(props, rep, style, &s->nat, clamped);
   if (!rep->anonymous) {
     /* CSS Containment 2, 3.2: under size containment a replaced element is sized as having a natural width and height
-       of zero and no natural ratio, which `contain-intrinsic-width` and `-height` replace (CSS Sizing 4, 5.2). Box
-       generation refused inline-size containment and a last remembered size. */
+       of zero and no natural ratio, which `contain-intrinsic-width` and `-height` replace (CSS Sizing 4, 5.2). One that
+       skips its contents (`content-visibility`, whose `auto` gives size containment only then) has it, and reads its
+       last remembered size there. */
     GLAY_Containment k;
     glay__containment_read(props, style, &k);
-    if (k.size) {
-      bool remembered;
-      if ((r = glay__contain_intrinsic(props, style, true, &s->nat.w, &remembered, clamped, error)) != GLAY_OK ||
-          (r = glay__contain_intrinsic(props, style, false, &s->nat.h, &remembered, clamped, error)) != GLAY_OK) {
+    if (k.size || glay__box_skip(box)->skipping) {
+      if ((r = glay__contain_used(props, box, style, true, &s->nat.w, clamped, error)) != GLAY_OK ||
+          (r = glay__contain_used(props, box, style, false, &s->nat.h, clamped, error)) != GLAY_OK) {
         return r;
       }
       s->nat.has_w = s->nat.has_h = true;
+      s->nat.has_ratio = false;
+    }
+    else if (k.inline_size) {
+      /* 3.2.1: inline-size containment "applies size containment to the inline-axis sizing of its principal box": its
+         inline-axis intrinsic sizes are "determined as if the element had no content", while "content continues to
+         impact the box's block-axis intrinsic sizes as usual". So its natural size in its own inline axis is that of
+         size containment, its `contain-intrinsic-*` size, and in its block axis its content's. Whether its natural ratio
+         stays the draft does not say; both pinned browsers drop it, so that a given inline size does not give the
+         block size (the corpus's contain-inline-size-replaced), and so does this. */
+      GMARK_CSS_Flow own = gmark_css_computed_flow(style);
+      bool horizontal = gmark_css_flow_axis(&own, true) == GMARK_CSS_AXIS_HORIZONTAL;
+      if ((r = glay__contain_used(props, box, style, horizontal, horizontal ? &s->nat.w : &s->nat.h, clamped, error)) != GLAY_OK) {
+        return r;
+      }
+      if (horizontal) {
+        s->nat.has_w = true;
+      }
+      else {
+        s->nat.has_h = true;
+      }
       s->nat.has_ratio = false;
     }
   }
@@ -820,6 +841,12 @@ static GLAY_Result sizer_init(const GLAY_FlowProps * props, const GLAY_Box * box
     x->zero_cyclic = inl && space->contribution == 1;
     if ((r = read_axis(props, style, rep->anonymous, a, x->sv, error)) != GLAY_OK) {
       return r;
+    }
+    if (inl && space->stretch_inline && x->sv[0].kind == GLAY_SV_AUTO) {
+      /* "sets the box's used size to the length necessary to make its outer size as close to filling the alignment
+         container as possible while still respecting the constraints imposed by min-width/max-width" (CSS Box Alignment
+         3, 6.1, `stretch`): stretch-fit sizing, which CSS Sizing 4 gives `stretch` the same way. */
+      x->sv[0].kind = GLAY_SV_STRETCH;
     }
   }
   /* The min and max first, then the preferred sizes (an intrinsic keyword reads the other axis's preferred size). */
@@ -954,10 +981,11 @@ static GLAY_ReplacedSpace space_from(const GLAY_ConstraintSpace * space) {
 
 static void report(const GLAY_ConstraintSpace * space, GLAY_Dependencies * deps, bool fixed) {
   /* What the size read: both percentage bases, both rooms (stretch, contain-fit and a ratio alone fill them), the flow
-     (its axes), and for a layout the inline size its parent gave it. */
+     (its axes), and for a layout the sizes its parent gave it. */
   glay_deps_init(deps);
   if (fixed) {
     glay_deps_exact(deps, GLAY_FIELD_FIXED_INLINE, space->fixed_inline.value);
+    glay_deps_exact(deps, GLAY_FIELD_FIXED_BLOCK, space->fixed_block.value);
   }
   glay_deps_exact(deps, GLAY_FIELD_PERCENT_INLINE, space->percent_inline.value);
   glay_deps_exact(deps, GLAY_FIELD_PERCENT_BLOCK, space->percent_block.value);
@@ -997,6 +1025,27 @@ static GLAY_Result set_transform(const GLAY_FlowProps * props, const GLAY_Box * 
     return r;
   }
   return glay_fragment_builder_set_transform(builder, &m, error);
+}
+
+/* The content box, in its own flow (CSS Box 4, 2: inside the padding): the inner box whose size is the element's last
+   remembered size (glay_context_remembered_sizes()). */
+static GLAY_Result set_content(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * own,
+    GLAY_Unit pbasis, GLAY_LogicalSize size, GLAY_FragmentBuilder * builder, bool * clamped, GLAY_Error * error) {
+  GLAY_Edges padding, border;
+  GLAY_LogicalRect content;
+  GLAY_Unit zero = glay_unit_zero();
+  GLAY_Result r;
+  if ((r = glay__read_padding_border(props, style, own, pbasis, &padding, &border, clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  content.offset.inline_offset = glay_unit_add(border.inline_start, padding.inline_start, clamped);
+  content.offset.block_offset = glay_unit_add(border.block_start, padding.block_start, clamped);
+  content.size.inline_size = glay_unit_max_of(glay_unit_sub(glay_unit_sub(size.inline_size, content.offset.inline_offset, clamped),
+      glay_unit_add(border.inline_end, padding.inline_end, clamped), clamped), zero);
+  content.size.block_size = glay_unit_max_of(glay_unit_sub(glay_unit_sub(size.block_size, content.offset.block_offset, clamped),
+      glay_unit_add(border.block_end, padding.block_end, clamped), clamped), zero);
+  glay__fragment_builder_set_content(builder, content);
+  return GLAY_OK;
 }
 
 GLAY_Result glay__replaced_step(const GLAY_BlockModeData * data, GLAY_ModeStep * step, GLAY_Error * error) {
@@ -1047,8 +1096,12 @@ GLAY_Result glay__replaced_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
     if ((r = glay__replaced_size(props, box, &sp, &used, &clamped, error)) != GLAY_OK) {
       return r;
     }
-    /* The parent placed it at the inline size glay__replaced_size() gave it; that is its used size. */
+    /* The parent placed it at the inline size glay__replaced_size() gave it; that is its used size. A parent that
+       stretched it (`justify-self: stretch`, which its own space cannot say) gives its block size too. */
     used.inline_size = space->fixed_inline.value;
+    if (space->fixed_block.kind == GLAY_SIZE_DEFINITE) {
+      used.block_size = space->fixed_block.value;
+    }
     own_orthogonal = gmark_css_flow_axis(&own, true) != gmark_css_flow_axis(&space->flow, true);
     size.inline_size = own_orthogonal ? used.block_size : used.inline_size;
     size.block_size = own_orthogonal ? used.inline_size : used.block_size;
@@ -1058,7 +1111,8 @@ GLAY_Result glay__replaced_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
     }
     if ((r = glay_fragment_builder_set_size(builder, size, error)) != GLAY_OK ||
         (r = set_transform(props, box, &sp, builder, own_horizontal ? size.inline_size : size.block_size,
-            own_horizontal ? size.block_size : size.inline_size, &clamped, error)) != GLAY_OK) {
+            own_horizontal ? size.block_size : size.inline_size, &clamped, error)) != GLAY_OK ||
+        (r = set_content(props, style, &own, pbasis, size, builder, &clamped, error)) != GLAY_OK) {
       glay_fragment_builder_discard(builder);
       return r;
     }

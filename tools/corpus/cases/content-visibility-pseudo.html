@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>content-visibility-pseudo</title>
+<meta name="spec" content="css-contain-2 4; css-sizing-4 5.2">
+<meta name="assert" content="content-visibility: hidden on a ::before or ::after skips its contents, its generated content: it is a box of its contain-intrinsic size with no text. Its own counter-increment still acts, so a later counter() reads it; whether the quotation marks of its skipped content move the quote depth is read from the width of the close-quote after it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; counter-reset: n; quotes: "A" "B" "C" "D"; }
+#a::before { content: open-quote "XXX"; display: block; content-visibility: hidden; contain-intrinsic-size: 30px 7px; width: max-content; counter-increment: n 5; }
+#b::after { content: "XX"; display: inline-block; content-visibility: hidden; contain-intrinsic-width: 15px; }
+#c::before { content: counter(n) close-quote; }
+</style>
+<div id=a></div><div><span id=b></span></div><div><span id=c></span></div>

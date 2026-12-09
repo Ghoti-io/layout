@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>contain-style-pseudo</title>
+<meta name="spec" content="css-contain-2 3.4; css-conditional-5 5.1">
+<meta name="assert" content="Style containment on a ::before or ::after scopes nothing of its own: its counter-increment and its content's counter() and quotation marks act as without it, so the elements after it see its increment. container-type on a ::before gives it the containment of a query container: an inline-block ::before with inline-size containment shrinks to no content width.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; counter-reset: n 7; }
+.s::before { content: counter(n) open-quote; counter-increment: n 100; contain: style; quotes: "A" "B" "C" "D"; }
+.t::before { content: counter(n) close-quote; quotes: "A" "B" "C" "D"; }
+#q::before { content: "XXXX"; display: inline-block; container-type: inline-size; }
+#r::after { content: "XX"; display: inline-block; contain: style; container-type: normal; }
+</style>
+<div><span id=a class=s></span></div><div><span id=b class=t></span></div><div><span id=q></span>Y</div><div><span id=r></span>Y</div>

@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>contain-inline-size-replaced</title>
+<meta name="spec" content="css-contain-2 3.2.1; css-sizing-4 5.2">
+<meta name="assert" content="Inline-size containment of a replaced element: its inline-axis intrinsic sizes are determined as if it had no content, while its content still decides its block-axis intrinsic sizes. Read from a 40x20 image with automatic sizes, a given width, a given height, a contain-intrinsic-width, and in a vertical writing mode, which shows whether its natural ratio still transfers a size.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+img { display: block; contain: inline-size; }
+#b { width: 80px; } #c { height: 40px; } #d { contain-intrinsic-width: 30px; } #e { writing-mode: vertical-rl; } #f { width: max-content; }
+</style>
+<img id=a src=/images/png-40x20.png><img id=b src=/images/png-40x20.png><img id=c src=/images/png-40x20.png><img id=d src=/images/png-40x20.png><div style="writing-mode: vertical-rl; height: 300px"><img id=e src=/images/png-40x20.png></div><img id=f src=/images/png-40x20.png>

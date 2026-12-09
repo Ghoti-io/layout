@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>overflow-scrollbar-sides</title>
+<meta name="spec" content="css-overflow-3 3; css-writing-modes-4 2">
+<meta name="assert" content="Where the scrollbars of a scroll container sit, which is UA defined (css-overflow-3: whether scrollbars appear on the start or end edge of the box), in vertical-rl, in the vertical writing modes with direction rtl and in the sideways writing modes: a child of automatic inline size and 10px block size shows the content box's inline extent and its block-start edge.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.s { width: 100px; height: 60px; overflow: scroll; margin-bottom: 5px; }
+.s > div { block-size: 10px; }
+#a { writing-mode: vertical-rl; } #b { writing-mode: vertical-rl; direction: rtl; } #c { writing-mode: vertical-lr; direction: rtl; }
+#d { writing-mode: sideways-rl; } #e { writing-mode: sideways-lr; } #f { writing-mode: sideways-rl; direction: rtl; } #g { writing-mode: sideways-lr; direction: rtl; }
+</style>
+<div class=s id=a><div id=a1></div></div><div class=s id=b><div id=b1></div></div><div class=s id=c><div id=c1></div></div><div class=s id=d><div id=d1></div></div><div class=s id=e><div id=e1></div></div><div class=s id=f><div id=f1></div></div><div class=s id=g><div id=g1></div></div>

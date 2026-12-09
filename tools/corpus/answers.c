@@ -134,6 +134,16 @@ static char * read_file(const char * path, size_t * len) {
 }
 
 /* A JSON string: the characters JSON requires escaped, escaped; everything else as it is (UTF-8 passes through). */
+/* Whether an element whose `content-visibility` is `auto` is relevant to the user (CSS Containment 2, 4.1): the pinned
+   browsers determine it from the element's proximity to the viewport before the first frame, and the cases put every
+   such element inside the viewport, so it is. */
+static bool on_screen(void * user, const void * element, int pseudo) {
+  (void)user;
+  (void)element;
+  (void)pseudo;
+  return true;
+}
+
 static void json_string(const char * s, size_t n) {
   putchar('"');
   for (size_t i = 0; i < n; i++) {
@@ -673,6 +683,14 @@ typedef struct Engine {
 enum { MAX_ENGINES = 4 };
 
 static Engine g_engines[MAX_ENGINES];
+
+/* Where an engine puts the scrollbars where that is UA defined (CSS Overflow 3, 3; GLAY_Environment's
+   `scrollbar_placement`), as the corpus's overflow-scrollbar-sides and overflow-viewport-vertical-rl recorded it: Firefox
+   puts a box's vertical scrollbar at the left in vertical-rl and sideways-rl, and the viewport's at the right; Chromium
+   puts both at the right, the default. */
+static uint32_t placement_of(const Engine * engine) {
+  return engine->name_len == 7 && memcmp(engine->name, "firefox", 7) == 0 ? GLAY_SCROLLBAR_RL_LEFT : 0;
+}
 static size_t g_engine_count;
 
 /* A logical size in `flow`, physical: width then height. */
@@ -824,6 +842,7 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
   GLAY_ContextOptions co;
   GLAY_Context * context = NULL;
   GLAY_Environment env;
+  GLAY_ViewSource view;
   GLAY_LayoutResult * results[MAX_ENGINES] = {NULL};
   GLAY_Error error;
   GLAY_Result r;
@@ -899,12 +918,17 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
   /* Each engine's environment in turn: the context lays the case out again for each, as its scrollbars differ. The first
      to refuse is the answer; a refusal is never mixed with another environment's boxes. */
   for (size_t e = 0; e < g_engine_count && !rs.len; e++) {
+    memset(&view, 0, sizeof view);
+    view.size = sizeof view;
+    view.relevant = on_screen;
     memset(&env, 0, sizeof env);
+    env.view = &view;
     env.version = 1;
     env.viewport_width = vw;
     env.viewport_height = vh;
     env.scrollbar_thickness = g_engines[e].thick;
     env.scrollbar_thin_thickness = g_engines[e].thin;
+    env.scrollbar_placement = placement_of(&g_engines[e]);
     r = glay_context_layout(context, &env, &results[e], &error);
     if (r != GLAY_OK) {
       /* A failure of the reporting form is not a refusal: say what it was, and fail the run (the check fails). */

@@ -721,6 +721,17 @@ TEST(RunIn, OtherwiseInline) {
     EXPECT_EQ(l.at(p.el("#b")), R(0, 20, 1280, 20));
   }
   {
+    // `content-visibility: hidden` gives the block layout containment, so it establishes an independent formatting
+    // context (CSS Containment 2, 3.2) and the run-in stays out of it, where its skipped contents would hide it.
+    MPage p("<span id=r style='display:run-in'>AB</span><div id=b style='content-visibility:hidden'>CD</div>");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty());
+    EXPECT_EQ(l.at(p.el("#r")), R(0, 0, 40, 20));
+    EXPECT_EQ(l.at(p.el("#b")), R(0, 20, 1280, 0));
+  }
+  {
     MPage p("<span id=r style='display:run-in'>AB</span>CD<div id=b>EF</div>");
     Context cx(p);
     Laid l;

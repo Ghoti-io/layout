@@ -293,6 +293,32 @@ GLAY_API GLAY_Result glay_context_changed(GLAY_Context * context, const GLAY_Cha
 GLAY_API GLAY_Result glay_context_layout(GLAY_Context * context, const GLAY_Environment * environment,
     GLAY_LayoutResult ** out, GLAY_Error * error);
 
+/**
+ * @brief One element's last remembered size (CSS Sizing 4, 5.2.2), as the last layout found it.
+ */
+typedef struct GLAY_RememberedSize {
+  GLAY_Node element; ///< The element.
+  GLAY_Unit width;   ///< Its principal box's inner (content box) width, in CSS px.
+  GLAY_Unit height;  ///< Its height.
+} GLAY_RememberedSize;
+
+/**
+ * @brief The last remembered sizes the last successful glay_context_layout() found, for the caller to keep: the draft
+ * keeps them "at the time that ResizeObserver events are determined and delivered", which is the caller's, and gives
+ * them back through the environment's view source (::GLAY_ViewSource::remembered).
+ *
+ * One entry for each element that "has a contain-intrinsic-size: auto keyword in contain-intrinsic-size property ...
+ * but does not have size containment" (its `contain-intrinsic-width` or `-height` holds `auto`; one skipping its
+ * contents has size containment) and whose box has an inner box (a block container, an atomic inline, a replaced
+ * element; not an inline box). The draft's other half is the caller's too: an element whose computed style no longer
+ * holds `auto` in either has its remembered size removed, whether or not it has a box ("it will remember its last
+ * remembered size even across changes such as going to/from display: none").
+ *
+ * @param count Set to the number of entries (0 for NULL, or before any layout).
+ * @return The entries, valid until the next glay_context_layout() or glay_context_destroy(); NULL when there are none.
+ */
+GLAY_API const GLAY_RememberedSize * glay_context_remembered_sizes(const GLAY_Context * context, size_t * count);
+
 /** @brief What the context has done, for tests and tools: every count since the context was made. */
 typedef struct GLAY_ContextStats {
   uint64_t box_builds;   ///< Times the box tree was generated from the styled tree.

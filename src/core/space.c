@@ -211,7 +211,8 @@ bool glay_environment_equal(const GLAY_Environment * a, const GLAY_Environment *
   return a->version == b->version && glay_unit_cmp(a->viewport_width, b->viewport_width) == 0 &&
       glay_unit_cmp(a->viewport_height, b->viewport_height) == 0 &&
       glay_unit_cmp(a->scrollbar_thickness, b->scrollbar_thickness) == 0 &&
-      glay_unit_cmp(a->scrollbar_thin_thickness, b->scrollbar_thin_thickness) == 0 && a->scroll == b->scroll;
+      glay_unit_cmp(a->scrollbar_thin_thickness, b->scrollbar_thin_thickness) == 0 &&
+      a->scrollbar_placement == b->scrollbar_placement && a->view == b->view;
 }
 
 void glay_space_init(GLAY_ConstraintSpace * space) {

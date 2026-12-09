@@ -320,7 +320,6 @@ typedef struct GLAY_ViewportData {
   const GLAY_FlowProps * props;
   GLAY_Node source;                        ///< The element the values come from; NULL when there is no root.
   const GMARK_CSS_Computed_Style * style;  ///< Its style, which the context holds a reference to.
-  bool refused;                            ///< Its scrollbars' placement is refused: laid out with no values taken.
 } GLAY_ViewportData;
 
 struct GLAY_InlineEnv;
@@ -354,6 +353,7 @@ typedef struct GLAY_OverflowUsed {
   bool stable, both_edges;      ///< `scrollbar-gutter: stable`, and `both-edges` with it.
   GLAY_Unit clip_margin[4];     ///< `overflow-clip-margin`'s length on each physical side (::GMARK_CSS_Side).
   int clip_box[4];              ///< Its `<visual-box>` on each side: 0 content-box, 1 padding-box, 2 border-box.
+  bool rl_left;                 ///< In vertical-rl and sideways-rl its vertical scrollbar is at the left (::GLAY_SCROLLBAR_RL_LEFT).
 } GLAY_OverflowUsed;
 
 /** The used overflow of `style`; all visible for a box whose overflow is laid out elsewhere (an anonymous box, one whose
@@ -369,21 +369,14 @@ bool glay__overflow_scrolls(const GLAY_FlowProps * props, const GMARK_CSS_Comput
 void glay__overflow_read_viewport(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * source,
     const GMARK_CSS_Computed_Style * root, const GLAY_Environment * env, GLAY_OverflowUsed * out);
 
-/** What is refused (step 3.9d2) of placing the scrollbars of a scroll container `o` in `flow`: an inline-axis scrollbar
-    (`inline_bar`), a block-axis one (`block_bar`), and a stable gutter. NULL: nothing. */
-const char * glay__overflow_placement(const GLAY_OverflowUsed * o, const GMARK_CSS_Flow * flow, bool inline_bar, bool block_bar);
-
-/** What box generation refuses of the scrollbars of a box of `style` laid out in `flow` (step 3.9d2), or NULL: the one
-    predicate box generation records and the block mode reads (a refused box's overflow is laid out as `visible`). */
-const char * glay__overflow_refusal(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow);
-
 /** The used overflow along the inline and block axes of `flow`. */
 GLAY_Overflow glay__overflow_inline(const GLAY_OverflowUsed * o, const GMARK_CSS_Flow * flow);
 GLAY_Overflow glay__overflow_block(const GLAY_OverflowUsed * o, const GMARK_CSS_Flow * flow);
 
-/** The scrollbar gutters of a scroll container in the logical sides of `flow`: the block-axis scrollbar's at the
-    inline-end edge (and the inline-start one too under `stable both-edges`), there when `block_bar` shows or `stable`
-    reserves it; the inline-axis scrollbar's at the block-end edge when `inline_bar` shows. */
+/** The scrollbar gutters of a scroll container in the logical sides of `flow`: the block-axis scrollbar's, there when
+    `block_bar` shows or `stable` reserves it (and on the opposite edge too under `stable both-edges`), and the
+    inline-axis scrollbar's when `inline_bar` shows, each on the side the environment's placement gives it
+    (::GLAY_Environment::scrollbar_placement). */
 void glay__overflow_gutters(const GLAY_OverflowUsed * o, const GMARK_CSS_Flow * flow, bool inline_bar, bool block_bar, GLAY_Edges * out);
 
 /** The overflow clip edge of a box with its border box `size`, padding and border in the sides of `flow` (CSS Overflow 4,
@@ -402,18 +395,28 @@ typedef struct GLAY_Containment {
   bool contain_style; ///< Style containment from `contain` or `container-type`: an inline box's, which `content-visibility` does not apply to.
   bool query;       ///< A size query container (`container-type` `size` or `inline-size`): an independent formatting context.
   bool skips;       ///< `content-visibility: hidden`: the box's contents are skipped.
+  bool cv_auto;     ///< `content-visibility: auto`: the box's contents are skipped while it is not relevant to the user,
+                    ///< which box generation asks (GLAY_BoxSkip); the containment it always gives is set here.
   bool any;         ///< Any containment, or `content-visibility` other than `visible`.
 } GLAY_Containment;
 
-/** The containment of `style` (NULL: none). `content-visibility: auto`, which box generation refuses (it depends on the
-    box's relevance to the user), gives none, as the initial value it is laid out as; `any` is still set for it. */
+/** The containment of `style` (NULL: none). What `content-visibility: auto` gives beyond layout, style and paint
+    containment depends on the element's relevance to the user, which only box generation knows: a box that skips its
+    contents says so itself (glay__box_skip()). */
 void glay__containment_read(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, GLAY_Containment * out);
 
 /** `contain-intrinsic-width` (`width`) or `-height` of `style`: the size its size containment takes in that axis (CSS
-    Sizing 4, 5.2: `none` is 0). `*remembered` when the value asks for a last remembered size (`auto`), which box
-    generation refuses. */
+    Sizing 4, 5.2: `none` is 0). `*remembered` when the value asks for a last remembered size (`auto`), which replaces
+    `*out` while the box skips its contents and the element has one (glay__contain_used()). */
 GLAY_Result glay__contain_intrinsic(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, bool width,
     GLAY_Unit * out, bool * remembered, bool * clamped, GLAY_Error * error);
+
+/** The size the size containment of `box` (of `style`) takes in physical axis `width` or height: its
+    `contain-intrinsic-*` length, or the element's last remembered size in that axis when the value is `auto`, the box
+    skips its contents and the element has one (CSS Sizing 4, 5.2: "If auto is specified and the element has a last
+    remembered size and is currently skipping its contents"). */
+GLAY_Result glay__contain_used(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Computed_Style * style,
+    bool width, GLAY_Unit * out, bool * clamped, GLAY_Error * error);
 
 /** Paint containment's clip (CSS Containment 2, 3.3): a box that is no scroll container clips its contents at its
     overflow clip edge, as `overflow: clip` does in each axis (`overflow-clip-margin` too). */
@@ -494,6 +497,9 @@ typedef struct GLAY_ReplacedSpace {
   GLAY_Size percent_inline, percent_block;     ///< What percentages resolve against (padding and margins: the inline one).
   GLAY_Size available_inline, available_block; ///< What stretch-fit and contain-fit sizing fill: the containing block's content box.
   int contribution;
+  /** `justify-self: stretch` applies to it (CSS Box Alignment 3, 6.1: "When the box's computed width/height ... is
+      auto and neither of its margins ... are auto"): its automatic inline size is stretch-fit sizing. */
+  bool stretch_inline;
 } GLAY_ReplacedSpace;
 
 /**
@@ -589,8 +595,8 @@ GLAY_Result glay__counters_element(GLAY_Counters * counters, const GLAY_FlowProp
 void glay__counters_close(GLAY_Counters * counters);
 
 /** The element about to be given to glay__counters_element() has style containment (CSS Containment 2, 3.4): until it
-    closes, its counter-increment and counter-set and its descendants' act on counters of its own, and a counter() or
-    counters() that would read a counter from outside it, and any quotation mark, is refused (3.9d2). */
+    closes, its counter-increment and counter-set and its descendants' act on counters of its own, while a counter() or
+    counters() still reads the counters outside it ("not itself scoped"). */
 GLAY_Result glay__counters_contain(GLAY_Counters * counters, GLAY_Error * error);
 /** A pseudo-element of the element last opened, in tree order: its counter properties when they apply, then its content's
     text, recorded for its box. `*nonempty` says whether that text is anything (inline content). Refusals go to `g->refuse`. */

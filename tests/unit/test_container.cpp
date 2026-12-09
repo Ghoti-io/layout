@@ -304,23 +304,6 @@ TEST(ContainerType, SizeAndInlineSizeContainTheBoxAndMakeItIndependent) {
   EXPECT_EQ(boxes[p.el("#e1")].y, boxes[p.el("#e")].y);
 }
 
-TEST(ContainerType, RefusedWhereLayoutKeepsNoContentBox) {
-  struct Case {
-    const char * body;
-    const char * sheet;
-    const char * feature;
-  } cases[] = {
-      {"<div id=a></div>", "#a::before{content:'x';display:block;container-type:inline-size}",
-          "container-type on a ::before or ::after (3.9d2)"},
-  };
-  for (const Case & k : cases) {
-    Page p(k.body, k.sheet);
-    Context cx(p, false);
-    layout(cx, viewport());
-    EXPECT_TRUE(has(cx.refused, k.feature)) << k.sheet << ": " << all(cx.refused);
-  }
-}
-
 // ---- style queries ----
 
 TEST(ContainerStyle, EveryElementIsAContainerForAStyleQuery) {
@@ -380,35 +363,114 @@ TEST(ContainerScrollState, AnAnswerThatFlipsWithTheStylesItDecidesIsRefused) {
       << all(reporting.refused);
 }
 
-TEST(ContainerScrollState, WhatLayoutCannotAnswerIsRefused) {
-  struct Case {
-    const char * body;
-    const char * sheet;
-    const char * feature;
-    bool scrolled;
-  } cases[] = {
-      {"<div id=s><div id=k></div></div>",
-          "#s{container-type:scroll-state;overflow:auto;height:10px} #k{height:20px} @container scroll-state(scrolled: top) { #k { width: 1px } }",
-          "a scroll-state query with the caller's scroll state (GLAY_Environment.scroll) (-)", true},
-      {"<div id=p><div id=s></div></div>", "#p{overflow:auto;height:10px} #s{container-type:scroll-state;scroll-snap-align:start}",
-          "a scroll-state container that is a snap target (-)", false},
-  };
-  int token = 0;
-  for (const Case & k : cases) {
-    Page p(k.body, k.sheet);
-    Context cx(p, false);
-    GLAY_Environment env = viewport();
-    if (k.scrolled) {
-      env.scroll = &token;
-    }
-    layout(cx, env);
-    EXPECT_TRUE(has(cx.refused, k.feature)) << k.sheet << ": " << all(cx.refused);
+namespace {
+// A caller's scroll state: one scroll container at an offset, with a last relative scroll, and one snap target.
+struct Scroller {
+  const void * container = nullptr;
+  GLAY_Unit inline_offset = glay_unit_zero();
+  GLAY_Unit block_offset = glay_unit_zero();
+  uint32_t scrolled = 0;
+  const void * target = nullptr;
+  uint32_t axes = 0;
+  GLAY_ViewSource source() {
+    GLAY_ViewSource s{};
+    s.size = sizeof s;
+    s.user = this;
+    s.state = [](void * user, const void * node, GLAY_ScrollState * out) {
+      auto * me = static_cast<Scroller *>(user);
+      if (node != me->container) {
+        return false;
+      }
+      out->inline_offset = me->inline_offset;
+      out->block_offset = me->block_offset;
+      out->scrolled = me->scrolled;
+      return true;
+    };
+    s.snapped = [](void * user, const void * node) {
+      auto * me = static_cast<Scroller *>(user);
+      return node == me->target ? me->axes : 0u;
+    };
+    return s;
   }
-  // The root element's scroller is the viewport.
-  Page p("", "html{container-type:scroll-state}");
+};
+} // namespace
+
+// The caller's scroll state answers `scrollable` at its offset (past the start edge once scrolled from it, past the end
+// edge until the end), `scrolled` with its last relative scroll, and `snapped` with its snap choice (CSS Conditional 5,
+// 6.3; CSS Scroll Snap 2: a snap target is one "the user-agent has chosen to snap a given snap container to").
+TEST(ContainerScrollState, TheCallersScrollState) {
+  const char * body = "<div id=s><div id=k></div><div id=m></div></div><div id=p><div id=t><div id=u></div></div></div>";
+  const char * sheet = "#s{container-type:scroll-state;overflow:auto;height:10px} #k,#m{height:20px}"
+                       " #p{overflow:auto;height:10px;scroll-snap-type:y mandatory} #t{container-type:scroll-state;scroll-snap-align:start;height:30px}"
+                       " @container scroll-state(scrollable: top) { #k { width: 1px } }"
+                       " @container scroll-state(scrollable: bottom) { #k { margin-left: 2px } }"
+                       " @container scroll-state(scrolled: bottom) { #m { width: 3px } }"
+                       " @container scroll-state(scrolled) { #m { margin-left: 4px } }"
+                       " @container scroll-state(snapped: y) { #u { width: 5px } }"
+                       " @container scroll-state(snapped: none) { #u { margin-left: 6px } }";
+  Page p(body, sheet);
+  {
+    // No scroll source: the initial scroll position, never scrolled, snapped to nothing.
+    Context cx(p, false);
+    auto boxes = layout(cx, viewport());
+    EXPECT_TRUE(cx.refused.features.empty()) << all(cx.refused);
+    EXPECT_NE(boxes[p.el("#k")].w, px(1));
+    EXPECT_EQ(boxes[p.el("#k")].x, px(2));
+    EXPECT_NE(boxes[p.el("#m")].w, px(3));
+    EXPECT_EQ(boxes[p.el("#m")].x, px(0));
+    EXPECT_NE(boxes[p.el("#u")].w, px(5));
+    EXPECT_EQ(boxes[p.el("#u")].x, px(6));
+  }
+  {
+    // Scrolled down to the end (40px of content in a 10px scrollport: 30px of room, an offset past it taken as the end),
+    // the last scroll downward, and #t snapped in y.
+    Scroller sc;
+    sc.container = p.el("#s");
+    sc.block_offset = U(35);
+    sc.scrolled = GMARK_CSS_EDGE_BOTTOM;
+    sc.target = p.el("#t");
+    sc.axes = GMARK_CSS_SNAP_AXIS_Y;
+    GLAY_ViewSource src = sc.source();
+    GLAY_Environment env = viewport();
+    env.view = &src;
+    Context cx(p, false);
+    auto boxes = layout(cx, env);
+    EXPECT_TRUE(cx.refused.features.empty()) << all(cx.refused);
+    EXPECT_EQ(boxes[p.el("#k")].w, px(1));
+    EXPECT_EQ(boxes[p.el("#k")].x, px(0));
+    EXPECT_EQ(boxes[p.el("#m")].w, px(3));
+    EXPECT_EQ(boxes[p.el("#m")].x, px(4));
+    EXPECT_EQ(boxes[p.el("#u")].w, px(5));
+    EXPECT_EQ(boxes[p.el("#u")].x, px(0));
+  }
+  {
+    // Midway: scrollable both ways.
+    Scroller sc;
+    sc.container = p.el("#s");
+    sc.block_offset = U(15);
+    GLAY_ViewSource src = sc.source();
+    GLAY_Environment env = viewport();
+    env.view = &src;
+    Context cx(p, false);
+    auto boxes = layout(cx, env);
+    EXPECT_EQ(boxes[p.el("#k")].w, px(1));
+    EXPECT_EQ(boxes[p.el("#k")].x, px(2));
+  }
+}
+
+// The root element is no scroll container (its overflow goes to the viewport, which takes it with a used `visible`, CSS
+// Overflow 3, 3.3), so none of `scrollable`'s values match for it, `none` included (CSS Conditional 5, 6.3.4: "None of
+// the values match if the container is not a scroll container"), though the viewport scrolls.
+TEST(ContainerScrollState, TheRootIsNoScrollContainer) {
+  Page p("<div id=k></div><div id=t></div>",
+      "html{container-type:scroll-state;overflow:scroll} #k{height:5px} #t{height:3000px}"
+      " @container scroll-state(scrollable: bottom) { #k { width: 30px } }"
+      " @container scroll-state(scrollable: none) { #k { height: 7px } }");
   Context cx(p, false);
-  layout(cx, viewport());
-  EXPECT_TRUE(has(cx.refused, "a scroll-state container on the root element (its scroller is the viewport) (3.9d2)")) << all(cx.refused);
+  auto boxes = layout(cx, viewport());
+  EXPECT_TRUE(cx.refused.features.empty()) << all(cx.refused);
+  EXPECT_NE(boxes[p.el("#k")].w, px(30));
+  EXPECT_EQ(boxes[p.el("#k")].h, px(5));
 }
 
 // ---- details and ::details-content ----

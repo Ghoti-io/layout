@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>content-visibility-auto</title>
+<meta name="spec" content="css-contain-2 4; css-contain-2 3.1">
+<meta name="assert" content="content-visibility: auto on an element relevant to the user (every one here is inside the viewport) lays its contents out, and gives it layout, style and paint containment and no size containment: a child's margin does not collapse through it, its own size comes from its contents, and an inline-block of it has no baseline.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a, #b, #d, #e::before { content-visibility: auto; contain-intrinsic-size: auto 70px auto 30px; }
+#c { margin-top: 10px; height: 5px; }
+#b { width: max-content; }
+#d { display: inline-block; }
+#e::before { content: "XXX"; display: inline-block; }
+</style>
+<div id=a><div id=c></div></div><div id=b>XXXX</div><div>X<span id=d>XX</span></div><div id=e></div>

@@ -122,8 +122,8 @@ struct GLAY_Counters {
   uint64_t quote_depth; /* CSS Generated Content 3, 4.2 */
   uint64_t births;      /* counters instantiated since the reset */
   bool symbol_images;   /* the pseudo-element being generated reads a counter style that can make an image */
-  /* The style-contained elements open (CSS Containment 2, 3.4): each one's depth, the births before it, and the quote
-     depth there. A counter born before the innermost one is from outside it. */
+  /* The style-contained elements open (CSS Containment 2, 3.4): each one's depth, the births before its subtree (its own
+     properties' included), and the quote depth there. A counter born before the innermost one is from outside it. */
   struct {
     size_t depth;
     uint64_t births;
@@ -343,14 +343,18 @@ static size_t innermost(const GLAY_Counters * c, const char * name, size_t lengt
   return SIZE_MAX;
 }
 
-/* Whether counter `inst` is from outside the innermost style-contained element open (CSS Containment 2, 3.4). */
+/* Whether counter `inst` is from outside the innermost style-contained element whose subtree the current element or
+   pseudo-element is in (CSS Containment 2, 3.4). The scoping element itself is not in it: "the scoping element itself is
+   counted as "outside" the tree, like the rest of the document, and the effects of the property on that element are
+   unaffected by scoping"; its subtree starts at the depth after its own. */
 static bool from_outside(const GLAY_Counters * c, size_t inst) {
-  return c->bound_count && c->inst[inst].born <= c->bounds[c->bound_count - 1].births;
+  for (size_t b = c->bound_count; b-- > 0;) {
+    if (c->bounds[b].depth < c->depth) {
+      return c->inst[inst].born <= c->bounds[b].births;
+    }
+  }
+  return false;
 }
-
-/* A counter() or counters() inside a style-contained element that would read a counter from outside it, and a quotation
-   mark inside one, whose depth CSS Containment 2, 3.4 also scopes: neither is built (3.9d2). */
-static const char * const OUTSIDE = "contain: style: counter() or counters() reading a counter from outside the style-contained element";
 
 /* Lists 3, 4.4.2, instantiate a counter, at the current depth. */
 static GLAY_Result instantiate(GLAY_Counters * c, const char * name, size_t length, bool reversed, bool has_initial,
@@ -530,6 +534,10 @@ GLAY_Result glay__counters_element(GLAY_Counters * c, const GLAY_FlowProps * pro
     if (r != GLAY_OK) {
       return r;
     }
+  }
+  if (c->bound_count && c->bounds[c->bound_count - 1].depth == c->depth) {
+    /* A style-contained element's subtree starts here: the counters its own properties made are outside it. */
+    c->bounds[c->bound_count - 1].births = c->births;
   }
   c->depth++;
   return GLAY_OK;
@@ -729,10 +737,10 @@ static GLAY_Result counter_function(GLAY_Counters * c, const GLAY_FlowProps * pr
   if ((r = existing(c, name->text.data, name->text.length, &inst, error)) != GLAY_OK) {
     return r;
   }
-  if (from_outside(c, inst)) {
-    return g->refuse(g->user, g->node, g->pseudo, OUTSIDE, "3.9d2", error);
-  }
-  /* The style is the declaration's: a name is looked up in the tree scope of the `content` that wrote it. */
+  /* Inside a style-contained element it may be a counter from outside it: "the counter() and counters() value of the
+     content property is not itself scoped, and can refer to counters established outside of the subtree" (CSS
+     Containment 2, 3.4), whose value there is what the operations outside it made, since those inside act on counters of
+     their own (scoped()). The style is the declaration's: a name is looked up in the tree scope of the `content` that wrote it. */
   if ((r = counter_style(c, g, style, g->style, props->content, "content", &cs, &refused, error)) != GLAY_OK || refused) {
     return r;
   }
@@ -871,9 +879,6 @@ static GLAY_Result marker_string(GLAY_Counters * c, const GLAY_FlowProps * props
   }
   if ((r = existing(c, "list-item", 9, &inst, error)) != GLAY_OK) {
     return r;
-  }
-  if (from_outside(c, inst)) {
-    return g->refuse(g->user, g->node, g->pseudo, OUTSIDE, "3.9d2", error);
   }
   if ((r = snap(c, inst, error)) != GLAY_OK) {
     return r;

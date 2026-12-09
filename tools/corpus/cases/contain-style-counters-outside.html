@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>contain-style-counters-outside</title>
+<meta name="spec" content="css-contain-2 3.4; css-lists-3 4.6">
+<meta name="assert" content="counter() and counters() inside a style-contained element are not scoped and read the counters outside it: the style-contained element itself increments the outer counter, its ::before and descendants see it, the descendants' increments make a nested counter (counters() joins both), and later siblings go on from the outer value (css-contain-2's example: 1, 2, 2.1, 2.2, 3, 4, 5).">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; counter-reset: foo; }
+div { counter-increment: foo; }
+span::before { content: counters(foo, "."); }
+i::before { content: counter(foo); }
+#c { contain: style; }
+</style>
+<div id=a><span id=a1></span><div id=c><span id=c1></span><i id=c0></i><div id=c2><span id=c2s></span></div><div id=c3><span id=c3s></span><i id=c3i></i></div></div><div id=d><span id=d1></span><div id=d2><span id=d2s></span></div><div id=d3><span id=d3s></span></div></div></div>

@@ -28,6 +28,7 @@
 
 #include <ghoti.io/layout/length.h>
 
+#include "../core/box_internal.h"
 #include "flow_internal.h"
 
 #include <ghoti.io/markup/css/css_container.h>
@@ -85,12 +86,16 @@ void glay__containment_read(const GLAY_FlowProps * props, const GMARK_CSS_Comput
   else if (c) {
     contain_word(c, out);
   }
-  /* CSS Containment 2, 4: `hidden` gives the box size, layout, style and paint containment and skips its contents.
-     `auto` is refused (box generation) and so read as its initial value, `visible`, which gives nothing. */
+  /* CSS Containment 2, 4: `hidden` gives the box size, layout, style and paint containment and skips its contents;
+     `auto` "turn[s] on layout containment, style containment, and paint containment", and the element skips its
+     contents, with the size containment that gives, only while it is not relevant to the user (box generation). */
   out->contain_style = out->style;
   cv = gmark_css_computed_root(style, props->content_visibility);
   if (glay__is_keyword(cv, "hidden")) {
     out->size = out->layout = out->style = out->paint = out->skips = true;
+  }
+  else if (glay__is_keyword(cv, "auto")) {
+    out->layout = out->style = out->paint = out->cv_auto = true;
   }
   /* CSS Conditional 5, 5.1: `container-type: size` "Applies style containment and size containment to the principal
      box, and establishes an independent formatting context"; `inline-size` the same with inline-size containment;
@@ -149,4 +154,15 @@ GLAY_Result glay__contain_intrinsic(const GLAY_FlowProps * props, const GMARK_CS
     }
   }
   return GLAY_OK;
+}
+
+GLAY_Result glay__contain_used(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Computed_Style * style,
+    bool width, GLAY_Unit * out, bool * clamped, GLAY_Error * error) {
+  const GLAY_BoxSkip * skip = glay__box_skip(box);
+  bool remembered = false;
+  GLAY_Result r = glay__contain_intrinsic(props, style, width, out, &remembered, clamped, error);
+  if (r == GLAY_OK && remembered && skip->skipping && skip->remembered) {
+    *out = width ? skip->width : skip->height;
+  }
+  return r;
 }

@@ -178,9 +178,9 @@ typedef struct GLAY_ContainerSource {
       false when it has none that layout laid out (`display: contents` or `none`, an inline box, a box not yet laid out,
       any `::details-content`). */
   bool (*content_box)(void * user, GLAY_Node element, GMARK_CSS_Container_Pseudo pseudo, GMARK_CSS_Container_Metrics * out);
-  /** The scroll state of that box, at the scroll origin with no scroll made (layout keeps no scroll offsets; a layout
-      whose environment carries the caller's scroll state refuses a scroll-state query, step `-`). False as for
-      `content_box`. */
+  /** The scroll state of that box at the offsets, last relative scroll and snap choices of the environment's
+      ::GLAY_ViewSource (without one, at its initial scroll position with no scroll made and snapped to nothing).
+      False as for `content_box`. */
   bool (*scroll_state)(void * user, GLAY_Node element, GMARK_CSS_Container_Pseudo pseudo,
       GMARK_CSS_Container_Scroll_State * out);
   /** Whether the position-try fallback applied to an anchored container matches `value` (markup's

@@ -56,6 +56,7 @@ struct GLAY_Box {
   size_t text_length;
   GLAY_BoxReplaced * replaced; /* a replaced box's content, owned by the tree; NULL for a box that is not one */
   GLAY_BoxHtml html;           /* what the HTML rendering rules ask of the box (box_internal.h) */
+  GLAY_BoxSkip skip;           /* whether it skips its contents, and its last remembered size (box_internal.h) */
 };
 
 typedef struct Chunk {
@@ -368,6 +369,14 @@ void glay__box_set_html(GLAY_Box * box, const GLAY_BoxHtml * html) {
 
 const GLAY_BoxHtml * glay__box_html(const GLAY_Box * box) {
   return &box->html;
+}
+
+void glay__box_set_skip(GLAY_Box * box, const GLAY_BoxSkip * skip) {
+  box->skip = *skip;
+}
+
+const GLAY_BoxSkip * glay__box_skip(const GLAY_Box * box) {
+  return &box->skip;
 }
 
 void glay__box_set_line_style(GLAY_Box * box, const void * style) {

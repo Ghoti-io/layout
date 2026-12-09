@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>justify-self-stretch-replaced</title>
+<meta name="spec" content="css-align-3 6.1; css-align-3 4.3">
+<meta name="assert" content="justify-self: stretch on a block-level replaced element whose width is auto and neither inline margin auto sizes it to fill its containing block's inline axis, within min-width and max-width, and its natural ratio then gives its height; with an auto margin it does not apply.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+div { width: 200px; }
+img { display: block; justify-self: stretch; }
+#b { margin-left: 10px; padding: 5px; } #c { max-width: 120px; } #d { height: 30px; } #e { margin-left: auto; }
+</style>
+<div><img id=a src=/images/png-40x20.png></div><div><img id=b src=/images/png-40x20.png></div><div><img id=c src=/images/png-40x20.png></div><div><img id=d src=/images/png-40x20.png></div><div><img id=e src=/images/png-40x20.png></div>
