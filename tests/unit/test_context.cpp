@@ -552,7 +552,7 @@ TEST(Generated, ContentIsRefusedByItsStep) {
       {"content:counter(c, upper-roman)", nullptr},
       {"content:counter(c, decimal)", nullptr},
       {"content:disc", nullptr},
-      {"content:counter(c, symbols(cyclic url(a.png)))", "generated content: a counter style with an image symbol (3.9)"},
+      {"content:counter(c, symbols(cyclic url(a.png)))", "generated content: a counter style with an image symbol, with no image callback in the styled tree (-)"},
       {"content:open-quote", nullptr}, // the initial quotes, auto
       {"content:open-quote;quotes:none", nullptr},
       {"content:open-quote;quotes:'' ''", nullptr},
@@ -959,7 +959,7 @@ TEST(Counters, ARefusedItemIsAbsentFromTheText) {
   EXPECT_EQ(TX(p, "#a", GLAY_PSEUDO_BEFORE), "[]");
   EXPECT_EQ(TX(p, "#b", GLAY_PSEUDO_BEFORE), "()");
   ASSERT_EQ(cx.refused.features.size(), 2u);
-  EXPECT_EQ(cx.refused.features[0], "generated content: a counter style with an image symbol (3.9)");
+  EXPECT_EQ(cx.refused.features[0], "generated content: a counter style with an image symbol, with no image callback in the styled tree (-)");
   EXPECT_EQ(cx.refused.features[1], "generated content: leader() (1b)");
 }
 
@@ -995,7 +995,7 @@ TEST(Lists, MarkerContents) {
       {"#a::marker{content:none}", "<none>"},
       {"#a{list-style-type:upper-roman}", "I. "},
       {"#a{list-style-type:disc}", "\u2022 "},
-      {"#a{list-style-type:symbols(cyclic url(a.png))}", ""}, // refused by name (3.9): an image symbol
+      {"#a{list-style-type:symbols(cyclic url(a.png))}", ""}, // refused by name (-): an image symbol, and no image callback
   };
   for (const Case & k : cases) {
     Page p("<div id=a></div>", std::string("#a{display:list-item} ") + k.sheet);
@@ -1191,7 +1191,7 @@ TEST(Refusal, TheStrictFormFailsNamingTheFeature) {
       {"<div id=a>X</div>", "#a{display:block math}", nullptr}, // and this to block
       {"<div id=a></div>", "#a{display:list-item}", nullptr},
       {"<div id=a></div>", "#a{display:list-item;list-style-type:symbols(cyclic url(a.png))}",
-          "generated content: a counter style with an image symbol"},
+          "generated content: a counter style with an image symbol, with no image callback in the styled tree"},
       {"<div id=a></div>", "#a{display:list-item;list-style-type:none}", nullptr},
       {"<div id=a></div>", "#a{display:list-item;list-style-type:none;list-style-image:url(a.png)}", "list-style-image: an image, with no image callback in the styled tree"},
       {"<span id=a>X</span><div>Y</div>", "#a{display:run-in}", nullptr},

@@ -1051,9 +1051,12 @@ styled tree gives as ::GLAY_PSEUDO_BEFORE_MARKER or
 chain `::before::marker`, which inherits from the `::before`'s style. A list
 item always has its marker, so a tree that gives no style for one fails the
 layout (`GLAY_ERR_INVALID`, field `style`), as one that gives an element no
-style does. A `run-in` one is
-refused (`display: run-in on ::before`, 3.9), since it would move into its own
-element's first block child. Its content list is resolved item by item into the box's **generated
+style does. A `run-in` one goes into the block box after it when there is one
+(CSS Display 3, 2.5): its element's first box-generating child that is a
+block, past white space that collapses, elements that make no box and other
+run-ins. It waits with the run-in sequence for that box and is generated on
+its first line, before its text; with no such box it is an inline box in its
+own element. Its content list is resolved item by item into the box's **generated
 text** (`glay_box_text()`): a string, `attr()` (which markup has already
 substituted) included, is itself; `counter()` and `counters()` are the
 counters' values; `open-quote` and `close-quote` are quotation marks (below);
@@ -1103,10 +1106,16 @@ in the tree scope of the declaration (§10), or the anonymous style of a
 separator, each in the style. A `<symbolic-glyph>` in `content` is the
 predefined style's symbol, without prefix or suffix. A style that can put an
 image in the text, through an image among its symbols, prefix, suffix, pad
-symbol or negative sign, or its fallback's, is refused by name (3.9: markup's
-counter generator gives a counter as text, with no place for an image in it,
-so an image symbol waits on markup giving one); a refused counter contributes
-nothing to the text.
+symbol or negative sign, or its fallback's, makes the pseudo-element's text go
+into text runs, as an image in its content does: markup's counter generator
+lists the images of a representation with its text, and at the end of the walk
+the run holding them is split there into text runs and anonymous inline
+replaced elements. "Images are rendered as inline replaced elements. The
+default object size of an image counter symbol is a 1em by 1em square" (CSS
+Counter Styles 3, `symbols`); an image symbol is read back from its serialized
+`<image>`, measured through the styled tree's `image` like any other image,
+and an invalid one makes no box. Without `image` it is refused (step `-`). A
+refused counter contributes nothing to the text.
 The draft lets a user agent draw the `disc`, `circle`, `square` and disclosure
 styles as images of its own; layout writes their characters, which is what
 the text defines (§11, `counter-disc`).
@@ -1508,12 +1517,13 @@ is refused (1b). Under `discard` and `preserve-spaces`, which turn every
 segment break into nothing or a space, a `br` in a box of either is refused (1b). Two `br`s make an
 empty line between them. A `br` at the end of a block makes no line after it,
 and a `br` alone makes one line. `nowrap` keeps its break. A `br`'s own font,
-margins and padding take no part in its line; both pinned browsers agree. An
-inline-axis margin, border or padding on it is refused (3.9) so that a value
-which does nothing is not taken silently. `display: block` makes it an empty
-block box. Under `display: none` it breaks nothing. Any other display but
-`inline` is refused (3.9), because both browsers break at an `inline-block`
-`br` too. `clear` is refused with floats (7).
+margins, borders and padding take no part in its line, in either axis; both
+pinned browsers agree. The HTML Standard's rendering section gives `br`
+`display-outside: newline`, a forced break that is no box, so any inline-level
+display (`inline-block`, `run-in`, `inline list-item`, `inline flow-root`)
+breaks as `inline` does, which both browsers do. `display: block` makes it an
+empty block box. Under `display: none` it breaks nothing. `clear` is refused
+with floats (7).
 
 layout-inline hangs a forced break and gives what hangs no edge of its own: a
 start edge on it is dropped, and an end edge joins the unit before it on the
@@ -1774,7 +1784,11 @@ is refused for 3.9d, ruby's part of that step: CSS Writing Modes 4, 3.2 makes an
 `inline` box of another writing mode an inline-block and a block container a
 flow root, and a ruby box is neither, so no pinned text lays one out, and the
 pinned browsers disagree on the sizes and places of such an annotation, base
-and container. It is laid out in its parent's writing mode meanwhile.
+and container. It is laid out in its parent's writing mode meanwhile. Two
+more are 3.9d's, because what they wait on is how a ruby lays out its bases
+and annotations: `::first-letter` in a ruby, and a ruby in a block container
+whose `::first-line` sets a property inline layout reads (layout-inline sets a
+ruby from the styles of its own boxes, not from the first line's).
 
 The following are refused for 3.9:
 
@@ -1786,10 +1800,7 @@ The following are refused for 3.9:
 - an empty annotation container, and more than eight levels;
 - the hidden annotations of 2.4 (`visibility: collapse`, and an annotation of its
   base's own text);
-- `text-emphasis-style` and `vertical-align` other than baseline in a ruby;
-- `::first-letter` in a ruby;
-- a ruby in a block container whose `::first-line` sets a property inline layout
-  reads.
+- `text-emphasis-style` and `vertical-align` other than baseline in a ruby.
 
 A ruby refused in a non-strict layout is laid out as the inline boxes it is
 made of.
@@ -2057,9 +2068,19 @@ originating elements": a box of each, one in the other, the text in the
 innermost, each made from the one around it (markup's recipe: no first-line
 parent past the outermost).
 
+Preserved white space before the letter is text before it on its line, and
+the letter after it is the first-letter text: §3.2 asks that it be "not
+preceded by any other in-flow content (such as images or inline tables)", and
+white space is not other content but the start of the same text, as both
+pinned browsers have it (`first-letter-preserved-white-space`). A preserved
+segment break there ends the first formatted line before any letter, so there
+is none. Punctuation after the letter in
+another element stays out of it: "the user agent may create the
+::first-letter pseudo-element ... from one of the elements" (§3.3), and it is
+made from the letter's.
+
 Refused (3.9 unless named): `float` on it (7); its text in a `::before` or
-`::after`; preserved white space before it; punctuation before a letter that
-is in another box, or punctuation after it that continues in another box;
+`::after`; punctuation before a letter that is in another box;
 `initial-letter` on one with another block's nested in it (an initial letter
 that is not a `::first-letter`); without `style_with_parents`, one
 inside a box whose font or line height is not its element's (§3.2 has it
@@ -2084,12 +2105,15 @@ reaches below its last line. Its fragment is its border box with its baseline
 where it was put, carrying its own laid-out line
 (`glay__inline_fragment_letter()`). Its exclusion of the blocks after its own,
 as a float's, is step 7's. The kerned inset of §7.5 is not taken (1b).
+An `initial-letter-wrap` length moves the first line's start by it; its
+percentages are "relative to logical width of (last fragment of) initial
+letter" (§7.5), the letter's border box, which is known once its paragraph is
+laid out.
 
 Refused: a size that is not a whole number of lines, or past a thousand, and a
 sink deeper than the size (1b: layout-inline sizes whole lines); `border-box`
 with `ideographic`, `hanging` or `leading` (1b); `initial-letter-wrap: grid`
-(1b: the `1ic` is the font's) and a percentage (3.9: box generation does not
-know the containing block); `initial-letter` on a box that is not a
+(1b: the `1ic` is the font's); `initial-letter` on a box that is not a
 `::first-letter` (3.9); an initial letter under a `::first-line` that changes
 the font or line height it is sized against (3.9). A refused one is laid out
 as an ordinary `::first-letter`.
@@ -2115,8 +2139,10 @@ line a `::first-line` that decorates is one more, just inside its element, as
 a record with `first_line` set. An atomic inline and a marker have no list.
 The list is internal for now (`glay__inline_run_decorations()`, by a line
 fragment's run) and becomes the painter's at step 5, which draws each from
-its box's style and the face's metrics. Refused: `text-decoration-line` on a
-`display: contents` element (3.9), which has no box to propagate from.
+its box's style and the face's metrics. On a `display: contents` element,
+which has no box, it does nothing: decorations "have no effect on descendants
+when specified on an element with display: contents" (CSS Text Decoration 4,
+2.1).
 
 *Restyles.* An element that had, or now has, a `::first-line` or
 `::first-letter` that sets anything rebuilds the boxes, as does a change of an
@@ -2282,6 +2308,14 @@ keep the caller's widget, which layout sizes as replaced. The initial value is
 `object-fit` and `object-position` place the content inside the content box
 layout sized and change no size: they are painting's (§9's ledger).
 
+**Outer display types on a replaced element** (CSS Display 3, 2.5: "Outer
+display types do affect replaced elements"). `run-in` makes it an atomic
+inline that joins the block box after it as a run-in element does, and is an
+atomic inline in its own line without one. `list-item` makes it a list item
+that increments `list-item` (CSS Lists 3, 4.5), and its `::marker` makes no
+box: a replaced element's content is not CSS's (2.2), so there is nowhere to
+put one.
+
 **Generated images.** An element whose `content` is a single image is replaced
 by it, and so is a pseudo-element whose `content` is one (CSS Generated
 Content 3 §2, `<content-replacement>`): the pseudo-element's own sizing
@@ -2321,9 +2355,7 @@ section's "Images" has it.
   image pixel to whole device pixels, and the environment carries no device
   pixel ratio); `object-view-box` other than `none` (3.9: it changes the
   natural size by a view box, which waits on the caller measuring the content
-  in it); `display: list-item` and `display: run-in` on a replaced element
-  (3.9: its marker or its run-in would need a box a replaced element does not
-  have); a counter style with an image symbol (3.9, above).
+  in it).
 - An image in generated content or a marker image when the styled tree has no
   `image` (step `-`: the caller's to measure).
 
@@ -2835,7 +2867,7 @@ alignment is unsafe: the "smart" default of 4.4.3 is not built, and "UAs that
 have not implemented the smart default behavior must behave as safe for
 align-content on block containers and unsafe otherwise". An orthogonal box is
 aligned by its extent there, its block size. A `stretch` that applies to a
-block-level replaced element, or to an orthogonal box, is refused (step 3): the
+block-level replaced element, or to an orthogonal box, is refused (step 3.9d): the
 box's own layout sizes it from its space, which carries no stretch, so it is
 laid out as normal. Chromium aligns block-level boxes as the text says;
 Firefox lays them out as normal (`justify-self-block`, `justify-items-block`,
@@ -2873,7 +2905,7 @@ compressed, and a replaced element's contribution is its own. Neither pinned
 browser implements the property, so `min-intrinsic-sizing` is ruled against
 both. An orthogonal flow contributes its block size from its layout; its
 compressed contribution would be that of the box laid out empty, which is not
-built, and is refused by name (step 3).
+built, and is refused by name (step 3.9d).
 
 **The result cache.** Each box keeps its last layout result. A request to lay
 out a box is answered from that result when its dependency report admits the

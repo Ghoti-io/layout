@@ -347,7 +347,7 @@ TEST(Align, JustifySelfOnAnOrthogonalBoxAndTheRoot) {
   }
   EXPECT_EQ(bat, 180); // one 20px column
   ASSERT_EQ(cx.refused.features.size(), 1u);
-  EXPECT_EQ(cx.refused.features[0], "justify-self: stretch on an orthogonal block-level box with an automatic block size (3)");
+  EXPECT_EQ(cx.refused.features[0], "justify-self: stretch on an orthogonal block-level box with an automatic block size (3.9d)");
   // self-start is the box's own start side in this axis, an orthogonal box's block start: the left in vertical-lr, the
   // right in vertical-rl.
   for (const auto & [mode, at] : {std::pair<const char *, double>{"vertical-lr", 0}, {"vertical-rl", 180}}) {

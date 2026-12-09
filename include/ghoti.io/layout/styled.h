@@ -313,15 +313,18 @@ typedef struct GLAY_StyledTree {
   const char * (*lang)(void * user, GLAY_Node element, size_t * length);
   /**
    * What a CSS `<image>` measures (CSS Images 3): a `url()` or an image function in the computed `content` of `element`
-   * (`pseudo` ::GLAY_PSEUDO_NONE) or of one of its pseudo-elements, or in `list-style-image` of a list item (`pseudo`
-   * ::GLAY_PSEUDO_MARKER, ::GLAY_PSEUDO_BEFORE_MARKER or ::GLAY_PSEUDO_AFTER_MARKER). `image` is the computed value
+   * (`pseudo` ::GLAY_PSEUDO_NONE) or of one of its pseudo-elements, in `list-style-image` of a list item (`pseudo`
+   * ::GLAY_PSEUDO_MARKER, ::GLAY_PSEUDO_BEFORE_MARKER or ::GLAY_PSEUDO_AFTER_MARKER), or among the symbols of a counter
+   * style that pseudo-element's content or marker writes a counter in (CSS Counter Styles 3, `symbols`). `image` is the computed value
    * (a ::GMARK_CSS_VAL_URL, or a ::GMARK_CSS_VAL_FUNCTION such as `linear-gradient()`, which has no natural size).
    * `*valid` false is an invalid image (CSS Images 3, 2.2: one that failed to load or decode): `content` on an
    * element or a lone image on a pseudo-element then makes it replaced with a natural size of 0x0 (CSS Generated
    * Content 3 leaves the size open; 0x0 is what both pinned browsers give and what "nothing" is), an image among
-   * other content is skipped (CSS Generated Content 3, 2), and a marker has no marker image (CSS Lists 3, 3.3).
+   * other content or a counter style's invalid image symbol is skipped (CSS Generated Content 3, 2), and a marker has no
+   * marker image (CSS Lists 3, 3.3).
    * `out->size` is set by layout before the call; `version` and the fields a widget or a document has are not read.
-   * Without it an image in generated content or a marker image is refused by name (step `-`: the caller decides it).
+   * Without it an image in generated content, a marker image or a counter style's image symbol is refused by name (step
+   * `-`: the caller decides it).
    */
   GLAY_Result (*image)(void * user, GLAY_Node element, GLAY_Pseudo pseudo, const GMARK_CSS_Value * image, bool * valid,
       GLAY_Replaced * out, GLAY_Error * error);

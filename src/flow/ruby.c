@@ -287,7 +287,7 @@ static void base_content(Fix * f, const GLAY_Box * first, const GLAY_Box * last)
         refuse(f->plan, k, "a forced line break in a ruby base", "3.9");
       }
       else if (glay_box_pseudo(k) == GLAY_PSEUDO_FIRST_LETTER) {
-        refuse(f->plan, k, "::first-letter in a ruby", "3.9");
+        refuse(f->plan, k, "::first-letter in a ruby", "3.9d");
       }
       if (glay_box_mode(k) == &env->inline_mode && glay_box_first_child(k)) {
         k = glay_box_first_child(k);

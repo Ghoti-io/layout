@@ -273,7 +273,7 @@ TEST(Measure, MinIntrinsicSizingOnAnOrthogonalFlowIsRefused) {
   Context cx(p, false);
   layout(cx);
   ASSERT_EQ(cx.refused.features.size(), 1u);
-  EXPECT_EQ(cx.refused.features[0], "min-intrinsic-sizing on an orthogonal flow (3)");
+  EXPECT_EQ(cx.refused.features[0], "min-intrinsic-sizing on an orthogonal flow (3.9d)");
 }
 
 // ---- cyclic percentages (CSS Sizing 3, 5.2.1) ----

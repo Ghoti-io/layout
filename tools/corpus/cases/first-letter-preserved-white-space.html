@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>first-letter-preserved-white-space</title>
+<meta name="spec" content="css-pseudo-4 3.1; css-pseudo-4 3.2">
+<meta name="assert" content="Preserved white space before the first letter stays text before it on its line and the letter after it is the first-letter text; a preserved segment break before the letter ends the first formatted line, which then has no first-letter text.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.w { width: 400px; }
+.w::first-letter { font-size: 40px; }
+#a, #b { white-space: pre; }
+#c { white-space: pre-wrap; }
+#d { white-space: break-spaces; }
+#e { white-space: pre; }
+#f { white-space: pre-line; }
+</style>
+<div class="w" id="a">  <span id="s1">X</span>X</div>
+<div class="w" id="b"><span id="s2">X</span>X</div>
+<div class="w" id="c">  <span id="s3">X</span>X</div>
+<div class="w" id="d"> <span id="s4">X</span>X</div>
+<div class="w" id="e"> 
+ <span id="s5">X</span>X</div>
+<div class="w" id="f"> 
+ <span id="s6">X</span>X</div>

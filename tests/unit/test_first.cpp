@@ -568,14 +568,60 @@ TEST(FirstLetter, NoneAfterAnEmptyBlock) {
   EXPECT_TRUE(letter_texts(l).empty());
 }
 
+// Preserved white space before the letter stays text before it on its line, and the letter is the first-letter text
+// (CSS Pseudo 4, 3.2: white space is not "other in-flow content"; both pinned browsers). A preserved segment break
+// there ends the first line before the letter: then there is none.
+TEST(FirstLetter, AfterPreservedWhiteSpace) {
+  const char * sheets[] = {"#a{white-space:pre}", "#a{white-space:pre-wrap}", "#a{white-space:break-spaces}"};
+  for (const char * sheet : sheets) {
+    Page p("<div id=a>  <span id=s>X</span>X</div>", std::string(kBase) + sheet + " #a::first-letter{font-size:40px}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << sheet;
+    EXPECT_EQ(letter_texts(l), std::vector<std::string>{"X"}) << sheet;
+    EXPECT_EQ(l.at(p.el("#s")).x, px(40)) << sheet;
+    EXPECT_EQ(l.at(p.el("#a")).h, px(40)) << sheet;
+  }
+  // White space and the letter in one text: the letter's box after the white space's text.
+  {
+    Page p("<div id=a>  X<span id=s>X</span></div>", std::string(kBase) + "#a{white-space:pre} #a::first-letter{font-size:40px}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(letter_texts(l), std::vector<std::string>{"X"});
+    EXPECT_EQ(l.at(p.el("#s")).x, px(80));
+  }
+  const char * none[] = {"#a{white-space:pre}", "#a{white-space:pre-line}"};
+  for (const char * sheet : none) {
+    Page p("<div id=a> \n XX</div>", std::string(kBase) + sheet + " #a::first-letter{font-size:40px}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << sheet;
+    EXPECT_TRUE(letter_texts(l).empty()) << sheet;
+  }
+}
+
+// Punctuation after the letter in another element: the ::first-letter may be made "from one of the elements" (CSS
+// Pseudo 4, 3.3), and is the letter's, with the punctuation in its own text after it in its own style.
+TEST(FirstLetter, PunctuationInAnotherBoxStaysOut) {
+  Page p("<div id=a>X<b id=b>.Y</b></div><div id=c>X.<b>,</b></div>", std::string(kBase) + "div::first-letter{font-size:40px}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty());
+  EXPECT_EQ(letter_texts(l), (std::vector<std::string>{"X", "X."}));
+}
+
 TEST(FirstLetter, Refusals) {
   refusals({
       {"<div id=a>X</div>", "#a::first-letter{color:red}", nullptr},
       {"<div id=a>XX</div>", "#a::first-letter{float:left}", "::first-letter: float (7)"},
       {"<div id=a>XX</div>", "#a::before{content:'Y'} #a::first-letter{font-size:30px}", "::first-letter in ::before content (3.9)"},
-      {"<div id=a>  XX</div>", "#a{white-space:pre} #a::first-letter{font-size:30px}", "::first-letter after preserved white space (3.9)"},
+      {"<div id=a>  XX</div>", "#a{white-space:pre} #a::first-letter{font-size:30px}", nullptr}, // AfterPreservedWhiteSpace
       {"<div id=a>(<b>X</b></div>", "#a::first-letter{font-size:30px}", "::first-letter: punctuation before a letter in another box (3.9)"},
-      {"<div id=a>X<b>.Y</b></div>", "#a::first-letter{font-size:30px}", "::first-letter: punctuation after its letter in another box (3.9)"},
+      {"<div id=a>X<b>.Y</b></div>", "#a::first-letter{font-size:30px}", nullptr}, // the letter alone (PunctuationInAnotherBoxStaysOut)
       // Two nest (FirstLetter.NestedOutermostFirst); past an empty block there is none (FirstLetter.NoneAfterAnEmptyBlock).
       {"<div id=a><div id=b>XX</div></div>", "#a::first-letter{font-size:30px} #b::first-letter{font-size:10px}", nullptr},
       {"<div id=a><div id=b></div>XX</div>", "#a::first-letter{font-size:30px}", nullptr},
@@ -644,6 +690,35 @@ TEST(InitialLetter, TheOrdinaryParagraphGoesOnBelowTheFirstLine) {
   EXPECT_EQ(l.at(p.el("#a")).h, px(100));
 }
 
+// initial-letter-wrap's percentages are "relative to logical width of (last fragment of) initial letter" (CSS Inline 3,
+// 7.5): 20% of the 45px letter (border box 45 + 2 + 3 = 50px) is 10px, as the length 10px is.
+TEST(InitialLetter, WrapPercentagesAreOfTheLettersWidth) {
+  Page p("<div id=a>XX <span id=s>XX</span> XX XX</div><div id=b>XX <span id=t>XX</span> XX XX</div>"
+         "<div id=c>XX <span id=u>XX</span> XX XX</div>",
+      std::string(kBase) + "div{width:300px} div::first-letter{initial-letter:2;padding-left:2px;border-right:solid 3px}"
+                           " #a::first-letter{initial-letter-wrap:20%} #b::first-letter{initial-letter-wrap:10px}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty());
+  EXPECT_EQ(l.at(p.el("#s")).x, l.at(p.el("#t")).x);
+  EXPECT_EQ(l.at(p.el("#s")).w, l.at(p.el("#t")).w);
+  EXPECT_NE(l.at(p.el("#s")).x, l.at(p.el("#u")).x);
+}
+
+// White space before the letter that collapses is no text before it: the letter is still the first-most thing on the
+// line, and an initial letter.
+TEST(InitialLetter, AfterWhiteSpaceThatCollapses) {
+  Page p("<div id=a>\n   XX <span id=s>XX</span> XX XX XX XX XX</div>",
+      std::string(kBase) + "#a{width:200px} #a::first-letter{initial-letter:2}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  ASSERT_EQ(l.letters[p.el("#a")].size(), 1u);
+  EXPECT_EQ(l.letters[p.el("#a")][0], R(0, 0, 45, 45));
+  EXPECT_EQ(l.at(p.el("#s")), R(85, 0, 40, 20));
+}
+
 // A raised cap (sink below size) moves every line down, and the block holds the letter.
 TEST(InitialLetter, ARaisedCapMovesTheLinesDown) {
   Page p("<div id=a>XX <span id=s>XX</span> XX XX XX <span id=t>XX</span> XX XX XX</div><div id=b>X</div>",
@@ -666,7 +741,7 @@ TEST(InitialLetter, Refusals) {
           "initial-letter-align: border-box with ideographic, hanging or leading (1b)"},
       {"<div id=a>XX</div>", "#a::first-letter{initial-letter:2;initial-letter-wrap:grid}",
           "initial-letter-wrap: grid (the 1ic of the containing block's font) (1b)"},
-      {"<div id=a>XX</div>", "#a::first-letter{initial-letter:2;initial-letter-wrap:10%}", "initial-letter-wrap: a percentage (3.9)"},
+      {"<div id=a>XX</div>", "#a::first-letter{initial-letter:2;initial-letter-wrap:10%}", nullptr},
       {"<div id=a><span id=s>XX</span></div>", "#s{initial-letter:2}", "initial-letter on a box that is not a ::first-letter (3.9)"},
       {"<div id=a>XX</div>", "#a::first-line{font-size:30px} #a::first-letter{initial-letter:2}",
           "initial-letter under a ::first-line that changes the font or line height it is sized against (3.9)"},
@@ -806,8 +881,8 @@ TEST(Decorations, NestedFirstLinesInsideTheInnermostBlock) {
 
 TEST(Decorations, Refusals) {
   refusals({
-      {"<div id=a><span id=c>X</span></div>", "#c{display:contents;text-decoration:underline}",
-          "text-decoration-line on display: contents (no box to propagate from) (3.9)"},
+      // CSS Text Decoration 4, 2.1: no effect on descendants on an element with display: contents.
+      {"<div id=a><span id=c>X</span></div>", "#c{display:contents;text-decoration:underline}", nullptr},
   });
 }
 

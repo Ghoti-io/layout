@@ -1046,10 +1046,8 @@ static Verdict read_letter_align(const GLAY_InlineEnv * env, const GMARK_CSS_Com
 }
 
 /* `initial-letter-wrap` (CSS Inline 3, 7.5): none, first, all, grid, or a length the first line moves by. */
-static Verdict read_letter_wrap(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, GLAYINLINE_InitialLetterWrap * out,
-    double * adjust) {
+static Verdict read_letter_wrap(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, GLAYINLINE_InitialLetterWrap * out) {
   const GMARK_CSS_Value * v = get(s, env->p.initial_letter_wrap);
-  *adjust = 0;
   *out = GLAYINLINE_INITIAL_LETTER_WRAP_NONE;
   if (glay__is_keyword(v, "none")) {
     return ok_verdict();
@@ -1067,15 +1065,35 @@ static Verdict read_letter_wrap(const GLAY_InlineEnv * env, const GMARK_CSS_Comp
        layout-inline does not give. */
     return refused("initial-letter-wrap: grid (the 1ic of the containing block's font)", "1b");
   }
-  if (px_of(v, adjust, NULL)) {
-    *out = GLAYINLINE_INITIAL_LETTER_WRAP_LENGTH;
-    return ok_verdict();
-  }
-  if (v && (v->kind == GMARK_CSS_VAL_PERCENTAGE || v->kind == GMARK_CSS_VAL_FUNCTION)) {
-    /* A percentage is of the containing block's inline size, which the box generation that checks this does not have. */
-    return refused("initial-letter-wrap: a percentage", "3.9");
+  {
+    /* A length-percentage. "Percentages: relative to logical width of (last fragment of) initial letter" (CSS Inline
+       3, `initial-letter-wrap`): resolved once the letter is laid out (letter_wrap_adjust()). */
+    GLAY_Unit basis = glay_unit_zero(), u;
+    GLAY_LengthKind kind = GLAY_LENGTH_NOT_LENGTH;
+    bool over = false;
+    if (v && glay_length_resolve(v, &basis, &u, &kind, &over, NULL) == GLAY_OK && kind != GLAY_LENGTH_NOT_LENGTH) {
+      *out = GLAYINLINE_INITIAL_LETTER_WRAP_LENGTH;
+      return ok_verdict();
+    }
   }
   return impossible("markup gave an initial-letter-wrap that is not a keyword of it or a length-percentage", "initial-letter-wrap");
+}
+
+/* The length an `initial-letter-wrap` length-percentage moves the first line by, its percentages of `width`, the logical
+   width of the initial letter's border box (CSS Inline 3, `initial-letter-wrap`). */
+static double letter_wrap_adjust(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, double width, bool * clamped) {
+  const GMARK_CSS_Value * v = get(s, env->p.initial_letter_wrap);
+  GLAY_Unit basis, u;
+  GLAY_LengthKind kind = GLAY_LENGTH_NOT_LENGTH;
+  bool over = false;
+  if (!glay_unit_from_measure(width, &basis, clamped) || glay_length_resolve(v, &basis, &u, &kind, &over, NULL) != GLAY_OK ||
+      kind != GLAY_LENGTH_RESOLVED) {
+    return 0; /* read_letter_wrap() took only a length-percentage */
+  }
+  if (over && clamped) {
+    *clamped = true;
+  }
+  return glay_unit_to_px(u);
 }
 
 /* Whether a style's initial letter is laid out as one: set, and each of its values taken. One that box generation
@@ -1085,14 +1103,13 @@ static bool initial_taken(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_S
   GLAYINLINE_InitialLetterAlign align;
   GLAYINLINE_InitialLetterWrap wrap;
   bool border_box = false;
-  double adjust = 0;
   Verdict v[3];
   v[0] = read_initial(env, s, &in);
   if (v[0].feature || v[0].internal || in.size == 0) {
     return false;
   }
   v[1] = read_letter_align(env, s, &align, &border_box);
-  v[2] = read_letter_wrap(env, s, &wrap, &adjust);
+  v[2] = read_letter_wrap(env, s, &wrap);
   return !v[1].feature && !v[1].internal && !v[2].feature && !v[2].internal;
 }
 
@@ -1157,7 +1174,6 @@ GLAY_Result glay__inline_check_initial_letter(GLAY_InlineEnv * env, const GMARK_
   GLAYINLINE_InitialLetterAlign align;
   GLAYINLINE_InitialLetterWrap wrap;
   bool border_box = false;
-  double adjust = 0;
   GLAY_Result r;
   if ((r = deliver(read_initial(env, style, &in), refuse, user, error)) != GLAY_OK || in.size == 0) {
     return r;
@@ -1165,7 +1181,7 @@ GLAY_Result glay__inline_check_initial_letter(GLAY_InlineEnv * env, const GMARK_
   if ((r = deliver(read_letter_align(env, style, &align, &border_box), refuse, user, error)) != GLAY_OK) {
     return r;
   }
-  return deliver(read_letter_wrap(env, style, &wrap, &adjust), refuse, user, error);
+  return deliver(read_letter_wrap(env, style, &wrap), refuse, user, error);
 }
 
 GLAY_Result glay__inline_check_text_box(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, GLAY_InlineRefuseFn refuse,
@@ -2280,7 +2296,7 @@ static GLAY_Result ruby_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan
     const GMARK_CSS_Computed_Style * fl = glay__inline_first_line_get(env, a);
     GMARK_CSS_Property_Id ids[GLAY_FIRST_LINE_PROPS];
     if (fl && box_style(a) && glay__inline_first_line_props(env, fl, box_style(a), ids)) {
-      *v = refused("ruby in a block container whose ::first-line sets a property inline layout reads", "3.9");
+      *v = refused("ruby in a block container whose ::first-line sets a property inline layout reads", "3.9d");
       return GLAY_OK;
     }
   }
@@ -4170,7 +4186,7 @@ static GLAY_Result initial_make(Para * p, const GMARK_CSS_Computed_Style * cs, c
   GLAYINLINE_InitialLetterAlign align;
   GLAYINLINE_InitialLetterWrap wrap;
   bool border_box = false;
-  double adjust = 0, pitch, first_baseline, w = 0;
+  double pitch, first_baseline, w = 0;
   GLAYINLINE_TextStyle letter;
   GLAYINLINE_InitialLetterBox ib;
   GLAYINLINE_ParagraphOptions po;
@@ -4186,7 +4202,7 @@ static GLAY_Result initial_make(Para * p, const GMARK_CSS_Computed_Style * cs, c
   memset(&ie, 0, sizeof ie);
   read_initial(env, e->style, &in);
   read_letter_align(env, e->style, &align, &border_box);
-  read_letter_wrap(env, e->style, &wrap, &adjust);
+  read_letter_wrap(env, e->style, &wrap);
   if ((r = fonts_for(env, cs, &rf, error)) != GLAY_OK) {
     return r;
   }
@@ -4265,7 +4281,9 @@ static GLAY_Result initial_make(Para * p, const GMARK_CSS_Computed_Style * cs, c
   L->wrap.letter_baseline = ib.baseline;
   L->wrap.margin_start = e->ms + e->bps;
   L->wrap.margin_end = e->bpe + e->me;
-  L->wrap.adjust = adjust;
+  L->wrap.adjust = wrap == GLAYINLINE_INITIAL_LETTER_WRAP_LENGTH
+                       ? letter_wrap_adjust(env, e->style, e->bps + L->text_width + e->bpe, clamped)
+                       : 0;
   {
     /* `first`: whether the first typographic character unit after the letter is a space separator. */
     size_t after = b->info[e->first].end;

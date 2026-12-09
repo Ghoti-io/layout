@@ -437,9 +437,8 @@ TEST(Marker, Refusals) {
   } cases[] = {
       {"#a::before{content:leader('.')}", "generated content: leader() (1b)"},
       {"#a{display:list-item;list-style-type:symbols(cyclic url(x.png))}",
-          "generated content: a counter style with an image symbol (3.9)"},
+          "generated content: a counter style with an image symbol, with no image callback in the styled tree (-)"},
       {"#a{display:list-item;list-style-image:url(x.png)}", "list-style-image: an image, with no image callback in the styled tree (-)"},
-      {"#a::before{display:run-in;content:'R'}", "display: run-in on ::before (3.9)"},
   };
   for (const Case & k : cases) {
     MPage p("<div id=a>XX</div><div>YY</div>", k.sheet);
@@ -558,7 +557,7 @@ TEST(CounterStyle, AnImageSymbolIsRefusedByName) {
     Laid l;
     ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     ASSERT_EQ(cx.refused.features.size(), 1u) << k.sheet;
-    EXPECT_EQ(cx.refused.features[0], "generated content: a counter style with an image symbol (3.9)") << k.sheet;
+    EXPECT_EQ(cx.refused.features[0], "generated content: a counter style with an image symbol, with no image callback in the styled tree (-)") << k.sheet;
     EXPECT_EQ(MT(l, p.el("#a"), k.pseudo), k.text) << k.sheet;
   }
   // The same fixed style without the image fallback, in range and out of it: no refusal.
@@ -679,6 +678,24 @@ TEST(RunIn, ASequence) {
   EXPECT_EQ(l.at(p.el("#r")), R(0, 0, 40, 20));
   EXPECT_EQ(l.at(p.el("#q")), R(60, 0, 20, 20));
   EXPECT_EQ(l.at(p.el("#s")), R(100, 0, 20, 20));
+}
+
+// A run-in ::before goes into the element's first block child, the block box after it: on that box's first line before
+// its text. With no block child it is an inline box, as in an inline element.
+TEST(RunIn, ABefore) {
+  MPage p("<div id=a> <p id=p style='margin:0'><span id=s>CD</span></p></div><div id=b><span id=t>CD</span></div>"
+          "<span id=c><span id=u>CD</span></span>",
+      "#a::before,#b::before,#c::before{display:run-in;content:'AB'}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty());
+  EXPECT_EQ(l.at(p.el("#p")), R(0, 0, 1280, 20));
+  EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_BEFORE), R(0, 0, 40, 20));
+  EXPECT_EQ(l.at(p.el("#s")), R(40, 0, 40, 20));
+  EXPECT_EQ(l.at(p.el("#b"), GLAY_PSEUDO_BEFORE), R(0, 20, 40, 20));
+  EXPECT_EQ(l.at(p.el("#t")), R(40, 20, 40, 20));
+  EXPECT_EQ(l.at(p.el("#u")), R(40, 40, 40, 20));
 }
 
 // The block box's first inline formatting context is its first block child's when its content starts with one.

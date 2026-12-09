@@ -550,7 +550,6 @@ TEST(Replaced, WhatIsNotBuiltIsRefusedByName) {
   } cases[] = {
       {"image-resolution:2dppx snap", "image-resolution: snap (3.9)"},
       {"object-view-box:inset(1px)", "object-view-box (3.9)"},
-      {"display:list-item", "display: list-item on a replaced element (its marker) (3.9)"},
       {"contain:inline-size", "contain: inline-size on a replaced element (3.9)"},
       {"contain:size;contain-intrinsic-width:auto 10px", "contain-intrinsic-width: auto (a last remembered size) (3.9)"},
       {"content-visibility:auto", "content-visibility: auto (3.9)"},
@@ -576,6 +575,39 @@ TEST(Replaced, WhatIsNotBuiltIsRefusedByName) {
   EXPECT_EQ(l.at(p.el("#i")), R(0, 0, 40, 20));
 }
 
+// A replaced list item (CSS Lists 3, 4.5) increments list-item, and its ::marker has nowhere to go (its content is not
+// CSS's, CSS Display 3, 2.2), so it makes no box: two of them then a counter, "ii" in lower-roman, 40px.
+TEST(Replaced, AsAListItem) {
+  RPage p("<div id=w><img id=i data-m='w40 h20'><img id=j data-m='w40 h20'><span id=n></span></div>",
+      kBase + " #w{counter-reset:list-item} img{display:list-item;list-style-position:inside}"
+              " #n::before{content:counter(list-item, lower-roman)}");
+  Context cx(p.p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty());
+  EXPECT_EQ(l.at(p.el("#i")), R(0, 0, 40, 20));
+  EXPECT_EQ(l.at(p.el("#j")), R(0, 20, 40, 20));
+  EXPECT_EQ(l.count(p.el("#i"), GLAY_PSEUDO_MARKER), 0u);
+  EXPECT_EQ(l.at(p.el("#n"), GLAY_PSEUDO_BEFORE).w, px(40));
+}
+
+// A replaced run-in (CSS Display 3, 2.5: "Outer display types do affect replaced elements") is an atomic inline that
+// joins the block after it: on its first line, before its text.
+TEST(Replaced, AsARunIn) {
+  RPage p("<div><img id=i data-m='w40 h20' style='display:run-in'> <div id=b><span id=s>XX</span></div></div>"
+          "<div id=c><img id=k data-m='w40 h20' style='display:run-in'></div>",
+      kBase);
+  Context cx(p.p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty());
+  EXPECT_EQ(l.at(p.el("#b")).y, px(0));
+  EXPECT_EQ(l.at(p.el("#i")).x, px(0));
+  EXPECT_EQ(l.at(p.el("#s")).x, px(40));
+  // With no block after it, an atomic inline in its own line.
+  EXPECT_EQ(l.at(p.el("#k")).w, px(40));
+}
+
 // justify-self places a block-level replaced element in its containing block's inline axis (CSS Box Alignment 3, 6.1),
 // auto margins first; its size is its own. A stretch that applies (an automatic width, no auto margin) would size it to
 // fill, which its own layout cannot know: it is laid out as normal and refused by name.
@@ -589,7 +621,7 @@ TEST(Replaced, JustifySelfPlacesABlockLevelReplacedElement) {
       {"justify-self:end", R(160, 0, 40, 20), nullptr},
       {"justify-self:end;margin-right:auto", R(0, 0, 40, 20), nullptr},
       {"justify-self:stretch;width:50px", R(0, 0, 50, 25), nullptr},
-      {"justify-self:stretch", R(0, 0, 40, 20), "justify-self: stretch on a block-level replaced element with an automatic inline size (3)"},
+      {"justify-self:stretch", R(0, 0, 40, 20), "justify-self: stretch on a block-level replaced element with an automatic inline size (3.9d)"},
   };
   for (const K & k : cases) {
     RPage p("<div id=a><img id=i data-m='w40 h20 r2:1'></div>", kBase + " #a{width:200px} #i{display:block;" + k.style + "}");
@@ -704,6 +736,48 @@ TEST(Generated, ImagesInAPseudoElement) {
   // An invalid image among other content is skipped.
   EXPECT_EQ(l.at(p.el("#c"), GLAY_PSEUDO_BEFORE).w, px(20));
   EXPECT_GE(p.caller.images, 4);
+}
+
+// The widths in px of the fragments of `node`'s ::before and of the boxes in it that have fragments (its text runs have
+// none), in fragment order.
+void before_widths(const GLAY_Fragment * f, const void * node, std::vector<int64_t> & out) {
+  for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+    const GLAY_Fragment * k = glay_fragment_child(f, i);
+    const GLAY_Box * b = glay_fragment_box(k);
+    if (b && glay_box_node(b) == node && glay_box_pseudo(b) == GLAY_PSEUDO_BEFORE) {
+      out.push_back(glay_unit_to_raw(glay_fragment_size(k).inline_size) / 64);
+    }
+    before_widths(k, node, out);
+  }
+}
+
+// A counter style's image symbols (CSS Counter Styles 3, symbols): "Images are rendered as inline replaced elements",
+// whose default object size is 1em square, among the text runs of the representation. Here 20px Ahem: '[' and ']' are
+// 20 each.
+TEST(Generated, CounterStyleImageSymbols) {
+  RPage p("<div id=a></div><div id=b></div><div id=c></div><div id=d></div><div id=e>X</div><div id=f></div>",
+      kBase + " div{counter-reset:c 2}"
+              " #a::before{content:'[' counter(c, symbols(cyclic url(w10_h10))) ']'}"
+              " #b::before{content:counter(c, symbols(numeric url(w10_h10) url(w30_h30)))}" // 2 is "10": 30 then 10
+              " #c::before{content:counter(c, symbols(cyclic url(r1:1)))}"                  // no natural size: 1em
+              " #d::before{content:'A' counter(c, symbols(cyclic url(bad))) 'B'}"           // invalid: no image
+              " #e{display:list-item;list-style-position:inside;list-style-type:symbols(cyclic url(w10_h10))}"
+              " #f::before{content:'A' counters(c, '-', symbols(numeric url(w10_h10) url(w30_h30))) url(w10_h10)}");
+  Context cx(p.p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty());
+  EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_BEFORE).w, px(50));
+  EXPECT_EQ(l.at(p.el("#b"), GLAY_PSEUDO_BEFORE).w, px(40));
+  EXPECT_EQ(l.at(p.el("#c"), GLAY_PSEUDO_BEFORE).w, px(20));
+  EXPECT_EQ(l.at(p.el("#d"), GLAY_PSEUDO_BEFORE).w, px(40));
+  // The marker: the symbol, then the suffix of a symbols() style, a space.
+  EXPECT_EQ(l.at(p.el("#e"), GLAY_PSEUDO_MARKER).w, px(30));
+  // Text, the representation's two images, then an image of the content: 20 + 30 + 10 + 10, in that order.
+  EXPECT_EQ(l.at(p.el("#f"), GLAY_PSEUDO_BEFORE).w, px(70));
+  std::vector<int64_t> widths;
+  before_widths(glay_layout_result_fragment(l.result), p.el("#f"), widths);
+  EXPECT_EQ(widths, (std::vector<int64_t>{70, 30, 10, 10}));
 }
 
 // ---- marker images (CSS Lists 3, 3.3) ----

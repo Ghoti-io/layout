@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>list-item-replaced</title>
+<meta name="spec" content="css-display-3 2.3; css-lists-3 3; css-lists-3 4.5">
+<meta name="assert" content="A replaced element whose display is list-item is a list item: it increments list-item, which a later counter() reads, and its ::marker has nowhere to go in a replaced element, so it generates no box.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.w { width: 400px; counter-reset: list-item; }
+.li { display: list-item; list-style-position: inside; }
+.lo { display: list-item; list-style-position: outside; }
+.n::before { content: counter(list-item, lower-roman); }
+</style>
+<div class="w" id="a"><img class="li" id="i1" src="/images/png-40x20.png"><img class="li" id="i2" src="/images/png-40x20.png"><span class="n" id="n1"></span></div>
+<div class="w" id="b"><img class="lo" id="i3" src="/images/png-40x20.png"><span class="n" id="n2"></span></div>
+<div class="w" id="c"><span id="s1">X</span><img class="li" id="i4" style="display: inline list-item" src="/images/png-40x20.png"></div>

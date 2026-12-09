@@ -40,6 +40,7 @@
 #include <ghoti.io/layout/space.h>
 #include <ghoti.io/layout/unit.h>
 #include <ghoti.io/markup/css/css_computed.h>
+#include <ghoti.io/markup/css/css_counter_style.h>
 #include <ghoti.io/markup/css/css_logical.h>
 
 #include <stdbool.h>
@@ -591,7 +592,11 @@ GLAY_Result glay__counters_pseudo(GLAY_Counters * counters, const GLAY_FlowProps
 /** Whether a list item's ::marker generates a box (CSS Lists 3, 3.1 and 3.2). */
 bool glay__marker_generates(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * marker,
     const GMARK_CSS_Computed_Style * originating);
-/** The end of the walk: every counter's values, and each recorded box's text (glay_box_text()). */
-GLAY_Result glay__counters_finish(GLAY_Counters * counters, GLAY_Error * error);
+/** The image symbols of a counter representation (`text->images`, at least one), whose text run `run` is: set its text
+    and make its images and the text between them after it. */
+typedef GLAY_Result (*GLAY_CounterImagesFn)(void * user, GLAY_Box * run, const GMARK_CSS_Counter_Text * text, GLAY_Error * error);
+/** The end of the walk: every counter's values, and each recorded box's text (glay_box_text()); a text with images in it
+    goes to `images`. */
+GLAY_Result glay__counters_finish(GLAY_Counters * counters, GLAY_CounterImagesFn images, void * user, GLAY_Error * error);
 
 #endif // GHOTI_IO_GLAY_FLOW_INTERNAL_H

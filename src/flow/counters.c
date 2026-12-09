@@ -46,8 +46,9 @@
  * omitted style need nothing from the tree; any other name is looked up through the styled tree's `counter_style`, in
  * the tree scope of the declaration that wrote it, and a `symbols()` value is made into a style kept until the next
  * reset. A style that can put an image in the text (an image symbol, prefix, suffix, pad or negative sign, its own or a
- * fallback's) is refused by name: markup's generator writes a representation as text, with no place for an image in it
- * (step 3.9, which asks markup for one).
+ * fallback's) makes the pseudo-element's text go into text runs, as images in its content do: markup's generator lists
+ * the images of a representation with the text (GMARK_CSS_Counter_Text's `images`), and at the end the run whose text
+ * has some is split there into text runs and anonymous inline replaced elements (glay__counters_finish()).
  *
  * **Images** in a content list, and a marker image, are anonymous inline replaced elements among the pseudo-element's
  * boxes (CSS Generated Content 3, 2; CSS Lists 3, 3.2): the context makes them (GLAY_GenContent's `image`), and the text
@@ -111,6 +112,7 @@ typedef struct Piece {
 typedef struct Target {
   GLAY_Box * box;
   size_t piece, pieces;
+  bool images; /* a text run whose pieces' styles can make an image (counter_style()) */
 } Target;
 
 struct GLAY_Counters {
@@ -119,6 +121,7 @@ struct GLAY_Counters {
   uint64_t seq;
   uint64_t quote_depth; /* CSS Generated Content 3, 4.2 */
   uint64_t births;      /* counters instantiated since the reset */
+  bool symbol_images;   /* the pseudo-element being generated reads a counter style that can make an image */
   /* The style-contained elements open (CSS Containment 2, 3.4): each one's depth, the births before it, and the quote
      depth there. A counter born before the innermost one is from outside it. */
   struct {
@@ -619,8 +622,8 @@ static bool has_image(const GMARK_CSS_Counter_Style * s) {
    9.1): `*out` NULL for `decimal` (an omitted style, the name `decimal`, which cannot be redefined, and a name that
    denotes none); the anonymous style of a `symbols()` value, kept until the next reset; or what the styled tree's
    `counter_style` answers for any other name, in the tree scope of the declaration that wrote it. A style that can put
-   an image in the text is refused by name (markup's generator writes a representation as text, with no place for an
-   image in it, 3.9): `*out` is then not set and `*refused` is. */
+   an image in the text needs the context's `image`, as an image in the content does, and is refused by name without
+   it: `*out` is then not set and `*refused` is. */
 static GLAY_Result counter_style(GLAY_Counters * c, const GLAY_GenContent * g, const GMARK_CSS_Value * v,
     const GMARK_CSS_Computed_Style * holder, GMARK_CSS_Property_Id property, const char * field,
     const GMARK_CSS_Counter_Style ** out, bool * refused, GLAY_Error * error) {
@@ -665,8 +668,15 @@ static GLAY_Result counter_style(GLAY_Counters * c, const GLAY_GenContent * g, c
     return fail(error, GLAY_ERR_INTERNAL, "markup gave a counter style that is neither a name nor symbols()", field);
   }
   if (style && has_image(style)) {
-    *refused = true;
-    return g->refuse(g->user, g->node, g->pseudo, "generated content: a counter style with an image symbol", "3.9", error);
+    /* "Images are rendered as inline replaced elements" (CSS Counter Styles 3, symbols): which ones, and where, the
+       value says, which is known at the end of the walk. The pseudo-element's text goes into text runs, so that one
+       can be split there. */
+    if (!g->image) {
+      *refused = true;
+      return g->refuse(g->user, g->node, g->pseudo,
+          "generated content: a counter style with an image symbol, with no image callback in the styled tree", "-", error);
+    }
+    c->symbol_images = true;
   }
   *out = style;
   return GLAY_OK;
@@ -926,10 +936,11 @@ const GMARK_CSS_Value * glay__content_replacement(const GLAY_FlowProps * props, 
 GLAY_Result glay__counters_pseudo(GLAY_Counters * c, const GLAY_FlowProps * props, const GLAY_GenContent * g, bool * nonempty,
     GLAY_Error * error) {
   const GMARK_CSS_Value * content = gmark_css_computed_root(g->style, props->content);
-  size_t first = c->piece_count, start = c->piece_count;
+  size_t first = c->piece_count, start = c->piece_count, runs = c->target_count;
   bool images = false, made = false;
   GLAY_Result r;
   *nonempty = false;
+  c->symbol_images = false;
   if (!content) {
     return fail(error, GLAY_ERR_INTERNAL, "markup has no computed content for a pseudo-element", "content");
   }
@@ -1054,9 +1065,16 @@ GLAY_Result glay__counters_pseudo(GLAY_Counters * c, const GLAY_FlowProps * prop
     c->piece_count = first; /* its snapshots stay; nothing reads them */
     return GLAY_OK;
   }
-  if (images || start != first) {
-    /* Text after the last image is a run of its own; the pseudo-element's box has none. */
-    return flush_segment(c, g, &start, error);
+  if (images || c->symbol_images || start != first) {
+    /* Text after the last image is a run of its own; the pseudo-element's box has none. A counter style's images are
+       made after the run their text is in, at the end. */
+    if ((r = flush_segment(c, g, &start, error)) != GLAY_OK) {
+      return r;
+    }
+    for (size_t t = runs; t < c->target_count; t++) {
+      c->targets[t].images = c->symbol_images;
+    }
+    return GLAY_OK;
   }
   GROW(c, targets, target_count, target_cap);
   c->targets[c->target_count].box = g->box;
@@ -1143,7 +1161,7 @@ static GMARK_CSS_Status piece_text(const GLAY_Counters * c, const Piece * pc, co
   return st;
 }
 
-GLAY_Result glay__counters_finish(GLAY_Counters * c, GLAY_Error * error) {
+GLAY_Result glay__counters_finish(GLAY_Counters * c, GLAY_CounterImagesFn images, void * user, GLAY_Error * error) {
   const GLAY_Allocator * a = c->a;
   size_t * offset = NULL, * order = NULL, * fill = NULL;
   int64_t * values = NULL;
@@ -1195,10 +1213,11 @@ GLAY_Result glay__counters_finish(GLAY_Counters * c, GLAY_Error * error) {
       }
     }
     if (r == GLAY_OK && text.image_count) {
-      /* Every style that can make an image was refused when its text was asked for (counter_style()). */
-      r = fail(error, GLAY_ERR_INTERNAL, "A counter style made an image that its check did not find", "content");
+      /* Every style that can make an image made its pseudo-element's text into runs (counter_style()). */
+      r = tg->images ? images(user, tg->box, &text, error)
+                     : fail(error, GLAY_ERR_INTERNAL, "A counter style made an image that its check did not find", "content");
     }
-    if (r == GLAY_OK) {
+    else if (r == GLAY_OK) {
       r = glay__box_set_text(tg->box, text.data ? text.data : "", text.length, error);
     }
   }

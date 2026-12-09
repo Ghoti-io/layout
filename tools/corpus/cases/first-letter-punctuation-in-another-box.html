@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>first-letter-punctuation-in-another-box</title>
+<meta name="spec" content="css-pseudo-4 3.1; css-pseudo-4 3.3">
+<meta name="assert" content="Punctuation after the first letter in another element: the user agent may make the ::first-letter from one of the elements; it is made from the letter's, and the punctuation keeps its own style.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.w { width: 400px; }
+.w::first-letter { font-size: 40px; }
+</style>
+<div class="w" id="a"><span id="s1">X</span><span id="p1">.</span><span id="t1">X</span></div>
+<div class="w" id="b">X<span id="p2">.,</span><span id="t2">X</span></div>
+<div class="w" id="c"><span id="s3">X.</span><span id="p3">.</span><span id="t3">X</span></div>

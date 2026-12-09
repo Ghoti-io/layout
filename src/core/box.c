@@ -197,6 +197,25 @@ GLAY_Result glay_box_tree_append(GLAY_BoxTree * tree, GLAY_Box * parent, const G
   return GLAY_OK;
 }
 
+void glay__box_move_after(GLAY_Box * box, GLAY_Box * after) {
+  GLAY_Box * parent = box->parent;
+  GLAY_Box * before = NULL;
+  if (box == after || after->next_sibling == box) {
+    return;
+  }
+  for (GLAY_Box * k = parent->first_child; k != box; k = k->next_sibling) {
+    before = k;
+  }
+  /* `box` is the last child and `after` comes before it, so `before` is a child. */
+  before->next_sibling = NULL;
+  parent->last_child = before;
+  box->next_sibling = after->next_sibling;
+  after->next_sibling = box;
+  if (parent->last_child == after) {
+    parent->last_child = box;
+  }
+}
+
 GLAY_Box * glay_box_tree_root(const GLAY_BoxTree * tree) {
   return tree->root;
 }

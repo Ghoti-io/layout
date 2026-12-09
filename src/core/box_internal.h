@@ -97,6 +97,10 @@ typedef struct GLAY_BoxHtml {
 } GLAY_BoxHtml;
 
 void glay__box_set_html(GLAY_Box * box, const GLAY_BoxHtml * html);
+
+/* Move `box`, its parent's last child, to just after `after`, a child of the same parent (a box made once the boxes after
+   it were: the images of a counter representation, known when the walk ends). */
+void glay__box_move_after(GLAY_Box * box, GLAY_Box * after);
 /* Never NULL for a box: zero when nothing applies. */
 const GLAY_BoxHtml * glay__box_html(const GLAY_Box * box);
 GLAY_BoxCounts * glay__box_tree_counts(const GLAY_BoxTree * tree);

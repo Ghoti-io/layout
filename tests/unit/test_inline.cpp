@@ -1092,8 +1092,27 @@ TEST(Br, GeneratedLineFeedsAndPre) {
   EXPECT_EQ(l.at(p.el("#t")), R(0, 80, 20, 20));
 }
 
-// What a br is refused for, by name: a clear (step 7, floats), white space that has no forced break in layout-inline,
-// an inline-level display other than inline, and an inline-axis margin, border or padding.
+// The HTML Standard's rendering gives a br `display-outside: newline`, a forced break that is no box: whatever
+// inline-level display it is given it breaks the line, and its margins, borders and padding take no room. The span
+// after it starts the second line at its start, as after a plain br; a block br is an empty block box.
+TEST(Br, AnyInlineLevelDisplayBreaksAndItsEdgesTakeNoRoom) {
+  const char * sheets[] = {"", "br{display:inline-block}", "br{display:run-in}", "br{display:inline list-item}",
+      "br{display:inline flow-root}", "br{margin:0 30px;padding:0 10px;border:solid 5px}",
+      "br{display:inline-block;margin-left:40px}"};
+  for (const char * sheet : sheets) {
+    Page p("<div id=a>XX<span id=t>X</span><br><span id=s>X</span></div>", std::string(kBase) + sheet);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << sheet;
+    EXPECT_EQ(l.at(p.el("#t")), R(40, 0, 20, 20)) << sheet;
+    EXPECT_EQ(l.at(p.el("#s")), R(0, 20, 20, 20)) << sheet;
+    EXPECT_EQ(l.at(p.el("#a")).h, px(40)) << sheet;
+  }
+}
+
+// What a br is refused for, by name: a clear (step 7, floats), and white space that has no forced break in
+// layout-inline. Its display and its own edges are not (Br.AnyInlineLevelDisplayBreaksAndItsEdgesTakeNoRoom).
 TEST(Br, Refusals) {
   struct Case {
     const char * body;
@@ -1114,8 +1133,8 @@ TEST(Br, Refusals) {
       // A wide character in a box that keeps its white space is still the one before a segment break after that box.
       {"<div>一<span style='white-space:pre'>二</span>\n三<br>Y</div>", "",
           "a segment break between East Asian characters in a paragraph with a br element (white-space-collapse: collapse) (1b)"},
-      {"<div>X<br>Y</div>", "br{display:inline-block}", "a br element whose display is inline-level and not inline (3.9)"},
-      {"<div>X<br>Y</div>", "br{margin-left:3px}", "a br element with an inline-axis margin, border or padding (3.9)"},
+      {"<div>X<br>Y</div>", "br{display:inline-block}", nullptr},
+      {"<div>X<br>Y</div>", "br{margin-left:3px}", nullptr},
       {"<div>X<br>Y</div>", "br{padding-top:3px}", nullptr}, // block-axis: a br's own box has no part in its line
       // Between two East Asian characters collapse removes a segment break, which layout-inline cannot do beside a
       // forced break; the same break between Latin letters is a space.

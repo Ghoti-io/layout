@@ -320,6 +320,10 @@ TEST(Ruby, RefusalsNameTheirStep) {
           "1b"},
       {"<ruby>XX<rt style='visibility:collapse'>pp</rt></ruby>", "", "visibility: collapse on a ruby annotation", "3.9"},
       {"<ruby style='text-emphasis:dot'>XX<rt>pp</rt></ruby>", "", "text-emphasis-style in a ruby", "3.9"},
+      // Ruby's part of 3.9: what it waits on is how a ruby lays out its bases and annotations (and
+      // Ruby.AFirstLetterInsideIsRuby's).
+      {"<ruby>XX<rt>pp</rt></ruby>", "div::first-line{font-size:30px}",
+          "ruby in a block container whose ::first-line sets a property inline layout reads", "3.9d"},
       {"<ruby>XX<rt>XX</rt></ruby>", "", "a ruby annotation of its base's own text", "3.9"},
       {"<ruby dir=rtl>XX<rt>pp</rt></ruby>", "", "ruby in bidirectional text", "1b"},
       {"<ruby>XX<rt>pp</rt></ruby>\xD7\x90", "", "ruby in bidirectional text", "1b"},
@@ -345,6 +349,16 @@ TEST(Ruby, RefusalsNameTheirStep) {
     ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_TRUE(refused(cx, k.feature, k.step)) << k.body << ": " << all(cx);
   }
+}
+
+// A ::first-letter whose letter is in a ruby is ruby's part of 3.9, as the ruby under a ::first-line in
+// Ruby.RefusalsNameTheirStep.
+TEST(Ruby, AFirstLetterInsideIsRuby) {
+  Page p("<div><ruby>XX<rt>pp</rt></ruby>Y</div>", std::string(kBase) + "div::first-letter{color:red}", false, true);
+  Context cx(p, false);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(refused(cx, "::first-letter in a ruby", "3.9d")) << all(cx);
 }
 
 // CSS Ruby 1, 2.2 step 1: an in-flow block inside a ruby box is inlinified, at any depth through inline boxes and

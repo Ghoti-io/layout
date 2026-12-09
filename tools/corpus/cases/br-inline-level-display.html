@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>br-inline-level-display</title>
+<meta name="spec" content="html rendering 15.3.1; css-display-3 2">
+<meta name="assert" content="A br element is a forced line break whatever inline-level display it is given (inline-block, run-in, inline list-item), and its own margins, borders and padding take no room: the text after it starts the next line at the line's start. The br elements themselves are not measured: the engines give the box that is no box a place of their own.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.w { width: 400px; }
+.b1 { display: inline-block; }
+.b2 { display: run-in; }
+.b3 { display: inline list-item; }
+.b4 { margin: 0 30px; padding: 0 10px; border: solid 5px; }
+.b5 { display: inline-block; margin-left: 40px; }
+</style>
+<div class="w" id="a">XX<br class="b1"><span id="s1">X</span></div>
+<div class="w" id="b">XX<br class="b2"><span id="s2">X</span></div>
+<div class="w" id="c">XX<br class="b3"><span id="s3">X</span></div>
+<div class="w" id="d">XX<br class="b4"><span id="s4">X</span></div>
+<div class="w" id="e">XX<span id="t5">X</span><br class="b5"><span id="s5">X</span></div>
