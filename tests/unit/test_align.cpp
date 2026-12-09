@@ -25,7 +25,9 @@
 #include "test_helpers.h"
 
 #include <cstdint>
+#include <ostream>
 #include <string>
+#include <utility>
 
 namespace {
 
@@ -224,6 +226,163 @@ TEST(Align, AScrollContainerReachesTheOverflowContentAlignmentMoves) {
     }
     EXPECT_TRUE(cx.refused.features.empty());
   }
+}
+
+// ---- justify-self ----
+
+// The inline offset (from the containing block's inline start) and inline size of `child`, px.
+struct Inl {
+  double at, size;
+  bool operator==(const Inl & o) const {
+    return at == o.at && size == o.size;
+  }
+};
+std::ostream & operator<<(std::ostream & os, const Inl & i) {
+  return os << "(" << i.at << ", " << i.size << ")";
+}
+Inl inline_of(const GLAY_Fragment * parent, const void * node) {
+  for (size_t i = 0; i < glay_fragment_child_count(parent); i++) {
+    const GLAY_Fragment * k = glay_fragment_child(parent, i);
+    if (glay_fragment_box(k) && glay_box_node(glay_fragment_box(k)) == node) {
+      return Inl{glay_unit_to_px(glay_fragment_child_offset(parent, i).inline_offset), glay_unit_to_px(glay_fragment_size(k).inline_size)};
+    }
+  }
+  return Inl{-1, -1};
+}
+
+// In a 200px containing block, a child holding "XX" (40px): a value other than normal (and a stretch that applies)
+// makes its automatic width fit-content and aligns its margin box; auto margins take precedence; the over-constrained
+// rule is ignored. left and right are the containing block's line-left and line-right sides, self-start and self-end the
+// child's own; a baseline value takes its fallback (safe self-start, safe self-end). With no overflow position the
+// alignment is unsafe; safe start-aligns an overflowing box.
+TEST(Align, JustifySelfOnABlockLevelBox) {
+  struct Case {
+    const char * sheet;
+    Inl b;
+  };
+  const Case cases[] = {
+      {"#b{justify-self:normal}", {0, 200}},
+      {"#b{justify-self:auto}", {0, 200}},
+      {"#b{justify-self:start}", {0, 40}},
+      {"#b{justify-self:center}", {80, 40}},
+      {"#b{justify-self:end}", {160, 40}},
+      {"#b{justify-self:flex-end}", {160, 40}},
+      {"#b{justify-self:right}", {160, 40}},
+      {"#b{justify-self:left}", {0, 40}},
+      {"#a{direction:rtl} #b{justify-self:left}", {160, 40}},
+      {"#a{direction:rtl} #b{justify-self:right}", {0, 40}},
+      {"#b{justify-self:self-start;direction:rtl}", {160, 40}},
+      {"#b{justify-self:self-end;direction:rtl}", {0, 40}},
+      {"#b{justify-self:self-end}", {160, 40}},
+      {"#b{justify-self:baseline;direction:rtl}", {160, 40}},
+      {"#b{justify-self:last baseline}", {160, 40}},
+      {"#b{justify-self:last baseline;width:300px}", {0, 300}},
+      {"#b{justify-self:stretch}", {0, 200}},
+      {"#b{justify-self:stretch;width:100px}", {0, 100}},
+      {"#b{justify-self:stretch;margin-left:auto}", {160, 40}},
+      {"#b{justify-self:start;margin-left:auto}", {160, 40}},
+      {"#b{justify-self:end;margin-right:auto}", {0, 40}},
+      {"#b{justify-self:start;margin:0 auto}", {80, 40}},
+      {"#b{justify-self:center;margin:0 10px 0 50px}", {100, 40}},
+      {"#b{justify-self:end;width:100px;margin-right:10px}", {90, 100}},
+      {"#b{justify-self:center;width:300px}", {-50, 300}},
+      {"#b{justify-self:unsafe center;width:300px}", {-50, 300}},
+      {"#b{justify-self:safe center;width:300px}", {0, 300}},
+      {"#b{justify-self:safe end;width:300px}", {0, 300}},
+      {"#b{justify-self:center;min-width:60px}", {70, 60}},
+      {"#a{justify-items:center}", {80, 40}},
+      {"#a{justify-items:legacy right}", {160, 40}},
+      {"#a{justify-items:end} #b{justify-self:start}", {0, 40}},
+      {"#a{justify-items:stretch}", {0, 200}},
+  };
+  for (const Case & k : cases) {
+    SCOPED_TRACE(k.sheet);
+    Page p("<div id=a><div id=b>XX</div></div>", kBase + " #a{width:200px} " + k.sheet);
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    const GLAY_Fragment * a = l.find(p.el("#a"));
+    ASSERT_NE(a, nullptr);
+    EXPECT_EQ(inline_of(a, p.el("#b")), k.b);
+    EXPECT_TRUE(cx.refused.features.empty());
+  }
+}
+
+// justify-items: legacy with a position "effectively inherit[s] into descendants": #c's own justify-items is the initial
+// legacy, which computes to #a's, so #d is centered in #c, which is itself centered in #a. An anonymous block box is
+// always normal: the one around #e's text fills #e, though #e's justify-items centers.
+TEST(Align, JustifyItemsLegacyInheritsAndAnAnonymousBlockIsNormal) {
+  Page p("<div id=a><div id=c style='width:100px'><div id=d>XX</div></div></div><div id=e>XX<div id=f>X</div></div>",
+      kBase + " #a{width:200px;justify-items:legacy center} #e{width:200px;justify-items:center}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  const GLAY_Fragment * a = l.find(p.el("#a"));
+  const GLAY_Fragment * c = l.find(p.el("#c"));
+  const GLAY_Fragment * e = l.find(p.el("#e"));
+  ASSERT_TRUE(a && c && e);
+  EXPECT_EQ(inline_of(a, p.el("#c")), (Inl{50, 100}));
+  EXPECT_EQ(inline_of(c, p.el("#d")), (Inl{30, 40}));
+  ASSERT_GE(glay_fragment_child_count(e), 2u);
+  EXPECT_EQ(glay_unit_to_px(glay_fragment_size(glay_fragment_child(e, 0)).inline_size), 200);
+  EXPECT_EQ(inline_of(e, p.el("#f")), (Inl{90, 20}));
+}
+
+// An orthogonal child's extent in the containing block's inline axis is its block size, its content's: justify-self
+// places it there. A stretch that applies would fill with its block size, which its own layout takes from its content:
+// it is laid out as normal, and refused by name. The root is aligned in the initial containing block.
+TEST(Align, JustifySelfOnAnOrthogonalBoxAndTheRoot) {
+  Page p("<div id=a><div id=b>XX</div><div id=c>XX</div></div>",
+      kBase + " #a{width:200px} #b,#c{writing-mode:vertical-rl} #b{justify-self:end} #c{justify-self:stretch}");
+  Context cx(p, false);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  const GLAY_Fragment * a = l.find(p.el("#a"));
+  ASSERT_NE(a, nullptr);
+  double bat = -1;
+  for (size_t i = 0; i < glay_fragment_child_count(a); i++) {
+    if (glay_box_node(glay_fragment_box(glay_fragment_child(a, i))) == p.el("#b")) {
+      bat = glay_unit_to_px(glay_fragment_child_offset(a, i).inline_offset);
+    }
+  }
+  EXPECT_EQ(bat, 180); // one 20px column
+  ASSERT_EQ(cx.refused.features.size(), 1u);
+  EXPECT_EQ(cx.refused.features[0], "justify-self: stretch on an orthogonal block-level box with an automatic block size (3)");
+  // self-start is the box's own start side in this axis, an orthogonal box's block start: the left in vertical-lr, the
+  // right in vertical-rl.
+  for (const auto & [mode, at] : {std::pair<const char *, double>{"vertical-lr", 0}, {"vertical-rl", 180}}) {
+    Page o("<div id=a><div id=b>XX</div></div>",
+        kBase + " #a{width:200px} #b{justify-self:self-start;writing-mode:" + mode + "}");
+    Context co(o);
+    Laid lo;
+    ASSERT_NO_FATAL_FAILURE(lay(co, lo));
+    const GLAY_Fragment * oa = lo.find(o.el("#a"));
+    ASSERT_NE(oa, nullptr);
+    EXPECT_EQ(glay_unit_to_px(glay_fragment_child_offset(oa, 0).inline_offset), at) << mode;
+  }
+  Page q("<p>X</p>", "html{width:100px;justify-self:center} body{margin:0}");
+  Context cq(q);
+  Laid m;
+  ASSERT_NO_FATAL_FAILURE(lay(cq, m));
+  const GLAY_Fragment * icb = glay_layout_result_fragment(m.result);
+  ASSERT_GE(glay_fragment_child_count(icb), 1u);
+  EXPECT_EQ(glay_unit_to_px(glay_fragment_child_offset(icb, 0).inline_offset), (1280 - 100) / 2);
+  EXPECT_TRUE(cq.refused.features.empty());
+}
+
+// align-self and align-items do not apply to block-level boxes, nor justify-content to block containers: nothing moves,
+// and nothing is refused.
+TEST(Align, WhatDoesNotApplyToBlockLayoutChangesNothing) {
+  Page p("<div id=a class=c><div id=b class=k>XX</div></div>",
+      kBase + " #a{width:200px;align-items:end;justify-content:center} #b{align-self:center}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  const GLAY_Fragment * a = l.find(p.el("#a"));
+  ASSERT_NE(a, nullptr);
+  EXPECT_EQ(inline_of(a, p.el("#b")), (Inl{0, 200}));
+  EXPECT_EQ(offset_in(l, p, "#a", "#b"), 0);
+  EXPECT_TRUE(cx.refused.features.empty());
 }
 
 // A negative reach is refused as the record is set.

@@ -576,6 +576,44 @@ TEST(Replaced, WhatIsNotBuiltIsRefusedByName) {
   EXPECT_EQ(l.at(p.el("#i")), R(0, 0, 40, 20));
 }
 
+// justify-self places a block-level replaced element in its containing block's inline axis (CSS Box Alignment 3, 6.1),
+// auto margins first; its size is its own. A stretch that applies (an automatic width, no auto margin) would size it to
+// fill, which its own layout cannot know: it is laid out as normal and refused by name.
+TEST(Replaced, JustifySelfPlacesABlockLevelReplacedElement) {
+  struct K {
+    const char * style;
+    Rect at;
+    const char * feature;
+  } cases[] = {
+      {"justify-self:center", R(80, 0, 40, 20), nullptr},
+      {"justify-self:end", R(160, 0, 40, 20), nullptr},
+      {"justify-self:end;margin-right:auto", R(0, 0, 40, 20), nullptr},
+      {"justify-self:stretch;width:50px", R(0, 0, 50, 25), nullptr},
+      {"justify-self:stretch", R(0, 0, 40, 20), "justify-self: stretch on a block-level replaced element with an automatic inline size (3)"},
+  };
+  for (const K & k : cases) {
+    RPage p("<div id=a><img id=i data-m='w40 h20 r2:1'></div>", kBase + " #a{width:200px} #i{display:block;" + k.style + "}");
+    Context cx(p.p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.at(p.el("#i")), k.at) << k.style;
+    if (k.feature) {
+      ASSERT_EQ(cx.refused.features.size(), 1u) << k.style;
+      EXPECT_EQ(cx.refused.features[0], k.feature) << k.style;
+    }
+    else {
+      EXPECT_TRUE(cx.refused.features.empty()) << k.style;
+    }
+  }
+  // The HTML Standard's "align descendants" moves a box where CSS 2 §10.3.3's over-constrained rule applies; a box whose
+  // justify-self is not normal ignores that rule, and is aligned by it instead.
+  RPage p("<div align=center><div id=a style='width:40px;justify-self:start'></div></div>", kBase);
+  Context cx(p.p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_EQ(l.at(p.el("#a")).x, 0);
+}
+
 // ---- appearance (CSS UI 4, 7.1) ----
 
 // The initial value is none; the HTML user-agent sheet gives a form control auto, as #a has here.

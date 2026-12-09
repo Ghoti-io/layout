@@ -5,6 +5,8 @@
 # property shared by several steps is listed with the first that reads it (design.md §9).
 -webkit-box-orient	not-a-length	not-a-length
 align-content	not-a-length	not-a-length
+align-items	not-a-length	not-a-length
+align-self	not-a-length	not-a-length
 alignment-baseline	not-a-length	not-a-length
 appearance	not-a-length	not-a-length
 aspect-ratio	not-a-length	not-a-length
@@ -84,6 +86,9 @@ initial-letter-align	not-a-length	not-a-length
 initial-letter-wrap	saturate	up
 inline-size	saturate	zero
 inline-sizing	not-a-length	not-a-length
+justify-content	not-a-length	not-a-length
+justify-items	not-a-length	not-a-length
+justify-self	not-a-length	not-a-length
 letter-spacing	saturate	up
 line-break	not-a-length	not-a-length
 line-fit-edge	not-a-length	not-a-length

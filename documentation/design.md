@@ -2777,6 +2777,32 @@ browsers start-align overflowing content in a scroll container
 (`align-content-scroll`, ruled against both). Chromium start-aligns `last
 baseline` (`align-content-block`, ruled for Firefox).
 
+`justify-self` on a block-level box aligns its margin box in its containing
+block's inline axis (6.1, block-level boxes); `auto` is the parent's
+`justify-items` without its `legacy` keyword (normal for the root, which is
+aligned in the initial containing block), and an anonymous block box is always
+normal. A value other than normal makes an automatic width fit-content and
+ignores the over-constrained rule of CSS 2 §10.3.3, so the used margins are as
+specified; auto margins absorb positive free space first. `stretch` fills
+where it applies (an automatic width, no auto margin), and otherwise falls back
+to flow-start. `left` and `right` are the containing block's line-left and
+line-right sides, `self-start` and `self-end` the box's own start and end
+there (for an orthogonal box, its block start), and a baseline value takes its
+fallback (`safe self-start`, `safe self-end`). With no overflow position the
+alignment is unsafe: the "smart" default of 4.4.3 is not built, and "UAs that
+have not implemented the smart default behavior must behave as safe for
+align-content on block containers and unsafe otherwise". An orthogonal box is
+aligned by its extent there, its block size. A `stretch` that applies to a
+block-level replaced element, or to an orthogonal box, is refused (step 3): the
+box's own layout sizes it from its space, which carries no stretch, so it is
+laid out as normal. Chromium aligns block-level boxes as the text says;
+Firefox lays them out as normal (`justify-self-block`, `justify-items-block`,
+ruled for Chromium), and both start-align `last baseline`, ruled against both.
+`align-self` and `align-items` do not apply to block-level boxes, nor
+`justify-content` to block containers; where they apply (an absolutely
+positioned box, flex and grid, multi-column) box generation refuses the box
+for its own step.
+
 **The result cache.** Each box keeps its last layout result. A request to lay
 out a box is answered from that result when its dependency report admits the
 new space (§4), and every result a mode computes is kept. The caller reports

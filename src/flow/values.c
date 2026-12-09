@@ -112,6 +112,8 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
       {"block-ellipsis", &p->block_ellipsis},
       {"text-overflow", &p->text_overflow},
       {"align-content", &p->align_content},
+      {"justify-self", &p->justify_self},
+      {"justify-items", &p->justify_items},
   };
   GLAY_Result r;
   memset(p, 0, sizeof *p);
@@ -216,6 +218,96 @@ void glay__align_content(const GLAY_FlowProps * props, const GMARK_CSS_Computed_
       *position = GLAY_ALIGN_CENTER;
       *safety = GLAY_ALIGN_SAFE;
     }
+  }
+}
+
+/* The physical side (0 left, 1 right, 2 top, 3 bottom) where `flow`'s inline axis starts, or with `block` its block axis. */
+static int start_side(const GMARK_CSS_Flow * flow, bool block) {
+  bool rtl = flow->direction == GMARK_CSS_DIRECTION_RTL;
+  switch (flow->writing_mode) {
+  case GMARK_CSS_WRITING_MODE_VERTICAL_RL:
+  case GMARK_CSS_WRITING_MODE_SIDEWAYS_RL:
+    return block ? 1 : (rtl ? 3 : 2);
+  case GMARK_CSS_WRITING_MODE_VERTICAL_LR:
+    return block ? 0 : (rtl ? 3 : 2);
+  case GMARK_CSS_WRITING_MODE_SIDEWAYS_LR:
+    return block ? 0 : (rtl ? 2 : 3);
+  default:
+    return block ? 2 : (rtl ? 1 : 0);
+  }
+}
+
+/* One `justify-self` or `justify-items` keyword list, read into the position, safety and stretch it names. */
+static void justify_keywords(const GMARK_CSS_Value * v, const GMARK_CSS_Flow * cb_flow, const GMARK_CSS_Flow * flow,
+    GLAY_AlignPosition * position, GLAY_AlignSafety * safety, bool * stretch, bool * automatic) {
+  size_t n = v && v->kind == GMARK_CSS_VAL_LIST ? v->child_count : (v ? 1 : 0);
+  bool last = false, ltr = cb_flow->direction != GMARK_CSS_DIRECTION_RTL;
+  int cb_start = start_side(cb_flow, false);
+  bool parallel = gmark_css_flow_axis(flow, true) == gmark_css_flow_axis(cb_flow, true);
+  /* The box's own start side along the containing block's inline axis: its inline start, or for an orthogonal box its
+     block start. */
+  int own_start = start_side(flow, !parallel);
+  for (size_t i = 0; i < n; i++) {
+    const GMARK_CSS_Value * k = v->kind == GMARK_CSS_VAL_LIST ? &v->children[i] : v;
+    if (glay__is_keyword(k, "auto")) {
+      *automatic = true;
+    }
+    else if (glay__is_keyword(k, "stretch")) {
+      *stretch = true;
+    }
+    else if (glay__is_keyword(k, "safe")) {
+      *safety = GLAY_ALIGN_SAFE;
+    }
+    else if (glay__is_keyword(k, "unsafe")) {
+      *safety = GLAY_ALIGN_UNSAFE;
+    }
+    else if (glay__is_keyword(k, "last")) {
+      last = true;
+    }
+    else if (glay__is_keyword(k, "baseline")) {
+      /* Fallback alignment: "safe self-start (for self-alignment)" for first baseline, "safe self-end" for last. */
+      *position = (own_start == cb_start) != last ? GLAY_ALIGN_START : GLAY_ALIGN_END;
+      *safety = GLAY_ALIGN_SAFE;
+    }
+    else if (glay__is_keyword(k, "start") || glay__is_keyword(k, "flow-start")) {
+      *position = GLAY_ALIGN_START;
+    }
+    else if (glay__is_keyword(k, "end") || glay__is_keyword(k, "flow-end")) {
+      *position = GLAY_ALIGN_END;
+    }
+    else if (glay__is_keyword(k, "center")) {
+      *position = GLAY_ALIGN_CENTER;
+    }
+    else if (glay__is_keyword(k, "self-start")) {
+      *position = own_start == cb_start ? GLAY_ALIGN_START : GLAY_ALIGN_END;
+    }
+    else if (glay__is_keyword(k, "self-end")) {
+      *position = own_start == cb_start ? GLAY_ALIGN_END : GLAY_ALIGN_START;
+    }
+    else if (glay__is_keyword(k, "left")) {
+      /* The line-left edge, or the physical left, "whichever is in the appropriate axis": the line-left side is the
+         inline start of a left-to-right flow in every writing mode (CSS Writing Modes 4, 6.2). */
+      *position = ltr ? GLAY_ALIGN_START : GLAY_ALIGN_END;
+    }
+    else if (glay__is_keyword(k, "right")) {
+      *position = ltr ? GLAY_ALIGN_END : GLAY_ALIGN_START;
+    }
+  }
+}
+
+void glay__justify_self(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
+    const GMARK_CSS_Computed_Style * parent, const GMARK_CSS_Flow * cb_flow, const GMARK_CSS_Flow * flow,
+    GLAY_AlignPosition * position, GLAY_AlignSafety * safety, bool * stretch) {
+  bool automatic = false;
+  *position = GLAY_ALIGN_NORMAL;
+  *safety = GLAY_ALIGN_DEFAULT;
+  *stretch = false;
+  justify_keywords(gmark_css_computed_root(style, props->justify_self), cb_flow, flow, position, safety, stretch, &automatic);
+  if (automatic && parent) {
+    /* "It behaves as the computed justify-items value of the parent box (minus any legacy keywords)"; with no parent,
+       as normal. */
+    justify_keywords(gmark_css_computed_root(parent, props->justify_items), cb_flow, flow, position, safety, stretch,
+        &automatic);
   }
 }
 
@@ -1046,7 +1138,7 @@ static void solve(GLAY_Unit cb, GLAY_Unit pb, const GLAY_Unit * width, GLAY_Marg
 
 GLAY_Result glay__block_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
     const GMARK_CSS_Flow * cb_flow, GLAY_Unit cb, const GLAY_Size * block_basis, const GLAY_Size * block_avail,
-    const GLAY_Intrinsic * sizes, GLAY_InlineUsed * out, bool * needs, bool * clamped, GLAY_Error * error) {
+    bool fit_auto, const GLAY_Intrinsic * sizes, GLAY_InlineUsed * out, bool * needs, bool * clamped, GLAY_Error * error) {
   GLAY_Edges padding, border;
   GLAY_Margin ms, me, bs, be;
   GLAY_SizeValue sv[3];
@@ -1065,6 +1157,9 @@ GLAY_Result glay__block_inline_size(const GLAY_FlowProps * props, const GMARK_CS
       (r = glay__read_margins(props, style, cb_flow, cb, &ms, &me, &bs, &be, clamped, error)) != GLAY_OK ||
       (r = read_axis_sizes(props, style, cb_flow, true, sv, error)) != GLAY_OK) {
     return r;
+  }
+  if (fit_auto && sv[0].kind == GLAY_SV_AUTO) {
+    sv[0].kind = GLAY_SV_FIT_CONTENT;
   }
   basis.kind = GLAY_SIZE_DEFINITE;
   basis.value = cb;

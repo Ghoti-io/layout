@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>justify-self-block</title>
+<meta name="spec" content="css-align-3 #justify-block; css-align-3 #justify-self-property; css-align-3 #positional-values">
+<meta name="assert" content="justify-self other than normal makes a block-level box's automatic width fit-content and aligns its margin box in its containing block's inline axis: auto margins take precedence, the over-constrained rule is ignored, left and right are the containing block's line-left and line-right sides and self-end the box's own, a baseline value takes its fallback, and stretch fills only an automatic width with no auto margin.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.w { width: 200px; }
+</style>
+<div class=w><div id=a style='justify-self:start'>XX</div><div id=b style='justify-self:center'>XX</div><div id=c style='justify-self:end'>XX</div><div id=d style='justify-self:flex-end'>XX</div><div id=e style='justify-self:right'>XX</div><div id=f style='justify-self:self-end;direction:rtl'>XX</div><div id=g style='justify-self:last baseline'>XX</div><div id=h style='justify-self:stretch'>XX</div><div id=i style='justify-self:stretch;width:100px'>XX</div><div id=j style='justify-self:start;margin-left:auto'>XX</div><div id=k style='justify-self:center;margin:0 10px 0 50px'>XX</div><div id=l style='justify-self:end;width:100px;margin-right:10px'>XX</div><div id=m style='justify-self:unsafe center;width:300px'>XX</div><div id=n style='justify-self:safe center;width:300px'>XX</div><div id=o style='justify-self:center;min-width:60px'>XX</div></div><div class=w style='direction:rtl'><div id=p style='justify-self:left'>XX</div><div id=q style='justify-self:end'>XX</div></div>

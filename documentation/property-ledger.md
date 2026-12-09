@@ -11,7 +11,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 157 |
 | none | 153 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 183 |
+| implemented | 188 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 252 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -103,8 +103,8 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `-webkit-user-select` | css-ui | none | - | - |  |  | alias of `user-select`. selection is the caller's |
 | `accent-color` | css-ui | paint | - | 5 |  | yes | passed to the caller's drawing of a native form control |
 | `align-content` | css-align | layout | 3,4,6 | - | implemented (not-a-length, not-a-length) |  | block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6) |
-| `align-items` | css-align | layout | 3,4,6 | - | refused |  | block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6) |
-| `align-self` | css-align | layout | 3,4,6 | - | refused |  | block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6) |
+| `align-items` | css-align | layout | 3,4,6 | - | implemented (not-a-length, not-a-length) |  | block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6) |
+| `align-self` | css-align | layout | 3,4,6 | - | implemented (not-a-length, not-a-length) |  | block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6) |
 | `alignment-baseline` | css-inline | layout | 3 | - | implemented (not-a-length, not-a-length) |  | the baseline model (layout-inline leaves it to the caller) |
 | `all` | css-cascade | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `anchor-name` | css-anchor-position | layout | 4 | - | refused |  |  |
@@ -471,9 +471,9 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `interest-delay-start` | css-ui | none | - | - |  |  | interaction is the caller's |
 | `interpolate-size` | css-values-5 | none | - | - |  |  | interpolation; markup gives the computed style at a moment |
 | `isolation` | compositing | layout | 4 | 5b | refused |  | a stacking context; compositing is layout-paint's |
-| `justify-content` | css-align | layout | 3,4,6 | - | refused |  | block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6) |
-| `justify-items` | css-align | layout | 3,4,6 | - | refused |  | block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6) |
-| `justify-self` | css-align | layout | 3,4,6 | - | refused |  | block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6) |
+| `justify-content` | css-align | layout | 3,4,6 | - | implemented (not-a-length, not-a-length) |  | block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6) |
+| `justify-items` | css-align | layout | 3,4,6 | - | implemented (not-a-length, not-a-length) |  | block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6) |
+| `justify-self` | css-align | layout | 3,4,6 | - | implemented (not-a-length, not-a-length) |  | block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6) |
 | `left` | css-position | layout | 4 | - | refused | yes |  |
 | `letter-spacing` | css-text-4 | inline | 3 | - | implemented (saturate, up) | yes |  |
 | `lighting-color` | filter-effects | none | - | - |  | yes | filter primitives of SVG; vector's |

@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>justify-items-block</title>
+<meta name="spec" content="css-align-3 #justify-items-property; css-align-3 #justify-block">
+<meta name="assert" content="justify-self: auto takes the parent's justify-items without its legacy keyword; legacy with a position computes into descendants whose justify-items is legacy; an anonymous block box is always normal; an orthogonal box is aligned by its extent in the containing block's inline axis.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.w { width: 200px; }
+</style>
+<div id=a class=w style='justify-items:center'><div id=a1>XX</div></div><div id=b class=w style='justify-items:legacy center'><div id=b1 style='width:100px'><div id=b2>XX</div></div></div><div id=c class=w style='justify-items:end'><div id=c1 style='justify-self:start'>XX</div></div><div id=d class=w style='justify-items:center'>XX<div id=d1>X</div></div><div id=e class=w><div id=e1 style='writing-mode:vertical-rl;justify-self:end'>XX</div></div>

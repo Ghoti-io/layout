@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>align-self-block</title>
+<meta name="spec" content="css-align-3 #align-block; css-align-3 #distribution-block; css-align-3 #align-items-property">
+<meta name="assert" content="align-self does not apply to block-level boxes, align-items sets only the default for it, and justify-content has no effect on block containers: nothing moves.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.c { width: 200px; height: 100px; }
+</style>
+<div id=a class=c style='align-items:end;justify-content:center'><div id=a1 style='align-self:center'>XX</div></div><div id=b class=c style='justify-content:end'><div id=b1 style='align-self:end'>XX</div></div>

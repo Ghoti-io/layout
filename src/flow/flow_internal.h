@@ -62,7 +62,7 @@ typedef struct GLAY_FlowProps {
   GMARK_CSS_Property_Id aspect_ratio, frame_sizing, image_orientation, image_resolution, object_view_box, appearance;
   GMARK_CSS_Property_Id font_size;
   GMARK_CSS_Property_Id continue_, max_lines, block_ellipsis, text_overflow;
-  GMARK_CSS_Property_Id align_content;
+  GMARK_CSS_Property_Id align_content, justify_self, justify_items;
   GMARK_CSS_Property_Id margin[4];
   GMARK_CSS_Property_Id padding[4];
   GMARK_CSS_Property_Id border_width[4];
@@ -141,6 +141,16 @@ typedef enum GLAY_AlignSafety {
     a distributed or baseline value taken as its fallback alignment, and its overflow alignment. */
 void glay__align_content(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, GLAY_AlignPosition * position,
     GLAY_AlignSafety * safety);
+
+/** A block-level box's `justify-self` (CSS Box Alignment 3, 6.1, block-level boxes), `auto` taken from `parent`'s
+    `justify-items` without its `legacy` keyword (normal when `parent` is NULL), and resolved to the containing block's
+    inline axis (`cb_flow`) and the box's own flow (`flow`): `self-start` and `self-end` are the box's own start and end
+    sides there, `left` and `right` its line-left and line-right sides, a baseline value its fallback alignment (no
+    shared alignment context: `safe self-start` and `safe self-end`). `*stretch` is set for `stretch`, with `*position`
+    normal. */
+void glay__justify_self(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
+    const GMARK_CSS_Computed_Style * parent, const GMARK_CSS_Flow * cb_flow, const GMARK_CSS_Flow * flow,
+    GLAY_AlignPosition * position, GLAY_AlignSafety * safety, bool * stretch);
 
 /** Whether `style`'s `continue` is `discard`, which makes a block container a fragmentation container (step 7). */
 bool glay__continue_discard(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
@@ -254,11 +264,13 @@ typedef struct GLAY_InlineUsed {
  * set and `out` is not written: the caller measures the box and calls again. `needs` may be NULL only with `sizes`.
  * `block_basis` is what the box's block-axis percentages resolve against: an automatic inline size with a preferred aspect
  * ratio comes from a definite block size through it (CSS Sizing 4, 5.1). `block_avail` is the block size the containing
- * block's content box offers, which an inline size of `contain` fits the ratio into (CSS Sizing 4, 7.1).
+ * block's content box offers, which an inline size of `contain` fits the ratio into (CSS Sizing 4, 7.1). With
+ * `fit_auto` an automatic inline size is `fit-content` (CSS Box Alignment 3, 6.1: the automatic size of a block-level box
+ * whose justify-self is not normal).
  */
 GLAY_Result glay__block_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
     const GMARK_CSS_Flow * cb_flow, GLAY_Unit cb_inline, const GLAY_Size * block_basis, const GLAY_Size * block_avail,
-    const GLAY_Intrinsic * sizes, GLAY_InlineUsed * out, bool * needs, bool * clamped, GLAY_Error * error);
+    bool fit_auto, const GLAY_Intrinsic * sizes, GLAY_InlineUsed * out, bool * needs, bool * clamped, GLAY_Error * error);
 
 /** The inline margins of a block-level box whose extent in the containing block's inline axis is already known
     (`extent`, its margin box less its margins): CSS 2 §10.3.3 with that as the width and no padding or border apart. */

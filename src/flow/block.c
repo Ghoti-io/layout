@@ -175,6 +175,8 @@ typedef struct BlockLocal {
                               in a descendant whose space this box passed its environment to */
   bool child_orthogonal;   /* the child's inline axis is this box's block axis (CSS Writing Modes 4, 7.3) */
   GLAY_Margin child_ms, child_me; /* an orthogonal child's inline margins, solved once its extent is known */
+  GLAY_AlignPosition child_justify; /* and its justify-self (its automatic size there is its block size, content-sized) */
+  GLAY_AlignSafety child_justify_safety;
   GLAY_Unit child_inline_offset;
   GLAY_Unit child_margin_start; /* the child's block-start and block-end margins, in this box's flow */
   GLAY_Unit child_margin_end;
@@ -514,6 +516,55 @@ static void html_align(const BlockLocal * l, const GLAY_Box * child, GLAY_Margin
   }
 }
 
+/* CSS Box Alignment 3, 6.1, block-level boxes: the used inline-start margin of a box whose `justify-self` is not normal,
+   its margin box (`extent` and its margins, `auto` as zero) aligned in the containing block's content box (`cb`). "auto
+   margins ... take precedence over justify-self": they absorb positive free space as CSS 2 §10.3.3 shares it. The
+   over-constrained rule of §10.3.3 is ignored, so the used margins are as specified. With no overflow position the
+   alignment is unsafe: 4.4.3's "smart" default is not built, and "UAs that have not implemented the smart default
+   behavior must behave as safe for align-content on block containers and unsafe otherwise". */
+static GLAY_Unit justify(GLAY_AlignPosition position, GLAY_AlignSafety safety, GLAY_Unit cb, GLAY_Margin ms, GLAY_Margin me,
+    GLAY_Unit extent, bool * clamped) {
+  GLAY_Unit zero = glay_unit_zero();
+  GLAY_Unit free_space = glay_unit_sub(glay_unit_sub(glay_unit_sub(cb, ms.value, clamped), me.value, clamped), extent, clamped);
+  bool positive = glay_unit_cmp(free_space, zero) > 0;
+  if (positive && (ms.is_auto || me.is_auto)) {
+    if (ms.is_auto && me.is_auto) {
+      return glay_unit_add(ms.value, glay_unit_mul_div(free_space, 1, 2, GLAY_ROUND_ZERO, clamped), clamped);
+    }
+    return ms.is_auto ? glay_unit_add(ms.value, free_space, clamped) : ms.value;
+  }
+  if ((!positive && safety == GLAY_ALIGN_SAFE) || position == GLAY_ALIGN_START) {
+    return ms.value;
+  }
+  if (position == GLAY_ALIGN_END) {
+    return glay_unit_add(ms.value, free_space, clamped);
+  }
+  return glay_unit_add(ms.value, glay_unit_mul_div(free_space, 1, 2, GLAY_ROUND_ZERO, clamped), clamped);
+}
+
+/* A child's used justify-self, from its parent's justify-items for `auto` (`parent` NULL for the root: normal): a position other than normal aligns it
+   (justify()). `stretch` fills the containing block where it applies ("When the box's computed width/height is auto and
+   neither of its margins ... are auto"), as the automatic size does, and is then start-aligned, which is where the
+   filled box is; otherwise it "falls back to flow-start". `*fit` is set where the automatic inline size is fit-content:
+   for every value but normal and a stretch that applies. */
+static GLAY_Result child_justify(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * parent,
+    const GMARK_CSS_Flow * cb_flow, const GMARK_CSS_Computed_Style * cs, const GMARK_CSS_Flow * cf, GLAY_Margin is, GLAY_Margin ie,
+    GLAY_AlignPosition * position, GLAY_AlignSafety * safety, bool * fit, GLAY_Error * error) {
+  bool stretch;
+  GLAY_SizeValue size;
+  GLAY_Result r;
+  glay__justify_self(props, cs, parent, cb_flow, cf, position, safety, &stretch);
+  *fit = *position != GLAY_ALIGN_NORMAL;
+  if (stretch) {
+    if ((r = glay__read_size(cs, glay__axis_property(props, cb_flow, true, 0), &size, error)) != GLAY_OK) {
+      return r;
+    }
+    *position = GLAY_ALIGN_START;
+    *fit = size.kind != GLAY_SV_AUTO || is.is_auto || ie.is_auto;
+  }
+  return GLAY_OK;
+}
+
 /* A replaced box's space in this box: the containing block's content box for its percentages and its stretch. */
 static GLAY_ReplacedSpace replaced_space(const BlockLocal * l) {
   GLAY_ReplacedSpace sp;
@@ -541,8 +592,31 @@ static GLAY_Result ask_replaced(const GLAY_FlowProps * props, GLAY_ModeStep * st
       (r = glay__read_margins(props, cs, &l->flow, l->content_inline, &is, &ie, &bs, &be, &l->clamped, error)) != GLAY_OK) {
     return r;
   }
-  glay__solve_inline_margins(l->content_inline, used.inline_size, is, ie, &ms, &me, &l->clamped);
-  html_align(l, l->child, is, ie, used.inline_size, &ms, &l->clamped);
+  {
+    GMARK_CSS_Flow cf = gmark_css_computed_flow(cs);
+    GLAY_AlignPosition at;
+    GLAY_AlignSafety safety;
+    bool fit;
+    if ((r = child_justify(props, style_of(glay_step_box(step)), &l->flow, cs, &cf, is, ie, &at, &safety, &fit, error)) != GLAY_OK) {
+      return r;
+    }
+    if (at != GLAY_ALIGN_NORMAL && !fit) {
+      /* A stretch that applies would size the box to fill, which its own layout cannot know: it sizes itself from its
+         space alone, which carries no stretch. Laid out as normal, and refused. */
+      if ((r = refusal_add(glay_step_allocator(step), l, l->child,
+               "justify-self: stretch on a block-level replaced element with an automatic inline size", "3", error)) != GLAY_OK) {
+        return r;
+      }
+      at = GLAY_ALIGN_NORMAL;
+    }
+    glay__solve_inline_margins(l->content_inline, used.inline_size, is, ie, &ms, &me, &l->clamped);
+    if (at != GLAY_ALIGN_NORMAL) {
+      ms = justify(at, safety, l->content_inline, is, ie, used.inline_size, &l->clamped);
+    }
+    else {
+      html_align(l, l->child, is, ie, used.inline_size, &ms, &l->clamped);
+    }
+  }
   l->child_orthogonal = false;
   l->child_margin_start = bs.value;
   l->child_margin_end = be.value;
@@ -562,7 +636,9 @@ static GLAY_Result ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * step,
   GLAY_InlineUsed used;
   GLAY_Margin is, ie, bs, be;
   GLAY_Size cb_inline;
-  bool needs = false;
+  GLAY_AlignPosition justify_at;
+  GLAY_AlignSafety justify_safety;
+  bool needs = false, fit;
   GLAY_Result r;
   if (!cs) {
     return fail(error, GLAY_ERR_INTERNAL, "A block-level box has no style", NULL);
@@ -602,6 +678,22 @@ static GLAY_Result ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * step,
                error)) != GLAY_OK) {
         return r;
       }
+      {
+        bool fit;
+        if ((r = child_justify(props, style_of(glay_step_box(step)), &l->flow, cs, &cf, l->child_ms, l->child_me, &l->child_justify, &l->child_justify_safety,
+                 &fit, error)) != GLAY_OK) {
+          return r;
+        }
+        if (l->child_justify != GLAY_ALIGN_NORMAL && !fit) {
+          /* A stretch that applies would fill this box's inline axis with the child's block size, which its own layout
+             takes from its content. Laid out as normal, and refused. */
+          if ((r = refusal_add(glay_step_allocator(step), l, l->child,
+                   "justify-self: stretch on an orthogonal block-level box with an automatic block size", "3", error)) != GLAY_OK) {
+            return r;
+          }
+          l->child_justify = GLAY_ALIGN_NORMAL;
+        }
+      }
       l->child_margin_start = bs.value;
       l->child_margin_end = be.value;
       l->child_margin_inline_end = l->child_me.value;
@@ -615,9 +707,17 @@ static GLAY_Result ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * step,
       return GLAY_OK;
     }
   }
-  if ((r = glay__block_inline_size(props, cs, &l->flow, l->content_inline, &l->child_percent_block, &l->content_block,
-           l->child_sized ? &l->child_sizes : NULL, &used, &needs,
-           &l->clamped, error)) != GLAY_OK) {
+  if ((r = glay__read_margins(props, cs, &l->flow, l->content_inline, &is, &ie, &bs, &be, &l->clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  {
+    GMARK_CSS_Flow cf = gmark_css_computed_flow(cs);
+    if ((r = child_justify(props, style_of(glay_step_box(step)), &l->flow, cs, &cf, is, ie, &justify_at, &justify_safety, &fit, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  if ((r = glay__block_inline_size(props, cs, &l->flow, l->content_inline, &l->child_percent_block, &l->content_block, fit,
+           l->child_sized ? &l->child_sizes : NULL, &used, &needs, &l->clamped, error)) != GLAY_OK) {
     return r;
   }
   if (needs) {
@@ -625,14 +725,16 @@ static GLAY_Result ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * step,
     ask_measure(step, l, &cb_inline);
     return GLAY_OK;
   }
-  if ((r = glay__read_margins(props, cs, &l->flow, l->content_inline, &is, &ie, &bs, &be, &l->clamped, error)) != GLAY_OK) {
-    return r;
-  }
   /* §10.6.3: an `auto` block-axis margin of a block-level box in normal flow is zero. */
   l->child_margin_start = bs.value;
   l->child_margin_end = be.value;
   l->child_margin_inline_end = ie.value;
-  html_align(l, l->child, is, ie, used.border_box, &used.margin_start, &l->clamped);
+  if (justify_at != GLAY_ALIGN_NORMAL) {
+    used.margin_start = justify(justify_at, justify_safety, l->content_inline, is, ie, used.border_box, &l->clamped);
+  }
+  else {
+    html_align(l, l->child, is, ie, used.border_box, &used.margin_start, &l->clamped);
+  }
   l->child_inline_offset = glay_unit_add(glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped),
       used.margin_start, &l->clamped);
   {
@@ -949,10 +1051,12 @@ static GLAY_Result place(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Err
         &l->clamped);
   }
   if (l->child_orthogonal) {
-    GLAY_Unit ms, me;
-    glay__solve_inline_margins(l->content_inline, glay_fragment_size_in(f, &l->flow).inline_size, l->child_ms, l->child_me, &ms,
-        &me, &l->clamped);
+    GLAY_Unit ms, me, extent = glay_fragment_size_in(f, &l->flow).inline_size;
+    glay__solve_inline_margins(l->content_inline, extent, l->child_ms, l->child_me, &ms, &me, &l->clamped);
     (void)me;
+    if (l->child_justify != GLAY_ALIGN_NORMAL) {
+      ms = justify(l->child_justify, l->child_justify_safety, l->content_inline, l->child_ms, l->child_me, extent, &l->clamped);
+    }
     l->child_inline_offset = glay_unit_add(glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped), ms,
         &l->clamped);
   }
@@ -2460,15 +2564,28 @@ static GLAY_Result viewport_ask(const GLAY_FlowProps * props, GLAY_ModeStep * st
   GLAY_InlineUsed used;
   GLAY_Margin is, ie, bs, be;
   GLAY_Size block, inl;
-  bool needs = false;
+  GLAY_AlignPosition at;
+  GLAY_AlignSafety safety;
+  bool needs = false, fit;
   GLAY_Result r;
   if (!rs) {
     return fail(error, GLAY_ERR_INTERNAL, "The root box has no style", NULL);
   }
   block.kind = GLAY_SIZE_DEFINITE;
   block.value = l->icb.block_size;
-  if ((r = glay__block_inline_size(props, rs, &l->flow, l->icb.inline_size, &block, &block, have, &used, &needs, &l->clamped,
-           error)) != GLAY_OK) {
+  if ((r = glay__read_margins(props, rs, &l->flow, l->icb.inline_size, &is, &ie, &bs, &be, &l->clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  {
+    /* The root has no parent: `auto` is normal (CSS Box Alignment 3, 6.1), and any other value aligns it in the initial
+       containing block. */
+    GMARK_CSS_Flow rf = gmark_css_computed_flow(rs);
+    if ((r = child_justify(props, NULL, &l->flow, rs, &rf, is, ie, &at, &safety, &fit, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  if ((r = glay__block_inline_size(props, rs, &l->flow, l->icb.inline_size, &block, &block, fit, have, &used, &needs,
+           &l->clamped, error)) != GLAY_OK) {
     return r;
   }
   if (needs) {
@@ -2479,8 +2596,8 @@ static GLAY_Result viewport_ask(const GLAY_FlowProps * props, GLAY_ModeStep * st
     glay_step_measure(step, root, &l->child_space);
     return GLAY_OK;
   }
-  if ((r = glay__read_margins(props, rs, &l->flow, l->icb.inline_size, &is, &ie, &bs, &be, &l->clamped, error)) != GLAY_OK) {
-    return r;
+  if (at != GLAY_ALIGN_NORMAL) {
+    used.margin_start = justify(at, safety, l->icb.inline_size, is, ie, used.border_box, &l->clamped);
   }
   /* "Margins of the root element's box do not collapse" (§8.3.1): it is placed at its margins. */
   l->root_at.inline_offset = used.margin_start;
