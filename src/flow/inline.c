@@ -438,6 +438,41 @@ bool glay__inline_outside_marker(const GLAY_InlineEnv * env, const GLAY_Box * bo
   return glay__pseudo_marker(glay_box_pseudo(box)) && !glay__inline_level(env, box);
 }
 
+bool glay__inline_initial_applies(const GLAY_InlineEnv * env, const GLAY_Box * box) {
+  /* CSS Inline 3, Applicability: "any inline-level box ... that is the first child of its parent box and whose ancestors
+     (if any) that are descendants of its containing block are all first-child inline boxes that have a computed
+     'initial-letter' value of normal". An outside marker is placed outside its list item, not in its line. */
+  for (const GLAY_Box * k = box;;) {
+    const GLAY_Box * parent = glay_box_parent(k);
+    const GLAY_Box * first = parent ? glay_box_first_child(parent) : NULL;
+    while (first && first != k && glay__inline_outside_marker(env, first)) {
+      first = glay_box_next_sibling(first);
+    }
+    if (first != k) {
+      return false;
+    }
+    if (glay_box_mode(parent) != &env->inline_mode) {
+      return true;
+    }
+    if (glay__inline_initial_letter(env, (const GMARK_CSS_Computed_Style *)glay_box_style(parent))) {
+      return false;
+    }
+    k = parent;
+  }
+}
+
+const char * glay__inline_initial_text(const GLAY_InlineEnv * env, const GLAY_Box * box, size_t * length) {
+  const GLAY_Box * k = glay_box_first_child(box);
+  const char * t = glay_box_text(box, length);
+  if (k) {
+    if (glay_box_next_sibling(k) || !glay__inline_text(env, k) || (t && *length)) {
+      return NULL;
+    }
+    t = glay_box_text(k, length);
+  }
+  return t && *length ? t : NULL;
+}
+
 bool glay__inline_owner(const GLAY_InlineEnv * env, const GLAY_Box * box) {
   const GLAY_Box * k = glay_box_first_child(box);
   size_t n = 0;
@@ -2807,9 +2842,11 @@ static GLAY_Result enter(Build * b, const GLAY_Box * box, size_t parent, GLAY_Er
   e->line_height = used_line_height(env, s, e->font, e->size, b->clamped);
   read_shift(env, s, &e->shift);
   {
+    /* An initial letter: a ::first-letter with its text (CSS Pseudo 4, 3), or an inline box first-most in its block
+       container (CSS Inline 3, Applicability) whose content is its text; one per paragraph. */
     size_t n = 0;
-    e->initial = glay_box_pseudo(box) == GLAY_PSEUDO_FIRST_LETTER && !b->letter.on && glay_box_text(box, &n) && n > 0 &&
-                 !glay_box_first_child(box) && initial_taken(env, s);
+    e->initial = !b->letter.on && initial_taken(env, s) && glay__inline_initial_text(env, box, &n) &&
+                 (glay_box_pseudo(box) == GLAY_PSEUDO_FIRST_LETTER || glay__inline_initial_applies(env, box));
   }
   if (e->initial) {
     b->letter.on = true;
@@ -3129,7 +3166,10 @@ static GLAY_Result collect_run(Build * b, const GLAY_Box * k, const GLAY_Box * l
           return r;
         }
         cur = b->ecount - 1;
-        if (role == GLAY_RUBY_PRINCIPAL && glay_box_first_child(k)) {
+        if (b->elems[cur].initial) {
+          /* An initial letter: its text, a text run's in it or its own, is its own paragraph (initial_make()). */
+        }
+        else if (role == GLAY_RUBY_PRINCIPAL && glay_box_first_child(k)) {
           /* A run-in ruby's principal box: its children are its anonymous ruby container's (CSS Ruby 1, 2.1.2). */
           const GLAY_Box * end = NULL;
           bool held = false;
@@ -4471,7 +4511,7 @@ static GLAY_Result initial_make(Para * p, const GMARK_CSS_Computed_Style * cs, c
   L->ascent = e->font->ascent * ib.size;
   L->descent = e->font->descent * ib.size;
   /* Its own paragraph: its text in its style at that size; its line height is not used (7.2). */
-  t = glay_box_text(e->box, &n);
+  t = glay__inline_initial_text(env, e->box, &n);
   if (!(h = L->h = holder_new(b->a)) || !(h->text = (char *)b->a->calloc_fn(b->a->ctx, n + 1, 1)) ||
       !(h->spans = (GLAYINLINE_TextSpan *)b->a->calloc_fn(b->a->ctx, 1, sizeof *h->spans))) {
     return fail(error, GLAY_ERR_OOM, "Out of memory making an initial letter", NULL);

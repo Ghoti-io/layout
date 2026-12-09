@@ -2121,17 +2121,19 @@ formatted line ("If no such line exists, it has no first formatted line"), so
 neither its `::first-line` nor its `::first-letter` applies to anything, and a
 block after that child is set in its own style.
 
-Refused (3.9d1 unless named): without `style_with_parents`, more than one `::first-line`
+Refused: without `style_with_parents`, more than one `::first-line`
 on a line, a box on the line that the `::first-line` changes, or a block whose
 line style is not the `::first-line` as its element has it (`-`); an atomic inline under a `::first-line` that
-changes the font or line height, whose content would inherit it; a
+changes the font or line height, whose content would inherit it (3.9d3: on the
+first line its whole subtree is restyled from the line, which needs a second
+layout of it for the first line's paragraph); a
 `white-space-collapse`, `text-wrap-mode`, `line-break`, `word-break`,
 `overflow-wrap`, `hyphens`, `hyphenate-limit-chars`, `-lines`, `-last` or
 `-zone`, `tab-size`, `hanging-punctuation`, `text-justify` or
 `text-wrap-style` other than its element's (1b: the paragraph's, one for its
 whole text in layout-inline, and the first line's paragraph is made with the
 block's); and the ledger's properties, where the `::first-line`'s value is not
-its element's.
+its element's (each for the ledger row's step).
 
 *`::first-letter`.* A block container's `::first-letter` that sets anything
 waits for the first text of its first formatted line: box generation carries
@@ -2194,8 +2196,8 @@ starting value is computed from the increments after it) is set at the end
 of the walk as usual, and the boxes are then generated once more with every
 counter's starting value from that walk (`box_builds` counts both).
 
-Refused (3.9d1 unless named): `float` on it (7); `initial-letter` on one with another block's nested in it (an initial letter
-that is not a `::first-letter`); without `style_with_parents`, one
+Refused: `float` on it (7); `initial-letter` on one with another block's nested
+in it, whose letter holds boxes (3.9d3, below); without `style_with_parents`, one
 inside a box whose font or line height is not its element's (§3.2 has it
 inherit from the box it is in), or nested `::first-letter`s (`-`); punctuation after the letter outside
 ASCII (1b: layout-inline does not leave out opening punctuation and dashes).
@@ -2234,9 +2236,22 @@ laid out.
 Refused: a size that is not a whole number of lines, or past a thousand, and a
 sink deeper than the size (1b: layout-inline sizes whole lines); `border-box`
 with `ideographic`, `hanging` or `leading` (1b); `initial-letter-wrap: grid`
-(1b: the `1ic` is the font's); `initial-letter` on a box that is not a
-`::first-letter` (3.9d1). A refused one is laid out
+(1b: the `1ic` is the font's). A refused one is laid out
 as an ordinary `::first-letter`.
+
+`initial-letter` applies to "any inline-level box ... that is the first child
+of its parent box and whose ancestors (if any) that are descendants of its
+containing block are all first-child inline boxes that have a computed
+'initial-letter' value of normal" (Applicability), and elsewhere its used
+value is `normal` (`glay__inline_initial_applies()`). An inline box there
+whose content is its text, its own or one text run's, is an initial letter as
+a `::first-letter` is, that text its own paragraph, checked as one. Refused
+(3.9d3): one whose content holds boxes (an inline box, or nested
+`::first-letter`s), which would be laid out in the letter's own paragraph at
+its size; and an atomic initial letter, whose box "follows the usual rules"
+and is placed as a letter, with a definite automatic block size (Initial
+Letter Layout). A `::marker`'s `initial-letter` never reaches layout: markup
+computes only the properties CSS Lists 3 lets apply to a marker.
 
 *`text-box-trim`* (CSS Inline 3 §6.1). An inline formatting context's first
 line box is trimmed at its over side when its container, or a box up the

@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>initial-letter-span</title>
+<meta name="spec" content="css-inline-3 #first-most-inline-level">
+<meta name="assert" content="initial-letter applies to an inline box that is the first child of its parent, inside first-child inline boxes: #l is a two-line initial letter and the lines beside it keep clear of it; #m is preceded by text, so its used value is normal.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+div { width: 200px; } #l, #m { initial-letter: 2; }
+</style>
+<div id="a"><i><span id="l">XX</span></i> <span id="s">XX</span> XX XX <span id="t">XX</span></div>
+<div id="b">X<span id="m">XX</span> <span id="u">XX</span></div>

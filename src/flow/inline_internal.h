@@ -188,6 +188,13 @@ GLAY_Result glay__inline_check_text_box(GLAY_InlineEnv * env, const GMARK_CSS_Co
 
 /** Whether a box is inline-level: an inline box, an atomic inline or a text run's box. */
 bool glay__inline_level(const GLAY_InlineEnv * env, const GLAY_Box * box);
+/** Whether `initial-letter` applies to inline-level box `box` where it sits (CSS Inline 3, Applicability): it is the
+    first child of its parent, and each inline box it is in, up to its block container, is the first child of its own and
+    has `initial-letter: normal`. Where it does not, its used value is `normal`. */
+bool glay__inline_initial_applies(const GLAY_InlineEnv * env, const GLAY_Box * box);
+/** The text inline box `box` is an initial letter of: its own, when it has no children, or that of its one child, a text
+    run (in its style); NULL when it has none, or other content, which an initial letter is not laid out from. */
+const char * glay__inline_initial_text(const GLAY_InlineEnv * env, const GLAY_Box * box, size_t * length);
 /** Whether a box is an atomic inline (`inline-block`). */
 bool glay__inline_atomic(const GLAY_InlineEnv * env, const GLAY_Box * box);
 /** The next atomic inline of the inline formatting context of `owner` after `after` (NULL: the first), in tree order,

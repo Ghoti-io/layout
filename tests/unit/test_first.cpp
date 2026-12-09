@@ -443,7 +443,7 @@ TEST(FirstLine, Refusals) {
       // A size the ::first-line does not set is the box's own on the line too.
       {"<div id=a><span id=s>X</span></div>", "#a::first-line{letter-spacing:3px} #s{font-size:10px}", nullptr},
       {"<div id=a>X<span id=s>Y</span></div>", "#a::first-line{font-size:30px} #s{display:inline-block}",
-          "an atomic inline under a ::first-line that changes the font or line height (its content inherits it) (3.9d1)"},
+          "an atomic inline under a ::first-line that changes the font or line height (its content inherits it) (3.9d3)"},
       {"<div id=a><div id=b>X</div></div>", "#a::first-line{font-size:30px} #b{font-size:10px}", nullptr},
       {"<div id=a>X</div>", "#a::first-line{white-space:pre}", "::first-line: white-space-collapse other than its element's (1b)"},
       // The text properties a span reads are the line's own (FirstLine.TextPropertiesAreTheLinesOwn, test_text.cpp).
@@ -821,7 +821,7 @@ TEST(FirstLetter, Refusals) {
       {"<div id=a><div id=b></div>XX</div>", "#a::first-letter{font-size:30px}", nullptr},
       // The outer of two is the initial letter, its letter in the inner: an initial letter that is not a ::first-letter.
       {"<div id=a><div id=b>XX</div></div>", "#a::first-letter{initial-letter:2} #b::first-letter{color:red}",
-          "initial-letter on a box that is not a ::first-letter (3.9d1)"},
+          "initial-letter on an inline box whose content is not one text run in its style (3.9d3)"},
       // It inherits from the box it is in (FirstLetter.InsideAnInlineBoxItInheritsFromIt).
       {"<div id=a><span id=s>XX</span></div>", "#a::first-letter{color:red} #s{letter-spacing:2px}", nullptr},
       {"<div id=a>X\xC2\xBB YY</div>", "#a::first-letter{font-size:30px}",
@@ -853,6 +853,54 @@ TEST(InitialLetter, ADropCapExcludesTheLinesBesideIt) {
   const GLAYINLINE_Line * line = glay__inline_fragment_letter(l.letter_fragments[p.el("#a")][0], &text, &n);
   ASSERT_NE(line, nullptr);
   EXPECT_EQ(std::string(text, n), "X");
+}
+
+// CSS Inline 3, Applicability: `initial-letter` applies to an inline box that is the first child of its parent, each
+// inline box it is in a first child with `initial-letter: normal`; one whose content is its text is laid out as a
+// ::first-letter's is (InitialLetter.ADropCapExcludesTheLinesBesideIt), its text its own paragraph. Elsewhere its used
+// value is `normal`: a second child, or one in an initial letter.
+TEST(InitialLetter, AFirstMostInlineBox) {
+  {
+    Page p("<div id=a><i><span id=l>XX</span></i> <span id=s>XX</span> XX XX <span id=t>XX</span></div>",
+        std::string(kBase) + "#a{width:200px} #l{initial-letter:2}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+    EXPECT_EQ(l.at(p.el("#l")), R(0, 0, 90, 45));
+    EXPECT_EQ(l.at(p.el("#s")), R(110, 0, 40, 20));
+    // The letter reaches 5px into the third line, which keeps clear of it too.
+    EXPECT_EQ(l.at(p.el("#t")), R(90, 40, 40, 20));
+  }
+  const char * normal[] = {
+      "<div id=a>X<span id=l>XX</span> <span id=s>XX</span></div>",
+      "<div id=a><b></b><span id=l>XX</span> <span id=s>XX</span></div>",
+  };
+  const char * sheets[] = {"#l{initial-letter:2}", "#l{initial-letter:2}"};
+  for (size_t i = 0; i < 2; i++) {
+    Page p(normal[i], std::string(kBase) + "#a{width:200px} " + sheets[i]);
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << normal[i] << ": " << cx.refused.features[0];
+    EXPECT_EQ(l.at(p.el("#l")).h, px(20)) << normal[i];
+  }
+  {
+    // In a first-child inline box whose own initial-letter is not normal (refused, so laid out as normal): normal.
+    Page p("<div id=a><em><span id=l>XX</span></em></div>", std::string(kBase) + "em{initial-letter:2.5} #l{initial-letter:2}");
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.at(p.el("#l")).h, px(20));
+  }
+  {
+    // An outside marker is outside the line: the first box in the list item's content is first-most.
+    Page p("<ul style='margin:0;padding:0'><li id=a><span id=l>XX</span> XX</li></ul>", std::string(kBase) + "#l{initial-letter:2}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.at(p.el("#l")).h, px(45));
+  }
 }
 
 // Under a ::first-line the letter's alignment points are the root inline box's on the first line, which is the
@@ -967,7 +1015,17 @@ TEST(InitialLetter, Refusals) {
       {"<div id=a>XX</div>", "#a::first-letter{initial-letter:2;initial-letter-wrap:grid}",
           "initial-letter-wrap: grid (the 1ic of the containing block's font) (1b)"},
       {"<div id=a>XX</div>", "#a::first-letter{initial-letter:2;initial-letter-wrap:10%}", nullptr},
-      {"<div id=a><span id=s>XX</span></div>", "#s{initial-letter:2}", "initial-letter on a box that is not a ::first-letter (3.9d1)"},
+      // An inline box first-most in its block is one (InitialLetter.AFirstMostInlineBox); elsewhere it is normal.
+      {"<div id=a><span id=s>XX</span></div>", "#s{initial-letter:2}", nullptr},
+      {"<div id=a>X<span id=s>XX</span></div>", "#s{initial-letter:2}", nullptr},
+      {"<div id=a>X<span id=s>X<b>X</b></span></div>", "#s{initial-letter:2}", nullptr},
+      {"<div id=a><span id=s>XX</span></div>", "#s{initial-letter:2.5}",
+          "initial-letter: a size that is not a whole number of lines, or past a thousand (1b)"},
+      // CSS Inline 3's example: the outer is the letter, the inner's is normal.
+      {"<div id=a><em id=s><b>X</b>X</em></div>", "#s{initial-letter:2} b{initial-letter:3}", "initial-letter on an inline box whose content is not one text run in its style (3.9d3)"},
+      {"<div id=a><span id=s>X<b>X</b></span></div>", "#s{initial-letter:2}", "initial-letter on an inline box whose content is not one text run in its style (3.9d3)"},
+      {"<div id=a><span id=s>XX</span></div>", "#s{initial-letter:2;display:inline-block}",
+          "initial-letter on an atomic inline (an atomic initial letter) (3.9d3)"},
       // Sized against the ::first-line's root inline box (InitialLetter.UnderAFirstLine).
       {"<div id=a>XX</div>", "#a::first-line{font-size:30px} #a::first-letter{initial-letter:2}", nullptr},
       {"<div id=a>XX</div>", "#a::first-line{line-height:30px} #a::first-letter{initial-letter:2}", nullptr},

@@ -20,7 +20,7 @@
 
 // Ruby (step 3.3h; CSS Ruby 1): box generation, the anonymous ruby boxes and pairing (2.2, 2.3), and the layout of
 // bases and annotations in their columns through layout-inline's annotations (3), with the refusals of what
-// layout-inline cannot lay out (1b) and of what layout does not build yet (3.9d1).
+// layout-inline cannot lay out (1b).
 
 #include "test_helpers.h"
 
@@ -276,7 +276,7 @@ TEST(Ruby, VerticalText) {
   EXPECT_EQ(l.at(p.el("#t3")), R(20, 220, 10, 40));
 }
 
-// What layout-inline cannot lay out is refused for it (1b), and what layout does not build yet for its sub-slice of 3.9, each by name;
+// What layout-inline cannot lay out is refused for it (1b), and what another step builds for that step, each by name;
 // the ruby is then laid out as the inline boxes it is made of.
 TEST(Ruby, RefusalsNameTheirStep) {
   const struct {
