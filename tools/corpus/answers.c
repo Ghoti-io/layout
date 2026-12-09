@@ -144,19 +144,22 @@ static bool on_screen(void * user, const void * element, int pseudo) {
   return true;
 }
 
+/* Where the answers are written: stdout, or an engine's answer held until every engine has been laid out (answer()). */
+static FILE * g_out;
+
 static void json_string(const char * s, size_t n) {
-  putchar('"');
+  fputc('"', g_out);
   for (size_t i = 0; i < n; i++) {
     unsigned char c = (unsigned char)s[i];
     if (c == '"' || c == '\\') {
-      printf("\\%c", c);
+      fprintf(g_out, "\\%c", c);
     } else if (c < 0x20) {
-      printf("\\u%04x", c);
+      fprintf(g_out, "\\u%04x", c);
     } else {
-      putchar(c);
+      fputc(c, g_out);
     }
   }
-  putchar('"');
+  fputc('"', g_out);
 }
 
 /* ---- the fonts: the pinned families, by name ---- */
@@ -722,22 +725,22 @@ static void print_answer(const GLAY_LayoutResult * result, GMARK_Tree_Document *
   GMARK_Tree_Node * n;
 
   place_all(icb, &placed);
-  printf("{\"viewport\": [%d, %d]", glay_unit_to_raw(vw), glay_unit_to_raw(vh));
+  fprintf(g_out, "{\"viewport\": [%d, %d]", glay_unit_to_raw(vw), glay_unit_to_raw(vh));
   physical_size(icb_flow, glay_fragment_size(icb), &w, &h);
-  printf(", \"icb\": [%lld, %lld]", (long long)w, (long long)h);
+  fprintf(g_out, ", \"icb\": [%lld, %lld]", (long long)w, (long long)h);
   /* The viewport's scrolling area: the initial containing block's, which is the viewport's scrollport. */
   if (!glay_fragment_scrolling_area(icb, &area)) {
     die("the initial containing block is not a scroll container", NULL);
   }
   physical_size(icb_flow, area.size, &w, &h);
-  printf(", \"page\": [%lld, %lld], \"boxes\": [", (long long)w, (long long)h);
+  fprintf(g_out, ", \"page\": [%lld, %lld], \"boxes\": [", (long long)w, (long long)h);
 
   /* Every element with an id, in document order: a preorder walk of the document. */
   for (int pass = 0; pass < 2; pass++) {
     first = true;
     n = gmark_tree_document_root(markup);
     if (pass == 1) {
-      printf("], \"scrollers\": [");
+      fprintf(g_out, "], \"scrollers\": [");
     }
     while (n) {
       GMARK_Tree_Attribute id;
@@ -774,9 +777,9 @@ static void print_answer(const GLAY_LayoutResult * result, GMARK_Tree_Document *
             }
             any = true;
           }
-          printf("%s[", first ? "" : ", ");
+          fprintf(g_out, "%s[", first ? "" : ", ");
           json_string(id.value, id.value_length);
-          printf(", %lld, %lld, %lld, %lld]", (long long)x0, (long long)y0, (long long)(x1 - x0), (long long)(y1 - y0));
+          fprintf(g_out, ", %lld, %lld, %lld, %lld]", (long long)x0, (long long)y0, (long long)(x1 - x0), (long long)(y1 - y0));
           first = false;
         } else {
           /* A scroll container: its scrolling area's size, its scrollport's size, and the scrollport's offset in its
@@ -799,9 +802,9 @@ static void print_answer(const GLAY_LayoutResult * result, GMARK_Tree_Document *
               die("a scroll container's scrollport does not map to physical", NULL);
             }
             physical_size(flow, area.size, &sw, &sh);
-            printf("%s[", first ? "" : ", ");
+            fprintf(g_out, "%s[", first ? "" : ", ");
             json_string(id.value, id.value_length);
-            printf(", %lld, %lld, %d, %d, %d, %d]", (long long)sw, (long long)sh, glay_unit_to_raw(pr.width),
+            fprintf(g_out, ", %lld, %lld, %d, %d, %d, %d]", (long long)sw, (long long)sh, glay_unit_to_raw(pr.width),
                 glay_unit_to_raw(pr.height), glay_unit_to_raw(pr.x), glay_unit_to_raw(pr.y));
             first = false;
           }
@@ -818,7 +821,7 @@ static void print_answer(const GLAY_LayoutResult * result, GMARK_Tree_Document *
       n = next;
     }
   }
-  printf("]}");
+  fprintf(g_out, "]}");
   free(placed.items);
 }
 
@@ -844,6 +847,7 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
   GLAY_Environment env;
   GLAY_ViewSource view;
   GLAY_LayoutResult * results[MAX_ENGINES] = {NULL};
+  FILE * held[MAX_ENGINES] = {NULL};
   GLAY_Error error;
   GLAY_Result r;
   Refusals rs = {NULL, 0, 0};
@@ -936,25 +940,49 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
           error.message ? error.message : "", error.field ? error.field : "");
       exit(1);
     }
+    if (!rs.len) {
+      /* Written now: the result's fragments name the context's boxes, which the next environment's layout may build
+         again (container queries read the scrollbars), and then they are gone. */
+      if (!(held[e] = tmpfile())) {
+        die(path, "a temporary file for an answer");
+      }
+      g_out = held[e];
+      print_answer(results[e], markup, vw, vh);
+      g_out = stdout;
+      if (fflush(held[e]) != 0 || ferror(held[e])) {
+        die(path, "writing an answer");
+      }
+    }
+    glay_layout_result_unref(results[e]);
+    results[e] = NULL;
   }
 
-  printf("{\"case\": ");
+  fprintf(g_out, "{\"case\": ");
   json_string(file, name_len);
   if (rs.len) {
-    printf(", \"refused\": ");
+    fprintf(g_out, ", \"refused\": ");
     json_string(rs.text, rs.len);
   } else {
     for (size_t e = 0; e < g_engine_count; e++) {
-      printf(", ");
+      char chunk[4096];
+      size_t n;
+      fprintf(g_out, ", ");
       json_string(g_engines[e].name, g_engines[e].name_len);
-      printf(": ");
-      print_answer(results[e], markup, vw, vh);
+      fprintf(g_out, ": ");
+      rewind(held[e]);
+      while ((n = fread(chunk, 1, sizeof chunk, held[e])) > 0) {
+        fwrite(chunk, 1, n, g_out);
+      }
+      if (ferror(held[e])) {
+        die(path, "reading an answer back");
+      }
     }
   }
-  printf("}\n");
-
+  fprintf(g_out, "}\n");
   for (size_t e = 0; e < g_engine_count; e++) {
-    glay_layout_result_unref(results[e]);
+    if (held[e]) {
+      fclose(held[e]);
+    }
   }
   glay_context_destroy(context);
   glay_markup_tree_destroy(adapter);
@@ -987,6 +1015,7 @@ int main(int argc, char ** argv) {
   GLAY_Unit vw, vh;
   GLAY_Fonts fonts;
   int at = 5;
+  g_out = stdout;
   if (argc >= 7 && !strchr(argv[5], '=')) {
     at = 7;
   }
@@ -1033,13 +1062,13 @@ int main(int argc, char ** argv) {
     die(argv[1], "no case");
   }
   qsort(names, count, sizeof *names, by_name);
-  printf("#{\"unit\": 64, \"scrollbar\": {");
+  fprintf(g_out, "#{\"unit\": 64, \"scrollbar\": {");
   for (size_t i = 0; i < g_engine_count; i++) {
-    printf("%s", i ? ", " : "");
+    fprintf(g_out, "%s", i ? ", " : "");
     json_string(g_engines[i].name, g_engines[i].name_len);
-    printf(": [%d, %d]", glay_unit_to_raw(g_engines[i].thick) / 64, glay_unit_to_raw(g_engines[i].thin) / 64);
+    fprintf(g_out, ": [%d, %d]", glay_unit_to_raw(g_engines[i].thick) / 64, glay_unit_to_raw(g_engines[i].thin) / 64);
   }
-  printf("}}\n");
+  fprintf(g_out, "}}\n");
   for (size_t i = 0; i < count; i++) {
     answer(argv[1], names[i], vw, vh, &fonts);
     free(names[i]);
