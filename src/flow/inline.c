@@ -1023,7 +1023,6 @@ static Verdict read_letter_align(const GLAY_InlineEnv * env, const GMARK_CSS_Com
   };
   const GMARK_CSS_Value * v = gmark_css_computed_root(s, env->p.initial_letter_align);
   size_t n = v ? (v->kind == GMARK_CSS_VAL_LIST ? v->child_count : 1) : 0;
-  bool named = false;
   *out = GLAYINLINE_INITIAL_LETTER_ALIGN_ALPHABETIC;
   *border_box = false;
   for (size_t i = 0; i < n; i++) {
@@ -1036,7 +1035,7 @@ static Verdict read_letter_align(const GLAY_InlineEnv * env, const GMARK_CSS_Com
     for (size_t j = 0; j < sizeof words / sizeof words[0] && !found; j++) {
       if (glay__is_keyword(c, words[j].word)) {
         *out = words[j].align;
-        found = named = true;
+        found = true;
       }
     }
     if (!found) {
@@ -1045,11 +1044,6 @@ static Verdict read_letter_align(const GLAY_InlineEnv * env, const GMARK_CSS_Com
   }
   if (!n) {
     return impossible("markup gave no initial-letter-align", "initial-letter-align");
-  }
-  /* The border box is aligned here from the body's cap height and the letter's box (layout's); the other alignment
-     points of the body are layout-inline's, which gives them only through its own sizing of the letter's glyphs. */
-  if (*border_box && named && *out != GLAYINLINE_INITIAL_LETTER_ALIGN_ALPHABETIC) {
-    return refused("initial-letter-align: border-box with ideographic, hanging or leading", "1b");
   }
   return ok_verdict();
 }
@@ -4496,35 +4490,22 @@ static Holder * holder_new(const GLAY_Allocator * a) {
   return h;
 }
 
-/* The cap height of a style's first face, in ems: its OS/2 cap height, or its ascent where it has none (layout-inline's
-   fallback, ::GLAYINLINE_SizeAdjust). */
-static double cap_em(const GLAYINLINE_TextStyle * ts, const GLAY_FontEntry * f) {
-  const GFNT_Os2 * os2 = NULL;
-  uint16_t upem = 0;
-  if (ts->face_count && gfnt_face_os2(ts->faces[0], &os2, NULL) == GFNT_OK && os2 && os2->version >= 2 && os2->cap_height > 0 &&
-      gfnt_face_units_per_em(ts->faces[0], &upem, NULL) == GFNT_OK && upem) {
-    return (double)os2->cap_height / upem;
-  }
-  return f->ascent;
-}
-
 /* What an initial letter in block container `root_box` is set against (CSS Inline 3, 7.2 and 7.3), its root inline box
-   being in style `cs` at `root_size` on the first line (its own, or the ::first-line's) and set as `body` there. The
+   being in style `cs` at `root_size` on the first line (its own, or the ::first-line's). The
    letter's over and under alignment points "are matched to corresponding over and under points of the root inline box"
    (7.3, Alignment of Initial Letters), whose fragment on the first line is the ::first-line's where one styles it (CSS
    Pseudo 4, 2.4: "Setting line-height on ::first-line inherits to the fragment of the root inline box that wraps the
-   contents of the first line"): the first baseline and the cap height are that fragment's. The lines it spans are paced
+   contents of the first line"): the first baseline and the alignment points are that fragment's. The lines it spans are paced
    by "the 'line-height' of the containing block" (Font Sizing of Initial Letters), the block's own, which the
    ::first-line does not change, and it is shifted by "(sink - 1) x 'line-height' of containing block" below the first
    baseline (Block-axis Positioning). Lengths px, the baseline below the top of the first line box. */
 typedef struct LetterFrame {
   double pitch;          /* above zero */
   double first_baseline; /* not negative */
-  double cap;            /* the root inline box's cap height on the first line */
 } LetterFrame;
 
 static GLAY_Result letter_frame(GLAY_InlineEnv * env, const GLAY_Box * root_box, const GMARK_CSS_Computed_Style * cs,
-    double root_size, const GLAYINLINE_TextStyle * body, LetterFrame * out, bool * clamped, GLAY_Error * error) {
+    double root_size, LetterFrame * out, bool * clamped, GLAY_Error * error) {
   const GMARK_CSS_Computed_Style * own = box_style(root_box);
   const GLAY_FontEntry * rf = NULL, * of;
   double own_size = root_size, first_pitch;
@@ -4548,12 +4529,29 @@ static GLAY_Result letter_frame(GLAY_InlineEnv * env, const GLAY_Box * root_box,
   }
   out->pitch = own && own != cs ? used_line_height(env, own, of, own_size, clamped) : first_pitch;
   out->first_baseline = (first_pitch - (rf->ascent + rf->descent) * root_size) / 2 + rf->ascent * root_size;
-  out->cap = cap_em(body, rf) * root_size;
   if (!(out->pitch > 0)) {
     out->pitch = 1.0 / 64; /* layout-inline sizes against a pitch above zero: the least length there is */
   }
   if (out->first_baseline < 0) {
     out->first_baseline = 0;
+  }
+  return GLAY_OK;
+}
+
+/* The root inline box's alignment points for `align` (CSS Inline 3, 7.3) for a letter spanning `lines` lines of frame
+   `fr`, the root inline box set as `body` on the first line: `*over` its over point on the first line and `*under` its
+   under point on line `lines`, each below the top of the first line box. layout-inline's, which its own sizing of an
+   inline letter's glyphs uses: the cap height and the alphabetic baseline, the ideographic character face's edges, the
+   hanging and alphabetic baselines, or the half-leading edges. Where layout aligns the letter itself: an atomic letter,
+   and any letter's border box. */
+static GLAY_Result letter_points(const GLAYINLINE_TextStyle * body, GLAYINLINE_InitialLetterAlign align, const LetterFrame * fr,
+    double lines, double * over, double * under, GLAY_Error * error) {
+  GLAYINLINE_Error ie;
+  GLAYINLINE_Result lr;
+  memset(&ie, 0, sizeof ie);
+  if ((lr = glayinline_initial_letter_alignment_points(body, align, fr->pitch, fr->first_baseline, (size_t)lines, over, under, &ie)) !=
+      GLAYINLINE_OK) {
+    return to_glay(lr, &ie, error);
   }
   return GLAY_OK;
 }
@@ -4622,7 +4620,7 @@ static GLAY_Result initial_make(Para * p, const GMARK_CSS_Computed_Style * cs, c
   read_initial(env, e->style, &in);
   read_letter_align(env, e->style, &align, &border_box);
   read_letter_wrap(env, e->style, &wrap);
-  if ((r = letter_frame(env, b->root_box, cs, b->root_size, body, &fr, clamped, error)) != GLAY_OK) {
+  if ((r = letter_frame(env, b->root_box, cs, b->root_size, &fr, clamped, error)) != GLAY_OK) {
     return r;
   }
   pitch = fr.pitch;
@@ -4631,10 +4629,11 @@ static GLAY_Result initial_make(Para * p, const GMARK_CSS_Computed_Style * cs, c
     return r;
   }
   if (border_box) {
-    double over = first_baseline - fr.cap;
-    double under = first_baseline + (in.size - 1) * pitch;
-    double content = under - over - e->block_before - e->block_after;
-    double drop = ((double)in.sink - in.size) * pitch;
+    double over = 0, under = 0, content, drop = ((double)in.sink - in.size) * pitch;
+    if ((r = letter_points(body, align, &fr, in.size, &over, &under, error)) != GLAY_OK) {
+      return r;
+    }
+    content = under - over - e->block_before - e->block_after;
     ib.size = content > 0 ? content / (e->font->ascent + e->font->descent) : 0;
     ib.baseline = over + drop + e->block_before + e->font->ascent * ib.size;
     ib.extent = (double)in.sink * pitch;
@@ -4711,13 +4710,10 @@ static GLAY_Result initial_make(Para * p, const GMARK_CSS_Computed_Style * cs, c
   L->wrap.margin_start = e->ms + e->bps;
   L->wrap.margin_end = (L->box_width - e->bps - L->text_width) + e->me;
   L->wrap.adjust = wrap == GLAYINLINE_INITIAL_LETTER_WRAP_LENGTH ? letter_wrap_adjust(env, e->style, L->box_width, clamped) : 0;
-  /* `first`: whether the first typographic character unit after the letter is a space separator. A length "behaves the
-     same as first except that the adjustment to the first line is given explicitly", and so as `none` there, which
-     layout-inline's length does not look at. */
+  /* `first`, and a length, which "behaves the same as first except that the adjustment to the first line is given
+     explicitly": whether the first typographic character unit after the letter is a space separator, where both
+     behave as `none` (layout-inline's exclusion reads it for both). */
   L->wrap.followed_by_space = letter_followed_by_space(b, e->first);
-  if (wrap == GLAYINLINE_INITIAL_LETTER_WRAP_LENGTH && L->wrap.followed_by_space) {
-    L->wrap.wrap = GLAYINLINE_INITIAL_LETTER_WRAP_NONE;
-  }
   if ((lr = glayinline_initial_letter_exclusion(&h->layout, &L->wrap, 0, pitch, true, &w, &ie)) != GLAYINLINE_OK) {
     return to_glay(lr, &ie, error);
   }
@@ -4730,9 +4726,8 @@ static GLAY_Result initial_make(Para * p, const GMARK_CSS_Computed_Style * cs, c
    b->letter.span: its block container laid it out (block.c), its automatic block size the letter's
    (glay__inline_letter_block()). Its alignment points are "its over and under content-box edges", or under `border-box`
    its border edges (7.3), and it is "positioned to satisfy its under alignment, and then shifted by (sink - 1) x
-   'line-height' of containing block" (Block-axis Positioning): its under point on the first line's baseline, the
-   body's under point under `alphabetic` (the only body alignment points laid out here; box generation refuses the
-   others). In its line it is an object as wide as its exclusion on the first line, of no height, as an inline initial
+   'line-height' of containing block" (Block-axis Positioning): its under point on the body's under point for its
+   `initial-letter-align` on the first line, `sink - 1` lines lower (letter_points()). In its line it is an object as wide as its exclusion on the first line, of no height, as an inline initial
    letter is. Measured (pass 1 or 2), its advance is its contribution, and its block size the automatic one: a measure
    reads only the advance and whether it reaches past its line. */
 static GLAY_Result atomic_letter_make(Para * p, const GMARK_CSS_Computed_Style * cs, const GLAYINLINE_TextStyle * body,
@@ -4747,7 +4742,7 @@ static GLAY_Result atomic_letter_make(Para * p, const GMARK_CSS_Computed_Style *
   GLAYINLINE_InitialLetterWrap wrap;
   bool border_box = false;
   LetterFrame fr;
-  double under, width, block, ms = 0, me = 0, mbs = 0, mbe = 0, pb_end = 0, top, w = 0;
+  double over = 0, span_under = 0, under, width, block, ms = 0, me = 0, mbs = 0, mbe = 0, pb_end = 0, top, w = 0;
   GLAYINLINE_Error ie;
   GLAYINLINE_Result lr;
   GLAY_Result r;
@@ -4755,10 +4750,12 @@ static GLAY_Result atomic_letter_make(Para * p, const GMARK_CSS_Computed_Style *
   read_initial(env, s, &in);
   read_letter_align(env, s, &align, &border_box);
   read_letter_wrap(env, s, &wrap);
-  if ((r = letter_frame(env, b->root_box, cs, b->root_size, body, &fr, clamped, error)) != GLAY_OK) {
+  if ((r = letter_frame(env, b->root_box, cs, b->root_size, &fr, clamped, error)) != GLAY_OK ||
+      (r = letter_points(body, align, &fr, in.size, &over, &span_under, error)) != GLAY_OK) {
     return r;
   }
-  under = fr.first_baseline + ((double)in.sink - 1) * fr.pitch;
+  /* Its under point is the body's on line `sink`, `size - sink` lines above the one its span ends on. */
+  under = span_under - (in.size - (double)in.sink) * fr.pitch;
   if (b->pass == 0) {
     GLAY_LogicalSize size = glay_fragment_size_in(at->fragment, b->flow);
     width = glay_unit_to_px(size.inline_size);
@@ -4770,7 +4767,7 @@ static GLAY_Result atomic_letter_make(Para * p, const GMARK_CSS_Computed_Style *
   }
   else {
     width = glay_unit_to_px(b->pass == 1 ? at->contribution.min_content : at->contribution.max_content);
-    block = (in.size - 1) * fr.pitch + fr.cap;
+    block = span_under - over;
   }
   if (!border_box) {
     /* Its content box's under edge is the alignment point: its border and padding there hang below it. */
@@ -7303,14 +7300,6 @@ GLAY_Result glay__inline_check_atomic_letter(GLAY_InlineEnv * env, const GLAY_Bo
         "(height: auto)\", which for it is not the axis the letter spans)",
         "3.9e", error);
   }
-  if (align != GLAYINLINE_INITIAL_LETTER_ALIGN_ALPHABETIC) {
-    /* The body's alignment points are layout-inline's (GLAYINLINE_InitialLetterAlign), given only through its own sizing
-       of a letter's glyphs, which an atomic letter has none of. */
-    return refuse(user,
-        "initial-letter-align: ideographic, hanging or leading on an atomic initial letter (the root inline box's alignment "
-        "points)",
-        "1b", error);
-  }
   if (wrap == GLAYINLINE_INITIAL_LETTER_WRAP_ALL) {
     /* "the start-most point that does not overlap the initial letter's glyph outline" (`initial-letter-wrap: all`): an
        atomic inline has none. `first` is refused where it behaves as `all`, once its paragraph says what follows it. */
@@ -7332,7 +7321,9 @@ GLAY_Result glay__inline_letter_block(GLAY_InlineEnv * env, const GLAY_Box * box
   GLAYINLINE_TextStyle body;
   LetterFrame fr;
   Initial in;
-  double root_size = 0;
+  GLAYINLINE_InitialLetterAlign align;
+  bool border_box = false;
+  double root_size = 0, over = 0, under = 0;
   GLAY_Result r;
   border_block->kind = GLAY_SIZE_INDEFINITE;
   border_block->value = glay_unit_zero();
@@ -7354,14 +7345,18 @@ GLAY_Result glay__inline_letter_block(GLAY_InlineEnv * env, const GLAY_Box * box
   ls = (const GMARK_CSS_Computed_Style *)(line ? line : glay_box_style(owner));
   read_size(env, ls, &root_size, clamped);
   if ((r = text_style(env, ls, &body, clamped, error)) != GLAY_OK ||
-      (r = letter_frame(env, owner, ls, root_size, &body, &fr, clamped, error)) != GLAY_OK) {
+      (r = letter_frame(env, owner, ls, root_size, &fr, clamped, error)) != GLAY_OK) {
     return r;
   }
   read_initial(env, box_style(box), &in);
+  read_letter_align(env, box_style(box), &align, &border_box);
   /* "its block size is determined as for an inline initial letter with border-box alignment" (Sizing the Initial Letter
-     Box): its border box spans the body's over point on the first line, its cap height, to its under point `size - 1`
-     lines lower. */
-  if (!glay_unit_from_measure((in.size - 1) * fr.pitch + fr.cap, &border_block->value, clamped)) {
+     Box): its border box spans the body's over point on the first line to its under point on line `size`, for its
+     alignment (letter_points()). */
+  if ((r = letter_points(&body, align, &fr, in.size, &over, &under, error)) != GLAY_OK) {
+    return r;
+  }
+  if (!glay_unit_from_measure(under - over, &border_block->value, clamped)) {
     return fail(error, GLAY_ERR_INTERNAL, "An atomic initial letter's block size is not a number", NULL);
   }
   border_block->kind = GLAY_SIZE_DEFINITE;

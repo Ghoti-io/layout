@@ -2266,10 +2266,10 @@ first line"): the first baseline and the cap height are that fragment's. The
 pitch is "the 'line-height' of the containing block" (Font Sizing of Initial
 Letters), the block's own, which the `::first-line` does not change, and the
 letter is shifted "(sink - 1) × 'line-height' of containing block" below the
-first baseline (Block-axis Positioning). `border-box` alignment (alphabetic) is layout's: the
-letter's border box spans the body's cap height on the first line to the
-baseline of its last line, and its font size is what makes its content area
-fill the rest. Its text is its own one-line paragraph at that size. In its line
+first baseline (Block-axis Positioning). `border-box` alignment is layout's:
+the letter's border box spans the root inline box's over alignment point on
+the first line to its under point on its last line (below), and its font size
+is what makes its content area fill the rest. Its text is its own one-line paragraph at that size. In its line
 it is one object as wide as its margin box's exclusion on the first line
 (`glayinline_initial_letter_exclusion()`), of no height (§7.4: it does not add
 to the line's height). Every line box after the first that its margin box
@@ -2305,9 +2305,8 @@ applies neither `width` nor `height` to a `::first-letter` (it denies the size
 properties there), so only a first-most inline box takes them.
 
 Refused: a size that is not a whole number of lines, or past a thousand, and a
-sink deeper than the size (1b: layout-inline sizes whole lines); `border-box`
-with `ideographic`, `hanging` or `leading` (1b); `initial-letter-wrap: grid`
-(1b: the `1ic` is the font's). A refused one is laid out
+sink deeper than the size (1b: layout-inline sizes whole lines);
+`initial-letter-wrap: grid` (1b: the `1ic` is the font's). A refused one is laid out
 as an ordinary `::first-letter`. A letter whose margin box is wider than its
 line is refused when it is laid out (3.9e): "If an initial letter is too long
 to fit on one line, it wraps (according to the usual text-wrapping rules),
@@ -2346,23 +2345,31 @@ positioning of the box which is special"). Box generation marks it
 taken. Its automatic block size is definite: "if the box has an automatic
 block size (height: auto), then its block size is determined as for an inline
 initial letter with border-box alignment" (Sizing the Initial Letter Box), its
-border box spanning the body's cap height on the first line and `size - 1`
-lines more (`glay__inline_letter_block()`, from the block container's styles
-and fonts alone). The block mode takes it as a definite height (a percentage of
+border box spanning the root inline box's over alignment point on the first
+line to its under point on line `size` (`glay__inline_letter_block()`, from
+the block container's styles and fonts alone). The block mode takes it as a definite height (a percentage of
 an indefinite basis included), the replaced sizer as a preferred size, and an
 aspect ratio transfers it, in layout and in a contribution alike; its min and
 max hold it. Its alignment points are "its over and under content-box edges"
-(§7.3), or its border edges under `border-box`: its under point on the
-baseline `sink - 1` lines below the first, with its block-end padding and
-border below that. In its line it is the letter object, as wide as its margin
+(§7.3), or its border edges under `border-box`: its under point on the root
+inline box's under point `sink - 1` lines below the first, with its block-end
+padding and border below that. In its line it is the letter object, as wide as its margin
 box (`initial-letter-wrap: none`, and `first` followed by a space, which
 "behaves as none"); a length "behaves the same as first except that the
 adjustment to the first line is given explicitly", so it moves the first
 line's start only where no space follows (an inline letter's too).
 
-Refused for it: `initial-letter-align` `ideographic`, `hanging` or `leading`
-(1b: layout-inline gives the root inline box's alignment points only through
-its sizing of a letter's glyphs); `initial-letter-wrap: all`, and `first` where
+The root inline box's alignment points, wherever layout aligns a letter itself
+(an atomic letter, and any letter's border box under `border-box`), are
+layout-inline's (`glayinline_initial_letter_alignment_points()`), the ones its
+own sizing of an inline letter's glyphs uses: for `alphabetic` the cap height
+and the alphabetic baseline, for `ideographic` the ideographic character
+face's edges (the ascent and descent where the font has no BASE `icft` and
+`icfb`, as Appendix A allows), for `hanging` the hanging baseline (`.6em`
+without a BASE `hang`) and the alphabetic baseline, and for `leading` the
+half-leading edges of the line.
+
+Refused for it: `initial-letter-wrap: all`, and `first` where
 no space follows, which "behaves as for all on the first line" (3.9e: both fit
 the lines to "the initial letter's glyph outline", which an atomic inline does
 not have; the second is found with the paragraph, and laid out as `none`); one

@@ -1455,14 +1455,52 @@ TEST(InitialLetter, AnAtomicInitialLetter) {
   }
 }
 
+// The root inline box's alignment points for each initial-letter-align (CSS Inline 3, 7.3), which an atomic letter's
+// content box edges, and any letter's border box under border-box, are matched to. At 20px Ahem in 30px lines the first
+// baseline is 21px down (5px of half-leading and the 16px ascent), the second 51px; Ahem has no BASE table. alphabetic:
+// the cap height (16px) over, the baseline under: 5px to 51px. ideographic: without icft and icfb, the ascent and the
+// descent (4px): 5px to 55px. hanging: without a hang baseline, .6em (12px) over: 9px to 51px. leading: the half-leading
+// edges, 0 to 60px. An atomic letter's automatic block size is the span between them and it is placed on them.
+TEST(InitialLetter, AlignmentPoints) {
+  struct T {
+    const char * align;
+    double y, h;
+  } cases[] = {{"alphabetic", 5, 46}, {"ideographic", 5, 50}, {"hanging", 9, 42}, {"leading", 0, 60}};
+  for (const T & t : cases) {
+    Page p("<div id=a><span id=l>X</span> XX</div><div id=b>XX</div>",
+        std::string(kBase) + "div{width:200px;line-height:30px} #l{display:inline-block;initial-letter:2;initial-letter-align:" +
+            t.align + "} #b::first-letter{initial-letter:2;initial-letter-align:border-box " + t.align + "}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << t.align << ": " << cx.refused.features[0];
+    EXPECT_EQ(l.at(p.el("#l")).y - l.at(p.el("#a")).y, px(t.y)) << t.align;
+    EXPECT_EQ(l.at(p.el("#l")).h, px(t.h)) << t.align;
+    ASSERT_EQ(l.letters[p.el("#b")].size(), 1u) << t.align;
+    EXPECT_EQ(l.letters[p.el("#b")][0].y - l.at(p.el("#b")).y, px(t.y)) << t.align;
+    EXPECT_EQ(l.letters[p.el("#b")][0].h, px(t.h)) << t.align;
+  }
+  {
+    // Sunk one line of two (raise), it keeps its size, its under edge on the first line's under point: 30px higher.
+    Page p("<div id=a><span id=l>X</span> XX</div>",
+        std::string(kBase) + "div{width:200px;line-height:30px} #l{display:inline-block;initial-letter:2 raise;initial-letter-align:leading}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+    EXPECT_EQ(l.at(p.el("#l")).h, px(60));
+    EXPECT_EQ(l.lines[p.el("#a")][0].y - l.at(p.el("#l")).y, px(30));
+  }
+}
+
 TEST(InitialLetter, Refusals) {
   refusals({
       {"<div id=a>XX</div>", "#a::first-letter{initial-letter:2}", nullptr},
       {"<div id=a>XX</div>", "#a::first-letter{initial-letter:2.5}",
           "initial-letter: a size that is not a whole number of lines, or past a thousand (1b)"},
       {"<div id=a>XX</div>", "#a::first-letter{initial-letter:2 3}", "initial-letter: a sink deeper than its size (1b)"},
-      {"<div id=a>XX</div>", "#a::first-letter{initial-letter:2;initial-letter-align:border-box leading}",
-          "initial-letter-align: border-box with ideographic, hanging or leading (1b)"},
+      {"<div id=a>XX</div>", "#a::first-letter{initial-letter:2;initial-letter-align:border-box leading}", nullptr},
+      {"<div id=a>XX</div>", "#a::first-letter{initial-letter:2;initial-letter-align:border-box ideographic}", nullptr},
       {"<div id=a>XX</div>", "#a::first-letter{initial-letter:2;initial-letter-wrap:grid}",
           "initial-letter-wrap: grid (the 1ic of the containing block's font) (1b)"},
       {"<div id=a>XX</div>", "#a::first-letter{initial-letter:2;initial-letter-wrap:10%}", nullptr},
@@ -1493,10 +1531,9 @@ TEST(InitialLetter, Refusals) {
       {"<div id=a><span id=s>XX</span></div>", "#s{initial-letter:2;display:inline-block}", nullptr},
       {"<div id=a><span id=s>XX</span></div>", "#s{initial-letter:2.5;display:inline-block}",
           "initial-letter: a size that is not a whole number of lines, or past a thousand (1b)"},
-      {"<div id=a><span id=s>XX</span></div>", "#s{initial-letter:2;display:inline-block;initial-letter-align:leading}",
-          "initial-letter-align: ideographic, hanging or leading on an atomic initial letter (the root inline box's alignment points) (1b)"},
-      {"<div id=a><span id=s>XX</span></div>", "#s{initial-letter:2;display:inline-block;initial-letter-align:ideographic}",
-          "initial-letter-align: ideographic, hanging or leading on an atomic initial letter (the root inline box's alignment points) (1b)"},
+      {"<div id=a><span id=s>XX</span></div>", "#s{initial-letter:2;display:inline-block;initial-letter-align:leading}", nullptr},
+      {"<div id=a><span id=s>XX</span></div>", "#s{initial-letter:2;display:inline-block;initial-letter-align:ideographic}", nullptr},
+      {"<div id=a><span id=s>XX</span></div>", "#s{initial-letter:2;display:inline-block;initial-letter-align:hanging}", nullptr},
       {"<div id=a><span id=s>XX</span></div>", "#s{initial-letter:2;display:inline-block;initial-letter-wrap:all}",
           "initial-letter-wrap: all on an atomic initial letter (CSS Inline 3 fits the lines to its glyph outline, which an atomic "
           "inline has none of) (3.9e)"},

@@ -213,7 +213,7 @@ property	dominant-baseline	layout	3	-	the baseline model (layout-inline leaves i
 property	baseline-shift	layout	3	-	the baseline model (layout-inline leaves it to the caller)
 property	baseline-source	layout	3,6	-
 property	initial-letter	layout	3	-	an initial letter is an exclusion that layout composes from ordinary paragraphs; a fractional size or a sink past it waits on layout-inline (1b)
-property	initial-letter-align	inline	3	-	the alignments are layout-inline's sizing and border-box (alphabetic) is layout's (3); border-box with another alignment, and an atomic initial letter's alignment to other than the alphabetic baseline, wait on layout-inline (1b)
+property	initial-letter-align	inline	3	-	the alignment points are layout-inline's: its sizing of an inline letter's glyphs, and the root inline box's points, to which layout aligns an atomic letter and any letter's border box
 property	initial-letter-wrap	inline	3	-	none, first, all and a length through layout-inline's exclusion (3); grid waits on layout-inline (1b); all on an atomic initial letter, which has no glyph outline, is open (3.9e)
 property	inline-sizing	inline	3	-	stretch of an inline box in its line: layout sizes its fragment to the line box (3), as layout-inline's inline-box rectangles do
 property	text-box-trim	inline	3	-	layout asks layout-inline for the trim amounts at a block's first and last line

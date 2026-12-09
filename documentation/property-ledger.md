@@ -453,7 +453,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `image-rendering` | css-images | paint | - | 5 |  |  |  |
 | `image-resolution` | css-images-4 | layout | 3 | 5 | implemented (not-a-length, not-a-length) |  | it scales the natural size |
 | `initial-letter` | css-inline | layout | 3 | - | implemented (not-a-length, not-a-length) |  | an initial letter is an exclusion that layout composes from ordinary paragraphs; a fractional size or a sink past it waits on layout-inline (1b) |
-| `initial-letter-align` | css-inline | inline | 3 | - | implemented (not-a-length, not-a-length) |  | the alignments are layout-inline's sizing and border-box (alphabetic) is layout's (3); border-box with another alignment, and an atomic initial letter's alignment to other than the alphabetic baseline, wait on layout-inline (1b) |
+| `initial-letter-align` | css-inline | inline | 3 | - | implemented (not-a-length, not-a-length) |  | the alignment points are layout-inline's: its sizing of an inline letter's glyphs, and the root inline box's points, to which layout aligns an atomic letter and any letter's border box |
 | `initial-letter-wrap` | css-inline | inline | 3 | - | implemented (saturate, up) | yes | none, first, all and a length through layout-inline's exclusion (3); grid waits on layout-inline (1b); all on an atomic initial letter, which has no glyph outline, is open (3.9e) |
 | `inline-size` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `inline-sizing` | css-inline | inline | 3 | - | implemented (not-a-length, not-a-length) |  | stretch of an inline box in its line: layout sizes its fragment to the line box (3), as layout-inline's inline-box rectangles do |
