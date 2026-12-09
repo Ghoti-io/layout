@@ -484,6 +484,36 @@ const GLAYINLINE_Line * glay__inline_fragment_line(const GLAY_Fragment * fragmen
  */
 bool glay__inline_fragment_mark(const GLAY_Fragment * fragment, size_t * start, size_t * end);
 
+/** A `text-overflow` mark on one edge of a line (CSS Overflow 4). */
+typedef struct GLAY_InlineOverflowMark {
+  bool marked;            ///< The line's content overflows this edge and the edge's value puts a mark there.
+  /** Where the mark begins along the line, in the coordinates of glay__inline_fragment_line()'s runs (the smaller
+      coordinate): beside what is left of the content. Part of it may lie past the edge, where it is clipped. */
+  double pos;
+  const GLAYINLINE_Line * line; ///< The mark laid out as a paragraph of its own in the block's style: one line, from 0.
+  const char * text;      ///< Its text, which `line`'s byte offsets are into.
+  size_t length;
+} GLAY_InlineOverflowMark;
+
+/** What `text-overflow` does on one line (CSS Overflow 4): its marks, at the edge with the smaller coordinate along the
+    line (`low`) and at the other, and the clusters they hide (runs and glyphs of glay__inline_fragment_line()'s line, and
+    the bytes of its text they stand for). Painting leaves out the hidden glyphs, an atomic inline whose run is hidden,
+    and an annotation or decoration over hidden bytes, draws each mark at its place, and clips to the line box; nothing
+    moves in layout. */
+typedef struct GLAY_InlineTextOverflow {
+  GLAY_InlineOverflowMark low, high;
+  const GLAYINLINE_HiddenCluster * hidden;
+  size_t hidden_count;
+} GLAY_InlineTextOverflow;
+
+/**
+ * The `text-overflow` marks of a line's fragment (one glay__inline_layout() made): true, with `*out` filled and valid as
+ * long as the fragment is, when it has one; false, `*out` zeroed, for a line with none (its box does not clip, its edges'
+ * values only clip, its content overflows no edge with a mark, it is visually suppressed) and any other fragment. The
+ * public accessor for painting is designed with painting (step 5).
+ */
+bool glay__inline_fragment_text_overflow(const GLAY_Fragment * fragment, GLAY_InlineTextOverflow * out);
+
 /** A box whose `text-decoration-line` decorates a run of text (CSS Text Decoration 4, 2.1): the box, or with
     `first_line` the ::first-line of that box. */
 typedef struct GLAY_InlineDecoration {

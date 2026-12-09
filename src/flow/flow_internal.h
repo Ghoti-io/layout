@@ -168,13 +168,12 @@ bool glay__continue_discard(const GLAY_FlowProps * props, const GMARK_CSS_Comput
 /** CSS Overflow 4, `max-lines`: its integer (`*lines`, 0 for none; at most UINT32_MAX - 1) and whether it has `auto`. */
 void glay__max_lines(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, uint32_t * lines, bool * automatic);
 
-/** CSS Overflow 4, `text-overflow`: whether the value at the start edge of a line and at its end edge (`*start`, `*end`)
-    is `ellipsis` or a non-empty `<string>`, which put a mark in place of clipped content; `clip`, `fade` and `fade()`
-    only clip. One value is the end edge's; two are the line-left edge's and the line-right edge's, and the line-left
-    edge is the start edge in a left-to-right flow. `*start_string` and `*end_string` say that the edge's mark is a
-    `<string>`. */
+/** CSS Overflow 4, `text-overflow`: the value at the start edge of a line and at its end edge (`*start`, `*end`) where it
+    is `ellipsis` or a non-empty `<string>`, which put a mark in place of clipped content; NULL where it is `clip`,
+    `fade` or `fade()`, which only clip. One value is the end edge's; two are the line-left edge's and the line-right
+    edge's, and the line-left edge is the start edge in a left-to-right flow. */
 void glay__text_overflow_marks(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow,
-    bool * start, bool * end, bool * start_string, bool * end_string);
+    const GMARK_CSS_Value ** start, const GMARK_CSS_Value ** end);
 
 /** What a computed `display` makes, in step 3.1's terms. */
 typedef enum GLAY_DisplayKind {

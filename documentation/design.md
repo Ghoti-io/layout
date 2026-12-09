@@ -388,7 +388,7 @@ by hand, in the same way.
 | Containment and `content-visibility`, size containment | 3 | containment changes intrinsic sizing |
 | Replaced content: natural sizes, `aspect-ratio`, `object-fit`, `object-position` | 3 | the caller measures replaced content, form controls included, through an interface that comes with step 3 |
 | `calc()` with a percentage or a layout-time size | 3 | resolved at use from markup's unresolved expression |
-| Line clamping and `text-overflow` | 3 | built (3.7): the clamp point, the suppressed content, the automatic clamp point and the block overflow ellipsis (§12, "Line clamping"); `continue: discard` waits on fragmentation (7); a `text-overflow` mark, `balance` under a clamp, and an ellipsis in a paragraph with ruby are refused for it (1b) |
+| Line clamping and `text-overflow` | 3 | built (3.7): the clamp point, the suppressed content, the automatic clamp point and the block overflow ellipsis (§12, "Line clamping"); `text-overflow`'s marks (§12, "`text-overflow`"); `continue: discard` waits on fragmentation (7); `balance` under a clamp, an ellipsis in a paragraph with ruby, and a `text-overflow` mark on a line holding a transformed atomic inline are refused for it (1b) |
 | Container queries | 3 | built (3.8): size, scroll-state and style queries and `cq*` units answered from the boxes, laid out again until the answers settle, with markup's report of which styles read a container (§12, "Container queries"); a replaced or generated query container and a scroll-state container on the root wait (3.9) |
 | Positioned layout, anchor positioning, sticky geometry, the top layer, stacking contexts | 4 | |
 | Flex, grid and subgrid | 6 | |
@@ -3127,11 +3127,28 @@ not rebalance under a block ellipsis.
 (itself, or its nearest non-anonymous ancestor) whose computed `overflow-x` or
 `overflow-y` is not `visible`. `clip` clips at the edge, which is painting's,
 and needs nothing of layout. `ellipsis` or a `<string>` on an edge a line's
-content overflows replaces the content at that edge, which is
-layout-inline's to place: refused for it (1b) on that line. The two-value
-form gives the line-left and line-right edges, so in a right-to-left line the
-end is the first value. A line that fits, a suppressed line, or a box that
-does not clip has nothing to mark.
+content overflows replaces the content at that edge. The mark's text is made
+as the block overflow ellipsis's is (U+2026, or the string with its forced
+breaks collapsed as segment breaks), laid out once per block as a paragraph
+of its own in the block's style and the paragraph's direction, with the
+block's line height. layout-inline then decides each line
+(`glayinline_layout_text_overflow`): which clusters the mark hides, never the
+line's first character or atomic inline, which is clipped instead, and where
+the mark stands, beside what is left. The edges are the line box's: the
+content box's inline extent less an initial letter's exclusion, with the
+line's `text-indent` inside it, so an indented line that overflows is marked
+against the box and not against the indented band. Nothing moves ("ellipsing
+only affects rendering and must not affect layout"); a line fragment carries
+its marks, their place along the line, and the hidden clusters (runs and
+glyphs, and the bytes they stand for) for painting, which leaves the hidden
+ones out, draws the marks and clips. The two-value form gives the line-left
+and line-right edges, so in a right-to-left line the end is the first value,
+and in sideways-lr the line-left edge is the bottom. A line that fits, a
+suppressed line, or a box that does not clip has nothing to mark. CSS
+Overflow 4 ellipses "after relative positioning and other graphical
+transformations", where layout-inline hides by a cluster's place in the
+line: a marked line holding a transformed atomic inline is refused for it
+(1b), and relative positioning is refused already (position, step 4).
 
 **Container queries** (step 3.8; CSS Conditional 5). `container-type: size`
 and `inline-size` give the box size or inline-size containment and style

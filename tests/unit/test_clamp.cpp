@@ -19,7 +19,7 @@
  */
 
 // Line clamping (design.md §12, "Line clamping"): CSS Overflow 4's `continue`, `max-lines` and `block-ellipsis`, the legacy
-// `-webkit-line-clamp`, and what layout refuses of `text-overflow`. Text is set in Ahem at 10px with a 10px line height,
+// `-webkit-line-clamp`, and `text-overflow`. Text is set in Ahem at 10px with a 10px line height,
 // every glyph a 10px square, so every expected length is worked by hand from the spec's text. Where no pinned browser
 // lays a case out as the spec says (the scrollable overflow of suppressed content, the ellipsis's style under a
 // ::first-line), these tests are the only check.
@@ -824,28 +824,246 @@ TEST(Clamp, TextFitScalesTheEllipsisLine) {
 
 // ---- text-overflow ----
 
-// A line that overflows the end edge of a box that clips, under `ellipsis` there, is refused (layout-inline places the
-// mark); `clip` only clips, and a box that does not clip, or a line that fits, has nothing to mark. Two values are the
-// line-left and line-right edges: in a right-to-left line the end edge is the line-left one.
-TEST(Clamp, TextOverflowMarkOnAnOverflowingLineIsRefused) {
-  Page p("<div id=a>aaaaaaaa</div><div id=b>aaaaaaaa</div><div id=c>aaaaaaaa</div><div id=d>aa</div>"
-         "<div id=e>aaaaaaaa</div><div id=f>aaaaaaaa</div><div id=g>aaaaaaaa</div><div id=h>aaaaaaaa</div>",
-      kBase + "div{width:50px;white-space:nowrap;overflow:hidden} #a{text-overflow:ellipsis} #b{text-overflow:clip}"
-              " #c{text-overflow:ellipsis;overflow:visible} #d{text-overflow:ellipsis} #e{text-overflow:ellipsis clip}"
-              " #f{text-overflow:clip ellipsis} #g{direction:rtl;text-overflow:'x' clip}"
-              " #h{text-overflow:'x' ellipsis}");
+namespace {
+
+// What text-overflow does on a line, px and bytes: each edge's mark (its place and its text), the bytes hidden.
+struct Ov {
+  bool low = false, high = false;
+  double low_pos = -1, high_pos = -1, low_len = -1, high_len = -1, high_height = -1;
+  std::string low_text, high_text;
+  std::vector<std::pair<size_t, size_t>> hidden;
+};
+
+Ov overflow_of(const GLAY_Fragment * line) {
+  Ov o;
+  GLAY_InlineTextOverflow t;
+  if (!glay__inline_fragment_text_overflow(line, &t)) {
+    return o;
+  }
+  o.low = t.low.marked;
+  o.high = t.high.marked;
+  if (o.low) {
+    o.low_pos = t.low.pos;
+    o.low_len = t.low.line->extent;
+    o.low_text.assign(t.low.text, t.low.length);
+  }
+  if (o.high) {
+    o.high_pos = t.high.pos;
+    o.high_len = t.high.line->extent;
+    o.high_height = t.high.line->box.height;
+    o.high_text.assign(t.high.text, t.high.length);
+  }
+  for (size_t i = 0; i < t.hidden_count; i++) {
+    o.hidden.push_back({t.hidden[i].start, t.hidden[i].end});
+  }
+  return o;
+}
+
+using Bytes = std::vector<std::pair<size_t, size_t>>;
+
+} // namespace
+
+// CSS Overflow 4, text-overflow: where a box clips, a line whose content overflows an edge whose value is ellipsis or
+// a <string> hides the characters "at the applicable edge(s) of the line as necessary to fit the ellipsis/string" and
+// places the mark "immediately adjacent" to what is left. It "only affects rendering and must not affect layout": the
+// line is as it was. In a 50px line of eight 10px a's, a 10px 'x' at the end hides the four a's any part of which is
+// within 10px of the edge or past it, and stands at 40px.
+TEST(Clamp, TextOverflowMarksTheEndEdge) {
+  Page p("<div id=a>aaaaaaaa</div><div id=b>aaaaaaaa</div>",
+      kBase + "div{width:50px;white-space:nowrap;overflow:hidden} #a{text-overflow:'x'} #b{text-overflow:ellipsis}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+  Lines a = lines_of(l.find(p.el("#a")));
+  ASSERT_EQ(a.f.size(), 1u);
+  Ov o = overflow_of(a.f[0]);
+  EXPECT_FALSE(o.low);
+  ASSERT_TRUE(o.high);
+  EXPECT_EQ(o.high_text, "x");
+  EXPECT_DOUBLE_EQ(o.high_len, 10);
+  EXPECT_DOUBLE_EQ(o.high_pos, 40);
+  // "The ellipsis is styled and baseline-aligned according to the block": its line is the block's line height (unlike
+  // the block overflow ellipsis's, which is zero).
+  EXPECT_DOUBLE_EQ(o.high_height, 10);
+  EXPECT_EQ(o.hidden, (Bytes{{4, 5}, {5, 6}, {6, 7}, {7, 8}}));
+  // Nothing moved: the line is as long as its content, and the box is as it was.
+  EXPECT_DOUBLE_EQ(content_end(a.f[0]), 80);
+  EXPECT_DOUBLE_EQ(H(l.find(p.el("#a"))), 10);
+  // ellipsis is U+2026, its length whatever the face that has it gives it.
+  Lines b = lines_of(l.find(p.el("#b")));
+  ASSERT_EQ(b.f.size(), 1u);
+  Ov e = overflow_of(b.f[0]);
+  ASSERT_TRUE(e.high);
+  EXPECT_EQ(e.high_text, "\xE2\x80\xA6");
+  EXPECT_GT(e.high_len, 0);
+  EXPECT_LE(e.high_pos + e.high_len, 50 + 1e-9);
+  EXPECT_FALSE(e.hidden.empty());
+}
+
+// Nothing is marked where nothing overflows a marked edge: `clip` only clips; a box that does not clip; a line that
+// fits; an edge the line does not reach past (an overflowing end under a start-edge mark).
+TEST(Clamp, TextOverflowMarksNothingElse) {
+  Page p("<div id=a>aaaaaaaa</div><div id=b>aaaaaaaa</div><div id=c>aa</div><div id=d>aaaaaaaa</div>",
+      kBase + "div{width:50px;white-space:nowrap;overflow:hidden;text-overflow:'x'} #a{text-overflow:clip}"
+              " #b{overflow:visible} #d{text-overflow:'x' clip}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+  for (const char * id : {"#a", "#b", "#c", "#d"}) {
+    Lines k = lines_of(l.find(p.el(id)));
+    ASSERT_EQ(k.f.size(), 1u) << id;
+    GLAY_InlineTextOverflow t;
+    EXPECT_FALSE(glay__inline_fragment_text_overflow(k.f[0], &t)) << id;
+    EXPECT_EQ(t.hidden_count, 0u) << id;
+  }
+}
+
+// Two values are the line-left and the line-right edges; one is the end edge, which in a right-to-left line is the
+// left. A line pulled back past its start by a negative text-indent overflows its start edge.
+TEST(Clamp, TextOverflowEdgesAndDirection) {
+  Page p("<div id=a>aaaaaaaa</div><div id=b>aaaaaaaa</div><div id=c>aaaaaaaa</div>",
+      kBase + "div{width:50px;white-space:nowrap;overflow:hidden} #a{direction:rtl;text-overflow:'x'}"
+              " #b{text-overflow:'x' 'y';text-indent:-15px} #c{direction:rtl;text-overflow:'x' clip;text-indent:-15px}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+  Ov a = overflow_of(lines_of(l.find(p.el("#a"))).f[0]);
+  EXPECT_FALSE(a.high);
+  ASSERT_TRUE(a.low);
+  EXPECT_EQ(a.low_text, "x");
+  EXPECT_DOUBLE_EQ(a.low_pos, 0);
+  Ov b = overflow_of(lines_of(l.find(p.el("#b"))).f[0]);
+  ASSERT_TRUE(b.low);
+  ASSERT_TRUE(b.high);
+  EXPECT_EQ(b.low_text, "x");
+  EXPECT_EQ(b.high_text, "y");
+  // The content is at -15 to 65 in a line box of 0 to 50 (the indent is inside the line box). The low edge hides what
+  // is within 10px of it, a2 and a3 (-5 to 15), not a1, which is clipped ("the first character or atomic inline-level
+  // element on a line must be clipped rather than ellipsed"); the high edge hides a6 to a8 (35 to 65).
+  EXPECT_EQ(b.hidden, (Bytes{{1, 2}, {2, 3}, {5, 6}, {6, 7}, {7, 8}}));
+  EXPECT_DOUBLE_EQ(b.low_pos, 5);
+  EXPECT_DOUBLE_EQ(b.high_pos, 35);
+  // In a right-to-left line the indent is at the right: the content, at -15 to 65, overflows both edges by 15px; the
+  // right is the start, where `clip` puts nothing, and the left the end, 'x', beside a3 (15 to 25 from the left).
+  Ov c = overflow_of(lines_of(l.find(p.el("#c"))).f[0]);
+  ASSERT_TRUE(c.low);
+  EXPECT_EQ(c.low_text, "x");
+  EXPECT_FALSE(c.high);
+  EXPECT_DOUBLE_EQ(c.low_pos, 5);
+  EXPECT_EQ(c.hidden.size(), 2u);
+}
+
+// In a vertical line the edges are along the column: one value is the end edge, the bottom of a vertical-rl line.
+TEST(Clamp, TextOverflowInAColumn) {
+  Page p("<div id=a>aaaaaaaa</div>",
+      kBase + "div{height:50px;writing-mode:vertical-rl;white-space:nowrap;overflow:hidden;text-overflow:'x'}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+  Ov a = overflow_of(lines_of(l.find(p.el("#a"))).f[0]);
+  EXPECT_FALSE(a.low);
+  ASSERT_TRUE(a.high);
+  EXPECT_DOUBLE_EQ(a.high_pos, 40);
+  EXPECT_EQ(a.hidden, (Bytes{{4, 5}, {5, 6}, {6, 7}, {7, 8}}));
+}
+
+// The indent is inside the line box whichever line it falls on: `each-line` indents a line after a forced break, and
+// `hanging` every line but the first; sideways-lr turns the line, its start at the bottom.
+TEST(Clamp, TextOverflowLineBoxAndIndent) {
+  Page p("<div id=a>aaaaaaaa<br>aaaaaaaa</div><div id=b>aa<br>aaaaaaaa</div><div id=c>aaaaaaaa</div>"
+         "<div id=d>aa<br>aaaaaaaa</div>",
+      kBase + "div{width:50px;height:50px;white-space:nowrap;overflow:hidden;text-overflow:'x' 'y'}"
+              " #a,#d{text-indent:-15px each-line} #b{text-indent:-15px hanging}"
+              " #c{writing-mode:sideways-lr;text-indent:-15px} #d::first-line{font-size:10px}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+  Lines a = lines_of(l.find(p.el("#a")));
+  ASSERT_EQ(a.f.size(), 2u);
+  for (size_t i = 0; i < 2; i++) {
+    Ov o = overflow_of(a.f[i]);
+    EXPECT_TRUE(o.low) << i;
+    EXPECT_DOUBLE_EQ(o.low_pos, 5) << i;
+    EXPECT_DOUBLE_EQ(o.high_pos, 35) << i;
+  }
+  // The first line is not indented under hanging, and fits; the second is.
+  Lines b = lines_of(l.find(p.el("#b")));
+  ASSERT_EQ(b.f.size(), 2u);
+  GLAY_InlineTextOverflow t;
+  EXPECT_FALSE(glay__inline_fragment_text_overflow(b.f[0], &t));
+  Ov b1 = overflow_of(b.f[1]);
+  EXPECT_TRUE(b1.low);
+  EXPECT_DOUBLE_EQ(b1.low_pos, 5);
+  EXPECT_DOUBLE_EQ(b1.high_pos, 35);
+  // Turned: the content runs up from 65 to -15 along the line; the start edge, the bottom, has 'x' over a3 to a2 (35
+  // to 55), and the end, the top, 'y' over a7 and a8 (-15 to 5), beside a6.
+  Ov c = overflow_of(lines_of(l.find(p.el("#c"))).f[0]);
+  ASSERT_TRUE(c.low);
+  ASSERT_TRUE(c.high);
+  EXPECT_EQ(c.low_text, "y");
+  EXPECT_EQ(c.high_text, "x");
+  EXPECT_DOUBLE_EQ(c.low_pos, 5);
+  EXPECT_DOUBLE_EQ(c.high_pos, 35);
+  EXPECT_EQ(c.hidden.size(), 5u);
+  // Under a ::first-line the second line is the ordinary paragraph's first, after the first line's forced break: both
+  // are indented.
+  Lines d = lines_of(l.find(p.el("#d")));
+  ASSERT_EQ(d.f.size(), 2u);
+  EXPECT_TRUE(overflow_of(d.f[0]).low);
+  Ov d1 = overflow_of(d.f[1]);
+  EXPECT_TRUE(d1.low);
+  EXPECT_DOUBLE_EQ(d1.low_pos, 5);
+}
+
+// An atomic inline is one cluster, hidden whole; one that is transformed is refused, since CSS Overflow 4 ellipses
+// "after relative positioning and other graphical transformations", where layout-inline hides by its place in the line.
+TEST(Clamp, TextOverflowAndAtomicInlines) {
+  Page p("<div id=a>aaa<span id=s></span>aa</div><div id=b>aaa<span id=t></span>aa</div>",
+      kBase + "div{width:50px;white-space:nowrap;overflow:hidden;text-overflow:'x'} span{display:inline-block;width:20px;height:10px}"
+              " #t{transform:translateX(-30px)}");
   Context cx(p, false);
   Laid l;
   ASSERT_NO_FATAL_FAILURE(lay(cx, l));
-  ASSERT_EQ(cx.refused.features.size(), 4u);
-  EXPECT_EQ(cx.refused.features[0], "text-overflow: ellipsis on a line that overflows (1b)");
-  EXPECT_EQ(cx.refused.nodes[0], p.el("#a"));
-  EXPECT_EQ(cx.refused.nodes[1], p.el("#f"));
-  EXPECT_EQ(cx.refused.features[2], "text-overflow: <string> on a line that overflows (1b)");
-  EXPECT_EQ(cx.refused.nodes[2], p.el("#g"));
-  // The edge the line overflows decides which mark is named: #h's end edge is `ellipsis`, its start edge a <string>.
-  EXPECT_EQ(cx.refused.features[3], "text-overflow: ellipsis on a line that overflows (1b)");
-  EXPECT_EQ(cx.refused.nodes[3], p.el("#h"));
+  ASSERT_EQ(cx.refused.features.size(), 1u);
+  EXPECT_EQ(cx.refused.features[0],
+      "text-overflow: a mark on a line holding a transformed atomic inline (CSS Overflow 4 ellipses after graphical "
+      "transformations; layout-inline hides by the untransformed place) (1b)");
+  EXPECT_EQ(cx.refused.nodes[0], p.el("#b"));
+  // Refused, the line is laid out as if unmarked.
+  GLAY_InlineTextOverflow t;
+  EXPECT_FALSE(glay__inline_fragment_text_overflow(lines_of(l.find(p.el("#b"))).f[0], &t));
+  // #s is at 30 to 50: within 10px of the edge, it is hidden, and the mark stands at 30.
+  Ov a = overflow_of(lines_of(l.find(p.el("#a"))).f[0]);
+  ASSERT_TRUE(a.high);
+  EXPECT_DOUBLE_EQ(a.high_pos, 30);
+  ASSERT_EQ(a.hidden.size(), 3u);
+}
+
+// A suppressed line has no mark: lines after a clamp point are not rendered. The block overflow ellipsis's line is
+// handled first ("If a line has a block overflow ellipsis, then any handling relating to it ... occurs first. If the
+// line still overflows after that ... it is ellipsed according to the 'text-overflow' property").
+TEST(Clamp, TextOverflowAndTheBlockEllipsis) {
+  Page p("<div id=a>aaaaaaaa aaaaaaaa</div>",
+      kBase + "div{width:50px;overflow:hidden;text-overflow:'x';line-clamp:1;block-ellipsis:'zz'}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+  Lines a = lines_of(l.find(p.el("#a")));
+  ASSERT_GE(a.f.size(), 2u);
+  // The first line holds the block overflow ellipsis alone with its strut (no opportunity leaves room for it and
+  // content), which fits; then the content it displaced, suppressed.
+  std::string mark;
+  EXPECT_DOUBLE_EQ(ellipsis_of(a.f[0], &mark).length, 20);
+  for (size_t i = 0; i < a.f.size(); i++) {
+    GLAY_InlineTextOverflow t;
+    EXPECT_FALSE(glay__inline_fragment_text_overflow(a.f[i], &t)) << i;
+  }
 }
 
 // ---- the fragment interface ----

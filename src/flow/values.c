@@ -352,40 +352,32 @@ void glay__max_lines(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Styl
   }
 }
 
-/* One value of `text-overflow` puts a mark: `ellipsis`, or a `<string>` that is not empty (`*string` set for it). */
-static bool overflow_mark(const GMARK_CSS_Value * v, bool * string) {
-  if (glay__is_keyword(v, "ellipsis")) {
-    return true;
+/* A value of `text-overflow` that puts a mark: `ellipsis`, or a `<string>` that is not empty; NULL for any other. */
+static const GMARK_CSS_Value * overflow_mark(const GMARK_CSS_Value * v) {
+  if (glay__is_keyword(v, "ellipsis") || (v && v->kind == GMARK_CSS_VAL_STRING && v->text.length > 0)) {
+    return v;
   }
-  if (v && v->kind == GMARK_CSS_VAL_STRING && v->text.length > 0) {
-    *string = true;
-    return true;
-  }
-  return false;
+  return NULL;
 }
 
 void glay__text_overflow_marks(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow,
-    bool * start, bool * end, bool * start_string, bool * end_string) {
+    const GMARK_CSS_Value ** start, const GMARK_CSS_Value ** end) {
   const GMARK_CSS_Value * v = gmark_css_computed_root(style, props->text_overflow);
   bool ltr = flow->direction != GMARK_CSS_DIRECTION_RTL;
-  bool s0 = false, s1 = false;
-  *start = *end = *start_string = *end_string = false;
+  *start = *end = NULL;
   if (!v) {
     return;
   }
   if (v->kind == GMARK_CSS_VAL_LIST && v->child_count == 2) {
     /* "the first value applies to the line-left edge, and the second value applies to the line-right edge" (CSS
        Overflow 4, text-overflow); line-left is the start side of a left-to-right line (CSS Writing Modes 4). */
-    bool left = overflow_mark(&v->children[0], &s0), right = overflow_mark(&v->children[1], &s1);
+    const GMARK_CSS_Value * left = overflow_mark(&v->children[0]), * right = overflow_mark(&v->children[1]);
     *start = ltr ? left : right;
     *end = ltr ? right : left;
-    *start_string = *start && (ltr ? s0 : s1);
-    *end_string = *end && (ltr ? s1 : s0);
     return;
   }
   /* "If there is one value, it applies only to the end line box edge." */
-  *end = overflow_mark(glay__value_single(v), &s0);
-  *end_string = *end && s0;
+  *end = overflow_mark(glay__value_single(v));
 }
 
 const GMARK_CSS_Value * glay__value_single(const GMARK_CSS_Value * v) {

@@ -225,7 +225,7 @@ property	text-emphasis-style	inline	1b	5	emphasis marks can increase the line's 
 property	text-emphasis-position	inline	3	5
 property	text-emphasis-skip	inline	3	5
 property	text-emphasis-color	paint	-	5
-property	text-overflow	layout	1b,3	5	layout reads it where a box clips its lines: a line that overflows an edge whose value is ellipsis or a <string> is refused for layout-inline (1b), which places the mark; clip and fade() only clip, which is layout-paint's
+property	text-overflow	layout	1b,3	5	layout reads it where a box clips its lines: on a line that overflows an edge whose value is ellipsis or a <string>, layout-inline places the mark and says what it hides, which the line's fragment carries (3); a marked line holding a transformed atomic inline is refused for layout-inline (1b), which hides by the untransformed place; drawing the mark, leaving out what it hides, and clip and fade() are layout-paint's
 property	continue	layout	3,7	5	collapse, and -webkit-legacy on a vertical legacy box, make a block container a line-clamp container (3); discard makes it a fragmentation container (7); leaving out what a clamp point suppresses is layout-paint's
 property	max-lines	layout	3,7	-	the line-based and automatic clamp points of a line-clamp container (3); the region break it forces on a fragmentation container (7)
 property	block-ellipsis	layout	3	5	layout places the block overflow ellipsis on the line before a clamp point; drawing it is layout-paint's

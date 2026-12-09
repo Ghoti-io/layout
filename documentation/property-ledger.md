@@ -774,7 +774,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `text-indent` | css-text-4 | inline | 3 | - | implemented (saturate, up) | yes |  |
 | `text-justify` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `text-orientation` | css-writing-modes | layout | 3 | - | implemented (not-a-length, not-a-length) |  |  |
-| `text-overflow` | css-overflow-4 | layout | 1b,3 | 5 | implemented (not-a-length, not-a-length) | yes | layout reads it where a box clips its lines: a line that overflows an edge whose value is ellipsis or a <string> is refused for layout-inline (1b), which places the mark; clip and fade() only clip, which is layout-paint's |
+| `text-overflow` | css-overflow-4 | layout | 1b,3 | 5 | implemented (not-a-length, not-a-length) | yes | layout reads it where a box clips its lines: on a line that overflows an edge whose value is ellipsis or a <string>, layout-inline places the mark and says what it hides, which the line's fragment carries (3); a marked line holding a transformed atomic inline is refused for layout-inline (1b), which hides by the untransformed place; drawing the mark, leaving out what it hides, and clip and fade() are layout-paint's |
 | `text-rendering` | SVG | paint | - | 5 |  |  | a rendering hint: the shaper is not given it, and layout-paint's rasterizer may read it |
 | `text-shadow` | css-text-decor-4 | paint | - | 5b |  | yes | shadows are effects |
 | `text-size-adjust` | css-size-adjust | none | - | - |  | yes | adjusts the computed font size, which is markup's |

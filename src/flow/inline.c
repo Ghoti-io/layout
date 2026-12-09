@@ -1793,15 +1793,46 @@ static void holder_release(void * p) {
   h->a->free_fn(h->a->ctx, h);
 }
 
-/* What a line's fragment carries: its paragraph, held, and which line of it it is. */
+/* A `text-overflow` mark (CSS Overflow 4) laid out: its text as a paragraph of its own (mark_lay()), one line. Shared by
+   the line fragments it marks, one reference each. */
+typedef struct OverflowMark {
+  GCU_Atomic_Size refs;
+  const GLAY_Allocator * a;
+  char * text;
+  size_t length;
+  GLAYINLINE_Paragraph * paragraph;
+  GLAYINLINE_Layout layout;
+  double advance;
+} OverflowMark;
+
+static void overflow_mark_release(OverflowMark * m) {
+  if (!m || gcu_atomic_size_fetch_sub(&m->refs, 1) != 1) {
+    return;
+  }
+  glayinline_layout_free(&m->layout);
+  glayinline_paragraph_free(m->paragraph);
+  m->a->free_fn(m->a->ctx, m->text);
+  m->a->free_fn(m->a->ctx, m);
+}
+
+/* What a line's fragment carries: its paragraph, held, and which line of it it is; and where `text-overflow` marks it,
+   what it does at each edge (low: the smaller coordinate along the line), each edge's mark held, and the clusters it
+   hides (owned). */
 typedef struct LineRef {
   Holder * h;
   size_t line;
+  GLAYINLINE_TextOverflowEdge low, high;
+  OverflowMark * low_mark, * high_mark;
+  GLAYINLINE_HiddenCluster * hidden;
+  size_t hidden_count;
 } LineRef;
 
 static void lineref_release(void * p) {
   LineRef * ref = (LineRef *)p;
   Holder * h = ref->h;
+  overflow_mark_release(ref->low_mark);
+  overflow_mark_release(ref->high_mark);
+  h->a->free_fn(h->a->ctx, ref->hidden);
   h->a->free_fn(h->a->ctx, ref);
   holder_release(h);
 }
@@ -1837,6 +1868,32 @@ bool glay__inline_fragment_mark(const GLAY_Fragment * fragment, size_t * start, 
   if (end) {
     *end = h->mark_end;
   }
+  return true;
+}
+
+bool glay__inline_fragment_text_overflow(const GLAY_Fragment * fragment, GLAY_InlineTextOverflow * out) {
+  const LineRef * ref = glay_fragment_box(fragment) ? NULL : (const LineRef *)glay__fragment_attachment(fragment);
+  const OverflowMark * marks[2];
+  GLAY_InlineOverflowMark * edges[2];
+  memset(out, 0, sizeof *out);
+  if (!ref || !(ref->low.marked || ref->high.marked)) {
+    return false;
+  }
+  marks[0] = ref->low.marked ? ref->low_mark : NULL;
+  marks[1] = ref->high.marked ? ref->high_mark : NULL;
+  edges[0] = &out->low;
+  edges[1] = &out->high;
+  for (int i = 0; i < 2; i++) {
+    if (marks[i]) {
+      edges[i]->marked = true;
+      edges[i]->pos = i ? ref->high.mark_pos : ref->low.mark_pos;
+      edges[i]->line = &marks[i]->layout.lines[0];
+      edges[i]->text = marks[i]->text;
+      edges[i]->length = marks[i]->length;
+    }
+  }
+  out->hidden = ref->hidden;
+  out->hidden_count = ref->hidden_count;
   return true;
 }
 
@@ -4469,8 +4526,9 @@ typedef struct Para {
   Holder ** fit;
   size_t fit_count;
   /* The flow it was laid out in (lay_paragraphs()): from `start_byte` to `end_byte` (0: its end), its first line the
-     block's line `line_base`, from `top`. */
+     block's line `line_base`, from `top`; `after_break`: the line before that one ended at a forced break. */
   size_t start_byte, end_byte, line_base;
+  bool after_break;
   double top;
   /* CSS Overflow 4 `block-ellipsis` (ellipsis_make()): its lines from `tail_after` on are what the block overflow
      ellipsis displaced and the rest, after the ellipsis's line, all visually suppressed. SIZE_MAX: none. And the line
@@ -5688,9 +5746,11 @@ static GLAY_Result lay_paragraphs(Para * o, Para * f, Room * room, double top, L
   fo.policy = GLAYINLINE_FLOW_PROGRESS;
   room->first_top = top;
   o->start_byte = o->end_byte = o->line_base = 0;
+  o->after_break = false;
   o->top = top;
   if (f) {
     f->start_byte = f->end_byte = f->line_base = 0;
+    f->after_break = false;
     f->top = top;
   }
   if (!f) {
@@ -5737,6 +5797,7 @@ static GLAY_Result lay_paragraphs(Para * o, Para * f, Room * room, double top, L
       }
       o->start_byte = fo.start_byte;
       o->line_base = fo.line_base;
+      o->after_break = f->h->layout.line_count && f->h->layout.lines[f->h->layout.line_count - 1].last;
       o->top = fo.top;
       if ((lr = glayinline_paragraph_layout_boxes(o->h->paragraph, &fo, &o->h->layout, &ie)) != GLAYINLINE_OK) {
         return to_glay(lr, &ie, error);
@@ -6180,9 +6241,9 @@ typedef struct Emit {
      lines of content a block overflow ellipsis displaced begin, where the content ends (`tail_cut`). */
   bool plan_found, tail_cut;
   GLAY_Unit tail_top;
-  /* `text-overflow` of the box whose lines these are (CSS Overflow 4: an anonymous block's is its block container's): a
-     mark at the start or end edge of a line, where that box clips. A line that overflows such an edge is refused. */
-  bool mark_start, mark_end, start_string, end_string;
+  /* `text-overflow` of the box whose lines these are (CSS Overflow 4: an anonymous block's is its block container's): the
+     mark at the start or end edge of a line, where that box clips, laid out (held; NULL: none). */
+  OverflowMark * mark_start, * mark_end;
 } Emit;
 
 /* Record a refusal of the inline formatting context's box, once each. */
@@ -6233,15 +6294,15 @@ static void clamp_plan(const Laid * laid, ClampCount c, bool follows, Para ** ep
   }
 }
 
-/* The text of the block overflow ellipsis of `style` (CSS Overflow 4, `block-ellipsis`), in `*out` (owned, NULL for none:
-   `no-ellipsis` or the empty string): U+2026 for `ellipsis`, or the `<string>` with "all forced line breaks inside the
-   specified string (regardless of 'white-space' value) ... collapsed, as defined for collapsible segment breaks" (CSS
-   Text 3, 4.1.1 and 4.1.3: consecutive segment breaks are one; under white space that collapses, the spaces and tabs around
+/* The text of a mark CSS Overflow 4 sets in place of content, the block overflow ellipsis (`block-ellipsis`) or a
+   `text-overflow` mark, whose value is `v`, in `*out` (owned, NULL for none: `no-ellipsis` or the empty string): U+2026
+   for `ellipsis`, or the `<string>` with "all forced line breaks inside the specified string (regardless of
+   'white-space' value) ... collapsed, as defined for collapsible segment breaks" (both properties say so; CSS Text 3,
+   4.1.1 and 4.1.3: consecutive segment breaks are one; under white space `ws` that collapses, the spaces and tabs around
    one go; then it is removed or made a space by the rule layout-inline applies to every segment break,
    glayinline_segment_break_removed(), in the content language `lang` of the root inline box it is in). */
-static GLAY_Result ellipsis_text(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, GLAYINLINE_WhiteSpaceCollapse ws,
+static GLAY_Result mark_text(const GLAY_InlineEnv * env, const GMARK_CSS_Value * v, GLAYINLINE_WhiteSpaceCollapse ws,
     GLAYINLINE_ContentLanguage lang, char ** out, size_t * length, GLAY_Error * error) {
-  const GMARK_CSS_Value * v = get(style, env->flow->block_ellipsis);
   const GLAY_Allocator * a = env->a;
   bool collapse = ws == GLAYINLINE_WHITE_SPACE_COLLAPSE_COLLAPSE || ws == GLAYINLINE_WHITE_SPACE_COLLAPSE_PRESERVE_BREAKS ||
                   ws == GLAYINLINE_WHITE_SPACE_COLLAPSE_DISCARD;
@@ -6251,7 +6312,7 @@ static GLAY_Result ellipsis_text(const GLAY_InlineEnv * env, const GMARK_CSS_Com
   *length = 0;
   if (glay__is_keyword(v, "ellipsis")) {
     if (!(t = (char *)a->calloc_fn(a->ctx, 4, 1))) {
-      return fail(error, GLAY_ERR_OOM, "Out of memory making a block overflow ellipsis", NULL);
+      return fail(error, GLAY_ERR_OOM, "Out of memory making an ellipsis", NULL);
     }
     memcpy(t, "\xE2\x80\xA6", 3);
     *out = t;
@@ -6263,7 +6324,7 @@ static GLAY_Result ellipsis_text(const GLAY_InlineEnv * env, const GMARK_CSS_Com
   }
   n = v->text.length;
   if (!(t = (char *)a->calloc_fn(a->ctx, n + 1, 1))) {
-    return fail(error, GLAY_ERR_OOM, "Out of memory making a block overflow ellipsis", NULL);
+    return fail(error, GLAY_ERR_OOM, "Out of memory making an ellipsis", NULL);
   }
   for (size_t i = 0; i < n;) {
     const char * s = v->text.data;
@@ -6302,25 +6363,32 @@ static GLAY_Result ellipsis_text(const GLAY_InlineEnv * env, const GMARK_CSS_Com
   return GLAY_OK;
 }
 
-/* The advance of the block overflow ellipsis `text` (CSS Overflow 4, `block-ellipsis`): laid out as a paragraph of its
-   own in the style of the root inline box of the ordinary paragraph `o` ("an anonymous inline whose parent is the block
-   container's root inline box", never in the ::first-line), as one unbreakable piece in direction `dir`, its line
-   height zero. */
-static GLAY_Result mark_advance(const GLAY_Allocator * a, const Para * o, GFNT_BidiDirection dir, const char * text, size_t length,
-    double * advance, GLAY_Error * error) {
+/* The block overflow ellipsis of `style` (CSS Overflow 4, `block-ellipsis`), its text as mark_text() gives it. */
+static GLAY_Result ellipsis_text(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, GLAYINLINE_WhiteSpaceCollapse ws,
+    GLAYINLINE_ContentLanguage lang, char ** out, size_t * length, GLAY_Error * error) {
+  return mark_text(env, get(style, env->flow->block_ellipsis), ws, lang, out, length, error);
+}
+
+/* A mark CSS Overflow 4 sets, `text`, laid out as a paragraph of its own in the style of the root inline box of the
+   ordinary paragraph `o` (never the ::first-line's), as one unbreakable piece in direction `dir`, in `*para` and
+   `*layout` (one line, `*advance` long; the caller frees both, whatever this returns). The block overflow ellipsis is
+   "an anonymous inline whose parent is the block container's root inline box", its line height zero (`zero`); a
+   `text-overflow` mark "is styled and baseline-aligned according to the block". */
+static GLAY_Result mark_lay(const GLAY_Allocator * a, const Para * o, GFNT_BidiDirection dir, const char * text, size_t length, bool zero,
+    GLAYINLINE_Paragraph ** para, GLAYINLINE_Layout * layout, double * advance, GLAY_Error * error) {
   GLAYINLINE_ParagraphOptions po = o->po;
   GLAYINLINE_TextStyle strut = o->h->strut;
   GLAYINLINE_TextSpan span;
-  GLAYINLINE_Paragraph * para = NULL;
-  GLAYINLINE_Layout layout;
   GLAYINLINE_Error ie;
   GLAYINLINE_Result lr;
   double mc = 0;
-  GLAY_Result r = GLAY_OK;
   memset(&ie, 0, sizeof ie);
-  memset(&layout, 0, sizeof layout);
-  strut.line_height.kind = GLAYINLINE_LINE_HEIGHT_LENGTH; /* "This inline is assigned line-height: 0" */
-  strut.line_height.value = 0;
+  *para = NULL;
+  memset(layout, 0, sizeof *layout);
+  if (zero) {
+    strut.line_height.kind = GLAYINLINE_LINE_HEIGHT_LENGTH; /* "This inline is assigned line-height: 0" */
+    strut.line_height.value = 0;
+  }
   memset(&span, 0, sizeof span);
   span.length = length;
   span.style = strut;
@@ -6344,18 +6412,25 @@ static GLAY_Result mark_advance(const GLAY_Allocator * a, const Para * o, GFNT_B
   po.no_wrap = true; /* "an unbreakable string" */
   po.text_wrap_style = GLAYINLINE_TEXT_WRAP_AUTO;
   po.strut_style = &strut;
-  if ((lr = glayinline_paragraph_create(text, length, &span, 1, &po, a, &para, &ie)) != GLAYINLINE_OK ||
-      (lr = glayinline_paragraph_max_content(para, &mc)) != GLAYINLINE_OK ||
-      (lr = glayinline_paragraph_layout(para, mc, &layout, &ie)) != GLAYINLINE_OK) {
-    glayinline_paragraph_free(para);
+  if ((lr = glayinline_paragraph_create(text, length, &span, 1, &po, a, para, &ie)) != GLAYINLINE_OK ||
+      (lr = glayinline_paragraph_max_content(*para, &mc)) != GLAYINLINE_OK ||
+      (lr = glayinline_paragraph_layout(*para, mc, layout, &ie)) != GLAYINLINE_OK) {
     return to_glay(lr, &ie, error);
   }
-  if (layout.line_count != 1 || !isfinite(layout.lines[0].extent) || layout.lines[0].extent < 0) {
-    r = fail(error, GLAY_ERR_INTERNAL, "layout-inline set a block overflow ellipsis on other than one line", "layout-inline");
+  if (layout->line_count != 1 || !isfinite(layout->lines[0].extent) || layout->lines[0].extent < 0) {
+    return fail(error, GLAY_ERR_INTERNAL, "layout-inline set an ellipsis on other than one line", "layout-inline");
   }
-  else {
-    *advance = layout.lines[0].extent;
-  }
+  *advance = layout->lines[0].extent;
+  return GLAY_OK;
+}
+
+/* The advance of the block overflow ellipsis `text` (CSS Overflow 4, `block-ellipsis`), laid out by mark_lay() with its
+   line height zero. */
+static GLAY_Result mark_advance(const GLAY_Allocator * a, const Para * o, GFNT_BidiDirection dir, const char * text, size_t length,
+    double * advance, GLAY_Error * error) {
+  GLAYINLINE_Paragraph * para = NULL;
+  GLAYINLINE_Layout layout;
+  GLAY_Result r = mark_lay(a, o, dir, text, length, true, &para, &layout, advance, error);
   glayinline_layout_free(&layout);
   glayinline_paragraph_free(para);
   return r;
@@ -6682,6 +6757,99 @@ done:
   return r;
 }
 
+/* The `text-indent` layout-inline applied to line `li` of `p` (as glayinline_lay_indent_band() does): the paragraph's
+   first line of the block, and with `each-line` each after a forced break; or under `hanging` every other line. */
+static double line_indent(const Para * p, size_t li) {
+  const GLAYINLINE_Layout * layout = &p->h->layout;
+  bool begins = p->line_base + li == 0 ||
+                (p->po.indent_each_line && (li ? li <= layout->line_count && layout->lines[li - 1].last : p->after_break));
+  return begins != p->po.hanging_indent ? p->po.text_indent : 0;
+}
+
+/* CSS Overflow 4, `text-overflow`, on line `idx` of `lh` (line `li` of `p`), whose fragment carries `ref`: where the box
+   clips (`em` holds a mark), the mark at an edge the line's content overflows, beside what is left of it, and the clusters
+   it hides, from layout-inline (glayinline_layout_text_overflow()), recorded in `ref`. "Ellipsing only affects rendering
+   and must not affect layout": nothing moves. The visible area is the line box ("inline content overflows its line box
+   edge"); the start edge is the low one unless the inline base direction runs against the axis positions grow along. */
+static GLAY_Result overflow_line(const Para * p, const Emit * em, const GMARK_CSS_Flow * flow, size_t li, const Holder * lh, size_t idx,
+    LineRef * ref, GLAY_InlineOut * out, GLAY_Error * error) {
+  const GLAYINLINE_Line * l = &lh->layout.lines[idx];
+  bool vert = vertical_flow(flow), far = far_start(flow);
+  double indent = line_indent(p, li);
+  OverflowMark * low = far ? em->mark_end : em->mark_start, * high = far ? em->mark_start : em->mark_end;
+  GLAYINLINE_TextOverflowOptions o;
+  GLAYINLINE_Error ie; /* (layout-inline's text-overflow reports no message: what to_glay() reads is left empty) */
+  GLAYINLINE_Result lr;
+  size_t count = 0;
+  const GLAY_Allocator * a = lh->a;
+  memset(&o, 0, sizeof o);
+  memset(&ie, 0, sizeof ie);
+  /* layout-inline's line box is the band the line was laid into, narrowed by the line's indent at its start edge
+     (and in sideways-lr turned with the line's content, from the band's far end: its long side from 0). The indent is
+     inside the line box (CSS Text 3, 8.1): put back. */
+  if (flow->writing_mode == GMARK_CSS_WRITING_MODE_SIDEWAYS_LR) {
+    o.low = 0;
+    o.high = l->box.height;
+  }
+  else {
+    o.low = vert ? l->box.y : l->box.x;
+    o.high = o.low + (vert ? l->box.height : l->box.width);
+  }
+  if (far) {
+    o.high += indent;
+  }
+  else {
+    o.low -= indent;
+  }
+  o.low_mark = low != NULL;
+  o.low_advance = low ? low->advance : 0;
+  o.high_mark = high != NULL;
+  o.high_advance = high ? high->advance : 0;
+  if ((lr = glayinline_layout_text_overflow(lh->paragraph, &lh->layout, idx, &o, &ref->low, &ref->high, NULL, 0, &count)) !=
+      GLAYINLINE_OK) {
+    return to_glay(lr, &ie, error);
+  }
+  if (!ref->low.marked && !ref->high.marked) {
+    return GLAY_OK;
+  }
+  /* "Ellipsing occurs after relative positioning and other graphical transformations": an atomic inline's transform
+     moves what is hidden, and layout-inline hides by where the line put it. */
+  for (size_t k = 0; k < l->run_count; k++) {
+    size_t atom = p->b.info[l->runs[k].span].atom;
+    if (atom != SIZE_MAX && p->b.atoms[atom].fragment && glay_fragment_transform(p->b.atoms[atom].fragment)) {
+      inline_refuse(out,
+          "text-overflow: a mark on a line holding a transformed atomic inline (CSS Overflow 4 ellipses after graphical "
+          "transformations; layout-inline hides by the untransformed place)",
+          "1b");
+      memset(&ref->low, 0, sizeof ref->low);
+      memset(&ref->high, 0, sizeof ref->high);
+      return GLAY_OK;
+    }
+  }
+  if (ref->low.marked) {
+    gcu_atomic_size_fetch_add(&low->refs, 1);
+    ref->low_mark = low;
+  }
+  if (ref->high.marked) {
+    gcu_atomic_size_fetch_add(&high->refs, 1);
+    ref->high_mark = high;
+  }
+  if (count) {
+    if (!(ref->hidden = (GLAYINLINE_HiddenCluster *)a->calloc_fn(a->ctx, count, sizeof *ref->hidden))) {
+      return fail(error, GLAY_ERR_OOM, "Out of memory holding what text-overflow hides", NULL);
+    }
+    ref->hidden_count = count;
+    if ((lr = glayinline_layout_text_overflow(lh->paragraph, &lh->layout, idx, &o, NULL, NULL, ref->hidden, count, &count)) !=
+            GLAYINLINE_OK ||
+        count != ref->hidden_count) {
+      return lr != GLAYINLINE_OK ? to_glay(lr, &ie, error)
+                                 : fail(error, GLAY_ERR_INTERNAL, "layout-inline counted text-overflow's hidden clusters twice differently",
+                                       "layout-inline");
+    }
+  }
+  return GLAY_OK;
+}
+
 /* Each line of `p`'s layout a fragment, a child of `builder` at `*top` below `origin`, on from there. Under a line clamp
    (`em`), the lines after the clamp point are laid out and marked visually suppressed, and what the clamp needs measured
    is (Emit). */
@@ -6754,6 +6922,13 @@ static GLAY_Result emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_Unit c
       ref->line = idx;
       gcu_atomic_size_fetch_add(&lh->refs, 1);
       glay__fragment_builder_attach(lb, ref, lineref_release);
+      /* CSS Overflow 4, `text-overflow`: where the box clips, a mark in place of what overflows an edge whose value puts
+         one. A line suppressed or with nothing on it has none. */
+      if (!ph && !suppressed && (em->mark_start || em->mark_end) &&
+          (r = overflow_line(p, em, flow, li, lh, idx, ref, out, error)) != GLAY_OK) {
+        glay_fragment_builder_discard(lb);
+        return r;
+      }
     }
     ls.inline_size = content_inline;
     ls.block_size = height;
@@ -6817,20 +6992,6 @@ static GLAY_Result emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_Unit c
     }
     if (r != GLAY_OK) {
       return r;
-    }
-    /* CSS Overflow 4, `text-overflow`: where the box clips, a mark in place of what overflows an edge whose value
-       puts one. */
-    if (!ph && !suppressed && (em->mark_start || em->mark_end)) {
-      bool before = glay_unit_cmp(flat.offset.inline_offset, glay_unit_zero()) < 0;
-      bool after = glay_unit_cmp(glay_unit_add(flat.offset.inline_offset, flat.size.inline_size, clamped), content_inline) > 0;
-      if (before && em->mark_start) {
-        inline_refuse(out, em->start_string ? "text-overflow: <string> on a line that overflows" : "text-overflow: ellipsis on a line that overflows",
-            "1b");
-      }
-      if (after && em->mark_end) {
-        inline_refuse(out, em->end_string ? "text-overflow: <string> on a line that overflows" : "text-overflow: ellipsis on a line that overflows",
-            "1b");
-      }
     }
     if (!ph && !suppressed) {
       GLAY_Unit base;
@@ -6918,20 +7079,58 @@ static GLAY_Result paragraphs_make(GLAY_InlineEnv * env, const GLAY_Box * box, c
   return r;
 }
 
-/* `text-overflow` of the lines of `box` (Emit): an anonymous block's is its block container's ("anonymous block boxes
-   ... take their value from their non-anonymous block container", CSS Overflow 4), and it applies "to block containers"
-   that clip ("overflow other than visible"). */
-static void overflow_marks(const GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, Emit * em) {
+/* A `text-overflow` mark of value `v` for the lines of the ordinary paragraph `o`: its text (mark_text(), under the
+   paragraph's white space), laid out by mark_lay() in the paragraph's direction ("treated as if they were wrapped in an
+   anonymous inline with 'unicode-bidi: isolate' which inherits 'direction' from the bidi paragraph"). NULL where the
+   string is left empty. */
+static GLAY_Result overflow_mark_make(const GLAY_InlineEnv * env, const Para * o, const GMARK_CSS_Value * v, const GLAY_Allocator * a,
+    OverflowMark ** out, GLAY_Error * error) {
+  OverflowMark * m;
+  GLAY_Result r;
+  *out = NULL;
+  if (!(m = (OverflowMark *)a->calloc_fn(a->ctx, 1, sizeof *m))) {
+    return fail(error, GLAY_ERR_OOM, "Out of memory making a text-overflow mark", NULL);
+  }
+  gcu_atomic_size_init(&m->refs, 1);
+  m->a = a;
+  if ((r = mark_text(env, v, o->po.white_space_collapse, o->h->strut.content_language, &m->text, &m->length, error)) != GLAY_OK ||
+      !m->text) {
+    overflow_mark_release(m);
+    return r;
+  }
+  if ((r = mark_lay(a, o, o->po.direction, m->text, m->length, false, &m->paragraph, &m->layout, &m->advance, error)) != GLAY_OK) {
+    overflow_mark_release(m);
+    return r;
+  }
+  *out = m;
+  return GLAY_OK;
+}
+
+/* `text-overflow` of the lines of `box` (Emit), whose ordinary paragraph is `o`: an anonymous block's is its block
+   container's ("anonymous block boxes ... take their value from their non-anonymous block container", CSS Overflow 4),
+   and it applies "to block containers" that clip ("overflow other than visible"). Its marks are laid out once for every
+   line. */
+static GLAY_Result overflow_marks(const GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, const Para * o,
+    const GLAY_Allocator * a, Emit * em, GLAY_Error * error) {
   const GLAY_Box * owner = box;
   const GMARK_CSS_Computed_Style * s;
+  const GMARK_CSS_Value * start = NULL, * end = NULL;
+  GLAY_Result r;
   while (owner && glay_box_anonymous(owner)) {
     owner = glay_box_parent(owner);
   }
   if (!owner || !(s = box_style(owner)) || (glay__is_keyword(get(s, env->flow->overflow_x), "visible") &&
                                             glay__is_keyword(get(s, env->flow->overflow_y), "visible"))) {
-    return;
+    return GLAY_OK;
   }
-  glay__text_overflow_marks(env->flow, s, flow, &em->mark_start, &em->mark_end, &em->start_string, &em->end_string);
+  glay__text_overflow_marks(env->flow, s, flow, &start, &end);
+  if (start && (r = overflow_mark_make(env, o, start, a, &em->mark_start, error)) != GLAY_OK) {
+    return r;
+  }
+  if (end && (r = overflow_mark_make(env, o, end, a, &em->mark_end, error)) != GLAY_OK) {
+    return r;
+  }
+  return GLAY_OK;
 }
 
 GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Unit content_inline,
@@ -6960,7 +7159,9 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
            error)) != GLAY_OK) {
     goto done;
   }
-  overflow_marks(env, box, flow, &em);
+  if ((r = overflow_marks(env, box, flow, &p, a, &em, error)) != GLAY_OK) {
+    goto done;
+  }
   /* The initial letter is the first line's: a raised one (its margin box above the first line box's top) moves every
      line down to keep it inside the block (CSS Inline 3, 7.4). */
   letter = twin ? &q.b.letter : &p.b.letter;
@@ -7113,6 +7314,8 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   }
   r = GLAY_OK;
 done:
+  overflow_mark_release(em.mark_start);
+  overflow_mark_release(em.mark_end);
   paragraph_free(a, &p);
   paragraph_free(a, &q);
   return r;
