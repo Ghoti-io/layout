@@ -49,6 +49,7 @@ struct GLAY_Box {
   const void * style;
   uint64_t style_version;
   const void * line_style;    /* on a ::first-line's first line (box_internal.h); NULL: its own style */
+  GLAY_Box * line_twin;       /* its subtree restyled for a ::first-line's first line (box_internal.h); NULL: none */
   uint64_t content_version;
   GLAY_LayoutResult * cached; /* the box's last layout result, when the tree caches (box_internal.h) */
   GLAY_MeasureResult * measured[GLAY_MEASURE_SLOTS]; /* its last measure results, most recent first */
@@ -132,8 +133,25 @@ void glay_box_tree_destroy(GLAY_BoxTree * tree) {
   tree->allocator->free_fn(tree->allocator->ctx, tree);
 }
 
+static GLAY_Result append_box(GLAY_BoxTree * tree, GLAY_Box * parent, const GLAY_BoxInit * init, bool linked, GLAY_Box ** out,
+    GLAY_Error * error);
+
 GLAY_Result glay_box_tree_append(GLAY_BoxTree * tree, GLAY_Box * parent, const GLAY_BoxInit * init,
     GLAY_Box ** out, GLAY_Error * error) {
+  return append_box(tree, parent, init, true, out, error);
+}
+
+GLAY_Result glay__box_tree_append_detached(GLAY_BoxTree * tree, GLAY_Box * parent, const GLAY_BoxInit * init, GLAY_Box ** out,
+    GLAY_Error * error) {
+  if (!parent) {
+    fail(error, GLAY_ERR_INVALID, "A detached box has a parent", "parent");
+    return GLAY_ERR_INVALID;
+  }
+  return append_box(tree, parent, init, false, out, error);
+}
+
+static GLAY_Result append_box(GLAY_BoxTree * tree, GLAY_Box * parent, const GLAY_BoxInit * init, bool linked, GLAY_Box ** out,
+    GLAY_Error * error) {
   GLAY_Box * b;
   if (!tree || !init || !out) {
     fail(error, GLAY_ERR_INVALID, "Appending a box needs a tree, what the box is made from, and somewhere to put it", NULL);
@@ -181,7 +199,7 @@ GLAY_Result glay_box_tree_append(GLAY_BoxTree * tree, GLAY_Box * parent, const G
   b->style = init->style;
   b->style_version = init->style_version;
   b->content_version = init->content_version;
-  if (parent) {
+  if (parent && linked) {
     if (parent->last_child) {
       parent->last_child->next_sibling = b;
     }
@@ -190,7 +208,7 @@ GLAY_Result glay_box_tree_append(GLAY_BoxTree * tree, GLAY_Box * parent, const G
     }
     parent->last_child = b;
   }
-  else {
+  else if (!parent) {
     tree->root = b;
   }
   tree->count++;
@@ -385,6 +403,14 @@ void glay__box_set_line_style(GLAY_Box * box, const void * style) {
 
 const void * glay__box_line_style(const GLAY_Box * box) {
   return box->line_style;
+}
+
+void glay__box_set_line_twin(GLAY_Box * box, GLAY_Box * twin) {
+  box->line_twin = twin;
+}
+
+GLAY_Box * glay__box_line_twin(const GLAY_Box * box) {
+  return box ? box->line_twin : NULL;
 }
 
 void glay__box_set_style(GLAY_Box * box, const void * style, uint64_t style_version) {

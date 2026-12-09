@@ -2124,17 +2124,34 @@ nested first lines). What an ancestor's `::first-line` does not set is the
 inner block's, not the ancestor's. What the nested ones leave the line is
 checked against the block as one `::first-line` is against its element. Each
 that decorates is a decorating box inside the innermost block, innermost
-first. A block whose first in-flow block child has no line has no first
+first.
+
+An atomic inline on the first line is one fragment of a child there ("the
+fragment of a child that occurs on the first line inherits any standard
+inherited properties ... from the ::first-line pseudo-element", §2.4), so its
+whole content inherits from the line: its own `em` lengths are of the line's
+font size, and its content is set in the line's font. Which line it is on is
+known only once the paragraph is laid out, so box generation gives it a line
+twin: its subtree again, each box styled through `style_with_parents` from the
+twin of the box it is in (its own style as an inline box's on the line,
+inheriting the rest from its element's parent), with its own `::first-line`
+and `::first-letter` remade from there. The first line's paragraph lays the
+twin out in its place; the other lines keep the box. One whose style on the
+line is its own in every property the line changes has none. The twin's boxes
+are checked as box generation checks the others', and what its original is
+refused for is not refused again. Twins are made at every box generation,
+as every style made from parents is, so a change inside the atomic inline
+reaches its twin. A block whose first in-flow block child has no line has no first
 formatted line ("If no such line exists, it has no first formatted line"), so
 neither its `::first-line` nor its `::first-letter` applies to anything, and a
 block after that child is set in its own style.
 
 Refused: without `style_with_parents`, more than one `::first-line`
 on a line, a box on the line that the `::first-line` changes, or a block whose
-line style is not the `::first-line` as its element has it (`-`); an atomic inline under a `::first-line` that
-changes the font or line height, whose content would inherit it (3.9d3: on the
-first line its whole subtree is restyled from the line, which needs a second
-layout of it for the first line's paragraph); a
+line style is not the `::first-line` as its element has it, or an atomic
+inline under a `::first-line` that changes what its content inherits (`-`); a
+default summary in an atomic inline the line restyles (markup (ee): the styled
+tree does not make its style from parents); a
 `white-space-collapse`, `text-wrap-mode`, `line-break`, `word-break`,
 `overflow-wrap`, `hyphens`, `hyphenate-limit-chars`, `-lines`, `-last` or
 `-zone`, `tab-size`, `hanging-punctuation`, `text-justify` or

@@ -375,6 +375,9 @@ TEST(FirstLine, WithoutParentedStylesABoxOnTheLineIsRefused) {
           "nest them) (-)"},
       {"<div id=a><div id=b>XX</div></div>", "#a::first-letter{color:red} #b::first-letter{color:blue}",
           "::first-letter inside another block's ::first-letter (the styled tree has no style_with_parents to nest them) (-)"},
+      {"<div id=a><span id=s>X</span></div>", "#a::first-line{font-size:30px} #s{display:inline-block}",
+          "an atomic inline under a ::first-line that changes what its content inherits (the styled tree has no "
+          "style_with_parents to make its content's style there) (-)"},
   };
   for (const auto & k : more) {
     Page q(k.body, std::string(kBase) + k.sheet);
@@ -427,6 +430,173 @@ TEST(FirstLine, NoneAfterAnEmptyBlock) {
   EXPECT_EQ(l.at(p.el("#s")), R(0, 0, 40, 20));
 }
 
+// CSS Pseudo 4, 2.4: "the fragment of a child that occurs on the first line inherits any standard inherited properties
+// ... from the ::first-line pseudo-element", and an atomic inline is one fragment: its content is set in the 40px font
+// (#i is "XX" at 40px, #s its second X), and its own `em` is the line's. One on a later line keeps its own style
+// (#k), and so does the box itself when the content after it is laid out again for the lines after the first (#t).
+TEST(FirstLine, AnAtomicInlinesContentInheritsFromIt) {
+  {
+    Page p("<div id=a><span id=i>X<span id=s>X</span></span> XX <span id=t>XX</span> XX XX <span id=k>X</span></div>",
+        std::string(kBase) + "#a{width:300px} #a::first-line{font-size:40px} #i, #k{display:inline-block}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.at(p.el("#i")), R(0, 0, 80, 40));
+    EXPECT_EQ(l.at(p.el("#s")), R(40, 0, 40, 40));
+    EXPECT_EQ(l.at(p.el("#t")), R(0, 40, 40, 20));
+    EXPECT_EQ(l.at(p.el("#k")), R(180, 40, 20, 20));
+  }
+  {
+    // "For all other properties, inheritance is from the non-pseudo parent": its `margin-left: inherit` is #a's 7px.
+    Page p("<div id=a><span id=i>X</span></div>",
+        std::string(kBase) + "#a{margin-left:7px} #a::first-line{font-size:40px} #i{display:inline-block;margin-left:inherit}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.at(p.el("#i")), R(14, 0, 40, 40));
+  }
+  {
+    // Its own width in its own em, 2em of the line's 10px; and its height.
+    Page p("<div id=a><span id=i>X</span><span id=m></span> XX</div>",
+        std::string(kBase) + "#a::first-line{font-size:10px} #i{display:inline-block;width:2em} #m{display:inline-block;width:3em;height:1em}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.at(p.el("#i")).w, px(20));
+    EXPECT_EQ(l.at(p.el("#m")).w, px(30));
+    EXPECT_EQ(l.at(p.el("#m")).h, px(10));
+  }
+  {
+    // Every line of it: the line height of 30px reaches its second line, and its own ::first-line is made from it there
+    // (10px of letter spacing at the 40px it inherits: 100px).
+    Page p("<div id=a><span id=i>XX<br>XX</span></div>",
+        std::string(kBase) + "#a::first-line{font-size:40px;line-height:30px} #i{display:inline-block} #i::first-line{letter-spacing:10px}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.at(p.el("#i")).w, px(100));
+    EXPECT_EQ(l.at(p.el("#i")).h, px(60));
+  }
+  {
+    // One inside another: the inner is inside the outer's content, which inherits.
+    Page p("<div id=a><span id=i><span id=j>X</span>X</span></div>",
+        std::string(kBase) + "#a::first-line{font-size:40px} #i, #j{display:inline-block}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.at(p.el("#i")), R(0, 0, 80, 40));
+    EXPECT_EQ(l.at(p.el("#j")), R(0, 0, 40, 40));
+  }
+  {
+    // Into a ::before, and through an element that generates no box, whose own letter spacing its text and #s take
+    // (Y at 40px, then Z and X each 40px and 5px).
+    Page p("<div id=a><span id=i><b id=c>Z<span id=s>X</span></b></span></div>",
+        std::string(kBase) +
+            "#a::first-line{font-size:40px} #i{display:inline-block} #c{display:contents;letter-spacing:5px} #i::before{content:'Y'}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.at(p.el("#i")), R(0, 0, 130, 40));
+    EXPECT_EQ(l.at(p.el("#s")), R(85, 0, 45, 40));
+  }
+  {
+    // Its own ::first-letter is made from it there: 1em of padding is 40px.
+    Page p("<div id=a><span id=i>XX</span></div>",
+        std::string(kBase) + "#a::first-line{font-size:40px} #i{display:inline-block} #i::first-letter{padding-left:1em}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.at(p.el("#i")), R(0, 0, 120, 40));
+  }
+  {
+    // An inline box in it split around a block keeps its edges on its first and last parts: 5px before the first X,
+    // after the last.
+    Page p("<div id=a><span id=i><b>X<span style='display:block'>Y</span>X</b></span></div>",
+        std::string(kBase) + "#a::first-line{font-size:40px} #i{display:inline-block} b{padding:0 5px}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.at(p.el("#i")), R(0, 0, 45, 120));
+  }
+  {
+    // One that skips its contents (CSS Contain 2) still does.
+    Page p("<div id=a><span id=i>XX</span></div>",
+        std::string(kBase) + "#a::first-line{font-size:40px} #i{display:inline-block;content-visibility:hidden}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.at(p.el("#i")).w, 0);
+  }
+}
+
+// What the line makes of an atomic inline's content is checked as its own is, once: #s's marks fit its half-leading at
+// 20px (6px of it, marks of 10px) and not at the 30px the line gives it (1px, marks of 15px); a refusal of its own is
+// not repeated for the line or for its twin's boxes and lines.
+TEST(FirstLine, AnAtomicInlinesContentIsCheckedOnTheLine) {
+  struct K {
+    const char * body;
+    const char * sheet;
+    const char * feature;
+  } cases[] = {
+      {"<span id=s>X</span>", "#a::first-line{font-size:30px} #s{text-emphasis-style:dot;line-height:32px}",
+          "text-emphasis-style: marks taller than twice the text's half-leading where it has some (CSS Ruby 1, 3.6 adds "
+          "leading for the rest without naming the side; layout-inline adds it on the marks' side) (1b)"},
+      {"<span id=s>X</span>", "#a::first-line{font-size:30px} #s{text-transform:math-auto}", "text-transform: math-auto (1b)"},
+      // Refused for its boxes (bidi_check()) and for its lines (a clamp), in it and in its twin alike: once.
+      {"<span id=s>X<span>Y</span></span>", "#a::first-line{font-size:30px} #s{unicode-bidi:isolate}",
+          "unicode-bidi: isolate, isolate-override or plaintext on an inline box whose content is more than one text run (1b)"},
+      {"aaaa bbbb cccc dddd", "#a::first-line{word-spacing:1px} #i{width:50px;font-size:10px;line-clamp:2;text-wrap-style:balance}",
+          "text-wrap-style: balance in a paragraph a line clamp truncates (1b)"},
+  };
+  for (const K & k : cases) {
+    Page p(std::string("<div id=a><span id=i>") + k.body + "</span></div>", std::string(kBase) + "#i{display:inline-block} " + k.sheet);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(cx.refused.features, std::vector<std::string>{k.feature}) << k.sheet;
+  }
+}
+
+// An atomic inline whose own style wins over all the line changes has no twin: it is laid out once.
+TEST(FirstLine, AnAtomicInlineTheLineDoesNotChangeHasNoTwin) {
+  auto layouts = [](const char * own) {
+    Page p("<div id=a><span id=i>X</span></div>", std::string(kBase) + "#a::first-line{font-size:40px} #i{display:inline-block;" + own + "}");
+    Context cx(p);
+    Laid l;
+    EXPECT_NO_FATAL_FAILURE(lay(l, cx));
+    return glay_context_stats(cx.c).layouts;
+  };
+  EXPECT_LT(layouts("font-size:20px"), layouts("color:red"));
+}
+
+// The twin is laid out again at every layout (its styles are made from parents, design.md §4) and gives the same answer;
+// a change inside the atomic inline reaches its twin.
+TEST(FirstLine, AnAtomicInlinesTwinIsRebuilt) {
+  Page p("<div id=a><span id=i>X<span id=s>X</span></span> XX</div>",
+      std::string(kBase) + "#a::first-line{font-size:40px} #i{display:inline-block} #s.u{font-size:10px}");
+  Context cx(p);
+  {
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.at(p.el("#s")), R(40, 0, 40, 40));
+  }
+  {
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.at(p.el("#s")), R(40, 0, 40, 40));
+    EXPECT_EQ(glay_context_stats(cx.c).box_builds, 2u);
+  }
+  ASSERT_EQ(gmark_tree_element_set_attribute(p.el("#s"), nullptr, nullptr, "class", "u", 1), GMARK_TREE_OK);
+  p.sync();
+  GLAY_Change ch{p.el("#s"), GLAY_CHANGE_STYLE};
+  ASSERT_EQ(glay_context_changed(cx.c, &ch, 1, nullptr), GLAY_OK);
+  {
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.at(p.el("#s")), R(40, 24, 10, 10)); // on its line's baseline, 32px down
+  }
+}
+
 TEST(FirstLine, Refusals) {
   refusals({
       {"<div id=a>X</div>", "#a::first-line{color:red}", nullptr},
@@ -442,8 +612,12 @@ TEST(FirstLine, Refusals) {
       {"<div id=a><span id=s>X</span></div>", "#a::first-line{font-size:30px} #s{letter-spacing:1px}", nullptr},
       // A size the ::first-line does not set is the box's own on the line too.
       {"<div id=a><span id=s>X</span></div>", "#a::first-line{letter-spacing:3px} #s{font-size:10px}", nullptr},
-      {"<div id=a>X<span id=s>Y</span></div>", "#a::first-line{font-size:30px} #s{display:inline-block}",
-          "an atomic inline under a ::first-line that changes the font or line height (its content inherits it) (3.9d3)"},
+      // An atomic inline on the line: its content inherits from it there (FirstLine.AnAtomicInlinesContentInheritsFromIt).
+      {"<div id=a>X<span id=s>Y</span></div>", "#a::first-line{font-size:30px} #s{display:inline-block}", nullptr},
+      {"<div id=a>X<img id=s></div>", "#a::first-line{font-size:30px} #s{width:1em}", nullptr},
+      {"<div id=a><details id=s open></details></div>", "#a::first-line{font-size:30px} #s{display:inline-block}",
+          "a details' default summary in an atomic inline under a ::first-line that changes what its content inherits (the "
+          "styled tree's style_with_parents does not make a default summary's style) (markup (ee))"},
       {"<div id=a><div id=b>X</div></div>", "#a::first-line{font-size:30px} #b{font-size:10px}", nullptr},
       {"<div id=a>X</div>", "#a::first-line{white-space:pre}", "::first-line: white-space-collapse other than its element's (1b)"},
       // The text properties a span reads are the line's own (FirstLine.TextPropertiesAreTheLinesOwn, test_text.cpp).

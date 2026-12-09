@@ -331,6 +331,9 @@ struct GLAY_Context {
   const GMARK_CSS_Computed_Style * gen_style;
   uint64_t gen_version;
   bool quiet;               /* box generation is only asking what an element would generate: refusals are not kept */
+  bool twin_checks;         /* making the line twins (line_twin()): a refusal their originals have is not kept again */
+  const GLAY_Box ** twin_blocks; /* the block containers whose atomic inlines get line twins once the boxes are checked */
+  size_t twin_count, twin_cap;
   GMARK_CSS_Property_Id * inherited; /* the inherited properties layout or layout-inline reads (the ledger's) */
   size_t inherited_count;
 
@@ -620,24 +623,32 @@ static void cq_sort(CQSnap * s) {
   s->n = k;
 }
 
+/* Release the styles of box `top`, of the boxes in it, and of their line twins' (glay__box_line_twin()), which the
+   context owns. */
+static void free_styles(GLAY_Box * top) {
+  for (GLAY_Box * b = top; b;) {
+    GLAY_Box * next = glay_box_first_child(b);
+    gmark_css_computed_free((GMARK_CSS_Computed_Style *)glay__mutable(glay_box_style(b)));
+    gmark_css_computed_free((GMARK_CSS_Computed_Style *)glay__mutable(glay__box_line_style(b)));
+    if (glay__box_line_twin(b)) {
+      free_styles(glay__box_line_twin(b));
+    }
+    while (!next && b && b != top) {
+      next = glay_box_next_sibling(b);
+      b = glay_box_parent(b);
+    }
+    b = next;
+  }
+}
+
 static void free_boxes(GLAY_Context * c) {
   GLAY_Box * b;
   if (!c->boxes) {
     return;
   }
   b = glay_box_tree_root(c->boxes);
-  while (b) {
-    GLAY_Box * next;
-    gmark_css_computed_free((GMARK_CSS_Computed_Style *)glay__mutable(glay_box_style(b)));
-    gmark_css_computed_free((GMARK_CSS_Computed_Style *)glay__mutable(glay__box_line_style(b)));
-    next = glay_box_first_child(b);
-    if (!next) {
-      while (b && !glay_box_next_sibling(b)) {
-        b = glay_box_parent(b);
-      }
-      next = b ? glay_box_next_sibling(b) : NULL;
-    }
-    b = next;
+  if (b) {
+    free_styles(b);
   }
   {
     GLAY_BoxCounts * n = glay__box_tree_counts(c->boxes);
@@ -648,6 +659,7 @@ static void free_boxes(GLAY_Context * c) {
   }
   glay_box_tree_destroy(c->boxes);
   c->boxes = NULL;
+  c->twin_count = 0;
   c->parented = false;
   map_clear(c->a, &c->map);
   glay__inline_parts_clear(&c->inl);
@@ -843,6 +855,7 @@ void glay_context_destroy(GLAY_Context * c) {
   glay__counters_destroy(c->counters);
   c->a->free_fn(c->a->ctx, c->inherited);
   c->a->free_fn(c->a->ctx, c->restyled);
+  c->a->free_fn(c->a->ctx, c->twin_blocks);
   c->a->free_fn(c->a->ctx, c->runin);
   c->a->free_fn(c->a->ctx, (void *)c->runin_text);
   c->a->free_fn(c->a->ctx, c->runin_before);
@@ -897,6 +910,12 @@ static GLAY_Result refuse(GLAY_Context * c, GLAY_Node node, GLAY_Pseudo pseudo, 
   /* With container queries the strict form keeps it too: a style read before its containers' boxes were laid out may
      not be the style the layout ends with, so it fails on the first refusal of the box tree it ends with
      (glay_context_layout()). */
+  for (size_t i = 0; c->twin_checks && i < c->refusal_count; i++) {
+    if (c->refusals[i].node == node && c->refusals[i].pseudo == pseudo && strcmp(c->refusals[i].feature, feature) == 0 &&
+        strcmp(c->refusals[i].step, step) == 0) {
+      return GLAY_OK;
+    }
+  }
   if (c->refusal_count == c->refusal_cap) {
     size_t cap = c->refusal_cap ? c->refusal_cap * 2 : 16;
     GLAY_Refusal * grown = (GLAY_Refusal *)c->a->realloc_fn(c->a->ctx, c->refusals, cap * sizeof *grown);
@@ -4632,18 +4651,19 @@ static GLAY_Node flat_parent(const GLAY_Context * c, GLAY_Node n, GLAY_Pseudo * 
   return up;
 }
 
-/* Inline box `q`'s style on a first line, the box it is in having `up` there and standing for element `top`, or its
-   pseudo-element `tp`: made with each element between its own and that in the flat tree that generates no box
-   (`display: contents`, a details' ::details-content among them), from the top down, as the first-line parent of the
-   next. */
-static GLAY_Result contents_line_style(GLAY_Context * c, const GLAY_Box * q, GLAY_Node top, GLAY_Pseudo tp,
-    const GMARK_CSS_Computed_Style * up, GMARK_CSS_Computed_Style ** out, GLAY_Error * error) {
+/* The style of element `node`, or of its pseudo-element `pseudo`, whose box is in the box standing for element `top` (or
+   its pseudo-element `tp`), whose style is `up`: made with each element between them in the flat tree that generates
+   no box (`display: contents`, a details' ::details-content among them), from the top down, `up` and each one made
+   being the next's first-line parent (`first_line`: on a first line a ::first-line styles) or its parent (inside an
+   atomic inline restyled for that line, line_twin()). */
+static GLAY_Result style_through(GLAY_Context * c, GLAY_Node node, GLAY_Pseudo pseudo, GLAY_Node top, GLAY_Pseudo tp,
+    const GMARK_CSS_Computed_Style * up, bool first_line, GMARK_CSS_Computed_Style ** out, GLAY_Error * error) {
   GMARK_CSS_Computed_Style * held = NULL;
-  GLAY_Node node = glay_box_node(q), done = top;
+  GLAY_Node done = top;
   GLAY_Pseudo donep = tp;
   GLAY_Result r;
   *out = NULL;
-  while (glay_box_pseudo(q) == GLAY_PSEUDO_NONE) {
+  while (pseudo == GLAY_PSEUDO_NONE) {
     GLAY_Node e = node, above = node;
     GLAY_Pseudo ep = GLAY_PSEUDO_NONE, ap = GLAY_PSEUDO_NONE;
     while ((above = flat_parent(c, above, &ap)) != NULL && !(above == done && ap == donep)) {
@@ -4655,7 +4675,8 @@ static GLAY_Result contents_line_style(GLAY_Context * c, const GLAY_Box * q, GLA
     }
     {
       GMARK_CSS_Computed_Style * made = NULL;
-      if ((r = parented_style(c, e, ep, NULL, held ? held : up, &made, error)) != GLAY_OK) {
+      const GMARK_CSS_Computed_Style * from = held ? held : up;
+      if ((r = parented_style(c, e, ep, first_line ? NULL : from, first_line ? from : NULL, &made, error)) != GLAY_OK) {
         gmark_css_computed_free(held);
         return r;
       }
@@ -4665,7 +4686,10 @@ static GLAY_Result contents_line_style(GLAY_Context * c, const GLAY_Box * q, GLA
       donep = ep;
     }
   }
-  r = parented_style(c, node, glay_box_pseudo(q), NULL, held ? held : up, out, error);
+  {
+    const GMARK_CSS_Computed_Style * from = held ? held : up;
+    r = parented_style(c, node, pseudo, first_line ? NULL : from, first_line ? from : NULL, out, error);
+  }
   gmark_css_computed_free(held);
   return r;
 }
@@ -4681,9 +4705,9 @@ static GLAY_Result contents_line_style(GLAY_Context * c, const GLAY_Box * q, GLA
    and what it sets wins over what `a` and the blocks between set (where several blocks' ::first-lines are on the line,
    they nest outermost first, first_line_nested()). Then each inline-level box in `a`'s inline content is made with its parent's. An
    anonymous box and a text run share their parent's; a `display: contents` element between a box and the box it is in
-   has its own made on the way (it generates no box, but what is in it inherits from it); a ::first-letter is made from
-   the box it is in, both ways; a marker and an atomic inline keep their own (their content is not the line's: an atomic
-   inline under a ::first-line that changes its font is refused, first_line_check()). The paragraph of the first line is
+   has its own made on the way (it generates no box, but what is in it inherits from it, style_through()); a ::first-letter is made from
+   the box it is in, both ways; a marker and an atomic inline keep their own (an atomic inline's content inherits from its
+   style on the line through a twin of its subtree, line_twin()). The paragraph of the first line is
    made in these styles for the whole of `a`'s content, of which it keeps the first line. Without the styled tree's
    style_with_parents (`parents` false) `a`'s is `fls` itself, which first_line_check() has found to be that style, and
    only a text run and an anonymous box take it from there: an element's box on the line is refused. Where more than one
@@ -4748,7 +4772,8 @@ static GLAY_Result first_line_styles(GLAY_Context * c, const GLAY_Box * b, const
       while (sb && !glay_box_node(sb)) {
         sb = glay_box_parent(sb);
       }
-      r = contents_line_style(c, q, style_node(parent), sb ? glay_box_pseudo(sb) : GLAY_PSEUDO_NONE, up, &made, error);
+      r = style_through(c, glay_box_node(q), glay_box_pseudo(q), style_node(parent), sb ? glay_box_pseudo(sb) : GLAY_PSEUDO_NONE, up,
+          true, &made, error);
     }
     if (r != GLAY_OK) {
       gmark_css_computed_free(made);
@@ -4810,6 +4835,181 @@ static GLAY_Result first_line_nested(GLAY_Context * c, const GLAY_Box * b, const
     }
   }
   *out = held;
+  return GLAY_OK;
+}
+
+/* ---- an atomic inline restyled for a first formatted line ---- */
+
+static GLAY_Result check_boxes(GLAY_Context * c, GLAY_Box * top, bool count, GLAY_Error * error);
+
+/* The style of box `o` in an atomic inline's twin (line_twin()), the twin of its parent being `tp`. A box that shares its
+   parent's style (an anonymous box, a text run in its element's box) shares the twin's; a text run whose element
+   generates no box (`display: contents`) has that element's made on the way. An element's box, or a pseudo-element's,
+   is made from the twin of the box it is in (style_through()), and a ::first-letter from the box it is in (CSS Pseudo
+   4, 3.1). */
+static GLAY_Result twin_style(GLAY_Context * c, const GLAY_Box * o, const GLAY_Box * tp, GMARK_CSS_Computed_Style ** out,
+    GLAY_Error * error) {
+  const GLAY_Box * op = glay_box_parent(o), * sb = op;
+  const GMARK_CSS_Computed_Style * up = (const GMARK_CSS_Computed_Style *)glay_box_style(tp);
+  GLAY_Node node = glay_box_node(o);
+  GLAY_Pseudo pseudo = glay_box_pseudo(o);
+  *out = NULL;
+  if (glay_box_style(o) == glay_box_style(op)) {
+    *out = gmark_css_computed_retain((GMARK_CSS_Computed_Style *)glay__mutable(up));
+    return GLAY_OK;
+  }
+  if (!node) {
+    return fail(error, GLAY_ERR_INTERNAL, "An anonymous box whose style is not its parent's was generated", NULL);
+  }
+  while (sb && !glay_box_node(sb)) {
+    sb = glay_box_parent(sb);
+  }
+  if (pseudo == GLAY_PSEUDO_NONE && c->tree->kind(c->tree->user, node) != GLAY_NODE_ELEMENT) {
+    node = flat_parent(c, node, &pseudo); /* a text run: its element's */
+  }
+  if (pseudo == GLAY_PSEUDO_FIRST_LETTER) {
+    return parented_style(c, node, GLAY_PSEUDO_FIRST_LETTER, up, NULL, out, error);
+  }
+  return style_through(c, node, pseudo, style_node(op), sb ? glay_box_pseudo(sb) : GLAY_PSEUDO_NONE, up, false, out, error);
+}
+
+/* What box generation keeps of box `o` besides its style, given to its twin `t`: its text, replaced content, HTML
+   rendering, skipping, the parts of a split inline box, and a block's ::first-line, made from the twin's style. */
+static GLAY_Result twin_extras(GLAY_Context * c, const GLAY_Box * o, GLAY_Box * t, GLAY_Error * error) {
+  size_t n = 0;
+  const char * text = glay_box_text(o, &n);
+  const GMARK_CSS_Computed_Style * fl = glay__inline_first_line_get(&c->inl, o);
+  unsigned parts = glay__inline_part_flags(&c->inl, o);
+  GLAY_Result r;
+  if (text && (r = glay__box_set_text(t, text, n, error)) != GLAY_OK) {
+    return r;
+  }
+  if (glay__box_replaced(o) && (r = glay__box_set_replaced(t, glay__box_replaced(o), error)) != GLAY_OK) {
+    return r;
+  }
+  glay__box_set_html(t, glay__box_html(o));
+  glay__box_set_skip(t, glay__box_skip(o));
+  if (parts && (r = glay__inline_part_mark(&c->inl, t, parts, error)) != GLAY_OK) {
+    return r;
+  }
+  if (fl) {
+    GMARK_CSS_Computed_Style * made = NULL;
+    if ((r = parented_style(c, glay_box_node(o), GLAY_PSEUDO_FIRST_LINE, (const GMARK_CSS_Computed_Style *)glay_box_style(t), NULL,
+             &made, error)) != GLAY_OK) {
+      return r;
+    }
+    r = glay__inline_first_line_put(&c->inl, t, made, error);
+    gmark_css_computed_free(made);
+    return r;
+  }
+  return GLAY_OK;
+}
+
+/* A box made for a twin: `o`'s, in `style` (taken), under `tp`, detached when `detached` (the twin's root). */
+static GLAY_Result twin_box(GLAY_Context * c, const GLAY_Box * o, GLAY_Box * tp, GMARK_CSS_Computed_Style * style, bool detached,
+    GLAY_Box ** out, GLAY_Error * error) {
+  GLAY_BoxInit init;
+  GLAY_Result r;
+  memset(&init, 0, sizeof init);
+  init.node = glay_box_node(o);
+  init.pseudo = glay_box_pseudo(o);
+  init.anonymous = glay_box_anonymous(o);
+  init.mode = glay_box_mode(o);
+  init.style = style;
+  init.style_version = glay_box_style_version(o);
+  init.content_version = glay_box_content_version(o);
+  r = detached ? glay__box_tree_append_detached(c->boxes, tp, &init, out, error) : glay_box_tree_append(c->boxes, tp, &init, out, error);
+  if (r != GLAY_OK) {
+    gmark_css_computed_free(style);
+  }
+  return r;
+}
+
+/* Atomic inline `q` on the first formatted line of its block container, whose ::first-line changes what the line's
+   content inherits. CSS Pseudo 4, 2.4: "the fragment of a child that occurs on the first line inherits any standard
+   inherited properties ... from the ::first-line pseudo-element", and an atomic inline is one fragment, so all its
+   content inherits from its style there (the portion "that does not occur on the first line always inherits from the
+   non-pseudo parent"). Which line it is on is known only once its paragraph is laid out, so it gets a twin
+   (glay__box_line_twin()): its subtree again, each box in its style on that line, made from the twin of the box it is
+   in (twin_style()), which the first line's paragraph lays out in its place (inline.c, block.c); the box itself is
+   kept for the other lines. Its own style there is made as an inline box's on the line is (first_line_styles()). An
+   atomic inline whose style there is its own in every property the line changes (its own declarations win) needs
+   none. The twin's boxes are checked as box generation checks the others' (check_boxes()). */
+static GLAY_Result line_twin(GLAY_Context * c, const GLAY_Box * q, GLAY_Error * error) {
+  const GLAY_Box * parent = glay_box_parent(q), * sb = parent;
+  const GMARK_CSS_Computed_Style * up = (const GMARK_CSS_Computed_Style *)glay__box_line_style(parent);
+  GMARK_CSS_Property_Id ids[GLAY_FIRST_LINE_PROPS];
+  GMARK_CSS_Computed_Style * own = NULL;
+  GLAY_Box * t = NULL, * tp;
+  const GLAY_Box * o;
+  GLAY_Result r;
+  for (o = q; o; o = next_in(o, q)) {
+    if (glay_box_pseudo(o) == GLAY_PSEUDO_DEFAULT_SUMMARY || glay_box_pseudo(o) == GLAY_PSEUDO_DEFAULT_SUMMARY_MARKER) {
+      return refuse(c, glay_box_node(q), glay_box_pseudo(q),
+          "a details' default summary in an atomic inline under a ::first-line that changes what its content inherits (the "
+          "styled tree's style_with_parents does not make a default summary's style)",
+          "markup (ee)", error);
+    }
+  }
+  while (sb && !glay_box_node(sb)) {
+    sb = glay_box_parent(sb);
+  }
+  if ((r = style_through(c, glay_box_node(q), glay_box_pseudo(q), style_node(parent), sb ? glay_box_pseudo(sb) : GLAY_PSEUDO_NONE, up,
+           true, &own, error)) != GLAY_OK) {
+    return r;
+  }
+  if (!glay__inline_first_line_props(&c->inl, own, (const GMARK_CSS_Computed_Style *)glay_box_style(q), ids)) {
+    gmark_css_computed_free(own);
+    return GLAY_OK;
+  }
+  if ((r = twin_box(c, q, (GLAY_Box *)glay__mutable(parent), own, true, &t, error)) != GLAY_OK) {
+    return r;
+  }
+  glay__box_set_line_twin((GLAY_Box *)glay__mutable(q), t); /* released with the box tree from here (free_boxes()) */
+  if ((r = twin_extras(c, q, t, error)) != GLAY_OK ||
+      (r = line_check(c, glay_box_node(q), glay_box_pseudo(q), q, (const GMARK_CSS_Computed_Style *)glay_box_style(t), error)) != GLAY_OK) {
+    return r;
+  }
+  /* Its subtree, in tree order: `tp` is the twin of `o`'s parent. */
+  for (o = glay_box_first_child(q), tp = t; o;) {
+    GMARK_CSS_Computed_Style * style = NULL;
+    GLAY_Box * n = NULL;
+    if ((r = twin_style(c, o, tp, &style, error)) != GLAY_OK || (r = twin_box(c, o, tp, style, false, &n, error)) != GLAY_OK ||
+        (r = twin_extras(c, o, n, error)) != GLAY_OK ||
+        (glay_box_style(n) != glay_box_style(tp) &&
+            (r = line_check(c, glay_box_node(o), glay_box_pseudo(o), o, (const GMARK_CSS_Computed_Style *)glay_box_style(n), error)) !=
+                GLAY_OK)) {
+      return r; /* `style`, made, is the box's or released (twin_box()) */
+    }
+    if (glay_box_first_child(o)) {
+      tp = n;
+      o = glay_box_first_child(o);
+      continue;
+    }
+    while (o && !glay_box_next_sibling(o)) {
+      o = glay_box_parent(o);
+      if (o == q) {
+        o = NULL;
+        break;
+      }
+      tp = glay_box_parent(tp);
+    }
+    o = o ? glay_box_next_sibling(o) : NULL;
+  }
+  return check_boxes(c, t, false, error);
+}
+
+/* The twins of the atomic inlines in the inline content of block container `a`, whose first formatted line a
+   ::first-line styles (line_twin()). */
+static GLAY_Result line_twins(GLAY_Context * c, const GLAY_Box * a, GLAY_Error * error) {
+  for (const GLAY_Box * q = glay_box_first_child(a); q;
+       q = glay__inline_atomic(&c->inl, q) || glay__inline_outside_marker(&c->inl, q) ? next_over(q, a) : next_in(q, a)) {
+    GLAY_Result r;
+    if (glay__inline_atomic(&c->inl, q) && !glay__inline_outside_marker(&c->inl, q) && !glay__pseudo_marker(glay_box_pseudo(q)) &&
+        (r = line_twin(c, q, error)) != GLAY_OK) {
+      return r;
+    }
+  }
   return GLAY_OK;
 }
 
@@ -4929,9 +5129,11 @@ static GLAY_Result first_line_check(GLAY_Context * c, const GLAY_Box * b, GLAY_E
       continue;
     }
     if (glay__inline_atomic(&c->inl, q)) {
-      if ((r = refuse(c, glay_box_node(q), glay_box_pseudo(q),
-               "an atomic inline under a ::first-line that changes the font or line height (its content inherits it)", "3.9d3", error)) !=
-          GLAY_OK) {
+      /* Its content inherits from its style on the line (line_twin()). */
+      if (!parents && (r = refuse(c, glay_box_node(q), glay_box_pseudo(q),
+                           "an atomic inline under a ::first-line that changes what its content inherits (the styled tree has "
+                           "no style_with_parents to make its content's style there)",
+                           "-", error)) != GLAY_OK) {
         gmark_css_computed_free(nested);
         return r;
       }
@@ -4950,7 +5152,22 @@ static GLAY_Result first_line_check(GLAY_Context * c, const GLAY_Box * b, GLAY_E
     gmark_css_computed_free(nested);
     return GLAY_OK;
   }
-  return first_line_styles(c, b, a, fls, parents, nested, error);
+  if ((r = first_line_styles(c, b, a, fls, parents, nested, error)) != GLAY_OK) {
+    return r;
+  }
+  if (parents && c->twin_count == c->twin_cap) {
+    size_t cap = c->twin_cap ? c->twin_cap * 2 : 8;
+    const GLAY_Box ** grown = (const GLAY_Box **)c->a->realloc_fn(c->a->ctx, (void *)c->twin_blocks, cap * sizeof *grown);
+    if (!grown) {
+      return fail(error, GLAY_ERR_OOM, "Out of memory keeping a block whose atomic inlines get line twins", NULL);
+    }
+    c->twin_blocks = grown;
+    c->twin_cap = cap;
+  }
+  if (parents) {
+    c->twin_blocks[c->twin_count++] = a; /* its atomic inlines' twins, once every box is checked (build()) */
+  }
+  return GLAY_OK;
 }
 
 /* Whether a code point is East Asian wide: East Asian Width F, W or H. */
@@ -5396,8 +5613,26 @@ static GLAY_Result build(GLAY_Context * c, GLAY_Error * error) {
     return r;
   }
   /* Once every text is known: the inline boxes whose edges layout-inline would lose. */
-  for (const GLAY_Box * b = root_box; b; b = next_in(b, icb)) {
-    if (c->cq && !glay_box_anonymous(b) && cq_box(b) && glay_box_style(b)) {
+  if ((r = check_boxes(c, root_box, true, error)) != GLAY_OK) {
+    return r;
+  }
+  /* The line twins (line_twin()), made once their originals are checked, so that what is refused of both is kept once;
+     a twin's own blocks may add more. */
+  c->twin_checks = true;
+  for (size_t i = 0; i < c->twin_count && r == GLAY_OK; i++) {
+    r = line_twins(c, c->twin_blocks[i], error);
+  }
+  c->twin_checks = false;
+  return r;
+}
+
+/* The checks box generation makes once every text is known, over box `top` and the boxes in it (the box tree's root's,
+   and a line twin's, line_twin()): the inline boxes whose edges layout-inline would lose, and the rest. `count`: count
+   the query containers. */
+static GLAY_Result check_boxes(GLAY_Context * c, GLAY_Box * top, bool count, GLAY_Error * error) {
+  GLAY_Result r;
+  for (const GLAY_Box * b = top; b; b = next_in(b, top)) {
+    if (count && c->cq && !glay_box_anonymous(b) && cq_box(b) && glay_box_style(b)) {
       GMARK_CSS_Container_Info info;
       if (gmark_css_container_info((const GMARK_CSS_Computed_Style *)glay_box_style(b), &info) == GMARK_CSS_OK &&
           (info.types & (GMARK_CSS_CONTAINER_TYPE_SIZE | GMARK_CSS_CONTAINER_TYPE_INLINE_SIZE | GMARK_CSS_CONTAINER_TYPE_SCROLL_STATE))) {
@@ -6114,11 +6349,22 @@ GLAY_Result glay_context_layout(GLAY_Context * c, const GLAY_Environment * env, 
     return r;
   }
   /* What the layout refused once geometry was known (GLAY_LayoutRefusal): the strict form fails on the first, the
-     reporting form reports each, after box generation's. A cached result carries its own. */
+     reporting form reports each, after box generation's. A cached result carries its own. Two boxes of one node (an
+     atomic inline and its line twin, glay__box_line_twin(), the parts of a split inline box) refusing the same is one
+     refusal of the node. */
   {
     const GLAY_LayoutOutputs * o = glay_layout_result_outputs(res);
     for (size_t i = 0; i < o->refusal_count; i++) {
       GLAY_Refusal rf;
+      bool seen = false;
+      for (size_t j = 0; j < i && !seen; j++) {
+        seen = glay_box_node(o->refusals[j].box) == glay_box_node(o->refusals[i].box) &&
+               glay_box_pseudo(o->refusals[j].box) == glay_box_pseudo(o->refusals[i].box) &&
+               strcmp(o->refusals[j].feature, o->refusals[i].feature) == 0 && strcmp(o->refusals[j].step, o->refusals[i].step) == 0;
+      }
+      if (seen) {
+        continue;
+      }
       if (c->strict) {
         glay_layout_result_unref(res);
         return fail(error, GLAY_ERR_UNSUPPORTED, "The tree uses a feature a later Build Order step builds", o->refusals[i].feature);

@@ -71,6 +71,15 @@ void glay__box_set_style(GLAY_Box * box, const void * style, uint64_t style_vers
    its own style: owned by whoever owns its style (the layout context), which sets it once and releases it with the box. */
 void glay__box_set_line_style(GLAY_Box * box, const void * style);
 const void * glay__box_line_style(const GLAY_Box * box);
+/* A box made in `tree` with `parent` as its parent that is not among `parent`'s children: walking down the tree never
+   reaches it, and walking up from it reaches what `parent` does. It is freed with the tree. */
+GLAY_Result glay__box_tree_append_detached(GLAY_BoxTree * tree, GLAY_Box * parent, const GLAY_BoxInit * init, GLAY_Box ** out,
+    GLAY_Error * error);
+/* An atomic inline's twin on a first formatted line a ::first-line restyles (CSS Pseudo 4, 2.4: its content inherits from
+   the ::first-line there): a detached copy of its subtree, each box set in its style on that line. Layout lays out the
+   twin for the first line's paragraph and the box itself for the others. NULL: none. */
+void glay__box_set_line_twin(GLAY_Box * box, GLAY_Box * twin);
+GLAY_Box * glay__box_line_twin(const GLAY_Box * box);
 /* Set a box's generated text (box.h, glay_box_text()) to a copy of `length` bytes. ::GLAY_ERR_OOM leaves it as it was. */
 GLAY_Result glay__box_set_text(GLAY_Box * box, const char * utf8, size_t length, GLAY_Error * error);
 /* What box generation found of a replaced box's content (design.md §12, replaced elements). */

@@ -3143,13 +3143,18 @@ static GLAY_Result collect_run(Build * b, const GLAY_Box * k, const GLAY_Box * l
     else if (glay_box_mode(k) == &env->atomic_mode) {
       /* An atomic inline (CSS 2 §9.2.2): one object in its paragraph, in the style of the box it is in, its content
          its own. */
-      if (b->atom_next >= b->atom_count || b->atoms[b->atom_next].box != k) {
+      size_t use = b->atom_next;
+      const GLAY_Box * twin = glay__box_line_twin(k);
+      if (b->atom_next >= b->atom_count || b->atoms[b->atom_next].box != k ||
+          (twin && (b->atom_next + 1 >= b->atom_count || b->atoms[b->atom_next + 1].box != twin))) {
         return fail(error, GLAY_ERR_INTERNAL, "An atomic inline its block container did not lay out", NULL);
       }
       if ((r = add_span(b, "\xEF\xBF\xBC", 3, cur == SIZE_MAX ? b->root_style : b->elems[cur].style, cur, error)) != GLAY_OK) {
         return r;
       }
-      b->info[b->count - 1].atom = b->atom_next++;
+      /* On the first formatted line, its twin restyled for it (context.c, line_twin()); on the others, itself. */
+      b->atom_next += twin ? 2 : 1;
+      b->info[b->count - 1].atom = twin && b->first ? use + 1 : use;
     }
     else if (glay_box_mode(k) == &env->inline_mode) {
       bool laid = false;

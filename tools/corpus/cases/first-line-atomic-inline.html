@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>first-line-atomic-inline</title>
+<meta name="spec" content="css-pseudo-4 #first-line-inheritance">
+<meta name="assert" content="An atomic inline on the first line is a fragment of a child on that line, so it inherits from the ::first-line, and so does its content: #i holds XX at #a's 40px first-line font, #j's two lines take #b's 30px first-line height, #k's 3em and #m's 3em are of #c's 10px first-line font; #n, on #d's second line, keeps its own style.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+div { width: 300px; }
+#i, #j, #k, #n { display: inline-block; }
+#a::first-line, #d::first-line { font-size: 40px; }
+#b::first-line { line-height: 30px; }
+#c::first-line { font-size: 10px; }
+#k { width: 3em; }
+#m { width: 3em; }
+</style>
+<div id="a"><span id="i">X<span id="s">X</span></span> XX <span id="t">XX</span></div>
+<div id="b"><span id="j">X<br><span id="u">X</span></span> XX <span id="v">XX</span></div>
+<div id="c"><span id="k">X</span> <img id="m" src="/images/png-40x20.png"> <span id="w">XX</span></div>
+<div id="d">XX XX XX <span id="n">X<span id="x">X</span></span></div>

@@ -761,13 +761,14 @@ static GLAY_Result ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * step,
 
 /* ---- atomic inlines (CSS 2 §9.2.2, §10.3.9) ---- */
 
-/* Find the atomic inlines of the box's inline formatting context, in the order its paragraph holds them. */
+/* Find the atomic inlines of the box's inline formatting context, in the order its paragraph holds them, each followed by
+   its twin for the first formatted line when it has one (glay__box_line_twin()), which is laid out as it is. */
 static GLAY_Result atoms_find(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
   const GLAY_Allocator * a = glay_step_allocator(step);
   const GLAY_Box * box = glay_step_box(step);
   size_t n = 0;
   for (const GLAY_Box * k = glay__inline_next_atom(data->inl, box, NULL); k; k = glay__inline_next_atom(data->inl, box, k)) {
-    n++;
+    n += glay__box_line_twin(k) ? 2 : 1;
   }
   l->atom_count = 0;
   l->atom = 0;
@@ -783,6 +784,9 @@ static GLAY_Result atoms_find(const GLAY_BlockModeData * data, GLAY_ModeStep * s
   n = 0;
   for (const GLAY_Box * k = glay__inline_next_atom(data->inl, box, NULL); k; k = glay__inline_next_atom(data->inl, box, k)) {
     l->atoms[n++].box = k;
+    if (glay__box_line_twin(k)) {
+      l->atoms[n++].box = glay__box_line_twin(k);
+    }
   }
   return GLAY_OK;
 }
