@@ -441,9 +441,9 @@ TEST(Ruby, ForcedBreaksInAnAnnotationAreSegmentBreaks) {
   EXPECT_EQ(l.at(p.el("#t4")).w, 40 * 64);
 }
 
-// The segment break of an annotation is removed, not made a space, between two ideographic characters where its white
-// space collapses, as layout-inline removes one in a paragraph (and kept as a space beside a zero width space, as there);
-// where it is kept (a forced line break, converted), beside
+// The segment break of an annotation is removed, not made a space, between two ideographic characters and beside a zero
+// width space where its white space collapses, as layout-inline removes one in a paragraph; where it is kept (a forced
+// line break, converted), beside
 // a zero width space and between two East Asian wide characters neither of them Hangul (CSS Text 3, 4.1.3 leaves the
 // rule to the UA; this is the one CSS Text 4 drafted, as the block overflow ellipsis has it); under `discard` every space and break goes; under `preserve-breaks` the
 // spaces beside a break go with it; one at the start or end is removed; a run of them is one. Each annotation is
@@ -461,7 +461,7 @@ TEST(Ruby, ASegmentBreakBesideEastAsianTextOrAZeroWidthSpaceIsRemoved) {
              div("t7", "\npp<br>", "white-space-collapse:preserve") + div("r7", "pp") +
              div("t8", "p \n\n p", "white-space-collapse:preserve") + div("r8", "p   p", "white-space-collapse:preserve") +
              div("t9", std::string(han) + "\n" + han, "white-space-collapse:preserve-breaks") + div("r9", std::string(han) + " " + han) +
-             div("t10", "p\xE2\x80\x8B\np") + div("r10", "p\xE2\x80\x8B p"),
+             div("t10", "p\xE2\x80\x8B\np") + div("r10", "p\xE2\x80\x8Bp"),
       std::string(kBase) + "ruby{ruby-align:center}", false, true);
   Context cx(p, false);
   Laid l;
