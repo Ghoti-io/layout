@@ -446,17 +446,30 @@ TEST(FirstLine, Refusals) {
           "an atomic inline under a ::first-line that changes the font or line height (its content inherits it) (3.9d1)"},
       {"<div id=a><div id=b>X</div></div>", "#a::first-line{font-size:30px} #b{font-size:10px}", nullptr},
       {"<div id=a>X</div>", "#a::first-line{white-space:pre}", "::first-line: white-space-collapse other than its element's (1b)"},
-      {"<div id=a>X</div>", "#a::first-line{text-transform:uppercase}",
-          "::first-line: text-transform other than its element's (3.9d1)"},
-      {"<div id=a>X</div>", "#a::first-line{font-kerning:none}", "::first-line: font-kerning other than its element's (3.9d1)"},
-      // Nested: what the ::first-lines leave the line is checked against the innermost block, which #a's are not.
+      // The text properties a span reads are the line's own (FirstLine.TextPropertiesAreTheLinesOwn, test_text.cpp).
+      {"<div id=a>X</div>", "#a::first-line{text-transform:uppercase}", nullptr},
+      {"<div id=a>X</div>", "#a::first-line{font-kerning:none}", nullptr},
       {"<div id=a><div id=b>X</div></div>",
           "#a{text-transform:uppercase} #a::first-line{text-transform:uppercase} #b{text-transform:none} #b::first-line{color:red}",
-          "::first-line: text-transform other than its element's (3.9d1)"},
+          nullptr},
+      // Checked as the text they are set in: the root inline box's on the line, and a box's there.
+      {"<div id=a>X</div>", "#a::first-line{text-transform:math-auto}", "text-transform: math-auto (1b)"},
+      {"<div id=a><span id=s>X</span></div>", "#a::first-line{text-emphasis-style:dot} #s{font-size:10px;line-height:12px}",
+          "text-emphasis-style: marks taller than twice the text's half-leading where it has some (CSS Ruby 1, 3.6 adds "
+          "leading for the rest without naming the side; layout-inline adds it on the marks' side) (1b)"},
       {"<div id=a><div id=b>X</div></div>",
           "#a{white-space:pre} #a::first-line{white-space:pre} #b{white-space:normal} #b::first-line{color:red}",
           "::first-line: white-space-collapse other than its element's (1b)"},
   });
+}
+
+// A box's style on the first line is checked as its own is, and what its own was refused for is not refused again.
+TEST(FirstLine, ARefusalIsNotRepeatedForTheLine) {
+  Page p("<div id=a><span id=s>X</span></div>", std::string(kBase) + "#a::first-line{font-size:30px} #s{text-transform:math-auto}");
+  Context cx(p, false);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_EQ(std::count(cx.refused.features.begin(), cx.refused.features.end(), std::string("text-transform: math-auto (1b)")), 1);
 }
 
 // ---- ::first-letter (CSS Pseudo 4, 3) ----
@@ -736,6 +749,37 @@ TEST(InitialLetter, ADropCapExcludesTheLinesBesideIt) {
   EXPECT_EQ(std::string(text, n), "X");
 }
 
+// Under a ::first-line the letter's alignment points are the root inline box's on the first line, which is the
+// ::first-line's (CSS Inline 3, 7.3; CSS Pseudo 4, 2.4), and the lines it spans are paced by the containing block's own
+// line-height (Font Sizing of Initial Letters). At 40px (line-height 1: a 40px first line) the first baseline is 32px and
+// the cap height 32px, so the over point is at 0; the under point one 20px line lower is at 52px: a 52px cap height is a
+// 65px letter. At a 30px line height and 20px text the first baseline is 21px and the over point 5px; the under point
+// is at 41px, a 36px cap height, a 45px letter.
+TEST(InitialLetter, UnderAFirstLine) {
+  {
+    Page p("<div id=a>XX <span id=s>XX</span> XX XX XX XX <span id=t>XX</span> XX</div>",
+        std::string(kBase) + "#a{width:300px} #a::first-line{font-size:40px} #a::first-letter{initial-letter:2}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+    ASSERT_EQ(l.letters[p.el("#a")].size(), 1u);
+    EXPECT_EQ(l.letters[p.el("#a")][0], R(0, 0, 65, 65));
+    EXPECT_EQ(l.at(p.el("#s")), R(145, 0, 80, 40));
+    EXPECT_EQ(l.at(p.el("#t")), R(65, 60, 40, 20));
+  }
+  {
+    Page p("<div id=a>XX <span id=s>XX</span> XX XX</div>",
+        std::string(kBase) + "#a{width:300px} #a::first-line{line-height:30px} #a::first-letter{initial-letter:2}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+    ASSERT_EQ(l.letters[p.el("#a")].size(), 1u);
+    EXPECT_EQ(l.letters[p.el("#a")][0], R(0, 5, 45, 45));
+  }
+}
+
 // Its margins are on the sides its own direction names (CSS 2 §8.6), which it inherits from the box it is in (CSS
 // Pseudo 4 #first-letter-styling does not list `direction` among what applies to it, and markup does not apply it):
 // right to left, its start margin (7px) is on the right and its end margin (3px) on the left, where the line starts.
@@ -818,10 +862,9 @@ TEST(InitialLetter, Refusals) {
           "initial-letter-wrap: grid (the 1ic of the containing block's font) (1b)"},
       {"<div id=a>XX</div>", "#a::first-letter{initial-letter:2;initial-letter-wrap:10%}", nullptr},
       {"<div id=a><span id=s>XX</span></div>", "#s{initial-letter:2}", "initial-letter on a box that is not a ::first-letter (3.9d1)"},
-      {"<div id=a>XX</div>", "#a::first-line{font-size:30px} #a::first-letter{initial-letter:2}",
-          "initial-letter under a ::first-line that changes the font or line height it is sized against (3.9d1)"},
-      {"<div id=a>XX</div>", "#a::first-line{line-height:30px} #a::first-letter{initial-letter:2}",
-          "initial-letter under a ::first-line that changes the font or line height it is sized against (3.9d1)"},
+      // Sized against the ::first-line's root inline box (InitialLetter.UnderAFirstLine).
+      {"<div id=a>XX</div>", "#a::first-line{font-size:30px} #a::first-letter{initial-letter:2}", nullptr},
+      {"<div id=a>XX</div>", "#a::first-line{line-height:30px} #a::first-letter{initial-letter:2}", nullptr},
   });
 }
 

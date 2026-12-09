@@ -261,6 +261,26 @@ TEST(Language, TextTransformUsesTheLanguagesCaseMapping) {
   EXPECT_EQ(l.at(p.el("#b")).w, 4 * 487);
 }
 
+// ---- the text properties on a ::first-line (CSS Pseudo 4, 2.4) ----
+
+// The text on the first line inherits them from the ::first-line, and each is a span's own: the first line's word is set
+// unkerned, and lowercased with the Turkish mapping (488 units a glyph), and the second line's as its element has it.
+TEST(FirstLine, TextPropertiesAreTheLinesOwn) {
+  Page p("<div id=a><span id=s>AVAV</span> <span id=t>AVAV</span></div>"
+         "<div id=b lang=tr><span id=u>IIII</span> <span id=v>IIII</span></div>"
+         "<div class=m id=c>AVAV</div><div class=m id=d style='font-kerning:none'>AVAV</div>",
+      std::string(kLato) + "#a,#b{width:10px} #a::first-line{font-kerning:none} #b::first-line{text-transform:lowercase}");
+  TextContext cx(p, {}, true);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  int32_t kerned = l.at(p.el("#c")).w, plain = l.at(p.el("#d")).w;
+  ASSERT_LT(kerned, plain);
+  EXPECT_EQ(l.at(p.el("#s")).w, plain);
+  EXPECT_EQ(l.at(p.el("#t")).w, kerned);
+  EXPECT_EQ(l.at(p.el("#u")).w, 4 * 488);
+  EXPECT_NE(l.at(p.el("#v")).w, 4 * 488);
+}
+
 // ---- font features (CSS Fonts 4, #font-kerning-prop, #font-variant-ligatures-prop) ----
 
 // Kerning is on by default and off under `font-kerning: none` and `font-feature-settings: "kern" 0`, which is applied
@@ -468,7 +488,11 @@ TEST(Refusals, TextValuesAreRefusedByName) {
           "word-break: an inline box's other than its block container's (1b)"},
       {"<div>X <span style='text-justify:inter-character'>X</span></div>", "",
           "text-justify: an inline box's other than its block container's (1b)"},
-      {"<div>X</div>", "div::first-line{text-transform:uppercase}", "::first-line: text-transform other than its element's (3.9d1)"},
+      // A ::first-line's text is checked as its element's is (FirstLine.TextPropertiesAreTheLinesOwn).
+      {"<div>X</div>", "div::first-line{text-transform:math-auto}", "text-transform: math-auto (1b)"},
+      {"<div>X</div>", "div::first-line{word-break:break-all}", "::first-line: word-break other than its element's (1b)"},
+      {"<div>X</div>", "div::first-line{text-wrap-style:balance}", "::first-line: text-wrap-style other than its element's (1b)"},
+      {"<div>X</div>", "div::first-line{font-variant-emoji:emoji}", "font-variant-emoji (1b)"},
   };
   for (const Case & k : cases) {
     Page p(k.body, std::string(kAhem) + k.style);

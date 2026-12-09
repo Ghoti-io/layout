@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>initial-letter-first-line</title>
+<meta name="spec" content="css-inline-3 7.3; css-inline-3 7.5.3; css-pseudo-4 2.4">
+<meta name="assert" content="Under a ::first-line that sets a 40px font, a two-line drop cap is aligned to the first line's root inline box (its cap height and baseline at 40px) and sunk one line of the containing block's 20px line height: a 65px letter; under one that sets a 30px line height, the first baseline moves down and the letter is 45px.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+div { width: 300px; } div::first-letter { initial-letter: 2; }
+#a::first-line { font-size: 40px; } #b::first-line { line-height: 30px; }
+</style>
+<div id="a">XX <span id="s">XX</span> XX XX XX XX <span id="t">XX</span> XX</div>
+<div id="b">XX <span id="u">XX</span> XX XX XX XX <span id="v">XX</span> XX XX XX XX XX XX XX XX</div>

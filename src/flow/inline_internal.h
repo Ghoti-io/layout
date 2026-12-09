@@ -56,8 +56,8 @@ typedef struct GLAY_InlineProps {
 } GLAY_InlineProps;
 
 /** How many properties a ::first-line can set over its originating element that inline layout reads (the font, the
-    line height, the spacing, the numeric variants). */
-enum { GLAY_FIRST_LINE_PROPS = 9 };
+    line height, the spacing, the numeric variants, and the text properties a span reads, ::GLAY_TEXT_FIRST_LINE_PROPS). */
+enum { GLAY_FIRST_LINE_PROPS = 9 + GLAY_TEXT_FIRST_LINE_PROPS };
 
 /** Inline layout's state in a context: one per context, shared by its block modes. */
 typedef struct GLAY_InlineEnv {
@@ -146,6 +146,12 @@ void glay__inline_first_lines_clear(GLAY_InlineEnv * env);
  */
 size_t glay__inline_first_line_props(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * first,
     const GMARK_CSS_Computed_Style * origin, GMARK_CSS_Property_Id * ids);
+
+/** Whether property `id`, one glay__inline_first_line_props() names, changes the font size or the metrics a line is set
+    at (and so the font or line height an atomic inline's content and an initial letter are sized against), not only the
+    spacing, the numeric variants or the glyphs and marks of the text. */
+bool glay__inline_first_line_metric(const GLAY_InlineEnv * env, GMARK_CSS_Property_Id id);
+
 
 /**
  * Where the first formatted line of block container `box` is when it is not in its own inline formatting context

@@ -884,6 +884,35 @@ static GLAY_Result inline_refuse(void * user, const char * feature, const char *
   return refuse(ir->c, ir->node, ir->pseudo, feature, step, error);
 }
 
+/* The same for a box's style on a first formatted line, checked after its own (line_check()): what its own style was
+   refused for, which a property the line does not change refuses again, is not kept twice. */
+static GLAY_Result line_refuse(void * user, const char * feature, const char * step, GLAY_Error * error) {
+  InlineRefusal * ir = (InlineRefusal *)user;
+  for (size_t i = 0; i < ir->c->refusal_count; i++) {
+    const GLAY_Refusal * k = &ir->c->refusals[i];
+    if (k->node == ir->node && k->pseudo == ir->pseudo && strcmp(k->feature, feature) == 0 && strcmp(k->step, step) == 0) {
+      return GLAY_OK;
+    }
+  }
+  return refuse(ir->c, ir->node, ir->pseudo, feature, step, error);
+}
+
+/* Box `q`'s style on a first formatted line, `line`, checked as inline layout checks a style it sets text in (its font,
+   sizes and spacing, its text properties, alternates and emphasis marks: glay__inline_check_style()), where it is not
+   the box's own (`node` and `pseudo` name it: the ::first-line's for the root inline box). */
+static GLAY_Result line_check(GLAY_Context * c, GLAY_Node node, GLAY_Pseudo pseudo, const GLAY_Box * q,
+    const GMARK_CSS_Computed_Style * line, GLAY_Error * error) {
+  InlineRefusal ir;
+  bool settable = false;
+  if (!line || line == (const GMARK_CSS_Computed_Style *)glay_box_style(q)) {
+    return GLAY_OK;
+  }
+  ir.c = c;
+  ir.node = node;
+  ir.pseudo = pseudo;
+  return glay__inline_check_style(&c->inl, line, line_refuse, &ir, &settable, error);
+}
+
 /* `hyphens: auto` on the style of element `node` (or a pseudo-element of it), in a language the context has no
    hyphenation patterns for (text.c). An anonymous box's language is its parent element's, which is checked there. */
 static GLAY_Lang node_lang(const GLAY_Context * c, GLAY_Node node) {
@@ -2117,10 +2146,11 @@ static GLAY_Result block_pseudos(GLAY_Context * c, size_t fi, GLAY_Error * error
       }
     }
     {
-      /* The text properties a span reads that change its text or its marks (text-transform, emphasis) or that the first
-         line's paragraph is not checked against: the two paragraphs are of one text, one line taken from each. */
-      const char * differs = glay__text_first_line_differs(&c->inl.t, s, f->style);
-      if (differs && (r = refuse(c, f->node, GLAY_PSEUDO_FIRST_LINE, differs, "3.9d1", error)) != GLAY_OK) {
+      InlineRefusal ir;
+      ir.c = c;
+      ir.node = f->node;
+      ir.pseudo = GLAY_PSEUDO_FIRST_LINE;
+      if ((r = glay__text_check_first_line(&c->inl.t, s, f->style, inline_refuse, &ir, error)) != GLAY_OK) {
         gmark_css_computed_free(s);
         return r;
       }
@@ -4315,6 +4345,12 @@ static GLAY_Result first_line_styles(GLAY_Context * c, const GLAY_Box * b, const
     }
     glay__box_set_line_style((GLAY_Box *)glay__mutable(a), made);
   }
+  /* The text on the line is set in these styles: each is checked as the text of its box is, where the line changes it
+     (the root inline box's for the ::first-line). */
+  if ((r = line_check(c, glay_box_node(b), GLAY_PSEUDO_FIRST_LINE, a, (const GMARK_CSS_Computed_Style *)glay__box_line_style(a),
+           error)) != GLAY_OK) {
+    return r;
+  }
   for (const GLAY_Box * q = glay_box_first_child(a); q;) {
     const GLAY_Box * parent = glay_box_parent(q);
     const GMARK_CSS_Computed_Style * up = (const GMARK_CSS_Computed_Style *)glay__box_line_style(parent);
@@ -4349,6 +4385,9 @@ static GLAY_Result first_line_styles(GLAY_Context * c, const GLAY_Box * b, const
       return r;
     }
     glay__box_set_line_style((GLAY_Box *)glay__mutable(q), made);
+    if ((r = line_check(c, glay_box_node(q), glay_box_pseudo(q), q, made, error)) != GLAY_OK) {
+      return r;
+    }
     q = next_in(q, a);
   }
   return GLAY_OK;
@@ -4419,8 +4458,7 @@ static bool first_line_of_ancestor(GLAY_Context * c, const GLAY_Box * b) {
 }
 
 /* What a ::first-line kept for the layout cannot style, found once the boxes are known (CSS Pseudo 4, 2.3 and 2.4):
-   a block on the line in another font, and on the line an atomic inline or a box that sets what it sets. And an initial letter on a line whose ::first-line changes its
-   font or line height, which the letter is sized against. A block whose first formatted line is an ancestor's is
+   a block on the line in another font, and on the line an atomic inline or a box that sets what it sets. A block whose first formatted line is an ancestor's is
    checked with that ancestor's, the outermost, which nests every ::first-line on the line (first_line_nested()). */
 static GLAY_Result first_line_check(GLAY_Context * c, const GLAY_Box * b, GLAY_Error * error) {
   const GMARK_CSS_Computed_Style * fls = glay__inline_first_line_get(&c->inl, b);
@@ -4472,7 +4510,6 @@ static GLAY_Result first_line_check(GLAY_Context * c, const GLAY_Box * b, GLAY_E
     const GLAY_Box * in = a;
     const GMARK_CSS_Computed_Style * s;
     const GMARK_CSS_Property_Id paragraph[2] = {c->inl.p.white_space_collapse, c->inl.p.text_wrap_mode};
-    const char * differs;
     while (glay_box_anonymous(in)) {
       in = glay_box_parent(in);
     }
@@ -4486,10 +4523,15 @@ static GLAY_Result first_line_check(GLAY_Context * c, const GLAY_Box * b, GLAY_E
         return r;
       }
     }
-    if ((differs = glay__text_first_line_differs(&c->inl.t, nested, s)) != NULL &&
-        (r = refuse(c, glay_box_node(b), GLAY_PSEUDO_FIRST_LINE, differs, "3.9d1", error)) != GLAY_OK) {
-      gmark_css_computed_free(nested);
-      return r;
+    {
+      InlineRefusal ir;
+      ir.c = c;
+      ir.node = glay_box_node(b);
+      ir.pseudo = GLAY_PSEUDO_FIRST_LINE;
+      if ((r = glay__text_check_first_line(&c->inl.t, nested, s, inline_refuse, &ir, error)) != GLAY_OK) {
+        gmark_css_computed_free(nested);
+        return r;
+      }
     }
     d = glay__inline_first_line_props(&c->inl, nested, s, ids);
   }
@@ -4499,7 +4541,7 @@ static GLAY_Result first_line_check(GLAY_Context * c, const GLAY_Box * b, GLAY_E
     GMARK_CSS_Flow af = box_flow(c, a);
     bool metric = false;
     for (size_t i = 0; i < d; i++) {
-      metric = metric || (ids[i] != c->inl.p.letter_spacing && ids[i] != c->inl.p.word_spacing && ids[i] != c->inl.p.font_variant_numeric);
+      metric = metric || glay__inline_first_line_metric(&c->inl, ids[i]);
     }
     if (metric && gmark_css_flow_axis(&af, true) != GMARK_CSS_AXIS_HORIZONTAL &&
         (r = refuse(c, glay_box_node(b), GLAY_PSEUDO_FIRST_LINE, "::first-line that changes the font or line height of vertical text",
@@ -4510,21 +4552,8 @@ static GLAY_Result first_line_check(GLAY_Context * c, const GLAY_Box * b, GLAY_E
   }
   for (const GLAY_Box * q = glay_box_first_child(a); q;
        q = glay__inline_atomic(&c->inl, q) || glay__inline_outside_marker(&c->inl, q) ? next_over(q, a) : next_in(q, a)) {
-    const GMARK_CSS_Computed_Style * qs = (const GMARK_CSS_Computed_Style *)glay_box_style(q);
     if (glay__inline_outside_marker(&c->inl, q) || glay__pseudo_marker(glay_box_pseudo(q))) {
       continue; /* a marker's style is its own (first_line_styles()) */
-    }
-    if (glay_box_pseudo(q) == GLAY_PSEUDO_FIRST_LETTER && glay__inline_initial_letter(&c->inl, qs)) {
-      bool metric = false;
-      for (size_t i = 0; i < d; i++) {
-        metric = metric || (ids[i] != c->inl.p.letter_spacing && ids[i] != c->inl.p.word_spacing && ids[i] != c->inl.p.font_variant_numeric);
-      }
-      if (metric && (r = refuse(c, glay_box_node(q), GLAY_PSEUDO_FIRST_LETTER,
-                         "initial-letter under a ::first-line that changes the font or line height it is sized against", "3.9d1", error)) !=
-                        GLAY_OK) {
-        gmark_css_computed_free(nested);
-        return r;
-      }
     }
     if (!d) {
       continue;

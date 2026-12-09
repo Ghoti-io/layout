@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>first-line-text-properties</title>
+<meta name="spec" content="css-pseudo-4 2.4; css-fonts-4 #font-kerning-prop; css-text-4 2.1">
+<meta name="assert" content="The text on the first line inherits font-kerning and text-transform from the ::first-line: a line set unkerned is as wide as the same text under font-kerning: none, and one uppercased as wide as the same text in capitals.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: Lato; src: url(/fonts/Lato-Medium.ttf); }
+html, body { margin: 0; padding: 0; }
+.m { width: max-content; }
+body { font: 31.25px/40px Lato; }
+#a::first-line { font-kerning: none; } #b::first-line { text-transform: uppercase; }
+</style>
+<div class="m" id="a">AVAV</div><div class="m" id="c">AVAV</div><div class="m" id="d" style="font-kerning: none">AVAV</div>
+<div class="m" id="b">abab</div><div class="m" id="e">ABAB</div><div class="m" id="f">abab</div>

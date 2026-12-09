@@ -363,6 +363,12 @@ TEST(Refusals, WhatAColumnCannotHold) {
       {"<div class=v>XX XX</div>", ".v{writing-mode:vertical-rl} .v::first-line{font-size:30px}",
           "::first-line that changes the font or line height of vertical text (1b)"},
       {"<div class=v>XX XX</div>", ".v{writing-mode:vertical-rl} .v::first-line{letter-spacing:5px}", nullptr},
+      // font-size-adjust changes the font's used size, and font-variation-settings its outlines and advances.
+      {"<div class=v>XX XX</div>", ".v{writing-mode:vertical-rl} .v::first-line{font-size-adjust:0.4}",
+          "::first-line that changes the font or line height of vertical text (1b)"},
+      {"<div class=v>XX XX</div>", ".v{writing-mode:vertical-rl} .v::first-line{font-variation-settings:'wght' 700}",
+          "::first-line that changes the font or line height of vertical text (1b)"},
+      {"<div class=v>XX XX</div>", ".v{writing-mode:vertical-rl} .v::first-line{font-kerning:none}", nullptr},
       {"<div class=v>XX XX</div>", ".v{writing-mode:vertical-rl} .v::first-letter{initial-letter:2}",
           "initial-letter in a vertical writing mode (1b)"},
   };

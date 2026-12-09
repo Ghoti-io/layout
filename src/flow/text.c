@@ -495,37 +495,61 @@ bool glay__text_hyphenates(const GLAY_TextProps * t, const GMARK_CSS_Computed_St
 
 /* The text properties read per span, which a ::first-line could set (CSS Pseudo 4, 2.4: the font properties and
    `text-transform`), that the first line's paragraph is not made with (context.c, block_pseudos()). */
-const char * glay__text_first_line_differs(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * first,
-    const GMARK_CSS_Computed_Style * origin) {
+size_t glay__text_first_line_props(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * first,
+    const GMARK_CSS_Computed_Style * origin, GMARK_CSS_Property_Id * ids) {
+  /* The inherited text properties a span reads or is checked for (glay__text_span(), glay__text_check_span()): each is a
+     span's own in layout-inline, so the first line's paragraph takes it from the styles on that line as it takes the
+     font. The ones layout-inline sets once for a paragraph are glay__text_check_first_line()'s. */
+  const GMARK_CSS_Property_Id all[GLAY_TEXT_FIRST_LINE_PROPS] = {t->font_feature_settings, t->font_kerning,
+      t->font_language_override, t->font_optical_sizing, t->font_size_adjust, t->font_synthesis_small_caps,
+      t->font_synthesis_position, t->font_variant_caps, t->font_variant_east_asian, t->font_variant_ligatures,
+      t->font_variant_position, t->font_variant_alternates, t->font_variation_settings, t->text_transform,
+      t->text_emphasis_style, t->text_emphasis_position, t->font_variant_emoji, t->hyphenate_character,
+      t->word_space_transform, t->line_padding, t->line_fit_edge, t->text_emphasis_skip, t->text_autospace,
+      t->text_spacing_trim};
+  size_t n = 0;
+  for (size_t i = 0; i < GLAY_TEXT_FIRST_LINE_PROPS; i++) {
+    if (!same(root(first, all[i]), root(origin, all[i]))) {
+      ids[n++] = all[i];
+    }
+  }
+  return n;
+}
+
+GLAY_Result glay__text_check_first_line(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * first,
+    const GMARK_CSS_Computed_Style * origin, GLAY_TextRefuseFn refuse, void * user, GLAY_Error * error) {
+  /* What applies to text and is inherited, which layout-inline sets once for a paragraph (glay__text_paragraph(),
+     glay__text_check_nested()): the first line's paragraph is the block's text laid out to the stop the ordinary one is
+     resumed at (inline.c), and both are made with the block's. */
   static const struct {
     size_t offset;
     const char * feature;
-  } props[] = {
-      {offsetof(GLAY_TextProps, font_feature_settings), "::first-line: font-feature-settings other than its element's"},
-      {offsetof(GLAY_TextProps, font_kerning), "::first-line: font-kerning other than its element's"},
-      {offsetof(GLAY_TextProps, font_language_override), "::first-line: font-language-override other than its element's"},
-      {offsetof(GLAY_TextProps, font_optical_sizing), "::first-line: font-optical-sizing other than its element's"},
-      {offsetof(GLAY_TextProps, font_size_adjust), "::first-line: font-size-adjust other than its element's"},
-      {offsetof(GLAY_TextProps, font_synthesis_small_caps), "::first-line: font-synthesis-small-caps other than its element's"},
-      {offsetof(GLAY_TextProps, font_synthesis_position), "::first-line: font-synthesis-position other than its element's"},
-      {offsetof(GLAY_TextProps, font_variant_caps), "::first-line: font-variant-caps other than its element's"},
-      {offsetof(GLAY_TextProps, font_variant_east_asian), "::first-line: font-variant-east-asian other than its element's"},
-      {offsetof(GLAY_TextProps, font_variant_ligatures), "::first-line: font-variant-ligatures other than its element's"},
-      {offsetof(GLAY_TextProps, font_variant_position), "::first-line: font-variant-position other than its element's"},
-      {offsetof(GLAY_TextProps, font_variant_alternates), "::first-line: font-variant-alternates other than its element's"},
-      {offsetof(GLAY_TextProps, font_variation_settings), "::first-line: font-variation-settings other than its element's"},
-      {offsetof(GLAY_TextProps, text_transform), "::first-line: text-transform other than its element's"},
-      {offsetof(GLAY_TextProps, text_emphasis_style), "::first-line: text-emphasis-style other than its element's"},
-      {offsetof(GLAY_TextProps, text_emphasis_position), "::first-line: text-emphasis-position other than its element's"},
+  } per_paragraph[] = {
+      {offsetof(GLAY_TextProps, line_break), "::first-line: line-break other than its element's"},
+      {offsetof(GLAY_TextProps, word_break), "::first-line: word-break other than its element's"},
+      {offsetof(GLAY_TextProps, overflow_wrap), "::first-line: overflow-wrap other than its element's"},
+      {offsetof(GLAY_TextProps, hyphens), "::first-line: hyphens other than its element's"},
+      {offsetof(GLAY_TextProps, hyphenate_limit_chars), "::first-line: hyphenate-limit-chars other than its element's"},
+      {offsetof(GLAY_TextProps, tab_size), "::first-line: tab-size other than its element's"},
+      {offsetof(GLAY_TextProps, hanging_punctuation), "::first-line: hanging-punctuation other than its element's"},
+      {offsetof(GLAY_TextProps, text_justify), "::first-line: text-justify other than its element's"},
+      {offsetof(GLAY_TextProps, text_wrap_style), "::first-line: text-wrap-style other than its element's"},
+      {offsetof(GLAY_TextProps, hyphenate_limit_lines), "::first-line: hyphenate-limit-lines other than its element's"},
+      {offsetof(GLAY_TextProps, hyphenate_limit_last), "::first-line: hyphenate-limit-last other than its element's"},
+      {offsetof(GLAY_TextProps, hyphenate_limit_zone), "::first-line: hyphenate-limit-zone other than its element's"},
   };
-  for (size_t i = 0; i < sizeof props / sizeof props[0]; i++) {
+  for (size_t i = 0; i < sizeof per_paragraph / sizeof per_paragraph[0]; i++) {
     GMARK_CSS_Property_Id id;
-    memcpy(&id, (const char *)t + props[i].offset, sizeof id);
+    memcpy(&id, (const char *)t + per_paragraph[i].offset, sizeof id);
     if (!same(root(first, id), root(origin, id))) {
-      return props[i].feature;
+      REFUSE(per_paragraph[i].feature, "1b");
     }
   }
-  return NULL;
+  return GLAY_OK;
+}
+
+bool glay__text_metric(const GLAY_TextProps * t, GMARK_CSS_Property_Id id) {
+  return id == t->font_size_adjust || id == t->font_optical_sizing || id == t->font_variation_settings;
 }
 
 /* ---- a span ---- */

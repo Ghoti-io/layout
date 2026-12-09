@@ -1178,16 +1178,21 @@ GLAY_Result glay__inline_check_text_box(GLAY_InlineEnv * env, const GMARK_CSS_Co
 
 size_t glay__inline_first_line_props(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * first,
     const GMARK_CSS_Computed_Style * origin, GMARK_CSS_Property_Id * ids) {
-  const GMARK_CSS_Property_Id all[GLAY_FIRST_LINE_PROPS] = {env->p.font_family, env->p.font_size, env->p.font_weight,
+  const GMARK_CSS_Property_Id all[GLAY_FIRST_LINE_PROPS - GLAY_TEXT_FIRST_LINE_PROPS] = {env->p.font_family, env->p.font_size, env->p.font_weight,
       env->p.font_style, env->p.font_width, env->p.line_height, env->p.letter_spacing, env->p.word_spacing,
       env->p.font_variant_numeric};
   size_t n = 0;
-  for (size_t i = 0; i < GLAY_FIRST_LINE_PROPS; i++) {
+  for (size_t i = 0; i < GLAY_FIRST_LINE_PROPS - GLAY_TEXT_FIRST_LINE_PROPS; i++) {
     if (!same(gmark_css_computed_root(first, all[i]), gmark_css_computed_root(origin, all[i]))) {
       ids[n++] = all[i];
     }
   }
-  return n;
+  return n + glay__text_first_line_props(&env->t, first, origin, ids + n);
+}
+
+bool glay__inline_first_line_metric(const GLAY_InlineEnv * env, GMARK_CSS_Property_Id id) {
+  return id == env->p.font_family || id == env->p.font_size || id == env->p.font_weight || id == env->p.font_style ||
+         id == env->p.font_width || id == env->p.line_height || glay__text_metric(&env->t, id);
 }
 
 static bool cloned(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s) {
@@ -4416,8 +4421,29 @@ static GLAY_Result initial_make(Para * p, const GMARK_CSS_Computed_Style * cs, c
   if (!rf) {
     return fail(error, GLAY_ERR_INTERNAL, "A block container whose font matches no face was laid out", "font-family");
   }
-  pitch = used_line_height(env, cs, rf, b->root_size, clamped);
-  first_baseline = (pitch - (rf->ascent + rf->descent) * b->root_size) / 2 + rf->ascent * b->root_size;
+  {
+    /* The letter's over and under alignment points "are matched to corresponding over and under points of the root
+       inline box" (7.3, Alignment of Initial Letters), whose fragment on the first line is the ::first-line's where one
+       styles it (CSS Pseudo 4, 2.4: "Setting line-height on ::first-line inherits to the fragment of the root inline box
+       that wraps the contents of the first line"): the first baseline and the cap height (`body`) are that fragment's,
+       `cs`. The lines it spans are paced by "the 'line-height' of the containing block" (Font Sizing of Initial
+       Letters), the block's own, which the ::first-line does not change, and it is shifted by "(sink - 1) x 'line-height'
+       of containing block" below the first baseline (Block-axis Positioning). */
+    const GMARK_CSS_Computed_Style * own = box_style(b->root_box);
+    const GLAY_FontEntry * of = rf;
+    double own_size = b->root_size, first_pitch = used_line_height(env, cs, rf, b->root_size, clamped);
+    if (own && own != cs) {
+      if ((r = fonts_for(env, own, &of, error)) != GLAY_OK) {
+        return r;
+      }
+      if (!of) {
+        return fail(error, GLAY_ERR_INTERNAL, "A block container whose font matches no face was laid out", "font-family");
+      }
+      read_size(env, own, &own_size, clamped);
+    }
+    pitch = own && own != cs ? used_line_height(env, own, of, own_size, clamped) : first_pitch;
+    first_baseline = (first_pitch - (rf->ascent + rf->descent) * b->root_size) / 2 + rf->ascent * b->root_size;
+  }
   if (!(pitch > 0)) {
     pitch = 1.0 / 64; /* layout-inline sizes against a pitch above zero: the least length there is */
   }

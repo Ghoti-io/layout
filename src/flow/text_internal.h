@@ -123,10 +123,24 @@ GLAY_Result glay__text_check_hyphens(const GLAY_TextProps * t, const GLAY_Hyphen
 /** Whether text in `style` is hyphenated automatically (`hyphens: auto`). */
 bool glay__text_hyphenates(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style);
 
-/** The ::first-line properties layout reads per span that a ::first-line `first` sets other than its element `origin`
-    does: the first such property's name, or NULL. */
-const char * glay__text_first_line_differs(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * first,
-    const GMARK_CSS_Computed_Style * origin);
+/** How many text properties a span reads that a ::first-line can set (::glay__text_first_line_props()). */
+enum { GLAY_TEXT_FIRST_LINE_PROPS = 24 };
+
+/** The text properties layout reads per span (font features and variations, `text-transform`, the emphasis marks, the
+    spacing and trimming of CSS Text 4, and those a span is checked for) that
+    a ::first-line `first` gives values other than its element `origin`, written to `ids`
+    (::GLAY_TEXT_FIRST_LINE_PROPS long); how many. */
+size_t glay__text_first_line_props(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * first,
+    const GMARK_CSS_Computed_Style * origin, GMARK_CSS_Property_Id * ids);
+
+/** The text properties layout-inline takes once for a paragraph that a ::first-line `first` gives values other than its
+    element `origin`, each refused by name (1b): the first line's paragraph is set with the block's. */
+GLAY_Result glay__text_check_first_line(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * first,
+    const GMARK_CSS_Computed_Style * origin, GLAY_TextRefuseFn refuse, void * user, GLAY_Error * error);
+
+/** Whether property `id`, one glay__text_first_line_props() can name, changes the size or the metrics a span's text is
+    set at (`font-size-adjust`, `font-optical-sizing`, `font-variation-settings`), not only its glyphs or marks. */
+bool glay__text_metric(const GLAY_TextProps * t, GMARK_CSS_Property_Id id);
 
 /** Whether `style`'s `font-variant-alternates` has a functional value, one that names a feature value of
     `@font-feature-values` (CSS Fonts 4, 6.8): every value but `normal` and `historical-forms`. */

@@ -2074,9 +2074,16 @@ winner (a style made from a block, which has no cascade, counts). The layout of
 an inline formatting context walks up the first-line chain from its container
 to the nearest kept one. The properties it sets that inline layout reads are
 those of its style whose value is not its element's: the font (family, size,
-weight, style, width), `line-height`, `letter-spacing`, `word-spacing` and
-`font-variant-numeric` (§2.4: the rest that apply to it, color and
-background, are the painter's). The paragraph is then made twice over the same
+weight, style, width), `line-height`, `letter-spacing`, `word-spacing`,
+`font-variant-numeric`, and the inherited text properties a span reads or is
+checked for (the font features and variations, `font-size-adjust`,
+`text-transform`, the emphasis marks, `text-autospace` and
+`text-spacing-trim`, and the values refused on a span), each a span's own in
+layout-inline (§2.4: the rest that apply to it, color and background, are the
+painter's). Each style on the line that differs from its box's own so is
+checked as inline layout checks a style it sets text in, the root inline box's
+under the `::first-line`'s name, so a value refused on an element is refused
+on the line. The paragraph is then made twice over the same
 text: once in the first-line styles and once in its own. Each box on the line
 has a first-line style of its own, made by the styled tree's
 `style_with_parents` (§10) from its parent's first-line style, top down from
@@ -2118,9 +2125,13 @@ Refused (3.9d1 unless named): without `style_with_parents`, more than one `::fir
 on a line, a box on the line that the `::first-line` changes, or a block whose
 line style is not the `::first-line` as its element has it (`-`); an atomic inline under a `::first-line` that
 changes the font or line height, whose content would inherit it; a
-`white-space-collapse` or `text-wrap-mode` other than its element's (1b: the
-paragraph's, one for its whole text in layout-inline); and the ledger's
-properties, where the `::first-line`'s value is not its element's.
+`white-space-collapse`, `text-wrap-mode`, `line-break`, `word-break`,
+`overflow-wrap`, `hyphens`, `hyphenate-limit-chars`, `-lines`, `-last` or
+`-zone`, `tab-size`, `hanging-punctuation`, `text-justify` or
+`text-wrap-style` other than its element's (1b: the paragraph's, one for its
+whole text in layout-inline, and the first line's paragraph is made with the
+block's); and the ledger's properties, where the `::first-line`'s value is not
+its element's.
 
 *`::first-letter`.* A block container's `::first-letter` that sets anything
 waits for the first text of its first formatted line: box generation carries
@@ -2177,8 +2188,16 @@ ASCII (1b: layout-inline does not leave out opening punctuation and dashes).
 *`initial-letter`* (CSS Inline 3 §7) on a `::first-letter` makes it an initial
 letter, laid out in layout-inline's terms. Its size and baseline are
 `glayinline_initial_letter_box_aligned()`'s, against the body's line pitch and
-first baseline, which are its root inline box's (§7.2: the lines are its
-containing block's). `border-box` alignment (alphabetic) is layout's: the
+first baseline (§7.2: the lines are its containing block's). Its alignment
+points "are matched to corresponding over and under points of the root inline
+box" (§7.3), whose fragment on the first line is the `::first-line`'s where
+one styles it (CSS Pseudo 4 §2.4: "Setting line-height on ::first-line
+inherits to the fragment of the root inline box that wraps the contents of the
+first line"): the first baseline and the cap height are that fragment's. The
+pitch is "the 'line-height' of the containing block" (Font Sizing of Initial
+Letters), the block's own, which the `::first-line` does not change, and the
+letter is shifted "(sink - 1) × 'line-height' of containing block" below the
+first baseline (Block-axis Positioning). `border-box` alignment (alphabetic) is layout's: the
 letter's border box spans the body's cap height on the first line to the
 baseline of its last line, and its font size is what makes its content area
 fill the rest. Its text is its own one-line paragraph at that size. In its line
@@ -2201,8 +2220,7 @@ Refused: a size that is not a whole number of lines, or past a thousand, and a
 sink deeper than the size (1b: layout-inline sizes whole lines); `border-box`
 with `ideographic`, `hanging` or `leading` (1b); `initial-letter-wrap: grid`
 (1b: the `1ic` is the font's); `initial-letter` on a box that is not a
-`::first-letter` (3.9d1); an initial letter under a `::first-line` that changes
-the font or line height it is sized against (3.9d1). A refused one is laid out
+`::first-letter` (3.9d1). A refused one is laid out
 as an ordinary `::first-letter`.
 
 *`text-box-trim`* (CSS Inline 3 §6.1). An inline formatting context's first
@@ -2510,8 +2528,9 @@ section's "Images" has it.
   paragraph-wide property above where an inline box differs from its container.
 - `font-variant-alternates`: a function whose name `@font-feature-values`
   defines differently for two families a span can be set in (1b, below), and, without the styled tree's
-  `feature_values`, any function (`-`). A ::first-line that sets a text
-  property a span reads (3.9d1, above).
+  `feature_values`, any function (`-`).
+- A `::first-line` whose value of a text property layout-inline sets once for
+  a paragraph is not its element's (1b, above).
 - `text-autospace: punctuation` (out: the pinned text defines it only by a
   reference outside the pin).
 - `hyphens: auto` in a language no patterns were given for (`-`, above).
