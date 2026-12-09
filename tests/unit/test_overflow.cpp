@@ -385,6 +385,29 @@ TEST(Overflow, AnOrthogonalFallbackIsKeyedOnTheScrollport) {
   EXPECT_TRUE(cx.refused.features.empty());
 }
 
+// A scrollport's size counts for that fallback where it is fixed, and a percentage of a definite size is (CSS Sizing 3:
+// "fixed sizes (such as <length>s and <percentage>s)"): #a's max-height, 50% of #p's 100px, gives #b 50px. #c's 50% is
+// of an indefinite height, which makes it `none` (CSS 2 §10.7), so #d falls back on the initial containing block's 800px.
+// #e is vertical, so its max-height bounds its inline size, and is 50% of #q's height, not of its width: #f, horizontal
+// with an indefinite height, takes #e's scrollport's inline size (turned into its block axis) as #g's fallback, 50px.
+TEST(Overflow, APercentageOfADefiniteSizeIsAFixedScrollport) {
+  Page p("<div id=p><div id=a><div><div id=b>XX XX XX XX</div></div></div></div>"
+         "<div id=c><div><div id=d>XX XX XX XX</div></div></div>"
+         "<div id=q><div id=e><div id=f><div id=g>XX XX XX XX</div></div></div></div>",
+      kBase + "#p,#q{height:100px} #a,#c,#e{overflow:hidden;max-height:50%} #b,#d,#g,#e{writing-mode:vertical-rl}"
+              " #f{writing-mode:horizontal-tb}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  EXPECT_EQ(W(l.find(p.el("#b"))), 50);
+  EXPECT_EQ(H(l.find(p.el("#b"))), 80);
+  EXPECT_EQ(W(l.find(p.el("#d"))), 220);
+  EXPECT_EQ(H(l.find(p.el("#d"))), 20);
+  EXPECT_EQ(W(l.find(p.el("#g"))), 50);
+  EXPECT_EQ(H(l.find(p.el("#g"))), 80);
+  EXPECT_TRUE(cx.refused.features.empty());
+}
+
 // Text past its line in a right-to-left scroll container runs past the line's inline end, its left: the scrolling area
 // holds it from the scrollport's inline start, so it is the text's 160px wide, and starts at the scrollport's start.
 TEST(Overflow, TextPastAnRtlLineIsScrollableOverflow) {

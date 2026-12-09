@@ -2,7 +2,7 @@
 <meta charset="utf-8">
 <title>wm-orthogonal-scroll-fixed</title>
 <meta name="spec" content="css-writing-modes-4 7.3.1; css-sizing-3 #box-sizing">
-<meta name="assert" content="A scrollport's inner size counts for an orthogonal flow's fallback where its size is a length: under a scroll container whose width stretches to fill its containing block, or is a percentage of it, a horizontal box in a vertical flow falls back on the initial containing block's width, as both pinned browsers lay it out, although CSS Sizing 3 counts a percentage among fixed sizes.">
+<meta name="assert" content="A scrollport's inner size counts for an orthogonal flow's fallback where its size is fixed, a length or a percentage of a definite size (CSS Sizing 3 names percentages among fixed sizes): under a scroll container whose width stretches to fill its containing block a horizontal box in a vertical flow falls back on the initial containing block's width, and under one whose width is a length or a percentage of its containing block's on the scrollport's.">
 <link rel="stylesheet" href="/fonts/ahem.css">
 <style>
 html, body { margin: 0; padding: 0; }

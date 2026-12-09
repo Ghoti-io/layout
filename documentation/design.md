@@ -1232,11 +1232,13 @@ browsers agree). Otherwise it is the fallback of 7.3.1, the smallest of the
 containing block's `max-height` floored by its `min-height` when that is fixed,
 the nearest ancestor scrollport's inner size when that is fixed (else its max
 size floored by its min), and the initial containing block's size in that axis.
-Fixed is a length: CSS Sizing 3 counts a percentage among "fixed sizes (such as
-<length>s and <percentage>s)", but both pinned browsers fall back on the initial
-containing block under a scroll container whose size is a percentage (Firefox
-reads a length alone, Chromium no scrollport at all;
-`wm-orthogonal-scroll-fixed`), and layout follows them. The nearest scroll
+Fixed is a length or a percentage: 7.3.1 does not define the term, and CSS
+Sizing 3 names "fixed sizes (such as <length>s and <percentage>s)". A percentage
+of an indefinite size behaves as `auto` or `none` (CSS 2 §10.5, §10.7), so it is
+not fixed. Both pinned browsers fall back on the initial containing block under
+a scroll container whose size is a percentage (Firefox reads a length alone,
+Chromium no scrollport at all); `wm-orthogonal-scroll-fixed` is ruled against
+both for the text. The nearest scroll
 container is the only one read: one with no fixed size leaves the initial
 containing block, whatever a farther one has. A scroll container
 puts its own scrollport in its children's spaces (`GLAY_Scrollport`, in its own
