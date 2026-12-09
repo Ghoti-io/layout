@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>align-content-independent</title>
+<meta name="spec" content="css-align-3 #distribution-block">
+<meta name="assert" content="A value of align-content other than normal makes a block container an independent formatting context, so its first child's margin stays inside it; the content moves with its baselines, in the box's own block axis, and under size containment the subject is still the content laid out.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.c { height: 100px; } .k { height: 20px; }
+</style>
+<div id=a class=c style='align-content:center'><div id=a1 style='margin-top:10px' class=k></div></div><div id=b class=c style='align-content:start'><div id=b1 style='margin-top:10px' class=k></div></div><div id=c style='align-content:end;height:60px;writing-mode:vertical-rl;width:100px'><div id=c1 style='width:20px'></div></div><div id=d>X<span id=d1 style='display:inline-block;height:100px;align-content:end'>X</span></div><div id=e class=c style='align-content:end;contain:size'><div id=e1 class=k></div></div><div id=f class=c style='align-content:center'>XX<br>XX</div>

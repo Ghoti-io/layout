@@ -2756,6 +2756,27 @@ first child is not its summary or that has none (its default summary). A tree
 without the container callbacks refuses any query container and any `details`
 (step `-`).
 
+**Block alignment** (step 3.9b; CSS Box Alignment 3). `align-content` on a
+block container aligns its content, "the entire contents of the block, as a
+unit", in its content box along its block axis once its block size is known:
+the content moves, with its baselines, and the box's size does not. The subject
+is the content as laid out, the margins inside it included, whatever size
+containment sizes the box as. Any value other than `normal` makes the box an
+independent formatting context. The content is one alignment subject, so a
+distributed value takes its fallback alignment (space-between and stretch
+flow-start; space-around and space-evenly safe center), and
+a block box is in no shared alignment context, so `first baseline` is start and
+`last baseline` safe end. With no overflow position the alignment is safe,
+except in a block-axis scroll container, where it is unsafe and the scrolling
+area reaches before the scrollport by as much as the alignment moved an
+overflowing subject toward the block start (5.3; `block_start_reach` in
+`GLAY_FragmentScroll`), and an `auto` scrollbar shows for it. The fragments are
+at the initial scroll position, which is the scroll origin position (CSS
+Overflow 3, 2.2), so end-aligned overflowing content shows its end. Both pinned
+browsers start-align overflowing content in a scroll container
+(`align-content-scroll`, ruled against both). Chromium start-aligns `last
+baseline` (`align-content-block`, ruled for Firefox).
+
 **The result cache.** Each box keeps its last layout result. A request to lay
 out a box is answered from that result when its dependency report admits the
 new space (§4), and every result a mode computes is kept. The caller reports

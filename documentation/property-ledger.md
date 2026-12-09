@@ -11,7 +11,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 157 |
 | none | 153 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 182 |
+| implemented | 183 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 252 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -102,7 +102,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `-webkit-transition-timing-function` | compat | none | - | - |  | yes | alias of `transition-timing-function`. animation; markup gives the computed style at a moment |
 | `-webkit-user-select` | css-ui | none | - | - |  |  | alias of `user-select`. selection is the caller's |
 | `accent-color` | css-ui | paint | - | 5 |  | yes | passed to the caller's drawing of a native form control |
-| `align-content` | css-align | layout | 3,4,6 | - | refused |  | block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6) |
+| `align-content` | css-align | layout | 3,4,6 | - | implemented (not-a-length, not-a-length) |  | block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6) |
 | `align-items` | css-align | layout | 3,4,6 | - | refused |  | block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6) |
 | `align-self` | css-align | layout | 3,4,6 | - | refused |  | block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6) |
 | `alignment-baseline` | css-inline | layout | 3 | - | implemented (not-a-length, not-a-length) |  | the baseline model (layout-inline leaves it to the caller) |

@@ -62,6 +62,7 @@ typedef struct GLAY_FlowProps {
   GMARK_CSS_Property_Id aspect_ratio, frame_sizing, image_orientation, image_resolution, object_view_box, appearance;
   GMARK_CSS_Property_Id font_size;
   GMARK_CSS_Property_Id continue_, max_lines, block_ellipsis, text_overflow;
+  GMARK_CSS_Property_Id align_content;
   GMARK_CSS_Property_Id margin[4];
   GMARK_CSS_Property_Id padding[4];
   GMARK_CSS_Property_Id border_width[4];
@@ -120,6 +121,26 @@ bool glay__size_is_stretch(GLAY_SizeValueKind kind);
     `-webkit-legacy` on a vertical legacy box, gmark_css_computed_is_vertical_webkit_box()). Box generation makes such a
     box independent, and its block layout clamps: the one predicate both read. */
 bool glay__line_clamp_container(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
+
+/** Where a positional alignment puts its alignment subject in its alignment container, in the axis aligned. */
+typedef enum GLAY_AlignPosition {
+  GLAY_ALIGN_NORMAL = 0, ///< `normal`: the layout mode's own behavior.
+  GLAY_ALIGN_START,      ///< Flush with the container's start edge.
+  GLAY_ALIGN_CENTER,     ///< Centered.
+  GLAY_ALIGN_END         ///< Flush with the container's end edge.
+} GLAY_AlignPosition;
+
+/** An overflow alignment (CSS Box Alignment 3, 4.4). */
+typedef enum GLAY_AlignSafety {
+  GLAY_ALIGN_DEFAULT = 0, ///< None given: the layout mode's default.
+  GLAY_ALIGN_SAFE,        ///< `safe`: an overflowing subject is start-aligned.
+  GLAY_ALIGN_UNSAFE       ///< `unsafe`: the alignment holds whatever overflows.
+} GLAY_AlignSafety;
+
+/** A block container's `align-content` (CSS Box Alignment 3, 5.1, block containers): its position in the block axis,
+    a distributed or baseline value taken as its fallback alignment, and its overflow alignment. */
+void glay__align_content(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, GLAY_AlignPosition * position,
+    GLAY_AlignSafety * safety);
 
 /** Whether `style`'s `continue` is `discard`, which makes a block container a fragmentation container (step 7). */
 bool glay__continue_discard(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);

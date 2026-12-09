@@ -124,6 +124,11 @@ typedef struct GLAY_FragmentScroll {
   GLAY_Unit gutter_inline_start, gutter_inline_end, gutter_block_start, gutter_block_end; ///< The scrollbar gutters, each side.
   bool inline_scrollbar;        ///< A scrollbar that scrolls the inline axis is shown (in the block-end gutter).
   bool block_scrollbar;         ///< A scrollbar that scrolls the block axis is shown (in the inline-end gutter).
+  /** How far before the scrollport's block-start edge its scrolling area reaches: the overflow there is unreachable
+      unless content alignment adjusts it (CSS Overflow 3, 2.2), as `align-content` does for an overflowing subject
+      (CSS Box Alignment 3, 5.3). Zero otherwise. The fragments are at the initial scroll position, the scroll origin
+      position, so the scroll offset there is this far from the scrolling area's start. */
+  GLAY_Unit block_start_reach;
 } GLAY_FragmentScroll;
 
 /**
@@ -238,7 +243,8 @@ GLAY_API const GLAY_FragmentTransform * glay_fragment_perspective(const GLAY_Fra
 GLAY_API const GLAY_FragmentScroll * glay_fragment_scroll(const GLAY_Fragment * fragment);
 /**
  * @brief A scroll container's scrolling area (CSSOM View, "scrolling area"): its scrollport, grown to its scrollable
- * overflow toward the inline-end and block-end sides (overflow toward the start sides is not reachable by scrolling).
+ * overflow toward the inline-end and block-end sides (overflow toward the start sides is not reachable by scrolling),
+ * and toward the block-start side by its `block_start_reach` (GLAY_FragmentScroll).
  * Its size is what CSSOM View's `scrollWidth` and `scrollHeight` report, the scrollport's what `clientWidth` and
  * `clientHeight` do. False, with `*out` untouched, for a fragment that is not a scroll container.
  */

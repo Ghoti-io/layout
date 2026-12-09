@@ -59,6 +59,8 @@ bool glay__fragment_builder_child_suppressed(const GLAY_FragmentBuilder * builde
 
 /* `acc` grown by the contribution of every child added to `builder` so far but a visually suppressed one, at the
    builder's size (set it first). */
+/* Move every child `block_delta` along the block axis (content alignment, which moves the content once it is laid out). */
+void glay__fragment_builder_shift_children(GLAY_FragmentBuilder * builder, GLAY_Unit block_delta, bool * clamped);
 void glay__fragment_builder_children_overflow(const GLAY_FragmentBuilder * builder, GLAY_LogicalRect * acc, bool * clamped);
 
 /* The fragment's overflow as its layout placed it, before any transform in it (CSS Overflow 3, 2.2: the in-flow content

@@ -111,6 +111,7 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
       {"max-lines", &p->max_lines},
       {"block-ellipsis", &p->block_ellipsis},
       {"text-overflow", &p->text_overflow},
+      {"align-content", &p->align_content},
   };
   GLAY_Result r;
   memset(p, 0, sizeof *p);
@@ -163,6 +164,59 @@ bool glay__line_clamp_container(const GLAY_FlowProps * props, const GMARK_CSS_Co
      value of the -webkit-box-orient property is vertical". */
   return glay__is_keyword(v, "collapse") ||
       (glay__is_keyword(v, "-webkit-legacy") && gmark_css_computed_is_vertical_webkit_box(style));
+}
+
+void glay__align_content(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, GLAY_AlignPosition * position,
+    GLAY_AlignSafety * safety) {
+  const GMARK_CSS_Value * v = gmark_css_computed_root(style, props->align_content);
+  size_t n = v && v->kind == GMARK_CSS_VAL_LIST ? v->child_count : (v ? 1 : 0);
+  bool last = false;
+  *position = GLAY_ALIGN_NORMAL;
+  *safety = GLAY_ALIGN_DEFAULT;
+  /* Markup computes the value as one keyword or a list of them, `first baseline` as `baseline` and `flex-start` and
+     `flex-end` as `flow-start` and `flow-end`. */
+  for (size_t i = 0; i < n; i++) {
+    const GMARK_CSS_Value * k = v->kind == GMARK_CSS_VAL_LIST ? &v->children[i] : v;
+    if (glay__is_keyword(k, "safe")) {
+      *safety = GLAY_ALIGN_SAFE;
+    }
+    else if (glay__is_keyword(k, "unsafe")) {
+      *safety = GLAY_ALIGN_UNSAFE;
+    }
+    else if (glay__is_keyword(k, "last")) {
+      last = true;
+    }
+    else if (glay__is_keyword(k, "baseline")) {
+      /* A block container in a block formatting context is in no shared alignment context, so its baseline content-
+         alignment takes its fallback (3, baseline values): "align-content: baseline on a block box falls back to
+         align-content/start alignment", and the fallback alignment for last baseline is "safe end (for content-
+         distribution)". */
+      *position = last ? GLAY_ALIGN_END : GLAY_ALIGN_START;
+      if (last) {
+        *safety = GLAY_ALIGN_SAFE;
+      }
+    }
+    else if (glay__is_keyword(k, "start") || glay__is_keyword(k, "flow-start")) {
+      /* flow-start "when used outside of a flex formatting context or grid lanes layout ... behaves as start". */
+      *position = GLAY_ALIGN_START;
+    }
+    else if (glay__is_keyword(k, "end") || glay__is_keyword(k, "flow-end")) {
+      *position = GLAY_ALIGN_END;
+    }
+    else if (glay__is_keyword(k, "center")) {
+      *position = GLAY_ALIGN_CENTER;
+    }
+    else if (glay__is_keyword(k, "space-between") || glay__is_keyword(k, "stretch")) {
+      /* The whole content is one alignment subject, so no space is distributed and the fallback alignment applies:
+         space-between's is "safe flow-start", stretch's "flow-start" (3.3); start never overflows otherwise. */
+      *position = GLAY_ALIGN_START;
+    }
+    else if (glay__is_keyword(k, "space-around") || glay__is_keyword(k, "space-evenly")) {
+      /* Their fallback alignment is "safe center". */
+      *position = GLAY_ALIGN_CENTER;
+      *safety = GLAY_ALIGN_SAFE;
+    }
+  }
 }
 
 bool glay__continue_discard(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style) {

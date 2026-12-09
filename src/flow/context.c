@@ -1718,6 +1718,14 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
     goto done;
   }
   independent = independent || glay__line_clamp_container(&c->props, style);
+  {
+    /* CSS Box Alignment 3, 5.1, block containers: "All values other than align-content: normal force the block container
+       to establish an independent formatting context." */
+    GLAY_AlignPosition position;
+    GLAY_AlignSafety safety;
+    glay__align_content(&c->props, style, &position, &safety);
+    independent = independent || position != GLAY_ALIGN_NORMAL;
+  }
   out->makes_box = true;
   out->list_item = display.list_item;
   out->run_in = display.run_in;

@@ -4,6 +4,7 @@
 # where it is met (box generation refuses `display: flex` for step 6, `width: calc-size()` for step 3.9), so a
 # property shared by several steps is listed with the first that reads it (design.md §9).
 -webkit-box-orient	not-a-length	not-a-length
+align-content	not-a-length	not-a-length
 alignment-baseline	not-a-length	not-a-length
 appearance	not-a-length	not-a-length
 aspect-ratio	not-a-length	not-a-length

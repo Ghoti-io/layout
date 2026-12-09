@@ -256,6 +256,11 @@ typedef struct BlockLocal {
   /* What the layouts in the box refused once geometry was known (GLAY_LayoutRefusal): its own and its children's. */
   GLAY_LayoutRefusal * refusals;
   size_t refusal_count, refusal_cap;
+  /* `align-content` (CSS Box Alignment 3, 5.1): where the content goes in the content box, and, in a block-axis scroll
+     container, how far before its scrollport the scrolling area then reaches (5.3). */
+  GLAY_AlignPosition align;
+  GLAY_AlignSafety align_safety;
+  GLAY_Unit align_reach;
 } BlockLocal;
 
 static void block_free(const GLAY_Allocator * a, BlockLocal * l) {
@@ -1212,6 +1217,7 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
     l->inline_size = fixed->value;
   }
   l->independent = data->independent;
+  glay__align_content(data->props, style_of(glay_step_box(step)), &l->align, &l->align_safety);
   if ((r = read_containment(data, box, l, error)) != GLAY_OK) {
     return r;
   }
@@ -1466,8 +1472,10 @@ static GLAY_Result overflow_finish(BlockLocal * l, GLAY_LogicalSize size, bool *
       l->inline_bar = true;
       *again = true;
     }
+    /* Content alignment that made overflow before the scrollport reachable (align_content()) overflows it too. */
     if (shows && bo == GLAY_OVERFLOW_AUTO && !l->block_bar &&
-        glay_unit_cmp(glay_unit_add(ov.offset.block_offset, ov.size.block_size, &l->clamped), be) > 0) {
+        (glay_unit_cmp(glay_unit_add(ov.offset.block_offset, ov.size.block_size, &l->clamped), be) > 0 ||
+         glay_unit_cmp(l->align_reach, zero) > 0)) {
       l->block_bar = true;
       *again = true;
     }
@@ -1476,6 +1484,7 @@ static GLAY_Result overflow_finish(BlockLocal * l, GLAY_LogicalSize size, bool *
     }
     sc.inline_scrollbar = shows && l->inline_bar;
     sc.block_scrollbar = shows && l->block_bar;
+    sc.block_start_reach = l->align_reach;
   }
   else {
     /* `clip` in one axis or both, `visible` in any other (3.1 keeps the pair so): cut at the clip edge where it clips. */
@@ -1684,12 +1693,56 @@ static GLAY_Unit used_block(BlockLocal * l, GLAY_Unit content) {
   return block_size;
 }
 
+/* CSS Box Alignment 3, 5.1, block containers: `align-content` aligns "the entire contents of the block, as a unit" (the
+   `subject`'s extent, its in-flow content and the margins inside it) in its content box, in the block axis, once the
+   box's block size is known; the content moves, and the box's size does not. "If no <overflow-position> is specified,
+   and the block container is not a block-axis scroll container, then alignment is safe": an overflowing subject is
+   start-aligned. In a block-axis scroll container the default is unsafe (4.4.1), and content alignment that moves an
+   overflowing subject toward the block start makes the unreachable scrollable overflow region reachable "just enough to
+   ensure that alignment subject can be scrolled into its start-aligned position" (5.3): `align_reach`. The fragments
+   stay at the initial scroll position, the scroll origin position (CSS Overflow 3, 2.2: the area beyond the scroll
+   origin is unreachable "unless otherwise adjusted (e.g. by content alignment)"), so an end-aligned subject shows its
+   end. */
+static void align_content(BlockLocal * l, GLAY_Unit block_size, GLAY_Unit subject) {
+  GLAY_Unit zero = glay_unit_zero(), container, free_space, shift = zero;
+  GLAY_Overflow bo = glay__overflow_block(&l->ov, &l->flow);
+  bool scrollable = l->ov.scroll && (bo == GLAY_OVERFLOW_HIDDEN || bo == GLAY_OVERFLOW_SCROLL || bo == GLAY_OVERFLOW_AUTO);
+  bool safe = l->align_safety == GLAY_ALIGN_SAFE || (l->align_safety == GLAY_ALIGN_DEFAULT && !scrollable);
+  l->align_reach = zero;
+  if (l->align == GLAY_ALIGN_NORMAL || l->align == GLAY_ALIGN_START) {
+    return;
+  }
+  /* The content box: inside the padding and border, and the block-axis gutters the block size holds (begin()). */
+  container = glay_unit_sub(glay_unit_sub(block_size, glay_unit_add(glay_unit_add(l->padding.block_start, l->padding.block_end,
+      &l->clamped), glay_unit_add(l->border.block_start, l->border.block_end, &l->clamped), &l->clamped), &l->clamped),
+      l->gutter_block, &l->clamped);
+  free_space = glay_unit_sub(glay_unit_max_of(container, zero), subject, &l->clamped);
+  if (glay_unit_cmp(free_space, zero) < 0 && safe) {
+    return;
+  }
+  shift = l->align == GLAY_ALIGN_END ? free_space : glay_unit_from_raw(glay_unit_to_raw(free_space) / 2, &l->clamped);
+  if (glay_unit_cmp(shift, zero) == 0) {
+    return;
+  }
+  glay__fragment_builder_shift_children(l->builder, shift, &l->clamped);
+  if (l->baselines.has_first) {
+    l->baselines.first = glay_unit_add(l->baselines.first, shift, &l->clamped);
+  }
+  if (l->baselines.has_last) {
+    l->baselines.last = glay_unit_add(l->baselines.last, shift, &l->clamped);
+  }
+  l->inflow_block_end = glay_unit_add(l->inflow_block_end, shift, &l->clamped);
+  if (scrollable && glay_unit_cmp(shift, zero) < 0) {
+    l->align_reach = glay_unit_sub(zero, shift, &l->clamped);
+  }
+}
+
 static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_LayoutResult ** out,
     bool * again, GLAY_Error * error) {
   const GLAY_ConstraintSpace * space = glay_step_space(step);
   GLAY_LayoutOutputs outputs;
   GLAY_Dependencies deps;
-  GLAY_Unit content, content_pre, block_size;
+  GLAY_Unit content, content_pre, block_size, subject;
   GLAY_LogicalSize size;
   GLAY_Fragment * frag = NULL;
   bool end_adjoins;
@@ -1751,6 +1804,8 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
       content = glay_unit_add(l->pos, glay_margin_strut_sum(&l->strut), &l->clamped);
     }
   }
+  /* The alignment subject is the content as laid out, whatever size containment sizes the box as. */
+  subject = glay_unit_max_of(content, glay_unit_zero());
   if (l->contain_block && !outputs.collapsed_through) {
     /* CSS Containment 2, 3.2: sized as if it had no content but its contain-intrinsic block size (CSS Sizing 4, 5.2:
        "as if it contained a single in-flow child" of it, which stops the last child's margin adjoining the box's). Its
@@ -1780,6 +1835,7 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
     outputs.clamp.negative_margins = l->clamp_negative;
     outputs.clamp.reach = l->clamp_found ? used_block(l, content_pre) : glay_unit_zero();
   }
+  align_content(l, block_size, subject);
   size.inline_size = l->inline_size;
   size.block_size = block_size;
   if ((r = glay_fragment_builder_set_size(l->builder, size, error)) != GLAY_OK ||

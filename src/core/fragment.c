@@ -336,8 +336,9 @@ GLAY_Result glay_fragment_builder_set_scroll(GLAY_FragmentBuilder * builder, con
   }
   if (negative(scroll->scrollport.size.inline_size) || negative(scroll->scrollport.size.block_size) ||
       negative(scroll->clip.size.inline_size) || negative(scroll->clip.size.block_size) || negative(scroll->gutter_inline_start) ||
-      negative(scroll->gutter_inline_end) || negative(scroll->gutter_block_start) || negative(scroll->gutter_block_end)) {
-    fail(error, GLAY_ERR_INVALID, "A scrollport, an overflow clip edge or a scrollbar gutter is negative", "scroll");
+      negative(scroll->gutter_inline_end) || negative(scroll->gutter_block_start) || negative(scroll->gutter_block_end) ||
+      negative(scroll->block_start_reach)) {
+    fail(error, GLAY_ERR_INVALID, "A scrollport, an overflow clip edge, a scrollbar gutter or a reach is negative", "scroll");
     return GLAY_ERR_INVALID;
   }
   builder->scroll = *scroll;
@@ -637,6 +638,12 @@ void glay__fragment_builder_children_inflow(const GLAY_FragmentBuilder * builder
   }
 }
 
+void glay__fragment_builder_shift_children(GLAY_FragmentBuilder * builder, GLAY_Unit block_delta, bool * clamped) {
+  for (size_t i = 0; i < builder->child_count; i++) {
+    builder->children[i].offset.block_offset = glay_unit_add(builder->children[i].offset.block_offset, block_delta, clamped);
+  }
+}
+
 void glay__fragment_builder_children_overflow(const GLAY_FragmentBuilder * builder, GLAY_LogicalRect * acc, bool * clamped) {
   for (size_t i = 0; i < builder->child_count; i++) {
     GLAY_LogicalRect r;
@@ -842,12 +849,13 @@ bool glay_fragment_scrolling_area(const GLAY_Fragment * fragment, GLAY_LogicalRe
     return false;
   }
   is = s->scrollport.offset.inline_offset;
-  bs = s->scrollport.offset.block_offset;
   ie = glay_unit_add(is, s->scrollport.size.inline_size, &clamped);
-  be = glay_unit_add(bs, s->scrollport.size.block_size, &clamped);
+  be = glay_unit_add(s->scrollport.offset.block_offset, s->scrollport.size.block_size, &clamped);
+  bs = glay_unit_sub(s->scrollport.offset.block_offset, s->block_start_reach, &clamped);
   oie = glay_unit_add(fragment->overflow.offset.inline_offset, fragment->overflow.size.inline_size, &clamped);
   obe = glay_unit_add(fragment->overflow.offset.block_offset, fragment->overflow.size.block_size, &clamped);
-  out->offset = s->scrollport.offset;
+  out->offset.inline_offset = is;
+  out->offset.block_offset = bs;
   out->size.inline_size = glay_unit_sub(glay_unit_max_of(ie, oie), is, &clamped);
   out->size.block_size = glay_unit_sub(glay_unit_max_of(be, obe), bs, &clamped);
   return true;

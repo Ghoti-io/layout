@@ -94,7 +94,7 @@
 {"-webkit-transition-timing-function", "compat", GLAY_PROPERTY_NONE, "-", "-", "transition-timing-function", false, true, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "animation; markup gives the computed style at a moment"},
 {"-webkit-user-select", "css-ui", GLAY_PROPERTY_NONE, "-", "-", "user-select", false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "selection is the caller's"},
 {"accent-color", "css-ui", GLAY_PROPERTY_PAINT, "-", "5", NULL, false, true, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "passed to the caller's drawing of a native form control"},
-{"align-content", "css-align", GLAY_PROPERTY_LAYOUT, "3,4,6", "-", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6)"},
+{"align-content", "css-align", GLAY_PROPERTY_LAYOUT, "3,4,6", "-", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, "block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6)"},
 {"align-items", "css-align", GLAY_PROPERTY_LAYOUT, "3,4,6", "-", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6)"},
 {"align-self", "css-align", GLAY_PROPERTY_LAYOUT, "3,4,6", "-", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6)"},
 {"alignment-baseline", "css-inline", GLAY_PROPERTY_LAYOUT, "3", "-", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, "the baseline model (layout-inline leaves it to the caller)"},
