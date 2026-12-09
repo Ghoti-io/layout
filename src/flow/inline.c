@@ -102,6 +102,17 @@ static bool px_of(const GMARK_CSS_Value * v, double * out, bool * clamped) {
   return false;
 }
 
+static bool same(const GMARK_CSS_Value * a, const GMARK_CSS_Value * b);
+
+/* Whether two white-space-collapse values set a ruby annotation's text alike: the same, or `collapse` and
+   `preserve-breaks`, which differ only in whether a segment break is a forced break, and in annotation text a forced
+   break is a collapsible segment break whatever its white-space (CSS Ruby 1, "Suppress line breaks"; inline.c,
+   ruby_space(), and layout-inline both convert it), the spaces around it removed under either. */
+static bool annotation_collapse_same(const GMARK_CSS_Value * a, const GMARK_CSS_Value * b) {
+  return same(a, b) || ((glay__is_keyword(a, "collapse") || glay__is_keyword(a, "preserve-breaks")) &&
+                           (glay__is_keyword(b, "collapse") || glay__is_keyword(b, "preserve-breaks")));
+}
+
 static bool same(const GMARK_CSS_Value * a, const GMARK_CSS_Value * b) {
   if (!a || !b) {
     return a == b;
@@ -1550,7 +1561,8 @@ GLAY_Result glay__inline_check_nested(GLAY_InlineEnv * env, const GMARK_CSS_Comp
   /* Each of layout-inline's inline boxes has its own white-space-collapse and text-wrap-mode (boxes_make()), and each
      character is treated as the box that holds it says (CSS Text 3, 4.1.1 and 5.1). Three things hold one of their own:
      - A ruby annotation's text is set in a track of its own in the paragraph's pair, so an annotation, or what is in
-       one, whose white-space-collapse is other than its block container's is refused for layout-inline's step 1b.
+       one, whose white-space-collapse is other than its block container's is refused for layout-inline's step 1b
+       (`collapse` and `preserve-breaks` set annotation text alike: annotation_collapse_same()).
        Whether a line breaks inside a ruby base or annotation does not arise (`unbroken`: none is broken across lines,
        ruby_make()'s `group_break`; CSS Ruby 1, 3.4.2 allows breaking inside one and does not require it), and between
        two bases or beside the ruby it is the text-wrap-mode of the box both sides are in (CSS Text 4,
@@ -1565,7 +1577,7 @@ GLAY_Result glay__inline_check_nested(GLAY_InlineEnv * env, const GMARK_CSS_Comp
     GMARK_CSS_Flow chflow = gmark_css_computed_flow(child);
     bool own = box && !(env->line_quirks && !glay__inline_has_edges(env, child, &chflow) && !glay__inline_shifted(env, child));
     if (annotation &&
-        (!same(get(container, env->p.white_space_collapse), get(child, env->p.white_space_collapse)) ||
+        (!annotation_collapse_same(get(container, env->p.white_space_collapse), get(child, env->p.white_space_collapse)) ||
             (!unbroken && !same(get(container, env->p.text_wrap_mode), get(child, env->p.text_wrap_mode)))) &&
         (r = refuse(user, "white-space-collapse: a ruby annotation's other than its block container's", "1b", error)) != GLAY_OK) {
       return r;
@@ -1928,6 +1940,31 @@ const GLAY_InlineDecoration * glay__inline_run_decorations(const GLAY_Fragment *
   return *count ? &ref->h->decos[ref->h->deco_start[span]] : NULL;
 }
 
+/* `p` grown to hold `need` items of `size` (doubling), or `p` unchanged with `*r` set when it cannot be. */
+static void * grow(const GLAY_Allocator * a, void * p, size_t * cap, size_t need, size_t size, GLAY_Result * r,
+    GLAY_Error * error) {
+  size_t c = *cap ? *cap : 16;
+  void * q;
+  *r = GLAY_OK;
+  if (need <= *cap) {
+    return p;
+  }
+  while (c < need) {
+    if (c > SIZE_MAX / 2 / size) {
+      *r = fail(error, GLAY_ERR_OOM, "An inline formatting context is too large to hold", NULL);
+      return p;
+    }
+    c *= 2;
+  }
+  q = a->realloc_fn(a->ctx, p, c * size);
+  if (!q) {
+    *r = fail(error, GLAY_ERR_OOM, "Out of memory building a paragraph", NULL);
+    return p;
+  }
+  *cap = c;
+  return q;
+}
+
 /* ---- ruby (CSS Ruby 1; the structure is ruby.c's) ---- */
 
 /* One ruby annotation of a paragraph, as layout-inline takes it (ruby_make()), with the boxes whose fragments it gives
@@ -1945,7 +1982,35 @@ typedef struct RubyAnn {
   GLAYINLINE_RubyOverhang overhang;
   bool hidden;                  /* `visibility: collapse` (CSS Ruby 1, 2.4) */
   bool white_space;             /* inter-annotation white space (GLAY_RubyAnnotation::white_space) */
+  bool emphasis;                /* emphasis marks over its text (`style`'s), its last child in layout-inline */
+  /* The annotations of the rubies nested in it (CSS Ruby 1, 2.2), layout-inline's children of it, in order of their
+     base ranges; owned. */
+  struct RubyAnn * children;
+  size_t child_count;
+  size_t start, end;            /* a nested one's: its bases' bytes in its parent's text */
+  /* Its nested rubies' ruby container, base container and base boxes, each over its bytes in this text; owned. */
+  struct RubyInner * inner;
+  size_t inner_count;
 } RubyAnn;
+
+typedef struct RubyInner {
+  const GLAY_Box * box;
+  size_t start, end;
+} RubyInner;
+
+/* Releases what annotation `x` owns (its text, its nested annotations and boxes), leaving it empty. */
+static void ruby_ann_free(const GLAY_Allocator * a, RubyAnn * x) {
+  for (size_t i = 0; i < x->child_count; i++) {
+    ruby_ann_free(a, &x->children[i]);
+  }
+  a->free_fn(a->ctx, x->children);
+  a->free_fn(a->ctx, x->inner);
+  a->free_fn(a->ctx, x->text);
+  x->children = NULL;
+  x->inner = NULL;
+  x->text = NULL;
+  x->child_count = x->inner_count = x->length = 0;
+}
 
 /* The character of UTF-8 text `t` that ends at `end` (0 at its start). */
 static uint32_t char_before(const char * t, size_t end) {
@@ -1967,37 +2032,52 @@ static uint32_t char_before(const char * t, size_t end) {
    segment breaks in CSS Text Level 3 § 4.1.2". A br is one, held in the text as a segment break (glay__ruby_text()),
    and so is a segment break the annotation's white space keeps. layout-inline sets the text under the paragraph's white
    space, which is the annotation's (one whose `white-space-collapse` is not its block container's is refused,
-   glay__inline_check_style()): under `collapse` and `discard` it collapses or drops every segment break as it does in
-   the paragraph, and nothing is left to do here. Under the others each run of segment breaks is one (CSS Text 3, 4.1.1
-   phase I: a collapsible segment break after another is removed); under `preserve-breaks`, whose spaces and tabs
-   collapse, "Any sequence of collapsible spaces and tabs immediately preceding or following a segment break is removed";
+   glay__inline_check_style(), but for `collapse` and `preserve-breaks`, which one of them may be under the other): under
+   `discard` it drops every segment break as it does in the paragraph, and nothing is left to do here. Under the others
+   each run of segment breaks is one (CSS Text 3, 4.1.1 phase I: a collapsible segment break after another is removed);
+   under `collapse` and `preserve-breaks`, whose spaces and tabs collapse, "Any sequence of collapsible spaces and tabs
+   immediately preceding or following a segment break is removed" (under `collapse` this is the text layout-inline would
+   make of it, so it is made here whichever of the two the paragraph's is);
    and the break is made a space, or removed by the rule layout-inline applies to every segment break
    (glayinline_segment_break_removed(), in the annotation's content language `lang`), or removed at the annotation's
    start or end, where it is a collapsible space at the start or end of its line (phase II). */
 static Verdict ruby_space(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, GLAYINLINE_ContentLanguage lang, char * t,
-    size_t * n) {
+    size_t * n, size_t * map) {
   WhiteSpace ws;
   Verdict v = read_white_space(env, s, &ws);
   bool spaces_collapse;
-  size_t o = 0, i = 0;
+  size_t o = 0, i = 0, n0 = *n;
+  /* `map` (n + 1 long, or NULL): where each byte, and the end, is in the text made. */
+  for (size_t k = 0; map && k <= n0; k++) {
+    map[k] = k;
+  }
   if (!taken(v)) {
     return v;
   }
-  if (ws.collapse == GLAYINLINE_WHITE_SPACE_COLLAPSE_COLLAPSE || ws.collapse == GLAYINLINE_WHITE_SPACE_COLLAPSE_DISCARD) {
+  if (ws.collapse == GLAYINLINE_WHITE_SPACE_COLLAPSE_DISCARD) {
     return ok_verdict();
   }
-  spaces_collapse = ws.collapse == GLAYINLINE_WHITE_SPACE_COLLAPSE_PRESERVE_BREAKS;
+  spaces_collapse =
+      ws.collapse == GLAYINLINE_WHITE_SPACE_COLLAPSE_PRESERVE_BREAKS || ws.collapse == GLAYINLINE_WHITE_SPACE_COLLAPSE_COLLAPSE;
   while (i < *n) {
     uint32_t after = 0;
     if (t[i] != '\n' && t[i] != '\r') {
+      if (map) {
+        map[i] = o;
+      }
       t[o++] = t[i++];
       continue;
     }
+    size_t run = i; /* the run of breaks, and the white space they collapse with, from `run` to `i` */
     while (i < *n && (t[i] == '\n' || t[i] == '\r' || (spaces_collapse && (t[i] == ' ' || t[i] == '\t')))) {
       i++;
     }
     while (spaces_collapse && o && (t[o - 1] == ' ' || t[o - 1] == '\t')) {
       o--;
+    }
+    if (map) {
+      /* What begins at the run begins with the space it becomes; what begins inside it, after that space. */
+      map[run] = o;
     }
     if (i < *n) {
       guni_utf8_decode(t + i, *n - i, &after, NULL);
@@ -2005,25 +2085,21 @@ static Verdict ruby_space(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_S
     if (o && i < *n && !glayinline_segment_break_removed(char_before(t, o), after, lang)) {
       t[o++] = ' ';
     }
+    for (size_t k = run + 1; map && k < i; k++) {
+      map[k] = o;
+    }
   }
   *n = o;
+  if (map) {
+    /* The spaces removed before a break begin where the break's space does: what begins at one is no later than what
+       follows it. */
+    map[n0] = o;
+    for (size_t k = n0; k-- > 0;) {
+      map[k] = map[k] > map[k + 1] ? map[k + 1] : map[k];
+    }
+  }
   return ok_verdict();
 }
-
-/* A text the plan holds, white space processed (ruby_space()) under `s`: allocated in `*out` (NULL when empty). */
-static GLAY_Result ruby_text(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, GLAYINLINE_ContentLanguage lang,
-    const GLAY_Box * first, const GLAY_Box * last, char ** out, size_t * n, Verdict * v, GLAY_Error * error) {
-  GLAY_Result r = glay__ruby_text(env, first, last, out, n, error);
-  *v = ok_verdict();
-  if (r != GLAY_OK) {
-    return r;
-  }
-  if (*out) {
-    *v = ruby_space(env, s, lang, *out, n);
-  }
-  return GLAY_OK;
-}
-
 
 
 static const GMARK_CSS_Computed_Style * box_style(const GLAY_Box * b) {
@@ -2336,10 +2412,288 @@ static bool annotation_justifiable(const GLAY_InlineEnv * env, const GMARK_CSS_C
   return false;
 }
 
+/* ---- an annotation's content: its text, and the rubies nested in it ---- */
+
+typedef struct RubyBuf {
+  char * t;
+  size_t n, cap;
+} RubyBuf;
+
+static GLAY_Result buf_put(const GLAY_InlineEnv * env, RubyBuf * b, const char * t, size_t n, GLAY_Error * error) {
+  if (n > SIZE_MAX - 1 - b->n || (uint64_t)(b->n + n) > env->max_text_bytes) {
+    return fail(error, GLAY_ERR_LIMIT, "A ruby annotation has more text than the limit allows", "max_text_bytes");
+  }
+  if (b->n + n + 1 > b->cap) {
+    size_t cap = b->cap ? b->cap : 32;
+    char * grown;
+    while (cap < b->n + n + 1) {
+      cap = cap > SIZE_MAX / 2 ? b->n + n + 1 : cap * 2;
+    }
+    if (!(grown = (char *)env->a->realloc_fn(env->a->ctx, b->t, cap))) {
+      return fail(error, GLAY_ERR_OOM, "Out of memory holding a ruby annotation", NULL);
+    }
+    b->t = grown;
+    b->cap = cap;
+  }
+  memcpy(b->t + b->n, t, n);
+  b->n += n;
+  b->t[b->n] = 0;
+  return GLAY_OK;
+}
+
+static GLAY_Result inner_put(const GLAY_InlineEnv * env, RubyInner ** v, size_t * n, size_t * cap, const GLAY_Box * box, size_t start,
+    size_t end, GLAY_Error * error) {
+  GLAY_Result r = GLAY_OK;
+  *v = (RubyInner *)grow(env->a, *v, cap, *n + 1, sizeof **v, &r, error);
+  if (r == GLAY_OK) {
+    (*v)[*n].box = box;
+    (*v)[*n].start = start;
+    (*v)[*n].end = end;
+    (*n)++;
+  }
+  return r;
+}
+
+/* What an annotation's content is being made into (ann_content()). */
+typedef struct AnnMake {
+  RubyBuf text;
+  RubyAnn * kids;
+  size_t kid_count, kid_cap;
+  RubyInner * inner;
+  size_t inner_count, inner_cap;
+  double extent; /* the most a nested ruby's annotations take, both sides together */
+} AnnMake;
+
+static GLAY_Result ruby_verdict_at(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan, bool line, RubyAnn * out, unsigned depth,
+    double * extent, Verdict * v, GLAY_Error * error);
+
+/* The nested ruby of boxes `k` to `end` in an annotation in style `as` (CSS Ruby 1, 2.2: a ruby container, or the
+   anonymous one around internal ruby boxes the annotation does not hold properly): its bases' text added to the
+   annotation's, its annotations the annotation's children over the bytes of their bases, and its boxes over theirs.
+   layout-inline lays an annotation's text out as a paragraph of its own in one style, its children that paragraph's
+   annotations, and grows the annotation's track by them, which is the annotation container containing "the base and
+   annotation containers of descendant ruby containers" (CSS Ruby 1, "Block-axis Interlinear Layout"). So the nested
+   ruby's bases hold text alone, in the annotation's style, and none is empty. */
+static GLAY_Result nested_put(GLAY_InlineEnv * env, const GLAY_Box * k, const GLAY_Box * end, bool line,
+    const GMARK_CSS_Computed_Style * as, unsigned depth, AnnMake * m, Verdict * v, GLAY_Error * error) {
+  GLAY_RubyPlan np;
+  RubyAnn * na = NULL;
+  size_t * bs = NULL;
+  double extent = 0;
+  size_t bc_at = 0;
+  GLAY_Result r;
+  GMARK_CSS_Property_Id ids[GLAY_FIRST_LINE_PROPS];
+  *v = ok_verdict();
+  if (depth >= 63) {
+    /* layout-inline holds annotations 64 deep. */
+    return fail(error, GLAY_ERR_LIMIT, "Ruby is nested deeper than layout-inline's annotations go", NULL);
+  }
+  {
+    GMARK_CSS_Flow af = gmark_css_computed_flow(as);
+    if (vertical_flow(&af)) {
+      *v = refused("a nested ruby in a vertical writing mode (layout-inline centers the nested annotation across its "
+                   "annotation's grown track in a column, over the annotation's own text)",
+          "1b");
+      return GLAY_OK;
+    }
+  }
+  r = glay__ruby_role(env, k) == GLAY_RUBY_CONTAINER ? glay__ruby_plan(env, k, NULL, &np, error)
+                                                    : glay__ruby_plan_run(env, k, end, &np, error);
+  if (r != GLAY_OK) {
+    goto done;
+  }
+  if (np.feature) {
+    *v = refused(np.feature, np.step);
+    goto done;
+  }
+  if ((np.annotation_count && !(na = (RubyAnn *)env->a->calloc_fn(env->a->ctx, np.annotation_count, sizeof *na))) ||
+      !(bs = (size_t *)env->a->calloc_fn(env->a->ctx, 2 * np.base_count + 2, sizeof *bs))) {
+    r = fail(error, GLAY_ERR_OOM, "Out of memory laying out a nested ruby", NULL);
+    goto done;
+  }
+  if ((r = ruby_verdict_at(env, &np, line, na, depth + 1, &extent, v, error)) != GLAY_OK || !taken(*v)) {
+    goto done;
+  }
+  if (np.ruby && glay__inline_first_line_props(env, style_on(line, np.ruby), as, ids)) {
+    *v = refused("a nested ruby container in a font or text property other than its annotation's (layout-inline sets a nested "
+                 "ruby's bases as its annotation's text, in the annotation's style)",
+        "1b");
+    goto done;
+  }
+  for (size_t i = 0; i < np.base_count; i++) {
+    const GLAY_RubyBase * base = &np.bases[i];
+    const GLAY_Box * first = base->kind == GLAY_RUBY_BASE_BOX ? glay_box_first_child(base->first) : base->first;
+    const GLAY_Box * last = base->kind == GLAY_RUBY_BASE_BOX ? NULL : base->last;
+    if (base->kind == GLAY_RUBY_BASE_EMPTY) {
+      *v = refused("an annotation with no base in a nested ruby (layout-inline's annotations of an annotation are over ranges "
+                   "of its text, and an empty base is none)",
+          "1b");
+      goto done;
+    }
+    if ((base->kind == GLAY_RUBY_BASE_BOX && glay__inline_first_line_props(env, style_on(line, base->first), as, ids)) ||
+        (base->container && glay__inline_first_line_props(env, style_on(line, base->container), as, ids))) {
+      *v = refused("a nested ruby's base or base container in a font or text property other than its annotation's "
+                   "(layout-inline sets a nested ruby's bases as its annotation's text, in the annotation's style)",
+          "1b");
+      goto done;
+    }
+    bs[2 * i] = m->text.n;
+    for (const GLAY_Box * c = first; c; c = c == last ? NULL : glay_box_next_sibling(c)) {
+      size_t n = 0;
+      const char * t;
+      if (!glay__inline_text(env, c)) {
+        *v = refused("an inline box or atomic inline in a nested ruby's base (layout-inline's annotation text has no boxes)", "1b");
+        goto done;
+      }
+      if ((t = glay_box_text(c, &n)) != NULL && n && (r = buf_put(env, &m->text, t, n, error)) != GLAY_OK) {
+        goto done;
+      }
+    }
+    bs[2 * i + 1] = m->text.n;
+    if (base->kind == GLAY_RUBY_BASE_BOX &&
+        (r = inner_put(env, &m->inner, &m->inner_count, &m->inner_cap, base->first, bs[2 * i], bs[2 * i + 1], error)) != GLAY_OK) {
+      goto done;
+    }
+    if (base->container) {
+      if (i && np.bases[i - 1].container == base->container) {
+        m->inner[bc_at].end = bs[2 * i + 1]; /* (its entry, made at its first base) */
+      }
+      else if ((r = inner_put(env, &m->inner, &m->inner_count, &m->inner_cap, base->container, bs[2 * i], bs[2 * i + 1], error)) !=
+               GLAY_OK) {
+        goto done;
+      }
+      else {
+        bc_at = m->inner_count - 1;
+      }
+    }
+  }
+  if (np.ruby && np.base_count &&
+      (r = inner_put(env, &m->inner, &m->inner_count, &m->inner_cap, np.ruby, bs[0], bs[2 * np.base_count - 1], error)) != GLAY_OK) {
+    goto done;
+  }
+  m->kids = (RubyAnn *)grow(env->a, m->kids, &m->kid_cap, m->kid_count + np.annotation_count, sizeof *m->kids, &r, error);
+  if (r != GLAY_OK) {
+    goto done;
+  }
+  for (size_t j = 0; j < np.annotation_count; j++) {
+    na[j].start = bs[2 * na[j].base_first];
+    na[j].end = bs[2 * na[j].base_last + 1];
+    m->kids[m->kid_count++] = na[j];
+    memset(&na[j], 0, sizeof na[j]);
+  }
+  m->extent = extent > m->extent ? extent : m->extent;
+done:
+  for (size_t j = 0; na && j < np.annotation_count; j++) {
+    ruby_ann_free(env->a, &na[j]);
+  }
+  env->a->free_fn(env->a->ctx, na);
+  env->a->free_fn(env->a->ctx, bs);
+  glay__ruby_plan_free(env, &np);
+  return r;
+}
+
+/* Annotation content `first` to `last` (to the end when NULL; text runs, forced line breaks and nested rubies, ruby.c's
+   annotation_content()) as layout-inline takes it, in style `as` and language `lang`, into `o`: its text, white space
+   processed (ruby_space(); NULL when empty), the annotations of the rubies nested in it as its children, and their boxes;
+   and in `*extent` the most room those annotations take across the line. */
+static GLAY_Result ann_content(GLAY_InlineEnv * env, const GLAY_Box * first, const GLAY_Box * last, bool line,
+    const GMARK_CSS_Computed_Style * as, GLAYINLINE_ContentLanguage lang, unsigned depth, RubyAnn * o, double * extent, Verdict * v,
+    GLAY_Error * error) {
+  AnnMake m;
+  size_t * map = NULL;
+  GLAY_Result r = GLAY_OK;
+  memset(&m, 0, sizeof m);
+  *v = ok_verdict();
+  *extent = 0;
+  for (const GLAY_Box * k = first; k; k = k == last ? NULL : glay_box_next_sibling(k)) {
+    const GLAY_Box * end = k;
+    size_t n = 0;
+    const char * t;
+    if (glay__inline_break(env, k)) {
+      /* A forced line break, which the annotation's white space processing converts (CSS Ruby 1, 2.2). */
+      r = buf_put(env, &m.text, "\n", 1, error);
+    }
+    else if (glay__inline_text(env, k)) {
+      if ((t = glay_box_text(k, &n)) != NULL && n) {
+        r = buf_put(env, &m.text, t, n, error);
+      }
+    }
+    else if (glay__ruby_nested(env, k, last, &end)) {
+      r = nested_put(env, k, end, line, as, depth, &m, v, error);
+      k = end;
+    }
+    if (r != GLAY_OK || !taken(*v)) {
+      goto done;
+    }
+  }
+  if (m.text.n) {
+    size_t n0 = m.text.n;
+    if (!(map = (size_t *)env->a->calloc_fn(env->a->ctx, n0 + 1, sizeof *map))) {
+      r = fail(error, GLAY_ERR_OOM, "Out of memory holding a ruby annotation", NULL);
+      goto done;
+    }
+    if (!taken(*v = ruby_space(env, as, lang, m.text.t, &m.text.n, map))) {
+      goto done;
+    }
+    for (size_t i = 0; i < m.kid_count; i++) {
+      m.kids[i].start = map[m.kids[i].start];
+      m.kids[i].end = map[m.kids[i].end];
+    }
+    for (size_t i = 0; i < m.inner_count; i++) {
+      m.inner[i].start = map[m.inner[i].start];
+      m.inner[i].end = map[m.inner[i].end];
+    }
+  }
+  /* Ordered by base range (a stable insertion sort keeps a base's levels in order), and as layout-inline takes an
+     annotation's ruby children: over a range of its text, and disjoint from or the same as each other's, which the
+     plan's pairing gives (a spanning annotation over bases another level annotates one by one is refused there). */
+  for (size_t i = 1; i < m.kid_count; i++) {
+    RubyAnn t = m.kids[i];
+    size_t k = i;
+    while (k > 0 && m.kids[k - 1].start > t.start) {
+      m.kids[k] = m.kids[k - 1];
+      k--;
+    }
+    m.kids[k] = t;
+  }
+  for (size_t i = 0; i < m.kid_count; i++) {
+    if (m.kids[i].start >= m.kids[i].end) {
+      *v = refused("a nested ruby whose bases are white space its annotation's white space processing removes (layout-inline's "
+                   "annotations of an annotation are over ranges of its text)",
+          "1b");
+      goto done;
+    }
+  }
+  o->text = m.text.n ? m.text.t : NULL;
+  o->length = m.text.n;
+  if (!m.text.n) {
+    env->a->free_fn(env->a->ctx, m.text.t);
+  }
+  m.text.t = NULL;
+  o->children = m.kids;
+  o->child_count = m.kid_count;
+  o->inner = m.inner;
+  o->inner_count = m.inner_count;
+  m.kids = NULL;
+  m.kid_count = 0;
+  m.inner = NULL;
+  *extent = m.extent;
+done:
+  for (size_t i = 0; i < m.kid_count; i++) {
+    ruby_ann_free(env->a, &m.kids[i]);
+  }
+  env->a->free_fn(env->a->ctx, m.kids);
+  env->a->free_fn(env->a->ctx, m.inner);
+  env->a->free_fn(env->a->ctx, m.text.t);
+  env->a->free_fn(env->a->ctx, map);
+  return r;
+}
+
 /* The verdict on a planned ruby (glay__inline_ruby_check()), and, when `out` is given (plan->annotation_count long),
    each annotation as layout-inline takes it, its text allocated (the caller frees each). */
-static GLAY_Result ruby_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan, bool line, RubyAnn * out, Verdict * v,
-    GLAY_Error * error) {
+static GLAY_Result ruby_verdict_at(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan, bool line, RubyAnn * out, unsigned depth,
+    double * extent, Verdict * v, GLAY_Error * error) {
+  RubyAnn held; /* the annotation being read */
   const GMARK_CSS_Computed_Style * rs;
   const GLAY_Box * at;
   GMARK_CSS_Flow rflow;
@@ -2347,9 +2701,9 @@ static GLAY_Result ruby_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan
   const GLAY_FontEntry * fe = NULL;
   double size = 0, h = 0, area;
   GLAY_Result r = GLAY_OK;
-  char * text = NULL;
-  size_t n = 0;
+  memset(&held, 0, sizeof held);
   *v = ok_verdict();
+  *extent = 0;
   if ((r = glay__ruby_plan_check(plan, error)) != GLAY_OK) {
     return r;
   }
@@ -2416,7 +2770,9 @@ static GLAY_Result ruby_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan
   }
   read_size(env, rs, &size, NULL);
   area = (fe->ascent + fe->descent) * size;
-  h = (used_line_height(env, rs, fe, size, NULL) - area) / 2;
+  /* A nested ruby is in its annotation's track, which line-height does not apply to (CSS Ruby 1, 3.3): its annotations
+     grow it. */
+  h = depth ? 0 : (used_line_height(env, rs, fe, size, NULL) - area) / 2;
   /* Each annotation: its text, its properties, and per segment the room its levels take on each side. */
   {
     size_t seg = SIZE_MAX;
@@ -2430,9 +2786,11 @@ static GLAY_Result ruby_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan
       GLAYINLINE_AnnotationPosition pos = GLAYINLINE_ANNOTATION_OVER;
       GLAYINLINE_AnnotationAlign align, balign;
       GLAYINLINE_RubyOverhang overhang;
-      bool merges = false, hidden = false;
-      double asize = 0;
+      bool merges = false, hidden = false, emphasis = false;
+      double asize = 0, nested = 0;
       size_t in_level = 0;
+      const char * text;
+      size_t n;
       if (!a || a->segment != seg || a->level != level) {
         /* A level ends: its room on its side. */
         if (level != SIZE_MAX) {
@@ -2484,14 +2842,9 @@ static GLAY_Result ruby_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan
         /* CSS Ruby 1, 2.4: "If an annotation has 'visibility: collapse', it is hidden", as is one whose text is its
            base's, which layout-inline finds itself (auto-hidden). */
         hidden = glay__is_keyword(vis, "collapse");
-        if (glay__text_emphasis(&env->t, as, &one)) {
-          /* CSS Text Decoration 4, 3.6 places emphasis marks over ruby "outside the ruby", which a base's emphasis is
-             (ruby_make()); marks over an annotation's own text are that annotation's children in layout-inline. */
-          *v = refused("text-emphasis-style on a ruby annotation (layout-inline sets marks over annotation text as the "
-                       "annotation's children, which layout does not make yet)",
-            "3.9e");
-          goto deliver;
-        }
+        /* Emphasis marks over the annotation's own text (the sheet's `rt { text-emphasis: none }` aside): its child
+           in layout-inline (ruby_desc()), which grows its track by them as by a nested ruby's annotations. */
+        emphasis = glay__text_emphasis(&env->t, as, &one);
         rtl = rtl || af.direction == GMARK_CSS_DIRECTION_RTL;
         if (a->container) {
           GMARK_CSS_Flow cf = gmark_css_computed_flow(style_on(line, a->container));
@@ -2500,11 +2853,14 @@ static GLAY_Result ruby_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan
       }
       /* Its text, white space processed. None is an empty annotation, which layout-inline sets as nothing along the
          line with its track over the base (CSS Ruby 1, 3.1.2 sizes an empty annotation container as one). */
-      if ((r = ruby_text(env, as, glay__content_language(glay__inline_lang(env, a->box ? a->box : a->container ? a->container : at)),
-               a->first, a->last, &text, &n, v, error)) != GLAY_OK ||
+      if ((r = ann_content(env, a->first, a->last, line, as,
+               glay__content_language(glay__inline_lang(env, a->box ? a->box : a->container ? a->container : at)), depth, &held,
+               &nested, v, error)) != GLAY_OK ||
           !taken(*v)) {
         goto deliver;
       }
+      text = held.text;
+      n = held.length;
       /* CSS Ruby 1, 4.3: under space-around and space-between an annotation narrower than its column is spread at its
          justification opportunities (by its text-justify, CSS Text 4), and centered where it has none. layout-inline
          centers it always (and compresses nothing), so an annotation that could be spread is refused. */
@@ -2542,8 +2898,10 @@ static GLAY_Result ruby_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan
       if (!a->white_space) {
         /* CSS Ruby 1, "Block-axis Interlinear Layout": an annotation container is sized "to contain exactly all of its
            ruby annotations' margin boxes", which inter-annotation white space is not. */
-        double extent = (afe->ascent + afe->descent) * asize;
-        level_extent = extent > level_extent ? extent : level_extent;
+        /* (The marks at half its size in its first face, emphasis_make(); beside a nested ruby's annotations, which
+           layout-inline sets them outside of.) */
+        double e = (afe->ascent + afe->descent) * asize * (emphasis && n ? 1.5 : 1) + nested;
+        level_extent = e > level_extent ? e : level_extent;
       }
       if (out) {
         RubyAnn * o = &out[i];
@@ -2552,18 +2910,23 @@ static GLAY_Result ruby_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan
         o->style = as;
         o->base_first = a->base_first;
         o->base_last = a->base_last;
-        o->text = text;
-        o->length = n;
         o->position = pos;
         o->align = align;
         o->overhang = overhang;
         o->hidden = hidden;
         o->white_space = a->white_space;
-        text = NULL;
+        o->emphasis = emphasis && held.length;
+        o->text = held.text;
+        o->length = held.length;
+        o->children = held.children;
+        o->child_count = held.child_count;
+        o->inner = held.inner;
+        o->inner_count = held.inner_count;
+        memset(&held, 0, sizeof held);
       }
-      env->a->free_fn(env->a->ctx, text);
-      text = NULL;
+      ruby_ann_free(env->a, &held);
     }
+    *extent = worst[0] + worst[1];
     /* CSS Ruby 1, 3.6: leading is added only where the ruby container's line-height is less than the distance from
        the far side of its annotations over the base to the far side of those under it, "such that if a block
        consisted of three lines each containing ruby identical to this, none of the ruby containers would overlap":
@@ -2591,8 +2954,14 @@ static GLAY_Result ruby_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan
   }
   return GLAY_OK;
 deliver:
-  env->a->free_fn(env->a->ctx, text);
+  ruby_ann_free(env->a, &held);
   return r;
+}
+
+static GLAY_Result ruby_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan, bool line, RubyAnn * out, Verdict * v,
+    GLAY_Error * error) {
+  double extent;
+  return ruby_verdict_at(env, plan, line, out, 0, &extent, v, error);
 }
 
 GLAY_Result glay__inline_ruby_check(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan, GLAY_InlineRefuseFn refuse, void * user,
@@ -2747,31 +3116,6 @@ typedef struct Build {
   size_t mark_box;                /* its inline box's index among layout-inline's (boxes_make()) */
   size_t space_split;             /* the first half of the span split where Mark::spaces end, SIZE_MAX none */
 } Build;
-
-/* `p` grown to hold `need` items of `size` (doubling), or `p` unchanged with `*r` set when it cannot be. */
-static void * grow(const GLAY_Allocator * a, void * p, size_t * cap, size_t need, size_t size, GLAY_Result * r,
-    GLAY_Error * error) {
-  size_t c = *cap ? *cap : 16;
-  void * q;
-  *r = GLAY_OK;
-  if (need <= *cap) {
-    return p;
-  }
-  while (c < need) {
-    if (c > SIZE_MAX / 2 / size) {
-      *r = fail(error, GLAY_ERR_OOM, "An inline formatting context is too large to hold", NULL);
-      return p;
-    }
-    c *= 2;
-  }
-  q = a->realloc_fn(a->ctx, p, c * size);
-  if (!q) {
-    *r = fail(error, GLAY_ERR_OOM, "Out of memory building a paragraph", NULL);
-    return p;
-  }
-  *cap = c;
-  return q;
-}
 
 static GLAY_Result push_span(Build * b, const char * text, size_t length, const GMARK_CSS_Computed_Style * style, size_t owner,
     GLAY_Error * error) {
@@ -3256,13 +3600,13 @@ static GLAY_Result ruby_collect(Build * b, const GLAY_Box * ruby, const GLAY_Box
   }
   for (size_t i = 0; i < plan.annotation_count; i++) {
     b->ruby[b->ruby_count++] = anns[i];
-    anns[i].text = NULL;
+    memset(&anns[i], 0, sizeof anns[i]);
   }
   *laid = true;
   *end = ruby ? ruby : plan.last;
 done:
   for (size_t i = 0; anns && i < plan.annotation_count; i++) {
-    b->a->free_fn(b->a->ctx, anns[i].text);
+    ruby_ann_free(b->a, &anns[i]);
   }
   b->a->free_fn(b->a->ctx, anns);
   b->a->free_fn(b->a->ctx, spans);
@@ -3328,7 +3672,7 @@ static GLAY_Result collect_run(Build * b, const GLAY_Box * k, const GLAY_Box * l
     }
     else if (glay_box_mode(k) == &env->inline_mode) {
       bool laid = false;
-      if (k != plain && (role == GLAY_RUBY_CONTAINER || glay__ruby_run_start(env, k))) {
+      if (k != plain && (role == GLAY_RUBY_CONTAINER || glay__ruby_run_start(env, k)) && !glay__ruby_in_annotation(env, k)) {
         /* A ruby container, or the first of a run of internal ruby boxes an anonymous one wraps (CSS Ruby 1, 2.2). */
         const GLAY_Box * end = k;
         if ((r = ruby_collect(b, role == GLAY_RUBY_CONTAINER ? k : NULL, k, cur, &laid, &end, error)) != GLAY_OK) {
@@ -4045,50 +4389,211 @@ static GLAY_Result box_fragment(Build * b, const Elem * e, double left, double r
 
 /* ---- ruby on a line ---- */
 
-/* The fragments of the ruby annotation boxes and annotation container boxes on line `v` (CSS Ruby 1, 3.1): an
-   annotation box spans its column, the extent along the line of its bases' runs there (which hold the room its text
-   takes past them, layout-inline's reservation) and of its text, and across the line its text's track, its content
-   area; an annotation container box holds its annotations' boxes. */
-static GLAY_Result ruby_on_line(Build * b, const Holder * h, const LineView * v, double content_px, GLAY_FragmentBuilder * lb,
-    GLAY_Error * error) {
-  const GLAYINLINE_Line * l = v->line;
-  const GMARK_CSS_Flow * flow = b->flow;
-  bool vert = vertical_flow(flow), left = gmark_css_flow_block_side(flow, false) == GMARK_CSS_SIDE_LEFT;
-  double origin = vert ? 0 : l->box.y;
+/* Placing a line's ruby boxes (ruby_on_line()): the line, and the annotation containers met, each the union of its
+   annotations' boxes. */
+typedef struct RubyLine {
+  Build * b;
+  const GLAYINLINE_Line * l;
+  bool vert, left;
+  double origin, content_px;
+  GLAY_FragmentBuilder * lb;
   struct {
     const GLAY_Box * box;
     double lo, hi, top, bottom;
-  } * cs = NULL;
-  size_t cn = 0;
+  } * cs;
+  size_t cn, ccap;
+} RubyLine;
+
+/* An annotation's physical box as along the line (`lo` to `hi`) and across it, from the line's block-start side in a
+   column (box_on_line()). */
+static void ann_rect(const RubyLine * o, const GLAYINLINE_Rect * r, double * lo, double * hi, double * top, double * bottom) {
+  const GLAYINLINE_Line * l = o->l;
+  if (!o->vert) {
+    *lo = r->x;
+    *hi = r->x + r->width;
+    *top = r->y;
+    *bottom = r->y + r->height;
+  }
+  else {
+    *lo = r->y;
+    *hi = r->y + r->height;
+    *top = o->left ? r->x - l->box.x : l->box.x + l->box.width - (r->x + r->width);
+    *bottom = *top + r->width;
+  }
+}
+
+/* An annotation's own content area across the line: its track (`top` to `bottom`) less the annotations of the rubies
+   nested in it, which layout-inline grows it by on their sides. */
+static void ann_own(const RubyLine * o, const GLAYINLINE_LineAnnotation * la, double * top, double * bottom) {
+  double t = *top, u = *bottom;
+  for (size_t pass = 0; pass < la->child_count; pass++) {
+    for (size_t c = 0; c < la->child_count; c++) {
+      double lo, hi, ct, cb;
+      ann_rect(o, &la->children[c].box, &lo, &hi, &ct, &cb);
+      if (ct <= t + 1.0 / 128 && cb > t && cb < u) {
+        t = cb;
+      }
+      else if (cb >= u - 1.0 / 128 && ct < u && ct > t) {
+        u = ct;
+      }
+    }
+  }
+  *top = t;
+  *bottom = u;
+}
+
+static GLAY_Result container_add(RubyLine * o, const GLAY_Box * box, double lo, double hi, double top, double bottom,
+    GLAY_Error * error) {
+  size_t c = 0;
+  GLAY_Result r = GLAY_OK;
+  while (c < o->cn && o->cs[c].box != box) {
+    c++;
+  }
+  if (c == o->cn) {
+    o->cs = grow(o->b->a, o->cs, &o->ccap, o->cn + 1, sizeof *o->cs, &r, error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+    o->cs[c].box = box;
+    o->cs[c].lo = lo;
+    o->cs[c].hi = hi;
+    o->cs[c].top = top;
+    o->cs[c].bottom = bottom;
+    o->cn++;
+    return GLAY_OK;
+  }
+  o->cs[c].lo = lo < o->cs[c].lo ? lo : o->cs[c].lo;
+  o->cs[c].hi = hi > o->cs[c].hi ? hi : o->cs[c].hi;
+  o->cs[c].top = top < o->cs[c].top ? top : o->cs[c].top;
+  o->cs[c].bottom = bottom > o->cs[c].bottom ? bottom : o->cs[c].bottom;
+  return GLAY_OK;
+}
+
+/* The extent along the line of the glyphs of annotation `la` that set bytes `start` to `end` of its text (a run may set
+   more than that), each its pen's advance: in `*lo` and `*hi`; false when none is on the line. Only in a row:
+   a ruby nested in an annotation in a column is refused (nested_put()). */
+static bool runs_over(const GLAYINLINE_LineAnnotation * la, size_t start, size_t end, double * lo, double * hi) {
+  bool any = false;
+  for (size_t k = 0; k < la->run_count; k++) {
+    const GLAYINLINE_LineRun * run = &la->runs[k];
+    if (run->start >= end || run->end <= start || run->hanging) {
+      continue;
+    }
+    for (size_t g = 0; g < run->glyph_count; g++) {
+      const GLAYINLINE_PlacedGlyph * gl = &run->glyphs[g];
+      double e = gl->pen_x + gl->advance, a = e < gl->pen_x ? e : gl->pen_x, b = e < gl->pen_x ? gl->pen_x : e;
+      if (gl->cluster < start || gl->cluster >= end) {
+        continue;
+      }
+      *lo = any && *lo < a ? *lo : a;
+      *hi = any && *hi > b ? *hi : b;
+      any = true;
+    }
+  }
+  return any;
+}
+
+/* The boxes of the rubies nested in annotation `a`, laid out as `la`, its own content area `top` to `bottom` across
+   the line: their ruby container, base container and base boxes over the runs of its text that are theirs, across it
+   that content area, as an inline box's is; and their annotations, as the paragraph's are (ruby_on_line()), over their
+   bases in its text. */
+static GLAY_Result nested_on_line(RubyLine * o, const GLAYINLINE_LineAnnotation * la, const RubyAnn * a, double top, double bottom,
+    GLAY_Error * error) {
+  GLAY_Result r = GLAY_OK;
+  for (size_t i = 0; i < a->inner_count && r == GLAY_OK; i++) {
+    double lo, hi;
+    if (!runs_over(la, a->inner[i].start, a->inner[i].end, &lo, &hi)) {
+      continue;
+    }
+    /* And the columns of its bases: an annotation over them that is wider than they are widens them (3.1.1). */
+    for (size_t j = 0; j < la->child_count; j++) {
+      const GLAYINLINE_LineAnnotation * lj = &la->children[j];
+      double jl, jh, jt, jb;
+      if (lj->kind != GLAYINLINE_ANNOTATION_RUBY || lj->annotation_index >= a->child_count ||
+          a->children[lj->annotation_index].start < a->inner[i].start || a->children[lj->annotation_index].end > a->inner[i].end) {
+        continue;
+      }
+      ann_rect(o, &lj->box, &jl, &jh, &jt, &jb);
+      lo = jl < lo ? jl : lo;
+      hi = jh > hi ? jh : hi;
+    }
+    r = frag_of(o->b, a->inner[i].box, lo, hi, top, bottom, o->origin, o->content_px, o->lb, error);
+  }
+  for (size_t i = 0; i < la->child_count && r == GLAY_OK; i++) {
+    const GLAYINLINE_LineAnnotation * lc = &la->children[i];
+    const RubyAnn * ca;
+    double lo, hi, ctop, cbottom, own_top, own_bottom;
+    if (lc->kind != GLAYINLINE_ANNOTATION_RUBY || lc->annotation_index >= a->child_count) {
+      continue;
+    }
+    ca = &a->children[lc->annotation_index];
+    ann_rect(o, &lc->box, &lo, &hi, &ctop, &cbottom);
+    {
+      double rl, rh;
+      if (runs_over(la, ca->start, ca->end, &rl, &rh)) {
+        lo = rl < lo ? rl : lo;
+        hi = rh > hi ? rh : hi;
+      }
+    }
+    for (size_t j = 0; j < la->child_count; j++) {
+      const GLAYINLINE_LineAnnotation * lj = &la->children[j];
+      double jl, jh, jt, jb;
+      if (j == i || lj->kind != GLAYINLINE_ANNOTATION_RUBY || lj->annotation_index >= a->child_count ||
+          a->children[lj->annotation_index].start != ca->start || a->children[lj->annotation_index].end != ca->end) {
+        continue;
+      }
+      ann_rect(o, &lj->box, &jl, &jh, &jt, &jb);
+      lo = jl < lo ? jl : lo;
+      hi = jh > hi ? jh : hi;
+    }
+    own_top = ctop;
+    own_bottom = cbottom;
+    ann_own(o, lc, &own_top, &own_bottom);
+    if (ca->box) {
+      r = frag_of(o->b, ca->box, lo, hi, own_top, own_bottom, o->origin, o->content_px, o->lb, error);
+    }
+    if (r == GLAY_OK && ca->container) {
+      r = container_add(o, ca->container, lo, hi, ctop, cbottom, error);
+    }
+    if (r == GLAY_OK) {
+      r = nested_on_line(o, lc, ca, own_top, own_bottom, error);
+    }
+  }
+  return r;
+}
+
+/* The fragments of the ruby annotation boxes and annotation container boxes on line `v` (CSS Ruby 1, 3.1): an
+   annotation box spans its column, the extent along the line of its bases' runs there (which hold the room its text
+   takes past them, layout-inline's reservation) and of its text, and across the line its text's content area; an
+   annotation container box holds its annotations' boxes, and the rubies nested in them ("an annotation container
+   contains the base and annotation containers of descendant ruby containers", CSS Ruby 1, "Block-axis Interlinear
+   Layout"). */
+static GLAY_Result ruby_on_line(Build * b, const Holder * h, const LineView * v, double content_px, GLAY_FragmentBuilder * lb,
+    GLAY_Error * error) {
+  const GLAYINLINE_Line * l = v->line;
+  RubyLine o;
   GLAY_Result r = GLAY_OK;
   if (!b->ruby_count || !h->ruby_of || v->phantom) {
     return GLAY_OK;
   }
-  if (!(cs = b->a->calloc_fn(b->a->ctx, b->ruby_count, sizeof *cs))) {
-    return fail(error, GLAY_ERR_OOM, "Out of memory placing a ruby", NULL);
-  }
+  memset(&o, 0, sizeof o);
+  o.b = b;
+  o.l = l;
+  o.vert = vertical_flow(b->flow);
+  o.left = gmark_css_flow_block_side(b->flow, false) == GMARK_CSS_SIDE_LEFT;
+  o.origin = o.vert ? 0 : l->box.y;
+  o.content_px = content_px;
+  o.lb = lb;
   for (size_t i = 0; i < l->annotation_count && r == GLAY_OK; i++) {
     const GLAYINLINE_LineAnnotation * la = &l->annotations[i];
     const RubyAnn * a;
-    double lo, hi, top, bottom;
+    double lo, hi, top, bottom, own_top, own_bottom;
     if (la->kind != GLAYINLINE_ANNOTATION_RUBY || la->annotation_index >= h->ruby_of_count ||
         h->ruby_of[la->annotation_index] == SIZE_MAX) {
       continue;
     }
     a = &b->ruby[h->ruby_of[la->annotation_index]];
-    if (!vert) {
-      lo = la->box.x;
-      hi = la->box.x + la->box.width;
-      top = la->box.y;
-      bottom = la->box.y + la->box.height;
-    }
-    else {
-      /* In a column: along it is y; across it, from the line's block-start side (box_on_line()). */
-      lo = la->box.y;
-      hi = la->box.y + la->box.height;
-      top = left ? la->box.x - l->box.x : l->box.x + l->box.width - (la->box.x + la->box.width);
-      bottom = top + la->box.width;
-    }
+    ann_rect(&o, &la->box, &lo, &hi, &top, &bottom);
     for (size_t k = 0; k < l->run_count; k++) {
       const GLAYINLINE_LineRun * run = &l->runs[k];
       if (run->span >= a->span_first && run->span < a->span_end && !run->hanging) {
@@ -4108,39 +4613,29 @@ static GLAY_Result ruby_on_line(Build * b, const Holder * h, const LineView * v,
       }
       aj = &b->ruby[h->ruby_of[lj->annotation_index]];
       if (aj->span_first == a->span_first && aj->span_end == a->span_end) {
-        double jl = vert ? lj->box.y : lj->box.x, jh = jl + (vert ? lj->box.height : lj->box.width);
+        double jl, jh, jt, jb;
+        ann_rect(&o, &lj->box, &jl, &jh, &jt, &jb);
         lo = jl < lo ? jl : lo;
         hi = jh > hi ? jh : hi;
       }
     }
+    own_top = top;
+    own_bottom = bottom;
+    ann_own(&o, la, &own_top, &own_bottom);
     if (a->box) {
-      r = frag_of(b, a->box, lo, hi, top, bottom, origin, content_px, lb, error);
+      r = frag_of(b, a->box, lo, hi, own_top, own_bottom, o.origin, content_px, lb, error);
     }
-    if (a->container) {
-      size_t c = 0;
-      while (c < cn && cs[c].box != a->container) {
-        c++;
-      }
-      if (c == cn) {
-        cs[cn].box = a->container;
-        cs[cn].lo = lo;
-        cs[cn].hi = hi;
-        cs[cn].top = top;
-        cs[cn].bottom = bottom;
-        cn++;
-      }
-      else {
-        cs[c].lo = lo < cs[c].lo ? lo : cs[c].lo;
-        cs[c].hi = hi > cs[c].hi ? hi : cs[c].hi;
-        cs[c].top = top < cs[c].top ? top : cs[c].top;
-        cs[c].bottom = bottom > cs[c].bottom ? bottom : cs[c].bottom;
-      }
+    if (r == GLAY_OK && a->container) {
+      r = container_add(&o, a->container, lo, hi, top, bottom, error);
+    }
+    if (r == GLAY_OK) {
+      r = nested_on_line(&o, la, a, own_top, own_bottom, error);
     }
   }
-  for (size_t c = 0; c < cn && r == GLAY_OK; c++) {
-    r = frag_of(b, cs[c].box, cs[c].lo, cs[c].hi, cs[c].top, cs[c].bottom, origin, content_px, lb, error);
+  for (size_t c = 0; c < o.cn && r == GLAY_OK; c++) {
+    r = frag_of(b, o.cs[c].box, o.cs[c].lo, o.cs[c].hi, o.cs[c].top, o.cs[c].bottom, o.origin, content_px, lb, error);
   }
-  b->a->free_fn(b->a->ctx, cs);
+  b->a->free_fn(b->a->ctx, o.cs);
   return r;
 }
 
@@ -5047,6 +5542,75 @@ static GLAY_Result emphasis_make(Para * p, GLAY_Error * error) {
   return GLAY_OK;
 }
 
+/* Ruby annotation `a` as layout-inline's (ruby_make()), but for its base range, and its nested rubies' annotations as its
+   children, over their ranges of its text. */
+static GLAY_Result ruby_desc(Para * p, const RubyAnn * a, GLAYINLINE_Annotation * x, bool * clamped, GLAY_Error * error) {
+  Build * b = &p->b;
+  Holder * h = p->h;
+  GLAY_InlineEnv * env = b->env;
+  const GLAY_FontEntry * fe = NULL;
+  double size = 0;
+  GLAY_Result r;
+  memset(x, 0, sizeof *x);
+  x->kind = GLAYINLINE_ANNOTATION_RUBY;
+  x->position = a->position;
+  if ((r = text_style(env, a->style, &x->style, clamped, error)) != GLAY_OK ||
+      (r = text_props(env, a->style, glay__inline_lang(env, a->box ? a->box : a->container ? a->container : b->root_box),
+           &x->style, &h->store, error)) != GLAY_OK ||
+      (r = fonts_for(env, a->style, &fe, error)) != GLAY_OK) {
+    return r;
+  }
+  if (!fe) {
+    return fail(error, GLAY_ERR_INTERNAL, "A ruby annotation whose font matches no face was generated", "font-family");
+  }
+  read_size(env, a->style, &size, clamped);
+  x->style.line_height.kind = GLAYINLINE_LINE_HEIGHT_LENGTH;
+  /* Inter-annotation white space takes no room across its level (ruby_verdict()). */
+  x->style.line_height.value = a->white_space ? 0 : (fe->ascent + fe->descent) * size;
+  x->style.alignment = GLAYINLINE_ALIGNMENT_BASELINE;
+  x->style.baseline_shift = GLAYINLINE_BASELINE_SHIFT_NONE;
+  x->style.baseline_shift_value = 0;
+  x->text = a->text;
+  x->text_length = a->length;
+  x->align = a->align;
+  x->overhang = a->overhang;
+  x->hidden = a->hidden;
+  x->white_space = a->white_space;
+  x->group_break = true;
+  if (a->child_count || a->emphasis) {
+    size_t n = a->child_count + a->emphasis;
+    GLAYINLINE_Annotation * kids = (GLAYINLINE_Annotation *)glay__text_store_alloc(&h->store, n * sizeof *kids);
+    if (!kids) {
+      return fail(error, GLAY_ERR_OOM, "Out of memory setting a paragraph's ruby", NULL);
+    }
+    for (size_t i = 0; i < a->child_count; i++) {
+      if ((r = ruby_desc(p, &a->children[i], &kids[i], clamped, error)) != GLAY_OK) {
+        return r;
+      }
+      kids[i].base_start = a->children[i].start;
+      kids[i].base_end = a->children[i].end;
+    }
+    if (a->emphasis) {
+      /* Over the whole of its text, set as a span's are (emphasis_make()), in its text's style but its line height. */
+      GLAYINLINE_Annotation * e = &kids[a->child_count];
+      if (!glay__text_emphasis(&env->t, a->style, e)) {
+        return fail(error, GLAY_ERR_INTERNAL, "A ruby annotation's emphasis marks went away", "text-emphasis-style");
+      }
+      e->base_start = 0;
+      e->base_end = a->length;
+      e->style = x->style;
+      e->style.size = x->style.size / 2;
+      e->style.letter_spacing = 0;
+      e->style.word_spacing = 0;
+      e->style.line_height.kind = GLAYINLINE_LINE_HEIGHT_NORMAL;
+      e->style.line_height.value = 0;
+    }
+    x->children = kids;
+    x->child_count = n;
+  }
+  return GLAY_OK;
+}
+
 /* The paragraph's ruby annotations (CSS Ruby 1, 3) as layout-inline's, after its emphasis marks (emphasis_make()), all
    in order of their base ranges (the levels on one base in their order, which a stable sort keeps): each over the bytes
    of its bases' spans, in its own style but for the line height, which does not apply to an annotation (CSS Ruby 1,
@@ -5056,7 +5620,6 @@ static GLAY_Result emphasis_make(Para * p, GLAY_Error * error) {
 static GLAY_Result ruby_make(Para * p, bool * clamped, GLAY_Error * error) {
   Build * b = &p->b;
   Holder * h = p->h;
-  GLAY_InlineEnv * env = b->env;
   size_t ne = p->po.annotation_count, n = ne + b->ruby_count;
   GLAYINLINE_Annotation * out;
   size_t * of;
@@ -5076,36 +5639,11 @@ static GLAY_Result ruby_make(Para * p, bool * clamped, GLAY_Error * error) {
   for (size_t j = 0; j < b->ruby_count; j++) {
     const RubyAnn * a = &b->ruby[j];
     GLAYINLINE_Annotation * x = &out[ne + j];
-    const GLAY_FontEntry * fe = NULL;
-    double size = 0;
-    memset(x, 0, sizeof *x);
-    x->base_start = b->info[a->span_first].start;
-    x->base_end = b->info[a->span_end - 1].end;
-    x->kind = GLAYINLINE_ANNOTATION_RUBY;
-    x->position = a->position;
-    if ((r = text_style(env, a->style, &x->style, clamped, error)) != GLAY_OK ||
-        (r = text_props(env, a->style, glay__inline_lang(env, a->box ? a->box : a->container ? a->container : b->root_box),
-             &x->style, &h->store, error)) != GLAY_OK ||
-        (r = fonts_for(env, a->style, &fe, error)) != GLAY_OK) {
+    if ((r = ruby_desc(p, a, x, clamped, error)) != GLAY_OK) {
       return r;
     }
-    if (!fe) {
-      return fail(error, GLAY_ERR_INTERNAL, "A ruby annotation whose font matches no face was generated", "font-family");
-    }
-    read_size(env, a->style, &size, clamped);
-    x->style.line_height.kind = GLAYINLINE_LINE_HEIGHT_LENGTH;
-    /* Inter-annotation white space takes no room across its level (ruby_verdict()). */
-    x->style.line_height.value = a->white_space ? 0 : (fe->ascent + fe->descent) * size;
-    x->style.alignment = GLAYINLINE_ALIGNMENT_BASELINE;
-    x->style.baseline_shift = GLAYINLINE_BASELINE_SHIFT_NONE;
-    x->style.baseline_shift_value = 0;
-    x->text = a->text;
-    x->text_length = a->length;
-    x->align = a->align;
-    x->overhang = a->overhang;
-    x->hidden = a->hidden;
-    x->white_space = a->white_space;
-    x->group_break = true;
+    x->base_start = b->info[a->span_first].start;
+    x->base_end = b->info[a->span_end - 1].end;
     of[ne + j] = j;
   }
   /* Stable, by base range (insertion: a paragraph's annotations are few, and nearly in order). */
@@ -5672,7 +6210,7 @@ static void paragraph_free(const GLAY_Allocator * a, Para * p) {
   a->free_fn(a->ctx, p->b.elems);
   a->free_fn(a->ctx, p->b.tree_elem);
   for (size_t i = 0; i < p->b.ruby_count; i++) {
-    a->free_fn(a->ctx, p->b.ruby[i].text);
+    ruby_ann_free(a, &p->b.ruby[i]);
   }
   a->free_fn(a->ctx, p->b.ruby);
   memset(&p->b, 0, sizeof p->b);

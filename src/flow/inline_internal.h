@@ -386,18 +386,26 @@ GLAY_Result glay__ruby_plan(const GLAY_InlineEnv * env, const GLAY_Box * ruby, c
     GLAY_Error * error);
 void glay__ruby_plan_free(const GLAY_InlineEnv * env, GLAY_RubyPlan * plan);
 
+/** The plan of the anonymous ruby container around the run of sibling boxes `first` to `last` (glay__ruby_nested()). */
+GLAY_Result glay__ruby_plan_run(const GLAY_InlineEnv * env, const GLAY_Box * first, const GLAY_Box * last, GLAY_RubyPlan * out,
+    GLAY_Error * error);
+
+/** Whether box `k`, in an annotation's content that ends at its sibling `last` (NULL: at the end), begins a nested ruby
+    (CSS Ruby 1, 2.2 step 2): a ruby container, or an internal ruby box an annotation does not hold properly, which with
+    the internal boxes after it (and the white space between) an anonymous ruby container wraps; its last box in
+    `*end`. */
+bool glay__ruby_nested(const GLAY_InlineEnv * env, const GLAY_Box * k, const GLAY_Box * last, const GLAY_Box ** end);
+
+/** Whether `box` is a child of a ruby annotation or annotation container: a nested ruby's, laid out with the annotation
+    it is in (and checked with its outer ruby), never as a ruby of its own. */
+bool glay__ruby_in_annotation(const GLAY_InlineEnv * env, const GLAY_Box * box);
+
 /** Whether a plan is consistent with itself and its boxes: it names its container or its first box; every base and
     annotation it counts is held; every run reaches its last box among its siblings; every annotation spans bases the
     plan holds, in a segment it holds. ::GLAY_ERR_INTERNAL, with a message, when it is not. Every reader of a plan
     (inline.c's verdict, which box generation's check and the inline layout both go through) begins with it, so an
     inconsistent plan is never indexed. */
 GLAY_Result glay__ruby_plan_check(const GLAY_RubyPlan * plan, GLAY_Error * error);
-
-/** The text of a run of text boxes and forced line breaks `first` to `last` (siblings), concatenated, a break as a
-    segment break (U+000A), in `*out` (allocated, NUL-terminated, the caller frees it with the environment's allocator);
-    NULL with 0 when it is empty. */
-GLAY_Result glay__ruby_text(const GLAY_InlineEnv * env, const GLAY_Box * first, const GLAY_Box * last, char ** out,
-    size_t * length, GLAY_Error * error);
 
 /**
  * What layout cannot lay out of a planned ruby, beyond the plan's own refusal (inline.c): the properties layout-inline's

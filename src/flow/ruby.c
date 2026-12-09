@@ -295,9 +295,12 @@ static void base_content(Fix * f, const GLAY_Box * first, const GLAY_Box * last)
         /* CSS Ruby 1, "Breaking Within Bases": "Line-breaking within a ruby base is only allowed if the 'white-space'
            property of the ruby base and all its parallel annotations allow it, and there exists a soft wrap
            opportunity within ... the content of each base/annotation box"; it does not say what a forced break is
-           where that does not hold. */
-        refuse(f->plan, k, "a forced line break in a ruby base (layout-inline breaks the ruby there whatever its annotations "
-               "allow, and splits their text by code point count rather than at a soft wrap opportunity)", "1b");
+           where that does not hold. layout-inline breaks the ruby there, but splits its annotations' text by code point
+           count rather than at a soft wrap opportunity, and leaves each fragment of the ruby as wide as its bases, so a
+           wider part of an annotation overhangs the line's start. */
+        refuse(f->plan, k, "a forced line break in a ruby base (layout-inline splits its annotations' text by code point "
+               "count rather than at a soft wrap opportunity, and does not widen a fragment of the ruby to its part of an "
+               "annotation)", "1b");
       }
       if (glay_box_mode(k) == &env->inline_mode && glay_box_first_child(k)) {
         k = glay_box_first_child(k);
@@ -311,20 +314,17 @@ static void base_content(Fix * f, const GLAY_Box * first, const GLAY_Box * last)
   }
 }
 
-/* An annotation's content: text runs and forced line breaks alone (layout-inline's annotation is text in one style, with
-   no boxes). */
+/* An annotation's content: text runs, forced line breaks and nested ruby alone (layout-inline's annotation is text in
+   one style, with no boxes; a nested ruby's bases are that text, its annotations the annotation's children, which the
+   inline layout plans and checks: glay__ruby_nested()). */
 static void annotation_content(Fix * f, const GLAY_Box * first, const GLAY_Box * last) {
   const GLAY_InlineEnv * env = f->env;
   for (const GLAY_Box * k = first; k; k = k == last ? NULL : glay_box_next_sibling(k)) {
-    if (glay__inline_text(env, k)) {
+    if (glay__inline_text(env, k) || glay__ruby_role(env, k) != GLAY_RUBY_NONE) {
       continue;
     }
-    if (glay__ruby_role(env, k) != GLAY_RUBY_NONE) {
-      refuse(f->plan, k, "ruby inside a ruby annotation (layout-inline sets it as the annotation's children, which layout does not make "
-             "yet)", "3.9e");
-    }
-    else if (glay__inline_break(env, k)) {
-      continue; /* converted as a collapsible segment break (glay__ruby_text()) */
+    if (glay__inline_break(env, k)) {
+      continue; /* converted as a collapsible segment break (inline.c, ruby_space()) */
     }
     else {
       refuse(f->plan, k, "an inline box or atomic inline in a ruby annotation (layout-inline's annotation text has no boxes)",
@@ -485,6 +485,29 @@ static GLAY_Result level_items(Fix * f, const Items * ruby_items, const Level * 
   if ((r = items_of(f, glay_box_first_child(lv->box), NULL, out)) != GLAY_OK) {
     return r;
   }
+  /* 2.2 step 2: a ruby base, base container or annotation container in an annotation container is improperly
+     contained, and with the ones beside it (and the white space between) is wrapped in an anonymous ruby container,
+     which step 3 then wraps, with the inline content beside it, in an anonymous annotation: content here (its nested
+     ruby glay__ruby_nested() finds). */
+  {
+    size_t o = 0;
+    for (size_t i = 0; i < out->n; i++) {
+      Item it = out->v[i];
+      bool content = it.kind == IT_CONTENT || it.kind == IT_SPACE;
+      if (it.kind == IT_BASE || it.kind == IT_BC || it.kind == IT_TC) {
+        it.kind = IT_CONTENT;
+        content = true;
+      }
+      if (content && o && (out->v[o - 1].kind == IT_CONTENT || out->v[o - 1].kind == IT_SPACE) &&
+          (it.kind == IT_CONTENT || out->v[o - 1].kind == IT_CONTENT)) {
+        out->v[o - 1].last = it.last;
+        out->v[o - 1].kind = IT_CONTENT;
+        continue;
+      }
+      out->v[o++] = it;
+    }
+    out->n = o;
+  }
   space_fix(out, true);
   return GLAY_OK;
 }
@@ -538,12 +561,7 @@ static GLAY_Result segment_pair(Fix * f, const Items * items, const Segment * sg
         continue;
       }
       if (as_seen(it, true) != IT_TEXT) {
-        if (it->kind != IT_SPACE) {
-          refuse(p, it->first,
-              "ruby inside a ruby annotation container (layout-inline sets it as an annotation's children, which layout does "
-              "not make yet)", "3.9e");
-        }
-        continue;
+        continue; /* white space: a level holds annotations and white space alone (level_items()) */
       }
       count++;
     }
@@ -824,6 +842,39 @@ static GLAY_Result segments_of(Fix * f, const Items * items) {
   return r;
 }
 
+/* The last box of the run of internal ruby boxes from `first` (with the white space between them) that an anonymous ruby
+   container wraps (2.2 step 2), among the siblings to `last` (to the end when NULL). */
+static const GLAY_Box * run_end(const GLAY_InlineEnv * env, const GLAY_Box * first, const GLAY_Box * last) {
+  const GLAY_Box * end = first;
+  for (const GLAY_Box * k = first; k; k = k == last ? NULL : glay_box_next_sibling(k)) {
+    if (internal(glay__ruby_role(env, k))) {
+      end = k;
+    }
+    else if (!white_box(env, k)) {
+      break;
+    }
+  }
+  return end;
+}
+
+bool glay__ruby_nested(const GLAY_InlineEnv * env, const GLAY_Box * k, const GLAY_Box * last, const GLAY_Box ** end) {
+  GLAY_RubyRole role = glay__ruby_role(env, k);
+  if (role == GLAY_RUBY_CONTAINER) {
+    *end = k;
+    return true;
+  }
+  if (!internal(role)) {
+    return false;
+  }
+  *end = run_end(env, k, last);
+  return true;
+}
+
+bool glay__ruby_in_annotation(const GLAY_InlineEnv * env, const GLAY_Box * box) {
+  GLAY_RubyRole role = glay__ruby_role(env, glay_box_parent(box));
+  return role == GLAY_RUBY_TEXT || role == GLAY_RUBY_TEXT_CONTAINER;
+}
+
 GLAY_Result glay__ruby_plan(const GLAY_InlineEnv * env, const GLAY_Box * ruby, const GLAY_Box * first, GLAY_RubyPlan * out,
     GLAY_Error * error) {
   Fix f;
@@ -855,19 +906,31 @@ GLAY_Result glay__ruby_plan(const GLAY_InlineEnv * env, const GLAY_Box * ruby, c
   }
   else {
     /* 2.2 step 2: the consecutive misparented internal ruby boxes from `first`, with the white space between them. */
-    const GLAY_Box * last = first;
-    for (const GLAY_Box * k = first; k; k = glay_box_next_sibling(k)) {
-      if (internal(glay__ruby_role(env, k))) {
-        last = k;
-      }
-      else if (!white_box(env, k)) {
-        break;
-      }
-    }
     out->first = first;
-    out->last = last;
-    r = items_of(&f, first, last, &items);
+    out->last = run_end(env, first, NULL);
+    r = items_of(&f, first, out->last, &items);
   }
+  if (r == GLAY_OK) {
+    space_fix(&items, false);
+    r = segments_of(&f, &items);
+  }
+  items_free(&f, &items);
+  return r;
+}
+
+GLAY_Result glay__ruby_plan_run(const GLAY_InlineEnv * env, const GLAY_Box * first, const GLAY_Box * last, GLAY_RubyPlan * out,
+    GLAY_Error * error) {
+  Fix f;
+  Items items;
+  GLAY_Result r;
+  memset(out, 0, sizeof *out);
+  memset(&items, 0, sizeof items);
+  f.env = env;
+  f.plan = out;
+  f.error = error;
+  out->first = first;
+  out->last = last;
+  r = items_of(&f, first, last, &items);
   if (r == GLAY_OK) {
     space_fix(&items, false);
     r = segments_of(&f, &items);
@@ -937,48 +1000,4 @@ void glay__ruby_plan_free(const GLAY_InlineEnv * env, GLAY_RubyPlan * plan) {
   plan->bases = NULL;
   plan->annotations = NULL;
   plan->base_count = plan->base_cap = plan->annotation_count = plan->annotation_cap = 0;
-}
-
-GLAY_Result glay__ruby_text(const GLAY_InlineEnv * env, const GLAY_Box * first, const GLAY_Box * last, char ** out,
-    size_t * length, GLAY_Error * error) {
-  size_t n = 0, at = 0;
-  char * t;
-  *out = NULL;
-  *length = 0;
-  for (const GLAY_Box * k = first; k; k = k == last ? NULL : glay_box_next_sibling(k)) {
-    size_t m = 0;
-    if (glay__inline_break(env, k)) {
-      m = 1;
-    }
-    if ((glay__inline_text(env, k) && glay_box_text(k, &m)) || m) {
-      if (m > SIZE_MAX - 1 - n) {
-        return fail(error, GLAY_ERR_OOM, "A ruby annotation is too large to hold", NULL);
-      }
-      n += m;
-    }
-  }
-  if (!n) {
-    return GLAY_OK;
-  }
-  if ((uint64_t)n > env->max_text_bytes) {
-    return fail(error, GLAY_ERR_LIMIT, "A ruby annotation has more text than the limit allows", "max_text_bytes");
-  }
-  if (!(t = (char *)env->a->malloc_fn(env->a->ctx, n + 1))) {
-    return fail(error, GLAY_ERR_OOM, "Out of memory holding a ruby annotation", NULL);
-  }
-  for (const GLAY_Box * k = first; k; k = k == last ? NULL : glay_box_next_sibling(k)) {
-    size_t m = 0;
-    const char * s;
-    if (glay__inline_break(env, k)) {
-      t[at++] = '\n'; /* a forced line break, which the annotation's white space processing converts (CSS Ruby 1, 2.2) */
-    }
-    else if (glay__inline_text(env, k) && (s = glay_box_text(k, &m)) != NULL && m) {
-      memcpy(t + at, s, m);
-      at += m;
-    }
-  }
-  t[n] = 0;
-  *out = t;
-  *length = n;
-  return GLAY_OK;
 }

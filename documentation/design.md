@@ -1845,9 +1845,10 @@ These are refused for layout-inline too (1b):
   a base only where "the 'white-space' property of the ruby base and all its
   parallel annotations allow it, and there exists a soft wrap opportunity
   within ... the content of each base/annotation box", and does not say what a
-  forced break is where that does not hold; layout-inline breaks the ruby there
-  whatever its annotations allow, and splits their text by code point count
-  rather than at a soft wrap opportunity;
+  forced break is where that does not hold; layout-inline breaks the ruby there,
+  but splits its annotations' text by code point count rather than at a soft
+  wrap opportunity, and leaves each fragment of the ruby as wide as its bases,
+  so that a wider part of an annotation overhangs the start of the line;
 - `vertical-align` other than `baseline` on a ruby container or base container:
   it is an inline box like any other, its bases and annotations moved with it
   (where the pinned browsers agree), and layout-inline moves the annotations
@@ -1857,9 +1858,40 @@ These are refused for layout-inline too (1b):
   Layout" leaves open "the extent to which 'vertical-align' affects these ruby
   boxes" (Issue 4987), and the pinned browsers place a shifted base differently.
 
-Layout does not yet make an annotation's children, which layout-inline takes
-for a ruby inside an annotation or an annotation container and for emphasis
-marks over an annotation's own text: those are refused (3.9e).
+**Nested ruby.** A ruby container inside an annotation, and the internal ruby
+boxes an annotation or annotation container does not hold properly (any in an
+annotation; a base, base container or annotation container in an annotation
+container), which CSS Ruby 1, 2.2 wraps in an anonymous ruby container and that
+in an anonymous annotation, are a ruby nested in the annotation. layout-inline
+lays an annotation's text out as a paragraph of its own and takes annotations
+of that text as the annotation's children, growing its track by them, which is
+"Block-axis Interlinear Layout": an annotation container contains "the base
+and annotation containers of descendant ruby containers". So the nested
+ruby's bases are part of its annotation's text, and its annotations are the
+annotation's children over their bases' bytes; it is planned and checked as
+any ruby, in the annotation's track, where line-height does not apply (3.3):
+its annotations grow the outer annotation's room across the line, which the
+outer ruby's leading check counts. An annotation's box is its own content area
+across the line; its annotation container's holds the nested ruby too. The
+nested ruby's container, base container and base boxes span the runs of their
+text along the line and the annotation's content area across it, as an inline
+box's content area does. Chromium lays nested ruby out so; Firefox lets the
+nested annotations overflow the outer annotation's room, and the corpus rules
+against it (ruby-nested-over, ruby-nested-under). A nested ruby is never a
+ruby of its own in its line, and is never checked as one. Since the
+annotation's text is one style, these are refused (1b): a nested ruby
+container, base container or base in a font or text property other than its
+annotation's; an inline box or atomic inline in a nested base; an annotation
+with no base there (an empty base is no range of the text); and bases that
+the annotation's white space processing removes. Nested ruby in a vertical writing
+mode is refused for layout-inline too (1b), which in a column grows the outer
+annotation's track on the right side but centers the nested annotation
+across it, over the outer annotation's own text.
+
+Emphasis marks over an annotation's own text (where the sheet's
+`rt { text-emphasis: none }` is overridden) are its child in layout-inline,
+over the whole of its text, set as a span's marks are; they grow its track as
+the base's marks grow the line.
 
 A ruby container or ruby base or annotation whose writing mode is not its
 line's (its block container's) is refused (1b). CSS Writing Modes 4, 3.2
@@ -1886,13 +1918,17 @@ does not have, so it is an atomic inline wherever it is.
 
 An annotation's text is set by layout-inline under its paragraph's white space,
 which is the annotation's (one whose `white-space-collapse` is not its block
-container's is refused, 1b). CSS Ruby 1, 2.2 says to "Convert all forced line
+container's is refused, 1b, but for `collapse` and `preserve-breaks`, which set
+annotation text alike: they differ only in whether a segment break is a forced
+break, and the forced breaks of an annotation are collapsible segment breaks
+whatever its white-space). CSS Ruby 1, 2.2 says to "Convert all forced line
 breaks inside ruby annotations (regardless of 'white-space' value) as defined
 for collapsible segment breaks": a `br` in an annotation is a segment break in
-its text. Under `collapse` and `discard` layout-inline collapses or drops it as
-it does any in the paragraph. Under the other values layout converts each run
-of them (one break, CSS Text 3, 4.1.1), with the spaces and tabs beside it where
-they collapse (`preserve-breaks`), to nothing at the annotation's start or end,
+its text. Under `discard` layout-inline drops it as it does any in the
+paragraph. Under the other values layout converts each run of them (one break,
+CSS Text 3, 4.1.1), with the spaces and tabs beside it where they collapse
+(`collapse` and `preserve-breaks`: the text layout-inline would make under
+`collapse`, made here because the paragraph's may be the other), to nothing at the annotation's start or end,
 and elsewhere to a space or nothing by the rule layout-inline applies in every
 paragraph and annotation and exports (`glayinline_segment_break_removed()`, by
 the annotation's content language): 4.1.3 leaves the rule to the UA, and this is

@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ruby-nested-over</title>
+<meta name="spec" content="css-ruby-1 2.2; css-ruby-1 3.3">
+<meta name="assert" content="a ruby nested in an annotation is laid out inside it: its base pp is part of the annotation's text pppp, 40px of 10px Ahem centered over the 80px base from 40px, and its 6px annotation stands over that base, outside the outer annotation; with no half-leading the line grows by both levels, 10 + 6px, and a 60px line's 20px half-leading holds both.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+rt { font-size: 10px; line-height: 1; }
+rt rt { font-size: 6px; }
+</style>
+<div id="a">Y<ruby id="r">XXXX<rt id="t">p<ruby id="n">pp<rt id="u">q</rt></ruby>p</rt></ruby>Y</div><div id="b" style="line-height: 60px">Y<ruby id="r2">XXXX<rt id="t2">p<ruby id="n2">pp<rt id="u2">q</rt></ruby>p</rt></ruby>Y</div><div id="z">X</div>

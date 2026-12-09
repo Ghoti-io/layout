@@ -4517,6 +4517,9 @@ static GLAY_Result ruby_check(GLAY_Context * c, const GLAY_Box * b, GLAY_Error *
   else if ((role = glay__ruby_role(&c->inl, b)) != GLAY_RUBY_CONTAINER && !glay__ruby_run_start(&c->inl, b)) {
     return GLAY_OK;
   }
+  else if (glay__ruby_in_annotation(&c->inl, b)) {
+    return GLAY_OK; /* a nested ruby: its outer ruby's check is its own */
+  }
   if ((r = glay__ruby_plan(&c->inl, role == GLAY_RUBY_CONTAINER ? b : NULL, first, &plan, error)) != GLAY_OK) {
     glay__ruby_plan_free(&c->inl, &plan);
     return r;

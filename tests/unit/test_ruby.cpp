@@ -303,9 +303,27 @@ TEST(Ruby, RefusalsNameTheirStep) {
           "1b"},
       {"<ruby>XX<rt><span>pp</span></rt></ruby>", "", "an inline box or atomic inline in a ruby annotation", "1b"},
       {"<ruby><ruby>X<rt>p</rt></ruby><rt>pp</rt></ruby>", "", "ruby inside a ruby base", "1b"},
-      {"<ruby>XX<rt>p<ruby>X<rt>p</rt></ruby></rt></ruby>", "", "ruby inside a ruby annotation", "3.9e"},
-      {"<ruby>XX<rtc style='display:ruby-text-container'><span style='display:ruby-base-container'>X</span></rtc></ruby>", "",
-          "ruby inside a ruby annotation container", "3.9e"},
+      // Nested ruby (Ruby.NestedRuby): its bases are its annotation's text, in its style, text alone, and none empty.
+      {"<ruby>XX<rt>p<ruby style='font-size:8px'>X<rt>p</rt></ruby></rt></ruby>", "",
+          "a nested ruby container in a font or text property other than its annotation's", "1b"},
+      {"<ruby>XX<rt>p<ruby><rb style='letter-spacing:1px'>X</rb><rt>p</rt></ruby></rt></ruby>", "",
+          "a nested ruby's base or base container in a font or text property other than its annotation's", "1b"},
+      {"<ruby>XX<rt>p<ruby><rb><span>X</span></rb><rt>p</rt></ruby></rt></ruby>", "",
+          "an inline box or atomic inline in a nested ruby's base", "1b"},
+      {"<ruby>XX<rt>p<span style='display:ruby-text'>q</span></rt></ruby>", "", "an annotation with no base in a nested ruby", "1b"},
+      {"<ruby>XX<rt>p<ruby><rb>X</rb><rb>\n</rb><rt>q</rt><rt>q</rt></ruby></rt></ruby>", "div,rt{white-space-collapse:preserve-breaks}",
+          "a nested ruby whose bases are white space its annotation's white space processing removes", "1b"},
+      // The outer ruby's leading counts its nested annotations: 10 + 6px is more than twice the 7px half-leading of a
+      // 34px line; and an annotation's emphasis marks, 10 + 5px.
+      {"<ruby>XX<rt>p<ruby>X<rt style='font-size:6px'>q</rt></ruby></rt></ruby>", "div{line-height:34px}",
+          "ruby annotations taller, both sides together, than twice the ruby container's half-leading where it has some", "1b"},
+      {"<ruby>XX<rt style='text-emphasis:filled dot'>pp</rt></ruby>", "div{line-height:34px}",
+          "ruby annotations taller, both sides together, than twice the ruby container's half-leading where it has some", "1b"},
+      // In a column layout-inline sets the nested annotation over the outer one's own text.
+      {"<ruby>XX<rt>p<ruby>X<rt>q</rt></ruby></rt></ruby>", "div{writing-mode:vertical-rl}", "a nested ruby in a vertical writing mode",
+          "1b"},
+      // What a nested ruby holds is refused as in any ruby.
+      {"<ruby>XX<rt>p<ruby>X<rt><span>p</span></rt></ruby></rt></ruby>", "", "an inline box or atomic inline in a ruby annotation", "1b"},
       {"<ruby>X<br>X<rt>pp</rt></ruby>", "", "a forced line break in a ruby base", "1b"},
       // In flow, inlinified (Ruby.ABlockInsideIsInlinified); out of flow, not built.
       {"<ruby>X<span style='float:left'>X</span><rt>p</rt></ruby>", "", "float on a box inside a ruby box", "7"},
@@ -321,7 +339,8 @@ TEST(Ruby, RefusalsNameTheirStep) {
           "a ruby base ending in white space whose text-wrap-mode is not its ruby container's", "1b"},
       {"<ruby>XX<rt style='white-space-collapse:preserve'>pp</rt></ruby>", "", "white-space-collapse: a ruby annotation's other than its block container's",
           "1b"},
-      {"<ruby>XX<rt style='text-emphasis:dot'>pp</rt></ruby>", "", "text-emphasis-style on a ruby annotation", "3.9e"},
+      {"<ruby>XX<rt style='white-space-collapse:preserve-breaks'>pp</rt></ruby>", "div{white-space-collapse:preserve}",
+          "white-space-collapse: a ruby annotation's other than its block container's", "1b"},
       // vertical-align (CSS Ruby 1, "Block-axis Interlinear Layout", Issue 4987): on a ruby container or base container
       // layout-inline does not grow the line for the annotations it moves; on a base, an annotation or an annotation
       // container the specification leaves it open.
@@ -475,13 +494,19 @@ TEST(Ruby, ASegmentBreakBesideEastAsianTextOrAZeroWidthSpaceIsRemoved) {
              div("t7", "\npp<br>", "white-space-collapse:preserve") + div("r7", "pp") +
              div("t8", "p \n\n p", "white-space-collapse:preserve") + div("r8", "p   p", "white-space-collapse:preserve") +
              div("t9", std::string(han) + "\n" + han, "white-space-collapse:preserve-breaks") + div("r9", std::string(han) + " " + han) +
-             div("t10", "p\xE2\x80\x8B\np") + div("r10", "p\xE2\x80\x8Bp"),
+             div("t10", "p\xE2\x80\x8B\np") + div("r10", "p\xE2\x80\x8Bp") +
+             // An annotation in `collapse` under a block in `preserve-breaks`, and the other way round
+             // (Ruby.AnAnnotationsPreserveBreaksIsItsBlocksCollapse): the spaces beside the break go with it.
+             "<div style='white-space-collapse:preserve-breaks'>Y<ruby>X<rt id=t11 style='white-space-collapse:collapse'>" + a +
+             " \n " + a + "</rt></ruby>Y</div>" + div("r11", std::string(a) + a) +
+             "<div>Y<ruby>X<rt id=t12 style='white-space-collapse:preserve-breaks'>" + a + " \n " + a + "</rt></ruby>Y</div>" +
+             div("r12", std::string(a) + a),
       std::string(kBase) + "ruby{ruby-align:center}", false, true);
   Context cx(p, false);
   Laid l;
   ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
-  for (int i = 1; i <= 10; i++) {
+  for (int i = 1; i <= 12; i++) {
     std::string t = "#t" + std::to_string(i), r = "#r" + std::to_string(i);
     EXPECT_EQ(l.at(p.el(t.c_str())).w, l.at(p.el(r.c_str())).w) << t;
   }
@@ -822,4 +847,191 @@ TEST(Ruby, OnTheFirstLineItTakesTheFirstLinesStyles) {
   EXPECT_EQ(l.at(p.el("#t3")), R(90, 0, 30, 15));
   EXPECT_EQ(l.at(p.el("#r2")), R(0, 75, 40, 20));
   EXPECT_EQ(l.at(p.el("#t4")), R(40, 65, 20, 10));
+}
+
+// A ruby nested in an annotation (CSS Ruby 1, 2.2) is laid out inside it: its base "pp" is part of the annotation's text
+// "pppp", 40px of 10px Ahem centered in the 80px column from 40px, and its 6px annotation stands over that base, outside
+// the outer annotation ("Block-axis Interlinear Layout": the annotation container contains "the base and annotation
+// containers of descendant ruby containers"). With no half-leading the line grows by both levels, 10 + 6px; a 60px
+// line's 20px half-leading holds both. The annotation's box is its own content area, the nested ruby container's is
+// the content area across its base's runs; the nested annotation spans its column. Under ruby-position: under the
+// nested annotation goes between the outer annotation and the outer base. Chromium lays both out so
+// (ruby-nested-over, ruby-nested-under).
+TEST(Ruby, NestedRuby) {
+  for (bool under : {false, true}) {
+    Page p("<div id=a>Y<ruby id=r>XXXX<rt id=t>p<ruby id=n>pp<rt id=u>q</rt></ruby>p</rt></ruby>Y</div>"
+           "<div id=b style='line-height:60px'>Y<ruby id=r2>XXXX<rt id=t2>p<ruby id=n2>pp<rt id=u2>q</rt></ruby>p</rt></ruby>Y</div>",
+        std::string(kBase) + "rt rt{font-size:6px}" + (under ? " #n,#n2{ruby-position:under}" : ""), false, true);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+    EXPECT_EQ(l.at(p.el("#a")), R(0, 0, 1280, 36)) << under;
+    EXPECT_EQ(l.at(p.el("#r")), R(20, 16, 80, 20)) << under;
+    EXPECT_EQ(l.at(p.el("#t")), R(20, under ? 0 : 6, 80, 10)) << under;
+    EXPECT_EQ(l.at(p.el("#n")), R(50, under ? 0 : 6, 20, 10)) << under;
+    EXPECT_EQ(l.at(p.el("#u")), R(50, under ? 10 : 0, 20, 6)) << under;
+    EXPECT_EQ(l.at(p.el("#b")), R(0, 36, 1280, 60)) << under;
+    EXPECT_EQ(l.at(p.el("#r2")), R(20, 56, 80, 20)) << under;
+    EXPECT_EQ(l.at(p.el("#t2")), R(20, under ? 40 : 46, 80, 10)) << under;
+    EXPECT_EQ(l.at(p.el("#u2")), R(50, under ? 50 : 40, 20, 6)) << under;
+  }
+}
+
+// Misparented internal ruby boxes in an annotation, and a base, base container or annotation container in an annotation
+// container, are wrapped in an anonymous ruby container, itself in an anonymous annotation (CSS Ruby 1, 2.2 steps 2 and
+// 3): a ruby nested in the annotation, as a ruby container there is. (An annotation in an annotation container is
+// properly its own.)
+TEST(Ruby, NestedAnonymousRuby) {
+  // (The HTML parser closes an rt or rtc at an rb or rt start tag: these are spans with ruby displays.)
+  Page p("<div id=a>Y<ruby id=r>XXXX<rt id=t>p<span id=n class=b>pp</span><span id=u class=t>q</span>p</rt></ruby>Y</div>"
+         "<div id=b>Y<ruby id=r2>XXXX<rtc id=c>p<span id=n2 class=b>pp</span><span class=c><span id=u2 class=t>q</span></span>p"
+         "</rtc></ruby>Y</div>",
+      std::string(kBase) +
+          "rtc{font-size:10px;line-height:1} .b{display:ruby-base} .c{display:ruby-text-container} .t{display:ruby-text;"
+          "font-size:6px}",
+      false, true);
+  Context cx(p, false);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+  EXPECT_EQ(l.at(p.el("#a")).h, px(36));
+  EXPECT_EQ(l.at(p.el("#n")), R(50, 6, 20, 10));
+  EXPECT_EQ(l.at(p.el("#u")), R(50, 0, 20, 6));
+  EXPECT_EQ(l.at(p.el("#b")).h, px(36));
+  EXPECT_EQ(l.at(p.el("#c")), R(20, 36, 80, 16));
+  EXPECT_EQ(l.at(p.el("#n2")), R(50, 42, 20, 10));
+  EXPECT_EQ(l.at(p.el("#u2")), R(50, 36, 20, 6));
+}
+
+// Emphasis marks over an annotation's own text, where the sheet's `rt { text-emphasis: none }` is overridden, are its
+// child in layout-inline: set outside it, half its size (5px), and the line grows by them too.
+TEST(Ruby, EmphasisOverAnAnnotation) {
+  Page p("<div id=a>Y<ruby id=r>XX<rt id=t style='text-emphasis:filled dot'>pp</rt></ruby>Y</div>", kBase, false, true);
+  Context cx(p, false);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+  EXPECT_EQ(l.at(p.el("#a")).h, px(35));
+  EXPECT_EQ(l.at(p.el("#r")), R(20, 15, 40, 20));
+  EXPECT_EQ(l.at(p.el("#t")), R(20, 5, 40, 10));
+}
+
+// Each of a nested ruby's annotations is over its own base in the annotation's text, its levels in order across the
+// line; a base container spans its bases; a ruby nested in a nested annotation is laid out inside that one in turn.
+// "p" "pp" "p" is 40px over the 80px base from 40px: the nested bases "p" and "p" are at 50 and 60px, each with its
+// annotation over it (6px) and its second level's under it (`alternate`, between the outer annotation and its base), and
+// the base container spans both.
+TEST(Ruby, NestedRubyLevelsAndDepth) {
+  Page p("<div id=a>Y<ruby id=r>XXXX<rt id=t>p<ruby id=n><rbc id=c class=bc><rb id=b1>p</rb><rb id=b2>p</rb></rbc>"
+         "<rt id=u1>q</rt><rt id=u2>q</rt><rtc id=l2 class=tc><rt id=v1>s</rt><rt id=v2>s</rt></rtc></ruby>p</rt></ruby>Y</div>"
+         "<div id=d>Y<ruby id=r3>XXXX<rt id=t3>pp<ruby id=n3>pp<rt id=u3>qq<ruby id=m3>qq<rt id=w3>s</rt></ruby></rt></ruby></rt>"
+         "</ruby>Y</div>",
+      std::string(kBase) + "rt rt, rtc{font-size:6px;line-height:1} .bc{display:ruby-base-container} .tc{display:ruby-text-container}"
+                           " #w3{font-size:4px}",
+      false, true);
+  Context cx(p, false);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+  EXPECT_EQ(l.at(p.el("#a")).h, px(42));
+  EXPECT_EQ(l.at(p.el("#r")), R(20, 22, 80, 20));
+  EXPECT_EQ(l.at(p.el("#t")), R(20, 6, 80, 10));
+  EXPECT_EQ(l.at(p.el("#c")), R(50, 6, 20, 10));
+  EXPECT_EQ(l.at(p.el("#b1")), R(50, 6, 10, 10));
+  EXPECT_EQ(l.at(p.el("#b2")), R(60, 6, 10, 10));
+  EXPECT_EQ(l.at(p.el("#u1")), R(50, 0, 10, 6));
+  EXPECT_EQ(l.at(p.el("#u2")), R(60, 0, 10, 6));
+  EXPECT_EQ(l.at(p.el("#v1")), R(50, 16, 10, 6));
+  EXPECT_EQ(l.at(p.el("#v2")), R(60, 16, 10, 6));
+  EXPECT_EQ(l.at(p.el("#l2")), R(50, 16, 20, 6));
+  // Three deep: "pppp" (40px) from 40px, "pp" from 60px, its column as wide as "qqqq" (24px of 6px) over it; "qq" in
+  // that, its column as wide as "s" (4px) over it. 20 + 10 + 6 + 4px across.
+  Rect n3 = l.at(p.el("#n3")), u3 = l.at(p.el("#u3")), m3 = l.at(p.el("#m3")), w3 = l.at(p.el("#w3"));
+  EXPECT_EQ(l.at(p.el("#d")).h, px(40));
+  EXPECT_EQ(n3.y, px(42 + 10));
+  EXPECT_EQ(n3.h, px(10));
+  EXPECT_EQ(u3.y, px(42 + 4));
+  EXPECT_EQ(u3.h, px(6));
+  EXPECT_EQ(n3.x, u3.x);
+  EXPECT_EQ(n3.w, u3.w);
+  EXPECT_GE(u3.w, px(20));
+  EXPECT_EQ(m3.y, u3.y);
+  EXPECT_EQ(m3.h, px(6));
+  EXPECT_EQ(w3.y, px(42));
+  EXPECT_EQ(w3.h, px(4));
+  EXPECT_EQ(w3.x, m3.x);
+  EXPECT_EQ(w3.w, m3.w);
+  EXPECT_GE(m3.x, u3.x + px(10));
+  EXPECT_LE(m3.x + m3.w, u3.x + u3.w);
+}
+
+// The annotation's white space processing moves what follows a forced break: two breaks in an annotation are one space
+// (CSS Ruby 1, 2.4.2 and preserve-breaks), and the nested base "pp" is after "p p", from 65px of the 50px "p ppp"
+// centered over the 80px base from 35px. A base that begins in the spaces removed before a segment break begins with the
+// space the break becomes: "pq  \nq" is "pq q", whose first base "q " is "q" at 50px and whose second " \nq" is " q",
+// 20px from 60px.
+TEST(Ruby, NestedRubyBasesFollowTheWhiteSpaceProcessing) {
+  Page p("<div id=a>Y<ruby id=r>XXXX<rt id=t>p<br><br>p<ruby id=n>pp<rt id=u>q</rt></ruby></rt></ruby>Y</div>"
+         "<div id=b>Y<ruby id=r2>XXXX<rt id=t2>p<ruby><rb id=b1>q </rb><rb id=b2> \nq</rb><rt id=u1>s</rt><rt id=u2>s</rt>"
+         "</ruby></rt></ruby>Y</div>",
+      std::string(kBase) + "div,rt,rb{white-space-collapse:preserve-breaks} rt rt{font-size:6px}", false, true);
+  Context cx(p, false);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+  EXPECT_EQ(l.at(p.el("#t")).w, px(80));
+  EXPECT_EQ(l.at(p.el("#n")).x, px(65));
+  EXPECT_EQ(l.at(p.el("#n")).w, px(20));
+  EXPECT_EQ(l.at(p.el("#b1")).x, px(50));
+  EXPECT_EQ(l.at(p.el("#b1")).w, px(10));
+  EXPECT_EQ(l.at(p.el("#b2")).x, px(60));
+  EXPECT_EQ(l.at(p.el("#b2")).w, px(20));
+}
+
+// `collapse` and `preserve-breaks` set annotation text alike, so an annotation in either under a block container in the
+// other is laid out: its segment breaks and forced breaks (CSS Ruby 1, 2.2) are one space between "p" and "q", the spaces
+// beside them collapsed: "p q", 30px of 10px over the 20px base, which the ruby widens to.
+TEST(Ruby, AnAnnotationsPreserveBreaksIsItsBlocksCollapse) {
+  struct Case {
+    const char * block;
+    const char * annotation;
+  } cases[] = {{"collapse", "preserve-breaks"}, {"preserve-breaks", "collapse"}};
+  for (const Case & c : cases) {
+    Page p("<div id=a>Y<ruby id=r>X<rt id=t>p \n\n q</rt></ruby>Y</div><div id=b>Y<ruby id=s>X<rt id=u>p <br> q</rt></ruby>Y</div>",
+        std::string(kBase) + "div{white-space-collapse:" + c.block + "} rt{white-space-collapse:" + c.annotation + "}", false,
+        true);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << all(cx) << c.block;
+    EXPECT_EQ(l.at(p.el("#t")).w, px(30)) << c.block;
+    EXPECT_EQ(l.at(p.el("#r")).w, px(30)) << c.block;
+    EXPECT_EQ(l.at(p.el("#u")).w, px(30)) << c.block;
+    EXPECT_EQ(l.at(p.el("#s")).w, px(30)) << c.block;
+  }
+}
+
+// A ::first-line that changes the font reaches every level of a ruby on its line, a nested ruby's included, by
+// inheritance (CSS Pseudo 4, 2.4): #d's first line is 40px, its annotations 50% of that and their annotations 50% of
+// theirs. The base "XXXX" is 160px from 40px, the annotation "pppp" 80px centered in it, the nested base "pp" 40px from
+// 100px and its 10px "q" over it; the line holds all three levels, 40 + 20 + 10px. On the next line a ruby is in its own
+// 20px: #r2 on the first line is 80px wide under a 20px annotation, #r3 after it 40px under a 10px one.
+TEST(Ruby, AFirstLineThatChangesTheFontReachesEveryLevel) {
+  Page p("<div id=d>Y<ruby id=r>XXXX<rt id=t>p<ruby id=n>pp<rt id=u>q</rt></ruby>p</rt></ruby></div>"
+         "<div id=e>YY <ruby id=r2>XX<rt id=t2>pp</rt></ruby> <ruby id=r3>XX<rt id=t3>pp</rt></ruby></div>",
+      "body{font:20px/1 Ahem} rt{font-size:50%;line-height:1} div{width:200px} div::first-line{font-size:40px}", false, true);
+  Context cx(p, false);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+  EXPECT_EQ(l.at(p.el("#r")), R(40, 30, 160, 40));
+  EXPECT_EQ(l.at(p.el("#t")), R(40, 10, 160, 20));
+  EXPECT_EQ(l.at(p.el("#n")), R(100, 10, 40, 20));
+  EXPECT_EQ(l.at(p.el("#u")), R(100, 0, 40, 10));
+  EXPECT_EQ(l.at(p.el("#d")).h, px(70));
+  EXPECT_EQ(l.at(p.el("#r2")), R(120, 90, 80, 40));
+  EXPECT_EQ(l.at(p.el("#t2")), R(120, 70, 80, 20));
+  EXPECT_EQ(l.at(p.el("#r3")), R(0, 140, 40, 20));
+  EXPECT_EQ(l.at(p.el("#t3")), R(0, 130, 40, 10));
 }
