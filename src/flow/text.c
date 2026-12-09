@@ -348,19 +348,8 @@ void glay__text_store_free(GLAY_TextStore * s) {
 GLAY_Result glay__text_check_span(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s, GLAY_TextRefuseFn refuse,
     void * user, GLAY_Error * error) {
   const GMARK_CSS_Value * v;
-  /* CSS Fonts 4, 6.8: the functional values name a feature value through the document's @font-feature-values rules for
-     the family, which layout is not given; `historical-forms` is a plain feature. */
-  v = root(s, t->font_variant_alternates);
-  if (v && !is(v, "normal")) {
-    size_t n = v->kind == GMARK_CSS_VAL_LIST ? v->child_count : 1;
-    for (size_t i = 0; i < n; i++) {
-      const GMARK_CSS_Value * k = v->kind == GMARK_CSS_VAL_LIST ? &v->children[i] : v;
-      if (!glay__is_keyword(k, "historical-forms")) {
-        REFUSE("font-variant-alternates: a value named by @font-feature-values", "3.9d1");
-        break;
-      }
-    }
-  }
+  /* CSS Fonts 4, 6.8: the functional values of font-variant-alternates name feature values through the family's
+     @font-feature-values, which inline layout resolves with the faces (inline.c, alternates_check()). */
   /* CSS Fonts 4, 6.11: the presentation chosen among the faces, which layout-inline's fallback has no input for. */
   if (!is(root(s, t->font_variant_emoji), "normal")) {
     REFUSE("font-variant-emoji", "1b");
@@ -541,13 +530,12 @@ const char * glay__text_first_line_differs(const GLAY_TextProps * t, const GMARK
 
 /* ---- a span ---- */
 
-/* The features of a span, at most FEATURES_MAX, each tag once (a later setting of a tag replaces the earlier: CSS Fonts 4,
-   7.2's precedence is the order they are set in). */
-enum { FEATURES_MAX = 64 };
-
+/* The features of a span, each tag once (a later setting of a tag replaces the earlier: CSS Fonts 4, 7.2's precedence is
+   the order they are set in), in `f`, which has room for every distinct tag its sources can set (features_cap()). */
 typedef struct Features {
-  GFNT_ShapeFeature f[FEATURES_MAX];
+  GFNT_ShapeFeature * f;
   size_t n;
+  size_t cap;
 } Features;
 
 static void feature(Features * fs, GFNT_Tag tag, uint32_t value) {
@@ -557,7 +545,7 @@ static void feature(Features * fs, GFNT_Tag tag, uint32_t value) {
       return;
     }
   }
-  if (fs->n < FEATURES_MAX) {
+  if (fs->n < fs->cap) { /* always: the cap counts every tag a source can set */
     fs->f[fs->n].tag = tag;
     fs->f[fs->n].value = value;
     fs->f[fs->n].start = 0;
@@ -622,10 +610,160 @@ static void keywords(Features * fs, const GMARK_CSS_Value * v) {
   }
 }
 
+bool glay__text_alternates_named(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s) {
+  const GMARK_CSS_Value * v = root(s, t->font_variant_alternates);
+  size_t n;
+  if (!v) {
+    return false;
+  }
+  n = v->kind == GMARK_CSS_VAL_LIST ? v->child_count : 1;
+  for (size_t i = 0; i < n; i++) {
+    const GMARK_CSS_Value * k = v->kind == GMARK_CSS_VAL_LIST ? &v->children[i] : v;
+    if (k->kind == GMARK_CSS_VAL_FUNCTION) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/* The feature type of a font-variant-alternates function (CSS Fonts 4, 6.8), or GMARK_CSS_FEATURE_TYPE_COUNT. */
+static GMARK_CSS_Feature_Type alternate_type(const GMARK_CSS_Value * f) {
+  static const struct {
+    const char * name;
+    GMARK_CSS_Feature_Type type;
+  } types[] = {{"stylistic", GMARK_CSS_FEATURE_STYLISTIC}, {"styleset", GMARK_CSS_FEATURE_STYLESET},
+      {"character-variant", GMARK_CSS_FEATURE_CHARACTER_VARIANT}, {"swash", GMARK_CSS_FEATURE_SWASH},
+      {"ornaments", GMARK_CSS_FEATURE_ORNAMENTS}, {"annotation", GMARK_CSS_FEATURE_ANNOTATION}};
+  for (size_t i = 0; i < sizeof types / sizeof types[0]; i++) {
+    /* markup holds a function's name in lowercase (CSS Syntax 3: function names are ASCII case-insensitive). */
+    if (f->text.data && strlen(types[i].name) == f->text.length && memcmp(f->text.data, types[i].name, f->text.length) == 0) {
+      return types[i].type;
+    }
+  }
+  return GMARK_CSS_FEATURE_TYPE_COUNT;
+}
+
+/* The values `name` (case-sensitive, #font-feature-values-syntax) has for `type` in `values`, or NULL. */
+static const GMARK_CSS_Feature_Value * named_value(const GMARK_CSS_Feature_Values * values, GMARK_CSS_Feature_Type type,
+    const GMARK_CSS_String * name) {
+  for (size_t i = 0; values && i < values->value_count[type]; i++) {
+    const GMARK_CSS_Feature_Value * fv = &values->values[type][i];
+    if (fv->name.length == name->length && name->data && memcmp(fv->name.data, name->data, name->length) == 0) {
+      return fv;
+    }
+  }
+  return NULL;
+}
+
+/* A tag `aa` followed by the two digits of `n` (1 to 99): `ss01`, `cv12`. */
+static GFNT_Tag numbered(char a, char b, uint32_t n) {
+  return GFNT_TAG(a, b, (char)('0' + n / 10), (char)('0' + n % 10));
+}
+
+static void alternate_add(GFNT_ShapeFeature * out, size_t cap, size_t * n, GFNT_Tag tag, uint32_t value) {
+  for (size_t i = 0; i < *n; i++) {
+    if (out[i].tag == tag) {
+      out[i].value = value;
+      return;
+    }
+  }
+  if (*n < cap) {
+    out[*n].tag = tag;
+    out[*n].value = value;
+    out[*n].start = 0;
+    out[*n].end = GFNT_SHAPE_END;
+    ++*n;
+  }
+}
+
+/* One name of a font-variant-alternates function of `type`, through `values` (CSS Fonts 4, 6.8: salt, ssNN, cvNN,
+   swsh and cswh, ornm, nalt; #multi-value-features: a styleset name enables each of its sets, 1 to 99, and a
+   character-variant name's first value is the variant, 1 to 99, its second the value it is set to, 1 when absent). A
+   name with a count of values its type does not take is a syntax error there, and selects nothing. */
+static void alternate_name(const GMARK_CSS_Feature_Values * values, GMARK_CSS_Feature_Type type, const GMARK_CSS_Value * name,
+    GFNT_ShapeFeature * out, size_t cap, size_t * n) {
+  const GMARK_CSS_Feature_Value * fv;
+  if (name->kind != GMARK_CSS_VAL_CUSTOM_IDENT && name->kind != GMARK_CSS_VAL_KEYWORD) {
+    return;
+  }
+  if (!(fv = named_value(values, type, &name->text)) || !fv->value_count) {
+    return;
+  }
+  switch (type) {
+  case GMARK_CSS_FEATURE_STYLESET:
+    for (size_t i = 0; i < fv->value_count; i++) {
+      if (fv->values[i] >= 1 && fv->values[i] <= 99) {
+        alternate_add(out, cap, n, numbered('s', 's', fv->values[i]), 1);
+      }
+    }
+    return;
+  case GMARK_CSS_FEATURE_CHARACTER_VARIANT:
+    if (fv->value_count <= 2 && fv->values[0] >= 1 && fv->values[0] <= 99) {
+      alternate_add(out, cap, n, numbered('c', 'v', fv->values[0]), fv->value_count == 2 ? fv->values[1] : 1);
+    }
+    return;
+  default:
+    break;
+  }
+  if (fv->value_count != 1) {
+    return;
+  }
+  switch (type) {
+  case GMARK_CSS_FEATURE_STYLISTIC:
+    alternate_add(out, cap, n, GFNT_TAG('s', 'a', 'l', 't'), fv->values[0]);
+    break;
+  case GMARK_CSS_FEATURE_SWASH:
+    alternate_add(out, cap, n, GFNT_TAG('s', 'w', 's', 'h'), fv->values[0]);
+    alternate_add(out, cap, n, GFNT_TAG('c', 's', 'w', 'h'), fv->values[0]);
+    break;
+  case GMARK_CSS_FEATURE_ORNAMENTS:
+    alternate_add(out, cap, n, GFNT_TAG('o', 'r', 'n', 'm'), fv->values[0]);
+    break;
+  case GMARK_CSS_FEATURE_ANNOTATION:
+    alternate_add(out, cap, n, GFNT_TAG('n', 'a', 'l', 't'), fv->values[0]);
+    break;
+  default:
+    break;
+  }
+}
+
+/* Each name in a function's arguments (a comma-separated list for styleset() and character-variant()). */
+static void alternate_args(const GMARK_CSS_Feature_Values * values, GMARK_CSS_Feature_Type type, const GMARK_CSS_Value * arg,
+    GFNT_ShapeFeature * out, size_t cap, size_t * n) {
+  if (arg->kind == GMARK_CSS_VAL_LIST) {
+    for (size_t i = 0; i < arg->child_count; i++) {
+      alternate_args(values, type, &arg->children[i], out, cap, n);
+    }
+    return;
+  }
+  alternate_name(values, type, arg, out, cap, n);
+}
+
+size_t glay__text_alternates(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s, const GMARK_CSS_Feature_Values * values,
+    GFNT_ShapeFeature * out, size_t cap) {
+  const GMARK_CSS_Value * v = root(s, t->font_variant_alternates);
+  size_t n = 0, count;
+  if (!v || !values) {
+    return 0;
+  }
+  count = v->kind == GMARK_CSS_VAL_LIST ? v->child_count : 1;
+  for (size_t i = 0; i < count; i++) {
+    const GMARK_CSS_Value * k = v->kind == GMARK_CSS_VAL_LIST ? &v->children[i] : v;
+    GMARK_CSS_Feature_Type type;
+    if (k->kind != GMARK_CSS_VAL_FUNCTION || (type = alternate_type(k)) == GMARK_CSS_FEATURE_TYPE_COUNT) {
+      continue;
+    }
+    for (size_t j = 0; j < k->child_count; j++) {
+      alternate_args(values, type, &k->children[j], out, cap, &n);
+    }
+  }
+  return n;
+}
+
 /* The features in the order of CSS Fonts 4, 7.2: the defaults (the shaper's), then those `font-kerning`,
    `font-variant-*` and spacing imply, then `font-feature-settings`. */
 static void features_of(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s, const GMARK_CSS_Value * numeric,
-    double letter_spacing, Features * fs) {
+    const GFNT_ShapeFeature * alternates, size_t alternate_count, double letter_spacing, Features * fs) {
   const GMARK_CSS_Value * v;
   fs->n = 0;
   /* 7.2 step 3: "letter-spacing" non-zero disables the optional ligatures (CSS Text 3, 8.2: the user agent should not
@@ -658,6 +796,9 @@ static void features_of(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style
   keywords(fs, numeric);
   keywords(fs, root(s, t->font_variant_east_asian));
   keywords(fs, root(s, t->font_variant_alternates));
+  for (size_t i = 0; i < alternate_count; i++) {
+    feature(fs, alternates[i].tag, alternates[i].value);
+  }
   /* font-feature-settings (#font-feature-settings-prop): `normal`, or a list of [<string> <integer>?|on|off]. */
   v = root(s, t->font_feature_settings);
   if (v && v->kind == GMARK_CSS_VAL_LIST) {
@@ -811,20 +952,26 @@ void glay__text_spacing(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style
 }
 
 GLAY_Result glay__text_span(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s, const GMARK_CSS_Value * numeric,
-    GLAY_Lang lang, GLAYINLINE_TextStyle * ts, GLAY_TextStore * store, GLAY_Error * error) {
+    const GFNT_ShapeFeature * alternates, size_t alternate_count, GLAY_Lang lang, GLAYINLINE_TextStyle * ts, GLAY_TextStore * store,
+    GLAY_Error * error) {
   Features fs;
   const GMARK_CSS_Value * v;
   GLAYINLINE_ContentLanguage content;
   GFNT_Tag ot;
   GLAY_Result r;
-  features_of(t, s, numeric, ts->letter_spacing, &fs);
+  /* Room for a tag from every setting features_of() makes: four for letter-spacing, `kern`, five for
+     `font-variant-ligatures: none`, one for each keyword_features[] entry, each alternate and each entry of
+     font-feature-settings. */
+  v = root(s, t->font_feature_settings);
+  fs.cap = 10 + sizeof keyword_features / sizeof keyword_features[0] + alternate_count +
+           (v && v->kind == GMARK_CSS_VAL_LIST ? v->child_count : 0);
+  fs.n = 0;
+  if (!(fs.f = (GFNT_ShapeFeature *)glay__text_store_alloc(store, fs.cap * sizeof *fs.f))) {
+    return fail(error, GLAY_ERR_OOM, "Out of memory setting a span's features", NULL);
+  }
+  features_of(t, s, numeric, alternates, alternate_count, ts->letter_spacing, &fs);
   if (fs.n) {
-    GFNT_ShapeFeature * f = (GFNT_ShapeFeature *)glay__text_store_alloc(store, fs.n * sizeof *f);
-    if (!f) {
-      return fail(error, GLAY_ERR_OOM, "Out of memory setting a span's features", NULL);
-    }
-    memcpy(f, fs.f, fs.n * sizeof *f);
-    ts->features = f;
+    ts->features = fs.f;
     ts->feature_count = fs.n;
   }
   /* The language: the content language's (for the shaper's language system, the CJK rules, the case mappings), with

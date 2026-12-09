@@ -4762,6 +4762,7 @@ static GLAY_Result build(GLAY_Context * c, GLAY_Error * error) {
   GLAY_Node root;
   Made made;
   GLAY_Result r;
+  c->inl.feature_values_read = false;
   free_boxes(c);
   c->box_builds++;
   c->cq_boxes = 0;
@@ -5193,6 +5194,17 @@ static GLAY_Result ensure_boxes(GLAY_Context * c, GLAY_Error * error) {
       }
       c->rebuild = now != was;
     }
+  }
+  if (!c->rebuild && c->boxes && c->inl.feature_values_read) {
+    /* So does text set with the alternates a family's @font-feature-values names (inline.c, alternates_of()): the
+       paragraphs kept with the boxes hold the features it selected. */
+    const GMARK_CSS_Feature_Values * fv = NULL;
+    uint64_t now = 0;
+    if ((r = c->tree->feature_values(c->tree->user, "", 0, 0, &fv, &now, error)) != GLAY_OK) {
+      c->rebuild = true;
+      return r;
+    }
+    c->rebuild = now != c->inl.feature_values_version;
   }
   if (c->rebuild || !c->boxes) {
     bool restyled = false;

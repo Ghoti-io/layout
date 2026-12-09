@@ -436,7 +436,13 @@ Without it a counter in `decimal` is written and any other named style fails
 the layout (::GLAY_ERR_UNSUPPORTED, the field `counter_style`). The version is
 part of the cache key: a layout that reuses its boxes asks it again, and a new
 one rebuilds them. The adapter answers it through markup's CSSOM document,
-whose predefined styles and `@counter-style` rules it has.
+whose predefined styles and `@counter-style` rules it has. `feature_values`
+answers a family name with the family's `@font-feature-values` (the union of
+the document's rules for it, from markup's resource rules for the tree scope of
+the declaration that wrote the family) and the version of those rules; without
+it a function of `font-variant-alternates` is refused (`-`). Its version is an
+input as the counter styles' is: a layout whose text read the rules asks it
+again, and a new one generates the boxes again.
 
 The tree is the **flat tree**, of elements and text only. A shadow host's
 children are its shadow tree, and a slot's children are the nodes assigned to
@@ -1647,7 +1653,8 @@ layout-inline's span and paragraph fields, by property name, so a property the
 registry lacks reads as its initial value:
 
 - Per span: the font features (`font-kerning`, every `font-variant-*` keyword,
-  then `font-feature-settings`, applied last as CSS Fonts 4 §7.2 orders them;
+  the feature indices `font-variant-alternates`' functions name, then
+  `font-feature-settings`, applied last as CSS Fonts 4 §7.2 orders them;
   a nonzero `letter-spacing` turns the optional ligatures off), the variation
   coordinates (`font-optical-sizing: auto` sets `opsz` to the size in px, then
   `font-variation-settings`, each normalized against the face's axes),
@@ -2443,13 +2450,32 @@ section's "Images" has it.
   than `auto`, `line-padding`, `line-fit-edge`, `text-group-align`,
   `text-justify: ruby` and `no-compress`, and `word-break: manual`; each
   paragraph-wide property above where an inline box differs from its container.
-- `font-variant-alternates` other than `historical-forms` (3.9d1: the values are
-  named by `@font-feature-values` rules, which layout is not given), a
-  ::first-line that sets a text property a span reads, and `text-fit` with a
-  ::first-line (3.9d1, above).
+- `font-variant-alternates`: a function whose name `@font-feature-values`
+  defines differently for two families a span can be set in (1b, below), and, without the styled tree's
+  `feature_values`, any function (`-`). A ::first-line that sets a text
+  property a span reads, and `text-fit` with a ::first-line (3.9d1, above).
 - `text-autospace: punctuation` (out: the pinned text defines it only by a
   reference outside the pin).
 - `hyphens: auto` in a language no patterns were given for (`-`, above).
+
+**font-variant-alternates** (CSS Fonts 4, 6.8 and 6.9). `historical-forms` is
+`hist`. The functions name feature indices through the family's
+`@font-feature-values`: `stylistic()` is `salt` *n*, `styleset()` `ss`*nn* for
+each index its names give (1 to 99; others enable nothing),
+`character-variant()` `cv`*nn* set to its second value or 1 (the first 1 to
+99), `swash()` `swsh` and `cswh` *n*, `ornaments()` `ornm` *n*,
+`annotation()` `nalt` *n*. A name is case-sensitive; one the family does not
+define, or with a count of values its type does not take, selects nothing ("must
+be ignored when choosing glyphs"). The indices are "defined and used for a given
+set of font families but ignored if fallback occurs", and "never apply to
+generic font families": a family's own indices apply to its faces only.
+layout-inline takes one list of features for all of a span's faces, so the
+list is exact where every family the span can be set in selects the same
+features: each family of `font-family` the caller's table gives a face for
+(a generic family selects none), and the fallback provider's faces, which no
+family names (none). Where two of them differ the value is refused (1b), and
+the span is set without the indices. Both pinned browsers select the same
+glyphs (`text-font-variant-alternates`).
 
 **Intrinsic sizing** (step 3.5; CSS Sizing 3 and 4). The measure operation
 (§5, §7) answers a box's min-content and max-content sizes in its own inline

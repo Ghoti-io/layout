@@ -26,6 +26,10 @@
 
 #include "test_helpers.h"
 
+extern "C" {
+#include "../../src/flow/text_internal.h"
+}
+
 #include <algorithm>
 #include <cstdint>
 #include <map>
@@ -60,7 +64,7 @@ const GFNT_Face * pinned(const char * file) {
   return f.face;
 }
 
-// A query is answered with the pinned families it names, in its order (Ahem and Lato).
+// A query is answered with the pinned families it names, in its order (Ahem and Lato, and the generic monospace as Ahem).
 GLAY_Result match_named(void *, const GFNT_FontQuery * query, GLAY_FontMatch * out, GLAY_Error *) {
   static const GFNT_Face * lists[4][2];
   const GFNT_Face * found[2];
@@ -69,7 +73,8 @@ GLAY_Result match_named(void *, const GFNT_FontQuery * query, GLAY_FontMatch * o
   out->count = 0;
   out->faces = nullptr;
   for (size_t i = 0; i < query->family_count && n < 2; i++) {
-    const GFNT_Face * f = strcasecmp(query->families[i], "Ahem") == 0   ? pinned("Ahem.ttf")
+    const GFNT_Face * f = strcasecmp(query->families[i], "Ahem") == 0 || strcasecmp(query->families[i], "monospace") == 0
+                              ? pinned("Ahem.ttf")
                           : strcasecmp(query->families[i], "Lato") == 0 ? pinned("Lato-Medium.ttf")
                                                                         : nullptr;
     if (f && (n == 0 || found[0] != f)) {
@@ -104,9 +109,10 @@ const GLAY_Fonts * named_fonts() {
 struct TextContext {
   GLAY_Context * c = nullptr;
   Refused refused;
-  TextContext(const Page & p, const std::vector<GLAY_HyphenationPatterns> & hyph = {}, bool strict = false) {
+  TextContext(const Page & p, const std::vector<GLAY_HyphenationPatterns> & hyph = {}, bool strict = false,
+      const GLAY_Fonts * fonts = nullptr) {
     GLAY_ContextOptions o = glay_context_options_default();
-    o.fonts = named_fonts();
+    o.fonts = fonts ? fonts : named_fonts();
     o.tree = p.t();
     o.registry = registry();
     o.strict = strict;
@@ -376,8 +382,6 @@ TEST(Refusals, TextValuesAreRefusedByName) {
     const char * refusal;
   } cases[] = {
       {"<div>X</div>", "div{font-variant-emoji:emoji}", "font-variant-emoji (1b)"},
-      {"<div>X</div>", "div{font-variant-alternates:stylistic(foo)}",
-          "font-variant-alternates: a value named by @font-feature-values (3.9d1)"},
       {"<div>X</div>", "div{text-transform:math-auto}", "text-transform: math-auto (1b)"},
       {"<div>X</div>", "div{hyphenate-character:'='}", "hyphenate-character: a string (1b)"},
       {"<div>X</div>", "div{text-autospace:punctuation}",
@@ -477,6 +481,272 @@ TEST(Refusals, BuiltValuesAreNotRefused) {
     ASSERT_NO_FATAL_FAILURE(lay(cx, l));
     EXPECT_TRUE(cx.refused.features.empty()) << s << ": " << cx.all();
   }
+}
+
+// ---- font-variant-alternates through @font-feature-values (CSS Fonts 4, 6.8 and 6.9) ----
+
+namespace {
+
+const char * const kAlt = "gaQRy0123456789&amp;$@";
+const char * const kLatoAlternates = "@font-feature-values Lato { @stylistic { alt: 1; } @styleset { four: 4; } }";
+
+std::string alt_div(const char * id, const char * style) {
+  return std::string("<div class=m id=") + id + " style=\"" + style + "\">" + kAlt + "</div>";
+}
+
+// The styled tree with its feature_values replaced (or taken away): `g_ffv_version` is the version it reports, and while
+// `g_ffv_hide` is set it answers that no family has any rule.
+const GLAY_StyledTree * g_ffv_inner = nullptr;
+uint64_t g_ffv_version = 1;
+bool g_ffv_hide = false;
+
+GLAY_Result stand_feature_values(void * user, const char * family, size_t length, uint32_t context,
+    const GMARK_CSS_Feature_Values ** out, uint64_t * version, GLAY_Error * error) {
+  GLAY_Result r = g_ffv_inner->feature_values(user, family, g_ffv_hide ? 0 : length, context, out, version, error);
+  *version = g_ffv_version;
+  return r;
+}
+
+struct FfvPage : Page {
+  GLAY_StyledTree wrapped{};
+  FfvPage(const std::string & body, const std::string & sheet, bool with_callback) : Page(body, sheet) {
+    g_ffv_inner = glay_markup_tree_interface(adapter);
+    wrapped = *g_ffv_inner;
+    wrapped.feature_values = with_callback ? &stand_feature_values : nullptr;
+    tree = &wrapped;
+  }
+};
+
+} // namespace
+
+// A functional value selects the feature index its name has in the family's rule: stylistic(alt) is salt 1, as
+// font-feature-settings gives it, and styleset(four) is ss04; a name the family does not define selects nothing.
+TEST(Alternates, ANamedValueSelectsItsFeature) {
+  Page p(alt_div("a", "") + alt_div("b", "font-variant-alternates:stylistic(alt)") +
+             alt_div("c", "font-feature-settings:'salt' 1") + alt_div("d", "font-variant-alternates:styleset(four)") +
+             alt_div("e", "font-feature-settings:'ss04' 1") + alt_div("f", "font-variant-alternates:stylistic(nope)"),
+      std::string(kLato) + kLatoAlternates);
+  TextContext cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.all();
+  EXPECT_NE(l.at(p.el("#a")).w, l.at(p.el("#b")).w);
+  EXPECT_EQ(l.at(p.el("#b")).w, l.at(p.el("#c")).w);
+  EXPECT_EQ(l.at(p.el("#d")).w, l.at(p.el("#e")).w);
+  EXPECT_NE(l.at(p.el("#a")).w, l.at(p.el("#d")).w);
+  EXPECT_EQ(l.at(p.el("#a")).w, l.at(p.el("#f")).w);
+}
+
+// The values apply to the faces of the family that defines them only ("ignored if fallback occurs"), and layout-inline
+// takes one list of features for a span: where another family the table gives a face for selects other features (Ahem,
+// with no rule), the value is refused for layout-inline; where every such family selects the same ones, or the other
+// families have no face (Nothing, and the generic serif here), it is laid out.
+TEST(Alternates, FamiliesThatSelectDifferentlyAreRefused) {
+  const std::string refusal = "font-variant-alternates: a value @font-feature-values defines differently for the families a "
+                              "span can be set in (layout-inline takes one list of features for all of a span's faces) (1b)";
+  {
+    Page p(alt_div("a", "font-family:Lato, Ahem; font-variant-alternates:stylistic(alt)") + alt_div("b", ""),
+        std::string(kLato) + kLatoAlternates);
+    TextContext cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    EXPECT_TRUE(cx.refused_with(refusal)) << cx.all();
+    EXPECT_EQ(l.at(p.el("#a")).w, l.at(p.el("#b")).w) << "refused, the span is set without the indices";
+  }
+  Page p(alt_div("a", "font-family:Lato, Ahem; font-variant-alternates:stylistic(alt)") +
+             alt_div("b", "font-family:Lato, Nothing, serif; font-variant-alternates:stylistic(alt)") +
+             alt_div("c", "font-feature-settings:'salt' 1"),
+      std::string(kLato) + "@font-feature-values Lato, Ahem { @stylistic { alt: 1; } }");
+  TextContext cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.all();
+  EXPECT_EQ(l.at(p.el("#a")).w, l.at(p.el("#c")).w);
+  EXPECT_EQ(l.at(p.el("#b")).w, l.at(p.el("#c")).w);
+}
+
+// A fallback provider's faces belong to no family the list names, so they take no indices: with one, a value that selects
+// any is refused, and the span is set without them; one that selects none is laid out.
+TEST(Alternates, AFallbackProviderTakesNone) {
+  static GLAY_Fonts with_provider;
+  with_provider = *named_fonts();
+  with_provider.provider.font_for = [](void *, uint32_t, GFNT_Tag, GFNT_Tag, const GFNT_Face *) -> const GFNT_Face * {
+    return nullptr;
+  };
+  Page p(alt_div("a", "font-variant-alternates:stylistic(alt)") + alt_div("b", "") +
+             alt_div("c", "font-variant-alternates:stylistic(nope)"),
+      std::string(kLato) + kLatoAlternates);
+  TextContext cx(p, {}, false, &with_provider);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  ASSERT_EQ(cx.refused.features.size(), 1u) << cx.all();
+  EXPECT_TRUE(cx.refused_with("font-variant-alternates: a value @font-feature-values defines differently for the families a "
+                              "span can be set in (layout-inline takes one list of features for all of a span's faces) (1b)"))
+      << cx.all();
+  EXPECT_EQ(l.at(p.el("#a")).w, l.at(p.el("#b")).w);
+  EXPECT_EQ(l.at(p.el("#c")).w, l.at(p.el("#b")).w);
+}
+
+// A generic family takes no indices ("These values never apply to generic font families"), even a rule written for a
+// family of its name: Lato's salt and the generic monospace's none differ, so the value is refused; the quoted family
+// "monospace" is a family name, and takes the rule's.
+TEST(Alternates, AGenericFamilyTakesNone) {
+  const std::string refusal = "font-variant-alternates: a value @font-feature-values defines differently for the families a "
+                              "span can be set in (layout-inline takes one list of features for all of a span's faces) (1b)";
+  Page p(alt_div("a", "font-family:Lato, monospace; font-variant-alternates:stylistic(alt)"),
+      std::string(kLato) + "@font-feature-values Lato, \"monospace\" { @stylistic { alt: 1; } }");
+  TextContext cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  EXPECT_TRUE(cx.refused_with(refusal)) << cx.all();
+}
+
+// What each function takes from a family's values (CSS Fonts 4, 6.8 and #multi-value-features): stylistic() salt n,
+// styleset() ssNN for each index from 1 to 99 (0 and 100 enable nothing), character-variant() cvNN set to its second
+// value or 1, swash() swsh and cswh n, ornaments() ornm n, annotation() nalt n; a name with more values than its type
+// takes selects nothing, and with no values a family selects nothing.
+TEST(Alternates, EachFunctionsFeatures) {
+  Page p("<div id=a style='font-variant-alternates: stylistic(s) styleset(ss, big) character-variant(c1, c2, c3) swash(w) "
+         "ornaments(o) annotation(n)'>X</div><div id=b style='font-variant-alternates: stylistic(s2) swash(w2)'>X</div>",
+      kAhem);
+  const GLAY_StyledTree * t = p.t();
+  GMARK_CSS_Computed_Style * style = nullptr;
+  uint64_t version = 0;
+  GLAY_Error e{};
+  ASSERT_EQ(t->style(t->user, p.el("#a"), GLAY_PSEUDO_NONE, &style, &version, &e), GLAY_OK);
+  GLAY_TextProps props;
+  ASSERT_EQ(glay__text_props_init(&props, registry(), &e), GLAY_OK);
+  const uint32_t three[] = {3}, ss[] = {2, 0, 100, 17}, big[] = {104}, five[] = {5}, twelve[] = {12, 3}, many[] = {1, 2, 3},
+                 two[] = {2}, pair[] = {1, 2}, four[] = {4}, six[] = {6};
+  auto name = [](const char * n) { return GMARK_CSS_String{n, std::strlen(n)}; };
+  const GMARK_CSS_Feature_Value stylistic[] = {{name("s"), three, 1}, {name("s2"), pair, 2}};
+  const GMARK_CSS_Feature_Value styleset[] = {{name("ss"), ss, 4}, {name("big"), big, 1}};
+  const GMARK_CSS_Feature_Value cv[] = {{name("c1"), five, 1}, {name("c2"), twelve, 2}, {name("c3"), many, 3}};
+  const GMARK_CSS_Feature_Value swash[] = {{name("w"), two, 1}, {name("w2"), pair, 2}};
+  const GMARK_CSS_Feature_Value ornaments[] = {{name("o"), four, 1}};
+  const GMARK_CSS_Feature_Value annotation[] = {{name("n"), six, 1}};
+  GMARK_CSS_Feature_Values values{};
+  values.values[GMARK_CSS_FEATURE_STYLISTIC] = stylistic;
+  values.value_count[GMARK_CSS_FEATURE_STYLISTIC] = 2;
+  values.values[GMARK_CSS_FEATURE_STYLESET] = styleset;
+  values.value_count[GMARK_CSS_FEATURE_STYLESET] = 2;
+  values.values[GMARK_CSS_FEATURE_CHARACTER_VARIANT] = cv;
+  values.value_count[GMARK_CSS_FEATURE_CHARACTER_VARIANT] = 3;
+  values.values[GMARK_CSS_FEATURE_SWASH] = swash;
+  values.value_count[GMARK_CSS_FEATURE_SWASH] = 2;
+  values.values[GMARK_CSS_FEATURE_ORNAMENTS] = ornaments;
+  values.value_count[GMARK_CSS_FEATURE_ORNAMENTS] = 1;
+  values.values[GMARK_CSS_FEATURE_ANNOTATION] = annotation;
+  values.value_count[GMARK_CSS_FEATURE_ANNOTATION] = 1;
+  GFNT_ShapeFeature out[16];
+  size_t n = glay__text_alternates(&props, style, &values, out, 16);
+  std::string got;
+  for (size_t i = 0; i < n; i++) {
+    char tag[5] = {(char)(out[i].tag >> 24), (char)(out[i].tag >> 16), (char)(out[i].tag >> 8), (char)out[i].tag, 0};
+    got += std::string(tag) + "=" + std::to_string(out[i].value) + " ";
+  }
+  EXPECT_EQ(got, "salt=3 ss02=1 ss17=1 cv05=1 cv12=3 swsh=2 cswh=2 ornm=4 nalt=6 ");
+  EXPECT_EQ(glay__text_alternates(&props, style, nullptr, out, 16), 0u);
+  gmark_css_computed_free(style);
+  ASSERT_EQ(t->style(t->user, p.el("#b"), GLAY_PSEUDO_NONE, &style, &version, &e), GLAY_OK);
+  EXPECT_TRUE(glay__text_alternates_named(&props, style));
+  EXPECT_EQ(glay__text_alternates(&props, style, &values, out, 16), 0u);
+  gmark_css_computed_free(style);
+}
+
+// Every feature a span is given reaches the span, however many: a styleset name enabling all 99 sets, a character-variant
+// name, and eighty entries of font-feature-settings, with the keywords' and letter-spacing's.
+TEST(Alternates, NoFeatureIsDropped) {
+  std::string settings;
+  for (int i = 0; i < 80; i++) {
+    settings += std::string(settings.empty() ? "" : ", ") + "'x" + std::to_string(10 + i) + "a' 1";
+  }
+  Page p("<div id=a style=\"letter-spacing:1px; font-kerning:none; font-variant-ligatures:none; "
+         "font-variant-east-asian:jis04 full-width ruby; font-variant-alternates:historical-forms styleset(all) "
+         "character-variant(v); font-feature-settings:" +
+             settings + "\">X</div>",
+      kAhem);
+  const GLAY_StyledTree * t = p.t();
+  GMARK_CSS_Computed_Style * style = nullptr;
+  uint64_t version = 0;
+  GLAY_Error e{};
+  ASSERT_EQ(t->style(t->user, p.el("#a"), GLAY_PSEUDO_NONE, &style, &version, &e), GLAY_OK);
+  GLAY_TextProps props;
+  ASSERT_EQ(glay__text_props_init(&props, registry(), &e), GLAY_OK);
+  uint32_t sets[99];
+  for (uint32_t i = 0; i < 99; i++) {
+    sets[i] = i + 1;
+  }
+  const uint32_t seven[] = {7};
+  const GMARK_CSS_Feature_Value styleset[] = {{{"all", 3}, sets, 99}};
+  const GMARK_CSS_Feature_Value cv[] = {{{"v", 1}, seven, 1}};
+  GMARK_CSS_Feature_Values values{};
+  values.values[GMARK_CSS_FEATURE_STYLESET] = styleset;
+  values.value_count[GMARK_CSS_FEATURE_STYLESET] = 1;
+  values.values[GMARK_CSS_FEATURE_CHARACTER_VARIANT] = cv;
+  values.value_count[GMARK_CSS_FEATURE_CHARACTER_VARIANT] = 1;
+  GFNT_ShapeFeature alternates[204];
+  size_t n = glay__text_alternates(&props, style, &values, alternates, 204);
+  ASSERT_EQ(n, 100u);
+  GLAY_TextStore store{};
+  store.a = glay_allocator_default();
+  GLAYINLINE_TextStyle ts;
+  std::memset(&ts, 0, sizeof ts);
+  ts.letter_spacing = 1;
+  ts.size = 20;
+  GLAY_Lang lang{};
+  ASSERT_EQ(glay__text_span(&props, style, nullptr, alternates, n, lang, &ts,
+                &store, &e),
+      GLAY_OK);
+  // liga clig dlig hlig calt kern; jp04 fwid ruby; hist; 100 alternates; 80 settings.
+  EXPECT_EQ(ts.feature_count, 6u + 3u + 1u + 100u + 80u);
+  glay__text_store_free(&store);
+  gmark_css_computed_free(style);
+}
+
+// Without the optional feature_values a functional value is refused for the caller, and `historical-forms`, a plain
+// feature, is not.
+TEST(Alternates, WithoutTheCallbackANamedValueIsRefused) {
+  FfvPage p(alt_div("a", "font-variant-alternates:stylistic(alt)") + alt_div("b", "font-variant-alternates:historical-forms"),
+      std::string(kLato) + kLatoAlternates, false);
+  TextContext cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  ASSERT_EQ(cx.refused.features.size(), 1u) << cx.all();
+  EXPECT_TRUE(cx.refused_with(
+      "font-variant-alternates: a value named by @font-feature-values (the styled tree has no feature_values) (-)"))
+      << cx.all();
+}
+
+// The rules are an input of the layout: text that read them is laid out again when their version moves, and not while
+// it stays.
+TEST(Alternates, ANewVersionLaysTheTextOutAgain) {
+  g_ffv_version = 1;
+  g_ffv_hide = false;
+  FfvPage p(alt_div("a", "font-variant-alternates:stylistic(alt)") + alt_div("b", ""), std::string(kLato) + kLatoAlternates, true);
+  TextContext cx(p);
+  int32_t with, without;
+  {
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    with = l.at(p.el("#a")).w;
+    without = l.at(p.el("#b")).w;
+    ASSERT_NE(with, without);
+  }
+  g_ffv_hide = true;
+  {
+    Laid l; // the version has not moved: what was laid out is kept
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    EXPECT_EQ(l.at(p.el("#a")).w, with);
+  }
+  g_ffv_version = 2;
+  {
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    EXPECT_EQ(l.at(p.el("#a")).w, without);
+  }
+  g_ffv_hide = false;
+  g_ffv_version = 1;
 }
 
 int main(int argc, char ** argv) {

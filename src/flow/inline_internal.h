@@ -106,6 +106,10 @@ typedef struct GLAY_InlineEnv {
   GLAY_TextProps t;
   GLAY_Hyphenation hyph;
   const GLAY_StyledTree * tree;
+  /* Whether a span's features were resolved through the styled tree's `feature_values` since the boxes were generated,
+     and the version of the rules it was given then (context.c compares it at the next layout). */
+  bool feature_values_read;
+  uint64_t feature_values_version;
 } GLAY_InlineEnv;
 
 /** A part of a split inline box: it continues one before it, or one after it. */

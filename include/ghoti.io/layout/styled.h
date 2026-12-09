@@ -60,6 +60,7 @@
 #include <ghoti.io/markup/css/css_condition.h>
 #include <ghoti.io/markup/css/css_container.h>
 #include <ghoti.io/markup/css/css_counter_style.h>
+#include <ghoti.io/markup/css/css_font_rules.h>
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -227,6 +228,7 @@ typedef enum GLAY_StyledCallback {
   GLAY_STYLED_CB_CONTAINERS,
   GLAY_STYLED_CB_CONTAINER_READS,
   GLAY_STYLED_CB_CONTAINER_STYLE,
+  GLAY_STYLED_CB_FEATURE_VALUES,
   GLAY_STYLED_CB_COUNT ///< The number of callbacks; not one.
 } GLAY_StyledCallback;
 
@@ -384,6 +386,19 @@ typedef struct GLAY_StyledTree {
    */
   GLAY_Result (*container_style)(void * user, GLAY_Node element, GMARK_CSS_Container_Pseudo pseudo,
       GMARK_CSS_Computed_Style ** out, GLAY_Error * error);
+  /**
+   * The `@font-feature-values` of a family (CSS Fonts 4, 6.9: the union of the document's rules for it), through which
+   * the functional values of `font-variant-alternates` (`stylistic()`, `styleset()`, `character-variant()`, `swash()`,
+   * `ornaments()`, `annotation()`) name feature indices. `family` (`length` bytes, not NUL-terminated) is a family name
+   * as the computed `font-family` holds it, never a generic family; `context` is the tree scope of the declaration that
+   * wrote the family, gmark_css_computed_declaration_context() of the style for `font-family`. `*out` NULL means the
+   * family has none; what it returns stays valid until the layout call returns. `*version` moves whenever the document's
+   * `@font-feature-values` rules do and only then (a `length` of 0 asks for it alone); a layout whose text read the
+   * rules asks for it again at the next layout, and generates the boxes again when it moved (design.md §4). Without it,
+   * a functional value of `font-variant-alternates` is refused naming the caller (`-`).
+   */
+  GLAY_Result (*feature_values)(void * user, const char * family, size_t length, uint32_t context,
+      const GMARK_CSS_Feature_Values ** out, uint64_t * version, GLAY_Error * error);
 } GLAY_StyledTree;
 
 /** @brief The name of a callback ("root", "parent", ...); "unknown" for a number that is not one. Static. */
@@ -395,7 +410,7 @@ GLAY_API bool glay_styled_tree_has(const GLAY_StyledTree * tree, GLAY_StyledCall
 /**
  * @brief Check the table: it is there, its `size` holds at least `size` and `user`, and every callback a layout needs
  * (all but `replaced`, `html_name`, `counter_style`, `lang`, `image`, `html_rendering`, `style_with_parents`,
- * `containers`, `container_reads` and `container_style`) is present.
+ * `containers`, `container_reads`, `container_style` and `feature_values`) is present.
  *
  * @param tree The table.
  * @param error Names the first missing callback (::GLAY_Error::field), or NULL.

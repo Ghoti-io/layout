@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-font-variant-alternates</title>
+<meta name="spec" content="css-fonts-4 #font-variant-alternates-prop #font-feature-values #multi-value-features">
+<meta name="assert" content="The functional values of font-variant-alternates select the feature indices the family's @font-feature-values names: stylistic() is salt, styleset() each ssNN its names give, character-variant() cvNN; a name the family does not define selects nothing (names are case-sensitive, function names are not), and the blocks of two rules for one family are their union.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: Lato; src: url(/fonts/Lato-Medium.ttf); }
+@font-feature-values Lato { @stylistic { alt: 1; } @styleset { one: 1; four: 4; } }
+@font-feature-values Lato { @styleset { all: 1 2 3 4; } @character-variant { cv: 1 2; } }
+html, body { margin: 0; padding: 0; }
+.m { width: max-content; }
+body { font: 31.25px/40px Lato; }
+</style>
+<div class="m" id="a">gaQRy0123456789&amp;$@</div>
+<div class="m" id="b" style="font-variant-alternates: stylistic(alt)">gaQRy0123456789&amp;$@</div>
+<div class="m" id="c" style="font-variant-alternates: styleset(four)">gaQRy0123456789&amp;$@</div>
+<div class="m" id="d" style="font-variant-alternates: styleset(one)">gaQRy0123456789&amp;$@</div>
+<div class="m" id="e" style="font-variant-alternates: styleset(all)">gaQRy0123456789&amp;$@</div>
+<div class="m" id="f" style="font-variant-alternates: stylistic(nope)">gaQRy0123456789&amp;$@</div>
+<div class="m" id="g" style="font-variant-alternates: STYLISTIC(ALT)">gaQRy0123456789&amp;$@</div>
+<div class="m" id="i" style="font-variant-alternates: STYLISTIC(alt)">gaQRy0123456789&amp;$@</div>
+<div class="m" id="h" style="font-variant-alternates: historical-forms styleset(one, four) character-variant(cv)">gaQRy0123456789&amp;$@</div>

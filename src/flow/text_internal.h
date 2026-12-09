@@ -35,6 +35,7 @@
 #include <ghoti.io/layout/macros.h>
 #include <ghoti.io/layout-inline/layout.h>
 #include <ghoti.io/markup/css/css_computed.h>
+#include <ghoti.io/markup/css/css_font_rules.h>
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -127,15 +128,30 @@ bool glay__text_hyphenates(const GLAY_TextProps * t, const GMARK_CSS_Computed_St
 const char * glay__text_first_line_differs(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * first,
     const GMARK_CSS_Computed_Style * origin);
 
+/** Whether `style`'s `font-variant-alternates` has a functional value, one that names a feature value of
+    `@font-feature-values` (CSS Fonts 4, 6.8): every value but `normal` and `historical-forms`. */
+bool glay__text_alternates_named(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style);
+
+/**
+ * The features the functional values of `style`'s `font-variant-alternates` select through `values`, the
+ * `@font-feature-values` of one family (NULL for a family with none, and for a generic family, to which they never
+ * apply): at most `cap` written to `out`, in the order the value names them; the return is how many. A name the family
+ * does not define, and an index OpenType has no feature for, select nothing (CSS Fonts 4, 6.8 and 6.9.3).
+ */
+size_t glay__text_alternates(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Feature_Values * values,
+    GFNT_ShapeFeature * out, size_t cap);
+
 /**
  * Fill the text properties of a span style `ts` (whose faces, size and spacing are set) from `style`, set in `lang`:
- * features (`numeric` is the `font-variant-numeric` value the span is set with, the ::first-line's where it sets one),
+ * features (`numeric` is the `font-variant-numeric` value the span is set with, the ::first-line's where it sets one;
+ * `alternates` those its `font-variant-alternates` names through `@font-feature-values`, glay__text_alternates()),
  * the language system, the content language, the case tailoring, each face's location, the capitals, position and
  * synthesis, `font-size-adjust`, `text-transform`, `text-combine-upright` and the spacing values. What it points to is
  * allocated from `store`. ::GLAY_ERR_OOM; ::GLAY_ERR_INTERNAL for a face whose axes the font library cannot read.
  */
 GLAY_Result glay__text_span(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Value * numeric,
-    GLAY_Lang lang, GLAYINLINE_TextStyle * ts, GLAY_TextStore * store, GLAY_Error * error);
+    const GFNT_ShapeFeature * alternates, size_t alternate_count, GLAY_Lang lang, GLAYINLINE_TextStyle * ts, GLAY_TextStore * store,
+    GLAY_Error * error);
 
 /** The spacing values (`text-autospace`, `text-spacing-trim`) of `style`, as a span's ::GLAYINLINE_TextSpacingValues. */
 void glay__text_spacing(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style, GLAYINLINE_TextSpacingValues * out);

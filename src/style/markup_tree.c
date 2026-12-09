@@ -27,6 +27,7 @@
 #include <ghoti.io/layout/macros.h>
 
 #include <ghoti.io/layout/markup_tree.h>
+#include <ghoti.io/markup/css/css_atrule_set.h>
 #include <ghoti.io/markup/css/css_computed.h>
 #include <ghoti.io/markup/css/css_container.h>
 #include <ghoti.io/markup/css/css_cssom_computed.h>
@@ -465,6 +466,33 @@ static GLAY_Result cb_counter_style(void * user, const char * name, size_t lengt
   return GLAY_OK;
 }
 
+/* A family's @font-feature-values: the document's resource rules for the tree scope of `context`, the family looked
+   up by its folded key in that scope and the ones above it (gmark_css_atrule_set_feature_values_in()). */
+static GLAY_Result cb_feature_values(void * user, const char * family, size_t length, uint32_t context,
+    const GMARK_CSS_Feature_Values ** out, uint64_t * version, GLAY_Error * error) {
+  GLAY_MarkupTree * a = (GLAY_MarkupTree *)user;
+  const GMARK_CSS_Atrule_Set * set = NULL;
+  uint64_t v = 0;
+  GMARK_CSS_Status st = gmark_cssom_document_resource_rules(a->document, context, &set, &v);
+  *out = NULL;
+  if (st != GMARK_CSS_OK) {
+    return markup_failed(a, st, error);
+  }
+  *version = v;
+  if (set && length) {
+    /* Full case folding grows a character to at most three. */
+    size_t cap = length > (SIZE_MAX - 4) / 3 ? 0 : length * 3 + 4, n;
+    char * key = cap ? (char *)a->allocator->malloc_fn(a->allocator->ctx, cap) : NULL;
+    if (!key) {
+      return fail(error, GLAY_ERR_OOM, "Out of memory folding a font family name", NULL);
+    }
+    n = gmark_css_atrule_set_family_key(family, length, key, cap);
+    *out = n ? gmark_css_atrule_set_feature_values_in(set, key, n, NULL) : NULL;
+    a->allocator->free_fn(a->allocator->ctx, key);
+  }
+  return GLAY_OK;
+}
+
 /* The content language (HTML 3.2.6.2, XML 1.0 2.12): the `xml:lang` or, on an HTML element, the `lang` attribute of the
    element or its nearest ancestor that has one, `xml:lang` first where an element has both; "" for an empty one, which
    says the language is unknown. */
@@ -798,6 +826,7 @@ GLAY_Result glay_markup_tree_create(const GLAY_MarkupTreeOptions * options, GLAY
   a->table.replaced = options->replaced ? cb_replaced : NULL;
   a->table.html_name = cb_html_name;
   a->table.counter_style = cb_counter_style;
+  a->table.feature_values = cb_feature_values;
   a->table.lang = cb_lang;
   a->table.image = a->image ? cb_image : NULL;
   a->table.html_rendering = cb_html_rendering;

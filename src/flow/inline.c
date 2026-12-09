@@ -1338,6 +1338,9 @@ static GLAY_Result emphasis_check(GLAY_InlineEnv * env, const GMARK_CSS_Computed
   return GLAY_OK;
 }
 
+static GLAY_Result alternates_check(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, GLAY_InlineRefuseFn refuse,
+    void * user, GLAY_Error * error);
+
 GLAY_Result glay__inline_check_style(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, GLAY_InlineRefuseFn refuse,
     void * user, bool * settable, GLAY_Error * error) {
   Verdict v[5];
@@ -1370,6 +1373,7 @@ GLAY_Result glay__inline_check_style(GLAY_InlineEnv * env, const GMARK_CSS_Compu
   if ((r = deliver(read_shift(env, style, &sh), refuse, user, error)) != GLAY_OK ||
       (r = deliver(read_dominant(env, style), refuse, user, error)) != GLAY_OK ||
       (r = glay__text_check_span(&env->t, style, refuse, user, error)) != GLAY_OK ||
+      (r = alternates_check(env, style, refuse, user, error)) != GLAY_OK ||
       (r = emphasis_check(env, style, fe, size, refuse, user, error)) != GLAY_OK) {
     return r;
   }
@@ -3230,12 +3234,178 @@ static GLAY_Result text_style(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Sty
   return GLAY_OK;
 }
 
+/* The features the functional values of `font-variant-alternates` select (CSS Fonts 4, 6.8), "defined for a given
+   set of font families but ignored if fallback occurs, since the font family name would be different", and never for a
+   generic family. layout-inline takes one list of features for all the faces of a span, so the list is exact only
+   where every family whose faces the span can be set in selects the same features: each family of `font-family` that
+   the caller's table gives a face for, and a fallback provider, which no family names. */
+/* The most distinct features glay__text_alternates() sets: salt, ss01 to ss99, cv01 to cv99, swsh, cswh, ornm and nalt. */
+enum { ALTERNATES_MAX = 204 };
+
+typedef struct Alternates {
+  GFNT_ShapeFeature f[ALTERNATES_MAX];
+  size_t n;
+  bool agree; /* every family that can set the span selects these */
+} Alternates;
+
+static bool same_features(const GFNT_ShapeFeature * a, size_t an, const GFNT_ShapeFeature * b, size_t bn) {
+  if (an != bn) {
+    return false;
+  }
+  for (size_t i = 0; i < an; i++) {
+    if (a[i].tag != b[i].tag || a[i].value != b[i].value) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/* The features one family `fam` (an entry of the computed `font-family`) selects for `s`, in `out`. */
+static GLAY_Result family_alternates(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, const GMARK_CSS_Value * fam,
+    GFNT_ShapeFeature * out, size_t * n, GLAY_Error * error) {
+  const GMARK_CSS_Feature_Values * values = NULL;
+  char * name = NULL;
+  size_t length = 0;
+  uint64_t version = 0;
+  GLAY_Result r;
+  *n = 0;
+  if (fam->kind == GMARK_CSS_VAL_KEYWORD) {
+    return GLAY_OK; /* a generic family: "These values never apply to generic font families" */
+  }
+  /* The name as the computed value holds it: a string, or identifiers joined by single spaces (CSS Fonts 4, 5.1). */
+  if (fam->kind == GMARK_CSS_VAL_LIST) {
+    for (size_t i = 0; i < fam->child_count; i++) {
+      length += fam->children[i].text.length + (i > 0);
+    }
+  }
+  else {
+    length = fam->text.length;
+  }
+  if (!length) {
+    return GLAY_OK;
+  }
+  if (!(name = (char *)env->a->malloc_fn(env->a->ctx, length))) {
+    return fail(error, GLAY_ERR_OOM, "Out of memory naming a font family", NULL);
+  }
+  if (fam->kind == GMARK_CSS_VAL_LIST) {
+    size_t at = 0;
+    for (size_t i = 0; i < fam->child_count; i++) {
+      if (i) {
+        name[at++] = ' ';
+      }
+      if (fam->children[i].text.length) {
+        memcpy(name + at, fam->children[i].text.data, fam->children[i].text.length);
+      }
+      at += fam->children[i].text.length;
+    }
+  }
+  else {
+    memcpy(name, fam->text.data, length);
+  }
+  r = env->tree->feature_values(env->tree->user, name, length,
+      gmark_css_computed_declaration_context(s, env->p.font_family), &values, &version, error);
+  env->a->free_fn(env->a->ctx, name);
+  if (r != GLAY_OK) {
+    return r;
+  }
+  env->feature_values_read = true;
+  env->feature_values_version = version;
+  *n = glay__text_alternates(&env->t, s, values, out, ALTERNATES_MAX);
+  return GLAY_OK;
+}
+
+/* `s`'s alternates through @font-feature-values: none when it names none. The styled tree must have `feature_values`
+   (alternates_check()). */
+static GLAY_Result alternates_of(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, Alternates * out, GLAY_Error * error) {
+  const GMARK_CSS_Value * list;
+  size_t count;
+  bool any = false, is_list;
+  GLAY_FontKey k;
+  GLAY_Result r;
+  out->n = 0;
+  out->agree = true;
+  if (!glay__text_alternates_named(&env->t, s)) {
+    return GLAY_OK;
+  }
+  if (!glay_styled_tree_has(env->tree, GLAY_STYLED_CB_FEATURE_VALUES)) {
+    out->agree = false; /* refused for the caller (alternates_check()) */
+    return GLAY_OK;
+  }
+  if ((r = key_of(env, s, &k, error)) != GLAY_OK) {
+    return r;
+  }
+  list = k.family;
+  is_list = list->kind == GMARK_CSS_VAL_LIST && list->separator == GMARK_CSS_SEP_COMMA;
+  count = is_list ? list->child_count : 1;
+  for (size_t i = 0; i < count; i++) {
+    const GMARK_CSS_Value * fam = is_list ? &list->children[i] : list;
+    const GLAY_FontEntry * fe = NULL;
+    GFNT_ShapeFeature mine[ALTERNATES_MAX];
+    size_t n = 0;
+    k.family = fam;
+    if ((r = glay__font_cache_find(&env->fonts_cache, &k, &fe, error)) != GLAY_OK) {
+      return r;
+    }
+    if (!fe || !fe->match.count) {
+      continue; /* no face of it: none of the span's glyphs is set in it */
+    }
+    if ((r = family_alternates(env, s, fam, mine, &n, error)) != GLAY_OK) {
+      return r;
+    }
+    if (!any) {
+      memcpy(out->f, mine, n * sizeof *mine);
+      out->n = n;
+      any = true;
+    }
+    else if (!same_features(out->f, out->n, mine, n)) {
+      out->agree = false;
+    }
+  }
+  /* A face the fallback provider adds belongs to no family the list names, so it takes no named alternates. */
+  if (env->fonts.provider.font_for && out->n) {
+    out->agree = false;
+  }
+  return GLAY_OK;
+}
+
+/* The check of `style`'s alternates (alternates_of()): refused for the caller where there is no `feature_values`, and
+   for layout-inline where the families the span can be set in select different features. */
+static GLAY_Result alternates_check(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, GLAY_InlineRefuseFn refuse,
+    void * user, GLAY_Error * error) {
+  Alternates al;
+  GLAY_Result r;
+  if (!glay__text_alternates_named(&env->t, style)) {
+    return GLAY_OK;
+  }
+  if (!glay_styled_tree_has(env->tree, GLAY_STYLED_CB_FEATURE_VALUES)) {
+    return refuse(user, "font-variant-alternates: a value named by @font-feature-values (the styled tree has no feature_values)",
+        "-", error);
+  }
+  if ((r = alternates_of(env, style, &al, error)) != GLAY_OK) {
+    return r;
+  }
+  if (!al.agree) {
+    return refuse(user,
+        "font-variant-alternates: a value @font-feature-values defines differently for the families a span can be set in "
+        "(layout-inline takes one list of features for all of a span's faces)",
+        "1b", error);
+  }
+  return GLAY_OK;
+}
+
 /* The text properties of a span style `ts` set by text_style() from `s`, for text in `lang` (text.c): its features (with
-   `font-variant-numeric`), language, locations, capitals, transform and spacing,
-   pointing into `store`. */
+   `font-variant-numeric`, and the alternates `@font-feature-values` names), language, locations, capitals, transform and
+   spacing, pointing into `store`. */
 static GLAY_Result text_props(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, GLAY_Lang lang, GLAYINLINE_TextStyle * ts,
     GLAY_TextStore * store, GLAY_Error * error) {
-  return glay__text_span(&env->t, s, oget(env, s, env->p.font_variant_numeric), lang, ts, store, error);
+  Alternates al;
+  GLAY_Result r = alternates_of(env, s, &al, error);
+  if (r != GLAY_OK) {
+    return r;
+  }
+  /* Where they do not agree the value was refused (alternates_check()), and the span is set without them. */
+  return glay__text_span(&env->t, s, oget(env, s, env->p.font_variant_numeric), al.f, al.agree ? al.n : 0, lang, ts, store,
+      error);
 }
 
 /* A shift's alignment, selector and value for layout-inline: a length or percentage (of the shifted box's line height,
