@@ -109,8 +109,11 @@ indefinite, or a min-content or max-content constraint), the sizes percentages
 resolve against, any used size the parent imposes (flex, grid, stretch), the
 box's offset in its block formatting context, the floats in force (an immutable,
 reference-counted exclusion space), the margins collapsing into its block-start
-margin so far, the fragmentainer, and the caller's environment (viewport, scroll
-state). Nothing else from outside the subtree may be read.
+margin so far, the fragmentainer, the caller's environment (viewport, scroll
+state), and the nearest scroll container above the box as an orthogonal flow's
+fallback reads it (`GLAY_Scrollport`: its scrollport's inner size in each axis
+where that is fixed, else its max size floored by its min, else indefinite; §12,
+"Writing modes"). Nothing else from outside the subtree may be read.
 
 What comes back is the fragment and its **propagated outputs** (§5): the
 out-of-flow boxes whose containing block lies outside the subtree, the floats
@@ -372,7 +375,7 @@ by hand, in the same way.
 | Cyclic percentage: a margin or padding percentage inside a measure | 3 | resolves against zero; built (3.5) |
 | Cyclic percentage: `fit-content()` with a percentage inside a measure | 3 | `fit-content`, `min-content` or `max-content` for a preferred, min or max size (CSS Sizing 4); built (3.5) |
 | Cyclic percentage: an inline box's margin, border or padding percentage, `text-indent` percentage | 3 | zero in the intrinsic sizes (CSS Sizing 3, 5.2.1; CSS Text 4); built (3.5) |
-| Cyclic percentage: a percentage of a containing block's block size that is not definite | 3 | the CSS 2 rules (§10.5, §10.7), as in a layout; an orthogonal flow's inline size percentage is automatic (CSS Writing Modes 4, 7.3); built (3.5) |
+| Cyclic percentage: a percentage of a containing block's block size that is not definite | 3 | the CSS 2 rules (§10.5, §10.7), as in a layout; an orthogonal flow's inline-axis percentage is of its fallback available space (CSS Writing Modes 4, 7.3.1); built (3.5, 3.9a) |
 | Baseline alignment: inline-block (3), flex and grid (6), table (7); first and last baseline sets | 3, 6, 7 | |
 | The baseline model: `dominant-baseline`, `alignment-baseline` on inline boxes | 3 | layout-inline leaves it to the caller |
 | Text decorations: propagation across inline boxes (3); geometry from the face, style and color (5) | 3, 5 | propagation built (3.3d): the decorating boxes of each text run, recorded with its line (§12) |
@@ -1212,15 +1215,40 @@ it. Chromium centres it; Firefox leaves it at the start (the corpus's
 `wm-orthogonal-*`, ruled for the text). The space stays in the parent's
 flow, so an orthogonal box's own inline size arrives as the space's fixed block
 size, and its dependency report names that field. An automatic inline size is
-fit-content from its min-content and max-content sizes (7.3.2), and a
-percentage one is automatic where the containing block's block size is not
-definite. The space that fit-content fits into is the smallest of the
-containing block's content block size when it is definite (otherwise its
-`max-height`, floored by its `min-height`, when it has one) and the initial
-containing block's size in that axis, which the environment gives and which the
-result then reports reading (7.3.1).
+fit-content from its min-content and max-content sizes (7.3.2). The space that
+fit-content fits into is the containing block's content block size when that is
+definite, larger than the initial containing block or not (7.3.3: the special
+sizing "triggers ... when their available inline space is infinite"; both pinned
+browsers agree). Otherwise it is the fallback of 7.3.1, the smallest of the
+containing block's `max-height` floored by its `min-height` when that is fixed,
+the nearest ancestor scrollport's inner size when that is fixed (else its max
+size floored by its min), and the initial containing block's size in that axis.
+Fixed is a length: CSS Sizing 3 counts a percentage among "fixed sizes (such as
+<length>s and <percentage>s)", but both pinned browsers fall back on the initial
+containing block under a scroll container whose size is a percentage (Firefox
+reads a length alone, Chromium no scrollport at all;
+`wm-orthogonal-scroll-fixed`), and layout follows them. The nearest scroll
+container is the only one read: one with no fixed size leaves the initial
+containing block, whatever a farther one has. A scroll container
+puts its own scrollport in its children's spaces (`GLAY_Scrollport`, in its own
+flow), and every other box passes on its space's, turned into its own flow; an
+answer that read it reports `scrollport` (§4), and one that read the initial
+containing block reports the environment. The initial containing block here is
+the environment's viewport size, taken without the viewport's scrollbars: CSS
+Display 3 gives it "the dimensions of the small viewport size", which CSS
+Values 4 sizes "assuming that scrollbars do not exist" unless the root's
+`overflow` forces them; both pinned browsers use the whole viewport even then
+(`wm-orthogonal-viewport-scroll`), which the text does not say, and layout
+follows them there. Where the containing block's block size is indefinite the
+box's inline-axis percentages (its inline size, min and max) resolve against
+the same fallback ("a percentage of the containing block's inline size cannot
+be defined ... an additional constraint is used as a fallback"; both pinned
+browsers), which the parent resolves, handing the child its inline size
+fixed. Chromium never reads the scrollport, and Firefox reads the scroll
+container's specified size whatever its `box-sizing`; the corpus's
+`wm-orthogonal-scroll*` cases are ruled for the text.
 Where the available inline space is infinite a block container's automatic
-size is multi-column (7.3.1), which step 7 builds with multi-column layout.
+size is multi-column (7.3.2), which step 7 builds with multi-column layout.
 
 **Quirks mode's block quirks** (the Quirks Mode Standard §3.5 to §3.7) are
 applied when the context's document mode is quirks. Limited-quirks mode has no
@@ -1705,9 +1733,15 @@ The rest of what layout-inline cannot lay out is refused for it (1b):
 - a ruby inside a base;
 - a spanning annotation over bases that another level annotates one by one.
 
+A ruby container or internal ruby box whose writing mode is not its parent's
+is refused for 3.9d, ruby's part of that step: CSS Writing Modes 4, 3.2 makes an
+`inline` box of another writing mode an inline-block and a block container a
+flow root, and a ruby box is neither, so no pinned text lays one out, and the
+pinned browsers disagree on the sizes and places of such an annotation, base
+and container. It is laid out in its parent's writing mode meanwhile.
+
 The following are refused for 3.9:
 
-- a ruby box whose writing mode is not its parent's;
 - a forced line break in a base or an annotation, and a segment break in an
   annotation's text;
 - `white-space-collapse` other than `collapse` in an annotation that holds white
@@ -2273,8 +2307,7 @@ section's "Images" has it.
   an inline box whose `vertical-align` moves it (1b, "Line heights" above).
 - A scrollbar on a side the overflow model does not reach (3.9, "Overflow"
   below): in a sideways writing mode, in a vertical writing mode with
-  `direction: rtl`, and an inline-axis scrollbar in `vertical-rl`; and an
-  orthogonal flow in a scroll container (3.9).
+  `direction: rtl`, and an inline-axis scrollbar in `vertical-rl`.
 - Of containment ("Containment" below), each 3.9: `content-visibility: auto`,
   a last remembered size (`contain-intrinsic-*: auto`) where size containment
   applies, inline-size containment of a replaced element, `contain: style` and
@@ -2363,9 +2396,12 @@ axis, as border-box sizes, for a containing block whose flow is the space's.
   report admits the new space (§4). A measure reads the flow always; the
   containing block's inline size only through the box's own padding
   percentages; the block-axis basis it derives its children's spaces from; the
-  available block size when it stretches; and the environment where an
-  orthogonal flow fell back on the initial containing block, its own or a
-  descendant's. A change that drops a box's layout results drops its measure
+  available block size when it stretches; the environment where an orthogonal
+  flow fell back on the initial containing block, its own or a descendant's;
+  and the space's scrollport where such a fallback read it (a scroll container
+  hands its children its own, which is of its style alone). A measure asked by
+  an orthogonal parent carries that parent's flow, which every measure reports,
+  so it is never answered from a parallel one's result. A change that drops a box's layout results drops its measure
   results with them.
 
 Where the two pinned browsers disagree, the corpus's rulings take the text.
@@ -2421,8 +2457,8 @@ wrong side: in a sideways writing mode, in a vertical writing mode with
 `direction: rtl`, and an inline-axis scrollbar in `vertical-rl` (both pinned
 browsers draw it at the physical right, which is the block-start side there).
 A box whose overflow is refused this way is laid out as `visible`. An
-orthogonal flow inside a scroll container is refused too (3.9): its available
-size falls back on the scrollport, which box generation does not hand down.
+orthogonal flow inside a scroll container falls back on its scrollport, which
+the space carries down ("Writing modes" above).
 
 *Scrollable overflow* (CSS Overflow 3, 2.2). A fragment's overflow is its own
 rectangle grown by its children's contributions: a child that is a scroll
@@ -2446,9 +2482,10 @@ element is then no scroll container itself, and `visible` there is `auto`
 and `clip` `hidden`. The viewport's `scrollbar-width` and `scrollbar-gutter`
 are the root's. The initial containing block is the viewport less its
 scrollbars, and its fragment is the viewport's scrollport, whose scrolling
-area holds the root's margin box. Descendants are given the initial
-containing block's size as the viewport's (the fallback size of an orthogonal
-flow, CSS Writing Modes 4, 7.3.1, is of the initial containing block). A
+area holds the root's margin box. Descendants are given the caller's
+environment as it is, its viewport size taken without the scrollbars (the
+fallback size of an orthogonal flow, CSS Writing Modes 4, 7.3.1, "Writing
+modes" above). A
 restyle that changes which element the viewport takes its overflow from, or
 the overflow of the root or of a root's child, rebuilds the boxes. A viewport
 scrollbar on a side this model does not reach is refused as a box's is when

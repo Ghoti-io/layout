@@ -314,15 +314,15 @@ TEST(Overflow, RestylingTheBodysOverflowEqualsScratch) {
   EXPECT_EQ(W(l.find(live.el("#a"))), 1280);
 }
 
-// Whether a box is a scroll container decides its mode (an independent formatting context) and what box generation
-// refuses inside it (an orthogonal flow): a restyle that makes one rebuilds, and the layout and the refusals are a
-// layout's from scratch. The first case changes the mode as well; in the second the box is a flow root before and after,
-// so its mode stays and only what is refused inside it tells the restyle it is now a scroll container.
+// Whether a box is a scroll container decides its mode (an independent formatting context) and the scrollport an
+// orthogonal flow inside it falls back on: a restyle that makes one rebuilds, and the layout is a layout's from scratch.
+// The first case changes the mode as well; in the second the box is a flow root before and after, so its mode stays and
+// only the space it gives its children changes: #b's fallback is #a's fixed height once #a scrolls.
 TEST(Overflow, RestylingIntoAScrollContainerEqualsScratch) {
   for (int flow_root = 0; flow_root < 2; flow_root++) {
     SCOPED_TRACE(flow_root);
-    Page live("<div id=a><div id=c style='margin-top:10px;height:5px'></div><div id=b>X</div></div>",
-        kBase + "#b{writing-mode:vertical-rl} .s{overflow:hidden}" + (flow_root ? " #a{display:flow-root}" : ""));
+    Page live("<div id=a><div id=c style='margin-top:10px;height:5px'></div><div><div id=b>XX XX XX XX</div></div></div>",
+        kBase + "#b{writing-mode:vertical-rl} .s{overflow:hidden;height:50px}" + (flow_root ? " #a{display:flow-root}" : ""));
     Context cx(live, false);
     int32_t ay = 0, cy = 0;
     {
@@ -331,6 +331,7 @@ TEST(Overflow, RestylingIntoAScrollContainerEqualsScratch) {
       l.find(live.el("#a"), nullptr, &ay);
       l.find(live.el("#c"), nullptr, &cy);
       EXPECT_EQ(cy - ay, flow_root ? 10 * 64 : 0); // the child's margin collapses through #a's top unless it is a root
+      EXPECT_EQ(W(l.find(live.el("#b"))), 220);      // its height, its content: #a's is indefinite, and the viewport tall
       EXPECT_TRUE(cx.refused.features.empty());
     }
     GMARK_Tree_Node * a = live.el("#a");
@@ -343,9 +344,45 @@ TEST(Overflow, RestylingIntoAScrollContainerEqualsScratch) {
     l.find(live.el("#a"), nullptr, &ay);
     l.find(live.el("#c"), nullptr, &cy);
     EXPECT_EQ(cy - ay, 10 * 64);
-    ASSERT_FALSE(cx.refused.features.empty());
-    EXPECT_EQ(cx.refused.features.back(), "an orthogonal flow in a scroll container (3.9)");
+    EXPECT_EQ(W(l.find(live.el("#b"))), 50); // #a's scrollport, 50px, one "XX" to a column
+    EXPECT_EQ(H(l.find(live.el("#b"))), 80);
+    EXPECT_TRUE(cx.refused.features.empty());
+    Context scratch(live, false);
+    Laid s;
+    ASSERT_NO_FATAL_FAILURE(lay(scratch, s));
+    EXPECT_EQ(W(s.find(live.el("#b"))), W(l.find(live.el("#b"))));
   }
+}
+
+// An orthogonal flow whose containing block's block size is indefinite falls back on the nearest scrollport (CSS Writing
+// Modes 4, 7.3.1), which the space carries down (GLAY_Scrollport) and the answer reports reading: #a's max-height is
+// its scrollport's inner size, and a restyle that changes only that gives #m the same space but for its scrollport, so
+// #m's kept layout must not be reused. #b (vertical: its inline size is its height) holds as many "XX" to a column as fit.
+TEST(Overflow, AnOrthogonalFallbackIsKeyedOnTheScrollport) {
+  Page live("<div id=a class=s><div id=m><div id=b>XX XX XX XX</div></div></div>",
+      kBase + "#a{overflow:hidden} #b{writing-mode:vertical-rl} .s{max-height:50px} .t{max-height:100px}");
+  Context cx(live, false);
+  {
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    EXPECT_EQ(W(l.find(live.el("#b"))), 50);
+    EXPECT_EQ(H(l.find(live.el("#b"))), 80);
+  }
+  GMARK_Tree_Node * a = live.el("#a");
+  ASSERT_EQ(gmark_tree_element_set_attribute(a, nullptr, nullptr, "class", "t", 1), GMARK_TREE_OK);
+  GLAY_Change ch{a, GLAY_CHANGE_STYLE};
+  live.sync();
+  ASSERT_EQ(glay_context_changed(cx.c, &ch, 1, nullptr), GLAY_OK);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  EXPECT_EQ(W(l.find(live.el("#b"))), 100);
+  EXPECT_EQ(H(l.find(live.el("#b"))), 40);
+  Context scratch(live, false);
+  Laid s;
+  ASSERT_NO_FATAL_FAILURE(lay(scratch, s));
+  EXPECT_EQ(W(s.find(live.el("#b"))), 100);
+  EXPECT_EQ(H(s.find(live.el("#b"))), 40);
+  EXPECT_TRUE(cx.refused.features.empty());
 }
 
 // Text past its line in a right-to-left scroll container runs past the line's inline end, its left: the scrolling area
@@ -398,8 +435,7 @@ TEST(Overflow, WhatIsRefusedIsNamed) {
       {"<div id=a>X</div>", "#a{writing-mode:vertical-lr;direction:rtl;overflow:hidden}", nullptr},
       {"<div id=a>X</div>", "#a{writing-mode:vertical-lr;direction:rtl;overflow:hidden;scrollbar-gutter:stable}",
           "a scrollbar in a vertical writing mode with direction: rtl (3.9)"},
-      {"<div id=a><div id=b>X</div></div>", "#a{overflow:hidden} #b{writing-mode:vertical-rl}",
-          "an orthogonal flow in a scroll container (3.9)"},
+      {"<div id=a><div id=b>X</div></div>", "#a{overflow:hidden} #b{writing-mode:vertical-rl}", nullptr},
       {"<div id=a><div id=b>X</div></div>", "#a{overflow:clip} #b{writing-mode:vertical-rl}", nullptr},
       // The viewport's, known in box generation: `scroll` in its inline axis in vertical-rl.
       {"<div>X</div>", "html,body{writing-mode:vertical-rl} html{overflow-y:scroll}", "an inline-axis scrollbar in vertical-rl (3.9)"},

@@ -194,6 +194,20 @@ typedef struct GLAY_Environment {
 /** @brief Whether two environments are the same input (NULL equals only NULL). */
 GLAY_API bool glay_environment_equal(const GLAY_Environment * a, const GLAY_Environment * b);
 
+/**
+ * @brief The nearest scroll container above a box, as an orthogonal flow's available space reads it (CSS Writing
+ * Modes 4, 7.3.1): in each axis of the space's flow, its scrollport's inner size (its content box less the scrollbar
+ * gutters) if that is fixed (its sizing property a length, clamped by its min and max), else its inner max size floored
+ * by its inner min size if the max is a length, else indefinite. A percentage is not fixed here: both pinned browsers
+ * fall back on the initial containing block under a scroll container sized by one. Both are indefinite (zeroed) when no scroll
+ * container lies between the box and the viewport, whose scrollport is the initial containing block, which the
+ * environment gives. Only ::GLAY_SIZE_DEFINITE and ::GLAY_SIZE_INDEFINITE.
+ */
+typedef struct GLAY_Scrollport {
+  GLAY_Size inline_size; ///< In the space's inline axis.
+  GLAY_Size block_size;  ///< In the space's block axis.
+} GLAY_Scrollport;
+
 /** @brief The constraint space (design.md §3). Start from glay_space_init(). */
 typedef struct GLAY_ConstraintSpace {
   size_t size;                       ///< `sizeof(GLAY_ConstraintSpace)`, set by glay_space_init().
@@ -210,6 +224,7 @@ typedef struct GLAY_ConstraintSpace {
   GLAY_Fragmentainer fragmentainer;  ///< The fragmentation context.
   const GLAY_Environment * environment; ///< The caller's environment; NULL means none was given.
   GLAY_LineClamp line_clamp;         ///< The clamp point to look for (zeroed: none).
+  GLAY_Scrollport scrollport;        ///< The nearest scroll container above the box, for an orthogonal flow's fallback (zeroed: none).
 } GLAY_ConstraintSpace;
 
 /** @brief A zeroed space with `size` set: horizontal-tb, ltr, everything indefinite, no exclusions. */
@@ -217,8 +232,8 @@ GLAY_API void glay_space_init(GLAY_ConstraintSpace * space);
 
 /**
  * @brief Check a space's values: `size`, the flow's enumerations, each size's kind (a percentage basis
- * or fixed size is definite or indefinite only), no negative definite size, the strut's signs, and
- * the fragmentainer.
+ * or fixed size is definite or indefinite only, as is each scrollport size), no negative definite size, the strut's
+ * signs, and the fragmentainer.
  *
  * @return ::GLAY_OK or ::GLAY_ERR_INVALID with `error->field` naming the field.
  */
@@ -239,6 +254,7 @@ typedef enum GLAY_SpaceField {
   GLAY_FIELD_FRAGMENTAINER,        ///< Compared for equality.
   GLAY_FIELD_ENVIRONMENT,          ///< Compared by glay_environment_equal().
   GLAY_FIELD_LINE_CLAMP,           ///< Compared for equality, every member.
+  GLAY_FIELD_SCROLLPORT,           ///< Compared for equality: each size's kind, and its value where definite.
   GLAY_FIELD_COUNT                ///< The number of fields; not itself one.
 } GLAY_SpaceField;
 

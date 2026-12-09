@@ -1071,8 +1071,11 @@ GLAY_Result glay__block_inline_size(const GLAY_FlowProps * props, const GMARK_CS
 
 void glay__child_space(const GMARK_CSS_Flow * flow, GLAY_Unit cb_inline, const GLAY_Size * cb_percent_block,
     const GLAY_Size * cb_available_block, GLAY_Unit border_box_inline, const GLAY_Environment * environment,
-    GLAY_ConstraintSpace * out) {
+    const GLAY_Scrollport * scrollport, GLAY_ConstraintSpace * out) {
   glay_space_init(out);
+  if (scrollport) {
+    out->scrollport = *scrollport;
+  }
   out->flow = *flow;
   out->available_inline.kind = GLAY_SIZE_DEFINITE;
   out->available_inline.value = cb_inline;
@@ -1240,8 +1243,12 @@ bool glay__inline_padding_needs_basis(const GLAY_FlowProps * props, const GMARK_
 }
 
 void glay__measure_space(const GMARK_CSS_Flow * flow, const GLAY_Size * cb_inline, const GLAY_Size * cb_percent_block,
-    const GLAY_Size * cb_available_block, const GLAY_Environment * environment, GLAY_ConstraintSpace * out) {
+    const GLAY_Size * cb_available_block, const GLAY_Environment * environment, const GLAY_Scrollport * scrollport,
+    GLAY_ConstraintSpace * out) {
   glay_space_init(out);
+  if (scrollport) {
+    out->scrollport = *scrollport;
+  }
   out->flow = *flow;
   out->available_inline = *cb_inline;
   out->percent_inline = *cb_inline;

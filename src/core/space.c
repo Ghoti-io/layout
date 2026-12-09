@@ -222,6 +222,7 @@ void glay_space_init(GLAY_ConstraintSpace * space) {
 static const char * const field_names[GLAY_FIELD_COUNT] = {
   "available_inline", "available_block", "percent_inline", "percent_block", "fixed_inline", "fixed_block",
   "flow", "bfc_offset", "exclusions", "margin_strut", "fragmentainer", "environment", "line_clamp",
+  "scrollport",
 };
 
 const char * glay_space_field_name(GLAY_SpaceField field) {
@@ -261,6 +262,16 @@ GLAY_Result glay_space_check(const GLAY_ConstraintSpace * space, GLAY_Error * er
     if (s->kind == GLAY_SIZE_DEFINITE && glay_unit_cmp(s->value, glay_unit_zero()) < 0) {
       fail(error, GLAY_ERR_INVALID, "A definite size is negative", field_names[f]);
       return GLAY_ERR_INVALID;
+    }
+  }
+  {
+    const GLAY_Size * sp[2] = {&space->scrollport.inline_size, &space->scrollport.block_size};
+    for (f = 0; f < 2; f++) {
+      if ((int)sp[f]->kind < (int)GLAY_SIZE_INDEFINITE || (int)sp[f]->kind > (int)GLAY_SIZE_DEFINITE ||
+          (sp[f]->kind == GLAY_SIZE_DEFINITE && glay_unit_cmp(sp[f]->value, glay_unit_zero()) < 0)) {
+        fail(error, GLAY_ERR_INVALID, "A scrollport size is neither definite nor indefinite, or is negative", "scrollport");
+        return GLAY_ERR_INVALID;
+      }
     }
   }
   if (glay_unit_cmp(space->margin_strut.positive, glay_unit_zero()) < 0 ||
@@ -377,6 +388,11 @@ GLAY_Result glay_deps_check(const GLAY_Dependencies * deps, const GLAY_Constrain
   return GLAY_OK;
 }
 
+/* Two sizes are the same input: the same kind, and the same value where that is read (definite). */
+static bool size_equal(const GLAY_Size * a, const GLAY_Size * b) {
+  return a->kind == b->kind && (a->kind != GLAY_SIZE_DEFINITE || glay_unit_cmp(a->value, b->value) == 0);
+}
+
 bool glay_deps_admits(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace * key,
     const GLAY_ConstraintSpace * space) {
   int f;
@@ -439,6 +455,12 @@ bool glay_deps_admits(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace
       case GLAY_FIELD_LINE_CLAMP:
         if (key->line_clamp.active != space->line_clamp.active || key->line_clamp.lines != space->line_clamp.lines ||
             key->line_clamp.skip != space->line_clamp.skip || key->line_clamp.follows != space->line_clamp.follows) {
+          return false;
+        }
+        break;
+      case GLAY_FIELD_SCROLLPORT:
+        if (!size_equal(&key->scrollport.inline_size, &space->scrollport.inline_size) ||
+            !size_equal(&key->scrollport.block_size, &space->scrollport.block_size)) {
           return false;
         }
         break;

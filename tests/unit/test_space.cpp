@@ -230,6 +230,8 @@ TEST(Space, CheckNamesTheFieldThatIsWrong) {
     {[](GLAY_ConstraintSpace * p) { p->percent_block.kind = GLAY_SIZE_MAX_CONTENT; }, "percent_block"},
     {[](GLAY_ConstraintSpace * p) { p->fixed_inline = {GLAY_SIZE_DEFINITE, U(-3)}; }, "fixed_inline"},
     {[](GLAY_ConstraintSpace * p) { p->fixed_block.kind = GLAY_SIZE_MIN_CONTENT; }, "fixed_block"},
+    {[](GLAY_ConstraintSpace * p) { p->scrollport.inline_size.kind = GLAY_SIZE_MIN_CONTENT; }, "scrollport"},
+    {[](GLAY_ConstraintSpace * p) { p->scrollport.block_size = {GLAY_SIZE_DEFINITE, U(-1)}; }, "scrollport"},
     {[](GLAY_ConstraintSpace * p) { p->margin_strut.positive = U(-1); }, "margin_strut"},
     {[](GLAY_ConstraintSpace * p) { p->margin_strut.negative = U(1); }, "margin_strut"},
     {[](GLAY_ConstraintSpace * p) { p->fragmentainer.kind = (GLAY_FragmentationKind)4; }, "fragmentainer"},
@@ -261,6 +263,7 @@ TEST(Space, FieldNamesAndSizeFields) {
   EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_AVAILABLE_INLINE), "available_inline");
   EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_ENVIRONMENT), "environment");
   EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_LINE_CLAMP), "line_clamp");
+  EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_SCROLLPORT), "scrollport");
   EXPECT_EQ(glay_space_field_name(GLAY_FIELD_COUNT), nullptr);
   EXPECT_EQ(glay_space_field_name((GLAY_SpaceField)-1), nullptr);
   GLAY_ConstraintSpace s;
@@ -378,6 +381,8 @@ TEST(Deps, EveryOtherFieldIsComparedForEquality) {
     {GLAY_FIELD_LINE_CLAMP, [](GLAY_ConstraintSpace * p, void *) { p->line_clamp.lines = 2; }, nullptr},
     {GLAY_FIELD_LINE_CLAMP, [](GLAY_ConstraintSpace * p, void *) { p->line_clamp.skip = 1; }, nullptr},
     {GLAY_FIELD_LINE_CLAMP, [](GLAY_ConstraintSpace * p, void *) { p->line_clamp.follows = true; }, nullptr},
+    {GLAY_FIELD_SCROLLPORT, [](GLAY_ConstraintSpace * p, void *) { p->scrollport.block_size = {GLAY_SIZE_DEFINITE, U(0)}; }, nullptr},
+    {GLAY_FIELD_SCROLLPORT, [](GLAY_ConstraintSpace * p, void *) { p->scrollport.inline_size = {GLAY_SIZE_DEFINITE, U(5)}; }, nullptr},
   };
   for (const Case & c : cases) {
     GLAY_Dependencies d;
@@ -412,6 +417,12 @@ TEST(Deps, EveryOtherFieldIsComparedForEquality) {
   EXPECT_FALSE(glay_deps_admits(&d, &k2, &s));
   s = key;
   s.fragmentainer.block_size = U(5);
+  EXPECT_TRUE(glay_deps_admits(&d, &key, &s));
+  // A scrollport size's value is read only where it is definite.
+  glay_deps_init(&d);
+  glay_deps_exact(&d, GLAY_FIELD_SCROLLPORT, U(0));
+  s = key;
+  s.scrollport.inline_size.value = U(7);
   EXPECT_TRUE(glay_deps_admits(&d, &key, &s));
   glay_exclusions_unref(ex1);
   glay_exclusions_unref(ex2);

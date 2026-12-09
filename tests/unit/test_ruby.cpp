@@ -330,6 +330,13 @@ TEST(Ruby, RefusalsNameTheirStep) {
        "<i><rt>g</rt></i><i><rt>h</rt></i><i><rt>i</rt></i></ruby>",
           "i{display:ruby-text-container}", "more than eight ruby annotation levels", "3.9"},
       {"<span style='display:block ruby'>X<rt>p</rt></span>", "", "display: block ruby", "3.9"},
+      // A ruby container or internal ruby box of another writing mode, which no pinned text lays out (context.c).
+      {"<ruby>XX<rt style='writing-mode:vertical-rl'>pp</rt></ruby>", "", "a ruby box whose writing mode is not its parent's",
+          "3.9d"},
+      {"<ruby><rb style='writing-mode:vertical-lr'>XX</rb><rt>pp</rt></ruby>", "",
+          "a ruby box whose writing mode is not its parent's", "3.9d"},
+      {"<ruby style='writing-mode:vertical-rl'>XX<rt>pp</rt></ruby>", "", "a ruby box whose writing mode is not its parent's",
+          "3.9d"},
   };
   for (const auto & k : cases) {
     Page p(std::string("<div>Y") + k.body + "Y</div>", std::string(kBase) + k.style, false, true);

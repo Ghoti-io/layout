@@ -370,9 +370,9 @@ TEST(Keywords, TheRootElement) {
 // ---- orthogonal flows (CSS Writing Modes 4, 7.3) ----
 
 // An orthogonal box's automatic inline size is its content's, fitted into the available space (7.3.2); stretch fills that
-// space, which is its containing block's block size, or where that is indefinite the containing block's max-height
-// floored by its min-height, and never more than the initial containing block's (7.3.1); a percentage of an indefinite
-// block size is automatic.
+// space, which is its containing block's block size where that is definite (even past the initial containing block's),
+// and otherwise the smallest of the containing block's max-height floored by its min-height and the initial containing
+// block's (7.3.1); a percentage of an indefinite block size is of that fallback.
 TEST(Orthogonal, AutomaticInlineSizes) {
   Widths t("<div id=a><div id=g></div></div><div id=w><div id=b><div id=h></div></div><div id=e><div id=i></div></div></div>"
            "<div id=c></div><div id=f><div id=j></div></div><div id=x><div id=d></div></div><div id=y><div id=n></div></div>",
@@ -385,9 +385,9 @@ TEST(Orthogonal, AutomaticInlineSizes) {
   EXPECT_EQ(t.h("#b"), 195);              // its containing block's 200, less its margin
   EXPECT_EQ(t.h("#e"), 300);              // content wider than the space keeps its min-content size
   EXPECT_EQ(t.h("#c"), 800);              // the body's height is indefinite: the viewport's 800
-  EXPECT_EQ(t.h("#f"), 2000);             // 50% of an indefinite height is automatic: its content
+  EXPECT_EQ(t.h("#f"), 400);              // 50% of an indefinite height is of the fallback, the viewport's 800
   EXPECT_EQ(t.h("#d"), 120);              // the containing block's max-height floored by its min-height
-  EXPECT_EQ(t.h("#n"), 800);              // a definite 900 is still capped by the initial containing block's 800
+  EXPECT_EQ(t.h("#n"), 900);              // a definite 900 is the available space, past the viewport's 800
 }
 
 // A box in an orthogonal flow is judged against the box it goes into, which a contents element is not.

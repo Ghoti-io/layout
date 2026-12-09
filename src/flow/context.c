@@ -936,7 +936,6 @@ typedef struct Place {
   bool ruby; /* it would be in a ruby box (CSS Ruby 1, 2.1), at any depth inside its block container */
   bool annotation; /* ... in a ruby annotation or annotation container, whose text is set in a track of its own */
   bool unbroken;   /* ... in a ruby base, annotation or annotation container, which is not broken across lines */
-  bool scroller;   /* a box above it is a scroll container laid out here (scrolls_here()) */
   bool perspective; /* its block container has a `perspective` other than `none` (atomic_element()) */
 } Place;
 
@@ -1050,17 +1049,6 @@ static bool scrolls_here(const GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Co
   }
   flow = gmark_css_computed_flow(style);
   return glay__overflow_refusal(&c->props, style, &flow) == NULL;
-}
-
-/* Whether `b` or a box above it is a scroll container laid out here. */
-static bool box_in_scroller(const GLAY_Context * c, const GLAY_Box * b) {
-  for (; b; b = glay_box_parent(b)) {
-    if (!glay_box_anonymous(b) && glay_box_pseudo(b) == GLAY_PSEUDO_NONE &&
-        scrolls_here(c, glay_box_node(b), (const GMARK_CSS_Computed_Style *)glay_box_style(b))) {
-      return true;
-    }
-  }
-  return false;
 }
 
 /* `contain` and `content-visibility` (CSS Containment 2) on a box they apply to: a block container, an atomic inline or a
@@ -1550,6 +1538,16 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
     r = refuse(c, n, pseudo, display.feature, display.step, error);
     goto done;
   }
+  /* CSS Writing Modes 4, 3.2 turns an in-flow `inline` box of another writing mode into an inline-block, and a block
+     container into a flow root; a ruby container (`ruby`, `inline ruby`) and the internal ruby boxes are neither, so no
+     pinned text says how one of another writing mode is laid out (CSS Ruby 1 names a writing mode only for
+     inter-character annotations, refused at 1b), and the pinned browsers disagree on the sizes and places of such an
+     annotation, base and container. Ruby's slice (3.9d) decides it, with a ruling; until then it is refused, and laid
+     out in its parent's writing mode. */
+  if (parent_flow && display.ruby != GLAY_RUBY_NONE && gmark_css_computed_flow(style).writing_mode != parent_flow->writing_mode &&
+      (r = refuse(c, n, pseudo, "a ruby box whose writing mode is not its parent's", "3.9d", error)) != GLAY_OK) {
+    goto done;
+  }
   if (place && place->ruby && display.kind != GLAY_DISPLAY_INLINE && display.kind != GLAY_DISPLAY_INLINE_BLOCK &&
       display.kind != GLAY_DISPLAY_CONTENTS) {
     /* CSS Ruby 1, 2.2 step 1 inlinifies every in-flow box a ruby box directly contains, and an inline box inlinified
@@ -1638,17 +1636,6 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
     out->style = style;
     out->version = version;
     return GLAY_OK;
-  }
-  if (parent_flow && place && place->scroller) {
-    /* CSS Writing Modes 4, 7.3.1: an orthogonal flow's fallback available inline space is the smallest of its
-       containing block's max size, the nearest ancestor scrollport's inner size and the initial containing block's; a
-       scrollport below the viewport's is not handed down to it, so one inside a scroll container is refused (step 3.9),
-       and laid out with the other two. */
-    GMARK_CSS_Flow own = gmark_css_computed_flow(style);
-    if (gmark_css_flow_axis(&own, true) != gmark_css_flow_axis(parent_flow, true) &&
-        (r = refuse(c, n, pseudo, "an orthogonal flow in a scroll container", "3.9", error)) != GLAY_OK) {
-      goto done;
-    }
   }
   if (display.kind == GLAY_DISPLAY_INLINE_BLOCK) {
     /* CSS 2 §9.2.2: an atomic inline, `inline-block` (or `inline flow-root`). An inline box whose writing mode is not its
@@ -1951,10 +1938,6 @@ static Place place_of(const GLAY_Context * c, size_t fi) {
   p.unbroken = false;
   p.perspective = p.block != SIZE_MAX && c->frames[p.block].style &&
                   !glay__is_keyword(gmark_css_computed_root(c->frames[p.block].style, c->props.perspective), "none");
-  p.scroller = false;
-  for (size_t j = 0; j <= fi && !p.scroller; j++) {
-    p.scroller = c->frames[j].kind == FRAME_BLOCK && scrolls_here(c, c->frames[j].node, c->frames[j].style);
-  }
   for (size_t j = fi + 1; j-- > p.block + 1;) {
     GLAY_RubyRole role = c->frames[j].kind == FRAME_INLINE ? glay__ruby_role_of(&c->props, c->frames[j].style) : GLAY_RUBY_NONE;
     p.ruby = p.ruby || role != GLAY_RUBY_NONE;
@@ -2891,7 +2874,6 @@ static GLAY_Result prescan(GLAY_Context * c, GLAY_Node el, const GMARK_CSS_Compu
   place.spared = NULL;
   place.ruby = false;
   place.annotation = false;
-  place.scroller = false; /* asked quietly: no refusal is recorded */
   place.perspective = false;
   *mixed = false;
   c->quiet = true;
@@ -4705,7 +4687,6 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
   place.spared = NULL;
   place.ruby = false;
   place.annotation = false;
-  place.scroller = box_in_scroller(c, parent);
   /* The element is block-level here (an inline or atomic inline box was rebuilt above); one made an atomic inline now
      changes its mode, which rebuilds, so atomic_element()'s reading of this is never kept. */
   place.perspective = false;
@@ -4742,8 +4723,8 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
       return GLAY_OK;
     }
   }
-  /* Overflow: whether the box is a scroll container decides what box generation refuses below it (an orthogonal flow
-     in one); the root's and the body's values decide which element the viewport takes its overflow from, and what it
+  /* Overflow: whether the box is a scroll container decides its mode (it establishes an independent formatting
+     context); the root's and the body's values decide which element the viewport takes its overflow from, and what it
      takes (CSS Overflow 3, 3.3), which box generation reads (build()). */
   {
     const GMARK_CSS_Computed_Style * was = (const GMARK_CSS_Computed_Style *)glay_box_style(box);
@@ -4790,8 +4771,7 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
     for (int i = 0; i < 2 && !had; i++) {
       Made pm;
       GMARK_CSS_Flow own = parent_style ? gmark_css_computed_flow(made.style) : c->icb_flow;
-      Place own_place = {made.style, NULL, SIZE_MAX, NULL, NULL, false, false, false,
-          scrolls_here(c, n, made.style) || box_in_scroller(c, parent), !glay__is_keyword(gmark_css_computed_root(
+      Place own_place = {made.style, NULL, SIZE_MAX, NULL, NULL, false, false, false, !glay__is_keyword(gmark_css_computed_root(
               made.style, c->props.perspective), "none")};
       if ((r = element(c, n, i ? GLAY_PSEUDO_AFTER : GLAY_PSEUDO_BEFORE, &own, false, GLAY_FILL_NONE, &own_place, &pm,
                error)) != GLAY_OK) {

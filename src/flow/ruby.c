@@ -163,7 +163,7 @@ static GLAY_Result items_of(Fix * f, const GLAY_Box * first, const GLAY_Box * la
     if (internal(role)) {
       Item item;
       if (glay_box_mode(k) != &env->inline_mode) {
-        refuse(f->plan, k, "a ruby box whose writing mode is not its parent's", "3.9");
+        refuse(f->plan, k, "a ruby box whose writing mode is not its parent's", "3.9d");
       }
       memset(&item, 0, sizeof item);
       item.kind = role == GLAY_RUBY_BASE ? IT_BASE : role == GLAY_RUBY_TEXT ? IT_TEXT : role == GLAY_RUBY_BASE_CONTAINER ? IT_BC : IT_TC;

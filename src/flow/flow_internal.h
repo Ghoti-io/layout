@@ -404,10 +404,11 @@ void glay__viewport_release(const GLAY_Mode * mode, void * local);
 
 /** Lay a block-level child out in a containing block: the space its parent gives it (design.md §12). `cb_percent_block`
     is what the child's block-axis percentages resolve against; `cb_available_block` the block size the containing
-    block's content box offers (the fill quirks read it). */
+    block's content box offers (the fill quirks read it); `scrollport` the nearest scroll container's (NULL: none, the
+    viewport's), in `flow`. */
 void glay__child_space(const GMARK_CSS_Flow * flow, GLAY_Unit cb_inline, const GLAY_Size * cb_percent_block,
     const GLAY_Size * cb_available_block, GLAY_Unit border_box_inline, const GLAY_Environment * environment,
-    GLAY_ConstraintSpace * out);
+    const GLAY_Scrollport * scrollport, GLAY_ConstraintSpace * out);
 
 /**
  * The border-box inline size, in its own flow, of a box sized by shrink-to-fit (CSS 2 §10.3.9 for an atomic inline) or
@@ -426,7 +427,8 @@ GLAY_Result glay__fit_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_
     containing block's inline size, indefinite while the containing block is itself being measured (its children's
     inline percentages are then cyclic); the rest as glay__child_space(). */
 void glay__measure_space(const GMARK_CSS_Flow * flow, const GLAY_Size * cb_inline, const GLAY_Size * cb_percent_block,
-    const GLAY_Size * cb_available_block, const GLAY_Environment * environment, GLAY_ConstraintSpace * out);
+    const GLAY_Size * cb_available_block, const GLAY_Environment * environment, const GLAY_Scrollport * scrollport,
+    GLAY_ConstraintSpace * out);
 
 /* ---- replaced elements (replaced.c) ---- */
 
