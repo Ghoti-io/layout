@@ -6746,6 +6746,13 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
         "glyph outline, which an atomic inline has none of)",
         "3.9e");
   }
+  if (letter->on && letter->wrap.margin_start + letter->text_width + letter->wrap.margin_end > glay_unit_to_px(content_inline) + 1e-9) {
+    /* "If an initial letter is too long to fit on one line, it wraps (according to the usual text-wrapping rules), each
+       line filled and formatted exactly as if it were the first line and the initial letter too long to fit any
+       subsequent normal text" (CSS Inline 3, Multi-line Initial Letters). Laid out as one line past the block's end. */
+    inline_refuse(out, "an initial letter wider than its line (CSS Inline 3, Multi-line Initial Letters: it wraps, each line as if it were the first)",
+        "3.9e");
+  }
   memset(&room, 0, sizeof room);
   room.width = glay_unit_to_px(content_inline);
   room.letter = letter->on ? letter : NULL;

@@ -2261,7 +2261,11 @@ Refused: a size that is not a whole number of lines, or past a thousand, and a
 sink deeper than the size (1b: layout-inline sizes whole lines); `border-box`
 with `ideographic`, `hanging` or `leading` (1b); `initial-letter-wrap: grid`
 (1b: the `1ic` is the font's). A refused one is laid out
-as an ordinary `::first-letter`.
+as an ordinary `::first-letter`. A letter whose margin box is wider than its
+line is refused when it is laid out (3.9e): "If an initial letter is too long
+to fit on one line, it wraps (according to the usual text-wrapping rules),
+each line filled and formatted exactly as if it were the first line"
+(Multi-line Initial Letters), which is not built; it is laid out as one line.
 
 `initial-letter` applies to "any inline-level box ... that is the first child
 of its parent box and whose ancestors (if any) that are descendants of its
