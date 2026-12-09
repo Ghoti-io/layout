@@ -937,6 +937,19 @@ TEST(WritingModes, AReversedBlockDirectionIsIndependent) {
   EXPECT_EQ(boxes[p.el("#d")], R(1258 - 3 - 4, 0, 4, 800));
 }
 
+// The parent box is the nearest ancestor that is not `display: contents` (3.2): a block in the writing mode of that box
+// is not independent, whatever its parent element's writing mode, so its child's margin collapses through it. markup
+// computes the display (flow-root for a box whose writing mode differs), and layout reads it.
+TEST(WritingModes, TheParentBoxNotTheParentElement) {
+  Page p("<div id=c><div id=k><div id=j></div></div></div><div id=d><div id=m><div id=n></div></div></div>",
+      "#c{display:contents;writing-mode:vertical-rl} #k{writing-mode:horizontal-tb} #j,#n{height:10px;margin-top:6px}"
+      " #d{display:contents} #m{writing-mode:vertical-lr;height:40px} #n{width:5px;margin-left:4px}");
+  Context cx(p);
+  auto boxes = layout(cx, viewport(1280, 800));
+  EXPECT_EQ(boxes[p.el("#j")].y, boxes[p.el("#k")].y);    // collapsed through #k
+  EXPECT_EQ(boxes[p.el("#n")].x, boxes[p.el("#m")].x + px(4)); // #m is independent: its child's margin stays inside
+}
+
 // An orthogonal flow with a definite inline size (7.3): sized in its own writing mode (its height is its inline size,
 // its width its content's), positioned in its parent's (its vertical margins collapse with its siblings', its auto
 // horizontal margins centre it), and its percentages are of its containing block's sizes in the physical axes.
@@ -1002,6 +1015,8 @@ TEST(Refusal, TheStrictFormFailsNamingTheFeature) {
       {"<div id=a></div>", "#a{display:-webkit-inline-box}", "display: -webkit-inline-box"},
       {"<div id=a></div>", "#a{display:-webkit-flex}", "display: flex"}, // markup computes it to flex
       {"<div id=a></div>", "#a{display:table-cell}", "display: table-cell"},
+      {"<span id=a>X</span>", "#a{display:math}", nullptr}, // off MathML markup computes it to inline (CSS Display 3, 2.6)
+      {"<div id=a>X</div>", "#a{display:block math}", nullptr}, // and this to block
       {"<div id=a></div>", "#a{display:list-item}", nullptr},
       {"<div id=a></div>", "#a{display:list-item;list-style-type:symbols(cyclic url(a.png))}",
           "generated content: a counter style with an image symbol"},

@@ -984,7 +984,7 @@ list-item` an atomic inline that is one. `run-in` makes a run-in box (below,
 `ruby-base`, `ruby-text`, `ruby-base-container` and `ruby-text-container` the
 internal ruby boxes, each an inline box (below, "Ruby"); `block ruby` is
 refused (3.9). Every other
-value is refused with the step that builds it: flex and grid (6); tables (7); `math` (8). A replaced element, and an
+value is refused with the step that builds it: flex and grid (6); tables (7); `math` on a MathML element (8; on any other element markup computes it to `inline`, CSS Display 3, 2.6). A replaced element, and an
 element whose `content` is a single image, which makes it one (CSS Generated
 Content 3; on an element any other `content` has no effect), make a replaced
 box (below, "Replaced elements"). Also refused: `calc-size()` in a sizing
@@ -1156,9 +1156,10 @@ anywhere.
   It is placed where its top border edge would be with a bottom border, which
   is after the margins before it and not the ones after it.
 - **Independent formatting contexts** are the root, `display: flow-root`, and
-  a box whose writing mode is not its parent box's (CSS Writing Modes 4, 3.1,
-  which makes its inner display type `flow-root`; markup, like both pinned
-  browsers, leaves the computed `display` as it is, so layout applies it).
+  a box whose writing mode is not its parent box's (CSS Writing Modes 4, 3.2
+  makes its computed inner display type `flow-root`, which markup applies, so
+  layout reads `flow-root`; both pinned browsers leave the computed value
+  `block` and lay it out as an independent context all the same).
   Their margins do not collapse with their children's. The root's margins never
   collapse: it is placed at its margins in the initial containing block, whose
   size is the viewport and whose writing mode is the principal one (below).
@@ -1759,8 +1760,8 @@ lines.
 
 **Atomic inlines** (step 3.3b; CSS 2 §9.2.2, §10.3.9, §10.6.6, §10.8.1; CSS
 Inline 3 §4; CSS Align 3 §9.1). `inline-block`, `inline flow-root`, and an
-inline box whose writing mode is not its parent's (CSS Writing Modes 4, 2.1)
-make an atomic inline: an inline-level box that is a block container and the
+inline box whose writing mode is not its parent's (CSS Writing Modes 4, 3.2,
+which markup computes to `inline-block`) make an atomic inline: an inline-level box that is a block container and the
 root of an independent block formatting context, laid out by the block mode.
 Box generation puts it in its parent's inline formatting context as it would
 an inline box, and generates its own content inside it, where it is the block

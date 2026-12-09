@@ -724,7 +724,7 @@ static GLAY_Result inline_element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pse
   GLAY_RubyRole role = glay__ruby_role_of(&c->props, style);
   GLAY_Result r;
   *ok = false;
-  (void)parent_flow; /* one of another writing mode is an atomic inline (element()) */
+  (void)parent_flow; /* one of another writing mode is an inline-block, which markup computes (element()) */
   if (!place || !place->container) {
     return fail(error, GLAY_ERR_INTERNAL, "markup computed an inline display on the root, where it is block", "display");
   }
@@ -1254,12 +1254,11 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
       goto done;
     }
   }
-  if (display.kind == GLAY_DISPLAY_INLINE_BLOCK ||
-      (display.kind == GLAY_DISPLAY_INLINE && parent_flow &&
-          gmark_css_computed_flow(style).writing_mode != parent_flow->writing_mode)) {
-    /* CSS 2 §9.2.2: an atomic inline, `inline-block` (or `inline flow-root`); and CSS Writing Modes 4, 2.1: an inline box
-       whose writing mode is not its parent's is an inline-block, an orthogonal flow (7.3) when its inline axis is not
-       its parent's. Its sizes apply (§10.3.9, §10.6.6). */
+  if (display.kind == GLAY_DISPLAY_INLINE_BLOCK) {
+    /* CSS 2 §9.2.2: an atomic inline, `inline-block` (or `inline flow-root`). An inline box whose writing mode is not its
+       parent box's is one too, an orthogonal flow (CSS Writing Modes 4, 7.3) when its inline axis is not its parent's:
+       3.2 makes its computed inner display type flow-root, which markup applies, so its display is `inline-block` here.
+       Its sizes apply (§10.3.9, §10.6.6). */
     bool ok = false;
     if ((r = atomic_element(c, n, pseudo, style, place, &ok, error)) != GLAY_OK || !ok) {
       goto done;
@@ -1292,17 +1291,11 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
     out->version = version;
     return GLAY_OK;
   }
-  if (parent_flow) {
-    GMARK_CSS_Flow flow = gmark_css_computed_flow(style);
-    if (flow.writing_mode != parent_flow->writing_mode) {
-      /* CSS Writing Modes 4, 3.1: a block container whose writing mode is not its parent box's establishes an
-         independent block formatting context (the text makes its inner display type flow-root; markup, like both
-         pinned browsers, leaves the computed display as it is, so it is applied here). */
-      independent = true;
-      /* An orthogonal flow (7.3) is sized in its own writing mode against the containing block's block size, an
-         automatic or percentage inline size by 7.3.1 and 7.3.2 (the block mode, glay__fit_inline_size()). */
-    }
-  }
+  /* CSS Writing Modes 4, 3.2: a block container whose writing mode is not its parent box's has a computed inner display
+     type of flow-root, so it establishes an independent formatting context; markup applies it (both pinned browsers
+     leave the computed value `block` and lay it out so all the same), and the display is `flow-root` here. An orthogonal
+     flow (7.3) is sized in its own writing mode against the containing block's block size, an automatic or percentage
+     inline size by 7.3.1 and 7.3.2 (the block mode, glay__fit_inline_size()). */
   ids[0] = c->props.width;
   ids[1] = c->props.height;
   ids[2] = c->props.min_width;
