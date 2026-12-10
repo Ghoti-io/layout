@@ -2491,10 +2491,20 @@ other first-most box, has a content box that fits "the specified sink" and
 "the glyph outlines of all the glyphs it contains" (Sizing the Initial Letter
 Box), none: it is as tall as any letter at its used size (its font's content
 area, which holds the sink) and as wide as its edges. Refused (3.9e4):
-content holding a box whose computed font-size is not the letter's, which is
-CSS Inline 3's open question (ISSUE 4988: "What about inheritance to
-descendants?"); and content holding an atomic inline, a forced line break or
-ruby. A refused one is an ordinary inline box.
+content holding an atomic inline, a forced line break or ruby. A refused one
+is an ordinary inline box.
+
+A box in the letter whose computed font-size is not the letter's is set at
+the letter's used size too. Font Sizing of Initial Letters calculates "the
+font size used for sizing the initial letter contents", says "These used font
+size calculations do not affect the computed font-size, and therefore have no
+effect on the computation of em length values", and then asks "What about
+inheritance to descendants?" (ISSUE 4988). The reading built is the one the
+first sentence gives: there is one used size, for all of the contents, a
+descendant's included, so a descendant's own computed font-size changes no
+glyph in the letter; it, like the letter's, still resolves the descendant's
+`em` lengths (its padding, say). The pinned browsers are in corpus
+`initial-letter-descendant-size`.
 
 An atomic inline there (an inline-block or a replaced element) is an *atomic
 initial letter* (Initial Letter Layout: "the sizing of the box ... and layout
@@ -2528,13 +2538,36 @@ face's edges (the ascent and descent where the font has no BASE `icft` and
 without a BASE `hang`) and the alphabetic baseline, and for `leading` the
 half-leading edges of the line.
 
-Refused for it: `initial-letter-wrap: all`, and `first` where
-no space follows, which "behaves as for all on the first line" (3.9e4: both fit
-the lines to "the initial letter's glyph outline", which an atomic inline does
-not have; the second is found with the paragraph, and laid out as `none`); one
-orthogonal to its block container (3.9e4: "its block size (height: auto)" is
-then not the axis the letter spans). A refused one is an ordinary atomic
-inline.
+`initial-letter-wrap: all`, and `first` where no space follows (which
+"behaves as for all on the first line"), fit the lines to "the initial
+letter's glyph outline", which the text does not define for an atomic inline.
+The reading built takes its margin box as that outline: Sizing the Initial
+Letter Box sizes an inline letter's content box to "The glyph outlines of all
+the glyphs it contains ... as well as the margin boxes of any atomic inlines
+it contains", counting an atomic inline's margin box where a glyph's outline
+would be. `shape-margin` expands the outline and "the resulting outline is
+clipped by the initial letter's margin edges", so both values lay out as
+`none` does. The pinned browsers are in corpus `initial-letter-atomic-outline`.
+Where `shape-outside` is set, "`shape-outside` is used instead of the glyph
+outline" (§7.7), for any letter; `shape-outside` is refused until step 7
+builds CSS Shapes, and its ledger row carries the letter's outline with it.
+
+One orthogonal to its block container is laid out too. "If the box has an
+automatic block size (height: auto), then its block size is determined as for
+an inline initial letter with border-box alignment": the parenthesis names the
+physical height, which in a horizontal block container is the box's own
+inline size, while "block size" read in the box's own writing mode is its
+width. The reading built is the one the rest of the sentence decides: a size
+"determined as for an inline initial letter" is the span from the over
+alignment point on the first line to the under point on line `size`, which
+lies in the block container's block axis, and is a size only there. So an
+orthogonal letter's automatic size in that axis, its own inline size, is the
+span, definite, and held by its min and max
+(`glay__fit_inline_size()`'s `letter_inline`); its own block size is its
+content's, as any orthogonal box's (CSS Writing Modes 4, 7.3). An inline
+replaced element is sized in its block container's axes whatever its writing
+mode, which is the same reading. The pinned browsers are in corpus
+`initial-letter-atomic-orthogonal`.
 
 *`text-box-trim`* (CSS Inline 3 §6.1). An inline formatting context's first
 line box is trimmed at its over side when its container, or a box up the

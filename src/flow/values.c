@@ -1485,8 +1485,8 @@ void glay__solve_inline_margins(GLAY_Unit cb_inline, GLAY_Unit extent, GLAY_Marg
 
 GLAY_Result glay__fit_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
     const GMARK_CSS_Flow * flow, const GLAY_Size * cb_inline, const GLAY_Size * basis, const GLAY_Size * block_basis,
-    const GLAY_Size * block_avail, const GLAY_Size * letter_block, GLAY_Unit available, const GLAY_Intrinsic * sizes,
-    GLAY_Unit * border_box, bool * needs, bool * clamped, GLAY_Error * error) {
+    const GLAY_Size * block_avail, const GLAY_Size * letter_block, const GLAY_Size * letter_inline, GLAY_Unit available,
+    const GLAY_Intrinsic * sizes, GLAY_Unit * border_box, bool * needs, bool * clamped, GLAY_Error * error) {
   GLAY_Edges padding, border;
   GLAY_Margin ms, me, bs, be;
   GLAY_SizeValue sv[3];
@@ -1526,6 +1526,17 @@ GLAY_Result glay__fit_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_
     return r;
   }
   used = lim[0].value;
+  if (!lim[0].has && letter_inline && letter_inline->kind == GLAY_SIZE_DEFINITE) {
+    /* An atomic initial letter orthogonal to its block container: "if the box has an automatic block size (height:
+       auto), then its block size is determined as for an inline initial letter with border-box alignment, and is
+       definite" (CSS Inline 3, Sizing the Initial Letter Box). That size spans the lines, in the block container's block
+       axis, which is this box's inline axis: its border box there, no smaller than its padding and border. */
+    if (x.needed) {
+      return report_needed(needs, error);
+    }
+    *border_box = clamp_size(glay_unit_max_of(letter_inline->value, x.pb), lim);
+    return GLAY_OK;
+  }
   if (!lim[0].has) {
     bool has_ratio = false;
     if ((r = ratio_transfer(props, style, flow, block_basis, letter_block, x.pb, block_pb(&padding, &border, clamped), &has_ratio,

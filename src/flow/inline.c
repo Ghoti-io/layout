@@ -3078,7 +3078,6 @@ typedef struct Letter {
   bool atomic;           /* an atomic initial letter: its span is `span`, its box laid out as an atomic inline's */
   size_t elem;           /* an inline initial letter's Elem */
   size_t span;           /* an atomic initial letter's span */
-  bool refuse_first;     /* an atomic initial letter whose `initial-letter-wrap: first` behaves as `all` (refused) */
   struct Holder * h;     /* its paragraph, laid out */
   struct Para * para;    /* an inline initial letter's paragraph, its boxes' (paragraph_make()); its holder is `h` */
   double size;           /* the font size it is set at */
@@ -3350,9 +3349,12 @@ static GLAY_Result enter(Build * b, const GLAY_Box * box, size_t parent, GLAY_Er
   e->line_height = used_line_height(env, s, e->font, e->size, b->clamped);
   read_shift(env, s, &e->shift);
   if (b->letter_size > 0) {
-    /* In an initial letter's own paragraph every box is at the letter's used size, its line height not used (CSS
-       Inline 3, 7.2: "These used font size calculations do not affect the computed font-size"; box generation refuses
-       a box of another computed size, glay__inline_letter_content()). The letter's own edges are its fragment's. */
+    /* In an initial letter's own paragraph every box is at the letter's used size, its line height not used. CSS Inline
+       3, Font Sizing of Initial Letters calculates one "font size used for sizing the initial letter contents", and
+       "These used font size calculations do not affect the computed font-size, and therefore have no effect on the
+       computation of em length values", then asks "What about inheritance to descendants?" (ISSUE 4988). The reading
+       built: the contents are sized at that one used size, a descendant's included whatever its own computed font-size,
+       which, like the letter's, still resolves its `em` lengths. The letter's own edges are its fragment's. */
     e->size = b->letter_size;
     if (b->ecount == 0) {
       e->ms = e->me = e->bps = e->bpe = e->block_before = e->block_after = e->mbs = e->mbe = 0;
@@ -5264,10 +5266,14 @@ static bool letter_followed_by_space(const Build * b, size_t span) {
 
 /* How far an initial letter's exclusion reaches from the start of a line beside the band [top, top + height) below the
    first line box's top, on the first line or another (CSS Inline 3, `initial-letter-wrap`). An inline initial letter's
-   is layout-inline's, from its own layout. An atomic initial letter has no glyph outline: its exclusion is its margin
-   box (`none`), on the first line moved by a length, which "behaves the same as first except that the adjustment to
-   the first line is given explicitly", so not where a space follows the letter, where `first` "behaves as none"; `all`,
-   and `first` with no space after it, are refused (box generation and atomic_letter_make()) and laid out as `none`. */
+   is layout-inline's, from its own layout. An atomic initial letter's is its margin box (`none`), on the first line
+   moved by a length, which "behaves the same as first except that the adjustment to the first line is given
+   explicitly", so not where a space follows the letter, where `first` "behaves as none". `all`, and `first` where no
+   space follows, fit the lines to "the initial letter's glyph outline", which the text does not define for an atomic
+   inline: the reading built takes its margin box as that outline, as Sizing the Initial Letter Box counts "the margin
+   boxes of any atomic inlines it contains" with "the glyph outlines of all the glyphs it contains". `shape-margin`
+   expands it and "the resulting outline is clipped by the initial letter's margin edges", so both are the margin box,
+   as `none` is. */
 static GLAYINLINE_Result letter_exclusion(const Letter * L, double top, double height, bool first_line, double * width,
     GLAYINLINE_Error * ie) {
   double full;
@@ -5490,8 +5496,6 @@ static GLAY_Result atomic_letter_make(Para * p, const GMARK_CSS_Computed_Style *
   L->wrap.margin_end = me;
   L->wrap.adjust = wrap == GLAYINLINE_INITIAL_LETTER_WRAP_LENGTH ? letter_wrap_adjust(env, s, width, clamped) : 0;
   L->wrap.followed_by_space = letter_followed_by_space(b, L->span);
-  /* `first` behaves as `all` on the first line unless a space follows: the glyph outline it fits is undefined here. */
-  L->refuse_first = wrap == GLAYINLINE_INITIAL_LETTER_WRAP_FIRST && !L->wrap.followed_by_space;
   if ((lr = letter_exclusion(L, 0, fr.pitch, true, &w, &ie)) != GLAYINLINE_OK) {
     return to_glay(lr, &ie, error);
   }
@@ -7834,15 +7838,6 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   /* The initial letter is the first line's: a raised one (its margin box above the first line box's top) moves every
      line down to keep it inside the block (CSS Inline 3, 7.4). */
   letter = twin ? &q.b.letter : &p.b.letter;
-  if (letter->on && letter->refuse_first) {
-    /* "Behaves as none if the first typographic character unit after the initial letter belongs to Unicode General
-       Category Zs. Otherwise behaves as for all on the first line": the glyph outline `all` fits, which an atomic
-       inline has none of. Laid out as `none`. */
-    inline_refuse(out,
-        "initial-letter-wrap: first on an atomic initial letter that no space follows (CSS Inline 3 fits the first line to its "
-        "glyph outline, which an atomic inline has none of)",
-        "3.9e4");
-  }
   if (letter->on && letter->wrap.margin_start + letter->text_width + letter->wrap.margin_end > glay_unit_to_px(content_inline) + 1e-9) {
     /* "If an initial letter is too long to fit on one line, it wraps (according to the usual text-wrapping rules), each
        line filled and formatted exactly as if it were the first line and the initial letter too long to fit any
@@ -8177,7 +8172,6 @@ GLAY_Result glay__inline_check_atomic_letter(GLAY_InlineEnv * env, const GLAY_Bo
   GLAYINLINE_InitialLetterWrap wrap;
   bool border_box = false;
   Verdict v[3];
-  GMARK_CSS_Flow own, cb;
   GLAY_Result r;
   *built = false;
   while (owner && glay_box_mode(owner) == &env->inline_mode) {
@@ -8196,24 +8190,6 @@ GLAY_Result glay__inline_check_atomic_letter(GLAY_InlineEnv * env, const GLAY_Bo
   }
   if (in.size == 0 || v[0].feature || v[0].internal || v[1].feature || v[1].internal || v[2].feature || v[2].internal) {
     return GLAY_OK;
-  }
-  own = gmark_css_computed_flow(s);
-  cb = gmark_css_computed_flow(box_style(owner));
-  if (gmark_css_flow_axis(&own, true) != gmark_css_flow_axis(&cb, true)) {
-    /* "if the box has an automatic block size (height: auto), then its block size is determined as for an inline initial
-       letter": an orthogonal box's block size is its width, which that span does not run along. */
-    return refuse(user,
-        "initial-letter on an atomic inline orthogonal to its block container (CSS Inline 3 sizes \"its block size "
-        "(height: auto)\", which for it is not the axis the letter spans)",
-        "3.9e4", error);
-  }
-  if (wrap == GLAYINLINE_INITIAL_LETTER_WRAP_ALL) {
-    /* "the start-most point that does not overlap the initial letter's glyph outline" (`initial-letter-wrap: all`): an
-       atomic inline has none. `first` is refused where it behaves as `all`, once its paragraph says what follows it. */
-    return refuse(user,
-        "initial-letter-wrap: all on an atomic initial letter (CSS Inline 3 fits the lines to its glyph outline, which an "
-        "atomic inline has none of)",
-        "3.9e4", error);
   }
   *built = true;
   return GLAY_OK;
@@ -8273,13 +8249,10 @@ GLAY_Result glay__inline_letter_block(GLAY_InlineEnv * env, const GLAY_Box * box
 const char * glay__inline_letter_content(const GLAY_InlineEnv * env, const GLAY_Box * box, const char ** step) {
   const GMARK_CSS_Computed_Style * s = box_style(box);
   const GLAY_Box * k = glay_box_first_child(box);
-  double size = 0;
-  bool clamped = false;
   *step = "3.9e4";
   if (!s) {
     return "initial-letter on a box with no style";
   }
-  read_size(env, s, &size, &clamped);
   while (k) {
     bool descend = false;
     /* Text is its glyphs. A letter with none is laid out too: its content box fits "the specified sink" and "the glyph
@@ -8287,14 +8260,9 @@ const char * glay__inline_letter_content(const GLAY_InlineEnv * env, const GLAY_
        its used size, its edges, and no advance. */
     if (!glay__inline_text(env, k) && glay_box_mode(k) == &env->inline_mode && glay__ruby_role(env, k) == GLAY_RUBY_NONE &&
         box_style(k)) {
-      /* An inline box: laid out in the letter's paragraph at its used size, which "do[es] not affect the computed
-         font-size" (7.2); what a descendant of another computed size is set at is the open question. */
-      double own = 0;
-      read_size(env, box_style(k), &own, &clamped);
-      if (fabs(own - size) > 1e-9) {
-        return "initial-letter on a box whose content holds a box of another font-size (CSS Inline 3, ISSUE 4988: \"What about "
-               "inheritance to descendants?\")";
-      }
+      /* An inline box: laid out in the letter's paragraph at the letter's used size whatever its own computed font-size
+         ("the font size used for sizing the initial letter contents", CSS Inline 3, Font Sizing of Initial Letters, which
+         leaves descendants open as ISSUE 4988; enter()). */
       descend = glay_box_first_child(k) != NULL;
     }
     else if (!glay__inline_text(env, k)) {

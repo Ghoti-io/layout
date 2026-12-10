@@ -515,12 +515,14 @@ void glay__child_space(const GMARK_CSS_Flow * flow, GLAY_Unit cb_inline, const G
  * padding and margin percentages against `cb_inline` (indefinite: zero, the cyclic case). `flow` names the box's inline
  * sides. `sizes` and `needs` are as for glay__block_inline_size(). `letter_block` is an atomic initial letter's
  * automatic block size (glay__inline_letter_block(); NULL or indefinite: none), which a preferred aspect ratio reads as
- * a definite block size.
+ * a definite block size. `letter_inline` is the same span for an atomic initial letter orthogonal to its block container,
+ * where it lies in the box's own inline axis (NULL or indefinite: none): an automatic inline size is that span, held by
+ * the min and max as a definite size is.
  */
 GLAY_Result glay__fit_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
     const GMARK_CSS_Flow * flow, const GLAY_Size * cb_inline, const GLAY_Size * basis, const GLAY_Size * block_basis,
-    const GLAY_Size * block_avail, const GLAY_Size * letter_block, GLAY_Unit available, const GLAY_Intrinsic * sizes,
-    GLAY_Unit * border_box, bool * needs, bool * clamped, GLAY_Error * error);
+    const GLAY_Size * block_avail, const GLAY_Size * letter_block, const GLAY_Size * letter_inline, GLAY_Unit available,
+    const GLAY_Intrinsic * sizes, GLAY_Unit * border_box, bool * needs, bool * clamped, GLAY_Error * error);
 
 /** Measure a block-level child of a containing block (design.md §12): the space its parent gives it. `cb_inline` is the
     containing block's inline size, indefinite while the containing block is itself being measured (its children's

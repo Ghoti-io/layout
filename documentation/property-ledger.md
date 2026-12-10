@@ -454,7 +454,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `image-resolution` | css-images-4 | layout | 3 | 5 | implemented (not-a-length, not-a-length) |  | it scales the natural size |
 | `initial-letter` | css-inline | layout | 3 | - | implemented (not-a-length, not-a-length) |  | an initial letter is an exclusion that layout composes from ordinary paragraphs; a fractional size or a sink past it waits on layout-inline (1b) |
 | `initial-letter-align` | css-inline | inline | 3 | - | implemented (not-a-length, not-a-length) |  | the alignment points are layout-inline's: its sizing of an inline letter's glyphs, and the root inline box's points, to which layout aligns an atomic letter and any letter's border box |
-| `initial-letter-wrap` | css-inline | inline | 3 | - | implemented (saturate, up) | yes | none, first, all and a length through layout-inline's exclusion (3); grid waits on layout-inline (1b); all on an atomic initial letter, which has no glyph outline, is open (3.9e4) |
+| `initial-letter-wrap` | css-inline | inline | 3 | - | implemented (saturate, up) | yes | none, first, all and a length through layout-inline's exclusion (3); grid waits on layout-inline (1b); an atomic initial letter's glyph outline is read as its margin box |
 | `inline-size` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `inline-sizing` | css-inline | inline | 3 | - | implemented (not-a-length, not-a-length) |  | stretch of an inline box in its line: layout sizes its fragment to the line box (3), as layout-inline's inline-box rectangles do |
 | `input-security` | css-forms | none | - | - |  |  | form controls are the caller's replaced content, which the caller measures |
@@ -708,7 +708,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `shape-image-threshold` | css-shapes | layout | 7 | - | refused |  |  |
 | `shape-inside` | css-shapes-2 | layout | 7 | - | refused | yes | shape-inside and shape-padding, with shape-outside; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
 | `shape-margin` | css-shapes | layout | 7 | - | refused | yes |  |
-| `shape-outside` | css-shapes | layout | 7 | - | refused | yes |  |
+| `shape-outside` | css-shapes | layout | 7 | - | refused | yes | also an initial letter's outline under initial-letter-wrap all and first, which it is "used instead of" (css-inline-3 7.7): an atomic letter's computed by layout, an inline letter's through layout-inline's exclusion (1b) |
 | `shape-padding` | css-shapes-2 | layout | 7 | - | refused | yes | shape-inside and shape-padding, with shape-outside; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
 | `shape-rendering` | SVG | paint | - | 5b |  |  | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
 | `size` | css-sizing-4 | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |

@@ -179,6 +179,7 @@ property	-webkit-text-fill-color	paint	-	5
 property	-webkit-text-stroke-color	paint	-	5b
 property	-webkit-text-stroke-width	paint	-	5b
 property	touch-action	none	-	-	touch handling is the caller's
+property	shape-outside	layout	7	-	also an initial letter's outline under initial-letter-wrap all and first, which it is "used instead of" (css-inline-3 7.7): an atomic letter's computed by layout, an inline letter's through layout-inline's exclusion (1b)
 property	isolation	layout	4	5b	a stacking context; compositing is layout-paint's
 property	mix-blend-mode	layout	4	5b	a stacking context; blending is layout-paint's
 property	opacity	layout	4	5b	below 1, a stacking context; drawing is layout-paint's
@@ -214,7 +215,7 @@ property	baseline-shift	layout	3	-	the baseline model (layout-inline leaves it t
 property	baseline-source	layout	3,6	-
 property	initial-letter	layout	3	-	an initial letter is an exclusion that layout composes from ordinary paragraphs; a fractional size or a sink past it waits on layout-inline (1b)
 property	initial-letter-align	inline	3	-	the alignment points are layout-inline's: its sizing of an inline letter's glyphs, and the root inline box's points, to which layout aligns an atomic letter and any letter's border box
-property	initial-letter-wrap	inline	3	-	none, first, all and a length through layout-inline's exclusion (3); grid waits on layout-inline (1b); all on an atomic initial letter, which has no glyph outline, is open (3.9e4)
+property	initial-letter-wrap	inline	3	-	none, first, all and a length through layout-inline's exclusion (3); grid waits on layout-inline (1b); an atomic initial letter's glyph outline is read as its margin box
 property	inline-sizing	inline	3	-	stretch of an inline box in its line: layout sizes its fragment to the line box (3), as layout-inline's inline-box rectangles do
 property	text-box-trim	inline	3	-	layout asks layout-inline for the trim amounts at a block's first and last line
 property	text-box-edge	inline	3	-	the edges of a block container's first and last lines (3); an inline box's, with its text-box-trim, wait on layout-inline (1b)
