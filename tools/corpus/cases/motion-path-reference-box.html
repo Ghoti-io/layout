@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>motion-path-reference-box</title>
+<meta name="spec" content="motion-1 2.1; css-shapes-1 4">
+<meta name="assert" content="A path()'s coordinates are in its reference box, the coord-box of the element that establishes the containing block (border-box by default; fill-box is content-box and view-box border-box for a CSS box), whatever the box's own place.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#c { margin: 4px; border: 10px solid; padding: 5px; width: 200px; height: 100px; } #c div { width: 40px; height: 20px; offset-rotate: 0deg; offset-path: path('M 0 0 H 100'); }
+#b { offset-path: path('M 0 0 H 100') content-box !important; } #d { offset-path: path('M 0 0 H 100') padding-box !important; } #e { offset-path: path('M 0 0 H 100') fill-box !important; } #g { offset-path: path('M 0 0 H 100') view-box !important; } #f { offset-path: path('M 30 40 H 100') content-box !important; }
+</style>
+<div id=c><div id=a></div><div id=b></div><div id=d></div><div id=e></div><div id=f></div><div id=g></div></div>

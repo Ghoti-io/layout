@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>motion-offset-position</title>
+<meta name="spec" content="motion-1 2.1; motion-1 2.1.1; motion-1 2.6">
+<meta name="assert" content="offset-position is the offset starting position: a shape's or ray's missing at, a point placed in the containing block, the box's own top-left for auto, none for normal (a circle's centre is then the reference box's); a ray's size and its at are of the box the text names.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#c { border: 10px solid; padding: 5px; width: 200px; height: 200px; } #c div { width: 40px; height: 20px; offset-rotate: 0deg; offset-path: circle(10px); }
+#a { offset-position: 0 0; } #b { offset-position: 50px 40px; } #d { offset-position: auto; } #e { offset-position: normal; } #f { offset-path: circle(10px at 30px 30px) !important; offset-position: 0 0; }
+#g { offset-path: ray(90deg closest-side) !important; offset-position: 30px 40px; offset-distance: 100%; }
+#h { offset-path: ray(90deg closest-side at 30px 40px) !important; offset-distance: 100%; }
+#i { offset-path: ray(0deg sides at 50px 40px) !important; offset-distance: 50%; }
+#j { offset-path: ray(90deg) !important; offset-distance: 50%; }
+#k { offset-path: ray(90deg farthest-side) !important; offset-position: 20% 10%; offset-distance: 25%; }
+</style>
+<div id=c><div id=a></div><div id=b></div><div id=d></div><div id=e></div><div id=f></div><div id=g></div><div id=h></div><div id=i></div><div id=j></div><div id=k></div></div>

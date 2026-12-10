@@ -1054,7 +1054,7 @@ it lands. A refusal names the step that builds it:
 | 3.3h | ruby: the ruby container and internal ruby boxes, the anonymous ruby boxes and pairing, annotations laid out through layout-inline's, `ruby-position`, `ruby-align`, `ruby-merge`, `ruby-overhang` (built, below); what layout-inline's annotations cannot lay out is refused for it (1b), and the rest by name with its step |
 | 3.4 | replaced elements and aspect ratios: CSS 2's sizing of replaced elements, `aspect-ratio`, contain-fit sizing, `image-orientation`, `image-resolution`, `frame-sizing` and `appearance`, images in generated content and markers, the HTML Standard's rendering rules (built, below); `image-resolution: snap` and `object-view-box` built in 3.9; an image symbol of a counter style waits on what layout does not hold (3.9) |
 | 3.5 | intrinsic sizing: the measure operation and the intrinsic size keywords (built, below) |
-| 3.6 | overflow and containment: scrollable overflow, scroll containers and scrollports, `overflow-clip-margin`, `scrollbar-gutter` and `scrollbar-width` with the thickness from the caller's environment; `contain`, `content-visibility: hidden` and `contain-intrinsic-*`; the transforms' and motion's share of scrollable overflow (built, below); `content-visibility: auto`, a last remembered size, and what style containment does to `counter()` and quotation marks built in 3.9; an `offset-path`, `transform-style: preserve-3d`, and a perspective over a line's atomic inlines wait (3.9) |
+| 3.6 | overflow and containment: scrollable overflow, scroll containers and scrollports, `overflow-clip-margin`, `scrollbar-gutter` and `scrollbar-width` with the thickness from the caller's environment; `contain`, `content-visibility: hidden` and `contain-intrinsic-*`; the transforms' and motion's share of scrollable overflow (built, below); `content-visibility: auto`, a last remembered size, and what style containment does to `counter()` and quotation marks built in 3.9; an `offset-path` other than `none` built in 3.9e5 (below, "Motion paths"); `transform-style: preserve-3d`, and a perspective over a line's atomic inlines wait (3.9) |
 | 3.7 | line clamping: `line-clamp`, `max-lines`, `continue: collapse` and `-webkit-legacy`, `block-ellipsis`, `-webkit-line-clamp`, and `text-overflow`'s share of layout (built, below); `continue: discard` makes a fragmentation container (7), and what layout-inline does not give is refused for it (1b) |
 | 3.8 | container queries: `container-type` and `container-name`, size, scroll-state and style queries and `cq*` units answered from the boxes, the layout done again until the answers settle, `details` and its `::details-content` (built, below; its slot box, 3.9d4); a query container layout keeps no content box for and a scroll-state container on the root wait (3.9) |
 | 3.9 | the rest of step 3 |
@@ -2996,8 +2996,9 @@ state reaches it in them.
   inline formatting context (§9).
 - `vertical-align: top`, `bottom`, `text-top`, `text-bottom` or `middle` inside
   an inline box whose `vertical-align` moves it (1b, "Line heights" above).
-- Of transforms ("Transforms" below), 3.9e5: an `offset-path` other than
-  `none`.
+- An `offset-path` that is a `url()` (markup): its path is the geometry of the
+  SVG shape element it names, which markup does not give layout ("Motion
+  paths" below).
 - What layout-inline cannot express of the line height quirks (1b, above).
 - `leader()` in `content` (1b): it is a string repeated to fill the room left
   on its line between the content before and after it, at least one whole
@@ -3371,10 +3372,113 @@ that box as its parent element, whose `perspective` (which applies only to
 transformable elements) is none. The root's transform reaches the viewport's
 scrollable overflow in the same way.
 
-Not built, and refused by name (3.9e5) and laid out as the initial value: an
-`offset-path` other than `none` (Motion Path 1), whose path geometry places
-the box; with `none` the other `offset-*` properties move nothing, and are
-read as such. The containing block for all descendants and the stacking
+**Motion paths** (step 3.9e5; Motion Path 1, the basic shapes of CSS Shapes 1,
+the Paths chapter of SVG 2, and CSS Viewport 1's zoom). A transformable box
+whose `offset-path` is not `none` is placed on that path by its *offset
+transform*, which its current transformation matrix takes between `scale`
+and `transform` (above); with `none` the other `offset-*` properties move
+nothing. The offset transform is, in the box's own coordinates, a translation
+by P - B, the rotation, and a translation by -A: P the point on the path at
+the used offset distance, B the box's place in its containing block, and A
+the anchor point (`offset-anchor`, a position in the transform reference box;
+`auto` is the `transform-origin`). It changes no box's layout: like any
+transform it extends scrollable overflow. A box's place is known only when its
+containing block's size is, so the boxes of a block container are placed on
+their paths when the container finishes, through the lines and anonymous
+boxes in it (a line's overflow is found again with them), and the root when
+the initial containing block does.
+
+*The reference box* is a box of the element that establishes the containing
+block, as the `<coord-box>` after the path names it (`border-box` without one;
+`fill-box` is `content-box`, and `stroke-box` and `view-box` are `border-box`,
+as a CSS box has them). An anonymous block box that is a containing block has
+no element: its three boxes are its border box. The root's is the initial
+containing block. The path is in the reference box's coordinates, origin at
+its top-left; `offset-position: auto` is the box's own top-left, and a
+`<position>` is a point in the reference box ("the containing block", read as
+the reference box the path is drawn in).
+
+*The path.* `ray()` runs from its `at` position, the offset starting position,
+or else the reference box's centre, on its bearing (`0deg` up, clockwise); its
+length is its size keyword's distance to the reference box's sides or corners,
+`sides` the distance to where it leaves the box (zero from the edge or outside
+it), and `contain` shortens it by half the larger side of the box's border box,
+floored at zero. A basic shape is its equivalent path (Motion Path 1, 3):
+`circle()` and `ellipse()` four quarter arcs clockwise from the rightmost
+point; `inset()`, `rect()` and `xywh()` the outline of the rectangle, rounded by
+`round` with the corner-overlap rule, from the left end of its top edge, right
+of any corner; `polygon()` its vertices in order and back, and with `round`
+each vertex rounded by the arc of that radius tangent to both sides (reduced to
+fit the shorter side's half), starting where the first vertex's rounding ends,
+as a rounded rectangle starts right of its corner; `path()` the SVG path data,
+every number multiplied by the box's zoom (CSS Viewport 1: zoom applies to
+"values inside of path() strings"); `shape()` its commands, `to` points in the
+reference box and `by` points from the current point, a control point under
+`to` in the reference box and under `by` from the command's start, or as its
+`from start`, `from end` or `from origin` says, an `arc` with one radius
+resolved against the reference box's direction-agnostic size. A shape whose
+`at` is omitted takes the offset starting position when `offset-position`
+gives one, else its own default. A `<coord-box>` alone is `inset(0 round X)`
+on that box, X the `border-radius` of the element establishing the containing
+block (none for an anonymous box or the initial containing block). A `url()`
+is refused by name (step `markup`): its path is the geometry of an SVG shape
+element, which markup does not give layout.
+
+*The point and the direction.* The used offset distance is a length or a
+percentage of the path's total length (Motion Path 1, 2.5): taken modulo the
+length on a closed loop (a `path()` or `shape()` whose last command closes
+it, and every other basic shape; read so because the text's "Offset paths ...
+are closed loops only if the final command in the path list is a closepath
+command" names path commands, and its "All basic CSS shapes are closed loops"
+predates `path()` and `shape()` being basic shapes), clamped to the ends on any other path and on a `ray()`
+with `contain`, and as given on a `ray()` without. Its point and direction are
+SVG 2's (Path directionality): segments are taken endpoint-exclusive, so a
+distance on a boundary is in the later segment, a zero-length segment is passed
+over, and a move between subpaths adds no length; the whole length is the end
+of the last segment of nonzero length. A cubic's direction where its first
+derivative is zero is that of its first derivative that is not, from the side
+the distance is taken; through a cusp (first derivative zero, second not) the
+incoming and outgoing directions are opposite, and the direction "between"
+them is taken a quarter turn counter-clockwise on the screen from the outgoing
+one. A path of no length points along the x axis. `offset-rotate: auto` turns
+the box by the direction, `reverse` by half a turn more, and an angle is added
+to either; an angle alone is the rotation. Quarter turns are exact, so a box
+turned by 90deg lies on the units it should.
+
+*Arc length.* A quadratic is raised to a cubic, and an elliptical arc is
+converted to centre form after SVG 2's out-of-range rules (radii scaled up to
+reach the end point, a zero radius a straight line, an arc to its own start
+left out). A line's length is its own and a circular arc's is its radius times
+its angle; a cubic or elliptical arc (split in quarter turns) is halved until
+each piece's bracket, from its chord to its control polygon or the polyline of
+its end tangents, is no wider than its share of the tolerance, and each piece
+counts as the middle of its bracket. The tolerance eps is the larger of 2^-14
+px and 2^-30 of the sum of the segments' upper bounds; a piece is accepted when
+its bracket is no wider than eps times its own upper bound over that sum (which
+over all such pieces is at most eps) or than the starting piece's share of eps
+halved at each level of halving (at most eps over the pieces of a binary tree,
+which a cusp, bent however small, falls to). The total length is so within eps
+of the true one, and a point is found by bisection inside the piece the
+distance falls in, against the middle of the length's bounds there, so that it
+is within twice eps along the curve. (Pieces are not halved past 48 levels,
+which only coordinates near the 2^30 px bound reach.) Every operation is a
+`double` one in a fixed order, with `math`'s sines, cosines and square roots
+and no `fmin` or `fmax`, so the result has the same bits on every host.
+
+*The browsers.* The corpus cases `motion-*` and `overflow-unreachable` are
+ruled where the pinned browsers differ from the text as read here. Both start
+a `path()` at the box's own place in the flow rather than in the reference box
+(ruled against both). Firefox leaves a box placed on a basic shape other than
+`path()` out of its scroll container's scrollable overflow, and does not
+multiply `path()` numbers by zoom; Chromium takes the direction before a
+segment boundary rather than after it, starts a rounded `polygon()` at the
+middle of its closing side, wraps an unclosed `shape()` as a closed loop, does
+not clamp a `ray()` with `contain` to its reduced length, and points a cusp
+along its incoming direction. Both leave a box placed on a `<coord-box>` alone
+or on an `inset()` out of the scrollable overflow, though not one on a
+`path()` of the same rectangle (ruled against both).
+
+The containing block for all descendants and the stacking
 context that a transform, a `perspective` and a computed `transform-style:
 preserve-3d` (with a grouping property or not) establish are step 4's;
 `backface-visibility`, the depth sorting and intersection of a 3D rendering

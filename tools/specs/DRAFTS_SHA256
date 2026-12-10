@@ -7,6 +7,7 @@
 # sha256	name	path in csswg-drafts
 4e6a64910cff95b4c758fbd7645f38588d389229d4a857e2e1dc51116ad20e6d	css-align-3.bs	css-align-3/Overview.bs
 518624a57f5496f8f804b3f079da9efdc5493e18e9b00439b9c54ccf3fd9df34	css-animations-2.bs	css-animations-2/Overview.bs
+5119e57464695b40659e52bb19dbab978f3440c1665b63e952d158d0474ffb08	css-backgrounds-3.bs	css-backgrounds-3/Overview.bs
 cb485ae98d11cf0d4b5a49ed97742ec472a8c0a60f51879e80c3de440f7ad793	css-backgrounds-4.bs	css-backgrounds-4/Overview.bs
 e0a619b91094c5490996f9d00f6043b9beac76dd80f2ae508e585749699b38b7	css-box-4.bs	css-box-4/Overview.bs
 1310c4e80ba2c082a49c2b69fbb09e41e0a700ddf625c2fa652b4fd4327fbcff	css-break-3.bs	css-break-3/Overview.bs
@@ -38,6 +39,7 @@ c64d3af8ac7ea04250f9dbf2cac1541f50aeb307d57b54fc5130b2903f2e6751	css-position-4.
 fdafe93b5fb3758f0bbbef8eadeb6e0ce2b43b05dc733b41b81ff1bd8bf215b6	css-ruby-1.bs	css-ruby-1/Overview.bs
 e29bf0b59d3e4fcea8da92715b156413b2cfc31db5d2ec2199cfe8446f1f65c7	css-scrollbars-1.bs	css-scrollbars-1/Overview.bs
 c26d578a627e414db74e9b463c59e2c19e32b05321c395f31499eb4b6f5099af	css-scroll-snap-2.bs	css-scroll-snap-2/Overview.bs
+01e44a2e82545d67d13442565ffd33913b7dfb1b9f88b98582d7fc696d91ab69	css-shapes-1.bs	css-shapes-1/Overview.bs
 40ec668c35d4f19fa868b6bdd7914f2365a2fde8dc821179d5f2aa3ccefac423	css-shapes-2.bs	css-shapes-2/Overview.bs
 631362227d3d35352e961d9ed3c790aceba07380569bff0f048bba7257e7ae7f	css-sizing-3.bs	css-sizing-3/Overview.bs
 1930e348af9ac5dc0dbc222689d7f8a3322fd7ca07a8de8caff117286117396c	css-sizing-4.bs	css-sizing-4/Overview.bs

@@ -292,8 +292,9 @@ class Drafts:
 # sentence's closing period are not part of it).
 REF = r"(?:§\s?(?:\d+(?:\.\d+)*|[A-Za-z][A-Za-z0-9-]*[A-Za-z0-9])|#[a-z][a-z0-9-]*[a-z0-9]|\d+(?:\.\d+)*(?![\d.]*\s?(?:px|em|%)))"
 # What names a draft: a CSS shortname with its level (css-inline-3, cssom-view-1, motion-1), css2 (and its older
-# spellings CSS2, CSS 2, CSS 2.2, which the check refuses), and html, quirks and design.md when a reference follows.
-DRAFT = r"(?P<draft>\b(?:css[a-z0-9]*(?:-[a-z0-9]+)*-\d+|motion-\d+|css2|CSS ?2(?:\.[12])?|html|HTML|quirks|design\.md)\b)"
+# spellings CSS2, CSS 2, CSS 2.2, which the check refuses), a chapter of SVG 2 (svg2-paths), and html, quirks and
+# design.md when a reference follows.
+DRAFT = r"(?P<draft>\b(?:css[a-z0-9]*(?:-[a-z0-9]+)*-\d+|motion-\d+|svg2-[a-z]+|css2|CSS ?2(?:\.[12])?|html|HTML|quirks|design\.md)\b)"
 # A draft and the references that follow it, joined by `and`, `or` and commas: `css-inline-3 #a and #b`, `css2 §9.1.1
 # and §10.1`.
 CHAIN = re.compile(DRAFT + r"(?P<refs>(?:[ ,]+(?:and |or )?" + REF + r"(?=[\s,.;:)'\"]|$))*)")
@@ -371,10 +372,11 @@ def selftest(drafts):
     """Plant each kind of bad citation in a one-ruling file and require the check to fail on it; the control, a
     citation of each form that resolves, must pass. Returns the failures of the self-test itself."""
     good = ("css-inline-3 §7.2 and §sizing-initial-letter; css2 §10.6.1; quirks §3.3; design.md §2's rule; "
-            "css-pseudo-4 §first-line-inheritance")
+            "css-pseudo-4 §first-line-inheritance; svg2-paths §PathDirectionality")
     plants = {
         "a section number past the draft's": "css-inline-3 §97.2: no such section",
         "a heading id the draft lacks": "css-pseudo-4 §first-line-inheritence: misspelled",
+        "a heading id an SVG 2 chapter lacks": "svg2-paths §PathDirection: misspelled",
         "a draft that is not pinned": "css-values-3 §5: an older level",
         "a bare § with no draft before it": "the line height, §10.6.1",
         "a continuation past the draft's sections": "css2 §10.6.1 and §10.99",
@@ -390,7 +392,7 @@ def selftest(drafts):
             return check_rulings(path, drafts)
 
         count, problems = run(good)
-        if count != 6 or problems:
+        if count != 7 or problems:
             failures.append("the control (%d citations) was refused: %s" % (count, "; ".join(problems) or "too few"))
         for name, reason in plants.items():
             _, problems = run(reason)

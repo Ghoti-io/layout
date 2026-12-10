@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>motion-shape</title>
+<meta name="spec" content="motion-1 2.1; motion-1 3; css-shapes-1 3.1">
+<meta name="assert" content="A shape() path: from, to and by points, hline and vline to keywords, a control point that is a position under to and relative to the start under by or with from, a closing command, a rounded polygon, and a lower half-ellipse arc measured along its length.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#c { width: 200px; height: 100px; } #c div { width: 40px; height: 20px; offset-rotate: 0deg; }
+#a { offset-path: shape(from 20px 20px, line to 120px 20px, vline by 40px); offset-distance: 120px; }
+#b { offset-path: shape(from 20px 20px, hline to x-end, vline to bottom); offset-distance: 200px; }
+#d { offset-path: shape(from 20px 20px, hline by 100px, close); offset-distance: 150px; }
+#e { offset-path: shape(from 20px 20px, move to 60px 40px, hline by 50px); offset-distance: 10px; }
+body > div.o { width: 10px; height: 10px; overflow: hidden; } .k { width: 20px; height: 20px; offset-rotate: 0deg; }
+#o1 .k { offset-path: shape(from 20px 20px, curve to 120px 20px with 70px 120px); offset-distance: 50%; }
+#o2 .k { offset-path: shape(from 20px 20px, curve by 100px 0 with 50px 100px); offset-distance: 50%; }
+#o3 .k { offset-path: shape(from 20px 20px, curve to 120px 20px with 50px 100px from start); offset-distance: 50%; }
+#o4 .k { offset-path: polygon(round 10px, 10px 10px, 110px 10px, 110px 110px, 10px 110px); }
+#o5 .k { offset-path: path('M 0 150 A 100 50 0 0 1 200 150'); offset-distance: 50%; }
+#o6 .k { offset-path: shape(from 0 0, arc to 100px 0 of 50px cw); offset-distance: 50%; }
+</style>
+<div id=c><div id=a></div><div id=b></div><div id=d></div><div id=e></div></div><div class=o id=o1><div class=k></div></div><div class=o id=o2><div class=k></div></div><div class=o id=o3><div class=k></div></div><div class=o id=o4><div class=k></div></div><div class=o id=o5><div class=k></div></div><div class=o id=o6><div class=k></div></div>

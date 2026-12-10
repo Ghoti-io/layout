@@ -11,7 +11,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 157 |
 | none | 153 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 191 |
+| implemented | 199 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 252 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -47,11 +47,11 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `-webkit-background-clip` | compat | paint | - | 5 |  |  | alias of `background-clip`. |
 | `-webkit-background-origin` | compat | paint | - | 5 |  |  | alias of `background-origin`. |
 | `-webkit-background-size` | compat | paint | - | 5 |  | yes | alias of `background-size`. |
-| `-webkit-border-bottom-left-radius` | compat | layout | 7 | 5 | refused | yes | alias of `border-bottom-left-radius`. shape-outside's margin-box follows the radius (7); clipping and drawing are layout-paint's |
-| `-webkit-border-bottom-right-radius` | compat | layout | 7 | 5 | refused | yes | alias of `border-bottom-right-radius`. shape-outside's margin-box follows the radius (7); clipping and drawing are layout-paint's |
+| `-webkit-border-bottom-left-radius` | compat | layout | 3,7 | 5 | refused | yes | alias of `border-bottom-left-radius`. a <coord-box> offset path alone is rounded by its containing block's radius (3); shape-outside's margin-box follows the radius (7); clipping and drawing are layout-paint's |
+| `-webkit-border-bottom-right-radius` | compat | layout | 3,7 | 5 | refused | yes | alias of `border-bottom-right-radius`. a <coord-box> offset path alone is rounded by its containing block's radius (3); shape-outside's margin-box follows the radius (7); clipping and drawing are layout-paint's |
 | `-webkit-border-radius` | compat | shorthand | - | - |  | yes | alias of `border-radius`. an alias of a shorthand markup expands |
-| `-webkit-border-top-left-radius` | compat | layout | 7 | 5 | refused | yes | alias of `border-top-left-radius`. shape-outside's margin-box follows the radius (7); clipping and drawing are layout-paint's |
-| `-webkit-border-top-right-radius` | compat | layout | 7 | 5 | refused | yes | alias of `border-top-right-radius`. shape-outside's margin-box follows the radius (7); clipping and drawing are layout-paint's |
+| `-webkit-border-top-left-radius` | compat | layout | 3,7 | 5 | refused | yes | alias of `border-top-left-radius`. a <coord-box> offset path alone is rounded by its containing block's radius (3); shape-outside's margin-box follows the radius (7); clipping and drawing are layout-paint's |
+| `-webkit-border-top-right-radius` | compat | layout | 3,7 | 5 | refused | yes | alias of `border-top-right-radius`. a <coord-box> offset path alone is rounded by its containing block's radius (3); shape-outside's margin-box follows the radius (7); clipping and drawing are layout-paint's |
 | `-webkit-box-align` | compat (the pin lists the name alone); values as Chromium 156 and Firefox 158 take them (supplement) | layout | 6 | - | refused |  | the five -webkit-box-* longhands, which the pin names without a grammar; markup takes their values as both pinned browsers do, and layout lays a legacy box out as flex |
 | `-webkit-box-direction` | not in the pin; as Chromium 156 and Firefox 158 take it (supplement) | layout | 6 | - | refused |  | -webkit-box-direction, which the pin does not name; markup takes it as both pinned browsers do, and layout lays a legacy box out as flex |
 | `-webkit-box-flex` | compat (the pin lists the name alone); values as Chromium 156 and Firefox 158 take them (supplement) | layout | 6 | - | refused |  | the five -webkit-box-* longhands, which the pin names without a grammar; markup takes their values as both pinned browsers do, and layout lays a legacy box out as flex |
@@ -183,17 +183,17 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `border-bottom` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `border-bottom-clip` | css-borders | paint | - | 5 |  | yes |  |
 | `border-bottom-color` | css-borders | paint | - | 5 |  | yes |  |
-| `border-bottom-left-radius` | css-borders | layout | 7 | 5 | refused | yes | shape-outside's margin-box follows the radius (7); clipping and drawing are layout-paint's |
+| `border-bottom-left-radius` | css-borders | layout | 3,7 | 5 | implemented (saturate, zero) | yes | a <coord-box> offset path alone is rounded by its containing block's radius (3); shape-outside's margin-box follows the radius (7); clipping and drawing are layout-paint's |
 | `border-bottom-radius` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `border-bottom-right-radius` | css-borders | layout | 7 | 5 | refused | yes | shape-outside's margin-box follows the radius (7); clipping and drawing are layout-paint's |
+| `border-bottom-right-radius` | css-borders | layout | 3,7 | 5 | implemented (saturate, zero) | yes | a <coord-box> offset path alone is rounded by its containing block's radius (3); shape-outside's margin-box follows the radius (7); clipping and drawing are layout-paint's |
 | `border-bottom-style` | css-borders | layout | 3,7 | 5 | implemented (not-a-length, not-a-length) |  | a style of none or hidden makes the used width zero, which layout applies (markup keeps the computed width, CSS Backgrounds 3, 4.3); table border conflicts read it (7); drawing it is layout-paint's |
 | `border-bottom-width` | css-borders | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `border-boundary` | css-round-display | layout | 7 | - | refused |  | border-boundary on round displays; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
 | `border-clip` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `border-collapse` | css-tables | layout | 7 | 7 | refused |  | collapsed borders are resolved by layout and drawn by layout-paint |
 | `border-color` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `border-end-end-radius` | css-borders | layout | 7 | 5 | refused | yes | shape-outside's margin-box follows the radius (7); clipping and drawing are layout-paint's |
-| `border-end-start-radius` | css-borders | layout | 7 | 5 | refused | yes | shape-outside's margin-box follows the radius (7); clipping and drawing are layout-paint's |
+| `border-end-end-radius` | css-borders | layout | 3,7 | 5 | implemented (saturate, zero) | yes | a <coord-box> offset path alone is rounded by its containing block's radius (3); shape-outside's margin-box follows the radius (7); clipping and drawing are layout-paint's |
+| `border-end-start-radius` | css-borders | layout | 3,7 | 5 | implemented (saturate, zero) | yes | a <coord-box> offset path alone is rounded by its containing block's radius (3); shape-outside's margin-box follows the radius (7); clipping and drawing are layout-paint's |
 | `border-image` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `border-image-outset` | css-borders | paint | - | 5 |  | yes |  |
 | `border-image-repeat` | css-borders | paint | - | 5 |  |  |  |
@@ -233,15 +233,15 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `border-right-width` | css-borders | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `border-shape` | css-borders | paint | - | 5b |  | yes | a border drawn along a shape |
 | `border-spacing` | css-tables | layout | 7 | - | refused | yes |  |
-| `border-start-end-radius` | css-borders | layout | 7 | 5 | refused | yes | shape-outside's margin-box follows the radius (7); clipping and drawing are layout-paint's |
-| `border-start-start-radius` | css-borders | layout | 7 | 5 | refused | yes | shape-outside's margin-box follows the radius (7); clipping and drawing are layout-paint's |
+| `border-start-end-radius` | css-borders | layout | 3,7 | 5 | implemented (saturate, zero) | yes | a <coord-box> offset path alone is rounded by its containing block's radius (3); shape-outside's margin-box follows the radius (7); clipping and drawing are layout-paint's |
+| `border-start-start-radius` | css-borders | layout | 3,7 | 5 | implemented (saturate, zero) | yes | a <coord-box> offset path alone is rounded by its containing block's radius (3); shape-outside's margin-box follows the radius (7); clipping and drawing are layout-paint's |
 | `border-style` | css-borders | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `border-top` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `border-top-clip` | css-borders | paint | - | 5 |  | yes |  |
 | `border-top-color` | css-borders | paint | - | 5 |  | yes |  |
-| `border-top-left-radius` | css-borders | layout | 7 | 5 | refused | yes | shape-outside's margin-box follows the radius (7); clipping and drawing are layout-paint's |
+| `border-top-left-radius` | css-borders | layout | 3,7 | 5 | implemented (saturate, zero) | yes | a <coord-box> offset path alone is rounded by its containing block's radius (3); shape-outside's margin-box follows the radius (7); clipping and drawing are layout-paint's |
 | `border-top-radius` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `border-top-right-radius` | css-borders | layout | 7 | 5 | refused | yes | shape-outside's margin-box follows the radius (7); clipping and drawing are layout-paint's |
+| `border-top-right-radius` | css-borders | layout | 3,7 | 5 | implemented (saturate, zero) | yes | a <coord-box> offset path alone is rounded by its containing block's radius (3); shape-outside's margin-box follows the radius (7); clipping and drawing are layout-paint's |
 | `border-top-style` | css-borders | layout | 3,7 | 5 | implemented (not-a-length, not-a-length) |  | a style of none or hidden makes the used width zero, which layout applies (markup keeps the computed width, CSS Backgrounds 3, 4.3); table border conflicts read it (7); drawing it is layout-paint's |
 | `border-top-width` | css-borders | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `border-width` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |

@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>motion-path-start</title>
+<meta name="spec" content="motion-1 2.1; motion-1 2.6">
+<meta name="assert" content="A path() has no at argument, so offset-position does not move it: its coordinates are in the reference box whatever offset-position is; a shape's missing at and offset-position resolve in the reference box the coord-box names.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#c { border: 10px solid; padding: 5px; width: 200px; height: 150px; } #c div { width: 40px; height: 20px; offset-rotate: 0deg; offset-path: path('M 50 50 H 150'); }
+#a { offset-position: auto; } #b { offset-position: 30px 20px; } #d { offset-position: normal; }
+#e { offset-path: circle(10px) content-box !important; offset-position: 0 0; } #f { offset-path: circle(10px) padding-box !important; offset-position: 100% 0; }
+#g { offset-path: ray(90deg closest-side) content-box !important; offset-position: 30px 40px; offset-distance: 100%; }
+</style>
+<div id=c><div id=a></div><div id=b></div><div id=d></div><div id=e></div><div id=f></div><div id=g></div></div>

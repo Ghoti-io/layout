@@ -43,6 +43,8 @@
 #include <ghoti.io/markup/css/css_counter_style.h>
 #include <ghoti.io/markup/css/css_logical.h>
 
+#include "../core/fragment_internal.h"
+
 #include <stdbool.h>
 #include <string.h>
 
@@ -59,7 +61,8 @@ typedef struct GLAY_FlowProps {
   GMARK_CSS_Property_Id overflow_clip_margin[4];
   GMARK_CSS_Property_Id contain, content_visibility, contain_intrinsic_width, contain_intrinsic_height, container_type;
   GMARK_CSS_Property_Id transform, translate, rotate, scale, transform_origin, transform_box, transform_style;
-  GMARK_CSS_Property_Id perspective, perspective_origin, offset_path;
+  GMARK_CSS_Property_Id perspective, perspective_origin;
+  GMARK_CSS_Property_Id offset_path, offset_distance, offset_position, offset_anchor, offset_rotate;
   GMARK_CSS_Property_Id aspect_ratio, frame_sizing, image_orientation, image_resolution, object_view_box, appearance;
   GMARK_CSS_Property_Id font_size;
   GMARK_CSS_Property_Id continue_, max_lines, block_ellipsis, text_overflow;
@@ -68,6 +71,7 @@ typedef struct GLAY_FlowProps {
   GMARK_CSS_Property_Id padding[4];
   GMARK_CSS_Property_Id border_width[4];
   GMARK_CSS_Property_Id border_style[4];
+  GMARK_CSS_Property_Id border_radius[4]; ///< By corner: top-left, top-right, bottom-right, bottom-left.
 } GLAY_FlowProps;
 
 /** Look every property up; ::GLAY_ERR_INTERNAL naming one the registry lacks (markup's pin has them all). */
@@ -476,14 +480,55 @@ GLAY_Result glay__overflow_paint_contain(const GLAY_FlowProps * props, const GMA
 
 /* ---- transforms (transform.c; CSS Transforms 1 and 2) ---- */
 
-/** Whether `style` transforms its box: `transform`, `translate`, `rotate` or `scale` other than `none`. */
+/** Whether `style` transforms its box: `transform`, `translate`, `rotate` or `scale` other than `none`, or an offset path
+    (glay__motion_any()). */
 bool glay__transform_any(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
 
 /** The current transformation matrix of a box of `style` (CSS Transforms 2, 6), column-major, in px, in its own physical
     coordinates: the origin at its border box's top-left, whose size is `width` by `height`. `content` is its content
-    box there (the reference box of `transform-box: content-box`). */
+    box there (the reference box of `transform-box: content-box`). With `motion`, the parts before and after the offset
+    transform go there and `out` is the two with none between (the box is placed later, glay__motion_place()); without,
+    the offset transform is not in `out`. */
 GLAY_Result glay__transform_matrix(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, GLAY_Unit width,
-    GLAY_Unit height, const GLAY_PhysicalRect * content, double out[16], bool * clamped, GLAY_Error * error);
+    GLAY_Unit height, const GLAY_PhysicalRect * content, double out[16], GLAY_FragmentMotion * motion, bool * clamped,
+    GLAY_Error * error);
+
+/* ---- motion paths (motion.c; Motion Path 1) ---- */
+
+/** Whether `style` gives its box an offset path layout builds: `offset-path` other than `none` and without a `url()`
+    (refused at box generation, glay__motion_url(), and laid out as `none`). */
+bool glay__motion_any(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
+
+/** Whether `style`'s `offset-path` holds a `url()`. */
+bool glay__motion_url(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
+
+/** The coordinate boxes of a containing block a `<coord-box>` names (CSS Box 4, 3.1). */
+enum { GLAY_MOTION_CONTENT_BOX = 0, GLAY_MOTION_PADDING_BOX, GLAY_MOTION_BORDER_BOX, GLAY_MOTION_BOXES };
+
+/** A containing block the boxes in it are placed on their offset paths in (glay__fragment_builder_place(), whose `ctx`
+    this is for glay__motion_place()). */
+typedef struct GLAY_MotionFrame {
+  const GLAY_FlowProps * props;
+  const GLAY_Allocator * allocator;
+  /** Its content, padding and border boxes (by GLAY_MOTION_*): x, y, width and height in px, physical, in its border
+      box's coordinates. */
+  double boxes[GLAY_MOTION_BOXES][4];
+  /** The element that establishes it, whose `border-radius` rounds a path that is a `<coord-box>` alone; NULL for an
+      anonymous box and the initial containing block, which have none. */
+  const GMARK_CSS_Computed_Style * style;
+  /** Set when a value was clamped. */
+  bool * clamped;
+} GLAY_MotionFrame;
+
+/** A ::GLAY_FragmentPlace: the transformation matrix of the box `fragment` (with motion parts) whose border box's top-left
+    corner is at (x, y) in the containing block `ctx` (a ::GLAY_MotionFrame): its parts before and after the offset
+    transform, with that between (Motion Path 1, 2.10). */
+GLAY_Result glay__motion_place(void * ctx, const GLAY_Fragment * fragment, double x, double y, GLAY_FragmentTransform * out,
+    GLAY_Error * error);
+
+/** A ::GLAY_FragmentThrough: whether the boxes in `fragment` have its parent's containing block (a line, or a fragment
+    no block-level or atomic box's layout made: an inline box's). */
+bool glay__motion_through(const GLAY_Fragment * fragment);
 
 /** The perspective matrix a box of `style` and border box `width` by `height` gives its children (`perspective` and
     `perspective-origin`, whose reference box is `content` under `transform-box: content-box`), in its own coordinates as

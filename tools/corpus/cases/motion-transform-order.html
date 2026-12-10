@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>motion-transform-order</title>
+<meta name="spec" content="motion-1 1.1; css-transforms-2 6">
+<meta name="assert" content="The offset transform is after translate, rotate and scale and before transform in the accumulated matrix: an individual rotate turns the offset's translation with the box (o6, which it so brings into the reachable area; o2 is so turned wholly out of it).">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+body > div { width: 10px; height: 10px; overflow: hidden; } .k { width: 40px; height: 20px; offset-rotate: 0deg; offset-path: path('M 100 100 H 200'); }
+#o1 .k { translate: 10px 0; } #o2 .k { rotate: 90deg; } #o3 .k { transform: rotate(90deg); } #o4 .k { scale: 2; } #o5 .k { transform: translate(10px, 5px); }
+#o6 .k { rotate: 90deg; offset-path: path('M 100 -100 H 200'); }
+</style>
+<div id=o1><div class=k></div></div><div id=o2><div class=k></div></div><div id=o3><div class=k></div></div><div id=o4><div class=k></div></div><div id=o5><div class=k></div></div><div id=o6><div class=k></div></div>

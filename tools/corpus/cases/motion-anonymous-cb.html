@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>motion-anonymous-cb</title>
+<meta name="spec" content="motion-1 2.1; css2 10.1">
+<meta name="assert" content="An atomic inline after a block is in an anonymous block box, the nearest block container: its path() is in that box.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#c { width: 200px; } #c > div { height: 30px; } #a { display: inline-block; width: 20px; height: 20px; offset-path: path('M 0 0 H 10'); offset-rotate: 0deg; }
+</style>
+<div id=c><div></div><span id=a></span></div>

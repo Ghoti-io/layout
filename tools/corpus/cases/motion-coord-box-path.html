@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>motion-coord-box-path</title>
+<meta name="spec" content="motion-1 2.1; motion-1 3">
+<meta name="assert" content="A coord-box alone is inset(0 round X) on that box of the containing block's element: it starts at the left end of the top edge, right of the corner, and runs clockwise, half its length the opposite corner; X is the element's border-radius, the same on every box.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#c, #r { border: 10px solid; padding: 5px; width: 190px; height: 90px; margin-bottom: 40px; } #c div, #r div { width: 40px; height: 20px; offset-rotate: 0deg; }
+#a { offset-path: border-box; offset-distance: 50%; } #b { offset-path: border-box; offset-distance: 25%; } #d { offset-path: padding-box; offset-distance: 50%; } #e { offset-path: content-box; offset-distance: 25%; }
+#r { border-radius: 20px; } #r .f { offset-path: border-box; offset-distance: 100px; } #r .g { offset-path: content-box; offset-distance: 100px; } #h { offset-path: padding-box; }
+</style>
+<div id=c><div id=a></div><div id=b></div><div id=d></div><div id=e></div></div><div id=r><div class=f></div><div class=g></div><div id=h></div></div>

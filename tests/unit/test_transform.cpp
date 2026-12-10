@@ -426,8 +426,9 @@ TEST(Transform, ThePerspectiveOriginIsInTheReferenceBox) {
   EXPECT_EQ(area(l.find(p.el("#b"))), (A{0, 0, 160, 160}));
 }
 
-// What is not built is refused by name, with its step, and laid out as the initial value: a motion path. With
-// offset-path: none the other offset properties move nothing, and are not refused; nor is a 3D rendering context or a
+// What is not built is refused by name, with its step, and laid out as the initial value: a motion path that is a url(),
+// whose geometry markup does not give layout (step `markup`), with a coord-box or without. With offset-path: none the
+// other offset properties move nothing, and are not refused; nor is any other motion path, a 3D rendering context or a
 // perspective over the transformed atomic inlines of a line.
 TEST(Transform, WhatIsNotBuiltIsRefusedByName) {
   struct K {
@@ -435,7 +436,10 @@ TEST(Transform, WhatIsNotBuiltIsRefusedByName) {
     const char * style;
     const char * feature;
   } cases[] = {
-      {"<div id=a></div>", "#a{offset-path:path('M0 0 H 10')}", "offset-path (a motion path) (3.9e5)"},
+      {"<div id=a></div>", "#a{offset-path:url(#p)}", "offset-path: url() (the geometry of an SVG shape element) (markup)"},
+      {"<div id=a></div>", "#a{offset-path:url(#p) content-box}", "offset-path: url() (the geometry of an SVG shape element) (markup)"},
+      {"<div id=a></div>", "#a{offset-path:path('M0 0 H 10')}", nullptr},
+      {"<div id=a></div>", "#a{offset-path:ray(45deg) padding-box}", nullptr},
       {"<div id=a></div>", "#a{transform-style:preserve-3d}", nullptr},
       {"<div id=a><span id=b style='display:inline-block;rotate:5deg'></span></div>", "#a{perspective:100px}", nullptr},
       {"<div id=a>X<span><span id=b style='display:inline-block;scale:2'></span></span></div>", "#a{perspective:100px}", nullptr},

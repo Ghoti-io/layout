@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>motion-distance-rules</title>
+<meta name="spec" content="motion-1 2.5; motion-1 2.1.1; motion-1 2.8">
+<meta name="assert" content="The used offset distance: a ray() with contain is shortened by half the box's larger side and the distance clamped to it; a basic shape is a closed loop and wraps; a path() or shape() whose last command does not close it is clamped to its ends; at a cusp (the first derivative zero) offset-rotate: auto takes a direction between the opposite incoming and outgoing ones.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.c { width: 10px; height: 10px; overflow: hidden; } .k { width: 20px; height: 20px; offset-rotate: 0deg; offset-anchor: 0 0; }
+#r1 { width: 100px; height: 100px; } #r1 .k { offset-path: ray(90deg closest-side contain); } #k1 { offset-distance: 200%; } #k2 { offset-distance: -50%; }
+#r2 .k { offset-path: circle(20px at 30px 30px); offset-distance: 125%; }
+#r3 .k { offset-path: polygon(10px 10px, 50px 10px, 50px 50px, 10px 50px); offset-distance: 125%; }
+#r4 .k { offset-path: path('M 10 10 H 50'); offset-distance: 150%; }
+#r5 .k { offset-path: shape(from 10px 10px, hline to 50px); offset-distance: 150%; }
+#r6 .k { offset-path: path('M 0 0 C 160 0 160 0 0 0'); offset-distance: 50%; offset-rotate: auto; width: 40px; }
+</style>
+<div id=r1><div class=k id=k1></div><div class=k id=k2></div></div><div class=c id=r2><div class=k></div></div><div class=c id=r3><div class=k></div></div><div class=c id=r4><div class=k></div></div><div class=c id=r5><div class=k></div></div><div class=c id=r6><div class=k></div></div>

@@ -18,8 +18,12 @@ border-block-end-style	not-a-length	not-a-length
 border-block-end-width	saturate	zero
 border-block-start-style	not-a-length	not-a-length
 border-block-start-width	saturate	zero
+border-bottom-left-radius	saturate	zero
+border-bottom-right-radius	saturate	zero
 border-bottom-style	not-a-length	not-a-length
 border-bottom-width	saturate	zero
+border-end-end-radius	saturate	zero
+border-end-start-radius	saturate	zero
 border-inline-end-style	not-a-length	not-a-length
 border-inline-end-width	saturate	zero
 border-inline-start-style	not-a-length	not-a-length
@@ -28,6 +32,10 @@ border-left-style	not-a-length	not-a-length
 border-left-width	saturate	zero
 border-right-style	not-a-length	not-a-length
 border-right-width	saturate	zero
+border-start-end-radius	saturate	zero
+border-start-start-radius	saturate	zero
+border-top-left-radius	saturate	zero
+border-top-right-radius	saturate	zero
 border-top-style	not-a-length	not-a-length
 border-top-width	saturate	zero
 box-decoration-break	not-a-length	not-a-length

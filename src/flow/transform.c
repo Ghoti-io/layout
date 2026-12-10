@@ -337,6 +337,9 @@ bool glay__transform_any(const GLAY_FlowProps * props, const GMARK_CSS_Computed_
   if (!style) {
     return false;
   }
+  if (glay__motion_any(props, style)) {
+    return true;
+  }
   for (int i = 0; i < 4; i++) {
     if (!glay__is_keyword(gmark_css_computed_root(style, ids[i]), "none")) {
       return true;
@@ -361,7 +364,8 @@ static void reference(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Sty
 }
 
 GLAY_Result glay__transform_matrix(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, GLAY_Unit width,
-    GLAY_Unit height, const GLAY_PhysicalRect * content, double out[16], bool * clamped, GLAY_Error * error) {
+    GLAY_Unit height, const GLAY_PhysicalRect * content, double out[16], GLAY_FragmentMotion * motion, bool * clamped,
+    GLAY_Error * error) {
   const GMARK_CSS_Value * parts;
   const GMARK_CSS_Value * v;
   GLAY_PhysicalRect ref;
@@ -381,9 +385,10 @@ GLAY_Result glay__transform_matrix(const GLAY_FlowProps * props, const GMARK_CSS
   }
   ox += px(ref.x);
   oy += px(ref.y);
-  /* CSS Transforms 2, 6: the origin, then translate, rotate and scale, then each function of `transform`, then the
-     origin back. The offset transform (motion) sits between scale and `transform`; box generation refuses an
-     `offset-path` other than `none`, so it is the identity here. */
+  /* CSS Transforms 2, 6: the origin, then translate, rotate and scale, then the offset transform (Motion Path 1), then
+     each function of `transform`, then the origin back. The offset transform needs the box's place in its containing
+     block, so a box with an offset path keeps the parts on either side of it (`motion`), and its containing block puts
+     them together once it has placed it (glay__motion_place()). */
   post_translate(out, ox, oy, oz);
   v = gmark_css_computed_root(style, props->translate);
   if (!glay__is_keyword(v, "none")) {
@@ -432,6 +437,16 @@ GLAY_Result glay__transform_matrix(const GLAY_FlowProps * props, const GMARK_CSS
     }
     post_scale(out, s[0], s[1], s[2]);
   }
+  if (motion) {
+    /* The part before: translate, rotate and scale about the origin. The part after starts again from the origin. */
+    post_translate(out, -ox, -oy, -oz);
+    memcpy(motion->pre, out, sizeof motion->pre);
+    identity(out);
+    post_translate(out, ox, oy, oz);
+    motion->ox = ox;
+    motion->oy = oy;
+    motion->reference = ref;
+  }
   v = gmark_css_computed_root(style, props->transform);
   if (!glay__is_keyword(v, "none")) {
     n = items(v, &parts);
@@ -442,6 +457,11 @@ GLAY_Result glay__transform_matrix(const GLAY_FlowProps * props, const GMARK_CSS
     }
   }
   post_translate(out, -ox, -oy, -oz);
+  if (motion) {
+    memcpy(motion->post, out, sizeof motion->post);
+    memcpy(out, motion->pre, sizeof motion->pre);
+    post(out, motion->post);
+  }
   return GLAY_OK;
 }
 

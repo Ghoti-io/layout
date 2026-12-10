@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>motion-rotate</title>
+<meta name="spec" content="motion-1 2.8; motion-1 2.10">
+<meta name="assert" content="offset-rotate turns the box about its anchor point, which stays on the path: auto by the path's direction there, reverse half a turn more, an angle alone by itself.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+body > div { width: 10px; height: 10px; overflow: hidden; } .k { width: 40px; height: 20px; }
+#o1 .k { offset-path: path('M 50 50 H 150'); offset-anchor: 0 0; offset-rotate: 90deg; }
+#o2 .k { offset-path: path('M 20 20 V 100'); offset-distance: 50%; }
+#o3 .k { offset-path: path('M 20 20 H 100'); offset-distance: 100%; offset-anchor: 0 0; offset-rotate: reverse; }
+#o4 .k { offset-path: path('M 20 20 H 100'); offset-distance: 100%; offset-anchor: 0 0; }
+#o5 .k { offset-path: path('M 100 20 V 60 H 20'); offset-distance: 40px; offset-anchor: 0 0; }
+#o6 .k { offset-path: path('M 100 20 V 60 H 20'); offset-distance: 40px; offset-anchor: 0 0; offset-rotate: auto 90deg; }
+</style>
+<div id=o1><div class=k></div></div><div id=o2><div class=k></div></div><div id=o3><div class=k></div></div><div id=o4><div class=k></div></div><div id=o5><div class=k></div></div><div id=o6><div class=k></div></div>

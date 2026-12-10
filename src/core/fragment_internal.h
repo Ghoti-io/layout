@@ -103,4 +103,46 @@ void glay__fragment_builder_set_content(GLAY_FragmentBuilder * builder, GLAY_Log
 /* The fragment's content box, if its mode set one (false otherwise, `*out` untouched). */
 bool glay__fragment_content(const GLAY_Fragment * fragment, GLAY_LogicalRect * out);
 
+/* ---- motion paths (Motion Path 1) ----
+
+   A box with an `offset-path` has an offset transform its own layout cannot know: where its path is depends on its
+   containing block, and where the box is in it. Its layout keeps its transform in two parts and the anchor point, the
+   containing block's layout places it once it has placed its content (glay__fragment_builder_place()), and the box's
+   fragment in its parent is then a copy of the one its layout made, with that transform. */
+typedef struct GLAY_FragmentMotion {
+  double pre[16];  /* the box's transformation matrix before its offset transform (translate, rotate and scale), in px */
+  double post[16]; /* and after it (the transform functions), each in its own coordinates with the origin at the border
+                      box's top-left corner, column-major */
+  double ox, oy;   /* its transform-origin, there: the anchor point of `offset-anchor: auto` */
+  GLAY_PhysicalRect reference; /* its transform reference box, there */
+} GLAY_FragmentMotion;
+
+/* Give the box being built its motion parts (copied); its transform until it is placed is `pre` then `post`. */
+GLAY_Result glay__fragment_builder_set_motion(GLAY_FragmentBuilder * builder, const GLAY_FragmentMotion * motion, GLAY_Error * error);
+
+/* The fragment's motion parts, or NULL for a box without an offset path. A placed copy has its original's. */
+const GLAY_FragmentMotion * glay__fragment_motion(const GLAY_Fragment * fragment);
+
+/* The transform of a box with motion parts whose border box's top-left corner is at (x, y) px in its containing block's
+   border box (physical). */
+typedef GLAY_Result (*GLAY_FragmentPlace)(void * ctx, const GLAY_Fragment * fragment, double x, double y,
+    GLAY_FragmentTransform * out, GLAY_Error * error);
+
+/* Whether a fragment that is no box with motion parts is part of its parent's content for this, so that the boxes in it
+   have the same containing block: a line, an inline box (true); a block container or a replaced box, which is the
+   containing block of what is in it and has placed it (false). */
+typedef bool (*GLAY_FragmentThrough)(const GLAY_Fragment * fragment);
+
+/* Place every box with motion parts the builder holds, directly or through fragments `through` passes, the builder's
+   box being their containing block: each is replaced by a copy with the transform `place` gives it, and each fragment
+   it was found through by a copy holding the copy, its scrollable overflow found again (its own extent and what each
+   child adds, as its layout found it). Once the children are placed, before the builder's overflow is read. */
+GLAY_Result glay__fragment_builder_place(GLAY_FragmentBuilder * builder, GLAY_FragmentThrough through, GLAY_FragmentPlace place,
+    void * ctx, GLAY_Error * error);
+
+/* The same for one fragment at (x, y) px in its containing block: `*out` is a new reference, to the placed copy or to
+   `fragment` itself. */
+GLAY_Result glay__fragment_place(const GLAY_Fragment * fragment, double x, double y, GLAY_FragmentThrough through,
+    GLAY_FragmentPlace place, void * ctx, GLAY_Fragment ** out, GLAY_Error * error);
+
 #endif // GHOTI_IO_GLAY_FRAGMENT_INTERNAL_H

@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>motion-path-polyline</title>
+<meta name="spec" content="motion-1 2.1; motion-1 2.5; motion-1 2.10">
+<meta name="assert" content="A path() of straight segments in its containing block's border box: the anchor (the centre) at the offset distance along it, clamped to an unclosed path's ends and taken modulo a closed one's length, a zero-length segment adding nothing and the gap between two subpaths no length, a boundary taking the later segment.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#c { width: 300px; height: 200px; overflow: hidden; } #c div { width: 40px; height: 20px; offset-rotate: 0deg; offset-path: path('M 20 20 H 220 V 120'); }
+#a { offset-distance: 50%; } #b { offset-distance: 200px; } #d { offset-distance: -280%; } #e { offset-distance: 190%; }
+#f, #g { offset-path: path('M 20 20 H 220 V 120 H 20 Z') !important; } #f { offset-distance: -280%; } #g { offset-distance: 190%; }
+#h { offset-path: path('m 20 20 h 200 v 100') !important; offset-distance: 25%; }
+#i { offset-path: path('M 20 20 L 20 20 H 120') !important; offset-distance: 30px; }
+#j { offset-path: path('M 20 150 H 120 M 150 150 H 250') !important; offset-distance: 50%; }
+</style>
+<div id=c><div id=a></div><div id=b></div><div id=d></div><div id=e></div><div id=f></div><div id=g></div><div id=h></div><div id=i></div><div id=j></div></div>

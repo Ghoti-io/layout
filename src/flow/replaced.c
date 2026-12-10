@@ -1216,7 +1216,15 @@ static GLAY_Result set_transform(const GLAY_FlowProps * props, const GLAY_Box * 
       glay_unit_add(border.inline_end, padding.inline_end, clamped), clamped), zero);
   content.height = glay_unit_max_of(glay_unit_sub(glay_unit_sub(h, content.y, clamped),
       glay_unit_add(border.block_end, padding.block_end, clamped), clamped), zero);
-  if ((r = glay__transform_matrix(props, style, w, h, &content, m.m, clamped, error)) != GLAY_OK) {
+  if (glay__motion_any(props, style)) {
+    /* An offset path: its containing block places it (glay__motion_place()). */
+    GLAY_FragmentMotion motion;
+    if ((r = glay__transform_matrix(props, style, w, h, &content, m.m, &motion, clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    return glay__fragment_builder_set_motion(builder, &motion, error);
+  }
+  if ((r = glay__transform_matrix(props, style, w, h, &content, m.m, NULL, clamped, error)) != GLAY_OK) {
     return r;
   }
   return glay_fragment_builder_set_transform(builder, &m, error);

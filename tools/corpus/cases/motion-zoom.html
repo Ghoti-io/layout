@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>motion-zoom</title>
+<meta name="spec" content="motion-1 2.1; css-viewport-1 zoom-property">
+<meta name="assert" content="zoom multiplies the lengths of the offset properties, the numbers of path() data with them: a 40 by 20 box zoomed by 2 is centred on the zoomed path.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#c { width: 300px; height: 100px; } #c div { width: 40px; height: 20px; offset-rotate: 0deg; zoom: 2; }
+#a { offset-path: path('M 10 10 H 50'); } #b { offset-path: path('M 10 10 H 50'); offset-distance: 20px; } #d { offset-path: circle(10px); offset-position: 10px 20px; } #e { offset-path: path('M 10 10 H 50'); offset-anchor: 5px 5px; }
+</style>
+<div id=c><div id=a></div><div id=b></div><div id=d></div><div id=e></div></div>

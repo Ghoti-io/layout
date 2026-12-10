@@ -209,6 +209,9 @@ struct GLAY_Fragment {
   GLAY_BreakToken * break_token;
   void * attachment;               /* internal data a mode keeps reachable from the fragment (fragment_internal.h) */
   void (*release)(void * attachment);
+  GLAY_FragmentMotion * motion;    /* a box with an offset path's (owned unless `base`) */
+  GLAY_Fragment * base;            /* a placed copy's original, which owns the attachment and the motion parts */
+  bool motion_inside;              /* a child has motion parts, or one in it has */
   GLAY_Fragment * next_free;
   size_t child_count;
   Child children[];
@@ -237,6 +240,7 @@ struct GLAY_FragmentBuilder {
   GLAY_BreakToken * break_token;
   void * attachment;
   void (*release)(void * attachment);
+  GLAY_FragmentMotion * motion;
   Child * children;
   size_t child_count;
   size_t child_capacity;
@@ -993,6 +997,9 @@ void glay_fragment_builder_discard(GLAY_FragmentBuilder * builder) {
   if (builder->release) {
     builder->release(builder->attachment);
   }
+  if (builder->motion) {
+    builder->allocator->free_fn(builder->allocator->ctx, builder->motion);
+  }
   builder->allocator->free_fn(builder->allocator->ctx, builder->children);
   builder->allocator->free_fn(builder->allocator->ctx, builder);
 }
@@ -1048,6 +1055,12 @@ GLAY_Result glay_fragment_builder_finish(GLAY_FragmentBuilder * builder, GLAY_Fr
   f->break_token = builder->break_token; /* the builder's reference moves */
   f->attachment = builder->attachment;   /* and so does its attachment */
   f->release = builder->release;
+  f->motion = builder->motion;           /* and its motion parts */
+  f->base = NULL;
+  f->motion_inside = false;
+  for (size_t i = 0; i < builder->child_count; i++) {
+    f->motion_inside = f->motion_inside || builder->children[i].fragment->motion || builder->children[i].fragment->motion_inside;
+  }
   f->next_free = NULL;
   f->child_count = builder->child_count;
   if (builder->child_count) {
@@ -1057,6 +1070,186 @@ GLAY_Result glay_fragment_builder_finish(GLAY_FragmentBuilder * builder, GLAY_Fr
   a->free_fn(a->ctx, builder);
   *out = f;
   return GLAY_OK;
+}
+
+/* ---- motion paths ---- */
+
+GLAY_Result glay__fragment_builder_set_motion(GLAY_FragmentBuilder * builder, const GLAY_FragmentMotion * motion, GLAY_Error * error) {
+  GLAY_FragmentTransform t;
+  GLAY_Result r;
+  if (!builder->motion &&
+      !(builder->motion = (GLAY_FragmentMotion *)builder->allocator->malloc_fn(builder->allocator->ctx, sizeof *builder->motion))) {
+    fail(error, GLAY_ERR_OOM, "Out of memory keeping a box's motion path", NULL);
+    return GLAY_ERR_OOM;
+  }
+  *builder->motion = *motion;
+  multiply(t.m, motion->pre, motion->post);
+  if ((r = glay_fragment_builder_set_transform(builder, &t, error)) != GLAY_OK) {
+    return r;
+  }
+  return GLAY_OK;
+}
+
+const GLAY_FragmentMotion * glay__fragment_motion(const GLAY_Fragment * fragment) {
+  return fragment ? fragment->motion : NULL;
+}
+
+/* A fragment held through a const pointer, as one the holder takes a reference to (memcpy, not a cast through an
+   integer, so the strict-aliasing gate has nothing to suspect). */
+static GLAY_Fragment * mutable_fragment(const GLAY_Fragment * f) {
+  GLAY_Fragment * m;
+  memcpy(&m, &f, sizeof m);
+  return m;
+}
+
+/* A copy of `f` sharing what it holds: its children and break token referenced again, its attachment and motion parts
+   its original's, which it keeps a reference to. */
+static GLAY_Fragment * copy_of(const GLAY_Fragment * f, GLAY_Error * error) {
+  const GLAY_Allocator * a = f->allocator;
+  GLAY_Fragment * c = (GLAY_Fragment *)a->malloc_fn(a->ctx, sizeof(GLAY_Fragment) + f->child_count * sizeof(Child));
+  if (!c) {
+    fail(error, GLAY_ERR_OOM, "Out of memory placing a box on its motion path", NULL);
+    return NULL;
+  }
+  memcpy(c, f, sizeof(GLAY_Fragment) + f->child_count * sizeof(Child));
+  gcu_atomic_size_init(&c->refs, 1);
+  for (size_t i = 0; i < c->child_count; i++) {
+    (void)glay_fragment_ref(c->children[i].fragment);
+  }
+  c->break_token = glay_break_token_ref(f->break_token);
+  c->release = NULL;
+  c->base = glay_fragment_ref(f->base ? f->base : mutable_fragment(f));
+  c->next_free = NULL;
+  return c;
+}
+
+static GLAY_Result place_one(const GLAY_Fragment * k, double x, double y, GLAY_FragmentThrough through, GLAY_FragmentPlace place,
+    void * ctx, GLAY_Fragment ** out, GLAY_Error * error);
+
+/* The children of a fragment of flow `flow` and size `size` whose border box is at (x, y), placed: `placed[i]` the
+   new reference for a child replaced, NULL for one kept. `*any` says whether one was. */
+static GLAY_Result place_children(const Child * children, size_t count, const GMARK_CSS_Flow * flow, GLAY_LogicalSize size,
+    double x, double y, GLAY_FragmentThrough through, GLAY_FragmentPlace place, void * ctx, GLAY_Fragment ** placed, bool * any,
+    GLAY_Error * error) {
+  bool clamped = false;
+  *any = false;
+  for (size_t i = 0; i < count; i++) {
+    double cx, cy;
+    GLAY_Result r;
+    placed[i] = NULL;
+    if (!children[i].fragment->motion && !children[i].fragment->motion_inside) {
+      continue;
+    }
+    child_origin(children[i].fragment, children[i].offset, flow, size, &cx, &cy, &clamped);
+    if ((r = place_one(children[i].fragment, x + cx, y + cy, through, place, ctx, &placed[i], error)) != GLAY_OK) {
+      for (size_t j = 0; j < i; j++) {
+        glay_fragment_unref(placed[j]);
+      }
+      return r;
+    }
+    *any = *any || placed[i];
+  }
+  return GLAY_OK;
+}
+
+/* `k` at (x, y) in the containing block: `*out` its placed copy, or NULL when nothing in it moved. */
+static GLAY_Result place_one(const GLAY_Fragment * k, double x, double y, GLAY_FragmentThrough through, GLAY_FragmentPlace place,
+    void * ctx, GLAY_Fragment ** out, GLAY_Error * error) {
+  GLAY_Fragment ** placed;
+  GLAY_Fragment * c;
+  GLAY_Result r;
+  bool any = false;
+  *out = NULL;
+  if (k->motion) {
+    GLAY_FragmentTransform t;
+    if ((r = place(ctx, k, x, y, &t, error)) != GLAY_OK) {
+      return r;
+    }
+    if (!matrix_finite(&t)) {
+      fail(error, GLAY_ERR_INVALID, "A fragment's matrix holds a number that is not finite", "transform");
+      return GLAY_ERR_INVALID;
+    }
+    if (!(c = copy_of(k, error))) {
+      return GLAY_ERR_OOM;
+    }
+    c->has_transform = true;
+    c->transform = t;
+    *out = c;
+    return GLAY_OK;
+  }
+  if (!k->motion_inside || !through(k)) {
+    return GLAY_OK;
+  }
+  if (!(placed = (GLAY_Fragment **)k->allocator->malloc_fn(k->allocator->ctx, k->child_count * sizeof *placed))) {
+    fail(error, GLAY_ERR_OOM, "Out of memory placing a box on its motion path", NULL);
+    return GLAY_ERR_OOM;
+  }
+  r = place_children(k->children, k->child_count, &k->flow, k->size, x, y, through, place, ctx, placed, &any, error);
+  if (r == GLAY_OK && any) {
+    if (!(c = copy_of(k, error))) {
+      r = GLAY_ERR_OOM;
+      for (size_t i = 0; i < k->child_count; i++) {
+        glay_fragment_unref(placed[i]);
+      }
+    }
+    else {
+      bool clamped = false;
+      for (size_t i = 0; i < c->child_count; i++) {
+        if (placed[i]) {
+          glay_fragment_unref(c->children[i].fragment);
+          c->children[i].fragment = placed[i]; /* the reference moves */
+        }
+      }
+      /* Its scrollable overflow again: its own extent (a line's line box and text, any other's border box) and what each
+         child adds, as glay_fragment_builder_finish() and a line's layout find it. What it holds as layout placed it is
+         unchanged: no transform is in that. */
+      c->overflow = bare_extent(c);
+      children_overflow(c->children, c->child_count, c->box, &c->flow, c->size, c->has_perspective ? &c->perspective : NULL,
+          c->preserve_3d, NULL, &c->overflow, &clamped);
+      c->clamped = c->clamped || clamped;
+      *out = c;
+    }
+  }
+  k->allocator->free_fn(k->allocator->ctx, placed);
+  return r;
+}
+
+GLAY_Result glay__fragment_builder_place(GLAY_FragmentBuilder * builder, GLAY_FragmentThrough through, GLAY_FragmentPlace place,
+    void * ctx, GLAY_Error * error) {
+  GLAY_Fragment ** placed;
+  GLAY_Result r;
+  bool any = false, inside = false;
+  for (size_t i = 0; i < builder->child_count; i++) {
+    inside = inside || builder->children[i].fragment->motion || builder->children[i].fragment->motion_inside;
+  }
+  if (!inside) {
+    return GLAY_OK;
+  }
+  if (!(placed = (GLAY_Fragment **)builder->allocator->malloc_fn(builder->allocator->ctx, builder->child_count * sizeof *placed))) {
+    fail(error, GLAY_ERR_OOM, "Out of memory placing a box on its motion path", NULL);
+    return GLAY_ERR_OOM;
+  }
+  r = place_children(builder->children, builder->child_count, &builder->flow, builder->size, 0, 0, through, place, ctx, placed,
+      &any, error);
+  if (r == GLAY_OK) {
+    for (size_t i = 0; i < builder->child_count; i++) {
+      if (placed[i]) {
+        glay_fragment_unref(builder->children[i].fragment);
+        builder->children[i].fragment = placed[i];
+      }
+    }
+  }
+  builder->allocator->free_fn(builder->allocator->ctx, placed);
+  return r;
+}
+
+GLAY_Result glay__fragment_place(const GLAY_Fragment * fragment, double x, double y, GLAY_FragmentThrough through,
+    GLAY_FragmentPlace place, void * ctx, GLAY_Fragment ** out, GLAY_Error * error) {
+  GLAY_Result r = place_one(fragment, x, y, through, place, ctx, out, error);
+  if (r == GLAY_OK && !*out) {
+    *out = glay_fragment_ref(mutable_fragment(fragment));
+  }
+  return r;
 }
 
 GLAY_Fragment * glay_fragment_ref(GLAY_Fragment * fragment) {
@@ -1083,6 +1276,15 @@ void glay_fragment_unref(GLAY_Fragment * fragment) {
         c->next_free = list;
         list = c;
       }
+    }
+    if (f->base) {
+      if (gcu_atomic_size_fetch_sub(&f->base->refs, 1) == 1) {
+        f->base->next_free = list;
+        list = f->base;
+      }
+    }
+    else if (f->motion) {
+      f->allocator->free_fn(f->allocator->ctx, f->motion);
     }
     glay_break_token_unref(f->break_token);
     if (f->release) {

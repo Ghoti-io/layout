@@ -100,6 +100,10 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
       {"perspective", &p->perspective},
       {"perspective-origin", &p->perspective_origin},
       {"offset-path", &p->offset_path},
+      {"offset-distance", &p->offset_distance},
+      {"offset-position", &p->offset_position},
+      {"offset-anchor", &p->offset_anchor},
+      {"offset-rotate", &p->offset_rotate},
       {"aspect-ratio", &p->aspect_ratio},
       {"frame-sizing", &p->frame_sizing},
       {"image-orientation", &p->image_orientation},
@@ -121,6 +125,14 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
   memset(p, 0, sizeof *p);
   for (size_t i = 0; i < sizeof one / sizeof one[0]; i++) {
     if ((r = find(registry, one[i].name, one[i].id, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  for (size_t c = 0; c < 4; c++) {
+    /* Corners: top-left, top-right, bottom-right, bottom-left. */
+    static const char * const radius[4] = {"border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius",
+        "border-bottom-left-radius"};
+    if ((r = find(registry, radius[c], &p->border_radius[c], error)) != GLAY_OK) {
       return r;
     }
   }

@@ -10,6 +10,13 @@
 # style sheet is generated from, so that the rendering rules layout cites are
 # the ones markup's sheet carries.
 #
+# SVG 2: its Paths chapter and its implementation notes (the elliptical arc's
+# out-of-range parameters and its conversion to centre form), at the commit of
+# w3c/svgwg the motion paths layout builds (design.md §12) were checked against
+# on 2026-12-10.
+#
 # sha256	name	repository	commit	path
 f7edaef65afdff57b87c418bdf2d8e06378f8a480667c0c1a8eba7a4aa98d913	quirks.bs	https://github.com/whatwg/quirks.git	5a06deb58ae2644d62c3c2026bbef86e6137b779	quirks.bs
 0c542923d4daf6f001a9fdc4919b31f1dc9d8b8a20404e40ca0beb4a63097cba	html.source	https://github.com/whatwg/html.git	725b6445ba0f148b9213c97db1d31bcd6dcdfef7	source
+749ded9191aabfed69ae35b9c324cb99bd0dea2e11ffa0b002c0b5a816e7c462	svg2-paths.bs	https://github.com/w3c/svgwg.git	75aa772f95d9878006fc347a760d0b84838cc0ca	master/paths.bs
+02e0638bcc84727d4e132a54826ca373f99a930e8f75324d2d282fcce41e3ee2	svg2-implnote.bs	https://github.com/w3c/svgwg.git	75aa772f95d9878006fc347a760d0b84838cc0ca	master/implnote.bs

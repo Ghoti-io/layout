@@ -1807,10 +1807,82 @@ static GLAY_Result set_transforms(const GLAY_BlockModeData * data, const GLAY_Bo
   if (!glay__transform_any(data->props, style)) {
     return GLAY_OK;
   }
-  if ((r = glay__transform_matrix(data->props, style, w, h, &pcontent, m.m, &l->clamped, error)) != GLAY_OK) {
+  if (glay__motion_any(data->props, style)) {
+    /* An offset path: its containing block places it (place_motion()). */
+    GLAY_FragmentMotion motion;
+    if ((r = glay__transform_matrix(data->props, style, w, h, &pcontent, m.m, &motion, &l->clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    return glay__fragment_builder_set_motion(l->builder, &motion, error);
+  }
+  if ((r = glay__transform_matrix(data->props, style, w, h, &pcontent, m.m, NULL, &l->clamped, error)) != GLAY_OK) {
     return r;
   }
   return glay_fragment_builder_set_transform(l->builder, &m, error);
+}
+
+/* A physical rectangle in px, as a GLAY_MotionFrame keeps one. */
+static void frame_box(const GLAY_PhysicalRect * r, double out[4]) {
+  out[0] = (double)glay_unit_to_raw(r->x) / 64.0;
+  out[1] = (double)glay_unit_to_raw(r->y) / 64.0;
+  out[2] = (double)glay_unit_to_raw(r->width) / 64.0;
+  out[3] = (double)glay_unit_to_raw(r->height) / 64.0;
+}
+
+/* Motion Path 1: the boxes this box is the containing block of (its in-flow block-level children and the atomic inlines
+   on its lines) whose offset path is not `none`, placed on it now that they are placed in it, before what they add to
+   its scrollable overflow is read. Their `<coord-box>` names its content, padding or border box ("the boxes being
+   referenced are from the element that establishes the containing block"; an anonymous box's are its border box, and
+   it has no border-radius). */
+static GLAY_Result place_motion(const GLAY_BlockModeData * data, const GLAY_Box * box, BlockLocal * l, GLAY_LogicalSize size,
+    GLAY_Error * error) {
+  GLAY_MotionFrame frame;
+  GLAY_LogicalRect content, padding, border;
+  GLAY_PhysicalRect p;
+  GLAY_Unit w, h, zero = glay_unit_zero();
+  if (gmark_css_flow_axis(&l->flow, true) == GMARK_CSS_AXIS_HORIZONTAL) {
+    w = size.inline_size;
+    h = size.block_size;
+  }
+  else {
+    w = size.block_size;
+    h = size.inline_size;
+  }
+  memset(&frame, 0, sizeof frame);
+  frame.props = data->props;
+  frame.allocator = l->allocator;
+  frame.style = data->anonymous ? NULL : style_of(box);
+  frame.clamped = &l->clamped;
+  border.offset.inline_offset = zero;
+  border.offset.block_offset = zero;
+  border.size = size;
+  /* The content box as set_transforms() finds it: inside the border (which holds the gutters here) and the padding. */
+  content.offset.inline_offset = glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped);
+  content.offset.block_offset = content_block_start(l);
+  content.size.inline_size = glay_unit_max_of(glay_unit_sub(glay_unit_sub(size.inline_size, content.offset.inline_offset,
+      &l->clamped), glay_unit_add(l->border.inline_end, l->padding.inline_end, &l->clamped), &l->clamped), zero);
+  content.size.block_size = glay_unit_max_of(glay_unit_sub(glay_unit_sub(size.block_size, content.offset.block_offset,
+      &l->clamped), glay_unit_add(l->border.block_end, l->padding.block_end, &l->clamped), &l->clamped), zero);
+  padding.offset.inline_offset = glay_unit_sub(content.offset.inline_offset, l->padding.inline_start, &l->clamped);
+  padding.offset.block_offset = glay_unit_sub(content.offset.block_offset, l->padding.block_start, &l->clamped);
+  padding.size.inline_size = glay_unit_add(content.size.inline_size,
+      glay_unit_add(l->padding.inline_start, l->padding.inline_end, &l->clamped), &l->clamped);
+  padding.size.block_size = glay_unit_add(content.size.block_size,
+      glay_unit_add(l->padding.block_start, l->padding.block_end, &l->clamped), &l->clamped);
+  if (data->anonymous) {
+    content = padding = border;
+  }
+  {
+    const GLAY_LogicalRect * rects[GLAY_MOTION_BOXES] = {&content, &padding, &border};
+    for (int k = 0; k < GLAY_MOTION_BOXES; k++) {
+      memset(&p, 0, sizeof p);
+      if (glay_logical_to_physical(&l->flow, w, h, rects[k], &p, &l->clamped) != GLAY_OK) {
+        return fail(error, GLAY_ERR_INTERNAL, "A box's used flow is outside markup's enumerations", NULL);
+      }
+      frame_box(&p, frame.boxes[k]);
+    }
+  }
+  return glay__fragment_builder_place(l->builder, glay__motion_through, glay__motion_place, &frame, error);
 }
 
 /* A line-clamp container's automatic clamp point (CSS Overflow 4, `max-lines: auto`): "the last clamp opportunity such
@@ -2144,6 +2216,7 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
   size.inline_size = l->inline_size;
   size.block_size = block_size;
   if ((r = glay_fragment_builder_set_size(l->builder, size, error)) != GLAY_OK ||
+      (r = place_motion(data, glay_step_box(step), l, size, error)) != GLAY_OK ||
       (r = set_transforms(data, glay_step_box(step), l, size, error)) != GLAY_OK ||
       (r = overflow_finish(l, size, again, error)) != GLAY_OK || *again) {
     return r;
@@ -2962,6 +3035,45 @@ static GLAY_Result viewport_ask(const GLAY_FlowProps * props, GLAY_ModeStep * st
   return GLAY_OK;
 }
 
+/* The root box on its offset path, if it has one (Motion Path 1): its containing block is the initial containing block,
+   whose `<coord-box>` boxes are all its own rectangle, with no border-radius. `*out` is a new reference, to the placed
+   copy or to `rf`. */
+static GLAY_Result viewport_place_root(const GLAY_FlowProps * props, ViewportLocal * l, const GLAY_Fragment * rf,
+    GLAY_Fragment ** out, GLAY_Error * error) {
+  GLAY_MotionFrame frame;
+  GLAY_LogicalRect icb, own;
+  GLAY_PhysicalRect p, at;
+  GLAY_Unit w, h;
+  if (gmark_css_flow_axis(&l->flow, true) == GMARK_CSS_AXIS_HORIZONTAL) {
+    w = l->icb.inline_size;
+    h = l->icb.block_size;
+  }
+  else {
+    w = l->icb.block_size;
+    h = l->icb.inline_size;
+  }
+  memset(&frame, 0, sizeof frame);
+  frame.props = props;
+  frame.allocator = l->allocator;
+  frame.clamped = &l->clamped;
+  icb.offset.inline_offset = glay_unit_zero();
+  icb.offset.block_offset = glay_unit_zero();
+  icb.size = l->icb;
+  own.offset = l->root_at;
+  own.size = glay_fragment_size_in(rf, &l->flow);
+  memset(&p, 0, sizeof p);
+  memset(&at, 0, sizeof at);
+  if (glay_logical_to_physical(&l->flow, w, h, &icb, &p, &l->clamped) != GLAY_OK ||
+      glay_logical_to_physical(&l->flow, w, h, &own, &at, &l->clamped) != GLAY_OK) {
+    return fail(error, GLAY_ERR_INTERNAL, "The viewport's flow is outside markup's enumerations", NULL);
+  }
+  for (int k = 0; k < GLAY_MOTION_BOXES; k++) {
+    frame_box(&p, frame.boxes[k]);
+  }
+  return glay__fragment_place(rf, (double)glay_unit_to_raw(at.x) / 64.0, (double)glay_unit_to_raw(at.y) / 64.0, glay__motion_through,
+      glay__motion_place, &frame, out, error);
+}
+
 GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error) {
   const GLAY_ViewportData * vd = (const GLAY_ViewportData *)mode->ctx;
   const GLAY_FlowProps * props = vd->props;
@@ -3021,15 +3133,17 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
   area.size = l->icb;
   if (*state == 1) {
     const GLAY_LayoutResult * res = glay_step_child_layout(step);
-    const GLAY_Fragment * rf;
-    GLAY_LogicalOffset start = {zero, zero};
+    GLAY_Fragment * rf = NULL;
     GLAY_LogicalRect contrib, margin;
+    GLAY_LogicalOffset start = {zero, zero};
     bool again = false;
     bool shows = glay_unit_cmp(l->ov.thickness, zero) > 0;
     if (!res) {
       return fail(error, GLAY_ERR_INTERNAL, "The root box answered with no layout", NULL);
     }
-    rf = glay_layout_result_fragment(res);
+    if ((r = viewport_place_root(props, l, glay_layout_result_fragment(res), &rf, error)) != GLAY_OK) {
+      return r;
+    }
     /* The viewport's scrollable overflow (CSS Overflow 3, 3.3): the initial containing block, what the root adds unless
        its border box is wholly before the scroll origin, the initial containing block's start, and the root's margin
        box, its in-flow content (the viewport has no padding). */
@@ -3055,10 +3169,13 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
     }
     if (again) {
       /* An `auto` scrollbar shows: the root is laid out again in the narrower initial containing block. */
+      glay_fragment_unref(rf);
       viewport_icb(l, env);
       return viewport_ask(props, step, l, root, NULL, error);
     }
-    if ((r = glay_fragment_builder_add_child(l->builder, (GLAY_Fragment *)glay__mutable(rf), l->root_at, error)) != GLAY_OK) {
+    r = glay_fragment_builder_add_child(l->builder, rf, l->root_at, error);
+    glay_fragment_unref(rf);
+    if (r != GLAY_OK) {
       return r;
     }
     l->root_res = glay_layout_result_ref((GLAY_LayoutResult *)glay__mutable(res));

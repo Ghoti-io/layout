@@ -162,7 +162,7 @@ group	border-width	layout	3	-
 group	border-style	layout	3,7	5	a style of none or hidden makes the used width zero, which layout applies (markup keeps the computed width, CSS Backgrounds 3, 4.3); table border conflicts read it (7); drawing it is layout-paint's
 group	border-color	paint	-	5
 group	border-clip	paint	-	5
-group	border-radius	layout	7	5	shape-outside's margin-box follows the radius (7); clipping and drawing are layout-paint's
+group	border-radius	layout	3,7	5	a <coord-box> offset path alone is rounded by its containing block's radius (3); shape-outside's margin-box follows the radius (7); clipping and drawing are layout-paint's
 group	corner-shape	layout	7	5	shape-outside's margin-box follows the corner shape (7); drawing is layout-paint's
 group	overflow	layout	3	5
 group	overflow-clip-margin	layout	3	5	the overflow clip edge bounds the scrollable overflow a box that clips adds to its ancestors (3); clipping to it is layout-paint's
