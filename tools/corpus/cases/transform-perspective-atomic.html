@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>transform-perspective-atomic</title>
+<meta name="spec" content="css-transforms-2 #accumulated-3d-transformation-matrix-computation; css-transforms-2 #perspective-property">
+<meta name="assert" content="A block container's perspective reaches a transformed atomic inline on its lines, whose parent element it is: 50px towards the viewer through a perspective of 100px at the top-left doubles the 60px box in the block's scrollable overflow. An atomic inline inside an inline box has that inline box as its parent element, whose perspective (it applies only to transformable elements) is none, so it is not enlarged.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.s { width: 100px; height: 100px; overflow: hidden; perspective: 100px; perspective-origin: 0 0; }
+.k { display: inline-block; width: 60px; height: 60px; vertical-align: top; transform-origin: 0 0; transform: translateZ(50px); }
+</style>
+<div id="a" class="s"><span class="k"></span></div><div id="b" class="s"><span><span class="k"></span></span></div><div id="c" class="s" style="perspective: none"><span class="k"></span></div>

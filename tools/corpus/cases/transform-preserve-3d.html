@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>transform-preserve-3d</title>
+<meta name="spec" content="css-transforms-2 #3d-rendering-contexts; css-transforms-2 #accumulated-3d-transformation-matrix-computation; css-transforms-2 #grouping-property-values; css-overflow-3 #scrollable-overflow-calculation">
+<meta name="assert" content="A scroll container's scrollable overflow projects each box onto the plane of the element that establishes its 3D rendering context. In #a that is .p's context, extended by .m: .q is 50px towards the viewer in it and .p's perspective doubles it to 120px. A flat .m (#b), a grouping property that makes .m's used value flat (#c, paint containment with its clip pushed out of the way), or a flat .p under which .m roots its own context (#d) flattens .q into .m's plane: 80px. The perspective of the root's parent does not reach a member: #e keeps the 60px box, and #f only moves .p, 25px towards the viewer, to 80px.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.t { width: 50px; height: 50px; overflow: hidden; perspective: 100px; perspective-origin: 0 0; }
+.p { width: 60px; height: 60px; transform-style: preserve-3d; perspective: 100px; perspective-origin: 0 0; }
+.m { width: 60px; height: 60px; transform-style: preserve-3d; transform-origin: 0 0; transform: translateZ(25px); }
+.q { width: 60px; height: 60px; transform-origin: 0 0; transform: translateZ(25px); }
+</style>
+<div id="a" class="t"><div class="p"><div class="m"><div class="q"></div></div></div></div><div id="b" class="t"><div class="p"><div class="m" style="transform-style: flat"><div class="q"></div></div></div></div><div id="c" class="t"><div class="p"><div class="m" style="contain: paint; overflow-clip-margin: 100px"><div class="q"></div></div></div></div><div id="d" class="t"><div class="p" style="transform-style: flat"><div class="m"><div class="q"></div></div></div></div><div id="e" class="t"><div class="p" style="perspective: none"><div class="q" style="transform: translateZ(50px)"></div></div></div><div id="f" class="t"><div class="p" style="perspective: none; transform-origin: 0 0; transform: translateZ(25px)"><div class="q"></div></div></div>

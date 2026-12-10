@@ -46,7 +46,8 @@
  * every refusal in it is named, and a case with any refusal is answered with them all instead of with boxes: a
  * partial layout is never offered as an answer. A scroll container is a box with an `id` whose fragment is one
  * (glay_fragment_scroll()); its values are its scrolling area's size and its scrollport's (glay_fragment_scrolling_area()),
- * physical, and the scrollport's offset in its border box.
+ * physical, and the scrollport's offset in its border box, each unscaled (divided by the element's effective zoom), as
+ * CSS Viewport 1 has CSSOM View report them.
  *
  * Each case is parsed by Markup's HTML parser and styled with the HTML Standard's user-agent sheet (its quirks
  * sheet as well for a document in quirks mode), the CSS modules' own user-agent rules (the ::marker rules of CSS
@@ -703,6 +704,16 @@ static void physical_size(const GMARK_CSS_Flow * flow, GLAY_LogicalSize size, in
   *h = glay_unit_to_raw(horizontal ? size.block_size : size.inline_size);
 }
 
+/* A length in 1/64 px divided by an effective zoom, to the nearest 1/64 px (halves away from zero). */
+static int64_t unscaled(int64_t raw, double zoom) {
+  double q;
+  if (!(zoom > 0) || zoom == 1.0) {
+    return raw;
+  }
+  q = (double)raw / zoom;
+  return (int64_t)(q < 0 ? q - 0.5 : q + 0.5);
+}
+
 /* The element's scroll container fragment, if it has one. */
 static const GLAY_Fragment * scroller_of(const Placements * placed, const GMARK_Tree_Node * e) {
   for (size_t i = 0; i < placed->count; i++) {
@@ -802,10 +813,15 @@ static void print_answer(const GLAY_LayoutResult * result, GMARK_Tree_Document *
               die("a scroll container's scrollport does not map to physical", NULL);
             }
             physical_size(flow, area.size, &sw, &sh);
+            /* CSS Viewport 1, "DOM and CSSOM interaction": every element geometry API but getBoundingClientRect() and
+               getClientRects() returns unscaled lengths, the used length divided by the element's effective zoom. */
+            const GLAY_Box * box = glay_fragment_box(f);
+            double zoom = gmark_css_computed_effective_zoom(box ? (const GMARK_CSS_Computed_Style *)glay_box_style(box) : NULL);
             fprintf(g_out, "%s[", first ? "" : ", ");
             json_string(id.value, id.value_length);
-            fprintf(g_out, ", %lld, %lld, %d, %d, %d, %d]", (long long)sw, (long long)sh, glay_unit_to_raw(pr.width),
-                glay_unit_to_raw(pr.height), glay_unit_to_raw(pr.x), glay_unit_to_raw(pr.y));
+            fprintf(g_out, ", %lld, %lld, %lld, %lld, %lld, %lld]", (long long)unscaled(sw, zoom), (long long)unscaled(sh, zoom),
+                (long long)unscaled(glay_unit_to_raw(pr.width), zoom), (long long)unscaled(glay_unit_to_raw(pr.height), zoom),
+                (long long)unscaled(glay_unit_to_raw(pr.x), zoom), (long long)unscaled(glay_unit_to_raw(pr.y), zoom));
             first = false;
           }
         }

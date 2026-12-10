@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>transform-perspective-origin-box</title>
+<meta name="spec" content="css-transforms-2 #perspective-origin-property; css-transforms-1 #transform-box">
+<meta name="assert" content="perspective-origin is an offset from the top-left corner of the reference box, which transform-box names: with content-box the vanishing point is the content box's corner (20, 20), and the child 50px towards the viewer through 100px doubles about it, to 140; about the border box's corner it reaches 160.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.s { width: 100px; height: 100px; padding: 20px; overflow: hidden; perspective: 100px; perspective-origin: 0 0; }
+.q { width: 60px; height: 60px; transform-origin: 0 0; transform: translateZ(50px); }
+</style>
+<div id="a" class="s" style="transform-box: content-box"><div class="q"></div></div><div id="b" class="s"><div class="q"></div></div>

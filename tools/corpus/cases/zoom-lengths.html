@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>zoom-lengths</title>
+<meta name="spec" content="css-viewport-1 #zoom-property">
+<meta name="assert" content="zoom multiplies the used value of every absolute length (sizes, margins, borders, padding, font sizes) by the effective zoom, the product of the zooms from the root down; a percentage and auto are not multiplied, so a calc() of a length and a percentage scales only its length; a matrix() translation is a length and scales with them.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#c { width: 300px; zoom: 2; }
+#a { width: 50px; height: 10px; margin-left: 5px; border-left: 2px solid; padding-top: 3px; zoom: 1.5; }
+#b { height: 2px; width: 50%; }
+#q { width: 50%; height: 4px; }
+#k { width: calc(50% + 10px); height: 1px; }
+#t { font-size: 10px; line-height: 1; width: 40px; }
+#m { width: 50px; height: 20px; overflow: hidden; }
+#m > div { width: 20px; height: 10px; transform: matrix(1, 0, 0, 1, 40, 0); }
+</style>
+<div id="c"><div id="a"><div id="b"></div></div><div id="q"></div><div id="k"></div><div id="t">XX XX</div><div id="m"><div></div></div></div>

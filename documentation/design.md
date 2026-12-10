@@ -3188,7 +3188,9 @@ A box with a `perspective` other than `none` carries the perspective matrix it
 gives its children (translate to `perspective-origin`, `perspective(d)`, and
 back; a length below 1px is 1px). The origin is an offset from the top-left
 of the reference box, and its percentages are of that box's size, so
-`transform-box: content-box` moves the vanishing point with the content box. What a child adds to its parent's
+`transform-box: content-box` moves the vanishing point with the content box
+(neither pinned browser's result changes with `transform-box`; the case is
+ruled with the text). What a child adds to its parent's
 scrollable overflow is its own (its border box when it is a scroll container)
 mapped through the parent's perspective, its place in the parent and its own
 matrix, a point (x, y, 0, 1) drawn at (x/w, y/w); the part of it at or behind
@@ -3202,7 +3204,12 @@ its content: the bound is taken at it. One whose used value is `preserve-3d`
 rendering context, and its members are not flattened into its plane: each is
 mapped by its accumulated 3D transformation matrix (its own transform, its
 place, its parent's perspective, and so on up through the context) to the
-plane of the context root's parent, where the bound is taken. The members a
+plane of the context's root, where the bound is taken. CSS Overflow 3
+projects each box "onto the plane of the element that establishes its 3D
+rendering context", so the perspective of the root's parent, which the
+rendering applies, does not reach a member's bound: the root is flat in its
+parent, its overflow transformed as any box's (Chromium agrees; Firefox
+carries that perspective through, ruled against it). The members a
 box gives its context, and the children a perspective reaches, are those
 whose parent element it is: a line or an anonymous block box is passed
 through, so a transformed atomic inline on a block container's line takes

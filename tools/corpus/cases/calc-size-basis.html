@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>calc-size-basis</title>
+<meta name="spec" content="css-sizing-4 #calc-size">
+<meta name="assert" content="calc-size() sizes its basis as the property would with the basis alone, in the property's box-sizing terms, and applies the calculation to that size; a nested calc-size() is resolved first; any reads no size; the basis behaves as its keyword, so a child's percentage height under calc-size(auto, ...) is of an indefinite size.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#c { width: 400px; }
+i { display: block; width: 30px; height: 1px; }
+b { display: block; height: 10px; }
+#a { height: 1px; width: calc-size(fit-content, size * 2); }
+#b { height: 1px; width: calc-size(auto, size / 2 + 1px); }
+#d { height: calc-size(auto, size + 5px); }
+#e { width: calc-size(any, 50% - 20px); height: calc-size(any, 3px); }
+#f { height: 1px; box-sizing: border-box; padding: 0 10px; width: calc-size(auto, size / 2); }
+#g { height: 1px; width: calc-size(calc-size(fit-content, size + 10px), size * 2); }
+#h { height: 1px; width: 10px; min-width: calc-size(min-content, size + 5px); }
+#k { height: 1px; max-width: calc-size(max-content, size - 10px); }
+#m { height: calc-size(auto, size + 4px); }
+#m1 { height: 50%; width: 20px; }
+#s { display: inline-block; width: calc-size(auto, size + 7px); }
+</style>
+<div id="c"><div id="a"><i></i></div><div id="b"></div><div id="d"><b></b></div><div id="e"></div><div id="f"></div><div id="g"><i></i></div><div id="h"><i></i></div><div id="k"><i></i></div><div id="m"><div id="m1"></div><b></b></div><span id="s"><i></i></span></div>
