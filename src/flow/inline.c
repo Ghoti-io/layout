@@ -3089,6 +3089,7 @@ typedef struct Letter {
      first line box. */
   double box_width, box_height, box_top;
   double advance;        /* its margin box's inline size, its object's advance */
+  double end_edges;      /* an inline initial letter's inline-end border, padding and margin */
   GLAYINLINE_InitialLetterWrapOptions wrap;
 } Letter;
 
@@ -5413,6 +5414,7 @@ static GLAY_Result initial_make(Para * p, const GMARK_CSS_Computed_Style * cs, c
   /* The exclusion is the margin box's: the glyphs' advance and what the box's own inline size adds to it after them. */
   L->wrap.margin_start = e->ms + e->bps;
   L->wrap.margin_end = (L->box_width - e->bps - L->text_width) + e->me;
+  L->end_edges = e->bpe + e->me;
   L->wrap.adjust = wrap == GLAYINLINE_INITIAL_LETTER_WRAP_LENGTH ? letter_wrap_adjust(env, e->style, L->box_width, clamped) : 0;
   /* `first`, and a length, which "behaves the same as first except that the adjustment to the first line is given
      explicitly": whether the first typographic character unit after the letter is a space separator, where both
@@ -6414,6 +6416,27 @@ static GLAYINLINE_Result room_box(void * ctx, double top, double height, GLAYINL
         return r;
       }
       take = take < 0 ? 0 : take > room->width ? room->width : take;
+      if (take >= room->width) {
+        /* No room beside it: a line goes on below, where there is some, as one beside a float does (CSS 2 §9.5). Under
+           `none`, `grid`, a length and `first` (all but the first line, which is not asked here), and for an atomic letter,
+           the exclusion beside every band it reaches is its margin box, so that is below it; under `all` its outline's
+           reach changes from band to band, and the first band with room is found a unit at a time. */
+        double t = room->letter->bottom;
+        if (!room->letter->atomic && room->letter->wrap.wrap == GLAYINLINE_INITIAL_LETTER_WRAP_ALL) {
+          for (t = rel + 1.0 / 64; t < room->letter->bottom; t += 1.0 / 64) {
+            double w = 0;
+            if ((r = letter_exclusion(room->letter, t, height > 0 ? height : 1.0 / 64, false, &w, &ie)) != GLAYINLINE_OK) {
+              return r;
+            }
+            if (w < room->width) {
+              break;
+            }
+          }
+        }
+        *count = 0; /* a stretch of no width is no segment */
+        *next_top = room->first_top + t;
+        return GLAYINLINE_OK;
+      }
     }
   }
   /* No floats until step 7: every other line box is the content box's inline size. */
@@ -7549,6 +7572,20 @@ static GLAY_Result emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_Unit c
                    !glay_unit_from_measure(li == p->ellipsis_line ? p->ellipsis_pre : line_thickness(flow, l), &height_pre, clamped))) {
       return fail(error, GLAY_ERR_INTERNAL, "layout-inline gave a line a height that is not a number", "layout-inline");
     }
+    if (room->letter && !vertical_flow(flow)) {
+      /* A line beside an initial letter that left it no room was moved down past it (room_box()): the lines are
+         stacked here, so the gap layout-inline left above it is added. Only a letter leaves one, and a letter is laid
+         out in horizontal text only (vertical text is refused, 1b). */
+      const GLAYINLINE_Line * own = &h->layout.lines[li];
+      double above = li ? h->layout.lines[li - 1].box.y + h->layout.lines[li - 1].box.height : p->top;
+      GLAY_Unit gap;
+      if (own->box.y - above > 1.0 / 128) {
+        if (!glay_unit_from_measure(own->box.y - above, &gap, clamped)) {
+          return fail(error, GLAY_ERR_INTERNAL, "layout-inline placed a line at a position that is not a number", "layout-inline");
+        }
+        *top = glay_unit_add(*top, gap, clamped);
+      }
+    }
     if (tail) {
       /* Displaced content is not counted: where the clamp point follows the ellipsis's line, it is here; where it is
          the next opportunity after this formatting context, the content ends before these lines. */
@@ -7806,6 +7843,24 @@ static GLAY_Result overflow_marks(const GLAY_InlineEnv * env, const GLAY_Box * b
   return GLAY_OK;
 }
 
+/* Whether inline initial letter `L`'s text breaks into more than one line in `content` px less its inline-axis margin
+   box edges: laid out there by the usual text-wrapping rules, as its own paragraph. */
+static GLAY_Result letter_wraps(const Letter * L, double content, bool * wraps, GLAY_Error * error) {
+  GLAYINLINE_Layout lay;
+  GLAYINLINE_Error ie;
+  GLAYINLINE_Result lr;
+  double room = content - L->wrap.margin_start - L->end_edges;
+  memset(&lay, 0, sizeof lay);
+  memset(&ie, 0, sizeof ie);
+  *wraps = false;
+  if ((lr = glayinline_paragraph_layout(L->h->paragraph, room > 0 ? room : 0, &lay, &ie)) != GLAYINLINE_OK) {
+    return to_glay(lr, &ie, error);
+  }
+  *wraps = lay.line_count > 1;
+  glayinline_layout_free(&lay);
+  return GLAY_OK;
+}
+
 GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Unit content_inline,
     const GLAY_Size * percent_block, GLAY_LogicalOffset origin, const GLAY_InlineAtom * atoms, size_t atom_count, const GLAY_LineClamp * clamp,
     GLAY_FragmentBuilder * builder, const GLAY_Allocator * a, GLAY_InlineOut * out, bool * clamped, GLAY_Error * error) {
@@ -7838,12 +7893,22 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   /* The initial letter is the first line's: a raised one (its margin box above the first line box's top) moves every
      line down to keep it inside the block (CSS Inline 3, 7.4). */
   letter = twin ? &q.b.letter : &p.b.letter;
-  if (letter->on && letter->wrap.margin_start + letter->text_width + letter->wrap.margin_end > glay_unit_to_px(content_inline) + 1e-9) {
+  if (letter->on && !letter->atomic &&
+      letter->wrap.margin_start + letter->text_width + letter->wrap.margin_end > glay_unit_to_px(content_inline) + 1e-9) {
     /* "If an initial letter is too long to fit on one line, it wraps (according to the usual text-wrapping rules), each
        line filled and formatted exactly as if it were the first line and the initial letter too long to fit any
-       subsequent normal text" (CSS Inline 3, Multi-line Initial Letters). Laid out as one line past the block's end. */
-    inline_refuse(out, "an initial letter wider than its line (CSS Inline 3, Multi-line Initial Letters: it wraps, each line as if it were the first)",
-        "3.9e4");
+       subsequent normal text" (CSS Inline 3, Multi-line Initial Letters). Where the usual rules find no opportunity in
+       the room its edges leave, it is one line, past the block's end, as any unbreakable content is, and laid out so;
+       an atomic letter is one unit, never wrapped. Where they do, it would be more than one line, which is refused. */
+    bool wraps = false;
+    if ((r = letter_wraps(letter, glay_unit_to_px(content_inline), &wraps, error)) != GLAY_OK) {
+      goto done;
+    }
+    if (wraps) {
+      inline_refuse(out,
+          "an initial letter wider than its line (CSS Inline 3, Multi-line Initial Letters: it wraps, each line as if it were the first)",
+          "3.9e4");
+    }
   }
   memset(&room, 0, sizeof room);
   room.width = glay_unit_to_px(content_inline);

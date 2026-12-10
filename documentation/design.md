@@ -2458,11 +2458,18 @@ properties there), so only a first-most inline box takes them.
 Refused: a size that is not a whole number of lines, or past a thousand, and a
 sink deeper than the size (1b: layout-inline sizes whole lines);
 `initial-letter-wrap: grid` (1b: the `1ic` is the font's). A refused one is laid out
-as an ordinary `::first-letter`. A letter whose margin box is wider than its
-line is refused when it is laid out (3.9e4): "If an initial letter is too long
-to fit on one line, it wraps (according to the usual text-wrapping rules),
-each line filled and formatted exactly as if it were the first line"
-(Multi-line Initial Letters), which is not built; it is laid out as one line.
+as an ordinary `::first-letter`. "If an initial letter is too long to fit on
+one line, it wraps (according to the usual text-wrapping rules), each line
+filled and formatted exactly as if it were the first line" (Multi-line Initial
+Letters). A letter whose margin box is wider than its line, and whose text has
+no wrap opportunity in the room its edges leave (`letter_wraps()`), is one line
+by those rules, and is laid out so, past the block's end; so is an atomic
+letter, which is one unit. A line beside a letter that leaves it no room goes
+on below, where there is some, as a line beside a float does (CSS 2 §9.5):
+below the letter's margin box, or under `all` the first band its outline
+leaves room in. One whose text would wrap is refused when it is laid out
+(3.9e4): the letter of more than one line is not built, and it is laid out as
+one line.
 
 `initial-letter` applies to "any inline-level box ... that is the first child
 of its parent box and whose ancestors (if any) that are descendants of its

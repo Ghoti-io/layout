@@ -1682,16 +1682,40 @@ TEST(InitialLetter, Refusals) {
       {"<div id=a><span id=s>XX</span>XX</div>", "#s{initial-letter:2;display:inline-block;initial-letter-wrap:first}", nullptr},
       {"<div id=a><span id=s>XX</span> XX</div>", "#s{initial-letter:2;display:inline-block;initial-letter-wrap:first}", nullptr},
       {"<div id=a><span id=s>XX</span></div>", "#s{initial-letter:2;display:inline-block;writing-mode:vertical-rl}", nullptr},
-      // Wider than its line (45px, and an atomic letter's 60px margin box, in 40px): CSS Inline 3 wraps it.
+      // Wider than its line: CSS Inline 3 wraps it by the usual rules. One with no opportunity in it (a 45px X, an atomic
+      // letter's 60px margin box, in 40px) is one line (InitialLetter.WiderThanItsLine); one with an opportunity wraps.
       {"<div id=a>XX</div>", "#a{width:45px} #a::first-letter{initial-letter:2}", nullptr},
-      {"<div id=a>XX</div>", "#a{width:40px} #a::first-letter{initial-letter:2}",
+      {"<div id=a>XX</div>", "#a{width:40px} #a::first-letter{initial-letter:2}", nullptr},
+      {"<div id=a><span id=s>X</span> X</div>", "#a{width:40px} #s{initial-letter:2;display:inline-block;margin-left:40px}", nullptr},
+      {"<div id=a><span id=s>X X</span> X</div>", "#a{width:60px} #s{initial-letter:2}",
           "an initial letter wider than its line (CSS Inline 3, Multi-line Initial Letters: it wraps, each line as if it were the first) (3.9e4)"},
-      {"<div id=a><span id=s>X</span> X</div>", "#a{width:40px} #s{initial-letter:2;display:inline-block;margin-left:40px}",
+      {"<div id=a><span id=s>XX</span> X</div>", "#a{width:60px} #s{initial-letter:2}", nullptr},
+      // Its own edges take room from its text: "X X" (135px) wraps in 140px less a 10px margin, and fits in 145px.
+      {"<div id=a><span id=s>X X</span> X</div>", "#a{width:140px} #s{initial-letter:2;margin-right:10px}",
           "an initial letter wider than its line (CSS Inline 3, Multi-line Initial Letters: it wraps, each line as if it were the first) (3.9e4)"},
+      {"<div id=a><span id=s>X X</span> X</div>", "#a{width:145px} #s{initial-letter:2;margin-right:10px}", nullptr},
       // Sized against the ::first-line's root inline box (InitialLetter.UnderAFirstLine).
       {"<div id=a>XX</div>", "#a::first-line{font-size:30px} #a::first-letter{initial-letter:2}", nullptr},
       {"<div id=a>XX</div>", "#a::first-line{line-height:30px} #a::first-letter{initial-letter:2}", nullptr},
   });
+}
+
+// "If an initial letter is too long to fit on one line, it wraps (according to the usual text-wrapping rules)" (CSS
+// Inline 3, Multi-line Initial Letters): with no opportunity in it, it is one line past the block's end, and the text
+// after it, which it leaves no room beside, goes below its margin box (45px, and the atomic one's 36px), as a line
+// beside a float with no room does. An atomic letter is one unit.
+TEST(InitialLetter, WiderThanItsLine) {
+  Page p("<div id=a><span id=l>XX</span> <span id=s>XX</span></div><div id=b><span id=m>X</span> <span id=t>XX</span></div>",
+      std::string(kBase) + "div{width:60px} #l{initial-letter:2} #m{initial-letter:2;display:inline-block;margin-left:50px}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+  EXPECT_EQ(l.at(p.el("#l")), R(0, 0, 90, 45));
+  EXPECT_EQ(l.at(p.el("#s")), R(0, 45, 40, 20));
+  const int32_t b = l.at(p.el("#b")).y;
+  EXPECT_EQ(l.at(p.el("#m")), R(50, b / 64.0, 20, 36));
+  EXPECT_EQ(l.at(p.el("#t")), R(0, b / 64.0 + 36, 40, 20));
 }
 
 // ---- text-box-trim (CSS Inline 3, 6) ----
