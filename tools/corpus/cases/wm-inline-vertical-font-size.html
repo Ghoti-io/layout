@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>wm-inline-vertical-font-size</title>
+<meta name="spec" content="css-inline-3 3.1; css-inline-3 4 vertical-align; css-writing-modes-4 #block-flow; css-writing-modes-4 #text-orientation">
+<meta name="assert" content="An inline box of another font size in a column is its content area about its own dominant baseline, aligned on its parent's: centered on the axis of a vertical-rl column, which stays 20px thick; on the alphabetic baseline of a sideways-rl column, which grows to the 40px box's layout bounds.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.v { height: 100px; }
+#a { writing-mode: vertical-rl; } #b { writing-mode: sideways-rl; } #c { writing-mode: vertical-lr; }
+#s, #t, #u { font-size: 40px; }
+</style>
+<div class="v" id="a">X<span id="s">X</span></div><div class="v" id="b">X<span id="t">X</span></div><div class="v" id="c">X<span id="u">X</span></div>

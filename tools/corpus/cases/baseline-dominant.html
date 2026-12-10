@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>baseline-dominant</title>
+<meta name="spec" content="css-inline-3 4.1 dominant-baseline; css-inline-3 4 vertical-align; css-inline-3 A.2">
+<meta name="assert" content="Each box is aligned by its baseline of its parent's dominant kind on its parent's: on central baselines a 40px box's content area and the 20px root's are centered on one line, which is 20px; on hanging ones the root's hanging baseline is .6em above its alphabetic one (Ahem has no BASE table), and the 40px box's 12px further.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+#s, #t, #u { font-size: 40px; }
+#b { dominant-baseline: central; } #c { dominant-baseline: hanging; }
+</style>
+<div id="a">X<span id="s">X</span></div><div id="b">X<span id="t">X</span></div><div id="c">X<span id="u">X</span></div>

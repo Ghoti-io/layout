@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>baseline-alignment</title>
+<meta name="spec" content="css-inline-3 4.2.2 alignment-baseline; css-inline-3 3.3; css-inline-3 A.3; css-align-3 9.1">
+<meta name="assert" content="alignment-baseline names the baseline a box is aligned by, on its parent's of the same kind: a 40px inline box and a 40px inline-block of one 40px line on their central baselines put their middles on the root's central baseline, 6px above its alphabetic one; an empty inline-block has its central baseline synthesized at its middle.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+#s, #t { font-size: 40px; alignment-baseline: central; }
+#t { display: inline-block; line-height: 40px; }
+#u { display: inline-block; width: 10px; height: 40px; alignment-baseline: central; }
+</style>
+<div id="a">X<span id="s">X</span></div><div id="b">X<span id="t">X</span></div><div id="c">X<span id="u"></span></div>
