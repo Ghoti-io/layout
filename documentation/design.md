@@ -2469,7 +2469,8 @@ on below, where there is some, as a line beside a float does (CSS 2 §9.5):
 below the letter's margin box, or under `all` the first band its outline
 leaves room in. One whose text would wrap is refused when it is laid out
 (3.9e4): the letter of more than one line is not built, and it is laid out as
-one line.
+one line. Chromium lays such a letter out so; Firefox makes no initial letter
+(corpus `initial-letter-wider`).
 
 `initial-letter` applies to "any inline-level box ... that is the first child
 of its parent box and whose ancestors (if any) that are descendants of its
@@ -2510,8 +2511,10 @@ inheritance to descendants?" (ISSUE 4988). The reading built is the one the
 first sentence gives: there is one used size, for all of the contents, a
 descendant's included, so a descendant's own computed font-size changes no
 glyph in the letter; it, like the letter's, still resolves the descendant's
-`em` lengths (its padding, say). The pinned browsers are in corpus
-`initial-letter-descendant-size`.
+`em` lengths (its padding, say). Neither pinned browser makes a span an
+initial letter, and where a nested `::first-letter` sets another font-size both
+set the letter at it and make no initial letter of it (corpus
+`initial-letter-descendant-size`, ruled against both).
 
 An atomic inline there (an inline-block or a replaced element) is an *atomic
 initial letter* (Initial Letter Layout: "the sizing of the box ... and layout
@@ -2554,7 +2557,8 @@ the glyphs it contains ... as well as the margin boxes of any atomic inlines
 it contains", counting an atomic inline's margin box where a glyph's outline
 would be. `shape-margin` expands the outline and "the resulting outline is
 clipped by the initial letter's margin edges", so both values lay out as
-`none` does. The pinned browsers are in corpus `initial-letter-atomic-outline`.
+`none` does. Neither pinned browser makes an atomic inline an initial letter
+(corpus `initial-letter-atomic-outline`, ruled against both).
 Where `shape-outside` is set, "`shape-outside` is used instead of the glyph
 outline" (§7.7), for any letter; `shape-outside` is refused until step 7
 builds CSS Shapes, and its ledger row carries the letter's outline with it.
@@ -2573,8 +2577,9 @@ span, definite, and held by its min and max
 (`glay__fit_inline_size()`'s `letter_inline`); its own block size is its
 content's, as any orthogonal box's (CSS Writing Modes 4, 7.3). An inline
 replaced element is sized in its block container's axes whatever its writing
-mode, which is the same reading. The pinned browsers are in corpus
-`initial-letter-atomic-orthogonal`.
+mode, which is the same reading. Neither pinned browser makes an atomic
+inline an initial letter (corpus `initial-letter-atomic-orthogonal`, ruled
+against both).
 
 *`text-box-trim`* (CSS Inline 3 §6.1). An inline formatting context's first
 line box is trimmed at its over side when its container, or a box up the

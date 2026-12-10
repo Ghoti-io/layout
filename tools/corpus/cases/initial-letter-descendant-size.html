@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>initial-letter-descendant-size</title>
+<meta name="spec" content="css-inline-3 #sizing-initial-letter">
+<meta name="assert" content="An initial letter's contents are set at the one font size used for sizing the initial letter contents, a box of another computed font-size in it included (ISSUE 4988); that box's em lengths are its computed font-size's. #b is set as #k is, and #d's 1em of padding is 30px.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.w { width: 300px; }
+#l, #m, #n { initial-letter: 2; }
+#b { font-size: 30px; }
+#d { font-size: 30px; padding-left: 1em; }
+#e::first-letter { initial-letter: 2; }
+#f::first-letter { font-size: 7px; }
+#g::first-letter { initial-letter: 2; }
+</style>
+<div class="w" id="a"><span id="l">X<b id="b">X</b></span> <span id="s">XX</span> XX XX</div>
+<div class="w" id="c"><span id="m">X<b id="d">X</b></span> <span id="t">XX</span> XX XX</div>
+<div class="w" id="h"><span id="n">X<b id="k">X</b></span> <span id="v">XX</span> XX XX</div>
+<div class="w" id="e"><div id="f">XX <span id="u">XX</span></div></div>
+<div class="w" id="g"><div id="x">XX <span id="y">XX</span></div></div>
+<div id="z">X</div>

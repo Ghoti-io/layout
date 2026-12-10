@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>initial-letter-atomic-orthogonal</title>
+<meta name="spec" content="css-inline-3 #initial-letter-box-size; css-writing-modes-4 7.3">
+<meta name="assert" content="An atomic initial letter orthogonal to its block container: the size determined as for an inline initial letter with border-box alignment spans the lines, in the block container's block axis, which is the letter's inline axis. #l is 36px tall (the span over two 20px lines) and 20px wide (its one vertical line); the first two lines start after it. #m's definite height is its own; #n's max-height holds the span.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.w { width: 200px; }
+#l, #m, #n { display: inline-block; writing-mode: vertical-rl; initial-letter: 2; }
+#m { height: 50px; }
+#n { max-height: 30px; }
+#v { writing-mode: vertical-rl; height: 200px; }
+#o { display: inline-block; writing-mode: horizontal-tb; initial-letter: 2; }
+</style>
+<div class="w" id="a"><span id="l">X</span><span id="s">XX</span> XX XX XX <span id="t">XX</span> XX XX <span id="u">XX</span></div>
+<div class="w" id="b"><span id="m">X</span>XX</div>
+<div class="w" id="c"><span id="n">X</span>XX</div>
+<div id="v"><span id="o">X</span>XX XX</div>
+<div id="z">X</div>

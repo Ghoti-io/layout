@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>initial-letter-atomic-outline</title>
+<meta name="spec" content="css-inline-3 #initial-letter-wrapping; css-inline-3 #initial-letter-box-size">
+<meta name="assert" content="initial-letter-wrap: all, and first where no space follows, fit the lines to the initial letter's glyph outline; for an atomic initial letter that is read as its margin box (as the sizing of an initial letter counts the margin boxes of the atomic inlines it contains with the glyph outlines), so both lay out as none: every line beside #l, #m and #n starts at its margin box's end, 25px.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+div { width: 150px; }
+#l, #m, #n { display: inline-block; initial-letter: 2; margin-right: 5px; }
+#l { initial-letter-wrap: all; }
+#m { initial-letter-wrap: first; }
+#n { initial-letter-wrap: none; }
+</style>
+<div id="a"><span id="l">X</span><span id="s">XX</span> XX XX <span id="t">XX</span></div>
+<div id="b"><span id="m">X</span><span id="u">XX</span> XX XX <span id="v">XX</span></div>
+<div id="c"><span id="n">X</span><span id="w">XX</span> XX XX <span id="x">XX</span></div>

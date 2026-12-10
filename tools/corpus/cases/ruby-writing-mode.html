@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ruby-writing-mode</title>
+<meta name="spec" content="css-ruby-1 2.1.1; css-writing-modes-4 3.2">
+<meta name="assert" content="A ruby container, base, annotation or annotation container whose writing mode is not its line's is laid out in its line's writing mode: its contents participate in the inline formatting context that contains it, and CSS Writing Modes 4, 3.2 makes none of them an inline-block. Each is laid out as #r0, the same ruby with no writing-mode.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+rt { font-size: 10px; line-height: 1; }
+</style>
+<div id="a">Y<ruby id="r0">XX<rt id="t0">pp</rt></ruby>Y</div>
+<div id="b">Y<ruby id="r1" style="writing-mode: vertical-rl">XX<rt id="t1">pp</rt></ruby>Y</div>
+<div id="c">Y<ruby id="r2">XX<rt id="t2" style="writing-mode: vertical-rl">pp</rt></ruby>Y</div>
+<div id="d">Y<ruby id="r3"><rb id="b3" style="writing-mode: vertical-lr">XX</rb><rt id="t3">pp</rt></ruby>Y</div>
+<div id="e">Y<ruby id="r4">XX<rtc id="c4" style="writing-mode: vertical-rl"><rt id="t4">pp</rt></rtc></ruby>Y</div>
+<div id="z">X</div>

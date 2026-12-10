@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>initial-letter-wider</title>
+<meta name="spec" content="css-inline-3 #initial-letter-multi-line; css2 §9.5">
+<meta name="assert" content="An initial letter too long to fit on one line wraps by the usual text-wrapping rules; one with no wrap opportunity is one line, past the block's end. The lines it leaves no room beside go on below it, as lines beside a float with no room do: #s below the 45px letter of #a, #t below #b's.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+div { width: 40px; }
+#a::first-letter { initial-letter: 2; }
+#b::first-letter { initial-letter: 2; margin-left: 10px; }
+</style>
+<div id="a">XX <span id="s">XX</span></div>
+<div id="b">X <span id="t">XX</span></div>
+<div id="z">X</div>
