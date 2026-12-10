@@ -950,25 +950,22 @@ TEST(Refusals, TextValuesAreRefusedByName) {
 }
 
 // Emphasis marks, 10px over 20px Ahem text, take room as ruby does (CSS Ruby 1, 3.6): they stand in their own line's
-// half-leading and the previous line's, and the line grows only past twice its half-leading, by an amount the
-// specification gives and on a side it does not name. Within that (none, and 5px to 15px of half-leading) the marks
-// are laid out, in a paragraph with inline boxes too; past it (4.5px, 2px) and under a line-height below the content area
-// the half-leading is named.
-TEST(Refusals, EmphasisMarksAreRefusedWhereTheHalfLeadingDecides) {
-  const std::string leading = "text-emphasis-style: marks taller than twice the text's half-leading where it has some (CSS "
-                              "Ruby 1, 3.6 adds leading for the rest without naming the side; layout-inline adds it on the "
-                              "marks' side) (1b)";
+// half-leading and the previous line's, and past twice its half-leading h the line grows by the rest, R - 2h for R of
+// marks (a negative h included), on the marks' side, the "appropriate side(s)" the section leaves open. Within that
+// (5px to 15px of half-leading) the line keeps its height; with none, 2px, 4.5px or -5px of it, it is 30px. In a
+// paragraph with inline boxes too.
+TEST(Refusals, EmphasisMarksGrowTheLinePastTwiceTheHalfLeading) {
   const struct {
     const char * line_height;
-    bool differs;
-  } cases[] = {{"20px", false}, {"40px", false}, {"50px", false}, {"39px", false}, {"30px", false}, {"29px", true}, {"24px", true}, {"10px", true}};
+    int32_t height;
+  } cases[] = {{"20px", 30}, {"40px", 40}, {"50px", 50}, {"39px", 39}, {"30px", 30}, {"29px", 30}, {"24px", 30}, {"10px", 30}};
   for (const auto & k : cases) {
-    Page p("<div>X</div>", std::string(kAhem) + "div{text-emphasis-style:dot;line-height:" + k.line_height + "}");
+    Page p("<div id=d>X</div>", std::string(kAhem) + "div{text-emphasis-style:dot;line-height:" + k.line_height + "}");
     TextContext cx(p);
     Laid l;
     ASSERT_NO_FATAL_FAILURE(lay(cx, l));
-    EXPECT_EQ(cx.refused.features, k.differs ? std::vector<std::string>{leading} : std::vector<std::string>{})
-        << k.line_height;
+    EXPECT_TRUE(cx.refused.features.empty()) << k.line_height << ": " << cx.all();
+    EXPECT_EQ(l.at(p.el("#d")).h, px(k.height)) << k.line_height;
   }
   // A paragraph with inline boxes and marks: the line grows by the 10px marks over the span with no half-leading, the
   // boxes keep their edges, and the marks under the second span stand in its own 10px half-leading.
@@ -1298,3 +1295,4 @@ int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
 }
+

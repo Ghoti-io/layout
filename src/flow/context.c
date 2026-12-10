@@ -284,7 +284,6 @@ typedef struct Place {
   const GMARK_CSS_Computed_Style * shifted;   /* the nearest inline box it would be in whose vertical-align moves it */
   bool ruby; /* it would be in a ruby box (CSS Ruby 1, 2.1), at any depth inside its block container */
   bool annotation; /* ... in a ruby annotation or annotation container, whose text is set in a track of its own */
-  bool unbroken;   /* ... in a ruby base, annotation or annotation container, which is not broken across lines */
 } Place;
 
 /* One question box generation asked the view source (GLAY_Context::asked). */
@@ -1189,9 +1188,7 @@ static GLAY_Result inline_element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pse
     return r;
   }
   if ((r = glay__inline_check_nested(&c->inl, place->container, place->shifted, style, true,
-           place->annotation || role == GLAY_RUBY_TEXT || role == GLAY_RUBY_TEXT_CONTAINER,
-           place->unbroken || role == GLAY_RUBY_BASE || role == GLAY_RUBY_TEXT || role == GLAY_RUBY_TEXT_CONTAINER,
-           inline_refuse, &ir, error)) != GLAY_OK ||
+           place->annotation || role == GLAY_RUBY_TEXT || role == GLAY_RUBY_TEXT_CONTAINER, inline_refuse, &ir, error)) != GLAY_OK ||
       (r = hyphens_check(c, n, style, &ir, error)) != GLAY_OK ||
       (r = ledger(c, n, pseudo, style, LEDGER_LAYOUT | LEDGER_INLINE, error)) != GLAY_OK) {
     return r;
@@ -2159,7 +2156,6 @@ static void place_enter(const GLAY_Context * c, Place * p, const GMARK_CSS_Compu
   GLAY_RubyRole role = glay__ruby_role_of(&c->props, style);
   p->ruby = p->ruby || role != GLAY_RUBY_NONE;
   p->annotation = p->annotation || role == GLAY_RUBY_TEXT || role == GLAY_RUBY_TEXT_CONTAINER;
-  p->unbroken = p->unbroken || role == GLAY_RUBY_BASE || role == GLAY_RUBY_TEXT || role == GLAY_RUBY_TEXT_CONTAINER;
   if (glay__inline_shifted(&c->inl, style)) {
     p->shifted = style;
   }
@@ -2175,7 +2171,6 @@ static Place place_of(const GLAY_Context * c, size_t fi) {
   p.ruby = p.block != SIZE_MAX && c->frames[p.block].style &&
            glay__ruby_role_of(&c->props, c->frames[p.block].style) == GLAY_RUBY_PRINCIPAL;
   p.annotation = false;
-  p.unbroken = false;
   /* The nearest shifted box: the innermost, each entered after those around it. */
   for (size_t j = p.block + 1; j <= fi; j++) {
     if (c->frames[j].kind == FRAME_INLINE) {
@@ -2198,7 +2193,7 @@ static GLAY_Result loose_text_check(GLAY_Context * c, size_t fi, GLAY_Node node,
   if ((r = glay__inline_check_style(&c->inl, style, inline_refuse, &ir, ok, error)) != GLAY_OK || !*ok) {
     return r;
   }
-  if ((r = glay__inline_check_nested(&c->inl, p.container, NULL, style, false, p.annotation, p.unbroken, inline_refuse, &ir,
+  if ((r = glay__inline_check_nested(&c->inl, p.container, NULL, style, false, p.annotation, inline_refuse, &ir,
            error)) != GLAY_OK ||
       (r = glay__inline_check_loose_text(&c->inl, p.parent ? p.parent : p.container, !p.parent, style, inline_refuse, &ir, error)) !=
           GLAY_OK) {
@@ -5630,7 +5625,7 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
     for (int i = 0; i < (details_of(c, n, &summary) ? 4 : 2) && !had; i++) {
       Made pm;
       GMARK_CSS_Flow own = parent_style ? gmark_css_computed_flow(made.style) : c->icb_flow;
-      Place own_place = {made.style, NULL, SIZE_MAX, NULL, false, false, false};
+      Place own_place = {made.style, NULL, SIZE_MAX, NULL, false, false};
       if ((r = element(c, n, asked[i], &own, false, GLAY_FILL_NONE, &own_place, &pm, error)) != GLAY_OK) {
         gmark_css_computed_free(made.style);
         return r;

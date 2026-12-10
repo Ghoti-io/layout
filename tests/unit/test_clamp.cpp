@@ -418,8 +418,9 @@ TEST(Clamp, DiscardIsRefusedForStep7) {
 // truncated and after any necessary block overflow ellipsis has been inserted, the remaining content must be
 // rebalanced": stable, "aaaa bbbb" fills the 100px first line and "cc" and the ellipsis are alone on the second (the
 // control, #b); what is kept, rebalanced with the ellipsis in, is "aaaa" and "bbbb cc" and the ellipsis. With no
-// ellipsis (`block-ellipsis: no-ellipsis`) layout-inline cannot rebalance only what the clamp keeps, which is refused for it
-// (1b) where the clamp truncates the paragraph and not where it does not reach it.
+// ellipsis (`block-ellipsis: no-ellipsis`) layout-inline rebalances what the clamp keeps only in a paragraph laid out
+// whole, not in line boxes as layout lays every paragraph out, which is refused for it (1b) where the clamp truncates the
+// paragraph and not where it does not reach it.
 TEST(Clamp, BalanceRebalancesWhatTheClampKeeps) {
   Page p("<div id=a>aaaa bbbb cc dddddddd</div><div id=b>aaaa bbbb cc dddddddd</div>",
       kBase + "#a,#b{width:100px;line-clamp:2} #a{text-wrap-style:balance}");
@@ -444,7 +445,7 @@ TEST(Clamp, BalanceRebalancesWhatTheClampKeeps) {
   ASSERT_EQ(cq.refused.features.size(), 1u);
   EXPECT_EQ(cq.refused.features[0],
       "text-wrap-style: balance in a paragraph a line clamp truncates with no block ellipsis (layout-inline rebalances the "
-      "lines kept only around an ellipsis's box) (1b)");
+      "lines kept before a clamp's cut only in a paragraph laid out whole, not in line boxes) (1b)");
   EXPECT_EQ(cq.refused.nodes[0], q.el("#a"));
 }
 
@@ -761,24 +762,22 @@ TEST(Clamp, EllipsisWithRuby) {
 }
 
 // A forced line break in a ruby base divides it (Ruby.AForcedBreakInABaseDividesItsAnnotation), so the end of a
-// line's content can be inside one: the mark would go inside the base, whose bytes layout-inline's annotation spans as
-// one range, so it is refused for layout-inline (1b). Where no base is divided across the clamped line, the ruby takes
-// the ellipsis as above.
-TEST(Clamp, EllipsisWhereARubyBaseIsDividedIsRefused) {
+// line's content can be inside one: the mark goes there, at the end of "aa bb" (50px), inside the base, which
+// layout-inline lays the annotation out without (its "r" over "bb", its "s" on the line the clamp drops). Where no base
+// is divided across the clamped line, the ruby takes the ellipsis as above.
+TEST(Clamp, EllipsisWhereARubyBaseIsDivided) {
   for (bool divided : {true, false}) {
     Page p(std::string("<div id=a>aa <ruby>bb") + (divided ? "<br>" : " ") + "cc<rt>r s</rt></ruby> dd ee</div>",
         kBase + "#a{width:80px;line-clamp:1} ruby{ruby-align:center} rt{font-size:5px;text-wrap-mode:wrap}");
     Context cx(p, false);
     Laid l;
     ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    EXPECT_TRUE(cx.refused.features.empty());
     if (divided) {
-      ASSERT_EQ(cx.refused.features.size(), 1u);
-      EXPECT_EQ(cx.refused.features[0],
-          "a block overflow ellipsis on a line that a forced line break in a ruby base divides the base across (the mark "
-          "would go inside the base) (1b)");
-    }
-    else {
-      EXPECT_TRUE(cx.refused.features.empty());
+      Lines a = lines_of(l.find(p.el("#a")));
+      ASSERT_GE(a.f.size(), 1u);
+      EXPECT_DOUBLE_EQ(content_end(a.f[0]), 50);
+      EXPECT_DOUBLE_EQ(ellipsis_of(a.f[0]).start, 50);
     }
   }
 }

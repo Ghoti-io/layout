@@ -543,24 +543,15 @@ TEST(FirstLine, AnAtomicInlinesContentInheritsFromIt) {
   }
 }
 
-// What the line makes of an atomic inline's content is checked as its own is, once: #s's marks fit its half-leading at
-// 20px (6px of it, marks of 10px) and not at the 30px the line gives it (1px, marks of 15px); a refusal of its own is
-// not repeated for the line or for its twin's boxes and lines.
+// What the line makes of an atomic inline's content is checked as its own is, once: a refusal of its own is not
+// repeated for the line or for its twin's boxes and lines.
 TEST(FirstLine, AnAtomicInlinesContentIsCheckedOnTheLine) {
   struct K {
     const char * body;
     const char * sheet;
     const char * feature;
   } cases[] = {
-      {"<span id=s>X</span>", "#a::first-line{font-size:30px} #s{text-emphasis-style:dot;line-height:32px}",
-          "text-emphasis-style: marks taller than twice the text's half-leading where it has some (CSS Ruby 1, 3.6 adds "
-          "leading for the rest without naming the side; layout-inline adds it on the marks' side) (1b)"},
       {"<span id=s>X</span>", "#a::first-line{font-size:30px} #s{word-space-transform:ideographic-space}", "word-space-transform (1b)"},
-      // Refused for its boxes and for its lines (a clamp), in it and in its twin alike: once.
-      {"aaaa bbbb cccc dddd",
-          "#a::first-line{word-spacing:1px} #i{width:50px;font-size:10px;line-clamp:2;block-ellipsis:no-ellipsis;text-wrap-style:balance}",
-          "text-wrap-style: balance in a paragraph a line clamp truncates with no block ellipsis (layout-inline rebalances the "
-          "lines kept only around an ellipsis's box) (1b)"},
   };
   for (const K & k : cases) {
     Page p(std::string("<div id=a><span id=i>") + k.body + "</span></div>", std::string(kBase) + "#i{display:inline-block} " + k.sheet);
@@ -641,8 +632,7 @@ TEST(FirstLine, Refusals) {
       // Checked as the text they are set in: the root inline box's on the line, and a box's there.
       {"<div id=a>X</div>", "#a::first-line{word-space-transform:ideographic-space}", "word-space-transform (1b)"},
       {"<div id=a><span id=s>X</span></div>", "#a::first-line{text-emphasis-style:dot} #s{font-size:10px;line-height:12px}",
-          "text-emphasis-style: marks taller than twice the text's half-leading where it has some (CSS Ruby 1, 3.6 adds "
-          "leading for the rest without naming the side; layout-inline adds it on the marks' side) (1b)"},
+          nullptr},
       {"<div id=a><div id=b>X</div></div>",
           "#a{white-space:pre} #a::first-line{white-space:pre} #b{white-space:normal} #b::first-line{color:red}",
           "::first-line: white-space-collapse other than its element's (1b)"},

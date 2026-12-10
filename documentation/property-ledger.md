@@ -768,7 +768,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `text-emphasis-color` | css-text-decor-4 | paint | - | 5 |  | yes |  |
 | `text-emphasis-position` | css-text-decor-4 | inline | 3 | 5 | implemented (not-a-length, not-a-length) |  |  |
 | `text-emphasis-skip` | css-text-decor-4 | inline | 3 | 5 | implemented (not-a-length, not-a-length) |  |  |
-| `text-emphasis-style` | css-text-decor-4 | inline | 1b | 5 | implemented (not-a-length, not-a-length) |  | emphasis marks can increase the line's height; layout passes the marks (3, built), which stand in their text's half-leading and the previous line's, and refuses one taller than twice a nonzero half-leading, where CSS Ruby 1 adds leading for the rest without naming the side (1b) |
+| `text-emphasis-style` | css-text-decor-4 | inline | 3 | 5 | implemented (not-a-length, not-a-length) |  | emphasis marks can increase the line's height; layout passes the marks (3, built), which stand in their text's half-leading and the previous line's, the line growing by the rest on the marks' side (CSS Ruby 1, 3.6) |
 | `text-fit` | css-text-5 | inline | 3 | - | implemented (not-a-length, not-a-length) | yes | layout-inline measures each line's factor (1b, built); layout lays each scaled line again as a line of its own (3), off beside an initial letter; a block with a ::first-line is refused (3.9) |
 | `text-group-align` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `text-indent` | css-text-4 | inline | 3 | - | implemented (saturate, up) | yes |  |

@@ -41,6 +41,7 @@
 #include <ghoti.io/layout-inline/layout.h>
 #include <ghoti.io/layout/box.h>
 #include <ghoti.io/layout/length.h>
+#include <ghoti.io/markup/css/css_registry.h>
 #include <ghoti.io/unicode/break.h>
 #include <ghoti.io/unicode/char.h>
 #include <ghoti.io/unicode/utf.h>
@@ -101,17 +102,6 @@ static bool px_of(const GMARK_CSS_Value * v, double zoom, double * out, bool * c
     return true;
   }
   return false;
-}
-
-static bool same(const GMARK_CSS_Value * a, const GMARK_CSS_Value * b);
-
-/* Whether two white-space-collapse values set a ruby annotation's text alike: the same, or `collapse` and
-   `preserve-breaks`, which differ only in whether a segment break is a forced break, and in annotation text a forced
-   break is a collapsible segment break whatever its white-space (CSS Ruby 1, "Suppress line breaks"; inline.c,
-   ruby_space(), and layout-inline both convert it), the spaces around it removed under either. */
-static bool annotation_collapse_same(const GMARK_CSS_Value * a, const GMARK_CSS_Value * b) {
-  return same(a, b) || ((glay__is_keyword(a, "collapse") || glay__is_keyword(a, "preserve-breaks")) &&
-                           (glay__is_keyword(b, "collapse") || glay__is_keyword(b, "preserve-breaks")));
 }
 
 static bool same(const GMARK_CSS_Value * a, const GMARK_CSS_Value * b) {
@@ -1337,17 +1327,10 @@ static GLAYINLINE_TextOrientation text_orientation_of(const GMARK_CSS_Flow * f) 
                                                                       : GLAYINLINE_ORIENT_MIXED;
 }
 
-/* A computed `unicode-bidi` as layout-inline's span value (CSS Writing Modes 4, 2.2). CSS Ruby 1, 3.5 forces bidi
-   isolation on a ruby container and its internal boxes (`normal` and `embed` compute to `isolate`). Ruby is laid out
-   only in a paragraph that reorders nothing, its boxes and what is round them left to right (ruby_verdict(): ruby in
-   bidirectional text is refused), where every level is even and an isolate changes no character's level parity nor
-   any order: that isolate is taken as `normal`, which lays it out the same. A ruby refused, laid out as the inline
-   boxes it is, is laid out so too. */
+/* A computed `unicode-bidi` as layout-inline's span value (CSS Writing Modes 4, 2.2): an inline box's in layout-inline's
+   tree (box_fill(); a ruby box's is ruby_bidi()'s), an initial letter's on its spans, and the block container's. */
 static GLAYINLINE_UnicodeBidi bidi_kind(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s) {
   const GMARK_CSS_Value * v = get(s, env->p.unicode_bidi);
-  if (glay__is_keyword(v, "isolate") && glay__ruby_role_of(env->flow, s) != GLAY_RUBY_NONE) {
-    return GLAYINLINE_UNICODE_BIDI_NORMAL;
-  }
   return glay__is_keyword(v, "embed")            ? GLAYINLINE_UNICODE_BIDI_EMBED
          : glay__is_keyword(v, "isolate")        ? GLAYINLINE_UNICODE_BIDI_ISOLATE
          : glay__is_keyword(v, "bidi-override")  ? GLAYINLINE_UNICODE_BIDI_OVERRIDE
@@ -1356,8 +1339,33 @@ static GLAYINLINE_UnicodeBidi bidi_kind(const GLAY_InlineEnv * env, const GMARK_
                                                  : GLAYINLINE_UNICODE_BIDI_NORMAL;
 }
 
-int glay__inline_bidi(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s) {
-  return (int)bidi_kind(env, s);
+/* A box's `unicode-bidi` in layout-inline's tree: bidi_kind()'s, but for a ruby box (CSS Ruby 1, 3.5), on which isolation
+   is forced: `isolate` or `isolate-override` (or `plaintext`, which isolates too), read here so that it is one whatever
+   markup gave. In a paragraph that is not bidirectional (`bidi` false: Build::bidi) an isolate orders nothing
+   differently (UAX #9: every level stays even and every run left to right) and a ruby box's is `normal`: layout-inline
+   lets an annotation overhang text beside its ruby only at the ruby's embedding level, and its overhang is the UA's to
+   decide (CSS Ruby 1, 5.1), which is kept where isolation changes no order. */
+static GLAYINLINE_UnicodeBidi ruby_bidi(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, bool bidi) {
+  const GMARK_CSS_Value * v = get(s, env->p.unicode_bidi);
+  if (glay__ruby_role_of(env->flow, s) == GLAY_RUBY_NONE) {
+    return bidi_kind(env, s);
+  }
+  if (!bidi) {
+    return GLAYINLINE_UNICODE_BIDI_NORMAL;
+  }
+  return glay__is_keyword(v, "plaintext")                                                      ? GLAYINLINE_UNICODE_BIDI_PLAINTEXT
+         : glay__is_keyword(v, "bidi-override") || glay__is_keyword(v, "isolate-override") ? GLAYINLINE_UNICODE_BIDI_ISOLATE_OVERRIDE
+                                                                                              : GLAYINLINE_UNICODE_BIDI_ISOLATE;
+}
+
+/* Whether a style's used direction is right to left. */
+static bool rtl_style(const GMARK_CSS_Computed_Style * s) {
+  GMARK_CSS_Flow f;
+  if (!s) {
+    return false;
+  }
+  f = gmark_css_computed_flow(s);
+  return gmark_css_flow_used_direction(&f) == GMARK_CSS_DIRECTION_RTL;
 }
 
 /* The direction a box's embedding, override or isolate opens in: its used direction (`ltr` under upright). */
@@ -1368,38 +1376,6 @@ static GLAYINLINE_SpanDirection span_direction(const GMARK_CSS_Computed_Style * 
 }
 
 /* ---- the checks ---- */
-
-static double used_line_height(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, const GLAY_FontEntry * f,
-    double size, bool * clamped);
-
-/* Emphasis marks (CSS Text Decoration 4, #text-emphasis-position-property: "The effect of emphasis marks on the line
-   height is the same as for ruby text"). CSS Ruby 1, 3.6 adds leading only where the ruby container's line-height is
-   less than the distance from the top of its top annotation to the bottom of its bottom one, "such that if a block
-   consisted of three lines each containing ruby identical to this, none of the ruby containers would overlap": a mark
-   of height R over text whose half-leading is h fits while R <= 2h, standing in the previous line's half-leading as well
-   as its own (the figure there: "it occupies space belonging to the half-leading of the previous line"), as
-   layout-inline lays it; where there is none (h = 0) the line grows by R on the mark's side. Past 2h, and under a
-   line-height below the content area, the specification says how much leading is added and not on which side, and
-   layout-inline adds it on the mark's: refused for its step 1b. The mark is set at half the text's size in its first
-   face (emphasis_make()), its height that face's ascent and descent. */
-static GLAY_Result emphasis_check(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, const GLAY_FontEntry * fe,
-    double size, GLAY_InlineRefuseFn refuse, void * user, GLAY_Error * error) {
-  GLAYINLINE_Annotation one;
-  double area, h, mark;
-  if (!glay__text_emphasis(&env->t, style, &one)) {
-    return GLAY_OK;
-  }
-  area = (fe->ascent + fe->descent) * size;
-  h = (used_line_height(env, style, fe, size, NULL) - area) / 2;
-  mark = area / 2;
-  if (h != 0 && !(h > 0 && mark <= 2 * h)) {
-    return refuse(user,
-        "text-emphasis-style: marks taller than twice the text's half-leading where it has some (CSS Ruby 1, 3.6 adds "
-        "leading for the rest without naming the side; layout-inline adds it on the marks' side)",
-        "1b", error);
-  }
-  return GLAY_OK;
-}
 
 static GLAY_Result alternates_check(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, GLAY_InlineRefuseFn refuse,
     void * user, GLAY_Error * error);
@@ -1436,8 +1412,7 @@ GLAY_Result glay__inline_check_style(GLAY_InlineEnv * env, const GMARK_CSS_Compu
   if ((r = deliver(read_shift(env, style, &sh), refuse, user, error)) != GLAY_OK ||
       (r = deliver(read_dominant(env, style), refuse, user, error)) != GLAY_OK ||
       (r = glay__text_check_span(&env->t, style, env->fonts.provider.font_for != NULL, refuse, user, error)) != GLAY_OK ||
-      (r = alternates_check(env, style, refuse, user, error)) != GLAY_OK ||
-      (r = emphasis_check(env, style, fe, size, refuse, user, error)) != GLAY_OK) {
+      (r = alternates_check(env, style, refuse, user, error)) != GLAY_OK) {
     return r;
   }
   *settable = true;
@@ -1554,31 +1529,16 @@ GLAY_Result glay__inline_check_loose_text(GLAY_InlineEnv * env, const GMARK_CSS_
 
 GLAY_Result glay__inline_check_nested(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container,
     const GMARK_CSS_Computed_Style * shifted_in, const GMARK_CSS_Computed_Style * child,
-    bool box, bool annotation, bool unbroken, GLAY_InlineRefuseFn refuse, void * user, GLAY_Error * error) {
+    bool box, bool annotation, GLAY_InlineRefuseFn refuse, void * user, GLAY_Error * error) {
   GLAY_Result r;
-  GMARK_CSS_Flow cflow = gmark_css_computed_flow(container);
   /* An inline box's `unicode-bidi` is set on its spans (paragraph_make()). A ruby annotation's text is not on the
-     column's axis: layout-inline sets it in a track of its own beside its base (ruby_make()). */
-  (void)cflow;
-  /* Each of layout-inline's inline boxes has its own white-space-collapse and text-wrap-mode (boxes_make()), and each
-     character is treated as the box that holds it says (CSS Text 3, 4.1.1 and 5.1). A `display: contents` element's
-     text, which no box of its own holds, is in a box of layout-inline's of the element's own wherever its pair is other
-     than what it is in (Contents, contents_own()). A ruby annotation's text, though, is set in a track of its own in
-     the paragraph's pair, so an annotation, or what is in one, whose white-space-collapse is other than its block
-     container's is refused for layout-inline's step 1b (`collapse` and `preserve-breaks` set annotation text alike:
-     annotation_collapse_same()). Whether a line breaks inside a ruby base or annotation does not arise (`unbroken`:
-     none is broken across lines, ruby_make()'s `group_break`; CSS Ruby 1, 3.4.2 allows breaking inside one and does not
-     require it), and between two bases or beside the ruby it is the text-wrap-mode of the box both sides are in (CSS
-     Text 4, #white-space-wrapping), a base container's or a ruby container's at the innermost, so a text-wrap-mode
-     there (the UA sheet's `nowrap`, CSS Ruby 1, Appendix A.1) changes nothing. */
-  {
-    if (annotation &&
-        (!annotation_collapse_same(get(container, env->p.white_space_collapse), get(child, env->p.white_space_collapse)) ||
-            (!unbroken && !same(get(container, env->p.text_wrap_mode), get(child, env->p.text_wrap_mode)))) &&
-        (r = refuse(user, "white-space-collapse: a ruby annotation's other than its block container's", "1b", error)) != GLAY_OK) {
-      return r;
-    }
-  }
+     column's axis: layout-inline sets it in a track of its own beside its base (ruby_make()). Each of layout-inline's
+     inline boxes has its own white-space-collapse and text-wrap-mode (boxes_make()), and each character is treated as
+     the box that holds it says (CSS Text 3, 4.1.1 and 5.1): a `display: contents` element's text, which no box of its
+     own holds, is in a box of layout-inline's of the element's own wherever its pair is other than what it is in
+     (Contents, contents_own()); each ruby annotation has its own (ruby_desc(): GLAYINLINE_Annotation::has_white_space),
+     and each box inside one, and each `display: contents` element there, is a box of the annotation's own
+     (GLAYINLINE_Annotation::boxes: ann_content()). So nothing here refuses a box's white space. */
   if ((r = glay__text_check_nested(&env->t, container, child, annotation, refuse, user, error)) != GLAY_OK) {
     return r;
   }
@@ -1594,7 +1554,7 @@ GLAY_Result glay__inline_check_marker(GLAY_InlineEnv * env, const GMARK_CSS_Comp
     GLAY_InlineRefuseFn refuse, void * user, GLAY_Error * error) {
   /* A marker's `unicode-bidi` (CSS Lists 3, 3.1: the UA sheet's isolate) is its box's in layout-inline's tree, round
      its content (box_fill()); an outside marker's is its own block container's. */
-  return glay__inline_check_nested(env, container, shifted_in, style, true, false, false, refuse, user, error);
+  return glay__inline_check_nested(env, container, shifted_in, style, true, false, refuse, user, error);
 }
 
 GLAY_Result glay__inline_check_atomic(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container,
@@ -1635,6 +1595,28 @@ static bool inline_edges(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_St
     if (glay_unit_cmp(pad.inline_start, glay_unit_zero()) || glay_unit_cmp(pad.inline_end, glay_unit_zero()) ||
         glay_unit_cmp(bor.inline_start, glay_unit_zero()) || glay_unit_cmp(bor.inline_end, glay_unit_zero()) ||
         (margins && (glay_unit_cmp(ms.value, glay_unit_zero()) || glay_unit_cmp(me.value, glay_unit_zero())))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/* Whether a box of `style` has block-axis margin, border or padding (at either base, as inline_edges()). */
+static bool block_edges(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow) {
+  const GLAY_FlowProps * fp = env->flow;
+  GLAY_Edges pad, bor;
+  GLAY_Margin ms, me, bs, be;
+  GLAY_Unit one = glay_unit_from_px_int(1 << 20, NULL);
+  bool clamped = false;
+  for (int i = 0; i < 2; i++) {
+    GLAY_Unit basis = i ? one : glay_unit_zero();
+    if (glay__read_padding_border(fp, style, flow, basis, &pad, &bor, &clamped, NULL) != GLAY_OK ||
+        glay__read_margins(fp, style, flow, basis, &ms, &me, &bs, &be, &clamped, NULL) != GLAY_OK) {
+      return true;
+    }
+    if (glay_unit_cmp(pad.block_start, glay_unit_zero()) || glay_unit_cmp(pad.block_end, glay_unit_zero()) ||
+        glay_unit_cmp(bor.block_start, glay_unit_zero()) || glay_unit_cmp(bor.block_end, glay_unit_zero()) ||
+        glay_unit_cmp(bs.value, glay_unit_zero()) || glay_unit_cmp(be.value, glay_unit_zero())) {
       return true;
     }
   }
@@ -1953,6 +1935,15 @@ typedef struct RubyAnn {
   size_t length;
   GLAYINLINE_AnnotationPosition position;
   GLAYINLINE_AnnotationAlign align;
+  GLAYINLINE_AnnotationAlign base_align; /* its bases' own ruby-align, where `base_align_set` (it is not `align`) */
+  bool base_align_set;
+  bool merge, merge_auto;       /* its level's ruby-merge: merge, auto */
+  size_t plan;                  /* which ruby of the paragraph it is in (ruby_collect()) */
+  size_t segment, level;        /* in its plan */
+  size_t base_elem, base_anon;  /* its base's box (ruby_collect()): Elem, or anonymous box; SIZE_MAX none */
+  bool atom_first;              /* one of its bases begins with an atomic inline, and is spread by a ruby-align other
+                                   than start (ruby_collect(), ruby_atoms_check()) */
+  const GMARK_CSS_Computed_Style * parent_style; /* its annotation container's (an anonymous one's: the ruby's) */
   GLAYINLINE_RubyOverhang overhang;
   bool hidden;                  /* `visibility: collapse` (CSS Ruby 1, 2.4) */
   bool white_space;             /* inter-annotation white space (GLAY_RubyAnnotation::white_space) */
@@ -2159,7 +2150,7 @@ static Verdict read_ruby_position(const GLAY_InlineEnv * env, const GMARK_CSS_Co
 }
 
 /* Whether a style's ruby-merge merges (`merge` or `auto`), and its ruby-overhang. */
-static Verdict read_ruby_level(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, bool * merges,
+static Verdict read_ruby_level(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, bool * merges, bool * automatic,
     GLAYINLINE_RubyOverhang * overhang) {
   const GMARK_CSS_Value * m = get(s, env->p.ruby_merge), * o = get(s, env->p.ruby_overhang);
   if (!glay__is_keyword(m, "separate") && !glay__is_keyword(m, "merge") && !glay__is_keyword(m, "auto")) {
@@ -2169,7 +2160,10 @@ static Verdict read_ruby_level(const GLAY_InlineEnv * env, const GMARK_CSS_Compu
   if (!glay__is_keyword(o, "auto") && !glay__is_keyword(o, "spaces") && !glay__is_keyword(o, "none")) {
     return impossible("markup gave a ruby-overhang that is not a keyword of it", "ruby-overhang");
   }
+  /* CSS Ruby 1, 4.2: `merge` sets a level's annotations as one; `auto` leaves it to the UA, and layout-inline merges
+     them where any is wider than its base (GLAYINLINE_Annotation::merge_auto). */
   *merges = !glay__is_keyword(m, "separate");
+  *automatic = glay__is_keyword(m, "auto");
   /* `auto` leaves "whether, how much, and under which conditions to overhang" to the UA, as long as the overhang causes
      no "collisions between the neighboring content and the ruby container's annotation boxes or its overlapped base's
      contents" (CSS Ruby 1, 5.1). layout-inline's GLAYINLINE_RUBY_OVERHANG_AUTO hangs each side by at most half a
@@ -2238,110 +2232,82 @@ static bool bases_broken(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan, size_
   return false;
 }
 
-/* The verdict on a base's content: its boxes' edges and metrics against the ruby container's (layout-inline places an
-   annotation from its base's glyphs and against their content area, where CSS Ruby 1, 3.1.2 sizes the base container
-   to its bases' margin boxes), and its direction. A box in it set off the baseline moves the glyphs, which the
-   annotation is placed against where they are; emphasis marks over it are set outside its annotations (CSS Text
-   Decoration 4, 3.6: "the emphasis marks are placed outside the ruby"). */
-static Verdict base_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan, const GLAY_RubyBase * base,
-    const GMARK_CSS_Computed_Style * rs, bool line, bool * rtl, GLAY_Error * error, GLAY_Result * r) {
-  const GMARK_CSS_Computed_Style * last_style = NULL;
-  bool last_space = false;
+/* The verdict on a base: its box and its content. layout-inline gives each base a box of its own (ruby_collect():
+   its `rb`, or an anonymous one in its ruby container's style) and stands the annotations against that box's content
+   area, where its own font and vertical-align put it, and against its text where that reaches further
+   (GLAYINLINE_Annotation::base_box). CSS Ruby 1, "Block-axis Interlinear Layout", sizes the base container to its
+   bases' margin boxes, and "Styling Ruby Boxes" makes a base an inline box like any other, `top` and `bottom` aside
+   (read_shift()): the two agree but where the base box has block-axis margin, border or padding (outside the content
+   area layout-inline stands against) or its content reaches past its content area (text in a taller font, or a box
+   set off the baseline, inside it), which are refused. A ruby column is as wide as its base's glyph advances in
+   layout-inline, where CSS makes it the base's margin box, so inline-axis margin, border and padding in a base are
+   refused too. Emphasis marks over a base are set outside its annotations (CSS Text Decoration 4, 3.6: "the emphasis
+   marks are placed outside the ruby"). */
+static Verdict base_verdict(GLAY_InlineEnv * env, const GLAY_RubyBase * base, const GMARK_CSS_Computed_Style * rs, bool line,
+    GLAY_Error * error, GLAY_Result * r) {
+  const GMARK_CSS_Computed_Style * bs = base->kind == GLAY_RUBY_BASE_BOX ? style_on(line, base->first) : rs;
+  const GLAY_FontEntry * bf = NULL;
+  double bsize = 0;
   *r = GLAY_OK;
-  if (base->kind == GLAY_RUBY_BASE_EMPTY) {
+  if (base->kind == GLAY_RUBY_BASE_EMPTY || !bs) {
     return ok_verdict();
   }
+  if ((*r = fonts_for(env, bs, &bf, error)) != GLAY_OK || !bf) {
+    return ok_verdict(); /* a style with no face is refused where it is checked itself */
+  }
+  read_size(env, bs, &bsize, NULL);
   for (const GLAY_Box * top = base->first; top; top = top == base->last ? NULL : glay_box_next_sibling(top)) {
     for (const GLAY_Box * k = top; k; k = walk_next(env, k, top, top)) {
       const GMARK_CSS_Computed_Style * s = style_on(line, k);
+      const GLAY_FontEntry * f = NULL;
       GMARK_CSS_Flow flow;
-      bool differ = false;
-      size_t n = 0;
-      const char * t;
+      double size = 0;
+      Shift sh;
       if (!s) {
         continue;
       }
       flow = gmark_css_computed_flow(s);
-      if (glay__inline_text(env, k)) {
-        t = glay_box_text(k, &n);
-        *rtl = *rtl || bidi_text(t, n);
-        if (t && n) {
-          last_style = s;
-          last_space = t[n - 1] == ' ' || t[n - 1] == '\t' || t[n - 1] == '\n' || t[n - 1] == '\r';
-        }
-      }
-      else if (glay_box_mode(k) == &env->inline_mode) {
+      if (glay_box_mode(k) == &env->inline_mode && !glay__inline_text(env, k)) {
         if (glay__inline_has_edges(env, s, &flow)) {
-          return refused("an inline box with margin, border or padding in a ruby (layout-inline places ruby from its base's "
-                         "glyphs, not its boxes)",
+          return refused("inline-axis margin, border or padding on a ruby base or an inline box in one (layout-inline "
+                         "makes a ruby column as wide as its base's glyph advances, CSS Ruby 1 as its margin box)",
               "1b");
         }
-        *rtl = *rtl || flow.direction == GMARK_CSS_DIRECTION_RTL;
+        if (k == base->first && base->kind == GLAY_RUBY_BASE_BOX) {
+          if (block_edges(env, s, &flow)) {
+            return refused("block-axis margin, border or padding on a ruby base (CSS Ruby 1 stacks annotations on its "
+                           "margin box; layout-inline stands them on its content area)",
+                "1b");
+          }
+          continue; /* the base box itself: its font and vertical-align are its own, and the annotations go with it */
+        }
+        if (taken(read_shift(env, s, &sh)) && shifted(&sh)) {
+          return refused("vertical-align other than baseline on an inline box in a ruby base (layout-inline stands an "
+                         "annotation against the base's text where it reaches past the base's box, CSS Ruby 1 against the "
+                         "base's margin box)",
+              "1b");
+        }
       }
-      else {
-        continue; /* an atomic inline: an object in its base, its content its own */
+      else if (!glay__inline_text(env, k)) {
+        continue; /* an atomic inline: an object in its base, its content its own (ruby_atoms_check()) */
       }
-      /* (Text has no vertical-align of its own: its style's is its box's, checked where that box is, and that of a ruby
-         container or base container it is directly in moves the base with it.) */
-      if ((*r = contribution_differs(env, rs, s, !glay__inline_text(env, k), &differ, error)) != GLAY_OK) {
+      if ((*r = fonts_for(env, s, &f, error)) != GLAY_OK) {
         return ok_verdict();
       }
-      if (differ) {
-        /* Its vertical-align among them: CSS Ruby 1, "Block-axis Interlinear Layout" leaves open "the extent to which
-           'vertical-align' affects these ruby boxes" (Issue 4987), and the pinned browsers place a shifted base and its
-           annotation differently. A shifted ruby container or base container is an inline box like any other, its
-           bases and annotations moved with it. */
-        return refused("ruby base content in a font, size, line-height or vertical-align other than its ruby container's "
-                       "(layout-inline sets an annotation against its base text's content area, CSS against the base "
-                       "container's)",
+      if (!f) {
+        continue;
+      }
+      read_size(env, s, &size, NULL);
+      /* (Not shifted, so on the base box's baseline.) */
+      if (f->ascent * size > bf->ascent * bsize + 1e-9 || f->descent * size > bf->descent * bsize + 1e-9) {
+        return refused("ruby base content whose content area reaches past its base's (a taller font inside the base; "
+                       "layout-inline stands an annotation against the base's text there, CSS Ruby 1 against the base's "
+                       "margin box)",
             "1b");
       }
     }
   }
-  /* A soft wrap opportunity after a space is the text-wrap-mode of the box the space is in (CSS Text 4,
-     #white-space-wrapping): one ending a base that does not wrap (the UA sheet's `nowrap`, CSS Ruby 1, Appendix A.1)
-     where its ruby container does is no opportunity, which layout-inline, breaking by one text-wrap-mode for the
-     paragraph, takes for one. */
-  if (last_space && !same(get(last_style, env->p.text_wrap_mode), get(rs, env->p.text_wrap_mode))) {
-    return refused("a ruby base ending in white space whose text-wrap-mode is not its ruby container's (layout-inline "
-                   "breaks after it by the paragraph's)",
-        "1b");
-  }
-  (void)plan;
   return ok_verdict();
-}
-
-/* Whether the paragraph a box is in may reorder: its block container's direction is right-to-left, an inline box in it
-   (outside atomic inlines) is, or its text holds a character the bidirectional algorithm reorders by. */
-static bool bidi_paragraph(const GLAY_InlineEnv * env, const GLAY_Box * box) {
-  const GLAY_Box * owner = box;
-  GMARK_CSS_Flow f;
-  while (owner && glay_box_mode(owner) == &env->inline_mode) {
-    owner = glay_box_parent(owner);
-  }
-  if (!owner || !box_style(owner)) {
-    return false;
-  }
-  f = gmark_css_computed_flow(box_style(owner));
-  if (f.direction == GMARK_CSS_DIRECTION_RTL) {
-    return true;
-  }
-  for (const GLAY_Box * c = glay_box_first_child(owner); c; c = glay_box_next_sibling(c)) {
-    for (const GLAY_Box * k = c; k; k = walk_next(env, k, c, c)) {
-      size_t n = 0;
-      const char * t;
-      if (glay__inline_text(env, k) && (t = glay_box_text(k, &n)) != NULL && bidi_text(t, n)) {
-        return true;
-      }
-      if (glay_box_mode(k) == &env->inline_mode && box_style(k)) {
-        GMARK_CSS_Flow kf = gmark_css_computed_flow(box_style(k));
-        if (kf.direction == GMARK_CSS_DIRECTION_RTL) {
-          return true;
-        }
-      }
-    }
-  }
-  return false;
 }
 
 /* Whether a keyword or a list of them holds `word`. */
@@ -2377,11 +2343,13 @@ static bool cjk_char(uint32_t cp) {
    #justification-opportunity) inside it, by its text-justify: none has none; inter-word one at each word separator;
    inter-character one between any two characters; auto one at a word separator and between two characters of which one
    is CJK (cjk_char()); and ruby auto's but at word separators and between two Bopomofo characters
-   (#valdef-text-justify-ruby). Read by character, not by typographic character unit, which only finds more. */
-static bool annotation_justifiable(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, const char * t, size_t n) {
+   (#valdef-text-justify-ruby). Read by character, not by typographic character unit, which only finds more. `as_ruby`:
+   as if its text-justify were `ruby`. */
+static bool annotation_justifiable(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, const char * t, size_t n,
+    bool as_ruby) {
   const GMARK_CSS_Value * v = get(s, env->t.text_justify);
-  bool ruby = has_keyword(v, "ruby"), none = has_keyword(v, "none");
-  bool word = has_keyword(v, "inter-word"), chr = has_keyword(v, "inter-character");
+  bool ruby = as_ruby || has_keyword(v, "ruby"), none = !as_ruby && has_keyword(v, "none");
+  bool word = !as_ruby && has_keyword(v, "inter-word"), chr = !as_ruby && has_keyword(v, "inter-character");
   uint32_t prev = 0;
   bool have = false;
   if (none) {
@@ -2471,6 +2439,19 @@ static GLAY_Result ruby_verdict_at(GLAY_InlineEnv * env, const GLAY_RubyPlan * p
    annotations, and grows the annotation's track by them, which is the annotation container containing "the base and
    annotation containers of descendant ruby containers" (CSS Ruby 1, "Block-axis Interlinear Layout"). So the nested
    ruby's bases hold text alone, in the annotation's style, and none is empty. */
+/* Whether two styles set a ruby annotation's text alike (read_white_space()): the same, or `collapse` and
+   `preserve-breaks`, which differ only in whether a segment break is a forced break, and in annotation text a forced
+   break is a collapsible segment break whatever its white-space (CSS Ruby 1, 2.2, "Suppress line breaks"; ruby_space(),
+   and layout-inline converts it alike), the spaces around it removed under either. */
+static bool white_space_same(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * a, const GMARK_CSS_Computed_Style * b) {
+  WhiteSpace wa, wb;
+  read_white_space(env, a, &wa);
+  read_white_space(env, b, &wb);
+  bool loose_a = wa.collapse == GLAYINLINE_WHITE_SPACE_COLLAPSE_COLLAPSE || wa.collapse == GLAYINLINE_WHITE_SPACE_COLLAPSE_PRESERVE_BREAKS;
+  bool loose_b = wb.collapse == GLAYINLINE_WHITE_SPACE_COLLAPSE_COLLAPSE || wb.collapse == GLAYINLINE_WHITE_SPACE_COLLAPSE_PRESERVE_BREAKS;
+  return wa.no_wrap == wb.no_wrap && (wa.collapse == wb.collapse || (loose_a && loose_b));
+}
+
 static GLAY_Result nested_put(GLAY_InlineEnv * env, const GLAY_Box * k, const GLAY_Box * end, bool line,
     const GMARK_CSS_Computed_Style * as, unsigned depth, AnnMake * m, Verdict * v, GLAY_Error * error) {
   GLAY_RubyPlan np;
@@ -2507,6 +2488,19 @@ static GLAY_Result nested_put(GLAY_InlineEnv * env, const GLAY_Box * k, const GL
                  "ruby's bases as its annotation's text, in the annotation's style)",
         "1b");
     goto done;
+  }
+  for (size_t i = 0; i < np.base_count; i++) {
+    /* White space is each box's own (CSS Text 3, 4.1.1 and 5.1); layout-inline treats a nested ruby's bases' text, its
+       annotation's, by the annotation's. */
+    const GLAY_RubyBase * base = &np.bases[i];
+    if ((np.ruby && !white_space_same(env, style_on(line, np.ruby), as)) ||
+        (base->kind == GLAY_RUBY_BASE_BOX && !white_space_same(env, style_on(line, base->first), as)) ||
+        (base->container && !white_space_same(env, style_on(line, base->container), as))) {
+      *v = refused("white-space on a nested ruby's container, base or base container other than its annotation's "
+                   "(layout-inline treats a nested ruby's bases as its annotation's text, by the annotation's white space)",
+          "1b");
+      goto done;
+    }
   }
   for (size_t i = 0; i < np.base_count; i++) {
     const GLAY_RubyBase * base = &np.bases[i];
@@ -2679,15 +2673,104 @@ done:
 
 /* The verdict on a planned ruby (glay__inline_ruby_check()), and, when `out` is given (plan->annotation_count long),
    each annotation as layout-inline takes it, its text allocated (the caller frees each). */
+/* Whether two content languages are one (BCP 47 tags compare case-insensitively; both unknown alike). */
+static bool lang_same(GLAY_Lang a, GLAY_Lang b) {
+  if (!a.tag || !b.tag) {
+    return !a.tag && !b.tag;
+  }
+  if (a.length != b.length) {
+    return false;
+  }
+  for (size_t i = 0; i < a.length; i++) {
+    char x = a.tag[i], y = b.tag[i];
+    x = x >= 'A' && x <= 'Z' ? (char)(x - 'A' + 'a') : x;
+    y = y >= 'A' && y <= 'Z' ? (char)(y - 'A' + 'a') : y;
+    if (x != y) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/* Whether layout-inline would merge annotations `b` and `a` of one level as they are given (its annotation_mergeable()):
+   set alike in what it reads of them, their text style (their font and text properties, their content language, their
+   text-orientation and direction; ruby_make() gives the later the first's style, so that the descriptors' pointers are
+   one), their white space (compared exactly: each has its own), their ruby-align and their bases', and their
+   ruby-position. What else differs between them (a color, a decoration) is each box's own and is drawn as it is. */
+static bool annotations_alike(const GLAY_InlineEnv * env, const GLAY_RubyPlan * plan, bool line, const GLAY_RubyAnnotation * b,
+    const GLAY_RubyAnnotation * a) {
+  const GMARK_CSS_Computed_Style * sb = annotation_style(plan, b, line), * sa = annotation_style(plan, a, line);
+  const GLAY_Box * at = plan->ruby ? plan->ruby : plan->first;
+  GMARK_CSS_Property_Id ids[GLAY_FIRST_LINE_PROPS];
+  GMARK_CSS_Flow fb, fa;
+  WhiteSpace wb, wa;
+  GLAYINLINE_AnnotationAlign ab = GLAYINLINE_ANNOTATION_ALIGN_START, aa = GLAYINLINE_ANNOTATION_ALIGN_START;
+  GLAYINLINE_AnnotationAlign bb = GLAYINLINE_ANNOTATION_ALIGN_START, ba = GLAYINLINE_ANNOTATION_ALIGN_START;
+  if (sa == sb) {
+    return true;
+  }
+  fb = gmark_css_computed_flow(sb);
+  fa = gmark_css_computed_flow(sa);
+  read_white_space(env, sb, &wb);
+  read_white_space(env, sa, &wa);
+  read_ruby_align(env, sb, &ab);
+  read_ruby_align(env, sa, &aa);
+  read_ruby_align(env, base_style(plan, &plan->bases[b->base_first], line), &bb);
+  read_ruby_align(env, base_style(plan, &plan->bases[a->base_first], line), &ba);
+  return glay__inline_first_line_props(env, sb, sa, ids) == 0 &&
+         lang_same(glay__inline_lang(env, b->box ? b->box : b->container ? b->container : at),
+             glay__inline_lang(env, a->box ? a->box : a->container ? a->container : at)) &&
+         fb.text_orientation == fa.text_orientation && span_direction(sb) == span_direction(sa) &&
+         wb.collapse == wa.collapse && wb.no_wrap == wa.no_wrap && ab == aa && bb == ba &&
+         same(get(sb, env->p.ruby_position), get(sa, env->p.ruby_position));
+}
+
+/* The verdict on a merging level (CSS Ruby 1, 4.2: `ruby-merge: merge`, or `auto`, under which layout-inline merges
+   where any annotation is wider than its base): layout-inline merges adjacent siblings set alike, over adjacent bases,
+   none of them with a nested ruby or emphasis marks of its own; a level whose annotations it would set apart is
+   refused. `i`: the annotation, whose sibling before it in its level, if any, is compared with it. */
+static Verdict merge_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan, bool line, size_t i, bool merges) {
+  const GLAY_RubyAnnotation * a = &plan->annotations[i];
+  size_t count = 0, prev = SIZE_MAX;
+  if (!merges) {
+    return ok_verdict();
+  }
+  for (size_t j = 0; j < plan->annotation_count; j++) {
+    const GLAY_RubyAnnotation * x = &plan->annotations[j];
+    if (x->segment == a->segment && x->level == a->level) {
+      count++;
+      prev = j < i ? j : prev;
+    }
+  }
+  if (count < 2) {
+    return ok_verdict(); /* nothing to merge with: set as it is */
+  }
+  if (a->white_space) {
+    return refused("ruby-merge: merge or auto over a level with inter-annotation white space (layout-inline merges only "
+                   "adjacent annotations)",
+        "1b");
+  }
+  if (prev != SIZE_MAX) {
+    const GLAY_RubyAnnotation * b = &plan->annotations[prev];
+    if (b->base_last + 1 != a->base_first ||
+        !annotations_alike(env, plan, line, b, a) ||
+        bases_broken(env, plan, b->base_first, b->base_last) != bases_broken(env, plan, a->base_first, a->base_last)) {
+      return refused("ruby-merge: merge or auto over annotations of a level that differ in style, are over bases that inter-"
+                     "base white space separates, or are divided by a forced break in their bases differently "
+                     "(layout-inline merges only adjacent annotations set alike)",
+          "1b");
+    }
+  }
+  return ok_verdict();
+}
+
 static GLAY_Result ruby_verdict_at(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan, bool line, RubyAnn * out, unsigned depth,
     double * extent, Verdict * v, GLAY_Error * error) {
   RubyAnn held; /* the annotation being read */
   const GMARK_CSS_Computed_Style * rs;
   const GLAY_Box * at;
   GMARK_CSS_Flow rflow;
-  bool vertical, rtl;
-  const GLAY_FontEntry * fe = NULL;
-  double size = 0, h = 0, area;
+  bool vertical;
   GLAY_Result r = GLAY_OK;
   memset(&held, 0, sizeof held);
   *v = ok_verdict();
@@ -2699,66 +2782,50 @@ static GLAY_Result ruby_verdict_at(GLAY_InlineEnv * env, const GLAY_RubyPlan * p
   at = plan->ruby ? plan->ruby : plan->first;
   rflow = gmark_css_computed_flow(rs);
   vertical = vertical_flow(&rflow);
-  rtl = rflow.direction == GMARK_CSS_DIRECTION_RTL;
   if (plan->feature) {
     *v = refused(plan->feature, plan->step);
     return GLAY_OK;
   }
-  /* The ruby container and its base containers: inline boxes around the bases. */
-  {
-    size_t count = 1 + plan->base_count + 2 * plan->annotation_count;
-    for (size_t i = 0; i < count; i++) {
-      /* The ruby container, the base containers; the annotations and their containers, whose boxes have no edges in
-         layout-inline's annotation track either. */
-      size_t j = i - 1 - plan->base_count;
-      const GLAY_Box * b = i == 0                  ? plan->ruby
-                           : i <= plan->base_count ? plan->bases[i - 1].container
-                           : j % 2 == 0            ? plan->annotations[j / 2].box
-                                                   : plan->annotations[j / 2].container;
-      GMARK_CSS_Flow f;
-      if (!b) {
-        continue;
-      }
-      f = gmark_css_computed_flow(style_on(line, b));
-      if (glay__inline_has_edges(env, style_on(line, b), &f)) {
-        *v = refused("an inline box with margin, border or padding in a ruby (layout-inline places ruby from its base's glyphs, "
-                     "not its boxes)",
+  /* The ruby container and its base containers are inline boxes around the bases, in layout-inline's tree
+     (ruby_collect()), their edges and vertical-align their own; margin, border and padding do not apply to a base
+     container or an annotation container (CSS Ruby 1, "Styling Ruby Boxes"), which are laid out without them. An
+     annotation is an inline box but for line-height and `top` and `bottom` (read_shift()), which layout-inline gives no
+     box of its own to put edges on; it moves an annotation's text by the annotation's own vertical-align from its
+     annotation container's strut, but the opposite way (`vertical-align: 3px` leaves a 10px annotation's text against
+     its base and grows its track 3px above it, where the text should stand 3px off the strut), which is refused until
+     it moves the text as vertical-align says. */
+  for (size_t i = 0; i < plan->annotation_count; i++) {
+    const GLAY_RubyAnnotation * a = &plan->annotations[i];
+    const GMARK_CSS_Computed_Style * as = a->box ? style_on(line, a->box) : NULL;
+    if (a->container && glay__inline_shifted(env, style_on(line, a->container))) {
+      *v = refused("vertical-align other than baseline on a ruby annotation container (layout-inline has no annotation "
+                   "container box to move its annotations with)",
+          "1b");
+      return GLAY_OK;
+    }
+    if (as) {
+      GMARK_CSS_Flow f = gmark_css_computed_flow(as);
+      Shift sh;
+      if (glay__inline_has_edges(env, as, &f) || block_edges(env, as, &f)) {
+        *v = refused("margin, border or padding on a ruby annotation (layout-inline gives an annotation's text no box of "
+                     "its own to put them on)",
             "1b");
         return GLAY_OK;
       }
-      if (glay__inline_shifted(env, style_on(line, b))) {
-        /* CSS Ruby 1, "Block-axis Interlinear Layout": "ISSUE: Define the extent to which 'vertical-align' affects these
-           ruby boxes" (Issue 4987). A shifted ruby container or base container is an inline box like any other, and its
-           bases and annotations move with it, the line growing to hold them (layout-inline). An annotation or
-           annotation container set off its own baseline is the issue's open part, which layout-inline's shared tracks
-           are to answer. */
-        if (i > plan->base_count) {
-          *v = refused("vertical-align other than baseline on a ruby annotation or annotation container (CSS Ruby 1 "
-                       "leaves open how far it moves ruby boxes; layout-inline sets an annotation's text on its track)",
-              "1b");
-          return GLAY_OK;
-        }
+      if (taken(read_shift(env, as, &sh)) && shifted(&sh)) {
+        *v = refused("vertical-align other than baseline on a ruby annotation (layout-inline moves an annotation's text "
+                     "from its annotation container's strut the opposite way to its vertical-align)",
+            "1b");
+        return GLAY_OK;
       }
-      rtl = rtl || f.direction == GMARK_CSS_DIRECTION_RTL;
     }
   }
   for (size_t i = 0; i < plan->base_count; i++) {
-    *v = base_verdict(env, plan, &plan->bases[i], rs, line, &rtl, error, &r);
+    *v = base_verdict(env, &plan->bases[i], rs, line, error, &r);
     if (r != GLAY_OK || !taken(*v)) {
       return r;
     }
   }
-  if ((r = fonts_for(env, rs, &fe, error)) != GLAY_OK) {
-    return r;
-  }
-  if (!fe) {
-    return fail(error, GLAY_ERR_INTERNAL, "A ruby whose font matches no face was generated", "font-family");
-  }
-  read_size(env, rs, &size, NULL);
-  area = (fe->ascent + fe->descent) * size;
-  /* A nested ruby is in its annotation's track, which line-height does not apply to (CSS Ruby 1, 3.3): its annotations
-     grow it. */
-  h = depth ? 0 : (used_line_height(env, rs, fe, size, NULL) - area) / 2;
   /* Each annotation: its text, its properties, and per segment the room its levels take on each side. */
   {
     size_t seg = SIZE_MAX;
@@ -2770,11 +2837,11 @@ static GLAY_Result ruby_verdict_at(GLAY_InlineEnv * env, const GLAY_RubyPlan * p
       const GMARK_CSS_Computed_Style * as, * ls;
       const GLAY_FontEntry * afe = NULL;
       GLAYINLINE_AnnotationPosition pos = GLAYINLINE_ANNOTATION_OVER;
-      GLAYINLINE_AnnotationAlign align, balign;
+      GLAYINLINE_AnnotationAlign align, balign = GLAYINLINE_ANNOTATION_ALIGN_SPACE_AROUND;
+      bool balign_set = false;
       GLAYINLINE_RubyOverhang overhang;
-      bool merges = false, hidden = false, emphasis = false;
+      bool merges = false, merge_auto = false, hidden = false, emphasis = false;
       double asize = 0, nested = 0;
-      size_t in_level = 0;
       const char * text;
       size_t n;
       if (!a || a->segment != seg || a->level != level) {
@@ -2796,47 +2863,31 @@ static GLAY_Result ruby_verdict_at(GLAY_InlineEnv * env, const GLAY_RubyPlan * p
       }
       as = annotation_style(plan, a, line);
       ls = level_style(plan, a, line);
-      if (!taken(*v = read_ruby_position(env, ls, vertical, &pos)) || !taken(*v = read_ruby_level(env, ls, &merges, &overhang)) ||
-          !taken(*v = read_ruby_align(env, as, &align))) {
+      if (!taken(*v = read_ruby_position(env, ls, vertical, &pos)) || !taken(*v = read_ruby_level(env, ls, &merges, &merge_auto, &overhang)) ||
+          !taken(*v = read_ruby_align(env, as, &align)) || !taken(*v = merge_verdict(env, plan, line, i, merges))) {
         goto deliver;
       }
-      for (size_t j = 0; j < plan->annotation_count; j++) {
-        in_level += plan->annotations[j].segment == a->segment && plan->annotations[j].level == a->level;
-      }
-      /* (A nested ruby's bases are its annotation's text, which layout-inline never divides: depth 0 only.) */
-      if (!depth && !a->white_space && glay__is_keyword(get(as, env->p.text_wrap_mode), "nowrap") &&
-          bases_broken(env, plan, a->base_first, a->base_last)) {
-        /* CSS Ruby 1, "Breaking Within Bases": an annotation is divided only at "a soft wrap opportunity within" it,
-           which `nowrap` (the UA sheet's on rt and rtc, Appendix A.1) takes away, so one over a base a forced break
-           divides stays whole on the first piece. layout-inline divides it at the opportunities of the paragraph's
-           text-wrap-mode, having no annotation's own. */
-        *v = refused("a forced line break in a ruby base under an annotation whose text-wrap-mode is nowrap (layout-inline "
-                     "divides the annotation at soft wrap opportunities by the paragraph's text-wrap-mode, not by the "
-                     "annotation's)",
-            "1b");
-        goto deliver;
-      }
-      if (merges && in_level > 1) {
-        *v = refused("ruby-merge: merge or auto over more than one annotation (layout-inline gives merged annotations one track, "
-                     "and not each annotation's box)",
-            "1b");
-        goto deliver;
-      }
+      /* The bases' own ruby-align, where it is not the annotation's (layout-inline's base_align): one for all the bases
+         the annotation spans, which layout-inline spreads as one. */
       for (size_t j = a->base_first; j <= a->base_last; j++) {
+        GLAYINLINE_AnnotationAlign one;
         if (plan->bases[j].kind == GLAY_RUBY_BASE_SPACE) {
           continue;
         }
-        if (!taken(*v = read_ruby_align(env, base_style(plan, &plan->bases[j], line), &balign))) {
+        if (!taken(*v = read_ruby_align(env, base_style(plan, &plan->bases[j], line), &one))) {
           goto deliver;
         }
-        if (balign != align) {
-          *v = refused("ruby-align on a ruby base other than on its annotation (layout-inline aligns both by one value)", "1b");
+        if (balign_set && one != balign) {
+          *v = refused("ruby-align differing among the ruby bases one annotation spans (layout-inline spreads them by one "
+                       "value)",
+              "1b");
           goto deliver;
         }
+        balign = one;
+        balign_set = true;
       }
       {
         const GMARK_CSS_Value * vis = get(as, env->p.visibility);
-        GMARK_CSS_Flow af = gmark_css_computed_flow(as);
         GLAYINLINE_Annotation one;
         /* CSS Ruby 1, 2.4: "If an annotation has 'visibility: collapse', it is hidden", as is one whose text is its
            base's, which layout-inline finds itself (auto-hidden). */
@@ -2844,11 +2895,6 @@ static GLAY_Result ruby_verdict_at(GLAY_InlineEnv * env, const GLAY_RubyPlan * p
         /* Emphasis marks over the annotation's own text (the sheet's `rt { text-emphasis: none }` aside): its child
            in layout-inline (ruby_desc()), which grows its track by them as by a nested ruby's annotations. */
         emphasis = glay__text_emphasis(&env->t, as, &one);
-        rtl = rtl || af.direction == GMARK_CSS_DIRECTION_RTL;
-        if (a->container) {
-          GMARK_CSS_Flow cf = gmark_css_computed_flow(style_on(line, a->container));
-          rtl = rtl || cf.direction == GMARK_CSS_DIRECTION_RTL;
-        }
       }
       /* Its text, white space processed. None is an empty annotation, which layout-inline sets as nothing along the
          line with its track over the base (CSS Ruby 1, 3.1.2 sizes an empty annotation container as one). */
@@ -2862,16 +2908,17 @@ static GLAY_Result ruby_verdict_at(GLAY_InlineEnv * env, const GLAY_RubyPlan * p
       n = held.length;
       /* CSS Ruby 1, 4.3: under space-around and space-between an annotation narrower than its column is spread at its
          justification opportunities (by its text-justify, CSS Text 4), and centered where it has none. layout-inline
-         centers it always, so an annotation that could be spread is refused. It compresses no annotation, so
+         spreads it at those of `text-justify: ruby` (the UA sheet's on rt, Appendix A.1), whatever its own; so one whose
+         own text-justify is another, and that could be spread by either, is refused. It compresses no annotation, so
          `text-justify: no-compress` asks nothing more of one. */
       if ((align == GLAYINLINE_ANNOTATION_ALIGN_SPACE_AROUND || align == GLAYINLINE_ANNOTATION_ALIGN_SPACE_BETWEEN) &&
-          annotation_justifiable(env, as, text, n)) {
-        *v = refused("ruby-align: space-around or space-between on a ruby annotation with a justification opportunity "
-                     "(layout-inline centers an annotation narrower than its base, and does not spread it)",
+          !has_keyword(get(as, env->t.text_justify), "ruby") &&
+          (annotation_justifiable(env, as, text, n, false) || annotation_justifiable(env, as, text, n, true))) {
+        *v = refused("ruby-align: space-around or space-between on a ruby annotation whose text-justify is not ruby, with a "
+                     "justification opportunity (layout-inline spreads an annotation at text-justify: ruby's)",
             "1b");
         goto deliver;
       }
-      rtl = rtl || bidi_text(text, n);
       if ((r = fonts_for(env, as, &afe, error)) != GLAY_OK) {
         goto deliver;
       }
@@ -2894,6 +2941,18 @@ static GLAY_Result ruby_verdict_at(GLAY_InlineEnv * env, const GLAY_RubyPlan * p
                                                                                                : 0;
         prev_side = level_side < 2 ? level_side : prev_side;
       }
+      if (merges && (held.child_count || (emphasis && n))) {
+        bool alone = true;
+        for (size_t j = 0; j < plan->annotation_count; j++) {
+          alone = alone && (j == i || plan->annotations[j].segment != a->segment || plan->annotations[j].level != a->level);
+        }
+        if (!alone) {
+          *v = refused("ruby-merge: merge or auto over an annotation holding a nested ruby or emphasis marks (layout-inline "
+                       "merges only annotations without children)",
+              "1b");
+          goto deliver;
+        }
+      }
       if (!a->white_space) {
         /* CSS Ruby 1, "Block-axis Interlinear Layout": an annotation container is sized "to contain exactly all of its
            ruby annotations' margin boxes", which inter-annotation white space is not. */
@@ -2911,6 +2970,13 @@ static GLAY_Result ruby_verdict_at(GLAY_InlineEnv * env, const GLAY_RubyPlan * p
         o->base_last = a->base_last;
         o->position = pos;
         o->align = align;
+        o->base_align = balign;
+        o->base_align_set = balign_set && balign != align;
+        o->parent_style = a->container ? style_on(line, a->container) : rs;
+        o->segment = a->segment;
+        o->level = a->level;
+        o->merge = merges && !merge_auto;
+        o->merge_auto = merges && merge_auto;
         o->overhang = overhang;
         o->hidden = hidden;
         o->white_space = a->white_space;
@@ -2925,33 +2991,16 @@ static GLAY_Result ruby_verdict_at(GLAY_InlineEnv * env, const GLAY_RubyPlan * p
       }
       ruby_ann_free(env->a, &held);
     }
+    /* CSS Ruby 1, 3.6: where the annotations, both sides together, are taller than the ruby container's line-height
+       leaves room for, leading is added "such that if a block consisted of three lines each containing ruby identical
+       to this, none of the ruby containers would overlap", without naming the side; layout-inline stands them in the
+       half-leading and adds the rest, R - 2h for R of annotations over a half-leading h (h negative included), on the
+       annotations' side, the "appropriate side(s)" the section allows. */
     *extent = worst[0] + worst[1];
-    /* CSS Ruby 1, 3.6: leading is added only where the ruby container's line-height is less than the distance from
-       the far side of its annotations over the base to the far side of those under it, "such that if a block
-       consisted of three lines each containing ruby identical to this, none of the ruby containers would overlap":
-       while the annotations, both sides together, are no taller than twice its half-leading h, the line does not
-       grow, and they stand in the neighboring lines' half-leading, as layout-inline lays them. Past that, and under a
-       line-height below the content area, the specification says how much leading is added and not on which side;
-       layout-inline adds it on the annotations' side. Where there is no half-leading (h = 0) the line grows by the
-       annotations on their side, as it does in both. */
-    if ((worst[0] > 0 || worst[1] > 0) && h != 0 && !(h > 0 && worst[0] + worst[1] <= 2 * h + 1e-9)) {
-      *v = refused("ruby annotations taller, both sides together, than twice the ruby container's half-leading where it has "
-                   "some (CSS Ruby 1, 3.6 adds leading for the rest without naming the side; layout-inline adds it on the "
-                   "annotations' side)",
-          "1b");
-      return GLAY_OK;
-    }
   }
-  /* CSS Ruby 1, 3.5: the ruby container and its internal boxes are isolates, their segments, bases and annotations
-     ordered by their containers' direction. layout-inline's annotations are byte ranges of the paragraph, each with its
-     text, which reordering does not keep together as columns, nor orders by a ruby's direction; so a ruby is laid out
-     only where the isolates change no order (bidi_kind()). */
-  if (rtl || bidi_paragraph(env, at)) {
-    *v = refused("ruby in bidirectional text (CSS Ruby 1, 3.5 isolates the ruby container and each base and annotation and "
-                 "orders them by their containers' direction; layout-inline's annotations are byte ranges of the paragraph, "
-                 "which reordering does not keep together as columns)",
-        "1b");
-  }
+  /* CSS Ruby 1, 3.5: the ruby container and its internal boxes are isolates (ruby_bidi()), its segments ordered by its
+     direction and its bases by their base container's, which layout-inline keeps as columns (each base its own box,
+     ruby_collect()); an annotation's text is laid out in its own direction (ruby_desc()). */
   return GLAY_OK;
 deliver:
   ruby_ann_free(env->a, &held);
@@ -3053,6 +3102,7 @@ typedef struct Contents {
   WhiteSpace ws;
   bool own;          /* a box of its own in layout-inline's tree (boxes_make()) */
   size_t tree, tree2; /* as an Elem's */
+  size_t parent_box;  /* the parent of its last piece made (boxes_make()) */
 } Contents;
 
 /* An initial letter (CSS Inline 3, 7): a ::first-letter with `initial-letter`, laid out as its own one-line paragraph at
@@ -3174,7 +3224,12 @@ typedef struct Build {
   const GLAY_Box * root_box;      /* the block container */
   RubyAnn * ruby;                 /* the ruby annotations, in the order their rubies are met */
   size_t ruby_count, ruby_cap;
+  /* The anonymous ruby boxes given layout-inline's tree (ruby_collect()), in document order, a parent before its
+     children. */
+  struct AnonBox * anon;
+  size_t anon_count, anon_cap;
   size_t * tree_elem;             /* each of layout-inline's inline boxes' Elem (boxes_make()); NULL none */
+  const GMARK_CSS_Computed_Style ** tree_style; /* each of those boxes' style (boxes_make()) */
   size_t tree_count;
   const Mark * mark;              /* the block overflow ellipsis to put in the text; NULL none */
   size_t mark_span;               /* its span once it is put there; SIZE_MAX not yet */
@@ -3186,6 +3241,9 @@ typedef struct Build {
   size_t * open;                  /* those whose content is being collected, innermost last */
   size_t ocount, ocap;
   size_t * tree_contents;         /* each of layout-inline's inline boxes' Contents, SIZE_MAX none (boxes_make()) */
+  /* The paragraph is bidirectional (boxes_make()): a right-to-left direction on its block container or an inline box in
+     it, or a character the bidirectional algorithm reorders by in its text (bidi_text()). */
+  bool bidi;
 } Build;
 
 static GLAY_Result push_span(Build * b, const char * text, size_t length, const GMARK_CSS_Computed_Style * style, size_t owner,
@@ -3724,6 +3782,55 @@ static const GLAY_Box * hosted_marker(const GLAY_InlineEnv * env, const GLAY_Box
 static GLAY_Result collect_run(Build * b, const GLAY_Box * k, const GLAY_Box * last, size_t cur, const GLAY_Box * plain,
     GLAY_Error * error);
 
+/* An anonymous ruby box (CSS Ruby 1, 2.2): a ruby container, base container or base that the box tree has no box for.
+   layout-inline places an annotation against its base's
+   box and gives the annotations of one level over the bases of one box one track (GLAYINLINE_Annotation::base_box), so
+   each base, each segment's base container and each ruby container is a box there: an anonymous one has no edges, no
+   strut and no vertical-align of its own, in its parent's style (anonymous boxes inherit, CSS 2 §9.2.1.1), and no
+   fragment. It holds spans [sf, se); its parent is Elem `parent_elem` (SIZE_MAX: the root inline box), inside that
+   Elem's Contents `in` (SIZE_MAX none), or the anonymous box `parent_anon` where that is not SIZE_MAX. */
+typedef struct AnonBox {
+  size_t parent_elem, parent_anon, in;
+  size_t sf, se;
+  const GMARK_CSS_Computed_Style * style;
+  size_t tree, tree2; /* as Elem's */
+  size_t parent_box;  /* the parent of its last piece made (boxes_make()) */
+} AnonBox;
+
+static GLAY_Result anon_put(Build * b, size_t parent_elem, size_t parent_anon, const GMARK_CSS_Computed_Style * style,
+    size_t * out, GLAY_Error * error) {
+  GLAY_Result r = GLAY_OK;
+  b->anon = (AnonBox *)grow(b->a, b->anon, &b->anon_cap, b->anon_count + 1, sizeof *b->anon, &r, error);
+  if (r != GLAY_OK) {
+    return r;
+  }
+  memset(&b->anon[b->anon_count], 0, sizeof *b->anon);
+  b->anon[b->anon_count].parent_elem = parent_elem;
+  b->anon[b->anon_count].parent_anon = parent_anon;
+  b->anon[b->anon_count].in =
+      b->ocount && b->contents[b->open[b->ocount - 1]].owner == parent_elem ? b->open[b->ocount - 1] : SIZE_MAX;
+  b->anon[b->anon_count].sf = b->anon[b->anon_count].se = b->count;
+  b->anon[b->anon_count].style = style;
+  *out = b->anon_count++;
+  return GLAY_OK;
+}
+
+/* The segment of base `i` of `plan`: that of an annotation over it; SIZE_MAX for none. */
+static size_t base_segment(const GLAY_RubyPlan * plan, size_t i) {
+  for (size_t j = 0; j < plan->annotation_count; j++) {
+    const GLAY_RubyAnnotation * a = &plan->annotations[j];
+    if (a->base_first <= i && i <= a->base_last && !a->white_space) {
+      return a->segment;
+    }
+  }
+  return SIZE_MAX;
+}
+
+/* Where a ruby base's or base container's box is: Elem `elem`, or anonymous box `anon` (SIZE_MAX: not there). */
+typedef struct RubyBox {
+  size_t elem, anon;
+} RubyBox;
+
 /* A ruby as layout-inline's ruby (CSS Ruby 1, 3): its container `ruby`, or (`ruby` NULL) the anonymous one around the run
    that `first` begins, in inline box `cur`. Its base level is the paragraph's spans, inside the container's inline box
    and its base containers' as the plan has them (an anonymous empty base an object of no advance), and its annotations
@@ -3735,6 +3842,7 @@ static GLAY_Result ruby_collect(Build * b, const GLAY_Box * ruby, const GLAY_Box
   GLAY_RubyPlan plan;
   RubyAnn * anns = NULL;
   size_t * spans = NULL; /* each base's spans: [spans[2i], spans[2i + 1]) */
+  RubyBox * where = NULL; /* each base's box, then each segment's base container's */
   Verdict v;
   GLAY_Result r;
   *laid = false;
@@ -3755,8 +3863,14 @@ static GLAY_Result ruby_collect(Build * b, const GLAY_Box * ruby, const GLAY_Box
     r = fail(error, GLAY_ERR_OOM, "Out of memory laying out a ruby", NULL);
     goto done;
   }
+  if (!(where = (RubyBox *)b->a->calloc_fn(b->a->ctx, plan.base_count + plan.segment_count + 1, sizeof *where))) {
+    r = fail(error, GLAY_ERR_OOM, "Out of memory laying out a ruby", NULL);
+    goto done;
+  }
   {
-    size_t owner = cur, bc = SIZE_MAX;
+    const GMARK_CSS_Computed_Style * rs = ruby_style(&plan, b->first != NULL);
+    RubyBox * seg_box = where + plan.base_count; /* each segment's base container */
+    size_t owner = cur, bc = SIZE_MAX, ruby_anon = SIZE_MAX, seg = SIZE_MAX, seg_anon = SIZE_MAX;
     const GLAY_Box * bc_box = NULL;
     if (ruby) {
       if ((r = enter(b, ruby, cur, error)) != GLAY_OK) {
@@ -3764,23 +3878,56 @@ static GLAY_Result ruby_collect(Build * b, const GLAY_Box * ruby, const GLAY_Box
       }
       owner = b->ecount - 1;
     }
+    /* An anonymous ruby container: an anonymous box. */
+    if (!ruby && (r = anon_put(b, cur, SIZE_MAX, rs, &ruby_anon, error)) != GLAY_OK) {
+      goto done;
+    }
     for (size_t i = 0; i < plan.base_count; i++) {
       const GLAY_RubyBase * base = &plan.bases[i];
-      size_t in;
-      if (base->container != bc_box) {
+      size_t in, s = SIZE_MAX, first_elem;
+      /* Its segment: that of the annotations over it, or for inter-base white space that no annotation spans, that of
+         the bases either side of it in one segment (inter-segment white space is in none). */
+      s = base_segment(&plan, i);
+      if (s == SIZE_MAX && base->kind == GLAY_RUBY_BASE_SPACE && seg != SIZE_MAX) {
+        size_t next = i + 1;
+        while (next < plan.base_count && plan.bases[next].kind == GLAY_RUBY_BASE_SPACE) {
+          next++;
+        }
+        s = next < plan.base_count && base_segment(&plan, next) == seg ? seg : SIZE_MAX;
+      }
+      if (base->container != bc_box || s != seg) {
         if (bc_box && (r = leave(b, bc, error)) != GLAY_OK) {
           goto done;
         }
+        if (seg_anon != SIZE_MAX) {
+          b->anon[seg_anon].se = b->count;
+        }
         bc_box = base->container;
+        seg = s;
+        seg_anon = SIZE_MAX;
         if (bc_box) {
           if ((r = enter(b, bc_box, owner, error)) != GLAY_OK) {
             goto done;
           }
           bc = b->ecount - 1;
+          /* Margin, border and padding do not apply to a base container (CSS Ruby 1, "Styling Ruby Boxes"). */
+          b->elems[bc].ms = b->elems[bc].me = b->elems[bc].bps = b->elems[bc].bpe = 0;
+          b->elems[bc].block_before = b->elems[bc].block_after = b->elems[bc].mbs = b->elems[bc].mbe = 0;
+        }
+        /* Each segment's base container: an anonymous one is an anonymous box. */
+        if (s != SIZE_MAX && !bc_box &&
+            (r = anon_put(b, ruby_anon != SIZE_MAX ? SIZE_MAX : owner, ruby_anon, rs, &seg_anon, error)) != GLAY_OK) {
+          goto done;
+        }
+        if (s != SIZE_MAX && s < plan.segment_count) {
+          seg_box[s].elem = seg_anon == SIZE_MAX ? bc : SIZE_MAX;
+          seg_box[s].anon = seg_anon;
         }
       }
       in = bc_box ? bc : owner;
       spans[2 * i] = b->count;
+      first_elem = b->ecount;
+      where[i].elem = where[i].anon = SIZE_MAX;
       if (base->kind == GLAY_RUBY_BASE_EMPTY) {
         if ((r = add_span(b, "\xEF\xBF\xBC", 3, in == SIZE_MAX ? b->root_style : b->elems[in].style, in, error)) != GLAY_OK) {
           goto done;
@@ -3792,12 +3939,36 @@ static GLAY_Result ruby_collect(Build * b, const GLAY_Box * ruby, const GLAY_Box
         goto done;
       }
       spans[2 * i + 1] = b->count;
+      if (base->kind == GLAY_RUBY_BASE_SPACE) {
+        continue;
+      }
+      if (base->kind == GLAY_RUBY_BASE_BOX && first_elem < b->ecount && b->elems[first_elem].box == base->first) {
+        where[i].elem = first_elem;
+      }
+      else {
+        /* An anonymous base (an empty one's object included): a box of its own over its spans, in its parent's style. */
+        const GMARK_CSS_Computed_Style * st = bc_box ? b->elems[bc].style : rs;
+        size_t k;
+        if ((r = anon_put(b, bc_box ? bc : owner, seg_anon != SIZE_MAX ? seg_anon : bc_box ? SIZE_MAX : ruby_anon, st, &k, error)) !=
+            GLAY_OK) {
+          goto done;
+        }
+        b->anon[k].sf = spans[2 * i];
+        b->anon[k].se = spans[2 * i + 1];
+        where[i].anon = k;
+      }
     }
     if (bc_box && (r = leave(b, bc, error)) != GLAY_OK) {
       goto done;
     }
+    if (seg_anon != SIZE_MAX) {
+      b->anon[seg_anon].se = b->count;
+    }
     if (ruby && (r = leave(b, owner, error)) != GLAY_OK) {
       goto done;
+    }
+    if (ruby_anon != SIZE_MAX) {
+      b->anon[ruby_anon].se = b->count;
     }
   }
   b->ruby = (RubyAnn *)grow(b->a, b->ruby, &b->ruby_cap, b->ruby_count + plan.annotation_count, sizeof *b->ruby, &r, error);
@@ -3806,11 +3977,40 @@ static GLAY_Result ruby_collect(Build * b, const GLAY_Box * ruby, const GLAY_Box
   }
   for (size_t i = 0; i < plan.annotation_count; i++) {
     RubyAnn * a = &anns[i];
+    a->plan = b->ruby_count;
     a->span_first = spans[2 * a->base_first];
     a->span_end = spans[2 * a->base_last + 1];
+    /* Its base's box: its base's, or over several bases its segment's base container (layout-inline's base_box). Inter-
+       annotation white space stands against none. */
+    a->base_elem = a->base_anon = SIZE_MAX;
+    if (!a->white_space && a->base_first == a->base_last) {
+      a->base_elem = where[a->base_first].elem;
+      a->base_anon = where[a->base_first].anon;
+    }
+    else if (!a->white_space && a->segment < plan.segment_count) {
+      a->base_elem = where[plan.base_count + a->segment].elem;
+      a->base_anon = where[plan.base_count + a->segment].anon;
+    }
     if (a->span_end == a->span_first) {
       r = fail(error, GLAY_ERR_INTERNAL, "A ruby base holds no text", NULL);
       goto done;
+    }
+    /* A base whose first content is an atomic inline, by layout-inline's ruby-align for it (its bases' own, or its
+       annotation's): text that may collapse away is not taken to be before it. */
+    if ((a->base_align_set ? a->base_align : a->align) != GLAYINLINE_ANNOTATION_ALIGN_START) {
+      for (size_t i = a->base_first; i <= a->base_last && !a->atom_first; i++) {
+        for (size_t k = spans[2 * i]; k < spans[2 * i + 1]; k++) {
+          bool content = b->info[k].atom != SIZE_MAX;
+          for (size_t c = b->info[k].start; c < b->info[k].end && !content; c++) {
+            content = b->text[c] != ' ' && b->text[c] != '\t' && b->text[c] != '\n' && b->text[c] != '\r' &&
+                      b->text[c] != '\f';
+          }
+          if (content) {
+            a->atom_first = b->info[k].atom != SIZE_MAX;
+            break;
+          }
+        }
+      }
     }
   }
   for (size_t i = 0; i < plan.annotation_count; i++) {
@@ -3825,6 +4025,7 @@ done:
   }
   b->a->free_fn(b->a->ctx, anns);
   b->a->free_fn(b->a->ctx, spans);
+  b->a->free_fn(b->a->ctx, where);
   glay__ruby_plan_free(env, &plan);
   return r;
 }
@@ -4992,6 +5193,101 @@ static GLAY_Result nested_on_line(RubyLine * o, const GLAYINLINE_LineAnnotation 
   return r;
 }
 
+/* Whether annotation `a` and the line's annotation `lj` (or one of its parts, where it is merged) are over the same
+   bases. */
+static bool same_bases(const Build * b, const Holder * h, const GLAYINLINE_LineAnnotation * lj, const RubyAnn * a) {
+  size_t parts = lj->part_count ? lj->part_count : 1;
+  for (size_t q = 0; q < parts; q++) {
+    size_t index = lj->part_count ? lj->parts[q].annotation_index : lj->annotation_index;
+    const RubyAnn * aj;
+    if (index >= h->ruby_of_count || h->ruby_of[index] == SIZE_MAX) {
+      continue;
+    }
+    aj = &b->ruby[h->ruby_of[index]];
+    if (aj != a && aj->span_first == a->span_first && aj->span_end == a->span_end) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/* Annotation `a`'s fragments on the line: its text in `box` of the line's annotation `la` (all of it, or its part of a
+   merged one, `part`), its annotation box over its bases' column, and its container. */
+static GLAY_Result ann_on_line(RubyLine * o, const Holder * h, const GLAYINLINE_LineAnnotation * la, const GLAYINLINE_Rect * box,
+    const RubyAnn * a, bool part, GLAY_Error * error) {
+  Build * b = o->b;
+  const GLAYINLINE_Line * l = o->l;
+  double lo, hi, top, bottom, own_top, own_bottom, text_lo, text_hi;
+  GLAY_Result r = GLAY_OK;
+  ann_rect(o, box, &lo, &hi, &top, &bottom);
+  text_lo = lo;
+  text_hi = hi;
+  /* An inter-character annotation is a column of its own beside its base (CSS Ruby 1, 4.1.1: not "part of the same
+     column as the base"): its box is the one layout-inline gives it. */
+  for (size_t k = 0; !(la->vertical && !o->vert) && k < l->run_count; k++) {
+    const GLAYINLINE_LineRun * run = &l->runs[k];
+    /* (Not the block overflow ellipsis, which goes between a divided base's pieces and is no base's.) */
+    if (run->span >= a->span_first && run->span < a->span_end && !run->hanging && !b->info[run->span].mark) {
+      /* (Its bases' runs without the inter-character columns spliced in after them: "An interlinear level on the same
+         base is placed over the base without the columns", layout-inline.) */
+      double rl = run->pos, rh = o->vert ? run->pos + run->advance : column_cut(l, rl, run->pos + run->advance);
+      lo = rl < lo ? rl : lo;
+      hi = rh > hi ? rh : hi;
+    }
+  }
+  /* And the other annotations of the same bases: an annotation of another level that hangs past the runs widens the
+     column this one spans too. */
+  for (size_t j = 0; j < l->annotation_count; j++) {
+    const GLAYINLINE_LineAnnotation * lj = &l->annotations[j];
+    if (lj == la || (la->vertical && !o->vert) || (lj->vertical && !o->vert) || lj->kind != GLAYINLINE_ANNOTATION_RUBY ||
+        !same_bases(b, h, lj, a)) {
+      continue;
+    }
+    for (size_t q = 0; q < (lj->part_count ? lj->part_count : 1); q++) {
+      double jl, jh, jt, jb;
+      if (lj->part_count) {
+        const RubyAnn * aj = lj->parts[q].annotation_index < h->ruby_of_count &&
+                                     h->ruby_of[lj->parts[q].annotation_index] != SIZE_MAX
+                                 ? &b->ruby[h->ruby_of[lj->parts[q].annotation_index]]
+                                 : NULL;
+        if (!aj || aj->span_first != a->span_first || aj->span_end != a->span_end) {
+          continue;
+        }
+      }
+      ann_rect(o, lj->part_count ? &lj->parts[q].box : &lj->box, &jl, &jh, &jt, &jb);
+      lo = jl < lo ? jl : lo;
+      hi = jh > hi ? jh : hi;
+    }
+  }
+  /* Its own content area across its text: across the line, or along it for an inter-character annotation, whose
+     column the annotations of the rubies nested in it widen beside their bases (ann_axes()). A merged annotation has
+     no nested rubies (layout-inline merges only siblings with no children). */
+  own_top = ann_across(o, la) ? lo : top;
+  own_bottom = ann_across(o, la) ? hi : bottom;
+  if (!part) {
+    ann_own(o, la, &own_top, &own_bottom);
+  }
+  if (a->box) {
+    /* (A part of a merged annotation is as long as its text in the track, which is not its own base's column.) */
+    double flo = part ? text_lo : lo, fhi = part ? text_hi : hi;
+    r = ann_frag(o, la, a->box, ann_across(o, la) ? top : flo, ann_across(o, la) ? bottom : fhi,
+        !part ? own_top : ann_across(o, la) ? text_lo : top, !part ? own_bottom : ann_across(o, la) ? text_hi : bottom, error);
+  }
+  if (r == GLAY_OK && a->container) {
+    if (la->vertical && !o->vert) {
+      /* "The ruby annotation container box of an inter-character annotation is sized and placed so that its content
+         box coincides exactly with that of the ruby base container box" (CSS Ruby 1, "Inter-character Ruby Layout"):
+         along the line its bases and their columns, across it their content area. */
+      inter_character_container(o, a, &lo, &hi, &top, &bottom);
+    }
+    r = container_add(o, a->container, lo, hi, top, bottom, error);
+  }
+  if (r == GLAY_OK && !part) {
+    r = nested_on_line(o, la, a, own_top, own_bottom, error);
+  }
+  return r;
+}
+
 /* The fragments of the ruby annotation boxes and annotation container boxes on line `v` (CSS Ruby 1, 3.1): an
    annotation box spans its column, the extent along the line of its bases' runs there (which hold the room its text
    takes past them, layout-inline's reservation) and of its text, and across the line its text's content area; an
@@ -5016,63 +5312,21 @@ static GLAY_Result ruby_on_line(Build * b, const Holder * h, const LineView * v,
   o.lb = lb;
   for (size_t i = 0; i < l->annotation_count && r == GLAY_OK; i++) {
     const GLAYINLINE_LineAnnotation * la = &l->annotations[i];
-    const RubyAnn * a;
-    double lo, hi, top, bottom, own_top, own_bottom;
-    if (la->kind != GLAYINLINE_ANNOTATION_RUBY || la->annotation_index >= h->ruby_of_count ||
-        h->ruby_of[la->annotation_index] == SIZE_MAX) {
+    /* A merged annotation (CSS Ruby 1, 4.2, `ruby-merge: merge`, or `auto` where layout-inline merged) is its
+       siblings' text set in one track: each sibling's annotation box is its part of the track, along the line where
+       its text is and across it the track's thickness, and its container spans all of them (layout-inline's
+       GLAYINLINE_LineAnnotation::parts). */
+    size_t parts = la->part_count ? la->part_count : 1;
+    if (la->kind != GLAYINLINE_ANNOTATION_RUBY) {
       continue;
     }
-    a = &b->ruby[h->ruby_of[la->annotation_index]];
-    ann_rect(&o, &la->box, &lo, &hi, &top, &bottom);
-    /* An inter-character annotation is a column of its own beside its base (CSS Ruby 1, 4.1.1: not "part of the same
-       column as the base"): its box is the one layout-inline gives it. */
-    for (size_t k = 0; !(la->vertical && !o.vert) && k < l->run_count; k++) {
-      const GLAYINLINE_LineRun * run = &l->runs[k];
-      if (run->span >= a->span_first && run->span < a->span_end && !run->hanging) {
-        /* (Its bases' runs without the inter-character columns spliced in after them: "An interlinear level on the same
-           base is placed over the base without the columns", layout-inline.) */
-        double rl = run->pos, rh = o.vert ? run->pos + run->advance : column_cut(l, rl, run->pos + run->advance);
-        lo = rl < lo ? rl : lo;
-        hi = rh > hi ? rh : hi;
-      }
-    }
-    /* And the other annotations of the same bases: an annotation of another level that hangs past the runs widens the
-       column this one spans too. */
-    for (size_t j = 0; j < l->annotation_count; j++) {
-      const GLAYINLINE_LineAnnotation * lj = &l->annotations[j];
-      const RubyAnn * aj;
-      if (j == i || (la->vertical && !o.vert) || (lj->vertical && !o.vert) || lj->kind != GLAYINLINE_ANNOTATION_RUBY ||
-          lj->annotation_index >= h->ruby_of_count || h->ruby_of[lj->annotation_index] == SIZE_MAX) {
+    for (size_t q = 0; q < parts && r == GLAY_OK; q++) {
+      size_t index = la->part_count ? la->parts[q].annotation_index : la->annotation_index;
+      const GLAYINLINE_Rect * box = la->part_count ? &la->parts[q].box : &la->box;
+      if (index >= h->ruby_of_count || h->ruby_of[index] == SIZE_MAX) {
         continue;
       }
-      aj = &b->ruby[h->ruby_of[lj->annotation_index]];
-      if (aj->span_first == a->span_first && aj->span_end == a->span_end) {
-        double jl, jh, jt, jb;
-        ann_rect(&o, &lj->box, &jl, &jh, &jt, &jb);
-        lo = jl < lo ? jl : lo;
-        hi = jh > hi ? jh : hi;
-      }
-    }
-    /* Its own content area across its text: across the line, or along it for an inter-character annotation, whose
-       column the annotations of the rubies nested in it widen beside their bases (ann_axes()). */
-    own_top = ann_across(&o, la) ? lo : top;
-    own_bottom = ann_across(&o, la) ? hi : bottom;
-    ann_own(&o, la, &own_top, &own_bottom);
-    if (a->box) {
-      r = ann_frag(&o, la, a->box, ann_across(&o, la) ? top : lo, ann_across(&o, la) ? bottom : hi, own_top, own_bottom, error);
-    }
-    if (r == GLAY_OK && a->container) {
-      if (la->vertical && !o.vert) {
-        /* "The ruby annotation container box of an inter-character annotation is sized and placed so that its content
-           box coincides exactly with that of the ruby base container box" (CSS Ruby 1, "Inter-character Ruby Layout"):
-           along the line its bases and their columns, across it their content area (a base's font is its ruby
-           container's, else refused). */
-        inter_character_container(&o, a, &lo, &hi, &top, &bottom);
-      }
-      r = container_add(&o, a->container, lo, hi, top, bottom, error);
-    }
-    if (r == GLAY_OK) {
-      r = nested_on_line(&o, la, a, own_top, own_bottom, error);
+      r = ann_on_line(&o, h, la, box, &b->ruby[h->ruby_of[index]], la->part_count != 0, error);
     }
   }
   for (size_t c = 0; c < o.cn && r == GLAY_OK; c++) {
@@ -6597,12 +6851,33 @@ static GLAY_Result ruby_desc(Para * p, const RubyAnn * a, GLAYINLINE_Annotation 
   x->style.line_height.kind = GLAYINLINE_LINE_HEIGHT_LENGTH;
   /* Inter-annotation white space takes no room across its level (ruby_verdict()). */
   x->style.line_height.value = a->white_space ? 0 : (fe->ascent + fe->descent) * size;
+  /* On its track's baseline: an annotation's own vertical-align is refused (ruby_verdict()). */
   x->style.alignment = GLAYINLINE_ALIGNMENT_BASELINE;
   x->style.baseline_shift = GLAYINLINE_BASELINE_SHIFT_NONE;
   x->style.baseline_shift_value = 0;
+  if (!a->white_space) {
+    /* Set in its own direction (CSS Ruby 1, 3.5: it is ordered with its base by its base container's direction, which
+       layout-inline does with the base's box, and its own text is laid out in its own inline base direction). */
+    x->style.direction = span_direction(a->style);
+  }
+  {
+    /* Its own white-space-collapse and text-wrap-mode (CSS Text 3, 4.1.1 and 5.1: the box that holds the text says),
+       its `rt`'s or, for an anonymous annotation, its container's (CSS Ruby 1, Appendix A.1 gives both `nowrap`); an
+       annotation that does not wrap stays whole over the first piece of a base a forced break divides (CSS Ruby 1,
+       "Breaking Within Bases"). */
+    WhiteSpace w;
+    read_white_space(env, a->style, &w);
+    x->has_white_space = true;
+    x->white_space_collapse = w.collapse;
+    x->no_wrap = w.no_wrap;
+  }
   x->text = a->text;
   x->text_length = a->length;
   x->align = a->align;
+  x->base_align = a->base_align;
+  x->base_align_set = a->base_align_set;
+  x->merge = a->merge;
+  x->merge_auto = a->merge_auto;
   x->overhang = a->overhang;
   x->hidden = a->hidden;
   x->white_space = a->white_space;
@@ -6661,7 +6936,7 @@ static GLAY_Result ruby_make(Para * p, bool * clamped, GLAY_Error * error) {
   Holder * h = p->h;
   size_t ne = p->po.annotation_count, n = ne + b->ruby_count;
   GLAYINLINE_Annotation * out;
-  size_t * of;
+  size_t * of, * key;
   GLAY_Result r;
   if (!b->ruby_count) {
     return GLAY_OK;
@@ -6675,28 +6950,68 @@ static GLAY_Result ruby_make(Para * p, bool * clamped, GLAY_Error * error) {
     out[i] = p->po.annotations[i];
     of[i] = SIZE_MAX;
   }
+  key = (size_t *)b->a->calloc_fn(b->a->ctx, n, sizeof *key);
+  if (!key) {
+    return fail(error, GLAY_ERR_OOM, "Out of memory setting a paragraph's ruby", NULL);
+  }
+  for (size_t i = 0; i < ne; i++) {
+    key[i] = out[i].base_start;
+  }
   for (size_t j = 0; j < b->ruby_count; j++) {
     const RubyAnn * a = &b->ruby[j];
     GLAYINLINE_Annotation * x = &out[ne + j];
+    size_t first = j; /* the first annotation of its merging level */
     if ((r = ruby_desc(p, a, x, clamped, error)) != GLAY_OK) {
+      b->a->free_fn(b->a->ctx, key);
       return r;
     }
     x->base_start = b->info[a->span_first].start;
     x->base_end = b->info[a->span_end - 1].end;
     of[ne + j] = j;
+    /* Its base's box: none where the block overflow ellipsis divides it (a box in two pieces, neither covering the
+       base), where layout-inline stands it against the base's text as it does without one. */
+    if (a->base_elem != SIZE_MAX && !b->elems[a->base_elem].tree2) {
+      x->base_box = b->elems[a->base_elem].tree;
+    }
+    else if (a->base_anon != SIZE_MAX && !b->anon[a->base_anon].tree2) {
+      x->base_box = b->anon[a->base_anon].tree;
+    }
+    /* A merging level (merge_verdict()): its siblings are next to one another in layout-inline's list and set in one
+       style, alike as they are; a level of one annotation merges with nothing. */
+    if (a->merge || a->merge_auto) {
+      size_t count = 0;
+      for (size_t k = 0; k < b->ruby_count; k++) {
+        const RubyAnn * o = &b->ruby[k];
+        if (o->plan == a->plan && o->segment == a->segment && o->level == a->level) {
+          first = count++ ? first : k;
+        }
+      }
+      if (count < 2) {
+        x->merge = x->merge_auto = false;
+        first = j;
+      }
+      else if (first != j) {
+        x->style = out[ne + first].style;
+      }
+    }
+    key[ne + j] = first == j ? x->base_start : b->info[b->ruby[first].span_first].start;
   }
-  /* Stable, by base range (insertion: a paragraph's annotations are few, and nearly in order). */
+  /* Stable, by base range, a merging level by its first's (insertion: a paragraph's annotations are few, and nearly in
+     order). */
   for (size_t i = 1; i < n; i++) {
     GLAYINLINE_Annotation t = out[i];
-    size_t to = of[i], k = i;
-    while (k > 0 && out[k - 1].base_start > t.base_start) {
+    size_t to = of[i], tk = key[i], k = i;
+    while (k > 0 && key[k - 1] > tk) {
       out[k] = out[k - 1];
       of[k] = of[k - 1];
+      key[k] = key[k - 1];
       k--;
     }
     out[k] = t;
     of[k] = to;
+    key[k] = tk;
   }
+  b->a->free_fn(b->a->ctx, key);
   p->po.annotations = out;
   p->po.annotation_count = n;
   h->ruby_of = of;
@@ -6749,7 +7064,7 @@ static GLAY_Result box_fill(Para * p, const Elem * e, GLAYINLINE_InlineBox * x, 
   letter_sized(p, &x->style);
   /* Its `unicode-bidi`, in its used direction, round all its content (CSS Writing Modes 4, 2.2): nested in its parent
      box's, and opened again after a paragraph break inside it, by layout-inline. */
-  if ((x->style.unicode_bidi = bidi_kind(env, e->style)) != GLAYINLINE_UNICODE_BIDI_NORMAL) {
+  if ((x->style.unicode_bidi = ruby_bidi(env, e->style, b->bidi)) != GLAYINLINE_UNICODE_BIDI_NORMAL) {
     x->style.direction = span_direction(e->style);
   }
   if (shifted(&e->shift)) {
@@ -6816,6 +7131,195 @@ static void contents_own(Build * b) {
   }
 }
 
+/* Where anonymous box `k` is against the block overflow ellipsis's span `m`, as mark_side(). */
+static MarkSide anon_side(const AnonBox * k, size_t m) {
+  if (m == SIZE_MAX) {
+    return MARK_BEFORE;
+  }
+  return k->se <= m ? MARK_BEFORE : k->sf > m ? MARK_AFTER : MARK_AROUND;
+}
+
+/* Whether pass `pass` of boxes_make() makes a piece of a box on side `side` of the ellipsis. */
+static bool pass_takes(int pass, MarkSide side) {
+  return pass == 0 ? side != MARK_AFTER : pass == 1 ? side == MARK_AROUND : side == MARK_AFTER;
+}
+
+/* The index + 1 of the piece of a box made in pass `pass` that what follows in it is in (0: the root inline box). */
+static size_t piece_of(int pass, size_t tree, size_t tree2) {
+  return pass > 0 && tree2 ? tree2 : tree;
+}
+
+/* The tree index + 1 of the nearest of layout-inline's boxes that what is directly in Elem `up` and inside its
+   Contents `in` (SIZE_MAX none) is in, in pass `pass`: the nearest Contents that is a box of its own, else the nearest
+   Elem that is one of layout-inline's (0: the root inline box). */
+static size_t elem_piece(const Build * b, size_t up, size_t in, int pass) {
+  in = contents_box(b, in);
+  if (in != SIZE_MAX) {
+    return piece_of(pass, b->contents[in].tree, b->contents[in].tree2);
+  }
+  while (up != SIZE_MAX && !b->elems[up].tree) {
+    in = contents_box(b, b->elems[up].in);
+    if (in != SIZE_MAX) {
+      return piece_of(pass, b->contents[in].tree, b->contents[in].tree2);
+    }
+    up = b->elems[up].parent;
+  }
+  return up == SIZE_MAX ? 0 : piece_of(pass, b->elems[up].tree, b->elems[up].tree2);
+}
+
+/* Whether Elem `x` is Elem `top` or inside it. */
+static bool elem_within(const Build * b, size_t x, size_t top) {
+  for (; x != SIZE_MAX; x = b->elems[x].parent) {
+    if (x == top) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/* Whether Elem `i` is around anonymous box `k`: the Elem its outermost anonymous ancestor is in is `i` or in it. */
+static bool elem_around(const Build * b, size_t i, const AnonBox * k) {
+  while (k->parent_anon != SIZE_MAX) {
+    k = &b->anon[k->parent_anon];
+  }
+  return k->parent_elem != SIZE_MAX && elem_within(b, k->parent_elem, i);
+}
+
+/* The parent, in pass `pass`, of a box whose parent would otherwise be `parent` (a tree index + 1) and whose spans are
+   `sf` to `se` (`sf` == `se`: empty there): the innermost anonymous ruby box already made in that parent that holds
+   those spans. A `display: contents` element's box goes inside an anonymous box that holds all it does (and its text
+   is then treated as its own white space says: anon_emit()). */
+static size_t anon_holder(const Build * b, size_t parent, size_t sf, size_t se, int pass) {
+  for (size_t k = 0; k < b->anon_count; k++) {
+    const AnonBox * a = &b->anon[k];
+    size_t piece = piece_of(pass, a->tree, a->tree2);
+    if (piece && piece != parent && a->parent_box == parent && a->sf <= sf && (sf == se ? sf < a->se : se <= a->se)) {
+      parent = piece;
+    }
+  }
+  return parent;
+}
+
+/* Anonymous box `k`'s piece for pass `pass` (boxes_make()), `mbe` the end of the ellipsis's box. */
+static GLAY_Result anon_emit(Para * p, size_t k, int pass, size_t m, size_t mbe, bool * clamped, GLAY_Error * error) {
+  Build * b = &p->b;
+  Holder * h = p->h;
+  AnonBox * a = &b->anon[k];
+  GLAYINLINE_InlineBox * x = &h->boxes[h->box_count];
+  MarkSide side = anon_side(a, m);
+  bool second = pass > 0 && side == MARK_AROUND;
+  GMARK_CSS_Flow f = gmark_css_computed_flow(a->style);
+  GLAY_Result r;
+  x->parent = a->parent_anon != SIZE_MAX
+                  ? piece_of(pass, b->anon[a->parent_anon].tree, b->anon[a->parent_anon].tree2)
+                  : elem_piece(b, a->parent_elem, a->in, pass);
+  /* Inside the innermost `display: contents` element's box made in that parent that holds more than it. */
+  for (size_t g = 0; g < b->ccount; g++) {
+    const Contents * c = &b->contents[g];
+    size_t piece = piece_of(pass, c->tree, c->tree2);
+    if (piece && piece != x->parent && c->parent_box == x->parent && c->first <= a->sf && a->se <= c->end &&
+        (c->first < a->sf || a->se < c->end)) {
+      x->parent = piece;
+    }
+  }
+  a->parent_box = x->parent;
+  x->start = b->info[a->sf].start;
+  x->end = b->info[a->se - 1].end;
+  if ((r = text_style(b->env, a->style, &x->style, clamped, error)) != GLAY_OK ||
+      (r = text_props(b->env, a->style, glay__inline_lang(b->env, b->root_box), &x->style, &h->store, error)) != GLAY_OK) {
+    return r;
+  }
+  letter_sized(p, &x->style);
+  x->direction = gmark_css_flow_used_direction(&f) == GMARK_CSS_DIRECTION_RTL ? GFNT_BIDI_RTL : GFNT_BIDI_LTR;
+  /* Isolated, in its own direction (CSS Ruby 1, 3.5: isolation is forced on every internal ruby box and the ruby
+     container, an anonymous one's `unicode-bidi` being the initial `normal`); on its parent's baseline; no strut of
+     its own, its parent's being the same; and no white space of its own (paragraph_make()): what it holds is
+     treated as its own element says, and a line breaks between two characters as their nearest common ancestor
+     element's text-wrap-mode allows (CSS Text 4, #white-space-wrapping), which an anonymous box is not. */
+  x->style.unicode_bidi = b->bidi ? GLAYINLINE_UNICODE_BIDI_ISOLATE : GLAYINLINE_UNICODE_BIDI_NORMAL; /* (ruby_bidi()) */
+  x->style.direction = b->bidi ? span_direction(a->style) : GLAYINLINE_SPAN_DIRECTION_PARAGRAPH;
+  x->style.alignment = GLAYINLINE_ALIGNMENT_BASELINE;
+  x->style.baseline_shift = GLAYINLINE_BASELINE_SHIFT_NONE;
+  x->style.baseline_shift_value = 0;
+  x->no_strut = true;
+  if (pass > 0 && m != SIZE_MAX) {
+    x->start = x->start > mbe ? x->start : mbe;
+    x->end = x->end > mbe ? x->end : mbe;
+  }
+  if (side == MARK_AROUND && !second) {
+    x->end = b->info[m].start;
+  }
+  b->tree_elem[h->box_count] = SIZE_MAX;
+  b->tree_contents[h->box_count] = SIZE_MAX;
+  b->tree_style[h->box_count] = NULL;
+  *(second ? &a->tree2 : &a->tree) = ++h->box_count;
+  return GLAY_OK;
+}
+
+/* Contents `g`'s box for pass `pass` (boxes_make()). */
+static void contents_emit(Para * p, size_t g, int pass, size_t m, size_t mbe) {
+  Build * b = &p->b;
+  Holder * h = p->h;
+  Contents * c = &b->contents[g];
+  GLAYINLINE_InlineBox * x = &h->boxes[h->box_count];
+  bool second = pass > 0 && contents_side(c, m) == MARK_AROUND;
+  x->parent = c->parent_box = anon_holder(b, elem_piece(b, c->owner, c->parent, pass), c->first, c->end, pass);
+  x->start = b->info[c->first].start;
+  x->end = b->info[c->end - 1].end;
+  x->no_strut = true;
+  if (pass > 0 && m != SIZE_MAX) {
+    x->start = x->start > mbe ? x->start : mbe;
+    x->end = x->end > mbe ? x->end : mbe;
+  }
+  if (contents_side(c, m) == MARK_AROUND && !second) {
+    x->end = b->info[m].start;
+  }
+  b->tree_elem[h->box_count] = SIZE_MAX;
+  b->tree_contents[h->box_count] = g;
+  b->tree_style[h->box_count] = NULL;
+  *(second ? &c->tree2 : &c->tree) = ++h->box_count;
+}
+
+/* The anonymous boxes and `display: contents` elements' boxes of pass `pass` not yet made that go before Elem `i`
+   (SIZE_MAX: all that are left): anonymous boxes that begin before it, or where it begins and not inside it, and
+   Contents begun before it; each in the order they begin, and of two that begin together the one that holds the
+   other first (a Contents with the same spans as an anonymous box inside it). */
+static GLAY_Result loose_flush(Para * p, size_t i, int pass, size_t * g, size_t m, size_t mbe, bool * clamped,
+    GLAY_Error * error) {
+  Build * b = &p->b;
+  const Elem * e = i != SIZE_MAX ? &b->elems[i] : NULL;
+  size_t k = 0;
+  GLAY_Result r;
+  for (;;) {
+    const AnonBox * a = NULL;
+    const Contents * c = NULL;
+    for (; k < b->anon_count; k++) {
+      a = &b->anon[k];
+      if (pass_takes(pass, anon_side(a, m)) && !(pass == 1 ? a->tree2 : a->tree) &&
+          (!e || a->sf < e->first || (a->sf == e->first && !elem_around(b, i, a)))) {
+        break;
+      }
+    }
+    a = k < b->anon_count ? &b->anon[k] : NULL;
+    for (; *g < b->ccount && (!e || b->contents[*g].efirst <= i); ++*g) {
+      c = &b->contents[*g];
+      if (c->own && pass_takes(pass, contents_side(c, m))) {
+        break;
+      }
+    }
+    c = *g < b->ccount && (!e || b->contents[*g].efirst <= i) ? &b->contents[*g] : NULL;
+    if (!a && !c) {
+      return GLAY_OK;
+    }
+    if (c && (!a || c->first < a->sf || (c->first == a->sf && c->end > a->se))) {
+      contents_emit(p, (*g)++, pass, m, mbe);
+    }
+    else if ((r = anon_emit(p, k++, pass, m, mbe, clamped, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+}
+
 /* layout-inline's inline boxes (Build::tree_elem), in document order, a parent before its children. The block overflow
    ellipsis's span is a box of its own, a child of the root inline box, in its own style (Mark); a box it is inserted
    inside is two pieces, the one before it without its end edge and the one after without its start edge (as a box
@@ -6826,7 +7330,8 @@ static void contents_own(Build * b) {
    necessary) and are not at the start of the next; whatever box they are in begins, or is empty, after them. Their
    text keeps its own style. A `display: contents` element that is a box of its own (Contents, contents_own()) goes
    before the first Elem in it, round its spans, a child of the box it is in (Build::tree_contents); its style is
-   paragraph_make()'s, once the box it is in has its own. */
+   paragraph_make()'s, once the box it is in has its own. The anonymous ruby boxes (AnonBox) go among them where they
+   begin, a box inside one being its child. */
 static GLAY_Result boxes_make(Para * p, bool * clamped, GLAY_Error * error) {
   Build * b = &p->b;
   Holder * h = p->h;
@@ -6834,8 +7339,11 @@ static GLAY_Result boxes_make(Para * p, bool * clamped, GLAY_Error * error) {
   size_t n = 0, m = b->mark_span, mbe = 0;
   GLAY_Result r;
   contents_own(b);
+  /* (The text is the holder's by now: paragraph_make().) */
+  b->bidi = bidi_text(h->text, h->text_length) || rtl_style(b->root_style);
   for (size_t i = 0; i < b->ecount; i++) {
     Elem * e = &b->elems[i];
+    b->bidi = b->bidi || rtl_style(e->style);
     e->tree = e->tree2 = 0;
     n += in_tree(env, e) ? 1 + (mark_side(b, e, m) == MARK_AROUND) : 0;
   }
@@ -6844,13 +7352,18 @@ static GLAY_Result boxes_make(Para * p, bool * clamped, GLAY_Error * error) {
     c->tree = c->tree2 = 0;
     n += c->own ? 1 + (contents_side(c, m) == MARK_AROUND) : 0;
   }
+  for (size_t k = 0; k < b->anon_count; k++) {
+    b->anon[k].tree = b->anon[k].tree2 = 0;
+    n += 1 + (anon_side(&b->anon[k], m) == MARK_AROUND);
+  }
   n += m != SIZE_MAX;
   if (!n) {
     return GLAY_OK;
   }
   if (!(h->boxes = (GLAYINLINE_InlineBox *)b->a->calloc_fn(b->a->ctx, n, sizeof *h->boxes)) ||
       !(b->tree_elem = (size_t *)b->a->calloc_fn(b->a->ctx, n, sizeof *b->tree_elem)) ||
-      !(b->tree_contents = (size_t *)b->a->calloc_fn(b->a->ctx, n, sizeof *b->tree_contents))) {
+      !(b->tree_contents = (size_t *)b->a->calloc_fn(b->a->ctx, n, sizeof *b->tree_contents)) ||
+      !(b->tree_style = (const GMARK_CSS_Computed_Style **)b->a->calloc_fn(b->a->ctx, n, sizeof *b->tree_style))) {
     return fail(error, GLAY_ERR_OOM, "Out of memory building a paragraph's inline boxes", NULL);
   }
   /* 0: the boxes before the ellipsis and the first pieces of those around it; 1: the ellipsis's box and the second
@@ -6867,64 +7380,22 @@ static GLAY_Result boxes_make(Para * p, bool * clamped, GLAY_Error * error) {
       x->style = h->spans[m].style;
       b->tree_elem[h->box_count] = SIZE_MAX;
       b->tree_contents[h->box_count] = SIZE_MAX;
+      b->tree_style[h->box_count] = b->mark->style;
       b->mark_box = h->box_count++;
     }
-    for (size_t i = 0; i <= b->ecount; i++) {
-      Elem * e = i < b->ecount ? &b->elems[i] : NULL;
-      MarkSide side;
+    for (size_t i = 0; i < b->ecount; i++) {
+      Elem * e = &b->elems[i];
+      MarkSide side = mark_side(b, e, m);
       GLAYINLINE_InlineBox * x;
-      size_t up, in;
-      bool second;
-      /* The `display: contents` elements that begin before it. */
-      for (; g < b->ccount && (!e || b->contents[g].efirst <= i); g++) {
-        Contents * c = &b->contents[g];
-        side = contents_side(c, m);
-        second = pass > 0 && side == MARK_AROUND;
-        if (!c->own || (pass == 0 && side == MARK_AFTER) || (pass == 1 && side != MARK_AROUND) ||
-            (pass == 2 && side != MARK_AFTER)) {
-          continue;
-        }
-        x = &h->boxes[h->box_count];
-        in = contents_box(b, c->parent);
-        up = c->owner;
-        while (in == SIZE_MAX && up != SIZE_MAX && !b->elems[up].tree) {
-          up = b->elems[up].parent;
-        }
-        x->parent = in != SIZE_MAX ? (pass > 0 && b->contents[in].tree2 ? b->contents[in].tree2 : b->contents[in].tree)
-                    : up == SIZE_MAX ? 0
-                                     : pass > 0 && b->elems[up].tree2 ? b->elems[up].tree2 : b->elems[up].tree;
-        x->start = b->info[c->first].start;
-        x->end = b->info[c->end - 1].end;
-        x->no_strut = true;
-        if (pass > 0 && m != SIZE_MAX) {
-          x->start = x->start > mbe ? x->start : mbe;
-          x->end = x->end > mbe ? x->end : mbe;
-        }
-        if (side == MARK_AROUND && !second) {
-          x->end = b->info[m].start;
-        }
-        b->tree_elem[h->box_count] = SIZE_MAX;
-        b->tree_contents[h->box_count] = g;
-        *(second ? &c->tree2 : &c->tree) = ++h->box_count;
+      bool second = pass > 0 && side == MARK_AROUND;
+      if ((r = loose_flush(p, i, pass, &g, m, mbe, clamped, error)) != GLAY_OK) {
+        return r;
       }
-      if (!e) {
-        break;
-      }
-      side = mark_side(b, e, m);
-      second = pass > 0 && side == MARK_AROUND;
-      if (!in_tree(env, e) || (pass == 0 && side == MARK_AFTER) || (pass == 1 && side != MARK_AROUND) ||
-          (pass == 2 && side != MARK_AFTER)) {
+      if (!in_tree(env, e) || !pass_takes(pass, side)) {
         continue;
       }
       x = &h->boxes[h->box_count];
-      in = contents_box(b, e->in);
-      up = e->parent;
-      while (in == SIZE_MAX && up != SIZE_MAX && !b->elems[up].tree) {
-        up = b->elems[up].parent;
-      }
-      x->parent = in != SIZE_MAX ? (pass > 0 && b->contents[in].tree2 ? b->contents[in].tree2 : b->contents[in].tree)
-                  : up == SIZE_MAX ? 0
-                                   : pass > 0 && b->elems[up].tree2 ? b->elems[up].tree2 : b->elems[up].tree;
+      x->parent = anon_holder(b, elem_piece(b, e->parent, e->in, pass), e->first, e->empty ? e->first : e->last + 1, pass);
       x->start = e->empty ? e->at : b->info[e->first].start;
       x->end = e->empty ? e->at : b->info[e->last].end;
       if ((r = box_fill(p, e, x, clamped, error)) != GLAY_OK) {
@@ -6946,7 +7417,11 @@ static GLAY_Result boxes_make(Para * p, bool * clamped, GLAY_Error * error) {
       }
       b->tree_elem[h->box_count] = i;
       b->tree_contents[h->box_count] = SIZE_MAX;
+      b->tree_style[h->box_count] = e->style;
       *(second ? &e->tree2 : &e->tree) = ++h->box_count;
+    }
+    if ((r = loose_flush(p, SIZE_MAX, pass, &g, m, mbe, clamped, error)) != GLAY_OK) {
+      return r;
     }
   }
   b->tree_count = h->box_count;
@@ -7371,8 +7846,11 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
       if (p->b.tree_contents[k] != SIZE_MAX) {
         w = p->b.contents[p->b.tree_contents[k]].ws;
       }
+      else if (p->b.tree_style[k]) {
+        read_white_space(env, p->b.tree_style[k], &w);
+      }
       else {
-        read_white_space(env, p->b.tree_elem[k] == SIZE_MAX ? p->b.mark->style : p->b.elems[p->b.tree_elem[k]].style, &w);
+        continue; /* an anonymous ruby box's is its parent's (anon_emit()) */
       }
       h->boxes[k].has_white_space = true;
       h->boxes[k].white_space_collapse =
@@ -7533,6 +8011,8 @@ static void paragraph_free(const GLAY_Allocator * a, Para * p) {
   a->free_fn(a->ctx, p->b.tree_contents);
   a->free_fn(a->ctx, p->b.contents);
   a->free_fn(a->ctx, p->b.open);
+  a->free_fn(a->ctx, p->b.tree_style);
+  a->free_fn(a->ctx, p->b.anon);
   for (size_t i = 0; i < p->b.ruby_count; i++) {
     ruby_ann_free(a, &p->b.ruby[i]);
   }
@@ -8204,6 +8684,81 @@ static void inline_refuse(GLAY_InlineOut * out, const char * feature, const char
   }
 }
 
+/* An atomic inline in a ruby base whose margin box reaches past the base's content area, refused: CSS Ruby 1 stands an
+   annotation against its base's margin box ("Block-axis Interlinear Layout"), which the text's font gives (the base's,
+   base_verdict()), and layout-inline against the object where it reaches further; or one set off the baseline. */
+static void ruby_atom_reach(GLAY_InlineEnv * env, const Para * p, GLAY_InlineOut * out) {
+  const Build * b = &p->b;
+  for (size_t k = 0; k < b->ruby_count; k++) {
+    for (size_t s = b->ruby[k].span_first; s < b->ruby[k].span_end && s < b->count; s++) {
+      const GLAYINLINE_InlineObject * ob = p->h->spans[s].style.inline_object;
+      const GLAY_FontEntry * fe = NULL;
+      GLAY_Error ignored;
+      double size = 0;
+      if (b->info[s].atom == SIZE_MAX || !ob) {
+        continue;
+      }
+      memset(&ignored, 0, sizeof ignored);
+      if (fonts_for(env, b->info[s].style, &fe, &ignored) != GLAY_OK || !fe) {
+        continue; /* a style with no face is refused where it is checked */
+      }
+      read_size(env, b->info[s].style, &size, NULL);
+      if (b->info[s].own_shift || ob->ascent > fe->ascent * size + 1e-9 || ob->descent > fe->descent * size + 1e-9) {
+        inline_refuse(out,
+            "an atomic inline in a ruby base whose margin box reaches past the base's content area (CSS Ruby 1 stands an "
+            "annotation against the base's margin box, layout-inline against the atomic inline)",
+            "1b");
+        return;
+      }
+    }
+  }
+}
+
+/* An atomic inline first in a ruby base that layout-inline spreads in a wider column, refused: it spreads a base by its
+   ruby-align (CSS Ruby 1, 4.3), the room before its content in its first run, and moves its text by it but not an
+   object it begins with: under `space-around` a 40px base in an 80px column is 20px in, its first letter there, but an
+   object first in it at the column's start. A column is wider than its base where an annotation over it is longer than
+   the base's runs together (their advances; their places are after spreading). */
+static void ruby_atoms_check(const Para * p, GLAY_InlineOut * out) {
+  const Build * b = &p->b;
+  const Holder * h = p->h;
+  for (size_t li = 0; h->ruby_of && li < h->layout.line_count; li++) {
+    const GLAYINLINE_Line * l = &h->layout.lines[li];
+    for (size_t j = 0; j < l->annotation_count; j++) {
+      const GLAYINLINE_LineAnnotation * la = &l->annotations[j];
+      size_t parts = la->part_count ? la->part_count : 1;
+      bool spread = false;
+      double base = 0, along;
+      bool any = false;
+      if (la->kind != GLAYINLINE_ANNOTATION_RUBY || la->position == GLAYINLINE_ANNOTATION_INTER_CHARACTER) {
+        continue; /* (an inter-character annotation stands beside its base, and spreads none) */
+      }
+      for (size_t q = 0; q < parts; q++) {
+        size_t index = la->part_count ? la->parts[q].annotation_index : la->annotation_index;
+        spread = spread || (index < h->ruby_of_count && h->ruby_of[index] != SIZE_MAX && b->ruby[h->ruby_of[index]].atom_first);
+      }
+      if (!spread) {
+        continue;
+      }
+      for (size_t k = 0; k < l->run_count; k++) {
+        const GLAYINLINE_LineRun * run = &l->runs[k];
+        if (run->start >= la->base_start && run->end <= la->base_end && run->end > run->start) {
+          base += run->advance;
+          any = true;
+        }
+      }
+      along = vertical_flow(b->flow) ? la->box.height : la->box.width;
+      if (any && along > base + 1e-6) {
+        inline_refuse(out,
+            "an atomic inline first in a ruby base whose ruby-align is not start, in a column wider than the base "
+            "(layout-inline spreads a base in its column by moving its text, not an inline object it begins with)",
+            "1b");
+        return;
+      }
+    }
+  }
+}
+
 /* Where the clamp count puts the clamp point among the lines of `laid` and which line the block overflow ellipsis goes
    on (`*ep` and `*eli`; NULL: none). CSS Overflow 4, `block-ellipsis`: it affects "a line box that immediately precedes
    ... a clamp point when both participate in the same independent formatting context", "ignoring any intervening ...
@@ -8461,18 +9016,6 @@ static GLAY_Result cut_push(const GLAY_Allocator * a, const Para * lp, size_t st
    overflow ellipsis to fit on the line, applying [[css-text-4#white-space-rules]] including
    [[css-text-4#white-space-phase-2]] before insertion": the byte before the collapsible spaces that would hang there,
    which in the layout with the ellipsis hang after it. */
-/* Whether a ruby base of paragraph `p` is divided across line `l`'s start or end (by a forced break in it). */
-static bool ruby_divided_at(const Para * p, const GLAYINLINE_Line * l) {
-  for (size_t i = 0; i < p->po.annotation_count; i++) {
-    const GLAYINLINE_Annotation * x = &p->po.annotations[i];
-    if (x->kind == GLAYINLINE_ANNOTATION_RUBY && !x->group_break &&
-        ((x->base_start < l->end && x->base_end > l->end) || (x->base_start < l->start && x->base_end > l->start))) {
-      return true;
-    }
-  }
-  return false;
-}
-
 static GLAY_Result mark_cuts(const GLAY_Allocator * a, const Para * lp, size_t li, double advance, Cut ** cuts, size_t * n,
     GLAY_Error * error) {
   const GLAYINLINE_Line * l = &lp->h->layout.lines[li];
@@ -8584,8 +9127,10 @@ failed:
    zero (Mark, boxes_make()), and the paragraphs are laid out again with it: the line ends after it, and what it
    displaced and the rest are on lines after it, "as if wrapping", which emit_lines() suppresses (Para::tail_after).
    Alignment, justification, hanging punctuation, a text-fit factor and an initial letter take it as the content it is.
-   `*lpp` and `*lip` are where it went. A ruby is never broken inside (ruby_make()), so the ellipsis is never put inside
-   one; layout-inline lays annotations out without it. */
+   `*lpp` and `*lip` are where it went. A ruby base is broken only by a forced line break in it (ruby_desc()), and the
+   ellipsis on the line that break ends goes inside the base, which layout-inline lays its annotation out without
+   (the mark takes none of the base's width, alignment room or share of the annotation's division); its runs are no
+   base's here either (ann_on_line()). */
 static GLAY_Result ellipsis_make(Relay * x, Para * o, Para * f, bool * twin, Laid * laid, ClampCount count, bool follows,
     Para ** lpp, size_t * lip, bool * found, bool * clamped, GLAY_Error * error) {
   GLAY_InlineEnv * env = x->env;
@@ -9569,6 +10114,10 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
         "for (layout-inline's hyphenator is told a span's language by that system alone)",
         "1b");
   }
+  ruby_atom_reach(env, &p, out);
+  if (twin) {
+    ruby_atom_reach(env, &q, out);
+  }
   memset(&room, 0, sizeof room);
   room.width = glay_unit_to_px(content_inline);
   room.letter = letter->on ? letter : NULL;
@@ -9612,6 +10161,12 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   /* text-fit (CSS Text 5), over the first line's paragraph and the ordinary one. */
   if ((r = fit_lines(env, (const GMARK_CSS_Computed_Style *)glay_box_style(box), &laid, &room, error)) != GLAY_OK) {
     goto done;
+  }
+  if (laid.first) {
+    ruby_atoms_check(laid.first, out);
+  }
+  if (laid.rest) {
+    ruby_atoms_check(laid.rest, out);
   }
   /* A line clamp (CSS Overflow 4): where its clamp point falls among these lines, and the block overflow ellipsis. */
   if (clamp && clamp->active) {
@@ -9681,25 +10236,18 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
         goto done;
       }
     }
-    if (ep && eli != SIZE_MAX && eli < ep->h->layout.line_count && ruby_divided_at(ep, &ep->h->layout.lines[eli])) {
-      /* A forced break divides a ruby base across this line's end or start (ruby_desc()): the mark goes at the end of
-         the line's content, inside the base, where layout-inline's annotation is over the base's bytes. */
-      inline_refuse(out,
-          "a block overflow ellipsis on a line that a forced line break in a ruby base divides the base across (the mark "
-          "would go inside the base)",
-          "1b");
-    }
     if (balance && !among && (clamp_found || ep) && p.ellipsis_line == SIZE_MAX && (!twin || q.ellipsis_line == SIZE_MAX)) {
       /* "layout must first be computed as if 'text-wrap-style' were set to 'stable'. Then, after any excess content has
          been truncated and after any necessary block overflow ellipsis has been inserted, the remaining content must be
          rebalanced" (css-overflow-4). Where a mark goes in, layout-inline breaks the paragraph as stable and rebalances
          what is kept (GLAYINLINE_ParagraphOptions::block_ellipsis_box); where none does (`block-ellipsis: no-ellipsis`, or a
-         mark with no text), the lines here are balanced over the whole paragraph and then truncated, and layout-inline
-         has no way to rebalance only what a clamp keeps. Where the clamp point is among a multi-line initial letter's
-         line boxes, no line of the paragraph is kept, and there is nothing to rebalance. */
+         mark with no text), its cut (GLAYINLINE_ParagraphOptions::clamp_end) rebalances what is kept only in a paragraph
+         laid out whole, not in one laid out in line boxes (glayinline_paragraph_layout_boxes(), which every paragraph
+         here is), where the lines stay as stable. Where the clamp point is among a multi-line initial letter's line
+         boxes, no line of the paragraph is kept, and there is nothing to rebalance. */
       inline_refuse(out,
           "text-wrap-style: balance in a paragraph a line clamp truncates with no block ellipsis (layout-inline rebalances "
-          "the lines kept only around an ellipsis's box)",
+          "the lines kept before a clamp's cut only in a paragraph laid out whole, not in line boxes)",
           "1b");
     }
   }

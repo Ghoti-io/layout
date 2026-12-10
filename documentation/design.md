@@ -405,7 +405,7 @@ by hand, in the same way.
 | Containment and `content-visibility`, size containment | 3 | containment changes intrinsic sizing |
 | Replaced content: natural sizes, `aspect-ratio`, `object-fit`, `object-position` | 3 | the caller measures replaced content, form controls included, through an interface that comes with step 3 |
 | `calc()` with a percentage or a layout-time size | 3 | resolved at use from markup's unresolved expression |
-| Line clamping and `text-overflow` | 3 | built (3.7): the clamp point, the suppressed content, the automatic clamp point and the block overflow ellipsis (§12, "Line clamping"); `text-overflow`'s marks (§12, "`text-overflow`"); `continue: discard` waits on fragmentation (7); `balance` under a clamp and a `text-overflow` mark on a line holding a transformed atomic inline are refused for it (1b) |
+| Line clamping and `text-overflow` | 3 | built (3.7): the clamp point, the suppressed content, the automatic clamp point and the block overflow ellipsis (§12, "Line clamping"); `text-overflow`'s marks (§12, "`text-overflow`"); `continue: discard` waits on fragmentation (7); `balance` under a clamp with no block ellipsis and a `text-overflow` mark on a line holding a transformed atomic inline are refused for it (1b) |
 | Container queries | 3 | built (3.8): size, scroll-state and style queries and `cq*` units answered from the boxes, laid out again until the answers settle, with markup's report of which styles read a container (§12, "Container queries"); a replaced or generated query container and a scroll-state container on the root wait (3.9) |
 | Positioned layout, anchor positioning, sticky geometry, the top layer, stacking contexts | 4 | |
 | Flex, grid and subgrid | 6 | |
@@ -1854,10 +1854,10 @@ half-leading is h fits while R is at most 2h, standing in the previous line's
 half-leading too, and past that the line grows by R - 2h, as Firefox lays it
 out. layout-inline does the same, standing the mark in both half-leadings,
 the line's own on the mark's side and the previous line's. Past 2h the
-specification adds the leading without naming the side, and layout-inline adds
-it on the mark's side, so a mark taller than twice a nonzero half-leading, or
-over text whose line height is below its content area, is refused (1b). Where h
-is 0 the line grows by R.
+specification adds the leading so that three such lines would not overlap,
+on "the appropriate side(s)"; layout-inline adds R - 2h on the mark's side,
+a negative h (a line height below the content area) included, and layout lays
+that out. Where h is 0 the line grows by R.
 
 **Ruby** (step 3.3h; CSS Ruby 1). A ruby container is an inline box, and so is
 each internal ruby box. markup's sheet has the HTML Standard's rendering rules:
@@ -1886,10 +1886,16 @@ Firefox lays a block ruby out so (`ruby-block`); Chromium sets the annotation in
 the line over nothing.
 
 The ruby container and its internal boxes are isolates (3.5: `normal` and
-`embed` compute to `isolate`). Ruby is laid out only in a paragraph that
-reorders nothing: no right-to-left block container or inline box, and no
-character the bidirectional algorithm reorders by. There every level is even
-and the isolates change no order, so layout takes them as `normal`. A ruby
+`embed` compute to `isolate`; below). In a paragraph that is not
+bidirectional (no right-to-left block container or inline box, and no
+character the bidirectional algorithm reorders by: a right-to-left or Arabic
+letter, an Arabic number, or an explicit embedding, override or isolate) every
+level is even and an isolate changes no order, so there layout gives them to
+layout-inline as `normal`: layout-inline hangs an annotation over the text
+beside its ruby (5.1, the UA's to decide under `auto`) only at the ruby's own
+embedding level, and that overhang is kept where isolation would change
+nothing else. In a bidirectional paragraph they are isolates and an annotation
+hangs over nothing, which `auto` allows. A ruby
 base or annotation is broken across lines only by a forced break in a base
 (below), so its `text-wrap-mode` (the sheet's `nowrap`) is not compared with its
 block container's. An annotation's
@@ -1957,9 +1963,9 @@ first or last base's text does on to that annotation's end. A base is not broken
 across lines (3.4.2 allows breaking inside a base and does not require it).
 
 Annotations take room in the line as emphasis marks do (above): with R the
-height of the annotations over and under together, a ruby container whose
-half-leading h is nonzero is laid out while R is at most 2h, and refused past
-it (1b).
+height of the annotations over and under together and h the ruby container's
+half-leading, the line keeps its height while R is at most 2h and grows by
+R - 2h past it (a negative h included), on the annotations' side.
 
 - `ruby-position`: `over`, `under` and `alternate` (the first level over, the
   next under, and so on) are laid out. `inter-character` is `over` in vertical
@@ -1991,38 +1997,93 @@ it (1b).
   Neighbors overlap the ruby container box, which keeps spanning its columns.
   `spaces` may overlap adjacent spaces only, and the overhang hangs over none, so
   it is laid out as no overhang, which that value allows.
-- `ruby-merge`: `separate` is laid out, and so are `merge` and `auto` over a
-  level of one annotation, where they are the same. Over more annotations they
-  are refused (1b): layout-inline gives merged annotations one track and no box
-  for each.
+- `ruby-merge`: `separate`, `merge` and `auto` are laid out (4.2). A merging
+  level's annotations are set as one text over their bases, which layout-inline
+  does for adjacent siblings set alike (`auto`: where any is wider than its
+  base, the specification's simplest rule); each annotation's box is its own
+  text's part of the track, and its container spans them all. A merging level
+  whose annotations differ in what layout-inline compares to merge them (their
+  font and text properties, content language, `text-orientation`, direction,
+  white space, `ruby-position`, and their own and their bases' `ruby-align`;
+  each is then set in the first's text style, and what else differs, a color
+  or a decoration, is each box's own), are over bases that
+  inter-base white space separates, are divided differently by a forced break
+  in their bases, or hold a nested ruby or emphasis marks of their own is
+  refused (1b): layout-inline would set them apart. Layout keeps a merging
+  level's annotations together in layout-inline's list.
 - `ruby-align`: `start`, `space-around`, `center` and `space-between` are laid
-  out. A base whose `ruby-align`
-  differs from its annotation's is refused (1b), because layout-inline aligns
-  both by one value. Under `space-around` and `space-between` an annotation
-  narrower than its column is spread at its justification opportunities (by
-  its `text-justify`, CSS Text 4) and centered where it has none;
-  layout-inline centers it always, so an annotation whose text has one is
-  refused (1b). Under the sheet's `text-justify: ruby` that is two adjacent
-  characters of which one is CJK (Han, Kana, Hangul, or wide), not both
-  Bopomofo. `text-justify: no-compress` on an annotation asks nothing more:
-  layout-inline compresses no annotation.
+  out, on an annotation and on its bases each by its own value (a base's is
+  layout-inline's `base_align`). Bases one annotation spans whose values
+  differ are refused (1b): layout-inline spreads them by one. Under
+  `space-around` and `space-between` an annotation narrower than its column is
+  spread at its justification opportunities (by its `text-justify`, CSS Text 4)
+  and centered where it has none. layout-inline spreads it at those of
+  `text-justify: ruby`, the sheet's (two adjacent characters of which one is
+  CJK, not both Bopomofo), so an annotation whose own `text-justify` is another
+  and that either would spread is refused (1b). `text-justify: no-compress` on
+  an annotation asks nothing more: layout-inline compresses no annotation.
+
+Each base is a box in layout-inline's tree (`GLAYINLINE_Annotation::base_box`):
+its `rb`, or where it has none an anonymous box of its own in its parent's
+style, with no edges, strut, `vertical-align` or white space of its own; each
+segment's base container and each ruby container likewise. (A `display:
+contents` element's box goes inside an anonymous box that holds all it holds,
+and round one it holds more than.) An annotation over one base stands
+against that base's box, and one spanning a segment against its base
+container's. The annotations of one level over the bases of one box share one
+track, as thick as the union of theirs ("Block-axis Interlinear Layout": an
+annotation container contains its annotations' margin boxes and stands on its
+base container). Margin, border and padding do not apply to a base container
+or an annotation container ("Styling Ruby Boxes") and are laid out as zero.
+
+CSS Ruby 1, 3.5 makes the ruby container and every internal ruby box an
+isolate, and orders segments by the ruby container's direction and bases by
+their base container's: each of those boxes is isolated in layout-inline's
+tree in its own direction (an element's `isolate-override` kept), which keeps
+each base's text together as its column, and each annotation's text is laid
+out in its own direction. A ruby in right-to-left or bidirectional text is laid
+out so.
+
+Each annotation and each base has its own `white-space-collapse` and
+`text-wrap-mode` (CSS Text 3, 4.1.1 and 5.1): a base as the box it is, an
+annotation as layout-inline's `has_white_space`. So a space ending a base whose
+`text-wrap-mode` is `nowrap` (the sheet's on `rb`) is no soft wrap opportunity,
+and an annotation that does not wrap is not divided where a forced break
+divides its base.
 
 The rest of what layout-inline cannot lay out is refused for it (1b):
 
-- ruby in bidirectional text (a right-to-left ruby or block container, or text
-  or a box in the paragraph that reorders): CSS Ruby 1, 3.5 isolates the ruby
-  container and each base and annotation and orders them by their containers'
-  direction, and layout-inline's annotations are byte ranges of the paragraph,
-  which reordering does not keep together as columns;
-- a base ending in white space whose `text-wrap-mode` is not its ruby
-  container's: the soft wrap opportunity after a space is the box's that holds
-  it (CSS Text 4), which layout-inline takes by the paragraph's;
-- an inline box with inline-axis margin, border or padding in a ruby
-  (layout-inline places an annotation from its base's glyphs, not its boxes);
-- base content in a font, size, line height or `vertical-align` other than its
-  ruby container's;
+- inline-axis margin, border or padding on a base or an inline box in one: a
+  ruby column is as wide as the base's margin box (3.1.1), and layout-inline
+  makes it as wide as its glyph advances;
+- block-axis margin, border or padding on a base: the annotations stand on its
+  margin box, and layout-inline stands them on its content area;
+- content in a base that reaches past the base's content area (text in a
+  taller font, an inline box in it set off the baseline, or an atomic inline
+  set off it or whose margin box is taller than the base's font reaches, which
+  is known once it is laid out): the annotations stand on the base's margin
+  box, and layout-inline stands them on the base's text, or its atomic
+  inline, where that reaches further;
+- an atomic inline first in a base whose `ruby-align` is not `start`, in a
+  column wider than the base (an annotation longer than it, known once the
+  line is laid out): layout-inline spreads a base narrower than its column by
+  moving its text but
+  not an inline object it begins with (a new layout-inline request: an object
+  alone as a base under `space-around`, 20px in an 80px column, stays at the
+  column's start where a letter is centered; one after a letter moves);
+- margin, border or padding on an annotation: layout-inline gives an
+  annotation's text no box of its own to put them on;
+- `vertical-align` other than `baseline` on an annotation container, which
+  layout-inline has no box for, and on an annotation, whose text layout-inline
+  moves from its container's strut the opposite way: `vertical-align: 3px` on
+  a 10px annotation leaves its text against its base and grows its track 3px
+  above it (a new layout-inline request: an annotation whose style has a
+  baseline shift of 3, over a base, has its run's baseline 3px lower in its
+  13px track than an unshifted one's, where it should be 3px higher);
 - an inline box or atomic inline in an annotation;
-- a ruby inside a base;
+- a ruby inside a base (a new layout-inline request: its annotations of one
+  kind must be disjoint or coincident, so a ruby annotation over `XYZ` with
+  another over its `Y` is refused as invalid ranges);
 - a spanning annotation over bases that another level annotates one by one.
 
 A base is broken across lines only by a forced line break in it (a `br`, or a
@@ -2033,24 +2094,24 @@ within ... the content of each base/annotation box", and recommends pieces
 about in proportion; it does not say what a forced break is where that does
 not hold. layout-inline divides each annotation over such a base at the soft
 wrap opportunity in it nearest each piece's share of the base, or keeps it
-whole on the first piece where it has none, and widens each piece of the base
-to its piece of the annotation, so nothing hangs before a line's start. An
-annotation's own `nowrap` (the sheet's on `rt` and `rtc`) takes its
-opportunities away, which layout-inline cannot be told: it divides an
-annotation by the paragraph's `text-wrap-mode`. So a forced break in a base
-under an annotation whose `text-wrap-mode` is `nowrap` is refused for it (1b).
+whole on the first piece where it has none (an annotation whose own
+`text-wrap-mode` is `nowrap`, the sheet's on `rt` and `rtc`, has none), and
+widens each piece of the base to its piece of the annotation, so nothing hangs
+before a line's start.
 
-A ruby container or base container set off the baseline by `vertical-align` is
-an inline box like any other ("Styling Ruby Boxes"): its bases and annotations
-move with it, and the line grows to hold them. The base's text moves with the
-box it is in. `vertical-align: top` and `bottom` on a ruby container, base or
-annotation "must be ignored (treated as zero)" there, and are: no shift is
-passed for them. These are refused for layout-inline too (1b):
-
-- `vertical-align` other than `baseline` on an annotation or an annotation
-  container, or on a base or a box in one (above): "Block-axis Interlinear
-  Layout" leaves open "the extent to which 'vertical-align' affects these ruby
-  boxes" (Issue 4987), and the pinned browsers place a shifted base differently.
+A ruby container, base container or base set off the baseline by
+`vertical-align` is an inline box like any other ("Styling Ruby Boxes"), and
+so is an annotation but for line-height: a base's annotations move with it,
+and the line grows to hold them. Issue 4987 leaves open "the extent to which
+'vertical-align' affects these ruby boxes"; this is the reading that the rest
+of the section gives, every ruby box an inline box. So an annotation's own
+`vertical-align` moves its text in its track from its annotation container's
+strut, the track growing to hold both (`sub` and `super` lengths from its
+annotation container's size, a percentage of its content area, its line height
+not applying); layout-inline moves the text the opposite way, so that is
+refused (below). `vertical-align: top` and `bottom` on a ruby container, base
+or annotation "must be ignored (treated as zero)" there, and are: no shift is
+passed for them.
 
 **Nested ruby.** A ruby container inside an annotation, and the internal ruby
 boxes an annotation or annotation container does not hold properly (any in an
@@ -2075,8 +2136,11 @@ against it (ruby-nested-over, ruby-nested-under). A nested ruby is never a
 ruby of its own in its line, and is never checked as one. Since the
 annotation's text is one style, these are refused (1b): a nested ruby
 container, base container or base in a font or text property other than its
-annotation's; an inline box or atomic inline in a nested base; an annotation
-with no base there (an empty base is no range of the text); and bases that
+annotation's, or whose white space is not its annotation's (below); an inline
+box or atomic inline in a nested base; an annotation
+with no base there (an empty base is no range of the text: a new layout-inline
+request, a child annotation over an empty range of its parent's text being
+refused as invalid ranges); and bases that
 the annotation's white space processing removes. In a vertical writing mode
 the nested ruby's annotations stand beside the outer annotation's text on
 their side, the outer annotation's track grown by them, as in a row.
@@ -2114,12 +2178,14 @@ layout-internal display "is handled as having a used value of 'inline'"
 (CSS Display 3, 2.4), and `ruby` is an inner display type a replaced element
 does not have, so it is an atomic inline wherever it is.
 
-An annotation's text is set by layout-inline under its paragraph's white space,
-which is the annotation's (one whose `white-space-collapse` is not its block
-container's is refused, 1b, but for `collapse` and `preserve-breaks`, which set
-annotation text alike: they differ only in whether a segment break is a forced
-break, and the forced breaks of an annotation are collapsible segment breaks
-whatever its white-space). CSS Ruby 1, 2.2 says to "Convert all forced line
+An annotation's text is set by layout-inline under the annotation's own white
+space (a nested ruby's container, base container and bases are set as its
+text, so one whose `white-space-collapse` or `text-wrap-mode` is not the
+annotation's is refused, 1b, but for `collapse` and `preserve-breaks`, which
+set annotation text alike:
+they differ only in whether a segment break is a forced break, and the forced
+breaks of an annotation are collapsible segment breaks whatever its
+white-space). CSS Ruby 1, 2.2 says to "Convert all forced line
 breaks inside ruby annotations (regardless of 'white-space' value) as defined
 for collapsible segment breaks": a `br` in an annotation is a segment break in
 its text. Under `discard` layout-inline drops it as it does any in the
@@ -3116,8 +3182,7 @@ state reaches it in them.
   copy, aligned from the line's end edge (CSS Generated Content 3 §5), which only
   layout-inline knows once it has broken the line; it waits on a span in
   layout-inline that fills the rest of its line with a string.
-- The text property values layout-inline does not build (1b): emphasis marks
-  where the half-leading decides (§12, "Emphasis marks"),
+- The text property values layout-inline does not build (1b):
   `font-variant-emoji` other than `normal` with a fallback font provider (it
   is asked for a face by character, with no presentation; it waits on a
   presentation parameter of the font provider), a `hyphenate-limit-zone`
@@ -3706,9 +3771,8 @@ cause a reevaluation"). Its bytes in the line's text are
 the paragraph's with it, and no element's text is reported in it. A paragraph
 with ruby takes the ellipsis as any other: its annotations are laid out
 without it, and a ruby breaks inside only where a forced line break divides a
-base. An ellipsis on a line such a base crosses would go inside the base,
-whose bytes layout-inline's annotation spans as one range, so it is refused
-for layout-inline (1b). For bidi it is an isolate in the paragraph's direction, its
+base. An ellipsis on a line such a base crosses goes inside the base, which
+layout-inline lays the annotation out without. For bidi it is an isolate in the paragraph's direction, its
 content kept apart from the text beside it as UAX #9 orders an isolate. Both
 pinned browsers align the line without the ellipsis and leave displaced boxes
 in place, so the corpus rules against both there. `text-wrap-style: balance`
@@ -3716,9 +3780,11 @@ in a paragraph a clamp truncates is laid out as the spec says, as `stable`, and
 the lines kept are rebalanced "after any necessary block overflow ellipsis has
 been inserted": layout-inline breaks the paragraph with the mark in as
 `stable` and rebalances what it keeps, ending with the mark's line. With no
-ellipsis (`block-ellipsis: no-ellipsis`, or an empty string) it has no mark to keep
-lines around, and cannot rebalance only what the clamp keeps: that is refused
-for it (1b).
+ellipsis (`block-ellipsis: no-ellipsis`, or an empty string) layout-inline
+takes the byte the clamp cuts at (`clamp_end`) and rebalances the lines before
+it, but only in a paragraph laid out whole: in one laid out in line boxes
+(`glayinline_paragraph_layout_boxes()`, as every paragraph here is) the lines
+stay as `stable`. That is refused for it (1b), a layout-inline defect.
 
 *`text-overflow`.* It applies where a box clips: its owner is the nearest box
 (itself, or its nearest non-anonymous ancestor) whose computed `overflow-x` or

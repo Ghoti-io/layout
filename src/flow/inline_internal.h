@@ -169,9 +169,6 @@ bool glay__inline_decorates(const GLAY_InlineEnv * env, const GMARK_CSS_Computed
 /** Whether a style's `initial-letter` is not `normal`. */
 bool glay__inline_initial_letter(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style);
 
-/** A style's `unicode-bidi` as a ::GLAYINLINE_UnicodeBidi: 0 for `normal`. */
-int glay__inline_bidi(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style);
-
 /**
  * A ::first-letter's `initial-letter`, `initial-letter-align` and `initial-letter-wrap` (CSS Inline 3, 7), checked
  * where box generation makes it: what layout-inline cannot size or wrap is refused by name.
@@ -267,13 +264,12 @@ GLAY_Result glay__inline_check_container(GLAY_InlineEnv * env, const GMARK_CSS_C
  * it is inside whose vertical-align moves its content (NULL for none, and for text). The paragraph-wide properties must
  * be the container's, in a column every box must be at the container's metrics, and a box in a shifted box must be one
  * whose place on a line can be told from its content's (inline.c, tree_baseline()). White space is each box's own (CSS
- * Text 3, 4.1.1 and 5.1), except in a ruby annotation and in text with no box of its own. `annotation`: it is a ruby
- * annotation's, or inside one, whose text is set in a track of its own and not on the column's axis. `unbroken`: it is
- * a ruby base's or annotation's, or inside one, which is never broken across lines, so its text-wrap-mode is not read.
+ * Text 3, 4.1.1 and 5.1), in a ruby annotation as anywhere. `annotation`: it is a ruby annotation's, or inside one,
+ * whose text is set in a track of its own and not on the column's axis.
  */
 GLAY_Result glay__inline_check_nested(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container,
     const GMARK_CSS_Computed_Style * shifted, const GMARK_CSS_Computed_Style * child,
-    bool box, bool annotation, bool unbroken, GLAY_InlineRefuseFn refuse, void * user, GLAY_Error * error);
+    bool box, bool annotation, GLAY_InlineRefuseFn refuse, void * user, GLAY_Error * error);
 
 /**
  * Whether text set in `inner` makes a line box contribution (CSS 2 §10.8.1) other than text set in `outer` would: a face
