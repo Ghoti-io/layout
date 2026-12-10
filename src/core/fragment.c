@@ -649,10 +649,14 @@ static GLAY_LogicalRect bare_extent(const GLAY_Fragment * f) {
   return r;
 }
 
+/* What of a child contribution() takes: its overflow, as transformed (EXTENT_OVERFLOW); its in-flow overflow, with no
+   transform (EXTENT_INFLOW); or its border box alone, as transformed (EXTENT_BORDER). */
+typedef enum Extent { EXTENT_OVERFLOW, EXTENT_INFLOW, EXTENT_BORDER } Extent;
+
 static void collect(const GLAY_Fragment * f, const double b[16], const double * p, const GLAY_Box * owner, Bounds * acc,
     bool * clamped);
 static bool contribution(const GLAY_Fragment * child, GLAY_LogicalOffset at, const GMARK_CSS_Flow * flow, GLAY_LogicalSize parent,
-    const GLAY_FragmentTransform * perspective, bool flat, bool in_context, GLAY_LogicalRect * out, bool * clamped);
+    const GLAY_FragmentTransform * perspective, Extent extent, bool in_context, GLAY_LogicalRect * out, bool * clamped);
 
 /* The element a box is a child of: its nearest ancestor that is not anonymous (NULL for the root). */
 static const GLAY_Box * parent_element(const GLAY_Box * box) {
@@ -681,7 +685,7 @@ static void collect_child(const GLAY_Fragment * k, GLAY_LogicalOffset at, const 
   if (owner && k->box && !glay_box_anonymous(k->box) && parent_element(k->box) != owner) {
     GLAY_PhysicalRect pr;
     GLAY_Unit pw, ph;
-    if (contribution(k, at, flow, size, NULL, false, false, &r, clamped)) {
+    if (contribution(k, at, flow, size, NULL, EXTENT_OVERFLOW, false, &r, clamped)) {
       physical_size(flow, size, &pw, &ph);
       memset(&pr, 0, sizeof pr);
       (void)glay_logical_to_physical(flow, pw, ph, &r, &pr, clamped);
@@ -768,15 +772,16 @@ static bool bounds_logical(const Bounds * acc, const GMARK_CSS_Flow * flow, GLAY
   return true;
 }
 
-/* What `child` at `at` adds to the overflow of a parent of flow `flow` and size `parent` that gives it `perspective`; `flat`
-   takes its in-flow overflow (no transform), and `in_context` says the parent's used transform-style is preserve-3d, so a
-   preserve-3d child extends the parent's 3D rendering context. */
+/* What `child` at `at` adds to the overflow of a parent of flow `flow` and size `parent` that gives it `perspective`, of
+   the `extent` it is asked for; `in_context` says the parent's used transform-style is preserve-3d, so a preserve-3d
+   child extends the parent's 3D rendering context. */
 static bool contribution(const GLAY_Fragment * child, GLAY_LogicalOffset at, const GMARK_CSS_Flow * flow, GLAY_LogicalSize parent,
-    const GLAY_FragmentTransform * perspective, bool flat, bool in_context, GLAY_LogicalRect * out, bool * clamped) {
+    const GLAY_FragmentTransform * perspective, Extent extent, bool in_context, GLAY_LogicalRect * out, bool * clamped) {
   GLAY_LogicalRect box, own;
   GLAY_PhysicalRect p, origin;
   GLAY_Unit cw, ch, pw, ph;
-  if (child->has_scroll && child->scroll.scroll_container) {
+  bool flat = extent == EXTENT_INFLOW;
+  if (extent == EXTENT_BORDER || (child->has_scroll && child->scroll.scroll_container)) {
     box.offset.inline_offset = glay_unit_zero();
     box.offset.block_offset = glay_unit_zero();
     box.size = child->size;
@@ -784,7 +789,7 @@ static bool contribution(const GLAY_Fragment * child, GLAY_LogicalOffset at, con
   else {
     box = flat ? child->inflow : child->overflow;
   }
-  if (!flat && in_context && child->preserve_3d) {
+  if (extent == EXTENT_OVERFLOW && in_context && child->preserve_3d) {
     /* A box that extends its parent's 3D rendering context: its members are mapped by their accumulated matrices into
        the plane of the context's root, not flattened into its own (collect_child()). The root itself is flat in its
        parent: CSS Overflow 3 projects each box "onto the plane of the element that establishes its 3D rendering
@@ -836,7 +841,32 @@ static bool contribution(const GLAY_Fragment * child, GLAY_LogicalOffset at, con
 
 bool glay__fragment_contribution(const GLAY_Fragment * child, GLAY_LogicalOffset at, const GMARK_CSS_Flow * flow,
     GLAY_LogicalSize parent, const GLAY_FragmentTransform * perspective, GLAY_LogicalRect * out, bool * clamped) {
-  return contribution(child, at, flow, parent, perspective, false, false, out, clamped);
+  return contribution(child, at, flow, parent, perspective, EXTENT_OVERFLOW, false, out, clamped);
+}
+
+/* Whether `child` at `at`, in a scroll container of flow `flow` and size `parent` whose scroll origin is `origin` (in its
+   logical coordinates; NULL: it has none), has its border box, as transformed, wholly within the container's unreachable
+   scrollable overflow region: the area before the scroll origin in either axis (CSS Overflow 3, 2.3), which a box with
+   no extent in an axis at the origin itself is not within. The container's line boxes count whatever (3.3), and none is
+   within: a line starts no further back than the container's content, which is at or after the origin in both axes. */
+static bool before(GLAY_Unit start, GLAY_Unit size, GLAY_Unit origin, bool * clamped) {
+  int c = glay_unit_cmp(glay_unit_add(start, size, clamped), origin);
+  return c < 0 || (c == 0 && glay_unit_cmp(size, glay_unit_zero()) > 0);
+}
+
+static bool unreachable(const GLAY_Fragment * child, GLAY_LogicalOffset at, const GMARK_CSS_Flow * flow, GLAY_LogicalSize parent,
+    const GLAY_FragmentTransform * perspective, const GLAY_LogicalOffset * origin, bool * clamped) {
+  GLAY_LogicalRect r;
+  if (!origin || !contribution(child, at, flow, parent, perspective, EXTENT_BORDER, false, &r, clamped)) {
+    return false;
+  }
+  return before(r.offset.inline_offset, r.size.inline_size, origin->inline_offset, clamped) ||
+         before(r.offset.block_offset, r.size.block_size, origin->block_offset, clamped);
+}
+
+bool glay__fragment_unreachable(const GLAY_Fragment * child, GLAY_LogicalOffset at, const GMARK_CSS_Flow * flow,
+    GLAY_LogicalSize parent, GLAY_LogicalOffset origin, bool * clamped) {
+  return unreachable(child, at, flow, parent, NULL, &origin, clamped);
 }
 
 GLAY_LogicalRect glay__fragment_inflow(const GLAY_Fragment * fragment) {
@@ -865,7 +895,7 @@ void glay__fragment_builder_children_inflow(const GLAY_FragmentBuilder * builder
   for (size_t i = 0; i < builder->child_count; i++) {
     GLAY_LogicalRect r;
     if (!builder->children[i].suppressed &&
-        contribution(builder->children[i].fragment, builder->children[i].offset, &builder->flow, builder->size, NULL, true, false,
+        contribution(builder->children[i].fragment, builder->children[i].offset, &builder->flow, builder->size, NULL, EXTENT_INFLOW, false,
             &r, clamped)) {
       glay__logical_rect_union(acc, &r, clamped);
     }
@@ -882,14 +912,23 @@ void glay__fragment_builder_set_child_block_offset(GLAY_FragmentBuilder * builde
   builder->children[index].offset.block_offset = block_offset;
 }
 
-void glay__fragment_builder_children_overflow(const GLAY_FragmentBuilder * builder, GLAY_LogicalRect * acc, bool * clamped) {
-  for (size_t i = 0; i < builder->child_count; i++) {
-    const Child * c = &builder->children[i];
+/* What `count` children add to the overflow of a parent of `box`, flow `flow` and size `size`, which gives them
+   `perspective` (NULL: none) and whose used transform-style is preserve-3d or not. In a scroll container whose scroll
+   origin is `origin` (NULL: none), a child whose border box is wholly within the unreachable scrollable overflow region
+   adds nothing, its own scrollable overflow included (CSS Overflow 3, 3.3: the border boxes of the boxes it is the
+   containing block of that are "positioned not wholly within its unreachable scrollable overflow region", and the
+   scrollable overflow rectangles "of all of the above boxes"). A line counts whatever (unreachable()), with what is on
+   it, which is in its scrollable overflow rectangle; an anonymous box is a box like any other. */
+static void children_overflow(const Child * children, size_t count, const GLAY_Box * box, const GMARK_CSS_Flow * flow,
+    GLAY_LogicalSize size, const GLAY_FragmentTransform * perspective, bool preserve_3d, const GLAY_LogicalOffset * origin,
+    GLAY_LogicalRect * acc, bool * clamped) {
+  for (size_t i = 0; i < count; i++) {
+    const Child * c = &children[i];
     GLAY_LogicalRect r;
-    if (c->suppressed) {
+    if (c->suppressed || unreachable(c->fragment, c->offset, flow, size, perspective, origin, clamped)) {
       continue;
     }
-    if (transparent(c->fragment) && (builder->has_perspective || builder->preserve_3d)) {
+    if (transparent(c->fragment) && (perspective || preserve_3d)) {
       /* A line or an anonymous box: the transformed atomic inlines in it are this box's element's children, which take
          its perspective and share its 3D rendering context through it (collect_child()). */
       double id[16];
@@ -897,17 +936,26 @@ void glay__fragment_builder_children_overflow(const GLAY_FragmentBuilder * build
       memset(id, 0, sizeof id);
       id[0] = id[5] = id[10] = id[15] = 1.0;
       memset(&b, 0, sizeof b);
-      collect_child(c->fragment, c->offset, &builder->flow, builder->size, id,
-          builder->has_perspective ? builder->perspective.m : NULL, builder->box, &b, clamped);
-      if (bounds_logical(&b, &builder->flow, builder->size, &r, clamped)) {
+      collect_child(c->fragment, c->offset, flow, size, id, perspective ? perspective->m : NULL, box, &b, clamped);
+      if (bounds_logical(&b, flow, size, &r, clamped)) {
         glay__logical_rect_union(acc, &r, clamped);
       }
     }
-    else if (contribution(c->fragment, c->offset, &builder->flow, builder->size,
-                 builder->has_perspective ? &builder->perspective : NULL, false, builder->preserve_3d, &r, clamped)) {
+    else if (contribution(c->fragment, c->offset, flow, size, perspective, EXTENT_OVERFLOW, preserve_3d, &r, clamped)) {
       glay__logical_rect_union(acc, &r, clamped);
     }
   }
+}
+
+void glay__fragment_builder_children_overflow(const GLAY_FragmentBuilder * builder, GLAY_LogicalRect * acc, bool * clamped) {
+  children_overflow(builder->children, builder->child_count, builder->box, &builder->flow, builder->size,
+      builder->has_perspective ? &builder->perspective : NULL, builder->preserve_3d, NULL, acc, clamped);
+}
+
+void glay__fragment_builder_children_scrollable(const GLAY_FragmentBuilder * builder, GLAY_LogicalOffset origin,
+    GLAY_LogicalRect * acc, bool * clamped) {
+  children_overflow(builder->children, builder->child_count, builder->box, &builder->flow, builder->size,
+      builder->has_perspective ? &builder->perspective : NULL, builder->preserve_3d, &origin, acc, clamped);
 }
 
 void glay__fragment_builder_set_preserve_3d(GLAY_FragmentBuilder * builder, bool preserve_3d) {

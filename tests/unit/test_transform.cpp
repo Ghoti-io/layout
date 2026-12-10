@@ -136,6 +136,40 @@ TEST(Transform, ATranslationExtendsTheScrollingArea) {
   EXPECT_EQ(H(l.find(p.el("#a"))), 50); // a transform changes no box's layout
 }
 
+// CSS Overflow 3, 3.3: a scroll container takes the border box of a box it is the containing block of, and that box's own
+// scrollable overflow, only when the border box is not wholly within its unreachable scrollable overflow region, the area
+// before the scroll origin in either axis. Each box here is translated 150px along the inline axis as well, so that what
+// it adds shows in the scrolling area's width.
+TEST(Transform, ABoxWhollyBeforeTheScrollOriginAddsNothing) {
+  Page p("<div id=a class=s><div id=b class=k></div></div><div id=c class=s><div id=d class=k></div></div>"
+         "<div id=e class=s><div id=f class=k></div></div><div id=g class=s><div id=h class=k><div id=i class=k></div></div></div>"
+         "<div id=j class=s><div id=k class=k></div></div><div id=m class=s><div id=n class=k></div></div>"
+         "<div id=o class=s><div id=q class=k></div></div><div id=r class=s><div id=t class=k></div></div>"
+         "<div id=u class=s><div id=z style='width:0;height:0'>XXXXXXX</div></div>",
+      kBase + " #b{transform:translate(150px, -30px)} #d{transform:translate(150px, -10px)} #f{transform:translate(-50px, 100px)}"
+              " #h{transform:translateY(-100px)} #i{transform:translateY(300px)} #j,#m{direction:rtl} #k{transform:translate(60px, 100px)}"
+              " #n{transform:translate(30px, 100px)}"
+              " #o{align-content:end} #o::before{content:'';display:block;height:80px} #q{transform:translate(150px, -75px)}"
+              " #t{transform:translate(-40px, 100px)}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  EXPECT_EQ(area(l.find(p.el("#a"))), (A{0, 0, 100, 50})); // wholly above: nothing
+  EXPECT_EQ(area(l.find(p.el("#c"))), (A{0, 0, 190, 50})); // 10px of it below the origin: all of it, cut at the origin
+  EXPECT_EQ(area(l.find(p.el("#e"))), (A{0, 0, 100, 50})); // wholly before the inline start, though far below the end
+  EXPECT_EQ(area(l.find(p.el("#r"))), (A{0, 0, 100, 50})); // its end on the origin: wholly before it all the same
+  // A box with no area at the origin is not within the region, and its scrollable overflow (its text, 140px) counts.
+  EXPECT_EQ(area(l.find(p.el("#u"))), (A{0, 0, 140, 50}));
+  EXPECT_EQ(area(l.find(p.el("#g"))), (A{0, 0, 100, 50})); // its child, 200px below, goes with it
+  // rtl: the inline start is on the right, and a box wholly right of it is before the origin, though below the end; one
+  // that reaches back in past it counts. (Each is 100px down, so what it adds shows in the height.)
+  EXPECT_EQ(area(l.find(p.el("#j"))), (A{0, 0, 100, 50}));
+  EXPECT_EQ(area(l.find(p.el("#m"))), (A{0, 0, 100, 120}));
+  // End-aligned content (the 80px ::before and q, 100px in all) makes 50px before the scrollport reachable (CSS Box
+  // Alignment 3), so the scroll origin moves up with it: q, 45px to 25px above the scrollport, is within reach and counts.
+  EXPECT_EQ(area(l.find(p.el("#o"))), (A{0, -50, 190, 100}));
+}
+
 // CSS Viewport 1, zoom: a transform's lengths are multiplied by the effective zoom; a matrix() is the same transform written
 // with scaled lengths, its translation multiplied and a matrix3d()'s perspective terms divided; a percentage is of the
 // (zoomed) reference box and is not multiplied again.

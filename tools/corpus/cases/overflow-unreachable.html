@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>overflow-unreachable</title>
+<meta name="spec" content="css-overflow-3 3.3; css-overflow-3 2.3">
+<meta name="assert" content="A box whose border box, as transformed, is wholly within its scroll container's unreachable scrollable overflow region (before the scroll origin in either axis) adds nothing to the scrollable overflow, its own scrollable overflow included; one partly within reach adds all of itself. The region is before the inline start in rtl and before the block start in vertical-rl.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.s { width: 100px; height: 50px; overflow: hidden; margin-bottom: 10px; } .k { width: 40px; height: 20px; }
+#b { transform: translate(150px, -30px); } #d { transform: translate(150px, -10px); } #f { transform: translate(-50px, 100px); }
+#h { transform: translateY(-100px); } #i { transform: translateY(300px); }
+#j, #m { direction: rtl; } #k { transform: translate(60px, 100px); } #n { transform: translate(30px, 100px); }
+#v, #w { writing-mode: vertical-rl; } #x { transform: translate(70px, 100px); } #y { transform: translate(30px, 100px); }
+</style>
+<div class=s id=a><div class=k id=b></div></div>
+<div class=s id=c><div class=k id=d></div></div>
+<div class=s id=e><div class=k id=f></div></div>
+<div class=s id=g><div class=k id=h><div class=k id=i></div></div></div>
+<div class=s id=j><div class=k id=k></div></div>
+<div class=s id=m><div class=k id=n></div></div>
+<div class=s id=v><div class=k id=x></div></div>
+<div class=s id=w><div class=k id=y></div></div>

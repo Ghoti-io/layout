@@ -3213,7 +3213,18 @@ overflow it adds to its ancestors stops at its overflow clip edge. An atomic
 inline's own overflow on a line is counted as the line's in-flow content, so
 the container's end padding is added past it; the in-flow content is as layout
 placed it, before any transform, so the end padding is never added past what a
-transform moves (both pinned browsers).
+transform moves (both pinned browsers). A box a scroll container is the
+containing block of, whose border box (as transformed) lies wholly within the
+container's unreachable scrollable overflow region, before the scroll origin
+in either axis (2.3; the origin is the scrollport's start, less what content
+alignment made reachable; a box of no extent in an axis that ends on the
+origin is not before it), adds nothing: CSS Overflow 3, 3.3 takes the border
+boxes of the boxes "positioned not wholly within" that region, and "the
+scrollable overflow rectangles of all of the above boxes", which is read as the
+boxes so chosen, so the box's own scrollable overflow goes with it (both
+pinned browsers keep what its descendants add, ruled against them; Firefox
+keeps the box as well). Its margin box is in the in-flow content all the same.
+A line counts whatever, with what is on it. The root, in the viewport, alike.
 
 *The viewport* (CSS Overflow 3, 3.3). The viewport takes the root's
 `overflow`, or, when that is `visible` in both axes and the root is an HTML

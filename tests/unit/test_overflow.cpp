@@ -27,6 +27,7 @@
 
 #include <cstdint>
 #include <string>
+#include <utility>
 
 namespace {
 
@@ -325,6 +326,18 @@ TEST(Overflow, TheViewportTakesTheRootsOrTheBodysOverflow) {
     EXPECT_EQ(W(l.icb()), 1280);
     ASSERT_NE(glay_fragment_scroll(l.find(p.el("body"))), nullptr);
     EXPECT_EQ(glay_fragment_scroll(l.find(p.el("html"))), nullptr);
+  }
+}
+
+// The root's border box, transformed wholly before the viewport's scroll origin, adds nothing to the viewport's scrollable
+// overflow (CSS Overflow 3, 3.3), however far right it is; 1px within reach, it adds all of itself.
+TEST(Overflow, TheRootWhollyBeforeTheScrollOriginAddsNothing) {
+  for (auto [dy, sw] : {std::pair<int, double>{-600, 1280}, {-599, 3000 + 1280}}) {
+    Page p("", kBase + "html{height:600px;transform:translate(3000px, " + std::to_string(dy) + "px)}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    EXPECT_EQ(scroll_of(l.icb()).sw, sw) << dy;
   }
 }
 

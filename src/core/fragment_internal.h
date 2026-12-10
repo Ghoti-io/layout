@@ -64,6 +64,14 @@ void glay__fragment_builder_shift_children(GLAY_FragmentBuilder * builder, GLAY_
 /* Move child `index` (one there) to `block_offset` in the block axis, its inline offset kept. */
 void glay__fragment_builder_set_child_block_offset(GLAY_FragmentBuilder * builder, size_t index, GLAY_Unit block_offset);
 void glay__fragment_builder_children_overflow(const GLAY_FragmentBuilder * builder, GLAY_LogicalRect * acc, bool * clamped);
+/* The same for a scroll container whose scroll origin is `origin`, in its logical coordinates: a child whose border box is
+   wholly within its unreachable scrollable overflow region, before the origin in either axis, adds nothing (CSS Overflow
+   3, 3.3). */
+void glay__fragment_builder_children_scrollable(const GLAY_FragmentBuilder * builder, GLAY_LogicalOffset origin,
+    GLAY_LogicalRect * acc, bool * clamped);
+/* Whether `child` at `at`, in a scroll container of flow `flow` and size `parent` whose scroll origin is `origin`, is so. */
+bool glay__fragment_unreachable(const GLAY_Fragment * child, GLAY_LogicalOffset at, const GMARK_CSS_Flow * flow,
+    GLAY_LogicalSize parent, GLAY_LogicalOffset origin, bool * clamped);
 
 /* The fragment's overflow as its layout placed it, before any transform in it (CSS Overflow 3, 2.2: the in-flow content
    a scroll container's end padding is added past is laid out, not projected): its own rectangle and its children's,

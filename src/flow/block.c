@@ -1692,8 +1692,12 @@ static GLAY_Result overflow_finish(BlockLocal * l, GLAY_LogicalSize size, bool *
   sc.clip = pad;
   if (l->ov.scroll) {
     GLAY_Unit ie, be;
+    GLAY_LogicalOffset origin;
+    /* The scroll origin: the scrollport's start, less what content alignment made reachable before it. */
+    origin.inline_offset = sc.scrollport.offset.inline_offset;
+    origin.block_offset = glay_unit_sub(sc.scrollport.offset.block_offset, l->align_reach, &l->clamped);
     ov = sc.scrollport;
-    glay__fragment_builder_children_overflow(l->builder, &ov, &l->clamped);
+    glay__fragment_builder_children_scrollable(l->builder, origin, &ov, &l->clamped);
     if (l->has_inflow) {
       GLAY_LogicalRect r;
       r.offset = sc.scrollport.offset;
@@ -3018,6 +3022,7 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
   if (*state == 1) {
     const GLAY_LayoutResult * res = glay_step_child_layout(step);
     const GLAY_Fragment * rf;
+    GLAY_LogicalOffset start = {zero, zero};
     GLAY_LogicalRect contrib, margin;
     bool again = false;
     bool shows = glay_unit_cmp(l->ov.thickness, zero) > 0;
@@ -3025,9 +3030,11 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
       return fail(error, GLAY_ERR_INTERNAL, "The root box answered with no layout", NULL);
     }
     rf = glay_layout_result_fragment(res);
-    /* The viewport's scrollable overflow (CSS Overflow 3, 2.2): the initial containing block, what the root adds, and
-       the root's margin box, its in-flow content (the viewport has no padding). */
-    if (glay__fragment_contribution(rf, l->root_at, &l->flow, l->icb, NULL, &contrib, &l->clamped)) {
+    /* The viewport's scrollable overflow (CSS Overflow 3, 3.3): the initial containing block, what the root adds unless
+       its border box is wholly before the scroll origin, the initial containing block's start, and the root's margin
+       box, its in-flow content (the viewport has no padding). */
+    if (!glay__fragment_unreachable(rf, l->root_at, &l->flow, l->icb, start, &l->clamped) &&
+        glay__fragment_contribution(rf, l->root_at, &l->flow, l->icb, NULL, &contrib, &l->clamped)) {
       glay__logical_rect_union(&area, &contrib, &l->clamped);
     }
     margin.offset = area.offset;
