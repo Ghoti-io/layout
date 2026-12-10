@@ -215,7 +215,7 @@ typedef struct GLAY_DisplayRead {
   GLAY_DisplayKind kind;
   GLAY_RubyRole ruby;   ///< The ruby part the box is, ::GLAY_RUBY_NONE for none: an inline box's, or a principal box's.
   bool list_item;       ///< The box is a list item (CSS Lists 3, 2): block-level, or an inline box or atomic inline.
-  bool run_in;          ///< For ::GLAY_DISPLAY_INLINE and ::GLAY_DISPLAY_INLINE_BLOCK: the outer display is `run-in` (CSS Display 3, 2.5).
+  bool run_in;          ///< For ::GLAY_DISPLAY_INLINE and ::GLAY_DISPLAY_INLINE_BLOCK: the outer display is `run-in` (CSS Display 3, 5).
   const char * feature; ///< For ::GLAY_DISPLAY_REFUSED: static.
   const char * step;    ///< For ::GLAY_DISPLAY_REFUSED: static.
 } GLAY_DisplayRead;

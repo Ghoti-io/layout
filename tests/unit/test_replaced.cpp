@@ -714,7 +714,7 @@ TEST(Replaced, OfARubyDisplay) {
   EXPECT_EQ(l.at(p.el("#b")), R(140, 4, 20, 20)); // on the baseline, the images' bottoms
 }
 
-// A replaced run-in (CSS Display 3, 2.5: "Outer display types do affect replaced elements") is an atomic inline that
+// A replaced run-in (CSS Display 3, 2.1: "Outer display types do affect replaced elements") is an atomic inline that
 // joins the block after it: on its first line, before its text.
 TEST(Replaced, AsARunIn) {
   RPage p("<div><img id=i data-m='w40 h20' style='display:run-in'> <div id=b><span id=s>XX</span></div></div>"

@@ -519,7 +519,7 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
   out->ruby = glay__ruby_role_of(props, style);
   if (out->ruby == GLAY_RUBY_PRINCIPAL) {
     /* CSS Ruby 1, 2.1.2: "a principal box of the required outer display type type, and an inline-level ruby container":
-       a block box, or a run-in (an inline box box generation moves into the block box after it, CSS Display 3, 2.5),
+       a block box, or a run-in (an inline box box generation moves into the block box after it, CSS Display 3, 5),
        whose inline content is the container's (inline.c, ruby.c). A floated or positioned ruby computes to `block
        ruby`. */
     out->run_in = glay__is_keyword(&v->children[0], "run-in");
@@ -561,7 +561,7 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
   }
   if (glay__is_keyword(v, "run-in")) {
     /* `run-in flow`, which markup keeps as the one keyword: an inline box, which box generation moves into the block
-       box after it when there is one (CSS Display 3, 2.5). */
+       box after it when there is one (CSS Display 3, 5). */
     out->kind = GLAY_DISPLAY_INLINE;
     out->run_in = true;
     return GLAY_OK;

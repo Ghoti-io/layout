@@ -1086,7 +1086,7 @@ chain `::before::marker`, which inherits from the `::before`'s style. A list
 item always has its marker, so a tree that gives no style for one fails the
 layout (`GLAY_ERR_INVALID`, field `style`), as one that gives an element no
 style does. A `run-in` one goes into the block box after it when there is one
-(CSS Display 3, 2.5): its element's first box-generating child that is a
+(CSS Display 3 §5): its element's first box-generating child that is a
 block, past white space that collapses, elements that make no box and other
 run-ins. It waits with the run-in sequence for that box and is generated on
 its first line, before its text; with no such box it is an inline box in its
@@ -2162,7 +2162,7 @@ it. A list item with no inline content but its marker makes an inline
 formatting context to hold the marker's line. Where the browsers differ the
 corpus rules for Firefox (`marker-tall-outside`).
 
-**Run-in boxes** (step 3.3c; CSS Display 3 §2.5). An element whose outer
+**Run-in boxes** (step 3.3c; CSS Display 3 §5). An element whose outer
 display is `run-in` is an inline box (`run-in flow-root`, an atomic inline).
 Box generation follows the section's text: a run-in sequence (run-ins, with
 the white space between them that collapses) followed in its block container
@@ -2172,10 +2172,17 @@ into that block box, "as direct children of its first inline formatting
 context": the run-ins and the white space between them are generated at the
 start of that box's content, after its marker and before its `::before`, and
 when its content starts with a block box, at the start of that box's, down to
-the first box that holds inline content. White space after the last run-in is
+the first box that holds inline content ("This re-parenting recurses if
+possible"). A block box's `::before` and `::after` are siblings of its
+children's boxes, so a block `::before` is the first such box (the sequence
+goes into it, before its generated content), and a run-in that is the last
+child (or a run-in `::before` with no children after it) goes into its parent's
+block `::after`, when that establishes no formatting context. Before step 3.9e2
+both pseudo-elements were passed over, and a last-child run-in stayed an inline
+box on a line of its own above the `::after`. White space after the last run-in is
 not between two, so it stays where it was, and collapses. Any other run-in is
 an inline box like any other, in an anonymous block box with the inline
-content after it. A run-in inlinifies its contents (CSS Display 3 §2.4, and
+content after it. A run-in inlinifies its contents (CSS Display 3 §5, and
 §2.7 through the inline boxes in it), which markup computes: a block inside it
 is an `inline-block`, so it holds no in-flow block-level box, and one that
 reaches layout is an internal error. No pinned browser implements `run-in`, so its cases are unit
@@ -2682,7 +2689,7 @@ keep the caller's widget, which layout sizes as replaced. The initial value is
 `object-fit` and `object-position` place the content inside the content box
 layout sized and change no size: they are painting's (§9's ledger).
 
-**Outer display types on a replaced element** (CSS Display 3, 2.5: "Outer
+**Outer display types on a replaced element** (CSS Display 3 §2.1: "Outer
 display types do affect replaced elements"). `run-in` makes it an atomic
 inline that joins the block box after it as a run-in element does, and is an
 atomic inline in its own line without one. `list-item` makes it a list item

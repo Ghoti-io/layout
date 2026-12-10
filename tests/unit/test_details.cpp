@@ -327,7 +327,7 @@ TEST(Details, ABlockBeforeInASlotOfTextMakesAnAnonymousBlock) {
   EXPECT_EQ(l.at(d).h, px(32));
 }
 
-// A run-in ::before of the slot runs into the block box after it in the slot (CSS Display 3, 2.5).
+// A run-in ::before of the slot runs into the block box after it in the slot (CSS Display 3, 5).
 TEST(Details, TheSlotsRunInBeforeRunsIn) {
   Page p("<details open id=d><summary id=s style='display:block;height:5px'></summary><div id=k>K</div></details>",
       sheet("#d{width:300px} #d::details-content{font-size:10px} #d::details-content::before{content:'R';display:run-in}"));
