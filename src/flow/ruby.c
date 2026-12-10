@@ -303,25 +303,6 @@ static void base_content(Fix * f, const GLAY_Box * first, const GLAY_Box * last)
   }
 }
 
-/* An annotation's content: text runs, forced line breaks and nested ruby alone (layout-inline's annotation is text in
-   one style, with no boxes; a nested ruby's bases are that text, its annotations the annotation's children, which the
-   inline layout plans and checks: glay__ruby_nested()). */
-static void annotation_content(Fix * f, const GLAY_Box * first, const GLAY_Box * last) {
-  const GLAY_InlineEnv * env = f->env;
-  for (const GLAY_Box * k = first; k; k = k == last ? NULL : glay_box_next_sibling(k)) {
-    if (glay__inline_text(env, k) || glay__ruby_role(env, k) != GLAY_RUBY_NONE) {
-      continue;
-    }
-    if (glay__inline_break(env, k)) {
-      continue; /* converted as a collapsible segment break (inline.c, ruby_space()) */
-    }
-    else {
-      refuse(f->plan, k, "an inline box or atomic inline in a ruby annotation (layout-inline's annotation text has no boxes)",
-          "1b");
-    }
-  }
-}
-
 static GLAY_Result add_base(Fix * f, GLAY_RubyBase base) {
   GLAY_RubyPlan * p = f->plan;
   if (p->base_count == p->base_cap) {
@@ -723,12 +704,8 @@ static GLAY_Result segment_pair(Fix * f, const Items * items, const Segment * sg
         }
         a.base_first = a.base_last = real_at[j++];
       }
-      if (a.box) {
-        annotation_content(f, glay_box_first_child(a.box), NULL);
-      }
-      else {
-        annotation_content(f, a.first, a.last);
-      }
+      /* (What an annotation holds, text, inline boxes, atomic inlines, forced line breaks and nested rubies, is laid out
+         in it and checked there: inline.c, ann_content().) */
       if ((r = add_annotation(f, a)) != GLAY_OK) {
         goto done;
       }
@@ -860,8 +837,18 @@ bool glay__ruby_nested(const GLAY_InlineEnv * env, const GLAY_Box * k, const GLA
 }
 
 bool glay__ruby_in_annotation(const GLAY_InlineEnv * env, const GLAY_Box * box) {
-  GLAY_RubyRole role = glay__ruby_role(env, glay_box_parent(box));
-  return role == GLAY_RUBY_TEXT || role == GLAY_RUBY_TEXT_CONTAINER;
+  /* Up through the inline boxes it is in (an annotation may hold inline boxes, and a ruby in one is nested in it), to
+     the nearest ruby box. */
+  for (const GLAY_Box * up = glay_box_parent(box); up && glay_box_mode(up) == &env->inline_mode; up = glay_box_parent(up)) {
+    GLAY_RubyRole role = glay__ruby_role(env, up);
+    if (role == GLAY_RUBY_TEXT || role == GLAY_RUBY_TEXT_CONTAINER) {
+      return true;
+    }
+    if (role != GLAY_RUBY_NONE) {
+      return false;
+    }
+  }
+  return false;
 }
 
 GLAY_Result glay__ruby_plan(const GLAY_InlineEnv * env, const GLAY_Box * ruby, const GLAY_Box * first, GLAY_RubyPlan * out,

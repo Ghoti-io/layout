@@ -396,8 +396,8 @@ GLAY_Result glay__ruby_plan_run(const GLAY_InlineEnv * env, const GLAY_Box * fir
     `*end`. */
 bool glay__ruby_nested(const GLAY_InlineEnv * env, const GLAY_Box * k, const GLAY_Box * last, const GLAY_Box ** end);
 
-/** Whether `box` is a child of a ruby annotation or annotation container: a nested ruby's, laid out with the annotation
-    it is in (and checked with its outer ruby), never as a ruby of its own. */
+/** Whether `box` is in a ruby annotation or annotation container, directly or in inline boxes in it: a nested ruby's,
+    laid out with the annotation it is in (and checked with its outer ruby), never as a ruby of its own. */
 bool glay__ruby_in_annotation(const GLAY_InlineEnv * env, const GLAY_Box * box);
 
 /** Whether a plan is consistent with itself and its boxes: it names its container or its first box; every base and
