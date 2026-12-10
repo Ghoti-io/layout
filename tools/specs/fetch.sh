@@ -20,10 +20,12 @@
 #
 # Put the specification text layout is held to into third_party/specs/: every
 # Editor's Draft tools/specs/DRAFTS_SHA256 names, as its Bikeshed source in
-# w3c/csswg-drafts at the commit in tools/specs/DRAFTS_COMMIT, checked against
-# the SHA-256 pinned there. A ruling in tools/corpus/rulings.tsv that cites a
-# section is read against this text, not against the rendered pages at
-# drafts.csswg.org, which follow the newest commit.
+# w3c/csswg-drafts at the commit in tools/specs/DRAFTS_COMMIT, and every text
+# tools/specs/OTHER_SHA256 names, at the repository and commit it gives there,
+# each checked against the SHA-256 pinned with it. A ruling in
+# tools/corpus/rulings.tsv that cites a section is read against this text, not
+# against the rendered pages, which follow the newest commit; and
+# tools/specs/sections.py checks that every section a ruling cites is in it.
 #
 # third_party/ is excluded by .gitignore. A file already there that hashes as
 # pinned is kept, so this needs no network once it has run. A file that does
@@ -37,6 +39,7 @@ set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
 dest="$root/third_party/specs"
 manifest="$root/tools/specs/DRAFTS_SHA256"
+others="$root/tools/specs/OTHER_SHA256"
 commit=$(cat "$root/tools/specs/DRAFTS_COMMIT")
 
 hash_of() {
@@ -45,6 +48,10 @@ hash_of() {
 
 entries() {
 	grep -v '^#' "$manifest" | grep -v '^$'
+}
+
+other_entries() {
+	grep -v '^#' "$others" | grep -v '^$'
 }
 
 mkdir -p "$dest"
@@ -95,11 +102,43 @@ if [ -n "$missing" ]; then
 	rm -rf "$src"
 fi
 
+# The other texts: one repository and commit each.
+other_entries | while IFS='	' read -r want name repo pin path; do
+	if [ -f "$dest/$name" ] && [ "$(hash_of "$dest/$name")" = "$want" ]; then
+		printf 'have    %s\n' "$name"
+		continue
+	fi
+	src="$dest.src"
+	rm -rf "$src"
+	mkdir -p "$src"
+	printf 'fetch   %s @ %s: %s\n' "$repo" "$pin" "$path"
+	git -C "$src" init --quiet
+	git -C "$src" remote add origin "$repo"
+	git -C "$src" sparse-checkout init --no-cone
+	git -C "$src" sparse-checkout set "/$path"
+	git -C "$src" fetch --quiet --depth 1 --filter=blob:none origin "$pin"
+	git -C "$src" checkout --quiet --detach FETCH_HEAD
+	got=$(git -C "$src" rev-parse HEAD)
+	if [ "$got" != "$pin" ]; then
+		rm -rf "$src"
+		printf '%s: checked out %s, pinned %s\n' "$repo" "$got" "$pin" >&2
+		exit 1
+	fi
+	if [ ! -f "$src/$path" ] || [ "$(hash_of "$src/$path")" != "$want" ]; then
+		rm -rf "$src" "$dest/$name"
+		printf '%s: %s is missing or does not hash as pinned (%s)\n' "$repo" "$path" "$want" >&2
+		exit 1
+	fi
+	cp "$src/$path" "$dest/$name"
+	rm -rf "$src"
+	printf 'got     %s\n' "$name"
+done
+
 bad=0
 for f in "$dest"/*; do
 	[ -e "$f" ] || continue
-	if ! entries | cut -f2 | grep -qx "$(basename "$f")"; then
-		printf 'specs: %s is not in tools/specs/DRAFTS_SHA256\n' "$(basename "$f")" >&2
+	if ! { entries; other_entries; } | cut -f2 | grep -qx "$(basename "$f")"; then
+		printf 'specs: %s is in neither tools/specs/DRAFTS_SHA256 nor OTHER_SHA256\n' "$(basename "$f")" >&2
 		bad=1
 	fi
 done

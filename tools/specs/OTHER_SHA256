@@ -1,0 +1,15 @@
+# Specification texts layout's rulings, refusals and comments cite that are not
+# in w3c/csswg-drafts, as their Bikeshed sources at a commit of their own
+# repository. tools/specs/fetch.sh puts each in third_party/specs/ under the
+# name in the second column and checks it against the first.
+#
+# The Quirks Mode Standard: at the commit its Living Standard was built from on
+# 2026-10-19, the text layout's quirks (design.md §12) were checked against.
+#
+# The HTML Standard: its one `source` file, at the commit markup's user-agent
+# style sheet is generated from, so that the rendering rules layout cites are
+# the ones markup's sheet carries.
+#
+# sha256	name	repository	commit	path
+f7edaef65afdff57b87c418bdf2d8e06378f8a480667c0c1a8eba7a4aa98d913	quirks.bs	https://github.com/whatwg/quirks.git	5a06deb58ae2644d62c3c2026bbef86e6137b779	quirks.bs
+0c542923d4daf6f001a9fdc4919b31f1dc9d8b8a20404e40ca0beb4a63097cba	html.source	https://github.com/whatwg/html.git	725b6445ba0f148b9213c97db1d31bcd6dcdfef7	source

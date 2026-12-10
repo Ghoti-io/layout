@@ -626,6 +626,26 @@ other scrollbars than the recordings', is wrong. The gate prints the score and f
 A refused case is counted, not failed. The answers program registers markup's
 HTML presentational hints, because the body's 8px margin in a browser is one.
 
+A ruling cites the pinned text, never the rendered pages, which follow the
+newest commit. `tools/specs/fetch.sh` puts each pinned text in
+`third_party/specs/`: the Editor's Drafts `tools/specs/DRAFTS_SHA256` names,
+CSS 2.2 among them, as their Bikeshed sources at one commit of
+`w3c/csswg-drafts`; and each text `tools/specs/OTHER_SHA256` names at a commit
+of its own repository (the Quirks Mode Standard, and the HTML Standard at the
+commit markup's user-agent sheet is generated from). A citation is
+`DRAFT §SECTION` or `DRAFT #id`: the draft's pinned name (`css-inline-3`,
+`css2`, `quirks`, `html`) and a section number or an id in it; a `§SECTION`
+with no draft before it cites the one last named. `make test` runs
+`tools/specs/sections.py check`: after a self-test that plants each kind of bad
+citation (a number past the draft's, an id it lacks, an unpinned draft, a
+continuation with no draft, an unnumbered design section) and requires each to
+fail, every citation in `rulings.tsv` must resolve, by the number Bikeshed gives
+the heading or by an id in the text, and every pinned file must hash as pinned.
+A draft named with no section after it, a bare number (`css-ruby-1 2.2`), and an
+older spelling (`CSS2 10.8.1`) fail it too. It checks that a section exists,
+not that it says what the ruling quotes, so a ruling is also read against the
+section it names.
+
 The answers program sets text in the pinned fonts. `tools/fonts/FONTS` names
 each file, the family a case's `@font-face` gives it, its SHA-256, its source
 and its license:
