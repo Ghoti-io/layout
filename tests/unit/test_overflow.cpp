@@ -427,6 +427,51 @@ TEST(Overflow, APercentageOfADefiniteSizeIsAFixedScrollport) {
   EXPECT_TRUE(cx.refused.features.empty());
 }
 
+// Above every scroll container that fallback is the initial containing block, which has "the dimensions of the
+// viewport" (CSS 2 §10.1) less the space the viewport's scrollbars take (§11.1.1; the root's overflow is the
+// viewport's): with the root's overflow scroll the viewport's horizontal scrollbar takes 15px of its 800px, so the
+// vertical #b holds as many "XX" to a column as 785px fit, and #c's height of 50% is 392.5px. With `auto` the scrollbar
+// shows once #w overflows the viewport's width, and the root is laid out again in the smaller block. Both pinned
+// browsers take the whole 800px here (the corpus's wm-orthogonal-viewport-scroll, ruled against both). The vertical
+// scrollbar takes its 15px from the width: #g, horizontal in the vertical #f (whose width is its content's), has a width
+// of 50% of the 1265px left.
+TEST(Overflow, AnOrthogonalFallbackAboveEveryScrollContainerIsTheInitialContainingBlock) {
+  for (const char * root : {"scroll", "auto", "hidden"}) {
+    SCOPED_TRACE(root);
+    Page p("<div id=b>XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX</div>"
+           "<div id=c>X</div><div id=w></div><div id=f><div id=g>X</div></div>",
+        kBase + "html{overflow:" + root + "} #b,#c,#f{writing-mode:vertical-rl} #c{height:50%} #w{width:2000px;height:5px}"
+                " #g{writing-mode:horizontal-tb;width:50%}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    bool bar = std::string(root) != "hidden";
+    EXPECT_EQ(H(l.icb()), bar ? 785 : 800);
+    EXPECT_EQ(W(l.find(p.el("#b"))), bar ? 785 : 800);
+    EXPECT_EQ(glay_unit_to_raw(glay_fragment_size(l.find(p.el("#c"))).inline_size), bar ? 25120 : 25600);
+    EXPECT_EQ(glay_unit_to_raw(glay_fragment_size(l.find(p.el("#g"))).inline_size), bar ? 40480 : 40960);
+    EXPECT_TRUE(cx.refused.features.empty());
+  }
+}
+
+// The root's intrinsic sizes read the same fallback: with `width: max-content` the root is measured first, and #b's
+// contribution is its width, its columns of 15px "X"s. 26 fit in the 785px the forced scrollbar leaves (30 * 26 - 15),
+// 27 would in 800px, so the 54 take three columns, 45px, and not two.
+TEST(Overflow, TheRootsMeasureFallsBackOnTheInitialContainingBlock) {
+  std::string words;
+  for (int i = 0; i < 54; i++) {
+    words += i ? " X" : "X";
+  }
+  Page p("<div id=b>" + words + "</div>", "body{font:15px/1 Ahem;margin:0} html{overflow:scroll;width:max-content} "
+                                          "#b{writing-mode:vertical-rl}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  EXPECT_EQ(H(l.find(p.el("#b"))), 45);
+  EXPECT_EQ(W(l.find(p.el("html"))), 45);
+  EXPECT_TRUE(cx.refused.features.empty());
+}
+
 // Text past its line in a right-to-left scroll container runs past the line's inline end, its left: the scrolling area
 // holds it from the scrollport's inline start, so it is the text's 160px wide, and starts at the scrollport's start.
 TEST(Overflow, TextPastAnRtlLineIsScrollableOverflow) {

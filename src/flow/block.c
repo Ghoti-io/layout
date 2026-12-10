@@ -429,11 +429,15 @@ static void absorb(BlockLocal * l, const GLAY_Dependencies * deps) {
    containing block's size in that axis. This box's content block size is its scrollport's inner size when it is a
    scroll container (its gutters are out of it); then this box is the nearest scrollport, whose candidate is the first,
    and the space's is not read. Further down the space carries the nearest one (::GLAY_Scrollport); above every scroll
-   container it is the viewport's: the initial containing block, whose size in continuous media is "the small viewport
-   size" (CSS Display 3), which CSS Values 4 sizes "assuming that scrollbars do not exist" unless the root's overflow
-   forces them. That is the environment's viewport size, which the viewport passes on as it is; both pinned browsers use
-   it even where the root forces its scrollbars (the corpus's wm-orthogonal-viewport-scroll). Where the containing
-   block's block size is indefinite this is also what the child's inline-axis percentages resolve against
+   container it is the viewport's, which is the initial containing block: CSS 2 §10.1 gives it "the dimensions of the
+   viewport", and §11.1.1 takes "any space taken up by the scrollbars" out of the containing block of the box that has
+   them, which for the root's overflow is the viewport (CSS Overflow 3, 3.3); CSS Values 4 reduces the viewport units
+   "in accordance with the initial containing block" when the root forces its scrollbars. So the viewport passes its
+   scrollport, the viewport less the gutters of the scrollbars it shows (viewport_icb()), to the root. Both pinned
+   browsers take the whole viewport here even where the root forces its scrollbars, against the text and against
+   their own initial containing block (the corpus's wm-orthogonal-viewport-scroll, ruled against both). The
+   environment's viewport size is the last candidate, for a box laid out with no viewport above it. Where the
+   containing block's block size is indefinite this is also what the child's inline-axis percentages resolve against
    (orthogonal_child_size()). */
 static GLAY_Result orthogonal_available(BlockLocal * l, const GLAY_ConstraintSpace * space, GLAY_Unit * out, GLAY_Error * error) {
   const GLAY_Environment * env = space->environment;
@@ -2649,6 +2653,7 @@ typedef struct ViewportLocal {
   bool inline_bar, block_bar;
   GLAY_Edges gutter;
   GLAY_LogicalSize icb;
+  GLAY_Scrollport scrollport; /* the initial containing block, as the root's spaces carry it (orthogonal_available()) */
   GLAY_LayoutResult * root_res; /* held for what its layout refused (GLAY_LayoutRefusal) */
   bool clamped;
 } ViewportLocal;
@@ -2675,6 +2680,10 @@ static void viewport_icb(ViewportLocal * l, const GLAY_Environment * env) {
       l->gutter.inline_end, &l->clamped), zero);
   l->icb.block_size = glay_unit_max_of(glay_unit_sub(glay_unit_sub(l->icb.block_size, l->gutter.block_start, &l->clamped),
       l->gutter.block_end, &l->clamped), zero);
+  l->scrollport.inline_size.kind = GLAY_SIZE_DEFINITE;
+  l->scrollport.inline_size.value = l->icb.inline_size;
+  l->scrollport.block_size.kind = GLAY_SIZE_DEFINITE;
+  l->scrollport.block_size.value = l->icb.block_size;
 }
 
 /* Ask for the root: its layout in the initial containing block, or first its measure when an intrinsic keyword in its
@@ -2713,7 +2722,7 @@ static GLAY_Result viewport_ask(const GLAY_FlowProps * props, GLAY_ModeStep * st
   if (needs) {
     inl.kind = GLAY_SIZE_DEFINITE;
     inl.value = l->icb.inline_size;
-    glay__measure_space(&l->flow, &inl, &block, &block, glay_step_space(step)->environment, NULL, &l->child_space);
+    glay__measure_space(&l->flow, &inl, &block, &block, glay_step_space(step)->environment, &l->scrollport, &l->child_space);
     *state = 2;
     glay_step_measure(step, root, &l->child_space);
     return GLAY_OK;
@@ -2726,7 +2735,8 @@ static GLAY_Result viewport_ask(const GLAY_FlowProps * props, GLAY_ModeStep * st
   l->root_at.block_offset = bs.value;
   l->root_inline_end = ie.value;
   l->root_block_end = be.value;
-  glay__child_space(&l->flow, l->icb.inline_size, &block, &block, used.border_box, glay_step_space(step)->environment, NULL, &l->child_space);
+  glay__child_space(&l->flow, l->icb.inline_size, &block, &block, used.border_box, glay_step_space(step)->environment,
+      &l->scrollport, &l->child_space);
   *state = 1;
   glay_step_layout(step, root, &l->child_space);
   return GLAY_OK;

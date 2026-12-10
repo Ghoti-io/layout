@@ -1312,13 +1312,24 @@ containing block, whatever a farther one has. A scroll container
 puts its own scrollport in its children's spaces (`GLAY_Scrollport`, in its own
 flow), and every other box passes on its space's, turned into its own flow; an
 answer that read it reports `scrollport` (§4), and one that read the initial
-containing block reports the environment. The initial containing block here is
-the environment's viewport size, taken without the viewport's scrollbars: CSS
-Display 3 gives it "the dimensions of the small viewport size", which CSS
-Values 4 sizes "assuming that scrollbars do not exist" unless the root's
-`overflow` forces them; both pinned browsers use the whole viewport even then
-(`wm-orthogonal-viewport-scroll`), which the text does not say, and layout
-follows them there. Where the containing block's block size is indefinite the
+containing block reports the environment. The initial containing block is the
+viewport less the room its scrollbars take: CSS 2 §10.1 gives it "the
+dimensions of the viewport", and §11.1.1 takes "any space taken up by the
+scrollbars" out of "the containing block formed by the element with the
+scrollbars", which for the root's `overflow` is the viewport (CSS Overflow 3
+§3.1.4); CSS Values 4 §6.1.2.1 reduces the viewport units "in accordance with
+the initial containing block" where the root forces its scrollbars, and keeps
+them whole otherwise "even if this diverges from the initial containing block",
+which says the same. So the viewport passes its scrollport, the initial
+containing block it lays the root in, as the root's spaces' `GLAY_Scrollport`,
+and a scrollbar the root forces (`overflow: scroll`) or one `auto` shows takes
+its room from the fallback as from the root. Both pinned browsers take the
+whole viewport here, against their own initial containing block (which they
+report without the scrollbars); `wm-orthogonal-viewport-scroll` and
+`wm-orthogonal-nested` are ruled against both (settled at step 3.9e2, from the
+CSS 2.2 text pinned then; before it layout followed the browsers). The
+environment's viewport is the last candidate, for a box laid out with no
+viewport above it. Where the containing block's block size is indefinite the
 box's inline-axis percentages (its inline size, min and max) resolve against
 the same fallback ("a percentage of the containing block's inline size cannot
 be defined ... an additional constraint is used as a fallback"; both pinned
