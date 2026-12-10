@@ -2720,18 +2720,22 @@ children, generated as an element's are (a run-in one runs into the block box
 after it in the slot, a list item one has its own marker,
 `GLAY_PSEUDO_DETAILS_CONTENT_BEFORE_MARKER` and `_AFTER_MARKER`), and skipped
 with the rest of its contents when the `details` is closed. On a `::first-line`
-the default summary is made from the line's style as an element is. Refused:
-the slot's own `::first-line` and `::first-letter` where they set anything
-(3.9d4), the slot laid out without them. A pseudo-class after
-`::details-content` (CSS Pseudo 4 lets one follow an element-backed
-pseudo-element) is the slot's state: markup derives `:defined`, `:read-only`
-and `:has-slotted`, and the caller gives the dynamic ones (`:hover`, `:focus`
-and the like) through its own element interface, markup's adapter options
-(`backing_state`), as it gives an element's (`state`); a pseudo-class after a
-pseudo-element that is no element (`::before:hover`,
-`::file-selector-button:hover`) is that pseudo-element's own, `pseudo_state`
-there. Layout reads only the styles markup computes, so the state reaches it
-in them.
+the default summary is made from the line's style as an element is. The slot's
+own `::first-line` and `::first-letter` (`GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LINE`
+and `_FIRST_LETTER`) are a block container's, built as an element's are below:
+the first styles the slot's first formatted line, and the second is an inline
+box of the `details` and that pseudo-element around the slot's first letter,
+nested in the box the letter is in. The `details`' own `::first-line` and
+`::first-letter` are those of its first formatted line, the summary's, and do
+not reach the slot. A pseudo-class after `::details-content` (CSS Pseudo 4 lets
+one follow an element-backed pseudo-element) is the slot's state: markup
+derives `:defined`, `:read-only` and `:has-slotted`, and the caller gives the
+dynamic ones (`:hover`, `:focus` and the like) through its own element
+interface, markup's adapter options (`backing_state`), as it gives an
+element's (`state`); a pseudo-class after a pseudo-element that is no element
+(`::before:hover`, `::file-selector-button:hover`) is that pseudo-element's
+own, `pseudo_state` there. Layout reads only the styles markup computes, so the
+state reaches it in them.
 
 **What is refused**, by name, the box's or the text's element named:
 

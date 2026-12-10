@@ -375,6 +375,11 @@ static inline bool glay__pseudo_marker(GLAY_Pseudo pseudo) {
          pseudo == GLAY_PSEUDO_DETAILS_CONTENT_BEFORE_MARKER || pseudo == GLAY_PSEUDO_DETAILS_CONTENT_AFTER_MARKER;
 }
 
+/* Whether `pseudo` is a ::first-letter: a block's, or a details' slot's (`::details-content::first-letter`). */
+static inline bool glay__pseudo_first_letter(GLAY_Pseudo pseudo) {
+  return pseudo == GLAY_PSEUDO_FIRST_LETTER || pseudo == GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER;
+}
+
 /* ---- overflow (overflow.c; CSS Overflow 3 and 4, CSS Scrollbars 1) ---- */
 
 /** How a box treats its overflow, as its style and the environment say. */

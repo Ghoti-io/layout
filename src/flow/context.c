@@ -377,6 +377,7 @@ struct GLAY_Context {
   const GMARK_CSS_Computed_Style * fl_origin; /* its element's style, which its frame's box holds */
   uint64_t fl_version;
   GLAY_Node fl_node;
+  GLAY_Pseudo fl_pseudo; /* ::first-letter, or the slot's ::details-content::first-letter */
   size_t fl_frame;
   bool fl_moved;
   /* The ::first-letters of blocks inside `fl_node`'s whose first letter is the same (CSS Pseudo 4, 3.2: "nested in the
@@ -384,6 +385,7 @@ struct GLAY_Context {
      (a reference) and that style's version. */
   struct FlNest {
     GLAY_Node node;
+    GLAY_Pseudo pseudo;
     GMARK_CSS_Computed_Style * style;
     uint64_t version;
   } * fl_nest;
@@ -2274,25 +2276,15 @@ static void fl_cancel(GLAY_Context * c) {
   }
 }
 
-/* The ::first-line and ::first-letter of a details' slot that is a block container, frame `fi`, just pushed: refused
-   where they set anything (3.9d4), and the slot laid out without them. */
-static GLAY_Result slot_pseudos(GLAY_Context * c, size_t fi, GLAY_Error * error) {
-  const Frame * f = &c->frames[fi];
-  const GLAY_Pseudo asked[2] = {GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LINE, GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER};
-  for (int i = 0; i < 2; i++) {
-    GMARK_CSS_Computed_Style * s = NULL;
-    uint64_t v = 0;
-    GLAY_Result r = c->tree->style(c->tree->user, f->node, asked[i], &s, &v, error);
-    bool set = r == GLAY_OK && sets_anything(s);
-    gmark_css_computed_free(s);
-    if (r == GLAY_OK && set) {
-      r = refuse(c, f->node, asked[i], i ? "::details-content::first-letter" : "::details-content::first-line", "3.9d4", error);
-    }
-    if (r != GLAY_OK) {
-      return r;
-    }
-  }
-  return GLAY_OK;
+/* The ::first-line, and the ::first-letter, of a block container whose box is `pseudo`'s: its element's, or for a
+   details' slot (::details-content) the slot's own, which CSS Pseudo 4, 9.4 gives an element-backed pseudo-element as
+   it does an element. */
+static GLAY_Pseudo line_pseudo_of(GLAY_Pseudo pseudo) {
+  return pseudo == GLAY_PSEUDO_DETAILS_CONTENT ? GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LINE : GLAY_PSEUDO_FIRST_LINE;
+}
+
+static GLAY_Pseudo letter_pseudo_of(GLAY_Pseudo pseudo) {
+  return pseudo == GLAY_PSEUDO_DETAILS_CONTENT ? GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER : GLAY_PSEUDO_FIRST_LETTER;
 }
 
 /* The ::first-line and ::first-letter of the block container of frame `fi`, just pushed (CSS Pseudo 4, 2 and 3): a
@@ -2301,10 +2293,11 @@ static GLAY_Result slot_pseudos(GLAY_Context * c, size_t fi, GLAY_Error * error)
    that line (first_letter()). */
 static GLAY_Result block_pseudos(GLAY_Context * c, size_t fi, GLAY_Error * error) {
   const Frame * f = &c->frames[fi];
+  const GLAY_Pseudo lp = line_pseudo_of(f->pseudo), tp = letter_pseudo_of(f->pseudo);
   GMARK_CSS_Computed_Style * s = NULL;
   uint64_t v = 0;
   GLAY_Result r;
-  if ((r = c->tree->style(c->tree->user, f->node, GLAY_PSEUDO_FIRST_LINE, &s, &v, error)) != GLAY_OK) {
+  if ((r = c->tree->style(c->tree->user, f->node, lp, &s, &v, error)) != GLAY_OK) {
     return r;
   }
   if (sets_anything(s)) {
@@ -2315,7 +2308,7 @@ static GLAY_Result block_pseudos(GLAY_Context * c, size_t fi, GLAY_Error * error
     }
     for (int i = 0; i < 2; i++) {
       if (!values_equal(gmark_css_computed_root(s, paragraph[i]), gmark_css_computed_root(f->style, paragraph[i])) &&
-          (r = refuse(c, f->node, GLAY_PSEUDO_FIRST_LINE,
+          (r = refuse(c, f->node, lp,
                i ? "::first-line: text-wrap-mode other than its element's" : "::first-line: white-space-collapse other than its element's",
                "1b", error)) != GLAY_OK) {
         gmark_css_computed_free(s);
@@ -2326,13 +2319,13 @@ static GLAY_Result block_pseudos(GLAY_Context * c, size_t fi, GLAY_Error * error
       InlineRefusal ir;
       ir.c = c;
       ir.node = f->node;
-      ir.pseudo = GLAY_PSEUDO_FIRST_LINE;
+      ir.pseudo = lp;
       if ((r = glay__text_check_first_line(&c->inl.t, s, f->style, inline_refuse, &ir, error)) != GLAY_OK) {
         gmark_css_computed_free(s);
         return r;
       }
     }
-    if ((r = ledger_over(c, f->node, GLAY_PSEUDO_FIRST_LINE, s, f->style, LEDGER_LAYOUT | LEDGER_INLINE, error)) != GLAY_OK ||
+    if ((r = ledger_over(c, f->node, lp, s, f->style, LEDGER_LAYOUT | LEDGER_INLINE, error)) != GLAY_OK ||
         (r = glay__inline_first_line_put(&c->inl, f->box, s, error)) != GLAY_OK) {
       gmark_css_computed_free(s);
       return r;
@@ -2340,7 +2333,7 @@ static GLAY_Result block_pseudos(GLAY_Context * c, size_t fi, GLAY_Error * error
   }
   gmark_css_computed_free(s);
   s = NULL;
-  if ((r = c->tree->style(c->tree->user, f->node, GLAY_PSEUDO_FIRST_LETTER, &s, &v, error)) != GLAY_OK) {
+  if ((r = c->tree->style(c->tree->user, f->node, tp, &s, &v, error)) != GLAY_OK) {
     return r;
   }
   if (sets_anything(s)) {
@@ -2366,6 +2359,7 @@ static GLAY_Result block_pseudos(GLAY_Context * c, size_t fi, GLAY_Error * error
         c->fl_nest_cap = cap;
       }
       c->fl_nest[c->fl_nest_count].node = f->node;
+      c->fl_nest[c->fl_nest_count].pseudo = tp;
       c->fl_nest[c->fl_nest_count].style = s;
       c->fl_nest[c->fl_nest_count].version = v;
       c->fl_nest_count++;
@@ -2375,6 +2369,7 @@ static GLAY_Result block_pseudos(GLAY_Context * c, size_t fi, GLAY_Error * error
     c->fl_origin = f->style;
     c->fl_version = v;
     c->fl_node = f->node;
+    c->fl_pseudo = tp;
     c->fl_frame = fi;
     c->fl_moved = false;
     return GLAY_OK;
@@ -2437,7 +2432,7 @@ static GLAY_Result letter_trim(GLAY_Context * c, const char * text, size_t * k, 
   for (size_t i = j; i < *k; i++) {
     unsigned char ch = (unsigned char)text[i];
     if (ch >= 0x80) {
-      return refuse(c, c->fl_node, GLAY_PSEUDO_FIRST_LETTER,
+      return refuse(c, c->fl_node, c->fl_pseudo,
           "::first-letter: punctuation after its letter outside ASCII (opening punctuation and dashes are not part of it)", "1b",
           error);
     }
@@ -2465,14 +2460,14 @@ static GLAY_Result letter_ready(GLAY_Context * c, const GMARK_CSS_Computed_Style
        box, not from its element. */
     if (glay_styled_tree_has(c->tree, GLAY_STYLED_CB_STYLE_WITH_PARENTS)) {
       GMARK_CSS_Computed_Style * in = NULL;
-      if ((r = parented_style(c, node, GLAY_PSEUDO_FIRST_LETTER, style, NULL, &in, error)) != GLAY_OK) {
+      if ((r = parented_style(c, node, c->fl_pseudo, style, NULL, &in, error)) != GLAY_OK) {
         return r;
       }
       gmark_css_computed_free(c->fl_style);
       c->fl_style = in;
     }
     else if (glay__inline_first_line_props(&c->inl, style, c->fl_origin, ids) > 0 &&
-             (r = refuse(c, node, GLAY_PSEUDO_FIRST_LETTER,
+             (r = refuse(c, node, c->fl_pseudo,
                   "::first-letter inside a box whose font or line height is not its element's (the styled tree has no "
                   "style_with_parents to inherit from that box)",
                   "-", error)) != GLAY_OK) {
@@ -2482,8 +2477,8 @@ static GLAY_Result letter_ready(GLAY_Context * c, const GMARK_CSS_Computed_Style
   /* The box, checked as an inline box of its style is. */
   ir.c = c;
   ir.node = node;
-  ir.pseudo = GLAY_PSEUDO_FIRST_LETTER;
-  if ((r = inline_element(c, node, GLAY_PSEUDO_FIRST_LETTER, c->fl_style, NULL, place, ok, error)) != GLAY_OK) {
+  ir.pseudo = c->fl_pseudo;
+  if ((r = inline_element(c, node, c->fl_pseudo, c->fl_style, NULL, place, ok, error)) != GLAY_OK) {
     return r;
   }
   if (!*ok) {
@@ -2492,7 +2487,7 @@ static GLAY_Result letter_ready(GLAY_Context * c, const GMARK_CSS_Computed_Style
   }
   *ok = false;
   if (!glay__is_keyword(gmark_css_computed_root(c->fl_style, c->inl.p.float_), "none") &&
-      (r = refuse(c, node, GLAY_PSEUDO_FIRST_LETTER, "::first-letter: float", "7", error)) != GLAY_OK) {
+      (r = refuse(c, node, c->fl_pseudo, "::first-letter: float", "7", error)) != GLAY_OK) {
     return r;
   }
   if ((r = glay__inline_check_initial_letter(&c->inl, c->fl_style, inline_refuse, &ir, error)) != GLAY_OK) {
@@ -2500,7 +2495,7 @@ static GLAY_Result letter_ready(GLAY_Context * c, const GMARK_CSS_Computed_Style
   }
   if (c->fl_nest_count && !glay_styled_tree_has(c->tree, GLAY_STYLED_CB_STYLE_WITH_PARENTS)) {
     fl_cancel(c);
-    return refuse(c, node, GLAY_PSEUDO_FIRST_LETTER,
+    return refuse(c, node, c->fl_pseudo,
         "::first-letter inside another block's ::first-letter (the styled tree has no style_with_parents to nest them)", "-",
         error);
   }
@@ -2526,26 +2521,27 @@ static GLAY_Result letter_build(GLAY_Context * c, GLAY_Box * parent, const Place
   made.style = c->fl_style;
   made.version = c->fl_version;
   c->fl_style = NULL;
-  if ((r = append(c, parent, c->fl_node, GLAY_PSEUDO_FIRST_LETTER, &made, &box, error)) != GLAY_OK) {
+  if ((r = append(c, parent, c->fl_node, c->fl_pseudo, &made, &box, error)) != GLAY_OK) {
     fl_cancel(c);
     return r;
   }
   *out = box;
   ir.c = c;
-  ir.pseudo = GLAY_PSEUDO_FIRST_LETTER;
   for (size_t j = 0; j < c->fl_nest_count; j++) {
     GMARK_CSS_Computed_Style * in = NULL;
     GLAY_Node nn = c->fl_nest[j].node;
+    GLAY_Pseudo np = c->fl_nest[j].pseudo;
     GLAY_Box * inner = NULL;
-    if ((r = parented_style(c, nn, GLAY_PSEUDO_FIRST_LETTER, (const GMARK_CSS_Computed_Style *)glay_box_style(box), NULL, &in, error)) !=
+    if ((r = parented_style(c, nn, np, (const GMARK_CSS_Computed_Style *)glay_box_style(box), NULL, &in, error)) !=
         GLAY_OK) {
       fl_cancel(c);
       return r;
     }
     ir.node = nn;
-    if ((r = inline_element(c, nn, GLAY_PSEUDO_FIRST_LETTER, in, NULL, place, &ok, error)) != GLAY_OK ||
+    ir.pseudo = np;
+    if ((r = inline_element(c, nn, np, in, NULL, place, &ok, error)) != GLAY_OK ||
         (ok && !glay__is_keyword(gmark_css_computed_root(in, c->inl.p.float_), "none") &&
-            (r = refuse(c, nn, GLAY_PSEUDO_FIRST_LETTER, "::first-letter: float", "7", error)) != GLAY_OK) ||
+            (r = refuse(c, nn, np, "::first-letter: float", "7", error)) != GLAY_OK) ||
         (ok && (r = glay__inline_check_initial_letter(&c->inl, in, inline_refuse, &ir, error)) != GLAY_OK)) {
       gmark_css_computed_free(in);
       fl_cancel(c);
@@ -2560,7 +2556,7 @@ static GLAY_Result letter_build(GLAY_Context * c, GLAY_Box * parent, const Place
     made.mode = &c->inl.inline_mode;
     made.style = in;
     made.version = c->fl_nest[j].version;
-    if ((r = append(c, box, nn, GLAY_PSEUDO_FIRST_LETTER, &made, &inner, error)) != GLAY_OK) {
+    if ((r = append(c, box, nn, np, &made, &inner, error)) != GLAY_OK) {
       fl_cancel(c);
       return r;
     }
@@ -4077,10 +4073,10 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         goto fail;
       }
       count++;
-      /* A details' default summary has no ::first-line or ::first-letter of its own: no selector reaches it. */
-      if ((fr.kind == FRAME_BLOCK && !fr.skips && fr.pseudo == GLAY_PSEUDO_NONE && (r = block_pseudos(c, count - 1, error)) != GLAY_OK) ||
-          (fr.kind == FRAME_BLOCK && !fr.skips && fr.pseudo == GLAY_PSEUDO_DETAILS_CONTENT &&
-              (r = slot_pseudos(c, count - 1, error)) != GLAY_OK) ||
+      /* A details' default summary has no ::first-line or ::first-letter of its own: no selector reaches it. Its slot
+         has the slot's. */
+      if ((fr.kind == FRAME_BLOCK && !fr.skips && (fr.pseudo == GLAY_PSEUDO_NONE || fr.pseudo == GLAY_PSEUDO_DETAILS_CONTENT) &&
+              (r = block_pseudos(c, count - 1, error)) != GLAY_OK) ||
           (r = enter(c, count, error)) != GLAY_OK) {
         goto fail;
       }
@@ -4762,15 +4758,15 @@ static GLAY_Result first_line_styles(GLAY_Context * c, const GLAY_Box * b, const
     while (glay_box_anonymous(in)) {
       in = glay_box_parent(in);
     }
-    if ((r = parented_style(c, glay_box_node(b), GLAY_PSEUDO_FIRST_LINE, (const GMARK_CSS_Computed_Style *)glay_box_style(in), NULL,
-             &made, error)) != GLAY_OK) {
+    if ((r = parented_style(c, glay_box_node(b), line_pseudo_of(glay_box_pseudo(b)), (const GMARK_CSS_Computed_Style *)glay_box_style(in),
+             NULL, &made, error)) != GLAY_OK) {
       return r;
     }
     glay__box_set_line_style((GLAY_Box *)glay__mutable(a), made);
   }
   /* The text on the line is set in these styles: each is checked as the text of its box is, where the line changes it
      (the root inline box's for the ::first-line). */
-  if ((r = line_check(c, glay_box_node(b), GLAY_PSEUDO_FIRST_LINE, a, (const GMARK_CSS_Computed_Style *)glay__box_line_style(a),
+  if ((r = line_check(c, glay_box_node(b), line_pseudo_of(glay_box_pseudo(b)), a, (const GMARK_CSS_Computed_Style *)glay__box_line_style(a),
            error)) != GLAY_OK) {
     return r;
   }
@@ -4792,12 +4788,12 @@ static GLAY_Result first_line_styles(GLAY_Context * c, const GLAY_Box * b, const
       q = next_over(q, a); /* refused (first_line_check()) */
       continue;
     }
-    if (glay_box_pseudo(q) == GLAY_PSEUDO_FIRST_LETTER) {
+    if (glay__pseudo_first_letter(glay_box_pseudo(q))) {
       /* Made from the box it is in, on the line from that box's line style. For a ::first-letter nested in another
          block's, markup's recipe has the outer one's line style as its parent and no first-line parent: the same style,
          as a first-line parent gives all it inherits but `writing-mode`, `direction`, `text-orientation` and the
          custom properties, which the line does not change. */
-      r = parented_style(c, glay_box_node(q), GLAY_PSEUDO_FIRST_LETTER, (const GMARK_CSS_Computed_Style *)glay_box_style(parent), up,
+      r = parented_style(c, glay_box_node(q), glay_box_pseudo(q), (const GMARK_CSS_Computed_Style *)glay_box_style(parent), up,
           &made, error);
     }
     else {
@@ -4844,7 +4840,7 @@ static GLAY_Result first_line_nested(GLAY_Context * c, const GLAY_Box * b, const
     return GLAY_OK;
   }
   if (!parents) {
-    return refuse(c, glay_box_node(a), GLAY_PSEUDO_FIRST_LINE,
+    return refuse(c, glay_box_node(a), line_pseudo_of(glay_box_pseudo(a)),
         "::first-line on the first line of another block's ::first-line (the styled tree has no style_with_parents to "
         "nest them)",
         "-", error);
@@ -4855,7 +4851,7 @@ static GLAY_Result first_line_nested(GLAY_Context * c, const GLAY_Box * b, const
   for (k = b;; k = glay__inline_first_line_child(&c->inl, k)) {
     if (!glay_box_anonymous(k) && glay__inline_first_line_get(&c->inl, k)) {
       GMARK_CSS_Computed_Style * made = NULL;
-      GLAY_Result r = parented_style(c, glay_box_node(k), GLAY_PSEUDO_FIRST_LINE, (const GMARK_CSS_Computed_Style *)glay_box_style(in),
+      GLAY_Result r = parented_style(c, glay_box_node(k), line_pseudo_of(glay_box_pseudo(k)), (const GMARK_CSS_Computed_Style *)glay_box_style(in),
           held, &made, error);
       gmark_css_computed_free(held);
       if (r != GLAY_OK) {
@@ -4900,8 +4896,8 @@ static GLAY_Result twin_style(GLAY_Context * c, const GLAY_Box * o, const GLAY_B
   if (pseudo == GLAY_PSEUDO_NONE && c->tree->kind(c->tree->user, node) != GLAY_NODE_ELEMENT) {
     node = flat_parent(c, node, &pseudo); /* a text run: its element's */
   }
-  if (pseudo == GLAY_PSEUDO_FIRST_LETTER) {
-    return parented_style(c, node, GLAY_PSEUDO_FIRST_LETTER, up, NULL, out, error);
+  if (glay__pseudo_first_letter(pseudo)) {
+    return parented_style(c, node, pseudo, up, NULL, out, error);
   }
   return style_through(c, node, pseudo, style_node(op), sb ? glay_box_pseudo(sb) : GLAY_PSEUDO_NONE, up, false, out, error);
 }
@@ -4927,8 +4923,8 @@ static GLAY_Result twin_extras(GLAY_Context * c, const GLAY_Box * o, GLAY_Box * 
   }
   if (fl) {
     GMARK_CSS_Computed_Style * made = NULL;
-    if ((r = parented_style(c, glay_box_node(o), GLAY_PSEUDO_FIRST_LINE, (const GMARK_CSS_Computed_Style *)glay_box_style(t), NULL,
-             &made, error)) != GLAY_OK) {
+    if ((r = parented_style(c, glay_box_node(o), line_pseudo_of(glay_box_pseudo(o)), (const GMARK_CSS_Computed_Style *)glay_box_style(t),
+             NULL, &made, error)) != GLAY_OK) {
       return r;
     }
     r = glay__inline_first_line_put(&c->inl, t, made, error);
@@ -5114,7 +5110,7 @@ static GLAY_Result first_line_check(GLAY_Context * c, const GLAY_Box * b, GLAY_E
     s = (const GMARK_CSS_Computed_Style *)glay_box_style(in);
     for (int i = 0; i < 2; i++) {
       if (!values_equal(gmark_css_computed_root(nested, paragraph[i]), gmark_css_computed_root(s, paragraph[i])) &&
-          (r = refuse(c, glay_box_node(b), GLAY_PSEUDO_FIRST_LINE,
+          (r = refuse(c, glay_box_node(b), line_pseudo_of(glay_box_pseudo(b)),
                i ? "::first-line: text-wrap-mode other than its element's" : "::first-line: white-space-collapse other than its element's",
                "1b", error)) != GLAY_OK) {
         gmark_css_computed_free(nested);
@@ -5125,7 +5121,7 @@ static GLAY_Result first_line_check(GLAY_Context * c, const GLAY_Box * b, GLAY_E
       InlineRefusal ir;
       ir.c = c;
       ir.node = glay_box_node(b);
-      ir.pseudo = GLAY_PSEUDO_FIRST_LINE;
+      ir.pseudo = line_pseudo_of(glay_box_pseudo(b));
       if ((r = glay__text_check_first_line(&c->inl.t, nested, s, inline_refuse, &ir, error)) != GLAY_OK) {
         gmark_css_computed_free(nested);
         return r;
@@ -5142,7 +5138,7 @@ static GLAY_Result first_line_check(GLAY_Context * c, const GLAY_Box * b, GLAY_E
       metric = metric || glay__inline_first_line_metric(&c->inl, ids[i]);
     }
     if (metric && gmark_css_flow_axis(&af, true) != GMARK_CSS_AXIS_HORIZONTAL &&
-        (r = refuse(c, glay_box_node(b), GLAY_PSEUDO_FIRST_LINE, "::first-line that changes the font or line height of vertical text",
+        (r = refuse(c, glay_box_node(b), line_pseudo_of(glay_box_pseudo(b)), "::first-line that changes the font or line height of vertical text",
              "1b", error)) != GLAY_OK) {
       gmark_css_computed_free(nested);
       return r;
@@ -5583,16 +5579,18 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
     return GLAY_OK;
   }
   /* ::first-line and ::first-letter: one the element had, or has now, changes boxes it does not own (a first letter's
-     box, the kept ::first-line). */
+     box, the kept ::first-line). A details' slot's two need no asking: a slot that can have them is a box among the
+     details' children, which rebuilds below as every pseudo-element box there does. */
   if (seen_get(&c->typo, n)) {
     *rebuild = true;
     return GLAY_OK;
   }
   for (int i = 0; i < 2; i++) {
+    static const GLAY_Pseudo typo[2] = {GLAY_PSEUDO_FIRST_LINE, GLAY_PSEUDO_FIRST_LETTER};
     GMARK_CSS_Computed_Style * ps = NULL;
     uint64_t pv = 0;
     bool any;
-    if ((r = c->tree->style(c->tree->user, n, i ? GLAY_PSEUDO_FIRST_LETTER : GLAY_PSEUDO_FIRST_LINE, &ps, &pv, error)) != GLAY_OK) {
+    if ((r = c->tree->style(c->tree->user, n, typo[i], &ps, &pv, error)) != GLAY_OK) {
       return r;
     }
     any = sets_anything(ps);

@@ -23,6 +23,10 @@
 
 #include "test_helpers.h"
 
+extern "C" {
+#include "../../src/flow/inline_internal.h"
+}
+
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
@@ -41,6 +45,7 @@ struct Laid {
   std::map<Key, std::string> text;
   std::map<Key, const GLAY_Box *> parent; // the box's parent box
   std::map<Key, const GLAY_Box *> box;
+  std::map<Key, const GLAY_Fragment *> fragment; // the box's first fragment
   GLAY_LayoutResult * result = nullptr;
   Laid() = default;
   Laid(const Laid &) = delete;
@@ -89,6 +94,7 @@ void collect(const GLAY_Fragment * f, int32_t ox, int32_t oy, Laid & out) {
       out.rects[key].push_back(r);
       out.parent[key] = glay_box_parent(b);
       out.box[key] = b;
+      out.fragment.emplace(key, k);
       size_t n = 0;
       const char * t = glay_box_text(b, &n);
       if (t) {
@@ -124,10 +130,6 @@ const char * const kAhem = "body{font:20px/1 Ahem} summary{list-style:none}";
 
 std::string sheet(const std::string & more) {
   return std::string(kAhem) + more;
-}
-
-bool has(const Refused & r, const std::string & feature) {
-  return std::find(r.features.begin(), r.features.end(), feature) != r.features.end();
 }
 
 std::string all(const Refused & r) {
@@ -338,17 +340,174 @@ TEST(Details, TheSlotsRunInBeforeRunsIn) {
   EXPECT_EQ(l.at(d, GLAY_PSEUDO_DETAILS_CONTENT_BEFORE).w, px(10));
 }
 
-// The slot's ::first-line and ::first-letter are not built: refused where they set anything (3.9d4), and the slot laid
-// out without them.
-TEST(Details, TheSlotsFirstLineAndFirstLetterAreRefused) {
+// The slot has a ::first-line and a ::first-letter of its own, as an element-backed pseudo-element takes those an
+// element does (CSS Pseudo 4, 9.4): `::details-content::first-line` styles the slot's first formatted line, which the
+// details' own ::first-line, on the summary's, does not reach.
+TEST(Details, TheSlotsFirstLineIsItsOwn) {
+  Page p("<details open id=d><summary id=s>S</summary><span id=t>kk</span><br><span id=u>k</span></details>",
+      sheet("#d{width:400px} #d::first-line{font-size:30px} #d::details-content::first-line{font-size:40px}"));
+  Context cx(p);
+  Laid l;
+  lay(l, cx);
+  EXPECT_TRUE(cx.refused.features.empty()) << all(cx.refused);
+  EXPECT_EQ(l.at(p.el("#s")), R(0, 0, 400, 30));
+  EXPECT_EQ(l.at(p.el("#t")), R(0, 30, 80, 40));
+  EXPECT_EQ(l.at(p.el("#u")), R(0, 70, 20, 20));
+}
+
+// `::details-content::first-letter` is an inline box of the details and that pseudo-element, around the slot's first
+// letter in the box that letter is in; the details' own ::first-letter is the summary's first letter.
+TEST(Details, TheSlotsFirstLetterIsItsOwn) {
+  Page p("<details open id=d><summary id=s>ab</summary><span id=t>kl</span></details>",
+      sheet("#d{width:400px} #d::first-letter{font-size:30px} #d::details-content::first-letter{font-size:40px}"));
+  Context cx(p);
+  Laid l;
+  lay(l, cx);
+  const void * d = p.el("#d");
+  EXPECT_TRUE(cx.refused.features.empty()) << all(cx.refused);
+  EXPECT_EQ(l.text[Key(d, GLAY_PSEUDO_FIRST_LETTER)], "a");
+  EXPECT_EQ(l.at(d, GLAY_PSEUDO_FIRST_LETTER), R(0, 0, 30, 30));
+  EXPECT_EQ(l.text[Key(d, GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER)], "k");
+  EXPECT_EQ(l.up(d, GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER), Key(p.el("#t"), GLAY_PSEUDO_NONE));
+  // The first line of the slot is 40px: the letter's 32px ascent and 8px descent, #t's text on the same baseline.
+  EXPECT_EQ(l.at(d, GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER), R(0, 30, 40, 40));
+  EXPECT_EQ(l.at(p.el("#t")), R(0, 46, 60, 20));
+}
+
+// What the slot's ::first-line refuses is refused as the slot's, its node the details and its pseudo-element
+// `::details-content::first-line`: here a text-wrap-mode, which the paragraph is made with.
+TEST(Details, TheSlotsFirstLineRefusesAsTheSlots) {
   Page p("<details open id=d><summary id=s></summary>k</details>",
-      sheet("#d::details-content::first-line{color:red} #d::details-content::first-letter{color:blue}"));
+      sheet("#d::details-content::first-line{text-wrap-mode:nowrap}"));
   Context cx(p, false);
   Laid l;
   lay(l, cx);
-  EXPECT_TRUE(has(cx.refused, "::details-content::first-line (3.9d4)")) << all(cx.refused);
-  EXPECT_TRUE(has(cx.refused, "::details-content::first-letter (3.9d4)")) << all(cx.refused);
-  EXPECT_EQ(cx.refused.features.size(), 2u) << all(cx.refused);
+  ASSERT_EQ(cx.refused.features.size(), 1u) << all(cx.refused);
+  EXPECT_EQ(cx.refused.features[0], "::first-line: text-wrap-mode other than its element's (1b)");
+  EXPECT_EQ(cx.refused.nodes[0], p.el("#d"));
+  EXPECT_EQ(cx.refused.pseudos[0], GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LINE);
+  {
+    // A property layout-inline sets once for a paragraph.
+    Page q("<details open id=d><summary id=s></summary>k</details>",
+        sheet("#d::details-content::first-line{text-wrap-style:balance}"));
+    Context cq(q, false);
+    Laid m;
+    lay(m, cq);
+    ASSERT_EQ(cq.refused.features.size(), 1u) << all(cq.refused);
+    EXPECT_EQ(cq.refused.features[0], "::first-line: text-wrap-style other than its element's (1b)");
+    EXPECT_EQ(cq.refused.nodes[0], q.el("#d"));
+    EXPECT_EQ(cq.refused.pseudos[0], GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LINE);
+  }
+  {
+    // The same where a block in the slot has a ::first-line of its own, which nests in the slot's: what the two leave the
+    // line is checked again, as the slot's (each place a refusal is found reports it).
+    Page q("<details open id=d><summary id=s></summary><div id=k>k</div></details>",
+        sheet("#d::details-content::first-line{text-wrap-style:balance} #k::first-line{color:blue}"));
+    Context cq(q, false);
+    Laid m;
+    lay(m, cq);
+    ASSERT_EQ(cq.refused.features.size(), 2u) << all(cq.refused);
+    for (size_t i = 0; i < 2; i++) {
+      EXPECT_EQ(cq.refused.features[i], "::first-line: text-wrap-style other than its element's (1b)");
+      EXPECT_EQ(cq.refused.nodes[i], q.el("#d"));
+      EXPECT_EQ(cq.refused.pseudos[i], GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LINE);
+    }
+  }
+  {
+    // The slot's first line is an outer block's too, and the styled tree cannot nest the two.
+    Page q("<div id=o><details open id=d><summary id=s style=display:none></summary>k</details></div>",
+        sheet("#o::first-line{color:red} #d::details-content::first-line{color:blue}"));
+    GLAY_StyledTree t = *q.t();
+    t.style_with_parents = nullptr;
+    q.tree = &t;
+    Context cq(q, false);
+    Laid m;
+    lay(m, cq);
+    ASSERT_EQ(cq.refused.features.size(), 1u) << all(cq.refused);
+    EXPECT_EQ(cq.refused.features[0], "::first-line on the first line of another block's ::first-line (the styled tree has "
+                                      "no style_with_parents to nest them) (-)");
+    EXPECT_EQ(cq.refused.nodes[0], q.el("#d"));
+    EXPECT_EQ(cq.refused.pseudos[0], GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LINE);
+  }
+}
+
+// The slot's ::first-letter is in its ::first-line, whose style it inherits (CSS Pseudo 4, 3.2), and an initial letter
+// like a block's: a two-line drop cap, its cap height spanning two 20px lines (16px + 20px over 0.8 is 45px), its fragment
+// carrying its laid-out line.
+TEST(Details, TheSlotsFirstLetterIsInItsFirstLine) {
+  {
+    Page p("<details open id=d><summary id=s></summary><span id=t>kl</span></details>",
+        sheet("#d{width:400px} #d::details-content::first-line{font-size:40px} #d::details-content::first-letter{color:red}"));
+    Context cx(p);
+    Laid l;
+    lay(l, cx);
+    EXPECT_TRUE(cx.refused.features.empty()) << all(cx.refused);
+    EXPECT_EQ(l.at(p.el("#d"), GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER), R(0, 0, 40, 40));
+  }
+  {
+    Page p("<details open id=d><summary id=s></summary>kl kl kl</details>",
+        sheet("#d{width:200px} #d::details-content::first-letter{initial-letter:2}"));
+    Context cx(p);
+    Laid l;
+    lay(l, cx);
+    const void * d = p.el("#d");
+    EXPECT_TRUE(cx.refused.features.empty()) << all(cx.refused);
+    EXPECT_EQ(l.at(d, GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER), R(0, 0, 45, 45));
+    const GLAY_Fragment * f = l.fragment[Key(d, GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER)];
+    ASSERT_NE(f, nullptr);
+    const char * text = nullptr;
+    size_t n = 0;
+    ASSERT_NE(glay__inline_fragment_letter(f, &text, &n), nullptr);
+    EXPECT_EQ(std::string(text, n), "k");
+  }
+}
+
+// The slot's first letter is an outer block's too: the slot's ::first-letter is nested inside the outer one (CSS Pseudo
+// 4, 3.2), made from it, and is the slot's.
+TEST(Details, TheSlotsFirstLetterNestsInAnOuterBlocks) {
+  Page p("<div id=o><details open id=d><summary id=s style=display:none></summary><span id=t>kl</span></details></div>",
+      sheet("#o{width:400px} #o::first-letter{font-size:30px} #d::details-content::first-letter{color:red}"));
+  Context cx(p);
+  Laid l;
+  lay(l, cx);
+  const void * d = p.el("#d");
+  EXPECT_TRUE(cx.refused.features.empty()) << all(cx.refused);
+  EXPECT_EQ(l.text[Key(d, GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER)], "k");
+  EXPECT_FALSE(l.has(d, GLAY_PSEUDO_FIRST_LETTER));
+  EXPECT_EQ(l.up(d, GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER), Key(p.el("#o"), GLAY_PSEUDO_FIRST_LETTER));
+  EXPECT_EQ(l.at(d, GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER), R(0, 0, 30, 30));
+}
+
+// A change that gives the slot a ::first-letter, or a ::first-line, generates it. The slot's content is a block, so
+// nothing else about the change has its inline content generated again.
+TEST(Details, AChangeThatGivesTheSlotAFirstLetterMakesIt) {
+  Page p("<details open id=d><summary id=s></summary><div id=t>kl</div></details>",
+      sheet("#d{width:400px} #d.x::details-content::first-letter{font-size:40px}"
+            " #d.y::details-content::first-line{font-size:30px}"));
+  Context cx(p);
+  GMARK_Tree_Node * d = p.el("#d");
+  {
+    Laid l;
+    lay(l, cx);
+    EXPECT_FALSE(l.has(d, GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER));
+    EXPECT_EQ(l.at(p.el("#t")), R(0, 0, 400, 20));
+  }
+  ASSERT_EQ(gmark_tree_element_set_attribute(d, nullptr, nullptr, "class", "x", 1), GMARK_TREE_OK);
+  p.sync();
+  GLAY_Change ch{d, GLAY_CHANGE_STYLE};
+  ASSERT_EQ(glay_context_changed(cx.c, &ch, 1, nullptr), GLAY_OK);
+  {
+    Laid l;
+    lay(l, cx);
+    EXPECT_EQ(l.at(d, GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER), R(0, 0, 40, 40));
+  }
+  ASSERT_EQ(gmark_tree_element_set_attribute(d, nullptr, nullptr, "class", "y", 1), GMARK_TREE_OK);
+  p.sync();
+  ASSERT_EQ(glay_context_changed(cx.c, &ch, 1, nullptr), GLAY_OK);
+  Laid l;
+  lay(l, cx);
+  EXPECT_FALSE(l.has(d, GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER));
+  EXPECT_EQ(l.at(p.el("#t")), R(0, 0, 400, 30));
 }
 
 // A pseudo-class after ::details-content is the slot's state (CSS Pseudo 4, 9.4): markup derives :defined and

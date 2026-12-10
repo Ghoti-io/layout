@@ -1900,7 +1900,7 @@ bool glay__inline_fragment_text_overflow(const GLAY_Fragment * fragment, GLAY_In
 
 const GLAYINLINE_Line * glay__inline_fragment_letter(const GLAY_Fragment * fragment, const char ** text, size_t * length) {
   const GLAY_Box * b = glay_fragment_box(fragment);
-  const LineRef * ref = b && glay_box_pseudo(b) == GLAY_PSEUDO_FIRST_LETTER ? (const LineRef *)glay__fragment_attachment(fragment) : NULL;
+  const LineRef * ref = b && glay__pseudo_first_letter(glay_box_pseudo(b)) ? (const LineRef *)glay__fragment_attachment(fragment) : NULL;
   if (!ref) {
     return NULL;
   }
@@ -3352,7 +3352,7 @@ static GLAY_Result enter(Build * b, const GLAY_Box * box, size_t parent, GLAY_Er
        container (CSS Inline 3, Applicability) whose content is its text; one per paragraph. */
     const char * step = NULL;
     e->initial = !b->letter.on && initial_taken(env, s) && !glay__inline_letter_content(env, box, &step) &&
-                 (glay_box_pseudo(box) == GLAY_PSEUDO_FIRST_LETTER || glay__inline_initial_applies(env, box));
+                 (glay__pseudo_first_letter(glay_box_pseudo(box)) || glay__inline_initial_applies(env, box));
   }
   if (e->initial) {
     b->letter.on = true;

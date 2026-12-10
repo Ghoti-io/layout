@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>details-slot-first-line-letter</title>
+<meta name="spec" content="css-pseudo-4 9.4; css-pseudo-4 2.1; css-pseudo-4 2.2; html rendering 15.5.4">
+<meta name="assert" content="The ::details-content slot is an element-backed pseudo-element, so it has its own ::first-line, which styles the slot's first formatted line and not the summary's, and its own ::first-letter, around the slot's first letter.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+details { width: 300px; }
+summary { list-style: none; }
+#d1::details-content::first-line { font-size: 40px; }
+#d2::details-content::first-letter { font-size: 60px; }
+</style>
+<details open id=d1><summary id=s1>S</summary><div id=k1><span id=a1>ab</span> <span id=b1>cdefghijklm</span> <span id=c1>no</span></div></details>
+<details open id=d2><summary id=s2>S</summary><div id=k2><span id=a2>ab</span> <span id=b2>cd</span></div></details>
+<div id=z style="height:2px"></div>
