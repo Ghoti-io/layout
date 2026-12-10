@@ -2894,14 +2894,6 @@ static GLAY_Result ruby_verdict_at(GLAY_InlineEnv * env, const GLAY_RubyPlan * p
       }
       text = held.text;
       n = held.length;
-      if (pos == GLAYINLINE_ANNOTATION_INTER_CHARACTER && held.inner_count) {
-        /* Its text is set in a column across a row: the boxes of a ruby nested in it are made from its runs along the
-           line (nested_on_line()), which are a column's there. */
-        *v = refused("a ruby nested in an inter-character annotation (its boxes are placed from the annotation's runs along "
-                     "the line, which are a column's across a horizontal line)",
-            "3.9e4");
-        goto deliver;
-      }
       /* CSS Ruby 1, 4.3: under space-around and space-between an annotation narrower than its column is spread at its
          justification opportunities (by its text-justify, CSS Text 4), and centered where it has none. layout-inline
          centers it always (and compresses nothing), so an annotation that could be spread is refused. */
@@ -4494,14 +4486,43 @@ static void ann_rect(const RubyLine * o, const GLAYINLINE_Rect * r, double * lo,
   }
 }
 
-/* An annotation's own content area across the line: its track (`top` to `bottom`) less the annotations of the rubies
-   nested in it, which layout-inline grows it by on their sides. */
+/* Whether annotation `la`'s text runs across the line rather than along it: an inter-character annotation, a column
+   across a horizontal line (CSS Ruby 1, "Inter-character Ruby Layout"). The rubies nested in it are placed along its
+   text, which is across the line there. */
+static bool ann_across(const RubyLine * o, const GLAYINLINE_LineAnnotation * la) {
+  return la->vertical && !o->vert;
+}
+
+/* Box `r` of an annotation nested in `la` (or `la`'s own, `nested` false), along `la`'s text (`*lo` to `*hi`) and across
+   it (`*top` to `*bottom`, from the side its track starts): ann_rect()'s, its axes exchanged where `la`'s text runs across
+   the line. An annotation nested in a column is in that column too (layout-inline sets the rubies nested in an
+   annotation in the annotation's writing mode). */
+static void ann_axes(const RubyLine * o, const GLAYINLINE_LineAnnotation * la, const GLAYINLINE_Rect * r, double * lo, double * hi,
+    double * top, double * bottom) {
+  if (!ann_across(o, la)) {
+    ann_rect(o, r, lo, hi, top, bottom);
+    return;
+  }
+  ann_rect(o, r, top, bottom, lo, hi);
+}
+
+/* The fragment of `box` in annotation `la`'s axes (ann_axes()): along its text `lo` to `hi`, across it `top` to `bottom`. */
+static GLAY_Result ann_frag(const RubyLine * o, const GLAYINLINE_LineAnnotation * la, const GLAY_Box * box, double lo, double hi,
+    double top, double bottom, GLAY_Error * error) {
+  if (ann_across(o, la)) {
+    return frag_of(o->b, box, top, bottom, lo, hi, o->origin, o->content_px, o->lb, error);
+  }
+  return frag_of(o->b, box, lo, hi, top, bottom, o->origin, o->content_px, o->lb, error);
+}
+
+/* An annotation's own content area across its text: its track (`top` to `bottom`, in ann_axes()) less the annotations
+   of the rubies nested in it, which layout-inline grows it by on their sides. */
 static void ann_own(const RubyLine * o, const GLAYINLINE_LineAnnotation * la, double * top, double * bottom) {
   double t = *top, u = *bottom;
   for (size_t pass = 0; pass < la->child_count; pass++) {
     for (size_t c = 0; c < la->child_count; c++) {
       double lo, hi, ct, cb;
-      ann_rect(o, &la->children[c].box, &lo, &hi, &ct, &cb);
+      ann_axes(o, la, &la->children[c].box, &lo, &hi, &ct, &cb);
       if (ct <= t + 1.0 / 128 && cb > t && cb < u) {
         t = cb;
       }
@@ -4540,6 +4561,18 @@ static void inter_character_container(const RubyLine * o, const RubyAnn * a, dou
 }
 
 static GLAY_Result container_add(RubyLine * o, const GLAY_Box * box, double lo, double hi, double top, double bottom,
+    GLAY_Error * error);
+
+/* container_add() in annotation `la`'s axes (ann_axes()). */
+static GLAY_Result ann_container_add(RubyLine * o, const GLAYINLINE_LineAnnotation * la, const GLAY_Box * box, double lo, double hi,
+    double top, double bottom, GLAY_Error * error) {
+  if (ann_across(o, la)) {
+    return container_add(o, box, top, bottom, lo, hi, error);
+  }
+  return container_add(o, box, lo, hi, top, bottom, error);
+}
+
+static GLAY_Result container_add(RubyLine * o, const GLAY_Box * box, double lo, double hi, double top, double bottom,
     GLAY_Error * error) {
   size_t c = 0;
   GLAY_Result r = GLAY_OK;
@@ -4566,9 +4599,9 @@ static GLAY_Result container_add(RubyLine * o, const GLAY_Box * box, double lo, 
   return GLAY_OK;
 }
 
-/* The extent along the line of the glyphs of annotation `la` that set bytes `start` to `end` of its text (a run may set
-   more than that), each its pen's advance: in `*lo` and `*hi`; false when none is on the line. In a column the pen is
-   along it (`pen_y`); an annotation set in a column across a row (inter-character) holds no nested ruby (refused). */
+/* The extent along annotation `la`'s text of its glyphs that set bytes `start` to `end` of its text (a run may set more
+   than that), each its pen's advance: in `*lo` and `*hi`; false when none is on the line. In a column the pen is along
+   it (`pen_y`), in a column across a row (inter-character) too. */
 static bool runs_over(const GLAYINLINE_LineAnnotation * la, size_t start, size_t end, double * lo, double * hi) {
   bool any = false;
   for (size_t k = 0; k < la->run_count; k++) {
@@ -4591,10 +4624,12 @@ static bool runs_over(const GLAYINLINE_LineAnnotation * la, size_t start, size_t
   return any;
 }
 
-/* The boxes of the rubies nested in annotation `a`, laid out as `la`, its own content area `top` to `bottom` across
-   the line: their ruby container, base container and base boxes over the runs of its text that are theirs, across it
-   that content area, as an inline box's is; and their annotations, as the paragraph's are (ruby_on_line()), over their
-   bases in its text. */
+/* The boxes of the rubies nested in annotation `a`, laid out as `la`, its own content area `top` to `bottom` across its
+   text (ann_axes(): across the line, or along it where `la` is a column across a row): their ruby container, base
+   container and base boxes over the runs of its text that are theirs, across it that content area, as an inline box's
+   is; and their annotations, as the paragraph's are (ruby_on_line()), over their bases in its text. Every extent is
+   read along and across `la`'s text, so in an inter-character annotation the nested rubies are placed down its column
+   and their annotations beside it. */
 static GLAY_Result nested_on_line(RubyLine * o, const GLAYINLINE_LineAnnotation * la, const RubyAnn * a, double top, double bottom,
     GLAY_Error * error) {
   GLAY_Result r = GLAY_OK;
@@ -4611,11 +4646,11 @@ static GLAY_Result nested_on_line(RubyLine * o, const GLAYINLINE_LineAnnotation 
           a->children[lj->annotation_index].start < a->inner[i].start || a->children[lj->annotation_index].end > a->inner[i].end) {
         continue;
       }
-      ann_rect(o, &lj->box, &jl, &jh, &jt, &jb);
+      ann_axes(o, la, &lj->box, &jl, &jh, &jt, &jb);
       lo = jl < lo ? jl : lo;
       hi = jh > hi ? jh : hi;
     }
-    r = frag_of(o->b, a->inner[i].box, lo, hi, top, bottom, o->origin, o->content_px, o->lb, error);
+    r = ann_frag(o, la, a->inner[i].box, lo, hi, top, bottom, error);
   }
   for (size_t i = 0; i < la->child_count && r == GLAY_OK; i++) {
     const GLAYINLINE_LineAnnotation * lc = &la->children[i];
@@ -4625,7 +4660,7 @@ static GLAY_Result nested_on_line(RubyLine * o, const GLAYINLINE_LineAnnotation 
       continue;
     }
     ca = &a->children[lc->annotation_index];
-    ann_rect(o, &lc->box, &lo, &hi, &ctop, &cbottom);
+    ann_axes(o, la, &lc->box, &lo, &hi, &ctop, &cbottom);
     {
       double rl, rh;
       if (runs_over(la, ca->start, ca->end, &rl, &rh)) {
@@ -4640,7 +4675,7 @@ static GLAY_Result nested_on_line(RubyLine * o, const GLAYINLINE_LineAnnotation 
           a->children[lj->annotation_index].start != ca->start || a->children[lj->annotation_index].end != ca->end) {
         continue;
       }
-      ann_rect(o, &lj->box, &jl, &jh, &jt, &jb);
+      ann_axes(o, la, &lj->box, &jl, &jh, &jt, &jb);
       lo = jl < lo ? jl : lo;
       hi = jh > hi ? jh : hi;
     }
@@ -4648,10 +4683,10 @@ static GLAY_Result nested_on_line(RubyLine * o, const GLAYINLINE_LineAnnotation 
     own_bottom = cbottom;
     ann_own(o, lc, &own_top, &own_bottom);
     if (ca->box) {
-      r = frag_of(o->b, ca->box, lo, hi, own_top, own_bottom, o->origin, o->content_px, o->lb, error);
+      r = ann_frag(o, la, ca->box, lo, hi, own_top, own_bottom, error);
     }
     if (r == GLAY_OK && ca->container) {
-      r = container_add(o, ca->container, lo, hi, ctop, cbottom, error);
+      r = ann_container_add(o, la, ca->container, lo, hi, ctop, cbottom, error);
     }
     if (r == GLAY_OK) {
       r = nested_on_line(o, lc, ca, own_top, own_bottom, error);
@@ -4721,11 +4756,13 @@ static GLAY_Result ruby_on_line(Build * b, const Holder * h, const LineView * v,
         hi = jh > hi ? jh : hi;
       }
     }
-    own_top = top;
-    own_bottom = bottom;
+    /* Its own content area across its text: across the line, or along it for an inter-character annotation, whose
+       column the annotations of the rubies nested in it widen beside their bases (ann_axes()). */
+    own_top = ann_across(&o, la) ? lo : top;
+    own_bottom = ann_across(&o, la) ? hi : bottom;
     ann_own(&o, la, &own_top, &own_bottom);
     if (a->box) {
-      r = frag_of(b, a->box, lo, hi, own_top, own_bottom, o.origin, content_px, lb, error);
+      r = ann_frag(&o, la, a->box, ann_across(&o, la) ? top : lo, ann_across(&o, la) ? bottom : hi, own_top, own_bottom, error);
     }
     if (r == GLAY_OK && a->container) {
       if (la->vertical && !o.vert) {

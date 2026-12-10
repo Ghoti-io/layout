@@ -1716,25 +1716,18 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
       return replaced_element(c, n, pseudo, style, version, &display, place, out, error);
     }
   }
-  /* A ruby container or internal ruby box of another writing mode than its line's. CSS Writing Modes 4, 3.2 changes such a
-     box only where "its 'display' computes instead to 'inline-block'" (an in-flow `inline`), "If the box is a block
-     container", or where "its specified inner display type is 'flow'": a ruby container's display is `ruby` and its
-     inner display type `ruby`, so it stays "a non-atomic inline-level box" (CSS Ruby 1, 2.1.1) whose contents
-     "participate in the same inline formatting context that contains the ruby container", which is laid out in the
-     block container's writing mode, while `writing-mode` applies to it and to the ruby bases and annotations (its
-     "Applies to" leaves out only the base and annotation containers, whose contents inherit theirs). No pinned text says
-     how ruby content of another writing mode than its line's is laid out; the one place CSS Ruby 1 lays an annotation out
-     in a writing mode other than its line's is the inter-character annotation, laid out by layout-inline (1b), and the
-     pinned browsers lay such a ruby out differently, each unlike any reading of the text. Refused, and laid out in its
-     line's writing mode. (A replaced element of a ruby display is none of these: "it is handled as having a used value of
-     'inline'", CSS Display 3, 2.4, and was laid out above.) */
-  if (parent_flow && display.ruby != GLAY_RUBY_NONE && gmark_css_computed_flow(style).writing_mode != parent_flow->writing_mode &&
-      (r = refuse(c, n, pseudo,
-           "a ruby box whose writing mode is not its line's (CSS Writing Modes 4, 3.2 makes it no inline-block, and no pinned "
-           "text lays ruby content out in a writing mode other than its line's)",
-           "1b", error)) != GLAY_OK) {
-    goto done;
-  }
+  /* A ruby container or internal ruby box of another writing mode than its line's is laid out in its line's writing mode.
+     CSS Writing Modes 4, 3.2 changes a box of another writing mode than its parent's only where "its 'display' computes
+     instead to 'inline-block'" (an in-flow `inline`), "If the box is a block container", or where "its specified inner
+     display type is 'flow'": a ruby container's display is `ruby` and its inner display type `ruby`, so it stays "a
+     non-atomic inline-level box" (CSS Ruby 1, 2.1.1) whose contents "participate in the same inline formatting context
+     that contains the ruby container". That context is laid out in its block container's writing mode, so the ruby's
+     bases and annotations are laid out in it, as the rest of the line is; the box's own `writing-mode` (which applies to
+     it, and to the bases and annotations) lays nothing out in another mode. The inter-character annotation, which CSS
+     Ruby 1 sets in a column across a horizontal line, is laid out by its `ruby-position`, not by its `writing-mode`. A
+     ruby whose principal box is a block container (`block ruby`) is that box's own formatting context in its own writing
+     mode (3.2), and its ruby container is in that box's line. (A replaced element of a ruby display is none of these:
+     "it is handled as having a used value of 'inline'", CSS Display 3, 2.4, and was laid out above.) */
   if (display.kind == GLAY_DISPLAY_CONTENTS) {
     /* CSS Display 3, box generation: no box, replaced by its contents (for an element, its children and its ::before
        and ::after, which the walk generates; for a pseudo-element, its content). Its own box properties apply to no

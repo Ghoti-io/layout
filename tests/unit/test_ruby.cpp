@@ -285,9 +285,6 @@ TEST(Ruby, RefusalsNameTheirStep) {
     const char * feature;
     const char * step;
   } cases[] = {
-      // An inter-character annotation is a column across the line, and a ruby nested in it is placed along it.
-      {"<ruby style='ruby-position:inter-character'>XX<rt>p<ruby>q<rt>r</rt></ruby></rt></ruby>", "",
-          "a ruby nested in an inter-character annotation", "3.9e4"},
       {"<ruby style='ruby-merge:merge'><span style='display:ruby-base'>X</span><span style='display:ruby-base'>X</span><rt>pp</rt>"
        "<rt>pp</rt></ruby>",
           "", "ruby-merge: merge or auto over more than one", "1b"},
@@ -366,15 +363,6 @@ TEST(Ruby, RefusalsNameTheirStep) {
       {"<span style='display:block ruby'><ruby>X<rt>p</rt></ruby><rt>pp</rt></span>", "", "ruby inside a ruby base", "1b"},
       {"<span style='display:block ruby'>X<span style='float:left'>X</span><rt>p</rt></span>", "", "float on a box inside a ruby box",
           "7"},
-      // A ruby container or ruby base or annotation of another writing mode than its line's, which CSS Writing Modes 4, 3.2
-      // makes no inline-block and no pinned text lays out (context.c); in an annotation container, whose writing mode
-      // its annotations inherit, too.
-      {"<ruby>XX<rt style='writing-mode:vertical-rl'>pp</rt></ruby>", "", "a ruby box whose writing mode is not its line's", "1b"},
-      {"<ruby><rb style='writing-mode:vertical-lr'>XX</rb><rt>pp</rt></ruby>", "", "a ruby box whose writing mode is not its line's",
-          "1b"},
-      {"<ruby style='writing-mode:vertical-rl'>XX<rt>pp</rt></ruby>", "", "a ruby box whose writing mode is not its line's", "1b"},
-      {"<ruby>XX<rtc style='writing-mode:vertical-rl'><rt>pp</rt></rtc></ruby>", "",
-          "a ruby box whose writing mode is not its line's", "1b"},
   };
   for (const auto & k : cases) {
     Page p(std::string("<div>Y") + k.body + "Y</div>", std::string(kBase) + k.style, false, true);
@@ -382,6 +370,43 @@ TEST(Ruby, RefusalsNameTheirStep) {
     Laid l;
     ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_TRUE(refused(cx, k.feature, k.step)) << k.body << ": " << all(cx);
+  }
+}
+
+// A ruby box whose writing mode is not its line's is laid out in its line's writing mode: CSS Writing Modes 4, 3.2 makes
+// a ruby container no inline-block (its display is `ruby`, its inner display type `ruby`), and CSS Ruby 1, 2.1.1 puts its
+// contents in "the same inline formatting context that contains the ruby container". Each is laid out as the same ruby
+// with no `writing-mode`: the 40px base and the 20px annotation over it in the line. A block ruby's principal box is a
+// block container, which 3.2 makes a formatting context of its own in its own writing mode: its line, and its ruby, are
+// vertical, as in a vertical block.
+TEST(Ruby, AnotherWritingModeIsTheLines) {
+  const char * cases[] = {
+      "<ruby id=r>XX<rt id=t style='writing-mode:vertical-rl'>pp</rt></ruby>",
+      "<ruby id=r><rb style='writing-mode:vertical-lr'>XX</rb><rt id=t>pp</rt></ruby>",
+      "<ruby id=r style='writing-mode:vertical-rl'>XX<rt id=t>pp</rt></ruby>",
+      "<ruby id=r style='writing-mode:sideways-lr'>XX<rt id=t>pp</rt></ruby>",
+      "<ruby id=r>XX<rtc style='writing-mode:vertical-rl'><rt id=t>pp</rt></rtc></ruby>",
+  };
+  for (const char * body : cases) {
+    Page p(std::string("<div id=a>Y") + body + "Y</div>", kBase, false, true);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << body << ": " << all(cx);
+    EXPECT_EQ(l.at(p.el("#a")), R(0, 0, 1280, 30)) << body;
+    EXPECT_EQ(l.at(p.el("#r")), R(20, 10, 40, 20)) << body;
+    EXPECT_EQ(l.at(p.el("#t")), R(20, 0, 40, 10)) << body;
+  }
+  {
+    Page p("<div id=a style='display:block ruby;writing-mode:vertical-rl;height:100px'>XX<rt id=t>pp</rt></div><div id=b>Y</div>",
+        kBase, false, true);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+    EXPECT_EQ(l.at(p.el("#a")), R(0, 0, 30, 100));
+    EXPECT_EQ(l.at(p.el("#t")), R(20, 0, 10, 40));
+    EXPECT_EQ(l.at(p.el("#b")), R(0, 100, 1280, 20));
   }
 }
 
@@ -1081,6 +1106,42 @@ TEST(Ruby, InterCharacterAnnotationsAreColumnsBesideTheirBases) {
   // An inter-character level takes no room across the line: a 1px half-leading is no reason to refuse it.
   EXPECT_EQ(l.at(p.el("#e")), R(0, 90, 1280, 22));
   EXPECT_EQ(l.at(p.el("#r5")), R(20, 91, 50, 20));
+}
+
+// A ruby nested in an inter-character annotation is laid out in the annotation's column (layout-inline sets it in the
+// annotation's writing mode, vertical-rl): its boxes over its base's runs down the column, across the column the
+// annotation's own content area, and its own annotation beside its base on the column's over side (the right; it
+// inherits `inter-character`, which is `over` in vertical text, CSS Ruby 1, 4.1), widening the column by its 5px. The
+// annotation's box is its column less that.
+TEST(Ruby, ARubyNestedInAnInterCharacterAnnotation) {
+  Page p("<div id=a>Y<ruby id=r style='ruby-position:inter-character'>XX<rt id=t>p<ruby id=n>q<rt id=u>r</rt></ruby></rt></ruby>"
+         "<span id=y>Y</span></div>",
+      std::string(kBase) + "rt rt{font-size:5px}", false, true);
+  Context cx(p, false);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+  EXPECT_EQ(l.at(p.el("#a")), R(0, 0, 1280, 20));
+  EXPECT_EQ(l.at(p.el("#r")), R(20, 0, 55, 20));
+  EXPECT_EQ(l.at(p.el("#t")), R(60, 0, 10, 20));
+  EXPECT_EQ(l.at(p.el("#n")), R(60, 10, 10, 10));
+  EXPECT_EQ(l.at(p.el("#u")), R(70, 10, 5, 10));
+  EXPECT_EQ(l.at(p.el("#y")), R(75, 0, 20, 20));
+  {
+    // Its annotation container holds its annotation, beside its base down the column, as the paragraph's do across a
+    // line; and its base, of two characters, spans them down the column.
+    Page q("<div id=a>Y<ruby style='ruby-position:inter-character'>XX<rt id=t>p<ruby id=n><rb id=b>qq</rb><rtc id=c>"
+           "<rt id=u>r</rt></rtc></ruby></rt></ruby></div>",
+        std::string(kBase) + "rt rt{font-size:5px}", false, true);
+    Context cq(q, false);
+    Laid m;
+    ASSERT_NO_FATAL_FAILURE(lay(m, cq));
+    EXPECT_TRUE(cq.refused.features.empty()) << all(cq);
+    EXPECT_EQ(m.at(q.el("#t")), R(60, 0, 10, 30));
+    EXPECT_EQ(m.at(q.el("#b")), R(60, 10, 10, 20));
+    EXPECT_EQ(m.at(q.el("#c")), R(70, 10, 5, 20));
+    EXPECT_EQ(m.at(q.el("#u")), R(70, 10, 5, 20));
+  }
 }
 
 // "Line-breaking within a ruby base is only allowed if ... there exists a soft wrap opportunity within ... the content

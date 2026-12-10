@@ -1887,8 +1887,13 @@ it (1b).
   line, their content area across it. An interlinear level on the same base
   spans the base's column without the inter-character ones, and takes no room
   across the line from them. A ruby nested in an inter-character annotation is
-  refused (3.9e4): its boxes are placed from the annotation's runs along the
-  line, which are a column's there.
+  laid out in the annotation's column, in its writing mode: its ruby container,
+  base container and bases over its base's runs down the column and across it
+  the annotation's own content area, and its annotations beside their bases
+  (on the column's over side, as `inter-character` is in vertical text). Their
+  boxes are read along and across the annotation's text (`ann_axes()`), which
+  for a column across a horizontal line is across and along the line. The
+  annotation's own box is its column less its nested annotations' room.
 - `ruby-overhang`: `auto` leaves whether, how much and when to overhang to the
   UA (5.1). Layout takes layout-inline's `GLAYINLINE_RUBY_OVERHANG_AUTO`, which
   hangs each side by at most half a character of the annotation or half the
@@ -1994,22 +1999,27 @@ over the whole of its text, set as a span's marks are; they grow its track as
 the base's marks grow the line.
 
 A ruby container or ruby base or annotation whose writing mode is not its
-line's (its block container's) is refused (1b). CSS Writing Modes 4, 3.2
+line's (its block container's) is laid out in its line's writing mode, as
+the same ruby with no `writing-mode` is. CSS Writing Modes 4, 3.2
 changes a box of another writing mode than its parent box's in three ways: an
 in-flow box whose computed `display` would be `inline` computes to
 `inline-block`, a block container establishes an independent block formatting
 context, and a box whose specified inner display type is `flow` gets
 `flow-root`. A ruby container is none of these (its display is `ruby`, its
 inner display type `ruby`), so it stays "a non-atomic inline-level box"
-(CSS Ruby 1, 2.1.1) whose base-level contents participate in its line's inline
-formatting context, while `writing-mode` applies to it and to the ruby bases and
-annotations (its "Applies to" leaves out only "ruby base containers, ruby
-annotation containers", whose contents inherit theirs). What the text leaves
-undefined is how ruby content is laid out in a writing mode other than its
-line's: the only such layout CSS Ruby 1 names is the inter-character
-annotation, a `vertical-rl` annotation in a horizontal ruby, which is
-layout-inline's (1b). The pinned browsers lay such a ruby out differently, each
-unlike any reading of the text. It is laid out in its line's writing mode.
+(CSS Ruby 1, 2.1.1) whose contents "participate in the same inline formatting
+context that contains the ruby container", while `writing-mode` applies to it
+and to the ruby bases and annotations (its "Applies to" leaves out only "ruby
+base containers, ruby annotation containers", whose contents inherit theirs).
+No pinned text says how ruby content is laid out in a writing mode other than
+its line's: the only such layout CSS Ruby 1 names is the inter-character
+annotation, a `vertical-rl` annotation in a horizontal ruby, which its
+`ruby-position` makes. The reading built is the one 2.1.1 gives: the contents
+are in the line's inline formatting context, which has one writing mode, its
+block container's. A `block ruby`'s principal box is a block container, so 3.2
+makes it a formatting context of its own in its own writing mode, and its ruby
+is laid out in that box's line. The pinned browsers lay such a ruby out
+differently from each other (corpus `ruby-writing-mode`).
 
 A replaced element whose `display` is a ruby one is not a ruby box: one of a
 layout-internal display "is handled as having a used value of 'inline'"
