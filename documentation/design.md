@@ -1633,21 +1633,27 @@ shifted, else a run inside it moved by lengths alone (a length, `sub` or
 layout-inline gives no box its baseline position).
 
 **The line height quirks** (step 3.3e; the Quirks Mode Standard §3.3 and
-§3.4, which this library does not pin, read against both pinned browsers). The
-text applies the line height calculation quirk in quirks mode and the blocks
-ignore line-height quirk in quirks and limited-quirks mode. Chromium and Firefox
-both apply both quirks in both modes, measured with the same cases in each
-(`line-quirks-*` and `line-quirks-limited-*` in the corpus), so both modes
-apply both here:
+§3.4, pinned with the other texts, §11). The text applies both quirks in quirks
+and limited-quirks mode, and so do Chromium and Firefox, measured with the same
+cases in each (`line-quirks-*` and `line-quirks-limited-*` in the corpus):
 
 - **Blocks ignore line-height.** A line box has no strut: its height comes
   only from what is on it. A line that holds only an atomic inline is the
   atomic inline's height; text directly in the block container still has the
   container's line height, because it is the container's text. layout-inline's
   `strut` option is turned off for the paragraph.
-- **The line height calculation.** An inline box with no inline-axis margin,
-  border or padding and no content of its own on a line contributes nothing to
-  that line's height. An empty one is given to layout-inline as a zero-size
+- **The line height calculation.** An inline box with no inline-axis border
+  or padding and no content of its own on a line contributes nothing to that
+  line's height. Its margins are not among the text's conditions ("the
+  'border-right-width', 'border-left-width', 'padding-right' and
+  'padding-left' properties have a used value of zero", in a horizontal
+  writing mode), so a box with an inline margin takes the quirk too. Before
+  step 3.9e2 a margin kept it off (the text's source notes that Gecko's rule
+names margins too; neither pinned browser was measured on it). Such a box stays in
+  layout-inline's tree, for its margins' room on the line, with its strut set
+  to the point at its baseline that an empty box set aside is (size 0 and
+  `line-height` 0). An inline box split across lines is one box on each
+  (CSS 2 §9.4.2), so the text's "contains no text" is read per line. An empty one is given to layout-inline as a zero-size
   object in a text style of size 0 and `line-height` 0, which puts its point on
   the baseline. Its fragment is its content area as §10.6.1 gives it, from the
   baseline (Chromium's; Firefox gives it no height). One that holds only other
@@ -1673,20 +1679,24 @@ mode:
   `an empty inline box the line height calculation quirk sets aside, beside
   content off the baseline`. It waits on a flag on `GLAYINLINE_InlineObject`
   under which an object takes no part in its line box's height.
-- A shifted inline box with no inline-axis margin, border or padding holding
+- A shifted inline box with no inline-axis border or padding holding
   an atomic inline, or an inline box whose font, line height or
   `vertical-align` differs from it: the quirk sets the outer box's own strut
   aside, which a box in layout-inline's tree always counts, and leaving it out
   of the tree would lose its shift. Refused as `an inline box of another font,
   line-height or vertical-align, or an atomic inline, in an inline box whose
-  vertical-align moves it and that has no margin, border or padding, in quirks
-  or limited-quirks mode`. It waits on a box in layout-inline's tree whose
-  strut is not counted.
+  vertical-align moves it and that has no inline-axis border or padding, in
+  quirks or limited-quirks mode`. It waits on a box in layout-inline's tree
+  whose strut is not counted. (An unshifted box's strut is made a point at its
+  baseline, size 0 and `line-height` 0; a shifted one's point would stand at
+  the shifted baseline, which a `vertical-align` keyword other than a length
+  places from the box's own metrics, which that strut no longer has.)
 
 The probes the two browsers disagree on are not in the corpus: an empty inline
 box with only block-axis padding or margin (Chromium sets it aside, Firefox
-counts it), and an empty inline box beside a shifted one (Chromium 10px, Firefox
-30px).
+counts it), an empty inline box beside a shifted one (Chromium 10px, Firefox
+30px), and an empty inline box with only an inline-axis margin (laid out as the
+text reads, above; unit tests only).
 
 **Dictionary line breaking** (step 3.3e; UAX #14, class `SA`). Thai, Lao, Khmer
 and Myanmar have no spaces between words; a line may break only between words,

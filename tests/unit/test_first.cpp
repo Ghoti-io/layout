@@ -976,7 +976,7 @@ TEST(FirstLetter, InGeneratedContent) {
         {"#a::before{content:'Y';white-space:pre;padding-left:1px} #a::first-letter{color:red}", nullptr},
         {"#a::before{content:'Y';vertical-align:super} #a::first-letter{font-size:40px}",
             "an inline box of another font, line-height or vertical-align, or an atomic inline, in an inline box whose "
-            "vertical-align moves it and that has no margin, border or padding, in quirks or limited-quirks mode (1b)"},
+            "vertical-align moves it and that has no inline-axis border or padding, in quirks or limited-quirks mode (1b)"},
     };
     for (const Q & k : quirks) {
       Page p("<div id=a>XX</div>", std::string(kBase) + k.sheet);

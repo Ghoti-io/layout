@@ -312,6 +312,10 @@ GLAY_Result glay__inline_check_atomic(GLAY_InlineEnv * env, const GMARK_CSS_Comp
 /** Whether a style's inline-axis margin, border or padding (at either end) is nonzero, as far as it can be told
     without the containing block: a percentage that is not zero counts. */
 bool glay__inline_has_edges(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow);
+/** Whether an inline box of `style` takes the line height calculation quirk (the Quirks Mode Standard §3.3), as far as
+    its style says: quirks or limited-quirks mode, and no inline-axis border or padding (its margins are not among the
+    conditions), read as glay__inline_has_edges() reads them. Whether its content is text is the caller's. */
+bool glay__inline_quirk_applies(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style);
 
 /** Whether `text` is all white space that collapses under `style` (CSS Text 3, 4.1.1). */
 bool glay__inline_collapsible(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, const char * text, size_t length);

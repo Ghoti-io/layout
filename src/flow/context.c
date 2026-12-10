@@ -282,7 +282,7 @@ typedef struct Place {
   const GMARK_CSS_Computed_Style * parent;    /* the inline box it would be in; NULL for the root inline box */
   size_t block;                               /* the block container's frame, or SIZE_MAX when the caller checked it */
   const GMARK_CSS_Computed_Style * shifted;   /* the nearest inline box it would be in whose vertical-align moves it */
-  /* Under the line height quirks, the nearest such box with no inline-axis margin, border or padding (quirk_shift_check()) */
+  /* Under the line height quirks, the nearest such box with no inline-axis border or padding (quirk_shift_check()) */
   const GMARK_CSS_Computed_Style * spared;
   bool ruby; /* it would be in a ruby box (CSS Ruby 1, 2.1), at any depth inside its block container */
   bool annotation; /* ... in a ruby annotation or annotation container, whose text is set in a track of its own */
@@ -2156,9 +2156,8 @@ static void place_enter(const GLAY_Context * c, Place * p, const GMARK_CSS_Compu
   p->annotation = p->annotation || role == GLAY_RUBY_TEXT || role == GLAY_RUBY_TEXT_CONTAINER;
   p->unbroken = p->unbroken || role == GLAY_RUBY_BASE || role == GLAY_RUBY_TEXT || role == GLAY_RUBY_TEXT_CONTAINER;
   if (glay__inline_shifted(&c->inl, style)) {
-    GMARK_CSS_Flow flow = gmark_css_computed_flow(style);
     p->shifted = style;
-    if (c->inl.line_quirks && !glay__inline_has_edges(&c->inl, style, &flow)) {
+    if (glay__inline_quirk_applies(&c->inl, style)) {
       p->spared = style;
     }
   }
@@ -2209,7 +2208,7 @@ static GLAY_Result quirk_shift_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo 
   }
   return refuse(c, n, pseudo,
       "an inline box of another font, line-height or vertical-align, or an atomic inline, in an inline box whose "
-      "vertical-align moves it and that has no margin, border or padding, in quirks or limited-quirks mode",
+      "vertical-align moves it and that has no inline-axis border or padding, in quirks or limited-quirks mode",
       "1b", error);
 }
 
@@ -3138,13 +3137,12 @@ static GLAY_Result marker(GLAY_Context * c, size_t fi, GLAY_Box * item, GLAY_Pse
       in = item_inline ? (const GMARK_CSS_Computed_Style *)glay_box_style(item) : NULL;
     }
     /* The nearest shifted inline box it is in: its ::before or ::after, or one of the boxes that is in; and under the
-       line height quirks the nearest of those with no inline-axis edges. */
+       line height quirks the nearest of those with no inline-axis border or padding. */
     shifted_in = NULL;
     spared = NULL;
     if (in && glay__inline_shifted(&c->inl, in)) {
-      GMARK_CSS_Flow inflow = gmark_css_computed_flow(in);
       shifted_in = in;
-      spared = c->inl.line_quirks && !glay__inline_has_edges(&c->inl, in, &inflow) ? in : NULL;
+      spared = glay__inline_quirk_applies(&c->inl, in) ? in : NULL;
     }
     if (item_inline && !spared) {
       Place up = place_of(c, fi);

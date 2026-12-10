@@ -864,9 +864,9 @@ struct QuirkOut {
   Refused refused;
 };
 
-QuirkOut quirk_lay(const std::string & body, GLAY_DocumentMode mode) {
+QuirkOut quirk_lay(const std::string & body, GLAY_DocumentMode mode, const std::string & sheet = "") {
   QuirkOut out;
-  Page p(body, std::string(kBase) + "#a{line-height:50px}.ib{display:inline-block;width:20px;height:10px}",
+  Page p(body, std::string(kBase) + "#a{line-height:50px}.ib{display:inline-block;width:20px;height:10px}" + sheet,
       mode == GLAY_DOCUMENT_QUIRKS);
   Context cx(p, false, mode);
   Laid l;
@@ -909,9 +909,21 @@ TEST(Quirks, TheLineHeightCalculationQuirk) {
   static const QuirkCase cases[] = {
       // An empty inline box with no inline-axis edges: its line-height does not count.
       {"<div id=a style='line-height:20px'>X<span id=s style='line-height:80px'></span></div>", 20, 80},
-      // With padding at either inline side it does.
+      // With padding or a border at either inline side it does.
       {"<div id=a style='line-height:20px'>X<span style='line-height:80px;padding-left:5px'></span></div>", 80, 80},
       {"<div id=a style='line-height:20px'>X<span style='line-height:80px;padding-right:5px'></span></div>", 80, 80},
+      {"<div id=a style='line-height:20px'>X<span style='line-height:80px;border-left:1px solid'></span></div>", 80, 80},
+      // Its margins are not among the text's conditions (the Quirks Mode Standard §3.3 names border and padding): an
+      // empty box with an inline margin takes the quirk all the same, at either side.
+      {"<div id=a style='line-height:20px'>X<span style='line-height:80px;margin-left:5px'></span></div>", 20, 80},
+      {"<div id=a style='line-height:20px'>X<span style='line-height:80px;margin-right:5px'></span></div>", 20, 80},
+      // So does one with margins holding only an atomic inline, or only an inner box's text.
+      {"<div id=a><span style='line-height:20px;margin-left:5px'><span class=ib></span></span></div>", 10, 50},
+      {"<div id=a style='line-height:20px'><span style='line-height:80px;margin:0 5px'><span style='line-height:20px'>X</span>"
+       "</span></div>",
+          20, 80},
+      // A block margin is not an inline-axis one either way.
+      {"<div id=a style='line-height:20px'>X<span style='line-height:80px;margin-top:5px'></span></div>", 20, 80},
   };
   quirk_cases(cases, sizeof cases / sizeof cases[0]);
   for (GLAY_DocumentMode mode : kQuirkModes) {
@@ -924,6 +936,13 @@ TEST(Quirks, TheLineHeightCalculationQuirk) {
     EXPECT_TRUE(o.refused.features.empty()) << mode;
     EXPECT_EQ(o.a.h, px(10)) << mode;
     EXPECT_EQ(o.s, R(0, -6, 20, 20)) << mode;
+    // An inline margin keeps its room on the line: the empty box with a 5px margin starts 5px after the X.
+    o = quirk_lay("<div id=a style='line-height:20px'>X<span id=s style='line-height:80px;margin-left:5px'></span>Y</div>", mode);
+    EXPECT_TRUE(o.refused.features.empty()) << mode;
+    EXPECT_EQ(o.a.h, px(20)) << mode;
+    EXPECT_EQ(o.s, R(25, 0, 0, 20)) << mode;
+    o = quirk_lay("<div id=a><span id=s style='line-height:20px;margin-left:5px'><span class=ib></span></span></div>", mode);
+    EXPECT_EQ(o.s.x, px(5)) << mode;
     // Text only in an inner box: the outer box's line-height is not asked for.
     o = quirk_lay("<div id=a style='line-height:20px'><span id=s style='line-height:80px'><span style='line-height:20px'>X"
                   "</span></span></div>",
@@ -946,7 +965,7 @@ TEST(Quirks, WhatLayoutInlineCannotMakeIsRefused) {
                              "<span style='line-height:20px'>X</span></span></div>";
   const std::string atomic = "<div id=a><span id=s style='padding-left:2px;line-height:20px'><span class=ib></span></span></div>";
   const char * const shift = "an inline box of another font, line-height or vertical-align, or an atomic inline, in an inline box "
-                             "whose vertical-align moves it and that has no margin, border or padding, in quirks or "
+                             "whose vertical-align moves it and that has no inline-axis border or padding, in quirks or "
                              "limited-quirks mode (1b)";
   const char * const space = "white space after an atomic inline or other text, in quirks or limited-quirks mode (its line height) (1b)";
   const char * const empty = "an empty inline box the line height calculation quirk sets aside, beside content off the baseline (1b)";
@@ -968,6 +987,8 @@ TEST(Quirks, WhatLayoutInlineCannotMakeIsRefused) {
       "<div id=a><span id=s style='vertical-align:5px'>X<span style='vertical-align:2px'>Y</span></span></div>",
       "<div id=a><span id=s style='vertical-align:5px'>X<span class=ib></span></span></div>",
       "<div id=a><span style='vertical-align:5px'>X<span id=s style='padding-left:2px'><span class=ib></span></span></span></div>",
+      // An inline margin does not keep the quirk off (the text names border and padding).
+      "<div id=a><span id=s style='vertical-align:5px;margin-left:2px'>X<span class=ib></span></span></div>",
   };
   for (GLAY_DocumentMode mode : kQuirkModes) {
     QuirkOut n = quirk_lay(nested, mode), at = quirk_lay(atomic, mode);
@@ -979,6 +1000,18 @@ TEST(Quirks, WhatLayoutInlineCannotMakeIsRefused) {
     EXPECT_EQ(at.s, R(0, 0, 22, 20)) << mode;
     for (const char * body : shifted) {
       EXPECT_EQ(quirk_lay(body, mode).refused.features, (std::vector<std::string>{shift})) << body << " " << mode;
+    }
+    // The marker of a shifted inline list item ::before, in a font of its own: the ::before is the box it is in (its
+    // element's frame is not), with a margin as without one, and not with padding.
+    for (const char * edge : {"", "margin-left:2px;", "padding-left:2px;"}) {
+      const std::string sheet = std::string("#s::before{display:inline list-item;list-style-position:inside;vertical-align:5px;"
+                                            "content:'X';") +
+          edge + "} #s::before::marker{font-size:30px}";
+      std::vector<std::string> want;
+      if (std::string(edge).find("padding") == std::string::npos) {
+        want.push_back(shift);
+      }
+      EXPECT_EQ(quirk_lay("<div id=a><span id=s>Y</span></div>", mode, sheet).refused.features, want) << edge << " " << mode;
     }
     // Of the shifted box's own contribution, or with edges of its own: laid out.
     EXPECT_TRUE(quirk_lay("<div id=a><span id=s style='vertical-align:5px'>X<b>Y</b></span></div>", mode).refused.features.empty())

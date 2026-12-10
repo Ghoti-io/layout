@@ -1485,9 +1485,11 @@ GLAY_Result glay__inline_spans_baseline(GLAY_InlineEnv * env, const GMARK_CSS_Co
   return GLAY_OK;
 }
 
-/* Whether an inline box of `style` takes the line height calculation quirk (the Quirks Mode Standard; design.md §12,
-   "The line height quirks"): in quirks and limited-quirks mode, an inline box with no margin, border or padding at its
-   inline start or end counts towards its line's height only through its own text. */
+/* Whether an inline box of `style` is set aside by the line height calculation quirk (the Quirks Mode Standard §3.3;
+   design.md §12, "The line height quirks"), left out of layout-inline's tree (in_tree()): in quirks and limited-quirks
+   mode, one with no margin, border or padding at its inline start or end, which counts towards its line's height only
+   through its own text. One with an inline-axis margin and no border or padding takes the quirk too (the text names
+   only border and padding), but stays in the tree for its margins' room, its strut set aside there (box_fill()). */
 static bool quirk_spared(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style) {
   GMARK_CSS_Flow flow;
   if (!env->line_quirks) {
@@ -1648,7 +1650,9 @@ GLAY_Result glay__inline_check_atomic(GLAY_InlineEnv * env, const GMARK_CSS_Comp
   return GLAY_OK;
 }
 
-bool glay__inline_has_edges(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow) {
+/* Whether a style's inline-axis border or padding, and with `margins` its margins, are nonzero at either end. */
+static bool inline_edges(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow,
+    bool margins) {
   const GLAY_FlowProps * fp = env->flow;
   GLAY_Edges pad, bor;
   GLAY_Margin ms, me, bs, be;
@@ -1658,16 +1662,29 @@ bool glay__inline_has_edges(const GLAY_InlineEnv * env, const GMARK_CSS_Computed
   for (int i = 0; i < 2; i++) {
     GLAY_Unit basis = i ? one : glay_unit_zero();
     if (glay__read_padding_border(fp, style, flow, basis, &pad, &bor, &clamped, NULL) != GLAY_OK ||
-        glay__read_margins(fp, style, flow, basis, &ms, &me, &bs, &be, &clamped, NULL) != GLAY_OK) {
+        (margins && glay__read_margins(fp, style, flow, basis, &ms, &me, &bs, &be, &clamped, NULL) != GLAY_OK)) {
       return true;
     }
     if (glay_unit_cmp(pad.inline_start, glay_unit_zero()) || glay_unit_cmp(pad.inline_end, glay_unit_zero()) ||
         glay_unit_cmp(bor.inline_start, glay_unit_zero()) || glay_unit_cmp(bor.inline_end, glay_unit_zero()) ||
-        glay_unit_cmp(ms.value, glay_unit_zero()) || glay_unit_cmp(me.value, glay_unit_zero())) {
+        (margins && (glay_unit_cmp(ms.value, glay_unit_zero()) || glay_unit_cmp(me.value, glay_unit_zero())))) {
       return true;
     }
   }
   return false;
+}
+
+bool glay__inline_has_edges(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow) {
+  return inline_edges(env, style, flow, true);
+}
+
+bool glay__inline_quirk_applies(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style) {
+  GMARK_CSS_Flow flow;
+  if (!env->line_quirks) {
+    return false;
+  }
+  flow = gmark_css_computed_flow(style);
+  return !inline_edges(env, style, &flow, false);
 }
 
 bool glay__inline_break_settable(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container) {
@@ -5813,6 +5830,15 @@ static GLAY_Result box_fill(Para * p, const Elem * e, GLAYINLINE_InlineBox * x, 
   }
   if (shifted(&e->shift)) {
     shift_to(b, e, &x->style.alignment, &x->style.baseline_shift, &x->style.baseline_shift_value, clamped);
+  }
+  else if (!e->initial && glay__inline_quirk_applies(env, e->style)) {
+    /* The line height calculation quirk (the Quirks Mode Standard §3.3) on a box in the tree for its inline margins
+       (quirk_spared()): it acts "as if the box had a 'line-height' of zero" on its lines, so its strut is the point at
+       its baseline that a box set aside is (paragraph_make()), at size 0 with a line height of 0. Its text keeps its
+       own spans' styles. A shifted box with the quirk is refused (the box tree's quirk check). */
+    x->style.size = 0;
+    x->style.line_height.kind = GLAYINLINE_LINE_HEIGHT_LENGTH;
+    x->style.line_height.value = 0;
   }
   if (!e->object) {
     x->edge_start = e->start_on && e->edge_first != SIZE_MAX ? e->ms + e->bps : 0;
