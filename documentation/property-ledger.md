@@ -454,7 +454,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `image-resolution` | css-images-4 | layout | 3 | 5 | implemented (not-a-length, not-a-length) |  | it scales the natural size |
 | `initial-letter` | css-inline | layout | 3 | - | implemented (not-a-length, not-a-length) |  | an initial letter is an exclusion that layout composes from ordinary paragraphs; a fractional size or a sink past it waits on layout-inline (1b) |
 | `initial-letter-align` | css-inline | inline | 3 | - | implemented (not-a-length, not-a-length) |  | the alignment points are layout-inline's: its sizing of an inline letter's glyphs, and the root inline box's points, to which layout aligns an atomic letter and any letter's border box |
-| `initial-letter-wrap` | css-inline | inline | 3 | - | implemented (saturate, up) | yes | none, first, all and a length through layout-inline's exclusion (3); grid waits on layout-inline (1b); all on an atomic initial letter, which has no glyph outline, is open (3.9e) |
+| `initial-letter-wrap` | css-inline | inline | 3 | - | implemented (saturate, up) | yes | none, first, all and a length through layout-inline's exclusion (3); grid waits on layout-inline (1b); all on an atomic initial letter, which has no glyph outline, is open (3.9e4) |
 | `inline-size` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `inline-sizing` | css-inline | inline | 3 | - | implemented (not-a-length, not-a-length) |  | stretch of an inline box in its line: layout sizes its fragment to the line box (3), as layout-inline's inline-box rectangles do |
 | `input-security` | css-forms | none | - | - |  |  | form controls are the caller's replaced content, which the caller measures |
@@ -852,7 +852,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `x` | SVG | none | - | - |  | yes | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |
 | `y` | SVG | none | - | - |  | yes | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |
 | `z-index` | CSS | layout | 4 | 5 | refused |  |  |
-| `zoom` | css-viewport | layout | 3 | - | refused | yes | zoom multiplies the used value of lengths; CSS Viewport is not pinned, so a zoom other than 1 is refused by name for step 3.9e, which pins it |
+| `zoom` | css-viewport | layout | 3 | - | refused | yes | zoom multiplies the used value of lengths; CSS Viewport is not pinned, so a zoom other than 1 is refused by name for step 3.9e3, which pins it |
 
 ## Specifications no property comes from
 

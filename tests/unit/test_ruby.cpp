@@ -287,7 +287,7 @@ TEST(Ruby, RefusalsNameTheirStep) {
   } cases[] = {
       // An inter-character annotation is a column across the line, and a ruby nested in it is placed along it.
       {"<ruby style='ruby-position:inter-character'>XX<rt>p<ruby>q<rt>r</rt></ruby></rt></ruby>", "",
-          "a ruby nested in an inter-character annotation", "3.9e"},
+          "a ruby nested in an inter-character annotation", "3.9e4"},
       {"<ruby style='ruby-merge:merge'><span style='display:ruby-base'>X</span><span style='display:ruby-base'>X</span><rt>pp</rt>"
        "<rt>pp</rt></ruby>",
           "", "ruby-merge: merge or auto over more than one", "1b"},

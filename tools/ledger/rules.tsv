@@ -128,7 +128,7 @@ module	css-values-5	none	-	-	interpolation; markup gives the computed style at a
 module	css-variables	none	-	-	custom properties are substituted by markup
 module	css-variables-1 (supplement)	none	-	-	custom properties are substituted by markup
 module	css-view-transitions	none	-	-	view transitions are the caller's animation over two layouts
-module	css-viewport	layout	3	-	zoom multiplies the used value of lengths; CSS Viewport is not pinned, so a zoom other than 1 is refused by name for step 3.9e, which pins it
+module	css-viewport	layout	3	-	zoom multiplies the used value of lengths; CSS Viewport is not pinned, so a zoom other than 1 is refused by name for step 3.9e3, which pins it
 module	css-will-change	layout	4	-	will-change establishes a containing block or a stacking context when it names a property that would
 module	css-writing-modes	layout	3	-
 module	fill-stroke	paint	-	5b	HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it
@@ -214,7 +214,7 @@ property	baseline-shift	layout	3	-	the baseline model (layout-inline leaves it t
 property	baseline-source	layout	3,6	-
 property	initial-letter	layout	3	-	an initial letter is an exclusion that layout composes from ordinary paragraphs; a fractional size or a sink past it waits on layout-inline (1b)
 property	initial-letter-align	inline	3	-	the alignment points are layout-inline's: its sizing of an inline letter's glyphs, and the root inline box's points, to which layout aligns an atomic letter and any letter's border box
-property	initial-letter-wrap	inline	3	-	none, first, all and a length through layout-inline's exclusion (3); grid waits on layout-inline (1b); all on an atomic initial letter, which has no glyph outline, is open (3.9e)
+property	initial-letter-wrap	inline	3	-	none, first, all and a length through layout-inline's exclusion (3); grid waits on layout-inline (1b); all on an atomic initial letter, which has no glyph outline, is open (3.9e4)
 property	inline-sizing	inline	3	-	stretch of an inline box in its line: layout sizes its fragment to the line box (3), as layout-inline's inline-box rectangles do
 property	text-box-trim	inline	3	-	layout asks layout-inline for the trim amounts at a block's first and last line
 property	text-box-edge	inline	3	-	the edges of a block container's first and last lines (3); an inline box's, with its text-box-trim, wait on layout-inline (1b)

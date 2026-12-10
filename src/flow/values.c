@@ -456,7 +456,7 @@ GLAY_Result glay__read_size(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Pr
        block and inline axes, intrinsic contributions, replaced sizing, min and max) applies. Step 3's rest. */
     out->kind = GLAY_SV_REFUSED;
     out->feature = "calc-size()";
-    out->step = "3.9e";
+    out->step = "3.9e3";
     return GLAY_OK;
   }
   if (glay__is_function(v, "anchor-size")) {

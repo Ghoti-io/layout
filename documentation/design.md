@@ -276,7 +276,7 @@ saturation class and its rounding class (§2), and the generator refuses one tha
 lacks either.
 
 One entry is refused for a part of its step: `zoom`, a layout entry of step 3,
-is refused for 3.9e. CSS Viewport, which defines it, is not among the pinned
+is refused for 3.9e3. CSS Viewport, which defines it, is not among the pinned
 drafts, so its behaviour cannot be quoted or tested yet; a zoom other than 1
 (or 100%) is refused by name until that sub-slice pins it.
 
@@ -1068,7 +1068,7 @@ value is refused with the step that builds it: flex and grid (6); tables (7); `i
 element whose `content` is a single image, which makes it one (CSS Generated
 Content 3; on an element any other `content` has no effect), make a replaced
 box (below, "Replaced elements"). Also refused: `calc-size()` in a sizing
-property (3.9e) and `anchor-size()` (4); a
+property (3.9e3) and `anchor-size()` (4); a
 property the property ledger refuses (§9), except an inline one, which is
 refused only where it is set in an inline formatting context. Text is inline
 content (below).
@@ -1870,7 +1870,7 @@ it (1b).
   line, their content area across it. An interlinear level on the same base
   spans the base's column without the inter-character ones, and takes no room
   across the line from them. A ruby nested in an inter-character annotation is
-  refused (3.9e): its boxes are placed from the annotation's runs along the
+  refused (3.9e4): its boxes are placed from the annotation's runs along the
   line, which are a column's there.
 - `ruby-overhang`: `auto` leaves whether, how much and when to overhang to the
   UA (5.1). Layout takes layout-inline's `GLAYINLINE_RUBY_OVERHANG_AUTO`, which
@@ -2432,7 +2432,7 @@ Refused: a size that is not a whole number of lines, or past a thousand, and a
 sink deeper than the size (1b: layout-inline sizes whole lines);
 `initial-letter-wrap: grid` (1b: the `1ic` is the font's). A refused one is laid out
 as an ordinary `::first-letter`. A letter whose margin box is wider than its
-line is refused when it is laid out (3.9e): "If an initial letter is too long
+line is refused when it is laid out (3.9e4): "If an initial letter is too long
 to fit on one line, it wraps (according to the usual text-wrapping rules),
 each line filled and formatted exactly as if it were the first line"
 (Multi-line Initial Letters), which is not built; it is laid out as one line.
@@ -2463,7 +2463,7 @@ one line. A letter with no text, which the property applies to as to any
 other first-most box, has a content box that fits "the specified sink" and
 "the glyph outlines of all the glyphs it contains" (Sizing the Initial Letter
 Box), none: it is as tall as any letter at its used size (its font's content
-area, which holds the sink) and as wide as its edges. Refused (3.9e):
+area, which holds the sink) and as wide as its edges. Refused (3.9e4):
 content holding a box whose computed font-size is not the letter's, which is
 CSS Inline 3's open question (ISSUE 4988: "What about inheritance to
 descendants?"); and content holding an atomic inline, a forced line break or
@@ -2502,10 +2502,10 @@ without a BASE `hang`) and the alphabetic baseline, and for `leading` the
 half-leading edges of the line.
 
 Refused for it: `initial-letter-wrap: all`, and `first` where
-no space follows, which "behaves as for all on the first line" (3.9e: both fit
+no space follows, which "behaves as for all on the first line" (3.9e4: both fit
 the lines to "the initial letter's glyph outline", which an atomic inline does
 not have; the second is found with the paragraph, and laid out as `none`); one
-orthogonal to its block container (3.9e: "its block size (height: auto)" is
+orthogonal to its block container (3.9e4: "its block size (height: auto)" is
 then not the axis the letter spans). A refused one is an ordinary atomic
 inline.
 
@@ -2838,7 +2838,7 @@ state reaches it in them.
   inline formatting context (§9).
 - `vertical-align: top`, `bottom`, `text-top`, `text-bottom` or `middle` inside
   an inline box whose `vertical-align` moves it (1b, "Line heights" above).
-- Of transforms ("Transforms" below), each 3.9e: an `offset-path` other than
+- Of transforms ("Transforms" below), each 3.9e3: an `offset-path` other than
   `none`, `transform-style: preserve-3d`, and a transformed atomic inline under
   its block container's `perspective`.
 - What layout-inline cannot express of the line height quirks (1b, above).
@@ -2956,7 +2956,7 @@ on no line under `hanging`, in a min-content size
 inline box has edges is narrower than that inline box, so the box overflows
 (`sizing-inline-box-edges`). Chromium follows the text in each. Neither
 pinned browser takes `fit-content()` in `width`, so it is tested in the unit
-tests only; nor `calc-size()`, which is refused (3.9e).
+tests only; nor `calc-size()`, which is refused (3.9e3).
 
 **Overflow** (step 3.6; CSS Overflow 3 and 4, CSS Scrollbars 1, CSSOM View 1
 §6). `overflow-x` and `overflow-y` are read with their computed pairing
@@ -3161,7 +3161,7 @@ the units it should. Each level is flattened (`transform-style: flat`): the
 bound is taken at every box. The root's transform reaches the viewport's
 scrollable overflow in the same way.
 
-Not built, and refused by name (3.9e) and laid out as the initial value: an
+Not built, and refused by name (3.9e3) and laid out as the initial value: an
 `offset-path` other than `none` (Motion Path 1), whose path geometry places
 the box; with `none` the other `offset-*` properties move nothing, and are
 read as such. `transform-style: preserve-3d`, whose 3D rendering context keeps
@@ -3283,8 +3283,10 @@ cause a reevaluation"). Its bytes in the line's text are
 `glay__inline_fragment_mark()`'s, for painting; the byte offsets around it are
 the paragraph's with it, and no element's text is reported in it. A paragraph
 with ruby takes the ellipsis as any other: its annotations are laid out
-without it, and a ruby is never broken inside, so the ellipsis never falls
-inside one. For bidi it is an isolate in the paragraph's direction, its
+without it, and a ruby breaks inside only where a forced line break divides a
+base. An ellipsis on a line such a base crosses would go inside the base,
+whose bytes layout-inline's annotation spans as one range, so it is refused
+for layout-inline (1b). For bidi it is an isolate in the paragraph's direction, its
 content kept apart from the text beside it as UAX #9 orders an isolate. Both
 pinned browsers align the line without the ellipsis and leave displaced boxes
 in place, so the corpus rules against both there. `text-wrap-style: balance`

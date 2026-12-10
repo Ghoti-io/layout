@@ -2897,7 +2897,7 @@ static GLAY_Result ruby_verdict_at(GLAY_InlineEnv * env, const GLAY_RubyPlan * p
            line (nested_on_line()), which are a column's there. */
         *v = refused("a ruby nested in an inter-character annotation (its boxes are placed from the annotation's runs along "
                      "the line, which are a column's across a horizontal line)",
-            "3.9e");
+            "3.9e4");
         goto deliver;
       }
       /* CSS Ruby 1, 4.3: under space-around and space-between an annotation narrower than its column is spread at its
@@ -7797,14 +7797,14 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
     inline_refuse(out,
         "initial-letter-wrap: first on an atomic initial letter that no space follows (CSS Inline 3 fits the first line to its "
         "glyph outline, which an atomic inline has none of)",
-        "3.9e");
+        "3.9e4");
   }
   if (letter->on && letter->wrap.margin_start + letter->text_width + letter->wrap.margin_end > glay_unit_to_px(content_inline) + 1e-9) {
     /* "If an initial letter is too long to fit on one line, it wraps (according to the usual text-wrapping rules), each
        line filled and formatted exactly as if it were the first line and the initial letter too long to fit any
        subsequent normal text" (CSS Inline 3, Multi-line Initial Letters). Laid out as one line past the block's end. */
     inline_refuse(out, "an initial letter wider than its line (CSS Inline 3, Multi-line Initial Letters: it wraps, each line as if it were the first)",
-        "3.9e");
+        "3.9e4");
   }
   memset(&room, 0, sizeof room);
   room.width = glay_unit_to_px(content_inline);
@@ -7879,7 +7879,7 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
       inline_refuse(out,
           "a block overflow ellipsis on a line that a forced line break in a ruby base divides the base across (the mark "
           "would go inside the base)",
-          "3.9e");
+          "1b");
     }
     if (balance && (clamp_found || ep) && p.ellipsis_line == SIZE_MAX && (!twin || q.ellipsis_line == SIZE_MAX)) {
       /* "layout must first be computed as if 'text-wrap-style' were set to 'stable'. Then, after any excess content has
@@ -8161,7 +8161,7 @@ GLAY_Result glay__inline_check_atomic_letter(GLAY_InlineEnv * env, const GLAY_Bo
     return refuse(user,
         "initial-letter on an atomic inline orthogonal to its block container (CSS Inline 3 sizes \"its block size "
         "(height: auto)\", which for it is not the axis the letter spans)",
-        "3.9e", error);
+        "3.9e4", error);
   }
   if (wrap == GLAYINLINE_INITIAL_LETTER_WRAP_ALL) {
     /* "the start-most point that does not overlap the initial letter's glyph outline" (`initial-letter-wrap: all`): an
@@ -8169,7 +8169,7 @@ GLAY_Result glay__inline_check_atomic_letter(GLAY_InlineEnv * env, const GLAY_Bo
     return refuse(user,
         "initial-letter-wrap: all on an atomic initial letter (CSS Inline 3 fits the lines to its glyph outline, which an "
         "atomic inline has none of)",
-        "3.9e", error);
+        "3.9e4", error);
   }
   *built = true;
   return GLAY_OK;
@@ -8231,7 +8231,7 @@ const char * glay__inline_letter_content(const GLAY_InlineEnv * env, const GLAY_
   const GLAY_Box * k = glay_box_first_child(box);
   double size = 0;
   bool clamped = false;
-  *step = "3.9e";
+  *step = "3.9e4";
   if (!s) {
     return "initial-letter on a box with no style";
   }

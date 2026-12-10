@@ -622,8 +622,8 @@ TEST(Generated, APseudoElementsDisplayAndPropertiesAreChecked) {
       {"content:'';vertical-align:center", "vertical-align: center (1b)"}, // display: inline, an inline box
       {"content:'';display:table", "display: table (7)"},
       {"content:'';display:block;float:left", "float (7)"},
-      {"content:'';display:block;width:calc-size(auto, size)", "width: calc-size() (3.9e)"},
-      {"content:'';display:block;max-height:calc-size(fit-content, size + 1px)", "max-height: calc-size() (3.9e)"},
+      {"content:'';display:block;width:calc-size(auto, size)", "width: calc-size() (3.9e3)"},
+      {"content:'';display:block;max-height:calc-size(fit-content, size + 1px)", "max-height: calc-size() (3.9e3)"},
   };
   for (const Case & k : cases) {
     Page p("<div id=a></div>", std::string("#a::before{") + k.decl + "}");
@@ -968,14 +968,14 @@ TEST(Counters, ARefusedItemIsAbsentFromTheText) {
 }
 
 // zoom is defined by CSS Viewport, which is not among the pinned drafts: a zoom other than 1, on a block box or an inline
-// one, is refused by name for step 3.9e, which pins it; zoom: 1 (and 100%) is the initial value, and nothing is refused.
+// one, is refused by name for step 3.9e3, which pins it; zoom: 1 (and 100%) is the initial value, and nothing is refused.
 TEST(Refused, ZoomOtherThanOneIsRefusedForItsStep) {
   Page p("<div id=a>X<span id=b>Y</span></div>", "#a{zoom:2} #b{zoom:50%}");
   Context cx(p, false);
   layout(cx, viewport());
   ASSERT_EQ(cx.refused.features.size(), 2u);
-  EXPECT_EQ(cx.refused.features[0], "zoom (3.9e)");
-  EXPECT_EQ(cx.refused.features[1], "zoom (3.9e)");
+  EXPECT_EQ(cx.refused.features[0], "zoom (3.9e3)");
+  EXPECT_EQ(cx.refused.features[1], "zoom (3.9e3)");
   Page q("<div id=a>X<span id=b>Y</span></div>", "#a{zoom:1} #b{zoom:100%}");
   Context cq(q, false);
   layout(cq, viewport());

@@ -761,8 +761,9 @@ TEST(Clamp, EllipsisWithRuby) {
 }
 
 // A forced line break in a ruby base divides it (Ruby.AForcedBreakInABaseDividesItsAnnotation), so the end of a
-// line's content can be inside one: the mark would go inside the base, which is refused for this step (3.9e). Where no
-// base is divided across the clamped line, the ruby takes the ellipsis as above.
+// line's content can be inside one: the mark would go inside the base, whose bytes layout-inline's annotation spans as
+// one range, so it is refused for layout-inline (1b). Where no base is divided across the clamped line, the ruby takes
+// the ellipsis as above.
 TEST(Clamp, EllipsisWhereARubyBaseIsDividedIsRefused) {
   for (bool divided : {true, false}) {
     Page p(std::string("<div id=a>aa <ruby>bb") + (divided ? "<br>" : " ") + "cc<rt>r s</rt></ruby> dd ee</div>",
@@ -774,7 +775,7 @@ TEST(Clamp, EllipsisWhereARubyBaseIsDividedIsRefused) {
       ASSERT_EQ(cx.refused.features.size(), 1u);
       EXPECT_EQ(cx.refused.features[0],
           "a block overflow ellipsis on a line that a forced line break in a ruby base divides the base across (the mark "
-          "would go inside the base) (3.9e)");
+          "would go inside the base) (1b)");
     }
     else {
       EXPECT_TRUE(cx.refused.features.empty());

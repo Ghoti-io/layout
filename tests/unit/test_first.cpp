@@ -1578,14 +1578,14 @@ TEST(InitialLetter, Refusals) {
       // What it is not laid out from.
       {"<div id=a><span id=s>X<b>X</b></span></div>", "#s{initial-letter:2} b{font-size:30px}",
           "initial-letter on a box whose content holds a box of another font-size (CSS Inline 3, ISSUE 4988: \"What about "
-          "inheritance to descendants?\") (3.9e)"},
+          "inheritance to descendants?\") (3.9e4)"},
       {"<div id=a><div id=b>XX</div></div>", "#a::first-letter{initial-letter:2} #b::first-letter{font-size:30px}",
           "initial-letter on a box whose content holds a box of another font-size (CSS Inline 3, ISSUE 4988: \"What about "
-          "inheritance to descendants?\") (3.9e)"},
+          "inheritance to descendants?\") (3.9e4)"},
       {"<div id=a><span id=s>X<br>X</span></div>", "#s{initial-letter:2}",
-          "initial-letter on a box whose content holds an atomic inline, a forced line break or ruby (3.9e)"},
+          "initial-letter on a box whose content holds an atomic inline, a forced line break or ruby (3.9e4)"},
       {"<div id=a><span id=s>X<i style=display:inline-block>X</i></span></div>", "#s{initial-letter:2}",
-          "initial-letter on a box whose content holds an atomic inline, a forced line break or ruby (3.9e)"},
+          "initial-letter on a box whose content holds an atomic inline, a forced line break or ruby (3.9e4)"},
       {"<div id=a><span id=s><b></b></span>X</div>", "#s{initial-letter:2}", nullptr}, // (InitialLetter.ALetterWithNoText)
       // An atomic initial letter (InitialLetter.AnAtomicInitialLetter), and what it is not laid out with.
       {"<div id=a><span id=s>XX</span></div>", "#s{initial-letter:2;display:inline-block}", nullptr},
@@ -1596,20 +1596,20 @@ TEST(InitialLetter, Refusals) {
       {"<div id=a><span id=s>XX</span></div>", "#s{initial-letter:2;display:inline-block;initial-letter-align:hanging}", nullptr},
       {"<div id=a><span id=s>XX</span></div>", "#s{initial-letter:2;display:inline-block;initial-letter-wrap:all}",
           "initial-letter-wrap: all on an atomic initial letter (CSS Inline 3 fits the lines to its glyph outline, which an atomic "
-          "inline has none of) (3.9e)"},
+          "inline has none of) (3.9e4)"},
       {"<div id=a><span id=s>XX</span>XX</div>", "#s{initial-letter:2;display:inline-block;initial-letter-wrap:first}",
           "initial-letter-wrap: first on an atomic initial letter that no space follows (CSS Inline 3 fits the first line to its "
-          "glyph outline, which an atomic inline has none of) (3.9e)"},
+          "glyph outline, which an atomic inline has none of) (3.9e4)"},
       {"<div id=a><span id=s>XX</span> XX</div>", "#s{initial-letter:2;display:inline-block;initial-letter-wrap:first}", nullptr},
       {"<div id=a><span id=s>XX</span></div>", "#s{initial-letter:2;display:inline-block;writing-mode:vertical-rl}",
           "initial-letter on an atomic inline orthogonal to its block container (CSS Inline 3 sizes \"its block size (height: "
-          "auto)\", which for it is not the axis the letter spans) (3.9e)"},
+          "auto)\", which for it is not the axis the letter spans) (3.9e4)"},
       // Wider than its line (45px, and an atomic letter's 60px margin box, in 40px): CSS Inline 3 wraps it.
       {"<div id=a>XX</div>", "#a{width:45px} #a::first-letter{initial-letter:2}", nullptr},
       {"<div id=a>XX</div>", "#a{width:40px} #a::first-letter{initial-letter:2}",
-          "an initial letter wider than its line (CSS Inline 3, Multi-line Initial Letters: it wraps, each line as if it were the first) (3.9e)"},
+          "an initial letter wider than its line (CSS Inline 3, Multi-line Initial Letters: it wraps, each line as if it were the first) (3.9e4)"},
       {"<div id=a><span id=s>X</span> X</div>", "#a{width:40px} #s{initial-letter:2;display:inline-block;margin-left:40px}",
-          "an initial letter wider than its line (CSS Inline 3, Multi-line Initial Letters: it wraps, each line as if it were the first) (3.9e)"},
+          "an initial letter wider than its line (CSS Inline 3, Multi-line Initial Letters: it wraps, each line as if it were the first) (3.9e4)"},
       // Sized against the ::first-line's root inline box (InitialLetter.UnderAFirstLine).
       {"<div id=a>XX</div>", "#a::first-line{font-size:30px} #a::first-letter{initial-letter:2}", nullptr},
       {"<div id=a>XX</div>", "#a::first-line{line-height:30px} #a::first-letter{initial-letter:2}", nullptr},
