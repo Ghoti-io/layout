@@ -105,7 +105,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `align-content` | css-align | layout | 3,4,6 | - | implemented (not-a-length, not-a-length) |  | block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6) |
 | `align-items` | css-align | layout | 3,4,6 | - | implemented (not-a-length, not-a-length) |  | block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6) |
 | `align-self` | css-align | layout | 3,4,6 | - | implemented (not-a-length, not-a-length) |  | block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6) |
-| `alignment-baseline` | css-inline | layout | 3 | - | implemented (not-a-length, not-a-length) |  | the baseline model (layout-inline leaves it to the caller) |
+| `alignment-baseline` | css-inline | layout | 3 | - | implemented (not-a-length, not-a-length) |  | the baseline model: a box aligned by its baseline of the kind named, from layout-inline's baseline tables |
 | `all` | css-cascade | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `anchor-name` | css-anchor-position | layout | 4 | - | refused |  |  |
 | `anchor-scope` | css-anchor-position | layout | 4 | - | refused |  |  |
@@ -150,7 +150,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `background-repeat-y` | css-backgrounds-4 | paint | - | 5 |  |  |  |
 | `background-size` | css-backgrounds-4 | paint | - | 5 |  | yes |  |
 | `background-tbd` | css-backgrounds-4 | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `baseline-shift` | css-inline | layout | 3 | - | implemented (saturate, up) | yes | the baseline model (layout-inline leaves it to the caller) |
+| `baseline-shift` | css-inline | layout | 3 | - | implemented (saturate, up) | yes | the baseline model: a shift after the alignment, given to layout-inline as a length |
 | `baseline-source` | css-inline | layout | 3,6 | - | implemented (not-a-length, not-a-length) |  |  |
 | `block-ellipsis` | css-overflow-4 | layout | 3 | 5 | implemented (not-a-length, not-a-length) |  | layout places the block overflow ellipsis on the line before a clamp point; drawing it is layout-paint's |
 | `block-size` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |
@@ -354,7 +354,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `d` | SVG | none | - | - |  |  | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |
 | `direction` | css-writing-modes | layout | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `display` | css-display | layout | 3,6,7 | - | implemented (not-a-length, not-a-length) |  |  |
-| `dominant-baseline` | css-inline | layout | 3 | - | implemented (not-a-length, not-a-length) |  | the baseline model (layout-inline leaves it to the caller) |
+| `dominant-baseline` | css-inline | layout | 3 | - | implemented (not-a-length, not-a-length) |  | the baseline model: each box's dominant baseline, from layout-inline's baseline tables |
 | `dynamic-range-limit` | css-color-hdr | paint | - | 5b |  | yes |  |
 | `empty-cells` | css-tables | paint | - | 7 |  |  |  |
 | `event-trigger` | animation-triggers | none | - | - |  |  | animation; markup gives the computed style at a moment, and layout lays that out |

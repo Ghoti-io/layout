@@ -607,10 +607,6 @@ GLAY_Result glay__text_check_first_line(const GLAY_TextProps * t, const GMARK_CS
   return GLAY_OK;
 }
 
-bool glay__text_metric(const GLAY_TextProps * t, GMARK_CSS_Property_Id id) {
-  return id == t->font_size_adjust || id == t->font_optical_sizing || id == t->font_variation_settings;
-}
-
 /* ---- a span ---- */
 
 /* The features of a span, each tag once (a later setting of a tag replaces the earlier: CSS Fonts 4, 7.2's precedence is

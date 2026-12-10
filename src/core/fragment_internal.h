@@ -32,6 +32,7 @@
 
 #include <ghoti.io/layout/fragment.h>
 #include <ghoti.io/layout/macros.h>
+#include <ghoti.io/markup/css/css_computed.h>
 
 /* Give the fragment being built `attachment`, which `release` is called on once, when the fragment is freed (or the
    builder discarded). One reference moves to the builder. A second call releases the first. */
@@ -87,6 +88,19 @@ void glay__fragment_builder_children_inflow(const GLAY_FragmentBuilder * builder
    accumulated 3D transformation matrices, not flattened into its plane at its own bound. */
 void glay__fragment_builder_set_preserve_3d(GLAY_FragmentBuilder * builder, bool preserve_3d);
 bool glay__fragment_preserve_3d(const GLAY_Fragment * fragment);
+
+/* Where a fragment's first and last baseline sets (CSS Align 3, 9.1) were generated from: the style of the root inline
+   box of the line box that gave each, its baselines' face and dominant baseline, from which every baseline of the set
+   is found (CSS Inline 3, 3.3). GLAY_Baselines holds one baseline of each set, the one layout exports; NULL is a set
+   not generated from a line box (a replaced element's, a scroll container's block-end margin edge), every baseline of
+   which is that one. The styles live as long as the boxes, as the fragment's box does. */
+typedef struct GLAY_BaselineSource {
+  const GMARK_CSS_Computed_Style * first;
+  const GMARK_CSS_Computed_Style * last;
+} GLAY_BaselineSource;
+
+void glay__fragment_builder_set_baseline_source(GLAY_FragmentBuilder * builder, GLAY_BaselineSource source);
+GLAY_BaselineSource glay__fragment_baseline_source(const GLAY_Fragment * fragment);
 
 /* Give a line fragment its own extent without its children's (its line box and its text), in its own logical
    coordinates: what it adds where the transformed boxes on it are mapped through the perspective of the box it is in. */

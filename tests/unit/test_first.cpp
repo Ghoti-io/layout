@@ -1031,6 +1031,38 @@ TEST(InitialLetter, ADropCapExcludesTheLinesBesideIt) {
   EXPECT_EQ(std::string(text, n), "X");
 }
 
+// The letter's alignment points are its face's and the body's (CSS Inline 3, 7.3: the cap height and the alphabetic
+// baseline), whatever baseline either paragraph's lines are aligned on (4.1): under every dominant baseline of the
+// block, and of the letter alone, the drop cap and the lines beside it are where InitialLetter.ADropCapExcludesTheLinesBesideIt
+// has them, and so is an atomic letter (InitialLetter.AlignmentPoints).
+TEST(InitialLetter, OnAnyDominantBaseline) {
+  for (const char * sheet : {"#a,#b,#c{dominant-baseline:central}", "#a,#b,#c{dominant-baseline:hanging}",
+           "#a,#b,#c{dominant-baseline:ideographic}", "#a,#b,#c{dominant-baseline:mathematical}",
+           "#a,#b,#c{dominant-baseline:text-top}",
+           "#l,#a::first-letter,#c::first-letter{dominant-baseline:central}"}) {
+    Page p("<div id=a>XX <span id=s>XX</span> XX XX XX <span id=t>XX</span> XX XX XX <span id=u>XX</span> XX XX</div>"
+           "<div id=b><span id=l>X</span> XX</div><div id=c>XX</div>",
+        std::string(kBase) + "#a{width:200px} #a::first-letter{initial-letter:2} #b,#c{width:200px;line-height:30px}"
+                             " #l{display:inline-block;initial-letter:2} #c::first-letter{initial-letter:2;"
+                             "initial-letter-align:border-box alphabetic} " + sheet);
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << sheet << ": " << cx.refused.features[0];
+    ASSERT_EQ(l.letters[p.el("#a")].size(), 1u) << sheet;
+    EXPECT_EQ(l.letters[p.el("#a")][0], R(0, 0, 45, 45)) << sheet;
+    EXPECT_EQ(l.at(p.el("#s")), R(85, 0, 40, 20)) << sheet;
+    EXPECT_EQ(l.at(p.el("#t")), R(45, 40, 40, 20)) << sheet;
+    EXPECT_EQ(l.at(p.el("#u")), R(120, 60, 40, 20)) << sheet;
+    EXPECT_EQ(l.at(p.el("#a")).h, px(100)) << sheet;
+    EXPECT_EQ(l.at(p.el("#l")).y - l.at(p.el("#b")).y, px(5)) << sheet;
+    EXPECT_EQ(l.at(p.el("#l")).h, px(46)) << sheet;
+    ASSERT_EQ(l.letters[p.el("#c")].size(), 1u) << sheet;
+    EXPECT_EQ(l.letters[p.el("#c")][0].y - l.at(p.el("#c")).y, px(5)) << sheet;
+    EXPECT_EQ(l.letters[p.el("#c")][0].h, px(46)) << sheet;
+  }
+}
+
 // CSS Inline 3, Applicability: `initial-letter` applies to an inline box that is the first child of its parent, each
 // inline box it is in a first child with `initial-letter: normal`; one whose content is its text is laid out as a
 // ::first-letter's is (InitialLetter.ADropCapExcludesTheLinesBesideIt), its text its own paragraph. Elsewhere its used
@@ -1757,6 +1789,24 @@ TEST(InitialLetter, MultiLine) {
   EXPECT_EQ(m.s, (std::vector<Rect>{R(0, 0, 45, 45), R(0, 45, 45, 45), R(0, 90, 45, 45)}));
   EXPECT_EQ(m.t, (std::vector<Rect>{R(0, 135, 20, 20)}));
   EXPECT_EQ(m.lines, (std::vector<Rect>{R(0, 20, 60, 20), R(0, 65, 60, 20), R(0, 110, 60, 20), R(0, 135, 60, 20)}));
+}
+
+// An inline-block whose first line box holds a multi-line initial letter's first line has that line's baseline set
+// (CSS Align 3, 9.1): generated from its root inline box, 20px Ahem, whose central baseline is 6px above its alphabetic
+// one, 16px down. Aligned by its first set on central baselines, it reaches 10px above the root's (the root's text 10px
+// each way): the line's top is the inline-block's and the text's.
+TEST(InitialLetter, ItsFirstLineIsTheBlocksFirstBaselineSet) {
+  Page p("<div id=d><span id=x>X</span><span id=b><span id=s>X X</span> X</span></div>",
+      std::string(kBase) + "#d{dominant-baseline:central} #b{display:inline-block;width:60px;baseline-source:first}"
+                           " #s{initial-letter:2}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+  EXPECT_EQ(l.at(p.el("#b")).h, px(110));
+  EXPECT_EQ(l.at(p.el("#b")).y - l.at(p.el("#d")).y, 0);
+  EXPECT_EQ(l.at(p.el("#x")).y - l.at(p.el("#d")).y, 0);
+  EXPECT_EQ(l.at(p.el("#d")).h, px(110));
 }
 
 // A forced line break in a letter breaks it into lines whatever its room; the text goes on beside its last.

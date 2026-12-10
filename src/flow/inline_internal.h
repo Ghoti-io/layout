@@ -36,6 +36,7 @@
 #include <ghoti.io/layout-inline/layout.h>
 #include <ghoti.io/unicode/break.h>
 
+#include "../core/fragment_internal.h"
 #include "../style/fonts_internal.h"
 #include "flow_internal.h"
 #include "text_internal.h"
@@ -148,11 +149,6 @@ void glay__inline_first_lines_clear(GLAY_InlineEnv * env);
 size_t glay__inline_first_line_props(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * first,
     const GMARK_CSS_Computed_Style * origin, GMARK_CSS_Property_Id * ids);
 
-/** Whether property `id`, one glay__inline_first_line_props() names, changes the font size or the metrics a line is set
-    at (and so the font or line height an atomic inline's content and an initial letter are sized against), not only the
-    spacing, the numeric variants or the glyphs and marks of the text. */
-bool glay__inline_first_line_metric(const GLAY_InlineEnv * env, GMARK_CSS_Property_Id id);
-
 
 /**
  * Where the first formatted line of block container `box` is when it is not in its own inline formatting context
@@ -239,6 +235,13 @@ bool glay__inline_cloned(const GLAY_InlineEnv * env, const GLAY_Box * box);
 /** Whether a block container lays out an inline formatting context: its first in-flow child is inline-level, it is a
     pseudo-element box whose text is its content, or its only child is its outside ::marker, whose line it makes. */
 bool glay__inline_owner(const GLAY_InlineEnv * env, const GLAY_Box * box);
+/** How far an outside ::marker of list item `item` is moved along the block axis (px, toward the block end) from where
+    its exported baseline is on the item's first baseline, so that it is aligned by its baseline of the kind of the
+    item's dominant baseline on the item's of that kind (CSS Inline 3, 4.2.2): each exported baseline is the one a line
+    keeps (CSS Align 3, 9.1), generated from the root inline box's style `at.first` and `marker.first`, and the one of
+    that kind is as far from it as layout-inline reads that box's first face. A NULL style has every baseline there. */
+GLAY_Result glay__inline_marker_offset(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * item, GLAY_BaselineSource at,
+    GLAY_BaselineSource marker, double * out, bool * clamped, GLAY_Error * error);
 /** Whether a box is an outside ::marker (CSS Lists 3, `list-style-position: outside`): a block container placed by its
     list item, outside it, and not in flow. An inside one is an inline box. */
 bool glay__inline_outside_marker(const GLAY_InlineEnv * env, const GLAY_Box * box);
@@ -431,6 +434,7 @@ typedef struct GLAY_InlineOut {
   GLAY_Unit block_size; ///< The lines' total block size (phantom lines are none).
   bool has_lines;       ///< A line that is not phantom and not visually suppressed (CSS 2 §9.4.2): margins do not collapse through the container.
   GLAY_Baselines baselines; ///< The first and last such line's, as block offsets in the container.
+  GLAY_BaselineSource baseline_source; ///< The root inline box styles of those lines (fragment_internal.h).
   /**
    * Under an active line clamp (CSS Overflow 4): what the lines did with it, as a box reports it (GLAY_ClampReport), but
    * that when found its `reach` is where the content ends, before any block overflow ellipsis shrank the line before the

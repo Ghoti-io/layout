@@ -151,6 +151,21 @@ TEST(Marker, OutsideTallMarkerGrowsTheFirstLine) {
   EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_MARKER), R(80, 0, 120, 40));
 }
 
+// On central baselines (CSS Inline 3, 4.1) the marker is aligned by its central baseline on the first line's: a 40px
+// Ahem marker's (no BASE table) is 12px above its alphabetic one, halfway through its 40px content area, so it reaches
+// 20px each way; the text's 10px each way. The line is 40px, its central baseline 20px down, the text 10px down.
+TEST(Marker, OutsideOnTheFirstLinesDominantBaseline) {
+  MPage p("<ol id=o><li id=a><span id=s>XX</span></ol>",
+      "ol{padding-left:200px} li{dominant-baseline:central} li::marker{font-size:40px}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_EQ(l.at(p.el("#a")).h, px(40));
+  EXPECT_EQ(l.at(p.el("#s")), R(200, 10, 40, 20));
+  EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_MARKER), R(80, 0, 120, 40));
+  EXPECT_TRUE(cx.refused.features.empty());
+}
+
 // Its line height is its own: 60px of line height on a 20px marker puts 20 of half-leading on each side, so the line is
 // 60 and the baseline 36 down (marker-line-height, ruled: Chromium takes only the part above the baseline, 40).
 TEST(Marker, OutsideMarkerLineHeightIsItsOwn) {

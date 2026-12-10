@@ -878,23 +878,21 @@ TEST(Refusals, InlineContentIsRefusedByName) {
       {"<div id=a>X</div>", "#a{writing-mode:vertical-rl;height:9px}", nullptr},
       // Vertical text at other metrics than its block container's (test_vertical.cpp); an isolate around two text runs is
       // taken (test_bidi.cpp).
-      {"<div id=a>X<span id=b>Y</span></div>", "#a{writing-mode:vertical-rl;height:90px} #b{font-size:30px}",
-          "an inline box in vertical text of a font, line-height or vertical-align other than its block container's (1b)"},
+      {"<div id=a>X<span id=b>Y</span></div>", "#a{writing-mode:vertical-rl;height:90px} #b{font-size:30px}", nullptr},
       {"<div><span id=a>X<b>Y</b></span></div>", "#a{unicode-bidi:isolate}", nullptr},
       // Each inline box has its own white space (CSS Text 3, 4.1.1 and 5.1); text with no box of its own in
       // layout-inline's paragraph has the one of the box it is in.
       {"<div><span id=a>X</span></div>", "#a{white-space:pre}", nullptr},
       {"<div><span id=a>X <span id=b>Y</span></span></div>", "#a{white-space:nowrap} #b{white-space:break-spaces}", nullptr},
       {"<div>X<span id=c>Y</span></div>", "#c{display:contents;white-space:pre}", nullptr},
-      // Nested boxes are layout-inline's tree, each with its strut and shift; only an alignment to an edge or middle
-      // inside a shifted box is refused, which could not be found on a line of it alone.
+      // Nested boxes are layout-inline's tree, each with its strut and shift, each placed where its piece on the line is
+      // (GLAYINLINE_BoxPiece), whatever moved it: an alignment to an edge or middle inside a shifted box too.
       {"<div><span id=a>X<span id=b>Y</span></span></div>", "#b{font-size:30px}", nullptr},
       {"<div><span id=a>X<span id=b>Y</span></span></div>", "#a{vertical-align:5px} #b{vertical-align:sub}", nullptr},
       {"<div><span id=a>X<span id=b>Y</span></span></div>", "#a{font-size:30px} #b{vertical-align:text-top}", nullptr},
-      {"<div><span id=a>X<span id=b>Y</span></span></div>", "#a{vertical-align:5px} #b{vertical-align:text-top}",
-          "vertical-align: top, bottom, text-top, text-bottom or middle inside an inline box whose vertical-align moves it (1b)"},
+      {"<div><span id=a>X<span id=b>Y</span></span></div>", "#a{vertical-align:5px} #b{vertical-align:text-top}", nullptr},
       {"<div><span id=a>X<span><span id=b>Y</span></span></span></div>", "#a{vertical-align:-5px} #b{vertical-align:bottom}",
-          "vertical-align: top, bottom, text-top, text-bottom or middle inside an inline box whose vertical-align moves it (1b)"},
+          nullptr},
       {"<div><span id=a>X<b>Y</b></span></div>", "", nullptr}, // bold Ahem: the same metrics
       {"<div><span id=a> <span>X</span></span></div>", "#a{padding-left:3px}",
           "an inline box with margin, border or padding at text that is all collapsible white space (1b)"},
@@ -908,9 +906,12 @@ TEST(Refusals, InlineContentIsRefusedByName) {
       {"<div id=a>X</div>", "#a{white-space:break-spaces;text-wrap-mode:nowrap}", nullptr},
       {"<div><span id=a>X</span></div>", "#a{vertical-align:text-top 5px}", nullptr},
       {"<div><span id=a>X</span></div>", "#a{vertical-align:middle sub}", nullptr},
-      // A baseline other than those four is refused, shifted or not.
-      {"<div><span id=a>X</span></div>", "#a{alignment-baseline:central;baseline-shift:5px}",
-          "alignment-baseline: central (1b)"},
+      // Every baseline alignment-baseline and dominant-baseline name is taken (CSS Inline 3, 4.1 and 4.2.2), shifted or
+      // not; `vertical-align: center` has no shift in layout-inline.
+      {"<div><span id=a>X</span></div>", "#a{alignment-baseline:central;baseline-shift:5px}", nullptr},
+      {"<div><span id=a>X</span></div>", "#a{alignment-baseline:hanging}", nullptr},
+      {"<div id=a>X<span>Y</span></div>", "#a{dominant-baseline:mathematical}", nullptr},
+      {"<div><span id=a>X</span></div>", "#a{vertical-align:center}", "vertical-align: center (1b)"},
       {"<div id=a>X</div>", "#a{text-align:'.'}", "text-align: a string (character alignment in a table column) (7)"},
       {"<div id=a>X</div>", "#a{text-align:justify-all}", nullptr},
       {"<div id=a>X</div>", "#a{text-transform:uppercase}", nullptr}, // the text properties are passed (test_text.cpp)
@@ -1453,6 +1454,67 @@ struct TreeCase {
   const char * body;
   std::vector<std::pair<const char *, Rect>> boxes;
 };
+
+// dominant-baseline and alignment-baseline (CSS Inline 3, 4.1 and 4.2.2): a box's baseline of a kind on its parent's of
+// the same kind. 20px Ahem (16px ascent, 4px descent, no BASE table: the central baseline 6px above the alphabetic one,
+// 12px at 40px; the hanging one .6em above it) on 20px lines, a 40px box (its inline box 10px of half-leading inside
+// its content area on each side). On alphabetic baselines its inline box reaches 22px above the baseline and the line
+// is 26px, its content area from 10px above the line. On central ones both inline boxes are 10px about the central
+// baseline: a 20px line, the box's content area again from 10px above it. On hanging ones the root's inline box is 4px
+// above the hanging baseline and 16px below, the box's 2px to 22px below: a 26px line, the box from 4px above it. Naming
+// central as the box's alignment baseline under the root's alphabetic dominant baseline is the central case. The
+// block's baseline is the root's alphabetic one wherever the line's is (26 - 4, 20 - 4).
+TEST(Baselines, EveryDominantAndAlignmentBaseline) {
+  struct Case {
+    const char * sheet;
+    double line, top, baseline;
+  } cases[] = {
+      {"", 26, -10, 22},
+      {"#a{dominant-baseline:central}", 20, -10, 16},
+      {"#a{dominant-baseline:hanging}", 26, -4, 16},
+      {"#s{alignment-baseline:central}", 20, -10, 16},
+      {"#a{dominant-baseline:central} #s{alignment-baseline:central}", 20, -10, 16},
+  };
+  for (const Case & k : cases) {
+    Page p("<div id=a>X<span id=s>X</span></div>", std::string(kBase) + "#a{line-height:20px} #s{font-size:40px} " + k.sheet);
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.at(p.el("#a")).h, px(k.line)) << k.sheet;
+    EXPECT_EQ(l.at(p.el("#s")), R(20, k.top, 40, 40)) << k.sheet;
+    ASSERT_TRUE(l.baselines[p.el("#a")].has_first) << k.sheet;
+    EXPECT_EQ(glay_unit_to_raw(l.baselines[p.el("#a")].first), px(k.baseline)) << k.sheet;
+    EXPECT_TRUE(cx.refused.features.empty()) << k.sheet;
+  }
+}
+
+// A box that holds only a forced line break stands in its line as an object of its inline box's extent, measured from
+// its dominant baseline (CSS Inline 3, 4.1): a 40px box on central baselines is 20px either side of the root's central
+// baseline, as the 20px root's text is 10px, so the first line is 40px (it would be 42px measured from the alphabetic
+// one: 32px above it and 8px below), and the second 20px.
+TEST(Baselines, ABoxOfBreaksOnItsDominantBaseline) {
+  Page p("<div id=a>X<span id=s><br></span>Y</div>",
+      std::string(kBase) + "#a{line-height:20px;dominant-baseline:central} #s{font-size:40px;line-height:40px}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty());
+  EXPECT_EQ(l.at(p.el("#a")).h, px(60));
+}
+
+// An inline box inside a shifted one is where layout-inline put its piece, its own alignment to an edge included, on a
+// line where the shifted box holds nothing else: the inner box's top on the line's top.
+TEST(Baselines, AnEdgeAlignmentInsideAShiftedBox) {
+  Page p("<div id=a>X<span id=s style='vertical-align:5px'><span id=b style='vertical-align:top'>Y</span></span></div>",
+      std::string(kBase));
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_EQ(l.at(p.el("#b")).y, 0);
+  EXPECT_EQ(l.at(p.el("#a")).h, px(25));
+  EXPECT_EQ(l.at(p.el("#s")), R(20, 0, 20, 20));
+  EXPECT_TRUE(cx.refused.features.empty());
+}
 
 TEST(Tree, NestedInlineBoxesAreLaidOutAsBothBrowsersDo) {
   const TreeCase cases[] = {

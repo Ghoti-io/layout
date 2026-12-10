@@ -166,6 +166,7 @@ typedef struct ClampSnap {
   GLAY_MarginStrut strut, leading_strut;
   bool leading, placed;
   GLAY_Baselines baselines;
+  GLAY_BaselineSource baseline_source;
   bool has_inflow;
   GLAY_Unit inflow_inline_end, inflow_block_end;
   size_t trail_empty;
@@ -239,6 +240,7 @@ typedef struct BlockLocal {
   GLAY_MarginStrut leading_strut;
   GLAY_Unit pos;       /* the content block offset after the last placed child's border box */
   GLAY_Baselines baselines; /* the first and last baselines found so far, as block offsets in this box */
+  GLAY_BaselineSource baseline_source; /* what generated their sets (fragment_internal.h) */
   /* An inline formatting context's atomic inlines (CSS 2 §9.2.2), in paragraph order, each laid out (its result held)
      or measured before the paragraph is; `atom` is the one being asked for. */
   GLAY_InlineAtom * atoms;
@@ -378,6 +380,7 @@ static void clamp_snap(BlockLocal * l) {
   l->snap.leading = l->leading;
   l->snap.placed = l->placed;
   l->snap.baselines = l->baselines;
+  l->snap.baseline_source = l->baseline_source;
   l->snap.has_inflow = l->has_inflow;
   l->snap.inflow_inline_end = l->inflow_inline_end;
   l->snap.inflow_block_end = l->inflow_block_end;
@@ -989,7 +992,19 @@ static GLAY_Result place_marker(const GLAY_BlockModeData * data, GLAY_ModeStep *
   }
   at.inline_offset = end_side ? l->inline_size : glay_unit_sub(glay_unit_zero(), size.inline_size, &l->clamped);
   if (l->baselines.has_first) {
-    at.block_offset = glay_unit_sub(l->baselines.first, mb.has_first ? mb.first : glay_unit_zero(), &l->clamped);
+    /* Aligned on the item's dominant baseline by its own of that kind, not by the one each exports. */
+    double move = 0;
+    GLAY_Unit by;
+    GLAY_Result r = glay__inline_marker_offset(data->inl, style_of(box), l->baseline_source, glay__fragment_baseline_source(mf),
+        &move, &l->clamped, error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+    if (!glay_unit_from_measure(move, &by, &l->clamped)) {
+      return fail(error, GLAY_ERR_INTERNAL, "A list marker's baseline was measured as not a number", "layout-inline");
+    }
+    at.block_offset = glay_unit_add(glay_unit_sub(l->baselines.first, mb.has_first ? mb.first : glay_unit_zero(), &l->clamped), by,
+        &l->clamped);
   }
   else {
     at.block_offset = content_block_start(l);
@@ -1056,6 +1071,7 @@ static GLAY_Result lay_inline(const GLAY_BlockModeData * data, GLAY_ModeStep * s
     memset(&l->strut, 0, sizeof l->strut);
   }
   l->baselines = io.baselines;
+  l->baseline_source = io.baseline_source;
   if (l->clamp.active && !l->clamp_found) {
     l->clamp_passed += io.clamp.passed;
     if (io.clamp.found) {
@@ -1131,13 +1147,16 @@ static GLAY_Result place(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Err
        last such child's. An orthogonal child has none in this axis, and one whose block axis runs the other way
        (vertical-lr in vertical-rl) gives none here either. */
     GLAY_Baselines cb = glay_fragment_baselines(f);
+    GLAY_BaselineSource cs = glay__fragment_baseline_source(f);
     if (cb.has_first && !l->baselines.has_first) {
       l->baselines.has_first = true;
       l->baselines.first = glay_unit_add(at.block_offset, cb.first, &l->clamped);
+      l->baseline_source.first = cs.first;
     }
     if (cb.has_last) {
       l->baselines.has_last = true;
       l->baselines.last = glay_unit_add(at.block_offset, cb.last, &l->clamped);
+      l->baseline_source.last = cs.last;
     }
   }
   if (o->collapsed_through) {
@@ -2101,6 +2120,7 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
     l->leading_strut = l->snap.leading_strut;
     l->placed = l->snap.placed;
     l->baselines = l->snap.baselines;
+    l->baseline_source = l->snap.baseline_source;
     l->has_inflow = l->snap.has_inflow;
     l->inflow_inline_end = l->snap.inflow_inline_end;
     l->inflow_block_end = l->snap.inflow_block_end;
@@ -2228,6 +2248,7 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
   if (l->contain_layout) {
     /* CSS Containment 2, 3.1: a layout-contained box's baselines are not its content's; it has none of its own. */
     memset(&l->baselines, 0, sizeof l->baselines);
+    memset(&l->baseline_source, 0, sizeof l->baseline_source);
   }
   if (!data->anonymous) {
     /* The content box (container queries read a query container's, CSS Conditional 5, 5.1): inside the border, the
@@ -2247,6 +2268,7 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
     glay__fragment_builder_set_content(l->builder, cb);
   }
   glay_fragment_builder_set_baselines(l->builder, l->baselines);
+  glay__fragment_builder_set_baseline_source(l->builder, l->baseline_source);
   glay_fragment_builder_set_clamped(l->builder, l->clamped);
   r = glay_fragment_builder_finish(l->builder, &frag, error);
   l->builder = NULL;

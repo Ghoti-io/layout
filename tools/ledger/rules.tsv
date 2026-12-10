@@ -209,9 +209,9 @@ property	z-index	layout	4	5
 property	page-break-after	layout	7	-
 property	page-break-before	layout	7	-
 property	page-break-inside	layout	7	-
-property	alignment-baseline	layout	3	-	the baseline model (layout-inline leaves it to the caller)
-property	dominant-baseline	layout	3	-	the baseline model (layout-inline leaves it to the caller)
-property	baseline-shift	layout	3	-	the baseline model (layout-inline leaves it to the caller)
+property	alignment-baseline	layout	3	-	the baseline model: a box aligned by its baseline of the kind named, from layout-inline's baseline tables
+property	dominant-baseline	layout	3	-	the baseline model: each box's dominant baseline, from layout-inline's baseline tables
+property	baseline-shift	layout	3	-	the baseline model: a shift after the alignment, given to layout-inline as a length
 property	baseline-source	layout	3,6	-
 property	initial-letter	layout	3	-	an initial letter is an exclusion that layout composes from ordinary paragraphs; a fractional size or a sink past it waits on layout-inline (1b)
 property	initial-letter-align	inline	3	-	the alignment points are layout-inline's: its sizing of an inline letter's glyphs, and the root inline box's points, to which layout aligns an atomic letter and any letter's border box

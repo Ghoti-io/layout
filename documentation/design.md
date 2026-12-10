@@ -388,7 +388,7 @@ by hand, in the same way.
 | Box generation: `display`, anonymous boxes, `display: contents`, `::before`, `::after`, `::marker`, list markers, counters and generated content | 3 | counter scope is document order |
 | Block layout, margin collapsing, collapsing through, independent formatting contexts | 3 | the margin strut is a propagated output (§3) |
 | Inline layout: paragraphs built and placed through layout-inline, `::first-line`, `::first-letter`, `initial-letter`, the text properties | 3 | built (3.3a to 3.3f) |
-| Inline layout in vertical writing modes: columns, `text-orientation`, `text-combine-upright`, the central baseline | 3 | built (3.3g); what layout-inline's columns cannot make is refused for it (1b, §12) |
+| Inline layout in vertical writing modes: columns, `text-orientation`, `text-combine-upright`, the central baseline | 3 | built (3.3g); `initial-letter` in a column is refused (3, §12) |
 | The bidirectional algorithm in lines: `unicode-bidi` and `direction` on inline boxes and block containers, inline boxes split by reordering | 3 | built (3.3g, 3.9e1, 3.9f: in quirks and limited-quirks mode too, §12) |
 | Intrinsic sizing: the measure operation, contributions, the intrinsic size keywords and functions in both axes | 3 | built (3.5), `calc-size()` (3.9e3); `anchor-size()` is 4's |
 | Cyclic percentage: a preferred size percentage inside a measure | 3 | behaves as `auto` (CSS Sizing 3, 5.2.1); built (3.5) |
@@ -399,7 +399,7 @@ by hand, in the same way.
 | Cyclic percentage: an inline box's margin, border or padding percentage, `text-indent` percentage | 3 | zero in the intrinsic sizes (CSS Sizing 3, 5.2.1; CSS Text 4); built (3.5) |
 | Cyclic percentage: a percentage of a containing block's block size that is not definite | 3 | the CSS 2 rules (§10.5, §10.7), as in a layout; an orthogonal flow's inline-axis percentage is of its fallback available space (CSS Writing Modes 4, 7.3.1); built (3.5, 3.9a) |
 | Baseline alignment: inline-block (3), flex and grid (6), table (7); first and last baseline sets | 3, 6, 7 | |
-| The baseline model: `dominant-baseline`, `alignment-baseline` on inline boxes | 3 | layout-inline leaves it to the caller |
+| The baseline model: `dominant-baseline`, `alignment-baseline` on inline boxes | 3 | built (3.9f): each box and atomic inline by its baseline set, from layout-inline's reading of its face (§12) |
 | Text decorations: propagation across inline boxes (3); geometry from the face, style and color (5) | 3, 5 | propagation built (3.3d): the decorating boxes of each text run, recorded with its line (§12) |
 | Overflow: scrollable overflow, scrollports, clipping, `scrollbar-gutter` | 3 | the scroll offset and the scrollbar thickness are the caller's environment |
 | Containment and `content-visibility`, size containment | 3 | containment changes intrinsic sizing |
@@ -1664,20 +1664,39 @@ and below, which layout-inline applies to its text. `line-height: normal` is
 the ascent, descent and line gap metrics (CSS Inline 3 §5.3). `vertical-align`
 is read as markup computes it, into `alignment-baseline` and `baseline-shift`,
 and both apply, the shift after the alignment (`vertical-align: text-top 5px`
-aligns the text top and then raises it 5px): the alphabetic baseline,
-`text-top`, `text-bottom` and `middle`, and a shift by a length, a percentage of
+aligns the text top and then raises it 5px): a baseline (`alphabetic`,
+`ideographic`, `central`, `mathematical`, `hanging`, and `text-before-edge` and
+`text-after-edge` as the legacy names of `text-top` and `text-bottom`, CSS
+Inline 3 §4.2.2), `text-top`, `text-bottom` and `middle`, and a shift by a length, a percentage of
 the box's own line height, or `sub` and `super`, which are a fifth and a third
 of the parent's font size (CSS Inline 3, 4.2: layout does not read a font's
 subscript and superscript metrics), given to layout-inline as lengths. A
 box's alignment is against its parent inline box, so a box inside a shifted one
 is shifted with it, and `top` and `bottom` make a box an anchor whose content
-aligns within it. Layout reads each box's baseline back from the runs
-layout-inline sets: the baseline of a run in the box with no shifted box
-between them, else the line's if nothing on the way to the paragraph is
-shifted, else a run inside it moved by lengths alone (a length, `sub` or
-`super`) less those lengths. A `top`, `bottom`, `text-top`, `text-bottom` or
-`middle` box inside a shifted box leaves no such run, so it is refused (1b:
-layout-inline gives no box its baseline position).
+aligns within it. `dominant-baseline` is passed for the paragraph and for each
+box (§4.1): each box is aligned by its baseline of its parent's dominant kind,
+or of the kind `alignment-baseline` names, on its parent's baseline of the same
+kind, from the font's BASE table or the synthesis of Appendix A.2. Each inline
+box's place on a line is layout-inline's piece of it, its dominant baseline with
+its ascent and descent about it, whatever moved it: a box inside a shifted one
+too, whatever its own alignment. A block container exports one baseline of each
+of its first and last baseline sets (CSS Align 3, 9.1): its alphabetic one, or
+its central one in a column of mixed or upright text, wherever its dominant
+baseline puts the line's, with the style of the root inline box of the line that
+generated the set, whose face and dominant baseline give the set's other
+baselines (CSS Inline 3, 3.3). An atomic inline is aligned by its baseline of the
+kind its parent's dominant baseline or its `alignment-baseline` names: one with
+a set generated from a line box has it that far from the exported one, in that
+line's face; a scroll container's legacy last set has every baseline at its
+block-end margin edge, as a replaced element's own baseline is every one of its;
+and one with no set in the line's axis (no line, an orthogonal box, a replaced
+element) has them synthesized from its margin box (Appendix A.3). A named
+alignment is given to layout-inline as the parent's dominant baseline raised by
+how far the parent's baseline of that kind is above it. Each of these heights is
+layout-inline's own reading of a face (its BASE table, else Appendix A.2's
+stand-ins), read from a one-character paragraph laid out in that face with that
+dominant baseline, not computed again in layout. `vertical-align: center` is
+refused (1b): layout-inline has no shift that centers a box in the line box.
 
 **The line height quirks** (steps 3.3e and 3.9f; the Quirks Mode Standard
 §3.3 and §3.4, pinned with the other texts, §11). The text applies both quirks
@@ -2280,8 +2299,13 @@ inline-end margin edge on the list item's border-box inline-start edge, as
 both pinned browsers do. Under `marker-side: match-parent`, when the list
 item's parent's direction is not the list item's, the marker is on the
 parent's inline-start side, which is the list item's inline-end side. In the
-block axis its first baseline is put on the list item's first baseline; a list
-item with no baseline (no line box in it, an orthogonal or empty one) has the
+block axis it is aligned by its baseline of the kind of the list item's
+dominant baseline on the list item's first baseline of that kind (CSS Inline 3
+§4.2.2): each exported baseline is generated from its line's root inline box
+(CSS Align 3 §9.1), and the one of that kind is as far from it as layout-inline
+reads that box's first face, so on central baselines a 40px marker's middle,
+not its alphabetic baseline, meets the item's central baseline. A list item
+with no baseline (no line box in it, an orthogonal or empty one) has the
 marker's top at its content-box top.
 
 How the marker's size affects the first line box "is also not defined"
@@ -2290,9 +2314,10 @@ one line tall as both browsers do: when the list item's first line box is its
 own, or that of the anonymous block box its inline content starts in, the
 marker joins that line as a zero-width object at its start that cannot be
 broken at, whose height above and below the baseline is the marker's font
-ascent and descent with the half-leading of the marker's own `line-height`, and
-above the baseline at least as high as a marker image in it (an image on its
-baseline). A tall marker grows its line; a marker whose descent is above the baseline is
+ascent and descent with the half-leading of the marker's own `line-height`,
+measured from its baseline of the line's dominant kind at its own size, and
+above that baseline at least as high as a marker image in it (an image aligned by
+its synthesized baseline of that kind). A tall marker grows its line; a marker whose descent is above the baseline is
 given as a shift. A list item whose first line is a descendant's (its content
 starts with a block) is aligned with that line by baseline and adds nothing to
 it. A list item with no inline content but its marker makes an inline
@@ -2807,17 +2832,20 @@ strong left-to-right (§5.1). `text-combine-upright` sets its text in one em of
 the column.
 
 *Baselines.* Under `mixed` and `upright` in `vertical-rl` and `vertical-lr`
-the dominant baseline is central (CSS Inline 3 §3.1): every run sits on the
-column's central axis, and a line fragment's baselines are that axis. In the
-sideways modes and under `sideways` it is alphabetic, which layout-inline sets
-half of the font's ascent less its descent from the axis, toward the line-under
-side (the block end, or the block start in `vertical-lr`), and the line's
-baselines are there. An inline box's content area is its font's ascent and
-descent together, centered on the axis, with its block-axis padding and border
-outside it, the block-start side the right in the `-rl` modes and the left in
-the `-lr` ones. An atomic inline of the other axis is aligned by its central
-baseline, the middle of its margin box (CSS Inline 3 §4.1, the margin box in an
-inline formatting context), and thickens the column it is wider than.
+the `auto` dominant baseline is central (CSS Inline 3 §4.1), and in the
+sideways modes and under `sideways` it is alphabetic. A column is aligned as a
+row is: each box on its parent's baseline of the dominant or named kind, shifts
+toward the line-over side (the right, but the left in `sideways-lr`), and the
+column as thick as its boxes' layout bounds about the root's baseline. An inline
+box's content area is its font's ascent and descent about its own dominant
+baseline, with its block-axis padding and border outside it, the block-start
+side the right in the `-rl` modes and the left in the `-lr` ones. An atomic
+inline is aligned by its own baseline of the kind its parent's dominant baseline
+(or its alignment) names: one of the other axis, or one with no line, by the
+baselines A.3 synthesizes from its margin box (the middle for central, the
+line-under edge for alphabetic), and it thickens the column it is wider than.
+`text-box-trim`, `text-fit` and a `::first-line` of another font or line height
+apply to columns as to rows.
 
 *Bidi.* An inline box's computed `unicode-bidi` and its used direction are its
 box's in layout-inline's tree, which opens the embedding, override or isolate
@@ -2849,20 +2877,12 @@ fragment of its own.
 layout-inline's two sizes of its column text, its longest unbreakable piece and
 its whole length (CSS Sizing 3), as a horizontal block's widths are.
 
-*What layout-inline cannot make* is refused for its step 1b, each by name. A
-column is set on one axis and is as thick as its runs' extents aligned on the
-alphabetic baseline, so every box in it must have its block container's font
-metrics, size, line height and baseline: an inline box in vertical text of
-another font, line height or `vertical-align`; a `::first-line` that changes
-the font or line height of vertical text; `dominant-baseline` other than `auto`
-in a vertical writing mode; an atomic inline in vertical text whose own writing
-mode is vertical (its central baseline is its content's, which layout-inline is
-not given), one whose dominant baseline is alphabetic (`sideways`), and one
-whose `vertical-align` moves it; and `initial-letter`, `text-box-trim` and
-`text-fit` in a vertical writing mode. (The line height quirks are laid out in
-columns as in rows since step 3.9f: The line height quirks, above.) What layout-inline would need is per-run dominant
-baselines with an alignment of each run in the column (central, alphabetic and
-the shifts), and a strut per inline box.
+*What is refused* of columns: `initial-letter` in a vertical writing mode (3:
+layout-inline sizes a letter in a column, GLAYINLINE_InitialLetterFrame, but
+layout places the letter, its box and its exclusion down a row). An initial
+letter in a row is measured from the dominant baselines of the body's paragraph
+and its own, whichever they are: its alignment points are its face's and the
+body's, so it lies where it would on alphabetic baselines.
 
 In quirks and limited-quirks mode an inline box the line height calculation
 quirk sets aside is one of layout-inline's boxes with its strut not counted
@@ -3051,16 +3071,10 @@ state reaches it in them.
   `ex units without the font's metric`, and likewise `ch`, `cap`, `ic`, `lh`
   and the root forms (step `-`). The reporting form lays the style out with
   the assumed value.
-- What a column of layout-inline cannot make (1b, "Vertical text and bidi"
+- `initial-letter` in a vertical writing mode (3, "Vertical text and bidi"
   above).
-- What layout-inline has no alignment for, each by its value (1b):
-  `vertical-align: center` (layout-inline has `top` and `bottom` but no
-  centering against the line box); an `alignment-baseline` other than the
-  alphabetic, `text-top`, `text-bottom` and `middle` (`alignment-baseline:
-  central`, `ideographic`, `mathematical`, `hanging` and the others), shifted or
-  not; a `dominant-baseline` other than `auto` and `alphabetic`
-  (`dominant-baseline: central` and the others), because layout-inline aligns
-  by the alphabetic baseline and has no baseline tables for the rest.
+- What layout-inline has no alignment for (1b): `vertical-align: center`
+  (layout-inline has `top` and `bottom` but no centering against the line box).
 - A `text-align` string, character alignment in a table column (7).
 - A `display: contents` element's text whose first available font has another
   ascent less descent than the box it is in, where that box's `line-height` is

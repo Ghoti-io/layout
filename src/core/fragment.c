@@ -194,6 +194,7 @@ struct GLAY_Fragment {
   GMARK_CSS_Flow flow;
   GLAY_LogicalSize size;
   GLAY_Baselines baselines;
+  GLAY_BaselineSource baseline_source;
   GLAY_LogicalRect overflow;
   GLAY_LogicalRect inflow; /* the overflow before any transform (glay__fragment_inflow()) */
   bool has_content;        /* a block container's content box (glay__fragment_content()) */
@@ -223,6 +224,7 @@ struct GLAY_FragmentBuilder {
   GMARK_CSS_Flow flow;
   GLAY_LogicalSize size;
   GLAY_Baselines baselines;
+  GLAY_BaselineSource baseline_source;
   GLAY_LogicalRect overflow;
   bool has_overflow;
   GLAY_LogicalRect inflow;
@@ -326,6 +328,14 @@ GLAY_Result glay_fragment_builder_suppress_child(GLAY_FragmentBuilder * builder,
 
 void glay_fragment_builder_set_baselines(GLAY_FragmentBuilder * builder, GLAY_Baselines baselines) {
   builder->baselines = baselines;
+}
+
+void glay__fragment_builder_set_baseline_source(GLAY_FragmentBuilder * builder, GLAY_BaselineSource source) {
+  builder->baseline_source = source;
+}
+
+GLAY_BaselineSource glay__fragment_baseline_source(const GLAY_Fragment * fragment) {
+  return fragment->baseline_source;
 }
 
 GLAY_Result glay_fragment_builder_set_overflow(GLAY_FragmentBuilder * builder, GLAY_LogicalRect overflow,
@@ -1025,6 +1035,7 @@ GLAY_Result glay_fragment_builder_finish(GLAY_FragmentBuilder * builder, GLAY_Fr
   f->flow = builder->flow;
   f->size = builder->size;
   f->baselines = builder->baselines;
+  f->baseline_source = builder->baseline_source;
   f->has_content = builder->has_content;
   f->content = builder->content;
   f->has_scroll = builder->has_scroll;

@@ -5144,21 +5144,6 @@ static GLAY_Result first_line_check(GLAY_Context * c, const GLAY_Box * b, GLAY_E
     }
     d = glay__inline_first_line_props(&c->inl, nested, s, ids);
   }
-  {
-    /* In a column every box is at the root inline box's metrics (inline.c, glay__inline_check_nested()); a ::first-line
-       that changes the font or line height of the first line's content changes them for that line only. */
-    GMARK_CSS_Flow af = box_flow(c, a);
-    bool metric = false;
-    for (size_t i = 0; i < d; i++) {
-      metric = metric || glay__inline_first_line_metric(&c->inl, ids[i]);
-    }
-    if (metric && gmark_css_flow_axis(&af, true) != GMARK_CSS_AXIS_HORIZONTAL &&
-        (r = refuse(c, glay_box_node(b), line_pseudo_of(glay_box_pseudo(b)), "::first-line that changes the font or line height of vertical text",
-             "1b", error)) != GLAY_OK) {
-      gmark_css_computed_free(nested);
-      return r;
-    }
-  }
   for (const GLAY_Box * q = glay_box_first_child(a); q;
        q = glay__inline_atomic(&c->inl, q) || glay__inline_outside_marker(&c->inl, q) ? next_over(q, a) : next_in(q, a)) {
     if (glay__inline_outside_marker(&c->inl, q) || glay__pseudo_marker(glay_box_pseudo(q))) {

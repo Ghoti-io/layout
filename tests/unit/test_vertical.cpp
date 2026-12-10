@@ -331,8 +331,152 @@ TEST(Atomic, AVerticalInlineBlockInARow) {
   EXPECT_EQ(l.at(p.el("#s")), R(20, 0, 20, 20));
 }
 
-// What layout-inline's columns cannot make, refused by name: they are set on one axis and as thick as their runs'
-// alphabetic-aligned extents, so every box must have the root inline box's metrics and baseline.
+// Every box of a column is measured about its own dominant baseline and aligned by its parent's (CSS Inline 3, 3.1 and
+// 4): a 40px Ahem box on 20px lines in a central column is its content area, 20px on each side of its central baseline,
+// on the column's axis (10px from either edge), and the column stays 20px thick (each inline box is 10px about the
+// axis). In a sideways column the 40px box's alphabetic baseline is on the root's: its inline box reaches 22px toward
+// the glyphs' tops (32px of ascent less 10px of half-leading), the root's 16px, so the column is 26px thick, its
+// baseline 4px from the feet side, and the box's content area runs 32px toward the tops from it and 8px away.
+TEST(Columns, ABoxOfAnotherFontAboutItsOwnBaseline) {
+  struct Case {
+    const char * sheet;
+    double width, x, y, baseline; // the column's thickness, the box's left and top, the block's first baseline
+  } cases[] = {
+      {".v{writing-mode:vertical-rl}", 20, -10, 20, 10},
+      {".v{writing-mode:vertical-lr}", 20, -10, 20, 10},
+      {".v{writing-mode:sideways-rl}", 26, -4, 20, 22},
+      {".v{writing-mode:sideways-lr}", 26, -10, 40, 22}, // tops to the left; read upward, the box above the first X
+  };
+  for (const Case & k : cases) {
+    Page p("<div class=v id=a>X<span id=s style='font-size:40px'>X</span></div>", std::string(kBase) + k.sheet);
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.at(p.el("#a")).w, px(k.width)) << k.sheet;
+    EXPECT_EQ(l.at(p.el("#s")), R(k.x, k.y, 40, 40)) << k.sheet;
+    GLAY_Baselines bl = l.baselines[p.el("#a")];
+    ASSERT_TRUE(bl.has_first) << k.sheet;
+    EXPECT_EQ(glay_unit_to_raw(bl.first), px(k.baseline)) << k.sheet;
+    EXPECT_TRUE(cx.refused.features.empty()) << k.sheet;
+  }
+}
+
+// An atomic inline in a column is where layout-inline put it: shifted by its own vertical-align (5px toward the
+// line-over side, the right), and inside a shifted box with it, whose inline box then reaches 15px right of the axis
+// and the column grows to 25px (axis 10px from its left). In a sideways column a horizontal box, which has no
+// baseline in the column's axis, has its alphabetic baseline at its line-under margin edge (CSS Inline 3, A.3): it
+// stands on the baseline (4px from the left) toward the glyphs' tops.
+TEST(Atomic, InAColumnWhereLayoutInlinePutIt) {
+  const std::string h = " .h{display:inline-block;writing-mode:horizontal-tb;width:10px;height:12px}";
+  {
+    Page p("<div class=v id=a>X<span id=b class=h></span></div>",
+        std::string(kBase) + ".v{writing-mode:vertical-rl} #b{vertical-align:5px}" + h);
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.at(p.el("#a")).w, px(20));
+    EXPECT_EQ(l.at(p.el("#b")), R(10, 20, 10, 12));
+    EXPECT_TRUE(cx.refused.features.empty());
+  }
+  {
+    Page p("<div class=v id=a>X<span id=s>X<span id=b class=h></span></span></div>",
+        std::string(kBase) + ".v{writing-mode:vertical-rl} #s{vertical-align:5px}" + h);
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.at(p.el("#a")).w, px(25));
+    EXPECT_EQ(l.at(p.el("#s")), R(5, 20, 20, 32));
+    EXPECT_EQ(l.at(p.el("#b")), R(10, 40, 10, 12));
+    EXPECT_TRUE(cx.refused.features.empty());
+  }
+  {
+    Page p("<div class=v id=a>X<span id=b class=h></span></div>", std::string(kBase) + ".v{writing-mode:sideways-rl}" + h);
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.at(p.el("#a")).w, px(20));
+    EXPECT_EQ(l.at(p.el("#b")), R(4, 20, 10, 12));
+    EXPECT_TRUE(cx.refused.features.empty());
+  }
+}
+
+// An inline-block of two 20px columns is aligned by its last baseline set (`baseline-source: auto`, CSS Inline 3,
+// 4.2.1), its last column's, whose central baseline is that column's axis, 30px from its block-start edge (CSS Align 3,
+// 9.1): it reaches 30px toward the block start and 10px toward the block end. In a 60px column (30px each side of the
+// axis) of vertical-rl the block start is the right, the line-over side: its right edge is 30px right of the axis at
+// 30px, and it spans 20 to 60. In vertical-lr the block start is the left, the line-under side: its left edge is 30px
+// left of the axis, at 0.
+TEST(Atomic, ItsBlockStartFacesItsColumnsBlockStart) {
+  for (const char * wm : {"vertical-rl", "vertical-lr"}) {
+    Page p("<div class=v id=a>X<span id=b>X<br>X</span></div>",
+        std::string(kBase) + ".v{line-height:60px;writing-mode:" + wm + "} #b{display:inline-block;line-height:20px}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.at(p.el("#a")).w, px(60)) << wm;
+    EXPECT_EQ(l.at(p.el("#b")), R(std::string(wm) == "vertical-rl" ? 20 : 0, 20, 40, 20)) << wm;
+    EXPECT_TRUE(cx.refused.features.empty()) << wm;
+  }
+}
+
+// dominant-baseline: alphabetic in a column of mixed text puts the line's baseline on the alphabetic one (16px of
+// ascent to the right, 4px of descent to the left), but the block's exported baseline is still its central one, which
+// a parent aligns it by: 6px right of the alphabetic one in Ahem, 10px from the block-start (right) edge.
+TEST(Columns, AnotherDominantBaselineKeepsTheCentralExport) {
+  Page p("<div class=v id=a>XX XXX</div>", std::string(kBase) + ".v{writing-mode:vertical-rl;dominant-baseline:alphabetic}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  GLAY_Baselines bl = l.baselines[p.el("#a")];
+  ASSERT_TRUE(bl.has_first);
+  EXPECT_EQ(glay_unit_to_raw(bl.first), px(10));
+  EXPECT_EQ(glay_unit_to_raw(bl.last), px(30));
+  EXPECT_TRUE(cx.refused.features.empty());
+}
+
+// text-box-trim in a column (CSS Inline 3, 6.1): 40px lines of 20px Ahem trim 10px from the first column's block-start
+// side and the last's block-end side, whichever side the block starts on.
+TEST(Columns, TextBoxTrim) {
+  for (const char * wm : {"vertical-rl", "vertical-lr", "sideways-rl", "sideways-lr"}) {
+    Page p("<div class=v id=a>XX XXX</div>",
+        std::string(kBase) + ".v{writing-mode:" + wm + ";line-height:40px;text-box-trim:trim-both}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.at(p.el("#a")).w, px(80 - 20)) << wm;
+    EXPECT_TRUE(cx.refused.features.empty()) << wm;
+  }
+}
+
+// text-fit in a column scales along it: "XX" (40px) in a 100px column grows by 2.5 to fill it, and the column of a
+// normal line height (Ahem's 1em) with it, to 50px.
+TEST(Columns, TextFit) {
+  Page p("<div class=v id=a>XX</div>",
+      std::string(kBase) + ".v{writing-mode:vertical-rl;height:100px;line-height:normal;text-fit:grow per-line-all}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_EQ(l.at(p.el("#a")).w, px(50));
+  EXPECT_TRUE(cx.refused.features.empty());
+}
+
+// A ::first-line that changes the line height of vertical text changes its first column only (CSS Pseudo 4, 2.3).
+TEST(Columns, FirstLineLineHeight) {
+  Page p("<div class=v id=a>XX XX</div>",
+      std::string(kBase) + ".v{writing-mode:vertical-rl;height:40px} .v::first-line{line-height:40px}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  const void * a = p.el("#a");
+  ASSERT_EQ(l.lines[a].size(), 2u);
+  EXPECT_EQ(l.at(a).w, px(60));
+  EXPECT_EQ(l.lines[a][0], R(20, 0, 40, 40));
+  EXPECT_EQ(l.lines[a][1], R(0, 0, 20, 40));
+  EXPECT_TRUE(cx.refused.features.empty());
+}
+
+// What is refused of columns, by name: an initial letter (its geometry is built for rows), and an atomic inline aligned
+// by a baseline of its content that layout does not keep; everything else a row takes, a column takes.
 TEST(Refusals, WhatAColumnCannotHold) {
   struct Case {
     const char * body;
@@ -340,37 +484,29 @@ TEST(Refusals, WhatAColumnCannotHold) {
     const char * feature;
   } cases[] = {
       {"<div class=v>X<span>X</span></div>", ".v{writing-mode:vertical-rl}", nullptr},
-      {"<div class=v>X<span style='font-size:30px'>X</span></div>", ".v{writing-mode:vertical-rl}",
-          "an inline box in vertical text of a font, line-height or vertical-align other than its block container's (1b)"},
-      {"<div class=v>X<span style='line-height:30px'>X</span></div>", ".v{writing-mode:vertical-rl}",
-          "an inline box in vertical text of a font, line-height or vertical-align other than its block container's (1b)"},
-      {"<div class=v>X<span style='vertical-align:5px'>X</span></div>", ".v{writing-mode:vertical-rl}",
-          "an inline box in vertical text of a font, line-height or vertical-align other than its block container's (1b)"},
-      {"<div class=v>X</div>", ".v{writing-mode:vertical-rl;dominant-baseline:alphabetic}",
-          "dominant-baseline other than auto in a vertical writing mode (1b)"},
-      {"<div class=v>X</div>", ".v{writing-mode:vertical-rl;text-box-trim:trim-both}", "text-box-trim in a vertical writing mode (1b)"},
-      {"<div class=v>X</div>", ".v{writing-mode:vertical-rl;text-fit:grow}", "text-fit in a vertical writing mode (1b)"},
-      {"<div class=v>X<span class=i>Y</span></div>", ".v{writing-mode:vertical-rl} .i{display:inline-block}",
-          "an atomic inline in vertical text whose own writing mode is vertical (1b)"},
+      {"<div class=v>X<span style='font-size:30px'>X</span></div>", ".v{writing-mode:vertical-rl}", nullptr},
+      {"<div class=v>X<span style='line-height:30px'>X</span></div>", ".v{writing-mode:vertical-rl}", nullptr},
+      {"<div class=v>X<span style='vertical-align:5px'>X</span></div>", ".v{writing-mode:vertical-rl}", nullptr},
+      {"<div class=v>X</div>", ".v{writing-mode:vertical-rl;dominant-baseline:alphabetic}", nullptr},
+      {"<div class=v>X</div>", ".v{writing-mode:vertical-rl;text-box-trim:trim-both}", nullptr},
+      {"<div class=v>X</div>", ".v{writing-mode:vertical-rl;text-fit:grow}", nullptr},
+      // A vertical inline-block with a line has its line's baseline set, whichever of them it is aligned by.
+      {"<div class=v>X<span class=i>Y</span></div>", ".v{writing-mode:vertical-rl} .i{display:inline-block}", nullptr},
+      {"<div class=v>X<span class=i>Y</span></div>", ".v{writing-mode:vertical-rl;dominant-baseline:alphabetic} .i{display:inline-block}",
+          nullptr},
       {"<div class=v>X<span class=i>Y</span></div>", ".v{writing-mode:sideways-rl} .i{display:inline-block;writing-mode:horizontal-tb}",
-          "an atomic inline in vertical text whose dominant baseline is alphabetic (sideways) (1b)"},
+          nullptr},
       {"<div class=v>X<span class=i>Y</span></div>",
-          ".v{writing-mode:vertical-rl;text-orientation:sideways} .i{display:inline-block;writing-mode:horizontal-tb}",
-          "an atomic inline in vertical text whose dominant baseline is alphabetic (sideways) (1b)"},
+          ".v{writing-mode:vertical-rl;text-orientation:sideways} .i{display:inline-block;writing-mode:horizontal-tb}", nullptr},
       {"<div class=v>X<span class=i>Y</span></div>",
-          ".v{writing-mode:vertical-rl} .i{display:inline-block;writing-mode:horizontal-tb;vertical-align:top}",
-          "an atomic inline in vertical text whose vertical-align moves it (1b)"},
-      {"<div class=v>XX XX</div>", ".v{writing-mode:vertical-rl} .v::first-line{font-size:30px}",
-          "::first-line that changes the font or line height of vertical text (1b)"},
+          ".v{writing-mode:vertical-rl} .i{display:inline-block;writing-mode:horizontal-tb;vertical-align:top}", nullptr},
+      {"<div class=v>XX XX</div>", ".v{writing-mode:vertical-rl} .v::first-line{font-size:30px}", nullptr},
       {"<div class=v>XX XX</div>", ".v{writing-mode:vertical-rl} .v::first-line{letter-spacing:5px}", nullptr},
-      // font-size-adjust changes the font's used size, and font-variation-settings its outlines and advances.
-      {"<div class=v>XX XX</div>", ".v{writing-mode:vertical-rl} .v::first-line{font-size-adjust:0.4}",
-          "::first-line that changes the font or line height of vertical text (1b)"},
-      {"<div class=v>XX XX</div>", ".v{writing-mode:vertical-rl} .v::first-line{font-variation-settings:'wght' 700}",
-          "::first-line that changes the font or line height of vertical text (1b)"},
+      {"<div class=v>XX XX</div>", ".v{writing-mode:vertical-rl} .v::first-line{font-size-adjust:0.4}", nullptr},
+      {"<div class=v>XX XX</div>", ".v{writing-mode:vertical-rl} .v::first-line{font-variation-settings:'wght' 700}", nullptr},
       {"<div class=v>XX XX</div>", ".v{writing-mode:vertical-rl} .v::first-line{font-kerning:none}", nullptr},
       {"<div class=v>XX XX</div>", ".v{writing-mode:vertical-rl} .v::first-letter{initial-letter:2}",
-          "initial-letter in a vertical writing mode (1b)"},
+          "initial-letter in a vertical writing mode (3)"},
   };
   for (const Case & k : cases) {
     Page p(k.body, std::string(kBase) + k.sheet);

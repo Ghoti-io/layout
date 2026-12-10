@@ -142,6 +142,63 @@ TEST(Atomic, ItsBaselineIsItsLastLines) {
 
 // With no line box, or `overflow` other than visible, its baseline is its bottom margin edge (§10.8.1); `overflow:
 // clip` makes no scroll container (CSS Overflow 3, 3), so its last line's still counts.
+// Its baseline set is its line's (CSS Align 3, 9.1: generated from the dominant baseline and the face of that line's
+// root inline box; CSS Inline 3, 3.3), and it is aligned by its baseline of its parent's dominant kind, or of the kind
+// alignment-baseline names, on its parent's (4.2.2). 20px Ahem (no BASE table: the central baseline 6px above the
+// alphabetic one at 20px, 12px at 40px). A 40px inline-block of one 40px line has its alphabetic baseline 32px down and
+// its central one 20px down. On central baselines (#a) or aligned by its central one (#c), its middle is on the root's
+// central baseline: 20px above it and 20px below, the root's content area 10px each way, so the line is 40px, the root's
+// text 10px down and the block's alphabetic baseline 26px down. On alphabetic ones (#e) its top is 32px above the
+// baseline, the root's 16px: the text 16px down, the baseline 32px. A scroll container's every baseline is its
+// block-end margin edge (#g): on central ones its bottom is on the root's central baseline, so the line's top is 40px
+// above that, the root's text 30px down and the line 50px. One with no line (#i) has them synthesized from its margin
+// box (Appendix A.3): its central one is its middle, and so it is where its alignment names that one on alphabetic
+// baselines (#n): 20px above the root's central baseline, which is 6px above its alphabetic one, so the line's top is
+// 26px above that, the root's text 10px down. One whose line is in a block inside it (#k) has that line's set, as #a
+// has, and so does one aligned by its first set (#p, `baseline-source: first`).
+TEST(Atomic, ItsBaselineSetIsItsLines) {
+  Page p("<div id=a><span id=x>X</span><span class=ib id=b>Y</span></div>"
+         "<div id=c><span id=y>X</span><span class=ib id=d>Y</span></div>"
+         "<div id=e><span id=z>X</span><span class=ib id=f>Y</span></div>"
+         "<div id=g><span id=w>X</span><span class=ib id=h>Y</span></div>"
+         "<div id=i><span id=v>X</span><span class=ib id=j></span></div>"
+         "<div id=k><span id=u>X</span><span class=ib id=m><div>Y</div></span></div>"
+         "<div id=n><span id=t>X</span><span class=ib id=o></span></div>"
+         "<div id=p><span id=r>X</span><span class=ib id=q>Y</span></div>",
+      kBase + ".ib{font-size:40px;line-height:40px} #a,#g,#i,#k,#p{dominant-baseline:central} #q{baseline-source:first} #d{alignment-baseline:central}"
+              " #h{overflow:hidden} #j,#o{height:40px;width:10px} #o{alignment-baseline:central}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty());
+  for (const char * k : {"#a", "#c"}) {
+    const char * x = k[1] == 'a' ? "#x" : "#y";
+    const char * ib = k[1] == 'a' ? "#b" : "#d";
+    int32_t y = l.at(p.el(k)).y;
+    EXPECT_EQ(l.at(p.el(k)).h, px(40)) << k;
+    EXPECT_EQ(l.at(p.el(x)).y - y, px(10)) << k;
+    EXPECT_EQ(l.at(p.el(ib)).y - y, 0) << k;
+    EXPECT_EQ(l.baseline(p.el(k)), px(26)) << k;
+  }
+  EXPECT_EQ(l.at(p.el("#e")).h, px(40));
+  EXPECT_EQ(l.at(p.el("#z")).y - l.at(p.el("#e")).y, px(16));
+  EXPECT_EQ(l.baseline(p.el("#e")), px(32));
+  EXPECT_EQ(l.at(p.el("#g")).h, px(50));
+  EXPECT_EQ(l.at(p.el("#w")).y - l.at(p.el("#g")).y, px(30));
+  EXPECT_EQ(l.at(p.el("#h")).y - l.at(p.el("#g")).y, 0);
+  EXPECT_EQ(l.at(p.el("#i")).h, px(40));
+  EXPECT_EQ(l.at(p.el("#v")).y - l.at(p.el("#i")).y, px(10));
+  EXPECT_EQ(l.at(p.el("#k")).h, px(40));
+  EXPECT_EQ(l.at(p.el("#u")).y - l.at(p.el("#k")).y, px(10));
+  EXPECT_EQ(l.at(p.el("#m")).y - l.at(p.el("#k")).y, 0);
+  EXPECT_EQ(l.at(p.el("#n")).h, px(40));
+  EXPECT_EQ(l.at(p.el("#t")).y - l.at(p.el("#n")).y, px(10));
+  EXPECT_EQ(l.at(p.el("#o")).y - l.at(p.el("#n")).y, 0);
+  EXPECT_EQ(l.at(p.el("#p")).h, px(40));
+  EXPECT_EQ(l.at(p.el("#r")).y - l.at(p.el("#p")).y, px(10));
+  EXPECT_EQ(l.at(p.el("#q")).y - l.at(p.el("#p")).y, 0);
+}
+
 TEST(Atomic, NoLineOrOverflowPutsTheBaselineAtTheBottomMarginEdge) {
   Page p("<div id=a>X<span class=ib id=b></span></div><div id=c>X<span class=ib id=d>YY YY</span></div>"
          "<div id=e>X<span class=ib id=f>YY YY</span></div>",
@@ -321,12 +378,16 @@ TEST(Atomic, WhatIsRefusedIsNamed) {
       {"<div>X<span class=ib>Y</span></div>", ".ib{vertical-align:center}", "vertical-align: center (1b)"},
       {"<div>X<span id=a>Y</span></div>", "#a{vertical-align:center}", "vertical-align: center (1b)"},
       {"<div>X<span id=a>Y</span></div>", "#a{vertical-align:top}", nullptr},
-      {"<div>X<span class=ib>Y</span></div>", ".ib{alignment-baseline:central}", "alignment-baseline: central (1b)"},
-      {"<div>X<span id=a>Y</span></div>", "#a{alignment-baseline:ideographic}", "alignment-baseline: ideographic (1b)"},
-      {"<div>X<span id=a>Y</span></div>", "#a{alignment-baseline:mathematical}", "alignment-baseline: mathematical (1b)"},
-      {"<div>X<span id=a>Y</span></div>", "#a{alignment-baseline:hanging}", "alignment-baseline: hanging (1b)"},
-      {"<div id=a>X</div>", "#a{dominant-baseline:central}", "dominant-baseline: central (1b)"},
-      {"<div id=a>X</div>", "#a{dominant-baseline:ideographic}", "dominant-baseline: ideographic (1b)"},
+      // An inline-block is aligned by its baseline of the kind its alignment names (Atomic.ItsBaselineSetIsItsLines).
+      {"<div>X<span class=ib>Y</span></div>", ".ib{alignment-baseline:central}", nullptr},
+      {"<div>X<span class=ib></span></div>", ".ib{alignment-baseline:central;height:9px}", nullptr},
+      {"<div id=a>X<span class=ib>Y</span></div>", "#a{dominant-baseline:hanging}", nullptr},
+      {"<div id=a>X<span class=ib>Y</span></div>", "#a{dominant-baseline:hanging} .ib{alignment-baseline:alphabetic}", nullptr},
+      {"<div>X<span id=a>Y</span></div>", "#a{alignment-baseline:ideographic}", nullptr},
+      {"<div>X<span id=a>Y</span></div>", "#a{alignment-baseline:mathematical}", nullptr},
+      {"<div>X<span id=a>Y</span></div>", "#a{alignment-baseline:hanging}", nullptr},
+      {"<div id=a>X</div>", "#a{dominant-baseline:central}", nullptr},
+      {"<div id=a>X</div>", "#a{dominant-baseline:ideographic}", nullptr},
       {"<div id=a>X</div>", "#a{dominant-baseline:alphabetic}", nullptr},
       {"<div>X<span class=ib>Y</span></div>", ".ib{baseline-source:last}", nullptr},
       {"<div>X<span class=ib>Y</span></div>", ".ib{overflow:hidden}", nullptr},
@@ -343,10 +404,8 @@ TEST(Atomic, WhatIsRefusedIsNamed) {
       {"<div>X<span id=s>Y<span class=ib>Z</span></span></div>", "#s{vertical-align:5px} .ib{vertical-align:-3px}", nullptr},
       {"<div>X<span id=s>Y<span class=ib>Z</span></span></div>", "#s{vertical-align:super} .ib{vertical-align:20%}", nullptr},
       {"<div>X<span id=s>Y<span class=ib>Z</span></span></div>", "#s{font-size:30px} .ib{vertical-align:top}", nullptr},
-      {"<div>X<span id=s>Y<span class=ib>Z</span></span></div>", "#s{vertical-align:5px} .ib{vertical-align:top}",
-          "vertical-align: top, bottom, text-top, text-bottom or middle inside an inline box whose vertical-align moves it (1b)"},
-      {"<div>X<span id=s>Y<span class=ib>Z</span></span></div>", "#s{vertical-align:top} .ib{vertical-align:middle}",
-          "vertical-align: top, bottom, text-top, text-bottom or middle inside an inline box whose vertical-align moves it (1b)"},
+      {"<div>X<span id=s>Y<span class=ib>Z</span></span></div>", "#s{vertical-align:5px} .ib{vertical-align:top}", nullptr},
+      {"<div>X<span id=s>Y<span class=ib>Z</span></span></div>", "#s{vertical-align:top} .ib{vertical-align:middle}", nullptr},
       {"<div>X<span id=a>Y</span></div>", "#a{display:inline-flex}", "display: inline-flex (6)"},
       {"<div>X<span id=a>Y</span></div>", "#a{display:inline-grid}", "display: inline-grid (6)"},
       {"<div>X<span id=a>Y</span></div>", "#a{display:inline-table}", "display: inline-table (7)"},
@@ -371,7 +430,7 @@ TEST(Atomic, WhatIsRefusedIsNamed) {
 // an inline box's by box generation and by the layout of each line it is on. A hundred of them are a hundred, and a
 // second layout, its result cached, reports them again.
 TEST(Atomic, ARefusalFoundAtTwoSitesIsReportedOnce) {
-  for (const char * sheet : {".ib{vertical-align:center}", ".ib{alignment-baseline:central}"}) {
+  for (const char * sheet : {".ib{vertical-align:center}"}) {
     Page p("<div style='width:20px'>X <span class=ib id=a>Y</span> X <span id=b>Z Z Z</span></div>",
         kBase + sheet + " #b{vertical-align:center}");
     Context cx(p, false);
