@@ -74,6 +74,16 @@ GLAY_LogicalRect glay__fragment_inflow(const GLAY_Fragment * fragment);
 /* `acc` grown as glay__fragment_builder_children_overflow() grows it, with no transform or perspective. */
 void glay__fragment_builder_children_inflow(const GLAY_FragmentBuilder * builder, GLAY_LogicalRect * acc, bool * clamped);
 
+/* Mark the fragment being built as a box whose used transform-style is preserve-3d (CSS Transforms 2): it establishes or
+   extends a 3D rendering context, so what its children add to an ancestor's scrollable overflow is mapped by their
+   accumulated 3D transformation matrices, not flattened into its plane at its own bound. */
+void glay__fragment_builder_set_preserve_3d(GLAY_FragmentBuilder * builder, bool preserve_3d);
+bool glay__fragment_preserve_3d(const GLAY_Fragment * fragment);
+
+/* Give a line fragment its own extent without its children's (its line box and its text), in its own logical
+   coordinates: what it adds where the transformed boxes on it are mapped through the perspective of the box it is in. */
+void glay__fragment_builder_set_bare(GLAY_FragmentBuilder * builder, GLAY_LogicalRect bare);
+
 /* Set the fragment's untransformed overflow (glay__fragment_inflow()), for a mode that sets its overflow too. */
 void glay__fragment_builder_set_inflow(GLAY_FragmentBuilder * builder, GLAY_LogicalRect inflow);
 

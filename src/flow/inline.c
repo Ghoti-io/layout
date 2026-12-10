@@ -7574,11 +7574,12 @@ static GLAY_Result emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_Unit c
     if (r == GLAY_OK) {
       /* The line's scrollable overflow (CSS Overflow 3, 2.2): the line box, its text's extent along it (which may
          pass the line box's end), and what each inline box and atomic inline on it adds. */
-      GLAY_LogicalRect ov, tx;
+      GLAY_LogicalRect ov, tx, bare;
       ov.offset.inline_offset = glay_unit_zero();
       ov.offset.block_offset = glay_unit_zero();
       ov.size = ls;
       flat = ov;
+      bare = ov;
       glay__fragment_builder_children_overflow(lb, &ov, clamped);
       /* What it holds as layout placed it, before any transform: the in-flow content a scroll container's end padding
          goes past (block.c). */
@@ -7590,7 +7591,11 @@ static GLAY_Result emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_Unit c
         tx.size.block_size = height;
         glay__logical_rect_union(&ov, &tx, clamped);
         glay__logical_rect_union(&flat, &tx, clamped);
+        glay__logical_rect_union(&bare, &tx, clamped);
       }
+      /* Its own extent, without what is on it: a perspective or a 3D rendering context of the block container it is in
+         reaches the transformed atomic inlines on it past it (fragment.c). */
+      glay__fragment_builder_set_bare(lb, bare);
       /* A block overflow ellipsis is in-flow content of its line, in its extent ("If any part of the block overflow
          ellipsis overflows, it is treated as scrollable overflow"). */
       glay__fragment_builder_set_inflow(lb, flat);

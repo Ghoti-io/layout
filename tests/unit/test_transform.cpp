@@ -275,10 +275,10 @@ TEST(Transform, TheRootsTransformReachesTheViewport) {
 }
 
 // A restyle of a transform lays the box's parent out again, as from scratch; one that adds a perspective to a block
-// container whose transformed atomic inline it now refuses rebuilds, and refuses as from scratch.
+// container lays it out again, and the transformed atomic inline on its line takes it, as from scratch.
 TEST(Transform, RestylesEqualScratch) {
   Page live("<div id=a class=s><div id=b class=k></div></div><div id=c class=s><span id=d class=k></span></div>",
-      kBase + " #b.t{transform:translateX(100px)} #d{display:inline-block;transform:translateX(1px)} #c.p{perspective:10px}");
+      kBase + " #b.t{transform:translateX(100px)} #d{display:inline-block;transform:translateZ(7.5px)} #c.p{perspective:10px;perspective-origin:0 0}");
   Context cx(live, false);
   {
     Laid l;
@@ -294,13 +294,79 @@ TEST(Transform, RestylesEqualScratch) {
   Laid l;
   ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   EXPECT_EQ(area(l.find(live.el("#a"))), (A{0, 0, 140, 50}));
-  ASSERT_EQ(cx.refused.features.size(), 1u);
-  EXPECT_EQ(cx.refused.features[0], "a transformed atomic inline under its block container's perspective (3.9e3)");
+  EXPECT_TRUE(cx.refused.features.empty());
+  Page scratch("<div id=a class=s><div id=b class='k t'></div></div><div id=c class='s p'><span id=d class=k></span></div>",
+      kBase + " #b.t{transform:translateX(100px)} #d{display:inline-block;transform:translateZ(7.5px)} #c.p{perspective:10px;perspective-origin:0 0}");
+  Context cs(scratch);
+  Laid ls;
+  ASSERT_NO_FATAL_FAILURE(lay(cs, ls));
+  // 7.5px towards the viewer through 10px at the top-left makes #d's 40 by 20 four times as large.
+  EXPECT_EQ(area(ls.find(scratch.el("#c"))), (A{0, 0, 160, 80}));
+  EXPECT_EQ(area(l.find(live.el("#c"))), area(ls.find(scratch.el("#c"))));
 }
 
-// What is not built is refused by name, with its step, and laid out as the initial value: a motion path, a 3D rendering
-// context, and a block container's perspective over the transformed atomic inlines of its lines. With offset-path: none
-// the other offset properties move nothing, and are not refused; nor is a perspective over no transformed atomic inline.
+// The perspective of a block container reaches the transformed atomic inlines on its lines (CSS Transforms 2, 6: the
+// accumulated matrix takes the perspective of the transformed element's parent element), through an anonymous block
+// box as well: 50px towards the viewer through 100px at the top-left doubles the 60px box. One inside an inline box has
+// that box as its parent element, whose perspective is none (perspective applies to transformable elements only).
+TEST(Transform, APerspectiveReachesTheAtomicInlinesOnItsLines) {
+  Page p("<div id=a class=t><span class=z></span></div><div id=b class=t><span><span class=z></span></span></div>"
+         "<div id=c class=t><span class=z></span><div style='height:1px'></div></div>"
+         "<div id=d class=t style='perspective:none'><span class=z></span></div>",
+      kBase + " .t{width:100px;height:100px;overflow:hidden;perspective:100px;perspective-origin:0 0}"
+              " .z{display:inline-block;width:60px;height:60px;vertical-align:top;transform-origin:0 0;transform:translateZ(50px)}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  EXPECT_TRUE(cx.refused.features.empty());
+  EXPECT_EQ(area(l.find(p.el("#a"))), (A{0, 0, 120, 120}));
+  EXPECT_EQ(area(l.find(p.el("#b"))), (A{0, 0, 100, 100}));
+  EXPECT_EQ(area(l.find(p.el("#c"))), (A{0, 0, 120, 120}));
+  EXPECT_EQ(area(l.find(p.el("#d"))), (A{0, 0, 100, 100}));
+}
+
+// A used transform-style of preserve-3d establishes or extends a 3D rendering context (CSS Transforms 2, 4): a member's
+// accumulated matrix runs up to the perspective of the context root's parent, unflattened, so the 60px box 50px towards
+// the viewer doubles there. flat, or a grouping property that makes the used value flat (paint containment, whose clip
+// is pushed out of the way here), flattens it into its parent's plane first, where the outer perspective moves nothing.
+TEST(Transform, Preserve3dKeepsTheDepthOfItsContext) {
+  Page p("<div id=a class=t><div class=p><div class=q></div></div></div>"
+         "<div id=b class=t><div class=p style='transform-style:flat'><div class=q></div></div></div>"
+         "<div id=c class=t><div class=p style='contain:paint;overflow-clip-margin:100px'><div class=q></div></div></div>"
+         "<div id=d class=t><div class=p><div class=p><div class=q></div></div></div></div>"
+         "<div id=e class=t><div class=p style='transform:translateZ(25px);transform-origin:0 0'><div class=q style='transform:translateZ(25px)'></div></div></div>",
+      kBase + " .t{width:100px;height:100px;overflow:hidden;perspective:100px;perspective-origin:0 0}"
+              " .p{width:60px;height:60px;transform-style:preserve-3d}"
+              " .q{width:60px;height:60px;transform-origin:0 0;transform:translateZ(50px)}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  EXPECT_TRUE(cx.refused.features.empty());
+  EXPECT_EQ(area(l.find(p.el("#a"))), (A{0, 0, 120, 120}));
+  EXPECT_EQ(area(l.find(p.el("#b"))), (A{0, 0, 100, 100}));
+  EXPECT_EQ(area(l.find(p.el("#c"))), (A{0, 0, 100, 100}));
+  EXPECT_EQ(area(l.find(p.el("#d"))), (A{0, 0, 120, 120}));
+  // 25px and 25px more: the child is 50px towards the viewer in the context, as one translation would put it.
+  EXPECT_EQ(area(l.find(p.el("#e"))), (A{0, 0, 120, 120}));
+}
+
+// perspective-origin is an offset from the top-left of the reference box, and its percentages are of that box: under
+// transform-box: content-box the vanishing point is at the content box's corner (20, 20), so the child there doubles to
+// reach 140; about the border box's corner it would reach 160.
+TEST(Transform, ThePerspectiveOriginIsInTheReferenceBox) {
+  Page p("<div id=a class=t style='transform-box:content-box'><div class=q></div></div><div id=b class=t><div class=q></div></div>",
+      kBase + " .t{width:100px;height:100px;padding:20px;overflow:hidden;perspective:100px;perspective-origin:0 0}"
+              " .q{width:60px;height:60px;transform-origin:0 0;transform:translateZ(50px)}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  EXPECT_EQ(area(l.find(p.el("#a"))), (A{0, 0, 140, 140}));
+  EXPECT_EQ(area(l.find(p.el("#b"))), (A{0, 0, 160, 160}));
+}
+
+// What is not built is refused by name, with its step, and laid out as the initial value: a motion path. With
+// offset-path: none the other offset properties move nothing, and are not refused; nor is a 3D rendering context or a
+// perspective over the transformed atomic inlines of a line.
 TEST(Transform, WhatIsNotBuiltIsRefusedByName) {
   struct K {
     const char * html;
@@ -308,11 +374,9 @@ TEST(Transform, WhatIsNotBuiltIsRefusedByName) {
     const char * feature;
   } cases[] = {
       {"<div id=a></div>", "#a{offset-path:path('M0 0 H 10')}", "offset-path (a motion path) (3.9e3)"},
-      {"<div id=a></div>", "#a{transform-style:preserve-3d}", "transform-style: preserve-3d (a 3D rendering context) (3.9e3)"},
-      {"<div id=a><span id=b style='display:inline-block;rotate:5deg'></span></div>", "#a{perspective:100px}",
-          "a transformed atomic inline under its block container's perspective (3.9e3)"},
-      {"<div id=a>X<span><span id=b style='display:inline-block;scale:2'></span></span></div>", "#a{perspective:100px}",
-          "a transformed atomic inline under its block container's perspective (3.9e3)"},
+      {"<div id=a></div>", "#a{transform-style:preserve-3d}", nullptr},
+      {"<div id=a><span id=b style='display:inline-block;rotate:5deg'></span></div>", "#a{perspective:100px}", nullptr},
+      {"<div id=a>X<span><span id=b style='display:inline-block;scale:2'></span></span></div>", "#a{perspective:100px}", nullptr},
       {"<div id=a></div>", "#a{offset-distance:10px;offset-rotate:30deg;offset-anchor:0 0;offset-position:10px 10px}", nullptr},
       {"<div id=a>X<span id=b style='display:inline-block'></span></div>", "#a{perspective:100px}", nullptr},
       {"<div id=a><div style='rotate:5deg'></div></div>", "#a{perspective:100px}", nullptr},

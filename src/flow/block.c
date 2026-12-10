@@ -1775,17 +1775,10 @@ static GLAY_Result set_transforms(const GLAY_BlockModeData * data, const GLAY_Bo
     w = size.block_size;
     h = size.inline_size;
   }
-  if (glay__perspective_matrix(data->props, style, w, h, m.m, &l->clamped, error, &r)) {
-    if ((r = glay_fragment_builder_set_perspective(l->builder, &m, error)) != GLAY_OK) {
-      return r;
-    }
-  }
-  else if (r != GLAY_OK) {
-    return r;
-  }
-  if (!glay__transform_any(data->props, style)) {
-    return GLAY_OK;
-  }
+  /* CSS Transforms 2: a used transform-style of preserve-3d establishes or extends a 3D rendering context (a grouping
+     property makes it flat; markup says which). The computed preserve-3d's stacking context and containing block for all
+     descendants are step 4's, as a transform's are. */
+  glay__fragment_builder_set_preserve_3d(l->builder, gmark_css_computed_used_preserve_3d(style, false));
   /* The content box: inside the border (which holds the gutters here) and the padding. */
   content.offset.inline_offset = glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped);
   content.offset.block_offset = content_block_start(l);
@@ -1795,6 +1788,17 @@ static GLAY_Result set_transforms(const GLAY_BlockModeData * data, const GLAY_Bo
       &l->clamped), glay_unit_add(l->border.block_end, l->padding.block_end, &l->clamped), &l->clamped), zero);
   if (glay_logical_to_physical(&l->flow, w, h, &content, &pcontent, &l->clamped) != GLAY_OK) {
     return fail(error, GLAY_ERR_INTERNAL, "A box's used flow is outside markup's enumerations", NULL);
+  }
+  if (glay__perspective_matrix(data->props, style, w, h, &pcontent, m.m, &l->clamped, error, &r)) {
+    if ((r = glay_fragment_builder_set_perspective(l->builder, &m, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  else if (r != GLAY_OK) {
+    return r;
+  }
+  if (!glay__transform_any(data->props, style)) {
+    return GLAY_OK;
   }
   if ((r = glay__transform_matrix(data->props, style, w, h, &pcontent, m.m, &l->clamped, error)) != GLAY_OK) {
     return r;

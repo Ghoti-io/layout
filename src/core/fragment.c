@@ -32,6 +32,7 @@
 #include <ghoti.io/layout/macros.h>
 
 #include <ghoti.io/cutil/atomic.h>
+#include <ghoti.io/layout/box.h>
 #include <ghoti.io/layout/fragment.h>
 #include <ghoti.io/layout/geometry.h>
 
@@ -201,6 +202,9 @@ struct GLAY_Fragment {
   GLAY_FragmentScroll scroll;
   bool has_transform, has_perspective;
   GLAY_FragmentTransform transform, perspective;
+  bool preserve_3d;        /* its used transform-style is preserve-3d (glay__fragment_builder_set_preserve_3d()) */
+  bool has_bare;           /* a line's own extent, without its children (glay__fragment_builder_set_bare()) */
+  GLAY_LogicalRect bare;
   bool clamped;
   GLAY_BreakToken * break_token;
   void * attachment;               /* internal data a mode keeps reachable from the fragment (fragment_internal.h) */
@@ -226,6 +230,9 @@ struct GLAY_FragmentBuilder {
   GLAY_FragmentScroll scroll;
   bool has_transform, has_perspective;
   GLAY_FragmentTransform transform, perspective;
+  bool preserve_3d;
+  bool has_bare;
+  GLAY_LogicalRect bare;
   bool clamped;
   GLAY_BreakToken * break_token;
   void * attachment;
@@ -483,15 +490,18 @@ static GLAY_Unit to_unit(double px, bool up, bool * clamped) {
   return glay_unit_from_raw((int64_t)raw, clamped);
 }
 
-/* `*p` (units, in the coordinates `m` maps from) replaced by the smallest rectangle of whole units holding what `m` maps
-   it to (CSS Transforms 2, 6: a point is (x, y, 0, 1), and drawn at x/w, y/w). The part of the rectangle at or behind
-   the viewer (w <= 0) is cut away first, as a renderer clips it; false when that is all of it. */
-static bool map_rect(const double m[16], GLAY_PhysicalRect * p, bool * clamped) {
-  double x0 = glay_unit_to_raw(p->x) / 64.0, y0 = glay_unit_to_raw(p->y) / 64.0;
-  double x1 = x0 + glay_unit_to_raw(p->width) / 64.0, y1 = y0 + glay_unit_to_raw(p->height) / 64.0;
+/* The bounds, in px, of what has been projected. */
+typedef struct Bounds {
+  bool any;
+  double x0, y0, x1, y1;
+} Bounds;
+
+/* The px rectangle x0..x1 by y0..y1 mapped through `m` (CSS Transforms 2, 6: a point is (x, y, 0, 1), and drawn at x/w,
+   y/w) and added to `b`. The part of it at or behind the viewer (w <= 0) is cut away first, as a renderer clips it;
+   false when that is all of it. */
+static bool project(const double m[16], double x0, double y0, double x1, double y1, Bounds * b) {
   Point4 in[4], out[8];
   size_t n = 0;
-  double minx = 0, miny = 0, maxx = 0, maxy = 0;
   in[0] = apply(m, x0, y0);
   in[1] = apply(m, x1, y0);
   in[2] = apply(m, x1, y1);
@@ -499,42 +509,60 @@ static bool map_rect(const double m[16], GLAY_PhysicalRect * p, bool * clamped) 
   /* Sutherland-Hodgman against the plane w = W_MIN. */
   for (int i = 0; i < 4; i++) {
     const Point4 * a = &in[i];
-    const Point4 * b = &in[(i + 1) % 4];
-    bool ain = a->v[3] >= W_MIN, bin = b->v[3] >= W_MIN;
+    const Point4 * c = &in[(i + 1) % 4];
+    bool ain = a->v[3] >= W_MIN, cin = c->v[3] >= W_MIN;
     if (ain) {
       out[n++] = *a;
     }
-    if (ain != bin) {
-      double t = (W_MIN - a->v[3]) / (b->v[3] - a->v[3]);
-      Point4 c;
-      for (int k = 0; k < 4; k++) {
-        c.v[k] = a->v[k] + (b->v[k] - a->v[k]) * t;
+    if (ain != cin) {
+      double t = (W_MIN - a->v[3]) / (c->v[3] - a->v[3]);
+      Point4 k;
+      for (int j = 0; j < 4; j++) {
+        k.v[j] = a->v[j] + (c->v[j] - a->v[j]) * t;
       }
-      out[n++] = c;
+      out[n++] = k;
     }
-  }
-  if (n == 0) {
-    return false;
   }
   for (size_t i = 0; i < n; i++) {
     double x = out[i].v[0] / out[i].v[3], y = out[i].v[1] / out[i].v[3];
-    if (i == 0 || x < minx) {
-      minx = x;
+    if (!b->any || x < b->x0) {
+      b->x0 = x;
     }
-    if (i == 0 || x > maxx) {
-      maxx = x;
+    if (!b->any || x > b->x1) {
+      b->x1 = x;
     }
-    if (i == 0 || y < miny) {
-      miny = y;
+    if (!b->any || y < b->y0) {
+      b->y0 = y;
     }
-    if (i == 0 || y > maxy) {
-      maxy = y;
+    if (!b->any || y > b->y1) {
+      b->y1 = y;
     }
+    b->any = true;
   }
-  p->x = to_unit(minx, false, clamped);
-  p->y = to_unit(miny, false, clamped);
-  p->width = glay_unit_sub(to_unit(maxx, true, clamped), p->x, clamped);
-  p->height = glay_unit_sub(to_unit(maxy, true, clamped), p->y, clamped);
+  return n > 0;
+}
+
+/* The smallest rectangle of whole units around `b` (which holds something). */
+static GLAY_PhysicalRect bounds_rect(const Bounds * b, bool * clamped) {
+  GLAY_PhysicalRect p;
+  p.x = to_unit(b->x0, false, clamped);
+  p.y = to_unit(b->y0, false, clamped);
+  p.width = glay_unit_sub(to_unit(b->x1, true, clamped), p.x, clamped);
+  p.height = glay_unit_sub(to_unit(b->y1, true, clamped), p.y, clamped);
+  return p;
+}
+
+/* `*p` (units, in the coordinates `m` maps from) replaced by the smallest rectangle of whole units holding what `m` maps
+   it to (project()); false when all of it is at or behind the viewer. */
+static bool map_rect(const double m[16], GLAY_PhysicalRect * p, bool * clamped) {
+  double x0 = glay_unit_to_raw(p->x) / 64.0, y0 = glay_unit_to_raw(p->y) / 64.0;
+  double x1 = x0 + glay_unit_to_raw(p->width) / 64.0, y1 = y0 + glay_unit_to_raw(p->height) / 64.0;
+  Bounds b;
+  memset(&b, 0, sizeof b);
+  if (!project(m, x0, y0, x1, y1, &b)) {
+    return false;
+  }
+  *p = bounds_rect(&b, clamped);
   return true;
 }
 
@@ -551,6 +579,194 @@ static void multiply(double out[16], const double a[16], const double b[16]) {
   }
 }
 
+/* `m` x translate(x, y). */
+static void translated(double out[16], const double m[16], double x, double y) {
+  double t[16];
+  memset(t, 0, sizeof t);
+  t[0] = t[5] = t[10] = t[15] = 1.0;
+  t[12] = x;
+  t[13] = y;
+  multiply(out, m, t);
+}
+
+/* A fragment that is no element's box for transforms: a line, or an anonymous box (whose style is its parent's, and
+   which has no transform or perspective of its own). Its children's parent element is the box above it, so they take
+   that box's perspective and share its 3D rendering context (CSS Transforms 2, 6). */
+static bool transparent(const GLAY_Fragment * f) {
+  return !f->box || glay_box_anonymous(f->box);
+}
+
+/* Where a child at `at` lies in a fragment of flow `flow` and logical size `size`, physically, in px. */
+static void child_origin(const GLAY_Fragment * child, GLAY_LogicalOffset at, const GMARK_CSS_Flow * flow, GLAY_LogicalSize size,
+    double * x, double * y, bool * clamped) {
+  GLAY_LogicalRect own;
+  GLAY_PhysicalRect origin;
+  GLAY_Unit pw, ph;
+  physical_size(flow, size, &pw, &ph);
+  memset(&origin, 0, sizeof origin);
+  own.offset = at;
+  own.size = glay_fragment_size_in(child, flow);
+  (void)glay_logical_to_physical(flow, pw, ph, &own, &origin, clamped);
+  *x = glay_unit_to_raw(origin.x) / 64.0;
+  *y = glay_unit_to_raw(origin.y) / 64.0;
+}
+
+/* `r`, a rectangle in `f`'s own logical coordinates, mapped through `m` (from f's physical px) into `b`. */
+static void project_logical(const GLAY_Fragment * f, const GLAY_LogicalRect * r, const double m[16], Bounds * b, bool * clamped) {
+  GLAY_PhysicalRect p;
+  GLAY_Unit w, h;
+  double x0, y0;
+  physical_size(&f->flow, f->size, &w, &h);
+  memset(&p, 0, sizeof p);
+  (void)glay_logical_to_physical(&f->flow, w, h, r, &p, clamped);
+  x0 = glay_unit_to_raw(p.x) / 64.0;
+  y0 = glay_unit_to_raw(p.y) / 64.0;
+  (void)project(m, x0, y0, x0 + glay_unit_to_raw(p.width) / 64.0, y0 + glay_unit_to_raw(p.height) / 64.0, b);
+}
+
+/* What a fragment that flattens its content adds, in its own coordinates: a scroll container's border box, else its
+   overflow. */
+static GLAY_LogicalRect flat_extent(const GLAY_Fragment * f) {
+  GLAY_LogicalRect r;
+  if (f->has_scroll && f->scroll.scroll_container) {
+    r.offset.inline_offset = glay_unit_zero();
+    r.offset.block_offset = glay_unit_zero();
+    r.size = f->size;
+    return r;
+  }
+  return f->overflow;
+}
+
+/* A transparent fragment's own extent: a line's line box and text, an anonymous box's border box. */
+static GLAY_LogicalRect bare_extent(const GLAY_Fragment * f) {
+  GLAY_LogicalRect r;
+  if (f->has_bare) {
+    return f->bare;
+  }
+  r.offset.inline_offset = glay_unit_zero();
+  r.offset.block_offset = glay_unit_zero();
+  r.size = f->size;
+  return r;
+}
+
+static void collect(const GLAY_Fragment * f, const double b[16], const double * p, const GLAY_Box * owner, Bounds * acc,
+    bool * clamped);
+static bool contribution(const GLAY_Fragment * child, GLAY_LogicalOffset at, const GMARK_CSS_Flow * flow, GLAY_LogicalSize parent,
+    const GLAY_FragmentTransform * perspective, bool flat, GLAY_LogicalRect * out, bool * clamped);
+
+/* The element a box is a child of: its nearest ancestor that is not anonymous (NULL for the root). */
+static const GLAY_Box * parent_element(const GLAY_Box * box) {
+  const GLAY_Box * p = glay_box_parent(box);
+  while (p && glay_box_anonymous(p)) {
+    p = glay_box_parent(p);
+  }
+  return p;
+}
+
+/* One child `k` at `at` of a fragment of flow `flow` and size `size`, in the parent's accumulated 3D transformation
+   matrix (CSS Transforms 2, 6): `b` maps the parent's physical px to the target's, `p` is the perspective the parent
+   gives its children, in its own coordinates (NULL: none). A box with a transform, or with a used transform-style of
+   preserve-3d, takes the perspective, its place and its own transform; a preserve-3d one adds its border box and goes on
+   into its children (its 3D rendering context's members are not flattened into its plane), any other its flattened
+   extent. A line or an anonymous box is passed through: its own extent, then its children, which take the parent's
+   perspective. A box with neither is flat in the parent's plane at z = 0, where a perspective moves nothing. `owner` is
+   the element whose perspective `p` is and whose context this is (NULL: k is its child, as a direct child is): a box on a
+   line whose parent element is another (an inline box, which is not transformable, so has no perspective and is flat)
+   is not reached by either, and is flattened into that inline box's plane, the parent's at z = 0. */
+static void collect_child(const GLAY_Fragment * k, GLAY_LogicalOffset at, const GMARK_CSS_Flow * flow, GLAY_LogicalSize size,
+    const double b[16], const double * p, const GLAY_Box * owner, Bounds * acc, bool * clamped) {
+  double ox, oy, t[16];
+  GLAY_LogicalRect r;
+  if (owner && k->box && !glay_box_anonymous(k->box) && parent_element(k->box) != owner) {
+    GLAY_PhysicalRect pr;
+    GLAY_Unit pw, ph;
+    if (contribution(k, at, flow, size, NULL, false, &r, clamped)) {
+      physical_size(flow, size, &pw, &ph);
+      memset(&pr, 0, sizeof pr);
+      (void)glay_logical_to_physical(flow, pw, ph, &r, &pr, clamped);
+      double x0 = glay_unit_to_raw(pr.x) / 64.0, y0 = glay_unit_to_raw(pr.y) / 64.0;
+      (void)project(b, x0, y0, x0 + glay_unit_to_raw(pr.width) / 64.0, y0 + glay_unit_to_raw(pr.height) / 64.0, acc);
+    }
+    return;
+  }
+  child_origin(k, at, flow, size, &ox, &oy, clamped);
+  if (transparent(k)) {
+    translated(t, b, ox, oy);
+    r = bare_extent(k);
+    project_logical(k, &r, t, acc, clamped);
+    if (p) {
+      /* The parent's perspective in k's coordinates: translate(-o), the perspective, translate(o). */
+      double kp[16], tmp[16], back[16];
+      memset(back, 0, sizeof back);
+      back[0] = back[5] = back[10] = back[15] = 1.0;
+      back[12] = -ox;
+      back[13] = -oy;
+      multiply(tmp, back, p);
+      translated(kp, tmp, ox, oy);
+      collect(k, t, kp, owner, acc, clamped);
+    }
+    else {
+      collect(k, t, NULL, owner, acc, clamped);
+    }
+    return;
+  }
+  if (k->has_transform || k->preserve_3d) {
+    double m[16], bp[16];
+    if (p) {
+      multiply(bp, b, p);
+    }
+    else {
+      memcpy(bp, b, sizeof bp);
+    }
+    translated(t, bp, ox, oy);
+    if (k->has_transform) {
+      multiply(m, t, k->transform.m);
+    }
+    else {
+      memcpy(m, t, sizeof m);
+    }
+    if (k->preserve_3d) {
+      r.offset.inline_offset = glay_unit_zero();
+      r.offset.block_offset = glay_unit_zero();
+      r.size = k->size;
+      project_logical(k, &r, m, acc, clamped);
+      collect(k, m, k->has_perspective ? k->perspective.m : NULL, k->box, acc, clamped);
+    }
+    else {
+      r = flat_extent(k);
+      project_logical(k, &r, m, acc, clamped);
+    }
+    return;
+  }
+  translated(t, b, ox, oy);
+  r = flat_extent(k);
+  project_logical(k, &r, t, acc, clamped);
+}
+
+/* Every child of `f` (collect_child()). */
+static void collect(const GLAY_Fragment * f, const double b[16], const double * p, const GLAY_Box * owner, Bounds * acc,
+    bool * clamped) {
+  for (size_t i = 0; i < f->child_count; i++) {
+    if (!f->children[i].suppressed) {
+      collect_child(f->children[i].fragment, f->children[i].offset, &f->flow, f->size, b, p, owner, acc, clamped);
+    }
+  }
+}
+
+/* `acc` as a logical rectangle of a parent of flow `flow` and size `size`; false when it holds nothing. */
+static bool bounds_logical(const Bounds * acc, const GMARK_CSS_Flow * flow, GLAY_LogicalSize size, GLAY_LogicalRect * out,
+    bool * clamped) {
+  GLAY_PhysicalRect p;
+  GLAY_Unit pw, ph;
+  if (!acc->any) {
+    return false;
+  }
+  physical_size(flow, size, &pw, &ph);
+  p = bounds_rect(acc, clamped);
+  *out = to_logical(flow, pw, ph, &p, clamped);
+  return true;
+}
+
 static bool contribution(const GLAY_Fragment * child, GLAY_LogicalOffset at, const GMARK_CSS_Flow * flow, GLAY_LogicalSize parent,
     const GLAY_FragmentTransform * perspective, bool flat, GLAY_LogicalRect * out, bool * clamped) {
   GLAY_LogicalRect box, own;
@@ -563,6 +779,17 @@ static bool contribution(const GLAY_Fragment * child, GLAY_LogicalOffset at, con
   }
   else {
     box = flat ? child->inflow : child->overflow;
+  }
+  if (!flat && child->preserve_3d) {
+    /* A box whose used transform-style is preserve-3d: its 3D rendering context's members are mapped by their
+       accumulated matrices, not flattened into its plane (collect_child()). */
+    double id[16];
+    Bounds acc;
+    memset(id, 0, sizeof id);
+    id[0] = id[5] = id[10] = id[15] = 1.0;
+    memset(&acc, 0, sizeof acc);
+    collect_child(child, at, flow, parent, id, perspective ? perspective->m : NULL, NULL, &acc, clamped);
+    return bounds_logical(&acc, flow, parent, out, clamped);
   }
   physical_size(&child->flow, child->size, &cw, &ch);
   physical_size(flow, parent, &pw, &ph);
@@ -650,13 +877,43 @@ void glay__fragment_builder_set_child_block_offset(GLAY_FragmentBuilder * builde
 
 void glay__fragment_builder_children_overflow(const GLAY_FragmentBuilder * builder, GLAY_LogicalRect * acc, bool * clamped) {
   for (size_t i = 0; i < builder->child_count; i++) {
+    const Child * c = &builder->children[i];
     GLAY_LogicalRect r;
-    if (!builder->children[i].suppressed &&
-        contribution(builder->children[i].fragment, builder->children[i].offset, &builder->flow, builder->size,
-            builder->has_perspective ? &builder->perspective : NULL, false, &r, clamped)) {
+    if (c->suppressed) {
+      continue;
+    }
+    if (transparent(c->fragment) && (builder->has_perspective || builder->preserve_3d)) {
+      /* A line or an anonymous box: the transformed atomic inlines in it are this box's element's children, which take
+         its perspective and share its 3D rendering context through it (collect_child()). */
+      double id[16];
+      Bounds b;
+      memset(id, 0, sizeof id);
+      id[0] = id[5] = id[10] = id[15] = 1.0;
+      memset(&b, 0, sizeof b);
+      collect_child(c->fragment, c->offset, &builder->flow, builder->size, id,
+          builder->has_perspective ? builder->perspective.m : NULL, builder->box, &b, clamped);
+      if (bounds_logical(&b, &builder->flow, builder->size, &r, clamped)) {
+        glay__logical_rect_union(acc, &r, clamped);
+      }
+    }
+    else if (contribution(c->fragment, c->offset, &builder->flow, builder->size,
+                 builder->has_perspective ? &builder->perspective : NULL, false, &r, clamped)) {
       glay__logical_rect_union(acc, &r, clamped);
     }
   }
+}
+
+void glay__fragment_builder_set_preserve_3d(GLAY_FragmentBuilder * builder, bool preserve_3d) {
+  builder->preserve_3d = preserve_3d;
+}
+
+bool glay__fragment_preserve_3d(const GLAY_Fragment * fragment) {
+  return fragment && fragment->preserve_3d;
+}
+
+void glay__fragment_builder_set_bare(GLAY_FragmentBuilder * builder, GLAY_LogicalRect bare) {
+  builder->bare = bare;
+  builder->has_bare = true;
 }
 
 void glay_fragment_builder_set_clamped(GLAY_FragmentBuilder * builder, bool clamped) {
@@ -714,6 +971,9 @@ GLAY_Result glay_fragment_builder_finish(GLAY_FragmentBuilder * builder, GLAY_Fr
   f->transform = builder->transform;
   f->has_perspective = builder->has_perspective;
   f->perspective = builder->perspective;
+  f->preserve_3d = builder->preserve_3d;
+  f->has_bare = builder->has_bare;
+  f->bare = builder->bare;
   if (builder->has_overflow) {
     f->overflow = builder->overflow;
     f->inflow = builder->has_inflow ? builder->inflow : builder->overflow;

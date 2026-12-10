@@ -2855,9 +2855,8 @@ state reaches it in them.
   inline formatting context (§9).
 - `vertical-align: top`, `bottom`, `text-top`, `text-bottom` or `middle` inside
   an inline box whose `vertical-align` moves it (1b, "Line heights" above).
-- Of transforms ("Transforms" below), each 3.9e3: an `offset-path` other than
-  `none`, `transform-style: preserve-3d`, and a transformed atomic inline under
-  its block container's `perspective`.
+- Of transforms ("Transforms" below), 3.9e3: an `offset-path` other than
+  `none`.
 - What layout-inline cannot express of the line height quirks (1b, above).
 - `leader()` in `content` (1b): it is a string repeated to fill the room left
   on its line between the content before and after it, at least one whole
@@ -3187,32 +3186,40 @@ on every host. The `-webkit-` aliases are the same properties (markup's).
 
 A box with a `perspective` other than `none` carries the perspective matrix it
 gives its children (translate to `perspective-origin`, `perspective(d)`, and
-back; a length below 1px is 1px). What a child adds to its parent's
+back; a length below 1px is 1px). The origin is an offset from the top-left
+of the reference box, and its percentages are of that box's size, so
+`transform-box: content-box` moves the vanishing point with the content box. What a child adds to its parent's
 scrollable overflow is its own (its border box when it is a scroll container)
 mapped through the parent's perspective, its place in the parent and its own
 matrix, a point (x, y, 0, 1) drawn at (x/w, y/w); the part of it at or behind
 the viewer is cut away first, at w = 2^-20, and what is left is bounded by the
 smallest rectangle of whole layout units around it, each coordinate first
 snapped to 2^-20 px as a computed length is, so that a quarter turn lands on
-the units it should. Each level is flattened (`transform-style: flat`): the
-bound is taken at every box. The root's transform reaches the viewport's
+the units it should. A box whose used `transform-style` is `flat` flattens
+its content: the bound is taken at it. One whose used value is `preserve-3d`
+(computed `preserve-3d` with no grouping property, markup's
+`gmark_css_computed_used_preserve_3d()`) establishes or extends a 3D
+rendering context, and its members are not flattened into its plane: each is
+mapped by its accumulated 3D transformation matrix (its own transform, its
+place, its parent's perspective, and so on up through the context) to the
+plane of the context root's parent, where the bound is taken. The members a
+box gives its context, and the children a perspective reaches, are those
+whose parent element it is: a line or an anonymous block box is passed
+through, so a transformed atomic inline on a block container's line takes
+that block's perspective and joins its context, measured once the block's
+size, and so its `perspective-origin`, is known; one inside an inline box has
+that box as its parent element, whose `perspective` (which applies only to
+transformable elements) is none. The root's transform reaches the viewport's
 scrollable overflow in the same way.
 
 Not built, and refused by name (3.9e3) and laid out as the initial value: an
 `offset-path` other than `none` (Motion Path 1), whose path geometry places
 the box; with `none` the other `offset-*` properties move nothing, and are
-read as such. `transform-style: preserve-3d`, whose 3D rendering context keeps
-a descendant's depth instead of flattening it at each box (and which the
-grouping properties turn back to `flat`). A transformed atomic inline under its
-block container's `perspective`: the perspective reaches it through its
-containing block, the block container, with a `perspective-origin` in that
-block's final size, which is known only after the lines that hold it are
-made. A
-restyle of the block container finds that refusal again without a check of
-its own: a block container with an atomic inline has inline content, and
-inline content is generated again whole. The containing block a transform makes for
-fixed and absolutely positioned descendants, and its stacking context, are
-step 4's; `backface-visibility` and the drawing are painting's (5b).
+read as such. The containing block for all descendants and the stacking
+context that a transform, a `perspective` and a computed `transform-style:
+preserve-3d` (with a grouping property or not) establish are step 4's;
+`backface-visibility`, the depth sorting and intersection of a 3D rendering
+context, and the drawing are painting's (5b).
 
 **Line clamping** (step 3.7; CSS Overflow 4, 5 and 6). A *line-clamp
 container* is a block container whose `continue` is `collapse`, or

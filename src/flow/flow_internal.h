@@ -485,9 +485,11 @@ GLAY_Result glay__transform_matrix(const GLAY_FlowProps * props, const GMARK_CSS
     GLAY_Unit height, const GLAY_PhysicalRect * content, double out[16], bool * clamped, GLAY_Error * error);
 
 /** The perspective matrix a box of `style` and border box `width` by `height` gives its children (`perspective` and
-    `perspective-origin`), in its own coordinates as above: false for `perspective: none` (or a failure, in `*result`). */
+    `perspective-origin`, whose reference box is `content` under `transform-box: content-box`), in its own coordinates as
+    above: false for `perspective: none` (or a failure, in `*result`). */
 bool glay__perspective_matrix(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, GLAY_Unit width,
-    GLAY_Unit height, double out[16], bool * clamped, GLAY_Error * error, GLAY_Result * result);
+    GLAY_Unit height, const GLAY_PhysicalRect * content, double out[16], bool * clamped, GLAY_Error * error,
+    GLAY_Result * result);
 
 /** The block mode's step and release (one function for every block box; the mode's data says which). */
 GLAY_Result glay__block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error);

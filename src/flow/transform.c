@@ -345,6 +345,21 @@ bool glay__transform_any(const GLAY_FlowProps * props, const GMARK_CSS_Computed_
   return false;
 }
 
+/* The reference box (CSS Transforms 1, transform-box): a box with a CSS layout box takes `fill-box` as `content-box`, and
+   `stroke-box` and `view-box` as `border-box`. */
+static void reference(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, GLAY_Unit width, GLAY_Unit height,
+    const GLAY_PhysicalRect * content, GLAY_PhysicalRect * ref) {
+  const GMARK_CSS_Value * v = gmark_css_computed_root(style, props->transform_box);
+  if (glay__is_keyword(v, "content-box") || glay__is_keyword(v, "fill-box")) {
+    *ref = *content;
+  }
+  else {
+    ref->x = ref->y = glay_unit_zero();
+    ref->width = width;
+    ref->height = height;
+  }
+}
+
 GLAY_Result glay__transform_matrix(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, GLAY_Unit width,
     GLAY_Unit height, const GLAY_PhysicalRect * content, double out[16], bool * clamped, GLAY_Error * error) {
   const GMARK_CSS_Value * parts;
@@ -356,17 +371,7 @@ GLAY_Result glay__transform_matrix(const GLAY_FlowProps * props, const GMARK_CSS
   size_t n;
   GLAY_Result r;
   identity(out);
-  /* CSS Transforms 1, transform-box: a box with a CSS layout box takes `fill-box` as `content-box`, and `stroke-box` and
-     `view-box` as `border-box`. */
-  v = gmark_css_computed_root(style, props->transform_box);
-  if (glay__is_keyword(v, "content-box") || glay__is_keyword(v, "fill-box")) {
-    ref = *content;
-  }
-  else {
-    ref.x = ref.y = zero;
-    ref.width = width;
-    ref.height = height;
-  }
+  reference(props, style, width, height, content, &ref);
   /* transform-origin: x and y of the reference box, and a z length. */
   n = items(gmark_css_computed_root(style, props->transform_origin), &parts);
   if ((n > 0 && (r = length_of(&parts[0], ref.width, zoom, &ox, clamped, error)) != GLAY_OK) ||
@@ -441,9 +446,11 @@ GLAY_Result glay__transform_matrix(const GLAY_FlowProps * props, const GMARK_CSS
 }
 
 bool glay__perspective_matrix(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, GLAY_Unit width,
-    GLAY_Unit height, double out[16], bool * clamped, GLAY_Error * error, GLAY_Result * result) {
+    GLAY_Unit height, const GLAY_PhysicalRect * content, double out[16], bool * clamped, GLAY_Error * error,
+    GLAY_Result * result) {
   const GMARK_CSS_Value * d = style ? gmark_css_computed_root(style, props->perspective) : NULL;
   const GMARK_CSS_Value * parts;
+  GLAY_PhysicalRect ref;
   double depth = 0, ox, oy, zoom = gmark_css_computed_effective_zoom(style);
   size_t n;
   *result = GLAY_OK;
@@ -454,15 +461,19 @@ bool glay__perspective_matrix(const GLAY_FlowProps * props, const GMARK_CSS_Comp
   if ((*result = length_of(d, glay_unit_zero(), zoom, &depth, clamped, error)) != GLAY_OK) {
     return false;
   }
-  /* CSS Transforms 2, 6: translate(perspective-origin), perspective(d), translate(-perspective-origin); the origin is of
-     the border box. */
-  ox = px(width) / 2;
-  oy = px(height) / 2;
+  /* CSS Transforms 2, 6: translate(perspective-origin), perspective(d), translate(-perspective-origin). The origin is "an
+     offset ... from the top left corner of the reference box", and its percentages are of that box's size: the box
+     transform-box names, as for transform-origin. */
+  reference(props, style, width, height, content, &ref);
+  ox = px(ref.width) / 2;
+  oy = px(ref.height) / 2;
   n = items(gmark_css_computed_root(style, props->perspective_origin), &parts);
-  if ((n > 0 && (*result = length_of(&parts[0], width, zoom, &ox, clamped, error)) != GLAY_OK) ||
-      (n > 1 && (*result = length_of(&parts[1], height, zoom, &oy, clamped, error)) != GLAY_OK)) {
+  if ((n > 0 && (*result = length_of(&parts[0], ref.width, zoom, &ox, clamped, error)) != GLAY_OK) ||
+      (n > 1 && (*result = length_of(&parts[1], ref.height, zoom, &oy, clamped, error)) != GLAY_OK)) {
     return false;
   }
+  ox += px(ref.x);
+  oy += px(ref.y);
   post_translate(out, ox, oy, 0);
   post_perspective(out, depth);
   post_translate(out, -ox, -oy, 0);
