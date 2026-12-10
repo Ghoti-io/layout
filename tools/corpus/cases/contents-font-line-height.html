@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>contents-font-line-height</title>
+<meta name="spec" content="css-inline-3 4.6; css-display-3 2.5">
+<meta name="assert" content="Text of another font size in a display: contents element is directly in the box the element is in, whose layout bounds where its line-height is not normal come from its own first available font alone: on 80px lines of 20px Ahem, 40px or 10px text leaves the line 80px; on lines of 2 (40px), 40px text leaves it 40px.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+.c { display: contents; white-space: pre; }
+</style>
+<div id="a" style="font: 20px/80px Ahem">X<span class="c" style="font-size: 40px">Y Y</span></div>
+<div id="b" style="font: 20px/2 Ahem">X<span class="c" style="font-size: 40px">Y Y</span></div>
+<div id="c" style="font: 20px/80px Ahem">X<span class="c" style="font-size: 10px">Y Y</span></div>
+<div id="d" style="font: 20px/80px Ahem">X<span style="line-height: 80px"><span class="c" style="font-size: 40px">Y Y</span></span></div>
+<div id="e" style="font: 20px/80px Ahem"><span id="r" style="display: inline-block; width: 1px; height: 1px"></span><span class="c" style="font-size: 40px">Y Y</span></div>

@@ -1475,16 +1475,18 @@ GLAY_Result glay__inline_contribution_differs(GLAY_InlineEnv * env, const GMARK_
   return contribution_differs(env, outer, inner, true, differ, error);
 }
 
-GLAY_Result glay__inline_check_loose_text(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * outer,
+GLAY_Result glay__inline_check_loose_text(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * outer, bool root,
     const GMARK_CSS_Computed_Style * text, GLAY_InlineRefuseFn refuse, void * user, GLAY_Error * error) {
-  /* CSS Inline 3, 4.6: an inline box's layout bounds are its own; the glyphs directly in it are aligned by its dominant
-     baseline and, where its line-height is not `normal`, its bounds come from its first available font and its line
-     height alone. Text a `display: contents` element holds is directly in the box the element is in (CSS Display 3,
-     2.5), so it is given that box's line height (paragraph_make()), which places it as the box's own text when its
-     first available font is the box's ascent and descent at the box's size. A span of other metrics would be placed by
-     its own, and layout-inline gives a span no other font's metrics to be placed by. */
+  /* CSS Inline 3, 4.6: an inline box's layout bounds are its own; where its line-height is not `normal` they are
+     "derived solely from metrics of its first available font (ignoring glyphs from other fonts)". Text a `display:
+     contents` element holds is directly in the box the element is in (CSS Display 3, 2.5). A span of layout-inline's
+     is placed by its own font's metrics, so text of another font is given a line height that keeps it inside the
+     box's bounds (contents_line_height()), and the box's strut decides the line. That needs the strut counted: not
+     under the line height quirks (a box there counts through its text alone, and the root inline box through its own
+     text, the Quirks Mode Standard 3.3 and 3.4), and not where the box's line height is less than the difference
+     between the two fonts' ascent less descent, which no line height of the span's can stay inside. */
   const GLAY_FontEntry * fo = NULL, * ft = NULL;
-  double so = 0, st = 0;
+  double so = 0, st = 0, delta, l;
   GLAYINLINE_LineHeight lh;
   GLAY_Result r;
   if ((r = fonts_for(env, outer, &fo, error)) != GLAY_OK || (r = fonts_for(env, text, &ft, error)) != GLAY_OK) {
@@ -1496,12 +1498,25 @@ GLAY_Result glay__inline_check_loose_text(GLAY_InlineEnv * env, const GMARK_CSS_
   read_size(env, outer, &so, NULL);
   read_size(env, text, &st, NULL);
   read_line_height(env, outer, so, &lh, NULL);
-  if (lh.kind != GLAYINLINE_LINE_HEIGHT_NORMAL && (fo->ascent * so != ft->ascent * st || fo->descent * so != ft->descent * st) &&
-      (r = refuse(user,
-           "a display: contents element's text whose first available font has another ascent or descent than the box it "
-           "is in, where that box's line-height is not normal (layout-inline places a span by its own font's metrics)",
-           "1b", error)) != GLAY_OK) {
-    return r;
+  if (lh.kind == GLAYINLINE_LINE_HEIGHT_NORMAL) {
+    return GLAY_OK;
+  }
+  delta = fabs((ft->ascent - ft->descent) * st - (fo->ascent - fo->descent) * so);
+  if (delta == 0) {
+    return GLAY_OK;
+  }
+  if (env->line_quirks && (root || glay__inline_quirk_applies(env, outer))) {
+    return refuse(user,
+        "a display: contents element's text whose first available font has another ascent less descent than the box it "
+        "is in, under the line height quirks (the box's strut counts only through its text)",
+        "1b", error);
+  }
+  l = used_line_height(env, outer, fo, so, NULL);
+  if (l < delta) {
+    return refuse(user,
+        "a display: contents element's text whose first available font's ascent less descent differs from the box it is "
+        "in by more than the box's line height (no line height of its own keeps it inside the box's)",
+        "1b", error);
   }
   return GLAY_OK;
 }
@@ -3346,6 +3361,36 @@ static double used_line_height(const GLAY_InlineEnv * env, const GMARK_CSS_Compu
     return lh.value;
   }
   return saturate_px((f->ascent + f->descent + f->gap) * size, clamped);
+}
+
+/* A `display: contents` element's text (`text` its style, set into `ts`) is directly in the box of style `bs` it is
+   in, whose layout bounds are its own (CSS Inline 3, 4.6): where `bs`'s line height L is `normal` they enclose every
+   glyph in it, so the text keeps `normal`; else they are the box's first available font's ascent and descent with
+   half of L less their sum on each side, and the text is given the line height L less the difference d between its
+   font's ascent less descent and the box's, which puts it inside them (its top (L - d + A - D) / 2 above the baseline
+   is at most the box's, (L + A' - D') / 2, and so is its bottom below): it adds nothing to the box's strut, which
+   counts (glay__inline_check_loose_text() refuses where it does not, or where L < d). With the same metrics it is L. */
+static GLAY_Result contents_line_height(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * text,
+    const GMARK_CSS_Computed_Style * bs, GLAYINLINE_TextStyle * ts, bool * clamped, GLAY_Error * error) {
+  const GLAY_FontEntry * bf = NULL, * tf = NULL;
+  double bsize = 0, l, d;
+  GLAY_Result r;
+  if ((r = fonts_for(env, bs, &bf, error)) != GLAY_OK || (r = fonts_for(env, text, &tf, error)) != GLAY_OK) {
+    return r;
+  }
+  if (!bf || !tf) {
+    return fail(error, GLAY_ERR_INTERNAL, "A box whose font matches no face was generated", "font-family");
+  }
+  read_size(env, bs, &bsize, clamped);
+  read_line_height(env, bs, bsize, &ts->line_height, clamped);
+  if (ts->line_height.kind == GLAYINLINE_LINE_HEIGHT_NORMAL) {
+    return GLAY_OK;
+  }
+  l = used_line_height(env, bs, bf, bsize, clamped);
+  d = fabs((tf->ascent - tf->descent) * ts->size - (bf->ascent - bf->descent) * bsize);
+  ts->line_height.kind = GLAYINLINE_LINE_HEIGHT_LENGTH;
+  ts->line_height.value = l > d ? l - d : 0;
+  return GLAY_OK;
 }
 
 /* The style `box` is set in: in the first line's paragraph (b->first), its style on that line as box generation made it
@@ -6835,24 +6880,9 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
       *ts = base;
       letter_sized(p, ts);
       if (p->b.info[i].in != SIZE_MAX && p->b.info[i].atom == SIZE_MAX && !p->b.info[i].marker && !p->b.info[i].mark) {
-        /* A `display: contents` element's text is directly in the box the element is in, whose layout bounds are its own
-           (CSS Inline 3, 4.6): the text has that box's line height, as the box's own text has, whatever the element's.
-           Text whose first available font is not the box's metrics is refused (glay__inline_check_loose_text()). */
-        const GMARK_CSS_Computed_Style * bs = owner == SIZE_MAX ? p->b.root_style : p->b.elems[owner].style;
-        const GLAY_FontEntry * bf = NULL;
-        double bsize = 0;
-        if ((r = fonts_for(env, bs, &bf, error)) != GLAY_OK) {
+        if ((r = contents_line_height(env, p->b.info[i].style, owner == SIZE_MAX ? p->b.root_style : p->b.elems[owner].style,
+                 ts, clamped, error)) != GLAY_OK) {
           goto done;
-        }
-        if (!bf) {
-          r = fail(error, GLAY_ERR_INTERNAL, "A box whose font matches no face was generated", "font-family");
-          goto done;
-        }
-        read_size(env, bs, &bsize, clamped);
-        read_line_height(env, bs, bsize, &ts->line_height, clamped);
-        if (ts->line_height.kind != GLAYINLINE_LINE_HEIGHT_NORMAL) {
-          ts->line_height.kind = GLAYINLINE_LINE_HEIGHT_LENGTH;
-          ts->line_height.value = used_line_height(env, bs, bf, bsize, clamped);
         }
       }
       if ((unsigned)ts->text_transform & (unsigned)GLAYINLINE_TEXT_TRANSFORM_MATH_AUTO) {
@@ -6963,12 +6993,11 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
            point half the ascent less the descent above it): object_extent(), after its alignment is known. The box's
            own vertical-align is its box's in layout-inline's tree, which the object is on the baseline of. */
         double ascent = asc + half, descent = desc + half;
-        /* The line height calculation quirk (the Quirks Mode Standard §3.3; design.md §12, "The line height quirks"): a
-           box with no text and no inline-axis border or padding (its margins are not among the text's conditions) does
-           not affect the line's height. Its object takes no part in it, and does not make the struts of the boxes it is
-           in count there; the forced breaks after it, which are its content, are text and still do. The box's fragment
-           is its content area all the same (box_on_line()). */
-        ob->no_line_height = glay__inline_quirk_applies(env, e->style);
+        /* Under the line height calculation quirk (the Quirks Mode Standard §3.3; design.md §12, "The line height
+           quirks") the object needs nothing of its own: its first forced break, text of the box's style and so of its
+           extent and alignment, is on its line with it (it is break-transparent) and counts there, as the box's text,
+           all the object would, its own extent and the struts of the boxes it is in. The box's fragment is its
+           content area (box_on_line()). */
         ob->alignment = ts->alignment;
         ob->baseline_shift = ts->baseline_shift;
         ob->baseline_shift_value = ts->baseline_shift_value;

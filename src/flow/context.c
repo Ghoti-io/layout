@@ -2200,7 +2200,7 @@ static GLAY_Result loose_text_check(GLAY_Context * c, size_t fi, GLAY_Node node,
   }
   if ((r = glay__inline_check_nested(&c->inl, p.container, NULL, style, false, p.annotation, p.unbroken, inline_refuse, &ir,
            error)) != GLAY_OK ||
-      (r = glay__inline_check_loose_text(&c->inl, p.parent ? p.parent : p.container, style, inline_refuse, &ir, error)) !=
+      (r = glay__inline_check_loose_text(&c->inl, p.parent ? p.parent : p.container, !p.parent, style, inline_refuse, &ir, error)) !=
           GLAY_OK) {
     return r;
   }

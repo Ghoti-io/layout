@@ -281,9 +281,10 @@ GLAY_Result glay__inline_contribution_differs(GLAY_InlineEnv * env, const GMARK_
     const GMARK_CSS_Computed_Style * inner, bool * differ, GLAY_Error * error);
 
 /** Text set in a `display: contents` element's style `text`, directly in the inline box of style `outer` (the block
-    container's for the root inline box): refused where its first available font's metrics are not the box's and the
-    box's line height is not `normal`. */
-GLAY_Result glay__inline_check_loose_text(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * outer,
+    container's for the root inline box, `root`): refused where its first available font's ascent less descent is not
+    the box's, the box's line height is not `normal`, and either the box's strut is not counted (the line height quirks)
+    or the box's line height is less than the difference. */
+GLAY_Result glay__inline_check_loose_text(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * outer, bool root,
     const GMARK_CSS_Computed_Style * text, GLAY_InlineRefuseFn refuse, void * user, GLAY_Error * error);
 
 /** An inside ::marker's style (CSS Lists 3, 3.5), an inline box beside `container` and `shifted` as

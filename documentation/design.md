@@ -1471,9 +1471,16 @@ not the element's: the glyphs directly in an inline box are placed by that
 box's layout bounds (CSS Inline 3, 4.6), so the text and the br are given the
 line height of the box they are in, which places them as that box's own text
 when their first available font has the box's ascent and descent at the box's
-size. Text whose font has other metrics, where the box's `line-height` is not
-`normal`, is refused (1b, below): a span of layout-inline's is placed by its own
-font's metrics, and there is no way to give it another font's. The pinned
+size. Where the box's `line-height` is not `normal` its bounds come from its own
+first available font alone ("ignoring glyphs from other fonts"), and a span of
+layout-inline's is placed by its own font's metrics, so text of another font is
+given the box's line height L less the difference d between the two fonts'
+ascent less descent: that puts the span inside the box's bounds, and the box's
+strut, which is counted, decides the line (the corpus's
+`contents-font-line-height`, as Firefox lays it out; Chromium counts the text's
+own extent). Under the line height quirks the box counts only through that
+text, and where L is less than d no line height of the span's stays inside, so
+those are refused (1b, below). The pinned
 browsers differ here (the corpus's `contents-white-space`): Firefox lays the
 text out on the box's line height, as the text says; Chromium counts the text's
 own (an 80px line where the box's lines are 20px) but not a br's.
@@ -1705,8 +1712,10 @@ corpus). Both are laid out in rows and in columns alike:
   makes the struts of the boxes it is in count on its line, as their content.
   Its fragment is its content area as §10.6.1 gives it, from its baseline
   (Chromium's; Firefox gives it no height). A box of forced line breaks alone
-  is an object as long as its edges, which takes no part in its line's height
-  (`no_line_height`); its breaks are text and do. Its extent is its inline
+  is an object as long as its edges; its breaks are text, and the first is on
+  the object's line with it (the object is break-transparent) with its extent
+  and alignment, so under the quirk it counts all the object would, and the
+  object needs no flag of its own. Its extent is its inline
   box's, its content area with the half-leading on each side, which a line
   height below the content area's puts wholly on one side of the baseline
   (`line-height: 0` in 20px Ahem: a point 6px above it). An object of
@@ -1719,8 +1728,8 @@ corpus). Both are laid out in rows and in columns alike:
   nested box or the atomic inline alone decides the line.
 
   Keeping a set-aside box in the tree, with `no_strut`, is the decision of step
-  3.9f. Making it an object of no line height instead (`no_line_height`, kept for
-  the box of forced breaks alone) would leave its content's struts and
+  3.9f. Making it an object of no line height instead (layout-inline's
+  `no_line_height`) would leave its content's struts and
   alignments with nothing to go by, and an empty one could not make an
   enclosing bordered or padded box's strut count. Before 3.9f an empty box was
   such an object, or nothing, and two answers came out wrong without a refusal:
@@ -3054,11 +3063,13 @@ state reaches it in them.
   by the alphabetic baseline and has no baseline tables for the rest.
 - A `text-align` string, character alignment in a table column (7).
 - A `display: contents` element's text whose first available font has another
-  ascent or descent than the box it is in, where that box's `line-height` is
-  not `normal` (1b): `<div style="line-height: 20px">X<span style="display:
-  contents; font-size: 40px">Y</span></div>`. Its glyphs are placed by the
-  box's layout bounds (CSS Inline 3, 4.6), and layout-inline places a span by
-  its own font's metrics ("Inline formatting contexts" above).
+  ascent less descent than the box it is in, where that box's `line-height` is
+  not `normal`, under the line height quirks or on lines shorter than the
+  difference (1b): `<div style="line-height: 10px">X<span style="display:
+  contents; font-size: 40px">Y</span></div>` in 20px Ahem. The box's bounds
+  decide (CSS Inline 3, 4.6), and layout-inline places a span by its own font's
+  metrics, so the text is kept inside the box's bounds, which needs the box's
+  strut counted ("Inline formatting contexts" above).
 - What layout-inline does not yet build, on its own list (1b): a ruby annotation whose
   `white-space-collapse` differs from its block container's (layout-inline sets
   annotation text by the paragraph's); an inline box with a nonzero inline-axis

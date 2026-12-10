@@ -303,8 +303,12 @@ TEST(Lines, ADisplayContentsElementsTextIsSetInItsStyle) {
 // of 4 (the box's is 1); a 20px box in it makes a 20px line, and the element has no strut or shift of its own: in a box
 // raised 10px it is raised with it, once (16px of the strut's ascent and 10px more above the baseline, 30px). Where the
 // box's line height is `normal` its layout bounds enclose every glyph directly in it, 40px Ahem's too (32px above the
-// baseline, 8px below). Text whose font has other metrics than the box's, which a span of layout-inline's would be
-// placed by, is refused where the box's line height is not `normal`.
+// baseline, 8px below). Where it is not `normal` the box's bounds are its own font's alone (ignoring glyphs from other
+// fonts), and text of another font in it adds nothing (each line box below is the box's strut): on 80px lines of 20px
+// Ahem (46px above the baseline, 34px below), 40px Ahem (32px and 8px) or 10px Ahem; on lines of 2 (40px: 26px and
+// 14px) or 20px (16px and 4px), 40px Ahem; on a 20px box's 30px lines (21px and 9px), 10px Ahem. Under the line height
+// quirks, where the box counts only through that text, and on lines shorter than the difference between the two fonts'
+// ascent less descent (10px; 40px Ahem's 24px less 20px Ahem's 12px is 12px), it is refused.
 TEST(Lines, ADisplayContentsElementHasNoStrut) {
   struct Case {
     const char * body;
@@ -320,6 +324,11 @@ TEST(Lines, ADisplayContentsElementHasNoStrut) {
       {"<div id=a>X<span style='line-height:30px'><span class=c style='line-height:80px'>Y</span></span></div>", 30},
       {"<div id=a>X<span style='vertical-align:10px'><span class=c style='white-space:pre'>Y</span></span></div>", 30},
       {"<div id=a style='line-height:normal'>X<span class=c style='font-size:40px'>Y</span></div>", 40},
+      {"<div id=a style='font:20px/80px Ahem'>X<span class=c style='white-space:pre;font-size:40px'>Y Y</span></div>", 80},
+      {"<div id=a style='font:20px/2 Ahem'>X<span class=c style='white-space:pre;font-size:40px'>Y Y</span></div>", 40},
+      {"<div id=a style='font:20px/80px Ahem'>X<span class=c style='white-space:pre;font-size:10px'>Y Y</span></div>", 80},
+      {"<div id=a>X<span class=c style='font-size:40px'>Y</span></div>", 20},
+      {"<div id=a>X<span style='line-height:30px'><span class=c style='font-size:10px'>Y</span></span></div>", 30},
   };
   for (const Case & k : cases) {
     Page p(k.body, std::string(kBase) + "#a{line-height:20px} .c{display:contents}");
@@ -329,17 +338,34 @@ TEST(Lines, ADisplayContentsElementHasNoStrut) {
     EXPECT_TRUE(cx.refused.features.empty()) << k.body;
     EXPECT_EQ(l.at(p.el("#a")).h, px(k.h)) << k.body;
   }
-  for (const char * body : {"<div id=a>X<span class=c style='font-size:40px'>Y</span></div>",
-           "<div id=a>X<span style='line-height:30px'><span class=c style='font-size:10px'>Y</span></span></div>"}) {
-    Page p(body, std::string(kBase) + "#a{line-height:20px} .c{display:contents}");
-    Context cx(p, false);
+  const struct {
+    const char * body;
+    GLAY_DocumentMode mode;
+    const char * feature;
+  } refused[] = {
+      {"<div id=a style='font:20px/80px Ahem'>X<span class=c style='font-size:40px'>Y</span></div>", GLAY_DOCUMENT_QUIRKS,
+          "a display: contents element's text whose first available font has another ascent less descent than the box it "
+          "is in, under the line height quirks (the box's strut counts only through its text) (1b)"},
+      {"<div id=a style='font:20px/80px Ahem'>X<span class=c style='font-size:40px'>Y</span></div>",
+          GLAY_DOCUMENT_LIMITED_QUIRKS,
+          "a display: contents element's text whose first available font has another ascent less descent than the box it "
+          "is in, under the line height quirks (the box's strut counts only through its text) (1b)"},
+      // A block's padding does not set its root inline box's strut counting under the quirks (§3.4).
+      {"<div id=a style='font:20px/80px Ahem;padding-left:1px'>X<span class=c style='font-size:40px'>Y</span></div>",
+          GLAY_DOCUMENT_QUIRKS,
+          "a display: contents element's text whose first available font has another ascent less descent than the box it "
+          "is in, under the line height quirks (the box's strut counts only through its text) (1b)"},
+      {"<div id=a style='font:20px/10px Ahem'>X<span class=c style='font-size:40px'>Y</span></div>", GLAY_DOCUMENT_NO_QUIRKS,
+          "a display: contents element's text whose first available font's ascent less descent differs from the box it is "
+          "in by more than the box's line height (no line height of its own keeps it inside the box's) (1b)"},
+  };
+  for (const auto & k : refused) {
+    Page p(k.body, std::string(kBase) + ".c{display:contents}");
+    Context cx(p, false, k.mode);
     Laid l;
     ASSERT_NO_FATAL_FAILURE(lay(l, cx));
-    ASSERT_FALSE(cx.refused.features.empty()) << body;
-    EXPECT_EQ(cx.refused.features[0],
-        "a display: contents element's text whose first available font has another ascent or descent than the box it is "
-        "in, where that box's line-height is not normal (layout-inline places a span by its own font's metrics) (1b)")
-        << body;
+    ASSERT_FALSE(cx.refused.features.empty()) << k.body;
+    EXPECT_EQ(cx.refused.features[0], k.feature) << k.body;
   }
 }
 
@@ -1128,6 +1154,8 @@ TEST(Quirks, ABoxTheQuirkSetsAsideIsItsChildrensParent) {
 TEST(Quirks, ABoxOfBreaksBelowItsContentArea) {
   static const QuirkCase cases[] = {
       {"<div id=a>X<span style='line-height:0'><br></span></div>", 50, 50},
+      {"<div id=a>X<span style='line-height:100px'><span style='line-height:0'><br></span></span></div>", 50, 100},
+      {"<div id=a>X<span style='line-height:100px'><span style='line-height:0;margin-left:5px'><br></span></span></div>", 50, 100},
       {"<div id=a style='font:30px/30px Ahem'><span class=ib style='vertical-align:40px'></span><span style='line-height:0'>"
        "<br></span></div>",
           41, 56},
