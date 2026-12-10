@@ -1527,6 +1527,32 @@ TEST(InitialLetter, AlignmentPoints) {
   }
 }
 
+// CSS Inline 3, Applicability: `initial-letter` applies to "any inline-level box ... that is the first child of its
+// parent", one with no text among them. Its content box fits "the specified sink" and "the glyph outlines of all the
+// glyphs it contains" (Sizing the Initial Letter Box), of which it has none: it is as tall as a two-line letter's
+// content area (45px, as InitialLetter.ADropCapExcludesTheLinesBesideIt's) and as wide as its edges, so an empty one
+// excludes nothing and the first line's text starts at its start. With a 2px border it is 4px wide and 49px tall, its
+// border 2px above the first line, which it moves down by that (InitialLetter.ARaisedCapMovesTheLinesDown).
+TEST(InitialLetter, ALetterWithNoText) {
+  for (const char * inner : {"", "<b></b>"}) {
+    Page p(std::string("<div id=a><span id=s>") + inner + "</span>XX <span id=t>XX</span> XX XX XX XX XX XX</div>",
+        std::string(kBase) + "#a{width:200px} #s{initial-letter:2}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.at(p.el("#s")), R(0, 0, 0, 45)) << inner;
+    EXPECT_EQ(l.at(p.el("#t")), R(60, 0, 40, 20)) << inner;
+    EXPECT_EQ(l.at(p.el("#a")).h, px(60)) << inner;
+  }
+  Page p("<div id=a><span id=s></span>XX <span id=t>XX</span> XX XX XX XX</div>",
+      std::string(kBase) + "#a{width:200px} #s{initial-letter:2;border:2px solid}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_EQ(l.at(p.el("#s")), R(0, 0, 4, 49));
+  EXPECT_EQ(l.at(p.el("#t")), R(64, 2, 40, 20));
+}
+
 TEST(InitialLetter, Refusals) {
   refusals({
       {"<div id=a>XX</div>", "#a::first-letter{initial-letter:2}", nullptr},
@@ -1560,7 +1586,7 @@ TEST(InitialLetter, Refusals) {
           "initial-letter on a box whose content holds an atomic inline, a forced line break or ruby (3.9e)"},
       {"<div id=a><span id=s>X<i style=display:inline-block>X</i></span></div>", "#s{initial-letter:2}",
           "initial-letter on a box whose content holds an atomic inline, a forced line break or ruby (3.9e)"},
-      {"<div id=a><span id=s><b></b></span>X</div>", "#s{initial-letter:2}", "initial-letter on a box with no text (3.9e)"},
+      {"<div id=a><span id=s><b></b></span>X</div>", "#s{initial-letter:2}", nullptr}, // (InitialLetter.ALetterWithNoText)
       // An atomic initial letter (InitialLetter.AnAtomicInitialLetter), and what it is not laid out with.
       {"<div id=a><span id=s>XX</span></div>", "#s{initial-letter:2;display:inline-block}", nullptr},
       {"<div id=a><span id=s>XX</span></div>", "#s{initial-letter:2.5;display:inline-block}",

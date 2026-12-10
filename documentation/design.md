@@ -2459,11 +2459,15 @@ whose ancestors there have `initial-letter: normal` being the letter
 letter's used size; "These used font size calculations do not affect the
 computed font-size" (§7.2). The letter's edges are its fragment's; each box in
 it is a fragment in the letter's, with its own edges, from that paragraph's
-one line. Refused (3.9e): content holding a box whose computed font-size is not
-the letter's, which is CSS Inline 3's open question (ISSUE 4988: "What about
-inheritance to descendants?"); content holding an atomic inline, a forced line
-break or ruby; and a letter with no text. A refused one is an ordinary inline
-box.
+one line. A letter with no text, which the property applies to as to any
+other first-most box, has a content box that fits "the specified sink" and
+"the glyph outlines of all the glyphs it contains" (Sizing the Initial Letter
+Box), none: it is as tall as any letter at its used size (its font's content
+area, which holds the sink) and as wide as its edges. Refused (3.9e):
+content holding a box whose computed font-size is not the letter's, which is
+CSS Inline 3's open question (ISSUE 4988: "What about inheritance to
+descendants?"); and content holding an atomic inline, a forced line break or
+ruby. A refused one is an ordinary inline box.
 
 An atomic inline there (an inline-block or a replaced element) is an *atomic
 initial letter* (Initial Letter Layout: "the sizing of the box ... and layout

@@ -8230,22 +8230,19 @@ const char * glay__inline_letter_content(const GLAY_InlineEnv * env, const GLAY_
   const GMARK_CSS_Computed_Style * s = box_style(box);
   const GLAY_Box * k = glay_box_first_child(box);
   double size = 0;
-  bool clamped = false, text = false;
-  size_t n = 0;
-  const char * t = glay_box_text(box, &n);
+  bool clamped = false;
   *step = "3.9e";
-  text = t && n;
   if (!s) {
     return "initial-letter on a box with no style";
   }
   read_size(env, s, &size, &clamped);
   while (k) {
     bool descend = false;
-    if (glay__inline_text(env, k)) {
-      t = glay_box_text(k, &n);
-      text = text || (t && n);
-    }
-    else if (glay_box_mode(k) == &env->inline_mode && glay__ruby_role(env, k) == GLAY_RUBY_NONE && box_style(k)) {
+    /* Text is its glyphs. A letter with none is laid out too: its content box fits "the specified sink" and "the glyph
+       outlines of all the glyphs it contains" (CSS Inline 3, Sizing the Initial Letter Box), so it is its content area at
+       its used size, its edges, and no advance. */
+    if (!glay__inline_text(env, k) && glay_box_mode(k) == &env->inline_mode && glay__ruby_role(env, k) == GLAY_RUBY_NONE &&
+        box_style(k)) {
       /* An inline box: laid out in the letter's paragraph at its used size, which "do[es] not affect the computed
          font-size" (7.2); what a descendant of another computed size is set at is the open question. */
       double own = 0;
@@ -8254,11 +8251,9 @@ const char * glay__inline_letter_content(const GLAY_InlineEnv * env, const GLAY_
         return "initial-letter on a box whose content holds a box of another font-size (CSS Inline 3, ISSUE 4988: \"What about "
                "inheritance to descendants?\")";
       }
-      t = glay_box_text(k, &n);
-      text = text || (t && n);
       descend = glay_box_first_child(k) != NULL;
     }
-    else {
+    else if (!glay__inline_text(env, k)) {
       return "initial-letter on a box whose content holds an atomic inline, a forced line break or ruby";
     }
     if (descend) {
@@ -8269,9 +8264,6 @@ const char * glay__inline_letter_content(const GLAY_InlineEnv * env, const GLAY_
       k = glay_box_parent(k);
     }
     k = k && k != box ? glay_box_next_sibling(k) : NULL;
-  }
-  if (!text) {
-    return "initial-letter on a box with no text";
   }
   *step = NULL;
   return NULL;
