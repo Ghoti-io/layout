@@ -203,15 +203,45 @@ void lay(TextContext & cx, Laid & out) {
 const char * const kAhem = "body{font:20px/1 Ahem}";
 const char * const kLato = "body{font:31.25px/40px Lato} .m{width:max-content}";
 
-// Liang's patterns for the tests: a break between c and d, nowhere else.
-GLAY_HyphenationPatterns patterns(const char * language) {
+// Liang's patterns for the tests: a break between c and d, nowhere else; or (`other`) between b and c.
+GLAY_HyphenationPatterns patterns(const char * language, bool other = false) {
   static const char text[] = "c1d";
+  static const char text_other[] = "b1c";
   GLAY_HyphenationPatterns h{};
   h.language = language;
-  h.patterns = text;
-  h.patterns_length = sizeof text - 1;
+  h.patterns = other ? text_other : text;
+  h.patterns_length = (other ? sizeof text_other : sizeof text) - 1;
   return h;
 }
+
+const char * const kZoneRefusal = "hyphenate-limit-zone: a calculation other than a length plus a percentage, neither negative "
+                                  "(layout-inline takes a length and a fraction of each line's width) (1b)";
+
+// The style of node `n` as a span is given it (glay__text_span()), with the store that keeps what it points at.
+struct SpanOf {
+  GLAY_TextStore store{};
+  GLAYINLINE_TextStyle ts{};
+  GMARK_CSS_Computed_Style * style = nullptr;
+  SpanOf(Page & p, const void * n) {
+    const GLAY_StyledTree * t = p.t();
+    uint64_t version = 0;
+    GLAY_Error e{};
+    GLAY_TextProps props;
+    store.a = glay_allocator_default();
+    std::memset(&ts, 0, sizeof ts);
+    ts.size = 20;
+    EXPECT_EQ(t->style(t->user, n, GLAY_PSEUDO_NONE, &style, &version, &e), GLAY_OK);
+    EXPECT_EQ(glay__text_props_init(&props, registry(), &e), GLAY_OK);
+    GLAY_Lang lang{};
+    EXPECT_EQ(glay__text_span(&props, style, nullptr, nullptr, 0, lang, &ts, &store, &e), GLAY_OK);
+  }
+  SpanOf(const SpanOf &) = delete;
+  SpanOf & operator=(const SpanOf &) = delete;
+  ~SpanOf() {
+    glay__text_store_free(&store);
+    gmark_css_computed_free(style);
+  }
+};
 
 } // namespace
 
@@ -241,14 +271,379 @@ TEST(Hyphens, ALanguageWithNoPatternsIsRefused) {
   EXPECT_EQ(l.at(p.el("#a")), R(0, 0, 80, 20));
 }
 
-// The paragraph is hyphenated with its block container's language: an inline box in another, served by other patterns,
-// is refused (layout-inline takes one hyphenator a paragraph).
-TEST(Hyphens, AnInlineBoxInAnotherLanguageIsRefused) {
-  Page p("<div lang=en>abcdef <span lang=de>abcdef</span></div>", std::string(kAhem) + "div{width:80px;hyphens:auto}");
-  TextContext cx(p, {patterns("en"), patterns("de")});
+// CSS Text 4, #hyphenation: "the content language ... determines the hyphenation dictionary", so each inline box's text
+// is broken by its own language's patterns. In 80px (four glyphs) the English "abcdef" breaks between c and d, "abc-" and
+// "def"; the German "abcxyz" between b and c ("ab-", "cxyz"), where English patterns have no point and it would stand
+// whole, 120px wide, on its own line.
+TEST(Hyphens, EachInlineBoxTakesItsLanguagesPatterns) {
+  Page p("<div lang=en><span id=e>abcdef</span> <span id=g lang=de>abcxyz</span></div>",
+      std::string(kAhem) + "div{width:80px;hyphens:auto}");
+  TextContext cx(p, {patterns("en"), patterns("de", true)});
   Laid l;
   ASSERT_NO_FATAL_FAILURE(lay(cx, l));
-  EXPECT_TRUE(cx.refused_with("hyphens: auto in text whose language is not its block container's (1b)")) << cx.all();
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.all();
+  EXPECT_EQ(l.at(p.el("#e")).y, 0);
+  EXPECT_EQ(l.at(p.el("#e")).h, px(40));
+  EXPECT_EQ(l.at(p.el("#g")), R(0, 40, 80, 40));
+}
+
+// An inline box in a language no patterns were given for is refused for itself (step `-`) and not hyphenated; the
+// block's text around it still is.
+TEST(Hyphens, AnInlineBoxInALanguageWithNoPatternsIsNotHyphenated) {
+  Page p("<div lang=en><span id=e>abcdef</span> <span id=g lang=fr>abcdef</span></div>",
+      std::string(kAhem) + "div{width:80px;hyphens:auto}");
+  TextContext cx(p, {patterns("en")});
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  EXPECT_TRUE(cx.refused_with("hyphens: auto in a language no hyphenation patterns were given for (-)")) << cx.all();
+  EXPECT_EQ(l.at(p.el("#e")).y, 0);
+  EXPECT_EQ(l.at(p.el("#e")).h, px(40));
+  EXPECT_EQ(l.at(p.el("#g")), R(0, 40, 120, 20));
+}
+
+// layout-inline's hyphenator is told a span's language by its OpenType language system: two languages with other patterns
+// in one system (here by font-language-override) cannot be told apart, which is refused; the text is laid out with the
+// patterns of the first (English's, so the German box's "abcxyz" is not broken).
+TEST(Hyphens, TwoLanguagesInOneLanguageSystemAreRefused) {
+  Page p("<div lang=en><span id=e>abcdef</span> <span id=g lang=de style='font-language-override:\"ENG\"'>abcxyz</span></div>",
+      std::string(kAhem) + "div{width:80px;hyphens:auto}");
+  TextContext cx(p, {patterns("en"), patterns("de", true)});
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  EXPECT_TRUE(cx.refused_with("hyphens: auto in text of two languages with other hyphenation patterns that one OpenType "
+                              "language system stands for (layout-inline's hyphenator is told a span's language by that "
+                              "system alone) (1b)"))
+      << cx.all();
+  EXPECT_EQ(l.at(p.el("#e")).y, 0);
+  EXPECT_EQ(l.at(p.el("#e")).h, px(40));
+  EXPECT_EQ(l.at(p.el("#g")), R(0, 40, 120, 20));
+  // The same two languages in their own systems: laid out by each one's patterns.
+  Page q("<div lang=en><span id=e>abcdef</span> <span id=g lang=de>abcxyz</span></div>",
+      std::string(kAhem) + "div{width:80px;hyphens:auto}");
+  TextContext cq(q, {patterns("en"), patterns("de", true)});
+  Laid m;
+  ASSERT_NO_FATAL_FAILURE(lay(cq, m));
+  EXPECT_TRUE(cq.refused.features.empty()) << cq.all();
+  EXPECT_EQ(m.at(q.el("#g")), R(0, 40, 80, 40));
+  // On the first line only, where a ::first-line sets the language system of both: refused as well.
+  Page f("<div lang=en>abcdef <span lang=de>abcxyz</span></div>",
+      std::string(kAhem) + "div{width:80px;hyphens:auto} div::first-line{font-language-override:\"ENG\"}");
+  TextContext cf(f, {patterns("en"), patterns("de", true)});
+  Laid o;
+  ASSERT_NO_FATAL_FAILURE(lay(cf, o));
+  EXPECT_TRUE(cf.refused_with("hyphens: auto in text of two languages with other hyphenation patterns that one OpenType "
+                              "language system stands for (layout-inline's hyphenator is told a span's language by that "
+                              "system alone) (1b)"))
+      << cf.all();
+  // Text that holds no word (punctuation and spaces) is asked about by no hyphenator, so its language is no ambiguity.
+  Page r("<div lang=en>abcdef<span lang=de style='font-language-override:\"ENG\"'>, </span>abcdef</div>",
+      std::string(kAhem) + "div{width:80px;hyphens:auto}");
+  TextContext cr(r, {patterns("en"), patterns("de", true)});
+  Laid n;
+  ASSERT_NO_FATAL_FAILURE(lay(cr, n));
+  EXPECT_TRUE(cr.refused.features.empty()) << cr.all();
+}
+
+// CSS Text 4, #hyphenate-character: the string a hyphenated line ends with in place of the hyphen, which counts in the
+// line's width. The min-content width of "abcdefghijkl" is the wider of the two pieces its hyphenation point leaves:
+// "defghijkl", 180px, or "abc" with the string: 200px with seven "=", and with "0123456789", cut to its first 8 characters
+// (HyphenateCharacterIsCutAtAClusterWithinEight), 220px (260px uncut).
+TEST(Hyphens, HyphenateCharacterEndsTheLine) {
+  const struct {
+    const char * value;
+    int width;
+  } cases[] = {{"auto", 180}, {"'=='", 180}, {"'======='", 200}, {"''", 180}, {"'0123456789'", 220}};
+  for (const auto & k : cases) {
+    Page p("<div id=a lang=en>abcdefghijkl</div>",
+        std::string(kAhem) + "div{width:min-content;hyphens:auto;hyphenate-character:" + k.value + "}");
+    TextContext cx(p, {patterns("en")});
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    EXPECT_TRUE(cx.refused.features.empty()) << k.value << ": " << cx.all();
+    EXPECT_EQ(l.at(p.el("#a")), R(0, 0, k.width, 40)) << k.value;
+  }
+}
+
+// layout-inline takes at most 8 characters: a longer string is cut to the whole typographic character units that fit
+// ("it must not truncate only part of a typographic character unit"), so a cluster that would end past the eighth is
+// dropped whole, and a first cluster longer than 8 leaves nothing. `auto` is NULL.
+TEST(Hyphens, HyphenateCharacterIsCutAtAClusterWithinEight) {
+  const struct {
+    const char * value;
+    const char * kept; // nullptr: auto
+  } cases[] = {
+      {"auto", nullptr},
+      {"'='", "="},
+      {"''", ""},
+      {"'01234567'", "01234567"},
+      {"'0123456789'", "01234567"},
+      // h and U+0301 are one cluster, the eighth and ninth characters.
+      {"'abcdefgh\xCC\x81'", "abcdefg"},
+      {"'abcdefg\xCC\x81'", "abcdefg\xCC\x81"},
+      // e and eight combining acute accents: one cluster of nine.
+      {"'e\xCC\x81\xCC\x81\xCC\x81\xCC\x81\xCC\x81\xCC\x81\xCC\x81\xCC\x81'", ""},
+  };
+  for (const auto & k : cases) {
+    Page p("<div id=a>X</div>", std::string("div{hyphenate-character:") + k.value + "}");
+    SpanOf s(p, p.el("#a"));
+    if (!k.kept) {
+      EXPECT_EQ(s.ts.hyphenate_character, nullptr) << k.value;
+    } else {
+      ASSERT_NE(s.ts.hyphenate_character, nullptr) << k.value;
+      EXPECT_STREQ(s.ts.hyphenate_character, k.kept) << k.value;
+    }
+  }
+}
+
+// CSS Text 4, #hyphenate-limit-lines: at most that many successive lines end hyphenated, and a line that could end only
+// at a forbidden point overflows. "abcdcdcd" in 80px breaks "abc-", "dc-", "dcd" with no limit; under 1 the second line
+// cannot end hyphenated and runs to the word's end ("dcdcd", 100px); under 0 no line may, and the word stands whole.
+TEST(Hyphens, LimitLines) {
+  const struct {
+    const char * style;
+    int lines;
+  } cases[] = {{"", 3}, {"hyphenate-limit-lines:no-limit", 3}, {"hyphenate-limit-lines:2", 3},
+      {"hyphenate-limit-lines:1", 2}, {"hyphenate-limit-lines:0", 1}};
+  for (const auto & k : cases) {
+    Page p("<div id=a lang=en>abcdcdcd</div>", std::string(kAhem) + "div{width:80px;hyphens:auto;" + k.style + "}");
+    TextContext cx(p, {patterns("en")});
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    EXPECT_TRUE(cx.refused.features.empty()) << k.style << ": " << cx.all();
+    EXPECT_EQ(l.at(p.el("#a")).h, px(20 * k.lines)) << k.style;
+  }
+}
+
+// The count goes on across the ::first-line: the first line's paragraph ends "abc-", and the rest, laid out by the
+// element's paragraph, is told so (GLAYINLINE_FlowOptions::hyphenated_lines_before), so under a limit of 1 its first line
+// does not end hyphenated either.
+TEST(Hyphens, LimitLinesCountsAcrossTheFirstLine) {
+  Page p("<div id=a lang=en>abcdcdcd</div><div id=b lang=en style='hyphenate-limit-lines:no-limit'>abcdcdcd</div>",
+      std::string(kAhem) + "div{width:80px;hyphens:auto;hyphenate-limit-lines:1} div::first-line{font-kerning:none}");
+  TextContext cx(p, {patterns("en")});
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.all();
+  EXPECT_EQ(l.at(p.el("#a")).h, px(40));
+  EXPECT_EQ(l.at(p.el("#b")).h, px(60));
+}
+
+// A justified paragraph under text-fit is laid out again without justification to measure its lines, from where the
+// ::first-line's paragraph stopped: told that its line before ended hyphenated, it breaks as the paragraph did ("dcdcd"
+// on one line under a limit of 1), and is not found to break differently.
+TEST(Hyphens, LimitLinesCountsInTextFitsPlainLayout) {
+  Page p("<div id=a lang=en>abcdcdcd</div>",
+      std::string(kAhem) + "div{width:80px;hyphens:auto;hyphenate-limit-lines:1;text-align:justify;text-fit:grow per-line}"
+                           " div::first-line{font-kerning:none}");
+  TextContext cx(p, {patterns("en")});
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.all();
+  EXPECT_EQ(l.at(p.el("#a")).h, px(40));
+}
+
+// The empty hyphenate-character shows nothing, and a line that ends there still ends at a hyphenation point: the count
+// goes on across the ::first-line as it does with a hyphen ("abc", then "dcdcd" overflowing under a limit of 1).
+TEST(Hyphens, LimitLinesCountsALineThatShowsNoHyphen) {
+  Page p("<div id=a lang=en>abcdcdcd</div><div id=b lang=en style='hyphenate-limit-lines:no-limit'>abcdcdcd</div>",
+      std::string(kAhem) +
+          "div{width:80px;hyphens:auto;hyphenate-limit-lines:1;hyphenate-character:''} div::first-line{font-kerning:none}");
+  TextContext cx(p, {patterns("en")});
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.all();
+  EXPECT_EQ(l.at(p.el("#a")).h, px(40));
+  EXPECT_EQ(l.at(p.el("#b")).h, px(60));
+}
+
+// hyphenate-limit-zone, -lines and -last apply to block containers (CSS Text 4, 6.4), and a ::first-line takes "any
+// typesetting properties that apply to inline elements" (CSS Pseudo 4, 2.4): its values of them do nothing, and are not
+// refused. Under the block's limits "abcdcdcd" in 80px breaks "abc-", "dc-", "dcd".
+TEST(Hyphens, AFirstLinesLimitsDoNothing) {
+  Page p("<div id=a lang=en>abcdcdcd</div>",
+      std::string(kAhem) + "div{width:80px;hyphens:auto} div::first-line{hyphenate-limit-lines:0;hyphenate-limit-last:always;"
+                           "hyphenate-limit-zone:100%}");
+  TextContext cx(p, {patterns("en")});
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.all();
+  EXPECT_EQ(l.at(p.el("#a")).h, px(60));
+}
+
+// CSS Text 4, #hyphenate-limit-last: `always` keeps the last full line (here the first of two) from ending hyphenated, so
+// the word stands whole. No column, page or spread break ends a paragraph of layout's yet, so the other values restrict
+// nothing.
+TEST(Hyphens, LimitLast) {
+  const struct {
+    const char * value;
+    int lines;
+  } cases[] = {{"none", 2}, {"always", 1}, {"column", 2}, {"page", 2}, {"spread", 2}};
+  for (const auto & k : cases) {
+    Page p("<div id=a lang=en>abcdef</div>",
+        std::string(kAhem) + "div{width:80px;hyphens:auto;hyphenate-limit-last:" + k.value + "}");
+    TextContext cx(p, {patterns("en")});
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    EXPECT_TRUE(cx.refused.features.empty()) << k.value << ": " << cx.all();
+    EXPECT_EQ(l.at(p.el("#a")).h, px(20 * k.lines)) << k.value;
+  }
+}
+
+// CSS Text 4, #hyphenate-limit-zone: a line ends hyphenated only where its last other break would leave more room
+// unfilled than the zone, a length or a percentage of the line box's width. In 120px "a abc-" fits; its other break, after
+// "a ", leaves at least 80px. A zone of 60px (50%) is less, and the line is hyphenated: "abcdef" is on both lines. One of
+// 100px, 90% (108px), or calc(40px + 50%) is not, and "abcdef" goes whole to the second line. A refused zone is laid out
+// as 0.
+TEST(Hyphens, LimitZone) {
+  const struct {
+    const char * value;
+    bool hyphenated;
+    bool refused;
+    int zoom;
+  } cases[] = {{"0", true, false, 1}, {"60px", true, false, 1}, {"50%", true, false, 1}, {"100px", false, false, 1},
+      {"90%", false, false, 1}, {"calc(40px + 50%)", false, false, 1}, {"calc(10px + 25%)", true, false, 1},
+      {"calc(10px + 50%)", true, false, 1},
+      {"min(100px, 90%)", true, true, 1},
+      // Zoomed as every length is (CSS Viewport 1): at zoom 2 the text, the width and a 100px zone all double, so the
+      // line is not hyphenated, where an unzoomed 100px zone would be less than the room left.
+      {"100px", false, false, 2}, {"calc(20px + 10%)", true, false, 2}};
+  for (const auto & k : cases) {
+    Page p("<div lang=en><span>a</span> <span id=w>abcdef</span></div>",
+        std::string(kAhem) + "div{width:120px;hyphens:auto;zoom:" + std::to_string(k.zoom) + ";hyphenate-limit-zone:" + k.value + "}");
+    TextContext cx(p, {patterns("en")});
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    if (k.refused) {
+      EXPECT_EQ(cx.refused.features, std::vector<std::string>{kZoneRefusal}) << k.value;
+    } else {
+      EXPECT_TRUE(cx.refused.features.empty()) << k.value << ": " << cx.all();
+    }
+    EXPECT_EQ(l.at(p.el("#w")).y, k.hyphenated ? 0 : px(20 * k.zoom)) << k.value;
+    EXPECT_EQ(l.at(p.el("#w")).h, px((k.hyphenated ? 40 : 20) * k.zoom)) << k.value;
+  }
+}
+
+// ---- font-variant-emoji, text-transform: math-auto, text-emphasis-skip, text-justify (CSS Fonts 4, CSS Text 4, MathML
+// Core, CSS Text Decoration 4) ----
+
+// CSS Fonts 4, #font-variant-emoji-prop: each value is layout-inline's, which presents the emoji presentation
+// participating characters by it; laid out without a fallback provider, it is not refused. The choice it makes is not
+// tested by geometry: no pinned test font has color glyph tables or a format 14 cmap, so no face prefers either
+// presentation.
+TEST(TextProperties, FontVariantEmojiReachesTheSpan) {
+  const struct {
+    const char * value;
+    GLAYINLINE_FontVariantEmoji want;
+  } cases[] = {{"normal", GLAYINLINE_FONT_VARIANT_EMOJI_NORMAL}, {"text", GLAYINLINE_FONT_VARIANT_EMOJI_TEXT},
+      {"emoji", GLAYINLINE_FONT_VARIANT_EMOJI_EMOJI}, {"unicode", GLAYINLINE_FONT_VARIANT_EMOJI_UNICODE}};
+  for (const auto & k : cases) {
+    Page p("<div id=a>X</div>", std::string("div{font-variant-emoji:") + k.value + "}");
+    SpanOf s(p, p.el("#a"));
+    EXPECT_EQ(s.ts.font_variant_emoji, k.want) << k.value;
+  }
+  Page p("<div>X\xE2\x98\xBA</div>", std::string(kAhem) + "div{font-variant-emoji:emoji}");
+  TextContext cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.all();
+}
+
+// The fallback provider is asked for a face by character alone (GFNT_FontProvider::font_for has no presentation), so
+// with one a value other than normal is refused; normal is not.
+TEST(TextProperties, FontVariantEmojiIsRefusedWithAFallbackProvider) {
+  static GLAY_Fonts with_provider;
+  with_provider = *named_fonts();
+  with_provider.provider.font_for = [](void *, uint32_t, GFNT_Tag, GFNT_Tag, const GFNT_Face *) -> const GFNT_Face * {
+    return nullptr;
+  };
+  const std::string refusal = "font-variant-emoji other than normal with a fallback font provider (it is asked for a face "
+                              "by character, with no presentation to choose by) (1b)";
+  for (const char * v : {"text", "emoji", "unicode", "normal"}) {
+    Page p("<div>X</div>", std::string(kAhem) + "div{font-variant-emoji:" + v + "}");
+    TextContext cx(p, {}, false, &with_provider);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    EXPECT_EQ(cx.refused.features,
+        std::string(v) == "normal" ? std::vector<std::string>{} : std::vector<std::string>{refusal})
+        << v;
+  }
+}
+
+// MathML Core, "The math-auto transform": "On text nodes containing a single character", a character of the Original
+// column becomes its italic: x is U+1D465 (𝑥). A text node of more characters is not transformed, nor is one character of
+// it set off by a ::first-letter. Lato has no U+1D465, so the italic is set as a missing glyph, of another width than x's.
+TEST(TextProperties, MathAutoTransformsATextNodeOfOneCharacter) {
+  Page p("<div class=m id=a style='text-transform:math-auto'>x</div>"
+         "<div class=m id=b>x</div>"
+         "<div class=m id=c>\xF0\x9D\x91\xA5</div>"
+         "<div class=m id=d style='text-transform:math-auto'>xx</div>"
+         "<div class=m id=e>xx</div>"
+         "<div class=m id=f style='text-transform:math-auto'><span>x</span>x</div>"
+         "<div class=m id=g>\xF0\x9D\x91\xA5\xF0\x9D\x91\xA5</div>"
+         "<div class=m id=h style='text-transform:math-auto'>xx</div>"
+         "<div class=m id=i style='text-transform:math-auto'>x\xCC\x81</div>"
+         "<div class=m id=j>x\xCC\x81</div>",
+      std::string(kLato) + "#h::first-letter{color:red}");
+  TextContext cx(p, {}, true);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  ASSERT_NE(l.at(p.el("#b")).w, l.at(p.el("#c")).w) << "the test needs x and its italic to differ in width";
+  EXPECT_EQ(l.at(p.el("#a")).w, l.at(p.el("#c")).w);
+  EXPECT_EQ(l.at(p.el("#d")).w, l.at(p.el("#e")).w);
+  EXPECT_EQ(l.at(p.el("#f")).w, l.at(p.el("#g")).w);
+  EXPECT_EQ(l.at(p.el("#h")).w, l.at(p.el("#e")).w);
+  // x and U+0301 are two characters of one text node: not transformed.
+  EXPECT_EQ(l.at(p.el("#i")).w, l.at(p.el("#j")).w);
+}
+
+// CSS Text Decoration 4, #text-emphasis-skip: which characters take no mark. Marks are 10px over 20px Ahem text with no
+// half-leading, so a line with a mark is 30px tall and one without 20px (Refusals.EmphasisMarksAreRefusedWhere-
+// TheHalfLeadingDecides). X is a narrow letter, `.` punctuation, `#` punctuation marked as a symbol (as `%`, `&`, `@`).
+TEST(TextProperties, EmphasisSkip) {
+  const struct {
+    const char * text;
+    const char * skip;
+    int height;
+  } cases[] = {
+      {"X", "spaces punctuation", 30}, {"X", "spaces", 30}, {"X", "narrow", 20}, {"X", "symbols", 30},
+      {".", "spaces punctuation", 20}, {".", "spaces", 30}, {".", "punctuation narrow", 20},
+      {"#", "spaces punctuation", 30}, {"#", "symbols", 20}, {"#", "punctuation", 30},
+  };
+  for (const auto & k : cases) {
+    Page p(std::string("<div id=a>") + k.text + "</div>",
+        std::string(kAhem) + "div{text-emphasis-style:dot;text-emphasis-skip:" + k.skip + "}");
+    TextContext cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    EXPECT_TRUE(cx.refused.features.empty()) << k.text << " " << k.skip << ": " << cx.all();
+    EXPECT_EQ(l.at(p.el("#a")).h, px(k.height)) << k.text << " " << k.skip;
+  }
+}
+
+// CSS Text 4, #text-justify-property: `ruby` is layout-inline's RUBY; `no-compress` beside a value is that value, and
+// alone `auto` (layout-inline compresses no spacing).
+TEST(TextProperties, TextJustifyRubyAndNoCompress) {
+  const struct {
+    const char * value;
+    GLAYINLINE_Justify want;
+  } cases[] = {{"auto", GLAYINLINE_JUSTIFY_AUTO}, {"ruby", GLAYINLINE_JUSTIFY_RUBY}, {"ruby no-compress", GLAYINLINE_JUSTIFY_RUBY},
+      {"no-compress", GLAYINLINE_JUSTIFY_AUTO}, {"inter-word no-compress", GLAYINLINE_JUSTIFY_INTER_WORD},
+      {"no-compress inter-character", GLAYINLINE_JUSTIFY_INTER_CHARACTER}, {"none", GLAYINLINE_JUSTIFY_NONE}};
+  for (const auto & k : cases) {
+    Page p("<div id=a>X</div>", std::string("div{text-justify:") + k.value + "}");
+    const GLAY_StyledTree * t = p.t();
+    GMARK_CSS_Computed_Style * style = nullptr;
+    uint64_t version = 0;
+    GLAY_Error e{};
+    ASSERT_EQ(t->style(t->user, p.el("#a"), GLAY_PSEUDO_NONE, &style, &version, &e), GLAY_OK);
+    GLAY_TextProps props;
+    ASSERT_EQ(glay__text_props_init(&props, registry(), &e), GLAY_OK);
+    GLAYINLINE_ParagraphOptions po;
+    std::memset(&po, 0, sizeof po);
+    glay__text_paragraph(&props, style, nullptr, &po);
+    EXPECT_EQ(po.justify, k.want) << k.value;
+    gmark_css_computed_free(style);
+  }
 }
 
 // The language sets the case mapping: Turkish lowercases I to the dotless ı (488 units in Lato) and English to i (487).
@@ -524,9 +919,6 @@ TEST(Refusals, TextValuesAreRefusedByName) {
     const char * style;
     const char * refusal;
   } cases[] = {
-      {"<div>X</div>", "div{font-variant-emoji:emoji}", "font-variant-emoji (1b)"},
-      {"<div>X</div>", "div{text-transform:math-auto}", "text-transform: math-auto (1b)"},
-      {"<div>X</div>", "div{hyphenate-character:'='}", "hyphenate-character: a string (1b)"},
       {"<div>X</div>", "div{text-autospace:punctuation}",
           "text-autospace: punctuation (the pinned text defines it only by a reference outside the pin) (out)"},
       {"<div>X</div>", "div{white-space-trim:discard-before}", "white-space-trim (1b)"},
@@ -535,21 +927,18 @@ TEST(Refusals, TextValuesAreRefusedByName) {
       {"<div><span style='wrap-inside:avoid'>X</span></div>", "", "wrap-inside: avoid (1b)"},
       {"<div>X</div>", "div{line-padding:2px}", "line-padding (1b)"},
       {"<div>X</div>", "div{line-fit-edge:text}", "line-fit-edge (1b)"},
-      {"<div>X</div>", "div{text-justify:ruby}", "text-justify: ruby or no-compress (1b)"},
-      {"<div>X</div>", "div{word-break:manual}", "word-break: manual (1b)"},
-      {"<div>X</div>", "div{hyphenate-limit-lines:2}", "hyphenate-limit-lines (1b)"},
-      {"<div>X</div>", "div{hyphenate-limit-last:always}", "hyphenate-limit-last (1b)"},
-      {"<div>X</div>", "div{hyphenate-limit-zone:4px}", "hyphenate-limit-zone (1b)"},
+      // A zone that is no length plus a fraction of the line (Hyphens.LimitZone lays the rest out).
+      {"<div>X</div>", "div{hyphenate-limit-zone:min(8px, 10%)}", kZoneRefusal},
+      {"<div>X</div>", "div{hyphenate-limit-zone:calc(20px - 5%)}", kZoneRefusal},
       {"<div>X</div>", "div{text-group-align:start}", "text-group-align (1b)"},
       {"<div>X <span style='word-break:break-all'>X</span></div>", "",
           "word-break: an inline box's other than its block container's (1b)"},
       {"<div>X <span style='text-justify:inter-character'>X</span></div>", "",
           "text-justify: an inline box's other than its block container's (1b)"},
       // A ::first-line's text is checked as its element's is (FirstLine.TextPropertiesAreTheLinesOwn).
-      {"<div>X</div>", "div::first-line{text-transform:math-auto}", "text-transform: math-auto (1b)"},
+      {"<div>X</div>", "div::first-line{word-space-transform:ideographic-space}", "word-space-transform (1b)"},
       {"<div>X</div>", "div::first-line{word-break:break-all}", "::first-line: word-break other than its element's (1b)"},
       {"<div>X</div>", "div::first-line{text-wrap-style:balance}", "::first-line: text-wrap-style other than its element's (1b)"},
-      {"<div>X</div>", "div::first-line{font-variant-emoji:emoji}", "font-variant-emoji (1b)"},
   };
   for (const Case & k : cases) {
     Page p(k.body, std::string(kAhem) + k.style);
@@ -615,6 +1004,15 @@ TEST(Refusals, BuiltValuesAreNotRefused) {
       "div{word-break:keep-all}",
       "div{text-transform:uppercase full-width full-size-kana}",
       "div{hyphenate-limit-zone:0}",
+      "div{hyphenate-limit-zone:calc(4px + 10%);hyphenate-limit-lines:2;hyphenate-limit-last:always}",
+      "div{hyphenate-limit-last:spread} span{hyphenate-limit-zone:5px;hyphenate-limit-lines:1;hyphenate-limit-last:page}",
+      "div{text-justify:ruby no-compress}",
+      "div{word-break:manual}",
+      "div{text-transform:math-auto}",
+      "div::first-line{text-transform:math-auto}",
+      "div{hyphenate-character:'=';text-emphasis:dot;text-emphasis-skip:narrow symbols}",
+      "div{font-variant-emoji:emoji} span{font-variant-emoji:text}",
+      "div::first-line{font-variant-emoji:unicode}",
       "div{text-justify:inter-character}",
       "div{word-break:break-all} span{word-break:break-all}",
       "div{text-combine-upright:all}",

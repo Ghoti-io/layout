@@ -553,7 +553,7 @@ TEST(FirstLine, AnAtomicInlinesContentIsCheckedOnTheLine) {
       {"<span id=s>X</span>", "#a::first-line{font-size:30px} #s{text-emphasis-style:dot;line-height:32px}",
           "text-emphasis-style: marks taller than twice the text's half-leading where it has some (CSS Ruby 1, 3.6 adds "
           "leading for the rest without naming the side; layout-inline adds it on the marks' side) (1b)"},
-      {"<span id=s>X</span>", "#a::first-line{font-size:30px} #s{text-transform:math-auto}", "text-transform: math-auto (1b)"},
+      {"<span id=s>X</span>", "#a::first-line{font-size:30px} #s{word-space-transform:ideographic-space}", "word-space-transform (1b)"},
       // Refused for its boxes and for its lines (a clamp), in it and in its twin alike: once.
       {"X<span id=s>Y</span>", "#a::first-line{font-size:30px} #s{display:contents;white-space:pre}",
           "white-space: text with no inline box of its own in layout-inline's paragraph (a display: contents element's, or an "
@@ -640,7 +640,7 @@ TEST(FirstLine, Refusals) {
           "#a{text-transform:uppercase} #a::first-line{text-transform:uppercase} #b{text-transform:none} #b::first-line{color:red}",
           nullptr},
       // Checked as the text they are set in: the root inline box's on the line, and a box's there.
-      {"<div id=a>X</div>", "#a::first-line{text-transform:math-auto}", "text-transform: math-auto (1b)"},
+      {"<div id=a>X</div>", "#a::first-line{word-space-transform:ideographic-space}", "word-space-transform (1b)"},
       {"<div id=a><span id=s>X</span></div>", "#a::first-line{text-emphasis-style:dot} #s{font-size:10px;line-height:12px}",
           "text-emphasis-style: marks taller than twice the text's half-leading where it has some (CSS Ruby 1, 3.6 adds "
           "leading for the rest without naming the side; layout-inline adds it on the marks' side) (1b)"},
@@ -652,11 +652,12 @@ TEST(FirstLine, Refusals) {
 
 // A box's style on the first line is checked as its own is, and what its own was refused for is not refused again.
 TEST(FirstLine, ARefusalIsNotRepeatedForTheLine) {
-  Page p("<div id=a><span id=s>X</span></div>", std::string(kBase) + "#a::first-line{font-size:30px} #s{text-transform:math-auto}");
+  Page p("<div id=a><span id=s>X</span></div>",
+      std::string(kBase) + "#a::first-line{font-size:30px} #s{word-space-transform:ideographic-space}");
   Context cx(p, false);
   Laid l;
   ASSERT_NO_FATAL_FAILURE(lay(l, cx));
-  EXPECT_EQ(std::count(cx.refused.features.begin(), cx.refused.features.end(), std::string("text-transform: math-auto (1b)")), 1);
+  EXPECT_EQ(std::count(cx.refused.features.begin(), cx.refused.features.end(), std::string("word-space-transform (1b)")), 1);
 }
 
 // ---- ::first-letter (CSS Pseudo 4, 3) ----

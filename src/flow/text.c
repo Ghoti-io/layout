@@ -24,6 +24,7 @@
 #include <ghoti.io/font/metrics.h>
 #include <ghoti.io/font/shape.h>
 #include <ghoti.io/font/variation.h>
+#include <ghoti.io/markup/css/css_math.h>
 #include <ghoti.io/unicode/break.h>
 #include <ghoti.io/unicode/utf.h>
 
@@ -352,31 +353,24 @@ void glay__text_store_free(GLAY_TextStore * s) {
     }                                                                                                                  \
   } while (0)
 
-GLAY_Result glay__text_check_span(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s, GLAY_TextRefuseFn refuse,
-    void * user, GLAY_Error * error) {
-  const GMARK_CSS_Value * v;
+GLAY_Result glay__text_check_span(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s, bool provider,
+    GLAY_TextRefuseFn refuse, void * user, GLAY_Error * error) {
   /* CSS Fonts 4, 6.8: the functional values of font-variant-alternates name feature values through the family's
      @font-feature-values, which inline layout resolves with the faces (inline.c, alternates_check()). */
-  /* CSS Fonts 4, 6.11: the presentation chosen among the faces, which layout-inline's fallback has no input for. */
-  if (!is(root(s, t->font_variant_emoji), "normal")) {
-    REFUSE("font-variant-emoji", "1b");
-  }
-  if (has(root(s, t->text_transform), "math-auto")) {
-    REFUSE("text-transform: math-auto", "1b");
-  }
-  if (!is(root(s, t->hyphenate_character), "auto")) {
-    REFUSE("hyphenate-character: a string", "1b");
+  /* CSS Fonts 4, #font-variant-emoji-prop: font fallback "must take the presentation preference of these 'appended'
+     variation selectors into account". layout-inline chooses by it among the span's faces (glay__text_span()), and
+     asks a fallback provider only for a cluster none of them has, by character alone: the provider has no presentation
+     to choose by, so with one the value is refused. */
+  if (provider && !is(root(s, t->font_variant_emoji), "normal")) {
+    REFUSE("font-variant-emoji other than normal with a fallback font provider (it is asked for a face by character, "
+           "with no presentation to choose by)",
+        "1b");
   }
   if (has(root(s, t->text_autospace), "punctuation")) {
     REFUSE("text-autospace: punctuation (the pinned text defines it only by a reference outside the pin)", "out");
   }
-  /* text-emphasis-style: the marks' room in the line is checked against the font (inline.c, emphasis_check()). */
-  /* CSS Text Decoration 4, #text-emphasis-skip: layout-inline marks every unit but separators and punctuation, which is the initial
-     `spaces punctuation`. */
-  v = root(s, t->text_emphasis_skip);
-  if (!is(root(s, t->text_emphasis_style), "none") && !(has(v, "spaces") && has(v, "punctuation") && !has(v, "symbols") && !has(v, "narrow"))) {
-    REFUSE("text-emphasis-skip other than spaces punctuation", "1b");
-  }
+  /* text-emphasis-style: the marks' room in the line is checked against the font (inline.c, emphasis_check()); its
+     text-emphasis-skip is the annotation's (glay__text_emphasis()). */
   if (!is(root(s, t->white_space_trim), "none")) {
     REFUSE("white-space-trim", "1b");
   }
@@ -401,26 +395,84 @@ GLAY_Result glay__text_check_span(const GLAY_TextProps * t, const GMARK_CSS_Comp
   return GLAY_OK;
 }
 
+/* The largest length layout keeps (design.md §2), px: a longer one saturates to it. */
+#define LENGTH_MAX 33554431.984375
+
+/* `hyphenate-limit-zone` of `s` as layout-inline takes it (CSS Text 4, #hyphenate-limit-zone: a <length-percentage> whose
+   percentage "refers to length of the line box"): a length, px, scaled by the element's zoom as every computed length is
+   (CSS Viewport 1), plus a fraction of the line's width. False where the value is not that sum with both parts not
+   negative: a calculation that compares, steps or otherwise bends its percentage (min(), max(), clamp(), round(), ...),
+   or one that subtracts, is no length plus a fraction of each line's width, which is all layout-inline takes. A part
+   past what layout-inline holds saturates: a length at layout's largest, or a fraction at 1, leaves no line room the
+   zone does not cover, as any larger one does. */
+static bool zone_of(const GMARK_CSS_Value * v, double zoom, double * length, double * fraction) {
+  double len = 0, frac = 0;
+  *length = *fraction = 0;
+  v = glay__value_single(v);
+  if (!v) {
+    return false;
+  }
+  if (v->math) {
+    const GMARK_CSS_Math_Node * n = v->math->root;
+    const GMARK_CSS_Math_Node * const * kids = n ? &n : NULL;
+    size_t count = n ? 1 : 0;
+    if (!n || v->math->has_symbols) {
+      return false;
+    }
+    if (n->op == GMARK_CSS_MATH_SUM) {
+      kids = n->kids;
+      count = n->kid_count;
+    }
+    for (size_t i = 0; i < count; i++) {
+      const GMARK_CSS_Math_Node * k = kids[i];
+      if (k->op == GMARK_CSS_MATH_DIMENSION && k->unit == GMARK_CSS_UNIT_PX) {
+        len += k->value + k->value_lo;
+      }
+      else if (k->op == GMARK_CSS_MATH_PERCENT) {
+        /* The percentage as a factor, resolved by markup against a basis of 1 (design.md §2.1). The simplified sum
+           holds one percentage at most, and its remainder (value_lo) is below what a fraction of a line's width can
+           show. */
+        GMARK_CSS_Value pct;
+        double f = 0;
+        memset(&pct, 0, sizeof pct);
+        pct.kind = GMARK_CSS_VAL_PERCENTAGE;
+        pct.number = k->value;
+        if (!gmark_css_percentage_resolve(&pct, 1, &f)) {
+          return false;
+        }
+        frac += f;
+      }
+      else {
+        return false;
+      }
+    }
+  }
+  else if (v->kind == GMARK_CSS_VAL_PERCENTAGE) {
+    /* The percentage as a factor: markup's resolution against a basis of 1 (design.md §2.1). */
+    if (!gmark_css_percentage_resolve(v, 1, &frac)) {
+      return false;
+    }
+  }
+  else if (!px(v, &len)) {
+    return false;
+  }
+  len *= zoom;
+  if (!(len >= 0) || !(frac >= 0)) {
+    return false;
+  }
+  *length = len > LENGTH_MAX ? LENGTH_MAX : len;
+  *fraction = frac > 1 ? 1 : frac;
+  return true;
+}
+
 GLAY_Result glay__text_check_paragraph(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s, GLAY_TextRefuseFn refuse,
     void * user, GLAY_Error * error) {
-  const GMARK_CSS_Value * v = root(s, t->text_justify);
-  if (has(v, "ruby") || has(v, "no-compress")) {
-    REFUSE("text-justify: ruby or no-compress", "1b");
-  }
-  if (is(root(s, t->word_break), "manual")) {
-    REFUSE("word-break: manual", "1b");
-  }
-  if (!is(root(s, t->hyphenate_limit_lines), "no-limit")) {
-    REFUSE("hyphenate-limit-lines", "1b");
-  }
-  if (!is(root(s, t->hyphenate_limit_last), "none")) {
-    REFUSE("hyphenate-limit-last", "1b");
-  }
   {
-    const GMARK_CSS_Value * z = glay__value_single(root(s, t->hyphenate_limit_zone));
-    double d = 1;
-    if (!(z && ((z->kind == GMARK_CSS_VAL_PERCENTAGE && z->number == 0) || (px(z, &d) && d == 0)))) {
-      REFUSE("hyphenate-limit-zone", "1b");
+    double length, fraction;
+    if (!zone_of(root(s, t->hyphenate_limit_zone), gmark_css_computed_effective_zoom(s), &length, &fraction)) {
+      REFUSE("hyphenate-limit-zone: a calculation other than a length plus a percentage, neither negative (layout-inline "
+             "takes a length and a fraction of each line's width)",
+          "1b");
     }
   }
   if (!is(root(s, t->text_group_align), "none")) {
@@ -527,7 +579,10 @@ GLAY_Result glay__text_check_first_line(const GLAY_TextProps * t, const GMARK_CS
     const GMARK_CSS_Computed_Style * origin, GLAY_TextRefuseFn refuse, void * user, GLAY_Error * error) {
   /* What applies to text and is inherited, which layout-inline sets once for a paragraph (glay__text_paragraph(),
      glay__text_check_nested()): the first line's paragraph is the block's text laid out to the stop the ordinary one is
-     resumed at (inline.c), and both are made with the block's. */
+     resumed at (inline.c), and both are made with the block's. `hyphenate-limit-zone`, `-lines` and `-last` apply to
+     block containers (CSS Text 4, 6.4), not to inline elements, so not to a ::first-line, whose list (CSS Pseudo 4,
+     2.4) is "any typesetting properties that apply to inline elements" (a UA "may apply other properties as well",
+     which layout does not): its values of them do nothing, and the paragraph takes the block's. */
   static const struct {
     size_t offset;
     const char * feature;
@@ -541,9 +596,6 @@ GLAY_Result glay__text_check_first_line(const GLAY_TextProps * t, const GMARK_CS
       {offsetof(GLAY_TextProps, hanging_punctuation), "::first-line: hanging-punctuation other than its element's"},
       {offsetof(GLAY_TextProps, text_justify), "::first-line: text-justify other than its element's"},
       {offsetof(GLAY_TextProps, text_wrap_style), "::first-line: text-wrap-style other than its element's"},
-      {offsetof(GLAY_TextProps, hyphenate_limit_lines), "::first-line: hyphenate-limit-lines other than its element's"},
-      {offsetof(GLAY_TextProps, hyphenate_limit_last), "::first-line: hyphenate-limit-last other than its element's"},
-      {offsetof(GLAY_TextProps, hyphenate_limit_zone), "::first-line: hyphenate-limit-zone other than its element's"},
   };
   for (size_t i = 0; i < sizeof per_paragraph / sizeof per_paragraph[0]; i++) {
     GMARK_CSS_Property_Id id;
@@ -982,6 +1034,29 @@ void glay__text_spacing(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style
   }
 }
 
+/* How many bytes of a `hyphenate-character` string `s` (`n` bytes of UTF-8) are shown: all of it, or where it holds more
+   than the 8 characters layout-inline takes, the longest start of it made of whole grapheme clusters that holds at most
+   8. CSS Text 4, #hyphenate-character: "The UA may truncate the used value to a limited number of typographic character
+   units; it must not truncate only part of a typographic character unit." A first cluster of more than 8 characters
+   leaves nothing, which shows no hyphen and still breaks there, as the empty string does. A string that is not
+   well-formed UTF-8 (markup gives none) is kept to before its first ill-formed sequence, on the same terms. */
+static size_t hyphen_string(const char * s, size_t n) {
+  size_t keep = 0, count = 0;
+  for (size_t i = 0; s && i < n;) {
+    uint32_t cp = 0;
+    bool valid = true;
+    size_t m = guni_utf8_decode(s + i, n - i, &cp, &valid);
+    if (!valid || !m || ++count > 8) {
+      break;
+    }
+    i += m;
+    if (i == n || guni_break_at(NULL, s, n, i)) {
+      keep = i;
+    }
+  }
+  return keep;
+}
+
 GLAY_Result glay__text_span(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s, const GMARK_CSS_Value * numeric,
     const GFNT_ShapeFeature * alternates, size_t alternate_count, GLAY_Lang lang, GLAYINLINE_TextStyle * ts, GLAY_TextStore * store,
     GLAY_Error * error) {
@@ -1064,7 +1139,32 @@ GLAY_Result glay__text_span(const GLAY_TextProps * t, const GMARK_CSS_Computed_S
       ts->size_adjust.value = number(last, &n) && n >= 0 ? n : 0;
     }
   }
-  /* text-transform (CSS Text 4, 2.1). */
+  /* font-variant-emoji (CSS Fonts 4, #font-variant-emoji-prop): layout-inline presents the Emoji Presentation
+     Participating Code Points as if the selector followed each, and picks among the span's faces by it. */
+  v = root(s, t->font_variant_emoji);
+  ts->font_variant_emoji = is(v, "text")      ? GLAYINLINE_FONT_VARIANT_EMOJI_TEXT
+                           : is(v, "emoji")   ? GLAYINLINE_FONT_VARIANT_EMOJI_EMOJI
+                           : is(v, "unicode") ? GLAYINLINE_FONT_VARIANT_EMOJI_UNICODE
+                                              : GLAYINLINE_FONT_VARIANT_EMOJI_NORMAL;
+  /* hyphenate-character (CSS Text 4, #hyphenate-character): `auto` is layout-inline's NULL; a string, as hyphen_string()
+     keeps it. */
+  ts->hyphenate_character = NULL;
+  v = glay__value_single(root(s, t->hyphenate_character));
+  if (v && v->kind == GMARK_CSS_VAL_STRING) {
+    size_t n = hyphen_string(v->text.data, v->text.length);
+    char * copy = (char *)glay__text_store_alloc(store, n + 1);
+    if (!copy) {
+      return fail(error, GLAY_ERR_OOM, "Out of memory keeping a span's hyphenate-character", NULL);
+    }
+    if (n) {
+      memcpy(copy, v->text.data, n);
+    }
+    copy[n] = '\0';
+    ts->hyphenate_character = copy;
+  }
+  /* text-transform (CSS Text 4, 2.1). `math-auto` (MathML Core, "The math-auto transform") combines with nothing: it
+     applies to a text node of a single character, which a span stands for only where it is the whole of one (inline.c,
+     single_character_node()). */
   v = root(s, t->text_transform);
   {
     unsigned tt = 0;
@@ -1074,6 +1174,7 @@ GLAY_Result glay__text_span(const GLAY_TextProps * t, const GMARK_CSS_Computed_S
                                 : 0u;
     tt |= has(v, "full-width") ? (unsigned)GLAYINLINE_TEXT_TRANSFORM_FULL_WIDTH : 0u;
     tt |= has(v, "full-size-kana") ? (unsigned)GLAYINLINE_TEXT_TRANSFORM_FULL_SIZE_KANA : 0u;
+    tt |= has(v, "math-auto") ? (unsigned)GLAYINLINE_TEXT_TRANSFORM_MATH_AUTO : 0u;
     ts->text_transform = (GLAYINLINE_TextTransform)tt;
     /* The language's case mappings are for a case transform; layout-inline takes a tailoring only with one. */
     if (!(tt & (unsigned)GLAYINLINE_TEXT_TRANSFORM_CASE_MASK)) {
@@ -1123,7 +1224,7 @@ static double space_advance(const GLAYINLINE_TextStyle * ts) {
 }
 
 void glay__text_paragraph(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s, const GLAYINLINE_TextStyle * strut,
-    const GLAYINLINE_PatternHyphenator * hyphenator, GLAYINLINE_ParagraphOptions * po) {
+    GLAYINLINE_ParagraphOptions * po) {
   const GMARK_CSS_Value * v;
   /* line-break (CSS Text 4, #line-break-property): `auto` is the user agent's, its `normal`. */
   v = root(s, t->line_break);
@@ -1136,6 +1237,7 @@ void glay__text_paragraph(const GLAY_TextProps * t, const GMARK_CSS_Computed_Sty
                    : is(v, "keep-all")    ? GLAYINLINE_WORD_BREAK_KEEP_ALL
                    : is(v, "break-word")  ? GLAYINLINE_WORD_BREAK_BREAK_WORD
                    : is(v, "auto-phrase") ? GLAYINLINE_WORD_BREAK_AUTO_PHRASE
+                   : is(v, "manual")      ? GLAYINLINE_WORD_BREAK_MANUAL
                                           : GLAYINLINE_WORD_BREAK_NORMAL;
   v = root(s, t->overflow_wrap);
   po->overflow_wrap = is(v, "anywhere")     ? GLAYINLINE_OVERFLOW_WRAP_ANYWHERE
@@ -1147,13 +1249,10 @@ void glay__text_paragraph(const GLAY_TextProps * t, const GMARK_CSS_Computed_Sty
                         : is(v, "pretty")                ? GLAYINLINE_TEXT_WRAP_PRETTY
                         : is(v, "avoid-short-last-line") ? GLAYINLINE_TEXT_WRAP_AVOID_SHORT_LAST_LINE
                                                          : GLAYINLINE_TEXT_WRAP_AUTO;
-  /* hyphens and hyphenate-limit-chars (CSS Text 4, #hyphenation): `auto` limits are the user agent's, 5, 2 and 2 as Chromium has them. */
+  /* hyphens and hyphenate-limit-chars (CSS Text 4, #hyphenation): `auto` limits are the user agent's, 5, 2 and 2 as Chromium has them.
+     Under `auto` the hyphenator is each span's language's, which the caller sets (inline.c, hyphenators_make()). */
   v = root(s, t->hyphens);
   po->hyphens = is(v, "none") ? GLAYINLINE_HYPHENS_NONE : GLAYINLINE_HYPHENS_MANUAL;
-  if (is(v, "auto") && hyphenator) {
-    po->hyphens = GLAYINLINE_HYPHENS_AUTO;
-    po->hyphenator = glayinline_pattern_hyphenator_callback(hyphenator);
-  }
   v = root(s, t->hyphenate_limit_chars);
   {
     double limit[3] = {5, 2, 2}, n = 0;
@@ -1174,11 +1273,15 @@ void glay__text_paragraph(const GLAY_TextProps * t, const GMARK_CSS_Computed_Sty
     po->hyphenate_limit_before = (size_t)limit[1];
     po->hyphenate_limit_after = (size_t)limit[2];
   }
-  /* text-justify (CSS Text 4, #text-justify-property): auto is the user agent's, which layout-inline's AUTO is (Chromium's). */
+  /* text-justify (CSS Text 4, #text-justify-property): auto is the user agent's, which layout-inline's AUTO is (Chromium's).
+     `no-compress` beside a value is that value, and alone `auto` (the grammar's `[ auto | none | inter-word |
+     inter-character | ruby ] || no-compress`): it says no justification may reduce spacing, which none of
+     layout-inline's does. */
   v = root(s, t->text_justify);
   po->justify = has(v, "none")              ? GLAYINLINE_JUSTIFY_NONE
                 : has(v, "inter-word")      ? GLAYINLINE_JUSTIFY_INTER_WORD
                 : has(v, "inter-character") ? GLAYINLINE_JUSTIFY_INTER_CHARACTER
+                : has(v, "ruby")            ? GLAYINLINE_JUSTIFY_RUBY
                                             : GLAYINLINE_JUSTIFY_AUTO;
   /* tab-size (CSS Text 4, #tab-size-property): a number of the block container's spaces (with its letter- and
      word-spacing), or a length; either saturated at layout's largest length (design.md §2), as a spacing past it is. */
@@ -1191,14 +1294,36 @@ void glay__text_paragraph(const GLAY_TextProps * t, const GMARK_CSS_Computed_Sty
     else if (number(v, &n)) {
       po->tab_width = n * (space_advance(strut) + (strut ? strut->letter_spacing + strut->word_spacing : 0));
     }
-    if (po->tab_width > 33554431.984375) {
-      po->tab_width = 33554431.984375;
+    if (po->tab_width > LENGTH_MAX) {
+      po->tab_width = LENGTH_MAX;
     }
     /* A width of 0 is layout-inline's eight spaces: a tab-size of 0 is the smallest it takes instead. */
     if (po->tab_width <= 0) {
       po->tab_width = 1.0 / 1024;
     }
   }
+  /* hyphenate-limit-zone, -lines and -last (CSS Text 4, 6.4), which apply to block containers: the paragraph's. A zone
+     glay__text_check_paragraph() refuses is laid out as 0, the initial value. No column, page or spread break ends a
+     flow of layout's yet (fragmentation, step 7): `column`, `page` and `spread` restrict nothing in a paragraph laid out
+     whole, and `always` its last full line. */
+  if (!zone_of(root(s, t->hyphenate_limit_zone), gmark_css_computed_effective_zoom(s), &po->hyphenate_limit_zone,
+          &po->hyphenate_limit_zone_fraction)) {
+    po->hyphenate_limit_zone = po->hyphenate_limit_zone_fraction = 0;
+  }
+  {
+    double n = 0;
+    /* An <integer [0,infinity]>, or `no-limit`; a count past what a size_t holds limits nothing more than its largest. */
+    if (number(glay__value_single(root(s, t->hyphenate_limit_lines)), &n) && n >= 0) {
+      po->hyphenate_limit_lines_given = true;
+      po->hyphenate_limit_lines = n < (double)SIZE_MAX ? (size_t)n : SIZE_MAX;
+    }
+  }
+  v = root(s, t->hyphenate_limit_last);
+  po->hyphenate_limit_last = is(v, "always")   ? GLAYINLINE_HYPHENATE_LIMIT_LAST_ALWAYS
+                             : is(v, "column") ? GLAYINLINE_HYPHENATE_LIMIT_LAST_COLUMN
+                             : is(v, "page")   ? GLAYINLINE_HYPHENATE_LIMIT_LAST_PAGE
+                             : is(v, "spread") ? GLAYINLINE_HYPHENATE_LIMIT_LAST_SPREAD
+                                               : GLAYINLINE_HYPHENATE_LIMIT_LAST_NONE;
   /* hanging-punctuation (CSS Text 4, #hanging-punctuation-property). */
   v = root(s, t->hanging_punctuation);
   po->hanging_punctuation = (has(v, "first") ? (unsigned)GLAYINLINE_HANGING_FIRST : 0u) |
@@ -1227,6 +1352,15 @@ bool glay__text_emphasis(const GLAY_TextProps * t, const GMARK_CSS_Computed_Styl
   out->kind = GLAYINLINE_ANNOTATION_EMPHASIS;
   /* CSS Text Decoration 4, #text-emphasis-position-property: over or under in horizontal text (left and right are for vertical text). */
   out->position = has(pos, "under") ? GLAYINLINE_ANNOTATION_UNDER : GLAYINLINE_ANNOTATION_OVER;
+  /* #text-emphasis-skip: `spaces || punctuation || symbols || narrow`, each keyword one of layout-inline's bits (its 0,
+     the initial value, is the same as `spaces punctuation`). */
+  {
+    const GMARK_CSS_Value * k = root(s, t->text_emphasis_skip);
+    out->emphasis_skip = (has(k, "spaces") ? (unsigned)GLAYINLINE_EMPHASIS_SKIP_SPACES : 0u) |
+                         (has(k, "punctuation") ? (unsigned)GLAYINLINE_EMPHASIS_SKIP_PUNCTUATION : 0u) |
+                         (has(k, "symbols") ? (unsigned)GLAYINLINE_EMPHASIS_SKIP_SYMBOLS : 0u) |
+                         (has(k, "narrow") ? (unsigned)GLAYINLINE_EMPHASIS_SKIP_NARROW : 0u);
+  }
   {
     const GMARK_CSS_Value * one = glay__value_single(v);
     if (one && one->kind == GMARK_CSS_VAL_STRING) {

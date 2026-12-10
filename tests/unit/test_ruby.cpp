@@ -337,7 +337,6 @@ TEST(Ruby, RefusalsNameTheirStep) {
           "ruby-align: space-around or space-between on a ruby annotation with a justification opportunity", "1b"},
       {"<ruby style='ruby-align:space-between'>XX<rt>p p</rt></ruby>", "rt{text-justify:inter-word}",
           "ruby-align: space-around or space-between on a ruby annotation with a justification opportunity", "1b"},
-      {"<ruby>XX<rt>pp</rt></ruby>", "rt{text-justify:ruby no-compress}", "text-justify: no-compress on a ruby annotation", "1b"},
       {"<ruby><rb>X </rb><rb>X</rb><rt>p</rt><rt>p</rt></ruby>", "",
           "a ruby base ending in white space whose text-wrap-mode is not its ruby container's", "1b"},
       {"<ruby>XX<rt style='white-space-collapse:preserve'>pp</rt></ruby>", "", "white-space-collapse: a ruby annotation's other than its block container's",
@@ -844,6 +843,22 @@ TEST(Ruby, HiddenAnnotationsTakeNoRoom) {
   EXPECT_EQ(l.at(p.el("#a")).h, px(30));
   EXPECT_EQ(l.at(p.el("#b2")), R(60, 10, 40, 20)); // no wider for the hidden annotation
   EXPECT_EQ(l.at(p.el("#t1")), R(20, 0, 40, 10));
+}
+
+// CSS Text 4, #text-justify-property: `no-compress` says justification may not reduce the spacing, and layout-inline
+// compresses no annotation (centered, or spread where ruby-align says), so an annotation under it is laid out as under
+// the UA sheet's `text-justify: ruby` alone.
+TEST(Ruby, NoCompressOnAnAnnotationIsLaidOut) {
+  const char * const body = "<div>Y<ruby id=r>XX<rt id=t>pp</rt></ruby>Y</div>";
+  Page p(body, std::string(kBase) + "rt{text-justify:ruby no-compress}", false, true);
+  Page q(body, kBase, false, true);
+  Context cx(p, false), cq(q, false);
+  Laid l, m;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  ASSERT_NO_FATAL_FAILURE(lay(m, cq));
+  EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+  EXPECT_EQ(l.at(p.el("#t")), m.at(q.el("#t")));
+  EXPECT_EQ(l.at(p.el("#r")), m.at(q.el("#r")));
 }
 
 // CSS Text Decoration 4, 3.6: emphasis marks over text that has ruby are "placed outside the ruby"; the UA sheet's

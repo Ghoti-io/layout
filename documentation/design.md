@@ -1748,20 +1748,37 @@ registry lacks reads as its initial value:
   `font-size-adjust`, `font-language-override` or else the language system the
   content language maps to, `text-transform` with the language's case mapping
   (Turkish and Azerbaijani, Lithuanian), `text-combine-upright` (no effect in
-  horizontal text), `text-autospace` and `text-spacing-trim`.
+  horizontal text), `text-autospace` and `text-spacing-trim`,
+  `font-variant-emoji`, and `hyphenate-character`. layout-inline chooses among
+  a span's faces by its emoji presentation but asks a fallback font provider
+  for a face by character alone, so with a provider a value other than
+  `normal` is refused (1b). A `hyphenate-character` string longer than the 8
+  characters layout-inline takes is cut to the longest start of whole grapheme
+  clusters within 8 (CSS Text 4: the UA "may truncate the used value" but "must
+  not truncate only part of a typographic character unit"), which is empty when
+  the first cluster is longer. `text-transform: math-auto` (MathML Core) acts
+  on a text node of a single character: a span is given it only where it is all
+  of such a node, and not for a pseudo-element's text, for what an element
+  shows in place of its content, or for one character of a longer node that a
+  ::first-letter or a block overflow ellipsis sets apart.
 - Per paragraph, its block container's: `line-break`, `word-break` (with
-  `auto-phrase`), `overflow-wrap`, `text-wrap-style`, `hyphens` and
-  `hyphenate-limit-chars`, `text-justify`, `tab-size` (a number of the
-  container's space advances with its letter- and word-spacing, or a length,
-  saturated at layout's largest), and `hanging-punctuation`. layout-inline takes
-  these once a paragraph, so an inline box whose value differs from its
-  container's is refused by name (1b).
+  `auto-phrase`, and `manual`, under which no word-list segmenter is made),
+  `overflow-wrap`, `text-wrap-style`, `hyphens` and `hyphenate-limit-chars`,
+  `text-justify` (`ruby`; `no-compress`, which asks nothing of layout-inline,
+  whose justification never reduces spacing, is the value beside it or `auto`
+  alone), `tab-size` (a number of the container's space advances with its
+  letter- and word-spacing, or a length, saturated at layout's largest), and
+  `hanging-punctuation`. layout-inline takes these once a paragraph, so an
+  inline box whose value differs from its container's is refused by name (1b).
+  `hyphenate-limit-zone`, `-lines` and `-last` apply to block containers (CSS
+  Text 4, 6.4), so an inline box's value does nothing (see "Hyphenation").
 - `inline-sizing: stretch`: the inline box's margin box fills its line box in
   the block axis, which the line box does not grow for.
 
 **Emphasis marks** (CSS Text Decoration 4, 3) are annotations over each span of
 text whose `text-emphasis-style` is not `none`, at half the span's size in its
-faces, which layout-inline lays out as it does ruby. They take room in the line
+faces, which layout-inline lays out as it does ruby, skipping the characters
+its `text-emphasis-skip` names. They take room in the line
 as ruby does (CSS Ruby 1, #line-height): a mark of height R over text whose
 half-leading is h fits while R is at most 2h, standing in the previous line's
 half-leading too, and past that the line grows by R - 2h, as Firefox lays it
@@ -1917,7 +1934,8 @@ it (1b).
   layout-inline centers it always, so an annotation whose text has one is
   refused (1b). Under the sheet's `text-justify: ruby` that is two adjacent
   characters of which one is CJK (Han, Kana, Hangul, or wide), not both
-  Bopomofo. `text-justify: no-compress` on an annotation is refused (1b).
+  Bopomofo. `text-justify: no-compress` on an annotation asks nothing more:
+  layout-inline compresses no annotation.
 
 The rest of what layout-inline cannot lay out is refused for it (1b):
 
@@ -2059,12 +2077,32 @@ the OpenType language system and the hyphenation patterns.
 
 **Hyphenation** is the caller's data: `GLAY_ContextOptions::hyphenation` gives
 Liang's patterns and exceptions per BCP 47 language, built into hyphenators
-when the context is made. A paragraph under `hyphens: auto` is hyphenated with
-the entry whose language is its block container's or the longest prefix of it
-ending at a subtag; with none it is refused by name (step `-`, the caller's to
-give) and laid out with manual hyphens. An inline box in a language another
-entry serves is refused (1b), because layout-inline takes one hyphenator a
-paragraph.
+when the context is made. Under `hyphens: auto` each span's words are broken
+by the entry for its own content language (CSS Text 4: "the content language
+... determines the hyphenation dictionary"), the entry whose language is the
+element's or the longest prefix of it ending at a subtag. An element in a
+language no entry serves is refused by name (step `-`, the caller's to give),
+and its text is hyphenated by hand only. layout-inline asks one hyphenator for
+the paragraph, telling it a span's OpenType language system, so layout gives
+it a table from each system the paragraph's spans are set in to their
+patterns. Where two spans of a paragraph are set in one system and their
+languages have other patterns (two languages one system stands for, or
+`font-language-override`), they cannot be told apart: that is refused (1b), and
+both are hyphenated with the patterns of the first in the paragraph.
+
+`hyphenate-limit-zone` (a length, scaled by the zoom as every computed length,
+plus a fraction of the line's width; a calculation that is not such a sum with
+neither part negative is refused, 1b, and laid out as 0), `hyphenate-limit-lines`
+and `hyphenate-limit-last` are the block container's, given to layout-inline
+with the paragraph. Where a paragraph is laid out by more than one call (the
+::first-line's paragraph and then its element's, or a text-fit line laid
+again), each is told how many lines before it ended hyphenated one after
+another, so the limit counts across. No column, page or spread break ends a
+paragraph until fragmentation (step 7), so `column`, `page` and `spread`
+restrict nothing yet and `always` its last full line. A
+::first-line's values of them do nothing: they apply to block containers, and a
+::first-line takes "any typesetting properties that apply to inline elements"
+(CSS Pseudo 4, 2.4), which layout does not widen.
 
 **Text fitting** (`text-fit`, CSS Text 5). layout-inline measures each line's
 factor (glayinline_layout_text_fit()) on the paragraph laid without
@@ -2332,11 +2370,10 @@ on a line, a box on the line that the `::first-line` changes, or a block whose
 line style is not the `::first-line` as its element has it, or an atomic
 inline under a `::first-line` that changes what its content inherits (`-`); a
 `white-space-collapse`, `text-wrap-mode`, `line-break`, `word-break`,
-`overflow-wrap`, `hyphens`, `hyphenate-limit-chars`, `-lines`, `-last` or
-`-zone`, `tab-size`, `hanging-punctuation`, `text-justify` or
-`text-wrap-style` other than its element's (1b: the paragraph's, one for its
-whole text in layout-inline, and the first line's paragraph is made with the
-block's); and the ledger's properties, where the `::first-line`'s value is not
+`overflow-wrap`, `hyphens`, `hyphenate-limit-chars`, `tab-size`,
+`hanging-punctuation`, `text-justify` or `text-wrap-style` other than its
+element's (1b: the paragraph's, one for its whole text in layout-inline, and
+the first line's paragraph is made with the block's); and the ledger's properties, where the `::first-line`'s value is not
 its element's (each for the ledger row's step).
 
 *`::first-letter`.* A block container's `::first-letter` that sets anything
@@ -3007,13 +3044,17 @@ state reaches it in them.
   layout-inline that fills the rest of its line with a string.
 - The text property values layout-inline does not build (1b): emphasis marks
   where the half-leading decides (§12, "Emphasis marks"),
-  `text-emphasis-skip` other than `spaces punctuation`, `font-variant-emoji`,
-  `text-transform: math-auto`, a `hyphenate-character` string,
-  `hyphenate-limit-lines`, `-last` and `-zone`, `white-space-trim`,
-  `word-space-transform`, `wrap-before`, `wrap-after` and `wrap-inside` other
-  than `auto`, `line-padding`, `line-fit-edge`, `text-group-align`,
-  `text-justify: ruby` and `no-compress`, and `word-break: manual`; each
-  paragraph-wide property above where an inline box differs from its container.
+  `font-variant-emoji` other than `normal` with a fallback font provider (it
+  is asked for a face by character, with no presentation; it waits on a
+  presentation parameter of the font provider), a `hyphenate-limit-zone`
+  calculation that is not a length plus a percentage with neither negative
+  (`min(8px, 10%)`), `hyphens: auto` in text of two languages with other
+  patterns in one OpenType language system (§12, "Hyphenation"; it waits on
+  layout-inline's hyphenator being told each span's content language),
+  `white-space-trim`, `word-space-transform`, `wrap-before`, `wrap-after` and
+  `wrap-inside` other than `auto`, `line-padding`, `line-fit-edge`,
+  `text-group-align`; each paragraph-wide property above where an inline box
+  differs from its container.
 - `font-variant-alternates`: a function whose name `@font-feature-values`
   defines differently for two families a span can be set in (font, below), and, without the styled tree's
   `feature_values`, any function (`-`).

@@ -169,6 +169,22 @@ TEST(Sa, ThaiBreaksAtTheWordListsBoundariesWithOneSegmenterPerContext) {
   }
 }
 
+// CSS Text 4, #word-break-property: under `manual` "lexical breaking must not be performed": SA characters are as class
+// AL, so Thai breaks only where the author put a break (here U+200B after "ภาษาไทย", 21 bytes, the next line starting
+// after its 3), and no segmenter is made for it.
+TEST(Sa, ManualBreaksOnlyWhereTheAuthorDid) {
+  Page p(std::string("<div id=a>") + kThai + "</div><div id=b>ภาษาไทย\xE2\x80\x8B" + kThai2 + "</div>",
+      std::string(kSheet) + " div{word-break:manual}");
+  GLAY_Context * c = make(p);
+  Laid l;
+  lay(c, l);
+  ASSERT_EQ(l.status, GLAY_OK) << l.message;
+  EXPECT_EQ(line_starts(glay_layout_result_fragment(l.result), p.el("#a")), std::vector<size_t>{});
+  EXPECT_EQ(line_starts(glay_layout_result_fragment(l.result), p.el("#b")), std::vector<size_t>{24});
+  EXPECT_EQ(glay_context_stats(c).sa_dictionaries, 0u);
+  glay_context_destroy(c);
+}
+
 // word-break: keep-all keeps the breaks a dictionary finds (CSS Text 4, #word-break-property: "except where
 // opportunities exist due to dictionary-based breaking"): Thai under it breaks where it does without it.
 TEST(Sa, KeepAllKeepsTheDictionarysBreaks) {

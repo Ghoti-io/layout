@@ -1096,25 +1096,15 @@ static GLAY_Lang node_lang(const GLAY_Context * c, GLAY_Node node) {
   return lang;
 }
 
-/* `container`: the element of the block container whose paragraph the style's text is in, or NULL for that element's own
-   style or one not known. A paragraph is hyphenated with its block container's language's patterns (layout-inline's
-   hyphenator is asked with a span's OpenType language system, which does not name a BCP 47 language), so text in an
-   inline box whose language's patterns are other than its container's is refused when it would be hyphenated. */
-static GLAY_Result hyphens_check(GLAY_Context * c, GLAY_Node node, GLAY_Node container, const GMARK_CSS_Computed_Style * style,
-    InlineRefusal * ir, GLAY_Error * error) {
-  GLAY_Lang lang = node_lang(c, node);
-  GLAY_Result r;
+/* The patterns for the language of the element `node` whose style is `style`, which its text is hyphenated with under
+   `hyphens: auto` (each span by its own language's, inline.c, hyphenators_make()): refused, step `-`, where none were
+   given for it. */
+static GLAY_Result hyphens_check(GLAY_Context * c, GLAY_Node node, const GMARK_CSS_Computed_Style * style, InlineRefusal * ir,
+    GLAY_Error * error) {
   if (!node) {
     return GLAY_OK;
   }
-  if ((r = glay__text_check_hyphens(&c->inl.t, &c->inl.hyph, style, lang, inline_refuse, ir, error)) != GLAY_OK) {
-    return r;
-  }
-  if (container && container != node && glay__text_hyphenates(&c->inl.t, style) &&
-      glay__hyphenation_for(&c->inl.hyph, lang) != glay__hyphenation_for(&c->inl.hyph, node_lang(c, container))) {
-    return inline_refuse(ir, "hyphens: auto in text whose language is not its block container's", "1b", error);
-  }
-  return GLAY_OK;
+  return glay__text_check_hyphens(&c->inl.t, &c->inl.hyph, style, node_lang(c, node), inline_refuse, ir, error);
 }
 
 /* A block container's style set as an inline formatting context's root inline box: its inline properties and what
@@ -1131,7 +1121,7 @@ static GLAY_Result container_check(GLAY_Context * c, GLAY_Node node, GLAY_Pseudo
     return r;
   }
   if ((r = glay__inline_check_text_box(&c->inl, style, inline_refuse, &ir, error)) != GLAY_OK ||
-      (r = hyphens_check(c, node, NULL, style, &ir, error)) != GLAY_OK) {
+      (r = hyphens_check(c, node, style, &ir, error)) != GLAY_OK) {
     return r;
   }
   return ledger(c, node, pseudo, style, LEDGER_INLINE, error);
@@ -1162,7 +1152,6 @@ typedef struct Made {
 static GLAY_Result ensure_ifc(GLAY_Context * c, size_t block, bool * settable, GLAY_Error * error);
 static GLAY_Result quirk_shift_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * spared,
     const GMARK_CSS_Computed_Style * style, GLAY_Error * error);
-static GLAY_Node frame_node(const GLAY_Context * c, size_t fi);
 
 /* A box's used flow: the root's is the principal writing mode (CSS Writing Modes 4, 8), every other box's its own. */
 static GMARK_CSS_Flow box_flow(const GLAY_Context * c, const GLAY_Box * box) {
@@ -1208,7 +1197,7 @@ static GLAY_Result inline_element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pse
            place->unbroken || role == GLAY_RUBY_BASE || role == GLAY_RUBY_TEXT || role == GLAY_RUBY_TEXT_CONTAINER,
            inline_refuse, &ir, error)) != GLAY_OK ||
       (r = quirk_shift_check(c, n, pseudo, place->spared, style, error)) != GLAY_OK ||
-      (r = hyphens_check(c, n, place->block != SIZE_MAX ? frame_node(c, place->block) : NULL, style, &ir, error)) != GLAY_OK ||
+      (r = hyphens_check(c, n, style, &ir, error)) != GLAY_OK ||
       (r = ledger(c, n, pseudo, style, LEDGER_LAYOUT | LEDGER_INLINE, error)) != GLAY_OK) {
     return r;
   }
@@ -2168,10 +2157,6 @@ static const GMARK_CSS_Computed_Style * inline_parent(const GLAY_Context * c, si
     }
   }
   return NULL;
-}
-
-static GLAY_Node frame_node(const GLAY_Context * c, size_t fi) {
-  return c->frames[fi].node;
 }
 
 /* `p` one inline box of style `style` further in: what being in it says (place_of(), whose loop is this, outermost

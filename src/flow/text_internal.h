@@ -102,10 +102,10 @@ typedef GLAY_Result (*GLAY_TextRefuseFn)(void * user, const char * feature, cons
 
 /**
  * The values of `style` that apply to its text and that layout-inline has no field for, or that a later step builds:
- * each refused by name. What is taken is set by glay__text_span().
+ * each refused by name. What is taken is set by glay__text_span(). `provider`: the context has a fallback font provider.
  */
-GLAY_Result glay__text_check_span(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style, GLAY_TextRefuseFn refuse,
-    void * user, GLAY_Error * error);
+GLAY_Result glay__text_check_span(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style, bool provider,
+    GLAY_TextRefuseFn refuse, void * user, GLAY_Error * error);
 
 /** The values of a block container's `style` that its paragraph takes and that are not built, each refused by name. */
 GLAY_Result glay__text_check_paragraph(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style,
@@ -177,11 +177,11 @@ void glay__text_spacing(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style
 /**
  * The paragraph options a block container's `style` sets (line breaking, word breaking, wrapping, hyphenation, justification,
  * tabs, hanging punctuation and the spacing defaults). `strut` is the root inline box's span style, whose first face's space
- * a `tab-size` number counts in; `letter` and `word` its letter- and word-spacing in px. A paragraph whose `hyphens` is
- * `auto` takes `hyphenator` (NULL: no patterns for its language, so manual).
+ * a `tab-size` number counts in; `letter` and `word` its letter- and word-spacing in px. `hyphens: auto` is left manual,
+ * with no hyphenator: the patterns are each span's language's, which the caller sets.
  */
 void glay__text_paragraph(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style, const GLAYINLINE_TextStyle * strut,
-    const GLAYINLINE_PatternHyphenator * hyphenator, GLAYINLINE_ParagraphOptions * po);
+    GLAYINLINE_ParagraphOptions * po);
 
 /** `text-emphasis-style` of `style`: whether it has marks, and the annotation (kind, position, mark) for a span with them.
     The caller sets the range and the style. */

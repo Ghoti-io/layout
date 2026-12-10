@@ -1384,7 +1384,7 @@ GLAY_Result glay__inline_check_style(GLAY_InlineEnv * env, const GMARK_CSS_Compu
   }
   if ((r = deliver(read_shift(env, style, &sh), refuse, user, error)) != GLAY_OK ||
       (r = deliver(read_dominant(env, style), refuse, user, error)) != GLAY_OK ||
-      (r = glay__text_check_span(&env->t, style, refuse, user, error)) != GLAY_OK ||
+      (r = glay__text_check_span(&env->t, style, env->fonts.provider.font_for != NULL, refuse, user, error)) != GLAY_OK ||
       (r = alternates_check(env, style, refuse, user, error)) != GLAY_OK ||
       (r = emphasis_check(env, style, fe, size, refuse, user, error)) != GLAY_OK) {
     return r;
@@ -2904,11 +2904,8 @@ static GLAY_Result ruby_verdict_at(GLAY_InlineEnv * env, const GLAY_RubyPlan * p
       n = held.length;
       /* CSS Ruby 1, 4.3: under space-around and space-between an annotation narrower than its column is spread at its
          justification opportunities (by its text-justify, CSS Text 4), and centered where it has none. layout-inline
-         centers it always (and compresses nothing), so an annotation that could be spread is refused. */
-      if (has_keyword(get(as, env->t.text_justify), "no-compress")) {
-        *v = refused("text-justify: no-compress on a ruby annotation", "1b");
-        goto deliver;
-      }
+         centers it always, so an annotation that could be spread is refused. It compresses no annotation, so
+         `text-justify: no-compress` asks nothing more of one. */
       if ((align == GLAYINLINE_ANNOTATION_ALIGN_SPACE_AROUND || align == GLAYINLINE_ANNOTATION_ALIGN_SPACE_BETWEEN) &&
           annotation_justifiable(env, as, text, n)) {
         *v = refused("ruby-align: space-around or space-between on a ruby annotation with a justification opportunity "
@@ -4092,6 +4089,30 @@ static GLAY_Result text_props(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Sty
       error);
 }
 
+/* Whether span `si` is the text of a text node of the tree that holds a single character: `text-transform: math-auto`
+   acts "on text nodes containing a single character" (MathML Core, "The math-auto transform"), and layout-inline on any
+   span of one character. A span of a pseudo-element's text, of what an element shows in place of its content, or of
+   one character of a text node with more (a ::first-letter's, or what a block overflow ellipsis left) is none. A node of
+   one character is one span (nothing divides a character), so the span is all of it. */
+static GLAY_Result single_character_node(const GLAY_InlineEnv * env, const SpanInfo * si, bool * whole, GLAY_Error * error) {
+  const GLAY_Box * k = si->box;
+  GLAY_Node n = k ? glay_box_node(k) : NULL;
+  const char * t = NULL;
+  size_t length = 0;
+  uint64_t version = 0;
+  uint32_t cp = 0;
+  GLAY_Result r;
+  *whole = false;
+  if (!n || si->own || !glay__inline_text(env, k) || env->tree->kind(env->tree->user, n) != GLAY_NODE_TEXT) {
+    return GLAY_OK;
+  }
+  if ((r = env->tree->text(env->tree->user, n, &t, &length, &version, error)) != GLAY_OK) {
+    return r;
+  }
+  *whole = length && guni_utf8_decode(t, length, &cp, NULL) == length;
+  return GLAY_OK;
+}
+
 /* A shift's alignment, selector and value for layout-inline: a length or percentage (of the shifted box's line height,
    CSS Inline 3, 4.3) resolved here. */
 static void shift_to(const Build * b, const Elem * e, GLAYINLINE_Alignment * align, GLAYINLINE_BaselineShift * kind,
@@ -5260,6 +5281,11 @@ typedef struct Para {
   size_t start_byte, end_byte, line_base;
   bool after_break;
   double top;
+  /* Of the lines the calls it continues placed, how many ended at hyphenation points, one after another, up to its first
+     (GLAYINLINE_FlowOptions::hyphenated_lines_before: where `hyphenate-limit-lines` counts from). */
+  size_t hyph_before;
+  /* Two of its spans in one OpenType language system have other hyphenation patterns (hyphenators_make()). */
+  bool hyph_mixed;
   /* CSS Overflow 4 `block-ellipsis` (ellipsis_make()): its lines from `tail_after` on are what the block overflow
      ellipsis displaced and the rest, after the ellipsis's line, all visually suppressed. SIZE_MAX: none. And the line
      the ellipsis is on (SIZE_MAX: none), with its block size as it was laid without it (Emit::top_pre). */
@@ -6432,6 +6458,110 @@ static GLAY_Result boxes_make(Para * p, bool * clamped, GLAY_Error * error) {
   return GLAY_OK;
 }
 
+/* The hyphenation patterns of a paragraph's languages, as the one hyphenator layout-inline asks (hyphenators_make()): each
+   OpenType language system a span of it is set in, with the patterns of that span's content language, or none. */
+typedef struct HyphLang {
+  GFNT_Tag tag;
+  const GLAYINLINE_PatternHyphenator * patterns; /* NULL: none for its language */
+  GLAYINLINE_Hyphenator h;                       /* their callback; zeroed for none */
+} HyphLang;
+
+typedef struct HyphLangs {
+  const HyphLang * each;
+  size_t count;
+} HyphLangs;
+
+/* layout-inline's question, which word of which span's language system may break where: the patterns of that system. */
+static GLAYINLINE_Result lang_points(void * ctx, const char * word, size_t length, GFNT_Tag language, uint8_t * allowed) {
+  const HyphLangs * l = (const HyphLangs *)ctx;
+  for (size_t i = 0; i < l->count; i++) {
+    if (l->each[i].tag == language) {
+      return l->each[i].h.points ? l->each[i].h.points(l->each[i].h.ctx, word, length, language, allowed) : GLAYINLINE_OK;
+    }
+  }
+  return GLAYINLINE_OK;
+}
+
+/* Whether text `t` (`n` bytes) could hold a word layout-inline asks a hyphenator about, "a stretch of letters and
+   combining marks within one span" of two or more: two such characters anywhere in it (taken widely, so that no span a
+   hyphenator is asked about is passed over). */
+static bool word_chars(const char * t, size_t n) {
+  size_t count = 0;
+  for (size_t i = 0; t && i < n;) {
+    uint32_t cp = 0;
+    size_t m = guni_utf8_decode(t + i, n - i, &cp, NULL);
+    i += m ? m : 1;
+    if ((guni_general_category_mask(cp) & (GUNI_GC_MASK_L | GUNI_GC_MASK_M)) != 0 && ++count >= 2) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/* Under `hyphens: auto` on `cs`, its paragraph's block container's, the hyphenator of paragraph `p`, whose root inline
+   box is `box`: each span's words broken by the patterns of its own content language (CSS Text 4, #hyphenation: "the
+   content language ... determines the hyphenation dictionary"), or not at all where none were given for it (that
+   element's style is refused for it, step `-`, context.c). layout-inline asks a hyphenator with the span's OpenType
+   language system (GLAYINLINE_TextStyle::language), which is all it names of the span's language: where two spans of the
+   paragraph set in one system are in languages with other patterns (two languages one system stands for, a language
+   with no system of its own beside another, or `font-language-override`), the words of one are asked about with the
+   other's patterns, which `p->hyph_mixed` records (refused, glay__inline_layout()). With no patterns for any span the
+   paragraph is hyphenated by hand only, as `manual`. */
+static GLAY_Result hyphenators_make(Para * p, const GMARK_CSS_Computed_Style * cs, const GLAY_Box * box, GLAY_Error * error) {
+  Build * b = &p->b;
+  Holder * h = p->h;
+  GLAY_InlineEnv * env = b->env;
+  HyphLang * each;
+  HyphLangs * l;
+  size_t n = 0;
+  bool any = false;
+  if (!glay__text_hyphenates(&env->t, cs)) {
+    return GLAY_OK;
+  }
+  each = (HyphLang *)glay__text_store_alloc(&h->store, (b->count ? b->count : 1) * sizeof *each);
+  l = (HyphLangs *)glay__text_store_alloc(&h->store, sizeof *l);
+  if (!each || !l) {
+    return fail(error, GLAY_ERR_OOM, "Out of memory choosing a paragraph's hyphenation patterns", NULL);
+  }
+  for (size_t i = 0; i < b->count; i++) {
+    const GLAYINLINE_TextStyle * ts = &h->spans[i].style;
+    size_t owner = b->info[i].owner, k = 0;
+    const GLAYINLINE_PatternHyphenator * ph;
+    GLAYINLINE_Hyphenator cb;
+    if (ts->inline_object || !word_chars(h->text + b->info[i].start, b->info[i].end - b->info[i].start)) {
+      continue;
+    }
+    ph = glay__hyphenation_for(&env->hyph, glay__inline_lang(env, owner != SIZE_MAX ? b->elems[owner].box : box));
+    memset(&cb, 0, sizeof cb);
+    if (ph) {
+      cb = glayinline_pattern_hyphenator_callback(ph);
+      any = true;
+    }
+    while (k < n && each[k].tag != ts->language) {
+      k++;
+    }
+    if (k == n) {
+      each[n].tag = ts->language;
+      each[n].patterns = ph;
+      each[n].h = cb;
+      n++;
+    }
+    else if (each[k].patterns != ph) {
+      p->hyph_mixed = true;
+    }
+  }
+  memset(&p->po.hyphenator, 0, sizeof p->po.hyphenator);
+  p->po.hyphens = GLAYINLINE_HYPHENS_MANUAL;
+  if (any) {
+    l->each = each;
+    l->count = n;
+    p->po.hyphens = GLAYINLINE_HYPHENS_AUTO;
+    p->po.hyphenator.ctx = l;
+    p->po.hyphenator.points = lang_points;
+  }
+  return GLAY_OK;
+}
+
 static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Unit edge_basis,
     const GLAY_Unit * indent_basis, const GLAY_Size * letter_basis, const GLAY_InlineAtom * atoms, size_t atom_count, int pass,
     const FirstLine * first, const ParaLetter * pl, const Mark * mark, const GLAY_Allocator * a, Para * p, bool * clamped,
@@ -6556,6 +6686,16 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
       h->spans[i].length = p->b.info[i].end - p->b.info[i].start;
       *ts = base;
       letter_sized(p, ts);
+      if ((unsigned)ts->text_transform & (unsigned)GLAYINLINE_TEXT_TRANSFORM_MATH_AUTO) {
+        bool whole = false;
+        if ((r = single_character_node(env, &p->b.info[i], &whole, error)) != GLAY_OK) {
+          goto done;
+        }
+        if (!whole) {
+          ts->text_transform =
+              (GLAYINLINE_TextTransform)((unsigned)ts->text_transform & ~(unsigned)GLAYINLINE_TEXT_TRANSFORM_MATH_AUTO);
+        }
+      }
       /* CSS Writing Modes 4, 2.2: an inline box's embedding, override or isolate is its box's in layout-inline's tree,
          round all its content (box_fill()). An inline box left out of the tree (one the line height calculation quirk
          sets aside, an initial letter's object) has its control round the span's text instead: the span's nearest such box below the nearest one in
@@ -6758,8 +6898,9 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
      a vertical mode; a span's own is set on the span above). */
   p->po.writing_mode = inline_writing_mode(flow);
   p->po.text_orientation = text_orientation_of(flow);
-  /* The text properties a paragraph takes (text.c): its block container's, the hyphenation patterns its language's. */
-  glay__text_paragraph(&env->t, cs, &h->strut, glay__hyphenation_for(&env->hyph, glay__inline_lang(env, box)), &p->po);
+  /* The text properties a paragraph takes (text.c): its block container's; the hyphenation patterns each span's language's
+     (hyphenators_make()). */
+  glay__text_paragraph(&env->t, cs, &h->strut, &p->po);
   if (mark && mark->stable &&
       !(p->po.text_wrap_style == GLAYINLINE_TEXT_WRAP_BALANCE && p->b.mark_box != SIZE_MAX && (first != NULL) == mark->in_first)) {
     /* Laid out as `stable` (ellipsis_make()); with the mark in, a balanced paragraph is layout-inline's to break as
@@ -6769,6 +6910,9 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
   if (p->b.mark_box != SIZE_MAX && (first != NULL) == mark->in_first) {
     p->po.block_ellipsis_box = p->b.mark_box + 1;
     p->po.block_ellipsis_line_start = mark->line_start;
+  }
+  if ((r = hyphenators_make(p, cs, box, error)) != GLAY_OK) {
+    goto done;
   }
   if (letter_size > 0) {
     /* An initial letter's lines are not indented: the block's indent, which the letter inherits, is the line boxes' it is
@@ -6785,7 +6929,10 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
   if ((r = emphasis_make(p, error)) != GLAY_OK || (r = ruby_make(p, clamped, error)) != GLAY_OK) {
     goto done;
   }
-  if ((r = sa_provider(env, h->text, p->b.length, &p->po.sa_break_provider, error)) != GLAY_OK) {
+  /* `word-break: manual` breaks SA text only where the author put a break (CSS Text 4, #word-break-property), so
+     layout-inline asks no provider for it, and none is made for it. */
+  if (p->po.word_break != GLAYINLINE_WORD_BREAK_MANUAL &&
+      (r = sa_provider(env, h->text, p->b.length, &p->po.sa_break_provider, error)) != GLAY_OK) {
     goto done;
   }
   env->sa_failed = false;
@@ -6941,6 +7088,23 @@ typedef struct Laid {
   Para * rest;        /* NULL: none (the first line's paragraph held all the text) */
 } Laid;
 
+/* Of the lines of `l`, how many ended at hyphenation points one after another up to its last (a line with a hyphen run;
+   GLAYINLINE_ParagraphOptions::hyphenate_limit_lines): GLAYINLINE_FlowOptions::hyphenated_lines_before for a flow that
+   goes on after them. */
+static size_t hyphen_run(const GLAYINLINE_Layout * l) {
+  size_t run = 0;
+  for (size_t k = l->line_count; k-- > 0; run++) {
+    bool hyphen = false;
+    for (size_t j = 0; j < l->lines[k].run_count && !hyphen; j++) {
+      hyphen = l->lines[k].runs[j].hyphen;
+    }
+    if (!hyphen) {
+      return run;
+    }
+  }
+  return run;
+}
+
 /* Lay `o` (and `f`, the first line's twin, when given) out into `room` from `top`; the first line's paragraph's line ends
    at byte `stop` when that is not 0 (the block overflow ellipsis on it, ellipsis_make()). */
 static GLAY_Result lay_paragraphs(Para * o, Para * f, Room * room, double top, Laid * out, GLAY_Error * error) {
@@ -6959,12 +7123,12 @@ static GLAY_Result lay_paragraphs(Para * o, Para * f, Room * room, double top, L
      (letter_only_make()). */
   fo.start_byte = room->from;
   o->start_byte = room->from;
-  o->end_byte = o->line_base = 0;
+  o->end_byte = o->line_base = o->hyph_before = 0;
   o->after_break = false;
   o->top = top;
   if (f) {
     f->start_byte = room->from;
-    f->end_byte = f->line_base = 0;
+    f->end_byte = f->line_base = f->hyph_before = 0;
     f->after_break = false;
     f->top = top;
   }
@@ -7004,6 +7168,7 @@ static GLAY_Result lay_paragraphs(Para * o, Para * f, Room * room, double top, L
       }
       fo.start_byte = stop;
       fo.line_base = f->h->layout.line_count;
+      fo.hyphenated_lines_before = hyphen_run(&f->h->layout);
       /* Below the first line's paragraph's lines: their block sizes after the top (in a column layout-inline's x is not
          the flow's block position; it is measured from the paragraph's far edge in vertical-rl). */
       fo.top = top;
@@ -7012,6 +7177,7 @@ static GLAY_Result lay_paragraphs(Para * o, Para * f, Room * room, double top, L
       }
       o->start_byte = fo.start_byte;
       o->line_base = fo.line_base;
+      o->hyph_before = fo.hyphenated_lines_before;
       o->after_break = f->h->layout.line_count && f->h->layout.lines[f->h->layout.line_count - 1].last;
       o->top = fo.top;
       if ((lr = glayinline_paragraph_layout_boxes(o->h->paragraph, &fo, &o->h->layout, &ie)) != GLAYINLINE_OK) {
@@ -7094,6 +7260,8 @@ static GLAY_Result fit_line(Para * p, size_t li, const GLAYINLINE_Line * l, Room
     fo.start_byte = l->start;
     fo.end_byte = l->end >= p->b.length ? 0 : l->end;
     fo.line_base = p->line_base + li;
+    /* No GLAYINLINE_FlowOptions::hyphenated_lines_before: the line ends where the paragraph, under its
+       hyphenate-limit-lines, ended it, and a count could only forbid that end, which the paragraph already kept. */
     fo.policy = GLAYINLINE_FLOW_PROGRESS;
     if ((lr = glayinline_paragraph_layout_boxes(fh->paragraph, &fo, &fh->layout, &ie)) != GLAYINLINE_OK) {
       holder_release(fh);
@@ -7153,6 +7321,7 @@ static GLAY_Result fit_measure(GLAY_InlineEnv * env, const GMARK_CSS_Computed_St
     fo.start_byte = p->start_byte;
     fo.end_byte = p->end_byte;
     fo.line_base = p->line_base;
+    fo.hyphenated_lines_before = p->hyph_before;
     fo.policy = GLAYINLINE_FLOW_PROGRESS;
     if ((lr = glayinline_paragraph_create(h->text, p->b.length, h->spans, p->b.count, &po, a, &plain, &ie)) != GLAYINLINE_OK) {
       return to_glay(lr, &ie, error);
@@ -8831,6 +9000,15 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   /* The initial letter is the first line's: a raised one (its margin box above the first line box's top) moves every
      line down to keep it inside the block (CSS Inline 3, 7.4). */
   letter = twin ? &q.b.letter : &p.b.letter;
+  if (p.hyph_mixed || (twin && q.hyph_mixed)) {
+    /* Laid out with the patterns of the first of them in the paragraph for both (hyphenators_make()). An inline initial
+       letter's own paragraph cannot have two: its text is the letter found in one text run (with punctuation before and
+       after it, which holds no letters or marks), so one span at most can hold a word (word_chars()). */
+    inline_refuse(out,
+        "hyphens: auto in text of two languages with other hyphenation patterns that one OpenType language system stands "
+        "for (layout-inline's hyphenator is told a span's language by that system alone)",
+        "1b");
+  }
   memset(&room, 0, sizeof room);
   room.width = glay_unit_to_px(content_inline);
   room.letter = letter->on ? letter : NULL;

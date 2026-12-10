@@ -799,7 +799,7 @@ TEST(Refusals, InlineContentIsRefusedByName) {
       {"<div id=a>X</div>", "#a{text-align:'.'}", "text-align: a string (character alignment in a table column) (7)"},
       {"<div id=a>X</div>", "#a{text-align:justify-all}", nullptr},
       {"<div id=a>X</div>", "#a{text-transform:uppercase}", nullptr}, // the text properties are passed (test_text.cpp)
-      {"<div id=a>X</div>", "#a{text-transform:math-auto}", "text-transform: math-auto (1b)"},
+      {"<div id=a>X</div>", "#a{text-transform:math-auto}", nullptr},
       {"<div id=a>X</div>", "#a::first-line{color:red}", nullptr},
   };
   for (const Case & k : cases) {
