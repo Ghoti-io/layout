@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ruby-annotation-boxes</title>
+<meta name="spec" content="css-ruby-1 3.1.1">
+<meta name="assert" content="An annotation is an inline box and holds inline content: an inline box with inline-axis padding and an inline-block in it are laid out in its text, on its baseline, and an annotation's own inline-axis padding is inside its column. Under ruby-overhang: spaces nothing hangs over the Y beside a ruby, so that how far an annotation overhangs, which CSS Ruby 1, 4.4 leaves to the UA under auto, is not measured.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+rt { font-size: 10px; line-height: 1; ruby-align: start; }
+ruby { ruby-overhang: spaces; }
+</style>
+<div id="a">Y<ruby id="r">XXXX<rt id="t">p<span id="s" style="padding: 0 2px">pp</span>p</rt></ruby><span id="y">Y</span></div>
+<div id="b">Y<ruby id="r2">XXX<rt id="t2">p<span id="i" style="display: inline-block; width: 6px; height: 6px"></span>p</rt></ruby><span id="y2">Y</span></div>
+<div id="c">Y<ruby id="r3">XX<rt id="t3" style="padding: 0 3px"><span id="s3">pp</span></rt></ruby><span id="y3">Y</span></div>
+<div id="z">X</div>
