@@ -371,10 +371,11 @@ TEST(BlockEllipsis, IsMeasuredInItsLinesDirection) {
 
 // ---- tab-size (CSS Text 4, #tab-size-property) ----
 
-// A number is that many space advances (Ahem's space is 1em, 20px); a length is itself.
+// A number is that many space advances (Ahem's space is 1em, 20px); a length is itself, zoomed.
 TEST(TabSize, NumberAndLength) {
   Page p("<div id=a>a\tb<span id=s>b</span></div><div id=b style='tab-size:2'>a\tb<span id=t>b</span></div>"
-         "<div id=c style='tab-size:50px'>a\tb<span id=u>b</span></div>",
+         "<div id=c style='tab-size:50px'>a\tb<span id=u>b</span></div>"
+         "<div id=d style='tab-size:50px;zoom:2'>a\tb<span id=v>b</span></div>",
       std::string(kAhem) + "div{white-space:pre}");
   TextContext cx(p, {}, true);
   Laid l;
@@ -382,6 +383,8 @@ TEST(TabSize, NumberAndLength) {
   EXPECT_EQ(l.at(p.el("#s")).x, px(180)); // stops every 160px: the tab ends at 160, b, then s
   EXPECT_EQ(l.at(p.el("#t")).x, px(60));  // every 40px
   EXPECT_EQ(l.at(p.el("#u")).x, px(70));  // every 50px
+  // A length is multiplied by the effective zoom (CSS Viewport 1), as the font is: stops every 100px, a and b 40px.
+  EXPECT_EQ(l.at(p.el("#v")).x, px(140));
 }
 
 // ---- inline-sizing (CSS Inline 3, #inline-sizing) ----

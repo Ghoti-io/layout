@@ -982,6 +982,11 @@ TEST(Zoom, AbsoluteLengthsScaleAndPercentagesDoNot) {
   EXPECT_EQ(boxes[p.el("#b")], R(18, 9, 75, 6));
   EXPECT_EQ(boxes[p.el("#q")], R(0, 39, 400, 8));
   EXPECT_EQ(boxes[p.el("#k")], R(0, 47, 420, 2));
+  // The font size is a length: 10px under zoom: 2 sets a 20px line (line-height: 1 is of the used font size).
+  Page f("<div id=t>X</div>", "#t{font:10px/1 Ahem;zoom:2}");
+  Context cf(f);
+  auto fb = layout(cf, viewport());
+  EXPECT_EQ(fb[f.el("#t")].h, px(20));
   // zoom: 1 (and 100%) is the initial value.
   Page q("<div id=a style='height:10px'></div>", "#a{zoom:100%}");
   Context cq(q);
@@ -1008,14 +1013,16 @@ TEST(Zoom, AContainerQueryReadsTheUnscaledSize) {
 TEST(CalcSize, TheBasisIsSizedAndTheCalculationApplied) {
   Page p("<div id=c><div id=a><i></i></div><div id=b></div><div id=d><b></b></div><div id=e></div><div id=f></div>"
          "<div id=g><i></i></div><div id=h><i></i></div><div id=k><i></i></div><div id=z></div>"
-         "<span id=s><i></i></span></div>",
+         "<span id=s><i></i></span><div id=pp></div><div id=n></div><div id=o></div><div id=nan></div></div>",
       "#c{width:400px} div{height:1px} i{display:block;width:30px;height:1px} b{display:block;height:10px}"
       " #a{width:calc-size(fit-content, size * 2)} #b{width:calc-size(auto, size / 2 + 1px)}"
       " #d{height:calc-size(auto, size + 5px)} #e{width:calc-size(any, 50% - 20px);height:calc-size(any, 3px)}"
       " #f{box-sizing:border-box;padding:0 10px;width:calc-size(auto, size / 2)}"
       " #g{width:calc-size(calc-size(fit-content, size + 10px), size * 2)}"
       " #h{width:10px;min-width:calc-size(min-content, size + 5px)} #k{max-width:calc-size(max-content, size - 10px)}"
-      " #z{zoom:2;width:calc-size(auto, size - 100px)} #s{display:inline-block;width:calc-size(auto, size + 7px)}");
+      " #z{zoom:2;width:calc-size(auto, size - 100px)} #s{display:inline-block;width:calc-size(auto, size + 7px)}"
+      " #pp{padding:0 10px;width:calc-size(auto, size / 2)} #n{width:10px;min-width:calc-size(auto, size + 50px)}"
+      " #o{box-sizing:border-box;padding:0 20px;width:calc-size(auto, size - 1000px)} #nan{width:calc-size(any, NaN * 1px)}");
   Context cx(p);
   auto boxes = layout(cx, viewport());
   EXPECT_TRUE(cx.refused.features.empty());
@@ -1030,6 +1037,10 @@ TEST(CalcSize, TheBasisIsSizedAndTheCalculationApplied) {
   EXPECT_EQ(boxes[p.el("#k")].w, px(20));
   EXPECT_EQ(boxes[p.el("#z")].w, px(200)); // (400 / 2 - 100) * 2
   EXPECT_EQ(boxes[p.el("#s")].w, px(37));  // the shrink-to-fit width, 30 px
+  EXPECT_EQ(boxes[p.el("#pp")].w, px(210)); // content-box: `size` is the 380 px content box, halved, then the padding
+  EXPECT_EQ(boxes[p.el("#n")].w, px(50));   // a min whose basis is auto: the automatic minimum, zero, plus 50 px
+  EXPECT_EQ(boxes[p.el("#o")].w, px(40));   // below zero content: the content box is floored at zero
+  EXPECT_EQ(boxes[p.el("#nan")].w, 0);      // a NaN result is 0 (CSS Values 4, 10.9)
 }
 
 // The basis behaves as its keyword for every purpose but resolution: under calc-size(auto, ...) a child's percentage

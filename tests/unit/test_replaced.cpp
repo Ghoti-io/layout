@@ -1001,7 +1001,8 @@ TEST(Html, AlignAndCenterAlignDescendants) {
 
 // The user-agent sheet makes a marquee an inline-block that clips.
 TEST(Html, AMarqueeUpOrDownIs200pxTall) {
-  RPage p("<marquee id=a direction=up>X</marquee><marquee id=b>X</marquee><marquee id=c direction=down style='height:10px'>X</marquee>",
+  RPage p("<marquee id=a direction=up>X</marquee><marquee id=b>X</marquee><marquee id=c direction=down style='height:10px'>X</marquee>"
+          "<marquee id=d direction=up style='zoom:2'>X</marquee>",
       kBase);
   Context cx(p.p);
   Laid l;
@@ -1009,6 +1010,7 @@ TEST(Html, AMarqueeUpOrDownIs200pxTall) {
   EXPECT_EQ(l.at(p.el("#a")).h, px(200));
   EXPECT_EQ(l.at(p.el("#b")).h, px(20));
   EXPECT_EQ(l.at(p.el("#c")).h, px(10));
+  EXPECT_EQ(l.at(p.el("#d")).h, px(400)); // a natural size, so multiplied by the effective zoom
 }
 
 TEST(Html, AnImageThatRepresentsText) {

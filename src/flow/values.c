@@ -1019,9 +1019,9 @@ static GLAY_Result limit(Axis * x, const GLAY_SizeValue * sv, int which, Limit *
     }
     else {
       /* A preferred size whose basis behaves as `auto` (`auto` itself, a percentage of an indefinite basis, stretch
-         with no definite room) is the automatic size the caller finds, put through the calculation; a max whose basis
-         behaves as `none` is none. */
-      out->calc = which == 0 ? sv : NULL;
+         with no definite room) is the automatic size the caller finds, put through the calculation (calc_auto(), the
+         one reader of `calc`, which reads only the preferred size's); a max whose basis behaves as `none` is none. */
+      out->calc = sv;
       return GLAY_OK;
     }
   }

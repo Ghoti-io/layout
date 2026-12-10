@@ -245,6 +245,22 @@ TEST(Overflow, ATrimmedMarginIsInTheScrollableOverflowAsSpecified) {
   EXPECT_EQ(scroll_of(l.find(p.el("#z"))).sh, 120);
 }
 
+// overflow-clip-margin is a length, multiplied by the effective zoom (CSS Viewport 1), for `overflow: clip` and for paint
+// containment alike: 5px under zoom: 2 puts the clip edge 10px outside the 100px padding box.
+TEST(Overflow, TheClipMarginIsZoomed) {
+  Page p("<div id=a><div class=k></div></div><div id=b><div class=k></div></div>",
+      kBase + "#a,#b{width:50px;height:50px;zoom:2;overflow-clip-margin:5px} #a{overflow:clip} #b{contain:paint}"
+              " .k{width:300px;height:300px}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  for (const char * id : {"#a", "#b"}) {
+    GLAY_LogicalRect o = glay_fragment_overflow(l.find(p.el(id)));
+    EXPECT_EQ(glay_unit_to_px(o.size.inline_size), 110) << id;
+    EXPECT_EQ(glay_unit_to_px(o.size.block_size), 110) << id;
+  }
+}
+
 // A visible box's overflow is its border box and what its children add; `clip` cuts it at the overflow clip edge in the
 // axis it clips (CSS Overflow 4, overflow-clip-margin: here the padding box outset by 5px) and leaves the other.
 TEST(Overflow, ClipCutsOneAxis) {

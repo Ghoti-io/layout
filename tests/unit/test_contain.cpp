@@ -104,9 +104,10 @@ const std::string kBase = "body{font:20px/1 Ahem} .k{width:100px;height:50px}";
 // (`inline-size`); its children are laid out all the same, and overflow it.
 TEST(Contain, SizeContainmentSizesAsIfEmpty) {
   Page p("<div id=a><div id=a1 class=k></div></div><div id=b><div class=k></div></div><div id=c><div class=k></div></div>"
-         "<div id=d><div class=k></div></div><div id=e><div class=k></div></div>",
+         "<div id=d><div class=k></div></div><div id=e><div class=k></div></div><div id=f><div class=k></div></div>",
       kBase + "#a{contain:size} #b{contain:size;contain-intrinsic-height:40px} #c{contain:size;contain-intrinsic-size:70px 30px;"
-              "width:max-content} #d{contain:inline-size;width:fit-content} #e{contain:size;min-height:10px;padding:3px;width:max-content}");
+              "width:max-content} #d{contain:inline-size;width:fit-content} #e{contain:size;min-height:10px;padding:3px;width:max-content}"
+              " #f{contain:size;contain-intrinsic-height:40px;zoom:2}");
   Context cx(p);
   Laid l;
   ASSERT_NO_FATAL_FAILURE(lay(cx, l));
@@ -121,6 +122,7 @@ TEST(Contain, SizeContainmentSizesAsIfEmpty) {
   EXPECT_EQ(H(l.find(p.el("#d"))), 50); // its block axis is not contained
   EXPECT_EQ(W(l.find(p.el("#e"))), 6);
   EXPECT_EQ(H(l.find(p.el("#e"))), 16);
+  EXPECT_EQ(H(l.find(p.el("#f"))), 80); // a length, multiplied by the effective zoom (CSS Viewport 1)
   // The overflow is still the box's, and its ancestors': a1 reaches 50px below a's top.
   GLAY_LogicalRect o = glay_fragment_overflow(a);
   EXPECT_EQ(glay_unit_to_px(o.size.block_size), 50);
