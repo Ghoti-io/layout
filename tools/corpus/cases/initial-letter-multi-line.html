@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>initial-letter-multi-line</title>
+<meta name="spec" content="css-inline-3 #initial-letter-multi-line; css2 §9.5">
+<meta name="assert" content="An initial letter too long to fit on one line wraps, each line formatted as if it were the first, too long to fit any normal text; the normal text starts on its last line. #l (X X, 135px) wraps in 60px: X on a line box of its own, the next below its 45px margin box, and X on the first line of the normal text, where #s has no room beside it and goes below it. In #b's 100px #t is beside its last line. #m's lines each sit in the room left by #c's 10px text-indent.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#l, #m, #n { initial-letter: 2; }
+#a { width: 60px; }
+#b { width: 100px; }
+#c { width: 100px; text-indent: 10px; }
+</style>
+<div id="a"><span id="l">X X</span> <span id="s">X</span></div>
+<div id="b"><span id="n">X X</span> <span id="t">X</span></div>
+<div id="c"><span id="m">X X</span> <span id="u">X</span></div>
+<div id="z">X</div>

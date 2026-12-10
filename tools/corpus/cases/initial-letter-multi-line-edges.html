@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>initial-letter-multi-line-edges</title>
+<meta name="spec" content="css-inline-3 #initial-letter-multi-line; css-break-3 #break-decoration">
+<meta name="assert" content="A multi-line initial letter's edges are an inline box's broken across lines: its start padding and margin on its first line and its end ones on its last (#l), or each on every line under box-decoration-break: clone (#m). Each of its lines is aligned as the first line is (#n, centered).">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a, #b { width: 120px; }
+#c { width: 100px; text-align: center; }
+#l, #m, #n { initial-letter: 2; }
+#l, #m { padding: 0 5px; margin: 0 3px; }
+#m { -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+</style>
+<div id="a"><span id="l">XX XX</span> <span id="s">X</span></div>
+<div id="b"><span id="m">XX XX</span> <span id="t">X</span></div>
+<div id="c"><span id="n">X X</span> <span id="u">X</span></div>
+<div id="z">X</div>

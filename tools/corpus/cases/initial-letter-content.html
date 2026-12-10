@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>initial-letter-content</title>
+<meta name="spec" content="css-inline-3 #sizing-initial-letter">
+<meta name="assert" content="An initial letter's content box fits the glyph outlines of all the glyphs it contains and the margin boxes of any atomic inlines it contains: #i, 70px tall on the letter's baseline, makes #l taller than its 45px glyphs, raised above the first line, which moves down. #r's ruby annotation is in the letter.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#l, #r { initial-letter: 2; }
+#i { display: inline-block; width: 10px; height: 70px; }
+rt { font-size: 10px; line-height: 1; }
+</style>
+<div id="a"><span id="l">X<i id="i"></i></span> <span id="s">X</span></div>
+<div id="b"><span id="r">X<ruby>X<rt id="t">p</rt></ruby></span> <span id="u">X</span></div>
+<div id="z">X</div>

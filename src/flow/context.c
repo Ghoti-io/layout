@@ -5490,16 +5490,15 @@ static GLAY_Result bidi_check(GLAY_Context * c, const GLAY_Box * owner, GLAY_Err
 
 /* `initial-letter` on box `b`. It applies to an inline-level box first-most in its block container
    (glay__inline_initial_applies()), and elsewhere its used value is `normal`, which is no refusal. An inline box, or a
-   ::first-letter (whose values letter_ready() checked), is an initial letter whose content, text and the inline boxes
-   it is in, nested ::first-letters among them, is its own paragraph (inline.c); content it is not laid out from is
-   refused (glay__inline_letter_content()). An atomic inline is an atomic initial
+   ::first-letter (whose values letter_ready() checked), is an initial letter whose content, nested ::first-letters
+   among it, is its own paragraph (inline.c): its text, the inline boxes, atomic inlines, forced line breaks and ruby in
+   it. An atomic inline is an atomic initial
    letter (CSS Inline 3, Initial Letter Layout: its box sized as usual but for its automatic block size, and placed as a
    letter), checked as one and marked for layout (glay__box_atomic_letter()). (A ::marker's `initial-letter` is markup's
    to compute, as the properties CSS Lists 3 lets apply to it, which it is not one of.) */
 static GLAY_Result letter_check(GLAY_Context * c, const GLAY_Box * b, GLAY_Error * error) {
   const GMARK_CSS_Computed_Style * s = (const GMARK_CSS_Computed_Style *)glay_box_style(b);
   InlineRefusal ir;
-  const char * why, * step = NULL;
   if (glay_box_anonymous(b) || !s || !glay__inline_level(&c->inl, b) ||
       glay__inline_text(&c->inl, b) || glay__inline_break(&c->inl, b) || !glay__inline_initial_letter(&c->inl, s) ||
       !glay__inline_initial_applies(&c->inl, b)) {
@@ -5515,9 +5514,6 @@ static GLAY_Result letter_check(GLAY_Context * c, const GLAY_Box * b, GLAY_Error
       glay__box_set_atomic_letter((GLAY_Box *)glay__mutable(b));
     }
     return r;
-  }
-  if ((why = glay__inline_letter_content(&c->inl, b, &step)) != NULL) {
-    return refuse(c, glay_box_node(b), glay_box_pseudo(b), why, step, error);
   }
   return glay__inline_check_initial_letter(&c->inl, s, inline_refuse, &ir, error);
 }

@@ -1666,10 +1666,10 @@ TEST(InitialLetter, Refusals) {
       // A box of another computed font-size in it (InitialLetter.ItsContentHoldsBoxes), and what it is not laid out from.
       {"<div id=a><span id=s>X<b>X</b></span></div>", "#s{initial-letter:2} b{font-size:30px}", nullptr},
       {"<div id=a><div id=b>XX</div></div>", "#a::first-letter{initial-letter:2} #b::first-letter{font-size:30px}", nullptr},
-      {"<div id=a><span id=s>X<br>X</span></div>", "#s{initial-letter:2}",
-          "initial-letter on a box whose content holds an atomic inline, a forced line break or ruby (3.9e4)"},
-      {"<div id=a><span id=s>X<i style=display:inline-block>X</i></span></div>", "#s{initial-letter:2}",
-          "initial-letter on a box whose content holds an atomic inline, a forced line break or ruby (3.9e4)"},
+      // An atomic inline, a forced line break and ruby in it (InitialLetter.AtomicInlinesAndRubyInIt).
+      {"<div id=a><span id=s>X<br>X</span></div>", "#s{initial-letter:2}", nullptr},
+      {"<div id=a><span id=s>X<i style=display:inline-block>X</i></span></div>", "#s{initial-letter:2}", nullptr},
+      {"<div id=a><span id=s>X<ruby>X<rt>X</rt></ruby></span></div>", "#s{initial-letter:2} rt{font-size:10px;line-height:1}", nullptr},
       {"<div id=a><span id=s><b></b></span>X</div>", "#s{initial-letter:2}", nullptr}, // (InitialLetter.ALetterWithNoText)
       // An atomic initial letter (InitialLetter.AnAtomicInitialLetter), and what it is not laid out with.
       {"<div id=a><span id=s>XX</span></div>", "#s{initial-letter:2;display:inline-block}", nullptr},
@@ -1683,16 +1683,14 @@ TEST(InitialLetter, Refusals) {
       {"<div id=a><span id=s>XX</span> XX</div>", "#s{initial-letter:2;display:inline-block;initial-letter-wrap:first}", nullptr},
       {"<div id=a><span id=s>XX</span></div>", "#s{initial-letter:2;display:inline-block;writing-mode:vertical-rl}", nullptr},
       // Wider than its line: CSS Inline 3 wraps it by the usual rules. One with no opportunity in it (a 45px X, an atomic
-      // letter's 60px margin box, in 40px) is one line (InitialLetter.WiderThanItsLine); one with an opportunity wraps.
+      // letter's 60px margin box, in 40px) is one line (InitialLetter.WiderThanItsLine); one with an opportunity wraps
+      // (InitialLetter.MultiLine).
       {"<div id=a>XX</div>", "#a{width:45px} #a::first-letter{initial-letter:2}", nullptr},
       {"<div id=a>XX</div>", "#a{width:40px} #a::first-letter{initial-letter:2}", nullptr},
       {"<div id=a><span id=s>X</span> X</div>", "#a{width:40px} #s{initial-letter:2;display:inline-block;margin-left:40px}", nullptr},
-      {"<div id=a><span id=s>X X</span> X</div>", "#a{width:60px} #s{initial-letter:2}",
-          "an initial letter wider than its line (CSS Inline 3, Multi-line Initial Letters: it wraps, each line as if it were the first) (3.9e4)"},
+      {"<div id=a><span id=s>X X</span> X</div>", "#a{width:60px} #s{initial-letter:2}", nullptr},
       {"<div id=a><span id=s>XX</span> X</div>", "#a{width:60px} #s{initial-letter:2}", nullptr},
-      // Its own edges take room from its text: "X X" (135px) wraps in 140px less a 10px margin, and fits in 145px.
-      {"<div id=a><span id=s>X X</span> X</div>", "#a{width:140px} #s{initial-letter:2;margin-right:10px}",
-          "an initial letter wider than its line (CSS Inline 3, Multi-line Initial Letters: it wraps, each line as if it were the first) (3.9e4)"},
+      {"<div id=a><span id=s>X X</span> X</div>", "#a{width:140px} #s{initial-letter:2;margin-right:10px}", nullptr},
       {"<div id=a><span id=s>X X</span> X</div>", "#a{width:145px} #s{initial-letter:2;margin-right:10px}", nullptr},
       // Sized against the ::first-line's root inline box (InitialLetter.UnderAFirstLine).
       {"<div id=a>XX</div>", "#a::first-line{font-size:30px} #a::first-letter{initial-letter:2}", nullptr},
@@ -1716,6 +1714,229 @@ TEST(InitialLetter, WiderThanItsLine) {
   const int32_t b = l.at(p.el("#b")).y;
   EXPECT_EQ(l.at(p.el("#m")), R(50, b / 64.0, 20, 36));
   EXPECT_EQ(l.at(p.el("#t")), R(0, b / 64.0 + 36, 40, 20));
+}
+
+
+// A probe of one initial letter's layout: its fragments' border boxes (one per line), those of #t and #u, the line
+// boxes'.
+struct Multi {
+  std::vector<Rect> s, t, u, lines;
+  Rect a;
+  std::vector<std::string> refused;
+};
+
+Multi multi(const char * html, const std::string & css) {
+  Page p(html, std::string(kBase) + css);
+  Context cx(p, false);
+  Laid l;
+  Multi m;
+  lay(l, cx);
+  m.s = l.rects[p.el("#s")];
+  m.t = l.rects[p.el("#t")];
+  if (p.el("#u")) {
+    m.u = l.rects[p.el("#u")];
+  }
+  m.lines = l.lines[p.el("#a")];
+  m.a = l.at(p.el("#a"));
+  m.refused = cx.refused.features;
+  return m;
+}
+
+// CSS Inline 3, Multi-line Initial Letters: "If an initial letter is too long to fit on one line, it wraps (according to
+// the usual text-wrapping rules), each line filled and formatted exactly as if it were the first line and the initial
+// letter too long to fit any subsequent normal text. Any normal text after the initial letter starts on its last line,
+// affected exactly as if that line were the first line." "X X" (135px) wraps in 60px: "X" on a line box of its own,
+// whose next is below the letter's 45px margin box, and "X" on the first line of the normal text, whose X has no room
+// beside it (15px) and goes below it, as a line beside a float does (CSS 2 §9.5). Each line of the letter is a fragment
+// of its box, its content's width, and the block holds three line boxes.
+TEST(InitialLetter, MultiLine) {
+  Multi m = multi("<div id=a><span id=s>X X</span> <span id=t>X</span></div>", "div{width:60px} #s{initial-letter:2}");
+  EXPECT_TRUE(m.refused.empty()) << m.refused[0];
+  EXPECT_EQ(m.s, (std::vector<Rect>{R(0, 0, 45, 45), R(0, 45, 45, 45)}));
+  EXPECT_EQ(m.t, (std::vector<Rect>{R(0, 90, 20, 20)}));
+  EXPECT_EQ(m.lines, (std::vector<Rect>{R(0, 0, 60, 20), R(0, 45, 60, 20), R(0, 90, 60, 20)}));
+  EXPECT_EQ(m.a, R(0, 0, 60, 110));
+  // With room beside its last line, the text is there.
+  m = multi("<div id=a><span id=s>X X</span> <span id=t>X</span></div>", "div{width:100px} #s{initial-letter:2}");
+  EXPECT_EQ(m.s, (std::vector<Rect>{R(0, 0, 45, 45), R(0, 45, 45, 45)}));
+  EXPECT_EQ(m.t, (std::vector<Rect>{R(65, 45, 20, 20)}));
+  EXPECT_EQ(m.a, R(0, 0, 100, 90));
+  // A raised letter (sink 1, its top 20px above its line box's) moves each of its lines down by as much, and the next
+  // is below its margin box: lines at 20, 65 and 110, the letter's fragments 45px apart.
+  m = multi("<div id=a><span id=s>X X X</span> <span id=t>X</span></div>", "div{width:60px} #s{initial-letter:2 1}");
+  EXPECT_EQ(m.s, (std::vector<Rect>{R(0, 0, 45, 45), R(0, 45, 45, 45), R(0, 90, 45, 45)}));
+  EXPECT_EQ(m.t, (std::vector<Rect>{R(0, 135, 20, 20)}));
+  EXPECT_EQ(m.lines, (std::vector<Rect>{R(0, 20, 60, 20), R(0, 65, 60, 20), R(0, 110, 60, 20), R(0, 135, 60, 20)}));
+}
+
+// A forced line break in a letter breaks it into lines whatever its room; the text goes on beside its last.
+TEST(InitialLetter, AForcedBreakInIt) {
+  Multi m = multi("<p id=a><span id=s>X<br>X</span> <span id=t>XX</span></p>", "p{margin:0} #s{initial-letter:2}");
+  EXPECT_TRUE(m.refused.empty()) << m.refused[0];
+  EXPECT_EQ(m.s, (std::vector<Rect>{R(0, 0, 45, 45), R(0, 45, 45, 45)}));
+  EXPECT_EQ(m.t, (std::vector<Rect>{R(65, 45, 40, 20)}));
+  EXPECT_EQ(m.lines.size(), 2u);
+  // A break at its end leaves its last line empty, and the normal text starts there: the letter's box on it is its
+  // edges, none here, and the space after it is not at the line's start, the letter being before it.
+  m = multi("<p id=a><span id=s>X<br></span> <span id=t>XX</span></p>", "p{margin:0} #s{initial-letter:2}");
+  EXPECT_TRUE(m.refused.empty()) << m.refused[0];
+  EXPECT_EQ(m.s, (std::vector<Rect>{R(0, 0, 45, 45), R(0, 45, 0, 45)}));
+  EXPECT_EQ(m.t, (std::vector<Rect>{R(20, 45, 40, 20)}));
+}
+
+// Its content box fits "the glyph outlines of all the glyphs it contains ... as well as the margin boxes of any atomic
+// inlines it contains" (Sizing the Initial Letter Box): a 70px inline-block on its baseline (36px down its 45px content
+// area) makes it 79px tall, 34px above where its glyphs put its top, so it is raised and the line moves down 34px. A ruby
+// annotation in it, set at its used size as all its content is (45px), is in its fragment, over its base, and the box
+// holds it.
+TEST(InitialLetter, AtomicInlinesAndRubyInIt) {
+  Multi m = multi("<div id=a><span id=s>X<i id=t></i></span> X</div>", "#s{initial-letter:2} #t{display:inline-block;width:10px;height:70px}");
+  EXPECT_TRUE(m.refused.empty()) << m.refused[0];
+  EXPECT_EQ(m.s, (std::vector<Rect>{R(0, 0, 55, 79)}));
+  EXPECT_EQ(m.t, (std::vector<Rect>{R(45, 0, 10, 70)}));
+  EXPECT_EQ(m.lines, (std::vector<Rect>{R(0, 34, 1280, 20)}));
+  m = multi("<div id=a><span id=s>X<ruby>X<rt id=t>p</rt></ruby></span> X</div>", "#s{initial-letter:2} rt{font-size:10px;line-height:1}");
+  EXPECT_TRUE(m.refused.empty()) << m.refused[0];
+  ASSERT_EQ(m.s.size(), 1u);
+  ASSERT_EQ(m.t.size(), 1u);
+  EXPECT_EQ(m.t[0].x, px(45));
+  EXPECT_EQ(m.t[0].y, m.s[0].y);
+  EXPECT_EQ(m.t[0].h, px(45));
+  EXPECT_EQ(m.s[0].h, px(90));
+  // On a line of its own: "X<br><i>" puts the inline-block on its second line, its last.
+  m = multi("<div id=a><span id=s>X<br>X<i id=t></i></span> X</div>", "#s{initial-letter:2} #t{display:inline-block;width:10px;height:10px}");
+  EXPECT_TRUE(m.refused.empty()) << m.refused[0];
+  EXPECT_EQ(m.s, (std::vector<Rect>{R(0, 0, 45, 45), R(0, 45, 55, 45)}));
+  EXPECT_EQ(m.t, (std::vector<Rect>{R(45, 71, 10, 10)}));
+  // Its content where the letter's edges put it on each line: inside its padding and margin on its first line, at
+  // the start of its last, which has no start edges, and below its 5px of padding on both.
+  m = multi("<div id=a><span id=s>X<i id=t></i><br>X<i id=u></i></span> X</div>",
+      "#s{initial-letter:2;padding:5px;margin:0 3px} #t,#u{display:inline-block;width:10px;height:10px}");
+  EXPECT_TRUE(m.refused.empty()) << m.refused[0];
+  EXPECT_EQ(m.s, (std::vector<Rect>{R(3, 0, 60, 55), R(0, 55, 60, 55)}));
+  EXPECT_EQ(m.t, (std::vector<Rect>{R(53, 31, 10, 10)}));
+  EXPECT_EQ(m.u, (std::vector<Rect>{R(45, 86, 10, 10)}));
+}
+
+// Its glyphs are at the start of its content box on each line, whatever the block's alignment does with the box.
+TEST(InitialLetter, ItsContentIsAtItsContentBoxsStart) {
+  Multi m = multi("<div id=a><span id=s>X<br><b id=t>X</b></span> X</div>", "div{width:200px;text-align:center} #s{initial-letter:2}");
+  ASSERT_EQ(m.s.size(), 2u);
+  ASSERT_EQ(m.t.size(), 1u);
+  EXPECT_EQ(m.t[0].x, m.s[1].x);
+}
+
+// Its edges are an inline box's broken across lines (CSS Break 3, 5.4): its start padding and margin on its first line
+// and its end ones on its last, or under `box-decoration-break: clone` on each.
+TEST(InitialLetter, ItsEdgesOnItsLines) {
+  Multi m = multi("<div id=a><span id=s>XX XX</span> <span id=t>X</span></div>", "div{width:120px} #s{initial-letter:2;padding:0 5px;margin:0 3px}");
+  EXPECT_TRUE(m.refused.empty()) << m.refused[0];
+  EXPECT_EQ(m.s, (std::vector<Rect>{R(3, 0, 95, 45), R(0, 45, 95, 45)}));
+  EXPECT_EQ(m.t, (std::vector<Rect>{R(98, 65, 20, 20)}));
+  m = multi("<div id=a><span id=s>XX XX</span> <span id=t>X</span></div>",
+      "div{width:120px} #s{initial-letter:2;padding:0 5px;margin:0 3px;box-decoration-break:clone}");
+  EXPECT_EQ(m.s, (std::vector<Rect>{R(3, 0, 100, 45), R(3, 45, 100, 45)}));
+  EXPECT_EQ(m.t, (std::vector<Rect>{R(0, 90, 20, 20)}));
+  // On a line between its first and last: none of its edges sliced, all of them cloned.
+  m = multi("<div id=a><span id=s>XX XX XX</span> <span id=t>X</span></div>", "div{width:120px} #s{initial-letter:2;padding:0 5px;margin:0 3px}");
+  EXPECT_EQ(m.s, (std::vector<Rect>{R(3, 0, 95, 45), R(0, 45, 90, 45), R(0, 90, 95, 45)}));
+  m = multi("<div id=a><span id=s>XX XX XX</span> <span id=t>X</span></div>",
+      "div{width:120px} #s{initial-letter:2;padding:0 5px;margin:0 3px;box-decoration-break:clone}");
+  EXPECT_EQ(m.s, (std::vector<Rect>{R(3, 0, 100, 45), R(3, 45, 100, 45), R(3, 90, 100, 45)}));
+}
+
+// Each line of it is aligned and indented as the first line is (Inline Flow Layout: an initial letter takes part in its
+// line's alignment); its last with the text after it.
+TEST(InitialLetter, ItsLinesAreAlignedAsTheFirst) {
+  Multi m = multi("<div id=a><span id=s>X X</span> <span id=t>X</span></div>", "div{width:100px;text-align:center} #s{initial-letter:2}");
+  EXPECT_EQ(m.s, (std::vector<Rect>{R(27.5, 0, 45, 45), R(7.5, 45, 45, 45)}));
+  EXPECT_EQ(m.t, (std::vector<Rect>{R(72.5, 45, 20, 20)}));
+  m = multi("<div id=a><span id=s>X X</span> <span id=t>X</span></div>", "div{width:100px;text-indent:10px} #s{initial-letter:2}");
+  EXPECT_EQ(m.s, (std::vector<Rect>{R(10, 0, 45, 45), R(10, 45, 45, 45)}));
+  EXPECT_EQ(m.t, (std::vector<Rect>{R(75, 45, 20, 20)}));
+  // "X X" wraps in 100px less the 10px indent, broken as the first line is: at 150px it fits on one line.
+  m = multi("<div id=a><span id=s>X X</span> <span id=t>X</span></div>", "div{width:140px;text-indent:10px} #s{initial-letter:2}");
+  EXPECT_EQ(m.s.size(), 2u);
+  m = multi("<div id=a><span id=s>X X</span> <span id=t>X</span></div>", "div{width:150px;text-indent:10px} #s{initial-letter:2}");
+  EXPECT_EQ(m.s.size(), 1u);
+}
+
+// A definite inline size is its box whatever its text, which no wrapping makes fit: it is broken only where its content
+// forces it, each line its box at that size.
+TEST(InitialLetter, ADefiniteWidthBreaksOnlyWhereForced) {
+  Multi m = multi("<div id=a><span id=s>X X</span> <span id=t>X</span></div>", "div{width:60px} #s{initial-letter:2;width:50px}");
+  EXPECT_EQ(m.s, (std::vector<Rect>{R(0, 0, 50, 45)}));
+  EXPECT_EQ(m.t, (std::vector<Rect>{R(0, 45, 20, 20)}));
+  m = multi("<div id=a><span id=s>X<br>X</span> <span id=t>X</span></div>", "div{width:100px} #s{initial-letter:2;width:50px}");
+  EXPECT_EQ(m.s, (std::vector<Rect>{R(0, 0, 50, 45), R(0, 45, 50, 45)}));
+  EXPECT_EQ(m.t, (std::vector<Rect>{R(70, 45, 20, 20)}));
+  // Aligned as one box: centered in 100px its first line is at 25px, and its last, with the text, at 5px.
+  m = multi("<div id=a><span id=s>X<br>X</span> <span id=t>X</span></div>", "div{width:100px;text-align:center} #s{initial-letter:2;width:50px}");
+  EXPECT_EQ(m.s, (std::vector<Rect>{R(25, 0, 50, 45), R(5, 45, 50, 45)}));
+}
+
+// Its first line box is the block's first: text-box-trim trims it (its 10px of half-leading over the cap height), and
+// it gives the block's first baseline, which #t is aligned with (the last letter line's is 45px lower).
+TEST(InitialLetter, ItsFirstLineIsTheBlocks) {
+  Multi m = multi("<div id=a><span id=s>X X</span> <span id=t>X</span></div>",
+      "div{width:100px;line-height:40px;text-box:trim-start cap alphabetic} #s{initial-letter:2}");
+  EXPECT_TRUE(m.refused.empty()) << m.refused[0];
+  EXPECT_EQ(m.lines[0].y, px(-10));
+  // Its own line box, not the first line of the normal text, whose 60px span sets its root inline box lower.
+  m = multi("<div id=a><span id=s>X X</span> <span id=t style='font-size:60px;line-height:60px'>X</span></div>",
+      "div{width:200px;line-height:40px;text-box:trim-start cap alphabetic} #s{initial-letter:2}");
+  EXPECT_EQ(m.lines[0].y, px(-10));
+  m = multi("<div id=a><div id=b><span id=s>X X</span> X</div><span id=t>X</span></div>",
+      "#b{display:inline-block;baseline-source:first;width:60px} #s{initial-letter:2}");
+  EXPECT_TRUE(m.refused.empty()) << m.refused[0];
+  EXPECT_EQ(m.t, (std::vector<Rect>{R(60, 0, 20, 20)}));
+}
+
+// The intrinsic sizes: at min-content it breaks at every opportunity, and its lines count as any line does; at
+// max-content it is one line.
+TEST(InitialLetter, AMultiLineLettersIntrinsicSizes) {
+  Multi m = multi("<div id=w><div id=a><span id=s>XX X</span> <span id=t>X</span></div></div>", "#w{width:0} #a{width:min-content} #s{initial-letter:2}");
+  EXPECT_EQ(m.a.w, px(90));
+  EXPECT_EQ(m.s, (std::vector<Rect>{R(0, 0, 90, 45), R(0, 45, 45, 45)}));
+  m = multi("<div id=w><div id=a><span id=s>X X</span> <span id=t>X</span></div></div>", "#a{width:max-content} #s{initial-letter:2}");
+  EXPECT_EQ(m.a.w, px(175));
+  EXPECT_EQ(m.s, (std::vector<Rect>{R(0, 0, 135, 45)}));
+}
+
+// What is before the letter is on its first line: an outside marker, and the start of an inline box the letter is in,
+// whose start edge each line from the letter on has, each being formatted as if it were the first.
+TEST(InitialLetter, WhatIsBeforeItIsOnItsFirstLine) {
+  Multi m = multi("<ul><li id=a><span id=s>X X</span> <span id=t>X</span></li></ul>", "ul{margin:0;padding:0 0 0 40px;width:60px} #s{initial-letter:2}");
+  EXPECT_TRUE(m.refused.empty()) << m.refused[0];
+  EXPECT_EQ(m.s, (std::vector<Rect>{R(40, 0, 45, 45), R(40, 45, 45, 45)}));
+  ASSERT_EQ(m.lines.size(), 4u); // three line boxes, and the marker's
+  EXPECT_EQ(m.lines[3], R(20, 0, 20, 20));
+  // The marker's line box contribution is to the first line box only: a 40px marker makes it 40px tall.
+  m = multi("<ul><li id=a><span id=s>X X</span> <span id=t>X</span></li></ul>",
+      "ul{margin:0;padding:0 0 0 80px;width:60px} #s{initial-letter:2} li::marker{font-size:40px}");
+  ASSERT_GE(m.lines.size(), 3u);
+  EXPECT_EQ(m.lines[0].h, px(40));
+  EXPECT_EQ(m.lines[1].h, px(20));
+  m = multi("<div id=a><b id=t><span id=s>X X</span> X</b></div>", "div{width:60px} #s{initial-letter:2} b{padding:0 4px}");
+  EXPECT_EQ(m.s, (std::vector<Rect>{R(4, 0, 45, 45), R(4, 45, 45, 45)}));
+  EXPECT_EQ(m.t, (std::vector<Rect>{R(0, 0, 49, 20), R(0, 45, 49, 20), R(0, 90, 24, 20)}));
+}
+
+// Its lines before its last are line boxes: a clamp point is between them. One after its first line suppresses the
+// rest; the block overflow ellipsis would go on the line before, which holds only the letter's first line, and that is
+// refused (3.9e6a); with no ellipsis it is laid out.
+TEST(InitialLetter, ALineClampAmongItsLines) {
+  Multi m = multi("<div id=a><span id=s>X X X</span> <span id=t>X</span></div>",
+      "div{width:60px;max-lines:1;continue:collapse;block-ellipsis:none} #s{initial-letter:2}");
+  EXPECT_TRUE(m.refused.empty()) << m.refused[0];
+  EXPECT_EQ(m.a.h, px(45));
+  m = multi("<div id=a><span id=s>X X X</span> <span id=t>X</span></div>", "div{width:60px;line-clamp:2} #s{initial-letter:2}");
+  ASSERT_EQ(m.refused.size(), 1u);
+  EXPECT_EQ(m.refused[0], "a block overflow ellipsis on a line that holds only a line of a multi-line initial letter (CSS Overflow 4 puts it "
+                          "on the line before the clamp point) (3.9e6a)");
+  // Past its lines, the ellipsis is on a line of the normal text.
+  m = multi("<div id=a><span id=s>X X</span> XX XX</div>", "div{width:100px;line-clamp:2} #s{initial-letter:2}");
+  EXPECT_TRUE(m.refused.empty()) << m.refused[0];
 }
 
 // ---- text-box-trim (CSS Inline 3, 6) ----

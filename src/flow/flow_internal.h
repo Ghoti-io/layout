@@ -336,10 +336,11 @@ GLAY_Result glay__inline_contribution(const GLAY_FlowProps * props, const GMARK_
  * max size holding one is automatic, a min size resolves against zero, as for any box). An intrinsic keyword is the
  * automatic size: the letter's content is one line laid out as wide as it is. `margins` and `pb` are its margins, and
  * its padding and border, in the axis. No preferred aspect ratio: it does not apply to inline boxes (CSS Sizing 4).
+ * `*is_auto` (NULL: not asked) says whether the preferred size is automatic, which the min and max sizes may still hold.
  */
 GLAY_Result glay__letter_size(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow,
     bool inline_axis, const GLAY_Size * basis, GLAY_Unit margins, GLAY_Unit pb, GLAY_Unit automatic, GLAY_Unit * border_box,
-    bool * clamped, GLAY_Error * error);
+    bool * is_auto, bool * clamped, GLAY_Error * error);
 
 /** Whether the inline-axis padding of `style` (sides by `flow`) has a percentage: a measure of the box then reads its
     containing block's inline size. */

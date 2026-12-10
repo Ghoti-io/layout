@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>initial-letter-forced-break</title>
+<meta name="spec" content="css-inline-3 #initial-letter-multi-line">
+<meta name="assert" content="A forced line break in an initial letter breaks it into lines however much room it has; the normal text starts on its last line, beside it: #s is beside the letter's second line. #m, a letter of a definite width, is that width on each of its lines.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+p { margin: 0; }
+#l, #m { initial-letter: 2; }
+#m { width: 50px; }
+</style>
+<p id="a"><span id="l">X<br>X</span> <span id="s">XX</span></p>
+<p id="b"><span id="m">X<br>X</span> <span id="t">XX</span></p>
+<div id="z">X</div>

@@ -2420,7 +2420,7 @@ letter is shifted "(sink - 1) × 'line-height' of containing block" below the
 first baseline (Block-axis Positioning). `border-box` alignment is layout's:
 the letter's border box spans the root inline box's over alignment point on
 the first line to its under point on its last line (below), and its font size
-is what makes its content area fill the rest. Its text is its own one-line paragraph at that size. In its line
+is what makes its content area fill the rest. Its content is its own paragraph at that size. In its line
 it is one object as wide as its margin box's exclusion on the first line
 (`glayinline_initial_letter_exclusion()`), of no height (§7.4: it does not add
 to the line's height). Every line box after the first that its margin box
@@ -2458,19 +2458,77 @@ properties there), so only a first-most inline box takes them.
 Refused: a size that is not a whole number of lines, or past a thousand, and a
 sink deeper than the size (1b: layout-inline sizes whole lines);
 `initial-letter-wrap: grid` (1b: the `1ic` is the font's). A refused one is laid out
-as an ordinary `::first-letter`. "If an initial letter is too long to fit on
-one line, it wraps (according to the usual text-wrapping rules), each line
-filled and formatted exactly as if it were the first line" (Multi-line Initial
-Letters). A letter whose margin box is wider than its line, and whose text has
-no wrap opportunity in the room its edges leave (`letter_wraps()`), is one line
-by those rules, and is laid out so, past the block's end; so is an atomic
-letter, which is one unit. A line beside a letter that leaves it no room goes
-on below, where there is some, as a line beside a float does (CSS 2 §9.5):
+as an ordinary `::first-letter`. A line beside a letter that leaves it no room
+goes on below, where there is some, as a line beside a float does (CSS 2 §9.5):
 below the letter's margin box, or under `all` the first band its outline
-leaves room in. One whose text would wrap is refused when it is laid out
-(3.9e4): the letter of more than one line is not built, and it is laid out as
-one line. Chromium lays such a letter out so; Firefox makes no initial letter
-(corpus `initial-letter-wider`).
+leaves room in; so does one whose room beside the letter is too short for what
+comes next ("If a shortened line box is too small to contain any content, then
+the line box is shifted downward").
+
+*Multi-line initial letters.* "If an initial letter is too long to fit on one
+line, it wraps (according to the usual text-wrapping rules), each line filled
+and formatted exactly as if it were the first line and the initial letter too
+long to fit any subsequent normal text. Any normal text after the initial
+letter starts on its last line, affected exactly as if that line were the first
+line" (Multi-line Initial Letters). A letter whose margin box is wider than the
+first line's room (the content box less the first line's `text-indent` and the
+start edges of the inline boxes it is in), and whose text has a wrap
+opportunity in the room its edges leave, or one holding a forced line break, is
+broken into lines (`letter_lines()`): its own paragraph made again with its
+inline-axis margin, border and padding as an inline box's, laid out in that
+room by the usual rules. An atomic letter is one unit and never wraps; one with
+no opportunity is one line, past the block's end. The text leaves open what
+"each line formatted as if it were the first line" makes of the lines' block
+positions, edges and sizes. The readings built:
+
+- Each line of the letter before its last is a line box of its own holding the
+  letter's line and nothing after it (it is "too long to fit any subsequent
+  normal text"): the block container's paragraph laid out from its start to the
+  letter's end for the first, so an outside marker and the start of an inline
+  box the letter is in are there, and from the letter's start for the others
+  (`letter_only_make()`). The letter's line sits on each as on the first line,
+  its baseline where its alignment puts it. The next line box is below the
+  letter's margin box on the one before, a line beside it having no room, and
+  at least that line box's height below; a raised letter moves each line down
+  as it does the first (§7.4). The normal text is laid out from the letter's
+  start, its first line holding the letter's last line, and is otherwise laid
+  out as with a one-line letter: the exclusion, the wrap and the block's growth
+  are the last line's. Each of these line boxes is a line fragment, carrying its
+  laid-out line; it counts as a line for a line clamp and gives the first
+  baseline. A forced break at the end of the letter's content leaves its last
+  line empty, as it would an inline box's: the normal text starts on it, beside
+  the letter's box there, which is its edges.
+- Its edges are an inline box's broken across lines (CSS Break 3, 5.4): its
+  start margin, border and padding on its first line and its end ones on its
+  last, or all of them on each under `box-decoration-break: clone`. An inline
+  box the letter is in starts on its first line, and its start edges are on
+  each line from the letter on as well, each being formatted as if it were the
+  first.
+- Its box on each line is its fragment there. An automatic inline size is that
+  line's content's (min and max sizes hold each); a definite one is the box
+  whatever its text, which no wrapping can make fit, so such a letter is broken
+  only where its content forces it, each line its box at that size. Every
+  fragment has the same block size: the content box holds the tallest content
+  of any of its lines.
+- Each line is indented by the first line's `text-indent` and aligned as the
+  first line is (Inline Flow Layout: an initial letter "participates in ...
+  alignment and justification"): an automatic-width line as its content, by the
+  block's `text-align` (a line before the last ends at a break, so
+  `text-align-last` where it was forced); a definite-width line as one box.
+- In the intrinsic sizes a letter breaks at every opportunity at min-content,
+  each line before its last needing its margin box and the indent, and is one
+  line at max-content.
+- A clamp point between two of its line boxes suppresses the rest, the letter's
+  later lines and the text among them. The block overflow ellipsis then goes on
+  a line box that holds only a line of the letter, which is refused (3.9e6a:
+  where in a line of the letter's own content the mark goes); with
+  `block-ellipsis: none` it is laid out.
+
+Firefox makes no initial letter of a span or a letter that wraps, and Chromium
+lays a letter that would wrap out as one line (corpus `initial-letter-wider`,
+`initial-letter-multi-line`, `initial-letter-forced-break`,
+`initial-letter-multi-line-edges`, ruled against both where they differ from
+the readings).
 
 `initial-letter` applies to "any inline-level box ... that is the first child
 of its parent box and whose ancestors (if any) that are descendants of its
@@ -2498,9 +2556,17 @@ one line. A letter with no text, which the property applies to as to any
 other first-most box, has a content box that fits "the specified sink" and
 "the glyph outlines of all the glyphs it contains" (Sizing the Initial Letter
 Box), none: it is as tall as any letter at its used size (its font's content
-area, which holds the sink) and as wide as its edges. Refused (3.9e4):
-content holding an atomic inline, a forced line break or ruby. A refused one
-is an ordinary inline box.
+area, which holds the sink) and as wide as its edges. Its content may hold
+atomic inlines, forced line breaks and ruby too: its paragraph is made of them
+as any other is, the atomic inlines being the block container's, laid out
+before it, and placed in the letter's fragment of the line they are on. Its
+content box fits "the margin boxes of any atomic inlines it contains" (Sizing
+the Initial Letter Box), and its ruby annotations, both above and below its
+glyphs' content area: its glyphs stay where its alignment puts them (Block-axis
+Positioning aligns the letter by them), so taller content raises its box, and a
+letter raised so moves the lines down. A ruby annotation in it is set at its
+used size, as everything in it is (below). A forced line break breaks it into
+lines (above).
 
 A box in the letter whose computed font-size is not the letter's is set at
 the letter's used size too. Font Sizing of Initial Letters calculates "the
@@ -2912,6 +2978,8 @@ state reaches it in them.
   an inline box whose `vertical-align` moves it (1b, "Line heights" above).
 - Of transforms ("Transforms" below), 3.9e5: an `offset-path` other than
   `none`.
+- 3.9e6a: a block overflow ellipsis that would go on a line box holding only
+  a line of a multi-line initial letter ("Multi-line initial letters" above).
 - What layout-inline cannot express of the line height quirks (1b, above).
 - `leader()` in `content` (1b): it is a string repeated to fill the room left
   on its line between the content before and after it, at least one whole

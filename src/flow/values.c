@@ -1569,7 +1569,7 @@ GLAY_Result glay__fit_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_
 
 GLAY_Result glay__letter_size(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow,
     bool inline_axis, const GLAY_Size * basis, GLAY_Unit margins, GLAY_Unit pb, GLAY_Unit automatic, GLAY_Unit * border_box,
-    bool * clamped, GLAY_Error * error) {
+    bool * is_auto, bool * clamped, GLAY_Error * error) {
   GLAY_SizeValue sv[3];
   Limit lim[3];
   GLAY_Intrinsic own;
@@ -1595,6 +1595,9 @@ GLAY_Result glay__letter_size(const GLAY_FlowProps * props, const GMARK_CSS_Comp
   x.clamped = clamped;
   if ((r = limits(&x, sv, lim, error)) != GLAY_OK) {
     return r;
+  }
+  if (is_auto) {
+    *is_auto = !lim[0].has;
   }
   if (!lim[0].has && (r = calc_auto(&x, &lim[0], own.max_content, &lim[0].value, error)) != GLAY_OK) {
     return r;
