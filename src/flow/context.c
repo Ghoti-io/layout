@@ -1385,14 +1385,14 @@ static GLAY_Result containment_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo 
 /* Transforms on a transformable box (CSS Transforms 1, 3: a block-level or atomic inline-level box; an inline box takes
    none). Its matrix is the block mode's (transform.c), and it extends its parent's scrollable overflow; the containing
    block it makes for fixed and absolute descendants and its stacking context are step 4's, and its painting 5b's. Not
-   built, and refused (step 3.9e3) and laid out as the initial value: an `offset-path` other than `none` (Motion Path 1),
+   built, and refused (step 3.9e5) and laid out as the initial value: an `offset-path` other than `none` (Motion Path 1),
    whose path geometry places the box. With `offset-path: none` the other `offset-*` properties move nothing. A 3D
    rendering context (`transform-style: preserve-3d`) is the block mode's and fragment.c's. */
 static GLAY_Result transform_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style,
     GLAY_Error * error) {
   GLAY_Result r;
   if (!glay__is_keyword(gmark_css_computed_root(style, c->props.offset_path), "none") &&
-      (r = refuse(c, n, pseudo, "offset-path (a motion path)", "3.9e3", error)) != GLAY_OK) {
+      (r = refuse(c, n, pseudo, "offset-path (a motion path)", "3.9e5", error)) != GLAY_OK) {
     return r;
   }
   return GLAY_OK;

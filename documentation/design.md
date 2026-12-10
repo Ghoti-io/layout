@@ -2855,7 +2855,7 @@ state reaches it in them.
   inline formatting context (§9).
 - `vertical-align: top`, `bottom`, `text-top`, `text-bottom` or `middle` inside
   an inline box whose `vertical-align` moves it (1b, "Line heights" above).
-- Of transforms ("Transforms" below), 3.9e3: an `offset-path` other than
+- Of transforms ("Transforms" below), 3.9e5: an `offset-path` other than
   `none`.
 - What layout-inline cannot express of the line height quirks (1b, above).
 - `leader()` in `content` (1b): it is a string repeated to fill the room left
@@ -3219,7 +3219,7 @@ that box as its parent element, whose `perspective` (which applies only to
 transformable elements) is none. The root's transform reaches the viewport's
 scrollable overflow in the same way.
 
-Not built, and refused by name (3.9e3) and laid out as the initial value: an
+Not built, and refused by name (3.9e5) and laid out as the initial value: an
 `offset-path` other than `none` (Motion Path 1), whose path geometry places
 the box; with `none` the other `offset-*` properties move nothing, and are
 read as such. The containing block for all descendants and the stacking
