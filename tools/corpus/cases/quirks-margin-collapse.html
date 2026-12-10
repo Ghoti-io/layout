@@ -3,7 +3,7 @@
 <link rel="stylesheet" href="/fonts/ahem.css">
 <title>quirks-margin-collapse</title>
 <meta name="spec" content="html rendering §15.3.3 (margin collapsing quirks)">
-<meta name="assert" content="In quirks mode an element with default margins that is a child of body with no substantial previous sibling has its block-start margin zeroed, and with no substantial following sibling its block-end margin; an author margin wins. (No doctype: the document is in quirks mode. The html element's overflow, which the viewport takes, is hidden, so that the fill quirk's 8px past the viewport shows no viewport scrollbar.)">
+<meta name="assert" content="In quirks mode an element with default margins that is a child of body with no substantial previous sibling has its block-start margin zeroed, and its block-end margin too if it is also blank; an author margin wins. (No doctype: the document is in quirks mode. The html element's overflow, which the viewport takes, is hidden, so that the fill quirk's 8px past the viewport shows no viewport scrollbar.)">
 <style>
 html { overflow: hidden; } p { height: 10px; } #c { margin-top: 30px; }
 </style>

@@ -1,8 +1,8 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>overflow-intrinsic-auto</title>
-<meta name="spec" content="css-sizing-4 5.4; css-overflow-3 3.1">
-<meta name="assert" content="A shrink-to-fit scroll container's intrinsic size holds a scrollbar gutter only where it always has one: overflow: scroll and scrollbar-gutter: stable add it, overflow: auto does not (CSS Sizing 4, Interaction With overflow: auto).">
+<meta name="spec" content="css-overflow-3 5.1; css-overflow-3 3.1">
+<meta name="assert" content="A shrink-to-fit scroll container's intrinsic size holds the gutter of each scrollbar it shows: overflow: scroll and scrollbar-gutter: stable always reserve one, and overflow: auto one where its content overflows at that size (CSS Overflow 3, 5.1: the reserved space &quot;is added to the size of its contents&quot;).">
 <link rel="stylesheet" href="/fonts/ahem.css">
 <style>
 html, body { margin: 0; padding: 0; }
