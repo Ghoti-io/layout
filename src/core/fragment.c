@@ -652,7 +652,7 @@ static GLAY_LogicalRect bare_extent(const GLAY_Fragment * f) {
 static void collect(const GLAY_Fragment * f, const double b[16], const double * p, const GLAY_Box * owner, Bounds * acc,
     bool * clamped);
 static bool contribution(const GLAY_Fragment * child, GLAY_LogicalOffset at, const GMARK_CSS_Flow * flow, GLAY_LogicalSize parent,
-    const GLAY_FragmentTransform * perspective, bool flat, GLAY_LogicalRect * out, bool * clamped);
+    const GLAY_FragmentTransform * perspective, bool flat, bool in_context, GLAY_LogicalRect * out, bool * clamped);
 
 /* The element a box is a child of: its nearest ancestor that is not anonymous (NULL for the root). */
 static const GLAY_Box * parent_element(const GLAY_Box * box) {
@@ -664,7 +664,8 @@ static const GLAY_Box * parent_element(const GLAY_Box * box) {
 }
 
 /* One child `k` at `at` of a fragment of flow `flow` and size `size`, in the parent's accumulated 3D transformation
-   matrix (CSS Transforms 2, 6): `b` maps the parent's physical px to the target's, `p` is the perspective the parent
+   matrix (CSS Transforms 2, 6), up to the plane of the root of the 3D rendering context the parent is in (the target):
+   `b` maps the parent's physical px to the target's, `p` is the perspective the parent
    gives its children, in its own coordinates (NULL: none). A box with a transform, or with a used transform-style of
    preserve-3d, takes the perspective, its place and its own transform; a preserve-3d one adds its border box and goes on
    into its children (its 3D rendering context's members are not flattened into its plane), any other its flattened
@@ -680,7 +681,7 @@ static void collect_child(const GLAY_Fragment * k, GLAY_LogicalOffset at, const 
   if (owner && k->box && !glay_box_anonymous(k->box) && parent_element(k->box) != owner) {
     GLAY_PhysicalRect pr;
     GLAY_Unit pw, ph;
-    if (contribution(k, at, flow, size, NULL, false, &r, clamped)) {
+    if (contribution(k, at, flow, size, NULL, false, false, &r, clamped)) {
       physical_size(flow, size, &pw, &ph);
       memset(&pr, 0, sizeof pr);
       (void)glay_logical_to_physical(flow, pw, ph, &r, &pr, clamped);
@@ -767,8 +768,11 @@ static bool bounds_logical(const Bounds * acc, const GMARK_CSS_Flow * flow, GLAY
   return true;
 }
 
+/* What `child` at `at` adds to the overflow of a parent of flow `flow` and size `parent` that gives it `perspective`; `flat`
+   takes its in-flow overflow (no transform), and `in_context` says the parent's used transform-style is preserve-3d, so a
+   preserve-3d child extends the parent's 3D rendering context. */
 static bool contribution(const GLAY_Fragment * child, GLAY_LogicalOffset at, const GMARK_CSS_Flow * flow, GLAY_LogicalSize parent,
-    const GLAY_FragmentTransform * perspective, bool flat, GLAY_LogicalRect * out, bool * clamped) {
+    const GLAY_FragmentTransform * perspective, bool flat, bool in_context, GLAY_LogicalRect * out, bool * clamped) {
   GLAY_LogicalRect box, own;
   GLAY_PhysicalRect p, origin;
   GLAY_Unit cw, ch, pw, ph;
@@ -780,9 +784,12 @@ static bool contribution(const GLAY_Fragment * child, GLAY_LogicalOffset at, con
   else {
     box = flat ? child->inflow : child->overflow;
   }
-  if (!flat && child->preserve_3d) {
-    /* A box whose used transform-style is preserve-3d: its 3D rendering context's members are mapped by their
-       accumulated matrices, not flattened into its plane (collect_child()). */
+  if (!flat && in_context && child->preserve_3d) {
+    /* A box that extends its parent's 3D rendering context: its members are mapped by their accumulated matrices into
+       the plane of the context's root, not flattened into its own (collect_child()). The root itself is flat in its
+       parent: CSS Overflow 3 projects each box "onto the plane of the element that establishes its 3D rendering
+       context", so a member's depth is kept up to the root's plane, and the root's overflow, so found, is transformed as
+       any box's. */
     double id[16];
     Bounds acc;
     memset(id, 0, sizeof id);
@@ -829,7 +836,7 @@ static bool contribution(const GLAY_Fragment * child, GLAY_LogicalOffset at, con
 
 bool glay__fragment_contribution(const GLAY_Fragment * child, GLAY_LogicalOffset at, const GMARK_CSS_Flow * flow,
     GLAY_LogicalSize parent, const GLAY_FragmentTransform * perspective, GLAY_LogicalRect * out, bool * clamped) {
-  return contribution(child, at, flow, parent, perspective, false, out, clamped);
+  return contribution(child, at, flow, parent, perspective, false, false, out, clamped);
 }
 
 GLAY_LogicalRect glay__fragment_inflow(const GLAY_Fragment * fragment) {
@@ -858,8 +865,8 @@ void glay__fragment_builder_children_inflow(const GLAY_FragmentBuilder * builder
   for (size_t i = 0; i < builder->child_count; i++) {
     GLAY_LogicalRect r;
     if (!builder->children[i].suppressed &&
-        contribution(builder->children[i].fragment, builder->children[i].offset, &builder->flow, builder->size, NULL, true, &r,
-            clamped)) {
+        contribution(builder->children[i].fragment, builder->children[i].offset, &builder->flow, builder->size, NULL, true, false,
+            &r, clamped)) {
       glay__logical_rect_union(acc, &r, clamped);
     }
   }
@@ -897,7 +904,7 @@ void glay__fragment_builder_children_overflow(const GLAY_FragmentBuilder * build
       }
     }
     else if (contribution(c->fragment, c->offset, &builder->flow, builder->size,
-                 builder->has_perspective ? &builder->perspective : NULL, false, &r, clamped)) {
+                 builder->has_perspective ? &builder->perspective : NULL, false, builder->preserve_3d, &r, clamped)) {
       glay__logical_rect_union(acc, &r, clamped);
     }
   }

@@ -325,29 +325,36 @@ TEST(Transform, APerspectiveReachesTheAtomicInlinesOnItsLines) {
   EXPECT_EQ(area(l.find(p.el("#d"))), (A{0, 0, 100, 100}));
 }
 
-// A used transform-style of preserve-3d establishes or extends a 3D rendering context (CSS Transforms 2, 4): a member's
-// accumulated matrix runs up to the perspective of the context root's parent, unflattened, so the 60px box 50px towards
-// the viewer doubles there. flat, or a grouping property that makes the used value flat (paint containment, whose clip
-// is pushed out of the way here), flattens it into its parent's plane first, where the outer perspective moves nothing.
+// A used transform-style of preserve-3d establishes or extends a 3D rendering context (CSS Transforms 2, 4), and a
+// box's scrollable overflow projects each box "onto the plane of the element that establishes its 3D rendering context"
+// (CSS Overflow 3, 2.2). In #a the context is .p's, extended by .m: .q is 25px and 25px more towards the viewer in it, and
+// .p's perspective (100px at its top-left) doubles it to 120px in .p's plane, which .t's scrollable overflow takes. When
+// .m is flat (#b), or a grouping property makes its used value flat (#c: paint containment, whose clip is pushed out of
+// the way), or .p is flat and .m roots a context of its own (#d), .q is flattened into .m's plane and only .m's 25px
+// count: 80px. The perspective of the root's parent does not reach a member: in #e .q is flattened into .p's plane
+// (60px), and in #f into .p's, which is then 25px towards the viewer under .t's perspective (80px).
 TEST(Transform, Preserve3dKeepsTheDepthOfItsContext) {
-  Page p("<div id=a class=t><div class=p><div class=q></div></div></div>"
-         "<div id=b class=t><div class=p style='transform-style:flat'><div class=q></div></div></div>"
-         "<div id=c class=t><div class=p style='contain:paint;overflow-clip-margin:100px'><div class=q></div></div></div>"
-         "<div id=d class=t><div class=p><div class=p><div class=q></div></div></div></div>"
-         "<div id=e class=t><div class=p style='transform:translateZ(25px);transform-origin:0 0'><div class=q style='transform:translateZ(25px)'></div></div></div>",
-      kBase + " .t{width:100px;height:100px;overflow:hidden;perspective:100px;perspective-origin:0 0}"
-              " .p{width:60px;height:60px;transform-style:preserve-3d}"
-              " .q{width:60px;height:60px;transform-origin:0 0;transform:translateZ(50px)}");
+  const std::string inner = "<div class=m><div class=q></div></div>";
+  Page p("<div id=a class=t><div class=p>" + inner + "</div></div>"
+         "<div id=b class=t><div class=p><div class=m style='transform-style:flat'><div class=q></div></div></div></div>"
+         "<div id=c class=t><div class=p><div class=m style='contain:paint;overflow-clip-margin:100px'><div class=q></div></div></div></div>"
+         "<div id=d class=t><div class=p style='transform-style:flat'>" + inner + "</div></div>"
+         "<div id=e class=t><div class=p style='perspective:none'><div class=q style='transform:translateZ(50px)'></div></div></div>"
+         "<div id=f class=t><div class=p style='perspective:none;transform-origin:0 0;transform:translateZ(25px)'><div class=q></div></div></div>",
+      kBase + " .t{width:50px;height:50px;overflow:hidden;perspective:100px;perspective-origin:0 0}"
+              " .p{width:60px;height:60px;transform-style:preserve-3d;perspective:100px;perspective-origin:0 0}"
+              " .m{width:60px;height:60px;transform-style:preserve-3d;transform-origin:0 0;transform:translateZ(25px)}"
+              " .q{width:60px;height:60px;transform-origin:0 0;transform:translateZ(25px)}");
   Context cx(p);
   Laid l;
   ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   EXPECT_TRUE(cx.refused.features.empty());
   EXPECT_EQ(area(l.find(p.el("#a"))), (A{0, 0, 120, 120}));
-  EXPECT_EQ(area(l.find(p.el("#b"))), (A{0, 0, 100, 100}));
-  EXPECT_EQ(area(l.find(p.el("#c"))), (A{0, 0, 100, 100}));
-  EXPECT_EQ(area(l.find(p.el("#d"))), (A{0, 0, 120, 120}));
-  // 25px and 25px more: the child is 50px towards the viewer in the context, as one translation would put it.
-  EXPECT_EQ(area(l.find(p.el("#e"))), (A{0, 0, 120, 120}));
+  EXPECT_EQ(area(l.find(p.el("#b"))), (A{0, 0, 80, 80}));
+  EXPECT_EQ(area(l.find(p.el("#c"))), (A{0, 0, 80, 80}));
+  EXPECT_EQ(area(l.find(p.el("#d"))), (A{0, 0, 80, 80}));
+  EXPECT_EQ(area(l.find(p.el("#e"))), (A{0, 0, 60, 60}));
+  EXPECT_EQ(area(l.find(p.el("#f"))), (A{0, 0, 80, 80}));
 }
 
 // perspective-origin is an offset from the top-left of the reference box, and its percentages are of that box: under
