@@ -1013,7 +1013,8 @@ TEST(Zoom, AContainerQueryReadsTheUnscaledSize) {
 TEST(CalcSize, TheBasisIsSizedAndTheCalculationApplied) {
   Page p("<div id=c><div id=a><i></i></div><div id=b></div><div id=d><b></b></div><div id=e></div><div id=f></div>"
          "<div id=g><i></i></div><div id=h><i></i></div><div id=k><i></i></div><div id=z></div>"
-         "<span id=s><i></i></span><div id=pp></div><div id=n></div><div id=o></div><div id=nan></div></div>",
+         "<span id=s><i></i></span><div id=pp></div><div id=n></div><div id=o></div><div id=nan></div><div id=nan2></div>"
+         "<div id=w><div id=o2></div><div id=t2></div></div></div>",
       "#c{width:400px} div{height:1px} i{display:block;width:30px;height:1px} b{display:block;height:10px}"
       " #a{width:calc-size(fit-content, size * 2)} #b{width:calc-size(auto, size / 2 + 1px)}"
       " #d{height:calc-size(auto, size + 5px)} #e{width:calc-size(any, 50% - 20px);height:calc-size(any, 3px)}"
@@ -1022,7 +1023,9 @@ TEST(CalcSize, TheBasisIsSizedAndTheCalculationApplied) {
       " #h{width:10px;min-width:calc-size(min-content, size + 5px)} #k{max-width:calc-size(max-content, size - 10px)}"
       " #z{zoom:2;width:calc-size(auto, size - 100px)} #s{display:inline-block;width:calc-size(auto, size + 7px)}"
       " #pp{padding:0 10px;width:calc-size(auto, size / 2)} #n{width:10px;min-width:calc-size(auto, size + 50px)}"
-      " #o{box-sizing:border-box;padding:0 20px;width:calc-size(auto, size - 1000px)} #nan{width:calc-size(any, NaN * 1px)}");
+      " #o{box-sizing:border-box;padding:0 20px;width:calc-size(auto, size - 1000px)} #nan{width:calc-size(any, NaN * 1px)}"
+      " #nan2{width:calc-size(auto, size * NaN)} #w{width:min-content} #t2{width:10px}"
+      " #o2{box-sizing:border-box;padding:0 20px;width:calc-size(auto, size - 1000px)}");
   Context cx(p);
   auto boxes = layout(cx, viewport());
   EXPECT_TRUE(cx.refused.features.empty());
@@ -1041,6 +1044,8 @@ TEST(CalcSize, TheBasisIsSizedAndTheCalculationApplied) {
   EXPECT_EQ(boxes[p.el("#n")].w, px(50));   // a min whose basis is auto: the automatic minimum, zero, plus 50 px
   EXPECT_EQ(boxes[p.el("#o")].w, px(40));   // below zero content: the content box is floored at zero
   EXPECT_EQ(boxes[p.el("#nan")].w, 0);      // a NaN result is 0 (CSS Values 4, 10.9)
+  EXPECT_EQ(boxes[p.el("#nan2")].w, 0);     // ...also when only the used `size` makes it NaN
+  EXPECT_EQ(boxes[p.el("#w")].w, px(40));   // the floored 40 px is #o2's min-content contribution too
 }
 
 // The basis behaves as its keyword for every purpose but resolution: under calc-size(auto, ...) a child's percentage
