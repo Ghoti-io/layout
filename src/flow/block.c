@@ -71,6 +71,22 @@ static const GMARK_CSS_Computed_Style * style_of(const GLAY_Box * box) {
    size"; the corpus's sizing-block-axis-keywords, ruled). `stretch` fits the margin box to `available` (the containing
    block's content box, NULL: indefinite, where it is the initial value), `margins` the box's block-axis margins with
    `auto` as zero; `stretch(L)` to L. */
+/* A content-box size `*out` put through `sv`'s calc-size() (CSS Sizing 4, 7.2), whose `size` is in the property's box-sizing
+   terms; percentages of `basis` (NULL: of zero). Floored at zero. Nothing without a calc-size(). */
+static GLAY_Result calc_content(const GLAY_SizeValue * sv, const GLAY_Unit * basis, bool border_box, GLAY_Unit pb,
+    GLAY_Unit * out, bool * clamped, GLAY_Error * error) {
+  GLAY_Unit v;
+  GLAY_Result r;
+  if (!sv->calc) {
+    return GLAY_OK;
+  }
+  if ((r = glay__calc_size(sv, border_box ? glay_unit_add(*out, pb, clamped) : *out, basis, &v, clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  *out = glay_unit_max_of(border_box ? glay_unit_sub(v, pb, clamped) : v, glay_unit_zero());
+  return GLAY_OK;
+}
+
 static GLAY_Result block_axis(const GLAY_SizeValue * sv, const GLAY_Unit * basis, const GLAY_Unit * available, GLAY_Unit margins,
     bool border_box, GLAY_Unit pb, GLAY_Unit * out, bool * definite, bool * content, bool * clamped, GLAY_Error * error) {
   GLAY_LengthKind kind;
@@ -82,7 +98,7 @@ static GLAY_Result block_axis(const GLAY_SizeValue * sv, const GLAY_Unit * basis
   if (sv->kind == GLAY_SV_STRETCH || sv->kind == GLAY_SV_CONTAIN || sv->kind == GLAY_SV_STRETCH_FN) {
     GLAY_Unit outer;
     if (sv->kind == GLAY_SV_STRETCH_FN) {
-      if ((r = glay_length_resolve(sv->value, basis, &outer, &kind, clamped, error)) != GLAY_OK) {
+      if ((r = glay_length_resolve(sv->value, basis, sv->zoom, &outer, &kind, clamped, error)) != GLAY_OK) {
         return r;
       }
       if (kind == GLAY_LENGTH_NEEDS_BASIS) {
@@ -100,12 +116,12 @@ static GLAY_Result block_axis(const GLAY_SizeValue * sv, const GLAY_Unit * basis
     }
     *out = glay_unit_max_of(glay_unit_sub(glay_unit_sub(outer, margins, clamped), pb, clamped), glay_unit_zero());
     *definite = true;
-    return GLAY_OK;
+    return calc_content(sv, basis, border_box, pb, out, clamped, error);
   }
   if (sv->kind != GLAY_SV_LENGTH) {
     return GLAY_OK;
   }
-  r = glay_length_resolve(sv->value, basis, out, &kind, clamped, error);
+  r = glay_length_resolve(sv->value, basis, sv->zoom, out, &kind, clamped, error);
   if (r != GLAY_OK) {
     return r;
   }
@@ -120,7 +136,7 @@ static GLAY_Result block_axis(const GLAY_SizeValue * sv, const GLAY_Unit * basis
   }
   *out = glay_unit_max_of(*out, glay_unit_zero());
   *definite = true;
-  return GLAY_OK;
+  return calc_content(sv, basis, border_box, pb, out, clamped, error);
 }
 
 /* Whether a sizing value is a length-percentage with a percentage in it. */
@@ -131,7 +147,7 @@ static bool needs_basis(const GLAY_SizeValue * sv) {
   if (sv->kind != GLAY_SV_LENGTH) {
     return false;
   }
-  return glay_length_resolve(sv->value, NULL, &out, &kind, &clamped, NULL) == GLAY_OK && kind == GLAY_LENGTH_NEEDS_BASIS;
+  return glay_length_resolve(sv->value, NULL, sv->zoom, &out, &kind, &clamped, NULL) == GLAY_OK && kind == GLAY_LENGTH_NEEDS_BASIS;
 }
 
 static bool is_zero(GLAY_Unit u) {
@@ -197,6 +213,13 @@ typedef struct BlockLocal {
   bool height_auto;        /* `height` behaves as auto (§10.5: auto, or a percentage of an indefinite size; an intrinsic keyword) */
   bool min_block_content;  /* `min-height` is an intrinsic keyword: the content's block size */
   bool max_block_content;  /* `max-height` is an intrinsic keyword: the content's block size */
+  /* A calc-size() whose basis is the content's block size (CSS Sizing 4, 7): of the height, the min-height and the
+     max-height (`calc` NULL: none), its percentages of `calc_basis` (of zero unless `has_calc_basis`), its `size` a
+     border box when `calc_bb`. */
+  GLAY_SizeValue content_calc[3];
+  bool has_calc_basis;
+  GLAY_Unit calc_basis;
+  bool calc_bb;
   bool height_zero;        /* `height` is a length that is zero */
   bool ratio_block;        /* the block size is ratio-dependent (CSS Sizing 4, 5.2), `content_block` its definite size */
   bool ratio_floor;        /* its automatic minimum is its content's block size, capped by its max (CSS Sizing 4, 5.3) */
@@ -1347,7 +1370,7 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
   const GMARK_CSS_Computed_Style * style = style_of(box);
   GLAY_SizeValue size, min, max;
   GLAY_Unit pb_block, v, zero = glay_unit_zero(), pbasis, block_margins = glay_unit_zero();
-  bool definite, bb;
+  bool definite, bb, automatic;
   const GLAY_Unit * basis;
   const GLAY_Unit * available = NULL;
   GLAY_Result r;
@@ -1418,6 +1441,7 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
     size.kind = GLAY_SV_AUTO;
     min.kind = GLAY_SV_AUTO;
     max.kind = GLAY_SV_NONE;
+    size.calc = min.calc = max.calc = NULL;
   }
   if (!measuring && l->orthogonal && !data->anonymous && space->fixed_inline.kind == GLAY_SIZE_DEFINITE &&
       size.kind == GLAY_SV_AUTO) {
@@ -1459,6 +1483,10 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
   }
   /* §10.7: a min of a percentage of an indefinite size is 0, a max `none`. */
   l->min_block = glay_unit_zero();
+  memset(l->content_calc, 0, sizeof l->content_calc);
+  l->has_calc_basis = basis != NULL;
+  l->calc_basis = basis ? *basis : glay_unit_zero();
+  l->calc_bb = bb;
   if ((r = block_axis(&min, basis, available, block_margins, bb, pb_block, &v, &definite, &l->min_block_content, &l->clamped,
            error)) != GLAY_OK) {
     return r;
@@ -1466,20 +1494,35 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
   if (definite) {
     l->min_block = v;
   }
+  else if (min.calc && l->min_block_content) {
+    l->content_calc[1] = min;
+  }
+  else if (min.calc) {
+    /* calc-size() on a min whose basis is automatic (or zero, §10.7): the automatic minimum size, zero, through it. */
+    if ((r = calc_content(&min, basis, bb, pb_block, &l->min_block, &l->clamped, error)) != GLAY_OK) {
+      return r;
+    }
+  }
   if ((r = block_axis(&max, basis, available, block_margins, bb, pb_block, &l->max_block, &l->has_max, &l->max_block_content,
            &l->clamped, error)) != GLAY_OK) {
     return r;
   }
+  if (!l->has_max && max.calc && l->max_block_content) {
+    l->content_calc[2] = max;
+  }
   if ((r = block_axis(&size, basis, available, block_margins, bb, pb_block, &v, &definite, NULL, &l->clamped, error)) != GLAY_OK) {
     return r;
   }
+  automatic = !definite;
   l->ratio_block = false;
   l->ratio_floor = false;
   if (!definite && size.kind == GLAY_SV_AUTO && !data->anonymous && glay__box_html(box)->vertical_marquee &&
       gmark_css_flow_axis(&l->flow, false) == GMARK_CSS_AXIS_VERTICAL) {
     /* The HTML Standard's rendering, "The marquee element": one whose direction is up or down has a natural height of
-       200px, which its automatic height is (its content scrolls inside it). */
-    v = glay_unit_from_px_int(200, &l->clamped);
+       200px, which its automatic height is (its content scrolls inside it), times its effective zoom as a natural size is. */
+    if (!glay_unit_from_px(200.0 * gmark_css_computed_effective_zoom(style), &v, &l->clamped)) {
+      v = glay_unit_from_px_int(200, &l->clamped);
+    }
     definite = true;
   }
   if (!definite && (size.kind == GLAY_SV_AUTO || size.kind == GLAY_SV_REFUSED || size.kind == GLAY_SV_LENGTH) &&
@@ -1520,6 +1563,15 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
          is a scroll container (read_overflow(), above). A box with `overflow: clip` is not one, and keeps the floor. */
       l->ratio_floor = l->ratio_block && min.kind == GLAY_SV_AUTO && !l->ov.scroll;
     }
+  }
+  if (size.calc && automatic && definite) {
+    /* A calc-size() whose basis is automatic, and the automatic size definite here: put through the calculation. */
+    if ((r = calc_content(&size, basis, bb, pb_block, &v, &l->clamped, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  else if (size.calc && !definite) {
+    l->content_calc[0] = size; /* the content's block size, once it is laid out (used_block()) */
   }
   l->height_auto = !definite;
   l->height_zero = false;
@@ -1836,10 +1888,20 @@ static void clamp_decide(const GLAY_BlockModeData * data, const GLAY_Box * box, 
   l->clamp_again = true;
 }
 
+/* The block size the content's block size `content` gives a height (`which` 0), min-height (1) or max-height (2) whose
+   calc-size()'s basis that is: `content` itself without one. */
+static GLAY_Result content_size(BlockLocal * l, int which, GLAY_Unit content, GLAY_Unit * out, GLAY_Error * error) {
+  GLAY_Unit pb = glay_unit_add(glay_unit_add(l->padding.block_start, l->padding.block_end, &l->clamped),
+      glay_unit_add(l->border.block_start, l->border.block_end, &l->clamped), &l->clamped);
+  *out = content;
+  return calc_content(&l->content_calc[which], l->has_calc_basis ? &l->calc_basis : NULL, l->calc_bb, pb, out, &l->clamped, error);
+}
+
 /* The box's border-box block size for its automatic block size `content` (its content box's, the block-axis gutter in it):
    its height, or that clamped by its min and max (§10.7), and the fill quirk's. */
-static GLAY_Unit used_block(BlockLocal * l, GLAY_Unit content) {
-  GLAY_Unit block_size;
+static GLAY_Result used_block(BlockLocal * l, GLAY_Unit content, GLAY_Unit * out, GLAY_Error * error) {
+  GLAY_Unit block_size, v;
+  GLAY_Result r;
   if (l->content_block.kind == GLAY_SIZE_DEFINITE) {
     block_size = glay_unit_add(l->content_block.value, l->gutter_block, &l->clamped);
     if (l->ratio_floor) {
@@ -1849,7 +1911,9 @@ static GLAY_Unit used_block(BlockLocal * l, GLAY_Unit content) {
     }
   }
   else {
-    block_size = content;
+    if ((r = content_size(l, 0, content, &block_size, error)) != GLAY_OK) {
+      return r;
+    }
     if (l->has_max) {
       block_size = glay_unit_min_of(block_size, l->max_block);
     }
@@ -1858,10 +1922,16 @@ static GLAY_Unit used_block(BlockLocal * l, GLAY_Unit content) {
   /* An intrinsic keyword in max-height or min-height is the content's block size, applied as any max and min are, the
      max first (§10.7). */
   if (l->max_block_content) {
-    block_size = glay_unit_min_of(block_size, content);
+    if ((r = content_size(l, 2, content, &v, error)) != GLAY_OK) {
+      return r;
+    }
+    block_size = glay_unit_min_of(block_size, v);
   }
   if (l->min_block_content) {
-    block_size = glay_unit_max_of(block_size, content);
+    if ((r = content_size(l, 1, content, &v, error)) != GLAY_OK) {
+      return r;
+    }
+    block_size = glay_unit_max_of(block_size, v);
   }
   block_size = glay_unit_add(block_size,
       glay_unit_add(glay_unit_add(l->padding.block_start, l->padding.block_end, &l->clamped),
@@ -1873,7 +1943,8 @@ static GLAY_Unit used_block(BlockLocal * l, GLAY_Unit content) {
        height stays auto, so the last child's block-end margin still collapses through (§8.3.1). */
     block_size = glay_unit_max_of(block_size, l->fill_size);
   }
-  return block_size;
+  *out = block_size;
+  return GLAY_OK;
 }
 
 /* CSS Box Alignment 3, 5.1, block containers: `align-content` aligns "the entire contents of the block, as a unit" (the
@@ -1928,7 +1999,7 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
   GLAY_Unit content, content_pre, block_size, subject;
   GLAY_LogicalSize size;
   GLAY_Fragment * frag = NULL;
-  bool end_adjoins;
+  bool end_adjoins, empty_zero;
   GLAY_Result r;
   memset(&outputs, 0, sizeof outputs);
   *again = false;
@@ -1977,8 +2048,16 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
      that has zero computed 'min-height', zero or 'auto' computed 'height', and no in-flow children" adjoin;
      children whose own margins collapse through count as none. */
   end_adjoins = !l->independent && is_zero(l->border.block_end) && is_zero(l->padding.block_end);
+  {
+    /* A calc-size() on the automatic height that gives an empty box a height is a nonzero one. */
+    GLAY_Unit empty;
+    if ((r = content_size(l, 0, glay_unit_zero(), &empty, error)) != GLAY_OK) {
+      return r;
+    }
+    empty_zero = is_zero(empty);
+  }
   if (!l->placed && (!l->contain_block || is_zero(l->cis_block)) && l->top_adjoins && end_adjoins &&
-      (l->height_auto || l->height_zero) && is_zero(l->min_block) && !l->fill) {
+      (l->height_auto || l->height_zero) && empty_zero && is_zero(l->min_block) && !l->fill) {
     outputs.collapsed_through = true;
     outputs.start_margin_strut = l->strut;
     content = glay_unit_zero();
@@ -1997,8 +2076,13 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
        which is then not 'auto': the margin stays inside, and the height is that value whatever it holds.
        Both pinned browsers agree (the corpus's collapse-min-height-last-child). */
     if (end_adjoins && l->height_auto) {
-      GLAY_Unit tentative = glay_unit_max_of(l->pos, glay_unit_zero());
-      GLAY_Unit clamped = l->has_max ? glay_unit_min_of(tentative, l->max_block) : tentative;
+      /* A calc-size() on the automatic height that changes it is a min or max that does (CSS Sizing 4, 7: the basis
+         behaves as `auto` "for all purposes except resolution", and the resolved height is not the content's). */
+      GLAY_Unit tentative = glay_unit_max_of(l->pos, glay_unit_zero()), clamped;
+      if ((r = content_size(l, 0, tentative, &clamped, error)) != GLAY_OK) {
+        return r;
+      }
+      clamped = l->has_max ? glay_unit_min_of(clamped, l->max_block) : clamped;
       clamped = glay_unit_max_of(clamped, l->min_block);
       if (glay_unit_cmp(clamped, tentative) == 0) {
         outputs.end_margin_strut = l->strut;
@@ -2030,7 +2114,9 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
       return GLAY_OK;
     }
   }
-  block_size = used_block(l, content);
+  if ((r = used_block(l, content, &block_size, error)) != GLAY_OK) {
+    return r;
+  }
   if (l->clamp.active && !l->clamp_root) {
     /* What the box did with its space's clamp, for its parent to go on counting from. */
     outputs.clamp.found = l->clamp_found;
@@ -2038,7 +2124,10 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
     outputs.clamp.skip = l->clamp_found ? 0 : l->clamp.skip;
     outputs.clamp.passed = l->clamp_passed;
     outputs.clamp.negative_margins = l->clamp_negative;
-    outputs.clamp.reach = l->clamp_found ? used_block(l, content_pre) : glay_unit_zero();
+    outputs.clamp.reach = glay_unit_zero();
+    if (l->clamp_found && (r = used_block(l, content_pre, &outputs.clamp.reach, error)) != GLAY_OK) {
+      return r;
+    }
   }
   align_content(l, block_size, subject);
   size.inline_size = l->inline_size;

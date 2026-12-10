@@ -85,7 +85,7 @@ Read read(const char * property, const std::string & value, double basis_px) {
     if (basis_px >= 0) {
       EXPECT_TRUE(glay_unit_from_px(basis_px, &basis, &c));
     }
-    r.result = glay_length_resolve(v, basis_px >= 0 ? &basis : nullptr, &r.length, &r.kind, &r.clamped, nullptr);
+    r.result = glay_length_resolve(v, basis_px >= 0 ? &basis : nullptr, 1.0, &r.length, &r.kind, &r.clamped, nullptr);
   }
   gmark_css_computed_free(style);
   return r;
@@ -166,7 +166,7 @@ TEST(Length, FoldedPercentageExactAtTheGridTie) {
     GLAY_Unit basis = glay_unit_from_raw(3, &c);
     GLAY_Unit got = glay_unit_zero();
     GLAY_LengthKind kind = GLAY_LENGTH_NOT_LENGTH;
-    ASSERT_EQ(glay_length_resolve(v, &basis, &got, &kind, &c, nullptr), GLAY_OK) << decl;
+    ASSERT_EQ(glay_length_resolve(v, &basis, 1.0, &got, &kind, &c, nullptr), GLAY_OK) << decl;
     ASSERT_EQ(kind, GLAY_LENGTH_RESOLVED) << decl;
     EXPECT_EQ(glay_unit_cmp(got, glay_unit_from_raw(j, &c)), 0) << decl << ": got " << glay_unit_to_px(got) * 64 << "/64";
     if (v->kind == GMARK_CSS_VAL_PERCENTAGE) {
@@ -194,23 +194,23 @@ TEST(Length, RefusesWhatIsNotAComputedValue) {
   GLAY_Unit out = glay_unit_zero();
   GLAY_LengthKind kind = GLAY_LENGTH_NOT_LENGTH;
   GLAY_Error error{};
-  EXPECT_EQ(glay_length_resolve(nullptr, nullptr, &out, &kind, nullptr, &error), GLAY_ERR_INVALID);
+  EXPECT_EQ(glay_length_resolve(nullptr, nullptr, 1.0, &out, &kind, nullptr, &error), GLAY_ERR_INVALID);
   EXPECT_EQ(error.result, GLAY_ERR_INVALID);
   GMARK_CSS_Value v;
   std::memset(&v, 0, sizeof v);
   v.kind = GMARK_CSS_VAL_DIMENSION;
   v.number = 2;
   v.unit = GMARK_CSS_UNIT_PX;
-  EXPECT_EQ(glay_length_resolve(&v, nullptr, nullptr, &kind, nullptr, nullptr), GLAY_ERR_INVALID);
-  EXPECT_EQ(glay_length_resolve(&v, nullptr, &out, nullptr, nullptr, nullptr), GLAY_ERR_INVALID);
+  EXPECT_EQ(glay_length_resolve(&v, nullptr, 1.0, nullptr, &kind, nullptr, nullptr), GLAY_ERR_INVALID);
+  EXPECT_EQ(glay_length_resolve(&v, nullptr, 1.0, &out, nullptr, nullptr, nullptr), GLAY_ERR_INVALID);
   // A length in em is a specified value, not a computed one.
   v.unit = GMARK_CSS_UNIT_EM;
   error = GLAY_Error{};
-  EXPECT_EQ(glay_length_resolve(&v, nullptr, &out, &kind, nullptr, &error), GLAY_ERR_INTERNAL);
+  EXPECT_EQ(glay_length_resolve(&v, nullptr, 1.0, &out, &kind, nullptr, &error), GLAY_ERR_INTERNAL);
   EXPECT_NE(error.message, nullptr);
   v.unit = GMARK_CSS_UNIT_PX;
   v.number = 0.0 / 0.0;
-  EXPECT_EQ(glay_length_resolve(&v, nullptr, &out, &kind, nullptr, nullptr), GLAY_ERR_INTERNAL);
+  EXPECT_EQ(glay_length_resolve(&v, nullptr, 1.0, &out, &kind, nullptr, nullptr), GLAY_ERR_INTERNAL);
   // A calculation with a term only the cascade resolves (an em, from the specified value), even with a basis.
   GMARK_CSS_Computed_Style * style = styles().style("width: calc(1em + 10%)");
   ASSERT_NE(style, nullptr);
@@ -220,7 +220,7 @@ TEST(Length, RefusesWhatIsNotAComputedValue) {
   ASSERT_NE(specified, nullptr);
   ASSERT_NE(specified->math, nullptr);
   GLAY_Unit basis = px(100);
-  EXPECT_EQ(glay_length_resolve(specified, &basis, &out, &kind, nullptr, nullptr), GLAY_ERR_INTERNAL);
+  EXPECT_EQ(glay_length_resolve(specified, &basis, 1.0, &out, &kind, nullptr, nullptr), GLAY_ERR_INTERNAL);
   gmark_css_computed_free(style);
 }
 

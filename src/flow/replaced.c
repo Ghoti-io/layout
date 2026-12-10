@@ -236,6 +236,16 @@ static GLAY_Unit scale_by(GLAY_Unit v, double dppx, bool * clamped) {
   return glay_unit_from_raw((int64_t)raw, clamped);
 }
 
+/* A size the content gives in unscaled CSS px, as the element's effective zoom makes it used (CSS Viewport 1: zoom "also
+   multiplies the natural size of all replaced elements, background images, and nested frames"). */
+static GLAY_Unit zoomed(GLAY_Unit v, double zoom, bool * clamped) {
+  GLAY_Unit u;
+  if (zoom == 1.0 || !glay_unit_from_px(glay_unit_to_px(v) * zoom, &u, clamped)) {
+    return v;
+  }
+  return u;
+}
+
 /* What the box's content measures, as CSS makes it: physical, its natural width, height and ratio. */
 typedef struct Natural {
   bool has_w, has_h, has_ratio;
@@ -265,10 +275,11 @@ static size_t rect_args(const GMARK_CSS_Value * v, const GMARK_CSS_Value ** out,
 }
 
 /* One argument of an inset(), against `basis`. */
-static GLAY_Result rect_arg(const GMARK_CSS_Value * v, GLAY_Unit basis, GLAY_Unit * out, bool * clamped, GLAY_Error * error) {
+static GLAY_Result rect_arg(const GMARK_CSS_Value * v, GLAY_Unit basis, double zoom, GLAY_Unit * out, bool * clamped,
+    GLAY_Error * error) {
   GLAY_LengthKind kind;
   GLAY_Result r;
-  if ((r = glay_length_resolve(v, &basis, out, &kind, clamped, error)) != GLAY_OK) {
+  if ((r = glay_length_resolve(v, &basis, zoom, out, &kind, clamped, error)) != GLAY_OK) {
     return r;
   }
   return kind == GLAY_LENGTH_RESOLVED ? GLAY_OK : fail(error, GLAY_ERR_INTERNAL, "markup gave object-view-box an argument that is no length", "object-view-box");
@@ -286,6 +297,7 @@ static GLAY_Result view_box(const GLAY_FlowProps * props, const GMARK_CSS_Comput
   const GMARK_CSS_Value * v = value_of(style, props->object_view_box);
   const GMARK_CSS_Value * a[4];
   GLAY_Unit e[4], w, h, zero = glay_unit_zero();
+  double zoom = gmark_css_computed_effective_zoom(style);
   bool stop = false;
   size_t n;
   GLAY_Result r = GLAY_OK;
@@ -299,8 +311,8 @@ static GLAY_Result view_box(const GLAY_FlowProps * props, const GMARK_CSS_Comput
   if (glay__is_function(v, "inset") && n >= 1 && n <= 4) {
     /* inset(top right bottom left), the later ones defaulting as the margin shorthand's do. */
     const GMARK_CSS_Value * t = a[0], * rt = n > 1 ? a[1] : a[0], * b = n > 2 ? a[2] : a[0], * l = n > 3 ? a[3] : rt;
-    if ((r = rect_arg(t, out->h, &e[0], clamped, error)) != GLAY_OK || (r = rect_arg(rt, out->w, &e[1], clamped, error)) != GLAY_OK ||
-        (r = rect_arg(b, out->h, &e[2], clamped, error)) != GLAY_OK || (r = rect_arg(l, out->w, &e[3], clamped, error)) != GLAY_OK) {
+    if ((r = rect_arg(t, out->h, zoom, &e[0], clamped, error)) != GLAY_OK || (r = rect_arg(rt, out->w, zoom, &e[1], clamped, error)) != GLAY_OK ||
+        (r = rect_arg(b, out->h, zoom, &e[2], clamped, error)) != GLAY_OK || (r = rect_arg(l, out->w, zoom, &e[3], clamped, error)) != GLAY_OK) {
       return r;
     }
     w = glay_unit_sub(glay_unit_sub(out->w, e[3], clamped), e[1], clamped);
@@ -321,12 +333,12 @@ static GLAY_Result natural_of(const GLAY_FlowProps * props, const GLAY_BoxReplac
     Natural * out, bool * clamped, GLAY_Error * error) {
   const GLAY_Replaced * c = &rep->content;
   bool swap = false;
-  double dppx = 1.0;
+  double dppx = 1.0, zoom = gmark_css_computed_effective_zoom(style);
   memset(out, 0, sizeof *out);
   out->has_w = c->has_natural_width;
-  out->w = c->natural_width;
+  out->w = zoomed(c->natural_width, zoom, clamped);
   out->has_h = c->has_natural_height;
-  out->h = c->natural_height;
+  out->h = zoomed(c->natural_height, zoom, clamped);
   out->has_ratio = c->has_natural_ratio && glay__ratio_from(c->ratio_width, c->ratio_height, &out->ratio);
   {
     /* CSS Images 3, 5.1 `image-orientation`: `from-image` (the initial value) turns the image by its own orientation
@@ -398,7 +410,8 @@ static GLAY_Result natural_of(const GLAY_FlowProps * props, const GLAY_BoxReplac
     if (glay__replaced_snaps(props, style)) {
       /* The computed resolution, or "if the resolution is taken from the image, then the used natural resolution is
          the image's native resolution similarly adjusted"; the default 1dppx is a computed one too. */
-      dppx = snap_dppx(dppx, rep->device_pixel_ratio > 0 ? rep->device_pixel_ratio : 1.0);
+      /* The element's device pixels: the device pixel ratio times its effective zoom, as a border width's are. */
+      dppx = snap_dppx(dppx, (rep->device_pixel_ratio > 0 ? rep->device_pixel_ratio : 1.0) * zoom);
     }
     if (dppx != 1.0) {
       out->w = scale_by(out->w, dppx, clamped);
@@ -426,11 +439,11 @@ static GLAY_Result natural_of(const GLAY_FlowProps * props, const GLAY_BoxReplac
     }
     if (axis == 0) {
       out->has_w = true;
-      out->w = c->frame_width;
+      out->w = zoomed(c->frame_width, zoom, clamped);
     }
     else if (axis == 1) {
       out->has_h = true;
-      out->h = c->frame_height;
+      out->h = zoomed(c->frame_height, zoom, clamped);
     }
   }
   return rep->anonymous ? GLAY_OK : view_box(props, style, out, clamped, error);
@@ -453,6 +466,7 @@ typedef struct Ax {
   bool has_max;
   GLAY_Unit max;
   bool contain;             /* the preferred size is `contain`, with a ratio: contain-fit sizing, found below */
+  bool calc_auto;           /* the preferred size is a calc-size() whose basis is automatic here: found below */
 } Ax;
 
 typedef struct Sizer {
@@ -524,7 +538,7 @@ static bool stretch_in(const Ax * x, GLAY_Unit outer, GLAY_Unit * out, bool * cl
 }
 
 /* One sizing value of axis `a` (`which`: 0 preferred, 1 min, 2 max), as a content size; false for its initial value. */
-static GLAY_Result resolve(Sizer * s, int a, int which, bool * has, GLAY_Unit * out, GLAY_Error * error) {
+static GLAY_Result resolve_basis(Sizer * s, int a, int which, bool * has, GLAY_Unit * out, GLAY_Error * error) {
   Ax * x = &s->ax[a];
   const GLAY_SizeValue * sv = &x->sv[which];
   GLAY_LengthKind kind;
@@ -536,7 +550,7 @@ static GLAY_Result resolve(Sizer * s, int a, int which, bool * has, GLAY_Unit * 
   case GLAY_SV_LENGTH: {
     GLAY_Unit zero = glay_unit_zero();
     const GLAY_Unit * basis = x->basis;
-    if ((r = glay_length_resolve(sv->value, basis, &v, &kind, s->clamped, error)) != GLAY_OK) {
+    if ((r = glay_length_resolve(sv->value, basis, sv->zoom, &v, &kind, s->clamped, error)) != GLAY_OK) {
       return r;
     }
     if (kind == GLAY_LENGTH_NEEDS_BASIS) {
@@ -546,7 +560,7 @@ static GLAY_Result resolve(Sizer * s, int a, int which, bool * has, GLAY_Unit * 
       if (which != 1 && !x->zero_cyclic) {
         return GLAY_OK;
       }
-      if ((r = glay_length_resolve(sv->value, &zero, &v, &kind, s->clamped, error)) != GLAY_OK) {
+      if ((r = glay_length_resolve(sv->value, &zero, sv->zoom, &v, &kind, s->clamped, error)) != GLAY_OK) {
         return r;
       }
     }
@@ -582,7 +596,7 @@ static GLAY_Result resolve(Sizer * s, int a, int which, bool * has, GLAY_Unit * 
     }
     return GLAY_OK;
   case GLAY_SV_STRETCH_FN:
-    if ((r = glay_length_resolve(sv->value, x->basis, &v, &kind, s->clamped, error)) != GLAY_OK) {
+    if ((r = glay_length_resolve(sv->value, x->basis, sv->zoom, &v, &kind, s->clamped, error)) != GLAY_OK) {
       return r;
     }
     if (kind == GLAY_LENGTH_RESOLVED) {
@@ -593,6 +607,45 @@ static GLAY_Result resolve(Sizer * s, int a, int which, bool * has, GLAY_Unit * 
     /* auto, none, and a refused value (box generation reported it; it reads as the initial value). */
     return GLAY_OK;
   }
+}
+
+/* A content size `*out` of axis `x` put through `sv`'s calc-size() (CSS Sizing 4, 7.2), its `size` in the property's
+   box-sizing terms. Nothing without a calc-size(). */
+static GLAY_Result calc_axis(Sizer * s, const Ax * x, const GLAY_SizeValue * sv, GLAY_Unit * out, GLAY_Error * error) {
+  GLAY_Unit v;
+  GLAY_Result r;
+  if (!sv->calc) {
+    return GLAY_OK;
+  }
+  if ((r = glay__calc_size(sv, x->border_box ? glay_unit_add(*out, x->pb, s->clamped) : *out, x->basis, &v, s->clamped,
+           error)) != GLAY_OK) {
+    return r;
+  }
+  *out = floor0(x->border_box ? glay_unit_sub(v, x->pb, s->clamped) : v);
+  return GLAY_OK;
+}
+
+/* One sizing property of axis `a` (`which`: 0 the preferred size, 1 the min, 2 the max), as a content size. */
+static GLAY_Result resolve(Sizer * s, int a, int which, bool * has, GLAY_Unit * out, GLAY_Error * error) {
+  Ax * x = &s->ax[a];
+  const GLAY_SizeValue * sv = &x->sv[which];
+  GLAY_Result r = resolve_basis(s, a, which, has, out, error);
+  if (r != GLAY_OK || !sv->calc) {
+    return r;
+  }
+  if (!*has) {
+    if (which == 1) {
+      /* A min whose basis is automatic: a replaced element's automatic minimum size, zero, through the calculation. */
+      *has = true;
+    }
+    else {
+      /* A preferred size whose basis behaves as `auto` is the automatic size, put through the calculation once it is
+         found (sizer_init()); `contain` is contain-fit sizing's (the same); a max whose basis behaves as `none` is none. */
+      x->calc_auto = which == 0 && !x->contain;
+      return GLAY_OK;
+    }
+  }
+  return calc_axis(s, x, sv, out, error);
 }
 
 /* CSS Sizing 4, 7.1 contain-fit sizing, for the axes whose preferred size is `contain`: the target rectangle is the
@@ -826,8 +879,10 @@ static GLAY_Result sizer_init(const GLAY_FlowProps * props, const GLAY_Box * box
   }
   memset(s, 0, sizeof *s);
   s->clamped = clamped;
-  s->dw = rep->default_width;
-  s->dh = rep->default_height;
+  /* The default object size is a natural size too: "the image and iframe will be twice as large as their default
+     sizing" under `zoom: 2` (CSS Viewport 1's example). */
+  s->dw = zoomed(rep->default_width, gmark_css_computed_effective_zoom(style), clamped);
+  s->dh = zoomed(rep->default_height, gmark_css_computed_effective_zoom(style), clamped);
   s->object_sized = rep->object_sized;
   if ((r = natural_of(props, rep, style, &s->nat, clamped, error)) != GLAY_OK) {
     return r;
@@ -973,9 +1028,43 @@ static GLAY_Result sizer_init(const GLAY_FlowProps * props, const GLAY_Box * box
     if (glay__size_is_intrinsic(x->sv[0].kind) && s->ax[1 - a].has_pref && !glay__size_is_intrinsic(s->ax[1 - a].sv[0].kind)) {
       GLAY_Unit o = clamp_axis(&s->ax[1 - a], s->ax[1 - a].pref);
       x->pref = intrinsic_in(s, a, &o);
+      if ((r = calc_axis(s, x, &x->sv[0], &x->pref, error)) != GLAY_OK) {
+        return r;
+      }
     }
   }
-  contain_fit(s);
+  {
+    bool contained[2] = {s->ax[0].contain, s->ax[1].contain};
+    contain_fit(s);
+    for (int a = 0; a < 2; a++) {
+      if (contained[a] && s->ax[a].has_pref && (r = calc_axis(s, &s->ax[a], &s->ax[a].sv[0], &s->ax[a].pref, error)) != GLAY_OK) {
+        return r;
+      }
+    }
+  }
+  if (s->ax[0].calc_auto || s->ax[1].calc_auto) {
+    /* calc-size() on an automatic preferred size (CSS Sizing 4, 7.2): the size the axis has with `auto`, before its own
+       min and max, put through the calculation, is then its preferred size. */
+    Sizer t = *s;
+    GLAY_Unit c[2];
+    for (int a = 0; a < 2; a++) {
+      if (t.ax[a].calc_auto) {
+        t.ax[a].min = glay_unit_zero();
+        t.ax[a].has_max = false;
+      }
+    }
+    solve_sizes(&t, &c[0], &c[1]);
+    for (int a = 0; a < 2; a++) {
+      Ax * x = &s->ax[a];
+      if (x->calc_auto) {
+        x->pref = c[a];
+        x->has_pref = true;
+        if ((r = calc_axis(s, x, &x->sv[0], &x->pref, error)) != GLAY_OK) {
+          return r;
+        }
+      }
+    }
+  }
   return GLAY_OK;
 }
 
@@ -1069,7 +1158,7 @@ static GLAY_Result baselines_of(const GLAY_FlowProps * props, const GLAY_Box * b
     }
     out->has_first = out->has_last = true;
     out->first = out->last = glay_unit_add(glay_unit_add(border.block_start, padding.block_start, clamped),
-        rep->content.baseline, clamped);
+        zoomed(rep->content.baseline, gmark_css_computed_effective_zoom(style_of(box)), clamped), clamped);
   }
   return GLAY_OK;
 }

@@ -171,9 +171,9 @@ TEST(CalcKept, EveryLayoutTimePercentageKeepsItsCalculation) {
             GLAY_Unit got{};
             GLAY_LengthKind kind = GLAY_LENGTH_NOT_LENGTH;
             bool clamped = false;
-            ASSERT_EQ(glay_length_resolve(v, nullptr, &got, &kind, &clamped, nullptr), GLAY_OK) << decls;
+            ASSERT_EQ(glay_length_resolve(v, nullptr, 1.0, &got, &kind, &clamped, nullptr), GLAY_OK) << decls;
             EXPECT_EQ(kind, GLAY_LENGTH_NEEDS_BASIS) << decls;
-            ASSERT_EQ(glay_length_resolve(v, &basis, &got, &kind, &clamped, nullptr), GLAY_OK) << decls;
+            ASSERT_EQ(glay_length_resolve(v, &basis, 1.0, &got, &kind, &clamped, nullptr), GLAY_OK) << decls;
             EXPECT_EQ(kind, GLAY_LENGTH_RESOLVED) << decls;
             EXPECT_EQ(glay_unit_cmp(got, want), 0) << decls << ": " << glay_unit_to_px(got) << " px";
           }

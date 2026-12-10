@@ -622,8 +622,6 @@ TEST(Generated, APseudoElementsDisplayAndPropertiesAreChecked) {
       {"content:'';vertical-align:center", "vertical-align: center (1b)"}, // display: inline, an inline box
       {"content:'';display:table", "display: table (7)"},
       {"content:'';display:block;float:left", "float (7)"},
-      {"content:'';display:block;width:calc-size(auto, size)", "width: calc-size() (3.9e3)"},
-      {"content:'';display:block;max-height:calc-size(fit-content, size + 1px)", "max-height: calc-size() (3.9e3)"},
   };
   for (const Case & k : cases) {
     Page p("<div id=a></div>", std::string("#a::before{") + k.decl + "}");
@@ -967,19 +965,85 @@ TEST(Counters, ARefusedItemIsAbsentFromTheText) {
   EXPECT_EQ(cx.refused.features[1], "generated content: leader() (1b)");
 }
 
-// zoom is defined by CSS Viewport, which is not among the pinned drafts: a zoom other than 1, on a block box or an inline
-// one, is refused by name for step 3.9e3, which pins it; zoom: 1 (and 100%) is the initial value, and nothing is refused.
-TEST(Refused, ZoomOtherThanOneIsRefusedForItsStep) {
-  Page p("<div id=a>X<span id=b>Y</span></div>", "#a{zoom:2} #b{zoom:50%}");
-  Context cx(p, false);
-  layout(cx, viewport());
-  ASSERT_EQ(cx.refused.features.size(), 2u);
-  EXPECT_EQ(cx.refused.features[0], "zoom (3.9e3)");
-  EXPECT_EQ(cx.refused.features[1], "zoom (3.9e3)");
-  Page q("<div id=a>X<span id=b>Y</span></div>", "#a{zoom:1} #b{zoom:100%}");
-  Context cq(q, false);
-  layout(cq, viewport());
-  EXPECT_TRUE(cq.refused.features.empty());
+// CSS Viewport 1, zoom: "the used value of a CSS property is pre-multiplied" by the effective zoom, the product of the
+// zooms from the root down; a percentage and auto are not (the property's "unzoomed" basis is already zoomed), so a
+// calc() mixing the two scales only its length.
+TEST(Zoom, AbsoluteLengthsScaleAndPercentagesDoNot) {
+  Page p("<div id=c><div id=a><div id=b></div></div><div id=q></div><div id=k></div></div>",
+      "#c{width:400px;zoom:2} #a{width:50px;height:10px;margin-left:5px;border-left:1px solid;padding-top:3px;zoom:1.5}"
+      " #b{height:2px;width:50%} #q{width:50%;height:4px} #k{width:calc(50% + 10px);height:1px}");
+  Context cx(p);
+  auto boxes = layout(cx, viewport());
+  EXPECT_TRUE(cx.refused.features.empty());
+  EXPECT_EQ(boxes[p.el("#c")].w, px(800));
+  // #a's effective zoom is 2 x 1.5 = 3: a 150 px content box, a 15 px margin, a 3 px border, 9 px of padding, 30 px tall.
+  EXPECT_EQ(boxes[p.el("#a")], R(15, 0, 153, 39));
+  // A percentage is of the containing block's used (zoomed) size, unscaled again: half of 150 px.
+  EXPECT_EQ(boxes[p.el("#b")], R(18, 9, 75, 6));
+  EXPECT_EQ(boxes[p.el("#q")], R(0, 39, 400, 8));
+  EXPECT_EQ(boxes[p.el("#k")], R(0, 47, 420, 2));
+  // zoom: 1 (and 100%) is the initial value.
+  Page q("<div id=a style='height:10px'></div>", "#a{zoom:100%}");
+  Context cq(q);
+  auto qb = layout(cq, viewport());
+  EXPECT_EQ(qb[q.el("#a")].h, px(10));
+}
+
+// A container query's size is given to markup unscaled (CSS Viewport 1: script and queries see the unzoomed value): a
+// 200 px container under zoom: 2 is 400 px wide, and still matches (width <= 200px).
+TEST(Zoom, AContainerQueryReadsTheUnscaledSize) {
+  Page p("<div id=c><div id=a></div></div>",
+      "#c{container-type:inline-size;width:200px;zoom:2} #a{height:1px} @container (width <= 200px){#a{height:3px}}");
+  Context cx(p);
+  auto boxes = layout(cx, viewport());
+  EXPECT_EQ(boxes[p.el("#c")].w, px(400));
+  EXPECT_EQ(boxes[p.el("#a")].h, px(6));
+}
+
+// ---- CSS Sizing 4, 7: calc-size() ----
+
+// The basis resolves as the property would with it alone, in the property's box-sizing terms, and the calculation is
+// applied to that (7.2); a nested calc-size() is resolved first and is the outer one's `size`; `any` reads nothing; the
+// calculation's lengths are scaled by the zoom, `size` and percentages are not.
+TEST(CalcSize, TheBasisIsSizedAndTheCalculationApplied) {
+  Page p("<div id=c><div id=a><i></i></div><div id=b></div><div id=d><b></b></div><div id=e></div><div id=f></div>"
+         "<div id=g><i></i></div><div id=h><i></i></div><div id=k><i></i></div><div id=z></div>"
+         "<span id=s><i></i></span></div>",
+      "#c{width:400px} div{height:1px} i{display:block;width:30px;height:1px} b{display:block;height:10px}"
+      " #a{width:calc-size(fit-content, size * 2)} #b{width:calc-size(auto, size / 2 + 1px)}"
+      " #d{height:calc-size(auto, size + 5px)} #e{width:calc-size(any, 50% - 20px);height:calc-size(any, 3px)}"
+      " #f{box-sizing:border-box;padding:0 10px;width:calc-size(auto, size / 2)}"
+      " #g{width:calc-size(calc-size(fit-content, size + 10px), size * 2)}"
+      " #h{width:10px;min-width:calc-size(min-content, size + 5px)} #k{max-width:calc-size(max-content, size - 10px)}"
+      " #z{zoom:2;width:calc-size(auto, size - 100px)} #s{display:inline-block;width:calc-size(auto, size + 7px)}");
+  Context cx(p);
+  auto boxes = layout(cx, viewport());
+  EXPECT_TRUE(cx.refused.features.empty());
+  EXPECT_EQ(boxes[p.el("#a")].w, px(60));  // fit-content is the child's 30 px
+  EXPECT_EQ(boxes[p.el("#b")].w, px(201)); // auto fills 400 px
+  EXPECT_EQ(boxes[p.el("#d")].h, px(15));  // the content's 10 px
+  EXPECT_EQ(boxes[p.el("#e")].w, px(180));
+  EXPECT_EQ(boxes[p.el("#e")].h, px(3));
+  EXPECT_EQ(boxes[p.el("#f")].w, px(200)); // `size` is the 400 px border box, not the 380 px content box
+  EXPECT_EQ(boxes[p.el("#g")].w, px(80));  // (30 + 10) * 2
+  EXPECT_EQ(boxes[p.el("#h")].w, px(35));
+  EXPECT_EQ(boxes[p.el("#k")].w, px(20));
+  EXPECT_EQ(boxes[p.el("#z")].w, px(200)); // (400 / 2 - 100) * 2
+  EXPECT_EQ(boxes[p.el("#s")].w, px(37));  // the shrink-to-fit width, 30 px
+}
+
+// The basis behaves as its keyword for every purpose but resolution: under calc-size(auto, ...) a child's percentage
+// height is of an indefinite size (auto), and a percentage in the calculation is of the containing block where it is
+// definite and of zero where not.
+TEST(CalcSize, TheBasisBehavesAsItsKeyword) {
+  Page p("<div id=c><div id=a><div id=q></div><b></b></div></div><div id=d><div id=e></div></div>",
+      "#c{width:400px;height:100px} b{display:block;height:10px} #a{height:calc-size(auto, size + 10%)} #q{height:50%}"
+      " #e{height:calc-size(auto, size + 50% + 4px)}");
+  Context cx(p);
+  auto boxes = layout(cx, viewport());
+  EXPECT_EQ(boxes[p.el("#q")].h, 0);
+  EXPECT_EQ(boxes[p.el("#a")].h, px(20)); // 10 px of content and 10% of 100 px
+  EXPECT_EQ(boxes[p.el("#e")].h, px(4));  // #d's height is auto: 50% of zero
 }
 
 // ---- CSS Lists 3, 2 and 3: list items and their markers ----
@@ -1201,7 +1265,7 @@ TEST(Refusal, TheStrictFormFailsNamingTheFeature) {
       {"<div id=a></div>", "#a{float:left}", "float"},
       {"<div id=a></div>", "#a{width:min-content}", nullptr},
       {"<div id=a></div>", "#a{max-height:fit-content}", nullptr},
-      {"<div id=a></div>", "#a{min-width:calc-size(max-content, size * 2)}", "min-width: calc-size()"},
+      {"<div id=a></div>", "#a{min-width:calc-size(max-content, size * 2)}", nullptr},
       {"<div id=a></div>", "#a{writing-mode:vertical-rl}", nullptr},
       {"<div id=a></div>", "#a{writing-mode:vertical-rl;height:50%}", nullptr},
       {"<div id=a></div>", "#a{writing-mode:vertical-rl;height:50px}", nullptr},

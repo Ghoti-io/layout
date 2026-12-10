@@ -169,7 +169,7 @@ GLAY_Unit width_of(const Page & p, GLAY_Node n, GLAY_Pseudo pseudo, const char *
   if (basis >= 0) {
     EXPECT_TRUE(glay_unit_from_px(basis, &b, &c));
   }
-  EXPECT_EQ(glay_length_resolve(val, basis >= 0 ? &b : nullptr, &out, &kind, &c, nullptr), GLAY_OK);
+  EXPECT_EQ(glay_length_resolve(val, basis >= 0 ? &b : nullptr, 1.0, &out, &kind, &c, nullptr), GLAY_OK);
   EXPECT_EQ(kind, GLAY_LENGTH_RESOLVED);
   gmark_css_computed_free(s);
   return out;
@@ -666,8 +666,8 @@ bool on_refusal(void * user, GLAY_Node element, GLAY_Pseudo pseudo, const GLAY_P
 }
 const char * kRefusalPage =
     "<!DOCTYPE html><html id=h><head><style>#c{left:1px} #d{top:2px} #a::before{content:'x';float:left} "
-    "#h::first-line{zoom:2} #a::first-line{zoom:3}</style></head>"
-    "<body><div id=a><p id=b><span id=c></span></p>text<em id=d></em></div><i id=e style='zoom:2'></i></body></html>";
+    "#h{caption-side:bottom} head,body{caption-side:top} #a::first-line{isolation:isolate}</style></head>"
+    "<body><div id=a><p id=b><span id=c></span></p>text<em id=d></em></div><i id=e style='isolation:isolate'></i></body></html>";
 } // namespace
 
 TEST(MarkupTree, RefusalWalkVisitsEveryElementInTreeOrder) {
@@ -681,10 +681,11 @@ TEST(MarkupTree, RefusalWalkVisitsEveryElementInTreeOrder) {
       << (e.field ? e.field : "");
   std::vector<std::string> got;
   for (const Seen & s : w.seen) got.push_back(s.where + " " + s.property);
-  // The root's ::first-line (a's is not asked: a's display is initial, so it is no block container), a's ::before
-  // (float), then c below b, then d after the text beside b, then e after a's subtree.
-  std::vector<std::string> want = {"h::first-line zoom", "a::before float", "c inset-inline-start", "c left",
-      "d inset-block-start", "d top", "e zoom"};
+  // The root, then its ::first-letter and ::first-line, which inherit its caption-side (a's are not asked: a's display is
+  // initial, so it is no block container; isolation does not apply to ::first-line), a's ::before (float), then c below
+  // b, then d after the text beside b, then e after a's subtree.
+  std::vector<std::string> want = {"h caption-side", "h::first-letter caption-side", "h::first-line caption-side",
+      "a::before float", "c inset-inline-start", "c left", "d inset-block-start", "d top", "e isolation"};
   EXPECT_EQ(got, want);
   EXPECT_EQ(count, want.size());
 

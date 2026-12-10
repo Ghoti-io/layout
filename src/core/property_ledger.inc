@@ -844,4 +844,4 @@
 {"x", "SVG", GLAY_PROPERTY_NONE, "-", "-", NULL, false, true, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's"},
 {"y", "SVG", GLAY_PROPERTY_NONE, "-", "-", NULL, false, true, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's"},
 {"z-index", "CSS", GLAY_PROPERTY_LAYOUT, "4", "5", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, NULL},
-{"zoom", "css-viewport", GLAY_PROPERTY_LAYOUT, "3", "-", NULL, false, true, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "zoom multiplies the used value of lengths; CSS Viewport is not pinned, so a zoom other than 1 is refused by name for step 3.9e3, which pins it"},
+{"zoom", "css-viewport", GLAY_PROPERTY_LAYOUT, "3", "-", NULL, true, true, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, "zoom multiplies the used value of every length and the natural sizes of replaced content (CSS Viewport 1); markup gives the effective zoom"},

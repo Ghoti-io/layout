@@ -56,7 +56,7 @@ static bool scrolls(GLAY_Overflow o) {
 }
 
 /* One side's `overflow-clip-margin`: `<visual-box> || <length [0,∞]>`, either part omitted (padding-box, 0). */
-static GLAY_Result clip_margin(const GMARK_CSS_Value * v, GLAY_Unit * length, int * box, bool * clamped, GLAY_Error * error) {
+static GLAY_Result clip_margin(const GMARK_CSS_Value * v, double zoom, GLAY_Unit * length, int * box, bool * clamped, GLAY_Error * error) {
   const GMARK_CSS_Value * parts = v;
   size_t n = 1;
   GLAY_Unit zero = glay_unit_zero();
@@ -82,7 +82,7 @@ static GLAY_Result clip_margin(const GMARK_CSS_Value * v, GLAY_Unit * length, in
     }
     else {
       GLAY_LengthKind kind;
-      GLAY_Result r = glay_length_resolve(p, &zero, length, &kind, clamped, error);
+      GLAY_Result r = glay_length_resolve(p, &zero, zoom, length, &kind, clamped, error);
       if (r != GLAY_OK) {
         return r;
       }
@@ -152,7 +152,7 @@ GLAY_Result glay__overflow_read(const GLAY_FlowProps * props, const GMARK_CSS_Co
   }
   if (out->x == GLAY_OVERFLOW_CLIP || out->y == GLAY_OVERFLOW_CLIP) {
     for (int s = 0; s < 4; s++) {
-      GLAY_Result r = clip_margin(gmark_css_computed_root(style, props->overflow_clip_margin[s]), &out->clip_margin[s],
+      GLAY_Result r = clip_margin(gmark_css_computed_root(style, props->overflow_clip_margin[s]), gmark_css_computed_effective_zoom(style), &out->clip_margin[s],
           &out->clip_box[s], clamped, error);
       if (r != GLAY_OK) {
         return r;
@@ -171,7 +171,7 @@ GLAY_Result glay__overflow_paint_contain(const GLAY_FlowProps * props, const GMA
   out->x = GLAY_OVERFLOW_CLIP;
   out->y = GLAY_OVERFLOW_CLIP;
   for (int s = 0; s < 4 && !margins; s++) {
-    GLAY_Result r = clip_margin(gmark_css_computed_root(style, props->overflow_clip_margin[s]), &out->clip_margin[s],
+    GLAY_Result r = clip_margin(gmark_css_computed_root(style, props->overflow_clip_margin[s]), gmark_css_computed_effective_zoom(style), &out->clip_margin[s],
         &out->clip_box[s], clamped, error);
     if (r != GLAY_OK) {
       return r;

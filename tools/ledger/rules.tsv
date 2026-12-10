@@ -128,7 +128,7 @@ module	css-values-5	none	-	-	interpolation; markup gives the computed style at a
 module	css-variables	none	-	-	custom properties are substituted by markup
 module	css-variables-1 (supplement)	none	-	-	custom properties are substituted by markup
 module	css-view-transitions	none	-	-	view transitions are the caller's animation over two layouts
-module	css-viewport	layout	3	-	zoom multiplies the used value of lengths; CSS Viewport is not pinned, so a zoom other than 1 is refused by name for step 3.9e3, which pins it
+module	css-viewport	layout	3	-	zoom multiplies the used value of every length and the natural sizes of replaced content (CSS Viewport 1); markup gives the effective zoom
 module	css-will-change	layout	4	-	will-change establishes a containing block or a stacking context when it names a property that would
 module	css-writing-modes	layout	3	-
 module	fill-stroke	paint	-	5b	HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it

@@ -142,7 +142,8 @@ TEST(Refusal, ANonInitialLayoutValueIsRefusedByName) {
   EXPECT_TRUE(refused("width: 10px").empty());
   EXPECT_TRUE(refused("display: flex").empty());
   EXPECT_TRUE(refused("text-transform: uppercase").empty()); // an inline property the text properties pass on
-  EXPECT_TRUE(has(refused("zoom: 2"), "zoom"));
+  // zoom is implemented (CSS Viewport 1): every length the layout reads is multiplied by the effective zoom.
+  EXPECT_TRUE(refused("zoom: 2").empty());
 }
 
 TEST(Refusal, TheInitialValueHoweverWrittenIsNotRefused) {

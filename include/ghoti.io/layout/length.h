@@ -36,6 +36,11 @@
  * A calculation is range-checked as a top-level calculation is (Values 4, 10.12) against
  * its slot's range before it becomes a length, so `calc(10px - 50%)` in a property that
  * takes no negative value is 0 there, and NaN is 0.
+ *
+ * A computed length is unscaled: `zoom` (CSS Viewport 1) multiplies it, and the lengths
+ * inside a calculation, before it becomes a length. A percentage is not multiplied: it
+ * is of a basis that is already a used length ("'zoom' has no effect on <length>
+ * property values with computed values that are auto or <percentage>").
  */
 
 #ifndef GHOTI_IO_GLAY_LENGTH_H
@@ -65,17 +70,19 @@ typedef enum GLAY_LengthKind {
  *
  * @param value A computed value, as gmark_css_computed_root() gives it. Not NULL.
  * @param basis The length a percentage is of, or NULL when the basis is indefinite.
+ * @param zoom The effective zoom of the element whose value it is
+ *   (gmark_css_computed_effective_zoom()); 1 for none. Positive and finite.
  * @param out Receives the length; written only with ::GLAY_LENGTH_RESOLVED. Not NULL.
  * @param kind Receives what the value was; written on success. Not NULL.
  * @param clamped Set to true when the length saturated; never cleared. NULL is allowed.
  * @param error NULL, or filled on failure.
- * @return ::GLAY_OK; ::GLAY_ERR_INVALID (a NULL argument); ::GLAY_ERR_OOM (the
+ * @return ::GLAY_OK; ::GLAY_ERR_INVALID (a NULL argument, a zoom that is not positive and finite); ::GLAY_ERR_OOM (the
  *   calculation's walk); ::GLAY_ERR_INTERNAL (a computed length in a unit other than px,
  *   or a calculation that still holds something only the cascade could resolve: neither
  *   is a computed value, so `markup` and this library disagree about one).
  */
 GLAY_API GLAY_Result glay_length_resolve(const GMARK_CSS_Value * value, const GLAY_Unit * basis,
-    GLAY_Unit * out, GLAY_LengthKind * kind, bool * clamped, GLAY_Error * error);
+    double zoom, GLAY_Unit * out, GLAY_LengthKind * kind, bool * clamped, GLAY_Error * error);
 
 #ifdef __cplusplus
 }

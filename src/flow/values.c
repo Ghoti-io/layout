@@ -430,9 +430,27 @@ GLAY_Result glay__read_size(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Pr
   if (r != GLAY_OK) {
     return r;
   }
-  out->value = v;
   out->feature = NULL;
   out->step = NULL;
+  out->zoom = gmark_css_computed_effective_zoom(style);
+  out->calc = NULL;
+  /* Sizing 4, 7: a calc-size() behaves as its basis "for all purposes except resolution", and a nested one as the basis
+     inside it; the calculations are applied, innermost first, to the size the basis resolves to (glay__calc_size()). */
+  if (gmark_css_calc_size_parts(v, NULL, NULL)) {
+    const GMARK_CSS_Value * basis = NULL;
+    out->calc = v;
+    while (gmark_css_calc_size_parts(v, &basis, NULL) && basis) {
+      v = glay__value_single(basis);
+    }
+    if (glay__is_keyword(v, "any")) {
+      /* `any`: "an arbitrary definite size", which the calculation does not read (markup refuses `size` beside it). */
+      static const GMARK_CSS_Value zero = {.kind = GMARK_CSS_VAL_ZERO};
+      out->kind = GLAY_SV_LENGTH;
+      out->value = &zero;
+      return GLAY_OK;
+    }
+  }
+  out->value = v;
   for (size_t i = 0; i < sizeof keywords / sizeof keywords[0]; i++) {
     if (glay__is_keyword(v, keywords[i].word)) {
       out->kind = keywords[i].kind;
@@ -451,14 +469,6 @@ GLAY_Result glay__read_size(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Pr
     out->value = &v->children[0];
     return GLAY_OK;
   }
-  if (glay__is_function(v, "calc-size")) {
-    /* Sizing 4's calc-size(): a calculation on the used value of its basis, which every place a size is resolved (the
-       block and inline axes, intrinsic contributions, replaced sizing, min and max) applies. Step 3's rest. */
-    out->kind = GLAY_SV_REFUSED;
-    out->feature = "calc-size()";
-    out->step = "3.9e3";
-    return GLAY_OK;
-  }
   if (glay__is_function(v, "anchor-size")) {
     /* CSS Anchor Positioning 1: the size of an anchor box, which anchor positioning (step 4) finds. */
     out->kind = GLAY_SV_REFUSED;
@@ -467,6 +477,40 @@ GLAY_Result glay__read_size(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Pr
     return GLAY_OK;
   }
   return fail(error, GLAY_ERR_INTERNAL, "markup computed a sizing value layout does not know", NULL);
+}
+
+/* The calc-size() `depth` levels below `top` (0: `top`). */
+static const GMARK_CSS_Value * calc_level(const GMARK_CSS_Value * top, size_t depth) {
+  const GMARK_CSS_Value * basis = NULL;
+  for (size_t i = 0; i < depth && gmark_css_calc_size_parts(top, &basis, NULL) && basis; i++) {
+    top = glay__value_single(basis);
+  }
+  return top;
+}
+
+GLAY_Result glay__calc_size(const GLAY_SizeValue * sv, GLAY_Unit size, const GLAY_Unit * percent_basis, GLAY_Unit * out,
+    bool * clamped, GLAY_Error * error) {
+  /* The calculations' lengths are computed px, unscaled (CSS Viewport 1): they are applied to the unscaled size and
+     percentage basis and the result is scaled, which multiplies every length in them by the zoom and leaves `size` and a
+     percentage as they were. */
+  double zoom = sv->zoom, px = glay_unit_to_px(size) / zoom, basis = percent_basis ? glay_unit_to_px(*percent_basis) / zoom : 0.0;
+  size_t depth = 0;
+  const GMARK_CSS_Value * basis_value = NULL;
+  while (gmark_css_calc_size_parts(calc_level(sv->calc, depth), &basis_value, NULL) && basis_value &&
+         gmark_css_calc_size_parts(glay__value_single(basis_value), NULL, NULL)) {
+    depth++;
+  }
+  /* `depth` is the innermost calc-size(): resolve it, then each one around it with the size the one inside gave. */
+  for (size_t i = depth + 1; i-- > 0;) {
+    if (gmark_css_calc_size_resolve(calc_level(sv->calc, i), px, percent_basis != NULL, basis, &px) != GMARK_CSS_OK) {
+      return fail(error, GLAY_ERR_INTERNAL, "markup could not resolve a calc-size() calculation", NULL);
+    }
+  }
+  if (px != px) {
+    px = 0.0; /* CSS Values 4, 10.9: a top-level calculation that would produce NaN produces 0 */
+  }
+  (void)glay_unit_from_px(px * zoom, out, clamped); /* not NaN: an infinity saturates */
+  return GLAY_OK;
 }
 
 bool glay__size_is_intrinsic(GLAY_SizeValueKind kind) {
@@ -691,7 +735,7 @@ static GLAY_Result length_of(const GMARK_CSS_Computed_Style * style, GMARK_CSS_P
   if (r != GLAY_OK) {
     return r;
   }
-  r = glay_length_resolve(v, &basis, out, &kind, clamped, error);
+  r = glay_length_resolve(v, &basis, gmark_css_computed_effective_zoom(style), out, &kind, clamped, error);
   if (r != GLAY_OK) {
     return r;
   }
@@ -782,6 +826,8 @@ GMARK_CSS_Property_Id glay__axis_property(const GLAY_FlowProps * props, const GM
 typedef struct Limit {
   bool has;
   GLAY_Unit value;
+  const GLAY_SizeValue * calc; /* a preferred size: a calc-size() whose basis is automatic here, applied to the automatic
+                                  size the caller finds (calc_auto()) */
 } Limit;
 
 /* What one axis's sizing properties resolve against. */
@@ -811,10 +857,10 @@ static GLAY_Unit stretch_fit(const Axis * x, GLAY_Unit outer) {
 }
 
 /* A length-percentage against `basis` (NULL: none), `*resolved` false when it needs one it does not have. */
-static GLAY_Result resolve_lp(const GMARK_CSS_Value * v, const GLAY_Unit * basis, GLAY_Unit * out, bool * resolved, bool * clamped,
-    GLAY_Error * error) {
+static GLAY_Result resolve_lp(const GMARK_CSS_Value * v, const GLAY_Unit * basis, double zoom, GLAY_Unit * out, bool * resolved,
+    bool * clamped, GLAY_Error * error) {
   GLAY_LengthKind kind;
-  GLAY_Result r = glay_length_resolve(v, basis, out, &kind, clamped, error);
+  GLAY_Result r = glay_length_resolve(v, basis, zoom, out, &kind, clamped, error);
   *resolved = false;
   if (r != GLAY_OK) {
     return r;
@@ -855,8 +901,9 @@ static bool fit(Axis * x, GLAY_Size room, GLAY_Unit * out) {
   return true;
 }
 
-/* One sizing property (`which`: 0 the preferred size, 1 the min, 2 the max) in the axis. */
-static GLAY_Result limit(Axis * x, const GLAY_SizeValue * sv, int which, Limit * out, GLAY_Error * error) {
+/* One sizing property's basis (`which`: 0 the preferred size, 1 the min, 2 the max) in the axis: the property itself when it
+   is not a calc-size(). */
+static GLAY_Result limit_basis(Axis * x, const GLAY_SizeValue * sv, int which, Limit * out, GLAY_Error * error) {
   const GLAY_Intrinsic * s;
   GLAY_Unit v;
   bool resolved;
@@ -865,7 +912,7 @@ static GLAY_Result limit(Axis * x, const GLAY_SizeValue * sv, int which, Limit *
   out->value = glay_unit_zero();
   switch (sv->kind) {
   case GLAY_SV_LENGTH:
-    if ((r = resolve_lp(sv->value, basis_of(x->basis), &v, &resolved, x->clamped, error)) != GLAY_OK) {
+    if ((r = resolve_lp(sv->value, basis_of(x->basis), sv->zoom, &v, &resolved, x->clamped, error)) != GLAY_OK) {
       return r;
     }
     if (!resolved) {
@@ -876,7 +923,7 @@ static GLAY_Result limit(Axis * x, const GLAY_SizeValue * sv, int which, Limit *
       if (which != 1) {
         return GLAY_OK;
       }
-      if ((r = resolve_lp(sv->value, &zero, &v, &resolved, x->clamped, error)) != GLAY_OK) {
+      if ((r = resolve_lp(sv->value, &zero, sv->zoom, &v, &resolved, x->clamped, error)) != GLAY_OK) {
         return r;
       }
     }
@@ -894,7 +941,7 @@ static GLAY_Result limit(Axis * x, const GLAY_SizeValue * sv, int which, Limit *
     out->has = fit(x, x->available, &out->value);
     return GLAY_OK;
   case GLAY_SV_FIT_CONTENT_FN:
-    if ((r = resolve_lp(sv->value, basis_of(x->basis), &v, &resolved, x->clamped, error)) != GLAY_OK) {
+    if ((r = resolve_lp(sv->value, basis_of(x->basis), sv->zoom, &v, &resolved, x->clamped, error)) != GLAY_OK) {
       return r;
     }
     if (resolved) {
@@ -928,7 +975,7 @@ static GLAY_Result limit(Axis * x, const GLAY_SizeValue * sv, int which, Limit *
     }
     return GLAY_OK;
   case GLAY_SV_STRETCH_FN:
-    if ((r = resolve_lp(sv->value, basis_of(x->basis), &v, &resolved, x->clamped, error)) != GLAY_OK) {
+    if ((r = resolve_lp(sv->value, basis_of(x->basis), sv->zoom, &v, &resolved, x->clamped, error)) != GLAY_OK) {
       return r;
     }
     if (resolved) {
@@ -940,6 +987,55 @@ static GLAY_Result limit(Axis * x, const GLAY_SizeValue * sv, int which, Limit *
     /* auto, none, and a refused value, which box generation reported and which reads as the initial value. */
     return GLAY_OK;
   }
+}
+
+/* A border box `in` put through `sv`'s calc-size() (CSS Sizing 4, 7.2): `size` is in the property's box-sizing terms, and
+   the content box of the result is floored at zero. */
+static GLAY_Result calc_border_box(Axis * x, const GLAY_SizeValue * sv, GLAY_Unit in, GLAY_Unit * out, GLAY_Error * error) {
+  GLAY_Unit size = x->border_box ? in : glay_unit_sub(in, x->pb, x->clamped), v;
+  GLAY_Result r = glay__calc_size(sv, size, basis_of(x->basis), &v, x->clamped, error);
+  if (r != GLAY_OK) {
+    return r;
+  }
+  *out = x->border_box ? glay_unit_max_of(v, x->pb) : border_of_content(x, v);
+  return GLAY_OK;
+}
+
+/* One sizing property (`which`: 0 the preferred size, 1 the min, 2 the max) in the axis, as a border box. */
+static GLAY_Result limit(Axis * x, const GLAY_SizeValue * sv, int which, Limit * out, GLAY_Error * error) {
+  GLAY_Result r = limit_basis(x, sv, which, out, error);
+  out->calc = NULL;
+  if (r != GLAY_OK || !sv->calc) {
+    return r;
+  }
+  if (!out->has) {
+    if (x->needed) {
+      return GLAY_OK; /* the caller measures and asks again */
+    }
+    if (which == 1) {
+      /* A min size whose basis is automatic: the automatic minimum size, which is zero for the boxes sized here. */
+      out->has = true;
+      out->value = x->pb;
+    }
+    else {
+      /* A preferred size whose basis behaves as `auto` (`auto` itself, a percentage of an indefinite basis, stretch
+         with no definite room) is the automatic size the caller finds, put through the calculation; a max whose basis
+         behaves as `none` is none. */
+      out->calc = which == 0 ? sv : NULL;
+      return GLAY_OK;
+    }
+  }
+  return calc_border_box(x, sv, out->value, &out->value, error);
+}
+
+/* The preferred size `lim` where it is automatic: the automatic border box `automatic`, put through a calc-size() whose
+   basis that is. */
+static GLAY_Result calc_auto(Axis * x, const Limit * lim, GLAY_Unit automatic, GLAY_Unit * out, GLAY_Error * error) {
+  if (!lim->calc) {
+    *out = automatic;
+    return GLAY_OK;
+  }
+  return calc_border_box(x, lim->calc, automatic, out, error);
 }
 
 /* The three sizing properties of one axis. */
@@ -1013,14 +1109,18 @@ static GLAY_Result content_length(const GLAY_SizeValue * sv, bool border_box, GL
   if (sv->kind != GLAY_SV_LENGTH) {
     return GLAY_OK;
   }
-  if ((r = glay_length_resolve(sv->value, NULL, out, &kind, clamped, error)) != GLAY_OK) {
+  if ((r = glay_length_resolve(sv->value, NULL, sv->zoom, out, &kind, clamped, error)) != GLAY_OK) {
     return r;
   }
   if (kind == GLAY_LENGTH_RESOLVED) {
     *has = true;
-    if (border_box) {
-      *out = glay_unit_max_of(glay_unit_sub(*out, pb, clamped), glay_unit_zero());
+    if (sv->calc && (r = glay__calc_size(sv, *out, NULL, out, clamped, error)) != GLAY_OK) {
+      return r;
     }
+    if (border_box) {
+      *out = glay_unit_sub(*out, pb, clamped);
+    }
+    *out = glay_unit_max_of(*out, glay_unit_zero());
   }
   return GLAY_OK;
 }
@@ -1049,7 +1149,7 @@ GLAY_Result glay__orthogonal_compressed(const GLAY_FlowProps * props, const GMAR
   }
   if (sv[0].kind == GLAY_SV_LENGTH) {
     /* A length is the box's size, empty or not; a percentage of the inline size being found is automatic. */
-    if ((r = glay_length_resolve(sv[0].value, NULL, &v, &kind, clamped, error)) != GLAY_OK) {
+    if ((r = glay_length_resolve(sv[0].value, NULL, sv[0].zoom, &v, &kind, clamped, error)) != GLAY_OK) {
       return r;
     }
     if (kind == GLAY_LENGTH_RESOLVED) {
@@ -1060,6 +1160,13 @@ GLAY_Result glay__orthogonal_compressed(const GLAY_FlowProps * props, const GMAR
     return r;
   }
   pb = block_pb(&padding, &border, clamped);
+  if (sv[0].calc) {
+    /* The empty box's automatic size, put through a calc-size() whose basis is automatic. */
+    if ((r = glay__calc_size(&sv[0], border_box ? pb : content, NULL, &v, clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    content = glay_unit_max_of(border_box ? glay_unit_sub(v, pb, clamped) : v, glay_unit_zero());
+  }
   if ((r = content_length(&sv[2], border_box, pb, &has, &v, clamped, error)) != GLAY_OK) {
     return r;
   }
@@ -1313,6 +1420,9 @@ GLAY_Result glay__block_inline_size(const GLAY_FlowProps * props, const GMARK_CS
      automatic one with a ratio and a definite block size, that through the ratio), or `auto`, which fills the containing
      block. */
   if (has_ratio) {
+    if ((r = calc_auto(&x, &lim[0], ratio_inline, &ratio_inline, error)) != GLAY_OK) {
+      return r;
+    }
     w = glay_unit_sub(ratio_inline, x.pb, clamped);
     solve(cb, x.pb, &w, ms, me, &content, &used_ms, &used_me, clamped);
   }
@@ -1322,6 +1432,14 @@ GLAY_Result glay__block_inline_size(const GLAY_FlowProps * props, const GMARK_CS
   }
   else {
     solve(cb, x.pb, NULL, ms, me, &content, &used_ms, &used_me, clamped);
+    if (lim[0].calc) {
+      /* calc-size(auto, ...): the width `auto` gives, put through the calculation, is then the tentative width. */
+      if ((r = calc_auto(&x, &lim[0], glay_unit_add(content, x.pb, clamped), &w, error)) != GLAY_OK) {
+        return r;
+      }
+      w = glay_unit_sub(w, x.pb, clamped);
+      solve(cb, x.pb, &w, ms, me, &content, &used_ms, &used_me, clamped);
+    }
   }
   /* §10.4: "If the tentative used width is greater than 'max-width', the rules above are applied again,
      but this time using the computed value of 'max-width' as the computed value for 'width'. If the
@@ -1415,6 +1533,9 @@ GLAY_Result glay__fit_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_
       return r;
     }
     if (has_ratio) {
+      if ((r = calc_auto(&x, &lim[0], used, &used, error)) != GLAY_OK) {
+        return r;
+      }
       *border_box = clamp_size(used, lim);
       if (x.needed) {
         return report_needed(needs, error);
@@ -1424,7 +1545,9 @@ GLAY_Result glay__fit_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_
     /* An automatic inline size (or a percentage of an indefinite basis, which is one): CSS 2 §10.3.9's shrink-to-fit
        width, min(max(preferred minimum width, available width), preferred width), which is CSS Writing Modes 4, 7.3.2's
        min(max-content, max(min-content, constraint)), the constraint stretch-fitting the available space. */
-    fit(&x, x.available, &used);
+    if (fit(&x, x.available, &used) && (r = calc_auto(&x, &lim[0], used, &used, error)) != GLAY_OK) {
+      return r;
+    }
   }
   if (x.needed) {
     return report_needed(needs, error);
@@ -1462,7 +1585,10 @@ GLAY_Result glay__letter_size(const GLAY_FlowProps * props, const GMARK_CSS_Comp
   if ((r = limits(&x, sv, lim, error)) != GLAY_OK) {
     return r;
   }
-  *border_box = clamp_size(lim[0].has ? lim[0].value : own.max_content, lim);
+  if (!lim[0].has && (r = calc_auto(&x, &lim[0], own.max_content, &lim[0].value, error)) != GLAY_OK) {
+    return r;
+  }
+  *border_box = clamp_size(lim[0].value, lim);
   return GLAY_OK;
 }
 
@@ -1529,6 +1655,10 @@ GLAY_Result glay__inline_contribution(const GLAY_FlowProps * props, const GMARK_
       const GLAY_Intrinsic * s = sizes_of(&x);
       v[c] = s ? (c == 0 ? s->min_content : s->max_content) : glay_unit_zero();
     }
+    /* calc-size(auto, ...): the automatic contribution, put through the calculation. */
+    if (!lim[0].has && (r = calc_auto(&x, &lim[0], v[c], &v[c], error)) != GLAY_OK) {
+      return r;
+    }
     v[c] = glay_unit_add(clamp_size(v[c], lim), x.margins, clamped);
   }
   if (x.needed) {
@@ -1548,7 +1678,8 @@ bool glay__inline_padding_needs_basis(const GLAY_FlowProps * props, const GMARK_
     GLAY_Unit out;
     GLAY_LengthKind kind = GLAY_LENGTH_RESOLVED;
     bool clamped = false;
-    if (v && glay_length_resolve(v, NULL, &out, &kind, &clamped, NULL) == GLAY_OK && kind == GLAY_LENGTH_NEEDS_BASIS) {
+    if (v && glay_length_resolve(v, NULL, gmark_css_computed_effective_zoom(style), &out, &kind, &clamped, NULL) == GLAY_OK &&
+        kind == GLAY_LENGTH_NEEDS_BASIS) {
       return true;
     }
   }

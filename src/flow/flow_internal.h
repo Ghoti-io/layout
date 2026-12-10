@@ -103,9 +103,21 @@ typedef enum GLAY_SizeValueKind {
 typedef struct GLAY_SizeValue {
   GLAY_SizeValueKind kind;
   const GMARK_CSS_Value * value; ///< The computed value; for the two functions, their argument.
-  const char * feature;          ///< For ::GLAY_SV_REFUSED: static, without the property's name ("calc-size()").
+  const char * feature;          ///< For ::GLAY_SV_REFUSED: static, without the property's name ("anchor-size()").
   const char * step;             ///< For ::GLAY_SV_REFUSED: static.
+  double zoom;                   ///< The style's effective zoom, which multiplies a length in `value` (CSS Viewport 1).
+  /** The outermost `calc-size()` (CSS Sizing 4, 7), NULL for none: `kind` and `value` are then its innermost basis, which
+      the property behaves as "for all purposes except resolution", and the size that basis resolves to is put through the
+      calculations (glay__calc_size()). The basis `any` reads as a length of zero. */
+  const GMARK_CSS_Value * calc;
 } GLAY_SizeValue;
+
+/** CSS Sizing 4, 7.2: the used size of `sv`'s `calc-size()` (`sv->calc`, not NULL) whose basis resolved to `size`, both in
+    the property's terms (a border box under `box-sizing: border-box`, else a content box). A nested `calc-size()` is
+    resolved first and is the next one's `size`. The calculations' percentages are of `percent_basis`, and of zero where
+    that is NULL (indefinite). Not floored. ::GLAY_ERR_INTERNAL when markup cannot resolve the calculation. */
+GLAY_Result glay__calc_size(const GLAY_SizeValue * sv, GLAY_Unit size, const GLAY_Unit * percent_basis, GLAY_Unit * out,
+    bool * clamped, GLAY_Error * error);
 
 /** Read a sizing property of `style`. ::GLAY_ERR_INTERNAL when markup has no value for it, or one layout does not know. */
 GLAY_Result glay__read_size(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id property, GLAY_SizeValue * out,

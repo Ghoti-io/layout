@@ -22,7 +22,9 @@
  * @file
  *
  * A computed length-percentage to a length (length.h). Every percentage is resolved by
- * `markup`; nothing here multiplies by one.
+ * `markup`; nothing here multiplies by one. A computed length is unscaled (CSS Viewport 1,
+ * "The zoom property"): its used value is pre-multiplied by the element's effective zoom,
+ * and a percentage is not.
  */
 
 #include <ghoti.io/layout/macros.h>
@@ -31,6 +33,7 @@
 #include <ghoti.io/markup/css/css_computed.h>
 #include <ghoti.io/markup/css/css_math.h>
 
+#include <math.h>
 #include <string.h>
 
 static GLAY_Result fail(GLAY_Error * error, GLAY_Result result, const char * message) {
@@ -52,7 +55,12 @@ static GLAY_Result from_px(double px, GLAY_Unit * out, GLAY_LengthKind * kind, b
   return GLAY_OK;
 }
 
-static GLAY_Result resolve_math(const GMARK_CSS_Value * value, const GLAY_Unit * basis, GLAY_Unit * out,
+/* A calculation's lengths are unscaled and its percentages are of a scaled basis. Its value is resolved against the
+   basis divided by the zoom, then multiplied by it: a computed calculation is a sum, product, comparison or stepping of
+   lengths whose result is a length, which scales with every length in it, so the product is the calculation of the
+   zoomed lengths and the basis itself. What a division leaves inexact is under the 2^-20 px a computed length is
+   snapped to (glay_unit_from_px()). */
+static GLAY_Result resolve_math(const GMARK_CSS_Value * value, const GLAY_Unit * basis, double zoom, GLAY_Unit * out,
     GLAY_LengthKind * kind, bool * clamped, GLAY_Error * error) {
   GMARK_CSS_Math_Env env;
   double px = 0.0;
@@ -61,7 +69,7 @@ static GLAY_Result resolve_math(const GMARK_CSS_Value * value, const GLAY_Unit *
   memset(&env, 0, sizeof env);
   if (basis) {
     env.has_percent_basis = true;
-    env.percent_basis = glay_unit_to_px(*basis); // exact: a multiple of 1/64 is a double
+    env.percent_basis = glay_unit_to_px(*basis) / zoom; // exact before the division: a multiple of 1/64 is a double
   }
   status = gmark_css_math_resolve(value->math, &env, NULL, &px, &resolved);
   if (status == GMARK_CSS_E_OOM) {
@@ -79,16 +87,19 @@ static GLAY_Result resolve_math(const GMARK_CSS_Value * value, const GLAY_Unit *
   }
   // Values 4, 10.12: a top-level calculation is range-checked where it is used (NaN is 0, an infinity the nearer bound).
   px = gmark_css_math_clamp(px, value->range_lo, value->range_hi);
-  return from_px(px, out, kind, clamped, error);
+  return from_px(px * zoom, out, kind, clamped, error);
 }
 
-GLAY_Result glay_length_resolve(const GMARK_CSS_Value * value, const GLAY_Unit * basis, GLAY_Unit * out,
+GLAY_Result glay_length_resolve(const GMARK_CSS_Value * value, const GLAY_Unit * basis, double zoom, GLAY_Unit * out,
     GLAY_LengthKind * kind, bool * clamped, GLAY_Error * error) {
   if (!value || !out || !kind) {
     return fail(error, GLAY_ERR_INVALID, "glay_length_resolve needs a value, an output and a kind");
   }
+  if (!(zoom > 0) || !isfinite(zoom)) {
+    return fail(error, GLAY_ERR_INVALID, "glay_length_resolve needs a positive finite zoom");
+  }
   if (value->math) {
-    return resolve_math(value, basis, out, kind, clamped, error);
+    return resolve_math(value, basis, zoom, out, kind, clamped, error);
   }
   switch (value->kind) {
   case GMARK_CSS_VAL_ZERO:
@@ -99,7 +110,7 @@ GLAY_Result glay_length_resolve(const GMARK_CSS_Value * value, const GLAY_Unit *
     if (value->unit != GMARK_CSS_UNIT_PX) {
       return fail(error, GLAY_ERR_INTERNAL, "A computed length is not in px");
     }
-    return from_px(value->number, out, kind, clamped, error);
+    return from_px(value->number * zoom, out, kind, clamped, error);
   case GMARK_CSS_VAL_PERCENTAGE: {
     double px;
     if (!basis) {

@@ -89,14 +89,15 @@ static double saturate_px(double px, bool * clamped) {
   return px;
 }
 
-/* A computed length as CSS pixels: markup computes every absolute length to px. Saturated as saturate_px() does. */
-static bool px_of(const GMARK_CSS_Value * v, double * out, bool * clamped) {
+/* A computed length as CSS pixels: markup computes every absolute length to px, unscaled, and `zoom` (the effective zoom
+   of the element whose value it is, CSS Viewport 1) multiplies it. Saturated as saturate_px() does. */
+static bool px_of(const GMARK_CSS_Value * v, double zoom, double * out, bool * clamped) {
   if (v && v->kind == GMARK_CSS_VAL_ZERO) {
     *out = 0;
     return true;
   }
   if (v && v->kind == GMARK_CSS_VAL_DIMENSION && v->unit == GMARK_CSS_UNIT_PX && v->number == v->number) {
-    *out = saturate_px(v->number, clamped);
+    *out = saturate_px(v->number * zoom, clamped);
     return true;
   }
   return false;
@@ -634,7 +635,7 @@ static GLAY_Result deliver(Verdict v, GLAY_InlineRefuseFn refuse, void * user, G
    letter-spacing and word-spacing still add and a line-height given as a length still counts (CSS 2 §10.8: its
    content area is zero tall and the whole line-height is leading). */
 static Verdict read_size(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, double * out, bool * clamped) {
-  if (!px_of(oget(env, s, env->p.font_size), out, clamped) || *out < 0) {
+  if (!px_of(oget(env, s, env->p.font_size), gmark_css_computed_effective_zoom(s), out, clamped) || *out < 0) {
     *out = 16;
     return impossible("markup gave a font-size that is not a length of zero or more", "font-size");
   }
@@ -663,7 +664,7 @@ static Verdict read_line_height(const GLAY_InlineEnv * env, const GMARK_CSS_Comp
     }
     return ok_verdict();
   }
-  if (px_of(v, &px, clamped) && px >= 0) {
+  if (px_of(v, gmark_css_computed_effective_zoom(s), &px, clamped) && px >= 0) {
     out->kind = GLAYINLINE_LINE_HEIGHT_LENGTH;
     out->value = px;
     return ok_verdict();
@@ -684,12 +685,12 @@ static Verdict read_spacing(const GLAY_InlineEnv * env, const GMARK_CSS_Computed
   GLAY_LengthKind kind = GLAY_LENGTH_NOT_LENGTH;
   bool over = false;
   *out = 0;
-  if (glay__is_keyword(v, "normal") || px_of(v, out, clamped)) {
+  if (glay__is_keyword(v, "normal") || px_of(v, gmark_css_computed_effective_zoom(s), out, clamped)) {
     return ok_verdict();
   }
   *out = 0;
   if (!v || !glay_unit_from_px(size, &basis, &over) ||
-      glay_length_resolve(v, &basis, &u, &kind, &over, NULL) != GLAY_OK || kind != GLAY_LENGTH_RESOLVED) {
+      glay_length_resolve(v, &basis, gmark_css_computed_effective_zoom(s), &u, &kind, &over, NULL) != GLAY_OK || kind != GLAY_LENGTH_RESOLVED) {
     return impossible(letter ? "markup gave a letter-spacing that is not normal or a length-percentage"
                              : "markup gave a word-spacing that is not normal or a length-percentage",
         letter ? "letter-spacing" : "word-spacing");
@@ -813,7 +814,7 @@ static Verdict read_shift(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_S
     GLAY_Unit u;
     GLAY_LengthKind kind = GLAY_LENGTH_NOT_LENGTH;
     bool clamped = false;
-    if (!bs || glay_length_resolve(bs, NULL, &u, &kind, &clamped, NULL) != GLAY_OK || kind == GLAY_LENGTH_NOT_LENGTH) {
+    if (!bs || glay_length_resolve(bs, NULL, 1.0, &u, &kind, &clamped, NULL) != GLAY_OK || kind == GLAY_LENGTH_NOT_LENGTH) {
       /* CSS Inline 3, 4.2: the computed value is one of its keywords or a computed length-percentage. */
       return impossible("markup gave a baseline-shift that is not a keyword or a length-percentage", "baseline-shift");
     }
@@ -951,11 +952,11 @@ static Verdict read_indent(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_
     GLAY_LengthKind kind = GLAY_LENGTH_NOT_LENGTH;
     bool over = false;
     double px = 0;
-    if (length && px_of(length, &px, clamped)) {
+    if (length && px_of(length, gmark_css_computed_effective_zoom(s), &px, clamped)) {
       *out = px;
       return ok_verdict();
     }
-    if (!length || glay_length_resolve(length, basis, &u, &kind, &over, NULL) != GLAY_OK || kind == GLAY_LENGTH_NOT_LENGTH) {
+    if (!length || glay_length_resolve(length, basis, gmark_css_computed_effective_zoom(s), &u, &kind, &over, NULL) != GLAY_OK || kind == GLAY_LENGTH_NOT_LENGTH) {
       /* CSS Text 4, `text-indent`: the computed value is a length-percentage, with any of its keywords. */
       return impossible("markup gave a text-indent that is not a length-percentage with its keywords", "text-indent");
     }
@@ -1091,7 +1092,7 @@ static Verdict read_letter_wrap(const GLAY_InlineEnv * env, const GMARK_CSS_Comp
     GLAY_Unit basis = glay_unit_zero(), u;
     GLAY_LengthKind kind = GLAY_LENGTH_NOT_LENGTH;
     bool over = false;
-    if (v && glay_length_resolve(v, &basis, &u, &kind, &over, NULL) == GLAY_OK && kind != GLAY_LENGTH_NOT_LENGTH) {
+    if (v && glay_length_resolve(v, &basis, 1.0, &u, &kind, &over, NULL) == GLAY_OK && kind != GLAY_LENGTH_NOT_LENGTH) {
       *out = GLAYINLINE_INITIAL_LETTER_WRAP_LENGTH;
       return ok_verdict();
     }
@@ -1106,7 +1107,8 @@ static double letter_wrap_adjust(const GLAY_InlineEnv * env, const GMARK_CSS_Com
   GLAY_Unit basis, u;
   GLAY_LengthKind kind = GLAY_LENGTH_NOT_LENGTH;
   bool over = false;
-  if (!glay_unit_from_measure(width, &basis, clamped) || glay_length_resolve(v, &basis, &u, &kind, &over, NULL) != GLAY_OK ||
+  if (!glay_unit_from_measure(width, &basis, clamped) ||
+      glay_length_resolve(v, &basis, gmark_css_computed_effective_zoom(s), &u, &kind, &over, NULL) != GLAY_OK ||
       kind != GLAY_LENGTH_RESOLVED) {
     return 0; /* read_letter_wrap() took only a length-percentage */
   }
@@ -4045,12 +4047,12 @@ static void shift_to(const Build * b, const Elem * e, GLAYINLINE_Alignment * ali
     GLAY_Unit basis, u;
     GLAY_LengthKind lk = GLAY_LENGTH_NOT_LENGTH;
     double px = 0;
-    if (px_of(e->shift.amount, &px, clamped)) {
+    if (px_of(e->shift.amount, gmark_css_computed_effective_zoom(e->style), &px, clamped)) {
       *value = px;
       return;
     }
     if (glay_unit_from_px(e->line_height, &basis, clamped) &&
-        glay_length_resolve(e->shift.amount, &basis, &u, &lk, clamped, NULL) == GLAY_OK && lk == GLAY_LENGTH_RESOLVED) {
+        glay_length_resolve(e->shift.amount, &basis, gmark_css_computed_effective_zoom(e->style), &u, &lk, clamped, NULL) == GLAY_OK && lk == GLAY_LENGTH_RESOLVED) {
       *value = glay_unit_to_px(u);
     }
   }

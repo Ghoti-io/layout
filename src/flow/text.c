@@ -1186,7 +1186,7 @@ void glay__text_paragraph(const GLAY_TextProps * t, const GMARK_CSS_Computed_Sty
   {
     double n = 0;
     if (px(v, &n)) {
-      po->tab_width = n;
+      po->tab_width = n * gmark_css_computed_effective_zoom(s); /* unscaled, as every computed length (CSS Viewport 1) */
     }
     else if (number(v, &n)) {
       po->tab_width = n * (space_advance(strut) + (strut ? strut->letter_spacing + strut->word_spacing : 0));

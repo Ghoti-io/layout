@@ -136,6 +136,31 @@ TEST(Transform, ATranslationExtendsTheScrollingArea) {
   EXPECT_EQ(H(l.find(p.el("#a"))), 50); // a transform changes no box's layout
 }
 
+// CSS Viewport 1, zoom: a transform's lengths are multiplied by the effective zoom; a matrix() is the same transform written
+// with scaled lengths, its translation multiplied and a matrix3d()'s perspective terms divided; a percentage is of the
+// (zoomed) reference box and is not multiplied again.
+TEST(Transform, ZoomScalesItsLengths) {
+  Page p("<div id=a><div id=b class=k></div><div id=c class=k></div><div id=d class=k></div><div id=e class=k></div></div>",
+      kBase + " #a{zoom:2} #b{transform:translate(10px, 5px)} #c{transform:matrix(1, 0, 0, 1, 10, 5)}"
+      " #d{transform:translateX(50%)} #e{transform:matrix3d(1,0,0,0, 0,1,0,0, 0,0,1,0.01, 7,0,0,1)}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  const GLAY_FragmentTransform * b = glay_fragment_transform(l.find(p.el("#b")));
+  const GLAY_FragmentTransform * c = glay_fragment_transform(l.find(p.el("#c")));
+  const GLAY_FragmentTransform * d = glay_fragment_transform(l.find(p.el("#d")));
+  const GLAY_FragmentTransform * e = glay_fragment_transform(l.find(p.el("#e")));
+  ASSERT_TRUE(b && c && d && e);
+  EXPECT_EQ(W(l.find(p.el("#b"))), 80);
+  EXPECT_EQ(b->m[12], 20);
+  EXPECT_EQ(b->m[13], 10);
+  EXPECT_EQ(c->m[12], 20);
+  EXPECT_EQ(c->m[13], 10);
+  EXPECT_EQ(d->m[12], 40); // half the 80px box
+  EXPECT_EQ(e->m[12], 14);
+  EXPECT_EQ(e->m[11], 0.005);
+}
+
 // The current transformation matrix (CSS Transforms 2, 6): the origin, translate, rotate, scale, then each function of
 // transform, then the origin back. Here the origin is the box's top-left, so #b's box (40 by 20) maps to x 10 + 3 * (5 +
 // [0, 40]) and y 3 * [0, 20]; with scale before translate it would start at 45.

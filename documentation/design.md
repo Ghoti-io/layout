@@ -275,10 +275,27 @@ other than its initial one is refused by name. An implemented entry carries its
 saturation class and its rounding class (§2), and the generator refuses one that
 lacks either.
 
-One entry is refused for a part of its step: `zoom`, a layout entry of step 3,
-is refused for 3.9e3. CSS Viewport, which defines it, is not among the pinned
-drafts, so its behaviour cannot be quoted or tested yet; a zoom other than 1
-(or 100%) is refused by name until that sub-slice pins it.
+`zoom` (CSS Viewport 1, step 3) is implemented. Markup gives each style its
+effective zoom, the product of the zooms from the root down. Layout multiplies by
+it the used value of every absolute length it reads: sizes, margins, padding,
+borders, `overflow-clip-margin`, contain-intrinsic sizes, font sizes, line heights, spacing, indents, tab
+sizes, transform lengths and the lengths in a `calc-size()` calculation. It
+never multiplies a percentage or `auto`: their basis is a used size that is
+already zoomed, so a `calc()` mixing the two scales only its length (it is
+resolved against the basis unscaled, then scaled; for a sum of a length and a
+percentage that is exact, and the error of any other shape is below the 2^-20
+px snap). A `matrix()` or `matrix3d()` is conjugated by the zoom: its
+translations are multiplied by it and its perspective terms divided, which is
+the transform the same functions written with scaled lengths give. A replaced
+element's natural sizes, its frame size and the default object size are
+multiplied too ("the image and iframe will be twice as large as their default
+sizing"). Unscaled values go out: the size a container query is evaluated with
+is the container's used size divided by its effective zoom, as markup's
+environment takes computed values. Layout does not size backgrounds: a
+background's lengths and its image's natural size are multiplied by the
+element's effective zoom where it is painted (step 5). Layout implements no used-value callback; one
+that reports a length to script divides by the effective zoom. A scrollbar's
+thickness is the platform's and is not zoomed.
 
 **Painting is scheduled in the same ledger.** Every entry also names the Build
 Order steps at which layout-paint draws it (`paint_steps`):
@@ -373,7 +390,7 @@ by hand, in the same way.
 | Inline layout: paragraphs built and placed through layout-inline, `::first-line`, `::first-letter`, `initial-letter`, the text properties | 3 | built (3.3a to 3.3f) |
 | Inline layout in vertical writing modes: columns, `text-orientation`, `text-combine-upright`, the central baseline | 3 | built (3.3g); what layout-inline's columns cannot make is refused for it (1b, §12) |
 | The bidirectional algorithm in lines: `unicode-bidi` and `direction` on inline boxes and block containers, inline boxes split by reordering | 3 | built (3.3g, 3.9e1); what an inline box the line height quirk sets aside cannot carry is refused for layout-inline (1b, §12) |
-| Intrinsic sizing: the measure operation, contributions, the intrinsic size keywords and functions in both axes | 3 | built (3.5); `calc-size()` is 3.9's and `anchor-size()` 4's |
+| Intrinsic sizing: the measure operation, contributions, the intrinsic size keywords and functions in both axes | 3 | built (3.5), `calc-size()` (3.9e3); `anchor-size()` is 4's |
 | Cyclic percentage: a preferred size percentage inside a measure | 3 | behaves as `auto` (CSS Sizing 3, 5.2.1); built (3.5) |
 | Cyclic percentage: a max size percentage inside a measure | 3 | behaves as `none`; built (3.5) |
 | Cyclic percentage: a min size percentage inside a measure | 3 | resolves against zero; built (3.5) |
@@ -1067,8 +1084,8 @@ block box and `run-in ruby` a run-in, each the principal box of a ruby. Every ot
 value is refused with the step that builds it: flex and grid (6); tables (7); `inline math` and `block math` on a MathML element (8; on any other element markup computes them to `inline` and `block`, CSS Display 3, 2.6). MathML Core's default displays come from the CSS modules' user agent sheet: `block math` on every MathML element but the `math` root, and `inline-table`, `table-row` and `table-cell` on `mtable`, `mtr` and `mtd`, which are tables (7), so an `mtable` is refused as a table and never laid out as a math or a block box. A replaced element, and an
 element whose `content` is a single image, which makes it one (CSS Generated
 Content 3; on an element any other `content` has no effect), make a replaced
-box (below, "Replaced elements"). Also refused: `calc-size()` in a sizing
-property (3.9e3) and `anchor-size()` (4); a
+box (below, "Replaced elements"). Also refused: `anchor-size()` in a sizing
+property (4); a
 property the property ledger refuses (§9), except an inline one, which is
 refused only where it is set in an inline formatting context. Text is inline
 content (below).
@@ -2956,7 +2973,27 @@ on no line under `hanging`, in a min-content size
 inline box has edges is narrower than that inline box, so the box overflows
 (`sizing-inline-box-edges`). Chromium follows the text in each. Neither
 pinned browser takes `fit-content()` in `width`, so it is tested in the unit
-tests only; nor `calc-size()`, which is refused (3.9e3).
+tests only.
+
+`calc-size()` (CSS Sizing 4, 7) is read on every sizing property. The property
+behaves as its basis "for all purposes except resolution" (a nested
+`calc-size()` as the basis inside it, and `any` as a length of zero, which the
+calculation does not read), so everything that asks whether a size is
+automatic, intrinsic or definite asks the basis. Where the basis resolves, the
+calculation is applied to that size, in the property's box-sizing terms (a
+border box under `box-sizing: border-box`), innermost first; its percentages
+are of the property's basis, and of zero where that is indefinite (7.2). Where
+the basis is automatic, so is the property, and the calculation is applied to
+the automatic size once it is found: the stretched or fit-content inline size,
+the content's block size after layout, an automatic contribution, the size a
+replaced element's axis has with `auto` before its own min and max. A min whose
+basis is automatic applies it to zero, the automatic minimum size of every box
+sized here. A max whose basis behaves as `none` is none. An automatic height
+the calculation changes is one a min or max changes: the last child's margin
+stays inside, and an empty box it gives a height does not collapse through.
+Markup does every interpolation; the result is computed again before layout
+reads it.
+
 
 **Overflow** (step 3.6; CSS Overflow 3 and 4, CSS Scrollbars 1, CSSOM View 1
 §6). `overflow-x` and `overflow-y` are read with their computed pairing

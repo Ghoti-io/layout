@@ -532,6 +532,36 @@ TEST(Replaced, FrameSizingTakesTheDocumentsSize) {
   run_cases(cases, sizeof cases / sizeof cases[0]);
 }
 
+// CSS Viewport 1, zoom: natural sizes, the default object size and a frame's size are multiplied by the effective zoom,
+// as lengths are; a percentage is not ("the image and iframe will be twice as large as their default sizing").
+TEST(Replaced, ZoomScalesTheNaturalAndDefaultSizes) {
+  static const Case cases[] = {
+      {"data-m='w40 h20 r2:1'", "zoom:2", R(0, 0, 80, 40)},
+      {"data-m=''", "zoom:2", R(0, 0, 600, 300)},
+      {"data-m='frame100x50'", "zoom:2;frame-sizing:content-height", R(0, 0, 600, 100)},
+      {"data-m='w40 h20 r2:1'", "zoom:2;width:30px", R(0, 0, 60, 30)},
+      {"data-m='w40 h20 r2:1'", "zoom:2;width:10%", R(0, 0, 128, 64)},
+      {"data-m='w40 h20 r2:1'", "zoom:50%;padding:4px", R(0, 0, 24, 14)},
+  };
+  run_cases(cases, sizeof cases / sizeof cases[0]);
+}
+
+// CSS Sizing 4, 7: calc-size() on a replaced element. An automatic basis is the size `auto` gives the axis, before its
+// own min and max (the other axis then follows through the ratio as from any preferred size); `size` is in the
+// property's box-sizing terms; a min's automatic basis is zero.
+TEST(Replaced, CalcSizeAppliesToTheBasissSize) {
+  static const Case cases[] = {
+      {"data-m='w40 h20 r2:1'", "width:calc-size(auto, size * 2)", R(0, 0, 80, 40)},
+      {"data-m='w40 h20 r2:1'", "height:calc-size(auto, size + 5px)", R(0, 0, 50, 25)},
+      {"data-m='w40 h20 r2:1'", "width:calc-size(min-content, size + 10px)", R(0, 0, 50, 25)},
+      {"data-m='w40 h20 r2:1'", "box-sizing:border-box;padding:5px;width:calc-size(auto, size * 2)", R(0, 0, 100, 55)},
+      {"data-m='w40 h20 r2:1'", "width:10px;min-width:calc-size(auto, size + 20px)", R(0, 0, 20, 10)},
+      {"data-m='w40 h20 r2:1'", "max-width:calc-size(30px, size - 10px)", R(0, 0, 20, 10)},
+      {"data-m=''", "zoom:2;width:calc-size(auto, size - 100px)", R(0, 0, 400, 300)},
+  };
+  run_cases(cases, sizeof cases / sizeof cases[0]);
+}
+
 // CSS Containment 2, 3.2: under size containment a replaced element is sized as having a natural width and height of
 // zero and no natural ratio, which contain-intrinsic-width and -height replace (CSS Sizing 4, 5.2). With both sizes
 // zero the default object size does not apply, and a width gives no height through a ratio it no longer has.

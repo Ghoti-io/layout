@@ -525,9 +525,13 @@ static void cq_entry(const GLAY_Fragment * f, const GLAY_Box * b, const GLAY_Env
        block size, which its contents decide, so that size is no answer and is given as 0, and a change of it makes
        nothing stale. */
     GLAY_Unit block = (types & GMARK_CSS_CONTAINER_TYPE_SIZE) ? cb.size.block_size : glay_unit_zero();
+    /* Unscaled, as markup takes every length of a query (GMARK_CSS_Environment): the used size divided by the
+       container's own effective zoom, its "unscaled value" (CSS Viewport 1), so that `cqw` is unscaled as `vw` is and
+       the element using it multiplies it by its own zoom. */
+    const double zoom = gmark_css_computed_effective_zoom((const GMARK_CSS_Computed_Style *)glay_box_style(b));
     out->has_box = true;
-    out->width = glay_unit_to_px(horizontal ? cb.size.inline_size : block);
-    out->height = glay_unit_to_px(horizontal ? block : cb.size.inline_size);
+    out->width = glay_unit_to_px(horizontal ? cb.size.inline_size : block) / zoom;
+    out->height = glay_unit_to_px(horizontal ? block : cb.size.inline_size) / zoom;
   }
   if (types & GMARK_CSS_CONTAINER_TYPE_SCROLL_STATE) {
     const GLAY_FragmentScroll * sc = glay_fragment_scroll(f);
@@ -1011,9 +1015,7 @@ static bool ledger_refused(void * user, const GLAY_PropertyEntry * e) {
       return true; /* the originating element's own value, refused (or not) where it is */
     }
   }
-  /* zoom is refused for step 3.9e3, within step 3: the specification that defines it, CSS Viewport, is not among the pinned
-     drafts, and that sub-slice pins it before zoom is built. */
-  w->status = refuse(w->c, w->node, w->pseudo, e->name, strcmp(e->name, "zoom") == 0 ? "3.9e3" : e->steps, w->error);
+  w->status = refuse(w->c, w->node, w->pseudo, e->name, e->steps, w->error);
   return w->status == GLAY_OK;
 }
 
@@ -1474,13 +1476,14 @@ static GLAY_Result query_container_check(GLAY_Context * c, GLAY_Node n, GLAY_Pse
   return GLAY_OK;
 }
 
-/* The computed font size of `style`, a length (the em a marker image's default object size is). */
+/* The computed font size of `style`, a length (the em a marker image's default object size is), unscaled: the default
+   object size is multiplied by the effective zoom where it is used (replaced.c), as the 300px by 150px one is. */
 static GLAY_Unit font_size_of(const GLAY_Context * c, const GMARK_CSS_Computed_Style * style) {
   const GMARK_CSS_Value * v = glay__value_single(gmark_css_computed_root(style, c->props.font_size));
   GLAY_Unit out = glay_unit_zero();
   GLAY_LengthKind kind;
   bool clamped = false;
-  if (!v || glay_length_resolve(v, NULL, &out, &kind, &clamped, NULL) != GLAY_OK || kind != GLAY_LENGTH_RESOLVED) {
+  if (!v || glay_length_resolve(v, NULL, 1.0, &out, &kind, &clamped, NULL) != GLAY_OK || kind != GLAY_LENGTH_RESOLVED) {
     return glay_unit_zero();
   }
   return out;
@@ -1566,8 +1569,6 @@ static GLAY_Result replaced_of(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo
    is not refused. */
 static GLAY_Result replaced_element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, GMARK_CSS_Computed_Style * style,
     uint64_t version, const GLAY_DisplayRead * display, const Place * place, Made * out, GLAY_Error * error) {
-  static const char * const calc[6] = {"width: calc-size()", "height: calc-size()", "min-width: calc-size()",
-      "min-height: calc-size()", "max-width: calc-size()", "max-height: calc-size()"};
   static const char * const anchor[6] = {"width: anchor-size()", "height: anchor-size()", "min-width: anchor-size()",
       "min-height: anchor-size()", "max-width: anchor-size()", "max-height: anchor-size()"};
   const GMARK_CSS_Property_Id ids[6] = {c->props.width, c->props.height, c->props.min_width, c->props.min_height,
@@ -1579,8 +1580,7 @@ static GLAY_Result replaced_element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo p
     if ((r = glay__read_size(style, ids[i], &sv, error)) != GLAY_OK) {
       goto done;
     }
-    if (sv.kind == GLAY_SV_REFUSED &&
-        (r = refuse(c, n, pseudo, strcmp(sv.feature, "calc-size()") == 0 ? calc[i] : anchor[i], sv.step, error)) != GLAY_OK) {
+    if (sv.kind == GLAY_SV_REFUSED && (r = refuse(c, n, pseudo, anchor[i], sv.step, error)) != GLAY_OK) {
       goto done;
     }
   }
@@ -1624,18 +1624,17 @@ done:
 
 static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Flow * parent_flow,
     bool is_root, GLAY_FillQuirk fill, const Place * place, Made * out, GLAY_Error * error) {
-  /* A sizing value a later step builds (glay__read_size()), by property: calc-size() and anchor-size(). */
+  /* A sizing value a later step builds (glay__read_size()), by property: anchor-size(). */
   static const struct {
     int axis; /* index into the sizes read below */
-    const char * calc_size;
     const char * anchor_size;
   } sizes[] = {
-      {0, "width: calc-size()", "width: anchor-size()"},
-      {1, "height: calc-size()", "height: anchor-size()"},
-      {2, "min-width: calc-size()", "min-width: anchor-size()"},
-      {3, "min-height: calc-size()", "min-height: anchor-size()"},
-      {4, "max-width: calc-size()", "max-width: anchor-size()"},
-      {5, "max-height: calc-size()", "max-height: anchor-size()"},
+      {0, "width: anchor-size()"},
+      {1, "height: anchor-size()"},
+      {2, "min-width: anchor-size()"},
+      {3, "min-height: anchor-size()"},
+      {4, "max-width: anchor-size()"},
+      {5, "max-height: anchor-size()"},
   };
   GMARK_CSS_Property_Id ids[6];
   GMARK_CSS_Computed_Style * style = NULL;
@@ -1828,9 +1827,7 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
     if ((r = glay__read_size(style, ids[sizes[i].axis], &sv, error)) != GLAY_OK) {
       goto done;
     }
-    if (sv.kind == GLAY_SV_REFUSED &&
-        (r = refuse(c, n, pseudo, strcmp(sv.feature, "calc-size()") == 0 ? sizes[i].calc_size : sizes[i].anchor_size, sv.step,
-             error)) != GLAY_OK) {
+    if (sv.kind == GLAY_SV_REFUSED && (r = refuse(c, n, pseudo, sizes[i].anchor_size, sv.step, error)) != GLAY_OK) {
       goto done;
     }
   }

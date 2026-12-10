@@ -128,12 +128,29 @@ static void post_perspective(double m[16], double d) {
   post(m, t);
 }
 
+/* A matrix whose numbers are in unscaled px, as the effective zoom makes it used (CSS Viewport 1: the used value "is
+   pre-multiplied ... by the used value of 'zoom'"): the same map in coordinates `zoom` times larger, scale(zoom) x m x
+   scale(1/zoom). Its translations are lengths and grow by it; its projective row is per length and shrinks by it, as
+   perspective(d) with d a zoomed length does; the rest is a ratio of lengths and stays. */
+static void zoom_matrix(double t[16], double zoom) {
+  if (zoom == 1.0) {
+    return;
+  }
+  t[12] *= zoom;
+  t[13] *= zoom;
+  t[14] *= zoom;
+  t[3] /= zoom;
+  t[7] /= zoom;
+  t[11] /= zoom;
+}
+
 static double px(GLAY_Unit u) {
   return (double)glay_unit_to_raw(u) / 64.0;
 }
 
-/* A length or percentage of `basis` (px), in px. */
-static GLAY_Result length_of(const GMARK_CSS_Value * v, GLAY_Unit basis, double * out, bool * clamped, GLAY_Error * error) {
+/* A length or percentage of `basis` (px), in px; `zoom` is the effective zoom that multiplies a length (CSS Viewport 1). */
+static GLAY_Result length_of(const GMARK_CSS_Value * v, GLAY_Unit basis, double zoom, double * out, bool * clamped,
+    GLAY_Error * error) {
   GLAY_Unit u;
   GLAY_LengthKind kind;
   GLAY_Result r;
@@ -142,7 +159,7 @@ static GLAY_Result length_of(const GMARK_CSS_Value * v, GLAY_Unit basis, double 
     return gmark_css_percentage_resolve(v, px(basis), out) ? GLAY_OK
                                                            : fail(error, GLAY_ERR_INTERNAL, "A transform percentage did not resolve", "transform");
   }
-  if (!v || (r = glay_length_resolve(v, &basis, &u, &kind, clamped, error)) != GLAY_OK) {
+  if (!v || (r = glay_length_resolve(v, &basis, zoom, &u, &kind, clamped, error)) != GLAY_OK) {
     return v ? r : fail(error, GLAY_ERR_INTERNAL, "A transform length is missing", "transform");
   }
   if (kind != GLAY_LENGTH_RESOLVED) {
@@ -165,13 +182,14 @@ static double degrees_of(const GMARK_CSS_Value * v) {
 }
 
 /* An argument of a transform function: a length or percentage of `basis`, in px. */
-static GLAY_Result arg_length(const GMARK_CSS_Transform_Arg * a, GLAY_Unit basis, double * out, bool * clamped, GLAY_Error * error) {
+static GLAY_Result arg_length(const GMARK_CSS_Transform_Arg * a, GLAY_Unit basis, double zoom, double * out, bool * clamped,
+    GLAY_Error * error) {
   switch (a->kind) {
   case GMARK_CSS_TARG_NUMBER: /* a unitless zero */
     *out = a->value;
     return GLAY_OK;
   default:
-    return length_of(a->source, basis, out, clamped, error);
+    return length_of(a->source, basis, zoom, out, clamped, error);
   }
 }
 
@@ -199,7 +217,8 @@ static size_t items(const GMARK_CSS_Value * v, const GMARK_CSS_Value ** out) {
 }
 
 /* One transform function, post-multiplied into `m`. `w` and `h` are the reference box's size. */
-static GLAY_Result function(double m[16], const GMARK_CSS_Value * v, GLAY_Unit w, GLAY_Unit h, bool * clamped, GLAY_Error * error) {
+static GLAY_Result function(double m[16], const GMARK_CSS_Value * v, GLAY_Unit w, GLAY_Unit h, double zoom, bool * clamped,
+    GLAY_Error * error) {
   GMARK_CSS_Transform_Function f;
   bool valid = false;
   double a = 0, b = 0, c = 0, t[16];
@@ -220,36 +239,38 @@ static GLAY_Result function(double m[16], const GMARK_CSS_Value * v, GLAY_Unit w
     t[5] = arg_number(&f.args[3]);
     t[12] = arg_number(&f.args[4]);
     t[13] = arg_number(&f.args[5]);
+    zoom_matrix(t, zoom);
     post(m, t);
     break;
   case GMARK_CSS_TRANSFORM_MATRIX_3D:
     for (int i = 0; i < 16; i++) {
       t[i] = arg_number(&f.args[i]);
     }
+    zoom_matrix(t, zoom);
     post(m, t);
     break;
   case GMARK_CSS_TRANSFORM_TRANSLATE:
-    if ((r = arg_length(&f.args[0], w, &a, clamped, error)) == GLAY_OK && f.arg_count > 1) {
-      r = arg_length(&f.args[1], h, &b, clamped, error);
+    if ((r = arg_length(&f.args[0], w, zoom, &a, clamped, error)) == GLAY_OK && f.arg_count > 1) {
+      r = arg_length(&f.args[1], h, zoom, &b, clamped, error);
     }
     post_translate(m, a, b, 0);
     break;
   case GMARK_CSS_TRANSFORM_TRANSLATE_X:
-    r = arg_length(&f.args[0], w, &a, clamped, error);
+    r = arg_length(&f.args[0], w, zoom, &a, clamped, error);
     post_translate(m, a, 0, 0);
     break;
   case GMARK_CSS_TRANSFORM_TRANSLATE_Y:
-    r = arg_length(&f.args[0], h, &b, clamped, error);
+    r = arg_length(&f.args[0], h, zoom, &b, clamped, error);
     post_translate(m, 0, b, 0);
     break;
   case GMARK_CSS_TRANSFORM_TRANSLATE_Z:
-    r = arg_length(&f.args[0], zero, &c, clamped, error);
+    r = arg_length(&f.args[0], zero, zoom, &c, clamped, error);
     post_translate(m, 0, 0, c);
     break;
   case GMARK_CSS_TRANSFORM_TRANSLATE_3D:
-    if ((r = arg_length(&f.args[0], w, &a, clamped, error)) == GLAY_OK &&
-        (r = arg_length(&f.args[1], h, &b, clamped, error)) == GLAY_OK) {
-      r = arg_length(&f.args[2], zero, &c, clamped, error);
+    if ((r = arg_length(&f.args[0], w, zoom, &a, clamped, error)) == GLAY_OK &&
+        (r = arg_length(&f.args[1], h, zoom, &b, clamped, error)) == GLAY_OK) {
+      r = arg_length(&f.args[2], zero, zoom, &c, clamped, error);
     }
     post_translate(m, a, b, c);
     break;
@@ -293,7 +314,7 @@ static GLAY_Result function(double m[16], const GMARK_CSS_Value * v, GLAY_Unit w
     break;
   case GMARK_CSS_TRANSFORM_PERSPECTIVE:
     /* `perspective(none)` is the identity. */
-    if (f.args[0].kind != GMARK_CSS_TARG_NONE && (r = arg_length(&f.args[0], zero, &a, clamped, error)) == GLAY_OK) {
+    if (f.args[0].kind != GMARK_CSS_TARG_NONE && (r = arg_length(&f.args[0], zero, zoom, &a, clamped, error)) == GLAY_OK) {
       post_perspective(m, a);
     }
     break;
@@ -331,6 +352,7 @@ GLAY_Result glay__transform_matrix(const GLAY_FlowProps * props, const GMARK_CSS
   GLAY_PhysicalRect ref;
   double ox = 0, oy = 0, oz = 0;
   GLAY_Unit zero = glay_unit_zero();
+  double zoom = gmark_css_computed_effective_zoom(style);
   size_t n;
   GLAY_Result r;
   identity(out);
@@ -347,9 +369,9 @@ GLAY_Result glay__transform_matrix(const GLAY_FlowProps * props, const GMARK_CSS
   }
   /* transform-origin: x and y of the reference box, and a z length. */
   n = items(gmark_css_computed_root(style, props->transform_origin), &parts);
-  if ((n > 0 && (r = length_of(&parts[0], ref.width, &ox, clamped, error)) != GLAY_OK) ||
-      (n > 1 && (r = length_of(&parts[1], ref.height, &oy, clamped, error)) != GLAY_OK) ||
-      (n > 2 && (r = length_of(&parts[2], zero, &oz, clamped, error)) != GLAY_OK)) {
+  if ((n > 0 && (r = length_of(&parts[0], ref.width, zoom, &ox, clamped, error)) != GLAY_OK) ||
+      (n > 1 && (r = length_of(&parts[1], ref.height, zoom, &oy, clamped, error)) != GLAY_OK) ||
+      (n > 2 && (r = length_of(&parts[2], zero, zoom, &oz, clamped, error)) != GLAY_OK)) {
     return r;
   }
   ox += px(ref.x);
@@ -364,7 +386,7 @@ GLAY_Result glay__transform_matrix(const GLAY_FlowProps * props, const GMARK_CSS
     GLAY_Unit bases[3] = {ref.width, ref.height, zero};
     n = items(v, &parts);
     for (size_t i = 0; i < n && i < 3; i++) {
-      if ((r = length_of(&parts[i], bases[i], &t[i], clamped, error)) != GLAY_OK) {
+      if ((r = length_of(&parts[i], bases[i], zoom, &t[i], clamped, error)) != GLAY_OK) {
         return r;
       }
     }
@@ -409,7 +431,7 @@ GLAY_Result glay__transform_matrix(const GLAY_FlowProps * props, const GMARK_CSS
   if (!glay__is_keyword(v, "none")) {
     n = items(v, &parts);
     for (size_t i = 0; i < n; i++) {
-      if ((r = function(out, &parts[i], ref.width, ref.height, clamped, error)) != GLAY_OK) {
+      if ((r = function(out, &parts[i], ref.width, ref.height, zoom, clamped, error)) != GLAY_OK) {
         return r;
       }
     }
@@ -422,14 +444,14 @@ bool glay__perspective_matrix(const GLAY_FlowProps * props, const GMARK_CSS_Comp
     GLAY_Unit height, double out[16], bool * clamped, GLAY_Error * error, GLAY_Result * result) {
   const GMARK_CSS_Value * d = style ? gmark_css_computed_root(style, props->perspective) : NULL;
   const GMARK_CSS_Value * parts;
-  double depth = 0, ox, oy;
+  double depth = 0, ox, oy, zoom = gmark_css_computed_effective_zoom(style);
   size_t n;
   *result = GLAY_OK;
   identity(out);
   if (!d || glay__is_keyword(d, "none")) {
     return false;
   }
-  if ((*result = length_of(d, glay_unit_zero(), &depth, clamped, error)) != GLAY_OK) {
+  if ((*result = length_of(d, glay_unit_zero(), zoom, &depth, clamped, error)) != GLAY_OK) {
     return false;
   }
   /* CSS Transforms 2, 6: translate(perspective-origin), perspective(d), translate(-perspective-origin); the origin is of
@@ -437,8 +459,8 @@ bool glay__perspective_matrix(const GLAY_FlowProps * props, const GMARK_CSS_Comp
   ox = px(width) / 2;
   oy = px(height) / 2;
   n = items(gmark_css_computed_root(style, props->perspective_origin), &parts);
-  if ((n > 0 && (*result = length_of(&parts[0], width, &ox, clamped, error)) != GLAY_OK) ||
-      (n > 1 && (*result = length_of(&parts[1], height, &oy, clamped, error)) != GLAY_OK)) {
+  if ((n > 0 && (*result = length_of(&parts[0], width, zoom, &ox, clamped, error)) != GLAY_OK) ||
+      (n > 1 && (*result = length_of(&parts[1], height, zoom, &oy, clamped, error)) != GLAY_OK)) {
     return false;
   }
   post_translate(out, ox, oy, 0);

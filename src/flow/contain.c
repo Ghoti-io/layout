@@ -142,7 +142,7 @@ GLAY_Result glay__contain_intrinsic(const GLAY_FlowProps * props, const GMARK_CS
     }
     else if (!glay__is_keyword(p, "none")) {
       GLAY_LengthKind kind;
-      GLAY_Result r = glay_length_resolve(p, &zero, out, &kind, clamped, error);
+      GLAY_Result r = glay_length_resolve(p, &zero, gmark_css_computed_effective_zoom(style), out, &kind, clamped, error);
       if (r != GLAY_OK) {
         return r;
       }

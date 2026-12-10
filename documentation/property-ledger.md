@@ -11,7 +11,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 157 |
 | none | 153 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 190 |
+| implemented | 191 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 252 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -852,7 +852,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `x` | SVG | none | - | - |  | yes | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |
 | `y` | SVG | none | - | - |  | yes | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |
 | `z-index` | CSS | layout | 4 | 5 | refused |  |  |
-| `zoom` | css-viewport | layout | 3 | - | refused | yes | zoom multiplies the used value of lengths; CSS Viewport is not pinned, so a zoom other than 1 is refused by name for step 3.9e3, which pins it |
+| `zoom` | css-viewport | layout | 3 | - | implemented (not-a-length, not-a-length) | yes | zoom multiplies the used value of every length and the natural sizes of replaced content (CSS Viewport 1); markup gives the effective zoom |
 
 ## Specifications no property comes from
 
