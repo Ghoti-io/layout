@@ -1,0 +1,14 @@
+<html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<title>line-quirks-vertical-atomic</title>
+<meta name="spec" content="quirks §3.4">
+<meta name="assert" content="In a vertical-rl block a column that holds only an atomic inline is as wide as the atomic inline is in the block axis: the block's strut does not count. (No doctype: the document is in quirks mode.)">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { line-height: 50px; writing-mode: vertical-rl; }
+.ib { display: inline-block; width: 20px; height: 10px; }
+</style>
+<body><div id="a"><span id="b" class="ib" style="writing-mode: horizontal-tb"></span></div><div id="z">X</div></body>
+</html>

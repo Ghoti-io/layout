@@ -388,16 +388,35 @@ TEST(Refusals, WhatAColumnCannotHold) {
   }
 }
 
-// In quirks and limited-quirks mode the block container has no strut (the line height quirks), which a column needs.
-TEST(Refusals, QuirksMode) {
-  Page p("<div class=v>X</div>", std::string(kBase) + ".v{writing-mode:vertical-rl}", true);
-  Context cx(p, false, GLAY_DOCUMENT_QUIRKS);
-  {
-    Laid discarded;
-    ASSERT_NO_FATAL_FAILURE(lay(discarded, cx));
+// The line height quirks in a column (the Quirks Mode Standard §3.3 and §3.4, in quirks and limited-quirks mode alike;
+// CSS Writing Modes 4, 3): a column has no strut, so one holding only a 10px-wide atomic inline is 10px thick, where
+// no-quirks mode's is the block's 20px line height; text keeps its line height; and an empty inline box adds nothing
+// unless it has inline-axis border or padding, which in a vertical writing mode is its top or bottom one (§3.3 names the
+// box's vertical writing mode): its left padding is block-axis there and does not keep the quirk off.
+TEST(Columns, TheLineHeightQuirks) {
+  struct Case {
+    const char * body;
+    double quirks_w, standard_w; // #a's width, its one column's thickness
+  } cases[] = {
+      {"<div class=v id=a>X</div>", 20, 20},
+      {"<div class=v id=a><span class=h></span></div>", 10, 20},
+      {"<div class=v id=a><span class=h></span><span></span></div>", 10, 20},
+      {"<div class=v id=a><span class=h></span><span style='padding-top:1px'></span></div>", 20, 20},
+      {"<div class=v id=a><span class=h></span><span style='padding-left:1px'></span></div>", 10, 20},
+  };
+  for (const char * mode : {"vertical-rl", "vertical-lr"}) {
+    const std::string sheet = std::string(kBase) + ".v{writing-mode:" + mode +
+                              "} .h{display:inline-block;writing-mode:horizontal-tb;width:10px;height:10px}";
+    for (const Case & k : cases) {
+      for (GLAY_DocumentMode dm : {GLAY_DOCUMENT_QUIRKS, GLAY_DOCUMENT_LIMITED_QUIRKS, GLAY_DOCUMENT_NO_QUIRKS}) {
+        Page p(k.body, sheet, dm == GLAY_DOCUMENT_QUIRKS);
+        Context cx(p, true, dm);
+        Laid l;
+        ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+        EXPECT_EQ(l.at(p.el("#a")).w, px(dm == GLAY_DOCUMENT_NO_QUIRKS ? k.standard_w : k.quirks_w)) << k.body << " " << mode << " " << dm;
+      }
+    }
   }
-  ASSERT_FALSE(cx.refused.features.empty());
-  EXPECT_EQ(cx.refused.features[0], "inline layout in a vertical writing mode in quirks or limited-quirks mode (1b)");
 }
 
 // A writing-mode edit lays the content out again in columns, as a layout from scratch does, and back.

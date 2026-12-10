@@ -1,0 +1,14 @@
+<html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<title>line-quirks-trailing-space</title>
+<meta name="spec" content="quirks §3.3">
+<meta name="assert" content="A collapsible space removed at the end of a line is not on it: a line that holds an atomic inline and then a space is as tall as the atomic inline. (No doctype: the document is in quirks mode.)">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { line-height: 50px; }
+.ib { display: inline-block; width: 20px; height: 10px; }
+</style>
+<body><div id="a"><span id="b" class="ib"></span> </div><div id="z">X</div></body>
+</html>

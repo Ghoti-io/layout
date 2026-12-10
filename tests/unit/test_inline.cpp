@@ -769,8 +769,8 @@ TEST(Refusals, InlineContentIsRefusedByName) {
       {"<div><span id=a>X</span></div>", "#a{white-space:pre}", nullptr},
       {"<div><span id=a>X <span id=b>Y</span></span></div>", "#a{white-space:nowrap} #b{white-space:break-spaces}", nullptr},
       {"<div>X<span id=c>Y</span></div>", "#c{display:contents;white-space:pre}",
-          "white-space: text with no inline box of its own in layout-inline's paragraph (a display: contents element's, or an "
-          "inline box the line height quirk sets aside) other than the box it is in (1b)"},
+          "white-space: a display: contents element's text (no inline box of its own in layout-inline's paragraph) other than "
+          "the box it is in (3)"},
       // Nested boxes are layout-inline's tree, each with its strut and shift; only an alignment to an edge or middle
       // inside a shifted box is refused, which could not be found on a line of it alone.
       {"<div><span id=a>X<span id=b>Y</span></span></div>", "#b{font-size:30px}", nullptr},
@@ -849,9 +849,11 @@ TEST(Refusals, TextNeedsFonts) {
 
 // The Quirks Mode Standard's line height quirks (design.md §12, "The line height quirks"), which quirks mode and
 // limited-quirks mode both have, as both pinned browsers do: a block container's line-height counts on a line only
-// through its own text there (the blocks ignore line-height quirk), and an inline box with no text and no inline-axis
-// margin, border or padding adds nothing to its line's height (the line height calculation quirk). Each value is the
-// two browsers' (both agree on every one here); no-quirks mode is the control, each value differing from it.
+// through its own text there (the blocks ignore line-height quirk, §3.4), and an inline box with no text and no
+// inline-axis border or padding adds nothing to its line's height (the line height calculation quirk, §3.3). Only what
+// stays on a line counts: collapsible white space removed at its start or end (CSS Text 3, 4.1.2) does not. The values
+// the pinned browsers were measured on are theirs (the corpus's line-quirks-*); the rest follow the text and CSS 2
+// §10.8.1 in 20px Ahem (16px ascent, 4px descent). No-quirks mode is the control.
 struct QuirkCase {
   const char * body;
   double quirks_h, standard_h; // #a's height in px under the quirks, and in no-quirks mode
@@ -901,6 +903,12 @@ TEST(Quirks, TheBlocksIgnoreLineHeightQuirk) {
       {"<div id=a>\n<span style='line-height:20px'>X</span></div>", 20, 50},       // white space removed before the line
       {"<div id=a style='width:30px'>X <span style='line-height:20px'>X</span></div>", 70, 100}, // a space after its text
       {"<div id=a><b>X</b> X <b>X</b>\n</div>", 50, 50},                          // white space after text like its own
+      // White space removed at the line's end, after an atomic inline (`<img> ` in a cell) or text of another line
+      // height, and at its start: none of it counts.
+      {"<div id=a><span class=ib></span> </div>", 10, 50},
+      {"<div id=a>\n<span style='line-height:20px'>X</span>\n</div>", 20, 50},
+      // A space that stays on the line between two atomic inlines is the block's text: its 50px counts.
+      {"<div id=a><span class=ib></span> <span class=ib></span></div>", 50, 50},
   };
   quirk_cases(cases, sizeof cases / sizeof cases[0]);
 }
@@ -924,6 +932,18 @@ TEST(Quirks, TheLineHeightCalculationQuirk) {
           20, 80},
       // A block margin is not an inline-axis one either way.
       {"<div id=a style='line-height:20px'>X<span style='line-height:80px;margin-top:5px'></span></div>", 20, 80},
+      // An empty one beside content off the baseline adds nothing either, not even a point at its baseline: a 10px atomic
+      // inline raised 30px is a line 10px tall (no-quirks: the 50px strut, 31px above the baseline and 19px below, and
+      // the atomic inline 40px above it); an empty box raised 30px is nothing (no-quirks: its strut 61px above the
+      // baseline); one in a raised box with text is nothing beside the text (31px above and 19px below the raised
+      // baseline); and text of line-height 0 is a line of no height (its inline box is a point 6px above the baseline).
+      {"<div id=a><span class=ib style='vertical-align:30px'></span><span id=s></span></div>", 10, 59},
+      {"<div id=a><span class=ib style='vertical-align:30px'></span><span id=s style='margin-left:5px'></span></div>", 10, 59},
+      {"<div id=a><span class=ib></span><span id=s style='vertical-align:30px'></span></div>", 10, 80},
+      {"<div id=a><span class=ib></span><span style='vertical-align:30px'>X<span id=s></span></span></div>", 61, 80},
+      {"<div id=a><span style='line-height:0'>X</span><span id=s></span></div>", 0, 50},
+      // A box holding only a space that stays on its line holds text: its 20px counts (a space removed would not).
+      {"<div id=a><span class=ib></span><span style='line-height:20px'> </span><span class=ib></span></div>", 20, 50},
   };
   quirk_cases(cases, sizeof cases / sizeof cases[0]);
   for (GLAY_DocumentMode mode : kQuirkModes) {
@@ -953,43 +973,90 @@ TEST(Quirks, TheLineHeightCalculationQuirk) {
   }
 }
 
-// What layout-inline cannot make under the quirks is refused by name, for its step 1b (design.md §12): a shifted
-// inline box with no inline-axis edges is one of layout-inline's boxes, whose strut counts on every line of its content,
-// where the quirk counts it only through its own text, so content of another contribution in it is refused;
-// collapsible white space removed at a line's end is counted in its style, harmless only after text making the same
-// contribution; and an empty inline box set aside is an object at its baseline, harmless only where nothing is moved off
-// the baseline. An inline box with inline-axis edges makes a line box contribution of its own on every line it is on,
-// which is layout-inline's box's strut: laid out, as both pinned browsers lay it out.
+// A box the line height calculation quirk sets aside but whose vertical-align moves it (design.md §12): one of
+// layout-inline's boxes whose strut is not counted, so its shift is carried by what it holds and only that counts. Its
+// text in its own style counts what its strut would (20px Ahem at 50px, raised 5px: 36px above the baseline and 14px
+// below); text of another size in it, a box shifted again in it or an atomic inline in it counts for itself. No-quirks
+// mode is the control, where the strut (31px above, 19px below) and every box's own count as well.
+TEST(Quirks, ABoxTheQuirkSetsAsideKeepsItsShift) {
+  static const QuirkCase cases[] = {
+      // 30px text in it: 34px above its baseline and 16px below, raised 5px.
+      {"<div id=a><span id=s style='vertical-align:5px'>X<span style='font-size:30px'>Y</span></span></div>", 53, 58},
+      // Raised 2px more: 38px above and 12px below.
+      {"<div id=a><span id=s style='vertical-align:5px'>X<span style='vertical-align:2px'>Y</span></span></div>", 52, 57},
+      // A 10px atomic inline on its raised baseline: within the text.
+      {"<div id=a><span id=s style='vertical-align:5px'>X<span class=ib></span></span></div>", 50, 55},
+      {"<div id=a><span style='vertical-align:5px'>X<span id=s style='padding-left:2px'><span class=ib></span></span></span></div>",
+          50, 55},
+      // An inline margin does not keep the quirk off (the text names border and padding).
+      {"<div id=a><span id=s style='vertical-align:5px;margin-left:2px'>X<span class=ib></span></span></div>", 50, 55},
+      // Only an atomic inline in it: the atomic inline alone, 15px above the baseline and 5px below it.
+      {"<div id=a><span style='vertical-align:5px'><span class=ib></span></span></div>", 10, 55},
+      // Of its own contribution: the same.
+      {"<div id=a><span id=s style='vertical-align:5px'>X<b>Y</b></span></div>", 50, 55},
+  };
+  quirk_cases(cases, sizeof cases / sizeof cases[0]);
+  for (GLAY_DocumentMode mode : kQuirkModes) {
+    // A ::before list item raised 5px whose marker is in a font of its own: the ::before is the box the marker is in,
+    // with a margin as without one, and with padding.
+    for (const char * edge : {"", "margin-left:2px;", "padding-left:2px;"}) {
+      const std::string sheet = std::string("#s::before{display:inline list-item;list-style-position:inside;vertical-align:5px;"
+                                            "content:'X';") +
+          edge + "} #s::before::marker{font-size:30px}";
+      EXPECT_TRUE(quirk_lay("<div id=a><span id=s>Y</span></div>", mode, sheet).refused.features.empty()) << edge << " " << mode;
+    }
+  }
+}
+
+// A box the quirk sets aside is the parent its children are aligned against (CSS Inline 3, 4: `text-top` is the
+// parent's text-over edge), as in no-quirks mode. An empty 40px span with no leading, which the quirk sets aside after
+// the block's "X" (31px above its baseline and 19px below on 50px lines): a 60px atomic inline at its text top, 32px
+// above the baseline, reaches 28px below it, a 60px line; a 10px span of 50px lines (28px above its baseline, 22px
+// below) at its text top reaches 18px below it, a 51px line, where aligned against the block it is a 50px one. In
+// no-quirks mode the span's strut (32px and 8px) adds nothing.
+TEST(Quirks, ABoxTheQuirkSetsAsideIsItsChildrensParent) {
+  static const QuirkCase cases[] = {
+      {"<div id=a>X<span style='font-size:40px;line-height:40px'><span class=ib style='vertical-align:text-top;height:60px'>"
+       "</span></span></div>",
+          60, 60},
+      {"<div id=a>X<span style='font-size:40px;line-height:40px'><span style='vertical-align:text-top;font-size:10px'>Y"
+       "</span></span></div>",
+          51, 51},
+  };
+  quirk_cases(cases, sizeof cases / sizeof cases[0]);
+}
+
+// What layout-inline cannot make under the quirks is refused by name, for its step 1b (design.md §12): a collapsible
+// space that collapses away inside a line is counted in its own style, harmless only after a space of the same
+// contribution, before text of its own run, or with no content after it on its line. An inline box with inline-axis border or padding makes a line box
+// contribution of its own on every line it is on, which is layout-inline's box's strut: laid out, as both pinned
+// browsers lay it out.
 TEST(Quirks, WhatLayoutInlineCannotMakeIsRefused) {
   const std::string nested = "<div id=a style='line-height:20px'><span id=s style='line-height:80px;padding-left:2px'>"
                              "<span style='line-height:20px'>X</span></span></div>";
   const std::string atomic = "<div id=a><span id=s style='padding-left:2px;line-height:20px'><span class=ib></span></span></div>";
-  const char * const shift = "an inline box of another font, line-height or vertical-align, or an atomic inline, in an inline box "
-                             "whose vertical-align moves it and that has no inline-axis border or padding, in quirks or "
-                             "limited-quirks mode (1b)";
-  const char * const space = "white space after an atomic inline or other text, in quirks or limited-quirks mode (its line height) (1b)";
-  const char * const empty = "an empty inline box the line height calculation quirk sets aside, beside content off the baseline (1b)";
-  static const struct {
-    const char * body;
-    const char * feature;
-  } refused[] = {
-      {"<div id=a><span class=ib></span> </div>", space},                           // `<img> ` in a cell
-      {"<div id=a><span class=ib></span> <span class=ib></span></div>", space},
-      {"<div id=a><span class=ib></span><span style='line-height:20px'> </span><span class=ib></span></div>", space},
-      {"<div id=a>\n<span style='line-height:20px'>X</span>\n</div>", space},        // after text of another line height
-      {"<div id=a><span class=ib></span><span id=s style='vertical-align:30px'></span></div>", empty},
-      {"<div id=a><span class=ib></span><span style='vertical-align:30px'>X<span id=s></span></span></div>", empty},
-      {"<div id=a><span class=ib style='vertical-align:30px'></span><span id=s></span></div>", empty},
-      {"<div id=a><span style='line-height:0'>X</span><span id=s></span></div>", empty}, // text short of the baseline
+  const char * const collapsed = "collapsible white space that collapses away inside a line after white space of another font, "
+                                 "line-height or vertical-align, in quirks or limited-quirks mode (its line height) (1b)";
+  // The span's space collapses away after the block's (20px): it would count 80px where nothing of the span stays.
+  const char * const refused[] = {
+      "<div id=a style='line-height:20px'><span class=ib></span> <span style='line-height:80px'> </span><span class=ib></span></div>",
+      "<div id=a style='line-height:20px'>X <span style='line-height:80px'> </span><span class=ib></span></div>",
+      "<div id=a style='line-height:20px'>X <span style='line-height:80px'> </span>Y</div>",
   };
-  static const char * const shifted[] = {
-      "<div id=a><span id=s style='vertical-align:5px'>X<span style='font-size:30px'>Y</span></span></div>",
-      "<div id=a><span id=s style='vertical-align:5px'>X<span style='vertical-align:2px'>Y</span></span></div>",
-      "<div id=a><span id=s style='vertical-align:5px'>X<span class=ib></span></span></div>",
-      "<div id=a><span style='vertical-align:5px'>X<span id=s style='padding-left:2px'><span class=ib></span></span></span></div>",
-      // An inline margin does not keep the quirk off (the text names border and padding).
-      "<div id=a><span id=s style='vertical-align:5px;margin-left:2px'>X<span class=ib></span></span></div>",
+  static const QuirkCase laid[] = {
+      // After a space of the same contribution (a bold face of Ahem's metrics): the block's 50px.
+      {"<div id=a><span class=ib></span> <b> </b><span class=ib></span></div>", 50, 50},
+      // Before text of its own run, which counts the 80px with it.
+      {"<div id=a style='line-height:20px'>X <span style='line-height:80px'> Y</span></div>", 80, 80},
+      // At the line's start, before any content: removed.
+      {"<div id=a style='line-height:20px'> <span style='line-height:80px'> </span><span class=ib></span></div>", 10, 80},
+      // At the line's end, before the end of the block, a forced break or a preserved segment break: removed with the
+      // space that stays (the second line's "Y" is 20px).
+      {"<div id=a style='line-height:20px'>X <span style='line-height:80px'> </span></div>", 20, 80},
+      {"<div id=a style='line-height:20px'>X <span style='line-height:80px'> </span><br>Y</div>", 40, 100},
+      {"<div id=a style='line-height:20px;white-space:pre-line'>X <span style='line-height:80px'> </span>\nY</div>", 40, 100},
   };
+  quirk_cases(laid, sizeof laid / sizeof laid[0]);
   for (GLAY_DocumentMode mode : kQuirkModes) {
     QuirkOut n = quirk_lay(nested, mode), at = quirk_lay(atomic, mode);
     EXPECT_TRUE(n.refused.features.empty()) << mode;
@@ -998,30 +1065,8 @@ TEST(Quirks, WhatLayoutInlineCannotMakeIsRefused) {
     EXPECT_TRUE(at.refused.features.empty()) << mode;
     EXPECT_EQ(at.a.h, px(20)) << mode; // the box's 20px strut, the 10px atomic inline on its baseline
     EXPECT_EQ(at.s, R(0, 0, 22, 20)) << mode;
-    for (const char * body : shifted) {
-      EXPECT_EQ(quirk_lay(body, mode).refused.features, (std::vector<std::string>{shift})) << body << " " << mode;
-    }
-    // The marker of a shifted inline list item ::before, in a font of its own: the ::before is the box it is in (its
-    // element's frame is not), with a margin as without one, and not with padding.
-    for (const char * edge : {"", "margin-left:2px;", "padding-left:2px;"}) {
-      const std::string sheet = std::string("#s::before{display:inline list-item;list-style-position:inside;vertical-align:5px;"
-                                            "content:'X';") +
-          edge + "} #s::before::marker{font-size:30px}";
-      std::vector<std::string> want;
-      if (std::string(edge).find("padding") == std::string::npos) {
-        want.push_back(shift);
-      }
-      EXPECT_EQ(quirk_lay("<div id=a><span id=s>Y</span></div>", mode, sheet).refused.features, want) << edge << " " << mode;
-    }
-    // Of the shifted box's own contribution, or with edges of its own: laid out.
-    EXPECT_TRUE(quirk_lay("<div id=a><span id=s style='vertical-align:5px'>X<b>Y</b></span></div>", mode).refused.features.empty())
-        << mode;
-    EXPECT_TRUE(quirk_lay("<div id=a><span id=s style='vertical-align:5px;padding-left:2px'>X<span class=ib></span></span></div>",
-        mode).refused.features.empty())
-        << mode;
-    for (const auto & c : refused) {
-      QuirkOut o = quirk_lay(c.body, mode);
-      EXPECT_EQ(o.refused.features, (std::vector<std::string>{c.feature})) << c.body << " " << mode;
+    for (const char * body : refused) {
+      EXPECT_EQ(quirk_lay(body, mode).refused.features, (std::vector<std::string>{collapsed})) << body << " " << mode;
     }
   }
   // No-quirks mode: every box's strut counts, and all of it is laid out.
@@ -1030,11 +1075,8 @@ TEST(Quirks, WhatLayoutInlineCannotMakeIsRefused) {
       GLAY_DOCUMENT_NO_QUIRKS)
                   .refused.features.empty());
   EXPECT_TRUE(quirk_lay(atomic, GLAY_DOCUMENT_NO_QUIRKS).refused.features.empty());
-  for (const char * body : shifted) {
+  for (const char * body : refused) {
     EXPECT_TRUE(quirk_lay(body, GLAY_DOCUMENT_NO_QUIRKS).refused.features.empty()) << body;
-  }
-  for (const auto & c : refused) {
-    EXPECT_TRUE(quirk_lay(c.body, GLAY_DOCUMENT_NO_QUIRKS).refused.features.empty()) << c.body;
   }
 }
 

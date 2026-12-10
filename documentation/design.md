@@ -389,7 +389,7 @@ by hand, in the same way.
 | Block layout, margin collapsing, collapsing through, independent formatting contexts | 3 | the margin strut is a propagated output (§3) |
 | Inline layout: paragraphs built and placed through layout-inline, `::first-line`, `::first-letter`, `initial-letter`, the text properties | 3 | built (3.3a to 3.3f) |
 | Inline layout in vertical writing modes: columns, `text-orientation`, `text-combine-upright`, the central baseline | 3 | built (3.3g); what layout-inline's columns cannot make is refused for it (1b, §12) |
-| The bidirectional algorithm in lines: `unicode-bidi` and `direction` on inline boxes and block containers, inline boxes split by reordering | 3 | built (3.3g, 3.9e1); what an inline box the line height quirk sets aside cannot carry is refused for layout-inline (1b, §12) |
+| The bidirectional algorithm in lines: `unicode-bidi` and `direction` on inline boxes and block containers, inline boxes split by reordering | 3 | built (3.3g, 3.9e1, 3.9f: in quirks and limited-quirks mode too, §12) |
 | Intrinsic sizing: the measure operation, contributions, the intrinsic size keywords and functions in both axes | 3 | built (3.5), `calc-size()` (3.9e3); `anchor-size()` is 4's |
 | Cyclic percentage: a preferred size percentage inside a measure | 3 | behaves as `auto` (CSS Sizing 3, 5.2.1); built (3.5) |
 | Cyclic percentage: a max size percentage inside a measure | 3 | behaves as `none`; built (3.5) |
@@ -1541,14 +1541,12 @@ counts each box's strut on every line that holds its content, whether or not
 the box has text of its own there, and takes each box's `vertical-align`
 against its parent box, so shifts nest (CSS 2 §10.8.1, CSS Inline 3 §4); a span
 and an object take their alignment against the box they are in. The edges go
-through the length unit, so they are whole 1/64 px. Under the line height
-quirks (below) a box with no inline-axis margin, border or padding is left out
-of the tree unless it is shifted, since it contributes nothing of its own to a
-line; its content belongs to the nearest box that is given. An inline box with
-no content is a box over an empty range at its place in the text, which
-layout-inline keeps on the line that place is on, with its strut and its edges.
-One the line height calculation quirk sets aside (below) has no strut, which a
-box in the tree always has, so it stays a zero-size object.
+through the length unit, so they are whole 1/64 px. Every inline box but an
+initial letter is in the tree, in quirks and limited-quirks mode too, where
+one the line height calculation quirk sets aside (below) is there with its
+strut not counted. An inline box with no content is a box over an empty range
+at its place in the text, which layout-inline keeps on the line that place is
+on, with its strut (unless the quirk sets it aside) and its edges.
 
 layout-inline does not keep them so. It holds every length on its paragraph's
 own grid (its `documentation/design.md` §3 and
@@ -1652,10 +1650,11 @@ shifted, else a run inside it moved by lengths alone (a length, `sub` or
 `middle` box inside a shifted box leaves no such run, so it is refused (1b:
 layout-inline gives no box its baseline position).
 
-**The line height quirks** (step 3.3e; the Quirks Mode Standard §3.3 and
-§3.4, pinned with the other texts, §11). The text applies both quirks in quirks
-and limited-quirks mode, and so do Chromium and Firefox, measured with the same
-cases in each (`line-quirks-*` and `line-quirks-limited-*` in the corpus):
+**The line height quirks** (steps 3.3e and 3.9f; the Quirks Mode Standard
+§3.3 and §3.4, pinned with the other texts, §11). The text applies both quirks
+in quirks and limited-quirks mode, and so do Chromium and Firefox, measured
+with the same cases in each (`line-quirks-*` and `line-quirks-limited-*` in the
+corpus). Both are laid out in rows and in columns alike:
 
 - **Blocks ignore line-height.** A line box has no strut: its height comes
   only from what is on it. A line that holds only an atomic inline is the
@@ -1663,54 +1662,67 @@ cases in each (`line-quirks-*` and `line-quirks-limited-*` in the corpus):
   container's line height, because it is the container's text. layout-inline's
   `strut` option is turned off for the paragraph.
 - **The line height calculation.** An inline box with no inline-axis border
-  or padding and no content of its own on a line contributes nothing to that
-  line's height. Its margins are not among the text's conditions ("the
-  'border-right-width', 'border-left-width', 'padding-right' and
-  'padding-left' properties have a used value of zero", in a horizontal
-  writing mode), so a box with an inline margin takes the quirk too. Before
-  step 3.9e2 a margin kept it off (the text's source notes that Gecko's rule
-names margins too; neither pinned browser was measured on it). Such a box stays in
-  layout-inline's tree, for its margins' room on the line, with its strut set
-  to the point at its baseline that an empty box set aside is (size 0 and
-  `line-height` 0). An inline box split across lines is one box on each
-  (CSS 2 §9.4.2), so the text's "contains no text" is read per line. An empty one is given to layout-inline as a zero-size
-  object in a text style of size 0 and `line-height` 0, which puts its point on
-  the baseline. Its fragment is its content area as §10.6.1 gives it, from the
-  baseline (Chromium's; Firefox gives it no height). One that holds only other
-  inline boxes or an atomic inline is not given its own line height, so it
-  is left out of the tree (above), and the nested box or the atomic inline
-  alone decides the line.
+  or padding and no text of its own on a line contributes nothing to that
+  line's height: the text says it acts "as if the box had a 'line-height' of
+  zero", read as nothing at all, as Chromium has it (a line height of zero
+  alone would leave a point half the ascent less the descent above the
+  baseline). In a vertical writing mode the inline-axis border and padding are
+  the top and bottom ones, as the text names them. Its margins are not among the
+  text's conditions ("the 'border-right-width', 'border-left-width',
+  'padding-right' and 'padding-left' properties have a used value of zero", in
+  a horizontal writing mode), so a box with an inline margin takes the quirk
+  too. Before step 3.9e2 a margin kept it off (the text's source notes that
+  Gecko's rule names margins too; neither pinned browser was measured on it).
+  An inline box split across lines is one box on each (CSS 2 §9.4.2), so the
+  text's "contains no text" is read per line. Such a box is one of
+  layout-inline's boxes with its strut not counted (`no_strut`, step 3.9f): its
+  shift, its `unicode-bidi`, its white space and the metrics its children are
+  aligned against (`text-top`, `middle` and the rest name the parent's) are its
+  own, its margins take their room, and on a line where it holds text of its
+  own that text, set in its style, counts all its strut would. An empty one
+  makes the struts of the boxes it is in count on its line, as their content.
+  Its fragment is its content area as §10.6.1 gives it, from its baseline
+  (Chromium's; Firefox gives it no height). A box of forced line breaks alone
+  is an object as long as its edges, which takes no part in its line's height
+  (`no_line_height`); its breaks are text and do. One that holds only other
+  inline boxes or an atomic inline is not given its own line height, and the
+  nested box or the atomic inline alone decides the line.
+
+  Keeping a set-aside box in the tree, with `no_strut`, is the decision of step
+  3.9f. Making it an object of no line height instead (`no_line_height`, kept for
+  the box of forced breaks alone) would leave its content's struts and
+  alignments with nothing to go by, and an empty one could not make an
+  enclosing bordered or padded box's strut count. Before 3.9f an empty box was
+  such an object, or nothing, and two answers came out wrong without a refusal:
+  an empty box with only an inline margin was a point on the baseline that
+  counted beside a raised atomic inline (a 10px inline-block raised 30px, then
+  `<span style="margin-left: 5px"></span>`: a 40px line, not 10px), and the
+  text in a set-aside box was aligned against the metrics of the box it is in
+  (`X<span style="font-size: 40px; line-height: 40px"><span
+  style="vertical-align: text-top; font-size: 10px">Y</span></span>` in a 20px
+  Ahem block of 50px lines: a 50px line, not 51px). Each has a unit test.
+- **Only what stays on a line counts.** Collapsible white space removed at a
+  line's start or end, before a forced break included, adds nothing to its
+  height (`removed_space_no_height`): `<img> ` in a table cell is the image's
+  height. A space that stays is text of the box it is in, whose line height
+  then counts. The text's note on Firefox keeping a line's last space is
+  commented out of it, and is not followed.
 
 What layout-inline cannot express of the quirks is refused (1b), in either
-mode:
-
-- Collapsible white space that is removed at a line's start or end, or that
-  follows an atomic inline or text of another line height: browsers count only
-  characters that stay on the line, and layout-inline counts a hanging or
-  removed space's line height too. Refused as `white space after an atomic
-  inline or other text, in quirks or limited-quirks mode (its line height)`.
-  It waits on a paragraph option in layout-inline under which the strut and
-  each span contribute to a line's height only through characters on that line
-  that are not collapsible white space removed at its start or end.
-- An empty inline box the quirk sets aside on a line whose other content is
-  off the baseline (a shifted box or atomic inline, or text whose line height
-  does not reach the baseline): the zero object still holds the line's
-  baseline at its own position, where browsers have nothing there. Refused as
-  `an empty inline box the line height calculation quirk sets aside, beside
-  content off the baseline`. It waits on a flag on `GLAYINLINE_InlineObject`
-  under which an object takes no part in its line box's height.
-- A shifted inline box with no inline-axis border or padding holding
-  an atomic inline, or an inline box whose font, line height or
-  `vertical-align` differs from it: the quirk sets the outer box's own strut
-  aside, which a box in layout-inline's tree always counts, and leaving it out
-  of the tree would lose its shift. Refused as `an inline box of another font,
-  line-height or vertical-align, or an atomic inline, in an inline box whose
-  vertical-align moves it and that has no inline-axis border or padding, in
-  quirks or limited-quirks mode`. It waits on a box in layout-inline's tree
-  whose strut is not counted. (An unshifted box's strut is made a point at its
-  baseline, size 0 and `line-height` 0; a shifted one's point would stand at
-  the shifted baseline, which a `vertical-align` keyword other than a length
-  places from the box's own metrics, which that strut no longer has.)
+mode: a collapsible space that collapses away inside a line, after another
+collapsible space (CSS Text 3 §4.1.1), is counted by layout-inline in its own
+style, where the quirks count only what stays. Where the space that stays
+makes the same contribution (face metrics, size, used line height and shift),
+or text of the same run follows it, that changes nothing, and so does a
+sequence with no content after it before a forced break or the end of the
+block, which is at a line's end and removed whole; otherwise it is
+refused as `collapsible white space that collapses away inside a line after
+white space of another font, line-height or vertical-align, in quirks or
+limited-quirks mode (its line height)`. The smallest case is `X <span
+style="line-height:80px"> </span><img>` in a block of `line-height: 20px`,
+whose line is 20px tall and which layout-inline would make 80px. It waits on
+`removed_space_no_height` covering white space that collapses away anywhere
+on a line, not only at its start and end.
 
 The probes the two browsers disagree on are not in the corpus: an empty inline
 box with only block-axis padding or margin (Chromium sets it aside, Firefox
@@ -2807,25 +2819,18 @@ the font or line height of vertical text; `dominant-baseline` other than `auto`
 in a vertical writing mode; an atomic inline in vertical text whose own writing
 mode is vertical (its central baseline is its content's, which layout-inline is
 not given), one whose dominant baseline is alphabetic (`sideways`), and one
-whose `vertical-align` moves it; `initial-letter`, `text-box-trim` and
-`text-fit` in a vertical writing mode; and inline layout in a vertical writing
-mode in quirks and limited-quirks mode (the line height quirks have no column
-form in layout-inline). What layout-inline would need is per-run dominant
+whose `vertical-align` moves it; and `initial-letter`, `text-box-trim` and
+`text-fit` in a vertical writing mode. (The line height quirks are laid out in
+columns as in rows since step 3.9f: The line height quirks, above.) What layout-inline would need is per-run dominant
 baselines with an alignment of each run in the column (central, alphabetic and
 the shifts), and a strut per inline box.
 
-An inline box the line height calculation quirk sets aside (no inline edges and
-not shifted; The line height quirks, above) is not in layout-inline's tree, so
-its `unicode-bidi` is opened round each text run of its content instead. An
-embedding or override closed and opened again between two runs is the same
-levels as one round both (UAX #9, X9 and X10), and an isolate round one run is
-the same isolate, so those are laid out. The rest is refused (1b), as
-`unicode-bidi other than normal on an inline box the line height calculation
-quirk sets aside, round more than one text run, a forced line break or another
-box's unicode-bidi`: an isolate, isolate-override or plaintext round more than
-one run, and any control round a forced line break or a kept segment break, or
-with another box's control in or round it. It waits on layout-inline taking such
-a box in its tree with a strut that is not counted.
+In quirks and limited-quirks mode an inline box the line height calculation
+quirk sets aside is one of layout-inline's boxes with its strut not counted
+(The line height quirks, above), so its `unicode-bidi` is opened round all its
+content as in no-quirks mode (step 3.9f; before it, the box was left out of
+the tree and its control opened round each text run, refusing what that could
+not carry).
 
 **Replaced elements** (step 3.4; CSS 2 §10.3.2, §10.3.4, §10.4, §10.6.2,
 §10.7; CSS Images 3 and 4; CSS Sizing 4 §4.4, §5, §7; CSS Generated Content 3
@@ -3007,9 +3012,8 @@ state reaches it in them.
   `ex units without the font's metric`, and likewise `ch`, `cap`, `ic`, `lh`
   and the root forms (step `-`). The reporting form lays the style out with
   the assumed value.
-- What a column of layout-inline cannot make, and what a box the line height
-  quirk sets aside cannot carry of `unicode-bidi` (1b, "Vertical text and
-  bidi" above).
+- What a column of layout-inline cannot make (1b, "Vertical text and bidi"
+  above).
 - What layout-inline has no alignment for, each by its value (1b):
   `vertical-align: center` (layout-inline has `top` and `bottom` but no
   centering against the line box); an `alignment-baseline` other than the
@@ -3019,10 +3023,14 @@ state reaches it in them.
   (`dominant-baseline: central` and the others), because layout-inline aligns
   by the alphabetic baseline and has no baseline tables for the rest.
 - A `text-align` string, character alignment in a table column (7).
-- What layout-inline does not yet build, on its own list (1b): white space
-  other than the box it is in for text with no inline box of its own in
-  layout-inline's paragraph (a `display: contents` element's, or an inline box
-  the line height quirk sets aside); a ruby annotation whose
+- White space other than the box it is in for a `display: contents`
+  element's text (3): `<div>X<span style="display: contents; white-space:
+  pre">Y</span></div>`. Layout-inline takes white space per inline box, and
+  the element generates none; it would need a box in layout-inline's tree that
+  generates nothing (no edges, strut or shift) round only its own text, which
+  is box generation's to give, and layout's box tree does not keep the
+  element's extent.
+- What layout-inline does not yet build, on its own list (1b): a ruby annotation whose
   `white-space-collapse` differs from its block container's (layout-inline sets
   annotation text by the paragraph's); an inline box with a nonzero inline-axis
   margin, border or padding whose content begins or ends with text that is all
@@ -3036,7 +3044,8 @@ state reaches it in them.
 - An `offset-path` that is a `url()` (markup): its path is the geometry of the
   SVG shape element it names, which markup does not give layout ("Motion
   paths" below).
-- What layout-inline cannot express of the line height quirks (1b, above).
+- What layout-inline cannot express of the line height quirks: white space
+  that collapses away inside a line (1b, above).
 - `leader()` in `content` (1b): it is a string repeated to fill the room left
   on its line between the content before and after it, at least one whole
   copy, aligned from the line's end edge (CSS Generated Content 3 §5), which only

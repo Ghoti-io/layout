@@ -1,0 +1,14 @@
+<html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<title>line-quirks-set-aside-text-top</title>
+<meta name="spec" content="quirks §3.3; css-inline-3 4">
+<meta name="assert" content="An empty span the line height calculation quirk sets aside is still the parent its child is aligned against: a 10px span of 50px lines (28px above its baseline, 22px below) at the text top of a 40px span with no leading (32px above the baseline) reaches 18px below the baseline, and with the block's X (31px above the baseline, 19px below) the line is 51px tall. (No doctype: the document is in quirks mode.)">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { line-height: 50px; }
+.ib { display: inline-block; width: 20px; height: 10px; }
+</style>
+<body><div id="a">X<span id="s" style="font-size: 40px; line-height: 40px"><span id="b" style="vertical-align: text-top; font-size: 10px">Y</span></span></div><div id="z">X</div></body>
+</html>

@@ -87,8 +87,9 @@ typedef struct GLAY_InlineEnv {
   struct GLAY_FirstLineSlot * first_lines;
   size_t first_lines_cap, first_lines_count;
   /* The Quirks Mode Standard's line height quirks (quirks and limited-quirks mode): the blocks ignore line-height quirk
-     (no paragraph strut) and the line height calculation quirk (an empty inline box with no inline-axis margin, border
-     or padding adds nothing to its line's height). */
+     (no paragraph strut) and the line height calculation quirk (an inline box with no inline-axis border or padding adds
+     nothing to a line's height but through text of its own there; collapsible white space removed at a line's start or
+     end adds nothing). */
   bool line_quirks;
   /* Where a line breaks inside an `SA` run: the caller's callback (`sa_given`), or the context's word-list segmenter,
      made the first time a paragraph holds an `SA` character (`sa_dict`, with `sa_made` counting it). The segmenter
@@ -280,11 +281,6 @@ GLAY_Result glay__inline_check_nested(GLAY_InlineEnv * env, const GMARK_CSS_Comp
  */
 GLAY_Result glay__inline_contribution_differs(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * outer,
     const GMARK_CSS_Computed_Style * inner, bool * differ, GLAY_Error * error);
-
-/** Whether text set in `style`, on its own baseline, makes a line box contribution (CSS 2 §10.8.1) that reaches that
-    baseline: its line height is at least the difference of its first face's ascent and descent. */
-GLAY_Result glay__inline_spans_baseline(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, bool * spans,
-    GLAY_Error * error);
 
 /** An inside ::marker's style (CSS Lists 3, 3.5), an inline box beside `container` and `shifted` as
     glay__inline_check_nested() has it, whose `unicode-bidi: isolate` (the UA sheet's) is taken: its content is one span. */

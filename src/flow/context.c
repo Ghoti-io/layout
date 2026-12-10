@@ -282,8 +282,6 @@ typedef struct Place {
   const GMARK_CSS_Computed_Style * parent;    /* the inline box it would be in; NULL for the root inline box */
   size_t block;                               /* the block container's frame, or SIZE_MAX when the caller checked it */
   const GMARK_CSS_Computed_Style * shifted;   /* the nearest inline box it would be in whose vertical-align moves it */
-  /* Under the line height quirks, the nearest such box with no inline-axis border or padding (quirk_shift_check()) */
-  const GMARK_CSS_Computed_Style * spared;
   bool ruby; /* it would be in a ruby box (CSS Ruby 1, 2.1), at any depth inside its block container */
   bool annotation; /* ... in a ruby annotation or annotation container, whose text is set in a track of its own */
   bool unbroken;   /* ... in a ruby base, annotation or annotation container, which is not broken across lines */
@@ -1150,8 +1148,6 @@ typedef struct Made {
 } Made;
 
 static GLAY_Result ensure_ifc(GLAY_Context * c, size_t block, bool * settable, GLAY_Error * error);
-static GLAY_Result quirk_shift_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * spared,
-    const GMARK_CSS_Computed_Style * style, GLAY_Error * error);
 
 /* A box's used flow: the root's is the principal writing mode (CSS Writing Modes 4, 8), every other box's its own. */
 static GMARK_CSS_Flow box_flow(const GLAY_Context * c, const GLAY_Box * box) {
@@ -1196,7 +1192,6 @@ static GLAY_Result inline_element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pse
            place->annotation || role == GLAY_RUBY_TEXT || role == GLAY_RUBY_TEXT_CONTAINER,
            place->unbroken || role == GLAY_RUBY_BASE || role == GLAY_RUBY_TEXT || role == GLAY_RUBY_TEXT_CONTAINER,
            inline_refuse, &ir, error)) != GLAY_OK ||
-      (r = quirk_shift_check(c, n, pseudo, place->spared, style, error)) != GLAY_OK ||
       (r = hyphens_check(c, n, style, &ir, error)) != GLAY_OK ||
       (r = ledger(c, n, pseudo, style, LEDGER_LAYOUT | LEDGER_INLINE, error)) != GLAY_OK) {
     return r;
@@ -1233,8 +1228,7 @@ static GLAY_Result atomic_element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pse
   ir.node = n;
   ir.pseudo = pseudo;
   if ((r = glay__inline_check_atomic(&c->inl, place->container, place->parent, place->shifted, style, inline_refuse, &ir,
-           error)) != GLAY_OK ||
-      (r = quirk_shift_check(c, n, pseudo, place->spared, NULL, error)) != GLAY_OK) {
+           error)) != GLAY_OK) {
     return r;
   }
   *ok = true;
@@ -2168,9 +2162,6 @@ static void place_enter(const GLAY_Context * c, Place * p, const GMARK_CSS_Compu
   p->unbroken = p->unbroken || role == GLAY_RUBY_BASE || role == GLAY_RUBY_TEXT || role == GLAY_RUBY_TEXT_CONTAINER;
   if (glay__inline_shifted(&c->inl, style)) {
     p->shifted = style;
-    if (glay__inline_quirk_applies(&c->inl, style)) {
-      p->spared = style;
-    }
   }
 }
 
@@ -2180,45 +2171,18 @@ static Place place_of(const GLAY_Context * c, size_t fi) {
   p.parent = inline_parent(c, fi);
   p.block = c->frames[fi].block;
   p.shifted = NULL;
-  p.spared = NULL;
   /* A block ruby's children are in its ruby container (CSS Ruby 1, 2.1.2). */
   p.ruby = p.block != SIZE_MAX && c->frames[p.block].style &&
            glay__ruby_role_of(&c->props, c->frames[p.block].style) == GLAY_RUBY_PRINCIPAL;
   p.annotation = false;
   p.unbroken = false;
-  /* The nearest shifted box and the nearest of those with no edges: the innermost, each entered after those around it. */
+  /* The nearest shifted box: the innermost, each entered after those around it. */
   for (size_t j = p.block + 1; j <= fi; j++) {
     if (c->frames[j].kind == FRAME_INLINE) {
       place_enter(c, &p, c->frames[j].style);
     }
   }
   return p;
-}
-
-/* An inline box or ::marker of `style`, or an atomic inline (`style` NULL), in a shifted inline box with no inline-axis
-   margin, border or padding, under the line height quirks (`spared`, place_of()). The shifted box is one of
-   layout-inline's (inline.c, boxes_make()), whose strut (CSS 2 §10.8.1) counts on every line holding some of its
-   content; the line height calculation quirk (the Quirks Mode Standard) lets such a box count only through its own
-   text. On a line of only what is inside it that is the same where that is text of the shifted box's contribution (an
-   inline box of its font, size and line height, not shifted again), and otherwise is not: layout-inline gives a box a
-   strut or none, not one by line, so refused by name for its step 1b. */
-static GLAY_Result quirk_shift_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * spared,
-    const GMARK_CSS_Computed_Style * style, GLAY_Error * error) {
-  bool differ = true;
-  GLAY_Result r;
-  if (!spared) {
-    return GLAY_OK;
-  }
-  if (style && (r = glay__inline_contribution_differs(&c->inl, spared, style, &differ, error)) != GLAY_OK) {
-    return r;
-  }
-  if (!differ) {
-    return GLAY_OK;
-  }
-  return refuse(c, n, pseudo,
-      "an inline box of another font, line-height or vertical-align, or an atomic inline, in an inline box whose "
-      "vertical-align moves it and that has no inline-axis border or padding, in quirks or limited-quirks mode",
-      "1b", error);
 }
 
 /* Text set in a `display: contents` element's (or pseudo-element's) style, which no box of its own has checked: its
@@ -2235,9 +2199,7 @@ static GLAY_Result loose_text_check(GLAY_Context * c, size_t fi, GLAY_Node node,
     return r;
   }
   if ((r = glay__inline_check_nested(&c->inl, p.container, p.parent, NULL, style, false, p.annotation, p.unbroken, inline_refuse, &ir,
-           error)) !=
-          GLAY_OK ||
-      (r = quirk_shift_check(c, node, pseudo, p.spared, style, error)) != GLAY_OK) {
+           error)) != GLAY_OK) {
     return r;
   }
   return ledger(c, node, pseudo, style, LEDGER_INLINE, error);
@@ -3126,7 +3088,7 @@ static GLAY_Result marker(GLAY_Context * c, size_t fi, GLAY_Box * item, GLAY_Pse
     parent = item ? item : f->box;
   }
   else {
-    const GMARK_CSS_Computed_Style * container, * in, * shifted_in, * spared;
+    const GMARK_CSS_Computed_Style * container, * in, * shifted_in;
     InlineRefusal ir;
     ir.c = c;
     ir.node = f->node;
@@ -3145,22 +3107,13 @@ static GLAY_Result marker(GLAY_Context * c, size_t fi, GLAY_Box * item, GLAY_Pse
       container = item_inline ? c->frames[f->block].style : (const GMARK_CSS_Computed_Style *)glay_box_style(item);
       in = item_inline ? (const GMARK_CSS_Computed_Style *)glay_box_style(item) : NULL;
     }
-    /* The nearest shifted inline box it is in: its ::before or ::after, or one of the boxes that is in; and under the
-       line height quirks the nearest of those with no inline-axis border or padding. */
-    shifted_in = NULL;
-    spared = NULL;
-    if (in && glay__inline_shifted(&c->inl, in)) {
-      shifted_in = in;
-      spared = glay__inline_quirk_applies(&c->inl, in) ? in : NULL;
-    }
-    if (item_inline && !spared) {
-      Place up = place_of(c, fi);
-      shifted_in = shifted_in ? shifted_in : up.shifted;
-      spared = up.spared;
+    /* The nearest shifted inline box it is in: its ::before or ::after, or one of the boxes that is in. */
+    shifted_in = in && glay__inline_shifted(&c->inl, in) ? in : NULL;
+    if (item_inline && !shifted_in) {
+      shifted_in = place_of(c, fi).shifted;
     }
     if ((r = glay__inline_check_style(&c->inl, style, inline_refuse, &ir, &ok, error)) != GLAY_OK || !ok ||
         (r = glay__inline_check_marker(&c->inl, container, in, shifted_in, style, inline_refuse, &ir, error)) != GLAY_OK ||
-        (r = quirk_shift_check(c, f->node, pseudo, spared, style, error)) != GLAY_OK ||
         (r = ledger(c, f->node, pseudo, style, LEDGER_INLINE, error)) != GLAY_OK) {
       gmark_css_computed_free(style);
       return r;
@@ -3530,7 +3483,6 @@ static GLAY_Result prescan(GLAY_Context * c, const Kids * kids, const GMARK_CSS_
   place.parent = NULL;
   place.block = SIZE_MAX;
   place.shifted = NULL;
-  place.spared = NULL;
   place.ruby = false;
   place.annotation = false;
   *mixed = false;
@@ -4620,118 +4572,94 @@ static GLAY_Result ruby_check(GLAY_Context * c, const GLAY_Box * b, GLAY_Error *
 }
 
 /* What layout-inline cannot make under the line height quirks (design.md §12, "The line height quirks"), found once an
-   inline formatting context's content is known; `owner` is its block container. layout-inline counts every run on a line
-   towards the line's height and has no object that takes no part in it, where the quirks count a box only through text
-   of its own that stays on the line:
-
-   - collapsible white space removed at the end of a line is counted in the style it is set in. Harmless where what comes
-     before it is text making the same contribution, which is on the same line (no line breaks before a space, UAX #14
-     LB7); otherwise refused (after an atomic inline, or text of another font, size or line height: `<img> ` in a cell).
-     White space at the start of the content is removed before the first line and counted nowhere.
-   - an empty inline box the line height calculation quirk sets aside is a point at its baseline, which every line of
-     content set on the baseline reaches already; in a context with content moved off the baseline (a `vertical-align`
-     other than `baseline`), or text whose line height is too small to reach its own baseline, it would not be, and is
-     refused.
-
-   Each is refused by name for layout-inline's step 1b, once per inline formatting context; the reporting form lays it
-   out as layout-inline does. */
+   inline formatting context's content is known; `owner` is its block container. Under the quirks only what stays on a
+   line counts towards its height. layout-inline leaves out collapsible white space removed at a line's start or end
+   (GLAYINLINE_ParagraphOptions::removed_space_no_height), but a space that collapses away inside a line (CSS Text 3,
+   4.1.1: one that follows another collapsible space, in the same box or not) is counted there in the style it is set
+   in. That is harmless where the space that stays, the first of the sequence, makes the same contribution (CSS 2
+   §10.8.1: the same face metrics, size, used line height and shift), where text of the same run follows it, which
+   counts that contribution on the same line (or, a line broken before it, leaves the space at a line's end), and where
+   no content follows the sequence before a forced line break or the end of the content, when the whole sequence is at
+   a line's end and removed. Otherwise it is refused by name for layout-inline's step 1b, once per inline formatting
+   context. White space before any content, or after a forced line break, is at a line's start. */
 static GLAY_Result quirk_check(GLAY_Context * c, const GLAY_Box * owner, GLAY_Error * error) {
-  const GMARK_CSS_Computed_Style * prev = NULL; /* the style of the last text, which ended in other than white space */
-  bool prev_text = false;                      /* nothing but text since the start, and some of it */
-  bool started = false;                        /* any content yet */
-  bool moved = false;
-  const GLAY_Box * empty = NULL, * removed = NULL;
+  const GMARK_CSS_Computed_Style * kept = NULL; /* the style of the space that stays, in the current sequence */
+  const GLAY_Box * pending = NULL; /* a space that would count wrongly, should content follow it on its line */
+  const GLAY_Box * removed = NULL;
+  bool started = false; /* content on the line, so white space is not at its start */
   GLAY_Result r;
   if (!c->inl.line_quirks || !glay__inline_owner(&c->inl, owner)) {
     return GLAY_OK;
   }
-  for (const GLAY_Box * b = glay_box_first_child(owner); b;) {
+  for (const GLAY_Box * b = glay_box_first_child(owner); b && !removed;) {
     const GMARK_CSS_Computed_Style * s = (const GMARK_CSS_Computed_Style *)glay_box_style(b);
     bool atomic = glay_box_mode(b) == &c->inl.atomic_mode;
+    size_t n = 0;
+    const char * t;
     if (glay__inline_outside_marker(&c->inl, b) || (!atomic && !glay__inline_level(&c->inl, b))) {
       b = next_over(b, owner); /* not this context's content */
       continue;
     }
-    if (atomic || glay_box_mode(b) == &c->inl.inline_mode) {
-      moved = moved || glay__inline_shifted(&c->inl, s);
-    }
     if (atomic) {
-      started = true;
-      prev_text = false;
-      prev = NULL;
+      removed = pending; /* content after the sequence, on its line */
+      started = true;    /* not white space: the sequence ends */
+      kept = NULL;
       b = next_over(b, owner);
       continue;
     }
     if (glay__inline_break(&c->inl, b)) {
-      /* A forced line break, as a preserved segment break: the collapsible spaces after it are removed with it. */
-      prev = NULL;
-      prev_text = false;
-      started = false;
+      started = false; /* the spaces before a forced line break are at a line's end, the ones after at the next's start */
+      kept = NULL;
+      pending = NULL;
       b = next_in(b, owner);
       continue;
     }
-    {
-      size_t n = 0;
-      const char * t = (glay__inline_text(&c->inl, b) || glay_box_pseudo(b) != GLAY_PSEUDO_NONE) ? glay_box_text(b, &n) : NULL;
-      if (glay_box_mode(b) == &c->inl.inline_mode && !glay_box_first_child(b) && !(t && n)) {
-        GMARK_CSS_Flow flow = gmark_css_computed_flow(s);
-        if (!empty && !glay__inline_has_edges(&c->inl, s, &flow)) {
-          empty = b; /* set aside: it takes no part, and the text around it stays on its line */
+    t = (glay__inline_text(&c->inl, b) || glay_box_pseudo(b) != GLAY_PSEUDO_NONE) ? glay_box_text(b, &n) : NULL;
+    for (size_t i = 0; t && i < n; i++) {
+      bool differ = false;
+      size_t j = i + 1;
+      if (!glay__inline_collapsible(&c->inl, s, t + i, 1)) {
+        /* Text, or a preserved segment break, which is a forced line break (the spaces before it end a line, the ones
+           after it start one). */
+        started = t[i] != '\n' || !glay__inline_collapsible(&c->inl, s, " ", 1);
+        if (started) {
+          removed = pending;
         }
-        started = true; /* white space after it is not taken to be removed before the first line */
+        pending = NULL;
+        kept = NULL;
+        if (removed) {
+          break;
+        }
+        continue;
       }
-      for (size_t i = 0; t && i < n && !removed; i++) {
-        bool ws = glay__inline_collapsible(&c->inl, s, t + i, 1);
-        if (t[i] == '\n' && !ws && glay__inline_collapsible(&c->inl, s, " ", 1)) {
-          prev = NULL; /* a preserved segment break: the collapsible spaces after it are removed with it */
-          prev_text = false;
-          started = false;
-          continue;
-        }
-        if (!ws) {
-          if (prev != s && !moved) {
-            bool spans = true;
-            if ((r = glay__inline_spans_baseline(&c->inl, s, &spans, error)) != GLAY_OK) {
-              return r;
-            }
-            moved = !spans; /* text whose line height is too small to reach its own baseline */
-          }
-          prev = s;
-          prev_text = true;
-          started = true;
-          continue;
-        }
-        if (!started) {
-          continue; /* removed before the line it would start */
-        }
-        if (i > 0 && !glay__inline_collapsible(&c->inl, s, t + i - 1, 1)) {
-          continue; /* after its own text: the same contribution */
-        }
-        if (prev_text && prev) {
-          bool differ = false;
-          if ((r = glay__inline_contribution_differs(&c->inl, prev, s, &differ, error)) != GLAY_OK) {
-            return r;
-          }
-          if (!differ) {
-            continue;
-          }
-        }
-        removed = b;
+      if (!started) {
+        continue; /* removed at the line's start */
+      }
+      if (!kept) {
+        kept = s; /* the space that stays, or is removed at the line's end: counted as it should be */
+        continue;
+      }
+      if (kept == s || pending) {
+        continue;
+      }
+      if ((r = glay__inline_contribution_differs(&c->inl, kept, s, &differ, error)) != GLAY_OK) {
+        return r;
+      }
+      while (j < n && glay__inline_collapsible(&c->inl, s, t + j, 1)) {
+        j++;
+      }
+      if (differ && j == n) {
+        pending = b; /* text of the same run after it, or a preserved segment break, would leave it harmless */
       }
     }
     b = next_in(b, owner);
   }
   if (removed) {
     const GLAY_Box * e = element_box(removed);
-    if ((r = refuse(c, e ? glay_box_node(e) : NULL, e ? glay_box_pseudo(e) : GLAY_PSEUDO_NONE,
-             "white space after an atomic inline or other text, in quirks or limited-quirks mode (its line height)", "1b",
-             error)) != GLAY_OK) {
-      return r;
-    }
-  }
-  if (empty && moved) {
-    return refuse(c, glay_box_node(empty), glay_box_pseudo(empty),
-        "an empty inline box the line height calculation quirk sets aside, beside content off the baseline", "1b", error);
+    return refuse(c, e ? glay_box_node(e) : NULL, e ? glay_box_pseudo(e) : GLAY_PSEUDO_NONE,
+        "collapsible white space that collapses away inside a line after white space of another font, line-height or "
+        "vertical-align, in quirks or limited-quirks mode (its line height)",
+        "1b", error);
   }
   return GLAY_OK;
 }
@@ -5374,107 +5302,6 @@ static GLAY_Result break_check(GLAY_Context * c, const GLAY_Box * owner, GLAY_Er
   return GLAY_OK;
 }
 
-/* How many spans of its paragraph inline box `q`'s content is (inline.c, collect() and leave()): each text run with
-   text, forced break and atomic inline in it, each inline box in it with no content (an object), its own text if it is
-   a pseudo-element's; an inline box with none of these is one object of its own. */
-static size_t span_count(GLAY_Context * c, const GLAY_Box * q) {
-  size_t count = 0, n = 0;
-  const char * t;
-  if (glay_box_pseudo(q) != GLAY_PSEUDO_NONE && (t = glay_box_text(q, &n)) != NULL && n) {
-    count++;
-  }
-  for (const GLAY_Box * k = glay_box_first_child(q); k;) {
-    if (glay_box_mode(k) == &c->inl.atomic_mode || glay__inline_break(&c->inl, k)) {
-      count++;
-      k = next_over(k, q);
-      continue;
-    }
-    if (glay__inline_text(&c->inl, k)) {
-      count += (t = glay_box_text(k, &n)) != NULL && n;
-    }
-    else if (glay_box_mode(k) == &c->inl.inline_mode) {
-      count += glay_box_first_child(k) == NULL &&
-               !(glay_box_pseudo(k) != GLAY_PSEUDO_NONE && (t = glay_box_text(k, &n)) != NULL && n);
-      count += glay_box_pseudo(k) != GLAY_PSEUDO_NONE && (t = glay_box_text(k, &n)) != NULL && n;
-    }
-    k = next_in(k, q);
-  }
-  return count ? count : 1;
-}
-
-/* Whether inline box `b` is one the line height calculation quirk sets aside (no inline-axis margin, border or padding,
-   not shifted): layout-inline's tree leaves it out, as it would count its strut (inline.c, in_tree()). */
-static bool quirk_set_aside(GLAY_Context * c, const GLAY_Box * b) {
-  const GMARK_CSS_Computed_Style * s = (const GMARK_CSS_Computed_Style *)glay_box_style(b);
-  GMARK_CSS_Flow f;
-  if (!c->inl.line_quirks || glay_box_mode(b) != &c->inl.inline_mode || !s) {
-    return false;
-  }
-  f = gmark_css_computed_flow(s);
-  return !glay__inline_has_edges(&c->inl, s, &f) && !glay__inline_shifted(&c->inl, s);
-}
-
-/* `unicode-bidi` in an inline formatting context (CSS Writing Modes 4, 2.2). layout-inline opens an inline box's
-   embedding, override or isolate round all its content, nested in its parent box's and opened again after a paragraph
-   break, and a block container's override round each of its bidi paragraphs, and finds each paragraph's direction under
-   its `plaintext` (inline.c, paragraph_make()). A box the line height calculation quirk sets aside is not in layout-inline's
-   tree, so its control is opened round each span of its content instead (inline.c): the same levels for an embedding or
-   override (UAX #9, X9 and X10: the controls are removed and the runs between them join), but not round more than one
-   span for an isolate, isolate-override or plaintext, not in or round another box's control, and not across a paragraph
-   break, which ends every embedding. Those are refused by name for layout-inline's step 1b, which would take such a box in
-   its tree with a box whose strut is not counted (design.md §12, "The line height quirks"). `owner` is the block
-   container. */
-static GLAY_Result bidi_check(GLAY_Context * c, const GLAY_Box * owner, GLAY_Error * error) {
-  GLAY_Result r;
-  if (!c->inl.line_quirks || !glay__inline_owner(&c->inl, owner)) {
-    return GLAY_OK;
-  }
-  for (const GLAY_Box * b = glay_box_first_child(owner); b;) {
-    int k;
-    bool other = false;
-    if (glay_box_mode(b) == &c->inl.atomic_mode || glay__inline_outside_marker(&c->inl, b)) {
-      b = next_over(b, owner); /* its content is its own formatting context's */
-      continue;
-    }
-    if (!quirk_set_aside(c, b) ||
-        (k = glay__inline_bidi(&c->inl, (const GMARK_CSS_Computed_Style *)glay_box_style(b))) == GLAYINLINE_UNICODE_BIDI_NORMAL) {
-      b = next_in(b, owner);
-      continue;
-    }
-    for (const GLAY_Box * a = glay_box_parent(b); a && a != owner && !other; a = glay_box_parent(a)) {
-      other = glay_box_mode(a) == &c->inl.inline_mode &&
-              glay__inline_bidi(&c->inl, (const GMARK_CSS_Computed_Style *)glay_box_style(a)) != GLAYINLINE_UNICODE_BIDI_NORMAL;
-    }
-    for (const GLAY_Box * q = b; q && !other;) {
-      size_t n = 0;
-      const char * t = NULL;
-      if (glay_box_mode(q) == &c->inl.atomic_mode) {
-        q = next_over(q, b);
-        continue;
-      }
-      other = glay__inline_break(&c->inl, q) ||
-              (q != b && glay_box_mode(q) == &c->inl.inline_mode &&
-                  glay__inline_bidi(&c->inl, (const GMARK_CSS_Computed_Style *)glay_box_style(q)) != GLAYINLINE_UNICODE_BIDI_NORMAL) ||
-              /* a segment break its own box keeps (CSS Text 3, 4.1.1) */
-              ((glay__inline_text(&c->inl, q) || glay_box_pseudo(q) != GLAY_PSEUDO_NONE) && (t = glay_box_text(q, &n)) != NULL &&
-                  glay__inline_lf_breaks(&c->inl, (const GMARK_CSS_Computed_Style *)glay_box_style(q)) && memchr(t, '\n', n) != NULL);
-      q = next_in(q, b);
-    }
-    if (!other && (k == GLAYINLINE_UNICODE_BIDI_ISOLATE || k == GLAYINLINE_UNICODE_BIDI_ISOLATE_OVERRIDE ||
-                      k == GLAYINLINE_UNICODE_BIDI_PLAINTEXT)) {
-      other = span_count(c, b) > 1;
-    }
-    if (other && (r = refuse(c, glay_box_node(b), glay_box_pseudo(b),
-                      "unicode-bidi other than normal on an inline box the line height calculation quirk sets aside, round "
-                      "more than one text run, a forced line break or another box's unicode-bidi",
-                      "1b", error)) != GLAY_OK) {
-      return r;
-    }
-    b = next_in(b, owner);
-  }
-  return GLAY_OK;
-}
-
 /* `initial-letter` on box `b`. It applies to an inline-level box first-most in its block container
    (glay__inline_initial_applies()), and elsewhere its used value is `normal`, which is no refusal. An inline box, or a
    ::first-letter (whose values letter_ready() checked), is an initial letter whose content, nested ::first-letters
@@ -5613,7 +5440,7 @@ static GLAY_Result check_boxes(GLAY_Context * c, GLAY_Box * top, bool count, GLA
     }
     if ((r = edge_check(c, b, error)) != GLAY_OK || (r = quirk_check(c, b, error)) != GLAY_OK || (r = letter_check(c, b, error)) != GLAY_OK ||
         (r = first_line_check(c, b, error)) != GLAY_OK || (r = break_check(c, b, error)) != GLAY_OK ||
-        (r = bidi_check(c, b, error)) != GLAY_OK || (r = ruby_check(c, b, error)) != GLAY_OK) {
+        (r = ruby_check(c, b, error)) != GLAY_OK) {
       return r;
     }
   }
@@ -5727,7 +5554,6 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
   place.parent = NULL;
   place.block = SIZE_MAX;
   place.shifted = NULL;
-  place.spared = NULL;
   place.ruby = false;
   place.annotation = false;
   if ((r = element(c, n, GLAY_PSEUDO_NONE, parent_style ? &pflow : NULL, parent_style == NULL,
@@ -5817,7 +5643,7 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
     for (int i = 0; i < (details_of(c, n, &summary) ? 4 : 2) && !had; i++) {
       Made pm;
       GMARK_CSS_Flow own = parent_style ? gmark_css_computed_flow(made.style) : c->icb_flow;
-      Place own_place = {made.style, NULL, SIZE_MAX, NULL, NULL, false, false, false};
+      Place own_place = {made.style, NULL, SIZE_MAX, NULL, false, false, false};
       if ((r = element(c, n, asked[i], &own, false, GLAY_FILL_NONE, &own_place, &pm, error)) != GLAY_OK) {
         gmark_css_computed_free(made.style);
         return r;

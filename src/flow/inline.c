@@ -1412,11 +1412,10 @@ GLAY_Result glay__inline_check_container(GLAY_InlineEnv * env, const GMARK_CSS_C
   if (vertical_flow(flow)) {
     /* Lines in columns (CSS Writing Modes 4, 3): layout-inline sets every run of a column on its central axis and
        makes the column as thick as its runs' alphabetic-aligned extents, which is the line CSS Inline 3 makes only
-       where they share the root inline box's metrics (glay__inline_check_nested()), and only with its strut. */
-    if (env->line_quirks && (r = refuse(user, "inline layout in a vertical writing mode in quirks or limited-quirks mode", "1b",
-                                     error)) != GLAY_OK) {
-      return r;
-    }
+       where they share the root inline box's metrics (glay__inline_check_nested()). The line height quirks are given
+       to it as in a row (paragraph_make(), box_fill()): the Quirks Mode Standard (3.3) names a box's vertical writing
+       mode, whose inline-axis border and padding are its top and bottom ones, which glay__inline_quirk_applies() reads
+       by the box's own flow. */
     if (!glay__is_keyword(get(style, env->p.dominant_baseline), "auto") &&
         (r = refuse(user, "dominant-baseline other than auto in a vertical writing mode", "1b", error)) != GLAY_OK) {
       return r;
@@ -1474,38 +1473,6 @@ static GLAY_Result contribution_differs(GLAY_InlineEnv * env, const GMARK_CSS_Co
 GLAY_Result glay__inline_contribution_differs(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * outer,
     const GMARK_CSS_Computed_Style * inner, bool * differ, GLAY_Error * error) {
   return contribution_differs(env, outer, inner, true, differ, error);
-}
-
-GLAY_Result glay__inline_spans_baseline(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, bool * spans,
-    GLAY_Error * error) {
-  const GLAY_FontEntry * f = NULL;
-  double size = 0, a, d;
-  GLAY_Result r;
-  *spans = true;
-  if ((r = fonts_for(env, style, &f, error)) != GLAY_OK || !f) {
-    return r; /* a style with no face is refused where it is checked itself */
-  }
-  read_size(env, style, &size, NULL);
-  a = f->ascent * size;
-  d = f->descent * size;
-  /* Its inline box is the content area grown or shrunk by half the leading on each side (CSS 2 §10.8.1): it reaches
-     the baseline from both sides while the line height is at least the difference of the ascent and the descent. */
-  *spans = used_line_height(env, style, f, size, NULL) >= fabs(a - d);
-  return GLAY_OK;
-}
-
-/* Whether an inline box of `style` is set aside by the line height calculation quirk (the Quirks Mode Standard §3.3;
-   design.md §12, "The line height quirks"), left out of layout-inline's tree (in_tree()): in quirks and limited-quirks
-   mode, one with no margin, border or padding at its inline start or end, which counts towards its line's height only
-   through its own text. One with an inline-axis margin and no border or padding takes the quirk too (the text names
-   only border and padding), but stays in the tree for its margins' room, its strut set aside there (box_fill()). */
-static bool quirk_spared(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style) {
-  GMARK_CSS_Flow flow;
-  if (!env->line_quirks) {
-    return false;
-  }
-  flow = gmark_css_computed_flow(style);
-  return !glay__inline_has_edges(env, style, &flow);
 }
 
 static bool vertical_container(const GMARK_CSS_Computed_Style * container) {
@@ -1569,27 +1536,26 @@ GLAY_Result glay__inline_check_nested(GLAY_InlineEnv * env, const GMARK_CSS_Comp
        two bases or beside the ruby it is the text-wrap-mode of the box both sides are in (CSS Text 4,
        #white-space-wrapping), a base container's or a ruby container's at the innermost, so a text-wrap-mode there
        (the UA sheet's `nowrap`, CSS Ruby 1, Appendix A.1) changes nothing.
-     - Text with no box of its own in layout-inline's tree (a `display: contents` element's, and under the line height
-       quirks an inline box with no inline-axis margin, border or padding that is not shifted, which takes no part in
-       the line height but through its text: in_tree()) is treated as the box it is in says, so one whose pair is other
-       than that box's is refused for 1b, which has no box that is not also a strut. */
+     - Text with no box of its own in layout-inline's tree (a `display: contents` element's: every inline box is one of
+       layout-inline's, in_tree(), one the line height calculation quirk sets aside with its strut not counted) is
+       treated as the box it is in says, so one whose pair is other than that box's is refused, for layout's own step 3
+       (box generation): the element would need a box in layout-inline's tree that generates nothing, no edges, strut
+       or shift, round only its own text, and layout's box tree does not keep the element's extent. */
   {
     const GMARK_CSS_Computed_Style * outer = parent ? parent : container;
-    GMARK_CSS_Flow chflow = gmark_css_computed_flow(child);
-    bool own = box && !(env->line_quirks && !glay__inline_has_edges(env, child, &chflow) && !glay__inline_shifted(env, child));
     if (annotation &&
         (!annotation_collapse_same(get(container, env->p.white_space_collapse), get(child, env->p.white_space_collapse)) ||
             (!unbroken && !same(get(container, env->p.text_wrap_mode), get(child, env->p.text_wrap_mode)))) &&
         (r = refuse(user, "white-space-collapse: a ruby annotation's other than its block container's", "1b", error)) != GLAY_OK) {
       return r;
     }
-    if (!annotation && !own &&
+    if (!annotation && !box &&
         (!same(get(outer, env->p.white_space_collapse), get(child, env->p.white_space_collapse)) ||
             !same(get(outer, env->p.text_wrap_mode), get(child, env->p.text_wrap_mode))) &&
         (r = refuse(user,
-             "white-space: text with no inline box of its own in layout-inline's paragraph (a display: contents element's, or "
-             "an inline box the line height quirk sets aside) other than the box it is in",
-             "1b", error)) != GLAY_OK) {
+             "white-space: a display: contents element's text (no inline box of its own in layout-inline's paragraph) other "
+             "than the box it is in",
+             "3", error)) != GLAY_OK) {
       return r;
     }
   }
@@ -1646,9 +1612,8 @@ GLAY_Result glay__inline_check_atomic(GLAY_InlineEnv * env, const GMARK_CSS_Comp
     }
   }
   /* In a column a shifted inline box is refused itself (glay__inline_check_nested()), and the box it is in is at the
-     root inline box's metrics; in a row the box is layout-inline's, with its strut and shift. Under the line height
-     quirks a shifted box with no inline-axis edges around it is refused in the box tree (context.c,
-     quirk_shift_check()). */
+     root inline box's metrics; in a row the box is layout-inline's, with its shift, and with its strut unless the line
+     height calculation quirk sets the box aside (box_fill()). */
   if (shifted_box && vertical_container(container) &&
       (r = refuse(user, "an atomic inline in an inline box whose vertical-align moves it", "1b", error)) != GLAY_OK) {
     return r;
@@ -3032,8 +2997,7 @@ typedef struct Elem {
   /* The spans its start and end edges are on (edge_spans()): its first and last, but for a forced line break at either
      end of its content; SIZE_MAX where that edge is not drawn (refused, context.c). */
   size_t edge_first, edge_last;
-  /* An object as long as its edges stands for it in the text: holding only forced line breaks, its first span; or empty
-     and set aside by the line height quirk (no box of layout-inline's would take no part in its line's height). */
+  /* An object as long as its edges stands for it in the text: holding only forced line breaks, its first span. */
   bool object;
   bool empty;         /* empty and one of layout-inline's boxes, with no span: it stands at byte `at` of the text */
   size_t at;
@@ -3516,8 +3480,6 @@ static void edge_spans(Build * b, size_t i) {
   }
 }
 
-static bool in_tree(const GLAY_InlineEnv * env, const Elem * e);
-
 static GLAY_Result leave(Build * b, size_t i, GLAY_Error * error) {
   Elem * e = &b->elems[i];
   if (e->initial) {
@@ -3545,28 +3507,17 @@ static GLAY_Result leave(Build * b, size_t i, GLAY_Error * error) {
     }
     e = &b->elems[i];
   }
-  if (b->count == e->first && in_tree(b->env, e)) {
-    /* Empty: one of layout-inline's boxes with no text, which keeps its place in the text, its edges taking room there
-       and its strut counting on that line (CSS 2 §10.8: an empty inline box still has its margins, borders, padding
-       and line height). */
+  if (b->count == e->first) {
+    /* Empty: one of layout-inline's boxes with no text (in_tree()), which keeps its place in the text, its edges taking
+       room there and its strut counting on that line (CSS 2 §10.8: an empty inline box still has its margins, borders,
+       padding and line height), but for one the line height calculation quirk sets aside, whose strut does not count
+       (box_fill()); it still makes the struts of the boxes it is in count there, as their content on that line. */
     b->elems[i].empty = true;
     b->elems[i].at = b->length;
     b->elems[i].edge_first = b->elems[i].edge_last = b->elems[i].first;
     return GLAY_OK;
   }
-  if (b->count == e->first) {
-    /* Empty and set aside by the line height calculation quirk: an object of no extent, which takes no part in line
-       breaking (it goes where the text around it would break), so the box is on the line its place in the text is
-       (paragraph_make()). */
-    GLAY_Result r = add_span(b, "\xEF\xBF\xBC", 3, e->style, i, error);
-    if (r != GLAY_OK) {
-      return r;
-    }
-    b->elems[i].object = true;
-    b->info[b->count - 1].box = b->elems[i].box;
-    b->info[b->count - 1].own = true;
-  }
-  else if (only_breaks(b->info, e->first, b->count)) {
+  if (only_breaks(b->info, e->first, b->count)) {
     /* Nothing but forced line breaks: the box is as an empty one, its object before them, so that its edges are on
        the line the first of them ends, as both pinned browsers draw them (layout-inline hangs a forced break, and gives
        a hanging unit no edge of its own). */
@@ -4316,21 +4267,6 @@ static bool box_far_start(const Elem * e) {
   return far_start(&f);
 }
 
-/* Whether Elem `x` is `top` or inside it. */
-static bool elem_within(const Build * b, size_t x, size_t top) {
-  for (; x != SIZE_MAX; x = b->elems[x].parent) {
-    if (x == top) {
-      return true;
-    }
-  }
-  return false;
-}
-
-/* A stretch of a box along a line. */
-typedef struct Reach {
-  double lo, hi;
-} Reach;
-
 /* Where a stretch from `lo` to `hi` along horizontal line `l` ends before the first inter-character annotation column
    layout-inline spliced into it; and (inter_character_cut()) where a piece of inline box `e` there does. CSS Ruby 1,
    "Inter-character Ruby Layout": each such annotation "is placed immediately to the right of the relevant ruby base",
@@ -4446,83 +4382,29 @@ static GLAY_Result box_on_line(Build * b, size_t ei, const LineView * v, double 
   if (e->object) {
     return box_fragment(b, e, left, right, top, bottom, origin, content_px, line_builder, error);
   }
-  if (e->tree) {
-    /* One of layout-inline's boxes: a fragment for each piece of it on the line (CSS 2 §9.10 and §8.6, CSS Writing
-       Modes 4, 2.4.5), which runs outside the edges drawn there; its border box is that less the margin of each. */
-    for (size_t k = 0; k < l->box_count && r == GLAY_OK; k++) {
-      const GLAYINLINE_BoxPiece * pc = &l->boxes[k];
-      double lo = pc->pos, hi = pc->pos + pc->size;
-      if (pc->box + 1 != e->tree && pc->box + 1 != e->tree2) {
-        continue;
-      }
-      if (!vert) {
-        hi = inter_character_cut(b, e, l, lo, hi);
-      }
-      if (piece_start(e, pc)) {
-        *(high ? &hi : &lo) += high ? -e->ms : e->ms;
-      }
-      if (piece_end(e, pc)) {
-        *(high ? &lo : &hi) += high ? e->me : -e->me;
-      }
-      if (hi < lo) {
-        hi = lo;
-      }
-      r = box_fragment(b, e, lo, hi, top, bottom, origin, content_px, line_builder, error);
+  /* One of layout-inline's boxes (in_tree()): a fragment for each piece of it on the line (CSS 2 §9.10 and §8.6, CSS
+     Writing Modes 4, 2.4.5), which runs outside the edges drawn there; its border box is that less the margin of each. */
+  for (size_t k = 0; k < l->box_count && r == GLAY_OK; k++) {
+    const GLAYINLINE_BoxPiece * pc = &l->boxes[k];
+    double lo = pc->pos, hi = pc->pos + pc->size;
+    if (pc->box + 1 != e->tree && pc->box + 1 != e->tree2) {
+      continue;
     }
-    return r;
+    if (!vert) {
+      hi = inter_character_cut(b, e, l, lo, hi);
+    }
+    if (piece_start(e, pc)) {
+      *(high ? &hi : &lo) += high ? -e->ms : e->ms;
+    }
+    if (piece_end(e, pc)) {
+      *(high ? &lo : &hi) += high ? e->me : -e->me;
+    }
+    if (hi < lo) {
+      hi = lo;
+    }
+    r = box_fragment(b, e, lo, hi, top, bottom, origin, content_px, line_builder, error);
   }
-  /* Set aside by the line height quirk, with no edges of its own: its runs (a hanging one only where it is the first or
-     last), and the pieces of the boxes of layout-inline's inside it, edges and all; each stretch of them that nothing
-     else lies between one fragment, as bidi reordering can split a box's content apart on a line. */
-  {
-    Reach * reach = NULL;
-    size_t n = 0, cap = l->run_count + l->box_count;
-    if (!cap) {
-      return GLAY_OK;
-    }
-    if (!(reach = (Reach *)b->a->calloc_fn(b->a->ctx, cap, sizeof *reach))) {
-      return fail(error, GLAY_ERR_OOM, "Out of memory placing an inline box", NULL);
-    }
-    for (size_t k = 0; k < l->run_count; k++) {
-      const GLAYINLINE_LineRun * run = &l->runs[k];
-      if (!elem_within(b, b->info[run->span].owner, ei) || (run->hanging && k != e->rf && k != e->rl)) {
-        continue;
-      }
-      reach[n].lo = run->pos;
-      reach[n].hi = run->pos + run->advance;
-      n++;
-    }
-    for (size_t k = 0; k < l->box_count; k++) {
-      const GLAYINLINE_BoxPiece * pc = &l->boxes[k];
-      if (pc->box < b->tree_count && elem_within(b, b->tree_elem[pc->box], ei)) {
-        reach[n].lo = pc->pos;
-        reach[n].hi = pc->pos + pc->size;
-        n++;
-      }
-    }
-    /* In order along the line, joined where they meet. */
-    for (size_t i = 1; i < n; i++) {
-      Reach x = reach[i];
-      size_t j = i;
-      while (j > 0 && reach[j - 1].lo > x.lo) {
-        reach[j] = reach[j - 1];
-        j--;
-      }
-      reach[j] = x;
-    }
-    for (size_t i = 0; i < n && r == GLAY_OK;) {
-      double lo = reach[i].lo, hi = reach[i].hi;
-      size_t j = i + 1;
-      while (j < n && reach[j].lo <= hi + v->resolution / 2) {
-        hi = reach[j].hi > hi ? reach[j].hi : hi;
-        j++;
-      }
-      r = box_fragment(b, e, lo, hi < lo ? lo : hi, top, bottom, origin, content_px, line_builder, error);
-      i = j;
-    }
-    b->a->free_fn(b->a->ctx, reach);
-    return r;
-  }
+  return r;
 }
 
 /* One fragment of `box` on a line: `left` to `right` along it, `top` to `bottom` across it (from `origin`). */
@@ -6300,15 +6182,16 @@ static GLAY_Result ruby_make(Para * p, bool * clamped, GLAY_Error * error) {
    (CSS Inline 3, 4), which its content's spans do not carry, and with its inline-axis margin, border and padding at
    each end it is drawn at (CSS 2 §10.3.1; CSS Break 3, 5.4: `clone` draws both on every line). Where an edge is not
    drawn (edge_spans(), refused by the box tree) it is 0. Not one: an initial letter, whose object is in its line with
-   no height (CSS Inline 3, 7.4) and its text laid out on its own; and under the line height calculation quirk an
-   unshifted box with no inline-axis edges, which counts towards its line's height only through its own text (the
-   Quirks Mode Standard; design.md §12, "The line height quirks"), as its spans do. An empty box, or one of forced
-   breaks alone, is an object as long as its edges (leave()), and its box has none of its own. */
+   no height (CSS Inline 3, 7.4) and its text laid out on its own. A box of forced breaks alone is an object as long as
+   its edges (leave()), and its box has none of its own. */
 /* Whether inline box `e` is one of layout-inline's boxes (GLAYINLINE_InlineBox): all but an initial letter, which is
-   laid out on its own, and a box the line height calculation quirk sets aside, unless it is shifted (its shift is
-   carried by what is in it). */
+   laid out on its own. Under the line height quirks a box the line height calculation quirk sets aside is one too, its
+   strut not counted (box_fill()), so that its shift, its `unicode-bidi`, its white space and the metrics its children
+   are aligned against (CSS Inline 3, 4: `text-top`, `middle` and the rest name the parent's) are its own, as in
+   no-quirks mode. */
 static bool in_tree(const GLAY_InlineEnv * env, const Elem * e) {
-  return !e->initial && (!env->line_quirks || !quirk_spared(env, e->style) || shifted(&e->shift));
+  (void)env;
+  return !e->initial;
 }
 
 /* A style in an initial letter's own paragraph (Build::letter_size): at the letter's used size, its line height not
@@ -6344,15 +6227,13 @@ static GLAY_Result box_fill(Para * p, const Elem * e, GLAYINLINE_InlineBox * x, 
   if (shifted(&e->shift)) {
     shift_to(b, e, &x->style.alignment, &x->style.baseline_shift, &x->style.baseline_shift_value, clamped);
   }
-  else if (!e->initial && glay__inline_quirk_applies(env, e->style)) {
-    /* The line height calculation quirk (the Quirks Mode Standard §3.3) on a box in the tree for its inline margins
-       (quirk_spared()): it acts "as if the box had a 'line-height' of zero" on its lines, so its strut is the point at
-       its baseline that a box set aside is (paragraph_make()), at size 0 with a line height of 0. Its text keeps its
-       own spans' styles. A shifted box with the quirk is refused (the box tree's quirk check). */
-    x->style.size = 0;
-    x->style.line_height.kind = GLAYINLINE_LINE_HEIGHT_LENGTH;
-    x->style.line_height.value = 0;
-  }
+  /* The line height calculation quirk (the Quirks Mode Standard §3.3; design.md §12, "The line height quirks"): a box
+     with no inline-axis border or padding (its margins are not among the text's conditions) acts "as if the box had a
+     'line-height' of zero" for the line height calculation on a line where it holds no text, read as contributing
+     nothing: its strut is not counted (layout-inline's `no_strut`), while its style still places it and what it holds
+     (its shift, and the metrics its children are aligned against). On a line where it holds text of its own that text
+     is set in its style, so the text counts all the strut would. */
+  x->no_strut = !e->initial && glay__inline_quirk_applies(env, e->style);
   if (!e->object) {
     x->edge_start = e->start_on && e->edge_first != SIZE_MAX ? e->ms + e->bps : 0;
     x->edge_end = e->end_on && e->edge_last != SIZE_MAX ? e->me + e->bpe : 0;
@@ -6697,11 +6578,9 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
         }
       }
       /* CSS Writing Modes 4, 2.2: an inline box's embedding, override or isolate is its box's in layout-inline's tree,
-         round all its content (box_fill()). An inline box left out of the tree (one the line height calculation quirk
-         sets aside, an initial letter's object) has its control round the span's text instead: the span's nearest such box below the nearest one in
-         the tree, which the box tree lets hold no forced break, no other box of a `unicode-bidi` of its own, and as an
-         isolate one span only (context.c, bidi_check()). An atomic inline's own value is its own content's: its object is
-         in the box it is in. */
+         round all its content (box_fill()). An inline box left out of the tree (an initial letter's, in_tree()) has its
+         control round the span's text instead: the span's nearest such box below the nearest one in the tree. An atomic
+         inline's own value is its own content's: its object is in the box it is in. */
       for (size_t x = owner; x != SIZE_MAX && !in_tree(env, &p->b.elems[x]); x = p->b.elems[x].parent) {
         GLAYINLINE_UnicodeBidi k = bidi_kind(env, p->b.elems[x].style);
         if (k != GLAYINLINE_UNICODE_BIDI_NORMAL) {
@@ -6794,22 +6673,12 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
            §10.8.1), as text of its font would be. */
         ob->ascent = asc + half;
         ob->descent = desc + half;
-        if (env->line_quirks && e->ms == 0 && e->me == 0 && e->bps == 0 && e->bpe == 0) {
-          /* The line height calculation quirk (the Quirks Mode Standard): an inline box with no text and no
-             inline-axis margin, border or padding does not affect the line's height (design.md §12, "The line height
-             quirks"). layout-inline has no object that takes no part in its line box, so this one is a point at its
-             baseline: no extent, and its span set at size 0 with a line height of 0, whose inline box (CSS 2 §10.8.1)
-             is that point. Every line of content set on the baseline reaches it already; a context with content off
-             the baseline is refused (the box tree's quirk check), and a line of nothing else is phantom (§9.4.2). The
-             box's fragment is its content area all the same (box_on_line()). */
-          ob->ascent = 0;
-          ob->descent = 0;
-          ts->size = 0;
-          ts->line_height.kind = GLAYINLINE_LINE_HEIGHT_LENGTH;
-          ts->line_height.value = 0;
-          ts->letter_spacing = 0;
-          ts->word_spacing = 0;
-        }
+        /* The line height calculation quirk (the Quirks Mode Standard §3.3; design.md §12, "The line height quirks"): a
+           box with no text and no inline-axis border or padding (its margins are not among the text's conditions) does
+           not affect the line's height. Its object takes no part in it, and does not make the struts of the boxes it is
+           in count there; the forced breaks after it, which are its content, are text and still do. The box's fragment
+           is its content area all the same (box_on_line()). */
+        ob->no_line_height = glay__inline_quirk_applies(env, e->style);
         ob->alignment = ts->alignment;
         ob->baseline_shift = ts->baseline_shift;
         ob->baseline_shift_value = ts->baseline_shift_value;
@@ -6892,6 +6761,10 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
      line-height is ignored for the minimal height of its line boxes, so the root inline box counts on a line only
      through text of its own there, whose spans carry its style (design.md §12, "The line height quirks"). */
   p->po.strut = !env->line_quirks;
+  /* Under the same quirks only what stays on a line counts towards its height: collapsible white space removed at its
+     start or end (CSS Text 3, 4.1.2) adds nothing, neither its own line height nor the struts of the boxes it is in
+     (design.md §12, "The line height quirks"). */
+  p->po.removed_space_no_height = env->line_quirks;
   p->po.strut_style = &h->strut;
   p->po.font_provider = env->fonts.provider;
   /* CSS Writing Modes 4, 3 and 5.1: the block container's writing mode and text orientation (the latter only matters in

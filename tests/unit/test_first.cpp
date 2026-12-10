@@ -556,8 +556,8 @@ TEST(FirstLine, AnAtomicInlinesContentIsCheckedOnTheLine) {
       {"<span id=s>X</span>", "#a::first-line{font-size:30px} #s{word-space-transform:ideographic-space}", "word-space-transform (1b)"},
       // Refused for its boxes and for its lines (a clamp), in it and in its twin alike: once.
       {"X<span id=s>Y</span>", "#a::first-line{font-size:30px} #s{display:contents;white-space:pre}",
-          "white-space: text with no inline box of its own in layout-inline's paragraph (a display: contents element's, or an "
-          "inline box the line height quirk sets aside) other than the box it is in (1b)"},
+          "white-space: a display: contents element's text (no inline box of its own in layout-inline's paragraph) other than "
+          "the box it is in (3)"},
       {"aaaa bbbb cccc dddd",
           "#a::first-line{word-spacing:1px} #i{width:50px;font-size:10px;line-clamp:2;block-ellipsis:no-ellipsis;text-wrap-style:balance}",
           "text-wrap-style: balance in a paragraph a line clamp truncates with no block ellipsis (layout-inline rebalances the "
@@ -969,29 +969,21 @@ TEST(FirstLetter, InGeneratedContent) {
     EXPECT_EQ(l.at(p.el("#a")).w, px(60));
   }
   {
-    // The letter is checked as a box in the ::before: under the line height quirks, in its white space (the ::before's,
-    // which has edges and so a box of its own), and in its vertical-align, which moves it with no edges.
-    struct Q {
-      const char * sheet;
-      const char * feature;
-    } quirks[] = {
-        {"#a::before{content:'Y';white-space:pre;padding-left:1px} #a::first-letter{color:red}", nullptr},
-        {"#a::before{content:'Y';vertical-align:super} #a::first-letter{font-size:40px}",
-            "an inline box of another font, line-height or vertical-align, or an atomic inline, in an inline box whose "
-            "vertical-align moves it and that has no inline-axis border or padding, in quirks or limited-quirks mode (1b)"},
+    // The letter is checked as a box in the ::before under the line height quirks: in its white space (the ::before's,
+    // a box of its own with edges or without), and in the ::before's vertical-align, which moves it with no edges, its
+    // strut not counted (a box the line height calculation quirk sets aside).
+    static const char * const quirks[] = {
+        "#a::before{content:'Y';white-space:pre;padding-left:1px} #a::first-letter{color:red}",
+        "#a::before{content:'Y';white-space:pre} #a::first-letter{color:red}",
+        "#a::before{content:'Y';vertical-align:super} #a::first-letter{font-size:40px}",
     };
-    for (const Q & k : quirks) {
-      Page p("<div id=a>XX</div>", std::string(kBase) + k.sheet);
+    for (const char * sheet : quirks) {
+      Page p("<div id=a>XX</div>", std::string(kBase) + sheet);
       Context cx(p, false, GLAY_DOCUMENT_QUIRKS);
       Laid l;
       ASSERT_NO_FATAL_FAILURE(lay(l, cx));
-      if (k.feature) {
-        EXPECT_NE(std::find(cx.refused.features.begin(), cx.refused.features.end(), k.feature), cx.refused.features.end()) << k.sheet;
-      }
-      else {
-        EXPECT_TRUE(cx.refused.features.empty()) << k.sheet << ": " << cx.refused.features[0];
-        EXPECT_EQ(letter_texts(l), std::vector<std::string>{"Y"});
-      }
+      EXPECT_TRUE(cx.refused.features.empty()) << sheet << ": " << cx.refused.features[0];
+      EXPECT_EQ(letter_texts(l), std::vector<std::string>{"Y"}) << sheet;
     }
   }
 }

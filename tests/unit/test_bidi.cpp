@@ -20,7 +20,7 @@
 
 // unicode-bidi in inline formatting contexts (step 3.3g; CSS Writing Modes 4, 2.2 to 2.4; CSS 2 §8.6, §9.10): embeddings,
 // overrides, isolates and plaintext on inline boxes and on block containers, nested and across line breaks, an inline box
-// split by reordering, and what a box the line height quirk sets aside cannot carry, refused by name. Text is set in Ahem, whose letters are a
+// split by reordering, and in quirks mode a box the line height quirk sets aside carrying them all. Text is set in Ahem, whose letters are a
 // 1em square and which has no Hebrew: a Hebrew letter is its .notdef glyph, also 1em, and its bidi class is still R.
 
 #include "test_helpers.h"
@@ -403,8 +403,8 @@ TEST(Refusals, NothingRefusedRoundBidiControls) {
   }
 }
 
-// In quirks mode a box the line height calculation quirk sets aside still carries its control, round its text: an
-// override reverses "ab" and "cd" as one, though neither is one of layout-inline's boxes.
+// In quirks mode a box the line height calculation quirk sets aside still carries its control, round all its content: an
+// override reverses "ab" and "cd" as one.
 TEST(Inline, AControlOnABoxTheQuirkSetsAside) {
   Page p("<div><span id=o><span id=p>ab</span><span id=q>cd</span></span></div>",
       std::string(kBase) + "#o{unicode-bidi:bidi-override;direction:rtl}");
@@ -415,41 +415,49 @@ TEST(Inline, AControlOnABoxTheQuirkSetsAside) {
   EXPECT_EQ(l.at(p.el("#p")), R(40, 0, 40, 20));
 }
 
-// In quirks mode an inline box the line height calculation quirk sets aside (no edges, not shifted) is not one of
-// layout-inline's boxes: its control is opened round each text run of its content, which is the same embedding or override
-// for one run or several, and the same isolate for one. Round more than one run an isolate is refused, and any control
-// round a forced break or with another box's control in or round it (each such box refused); a box with edges, or a
-// shifted one, is in the tree and takes them all.
-TEST(Refusals, WhatABoxTheQuirkSetsAsideCannotCarry) {
-  const char * refused = "unicode-bidi other than normal on an inline box the line height calculation quirk sets aside, round "
-                         "more than one text run, a forced line break or another box's unicode-bidi (1b)";
+// In quirks mode an inline box the line height calculation quirk sets aside (no inline-axis border or padding) is one of
+// layout-inline's boxes all the same, its strut not counted (design.md §12, "The line height quirks"), so its control is
+// round all its content as in no-quirks mode: an isolate or plaintext round more than one text run, a control round a
+// forced break or a kept segment break, and one with another box's control in it. On 20px lines of 20px text the quirks
+// change no line's height but one, so every box is where no-quirks mode puts it. The quirks' other differences are
+// left out of the comparison: the root and the body fill the viewport (quirks 3.6, 3.7), and a line holding only text raised
+// 1px is 20px tall, not 21px, the block's strut not counted (quirks 3.4), so the last block is 41px tall, not 42px.
+TEST(Inline, ABoxTheQuirkSetsAsideCarriesItsControl) {
   struct Case {
     const char * body;
     const char * sheet;
-    size_t refused; // how many boxes are refused
+    int quirks_h = 0; // the block's height in quirks mode where it differs
   } cases[] = {
-      {"<div>a<span class=i>b</span></div>", ".i{unicode-bidi:isolate}", 0},
-      {"<div>a<span class=i>b<b>c</b></span></div>", ".i{unicode-bidi:embed;direction:rtl}", 0},
-      {"<div>a<span class=i>b<b>c</b></span></div>", ".i{unicode-bidi:isolate}", 1},
-      {"<div>a<span class=i>b<b>c</b></span></div>", ".i{unicode-bidi:plaintext}", 1},
-      {"<div>a<span class=i>b<b class=i>c</b></span></div>", ".i{unicode-bidi:embed}", 2},
-      {"<div>a<span class=i>b<br>c</span></div>", ".i{unicode-bidi:embed}", 1},
-      {"<div style='white-space:pre'>a<span class=i>b\nc</span></div>", ".i{unicode-bidi:embed}", 1},
-      {"<div>a<span class=i>b<b>c</b></span></div>", ".i{unicode-bidi:isolate;padding-left:1px}", 0},
-      {"<div>a<span class=i>b<br>c</span></div>", ".i{unicode-bidi:embed;vertical-align:1px}", 0},
+      {"<div>a<span class=i>b</span></div>", ".i{unicode-bidi:isolate}"},
+      {"<div>a<span class=i>b<b>c</b></span></div>", ".i{unicode-bidi:embed;direction:rtl}"},
+      {"<div>a<span class=i>b<b>c</b></span></div>", ".i{unicode-bidi:isolate;direction:rtl}"},
+      {"<div>א<span class=i>b<b>c</b></span></div>", ".i{unicode-bidi:plaintext}"},
+      {"<div>a<span class=i>b<b class=i>c</b></span></div>", ".i{unicode-bidi:embed;direction:rtl}"},
+      {"<div>a<span class=i>b<br>c</span></div>", ".i{unicode-bidi:bidi-override;direction:rtl}"},
+      {"<div style='white-space:pre'>a<span class=i>b\nc</span></div>", ".i{unicode-bidi:bidi-override;direction:rtl}"},
+      {"<div>a<span class=i>b<b>c</b></span></div>", ".i{unicode-bidi:isolate;direction:rtl;padding-left:1px}"},
+      {"<div>a<span class=i>b<br>c</span></div>", ".i{unicode-bidi:embed;direction:rtl;vertical-align:1px}", 41},
   };
   for (const Case & k : cases) {
     Page p(k.body, std::string(kBase) + k.sheet);
-    for (GLAY_DocumentMode mode : {GLAY_DOCUMENT_QUIRKS, GLAY_DOCUMENT_NO_QUIRKS}) {
-      Context cx(p, false, mode);
-      Laid discarded;
-      ASSERT_NO_FATAL_FAILURE(lay(discarded, cx));
-      if (k.refused && mode == GLAY_DOCUMENT_QUIRKS) {
-        EXPECT_EQ(cx.refused.features, std::vector<std::string>(k.refused, refused)) << k.body << k.sheet;
-      } else {
-        EXPECT_TRUE(cx.refused.features.empty()) << k.body << k.sheet << mode << ": " << cx.refused.features[0];
+    Context quirks(p, true, GLAY_DOCUMENT_QUIRKS), standard(p, true, GLAY_DOCUMENT_NO_QUIRKS);
+    Laid q, n;
+    ASSERT_NO_FATAL_FAILURE(lay(q, quirks));
+    ASSERT_NO_FATAL_FAILURE(lay(n, standard));
+    const Rect qd = q.at(p.el("div")), nd = n.at(p.el("div"));
+    EXPECT_EQ(qd.h, k.quirks_h ? px(k.quirks_h) : nd.h) << k.body << k.sheet;
+    EXPECT_EQ(qd.y, nd.y) << k.body << k.sheet;
+    for (const char * gone : {"html", "body", "div"}) {
+      q.rects.erase(p.el(gone));
+      n.rects.erase(p.el(gone));
+    }
+    EXPECT_EQ(q.rects, n.rects) << k.body << k.sheet;
+    if (k.quirks_h) {
+      for (auto & lines : n.lines) {
+        lines.second.back().h -= nd.h - px(k.quirks_h); // the last line, the one the block's strut made taller
       }
     }
+    EXPECT_EQ(q.lines, n.lines) << k.body << k.sheet;
   }
 }
 
