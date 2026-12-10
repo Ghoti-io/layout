@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>initial-letter-clamp-ellipsis</title>
+<meta name="spec" content="css-overflow-4 #block-ellipsis; css-inline-3 #initial-letter-multi-line">
+<meta name="assert" content="A line clamp whose clamp point follows one of a multi-line initial letter's line boxes before its last puts the block overflow ellipsis on that line box, after the letter's line, as a child of the root inline box, displacing the letter's text as if wrapping where the mark does not fit. In #a (60px) the 45px letter's second line and the 20px mark do not fit and the line has no soft wrap opportunity: the whole of it is displaced, the line holds the mark and the strut, and #a ends 20px below the letter's first line. In #b (80px) they fit: #b ends at the margin box of the letter's second line. In #c (150px) the letter's second line X X (135px) and the mark do not fit, and it is cut to X, the mark after it. #y, #x and #z follow the blocks.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a, #b, #c { line-clamp: 2; }
+#a { width: 60px; }
+#b { width: 80px; }
+#c { width: 150px; }
+#l, #m, #n { initial-letter: 2; }
+</style>
+<div id="a"><span id="l">X X X</span> X</div>
+<div id="y">X</div>
+<div id="b"><span id="m">X X X</span> X</div>
+<div id="x">X</div>
+<div id="c"><span id="n">XX X X XX</span> X</div>
+<div id="z">X</div>

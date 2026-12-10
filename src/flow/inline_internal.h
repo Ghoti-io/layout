@@ -538,8 +538,9 @@ typedef struct GLAY_InlineDecoration {
  */
 const GLAY_InlineDecoration * glay__inline_run_decorations(const GLAY_Fragment * fragment, size_t run, size_t * count);
 
-/** The glyph data of an initial letter's fragment (an inline box fragment of a ::first-letter with `initial-letter`): its
-    own one-line paragraph's line, laid out at its size, and its text; NULL for any other fragment. */
+/** The glyph data of an initial letter's fragment (an inline box fragment of a ::first-letter, or of an inline box, with
+    `initial-letter`; one per line of a multi-line letter): its own paragraph's line there, laid out at its size, and its
+    text; NULL for any other fragment. */
 const GLAYINLINE_Line * glay__inline_fragment_letter(const GLAY_Fragment * fragment, const char ** text, size_t * length);
 
 #endif // GHOTI_IO_GLAY_INLINE_INTERNAL_H

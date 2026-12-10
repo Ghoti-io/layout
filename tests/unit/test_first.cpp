@@ -1923,17 +1923,19 @@ TEST(InitialLetter, WhatIsBeforeItIsOnItsFirstLine) {
 }
 
 // Its lines before its last are line boxes: a clamp point is between them. One after its first line suppresses the
-// rest; the block overflow ellipsis would go on the line before, which holds only the letter's first line, and that is
-// refused (3.9e6a); with no ellipsis it is laid out.
+// rest; the block overflow ellipsis goes on the line before, which holds only the letter's line (test_clamp.cpp,
+// Clamp.EllipsisOnALineOfAMultiLineInitialLetter and after).
 TEST(InitialLetter, ALineClampAmongItsLines) {
   Multi m = multi("<div id=a><span id=s>X X X</span> <span id=t>X</span></div>",
-      "div{width:60px;max-lines:1;continue:collapse;block-ellipsis:none} #s{initial-letter:2}");
+      "div{width:60px;max-lines:1;continue:collapse} #s{initial-letter:2}");
   EXPECT_TRUE(m.refused.empty()) << m.refused[0];
   EXPECT_EQ(m.a.h, px(45));
   m = multi("<div id=a><span id=s>X X X</span> <span id=t>X</span></div>", "div{width:60px;line-clamp:2} #s{initial-letter:2}");
-  ASSERT_EQ(m.refused.size(), 1u);
-  EXPECT_EQ(m.refused[0], "a block overflow ellipsis on a line that holds only a line of a multi-line initial letter (CSS Overflow 4 puts it "
-                          "on the line before the clamp point) (3.9e6a)");
+  EXPECT_TRUE(m.refused.empty()) << m.refused[0];
+  // In 60px the 45px letter's second line and the 20px mark do not fit: the whole of it is displaced, and the line
+  // holds the mark and the strut (20px) below the letter's first line; the letter's third line is suppressed.
+  EXPECT_EQ(m.s, (std::vector<Rect>{R(0, 0, 45, 45), R(0, 90, 45, 45)}));
+  EXPECT_EQ(m.a.h, px(65));
   // Past its lines, the ellipsis is on a line of the normal text.
   m = multi("<div id=a><span id=s>X X</span> XX XX</div>", "div{width:100px;line-clamp:2} #s{initial-letter:2}");
   EXPECT_TRUE(m.refused.empty()) << m.refused[0];

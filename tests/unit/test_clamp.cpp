@@ -896,6 +896,207 @@ TEST(Clamp, EllipsisOnTheInitialLettersLine) {
   EXPECT_LE(e.start + e.length, 100);
 }
 
+// The fragments of `node` among the children of line `line`, as {x, y, width, height} in the line, px; and in `xs`, where
+// not null, how many characters "X" the initial letter's own line each carries holds.
+std::vector<std::vector<double>> parts_in(const GLAY_Fragment * line, const void * node, std::vector<int> * xs = nullptr) {
+  std::vector<std::vector<double>> out;
+  for (size_t i = 0; line && i < glay_fragment_child_count(line); i++) {
+    const GLAY_Fragment * k = glay_fragment_child(line, i);
+    const GLAY_Box * b = glay_fragment_box(k);
+    if (b && glay_box_node(b) == node) {
+      GLAY_LogicalOffset o = glay_fragment_child_offset(line, i);
+      out.push_back({glay_unit_to_px(o.inline_offset), glay_unit_to_px(o.block_offset), glay_unit_to_px(glay_fragment_size(k).inline_size),
+          glay_unit_to_px(glay_fragment_size(k).block_size)});
+      const char * t = nullptr;
+      size_t n = 0;
+      const GLAYINLINE_Line * l = glay__inline_fragment_letter(k, &t, &n);
+      if (xs) {
+        xs->push_back(l ? (int)std::count(t + l->start, t + std::min(l->end, n), 'X') : -1);
+      }
+    }
+  }
+  return out;
+}
+
+// A multi-line initial letter's lines before its last are line boxes of their own (CSS Inline 3, Multi-line Initial
+// Letters), so a clamp point can follow one, and the block overflow ellipsis goes on a line box whose only content is a
+// line of the letter. It "is wrapped in an anonymous inline whose parent is the block container's root inline box",
+// "placed after any remaining content", in the root's style: after the letter's fragment, 10px. "X X X X X" in
+// `initial-letter: 2` is set at 22.5px, and its lines are each broken in the line box's room.
+struct LetterClamp {
+  double height;
+  std::vector<bool> suppressed;
+  std::vector<Span> e;              // the ellipsis on each line
+  std::vector<std::string> text;    // its text
+  std::vector<double> end, line_h;  // each line's content end and block size
+  std::vector<std::vector<std::vector<double>>> s; // #s's fragments on each line
+  std::vector<std::vector<int>> xs;                 // and the "X"s of the letter's own line each carries
+  std::vector<std::string> refused;
+};
+
+void letter_clamp(LetterClamp & out, const char * html, const std::string & css) {
+  Page p(html, kBase + css);
+  Context cx(p, false);
+  Laid l;
+  out = LetterClamp{};
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  const GLAY_Fragment * a = l.find(p.el("#a"));
+  ASSERT_NE(a, nullptr);
+  out.height = H(a);
+  Lines ls = lines_of(a);
+  out.suppressed = ls.suppressed;
+  for (const GLAY_Fragment * f : ls.f) {
+    std::string t;
+    out.e.push_back(ellipsis_of(f, &t));
+    out.text.push_back(t);
+    out.end.push_back(content_end(f));
+    out.line_h.push_back(H(f));
+    out.xs.emplace_back();
+    out.s.push_back(parts_in(f, p.el("#s"), &out.xs.back()));
+  }
+  out.refused = cx.refused.features;
+}
+
+// "The user agent makes room as necessary ... by displacing content from the end of the line as if wrapping, until the
+// last soft wrap opportunity that would still allow the entire block overflow ellipsis to fit": the letter's line is the
+// line's content. In 40px the letter's second line ("X", 22.5px) and the mark fit: nothing is displaced. The block ends
+// at the margin box of the letter's second line, 45px down; the lines after the clamp point are suppressed.
+TEST(Clamp, EllipsisOnALineOfAMultiLineInitialLetter) {
+  const char * html = "<div id=a><span id=s>X X X X X</span> X</div>";
+  LetterClamp m;
+  ASSERT_NO_FATAL_FAILURE(letter_clamp(m, html, "#a{width:40px;line-clamp:2} #s{initial-letter:2}"));
+  EXPECT_TRUE(m.refused.empty()) << m.refused[0];
+  ASSERT_EQ(m.e.size(), 6u);
+  EXPECT_EQ(m.suppressed, (std::vector<bool>{false, false, true, true, true, true}));
+  Span e = m.e[1];
+  EXPECT_EQ(m.text[1], "\xE2\x80\xA6");
+  EXPECT_DOUBLE_EQ(e.start, 22.5);
+  EXPECT_DOUBLE_EQ(e.length, 10);
+  EXPECT_DOUBLE_EQ(m.e[0].start, -1);
+  EXPECT_EQ(m.s[1], (std::vector<std::vector<double>>{{0, 0, 22.5, 22.5}}));
+  EXPECT_DOUBLE_EQ(m.height, 45);
+  // In 72px its lines are "X X", "X X" and "X": "X X" (67.5px) and the mark do not fit, and "X", before the last soft
+  // wrap opportunity, does. The letter's fragment there is what is left, 22.5px.
+  ASSERT_NO_FATAL_FAILURE(letter_clamp(m, html, "#a{width:72px;line-clamp:2} #s{initial-letter:2}"));
+  ASSERT_EQ(m.e.size(), 3u);
+  EXPECT_EQ(m.s[0], (std::vector<std::vector<double>>{{0, 0, 67.5, 22.5}}));
+  EXPECT_EQ(m.s[1], (std::vector<std::vector<double>>{{0, 0, 22.5, 22.5}}));
+  EXPECT_EQ(m.xs[0], (std::vector<int>{2}));
+  EXPECT_EQ(m.xs[1], (std::vector<int>{1}));
+  EXPECT_DOUBLE_EQ(m.e[1].start, 22.5);
+  EXPECT_DOUBLE_EQ(m.height, 45);
+  // The end edges of an inline box the letter is in, on each of its lines under `box-decoration-break: clone`, are
+  // after the letter's line and before the mark: in 82px, "X X" and the mark fit the letter's 79px room (#w's 3px start
+  // padding before it), but not with #w's 3px end padding after it, so "X X" is cut to "X".
+  ASSERT_NO_FATAL_FAILURE(letter_clamp(m, "<div id=a><b id=w><span id=s>X X X X X</span></b> X</div>",
+      "#a{width:82px;line-clamp:2} #w{padding:0 3px;box-decoration-break:clone} #s{initial-letter:2}"));
+  EXPECT_TRUE(m.refused.empty()) << m.refused[0];
+  EXPECT_EQ(m.s[1], (std::vector<std::vector<double>>{{3, 0, 22.5, 22.5}}));
+  EXPECT_DOUBLE_EQ(m.e[1].start, 28.5);
+  // In 80px the whole of "X X" stays.
+  ASSERT_NO_FATAL_FAILURE(letter_clamp(m, html, "#a{width:80px;line-clamp:2} #s{initial-letter:2}"));
+  EXPECT_EQ(m.s[1], (std::vector<std::vector<double>>{{0, 0, 67.5, 22.5}}));
+  EXPECT_DOUBLE_EQ(m.e[1].start, 67.5);
+}
+
+// "If this results in the entire contents of the line box being displaced, the line box is considered to contain a strut
+// styled according to the root inline box": in 30px the letter's line and the mark do not fit and its line has no soft
+// wrap opportunity, so the whole of it is displaced. No fragment of the letter is on the line, which holds the mark at its
+// start with the strut, 10px; the block ends there (22.5px + 10px). On the letter's first line, it has no fragment at all.
+TEST(Clamp, EllipsisDisplacingAWholeLineOfAnInitialLetter) {
+  const char * html = "<div id=a><span id=s>X X X</span> X</div>";
+  LetterClamp m;
+  ASSERT_NO_FATAL_FAILURE(letter_clamp(m, html, "#a{width:30px;line-clamp:2} #s{initial-letter:2}"));
+  EXPECT_TRUE(m.refused.empty()) << m.refused[0];
+  ASSERT_EQ(m.e.size(), 4u);
+  EXPECT_EQ(m.suppressed, (std::vector<bool>{false, false, true, true}));
+  EXPECT_EQ(m.s[0], (std::vector<std::vector<double>>{{0, 0, 22.5, 22.5}}));
+  EXPECT_TRUE(m.s[1].empty());
+  Span e = m.e[1];
+  EXPECT_DOUBLE_EQ(e.start, 0);
+  EXPECT_DOUBLE_EQ(e.length, 10);
+  EXPECT_DOUBLE_EQ(m.end[1], 0);
+  EXPECT_DOUBLE_EQ(m.line_h[1], 10);
+  EXPECT_DOUBLE_EQ(m.height, 32.5);
+  ASSERT_NO_FATAL_FAILURE(letter_clamp(m, html, "#a{width:30px;line-clamp:1} #s{initial-letter:2}"));
+  EXPECT_EQ(m.suppressed, (std::vector<bool>{false, true, true, true}));
+  EXPECT_TRUE(m.s[0].empty());
+  EXPECT_DOUBLE_EQ(m.e[0].start, 0);
+  EXPECT_DOUBLE_EQ(m.height, 10);
+  // A letter of a definite width is that box whatever its text: displacing its text makes it no narrower, so a line of it
+  // that does not fit with the mark is displaced whole, though its text has a soft wrap opportunity.
+  ASSERT_NO_FATAL_FAILURE(letter_clamp(m, "<div id=a><span id=s>X X<br>X<br>X</span> X</div>",
+      "#a{width:40px;line-clamp:2} #s{initial-letter:2;width:35px}"));
+  EXPECT_TRUE(m.refused.empty()) << m.refused[0];
+  EXPECT_TRUE(m.s[1].empty());
+  EXPECT_DOUBLE_EQ(m.e[1].start, 0);
+  ASSERT_NO_FATAL_FAILURE(letter_clamp(m, "<div id=a><span id=s>X X<br>X<br>X</span> X</div>",
+      "#a{width:45px;line-clamp:2} #s{initial-letter:2;width:35px}"));
+  EXPECT_EQ(m.s[1].size(), 1u);
+  EXPECT_DOUBLE_EQ(m.e[1].start, 35);
+  ASSERT_NO_FATAL_FAILURE(letter_clamp(m, "<div id=a><span id=s>X<br>X X<br>X</span> X</div>",
+      "#a{width:40px;line-clamp:2} #s{initial-letter:2;width:35px}"));
+  EXPECT_TRUE(m.s[1].empty());
+  EXPECT_DOUBLE_EQ(m.e[1].start, 0);
+}
+
+// The mark is part of the line's content: aligned with the letter's line as one ("X" and the mark, 32.5px, centered in
+// 40px), and in a right-to-left paragraph before it on the left. The edges the letter has on each line under
+// `box-decoration-break: clone` are before it.
+TEST(Clamp, EllipsisOnALineOfAnInitialLetterAlignsWithIt) {
+  const char * html = "<div id=a><span id=s>X X X</span> X</div>";
+  LetterClamp m;
+  ASSERT_NO_FATAL_FAILURE(letter_clamp(m, html, "#a{width:40px;line-clamp:2;text-align:center} #s{initial-letter:2}"));
+  EXPECT_EQ(m.s[1], (std::vector<std::vector<double>>{{3.75, 0, 22.5, 22.5}}));
+  EXPECT_DOUBLE_EQ(m.e[1].start, 26.25);
+  ASSERT_NO_FATAL_FAILURE(letter_clamp(m, html, "#a{width:40px;line-clamp:2;direction:rtl} #s{initial-letter:2}"));
+  EXPECT_EQ(m.s[1], (std::vector<std::vector<double>>{{0, 0, 22.5, 22.5}}));
+  EXPECT_DOUBLE_EQ(m.e[1].start, 7.5);
+  ASSERT_NO_FATAL_FAILURE(
+      letter_clamp(m, html, "#a{width:60px;line-clamp:2} #s{initial-letter:2;padding:0 3px;box-decoration-break:clone}"));
+  EXPECT_EQ(m.s[1], (std::vector<std::vector<double>>{{0, 0, 28.5, 22.5}}));
+  EXPECT_DOUBLE_EQ(m.e[1].start, 28.5);
+  // Under a ::first-line, each of its lines being formatted as the first, the letter is set in the first line's style,
+  // and the mark in the root inline box's own (10px).
+  ASSERT_NO_FATAL_FAILURE(letter_clamp(m, html, "#a{width:60px;line-clamp:2} #a::first-line{font-size:15px} #s{initial-letter:2}"));
+  EXPECT_DOUBLE_EQ(m.e[1].length, 10);
+}
+
+// "This must not cause a reevaluation of the effects of the 'continue' property": the letter is in #w, whose 30px line
+// height makes each of the letter's line boxes 30px. Where the mark displaces the whole of the letter's line, #w goes
+// with it and the line is 10px; the automatic clamp point is still measured with the line as it was, 30px.
+TEST(Clamp, AutoClampPointAmongAnInitialLettersLinesIsMeasuredBeforeTheEllipsis) {
+  LetterClamp m;
+  ASSERT_NO_FATAL_FAILURE(letter_clamp(m, "<div id=a><b id=w><span id=s>X X X</span></b> X</div>",
+      "#a{width:30px;continue:collapse;max-height:45px;block-ellipsis:ellipsis} #w{line-height:30px} #s{initial-letter:2}"));
+  EXPECT_TRUE(m.refused.empty()) << m.refused[0];
+  ASSERT_GE(m.e.size(), 2u);
+  EXPECT_EQ(m.suppressed[0], false);
+  EXPECT_EQ(m.suppressed[1], true);
+  EXPECT_DOUBLE_EQ(m.e[0].start, 0);
+  EXPECT_DOUBLE_EQ(m.line_h[0], 10);
+  EXPECT_DOUBLE_EQ(m.height, 10);
+}
+
+// A clamp point right after the letter's line boxes before its last, before the first line of the normal text that
+// holds its last line: that line is suppressed with the letter's fragment on it, and the block ends at the margin box of
+// the letter's line before it, with or without a block overflow ellipsis.
+TEST(Clamp, AClampPointAfterAnInitialLettersLinesBeforeItsLast) {
+  LetterClamp m;
+  ASSERT_NO_FATAL_FAILURE(letter_clamp(m, "<div id=a><span id=s>X X</span> X</div>", "#a{width:30px;max-lines:1;continue:collapse} #s{initial-letter:2}"));
+  EXPECT_TRUE(m.refused.empty()) << m.refused[0];
+  EXPECT_EQ(m.suppressed[0], false);
+  EXPECT_EQ(m.suppressed[1], true);
+  EXPECT_DOUBLE_EQ(m.height, 22.5);
+  ASSERT_NO_FATAL_FAILURE(letter_clamp(m, "<div id=a><span id=s>X X</span> X</div>", "#a{width:40px;line-clamp:1} #s{initial-letter:2}"));
+  EXPECT_DOUBLE_EQ(m.e[0].start, 22.5);
+  EXPECT_DOUBLE_EQ(m.height, 22.5);
+  // And `text-wrap-style: balance` has no line of the normal text kept to rebalance.
+  ASSERT_NO_FATAL_FAILURE(letter_clamp(m, "<div id=a><span id=s>X X</span> X</div>",
+      "#a{width:30px;max-lines:1;continue:collapse;text-wrap-style:balance} #s{initial-letter:2}"));
+  EXPECT_TRUE(m.refused.empty()) << m.refused[0];
+}
+
 // text-fit scales the line with the ellipsis in it, and the lines of what it displaced: "aa bb cc" and the ellipsis,
 // 90px, grow to fill the 100px line.
 TEST(Clamp, TextFitScalesTheEllipsisLine) {
@@ -1221,4 +1422,22 @@ TEST(Clamp, SuppressingAChildPastTheEndIsInvalid) {
 int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
+}
+
+// Under a ::first-line the letter's lines are each formatted as the first, and the mark is the block overflow ellipsis of
+// that paragraph: laid out with a line height of 0, so the strut, the first line's (10px), sets the line it stands on
+// with the root's line height (40px) everywhere else. The letter ("X" per line, 60px) leaves no room for it on its second
+// line: the mark displaces the whole of it and stands at the line's start, below the letter's first line.
+TEST(Clamp, EllipsisOnAnInitialLettersLineUnderAFirstLine) {
+  LetterClamp m;
+  ASSERT_NO_FATAL_FAILURE(letter_clamp(m, "<div id=a><span id=s>X X X</span> X</div>",
+      "#a{width:60px;line-clamp:2;line-height:40px} #a::first-line{line-height:10px} #s{initial-letter:2}"));
+  EXPECT_TRUE(m.refused.empty()) << m.refused[0];
+  ASSERT_EQ(m.e.size(), 4u);
+  EXPECT_EQ(m.suppressed, (std::vector<bool>{false, false, true, true}));
+  EXPECT_DOUBLE_EQ(m.e[1].start, 0);
+  EXPECT_DOUBLE_EQ(m.e[1].length, 10);
+  EXPECT_TRUE(m.s[1].empty());
+  EXPECT_DOUBLE_EQ(m.line_h[1], 10);
+  EXPECT_DOUBLE_EQ(m.height, 70);
 }

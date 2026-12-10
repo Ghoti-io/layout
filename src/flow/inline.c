@@ -1919,7 +1919,8 @@ bool glay__inline_fragment_text_overflow(const GLAY_Fragment * fragment, GLAY_In
 
 const GLAYINLINE_Line * glay__inline_fragment_letter(const GLAY_Fragment * fragment, const char ** text, size_t * length) {
   const GLAY_Box * b = glay_fragment_box(fragment);
-  const LineRef * ref = b && glay__pseudo_first_letter(glay_box_pseudo(b)) ? (const LineRef *)glay__fragment_attachment(fragment) : NULL;
+  /* (A box's fragment carries a line only where it is an initial letter's: letter_on_line().) */
+  const LineRef * ref = b ? (const LineRef *)glay__fragment_attachment(fragment) : NULL;
   if (!ref) {
     return NULL;
   }
@@ -3114,6 +3115,15 @@ typedef struct Letter {
      holder where nothing is before the letter), one line each; the paragraph's lines then begin at the letter (`from`). */
   struct Holder * only[2];
   size_t from;
+  /* A block overflow ellipsis on one of those line boxes (letter_mark()): 1 + that line (0: none). Of the letter the
+     line box is laid out for: `mark_para`, the block container's paragraph made again with the mark in, its holder laid
+     out to that one line (owned). Of that paragraph's own letter: `mark_cut`, the letter's line there as the mark left
+     it where it displaced the end of it (one line of `wrap_para`'s, held; NULL: the whole line stays), and
+     `mark_drops`, where it displaced the whole of it, so that no fragment of the letter is on that line. */
+  size_t mark_on;
+  struct Para * mark_para;
+  struct Holder * mark_cut;
+  bool mark_drops;
 } Letter;
 
 /* CSS Overflow 4's block overflow ellipsis laid out as content (ellipsis_make()): its text put into the paragraph at byte
@@ -3137,6 +3147,10 @@ typedef struct Mark {
      otherwise. The ellipsis goes in when the box is made its object, as the bytes before it are not yet those of the
      text it was placed in. */
   size_t in_object;
+  /* The line box of a multi-line initial letter's line before its last that it goes on (letter_mark()): the letter's
+     object is that line's margin box, `letter_advance` px, not the last line's exclusion. */
+  bool letter_line;
+  double letter_advance;
 } Mark;
 
 typedef struct Build {
@@ -5452,12 +5466,14 @@ static double align_offset(GLAYINLINE_Align align, GLAYINLINE_AlignLast last, bo
    size is (Sizing the Initial Letter Box; its min and max sizes hold it), or its definite one. Where it is automatic its
    place is where the line box's alignment put it (Inline Flow Layout: an initial letter takes part in its line's
    alignment and justification), its content being the line; where it is definite, the box is aligned in it as a whole
-   (a line before the last ends at a forced break: `text-align-last`). */
-static GLAY_Result letter_line_box(const Build * b, const Elem * e, size_t k, double * left, double * width, double * dx, bool * clamped,
-    GLAY_Error * error) {
+   (a line before the last ends at a forced break: `text-align-last`). `margins`, where not NULL, receives its margins on
+   the left and on the right. On the line a block overflow ellipsis goes on, its line is what the mark left of it
+   (Letter::mark_cut). */
+static GLAY_Result letter_line_box(const Build * b, const Elem * e, size_t k, double * left, double * width, double * dx,
+    double * margins, bool * clamped, GLAY_Error * error) {
   const Letter * L = &b->letter;
   const Para * w = L->wrap_para;
-  const GLAYINLINE_Line * l = &w->h->layout.lines[k];
+  const GLAYINLINE_Line * l = L->mark_cut && k + 1 == L->mark_on ? &L->mark_cut->layout.lines[0] : &w->h->layout.lines[k];
   const Elem * root = &w->b.elems[0];
   bool far = box_far_start(e), start_on = k == 0 || e->cloned, end_on = e->cloned;
   double ml = far ? (end_on ? e->me : 0) : (start_on ? e->ms : 0), mr = far ? (start_on ? e->ms : 0) : (end_on ? e->me : 0);
@@ -5490,6 +5506,10 @@ static GLAY_Result letter_line_box(const Build * b, const Elem * e, size_t k, do
     return r;
   }
   *width = glay_unit_to_px(used);
+  if (margins) {
+    margins[0] = ml;
+    margins[1] = mr;
+  }
   if (L->auto_inline) {
     *left = lo - bl;
     *dx = bl - lo;
@@ -5636,7 +5656,7 @@ static GLAY_Result letter_lines(Para * p, const Elem * e, double one_line, bool 
   for (size_t k = 0; k + 1 < n; k++) {
     double left = 0, width = 0, dx = 0, need;
     const bool start_on = k == 0 || e->cloned;
-    if ((r = letter_line_box(b, e, k, &left, &width, &dx, clamped, error)) != GLAY_OK) {
+    if ((r = letter_line_box(b, e, k, &left, &width, &dx, NULL, clamped, error)) != GLAY_OK) {
       return r; /* (`w` is the letter's now) */
     }
     need = (start_on ? e->ms : 0) + width + (e->cloned ? e->me : 0) + ind + outer;
@@ -6539,7 +6559,8 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
            nothing (CSS Inline 3, 7.4: it does not add to the height of the line it is in). */
         GLAYINLINE_InlineObject * ob = &h->objects[o++];
         memset(ob, 0, sizeof *ob);
-        ob->advance = p->b.letter.advance > 0 ? p->b.letter.advance : 0;
+        ob->advance = p->b.mark && p->b.mark->letter_line ? p->b.mark->letter_advance : p->b.letter.advance;
+        ob->advance = ob->advance > 0 ? ob->advance : 0;
         ob->break_before = false;
         ob->break_after = false;
         ob->break_transparent = false;
@@ -6776,6 +6797,11 @@ static void paragraph_free(const GLAY_Allocator * a, Para * p) {
   }
   holder_release(p->b.letter.only[0]);
   holder_release(p->b.letter.only[1]);
+  holder_release(p->b.letter.mark_cut);
+  if (p->b.letter.mark_para) {
+    paragraph_free(a, p->b.letter.mark_para);
+    a->free_fn(a->ctx, p->b.letter.mark_para);
+  }
   for (size_t i = 0; p->fit && i < p->fit_count; i++) {
     holder_release(p->fit[i]);
   }
@@ -7256,7 +7282,7 @@ static GLAY_Result letter_content(const Build * b, Para * lp, Holder * h, size_t
   lv.info = lp->b.info;
   lv.spans = h->spans;
   lv.text = h->text;
-  lv.resolution = glayinline_paragraph_resolution(h->paragraph);
+  lv.resolution = glayinline_paragraph_resolution(h->paragraph ? h->paragraph : h->base->paragraph);
   lv.scale = 1;
   lp->b.clamped = b->clamped;
   lp->b.frag_dx = dx;
@@ -7285,9 +7311,10 @@ static GLAY_Result letter_on_line(Build * b, const GLAYINLINE_Line * l, const GL
   double left = 0, width = L->box_width, dx = 0;
   double top = line_top + L->box_top;
   double height = L->box_height;
+  bool cut = !last && L->mark_cut && k + 1 == L->mark_on;
   Para * lp = last ? L->para : L->wrap_para;
-  Holder * h = last ? L->h : L->wrap_para->h;
-  size_t li = last ? L->last_line : k;
+  Holder * h = last ? L->h : cut ? L->mark_cut : L->wrap_para->h;
+  size_t li = last ? L->last_line : cut ? 0 : k;
   GLAY_FragmentBuilder * fb = NULL;
   GLAY_Fragment * frag = NULL;
   GLAY_LogicalSize size;
@@ -7300,8 +7327,16 @@ static GLAY_Result letter_on_line(Build * b, const GLAYINLINE_Line * l, const GL
     left = run->pos + (box_far_start(e) ? e->me : (L->start_on ? e->ms : 0));
     dx = box_far_start(e) ? e->bpe : (L->start_on ? e->bps : 0);
   }
-  else if ((r = letter_line_box(b, e, k, &left, &width, &dx, b->clamped, error)) != GLAY_OK) {
-    return r;
+  else {
+    double m[2] = {0, 0};
+    if ((r = letter_line_box(b, e, k, &left, &width, &dx, m, b->clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    if (k + 1 == L->mark_on) {
+      /* The line a block overflow ellipsis goes on (letter_mark()): the letter's object there is this line's margin
+         box, and layout-inline placed it, with the mark after it, as the line's content. */
+      left = run->pos + m[0];
+    }
   }
   if ((r = glay_fragment_builder_create(b->a, e->box, b->flow, &fb, error)) != GLAY_OK) {
     return r;
@@ -8088,6 +8123,225 @@ static GLAY_Result letter_only_make(Para * p, double width, GLAY_Error * error) 
   return GLAY_OK;
 }
 
+/* Line `k` of a multi-line initial letter's own paragraph `w` (Letter::wrap_para) laid out again from its start to byte
+   `cut`, in the line box its lines are broken in (`left`, `room`), as one line: what a block overflow ellipsis leaves
+   of it (letter_mark()). The holder shares `w`'s text, objects and span data, and holds `w`'s. */
+static GLAY_Result letter_cut_hold(const GLAY_Allocator * a, Para * w, size_t k, size_t cut, double left, double room, Holder ** out,
+    GLAY_Error * error) {
+  Holder * h = w->h, * oh;
+  GLAYINLINE_FlowOptions fo;
+  GLAYINLINE_Error ie;
+  GLAYINLINE_Result lr;
+  LetterRoom lroom;
+  *out = NULL;
+  if (!(oh = holder_new(a))) {
+    return fail(error, GLAY_ERR_OOM, "Out of memory laying out an initial letter's line", NULL);
+  }
+  *out = oh;
+  oh->text = h->text;
+  oh->text_length = h->text_length;
+  oh->objects = h->objects;
+  oh->decos = h->decos;
+  oh->deco_start = h->deco_start;
+  oh->deco_spans = h->deco_spans;
+  oh->ruby_of = h->ruby_of;
+  oh->ruby_of_count = h->ruby_of_count;
+  oh->strut = h->strut;
+  oh->base = h;
+  gcu_atomic_size_fetch_add(&h->refs, 1);
+  if (!(oh->spans = (GLAYINLINE_TextSpan *)a->calloc_fn(a->ctx, w->b.count, sizeof *oh->spans))) {
+    return fail(error, GLAY_ERR_OOM, "Out of memory laying out an initial letter's line", NULL);
+  }
+  memcpy(oh->spans, h->spans, w->b.count * sizeof *oh->spans);
+  memset(&fo, 0, sizeof fo);
+  memset(&ie, 0, sizeof ie);
+  lroom.left = left;
+  lroom.width = room > 0 ? room : 0;
+  fo.boxes = letter_room_box;
+  fo.ctx = &lroom;
+  fo.policy = GLAYINLINE_FLOW_PROGRESS;
+  fo.start_byte = h->layout.lines[k].start;
+  fo.end_byte = cut >= w->b.length ? 0 : cut;
+  if ((lr = glayinline_paragraph_layout_boxes(h->paragraph, &fo, &oh->layout, &ie)) != GLAYINLINE_OK) {
+    return to_glay(lr, &ie, error);
+  }
+  oh->laid_out = true;
+  if (oh->layout.stopped_by_budget) {
+    return fail(error, GLAY_ERR_LIMIT, "layout-inline ran out of its budget laying a paragraph out", "layout-inline");
+  }
+  if (oh->layout.line_count != 1) {
+    return fail(error, GLAY_ERR_INTERNAL, "layout-inline broke what a block overflow ellipsis left of an initial letter's line",
+        "layout-inline");
+  }
+  return GLAY_OK;
+}
+
+/* CSS Overflow 4's block overflow ellipsis on line box `j` of a multi-line initial letter's lines before its last
+   (letter_only_make()), whose only content is the letter's line `j` (nothing but collapsible spaces can be before a
+   letter, and a line's start drops them): the line before a clamp point among them. The paragraph is `lp` (the first line's where `twin`, else the ordinary `o`).
+   The mark is "wrapped in an anonymous inline whose parent is the block container's root inline box", in the ordinary
+   root inline box's style, "placed after any remaining content": after the letter's fragment, outside the letter and
+   the inline boxes it is in, which are split there as at any ellipsis (boxes_make()). The user agent "makes room as
+   necessary ... by displacing content from the end of the line as if wrapping, until the last soft wrap opportunity
+   that would still allow the entire block overflow ellipsis to fit": the letter's line is the line's content, broken
+   by the usual rules (Multi-line Initial Letters), so it is its text that is displaced. In order, the first that fits
+   the line box: the whole of the letter's line; the letter's line to layout-inline's cut in it (a letter of a definite
+   width is that wide whatever its text, so its cut fits only where the whole did); and none of it, the
+   line then holding "a strut styled according to the root inline box" and the mark. The block container's paragraph
+   is made again with the mark in (Mark::letter_line: the letter's object is that line's margin box) and laid out from
+   the line box's start to the mark's end (`L->mark_para`). */
+static GLAY_Result letter_mark(Relay * x, Para * o, Para * lp, bool twin, size_t j, bool * clamped, GLAY_Error * error) {
+  const GLAY_Allocator * a = x->a;
+  Letter * L = &lp->b.letter;
+  const Elem * e = &lp->b.elems[L->elem];
+  Para * w = L->wrap_para;
+  const GLAYINLINE_Line * wl;
+  char * text = NULL;
+  size_t length = 0;
+  size_t start = lp->b.info[e->last].start, end = lp->b.info[e->last].end;
+  double advance = 0, room = glay_unit_to_px(x->content_inline), trail = 0;
+  Holder * probe = NULL;
+  GLAY_Result r;
+  if (!w || j + 1 >= L->lines || !L->only[j ? 1 : 0]) {
+    return fail(error, GLAY_ERR_INTERNAL, "A multi-line initial letter's lines were not laid out", NULL);
+  }
+  wl = &w->h->layout.lines[j];
+  if ((r = ellipsis_text(x->env, box_style(x->box), o->po.white_space_collapse, o->h->strut.content_language, &text, &length, error)) !=
+          GLAY_OK ||
+      !text) {
+    return r;
+  }
+  /* (Laid out in its line's direction, its bidi paragraph's.) */
+  if ((r = mark_advance(a, o, L->only[j ? 1 : 0]->layout.lines[0].rtl ? GFNT_BIDI_RTL : GFNT_BIDI_LTR, text, length, &advance, error)) !=
+      GLAY_OK) {
+    goto done;
+  }
+  /* What else the line holds after the letter's line: the end edges of the inline boxes it is in, where each line has
+     them (`box-decoration-break: clone`). */
+  for (size_t k = e->parent; k != SIZE_MAX; k = lp->b.elems[k].parent) {
+    const Elem * q = &lp->b.elems[k];
+    trail += q->cloned ? q->me + q->bpe : 0;
+  }
+  for (int c = 0; c < 3; c++) {
+    Mark mark;
+    Para o2, f2, * mp, * keep;
+    bool twin2 = false, fits;
+    size_t cut = 0;
+    GLAYINLINE_FlowOptions fo;
+    GLAYINLINE_Error ie;
+    GLAYINLINE_Result lr;
+    LetterRoom lroom;
+    ParaLetter pl;
+    double ladv = 0;
+    if (c == 1) {
+      if ((r = cut_at(w, j, advance + trail, &cut, error)) != GLAY_OK) {
+        goto done;
+      }
+      if (cut <= wl->start || cut >= wl->end) {
+        continue; /* (no opportunity in it: none of it stays; or its end, tried whole) */
+      }
+      if ((r = letter_cut_hold(a, w, j, cut, L->line_left, L->line_room, &probe, error)) != GLAY_OK) {
+        goto done;
+      }
+      L->mark_cut = probe;
+      L->mark_on = j + 1;
+    }
+    if (c < 2) {
+      double left = 0, width = 0, dx = 0, m[2] = {0, 0};
+      r = letter_line_box(&lp->b, e, j, &left, &width, &dx, m, clamped, error);
+      L->mark_cut = NULL;
+      L->mark_on = 0;
+      holder_release(probe);
+      probe = NULL;
+      if (r != GLAY_OK) {
+        goto done;
+      }
+      ladv = m[0] + width + m[1];
+    }
+    memset(&mark, 0, sizeof mark);
+    mark.text = text;
+    mark.length = length;
+    mark.at = c < 2 ? end : start;
+    mark.style = box_style(x->box);
+    mark.stable = true;
+    mark.line_start = start;
+    mark.in_first = twin;
+    mark.in_object = SIZE_MAX;
+    mark.letter_line = true;
+    mark.letter_advance = ladv;
+    memset(&o2, 0, sizeof o2);
+    memset(&f2, 0, sizeof f2);
+    memset(&pl, 0, sizeof pl);
+    pl.room = room;
+    if ((r = paragraphs_make(x->env, x->box, x->flow, x->content_inline, &x->content_inline, x->letter_basis, x->atoms, x->atom_count, 0,
+             &pl, &mark, a, x->fl, &o2, &f2, &twin2, clamped, error)) != GLAY_OK) {
+      paragraph_free(a, &o2);
+      paragraph_free(a, &f2);
+      goto done;
+    }
+    mp = twin2 ? &f2 : &o2;
+    if (twin2 != twin || mp->b.letter.lines != L->lines || !mp->b.letter.wrap_para || mp->h->mark_start == mp->h->mark_end) {
+      paragraph_free(a, &o2);
+      paragraph_free(a, &f2);
+      r = fail(error, GLAY_ERR_INTERNAL, "A paragraph made again with a block overflow ellipsis had another initial letter", NULL);
+      goto done;
+    }
+    memset(&fo, 0, sizeof fo);
+    memset(&ie, 0, sizeof ie);
+    lroom.left = 0;
+    lroom.width = room > 0 ? room : 0;
+    fo.boxes = letter_room_box;
+    fo.ctx = &lroom;
+    fo.policy = GLAYINLINE_FLOW_PROGRESS;
+    fo.start_byte = start;
+    fo.end_byte = mp->h->mark_end >= mp->b.length ? 0 : mp->h->mark_end;
+    lr = glayinline_paragraph_layout_boxes(mp->h->paragraph, &fo, &mp->h->layout, &ie);
+    if (lr == GLAYINLINE_OK) {
+      mp->h->laid_out = true;
+    }
+    if (lr != GLAYINLINE_OK || mp->h->layout.stopped_by_budget || mp->h->layout.line_count != 1 ||
+        mp->h->layout.lines[0].end < mp->h->mark_end) {
+      r = lr != GLAYINLINE_OK                ? to_glay(lr, &ie, error)
+          : mp->h->layout.stopped_by_budget ? fail(error, GLAY_ERR_LIMIT, "layout-inline ran out of its budget laying a paragraph out", "layout-inline")
+                                            : fail(error, GLAY_ERR_INTERNAL, "layout-inline broke the line a block overflow ellipsis goes on",
+                                                  "layout-inline");
+      paragraph_free(a, &o2);
+      paragraph_free(a, &f2);
+      goto done;
+    }
+    fits = mp->h->layout.lines[0].extent <= mp->h->layout.lines[0].box.width + 1.0 / 128;
+    if (!fits && c < 2) {
+      paragraph_free(a, &o2);
+      paragraph_free(a, &f2);
+      continue;
+    }
+    if (!(keep = (Para *)a->calloc_fn(a->ctx, 1, sizeof *keep))) {
+      paragraph_free(a, &o2);
+      paragraph_free(a, &f2);
+      r = fail(error, GLAY_ERR_OOM, "Out of memory holding a block overflow ellipsis's line", NULL);
+      goto done;
+    }
+    *keep = *mp;
+    paragraph_free(a, twin2 ? &o2 : &f2);
+    L->mark_para = keep;
+    L->mark_on = j + 1;
+    L->mark_drops = c == 2;
+    keep->b.letter.mark_on = j + 1;
+    keep->b.letter.mark_drops = c == 2;
+    if (c == 1) {
+      /* Its line as the mark leaves it, from its own paragraph (the same text as `w`'s). */
+      Letter * K = &keep->b.letter;
+      r = letter_cut_hold(a, K->wrap_para, j, cut, K->line_left, K->line_room, &K->mark_cut, error);
+    }
+    goto done;
+  }
+  r = fail(error, GLAY_ERR_INTERNAL, "No line was made for a block overflow ellipsis", NULL);
+done:
+  holder_release(probe);
+  a->free_fn(a->ctx, text);
+  return r;
+}
+
 /* Each line of `p`'s layout a fragment, a child of `builder` at `*top` below `origin`, on from there. Under a line clamp
    (`em`), the lines after the clamp point are laid out and marked visually suppressed, and what the clamp needs measured
    is (Emit). */
@@ -8289,18 +8543,23 @@ static GLAY_Result emit_letter_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY
     return fail(error, GLAY_ERR_INTERNAL, "A multi-line initial letter's lines were not laid out", NULL);
   }
   for (size_t k = 0; k + 1 < L->lines; k++) {
-    Holder * lh = L->only[k == 0 ? 0 : 1];
+    /* The line a block overflow ellipsis goes on is its own paragraph's, the mark in (letter_mark()). */
+    Para * kp = k + 1 == L->mark_on && L->mark_para ? L->mark_para : p;
+    Holder * lh = kp != p ? kp->h : L->only[k == 0 ? 0 : 1];
     const GLAYINLINE_Line * l = &lh->layout.lines[0];
+    const GLAYINLINE_Line * pre_l = &L->only[k == 0 ? 0 : 1]->layout.lines[0];
     LineView v;
     GLAY_FragmentBuilder * lb = NULL;
     GLAY_Fragment * lf = NULL;
     GLAY_LogicalSize ls;
     GLAY_LogicalOffset at;
     GLAY_LogicalRect ov, flat;
-    GLAY_Unit height, gap;
+    GLAY_Unit height, height_pre, gap;
     LineRef * ref;
     bool suppressed;
+    /* (Its block size as laid out without the mark, which "must not cause a reevaluation" of the clamp point.) */
     if (!glay_unit_from_measure(line_thickness(flow, l), &height, clamped) ||
+        !glay_unit_from_measure(line_thickness(flow, pre_l), &height_pre, clamped) ||
         !glay_unit_from_measure(L->step - line_thickness(flow, l), &gap, clamped)) {
       return fail(error, GLAY_ERR_INTERNAL, "layout-inline gave a line a height that is not a number", "layout-inline");
     }
@@ -8314,10 +8573,10 @@ static GLAY_Result emit_letter_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY
     suppressed = em->clamping && em->count.found;
     memset(&v, 0, sizeof v);
     v.line = l;
-    v.info = p->b.info;
+    v.info = kp->b.info;
     v.spans = lh->spans;
     v.text = lh->text;
-    v.resolution = glayinline_paragraph_resolution(p->h->paragraph);
+    v.resolution = glayinline_paragraph_resolution(kp->h->paragraph);
     v.scale = 1;
     if ((r = glay_fragment_builder_create(a, NULL, flow, &lb, error)) != GLAY_OK) {
       return r;
@@ -8336,13 +8595,13 @@ static GLAY_Result emit_letter_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY
       glay_fragment_builder_discard(lb);
       return r;
     }
-    r = boxes_on_line(&p->b, &v, 0, width, lb, error);
+    r = boxes_on_line(&kp->b, &v, 0, width, lb, error);
     for (size_t j = 0; j < l->run_count && r == GLAY_OK; j++) {
-      if (p->b.info[l->runs[j].span].initial) {
-        r = letter_on_line(&p->b, l, &l->runs[j], k, width, l->box.y, lb, error);
+      if (kp->b.info[l->runs[j].span].initial) {
+        r = letter_on_line(&kp->b, l, &l->runs[j], k, width, l->box.y, lb, error);
       }
-      else if (p->b.info[l->runs[j].span].atom != SIZE_MAX) {
-        r = atom_on_line(&p->b, lh->spans, l, &l->runs[j], width, lb, error);
+      else if (kp->b.info[l->runs[j].span].atom != SIZE_MAX) {
+        r = atom_on_line(&kp->b, lh->spans, l, &l->runs[j], width, lb, error);
       }
     }
     if (r == GLAY_OK) {
@@ -8389,14 +8648,14 @@ static GLAY_Result emit_letter_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY
       out->has_lines = true;
     }
     *top = glay_unit_add(*top, height, clamped);
-    em->top_pre = glay_unit_add(em->top_pre, height, clamped);
+    em->top_pre = glay_unit_add(em->top_pre, height_pre, clamped);
     if (!suppressed) {
       em->prev_end = *top;
       em->prev_end_pre = em->top_pre;
     }
     /* The next line box is below the letter's margin box on this one. */
     *top = glay_unit_add(*top, gap, clamped);
-    em->top_pre = glay_unit_add(em->top_pre, gap, clamped);
+    em->top_pre = glay_unit_add(em->top_pre, glay_unit_sub(glay_unit_add(gap, height, clamped), height_pre, clamped), clamped);
   }
   return GLAY_OK;
 }
@@ -8536,7 +8795,7 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   bool twin = false, clamp_found = false;
   double shift = 0, trim_start = 0, trim_end = 0, pre_height = 0;
   size_t pre = 0;         /* a multi-line initial letter's lines before its last */
-  size_t letter_kept = 0; /* of its lines, how many are before a clamp point among them (0: none is) */
+  size_t letter_kept = 0; /* of its line boxes before its last, how many are before a clamp point among or right after them (0: none) */
   const Letter * letter;
   GLAY_Unit top = glay_unit_zero(), lift;
   ParaLetter pl;
@@ -8611,7 +8870,7 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
     size_t eli = SIZE_MAX;
     bool balance = p.po.text_wrap_style == GLAYINLINE_TEXT_WRAP_BALANCE; /* (before ellipsis_make() lays it out as stable) */
     ClampCount c;
-    bool ellipsis_some = false;
+    bool among = false; /* the clamp point is among the letter's line boxes, or the opportunity right after them */
     em.clamping = true;
     em.count.lines = clamp->lines;
     em.count.skip = clamp->skip;
@@ -8627,19 +8886,27 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
       clamp_plan(&laid, c, clamp->follows, &ep, &eli, &clamp_found);
     }
     if (pre && clamp_found && !ep) {
-      char * text = NULL;
-      size_t length = 0;
-      if ((r = ellipsis_text(env, box_style(box), p.po.white_space_collapse, p.h->strut.content_language, &text, &length, error)) != GLAY_OK) {
+      /* Before the clamp point: `letter_kept` of its line boxes, or all of them where it is the opportunity after the
+         last (before the first line of the normal text, which holds the letter's last line). The block overflow
+         ellipsis goes on the last of them (letter_mark()). */
+      Relay x;
+      among = true;
+      letter_kept = letter_kept ? letter_kept : pre;
+      memset(&x, 0, sizeof x);
+      x.env = env;
+      x.box = box;
+      x.flow = flow;
+      x.content_inline = content_inline;
+      x.letter_basis = letter_basis;
+      x.atoms = atoms;
+      x.atom_count = atom_count;
+      x.a = a;
+      x.fl = &fl;
+      x.room = &room;
+      x.top = shift + pre_height;
+      if ((r = letter_mark(&x, &p, twin ? &q : &p, twin, letter_kept - 1, clamped, error)) != GLAY_OK) {
         goto done;
       }
-      ellipsis_some = text != NULL;
-      a->free_fn(a->ctx, text);
-    }
-    if (ellipsis_some) {
-      inline_refuse(out,
-          "a block overflow ellipsis on a line that holds only a line of a multi-line initial letter (CSS Overflow 4 puts it "
-          "on the line before the clamp point)",
-          "3.9e6a");
     }
     em.plan_found = clamp_found;
     if (ep) {
@@ -8673,13 +8940,14 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
           "would go inside the base)",
           "1b");
     }
-    if (balance && (clamp_found || ep) && p.ellipsis_line == SIZE_MAX && (!twin || q.ellipsis_line == SIZE_MAX)) {
+    if (balance && !among && (clamp_found || ep) && p.ellipsis_line == SIZE_MAX && (!twin || q.ellipsis_line == SIZE_MAX)) {
       /* "layout must first be computed as if 'text-wrap-style' were set to 'stable'. Then, after any excess content has
          been truncated and after any necessary block overflow ellipsis has been inserted, the remaining content must be
          rebalanced" (css-overflow-4). Where a mark goes in, layout-inline breaks the paragraph as stable and rebalances
          what is kept (GLAYINLINE_ParagraphOptions::block_ellipsis_box); where none does (`block-ellipsis: no-ellipsis`, or a
          mark with no text), the lines here are balanced over the whole paragraph and then truncated, and layout-inline
-         has no way to rebalance only what a clamp keeps. */
+         has no way to rebalance only what a clamp keeps. Where the clamp point is among a multi-line initial letter's
+         line boxes, no line of the paragraph is kept, and there is nothing to rebalance. */
       inline_refuse(out,
           "text-wrap-style: balance in a paragraph a line clamp truncates with no block ellipsis (layout-inline rebalances "
           "the lines kept only around an ellipsis's box)",
@@ -8744,9 +9012,11 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
     /* A letter that reaches below the last line: the block holds it. Its exclusion of the blocks after it, as a float's,
        is step 7's. */
     GLAY_Unit bottom;
-    /* (Its last kept line's, where a clamp point is among its lines.) */
-    double last_top = shift + (letter_kept ? (double)(letter_kept - 1) * letter->step : pre_height);
-    if (glay_unit_from_measure(last_top + letter->bottom, &bottom, clamped)) {
+    /* (Its last kept line's, where a clamp point is among its lines: the one the block overflow ellipsis is on, unless
+       the mark displaced all of the letter's line there, and then none where that is its first.) */
+    size_t shown = letter_kept && letter->mark_drops ? letter_kept - 1 : letter_kept;
+    double last_top = shift + (letter_kept ? (double)(shown ? shown - 1 : 0) * letter->step : pre_height);
+    if ((!letter_kept || shown) && glay_unit_from_measure(last_top + letter->bottom, &bottom, clamped)) {
       if (glay_unit_cmp(bottom, top) > 0) {
         top = bottom;
       }

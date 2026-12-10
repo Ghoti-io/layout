@@ -2518,11 +2518,31 @@ positions, edges and sizes. The readings built:
 - In the intrinsic sizes a letter breaks at every opportunity at min-content,
   each line before its last needing its margin box and the indent, and is one
   line at max-content.
-- A clamp point between two of its line boxes suppresses the rest, the letter's
-  later lines and the text among them. The block overflow ellipsis then goes on
-  a line box that holds only a line of the letter, which is refused (3.9e6a:
-  where in a line of the letter's own content the mark goes); with
-  `block-ellipsis: none` it is laid out.
+- A clamp point between two of its line boxes, or right after the last of
+  them, suppresses the rest: the letter's later lines and the text among them.
+  The block ends at the margin box of the letter's last line kept.
+- The block overflow ellipsis then goes on a line box whose only content is a
+  line of the letter (`letter_mark()`). CSS Overflow 4 leaves open whose mark
+  that is; the reading built takes each of its sentences as on any line. The
+  mark "is wrapped in an anonymous inline whose parent is the block container's
+  root inline box", in that box's style, and "placed after any remaining
+  content": after the letter's fragment, outside it and the inline boxes it is
+  in. "The user agent makes room as necessary ... by displacing content from the
+  end of the line as if wrapping, until the last soft wrap opportunity ... that
+  would still allow the entire block overflow ellipsis to fit": the letter's
+  line is the line's content, broken "according to the usual text-wrapping
+  rules", so its text is what is displaced. The line keeps the whole of it if
+  the mark fits after it; else it is cut at layout-inline's cut in it; else none
+  of it stays, and "the line box is considered to contain a strut styled
+  according to the root inline box", the letter having no fragment there (and
+  none at all where that is its first line). A letter of a definite inline size
+  is its box whatever its text, which no displacing makes narrower: its line
+  stays whole or goes. The block container's paragraph is made again with the
+  mark in, the letter's object on that line its margin box there, and laid out
+  from the line box's start to the mark's end, so the mark and what is left of
+  the letter's line are aligned together. Neither pinned browser makes an
+  initial letter of an inline box, so neither can be probed for this (corpus
+  `initial-letter-clamp-ellipsis`, ruled against both).
 
 Firefox makes no initial letter of a span or a letter that wraps, and Chromium
 lays a letter that would wrap out as one line (corpus `initial-letter-wider`,
@@ -2978,8 +2998,6 @@ state reaches it in them.
   an inline box whose `vertical-align` moves it (1b, "Line heights" above).
 - Of transforms ("Transforms" below), 3.9e5: an `offset-path` other than
   `none`.
-- 3.9e6a: a block overflow ellipsis that would go on a line box holding only
-  a line of a multi-line initial letter ("Multi-line initial letters" above).
 - What layout-inline cannot express of the line height quirks (1b, above).
 - `leader()` in `content` (1b): it is a string repeated to fill the room left
   on its line between the content before and after it, at least one whole
