@@ -247,6 +247,12 @@ typedef struct BlockLocal {
      baseline. Its paint containment is in `ov`, and its independence in `independent`. */
   bool contain_inline, contain_block, contain_layout, contain_paint;
   GLAY_Unit cis_inline, cis_block;
+  /* Measuring: whether an `auto` scrollbar that scrolls the block axis shows at the box's max-content and min-content
+     sizes, whose gutters (`bar_gutter`, in the inline axis) they then hold (measure_scrollbar()); `trial` is how far that
+     has got (0 not started, 1 laid out at the max-content size, 2 at the min-content size, 3 done). */
+  uint8_t trial;
+  bool bar_at_max, bar_at_min;
+  GLAY_Unit bar_gutter;
   bool clamped;
   /* Line clamping (CSS Overflow 4; design.md §12, "Line clamping"): the clamp counted through the box's content, its
      space's or, as a line-clamp container, its own pass's (`active` false: none counts here), and what it found. Once the
@@ -1219,9 +1225,8 @@ static GLAY_Result read_containment(const GLAY_BlockModeData * data, const GLAY_
    `visible`: an anonymous box (`overflow` is not inherited, and none of its box properties apply), the one whose values
    went to the viewport (CSS Overflow 3, 3.3), and one whose scrollbars box generation refused (a refused value is laid
    out as its initial one). A scrollbar shows for `scroll`, and for `auto` once layout found the content overflowing
-   (finish()); in a measure only `scroll` and `scrollbar-gutter: stable` take room, an `auto` scrollbar's room coming out
-   of the content when it shows (CSS Sizing 4, "Interaction With overflow: auto", whose example sizes a `max-content`
-   box with `overflow: auto` so). */
+   (finish()); in a measure `scroll` and `scrollbar-gutter: stable` take room here, and an `auto` scrollbar's room where
+   it shows at an intrinsic size (measure_scrollbar()). */
 static GLAY_Result read_overflow(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
   const GLAY_Box * box = glay_step_box(step);
   const GMARK_CSS_Computed_Style * style = style_of(box);
@@ -2281,17 +2286,103 @@ static GLAY_Result atom_measure(const GLAY_BlockModeData * data, GLAY_ModeStep *
   return GLAY_OK;
 }
 
-/* The box's min-content and max-content sizes: the largest of its content's, which never go below zero, and its own
-   inline padding and border. */
+/* The box's min-content and max-content sizes before an `auto` scrollbar's gutter: the largest of its content's, which
+   never go below zero, and its own inline padding and border (which hold the gutters it always has, begin()). */
+static void measure_sizes(BlockLocal * l, GLAY_Unit * min, GLAY_Unit * max) {
+  GLAY_Unit pb = glay_unit_add(glay_unit_add(l->padding.inline_start, l->padding.inline_end, &l->clamped),
+      glay_unit_add(l->border.inline_start, l->border.inline_end, &l->clamped), &l->clamped);
+  *min = glay_unit_add(glay_unit_max_of(l->acc.min_content, glay_unit_zero()), pb, &l->clamped);
+  *max = glay_unit_add(glay_unit_max_of(l->acc.max_content, glay_unit_zero()), pb, &l->clamped);
+  /* A child's max-content contribution is never below its min-content one, so neither is the largest of them. */
+  *max = glay_unit_max_of(*max, *min);
+}
+
+/* Whether the box's `auto` scrollbar that scrolls the block axis (its gutter in the inline axis) is part of its
+   intrinsic sizes. CSS Overflow 3, 5.1: "When the box is intrinsically sized, this reserved space is added to the size
+   of its contents ... UAs must start with the assumption that no scrollbars are needed, and recalculate sizes if it
+   turns out they are". An intrinsic size is the box's size under a min-content or max-content constraint (CSS Sizing
+   3), so the box is laid out at each, as no scrollbar leaves it, and the one at which the scrollbar shows holds its
+   gutter. Under size containment in the block axis the scrollbar is not "a consequence of contain-intrinsic-size", but
+   the box is "sized as if it generated those scrollbar(s)" when content of its `contain-intrinsic-block-size` would
+   overflow it (CSS Sizing 4, 5.2.2): its content box's block size, from its own block size, min and max as begin()
+   found them in the measure's space, less the block-axis gutters it always has, against that size. Nothing is laid out
+   where the gutter is reserved already (`scroll`, `scrollbar-gutter: stable`) or takes no room. `*asked` when a layout
+   was asked for. */
+static GLAY_Result measure_scrollbar(GLAY_ModeStep * step, BlockLocal * l, bool * asked) {
+  GLAY_Unit min, max, at, zero = glay_unit_zero();
+  *asked = false;
+  if (l->trial == 0) {
+    GLAY_Edges with;
+    l->trial = 3;
+    if (glay__overflow_block(&l->ov, &l->flow) != GLAY_OVERFLOW_AUTO) { /* (an anonymous box's is `visible`) */
+      return GLAY_OK;
+    }
+    glay__overflow_gutters(&l->ov, &l->flow, l->inline_bar, true, &with);
+    l->bar_gutter = glay_unit_sub(glay_unit_add(with.inline_start, with.inline_end, &l->clamped),
+        glay_unit_add(l->gutter.inline_start, l->gutter.inline_end, &l->clamped), &l->clamped);
+    if (glay_unit_cmp(l->bar_gutter, zero) <= 0) {
+      return GLAY_OK;
+    }
+    if (l->contain_block) {
+      GLAY_Unit used = l->content_block.value;
+      if (l->content_block.kind != GLAY_SIZE_DEFINITE) {
+        used = glay_unit_add(l->cis_block, l->gutter_block, &l->clamped);
+        if (l->has_max) {
+          used = glay_unit_min_of(used, l->max_block);
+        }
+        used = glay_unit_max_of(used, l->min_block);
+      }
+      l->bar_at_max = l->bar_at_min =
+          glay_unit_cmp(l->cis_block, glay_unit_max_of(glay_unit_sub(used, l->gutter_block, &l->clamped), zero)) > 0;
+      return GLAY_OK;
+    }
+    l->trial = 1;
+  }
+  else if (l->trial == 1) {
+    l->trial = 2;
+  }
+  else {
+    l->trial = 3;
+  }
+  measure_sizes(l, &min, &max);
+  if (l->trial == 2 && glay_unit_cmp(min, max) == 0) {
+    l->bar_at_min = l->bar_at_max;
+    l->trial = 3;
+  }
+  if (l->trial == 3) {
+    return GLAY_OK;
+  }
+  at = l->trial == 1 ? max : min;
+  l->child_space = *glay_step_space(step);
+  if (l->orthogonal) {
+    /* The space is in the containing block's flow, whose block axis is this box's inline axis (begin()). */
+    l->child_space.fixed_block.kind = GLAY_SIZE_DEFINITE;
+    l->child_space.fixed_block.value = at;
+  }
+  else {
+    l->child_space.fixed_inline.kind = GLAY_SIZE_DEFINITE;
+    l->child_space.fixed_inline.value = at;
+  }
+  *glay_step_state(step) = 8;
+  glay_step_layout(step, glay_step_box(step), &l->child_space);
+  *asked = true;
+  return GLAY_OK;
+}
+
+/* The box's min-content and max-content sizes (measure_sizes()), each with the gutter of an `auto` scrollbar that
+   shows at it (measure_scrollbar()). */
 static GLAY_Result measure_finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l,
     GLAY_MeasureResult ** out, GLAY_Error * error) {
   const GLAY_ConstraintSpace * space = glay_step_space(step);
   GLAY_Dependencies deps;
-  GLAY_Unit pb = glay_unit_add(glay_unit_add(l->padding.inline_start, l->padding.inline_end, &l->clamped),
-      glay_unit_add(l->border.inline_start, l->border.inline_end, &l->clamped), &l->clamped);
-  GLAY_Unit min = glay_unit_add(glay_unit_max_of(l->acc.min_content, glay_unit_zero()), pb, &l->clamped);
-  GLAY_Unit max = glay_unit_add(glay_unit_max_of(l->acc.max_content, glay_unit_zero()), pb, &l->clamped);
-  /* A child's max-content contribution is never below its min-content one, so neither is the largest of them. */
+  GLAY_Unit min, max;
+  measure_sizes(l, &min, &max);
+  if (l->bar_at_min) {
+    min = glay_unit_add(min, l->bar_gutter, &l->clamped);
+  }
+  if (l->bar_at_max) {
+    max = glay_unit_add(max, l->bar_gutter, &l->clamped);
+  }
   max = glay_unit_max_of(max, min);
   /* What the answer read (design.md §4): the flow, which its own flow and every child's space follow; the containing
      block's inline size only through its own padding percentages, since its children's are cyclic and resolve against
@@ -2351,6 +2442,28 @@ static GLAY_Result measure_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
     else {
       l->child = in_flow(glay_box_first_child(glay_step_box(step)));
     }
+  }
+  else if (*state == 8) {
+    /* Its own layout at one of its intrinsic sizes: whether the `auto` scrollbar shows there. */
+    const GLAY_LayoutResult * res = glay_step_child_layout(step);
+    const GLAY_FragmentScroll * sc;
+    bool shows;
+    if (!res) {
+      return fail(error, GLAY_ERR_INTERNAL, "A block box answered its own layout at an intrinsic size with nothing", NULL);
+    }
+    sc = glay_fragment_scroll(glay_layout_result_fragment(res));
+    shows = sc && sc->block_scrollbar;
+    if (l->trial == 1) {
+      l->bar_at_max = shows;
+    }
+    else {
+      l->bar_at_min = shows;
+    }
+    /* What it read, the size it was given aside, this answer reads already: the box is a scroll container, so an
+       independent formatting context whose content reads only the box's own sizes, its scrollport and the scrollbars'
+       thickness (the environment, read for every scroll container); its own sizes are begin()'s, as here. */
+    l->clamped = l->clamped || glay_fragment_clamped(glay_layout_result_fragment(res));
+    goto scrollbar;
   }
   else if (*state == 6) {
     /* An atomic inline's own sizes, measured: its contributions, or its orthogonal layout, follow from them. */
@@ -2432,6 +2545,13 @@ static GLAY_Result measure_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
     }
     l->child_sized = false;
     l->child = in_flow(glay_box_next_sibling(l->child));
+  }
+scrollbar:
+  {
+    bool asked;
+    if ((r = measure_scrollbar(step, l, &asked)) != GLAY_OK || asked) {
+      return r;
+    }
   }
   {
     GLAY_MeasureResult * out = NULL;

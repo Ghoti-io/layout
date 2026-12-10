@@ -489,18 +489,70 @@ TEST(Overflow, TextPastAnRtlLineIsScrollableOverflow) {
 
 // ---- intrinsic sizes ----
 
-// An inline-block's shrink-to-fit width holds a `scroll` gutter and a stable one, not an `auto` scrollbar's: that one
-// takes its room from the content when it shows (CSS Sizing 4, "Interaction With overflow: auto").
-TEST(Overflow, AnIntrinsicSizeHoldsOnlyAGutterItAlwaysHas) {
-  Page p("<div><span id=a class=ib>X</span></div><div><span id=b class=ib>X</span></div><div><span id=c class=ib>XX</span></div>",
-      kBase + ".ib{display:inline-block} #a{overflow-y:scroll} #b{overflow:hidden;scrollbar-gutter:stable} #c{overflow:auto;height:10px}");
+// An inline-block's shrink-to-fit width holds a `scroll` gutter and a stable one always, and an `auto` scrollbar's where
+// it shows: CSS Overflow 3, 5.1, "When the box is intrinsically sized, this reserved space is added to the size of its
+// contents", the UA starting "with the assumption that no scrollbars are needed" and recalculating "if it turns out they
+// are". #c's 40px of text is 20px tall in its 10px height, so its scrollbar shows: 55px. #d's fits, so it is 40px with
+// none. Each intrinsic size is the box's size at that constraint: #e's text "XX XX" is one 20px line at its 100px
+// max-content size, which fits its 20px height, and two at its 40px min-content size, which do not, so its min-content
+// size is 55px and in a container of no width it is 55px wide, its scrollbar showing. The gutter is part of the box's
+// intrinsic size, so #f, an inline-block around #g (as #c), is as wide as #g is.
+TEST(Overflow, AnIntrinsicSizeHoldsTheGutterOfAScrollbarThatShows) {
+  Page p("<div><span id=a class=ib>X</span></div><div><span id=b class=ib>X</span></div><div><span id=c class=ib>XX</span></div>"
+         "<div><span id=d class=ib>XX</span></div><div style='width:0'><span id=e class=ib>XX XX</span></div>"
+         "<div><span id=f class=ib><span id=g class=ib>XX</span></span></div>",
+      kBase + ".ib{display:inline-block} #a{overflow-y:scroll} #b{overflow:hidden;scrollbar-gutter:stable}"
+              " #c,#g{overflow:auto;height:10px} #d{overflow:auto;height:20px} #e{overflow:auto;height:20px}");
   Context cx(p);
   Laid l;
   ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   EXPECT_EQ(W(l.find(p.el("#a"))), 35);
   EXPECT_EQ(W(l.find(p.el("#b"))), 35);
-  EXPECT_EQ(W(l.find(p.el("#c"))), 40);
+  EXPECT_EQ(W(l.find(p.el("#c"))), 55);
   EXPECT_TRUE(glay_fragment_scroll(l.find(p.el("#c")))->block_scrollbar);
+  EXPECT_EQ(W(l.find(p.el("#d"))), 40);
+  EXPECT_FALSE(glay_fragment_scroll(l.find(p.el("#d")))->block_scrollbar);
+  EXPECT_EQ(W(l.find(p.el("#e"))), 55);
+  EXPECT_TRUE(glay_fragment_scroll(l.find(p.el("#e")))->block_scrollbar);
+  EXPECT_EQ(W(l.find(p.el("#f"))), 55);
+  EXPECT_EQ(W(l.find(p.el("#g"))), 55);
+}
+
+// Under size containment the scrollbar is never "a consequence of contain-intrinsic-size", but the box is "sized as if it
+// generated those scrollbar(s)" when content of that size would overflow it (CSS Sizing 4, 5.2.2, and its examples):
+// #a, 100px by 100px of estimated content in a 50px height, is 115px wide and shows no scrollbar, its content being
+// empty; #b, with no height, holds the estimate and is 100px wide; #c's estimate fits its 120px max-height and #d's
+// overflows its 50px one; #e's min-height of 200px wins over its max-height (CSS 2, 10.7); #f's height holds the
+// estimate and the 15px of its horizontal scrollbar.
+TEST(Overflow, ASizeContainedBoxIsSizedForTheScrollbarItsEstimateWouldShow) {
+  Page p("<div><span id=a class=ib></span></div><div><span id=b class=ib></span></div><div><span id=c class=ib></span></div>"
+         "<div><span id=d class=ib></span></div><div><span id=e class=ib></span></div><div><span id=f class=ib></span></div>",
+      kBase + ".ib{display:inline-block;overflow:auto;contain:size;contain-intrinsic-size:100px 100px} #a{height:50px}"
+              " #c{max-height:120px} #d{max-height:50px} #e{max-height:50px;min-height:200px} #f{overflow-x:scroll}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  EXPECT_EQ(W(l.find(p.el("#a"))), 115);
+  EXPECT_FALSE(glay_fragment_scroll(l.find(p.el("#a")))->block_scrollbar);
+  EXPECT_EQ(W(l.find(p.el("#b"))), 100);
+  EXPECT_EQ(W(l.find(p.el("#c"))), 100);
+  EXPECT_EQ(W(l.find(p.el("#d"))), 115);
+  EXPECT_EQ(W(l.find(p.el("#e"))), 100);
+  EXPECT_EQ(W(l.find(p.el("#f"))), 100);
+}
+
+// An orthogonal box's intrinsic inline size is its height, which the gutter of its `auto` horizontal scrollbar (its
+// block axis's) is added to where that scrollbar shows: at its min-content height, 40px, its three 20px columns of "XX"
+// overflow its 45px width, so `height: min-content` is 55px; at its max-content height, 160px, the one column fits.
+TEST(Overflow, AnOrthogonalBoxsIntrinsicSizeHoldsItsScrollbarsGutter) {
+  Page p("<div><span id=a class=ib>XX XX XX</span></div><div><span id=b class=ib>XX XX XX</span></div>",
+      kBase + ".ib{display:inline-block;overflow:auto;writing-mode:vertical-rl;width:45px} #a{height:min-content}"
+              " #b{height:max-content}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  EXPECT_EQ(W(l.find(p.el("#a"))), 55); // (its own inline size: the height)
+  EXPECT_EQ(W(l.find(p.el("#b"))), 160);
 }
 
 // ---- what is refused ----

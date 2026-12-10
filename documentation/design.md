@@ -919,10 +919,13 @@ formatting context of one against `clip`'s, `overflow` on an inline box, and
 the viewport's: the root's `overflow`, the body's propagated, content taller
 than the viewport, and a body that is a scroll container of its own. In 11 of
 them 61 values differ between the browsers only by their scrollbars, and
-layout gives each browser's in its environment. Five values are ruled for
-Firefox: an `overflow: auto` inline-block's width holds no scrollbar gutter
-(CSS Sizing 4, "Interaction With overflow: auto"; Chromium adds one), and its
-scrollport and the boxes after it follow. Measuring the viewport showed that
+layout gives each browser's in its environment. Five values were ruled for
+Firefox: an `overflow: auto` inline-block's width holding no scrollbar gutter,
+read from CSS Sizing 4's "Interaction With overflow: auto". That section is
+about a box sized by `contain-intrinsic-size`; re-read against the pinned text
+at step 3.9e2, CSS Overflow 3 §5.1 adds the gutter of a scrollbar that turns
+out to be needed to an intrinsically sized box, as Chromium does, and the five
+are now ruled for Chromium (below, "An intrinsic size"). Measuring the viewport showed that
 `quirks-margin-collapse`'s ruled html height (808px) overflows the 800px
 viewport, which then shows a scrollbar in neither browser, since neither has
 that height; the case's html element was given `overflow: hidden`, which the
@@ -1366,7 +1369,12 @@ tree without it is refused when it is made.
   content box less the body's own used block margins and its normal border box.
   Chromium subtracts the margin that collapses through the body's end instead,
   which the text does not say. The html element's content box is offered to the
-  body as the space's available block size, and only to it. A margin that
+  body as the space's available block size, and only to it. That content box
+  is the html element's filled size (the initial containing block less its
+  block margins), not a size that holds the body. Read the other way the two
+  steps have no answer: the html element is at least the body's border box and
+  margins, so each body size would make the html element larger and the body
+  larger again, without end. (Re-read at step 3.9e2 against the pinned text.) A margin that
   collapses through the end of a filled box still does, since its computed
   height is `auto`.
 - The body fill's condition reads only what is built. `position`, `float` and
@@ -2963,10 +2971,24 @@ with the scrollbar when it does, which can make the other axis overflow in
 turn, so a box is laid out at most three times, and a scrollbar once shown
 stays. `scrollbar-gutter: stable` reserves the block-axis gutter on a scroll
 container with no scrollbar there, and `both-edges` a second one at the
-inline-start edge. An intrinsic size holds only a gutter the box always has
-(`scroll` or `stable`): an `auto` scrollbar's room comes out of the content
-when it shows, as CSS Sizing 4's example of `overflow: auto` in a
-`max-content` box sizes it ("Interaction With overflow: auto").
+inline-start edge. An intrinsic size holds a gutter the box always has
+(`scroll` or `stable`), and the gutter of an `auto` scrollbar that shows at
+it: CSS Overflow 3 §5.1, "When the box is intrinsically sized, this reserved
+space is added to the size of its contents", the UA starting "with the
+assumption that no scrollbars are needed" and recalculating "if it turns out
+they are". An intrinsic size is the box's size under a min-content or
+max-content constraint (CSS Sizing 3), so the measure of a box whose
+block-axis `overflow` is `auto` lays the box out at its max-content size, and
+at its min-content size where that differs, as no scrollbar leaves them; each
+at which the scrollbar shows holds its gutter. Those layouts are answers in
+their own spaces, cached as any other, and what they read is part of the
+measure's report but for the size they were given, which is the measure's own
+answer. Under size containment in the block axis the box is sized "as if it
+generated those scrollbar(s)" when content of its `contain-intrinsic-block-size`
+would overflow it (CSS Sizing 4 §5.2.2), from its block size, min and max, and
+shows one only when its real content overflows. Before step 3.9e2 an intrinsic
+size held only the gutters the box always has, read from that section's
+example, which is about a box sized by `contain-intrinsic-size`.
 
 Which edge a scrollbar is on is UA defined (CSS Overflow 3, 3: "whether
 scrollbars appear on the start or end edge of the box, is UA defined"), so
