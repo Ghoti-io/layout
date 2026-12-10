@@ -1203,7 +1203,10 @@ though it makes no box) and `max_boxes`.
 
 The strict form fails on the first refusal (::GLAY_ERR_UNSUPPORTED, the
 feature in the error's `field`). The reporting form reports each one at every
-layout, and lays out as if the refused thing were absent. An element that
+layout, once however many places find it (box generation, a container query,
+the layout of each line or box of its node; a refusal is its node,
+pseudo-element and feature), and lays out as if the refused thing were
+absent. An element that
 cannot make its box makes none, and its subtree is not asked. A refused
 property is read as its initial value. Refused text is laid out as absent (text
 whose block container cannot hold an inline formatting context, whose fonts

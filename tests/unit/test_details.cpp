@@ -400,18 +400,16 @@ TEST(Details, TheSlotsFirstLineRefusesAsTheSlots) {
   }
   {
     // The same where a block in the slot has a ::first-line of its own, which nests in the slot's: what the two leave the
-    // line is checked again, as the slot's (each place a refusal is found reports it).
+    // line is checked again, as the slot's, and found again, which is still one refusal, reported once.
     Page q("<details open id=d><summary id=s></summary><div id=k>k</div></details>",
         sheet("#d::details-content::first-line{text-wrap-style:balance} #k::first-line{color:blue}"));
     Context cq(q, false);
     Laid m;
     lay(m, cq);
-    ASSERT_EQ(cq.refused.features.size(), 2u) << all(cq.refused);
-    for (size_t i = 0; i < 2; i++) {
-      EXPECT_EQ(cq.refused.features[i], "::first-line: text-wrap-style other than its element's (1b)");
-      EXPECT_EQ(cq.refused.nodes[i], q.el("#d"));
-      EXPECT_EQ(cq.refused.pseudos[i], GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LINE);
-    }
+    ASSERT_EQ(cq.refused.features.size(), 1u) << all(cq.refused);
+    EXPECT_EQ(cq.refused.features[0], "::first-line: text-wrap-style other than its element's (1b)");
+    EXPECT_EQ(cq.refused.nodes[0], q.el("#d"));
+    EXPECT_EQ(cq.refused.pseudos[0], GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LINE);
   }
   {
     // The slot's first line is an outer block's too, and the styled tree cannot nest the two.

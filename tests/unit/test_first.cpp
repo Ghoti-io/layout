@@ -157,6 +157,7 @@ void refusals(const std::vector<Case> & cases) {
       ASSERT_FALSE(cx.refused.features.empty()) << k.body << k.sheet;
       EXPECT_NE(std::find(cx.refused.features.begin(), cx.refused.features.end(), k.feature), cx.refused.features.end())
           << k.body << k.sheet << ": " << cx.refused.features[0];
+      EXPECT_TRUE(cx.refused.once()) << k.body << k.sheet;
     } else {
       EXPECT_TRUE(cx.refused.features.empty()) << k.body << k.sheet << ": " << cx.refused.features[0];
     }

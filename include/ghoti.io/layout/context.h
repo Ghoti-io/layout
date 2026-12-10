@@ -126,7 +126,11 @@ typedef struct GLAY_Refusal {
   const char * step;   ///< The Build Order step that builds it (`3.9`, `7`), `?` for one no step owns yet, or `-` for what the caller gives (fonts).
 } GLAY_Refusal;
 
-/** @brief The reporting form's callback: called once per refusal, in tree order. */
+/**
+ * @brief The reporting form's callback: called once per refusal at each layout. A refusal is its node, pseudo-element
+ * and feature, so one that several places find (box generation and the line it is laid out on, an atomic inline
+ * and its copy for a first line) is reported once.
+ */
 typedef void (*GLAY_RefusedFn)(void * user, const GLAY_Refusal * refusal);
 
 /**

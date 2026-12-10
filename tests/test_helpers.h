@@ -179,6 +179,18 @@ struct Refused {
     static_cast<Refused *>(user)->nodes.push_back(r->node);
     static_cast<Refused *>(user)->pseudos.push_back(r->pseudo);
   }
+  // Whether each refusal was reported once (a feature of a node and pseudo-element), for a context that
+  // laid out once: one that several sites find is still one refusal.
+  bool once() const {
+    for (size_t i = 0; i < features.size(); i++) {
+      for (size_t j = 0; j < i; j++) {
+        if (nodes[i] == nodes[j] && pseudos[i] == pseudos[j] && features[i] == features[j]) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
 };
 
 struct Context {

@@ -359,10 +359,52 @@ TEST(Atomic, WhatIsRefusedIsNamed) {
     if (k.feature) {
       ASSERT_FALSE(cx.refused.features.empty()) << k.body << k.sheet;
       EXPECT_EQ(cx.refused.features[0], k.feature) << k.body << k.sheet;
+      EXPECT_TRUE(cx.refused.once()) << k.body << k.sheet;
     } else {
       EXPECT_TRUE(cx.refused.features.empty()) << k.body << k.sheet << ": " << cx.refused.features[0];
     }
   }
+}
+
+// A refusal is one of its node, pseudo-element and feature, reported once at each layout however many sites find it: an
+// inline-block's `vertical-align: center` is found by box generation and again by the inline layout that aligns it, and
+// an inline box's by box generation and by the layout of each line it is on. A hundred of them are a hundred, and a
+// second layout, its result cached, reports them again.
+TEST(Atomic, ARefusalFoundAtTwoSitesIsReportedOnce) {
+  for (const char * sheet : {".ib{vertical-align:center}", ".ib{alignment-baseline:central}"}) {
+    Page p("<div style='width:20px'>X <span class=ib id=a>Y</span> X <span id=b>Z Z Z</span></div>",
+        kBase + sheet + " #b{vertical-align:center}");
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(cx.refused.features.size(), 2u) << sheet;
+    EXPECT_TRUE(cx.refused.once()) << sheet;
+  }
+  {
+    // The element and its ::before refused for the same feature: two refusals.
+    Page p("<div>X <span class=ib id=a>Y</span></div>",
+        kBase + "#a,#a::before{vertical-align:center} #a::before{content:'Z';display:inline-block}");
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(cx.refused.features.size(), 2u);
+    EXPECT_TRUE(cx.refused.once());
+  }
+  std::string many;
+  for (int i = 0; i < 100; i++) {
+    many += "X <span class=ib>Y</span> ";
+  }
+  Page p("<div style='width:20px'>" + many + "</div>", kBase + ".ib{vertical-align:center}");
+  Context cx(p, false);
+  {
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  }
+  EXPECT_EQ(cx.refused.features.size(), 100u);
+  EXPECT_TRUE(cx.refused.once());
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_EQ(cx.refused.features.size(), 200u);
 }
 
 // ---- the cache ----

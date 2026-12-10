@@ -331,7 +331,6 @@ struct GLAY_Context {
   const GMARK_CSS_Computed_Style * gen_style;
   uint64_t gen_version;
   bool quiet;               /* box generation is only asking what an element would generate: refusals are not kept */
-  bool twin_checks;         /* making the line twins (line_twin()): a refusal their originals have is not kept again */
   const GLAY_Box ** twin_blocks; /* the block containers whose atomic inlines get line twins once the boxes are checked */
   size_t twin_count, twin_cap;
   GMARK_CSS_Property_Id * inherited; /* the inherited properties layout or layout-inline reads (the ledger's) */
@@ -352,6 +351,10 @@ struct GLAY_Context {
   size_t frame_cap;
   GLAY_Refusal * refusals; /* the reporting form's, of the current box tree */
   size_t refusal_count, refusal_cap;
+  /* The refusals one layout has reported (report()), so that each is reported once however many sites found it: an open
+     addressing table, at most half full, of which an empty slot has no feature. */
+  GLAY_Refusal * reported;
+  size_t reported_count, reported_cap;
 
   /* A run-in sequence waiting for the block box it goes into (CSS Display 3, 5): its run-in elements, in tree order,
      and that block's node; the run-in being generated there now. */
@@ -866,6 +869,7 @@ void glay_context_destroy(GLAY_Context * c) {
   c->a->free_fn(c->a->ctx, c->scan);
   c->a->free_fn(c->a->ctx, c->summary_text);
   c->a->free_fn(c->a->ctx, c->refusals);
+  c->a->free_fn(c->a->ctx, c->reported);
   c->a->free_fn(c->a->ctx, c->cq_now.e);
   c->a->free_fn(c->a->ctx, c->cq_prev.e);
   c->a->free_fn(c->a->ctx, c->cq_next.e);
@@ -911,13 +915,7 @@ static GLAY_Result refuse(GLAY_Context * c, GLAY_Node node, GLAY_Pseudo pseudo, 
   }
   /* With container queries the strict form keeps it too: a style read before its containers' boxes were laid out may
      not be the style the layout ends with, so it fails on the first refusal of the box tree it ends with
-     (glay_context_layout()). */
-  for (size_t i = 0; c->twin_checks && i < c->refusal_count; i++) {
-    if (c->refusals[i].node == node && c->refusals[i].pseudo == pseudo && strcmp(c->refusals[i].feature, feature) == 0 &&
-        strcmp(c->refusals[i].step, step) == 0) {
-      return GLAY_OK;
-    }
-  }
+     (glay_context_layout()). One found at two sites is kept twice, and reported once (report()). */
   if (c->refusal_count == c->refusal_cap) {
     size_t cap = c->refusal_cap ? c->refusal_cap * 2 : 16;
     GLAY_Refusal * grown = (GLAY_Refusal *)c->a->realloc_fn(c->a->ctx, c->refusals, cap * sizeof *grown);
@@ -932,6 +930,56 @@ static GLAY_Result refuse(GLAY_Context * c, GLAY_Node node, GLAY_Pseudo pseudo, 
   c->refusals[c->refusal_count].feature = feature;
   c->refusals[c->refusal_count].step = step;
   c->refusal_count++;
+  return GLAY_OK;
+}
+
+/* The hash of a refusal: its node and feature (FNV-1a), the feature by content, since two sites may name one feature in
+   two copies of its text. Its pseudo-element is compared, not hashed. */
+static size_t refusal_hash(const GLAY_Refusal * rf) {
+  uint64_t h = 14695981039346656037u;
+  uintptr_t node = (uintptr_t)rf->node;
+  for (size_t i = 0; i < sizeof node; i++) {
+    h = (h ^ (uint8_t)(node >> (8 * i))) * 1099511628211u;
+  }
+  for (const char * t = rf->feature; *t; t++) {
+    h = (h ^ (uint8_t)*t) * 1099511628211u;
+  }
+  return (size_t)h;
+}
+
+/* Report refusal `rf` to the caller unless this layout has reported it already (GLAY_Context::reported): a refusal is
+   one of its node, pseudo-element and feature (whose text names one step wherever it is found), which box generation, a
+   container query and the layout may each find, and each box of a node (an atomic inline and its line twin, the parts
+   of a split inline box) again. */
+static GLAY_Result report(GLAY_Context * c, const GLAY_Refusal * rf, GLAY_Error * error) {
+  size_t at;
+  if ((c->reported_count + 1) * 2 > c->reported_cap) {
+    size_t cap = c->reported_cap ? c->reported_cap * 2 : 64;
+    GLAY_Refusal * grown;
+    if (cap > SIZE_MAX / 2 / sizeof *grown ||
+        !(grown = (GLAY_Refusal *)c->a->calloc_fn(c->a->ctx, cap, sizeof *grown))) {
+      return fail(error, GLAY_ERR_OOM, "Out of memory keeping the refusals reported", NULL);
+    }
+    for (size_t i = 0; i < c->reported_cap; i++) {
+      if (c->reported[i].feature) {
+        for (at = refusal_hash(&c->reported[i]) & (cap - 1); grown[at].feature; at = (at + 1) & (cap - 1)) {
+        }
+        grown[at] = c->reported[i];
+      }
+    }
+    c->a->free_fn(c->a->ctx, c->reported);
+    c->reported = grown;
+    c->reported_cap = cap;
+  }
+  for (at = refusal_hash(rf) & (c->reported_cap - 1); c->reported[at].feature; at = (at + 1) & (c->reported_cap - 1)) {
+    const GLAY_Refusal * k = &c->reported[at];
+    if (k->node == rf->node && k->pseudo == rf->pseudo && strcmp(k->feature, rf->feature) == 0) {
+      return GLAY_OK;
+    }
+  }
+  c->reported[at] = *rf;
+  c->reported_count++;
+  c->refused(c->refused_user, rf);
   return GLAY_OK;
 }
 
@@ -5587,13 +5635,11 @@ static GLAY_Result build(GLAY_Context * c, GLAY_Error * error) {
   if ((r = check_boxes(c, root_box, true, error)) != GLAY_OK) {
     return r;
   }
-  /* The line twins (line_twin()), made once their originals are checked, so that what is refused of both is kept once;
-     a twin's own blocks may add more. */
-  c->twin_checks = true;
+  /* The line twins (line_twin()), made once their originals are checked; what is refused of both is reported once
+     (report()), and a twin's own blocks may add more. */
   for (size_t i = 0; i < c->twin_count && r == GLAY_OK; i++) {
     r = line_twins(c, c->twin_blocks[i], error);
   }
-  c->twin_checks = false;
   return r;
 }
 
@@ -6128,7 +6174,9 @@ static bool cq_refuse(CQRefusals * q, GLAY_Node node, GLAY_Pseudo pseudo, const 
   if (q->c->strict) {
     return false;
   }
-  q->c->refused(q->c->refused_user, &rf);
+  if ((q->status = report(q->c, &rf, q->error)) != GLAY_OK) {
+    return false;
+  }
   return true;
 }
 
@@ -6289,7 +6337,10 @@ static GLAY_Result media_refusals(GLAY_Context * c, uint32_t bits, GLAY_Error * 
     if (c->strict) {
       return fail(error, GLAY_ERR_UNSUPPORTED, "The tree uses a feature a later Build Order step builds", rf.feature);
     }
-    c->refused(c->refused_user, &rf);
+    GLAY_Result r = report(c, &rf, error);
+    if (r != GLAY_OK) {
+      return r;
+    }
   }
   return GLAY_OK;
 }
@@ -6378,8 +6429,16 @@ GLAY_Result glay_context_layout(GLAY_Context * c, const GLAY_Environment * env, 
       return r;
     }
   }
+  /* Each refusal once in this layout (report()), whichever sites found it. */
+  if (c->reported_count) {
+    memset(c->reported, 0, c->reported_cap * sizeof *c->reported);
+    c->reported_count = 0;
+  }
   for (size_t i = 0; i < c->refusal_count; i++) {
-    c->refused(c->refused_user, &c->refusals[i]);
+    if ((r = report(c, &c->refusals[i], error)) != GLAY_OK) {
+      glay_layout_result_unref(res);
+      return r;
+    }
   }
   if (!c->strict && (r = media_refusals(c, media, error)) != GLAY_OK) {
     glay_layout_result_unref(res);
@@ -6390,22 +6449,13 @@ GLAY_Result glay_context_layout(GLAY_Context * c, const GLAY_Environment * env, 
     return r;
   }
   /* What the layout refused once geometry was known (GLAY_LayoutRefusal): the strict form fails on the first, the
-     reporting form reports each, after box generation's. A cached result carries its own. Two boxes of one node (an
-     atomic inline and its line twin, glay__box_line_twin(), the parts of a split inline box) refusing the same is one
-     refusal of the node. */
+     reporting form reports each, after box generation's. A cached result carries its own. One that box generation, or
+     another box of the node (an atomic inline and its line twin, glay__box_line_twin(), the parts of a split inline
+     box), found too is reported once (report()). */
   {
     const GLAY_LayoutOutputs * o = glay_layout_result_outputs(res);
     for (size_t i = 0; i < o->refusal_count; i++) {
       GLAY_Refusal rf;
-      bool seen = false;
-      for (size_t j = 0; j < i && !seen; j++) {
-        seen = glay_box_node(o->refusals[j].box) == glay_box_node(o->refusals[i].box) &&
-               glay_box_pseudo(o->refusals[j].box) == glay_box_pseudo(o->refusals[i].box) &&
-               strcmp(o->refusals[j].feature, o->refusals[i].feature) == 0 && strcmp(o->refusals[j].step, o->refusals[i].step) == 0;
-      }
-      if (seen) {
-        continue;
-      }
       if (c->strict) {
         glay_layout_result_unref(res);
         return fail(error, GLAY_ERR_UNSUPPORTED, "The tree uses a feature a later Build Order step builds", o->refusals[i].feature);
@@ -6414,7 +6464,10 @@ GLAY_Result glay_context_layout(GLAY_Context * c, const GLAY_Environment * env, 
       rf.pseudo = glay_box_pseudo(o->refusals[i].box);
       rf.feature = o->refusals[i].feature;
       rf.step = o->refusals[i].step;
-      c->refused(c->refused_user, &rf);
+      if ((r = report(c, &rf, error)) != GLAY_OK) {
+        glay_layout_result_unref(res);
+        return r;
+      }
     }
   }
   if ((r = remember_sizes(c, glay_layout_result_fragment(res), error)) != GLAY_OK) {
