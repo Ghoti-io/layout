@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ruby-base-align</title>
+<meta name="spec" content="css-ruby-1 4.3">
+<meta name="assert" content="A base's own ruby-align distributes its content in its column when its annotation is longer, whatever its annotation's: start puts it at the column's start, space-around with no justification opportunity centers it. Under ruby-overhang: spaces nothing hangs over the Y beside a ruby, so that how far an annotation overhangs, which CSS Ruby 1, 4.4 leaves to the UA under auto, is not measured.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+rt { font-size: 10px; line-height: 1; }
+ruby { ruby-overhang: spaces; }
+.o { display: inline-block; width: 20px; height: 16px; }
+</style>
+<div id="a">Y<ruby id="r"><rb id="b" style="ruby-align: start">X<span id="s" class="o"></span></rb><rt id="t" style="ruby-align: center">pppppppp</rt></ruby></div>
+<div id="c">Y<ruby id="r2"><rb id="b2">X<span id="s2" class="o"></span></rb><rt id="t2" style="ruby-align: start">pppppppp</rt></ruby></div>
+<div id="z">X</div>

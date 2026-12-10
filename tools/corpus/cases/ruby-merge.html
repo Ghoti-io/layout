@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ruby-merge</title>
+<meta name="spec" content="css-ruby-1 4.2">
+<meta name="assert" content="ruby-merge: merge sets the annotations of a level as one over their bases, the columns not widened by any one of them; set apart, each annotation widens its own column. Under ruby-overhang: spaces nothing hangs over the Y beside a ruby, so that how far an annotation overhangs, which CSS Ruby 1, 4.4 leaves to the UA under auto, is not measured.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+rt { font-size: 10px; line-height: 1; }
+ruby { ruby-overhang: spaces; }
+</style>
+<div id="a">Y<ruby id="r" style="ruby-merge: merge"><rb id="b1">X</rb><rb id="b2">X</rb><rt id="t1">ppp</rt><rt id="t2">p</rt></ruby><span id="y">Y</span></div>
+<div id="b">Y<ruby id="r2"><rb id="c1">X</rb><rb id="c2">X</rb><rt id="u1">ppp</rt><rt id="u2">p</rt></ruby><span id="y2">Y</span></div>
+<div id="z">X</div>

@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ruby-annotation-white-space</title>
+<meta name="spec" content="css-ruby-1 3.4; css-text-3 4.1.1">
+<meta name="assert" content="An annotation's white space is its own: preserved spaces are kept and widen its column. Under ruby-overhang: spaces nothing hangs over the Y beside a ruby, so that how far an annotation overhangs, which CSS Ruby 1, 4.4 leaves to the UA under auto, is not measured.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+rt { font-size: 10px; line-height: 1; }
+ruby { ruby-overhang: spaces; }
+</style>
+<div id="a">Y<ruby id="r">XX<rt id="t" style="white-space-collapse: preserve">p   p</rt></ruby><span id="y">Y</span></div>
+<div id="z">X</div>
