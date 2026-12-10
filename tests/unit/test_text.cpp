@@ -27,6 +27,7 @@
 #include "test_helpers.h"
 
 extern "C" {
+#include "../../src/flow/inline_internal.h"
 #include "../../src/flow/text_internal.h"
 }
 
@@ -35,6 +36,7 @@ extern "C" {
 #include <map>
 #include <string>
 #include <strings.h>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -313,6 +315,58 @@ TEST(Features, LetterSpacingTurnsLigaturesOff) {
   ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   EXPECT_NE(l.at(p.el("#a")).w, l.at(p.el("#b")).w);
   EXPECT_EQ(l.at(p.el("#c")).w, l.at(p.el("#b")).w + 2 * 64);
+}
+
+// ---- the block overflow ellipsis (CSS Overflow 4, `block-ellipsis`), where the font decides ----
+
+namespace {
+
+// The first line of the block container of `node` that holds a block overflow ellipsis: the byte its text starts at in
+// the line's text, and its extent along the line (its runs'), px. {SIZE_MAX, -1} with none.
+std::pair<size_t, double> ellipsis_in(const GLAY_Fragment * f, const void * node, bool inside = false) {
+  for (size_t i = 0; f && i < glay_fragment_child_count(f); i++) {
+    const GLAY_Fragment * k = glay_fragment_child(f, i);
+    const GLAY_Box * b = glay_fragment_box(k);
+    size_t ms = 0, me = 0;
+    if (inside && !b && glay__inline_fragment_mark(k, &ms, &me)) {
+      const GLAYINLINE_Line * line = glay__inline_fragment_line(k, nullptr, nullptr);
+      double lo = 1e300, hi = -1e300;
+      for (size_t r = 0; line && r < line->run_count; r++) {
+        if (line->runs[r].start >= ms && line->runs[r].end <= me) {
+          lo = std::min(lo, line->runs[r].pos);
+          hi = std::max(hi, line->runs[r].pos + line->runs[r].advance);
+        }
+      }
+      return {ms, hi - lo};
+    }
+    bool here = b && glay_box_node(b) == node && glay_box_pseudo(b) == GLAY_PSEUDO_NONE;
+    std::pair<size_t, double> found = ellipsis_in(k, node, here);
+    if (found.first != SIZE_MAX) {
+      return found;
+    }
+  }
+  return {SIZE_MAX, -1};
+}
+
+} // namespace
+
+// The ellipsis is measured in its line's direction, as it is laid out there ("treated as an anonymous inline with
+// unicode-bidi: isolate, with the same embedding level as the bidi paragraph"): in a right-to-left line its "V." is set
+// as ".V", the full stop resolving to the paragraph's direction at the end of the isolate (UAX #9, N1 and N2), and Lato
+// kerns "V." but not ".V". So the mark is wider right to left, and of the "a"s 105px holds, five fit before it left to
+// right and four right to left; measured in the other direction, each would keep the other's count.
+TEST(BlockEllipsis, IsMeasuredInItsLinesDirection) {
+  Page p("<div id=l>aaaaaaaaaaaaaaaaaaaa aaaa</div><div id=r>aaaaaaaaaaaaaaaaaaaa aaaa</div>",
+      "body{font:31.25px/40px Lato} div{width:105px;line-clamp:1;word-break:break-all;block-ellipsis:'V.'}"
+      " #r{direction:rtl}");
+  TextContext cx(p, {}, true);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  std::pair<size_t, double> ltr = ellipsis_in(glay_layout_result_fragment(l.result), p.el("#l"));
+  std::pair<size_t, double> rtl = ellipsis_in(glay_layout_result_fragment(l.result), p.el("#r"));
+  EXPECT_EQ(ltr.first, 5u);
+  EXPECT_EQ(rtl.first, 4u);
+  EXPECT_GT(rtl.second, ltr.second);
 }
 
 // ---- tab-size (CSS Text 4, #tab-size-property) ----
