@@ -557,9 +557,10 @@ TEST(FirstLine, AnAtomicInlinesContentIsCheckedOnTheLine) {
       {"X<span id=s>Y</span>", "#a::first-line{font-size:30px} #s{display:contents;white-space:pre}",
           "white-space: text with no inline box of its own in layout-inline's paragraph (a display: contents element's, or an "
           "inline box the line height quirk sets aside) other than the box it is in (1b)"},
-      {"aaaa bbbb cccc dddd", "#a::first-line{word-spacing:1px} #i{width:50px;font-size:10px;line-clamp:2;text-wrap-style:balance}",
-          "text-wrap-style: balance in a paragraph a line clamp truncates (layout-inline does not rebalance the lines kept when it "
-          "lays them out around floats) (1b)"},
+      {"aaaa bbbb cccc dddd",
+          "#a::first-line{word-spacing:1px} #i{width:50px;font-size:10px;line-clamp:2;block-ellipsis:no-ellipsis;text-wrap-style:balance}",
+          "text-wrap-style: balance in a paragraph a line clamp truncates with no block ellipsis (layout-inline rebalances the "
+          "lines kept only around an ellipsis's box) (1b)"},
   };
   for (const K & k : cases) {
     Page p(std::string("<div id=a><span id=i>") + k.body + "</span></div>", std::string(kBase) + "#i{display:inline-block} " + k.sheet);

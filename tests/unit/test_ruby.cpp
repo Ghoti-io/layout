@@ -285,8 +285,9 @@ TEST(Ruby, RefusalsNameTheirStep) {
     const char * feature;
     const char * step;
   } cases[] = {
-      {"<ruby style='ruby-position:inter-character'>XX<rt>pp</rt></ruby>", "",
-          "ruby-position: inter-character in a horizontal writing mode", "1b"},
+      // An inter-character annotation is a column across the line, and a ruby nested in it is placed along it.
+      {"<ruby style='ruby-position:inter-character'>XX<rt>p<ruby>q<rt>r</rt></ruby></rt></ruby>", "",
+          "a ruby nested in an inter-character annotation", "3.9e"},
       {"<ruby style='ruby-merge:merge'><span style='display:ruby-base'>X</span><span style='display:ruby-base'>X</span><rt>pp</rt>"
        "<rt>pp</rt></ruby>",
           "", "ruby-merge: merge or auto over more than one", "1b"},
@@ -319,12 +320,17 @@ TEST(Ruby, RefusalsNameTheirStep) {
           "ruby annotations taller, both sides together, than twice the ruby container's half-leading where it has some", "1b"},
       {"<ruby>XX<rt style='text-emphasis:filled dot'>pp</rt></ruby>", "div{line-height:34px}",
           "ruby annotations taller, both sides together, than twice the ruby container's half-leading where it has some", "1b"},
-      // In a column layout-inline sets the nested annotation over the outer one's own text.
-      {"<ruby>XX<rt>p<ruby>X<rt>q</rt></ruby></rt></ruby>", "div{writing-mode:vertical-rl}", "a nested ruby in a vertical writing mode",
-          "1b"},
       // What a nested ruby holds is refused as in any ruby.
       {"<ruby>XX<rt>p<ruby>X<rt><span>p</span></rt></ruby></rt></ruby>", "", "an inline box or atomic inline in a ruby annotation", "1b"},
-      {"<ruby>X<br>X<rt>pp</rt></ruby>", "", "a forced line break in a ruby base", "1b"},
+      // The sheet's `nowrap` on rt leaves an annotation no soft wrap opportunity to be divided at (Ruby.AForcedBreakIn-
+      // ABaseDividesItsAnnotation); layout-inline divides it by the paragraph's.
+      {"<ruby>X<br>X<rt>pp</rt></ruby>", "", "a forced line break in a ruby base under an annotation whose text-wrap-mode is nowrap",
+          "1b"},
+      {"<ruby><rb style='white-space-collapse:preserve'>X\nX</rb><rt>pp</rt></ruby>", "",
+          "a forced line break in a ruby base under an annotation whose text-wrap-mode is nowrap", "1b"},
+      {"<ruby><rb>X</rb><rb>X<br>X</rb><rtc style='display:ruby-text-container'><rt>p</rt><rt>p</rt></rtc>"
+       "<rtc style='display:ruby-text-container'><rt style='text-wrap-mode:wrap'>pp</rt></rtc></ruby>", "",
+          "a forced line break in a ruby base under an annotation whose text-wrap-mode is nowrap", "1b"},
       // In flow, inlinified (Ruby.ABlockInsideIsInlinified); out of flow, not built.
       {"<ruby>X<span style='float:left'>X</span><rt>p</rt></ruby>", "", "float on a box inside a ruby box", "7"},
       {"<ruby>X<span style='position:absolute'>X</span><rt>p</rt></ruby>", "",
@@ -341,13 +347,9 @@ TEST(Ruby, RefusalsNameTheirStep) {
           "1b"},
       {"<ruby>XX<rt style='white-space-collapse:preserve-breaks'>pp</rt></ruby>", "div{white-space-collapse:preserve}",
           "white-space-collapse: a ruby annotation's other than its block container's", "1b"},
-      // vertical-align (CSS Ruby 1, "Block-axis Interlinear Layout", Issue 4987): on a ruby container or base container
-      // layout-inline does not grow the line for the annotations it moves; on a base, an annotation or an annotation
-      // container the specification leaves it open.
-      {"<ruby style='vertical-align:5px'>XX<rt>pp</rt></ruby>", "",
-          "vertical-align other than baseline on a ruby container or base container", "1b"},
-      {"<ruby><rbc style='display:ruby-base-container;vertical-align:5px'><rb>XX</rb></rbc><rt>pp</rt></ruby>", "",
-          "vertical-align other than baseline on a ruby container or base container", "1b"},
+      // vertical-align (CSS Ruby 1, "Block-axis Interlinear Layout", Issue 4987): on a base, on what is in one, on an
+      // annotation or on an annotation container the specification leaves it open (Ruby.AShiftedRubyContainerOrBase-
+      // ContainerMovesItsAnnotations lays out the rest).
       {"<ruby><rb style='vertical-align:-4px'>XX</rb><rt>pp</rt></ruby>", "",
           "ruby base content in a font, size, line-height or vertical-align other than its ruby container's", "1b"},
       {"<ruby>X<span style='vertical-align:super'>X</span><rt>pp</rt></ruby>", "",
@@ -1034,4 +1036,142 @@ TEST(Ruby, AFirstLineThatChangesTheFontReachesEveryLevel) {
   EXPECT_EQ(l.at(p.el("#t2")), R(120, 70, 80, 20));
   EXPECT_EQ(l.at(p.el("#r3")), R(0, 140, 40, 20));
   EXPECT_EQ(l.at(p.el("#t3")), R(0, 130, 40, 10));
+}
+
+// "Each ruby annotation is inserted to the right of the ruby base it is paired with", laid out "exactly like inline
+// blocks", vertical-rl, its content box as tall as the base's when its text is shorter and centered on it otherwise
+// (CSS Ruby 1, "Inter-character Ruby Layout"): a column of its own in the base level, which the ruby container holds and
+// the base does not. The line grows to hold a column longer than the base. "The ruby annotation container box of an
+// inter-character annotation is sized and placed so that its content box coincides exactly with that of the ruby base
+// container box"; an interlinear level on the same base spans the base's column without the inter-character one.
+TEST(Ruby, InterCharacterAnnotationsAreColumnsBesideTheirBases) {
+  Page p("<div id=a>Y<ruby id=r style='ruby-position:inter-character'>XX<rt id=t>pp</rt></ruby><span id=y>Y</span></div>"
+         "<div id=b>Y<ruby id=r2 style='ruby-position:inter-character'><rb id=b1>X</rb><rb id=b2>X</rb><rtc id=c><rt id=t1>p</rt>"
+         "<rt id=t2>pppp</rt></rtc></ruby><span id=y2>Y</span></div>"
+         "<div id=d>Y<ruby id=r3><rb id=b3>XX</rb><rtc id=c3 style='ruby-position:inter-character'><rt id=t3>pp</rt></rtc>"
+         "<rtc id=c4><rt id=t4>pppp</rt></rtc></ruby><span id=y3>Y</span></div>"
+         "<div id=e style='line-height:22px'>Y<ruby id=r5 style='ruby-position:inter-character'>XX<rt>pp</rt></ruby></div>",
+      kBase, false, true);
+  Context cx(p, false);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+  // Beside its base, as tall as the base's content box: the line does not grow.
+  EXPECT_EQ(l.at(p.el("#a")), R(0, 0, 1280, 20));
+  EXPECT_EQ(l.at(p.el("#r")), R(20, 0, 50, 20));
+  EXPECT_EQ(l.at(p.el("#t")), R(60, 0, 10, 20));
+  EXPECT_EQ(l.at(p.el("#y")), R(70, 0, 20, 20));
+  // One column after each base; "pppp" is 40px, centered on the 20px base, and the line grows by 10px each side.
+  EXPECT_EQ(l.at(p.el("#b")), R(0, 20, 1280, 40));
+  EXPECT_EQ(l.at(p.el("#r2")), R(20, 30, 60, 20));
+  EXPECT_EQ(l.at(p.el("#b1")), R(20, 30, 20, 20));
+  EXPECT_EQ(l.at(p.el("#t1")), R(40, 30, 10, 20));
+  EXPECT_EQ(l.at(p.el("#b2")), R(50, 30, 20, 20));
+  EXPECT_EQ(l.at(p.el("#t2")), R(70, 20, 10, 40));
+  EXPECT_EQ(l.at(p.el("#c")), R(20, 30, 60, 20));
+  EXPECT_EQ(l.at(p.el("#y2")), R(80, 30, 20, 20));
+  // With an interlinear level: that one over the base alone, the column after it.
+  EXPECT_EQ(l.at(p.el("#d")), R(0, 60, 1280, 30));
+  EXPECT_EQ(l.at(p.el("#b3")), R(20, 70, 40, 20));
+  EXPECT_EQ(l.at(p.el("#t3")), R(60, 70, 10, 20));
+  EXPECT_EQ(l.at(p.el("#c3")), R(20, 70, 50, 20));
+  EXPECT_EQ(l.at(p.el("#t4")), R(20, 60, 40, 10));
+  EXPECT_EQ(l.at(p.el("#c4")), R(20, 60, 40, 10));
+  EXPECT_EQ(l.at(p.el("#r3")), R(20, 70, 50, 20));
+  // An inter-character level takes no room across the line: a 1px half-leading is no reason to refuse it.
+  EXPECT_EQ(l.at(p.el("#e")), R(0, 90, 1280, 22));
+  EXPECT_EQ(l.at(p.el("#r5")), R(20, 91, 50, 20));
+}
+
+// "Line-breaking within a ruby base is only allowed if ... there exists a soft wrap opportunity within ... the content
+// of each base/annotation box", the pieces of the annotation about in proportion to the base's (CSS Ruby 1, "Breaking
+// Within Bases"): a forced line break in a base divides it, and its annotation at the opportunity in it nearest each
+// piece's share, or not at all, on the first piece, where it has none. Each piece of the base is as wide as its piece
+// of the annotation: nothing hangs before the line's start. (The annotations wrap: the sheet's `nowrap` would take
+// their opportunities away, which is refused.)
+TEST(Ruby, AForcedBreakInABaseDividesItsAnnotation) {
+  Page p("<div id=a>Y<ruby id=r>X<br>X<rt id=t>pp pp</rt></ruby>Y</div>"
+         "<div id=b>Y<ruby><rb id=b2>X<br>XX</rb><rt id=t2>pp ppp</rt></ruby>Y</div>"
+         "<div id=c>Y<ruby><rb id=b3>XX<br>X</rb><rt id=t3>pppppppp</rt></ruby>Y</div>"
+         "<div id=d>Y<ruby><rb id=b4 style='white-space-collapse:preserve'>X\nX</rb><rt id=t4>pp pp</rt></ruby>Y</div>",
+      std::string(kBase) + "rt{text-wrap-mode:wrap}", false, true);
+  Context cx(p, false);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+  // "pp " over the first X, its piece of the base widened to it, and "pp" over the second.
+  EXPECT_EQ(l.rects[p.el("#r")], (std::vector<Rect>{R(20, 10, 30, 20), R(0, 40, 20, 20)}));
+  EXPECT_EQ(l.rects[p.el("#t")], (std::vector<Rect>{R(20, 0, 30, 10), R(0, 30, 20, 10)}));
+  // "pp " and "ppp", a third and two thirds, over X and XX.
+  EXPECT_EQ(l.rects[p.el("#b2")], (std::vector<Rect>{R(20, 70, 30, 20), R(0, 100, 40, 20)}));
+  EXPECT_EQ(l.rects[p.el("#t2")], (std::vector<Rect>{R(20, 60, 30, 10), R(0, 90, 40, 10)}));
+  // No opportunity: whole, on the first piece, which is as wide as it.
+  EXPECT_EQ(l.rects[p.el("#b3")], (std::vector<Rect>{R(20, 130, 80, 20), R(0, 160, 20, 20)}));
+  EXPECT_EQ(l.rects[p.el("#t3")], (std::vector<Rect>{R(20, 120, 80, 10)}));
+  // A segment break the base's white space keeps is a forced break as a `br` is.
+  EXPECT_EQ(l.rects[p.el("#b4")], (std::vector<Rect>{R(20, 190, 30, 20), R(0, 220, 20, 20)}));
+  EXPECT_EQ(l.rects[p.el("#t4")], (std::vector<Rect>{R(20, 180, 30, 10), R(0, 210, 20, 10)}));
+}
+
+// A ruby container or base container set off the baseline is an inline box like any other (CSS Ruby 1, "Styling Ruby
+// Boxes"), its bases and their annotations moved with it, and the line grows to hold them; the base's text moves with
+// the box it is in rather than being set off it.
+TEST(Ruby, AShiftedRubyContainerOrBaseContainerMovesItsAnnotations) {
+  Page p("<div id=a>Y<ruby id=r style='vertical-align:10px'>XX<rt id=t>pp</rt></ruby><span id=y>Y</span></div>"
+         "<div id=b>Y<ruby id=r2><rbc id=c style='display:ruby-base-container;vertical-align:-6px'><rb>XX</rb></rbc>"
+         "<rt id=t2>pp</rt></ruby><span id=y2>Y</span></div>",
+      kBase, false, true);
+  Context cx(p, false);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+  // Raised 10px, its annotation 10px over it: 40px.
+  EXPECT_EQ(l.at(p.el("#a")), R(0, 0, 1280, 40));
+  EXPECT_EQ(l.at(p.el("#r")), R(20, 10, 40, 20));
+  EXPECT_EQ(l.at(p.el("#t")), R(20, 0, 40, 10));
+  EXPECT_EQ(l.at(p.el("#y")), R(60, 20, 20, 20));
+  // The base container 6px down, the annotation on it, inside the ruby container's 4px above the line's text.
+  EXPECT_EQ(l.at(p.el("#b")), R(0, 40, 1280, 30));
+  EXPECT_EQ(l.at(p.el("#r2")), R(20, 44, 40, 20));
+  EXPECT_EQ(l.at(p.el("#c")), R(20, 50, 40, 20));
+  EXPECT_EQ(l.at(p.el("#t2")), R(20, 40, 40, 10));
+  EXPECT_EQ(l.at(p.el("#y2")), R(60, 44, 20, 20));
+}
+
+// "the line-relative shift values of 'vertical-align' (top, bottom) must be ignored (treated as zero)" on ruby bases,
+// ruby containers and ruby annotations (CSS Ruby 1, "Styling Ruby Boxes"): each stays on its baseline in a line a 40px
+// Y makes taller, where a span with `top` goes to the line's top.
+TEST(Ruby, TopAndBottomAreIgnoredOnRubyBoxes) {
+  for (const char * sheet : {"#r{vertical-align:top}", "#r{vertical-align:bottom}", "#rb{vertical-align:top}",
+           "#rb{vertical-align:bottom}", "#t{vertical-align:top}", "#t{vertical-align:bottom}",
+           "#r,#rb{vertical-align:bottom} #t{vertical-align:top}"}) {
+    Page p("<div id=a>Y<ruby id=r><rb id=rb>XX</rb><rt id=t>pp</rt></ruby><span id=s>Y</span><span id=y>Y</span></div>",
+        kBase + std::string("#y{font-size:40px} #s{vertical-align:top} ") + sheet, false, true);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << sheet << ": " << all(cx);
+    EXPECT_EQ(l.at(p.el("#a")), R(0, 0, 1280, 40)) << sheet;
+    EXPECT_EQ(l.at(p.el("#r")), R(20, 16, 40, 20)) << sheet;
+    EXPECT_EQ(l.at(p.el("#rb")), R(20, 16, 40, 20)) << sheet;
+    EXPECT_EQ(l.at(p.el("#t")), R(20, 6, 40, 10)) << sheet;
+    EXPECT_EQ(l.at(p.el("#s")), R(60, 0, 20, 20)) << sheet;
+  }
+}
+
+// Nested ruby in a column as in a row (Ruby.NestedRuby): the nested annotation beside its bases "pp" in the outer
+// annotation's text, on the over side (the right in vertical-rl), the outer annotation's track grown by it. The outer
+// annotation, 80px along the column over the 80px base, has "p", "pp" and "p" centered in it: "pp" from 50 to 70.
+TEST(Ruby, NestedRubyInAVerticalWritingMode) {
+  Page p("<div id=a>Y<ruby id=r>XXXX<rt id=t>p<ruby id=n>pp<rt id=u>q</rt></ruby>p</rt></ruby>Y</div>",
+      std::string(kBase) + "div{writing-mode:vertical-rl;height:200px} rt rt{font-size:6px}", false, true);
+  Context cx(p, false);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+  EXPECT_EQ(l.at(p.el("#a")), R(0, 0, 36, 200));
+  EXPECT_EQ(l.at(p.el("#r")), R(0, 20, 20, 80));
+  EXPECT_EQ(l.at(p.el("#t")), R(20, 20, 10, 80));
+  EXPECT_EQ(l.at(p.el("#n")), R(20, 50, 10, 20));
+  EXPECT_EQ(l.at(p.el("#u")), R(30, 50, 6, 20));
 }

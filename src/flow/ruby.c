@@ -291,17 +291,6 @@ static void base_content(Fix * f, const GLAY_Box * first, const GLAY_Box * last)
         refuse(f->plan, k, "ruby inside a ruby base (layout-inline's annotations on one paragraph cover ranges that are disjoint or "
                "the same)", "1b");
       }
-      else if (glay__inline_break(env, k)) {
-        /* CSS Ruby 1, "Breaking Within Bases": "Line-breaking within a ruby base is only allowed if the 'white-space'
-           property of the ruby base and all its parallel annotations allow it, and there exists a soft wrap
-           opportunity within ... the content of each base/annotation box"; it does not say what a forced break is
-           where that does not hold. layout-inline breaks the ruby there, but splits its annotations' text by code point
-           count rather than at a soft wrap opportunity, and leaves each fragment of the ruby as wide as its bases, so a
-           wider part of an annotation overhangs the line's start. */
-        refuse(f->plan, k, "a forced line break in a ruby base (layout-inline splits its annotations' text by code point "
-               "count rather than at a soft wrap opportunity, and does not widen a fragment of the ruby to its part of an "
-               "annotation)", "1b");
-      }
       if (glay_box_mode(k) == &env->inline_mode && glay_box_first_child(k)) {
         k = glay_box_first_child(k);
         continue;
