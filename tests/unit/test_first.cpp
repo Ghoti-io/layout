@@ -77,7 +77,9 @@ struct Laid {
 void collect(const GLAY_Fragment * f, int32_t ox, int32_t oy, const void * owner, Laid & out) {
   const GMARK_CSS_Flow * flow = glay_fragment_flow(f);
   GLAY_LogicalSize own = glay_fragment_size(f);
-  GLAY_Unit pw = own.inline_size, ph = own.block_size; // horizontal-tb throughout
+  bool horizontal = glay_flow_inline_is_horizontal(flow);
+  GLAY_Unit pw = horizontal ? own.inline_size : own.block_size;
+  GLAY_Unit ph = horizontal ? own.block_size : own.inline_size;
   for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
     const GLAY_Fragment * k = glay_fragment_child(f, i);
     GLAY_LogicalRect lr{};
@@ -2167,4 +2169,223 @@ TEST(FirstRestyle, AnEditOfEitherIsLaidOutAgain) {
 int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
+}
+// ---- initial-letter in a column ----
+
+// The letter in a column is laid out as in a row along the block axis (CSS Inline 3, 7.4: "In the block axis, the
+// initial letter is positioned with respect to the line box in which it originates"), every distance from the
+// block-start edge of the first line box. 20px Ahem (no BASE table: its cap height is its 16px ascent, its central
+// baseline 6px toward the line-over side from its alphabetic one), two lines of 20px. In vertical-rl the block start is
+// the right, the line-over side: the first column's cap height is at its right edge and the second's alphabetic
+// baseline 36px from it, so the letter is 36 / 0.8 = 45px, its alphabetic baseline 36px from the right and its content
+// area 36px right of that and 9px left: 45px from the right, as in a row (InitialLetter.ADropCapExcludesTheLinesBesideIt),
+// its 45px advance down the column. sideways-rl, on alphabetic baselines, is laid out the same. In sideways-lr the
+// block start is the left, also the line-over side, and the inline start the bottom: the same from the left and from the
+// bottom of the 200px column. In vertical-lr the line-over side faces the block end: the letter's under point (its
+// alphabetic baseline) is put on the first column's (4px from its left: 6px under its axis) and its over point on the
+// second column's cap height (40px), and its 9px of descent reach 5px before the block start, which moves every line
+// 5px toward the block end (7.4.1: its block-start margin edge is below the containing block's block-start content
+// edge). The letter then ends 40px into the lines, at the third column's start, which it leaves clear.
+TEST(InitialLetter, InEveryColumnMode) {
+  struct T {
+    const char * sheet;
+    Rect letter, s, t, u;
+    int32_t w;
+  } cases[] = {
+      {"#a{writing-mode:vertical-rl}", R(55, 0, 45, 45), R(80, 85, 20, 40), R(40, 45, 20, 40), R(20, 120, 20, 40), px(100)},
+      {"#a{writing-mode:vertical-rl;dominant-baseline:alphabetic}", R(55, 0, 45, 45), R(80, 85, 20, 40), R(40, 45, 20, 40),
+          R(20, 120, 20, 40), px(100)},
+      {"#a{writing-mode:sideways-rl}", R(55, 0, 45, 45), R(80, 85, 20, 40), R(40, 45, 20, 40), R(20, 120, 20, 40), px(100)},
+      {"#a{writing-mode:sideways-rl;dominant-baseline:central}", R(55, 0, 45, 45), R(80, 85, 20, 40), R(40, 45, 20, 40),
+          R(20, 120, 20, 40), px(100)},
+      {"#a{writing-mode:sideways-lr}", R(0, 155, 45, 45), R(0, 75, 20, 40), R(40, 115, 20, 40), R(60, 40, 20, 40), px(100)},
+      {"#a{writing-mode:vertical-lr}", R(0, 0, 45, 45), R(5, 85, 20, 40), R(45, 0, 20, 40), R(65, 60, 20, 40), px(105)},
+  };
+  for (const T & c : cases) {
+    Page p("<div id=a>XX <span id=s>XX</span> XX XX XX <span id=t>XX</span> XX XX XX <span id=u>XX</span> XX XX</div>",
+        std::string(kBase) + "#a{height:200px} #a::first-letter{initial-letter:2} " + c.sheet);
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << c.sheet << ": " << cx.refused.features[0];
+    ASSERT_EQ(l.letters[p.el("#a")].size(), 1u) << c.sheet;
+    EXPECT_EQ(l.letters[p.el("#a")][0], c.letter) << c.sheet;
+    EXPECT_EQ(l.at(p.el("#s")), c.s) << c.sheet;
+    EXPECT_EQ(l.at(p.el("#t")), c.t) << c.sheet;
+    EXPECT_EQ(l.at(p.el("#u")), c.u) << c.sheet;
+    EXPECT_EQ(l.at(p.el("#a")).w, c.w) << c.sheet;
+  }
+}
+
+// An atomic letter in a column (7.3: "use its over and under content-box edges"): its block-start content edge on the
+// first column's block-start alignment point and its block-end one on the second's block-end point, 36px apart, as in
+// a row (InitialLetter.AnAtomicInitialLetter); its 20px of inline size down the column. In vertical-rl from the right
+// edge of the three columns (60px wide); in sideways-lr from the left and from the bottom of the 200px column; in
+// vertical-lr its block-start point is the first column's alphabetic baseline, 4px from its left, and its block-end
+// point the second column's cap height, at 40px.
+TEST(InitialLetter, AnAtomicLetterInAColumn) {
+  struct T {
+    const char * wm;
+    Rect l, s, t, u;
+  } cases[] = {
+      {"vertical-rl", R(24, 0, 36, 20), R(40, 40, 20, 40), R(20, 80, 20, 40), R(0, 60, 20, 40)},
+      {"sideways-lr", R(0, 180, 36, 20), R(0, 120, 20, 40), R(20, 80, 20, 40), R(40, 100, 20, 40)},
+      {"vertical-lr", R(4, 0, 36, 20), R(0, 40, 20, 40), R(20, 80, 20, 40), R(40, 60, 20, 40)},
+  };
+  for (const T & c : cases) {
+    Page p("<div id=a><span id=l>X</span> <span id=s>XX</span> XX XX XX <span id=t>XX</span> XX XX <span id=u>XX</span></div>",
+        std::string(kBase) + "#a{height:200px;writing-mode:" + c.wm + "} #l{display:inline-block;initial-letter:2}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << c.wm << ": " << cx.refused.features[0];
+    EXPECT_EQ(l.at(p.el("#l")), c.l) << c.wm;
+    EXPECT_EQ(l.at(p.el("#s")), c.s) << c.wm;
+    EXPECT_EQ(l.at(p.el("#t")), c.t) << c.wm;
+    EXPECT_EQ(l.at(p.el("#u")), c.u) << c.wm;
+    EXPECT_EQ(l.at(p.el("#a")).w, px(60)) << c.wm;
+  }
+}
+
+// Under `border-box` alignment (7.3) in 30px lines the letter's border box spans the first column's block-start point
+// to the second's block-end point: in a row the cap height 5px down (half-leading 5px) to the second baseline at 51px,
+// 46px (InitialLetter.AlignmentPoints). From the right in vertical-rl and from the left in sideways-lr; in vertical-lr
+// from the first column's alphabetic baseline (5px of half-leading and 4px of descent from its left, 9px) to the
+// second's cap height (30 + 9 + 16 = 55px). Its content fills it: set at 46px, 46px along the column.
+TEST(InitialLetter, BorderBoxInAColumn) {
+  struct T {
+    const char * wm;
+    double from_start;
+  } cases[] = {{"vertical-rl", 5}, {"sideways-rl", 5}, {"sideways-lr", 5}, {"vertical-lr", 9}};
+  for (const T & c : cases) {
+    Page p("<div id=b>XX</div>", std::string(kBase) + "#b{height:200px;line-height:30px;writing-mode:" + c.wm +
+                                     "} #b::first-letter{initial-letter:2;initial-letter-align:border-box alphabetic}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << c.wm << ": " << cx.refused.features[0];
+    ASSERT_EQ(l.letters[p.el("#b")].size(), 1u) << c.wm;
+    Rect b = l.at(p.el("#b")), k = l.letters[p.el("#b")][0];
+    bool right = std::string(c.wm).find("-rl") != std::string::npos;
+    EXPECT_EQ(right ? (b.x + b.w) - (k.x + k.w) : k.x - b.x, px(c.from_start)) << c.wm;
+    EXPECT_EQ(k.w, px(46)) << c.wm;
+    EXPECT_EQ(k.h, px(46)) << c.wm;
+  }
+}
+
+// A multi-line letter in a column (Multi-line Initial Letters), as InitialLetter.MultiLine's in a row along the block
+// axis: "X X" (135px along the column) wraps in 60px, its first line on a line box of its own and its second beside the
+// first line of the normal text, 45px further (its margin box's extent); "X" has no room beside it and goes past it, to
+// 90px. In vertical-rl from the right of the 110px of columns; in vertical-lr from the left, where the letter's 5px
+// before its first column (InitialLetter.InEveryColumnMode) moves the lines 5px and the letter reaches 40px past each
+// line box's start, so the steps are 45px still and the text past it starts at 90px.
+TEST(InitialLetter, MultiLineInAColumn) {
+  struct T {
+    const char * wm;
+    Rect s0, s1, t;
+  } cases[] = {
+      {"vertical-rl", R(65, 0, 45, 45), R(20, 0, 45, 45), R(0, 0, 20, 20)},
+      {"vertical-lr", R(0, 0, 45, 45), R(45, 0, 45, 45), R(90, 0, 20, 20)},
+  };
+  for (const T & c : cases) {
+    Page p("<div id=a><span id=s>X X</span> <span id=t>X</span></div>",
+        std::string(kBase) + "div{height:60px;writing-mode:" + c.wm + "} #s{initial-letter:2}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << c.wm << ": " << cx.refused.features[0];
+    EXPECT_EQ(l.rects[p.el("#s")], (std::vector<Rect>{c.s0, c.s1})) << c.wm;
+    EXPECT_EQ(l.at(p.el("#t")), c.t) << c.wm;
+    EXPECT_EQ(l.at(p.el("#a")), R(0, 0, 110, 60)) << c.wm;
+  }
+}
+
+// A line clamp among a multi-line letter's lines in a column (InitialLetter.ALineClampAmongItsLines along the block
+// axis): one line kept holds the letter's first line box, whose fragment reaches 45px; two put the mark on a line
+// 45px past the first, 20px thick, and the block is 65px, in vertical-lr 5px more (its lines moved by the letter's
+// descent before the block start, InitialLetter.InEveryColumnMode).
+TEST(InitialLetter, ALineClampInAColumn) {
+  for (const char * wm : {"vertical-rl", "vertical-lr"}) {
+    int32_t more = std::string(wm) == "vertical-lr" ? px(5) : 0;
+    {
+      Page p("<div id=a><span id=s>X X X</span> <span id=t>X</span></div>",
+          std::string(kBase) + "div{height:60px;max-lines:1;continue:collapse;writing-mode:" + wm + "} #s{initial-letter:2}");
+      Context cx(p);
+      Laid l;
+      ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+      EXPECT_TRUE(cx.refused.features.empty()) << wm << ": " << cx.refused.features[0];
+      EXPECT_EQ(l.at(p.el("#a")).w, px(45)) << wm;
+    }
+    {
+      Page p("<div id=a><span id=s>X X X</span> <span id=t>X</span></div>",
+          std::string(kBase) + "div{height:60px;line-clamp:2;writing-mode:" + wm + "} #s{initial-letter:2}");
+      Context cx(p);
+      Laid l;
+      ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+      EXPECT_TRUE(cx.refused.features.empty()) << wm << ": " << cx.refused.features[0];
+      EXPECT_EQ(l.at(p.el("#a")).w, px(65) + more) << wm;
+    }
+  }
+}
+
+// The letter's content box fits the margin boxes of the atomic inlines in it in a column too (Sizing the Initial Letter
+// Box), across the column as InitialLetter.AtomicInlinesAndRubyInIt's down a row. On alphabetic baselines a 70px
+// (across) inline-block's alphabetic baseline is its line-under margin edge (CSS Inline 3, A.3), the left in a column,
+// so it reaches 70px toward the line-over side from the letter's baseline, where its glyphs reach 36px. In vertical-rl
+// the line-over side is the block start: the letter is 79px across and raised 34px, its first column 34px further
+// from the right edge, and the inline-block's left edge on its baseline, 70px from the right. In vertical-lr it is the block end: the letter, 79px across, reaches past the lines' end, and its
+// 9px of descent 5px before the block start (InitialLetter.InEveryColumnMode), which moves the column 5px. A ruby
+// annotation in it, at the letter's 45px, is on the line-over side of its base and the box holds it: 90px across.
+TEST(InitialLetter, AtomicInlinesAndRubyInItInAColumn) {
+  struct T {
+    const char * wm;
+    Rect s, t, line;
+  } cases[] = {
+      {"vertical-rl", R(0, 0, 79, 55), R(9, 45, 70, 10), R(25, 0, 20, 200)},
+      {"vertical-lr", R(0, 0, 79, 55), R(9, 45, 70, 10), R(5, 0, 20, 200)},
+  };
+  for (const T & c : cases) {
+    Multi m = multi("<div id=a><span id=s>X<i id=t></i></span> X</div>",
+        std::string("div{height:200px;dominant-baseline:alphabetic;writing-mode:") + c.wm +
+            "} #s{initial-letter:2} #t{display:inline-block;width:70px;height:10px}");
+    EXPECT_TRUE(m.refused.empty()) << c.wm << ": " << m.refused[0];
+    EXPECT_EQ(m.s, (std::vector<Rect>{c.s})) << c.wm;
+    EXPECT_EQ(m.t, (std::vector<Rect>{c.t})) << c.wm;
+    EXPECT_EQ(m.lines, (std::vector<Rect>{c.line})) << c.wm;
+  }
+  Multi m = multi("<div id=a><span id=s>X<ruby>X<rt id=t>p</rt></ruby></span> X</div>",
+      "div{height:200px;writing-mode:vertical-rl} #s{initial-letter:2} rt{font-size:10px;line-height:1}");
+  EXPECT_TRUE(m.refused.empty()) << m.refused[0];
+  ASSERT_EQ(m.s.size(), 1u);
+  ASSERT_EQ(m.t.size(), 1u);
+  EXPECT_EQ(m.t[0].x + m.t[0].w, m.s[0].x + m.s[0].w);
+  EXPECT_EQ(m.t[0].y, px(45));
+  EXPECT_EQ(m.t[0].w, px(45));
+  EXPECT_EQ(m.s[0].w, px(90));
+}
+
+// A box in the letter is set where the letter's own line puts it inside the letter's fragment: its content area, the
+// letter's, from the letter's edge on the block-start side, in every column mode as in a row.
+TEST(InitialLetter, ABoxInItInAColumn) {
+  for (const char * wm : {"vertical-rl", "vertical-lr", "sideways-rl", "sideways-lr"}) {
+    Multi m = multi("<div id=a><span id=s><b id=t>X</b></span> XX XX XX XX</div>",
+        std::string("div{height:200px;writing-mode:") + wm + "} #s{initial-letter:2}");
+    EXPECT_TRUE(m.refused.empty()) << wm << ": " << m.refused[0];
+    ASSERT_EQ(m.s.size(), 1u) << wm;
+    EXPECT_EQ(m.t, m.s) << wm;
+  }
+}
+
+// A multi-line letter's last line is laid out again alone, on one line, in a column as in a row: "XX X XX X" at 45px
+// (360px down the column) wraps in 200px as "XX X" (180px) twice, and its last line, which has a break opportunity,
+// stays one line of 180px. Each line is 45px across, the block 90px; the first from the right edge in vertical-rl.
+TEST(InitialLetter, ItsLastLineStaysWholeInAColumn) {
+  Page p("<div id=a><span id=s>XX X XX X</span></div>",
+      std::string(kBase) + "div{height:200px;writing-mode:vertical-rl} #s{initial-letter:2}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+  EXPECT_EQ(l.rects[p.el("#s")], (std::vector<Rect>{R(45, 0, 45, 180), R(0, 0, 45, 180)}));
+  EXPECT_EQ(l.at(p.el("#a")).w, px(90));
 }

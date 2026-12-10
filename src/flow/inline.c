@@ -1559,13 +1559,7 @@ GLAY_Result glay__inline_check_nested(GLAY_InlineEnv * env, const GMARK_CSS_Comp
   GMARK_CSS_Flow cflow = gmark_css_computed_flow(container);
   /* An inline box's `unicode-bidi` is set on its spans (paragraph_make()). A ruby annotation's text is not on the
      column's axis: layout-inline sets it in a track of its own beside its base (ruby_make()). */
-  /* An initial letter's geometry (Letter, letter_frame()) is measured from the paragraphs' dominant baselines in the
-     block's writing mode (GLAYINLINE_InitialLetterFrame), but its placement, its box and its exclusion are laid down a
-     row: in a column it is refused for layout's own work (the letter in columns). */
-  if (glay__inline_initial_letter(env, child) && vertical_flow(&cflow) &&
-      (r = refuse(user, "initial-letter in a vertical writing mode", "3", error)) != GLAY_OK) {
-    return r;
-  }
+  (void)cflow;
   /* Each of layout-inline's inline boxes has its own white-space-collapse and text-wrap-mode (boxes_make()), and each
      character is treated as the box that holds it says (CSS Text 3, 4.1.1 and 5.1). A `display: contents` element's
      text, which no box of its own holds, is in a box of layout-inline's of the element's own wherever its pair is other
@@ -4415,6 +4409,17 @@ static GLAY_Result export_axis(const GLAY_Allocator * a, const GMARK_CSS_Flow * 
   return GLAY_OK;
 }
 
+/* Where line `l` of `lay` begins in the block axis, in the block positions layout-inline was given
+   (GLAYINLINE_FlowOptions::top, and those GLAYINLINE_LineBoxFn is asked of): its top in a row; in a column, its left
+   where the block start is the left, and where it is the right, how far its right is from the right of the stack of
+   lines, which is the layout's width (layout-inline puts the first box's right edge that far from it). */
+static double line_block_pos(const GMARK_CSS_Flow * flow, const GLAYINLINE_Layout * lay, const GLAYINLINE_Line * l) {
+  if (!vertical_flow(flow)) {
+    return l->box.y;
+  }
+  return gmark_css_flow_block_side(flow, false) == GMARK_CSS_SIDE_LEFT ? l->box.x : lay->width - (l->box.x + l->box.width);
+}
+
 static double line_axis(const GMARK_CSS_Flow * flow, const GLAYINLINE_Line * l) {
   if (!vertical_flow(flow)) {
     return l->baseline - l->box.y;
@@ -4639,7 +4644,7 @@ static GLAY_Result box_on_line(Build * b, size_t ei, const LineView * v, double 
   else {
     /* In a row: one of layout-inline's boxes is where it put its piece on the line, its content area about its own
        dominant baseline (GLAYINLINE_BoxPiece: whatever moved it, its own vertical-align or a box's it is in, and whatever
-       its baseline is). Another (an object standing for a box, or one the line height quirk sets aside) has its font's
+       its baseline is). Another (an object standing for a box) has its font's
        ascent and descent about its alphabetic baseline, found from its content's glyphs (tree_baseline()). */
     bool piece = false;
     for (size_t k = 0; k < l->box_count && !piece; k++) {
@@ -5699,13 +5704,19 @@ static GLAY_Result letter_frame(GLAY_InlineEnv * env, const GLAY_Box * root_box,
     read_size(env, own, &own_size, clamped);
   }
   out->pitch = own && own != cs ? used_line_height(env, own, of, own_size, clamped) : first_pitch;
-  /* The first line's dominant baseline, below the block-start edge of its line box: the root inline box's alphabetic
-     one (half the leading and the ascent), less how far the dominant one is above it in its face. */
+  /* The first line's dominant baseline, from the block-start edge of its line box: the root inline box's alphabetic
+     one (half the leading and the ascent, or in vertical-lr, whose line-over side faces the block end, the descent),
+     less how far the dominant one is toward the line-over side from it in its face. */
   if ((r = baseline_height(env->a, body, out->frame.writing_mode, out->frame.text_orientation, out->frame.body_baseline, &kh,
            error)) != GLAY_OK) {
     return r;
   }
-  out->first_baseline = (first_pitch - (rf->ascent + rf->descent) * root_size) / 2 + rf->ascent * root_size - kh;
+  if (over_at_block_start(&flow)) {
+    out->first_baseline = (first_pitch - (rf->ascent + rf->descent) * root_size) / 2 + rf->ascent * root_size - kh;
+  }
+  else {
+    out->first_baseline = (first_pitch - (rf->ascent + rf->descent) * root_size) / 2 + rf->descent * root_size + kh;
+  }
   if (!(out->pitch > 0)) {
     out->pitch = 1.0 / 64; /* layout-inline sizes against a pitch above zero: the least length there is */
   }
@@ -5817,12 +5828,27 @@ static GLAYINLINE_Result letter_room_box(void * ctx, double top, double height, 
    and its ruby and emphasis tracks. Its content box fits "The glyph outlines of all the glyphs it contains ... as well as
    the margin boxes of any atomic inlines it contains" (CSS Inline 3, Sizing the Initial Letter Box); its own glyphs are
    held by its content area (initial_make()). */
-static void ann_reach(const GLAYINLINE_LineAnnotation * an, size_t n, double baseline, double * above, double * below) {
+/* How far physical extent [lo, hi] across a line (a y in a row, an x in a column) reaches from `baseline` toward the
+   block start (`*above`) and the block end (`*below`), raising them to it. */
+static void reach_from(const GMARK_CSS_Flow * flow, double lo, double hi, double baseline, double * above, double * below) {
+  bool start_high = vertical_flow(flow) && gmark_css_flow_block_side(flow, false) == GMARK_CSS_SIDE_RIGHT;
+  double up = start_high ? hi - baseline : baseline - lo, down = start_high ? baseline - lo : hi - baseline;
+  *above = up > *above ? up : *above;
+  *below = down > *below ? down : *below;
+}
+
+static void ann_reach(const GMARK_CSS_Flow * flow, const GLAYINLINE_LineAnnotation * an, size_t n, double baseline, double * above,
+    double * below) {
   for (size_t i = 0; i < n; i++) {
-    double up = baseline - an[i].box.y, down = an[i].box.y + an[i].box.height - baseline;
-    *above = up > *above ? up : *above;
-    *below = down > *below ? down : *below;
-    ann_reach(an[i].children, an[i].child_count, baseline, above, below);
+    if (vertical_flow(flow)) {
+      reach_from(flow, an[i].box.x, an[i].box.x + an[i].box.width, baseline, above, below);
+    }
+    else {
+      double up = baseline - an[i].box.y, down = an[i].box.y + an[i].box.height - baseline;
+      *above = up > *above ? up : *above;
+      *below = down > *below ? down : *below;
+    }
+    ann_reach(flow, an[i].children, an[i].child_count, baseline, above, below);
   }
 }
 
@@ -5835,13 +5861,19 @@ static void letter_reach(const Para * lp, const Holder * h, size_t first, size_t
       if (lp->b.info[run->span].atom == SIZE_MAX || !ob || !run->glyph_count) {
         continue;
       }
-      {
+      if (vertical_flow(lp->b.flow)) {
+        /* Across the column from its pen, its ascent toward the line-over side (over_right()). */
+        double pen = run->glyphs[0].pen_x, toward = over_right(lp->b.flow) ? 1 : -1;
+        double a1 = pen + toward * ob->ascent, a2 = pen - toward * ob->descent;
+        reach_from(lp->b.flow, a1 < a2 ? a1 : a2, a1 < a2 ? a2 : a1, l->baseline, above, below);
+      }
+      else {
         double pen = run->glyphs[0].pen_y, up = l->baseline - (pen - ob->ascent), down = pen + ob->descent - l->baseline;
         *above = up > *above ? up : *above;
         *below = down > *below ? down : *below;
       }
     }
-    ann_reach(l->annotations, l->annotation_count, l->baseline, above, below);
+    ann_reach(lp->b.flow, l->annotations, l->annotation_count, l->baseline, above, below);
   }
 }
 
@@ -5951,7 +5983,7 @@ static GLAY_Result letter_lines(Para * p, const Elem * e, double one_line, bool 
   Letter * L = &b->letter;
   Holder * h = L->h;
   Para * w = NULL;
-  double ind = 0, room, widest = h->layout.width, outer = 0, outer_left = 0;
+  double ind = 0, room, widest = vertical_flow(b->flow) ? h->layout.height : h->layout.width, outer = 0, outer_left = 0;
   bool hanging = false, each = false, forced = h->layout.line_count > 1;
   GLAY_Unit zero = glay_unit_zero();
   ParaLetter pl;
@@ -6093,7 +6125,7 @@ static GLAY_Result initial_make(Para * p, const GMARK_CSS_Computed_Style * cs, c
   Initial in;
   GLAYINLINE_InitialLetterAlign align;
   GLAYINLINE_InitialLetterWrap wrap;
-  bool border_box = false;
+  bool border_box = false, start_over = over_at_block_start(b->flow);
   double pitch, first_baseline, w = 0;
   GLAYINLINE_TextStyle letter;
   GLAYINLINE_InitialLetterBox ib;
@@ -6124,7 +6156,7 @@ static GLAY_Result initial_make(Para * p, const GMARK_CSS_Computed_Style * cs, c
     }
     content = under - over - e->block_before - e->block_after;
     ib.size = content > 0 ? content / (e->font->ascent + e->font->descent) : 0;
-    ib.baseline = over + drop + e->block_before + e->font->ascent * ib.size;
+    ib.baseline = over + drop + e->block_before + (start_over ? e->font->ascent : e->font->descent) * ib.size;
     ib.extent = (double)in.sink * pitch;
   }
   else if ((lr = glayinline_initial_letter_box_framed(&fr.frame, body, &letter, align, pitch, first_baseline, (size_t)in.size, in.sink, &ib,
@@ -6132,9 +6164,11 @@ static GLAY_Result initial_make(Para * p, const GMARK_CSS_Computed_Style * cs, c
     return to_glay(lr, &ie, error);
   }
   {
-    /* Its content area about its own paragraph's dominant baseline, which is what its baseline is (`lh` above its
-       alphabetic one in its face at its used size, baseline_height()); under `border-box` the alignment put its
-       alphabetic baseline, found from the box's top. */
+    /* Its content area about its own paragraph's dominant baseline, which is what its baseline is (`lh` toward the
+       line-over side from its alphabetic one in its face at its used size, baseline_height()); under `border-box` the
+       alignment put its alphabetic baseline, found from the box's block-start edge. Every distance here is along the
+       block axis from the block-start edge of the first line box (`ascent` toward the block start, `descent` toward the
+       block end): in vertical-lr the line-over side, where the font's ascent is, faces the block end. */
     GLAYINLINE_TextStyle at_size = letter;
     double lh = 0;
     at_size.size = ib.size;
@@ -6142,13 +6176,22 @@ static GLAY_Result initial_make(Para * p, const GMARK_CSS_Computed_Style * cs, c
                             &lh, error)) != GLAY_OK) {
       return r;
     }
-    if (border_box) {
-      ib.baseline -= lh;
+    if (start_over) {
+      if (border_box) {
+        ib.baseline -= lh;
+      }
+      L->ascent = e->font->ascent * ib.size - lh;
+      L->descent = e->font->descent * ib.size + lh;
+    }
+    else {
+      if (border_box) {
+        ib.baseline += lh;
+      }
+      L->ascent = e->font->descent * ib.size + lh;
+      L->descent = e->font->ascent * ib.size - lh;
     }
     L->size = ib.size;
     L->baseline = ib.baseline;
-    L->ascent = e->font->ascent * ib.size - lh;
-    L->descent = e->font->descent * ib.size + lh;
   }
   /* Its own paragraph: its content, text and the inline boxes it is in, in their styles at that size; its line height is
      not used (7.2). Its boxes are fragments in its own (letter_on_line()). */
@@ -6167,7 +6210,7 @@ static GLAY_Result initial_make(Para * p, const GMARK_CSS_Computed_Style * cs, c
     return to_glay(lr, &ie, error);
   }
   h->laid_out = true;
-  L->text_width = h->layout.width;
+  L->text_width = vertical_flow(b->flow) ? h->layout.height : h->layout.width;
   /* Its margin box: its margins count in both axes here, as the exclusion's (7.5); a percentage is of the containing
      block's inline size. */
   if ((r = glay__read_padding_border(env->flow, e->style, b->flow, b->content_inline, &pad, &bor, clamped, error)) != GLAY_OK ||
@@ -7981,7 +8024,7 @@ static GLAY_Result letter_content(const Build * b, Para * lp, Holder * h, size_t
   lv.dbh = h->layout.dominant_baseline_height;
   lp->b.clamped = b->clamped;
   lp->b.frag_dx = dx;
-  lp->b.frag_dy = L->baseline - L->box_top - (ll->baseline - ll->box.y);
+  lp->b.frag_dy = L->baseline - L->box_top - line_axis(lp->b.flow, ll);
   if ((r = boxes_on_line(&lp->b, &lv, 1, width, fb, error)) != GLAY_OK) {
     return r;
   }
@@ -7995,11 +8038,11 @@ static GLAY_Result letter_content(const Build * b, Para * lp, Holder * h, size_t
 }
 
 /* The fragment of an initial letter's line `k` (its lines, Letter::lines; the last is on the first line of the normal
-   text, its object run `run` there; the others are each on a line box of their own, letter_only_lines()), on line `l`
-   whose top is `line_top`: its border box, where its baseline was put on that line as on the first, carrying its own
-   paragraph's line. */
-static GLAY_Result letter_on_line(Build * b, const GLAYINLINE_Line * l, const GLAYINLINE_LineRun * run, size_t k, double content_px,
-    double line_top, GLAY_FragmentBuilder * line_builder, GLAY_Error * error) {
+   text, its object run `run` there; the others are each on a line box of their own, letter_only_lines()), on a line
+   whose block position is `line_pos` (line_block_pos()) and whose letter's lines begin at `line_top`: its border box,
+   where its baseline was put on that line as on the first, carrying its own paragraph's line. */
+static GLAY_Result letter_on_line(Build * b, const GLAYINLINE_LineRun * run, size_t k, double content_px,
+    double line_top, double line_pos, GLAY_FragmentBuilder * line_builder, GLAY_Error * error) {
   const Letter * L = &b->letter;
   const Elem * e = &b->elems[L->elem];
   bool last = k + 1 >= L->lines;
@@ -8037,9 +8080,8 @@ static GLAY_Result letter_on_line(Build * b, const GLAYINLINE_Line * l, const GL
     return r;
   }
   if (!glay_unit_from_measure(width, &size.inline_size, b->clamped) || !glay_unit_from_measure(height, &size.block_size, b->clamped) ||
-      !glay_unit_from_measure(b->flow->direction == GMARK_CSS_DIRECTION_RTL ? content_px - left - width : left, &at.inline_offset,
-          b->clamped) ||
-      !glay_unit_from_measure(top - l->box.y, &at.block_offset, b->clamped)) {
+      !glay_unit_from_measure(far_start(b->flow) ? content_px - left - width : left, &at.inline_offset, b->clamped) ||
+      !glay_unit_from_measure(top - line_pos, &at.block_offset, b->clamped)) {
     glay_fragment_builder_discard(fb);
     return fail(error, GLAY_ERR_INTERNAL, "layout-inline placed an initial letter at a position that is not a number", "layout-inline");
   }
@@ -8068,11 +8110,11 @@ static GLAY_Result letter_on_line(Build * b, const GLAYINLINE_Line * l, const GL
   return r;
 }
 
-/* The fragment of an atomic initial letter (its object run `run` on line `l`, its first): its border box where
-   atomic_letter_make() put it, its start margin on the side the line's direction names, as atom_on_line() places an
+/* The fragment of an atomic initial letter (its object run `run` on the first line, whose block position is `line_pos`,
+   line_block_pos()): its border box where atomic_letter_make() put it, its start margin on the side the line's direction names, as atom_on_line() places an
    atomic inline. */
-static GLAY_Result atomic_letter_on_line(Build * b, const GLAYINLINE_Line * l, const GLAYINLINE_LineRun * run, double content_px,
-    double first_top, GLAY_FragmentBuilder * line_builder, GLAY_Error * error) {
+static GLAY_Result atomic_letter_on_line(Build * b, const GLAYINLINE_LineRun * run, double content_px,
+    double first_top, double line_pos, GLAY_FragmentBuilder * line_builder, GLAY_Error * error) {
   const Letter * L = &b->letter;
   const GLAY_InlineAtom * at = &b->atoms[b->info[run->span].atom];
   double left = run->pos + glay_unit_to_px(far_start(b->flow) ? at->margin_inline_end : at->margin_inline_start);
@@ -8080,7 +8122,7 @@ static GLAY_Result atomic_letter_on_line(Build * b, const GLAYINLINE_Line * l, c
   double top = first_top + L->baseline - L->ascent;
   GLAY_LogicalOffset where;
   if (!glay_unit_from_measure(far_start(b->flow) ? content_px - right : left, &where.inline_offset, b->clamped) ||
-      !glay_unit_from_measure(top - l->box.y, &where.block_offset, b->clamped)) {
+      !glay_unit_from_measure(top - line_pos, &where.block_offset, b->clamped)) {
     return fail(error, GLAY_ERR_INTERNAL, "layout-inline placed an initial letter at a position that is not a number", "layout-inline");
   }
   return glay_fragment_builder_add_child(line_builder, (GLAY_Fragment *)glay__mutable(at->fragment), where, error);
@@ -9059,15 +9101,16 @@ static GLAY_Result emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_Unit c
                    !glay_unit_from_measure(li == p->ellipsis_line ? p->ellipsis_pre : line_thickness(flow, l), &height_pre, clamped))) {
       return fail(error, GLAY_ERR_INTERNAL, "layout-inline gave a line a height that is not a number", "layout-inline");
     }
-    if (room->letter && !vertical_flow(flow)) {
-      /* A line beside an initial letter that left it no room was moved down past it (room_box()): the lines are
-         stacked here, so the gap layout-inline left above it is added. Only a letter leaves one, and a letter is laid
-         out in horizontal text only (vertical text is refused, 1b). */
+    if (room->letter) {
+      /* A line beside an initial letter that left it no room was moved past it toward the block end (room_box()): the
+         lines are stacked here, so the gap layout-inline left before it is added. Only a letter leaves one. */
       const GLAYINLINE_Line * own = &h->layout.lines[li];
-      double above = li ? h->layout.lines[li - 1].box.y + h->layout.lines[li - 1].box.height : p->top;
+      double above = li ? line_block_pos(flow, &h->layout, &h->layout.lines[li - 1]) + line_thickness(flow, &h->layout.lines[li - 1])
+                        : p->top;
+      double at_pos = line_block_pos(flow, &h->layout, own);
       GLAY_Unit gap;
-      if (own->box.y - above > 1.0 / 128) {
-        if (!glay_unit_from_measure(own->box.y - above, &gap, clamped)) {
+      if (at_pos - above > 1.0 / 128) {
+        if (!glay_unit_from_measure(at_pos - above, &gap, clamped)) {
           return fail(error, GLAY_ERR_INTERNAL, "layout-inline placed a line at a position that is not a number", "layout-inline");
         }
         *top = glay_unit_add(*top, gap, clamped);
@@ -9126,8 +9169,9 @@ static GLAY_Result emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_Unit c
     /* The atomic inlines on it, and the initial letter. */
     for (size_t k = 0; k < l->run_count && r == GLAY_OK; k++) {
       if (p->b.info[l->runs[k].span].initial && p->b.letter.on) {
-        r = p->b.letter.atomic ? atomic_letter_on_line(&p->b, l, &l->runs[k], width, room->first_top, lb, error)
-                               : letter_on_line(&p->b, l, &l->runs[k], p->b.letter.lines - 1, width, room->first_top, lb, error);
+        double pos = line_block_pos(flow, &lh->layout, l);
+        r = p->b.letter.atomic ? atomic_letter_on_line(&p->b, &l->runs[k], width, room->first_top, pos, lb, error)
+                               : letter_on_line(&p->b, &l->runs[k], p->b.letter.lines - 1, width, room->first_top, pos, lb, error);
       }
       else if (p->b.info[l->runs[k].span].atom != SIZE_MAX) {
         r = atom_on_line(&p->b, lh->spans, l, &l->runs[k], width, lb, error);
@@ -9287,7 +9331,8 @@ static GLAY_Result emit_letter_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY
     r = boxes_on_line(&kp->b, &v, 0, width, lb, error);
     for (size_t j = 0; j < l->run_count && r == GLAY_OK; j++) {
       if (kp->b.info[l->runs[j].span].initial) {
-        r = letter_on_line(&kp->b, l, &l->runs[j], k, width, l->box.y, lb, error);
+        double pos = line_block_pos(flow, &lh->layout, l);
+        r = letter_on_line(&kp->b, &l->runs[j], k, width, pos, pos, lb, error);
       }
       else if (kp->b.info[l->runs[j].span].atom != SIZE_MAX) {
         r = atom_on_line(&kp->b, lh->spans, l, &l->runs[j], width, lb, error);

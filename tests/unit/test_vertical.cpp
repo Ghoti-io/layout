@@ -505,8 +505,8 @@ TEST(Refusals, WhatAColumnCannotHold) {
       {"<div class=v>XX XX</div>", ".v{writing-mode:vertical-rl} .v::first-line{font-size-adjust:0.4}", nullptr},
       {"<div class=v>XX XX</div>", ".v{writing-mode:vertical-rl} .v::first-line{font-variation-settings:'wght' 700}", nullptr},
       {"<div class=v>XX XX</div>", ".v{writing-mode:vertical-rl} .v::first-line{font-kerning:none}", nullptr},
-      {"<div class=v>XX XX</div>", ".v{writing-mode:vertical-rl} .v::first-letter{initial-letter:2}",
-          "initial-letter in a vertical writing mode (3)"},
+      {"<div class=v>XX XX</div>", ".v{writing-mode:vertical-rl} .v::first-letter{initial-letter:2}", nullptr},
+      {"<div class=v>XX XX</div>", ".v{writing-mode:vertical-lr} .v::first-letter{initial-letter:2}", nullptr},
   };
   for (const Case & k : cases) {
     Page p(k.body, std::string(kBase) + k.sheet);

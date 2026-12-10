@@ -388,7 +388,7 @@ by hand, in the same way.
 | Box generation: `display`, anonymous boxes, `display: contents`, `::before`, `::after`, `::marker`, list markers, counters and generated content | 3 | counter scope is document order |
 | Block layout, margin collapsing, collapsing through, independent formatting contexts | 3 | the margin strut is a propagated output (§3) |
 | Inline layout: paragraphs built and placed through layout-inline, `::first-line`, `::first-letter`, `initial-letter`, the text properties | 3 | built (3.3a to 3.3f) |
-| Inline layout in vertical writing modes: columns, `text-orientation`, `text-combine-upright`, the central baseline | 3 | built (3.3g); `initial-letter` in a column is refused (3, §12) |
+| Inline layout in vertical writing modes: columns, `text-orientation`, `text-combine-upright`, the central baseline | 3 | built (3.3g; `initial-letter` in columns 3.9f, §12) |
 | The bidirectional algorithm in lines: `unicode-bidi` and `direction` on inline boxes and block containers, inline boxes split by reordering | 3 | built (3.3g, 3.9e1, 3.9f: in quirks and limited-quirks mode too, §12) |
 | Intrinsic sizing: the measure operation, contributions, the intrinsic size keywords and functions in both axes | 3 | built (3.5), `calc-size()` (3.9e3); `anchor-size()` is 4's |
 | Cyclic percentage: a preferred size percentage inside a measure | 3 | behaves as `auto` (CSS Sizing 3, 5.2.1); built (3.5) |
@@ -2877,12 +2877,25 @@ fragment of its own.
 layout-inline's two sizes of its column text, its longest unbreakable piece and
 its whole length (CSS Sizing 3), as a horizontal block's widths are.
 
-*What is refused* of columns: `initial-letter` in a vertical writing mode (3:
-layout-inline sizes a letter in a column, GLAYINLINE_InitialLetterFrame, but
-layout places the letter, its box and its exclusion down a row). An initial
-letter in a row is measured from the dominant baselines of the body's paragraph
-and its own, whichever they are: its alignment points are its face's and the
-body's, so it lies where it would on alphabetic baselines.
+*Initial letters in columns* are laid out as in rows along the block axis: its
+size, baseline, box, sink, raise and exclusion are distances from the
+block-start edge of the first line box (layout-inline's
+`GLAYINLINE_InitialLetterFrame`, given the block's writing mode and the
+dominant baselines of the body's paragraph and the letter's), its advance and
+its lines run down the column (up it in `sideways-lr`), and only where its
+fragments are placed are they mapped to the column's physical sides. Its
+content area is its font's ascent toward the line-over side and its descent
+toward the line-under side, and `border-box` puts its alphabetic baseline that
+far from its border box's block-start edge. In `vertical-lr` the line-over side
+faces the block end: the alignment points are layout-inline's reading there,
+the letter's under point on the first column's and its over point on the
+sink's, so its descent faces the block start, and a face whose descent reaches
+past the first column's half-leading and descent puts its margin box before
+the block start, which moves every line toward the block end (§7.4.1, as a
+raised letter does). An initial letter on any dominant baseline is measured
+from the dominant baselines of the body's paragraph and its own: its alignment
+points are its face's and the body's, so it lies where it would on alphabetic
+baselines.
 
 In quirks and limited-quirks mode an inline box the line height calculation
 quirk sets aside is one of layout-inline's boxes with its strut not counted
@@ -3071,8 +3084,6 @@ state reaches it in them.
   `ex units without the font's metric`, and likewise `ch`, `cap`, `ic`, `lh`
   and the root forms (step `-`). The reporting form lays the style out with
   the assumed value.
-- `initial-letter` in a vertical writing mode (3, "Vertical text and bidi"
-  above).
 - What layout-inline has no alignment for (1b): `vertical-align: center`
   (layout-inline has `top` and `bottom` but no centering against the line box).
 - A `text-align` string, character alignment in a table column (7).

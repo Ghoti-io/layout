@@ -416,7 +416,7 @@ TEST(Contents, TextAndFlowAreJudgedByTheRightElement) {
       {"<div id=p><div id=c> </div></div>", "#p{white-space-collapse:preserve} #c{display:contents;white-space-collapse:collapse}",
           nullptr},
       {"<div id=c><div id=k>X</div></div>", "#c{display:contents;writing-mode:vertical-rl} #k::first-letter{initial-letter:2}",
-          "initial-letter in a vertical writing mode"},
+          nullptr},
       {"<div id=c><div id=k></div></div>", "#c{display:contents;writing-mode:vertical-rl} #k{writing-mode:horizontal-tb}",
           nullptr},
       {"<div id=c></div>",
@@ -434,6 +434,12 @@ TEST(Contents, TextAndFlowAreJudgedByTheRightElement) {
       EXPECT_STREQ(e.field, k.feature) << k.body << k.sheet;
     }
   }
+  // The writing mode #k inherits through the contents element is the one it is laid out in: an orthogonal flow in the
+  // horizontal body, as wide as its one column of 20px Ahem.
+  Page p("<div id=c><div id=k>X</div></div>", "#c{display:contents;writing-mode:vertical-rl} #k{height:50px;font:20px/1 Ahem}");
+  Context cx(p);
+  auto boxes = layout(cx, viewport());
+  EXPECT_EQ(boxes[p.el("#k")].w, px(20));
 }
 
 // The depth limit bounds the walk, so a contents element counts though it makes no box.
