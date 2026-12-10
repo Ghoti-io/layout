@@ -88,10 +88,18 @@ def _attrs(text):
 AUTO = "\0"
 
 
+def _plain(title):
+    """A heading's text: Bikeshed's element shorthand `<{name}>` is the element's name, its type shorthand `<<type>>`
+    the type in angle brackets; every other tag is dropped."""
+    title = re.sub(r"<\{([^}<>]*)\}>", r"\1", title)
+    title = re.sub(r"<<([^<>]*)>>", r"&lt;\1&gt;", title)
+    return re.sub(r"<[^>]*>", "", title)
+
+
 def _auto_id(title):
     """Bikeshed's id for a heading that gives none: its text, lowercased, with runs of anything but letters, digits
     and hyphens made one hyphen."""
-    text = html.unescape(re.sub(r"<[^>]*>", "", title)).lower()
+    text = html.unescape(_plain(title)).lower()
     text = re.sub(r"[^a-z0-9-]+", "-", text).strip("-")
     return text
 
@@ -220,10 +228,10 @@ def number_headings(parsed):
                     counters[deeper] = 0
                 number = ".".join(str(counters[k]) for k in range(2, level + 1))
         if number is not None:
-            by_number[number] = (ids[0], re.sub(r"<[^>]*>", "", title))
+            by_number[number] = (ids[0], html.unescape(_plain(title)))
         for ident in ids:
-            by_id.setdefault(ident, (number, re.sub(r"<[^>]*>", "", title)))
-        numbers.append((number, re.sub(r"<[^>]*>", "", title)))
+            by_id.setdefault(ident, (number, html.unescape(_plain(title))))
+        numbers.append((number, html.unescape(_plain(title))))
     for ident, under in anchors.items():
         if ident not in by_id:
             by_id[ident] = numbers[under] if under >= 0 else (None, "(before the first section)")
