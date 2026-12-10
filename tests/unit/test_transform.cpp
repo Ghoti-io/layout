@@ -360,11 +360,12 @@ TEST(Transform, Preserve3dKeepsTheDepthOfItsContext) {
 // A member of a 3D rendering context gives its perspective to the boxes whose parent element it is, and to no other: in
 // #g the transformed atomic inline's parent element is an inline box, which is flat in .p's plane, so it stays 60px; as
 // .p's child (#h) .p's perspective doubles it to 120px. Under a perspective a line passes through its own extent, the
-// text included: the text past the 50px line box in #k reaches 100px.
+// text included: in #k the text past the 50px line box reaches 100px in the box with the perspective, and so in the
+// scroll container around it.
 TEST(Transform, AMembersPerspectiveAndALinesOwnExtent) {
   Page p("<div id=g class=t><div class=r><div class=p><span><span class=z></span></span></div></div></div>"
          "<div id=h class=t><div class=r><div class=p><span class=z></span></div></div></div>"
-         "<div id=k class=t style='perspective:100px;white-space:nowrap'>XXXXX</div>",
+         "<div id=k class=t><div style='perspective:100px;white-space:nowrap'>XXXXX</div></div>",
       kBase + " .t{width:50px;height:50px;overflow:hidden} .r,.p{width:50px;height:50px;transform-style:preserve-3d}"
               " .p{perspective:100px;perspective-origin:0 0}"
               " .z{display:inline-block;width:60px;height:60px;vertical-align:top;transform-origin:0 0;transform:translateZ(50px)}");
