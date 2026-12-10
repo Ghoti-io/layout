@@ -252,6 +252,97 @@ TEST(Lines, VerticalAlignShifts) {
   EXPECT_NEAR(double(l.at(p.el("#v")).y), double(base - raised - px(8)), 1.0);
 }
 
+// CSS Display 3, 2.5: a `display: contents` element generates no box, but what is in it inherits from it, its text
+// included (CSS Cascade 4, 3), so its text is set in its style: its white space is its own (CSS Text 3, 4.1.1), a line
+// breaks between two characters as their nearest common ancestor's text-wrap-mode allows (5.1), and its letter spacing
+// is the text's (8.2); its line height is not (ADisplayContentsElementHasNoStrut). In 20px Ahem, #m's Q is where the
+// text before it ends: `pre` keeps two spaces (100px); `nowrap` keeps "Y Z" on one 60px line, a line breaking after X's
+// space and after Z's (Q on the third line; wrapping, "X Y" and "Z Q"); `pre-line` breaks at the newline (Q 20px into
+// the next line, also in a paragraph with a br); a contents element of `normal` in a `pre` one collapses its own spaces
+// and keeps none of its parent's (200px); `letter-spacing` is the element's own (5px after Y and after Z, 70px).
+TEST(Lines, ADisplayContentsElementsTextIsSetInItsStyle) {
+  struct Case {
+    const char * body;
+    Rect m;
+  } cases[] = {
+      {"<div>X<span class=c style='white-space:pre'>Y  Z</span><span id=m>Q</span></div>", R(100, 0, 20, 20)},
+      {"<div style='width:60px'>X <span class=c style='white-space:nowrap'>Y Z</span> <span id=m>Q</span></div>",
+          R(0, 40, 20, 20)},
+      {"<div style='width:60px'>X <span class=c>Y Z</span> <span id=m>Q</span></div>", R(40, 20, 20, 20)},
+      {"<div>X<span class=c style='white-space:pre-line'>Y\nZ</span><span id=m>Q</span></div>", R(20, 20, 20, 20)},
+      // So it does in a paragraph with a forced break, whose collapsing text has its segment breaks made spaces.
+      {"<div>X<br><span class=c style='white-space:pre-line'>Y\nZ</span><span id=m>Q</span></div>", R(20, 40, 20, 20)},
+      {"<div>X<span class=c style='white-space:pre'>Y  <span class=c style='white-space:normal'>Z  W</span>  V</span>"
+       "<span id=m>Q</span></div>",
+          R(200, 0, 20, 20)},
+      {"<div>X<span class=c style='white-space:pre'><span class=c style='white-space:pre'>Y  Z</span></span>"
+       "<span id=m>Q</span></div>",
+          R(100, 0, 20, 20)},
+      {"<div>X<span class=c style='letter-spacing:5px'>YZ</span><span id=m>Q</span></div>", R(70, 0, 20, 20)},
+      {"<div>X<span class=c style='white-space:pre;letter-spacing:5px'>Y Z</span><span id=m>Q</span></div>",
+          R(95, 0, 20, 20)},
+      // Y and Z are each in a box that wraps, but their nearest common ancestor does not: no break between them, under
+      // `break-all` as everywhere else, and one between Z and Q.
+      {"<div style='width:20px;word-break:break-all'><span class=c style='white-space:nowrap'><b style='white-space:normal'>Y"
+       "</b><b style='white-space:normal'>Z</b></span><span id=m>Q</span></div>",
+          R(0, 20, 20, 20)},
+  };
+  for (const Case & k : cases) {
+    Page p(k.body, std::string(kBase) + ".c{display:contents}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << k.body;
+    EXPECT_EQ(l.at(p.el("#m")), k.m) << k.body;
+  }
+}
+
+// Line heights in a `display: contents` element (CSS Display 3, 2.5): what it holds is directly in the box it is in,
+// whose layout bounds are its own (CSS Inline 3, 4.6), so neither the element's text nor its br makes a line of the
+// element's 80px (20px lines; the br ends one, Y is on the next, 40px), whatever its white space, nor does a multiple
+// of 4 (the box's is 1); a 20px box in it makes a 20px line, and the element has no strut or shift of its own: in a box
+// raised 10px it is raised with it, once (16px of the strut's ascent and 10px more above the baseline, 30px). Where the
+// box's line height is `normal` its layout bounds enclose every glyph directly in it, 40px Ahem's too (32px above the
+// baseline, 8px below). Text whose font has other metrics than the box's, which a span of layout-inline's would be
+// placed by, is refused where the box's line height is not `normal`.
+TEST(Lines, ADisplayContentsElementHasNoStrut) {
+  struct Case {
+    const char * body;
+    int h;
+  } cases[] = {
+      {"<div id=a>X<span class=c style='line-height:80px'>Y</span></div>", 20},
+      {"<div id=a>X<span class=c style='line-height:4'>Y</span></div>", 20},
+      {"<div id=a>X<span class=c style='line-height:80px'><br></span>Y</div>", 40},
+      {"<div id=a>X<span class=c style='line-height:80px'><b style='line-height:20px'>Y</b></span></div>", 20},
+      {"<div id=a>X<span class=c style='white-space:pre;line-height:80px'><b style='line-height:20px'>Y</b></span></div>", 20},
+      {"<div id=a>X<span class=c style='white-space:pre;line-height:80px'><b style='line-height:20px'>Y</b> </span></div>", 20},
+      {"<div id=a>X<span class=c><span class=c style='line-height:80px'>Y</span></span></div>", 20},
+      {"<div id=a>X<span style='line-height:30px'><span class=c style='line-height:80px'>Y</span></span></div>", 30},
+      {"<div id=a>X<span style='vertical-align:10px'><span class=c style='white-space:pre'>Y</span></span></div>", 30},
+      {"<div id=a style='line-height:normal'>X<span class=c style='font-size:40px'>Y</span></div>", 40},
+  };
+  for (const Case & k : cases) {
+    Page p(k.body, std::string(kBase) + "#a{line-height:20px} .c{display:contents}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << k.body;
+    EXPECT_EQ(l.at(p.el("#a")).h, px(k.h)) << k.body;
+  }
+  for (const char * body : {"<div id=a>X<span class=c style='font-size:40px'>Y</span></div>",
+           "<div id=a>X<span style='line-height:30px'><span class=c style='font-size:10px'>Y</span></span></div>"}) {
+    Page p(body, std::string(kBase) + "#a{line-height:20px} .c{display:contents}");
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    ASSERT_FALSE(cx.refused.features.empty()) << body;
+    EXPECT_EQ(cx.refused.features[0],
+        "a display: contents element's text whose first available font has another ascent or descent than the box it is "
+        "in, where that box's line-height is not normal (layout-inline places a span by its own font's metrics) (1b)")
+        << body;
+  }
+}
+
 // CSS Inline 3, 4: `vertical-align` is an alignment and a shift, and both apply, the shift after the alignment. A 10px
 // Ahem box with no leading: text-top puts its top at the parent's content area's top, and 5px more raises it above
 // the strut, so the line grows by 5px and the parent's text moves down; text-bottom puts its bottom at the parent's
@@ -768,9 +859,7 @@ TEST(Refusals, InlineContentIsRefusedByName) {
       // layout-inline's paragraph has the one of the box it is in.
       {"<div><span id=a>X</span></div>", "#a{white-space:pre}", nullptr},
       {"<div><span id=a>X <span id=b>Y</span></span></div>", "#a{white-space:nowrap} #b{white-space:break-spaces}", nullptr},
-      {"<div>X<span id=c>Y</span></div>", "#c{display:contents;white-space:pre}",
-          "white-space: a display: contents element's text (no inline box of its own in layout-inline's paragraph) other than "
-          "the box it is in (3)"},
+      {"<div>X<span id=c>Y</span></div>", "#c{display:contents;white-space:pre}", nullptr},
       // Nested boxes are layout-inline's tree, each with its strut and shift; only an alignment to an edge or middle
       // inside a shifted box is refused, which could not be found on a line of it alone.
       {"<div><span id=a>X<span id=b>Y</span></span></div>", "#b{font-size:30px}", nullptr},
@@ -1022,6 +1111,62 @@ TEST(Quirks, ABoxTheQuirkSetsAsideIsItsChildrensParent) {
       {"<div id=a>X<span style='font-size:40px;line-height:40px'><span style='vertical-align:text-top;font-size:10px'>Y"
        "</span></span></div>",
           51, 51},
+  };
+  quirk_cases(cases, sizeof cases / sizeof cases[0]);
+}
+
+// A box of forced line breaks alone whose line height is below its content area's (CSS 2 §10.8.1: a negative
+// half-leading): its inline box is where the half-leading puts it, on whichever side of the baseline, and its vertical-
+// align places it as any inline box's (CSS Inline 3, 4). In 30px Ahem (24px above the baseline, 6px below) of 30px lines,
+// no leading, a box of `line-height: 0` is a point 9px above its baseline, and so is its break, text of the same style.
+// A 10px atomic inline raised 40px (50px to 40px above the baseline) is the rest of the line; in no-quirks mode the
+// block's strut adds 24px above and 6px below. Under the quirks the line runs from the atomic inline's top to the point:
+// on the baseline, 9px above it (41px); raised 5px, 14px (36px); `super` raises it by a third of the block's 30px, to
+// 19px (31px); `sub` lowers it by a fifth, to 3px (47px); `text-top` puts it at the block's text top, 24px (26px);
+// `text-bottom` at its text bottom, 6px below (56px); `top` and `bottom` put it at the line's top or bottom, which it
+// does not move (10px). In every mode `X` before it on the block's 50px lines is the line (50px).
+TEST(Quirks, ABoxOfBreaksBelowItsContentArea) {
+  static const QuirkCase cases[] = {
+      {"<div id=a>X<span style='line-height:0'><br></span></div>", 50, 50},
+      {"<div id=a style='font:30px/30px Ahem'><span class=ib style='vertical-align:40px'></span><span style='line-height:0'>"
+       "<br></span></div>",
+          41, 56},
+      {"<div id=a style='font:30px/30px Ahem'><span class=ib style='vertical-align:40px'></span><span style='line-height:0;"
+       "vertical-align:alphabetic'><br></span></div>",
+          41, 56},
+      {"<div id=a style='font:30px/30px Ahem'><span class=ib style='vertical-align:40px'></span><span style='line-height:0;"
+       "vertical-align:5px'><br></span></div>",
+          36, 56},
+      {"<div id=a style='font:30px/30px Ahem'><span class=ib style='vertical-align:40px'></span><span style='line-height:0;"
+       "vertical-align:super'><br></span></div>",
+          31, 56},
+      {"<div id=a style='font:30px/30px Ahem'><span class=ib style='vertical-align:40px'></span><span style='line-height:0;"
+       "vertical-align:sub'><br></span></div>",
+          47, 56},
+      {"<div id=a style='font:30px/30px Ahem'><span class=ib style='vertical-align:40px'></span><span style='line-height:0;"
+       "vertical-align:text-top'><br></span></div>",
+          26, 56},
+      {"<div id=a style='font:30px/30px Ahem'><span class=ib style='vertical-align:40px'></span><span style='line-height:0;"
+       "vertical-align:text-bottom'><br></span></div>",
+          56, 56},
+      {"<div id=a style='font:30px/30px Ahem'><span class=ib style='vertical-align:40px'></span><span style='line-height:0;"
+       "vertical-align:top'><br></span></div>",
+          10, 56},
+      {"<div id=a style='font:30px/30px Ahem'><span class=ib style='vertical-align:40px'></span><span style='line-height:0;"
+       "vertical-align:bottom'><br></span></div>",
+          10, 56},
+  };
+  quirk_cases(cases, sizeof cases / sizeof cases[0]);
+}
+
+// A `display: contents` element's text is directly in the box the element is in (CSS Display 3, 2.5), so under the
+// quirks it is that box's text, which counts all the box's strut would (CSS Inline 3, 4.6: the box's layout bounds are
+// its own), whatever the element's line height: in a box of 80px lines (46px above the baseline, 34px below) the line
+// is 80px in every mode, where `X` on the block's 50px lines alone would make a 50px one.
+TEST(Quirks, ADisplayContentsElementsTextIsItsBoxs) {
+  static const QuirkCase cases[] = {
+      {"<div id=a>X<span style='line-height:80px'><span style='display:contents'>Y</span></span></div>", 80, 80},
+      {"<div id=a>X<span style='line-height:80px'><span style='display:contents;line-height:0'>Y</span></span></div>", 80, 80},
   };
   quirk_cases(cases, sizeof cases / sizeof cases[0]);
 }

@@ -1456,6 +1456,28 @@ length; a `baseline-shift` that is not a keyword or a length-percentage; a
 is `GLAY_ERR_INTERNAL`, not a refusal. The content box's inline size is the
 line width; layout breaks no line and measures no advance itself.
 
+Text in a `display: contents` element is set in the element's style (CSS
+Display 3, 2.5: what is in it inherits from it, its text included), and is
+directly in the inline box the element is in. Layout-inline takes white space
+per inline box, so an element whose `white-space-collapse` or `text-wrap-mode`
+is other than what it is in is given a box of its own in layout-inline's tree:
+no edges, no strut (`no_strut`), no shift and no `unicode-bidi` of its own, the
+style of the box it is in otherwise, round only what it holds (its extent is
+found from the element tree, since layout's box tree keeps no box for it). One
+whose pair is the same is not. A break between two characters is then allowed
+by their nearest common ancestor's `text-wrap-mode`, as CSS Text 3 (5.1) has
+it, and a br in one is a segment break under its white space. Line heights are
+not the element's: the glyphs directly in an inline box are placed by that
+box's layout bounds (CSS Inline 3, 4.6), so the text and the br are given the
+line height of the box they are in, which places them as that box's own text
+when their first available font has the box's ascent and descent at the box's
+size. Text whose font has other metrics, where the box's `line-height` is not
+`normal`, is refused (1b, below): a span of layout-inline's is placed by its own
+font's metrics, and there is no way to give it another font's. The pinned
+browsers differ here (the corpus's `contents-white-space`): Firefox lays the
+text out on the box's line height, as the text says; Chromium counts the text's
+own (an 80px line where the box's lines are 20px) but not a br's.
+
 A `font-size` of zero is passed through as it is: its text takes no room and
 its content area has no height, so with `line-height: normal` or a number its
 line is 0 tall and with a length the whole length is leading (§10.8.1), and
@@ -1684,7 +1706,15 @@ corpus). Both are laid out in rows and in columns alike:
   Its fragment is its content area as §10.6.1 gives it, from its baseline
   (Chromium's; Firefox gives it no height). A box of forced line breaks alone
   is an object as long as its edges, which takes no part in its line's height
-  (`no_line_height`); its breaks are text and do. One that holds only other
+  (`no_line_height`); its breaks are text and do. Its extent is its inline
+  box's, its content area with the half-leading on each side, which a line
+  height below the content area's puts wholly on one side of the baseline
+  (`line-height: 0` in 20px Ahem: a point 6px above it). An object of
+  layout-inline's has no negative ascent or descent, so it is given the edge
+  nearer the baseline as zero and moved to the extent by a baseline shift
+  folded into its own (as an atomic inline's and a marker's are), its `sub`,
+  `super` or length included; the other alignments place it by its extent
+  alone. One that holds only other
   inline boxes or an atomic inline is not given its own line height, and the
   nested box or the atomic inline alone decides the line.
 
@@ -3023,13 +3053,12 @@ state reaches it in them.
   (`dominant-baseline: central` and the others), because layout-inline aligns
   by the alphabetic baseline and has no baseline tables for the rest.
 - A `text-align` string, character alignment in a table column (7).
-- White space other than the box it is in for a `display: contents`
-  element's text (3): `<div>X<span style="display: contents; white-space:
-  pre">Y</span></div>`. Layout-inline takes white space per inline box, and
-  the element generates none; it would need a box in layout-inline's tree that
-  generates nothing (no edges, strut or shift) round only its own text, which
-  is box generation's to give, and layout's box tree does not keep the
-  element's extent.
+- A `display: contents` element's text whose first available font has another
+  ascent or descent than the box it is in, where that box's `line-height` is
+  not `normal` (1b): `<div style="line-height: 20px">X<span style="display:
+  contents; font-size: 40px">Y</span></div>`. Its glyphs are placed by the
+  box's layout bounds (CSS Inline 3, 4.6), and layout-inline places a span by
+  its own font's metrics ("Inline formatting contexts" above).
 - What layout-inline does not yet build, on its own list (1b): a ruby annotation whose
   `white-space-collapse` differs from its block container's (layout-inline sets
   annotation text by the paragraph's); an inline box with a nonzero inline-axis

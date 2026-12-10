@@ -555,9 +555,6 @@ TEST(FirstLine, AnAtomicInlinesContentIsCheckedOnTheLine) {
           "leading for the rest without naming the side; layout-inline adds it on the marks' side) (1b)"},
       {"<span id=s>X</span>", "#a::first-line{font-size:30px} #s{word-space-transform:ideographic-space}", "word-space-transform (1b)"},
       // Refused for its boxes and for its lines (a clamp), in it and in its twin alike: once.
-      {"X<span id=s>Y</span>", "#a::first-line{font-size:30px} #s{display:contents;white-space:pre}",
-          "white-space: a display: contents element's text (no inline box of its own in layout-inline's paragraph) other than "
-          "the box it is in (3)"},
       {"aaaa bbbb cccc dddd",
           "#a::first-line{word-spacing:1px} #i{width:50px;font-size:10px;line-clamp:2;block-ellipsis:no-ellipsis;text-wrap-style:balance}",
           "text-wrap-style: balance in a paragraph a line clamp truncates with no block ellipsis (layout-inline rebalances the "

@@ -412,9 +412,7 @@ TEST(Contents, TextAndFlowAreJudgedByTheRightElement) {
     const char * sheet;
     const char * feature;
   } cases[] = {
-      {"<div id=c> </div>", "#c{display:contents;white-space-collapse:preserve}",
-          "white-space: a display: contents element's text (no inline box of its own in layout-inline's paragraph) other than "
-          "the box it is in"},
+      {"<div id=c> </div>", "#c{display:contents;white-space-collapse:preserve}", nullptr},
       {"<div id=p><div id=c> </div></div>", "#p{white-space-collapse:preserve} #c{display:contents;white-space-collapse:collapse}",
           nullptr},
       {"<div id=c><div id=k>X</div></div>", "#c{display:contents;writing-mode:vertical-rl;dominant-baseline:alphabetic}",

@@ -1475,6 +1475,37 @@ GLAY_Result glay__inline_contribution_differs(GLAY_InlineEnv * env, const GMARK_
   return contribution_differs(env, outer, inner, true, differ, error);
 }
 
+GLAY_Result glay__inline_check_loose_text(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * outer,
+    const GMARK_CSS_Computed_Style * text, GLAY_InlineRefuseFn refuse, void * user, GLAY_Error * error) {
+  /* CSS Inline 3, 4.6: an inline box's layout bounds are its own; the glyphs directly in it are aligned by its dominant
+     baseline and, where its line-height is not `normal`, its bounds come from its first available font and its line
+     height alone. Text a `display: contents` element holds is directly in the box the element is in (CSS Display 3,
+     2.5), so it is given that box's line height (paragraph_make()), which places it as the box's own text when its
+     first available font is the box's ascent and descent at the box's size. A span of other metrics would be placed by
+     its own, and layout-inline gives a span no other font's metrics to be placed by. */
+  const GLAY_FontEntry * fo = NULL, * ft = NULL;
+  double so = 0, st = 0;
+  GLAYINLINE_LineHeight lh;
+  GLAY_Result r;
+  if ((r = fonts_for(env, outer, &fo, error)) != GLAY_OK || (r = fonts_for(env, text, &ft, error)) != GLAY_OK) {
+    return r;
+  }
+  if (!fo || !ft) {
+    return GLAY_OK; /* a style with no face is refused where it is checked itself */
+  }
+  read_size(env, outer, &so, NULL);
+  read_size(env, text, &st, NULL);
+  read_line_height(env, outer, so, &lh, NULL);
+  if (lh.kind != GLAYINLINE_LINE_HEIGHT_NORMAL && (fo->ascent * so != ft->ascent * st || fo->descent * so != ft->descent * st) &&
+      (r = refuse(user,
+           "a display: contents element's text whose first available font has another ascent or descent than the box it "
+           "is in, where that box's line-height is not normal (layout-inline places a span by its own font's metrics)",
+           "1b", error)) != GLAY_OK) {
+    return r;
+  }
+  return GLAY_OK;
+}
+
 static bool vertical_container(const GMARK_CSS_Computed_Style * container) {
   GMARK_CSS_Flow f = gmark_css_computed_flow(container);
   return vertical_flow(&f);
@@ -1499,7 +1530,7 @@ static GLAY_Result shifted_check(GLAY_InlineEnv * env, const GMARK_CSS_Computed_
 }
 
 GLAY_Result glay__inline_check_nested(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container,
-    const GMARK_CSS_Computed_Style * parent, const GMARK_CSS_Computed_Style * shifted_in, const GMARK_CSS_Computed_Style * child,
+    const GMARK_CSS_Computed_Style * shifted_in, const GMARK_CSS_Computed_Style * child,
     bool box, bool annotation, bool unbroken, GLAY_InlineRefuseFn refuse, void * user, GLAY_Error * error) {
   GLAY_Result r;
   GMARK_CSS_Flow cflow = gmark_css_computed_flow(container);
@@ -1527,35 +1558,21 @@ GLAY_Result glay__inline_check_nested(GLAY_InlineEnv * env, const GMARK_CSS_Comp
     }
   }
   /* Each of layout-inline's inline boxes has its own white-space-collapse and text-wrap-mode (boxes_make()), and each
-     character is treated as the box that holds it says (CSS Text 3, 4.1.1 and 5.1). Three things hold one of their own:
-     - A ruby annotation's text is set in a track of its own in the paragraph's pair, so an annotation, or what is in
-       one, whose white-space-collapse is other than its block container's is refused for layout-inline's step 1b
-       (`collapse` and `preserve-breaks` set annotation text alike: annotation_collapse_same()).
-       Whether a line breaks inside a ruby base or annotation does not arise (`unbroken`: none is broken across lines,
-       ruby_make()'s `group_break`; CSS Ruby 1, 3.4.2 allows breaking inside one and does not require it), and between
-       two bases or beside the ruby it is the text-wrap-mode of the box both sides are in (CSS Text 4,
-       #white-space-wrapping), a base container's or a ruby container's at the innermost, so a text-wrap-mode there
-       (the UA sheet's `nowrap`, CSS Ruby 1, Appendix A.1) changes nothing.
-     - Text with no box of its own in layout-inline's tree (a `display: contents` element's: every inline box is one of
-       layout-inline's, in_tree(), one the line height calculation quirk sets aside with its strut not counted) is
-       treated as the box it is in says, so one whose pair is other than that box's is refused, for layout's own step 3
-       (box generation): the element would need a box in layout-inline's tree that generates nothing, no edges, strut
-       or shift, round only its own text, and layout's box tree does not keep the element's extent. */
+     character is treated as the box that holds it says (CSS Text 3, 4.1.1 and 5.1). A `display: contents` element's
+     text, which no box of its own holds, is in a box of layout-inline's of the element's own wherever its pair is other
+     than what it is in (Contents, contents_own()). A ruby annotation's text, though, is set in a track of its own in
+     the paragraph's pair, so an annotation, or what is in one, whose white-space-collapse is other than its block
+     container's is refused for layout-inline's step 1b (`collapse` and `preserve-breaks` set annotation text alike:
+     annotation_collapse_same()). Whether a line breaks inside a ruby base or annotation does not arise (`unbroken`:
+     none is broken across lines, ruby_make()'s `group_break`; CSS Ruby 1, 3.4.2 allows breaking inside one and does not
+     require it), and between two bases or beside the ruby it is the text-wrap-mode of the box both sides are in (CSS
+     Text 4, #white-space-wrapping), a base container's or a ruby container's at the innermost, so a text-wrap-mode
+     there (the UA sheet's `nowrap`, CSS Ruby 1, Appendix A.1) changes nothing. */
   {
-    const GMARK_CSS_Computed_Style * outer = parent ? parent : container;
     if (annotation &&
         (!annotation_collapse_same(get(container, env->p.white_space_collapse), get(child, env->p.white_space_collapse)) ||
             (!unbroken && !same(get(container, env->p.text_wrap_mode), get(child, env->p.text_wrap_mode)))) &&
         (r = refuse(user, "white-space-collapse: a ruby annotation's other than its block container's", "1b", error)) != GLAY_OK) {
-      return r;
-    }
-    if (!annotation && !box &&
-        (!same(get(outer, env->p.white_space_collapse), get(child, env->p.white_space_collapse)) ||
-            !same(get(outer, env->p.text_wrap_mode), get(child, env->p.text_wrap_mode))) &&
-        (r = refuse(user,
-             "white-space: a display: contents element's text (no inline box of its own in layout-inline's paragraph) other "
-             "than the box it is in",
-             "3", error)) != GLAY_OK) {
       return r;
     }
   }
@@ -1569,11 +1586,11 @@ GLAY_Result glay__inline_check_nested(GLAY_InlineEnv * env, const GMARK_CSS_Comp
 }
 
 GLAY_Result glay__inline_check_marker(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container,
-    const GMARK_CSS_Computed_Style * parent, const GMARK_CSS_Computed_Style * shifted_in, const GMARK_CSS_Computed_Style * style,
+    const GMARK_CSS_Computed_Style * shifted_in, const GMARK_CSS_Computed_Style * style,
     GLAY_InlineRefuseFn refuse, void * user, GLAY_Error * error) {
   /* A marker's `unicode-bidi` (CSS Lists 3, 3.1: the UA sheet's isolate) is its box's in layout-inline's tree, round
      its content (box_fill()); an outside marker's is its own block container's. */
-  return glay__inline_check_nested(env, container, parent, shifted_in, style, true, false, false, refuse, user, error);
+  return glay__inline_check_nested(env, container, shifted_in, style, true, false, false, refuse, user, error);
 }
 
 GLAY_Result glay__inline_check_atomic(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container,
@@ -3020,6 +3037,7 @@ typedef struct Elem {
   /* 1 + the index of its piece after the block overflow ellipsis, where the ellipsis is inserted inside it and splits
      it in two (boxes_make()): `tree` is then the piece before it. 0 none. */
   size_t tree2;
+  size_t in;          /* the innermost `display: contents` element it is in, inside its parent (Contents); SIZE_MAX none */
 } Elem;
 
 typedef struct SpanInfo {
@@ -3028,7 +3046,7 @@ typedef struct SpanInfo {
   const GMARK_CSS_Computed_Style * style;
   size_t atom;       /* the atomic inline it holds, SIZE_MAX none */
   const GLAY_Box * marker; /* the outside ::marker whose line box contribution it is, NULL none */
-  bool own_shift;    /* an atomic inline set off the baseline of the box it is in */
+  bool own_shift;    /* an object set off the baseline of the box it is in (object_extent()) */
   const GLAY_Box * box; /* where its decorations are found from: its text run's box, or its own inline box; NULL none */
   bool own;          /* `box` is its own inline box (its decoration counts), not a text run's (whose parent's does) */
   bool initial;      /* the object an initial letter is in its line */
@@ -3036,7 +3054,30 @@ typedef struct SpanInfo {
   bool ruby_empty;   /* an anonymous empty ruby base (CSS Ruby 1, 2.3.2): an object of no advance */
   bool mark;         /* the block overflow ellipsis's text (Mark) */
   GLAYINLINE_WhiteSpaceCollapse ws; /* the white-space-collapse its characters are laid out under (paragraph_make()) */
+  size_t in;         /* the innermost `display: contents` element it is in, inside its owner (Contents); SIZE_MAX none */
 } SpanInfo;
+
+/* A `display: contents` element (or pseudo-element) among a paragraph's inline content (CSS Display 3, 2.5: it generates
+   no box, its children and pseudo-elements standing in its place). What is in it inherits from it, its text included
+   (CSS Cascade 4, 3: a text node's style is its parent element's), so its text is set in its style already
+   (add_span()). But white space is treated as the inline box that holds it says (CSS Text 3, 4.1.1 and 5.1: and a line
+   may break between two characters only as their nearest common ancestor's text-wrap-mode allows), and layout-inline
+   reads that pair per box, so an element whose pair is other than what it is in is a box of layout-inline's of its
+   own (`own`, boxes_make()) over its content, generating nothing: no edges, no strut, no shift, no control, the
+   metrics of the box it is in. Elements and spans in it say which is innermost (Elem::in, SpanInfo::in), inside the
+   box they are in. */
+typedef struct Contents {
+  GLAY_Node node;
+  GLAY_Pseudo pseudo;
+  size_t owner;      /* the Elem it is in, SIZE_MAX the root inline box */
+  size_t parent;     /* the Contents it is in inside `owner`, SIZE_MAX none */
+  size_t first, end; /* its spans */
+  size_t efirst;     /* the first Elem made inside it (the count of Elems when it began) */
+  bool known;        /* its white space was read (`ws`); false: it is the box it is in's */
+  WhiteSpace ws;
+  bool own;          /* a box of its own in layout-inline's tree (boxes_make()) */
+  size_t tree, tree2; /* as an Elem's */
+} Contents;
 
 /* An initial letter (CSS Inline 3, 7): a ::first-letter with `initial-letter`, laid out as its own one-line paragraph at
    the size layout-inline gives, an object of its margin box's advance and no height in the first line, and kept clear
@@ -3164,6 +3205,11 @@ typedef struct Build {
   size_t mark_split;              /* the first half of the span it split, SIZE_MAX none (mark_finish()) */
   size_t mark_box;                /* its inline box's index among layout-inline's (boxes_make()) */
   size_t space_split;             /* the first half of the span split where Mark::spaces end, SIZE_MAX none */
+  Contents * contents;            /* the `display: contents` elements, in the order they begin */
+  size_t ccount, ccap;
+  size_t * open;                  /* those whose content is being collected, innermost last */
+  size_t ocount, ocap;
+  size_t * tree_contents;         /* each of layout-inline's inline boxes' Contents, SIZE_MAX none (boxes_make()) */
 } Build;
 
 static GLAY_Result push_span(Build * b, const char * text, size_t length, const GMARK_CSS_Computed_Style * style, size_t owner,
@@ -3194,6 +3240,7 @@ static GLAY_Result push_span(Build * b, const char * text, size_t length, const 
   b->info[b->count].brk = false;
   b->info[b->count].ruby_empty = false;
   b->info[b->count].mark = false;
+  b->info[b->count].in = b->ocount && b->contents[b->open[b->ocount - 1]].owner == owner ? b->open[b->ocount - 1] : SIZE_MAX;
   b->length += length;
   b->count++;
   return GLAY_OK;
@@ -3205,6 +3252,7 @@ static GLAY_Result mark_put(Build * b, GLAY_Error * error) {
   if (r == GLAY_OK) {
     b->mark_span = b->count - 1;
     b->info[b->mark_span].mark = true;
+    b->info[b->mark_span].in = SIZE_MAX;
   }
   return r;
 }
@@ -3307,6 +3355,121 @@ static const GMARK_CSS_Computed_Style * set_in(const Build * b, const GLAY_Box *
   return (const GMARK_CSS_Computed_Style *)(l ? l : glay_box_style(box));
 }
 
+/* The Contents begun last ends here. */
+static void contents_close(Build * b) {
+  b->contents[b->open[--b->ocount]].end = b->count;
+}
+
+/* `display: contents` element (or pseudo-element) `node` begins here, inside Elem `owner`; its white space is read from
+   its own style, which no box carries. */
+static GLAY_Result contents_open(Build * b, GLAY_Node node, GLAY_Pseudo pseudo, size_t owner, GLAY_Error * error) {
+  GLAY_InlineEnv * env = b->env;
+  GMARK_CSS_Computed_Style * style = NULL;
+  uint64_t version = 0;
+  Contents * c;
+  GLAY_Result r;
+  b->contents = (Contents *)grow(b->a, b->contents, &b->ccap, b->ccount + 1, sizeof *b->contents, &r, error);
+  if (r != GLAY_OK) {
+    return r;
+  }
+  b->open = (size_t *)grow(b->a, b->open, &b->ocap, b->ocount + 1, sizeof *b->open, &r, error);
+  if (r != GLAY_OK) {
+    return r;
+  }
+  c = &b->contents[b->ccount];
+  memset(c, 0, sizeof *c);
+  c->node = node;
+  c->pseudo = pseudo;
+  c->owner = owner;
+  c->parent = b->ocount && b->contents[b->open[b->ocount - 1]].owner == owner ? b->open[b->ocount - 1] : SIZE_MAX;
+  c->first = b->count;
+  c->end = SIZE_MAX;
+  c->efirst = b->ecount;
+  if ((r = env->tree->style(env->tree->user, node, pseudo, &style, &version, error)) != GLAY_OK) {
+    return r;
+  }
+  if (style) {
+    /* (A value refused is refused where it is set, on what is in it, glay__inline_check_style(); it is then not read.) */
+    c->known = taken(read_white_space(env, style, &c->ws));
+    gmark_css_computed_free(style);
+  }
+  b->open[b->ocount++] = b->ccount++;
+  return GLAY_OK;
+}
+
+/* The `display: contents` elements box `k` is in inside the nearest box it is in that has a node (CSS Display 3, 2.5: in
+   the flat tree, between its node and that box's), from the innermost: how many, and the `want`th of them in `out`.
+   A `display: contents` pseudo-element's text run is in that pseudo-element, and a pseudo-element's box in its
+   originating element. SIZE_MAX: not known (an anonymous box, or one in a pseudo-element's box), which changes none. */
+static size_t contents_chain(const Build * b, const GLAY_Box * k, size_t want, GLAY_Node * out, GLAY_Pseudo * out_pseudo) {
+  const GLAY_StyledTree * t = b->env->tree;
+  const GLAY_Box * up = glay_box_parent(k);
+  GLAY_Node stop, n = glay_box_node(k);
+  size_t count = 0;
+  while (up && !glay_box_node(up)) {
+    up = glay_box_parent(up);
+  }
+  if (!n || !up || glay_box_pseudo(up) != GLAY_PSEUDO_NONE) {
+    return SIZE_MAX;
+  }
+  stop = glay_box_node(up);
+  if (glay_box_pseudo(k) != GLAY_PSEUDO_NONE) {
+    if (glay__inline_text(b->env, k)) {
+      if (count == want) {
+        *out = n;
+        *out_pseudo = glay_box_pseudo(k);
+      }
+      count++;
+    }
+  }
+  else {
+    n = t->parent(t->user, n);
+  }
+  for (; n && n != stop; n = t->parent(t->user, n)) {
+    if (count == want) {
+      *out = n;
+      *out_pseudo = GLAY_PSEUDO_NONE;
+    }
+    count++;
+  }
+  return n ? count : SIZE_MAX;
+}
+
+/* Bring the Contents being collected inside Elem `cur` in line with those box `k` is in (contents_chain()): the ones it is
+   not in end, and the ones it is in that have not begun begin. */
+static GLAY_Result contents_sync(Build * b, const GLAY_Box * k, size_t cur, GLAY_Error * error) {
+  size_t d = contents_chain(b, k, SIZE_MAX, NULL, NULL), base = b->ocount, j = 0;
+  GLAY_Result r;
+  if (d == SIZE_MAX) {
+    return GLAY_OK;
+  }
+  /* (Those inside a box that has ended ended with it, leave().) */
+  while (base > 0 && b->contents[b->open[base - 1]].owner == cur) {
+    base--;
+  }
+  for (; base + j < b->ocount && j < d; j++) {
+    GLAY_Node n = NULL;
+    GLAY_Pseudo ps = GLAY_PSEUDO_NONE;
+    const Contents * c = &b->contents[b->open[base + j]];
+    (void)contents_chain(b, k, d - 1 - j, &n, &ps);
+    if (c->node != n || c->pseudo != ps) {
+      break;
+    }
+  }
+  while (b->ocount > base + j) {
+    contents_close(b);
+  }
+  for (; j < d; j++) {
+    GLAY_Node n = NULL;
+    GLAY_Pseudo ps = GLAY_PSEUDO_NONE;
+    (void)contents_chain(b, k, d - 1 - j, &n, &ps);
+    if ((r = contents_open(b, n, ps, cur, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  return GLAY_OK;
+}
+
 static GLAY_Result enter(Build * b, const GLAY_Box * box, size_t parent, GLAY_Error * error) {
   const GMARK_CSS_Computed_Style * s = set_in(b, box);
   GLAY_InlineEnv * env = b->env;
@@ -3330,6 +3493,7 @@ static GLAY_Result enter(Build * b, const GLAY_Box * box, size_t parent, GLAY_Er
   e->parent = parent;
   e->first = b->count;
   e->rf = e->rl = SIZE_MAX;
+  e->in = b->ocount && b->contents[b->open[b->ocount - 1]].owner == parent ? b->open[b->ocount - 1] : SIZE_MAX;
   e->cloned = cloned(env, s);
   e->start_on = e->cloned || !(parts & GLAY_PART_PREV);
   e->end_on = e->cloned || !(parts & GLAY_PART_NEXT);
@@ -3482,6 +3646,9 @@ static void edge_spans(Build * b, size_t i) {
 
 static GLAY_Result leave(Build * b, size_t i, GLAY_Error * error) {
   Elem * e = &b->elems[i];
+  while (b->ocount && b->contents[b->open[b->ocount - 1]].owner == i) {
+    contents_close(b);
+  }
   if (e->initial) {
     /* An initial letter: one object in its line, its text laid out on its own (initial_make()). */
     GLAY_Result r = add_span(b, "\xEF\xBF\xBC", 3, e->style, i, error);
@@ -3679,11 +3846,16 @@ static GLAY_Result collect_run(Build * b, const GLAY_Box * k, const GLAY_Box * l
   while (k) {
     bool descend = false;
     GLAY_RubyRole role = glay__ruby_role(env, k);
+    if (!glay__inline_outside_marker(env, k) && (r = contents_sync(b, k, cur, error)) != GLAY_OK) {
+      return r;
+    }
     if (glay__inline_outside_marker(env, k)) {
       /* Placed by its list item, outside it (block.c); its line box contribution is the object above. */
     }
     else if (glay__inline_break(env, k)) {
-      /* A forced line break: one segment break, in the style of the box it is in, as that box's own text would be. */
+      /* A forced line break: one segment break, in the style of the box it is in, as that box's own text would be (in
+         a `display: contents` element too: what holds it is that box, CSS Inline 3, 4.6; its white space is the
+         element's, paragraph_make()). */
       if ((r = add_span(b, "\n", 1, cur == SIZE_MAX ? b->root_style : b->elems[cur].style, cur, error)) != GLAY_OK) {
         return r;
       }
@@ -3832,6 +4004,9 @@ static GLAY_Result collect(Build * b, const GLAY_Box * owner, GLAY_Error * error
   }
   else if ((r = collect_run(b, glay_box_first_child(owner), NULL, SIZE_MAX, NULL, error)) != GLAY_OK) {
     return r;
+  }
+  while (b->ocount) {
+    contents_close(b);
   }
   if (glay_box_pseudo(owner) != GLAY_PSEUDO_NONE && (t = glay_box_text(owner, &n)) != NULL && n) {
     /* A pseudo-element's block box whose content is its text (after its ::marker, when it is a list item). */
@@ -4841,6 +5016,36 @@ static void atom_box(const Build * b, const GLAY_InlineAtom * at, AtomBox * out)
   out->ascent = out->top_margin + baseline;
 }
 
+/* Object `ob`'s extent about its baseline, `ascent` above it and `descent` below, either of which may be negative: an
+   extent that starts or ends on the wrong side of the baseline (an atomic inline's baseline outside its margin box, or
+   an inline box's or a marker's line box contribution where its line height is below its content area's, CSS 2
+   §10.8.1). layout-inline takes neither below zero, so the object is taken at the edge that is on the baseline's other side, and its shift
+   moves it back by what that changed: the extent is where it was. Only where the baseline is what aligns it, by its
+   alignment and a length shift (sub, super and percentages are lengths by now, shift_to()); the other alignments
+   (text-top, text-bottom, middle, and the line box's top and bottom) place the extent whatever its baseline is. Its
+   span's `own_shift` is set when it is moved. */
+static void object_extent(Build * b, size_t span, double ascent, double descent, GLAYINLINE_InlineObject * ob) {
+  if (ascent < 0 || descent < 0) {
+    double extra = ascent < 0 ? ascent : -descent;
+    if (ascent < 0) {
+      descent += ascent;
+      ascent = 0;
+    }
+    else {
+      ascent += descent;
+      descent = 0;
+    }
+    if (ob->alignment == GLAYINLINE_ALIGNMENT_BASELINE &&
+        (ob->baseline_shift == GLAYINLINE_BASELINE_SHIFT_NONE || ob->baseline_shift == GLAYINLINE_BASELINE_SHIFT_LENGTH)) {
+      ob->baseline_shift_value = ob->baseline_shift == GLAYINLINE_BASELINE_SHIFT_NONE ? extra : ob->baseline_shift_value + extra;
+      ob->baseline_shift = GLAYINLINE_BASELINE_SHIFT_LENGTH;
+      b->info[span].own_shift = true;
+    }
+  }
+  ob->ascent = ascent > 0 ? ascent : 0;
+  ob->descent = descent > 0 ? descent : 0;
+}
+
 /* The object an atomic inline is in its paragraph, in span style `ts` (the style of the box it is in, already shifted
    as that box is): its advance, ascent and descent (none negative, as layout-inline takes them), its shift, and the
    letter spacing that carries an advance below zero. Its span's `own_shift` is set when it is set off the baseline of
@@ -4912,28 +5117,15 @@ static GLAY_Result atom_object(Build * b, size_t span, GLAYINLINE_TextStyle * ts
     shift_to(b, &own, &ob->alignment, &ob->baseline_shift, &ob->baseline_shift_value, b->clamped);
     b->info[span].own_shift = true;
   }
-  /* A baseline above the margin box's top or below its bottom (negative margins): layout-inline takes the object at an
-     edge, the shift moving it back to where its baseline is. Only where the baseline is what aligns it; the other
-     alignments place its margin box whatever its baseline is. */
-  if ((ascent < 0 || descent < 0) && !vertical_flow(b->flow)) {
-    double extra = ascent < 0 ? ascent : -descent;
-    if (ascent < 0) {
-      descent += ascent;
-      ascent = 0;
-    }
-    else {
-      ascent += descent;
-      descent = 0;
-    }
-    if (ob->alignment == GLAYINLINE_ALIGNMENT_BASELINE &&
-        (ob->baseline_shift == GLAYINLINE_BASELINE_SHIFT_NONE || ob->baseline_shift == GLAYINLINE_BASELINE_SHIFT_LENGTH)) {
-      ob->baseline_shift_value = ob->baseline_shift == GLAYINLINE_BASELINE_SHIFT_NONE ? extra : ob->baseline_shift_value + extra;
-      ob->baseline_shift = GLAYINLINE_BASELINE_SHIFT_LENGTH;
-      b->info[span].own_shift = true;
-    }
+  /* A baseline above the margin box's top or below its bottom (negative margins): taken at an edge, the shift moving it
+     back (object_extent()). */
+  if (!vertical_flow(b->flow)) {
+    object_extent(b, span, ascent, descent, ob);
   }
-  ob->ascent = ascent > 0 ? ascent : 0;
-  ob->descent = descent > 0 ? descent : 0;
+  else {
+    ob->ascent = ascent > 0 ? ascent : 0;
+    ob->descent = descent > 0 ? descent : 0;
+  }
   ts->inline_object = ob;
   return GLAY_OK;
 }
@@ -4942,7 +5134,7 @@ static GLAY_Result atom_object(Build * b, size_t span, GLAYINLINE_TextStyle * ts
    and the extent of the marker's own line box, which is its text's in its own style: its first face's ascent and
    descent with the half-leading of its used line height on each side (CSS 2 §10.8.1), on the baseline. A line height
    below the content area makes the extent start or end on the wrong side of the baseline (a negative descent):
-   layout-inline takes the object at an edge, shifted back to where it is, as atom_object() does. A marker image (an
+   layout-inline takes the object at an edge, shifted back to where it is (object_extent()). A marker image (an
    anonymous replaced element in the marker, on its baseline with its bottom margin edge, CSS 2 §10.8.1) is in that
    line box too: its height raises the extent above the baseline to it. */
 static GLAY_Result marker_object(Build * b, size_t span, GLAYINLINE_TextStyle * ts, GLAYINLINE_InlineObject * ob,
@@ -5005,21 +5197,7 @@ static GLAY_Result marker_object(Build * b, size_t span, GLAYINLINE_TextStyle * 
   ob->alignment = GLAYINLINE_ALIGNMENT_BASELINE;
   ob->baseline_shift = GLAYINLINE_BASELINE_SHIFT_NONE;
   ob->baseline_shift_value = 0;
-  if (ascent < 0 || descent < 0) {
-    double extra = ascent < 0 ? ascent : -descent;
-    if (ascent < 0) {
-      descent += ascent;
-      ascent = 0;
-    }
-    else {
-      ascent += descent;
-      descent = 0;
-    }
-    ob->baseline_shift = GLAYINLINE_BASELINE_SHIFT_LENGTH;
-    ob->baseline_shift_value = extra;
-  }
-  ob->ascent = ascent > 0 ? ascent : 0;
-  ob->descent = descent > 0 ? descent : 0;
+  object_extent(b, span, ascent, descent, ob);
   ts->inline_object = ob;
   return GLAY_OK;
 }
@@ -6255,6 +6433,39 @@ static MarkSide mark_side(const Build * b, const Elem * e, size_t m) {
   return e->last < m ? MARK_BEFORE : e->first > m ? MARK_AFTER : MARK_AROUND;
 }
 
+/* Where Contents `c` is against the block overflow ellipsis's span `m`, as mark_side() for an Elem (one with a box of its
+   own has spans). */
+static MarkSide contents_side(const Contents * c, size_t m) {
+  return m == SIZE_MAX || c->end - 1 < m ? MARK_BEFORE : c->first > m ? MARK_AFTER : MARK_AROUND;
+}
+
+/* The nearest Contents at or above `c` inside its Elem that is a box of its own (boxes_make()); SIZE_MAX none. */
+static size_t contents_box(const Build * b, size_t c) {
+  while (c != SIZE_MAX && !b->contents[c].own) {
+    c = b->contents[c].parent;
+  }
+  return c;
+}
+
+/* Whether a `display: contents` element is a box of layout-inline's of its own (Contents): it has content, and its white
+   space is other than what it is in, the nearest such element's around it inside the same box or that box's (the root
+   inline box's, its block container's). */
+static void contents_own(Build * b) {
+  GLAY_InlineEnv * env = b->env;
+  for (size_t i = 0; i < b->ccount; i++) {
+    Contents * c = &b->contents[i];
+    size_t up = contents_box(b, c->parent);
+    WhiteSpace w;
+    if (up != SIZE_MAX) {
+      w = b->contents[up].ws;
+    }
+    else if (!taken(read_white_space(env, c->owner == SIZE_MAX ? b->root_style : b->elems[c->owner].style, &w))) {
+      continue; /* refused where it is set */
+    }
+    c->own = c->known && c->end > c->first && (c->ws.collapse != w.collapse || c->ws.no_wrap != w.no_wrap);
+  }
+}
+
 /* layout-inline's inline boxes (Build::tree_elem), in document order, a parent before its children. The block overflow
    ellipsis's span is a box of its own, a child of the root inline box, in its own style (Mark); a box it is inserted
    inside is two pieces, the one before it without its end edge and the one after without its start edge (as a box
@@ -6263,29 +6474,39 @@ static MarkSide mark_side(const Build * b, const Elem * e, size_t m) {
    that ended the content kept on its line (Mark::spaces), so that they end the line as they would have (CSS Overflow 4:
    "applying ... [[css-text-4#white-space-phase-2]] before insertion"; the ellipsis displaces content only as
    necessary) and are not at the start of the next; whatever box they are in begins, or is empty, after them. Their
-   text keeps its own style. */
+   text keeps its own style. A `display: contents` element that is a box of its own (Contents, contents_own()) goes
+   before the first Elem in it, round its spans, a child of the box it is in (Build::tree_contents); its style is
+   paragraph_make()'s, once the box it is in has its own. */
 static GLAY_Result boxes_make(Para * p, bool * clamped, GLAY_Error * error) {
   Build * b = &p->b;
   Holder * h = p->h;
   GLAY_InlineEnv * env = b->env;
   size_t n = 0, m = b->mark_span, mbe = 0;
   GLAY_Result r;
+  contents_own(b);
   for (size_t i = 0; i < b->ecount; i++) {
     Elem * e = &b->elems[i];
     e->tree = e->tree2 = 0;
     n += in_tree(env, e) ? 1 + (mark_side(b, e, m) == MARK_AROUND) : 0;
+  }
+  for (size_t i = 0; i < b->ccount; i++) {
+    Contents * c = &b->contents[i];
+    c->tree = c->tree2 = 0;
+    n += c->own ? 1 + (contents_side(c, m) == MARK_AROUND) : 0;
   }
   n += m != SIZE_MAX;
   if (!n) {
     return GLAY_OK;
   }
   if (!(h->boxes = (GLAYINLINE_InlineBox *)b->a->calloc_fn(b->a->ctx, n, sizeof *h->boxes)) ||
-      !(b->tree_elem = (size_t *)b->a->calloc_fn(b->a->ctx, n, sizeof *b->tree_elem))) {
+      !(b->tree_elem = (size_t *)b->a->calloc_fn(b->a->ctx, n, sizeof *b->tree_elem)) ||
+      !(b->tree_contents = (size_t *)b->a->calloc_fn(b->a->ctx, n, sizeof *b->tree_contents))) {
     return fail(error, GLAY_ERR_OOM, "Out of memory building a paragraph's inline boxes", NULL);
   }
   /* 0: the boxes before the ellipsis and the first pieces of those around it; 1: the ellipsis's box and the second
      pieces; 2: the boxes after it. */
   for (int pass = 0; pass < 3; pass++) {
+    size_t g = 0;
     if (pass == 1 && m != SIZE_MAX) {
       GLAYINLINE_InlineBox * x = &h->boxes[h->box_count];
       GMARK_CSS_Flow f = gmark_css_computed_flow(b->mark->style);
@@ -6295,23 +6516,65 @@ static GLAY_Result boxes_make(Para * p, bool * clamped, GLAY_Error * error) {
       x->direction = gmark_css_flow_used_direction(&f) == GMARK_CSS_DIRECTION_RTL ? GFNT_BIDI_RTL : GFNT_BIDI_LTR;
       x->style = h->spans[m].style;
       b->tree_elem[h->box_count] = SIZE_MAX;
+      b->tree_contents[h->box_count] = SIZE_MAX;
       b->mark_box = h->box_count++;
     }
-    for (size_t i = 0; i < b->ecount; i++) {
-      Elem * e = &b->elems[i];
-      MarkSide side = mark_side(b, e, m);
+    for (size_t i = 0; i <= b->ecount; i++) {
+      Elem * e = i < b->ecount ? &b->elems[i] : NULL;
+      MarkSide side;
       GLAYINLINE_InlineBox * x;
-      size_t up = e->parent;
-      bool second = pass > 0 && side == MARK_AROUND;
+      size_t up, in;
+      bool second;
+      /* The `display: contents` elements that begin before it. */
+      for (; g < b->ccount && (!e || b->contents[g].efirst <= i); g++) {
+        Contents * c = &b->contents[g];
+        side = contents_side(c, m);
+        second = pass > 0 && side == MARK_AROUND;
+        if (!c->own || (pass == 0 && side == MARK_AFTER) || (pass == 1 && side != MARK_AROUND) ||
+            (pass == 2 && side != MARK_AFTER)) {
+          continue;
+        }
+        x = &h->boxes[h->box_count];
+        in = contents_box(b, c->parent);
+        up = c->owner;
+        while (in == SIZE_MAX && up != SIZE_MAX && !b->elems[up].tree) {
+          up = b->elems[up].parent;
+        }
+        x->parent = in != SIZE_MAX ? (pass > 0 && b->contents[in].tree2 ? b->contents[in].tree2 : b->contents[in].tree)
+                    : up == SIZE_MAX ? 0
+                                     : pass > 0 && b->elems[up].tree2 ? b->elems[up].tree2 : b->elems[up].tree;
+        x->start = b->info[c->first].start;
+        x->end = b->info[c->end - 1].end;
+        x->no_strut = true;
+        if (pass > 0 && m != SIZE_MAX) {
+          x->start = x->start > mbe ? x->start : mbe;
+          x->end = x->end > mbe ? x->end : mbe;
+        }
+        if (side == MARK_AROUND && !second) {
+          x->end = b->info[m].start;
+        }
+        b->tree_elem[h->box_count] = SIZE_MAX;
+        b->tree_contents[h->box_count] = g;
+        *(second ? &c->tree2 : &c->tree) = ++h->box_count;
+      }
+      if (!e) {
+        break;
+      }
+      side = mark_side(b, e, m);
+      second = pass > 0 && side == MARK_AROUND;
       if (!in_tree(env, e) || (pass == 0 && side == MARK_AFTER) || (pass == 1 && side != MARK_AROUND) ||
           (pass == 2 && side != MARK_AFTER)) {
         continue;
       }
       x = &h->boxes[h->box_count];
-      while (up != SIZE_MAX && !b->elems[up].tree) {
+      in = contents_box(b, e->in);
+      up = e->parent;
+      while (in == SIZE_MAX && up != SIZE_MAX && !b->elems[up].tree) {
         up = b->elems[up].parent;
       }
-      x->parent = up == SIZE_MAX ? 0 : pass > 0 && b->elems[up].tree2 ? b->elems[up].tree2 : b->elems[up].tree;
+      x->parent = in != SIZE_MAX ? (pass > 0 && b->contents[in].tree2 ? b->contents[in].tree2 : b->contents[in].tree)
+                  : up == SIZE_MAX ? 0
+                                   : pass > 0 && b->elems[up].tree2 ? b->elems[up].tree2 : b->elems[up].tree;
       x->start = e->empty ? e->at : b->info[e->first].start;
       x->end = e->empty ? e->at : b->info[e->last].end;
       if ((r = box_fill(p, e, x, clamped, error)) != GLAY_OK) {
@@ -6332,6 +6595,7 @@ static GLAY_Result boxes_make(Para * p, bool * clamped, GLAY_Error * error) {
         }
       }
       b->tree_elem[h->box_count] = i;
+      b->tree_contents[h->box_count] = SIZE_MAX;
       *(second ? &e->tree2 : &e->tree) = ++h->box_count;
     }
   }
@@ -6486,6 +6750,9 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
        Inline 3, Applicability: the boxes in it are not first-most). */
     p->b.letter.on = true;
     r = collect_run(&p->b, box, box, SIZE_MAX, NULL, error);
+    while (r == GLAY_OK && p->b.ocount) {
+      contents_close(&p->b);
+    }
   }
   else {
     r = collect(&p->b, box, error);
@@ -6567,6 +6834,27 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
       h->spans[i].length = p->b.info[i].end - p->b.info[i].start;
       *ts = base;
       letter_sized(p, ts);
+      if (p->b.info[i].in != SIZE_MAX && p->b.info[i].atom == SIZE_MAX && !p->b.info[i].marker && !p->b.info[i].mark) {
+        /* A `display: contents` element's text is directly in the box the element is in, whose layout bounds are its own
+           (CSS Inline 3, 4.6): the text has that box's line height, as the box's own text has, whatever the element's.
+           Text whose first available font is not the box's metrics is refused (glay__inline_check_loose_text()). */
+        const GMARK_CSS_Computed_Style * bs = owner == SIZE_MAX ? p->b.root_style : p->b.elems[owner].style;
+        const GLAY_FontEntry * bf = NULL;
+        double bsize = 0;
+        if ((r = fonts_for(env, bs, &bf, error)) != GLAY_OK) {
+          goto done;
+        }
+        if (!bf) {
+          r = fail(error, GLAY_ERR_INTERNAL, "A box whose font matches no face was generated", "font-family");
+          goto done;
+        }
+        read_size(env, bs, &bsize, clamped);
+        read_line_height(env, bs, bsize, &ts->line_height, clamped);
+        if (ts->line_height.kind != GLAYINLINE_LINE_HEIGHT_NORMAL) {
+          ts->line_height.kind = GLAYINLINE_LINE_HEIGHT_LENGTH;
+          ts->line_height.value = used_line_height(env, bs, bf, bsize, clamped);
+        }
+      }
       if ((unsigned)ts->text_transform & (unsigned)GLAYINLINE_TEXT_TRANSFORM_MATH_AUTO) {
         bool whole = false;
         if ((r = single_character_node(env, &p->b.info[i], &whole, error)) != GLAY_OK) {
@@ -6670,9 +6958,11 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
         double half = (e->line_height - (asc + desc)) / 2;
         ob->advance = (e->start_on ? e->ms + e->bps : 0) + (e->end_on ? e->me + e->bpe : 0);
         /* Its line box contribution is its inline box's: the content area with the half-leading on each side (CSS 2
-           §10.8.1), as text of its font would be. */
-        ob->ascent = asc + half;
-        ob->descent = desc + half;
+           §10.8.1), as text of its font would be. A line height below the content area's makes the half-leading
+           negative, and the extent can then lie wholly on one side of the baseline (`line-height: 0` puts it at a
+           point half the ascent less the descent above it): object_extent(), after its alignment is known. The box's
+           own vertical-align is its box's in layout-inline's tree, which the object is on the baseline of. */
+        double ascent = asc + half, descent = desc + half;
         /* The line height calculation quirk (the Quirks Mode Standard §3.3; design.md §12, "The line height quirks"): a
            box with no text and no inline-axis border or padding (its margins are not among the text's conditions) does
            not affect the line's height. Its object takes no part in it, and does not make the struts of the boxes it is
@@ -6682,6 +6972,7 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
         ob->alignment = ts->alignment;
         ob->baseline_shift = ts->baseline_shift;
         ob->baseline_shift_value = ts->baseline_shift_value;
+        object_extent(&p->b, i, ascent, descent, ob);
         ob->break_transparent = true;
         ts->inline_object = ob;
       }
@@ -6705,8 +6996,8 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
        `collapse` would make a collapsible space, is that space already. Spaces and tabs collapse alike under both, and a
        forced break removes the spaces after it as a line start does; the segment breaks `collapse` would remove between
        East Asian wide characters are refused before this (context.c, break_check()). A span's characters are its
-       innermost inline box's, and one with no box of its own in layout-inline's tree has the pair of the box it is in
-       (glay__inline_check_nested()). */
+       innermost inline box's, or the innermost `display: contents` element's in it that is a box of its own
+       (contents_own()), which is every one whose pair is other than what it is in. */
     bool forced = false;
     for (size_t i = 0; i < p->b.count && !forced; i++) {
       forced = p->b.info[i].brk;
@@ -6714,7 +7005,11 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
     for (size_t i = 0; i < p->b.count; i++) {
       SpanInfo * si = &p->b.info[i];
       WhiteSpace w = p->ws;
-      if (si->owner != SIZE_MAX) {
+      size_t in = contents_box(&p->b, si->in);
+      if (in != SIZE_MAX) {
+        w = p->b.contents[in].ws;
+      }
+      else if (si->owner != SIZE_MAX) {
         read_white_space(env, p->b.elems[si->owner].style, &w);
       }
       si->ws = forced && w.collapse == GLAYINLINE_WHITE_SPACE_COLLAPSE_COLLAPSE ? GLAYINLINE_WHITE_SPACE_COLLAPSE_PRESERVE_BREAKS
@@ -6727,7 +7022,12 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
     }
     for (size_t k = 0; k < h->box_count; k++) {
       WhiteSpace w;
-      read_white_space(env, p->b.tree_elem[k] == SIZE_MAX ? p->b.mark->style : p->b.elems[p->b.tree_elem[k]].style, &w);
+      if (p->b.tree_contents[k] != SIZE_MAX) {
+        w = p->b.contents[p->b.tree_contents[k]].ws;
+      }
+      else {
+        read_white_space(env, p->b.tree_elem[k] == SIZE_MAX ? p->b.mark->style : p->b.elems[p->b.tree_elem[k]].style, &w);
+      }
       h->boxes[k].has_white_space = true;
       h->boxes[k].white_space_collapse =
           forced && w.collapse == GLAYINLINE_WHITE_SPACE_COLLAPSE_COLLAPSE ? GLAYINLINE_WHITE_SPACE_COLLAPSE_PRESERVE_BREAKS : w.collapse;
@@ -6774,6 +7074,21 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
   /* The text properties a paragraph takes (text.c): its block container's; the hyphenation patterns each span's language's
      (hyphenators_make()). */
   glay__text_paragraph(&env->t, cs, &h->strut, &p->po);
+  /* A `display: contents` element's box (boxes_make()) generates nothing: the style of the box it is in, whose metrics
+     what is in it is aligned against, unshifted on that box's baseline, with no control of its own. */
+  for (size_t k = 0; k < h->box_count; k++) {
+    if (p->b.tree_contents[k] != SIZE_MAX) {
+      GLAYINLINE_InlineBox * x = &h->boxes[k];
+      x->style = x->parent ? h->boxes[x->parent - 1].style : h->strut;
+      x->direction = x->parent ? h->boxes[x->parent - 1].direction : (p->po.direction == GFNT_BIDI_RTL ? GFNT_BIDI_RTL : GFNT_BIDI_LTR);
+      x->style.alignment = GLAYINLINE_ALIGNMENT_BASELINE;
+      x->style.baseline_shift = GLAYINLINE_BASELINE_SHIFT_NONE;
+      x->style.baseline_shift_value = 0;
+      x->style.unicode_bidi = GLAYINLINE_UNICODE_BIDI_NORMAL;
+      x->style.direction = GLAYINLINE_SPAN_DIRECTION_PARAGRAPH;
+      x->style.inline_object = NULL;
+    }
+  }
   if (mark && mark->stable &&
       !(p->po.text_wrap_style == GLAYINLINE_TEXT_WRAP_BALANCE && p->b.mark_box != SIZE_MAX && (first != NULL) == mark->in_first)) {
     /* Laid out as `stable` (ellipsis_make()); with the mark in, a balanced paragraph is layout-inline's to break as
@@ -6867,6 +7182,9 @@ static void paragraph_free(const GLAY_Allocator * a, Para * p) {
   a->free_fn(a->ctx, p->b.info);
   a->free_fn(a->ctx, p->b.elems);
   a->free_fn(a->ctx, p->b.tree_elem);
+  a->free_fn(a->ctx, p->b.tree_contents);
+  a->free_fn(a->ctx, p->b.contents);
+  a->free_fn(a->ctx, p->b.open);
   for (size_t i = 0; i < p->b.ruby_count; i++) {
     ruby_ann_free(a, &p->b.ruby[i]);
   }

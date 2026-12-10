@@ -260,9 +260,7 @@ GLAY_Result glay__inline_check_container(GLAY_InlineEnv * env, const GMARK_CSS_C
 
 /**
  * A style set inside an inline formatting context: `container` the block container's, `child` its own; `box`: it is
- * an inline box's (not text's, whose style is an element's that generates no box here); `parent` the inline box it is
- * in (NULL for the root inline box), whose white space its text takes when it has no box of its own in layout-inline's
- * paragraph; `shifted` the nearest inline box
+ * an inline box's (not text's, whose style is an element's that generates no box here); `shifted` the nearest inline box
  * it is inside whose vertical-align moves its content (NULL for none, and for text). The paragraph-wide properties must
  * be the container's, in a column every box must be at the container's metrics, and a box in a shifted box must be one
  * whose place on a line can be told from its content's (inline.c, tree_baseline()). White space is each box's own (CSS
@@ -271,7 +269,7 @@ GLAY_Result glay__inline_check_container(GLAY_InlineEnv * env, const GMARK_CSS_C
  * a ruby base's or annotation's, or inside one, which is never broken across lines, so its text-wrap-mode is not read.
  */
 GLAY_Result glay__inline_check_nested(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container,
-    const GMARK_CSS_Computed_Style * parent, const GMARK_CSS_Computed_Style * shifted, const GMARK_CSS_Computed_Style * child,
+    const GMARK_CSS_Computed_Style * shifted, const GMARK_CSS_Computed_Style * child,
     bool box, bool annotation, bool unbroken, GLAY_InlineRefuseFn refuse, void * user, GLAY_Error * error);
 
 /**
@@ -282,10 +280,16 @@ GLAY_Result glay__inline_check_nested(GLAY_InlineEnv * env, const GMARK_CSS_Comp
 GLAY_Result glay__inline_contribution_differs(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * outer,
     const GMARK_CSS_Computed_Style * inner, bool * differ, GLAY_Error * error);
 
+/** Text set in a `display: contents` element's style `text`, directly in the inline box of style `outer` (the block
+    container's for the root inline box): refused where its first available font's metrics are not the box's and the
+    box's line height is not `normal`. */
+GLAY_Result glay__inline_check_loose_text(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * outer,
+    const GMARK_CSS_Computed_Style * text, GLAY_InlineRefuseFn refuse, void * user, GLAY_Error * error);
+
 /** An inside ::marker's style (CSS Lists 3, 3.5), an inline box beside `container` and `shifted` as
     glay__inline_check_nested() has it, whose `unicode-bidi: isolate` (the UA sheet's) is taken: its content is one span. */
 GLAY_Result glay__inline_check_marker(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container,
-    const GMARK_CSS_Computed_Style * parent, const GMARK_CSS_Computed_Style * shifted, const GMARK_CSS_Computed_Style * style,
+    const GMARK_CSS_Computed_Style * shifted, const GMARK_CSS_Computed_Style * style,
     GLAY_InlineRefuseFn refuse, void * user, GLAY_Error * error);
 
 /** Whether a style's vertical-align moves what is inside its box off that box's baseline: an alignment other than the

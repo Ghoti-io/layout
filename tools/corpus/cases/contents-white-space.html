@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>contents-white-space</title>
+<meta name="spec" content="css-display-3 2.5; css-text-3 4.1.1, 5.1; css-inline-3 4.6">
+<meta name="assert" content="A display: contents element's text inherits its white space from it: pre keeps two spaces (Q at 100px), nowrap keeps 'Y Z' on one 60px line (Q on the third line), pre-line breaks at its newline. What it holds is directly in the box it is in, whose layout bounds are that box's own: neither its text nor its br makes a line of its 80px line height, a 20px box in it makes a 20px line, and in a box raised 10px it is raised once.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.c { display: contents; }
+#d, #e, #f, #g, #h { line-height: 20px; }
+</style>
+<div id="a">X<span class="c" style="white-space: pre">Y  Z</span><span id="m1">Q</span></div>
+<div id="b" style="width: 60px">X <span class="c" style="white-space: nowrap">Y Z</span> <span id="m2">Q</span></div>
+<div id="c">X<span class="c" style="white-space: pre-line">Y
+Z</span><span id="m3">Q</span></div>
+<div id="d">X<span class="c" style="line-height: 80px"><br></span>Y</div>
+<div id="e">X<span class="c" style="line-height: 80px">Y</span></div>
+<div id="f">X<span class="c" style="white-space: pre; line-height: 80px"><b style="line-height: 20px">Y</b></span></div>
+<div id="g">X<span class="c" style="white-space: pre; line-height: 80px"><b style="line-height: 20px">Y</b> </span></div>
+<div id="h">X<span style="vertical-align: 10px"><span class="c" style="white-space: pre">Y</span></span></div>

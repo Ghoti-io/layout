@@ -1188,7 +1188,7 @@ static GLAY_Result inline_element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pse
   if ((r = glay__inline_check_style(&c->inl, style, inline_refuse, &ir, &settable, error)) != GLAY_OK || !settable) {
     return r;
   }
-  if ((r = glay__inline_check_nested(&c->inl, place->container, place->parent, place->shifted, style, true,
+  if ((r = glay__inline_check_nested(&c->inl, place->container, place->shifted, style, true,
            place->annotation || role == GLAY_RUBY_TEXT || role == GLAY_RUBY_TEXT_CONTAINER,
            place->unbroken || role == GLAY_RUBY_BASE || role == GLAY_RUBY_TEXT || role == GLAY_RUBY_TEXT_CONTAINER,
            inline_refuse, &ir, error)) != GLAY_OK ||
@@ -2198,8 +2198,10 @@ static GLAY_Result loose_text_check(GLAY_Context * c, size_t fi, GLAY_Node node,
   if ((r = glay__inline_check_style(&c->inl, style, inline_refuse, &ir, ok, error)) != GLAY_OK || !*ok) {
     return r;
   }
-  if ((r = glay__inline_check_nested(&c->inl, p.container, p.parent, NULL, style, false, p.annotation, p.unbroken, inline_refuse, &ir,
-           error)) != GLAY_OK) {
+  if ((r = glay__inline_check_nested(&c->inl, p.container, NULL, style, false, p.annotation, p.unbroken, inline_refuse, &ir,
+           error)) != GLAY_OK ||
+      (r = glay__inline_check_loose_text(&c->inl, p.parent ? p.parent : p.container, style, inline_refuse, &ir, error)) !=
+          GLAY_OK) {
     return r;
   }
   return ledger(c, node, pseudo, style, LEDGER_INLINE, error);
@@ -3113,7 +3115,7 @@ static GLAY_Result marker(GLAY_Context * c, size_t fi, GLAY_Box * item, GLAY_Pse
       shifted_in = place_of(c, fi).shifted;
     }
     if ((r = glay__inline_check_style(&c->inl, style, inline_refuse, &ir, &ok, error)) != GLAY_OK || !ok ||
-        (r = glay__inline_check_marker(&c->inl, container, in, shifted_in, style, inline_refuse, &ir, error)) != GLAY_OK ||
+        (r = glay__inline_check_marker(&c->inl, container, shifted_in, style, inline_refuse, &ir, error)) != GLAY_OK ||
         (r = ledger(c, f->node, pseudo, style, LEDGER_INLINE, error)) != GLAY_OK) {
       gmark_css_computed_free(style);
       return r;
