@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>initial-letter-vertical</title>
+<meta name="spec" content="css-inline-3 7.2; css-inline-3 7.3; css-inline-3 7.4; css-writing-modes-4 #block-flow">
+<meta name="assert" content="A two-line drop cap in a column is sized and placed along the block axis as in a row. In vertical-rl, from the right: the first column's cap height to the second's alphabetic baseline is 36px, so the letter is 45px with 9px of descent beyond, the first two columns are set beside it and the third is clear of it. In vertical-lr the line-over side faces the block end: the letter's alphabetic baseline is on the first column's and its cap height on the second's, and its descent reaches 5px before the block start, which moves the lines 5px. An atomic letter spans the same alignment points with its content box.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.v { height: 200px; }
+#a::first-letter, #b::first-letter { initial-letter: 2; }
+#a, #c { writing-mode: vertical-rl; } #b { writing-mode: vertical-lr; }
+#l { display: inline-block; initial-letter: 2; }
+</style>
+<div class="v" id="a">XX <span id="s">XX</span> XX XX XX <span id="t">XX</span> XX XX XX <span id="u">XX</span> XX XX</div><div class="v" id="b">XX <span id="p">XX</span> XX XX XX <span id="q">XX</span> XX XX XX <span id="r">XX</span> XX XX</div><div class="v" id="c"><span id="l">X</span> <span id="m">XX</span> XX XX XX <span id="n">XX</span> XX XX <span id="o">XX</span></div>
