@@ -312,10 +312,6 @@ TEST(Ruby, RefusalsNameTheirStep) {
       {"<ruby>X<span style='float:left'>X</span><rt>p</rt></ruby>", "", "float on a box inside a ruby box", "7"},
       {"<ruby>X<span style='position:absolute'>X</span><rt>p</rt></ruby>", "",
           "position: absolute or fixed on a box inside a ruby box", "4"},
-      // layout-inline spreads an annotation at `text-justify: ruby`'s opportunities (the UA sheet's, CSS Ruby 1, Appendix
-      // A.1), whatever its own.
-      {"<ruby style='ruby-align:space-between'>XX<rt>p p</rt></ruby>", "rt{text-justify:inter-word}",
-          "ruby-align: space-around or space-between on a ruby annotation whose text-justify is not ruby", "1b"},
       {"<span style='display:block ruby'>X<span style='float:left'>X</span><rt>p</rt></span>", "", "float on a box inside a ruby box",
           "7"},
   };
@@ -360,6 +356,28 @@ TEST(Ruby, ABasesEdgesArePartOfItsColumn) {
     EXPECT_EQ(l.at(p.el("#b")), k.base) << k.body;
     EXPECT_EQ(l.at(p.el("#t")), k.annotation) << k.body;
     EXPECT_EQ(l.at(p.el("#r")), k.ruby) << k.body;
+  }
+}
+
+// Under space-around and space-between an annotation narrower than its column is spread at its own `text-justify`'s
+// justification opportunities (the UA sheet's `ruby`, which has none between Latin words), and centered where there are
+// none (CSS Ruby 1, 4.3; CSS Text 4). "pp p", 40px, in a 120px column.
+TEST(Ruby, AnAnnotationIsSpreadByItsOwnTextJustify) {
+  const std::pair<const char *, std::pair<int, int>> cases[] = {
+      {"ruby", {50, 70}}, {"none", {50, 70}}, {"inter-word", {10, 110}},
+      {"no-compress", {10, 110}}, // beside no value it is `auto`, which spreads Latin at its spaces
+      {"inter-character", {2347, 7040}}, // every gap, in 1/64 px
+  };
+  for (const auto & [value, at] : cases) {
+    Page p("<div><ruby>XXXXXX<rt>p<span id=s>p</span> <span id=u>p</span></rt></ruby></div>",
+        std::string(kBase) + "ruby{ruby-align:space-between} rt{text-justify:" + value + "}", false, true);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << value << ": " << all(cx);
+    bool fine = std::string(value) == "inter-character";
+    EXPECT_EQ(l.at(p.el("#s")).x, fine ? at.first : at.first * 64) << value;
+    EXPECT_EQ(l.at(p.el("#u")).x, fine ? at.second : at.second * 64) << value;
   }
 }
 

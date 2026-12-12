@@ -2037,12 +2037,11 @@ R - 2h past it (a negative h included), on the annotations' side.
   layout-inline's `base_align`). Bases one annotation spans whose values
   differ are refused (1b): layout-inline spreads them by one. Under
   `space-around` and `space-between` an annotation narrower than its column is
-  spread at its justification opportunities (by its `text-justify`, CSS Text 4)
-  and centered where it has none. layout-inline spreads it at those of
-  `text-justify: ruby`, the sheet's (two adjacent characters of which one is
-  CJK, not both Bopomofo), so an annotation whose own `text-justify` is another
-  and that either would spread is refused (1b). `text-justify: no-compress` on
-  an annotation asks nothing more: layout-inline compresses no annotation.
+  spread at its justification opportunities, by its own `text-justify` (CSS
+  Text 4; the sheet's `ruby` on `rt`: between two adjacent characters of which
+  one is CJK, not both Bopomofo), and centered where it has none.
+  `text-justify: no-compress` asks nothing more: layout-inline compresses no
+  annotation.
 
 Each base is a box in layout-inline's tree (`GLAYINLINE_Annotation::base_box`):
 its `rb`, or where it has none an anonymous box of its own in its parent's

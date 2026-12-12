@@ -180,6 +180,8 @@ typedef struct GLAY_TextZone {
 void glay__text_paragraph(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Computed_Style * line,
     const GLAYINLINE_TextStyle * strut, GLAY_TextZone * zone, GLAYINLINE_ParagraphOptions * po);
 
+/** A box's `text-justify` as layout-inline takes it. */
+GLAYINLINE_Justify glay__text_justify(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style);
 /** `text-emphasis-style` of `style`: whether it has marks, and the annotation (kind, position, mark) for a span with them.
     The caller sets the range and the style. */
 bool glay__text_emphasis(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style, GLAYINLINE_Annotation * out);

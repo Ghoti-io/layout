@@ -2242,73 +2242,6 @@ static bool bases_broken(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan, size_
   return false;
 }
 
-/* Whether a keyword or a list of them holds `word`. */
-static bool has_keyword(const GMARK_CSS_Value * v, const char * word) {
-  if (v && v->kind == GMARK_CSS_VAL_LIST) {
-    for (size_t i = 0; i < v->child_count; i++) {
-      if (has_keyword(&v->children[i], word)) {
-        return true;
-      }
-    }
-    return false;
-  }
-  return v && glay__is_keyword(v, word);
-}
-
-/* A word separator (CSS Text 4, #word-separator). */
-static bool word_separator(uint32_t cp) {
-  return cp == 0x20 || cp == 0xA0 || cp == 0x1361 || cp == 0x10100 || cp == 0x10101 || cp == 0x1039F || cp == 0x1091F;
-}
-
-/* A character of the scripts CSS Text 4 justifies between under `auto` (#justify-auto: Han, Kana, Hangul and Bopomofo),
-   or one the East Asian Width property makes wide (punctuation and marks set with them): taken widely, so that what
-   cannot be told is refused rather than laid out. */
-static bool cjk_char(uint32_t cp) {
-  GUNI_Script sc = guni_script(cp);
-  GUNI_EastAsianWidth w = guni_east_asian_width(cp);
-  return sc == GUNI_SCRIPT_HAN || sc == GUNI_SCRIPT_HIRAGANA || sc == GUNI_SCRIPT_KATAKANA ||
-         sc == GUNI_SCRIPT_KATAKANA_OR_HIRAGANA || sc == GUNI_SCRIPT_HANGUL || sc == GUNI_SCRIPT_BOPOMOFO ||
-         w == GUNI_EAW_WIDE || w == GUNI_EAW_FULLWIDTH;
-}
-
-/* Whether ruby annotation text `t` of style `s` may have a justification opportunity (CSS Text 4,
-   #justification-opportunity) inside it, by its text-justify: none has none; inter-word one at each word separator;
-   inter-character one between any two characters; auto one at a word separator and between two characters of which one
-   is CJK (cjk_char()); and ruby auto's but at word separators and between two Bopomofo characters
-   (#valdef-text-justify-ruby). Read by character, not by typographic character unit, which only finds more. `as_ruby`:
-   as if its text-justify were `ruby`. */
-static bool annotation_justifiable(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, const char * t, size_t n,
-    bool as_ruby) {
-  const GMARK_CSS_Value * v = get(s, env->t.text_justify);
-  bool ruby = as_ruby || has_keyword(v, "ruby"), none = !as_ruby && has_keyword(v, "none");
-  bool word = !as_ruby && has_keyword(v, "inter-word"), chr = !as_ruby && has_keyword(v, "inter-character");
-  uint32_t prev = 0;
-  bool have = false;
-  if (none) {
-    return false;
-  }
-  for (size_t i = 0; t && i < n;) {
-    uint32_t cp = 0;
-    size_t m = guni_utf8_decode(t + i, n - i, &cp, NULL);
-    i += m ? m : 1;
-    if (have) {
-      if (chr) {
-        return true;
-      }
-      if (!ruby && word_separator(prev)) {
-        return true;
-      }
-      if (!word && (cjk_char(prev) || cjk_char(cp)) &&
-          !(ruby && guni_script(prev) == GUNI_SCRIPT_BOPOMOFO && guni_script(cp) == GUNI_SCRIPT_BOPOMOFO)) {
-        return true;
-      }
-    }
-    prev = cp;
-    have = true;
-  }
-  return false;
-}
-
 /* ---- an annotation's content: its text, its boxes and atomic inlines, and the rubies nested in it ---- */
 
 typedef struct RubyBuf {
@@ -3046,8 +2979,6 @@ static GLAY_Result ruby_verdict_at(GLAY_InlineEnv * env, const GLAY_RubyPlan * p
       GLAYINLINE_RubyOverhang overhang;
       bool merges = false, merge_auto = false, hidden = false, emphasis = false;
       double asize = 0, nested = 0;
-      const char * text;
-      size_t n;
       if (!a || a->segment != seg || a->level != level) {
         /* A level ends: its room on its side. */
         if (level != SIZE_MAX && level_side < 2) {
@@ -3104,25 +3035,10 @@ static GLAY_Result ruby_verdict_at(GLAY_InlineEnv * env, const GLAY_RubyPlan * p
           !taken(*v)) {
         goto deliver;
       }
-      text = held.text;
-      n = held.length;
       /* Emphasis marks over the annotation's own text (the sheet's `rt { text-emphasis: none }` aside), each span's by
          its own style: its children in layout-inline (ruby_desc()), which grow its track by them as by a nested ruby's
          annotations. */
       emphasis = held.emphasis;
-      /* CSS Ruby 1, 4.3: under space-around and space-between an annotation narrower than its column is spread at its
-         justification opportunities (by its text-justify, CSS Text 4), and centered where it has none. layout-inline
-         spreads it at those of `text-justify: ruby` (the UA sheet's on rt, Appendix A.1), whatever its own; so one whose
-         own text-justify is another, and that could be spread by either, is refused. It compresses no annotation, so
-         `text-justify: no-compress` asks nothing more of one. */
-      if ((align == GLAYINLINE_ANNOTATION_ALIGN_SPACE_AROUND || align == GLAYINLINE_ANNOTATION_ALIGN_SPACE_BETWEEN) &&
-          !has_keyword(get(as, env->t.text_justify), "ruby") &&
-          (annotation_justifiable(env, as, text, n, false) || annotation_justifiable(env, as, text, n, true))) {
-        *v = refused("ruby-align: space-around or space-between on a ruby annotation whose text-justify is not ruby, with a "
-                     "justification opportunity (layout-inline spreads an annotation at text-justify: ruby's)",
-            "1b");
-        goto deliver;
-      }
       if ((r = fonts_for(env, as, &afe, error)) != GLAY_OK) {
         goto deliver;
       }
@@ -7770,6 +7686,11 @@ static GLAY_Result ruby_desc(Para * p, RubyAnn * a, GLAYINLINE_Annotation * x, b
   if ((r = ann_desc(p, a, x, clamped, error)) != GLAY_OK) {
     return r;
   }
+  /* CSS Ruby 1, 4.3: under space-around and space-between an annotation narrower than its column is spread at its
+     justification opportunities (its own `text-justify`, the UA sheet's `ruby` on rt, Appendix A.1), and centered
+     where it has none. */
+  x->has_text_justify = true;
+  x->text_justify = glay__text_justify(&env->t, a->style);
   x->align = a->align;
   x->base_align = a->base_align;
   x->base_align_set = a->base_align_set;

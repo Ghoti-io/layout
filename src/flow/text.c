@@ -1147,6 +1147,19 @@ static double space_advance(const GLAYINLINE_TextStyle * ts) {
   return adv * ts->size / upem;
 }
 
+/* text-justify (CSS Text 4, #text-justify-property): auto is the user agent's, which layout-inline's AUTO is (Chromium's).
+   `no-compress` beside a value is that value, and alone `auto` (the grammar's `[ auto | none | inter-word |
+   inter-character | ruby ] || no-compress`): it says no justification may reduce spacing, which none of layout-inline's
+   does. */
+GLAYINLINE_Justify glay__text_justify(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s) {
+  const GMARK_CSS_Value * v = root(s, t->text_justify);
+  return has(v, "none")              ? GLAYINLINE_JUSTIFY_NONE
+         : has(v, "inter-word")      ? GLAYINLINE_JUSTIFY_INTER_WORD
+         : has(v, "inter-character") ? GLAYINLINE_JUSTIFY_INTER_CHARACTER
+         : has(v, "ruby")            ? GLAYINLINE_JUSTIFY_RUBY
+                                     : GLAYINLINE_JUSTIFY_AUTO;
+}
+
 /* The text properties that apply to text and so to each inline box (GLAYINLINE_TextRules), of `s`; `strut` is the root
    inline box's span style, whose space a `tab-size` number counts in (CSS Text 4, #tab-size-property: "the block
    container's" spaces). */
@@ -1198,16 +1211,7 @@ void glay__text_rules(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style *
     out->hyphenate_limit_before = (size_t)limit[1];
     out->hyphenate_limit_after = (size_t)limit[2];
   }
-  /* text-justify (CSS Text 4, #text-justify-property): auto is the user agent's, which layout-inline's AUTO is (Chromium's).
-     `no-compress` beside a value is that value, and alone `auto` (the grammar's `[ auto | none | inter-word |
-     inter-character | ruby ] || no-compress`): it says no justification may reduce spacing, which none of
-     layout-inline's does. */
-  v = root(s, t->text_justify);
-  out->justify = has(v, "none")              ? GLAYINLINE_JUSTIFY_NONE
-                : has(v, "inter-word")      ? GLAYINLINE_JUSTIFY_INTER_WORD
-                : has(v, "inter-character") ? GLAYINLINE_JUSTIFY_INTER_CHARACTER
-                : has(v, "ruby")            ? GLAYINLINE_JUSTIFY_RUBY
-                                            : GLAYINLINE_JUSTIFY_AUTO;
+  out->justify = glay__text_justify(t, s);
   /* tab-size (CSS Text 4, #tab-size-property): a number of the block container's spaces (with its letter- and
      word-spacing), or a length; either saturated at layout's largest length (design.md §2), as a spacing past it is. */
   v = glay__value_single(root(s, t->tab_size));
