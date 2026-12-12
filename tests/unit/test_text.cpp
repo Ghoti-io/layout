@@ -1348,19 +1348,33 @@ TEST(TextGroupAlign, AChangedLineMovesTheGroup) {
   EXPECT_EQ(l.at(p.el("#s")).x, px(120));
 }
 
-TEST(TextGroupAlign, PaddingALinesLeftSideIsRefused) {
-  const std::string refusal =
-      "text-group-align padding a line's left (top) side (layout-inline does not move the line's content by that padding) (1b)";
-  for (const char * style : {"#d{text-group-align:end}", "#d{text-group-align:center}", "#d{text-group-align:right}",
-           "#d{text-group-align:start;direction:rtl}", "#d{text-group-align:start} p{unicode-bidi:plaintext}"}) {
-    Page p("<div id=d><p><span id=t>aa</span></p></div>", std::string(kAhem) + "div{width:200px}" + style);
+// Padding on a line's left (top) side moves the line's glyphs, boxes and atomic inlines with its box.
+TEST(TextGroupAlign, PaddingALinesLeftSide) {
+  const struct {
+    const char * style;
+    Rect text;
+  } cases[] = {
+      {"#d{text-group-align:end}", R(160, 0, 40, 20)},
+      {"#d{text-group-align:center}", R(80, 0, 40, 20)},
+      {"#d{text-group-align:right}", R(160, 0, 40, 20)},
+      {"#d{text-group-align:start;direction:rtl}", R(160, 0, 40, 20)},
+      {"#d{text-group-align:start} p{unicode-bidi:plaintext}", R(0, 0, 40, 20)},
+  };
+  for (const auto & k : cases) {
+    Page p("<div id=d><p><span id=t>aa</span></p></div>", std::string(kAhem) + "#d{width:200px} p{margin:0}" + k.style);
     TextContext cx(p);
     Laid l;
     ASSERT_NO_FATAL_FAILURE(lay(cx, l));
-    EXPECT_EQ(cx.refused.features, std::vector<std::string>{refusal}) << style;
+    EXPECT_TRUE(cx.refused.features.empty()) << k.style << ": " << cx.all();
+    EXPECT_EQ(l.at(p.el("#t")), k.text) << k.style;
   }
-  // No room to pad by: nothing is refused.
-  EXPECT_EQ(Measured("<div id=d style='width:40px'>aa</div>", "#d{text-group-align:center}").at("#d").h, px(20));
+  Page p("<div id=d><p><span id=t>aa</span><span id=a></span></p><p>aaaaaa</p></div>",
+      std::string(kAhem) + "#d{width:200px;text-group-align:end} p{margin:0} #a{display:inline-block;width:10px;height:10px}");
+  TextContext cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  EXPECT_EQ(l.at(p.el("#t")), R(80, 0, 40, 20));
+  EXPECT_EQ(l.at(p.el("#a")), R(120, 6, 10, 10));
 }
 
 // ---- refused by name ----

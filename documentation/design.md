@@ -1845,9 +1845,7 @@ registry lacks reads as its initial value:
   find that room and again with it; line breaking does not change. A box that
   begins a formatting context of its own is skipped, and a descendant with its
   own `text-group-align` groups its lines itself, the outer box still counting
-  their room. Padding a line's left (top) side (`right`, `center`, `end` in a
-  left-to-right block, `start` in a right-to-left one, and either of the last
-  two under `unicode-bidi: plaintext`) is refused (1b, below).
+  their room.
 - The block container's alone: `text-wrap-style`, `hyphenate-limit-zone`,
   `-lines` and `-last` (CSS Text 4, 6.4), which an inline box's value does
   nothing to (see "Hyphenation").
@@ -3221,12 +3219,6 @@ state reaches it in them.
   inline formatting context (§9).
 - An `offset-path` that is a `url()` in a styled tree without `url_shape`
   (`-`: the caller decides it; "Motion paths" below).
-- `text-group-align` where it pads a line's left (top) side (1b): layout-inline
-  narrows the line by the padding and reports its box and offset moved by it,
-  but leaves its glyphs and inline box pieces where they were. `<p
-  style="width: 200px">aa</p>` laid out with `text_group_align` `END`,
-  `text_group_space` 120 and left alignment gives a line whose box starts at 120
-  and glyphs that start at 0.
 - `font-variant-alternates`: a function whose name `@font-feature-values`
   defines differently for two families a span can be set in (font, below), and, without the styled tree's
   `feature_values`, any function (`-`).

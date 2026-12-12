@@ -8754,25 +8754,6 @@ static GLAY_Result leaders_shape(Para * p, GLAY_Error * error) {
   return GLAY_OK;
 }
 
-/* Whether the group alignment in force pads the line-left side of a line of a paragraph made with `po`: layout-inline
-   narrows such a line's room by the padding and reports its box and offset moved, but leaves its glyphs and inline box
-   pieces where they were, so it is refused. Under `unicode-bidi: plaintext` a line's own direction may be either. */
-static bool group_pads_left(const GLAY_InlineEnv * env, const GLAYINLINE_ParagraphOptions * po) {
-  bool plaintext = po->unicode_bidi == GLAYINLINE_UNICODE_BIDI_PLAINTEXT;
-  bool rtl = po->direction == GFNT_BIDI_RTL;
-  switch (env->group.align) {
-    case GLAY_TEXT_GROUP_RIGHT:
-    case GLAY_TEXT_GROUP_CENTER:
-      return true;
-    case GLAY_TEXT_GROUP_START:
-      return rtl || plaintext;
-    case GLAY_TEXT_GROUP_END:
-      return !rtl || plaintext;
-    default:
-      return false;
-  }
-}
-
 static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Unit edge_basis,
     const GLAY_Unit * indent_basis, const GLAY_Size * letter_basis, const GLAY_InlineAtom * atoms, size_t atom_count, int pass,
     const FirstLine * first, const ParaLetter * pl, const Mark * mark, const GLAY_Allocator * a, Para * p, bool * clamped,
@@ -9111,7 +9092,7 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
   p->po.white_space_collapse = p->ws.collapse;
   p->po.no_wrap = p->ws.no_wrap;
   p->po.white_space_trim = block_trim(env, box);
-  if (env->group.align != GLAY_TEXT_GROUP_NONE && !glay__inline_outside_marker(env, box) && !group_pads_left(env, &p->po)) {
+  if (env->group.align != GLAY_TEXT_GROUP_NONE && !glay__inline_outside_marker(env, box)) {
     /* (GLAY_TextGroupAlign is in layout-inline's order.) */
     p->po.text_group_align = (GLAYINLINE_TextGroupAlign)env->group.align;
     p->po.text_group_space = glay_unit_to_px(env->group.space);
@@ -11349,12 +11330,6 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   /* The initial letter is the first line's: a raised one (its margin box above the first line box's top) moves every
      line down to keep it inside the block (CSS Inline 3, 7.4). */
   letter = twin ? &q.b.letter : &p.b.letter;
-  if (env->group.align != GLAY_TEXT_GROUP_NONE && glay_unit_cmp(env->group.space, glay_unit_zero()) > 0 &&
-      group_pads_left(env, &p.po)) {
-    inline_refuse(out,
-        "text-group-align padding a line's left (top) side (layout-inline does not move the line's content by that padding)",
-        "1b");
-  }
   if (twin) {
   }
   memset(&room, 0, sizeof room);
