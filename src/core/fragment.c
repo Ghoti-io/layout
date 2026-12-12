@@ -978,10 +978,6 @@ void glay__fragment_builder_set_preserve_3d(GLAY_FragmentBuilder * builder, bool
   builder->preserve_3d = preserve_3d;
 }
 
-bool glay__fragment_preserve_3d(const GLAY_Fragment * fragment) {
-  return fragment && fragment->preserve_3d;
-}
-
 void glay__fragment_builder_set_bare(GLAY_FragmentBuilder * builder, GLAY_LogicalRect bare) {
   builder->bare = bare;
   builder->has_bare = true;

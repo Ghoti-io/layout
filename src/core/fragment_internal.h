@@ -87,7 +87,6 @@ void glay__fragment_builder_children_inflow(const GLAY_FragmentBuilder * builder
    extends a 3D rendering context, so what its children add to an ancestor's scrollable overflow is mapped by their
    accumulated 3D transformation matrices, not flattened into its plane at its own bound. */
 void glay__fragment_builder_set_preserve_3d(GLAY_FragmentBuilder * builder, bool preserve_3d);
-bool glay__fragment_preserve_3d(const GLAY_Fragment * fragment);
 
 /* Where a fragment's first and last baseline sets (CSS Align 3, 9.1) were generated from: the style of the root inline
    box of the line box that gave each, its baselines' face and dominant baseline, from which every baseline of the set
