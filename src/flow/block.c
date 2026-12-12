@@ -910,7 +910,7 @@ static GLAY_Result atom_ask_column(const GLAY_BlockModeData * data, GLAY_ModeSte
   const GLAY_Environment * environment = glay_step_space(step)->environment;
   GMARK_CSS_Flow cf = gmark_css_computed_flow(cs), column = l->flow;
   GLAY_Size height = column_basis(data, l, k), none;
-  GLAY_Unit bb, available, fallback;
+  GLAY_Unit bb = glay_unit_zero(), available, fallback;
   bool needs = false, orthogonal;
   GLAY_Result r;
   column.writing_mode = GMARK_CSS_WRITING_MODE_VERTICAL_RL;
@@ -950,12 +950,17 @@ static GLAY_Result atom_ask_column(const GLAY_BlockModeData * data, GLAY_ModeSte
       GLAY_Intrinsic c;
       GLAY_Margin is, ie, bs, be;
       if ((r = glay__inline_contribution(props, cs, &column, &none, &none, letter, l->child_sized ? &l->child_sizes : NULL, &c, &needs,
-               &l->clamped, error)) != GLAY_OK ||
-          (r = glay__read_margins(props, cs, &column, glay_unit_zero(), &is, &ie, &bs, &be, &l->clamped, error)) != GLAY_OK) {
+               &l->clamped, error)) != GLAY_OK) {
         return r;
       }
-      bb = glay_unit_max_of(glay_unit_sub(c.max_content, glay_unit_add(is.value, ie.value, &l->clamped), &l->clamped),
-          glay_unit_zero());
+      /* (Where the contribution reads the child's intrinsic sizes and they are not measured yet, `c` is not written.) */
+      if (!needs) {
+        if ((r = glay__read_margins(props, cs, &column, glay_unit_zero(), &is, &ie, &bs, &be, &l->clamped, error)) != GLAY_OK) {
+          return r;
+        }
+        bb = glay_unit_max_of(glay_unit_sub(c.max_content, glay_unit_add(is.value, ie.value, &l->clamped), &l->clamped),
+            glay_unit_zero());
+      }
     }
     else {
       if (orthogonal) {
