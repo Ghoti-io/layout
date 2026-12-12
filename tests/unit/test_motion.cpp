@@ -623,6 +623,8 @@ TEST(Motion, AShapeElementsEquivalentPath) {
       {"#b{offset-path:url(#g);offset-distance:50%}", {0, 0}},
       {"#b{offset-path:url(#none) border-box}#c{padding:5px}", {-5, -5}},
       {"#b{offset-path:url(#p)}#c{zoom:2}", {40, 60}},
+      // Percentages are of the reference box in CSS px: the same 10% of 200px, used at twice the size.
+      {"#b{offset-path:url(#r)}#c{zoom:2}", {40, 20}},
   };
   for (const auto & k : cases) {
     Page p("<div id=c><div id=b></div></div><svg width=0 height=0 viewBox='0 0 1 1'><g id=g></g><path id=p d='M 20 30 L 100 30'"
