@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ruby-text-justify</title>
+<meta name="spec" content="css-ruby-1 4.3; css-text-3 7.3.1">
+<meta name="assert" content="An annotation is spread by its own text-justify.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+rt { font-size: 10px; line-height: 1; } ruby { ruby-overhang: none; } #t1,#t2{text-justify:none;ruby-align:space-between} #t2{text-justify:inter-character}
+</style>
+<div id=a>Y<ruby id=r><rb id=b1>XXXX</rb><rt id=t1>pp</rt></ruby><span id=y1>Y</span></div>
+<div id=b>Y<ruby id=r2><rb id=b2>XXXX</rb><rt id=t2>pp</rt></ruby><span id=y2>Y</span></div>

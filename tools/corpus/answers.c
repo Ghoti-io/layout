@@ -446,6 +446,13 @@ static void place_all(const GLAY_Fragment * root, Placements * out) {
   free(stack);
 }
 
+/* Whether `n` is inside an svg element: it has no CSS box, and the corpus does not measure it. */
+static bool in_svg(const GMARK_Tree_Node * n) {
+  const GMARK_Tree_Node * p = gmark_tree_node_parent(n);
+  const char * ns = p && gmark_tree_node_kind(p) == GMARK_TREE_KIND_ELEMENT ? gmark_tree_element_namespace(p) : NULL;
+  return ns && strcmp(ns, "http://www.w3.org/2000/svg") == 0;
+}
+
 /* Whether `n` is `e` or below it in the document. */
 static bool within(const GMARK_Tree_Node * n, const GMARK_Tree_Node * e) {
   for (; n; n = gmark_tree_node_parent(n)) {
@@ -765,7 +772,8 @@ static void print_answer(const GLAY_LayoutResult * result, GMARK_Tree_Document *
     while (n) {
       GMARK_Tree_Attribute id;
       GMARK_Tree_Node * next;
-      if (gmark_tree_node_kind(n) == GMARK_TREE_KIND_ELEMENT && gmark_tree_element_get_attribute(n, NULL, "id", &id)) {
+      if (gmark_tree_node_kind(n) == GMARK_TREE_KIND_ELEMENT && !in_svg(n) &&
+          gmark_tree_element_get_attribute(n, NULL, "id", &id)) {
         if (pass == 0) {
           /* The union of the element's fragments (in 1/64 px, which cannot overflow int64), as CSSOM View's
              getBoundingClientRect() takes it: "If all rectangles in list have zero width or height, return the first

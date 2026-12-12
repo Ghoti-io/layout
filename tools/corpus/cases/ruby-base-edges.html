@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ruby-base-edges</title>
+<meta name="spec" content="css-ruby-1 column sizing">
+<meta name="assert" content="A ruby base box's inline margin, border and padding count in its column.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+rt { font-size: 10px; line-height: 1; } ruby { ruby-overhang: none; } .m{margin:0 3px;border-style:solid;border-width:0 2px;padding:0 5px}
+</style>
+<div id=a>Y<ruby id=r><rb id=b1 class=m>X</rb><rt id=t1>pp</rt></ruby><span id=y1>Y</span></div>
+<div id=b>Y<ruby id=r2><rb id=b2 class=m>X</rb><rt id=t2>ppppppppp</rt></ruby><span id=y2>Y</span></div>

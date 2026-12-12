@@ -311,6 +311,13 @@ TEST(Ruby, RefusalsNameTheirStep) {
           "margin, border or padding on an inter-character ruby annotation or a box in one", "markup"},
       // In flow, inlinified (Ruby.ABlockInsideIsInlinified); out of flow, not built.
       {"<ruby>X<span style='float:left'>X</span><rt>p</rt></ruby>", "", "float on a box inside a ruby box", "7"},
+      // A nested ruby in a base with inline edges between them: layout-inline sets its annotation over the edges too.
+      {"<ruby><rb style='padding:0 10px'><ruby><rb>X</rb><rt>pp</rt></ruby></rb><rt>pppppppppppppppp</rt></ruby>", "",
+          "a ruby nested in a ruby base with margin, border or padding between them", "1b"},
+      {"<ruby><rb><span style='margin-left:2px'><ruby>X<rt>p</rt></ruby></span></rb><rt>pp</rt></ruby>", "",
+          "a ruby nested in a ruby base with margin, border or padding between them", "1b"},
+      {"<ruby><ruby style='border-right:1px solid'>X<rt>p</rt></ruby><rt>pp</rt></ruby>", "",
+          "a ruby nested in a ruby base with margin, border or padding between them", "1b"},
       {"<ruby>X<span style='position:absolute'>X</span><rt>p</rt></ruby>", "",
           "position: absolute or fixed on a box inside a ruby box", "4"},
       {"<span style='display:block ruby'>X<span style='float:left'>X</span><rt>p</rt></span>", "", "float on a box inside a ruby box",

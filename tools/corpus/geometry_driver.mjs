@@ -312,6 +312,10 @@ const MEASURE = `async function () {
       !contained(getComputedStyle(body)) ? body : root;
   const REPLACED = ['img', 'video', 'canvas', 'iframe', 'embed', 'object', 'input', 'textarea', 'select', 'button'];
   for (const e of document.querySelectorAll('[id]')) {
+    // What is inside an svg element has no CSS box: its geometry is SVG's, which the case is not about.
+    if (e.ownerSVGElement) {
+      continue;
+    }
     const r = e.getBoundingClientRect();
     boxes.push([e.id, r.x, r.y, r.width, r.height]);
     const s = getComputedStyle(e);

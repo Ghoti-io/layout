@@ -2012,6 +2012,12 @@ R - 2h past it (a negative h included), on the annotations' side.
   annotation whose `ruby-align` is not its container's, or annotations that
   differ in `text-justify`, since layout-inline aligns by one value whether it
   merges or not.
+- A ruby nested in a ruby base with a margin, border or padding in the inline
+  axis on itself or on a box between it and the base is refused (1b): where the
+  outer column is widened, layout-inline sets the inner annotation over those
+  edges too, past its own column (`<ruby><rb style="padding: 0 10px"><ruby>
+  <rb>X</rb><rt>pp</rt></ruby></rb><rt>pppppppppppppppp</rt></ruby>` in 20px
+  Ahem: the inner column is 140px and its annotation 160px).
 - `ruby-align`: `start`, `space-around`, `center` and `space-between` are laid
   out, on an annotation and on its bases each by its own value (a base's is
   layout-inline's `base_align`). An annotation over more than one base has a

@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-box-trim-inline-box</title>
+<meta name="spec" content="css-inline-3 6">
+<meta name="assert" content="text-box-trim on an inline box trims its content area to its text box edges.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 40px/60px Ahem; }
+span{background:yellow;border:solid 2px} #s1{text-box:trim-both ex alphabetic} #s2{text-box:trim-end text alphabetic} #s3{text-box:trim-start text}
+</style>
+<div id=a><span id=s1>XX</span> <span id=s2>XX</span> <span id=s3>XX</span></div>

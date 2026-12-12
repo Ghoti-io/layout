@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>initial-letter-fraction</title>
+<meta name="spec" content="css-inline-3 7.2; css-inline-3 7.3">
+<meta name="assert" content="An initial letter's size may be a fraction of a line, and a sink deeper than its size places it lower.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+div{width:200px;line-height:20px;margin-bottom:20px} .a::first-letter{initial-letter:2.5 2} .b::first-letter{initial-letter:2 3}
+</style>
+<div id=a class=a>A<span id=s1>XX XXXXX XXXXX XXXXX XXXXX</span></div>
+<div id=b class=b>A<span id=s2>XX XXXXX XXXXX XXXXX XXXXX</span></div>

@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ruby-span-columns</title>
+<meta name="spec" content="css-ruby-1 column sizing">
+<meta name="assert" content="An annotation spanning two bases shares its length equally between their columns.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+rt { font-size: 10px; line-height: 1; } ruby { ruby-overhang: none; } rb{ruby-align:start}
+</style>
+<div id=a>Y<ruby id=r><rb id=b1>X</rb><rb id=b2>X</rb><rtc><rt id=t1>pppppppp</rt></rtc></ruby><span id=y1>Y</span></div>
+<div id=b>Y<ruby id=r2><rb id=c1>X</rb><rb id=c2>XXX</rb><rtc><rt id=t2>pppppppppppp</rt></rtc></ruby><span id=y2>Y</span></div>

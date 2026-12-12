@@ -3404,6 +3404,10 @@ typedef struct Build {
   RubyAnn * ruby;                 /* the ruby annotations, in the order their rubies are met */
   size_t ruby_count, ruby_cap;
   bool merged_hides;              /* a `ruby-merge: merge` annotation layout-inline would auto-hide (merged_hides()) */
+  /* 1 + the first Elem of the ruby base being collected (0: none), and whether a ruby nested in one has inline edges
+     between it and the base, or of its own (nested_edges()). */
+  size_t base_from;
+  bool nested_edged;
   /* The anonymous ruby boxes given layout-inline's tree (ruby_collect()), in document order, a parent before its
      children. */
   struct AnonBox * anon;
@@ -3984,6 +3988,19 @@ static GLAY_Result atom_wrap(Build * b, const GLAY_Box * k, size_t cur, size_t *
    and its base containers' as the plan has them (an anonymous empty base an object of no advance), and its annotations
    are kept (b->ruby) for ruby_make(). `*laid` false: box generation refused it (glay__inline_ruby_check(), whose
    verdict this is), and it is laid out as the inline boxes it is made of. `*end`: the last box it took. */
+/* Whether a ruby box at Elem `owner`, nested in a ruby base, has a margin, border or padding in the inline axis on itself
+   or on a box between it and the base: where the outer column is widened, layout-inline sets the inner annotation over
+   those edges too, past its own column (CSS Ruby 1, "Column sizing"). */
+static bool nested_edges(const Build * b, size_t owner) {
+  for (size_t x = owner; x != SIZE_MAX && b->base_from && x + 1 >= b->base_from; x = b->elems[x].parent) {
+    const Elem * e = &b->elems[x];
+    if (e->ms != 0 || e->me != 0 || e->bps != 0 || e->bpe != 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
 static GLAY_Result ruby_collect(Build * b, const GLAY_Box * ruby, const GLAY_Box * first, size_t cur, bool * laid,
     const GLAY_Box ** end, GLAY_Error * error) {
   GLAY_InlineEnv * env = b->env;
@@ -4041,6 +4058,7 @@ static GLAY_Result ruby_collect(Build * b, const GLAY_Box * ruby, const GLAY_Box
     if (!ruby && (r = anon_put(b, cur, SIZE_MAX, rs, &ruby_anon, error)) != GLAY_OK) {
       goto done;
     }
+    b->nested_edged = b->nested_edged || (b->base_from && nested_edges(b, owner));
     for (size_t i = 0; i < plan.base_count; i++) {
       const GLAY_RubyBase * base = &plan.bases[i];
       size_t in, s = SIZE_MAX, first_elem;
@@ -4094,9 +4112,15 @@ static GLAY_Result ruby_collect(Build * b, const GLAY_Box * ruby, const GLAY_Box
         }
         b->info[b->count - 1].ruby_empty = true;
       }
-      else if ((r = collect_run(b, base->first, base->kind == GLAY_RUBY_BASE_BOX ? base->first : base->last, in,
-                    base->kind == GLAY_RUBY_BASE_BOX ? base->first : NULL, error)) != GLAY_OK) {
-        goto done;
+      else {
+        size_t outer = b->base_from;
+        b->base_from = b->ecount + 1;
+        r = collect_run(b, base->first, base->kind == GLAY_RUBY_BASE_BOX ? base->first : base->last, in,
+            base->kind == GLAY_RUBY_BASE_BOX ? base->first : NULL, error);
+        b->base_from = outer;
+        if (r != GLAY_OK) {
+          goto done;
+        }
       }
       spans[2 * i + 1] = b->count;
       if (base->kind == GLAY_RUBY_BASE_SPACE) {
@@ -11262,6 +11286,12 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
     inline_refuse(out,
         "ruby-merge: merge over an annotation whose text is its base's (layout-inline auto-hides it under any ruby-merge; "
         "CSS Ruby 1, 2.4 disables hiding under merge)",
+        "1b");
+  }
+  if ((laid.first && laid.first->b.nested_edged) || (laid.rest && laid.rest->b.nested_edged)) {
+    inline_refuse(out,
+        "a ruby nested in a ruby base with margin, border or padding between them (layout-inline sets the inner annotation "
+        "over those edges where the outer column is widened)",
         "1b");
   }
   if ((laid.first && box_wrapped_alone(laid.first, false)) ||
