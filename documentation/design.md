@@ -1620,18 +1620,14 @@ extend its fragment beyond its content area without moving the line.
 **Forced line breaks.** The HTML Standard's rendering section gives `br`
 `display-outside: newline` and maps `br[clear]` to `clear`. An inline `br`
 is a forced line break: no box of its own in the fragment tree, and in its
-paragraph one segment break (U+000A) in the style of the box it is in, which
-layout-inline breaks at wherever its white space keeps segment breaks. Under
-`collapse`, where layout-inline has no forced break, each box of a paragraph
-with a `br` whose white space collapses is set as `preserve-breaks`, with every
-other segment break and carriage return of its text turned into the space
-`collapse` makes of it. Spaces collapse the
-same under both, and the spaces before and after the break are removed with it,
-as at any line's end and start. `collapse` also removes a segment break
-between two East Asian wide characters (CSS Text 3 §4.1.3), which
-`preserve-breaks` keeps as a break, so such a break in a paragraph with a `br`
-is refused (1b). Under `discard` and `preserve-spaces`, which turn every
-segment break into nothing or a space, a `br` in a box of either is refused (1b). Two `br`s make an
+paragraph U+2029 in the style of the box it is in. layout-inline breaks a line
+there under every `white-space-collapse`, those that drop a segment break or
+make it a space too, and leaves the paragraph's other segment breaks to what
+`collapse` makes of them (CSS Text 3 §4.1.3: removed between two East Asian
+wide characters). U+2029 is of bidi class B, so a `br` ends its bidi paragraph
+(CSS Writing Modes 4 §2.4, "forced paragraph break"): under `unicode-bidi:
+plaintext` the text after it finds its own direction. The spaces before and
+after the break are removed as at any line's end and start. Two `br`s make an
 empty line between them. A `br` at the end of a block makes no line after it,
 and a `br` alone makes one line. `nowrap` keeps its break. A `br`'s own font,
 margins, borders and padding take no part in its line, in either axis; both

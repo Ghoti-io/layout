@@ -2915,7 +2915,6 @@ static GLAY_Result text_given(GLAY_Context * c, size_t fi, GLAY_Node n, const GM
    ::first-letter has none (CSS Pseudo 4, 2.4). */
 static GLAY_Result forced_break(GLAY_Context * c, size_t fi, GLAY_Node n, const GMARK_CSS_Computed_Style * style, GLAY_Error * error) {
   Frame * f = &c->frames[fi];
-  const Frame * bf = &c->frames[f->block];
   GLAY_Box * parent = NULL, * box = NULL;
   bool ok = false;
   GLAY_Containment k;
@@ -2930,10 +2929,6 @@ static GLAY_Result forced_break(GLAY_Context * c, size_t fi, GLAY_Node n, const 
   glay__counters_close(c->counters);
   if ((r = ensure_ifc(c, f->block, &ok, error)) != GLAY_OK || !ok) {
     return r;
-  }
-  if (!glay__inline_break_settable(&c->inl, inline_parent(c, fi) ? inline_parent(c, fi) : bf->style)) {
-    /* layout-inline turns every segment break into nothing or a space under these, in the box the break is in. */
-    return refuse(c, n, GLAY_PSEUDO_NONE, "a br element where white-space-collapse is discard or preserve-spaces", "1b", error);
   }
   if (f->kind == FRAME_CONTENTS) {
     if (!f->text_ok) {
@@ -5216,101 +5211,6 @@ static GLAY_Result first_line_check(GLAY_Context * c, const GLAY_Box * b, GLAY_E
   return GLAY_OK;
 }
 
-/* Whether a code point is East Asian wide: East Asian Width F, W or H. */
-static bool east_asian_wide(uint32_t cp) {
-  GUNI_EastAsianWidth w = guni_east_asian_width(cp);
-  return w == GUNI_EAW_F || w == GUNI_EAW_W || w == GUNI_EAW_H;
-}
-
-/* The text of an inline formatting context with a forced line break, in each box whose white space collapses, is set as
-   `preserve-breaks`, its other segment breaks turned into spaces (inline.c, paragraph_make()). That is what
-   `collapse` makes of them, except where it removes one between two East Asian characters (CSS Text 3, 4.1.3), which
-   layout-inline decides by its own set of characters: a segment break of the context's text, in a run of white space
-   between two East Asian wide characters (a superset of that set), is refused by name for layout-inline's step 1b, which
-   has no forced break under `collapse`; the reporting form keeps it as a space. `owner` is the block container. */
-typedef struct BreakScan {
-  const GLAY_Box * hazard; /* the first box whose text a segment break between East Asian characters is in */
-  bool pending;            /* a segment break since the last character that is not white space */
-  bool wide;               /* that character is East Asian wide */
-} BreakScan;
-
-static void break_scan(BreakScan * st, const GLAY_Box * at, const char * t, size_t n) {
-  for (size_t i = 0; t && i < n;) {
-    uint32_t cp = 0;
-    size_t k = guni_utf8_decode(t + i, n - i, &cp, NULL);
-    i += k ? k : 1;
-    if (cp == ' ' || cp == '\t' || cp == '\n' || cp == '\r') {
-      st->pending = st->pending || cp == '\n' || cp == '\r';
-      continue;
-    }
-    if (st->pending && st->wide && east_asian_wide(cp) && !st->hazard) {
-      st->hazard = at;
-    }
-    st->pending = false;
-    st->wide = east_asian_wide(cp);
-  }
-}
-
-static GLAY_Result break_check(GLAY_Context * c, const GLAY_Box * owner, GLAY_Error * error) {
-  BreakScan st;
-  bool forced = false;
-  const GLAY_Box * b = glay_box_first_child(owner);
-  size_t n = 0;
-  const char * t;
-  if (!glay__inline_owner(&c->inl, owner)) {
-    return GLAY_OK;
-  }
-  memset(&st, 0, sizeof st);
-  while (b) {
-    if (glay__inline_outside_marker(&c->inl, b) || glay_box_mode(b) == &c->inl.atomic_mode || !glay__inline_level(&c->inl, b)) {
-      st.pending = st.wide = false; /* an object between: the characters around it are not next to each other */
-      b = next_over(b, owner);
-      continue;
-    }
-    if (glay__inline_break(&c->inl, b)) {
-      forced = true;
-      st.pending = st.wide = false;
-    }
-    else if (glay__inline_text(&c->inl, b) || glay_box_pseudo(b) != GLAY_PSEUDO_NONE) {
-      t = glay_box_text(b, &n);
-      if (glay__inline_breaks_collapse(&c->inl, (const GMARK_CSS_Computed_Style *)glay_box_style(b))) {
-        break_scan(&st, b, t, t ? n : 0);
-      }
-      else if (t && n) {
-        /* Text whose own box keeps its white space (CSS Text 3, 4.1.1): its segment breaks are not removed, and
-           collapsing white space does not run through it; its last character is the one before a segment break that
-           follows it (4.1.3 looks at the characters on each side, whichever box holds them). */
-        size_t i = n;
-        uint32_t cp = 0;
-        while (i > 0 && ((unsigned char)t[i - 1] & 0xC0) == 0x80) {
-          i--;
-        }
-        if (i > 0) {
-          i--;
-        }
-        guni_utf8_decode(t + i, n - i, &cp, NULL);
-        st.pending = false;
-        st.wide = east_asian_wide(cp);
-      }
-    }
-    else if (glay_box_mode(b) == &c->inl.inline_mode && !glay_box_first_child(b)) {
-      st.pending = st.wide = false; /* an empty inline box is an object of its paragraph */
-    }
-    b = next_in(b, owner);
-  }
-  if (glay_box_pseudo(owner) != GLAY_PSEUDO_NONE && (t = glay_box_text(owner, &n)) != NULL &&
-      glay__inline_breaks_collapse(&c->inl, (const GMARK_CSS_Computed_Style *)glay_box_style(owner))) {
-    break_scan(&st, owner, t, n); /* a pseudo-element block box's own text, after its content */
-  }
-  if (forced && st.hazard) {
-    const GLAY_Box * e = element_box(st.hazard);
-    return refuse(c, e ? glay_box_node(e) : NULL, e ? glay_box_pseudo(e) : GLAY_PSEUDO_NONE,
-        "a segment break between East Asian characters in a paragraph with a br element (white-space-collapse: collapse)", "1b",
-        error);
-  }
-  return GLAY_OK;
-}
-
 /* `initial-letter` on box `b`. It applies to an inline-level box first-most in its block container
    (glay__inline_initial_applies()), and elsewhere its used value is `normal`, which is no refusal. An inline box, or a
    ::first-letter (whose values letter_ready() checked), is an initial letter whose content, nested ::first-letters
@@ -5448,7 +5348,7 @@ static GLAY_Result check_boxes(GLAY_Context * c, GLAY_Box * top, bool count, GLA
       }
     }
     if ((r = edge_check(c, b, error)) != GLAY_OK || (r = letter_check(c, b, error)) != GLAY_OK ||
-        (r = first_line_check(c, b, error)) != GLAY_OK || (r = break_check(c, b, error)) != GLAY_OK ||
+        (r = first_line_check(c, b, error)) != GLAY_OK || 
         (r = ruby_check(c, b, error)) != GLAY_OK) {
       return r;
     }

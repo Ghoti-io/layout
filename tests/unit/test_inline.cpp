@@ -1351,8 +1351,8 @@ TEST(Br, AnyInlineLevelDisplayBreaksAndItsEdgesTakeNoRoom) {
   }
 }
 
-// What a br is refused for, by name: a clear (step 7, floats), and white space that has no forced break in
-// layout-inline. Its display and its own edges are not (Br.AnyInlineLevelDisplayBreaksAndItsEdgesTakeNoRoom).
+// What a br is refused for, by name: a clear (step 7, floats). Its display and its own edges are not
+// (Br.AnyInlineLevelDisplayBreaksAndItsEdgesTakeNoRoom), nor any white-space-collapse.
 TEST(Br, Refusals) {
   struct Case {
     const char * body;
@@ -1362,26 +1362,9 @@ TEST(Br, Refusals) {
       {"<div>X<br>Y</div>", "", nullptr},
       {"<div>X<br clear=all>Y</div>", "", "clear (7)"},
       {"<div>X<br>Y</div>", "br{clear:left}", "clear (7)"},
-      {"<div id=a>X<br>Y</div>", "#a{white-space-collapse:discard}",
-          "a br element where white-space-collapse is discard or preserve-spaces (1b)"},
-      {"<div id=a>X<br>Y</div>", "#a{white-space-collapse:preserve-spaces}",
-          "a br element where white-space-collapse is discard or preserve-spaces (1b)"},
-      // The white space of the box the br is in decides, not the block container's.
-      {"<div>X<span id=a>Y<br>Z</span></div>", "#a{white-space-collapse:preserve-spaces}",
-          "a br element where white-space-collapse is discard or preserve-spaces (1b)"},
-      {"<div id=a>X<span id=s>Y<br>Z</span></div>", "#a{white-space-collapse:discard} #s{white-space-collapse:collapse}", nullptr},
-      // A wide character in a box that keeps its white space is still the one before a segment break after that box.
-      {"<div>一<span style='white-space:pre'>二</span>\n三<br>Y</div>", "",
-          "a segment break between East Asian characters in a paragraph with a br element (white-space-collapse: collapse) (1b)"},
       {"<div>X<br>Y</div>", "br{display:inline-block}", nullptr},
       {"<div>X<br>Y</div>", "br{margin-left:3px}", nullptr},
       {"<div>X<br>Y</div>", "br{padding-top:3px}", nullptr}, // block-axis: a br's own box has no part in its line
-      // Between two East Asian characters collapse removes a segment break, which layout-inline cannot do beside a
-      // forced break; the same break between Latin letters is a space.
-      {"<div>一\n二<br>Y</div>", "",
-          "a segment break between East Asian characters in a paragraph with a br element (white-space-collapse: collapse) (1b)"},
-      {"<div>A\nB<br>Y</div>", "", nullptr},
-      {"<div>一\n二<br>Y</div>", "div{white-space:pre-line}", nullptr},
   };
   for (const Case & k : cases) {
     Page p(k.body, std::string(kBase) + k.sheet);
@@ -1394,6 +1377,54 @@ TEST(Br, Refusals) {
     } else {
       EXPECT_TRUE(cx.refused.features.empty()) << k.body << k.sheet << ": " << cx.refused.features[0];
     }
+  }
+}
+
+// A br ends its line under every white-space-collapse, those that drop or keep as a space a segment break too, and
+// leaves what collapse does to the other segment breaks of its paragraph as it is: between East Asian characters they
+// are removed (CSS Text 3, 4.1.3).
+TEST(Br, BreaksUnderEveryWhiteSpaceCollapse) {
+  struct Case {
+    const char * sheet;
+    int x; // where the text after the break begins
+  } cases[] = {{"#a{white-space-collapse:discard}", 0}, {"#a{white-space-collapse:preserve-spaces}", 0},
+      {"#a{white-space-collapse:preserve}", 0}, {"#a{white-space-collapse:preserve-breaks}", 0},
+      {"#a{white-space-collapse:break-spaces}", 0}, {"#a{white-space-collapse:collapse}", 0}};
+  for (const Case & k : cases) {
+    Page p("<div id=a>X<br><span id=t>Y</span></div>", std::string(kBase) + k.sheet);
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.at(p.el("#t")), R(k.x, 20, 20, 20)) << k.sheet;
+    EXPECT_EQ(l.at(p.el("#a")).h, px(40)) << k.sheet;
+  }
+  // The white space of the box the br is in changes nothing.
+  Page p("<div id=a>X<span id=s>Y<br>Z</span></div>", std::string(kBase) + "#s{white-space-collapse:preserve-spaces}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_EQ(l.at(p.el("#a")).h, px(40));
+  for (const char * body : {"<div>一\n<span id=t>二</span><br>Y</div>", "<div>一\n<span id=t>二</span></div>",
+           "<div><span style='white-space:pre'>一</span>\n<span id=t>二</span><br>Y</div>"}) {
+    Page q(body, kBase);
+    Context qx(q);
+    Laid m;
+    ASSERT_NO_FATAL_FAILURE(lay(m, qx));
+    EXPECT_EQ(m.at(q.el("#t")).x, px(20)) << body;
+  }
+}
+
+// A br is a forced bidi paragraph break (CSS Writing Modes 4, 2.4): under unicode-bidi: plaintext the text after it
+// finds its own direction, so a right-to-left paragraph after a left-to-right one starts at the right.
+TEST(Br, IsABidiParagraphBreak) {
+  for (const char * sheet : {"#a{unicode-bidi:plaintext;width:200px}",
+           "#a{unicode-bidi:plaintext;width:200px;white-space-collapse:preserve-spaces}"}) {
+    Page p("<div id=a><span id=s>X</span><br><span id=t>\u05D0\u05D1</span></div>", std::string(kBase) + sheet);
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.at(p.el("#s")).x, px(0)) << sheet;
+    EXPECT_EQ(l.at(p.el("#t")), R(160, 20, 40, 20)) << sheet;
   }
 }
 

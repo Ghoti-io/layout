@@ -57,6 +57,12 @@
 #include <stdint.h>
 #include <string.h>
 
+/* A `br`'s text: U+2029, a forced line break under every white-space-collapse (CSS Text 3, "Forced Line Breaking": the
+   BK and NL classes), and, as a segment break a paragraph keeps is, a forced bidi paragraph break (CSS Writing Modes 4,
+   2.4: "bidi type B"), which U+2028 (type WS) is not. */
+#define FORCED_BREAK "\xE2\x80\xA9"
+#define FORCED_BREAK_BYTES 3
+
 static GLAY_Result fail(GLAY_Error * error, GLAY_Result result, const char * message, const char * field) {
   if (error) {
     error->result = result;
@@ -1557,17 +1563,9 @@ bool glay__inline_quirk_applies(const GLAY_InlineEnv * env, const GMARK_CSS_Comp
   return !inline_edges(env, style, &flow, false);
 }
 
-bool glay__inline_break_settable(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container) {
-  const GMARK_CSS_Value * c = get(container, env->p.white_space_collapse);
-  return !glay__is_keyword(c, "discard") && !glay__is_keyword(c, "preserve-spaces");
-}
-
-bool glay__inline_breaks_collapse(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container) {
-  return glay__is_keyword(get(container, env->p.white_space_collapse), "collapse");
-}
-
 bool glay__inline_lf_breaks(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container) {
-  return glay__inline_break_settable(env, container) && !glay__inline_breaks_collapse(env, container);
+  const GMARK_CSS_Value * c = get(container, env->p.white_space_collapse);
+  return !glay__is_keyword(c, "discard") && !glay__is_keyword(c, "preserve-spaces") && !glay__is_keyword(c, "collapse");
 }
 
 void glay__inline_edge_sides(const GLAY_InlineEnv * env, const GLAY_Box * box, bool * start, bool * end) {
@@ -3808,7 +3806,7 @@ static bool only_breaks(const SpanInfo * info, size_t first, size_t end) {
 }
 
 /* Inline box `i`'s object (leave()), put before the forced line breaks that are all its content: they are spans
-   b->info[first, count), each one segment break, and the object's text goes where theirs began. */
+   b->info[first, count), each one FORCED_BREAK, and the object's text goes where theirs began. */
 static GLAY_Result object_before_breaks(Build * b, size_t i, GLAY_Error * error) {
   size_t first = b->elems[i].first, breaks = b->count - first, at = b->info[first].start;
   SpanInfo obj;
@@ -3825,24 +3823,24 @@ static GLAY_Result object_before_breaks(Build * b, size_t i, GLAY_Error * error)
   b->info[first] = obj;
   memcpy(b->text + at, "\xEF\xBF\xBC", 3);
   for (size_t k = 0; k < breaks; k++) {
-    b->text[at + 3 + k] = '\n';
-    b->info[first + 1 + k].start = at + 3 + k;
-    b->info[first + 1 + k].end = at + 4 + k;
+    memcpy(b->text + at + 3 + k * FORCED_BREAK_BYTES, FORCED_BREAK, FORCED_BREAK_BYTES);
+    b->info[first + 1 + k].start = at + 3 + k * FORCED_BREAK_BYTES;
+    b->info[first + 1 + k].end = at + 3 + (k + 1) * FORCED_BREAK_BYTES;
   }
   b->elems[i].object = true;
   if (b->mark && b->mark->text && b->mark_span == SIZE_MAX && b->mark->in_object == at) {
     /* The block overflow ellipsis after the object and `k` of the breaks, the line the first of them ends having been
        its line (Mark::in_object): put in there now that the bytes are those of the text it was placed in. */
-    size_t k = b->mark->at - (at + 3), t = first + 1 + k, len = b->mark->length;
+    size_t k = (b->mark->at - (at + 3)) / FORCED_BREAK_BYTES, t = first + 1 + k, len = b->mark->length;
     SpanInfo m;
-    if (b->mark->at < at + 3 || k >= breaks) {
+    if (b->mark->at < at + 3 || (b->mark->at - (at + 3)) % FORCED_BREAK_BYTES || k >= breaks) {
       return fail(error, GLAY_ERR_INTERNAL, "The block overflow ellipsis's place is not among a box's forced breaks", NULL);
     }
     if ((r = mark_put(b, error)) != GLAY_OK) {
       return r;
     }
     m = b->info[b->count - 1];
-    memmove(b->text + b->mark->at + len, b->text + b->mark->at, breaks - k);
+    memmove(b->text + b->mark->at + len, b->text + b->mark->at, (breaks - k) * FORCED_BREAK_BYTES);
     memcpy(b->text + b->mark->at, b->mark->text, len);
     memmove(&b->info[t + 1], &b->info[t], (breaks - k) * sizeof *b->info);
     for (size_t j = t + 1; j < b->count; j++) {
@@ -4363,10 +4361,9 @@ static GLAY_Result collect_run(Build * b, const GLAY_Box * k, const GLAY_Box * l
       /* Placed by its list item, outside it (block.c); its line box contribution is the object above. */
     }
     else if (glay__inline_break(env, k)) {
-      /* A forced line break: one segment break, in the style of the box it is in, as that box's own text would be (in
-         a `display: contents` element too: what holds it is that box, CSS Inline 3, 4.6; its white space is the
-         element's, paragraph_make()). */
-      if ((r = add_span(b, "\n", 1, cur == SIZE_MAX ? b->root_style : b->elems[cur].style, cur, error)) != GLAY_OK) {
+      /* A forced line break, in the style of the box it is in, as that box's own text would be (in a
+         `display: contents` element too: what holds it is that box, CSS Inline 3, 4.6). */
+      if ((r = add_span(b, FORCED_BREAK, FORCED_BREAK_BYTES, cur == SIZE_MAX ? b->root_style : b->elems[cur].style, cur, error)) != GLAY_OK) {
         return r;
       }
       b->info[b->count - 1].box = k;
@@ -7769,8 +7766,8 @@ static GLAY_Result ruby_desc(Para * p, RubyAnn * a, GLAYINLINE_Annotation * x, b
      Bases"). */
   x->group_break = true;
   for (size_t k = a->span_first; k < a->span_end && k < b->count; k++) {
-    /* (A `br`'s text is a segment break, as one the base's white space keeps is.) */
-    x->group_break = x->group_break &&
+    /* (A `br` breaks it as a segment break the base's white space keeps does.) */
+    x->group_break = x->group_break && !b->info[k].brk &&
                      !(b->info[k].end > b->info[k].start && b->info[k].end <= h->text_length &&
                        memchr(h->text + b->info[k].start, '\n', b->info[k].end - b->info[k].start));
   }
@@ -8916,18 +8913,9 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
   read_white_space(env, ls, &p->ws);
   {
     /* Each inline box has its own white-space-collapse and text-wrap-mode, and the root inline box the block
-       container's (CSS Text 3, 4.1.1 and 5.1). A forced line break where white space collapses: layout-inline breaks a
-       line at a segment break only where it keeps them, so a box whose white space collapses is set as
-       `preserve-breaks` in a paragraph with one, and every other segment break (and carriage return) of its text, which
-       `collapse` would make a collapsible space, is that space already. Spaces and tabs collapse alike under both, and a
-       forced break removes the spaces after it as a line start does; the segment breaks `collapse` would remove between
-       East Asian wide characters are refused before this (context.c, break_check()). A span's characters are its
-       innermost inline box's, or the innermost `display: contents` element's in it that is a box of its own
-       (contents_own()), which is every one whose pair is other than what it is in. */
-    bool forced = false;
-    for (size_t i = 0; i < p->b.count && !forced; i++) {
-      forced = p->b.info[i].brk;
-    }
+       container's (CSS Text 3, 4.1.1 and 5.1). A span's characters are its innermost inline box's, or the innermost
+       `display: contents` element's in it that is a box of its own (contents_own()), which is every one whose pair is
+       other than what it is in. */
     for (size_t i = 0; i < p->b.count; i++) {
       SpanInfo * si = &p->b.info[i];
       WhiteSpace w = p->ws;
@@ -8938,13 +8926,7 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
       else if (si->owner != SIZE_MAX) {
         read_white_space(env, p->b.elems[si->owner].style, &w);
       }
-      si->ws = forced && w.collapse == GLAYINLINE_WHITE_SPACE_COLLAPSE_COLLAPSE ? GLAYINLINE_WHITE_SPACE_COLLAPSE_PRESERVE_BREAKS
-                                                                               : w.collapse;
-      for (size_t k = si->start; forced && !si->brk && w.collapse == GLAYINLINE_WHITE_SPACE_COLLAPSE_COLLAPSE && k < si->end; k++) {
-        if (h->text[k] == '\n' || h->text[k] == '\r') {
-          h->text[k] = ' ';
-        }
-      }
+      si->ws = w.collapse;
     }
     for (size_t k = 0; k < h->box_count; k++) {
       WhiteSpace w;
@@ -8958,12 +8940,8 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
         continue; /* an anonymous ruby box's is its parent's (anon_emit()) */
       }
       h->boxes[k].has_white_space = true;
-      h->boxes[k].white_space_collapse =
-          forced && w.collapse == GLAYINLINE_WHITE_SPACE_COLLAPSE_COLLAPSE ? GLAYINLINE_WHITE_SPACE_COLLAPSE_PRESERVE_BREAKS : w.collapse;
+      h->boxes[k].white_space_collapse = w.collapse;
       h->boxes[k].no_wrap = w.no_wrap;
-    }
-    if (forced && p->ws.collapse == GLAYINLINE_WHITE_SPACE_COLLAPSE_COLLAPSE) {
-      p->ws.collapse = GLAYINLINE_WHITE_SPACE_COLLAPSE_PRESERVE_BREAKS;
     }
   }
   {
@@ -10045,6 +10023,16 @@ static size_t mark_at(const Para * lp, size_t start, size_t at) {
   return at;
 }
 
+/* The bytes of the forced line break that ends at `end` of `t`, after `start`: a segment break, or a `br`'s; else 0. */
+static size_t break_before(const char * t, size_t start, size_t end) {
+  if (end > start && (t[end - 1] == '\n' || t[end - 1] == '\r')) {
+    return 1;
+  }
+  return end >= start + FORCED_BREAK_BYTES && !memcmp(t + end - FORCED_BREAK_BYTES, FORCED_BREAK, FORCED_BREAK_BYTES)
+             ? FORCED_BREAK_BYTES
+             : 0;
+}
+
 static GLAY_Result cut_at(const Para * lp, size_t li, double reserve, size_t * at, GLAY_Error * error) {
   GLAYINLINE_Result lr = glayinline_layout_block_ellipsis_cut(lp->h->paragraph, &lp->h->layout, li, reserve, at);
   if (lr != GLAYINLINE_OK) {
@@ -10107,8 +10095,8 @@ static GLAY_Result mark_cuts(const GLAY_Allocator * a, const Para * lp, size_t l
   if ((r = cut_at(lp, li, advance, &base, error)) != GLAY_OK) {
     return r;
   }
-  while (end > l->start && (lp->h->text[end - 1] == '\n' || lp->h->text[end - 1] == '\r') && mark_at(lp, l->start, end) == end) {
-    end--;
+  for (size_t width; (width = break_before(lp->h->text, l->start, end)) && mark_at(lp, l->start, end) == end;) {
+    end -= width;
     forced = true;
   }
   for (bool moved = forced; moved;) {

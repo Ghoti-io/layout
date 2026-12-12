@@ -217,14 +217,6 @@ const GLAY_Box * glay__inline_next_atom(const GLAY_InlineEnv * env, const GLAY_B
 bool glay__inline_text(const GLAY_InlineEnv * env, const GLAY_Box * box);
 /** Whether a box is a forced line break's (an HTML `br`), whose text is one segment break that always ends its line. */
 bool glay__inline_break(const GLAY_InlineEnv * env, const GLAY_Box * box);
-/** Whether the paragraph of a block container in `container` can be given a forced line break: its white space keeps
-    segment breaks, or collapses them (the paragraph is then set as `preserve-breaks`, every segment break of its text
-    turned into the space it collapses to, so that only the forced ones break). `discard` and `preserve-spaces` turn
-    every segment break into nothing or a space, so layout-inline has no forced break under them. */
-bool glay__inline_break_settable(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container);
-/** Whether a block container's white space collapses segment breaks, so that one with a forced break among its
-    content is set as `preserve-breaks` (glay__inline_break_settable()). */
-bool glay__inline_breaks_collapse(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container);
 /** Whether a segment break in the text of a block container's paragraph is a forced line break of its own: its white
     space keeps them (`preserve`, `preserve-breaks` or `break-spaces`). */
 bool glay__inline_lf_breaks(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container);
