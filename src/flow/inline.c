@@ -3035,7 +3035,7 @@ static GLAY_Result ruby_verdict_at(GLAY_InlineEnv * env, const GLAY_RubyPlan * p
       const GLAY_FontEntry * afe = NULL;
       GLAYINLINE_AnnotationPosition pos = GLAYINLINE_ANNOTATION_OVER;
       GLAYINLINE_AnnotationAlign align, balign;
-      GLAYINLINE_RubyOverhang overhang;
+      GLAYINLINE_RubyOverhang overhang = GLAYINLINE_RUBY_OVERHANG_NONE; /* set by read_ruby_level(), which GCC cannot always see */
       bool merges = false, merge_auto = false, hidden = false, emphasis = false;
       double asize = 0, nested = 0;
       if (!a || a->segment != seg || a->level != level) {
