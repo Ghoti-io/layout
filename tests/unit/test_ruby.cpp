@@ -297,11 +297,6 @@ TEST(Ruby, RefusalsNameTheirStep) {
           "", "ruby-merge: merge or auto over annotations of a level that differ in style", "1b"},
       {"<ruby style='ruby-merge:merge'><rb>X</rb><rb style='ruby-align:start'>X</rb><rt>pp</rt><rt>pp</rt></ruby>", "",
           "ruby-merge: merge or auto over annotations of a level that differ in style", "1b"},
-      // A ruby column is as wide as its base's glyphs in layout-inline, its margin box in CSS (3.1.1).
-      {"<ruby>X<span style='padding:0 2px'>X</span><rt>p</rt></ruby>", "",
-          "inline-axis margin, border or padding on a ruby base or an inline box in one", "1b"},
-      {"<ruby><rb style='padding:0 5px'>X</rb><rt>pppp</rt></ruby>", "",
-          "inline-axis margin, border or padding on a ruby base or an inline box in one", "1b"},
       {"<ruby><rb style='ruby-align:start'>X</rb><rb>X</rb><rtc style='display:ruby-text-container'>pppppp</rtc></ruby>", "",
           "ruby-align differing among the ruby bases one annotation spans", "1b"},
       {"<ruby style='ruby-position:inter-character'>XX<rt>p<span style='display:inline-block;width:4px;height:4px'></span></rt>"
@@ -313,9 +308,6 @@ TEST(Ruby, RefusalsNameTheirStep) {
           "margin, border or padding on an inter-character ruby annotation or a box in one", "markup"},
       {"<ruby style='ruby-position:inter-character'>XX<rt style='padding-top:1px'>pp</rt></ruby>", "",
           "margin, border or padding on an inter-character ruby annotation or a box in one", "markup"},
-      // layout-inline stands a nested ruby's annotations on its bases' text, not on their boxes.
-      {"<ruby>XX<rt>p<ruby><rb style='margin:3px 0'>X</rb><rt>q</rt></ruby></rt></ruby>", "",
-          "block-axis margin, border or padding on a base of a nested ruby", "1b"},
       // In flow, inlinified (Ruby.ABlockInsideIsInlinified); out of flow, not built.
       {"<ruby>X<span style='float:left'>X</span><rt>p</rt></ruby>", "", "float on a box inside a ruby box", "7"},
       {"<ruby>X<span style='position:absolute'>X</span><rt>p</rt></ruby>", "",
@@ -333,6 +325,41 @@ TEST(Ruby, RefusalsNameTheirStep) {
     Laid l;
     ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_TRUE(refused(cx, k.feature, k.step)) << k.body << ": " << all(cx);
+  }
+}
+
+// A ruby column is as wide as its base's margin box (CSS Ruby 1, 3.1.1): the margins, borders and padding of a base and
+// of the inline boxes in it are part of it, a wider annotation spreading the base less by them and a narrower one set
+// over them too. A nested ruby's annotations stand against its bases' boxes the same way, block-axis edges included.
+TEST(Ruby, ABasesEdgesArePartOfItsColumn) {
+  const struct {
+    const char * body;
+    const char * style;
+    Rect base, annotation, ruby;
+  } cases[] = {
+      {"<ruby id=r><rb id=b style='padding:0 5px'>X</rb><rt id=t>pppp</rt></ruby>", "ruby{ruby-overhang:spaces}",
+          R(20, 10, 40, 20), R(20, 0, 40, 10), R(20, 10, 40, 20)},
+      {"<ruby id=r><rb id=b style='margin:0 6px;border:solid 2px'>X</rb><rt id=t>p</rt></ruby>", "",
+          R(26, 10, 24, 24), R(20, 0, 36, 10), R(20, 12, 36, 20)},
+      {"<ruby id=r>X<span id=b style='padding:0 2px'>X</span><rt id=t>p</rt></ruby>", "",
+          R(40, 10, 24, 20), R(20, 0, 44, 10), R(20, 10, 44, 20)},
+      // The annotation hangs 5px over each neighbor, so the column is 70px.
+      {"<ruby id=r><rb id=b style='padding:0 5px'>X</rb><rt id=t>pppppppp</rt></ruby>", "", R(20, 10, 70, 20),
+          R(15, 0, 80, 10), R(20, 10, 70, 20)},
+      {"<ruby id=r>XXXX<rt>p<ruby><rb id=b style='margin:3px 0'>p</rb><rt id=t>q</rt></ruby></rt></ruby>", "",
+          R(60, 13, 10, 10), R(60, 0, 10, 10), R(20, 23, 80, 20)},
+      {"<ruby id=r>XXXX<rt>p<ruby><rb id=b style='padding:0 4px'>p</rb><rt id=t>q</rt></ruby>p</rt></ruby>", "",
+          R(51, 10, 18, 10), R(51, 0, 18, 10), R(20, 20, 80, 20)},
+  };
+  for (const auto & k : cases) {
+    Page p(std::string("<div>Y") + k.body + "Y</div>", std::string(kBase) + k.style, false, true);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << k.body << ": " << all(cx);
+    EXPECT_EQ(l.at(p.el("#b")), k.base) << k.body;
+    EXPECT_EQ(l.at(p.el("#t")), k.annotation) << k.body;
+    EXPECT_EQ(l.at(p.el("#r")), k.ruby) << k.body;
   }
 }
 

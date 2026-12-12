@@ -2081,14 +2081,13 @@ boxes. An annotation's track likewise grows to hold content in it that reaches
 past its content area. An atomic inline first in a base that is spread in a
 wider column is placed at its glyph, past the room `ruby-align` puts before it.
 
-The rest of what layout-inline cannot lay out is refused for it (1b):
-
-- inline-axis margin, border or padding on a base or an inline box in one: a
-  ruby column is as wide as the base's margin box (3.1.1), and layout-inline
-  makes it as wide as its glyph advances;
-- block-axis margin, border or padding on a base of a nested ruby:
-  layout-inline stands the annotations of an annotation on its bases' text, not
-  on their boxes.
+A base's margins, borders and padding, and those of the inline boxes in it,
+are part of its column (3.1.1: a column is as wide as the base's margin box): a
+wider annotation spreads the base less by them, and a narrower one is set over
+them too. A nested ruby's bases are boxes of the annotation's, which its own
+annotations stand against (`base_box` in the parent's `boxes`), an anonymous
+base, base container or ruby container having an anonymous box as in the
+paragraph.
 
 A base is broken across lines only by a forced line break in it (a `br`, or a
 segment break its white space keeps). "Breaking Within Bases" allows a break

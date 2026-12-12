@@ -1908,6 +1908,7 @@ typedef struct RubyAnn {
   size_t child_count;
   size_t start, end;            /* a nested one's: its bases' bytes in its parent's text */
   size_t in_box;                /* a nested one's: 1 + the index of the box of its parent's its first base's text is in */
+  size_t on_box;                 /* a nested one's: its base_box, 1 + the index of its base's box; 0: none */
   /* Its content as layout-inline's annotation holds it (ann_content()): the spans of its text, and the boxes over it,
      each after the box it is in; owned. */
   struct AnnSpan * spans;
@@ -1926,11 +1927,12 @@ typedef enum AnnBoxKind {
   ANN_BOX_RUBY,   /* a nested ruby's ruby container */
   ANN_BOX_BC,     /* its base container: no margin, border or padding (CSS Ruby 1, "Styling Ruby Boxes") */
   ANN_BOX_BASE,   /* a base of it */
-  ANN_BOX_SPACE   /* anonymous, for its white space alone: no edges, no strut, no fragment */
+  ANN_BOX_ANON    /* anonymous: no edges, no strut, no fragment. Round text whose white space is other than its box's, or
+                     a nested ruby's anonymous ruby container, base container or base */
 } AnnBoxKind;
 
 typedef struct AnnBox {
-  const GLAY_Box * box; /* NULL: ANN_BOX_SPACE */
+  const GLAY_Box * box; /* NULL: ANN_BOX_ANON */
   const GMARK_CSS_Computed_Style * style;
   AnnBoxKind kind;
   size_t parent;        /* 1 + the index of the box it is in; 0: none */
@@ -2240,45 +2242,6 @@ static bool bases_broken(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan, size_
   return false;
 }
 
-/* The verdict on a base. layout-inline gives each base a box of its own (ruby_collect(): its `rb`, or an anonymous one
-   in its ruby container's style) and stands the annotations against that box's margin box, where its own font and
-   vertical-align put it (GLAYINLINE_Annotation::base_box, GLAYINLINE_InlineBox::margin_over), and against its content
-   where that reaches further, as Chromium does (content that overflows a base; CSS Ruby 1, "Block-axis Interlinear
-   Layout", sizes the base container to its bases' margin boxes alone). A ruby column is as wide as its base's glyph
-   advances in layout-inline, where CSS makes it the base's margin box, so inline-axis margin, border and padding in a
-   base are refused. Emphasis marks over a base are set outside its annotations (CSS Text Decoration 4, 3.6: "the
-   emphasis marks are placed outside the ruby"). */
-static Verdict base_verdict(GLAY_InlineEnv * env, const GLAY_RubyBase * base, bool line, bool nested) {
-  if (base->kind == GLAY_RUBY_BASE_EMPTY) {
-    return ok_verdict();
-  }
-  if (nested && base->kind == GLAY_RUBY_BASE_BOX) {
-    const GMARK_CSS_Computed_Style * bs = style_on(line, base->first);
-    GMARK_CSS_Flow flow = gmark_css_computed_flow(bs);
-    if (block_edges(env, bs, &flow)) {
-      return refused("block-axis margin, border or padding on a base of a nested ruby (layout-inline stands the "
-                     "annotations of an annotation on its bases' text, not on their boxes)",
-          "1b");
-    }
-  }
-  for (const GLAY_Box * top = base->first; top; top = top == base->last ? NULL : glay_box_next_sibling(top)) {
-    for (const GLAY_Box * k = top; k; k = walk_next(env, k, top, top)) {
-      const GMARK_CSS_Computed_Style * s = style_on(line, k);
-      GMARK_CSS_Flow flow;
-      if (!s || annotation_box(env, k) || glay_box_mode(k) != &env->inline_mode || glay__inline_text(env, k)) {
-        continue; /* (a nested ruby's annotation box is its own ruby's verdict) */
-      }
-      flow = gmark_css_computed_flow(s);
-      if (glay__inline_has_edges(env, s, &flow)) {
-        return refused("inline-axis margin, border or padding on a ruby base or an inline box in one (layout-inline "
-                       "makes a ruby column as wide as its base's glyph advances, CSS Ruby 1 as its margin box)",
-            "1b");
-      }
-    }
-  }
-  return ok_verdict();
-}
-
 /* Whether a keyword or a list of them holds `word`. */
 static bool has_keyword(const GMARK_CSS_Value * v, const char * word) {
   if (v && v->kind == GMARK_CSS_VAL_LIST) {
@@ -2476,11 +2439,36 @@ static GLAY_Result text_put(GLAY_InlineEnv * env, AnnMake * m, const char * t, s
   if (white_space_same(env, s, cs)) {
     return span_put(env, m, t, n, s, cur, NULL, error);
   }
-  if ((r = box_put(env, m, NULL, s, ANN_BOX_SPACE, cur, &x, error)) != GLAY_OK || (r = span_put(env, m, t, n, s, x, NULL, error)) != GLAY_OK) {
+  if ((r = box_put(env, m, NULL, s, ANN_BOX_ANON, cur, &x, error)) != GLAY_OK || (r = span_put(env, m, t, n, s, x, NULL, error)) != GLAY_OK) {
     return r;
   }
   m->boxes[x - 1].end = m->text.n;
   return GLAY_OK;
+}
+
+/* The segment of base `i` of `plan`: that of an annotation over it; SIZE_MAX for none. */
+static size_t base_segment(const GLAY_RubyPlan * plan, size_t i) {
+  for (size_t j = 0; j < plan->annotation_count; j++) {
+    const GLAY_RubyAnnotation * a = &plan->annotations[j];
+    if (a->base_first <= i && i <= a->base_last && !a->white_space) {
+      return a->segment;
+    }
+  }
+  return SIZE_MAX;
+}
+
+/* The segment base `i` of `plan` is in, `prev` that of the base before it: its annotations' (base_segment()), and for
+   inter-base white space that no annotation spans, that of the bases either side of it in one segment (inter-segment
+   white space is in none). */
+static size_t base_segment_in(const GLAY_RubyPlan * plan, size_t i, size_t prev) {
+  size_t s = base_segment(plan, i), next = i + 1;
+  if (s != SIZE_MAX || plan->bases[i].kind != GLAY_RUBY_BASE_SPACE || prev == SIZE_MAX) {
+    return s;
+  }
+  while (next < plan->base_count && plan->bases[next].kind == GLAY_RUBY_BASE_SPACE) {
+    next++;
+  }
+  return next < plan->base_count && base_segment(plan, next) == prev ? prev : SIZE_MAX;
 }
 
 static GLAY_Result nested_put(GLAY_InlineEnv * env, const GLAY_Box * k, const GLAY_Box * end, size_t cur, AnnMake * m, Verdict * v,
@@ -2563,8 +2551,10 @@ static GLAY_Result nested_put(GLAY_InlineEnv * env, const GLAY_Box * k, const GL
   RubyAnn * na = NULL;
   size_t * bs = NULL, * in_box = NULL; /* each base's text, and the box it is in */
   double extent = 0;
-  size_t rb = cur, bc = 0;
+  size_t rb = cur, bc = 0, seg = SIZE_MAX;
   const GLAY_Box * bc_box = NULL;
+  const GMARK_CSS_Computed_Style * rs;
+  size_t * seg_box = NULL; /* each segment's base container, 1 + its index in m->boxes */
   GLAY_Result r;
   *v = ok_verdict();
   if (m->depth >= 63) {
@@ -2581,7 +2571,8 @@ static GLAY_Result nested_put(GLAY_InlineEnv * env, const GLAY_Box * k, const GL
     goto done;
   }
   if ((np.annotation_count && !(na = (RubyAnn *)env->a->calloc_fn(env->a->ctx, np.annotation_count, sizeof *na))) ||
-      !(bs = (size_t *)env->a->calloc_fn(env->a->ctx, 3 * np.base_count + 2, sizeof *bs))) {
+      !(bs = (size_t *)env->a->calloc_fn(env->a->ctx, 3 * np.base_count + 2, sizeof *bs)) ||
+      !(seg_box = (size_t *)env->a->calloc_fn(env->a->ctx, np.segment_count + 1, sizeof *seg_box))) {
     r = fail(error, GLAY_ERR_OOM, "Out of memory laying out a nested ruby", NULL);
     goto done;
   }
@@ -2591,32 +2582,56 @@ static GLAY_Result nested_put(GLAY_InlineEnv * env, const GLAY_Box * k, const GL
   /* Its ruby container and base containers are inline boxes in the annotation (CSS Ruby 1, "Styling Ruby Boxes"), each in
      its own style, a ruby container with its own edges; set off the baseline, refused as any box in an annotation is. */
   in_box = bs + 2 * np.base_count + 1;
+  /* The anonymous boxes are those of the paragraph's ruby (ruby_collect()), in their parent's style: a box for the ruby
+     container, each segment's base container and each base that has none of its own, so that every annotation has its
+     base's box to stand against (GLAYINLINE_Annotation::base_box). */
   if (np.ruby) {
-    if (inter_edges(env, m->pos, style_on(m->line, np.ruby))) {
+    rs = style_on(m->line, np.ruby);
+    if (inter_edges(env, m->pos, rs)) {
       *v = refused(inter_edges_refusal, "markup");
       goto done;
     }
-    if ((r = box_put(env, m, np.ruby, style_on(m->line, np.ruby), ANN_BOX_RUBY, cur, &rb, error)) != GLAY_OK) {
+    if ((r = box_put(env, m, np.ruby, rs, ANN_BOX_RUBY, cur, &rb, error)) != GLAY_OK) {
+      goto done;
+    }
+  }
+  else {
+    rs = cur ? m->boxes[cur - 1].style : m->as;
+    if ((r = box_put(env, m, NULL, rs, ANN_BOX_ANON, cur, &rb, error)) != GLAY_OK) {
       goto done;
     }
   }
   for (size_t i = 0; i < np.base_count; i++) {
     const GLAY_RubyBase * base = &np.bases[i];
-    size_t in, x;
-    if (base->container != bc_box) {
+    size_t in, x, sg = base_segment_in(&np, i, seg);
+    if (base->container != bc_box || sg != seg) {
       if (bc) {
         m->boxes[bc - 1].end = m->text.n;
       }
       bc_box = base->container;
+      seg = sg;
       bc = 0;
-      if (bc_box && (r = box_put(env, m, bc_box, style_on(m->line, bc_box), ANN_BOX_BC, rb, &bc, error)) != GLAY_OK) {
+      if (bc_box) {
+        if ((r = box_put(env, m, bc_box, style_on(m->line, bc_box), ANN_BOX_BC, rb, &bc, error)) != GLAY_OK) {
+          goto done;
+        }
+      }
+      else if (sg != SIZE_MAX && (r = box_put(env, m, NULL, rs, ANN_BOX_ANON, rb, &bc, error)) != GLAY_OK) {
         goto done;
+      }
+      if (sg != SIZE_MAX && sg < np.segment_count) {
+        seg_box[sg] = bc;
       }
     }
     in = bc ? bc : rb;
     in_box[i] = in;
     bs[2 * i] = m->text.n;
-    if (base->kind == GLAY_RUBY_BASE_BOX) {
+    if (base->kind == GLAY_RUBY_BASE_SPACE) {
+      if ((r = content_walk(env, m, base->first, base->last, in, v, error)) != GLAY_OK || !taken(*v)) {
+        goto done;
+      }
+    }
+    else if (base->kind == GLAY_RUBY_BASE_BOX) {
       if ((r = box_put(env, m, base->first, style_on(m->line, base->first), ANN_BOX_BASE, in, &x, error)) != GLAY_OK) {
         goto done;
       }
@@ -2627,18 +2642,23 @@ static GLAY_Result nested_put(GLAY_InlineEnv * env, const GLAY_Box * k, const GL
       }
       m->boxes[x - 1].end = m->text.n;
     }
-    else if (base->kind != GLAY_RUBY_BASE_EMPTY &&
-             ((r = content_walk(env, m, base->first, base->last, in, v, error)) != GLAY_OK || !taken(*v))) {
-      goto done;
+    else {
+      if ((r = box_put(env, m, NULL, m->boxes[in - 1].style, ANN_BOX_ANON, in, &x, error)) != GLAY_OK) {
+        goto done;
+      }
+      in_box[i] = x;
+      if (base->kind != GLAY_RUBY_BASE_EMPTY &&
+          ((r = content_walk(env, m, base->first, base->last, x, v, error)) != GLAY_OK || !taken(*v))) {
+        goto done;
+      }
+      m->boxes[x - 1].end = m->text.n;
     }
     bs[2 * i + 1] = m->text.n;
   }
   if (bc) {
     m->boxes[bc - 1].end = m->text.n;
   }
-  if (np.ruby) {
-    m->boxes[rb - 1].end = m->text.n;
-  }
+  m->boxes[rb - 1].end = m->text.n;
   m->kids = (RubyAnn *)grow(env->a, m->kids, &m->kid_cap, m->kid_count + np.annotation_count, sizeof *m->kids, &r, error);
   if (r != GLAY_OK) {
     goto done;
@@ -2647,6 +2667,11 @@ static GLAY_Result nested_put(GLAY_InlineEnv * env, const GLAY_Box * k, const GL
     na[j].start = bs[2 * na[j].base_first];
     na[j].end = bs[2 * na[j].base_last + 1];
     na[j].in_box = in_box[na[j].base_first];
+    /* Its base's box: its base's, or over several bases its segment's base container; inter-annotation white space
+       stands against none. */
+    na[j].on_box = na[j].white_space ? 0
+                   : na[j].base_first == na[j].base_last ? na[j].in_box
+                   : na[j].segment < np.segment_count ? seg_box[na[j].segment] : 0;
     m->kids[m->kid_count++] = na[j];
     memset(&na[j], 0, sizeof na[j]);
   }
@@ -2657,6 +2682,7 @@ done:
   }
   env->a->free_fn(env->a->ctx, na);
   env->a->free_fn(env->a->ctx, bs);
+  env->a->free_fn(env->a->ctx, seg_box);
   glay__ruby_plan_free(env, &np);
   return r;
 }
@@ -3002,12 +3028,6 @@ static GLAY_Result ruby_verdict_at(GLAY_InlineEnv * env, const GLAY_RubyPlan * p
         *v = refused(inter_edges_refusal, "markup");
         return GLAY_OK;
       }
-    }
-  }
-  for (size_t i = 0; i < plan->base_count; i++) {
-    *v = base_verdict(env, &plan->bases[i], line, depth > 0);
-    if (!taken(*v)) {
-      return r;
     }
   }
   /* Each annotation: its text, its properties, and per segment the room its levels take on each side. */
@@ -4015,17 +4035,6 @@ static GLAY_Result anon_put(Build * b, size_t parent_elem, size_t parent_anon, c
   return GLAY_OK;
 }
 
-/* The segment of base `i` of `plan`: that of an annotation over it; SIZE_MAX for none. */
-static size_t base_segment(const GLAY_RubyPlan * plan, size_t i) {
-  for (size_t j = 0; j < plan->annotation_count; j++) {
-    const GLAY_RubyAnnotation * a = &plan->annotations[j];
-    if (a->base_first <= i && i <= a->base_last && !a->white_space) {
-      return a->segment;
-    }
-  }
-  return SIZE_MAX;
-}
-
 /* Where a ruby base's or base container's box is: Elem `elem`, or anonymous box `anon` (SIZE_MAX: not there). */
 typedef struct RubyBox {
   size_t elem, anon;
@@ -4180,16 +4189,7 @@ static GLAY_Result ruby_collect(Build * b, const GLAY_Box * ruby, const GLAY_Box
     for (size_t i = 0; i < plan.base_count; i++) {
       const GLAY_RubyBase * base = &plan.bases[i];
       size_t in, s = SIZE_MAX, first_elem;
-      /* Its segment: that of the annotations over it, or for inter-base white space that no annotation spans, that of
-         the bases either side of it in one segment (inter-segment white space is in none). */
-      s = base_segment(&plan, i);
-      if (s == SIZE_MAX && base->kind == GLAY_RUBY_BASE_SPACE && seg != SIZE_MAX) {
-        size_t next = i + 1;
-        while (next < plan.base_count && plan.bases[next].kind == GLAY_RUBY_BASE_SPACE) {
-          next++;
-        }
-        s = next < plan.base_count && base_segment(&plan, next) == seg ? seg : SIZE_MAX;
-      }
+      s = base_segment_in(&plan, i, seg);
       if (base->container != bc_box || s != seg) {
         if (bc_box && (r = leave(b, bc, error)) != GLAY_OK) {
           goto done;
@@ -5649,7 +5649,15 @@ static GLAY_Result nested_on_line(RubyLine * o, const GLAYINLINE_LineAnnotation 
     ann_axes(o, la, &lc->box, &lo, &hi, &ctop, &cbottom);
     {
       double rl, rh;
+      const GLAYINLINE_BoxPiece * base = ca->on_box ? ann_piece(la, 0, la->box_count, ca->on_box - 1) : NULL;
       if (runs_over(la, ca->start, ca->end, &rl, &rh)) {
+        lo = rl < lo ? rl : lo;
+        hi = rh > hi ? rh : hi;
+      }
+      if (base) {
+        /* Its base's box's margin box, as a paragraph's ruby's column holds it (ann_on_line()). */
+        double t2, u2;
+        piece_axes(o, la, base, &rl, &rh, &t2, &u2);
         lo = rl < lo ? rl : lo;
         hi = rh > hi ? rh : hi;
       }
@@ -5727,6 +5735,16 @@ static GLAY_Result ann_on_line(RubyLine * o, const Holder * h, const GLAYINLINE_
       /* (Its bases' runs without the inter-character columns spliced in after them: "An interlinear level on the same
          base is placed over the base without the columns", layout-inline.) */
       double rl = run->pos, rh = o->vert ? run->pos + run->advance : column_cut(l, rl, run->pos + run->advance);
+      lo = rl < lo ? rl : lo;
+      hi = rh > hi ? rh : hi;
+    }
+  }
+  /* Its base's box, whose margin box its column holds (CSS Ruby 1, 3.1.1): the box's piece reaches over its edges. */
+  for (size_t k = 0; !(la->vertical && !o->vert) && k < l->box_count; k++) {
+    const GLAYINLINE_BoxPiece * pc = &l->boxes[k];
+    if ((a->base_elem != SIZE_MAX && (pc->box + 1 == b->elems[a->base_elem].tree || pc->box + 1 == b->elems[a->base_elem].tree2)) ||
+        (a->base_anon != SIZE_MAX && (pc->box + 1 == b->anon[a->base_anon].tree || pc->box + 1 == b->anon[a->base_anon].tree2))) {
+      double rl = pc->pos, rh = o->vert ? pc->pos + pc->size : column_cut(l, rl, pc->pos + pc->size);
       lo = rl < lo ? rl : lo;
       hi = rh > hi ? rh : hi;
     }
@@ -7646,7 +7664,7 @@ static GLAY_Result ann_desc(Para * p, RubyAnn * a, GLAYINLINE_Annotation * x, bo
     z->has_white_space = true;
     z->white_space_collapse = y->ws.collapse;
     z->no_wrap = y->ws.no_wrap;
-    if (y->kind == ANN_BOX_SPACE) {
+    if (y->kind == ANN_BOX_ANON) {
       z->no_strut = true;
       continue;
     }
@@ -7794,6 +7812,7 @@ static GLAY_Result ruby_desc(Para * p, RubyAnn * a, GLAYINLINE_Annotation * x, b
       }
       kids[i].base_start = a->children[i].start;
       kids[i].base_end = a->children[i].end;
+      kids[i].base_box = a->children[i].on_box;
     }
     marks = a->child_count;
     for (size_t i = 0; a->emphasis && i < a->span_count; i++) {
