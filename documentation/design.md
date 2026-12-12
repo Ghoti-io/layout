@@ -1867,6 +1867,12 @@ computes it an `inline-block`, so one that reaches layout block-level is an
 internal error. A float or an absolutely positioned box inside a ruby box is
 refused (7 and 4).
 
+An annotation of font size 0 (`rt { font-size: 0 }`, or emphasis marks on text
+of size 0) takes no room and draws nothing, and layout-inline takes none, so it
+is left out; its box has no fragment. One whose content would take room all the
+same (its letter-spacing, a line height given as a length, edges, or a child of
+a size of its own) fails the layout with `GLAY_ERR_UNSUPPORTED`.
+
 A ruby whose outer display type is not `inline` (`block ruby`, `run-in ruby`,
 and a floated or positioned ruby, which computes to `block ruby`) "generates two
 boxes: a principal box of the required outer display type type, and an

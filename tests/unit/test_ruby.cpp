@@ -264,12 +264,38 @@ TEST(Ruby, LevelsAndAnnotationContainers) {
 TEST(Ruby, BoxesAroundNoText) {
   for (const char * body : {"<ruby><b></b></ruby>", "<ruby></ruby>", "<ruby><rt></rt></ruby>",
            "<span><span style='display:contents'></span></span>", "<ruby><b style='display:contents'></b></ruby>",
-           "X<ruby><b></b></ruby>"}) {
+           "X<ruby><b></b></ruby>", "<rt></rt>", "<rt style='font-size:0px'></rt>", "<rt style='font-size:0px'>X</rt>",
+           "X<rt style='font-size:0px'></rt>", "<ruby>X<rt style='font-size:0px'>X</rt></ruby>",
+           "<ruby><rt style='font-size:0px'></rt></ruby>", "<span style='font-size:0px;text-emphasis:dot'>XX</span>",
+           "<ruby style='text-emphasis:dot'>X<rt style='font-size:0px'>X</rt></ruby>",
+           "<ruby>X<rt>X<ruby>X<rt style='font-size:0px'>X</rt></ruby></rt></ruby>"}) {
     SCOPED_TRACE(body);
     Page p(std::string("<div id=a>") + body + "</div>", kBase);
     Context cx(p, false);
     Laid l;
-    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    lay(l, cx);
+  }
+}
+
+// An annotation of font size 0 takes no room, so its base stands as it does alone; one whose content would take room is
+// refused (layout-inline takes no annotation of size 0).
+TEST(Ruby, AnAnnotationOfFontSizeZero) {
+  Page p("<div id=a>Y<ruby>XX<rt style='font-size:0'>pppppp</rt></ruby><span id=y>Y</span></div>", kBase);
+  Context cx(p, false);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_EQ(l.at(p.el("#a")), R(0, 0, 1280, 20));
+  EXPECT_EQ(l.at(p.el("#y")), R(60, 0, 20, 20));
+  for (const char * body : {"<ruby>X<rt style='font-size:0;letter-spacing:5px'>X</rt></ruby>",
+           "<ruby>X<rt style='font-size:0'><span style='font-size:10px'>X</span></rt></ruby>"}) {
+    SCOPED_TRACE(body);
+    Page q(std::string("<div>") + body + "</div>", kBase);
+    Context c(q, false);
+    GLAY_Environment env = viewport();
+    GLAY_LayoutResult * res = nullptr;
+    GLAY_Error e{};
+    EXPECT_EQ(glay_context_layout(c.c, &env, &res, &e), GLAY_ERR_UNSUPPORTED) << (e.message ? e.message : "");
+    glay_layout_result_unref(res);
   }
 }
 

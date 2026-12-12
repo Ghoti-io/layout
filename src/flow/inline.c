@@ -7660,7 +7660,8 @@ static GLAY_Result emphasis_make(Para * p, GLAY_Error * error) {
     n = 0;
     for (size_t i = 0; i < b->count; i++) {
       const GLAYINLINE_TextStyle * ts = &h->spans[i].style;
-      if (ts->inline_object || b->info[i].end == b->info[i].start || b->info[i].brk ||
+      /* (Marks at half a size of zero draw nothing and take no room; layout-inline takes no such annotation.) */
+      if (ts->inline_object || ts->size <= 0 || b->info[i].end == b->info[i].start || b->info[i].brk ||
           !glay__text_emphasis(&b->env->t, b->info[i].style, &one)) {
         continue;
       }
@@ -7955,6 +7956,36 @@ static GLAY_Result ann_desc(Para * p, RubyAnn * a, GLAYINLINE_Annotation * x, bo
    children, over their ranges of its text. */
 static GLAY_Result ruby_desc(Para * p, RubyAnn * a, GLAYINLINE_Annotation * x, bool * clamped, GLAY_Error * error);
 
+/* Whether text in `t` takes room though its size is zero: its spacing adds, a line-height given as a length counts
+   (read_size()), and an object in it has a size of its own. */
+static bool sizeless_takes_room(const GLAYINLINE_TextStyle * t) {
+  return t->letter_spacing != 0 || t->word_spacing != 0 || t->inline_object ||
+         (t->line_height.kind == GLAYINLINE_LINE_HEIGHT_LENGTH && t->line_height.value > 0);
+}
+
+/* layout-inline takes no annotation of font size 0 (`rt { font-size: 0 }`). One that takes no room and draws nothing is
+   left out, which is what it lays out as; `*keep` says whether `x` stays. One whose content would take room is refused:
+   layout-inline's to take. */
+static GLAY_Result sizeless(const GLAYINLINE_Annotation * x, bool * keep, GLAY_Error * error) {
+  bool room;
+  *keep = x->style.size > 0;
+  if (*keep) {
+    return GLAY_OK;
+  }
+  room = x->child_count || x->edge_over != 0 || x->edge_under != 0 || x->style.letter_spacing != 0 ||
+         x->style.word_spacing != 0;
+  for (size_t i = 0; !room && i < x->span_count; i++) {
+    room = x->spans[i].style.size > 0 || sizeless_takes_room(&x->spans[i].style);
+  }
+  for (size_t i = 0; !room && i < x->box_count; i++) {
+    const GLAYINLINE_InlineBox * z = &x->boxes[i];
+    room = z->edge_start != 0 || z->edge_end != 0 || z->edge_over != 0 || z->edge_under != 0 || z->margin_over != 0 ||
+           z->margin_under != 0 || (z->style.line_height.kind == GLAYINLINE_LINE_HEIGHT_LENGTH && z->style.line_height.value > 0);
+  }
+  return room ? fail(error, GLAY_ERR_UNSUPPORTED, "A ruby annotation of font size zero whose content takes room", "font-size")
+              : GLAY_OK;
+}
+
 static GLAY_Result ruby_desc_in(Para * p, RubyAnn * a, GLAYINLINE_Annotation * x, bool * clamped, GLAY_Error * error) {
   Build * b = &p->b;
   Holder * h = p->h;
@@ -8106,7 +8137,16 @@ static GLAY_Result ruby_desc_in(Para * p, RubyAnn * a, GLAYINLINE_Annotation * x
       e->style.line_height.kind = GLAYINLINE_LINE_HEIGHT_NORMAL;
       e->style.line_height.value = 0;
     }
-    n = marks;
+    n = 0;
+    for (size_t i = 0; i < marks; i++) {
+      bool keep;
+      if ((r = sizeless(&kids[i], &keep, error)) != GLAY_OK) {
+        return r;
+      }
+      if (keep) {
+        kids[n++] = kids[i];
+      }
+    }
     x->children = kids;
     x->child_count = n;
   }
@@ -8238,6 +8278,20 @@ static GLAY_Result ruby_make(Para * p, bool * clamped, GLAY_Error * error) {
     key[k] = tk;
   }
   b->a->free_fn(b->a->ctx, key);
+  {
+    size_t kept = 0;
+    for (size_t i = 0; i < n; i++) {
+      bool keep;
+      if ((r = sizeless(&out[i], &keep, error)) != GLAY_OK) {
+        return r;
+      }
+      if (keep) {
+        out[kept] = out[i];
+        of[kept++] = of[i];
+      }
+    }
+    n = kept;
+  }
   p->po.annotations = out;
   p->po.annotation_count = n;
   h->ruby_of = of;
