@@ -418,9 +418,7 @@ TEST(Clamp, DiscardIsRefusedForStep7) {
 // truncated and after any necessary block overflow ellipsis has been inserted, the remaining content must be
 // rebalanced": stable, "aaaa bbbb" fills the 100px first line and "cc" and the ellipsis are alone on the second (the
 // control, #b); what is kept, rebalanced with the ellipsis in, is "aaaa" and "bbbb cc" and the ellipsis. With no
-// ellipsis (`block-ellipsis: no-ellipsis`) layout-inline rebalances what the clamp keeps only in a paragraph laid out
-// whole, not in line boxes as layout lays every paragraph out, which is refused for it (1b) where the clamp truncates the
-// paragraph and not where it does not reach it.
+// ellipsis (`block-ellipsis: no-ellipsis`, or an empty string) what is kept is rebalanced too: "aaaa" and "bbbb cc".
 TEST(Clamp, BalanceRebalancesWhatTheClampKeeps) {
   Page p("<div id=a>aaaa bbbb cc dddddddd</div><div id=b>aaaa bbbb cc dddddddd</div>",
       kBase + "#a,#b{width:100px;line-clamp:2} #a{text-wrap-style:balance}");
@@ -437,16 +435,30 @@ TEST(Clamp, BalanceRebalancesWhatTheClampKeeps) {
   EXPECT_DOUBLE_EQ(content_end(b.f[0]), 90);
   EXPECT_DOUBLE_EQ(ellipsis_of(b.f[1]).start, 20);
 
-  Page q("<div id=a>aaaa bbbb cccc dddd</div><div id=b>aaaa bbbb</div>",
-      kBase + "#a,#b{width:50px;line-clamp:2;block-ellipsis:no-ellipsis;text-wrap-style:balance}");
-  Context cq(q, false);
-  Laid lq;
-  ASSERT_NO_FATAL_FAILURE(lay(cq, lq));
-  ASSERT_EQ(cq.refused.features.size(), 1u);
-  EXPECT_EQ(cq.refused.features[0],
-      "text-wrap-style: balance in a paragraph a line clamp truncates with no block ellipsis (layout-inline rebalances the "
-      "lines kept before a clamp's cut only in a paragraph laid out whole, not in line boxes) (1b)");
-  EXPECT_EQ(cq.refused.nodes[0], q.el("#a"));
+  for (const char * ellipsis : {"no-ellipsis", "''"}) {
+    Page q("<div id=a>aaaa bbbb cc dddddddd</div><div id=b>aaaa bbbb cc dddddddd</div><div id=c>aaaa bbbb cc</div>",
+        kBase + "#a,#b,#c{width:100px;line-clamp:2;block-ellipsis:" + ellipsis + "} #a,#c{text-wrap-style:balance}");
+    Context cq(q);
+    Laid lq;
+    ASSERT_NO_FATAL_FAILURE(lay(cq, lq));
+    Lines qa = lines_of(lq.find(q.el("#a")));
+    ASSERT_GE(qa.f.size(), 2u);
+    EXPECT_DOUBLE_EQ(content_end(qa.f[0]), 40) << ellipsis;
+    EXPECT_DOUBLE_EQ(content_end(qa.f[1]), 70) << ellipsis;
+    Lines qb = lines_of(lq.find(q.el("#b")));
+    EXPECT_DOUBLE_EQ(content_end(qb.f[0]), 90) << ellipsis;
+    EXPECT_DOUBLE_EQ(content_end(qb.f[1]), 20) << ellipsis;
+    // The clamp does not reach it: balanced over its own two lines.
+    Lines qc = lines_of(lq.find(q.el("#c")));
+    EXPECT_DOUBLE_EQ(content_end(qc.f[0]), 40) << ellipsis;
+  }
+  // On a first line of its own, which is one line as it is.
+  Page f("<div id=a>aaaa bbbb cc dddddddd</div>",
+      kBase + "#a{width:100px;line-clamp:1;block-ellipsis:no-ellipsis;text-wrap-style:balance} #a::first-line{color:red}");
+  Context cf(f);
+  Laid lf;
+  ASSERT_NO_FATAL_FAILURE(lay(cf, lf));
+  EXPECT_DOUBLE_EQ(content_end(lines_of(lf.find(f.el("#a"))).f[0]), 90);
 }
 
 // ---- the block overflow ellipsis ----

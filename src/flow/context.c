@@ -3002,6 +3002,33 @@ static GLAY_Result gen_segment(void * user, GLAY_Box ** out, GLAY_Error * error)
       error);
 }
 
+/* A leader() of the content of the pseudo-element being generated: a text run of its string, marked as a leader, with
+   its line breaks left out ("Line break characters in the leader string must be ignored", CSS Generated Content 3). */
+static GLAY_Result gen_leader(void * user, const char * text, size_t length, bool * made, GLAY_Error * error) {
+  GLAY_Context * c = (GLAY_Context *)user;
+  GLAY_Box * b = NULL;
+  char * kept = (char *)c->a->malloc_fn(c->a->ctx, length ? length : 1);
+  size_t n = 0;
+  GLAY_Result r = GLAY_OK;
+  *made = false;
+  if (!kept) {
+    return fail(error, GLAY_ERR_OOM, "Out of memory keeping a leader's string", NULL);
+  }
+  for (size_t i = 0; i < length; i++) {
+    if (text[i] != '\n' && text[i] != '\r' && text[i] != '\f') {
+      kept[n++] = text[i];
+    }
+  }
+  if (n && (r = append_sharing(c, c->gen_box, c->gen_node, c->gen_pseudo, &c->inl.text_mode, c->gen_style, c->gen_version, 0, &b,
+                error)) == GLAY_OK &&
+      (r = glay__box_set_text(b, kept, n, error)) == GLAY_OK) {
+    glay__box_set_leader(b);
+    *made = true;
+  }
+  c->a->free_fn(c->a->ctx, kept);
+  return r;
+}
+
 /* Make `g` the content of pseudo-element box `box`: where its images and text runs go. */
 static void gen_begin(GLAY_Context * c, GLAY_GenContent * g, GLAY_Box * box, uint64_t version) {
   c->gen_box = box;
@@ -3011,6 +3038,7 @@ static void gen_begin(GLAY_Context * c, GLAY_GenContent * g, GLAY_Box * box, uin
   c->gen_version = version;
   g->image = glay_styled_tree_has(c->tree, GLAY_STYLED_CB_IMAGE) ? gen_image : NULL;
   g->segment = gen_segment;
+  g->leader = gen_leader;
 }
 
 /* A ::before's or ::after's content while a ::first-letter waits: "if an element has in-flow ::before or ::after
@@ -3036,8 +3064,8 @@ static GLAY_Result first_letter_generated(GLAY_Context * c, GLAY_Box * parent, G
   }
   for (GLAY_Box * k = prev ? glay_box_next_sibling(prev) : glay_box_first_child(parent); k && c->fl_style;) {
     GLAY_Box * next = glay_box_next_sibling(k);
-    if (glay_box_mode(k) != &c->inl.text_mode) {
-      fl_cancel(c);
+    if (glay_box_mode(k) != &c->inl.text_mode || glay__box_leader(k)) {
+      fl_cancel(c); /* an image or a leader before any letter is in-flow content before it */
     }
     else if ((r = first_letter_run(c, k, at, error)) != GLAY_OK) {
       return r;

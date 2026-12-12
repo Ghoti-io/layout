@@ -949,6 +949,39 @@ static GLAY_Result content_image(GLAY_Counters * c, const GLAY_GenContent * g, c
   return g->image(g->user, v, marker, made, error);
 }
 
+/* leader() (CSS Generated Content 3, 2.2 and leaders): a box of its own after the text so far, which is closed first.
+   "dotted" is leader("."), "solid" leader("_") and "space" leader(" "). */
+static GLAY_Result content_leader(GLAY_Counters * c, const GLAY_GenContent * g, const GMARK_CSS_Value * v, size_t * start,
+    bool * made, GLAY_Error * error) {
+  const GMARK_CSS_Value * args[1] = {NULL};
+  size_t count = 0, length;
+  const char * text;
+  GLAY_Result r;
+  *made = false;
+  arguments(v, args, &count, 1);
+  if (count != 1) {
+    return fail(error, GLAY_ERR_INTERNAL, "markup gave a leader() without one argument", "content");
+  }
+  if (args[0]->kind == GMARK_CSS_VAL_STRING) {
+    text = args[0]->text.data;
+    length = args[0]->text.length;
+  }
+  else {
+    text = text_is(args[0], "dotted") ? "." : text_is(args[0], "solid") ? "_" : text_is(args[0], "space") ? " " : NULL;
+    if (!text) {
+      return fail(error, GLAY_ERR_INTERNAL, "markup gave a leader() of a type layout does not know", "content");
+    }
+    length = 1;
+  }
+  if (!g->box) {
+    return GLAY_OK; /* as an image: no box to put it in */
+  }
+  if ((r = flush_segment(c, g, start, error)) != GLAY_OK) {
+    return r;
+  }
+  return g->leader(g->user, text, length, made, error);
+}
+
 const GMARK_CSS_Value * glay__content_replacement(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style) {
   const GMARK_CSS_Value * v = gmark_css_computed_root(style, props->content);
   const GMARK_CSS_Value * list = v && v->kind == GMARK_CSS_VAL_LIST && v->child_count ? &v->children[0] : NULL;
@@ -1060,9 +1093,8 @@ GLAY_Result glay__counters_pseudo(GLAY_Counters * c, const GLAY_FlowProps * prop
           r = g->refuse(g->user, g->node, g->pseudo, "generated content: named strings", "7", error);
           break;
         case GLAY_CONTENT_FN_LEADER:
-          /* A leader fills the rest of its line with copies of its string, aligned across lines (Generated Content
-             3, leaders): layout-inline has no span that fills the space left on a line (design.md §12, leaders). */
-          r = g->refuse(g->user, g->node, g->pseudo, "generated content: leader()", "1b", error);
+          r = content_leader(c, g, v, &start, &made, error);
+          images = images || made; /* (the text goes to runs, as round an image) */
           break;
         case GLAY_CONTENT_FN_IMAGE:
           r = content_image(c, g, v, false, &start, &made, error);

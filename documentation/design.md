@@ -405,7 +405,7 @@ by hand, in the same way.
 | Containment and `content-visibility`, size containment | 3 | containment changes intrinsic sizing |
 | Replaced content: natural sizes, `aspect-ratio`, `object-fit`, `object-position` | 3 | the caller measures replaced content, form controls included, through an interface that comes with step 3 |
 | `calc()` with a percentage or a layout-time size | 3 | resolved at use from markup's unresolved expression |
-| Line clamping and `text-overflow` | 3 | built (3.7): the clamp point, the suppressed content, the automatic clamp point and the block overflow ellipsis (§12, "Line clamping"); `text-overflow`'s marks (§12, "`text-overflow`"); `continue: discard` waits on fragmentation (7); `balance` under a clamp with no block ellipsis and a `text-overflow` mark on a line holding a transformed atomic inline are refused for it (1b) |
+| Line clamping and `text-overflow` | 3 | built (3.7): the clamp point, the suppressed content, the automatic clamp point and the block overflow ellipsis (§12, "Line clamping"); `text-overflow`'s marks (§12, "`text-overflow`"); `continue: discard` waits on fragmentation (7); a `text-overflow` mark on a line holding a transformed atomic inline is refused for it (1b) |
 | Container queries | 3 | built (3.8): size, scroll-state and style queries and `cq*` units answered from the boxes, laid out again until the answers settle, with markup's report of which styles read a container (§12, "Container queries"); a replaced or generated query container and a scroll-state container on the root wait (3.9) |
 | Positioned layout, anchor positioning, sticky geometry, the top layer, stacking contexts | 4 | |
 | Flex, grid and subgrid | 6 | |
@@ -1046,7 +1046,7 @@ it lands. A refusal names the step that builds it:
 | 3.3 | inline layout through layout-inline, and everything that holds text, in eight parts: |
 | 3.3a | inline formatting contexts: text and inline boxes, anonymous block boxes, inline box edges, line heights and the strut, the lines' baselines (built, below) |
 | 3.3b | atomic inlines (`inline-block`, `inline flow-root`, an inline of another writing mode) and the baseline model: `vertical-align: top` and `bottom`, `baseline-source`, `dominant-baseline` (built, below); `vertical-align: center` and the baselines other than the alphabetic one are layout-inline's to give (1b) |
-| 3.3c | markers placed inside and outside, `marker-side`, `font-variant-numeric`, inline list items, `run-in` (built, below); `quotes: auto` from CLDR's delimiters (built, below); `leader()` waits on layout-inline (1b) |
+| 3.3c | markers placed inside and outside, `marker-side`, `font-variant-numeric`, inline list items, `run-in` (built, below); `quotes: auto` from CLDR's delimiters (built, below); `leader()` (built, below) |
 | 3.3d | `::first-line`, `::first-letter`, `initial-letter`, `text-box-trim`, decoration propagation (built, below); what layout-inline does not give is refused for it (1b), and the rest by name with its step |
 | 3.3e | the line height quirks of quirks and limited-quirks mode, the scripts that break by dictionary, the x-height and cap height measured from glyphs (built, below); what layout-inline does not give is refused for it (1b) |
 | 3.3f | the text properties: font features and variations, case transforms, line breaking, hyphenation by the caller's patterns, `tab-size`, justification and spacing, `inline-sizing`, `text-fit`, the content language (built, below); what layout-inline does not give is refused for it (1b) |
@@ -1119,9 +1119,8 @@ counters' values; `open-quote` and `close-quote` are quotation marks (below);
 (its own `content` computes to `contents`, behaves as `normal`, or has no
 effect; CSS Generated Content 3 §3's example, which moves the contents into
 `::after` when the element's `content` is `none`, contradicts the definition
-of `none`, and the definition is followed). Refused: `leader()` (1b: it
-fills the rest of a line, which only layout-inline knows; below); the
-cross-references, `target-counter()`, `target-counters()`
+of `none`, and the definition is followed). `leader()` is a leader (below).
+Refused: the cross-references, `target-counter()`, `target-counters()`
 and `target-text()`, which read a link target's counters or text and most
 often the page counter, and the named strings, `string()` and `content()`,
 which are read as of a page: both with pagination (7). Text that is not empty
@@ -1129,6 +1128,21 @@ is inline content: in a block pseudo-element, the content of its own inline
 formatting context. The alternative text after a slash is never
 rendered. A restyled element that has a pseudo-element box, or would have one
 now, rebuilds the boxes, since the change may have been the pseudo-element's.
+
+*Leaders* (CSS Generated Content 3 §5). `leader()` is a box of its own in the
+pseudo-element, a text run of the leader string marked as one (`dotted`,
+`solid` and `space` being `"."`, `"_"` and `" "`), its line breaks left out; a
+string of line breaks alone, and an empty one, make none. In its paragraph it
+is layout-inline's leader object: it takes the room its line has left, shared
+where there are several, the line breaking before it where one copy does not
+fit, and its line's run says where the copies go, on a grid from the line's end
+edge. One copy is laid out as a paragraph of its own in the box's style, white
+space in it following the box's (a run of spaces one space where it collapses,
+kept where it does not), and gives the object its advance and painting its
+glyphs (`glay__inline_fragment_leader()`). The object takes part in the line's
+height as the box's text would. It is content before any letter after it, so
+there is no `::first-letter` there. `text-fit` scales a line's text and not its
+leader, as it does not scale an atomic inline.
 
 **Counters** (CSS Lists 3 §4) are resolved while the boxes are generated, in
 tree order: an element that generates a box, then its `::marker`, `::before`,
@@ -1843,7 +1857,9 @@ registry lacks reads as its initial value:
   nothing to (see "Hyphenation").
 - Breaking and white space: `wrap-before` and `wrap-after` (on inline boxes and
   atomic inlines), `wrap-inside` (on inline boxes), and `white-space-trim`: an
-  inline box's own, and for a block container `discard-inner` at the start of
+  inline box's own, an atomic inline's `discard-before` and `discard-after`
+  (given to layout-inline as a box round its object alone), and for a block
+  container `discard-inner` at the start of
   the paragraph that begins it and the end of the one that ends it (its
   `discard-before` and `discard-after` are outside it, where a block's edges
   leave no collapsible white space). `white-space` is a shorthand that resets
@@ -3202,11 +3218,6 @@ state reaches it in them.
 - An `offset-path` that is a `url()` (markup): its path is the geometry of the
   SVG shape element it names, which markup does not give layout ("Motion
   paths" below).
-- `leader()` in `content` (1b): it is a string repeated to fill the room left
-  on its line between the content before and after it, at least one whole
-  copy, aligned from the line's end edge (CSS Generated Content 3 §5), which only
-  layout-inline knows once it has broken the line; it waits on a span in
-  layout-inline that fills the rest of its line with a string.
 - `text-group-align` where it pads a line's left (top) side (1b): layout-inline
   narrows the line by the padding and reports its box and offset moved by it,
   but leaves its glyphs and inline box pieces where they were. `<p
@@ -3799,9 +3810,7 @@ been inserted": layout-inline breaks the paragraph with the mark in as
 `stable` and rebalances what it keeps, ending with the mark's line. With no
 ellipsis (`block-ellipsis: no-ellipsis`, or an empty string) layout-inline
 takes the byte the clamp cuts at (`clamp_end`) and rebalances the lines before
-it, but only in a paragraph laid out whole: in one laid out in line boxes
-(`glayinline_paragraph_layout_boxes()`, as every paragraph here is) the lines
-stay as `stable`. That is refused for it (1b), a layout-inline defect.
+it.
 
 *`text-overflow`.* It applies where a box clips: its owner is the nearest box
 (itself, or its nearest non-anonymous ancestor) whose computed `overflow-x` or

@@ -107,6 +107,9 @@ double glay__device_pixel_ratio(const GLAY_Environment * env);
 GLAY_Result glay__box_set_replaced(GLAY_Box * box, const GLAY_BoxReplaced * replaced, GLAY_Error * error);
 /* The box's replaced content, or NULL when it is not a replaced element. */
 const GLAY_BoxReplaced * glay__box_replaced(const GLAY_Box * box);
+/* A text run that is a leader() (CSS Generated Content 3): its text is the leader string. */
+void glay__box_set_leader(GLAY_Box * box);
+bool glay__box_leader(const GLAY_Box * box);
 
 /* What the HTML Standard's rendering rules ask of a box (styled.h, GLAY_HtmlRendering), as box generation resolved them. */
 typedef struct GLAY_BoxHtml {

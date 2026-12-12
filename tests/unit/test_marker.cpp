@@ -489,7 +489,6 @@ TEST(Marker, Refusals) {
     const char * sheet;
     const char * feature;
   } cases[] = {
-      {"#a::before{content:leader('.')}", "generated content: leader() (1b)"},
       {"#a{display:list-item;list-style-type:symbols(cyclic url(x.png))}",
           "generated content: a counter style with an image symbol, with no image callback in the styled tree (-)"},
       {"#a{display:list-item;list-style-image:url(x.png)}", "list-style-image: an image, with no image callback in the styled tree (-)"},

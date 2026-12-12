@@ -817,6 +817,109 @@ TEST(Features, LetterSpacingTurnsLigaturesOff) {
   EXPECT_EQ(l.at(p.el("#c")).w, l.at(p.el("#b")).w + 2 * 64);
 }
 
+// ---- leader() (CSS Generated Content 3) ----
+
+namespace {
+
+struct LeaderRun {
+  double pos;      // where its first copy starts, px along the line
+  size_t count;    // how many copies the line shows
+  std::string text; // the leader string
+  double line;     // the line's top in its block
+  bool operator==(const LeaderRun & o) const {
+    return pos == o.pos && count == o.count && text == o.text && line == o.line;
+  }
+};
+
+std::ostream & operator<<(std::ostream & out, const LeaderRun & l) {
+  return out << "{" << l.pos << ", " << l.count << ", \"" << l.text << "\", " << l.line << "}";
+}
+
+void leaders_in(const GLAY_Fragment * f, double y, std::vector<LeaderRun> & out) {
+  for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+    const GLAY_Fragment * k = glay_fragment_child(f, i);
+    double ky = y + glay_unit_to_px(glay_fragment_child_offset(f, i).block_offset);
+    const GLAYINLINE_Line * line = glay_fragment_box(k) ? nullptr : glay__inline_fragment_line(k, nullptr, nullptr);
+    for (size_t r = 0; line && r < line->run_count; r++) {
+      const char * text = nullptr;
+      size_t length = 0;
+      const GLAYINLINE_Line * string = glay__inline_fragment_leader(k, line->runs[r].start, &text, &length);
+      EXPECT_EQ(string != nullptr, line->runs[r].leader_count > 0);
+      if (string) {
+        out.push_back({line->runs[r].leader_pos, line->runs[r].leader_count, std::string(text, length), ky});
+      }
+    }
+    leaders_in(k, ky, out);
+  }
+}
+
+// The leaders of `#a::before{content:CONTENT}` in a 200px block, with `style` besides, and the block's height.
+std::vector<LeaderRun> leaders_of(const std::string & content, const std::string & style = "", double * height = nullptr) {
+  Page p("<div id=a></div>", std::string(kAhem) + " #a{width:200px} #a::before{content:" + content + "}" + style);
+  TextContext cx(p, {}, true);
+  Laid l;
+  lay(cx, l);
+  std::vector<LeaderRun> out;
+  if (l.result) {
+    leaders_in(glay_layout_result_fragment(l.result), 0, out);
+    if (height) {
+      *height = l.at(p.el("#a")).h / 64.0;
+    }
+  }
+  return out;
+}
+
+using Leaders = std::vector<LeaderRun>;
+
+} // namespace
+
+// A leader takes the room its line has left, and its copies stand on a grid from the line's end edge. `dotted`, `solid`
+// and `space` are ".", "_" and " ".
+TEST(Leader, FillsTheLineBetweenWhatIsBeforeAndAfterIt) {
+  EXPECT_EQ(leaders_of("'ab' leader('.') 'c'"), (Leaders{{40, 7, ".", 0}}));
+  EXPECT_EQ(leaders_of("'ab' leader(dotted) 'c'"), (Leaders{{40, 7, ".", 0}}));
+  EXPECT_EQ(leaders_of("'ab' leader(solid) 'c'"), (Leaders{{40, 7, "_", 0}}));
+  EXPECT_EQ(leaders_of("'ab' leader(space) 'c'"), (Leaders{{40, 7, " ", 0}}));
+  EXPECT_EQ(leaders_of("leader('abc')"), (Leaders{{20, 3, "abc", 0}}));
+  // Two share it: 100px are left over, half to each.
+  EXPECT_EQ(leaders_of("'a' leader('.') 'b' leader('.') 'c'"), (Leaders{{20, 3, ".", 0}, {120, 3, ".", 0}}));
+  // Under right-to-left its grid starts at the left.
+  EXPECT_EQ(leaders_of("'ab' leader('.') 'c'", " #a{direction:rtl}"), (Leaders{{40, 7, ".", 0}}));
+}
+
+// "The leader string must appear in full at least once": with no room for a copy it goes to the next line, with what
+// follows it.
+TEST(Leader, BreaksBeforeItselfWhereOneCopyDoesNotFit) {
+  double h = 0;
+  EXPECT_EQ(leaders_of("'abcdefghij' leader('.') 'c'", "", &h), (Leaders{{0, 9, ".", 20}}));
+  EXPECT_EQ(h, 40);
+}
+
+// Line breaks in the string are ignored, and its white space is as white space is: collapsed, or kept by `pre`.
+TEST(Leader, StringFollowsWhiteSpaceAndDropsLineBreaks) {
+  EXPECT_EQ(leaders_of("'ab' leader('.\\A ') 'c'"), (Leaders{{40, 7, ".", 0}}));
+  EXPECT_EQ(leaders_of("'ab' leader('.  ') 'c'"), (Leaders{{40, 3, ". ", 0}}));
+  EXPECT_EQ(leaders_of("'ab' leader('.  ') 'c'", " #a::before{white-space:pre}"), (Leaders{{80, 1, ".  ", 0}})); // (on the grid from the end edge)
+  EXPECT_EQ(leaders_of("'ab' leader('\\A') 'c'"), Leaders{});
+  EXPECT_EQ(leaders_of("'ab' leader('') 'c'"), Leaders{});
+}
+
+// It is text of its box: its style shapes each copy, and its line height counts on its line; and it is one copy wide
+// where the line is sized by its content.
+TEST(Leader, IsTextOfItsBox) {
+  double h = 0;
+  EXPECT_EQ(leaders_of("'ab' leader('.') 'c'", " #a::before{letter-spacing:10px}"), (Leaders{{80, 3, ".", 0}}));
+  EXPECT_EQ(leaders_of("leader('.')", " #a::before{line-height:50px}", &h), (Leaders{{0, 10, ".", 0}}));
+  EXPECT_EQ(h, 50);
+  EXPECT_EQ(leaders_of("leader('.')", " #a::before{display:block}", &h), (Leaders{{0, 10, ".", 0}}));
+  EXPECT_EQ(h, 20);
+  EXPECT_EQ(leaders_of("'ab' leader('.') 'c'", " #a{width:max-content}"), (Leaders{{40, 1, ".", 0}}));
+  EXPECT_EQ(leaders_of("'ab' leader('.') 'c'", " #a{width:min-content}"), (Leaders{{0, 1, ".", 20}}));
+  // A leader before any letter is content before it: there is no first letter.
+  EXPECT_EQ(leaders_of("leader('.') 'abc'", " #a::first-letter{font-size:40px}", &h), (Leaders{{0, 7, ".", 0}}));
+  EXPECT_EQ(h, 20);
+}
+
 // ---- the block overflow ellipsis (CSS Overflow 4, `block-ellipsis`), where the font decides ----
 
 namespace {
@@ -1049,6 +1152,23 @@ TEST(WhiteSpaceTrim, AnInlineBoxAndABlockTrimTheirOwnEnds) {
   const std::string mixed = "<div id=d style='white-space-collapse:preserve'>\n\nab<p id=p>c</p>de\n\n</div>";
   EXPECT_EQ(Measured(mixed, "p{margin:0}").at("#d").h, px(120));
   EXPECT_EQ(Measured(mixed, "p{margin:0} #d{white-space-trim:discard-inner}").at("#d").h, px(60));
+}
+
+// An atomic inline's discard-before and -after collapse the white space outside it.
+TEST(WhiteSpaceTrim, AnAtomicInlineTrimsOutsideItself) {
+  const std::string body = "<div id=d>a <b id=s>b</b> c</div>";
+  const std::string block = "b{display:inline-block;font-weight:normal}";
+  EXPECT_EQ(Measured(body, block).at("#s"), R(40, 0, 20, 20));
+  EXPECT_EQ(Measured(body, block + "b{white-space-trim:discard-before}").at("#s"), R(20, 0, 20, 20));
+  EXPECT_EQ(Measured("<div id=d>a <b>b</b> <span id=s>c</span></div>", block + "b{white-space-trim:discard-after}").at("#s"),
+      R(60, 0, 20, 20));
+  // In a ruby base, and in a box.
+  EXPECT_EQ(Measured("<div id=d><ruby>a <b id=s>b</b><rt>x</rt></ruby></div>", block + "b{white-space-trim:discard-before}")
+                .at("#s")
+                .x,
+      px(20));
+  EXPECT_EQ(Measured("<div id=d><span>a <b id=s>b</b></span></div>", block + "b{white-space-trim:discard-before}").at("#s").x,
+      px(20));
 }
 
 // CSS Text 4, word-space-transform: a U+200B, and a wbr, become a space or an ideographic space.

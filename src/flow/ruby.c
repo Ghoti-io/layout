@@ -84,8 +84,8 @@ static bool white(const char * t, size_t n) {
 static bool white_box(const GLAY_InlineEnv * env, const GLAY_Box * k) {
   size_t n = 0;
   const char * t;
-  if (!glay__inline_text(env, k)) {
-    return false;
+  if (!glay__inline_text(env, k) || glay__box_leader(k)) {
+    return false; /* (a leader is an inline box of its own, whatever its string) */
   }
   t = glay_box_text(k, &n);
   return !t || white(t, n);

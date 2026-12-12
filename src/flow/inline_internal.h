@@ -477,6 +477,15 @@ const GLAYINLINE_Line * glay__inline_fragment_line(const GLAY_Fragment * fragmen
  */
 bool glay__inline_fragment_mark(const GLAY_Fragment * fragment, size_t * start, size_t * end);
 
+/**
+ * The string of the leader() (CSS Generated Content 3) whose run on a line's fragment starts at `byte` of the text
+ * glay__inline_fragment_line() gives: its one laid out line, with `*text` and `*length` the string its runs' offsets are
+ * in. That run's GLAYINLINE_LineRun::leader_count copies of it stand along the line, copy k at `leader_pos` + the
+ * line's advance times k. NULL where no leader starts there.
+ */
+const GLAYINLINE_Line * glay__inline_fragment_leader(const GLAY_Fragment * fragment, size_t byte, const char ** text,
+    size_t * length);
+
 /** A `text-overflow` mark on one edge of a line (CSS Overflow 4). */
 typedef struct GLAY_InlineOverflowMark {
   bool marked;            ///< The line's content overflows this edge and the edge's value puts a mark there.

@@ -1653,7 +1653,19 @@ typedef struct Holder {
   size_t ruby_of_count;
   /* The block overflow ellipsis's bytes in `text` (ellipsis_make()); equal: none. */
   size_t mark_start, mark_end;
+  /* Each leader()'s string laid out, one copy (leader_object()). */
+  struct Leader * leaders;
+  size_t leader_count, leader_cap;
 } Holder;
+
+/* A leader()'s string (CSS Generated Content 3, leaders) as a paragraph of its own, one line: what each copy draws. */
+typedef struct Leader {
+  size_t byte; /* its object's U+FFFC in the line's paragraph */
+  char * text;
+  size_t length;
+  GLAYINLINE_Paragraph * paragraph;
+  GLAYINLINE_Layout layout;
+} Leader;
 
 static void holder_release(void * p) {
   Holder * h = (Holder *)p;
@@ -1671,6 +1683,12 @@ static void holder_release(void * p) {
     h->a->free_fn(h->a->ctx, h);
     return;
   }
+  for (size_t i = 0; i < h->leader_count; i++) {
+    glayinline_layout_free(&h->leaders[i].layout);
+    glayinline_paragraph_free(h->leaders[i].paragraph);
+    h->a->free_fn(h->a->ctx, h->leaders[i].text);
+  }
+  h->a->free_fn(h->a->ctx, h->leaders);
   h->a->free_fn(h->a->ctx, h->text);
   h->a->free_fn(h->a->ctx, h->spans);
   h->a->free_fn(h->a->ctx, h->boxes);
@@ -1757,6 +1775,24 @@ bool glay__inline_fragment_mark(const GLAY_Fragment * fragment, size_t * start, 
     *end = h->mark_end;
   }
   return true;
+}
+
+const GLAYINLINE_Line * glay__inline_fragment_leader(const GLAY_Fragment * fragment, size_t byte, const char ** text,
+    size_t * length) {
+  const LineRef * ref = glay_fragment_box(fragment) ? NULL : (const LineRef *)glay__fragment_attachment(fragment);
+  const Holder * h = ref ? (ref->h->base ? ref->h->base : ref->h) : NULL;
+  for (size_t i = 0; h && i < h->leader_count; i++) {
+    if (h->leaders[i].byte == byte) {
+      if (text) {
+        *text = h->leaders[i].text;
+      }
+      if (length) {
+        *length = h->leaders[i].length;
+      }
+      return &h->leaders[i].layout.lines[0];
+    }
+  }
+  return NULL;
 }
 
 bool glay__inline_fragment_text_overflow(const GLAY_Fragment * fragment, GLAY_InlineTextOverflow * out) {
@@ -3293,6 +3329,7 @@ typedef struct SpanInfo {
   bool initial;      /* the object an initial letter is in its line */
   bool brk;          /* a forced line break's segment break (glay__inline_break()) */
   bool ruby_empty;   /* an anonymous empty ruby base (CSS Ruby 1, 2.3.2): an object of no advance */
+  bool leader;       /* a leader() (CSS Generated Content 3): an object, its string the box's text */
   bool mark;         /* the block overflow ellipsis's text (Mark) */
   GLAYINLINE_WhiteSpaceCollapse ws; /* the white-space-collapse its characters are laid out under (paragraph_make()) */
   size_t in;         /* the innermost `display: contents` element it is in, inside its owner (Contents); SIZE_MAX none */
@@ -3388,6 +3425,7 @@ typedef struct Mark {
   size_t at;
   const GMARK_CSS_Computed_Style * style;
   bool stable;
+  size_t clamp_end;  /* with no text: the end of the last line a clamp keeps, which `balance` rebalances up to; or 0 */
   size_t line_start; /* the first byte of the line it goes on, in the text without it */
   bool in_first;     /* that line is the first line's paragraph's (Para), not the ordinary one's */
   /* The bytes right after it that end its line as they would have without it: collapsible white space that ended the
@@ -3495,6 +3533,7 @@ static GLAY_Result push_span(Build * b, const char * text, size_t length, const 
   b->info[b->count].initial = false;
   b->info[b->count].brk = false;
   b->info[b->count].ruby_empty = false;
+  b->info[b->count].leader = false;
   b->info[b->count].mark = false;
   b->info[b->count].in = b->ocount && b->contents[b->open[b->ocount - 1]].owner == owner ? b->open[b->ocount - 1] : SIZE_MAX;
   b->length += length;
@@ -3990,7 +4029,23 @@ typedef struct AnonBox {
   const GMARK_CSS_Computed_Style * style;
   size_t tree, tree2; /* as Elem's */
   size_t parent_box;  /* the parent of its last piece made (boxes_make()) */
+  unsigned trim;      /* not a ruby box but one round an atomic inline with `white-space-trim` (atom_wrap()): its bits */
 } AnonBox;
+
+/* `white-space-trim` of `s` (CSS Text 4, #white-space-trim) as layout-inline's bits. */
+static unsigned trim_bits(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s) {
+  const GMARK_CSS_Value * v = get(s, env->t.white_space_trim);
+  size_t n = v ? (v->kind == GMARK_CSS_VAL_LIST ? v->child_count : 1) : 0;
+  unsigned bits = 0;
+  for (size_t i = 0; i < n; i++) {
+    const GMARK_CSS_Value * k = v->kind == GMARK_CSS_VAL_LIST ? &v->children[i] : v;
+    bits |= glay__is_keyword(k, "discard-before")  ? (unsigned)GLAYINLINE_WHITE_SPACE_TRIM_DISCARD_BEFORE
+            : glay__is_keyword(k, "discard-after") ? (unsigned)GLAYINLINE_WHITE_SPACE_TRIM_DISCARD_AFTER
+            : glay__is_keyword(k, "discard-inner") ? (unsigned)GLAYINLINE_WHITE_SPACE_TRIM_DISCARD_INNER
+                                                   : 0u;
+  }
+  return bits;
+}
 
 static GLAY_Result anon_put(Build * b, size_t parent_elem, size_t parent_anon, const GMARK_CSS_Computed_Style * style,
     size_t * out, GLAY_Error * error) {
@@ -4090,6 +4145,31 @@ static GLAY_Result ann_atoms_find(Build * b, RubyAnn * a, size_t from, size_t to
     r = ann_atoms_find(b, &a->children[i], from, to, error);
   }
   return r;
+}
+
+/* `white-space-trim: discard-before` and `discard-after` of atomic inline `k`, about to be added in Elem `cur`: the
+   collapsible white space outside it goes (CSS Text 4). layout-inline takes them of an inline box, so it is given one
+   round the object alone, with no edges, strut or control of its own, its index in `*out` for the caller to end. An
+   anonymous replaced element's style is its pseudo-element's, whose own box's they are. */
+static GLAY_Result atom_wrap(Build * b, const GLAY_Box * k, size_t cur, size_t * out, GLAY_Error * error) {
+  unsigned trim = trim_bits(b->env, box_style(k)) &
+                  (unsigned)(GLAYINLINE_WHITE_SPACE_TRIM_DISCARD_BEFORE | GLAYINLINE_WHITE_SPACE_TRIM_DISCARD_AFTER);
+  size_t parent = SIZE_MAX;
+  GLAY_Result r;
+  if (!trim || (glay__box_replaced(k) && glay__box_replaced(k)->anonymous)) {
+    return GLAY_OK;
+  }
+  /* Inside the innermost anonymous ruby box still open there (one that is has no end yet). */
+  for (size_t i = 0; i < b->anon_count; i++) {
+    if (b->anon[i].parent_elem == cur && b->anon[i].se == b->anon[i].sf) {
+      parent = i;
+    }
+  }
+  if ((r = anon_put(b, cur, parent, cur == SIZE_MAX ? b->root_style : b->elems[cur].style, out, error)) != GLAY_OK) {
+    return r;
+  }
+  b->anon[*out].trim = trim;
+  return GLAY_OK;
 }
 
 /* A ruby as layout-inline's ruby (CSS Ruby 1, 3): its container `ruby`, or (`ruby` NULL) the anonymous one around the run
@@ -4200,6 +4280,16 @@ static GLAY_Result ruby_collect(Build * b, const GLAY_Box * ruby, const GLAY_Box
       spans[2 * i] = b->count;
       first_elem = b->ecount;
       where[i].elem = where[i].anon = SIZE_MAX;
+      /* An anonymous base that is no white space (an empty one's object included): a box of its own over its spans, in
+         its parent's style, made before them so that a box round an atomic inline in it (atom_wrap()) comes inside. */
+      if (base->kind != GLAY_RUBY_BASE_SPACE && base->kind != GLAY_RUBY_BASE_BOX) {
+        size_t k;
+        if ((r = anon_put(b, bc_box ? bc : owner, seg_anon != SIZE_MAX ? seg_anon : bc_box ? SIZE_MAX : ruby_anon,
+                 bc_box ? b->elems[bc].style : rs, &k, error)) != GLAY_OK) {
+          goto done;
+        }
+        where[i].anon = k;
+      }
       if (base->kind == GLAY_RUBY_BASE_EMPTY) {
         if ((r = add_span(b, "\xEF\xBF\xBC", 3, in == SIZE_MAX ? b->root_style : b->elems[in].style, in, error)) != GLAY_OK) {
           goto done;
@@ -4214,11 +4304,15 @@ static GLAY_Result ruby_collect(Build * b, const GLAY_Box * ruby, const GLAY_Box
       if (base->kind == GLAY_RUBY_BASE_SPACE) {
         continue;
       }
-      if (base->kind == GLAY_RUBY_BASE_BOX && first_elem < b->ecount && b->elems[first_elem].box == base->first) {
+      if (where[i].anon != SIZE_MAX) {
+        b->anon[where[i].anon].sf = spans[2 * i];
+        b->anon[where[i].anon].se = spans[2 * i + 1];
+      }
+      else if (base->kind == GLAY_RUBY_BASE_BOX && first_elem < b->ecount && b->elems[first_elem].box == base->first) {
         where[i].elem = first_elem;
       }
       else {
-        /* An anonymous base (an empty one's object included): a box of its own over its spans, in its parent's style. */
+        /* A base box that made no element of its own: an anonymous one in its place. */
         const GMARK_CSS_Computed_Style * st = bc_box ? b->elems[bc].style : rs;
         size_t k;
         if ((r = anon_put(b, bc_box ? bc : owner, seg_anon != SIZE_MAX ? seg_anon : bc_box ? SIZE_MAX : ruby_anon, st, &k, error)) !=
@@ -4350,6 +4444,13 @@ static GLAY_Result collect_run(Build * b, const GLAY_Box * k, const GLAY_Box * l
       b->info[b->count - 1].box = k;
       b->info[b->count - 1].brk = true;
     }
+    else if (glay__inline_text(env, k) && glay__box_leader(k)) {
+      if ((r = add_span(b, "\xEF\xBF\xBC", 3, set_in(b, k), cur, error)) != GLAY_OK) {
+        return r;
+      }
+      b->info[b->count - 1].box = k;
+      b->info[b->count - 1].leader = true;
+    }
     else if (glay__inline_text(env, k)) {
       t = glay_box_text(k, &n);
       if (t && n) {
@@ -4370,8 +4471,13 @@ static GLAY_Result collect_run(Build * b, const GLAY_Box * k, const GLAY_Box * l
           (twin && (b->atom_next + 1 >= b->atom_count || b->atoms[b->atom_next + 1].box != twin))) {
         return fail(error, GLAY_ERR_INTERNAL, "An atomic inline its block container did not lay out", NULL);
       }
-      if ((r = add_span(b, "\xEF\xBF\xBC", 3, cur == SIZE_MAX ? b->root_style : b->elems[cur].style, cur, error)) != GLAY_OK) {
+      size_t wrap = SIZE_MAX;
+      if ((r = atom_wrap(b, k, cur, &wrap, error)) != GLAY_OK ||
+          (r = add_span(b, "\xEF\xBF\xBC", 3, cur == SIZE_MAX ? b->root_style : b->elems[cur].style, cur, error)) != GLAY_OK) {
         return r;
+      }
+      if (wrap != SIZE_MAX) {
+        b->anon[wrap].se = b->count;
       }
       /* On the first formatted line, its twin restyled for it (context.c, line_twin()); on the others, itself. */
       b->atom_next += twin ? 2 : 1;
@@ -4957,7 +5063,7 @@ static bool phantom(const Build * b, const char * text, const GLAYINLINE_Line * 
   for (size_t k = 0; k < l->run_count; k++) {
     const GLAYINLINE_LineRun * r = &l->runs[k];
     const SpanInfo * s = &b->info[r->span];
-    if (r->edge_before != 0 || r->edge_after != 0 || s->atom != SIZE_MAX) {
+    if (r->edge_before != 0 || r->edge_after != 0 || s->atom != SIZE_MAX || s->leader) {
       return false;
     }
     if (s->owner != SIZE_MAX && b->elems[s->owner].object && b->elems[s->owner].first == r->span) {
@@ -6157,6 +6263,47 @@ static GLAY_Result atom_object(Build * b, const GLAY_InlineAtom * at, const GMAR
    layout-inline takes the object at an edge, shifted back to where it is (object_extent()). A marker image (an
    anonymous replaced element in the marker, on its baseline with its bottom margin edge, CSS 2 §10.8.1) is in that
    line box too: its height raises the extent above the baseline to it. */
+/* A leader() (CSS Generated Content 3, leaders) as layout-inline's leader object: it "takes part in the line's height"
+   as the text of its box would, so its extent is its font's content area with the half-leading (CSS 2 §10.8.1), from
+   the baseline its box's text stands on; its advance, one copy of its string, is leaders_shape()'s. */
+static GLAY_Result leader_object(Build * b, size_t span, const GLAYINLINE_TextStyle * ts, GLAYINLINE_InlineObject * ob,
+    bool * clamped, GLAY_Error * error) {
+  GLAY_InlineEnv * env = b->env;
+  const GMARK_CSS_Computed_Style * s = b->info[span].style;
+  const GLAY_FontEntry * fe = NULL;
+  double size = ts->size, lh, asc, desc, half, kh = 0;
+  GMARK_CSS_Flow sf;
+  GLAY_Result r;
+  if (ts->box_bounds) {
+    /* In a `display: contents` element, whose text takes the bounds of the box it is in (CSS Display 3, 2.5). */
+    size_t owner = b->info[span].owner;
+    s = owner == SIZE_MAX ? b->root_style : b->elems[owner].style;
+    read_size(env, s, &size, clamped);
+  }
+  if ((r = fonts_for(env, s, &fe, error)) != GLAY_OK) {
+    return r;
+  }
+  if (!fe) {
+    return fail(error, GLAY_ERR_INTERNAL, "A leader whose font matches no face was generated", "font-family");
+  }
+  lh = used_line_height(env, s, fe, size, clamped);
+  asc = fe->ascent * size;
+  desc = fe->descent * size;
+  half = (lh - (asc + desc)) / 2;
+  sf = gmark_css_computed_flow(s);
+  if ((r = baseline_height(env->a, ts, inline_writing_mode(b->flow), text_orientation_of(&sf), resolved_kind(dominant_of(env, s), &sf),
+           &kh, error)) != GLAY_OK) {
+    return r;
+  }
+  memset(ob, 0, sizeof *ob);
+  ob->leader = true;
+  ob->alignment = ts->alignment;
+  ob->baseline_shift = ts->baseline_shift;
+  ob->baseline_shift_value = ts->baseline_shift_value;
+  object_extent(&b->info[span].own_shift, asc + half - kh, desc + half + kh, ob);
+  return GLAY_OK;
+}
+
 static GLAY_Result marker_object(Build * b, size_t span, GLAYINLINE_TextStyle * ts, GLAYINLINE_InlineObject * ob,
     GLAY_Error * error) {
   const GMARK_CSS_Computed_Style * s = (const GMARK_CSS_Computed_Style *)glay_box_style(b->info[span].marker);
@@ -6549,6 +6696,10 @@ typedef struct ParaLetter {
 static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Unit edge_basis,
     const GLAY_Unit * indent_basis, const GLAY_Size * letter_basis, const GLAY_InlineAtom * atoms, size_t atom_count, int pass,
     const FirstLine * first, const ParaLetter * pl, const Mark * mark, const GLAY_Allocator * a, Para * p, bool * clamped,
+    GLAY_Error * error);
+static void alone_options(GLAYINLINE_ParagraphOptions * po);
+static GLAY_Result lay_alone(const GLAY_Allocator * a, GLAYINLINE_TextStyle strut, const GLAYINLINE_ParagraphOptions * options,
+    const char * text, size_t length, GLAYINLINE_Paragraph ** para, GLAYINLINE_Layout * layout, double * advance,
     GLAY_Error * error);
 static void paragraph_free(const GLAY_Allocator * a, Para * p);
 
@@ -7731,20 +7882,6 @@ static void letter_sized(const Para * p, GLAYINLINE_TextStyle * ts) {
   }
 }
 
-/* `white-space-trim` of `s` (CSS Text 4, #white-space-trim) as layout-inline's bits. */
-static unsigned trim_bits(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s) {
-  const GMARK_CSS_Value * v = get(s, env->t.white_space_trim);
-  size_t n = v ? (v->kind == GMARK_CSS_VAL_LIST ? v->child_count : 1) : 0;
-  unsigned bits = 0;
-  for (size_t i = 0; i < n; i++) {
-    const GMARK_CSS_Value * k = v->kind == GMARK_CSS_VAL_LIST ? &v->children[i] : v;
-    bits |= glay__is_keyword(k, "discard-before")  ? (unsigned)GLAYINLINE_WHITE_SPACE_TRIM_DISCARD_BEFORE
-            : glay__is_keyword(k, "discard-after") ? (unsigned)GLAYINLINE_WHITE_SPACE_TRIM_DISCARD_AFTER
-            : glay__is_keyword(k, "discard-inner") ? (unsigned)GLAYINLINE_WHITE_SPACE_TRIM_DISCARD_INNER
-                                                   : 0u;
-  }
-  return bits;
-}
 
 /* What of `white-space-trim` is at an element's start, and what at its end: a part of it has only its own end's. */
 #define TRIM_AT_START ((unsigned)GLAYINLINE_WHITE_SPACE_TRIM_DISCARD_BEFORE | (unsigned)GLAYINLINE_WHITE_SPACE_TRIM_DISCARD_INNER_START)
@@ -7973,13 +8110,14 @@ static GLAY_Result anon_emit(Para * p, size_t k, int pass, size_t m, size_t mbe,
   letter_sized(p, &x->style);
   line_fit(b->env, a->style, &x->style.line_fit_over, &x->style.line_fit_under);
   x->direction = gmark_css_flow_used_direction(&f) == GMARK_CSS_DIRECTION_RTL ? GFNT_BIDI_RTL : GFNT_BIDI_LTR;
+  x->white_space_trim = a->trim;
   /* Isolated, in its own direction (CSS Ruby 1, 3.5: isolation is forced on every internal ruby box and the ruby
      container, an anonymous one's `unicode-bidi` being the initial `normal`); on its parent's baseline; no strut of
      its own, its parent's being the same; and no white space of its own (paragraph_make()): what it holds is
      treated as its own element says, and a line breaks between two characters as their nearest common ancestor
      element's text-wrap-mode allows (CSS Text 4, #white-space-wrapping), which an anonymous box is not. */
-  x->style.unicode_bidi = b->bidi ? GLAYINLINE_UNICODE_BIDI_ISOLATE : GLAYINLINE_UNICODE_BIDI_NORMAL; /* (ruby_bidi()) */
-  x->style.direction = b->bidi ? span_direction(a->style) : GLAYINLINE_SPAN_DIRECTION_PARAGRAPH;
+  x->style.unicode_bidi = b->bidi && !a->trim ? GLAYINLINE_UNICODE_BIDI_ISOLATE : GLAYINLINE_UNICODE_BIDI_NORMAL; /* (ruby_bidi()) */
+  x->style.direction = b->bidi && !a->trim ? span_direction(a->style) : GLAYINLINE_SPAN_DIRECTION_PARAGRAPH;
   x->style.alignment = GLAYINLINE_ALIGNMENT_BASELINE;
   x->style.baseline_shift = GLAYINLINE_BASELINE_SHIFT_NONE;
   x->style.baseline_shift_value = 0;
@@ -8346,6 +8484,70 @@ static unsigned block_trim(const GLAY_InlineEnv * env, const GLAY_Box * box) {
   return bits;
 }
 
+/* Each leader()'s string laid out alone in its span's style, one copy of it, which gives its object the advance
+   (GLAYINLINE_InlineObject::leader) and its line's fragments the glyphs each copy draws (glay__inline_fragment_leader()).
+   "Line break characters in the leader string must be ignored. White space in the leader string follows normal CSS
+   rules" (CSS Generated Content 3): under white space that collapses, a run of spaces and tabs is one space, and what
+   remains keeps its width, so that `leader(space)` is a space wide. */
+static GLAY_Result leaders_shape(Para * p, GLAY_Error * error) {
+  Build * b = &p->b;
+  Holder * h = p->h;
+  const GLAY_Allocator * a = h->a;
+  for (size_t i = 0; i < b->count; i++) {
+    const char * t;
+    size_t n = 0, o = 0;
+    GLAYINLINE_ParagraphOptions po = p->po;
+    GLAYINLINE_TextStyle strut = h->spans[i].style;
+    GMARK_CSS_Flow sf;
+    GLAYINLINE_InlineObject * ob = (GLAYINLINE_InlineObject *)strut.inline_object;
+    Leader * l;
+    GLAY_Result r = GLAY_OK;
+    bool collapses;
+    if (!b->info[i].leader) {
+      continue;
+    }
+    h->leaders = (Leader *)grow(a, h->leaders, &h->leader_cap, h->leader_count + 1, sizeof *h->leaders, &r, error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+    l = &h->leaders[h->leader_count];
+    memset(l, 0, sizeof *l);
+    t = glay_box_text(b->info[i].box, &n);
+    if (!(l->text = (char *)a->malloc_fn(a->ctx, n ? n : 1))) {
+      return fail(error, GLAY_ERR_OOM, "Out of memory keeping a leader's string", NULL);
+    }
+    h->leader_count++;
+    collapses = b->info[i].ws == GLAYINLINE_WHITE_SPACE_COLLAPSE_COLLAPSE ||
+                b->info[i].ws == GLAYINLINE_WHITE_SPACE_COLLAPSE_PRESERVE_BREAKS ||
+                b->info[i].ws == GLAYINLINE_WHITE_SPACE_COLLAPSE_DISCARD;
+    for (size_t k = 0; k < n; k++) {
+      bool space = collapses && (t[k] == ' ' || t[k] == '\t');
+      if (!space) {
+        l->text[o++] = t[k];
+      }
+      else if (!o || l->text[o - 1] != ' ') {
+        l->text[o++] = ' ';
+      }
+    }
+    l->length = o;
+    l->byte = b->info[i].start;
+    strut.inline_object = NULL;
+    strut.alignment = GLAYINLINE_ALIGNMENT_BASELINE;
+    strut.baseline_shift = GLAYINLINE_BASELINE_SHIFT_NONE;
+    strut.baseline_shift_value = 0;
+    strut.box_bounds = false;
+    strut.line_padding = 0;
+    sf = gmark_css_computed_flow(b->info[i].style);
+    po.direction = gmark_css_flow_used_direction(&sf) == GMARK_CSS_DIRECTION_RTL ? GFNT_BIDI_RTL : GFNT_BIDI_LTR;
+    alone_options(&po);
+    po.white_space_collapse = GLAYINLINE_WHITE_SPACE_COLLAPSE_BREAK_SPACES;
+    if ((r = lay_alone(a, strut, &po, l->text, l->length, &l->paragraph, &l->layout, &ob->advance, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  return GLAY_OK;
+}
+
 /* Whether the group alignment in force pads the line-left side of a line of a paragraph made with `po`: layout-inline
    narrows such a line's room by the padding and reports its box and offset moved, but leaves its glyphs and inline box
    pieces where they were, so it is refused. Under `unicode-bidi: plaintext` a line's own direction may be either. */
@@ -8446,7 +8648,7 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
     objects += p->b.elems[i].object;
   }
   for (size_t i = 0; i < p->b.count; i++) {
-    objects += p->b.info[i].marker != NULL || p->b.info[i].initial || p->b.info[i].ruby_empty;
+    objects += p->b.info[i].marker != NULL || p->b.info[i].initial || p->b.info[i].ruby_empty || p->b.info[i].leader;
   }
   objects += atom_count;
   h->spans = (GLAYINLINE_TextSpan *)a->calloc_fn(a->ctx, p->b.count ? p->b.count : 1, sizeof *h->spans);
@@ -8588,6 +8790,12 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
         if (r != GLAY_OK) {
           goto done;
         }
+      }
+      else if (p->b.info[i].leader) {
+        if ((r = leader_object(&p->b, i, ts, &h->objects[o++], clamped, error)) != GLAY_OK) {
+          goto done;
+        }
+        ts->inline_object = &h->objects[o - 1];
       }
       else if (p->b.info[i].ruby_empty) {
         /* An anonymous empty ruby base (CSS Ruby 1, 2.3.2): no advance of its own (its column is its annotation's, which
@@ -8791,6 +8999,9 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
        stable and rebalance what it keeps (css-overflow-4: "the remaining content must be rebalanced"). */
     p->po.text_wrap_style = GLAYINLINE_TEXT_WRAP_STABLE;
   }
+  if (mark && mark->clamp_end && (first != NULL) == mark->in_first) {
+    p->po.clamp_end = mark->clamp_end;
+  }
   if (p->b.mark_box != SIZE_MAX && (first != NULL) == mark->in_first) {
     p->po.block_ellipsis_box = p->b.mark_box + 1;
     p->po.block_ellipsis_line_start = mark->line_start;
@@ -8821,6 +9032,9 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
   }
   env->sa_failed = false;
   env->presentation_failed = GLAY_OK;
+  if ((r = leaders_shape(p, error)) != GLAY_OK) {
+    goto done;
+  }
   memset(&ie, 0, sizeof ie);
   {
     /* A paragraph of no characters still has one span; the root's style sets it. */
@@ -9784,6 +9998,62 @@ static GLAY_Result ellipsis_text(const GLAY_InlineEnv * env, const GMARK_CSS_Com
   return mark_text(env, get(style, env->flow->block_ellipsis), ws, lang, out, length, error);
 }
 
+/* A paragraph's options `po` made those of a string laid out alone, unbroken: none of the block's. */
+static void alone_options(GLAYINLINE_ParagraphOptions * po) {
+  po->unicode_bidi = GLAYINLINE_UNICODE_BIDI_NORMAL; /* (the block's override or plaintext is not the mark's: it is isolated) */
+  po->align = GLAYINLINE_ALIGN_START;
+  po->align_last = GLAYINLINE_ALIGN_LAST_AUTO;
+  po->justify_last = false;
+  po->max_lines = 0;
+  po->ellipsis = NULL;
+  po->overflow_ellipsis = false;
+  po->boxes = NULL;
+  po->box_count = 0;
+  po->block_ellipsis_box = 0;
+  po->block_ellipsis_line_start = 0;
+  po->text_indent = 0;
+  po->hanging_indent = false;
+  po->indent_each_line = false;
+  po->hanging_punctuation = 0;
+  po->annotations = NULL;
+  po->annotation_count = 0;
+  po->no_wrap = true; /* "an unbreakable string" */
+  po->text_wrap_style = GLAYINLINE_TEXT_WRAP_AUTO;
+  po->clamp_end = 0;
+  po->text_group_align = GLAYINLINE_TEXT_GROUP_ALIGN_NONE;
+  po->text_group_space = 0;
+  po->white_space_trim = GLAYINLINE_WHITE_SPACE_TRIM_NONE;
+}
+
+/* `text` as a paragraph of its own in the style `strut` under `options`, as wide as its content, in `*para` and
+   `*layout` (one line, `*advance` long; the caller frees both, whatever this returns). */
+static GLAY_Result lay_alone(const GLAY_Allocator * a, GLAYINLINE_TextStyle strut,
+    const GLAYINLINE_ParagraphOptions * options, const char * text, size_t length, GLAYINLINE_Paragraph ** para,
+    GLAYINLINE_Layout * layout, double * advance, GLAY_Error * error) {
+  GLAYINLINE_ParagraphOptions po = *options;
+  GLAYINLINE_TextSpan span;
+  GLAYINLINE_Error ie;
+  GLAYINLINE_Result lr;
+  double mc = 0;
+  memset(&ie, 0, sizeof ie);
+  *para = NULL;
+  memset(layout, 0, sizeof *layout);
+  memset(&span, 0, sizeof span);
+  span.length = length;
+  span.style = strut;
+  po.strut_style = &strut;
+  if ((lr = glayinline_paragraph_create(text, length, &span, 1, &po, a, para, &ie)) != GLAYINLINE_OK ||
+      (lr = glayinline_paragraph_max_content(*para, &mc)) != GLAYINLINE_OK ||
+      (lr = glayinline_paragraph_layout(*para, mc, layout, &ie)) != GLAYINLINE_OK) {
+    return to_glay(lr, &ie, error);
+  }
+  if (layout->line_count != 1 || !isfinite(layout->lines[0].extent) || layout->lines[0].extent < 0) {
+    return fail(error, GLAY_ERR_INTERNAL, "layout-inline set a string of its own on other than one line", "layout-inline");
+  }
+  *advance = layout->lines[0].extent;
+  return GLAY_OK;
+}
+
 /* A mark CSS Overflow 4 sets, `text`, laid out as a paragraph of its own in the style of the root inline box of the
    ordinary paragraph `o` (never the ::first-line's), as one unbreakable piece in direction `dir`, in `*para` and
    `*layout` (one line, `*advance` long; the caller frees both, whatever this returns). The block overflow ellipsis is
@@ -9793,51 +10063,13 @@ static GLAY_Result mark_lay(const GLAY_Allocator * a, const Para * o, GFNT_BidiD
     GLAYINLINE_Paragraph ** para, GLAYINLINE_Layout * layout, double * advance, GLAY_Error * error) {
   GLAYINLINE_ParagraphOptions po = o->po;
   GLAYINLINE_TextStyle strut = o->h->strut;
-  GLAYINLINE_TextSpan span;
-  GLAYINLINE_Error ie;
-  GLAYINLINE_Result lr;
-  double mc = 0;
-  memset(&ie, 0, sizeof ie);
-  *para = NULL;
-  memset(layout, 0, sizeof *layout);
   if (zero) {
     strut.line_height.kind = GLAYINLINE_LINE_HEIGHT_LENGTH; /* "This inline is assigned line-height: 0" */
     strut.line_height.value = 0;
   }
-  memset(&span, 0, sizeof span);
-  span.length = length;
-  span.style = strut;
   po.direction = dir;
-  po.unicode_bidi = GLAYINLINE_UNICODE_BIDI_NORMAL; /* (the block's override or plaintext is not the mark's: it is isolated) */
-  po.align = GLAYINLINE_ALIGN_START;
-  po.align_last = GLAYINLINE_ALIGN_LAST_AUTO;
-  po.justify_last = false;
-  po.max_lines = 0;
-  po.ellipsis = NULL;
-  po.overflow_ellipsis = false;
-  po.boxes = NULL;
-  po.box_count = 0;
-  po.block_ellipsis_box = 0;
-  po.block_ellipsis_line_start = 0;
-  po.text_indent = 0;
-  po.hanging_indent = false;
-  po.indent_each_line = false;
-  po.hanging_punctuation = 0;
-  po.annotations = NULL;
-  po.annotation_count = 0;
-  po.no_wrap = true; /* "an unbreakable string" */
-  po.text_wrap_style = GLAYINLINE_TEXT_WRAP_AUTO;
-  po.strut_style = &strut;
-  if ((lr = glayinline_paragraph_create(text, length, &span, 1, &po, a, para, &ie)) != GLAYINLINE_OK ||
-      (lr = glayinline_paragraph_max_content(*para, &mc)) != GLAYINLINE_OK ||
-      (lr = glayinline_paragraph_layout(*para, mc, layout, &ie)) != GLAYINLINE_OK) {
-    return to_glay(lr, &ie, error);
-  }
-  if (layout->line_count != 1 || !isfinite(layout->lines[0].extent) || layout->lines[0].extent < 0) {
-    return fail(error, GLAY_ERR_INTERNAL, "layout-inline set an ellipsis on other than one line", "layout-inline");
-  }
-  *advance = layout->lines[0].extent;
-  return GLAY_OK;
+  alone_options(&po);
+  return lay_alone(a, strut, &po, text, length, para, layout, advance, error);
 }
 
 /* The advance of the block overflow ellipsis `text` (CSS Overflow 4, `block-ellipsis`), laid out by mark_lay() with its
@@ -10061,7 +10293,7 @@ static GLAY_Result ellipsis_make(Relay * x, Para * o, Para * f, bool * twin, Lai
   GLAY_Result r;
   if ((r = ellipsis_text(env, box_style(x->box), o->po.white_space_collapse, o->h->strut.content_language, &text, &length, error)) !=
           GLAY_OK ||
-      !text) {
+      (!text && o->po.text_wrap_style != GLAYINLINE_TEXT_WRAP_BALANCE)) {
     return r;
   }
   memset(&mark, 0, sizeof mark);
@@ -10077,6 +10309,20 @@ static GLAY_Result ellipsis_make(Relay * x, Para * o, Para * f, bool * twin, Lai
     if (!lp) {
       goto done; /* (laid out as stable, the clamp point is past the last line) */
     }
+  }
+  if (!text) {
+    /* `balance` with no ellipsis (`block-ellipsis: no-ellipsis`, or an empty string): laid out as `stable`, the lines the
+       clamp keeps are then rebalanced, up to the byte they end at (GLAYINLINE_ParagraphOptions::clamp_end). The first
+       line's paragraph has one line, which is as it is. */
+    if (lp == o) {
+      mark.stable = false;
+      mark.clamp_end = lp->h->layout.lines[li].end;
+      if ((r = relay(x, &mark, o, f, twin, laid, clamped, error)) != GLAY_OK) {
+        goto done;
+      }
+      clamp_plan(laid, count, follows, lpp, lip, found);
+    }
+    goto done;
   }
   /* (Laid out in its line's direction, its bidi paragraph's.) */
   if ((r = mark_advance(a, o, lp->h->layout.lines[li].rtl ? GFNT_BIDI_RTL : GFNT_BIDI_LTR, text, length, &advance, error)) != GLAY_OK) {
@@ -11097,9 +11343,7 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   if (clamp && clamp->active) {
     Para * ep = NULL;
     size_t eli = SIZE_MAX;
-    bool balance = p.po.text_wrap_style == GLAYINLINE_TEXT_WRAP_BALANCE; /* (before ellipsis_make() lays it out as stable) */
     ClampCount c;
-    bool among = false; /* the clamp point is among the letter's line boxes, or the opportunity right after them */
     em.clamping = true;
     em.count.lines = clamp->lines;
     em.count.skip = clamp->skip;
@@ -11119,7 +11363,6 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
          last (before the first line of the normal text, which holds the letter's last line). The block overflow
          ellipsis goes on the last of them (letter_mark()). */
       Relay x;
-      among = true;
       letter_kept = letter_kept ? letter_kept : pre;
       memset(&x, 0, sizeof x);
       x.env = env;
@@ -11160,20 +11403,6 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
       if (x.relaid && (r = fit_lines(env, (const GMARK_CSS_Computed_Style *)glay_box_style(box), &laid, &room, error)) != GLAY_OK) {
         goto done;
       }
-    }
-    if (balance && !among && (clamp_found || ep) && p.ellipsis_line == SIZE_MAX && (!twin || q.ellipsis_line == SIZE_MAX)) {
-      /* "layout must first be computed as if 'text-wrap-style' were set to 'stable'. Then, after any excess content has
-         been truncated and after any necessary block overflow ellipsis has been inserted, the remaining content must be
-         rebalanced" (css-overflow-4). Where a mark goes in, layout-inline breaks the paragraph as stable and rebalances
-         what is kept (GLAYINLINE_ParagraphOptions::block_ellipsis_box); where none does (`block-ellipsis: no-ellipsis`, or a
-         mark with no text), its cut (GLAYINLINE_ParagraphOptions::clamp_end) rebalances what is kept only in a paragraph
-         laid out whole, not in one laid out in line boxes (glayinline_paragraph_layout_boxes(), which every paragraph
-         here is), where the lines stay as stable. Where the clamp point is among a multi-line initial letter's line
-         boxes, no line of the paragraph is kept, and there is nothing to rebalance. */
-      inline_refuse(out,
-          "text-wrap-style: balance in a paragraph a line clamp truncates with no block ellipsis (layout-inline rebalances "
-          "the lines kept before a clamp's cut only in a paragraph laid out whole, not in line boxes)",
-          "1b");
     }
   }
   /* text-box-trim (CSS Inline 3, 6.1): the first line box's over side and the last's under side, measured against the

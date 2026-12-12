@@ -682,6 +682,9 @@ typedef struct GLAY_GenContent {
   GLAY_Result (*image)(void * user, const GMARK_CSS_Value * image, bool marker, bool * made, GLAY_Error * error);
   /** A text run of the pseudo-element's style appended to `box`, which a run of the content's text between images goes to. */
   GLAY_Result (*segment)(void * user, GLAY_Box ** out, GLAY_Error * error);
+  /** A leader of the content, `leader()` with the string `text` (`length` bytes): append a box for it to `box`, after the
+      text so far; `*made` false for a string of line breaks alone, which makes none. */
+  GLAY_Result (*leader)(void * user, const char * text, size_t length, bool * made, GLAY_Error * error);
   /** Its text goes to text runs in `box` (`segment`), as with images, never to `box` itself: a ::first-letter waits for
       it, and is made in a run (context.c). */
   bool runs;

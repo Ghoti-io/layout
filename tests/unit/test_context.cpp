@@ -566,7 +566,7 @@ TEST(Generated, ContentIsRefusedByItsStep) {
       {"content:target-counter('#a', c)", "generated content: cross-references (7)"},
       {"content:target-text('#a')", "generated content: cross-references (7)"},
       {"content:string(x)", "generated content: named strings (7)"},
-      {"content:leader(dotted)", "generated content: leader() (1b)"},
+      {"content:leader(dotted)", nullptr},
       {"content:url(a.png)", "generated content: an image, with no image callback in the styled tree (-)"},
       {"content:linear-gradient(red, blue)", "generated content: an image, with no image callback in the styled tree (-)"},
       // The Compatibility Standard's prefixed gradients are aliases of the unprefixed ones: images like them.
@@ -959,14 +959,14 @@ TEST(Counters, QuotesAutoLookup) {
 TEST(Counters, ARefusedItemIsAbsentFromTheText) {
   Page p("<div id=a></div><div id=b></div>",
       "#a::before{display:block;content:'[' counter(c, symbols(cyclic url(a.png))) ']'}"
-      " #b::before{display:block;content:'(' leader('.') ')'}");
+      " #b::before{display:block;content:'(' string(x) ')'}");
   Context cx(p, false);
   layout(cx, viewport());
   EXPECT_EQ(TX(p, "#a", GLAY_PSEUDO_BEFORE), "[]");
   EXPECT_EQ(TX(p, "#b", GLAY_PSEUDO_BEFORE), "()");
   ASSERT_EQ(cx.refused.features.size(), 2u);
   EXPECT_EQ(cx.refused.features[0], "generated content: a counter style with an image symbol, with no image callback in the styled tree (-)");
-  EXPECT_EQ(cx.refused.features[1], "generated content: leader() (1b)");
+  EXPECT_EQ(cx.refused.features[1], "generated content: named strings (7)");
 }
 
 // CSS Viewport 1, zoom: "the used value of a CSS property is pre-multiplied" by the effective zoom, the product of the

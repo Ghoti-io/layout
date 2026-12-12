@@ -56,6 +56,7 @@ struct GLAY_Box {
   GLAY_MeasureResult * measured[GLAY_MEASURE_SLOTS]; /* its last measure results, most recent first */
   char * text;                /* a pseudo-element box's generated text, owned by the tree; NULL for none */
   size_t text_length;
+  bool leader;                 /* a text run that is a leader() */
   GLAY_BoxReplaced * replaced; /* a replaced box's content, owned by the tree; NULL for a box that is not one */
   GLAY_BoxHtml html;           /* what the HTML rendering rules ask of the box (box_internal.h) */
   GLAY_BoxSkip skip;           /* whether it skips its contents, and its last remembered size (box_internal.h) */
@@ -380,6 +381,14 @@ GLAY_Result glay__box_set_replaced(GLAY_Box * box, const GLAY_BoxReplaced * repl
 
 const GLAY_BoxReplaced * glay__box_replaced(const GLAY_Box * box) {
   return box ? box->replaced : NULL;
+}
+
+void glay__box_set_leader(GLAY_Box * box) {
+  box->leader = true;
+}
+
+bool glay__box_leader(const GLAY_Box * box) {
+  return box->leader;
 }
 
 void glay__box_set_html(GLAY_Box * box, const GLAY_BoxHtml * html) {
