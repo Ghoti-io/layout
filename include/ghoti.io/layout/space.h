@@ -279,6 +279,26 @@ typedef struct GLAY_Scrollport {
   GLAY_Size block_size;  ///< In the space's block axis.
 } GLAY_Scrollport;
 
+/** @brief CSS `text-group-align` (CSS Text 4): to which side a group of line boxes is padded. */
+typedef enum GLAY_TextGroupAlign {
+  GLAY_TEXT_GROUP_NONE = 0, ///< `none`.
+  GLAY_TEXT_GROUP_START,    ///< Each line's inline end side is padded.
+  GLAY_TEXT_GROUP_END,      ///< Each line's inline start side.
+  GLAY_TEXT_GROUP_LEFT,     ///< Each line's line-right side.
+  GLAY_TEXT_GROUP_RIGHT,    ///< Each line's line-left side.
+  GLAY_TEXT_GROUP_CENTER    ///< Each side by half.
+} GLAY_TextGroupAlign;
+
+/**
+ * @brief The group alignment of the line boxes of the block container that has it (CSS Text 4, `text-group-align`), as
+ * the boxes of its block formatting context are told it: each line box is padded by `space`, the shortest room left on
+ * any of them (::GLAY_LayoutOutputs::line_room). Zeroed: none.
+ */
+typedef struct GLAY_TextGroup {
+  uint8_t align;   ///< A ::GLAY_TextGroupAlign.
+  GLAY_Unit space; ///< Never negative.
+} GLAY_TextGroup;
+
 /** @brief The constraint space (design.md §3). Start from glay_space_init(). */
 typedef struct GLAY_ConstraintSpace {
   size_t size;                       ///< `sizeof(GLAY_ConstraintSpace)`, set by glay_space_init().
@@ -296,6 +316,7 @@ typedef struct GLAY_ConstraintSpace {
   const GLAY_Environment * environment; ///< The caller's environment; NULL means none was given.
   GLAY_LineClamp line_clamp;         ///< The clamp point to look for (zeroed: none).
   GLAY_Scrollport scrollport;        ///< The nearest scroll container above the box, for an orthogonal flow's fallback (zeroed: none).
+  GLAY_TextGroup text_group;         ///< The group alignment in force in the box's block formatting context (zeroed: none).
 } GLAY_ConstraintSpace;
 
 /** @brief A zeroed space with `size` set: horizontal-tb, ltr, everything indefinite, no exclusions. */
@@ -326,6 +347,7 @@ typedef enum GLAY_SpaceField {
   GLAY_FIELD_ENVIRONMENT,          ///< Compared by glay_environment_equal().
   GLAY_FIELD_LINE_CLAMP,           ///< Compared for equality, every member.
   GLAY_FIELD_SCROLLPORT,           ///< Compared for equality: each size's kind, and its value where definite.
+  GLAY_FIELD_TEXT_GROUP,           ///< Compared for equality, every member.
   GLAY_FIELD_COUNT                ///< The number of fields; not itself one.
 } GLAY_SpaceField;
 

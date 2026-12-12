@@ -303,6 +303,9 @@ typedef struct GLAY_LayoutOutputs {
   const GLAY_LayoutRefusal * refusals; ///< Copied: those met in the box's subtree.
   size_t refusal_count;
   GLAY_ClampReport clamp;              ///< For a box laid out with an active line clamp.
+  /** Whether its block formatting context has an in-flow line box in the box, none where the box begins one of its own. */
+  bool has_line_room;
+  GLAY_Unit line_room; ///< With `has_line_room`: the least room left on those line boxes before alignment, never negative.
   GLAY_ExclusionSpace * exclusions;    ///< The floats that extend past the box's end (NULL: none); gains a reference.
   GLAY_MarginStrut start_margin_strut; ///< The margins of its content that collapse through the box's block-start edge (its own margins are its parent's to add).
   GLAY_MarginStrut end_margin_strut;   ///< The margins of its content that collapse through the box's block-end edge (its own excluded, as above).

@@ -231,7 +231,7 @@ void glay_space_init(GLAY_ConstraintSpace * space) {
 static const char * const field_names[GLAY_FIELD_COUNT] = {
   "available_inline", "available_block", "percent_inline", "percent_block", "fixed_inline", "fixed_block",
   "flow", "bfc_offset", "exclusions", "margin_strut", "fragmentainer", "environment", "line_clamp",
-  "scrollport",
+  "scrollport", "text_group",
 };
 
 const char * glay_space_field_name(GLAY_SpaceField field) {
@@ -286,6 +286,10 @@ GLAY_Result glay_space_check(const GLAY_ConstraintSpace * space, GLAY_Error * er
   if (glay_unit_cmp(space->margin_strut.positive, glay_unit_zero()) < 0 ||
       glay_unit_cmp(space->margin_strut.negative, glay_unit_zero()) > 0) {
     fail(error, GLAY_ERR_INVALID, "A margin strut's positive part is negative or its negative part positive", "margin_strut");
+    return GLAY_ERR_INVALID;
+  }
+  if (space->text_group.align > GLAY_TEXT_GROUP_CENTER || glay_unit_cmp(space->text_group.space, glay_unit_zero()) < 0) {
+    fail(error, GLAY_ERR_INVALID, "A text group's alignment is unknown or its space negative", "text_group");
     return GLAY_ERR_INVALID;
   }
   if ((int)space->fragmentainer.kind < (int)GLAY_FRAGMENTATION_NONE ||
@@ -464,6 +468,12 @@ bool glay_deps_admits(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace
       case GLAY_FIELD_LINE_CLAMP:
         if (key->line_clamp.active != space->line_clamp.active || key->line_clamp.lines != space->line_clamp.lines ||
             key->line_clamp.skip != space->line_clamp.skip || key->line_clamp.follows != space->line_clamp.follows) {
+          return false;
+        }
+        break;
+      case GLAY_FIELD_TEXT_GROUP:
+        if (key->text_group.align != space->text_group.align ||
+            glay_unit_cmp(key->text_group.space, space->text_group.space) != 0) {
           return false;
         }
         break;

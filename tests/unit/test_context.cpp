@@ -623,7 +623,7 @@ TEST(Generated, APseudoElementsDisplayAndPropertiesAreChecked) {
     const char * decl;
     const char * feature;
   } cases[] = {
-      {"content:'';vertical-align:center", "vertical-align: center (1b)"}, // display: inline, an inline box
+      {"content:'';text-autospace:punctuation", "text-autospace: punctuation (the pinned text defines it only by a reference outside the pin) (out)"}, // display: inline, an inline box
       {"content:'';display:table", "display: table (7)"},
       {"content:'';display:block;float:left", "float (7)"},
   };
@@ -1339,16 +1339,16 @@ TEST(Refusal, MathMLDisplaysGoToTheirSteps) {
 
 TEST(Refusal, TheReportingFormLaysOutTheRest) {
   Page p("<div id=a>X</div><span id=s>Y</span><div id=b></div>",
-      "#a{height:20px;float:left;text-align:'.'} #s{vertical-align:center} #b{height:5px}");
+      "#a{height:20px;float:left;text-align:'.'} #s{text-autospace:punctuation} #b{height:5px}");
   Context cx(p, false);
   auto boxes = layout(cx, viewport());
-  // A refused property is laid out as its initial value: the float as none, text-align as start and vertical-align as
-  // baseline, so the span's line (16px of the test font at line-height: normal, its anonymous block's) comes after #a.
+  // A refused property is laid out as its initial value: the float as none, text-align as start and text-autospace as
+  // normal, so the span's line (16px of the test font at line-height: normal, its anonymous block's) comes after #a.
   EXPECT_EQ(boxes[p.el("#a")], R(0, 0, 1280, 20));
   EXPECT_EQ(boxes[p.el("#s")], R(0, 20, 16, 16));
   EXPECT_EQ(boxes[p.el("#b")].y, px(20 + 16));
   std::vector<std::string> want = {"float (7)", "text-align: a string (character alignment in a table column) (7)",
-      "vertical-align: center (1b)"};
+      "text-autospace: punctuation (the pinned text defines it only by a reference outside the pin) (out)"};
   EXPECT_EQ(cx.refused.features, want);
   // Reported again at every layout, for the tree as it is.
   layout(cx, viewport(1000));

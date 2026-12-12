@@ -551,7 +551,8 @@ TEST(FirstLine, AnAtomicInlinesContentIsCheckedOnTheLine) {
     const char * sheet;
     const char * feature;
   } cases[] = {
-      {"<span id=s>X</span>", "#a::first-line{font-size:30px} #s{word-space-transform:ideographic-space}", "word-space-transform (1b)"},
+      {"<span id=s>X</span>", "#a::first-line{font-size:30px} #s{text-autospace:punctuation}",
+          "text-autospace: punctuation (the pinned text defines it only by a reference outside the pin) (out)"},
   };
   for (const K & k : cases) {
     Page p(std::string("<div id=a><span id=i>") + k.body + "</span></div>", std::string(kBase) + "#i{display:inline-block} " + k.sheet);
@@ -622,7 +623,8 @@ TEST(FirstLine, Refusals) {
       {"<div id=a>X<img id=s></div>", "#a::first-line{font-size:30px} #s{width:1em}", nullptr},
       {"<div id=a><details id=s open></details></div>", "#a::first-line{font-size:30px} #s{display:inline-block}", nullptr},
       {"<div id=a><div id=b>X</div></div>", "#a::first-line{font-size:30px} #b{font-size:10px}", nullptr},
-      {"<div id=a>X</div>", "#a::first-line{white-space:pre}", "::first-line: white-space-collapse other than its element's (1b)"},
+      // Its white space is the line's own (FirstLine.WhiteSpaceAndWrapModeAreTheLinesOwn, test_text.cpp).
+      {"<div id=a>X</div>", "#a::first-line{white-space:pre}", nullptr},
       // The text properties a span reads are the line's own (FirstLine.TextPropertiesAreTheLinesOwn, test_text.cpp).
       {"<div id=a>X</div>", "#a::first-line{text-transform:uppercase}", nullptr},
       {"<div id=a>X</div>", "#a::first-line{font-kerning:none}", nullptr},
@@ -630,23 +632,26 @@ TEST(FirstLine, Refusals) {
           "#a{text-transform:uppercase} #a::first-line{text-transform:uppercase} #b{text-transform:none} #b::first-line{color:red}",
           nullptr},
       // Checked as the text they are set in: the root inline box's on the line, and a box's there.
-      {"<div id=a>X</div>", "#a::first-line{word-space-transform:ideographic-space}", "word-space-transform (1b)"},
+      {"<div id=a>X</div>", "#a::first-line{text-autospace:punctuation}",
+          "text-autospace: punctuation (the pinned text defines it only by a reference outside the pin) (out)"},
       {"<div id=a><span id=s>X</span></div>", "#a::first-line{text-emphasis-style:dot} #s{font-size:10px;line-height:12px}",
           nullptr},
       {"<div id=a><div id=b>X</div></div>",
           "#a{white-space:pre} #a::first-line{white-space:pre} #b{white-space:normal} #b::first-line{color:red}",
-          "::first-line: white-space-collapse other than its element's (1b)"},
+          nullptr},
   });
 }
 
 // A box's style on the first line is checked as its own is, and what its own was refused for is not refused again.
 TEST(FirstLine, ARefusalIsNotRepeatedForTheLine) {
   Page p("<div id=a><span id=s>X</span></div>",
-      std::string(kBase) + "#a::first-line{font-size:30px} #s{word-space-transform:ideographic-space}");
+      std::string(kBase) + "#a::first-line{font-size:30px} #s{text-autospace:punctuation}");
   Context cx(p, false);
   Laid l;
   ASSERT_NO_FATAL_FAILURE(lay(l, cx));
-  EXPECT_EQ(std::count(cx.refused.features.begin(), cx.refused.features.end(), std::string("word-space-transform (1b)")), 1);
+  EXPECT_EQ(std::count(cx.refused.features.begin(), cx.refused.features.end(), std::string(
+                "text-autospace: punctuation (the pinned text defines it only by a reference outside the pin) (out)")),
+      1);
 }
 
 // ---- ::first-letter (CSS Pseudo 4, 3) ----

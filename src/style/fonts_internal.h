@@ -68,6 +68,12 @@ typedef struct GLAY_FontCache {
   size_t cap, count;
 } GLAY_FontCache;
 
+/** Copy `fonts`, whose `size` covers at least `provider`, into `out`: a shorter struct's later members are NULL. */
+void glay__fonts_copy(GLAY_Fonts * out, const GLAY_Fonts * fonts);
+
+/** The faces the table's `match` gives the generic family `name`, as glay__font_cache_find(). */
+GLAY_Result glay__font_cache_generic(GLAY_FontCache * cache, const char * name, const GLAY_FontEntry ** out, GLAY_Error * error);
+
 /** Check `fonts` (NULL: none) and keep a copy. ::GLAY_ERR_INVALID naming `fonts` for a table without its size or `match`. */
 GLAY_Result glay__font_cache_init(GLAY_FontCache * cache, const GLAY_Fonts * fonts, const GLAY_Allocator * a, GLAY_Error * error);
 void glay__font_cache_free(GLAY_FontCache * cache);

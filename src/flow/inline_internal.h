@@ -58,7 +58,7 @@ typedef struct GLAY_InlineProps {
 
 /** How many properties a ::first-line can set over its originating element that inline layout reads (the font, the
     line height, the spacing, the numeric variants, and the text properties a span reads, ::GLAY_TEXT_FIRST_LINE_PROPS). */
-enum { GLAY_FIRST_LINE_PROPS = 9 + GLAY_TEXT_FIRST_LINE_PROPS };
+enum { GLAY_FIRST_LINE_PROPS = 11 + GLAY_TEXT_FIRST_LINE_PROPS };
 
 /** Inline layout's state in a context: one per context, shared by its block modes. */
 typedef struct GLAY_InlineEnv {
@@ -103,6 +103,10 @@ typedef struct GLAY_InlineEnv {
   GUNI_Allocator sa_alloc;
   bool sa_failed;
   uint64_t sa_made;
+  /* What asking for a face in a presentation failed with while a paragraph was made (presentation_face()). */
+  GLAY_Result presentation_failed;
+  /* The group alignment of the lines being laid out (glay__inline_layout()'s); zeroed otherwise. */
+  GLAY_TextGroup group;
   /* The text properties (text.c): their ids, the hyphenators of the context's patterns, and the styled tree whose
      `lang` gives each element's content language (NULL, or a tree without it: no language is known). */
   GLAY_TextProps t;
@@ -258,39 +262,12 @@ GLAY_Result glay__inline_check_style(GLAY_InlineEnv * env, const GMARK_CSS_Compu
 GLAY_Result glay__inline_check_container(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style,
     const GMARK_CSS_Flow * flow, GLAY_InlineRefuseFn refuse, void * user, bool * settable, GLAY_Error * error);
 
-/**
- * A style set inside an inline formatting context: `container` the block container's, `child` its own; `box`: it is
- * an inline box's (not text's, whose style is an element's that generates no box here); `shifted` the nearest inline box
- * it is inside whose vertical-align moves its content (NULL for none, and for text). The paragraph-wide properties must
- * be the container's, in a column every box must be at the container's metrics, and a box in a shifted box must be one
- * whose place on a line can be told from its content's (inline.c, tree_baseline()). White space is each box's own (CSS
- * Text 3, 4.1.1 and 5.1), in a ruby annotation as anywhere. `annotation`: it is a ruby annotation's, or inside one,
- * whose text is set in a track of its own and not on the column's axis.
- */
-GLAY_Result glay__inline_check_nested(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container,
-    const GMARK_CSS_Computed_Style * shifted, const GMARK_CSS_Computed_Style * child,
-    bool box, bool annotation, GLAY_InlineRefuseFn refuse, void * user, GLAY_Error * error);
-
-/**
- * Whether text set in `inner` makes a line box contribution (CSS 2 §10.8.1) other than text set in `outer` would: a face
- * of other metrics, another size or used line height, or a baseline `inner` moves. The predicate
- * glay__inline_check_nested() refuses by.
- */
-GLAY_Result glay__inline_contribution_differs(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * outer,
-    const GMARK_CSS_Computed_Style * inner, bool * differ, GLAY_Error * error);
-
 /** Text set in a `display: contents` element's style `text`, directly in the inline box of style `outer` (the block
     container's for the root inline box, `root`): refused where its first available font's ascent less descent is not
     the box's, the box's line height is not `normal`, and either the box's strut is not counted (the line height quirks)
     or the box's line height is less than the difference. */
 GLAY_Result glay__inline_check_loose_text(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * outer, bool root,
     const GMARK_CSS_Computed_Style * text, GLAY_InlineRefuseFn refuse, void * user, GLAY_Error * error);
-
-/** An inside ::marker's style (CSS Lists 3, 3.5), an inline box beside `container` and `shifted` as
-    glay__inline_check_nested() has it, whose `unicode-bidi: isolate` (the UA sheet's) is taken: its content is one span. */
-GLAY_Result glay__inline_check_marker(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container,
-    const GMARK_CSS_Computed_Style * shifted, const GMARK_CSS_Computed_Style * style,
-    GLAY_InlineRefuseFn refuse, void * user, GLAY_Error * error);
 
 /** Whether a style's vertical-align moves what is inside its box off that box's baseline: an alignment other than the
     baseline, or a shift. */
@@ -441,6 +418,8 @@ typedef struct GLAY_InlineOut {
   GLAY_Unit clamp_end;  ///< When found: where the content ends (the last line before the clamp point, and an initial letter), in that frame.
   GLAY_InlineRefusal refused[GLAY_INLINE_REFUSALS_MAX];
   size_t refused_count;
+  bool has_line_room;  ///< A line that is not phantom or suppressed.
+  GLAY_Unit line_room; ///< With `has_line_room`: the least room left on those lines, never negative.
 } GLAY_InlineOut;
 
 /** An atomic inline of a paragraph, as its block container found it: laid out, or measured. */
@@ -454,6 +433,9 @@ typedef struct GLAY_InlineAtom {
   GLAY_Intrinsic contribution;
 } GLAY_InlineAtom;
 
+/** The `text-group-align` of `style`, as a ::GLAY_TextGroupAlign. */
+uint8_t glay__inline_text_group(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style);
+
 /**
  * Lay out the inline formatting context of `box` (glay__inline_owner()), whose content box is `content_inline` long
  * and begins at `origin` in its fragment, in its used `flow`: each line becomes a fragment with no box, a child of
@@ -462,10 +444,12 @@ typedef struct GLAY_InlineAtom {
  * down (GLAY_LineClamp); the lines after a clamp point between two of them are marked visually suppressed in `builder`,
  * and the line a block overflow ellipsis goes on holds it as content (glay__inline_fragment_mark()). `percent_block` is what
  * a block-axis percentage of a box in it resolves against (an inline initial letter's `height`; NULL: indefinite).
+ * `group` is the group alignment its line boxes are in (CSS Text 4, `text-group-align`; zeroed: none).
  */
 GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Unit content_inline,
     const GLAY_Size * percent_block, GLAY_LogicalOffset origin, const GLAY_InlineAtom * atoms, size_t atom_count, const GLAY_LineClamp * clamp,
-    GLAY_FragmentBuilder * builder, const GLAY_Allocator * a, GLAY_InlineOut * out, bool * clamped, GLAY_Error * error);
+    const GLAY_TextGroup * group, GLAY_FragmentBuilder * builder, const GLAY_Allocator * a, GLAY_InlineOut * out, bool * clamped,
+    GLAY_Error * error);
 
 /**
  * The min-content and max-content sizes of the inline formatting context of `box` (glay__inline_owner()), its content

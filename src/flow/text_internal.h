@@ -101,24 +101,11 @@ void glay__text_store_free(GLAY_TextStore * s);
 typedef GLAY_Result (*GLAY_TextRefuseFn)(void * user, const char * feature, const char * step, GLAY_Error * error);
 
 /**
- * The values of `style` that apply to its text and that layout-inline has no field for, or that a later step builds:
- * each refused by name. What is taken is set by glay__text_span(). `provider`: the context has a fallback font provider.
+ * The values of `style` that apply to its text and that layout does not build: each refused by name. What is taken is set
+ * by glay__text_span().
  */
-GLAY_Result glay__text_check_span(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style, bool provider,
-    GLAY_TextRefuseFn refuse, void * user, GLAY_Error * error);
-
-/** The values of a block container's `style` that its paragraph takes and that are not built, each refused by name. */
-GLAY_Result glay__text_check_paragraph(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style,
-    GLAY_TextRefuseFn refuse, void * user, GLAY_Error * error);
-
-/**
- * What layout-inline takes for a whole paragraph and CSS sets per element: refused for an inline box (or its text) whose
- * value is not its block container's. `hyphens: auto` in a language with no patterns is refused here too, `lang` being
- * the element's language and `hyph` the context's patterns. In a ruby annotation (`annotation`) its text-justify is not
- * compared: the ruby's verdict reads it.
- */
-GLAY_Result glay__text_check_nested(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * container,
-    const GMARK_CSS_Computed_Style * style, bool annotation, GLAY_TextRefuseFn refuse, void * user, GLAY_Error * error);
+GLAY_Result glay__text_check_span(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style, GLAY_TextRefuseFn refuse,
+    void * user, GLAY_Error * error);
 
 /** `hyphens: auto` on `style`, whose element is in `lang`, with no patterns for it: refused by name (reported, not silent). */
 GLAY_Result glay__text_check_hyphens(const GLAY_TextProps * t, const GLAY_Hyphenation * hyph, const GMARK_CSS_Computed_Style * style,
@@ -128,7 +115,7 @@ GLAY_Result glay__text_check_hyphens(const GLAY_TextProps * t, const GLAY_Hyphen
 bool glay__text_hyphenates(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style);
 
 /** How many text properties a span reads that a ::first-line can set (::glay__text_first_line_props()). */
-enum { GLAY_TEXT_FIRST_LINE_PROPS = 24 };
+enum { GLAY_TEXT_FIRST_LINE_PROPS = 32 };
 
 /** The text properties layout reads per span (font features and variations, `text-transform`, the emphasis marks, the
     spacing and trimming of CSS Text 4, and those a span is checked for) that
@@ -136,11 +123,6 @@ enum { GLAY_TEXT_FIRST_LINE_PROPS = 24 };
     (::GLAY_TEXT_FIRST_LINE_PROPS long); how many. */
 size_t glay__text_first_line_props(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * first,
     const GMARK_CSS_Computed_Style * origin, GMARK_CSS_Property_Id * ids);
-
-/** The text properties layout-inline takes once for a paragraph that a ::first-line `first` gives values other than its
-    element `origin`, each refused by name (1b): the first line's paragraph is set with the block's. */
-GLAY_Result glay__text_check_first_line(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * first,
-    const GMARK_CSS_Computed_Style * origin, GLAY_TextRefuseFn refuse, void * user, GLAY_Error * error);
 
 /** Whether `style`'s `font-variant-alternates` has a functional value, one that names a feature value of
     `@font-feature-values` (CSS Fonts 4, 6.8): every value but `normal` and `historical-forms`. */
@@ -167,17 +149,36 @@ GLAY_Result glay__text_span(const GLAY_TextProps * t, const GMARK_CSS_Computed_S
     const GFNT_ShapeFeature * alternates, size_t alternate_count, GLAY_Lang lang, GLAYINLINE_TextStyle * ts, GLAY_TextStore * store,
     GLAY_Error * error);
 
+/** `line-padding` of `style`, px (CSS Text 4, #line-padding). */
+double glay__text_line_padding(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style);
+
 /** The spacing values (`text-autospace`, `text-spacing-trim`) of `style`, as a span's ::GLAYINLINE_TextSpacingValues. */
 void glay__text_spacing(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style, GLAYINLINE_TextSpacingValues * out);
 
 /**
- * The paragraph options a block container's `style` sets (line breaking, word breaking, wrapping, hyphenation, justification,
- * tabs, hanging punctuation and the spacing defaults). `strut` is the root inline box's span style, whose first face's space
- * a `tab-size` number counts in; `letter` and `word` its letter- and word-spacing in px. `hyphens: auto` is left manual,
- * with no hyphenator: the patterns are each span's language's, which the caller sets.
+ * The text properties of `style` that apply to text, and so to each inline box, as layout-inline's box rules. `strut` is
+ * the root inline box's span style, whose first face's space a `tab-size` number counts in. `hyphens: auto` is
+ * ::GLAYINLINE_HYPHENS_AUTO here; the caller makes it manual where no span has patterns.
  */
-void glay__text_paragraph(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style, const GLAYINLINE_TextStyle * strut,
-    GLAYINLINE_ParagraphOptions * po);
+void glay__text_rules(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style, const GLAYINLINE_TextStyle * strut,
+    GLAYINLINE_TextRules * out);
+bool glay__text_rules_equal(const GLAYINLINE_TextRules * a, const GLAYINLINE_TextRules * b);
+
+/** A `hyphenate-limit-zone` calculation, resolved against each line's width, and the zoom of its element. */
+typedef struct GLAY_TextZone {
+  const GMARK_CSS_Value * value;
+  double zoom;
+} GLAY_TextZone;
+
+/**
+ * The paragraph options a block container's `style` sets: its own (`text-wrap-style`, the hyphenation limits of the block,
+ * the spacing defaults) and, from `line`, the root inline box's text rules (the ::first-line's on the first line, else
+ * `style`). `hyphens: auto` is left manual, with no hyphenator: the patterns are each span's language's, which the caller
+ * sets. `zone` is where a `hyphenate-limit-zone` that is a calculation is kept, for the paragraph options to point at:
+ * it lasts as long as the paragraph.
+ */
+void glay__text_paragraph(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Computed_Style * line,
+    const GLAYINLINE_TextStyle * strut, GLAY_TextZone * zone, GLAYINLINE_ParagraphOptions * po);
 
 /** `text-emphasis-style` of `style`: whether it has marks, and the annotation (kind, position, mark) for a span with them.
     The caller sets the range and the style. */

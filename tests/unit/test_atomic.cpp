@@ -375,8 +375,8 @@ TEST(Atomic, WhatIsRefusedIsNamed) {
   } cases[] = {
       {"<div>X<span class=ib>Y</span></div>", "", nullptr},
       {"<div>X<span id=a>Y</span></div>", "#a{display:inline flow-root}", nullptr},
-      {"<div>X<span class=ib>Y</span></div>", ".ib{vertical-align:center}", "vertical-align: center (1b)"},
-      {"<div>X<span id=a>Y</span></div>", "#a{vertical-align:center}", "vertical-align: center (1b)"},
+      {"<div>X<span class=ib>Y</span></div>", ".ib{vertical-align:center}", nullptr},
+      {"<div>X<span id=a>Y</span></div>", "#a{vertical-align:center}", nullptr},
       {"<div>X<span id=a>Y</span></div>", "#a{vertical-align:top}", nullptr},
       // An inline-block is aligned by its baseline of the kind its alignment names (Atomic.ItsBaselineSetIsItsLines).
       {"<div>X<span class=ib>Y</span></div>", ".ib{alignment-baseline:central}", nullptr},
@@ -426,13 +426,13 @@ TEST(Atomic, WhatIsRefusedIsNamed) {
 }
 
 // A refusal is one of its node, pseudo-element and feature, reported once at each layout however many sites find it: an
-// inline-block's `vertical-align: center` is found by box generation and again by the inline layout that aligns it, and
+// inline-block's `text-autospace: punctuation` is found by box generation and again by the inline layout that aligns it, and
 // an inline box's by box generation and by the layout of each line it is on. A hundred of them are a hundred, and a
 // second layout, its result cached, reports them again.
 TEST(Atomic, ARefusalFoundAtTwoSitesIsReportedOnce) {
-  for (const char * sheet : {".ib{vertical-align:center}"}) {
+  for (const char * sheet : {".ib{text-autospace:punctuation}"}) {
     Page p("<div style='width:20px'>X <span class=ib id=a>Y</span> X <span id=b>Z Z Z</span></div>",
-        kBase + sheet + " #b{vertical-align:center}");
+        kBase + sheet + " #b{text-autospace:punctuation}");
     Context cx(p, false);
     Laid l;
     ASSERT_NO_FATAL_FAILURE(lay(l, cx));
@@ -442,7 +442,7 @@ TEST(Atomic, ARefusalFoundAtTwoSitesIsReportedOnce) {
   {
     // The element and its ::before refused for the same feature: two refusals.
     Page p("<div>X <span class=ib id=a>Y</span></div>",
-        kBase + "#a,#a::before{vertical-align:center} #a::before{content:'Z';display:inline-block}");
+        kBase + "#a,#a::before{text-autospace:punctuation} #a::before{content:'Z';display:inline-block}");
     Context cx(p, false);
     Laid l;
     ASSERT_NO_FATAL_FAILURE(lay(l, cx));
@@ -453,7 +453,7 @@ TEST(Atomic, ARefusalFoundAtTwoSitesIsReportedOnce) {
   for (int i = 0; i < 100; i++) {
     many += "X <span class=ib>Y</span> ";
   }
-  Page p("<div style='width:20px'>" + many + "</div>", kBase + ".ib{vertical-align:center}");
+  Page p("<div style='width:20px'>" + many + "</div>", kBase + ".ib{text-autospace:punctuation}");
   Context cx(p, false);
   {
     Laid l;

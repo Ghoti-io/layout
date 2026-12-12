@@ -1468,22 +1468,16 @@ whose pair is the same is not. A break between two characters is then allowed
 by their nearest common ancestor's `text-wrap-mode`, as CSS Text 3 (5.1) has
 it, and a br in one is a segment break under its white space. Line heights are
 not the element's: the glyphs directly in an inline box are placed by that
-box's layout bounds (CSS Inline 3, 4.6), so the text and the br are given the
-line height of the box they are in, which places them as that box's own text
-when their first available font has the box's ascent and descent at the box's
-size. Where the box's `line-height` is not `normal` its bounds come from its own
-first available font alone ("ignoring glyphs from other fonts"), and a span of
-layout-inline's is placed by its own font's metrics, so text of another font is
-given the box's line height L less the difference d between the two fonts'
-ascent less descent: that puts the span inside the box's bounds, and the box's
-strut, which is counted, decides the line (the corpus's
-`contents-font-line-height`, as Firefox lays it out; Chromium counts the text's
-own extent). Under the line height quirks the box counts only through that
-text, and where L is less than d no line height of the span's stays inside, so
-those are refused (1b, below). The pinned
-browsers differ here (the corpus's `contents-white-space`): Firefox lays the
-text out on the box's line height, as the text says; Chromium counts the text's
-own (an 80px line where the box's lines are 20px) but not a br's.
+box's layout bounds (CSS Inline 3, 4.6). Where the box's `line-height` is not
+`normal` its bounds come from its own first available font alone ("ignoring
+glyphs from other fonts"), so the text of a `display: contents` element in it is
+given to layout-inline with `box_bounds`: it adds nothing to the line's height
+beyond what the box it is in does, whatever its font. Under `line-height:
+normal` the box's bounds take in the glyphs in it, and the text counts its own.
+The pinned browsers differ here (the corpus's `contents-white-space` and
+`contents-font-line-height`): Firefox lays the text out on the box's line
+height, as the text says; Chromium counts the text's own (an 80px line where the
+box's lines are 20px) but not a br's.
 
 A `font-size` of zero is passed through as it is: its text takes no room and
 its content area has no height, so with `line-height: normal` or a number its
@@ -1695,8 +1689,8 @@ alignment is given to layout-inline as the parent's dominant baseline raised by
 how far the parent's baseline of that kind is above it. Each of these heights is
 layout-inline's own reading of a face (its BASE table, else Appendix A.2's
 stand-ins), read from a one-character paragraph laid out in that face with that
-dominant baseline, not computed again in layout. `vertical-align: center` is
-refused (1b): layout-inline has no shift that centers a box in the line box.
+dominant baseline, not computed again in layout. `vertical-align: center` puts
+the middle of what it moves on the middle of the line box.
 
 **The line height quirks** (steps 3.3e and 3.9f; the Quirks Mode Standard
 §3.3 and §3.4, pinned with the other texts, §11). The text applies both quirks
@@ -1760,27 +1754,16 @@ corpus). Both are laid out in rows and in columns alike:
   style="vertical-align: text-top; font-size: 10px">Y</span></span>` in a 20px
   Ahem block of 50px lines: a 50px line, not 51px). Each has a unit test.
 - **Only what stays on a line counts.** Collapsible white space removed at a
-  line's start or end, before a forced break included, adds nothing to its
-  height (`removed_space_no_height`): `<img> ` in a table cell is the image's
+  line's start or end, before a forced break included, or removed by
+  collapsing inside a line, adds nothing to its height
+  (`removed_space_no_height`): `<img> ` in a table cell is the image's
   height. A space that stays is text of the box it is in, whose line height
   then counts. The text's note on Firefox keeping a line's last space is
   commented out of it, and is not followed.
 
-What layout-inline cannot express of the quirks is refused (1b), in either
-mode: a collapsible space that collapses away inside a line, after another
-collapsible space (CSS Text 3 §4.1.1), is counted by layout-inline in its own
-style, where the quirks count only what stays. Where the space that stays
-makes the same contribution (face metrics, size, used line height and shift),
-or text of the same run follows it, that changes nothing, and so does a
-sequence with no content after it before a forced break or the end of the
-block, which is at a line's end and removed whole; otherwise it is
-refused as `collapsible white space that collapses away inside a line after
-white space of another font, line-height or vertical-align, in quirks or
-limited-quirks mode (its line height)`. The smallest case is `X <span
-style="line-height:80px"> </span><img>` in a block of `line-height: 20px`,
-whose line is 20px tall and which layout-inline would make 80px. It waits on
-`removed_space_no_height` covering white space that collapses away anywhere
-on a line, not only at its start and end.
+A space that collapsing removes anywhere on a line adds nothing either: `X
+<span style="line-height:80px"> </span><img>` in a block of `line-height: 20px`
+is a 20px line.
 
 The probes the two browsers disagree on are not in the corpus: an empty inline
 box with only block-axis padding or margin (Chromium sets it aside, Firefox
@@ -1819,10 +1802,13 @@ registry lacks reads as its initial value:
   content language maps to, `text-transform` with the language's case mapping
   (Turkish and Azerbaijani, Lithuanian), `text-combine-upright` (no effect in
   horizontal text), `text-autospace` and `text-spacing-trim`,
-  `font-variant-emoji`, and `hyphenate-character`. layout-inline chooses among
-  a span's faces by its emoji presentation but asks a fallback font provider
-  for a face by character alone, so with a provider a value other than
-  `normal` is refused (1b). A `hyphenate-character` string longer than the 8
+  `font-variant-emoji`, `hyphenate-character`, `word-space-transform`,
+  `line-padding` and `line-fit-edge`. layout-inline chooses among a span's faces
+  by its emoji presentation, and for a character none of them has in that
+  presentation asks layout for a face: the fonts table's `presentation`
+  callback; without one, for an emoji presentation, the faces the table's
+  `match` gives the generic family `emoji`; else the fallback provider's face
+  where it is of that presentation (color glyphs, or none). A `hyphenate-character` string longer than the 8
   characters layout-inline takes is cut to the longest start of whole grapheme
   clusters within 8 (CSS Text 4: the UA "may truncate the used value" but "must
   not truncate only part of a typographic character unit"), which is empty when
@@ -1831,17 +1817,40 @@ registry lacks reads as its initial value:
   of such a node, and not for a pseudo-element's text, for what an element
   shows in place of its content, or for one character of a longer node that a
   ::first-letter or a block overflow ellipsis sets apart.
-- Per paragraph, its block container's: `line-break`, `word-break` (with
-  `auto-phrase`, and `manual`, under which no word-list segmenter is made),
-  `overflow-wrap`, `text-wrap-style`, `hyphens` and `hyphenate-limit-chars`,
-  `text-justify` (`ruby`; `no-compress`, which asks nothing of layout-inline,
-  whose justification never reduces spacing, is the value beside it or `auto`
-  alone), `tab-size` (a number of the container's space advances with its
-  letter- and word-spacing, or a length, saturated at layout's largest), and
-  `hanging-punctuation`. layout-inline takes these once a paragraph, so an
-  inline box whose value differs from its container's is refused by name (1b).
-  `hyphenate-limit-zone`, `-lines` and `-last` apply to block containers (CSS
-  Text 4, 6.4), so an inline box's value does nothing (see "Hyphenation").
+- Per inline box, and for the paragraph from the style of its root inline box
+  (the block container's, or its `::first-line`'s on the first line):
+  `line-break`, `word-break` (with `auto-phrase`, and `manual`, under which no
+  word-list segmenter is made), `overflow-wrap`, `hyphens` and
+  `hyphenate-limit-chars`, `text-justify` (`ruby`; `no-compress`, which asks
+  nothing of layout-inline, whose justification never reduces spacing, is the
+  value beside it or `auto` alone), `tab-size` (a number of the block
+  container's space advances with its letter- and word-spacing, or a length,
+  saturated at layout's largest) and `hanging-punctuation`. A box whose values
+  are its parent's takes its parent's; a `display: contents` element whose
+  values differ is a box of its own, as for white space.
+- `text-group-align`, a block container's and not inherited: the line boxes of
+  its block formatting context, its descendants' included, are each padded by
+  the shortest room left on any of them (before alignment; 0 where one
+  overflows), and `text-align` works in the rest. The box is laid out once to
+  find that room and again with it; line breaking does not change. A box that
+  begins a formatting context of its own is skipped, and a descendant with its
+  own `text-group-align` groups its lines itself, the outer box still counting
+  their room. Padding a line's left (top) side (`right`, `center`, `end` in a
+  left-to-right block, `start` in a right-to-left one, and either of the last
+  two under `unicode-bidi: plaintext`) is refused (1b, below).
+- The block container's alone: `text-wrap-style`, `hyphenate-limit-zone`,
+  `-lines` and `-last` (CSS Text 4, 6.4), which an inline box's value does
+  nothing to (see "Hyphenation").
+- Breaking and white space: `wrap-before` and `wrap-after` (on inline boxes and
+  atomic inlines), `wrap-inside` (on inline boxes), and `white-space-trim`: an
+  inline box's own, and for a block container `discard-inner` at the start of
+  the paragraph that begins it and the end of the one that ends it (its
+  `discard-before` and `discard-after` are outside it, where a block's edges
+  leave no collapsible white space). `white-space` is a shorthand that resets
+  `white-space-trim`.
+- A `wbr` element (the HTML Standard's `display-outside: break-opportunity`) is
+  no box but a U+200B in the box it is in, in its own style, which
+  `word-space-transform` expands as it does one in the text.
 - `inline-sizing: stretch`: the inline box's margin box fills its line box in
   the block axis, which the line box does not grow for.
 
@@ -2251,16 +2260,14 @@ by the entry for its own content language (CSS Text 4: "the content language
 element's or the longest prefix of it ending at a subtag. An element in a
 language no entry serves is refused by name (step `-`, the caller's to give),
 and its text is hyphenated by hand only. layout-inline asks one hyphenator for
-the paragraph, telling it a span's OpenType language system, so layout gives
-it a table from each system the paragraph's spans are set in to their
-patterns. Where two spans of a paragraph are set in one system and their
-languages have other patterns (two languages one system stands for, or
-`font-language-override`), they cannot be told apart: that is refused (1b), and
-both are hyphenated with the patterns of the first in the paragraph.
+the paragraph, telling it each span's `hyphenation_key`, which layout sets to
+name the span's patterns, so two languages of one OpenType language system are
+each broken by their own.
 
 `hyphenate-limit-zone` (a length, scaled by the zoom as every computed length,
 plus a fraction of the line's width; a calculation that is not such a sum with
-neither part negative is refused, 1b, and laid out as 0), `hyphenate-limit-lines`
+neither part negative, `min(8px, 10%)`, is resolved against each line's width,
+one below 0 being 0), `hyphenate-limit-lines`
 and `hyphenate-limit-last` are the block container's, given to layout-inline
 with the paragraph. Where a paragraph is laid out by more than one call (the
 ::first-line's paragraph and then its element's, or a text-fit line laid
@@ -2539,15 +2546,15 @@ formatted line ("If no such line exists, it has no first formatted line"), so
 neither its `::first-line` nor its `::first-letter` applies to anything, and a
 block after that child is set in its own style.
 
+The text properties apply on a first line as to any text: what layout-inline
+takes per span or per box is read from the line's own styles, its white space
+and line-breaking rules included, since the first line is a paragraph of its
+own.
+
 Refused: without `style_with_parents`, more than one `::first-line`
 on a line, a box on the line that the `::first-line` changes, or a block whose
 line style is not the `::first-line` as its element has it, or an atomic
-inline under a `::first-line` that changes what its content inherits (`-`); a
-`white-space-collapse`, `text-wrap-mode`, `line-break`, `word-break`,
-`overflow-wrap`, `hyphens`, `hyphenate-limit-chars`, `tab-size`,
-`hanging-punctuation`, `text-justify` or `text-wrap-style` other than its
-element's (1b: the paragraph's, one for its whole text in layout-inline, and
-the first line's paragraph is made with the block's); and the ledger's properties, where the `::first-line`'s value is not
+inline under a `::first-line` that changes what its content inherits (`-`); and the ledger's properties, where the `::first-line`'s value is not
 its element's (each for the ledger row's step).
 
 *`::first-letter`.* A block container's `::first-letter` that sets anything
@@ -3182,17 +3189,7 @@ state reaches it in them.
   `ex units without the font's metric`, and likewise `ch`, `cap`, `ic`, `lh`
   and the root forms (step `-`). The reporting form lays the style out with
   the assumed value.
-- What layout-inline has no alignment for (1b): `vertical-align: center`
-  (layout-inline has `top` and `bottom` but no centering against the line box).
 - A `text-align` string, character alignment in a table column (7).
-- A `display: contents` element's text whose first available font has another
-  ascent less descent than the box it is in, where that box's `line-height` is
-  not `normal`, under the line height quirks or on lines shorter than the
-  difference (1b): `<div style="line-height: 10px">X<span style="display:
-  contents; font-size: 40px">Y</span></div>` in 20px Ahem. The box's bounds
-  decide (CSS Inline 3, 4.6), and layout-inline places a span by its own font's
-  metrics, so the text is kept inside the box's bounds, which needs the box's
-  strut counted ("Inline formatting contexts" above).
 - What layout-inline does not yet build, on its own list (1b): a ruby annotation whose
   `white-space-collapse` differs from its block container's (layout-inline sets
   annotation text by the paragraph's); an inline box with a nonzero inline-axis
@@ -3202,35 +3199,23 @@ state reaches it in them.
   breaks").
 - The inline properties the property ledger refuses, on a style set in an
   inline formatting context (§9).
-- `vertical-align: top`, `bottom`, `text-top`, `text-bottom` or `middle` inside
-  an inline box whose `vertical-align` moves it (1b, "Line heights" above).
 - An `offset-path` that is a `url()` (markup): its path is the geometry of the
   SVG shape element it names, which markup does not give layout ("Motion
   paths" below).
-- What layout-inline cannot express of the line height quirks: white space
-  that collapses away inside a line (1b, above).
 - `leader()` in `content` (1b): it is a string repeated to fill the room left
   on its line between the content before and after it, at least one whole
   copy, aligned from the line's end edge (CSS Generated Content 3 §5), which only
   layout-inline knows once it has broken the line; it waits on a span in
   layout-inline that fills the rest of its line with a string.
-- The text property values layout-inline does not build (1b):
-  `font-variant-emoji` other than `normal` with a fallback font provider (it
-  is asked for a face by character, with no presentation; it waits on a
-  presentation parameter of the font provider), a `hyphenate-limit-zone`
-  calculation that is not a length plus a percentage with neither negative
-  (`min(8px, 10%)`), `hyphens: auto` in text of two languages with other
-  patterns in one OpenType language system (§12, "Hyphenation"; it waits on
-  layout-inline's hyphenator being told each span's content language),
-  `white-space-trim`, `word-space-transform`, `wrap-before`, `wrap-after` and
-  `wrap-inside` other than `auto`, `line-padding`, `line-fit-edge`,
-  `text-group-align`; each paragraph-wide property above where an inline box
-  differs from its container.
+- `text-group-align` where it pads a line's left (top) side (1b): layout-inline
+  narrows the line by the padding and reports its box and offset moved by it,
+  but leaves its glyphs and inline box pieces where they were. `<p
+  style="width: 200px">aa</p>` laid out with `text_group_align` `END`,
+  `text_group_space` 120 and left alignment gives a line whose box starts at 120
+  and glyphs that start at 0.
 - `font-variant-alternates`: a function whose name `@font-feature-values`
   defines differently for two families a span can be set in (font, below), and, without the styled tree's
   `feature_values`, any function (`-`).
-- A `::first-line` whose value of a text property layout-inline sets once for
-  a paragraph is not its element's (1b, above).
 - `text-autospace: punctuation` (out: the pinned text defines it only by a
   reference outside the pin).
 - `hyphens: auto` in a language no patterns were given for (`-`, above).

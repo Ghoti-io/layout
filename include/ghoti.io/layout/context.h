@@ -168,6 +168,15 @@ typedef struct GLAY_Fonts {
   GLAY_Result (*match)(void * user, const GFNT_FontQuery * query, GLAY_FontMatch * out, GLAY_Error * error);
   void * user;                    ///< Passed to `match`.
   GFNT_FontProvider provider;     ///< The fallback provider shaping asks for a character no listed face has; zeroed for none.
+  /**
+   * A face for `codepoint` in a presentation (CSS Fonts 4, `font-variant-emoji`, and a variation selector U+FE0E or
+   * U+FE0F in text): one with color glyphs (`COLR`, `SVG `, `CBDT` or `sbix`) where `emoji`, one without where not;
+   * NULL for none. Asked, with `user`, for a character no face of its text's list, nor one `provider` gave, has in that
+   * presentation; `script`, `language` and `primary` as GFNT_FontProvider::font_for has them. NULL: none; an emoji
+   * presentation is then taken from the generic family `emoji` of `match`, and a text one from `provider`.
+   */
+  const GFNT_Face * (*presentation)(void * user, uint32_t codepoint, GFNT_Tag script, GFNT_Tag language,
+      const GFNT_Face * primary, bool emoji);
 } GLAY_Fonts;
 
 /** @brief What a context is made with. Start from glay_context_options_default(). */

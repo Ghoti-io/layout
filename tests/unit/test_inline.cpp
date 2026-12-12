@@ -297,6 +297,21 @@ TEST(Lines, ADisplayContentsElementsTextIsSetInItsStyle) {
   }
 }
 
+// CSS Inline 3, 4.2, `baseline-shift: center`: the middle of a box, or of an atomic inline, on the middle of its line
+// box; on a ruby box the line-relative values are ignored (CSS Ruby 1).
+TEST(Lines, VerticalAlignCenterCentersInTheLineBox) {
+  // A 100px line made by `#t`: a 20px box's content at 40, a 10px inline-block at 45.
+  Page p("<div id=d><span id=t>x</span><span id=c>y</span><b id=a></b></div>",
+      std::string(kBase) + "#t{line-height:100px} #c{vertical-align:center} b{display:inline-block;width:10px;height:10px;"
+                           "vertical-align:center}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_EQ(l.at(p.el("#d")).h, px(100));
+  EXPECT_EQ(l.at(p.el("#c")).y, px(40));
+  EXPECT_EQ(l.at(p.el("#a")).y, px(45));
+}
+
 // Line heights in a `display: contents` element (CSS Display 3, 2.5): what it holds is directly in the box it is in,
 // whose layout bounds are its own (CSS Inline 3, 4.6), so neither the element's text nor its br makes a line of the
 // element's 80px (20px lines; the br ends one, Y is on the next, 40px), whatever its white space, nor does a multiple
@@ -307,8 +322,7 @@ TEST(Lines, ADisplayContentsElementsTextIsSetInItsStyle) {
 // fonts), and text of another font in it adds nothing (each line box below is the box's strut): on 80px lines of 20px
 // Ahem (46px above the baseline, 34px below), 40px Ahem (32px and 8px) or 10px Ahem; on lines of 2 (40px: 26px and
 // 14px) or 20px (16px and 4px), 40px Ahem; on a 20px box's 30px lines (21px and 9px), 10px Ahem. Under the line height
-// quirks, where the box counts only through that text, and on lines shorter than the difference between the two fonts'
-// ascent less descent (10px; 40px Ahem's 24px less 20px Ahem's 12px is 12px), it is refused.
+// quirks and on lines shorter than that difference too (below).
 TEST(Lines, ADisplayContentsElementHasNoStrut) {
   struct Case {
     const char * body;
@@ -338,34 +352,30 @@ TEST(Lines, ADisplayContentsElementHasNoStrut) {
     EXPECT_TRUE(cx.refused.features.empty()) << k.body;
     EXPECT_EQ(l.at(p.el("#a")).h, px(k.h)) << k.body;
   }
+  // Under the line height quirks, where a box counts only through text of its own, a contents element's text counts the
+  // box's bounds as the box's own text does, the root inline box's included; and on a line shorter than the difference
+  // between the two fonts it takes no more than the box's line height.
   const struct {
     const char * body;
     GLAY_DocumentMode mode;
-    const char * feature;
-  } refused[] = {
-      {"<div id=a style='font:20px/80px Ahem'>X<span class=c style='font-size:40px'>Y</span></div>", GLAY_DOCUMENT_QUIRKS,
-          "a display: contents element's text whose first available font has another ascent less descent than the box it "
-          "is in, under the line height quirks (the box's strut counts only through its text) (1b)"},
-      {"<div id=a style='font:20px/80px Ahem'>X<span class=c style='font-size:40px'>Y</span></div>",
-          GLAY_DOCUMENT_LIMITED_QUIRKS,
-          "a display: contents element's text whose first available font has another ascent less descent than the box it "
-          "is in, under the line height quirks (the box's strut counts only through its text) (1b)"},
-      // A block's padding does not set its root inline box's strut counting under the quirks (§3.4).
+    int h;
+  } quirks[] = {
+      {"<div id=a style='font:20px/80px Ahem'>X<span class=c style='font-size:40px'>Y</span></div>", GLAY_DOCUMENT_QUIRKS, 80},
+      {"<div id=a style='font:20px/80px Ahem'>X<span class=c style='font-size:40px'>Y</span></div>", GLAY_DOCUMENT_LIMITED_QUIRKS, 80},
       {"<div id=a style='font:20px/80px Ahem;padding-left:1px'>X<span class=c style='font-size:40px'>Y</span></div>",
-          GLAY_DOCUMENT_QUIRKS,
-          "a display: contents element's text whose first available font has another ascent less descent than the box it "
-          "is in, under the line height quirks (the box's strut counts only through its text) (1b)"},
-      {"<div id=a style='font:20px/10px Ahem'>X<span class=c style='font-size:40px'>Y</span></div>", GLAY_DOCUMENT_NO_QUIRKS,
-          "a display: contents element's text whose first available font's ascent less descent differs from the box it is "
-          "in by more than the box's line height (no line height of its own keeps it inside the box's) (1b)"},
+          GLAY_DOCUMENT_QUIRKS, 80},
+      {"<div id=a style='font:20px/80px Ahem'><span class=c style='font-size:40px'>Y</span></div>", GLAY_DOCUMENT_QUIRKS, 80},
+      {"<div id=a style='font:20px/30px Ahem'><span style='line-height:50px'><span class=c style='font-size:40px'>Y</span></span></div>",
+          GLAY_DOCUMENT_QUIRKS, 50},
+      {"<div id=a style='font:20px/10px Ahem'>X<span class=c style='font-size:40px'>Y</span></div>", GLAY_DOCUMENT_NO_QUIRKS, 10},
   };
-  for (const auto & k : refused) {
+  for (const auto & k : quirks) {
     Page p(k.body, std::string(kBase) + ".c{display:contents}");
     Context cx(p, false, k.mode);
     Laid l;
     ASSERT_NO_FATAL_FAILURE(lay(l, cx));
-    ASSERT_FALSE(cx.refused.features.empty()) << k.body;
-    EXPECT_EQ(cx.refused.features[0], k.feature) << k.body;
+    EXPECT_TRUE(cx.refused.features.empty()) << k.body;
+    EXPECT_EQ(l.at(p.el("#a")).h, px(k.h)) << k.body;
   }
 }
 
@@ -869,7 +879,7 @@ TEST(Refusals, InlineContentIsRefusedByName) {
   } cases[] = {
       {"<div>X</div>", "", nullptr},
       {"<div><span id=a>X</span></div>", "#a{vertical-align:top}", nullptr},
-      {"<div><span id=a>X</span></div>", "#a{vertical-align:center}", "vertical-align: center (1b)"},
+      {"<div><span id=a>X</span></div>", "#a{vertical-align:center}", nullptr},
       {"<div><span id=a>X</span></div>", "#a{display:inline-block}", nullptr},
       // An inline box of another writing mode is an inline-block, whose own text is vertical.
       {"<div><span id=a>X</span></div>", "#a{writing-mode:vertical-rl}", nullptr},
@@ -907,11 +917,10 @@ TEST(Refusals, InlineContentIsRefusedByName) {
       {"<div><span id=a>X</span></div>", "#a{vertical-align:text-top 5px}", nullptr},
       {"<div><span id=a>X</span></div>", "#a{vertical-align:middle sub}", nullptr},
       // Every baseline alignment-baseline and dominant-baseline name is taken (CSS Inline 3, 4.1 and 4.2.2), shifted or
-      // not; `vertical-align: center` has no shift in layout-inline.
+      // not.
       {"<div><span id=a>X</span></div>", "#a{alignment-baseline:central;baseline-shift:5px}", nullptr},
       {"<div><span id=a>X</span></div>", "#a{alignment-baseline:hanging}", nullptr},
       {"<div id=a>X<span>Y</span></div>", "#a{dominant-baseline:mathematical}", nullptr},
-      {"<div><span id=a>X</span></div>", "#a{vertical-align:center}", "vertical-align: center (1b)"},
       {"<div id=a>X</div>", "#a{text-align:'.'}", "text-align: a string (character alignment in a table column) (7)"},
       {"<div id=a>X</div>", "#a{text-align:justify-all}", nullptr},
       {"<div id=a>X</div>", "#a{text-transform:uppercase}", nullptr}, // the text properties are passed (test_text.cpp)
@@ -1200,24 +1209,18 @@ TEST(Quirks, ADisplayContentsElementsTextIsItsBoxs) {
   quirk_cases(cases, sizeof cases / sizeof cases[0]);
 }
 
-// What layout-inline cannot make under the quirks is refused by name, for its step 1b (design.md §12): a collapsible
-// space that collapses away inside a line is counted in its own style, harmless only after a space of the same
-// contribution, before text of its own run, or with no content after it on its line. An inline box with inline-axis border or padding makes a line box
-// contribution of its own on every line it is on, which is layout-inline's box's strut: laid out, as both pinned
-// browsers lay it out.
-TEST(Quirks, WhatLayoutInlineCannotMakeIsRefused) {
+// A collapsible space that collapsing removes inside a line (CSS Text 3, 4.1.1) counts nothing under the quirks, as one
+// removed at a line's start or end does. An inline box with inline-axis border or padding makes a line box contribution
+// of its own on every line it is on, its strut: as both pinned browsers lay it out.
+TEST(Quirks, OnlyWhatStaysOnALineCounts) {
   const std::string nested = "<div id=a style='line-height:20px'><span id=s style='line-height:80px;padding-left:2px'>"
                              "<span style='line-height:20px'>X</span></span></div>";
   const std::string atomic = "<div id=a><span id=s style='padding-left:2px;line-height:20px'><span class=ib></span></span></div>";
-  const char * const collapsed = "collapsible white space that collapses away inside a line after white space of another font, "
-                                 "line-height or vertical-align, in quirks or limited-quirks mode (its line height) (1b)";
-  // The span's space collapses away after the block's (20px): it would count 80px where nothing of the span stays.
-  const char * const refused[] = {
-      "<div id=a style='line-height:20px'><span class=ib></span> <span style='line-height:80px'> </span><span class=ib></span></div>",
-      "<div id=a style='line-height:20px'>X <span style='line-height:80px'> </span><span class=ib></span></div>",
-      "<div id=a style='line-height:20px'>X <span style='line-height:80px'> </span>Y</div>",
-  };
   static const QuirkCase laid[] = {
+      // The span's space collapses away after the block's (20px): nothing of the span stays.
+      {"<div id=a style='line-height:20px'><span class=ib></span> <span style='line-height:80px'> </span><span class=ib></span></div>", 20, 80},
+      {"<div id=a style='line-height:20px'>X <span style='line-height:80px'> </span><span class=ib></span></div>", 20, 80},
+      {"<div id=a style='line-height:20px'>X <span style='line-height:80px'> </span>Y</div>", 20, 80},
       // After a space of the same contribution (a bold face of Ahem's metrics): the block's 50px.
       {"<div id=a><span class=ib></span> <b> </b><span class=ib></span></div>", 50, 50},
       // Before text of its own run, which counts the 80px with it.
@@ -1239,18 +1242,6 @@ TEST(Quirks, WhatLayoutInlineCannotMakeIsRefused) {
     EXPECT_TRUE(at.refused.features.empty()) << mode;
     EXPECT_EQ(at.a.h, px(20)) << mode; // the box's 20px strut, the 10px atomic inline on its baseline
     EXPECT_EQ(at.s, R(0, 0, 22, 20)) << mode;
-    for (const char * body : refused) {
-      EXPECT_EQ(quirk_lay(body, mode).refused.features, (std::vector<std::string>{collapsed})) << body << " " << mode;
-    }
-  }
-  // No-quirks mode: every box's strut counts, and all of it is laid out.
-  EXPECT_TRUE(quirk_lay("<div id=a style='line-height:20px'><span id=s style='line-height:80px'><span style='line-height:20px'>"
-                        "X</span></span></div>",
-      GLAY_DOCUMENT_NO_QUIRKS)
-                  .refused.features.empty());
-  EXPECT_TRUE(quirk_lay(atomic, GLAY_DOCUMENT_NO_QUIRKS).refused.features.empty());
-  for (const char * body : refused) {
-    EXPECT_TRUE(quirk_lay(body, GLAY_DOCUMENT_NO_QUIRKS).refused.features.empty()) << body;
   }
 }
 

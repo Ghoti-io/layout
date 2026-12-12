@@ -279,6 +279,13 @@ typedef struct BlockLocal {
   bool bar_at_max, bar_at_min;
   GLAY_Unit bar_gutter;
   bool clamped;
+  /* CSS Text 4, `text-group-align`: the group alignment the box's line boxes and in-flow children have, its own
+     (`group_own`) or its space's, none in a box that begins a formatting context of its own; and the least room left on
+     those line boxes. A box with its own is laid out once to find that room, and again (`group_again`) with it. */
+  GLAY_TextGroup group;
+  bool group_own, group_found, group_again;
+  bool has_line_room;
+  GLAY_Unit line_room;
   /* Line clamping (CSS Overflow 4; design.md §12, "Line clamping"): the clamp counted through the box's content, its
      space's or, as a line-clamp container, its own pass's (`active` false: none counts here), and what it found. Once the
      clamp point is found, what the box had placed is kept (`snap`), and the children after it are laid out, placed and
@@ -711,6 +718,7 @@ static GLAY_Result ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * step,
     glay__child_space(&l->flow, l->content_inline, &l->child_percent_block, &l->content_block, l->content_inline,
         glay_step_space(step)->environment, &l->scrollport, &l->child_space);
     clamp_child_space(l, &l->child_space);
+    l->child_space.text_group = l->group;
     glay_step_layout(step, l->child, &l->child_space);
     return GLAY_OK;
   }
@@ -794,6 +802,7 @@ static GLAY_Result ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * step,
         &l->child_space);
   }
   clamp_child_space(l, &l->child_space);
+  l->child_space.text_group = l->group;
   glay_step_layout(step, l->child, &l->child_space);
   return GLAY_OK;
 }
@@ -1037,6 +1046,12 @@ static void inflow_line(BlockLocal * l, const GLAY_Fragment * line, GLAY_Logical
 
 /* Lay the inline formatting context out, its atomic inlines laid out: its lines are its content. A line box stops margins
    collapsing as a child box does; a phantom one is not there (CSS 2 §9.4.2). */
+/* A line box in the box with `room` left on it, among those `text-group-align` takes together. */
+static void line_room_take(BlockLocal * l, GLAY_Unit room) {
+  l->line_room = l->has_line_room ? glay_unit_min_of(l->line_room, room) : room;
+  l->has_line_room = true;
+}
+
 static GLAY_Result lay_inline(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
   GLAY_InlineOut io;
   GLAY_LogicalOffset origin;
@@ -1044,9 +1059,12 @@ static GLAY_Result lay_inline(const GLAY_BlockModeData * data, GLAY_ModeStep * s
   origin.inline_offset = glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped);
   origin.block_offset = content_block_start(l);
   if ((r = glay__inline_layout(data->inl, glay_step_box(step), &l->flow, l->content_inline, &l->child_percent_block, origin, l->atoms, l->atom_count,
-           l->clamp.active && !l->clamp_found ? &l->clamp : NULL, l->builder, glay_step_allocator(step), &io, &l->clamped,
+           l->clamp.active && !l->clamp_found ? &l->clamp : NULL, &l->group, l->builder, glay_step_allocator(step), &io, &l->clamped,
            error)) != GLAY_OK) {
     return r;
+  }
+  if (io.has_line_room) {
+    line_room_take(l, io.line_room);
   }
   for (size_t i = 0; i < io.refused_count; i++) {
     if ((r = refusal_add(glay_step_allocator(step), l, glay_step_box(step), io.refused[i].feature, io.refused[i].step, error)) !=
@@ -1104,6 +1122,10 @@ static GLAY_Result place(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Err
   absorb(l, glay_layout_result_deps(res));
   if ((r = refusals_take(l->allocator, l, res, error)) != GLAY_OK) {
     return r;
+  }
+  /* Its line boxes, unless it begins a formatting context of its own or follows the clamp point. */
+  if (o->has_line_room && !suppressed) {
+    line_room_take(l, o->line_room);
   }
   if (l->clamp.active && !l->clamp_found &&
       (glay_unit_cmp(l->child_margin_start, glay_unit_zero()) < 0 || glay_unit_cmp(l->child_margin_end, glay_unit_zero()) < 0 ||
@@ -1417,6 +1439,17 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
     l->inline_size = fixed->value;
   }
   l->independent = data->independent;
+  /* An anonymous block box's style is its parent's, whose property is the parent's own. */
+  {
+    uint8_t own = !measuring && !data->anonymous && data->inl ? glay__inline_text_group(data->inl, style) : 0;
+    if (own != GLAY_TEXT_GROUP_NONE) {
+      l->group_own = true;
+      l->group.align = own; /* with the space a pass before this one found (`group_found`), else none */
+    }
+    else if (!l->independent) {
+      l->group = glay_step_space(step)->text_group;
+    }
+  }
   glay__align_content(data->props, style_of(glay_step_box(step)), &l->align, &l->align_safety);
   /* An anonymous block box's style is its parent's, but it holds only inline-level content, whose margins margin-trim
      does not touch ("It has no effect on any margins of inline-level descendants"). */
@@ -2277,6 +2310,10 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
   }
   outputs.refusals = l->refusals;
   outputs.refusal_count = l->refusal_count;
+  if (!l->independent && l->has_line_room) {
+    outputs.has_line_room = true;
+    outputs.line_room = l->line_room;
+  }
   /* What this answer read: its used inline size, the two percentage bases, and the flow (design.md §4). */
   glay_deps_init(&deps);
   glay_deps_exact(&deps, l->orthogonal ? GLAY_FIELD_FIXED_BLOCK : GLAY_FIELD_FIXED_INLINE,
@@ -2301,6 +2338,9 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
   /* Whether a clamp counts through it, and how much of it is left, decides which of its content is suppressed and what
      it reports: every answer read it, the zeroed one included. */
   glay_deps_exact(&deps, GLAY_FIELD_LINE_CLAMP, glay_unit_zero());
+  if (!l->independent && !l->group_own) {
+    glay_deps_exact(&deps, GLAY_FIELD_TEXT_GROUP, glay_unit_zero());
+  }
   r = glay_layout_result_create(glay_step_allocator(step), frag, &outputs, &deps, space, out, error);
   glay_fragment_unref(frag);
   return r;
@@ -2920,12 +2960,24 @@ GLAY_Result glay__block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_
     else if (l->child) {
       return ask_child(data->props, step, l, error);
     }
-    if ((r = finish(data, step, l, &out, &again, error)) == GLAY_OK && (again || l->clamp_again)) {
+    r = finish(data, step, l, &out, &again, error);
+    if (r == GLAY_OK && !again && !l->clamp_again && l->group_own && !l->group_found && l->has_line_room &&
+        glay_unit_cmp(l->line_room, glay_unit_zero()) > 0) {
+      /* `text-group-align`: its line boxes all have that much room left, and it is laid out again with it. Line breaking
+         does not change, so the pass finds the same scrollbars and clamp point. */
+      glay_layout_result_unref(out);
+      out = NULL;
+      l->group_again = true;
+    }
+    if (r == GLAY_OK && (again || l->clamp_again || l->group_again)) {
       /* An `auto` scrollbar shows: the box is laid out again from the start, around its gutter, and a search for its
-         automatic clamp point starts again in it. Or the search lays it out again for its next pass. */
+         automatic clamp point starts again in it. Or the search lays it out again for its next pass, or the box's group
+         alignment does, with its space. */
       bool inline_bar = l->inline_bar, block_bar = l->block_bar;
+      bool group_found = l->group_found || l->group_again;
+      GLAY_Unit group_space = l->group_again ? l->line_room : l->group.space;
       ClampSearch search = l->search;
-      if (again) {
+      if (again || l->group_again) {
         memset(&search, 0, sizeof search);
       }
       block_free(a, l);
@@ -2937,6 +2989,8 @@ GLAY_Result glay__block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_
       l->inline_bar = inline_bar;
       l->block_bar = block_bar;
       l->search = search;
+      l->group_found = group_found;
+      l->group.space = group_space;
       *local = l;
       if ((r = start(data, step, l, &waiting, error)) != GLAY_OK || waiting) {
         return r;

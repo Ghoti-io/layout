@@ -234,6 +234,8 @@ TEST(Space, CheckNamesTheFieldThatIsWrong) {
     {[](GLAY_ConstraintSpace * p) { p->scrollport.block_size = {GLAY_SIZE_DEFINITE, U(-1)}; }, "scrollport"},
     {[](GLAY_ConstraintSpace * p) { p->margin_strut.positive = U(-1); }, "margin_strut"},
     {[](GLAY_ConstraintSpace * p) { p->margin_strut.negative = U(1); }, "margin_strut"},
+    {[](GLAY_ConstraintSpace * p) { p->text_group.align = GLAY_TEXT_GROUP_CENTER + 1; }, "text_group"},
+    {[](GLAY_ConstraintSpace * p) { p->text_group.space = U(-1); }, "text_group"},
     {[](GLAY_ConstraintSpace * p) { p->fragmentainer.kind = (GLAY_FragmentationKind)4; }, "fragmentainer"},
     {[](GLAY_ConstraintSpace * p) {
        p->fragmentainer.kind = GLAY_FRAGMENTATION_PAGE;
@@ -264,6 +266,7 @@ TEST(Space, FieldNamesAndSizeFields) {
   EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_ENVIRONMENT), "environment");
   EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_LINE_CLAMP), "line_clamp");
   EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_SCROLLPORT), "scrollport");
+  EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_TEXT_GROUP), "text_group");
   EXPECT_EQ(glay_space_field_name(GLAY_FIELD_COUNT), nullptr);
   EXPECT_EQ(glay_space_field_name((GLAY_SpaceField)-1), nullptr);
   GLAY_ConstraintSpace s;
@@ -392,6 +395,8 @@ TEST(Deps, EveryOtherFieldIsComparedForEquality) {
     {GLAY_FIELD_LINE_CLAMP, [](GLAY_ConstraintSpace * p, void *) { p->line_clamp.lines = 2; }, nullptr},
     {GLAY_FIELD_LINE_CLAMP, [](GLAY_ConstraintSpace * p, void *) { p->line_clamp.skip = 1; }, nullptr},
     {GLAY_FIELD_LINE_CLAMP, [](GLAY_ConstraintSpace * p, void *) { p->line_clamp.follows = true; }, nullptr},
+    {GLAY_FIELD_TEXT_GROUP, [](GLAY_ConstraintSpace * p, void *) { p->text_group.align = GLAY_TEXT_GROUP_END; }, nullptr},
+    {GLAY_FIELD_TEXT_GROUP, [](GLAY_ConstraintSpace * p, void *) { p->text_group.space = U(1); }, nullptr},
     {GLAY_FIELD_SCROLLPORT, [](GLAY_ConstraintSpace * p, void *) { p->scrollport.block_size = {GLAY_SIZE_DEFINITE, U(0)}; }, nullptr},
     {GLAY_FIELD_SCROLLPORT, [](GLAY_ConstraintSpace * p, void *) { p->scrollport.inline_size = {GLAY_SIZE_DEFINITE, U(5)}; }, nullptr},
   };

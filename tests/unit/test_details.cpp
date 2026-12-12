@@ -375,39 +375,27 @@ TEST(Details, TheSlotsFirstLetterIsItsOwn) {
 }
 
 // What the slot's ::first-line refuses is refused as the slot's, its node the details and its pseudo-element
-// `::details-content::first-line`: here a text-wrap-mode, which the paragraph is made with.
+// `::details-content::first-line`: here `text-autospace: punctuation`.
 TEST(Details, TheSlotsFirstLineRefusesAsTheSlots) {
   Page p("<details open id=d><summary id=s></summary>k</details>",
-      sheet("#d::details-content::first-line{text-wrap-mode:nowrap}"));
+      sheet("#d::details-content::first-line{text-autospace:punctuation}"));
   Context cx(p, false);
   Laid l;
   lay(l, cx);
   ASSERT_EQ(cx.refused.features.size(), 1u) << all(cx.refused);
-  EXPECT_EQ(cx.refused.features[0], "::first-line: text-wrap-mode other than its element's (1b)");
+  EXPECT_EQ(cx.refused.features[0], "text-autospace: punctuation (the pinned text defines it only by a reference outside the pin) (out)");
   EXPECT_EQ(cx.refused.nodes[0], p.el("#d"));
   EXPECT_EQ(cx.refused.pseudos[0], GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LINE);
-  {
-    // A property layout-inline sets once for a paragraph.
-    Page q("<details open id=d><summary id=s></summary>k</details>",
-        sheet("#d::details-content::first-line{text-wrap-style:balance}"));
-    Context cq(q, false);
-    Laid m;
-    lay(m, cq);
-    ASSERT_EQ(cq.refused.features.size(), 1u) << all(cq.refused);
-    EXPECT_EQ(cq.refused.features[0], "::first-line: text-wrap-style other than its element's (1b)");
-    EXPECT_EQ(cq.refused.nodes[0], q.el("#d"));
-    EXPECT_EQ(cq.refused.pseudos[0], GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LINE);
-  }
   {
     // The same where a block in the slot has a ::first-line of its own, which nests in the slot's: what the two leave the
     // line is checked again, as the slot's, and found again, which is still one refusal, reported once.
     Page q("<details open id=d><summary id=s></summary><div id=k>k</div></details>",
-        sheet("#d::details-content::first-line{text-wrap-style:balance} #k::first-line{color:blue}"));
+        sheet("#d::details-content::first-line{text-autospace:punctuation} #k::first-line{color:blue}"));
     Context cq(q, false);
     Laid m;
     lay(m, cq);
     ASSERT_EQ(cq.refused.features.size(), 1u) << all(cq.refused);
-    EXPECT_EQ(cq.refused.features[0], "::first-line: text-wrap-style other than its element's (1b)");
+    EXPECT_EQ(cq.refused.features[0], "text-autospace: punctuation (the pinned text defines it only by a reference outside the pin) (out)");
     EXPECT_EQ(cq.refused.nodes[0], q.el("#d"));
     EXPECT_EQ(cq.refused.pseudos[0], GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LINE);
   }

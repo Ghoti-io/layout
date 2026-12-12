@@ -68,7 +68,7 @@ GLAY_Result glay__font_cache_init(GLAY_FontCache * cache, const GLAY_Fonts * fon
       return fail(error, GLAY_ERR_INVALID, "The fonts table needs its size and a match callback", "fonts");
     }
     cache->has_fonts = true;
-    cache->fonts = *fonts;
+    glay__fonts_copy(&cache->fonts, fonts);
   }
   return GLAY_OK;
 }
@@ -202,6 +202,24 @@ oom:
   query_free(a, k);
   memset(k, 0, sizeof *k);
   return fail(error, GLAY_ERR_OOM, "Out of memory making a font query", NULL);
+}
+
+void glay__fonts_copy(GLAY_Fonts * out, const GLAY_Fonts * fonts) {
+  memset(out, 0, sizeof *out);
+  memcpy(out, fonts, fonts->size < sizeof *out ? fonts->size : sizeof *out);
+}
+
+GLAY_Result glay__font_cache_generic(GLAY_FontCache * cache, const char * name, const GLAY_FontEntry ** out, GLAY_Error * error) {
+  GMARK_CSS_Value family;
+  GLAY_FontKey key;
+  memset(&family, 0, sizeof family);
+  family.kind = GMARK_CSS_VAL_KEYWORD;
+  family.text.data = (char *)name;
+  family.text.length = strlen(name);
+  memset(&key, 0, sizeof key);
+  key.family = &family;
+  key.slant = GFNT_SLANT_ROMAN;
+  return glay__font_cache_find(cache, &key, out, error);
 }
 
 GLAY_Result glay__font_cache_find(GLAY_FontCache * cache, const GLAY_FontKey * key, const GLAY_FontEntry ** out,

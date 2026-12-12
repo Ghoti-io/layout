@@ -214,9 +214,6 @@ GLAY_HyphenationPatterns patterns(const char * language, bool other = false) {
   return h;
 }
 
-const char * const kZoneRefusal = "hyphenate-limit-zone: a calculation other than a length plus a percentage, neither negative "
-                                  "(layout-inline takes a length and a fraction of each line's width) (1b)";
-
 // The style of node `n` as a span is given it (glay__text_span()), with the store that keeps what it points at.
 struct SpanOf {
   GLAY_TextStore store{};
@@ -301,23 +298,19 @@ TEST(Hyphens, AnInlineBoxInALanguageWithNoPatternsIsNotHyphenated) {
   EXPECT_EQ(l.at(p.el("#g")), R(0, 40, 120, 20));
 }
 
-// layout-inline's hyphenator is told a span's language by its OpenType language system: two languages with other patterns
-// in one system (here by font-language-override) cannot be told apart, which is refused; the text is laid out with the
-// patterns of the first (English's, so the German box's "abcxyz" is not broken).
-TEST(Hyphens, TwoLanguagesInOneLanguageSystemAreRefused) {
+// Two languages with other patterns in one OpenType language system (here by font-language-override) are each broken by
+// their own: layout-inline's hyphenator is told a span's patterns by its hyphenation key, not by its language system.
+TEST(Hyphens, TwoLanguagesInOneLanguageSystemTakeTheirOwnPatterns) {
   Page p("<div lang=en><span id=e>abcdef</span> <span id=g lang=de style='font-language-override:\"ENG\"'>abcxyz</span></div>",
       std::string(kAhem) + "div{width:80px;hyphens:auto}");
   TextContext cx(p, {patterns("en"), patterns("de", true)});
   Laid l;
   ASSERT_NO_FATAL_FAILURE(lay(cx, l));
-  EXPECT_TRUE(cx.refused_with("hyphens: auto in text of two languages with other hyphenation patterns that one OpenType "
-                              "language system stands for (layout-inline's hyphenator is told a span's language by that "
-                              "system alone) (1b)"))
-      << cx.all();
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.all();
   EXPECT_EQ(l.at(p.el("#e")).y, 0);
   EXPECT_EQ(l.at(p.el("#e")).h, px(40));
-  EXPECT_EQ(l.at(p.el("#g")), R(0, 40, 120, 20));
-  // The same two languages in their own systems: laid out by each one's patterns.
+  EXPECT_EQ(l.at(p.el("#g")), R(0, 40, 80, 40));
+  // The same two languages in their own systems.
   Page q("<div lang=en><span id=e>abcdef</span> <span id=g lang=de>abcxyz</span></div>",
       std::string(kAhem) + "div{width:80px;hyphens:auto}");
   TextContext cq(q, {patterns("en"), patterns("de", true)});
@@ -325,16 +318,14 @@ TEST(Hyphens, TwoLanguagesInOneLanguageSystemAreRefused) {
   ASSERT_NO_FATAL_FAILURE(lay(cq, m));
   EXPECT_TRUE(cq.refused.features.empty()) << cq.all();
   EXPECT_EQ(m.at(q.el("#g")), R(0, 40, 80, 40));
-  // On the first line only, where a ::first-line sets the language system of both: refused as well.
-  Page f("<div lang=en>abcdef <span lang=de>abcxyz</span></div>",
+  // On the first line only, where a ::first-line sets the language system of both.
+  Page f("<div lang=en>abcdef <span id=g lang=de>abcxyz</span></div>",
       std::string(kAhem) + "div{width:80px;hyphens:auto} div::first-line{font-language-override:\"ENG\"}");
   TextContext cf(f, {patterns("en"), patterns("de", true)});
   Laid o;
   ASSERT_NO_FATAL_FAILURE(lay(cf, o));
-  EXPECT_TRUE(cf.refused_with("hyphens: auto in text of two languages with other hyphenation patterns that one OpenType "
-                              "language system stands for (layout-inline's hyphenator is told a span's language by that "
-                              "system alone) (1b)"))
-      << cf.all();
+  EXPECT_TRUE(cf.refused.features.empty()) << cf.all();
+  EXPECT_EQ(o.at(f.el("#g")), R(0, 40, 80, 40));
   // Text that holds no word (punctuation and spaces) is asked about by no hyphenator, so its language is no ambiguity.
   Page r("<div lang=en>abcdef<span lang=de style='font-language-override:\"ENG\"'>, </span>abcdef</div>",
       std::string(kAhem) + "div{width:80px;hyphens:auto}");
@@ -492,32 +483,30 @@ TEST(Hyphens, LimitLast) {
 // CSS Text 4, #hyphenate-limit-zone: a line ends hyphenated only where its last other break would leave more room
 // unfilled than the zone, a length or a percentage of the line box's width. In 120px "a abc-" fits; its other break, after
 // "a ", leaves at least 80px. A zone of 60px (50%) is less, and the line is hyphenated: "abcdef" is on both lines. One of
-// 100px, 90% (108px), or calc(40px + 50%) is not, and "abcdef" goes whole to the second line. A refused zone is laid out
-// as 0.
+// 100px, 90% (108px), or calc(40px + 50%) is not, and "abcdef" goes whole to the second line. A calculation that is no
+// length plus a percentage is resolved against each line's width.
 TEST(Hyphens, LimitZone) {
   const struct {
     const char * value;
     bool hyphenated;
-    bool refused;
     int zoom;
-  } cases[] = {{"0", true, false, 1}, {"60px", true, false, 1}, {"50%", true, false, 1}, {"100px", false, false, 1},
-      {"90%", false, false, 1}, {"calc(40px + 50%)", false, false, 1}, {"calc(10px + 25%)", true, false, 1},
-      {"calc(10px + 50%)", true, false, 1},
-      {"min(100px, 90%)", true, true, 1},
+  } cases[] = {{"0", true, 1}, {"60px", true, 1}, {"50%", true, 1}, {"100px", false, 1},
+      {"90%", false, 1}, {"calc(40px + 50%)", false, 1}, {"calc(10px + 25%)", true, 1},
+      {"calc(10px + 50%)", true, 1},
+      // Calculations that are no length plus a fraction, resolved against each line's width; below 0 is 0.
+      {"min(100px, 90%)", false, 1}, {"min(60px, 90%)", true, 1}, {"max(90px, 10%)", true, 1}, {"max(100px, 10%)", false, 1},
+      {"max(10px, 10%)", true, 1}, {"calc(100% - 200px)", true, 1}, {"calc(100% - 20px)", false, 1},
+      {"min(100px, 90%)", false, 2},
       // Zoomed as every length is (CSS Viewport 1): at zoom 2 the text, the width and a 100px zone all double, so the
       // line is not hyphenated, where an unzoomed 100px zone would be less than the room left.
-      {"100px", false, false, 2}, {"calc(20px + 10%)", true, false, 2}};
+      {"100px", false, 2}, {"calc(20px + 10%)", true, 2}};
   for (const auto & k : cases) {
     Page p("<div lang=en><span>a</span> <span id=w>abcdef</span></div>",
         std::string(kAhem) + "div{width:120px;hyphens:auto;zoom:" + std::to_string(k.zoom) + ";hyphenate-limit-zone:" + k.value + "}");
     TextContext cx(p, {patterns("en")});
     Laid l;
     ASSERT_NO_FATAL_FAILURE(lay(cx, l));
-    if (k.refused) {
-      EXPECT_EQ(cx.refused.features, std::vector<std::string>{kZoneRefusal}) << k.value;
-    } else {
-      EXPECT_TRUE(cx.refused.features.empty()) << k.value << ": " << cx.all();
-    }
+    EXPECT_TRUE(cx.refused.features.empty()) << k.value << ": " << cx.all();
     EXPECT_EQ(l.at(p.el("#w")).y, k.hyphenated ? 0 : px(20 * k.zoom)) << k.value;
     EXPECT_EQ(l.at(p.el("#w")).h, px((k.hyphenated ? 40 : 20) * k.zoom)) << k.value;
   }
@@ -548,25 +537,140 @@ TEST(TextProperties, FontVariantEmojiReachesTheSpan) {
   EXPECT_TRUE(cx.refused.features.empty()) << cx.all();
 }
 
-// The fallback provider is asked for a face by character alone (GFNT_FontProvider::font_for has no presentation), so
-// with one a value other than normal is refused; normal is not.
-TEST(TextProperties, FontVariantEmojiIsRefusedWithAFallbackProvider) {
-  static GLAY_Fonts with_provider;
-  with_provider = *named_fonts();
-  with_provider.provider.font_for = [](void *, uint32_t, GFNT_Tag, GFNT_Tag, const GFNT_Face *) -> const GFNT_Face * {
+// A copy of Ahem with a `CBDT` table, which makes it a face of color glyphs (its outlines are Ahem's).
+const GFNT_Face * color_ahem() {
+  static Face f;
+  static std::vector<uint8_t> bytes;
+  if (!f.face) {
+    FILE * in = fopen("third_party/fonts/Ahem.ttf", "rb");
+    if (!in) {
+      ADD_FAILURE() << "third_party/fonts/Ahem.ttf cannot be read: run tools/fonts/fetch.sh";
+      return nullptr;
+    }
+    std::vector<uint8_t> raw;
+    for (int c; (c = fgetc(in)) != EOF;) {
+      raw.push_back((uint8_t)c);
+    }
+    fclose(in);
+    auto u32 = [](const uint8_t * p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; };
+    auto put32 = [](std::vector<uint8_t> & v, uint32_t x) {
+      for (int shift = 24; shift >= 0; shift -= 8) {
+        v.push_back((uint8_t)(x >> shift));
+      }
+    };
+    const size_t n = (size_t)raw[4] << 8 | raw[5];
+    const size_t data = 12 + 16 * n;
+    bytes.assign(raw.begin(), raw.begin() + 12);
+    bytes[5] = (uint8_t)(n + 1);
+    const uint32_t cbdt = GFNT_TAG('C', 'B', 'D', 'T');
+    bool put = false;
+    const size_t end = (raw.size() + 3) & ~(size_t)3;
+    for (size_t i = 0; i < n; i++) {
+      const uint8_t * r = &raw[12 + 16 * i];
+      if (!put && u32(r) > cbdt) {
+        put32(bytes, cbdt);
+        put32(bytes, 0);
+        put32(bytes, (uint32_t)end + 16);
+        put32(bytes, 4);
+        put = true;
+      }
+      put32(bytes, u32(r));
+      put32(bytes, u32(r + 4));
+      put32(bytes, u32(r + 8) + 16);
+      put32(bytes, u32(r + 12));
+    }
+    if (!put) {
+      put32(bytes, cbdt);
+      put32(bytes, 0);
+      put32(bytes, (uint32_t)end + 16);
+      put32(bytes, 4);
+    }
+    bytes.insert(bytes.end(), raw.begin() + (long)data, raw.end());
+    bytes.resize(end + 16);
+    put32(bytes, 0x00030000);
+    if (gfnt_blob_create_memory(bytes.data(), bytes.size(), GFNT_BLOB_BORROWED, nullptr, nullptr, &f.blob, nullptr) != GFNT_OK ||
+        gfnt_face_load(f.blob, 0, nullptr, nullptr, &f.face, nullptr) != GFNT_OK) {
+      ADD_FAILURE() << "The color copy of Ahem cannot be loaded";
+      f.face = nullptr;
+    }
+  }
+  return f.face;
+}
+
+// The named fonts, and the generic family `emoji` as the color face.
+GLAY_Result match_with_emoji(void * user, const GFNT_FontQuery * query, GLAY_FontMatch * out, GLAY_Error * error) {
+  static const GFNT_Face * color[1];
+  if (query->family_count == 1 && strcasecmp(query->families[0], "emoji") == 0) {
+    color[0] = color_ahem();
+    out->faces = color;
+    out->variations = nullptr;
+    out->count = 1;
+    return GLAY_OK;
+  }
+  return match_named(user, query, out, error);
+}
+
+struct PresentationAsked {
+  std::vector<std::pair<uint32_t, bool>> asked;
+  const GFNT_Face * answer = nullptr;
+};
+
+// CSS Fonts 4, `font-variant-emoji`: the fallback takes the presentation asked for. "#" (a participating code point) is
+// set in Lato, which draws it without color; under `emoji` a face of color glyphs is taken: the caller's answer, else one
+// of the generic family `emoji`. The color copy of Ahem sets "#" 20px wide, Lato 11.6px.
+TEST(TextProperties, FontVariantEmojiTakesAFaceOfThePresentationAskedFor) {
+  static GLAY_Fonts emoji_family;
+  emoji_family = *named_fonts();
+  emoji_family.match = &match_with_emoji;
+  auto width = [](const GLAY_Fonts * fonts, const char * value, const char * family) {
+    Page p("<div><span id=s>#</span></div>",
+        std::string("body{font:20px/1 ") + family + "} span{font-variant-emoji:" + value + "}");
+    TextContext cx(p, {}, false, fonts);
+    Laid l;
+    lay(cx, l);
+    EXPECT_TRUE(cx.refused.features.empty()) << cx.all();
+    return l.at(p.el("#s")).w;
+  };
+  const int32_t lato = width(named_fonts(), "normal", "Lato");
+  ASSERT_NE(lato, px(20));
+  EXPECT_EQ(width(&emoji_family, "emoji", "Lato"), px(20));
+  EXPECT_EQ(width(&emoji_family, "normal", "Lato"), lato);
+  EXPECT_EQ(width(named_fonts(), "emoji", "Lato"), lato) << "no color face anywhere: the text's own";
+  // The caller's own answer, for either presentation.
+  static PresentationAsked asked;
+  static GLAY_Fonts own;
+  own = *named_fonts();
+  own.user = &asked;
+  own.presentation = [](void * user, uint32_t cp, GFNT_Tag, GFNT_Tag, const GFNT_Face *, bool emoji) -> const GFNT_Face * {
+    auto * a = static_cast<PresentationAsked *>(user);
+    a->asked.push_back({cp, emoji});
+    return a->answer;
+  };
+  asked.answer = color_ahem();
+  EXPECT_EQ(width(&own, "emoji", "Lato"), px(20));
+  ASSERT_FALSE(asked.asked.empty());
+  EXPECT_EQ(asked.asked.front(), (std::pair<uint32_t, bool>{'#', true}));
+  // A face of the other presentation is not taken.
+  asked.answer = pinned("Ahem.ttf");
+  EXPECT_EQ(width(&own, "emoji", "Lato"), lato);
+  asked.asked.clear();
+  asked.answer = nullptr;
+  EXPECT_EQ(width(&own, "text", "Lato"), lato);
+  EXPECT_TRUE(asked.asked.empty()) << "Lato draws '#' as text already";
+}
+
+// A table of the size one had before `presentation` is taken, its `presentation` not read.
+TEST(TextProperties, AShorterFontsTableHasNoPresentationCallback) {
+  GLAY_Fonts old = *named_fonts();
+  old.size = offsetof(GLAY_Fonts, presentation);
+  old.presentation = [](void *, uint32_t, GFNT_Tag, GFNT_Tag, const GFNT_Face *, bool) -> const GFNT_Face * {
+    ADD_FAILURE() << "read past the table's size";
     return nullptr;
   };
-  const std::string refusal = "font-variant-emoji other than normal with a fallback font provider (it is asked for a face "
-                              "by character, with no presentation to choose by) (1b)";
-  for (const char * v : {"text", "emoji", "unicode", "normal"}) {
-    Page p("<div>X</div>", std::string(kAhem) + "div{font-variant-emoji:" + v + "}");
-    TextContext cx(p, {}, false, &with_provider);
-    Laid l;
-    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
-    EXPECT_EQ(cx.refused.features,
-        std::string(v) == "normal" ? std::vector<std::string>{} : std::vector<std::string>{refusal})
-        << v;
-  }
+  Page p("<div>#</div>", std::string("body{font:20px/1 Lato} div{font-variant-emoji:emoji}"));
+  TextContext cx(p, {}, false, &old);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
 }
 
 // MathML Core, "The math-auto transform": "On text nodes containing a single character", a character of the Original
@@ -640,7 +744,8 @@ TEST(TextProperties, TextJustifyRubyAndNoCompress) {
     ASSERT_EQ(glay__text_props_init(&props, registry(), &e), GLAY_OK);
     GLAYINLINE_ParagraphOptions po;
     std::memset(&po, 0, sizeof po);
-    glay__text_paragraph(&props, style, nullptr, &po);
+    GLAY_TextZone zone;
+  glay__text_paragraph(&props, style, style, nullptr, &zone, &po);
     EXPECT_EQ(po.justify, k.want) << k.value;
     gmark_css_computed_free(style);
   }
@@ -910,6 +1015,223 @@ TEST(TextFit, WithAFirstLine) {
   }
 }
 
+// ---- what layout-inline takes per span and per box ----
+
+// Ahem 20px on 20px lines: every glyph a 20px square. `#d` is 200px wide unless a case says otherwise.
+struct Measured {
+  Page page;
+  TextContext cx;
+  Laid l;
+  Measured(const std::string & body, const std::string & style, const std::vector<GLAY_HyphenationPatterns> & hyph = {})
+      : page(body, std::string(kAhem) + "div{width:200px}" + style), cx(page, hyph) {
+    lay(cx, l);
+    EXPECT_TRUE(cx.refused.features.empty()) << body << " " << style << ": " << cx.all();
+  }
+  Rect at(const char * id) const {
+    return l.at(page.el(id));
+  }
+};
+
+// CSS Text 4, white-space-trim: discard-before and -after collapse the collapsible white space outside an element, and
+// discard-inner the white space inside it: a span's both ends, a block's up to and from a segment break.
+TEST(WhiteSpaceTrim, AnInlineBoxAndABlockTrimTheirOwnEnds) {
+  const std::string body = "<div id=d>a <span id=s> b </span> c</div>";
+  EXPECT_EQ(Measured(body, "").at("#s"), R(40, 0, 40, 20));
+  // The span's own leading space is inside it, and follows "a" alone.
+  EXPECT_EQ(Measured(body, "span{white-space-trim:discard-before}").at("#s"), R(20, 0, 60, 20));
+  EXPECT_EQ(Measured(body, "span{white-space-trim:discard-inner}").at("#s"), R(40, 0, 20, 20));
+  EXPECT_EQ(Measured(body, "span{white-space-trim:discard-before discard-after discard-inner}").at("#s"), R(20, 0, 20, 20));
+  // A block: with its line feeds preserved, those at its start and end. (`white-space` resets the property.)
+  const std::string pre = "<div id=d style='white-space-collapse:preserve'>\n\nab\n\n</div>";
+  EXPECT_EQ(Measured(pre, "").at("#d").h, px(80));
+  EXPECT_EQ(Measured(pre, "div{white-space-trim:discard-inner}").at("#d").h, px(20));
+  // Of an element's anonymous block boxes, the first has its start and the last its end.
+  const std::string mixed = "<div id=d style='white-space-collapse:preserve'>\n\nab<p id=p>c</p>de\n\n</div>";
+  EXPECT_EQ(Measured(mixed, "p{margin:0}").at("#d").h, px(120));
+  EXPECT_EQ(Measured(mixed, "p{margin:0} #d{white-space-trim:discard-inner}").at("#d").h, px(60));
+}
+
+// CSS Text 4, word-space-transform: a U+200B, and a wbr, become a space or an ideographic space.
+TEST(WordSpaceTransform, AZeroWidthSpaceAndAWbrAreExpanded) {
+  for (const char * text : {"ab\xE2\x80\x8B" "cd", "ab<wbr>cd"}) {
+    const std::string body = std::string("<div id=d><span id=s>") + text + "</span></div>";
+    EXPECT_EQ(Measured(body, "").at("#s").w, px(80)) << text;
+    EXPECT_EQ(Measured(body, "div{word-space-transform:space}").at("#s").w, px(100)) << text;
+    EXPECT_EQ(Measured(body, "span{word-space-transform:ideographic-space}").at("#s").w, px(100)) << text;
+  }
+}
+
+// CSS Text 4, wrap-before, wrap-after and wrap-inside, on inline boxes and atomic inlines.
+TEST(Wrapping, WrapBeforeAfterAndInside) {
+  // 80px: "aa " and "bb" fit, "cc" does not.
+  const std::string body = "<div id=d style='width:100px'>aa <span id=s>bb cc</span></div>";
+  EXPECT_EQ(Measured(body, "").at("#s"), R(0, 0, 100, 40));
+  EXPECT_EQ(Measured(body, "span{wrap-inside:avoid}").at("#s"), R(0, 20, 100, 20));
+  const std::string before = "<div id=d style='width:100px'>a <i id=i style='font-style:normal'>bb</i> <span id=s>cc</span></div>";
+  EXPECT_EQ(Measured(before, "").at("#i"), R(40, 0, 40, 20));
+  EXPECT_EQ(Measured(before, "span{wrap-before:avoid}").at("#i"), R(0, 20, 40, 20));
+  EXPECT_EQ(Measured("<div id=d>aa <span id=s>bb</span> cc</div>", "span{wrap-before:line}").at("#s"), R(0, 20, 40, 20));
+  EXPECT_EQ(Measured("<div id=d>aa <span id=s>bb</span> cc</div>", "span{wrap-after:line}").at("#d").h, px(40));
+  const std::string atomic = "<div id=d>aa <b id=s>bb</b> cc</div>";
+  const std::string block = "b{display:inline-block;font-weight:normal}";
+  EXPECT_EQ(Measured(atomic, block).at("#d").h, px(20));
+  EXPECT_EQ(Measured(atomic, block + "b{wrap-before:line}").at("#s"), R(0, 20, 40, 20));
+  EXPECT_EQ(Measured(atomic, block + "b{wrap-after:line}").at("#d").h, px(40));
+}
+
+// CSS Text 4, line-padding: the room between a line's start or end and the content of its innermost inline box, or of
+// the block where it is in none.
+TEST(LinePadding, TheInnermostBoxsAndTheBlocks) {
+  EXPECT_EQ(Measured("<div id=d><span id=s>ab</span></div>", "span{line-padding:5px}").at("#s"), R(0, 0, 50, 20));
+  EXPECT_EQ(Measured("<div id=d>x<span id=s>ab</span></div>", "span{line-padding:5px}").at("#s"), R(20, 0, 45, 20));
+  EXPECT_EQ(Measured("<div id=d><span id=s>ab</span>x</div>", "div{line-padding:5px}").at("#s"), R(0, 0, 45, 20));
+  // A display:contents element's text takes the line-padding of the box it is in, not its own.
+  EXPECT_EQ(Measured("<div id=d><span id=s><i style='display:contents;line-padding:9px'>ab</i></span></div>",
+                "span{line-padding:5px}")
+                .at("#s"),
+      R(0, 0, 50, 20));
+}
+
+// CSS Inline 3, line-fit-edge: other than leading, an inline box's layout bounds are its font's edges and its margin,
+// border and padding, and no half-leading is added.
+TEST(LineFitEdge, TheBoundsOfAnInlineBoxAreItsFontsAndItsEdges) {
+  const std::string body = "<div id=d>x<span id=s>ab</span></div>";
+  // Under `line-height: 40px`: the box's 40px of leading against its 20px of text.
+  const std::string tall = "span{line-height:40px}";
+  EXPECT_EQ(Measured(body, tall).at("#d").h, px(40));
+  EXPECT_EQ(Measured(body, tall + "span{line-fit-edge:text}").at("#d").h, px(20));
+  EXPECT_EQ(Measured(body, tall + "span{line-fit-edge:text;padding:6px 0;border:1px solid}").at("#d").h, px(34));
+  EXPECT_EQ(Measured(body, tall + "span{line-fit-edge:leading;padding:6px 0}").at("#d").h, px(40));
+  // The baseline and alphabetic edge: Ahem's descent is 4px of 20.
+  EXPECT_EQ(Measured("<div id=d style='line-height:0'><span id=s>ab</span></div>",
+                "span{line-fit-edge:ex alphabetic;line-height:40px}")
+                .at("#d")
+                .h,
+      px(16));
+  // It is the spans' in a box: a display:contents element's own does nothing.
+  EXPECT_EQ(Measured("<div id=d><span><i style='display:contents;line-fit-edge:text'>ab</i></span></div>",
+                "span{line-height:40px}")
+                .at("#d")
+                .h,
+      px(40));
+  // `text-box-edge: auto` is line-fit-edge's edges, leading read as text.
+  EXPECT_EQ(Measured("<div id=d>ab</div>", "#d{line-height:40px;text-box-trim:trim-both}").at("#d").h, px(20));
+  EXPECT_EQ(Measured("<div id=d>ab</div>",
+                "#d{line-height:40px;text-box-trim:trim-both;line-fit-edge:ex alphabetic}")
+                .at("#d")
+                .h,
+      px(16));
+}
+
+// What applies to text and CSS sets per element is each inline box's own.
+TEST(TextRules, EachInlineBoxAndTheFirstLineHaveTheirOwn) {
+  // 100px: "aaaaaaaa" is 160px and breaks only where a box's word-break or overflow-wrap say.
+  const std::string long_word = "<div id=d style='width:100px'><span id=s>aaaaaaaa</span></div>";
+  EXPECT_EQ(Measured(long_word, "").at("#d").h, px(20));
+  EXPECT_EQ(Measured(long_word, "span{word-break:break-all}").at("#d").h, px(40));
+  EXPECT_EQ(Measured(long_word, "span{overflow-wrap:anywhere}").at("#d").h, px(40));
+  EXPECT_EQ(Measured(long_word, "span{line-break:anywhere}").at("#d").h, px(40));
+  // tab-size: a number counts the block's spaces.
+  const std::string tab = "<div id=d style='white-space:pre'><span id=s>a\tb</span></div>";
+  EXPECT_EQ(Measured(tab, "").at("#s").w, px(180));
+  EXPECT_EQ(Measured(tab, "span{tab-size:2}").at("#s").w, px(60));
+  EXPECT_EQ(Measured(tab, "span{tab-size:100px}").at("#s").w, px(120));
+  // text-justify, on the justified lines of a box.
+  const std::string just = "<div id=d style='width:110px;text-align:justify'><span id=s>\xE6\x97\xA5\xE6\x97\xA5 \xE6\x97\xA5\xE6\x97\xA5 </span>x</div>";
+  EXPECT_EQ(Measured(just, "span{text-justify:none}").at("#d").h, px(40));
+  // display:contents: a box of its own where its rules differ.
+  EXPECT_EQ(Measured("<div id=d style='width:100px'><i style='display:contents'>aaaaaaaa</i></div>",
+                "i{word-break:break-all}")
+                .at("#d")
+                .h,
+      px(40));
+  // The first line's are the ::first-line's, the rest the element's.
+  const std::string lines = "<div id=d style='width:100px'>aaaaaaaa aaaaaaaa</div>";
+  EXPECT_EQ(Measured(lines, "").at("#d").h, px(40));
+  EXPECT_EQ(Measured(lines, "#d::first-line{word-break:break-all}").at("#d").h, px(60));
+}
+
+// `white-space-collapse` and `text-wrap-mode` are a ::first-line's own too.
+TEST(FirstLine, WhiteSpaceAndWrapModeAreTheLinesOwn) {
+  const std::string spaces = "<div id=d style='width:160px'>aa    bb cc</div>";
+  EXPECT_EQ(Measured(spaces, "").at("#d").h, px(20));
+  EXPECT_EQ(Measured(spaces, "#d::first-line{white-space-collapse:preserve}").at("#d").h, px(40));
+  const std::string words = "<div id=d style='width:100px'>aaaa bbbb</div>";
+  EXPECT_EQ(Measured(words, "").at("#d").h, px(40));
+  EXPECT_EQ(Measured(words, "#d::first-line{text-wrap-mode:nowrap}").at("#d").h, px(20));
+}
+
+// CSS Text 4, text-group-align: every line box of a block formatting context under it is padded by the shortest room
+// left on any of them, on the side it names, and `text-align` works in what is left. (Padding a line's left side is
+// refused: TextGroupAlign.PaddingALinesLeftSideIsRefused.)
+TEST(TextGroupAlign, TheLinesOfTheFormattingContextAreAlignedTogether) {
+  // 200px: "aaaa" (80px) and "aa" (40px), so the shortest room is 120px.
+  const std::string body = "<div id=d><p id=a><span id=s>aaaa</span></p><p><span id=t>aa</span></p></div>";
+  auto at = [&](const std::string & style, const char * id) {
+    return Measured(body, "p{margin:0}" + style).at(id);
+  };
+  EXPECT_EQ(at("p{text-align:right}", "#t").x, px(160));
+  EXPECT_EQ(at("#d{text-group-align:start}p{text-align:right}", "#t").x, px(40));
+  EXPECT_EQ(at("#d{text-group-align:left}p{text-align:right}", "#t").x, px(40));
+  EXPECT_EQ(at("#d{text-group-align:left}p{text-align:center}", "#s").x, 0);
+  // The block boxes are as they were.
+  EXPECT_EQ(at("#d{text-group-align:start}", "#a"), R(0, 0, 200, 20));
+  // A box that begins a formatting context of its own is skipped, for the room and for the padding.
+  const std::string skipped = "<div id=d><p><span id=s>aaaa</span></p><p class=f><span id=t>aaaaaaaa</span></p></div>";
+  const std::string end = "p{margin:0;text-align:right} #d{text-group-align:start}";
+  EXPECT_EQ(Measured(skipped, end).at("#s").x, px(80));
+  EXPECT_EQ(Measured(skipped, end + ".f{display:flow-root}").at("#s").x, 0);
+  EXPECT_EQ(Measured(skipped, end + ".f{display:flow-root}").at("#t").x, px(40));
+  // Not inherited, and the nearest box that has it governs its lines; the outer's room counts them.
+  const std::string nested = "<div id=d><p><span id=s>aa</span></p><div id=i><p><span id=t>aaaaaa</span></p></div></div>";
+  EXPECT_EQ(Measured(nested, end).at("#s").x, px(80));
+  EXPECT_EQ(Measured(nested, end + "#i{text-group-align:left}").at("#s").x, px(80));
+  EXPECT_EQ(Measured(nested, end + "#d{text-group-align:none}#i{text-group-align:left}").at("#t").x, 0);
+  EXPECT_EQ(Measured(nested, end + "#d{text-group-align:none}#i{text-group-align:left}").at("#s").x, px(160));
+  // A block's own lines and its anonymous block's are one group.
+  const std::string mixed = "<div id=d><span id=s>aa</span><p>aaaaaa</p></div>";
+  EXPECT_EQ(Measured(mixed, end + "#d{text-align:right}").at("#s").x, px(80));
+  // In a right-to-left block, `end` pads the right.
+  EXPECT_EQ(Measured(body, "p{margin:0;text-align:left} #d{text-group-align:end;direction:rtl}").at("#s").x, 0);
+  // A line that overflows leaves no room.
+  EXPECT_EQ(Measured("<div id=d><p>aaaaaaaaaaaaaaa</p><p><span id=t>aa</span></p></div>", end).at("#t").x, px(160));
+}
+
+// The group's room is found again at each layout: a change of one line's text moves the others, and laying out again
+// without one gives the same.
+TEST(TextGroupAlign, AChangedLineMovesTheGroup) {
+  Page p("<div id=d><p><span id=s>aa</span></p><p><span id=t>aaaa</span></p></div>",
+      std::string(kAhem) + "div{width:200px} p{margin:0;text-align:right} #d{text-group-align:start} #t.w{font-size:40px}");
+  TextContext cx(p);
+  for (int i = 0; i < 2; i++) {
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    EXPECT_EQ(l.at(p.el("#s")).x, px(40));
+  }
+  ASSERT_EQ(gmark_tree_element_set_attribute(p.el("#t"), nullptr, nullptr, "class", "w", 1), GMARK_TREE_OK);
+  p.sync();
+  GLAY_Change change{p.el("#t"), GLAY_CHANGE_STYLE};
+  ASSERT_EQ(glay_context_changed(cx.c, &change, 1, nullptr), GLAY_OK);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  EXPECT_EQ(l.at(p.el("#s")).x, px(120));
+}
+
+TEST(TextGroupAlign, PaddingALinesLeftSideIsRefused) {
+  const std::string refusal =
+      "text-group-align padding a line's left (top) side (layout-inline does not move the line's content by that padding) (1b)";
+  for (const char * style : {"#d{text-group-align:end}", "#d{text-group-align:center}", "#d{text-group-align:right}",
+           "#d{text-group-align:start;direction:rtl}", "#d{text-group-align:start} p{unicode-bidi:plaintext}"}) {
+    Page p("<div id=d><p><span id=t>aa</span></p></div>", std::string(kAhem) + "div{width:200px}" + style);
+    TextContext cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    EXPECT_EQ(cx.refused.features, std::vector<std::string>{refusal}) << style;
+  }
+  // No room to pad by: nothing is refused.
+  EXPECT_EQ(Measured("<div id=d style='width:40px'>aa</div>", "#d{text-group-align:center}").at("#d").h, px(20));
+}
+
 // ---- refused by name ----
 
 // Every value layout does not build is refused with the step that owns it (design.md §12).
@@ -921,24 +1243,6 @@ TEST(Refusals, TextValuesAreRefusedByName) {
   } cases[] = {
       {"<div>X</div>", "div{text-autospace:punctuation}",
           "text-autospace: punctuation (the pinned text defines it only by a reference outside the pin) (out)"},
-      {"<div>X</div>", "div{white-space-trim:discard-before}", "white-space-trim (1b)"},
-      {"<div>X</div>", "div{word-space-transform:ideographic-space}", "word-space-transform (1b)"},
-      {"<div><span style='wrap-before:avoid'>X</span></div>", "", "wrap-before and wrap-after other than auto (1b)"},
-      {"<div><span style='wrap-inside:avoid'>X</span></div>", "", "wrap-inside: avoid (1b)"},
-      {"<div>X</div>", "div{line-padding:2px}", "line-padding (1b)"},
-      {"<div>X</div>", "div{line-fit-edge:text}", "line-fit-edge (1b)"},
-      // A zone that is no length plus a fraction of the line (Hyphens.LimitZone lays the rest out).
-      {"<div>X</div>", "div{hyphenate-limit-zone:min(8px, 10%)}", kZoneRefusal},
-      {"<div>X</div>", "div{hyphenate-limit-zone:calc(20px - 5%)}", kZoneRefusal},
-      {"<div>X</div>", "div{text-group-align:start}", "text-group-align (1b)"},
-      {"<div>X <span style='word-break:break-all'>X</span></div>", "",
-          "word-break: an inline box's other than its block container's (1b)"},
-      {"<div>X <span style='text-justify:inter-character'>X</span></div>", "",
-          "text-justify: an inline box's other than its block container's (1b)"},
-      // A ::first-line's text is checked as its element's is (FirstLine.TextPropertiesAreTheLinesOwn).
-      {"<div>X</div>", "div::first-line{word-space-transform:ideographic-space}", "word-space-transform (1b)"},
-      {"<div>X</div>", "div::first-line{word-break:break-all}", "::first-line: word-break other than its element's (1b)"},
-      {"<div>X</div>", "div::first-line{text-wrap-style:balance}", "::first-line: text-wrap-style other than its element's (1b)"},
   };
   for (const Case & k : cases) {
     Page p(k.body, std::string(kAhem) + k.style);

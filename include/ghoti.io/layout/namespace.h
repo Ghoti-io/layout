@@ -100,6 +100,8 @@
 #define GLAY_Size GHOTIIO_LAYOUT(GLAY_Size)
 #define GLAY_SizeKind GHOTIIO_LAYOUT(GLAY_SizeKind)
 #define GLAY_SpaceField GHOTIIO_LAYOUT(GLAY_SpaceField)
+#define GLAY_TextGroup GHOTIIO_LAYOUT(GLAY_TextGroup)
+#define GLAY_TextGroupAlign GHOTIIO_LAYOUT(GLAY_TextGroupAlign)
 #define GLAY_Step GHOTIIO_LAYOUT(GLAY_Step)
 #define GLAY_StepKind GHOTIIO_LAYOUT(GLAY_StepKind)
 #define GLAY_StyledCallback GHOTIIO_LAYOUT(GLAY_StyledCallback)
