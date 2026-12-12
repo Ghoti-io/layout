@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-phrase-ja-halfwidth-kana</title>
+<meta name="spec" content="css-text-4 #word-break-property">
+<meta name="assert" content="word-break: auto-phrase breaks a Japanese sentence between its phrases: the lines it takes at each width, at a tenth of the px of the width each id names, in ems of a tenth of 50px.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: DictionaryText; src: url(/fonts/dictionary-text.ttf); }
+html, body { margin: 0; padding: 0; }
+.m { width: max-content; }
+body { font: 5px/6px DictionaryText; }
+.w { height: 150px; word-break: auto-phrase; }
+</style>
+<div class="w" lang="ja"><div id="w120" style="width:12px">ｶﾀｶﾅを読む文章です。</div></div>
+<div class="w" lang="ja"><div id="w160" style="width:16px">ｶﾀｶﾅを読む文章です。</div></div>

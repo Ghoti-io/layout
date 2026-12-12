@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-lao-dictionary</title>
+<meta name="spec" content="css-text-4 #line-breaking; uax14">
+<meta name="assert" content="Lao has no spaces between words: a line breaks between dictionary words, so two words of this text are two lines in a box too narrow for both.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: DictionaryText; src: url(/fonts/dictionary-text.ttf); }
+html, body { margin: 0; padding: 0; }
+.m { width: max-content; }
+body { font: 20px/30px DictionaryText; }
+div { width: 80px; }
+</style>
+<div id="a" lang="lo">ພາສາປະເທດ</div><div class="m" id="b" lang="lo">ພາສາປະເທດ</div>

@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-font-synthesis</title>
+<meta name="spec" content="css-fonts-4 #font-synthesis">
+<meta name="assert" content="A face synthesized bold or oblique keeps the advances of the face it is made from, so allowing or forbidding the synthesis does not change the text's size.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: Lato; src: url(/fonts/Lato-Medium.ttf); }
+html, body { margin: 0; padding: 0; }
+body { font: 20px/30px Lato; } div { width: max-content; }
+b { font-weight: 900; } i { font-style: italic; }
+.none { font-synthesis: none; }
+</style>
+<div id="a"><b>Hamburgefonstiv</b></div><div id="b" class="none"><b>Hamburgefonstiv</b></div><div id="c"><i>Hamburgefonstiv</i></div><div id="d" class="none"><i>Hamburgefonstiv</i></div>

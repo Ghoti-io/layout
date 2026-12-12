@@ -408,6 +408,24 @@ TEST(Hyphens, LimitLines) {
   }
 }
 
+// CSS Text 4, #hyphenate-limit-chars: the word, its part before the break and its part after it each at least so many
+// characters. "abcdcdcd" in 80px breaks "abc-", "dc-", "dcd".
+TEST(Hyphens, LimitChars) {
+  const struct {
+    const char * style;
+    int lines;
+  } cases[] = {{"", 3}, {"hyphenate-limit-chars:8 3 3", 3}, {"hyphenate-limit-chars:9", 1},
+      {"hyphenate-limit-chars:auto auto 4", 2}, {"hyphenate-limit-chars:auto 4 auto", 2}};
+  for (const auto & k : cases) {
+    Page p("<div id=a lang=en>abcdcdcd</div>", std::string(kAhem) + "div{width:80px;hyphens:auto;" + k.style + "}");
+    TextContext cx(p, {patterns("en")});
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    EXPECT_TRUE(cx.refused.features.empty()) << k.style << ": " << cx.all();
+    EXPECT_EQ(l.at(p.el("#a")).h, px(20 * k.lines)) << k.style;
+  }
+}
+
 // The count goes on across the ::first-line: the first line's paragraph ends "abc-", and the rest, laid out by the
 // element's paragraph, is told so (GLAYINLINE_FlowOptions::hyphenated_lines_before), so under a limit of 1 its first line
 // does not end hyphenated either.
