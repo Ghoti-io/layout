@@ -452,6 +452,18 @@ TEST(Clamp, BalanceRebalancesWhatTheClampKeeps) {
     Lines qc = lines_of(lq.find(q.el("#c")));
     EXPECT_DOUBLE_EQ(content_end(qc.f[0]), 40) << ellipsis;
   }
+  // What is rebalanced is what the clamp keeps, not the whole text, which at more than ten lines is not balanced.
+  std::string rest = "aaaa bbbb cc";
+  for (int i = 0; i < 12; i++) rest += " dddddddd";
+  Page k("<div id=a>" + rest + "</div>",
+      kBase + "#a{width:100px;line-clamp:2;block-ellipsis:no-ellipsis;text-wrap-style:balance}");
+  Context ck(k);
+  Laid lk;
+  ASSERT_NO_FATAL_FAILURE(lay(ck, lk));
+  Lines ka = lines_of(lk.find(k.el("#a")));
+  ASSERT_GE(ka.f.size(), 2u);
+  EXPECT_DOUBLE_EQ(content_end(ka.f[0]), 40);
+  EXPECT_DOUBLE_EQ(content_end(ka.f[1]), 70);
   // On a first line of its own, which is one line as it is.
   Page f("<div id=a>aaaa bbbb cc dddddddd</div>",
       kBase + "#a{width:100px;line-clamp:1;block-ellipsis:no-ellipsis;text-wrap-style:balance} #a::first-line{color:red}");

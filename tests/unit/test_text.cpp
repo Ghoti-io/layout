@@ -1181,6 +1181,17 @@ TEST(WordSpaceTransform, AZeroWidthSpaceAndAWbrAreExpanded) {
   }
 }
 
+// `auto-phrase` puts a separator at a phrase boundary of Japanese text; at one between two boxes it is the value of the
+// box that holds both, here the block: the separator is the second span's first character.
+TEST(WordSpaceTransform, APhraseBoundaryBetweenBoxesTakesTheBlocksValue) {
+  const std::string body = "<div id=d lang=ja><span id=a>\xE4\xBB\x8A\xE6\x97\xA5\xE3\x81\xAF</span>"
+                           "<span id=s>\xE5\xA4\xA9\xE6\xB0\x97\xE3\x81\xA7\xE3\x81\x99</span></div>";
+  const Rect plain = Measured(body, "").at("#s");
+  const Rect spaced = Measured(body, "div{word-space-transform:space auto-phrase}").at("#s");
+  EXPECT_EQ(spaced.x, plain.x);
+  EXPECT_EQ(spaced.w, plain.w + px(20));
+}
+
 // CSS Text 4, wrap-before, wrap-after and wrap-inside, on inline boxes and atomic inlines.
 TEST(Wrapping, WrapBeforeAfterAndInside) {
   // 80px: "aa " and "bb" fit, "cc" does not.
