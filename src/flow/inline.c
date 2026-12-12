@@ -4051,6 +4051,18 @@ static GLAY_Result ruby_collect(Build * b, const GLAY_Box * ruby, const GLAY_Box
         if (r != GLAY_OK) {
           goto done;
         }
+        /* A base box that holds no text (`<rb></rb>`): an object of no advance in it, as in an anonymous empty one, for
+           its column to stand on. */
+        if (base->kind == GLAY_RUBY_BASE_BOX && b->count == spans[2 * i] && first_elem < b->ecount &&
+            b->elems[first_elem].box == base->first) {
+          if ((r = add_span(b, "\xEF\xBF\xBC", 3, b->elems[first_elem].style, first_elem, error)) != GLAY_OK) {
+            goto done;
+          }
+          b->info[b->count - 1].ruby_empty = true;
+          b->elems[first_elem].empty = false;
+          b->elems[first_elem].first = spans[2 * i];
+          b->elems[first_elem].last = b->count - 1;
+        }
       }
       spans[2 * i + 1] = b->count;
       if (base->kind == GLAY_RUBY_BASE_SPACE) {

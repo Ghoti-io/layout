@@ -1895,3 +1895,19 @@ TEST(Ruby, AnAnnotationsTextRulesAreItsOwn) {
     EXPECT_EQ(l.at(p.el("#s")).w, width * 64) << rule;
   }
 }
+
+// A ruby base box that holds no text (`<rb></rb>`), beside others: it has its column, as an anonymous empty base has.
+TEST(Ruby, AnEmptyBaseBoxBesideOthers) {
+  for (const char * merge : {"separate", "merge"}) {
+    Page p("<div>Y<ruby><rb>XX</rb><rb id=e style='padding:0 3px;border:solid 1px'></rb><rt>p</rt><rt id=t>qqqq</rt></ruby>"
+           "<ruby><rb id=f></rb><rb>X</rb><rt id=u>pp</rt><rt>r</rt></ruby>Y</div>",
+        std::string(kBase) + "ruby{ruby-merge:" + merge + "}", false, true);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+    EXPECT_EQ(l.at(p.el("#t")).w, px(40)) << merge;
+    EXPECT_GT(l.at(p.el("#e")).h, 0) << merge;
+    EXPECT_EQ(l.at(p.el("#u")).w, px(20)) << merge;
+  }
+}
