@@ -2,7 +2,7 @@
 <meta charset="utf-8">
 <title>inline-empty-box-wrap</title>
 <meta name="spec" content="css-text-3 5.1; css-inline-3 2.1">
-<meta name="assert" content="An inline box with no text, where its line may wrap, is on the line before the wrap with its border edges, unless a box that starts at the following text holds it.">
+<meta name="assert" content="An inline box with no text, or only white space that collapses away, where its line may wrap, is on the line before the wrap with its border edges, unless a box that starts at the following text holds it.">
 <link rel="stylesheet" href="/fonts/ahem.css">
 <style>
 html, body { margin: 0; padding: 0; }
@@ -14,3 +14,5 @@ div { width: 60px; margin-bottom: 10px; }
 <div>XX-<span id="b"></span>YYY</div>
 <div>XX <span id="c"></span>YYY</div>
 <div>XX <span><span id="d" class="e"></span>YYY</span></div>
+<div>XX <span id="e" class="e"> </span>YYY</div>
+<div>XX <span id="f" class="e"> <i></i> </span>YYY</div>

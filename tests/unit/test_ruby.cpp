@@ -285,16 +285,6 @@ TEST(Ruby, RefusalsNameTheirStep) {
     const char * feature;
     const char * step;
   } cases[] = {
-      // Under merge nothing is hidden (CSS Ruby 1, 2.4), which layout-inline does not heed of an annotation with no
-      // sibling to merge with.
-      {"<ruby style='ruby-merge:merge'><rb>X</rb><rt>X</rt></ruby>", "",
-          "ruby-merge: merge over a lone annotation whose text is its base's", "1b"},
-      {"<ruby>XXXX<rt>p<ruby style='ruby-merge:merge'><rb>q</rb><rt>q</rt></ruby></rt></ruby>", "",
-          "ruby-merge: merge over a lone annotation whose text is its base's", "1b"},
-      // A merged annotation with no break of its own stays whole on the first of the lines a base's forced break makes;
-      // layout-inline names no part there for the later base's annotation.
-      {"<ruby style='ruby-merge:merge'><rb>XXXX<br>X</rb><rb>X</rb><rt>ppp</rt><rt>p</rt></ruby>", "",
-          "ruby-merge: a merged annotation kept whole over an earlier line than one of its bases", "1b"},
       {"<ruby style='ruby-position:inter-character'>XX<rt>p<span style='display:inline-block;width:4px;height:4px'></span></rt>"
        "</ruby>",
           "", "an atomic inline in an inter-character ruby annotation", "3"},
@@ -318,6 +308,41 @@ TEST(Ruby, RefusalsNameTheirStep) {
     ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_TRUE(refused(cx, k.feature, k.step)) << k.body << ": " << all(cx);
   }
+}
+
+// Under `ruby-merge: merge` nothing is hidden (CSS Ruby 1, 2.4), an annotation with nothing to merge with included, and
+// it is aligned by its container's ruby-align, not its own (3.1.1): "X" over "X" is shown, the line growing by its 10px
+// track, and a lone annotation that asks for `start` over a container that centers it stands centered.
+TEST(Ruby, ALoneAnnotationUnderMergeIsShownAndAlignedByItsContainer) {
+  Page p("<div id=a>Y<ruby id=r style='ruby-merge:merge'><rb>X</rb><rt id=t>X</rt></ruby>Y</div>"
+         "<div id=b>Y<ruby style='ruby-merge:merge;ruby-align:center'><rb>XXXX</rb><rt style='ruby-align:start'><span id=u>p</span></rt>"
+         "</ruby>Y</div>"
+         "<div id=c>Y<ruby>XXXX<rt>p<ruby style='ruby-merge:merge'><rb>q</rb><rt id=v>q</rt></ruby></rt></ruby>Y</div>",
+      kBase, false, true);
+  Context cx(p, false);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+  EXPECT_EQ(l.at(p.el("#a")).h, px(30));
+  EXPECT_EQ(l.at(p.el("#t")), R(20, 0, 20, 10));
+  EXPECT_EQ(l.at(p.el("#b")).h, px(30));
+  EXPECT_EQ(l.at(p.el("#u")), R(55, 30, 10, 10));
+  EXPECT_GT(l.at(p.el("#v")).w, 0);
+}
+
+// A merged annotation whose text cannot be divided where a forced break divides a base stays with that base's first
+// piece, and each later one goes to its base's line (CSS Ruby 1, "Breaking Within Bases").
+TEST(Ruby, AForcedBreakInABaseOfAMergedAnnotation) {
+  Page p("<div id=a>Y<ruby style='ruby-merge:merge'><rb id=b1>XXXX<br>X</rb><rb id=b2>X</rb><rt id=t1>ppp</rt>"
+         "<rt id=t2>p</rt></ruby>Y</div>",
+      kBase, false, true);
+  Context cx(p, false);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+  // Over "XXXX" on the first line, "ppp", centered on it; on the second, "p" over the two "X".
+  EXPECT_EQ(l.rects[p.el("#t1")][0], R(45, 0, 30, 10));
+  EXPECT_EQ(l.rects[p.el("#t2")][0], R(15, 30, 10, 10));
 }
 
 // A ruby column is as wide as its base's margin box (CSS Ruby 1, 3.1.1): the margins, borders and padding of a base and

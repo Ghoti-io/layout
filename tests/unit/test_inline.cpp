@@ -1646,34 +1646,27 @@ TEST(Inline, AnInlineBoxWithNoContentStaysBeforeAWrap) {
   }
 }
 
-TEST(Refusals, AnInlineBoxOfCollapsedWhiteSpaceWhereItsLineWraps) {
-  const char * refusal = "an inline box holding only collapsed white space where its line wraps (layout-inline moves it to the "
-                         "next line; browsers leave it on the line before) (1b)";
+// A box holding only white space that collapses away is as one with no content: it stays with the text before a wrap,
+// after "XX" at 40px with its own edges (both pinned browsers), where the space it held counted as its text before.
+TEST(Inline, AnInlineBoxOfCollapsedWhiteSpaceStaysBeforeAWrap) {
   struct Case {
     const char * body;
     const char * sheet;
-    bool refused;
+    int x, y, width;
   } cases[] = {
-      {"<div>XX <span class=e> </span>YYY</div>", "", true},
-      {"<div>XX <span class=e> <i></i> </span>YYY</div>", "", true},
-      {"<div>XX <span> </span>YYY</div>", "div::first-line{color:red}", true},
-      {"<div>X <span> </span>Y</div>", "", false},
-      {"<div>XX <span> </span></div>", "", false},
-      {"<div>XX<span> </span>YYY</div>", "", false},
-      {"<div>XX<br><span> </span>YYY</div>", "", false},
-      {"<div>XX <span> Y</span>YY</div>", "", false},
+      {"<div>XX <span id=s class=e> </span>YYY</div>", "", 40, 0, 8},
+      {"<div>XX <span id=s class=e> <i></i> </span>YYY</div>", "", 40, 0, 8},
+      {"<div>XX <span id=s> </span>YYY</div>", "div::first-line{color:red}", 40, 0, 0},
+      {"<div>XX<br><span id=s> </span>YYY</div>", "", 0, 20, 0},
+      {"<div>XX <span id=s> Y</span>YY</div>", "", 0, 20, 20},
   };
   for (const Case & k : cases) {
     Page p(k.body, std::string(kBase) + "div{width:60px} .e{border-left:3px solid;border-right:5px solid}" + k.sheet);
     Context cx(p, false);
     Laid l;
     ASSERT_NO_FATAL_FAILURE(lay(l, cx));
-    if (k.refused) {
-      ASSERT_FALSE(cx.refused.features.empty()) << k.body << k.sheet;
-      EXPECT_EQ(cx.refused.features[0], refusal) << k.body << k.sheet;
-    } else {
-      EXPECT_TRUE(cx.refused.features.empty()) << k.body << k.sheet << ": " << cx.refused.features[0];
-    }
+    EXPECT_TRUE(cx.refused.features.empty()) << k.body << ": " << cx.refused.features[0];
+    EXPECT_EQ(l.at(p.el("#s")), R(k.x, k.y, k.width, 20)) << k.body;
   }
 }
 

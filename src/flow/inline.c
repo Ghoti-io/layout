@@ -2822,12 +2822,13 @@ static Verdict spanned_align(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan, b
    annotation's track, and its white space; broken as none of them may be; and in its track the most edges of any. Each
    keeps its own styles in its spans and boxes. A merged run is aligned and justified by the annotation container's
    `ruby-align` and `text-justify`, and one that stays apart by each annotation's own (CSS Ruby 1, "Inline-axis
-   Interlinear Layout"); under `merge` they are ordered by the container's `direction` (3.5). A level of one merges with
-   nothing. "When the computed value of 'ruby-merge' on the annotation container is 'merge', hiding is disabled" (2.4),
-   which layout-inline heeds only of a merging annotation: `*hides` is set for a level of one under `merge` whose text is
-   its base's, which it would auto-hide, for the paragraph to refuse. */
+   Interlinear Layout"); under `merge` they are ordered by the container's `direction` (3.5). A level of one under
+   `merge` is marked to merge too, with nothing: "When the computed value of 'ruby-merge' on the annotation container is
+   'merge', hiding is disabled" (2.4), which layout-inline heeds of a merging annotation. A spanning one keeps its
+   columns (set_columns(), which makes none for a merging annotation) unless its text is its base's, the one layout-inline
+   would hide. */
 static void merge_levels(const GLAY_InlineEnv * env, const RubyAnn * anns, size_t n, const char * text,
-    GLAYINLINE_Annotation * out, bool * hides) {
+    GLAYINLINE_Annotation * out) {
   for (size_t i = 0; i < n; i++) {
     const RubyAnn * a = &anns[i];
     size_t count = 0;
@@ -2846,12 +2847,13 @@ static void merge_levels(const GLAY_InlineEnv * env, const RubyAnn * anns, size_
       }
     }
     if (count < 2) {
-      out[i].merge = out[i].merge_auto = false;
-      /* (layout-inline takes `merge` only on an annotation with a sibling to merge with.) */
-      *hides = *hides || (a->merge && !a->white_space && a->length && a->length == out[i].base_end - out[i].base_start &&
-                             !memcmp(a->text, text + out[i].base_start, a->length));
+      bool alone = a->merge && !a->white_space &&
+                   (a->col_count < 2 || (a->length == out[i].base_end - out[i].base_start &&
+                                            !memcmp(a->text, text + out[i].base_start, a->length)));
+      out[i].merge = alone;
+      out[i].merge_auto = false;
     }
-    if (count < 2 || !first) {
+    if ((count < 2 && !out[i].merge) || !first) {
       continue;
     }
     for (size_t k = i + 1; k < n; k++) {
@@ -3353,7 +3355,6 @@ typedef struct Build {
   RubyAnn * ruby;                 /* the ruby annotations, in the order their rubies are met */
   size_t ruby_count, ruby_cap;
   bool merged_cut;                /* a merged annotation's text on a line has no part (part_missing()) */
-  bool merged_hides;              /* a lone `ruby-merge: merge` annotation layout-inline auto-hides (merge_levels()) */
   /* The anonymous ruby boxes given layout-inline's tree (ruby_collect()), in document order, a parent before its
      children. */
   struct AnonBox * anon;
@@ -7816,7 +7817,7 @@ static GLAY_Result ruby_desc(Para * p, RubyAnn * a, GLAYINLINE_Annotation * x, b
       kids[i].base_end = a->children[i].end;
       kids[i].base_box = a->children[i].on_box;
     }
-    merge_levels(env, a->children, a->child_count, a->text, kids, &b->merged_hides);
+    merge_levels(env, a->children, a->child_count, a->text, kids);
     for (size_t i = 0; i < a->child_count; i++) {
       size_t * at = (size_t *)glay__text_store_alloc(&h->store, (a->children[i].col_count + 1) * sizeof *at);
       if (!at) {
@@ -7922,7 +7923,7 @@ static GLAY_Result ruby_make(Para * p, bool * clamped, GLAY_Error * error) {
     }
     key[ne + j] = first == j ? x->base_start : b->info[b->ruby[first].span_first].start;
   }
-  merge_levels(b->env, b->ruby, b->ruby_count, h->text, out + ne, &b->merged_hides);
+  merge_levels(b->env, b->ruby, b->ruby_count, h->text, out + ne);
   for (size_t j = 0; j < b->ruby_count; j++) {
     const RubyAnn * a = &b->ruby[j];
     size_t * at = (size_t *)glay__text_store_alloc(&h->store, (a->col_count + 1) * sizeof *at);
@@ -9201,39 +9202,6 @@ typedef struct Laid {
   Para * first;       /* NULL: none */
   Para * rest;        /* NULL: none (the first line's paragraph held all the text) */
 } Laid;
-
-/* Whether inline box `e` has nothing in it but collapsible white space: no text, atomic inline or forced break. */
-static bool contentless(const Build * b, const char * text, const Elem * e) {
-  for (size_t k = e->first; k <= e->last; k++) {
-    const SpanInfo * s = &b->info[k];
-    /* (An atomic inline's object and a forced break are bytes that are no white space.) */
-    if (s->end > s->start && !glay__inline_collapsible(b->env, s->style, text + s->start, s->end - s->start)) {
-      return false;
-    }
-  }
-  return true;
-}
-
-/* Whether layout-inline set an inline box holding only white space that collapses away at the start of a line that
-   follows a soft wrap, where both pinned browsers leave it on the line before (it keeps a box with no text at all
-   there): `p`'s lines, the one before its first ending softly when `follows_soft`. */
-static bool box_wrapped_alone(const Para * p, bool follows_soft) {
-  const Build * b = &p->b;
-  const GLAYINLINE_Layout * l = &p->h->layout;
-  for (size_t li = 0; li < l->line_count; li++) {
-    if (li ? l->lines[li - 1].last : !follows_soft) {
-      continue;
-    }
-    for (size_t k = 0; k < l->lines[li].box_count; k++) {
-      size_t x = l->lines[li].boxes[k].box < b->tree_count ? b->tree_elem[l->lines[li].boxes[k].box] : SIZE_MAX;
-      if (x != SIZE_MAX && !b->elems[x].empty && contentless(b, p->h->text, &b->elems[x]) &&
-          b->info[b->elems[x].first].start <= l->lines[li].start) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
 
 /* Of the lines of `l`, how many ended at hyphenation points one after another up to its last (a line with a hyphen run;
    GLAYINLINE_ParagraphOptions::hyphenate_limit_lines): GLAYINLINE_FlowOptions::hyphenated_lines_before for a flow that
@@ -11423,19 +11391,6 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
         goto done;
       }
     }
-  }
-  if ((laid.first && laid.first->b.merged_hides) || (laid.rest && laid.rest->b.merged_hides)) {
-    inline_refuse(out,
-        "ruby-merge: merge over a lone annotation whose text is its base's (layout-inline auto-hides it; CSS Ruby 1, 2.4 "
-        "disables hiding under merge)",
-        "1b");
-  }
-  if ((laid.first && box_wrapped_alone(laid.first, false)) ||
-      (laid.rest && box_wrapped_alone(laid.rest, laid.first && !laid.rest->after_break))) {
-    inline_refuse(out,
-        "an inline box holding only collapsed white space where its line wraps (layout-inline moves it to the next line; "
-        "browsers leave it on the line before)",
-        "1b");
   }
   /* text-box-trim (CSS Inline 3, 6.1): the first line box's over side and the last's under side, measured against the
      root inline box's font on that line (layout-inline's). */

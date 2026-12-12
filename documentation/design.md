@@ -1585,9 +1585,8 @@ at its place in the text, which layout-inline keeps on the line that place is
 on, with its strut (unless the quirk sets it aside) and its edges; where a line
 may wrap at that place it is on the line before, unless a box starting at the
 following text holds it, as Chromium sets it. A box that holds only white space
-which collapses away (`XX <span> </span>YYY`) layout-inline puts at the start
-of the next line, where both pinned browsers keep it on the line before: that
-is refused (1b).
+which collapses away (`XX <span> </span>YYY`) is one with no content, on the
+line before the wrap as in both pinned browsers.
 
 layout-inline does not keep them so. It holds every length on its paragraph's
 own grid (its `documentation/design.md` §3 and
@@ -2015,14 +2014,11 @@ R - 2h past it (a negative h included), on the annotations' side.
   `text-justify` differs keeps it for the opportunities inside it, as any
   inline box does. Under `merge` it is also ordered by the container's
   `direction` (3.5) and nothing in it is hidden (2.4), and inter-character
-  annotations are never merged. Refused (1b), because layout-inline cannot set
-  them so: under `merge`, a level of one whose text is its base's, which
-  layout-inline auto-hides and cannot be told to merge alone (`<ruby
-  style="ruby-merge:merge"><rb>X</rb><rt>X</rt></ruby>`); and a merged
-  annotation with nowhere to wrap whose bases a forced break divides, where
-  layout-inline keeps the whole text on the first line and names no part for the
-  later base's annotation (`<ruby style="ruby-merge:merge"><rb>XXXX<br>X</rb>
-  <rb>X</rb><rt>ppp</rt><rt>p</rt></ruby>`).
+  annotations are never merged. An annotation with nothing to merge with is
+  merged alone under `merge`, so it is shown and aligned by its container. Where
+  a forced break divides a base of a merged annotation whose text cannot be
+  divided, that text stays with the base's first piece and each later
+  annotation's goes to the line its base is on ("Breaking Within Bases").
 - A ruby nested in a ruby base has its column inside the base's margins,
   borders and padding, and those of the boxes between, where the ruby around it
   has its own column over the same text (3.1.1).
@@ -3210,10 +3206,6 @@ state reaches it in them.
   and the root forms (step `-`). The reporting form lays the style out with
   the assumed value.
 - A `text-align` string, character alignment in a table column (7).
-- An inline box with nothing in it but collapsible white space, where layout-inline
-  sets it at the start of the line after a soft wrap (1b): both pinned browsers
-  leave it on the line before, `XX <span></span>YYY` in a 60px block of 20px Ahem
-  having the empty box at x 40 of the first line.
 - The inline properties the property ledger refuses, on a style set in an
   inline formatting context (§9).
 - An `offset-path` that is a `url()` in a styled tree without `url_shape`
