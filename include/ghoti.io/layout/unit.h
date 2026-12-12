@@ -218,6 +218,47 @@ GLAY_UNIT_INLINE GLAY_Unit glay_unit_mul_div(GLAY_Unit a, int32_t b, int32_t c, 
   return glay_unit_saturate_(glay_unit_div_(n, d, mode), clamped);
 }
 
+/** @cond INTERNAL */
+/**
+ * `v` px snapped to 2^-GLAY_UNIT_SNAP_BITS px (nearest, a half away from zero) and then
+ * rounded to 1/64 px as `mode` says (GLAY_ROUND_ZERO or GLAY_ROUND_UP), saturated.
+ *
+ * Every step is exact in `double`, and the only integer conversions are to 32 bits: a
+ * conversion between `double` and a 64-bit integer goes through the x87 unit on 32-bit
+ * x86, which this library's arithmetic stays out of.
+ */
+GLAY_UNIT_INLINE bool glay_unit_snap_(double v, GLAY_Round mode, GLAY_Unit * out, bool * clamped) {
+  const double scale = (double)((int64_t)1 << GLAY_UNIT_SNAP_BITS);
+  const double per_unit = (double)(1 << (GLAY_UNIT_SNAP_BITS - 6));
+  const double far = 4294967296.0 * per_unit; /* 2^32 units, far past the range */
+  double s, base, rest, frac, quot;
+  int32_t whole;
+  if (v != v) return false;
+  s = v * scale;
+  if (s >= far || s <= -far) {
+    if (clamped) *clamped = true;
+    *out = s > 0 ? glay_unit_max() : glay_unit_min();
+    return true;
+  }
+  base = (double)(int32_t)(s / 65536.0) * 65536.0;
+  rest = s - base; /* under 2^16 in magnitude, with s's sign */
+  whole = (int32_t)rest;
+  frac = rest - (double)whole;
+  if (frac >= 0.5) whole++;
+  else if (frac <= -0.5) whole--;
+  quot = (base + (double)whole) / per_unit;
+  if (quot <= -2147483648.0 || (mode == GLAY_ROUND_UP ? quot > 2147483647.0 : quot >= 2147483648.0)) {
+    if (clamped) *clamped = true;
+    *out = quot > 0 ? glay_unit_max() : glay_unit_min();
+    return true;
+  }
+  whole = (int32_t)quot; /* toward zero */
+  if (mode == GLAY_ROUND_UP && (double)whole < quot) whole++;
+  out->raw = whole;
+  return true;
+}
+/** @endcond */
+
 /**
  * @brief A computed length in px (a `double`) to a length, as a specified length is.
  *
@@ -227,29 +268,7 @@ GLAY_UNIT_INLINE GLAY_Unit glay_unit_mul_div(GLAY_Unit a, int32_t b, int32_t c, 
  * @return false, with *out untouched, for NaN; true otherwise.
  */
 GLAY_UNIT_INLINE bool glay_unit_from_px(double v, GLAY_Unit * out, bool * clamped) {
-  const double scale = (double)((int64_t)1 << GLAY_UNIT_SNAP_BITS);
-  double s;
-  int64_t t;
-  if (v != v) return false;
-  s = v * scale;
-  if (s >= 4611686018427387904.0) { // 2^62: far past the range, and the cast below would be undefined
-    if (clamped) *clamped = true;
-    *out = glay_unit_max();
-    return true;
-  }
-  if (s <= -4611686018427387904.0) {
-    if (clamped) *clamped = true;
-    *out = glay_unit_min();
-    return true;
-  }
-  t = (int64_t)s; // truncation toward zero, exact
-  {
-    double frac = s - (double)t; // exact: both have the same exponent range
-    if (frac >= 0.5) t++;
-    else if (frac <= -0.5) t--;
-  }
-  *out = glay_unit_saturate_(glay_unit_div_(t, (int64_t)1 << (GLAY_UNIT_SNAP_BITS - 6), GLAY_ROUND_ZERO), clamped);
-  return true;
+  return glay_unit_snap_(v, GLAY_ROUND_ZERO, out, clamped);
 }
 
 /**
@@ -261,29 +280,7 @@ GLAY_UNIT_INLINE bool glay_unit_from_px(double v, GLAY_Unit * out, bool * clampe
  * @return false, with *out untouched, for NaN; true otherwise.
  */
 GLAY_UNIT_INLINE bool glay_unit_from_measure(double v, GLAY_Unit * out, bool * clamped) {
-  const double scale = (double)((int64_t)1 << GLAY_UNIT_SNAP_BITS);
-  double s;
-  int64_t t;
-  if (v != v) return false;
-  s = v * scale;
-  if (s >= 4611686018427387904.0) {
-    if (clamped) *clamped = true;
-    *out = glay_unit_max();
-    return true;
-  }
-  if (s <= -4611686018427387904.0) {
-    if (clamped) *clamped = true;
-    *out = glay_unit_min();
-    return true;
-  }
-  t = (int64_t)s;
-  {
-    double frac = s - (double)t;
-    if (frac >= 0.5) t++;
-    else if (frac <= -0.5) t--;
-  }
-  *out = glay_unit_saturate_(glay_unit_div_(t, (int64_t)1 << (GLAY_UNIT_SNAP_BITS - 6), GLAY_ROUND_UP), clamped);
-  return true;
+  return glay_unit_snap_(v, GLAY_ROUND_UP, out, clamped);
 }
 
 #ifdef __cplusplus

@@ -503,7 +503,7 @@ static GLAY_Unit to_unit(double px, bool up, bool * clamped) {
   if (!(raw < 2147483647.0)) {
     raw = 2147483647.0;
   }
-  return glay_unit_from_raw((int64_t)raw, clamped);
+  return glay_unit_from_raw((int32_t)raw, clamped); /* clamped above; a 64-bit conversion would use x87 */
 }
 
 /* The bounds, in px, of what has been projected. */

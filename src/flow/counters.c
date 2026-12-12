@@ -273,7 +273,7 @@ static GLAY_Result integer(const GMARK_CSS_Value * v, int64_t * out, GLAY_Error 
     return fail(error, GLAY_ERR_INTERNAL, "markup gave a counter value that is not an integer", "counter");
   }
   d = v->number;
-  *out = d >= (double)INT32_MAX ? INT32_MAX : d <= (double)INT32_MIN ? INT32_MIN : (int64_t)d;
+  *out = d >= (double)INT32_MAX ? INT32_MAX : d <= (double)INT32_MIN ? INT32_MIN : (int32_t)d;
   return GLAY_OK;
 }
 

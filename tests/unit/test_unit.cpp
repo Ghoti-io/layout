@@ -13,6 +13,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <vector>
 #include <limits>
 
 namespace {
@@ -202,6 +203,48 @@ TEST(UnitFromPx, ASpecifiedLengthTruncatesTowardZero) {
   ASSERT_TRUE(glay_unit_from_px(-0.0, &u, &c));
   EXPECT_EQ(R(u), 0);
   EXPECT_FALSE(c);
+}
+
+// The conversion is written without a 64-bit integer conversion (32-bit x86 has none but the x87 unit's); here it is
+// against the same arithmetic done in 64-bit integers, over every magnitude and at the ends of the range.
+TEST(UnitFromPx, IsTheSnapAndTheRoundingDoneInIntegersAtEveryMagnitude) {
+  auto expected = [](double v, GLAY_Round mode, bool * clamped) {
+    double s = v * 1048576.0;
+    int64_t t = (int64_t)s;
+    double frac = s - (double)t;
+    if (frac >= 0.5) t++;
+    else if (frac <= -0.5) t--;
+    return R(glay_unit_from_raw(glay_unit_div_(t, 16384, mode), clamped));
+  };
+  std::vector<double> values;
+  const double step = 1.0 / 1048576.0; // 2^-20 px
+  for (double edge : {0.0, 1.0 / 64.0, 1024.0, 4096.0, 33554431.984375, 33554432.0, 67108864.0, 4294967296.0, 1e12}) {
+    for (int k = -3; k <= 3; k++) {
+      for (double half : {-0.5 * step, -0.25 * step, 0.0, 0.25 * step, 0.5 * step}) {
+        double v = edge + k * step + half;
+        values.push_back(v);
+        values.push_back(-v);
+        values.push_back(edge + k / 64.0);
+        values.push_back(-(edge + k / 64.0));
+      }
+    }
+  }
+  uint64_t state = 1;
+  for (int i = 0; i < 200000; i++) { // a fixed sequence, the magnitude from 2^-22 to 2^26 px
+    state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+    double v = (double)(state >> 11) / 9007199254740992.0 * (double)(1ULL << (i % 49)) / 4194304.0;
+    values.push_back(state & 1 ? v : -v);
+  }
+  for (double v : values) {
+    for (GLAY_Round mode : {GLAY_ROUND_ZERO, GLAY_ROUND_UP}) {
+      GLAY_Unit u;
+      bool c = false, want_c = false;
+      ASSERT_TRUE(mode == GLAY_ROUND_ZERO ? glay_unit_from_px(v, &u, &c) : glay_unit_from_measure(v, &u, &c));
+      int32_t want = expected(v, mode, &want_c);
+      ASSERT_EQ(R(u), want) << v << " " << (int)mode;
+      ASSERT_EQ(c, want_c) << v << " " << (int)mode;
+    }
+  }
 }
 
 TEST(UnitFromPx, ADecimalTimesAnIntegerIsNotTruncatedAUnitShort) {

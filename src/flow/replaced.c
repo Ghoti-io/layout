@@ -90,8 +90,8 @@ bool glay__ratio_from(double w, double h, GLAY_Ratio * out) {
     h /= 2.0;
     big /= 2.0;
   }
-  a = (int64_t)(w * scale + 0.5);
-  b = (int64_t)(h * scale + 0.5);
+  a = (int32_t)(w * scale + 0.5); /* 32 bits: x87 is not used (check-no-x87) */
+  b = (int32_t)(h * scale + 0.5);
   if (a < 1) {
     a = 1;
   }
@@ -211,7 +211,7 @@ static double snap_dppx(double dppx, double dpr) {
     return k <= 1.0 ? dpr : dppx;
   }
   {
-    int64_t f = (int64_t)k; /* k > 1: truncation is the floor */
+    int32_t f = (int32_t)k; /* k > 1: truncation is the floor */
     hi = dpr / (double)f;       /* k rounded down: the larger resolution */
     lo = dpr / (double)(f + 1); /* k rounded up */
   }
@@ -233,7 +233,11 @@ static GLAY_Unit scale_by(GLAY_Unit v, double dppx, bool * clamped) {
     *clamped = true;
     return glay_unit_max();
   }
-  return glay_unit_from_raw((int64_t)raw, clamped);
+  if (raw <= -2147483648.0) {
+    *clamped = true;
+    return glay_unit_min();
+  }
+  return glay_unit_from_raw((int32_t)raw, clamped);
 }
 
 /* A size the content gives in unscaled CSS px, as the element's effective zoom makes it used (CSS Viewport 1: zoom "also
@@ -363,7 +367,7 @@ static GLAY_Result natural_of(const GLAY_FlowProps * props, const GLAY_BoxReplac
       if (angle && gmark_css_unit_to_canonical(angle->unit, angle->number, &deg) && __builtin_isfinite(deg) && deg < 1e9 && deg > -1e9) {
         /* The nearest quarter turn, a half rounded up: floor(deg / 90 + 1/2), without libm (the library links none). */
         double t = deg / 90.0 + 0.5;
-        int64_t q = (int64_t)t;
+        int32_t q = (int32_t)t;
         if ((double)q > t) {
           q--;
         }

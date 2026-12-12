@@ -803,7 +803,7 @@ static void features_of(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style
       else if (value && !glay__is_keyword(value, "on") && !number(value, &n)) {
         n = 1;
       }
-      feature(fs, tag, n < 0 ? 0 : n > 0xffff ? 0xffff : (uint32_t)n);
+      feature(fs, tag, n < 0 ? 0 : n > 0xffff ? 0xffff : (uint32_t)(int32_t)n);
     }
   }
 }
@@ -861,7 +861,7 @@ static GLAY_Result locate(const GFNT_Face * face, const GFNT_Variation * given, 
       /* To 16.16, the nearest (ties away from zero), saturated to its range. */
       double fixed = want * 65536.0;
       fixed = fixed > 2147483647.0 ? 2147483647.0 : fixed < -2147483647.0 ? -2147483647.0 : fixed;
-      user[i] = (GFNT_F16Dot16)(fixed >= 0 ? (int64_t)(fixed + 0.5) : -(int64_t)(-fixed + 0.5));
+      user[i] = (GFNT_F16Dot16)(fixed >= 0 ? (int32_t)(fixed + 0.5) : -(int32_t)(-fixed + 0.5));
       set[i] = true;
       applied++;
     }
