@@ -5557,16 +5557,24 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
     return GLAY_OK;
   }
   /* What reaches past its own box: its decorations, which propagate to its inline content, and its text-box-trim, which
-     trims a descendant's line. */
+     trims a descendant's line. And its `display`, whose change can leave a box of the same mode with other boxes under
+     it: `block ruby`, and the root's `ruby`, put an anonymous ruby container around the content. */
   {
-    const GMARK_CSS_Property_Id reach[2] = {c->inl.p.text_decoration_line, c->inl.p.text_box_trim};
-    for (size_t i = 0; i < 2; i++) {
+    const GMARK_CSS_Property_Id reach[3] = {c->inl.p.text_decoration_line, c->inl.p.text_box_trim, c->props.display};
+    for (size_t i = 0; i < 3; i++) {
       if (!values_equal(gmark_css_computed_root(old, reach[i]), gmark_css_computed_root(made.style, reach[i]))) {
         gmark_css_computed_free(made.style);
         *rebuild = true;
         return GLAY_OK;
       }
     }
+  }
+  /* The effective zoom is the product of the zooms above, which no inherited property shows, and every used length of
+     the descendants is multiplied by it (CSS Viewport 1). */
+  if (gmark_css_computed_effective_zoom(old) != gmark_css_computed_effective_zoom(made.style)) {
+    gmark_css_computed_free(made.style);
+    *rebuild = true;
+    return GLAY_OK;
   }
   /* What its descendants inherit and their boxes keep: a font, a line height, text alignment, a quote list. */
   for (size_t i = 0; i < c->inherited_count; i++) {
