@@ -8140,6 +8140,13 @@ static GLAY_Result ruby_desc(Para * p, RubyAnn * a, GLAYINLINE_Annotation * x, b
   return r;
 }
 
+/* The text of spans [sf, se): where there are none (`<ruby><b></b></ruby>`, an empty `display: contents` element),
+   an empty range where the next span starts, or at the end of the text. */
+static void spans_text(const Build * b, size_t sf, size_t se, size_t * start, size_t * end) {
+  *start = sf < b->count ? b->info[sf].start : b->length;
+  *end = se > sf ? b->info[se - 1].end : *start;
+}
+
 /* The paragraph's ruby annotations (CSS Ruby 1, 3) as layout-inline's, after its emphasis marks (emphasis_make()), all
    in order of their base ranges (the levels on one base in their order, which a stable sort keeps): each over the bytes
    of its bases' spans, in its own style but for the line height, which does not apply to an annotation (CSS Ruby 1,
@@ -8179,8 +8186,7 @@ static GLAY_Result ruby_make(Para * p, bool * clamped, GLAY_Error * error) {
       b->a->free_fn(b->a->ctx, key);
       return r;
     }
-    x->base_start = b->info[a->span_first].start;
-    x->base_end = b->info[a->span_end - 1].end;
+    spans_text(b, a->span_first, a->span_end, &x->base_start, &x->base_end);
     of[ne + j] = j;
     /* Its base's box: none where the block overflow ellipsis divides it (a box in two pieces, neither covering the
        base), where layout-inline stands it against the base's text as it does without one. */
@@ -8484,8 +8490,7 @@ static GLAY_Result anon_emit(Para * p, size_t k, int pass, size_t m, size_t mbe,
     }
   }
   a->parent_box = x->parent;
-  x->start = b->info[a->sf].start;
-  x->end = b->info[a->se - 1].end;
+  spans_text(b, a->sf, a->se, &x->start, &x->end);
   if ((r = text_style(b->env, a->style, &x->style, clamped, error)) != GLAY_OK ||
       (r = text_props(b->env, a->style, glay__inline_lang(b->env, b->root_box), &x->style, &h->store, error)) != GLAY_OK) {
     return r;
@@ -8527,8 +8532,7 @@ static void contents_emit(Para * p, size_t g, int pass, size_t m, size_t mbe) {
   GLAYINLINE_InlineBox * x = &h->boxes[h->box_count];
   bool second = pass > 0 && contents_side(c, m) == MARK_AROUND;
   x->parent = c->parent_box = anon_holder(b, elem_piece(b, c->owner, c->parent, pass), c->first, c->end, pass);
-  x->start = b->info[c->first].start;
-  x->end = b->info[c->end - 1].end;
+  spans_text(b, c->first, c->end, &x->start, &x->end);
   x->no_strut = true;
   if (pass > 0 && m != SIZE_MAX) {
     x->start = x->start > mbe ? x->start : mbe;

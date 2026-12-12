@@ -259,6 +259,20 @@ TEST(Ruby, LevelsAndAnnotationContainers) {
 
 // In vertical-rl over is the right of the column and under its left; inter-character is over there (CSS Ruby 1, 4.1).
 // The blocks stack down the page, each 100px tall.
+// A box that holds nothing, in a paragraph with no text at all: an empty range of it, not a read past its spans (the
+// sanitizer builds see one).
+TEST(Ruby, BoxesAroundNoText) {
+  for (const char * body : {"<ruby><b></b></ruby>", "<ruby></ruby>", "<ruby><rt></rt></ruby>",
+           "<span><span style='display:contents'></span></span>", "<ruby><b style='display:contents'></b></ruby>",
+           "X<ruby><b></b></ruby>"}) {
+    SCOPED_TRACE(body);
+    Page p(std::string("<div id=a>") + body + "</div>", kBase);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  }
+}
+
 TEST(Ruby, VerticalText) {
   Page p("<div id=a>Y<ruby id=r>XX<rt id=t>pp</rt></ruby>Y</div>"
          "<div id=b>Y<ruby id=r2 style='ruby-position:under'>XX<rt id=t2>pp</rt></ruby>Y</div>"
