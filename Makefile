@@ -409,7 +409,7 @@ check-ledger: $(PIN_DUMP) ## Fail if the property ledger misses a pin property o
 
 .PHONY: clean cloc docs docs-pdf examples coverage check-symbols check-stamps check-aliasing check-unit-ops check-percent check-fp-contract check-edges check-libm check-no-x87 check-gates check-ledger check-corpus check-sections check-fonts check-cldr ledger
 .PHONY: libver-gen
-.PHONY: all install test test-quiet test-asan test-valgrind test-valgrind-quiet test-watch uninstall watch check-sanitizer-build
+.PHONY: all install test test-quiet test-asan test-tsan test-valgrind test-valgrind-quiet test-watch uninstall watch check-sanitizer-build
 .PHONY: all-debug install-debug test-debug test-valgrind-debug test-watch-debug uninstall-debug watch-debug
 
 watch: ## Watch sources and rebuild
@@ -679,6 +679,73 @@ $(foreach pair,$(TEST_PAIRS),\
 
 ASAN_TEST_EXECUTABLES := $(addprefix $(ASAN_APP_DIR)/,$(addsuffix $(EXE_EXTENSION),$(TEST_NAMES)))
 ASAN_RUNTIME := $(shell $(CC) -print-file-name=libasan.so 2>/dev/null)
+
+####################################################################
+# ThreadSanitizer, in its own tree
+####################################################################
+
+# cutil's atomics are functions of cutil, and the sanitizer sees an atomic only
+# in code it instrumented: run this against a prefix whose cutil (at least) was
+# built with EXTRA_CFLAGS=-fsanitize=thread EXTRA_LDFLAGS=-fsanitize=thread,
+# or the hand-off of a result's last reference is reported as a race.
+TSAN_FLAGS := -fsanitize=thread -fno-omit-frame-pointer -g -O1
+TSAN_BUILD_DIR := ./build/$(BUILD)-tsan
+TSAN_OBJ_DIR := $(TSAN_BUILD_DIR)/objects
+TSAN_FLAGS_STAMP := $(TSAN_OBJ_DIR)/.flags
+TSAN_APP_DIR := $(TSAN_BUILD_DIR)/apps
+TSAN_LIBOBJECTS := $(patsubst src/%.c,$(TSAN_OBJ_DIR)/%.o,$(SOURCES))
+TSAN_DEPFILES := $(TSAN_LIBOBJECTS:.o=.d) \
+	$(foreach pair,$(TEST_PAIRS),$(TSAN_OBJ_DIR)/tests/$(basename $(notdir $(word 1,$(subst |, ,$(pair))))).d) \
+	$(patsubst tests/%.cpp,$(TSAN_OBJ_DIR)/tests/%.d,$(TEST_HELPER_SRC))
+-include $(TSAN_DEPFILES)
+TSAN_CFLAGS := $(CFLAGS) $(TSAN_FLAGS) -DGLAY_BUILD
+TSAN_CXXFLAGS := $(CXXFLAGS) $(TSAN_FLAGS)
+TSAN_LDFLAGS := $(LDFLAGS) $(TSAN_FLAGS)
+ifeq ($(UNAME_S), Linux)
+	TSAN_CFLAGS += -fPIC
+endif
+
+$(TSAN_OBJ_DIR)/%.o: src/%.c $(TSAN_FLAGS_STAMP) | $(LIBVER_GEN)
+	@mkdir -p $(@D)
+	$(CC) $(TSAN_CFLAGS) $(INCLUDE) -c $< -MMD -MP -MF $(@:.o=.d) -o $@
+
+$(TSAN_OBJ_DIR)/tests/%.o: tests/%.cpp $(TSAN_FLAGS_STAMP) | $(LIBVER_GEN)
+	@mkdir -p $(@D)
+	$(CXX) $(TSAN_CXXFLAGS) $(INCLUDE) -Itests -c $< -MMD -MP -MF $(@:.o=.d) -o $@
+
+$(TSAN_OBJ_DIR)/tests/%.o: tests/unit/%.cpp $(TSAN_FLAGS_STAMP) | $(LIBVER_GEN)
+	@mkdir -p $(@D)
+	$(CXX) $(TSAN_CXXFLAGS) $(INCLUDE) -Itests -c $< -MMD -MP -MF $(@:.o=.d) -o $@
+
+TSAN_TEST_HELPER_OBJ := $(patsubst tests/%.cpp,$(TSAN_OBJ_DIR)/tests/%.o,$(TEST_HELPER_SRC))
+
+# The library's objects are linked into each program directly: every one of them, as the other trees' whole archive does.
+define tsan-test-executable-rule
+TSAN_TEST_OBJ_$1 := $(TSAN_OBJ_DIR)/tests/$(basename $(notdir $1)).o
+
+$(TSAN_APP_DIR)/$2$(EXE_EXTENSION): $$(TSAN_TEST_OBJ_$1) $(TSAN_TEST_HELPER_OBJ) $(TSAN_LIBOBJECTS)
+	@mkdir -p $$(@D)
+	$(CXX) $(TSAN_CXXFLAGS) -o $$@ $$(TSAN_TEST_OBJ_$1) $(TSAN_TEST_HELPER_OBJ) $(TSAN_LIBOBJECTS) $(TSAN_LDFLAGS) $(DEP_LIBS) $(TESTFLAGS)
+endef
+
+$(foreach pair,$(TEST_PAIRS),\
+	$(eval $(call tsan-test-executable-rule,$(word 1,$(subst |, ,$(pair))),$(word 2,$(subst |, ,$(pair))))))
+
+TSAN_TEST_EXECUTABLES := $(addprefix $(TSAN_APP_DIR)/,$(addsuffix $(EXE_EXTENSION),$(TEST_NAMES)))
+
+test-tsan: $(TSAN_TEST_EXECUTABLES) check-fonts ## Build with ThreadSanitizer and run the tests
+	@for test_exe in $(TSAN_TEST_EXECUTABLES); do \
+		printf '\n### TSan %s ###\n\n' "$$(basename $$test_exe)"; \
+		LD_PRELOAD= LD_LIBRARY_PATH="$(LIB_INSTALL_PATH)/$(SUITE)$(if $(DEP_LIB_DIRS),:$(DEP_LIB_DIRS))" \
+			TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1:allocator_may_return_null=1 \
+			$$test_exe --gtest_brief=1 || exit 1; \
+	done
+	@printf '\nThreadSanitizer suite clean.\n'
+
+$(TSAN_FLAGS_STAMP): force-flags
+	@mkdir -p $(@D)
+	@printf '%s\n' '$(CC) $(CXX) $(TSAN_CFLAGS) $(TSAN_CXXFLAGS) $(TSAN_LDFLAGS) $(INCLUDE) $(DEP_LIBS) $(TESTFLAGS)' > $@.new
+	@cmp -s $@.new $@ 2>/dev/null && rm -f $@.new || mv -f $@.new $@
 
 test-asan: $(ASAN_TEST_EXECUTABLES) check-fonts ## Build with ASan+UBSan and run the tests
 	@for test_exe in $(ASAN_TEST_EXECUTABLES); do \

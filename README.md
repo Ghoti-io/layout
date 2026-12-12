@@ -91,6 +91,7 @@ programs find it at run time.
 | --- | --- |
 | `make test` | The unit tests, the symbol and build checks, and the example |
 | `make test-asan` | The unit tests under AddressSanitizer and UBSan |
+| `make test-tsan` | The unit tests under ThreadSanitizer (needs a cutil built with it) |
 | `make test-valgrind` | The unit tests under Valgrind |
 | `make coverage` | Line coverage, per file |
 | `make examples` | `examples/version.c` |
