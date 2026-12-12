@@ -45,19 +45,28 @@
 #ifdef _WIN32
 
 // Windows has no fork(): a death test starts the program again for this one statement, which runs `body` on a
-// thread that reserves `stack` bytes.
-template <class F> DWORD WINAPI RunBody(LPVOID body) {
-  return (*static_cast<F *>(body))() ? 0 : 1;
+// thread that reserves `stack` bytes (a system may give more: wine gives 1 MiB at least, far under what the deep
+// trees here would take if something recursed).
+// What the thread runs and what it answered: the thread's own exit code is not trusted, since a thread that dies of
+// its stack's overflow can end with 0 and leave the process running (wine).
+template <class F> struct OnThread {
+  F * body;
+  UINT code; // 0 true, 1 false, 2 the thread did not come back
+};
+
+template <class F> DWORD WINAPI RunBody(LPVOID arg) {
+  OnThread<F> * on = static_cast<OnThread<F> *>(arg);
+  on->code = (*on->body)() ? 0 : 1;
+  return 0;
 }
 
 template <class F> void ExitOnThread(size_t stack, F & body) {
-  HANDLE thread = CreateThread(nullptr, stack, &RunBody<F>, &body, STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr);
-  DWORD code = 2;
+  OnThread<F> on = {&body, 2};
+  HANDLE thread = CreateThread(nullptr, stack, &RunBody<F>, &on, STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr);
   if (thread) {
     WaitForSingleObject(thread, INFINITE);
-    GetExitCodeThread(thread, &code);
   }
-  ExitProcess(code);
+  ExitProcess(on.code);
 }
 
 // Run `body` in a child on a C stack of `stack` bytes; true if it answered true.
