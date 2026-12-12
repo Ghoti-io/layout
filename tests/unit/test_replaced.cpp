@@ -767,6 +767,36 @@ TEST(Replaced, InAnInterCharacterAnnotation) {
   }
 }
 
+// Its percentages are of the annotation box: a height or a margin of its column's height, 20px by its base; a width, of
+// the column's own width, which is its content's, is its natural one.
+TEST(Replaced, PercentagesInAnInterCharacterAnnotation) {
+  struct K {
+    const char * style;
+    Rect image;
+    double width;
+  } cases[] = {
+      {"height:50%", R(62, 10, 6, 10), 10},
+      {"width:50%", R(62, 13, 6, 4), 10},
+      {"margin-top:10%", R(62, 14, 6, 4), 10},
+  };
+  for (const K & k : cases) {
+    for (const char * width : {"", "width:max-content"}) {
+      RPage p(std::string("<div id=m style='") + width + "'>Y<ruby>XX<rt>p<img id=i data-m='w6 h4' style='" + k.style +
+              "'></rt></ruby><span id=y>Y</span></div>",
+          kBase + " ruby{ruby-position:inter-character} rt{font-size:10px;line-height:1}");
+      Context cx(p.p);
+      Laid l;
+      ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+      EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+      EXPECT_EQ(l.at(p.el("#i")), k.image) << k.style << width;
+      EXPECT_EQ(l.at(p.el("#y")).x, px(60 + k.width)) << k.style << width;
+      if (*width) {
+        EXPECT_EQ(l.at(p.el("#m")).w, px(80 + k.width)) << k.style;
+      }
+    }
+  }
+}
+
 // A replaced run-in (CSS Display 3, 2.1: "Outer display types do affect replaced elements") is an atomic inline that
 // joins the block after it: on its first line, before its text.
 TEST(Replaced, AsARunIn) {

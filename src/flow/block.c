@@ -246,6 +246,11 @@ typedef struct BlockLocal {
   GLAY_InlineAtom * atoms;
   GLAY_LayoutResult ** held;
   size_t atom_count, atom;
+  /* A paragraph with percentages or stretches in an inter-character annotation (glay__inline_reads_columns()): its atomic
+     inlines are first laid out with them cyclic, the columns' heights found, and those that read a column laid out
+     again with them resolved (`columns_found`). */
+  GLAY_InlineColumns columns;
+  bool reads_columns, columns_found, columns_laying; /* (a measure's: past the contributions) */
   bool ifc; /* the box lays out an inline formatting context */
   /* A list item's outside ::marker (CSS Lists 3, 3.5): laid out before its content, held, and placed beside the
      principal box once the first line box's baseline is known. */
@@ -326,6 +331,7 @@ static void block_free(const GLAY_Allocator * a, BlockLocal * l) {
       glay_layout_result_unref(l->held[i]);
     }
     a->free_fn(a->ctx, l->held);
+    a->free_fn(a->ctx, l->columns.at);
     a->free_fn(a->ctx, l->atoms);
     glay_layout_result_unref(l->marker_res);
     a->free_fn(a->ctx, l->refusals);
@@ -847,6 +853,9 @@ static GLAY_Result atoms_find(const GLAY_BlockModeData * data, GLAY_ModeStep * s
   }
   l->atom_count = 0;
   l->atom = 0;
+  l->columns.count = 0;
+  l->columns_found = l->columns_laying = false;
+  l->reads_columns = glay__inline_reads_columns(data->inl, box);
   if (!n) {
     return GLAY_OK;
   }
@@ -863,6 +872,120 @@ static GLAY_Result atoms_find(const GLAY_BlockModeData * data, GLAY_ModeStep * s
       l->atoms[n++].box = glay__box_line_twin(k);
     }
   }
+  return GLAY_OK;
+}
+
+/* Whether atomic inline `k` of this box's paragraph is in an inter-character annotation's column, a vertical-rl flow in
+   this horizontal one. */
+static bool atom_in_column(const GLAY_BlockModeData * data, const BlockLocal * l, const GLAY_Box * k) {
+  return gmark_css_flow_axis(&l->flow, true) == GMARK_CSS_AXIS_HORIZONTAL && glay__inline_in_column(data->inl, k);
+}
+
+/* The percentage basis atomic inline `k` of a column that reads it has: its column's content height once found, the
+   cyclic case before. */
+static GLAY_Size column_basis(const GLAY_BlockModeData * data, const BlockLocal * l, const GLAY_Box * k) {
+  const GLAY_Box * key = glay__inline_column_of(data->inl, k);
+  GLAY_Size basis;
+  basis.kind = GLAY_SIZE_INDEFINITE;
+  basis.value = glay_unit_zero();
+  for (size_t i = 0; l->columns_found && i < l->columns.count; i++) {
+    if (l->columns.at[i].box == key) {
+      basis.kind = GLAY_SIZE_DEFINITE;
+      basis.value = l->columns.at[i].basis;
+    }
+  }
+  return basis;
+}
+
+/* atom_ask() for an atomic inline that reads its inter-character annotation box (CSS Ruby 1: the annotation is laid out
+   "exactly like inline blocks", so it is its containing block): its space is in the column's flow, its inline size the
+   column's height, its block size, the column's width, its content's. A horizontal one is an orthogonal flow there, whose
+   width's percentages are of the fallback its automatic width fits into (column_available(); CSS Writing Modes 4,
+   7.3.1). */
+static GLAY_Result atom_ask_column(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, const GLAY_Size * letter,
+    GLAY_Error * error) {
+  const GLAY_FlowProps * props = data->props;
+  const GLAY_Box * k = l->atoms[l->atom].box;
+  const GMARK_CSS_Computed_Style * cs = style_of(k);
+  const GLAY_Environment * environment = glay_step_space(step)->environment;
+  GMARK_CSS_Flow cf = gmark_css_computed_flow(cs), column = l->flow;
+  GLAY_Size height = column_basis(data, l, k), none;
+  GLAY_Unit bb, available, fallback;
+  bool needs = false, orthogonal;
+  GLAY_Result r;
+  column.writing_mode = GMARK_CSS_WRITING_MODE_VERTICAL_RL;
+  none.kind = GLAY_SIZE_INDEFINITE;
+  none.value = glay_unit_zero();
+  orthogonal = gmark_css_flow_axis(&cf, true) != gmark_css_flow_axis(&column, true);
+  available = height.kind == GLAY_SIZE_DEFINITE ? height.value : glay_unit_from_px_int(COLUMN_EXTENT, NULL);
+  if ((r = column_available(l, glay_step_space(step), &fallback, error)) != GLAY_OK) {
+    return r;
+  }
+  if (glay__box_replaced(k)) {
+    GLAY_ReplacedSpace sp;
+    GLAY_LogicalSize used;
+    memset(&sp, 0, sizeof sp);
+    sp.cb_flow = column;
+    sp.percent_inline = height;
+    sp.percent_block = none;
+    sp.available_inline = height;
+    if (height.kind != GLAY_SIZE_DEFINITE) {
+      /* The cyclic case: its max-content contribution's size. */
+      sp.available_inline.kind = GLAY_SIZE_MAX_CONTENT;
+      sp.contribution = 2;
+    }
+    sp.available_block = none;
+    sp.letter_block = *letter;
+    if ((r = glay__replaced_size(props, k, &sp, &used, &l->clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    bb = used.inline_size;
+    orthogonal = false;
+  }
+  else {
+    GLAY_Size width = none;
+    if (!orthogonal && height.kind != GLAY_SIZE_DEFINITE) {
+      /* The cyclic case (CSS Sizing 3, 5.2.1): its max-content contribution, which takes a percentage or a stretch of its
+         height as its initial value, less its margins. */
+      GLAY_Intrinsic c;
+      GLAY_Margin is, ie, bs, be;
+      if ((r = glay__inline_contribution(props, cs, &column, &none, &none, letter, l->child_sized ? &l->child_sizes : NULL, &c, &needs,
+               &l->clamped, error)) != GLAY_OK ||
+          (r = glay__read_margins(props, cs, &column, glay_unit_zero(), &is, &ie, &bs, &be, &l->clamped, error)) != GLAY_OK) {
+        return r;
+      }
+      bb = glay_unit_max_of(glay_unit_sub(c.max_content, glay_unit_add(is.value, ie.value, &l->clamped), &l->clamped),
+          glay_unit_zero());
+    }
+    else {
+      if (orthogonal) {
+        width.kind = GLAY_SIZE_DEFINITE;
+        width.value = fallback;
+        available = fallback;
+      }
+      if ((r = glay__fit_inline_size(props, cs, &cf, &height, orthogonal ? &width : &height, orthogonal ? &height : &none,
+               orthogonal ? &height : &none, letter, NULL, available, l->child_sized ? &l->child_sizes : NULL, &bb, &needs,
+               &l->clamped, error)) != GLAY_OK) {
+        return r;
+      }
+    }
+  }
+  if (needs) {
+    l->child = k;
+    glay__measure_space(&column, &height, &none, &none, environment, &l->scrollport, &l->child_space);
+    *glay_step_state(step) = 4;
+    glay_step_measure(step, k, &l->child_space);
+    return GLAY_OK;
+  }
+  glay__child_space(&column, glay_unit_zero(), &none, &none, bb, environment, &l->scrollport, &l->child_space);
+  l->child_space.percent_inline = l->child_space.available_inline = height;
+  if (orthogonal) {
+    l->child_space.fixed_block = l->child_space.fixed_inline;
+    l->child_space.fixed_inline.kind = GLAY_SIZE_INDEFINITE;
+    l->child_space.fixed_inline.value = glay_unit_zero();
+  }
+  *glay_step_state(step) = 5;
+  glay_step_layout(step, k, &l->child_space);
   return GLAY_OK;
 }
 
@@ -889,6 +1012,9 @@ static GLAY_Result atom_ask(const GLAY_BlockModeData * data, GLAY_ModeStep * ste
   cf = gmark_css_computed_flow(cs);
   orthogonal = gmark_css_flow_axis(&cf, true) != gmark_css_flow_axis(&l->flow, true);
   l->child = k; /* what a measure asks for */
+  if (l->reads_columns && atom_in_column(data, l, k) && glay__inline_reads_column(data->inl, k)) {
+    return atom_ask_column(data, step, l, &letter, error);
+  }
   cb_inline.kind = GLAY_SIZE_DEFINITE;
   cb_inline.value = l->content_inline;
   column = gmark_css_flow_axis(&l->flow, true) == GMARK_CSS_AXIS_HORIZONTAL && glay__inline_in_column(data->inl, k);
@@ -900,6 +1026,10 @@ static GLAY_Result atom_ask(const GLAY_BlockModeData * data, GLAY_ModeStep * ste
     GLAY_ReplacedSpace sp = replaced_space(l);
     GLAY_LogicalSize used;
     sp.letter_block = letter;
+    if (column && l->columns_laying) {
+      /* A measure has no content width: the one a replaced element of a column is laid out in is its fallback. */
+      sp.percent_inline.value = sp.available_inline.value = cb_inline.value;
+    }
     if ((r = glay__replaced_size(props, k, &sp, &used, &l->clamped, error)) != GLAY_OK) {
       return r;
     }
@@ -940,7 +1070,8 @@ static GLAY_Result atom_ask(const GLAY_BlockModeData * data, GLAY_ModeStep * ste
 
 /* The current atomic inline's layout came back: hold it, with its margins in this box's flow (`auto` is 0, §10.3.9 and
    §10.6.6). */
-static GLAY_Result atom_laid_out(const GLAY_FlowProps * props, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
+static GLAY_Result atom_laid_out(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
+  const GLAY_FlowProps * props = data->props;
   const GLAY_LayoutResult * res = glay_step_child_layout(step);
   GLAY_InlineAtom * at = &l->atoms[l->atom];
   GLAY_Margin is, ie, bs, be;
@@ -953,14 +1084,18 @@ static GLAY_Result atom_laid_out(const GLAY_FlowProps * props, GLAY_ModeStep * s
     memset(&is, 0, sizeof is);
     ie = bs = be = is;
   }
-  else if ((r = glay__read_margins(props, style_of(at->box), &l->flow, l->content_inline, &is, &ie, &bs, &be, &l->clamped,
-                error)) != GLAY_OK) {
+  else if ((r = glay__read_margins(props, style_of(at->box), &l->flow,
+                l->reads_columns && atom_in_column(data, l, at->box) && glay__inline_reads_column(data->inl, at->box)
+                    ? column_basis(data, l, at->box).value
+                    : l->content_inline,
+                &is, &ie, &bs, &be, &l->clamped, error)) != GLAY_OK) {
     return r;
   }
   absorb(l, glay_layout_result_deps(res));
   if ((r = refusals_take(l->allocator, l, res, error)) != GLAY_OK) {
     return r;
   }
+  glay_layout_result_unref(l->held[l->atom]);
   l->held[l->atom] = glay_layout_result_ref((GLAY_LayoutResult *)glay__mutable(res));
   at->fragment = glay_layout_result_fragment(res);
   at->margin_inline_start = is.value;
@@ -1075,6 +1210,26 @@ static void inflow_line(BlockLocal * l, const GLAY_Fragment * line, GLAY_Logical
   inflow_reach(l, ie, glay_unit_add(at.block_offset, ls.block_size, &l->clamped));
 }
 
+/* The next atomic inline to lay out for the inter-character columns, from `l->atom`: before the heights are found
+   (`all`), every one in a column, which in a measure has none laid out yet; after, those that read theirs. */
+static void atom_column_next(const GLAY_BlockModeData * data, BlockLocal * l, bool all) {
+  while (l->atom < l->atom_count && !(atom_in_column(data, l, l->atoms[l->atom].box) &&
+                                         (all || glay__inline_reads_column(data->inl, l->atoms[l->atom].box)))) {
+    l->atom++;
+  }
+}
+
+/* The heights of the paragraph's inter-character columns (glay__inline_column_heights()), for a content box `width` wide;
+   then the atomic inlines that read them are laid out again. */
+static GLAY_Result columns_find(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Unit width, int pass,
+    GLAY_Error * error) {
+  GLAY_Result r = glay__inline_column_heights(data->inl, glay_step_box(step), &l->flow, width, &l->child_percent_block, l->atoms,
+      l->atom_count, pass, &l->columns, glay_step_allocator(step), &l->clamped, error);
+  l->columns_found = true;
+  l->atom = 0;
+  return r;
+}
+
 /* Lay the inline formatting context out, its atomic inlines laid out: its lines are its content. A line box stops margins
    collapsing as a child box does; a phantom one is not there (CSS 2 §9.4.2). */
 /* A line box in the box with `room` left on it, among those `text-group-align` takes together. */
@@ -1089,9 +1244,12 @@ static GLAY_Result lay_inline(const GLAY_BlockModeData * data, GLAY_ModeStep * s
   GLAY_Result r;
   origin.inline_offset = glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped);
   origin.block_offset = content_block_start(l);
-  if ((r = glay__inline_layout(data->inl, glay_step_box(step), &l->flow, l->content_inline, &l->child_percent_block, origin, l->atoms, l->atom_count,
+  data->inl->columns = l->reads_columns ? &l->columns : NULL;
+  r = glay__inline_layout(data->inl, glay_step_box(step), &l->flow, l->content_inline, &l->child_percent_block, origin, l->atoms, l->atom_count,
            l->clamp.active && !l->clamp_found ? &l->clamp : NULL, &l->group, l->builder, glay_step_allocator(step), &io, &l->clamped,
-           error)) != GLAY_OK) {
+           error);
+  data->inl->columns = NULL;
+  if (r != GLAY_OK) {
     return r;
   }
   if (io.has_line_room) {
@@ -2794,6 +2952,23 @@ static GLAY_Result measure_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
     l->child_sized = false;
     l->atom++;
   }
+  else if (*state == 4) {
+    /* An atomic inline of an inter-character column, measured for its layout. */
+    const GLAY_MeasureResult * res = glay_step_child_measure(step);
+    if (!res) {
+      return fail(error, GLAY_ERR_INTERNAL, "An atomic inline answered a measure with no sizes", NULL);
+    }
+    absorb(l, glay_measure_result_deps(res));
+    l->child_sizes.min_content = glay_measure_result_min_content(res);
+    l->child_sizes.max_content = glay_measure_result_max_content(res);
+    l->child_sized = true;
+    l->clamped = l->clamped || glay_measure_result_clamped(res);
+  }
+  else if (*state == 5) {
+    if ((r = atom_laid_out(data, step, l, error)) != GLAY_OK) {
+      return r;
+    }
+  }
   else if (*state == 2) {
     /* The child's own sizes, measured: its contributions follow from them. */
     const GLAY_MeasureResult * res = glay_step_child_measure(step);
@@ -2818,16 +2993,40 @@ static GLAY_Result measure_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
     l->child = in_flow(glay_box_next_sibling(l->child));
   }
   if (l->ifc) {
-    /* An inline formatting context: its atomic inlines' contributions, then its paragraph's sizes. */
-    while (l->atom < l->atom_count) {
+    /* An inline formatting context: its atomic inlines' contributions, then its paragraph's sizes. With percentages in
+       inter-character columns, whose heights no width decides, those in columns are laid out, then those that read them
+       again with the heights. */
+    while (!l->columns_laying && l->atom < l->atom_count) {
       bool asked;
       if ((r = atom_measure(data, step, l, &asked, error)) != GLAY_OK || asked) {
         return r;
       }
     }
+    if (l->reads_columns) {
+      if (!l->columns_laying) {
+        l->columns_laying = true;
+        l->child_sized = false;
+        l->atom = 0;
+      }
+      for (;;) {
+        atom_column_next(data, l, !l->columns_found);
+        if (l->atom < l->atom_count) {
+          return atom_ask(data, step, l, error);
+        }
+        if (l->columns_found) {
+          break;
+        }
+        if ((r = columns_find(data, step, l, glay_unit_from_px_int(COLUMN_EXTENT, NULL), 2, error)) != GLAY_OK) {
+          return r;
+        }
+      }
+    }
     l->child = NULL;
-    if ((r = glay__inline_measure(data->inl, glay_step_box(step), &l->flow, &l->child_percent_block, l->atoms, l->atom_count, a, &l->acc, &l->clamped,
-             error)) != GLAY_OK) {
+    data->inl->columns = l->reads_columns ? &l->columns : NULL;
+    r = glay__inline_measure(data->inl, glay_step_box(step), &l->flow, &l->child_percent_block, l->atoms, l->atom_count, a, &l->acc,
+        &l->clamped, error);
+    data->inl->columns = NULL;
+    if (r != GLAY_OK) {
       return r;
     }
   }
@@ -2972,7 +3171,7 @@ GLAY_Result glay__block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_
     l->clamped = l->clamped || glay_measure_result_clamped(res);
   }
   else if (*state == 5) {
-    if ((r = atom_laid_out(data->props, step, l, error)) != GLAY_OK) {
+    if ((r = atom_laid_out(data, step, l, error)) != GLAY_OK) {
       return r;
     }
   }
@@ -3008,8 +3207,17 @@ GLAY_Result glay__block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_
     GLAY_LayoutResult * out = NULL;
     bool again = false;
     if (l->ifc) {
+      if (l->columns_found) {
+        atom_column_next(data, l, false);
+      }
       if (l->atom < l->atom_count) {
         return atom_ask(data, step, l, error);
+      }
+      if (l->reads_columns && !l->columns_found) {
+        if ((r = columns_find(data, step, l, l->content_inline, 0, error)) != GLAY_OK) {
+          return r;
+        }
+        continue;
       }
       if ((r = lay_inline(data, step, l, error)) != GLAY_OK) {
         return r;

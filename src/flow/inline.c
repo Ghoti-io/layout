@@ -2336,10 +2336,6 @@ static bool reads_column(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_St
   return false;
 }
 
-static const char column_refusal[] =
-    "a percentage or a stretch on a box in an inter-character ruby annotation (of the annotation box, whose height "
-    "layout-inline finds after it is given the box's size and edges)";
-
 bool glay__inline_in_column(const GLAY_InlineEnv * env, const GLAY_Box * box) {
   for (const GLAY_Box * a = box ? glay_box_parent(box) : NULL; a && glay_box_mode(a) == &env->inline_mode; a = glay_box_parent(a)) {
     GLAY_RubyRole role = glay__ruby_role(env, a);
@@ -2354,6 +2350,54 @@ bool glay__inline_in_column(const GLAY_InlineEnv * env, const GLAY_Box * box) {
     if (taken(read_ruby_position(env, s, vertical_flow(&f), &pos)) && pos == GLAYINLINE_ANNOTATION_INTER_CHARACTER) {
       return true;
     }
+  }
+  return false;
+}
+
+const GLAY_Box * glay__inline_column_of(const GLAY_InlineEnv * env, const GLAY_Box * box) {
+  const GLAY_Box * key = NULL, * below = NULL;
+  for (const GLAY_Box * a = box ? glay_box_parent(box) : NULL; a && glay_box_mode(a) == &env->inline_mode; a = glay_box_parent(a)) {
+    GLAY_RubyRole role = glay__ruby_role(env, a);
+    const GLAY_Box * level = role == GLAY_RUBY_TEXT ? glay_box_parent(a) : role == GLAY_RUBY_TEXT_CONTAINER ? a : NULL;
+    const GMARK_CSS_Computed_Style * s = level ? (const GMARK_CSS_Computed_Style *)glay_box_style(level) : NULL;
+    GMARK_CSS_Flow f;
+    GLAYINLINE_AnnotationPosition pos;
+    if (!s) {
+      continue;
+    }
+    f = gmark_css_computed_flow(s);
+    if (taken(read_ruby_position(env, s, vertical_flow(&f), &pos)) && pos == GLAYINLINE_ANNOTATION_INTER_CHARACTER) {
+      /* The outermost annotation: the `rt`, where the container round it is its own. */
+      if (!(role == GLAY_RUBY_TEXT_CONTAINER && below && glay_box_parent(below) == a && key == below)) {
+        key = a;
+      }
+      below = a;
+    }
+  }
+  return key;
+}
+
+bool glay__inline_reads_column(const GLAY_InlineEnv * env, const GLAY_Box * box) {
+  const GMARK_CSS_Computed_Style * s = (const GMARK_CSS_Computed_Style *)glay_box_style(box);
+  bool atom = glay_box_mode(box) == &env->atomic_mode;
+  if (!s || glay__inline_text(env, box) || (atom && glay__box_replaced(box) && glay__box_replaced(box)->anonymous)) {
+    return false;
+  }
+  return reads_column(env, s, atom) && glay__inline_in_column(env, box);
+}
+
+bool glay__inline_reads_columns(const GLAY_InlineEnv * env, const GLAY_Box * owner) {
+  const GLAY_Box * k = glay_box_first_child(owner);
+  while (k) {
+    const GLAY_Box * next = glay_box_mode(k) == &env->inline_mode ? glay_box_first_child(k) : NULL;
+    if (glay__inline_reads_column(env, k)) {
+      return true;
+    }
+    while (!next && k != owner) {
+      next = glay_box_next_sibling(k);
+      k = next ? k : glay_box_parent(k);
+    }
+    k = next;
   }
   return false;
 }
@@ -2416,21 +2460,12 @@ static GLAY_Result content_walk(GLAY_InlineEnv * env, AnnMake * m, const GLAY_Bo
       /* An atomic inline: an object in the annotation's text, in the style of the box it is in, its content its own;
          its track grows to hold it where it reaches further, as Chromium's does. In an inter-character annotation, a
          vertical-rl column, its object is made in the column's axes (atom_object()). */
-      if (glay__inline_in_column(env, k) && !(glay__box_replaced(k) && glay__box_replaced(k)->anonymous) &&
-          reads_column(env, (const GMARK_CSS_Computed_Style *)glay_box_style(k), true)) {
-        *v = refused(column_refusal, "1b");
-      }
-      else {
-        r = span_put(env, m, "\xEF\xBF\xBC", 3, cs, cur, k, error);
-      }
+      r = span_put(env, m, "\xEF\xBF\xBC", 3, cs, cur, k, error);
     }
     else if (glay_box_mode(k) == &env->inline_mode) {
       if (glay__ruby_nested(env, k, last, &end)) {
         r = nested_put(env, k, end, cur, m, v, error);
         k = end;
-      }
-      else if (glay__inline_in_column(env, k) && reads_column(env, s, false)) {
-        *v = refused(column_refusal, "1b");
       }
       else if ((r = box_put(env, m, k, s, ANN_BOX_INLINE, cur, &x, error)) == GLAY_OK) {
         if (glay_box_first_child(k)) {
@@ -2499,10 +2534,6 @@ static GLAY_Result nested_put(GLAY_InlineEnv * env, const GLAY_Box * k, const GL
      base's box to stand against (GLAYINLINE_Annotation::base_box). */
   if (np.ruby) {
     rs = style_on(m->line, np.ruby);
-    if (glay__inline_in_column(env, np.ruby) && reads_column(env, rs, false)) {
-      *v = refused(column_refusal, "1b");
-      goto done;
-    }
     if ((r = box_put(env, m, np.ruby, rs, ANN_BOX_RUBY, cur, &rb, error)) != GLAY_OK) {
       goto done;
     }
@@ -2544,10 +2575,6 @@ static GLAY_Result nested_put(GLAY_InlineEnv * env, const GLAY_Box * k, const GL
       }
     }
     else if (base->kind == GLAY_RUBY_BASE_BOX) {
-      if (glay__inline_in_column(env, base->first) && reads_column(env, style_on(m->line, base->first), false)) {
-        *v = refused(column_refusal, "1b");
-        goto done;
-      }
       if ((r = box_put(env, m, base->first, style_on(m->line, base->first), ANN_BOX_BASE, in, &x, error)) != GLAY_OK) {
         goto done;
       }
@@ -3367,6 +3394,11 @@ typedef struct Build {
   RubyAnn * ruby;                 /* the ruby annotations, in the order their rubies are met */
   size_t ruby_count, ruby_cap;
   bool nested_cut;                /* a line's piece of an annotation that holds a ruby (annotation_cut()) */
+  /* In an inter-character annotation's column: what a percentage margin or padding of a box in it resolves against, its
+     content box's height (0: not yet known, the cyclic case), and the annotation's own style, whose own edges are of
+     the block container's width. */
+  GLAY_Unit column_basis;
+  const GMARK_CSS_Computed_Style * column_own;
   /* The anonymous ruby boxes given layout-inline's tree (ruby_collect()), in document order, a parent before its
      children. */
   struct AnonBox * anon;
@@ -5287,9 +5319,10 @@ static GLAY_Result ann_box_edges(Build * b, const GMARK_CSS_Computed_Style * s, 
   GLAY_Edges pad, bor;
   GLAY_Margin ms, me, bs, be;
   GLAY_Result r;
+  GLAY_Unit basis = column && s != b->column_own ? b->column_basis : b->content_inline;
   memset(out, 0, sizeof *out);
-  if ((r = glay__read_padding_border(b->env->flow, s, &own, b->content_inline, &pad, &bor, b->clamped, error)) != GLAY_OK ||
-      (r = glay__read_margins(b->env->flow, s, &own, b->content_inline, &ms, &me, &bs, &be, b->clamped, error)) != GLAY_OK) {
+  if ((r = glay__read_padding_border(b->env->flow, s, &own, basis, &pad, &bor, b->clamped, error)) != GLAY_OK ||
+      (r = glay__read_margins(b->env->flow, s, &own, basis, &ms, &me, &bs, &be, b->clamped, error)) != GLAY_OK) {
     return r;
   }
   out->ms = glay_unit_to_px(ms.value);
@@ -5775,6 +5808,8 @@ static GLAY_Result ann_on_line(RubyLine * o, const Holder * h, const GLAYINLINE_
   return r;
 }
 
+static void column_enter(Build * b, const RubyAnn * a);
+
 /* The fragments of the ruby annotation boxes and annotation container boxes on line `v` (CSS Ruby 1, 3.1): an
    annotation box spans its column, the extent along the line of its bases' runs there (which hold the room its text
    takes past them, layout-inline's reservation) and of its text, and across the line its text's content area; an
@@ -5799,6 +5834,9 @@ static GLAY_Result ruby_on_line(Build * b, const Holder * h, const LineView * v,
   o.lb = lb;
   for (size_t i = 0; i < l->annotation_count && r == GLAY_OK; i++) {
     const GLAYINLINE_LineAnnotation * la = &l->annotations[i];
+    if (la->vertical && !o.vert && la->annotation_index < h->ruby_of_count && h->ruby_of[la->annotation_index] != SIZE_MAX) {
+      column_enter(b, &b->ruby[h->ruby_of[la->annotation_index]]);
+    }
     /* A merged annotation (CSS Ruby 1, 4.2, `ruby-merge: merge`, or `auto` where layout-inline merged) is its
        siblings' text set in one track: each sibling's annotation box is its part of the track, along the line where
        its text is and across it the track's thickness, and its container spans all of them (layout-inline's
@@ -6087,14 +6125,16 @@ static GLAY_Result atom_object(Build * b, const GLAY_InlineAtom * at, const GMAR
   /* An object's own leading is none: its line box contribution is its margin box (CSS 2 §10.8.1). */
   ts->line_height.kind = GLAYINLINE_LINE_HEIGHT_NORMAL;
   ts->line_height.value = 0;
-  if (b->pass == 0) {
+  /* (A column's atomic inline laid out is its box, down and across the column, in a measure too.) */
+  bool real = b->pass == 0 || (b->block_flow && b->env->columns && at->fragment);
+  if (real) {
     atom_box(b, at, &ab);
     advance = ab.width;
   }
   else {
     advance = glay_unit_to_px(b->pass == 1 ? at->contribution.min_content : at->contribution.max_content);
   }
-  if (b->pass && b->block_flow) {
+  if (!real && b->block_flow) {
     /* A contribution is its width, which in a column is across it; its length down it adds nothing to the line. */
     ascent = descent = advance / 2;
     advance = 0;
@@ -6142,7 +6182,7 @@ static GLAY_Result atom_object(Build * b, const GLAY_InlineAtom * at, const GMAR
     shift_to(&own, psize, &ob->alignment, &ob->baseline_shift, &ob->baseline_shift_value, b->clamped);
     *own_shift = true;
   }
-  if (b->pass == 0) {
+  if (real) {
     /* The baseline it is aligned by (CSS Inline 3, 4.2.2): its baseline of its parent's dominant kind on its parent's
        dominant baseline (`baseline`), or of the kind alignment-baseline names on its parent's of that kind. layout-inline
        aligns an object by the point its ascent is measured from, on its parent's dominant baseline, so the object is
@@ -7651,6 +7691,16 @@ static GLAY_Result ann_style(Para * p, const GMARK_CSS_Computed_Style * s, GLAY_
   return GLAY_OK;
 }
 
+/* The column of annotation box `box` in `columns`; NULL none. */
+static GLAY_InlineColumn * column_find(const GLAY_InlineColumns * columns, const GLAY_Box * box) {
+  for (size_t i = 0; columns && i < columns->count; i++) {
+    if (columns->at[i].box == box) {
+      return &columns->at[i];
+    }
+  }
+  return NULL;
+}
+
 /* The language of box `i` (1 + its index; 0: none) of annotation `a`: its element's, or the annotation's. */
 static GLAY_Lang ann_lang(const Build * b, const RubyAnn * a, size_t i) {
   while (i && !a->boxes[i - 1].box) {
@@ -7804,6 +7854,27 @@ static GLAY_Result ann_desc(Para * p, RubyAnn * a, GLAYINLINE_Annotation * x, bo
   x->span_count = a->span_count;
   x->boxes = bx;
   x->box_count = a->box_count;
+  if (a->position == GLAYINLINE_ANNOTATION_INTER_CHARACTER && b->block_flow) {
+    /* The column is as long as layout finds it to be (glay__inline_column_heights()): an empty box with no strut at the
+       end of its text, whose edge makes up the difference. */
+    const GLAY_InlineColumn * c = column_find(env->columns, a->box ? a->box : a->container);
+    if (c && c->pad != 0) {
+      GLAYINLINE_InlineBox * z = (GLAYINLINE_InlineBox *)glay__text_store_alloc(&h->store, (a->box_count + 1) * sizeof *z);
+      if (!z) {
+        return fail(error, GLAY_ERR_OOM, "Out of memory setting a ruby annotation's column", NULL);
+      }
+      if (a->box_count) {
+        memcpy(z, bx, a->box_count * sizeof *z);
+      }
+      memset(&z[a->box_count], 0, sizeof *z);
+      z[a->box_count].start = z[a->box_count].end = a->length;
+      z[a->box_count].style = x->style;
+      z[a->box_count].no_strut = true;
+      z[a->box_count].edge_start = c->pad;
+      x->boxes = z;
+      x->box_count = a->box_count + 1;
+    }
+  }
   return GLAY_OK;
 }
 
@@ -7969,6 +8040,13 @@ static GLAY_Result ruby_desc_in(Para * p, RubyAnn * a, GLAYINLINE_Annotation * x
   return GLAY_OK;
 }
 
+/* Enter the column of annotation `a`, whose box is `key` in Build::env->columns. */
+static void column_enter(Build * b, const RubyAnn * a) {
+  const GLAY_InlineColumn * c = column_find(b->env->columns, a->box ? a->box : a->container);
+  b->column_basis = c ? c->basis : glay_unit_zero();
+  b->column_own = a->box_count && a->boxes[0].kind == ANN_BOX_OWN ? a->boxes[0].style : NULL;
+}
+
 /* ruby_desc_in() in the flow `a`'s content is in: an inter-character annotation's is vertical-rl (CSS Ruby 1, 4.1,
    "This forces the computed value of 'writing-mode' of the ruby annotation children ... to be vertical-rl"), and so is
    everything nested in it. */
@@ -7982,6 +8060,7 @@ static GLAY_Result ruby_desc(Para * p, RubyAnn * a, GLAYINLINE_Annotation * x, b
   b->column = *b->flow;
   b->column.writing_mode = GMARK_CSS_WRITING_MODE_VERTICAL_RL;
   b->flow = &b->column;
+  column_enter(b, a);
   r = ruby_desc_in(p, a, x, clamped, error);
   b->flow = b->block_flow;
   b->block_flow = NULL;
@@ -11362,6 +11441,165 @@ static GLAY_Result overflow_marks(const GLAY_InlineEnv * env, const GLAY_Box * b
   return GLAY_OK;
 }
 
+/* Lay the paragraphs of `box` out `width` wide and take each inter-character annotation's column height from its line:
+   a column not yet in `columns` is added (`add`), with its height and its percentage basis; one there has it in `got`. */
+static GLAY_Result columns_run(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Unit width,
+    const GLAY_Size * percent_block, const GLAY_InlineAtom * atoms, size_t atom_count, int pass, GLAY_InlineColumns * columns, bool add,
+    const GLAY_Allocator * a, bool * clamped, GLAY_Error * error) {
+  Para p, q;
+  FirstLine fl;
+  Room room;
+  Laid laid;
+  ParaLetter pl;
+  GLAY_Size letter_basis[2];
+  GLAY_InlineColumns * outer = env->columns;
+  bool twin = false;
+  GLAY_Result r;
+  memset(&p, 0, sizeof p);
+  memset(&q, 0, sizeof q);
+  memset(&pl, 0, sizeof pl);
+  memset(&room, 0, sizeof room);
+  pl.room = glay_unit_to_px(width);
+  letter_basis[0].kind = GLAY_SIZE_DEFINITE;
+  letter_basis[0].value = width;
+  letter_basis[1] = definite_or_not(percent_block);
+  env->columns = columns;
+  if ((r = paragraphs_make(env, box, flow, width, &width, letter_basis, atoms, atom_count, pass, &pl, NULL, a, &fl, &p, &q, &twin,
+           clamped, error)) != GLAY_OK) {
+    goto done;
+  }
+  {
+    const Letter * letter = twin ? &q.b.letter : &p.b.letter;
+    room.width = glay_unit_to_px(width);
+    room.letter = letter->on ? letter : NULL;
+    room.rtl = far_start(flow);
+    if (letter->on && letter->lines > 1) {
+      if ((r = letter_only_make(twin ? &q : &p, glay_unit_to_px(width), error)) != GLAY_OK) {
+        goto done;
+      }
+      room.from = letter->from;
+    }
+  }
+  if ((r = lay_paragraphs(&p, twin ? &q : NULL, &room, 0, &laid, error)) != GLAY_OK) {
+    goto done;
+  }
+  for (int j = 0; j < 2; j++) {
+    Para * pp = j == 0 ? laid.first : laid.rest;
+    for (size_t li = 0; pp && li < pp->h->layout.line_count; li++) {
+      const GLAYINLINE_Line * l = &pp->h->layout.lines[li];
+      for (size_t i = 0; i < l->annotation_count; i++) {
+        const GLAYINLINE_LineAnnotation * la = &l->annotations[i];
+        const RubyAnn * ra;
+        const GLAY_Box * key;
+        GLAY_InlineColumn * c;
+        if (la->kind != GLAYINLINE_ANNOTATION_RUBY || la->position != GLAYINLINE_ANNOTATION_INTER_CHARACTER ||
+            la->annotation_index >= pp->h->ruby_of_count || pp->h->ruby_of[la->annotation_index] == SIZE_MAX) {
+          continue;
+        }
+        ra = &pp->b.ruby[pp->h->ruby_of[la->annotation_index]];
+        key = ra->box ? ra->box : ra->container;
+        c = column_find(columns, key);
+        if (c) {
+          c->got = la->box.height;
+          continue;
+        }
+        if (!add) {
+          continue;
+        }
+        if (columns->count == columns->cap) {
+          size_t cap = columns->cap ? columns->cap * 2 : 4;
+          GLAY_InlineColumn * grown = (GLAY_InlineColumn *)a->realloc_fn(a->ctx, columns->at, cap * sizeof *grown);
+          if (!grown) {
+            r = fail(error, GLAY_ERR_OOM, "Out of memory holding a paragraph's inter-character columns", NULL);
+            goto done;
+          }
+          columns->at = grown;
+          columns->cap = cap;
+        }
+        c = &columns->at[columns->count];
+        memset(c, 0, sizeof *c);
+        c->box = key;
+        c->height = c->got = la->box.height;
+        {
+          /* The content box's height: the column less the annotation's own edges, which lie along it. */
+          double edges = 0;
+          if (ra->box_count && ra->boxes[0].kind == ANN_BOX_OWN) {
+            AnnEdges e;
+            pp->b.column_own = ra->boxes[0].style;
+            if ((r = ann_box_edges(&pp->b, ra->boxes[0].style, true, &e, error)) != GLAY_OK) {
+              goto done;
+            }
+            edges = e.ms + e.bps + e.bpe + e.me;
+          }
+          edges = la->box.height - edges;
+          if (!glay_unit_from_measure(edges > 0 ? edges : 0, &c->basis, clamped)) {
+            r = fail(error, GLAY_ERR_INTERNAL, "layout-inline gave a column height that is not a number", "layout-inline");
+            goto done;
+          }
+        }
+        columns->count++;
+      }
+    }
+  }
+  r = GLAY_OK;
+done:
+  env->columns = outer;
+  paragraph_free(a, &p);
+  paragraph_free(a, &q);
+  return r;
+}
+
+GLAY_Result glay__inline_column_heights(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Unit width,
+    const GLAY_Size * percent_block, const GLAY_InlineAtom * atoms, size_t atom_count, int pass, GLAY_InlineColumns * columns,
+    const GLAY_Allocator * a, bool * clamped, GLAY_Error * error) {
+  columns->count = 0;
+  return columns_run(env, box, flow, width, percent_block, atoms, atom_count, pass, columns, true, a, clamped, error);
+}
+
+/* Set each column's GLAY_InlineColumn::pad, so that with its percentages resolved it is the height they resolved
+   against: the annotation is "laid out exactly like inline blocks" (CSS Ruby 1, "Inter-character Ruby Layout"), whose
+   automatic size is found with its percentages cyclic, and content then longer overflows it (CSS Sizing 3, 5.2.1).
+   layout-inline makes a column as long as the longer of its content and its base, so content longer is taken back off
+   its end, and content that would leave the column shorter is made up, the content's length read from a second run
+   with every such column made longer than its base. At most two runs. */
+static GLAY_Result columns_pin(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Unit width,
+    const GLAY_Size * percent_block, const GLAY_InlineAtom * atoms, size_t atom_count, GLAY_InlineColumns * columns,
+    const GLAY_Allocator * a, bool * clamped, GLAY_Error * error) {
+  const double half = 1.0 / 128; /* half a unit of layout-inline's */
+  bool shorter = false;
+  GLAY_Result r;
+  for (size_t i = 0; i < columns->count; i++) {
+    columns->at[i].pad = 0;
+    columns->at[i].probe = false;
+  }
+  if ((r = columns_run(env, box, flow, width, percent_block, atoms, atom_count, 0, columns, false, a, clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  for (size_t i = 0; i < columns->count; i++) {
+    GLAY_InlineColumn * c = &columns->at[i];
+    if (c->got > c->height + half) {
+      c->pad = c->height - c->got;
+    }
+    else if (c->got < c->height - half) {
+      c->pad = c->height;
+      c->probe = shorter = true;
+    }
+  }
+  if (!shorter) {
+    return GLAY_OK;
+  }
+  if ((r = columns_run(env, box, flow, width, percent_block, atoms, atom_count, 0, columns, false, a, clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  for (size_t i = 0; i < columns->count; i++) {
+    GLAY_InlineColumn * c = &columns->at[i];
+    if (c->probe) {
+      c->pad = c->height - (c->got - c->height);
+    }
+  }
+  return GLAY_OK;
+}
+
 GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Unit content_inline,
     const GLAY_Size * percent_block, GLAY_LogicalOffset origin, const GLAY_InlineAtom * atoms, size_t atom_count, const GLAY_LineClamp * clamp,
     const GLAY_TextGroup * group, GLAY_FragmentBuilder * builder, const GLAY_Allocator * a, GLAY_InlineOut * out, bool * clamped,
@@ -11391,6 +11629,10 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   memset(&pl, 0, sizeof pl);
   pl.room = glay_unit_to_px(content_inline);
   env->group = *group;
+  if (env->columns && env->columns->count &&
+      (r = columns_pin(env, box, flow, content_inline, percent_block, atoms, atom_count, env->columns, a, clamped, error)) != GLAY_OK) {
+    goto done;
+  }
   if ((r = paragraphs_make(env, box, flow, content_inline, &content_inline, letter_basis, atoms, atom_count, 0, &pl, NULL, a, &fl, &p, &q, &twin,
            clamped, error)) != GLAY_OK) {
     goto done;

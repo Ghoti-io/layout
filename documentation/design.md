@@ -2225,10 +2225,23 @@ there has no limit on its height and its automatic height is its max-content
 one, and a horizontal one, an orthogonal flow, fits into the nearest
 scrollport's width or the initial containing block's (CSS Writing Modes 4,
 7.3.1). The annotation box's own margin, border and
-padding on the left of the column, its block end, stand left of its text. A percentage or a `stretch` on a margin,
-padding or size of anything in the column (1b): its containing block is the
-annotation box, as tall as the base's content box or its own content, which
-layout-inline decides after it has been given those sizes.
+padding on the left of the column, its block end, stand left of its text. A percentage or a `stretch` in the column is of
+the annotation box, which is laid out "exactly like inline blocks", and whose
+height is not known until its content is laid out. Its column's height is found
+first with them cyclic (CSS Sizing 3, 5.2.1): a percentage margin or padding is
+0, and a percentage or `stretch` preferred, minimum or maximum size of an atomic
+inline is its initial value, as for an indefinite height; the column is as long
+as that content or the base's content box. They are then resolved against that
+height, less the annotation box's own margins, borders and padding, and the
+column keeps it: content that they make longer overflows it, and content that
+they make shorter starts at its top, held there by an empty box at its end,
+since layout-inline gives a column the length of its content. A percentage of
+the column's width, which is its content's, is an initial value. The box's
+intrinsic sizes are found with the percentages cyclic. The work is bounded:
+one paragraph for the columns' heights, the atomic inlines that read a column
+laid out once more, then with the sizes resolved one paragraph for each
+column's length, and a second where one comes out shorter than its height,
+before the one that is laid out (`columns_pin()`).
 Emphasis marks are set over each run of text with them in its own style.
 
 An annotation's text is set by layout-inline under the white space of each box

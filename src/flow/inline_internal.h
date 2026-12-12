@@ -60,6 +60,20 @@ typedef struct GLAY_InlineProps {
     line height, the spacing, the numeric variants, and the text properties a span reads, ::GLAY_TEXT_FIRST_LINE_PROPS). */
 enum { GLAY_FIRST_LINE_PROPS = 11 + GLAY_TEXT_FIRST_LINE_PROPS };
 
+/** An inter-character annotation's column in a block container's paragraph. */
+typedef struct GLAY_InlineColumn {
+  const GLAY_Box * box; /**< The annotation box, or its container where it has none. */
+  double height, got;   /**< The column's length in px: with its percentages cyclic, and as last laid out. */
+  double pad;           /**< What is added to its content's length to make it `height` again, px. */
+  bool probe;
+  GLAY_Unit basis;      /**< Its content box's height. */
+} GLAY_InlineColumn;
+
+typedef struct GLAY_InlineColumns {
+  GLAY_InlineColumn * at;
+  size_t count, cap;
+} GLAY_InlineColumns;
+
 /** Inline layout's state in a context: one per context, shared by its block modes. */
 typedef struct GLAY_InlineEnv {
   const GLAY_Allocator * a;
@@ -107,6 +121,8 @@ typedef struct GLAY_InlineEnv {
   GLAY_Result presentation_failed;
   /* The group alignment of the lines being laid out (glay__inline_layout()'s); zeroed otherwise. */
   GLAY_TextGroup group;
+  /* The inter-character columns of the paragraph being made (glay__inline_column_heights()); NULL otherwise. */
+  GLAY_InlineColumns * columns;
   /* The text properties (text.c): their ids, the hyphenators of the context's patterns, and the styled tree whose
      `lang` gives each element's content language (NULL, or a tree without it: no language is known). */
   GLAY_TextProps t;
@@ -423,6 +439,27 @@ typedef struct GLAY_InlineAtom {
 /** Whether `box` is inside an inter-character annotation (CSS Ruby 1, 4.1), which is a vertical-rl column in its
     horizontal block container: an atomic inline there is sized as content of that column. */
 bool glay__inline_in_column(const GLAY_InlineEnv * env, const GLAY_Box * box);
+
+/** The inter-character annotation box (an `rt`, or an `rtc` with text of its own) whose column `box` is in; NULL none. */
+const GLAY_Box * glay__inline_column_of(const GLAY_InlineEnv * env, const GLAY_Box * box);
+
+/** Whether `box`, in an inter-character annotation, has a percentage or a stretch that reads the annotation box: a margin
+ * or padding, and for an atomic inline a size. */
+bool glay__inline_reads_column(const GLAY_InlineEnv * env, const GLAY_Box * box);
+
+/** Whether any box of the inline formatting context of `owner` does (glay__inline_reads_column()). */
+bool glay__inline_reads_columns(const GLAY_InlineEnv * env, const GLAY_Box * owner);
+
+/**
+ * The columns' heights, found with every percentage in them cyclic (`atoms` laid out so), for a container whose content
+ * box is `width` wide: each column's GLAY_InlineColumn::basis is what a percentage in it then resolves against. With
+ * GLAY_InlineEnv::columns set to them, glay__inline_layout() and glay__inline_measure() resolve them and keep each column
+ * that height. `pass` is paragraph_make()'s (0 laid out; 2 a measure's, the atomic inlines outside the columns at their
+ * contributions).
+ */
+GLAY_Result glay__inline_column_heights(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Unit width,
+    const GLAY_Size * percent_block, const GLAY_InlineAtom * atoms, size_t atom_count, int pass, GLAY_InlineColumns * columns,
+    const GLAY_Allocator * a, bool * clamped, GLAY_Error * error);
 
 /** The `text-group-align` of `style`, as a ::GLAY_TextGroupAlign. */
 uint8_t glay__inline_text_group(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style);

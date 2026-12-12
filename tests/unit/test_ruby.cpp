@@ -285,20 +285,6 @@ TEST(Ruby, RefusalsNameTheirStep) {
     const char * feature;
     const char * step;
   } cases[] = {
-      // Its boxes' percentages are of the annotation box, sized after they are ("laid out exactly like inline blocks").
-      {"<ruby style='ruby-position:inter-character'>XX<rt><span style='display:inline-block;width:50%'></span></rt></ruby>", "", "a percentage or a stretch on a box in an inter-character ruby annotation", "1b"},
-      {"<ruby style='ruby-position:inter-character'>XX<rt><span style='display:inline-block;height:50%'></span></rt></ruby>", "", "a percentage or a stretch on a box in an inter-character ruby annotation", "1b"},
-      {"<ruby style='ruby-position:inter-character'>XX<rt><span style='display:inline-block;min-width:1%'></span></rt></ruby>", "", "a percentage or a stretch on a box in an inter-character ruby annotation", "1b"},
-      {"<ruby style='ruby-position:inter-character'>XX<rt><span style='display:inline-block;max-height:calc(1px + 2%)'></span></rt></ruby>", "", "a percentage or a stretch on a box in an inter-character ruby annotation", "1b"},
-      {"<ruby style='ruby-position:inter-character'>XX<rt><span style='display:inline-block;margin-top:1%'></span></rt></ruby>", "", "a percentage or a stretch on a box in an inter-character ruby annotation", "1b"},
-      {"<ruby style='ruby-position:inter-character'>XX<rt><span style='display:inline-block;padding-right:2%'></span></rt></ruby>", "", "a percentage or a stretch on a box in an inter-character ruby annotation", "1b"},
-      {"<ruby style='ruby-position:inter-character'>XX<rt><span style='display:inline-block;height:stretch'></span></rt></ruby>", "", "a percentage or a stretch on a box in an inter-character ruby annotation", "1b"},
-      {"<ruby style='ruby-position:inter-character'>XX<rt><span style='display:inline-block;width:fit-content(50%)'></span></rt></ruby>", "", "a percentage or a stretch on a box in an inter-character ruby annotation", "1b"},
-      {"<ruby style='ruby-position:inter-character'>XX<rt>p<span style='padding-top:5%'>p</span></rt></ruby>", "", "a percentage or a stretch on a box in an inter-character ruby annotation", "1b"},
-      {"<ruby style='ruby-position:inter-character'>XX<rt>p<span style='margin-left:5%'>p</span></rt></ruby>", "", "a percentage or a stretch on a box in an inter-character ruby annotation", "1b"},
-      {"<ruby style='ruby-position:inter-character'>XX<rt><ruby><rb style='padding-top:5%'>p</rb><rt>q</rt></ruby></rt></ruby>", "", "a percentage or a stretch on a box in an inter-character ruby annotation", "1b"},
-      {"<ruby style='ruby-position:inter-character'>XX<rt><ruby style='margin-left:5%'>p<rt>q</rt></ruby></rt></ruby>", "", "a percentage or a stretch on a box in an inter-character ruby annotation", "1b"},
-      {"<ruby style='ruby-position:inter-character'>XX<rtc><em style='padding-top:5%'>p</em></rtc></ruby>", "", "a percentage or a stretch on a box in an inter-character ruby annotation", "1b"},
       // A nested ruby in an annotation that is divided with its base: the pieces' offsets are not given.
       {"<ruby><rb>XXXXXXXX<br>XXXXXXXX</rb><rt style='white-space:normal'>p p p p <ruby>p<rt>r</rt></ruby> p</rt></ruby>", "",
           "a ruby nested in a wrappable ruby annotation whose base a forced break divides", "1b"},
@@ -2153,6 +2139,9 @@ TEST(Ruby, ANestedRubyInAnAnnotationThatIsNotDivided) {
       {"<ruby><rb>XXXXXXXX</rb><br></ruby><ruby style='ruby-merge:merge'><rb>X</rb><rb>X</rb><rt>pp</rt>"
        "<rt style='white-space:normal'>p <ruby id=n>p<rt id=m>r</rt></ruby> p</rt></ruby>",
           R(40, 30, 10, 10), R(40, 20, 10, 10)},
+      // One that does not wrap is whole on its base's first piece, whatever divides the base.
+      {"<ruby><rb>XXXXXXXX<br>XXXXXXXX</rb><rt>p p <ruby id=n>p<rt id=m>r</rt></ruby> p</rt></ruby>", R(85, 10, 10, 10),
+          R(85, 0, 10, 10)},
   };
   for (const Case & k : cases) {
     Page p(std::string("<div>") + k.body + "</div>", kBase, false, true);
@@ -2162,5 +2151,105 @@ TEST(Ruby, ANestedRubyInAnAnnotationThatIsNotDivided) {
     EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
     EXPECT_EQ(l.at(p.el("#n")), k.nested) << k.body;
     EXPECT_EQ(l.at(p.el("#m")), k.text) << k.body;
+  }
+}
+
+// An inter-character annotation is laid out "exactly like inline blocks" (CSS Ruby 1): a percentage or a stretch in it is
+// of the annotation box. Its column's height is found with them cyclic (CSS Sizing 3, 5.2.1: a margin or padding of 0, a
+// size its initial value), as long as its content or its base's 20px, and they resolve against that height, which it
+// keeps: content then longer overflows it and content then shorter starts at its top. A percentage of its width, which
+// is its content's, is an initial value.
+TEST(Ruby, PercentagesInAnInterCharacterColumnResolveAgainstIt) {
+  struct Case {
+    const char * body;
+    Rect in, annotation, after;
+  };
+  const std::string box = "<rt id=t><span id=i style='display:inline-block;width:4px;";
+  const Case cases[] = {
+      // Padding in text shorter than the base, then longer than it: 2px and 4px, the column staying 20px and 40px.
+      {"<rt id=t>p<span id=i style='padding-top:10%'>p</span>", R(60, 10, 10, 12), R(60, 0, 10, 20), R(70, 0, 20, 20)},
+      {"<rt id=t>ppp<span id=i style='padding-top:10%'>p</span>", R(60, 30, 10, 14), R(60, 0, 10, 40), R(70, 10, 20, 20)},
+      // Of the content box, inside the annotation's own padding.
+      {"<rt id=t style='padding-top:2px'>pp<span id=i style='padding-top:10%'>p</span>", R(60, 22, 10, 13), R(60, 0, 10, 32),
+          R(70, 6, 20, 20)},
+      // A box of a ruby nested in the column.
+      {"<rt id=t>pp<ruby><rb id=i style='padding-top:10%'>p</rb><rt>q</rt></ruby>", R(60, 20, 10, 13), R(60, 0, 10, 30),
+          R(80, 5, 20, 20)},
+      // An atomic inline's height, centred with the content under the base's height.
+      {"<rt id=t><span id=i style='display:inline-block;width:4px;height:50%'></span>", R(63, 5, 4, 10), R(60, 0, 10, 20),
+          R(70, 0, 20, 20)},
+      {"<rt id=t>p<span id=i style='display:inline-block;width:4px;height:50%'></span>", R(63, 10, 4, 10), R(60, 0, 10, 20),
+          R(70, 0, 20, 20)},
+      {"<rtc><span id=i style='display:inline-block;width:4px;height:50%'></span></rtc>", R(63, 5, 4, 10), R(0, 0, 0, 0),
+          R(70, 0, 20, 20)},
+      // Content that the percentage makes shorter than the column it was found in: the column stays 40px.
+      {"<rt id=t><span id=i style='display:inline-block;height:50%'>pppp</span>", R(60, 0, 10, 20), R(60, 0, 10, 40),
+          R(70, 10, 20, 20)},
+      {"@;height:stretch'></span>", R(63, 0, 4, 20), R(60, 0, 10, 20), R(70, 0, 20, 20)},
+      {"@;max-height:calc(1px + 20%)'>pp</span>", R(66, 7.5, 4, 5), R(60, 0, 10, 20), R(70, 0, 20, 20)},
+      // The width is the column's content's: a percentage of it is an initial value.
+      {"<rt id=t><span id=i style='display:inline-block;width:50%;height:6px'></span>", R(65, 7, 0, 6), R(60, 0, 10, 20),
+          R(70, 0, 20, 20)},
+      {"<rt id=t><span id=i style='display:inline-block;width:fit-content(50%);height:6px;min-width:1%'></span>",
+          R(65, 7, 0, 6), R(60, 0, 10, 20), R(70, 0, 20, 20)},
+      // A margin or padding across the column is of its height too, and widens it.
+      {"@;height:6px;margin-top:10%;padding-right:50%'></span>", R(60, 8, 14, 6), R(60, 0, 14, 20), R(74, 0, 20, 20)},
+      // A horizontal one in the column.
+      {"<rt id=t><span id=i style='display:inline-block;writing-mode:horizontal-tb;width:4px;height:50%;padding-top:10%'></span>",
+          R(63, 4, 4, 12), R(60, 0, 10, 20), R(70, 0, 20, 20)},
+      {"<rt id=t><span id=i style='display:inline-block;writing-mode:horizontal-tb;height:50%;white-space:normal'>pp</span>",
+          R(60, 5, 20, 10), R(60, 0, 20, 20), R(80, 0, 20, 20)},
+      {"<rt id=t><span id=i style='display:inline-block;writing-mode:vertical-lr;width:4px;height:50%'></span>", R(63, 5, 4, 10),
+          R(60, 0, 10, 20), R(70, 0, 20, 20)},
+      // Each column by itself: the second's atomic inline, as tall as its column, overflows it under its text.
+      {"<rt id=t>p<span id=i style='padding-top:10%'>p</span></rt><rt>pp<span style='display:inline-block;width:4px;height:100%'></span>",
+          R(60, 10, 10, 12), R(60, 0, 10, 20), R(80, 0, 20, 20)},
+  };
+  for (const Case & k : cases) {
+    std::string body = k.body;
+    if (body[0] == '@') {
+      body.replace(0, 1, box);
+    }
+    // The same at the block's own width and at its min-content and max-content widths, which hold the column.
+    for (const char * width : {"", "width:min-content", "width:max-content"}) {
+      Page p(std::string("<div id=m style='") + width + "'>Y<ruby>XX" + body + "</ruby><span id=y>Y</span></div>",
+          std::string(kBase) + "ruby{ruby-position:inter-character}", false, true);
+      Context cx(p, false);
+      Laid l;
+      ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+      EXPECT_TRUE(cx.refused.features.empty()) << body << ": " << all(cx);
+      EXPECT_EQ(l.at(p.el("#i")), k.in) << body << width;
+      if (k.annotation.w) {
+        EXPECT_EQ(l.at(p.el("#t")), k.annotation) << body << width;
+      }
+      EXPECT_EQ(l.at(p.el("#y")), k.after) << body << width;
+      if (*width) {
+        EXPECT_EQ(l.at(p.el("#m")).w, k.after.x + k.after.w) << body << width;
+      }
+    }
+  }
+}
+
+// The column's height is its line's: the first line's, whose base is in its style there, or a later line's.
+TEST(Ruby, PercentagesInAnInterCharacterColumnOnItsLine) {
+  struct Case {
+    const char * open;
+    const char * sheet;
+    Rect atom, annotation;
+  };
+  const Case cases[] = {
+      {"<div>", "div::first-line{font-size:30px}", R(93, 7.5, 4, 15), R(90, 0, 10, 30)},
+      {"<div style='width:200px'>YYYYYYYYY<br>", "", R(63, 25, 4, 10), R(60, 20, 10, 20)},
+      {"<div>", "div{line-clamp:1}", R(63, 5, 4, 10), R(60, 0, 10, 20)},
+  };
+  for (const Case & k : cases) {
+    Page p(std::string(k.open) + "Y<ruby>XX<rt id=t><span id=i style='display:inline-block;width:4px;height:50%'></span></rt></ruby>Y</div>",
+        std::string(kBase) + "ruby{ruby-position:inter-character}" + k.sheet, false, true);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+    EXPECT_EQ(l.at(p.el("#i")), k.atom) << k.open << k.sheet;
+    EXPECT_EQ(l.at(p.el("#t")), k.annotation) << k.open << k.sheet;
   }
 }
