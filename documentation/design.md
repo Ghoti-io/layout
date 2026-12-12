@@ -2680,10 +2680,21 @@ after the first hold it and the widest stretch after the first line's. markup
 applies neither `width` nor `height` to a `::first-letter` (it denies the size
 properties there), so only a first-most inline box takes them.
 
-Refused: a size that is not a whole number of lines, or past a thousand, and a
-sink deeper than the size (1b: layout-inline sizes whole lines);
-`initial-letter-wrap: grid` (1b: the `1ic` is the font's). A refused one is laid out
-as an ordinary `::first-letter`. A line beside a letter that leaves it no room
+A size need not be a whole number of lines. A letter whose size is less than its
+sink is put by its over point on the first line's instead of by its under point
+on line `sink` (Block-axis Positioning; the block-start side's point, as
+layout-inline reads it in `vertical-lr`, whose line-over side faces the block
+end), its content box's over edge for an atomic one.
+
+`initial-letter-wrap: grid` grows the exclusion to a multiple of "(''1ic'' +
+'letter-spacing') as computed on the containing block", `1ic` being U+6C34's
+advance in the block's fonts (upright in `vertical-rl` and `vertical-lr`), 1em
+where no face says it (CSS Values 4), and `justify-self` puts the letter box in
+the room that adds ("can then be used to align the initial letter box within the
+exclusion area"; `center` and `end`, everything else at the start).
+
+Refused: a size or sink past a thousand lines (1b: layout-inline's limit). A
+refused one is laid out as an ordinary `::first-letter`. A line beside a letter that leaves it no room
 goes on below, where there is some, as a line beside a float does (CSS 2 §9.5):
 below the letter's margin box, or under `all` the first band its outline
 leaves room in; so does one whose room beside the letter is too short for what

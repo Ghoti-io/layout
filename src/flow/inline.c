@@ -1010,21 +1010,15 @@ static Verdict read_initial(const GLAY_InlineEnv * env, const GMARK_CSS_Computed
     return impossible("markup gave an initial-letter that is not normal or a size with a sink", "initial-letter");
   }
   out->size = size->number;
-  if (!sink || glay__is_keyword(sink, "drop")) {
-    out->sink = (size_t)floor(size->number < 1000 ? size->number : 1000);
-  }
-  else if (glay__is_keyword(sink, "raise")) {
-    out->sink = 1;
-  }
-  else {
-    out->sink = sink->number < 1000 ? (size_t)sink->number : 1000;
-  }
-  /* layout-inline sizes a letter over a whole number of lines, at most a thousand, and sinks it to one of them. */
-  if (out->size != floor(out->size) || out->size > 1000) {
-    return refused("initial-letter: a size that is not a whole number of lines, or past a thousand", "1b");
-  }
-  if ((double)out->sink > out->size) {
-    return refused("initial-letter: a sink deeper than its size", "1b");
+  /* (layout-inline takes a size and a sink of at most a thousand lines.) */
+  {
+    double lines = !sink || glay__is_keyword(sink, "drop") ? floor(size->number)
+                   : glay__is_keyword(sink, "raise")       ? 1
+                                                           : sink->number;
+    if (size->number > 1000 || lines > 1000) {
+      return refused("initial-letter: a size or sink past a thousand lines", "1b");
+    }
+    out->sink = (size_t)lines;
   }
   return ok_verdict();
 }
@@ -1084,9 +1078,8 @@ static Verdict read_letter_wrap(const GLAY_InlineEnv * env, const GMARK_CSS_Comp
     return ok_verdict();
   }
   if (glay__is_keyword(v, "grid")) {
-    /* `1ic` plus the containing block's letter-spacing is the grid; the ideographic advance is the font's, which
-       layout-inline does not give. */
-    return refused("initial-letter-wrap: grid (the 1ic of the containing block's font)", "1b");
+    *out = GLAYINLINE_INITIAL_LETTER_WRAP_GRID; /* (its grid: letter_grid()) */
+    return ok_verdict();
   }
   {
     /* A length-percentage. "Percentages: relative to logical width of (last fragment of) initial letter" (CSS Inline
@@ -3134,9 +3127,9 @@ static GLAY_Result ruby_verdict_at(GLAY_InlineEnv * env, const GLAY_RubyPlan * p
         o->style = as;
         o->base_first = a->base_first;
         o->base_last = a->base_last;
-        /* `alternate` resolved by level (css-ruby-1, ruby-position), as the levels are paired here: layout-inline takes the
-           annotations that end at one byte for the levels of one base, which a spanning level over bases annotated one by
-           one, or a base holding another, is not. */
+        /* `alternate` resolved by level (css-ruby-1, ruby-position: from "the previous level of interlinear annotation"
+           of the ruby segment): layout-inline's takes the levels of one byte range, which a spanning level over bases
+           annotated one by one is not. */
         o->position = level_side == 2 ? GLAYINLINE_ANNOTATION_INTER_CHARACTER
                       : level_side    ? GLAYINLINE_ANNOTATION_UNDER
                                       : GLAYINLINE_ANNOTATION_OVER;
@@ -3322,6 +3315,7 @@ typedef struct Letter {
   double box_width, box_height, box_top;
   double advance;        /* its margin box's inline size, its object's advance */
   GLAYINLINE_InitialLetterWrapOptions wrap;
+  double justify;        /* under `wrap: grid`, where `justify-self` puts the letter in its room: 0 start, 1 end */
   /* An inline initial letter's atomic inlines, `atom_count` of its block container's from `atom_first` (collect_run()),
      which its own paragraph lays out. */
   size_t atom_first, atom_count;
@@ -6525,6 +6519,55 @@ static Holder * holder_new(const GLAY_Allocator * a) {
   return h;
 }
 
+/* The character grid `initial-letter-wrap: grid` lands the exclusion's end edge on, "a multiple of (1ic +
+   letter-spacing) as computed on the containing block" (CSS Inline 3), into `L->wrap`, and where `justify-self` puts the
+   letter box in what that adds to it ("The 'justify-self' property can then be used to align the initial letter box
+   within the exclusion area"). 1ic is U+6C34's advance in the block's fonts, 1em where none says it (CSS Values 4). A
+   grid of no size adds nothing. */
+static GLAY_Result letter_grid(Build * b, const GMARK_CSS_Computed_Style * s, Letter * L, bool * clamped, GLAY_Error * error) {
+  GLAY_InlineEnv * env = b->env;
+  const GMARK_CSS_Computed_Style * cs = box_style(b->root_box);
+  GMARK_CSS_Flow cf = gmark_css_computed_flow(cs), own = gmark_css_computed_flow(s);
+  const GLAY_FontEntry * fe = NULL;
+  double size = 0, em = 1, spacing = 0, found_em = 0;
+  bool found = false, stretch = false;
+  GLAY_AlignPosition position;
+  GLAY_AlignSafety safety;
+  GLAY_Result r;
+  if (L->wrap.wrap != GLAYINLINE_INITIAL_LETTER_WRAP_GRID) {
+    return GLAY_OK;
+  }
+  read_size(env, cs, &size, clamped);
+  if ((r = fonts_for(env, cs, &fe, error)) != GLAY_OK ||
+      (r = glay__font_advance(fe, 0x6C34,
+           (cf.writing_mode == GMARK_CSS_WRITING_MODE_VERTICAL_RL || cf.writing_mode == GMARK_CSS_WRITING_MODE_VERTICAL_LR) &&
+               cf.text_orientation != GMARK_CSS_TEXT_ORIENTATION_SIDEWAYS,
+           env->a, &found, &found_em, error)) != GLAY_OK) {
+    return r;
+  }
+  if (found) {
+    em = found_em;
+  }
+  read_spacing(env, cs, env->p.letter_spacing, size, &spacing, clamped);
+  L->wrap.grid = em * size + spacing;
+  if (!(L->wrap.grid > 0)) {
+    L->wrap.wrap = GLAYINLINE_INITIAL_LETTER_WRAP_NONE;
+  }
+  glay__justify_self(env->flow, s, cs, &cf, &own, &position, &safety, &stretch);
+  L->justify = position == GLAY_ALIGN_CENTER ? 0.5 : position == GLAY_ALIGN_END ? 1 : 0;
+  return GLAY_OK;
+}
+
+/* How far along the line, in its logical coordinates, the letter box of a grid letter is moved from the line-left end of
+   the room its line gives it, its margin box's width grown to the grid: by `justify-self` from its start. */
+static double letter_justify(const GMARK_CSS_Flow * flow, const Letter * L) {
+  double free = L->advance - (L->wrap.margin_start + L->text_width + L->wrap.margin_end);
+  if (L->wrap.wrap != GLAYINLINE_INITIAL_LETTER_WRAP_GRID || !(free > 0)) {
+    return 0;
+  }
+  return free * L->justify - (far_start(flow) ? free : 0);
+}
+
 /* What an initial letter in block container `root_box` is set against (CSS Inline 3, 7.2 and 7.3), its root inline box
    being in style `cs` at `root_size` on the first line (its own, or the ::first-line's). The
    letter's over and under alignment points "are matched to corresponding over and under points of the root inline box"
@@ -6609,7 +6652,7 @@ static GLAY_Result letter_points(const GLAYINLINE_TextStyle * body, GLAYINLINE_I
   GLAYINLINE_Error ie;
   GLAYINLINE_Result lr;
   memset(&ie, 0, sizeof ie);
-  if ((lr = glayinline_initial_letter_alignment_points_framed(&fr->frame, body, align, fr->pitch, fr->first_baseline, (size_t)lines, over, under, &ie)) !=
+  if ((lr = glayinline_initial_letter_alignment_points_framed(&fr->frame, body, align, fr->pitch, fr->first_baseline, lines, over, under, &ie)) !=
       GLAYINLINE_OK) {
     return to_glay(lr, &ie, error);
   }
@@ -6653,6 +6696,9 @@ static GLAYINLINE_Result letter_exclusion(const Letter * L, double top, double h
   full = L->wrap.margin_start + L->text_width + L->wrap.margin_end;
   if (first_line && L->wrap.wrap == GLAYINLINE_INITIAL_LETTER_WRAP_LENGTH && !L->wrap.followed_by_space) {
     full += L->wrap.adjust;
+  }
+  if (L->wrap.wrap == GLAYINLINE_INITIAL_LETTER_WRAP_GRID) {
+    full = ceil(full / L->wrap.grid - 1e-9) * L->wrap.grid;
   }
   *width = full > 0 ? full : 0;
   return GLAYINLINE_OK;
@@ -7026,7 +7072,9 @@ static GLAY_Result initial_make(Para * p, const GMARK_CSS_Computed_Style * cs, c
     return r;
   }
   if (border_box) {
-    double over = 0, under = 0, content, drop = ((double)in.sink - in.size) * pitch;
+    /* "If its size is greater than or equal to its sink", its under alignment is met on line `sink`; if less, its over
+       alignment on the first line (CSS Inline 3, Block-axis Positioning). */
+    double over = 0, under = 0, content, drop = in.size < (double)in.sink ? 0 : ((double)in.sink - in.size) * pitch;
     if ((r = letter_points(body, align, &fr, in.size, &over, &under, error)) != GLAY_OK) {
       return r;
     }
@@ -7035,7 +7083,7 @@ static GLAY_Result initial_make(Para * p, const GMARK_CSS_Computed_Style * cs, c
     ib.baseline = over + drop + e->block_before + (start_over ? e->font->ascent : e->font->descent) * ib.size;
     ib.extent = (double)in.sink * pitch;
   }
-  else if ((lr = glayinline_initial_letter_box_framed(&fr.frame, body, &letter, align, pitch, first_baseline, (size_t)in.size, in.sink, &ib,
+  else if ((lr = glayinline_initial_letter_box_framed(&fr.frame, body, &letter, align, pitch, first_baseline, in.size, in.sink, &ib,
                 &ie)) != GLAYINLINE_OK) {
     return to_glay(lr, &ie, error);
   }
@@ -7167,6 +7215,9 @@ static GLAY_Result initial_make(Para * p, const GMARK_CSS_Computed_Style * cs, c
      explicitly": whether the first typographic character unit after the letter is a space separator, where both
      behave as `none` (layout-inline's exclusion reads it for both). */
   L->wrap.followed_by_space = letter_followed_by_space(b, e->first);
+  if ((r = letter_grid(b, e->style, L, clamped, error)) != GLAY_OK) {
+    return r;
+  }
   {
     GLAYINLINE_Layout v = letter_line(L);
     if ((lr = glayinline_initial_letter_exclusion(&v, &L->wrap, 0, pitch, true, &w, &ie)) != GLAYINLINE_OK) {
@@ -7198,7 +7249,7 @@ static GLAY_Result atomic_letter_make(Para * p, const GMARK_CSS_Computed_Style *
   GLAYINLINE_InitialLetterWrap wrap;
   bool border_box = false;
   LetterFrame fr;
-  double over = 0, span_under = 0, under, width, block, ms = 0, me = 0, mbs = 0, mbe = 0, pb_end = 0, top, w = 0;
+  double over = 0, span_under = 0, under, width, block, ms = 0, me = 0, mbs = 0, mbe = 0, pb_start = 0, pb_end = 0, top, w = 0;
   GLAYINLINE_Error ie;
   GLAYINLINE_Result lr;
   GLAY_Result r;
@@ -7210,8 +7261,6 @@ static GLAY_Result atomic_letter_make(Para * p, const GMARK_CSS_Computed_Style *
       (r = letter_points(body, align, &fr, in.size, &over, &span_under, error)) != GLAY_OK) {
     return r;
   }
-  /* Its under point is the body's on line `sink`, `size - sink` lines above the one its span ends on. */
-  under = span_under - (in.size - (double)in.sink) * fr.pitch;
   if (b->pass == 0) {
     GLAY_LogicalSize size = glay_fragment_size_in(at->fragment, b->flow);
     width = glay_unit_to_px(size.inline_size);
@@ -7226,14 +7275,24 @@ static GLAY_Result atomic_letter_make(Para * p, const GMARK_CSS_Computed_Style *
     block = span_under - over;
   }
   if (!border_box) {
-    /* Its content box's under edge is the alignment point: its border and padding there hang below it. */
+    /* Its content box's edges are the alignment points: its border and padding hang beyond them. */
     GLAY_Edges pad, bor;
     if ((r = glay__read_padding_border(env->flow, s, b->flow, b->content_inline, &pad, &bor, clamped, error)) != GLAY_OK) {
       return r;
     }
+    pb_start = glay_unit_to_px(glay_unit_add(pad.block_start, bor.block_start, clamped));
     pb_end = glay_unit_to_px(glay_unit_add(pad.block_end, bor.block_end, clamped));
   }
-  top = under + pb_end - block;
+  if (in.size < (double)in.sink) {
+    /* Less than its sink: its over point is the body's on the first line. */
+    top = over - pb_start;
+    under = top + block - pb_end;
+  }
+  else {
+    /* Its under point is the body's on line `sink`, `size - sink` lines above the one its span ends on. */
+    under = span_under - (in.size - (double)in.sink) * fr.pitch;
+    top = under + pb_end - block;
+  }
   L->size = 0;
   L->baseline = under;
   L->ascent = under - top;
@@ -7248,6 +7307,9 @@ static GLAY_Result atomic_letter_make(Para * p, const GMARK_CSS_Computed_Style *
   L->wrap.margin_end = me;
   L->wrap.adjust = wrap == GLAYINLINE_INITIAL_LETTER_WRAP_LENGTH ? letter_wrap_adjust(env, s, width, clamped) : 0;
   L->wrap.followed_by_space = letter_followed_by_space(b, L->span);
+  if ((r = letter_grid(b, s, L, clamped, error)) != GLAY_OK) {
+    return r;
+  }
   if ((lr = letter_exclusion(L, 0, fr.pitch, true, &w, &ie)) != GLAYINLINE_OK) {
     return to_glay(lr, &ie, error);
   }
@@ -9732,7 +9794,8 @@ static GLAY_Result letter_on_line(Build * b, const GLAYINLINE_LineRun * run, siz
     return r;
   }
   if (!glay_unit_from_measure(width, &size.inline_size, b->clamped) || !glay_unit_from_measure(height, &size.block_size, b->clamped) ||
-      !glay_unit_from_measure(far_start(b->flow) ? content_px - left - width : left, &at.inline_offset, b->clamped) ||
+      !glay_unit_from_measure((far_start(b->flow) ? content_px - left - width : left) + (last ? letter_justify(b->flow, L) : 0),
+          &at.inline_offset, b->clamped) ||
       !glay_unit_from_measure(top - line_pos, &at.block_offset, b->clamped)) {
     glay_fragment_builder_discard(fb);
     return fail(error, GLAY_ERR_INTERNAL, "layout-inline placed an initial letter at a position that is not a number", "layout-inline");
@@ -9773,7 +9836,8 @@ static GLAY_Result atomic_letter_on_line(Build * b, const GLAYINLINE_LineRun * r
   double right = left + L->text_width;
   double top = first_top + L->baseline - L->ascent;
   GLAY_LogicalOffset where;
-  if (!glay_unit_from_measure(far_start(b->flow) ? content_px - right : left, &where.inline_offset, b->clamped) ||
+  if (!glay_unit_from_measure((far_start(b->flow) ? content_px - right : left) + letter_justify(b->flow, L),
+          &where.inline_offset, b->clamped) ||
       !glay_unit_from_measure(top - line_pos, &where.block_offset, b->clamped)) {
     return fail(error, GLAY_ERR_INTERNAL, "layout-inline placed an initial letter at a position that is not a number", "layout-inline");
   }

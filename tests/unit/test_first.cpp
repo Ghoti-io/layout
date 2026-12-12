@@ -1215,7 +1215,7 @@ TEST(InitialLetter, AFirstMostInlineBox) {
   }
   {
     // In a first-child inline box whose own initial-letter is not normal (refused, so laid out as normal): normal.
-    Page p("<div id=a><em><span id=l>XX</span></em></div>", std::string(kBase) + "em{initial-letter:2.5} #l{initial-letter:2}");
+    Page p("<div id=a><em><span id=l>XX</span></em></div>", std::string(kBase) + "em{initial-letter:2 1001} #l{initial-letter:2}");
     Context cx(p, false);
     Laid l;
     ASSERT_NO_FATAL_FAILURE(lay(l, cx));
@@ -1614,7 +1614,7 @@ TEST(InitialLetter, AnAtomicInitialLetter) {
   {
     // A refused one is an ordinary atomic inline: its height its content's, on the baseline.
     Page p("<div id=a><span id=l>X</span> XX</div><div id=b><span id=m>X</span> XX</div>",
-        std::string(kBase) + "div{width:200px} span{display:inline-block} #l{initial-letter:2.5} #m{initial-letter:2.5;initial-letter-wrap:all}");
+        std::string(kBase) + "div{width:200px} span{display:inline-block} #l{initial-letter:1001} #m{initial-letter:1001;initial-letter-wrap:all}");
     Context cx(p, false);
     Laid l;
     ASSERT_NO_FATAL_FAILURE(lay(l, cx));
@@ -1757,6 +1757,69 @@ TEST(InitialLetter, AlignmentPoints) {
   }
 }
 
+// `initial-letter-wrap: grid` rounds the exclusion up to a multiple of the containing block's `1ic` and letter spacing
+// (CSS Inline 3, 7.5), its end edge on the character grid, and `justify-self` puts the letter in the room that adds.
+TEST(InitialLetter, WrapOnTheCharacterGrid) {
+  const struct {
+    const char * sheet;
+    Rect letter, first;
+  } cases[] = {
+      {"", R(0, 0, 45, 45), R(60, 0, 120, 20)},
+      {"#s{justify-self:end}", R(15, 0, 45, 45), R(60, 0, 120, 20)},
+      {"#s{justify-self:center}#a{letter-spacing:10px}", R(2.5, 0, 55, 45), R(0, 45, 180, 20)},
+      {"#s{display:inline-block}", R(0, 0, 20, 36), R(20, 0, 120, 20)},
+      {"#s{display:inline-block;letter-spacing:0}#a{letter-spacing:2px}", R(0, 0, 20, 36), R(22, 0, 132, 20)},
+      // Right to left the end edge is the left one.
+      {"#a{direction:rtl}", R(155, 0, 45, 45), R(20, 0, 120, 20)},
+      {"#a{direction:rtl}#s{justify-self:end}", R(140, 0, 45, 45), R(20, 0, 120, 20)},
+      {"#a{direction:rtl}#s{display:inline-block}", R(180, 0, 20, 36), R(60, 0, 120, 20)},
+  };
+  for (const auto & k : cases) {
+    Page p("<div id=a><span id=s>X</span><span id=t>XXXXXX</span> <span id=u>XXXXXX</span></div>",
+        std::string(kBase) + "#a{width:200px} #s{initial-letter:2;initial-letter-wrap:grid}" + k.sheet);
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << k.sheet << ": " << cx.refused.features[0];
+    EXPECT_EQ(l.at(p.el("#s")), k.letter) << k.sheet;
+    EXPECT_EQ(l.at(p.el("#t")), k.first) << k.sheet;
+  }
+}
+
+// A size need not be a whole number of lines; `drop` sinks its floor; and a letter sunk further than it is tall is put
+// by its over point on the first line's (CSS Inline 3, Block-axis Positioning), atomic or not. Each letter is beside
+// the lines its margin box reaches.
+TEST(InitialLetter, AFractionOfALineAndADeepSink) {
+  const struct {
+    const char * sheet;
+    Rect letter, first, third;
+  } cases[] = {
+      // Its under point on line 2, it stands half a line above the first: the lines move down 10px.
+      {"#s{initial-letter:2.5 2}", R(0, 0, 57.5, 57.5), R(57.5, 10, 120, 20), R(57.5, 50, 120, 20)},
+      {"#s{initial-letter:2.5}", R(0, 0, 57.5, 57.5), R(57.5, 10, 120, 20), R(57.5, 50, 120, 20)},
+      {"#s{initial-letter:2 3}", R(0, 0, 45, 45), R(45, 0, 120, 20), R(45, 40, 120, 20)},
+      {"#s{initial-letter:1 3}", R(0, 0, 20, 20), R(20, 0, 120, 20), R(0, 40, 120, 20)},
+      {"#s{initial-letter:2 3;display:inline-block}", R(0, 0, 20, 36), R(20, 0, 120, 20), R(0, 40, 120, 20)},
+      {"#s{initial-letter:2.5 2;display:inline-block}", R(0, 0, 20, 46), R(20, 10, 120, 20), R(0, 50, 120, 20)},
+      // Its content box's over edge is the alignment point: 3px of padding above it move the lines down.
+      {"#s{initial-letter:2 3;display:inline-block;padding-top:3px;padding-bottom:5px}", R(0, 0, 20, 36),
+          R(20, 3, 120, 20), R(0, 43, 120, 20)},
+      {"#s{initial-letter:2 3;initial-letter-align:border-box alphabetic;border-top:2px solid}", R(0, 0, 34, 36),
+          R(34, 0, 120, 20), R(0, 40, 120, 20)},
+  };
+  for (const auto & k : cases) {
+    Page p("<div id=a><span id=s>X</span><span id=t>XXXXXX</span> <span id=u>XXXXXX</span> <span id=v>XXXXXX</span></div>",
+        std::string(kBase) + "#a{width:200px}" + k.sheet);
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << k.sheet << ": " << cx.refused.features[0];
+    EXPECT_EQ(l.at(p.el("#s")), k.letter) << k.sheet;
+    EXPECT_EQ(l.at(p.el("#t")), k.first) << k.sheet;
+    EXPECT_EQ(l.at(p.el("#v")), k.third) << k.sheet;
+  }
+}
+
 // CSS Inline 3, Applicability: `initial-letter` applies to "any inline-level box ... that is the first child of its
 // parent", one with no text among them. Its content box fits "the specified sink" and "the glyph outlines of all the
 // glyphs it contains" (Sizing the Initial Letter Box), of which it has none: it is as tall as a two-line letter's
@@ -1787,19 +1850,21 @@ TEST(InitialLetter, Refusals) {
   refusals({
       {"<div id=a>XX</div>", "#a::first-letter{initial-letter:2}", nullptr},
       {"<div id=a>XX</div>", "#a::first-letter{initial-letter:2.5}",
-          "initial-letter: a size that is not a whole number of lines, or past a thousand (1b)"},
-      {"<div id=a>XX</div>", "#a::first-letter{initial-letter:2 3}", "initial-letter: a sink deeper than its size (1b)"},
+          nullptr},
+      {"<div id=a>XX</div>", "#a::first-letter{initial-letter:2 3}", nullptr},
+      {"<div id=a>XX</div>", "#a::first-letter{initial-letter:1001}", "initial-letter: a size or sink past a thousand lines (1b)"},
+      {"<div id=a>XX</div>", "#a::first-letter{initial-letter:2 1001}",
+          "initial-letter: a size or sink past a thousand lines (1b)"},
       {"<div id=a>XX</div>", "#a::first-letter{initial-letter:2;initial-letter-align:border-box leading}", nullptr},
       {"<div id=a>XX</div>", "#a::first-letter{initial-letter:2;initial-letter-align:border-box ideographic}", nullptr},
-      {"<div id=a>XX</div>", "#a::first-letter{initial-letter:2;initial-letter-wrap:grid}",
-          "initial-letter-wrap: grid (the 1ic of the containing block's font) (1b)"},
+      {"<div id=a>XX</div>", "#a::first-letter{initial-letter:2;initial-letter-wrap:grid}", nullptr},
       {"<div id=a>XX</div>", "#a::first-letter{initial-letter:2;initial-letter-wrap:10%}", nullptr},
       // An inline box first-most in its block is one (InitialLetter.AFirstMostInlineBox); elsewhere it is normal.
       {"<div id=a><span id=s>XX</span></div>", "#s{initial-letter:2}", nullptr},
       {"<div id=a>X<span id=s>XX</span></div>", "#s{initial-letter:2}", nullptr},
       {"<div id=a>X<span id=s>X<b>X</b></span></div>", "#s{initial-letter:2}", nullptr},
       {"<div id=a><span id=s>XX</span></div>", "#s{initial-letter:2.5}",
-          "initial-letter: a size that is not a whole number of lines, or past a thousand (1b)"},
+          nullptr},
       // CSS Inline 3's example: the outer is the letter, the inner's is normal (InitialLetter.ItsContentHoldsBoxes).
       {"<div id=a><em id=s><b>X</b>X</em></div>", "#s{initial-letter:2} b{initial-letter:3}", nullptr},
       {"<div id=a><span id=s>X<b>X</b></span></div>", "#s{initial-letter:2}", nullptr},
@@ -1816,7 +1881,7 @@ TEST(InitialLetter, Refusals) {
       // An atomic initial letter (InitialLetter.AnAtomicInitialLetter), and what it is not laid out with.
       {"<div id=a><span id=s>XX</span></div>", "#s{initial-letter:2;display:inline-block}", nullptr},
       {"<div id=a><span id=s>XX</span></div>", "#s{initial-letter:2.5;display:inline-block}",
-          "initial-letter: a size that is not a whole number of lines, or past a thousand (1b)"},
+          nullptr},
       {"<div id=a><span id=s>XX</span></div>", "#s{initial-letter:2;display:inline-block;initial-letter-align:leading}", nullptr},
       {"<div id=a><span id=s>XX</span></div>", "#s{initial-letter:2;display:inline-block;initial-letter-align:ideographic}", nullptr},
       {"<div id=a><span id=s>XX</span></div>", "#s{initial-letter:2;display:inline-block;initial-letter-align:hanging}", nullptr},

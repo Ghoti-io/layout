@@ -384,3 +384,49 @@ GLAY_Result glay__font_height(const GLAY_FontEntry * f, bool cap, const GLAY_All
   *found = true;
   return GLAY_OK;
 }
+
+GLAY_Result glay__font_advance(const GLAY_FontEntry * f, uint32_t cp, bool upright, const GLAY_Allocator * a, bool * found,
+    double * em, GLAY_Error * error) {
+  *found = false;
+  for (size_t i = 0; f && i < f->match.count; i++) {
+    const GFNT_Face * face = f->match.faces[i];
+    const GFNT_Variation * variation = f->match.variations ? f->match.variations[i] : NULL;
+    uint32_t glyph = 0;
+    uint16_t upem = 0;
+    int32_t adv = 0;
+    if (gfnt_face_glyph_for_codepoint(face, cp, &glyph, NULL) != GFNT_OK || !glyph) {
+      continue;
+    }
+    if (gfnt_face_units_per_em(face, &upem, NULL) != GFNT_OK || !upem) {
+      return GLAY_OK; /* the face that renders it cannot say its advance */
+    }
+    if (upright) {
+      GFNT_ShapeOptions so;
+      GFNT_ShapedRun run;
+      GFNT_Result got;
+      memset(&so, 0, sizeof so);
+      memset(&run, 0, sizeof run);
+      so.variation = variation;
+      so.direction = GFNT_DIRECTION_TTB;
+      got = gfnt_face_shape(face, &cp, 1, &so, a, &run, NULL);
+      if (got == GFNT_ERR_OOM) {
+        return fail(error, GLAY_ERR_OOM, "Out of memory shaping a character to measure its vertical advance", NULL);
+      }
+      if (got != GFNT_OK || run.count != 1 || !run.glyphs[0].glyph) {
+        gfnt_shaped_run_free(&run);
+        return GLAY_OK; /* not one glyph (`vert` may have put its alternate there): no advance of it alone */
+      }
+      adv = -run.glyphs[0].y_advance;
+      gfnt_shaped_run_free(&run);
+    }
+    else if (gfnt_face_glyph_advance(face, glyph, variation, &adv, NULL) != GFNT_OK) {
+      return GLAY_OK;
+    }
+    if (adv >= 0) {
+      *em = (double)adv / upem;
+      *found = true;
+    }
+    return GLAY_OK;
+  }
+  return GLAY_OK;
+}

@@ -148,14 +148,6 @@ typedef struct Fix {
   GLAY_Error * error;
 } Fix;
 
-static void refuse(GLAY_RubyPlan * plan, const GLAY_Box * at, const char * feature, const char * step) {
-  if (!plan->feature) {
-    plan->feature = feature;
-    plan->step = step;
-    plan->at = at;
-  }
-}
-
 static GLAY_Result push(Fix * f, Items * it, Item item) {
   if (it->n == it->cap) {
     size_t cap = it->cap ? it->cap * 2 : 8;

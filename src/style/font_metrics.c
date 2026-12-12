@@ -107,52 +107,15 @@ static bool face_height(GLAY_FontMetrics * m, const GLAY_FontEntry * f, bool cap
   return found;
 }
 
-/* The advance of `cp` in the first listed face that maps it, in ems: the horizontal one, or (`upright`) the one down a
-   vertical line, as text set upright is shaped (`vmtx`, and for a face without it the height of the face's line). False:
-   none maps it, or the face that does cannot say; out of memory is kept. */
+/* The first listed face's advance of `cp` (glay__font_advance()), in ems. False: none, or a failure (kept). */
 static bool advance_of(GLAY_FontMetrics * m, const GLAY_FontEntry * f, uint32_t cp, bool upright, double * em) {
-  for (size_t i = 0; i < f->match.count; i++) {
-    const GFNT_Face * face = f->match.faces[i];
-    uint32_t glyph = 0;
-    uint16_t upem = 0;
-    int32_t adv = 0;
-    if (gfnt_face_glyph_for_codepoint(face, cp, &glyph, NULL) != GFNT_OK || !glyph) {
-      continue;
-    }
-    if (gfnt_face_units_per_em(face, &upem, NULL) != GFNT_OK || !upem) {
-      return false; /* the face that renders it cannot say its advance */
-    }
-    if (upright) {
-      GFNT_ShapeOptions so;
-      GFNT_ShapedRun run;
-      GFNT_Result got;
-      memset(&so, 0, sizeof so);
-      memset(&run, 0, sizeof run);
-      so.variation = variation_of(f, i);
-      so.direction = GFNT_DIRECTION_TTB;
-      got = gfnt_face_shape(face, &cp, 1, &so, m->a, &run, NULL);
-      if (got == GFNT_ERR_OOM) {
-        GLAY_Error e = {GLAY_ERR_OOM, "Out of memory shaping a character to measure its vertical advance", NULL};
-        note_failure(m, &e);
-        return false;
-      }
-      if (got != GFNT_OK || run.count != 1 || !run.glyphs[0].glyph) {
-        gfnt_shaped_run_free(&run);
-        return false; /* not one glyph (`vert` may have put its alternate there): no advance of it alone */
-      }
-      adv = -run.glyphs[0].y_advance;
-      gfnt_shaped_run_free(&run);
-    }
-    else if (gfnt_face_glyph_advance(face, glyph, variation_of(f, i), &adv, NULL) != GFNT_OK) {
-      return false;
-    }
-    if (adv < 0) {
-      return false;
-    }
-    *em = (double)adv / upem;
-    return true;
+  GLAY_Error e = {GLAY_OK, NULL, NULL};
+  bool found = false;
+  if (glay__font_advance(f, cp, upright, m->a, &found, em, &e) != GLAY_OK) {
+    note_failure(m, &e);
+    return false;
   }
-  return false;
+  return found;
 }
 
 static bool font_metric(void * user, const GMARK_CSS_Font_Query * q, GMARK_CSS_Font_Metric metric, double * px) {

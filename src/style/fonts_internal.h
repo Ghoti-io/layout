@@ -98,4 +98,13 @@ GLAY_Result glay__font_cache_find(GLAY_FontCache * cache, const GLAY_FontKey * k
 GLAY_Result glay__font_height(const GLAY_FontEntry * f, bool cap, const GLAY_Allocator * a, bool * found, double * em,
     GLAY_Error * error);
 
+/**
+ * The advance of `cp` in the first listed face of `f` that maps it, at its variation, in ems (CSS Values 4, the `ch` and
+ * `ic` units): the horizontal one, or (`upright`) the one down a vertical line, as text set upright is shaped (`vmtx`,
+ * and for a face without it the height of the face's line). `*found` false: none maps it, or the face that does cannot
+ * say. ::GLAY_ERR_OOM when shaping could not allocate.
+ */
+GLAY_Result glay__font_advance(const GLAY_FontEntry * f, uint32_t cp, bool upright, const GLAY_Allocator * a, bool * found,
+    double * em, GLAY_Error * error);
+
 #endif // GHOTI_IO_GLAY_FONTS_INTERNAL_H
