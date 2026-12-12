@@ -1882,6 +1882,7 @@ typedef struct RubyAnn {
   GLAYINLINE_AnnotationAlign base_align; /* its bases' own ruby-align, where `base_align_set` (it is not `align`) */
   bool base_align_set;
   bool merge, merge_auto;       /* its level's ruby-merge: merge, auto */
+  bool cut;                     /* its base, or the base of an annotation it is nested in, is divided by a forced break */
   RubyCol * cols;               /* over more than one base: each base's column; owned */
   size_t col_count;
   size_t plan;                  /* which ruby of the paragraph it is in (ruby_collect()) */
@@ -2513,10 +2514,6 @@ static GLAY_Result nested_put(GLAY_InlineEnv * env, const GLAY_Box * k, const GL
   if (r != GLAY_OK) {
     goto done;
   }
-  if (np.feature) {
-    *v = refused(np.feature, np.step);
-    goto done;
-  }
   if ((np.annotation_count && !(na = (RubyAnn *)env->a->calloc_fn(env->a->ctx, np.annotation_count, sizeof *na))) ||
       !(bs = (size_t *)env->a->calloc_fn(env->a->ctx, 3 * np.base_count + 2, sizeof *bs)) ||
       !(seg_box = (size_t *)env->a->calloc_fn(env->a->ctx, np.segment_count + 1, sizeof *seg_box))) {
@@ -2878,7 +2875,7 @@ static Verdict spanned_align(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan, b
    columns (set_columns(), which makes none for a merging annotation) unless its text is its base's, the one layout-inline
    would hide. */
 static void merge_levels(const GLAY_InlineEnv * env, const RubyAnn * anns, size_t n, const char * text,
-    GLAYINLINE_Annotation * out) {
+    GLAYINLINE_Annotation * out, bool * unmerged) {
   for (size_t i = 0; i < n; i++) {
     const RubyAnn * a = &anns[i];
     size_t count = 0;
@@ -2895,6 +2892,15 @@ static void merge_levels(const GLAY_InlineEnv * env, const RubyAnn * anns, size_
         over = out[k].edge_over > over ? out[k].edge_over : over;
         under = out[k].edge_under > under ? out[k].edge_under : under;
       }
+    }
+    if (count >= 2 && a->cut && unmerged) {
+      /* Nested in an annotation that a forced break divides: layout-inline gives every later sibling of a merged
+         annotation in the piece the first one's base box, and then refuses the paragraph. Each is set over its own base,
+         which `auto` leaves to the UA and `merge` does not. */
+      out[i].merge = false;
+      out[i].merge_auto = false;
+      *unmerged = *unmerged || a->merge;
+      continue;
     }
     if (count < 2) {
       bool alone = a->merge && !a->white_space &&
@@ -2987,10 +2993,6 @@ static GLAY_Result ruby_verdict_at(GLAY_InlineEnv * env, const GLAY_RubyPlan * p
   at = plan->ruby ? plan->ruby : plan->first;
   rflow = gmark_css_computed_flow(rs);
   vertical = vertical_flow(&rflow);
-  if (plan->feature) {
-    *v = refused(plan->feature, plan->step);
-    return GLAY_OK;
-  }
   /* The ruby container and its base containers are inline boxes around the bases, in layout-inline's tree
      (ruby_collect()), their edges and vertical-align their own; margin, border and padding do not apply to a base
      container or an annotation container (CSS Ruby 1, "Styling Ruby Boxes"), which are laid out without them. An
@@ -3393,7 +3395,7 @@ typedef struct Build {
   const GLAY_Box * root_box;      /* the block container */
   RubyAnn * ruby;                 /* the ruby annotations, in the order their rubies are met */
   size_t ruby_count, ruby_cap;
-  bool nested_cut;                /* a line's piece of an annotation that holds a ruby (annotation_cut()) */
+  bool nested_unmerged; /* a nested ruby's `merge` level was set unmerged (merge_levels()) */
   /* In an inter-character annotation's column: what a percentage margin or padding of a box in it resolves against, its
      content box's height (0: not yet known, the cyclic case), and the annotation's own style, whose own edges are of
      the block container's width. */
@@ -5477,35 +5479,18 @@ static GLAY_Result own_along(RubyLine * o, const GLAYINLINE_LineAnnotation * la,
   return GLAY_OK;
 }
 
-/* Where the text of a part of merged annotation `la`, in `box` along its track, begins in `la`'s text on this line: its
-   first glyph's byte; SIZE_MAX where none of its text is here. */
-static size_t part_start(const GLAYINLINE_LineAnnotation * la, const GLAYINLINE_Rect * box) {
-  double lo = la->vertical ? box->y : box->x, hi = lo + (la->vertical ? box->height : box->width);
-  size_t at = SIZE_MAX;
-  for (size_t k = 0; k < la->run_count; k++) {
-    const GLAYINLINE_LineRun * run = &la->runs[k];
-    for (size_t g = 0; g < run->glyph_count; g++) {
-      const GLAYINLINE_PlacedGlyph * gl = &run->glyphs[g];
-      double pen = la->vertical ? gl->pen_y : gl->pen_x;
-      if (pen >= lo && pen < hi && gl->cluster < at) {
-        at = gl->cluster;
-      }
+/* Where the text of annotation `anns[i]` begins in the text of the merged annotation it is a part of: layout-inline
+   sets a level's annotations as one text, each sibling's after those before it (merge_levels() lists them in order).
+   A line's runs and nested annotations give their bytes in that whole text, on a divided annotation's later lines
+   too. */
+static size_t merged_start(const RubyAnn * anns, size_t i) {
+  size_t at = 0;
+  for (size_t k = 0; k < i; k++) {
+    if (anns[k].plan == anns[i].plan && anns[k].segment == anns[i].segment && anns[k].level == anns[i].level) {
+      at += anns[k].length;
     }
   }
   return at;
-}
-
-/* Whether line `l` holds only part of annotation `a`'s base and `a`, which holds a nested ruby, may be divided with it
-   (CSS Ruby 1, "Breaking Within Bases": it wraps). layout-inline gives the line's piece of a divided annotation with byte
-   offsets and child indices from where the piece begins and does not say where that is, so the nested ruby's boxes
-   cannot be found on the lines. */
-static bool annotation_cut(const Build * b, const RubyAnn * a, const GLAYINLINE_Line * l) {
-  WhiteSpace w;
-  if (!a->child_count || a->span_end <= a->span_first || a->span_end > b->count) {
-    return false;
-  }
-  read_white_space(b->env, a->style, &w);
-  return !w.no_wrap && (b->info[a->span_first].start < l->start || b->info[a->span_end - 1].end > l->end);
 }
 
 /* Whether child `lj` of a line's annotation is one of annotation `a`'s own, `a`'s text beginning at byte `toff` of that
@@ -5639,11 +5624,9 @@ static GLAY_Result nested_on_line(RubyLine * o, const GLAYINLINE_LineAnnotation 
       if (r == GLAY_OK) {
         r = ann_content_on_line(o, lc, ca, pf, pn, error);
       }
-      {
-        size_t at = part ? part_start(lc, &lc->parts[q].box) : 0;
-        if (r == GLAY_OK && at != SIZE_MAX) {
-          r = nested_on_line(o, lc, ca, part ? pf : 0, part ? pn : lc->box_count, at, own_top, own_bottom, error);
-        }
+      if (r == GLAY_OK) {
+        r = nested_on_line(o, lc, ca, part ? pf : 0, part ? pn : lc->box_count,
+            part ? merged_start(a->children, index) : 0, own_top, own_bottom, error);
       }
     }
   }
@@ -5802,7 +5785,7 @@ static GLAY_Result ann_on_line(RubyLine * o, const Holder * h, const GLAYINLINE_
     }
     r = container_add(o, a->container, lo, hi, top, bottom, error);
   }
-  if (r == GLAY_OK && toff != SIZE_MAX) {
+  if (r == GLAY_OK) {
     r = nested_on_line(o, la, a, part ? pf : 0, part ? pn : la->box_count, toff, own_top, own_bottom, error);
   }
   return r;
@@ -5851,10 +5834,9 @@ static GLAY_Result ruby_on_line(Build * b, const Holder * h, const LineView * v,
       if (index >= h->ruby_of_count || h->ruby_of[index] == SIZE_MAX) {
         continue;
       }
-      b->nested_cut = b->nested_cut || annotation_cut(b, &b->ruby[h->ruby_of[index]], l);
       r = ann_on_line(&o, h, la, box, &b->ruby[h->ruby_of[index]], la->part_count != 0,
           la->part_count ? la->parts[q].box_first : 0, la->part_count ? la->parts[q].box_count : la->box_count,
-          la->part_count ? part_start(la, box) : 0, error);
+          la->part_count ? merged_start(b->ruby, h->ruby_of[index]) : 0, error);
     }
   }
   for (size_t c = 0; c < o.cn && r == GLAY_OK; c++) {
@@ -7987,6 +7969,7 @@ static GLAY_Result ruby_desc_in(Para * p, RubyAnn * a, GLAYINLINE_Annotation * x
       return fail(error, GLAY_ERR_OOM, "Out of memory setting a paragraph's ruby", NULL);
     }
     for (size_t i = 0; i < a->child_count; i++) {
+      a->children[i].cut = a->cut;
       if ((r = ruby_desc(p, &a->children[i], &kids[i], clamped, error)) != GLAY_OK) {
         return r;
       }
@@ -7994,7 +7977,7 @@ static GLAY_Result ruby_desc_in(Para * p, RubyAnn * a, GLAYINLINE_Annotation * x
       kids[i].base_end = a->children[i].end;
       kids[i].base_box = a->children[i].on_box;
     }
-    merge_levels(env, a->children, a->child_count, a->text, kids);
+    merge_levels(env, a->children, a->child_count, a->text, kids, &b->nested_unmerged);
     for (size_t i = 0; i < a->child_count; i++) {
       size_t * at = (size_t *)glay__text_store_alloc(&h->store, (a->children[i].col_count + 1) * sizeof *at);
       if (!at) {
@@ -8067,6 +8050,37 @@ static GLAY_Result ruby_desc(Para * p, RubyAnn * a, GLAYINLINE_Annotation * x, b
   return r;
 }
 
+/* Whether a forced line break divides the bases of annotation `a`, or of its merging level: a `br`, or a segment break
+   the base's white space keeps, with base text after it (CSS Ruby 1, "Breaking Within Bases"). */
+static bool base_divided(const Build * b, const char * text, const RubyAnn * a) {
+  size_t first = a->span_first, end = a->span_end;
+  for (size_t j = 0; (a->merge || a->merge_auto) && j < b->ruby_count; j++) {
+    const RubyAnn * o = &b->ruby[j];
+    if (o->plan == a->plan && o->segment == a->segment && o->level == a->level) {
+      first = o->span_first < first ? o->span_first : first;
+      end = o->span_end > end ? o->span_end : end;
+    }
+  }
+  if (first >= end || end > b->count) {
+    return false;
+  }
+  for (size_t k = first; k < end; k++) {
+    GLAYINLINE_WhiteSpaceCollapse ws = b->info[k].ws;
+    bool kept = ws == GLAYINLINE_WHITE_SPACE_COLLAPSE_PRESERVE || ws == GLAYINLINE_WHITE_SPACE_COLLAPSE_BREAK_SPACES ||
+                ws == GLAYINLINE_WHITE_SPACE_COLLAPSE_PRESERVE_BREAKS;
+    for (size_t i = b->info[k].start; i < b->info[k].end; i++) {
+      size_t after = i + (kept && text[i] == '\n' ? 1 : 0);
+      if (i + FORCED_BREAK_BYTES <= b->info[k].end && !memcmp(text + i, FORCED_BREAK, FORCED_BREAK_BYTES)) {
+        after = i + FORCED_BREAK_BYTES;
+      }
+      if (after > i && after < b->info[end - 1].end) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 /* The paragraph's ruby annotations (CSS Ruby 1, 3) as layout-inline's, after its emphasis marks (emphasis_make()), all
    in order of their base ranges (the levels on one base in their order, which a stable sort keeps): each over the bytes
    of its bases' spans, in its own style but for the line height, which does not apply to an annotation (CSS Ruby 1,
@@ -8102,6 +8116,7 @@ static GLAY_Result ruby_make(Para * p, bool * clamped, GLAY_Error * error) {
     RubyAnn * a = &b->ruby[j];
     GLAYINLINE_Annotation * x = &out[ne + j];
     size_t first = j; /* the first annotation of its merging level */
+    a->cut = base_divided(b, h->text, a);
     if ((r = ruby_desc(p, a, x, clamped, error)) != GLAY_OK) {
       b->a->free_fn(b->a->ctx, key);
       return r;
@@ -8127,7 +8142,7 @@ static GLAY_Result ruby_make(Para * p, bool * clamped, GLAY_Error * error) {
     }
     key[ne + j] = first == j ? x->base_start : b->info[b->ruby[first].span_first].start;
   }
-  merge_levels(b->env, b->ruby, b->ruby_count, h->text, out + ne);
+  merge_levels(b->env, b->ruby, b->ruby_count, h->text, out + ne, NULL);
   for (size_t j = 0; j < b->ruby_count; j++) {
     const RubyAnn * a = &b->ruby[j];
     size_t * at = (size_t *)glay__text_store_alloc(&h->store, (a->col_count + 1) * sizeof *at);
@@ -11801,10 +11816,10 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
       (laid.rest && (r = emit_lines(laid.rest, flow, content_inline, origin, &room, builder, a, &top, &em, out, clamped, error)) != GLAY_OK)) {
     goto done;
   }
-  if ((laid.first && laid.first->b.nested_cut) || (laid.rest && laid.rest->b.nested_cut)) {
+  if ((laid.first && laid.first->b.nested_unmerged) || (laid.rest && laid.rest->b.nested_unmerged)) {
     inline_refuse(out,
-        "a ruby nested in a wrappable ruby annotation whose base a forced break divides (layout-inline does not say where "
-        "in the annotation's text a line's piece of it begins)",
+        "ruby-merge: merge in a ruby nested in a ruby annotation whose base a forced break divides (layout-inline gives "
+        "each later merged annotation in a piece of it the first one's base box)",
         "1b");
   }
   if (em.count.found != clamp_found) {

@@ -285,12 +285,13 @@ TEST(Ruby, RefusalsNameTheirStep) {
     const char * feature;
     const char * step;
   } cases[] = {
-      // A nested ruby in an annotation that is divided with its base: the pieces' offsets are not given.
-      {"<ruby><rb>XXXXXXXX<br>XXXXXXXX</rb><rt style='white-space:normal'>p p p p <ruby>p<rt>r</rt></ruby> p</rt></ruby>", "",
-          "a ruby nested in a wrappable ruby annotation whose base a forced break divides", "1b"},
-      {"<ruby style='ruby-merge:merge'><rb>XXXXXXXX<br>XXXXXXXX</rb><rb>X</rb><rt style='white-space:normal'><ruby>p<rt>r</rt></ruby> p p</rt>"
-       "<rt>q</rt></ruby>",
-          "", "a ruby nested in a wrappable ruby annotation whose base a forced break divides", "1b"},
+      // A merged ruby nested in an annotation that a forced break divides with its base, wrappable or not: layout-inline
+      // gives the piece's later merged annotations the first one's base box.
+      {"<ruby><rb>XXXXXXXX<br>XXXXXXXX</rb><rt style='white-space:normal'>p p p p <ruby style='ruby-merge:merge'><rb>p</rb><rb>p</rb>"
+       "<rt>r</rt><rt>s</rt></ruby> p</rt></ruby>",
+          "", "ruby-merge: merge in a ruby nested in a ruby annotation whose base a forced break divides", "1b"},
+      {"<ruby><rb>XXXXXXXX<br>XXXXXXXX</rb><rt>p <ruby style='ruby-merge:merge'><rb>p</rb><rb>p</rb><rt>r</rt><rt>s</rt></ruby></rt></ruby>",
+          "", "ruby-merge: merge in a ruby nested in a ruby annotation whose base a forced break divides", "1b"},
       // In flow, inlinified (Ruby.ABlockInsideIsInlinified); out of flow, not built.
       {"<ruby>X<span style='float:left'>X</span><rt>p</rt></ruby>", "", "float on a box inside a ruby box", "7"},
       {"<ruby>X<span style='position:absolute'>X</span><rt>p</rt></ruby>", "",
@@ -2123,6 +2124,58 @@ TEST(Ruby, AWrappableMergedAnnotationDividedByAForcedBreakStaysWithItsBases) {
   EXPECT_EQ(l.at(p.el("#t")), R(0, 0, 95, 40));
   EXPECT_EQ(l.at(p.el("#u")), R(50, 30, 390, 10));
   EXPECT_EQ(l.at(p.el("#b")), R(290, 40, 150, 20));
+}
+
+// A nested ruby in an annotation that is divided with its base stands where its text goes, on either of the lines: the
+// annotation "p p p p p p" is divided "p p p" and "p p p", 160px of base each, and a nested "p" is on the line its
+// letter is on, its "r" over it. In a merged annotation the divided sibling's text follows "qqqq" in the track, and a
+// merged nested ruby's second annotation follows its first.
+TEST(Ruby, ANestedRubyInADividedAnnotation) {
+  struct Case {
+    const char * body;
+    const char * id;
+    Rect nested, text;
+  };
+  const char * const wrap = "<ruby><rb>XXXXXXXX<br>XXXXXXXX</rb><rt style='white-space:normal'>";
+  const std::string merged = "<ruby style='ruby-merge:merge'><rb>X</rb><rb>XXXXXXXX<br>XXXXXXXX</rb><rt>qqqq</rt>"
+                             "<rt style='white-space:normal'>";
+  const std::string nested = "<ruby id=n>p<rt id=m>r</rt></ruby>";
+  const Case cases[] = {
+      {"first", "#n", R(55, 10, 10, 10), R(55, 0, 10, 10)},
+      {"second", "#n", R(75, 50, 10, 10), R(75, 40, 10, 10)},
+      {"merged, first", "#n", R(85, 10, 10, 10), R(85, 0, 10, 10)},
+      {"merged, second", "#n", R(75, 50, 10, 10), R(75, 40, 10, 10)},
+  };
+  const std::string bodies[] = {
+      wrap + nested + " p p p p p</rt></ruby>",
+      wrap + std::string("p p p p ") + nested + " p</rt></ruby>",
+      merged + nested + " p p p p p</rt></ruby>",
+      merged + "p p p p " + nested + " p</rt></ruby>",
+  };
+  for (size_t i = 0; i < 4; i++) {
+    Page p("<div id=a>" + bodies[i] + "</div>", kBase, false, true);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << cases[i].body << ": " << all(cx);
+    EXPECT_EQ(l.rects[p.el("#n")], std::vector<Rect>{cases[i].nested}) << cases[i].body;
+    EXPECT_EQ(l.rects[p.el("#m")], std::vector<Rect>{cases[i].text}) << cases[i].body;
+  }
+}
+
+// A merged nested ruby's second annotation holds a ruby of its own: its boxes are found after the first one's text in
+// the track, "qqq".
+TEST(Ruby, ARubyNestedInALaterMergedNestedAnnotation) {
+  Page p("<div id=a><ruby>XXXXXXXX<rt>p p <ruby style='ruby-merge:merge'><rb>p</rb><rb>p</rb><rt>qqq</rt>"
+         "<rt><ruby id=n>s<rt id=m>t</rt></ruby></rt></ruby></rt></ruby></div>",
+      kBase, false, true);
+  Context cx(p, false);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+  // "p p " and a 40px column for "qqq" and "s", centered over 160px: the column from 80px, "s" after "qqq".
+  EXPECT_EQ(l.rects[p.el("#n")], std::vector<Rect>{R(110, 10, 10, 10)});
+  EXPECT_EQ(l.rects[p.el("#m")], std::vector<Rect>{R(110, 0, 10, 10)});
 }
 
 // An annotation that is not divided (it does not wrap, or its base is on one line) keeps the boxes of a ruby nested in

@@ -2097,14 +2097,21 @@ widens each piece of the base to its piece of the annotation, so nothing hangs
 before a line's start. In a merged annotation each sibling's text is divided by
 its own base's, and the others go whole with their bases.
 
-A ruby nested in an annotation that is divided so (its `white-space` wraps and
-its base is on more than one line) is refused (1b): layout-inline gives a line's
-piece of an annotation with byte offsets and nested annotation indices counted
-from where the piece begins, and does not say where that is (its header says
-they are relative to the annotation's text), so the nested ruby's container and
-base boxes cannot be found. A minimal input:
-`<ruby><rb>XXXXXXXX<br>XXXXXXXX</rb><rt style="white-space: normal">p p p p
-<ruby>p<rt>r</rt></ruby> p</rt></ruby>`.
+A ruby nested in an annotation that is divided so stands on the line its text
+goes to: layout-inline gives a line's piece of an annotation with byte offsets
+in the whole annotation text, so the nested ruby's container and base boxes and
+its own annotations are found there. In a merged annotation, whose text is its
+siblings' set one after another, a sibling's text begins after those of the
+siblings before it.
+
+One case is not laid out: a nested ruby's annotations set as one (`ruby-merge:
+merge`), in an annotation whose base a forced break divides, wrappable or not.
+layout-inline gives every later sibling of a merged annotation in a line's
+piece the first one's base box and then refuses the paragraph, so layout sets
+those annotations each over its own base and refuses `merge` (1b). Under
+`ruby-merge: auto` they are set so without a refusal, which `auto` leaves to the
+UA. A minimal input: `<ruby><rb>XXXXXXXX<br>XXXXXXXX</rb><rt>p <ruby
+style="ruby-merge: merge"><rb>p</rb><rb>p</rb><rt>r</rt><rt>s</rt></ruby></rt></ruby>`.
 
 A ruby container, base container or base set off the baseline by
 `vertical-align` is an inline box like any other ("Styling Ruby Boxes"), and

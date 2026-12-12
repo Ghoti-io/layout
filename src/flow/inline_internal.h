@@ -340,7 +340,7 @@ typedef struct GLAY_RubyAnnotation {
 
 /**
  * A ruby structure, fixed up and paired: its base level in order (bases, and the white space kept between them) and its
- * annotations. `feature` and `step` name what layout does not build in it, found at `at`; NULL when there is none.
+ * annotations.
  */
 typedef struct GLAY_RubyPlan {
   const GLAY_Box * ruby;          ///< The ruby container box; NULL: an anonymous one around the run `first` to `last`.
@@ -350,9 +350,6 @@ typedef struct GLAY_RubyPlan {
   GLAY_RubyAnnotation * annotations;
   size_t annotation_count, annotation_cap;
   size_t segment_count;
-  const char * feature;
-  const char * step;
-  const GLAY_Box * at;
 } GLAY_RubyPlan;
 
 /** Whether `box` begins a run of misparented internal ruby boxes that an anonymous ruby container wraps (CSS Ruby 1,

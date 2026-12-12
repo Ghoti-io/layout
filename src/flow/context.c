@@ -4497,16 +4497,11 @@ static GLAY_Result ruby_check(GLAY_Context * c, const GLAY_Box * b, GLAY_Error *
     glay__ruby_plan_free(&c->inl, &plan);
     return r;
   }
-  at = element_box(plan.feature ? plan.at : b);
+  at = element_box(b);
   ir.c = c;
   ir.node = at ? glay_box_node(at) : NULL;
   ir.pseudo = at ? glay_box_pseudo(at) : GLAY_PSEUDO_NONE;
-  if (plan.feature) {
-    r = refuse(c, ir.node, ir.pseudo, plan.feature, plan.step, error);
-  }
-  else {
-    r = glay__inline_ruby_check(&c->inl, &plan, inline_refuse, &ir, &ok, error);
-  }
+  r = glay__inline_ruby_check(&c->inl, &plan, inline_refuse, &ir, &ok, error);
   glay__ruby_plan_free(&c->inl, &plan);
   return r;
 }
