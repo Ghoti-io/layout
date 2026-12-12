@@ -73,6 +73,10 @@
  * that, and differs from the browsers'.
  */
 
+/* The cases are listed with readdir(), which on a 32-bit host fails for a file system's 64-bit inode numbers unless
+   the program asks for them. */
+#define _FILE_OFFSET_BITS 64
+
 #include <ghoti.io/font/blob.h>
 #include <ghoti.io/font/face.h>
 #include <ghoti.io/layout/layout.h>
@@ -1082,13 +1086,16 @@ int main(int argc, char ** argv) {
   if (!(d = opendir(argv[1]))) {
     die(argv[1], strerror(errno));
   }
-  while ((e = readdir(d))) {
+  for (errno = 0; (e = readdir(d)); errno = 0) {
     size_t n = strlen(e->d_name);
     if (n > 5 && strcmp(e->d_name + n - 5, ".html") == 0) {
       names = (char **)xrealloc(names, sizeof *names * (count + 1));
       names[count] = (char *)xrealloc(NULL, n + 1);
       memcpy(names[count++], e->d_name, n + 1);
     }
+  }
+  if (errno) {
+    die(argv[1], strerror(errno));
   }
   closedir(d);
   if (!count) {
