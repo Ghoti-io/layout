@@ -2018,7 +2018,10 @@ R - 2h past it (a negative h included), on the annotations' side.
   merged alone under `merge`, so it is shown and aligned by its container. Where
   a forced break divides a base of a merged annotation whose text cannot be
   divided, that text stays with the base's first piece and each later
-  annotation's goes to the line its base is on ("Breaking Within Bases").
+  annotation's goes to the line its base is on ("Breaking Within Bases"). Where
+  one annotation's text can wrap, layout-inline instead divides the whole merged
+  text in proportion to the bases, which can put a later annotation's text on a
+  line before its base's: that is refused (1b).
 - A ruby nested in a ruby base has its column inside the base's margins,
   borders and padding, and those of the boxes between, where the ruby around it
   has its own column over the same text (3.1.1).

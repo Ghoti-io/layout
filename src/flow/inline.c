@@ -5415,9 +5415,10 @@ static size_t part_start(const GLAYINLINE_LineAnnotation * la, const GLAYINLINE_
   return at;
 }
 
-/* Whether merged annotation `la` sets text that is no part's: layout-inline keeps a merged annotation with nowhere to
-   wrap whole on the first piece of its bases that a forced break divides (CSS Ruby 1, "Breaking Within Bases"), and
-   names as parts only the siblings whose bases are on that line, so a later sibling's text has no box to be given. */
+/* Whether merged annotation `la` sets text that is no part's: where a forced break divides a base and a sibling's text
+   can wrap, layout-inline divides the joined text in proportion to the bases (CSS Ruby 1, "Breaking Within Bases"), which
+   can put the start of a later sibling's text on a line its base is not on, and names as parts only the siblings whose
+   bases are on the line, so that text has no box to be given. */
 static bool part_missing(const GLAYINLINE_LineAnnotation * la) {
   for (size_t k = 0; k < la->run_count && la->part_count; k++) {
     const GLAYINLINE_LineRun * run = &la->runs[k];
@@ -11448,8 +11449,8 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   }
   if ((laid.first && laid.first->b.merged_cut) || (laid.rest && laid.rest->b.merged_cut)) {
     inline_refuse(out,
-        "ruby-merge: a merged annotation kept whole over an earlier line than one of its bases (layout-inline names no part "
-        "for that base's annotation there, or on its own line)",
+        "ruby-merge: a merged annotation's text on an earlier line than the base it annotates (layout-inline divides "
+        "it in proportion over its whole length where one part can wrap, and names no part for that base there)",
         "1b");
   }
   if (em.count.found != clamp_found) {

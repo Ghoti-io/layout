@@ -294,6 +294,10 @@ TEST(Ruby, RefusalsNameTheirStep) {
           "margin, border or padding on an inter-character ruby annotation or a box in one", "markup"},
       {"<ruby style='ruby-position:inter-character'>XX<rt style='padding-top:1px'>pp</rt></ruby>", "",
           "margin, border or padding on an inter-character ruby annotation or a box in one", "markup"},
+      // A sibling's text that can wrap, divided over the whole merged text: a later one's is put on the first line.
+      {"<ruby style='ruby-merge:merge'><rb>XXXXXXXX<br>XXXXXXXX</rb><rb>X</rb><rt style='white-space:normal'>p p p p p</rt>"
+       "<rt style='white-space:normal'>q q q q q q q q q q q q q q q q q q q q</rt></ruby>",
+          "", "ruby-merge: a merged annotation's text on an earlier line than the base it annotates", "1b"},
       // In flow, inlinified (Ruby.ABlockInsideIsInlinified); out of flow, not built.
       {"<ruby>X<span style='float:left'>X</span><rt>p</rt></ruby>", "", "float on a box inside a ruby box", "7"},
       {"<ruby>X<span style='position:absolute'>X</span><rt>p</rt></ruby>", "",
