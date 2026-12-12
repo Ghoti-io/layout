@@ -448,6 +448,29 @@ TEST(Columns, TextBoxTrim) {
   }
 }
 
+// text-box-trim on an inline box in a column: its block-start is line-over but in `vertical-lr`, whose block-start side is
+// the line-under one. Ahem's cap height is its ascent, so only a trimmed under side loses its 4px of descent.
+TEST(Columns, TextBoxTrimOnAnInlineBox) {
+  const struct {
+    const char * sheet;
+    double width;
+  } cases[] = {
+      {"writing-mode:vertical-rl}#s{text-box:trim-start cap alphabetic", 20},
+      {"writing-mode:vertical-rl}#s{text-box:trim-end cap alphabetic", 16},
+      {"writing-mode:vertical-lr;text-orientation:sideways}#s{text-box:trim-start cap alphabetic", 16},
+      {"writing-mode:vertical-lr;text-orientation:sideways}#s{text-box:trim-end cap alphabetic", 20},
+      {"writing-mode:sideways-lr}#s{text-box:trim-start cap alphabetic", 20},
+  };
+  for (const auto & k : cases) {
+    Page p("<div class=v id=a><span id=s>XX</span></div>", std::string(kBase) + ".v{" + k.sheet + "}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.at(p.el("#s")).w, px(k.width)) << k.sheet;
+    EXPECT_TRUE(cx.refused.features.empty()) << k.sheet;
+  }
+}
+
 // text-fit in a column scales along it: "XX" (40px) in a 100px column grows by 2.5 to fill it, and the column of a
 // normal line height (Ahem's 1em) with it, to 50px.
 TEST(Columns, TextFit) {

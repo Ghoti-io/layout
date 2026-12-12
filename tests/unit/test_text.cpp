@@ -1731,3 +1731,26 @@ int main(int argc, char ** argv) {
   return RUN_ALL_TESTS();
 }
 
+// `text-box-trim` on an inline box (CSS Inline 3, 6.1) trims its content area to its `text-box-edge` on the sides it
+// names: block-start is line-over but where the flow's lines face the other way (`vertical-lr`), and the line's height is
+// not changed. Lato at 31.25px: its content area is 37.5px, of which the descent is 6.66px and the cap height 22.39px.
+TEST(TextBoxTrim, AnInlineBoxTrimsItsContentArea) {
+  const struct {
+    const char * sheet;
+    Rect box;
+  } cases[] = {
+      {"", {0, 64, 1308, 2400}},
+      {"#s{text-box:trim-start cap alphabetic}", {0, 602, 1308, 1862}},
+      {"#s{text-box:trim-end cap alphabetic}", {0, 64, 1308, 1974}},
+      {"#s{text-box:trim-both ex alphabetic}", {0, 1022, 1308, 1016}},
+      {"#s{text-box:trim-both cap alphabetic;padding:2px 0;border-top:solid 1px}", {0, 410, 1308, 1756}},
+  };
+  for (const auto & k : cases) {
+    Page p("<div id=a><span id=s>X</span>X</div>", std::string(kLato) + k.sheet);
+    TextContext cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    EXPECT_TRUE(cx.refused.features.empty()) << k.sheet << ": " << cx.all();
+    EXPECT_EQ(l.at(p.el("#s")), k.box) << k.sheet;
+  }
+}

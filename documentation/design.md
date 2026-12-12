@@ -2913,8 +2913,12 @@ apply to, or propagate through, flex, grid, or table formatting contexts". The
 edges are the container's
 `text-box-edge`, and the amounts `glayinline_text_box_trim()`'s, against the
 root inline box's font on that line. The lines move up by the first and the
-block's content ends short by the last. On an inline box it is refused (1b:
-its content area's edges are layout-inline's to give).
+block's content ends short by the last. On an inline box, a ruby box or a box
+in an annotation, its content area is trimmed to its own `text-box-edge` on the
+sides `text-box-trim` names (layout-inline's `content_over` and
+`content_under`), block-start being the line-over side but in `vertical-lr`;
+the line's height is not changed. Refused: on an initial letter's box (1b:
+layout sizes it round its glyphs' content area).
 
 *Decorations* (CSS Text Decoration 4 §2.1) move nothing; layout records what
 the painter needs to draw them where they belong. For each span of a

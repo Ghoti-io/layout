@@ -1218,7 +1218,14 @@ GLAY_Result glay__inline_check_initial_letter(GLAY_InlineEnv * env, const GMARK_
   GLAYINLINE_InitialLetterWrap wrap;
   bool border_box = false;
   GLAY_Result r;
+  bool start = false, end = false;
   if ((r = deliver(read_initial(env, style, &in), refuse, user, error)) != GLAY_OK || in.size == 0) {
+    return r;
+  }
+  /* Its box is layout's to size, round its glyphs' content area, which is not trimmed to `text-box-edge`. */
+  read_trim(env, style, &start, &end);
+  if ((start || end) && (r = refuse(user, "text-box-trim on an initial letter box (its content area's edges)", "1b",
+                                  error)) != GLAY_OK) {
     return r;
   }
   if ((r = deliver(read_letter_align(env, style, &align, &border_box), refuse, user, error)) != GLAY_OK) {
@@ -1330,6 +1337,26 @@ static bool over_right(const GMARK_CSS_Flow * f) {
    Modes 4, 6.4), whose line-over side (the right) faces its block end. */
 static bool over_at_block_start(const GMARK_CSS_Flow * f) {
   return !vertical_flow(f) || (gmark_css_flow_block_side(f, false) == GMARK_CSS_SIDE_LEFT) != over_right(f);
+}
+
+/* `text-box-trim` on an inline box of style `s` (CSS Inline 3, 6.1): the sides of its content area trimmed to its
+   `text-box-edge`, layout-inline's line-over and line-under ones. Block-start is over unless the flow's lines face the
+   other way (over_at_block_start()). Under `none`, and on a side not trimmed, the content edges stay the text's. */
+static void box_trim(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, const GMARK_CSS_Flow * flow,
+    GLAYINLINE_InlineBox * x) {
+  GLAYINLINE_TextEdge over, under;
+  bool start = false, end = false, start_over = over_at_block_start(flow);
+  x->content_over = x->content_under = GLAYINLINE_TEXT_EDGE_AUTO;
+  read_trim(env, s, &start, &end);
+  if ((!start && !end) || !taken(read_edge(env, s, &over, &under))) {
+    return; /* (an edge markup cannot give is refused where the style is checked) */
+  }
+  if (start_over ? start : end) {
+    x->content_over = over;
+  }
+  if (start_over ? end : start) {
+    x->content_under = under;
+  }
 }
 
 static GLAYINLINE_WritingMode inline_writing_mode(const GMARK_CSS_Flow * f) {
@@ -7748,6 +7775,7 @@ static GLAY_Result ann_desc(Para * p, RubyAnn * a, GLAYINLINE_Annotation * x, bo
       read_size(env, y->parent ? a->boxes[y->parent - 1].style : a->parent_style, &psize, clamped);
       ann_shift(env, y->style, z->style.size, psize, &z->style, clamped);
     }
+    box_trim(env, y->style, b->flow, z);
     if (y->kind != ANN_BOX_BC) {
       AnnEdges e;
       if ((r = ann_box_edges(b, y->style, &e, error)) != GLAY_OK) {
@@ -8123,6 +8151,7 @@ static GLAY_Result box_fill(Para * p, const Elem * e, GLAYINLINE_InlineBox * x, 
     x->edge_under = x->margin_under + (start_over ? e->block_after : e->block_before);
   }
   box_controls(env, e, x);
+  box_trim(env, e->style, b->flow, x);
   if (!e->object) {
     x->edge_start = e->start_on && e->edge_first != SIZE_MAX ? e->ms + e->bps : 0;
     x->edge_end = e->end_on && e->edge_last != SIZE_MAX ? e->me + e->bpe : 0;

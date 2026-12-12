@@ -1199,10 +1199,6 @@ static GLAY_Result inline_element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pse
       (r = ledger(c, n, pseudo, style, LEDGER_LAYOUT | LEDGER_INLINE, error)) != GLAY_OK) {
     return r;
   }
-  if (!glay__is_keyword(gmark_css_computed_root(style, c->inl.p.text_box_trim), "none") &&
-      (r = refuse(c, n, pseudo, "text-box-trim on an inline box (its content area's edges)", "1b", error)) != GLAY_OK) {
-    return r;
-  }
   *ok = true;
   return GLAY_OK;
 }
