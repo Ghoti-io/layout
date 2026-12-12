@@ -285,11 +285,6 @@ TEST(Ruby, RefusalsNameTheirStep) {
     const char * feature;
     const char * step;
   } cases[] = {
-      // An inter-character column's text is set at its left edge (layout-inline), so no edge can stand there.
-      {"<ruby style='ruby-position:inter-character'>XX<rt style='padding-left:1px'>pp</rt></ruby>", "", "a margin, border or padding on the left of an inter-character ruby annotation", "1b"},
-      {"<ruby style='ruby-position:inter-character'>XX<rt style='margin-left:1px'>pp</rt></ruby>", "", "a margin, border or padding on the left of an inter-character ruby annotation", "1b"},
-      {"<ruby style='ruby-position:inter-character'>XX<rt style='border-left:solid 1px'>pp</rt></ruby>", "", "a margin, border or padding on the left of an inter-character ruby annotation", "1b"},
-      {"<ruby style='ruby-position:inter-character'>XX<rt style='margin-left:-1px'>pp</rt></ruby>", "", "a margin, border or padding on the left of an inter-character ruby annotation", "1b"},
       // Its boxes' percentages are of the annotation box, sized after they are ("laid out exactly like inline blocks").
       {"<ruby style='ruby-position:inter-character'>XX<rt><span style='display:inline-block;width:50%'></span></rt></ruby>", "", "a percentage or a stretch on a box in an inter-character ruby annotation", "1b"},
       {"<ruby style='ruby-position:inter-character'>XX<rt><span style='display:inline-block;height:50%'></span></rt></ruby>", "", "a percentage or a stretch on a box in an inter-character ruby annotation", "1b"},
@@ -304,10 +299,12 @@ TEST(Ruby, RefusalsNameTheirStep) {
       {"<ruby style='ruby-position:inter-character'>XX<rt><ruby><rb style='padding-top:5%'>p</rb><rt>q</rt></ruby></rt></ruby>", "", "a percentage or a stretch on a box in an inter-character ruby annotation", "1b"},
       {"<ruby style='ruby-position:inter-character'>XX<rt><ruby style='margin-left:5%'>p<rt>q</rt></ruby></rt></ruby>", "", "a percentage or a stretch on a box in an inter-character ruby annotation", "1b"},
       {"<ruby style='ruby-position:inter-character'>XX<rtc><em style='padding-top:5%'>p</em></rtc></ruby>", "", "a percentage or a stretch on a box in an inter-character ruby annotation", "1b"},
-      // A sibling's text that can wrap, divided over the whole merged text: a later one's is put on the first line.
-      {"<ruby style='ruby-merge:merge'><rb>XXXXXXXX<br>XXXXXXXX</rb><rb>X</rb><rt style='white-space:normal'>p p p p p</rt>"
-       "<rt style='white-space:normal'>q q q q q q q q q q q q q q q q q q q q</rt></ruby>",
-          "", "ruby-merge: a merged annotation's text on an earlier line than the base it annotates", "1b"},
+      // A nested ruby in an annotation that is divided with its base: the pieces' offsets are not given.
+      {"<ruby><rb>XXXXXXXX<br>XXXXXXXX</rb><rt style='white-space:normal'>p p p p <ruby>p<rt>r</rt></ruby> p</rt></ruby>", "",
+          "a ruby nested in a wrappable ruby annotation whose base a forced break divides", "1b"},
+      {"<ruby style='ruby-merge:merge'><rb>XXXXXXXX<br>XXXXXXXX</rb><rb>X</rb><rt style='white-space:normal'><ruby>p<rt>r</rt></ruby> p p</rt>"
+       "<rt>q</rt></ruby>",
+          "", "a ruby nested in a wrappable ruby annotation whose base a forced break divides", "1b"},
       // In flow, inlinified (Ruby.ABlockInsideIsInlinified); out of flow, not built.
       {"<ruby>X<span style='float:left'>X</span><rt>p</rt></ruby>", "", "float on a box inside a ruby box", "7"},
       {"<ruby>X<span style='position:absolute'>X</span><rt>p</rt></ruby>", "",
@@ -2078,6 +2075,14 @@ TEST(Ruby, EdgesInAnInterCharacterAnnotation) {
   };
   const Case cases[] = {
       {"<rt id=t>p<span id=i style='padding-left:1px'>p</span></rt>", R(59, 10, 11, 10), R(60, 0, 10, 20), R(70, 0, 20, 20)},
+      // The annotation box's own left side, its column's block end: its text stands right of the padding, border or
+      // margin, and its border box leaves the margin out.
+      {"<rt id=t style='padding-left:3px'><span id=i>p</span></rt>", R(63, 5, 10, 10), R(60, 0, 13, 20), R(73, 0, 20, 20)},
+      {"<rt id=t style='border-left:solid 2px'><span id=i>p</span></rt>", R(62, 5, 10, 10), R(60, 0, 12, 20), R(72, 0, 20, 20)},
+      {"<rt id=t style='margin-left:4px'><span id=i>p</span></rt>", R(64, 5, 10, 10), R(64, 0, 10, 20), R(74, 0, 20, 20)},
+      {"<rt id=t style='margin-left:-1px'><span id=i>p</span></rt>", R(59, 5, 10, 10), R(59, 0, 10, 20), R(69, 0, 20, 20)},
+      {"<rt id=t style='margin-left:1px;padding-left:2px;padding-right:5px'><span id=i>p</span></rt>", R(63, 5, 10, 10),
+          R(61, 0, 17, 20), R(78, 0, 20, 20)},
       {"<rt id=t>p<span id=i style='padding-top:1px'>p</span></rt>", R(60, 10, 10, 11), R(60, 0, 10, 21), R(70, 0.5, 20, 20)},
       {"<rt id=t style='margin-right:2px;padding-right:3px;padding-top:1px;margin-bottom:2px'><span id=i>p</span></rt>",
           R(60, 0, 0, 0), R(60, 0, 13, 18), R(75, 0, 20, 20)},
@@ -2116,5 +2121,46 @@ TEST(Ruby, AnEmptyBaseBoxBesideOthers) {
     EXPECT_EQ(l.at(p.el("#t")).w, px(40)) << merge;
     EXPECT_GT(l.at(p.el("#e")).h, 0) << merge;
     EXPECT_EQ(l.at(p.el("#u")).w, px(20)) << merge;
+  }
+}
+
+// A forced break inside a base of a merged annotation whose text can wrap divides only that base's own text (CSS Ruby 1,
+// "Breaking Within Bases"): each later sibling's goes to the line its base is on, however long it is.
+TEST(Ruby, AWrappableMergedAnnotationDividedByAForcedBreakStaysWithItsBases) {
+  Page p("<div id=a><ruby style='ruby-merge:merge'><rb>XXXXXXXX<br>XXXXXXXX</rb><rb id=b>X</rb><rt id=t style='white-space:normal'>"
+         "p p p p p</rt><rt id=u style='white-space:normal'>q q q q q q q q q q q q q q q q q q q q</rt></ruby></div>",
+      kBase, false, true);
+  Context cx(p, false);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+  EXPECT_EQ(l.at(p.el("#t")), R(0, 0, 95, 40));
+  EXPECT_EQ(l.at(p.el("#u")), R(50, 30, 390, 10));
+  EXPECT_EQ(l.at(p.el("#b")), R(290, 40, 150, 20));
+}
+
+// An annotation that is not divided (it does not wrap, or its base is on one line) keeps the boxes of a ruby nested in
+// it where the text is.
+TEST(Ruby, ANestedRubyInAnAnnotationThatIsNotDivided) {
+  struct Case {
+    const char * body;
+    Rect nested, text;
+  };
+  const Case cases[] = {
+      {"<ruby style='ruby-merge:merge'><rb>XXXXXXXX<br></rb><rb>X</rb><rt>pp</rt><rt style='white-space:normal'>p "
+       "<ruby id=n>p<rt id=m>r</rt></ruby> p</rt></ruby>",
+          R(20, 50, 10, 10), R(20, 40, 10, 10)},
+      {"<ruby><rb>XXXXXXXX</rb><br></ruby><ruby style='ruby-merge:merge'><rb>X</rb><rb>X</rb><rt>pp</rt>"
+       "<rt style='white-space:normal'>p <ruby id=n>p<rt id=m>r</rt></ruby> p</rt></ruby>",
+          R(40, 30, 10, 10), R(40, 20, 10, 10)},
+  };
+  for (const Case & k : cases) {
+    Page p(std::string("<div>") + k.body + "</div>", kBase, false, true);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+    EXPECT_EQ(l.at(p.el("#n")), k.nested) << k.body;
+    EXPECT_EQ(l.at(p.el("#m")), k.text) << k.body;
   }
 }

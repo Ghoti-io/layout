@@ -2295,26 +2295,6 @@ static GLAY_Result box_put(const GLAY_InlineEnv * env, AnnMake * m, const GLAY_B
   return GLAY_OK;
 }
 
-/* Whether a box of style `s` has a margin, border or padding on its left, which in a vertical-rl column is its block
-   end (percentages against either base, as inline_edges()). */
-static bool left_edge(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s) {
-  GMARK_CSS_Flow column = gmark_css_computed_flow(s);
-  GLAY_Edges pad, bor;
-  GLAY_Margin ms, me, bs, be;
-  GLAY_Unit one = glay_unit_from_px_int(1 << 20, NULL);
-  bool clamped = false;
-  column.writing_mode = GMARK_CSS_WRITING_MODE_VERTICAL_RL;
-  for (int i = 0; i < 2; i++) {
-    if (glay__read_padding_border(env->flow, s, &column, i ? one : glay_unit_zero(), &pad, &bor, &clamped, NULL) != GLAY_OK ||
-        glay__read_margins(env->flow, s, &column, i ? one : glay_unit_zero(), &ms, &me, &bs, &be, &clamped, NULL) != GLAY_OK ||
-        glay_unit_cmp(pad.block_end, glay_unit_zero()) || glay_unit_cmp(bor.block_end, glay_unit_zero()) ||
-        glay_unit_cmp(be.value, glay_unit_zero())) {
-      return true;
-    }
-  }
-  return false;
-}
-
 /* Whether a computed value reads a percentage. */
 static bool value_percent(const GMARK_CSS_Value * v) {
   if (!v) {
@@ -3082,14 +3062,6 @@ static GLAY_Result ruby_verdict_at(GLAY_InlineEnv * env, const GLAY_RubyPlan * p
                                                                                                : 0;
         prev_side = level_side < 2 ? level_side : prev_side;
       }
-      /* layout-inline sets an inter-character column's glyphs at the column's left edge, its annotation's left margin,
-         border and padding included in its width but not before its text. */
-      if (level_side == 2 && a->box && left_edge(env, as)) {
-        *v = refused("a margin, border or padding on the left of an inter-character ruby annotation (layout-inline sets "
-                     "the column's text at its left edge, whatever the annotation's edges)",
-            "1b");
-        goto deliver;
-      }
       /* (Inter-character annotations are always separate: CSS Ruby 1, 4.2.) */
       merges = merges && level_side != 2;
       if (!a->white_space) {
@@ -3394,7 +3366,7 @@ typedef struct Build {
   const GLAY_Box * root_box;      /* the block container */
   RubyAnn * ruby;                 /* the ruby annotations, in the order their rubies are met */
   size_t ruby_count, ruby_cap;
-  bool merged_cut;                /* a merged annotation's text on a line has no part (part_missing()) */
+  bool nested_cut;                /* a line's piece of an annotation that holds a ruby (annotation_cut()) */
   /* The anonymous ruby boxes given layout-inline's tree (ruby_collect()), in document order, a parent before its
      children. */
   struct AnonBox * anon;
@@ -5490,28 +5462,17 @@ static size_t part_start(const GLAYINLINE_LineAnnotation * la, const GLAYINLINE_
   return at;
 }
 
-/* Whether merged annotation `la` sets text that is no part's: where a forced break divides a base and a sibling's text
-   can wrap, layout-inline divides the joined text in proportion to the bases (CSS Ruby 1, "Breaking Within Bases"), which
-   can put the start of a later sibling's text on a line its base is not on, and names as parts only the siblings whose
-   bases are on the line, so that text has no box to be given. */
-static bool part_missing(const GLAYINLINE_LineAnnotation * la) {
-  for (size_t k = 0; k < la->run_count && la->part_count; k++) {
-    const GLAYINLINE_LineRun * run = &la->runs[k];
-    for (size_t g = 0; g < run->glyph_count; g++) {
-      const GLAYINLINE_PlacedGlyph * gl = &run->glyphs[g];
-      double pen = la->vertical ? gl->pen_y : gl->pen_x;
-      bool held = !(gl->advance > 0);
-      for (size_t q = 0; q < la->part_count && !held; q++) {
-        const GLAYINLINE_Rect * box = &la->parts[q].box;
-        double lo = la->vertical ? box->y : box->x;
-        held = pen >= lo && pen < lo + (la->vertical ? box->height : box->width);
-      }
-      if (!held) {
-        return true;
-      }
-    }
+/* Whether line `l` holds only part of annotation `a`'s base and `a`, which holds a nested ruby, may be divided with it
+   (CSS Ruby 1, "Breaking Within Bases": it wraps). layout-inline gives the line's piece of a divided annotation with byte
+   offsets and child indices from where the piece begins and does not say where that is, so the nested ruby's boxes
+   cannot be found on the lines. */
+static bool annotation_cut(const Build * b, const RubyAnn * a, const GLAYINLINE_Line * l) {
+  WhiteSpace w;
+  if (!a->child_count || a->span_end <= a->span_first || a->span_end > b->count) {
+    return false;
   }
-  return false;
+  read_white_space(b->env, a->style, &w);
+  return !w.no_wrap && (b->info[a->span_first].start < l->start || b->info[a->span_end - 1].end > l->end);
 }
 
 /* Whether child `lj` of a line's annotation is one of annotation `a`'s own, `a`'s text beginning at byte `toff` of that
@@ -5838,7 +5799,6 @@ static GLAY_Result ruby_on_line(Build * b, const Holder * h, const LineView * v,
   o.lb = lb;
   for (size_t i = 0; i < l->annotation_count && r == GLAY_OK; i++) {
     const GLAYINLINE_LineAnnotation * la = &l->annotations[i];
-    b->merged_cut = b->merged_cut || part_missing(la);
     /* A merged annotation (CSS Ruby 1, 4.2, `ruby-merge: merge`, or `auto` where layout-inline merged) is its
        siblings' text set in one track: each sibling's annotation box is its part of the track, along the line where
        its text is and across it the track's thickness, and its container spans all of them (layout-inline's
@@ -5853,6 +5813,7 @@ static GLAY_Result ruby_on_line(Build * b, const Holder * h, const LineView * v,
       if (index >= h->ruby_of_count || h->ruby_of[index] == SIZE_MAX) {
         continue;
       }
+      b->nested_cut = b->nested_cut || annotation_cut(b, &b->ruby[h->ruby_of[index]], l);
       r = ann_on_line(&o, h, la, box, &b->ruby[h->ruby_of[index]], la->part_count != 0,
           la->part_count ? la->parts[q].box_first : 0, la->part_count ? la->parts[q].box_count : la->box_count,
           la->part_count ? part_start(la, box) : 0, error);
@@ -11598,10 +11559,10 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
       (laid.rest && (r = emit_lines(laid.rest, flow, content_inline, origin, &room, builder, a, &top, &em, out, clamped, error)) != GLAY_OK)) {
     goto done;
   }
-  if ((laid.first && laid.first->b.merged_cut) || (laid.rest && laid.rest->b.merged_cut)) {
+  if ((laid.first && laid.first->b.nested_cut) || (laid.rest && laid.rest->b.nested_cut)) {
     inline_refuse(out,
-        "ruby-merge: a merged annotation's text on an earlier line than the base it annotates (layout-inline divides "
-        "it in proportion over its whole length where one part can wrap, and names no part for that base there)",
+        "a ruby nested in a wrappable ruby annotation whose base a forced break divides (layout-inline does not say where "
+        "in the annotation's text a line's piece of it begins)",
         "1b");
   }
   if (em.count.found != clamp_found) {

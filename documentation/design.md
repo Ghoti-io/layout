@@ -2019,10 +2019,9 @@ R - 2h past it (a negative h included), on the annotations' side.
   merged alone under `merge`, so it is shown and aligned by its container. Where
   a forced break divides a base of a merged annotation whose text cannot be
   divided, that text stays with the base's first piece and each later
-  annotation's goes to the line its base is on ("Breaking Within Bases"). Where
-  one annotation's text can wrap, layout-inline instead divides the whole merged
-  text in proportion to the bases, which can put a later annotation's text on a
-  line before its base's: that is refused (1b).
+  annotation's goes to the line its base is on ("Breaking Within Bases"). An annotation whose
+  text can wrap is divided with its own base's text alone, so each later one's
+  goes where its base is.
 - A ruby nested in a ruby base has its column inside the base's margins,
   borders and padding, and those of the boxes between, where the ruby around it
   has its own column over the same text (3.1.1).
@@ -2095,7 +2094,17 @@ wrap opportunity in it nearest each piece's share of the base, or keeps it
 whole on the first piece where it has none (an annotation whose own
 `text-wrap-mode` is `nowrap`, the sheet's on `rt` and `rtc`, has none), and
 widens each piece of the base to its piece of the annotation, so nothing hangs
-before a line's start.
+before a line's start. In a merged annotation each sibling's text is divided by
+its own base's, and the others go whole with their bases.
+
+A ruby nested in an annotation that is divided so (its `white-space` wraps and
+its base is on more than one line) is refused (1b): layout-inline gives a line's
+piece of an annotation with byte offsets and nested annotation indices counted
+from where the piece begins, and does not say where that is (its header says
+they are relative to the annotation's text), so the nested ruby's container and
+base boxes cannot be found. A minimal input:
+`<ruby><rb>XXXXXXXX<br>XXXXXXXX</rb><rt style="white-space: normal">p p p p
+<ruby>p<rt>r</rt></ruby> p</rt></ruby>`.
 
 A ruby container, base container or base set off the baseline by
 `vertical-align` is an inline box like any other ("Styling Ruby Boxes"), and
@@ -2215,9 +2224,8 @@ as long as its content and never wraps (4.1.1), so a vertical atomic inline
 there has no limit on its height and its automatic height is its max-content
 one, and a horizontal one, an orthogonal flow, fits into the nearest
 scrollport's width or the initial containing block's (CSS Writing Modes 4,
-7.3.1). Two things are refused. A margin, border or padding on the left of the
-annotation box itself (1b): layout-inline sets a column's text at its left edge
-whatever its annotation's edges. A percentage or a `stretch` on a margin,
+7.3.1). The annotation box's own margin, border and
+padding on the left of the column, its block end, stand left of its text. A percentage or a `stretch` on a margin,
 padding or size of anything in the column (1b): its containing block is the
 annotation box, as tall as the base's content box or its own content, which
 layout-inline decides after it has been given those sizes.
