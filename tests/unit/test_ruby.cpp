@@ -313,17 +313,6 @@ TEST(Ruby, RefusalsNameTheirStep) {
           "margin, border or padding on an inter-character ruby annotation or a box in one", "markup"},
       {"<ruby style='ruby-position:inter-character'>XX<rt style='padding-top:1px'>pp</rt></ruby>", "",
           "margin, border or padding on an inter-character ruby annotation or a box in one", "markup"},
-      // layout-inline moves a base's text by its ruby-align, not an object it begins with that does not start its line.
-      {"<ruby> <span style='display:inline-block;width:20px;height:16px'></span>X<rt>pppppppp</rt></ruby>", "",
-          "an atomic inline first in a ruby base whose ruby-align is not start", "1b"},
-      {"<ruby style='ruby-align:center'><span style='display:inline-block;width:20px;height:16px'></span>X<rt>pppppppp</rt>"
-       "</ruby>", "", "an atomic inline first in a ruby base whose ruby-align is not start", "1b"},
-      {"<ruby style='ruby-align:space-between'><span style='display:inline-block;width:20px;height:16px'></span>X<rt>"
-       "pppppppp</rt></ruby>", "", "an atomic inline first in a ruby base whose ruby-align is not start", "1b"},
-      {"<ruby><rb style='ruby-align:start'><span style='display:inline-block;width:20px;height:16px'></span>X</rb><rt "
-       "style='ruby-align:center'>pppppp</rt></ruby>X<ruby>XX<rt>pppppp</rt></ruby>"
-       "<ruby><span style='display:inline-block;width:20px;height:16px'></span>XX<rt>pppppppp</rt></ruby>", "",
-          "an atomic inline first in a ruby base whose ruby-align is not start", "1b"},
       // layout-inline stands a nested ruby's annotations on its bases' text, not on their boxes.
       {"<ruby>XX<rt>p<ruby><rb style='margin:3px 0'>X</rb><rt>q</rt></ruby></rt></ruby>", "",
           "block-axis margin, border or padding on a base of a nested ruby", "1b"},
@@ -1682,6 +1671,21 @@ TEST(Ruby, AnAtomicInlineFirstInASpreadBaseIsAtItsGlyph) {
     ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_TRUE(cx.refused.features.empty()) << align << ": " << all(cx);
     EXPECT_EQ(l.at(p.el("#s")).x, x * 64) << align;
+  }
+  // With a letter after it, and not at its line's start: the object and the letter move together. The annotation hangs
+  // 5px over each Y, so the column is 70px, from the ruby's 20.
+  const std::pair<const char *, int> after[] = {{"start", 20}, {"center", 35}, {"space-around", 35}, {"space-between", 35}};
+  for (const auto & [align, x] : after) {
+    Page p(std::string("<div>Y<ruby style='ruby-align:") + align +
+               "'><span id=s style='display:inline-block;width:20px;height:16px'></span><span id=x>X</span><rt>pppppppp</rt>"
+               "</ruby>Y</div>",
+        kBase, false, true);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << align << ": " << all(cx);
+    EXPECT_EQ(l.at(p.el("#s")).x, x * 64) << align;
+    EXPECT_EQ(l.at(p.el("#x")).x, (x + 20) * 64) << align;
   }
 }
 // A base with no text in a nested ruby (CSS Ruby 1, 2.3.2's anonymous empty base, or one its annotation's white space

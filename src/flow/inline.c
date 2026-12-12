@@ -1893,8 +1893,6 @@ typedef struct RubyAnn {
   GLAYINLINE_AnnotationPosition position;
   GLAYINLINE_AnnotationAlign align;
   GLAYINLINE_AnnotationAlign base_align; /* its bases' own ruby-align, where `base_align_set` (it is not `align`) */
-  bool atom_first;              /* one of its bases begins with an atomic inline, and is spread by a ruby-align other
-                                   than start (ruby_collect(), ruby_atoms_check()) */
   bool base_align_set;
   bool merge, merge_auto;       /* its level's ruby-merge: merge, auto */
   size_t plan;                  /* which ruby of the paragraph it is in (ruby_collect()) */
@@ -4315,23 +4313,6 @@ static GLAY_Result ruby_collect(Build * b, const GLAY_Box * ruby, const GLAY_Box
     if (a->span_end == a->span_first) {
       r = fail(error, GLAY_ERR_INTERNAL, "A ruby base holds no text", NULL);
       goto done;
-    }
-    /* A base whose first content is an atomic inline, by layout-inline's ruby-align for it (its bases' own, or its
-       annotation's): text that may collapse away is not taken to be before it. */
-    if ((a->base_align_set ? a->base_align : a->align) != GLAYINLINE_ANNOTATION_ALIGN_START) {
-      for (size_t i = a->base_first; i <= a->base_last && !a->atom_first; i++) {
-        for (size_t k = spans[2 * i]; k < spans[2 * i + 1]; k++) {
-          bool content = b->info[k].atom != SIZE_MAX;
-          for (size_t c = b->info[k].start; c < b->info[k].end && !content; c++) {
-            content = b->text[c] != ' ' && b->text[c] != '\t' && b->text[c] != '\n' && b->text[c] != '\r' &&
-                      b->text[c] != '\f';
-          }
-          if (content) {
-            a->atom_first = b->info[k].atom != SIZE_MAX;
-            break;
-          }
-        }
-      }
     }
   }
   for (size_t i = 0; i < plan.annotation_count; i++) {
@@ -9841,55 +9822,6 @@ static void inline_refuse(GLAY_InlineOut * out, const char * feature, const char
   }
 }
 
-/* An atomic inline first in a ruby base that layout-inline spreads in a wider column, refused where its glyph did not
-   move: it puts the room before a spread base's first item (CSS Ruby 1, 4.3, `ruby-align`) and moves that item's glyph
-   past it, but not the glyph of an object that does not start its line, which stays at its run's start (at the start of
-   a line it moves as a letter does). A column is wider than its base where an annotation over it is longer than the
-   base's runs together (their advances; their places are after spreading). */
-static void ruby_atoms_check(const Para * p, GLAY_InlineOut * out) {
-  const Build * b = &p->b;
-  const Holder * h = p->h;
-  for (size_t li = 0; h->ruby_of && li < h->layout.line_count; li++) {
-    const GLAYINLINE_Line * l = &h->layout.lines[li];
-    for (size_t j = 0; j < l->annotation_count; j++) {
-      const GLAYINLINE_LineAnnotation * la = &l->annotations[j];
-      size_t parts = la->part_count ? la->part_count : 1;
-      bool spread = false;
-      double base = 0, along;
-      bool any = false, moved = false;
-      if (la->kind != GLAYINLINE_ANNOTATION_RUBY || la->position == GLAYINLINE_ANNOTATION_INTER_CHARACTER) {
-        continue; /* (an inter-character annotation stands beside its base, and spreads none) */
-      }
-      for (size_t q = 0; q < parts; q++) {
-        size_t index = la->part_count ? la->parts[q].annotation_index : la->annotation_index;
-        spread = spread || (index < h->ruby_of_count && h->ruby_of[index] != SIZE_MAX && b->ruby[h->ruby_of[index]].atom_first);
-      }
-      if (!spread) {
-        continue;
-      }
-      for (size_t k = 0; k < l->run_count; k++) {
-        const GLAYINLINE_LineRun * run = &l->runs[k];
-        if (run->start >= la->base_start && run->end <= la->base_end && run->end > run->start) {
-          if (!any && run->object && run->glyph_count) {
-            double at = vertical_flow(b->flow) ? run->glyphs[0].y : run->glyphs[0].x;
-            moved = at - run->pos > 1.0 / 128;
-          }
-          base += run->advance;
-          any = true;
-        }
-      }
-      along = vertical_flow(b->flow) ? la->box.height : la->box.width;
-      if (any && !moved && along > base + 1e-6) {
-        inline_refuse(out,
-            "an atomic inline first in a ruby base whose ruby-align is not start, in a column wider than the base "
-            "(layout-inline spreads a base in its column by moving its text, not an inline object it begins with)",
-            "1b");
-        return;
-      }
-    }
-  }
-}
-
 /* Where the clamp count puts the clamp point among the lines of `laid` and which line the block overflow ellipsis goes
    on (`*ep` and `*eli`; NULL: none). CSS Overflow 4, `block-ellipsis`: it affects "a line box that immediately precedes
    ... a clamp point when both participate in the same independent formatting context", "ignoring any intervening ...
@@ -11333,10 +11265,8 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
     goto done;
   }
   if (laid.first) {
-    ruby_atoms_check(laid.first, out);
   }
   if (laid.rest) {
-    ruby_atoms_check(laid.rest, out);
   }
   /* A line clamp (CSS Overflow 4): where its clamp point falls among these lines, and the block overflow ellipsis. */
   if (clamp && clamp->active) {

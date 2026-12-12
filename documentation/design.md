@@ -2090,12 +2090,6 @@ The rest of what layout-inline cannot lay out is refused for it (1b):
 - inline-axis margin, border or padding on a base or an inline box in one: a
   ruby column is as wide as the base's margin box (3.1.1), and layout-inline
   makes it as wide as its glyph advances;
-- an atomic inline first in a base whose `ruby-align` is not `start`, in a
-  column wider than the base, where it does not start its line: layout-inline
-  puts the room before the object but does not move its glyph past it (the
-  minimal input: a paragraph of a letter and an object, an annotation wider
-  than the object over it under `space-around`; at the line's start the object
-  moves as a letter does);
 - block-axis margin, border or padding on a base of a nested ruby:
   layout-inline stands the annotations of an annotation on its bases' text, not
   on their boxes.
