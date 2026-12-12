@@ -1381,28 +1381,148 @@ TEST(Clamp, TextOverflowLineBoxAndIndent) {
   EXPECT_DOUBLE_EQ(d1.low_pos, 5);
 }
 
-// An atomic inline is one cluster, hidden whole; one that is transformed is refused, since CSS Overflow 4 ellipses
-// "after relative positioning and other graphical transformations", where layout-inline hides by its place in the line.
+// An atomic inline is one cluster, hidden whole, and judged where it is seen: "Ellipsing occurs after relative
+// positioning and other graphical transformations" (CSS Overflow 4). Its border box as transformed, with its margins
+// about it, is what passes an edge or does not: under the perspective of the box it is a child of, through an anonymous
+// block box too, and on an offset path, which that box places it on. A 50px line of 10px letters and a 20px atomic.
 TEST(Clamp, TextOverflowAndAtomicInlines) {
-  Page p("<div id=a>aaa<span id=s></span>aa</div><div id=b>aaa<span id=t></span>aa</div>",
-      kBase + "div{width:50px;white-space:nowrap;overflow:hidden;text-overflow:'x'} span{display:inline-block;width:20px;height:10px}"
-              " #t{transform:translateX(-30px)}");
+  const std::string two = "aaa<span id=t></span>aa", one = "aaa<span id=t></span>";
+  const std::string deep = "#t{transform:translateZ(50px)} div{perspective:100px;perspective-origin:0 0}";
+  const Bytes none, atom = {{3, 6}}, after = {{6, 7}, {7, 8}}, all = {{3, 6}, {6, 7}, {7, 8}}; // U+FFFC, then "aa"
+  struct K {
+    std::string body, sheet;
+    int mark; // where the end mark stands, px; -1: no mark
+    Bytes hidden;
+  } cases[] = {
+      {two, "", 30, all},
+      {two, "#t{transform:translateX(-30px)}", 30, after},
+      {two, "#t{transform:translateX(30px)}", 30, all},
+      {two, "#t{transform:translateX(0)}", 30, all},
+      {two, "#t{transform:translateX(0);margin:0 3px}", 30, all},
+      {one, "#t{transform:translateX(10px)}", 30, atom},
+      {one, "#t{transform:translateX(-10px)}", -1, none},
+      {one, "#t{transform:scale(2)}", 20, atom}, // about its center: 20px to 60px
+      {one, "#t{transform:translateZ(50px)}", -1, none},
+      {one, deep, 30, atom}, // doubled, from the box's corner
+      {"aaa<span><span id=t></span></span>", deep, -1, none}, // an inline box's child takes no perspective
+      {one + "<div style='height:1px'></div>", deep, 30, atom},
+      {one, "#t{offset-path:path('M 100 5 H 200');offset-rotate:0deg}", 30, atom},
+      {two, "#t{offset-path:path('M 10 5 H 200');offset-rotate:0deg}", 30, after},
+      {one, "#t{transform:translateY(20px)} div{writing-mode:vertical-rl;height:50px;width:auto}", 30, atom},
+      {one, "#t{margin-right:8px;transform:translateX(0)}", 30, atom},
+      {one, "#t{margin-left:-8px;transform:translateX(8px)}", -1, none},
+  };
+  for (const K & k : cases) {
+    Page p("<div id=a>" + k.body + "</div>",
+        kBase + "div{width:50px;white-space:nowrap;overflow:hidden;text-overflow:'x'}"
+                " span[id]{display:inline-block;width:20px;height:10px}" + k.sheet);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    EXPECT_TRUE(cx.refused.features.empty()) << k.sheet << ": " << cx.refused.features[0];
+    Lines a = lines_of(l.find(p.el("#a")));
+    if (a.f.empty()) {
+      a = lines_of(glay_fragment_child(l.find(p.el("#a")), 0)); // the anonymous block's
+    }
+    ASSERT_FALSE(a.f.empty()) << k.body;
+    Ov o = overflow_of(a.f[0]);
+    EXPECT_EQ(o.high, k.mark >= 0) << k.body << k.sheet;
+    if (k.mark >= 0) {
+      EXPECT_DOUBLE_EQ(o.high_pos, k.mark) << k.body << k.sheet;
+    }
+    EXPECT_EQ(o.hidden, k.hidden) << k.body << k.sheet;
+  }
+}
+
+// In a right-to-left line the end edge is the low one, and a transform moves the atomic there past it.
+TEST(Clamp, TextOverflowAndATransformedAtomicRightToLeft) {
+  Page p("<div id=a>aaa<span id=t></span></div>",
+      kBase + "div{width:50px;white-space:nowrap;overflow:hidden;text-overflow:'x';direction:rtl}"
+              " span{display:inline-block;width:20px;height:10px;transform:translateX(-10px)}");
   Context cx(p, false);
   Laid l;
   ASSERT_NO_FATAL_FAILURE(lay(cx, l));
-  ASSERT_EQ(cx.refused.features.size(), 1u);
-  EXPECT_EQ(cx.refused.features[0],
-      "text-overflow: a mark on a line holding a transformed atomic inline (CSS Overflow 4 ellipses after graphical "
-      "transformations; layout-inline hides by the untransformed place) (1b)");
-  EXPECT_EQ(cx.refused.nodes[0], p.el("#b"));
-  // Refused, the line is laid out as if unmarked.
-  GLAY_InlineTextOverflow t;
-  EXPECT_FALSE(glay__inline_fragment_text_overflow(lines_of(l.find(p.el("#b"))).f[0], &t));
-  // #s is at 30 to 50: within 10px of the edge, it is hidden, and the mark stands at 30.
-  Ov a = overflow_of(lines_of(l.find(p.el("#a"))).f[0]);
-  ASSERT_TRUE(a.high);
-  EXPECT_DOUBLE_EQ(a.high_pos, 30);
-  ASSERT_EQ(a.hidden.size(), 3u);
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+  Ov o = overflow_of(lines_of(l.find(p.el("#a"))).f[0]);
+  EXPECT_FALSE(o.high);
+  ASSERT_TRUE(o.low);
+  EXPECT_DOUBLE_EQ(o.low_pos, 10);
+}
+
+// Memory running out anywhere, in the line judged as it is made or again as its block is finished, fails the layout
+// with GLAY_ERR_OOM and leaks nothing: each allocation is failed in turn.
+TEST(Clamp, TextOverflowOverATransformedAtomicWithoutMemory) {
+  struct Budget {
+    long count = 0, fail_at = -1, live = 0;
+    bool failed = false;
+    bool take() {
+      if (count++ != fail_at) {
+        return true;
+      }
+      failed = true;
+      return false;
+    }
+    static void * m(void * c, size_t n) {
+      Budget * b = static_cast<Budget *>(c);
+      void * q = b->take() ? std::malloc(n ? n : 1) : nullptr;
+      b->live += q != nullptr;
+      return q;
+    }
+    static void * z(void * c, size_t n, size_t size) {
+      Budget * b = static_cast<Budget *>(c);
+      void * q = b->take() ? std::calloc(n ? n : 1, size ? size : 1) : nullptr;
+      b->live += q != nullptr;
+      return q;
+    }
+    static void * r(void * c, void * old, size_t n) {
+      Budget * b = static_cast<Budget *>(c);
+      void * q = b->take() ? std::realloc(old, n ? n : 1) : nullptr;
+      b->live += !old && q;
+      return q;
+    }
+    static void f(void * c, void * q) {
+      static_cast<Budget *>(c)->live -= q != nullptr;
+      std::free(q);
+    }
+  };
+  Page p("<div id=a>aaa<span></span><span></span><div style='height:1px'></div></div>",
+      kBase + "div{width:50px;white-space:nowrap;overflow:hidden;text-overflow:'x';perspective:100px}"
+              " span{display:inline-block;width:20px;height:10px;transform:translateX(1px)}");
+  long ooms = 0;
+  bool done = false;
+  for (long k = 0; k < 100000 && !done; k++) {
+    Budget budget;
+    budget.fail_at = k;
+    GLAY_Allocator a{&budget, Budget::m, Budget::z, Budget::r, Budget::f};
+    GLAY_ContextOptions o = glay_context_options_default();
+    o.fonts = glay_test_fonts(true);
+    o.tree = p.t();
+    o.registry = registry();
+    o.allocator = &a;
+    GLAY_Context * c = nullptr;
+    GLAY_Result made = glay_context_create(&o, &c, nullptr);
+    if (made == GLAY_OK) {
+      {
+        Laid l;
+        GLAY_Environment e = viewport();
+        GLAY_Error err{};
+        GLAY_Result r = glay_context_layout(c, &e, &l.result, &err);
+        if (r != GLAY_OK) {
+          EXPECT_EQ(r, GLAY_ERR_OOM) << "allocation " << k << ": " << (err.message ? err.message : "");
+          ooms++;
+        } else {
+          done = !budget.failed;
+        }
+      }
+      glay_context_destroy(c);
+    } else {
+      EXPECT_EQ(made, GLAY_ERR_OOM) << "allocation " << k;
+      ooms++;
+    }
+    EXPECT_EQ(budget.live, 0) << "allocation " << k;
+  }
+  EXPECT_TRUE(done);
+  EXPECT_GT(ooms, 0);
 }
 
 // A suppressed line has no mark: lines after a clamp point are not rendered. The block overflow ellipsis's line is

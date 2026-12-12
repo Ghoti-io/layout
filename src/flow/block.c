@@ -1939,6 +1939,19 @@ static GLAY_Result place_motion(const GLAY_BlockModeData * data, const GLAY_Box 
   return glay__fragment_builder_place(l->builder, glay__motion_through, glay__motion_place, &frame, error);
 }
 
+/* CSS Overflow 4, `text-overflow`: "Ellipsing occurs after relative positioning and other graphical transformations".
+   The lines that mark over transformed atomic inlines are judged again now that the box has its perspective and has
+   placed what is on motion paths. An anonymous box's lines are judged by the box it is anonymous in. */
+static GLAY_Result judge_lines(const GLAY_BlockModeData * data, const GLAY_Box * box, BlockLocal * l, GLAY_Error * error) {
+  GLAY_InlineJudge judge;
+  if (data->anonymous) {
+    return GLAY_OK;
+  }
+  judge.perspective = glay__fragment_builder_perspective(l->builder);
+  judge.owner = box;
+  return glay__fragment_builder_judge(l->builder, glay__inline_judge_overflow, &judge, error);
+}
+
 /* A line-clamp container's automatic clamp point (CSS Overflow 4, `max-lines: auto`): "the last clamp opportunity such
    that, for it and all previous clamp opportunities, the container's automatic block size ... is not greater than the
    block size the box would have if its automatic block size were infinite. If the block size would be infinite, then
@@ -2273,6 +2286,7 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
   if ((r = glay_fragment_builder_set_size(l->builder, size, error)) != GLAY_OK ||
       (r = place_motion(data, glay_step_box(step), l, size, error)) != GLAY_OK ||
       (r = set_transforms(data, glay_step_box(step), l, size, error)) != GLAY_OK ||
+      (r = judge_lines(data, glay_step_box(step), l, error)) != GLAY_OK ||
       (r = overflow_finish(l, size, again, error)) != GLAY_OK || *again) {
     return r;
   }

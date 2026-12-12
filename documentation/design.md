@@ -405,7 +405,7 @@ by hand, in the same way.
 | Containment and `content-visibility`, size containment | 3 | containment changes intrinsic sizing |
 | Replaced content: natural sizes, `aspect-ratio`, `object-fit`, `object-position` | 3 | the caller measures replaced content, form controls included, through an interface that comes with step 3 |
 | `calc()` with a percentage or a layout-time size | 3 | resolved at use from markup's unresolved expression |
-| Line clamping and `text-overflow` | 3 | built (3.7): the clamp point, the suppressed content, the automatic clamp point and the block overflow ellipsis (§12, "Line clamping"); `text-overflow`'s marks (§12, "`text-overflow`"); `continue: discard` waits on fragmentation (7); a `text-overflow` mark on a line holding a transformed atomic inline is refused for it (1b) |
+| Line clamping and `text-overflow` | 3 | built (3.7): the clamp point, the suppressed content, the automatic clamp point and the block overflow ellipsis (§12, "Line clamping"); `text-overflow`'s marks (§12, "`text-overflow`"); `continue: discard` waits on fragmentation (7); a `text-overflow` mark judges a transformed atomic inline by where it is seen |
 | Container queries | 3 | built (3.8): size, scroll-state and style queries and `cq*` units answered from the boxes, laid out again until the answers settle, with markup's report of which styles read a container (§12, "Container queries"); a replaced or generated query container and a scroll-state container on the root wait (3.9) |
 | Positioned layout, anchor positioning, sticky geometry, the top layer, stacking contexts | 4 | |
 | Flex, grid and subgrid | 6 | |
@@ -2683,7 +2683,8 @@ the room that adds ("can then be used to align the initial letter box within the
 exclusion area"; `center` and `end`, everything else at the start).
 
 `text-box-trim` on the letter's box trims its content box as any inline box's
-("Trimming Inline Boxes"): its own box in the letter's paragraph has the
+("to match its content edge to the metric specified by 'text-box-edge'", CSS
+Inline 3, `text-box-trim`): its own box in the letter's paragraph has the
 trimmed content area, about the baseline the alignment put, and the letter box
 is sized from it; under `border-box` alignment, where the box's edges are the
 alignment points (7.3), the font size is the one at which the trimmed area
@@ -3829,9 +3830,17 @@ and line-right edges, so in a right-to-left line the end is the first value,
 and in sideways-lr the line-left edge is the bottom. A line that fits, a
 suppressed line, or a box that does not clip has nothing to mark. CSS
 Overflow 4 ellipses "after relative positioning and other graphical
-transformations", where layout-inline hides by a cluster's place in the
-line: a marked line holding a transformed atomic inline is refused for it
-(1b), and relative positioning is refused already (position, step 4).
+transformations": an atomic inline that is transformed, or on an offset path,
+is judged by where it is seen. layout-inline takes its cluster's extent along
+the line (`GLAYINLINE_TextOverflowOptions::extents`): the bounds of its border
+box as drawn, with its margins about them as about the box itself, so a
+transform that moves nothing changes nothing. The line is judged as it is
+made, and again when the block container that holds it is finished, which is
+when its perspective (for the atomics that are its box's children, CSS
+Transforms 2, 6; an anonymous block's lines are judged by the box it is in)
+and its offset paths are known. A transformed initial letter is judged where
+the line put it, and relative positioning is refused already (position, step
+4).
 
 **Container queries** (step 3.8; CSS Conditional 5). `container-type: size`
 and `inline-size` give the box size or inline-size containment and style

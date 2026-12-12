@@ -1708,13 +1708,37 @@ typedef struct LineRef {
   OverflowMark * low_mark, * high_mark;
   GLAYINLINE_HiddenCluster * hidden;
   size_t hidden_count;
+  struct OverflowJudged * judged; /* a line judged again where it is placed (overflow_judge()); owned */
 } LineRef;
+
+/* An atomic inline of a line that `text-overflow` judges by where it is seen: its cluster, and where the line put its
+   margin box, along it. */
+typedef struct OverflowAtom {
+  const GLAY_Box * box;
+  const GLAY_Fragment * fragment; /* as laid out; kept by the block's atoms while its line is made */
+  size_t start;
+  double at, advance;
+} OverflowAtom;
+
+/* What a line is judged again from: what layout-inline was asked, the marks either edge would take, and the atomic
+   inlines whose transforms move them. */
+typedef struct OverflowJudged {
+  GLAYINLINE_TextOverflowOptions o;
+  OverflowMark * low, * high;
+  size_t count;
+  OverflowAtom atoms[];
+} OverflowJudged;
 
 static void lineref_release(void * p) {
   LineRef * ref = (LineRef *)p;
   Holder * h = ref->h;
   overflow_mark_release(ref->low_mark);
   overflow_mark_release(ref->high_mark);
+  if (ref->judged) {
+    overflow_mark_release(ref->judged->low);
+    overflow_mark_release(ref->judged->high);
+    h->a->free_fn(h->a->ctx, ref->judged);
+  }
   h->a->free_fn(h->a->ctx, ref->hidden);
   h->a->free_fn(h->a->ctx, ref);
   holder_release(h);
@@ -7001,8 +7025,8 @@ static GLAY_Result initial_make(Para * p, const GMARK_CSS_Computed_Style * cs, c
       return to_glay(lr, &ie, error);
     }
     h->laid_out = true;
-    /* `text-box-trim` on the letter's box, an inline box, trims its content box to its `text-box-edge` (CSS Inline 3,
-       "Trimming Inline Boxes"): its own box in its paragraph has that content area. */
+    /* `text-box-trim` on the letter's box, an inline box, trims its content box "to match its content edge to the metric
+       specified by 'text-box-edge'" (CSS Inline 3, `text-box-trim`): its own box in its paragraph has that content area. */
     read_trim(env, e->style, &trim_start, &trim_end);
     for (size_t k = 0; (trim_start || trim_end) && !own && h->layout.line_count && k < h->layout.lines[0].box_count; k++) {
       if (L->para->b.ecount && h->layout.lines[0].boxes[k].box + 1 == L->para->b.elems[0].tree) {
@@ -10273,13 +10297,21 @@ static double line_indent(const Para * p, size_t li) {
   return begins != p->po.hanging_indent ? p->po.text_indent : 0;
 }
 
+/* `text-overflow` on `ref`'s line, from layout-inline (glayinline_layout_text_overflow()) as `asked`, with each of
+   `atoms` where it is seen: its border box under its transform, its margins about it, and, where `line` is its line's
+   fragment at (x, y) in the block container `owner`, under `perspective`. The marks `low` and `high` that are used are
+   held by `ref`. */
+static GLAY_Result overflow_apply(LineRef * ref, const GLAYINLINE_TextOverflowOptions * asked, const OverflowAtom * atoms,
+    size_t atom_count, bool vert, const GLAY_Fragment * line, double x, double y, const GLAY_InlineJudge * judge,
+    OverflowMark * low, OverflowMark * high, GLAY_Error * error);
+
 /* CSS Overflow 4, `text-overflow`, on line `idx` of `lh` (line `li` of `p`), whose fragment carries `ref`: where the box
    clips (`em` holds a mark), the mark at an edge the line's content overflows, beside what is left of it, and the clusters
    it hides, from layout-inline (glayinline_layout_text_overflow()), recorded in `ref`. "Ellipsing only affects rendering
    and must not affect layout": nothing moves. The visible area is the line box ("inline content overflows its line box
    edge"); the start edge is the low one unless the inline base direction runs against the axis positions grow along. */
 static GLAY_Result overflow_line(const Para * p, const Emit * em, const GMARK_CSS_Flow * flow, size_t li, const Holder * lh, size_t idx,
-    LineRef * ref, GLAY_InlineOut * out, GLAY_Error * error) {
+    LineRef * ref, GLAY_FragmentBuilder * line, GLAY_Error * error) {
   const GLAYINLINE_Line * l = &lh->layout.lines[idx];
   /* The line's start edge is at the high end where its inline base direction (GLAYINLINE_Line::rtl, its bidi
      paragraph's under `plaintext`) runs against the axis; a left-to-right line's start edge, line-left, is there where
@@ -10290,16 +10322,12 @@ static GLAY_Result overflow_line(const Para * p, const Emit * em, const GMARK_CS
   OverflowMark * end = em->marks[GLAY_OVERFLOW_MARK_END][l->rtl];
   OverflowMark * low = left_far ? right : left, * high = left_far ? left : right;
   GLAYINLINE_TextOverflowOptions o;
-  GLAYINLINE_Error ie; /* (layout-inline's text-overflow reports no message: what to_glay() reads is left empty) */
-  GLAYINLINE_Result lr;
-  size_t count = 0;
   const GLAY_Allocator * a = lh->a;
   if (end) {
     /* One value: the end edge's (a value has the two line-relative slots or this one). */
     *(far ? &low : &high) = end;
   }
   memset(&o, 0, sizeof o);
-  memset(&ie, 0, sizeof ie);
   /* layout-inline's line box is the band the line was laid into, narrowed by the line's indent at its start edge
      (and in sideways-lr turned with the line's content, from the band's far end: its long side from 0). The indent is
      inside the line box (CSS Text 3, 8.1): put back. */
@@ -10321,26 +10349,100 @@ static GLAY_Result overflow_line(const Para * p, const Emit * em, const GMARK_CS
   o.low_advance = low ? low->advance : 0;
   o.high_mark = high != NULL;
   o.high_advance = high ? high->advance : 0;
-  if ((lr = glayinline_layout_text_overflow(lh->paragraph, &lh->layout, idx, &o, &ref->low, &ref->high, NULL, 0, &count)) !=
-      GLAYINLINE_OK) {
-    return to_glay(lr, &ie, error);
-  }
-  if (!ref->low.marked && !ref->high.marked) {
-    return GLAY_OK;
-  }
-  /* "Ellipsing occurs after relative positioning and other graphical transformations": an atomic inline's transform
-     moves what is hidden, and layout-inline hides by where the line put it. */
+  /* "Ellipsing occurs after relative positioning and other graphical transformations": a transform moves an atomic
+     inline, and one on an offset path is placed once its block is laid out. The line is judged by where each is seen,
+     and again by the block, which has its perspective and its motion paths (glay__inline_judge_overflow()). */
   for (size_t k = 0; k < l->run_count; k++) {
     size_t atom = p->b.info[l->runs[k].span].atom;
-    if (atom != SIZE_MAX && p->b.atoms[atom].fragment && glay_fragment_transform(p->b.atoms[atom].fragment)) {
-      inline_refuse(out,
-          "text-overflow: a mark on a line holding a transformed atomic inline (CSS Overflow 4 ellipses after graphical "
-          "transformations; layout-inline hides by the untransformed place)",
-          "1b");
-      memset(&ref->low, 0, sizeof ref->low);
-      memset(&ref->high, 0, sizeof ref->high);
-      return GLAY_OK;
+    const GLAY_Fragment * f = atom != SIZE_MAX ? p->b.atoms[atom].fragment : NULL;
+    const GLAYINLINE_InlineObject * ob = lh->spans[l->runs[k].span].style.inline_object;
+    if (!f || !ob || !l->runs[k].glyph_count || !glay_fragment_transform(f)) { /* a motion path's is transformed too */
+      continue;
     }
+    if (!ref->judged) {
+      if (!(ref->judged = (OverflowJudged *)a->calloc_fn(a->ctx, 1, sizeof *ref->judged + l->run_count * sizeof(OverflowAtom)))) {
+        return fail(error, GLAY_ERR_OOM, "Out of memory holding what text-overflow judges", NULL);
+      }
+    }
+    OverflowAtom * x = &ref->judged->atoms[ref->judged->count++];
+    x->box = p->b.atoms[atom].box;
+    x->fragment = f;
+    x->start = l->runs[k].glyphs[0].cluster;
+    x->at = vert ? l->runs[k].glyphs[0].y : l->runs[k].glyphs[0].x;
+    x->advance = ob->advance;
+  }
+  if (ref->judged) {
+    ref->judged->o = o;
+    ref->judged->low = low;
+    ref->judged->high = high;
+    if (low) {
+      gcu_atomic_size_fetch_add(&low->refs, 1);
+    }
+    if (high) {
+      gcu_atomic_size_fetch_add(&high->refs, 1);
+    }
+    glay__fragment_builder_set_judge(line);
+  }
+  return overflow_apply(ref, &o, ref->judged ? ref->judged->atoms : NULL, ref->judged ? ref->judged->count : 0, vert, NULL, 0, 0,
+      NULL, low, high, error);
+}
+
+static GLAY_Result overflow_apply(LineRef * ref, const GLAYINLINE_TextOverflowOptions * asked, const OverflowAtom * atoms,
+    size_t atom_count, bool vert, const GLAY_Fragment * line, double x, double y, const GLAY_InlineJudge * judge,
+    OverflowMark * low, OverflowMark * high, GLAY_Error * error) {
+  const Holder * lh = ref->h;
+  const GLAY_Allocator * a = lh->a;
+  GLAYINLINE_TextOverflowOptions o = *asked;
+  GLAYINLINE_ClusterExtent * extents = NULL;
+  GLAYINLINE_Error ie; /* (layout-inline's text-overflow reports no message: what to_glay() reads is left empty) */
+  GLAYINLINE_Result lr;
+  GLAY_Result r = GLAY_OK;
+  size_t count = 0;
+  memset(&ie, 0, sizeof ie);
+  if (atom_count) {
+    if (!(extents = (GLAYINLINE_ClusterExtent *)a->calloc_fn(a->ctx, atom_count, sizeof *extents))) {
+      return fail(error, GLAY_ERR_OOM, "Out of memory holding what text-overflow judges", NULL);
+    }
+    for (size_t k = 0; k < atom_count; k++) {
+      const GLAY_Fragment * f = line ? NULL : atoms[k].fragment;
+      double cx = 0, cy = 0, seen[4], start, length;
+      /* Placed, it is its line's child (a copy, where an offset path placed it). */
+      for (size_t i = 0; line && i < glay_fragment_child_count(line); i++) {
+        const GLAY_Fragment * c = glay_fragment_child(line, i);
+        if (glay_fragment_box(c) == atoms[k].box) {
+          f = c;
+          glay__fragment_child_origin(line, i, &cx, &cy);
+          cx += x;
+          cy += y;
+          break;
+        }
+      }
+      if (!f) {
+        r = fail(error, GLAY_ERR_INTERNAL, "A line judged again does not hold an atomic inline it was made with", NULL);
+        goto done;
+      }
+      extents[k].start = atoms[k].start;
+      extents[k].low = extents[k].high = atoms[k].at; /* (all of it behind the viewer: nothing is seen) */
+      if (glay__fragment_seen(f, cx, cy, judge ? judge->perspective : NULL, judge ? judge->owner : NULL, seen)) {
+        GLAY_LogicalSize size = glay_fragment_size(f);
+        bool across = gmark_css_flow_axis(glay_fragment_flow(f), true) == GMARK_CSS_AXIS_HORIZONTAL;
+        GLAY_Unit w = across ? size.inline_size : size.block_size, h = across ? size.block_size : size.inline_size;
+        start = vert ? seen[1] - cy : seen[0] - cx;
+        length = glay_unit_to_px(vert ? h : w);
+        extents[k].low = atoms[k].at + start;
+        extents[k].high = atoms[k].at + atoms[k].advance + ((vert ? seen[3] - cy : seen[2] - cx) - length);
+        if (extents[k].high < extents[k].low) {
+          extents[k].high = extents[k].low;
+        }
+      }
+    }
+    o.extents = extents;
+    o.extent_count = atom_count;
+  }
+  if ((lr = glayinline_layout_text_overflow(lh->paragraph, &lh->layout, ref->line, &o, &ref->low, &ref->high, NULL, 0, &count)) !=
+      GLAYINLINE_OK) {
+    r = to_glay(lr, &ie, error);
+    goto done;
   }
   if (ref->low.marked) {
     gcu_atomic_size_fetch_add(&low->refs, 1);
@@ -10350,19 +10452,51 @@ static GLAY_Result overflow_line(const Para * p, const Emit * em, const GMARK_CS
     gcu_atomic_size_fetch_add(&high->refs, 1);
     ref->high_mark = high;
   }
-  if (count) {
+  if ((ref->low.marked || ref->high.marked) && count) {
     if (!(ref->hidden = (GLAYINLINE_HiddenCluster *)a->calloc_fn(a->ctx, count, sizeof *ref->hidden))) {
-      return fail(error, GLAY_ERR_OOM, "Out of memory holding what text-overflow hides", NULL);
+      r = fail(error, GLAY_ERR_OOM, "Out of memory holding what text-overflow hides", NULL);
+      goto done;
     }
     ref->hidden_count = count;
-    if ((lr = glayinline_layout_text_overflow(lh->paragraph, &lh->layout, idx, &o, NULL, NULL, ref->hidden, count, &count)) !=
-            GLAYINLINE_OK ||
+    if ((lr = glayinline_layout_text_overflow(lh->paragraph, &lh->layout, ref->line, &o, NULL, NULL, ref->hidden, count,
+             &count)) != GLAYINLINE_OK ||
         count != ref->hidden_count) {
-      return lr != GLAYINLINE_OK ? to_glay(lr, &ie, error)
-                                 : fail(error, GLAY_ERR_INTERNAL, "layout-inline counted text-overflow's hidden clusters twice differently",
-                                       "layout-inline");
+      r = lr != GLAYINLINE_OK ? to_glay(lr, &ie, error)
+                              : fail(error, GLAY_ERR_INTERNAL, "layout-inline counted text-overflow's hidden clusters twice differently",
+                                    "layout-inline");
     }
   }
+done:
+  a->free_fn(a->ctx, extents);
+  return r;
+}
+
+GLAY_Result glay__inline_judge_overflow(void * ctx, const GLAY_Fragment * line, double x, double y, void ** attachment,
+    void (**release)(void * attachment), GLAY_Error * error) {
+  const GLAY_InlineJudge * judge = (const GLAY_InlineJudge *)ctx;
+  const LineRef * old = (const LineRef *)glay__fragment_attachment(line);
+  const OverflowJudged * j = old ? old->judged : NULL;
+  const GLAY_Allocator * a;
+  LineRef * ref;
+  GLAY_Result r;
+  if (!j) {
+    return fail(error, GLAY_ERR_INTERNAL, "A line to judge again holds nothing to judge it by", NULL);
+  }
+  a = old->h->a;
+  if (!(ref = (LineRef *)a->calloc_fn(a->ctx, 1, sizeof *ref))) {
+    return fail(error, GLAY_ERR_OOM, "Out of memory holding a line", NULL);
+  }
+  ref->h = old->h;
+  ref->line = old->line;
+  gcu_atomic_size_fetch_add(&ref->h->refs, 1);
+  if ((r = overflow_apply(ref, &j->o, j->atoms, j->count,
+           gmark_css_flow_axis(glay_fragment_flow(line), true) != GMARK_CSS_AXIS_HORIZONTAL, line, x, y, judge,
+           j->low, j->high, error)) != GLAY_OK) {
+    lineref_release(ref);
+    return r;
+  }
+  *attachment = ref;
+  *release = lineref_release;
   return GLAY_OK;
 }
 
@@ -10756,7 +10890,7 @@ static GLAY_Result emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_Unit c
       /* CSS Overflow 4, `text-overflow`: where the box clips, a mark in place of what overflows an edge whose value puts
          one. A line suppressed or with nothing on it has none. */
       if (!ph && !suppressed && em->marked &&
-          (r = overflow_line(p, em, flow, li, lh, idx, ref, out, error)) != GLAY_OK) {
+          (r = overflow_line(p, em, flow, li, lh, idx, ref, lb, error)) != GLAY_OK) {
         glay_fragment_builder_discard(lb);
         return r;
       }

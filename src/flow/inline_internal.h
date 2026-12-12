@@ -449,6 +449,18 @@ GLAY_Result glay__inline_measure(GLAY_InlineEnv * env, const GLAY_Box * box, con
     const GLAY_Size * percent_block, const GLAY_InlineAtom * atoms, size_t atom_count, const GLAY_Allocator * a, GLAY_Intrinsic * out, bool * clamped,
     GLAY_Error * error);
 
+/** What a block container judges its lines' `text-overflow` again with (glay__inline_judge_overflow()): the perspective it
+ * gives its children (NULL: none) and its element's box, whose children alone it reaches (CSS Transforms 2, 6). */
+typedef struct GLAY_InlineJudge {
+  const GLAY_FragmentTransform * perspective;
+  const GLAY_Box * owner;
+} GLAY_InlineJudge;
+
+/** A ::GLAY_FragmentJudge (core/fragment_internal.h) for a line `text-overflow` marks over transformed atomic inlines;
+ * `ctx` a ::GLAY_InlineJudge. */
+GLAY_Result glay__inline_judge_overflow(void * ctx, const GLAY_Fragment * line, double x, double y, void ** attachment,
+    void (**release)(void * attachment), GLAY_Error * error);
+
 /**
  * The glyph data of a line: for a line's fragment (one glay__inline_layout() made, which has no box), its line as
  * layout-inline laid it out, valid as long as the fragment is, and the paragraph's text its runs' byte offsets are

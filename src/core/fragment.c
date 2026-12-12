@@ -213,6 +213,7 @@ struct GLAY_Fragment {
   GLAY_FragmentMotion * motion;    /* a box with an offset path's (owned unless `base`) */
   GLAY_Fragment * base;            /* a placed copy's original, which owns the attachment and the motion parts */
   bool motion_inside;              /* a child has motion parts, or one in it has */
+  bool judge, judge_inside;        /* a line to judge again once its block has placed it; one in it is */
   GLAY_Fragment * next_free;
   size_t child_count;
   Child children[];
@@ -243,6 +244,7 @@ struct GLAY_FragmentBuilder {
   void * attachment;
   void (*release)(void * attachment);
   GLAY_FragmentMotion * motion;
+  bool judge;
   Child * children;
   size_t child_count;
   size_t child_capacity;
@@ -1068,6 +1070,11 @@ GLAY_Result glay_fragment_builder_finish(GLAY_FragmentBuilder * builder, GLAY_Fr
   f->release = builder->release;
   f->motion = builder->motion;           /* and its motion parts */
   f->base = NULL;
+  f->judge = builder->judge;
+  f->judge_inside = false;
+  for (size_t i = 0; i < builder->child_count; i++) {
+    f->judge_inside = f->judge_inside || builder->children[i].fragment->judge || builder->children[i].fragment->judge_inside;
+  }
   f->motion_inside = false;
   for (size_t i = 0; i < builder->child_count; i++) {
     f->motion_inside = f->motion_inside || builder->children[i].fragment->motion || builder->children[i].fragment->motion_inside;
@@ -1114,12 +1121,12 @@ static GLAY_Fragment * mutable_fragment(const GLAY_Fragment * f) {
 }
 
 /* A copy of `f` sharing what it holds: its children and break token referenced again, its attachment and motion parts
-   its original's, which it keeps a reference to. */
+   its original's, which it keeps a reference to (`f` itself where `f` is a copy with an attachment of its own). */
 static GLAY_Fragment * copy_of(const GLAY_Fragment * f, GLAY_Error * error) {
   const GLAY_Allocator * a = f->allocator;
   GLAY_Fragment * c = (GLAY_Fragment *)a->malloc_fn(a->ctx, sizeof(GLAY_Fragment) + f->child_count * sizeof(Child));
   if (!c) {
-    fail(error, GLAY_ERR_OOM, "Out of memory placing a box on its motion path", NULL);
+    fail(error, GLAY_ERR_OOM, "Out of memory copying a placed fragment", NULL);
     return NULL;
   }
   memcpy(c, f, sizeof(GLAY_Fragment) + f->child_count * sizeof(Child));
@@ -1129,7 +1136,7 @@ static GLAY_Fragment * copy_of(const GLAY_Fragment * f, GLAY_Error * error) {
   }
   c->break_token = glay_break_token_ref(f->break_token);
   c->release = NULL;
-  c->base = glay_fragment_ref(f->base ? f->base : mutable_fragment(f));
+  c->base = glay_fragment_ref(f->base && !f->release ? f->base : mutable_fragment(f));
   c->next_free = NULL;
   return c;
 }
@@ -1252,6 +1259,113 @@ GLAY_Result glay__fragment_builder_place(GLAY_FragmentBuilder * builder, GLAY_Fr
   }
   builder->allocator->free_fn(builder->allocator->ctx, placed);
   return r;
+}
+
+/* ---- lines judged again once placed (glay__fragment_builder_judge()) ---- */
+
+void glay__fragment_builder_set_judge(GLAY_FragmentBuilder * builder) {
+  builder->judge = true;
+}
+
+const GLAY_FragmentTransform * glay__fragment_builder_perspective(const GLAY_FragmentBuilder * builder) {
+  return builder->has_perspective ? &builder->perspective : NULL;
+}
+
+static GLAY_Result judge_one(const GLAY_Fragment * k, double x, double y, GLAY_FragmentJudge judge, void * ctx,
+    GLAY_Fragment ** out, GLAY_Error * error);
+
+/* Replace, in the `count` children of a fragment of flow `flow` and size `size` whose border box is at (x, y), each one
+   in which a line is judged anew. */
+static GLAY_Result judge_children(Child * children, size_t count, const GMARK_CSS_Flow * flow, GLAY_LogicalSize size, double x,
+    double y, GLAY_FragmentJudge judge, void * ctx, GLAY_Error * error) {
+  bool clamped = false;
+  for (size_t i = 0; i < count; i++) {
+    GLAY_Fragment * judged = NULL;
+    double cx, cy;
+    GLAY_Result r;
+    if (!children[i].fragment->judge && !children[i].fragment->judge_inside) {
+      continue;
+    }
+    child_origin(children[i].fragment, children[i].offset, flow, size, &cx, &cy, &clamped);
+    if ((r = judge_one(children[i].fragment, x + cx, y + cy, judge, ctx, &judged, error)) != GLAY_OK) {
+      return r;
+    }
+    if (judged) {
+      glay_fragment_unref(children[i].fragment);
+      children[i].fragment = judged; /* the reference moves */
+    }
+  }
+  return GLAY_OK;
+}
+
+/* `k`, a line or an anonymous box at (x, y) in the block container's border box: `*out` a copy with its lines judged
+   anew, or NULL where none is. A box of an element judged what is in it when it was finished. */
+static GLAY_Result judge_one(const GLAY_Fragment * k, double x, double y, GLAY_FragmentJudge judge, void * ctx,
+    GLAY_Fragment ** out, GLAY_Error * error) {
+  GLAY_Fragment * c;
+  GLAY_Result r;
+  *out = NULL;
+  if (!transparent(k)) {
+    return GLAY_OK;
+  }
+  if (!(c = copy_of(k, error))) {
+    return GLAY_ERR_OOM;
+  }
+  if (k->judge) {
+    void * attachment = NULL;
+    void (*release)(void *) = NULL;
+    if ((r = judge(ctx, k, x, y, &attachment, &release, error)) != GLAY_OK) {
+      glay_fragment_unref(c);
+      return r;
+    }
+    c->attachment = attachment;
+    c->release = release;
+  }
+  if (k->judge_inside && (r = judge_children(c->children, c->child_count, &c->flow, c->size, x, y, judge, ctx, error)) != GLAY_OK) {
+    glay_fragment_unref(c);
+    return r;
+  }
+  c->judge = c->judge_inside = false; /* judged: its new attachment holds nothing to judge it by again */
+  *out = c;
+  return GLAY_OK;
+}
+
+GLAY_Result glay__fragment_builder_judge(GLAY_FragmentBuilder * builder, GLAY_FragmentJudge judge, void * ctx, GLAY_Error * error) {
+  return judge_children(builder->children, builder->child_count, &builder->flow, builder->size, 0, 0, judge, ctx, error);
+}
+
+bool glay__fragment_seen(const GLAY_Fragment * f, double x, double y, const GLAY_FragmentTransform * perspective,
+    const GLAY_Box * owner, double bounds[4]) {
+  double at[16], m[16], tmp[16], w, h;
+  GLAY_Unit pw, ph;
+  Bounds b;
+  physical_size(&f->flow, f->size, &pw, &ph);
+  w = glay_unit_to_raw(pw) / 64.0;
+  h = glay_unit_to_raw(ph) / 64.0;
+  memset(m, 0, sizeof m);
+  m[0] = m[5] = m[10] = m[15] = 1.0;
+  if (perspective && owner && f->box && parent_element(f->box) == owner) {
+    memcpy(m, perspective->m, sizeof m);
+  }
+  translated(at, m, x, y);
+  if (f->has_transform) {
+    multiply(tmp, at, f->transform.m);
+    memcpy(at, tmp, sizeof at);
+  }
+  memset(&b, 0, sizeof b);
+  if (!project(at, 0, 0, w, h, &b)) {
+    return false;
+  }
+  bounds[0] = b.x0;
+  bounds[1] = b.y0;
+  bounds[2] = b.x1;
+  bounds[3] = b.y1;
+  return true;
+}
+
+void glay__fragment_child_origin(const GLAY_Fragment * f, size_t i, double * x, double * y) {
+  bool clamped = false;
+  child_origin(f->children[i].fragment, f->children[i].offset, &f->flow, f->size, x, y, &clamped);
 }
 
 GLAY_Result glay__fragment_place(const GLAY_Fragment * fragment, double x, double y, GLAY_FragmentThrough through,

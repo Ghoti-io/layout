@@ -154,6 +154,25 @@ typedef bool (*GLAY_FragmentThrough)(const GLAY_Fragment * fragment);
 GLAY_Result glay__fragment_builder_place(GLAY_FragmentBuilder * builder, GLAY_FragmentThrough through, GLAY_FragmentPlace place,
     void * ctx, GLAY_Error * error);
 
+/* A line whose marks (CSS Overflow 4, `text-overflow`) depend on where its transformed content is seen, which its
+   block container knows once it has placed what is in it: judged again there. `judge` gives the line at (x, y) px in
+   the block's border box its new attachment. */
+typedef GLAY_Result (*GLAY_FragmentJudge)(void * ctx, const GLAY_Fragment * line, double x, double y, void ** attachment,
+    void (**release)(void * attachment), GLAY_Error * error);
+void glay__fragment_builder_set_judge(GLAY_FragmentBuilder * builder);
+/* The perspective the builder's box gives its children; NULL none. */
+const GLAY_FragmentTransform * glay__fragment_builder_perspective(const GLAY_FragmentBuilder * builder);
+/* Judge every such line the builder holds, directly or in anonymous boxes, each replaced by a copy. */
+GLAY_Result glay__fragment_builder_judge(GLAY_FragmentBuilder * builder, GLAY_FragmentJudge judge, void * ctx, GLAY_Error * error);
+
+/* The bounds (x0, y0, x1, y1), px, of fragment `f`'s border box as it is seen with its border box's top-left corner at
+   (x, y): under its transform, and under `perspective` (NULL: none), in the coordinates x and y are in, where `owner`,
+   whose perspective it is, is the element `f`'s box is a child of. False where all of it is behind the viewer. */
+bool glay__fragment_seen(const GLAY_Fragment * f, double x, double y, const GLAY_FragmentTransform * perspective,
+    const GLAY_Box * owner, double bounds[4]);
+/* Where child `i` of `f` lies in it, physically, px. */
+void glay__fragment_child_origin(const GLAY_Fragment * f, size_t i, double * x, double * y);
+
 /* The same for one fragment at (x, y) px in its containing block: `*out` is a new reference, to the placed copy or to
    `fragment` itself. */
 GLAY_Result glay__fragment_place(const GLAY_Fragment * fragment, double x, double y, GLAY_FragmentThrough through,
