@@ -22,6 +22,7 @@
 // (CSS 2 §10.3.3, §10.6.3, §10.7, §8.3.1), the refusals, and the result cache against a layout from scratch
 // (design.md §12). Every expected length is worked from the section it names, not read off the implementation.
 
+#include <algorithm>
 #include <gtest/gtest.h>
 
 #include <ghoti.io/layout/layout.h>
@@ -1304,6 +1305,60 @@ TEST(Refusal, TheStrictFormFailsNamingTheFeature) {
       ASSERT_NE(e.field, nullptr) << k.body << k.sheet;
       EXPECT_STREQ(e.field, k.feature) << k.body << k.sheet;
     }
+  }
+}
+
+// Every display a later step builds is refused by name with that step: each keyword, and each value markup keeps as two
+// keywords.
+TEST(Refusal, DisplaysGoToTheirSteps) {
+  struct Case {
+    const char * declaration;
+    const char * want;
+  } cases[] = {
+      {"display:flex", "display: flex (6)"},
+      {"display:inline-flex", "display: inline-flex (6)"},
+      {"display:grid", "display: grid (6)"},
+      {"display:inline-grid", "display: inline-grid (6)"},
+      {"display:table", "display: table (7)"},
+      {"display:inline-table", "display: inline-table (7)"},
+      {"display:table-row-group", "display: table-row-group (7)"},
+      {"display:table-header-group", "display: table-header-group (7)"},
+      {"display:table-footer-group", "display: table-footer-group (7)"},
+      {"display:table-row", "display: table-row (7)"},
+      {"display:table-cell", "display: table-cell (7)"},
+      {"display:table-column-group", "display: table-column-group (7)"},
+      {"display:table-column", "display: table-column (7)"},
+      {"display:table-caption", "display: table-caption (7)"},
+      {"display:run-in flex", "display: a multi-keyword value (6)"},
+      {"display:run-in grid", "display: a multi-keyword value (6)"},
+      {"display:run-in table", "display: a multi-keyword value (7)"},
+  };
+  for (const Case & k : cases) {
+    Page p("<div id=a></div>", std::string("#a{") + k.declaration + "}", false, true);
+    Context cx(p, false);
+    GLAY_Error e{};
+    layout(cx, viewport(), GLAY_OK, &e);
+    ASSERT_EQ(cx.refused.features.size(), 1u) << k.declaration;
+    EXPECT_EQ(cx.refused.features[0], k.want) << k.declaration;
+  }
+}
+
+// anchor-size() in a sizing property is anchor positioning's (4), on the absolutely positioned box it can name an anchor
+// for; on any other box markup computes it to the initial value (CSS Anchor Positioning 1, "Resolution of
+// anchor-size()"), so nothing is refused.
+TEST(Refusal, AnchorSizesGoToAnchorPositioning) {
+  for (const char * property : {"width", "height", "min-width", "min-height", "max-width", "max-height"}) {
+    const std::string declaration = std::string(property) + ":anchor-size(--a width)";
+    Page p("<div id=a></div>", "#a{position:absolute;" + declaration + "}", false, true);
+    Context cx(p, false);
+    GLAY_Error e{};
+    layout(cx, viewport(), GLAY_OK, &e);
+    EXPECT_EQ(std::count(cx.refused.features.begin(), cx.refused.features.end(), std::string(property) + ": anchor-size() (4)"), 1)
+        << declaration;
+    Page q("<div id=a></div>", "#a{" + declaration + "}", false, true);
+    Context plain(q, false);
+    layout(plain, viewport(), GLAY_OK, &e);
+    EXPECT_TRUE(plain.refused.features.empty()) << declaration;
   }
 }
 

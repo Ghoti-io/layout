@@ -452,9 +452,9 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `image-orientation` | css-images | layout | 3 | 5 | implemented (not-a-length, not-a-length) |  | it swaps the natural width and height of a quarter-turned image |
 | `image-rendering` | css-images | paint | - | 5 |  |  |  |
 | `image-resolution` | css-images-4 | layout | 3 | 5 | implemented (not-a-length, not-a-length) |  | it scales the natural size |
-| `initial-letter` | css-inline | layout | 3 | - | implemented (not-a-length, not-a-length) |  | an initial letter is an exclusion that layout composes from ordinary paragraphs; a fractional size or a sink past it waits on layout-inline (1b) |
+| `initial-letter` | css-inline | layout | 3 | - | implemented (not-a-length, not-a-length) |  | an initial letter is an exclusion that layout composes from ordinary paragraphs (3); a size or sink past a thousand lines is refused for layout-inline (1b) |
 | `initial-letter-align` | css-inline | inline | 3 | - | implemented (not-a-length, not-a-length) |  | the alignment points are layout-inline's: its sizing of an inline letter's glyphs, and the root inline box's points, to which layout aligns an atomic letter and any letter's border box |
-| `initial-letter-wrap` | css-inline | inline | 3 | - | implemented (saturate, up) | yes | none, first, all and a length through layout-inline's exclusion (3); grid waits on layout-inline (1b); an atomic initial letter's glyph outline is read as its margin box |
+| `initial-letter-wrap` | css-inline | inline | 3 | - | implemented (saturate, up) | yes | none, first, all, grid and a length through layout-inline's exclusion (3); an atomic initial letter's glyph outline is read as its margin box |
 | `inline-size` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `inline-sizing` | css-inline | inline | 3 | - | implemented (not-a-length, not-a-length) |  | stretch of an inline box in its line: layout sizes its fragment to the line box (3), as layout-inline's inline-box rectangles do |
 | `input-security` | css-forms | none | - | - |  |  | form controls are the caller's replaced content, which the caller measures |
@@ -750,7 +750,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `text-anchor` | SVG | none | - | - |  |  | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |
 | `text-autospace` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `text-box` | css-inline | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
-| `text-box-edge` | css-inline | inline | 3 | - | implemented (not-a-length, not-a-length) |  | the edges of a block container's first and last lines (3); an inline box's, with its text-box-trim, wait on layout-inline (1b) |
+| `text-box-edge` | css-inline | inline | 3 | - | implemented (not-a-length, not-a-length) |  | the edges of a block container's first and last lines and, with text-box-trim, of an inline box's content area (3) |
 | `text-box-trim` | css-inline | inline | 3 | - | implemented (not-a-length, not-a-length) |  | layout asks layout-inline for the trim amounts at a block's first and last line |
 | `text-combine-upright` | css-writing-modes | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `text-decoration` | css-text-decor-4 | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
@@ -769,12 +769,12 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `text-emphasis-position` | css-text-decor-4 | inline | 3 | 5 | implemented (not-a-length, not-a-length) |  |  |
 | `text-emphasis-skip` | css-text-decor-4 | inline | 3 | 5 | implemented (not-a-length, not-a-length) |  |  |
 | `text-emphasis-style` | css-text-decor-4 | inline | 3 | 5 | implemented (not-a-length, not-a-length) |  | emphasis marks can increase the line's height; layout passes the marks (3, built), which stand in their text's half-leading and the previous line's, the line growing by the rest on the marks' side (CSS Ruby 1, 3.6) |
-| `text-fit` | css-text-5 | inline | 3 | - | implemented (not-a-length, not-a-length) | yes | layout-inline measures each line's factor (1b, built); layout lays each scaled line again as a line of its own (3), off beside an initial letter; a block with a ::first-line is refused (3.9) |
+| `text-fit` | css-text-5 | inline | 3 | - | implemented (not-a-length, not-a-length) | yes | layout-inline measures each line's factor (1b, built); layout lays each scaled line again as a line of its own (3), off beside an initial letter (3) |
 | `text-group-align` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `text-indent` | css-text-4 | inline | 3 | - | implemented (saturate, up) | yes |  |
 | `text-justify` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `text-orientation` | css-writing-modes | layout | 3 | - | implemented (not-a-length, not-a-length) |  |  |
-| `text-overflow` | css-overflow-4 | layout | 1b,3 | 5 | implemented (not-a-length, not-a-length) | yes | layout reads it where a box clips its lines: on a line that overflows an edge whose value is ellipsis or a <string>, layout-inline places the mark and says what it hides, which the line's fragment carries (3); a marked line holding a transformed atomic inline is refused for layout-inline (1b), which hides by the untransformed place; drawing the mark, leaving out what it hides, and clip and fade() are layout-paint's |
+| `text-overflow` | css-overflow-4 | layout | 1b,3 | 5 | implemented (not-a-length, not-a-length) | yes | layout reads it where a box clips its lines: on a line that overflows an edge whose value is ellipsis or a <string>, layout-inline places the mark and says what it hides, which the line's fragment carries (3); a transformed atomic inline on a marked line is judged by where it is seen (3); drawing the mark, leaving out what it hides, and clip and fade() are layout-paint's |
 | `text-rendering` | SVG | paint | - | 5 |  |  | a rendering hint: the shaper is not given it, and layout-paint's rasterizer may read it |
 | `text-shadow` | css-text-decor-4 | paint | - | 5b |  | yes | shadows are effects |
 | `text-size-adjust` | css-size-adjust | none | - | - |  | yes | adjusts the computed font size, which is markup's |

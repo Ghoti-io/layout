@@ -406,12 +406,12 @@ by hand, in the same way.
 | Replaced content: natural sizes, `aspect-ratio`, `object-fit`, `object-position` | 3 | the caller measures replaced content, form controls included, through an interface that comes with step 3 |
 | `calc()` with a percentage or a layout-time size | 3 | resolved at use from markup's unresolved expression |
 | Line clamping and `text-overflow` | 3 | built (3.7): the clamp point, the suppressed content, the automatic clamp point and the block overflow ellipsis (§12, "Line clamping"); `text-overflow`'s marks (§12, "`text-overflow`"); `continue: discard` waits on fragmentation (7); a `text-overflow` mark judges a transformed atomic inline by where it is seen |
-| Container queries | 3 | built (3.8): size, scroll-state and style queries and `cq*` units answered from the boxes, laid out again until the answers settle, with markup's report of which styles read a container (§12, "Container queries"); a replaced or generated query container and a scroll-state container on the root wait (3.9) |
+| Container queries | 3 | built (3.8): size, scroll-state and style queries and `cq*` units answered from the boxes, laid out again until the answers settle, with markup's report of which styles read a container (§12, "Container queries"); the box of a replaced element or a generated one has nothing in it to query it, and the root is no scroll container (§12) |
 | Positioned layout, anchor positioning, sticky geometry, the top layer, stacking contexts | 4 | |
 | Flex, grid and subgrid | 6 | |
 | Floats, clearance, exclusions, `shape-outside` | 7 | with layout-inline's exclusions in vertical writing modes and with text on both sides |
 | Tables, multi-column, pagination, regions and fragmentation | 7 | |
-| Ruby: `display: ruby` and the internal ruby boxes, the anonymous ruby boxes and pairing, `ruby-position`, `ruby-align`, `ruby-merge`, `ruby-overhang` | 3 | built (3.3h); what layout-inline's annotations cannot lay out is refused for it (1b, §12) |
+| Ruby: `display: ruby` and the internal ruby boxes, the anonymous ruby boxes and pairing, `ruby-position`, `ruby-align`, `ruby-merge`, `ruby-overhang` | 3 | built (3.3h, 3.9f); one combination layout-inline cannot lay out is refused for it (1b, §12) |
 | Vertical rhythm, line grids, text inside a shape, round displays | 7 | no pinned browser lays these out: built from the spec text with written cases |
 | The HTML Standard's rendering rules that have no computed value, which markup's opt-in presentational hints report rather than map: aligning descendants for an `align` attribute and an image's `align=middle` on the parent baseline (3, through `gmark_css_html_alignment()`); which box an image makes from its loading state, the widgets' rendering and intrinsic sizes (`field-sizing`, a `textarea`'s `cols` and `rows`), a `marquee`'s natural height (3); `clear` on an inline `br` (7); `col`, `colgroup`, `colspan` and `rowspan` (7); frameset grids (7) | 3, 7 | markup's legacy value parsers read the attributes |
 | The Quirks Mode Standard: quirks mode's block quirks (3.2), the line height calculation and blocks-ignore-line-height quirks (3.3e), the table quirks (7) | 3, 7 | the document mode is a layout context option; the block quirks and the line height quirks are applied (§12), and the table quirks act on content refused until their step builds it |
@@ -731,8 +731,7 @@ Intrinsic sizing (3.5) added 20 cases, from CSS Sizing 3 and 4 and CSS Text 4's
 `text-indent`: the min-content and max-content sizes of text and of nested
 blocks, forced breaks, inline box edges, anonymous blocks, `auto` margins in a
 contribution, cyclic percentages, the keywords in the inline and block axes and
-in min and max sizes, `stretch`, and indents. The score is 119 of 119 cases
-determined-correct, with none wrong and none refused. Fifteen values in five
+in min and max sizes, `stretch`, and indents. Fifteen values in five
 cases needed rulings, every one for Chromium, which follows the text where
 Firefox does not (§12, "Intrinsic sizing").
 
@@ -746,8 +745,7 @@ keyword and length on it, `top` and `bottom` on an inline box's text, line
 breaking around it, its margins (negative ones too), its contribution to its
 container's intrinsic sizes, one inside an inline box, one in right-to-left
 text, and an orthogonal one. Both pinned browsers agree on every value, so
-none needed a ruling. The score is 144 of 144 cases determined-correct, with
-none wrong and none refused.
+none needed a ruling.
 
 Markers (3.3c) added 25 cases, from CSS Lists 3 §3.1 to §3.5 and §4.5: ordered
 and unordered lists, decimal and string markers, outside and inside, a
@@ -762,18 +760,14 @@ has both; every earlier case is unchanged by it. Two cases needed rulings,
 both for Firefox: a tall outside marker's share of its list item's first line,
 which CSS Lists 3 leaves undefined and layout takes as Firefox does (§12,
 "Markers"), and the white space after an inside marker, which CSS Text 3
-§4.1.1 keeps because the marker's own is preserved. Three inside-marker cases
-are refused, because the marker's `white-space: pre` against its list item's
-`normal` waits on layout-inline (1b). `run-in` is in no pinned browser, so it
-has no case. The score is 166 of 169 cases determined-correct, with none wrong
-and three refused.
+§4.1.1 keeps because the marker's own is preserved. `run-in` is in no pinned browser, so it
+has no case.
 
 Font-relative lengths (§12) added one case, `ex`, `cap` and `ch` in Ahem at
 two sizes, which the answers program computes through the font-metric
 callbacks over its one font. Chromium's `ch` is 1/64 px short of Ahem's
 advance of "0" (exactly 1em), so the four values it reaches are ruled for
-Firefox. The score is 167 of 170 cases determined-correct, with none wrong
-and three refused.
+Firefox.
 
 Counter styles and `br` added 27 cases. Eleven are counter styles, from CSS
 Counter Styles 3 and CSS Lists 3 §3.4: `lower-roman`, `upper-alpha`, a large
@@ -793,10 +787,7 @@ square", and each browser draws one of its own size: the item's content is at
 26px in Chromium and at 19.22px, 1.5px lower, in Firefox, whose list is 21.5px
 tall. The text defines the symbol U+2022 and the suffix " ", two Ahem glyphs,
 so the content is ruled at 40px (neither browser), on the line's top, and the
-list at 20px (Chromium's, both). Two cases are refused: `clear` waits on floats
-(7), and a generated line feed under `pre` in a `normal` paragraph is white
-space other than its container's (1b). The score is 237 of 243 cases
-determined-correct, with none wrong and six refused.
+list at 20px (Chromium's, both). The `br` with `clear` is refused: `clear` waits on floats (7).
 
 The text properties (3.3f) added 36 cases, from CSS Fonts 4, CSS Text 4, CSS
 Text Decoration 4 and CSS Writing Modes 4: kerning, ligatures and letter-spacing,
@@ -825,14 +816,12 @@ length); `full-width` (Firefox; Chromium does not transform); Thai breaks betwee
 dictionary words, under `keep-all` too (Chromium; Firefox keeps the words on one
 line); `inter-character` justification puts no space after a line's last unit
 (Chromium); and shaping is not broken at an inline box boundary with no edges
-(Chromium). Two cases stay undetermined, because the text leaves the value to
+(Chromium). Two cases were undetermined, because the text leaves the value to
 the user agent: the scale of synthesized small capitals ("scaled versions of
 the glyphs for uppercase characters", CSS Fonts 4 §6.6), and the x-height and
 cap height `font-size-adjust` reads ("Some fonts contain reliable metrics",
 CSS Values 4, the `ex` unit), where Chromium reads the OS/2 table as layout does and
-Firefox measures otherwise. Two cases are refused: emphasis marks and
-`keep-all` on Thai (1b, §12 "The text properties"). The score is 269 of 279
-cases determined-correct, with none wrong and eight refused.
+Firefox measures otherwise.
 
 Those two are now settled. Small capitals are capitals "reduced to the size of
 the lowercase letters" (CSS Fonts 4), so the synthesized scale is the face's
@@ -871,8 +860,7 @@ an inline formatting context (CSS Inline 3; Chromium), and in
 as a length, 102.5px, between Chromium's float sum and Firefox's rounded
 advances. Both browsers set a plaintext paragraph with no strong character left
 to right, the default of UAX #9's rule P3, which layout had taken from the
-block's `direction` and now follows. The score is 304 of 312 cases
-determined-correct, with none wrong, none undetermined and eight refused.
+block's `direction` and now follows.
 
 Giving layout-inline the inline boxes as a tree (above, "Inline boxes") made
 two refused cases correct, `first-letter-in-span` and `text-thai-keep-all`
@@ -881,8 +869,7 @@ two refused cases correct, `first-letter-in-span` and `text-thai-keep-all`
 marks on 20px Ahem in lines of 30px and 24px. Chromium grows the line past the
 text's own half-leading (35px and 27px); Firefox keeps 30px and 24px, as the
 text allows (§12 "Emphasis marks"), and its five values are ruled for Firefox.
-The case is refused. The score is 306 of 313 cases determined-correct, with
-none wrong, none undetermined and seven refused.
+
 
 Taking layout-inline's annotation text shaped without the base's inline boxes,
 and the start edge of a box that begins at a forced break reported on the
@@ -892,16 +879,14 @@ inline boxes with edges, over and under, with and without half-leading) and
 `br-start-edge` (a start edge before a `br` and before a segment break `pre`
 keeps). The answers leave a fragment with no width out of an element's
 rectangle when it has a sized one, as `getBoundingClientRect()` does, which no
-earlier case had met. The score is 332 of 339 cases determined-correct, with
-none wrong, none undetermined and seven refused.
+earlier case had met.
 
 Ruby (3.3h) added nine cases, from CSS Ruby 1: an annotation over a base with
 and without half-leading, `rp`, an annotation over several characters under
 three `ruby-align` values and one wider than its base, several bases in one
 ruby and a ruby wider than its line, the anonymous ruby boxes and pairing,
 levels and annotation containers over and under, a line broken between rubies,
-`vertical-rl` and `vertical-lr` with over, under and inter-character, and
-`ruby-align: start`, which was refused then. 25 values are ruled. Firefox's are taken
+`vertical-rl` and `vertical-lr` with over, under and inter-character, and `ruby-align: start`. 25 values are ruled. Firefox's are taken
 where each base and annotation box spans its column (CSS Ruby 1, 3.1.1) and
 annotation containers stand on their sides (3.1.2, 4.1), where Chromium sizes
 the boxes to their own content and sets annotation containers in the line; and
@@ -921,8 +906,7 @@ algorithm contains the ratio in the square, so the image is 20px by 10px at
 20px, which is how layout sizes it. Both browsers make it 0.4em wide and leave
 less room after it than the space CSS puts there. The three text positions are
 ruled as lengths and the line heights for Chromium, as in
-`marker-image-outside`. The score is 341 of 349 cases determined-correct, with
-none wrong, none undetermined and eight refused.
+`marker-image-outside`.
 
 Overflow (3.6) added scroll values to the recordings, for every case, and 18
 cases, from CSS Overflow 3 and 4, CSS Scrollbars 1 and CSSOM View 1: `scroll`
@@ -947,8 +931,7 @@ are now ruled for Chromium (below, "An intrinsic size"). Measuring the viewport 
 viewport, which then shows a scrollbar in neither browser, since neither has
 that height; the case's html element was given `overflow: hidden`, which the
 viewport takes, and the viewport's 808px scrolling area is ruled as following
-from the html height. The score is 359 of 367 cases determined-correct, with
-none wrong, none undetermined and eight refused.
+from the html height.
 
 Containment (3.6) added 10 cases, from CSS Containment 2 and CSS Sizing 4:
 size containment in both axes and the inline axis with `contain-intrinsic-*`,
@@ -963,8 +946,7 @@ html element or the body has containment. Four values are ruled for Firefox:
 a size-contained box's content block size is its explicit intrinsic inner
 size, so its last child's block-end margin stays inside it (CSS Containment 2,
 3.2; CSS Sizing 4, 5.2; Chromium collapses it through), and the boxes after
-follow. The score is 369 of 377 cases determined-correct, with none wrong,
-none undetermined and eight refused.
+follow.
 
 Transforms (3.6) added 12 cases, from CSS Transforms 1 and 2 and Motion Path 1:
 a translation and its `-webkit-` alias, the order of the individual properties
@@ -982,24 +964,20 @@ are ruled for Chromium: a child's border box adds to its scroll container's
 scrollable overflow as its accumulated 3D transformation matrix projects it,
 which takes in the parent's perspective (CSS Overflow 3, 2.2; CSS Transforms 2,
 6), so `translateZ(50px)` under `perspective: 100px` doubles a 60px box to
-120px (Firefox has 110px). The score is 381 of 389 cases determined-correct,
-with none wrong, none undetermined and eight refused.
+120px (Firefox has 110px).
 
 Styling first lines and ruby from markup's parented styles added five cases: a
 ::first-letter inside a span of its own style, a block on a ::first-line's line
 (its line styled as the ::first-line made with it as parent, CSS Pseudo 4, 2.3;
 17 values ruled for Chromium, as Firefox does not apply an ancestor's
 ::first-line font there), a span of its own font on a ::first-line, a ruby
-holding a block, and ruby in right-to-left text, which is refused (1b, §12
-"Ruby"). The score was 385 of 394 cases determined-correct, with none wrong,
-none undetermined and nine refused. Placing inline boxes from layout-inline's
+holding a block, and ruby in right-to-left text. Placing inline boxes from layout-inline's
 box pieces, by their own direction, added four: edges on boxes whose direction
 is not their block's (17 values ruled for Firefox, whose positions are the
 exact sums of 25px advances where Chromium's are 1/64 px off them), the edges of
 empty inline boxes, and emphasis marks and ruby annotations no taller than
 twice their text's half-leading (8 values ruled for Firefox, CSS Ruby 1,
-#line-height: the line does not grow). The score was 389 of 398 cases
-determined-correct, with none wrong, none undetermined and nine refused.
+#line-height: the line does not grow).
 
 Overhang and each inline box's own white space added two cases and answered
 six refused ones. `ruby-overhang` hangs annotations longer than their bases
@@ -1018,12 +996,7 @@ sets `nowrap`, `pre`, `normal`, `pre-line` and `break-spaces` on inline boxes
 inside blocks that set others. Where a space ends a line, the white space of
 the box holding it decides (CSS Text 3, 5.1): Chromium makes the three lines
 that gives and Firefox two, and both put the inline box with the breaking
-spaces on two lines where its text is on three (3 values ruled). The cases
-refused for white space, `br-generated-newline-pre`, `marker-decimal-inside`,
-`marker-inside-empty-and-block` and `marker-inside-font-size`, and
-`ruby-align-start` are answered. `marker-image` is still refused, for an
-isolate around more than one text run. The score is 396 of 400 cases
-determined-correct, with none wrong, none undetermined and four refused.
+spaces on two lines where its text is on three (3 values ruled).
 
 ## 12. The layout context, block layout and inline layout
 
@@ -1036,28 +1009,29 @@ element's fragment is its one child. The context keeps the box tree and each
 box's last result between calls (below). A document mode is part of its
 options, because the quirks of the Quirks Mode Standard are layout's to apply.
 
-**Step 3 is built in slices**, and what a slice owns is refused by name until
-it lands. A refusal names the step that builds it:
+**Step 3 was built in slices**, listed here with what each built. All are
+built. What step 3 does not lay out is refused by name, with the later step or
+the library that owes it (below, "What is refused").
 
-| Slice | Builds |
+| Slice | Built |
 | --- | --- |
 | 3.1 | this section: the entry point, block boxes, block layout, the result cache |
-| 3.2 | the rest of box generation: `display: contents`, `list-item` and `::marker`, `::before` and `::after` with content, counters and quotation marks; the principal writing mode, orthogonal flows and writing modes in block layout; quirks mode's block quirks (built, below) |
+| 3.2 | the rest of box generation: `display: contents`, `list-item` and `::marker`, `::before` and `::after` with content, counters and quotation marks; the principal writing mode, orthogonal flows and writing modes in block layout; quirks mode's block quirks |
 | 3.3 | inline layout through layout-inline, and everything that holds text, in eight parts: |
-| 3.3a | inline formatting contexts: text and inline boxes, anonymous block boxes, inline box edges, line heights and the strut, the lines' baselines (built, below) |
-| 3.3b | atomic inlines (`inline-block`, `inline flow-root`, an inline of another writing mode) and the baseline model: `vertical-align: top` and `bottom`, `baseline-source`, `dominant-baseline` (built, below); `vertical-align: center` and the baselines other than the alphabetic one are layout-inline's to give (1b) |
-| 3.3c | markers placed inside and outside, `marker-side`, `font-variant-numeric`, inline list items, `run-in` (built, below); `quotes: auto` from CLDR's delimiters (built, below); `leader()` (built, below) |
-| 3.3d | `::first-line`, `::first-letter`, `initial-letter`, `text-box-trim`, decoration propagation (built, below); what layout-inline does not give is refused for it (1b), and the rest by name with its step |
-| 3.3e | the line height quirks of quirks and limited-quirks mode, the scripts that break by dictionary, the x-height and cap height measured from glyphs (built, below); what layout-inline does not give is refused for it (1b) |
-| 3.3f | the text properties: font features and variations, case transforms, line breaking, hyphenation by the caller's patterns, `tab-size`, justification and spacing, `inline-sizing`, `text-fit`, the content language (built, below); what layout-inline does not give is refused for it (1b) |
-| 3.3g | vertical text and bidi: inline formatting contexts in vertical writing modes, `text-orientation`, `sideways-rl` and `sideways-lr`, `text-combine-upright`, the central baseline, `unicode-bidi` on inline boxes and block containers, intrinsic sizes in vertical modes (built, below); what layout-inline does not give is refused for it (1b) |
-| 3.3h | ruby: the ruby container and internal ruby boxes, the anonymous ruby boxes and pairing, annotations laid out through layout-inline's, `ruby-position`, `ruby-align`, `ruby-merge`, `ruby-overhang` (built, below); what layout-inline's annotations cannot lay out is refused for it (1b), and the rest by name with its step |
-| 3.4 | replaced elements and aspect ratios: CSS 2's sizing of replaced elements, `aspect-ratio`, contain-fit sizing, `image-orientation`, `image-resolution`, `frame-sizing` and `appearance`, images in generated content and markers, the HTML Standard's rendering rules (built, below); `image-resolution: snap` and `object-view-box` built in 3.9; an image symbol of a counter style waits on what layout does not hold (3.9) |
-| 3.5 | intrinsic sizing: the measure operation and the intrinsic size keywords (built, below) |
-| 3.6 | overflow and containment: scrollable overflow, scroll containers and scrollports, `overflow-clip-margin`, `scrollbar-gutter` and `scrollbar-width` with the thickness from the caller's environment; `contain`, `content-visibility: hidden` and `contain-intrinsic-*`; the transforms' and motion's share of scrollable overflow (built, below); `content-visibility: auto`, a last remembered size, and what style containment does to `counter()` and quotation marks built in 3.9; an `offset-path` other than `none` built in 3.9e5 (below, "Motion paths"); `transform-style: preserve-3d`, and a perspective over a line's atomic inlines wait (3.9) |
-| 3.7 | line clamping: `line-clamp`, `max-lines`, `continue: collapse` and `-webkit-legacy`, `block-ellipsis`, `-webkit-line-clamp`, and `text-overflow`'s share of layout (built, below); `continue: discard` makes a fragmentation container (7), and what layout-inline does not give is refused for it (1b) |
-| 3.8 | container queries: `container-type` and `container-name`, size, scroll-state and style queries and `cq*` units answered from the boxes, the layout done again until the answers settle, `details` and its `::details-content` (built, below; its slot box, 3.9d4); a query container layout keeps no content box for and a scroll-state container on the root wait (3.9) |
-| 3.9 | the rest of step 3 |
+| 3.3a | inline formatting contexts: text and inline boxes, anonymous block boxes, inline box edges, line heights and the strut, the lines' baselines |
+| 3.3b | atomic inlines (`inline-block`, `inline flow-root`, an inline of another writing mode) and the baseline model: `vertical-align`, `baseline-source`, `dominant-baseline`, `alignment-baseline` |
+| 3.3c | markers placed inside and outside, `marker-side`, `font-variant-numeric`, inline list items, `run-in`, `quotes: auto` from CLDR's delimiters, `leader()` |
+| 3.3d | `::first-line`, `::first-letter`, `initial-letter`, `text-box-trim`, decoration propagation |
+| 3.3e | the line height quirks of quirks and limited-quirks mode, the scripts that break by dictionary, the x-height and cap height measured from glyphs |
+| 3.3f | the text properties: font features and variations, case transforms, line breaking, hyphenation by the caller's patterns, `tab-size`, justification and spacing, `inline-sizing`, `text-fit`, the content language |
+| 3.3g | vertical text and bidi: inline formatting contexts in vertical writing modes, `text-orientation`, `sideways-rl` and `sideways-lr`, `text-combine-upright`, the central baseline, `unicode-bidi` on inline boxes and block containers, intrinsic sizes in vertical modes |
+| 3.3h | ruby: the ruby container and internal ruby boxes, the anonymous ruby boxes and pairing, annotations laid out through layout-inline's, `ruby-position`, `ruby-align`, `ruby-merge`, `ruby-overhang` |
+| 3.4 | replaced elements and aspect ratios: CSS 2's sizing of replaced elements, `aspect-ratio`, contain-fit sizing, `object-view-box`, `image-orientation`, `image-resolution`, `frame-sizing` and `appearance`, images in generated content, markers and counter styles, the HTML Standard's rendering rules |
+| 3.5 | intrinsic sizing: the measure operation and the intrinsic size keywords |
+| 3.6 | overflow and containment: scrollable overflow, scroll containers and scrollports, `overflow-clip-margin`, `scrollbar-gutter` and `scrollbar-width` with the thickness from the caller's environment; `contain`, `content-visibility` and `contain-intrinsic-*` with the last remembered size, style containment's scoping of counters and quotation marks; the transforms' and motion's share of scrollable overflow, `preserve-3d` and perspective |
+| 3.7 | line clamping: `line-clamp`, `max-lines`, `continue: collapse` and `-webkit-legacy`, `block-ellipsis`, `-webkit-line-clamp`, and `text-overflow`'s share of layout; `continue: discard` makes a fragmentation container (7) |
+| 3.8 | container queries: `container-type` and `container-name`, size, scroll-state and style queries and `cq*` units answered from the boxes, the layout done again until the answers settle, `details` and its `::details-content` |
+| 3.9 | orthogonal flows, block alignment and margin trimming, `zoom`, `calc-size()`, the initial-letter set and motion paths |
 
 **Box generation.** An element makes a block box when its `display` is
 `block` or `flow-root` (the root's display is blockified, CSS Display 3 §2.7),
