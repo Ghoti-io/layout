@@ -2687,7 +2687,13 @@ moves every line down by the difference; the block grows to hold a letter that
 reaches below its last line. Its fragment is its border box with its baseline
 where it was put, carrying its own laid-out line
 (`glay__inline_fragment_letter()`). Its exclusion of the blocks after its own,
-as a float's, is step 7's. The kerned inset of §7.5 is not taken (1b).
+as a float's, is step 7's. An inline initial letter with an automatic inline
+size and zero padding and borders is kerned (CSS Inline 3, Inline Kerning): its
+margin box is inset on the line's start side by the distance between its
+glyphs' outlines and where their advances begin, so that the outlines start
+where its content box would. The bearing is layout-inline's ink box against its
+runs' positions, the inset is negative where the outlines reach past the pen,
+and each line of a letter of several has its own where its start edge is drawn.
 An `initial-letter-wrap` length moves the first line's start by it; its
 percentages are "relative to logical width of (last fragment of) initial
 letter" (§7.5), the letter's border box, which is known once its paragraph is

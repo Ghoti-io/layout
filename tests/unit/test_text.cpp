@@ -26,6 +26,9 @@
 
 #include "test_helpers.h"
 
+#include <ghoti.io/font/metrics.h>
+#include <ghoti.io/font/outline.h>
+
 extern "C" {
 #include "../../src/flow/inline_internal.h"
 #include "../../src/flow/text_internal.h"
@@ -1766,5 +1769,103 @@ TEST(TextBoxTrim, AnInlineBoxTrimsItsContentArea) {
     ASSERT_NO_FATAL_FAILURE(lay(cx, l));
     EXPECT_TRUE(cx.refused.features.empty()) << k.sheet << ": " << cx.all();
     EXPECT_EQ(l.at(p.el("#s")), k.box) << k.sheet;
+  }
+}
+
+// The first ::first-letter fragment below `f`, its border box's physical offset from `f` added to `at`.
+const GLAY_Fragment * first_letter_below(const GLAY_Fragment * f, int32_t ox, int32_t oy, Rect * at) {
+  const GMARK_CSS_Flow * flow = glay_fragment_flow(f);
+  GLAY_LogicalSize own = glay_fragment_size(f);
+  const bool row = glay_flow_inline_is_horizontal(flow);
+  for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+    const GLAY_Fragment * k = glay_fragment_child(f, i);
+    GLAY_LogicalRect lr{};
+    lr.offset = glay_fragment_child_offset(f, i);
+    lr.size = glay_fragment_size_in(k, flow);
+    GLAY_PhysicalRect pr{};
+    bool clamped = false;
+    EXPECT_EQ(glay_logical_to_physical(flow, row ? own.inline_size : own.block_size, row ? own.block_size : own.inline_size, &lr, &pr,
+                  &clamped),
+        GLAY_OK);
+    Rect r{ox + glay_unit_to_raw(pr.x), oy + glay_unit_to_raw(pr.y), glay_unit_to_raw(pr.width), glay_unit_to_raw(pr.height)};
+    const GLAY_Box * b = glay_fragment_box(k);
+    if (b && glay_box_pseudo(b) == GLAY_PSEUDO_FIRST_LETTER) {
+      *at = r;
+      return k;
+    }
+    if (const GLAY_Fragment * found = first_letter_below(k, r.x, r.y, at)) {
+      return found;
+    }
+  }
+  return nullptr;
+}
+
+// CSS Inline 3, Inline Kerning: a non-atomic initial letter with an automatic inline size and zero padding and borders is
+// kerned by its start side bearing, so that its glyph's outline starts where its content box would have: the box stands
+// that far before the line's start, and after it where the bearing is negative. On the right in a right-to-left line. A
+// letter with padding is not kerned. The bearings are read from the pinned face's own outlines.
+TEST(InitialLetterKern, TheGlyphsOutlineStartsAtTheLinesStart) {
+  struct Case {
+    const char * sheet;
+    bool rtl, kerned;
+  } cases[] = {
+      {"", false, true},
+      {"#a::first-letter{padding-left:1px}", false, false},
+      {"#a{direction:rtl}", true, true},
+      {"#a{direction:rtl} #a::first-letter{padding-right:1px}", true, false},
+  };
+  for (const char * letter : {"H", "O", "J", "A", "E"}) {
+    for (const Case & k : cases) {
+      Page p(std::string("<div id=a>") + letter + "ambur gefon stiv hamburg hamburg</div>",
+          std::string("body{margin:0;font:20px/40px Lato} #a{width:300px} #a::first-letter{initial-letter:2} ") + k.sheet);
+      TextContext cx(p);
+      Laid laid;
+      lay(cx, laid);
+      Rect at{0, 0, 0, 0};
+      const GLAY_Fragment * f = first_letter_below(glay_layout_result_fragment(laid.result), 0, 0, &at);
+      ASSERT_NE(f, nullptr) << letter << k.sheet;
+      const char * text = nullptr;
+      size_t n = 0;
+      const GLAYINLINE_Line * line = glay__inline_fragment_letter(f, &text, &n);
+      ASSERT_NE(line, nullptr) << letter << k.sheet;
+      ASSERT_EQ(line->run_count, 1u);
+      ASSERT_EQ(line->runs[0].glyph_count, 1u);
+      const GLAYINLINE_LineRun & run = line->runs[0];
+      GFNT_Outline * outline = nullptr;
+      ASSERT_EQ(gfnt_face_glyph_outline(run.face, run.glyphs[0].glyph, run.variation, nullptr, &outline, nullptr), GFNT_OK);
+      GFNT_Box box;
+      ASSERT_EQ(gfnt_outline_bounds(outline, &box), GFNT_OK);
+      gfnt_outline_destroy(outline);
+      int32_t advance = 0;
+      ASSERT_EQ(gfnt_face_glyph_advance(run.face, run.glyphs[0].glyph, run.variation, &advance, nullptr), GFNT_OK);
+      uint16_t units = 0;
+      ASSERT_EQ(gfnt_face_units_per_em(run.face, &units, nullptr), GFNT_OK);
+      // The start side bearing, px: the outline's distance from the pen on the side the line begins.
+      const double bearing = (k.rtl ? advance - box.x_max / 64.0 : box.x_min / 64.0) * run.size / units;
+      const double expected = k.kerned ? -bearing : 0;
+      const double got = k.rtl ? (double)(at.x + at.w - px(300)) / 64 * -1 : (double)at.x / 64;
+      EXPECT_NEAR(got, expected, 1.5 / 64) << letter << k.sheet << " bearing " << bearing << " size " << run.size;
+      if (k.kerned && (std::string(letter) == "H" || std::string(letter) == "E")) {
+        EXPECT_GT(bearing, 0.5) << letter << ": a letter with no bearing could not show the kern";
+      }
+    }
+  }
+}
+
+// A letter too long for its line is kerned where its start edge is: on the first of its lines, and under
+// `box-decoration-break: clone`, which draws that edge on every line, on each.
+TEST(InitialLetterKern, ALetterOfSeveralLinesIsKernedWhereItsStartEdgeIs) {
+  for (bool clone : {false, true}) {
+    Page p("<div id=a><span id=s>HH HH</span> x y z</div>",
+        std::string("body{margin:0;font:20px/40px Lato} #a{width:150px} #s{initial-letter:2}") +
+            (clone ? " #s{box-decoration-break:clone}" : ""));
+    TextContext cx(p);
+    Laid laid;
+    lay(cx, laid);
+    const std::vector<Rect> & pieces = laid.rects[p.el("#s")];
+    ASSERT_EQ(pieces.size(), 2u) << clone;
+    // H's bearing at the letter's 75.71px (the test above reads it from the face): 6.70px.
+    EXPECT_NEAR(pieces[0].x, -px(6.7), 1) << clone;
+    EXPECT_NEAR(pieces[1].x, clone ? -px(6.7) : 0, 1) << clone;
   }
 }

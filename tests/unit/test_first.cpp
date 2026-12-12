@@ -1368,11 +1368,13 @@ TEST(InitialLetter, UnderPlaintextItIsAtTheFirstLinesStart) {
   ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
   ASSERT_EQ(l.letters[p.el("#a")].size(), 1u);
-  EXPECT_EQ(l.letters[p.el("#a")][0], R(155, 0, 45, 45));
-  // ב (20px) at the start of the room beside the letter, 135 to 155, then a space and גד.
-  EXPECT_EQ(l.at(p.el("#s")), R(75, 0, 40, 20));
-  // The second line, beside the letter too, is set from the right short of it: וז at 115 to 155.
-  EXPECT_EQ(l.at(p.el("#u")), R(115, 20, 40, 20));
+  EXPECT_EQ(l.letters[p.el("#a")][0], R(160.625, 0, 45, 45));
+  // The letter is kerned by its start side bearing (CSS Inline 3, Inline Kerning), א's on the right being 5.625px at its
+  // size, so it stands that far past the line's start, and the room beside it is as much wider: ב (20px) at its start,
+  // then a space and גד.
+  EXPECT_EQ(l.at(p.el("#s")), R(80.625, 0, 40, 20));
+  // The second line, beside the letter too, is set from the right short of it.
+  EXPECT_EQ(l.at(p.el("#u")), R(120.640625, 20, 40, 20));
   ASSERT_EQ(l.letters[p.el("#b")].size(), 1u);
   EXPECT_EQ(l.letters[p.el("#b")][0], R(0, 60, 45, 45));
   EXPECT_EQ(l.at(p.el("#t")), R(85, 60, 40, 20));

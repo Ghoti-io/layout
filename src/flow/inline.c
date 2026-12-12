@@ -2190,6 +2190,28 @@ static bool bidi_text(const char * t, size_t n) {
   return false;
 }
 
+/* The direction of the first strong character of `t`, what an isolate holds passed over (UAX #9, P2): 1 right to left,
+   0 left to right, -1 none. */
+static int first_strong(const char * t, size_t n) {
+  size_t isolates = 0;
+  for (size_t i = 0; t && i < n;) {
+    uint32_t cp = 0;
+    size_t m = guni_utf8_decode(t + i, n - i, &cp, NULL);
+    GUNI_BidiClass k = guni_bidi_class(cp);
+    i += m ? m : 1;
+    if (k == GUNI_BIDI_LRI || k == GUNI_BIDI_RLI || k == GUNI_BIDI_FSI) {
+      isolates++;
+    }
+    else if (k == GUNI_BIDI_PDI) {
+      isolates -= isolates ? 1 : 0;
+    }
+    else if (!isolates && (k == GUNI_BIDI_L || k == GUNI_BIDI_R || k == GUNI_BIDI_AL)) {
+      return k != GUNI_BIDI_L;
+    }
+  }
+  return -1;
+}
+
 /* ---- an annotation's content: its text, its boxes and atomic inlines, and the rubies nested in it ---- */
 
 typedef struct RubyBuf {
@@ -3309,6 +3331,8 @@ typedef struct Letter {
   double line_left, line_room;
   double need;
   double start_edges; /* its inline-start margin, border and padding where they are on its last line, else 0 */
+  double kern;        /* its kern there (letter_kern()), an inset of its margin box on the line's start side */
+  bool kern_far;      /* that side is the far one of the axis layout-inline's positions grow along */
   size_t last_line;   /* the line of `h`'s layout that is its line on the first line of the normal text (0 but where
                          that line is empty, letter_lines()) */
   /* The line boxes of its lines before the last (letter_only_make()): the block container's paragraph laid out from its
@@ -6844,6 +6868,41 @@ static double align_offset(GLAYINLINE_Align align, GLAYINLINE_AlignLast last, bo
   }
 }
 
+/* How far an inline initial letter's margin box is kerned on its inline-start side for line `l` of its content (CSS
+   Inline 3, Inline Kerning): "If the initial letter is a non-atomic inline with an automatic inline size and zero
+   padding and borders, its margin box is kerned (negatively inset) by the distance from the start edge of its content
+   box to the point in the content that would have been placed at the start edge of the line box if it were not an
+   initial letter (i.e. the distance between its glyph bounding box and its start side bearing). This inset is
+   effectively an additional inline-start margin on the box." So the glyphs' outlines start where the box's content
+   would: `l`'s ink box against where its glyphs' advances begin, on the side the block's first line starts at
+   (Letter::kern_far). Negative where the outlines reach past the pen, which moves the
+   box in. 0 where the conditions do not hold, or the line has no outline or begins with an atomic inline, which has no
+   side bearing. */
+static double letter_kern(const Build * b, const Elem * e, const GLAYINLINE_Line * l) {
+  const Letter * L = &b->letter;
+  const bool column = vertical_flow(b->flow), far = L->kern_far;
+  const GLAYINLINE_LineRun * start = NULL;
+  double pen = 0, ink;
+  if (!L->auto_inline || e->bps != 0 || e->bpe != 0 || e->block_before != 0 || e->block_after != 0 ||
+      !(l->ink.width > 0 && l->ink.height > 0)) {
+    return 0;
+  }
+  for (size_t i = 0; i < l->run_count; i++) {
+    /* Where the run's advance begins and ends, its edge with the smaller coordinate first, whichever way it reads. */
+    const GLAYINLINE_LineRun * run = &l->runs[i];
+    double at = run->pos + (far ? run->advance : 0);
+    if (run->glyph_count && (!start || (far ? at > pen : at < pen))) {
+      pen = at;
+      start = run;
+    }
+  }
+  if (!start || start->object) {
+    return 0;
+  }
+  ink = column ? l->ink.y + (far ? l->ink.height : 0) : l->ink.x + (far ? l->ink.width : 0);
+  return far ? pen - ink : ink - pen;
+}
+
 /* Line `k` of a multi-line initial letter `L` before its last (letter_lines()), the letter's Elem being `e` in its block
    container's paragraph `b`: its border box's left and inline size in its line box, px, from the left of the block's
    content box; and where its own paragraph's line `k` begins in its content box (`*dx`, as Build::frag_dx). Its edges
@@ -6864,7 +6923,7 @@ static GLAY_Result letter_line_box(const Build * b, const Elem * e, size_t k, do
   bool far = box_far_start(e), start_on = k == 0 || e->cloned, end_on = e->cloned;
   double ml = far ? (end_on ? e->me : 0) : (start_on ? e->ms : 0), mr = far ? (start_on ? e->ms : 0) : (end_on ? e->me : 0);
   double bl = far ? (end_on ? e->bpe : 0) : (start_on ? e->bps : 0), br = far ? (start_on ? e->bps : 0) : (end_on ? e->bpe : 0);
-  double lo = l->offset, hi = l->offset + l->extent, text;
+  double lo = l->offset, hi = l->offset + l->extent, text, kern;
   GLAY_Unit auto_inline, pb_inline, m_inline, used;
   GLAY_Result r;
   if (L->auto_inline) {
@@ -6892,12 +6951,14 @@ static GLAY_Result letter_line_box(const Build * b, const Elem * e, size_t k, do
     return r;
   }
   *width = glay_unit_to_px(used);
+  kern = start_on ? letter_kern(b, e, l) : 0;
   if (margins) {
-    margins[0] = ml;
-    margins[1] = mr;
+    margins[0] = ml - (L->kern_far ? 0 : kern);
+    margins[1] = mr - (L->kern_far ? kern : 0);
   }
   if (L->auto_inline) {
-    *left = lo - bl;
+    /* (The line was broken with the margin unkerned: the box and its content move by the kern together.) */
+    *left = lo - bl + (L->kern_far ? kern : -kern);
     *dx = bl - lo;
   }
   else {
@@ -6959,6 +7020,9 @@ static GLAY_Result letter_lines(Para * p, const Elem * e, double one_line, bool 
   room = room > 0 ? room : 0;
   L->line_left = (far_start(b->flow) ? 0 : ind) + outer_left;
   L->line_room = room;
+  if (h->layout.line_count) {
+    one_line -= letter_kern(b, e, &h->layout.lines[0]);
+  }
   if (!forced && (!L->auto_inline || one_line <= room + 1e-9)) {
     return GLAY_OK;
   }
@@ -7040,12 +7104,11 @@ static GLAY_Result letter_lines(Para * p, const Elem * e, double one_line, bool 
   L->start_on = e->cloned;
   /* What measuring needs: the most room a line before the last takes, its indent included (line_need()). */
   for (size_t k = 0; k + 1 < n; k++) {
-    double left = 0, width = 0, dx = 0, need;
-    const bool start_on = k == 0 || e->cloned;
-    if ((r = letter_line_box(b, e, k, &left, &width, &dx, NULL, clamped, error)) != GLAY_OK) {
+    double left = 0, width = 0, dx = 0, margins[2] = {0, 0}, need;
+    if ((r = letter_line_box(b, e, k, &left, &width, &dx, margins, clamped, error)) != GLAY_OK) {
       return r; /* (`w` is the letter's now) */
     }
-    need = (start_on ? e->ms : 0) + width + (e->cloned ? e->me : 0) + ind + outer;
+    need = margins[0] + width + margins[1] + ind + outer;
     L->need = need > L->need ? need : L->need;
   }
   return GLAY_OK;
@@ -7086,6 +7149,15 @@ static GLAY_Result initial_make(Para * p, const GMARK_CSS_Computed_Style * cs, c
   read_initial(env, e->style, &in);
   read_letter_align(env, e->style, &align, &border_box);
   read_letter_wrap(env, e->style, &wrap);
+  L->kern_far = far_start(b->flow);
+  if (bidi_kind(env, cs) == GLAYINLINE_UNICODE_BIDI_PLAINTEXT) {
+    /* CSS Text 3, 7.3: under `plaintext` a line's start side is its bidi paragraph's, which its first strong character
+       decides (UAX #9, P2 and P3): the block's text's, in which the letter is one neutral object. */
+    int strong = first_strong(b->text, b->length);
+    if (strong >= 0) {
+      L->kern_far = far_start(b->flow) != ((strong == 1) != (gmark_css_flow_used_direction(b->flow) == GMARK_CSS_DIRECTION_RTL));
+    }
+  }
   if ((r = letter_frame(env, b->root_box, cs, body, e->style, b->root_size, &fr, clamped, error)) != GLAY_OK) {
     return r;
   }
@@ -7253,6 +7325,7 @@ static GLAY_Result initial_make(Para * p, const GMARK_CSS_Computed_Style * cs, c
     else {
       L->box_top = ib.baseline - above - e->block_before;
     }
+    L->kern = L->start_on && h->layout.line_count > L->last_line ? letter_kern(b, e, &h->layout.lines[L->last_line]) : 0;
     L->start_edges = bps + ms;
   }
   L->top = L->box_top - glay_unit_to_px(bs.value);
@@ -7261,7 +7334,7 @@ static GLAY_Result initial_make(Para * p, const GMARK_CSS_Computed_Style * cs, c
   L->wrap.wrap = wrap;
   L->wrap.letter_baseline = ib.baseline;
   /* The exclusion is the margin box's: the glyphs' advance and what the box's own inline size adds to it after them. */
-  L->wrap.margin_start = L->start_edges;
+  L->wrap.margin_start = L->start_edges - L->kern; /* (the exclusion is measured from the line's start) */
   L->wrap.margin_end = (L->box_width - (L->start_on ? e->bps : 0) - L->text_width) + e->me;
   L->wrap.adjust = wrap == GLAYINLINE_INITIAL_LETTER_WRAP_LENGTH ? letter_wrap_adjust(env, e->style, L->box_width, clamped) : 0;
   /* `first`, and a length, which "behaves the same as first except that the adjustment to the first line is given
@@ -9342,6 +9415,7 @@ typedef struct Room {
   double width;
   const Letter * letter; /* NULL: none */
   double first_top;
+  bool started; /* the first line box has been asked for, and `first_top` is its top as layout-inline holds it */
   bool rtl;
   size_t from; /* where the paragraphs' lines begin: a multi-line initial letter's start (Letter::from), else 0 */
 } Room;
@@ -9352,6 +9426,13 @@ static GLAYINLINE_Result room_box(void * ctx, double top, double height, GLAYINL
   double take = 0, hint = 0; /* (0: no hint) */
   if (!capacity) {
     return GLAYINLINE_ERR_LIMIT;
+  }
+  if (!room->started) {
+    /* The first box asked for is the first line's, at the flow's top as layout-inline holds it: in its own units,
+       which a top that is not a whole number of them is rounded to. Every later line is measured from that, so that a
+       first line rounded down or up is not taken for one after it. */
+    ((Room *)ctx)->started = true;
+    ((Room *)ctx)->first_top = top;
   }
   if (room->letter && room->letter->on && top > room->first_top) {
     double rel = top - room->first_top;
@@ -9453,6 +9534,7 @@ static GLAY_Result lay_paragraphs(Para * o, Para * f, Room * room, double top, L
   fo.top = top;
   fo.policy = GLAYINLINE_FLOW_PROGRESS;
   room->first_top = top;
+  room->started = false;
   /* After a multi-line initial letter's lines before its last, from the letter, its last line being the first line
      (letter_only_make()). */
   fo.start_byte = room->from;
@@ -9854,7 +9936,7 @@ static GLAY_Result letter_on_line(Build * b, const GLAYINLINE_LineRun * run, siz
   if (last) {
     /* Its start margin on the side its own direction names (CSS 2 §8.6), as it was read (enter()), where its start
        edges are on this line (letter_lines()). */
-    left = run->pos + (box_far_start(e) ? e->me : (L->start_on ? e->ms : 0));
+    left = run->pos + (box_far_start(e) ? e->me : (L->start_on ? e->ms : 0)) - (L->kern_far ? 0 : L->kern);
     dx = box_far_start(e) ? e->bpe : (L->start_on ? e->bps : 0);
   }
   else {
