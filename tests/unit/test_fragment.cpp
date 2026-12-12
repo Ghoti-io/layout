@@ -62,9 +62,10 @@ void CFree(void *, void * p) {
 }
 const GLAY_Allocator kCounting = {nullptr, CMalloc, CCalloc, CRealloc, CFree};
 
-// Boxes are opaque here; any distinct addresses do.
+// Boxes are opaque here and belong to no tree. The builder asks a box what kind it is, so each is zeroed room for a
+// whole one (more than a box takes; a read past it is one AddressSanitizer reports): a named box with no node.
 struct FakeBox {
-  int id;
+  alignas(16) unsigned char bytes[4096];
 };
 FakeBox g_boxes[4];
 const GLAY_Box * Box(int i) { return (const GLAY_Box *)&g_boxes[i]; }
