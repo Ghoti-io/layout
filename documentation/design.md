@@ -594,6 +594,13 @@ the cases the driver measures the thickness of a scrollbar and of a
 `scrollbar-width: thin` one on a page of its own (15px and 10px in Chromium,
 12px and 6px in Firefox), and the recording's header carries them.
 
+A recorded value must be the same every time the case is recorded. One browser
+behaviour is not: Chromium can place the first box on a `ray()` in a containing
+block before it knows that block's size, and does not place it again until
+something else lays the block out, so the box is measured sometimes on its path
+and sometimes unmoved. `motion-distance-rules` therefore begins that block with
+such a box that is not measured (it has no `id`).
+
 Two values agree when they are the same length (`c × 60 = f × 64`). Layout
 answers each case once in each browser's environment, with that browser's
 scrollbar thicknesses (layout holds no browser's number), and its value for a

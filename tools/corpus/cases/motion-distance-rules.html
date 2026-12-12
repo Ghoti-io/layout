@@ -4,6 +4,9 @@
 <meta name="spec" content="motion-1 2.5; motion-1 2.1.1; motion-1 2.8">
 <meta name="assert" content="The used offset distance: a ray() with contain is shortened by half the box's larger side and the distance clamped to it; a basic shape is a closed loop and wraps; a path() or shape() whose last command does not close it is clamped to its ends; at a cusp (the first derivative zero) offset-rotate: auto takes a direction between the opposite incoming and outgoing ones.">
 <link rel="stylesheet" href="/fonts/ahem.css">
+<!-- #r1's first box is not measured. Chromium can place the first box on a ray() in a containing block before it knows
+     that block's size, and does not place it again until something else lays the block out, so a first box that was
+     measured was recorded sometimes on its path and sometimes unmoved. -->
 <style>
 html, body { margin: 0; padding: 0; }
 body { font: 20px/1 Ahem; }
@@ -15,4 +18,4 @@ body { font: 20px/1 Ahem; }
 #r5 .k { offset-path: shape(from 10px 10px, hline to 50px); offset-distance: 150%; }
 #r6 .k { offset-path: path('M 0 0 C 160 0 160 0 0 0'); offset-distance: 50%; offset-rotate: auto; width: 40px; }
 </style>
-<div id=r1><div class=k id=k1></div><div class=k id=k2></div></div><div class=c id=r2><div class=k></div></div><div class=c id=r3><div class=k></div></div><div class=c id=r4><div class=k></div></div><div class=c id=r5><div class=k></div></div><div class=c id=r6><div class=k></div></div>
+<div id=r1><div class=k></div><div class=k id=k1></div><div class=k id=k2></div></div><div class=c id=r2><div class=k></div></div><div class=c id=r3><div class=k></div></div><div class=c id=r4><div class=k></div></div><div class=c id=r5><div class=k></div></div><div class=c id=r6><div class=k></div></div>
