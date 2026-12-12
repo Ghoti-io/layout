@@ -2342,20 +2342,6 @@ static size_t base_segment(const GLAY_RubyPlan * plan, size_t i) {
   return SIZE_MAX;
 }
 
-/* The segment base `i` of `plan` is in, `prev` that of the base before it: its annotations' (base_segment()), and for
-   inter-base white space that no annotation spans, that of the bases either side of it in one segment (inter-segment
-   white space is in none). */
-static size_t base_segment_in(const GLAY_RubyPlan * plan, size_t i, size_t prev) {
-  size_t s = base_segment(plan, i), next = i + 1;
-  if (s != SIZE_MAX || plan->bases[i].kind != GLAY_RUBY_BASE_SPACE || prev == SIZE_MAX) {
-    return s;
-  }
-  while (next < plan->base_count && plan->bases[next].kind == GLAY_RUBY_BASE_SPACE) {
-    next++;
-  }
-  return next < plan->base_count && base_segment(plan, next) == prev ? prev : SIZE_MAX;
-}
-
 static GLAY_Result nested_put(GLAY_InlineEnv * env, const GLAY_Box * k, const GLAY_Box * end, size_t cur, AnnMake * m, Verdict * v,
     GLAY_Error * error);
 
@@ -2488,7 +2474,7 @@ static GLAY_Result nested_put(GLAY_InlineEnv * env, const GLAY_Box * k, const GL
   }
   for (size_t i = 0; i < np.base_count; i++) {
     const GLAY_RubyBase * base = &np.bases[i];
-    size_t in, x, sg = base_segment_in(&np, i, seg);
+    size_t in, x, sg = base_segment(&np, i);
     if (base->container != bc_box || sg != seg) {
       if (bc) {
         m->boxes[bc - 1].end = m->text.n;
@@ -2828,7 +2814,7 @@ static Verdict merge_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan, b
   for (size_t j = 0; j < plan->annotation_count; j++) {
     count += plan->annotations[j].segment == a->segment && plan->annotations[j].level == a->level;
   }
-  if (!automatic || count < 2 || a->white_space) {
+  if (!automatic || count < 2 || a->white_space || a->empty) {
     return ok_verdict();
   }
   if (!taken(v = read_ruby_align(env, level_style(plan, a, line), &container)) ||
@@ -2842,7 +2828,7 @@ static Verdict merge_verdict(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan, b
   }
   for (size_t j = 0; j < i; j++) {
     const GLAY_RubyAnnotation * b = &plan->annotations[j];
-    if (b->segment == a->segment && b->level == a->level && !b->white_space &&
+    if (b->segment == a->segment && b->level == a->level && !b->white_space && !b->empty &&
         glay__text_justify(&env->t, annotation_style(plan, b, line)) !=
             glay__text_justify(&env->t, annotation_style(plan, a, line))) {
       return refused("ruby-merge: auto over annotations of a level that differ in text-justify (layout-inline spreads "
@@ -4062,7 +4048,7 @@ static GLAY_Result ruby_collect(Build * b, const GLAY_Box * ruby, const GLAY_Box
     for (size_t i = 0; i < plan.base_count; i++) {
       const GLAY_RubyBase * base = &plan.bases[i];
       size_t in, s = SIZE_MAX, first_elem;
-      s = base_segment_in(&plan, i, seg);
+      s = base_segment(&plan, i);
       if (base->container != bc_box || s != seg) {
         if (bc_box && (r = leave(b, bc, error)) != GLAY_OK) {
           goto done;
@@ -9175,8 +9161,8 @@ static bool contentless(const Build * b, const char * text, const Elem * e) {
   }
   for (size_t k = e->first; k <= e->last; k++) {
     const SpanInfo * s = &b->info[k];
-    if (s->brk || s->atom != SIZE_MAX ||
-        (s->end > s->start && !glay__inline_collapsible(b->env, s->style, text + s->start, s->end - s->start))) {
+    /* (An atomic inline's object and a forced break are bytes that are no white space.) */
+    if (s->end > s->start && !glay__inline_collapsible(b->env, s->style, text + s->start, s->end - s->start)) {
       return false;
     }
   }

@@ -565,7 +565,9 @@ static GLAY_Result segment_pair(Fix * f, const Items * items, const Segment * sg
      also paired ... with two ruby bases or annotations with no intervening intra-level white space, then the
      intra-level white space box pairs with an anonymous empty intra-level white space box assumed to exist between
      them": the inter-annotation white space after a level's annotation c pairs with the inter-base white space between
-     the bases annotations c and c + 1 pair with, or with an anonymous empty base put between them (`gap[c]`). */
+     the bases annotations c and c + 1 pair with, or with an anonymous empty base put between them (`gap[c]`). And
+     inter-base white space with none after a level's annotation c pairs with an anonymous empty one there, a column of
+     its own as any: under `ruby-merge: merge` it takes its share of the merged annotation's room. */
   if (sg->level_count) {
     bool * need = NULL;
     if (!(gap = (size_t *)f->env->a->calloc_fn(f->env->a->ctx, real + 1, sizeof *gap)) ||
@@ -591,15 +593,12 @@ static GLAY_Result segment_pair(Fix * f, const Items * items, const Segment * sg
     }
     for (size_t c = 1; c < real && r == GLAY_OK; c++) {
       size_t lo = real_at[c - 1], hi = real_at[c];
-      if (!need[c]) {
-        continue;
-      }
       for (size_t k = lo + 1; k < hi && !gap[c]; k++) {
         if (p->bases[k].kind == GLAY_RUBY_BASE_SPACE) {
           gap[c] = k;
         }
       }
-      if (!gap[c]) {
+      if (!gap[c] && need[c]) {
         GLAY_RubyBase empty;
         memset(&empty, 0, sizeof empty);
         empty.kind = GLAY_RUBY_BASE_EMPTY;
@@ -619,7 +618,7 @@ static GLAY_Result segment_pair(Fix * f, const Items * items, const Segment * sg
   }
   /* Pairing, level by level. */
   for (size_t l = 0; l < sg->level_count; l++) {
-    size_t j = 0;
+    size_t j = 0, spaced = 0;
     if (spans[l] && !level_holds_text(&lv_items[l])) {
       /* An empty annotation container's one empty annotation (3.1.2), over its segment's bases. */
       GLAY_RubyAnnotation a;
@@ -648,6 +647,7 @@ static GLAY_Result segment_pair(Fix * f, const Items * items, const Segment * sg
         a.segment = seg;
         a.level = l;
         a.base_first = a.base_last = gap[j];
+        spaced = j;
         if ((r = add_annotation(f, a)) != GLAY_OK) {
           goto done;
         }
@@ -671,6 +671,17 @@ static GLAY_Result segment_pair(Fix * f, const Items * items, const Segment * sg
         if (j >= real) {
           r = fail(f->error, GLAY_ERR_INTERNAL, "A ruby annotation was paired past its segment's last base", NULL);
           goto done;
+        }
+        if (j && gap && gap[j] && spaced != j) {
+          /* The anonymous empty inter-annotation white space of the column before this one. */
+          GLAY_RubyAnnotation none = a;
+          none.box = NULL;
+          none.first = none.last = NULL;
+          none.empty = true;
+          none.base_first = none.base_last = gap[j];
+          if ((r = add_annotation(f, none)) != GLAY_OK) {
+            goto done;
+          }
         }
         a.base_first = a.base_last = real_at[j++];
       }
@@ -933,7 +944,7 @@ GLAY_Result glay__ruby_plan_check(const GLAY_RubyPlan * plan, GLAY_Error * error
     if (a->segment >= plan->segment_count) {
       return fail(error, GLAY_ERR_INTERNAL, "A ruby annotation in a ruby plan is in a segment the plan does not hold", NULL);
     }
-    if (a->empty ? a->box || a->first || a->last || !a->container : !a->box && (!a->first || !a->last || !run_reaches(a->first, a->last))) {
+    if (a->empty ? a->box || a->first || a->last : !a->box && (!a->first || !a->last || !run_reaches(a->first, a->last))) {
       return fail(error, GLAY_ERR_INTERNAL, "An anonymous ruby annotation's run in a ruby plan does not reach its last box", NULL);
     }
   }

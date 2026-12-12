@@ -1997,7 +1997,9 @@ R - 2h past it (a negative h included), on the annotations' side.
   level's annotations are set as one text over their bases, which layout-inline
   does for adjacent siblings (`auto`: where any is wider than its base, the
   specification's simplest rule), across the white space between their bases;
-  inter-annotation white space in the level is part of the text. Each
+  inter-annotation white space in the level is part of the text, and inter-base
+  white space with none pairs with an anonymous empty one, a column of its own
+  (2.3.2). Each
   annotation keeps its own boxes and styles in the text, and its box is its own
   text's part of the track; the container spans them all. The merged text's
   strut, white space and `text-justify` are the first's, and the track holds the

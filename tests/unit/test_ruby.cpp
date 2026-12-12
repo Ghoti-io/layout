@@ -400,6 +400,10 @@ TEST(Ruby, MergingLevels) {
   } cases[] = {
       {"<ruby style='ruby-merge:merge'><rb>XX</rb> <rb>XX</rb><rt id=a>p</rt> <rt id=b>p</rt></ruby>", "",
           R(35, 0, 10, 10), R(55, 0, 10, 10)},
+      // White space between the bases with none between the annotations pairs with an anonymous empty one (2.3.2), a
+      // column of the merged annotation's: the same as with both.
+      {"<ruby style='ruby-merge:merge'><rb id=a>X</rb> <rb id=b>X</rb><rt>pppppppp</rt><rt>p</rt></ruby>", "",
+          R(0, 10, 30, 20), R(60, 10, 30, 20)},
       // Each in its own font and spacing, about the track's baseline.
       {"<ruby style='ruby-merge:merge'><rb>XX</rb><rb>XX</rb><rt id=a>p</rt><rt id=b>p</rt></ruby>",
           "#b{font-size:20px;letter-spacing:2px}", R(24, 8, 10, 10), R(34, 0, 22, 20)},
@@ -412,6 +416,9 @@ TEST(Ruby, MergingLevels) {
           "#a{visibility:collapse}", R(10, 0, 10, 10), R(20, 0, 10, 10)},
       {"<ruby style='ruby-merge:auto'><rb>X</rb> <rb>X</rb><rt id=a>pp</rt> <rt id=b>pppppp</rt></ruby>", "",
           R(0, 0, 20, 10), R(30, 0, 60, 10)},
+      // The anonymous empty one is no annotation to differ from the level's others in how it is set.
+      {"<ruby style='ruby-merge:auto'><rb>X</rb> <rb>X</rb><rt id=a>pp</rt><rt id=b>pppppp</rt></ruby>", "",
+          R(0, 0, 20, 10), R(20, 0, 60, 10)},
       // A nested ruby's merging level, its bases' boxes spanning their own columns.
       {"<ruby>XXXXXXXXXXXX<rt>p<ruby style='ruby-merge:merge'><rb>pp</rb> <rb>pp</rb><rt id=a>q</rt> <rt id=b>q</rt>"
        "</ruby></rt></ruby>", "", R(110, 0, 10, 10), R(130, 0, 10, 10)},
