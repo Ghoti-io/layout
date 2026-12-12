@@ -285,15 +285,25 @@ TEST(Ruby, RefusalsNameTheirStep) {
     const char * feature;
     const char * step;
   } cases[] = {
-      {"<ruby style='ruby-position:inter-character'>XX<rt>p<span style='display:inline-block;width:4px;height:4px'></span></rt>"
-       "</ruby>",
-          "", "an atomic inline in an inter-character ruby annotation", "3"},
-      // CSS Ruby 1, 4.1.1 forces an inter-character annotation's writing-mode to vertical-rl; markup computes it as
-      // specified, so which of its sides are inline-axis ones is not known.
-      {"<ruby style='ruby-position:inter-character'>XX<rt>p<span style='padding-left:1px'>p</span></rt></ruby>", "",
-          "margin, border or padding on an inter-character ruby annotation or a box in one", "markup"},
-      {"<ruby style='ruby-position:inter-character'>XX<rt style='padding-top:1px'>pp</rt></ruby>", "",
-          "margin, border or padding on an inter-character ruby annotation or a box in one", "markup"},
+      // An inter-character column's text is set at its left edge (layout-inline), so no edge can stand there.
+      {"<ruby style='ruby-position:inter-character'>XX<rt style='padding-left:1px'>pp</rt></ruby>", "", "a margin, border or padding on the left of an inter-character ruby annotation", "1b"},
+      {"<ruby style='ruby-position:inter-character'>XX<rt style='margin-left:1px'>pp</rt></ruby>", "", "a margin, border or padding on the left of an inter-character ruby annotation", "1b"},
+      {"<ruby style='ruby-position:inter-character'>XX<rt style='border-left:solid 1px'>pp</rt></ruby>", "", "a margin, border or padding on the left of an inter-character ruby annotation", "1b"},
+      {"<ruby style='ruby-position:inter-character'>XX<rt style='margin-left:-1px'>pp</rt></ruby>", "", "a margin, border or padding on the left of an inter-character ruby annotation", "1b"},
+      // Its boxes' percentages are of the annotation box, sized after they are ("laid out exactly like inline blocks").
+      {"<ruby style='ruby-position:inter-character'>XX<rt><span style='display:inline-block;width:50%'></span></rt></ruby>", "", "a percentage or a stretch on a box in an inter-character ruby annotation", "1b"},
+      {"<ruby style='ruby-position:inter-character'>XX<rt><span style='display:inline-block;height:50%'></span></rt></ruby>", "", "a percentage or a stretch on a box in an inter-character ruby annotation", "1b"},
+      {"<ruby style='ruby-position:inter-character'>XX<rt><span style='display:inline-block;min-width:1%'></span></rt></ruby>", "", "a percentage or a stretch on a box in an inter-character ruby annotation", "1b"},
+      {"<ruby style='ruby-position:inter-character'>XX<rt><span style='display:inline-block;max-height:calc(1px + 2%)'></span></rt></ruby>", "", "a percentage or a stretch on a box in an inter-character ruby annotation", "1b"},
+      {"<ruby style='ruby-position:inter-character'>XX<rt><span style='display:inline-block;margin-top:1%'></span></rt></ruby>", "", "a percentage or a stretch on a box in an inter-character ruby annotation", "1b"},
+      {"<ruby style='ruby-position:inter-character'>XX<rt><span style='display:inline-block;padding-right:2%'></span></rt></ruby>", "", "a percentage or a stretch on a box in an inter-character ruby annotation", "1b"},
+      {"<ruby style='ruby-position:inter-character'>XX<rt><span style='display:inline-block;height:stretch'></span></rt></ruby>", "", "a percentage or a stretch on a box in an inter-character ruby annotation", "1b"},
+      {"<ruby style='ruby-position:inter-character'>XX<rt><span style='display:inline-block;width:fit-content(50%)'></span></rt></ruby>", "", "a percentage or a stretch on a box in an inter-character ruby annotation", "1b"},
+      {"<ruby style='ruby-position:inter-character'>XX<rt>p<span style='padding-top:5%'>p</span></rt></ruby>", "", "a percentage or a stretch on a box in an inter-character ruby annotation", "1b"},
+      {"<ruby style='ruby-position:inter-character'>XX<rt>p<span style='margin-left:5%'>p</span></rt></ruby>", "", "a percentage or a stretch on a box in an inter-character ruby annotation", "1b"},
+      {"<ruby style='ruby-position:inter-character'>XX<rt><ruby><rb style='padding-top:5%'>p</rb><rt>q</rt></ruby></rt></ruby>", "", "a percentage or a stretch on a box in an inter-character ruby annotation", "1b"},
+      {"<ruby style='ruby-position:inter-character'>XX<rt><ruby style='margin-left:5%'>p<rt>q</rt></ruby></rt></ruby>", "", "a percentage or a stretch on a box in an inter-character ruby annotation", "1b"},
+      {"<ruby style='ruby-position:inter-character'>XX<rtc><em style='padding-top:5%'>p</em></rtc></ruby>", "", "a percentage or a stretch on a box in an inter-character ruby annotation", "1b"},
       // A sibling's text that can wrap, divided over the whole merged text: a later one's is put on the first line.
       {"<ruby style='ruby-merge:merge'><rb>XXXXXXXX<br>XXXXXXXX</rb><rb>X</rb><rt style='white-space:normal'>p p p p p</rt>"
        "<rt style='white-space:normal'>q q q q q q q q q q q q q q q q q q q q</rt></ruby>",
@@ -332,6 +342,36 @@ TEST(Ruby, ALoneAnnotationUnderMergeIsShownAndAlignedByItsContainer) {
   EXPECT_EQ(l.at(p.el("#b")).h, px(30));
   EXPECT_EQ(l.at(p.el("#u")), R(55, 30, 10, 10));
   EXPECT_GT(l.at(p.el("#v")).w, 0);
+}
+
+// An annotation spanning both bases, alone in its level under `merge`: one whose text is its bases' is shown (the line
+// growing by its track), and a longer one still shares what it is longer by between its columns, as under `separate`.
+TEST(Ruby, ALoneSpanningAnnotationUnderMerge) {
+  for (const char * text : {"XY", "pppppppppp"}) {
+    Rect at[2][3];
+    int k = 0;
+    for (const char * merge : {"separate", "merge"}) {
+      Page p(std::string("<div id=a>Y<ruby id=r><rb id=b1>X</rb><rb id=b2>Y</rb><rtc id=c>") + text + "</rtc></ruby>Y</div>",
+          std::string(kBase) + "ruby{ruby-align:start;ruby-merge:" + merge + "}", false, true);
+      Context cx(p, false);
+      Laid l;
+      ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+      EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+      at[k][0] = l.at(p.el("#a"));
+      at[k][1] = l.at(p.el("#b2"));
+      at[k][2] = l.at(p.el("#c"));
+      k++;
+    }
+    if (std::string(text) == "XY") {
+      EXPECT_EQ(at[1][0].h, px(30));
+      EXPECT_EQ(at[0][0].h, px(20));
+    }
+    else {
+      for (int i = 0; i < 3; i++) {
+        EXPECT_EQ(at[1][i], at[0][i]) << i;
+      }
+    }
+  }
 }
 
 // A merged annotation whose text cannot be divided where a forced break divides a base stays with that base's first
@@ -1897,6 +1937,169 @@ TEST(Ruby, AnAnnotationsTextRulesAreItsOwn) {
     ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_TRUE(cx.refused.features.empty()) << rule << ": " << all(cx);
     EXPECT_EQ(l.at(p.el("#s")).w, width * 64) << rule;
+  }
+}
+
+// An atomic inline in an inter-character annotation (CSS Ruby 1, 4.1: vertical-rl, "laid out exactly like inline
+// blocks") is an object of its column: its margin box's height along it and width across it, centered across it, on the
+// annotation's central baseline. The column after "XX" is at 60px, 10px wide with 10px text, centered on the base's
+// 20px. A 4x6 box between two "p" makes it 26px, 3px over the line's top; its margins are its own physical sides (in a
+// right-to-left block and annotation too); a 30px-wide box widens the column and the annotation's box, which is its
+// column; a smaller font's inline-block is centered; vertical-align raises it across, toward the right.
+TEST(Ruby, AnAtomicInlineInAnInterCharacterAnnotation) {
+  struct Case {
+    const char * body;
+    Rect atom, annotation, after;
+  };
+  const std::string box = "<span id=i style='display:inline-block;width:4px;height:6px";
+  const std::string open = "<div>Y<ruby id=r>XX<rt id=t>", close = "</rt></ruby><span id=y>Y</span></div>";
+  const Case cases[] = {
+      {"p@'></span>p", R(63, 10, 4, 6), R(60, 0, 10, 26), R(70, 3, 20, 20)},
+      {"@;margin:1px 2px 3px 4px'></span>", R(64, 6, 4, 6), R(60, 0, 10, 20), R(70, 0, 20, 20)},
+      {"p<span id=i style='display:inline-block;width:30px;height:6px'></span>", R(60, 12, 30, 6), R(60, 0, 30, 20),
+          R(90, 0, 20, 20)},
+      {"p<span id=i style='display:inline-block;font-size:6px;line-height:1'>p</span>", R(62, 12, 6, 6), R(60, 0, 10, 20),
+          R(70, 0, 20, 20)},
+      {"@;vertical-align:2px'></span>p", R(65, 2, 4, 6), R(60, 0, 10, 20), R(70, 0, 20, 20)},
+      {"p@;writing-mode:vertical-lr;margin-left:1px'></span>", R(63.5, 12, 4, 6), R(60, 0, 10, 20), R(70, 0, 20, 20)},
+      {"<span id=i style='display:inline-block'>pp</span>", R(60, 0, 10, 20), R(60, 0, 10, 20), R(70, 0, 20, 20)},
+  };
+  for (const Case & k : cases) {
+    std::string body = k.body;
+    size_t at = body.find('@');
+    if (at != std::string::npos) {
+      body.replace(at, 1, box);
+    }
+    Page p(open + body + close, std::string(kBase) + "ruby{ruby-position:inter-character}", false, true);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << body << ": " << all(cx);
+    EXPECT_EQ(l.at(p.el("#i")), k.atom) << body;
+    EXPECT_EQ(l.at(p.el("#t")), k.annotation) << body;
+    EXPECT_EQ(l.at(p.el("#y")), k.after) << body;
+  }
+  // In a right-to-left block, the column is left of nothing and its margins are still its physical sides.
+  for (const char * dir : {"<div dir=rtl>Y<ruby id=r>XX<rt id=t>", "<div dir=rtl>Y<ruby id=r>XX<rt id=t style='direction:rtl'>"}) {
+    Page p(std::string(dir) + "p" + box + ";margin:1px 2px 3px 4px'></span>" + close,
+        std::string(kBase) + "ruby{ruby-position:inter-character}", false, true);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+    EXPECT_EQ(l.at(p.el("#i")), R(1254, 1, 4, 6)) << dir;
+    EXPECT_EQ(l.at(p.el("#t")), R(1250, 0, 10, 20)) << dir;
+  }
+}
+
+// An element directly in an inter-character annotation container keeps the container's writing mode (CSS Ruby 1, 4.1),
+// the anonymous annotation box round it being vertical-rl; and an atomic inline in a ruby nested in the column, in its
+// base or its annotation, is in the column too.
+TEST(Ruby, AtomicInlinesInAnAnonymousAndANestedAnnotation) {
+  const std::string box = "<span id=i style='display:inline-block;width:4px;height:6px'></span>";
+  struct Case {
+    std::string body;
+    Rect atom;
+  };
+  const Case cases[] = {
+      {"<rtc>" + box + "</rtc>", R(63, 7, 4, 6)},
+      {"<rt>p<ruby>q<rt>" + box + "</rt></ruby></rt>", R(73, 12, 4, 6)},
+      {"<rt><ruby>p" + box + "<rt>r</rt></ruby></rt>", R(63, 12, 4, 6)},
+  };
+  for (const Case & k : cases) {
+    Page p("<div>Y<ruby>XX" + k.body + "</ruby>Y</div>", std::string(kBase) + "ruby{ruby-position:inter-character}", false, true);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << k.body << ": " << all(cx);
+    EXPECT_EQ(l.at(p.el("#i")), k.atom) << k.body;
+  }
+}
+
+// An inter-character annotation is as tall as its content wants, and never wraps: an atomic inline in it is at its
+// max-content size whatever the block's height (a vertical one, "p p" in a 15px block) and whatever the block's width (a
+// horizontal one, 27 characters in a 200px block), on the first line too; and the block's min-content and max-content
+// widths hold the column as wide as it.
+TEST(Ruby, AtomicInlinesInAnInterCharacterColumnAreSizedForTheColumn) {
+  struct Case {
+    const char * sheet;
+    const char * body;
+    Rect atom;
+  };
+  const Case cases[] = {
+      {"", "<div style='height:15px'>Y<ruby>XX<rt><span id=i style='display:inline-block;white-space:normal'>p p</span></rt></ruby></div>",
+          R(60, 0, 10, 30)},
+      {"div::first-line{color:red}",
+          "<div style='height:15px'>Y<ruby>XX<rt><span id=i style='display:inline-block;white-space:normal'>p p</span></rt></ruby></div>",
+          R(60, 0, 10, 30)},
+      {"",
+          "<div style='width:200px'>Y<ruby>XX<rt><span id=i style='display:inline-block;writing-mode:horizontal-tb;"
+          "white-space:normal'>pppppppppppppp pppppppppppp</span></rt></ruby></div>",
+          R(60, 5, 270, 10)},
+  };
+  for (const Case & k : cases) {
+    Page p(k.body, std::string(kBase) + "ruby{ruby-position:inter-character}" + k.sheet, false, true);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+    EXPECT_EQ(l.at(p.el("#i")), k.atom) << k.body;
+  }
+  const char * body = "XX<rt><span style='display:inline-block;width:30px;height:6px;margin:0 3px'></span></rt></ruby>Y</div>";
+  Page p(std::string("<div id=m style='width:min-content'>Y<ruby>") + body + "<div id=x style='width:max-content'>Y<ruby>" + body,
+      std::string(kBase) + "ruby{ruby-position:inter-character}", false, true);
+  Context cx(p, false);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+  EXPECT_EQ(l.at(p.el("#m")).w, px(116));
+  EXPECT_EQ(l.at(p.el("#x")).w, px(116));
+  // A horizontal one is laid out at one width, so it asks no less of a block's min-content width than of its
+  // max-content one: "pp pp" is 50px in both.
+  const char * flat = "XX<rt><span style='display:inline-block;writing-mode:horizontal-tb;white-space:normal'>pp pp</span></rt></ruby></div>";
+  Page q(std::string("<div id=m style='width:min-content'><ruby>") + flat + "<div id=x style='width:max-content'><ruby>" + flat,
+      std::string(kBase) + "ruby{ruby-position:inter-character}", false, true);
+  Context cq(q, false);
+  Laid lq;
+  ASSERT_NO_FATAL_FAILURE(lay(lq, cq));
+  EXPECT_TRUE(cq.refused.features.empty()) << all(cq);
+  EXPECT_EQ(lq.at(q.el("#m")).w, px(90));
+  EXPECT_EQ(lq.at(q.el("#x")).w, px(90));
+}
+
+// The annotation and the boxes in it have their edges on their own sides in the column (markup computes its
+// writing-mode vertical-rl): a span's padding-left is its block end, across it, past the column's 10px, and its
+// padding-top its inline start, down it; the annotation's padding-top, margin-bottom and padding-right are in the
+// column's length and width.
+TEST(Ruby, EdgesInAnInterCharacterAnnotation) {
+  struct Case {
+    const char * body;
+    Rect span, annotation, after;
+  };
+  const Case cases[] = {
+      {"<rt id=t>p<span id=i style='padding-left:1px'>p</span></rt>", R(59, 10, 11, 10), R(60, 0, 10, 20), R(70, 0, 20, 20)},
+      {"<rt id=t>p<span id=i style='padding-top:1px'>p</span></rt>", R(60, 10, 10, 11), R(60, 0, 10, 21), R(70, 0.5, 20, 20)},
+      {"<rt id=t style='margin-right:2px;padding-right:3px;padding-top:1px;margin-bottom:2px'><span id=i>p</span></rt>",
+          R(60, 0, 0, 0), R(60, 0, 13, 18), R(75, 0, 20, 20)},
+      {"<rt id=t style='border-top:solid 2px;padding-bottom:3px;border-right:solid 1px'><span id=i>pp</span></rt>",
+          R(60, 0, 0, 0), R(60, 0, 11, 25), R(71, 2.5, 20, 20)},
+      {"<rtc><em id=i style='padding:1px 2px 3px 4px;margin-top:5px'>p</em></rtc>", R(56, 5.5, 16, 14), R(0, 0, 0, 0),
+          R(70, 0, 20, 20)},
+  };
+  for (const Case & k : cases) {
+    Page p(std::string("<div>Y<ruby>XX") + k.body + "</ruby><span id=y>Y</span></div>",
+        std::string(kBase) + "ruby{ruby-position:inter-character}", false, true);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << k.body << ": " << all(cx);
+    if (k.span.w) {
+      EXPECT_EQ(l.at(p.el("#i")), k.span) << k.body;
+    }
+    if (k.annotation.w) {
+      EXPECT_EQ(l.at(p.el("#t")), k.annotation) << k.body;
+    }
+    EXPECT_EQ(l.at(p.el("#y")), k.after) << k.body;
   }
 }
 

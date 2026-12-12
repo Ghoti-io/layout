@@ -1974,10 +1974,11 @@ R - 2h past it (a negative h included), on the annotations' side.
   column of their own after their base, in the base level, as tall as the
   base's content box or their text, centered on it (from its top under
   `ruby-align: start`); the line grows to hold a longer one. Such an
-  annotation's box is its column. The ruby container and a base container hold
-  the column, and a base and the boxes in it do not. Its annotation container
-  coincides with the base container: its bases and their columns along the
-  line, their content area across it. An interlinear level on the same base
+  annotation's box is its column, as wide as the widest of what it holds. The
+  ruby container and a base container hold the column, and a base and the boxes
+  in it do not. Its annotation container coincides with the base container: its
+  bases and their columns along the line,
+  their content area across it. An interlinear level on the same base
   spans the base's column without the inter-character ones, and takes no room
   across the line from them. A ruby nested in an inter-character annotation is
   laid out in the annotation's column, in its writing mode: its ruby container,
@@ -2200,11 +2201,26 @@ margin, border and padding are its box's edges: its margin box spans its column
 since line-height does not apply in an annotation and the track is its
 content area. An atomic inline is laid out in its block container's writing
 mode and is an object in the annotation's text, on the baseline of the box it
-is in. In an inter-character annotation, whose writing mode is forced to
-`vertical-rl` (4.1.1), an atomic inline is refused for its writing mode (3),
-and margin, border or padding on the annotation or a box in it is refused
-(markup): markup computes the writing-mode specified rather than the one 4.1.1
-forces, so which of its sides are inline-axis ones is not known.
+is in.
+
+An inter-character annotation is `vertical-rl` (4.1: the computed value, which
+markup forces on the annotation box; an element directly in an annotation
+container keeps the container's), so it and what it holds have their margins,
+borders and padding on their sides of a column: inline start at the top, block
+end on the left. An atomic inline is an object of the column, its margin box's
+height along it and its width across it, centered across it, the annotation
+box as wide as the widest thing in it ("laid out exactly like inline blocks").
+It is sized for the column rather than for its block container: the column is
+as long as its content and never wraps (4.1.1), so a vertical atomic inline
+there has no limit on its height and its automatic height is its max-content
+one, and a horizontal one, an orthogonal flow, fits into the nearest
+scrollport's width or the initial containing block's (CSS Writing Modes 4,
+7.3.1). Two things are refused. A margin, border or padding on the left of the
+annotation box itself (1b): layout-inline sets a column's text at its left edge
+whatever its annotation's edges. A percentage or a `stretch` on a margin,
+padding or size of anything in the column (1b): its containing block is the
+annotation box, as tall as the base's content box or its own content, which
+layout-inline decides after it has been given those sizes.
 Emphasis marks are set over each run of text with them in its own style.
 
 An annotation's text is set by layout-inline under the white space of each box

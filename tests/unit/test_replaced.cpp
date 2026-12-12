@@ -744,6 +744,29 @@ TEST(Replaced, OfARubyDisplay) {
   EXPECT_EQ(l.at(p.el("#b")), R(140, 4, 20, 20)); // on the baseline, the images' bottoms
 }
 
+// A replaced element in an inter-character annotation (CSS Ruby 1, 4.1: a vertical-rl column after its base, at 60px
+// here) keeps its natural size, its height down the column and its width across it, its margins its own physical sides;
+// the column is as wide as the wider of it and the text.
+TEST(Replaced, InAnInterCharacterAnnotation) {
+  struct K {
+    const char * style;
+    Rect image, after;
+  } cases[] = {
+      {"", R(62, 10, 6, 4), R(70, 2, 20, 20)},
+      {"margin:1px 2px 3px 4px", R(64, 11, 6, 4), R(72, 4, 20, 20)},
+  };
+  for (const K & k : cases) {
+    RPage p(std::string("<div>Y<ruby>XX<rt>p<img id=i data-m='w6 h4' style='") + k.style + "'>p</rt></ruby><span id=y>Y</span></div>",
+        kBase + " ruby{ruby-position:inter-character} rt{font-size:10px;line-height:1}");
+    Context cx(p.p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+    EXPECT_EQ(l.at(p.el("#i")), k.image) << k.style;
+    EXPECT_EQ(l.at(p.el("#y")), k.after) << k.style;
+  }
+}
+
 // A replaced run-in (CSS Display 3, 2.1: "Outer display types do affect replaced elements") is an atomic inline that
 // joins the block after it: on its first line, before its text.
 TEST(Replaced, AsARunIn) {

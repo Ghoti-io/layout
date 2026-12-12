@@ -420,6 +420,10 @@ typedef struct GLAY_InlineAtom {
   GLAY_Intrinsic contribution;
 } GLAY_InlineAtom;
 
+/** Whether `box` is inside an inter-character annotation (CSS Ruby 1, 4.1), which is a vertical-rl column in its
+    horizontal block container: an atomic inline there is sized as content of that column. */
+bool glay__inline_in_column(const GLAY_InlineEnv * env, const GLAY_Box * box);
+
 /** The `text-group-align` of `style`, as a ::GLAY_TextGroupAlign. */
 uint8_t glay__inline_text_group(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style);
 

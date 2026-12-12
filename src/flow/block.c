@@ -460,6 +460,27 @@ static void absorb(BlockLocal * l, const GLAY_Dependencies * deps) {
   }
 }
 
+/* The height given an atomic inline of an inter-character annotation, in px: more than any content's. */
+#define COLUMN_EXTENT (1 << 22)
+
+/* The width an atomic inline of an inter-character annotation that is horizontal fits into: the annotation, its
+   containing block, is as wide as its content, so its automatic size is an orthogonal flow's fallback (CSS Writing
+   Modes 4, 7.3.1), the nearest scrollport's width or the initial containing block's. */
+static GLAY_Result column_available(BlockLocal * l, const GLAY_ConstraintSpace * space, GLAY_Unit * out, GLAY_Error * error) {
+  const GLAY_Environment * env = space->environment;
+  if (!env) {
+    return fail(error, GLAY_ERR_INVALID, "An orthogonal flow's automatic inline size needs the environment's viewport",
+        "environment");
+  }
+  *out = env->viewport_width;
+  l->reads_environment = true;
+  l->reads_scrollport = true;
+  if (l->scrollport.inline_size.kind == GLAY_SIZE_DEFINITE) {
+    *out = glay_unit_min_of(*out, l->scrollport.inline_size.value);
+  }
+  return GLAY_OK;
+}
+
 /* The space an orthogonal child's automatic inline size fits into (CSS Writing Modes 4, 7.3.1 and 7.3.2): this box's
    content block size if that is definite (the available inline space; 7.3.3: the special sizing "triggers ... when
    their available inline space is infinite", and both pinned browsers fit a child into a definite size larger than the
@@ -526,15 +547,21 @@ static void ask_measure(GLAY_ModeStep * step, BlockLocal * l, const GLAY_Size * 
    (glay__inline_letter_block(); NULL or indefinite: none), lies in this box's block axis, which is the child's inline
    axis: an automatic inline size is that span (CSS Inline 3, Sizing the Initial Letter Box). */
 static GLAY_Result orthogonal_child_size(const GLAY_FlowProps * props, GLAY_ModeStep * step, BlockLocal * l,
-    const GMARK_CSS_Computed_Style * cs, const GLAY_Size * cb_inline, const GLAY_Size * letter, GLAY_Unit * own_inline, bool * asked,
-    GLAY_Error * error) {
+    const GMARK_CSS_Computed_Style * cs, const GLAY_Size * cb_inline, const GLAY_Size * letter, bool column,
+    GLAY_Unit * own_inline, bool * asked, GLAY_Error * error) {
   GMARK_CSS_Flow cf = gmark_css_computed_flow(cs);
   GLAY_Unit available;
   GLAY_Size basis;
   bool needs = false;
   GLAY_Result r;
   *asked = false;
-  if ((r = orthogonal_available(l, glay_step_space(step), &available, error)) != GLAY_OK) {
+  /* In an inter-character annotation (`column`), whose height is its content's and which never wraps, a vertical atomic
+     inline's containing block is as long as it needs: its automatic size is its max-content size, whatever this box's
+     own block size (column_available()). */
+  if (column) {
+    available = glay_unit_from_px_int(COLUMN_EXTENT, NULL);
+  }
+  else if ((r = orthogonal_available(l, glay_step_space(step), &available, error)) != GLAY_OK) {
     return r;
   }
   basis = l->content_block;
@@ -733,7 +760,7 @@ static GLAY_Result ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * step,
          this box's, where its margins (and its auto inline margins, once its extent is known) are this box's sides. */
       GLAY_Unit own_inline;
       bool asked, stretch = false;
-      if ((r = orthogonal_child_size(props, step, l, cs, &cb_inline, NULL, &own_inline, &asked, error)) != GLAY_OK || asked) {
+      if ((r = orthogonal_child_size(props, step, l, cs, &cb_inline, NULL, false, &own_inline, &asked, error)) != GLAY_OK || asked) {
         return r;
       }
       if ((r = glay__read_margins(props, cs, &l->flow, l->content_inline, &l->child_ms, &l->child_me, &bs, &be, &l->clamped,
@@ -849,7 +876,7 @@ static GLAY_Result atom_ask(const GLAY_BlockModeData * data, GLAY_ModeStep * ste
   const GMARK_CSS_Computed_Style * cs = style_of(k);
   GLAY_Size cb_inline, letter;
   GLAY_Unit bb;
-  bool needs = false, orthogonal;
+  bool needs = false, orthogonal, column;
   GMARK_CSS_Flow cf;
   GLAY_Result r;
   if (!cs) {
@@ -864,6 +891,10 @@ static GLAY_Result atom_ask(const GLAY_BlockModeData * data, GLAY_ModeStep * ste
   l->child = k; /* what a measure asks for */
   cb_inline.kind = GLAY_SIZE_DEFINITE;
   cb_inline.value = l->content_inline;
+  column = gmark_css_flow_axis(&l->flow, true) == GMARK_CSS_AXIS_HORIZONTAL && glay__inline_in_column(data->inl, k);
+  if (column && !orthogonal && (r = column_available(l, glay_step_space(step), &cb_inline.value, error)) != GLAY_OK) {
+    return r;
+  }
   if (glay__box_replaced(k)) {
     /* An inline replaced element (CSS 2 §10.3.2, §10.6.2): sized in this box's axes whatever its own writing mode. */
     GLAY_ReplacedSpace sp = replaced_space(l);
@@ -877,13 +908,13 @@ static GLAY_Result atom_ask(const GLAY_BlockModeData * data, GLAY_ModeStep * ste
   }
   else if (orthogonal) {
     bool asked = false;
-    if ((r = orthogonal_child_size(props, step, l, cs, &cb_inline, &letter, &bb, &asked, error)) != GLAY_OK) {
+    if ((r = orthogonal_child_size(props, step, l, cs, &cb_inline, &letter, column, &bb, &asked, error)) != GLAY_OK) {
       return r;
     }
     needs = asked;
   }
   else if ((r = glay__fit_inline_size(props, cs, &l->flow, &cb_inline, &cb_inline, &l->child_percent_block, &l->content_block,
-                &letter, NULL, l->content_inline,
+                &letter, NULL, cb_inline.value,
                 l->child_sized ? &l->child_sizes : NULL, &bb, &needs, &l->clamped, error)) != GLAY_OK) {
     return r;
   }
@@ -2410,7 +2441,7 @@ static GLAY_Result measure_child(const GLAY_FlowProps * props, GLAY_ModeStep * s
          found against this box's block size, and its block size, which lies in this box's inline axis, is both its
          contributions. */
       GLAY_Unit own_inline;
-      if ((r = orthogonal_child_size(props, step, l, cs, &indefinite, NULL, &own_inline, asked, error)) != GLAY_OK || *asked) {
+      if ((r = orthogonal_child_size(props, step, l, cs, &indefinite, NULL, false, &own_inline, asked, error)) != GLAY_OK || *asked) {
         return r;
       }
       glay__measure_space(&l->flow, &indefinite, &l->child_percent_block, &l->content_block, glay_step_space(step)->environment, &l->scrollport,
@@ -2480,7 +2511,7 @@ static GLAY_Result atom_measure(const GLAY_BlockModeData * data, GLAY_ModeStep *
   const GLAY_Box * k = l->atoms[l->atom].box;
   const GMARK_CSS_Computed_Style * cs = style_of(k);
   GLAY_Size indefinite, letter;
-  bool needs = false;
+  bool needs = false, column;
   GMARK_CSS_Flow cf;
   GLAY_Result r;
   *asked = false;
@@ -2503,10 +2534,11 @@ static GLAY_Result atom_measure(const GLAY_BlockModeData * data, GLAY_ModeStep *
     l->atom++;
     return GLAY_OK;
   }
+  column = gmark_css_flow_axis(&l->flow, true) == GMARK_CSS_AXIS_HORIZONTAL && glay__inline_in_column(data->inl, k);
   if (gmark_css_flow_axis(&cf, true) != gmark_css_flow_axis(&l->flow, true)) {
     /* Laid out first, as an orthogonal block child is (CSS Writing Modes 4, 7.3): its extent here is its contribution. */
     GLAY_Unit own_inline;
-    if ((r = orthogonal_child_size(props, step, l, cs, &indefinite, &letter, &own_inline, asked, error)) != GLAY_OK) {
+    if ((r = orthogonal_child_size(props, step, l, cs, &indefinite, &letter, column, &own_inline, asked, error)) != GLAY_OK) {
       return r;
     }
     if (*asked) {
@@ -2531,6 +2563,16 @@ static GLAY_Result atom_measure(const GLAY_BlockModeData * data, GLAY_ModeStep *
     *glay_step_state(step) = 6;
     *asked = true;
     return GLAY_OK;
+  }
+  if (column) {
+    /* A horizontal one is laid out at one width whatever this box's, its annotation's (column_available()). */
+    GLAY_Unit cap;
+    GLAY_Intrinsic * c = &l->atoms[l->atom].contribution;
+    if ((r = column_available(l, glay_step_space(step), &cap, error)) != GLAY_OK) {
+      return r;
+    }
+    c->min_content = glay_unit_max_of(c->min_content, glay_unit_min_of(c->max_content, cap));
+    c->max_content = c->min_content;
   }
   l->child_sized = false;
   l->atom++;

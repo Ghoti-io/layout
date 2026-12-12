@@ -1541,28 +1541,6 @@ static bool inline_edges(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_St
   return false;
 }
 
-/* Whether a box of `style` has block-axis margin, border or padding (at either base, as inline_edges()). */
-static bool block_edges(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow) {
-  const GLAY_FlowProps * fp = env->flow;
-  GLAY_Edges pad, bor;
-  GLAY_Margin ms, me, bs, be;
-  GLAY_Unit one = glay_unit_from_px_int(1 << 20, NULL);
-  bool clamped = false;
-  for (int i = 0; i < 2; i++) {
-    GLAY_Unit basis = i ? one : glay_unit_zero();
-    if (glay__read_padding_border(fp, style, flow, basis, &pad, &bor, &clamped, NULL) != GLAY_OK ||
-        glay__read_margins(fp, style, flow, basis, &ms, &me, &bs, &be, &clamped, NULL) != GLAY_OK) {
-      return true;
-    }
-    if (glay_unit_cmp(pad.block_start, glay_unit_zero()) || glay_unit_cmp(pad.block_end, glay_unit_zero()) ||
-        glay_unit_cmp(bor.block_start, glay_unit_zero()) || glay_unit_cmp(bor.block_end, glay_unit_zero()) ||
-        glay_unit_cmp(bs.value, glay_unit_zero()) || glay_unit_cmp(be.value, glay_unit_zero())) {
-      return true;
-    }
-  }
-  return false;
-}
-
 bool glay__inline_has_edges(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow) {
   return inline_edges(env, style, flow, true);
 }
@@ -2269,7 +2247,6 @@ typedef struct AnnMake {
   bool line;     /* in the first formatted line's styles (style_on()) */
   unsigned depth;
   const GMARK_CSS_Computed_Style * as; /* the annotation's text's style */
-  GLAYINLINE_AnnotationPosition pos;
 } AnnMake;
 
 /* Text `t` (`n` bytes, not 0) in style `style`, in box `box` (1 + its index; 0: none), an atomic inline's U+FFFC where
@@ -2318,17 +2295,87 @@ static GLAY_Result box_put(const GLAY_InlineEnv * env, AnnMake * m, const GLAY_B
   return GLAY_OK;
 }
 
-static const char inter_edges_refusal[] =
-    "margin, border or padding on an inter-character ruby annotation or a box in one (CSS Ruby 1 forces the annotation's "
-    "computed writing-mode to vertical-rl, which markup does not, so its sides' axes are not known)";
+/* Whether a box of style `s` has a margin, border or padding on its left, which in a vertical-rl column is its block
+   end (percentages against either base, as inline_edges()). */
+static bool left_edge(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s) {
+  GMARK_CSS_Flow column = gmark_css_computed_flow(s);
+  GLAY_Edges pad, bor;
+  GLAY_Margin ms, me, bs, be;
+  GLAY_Unit one = glay_unit_from_px_int(1 << 20, NULL);
+  bool clamped = false;
+  column.writing_mode = GMARK_CSS_WRITING_MODE_VERTICAL_RL;
+  for (int i = 0; i < 2; i++) {
+    if (glay__read_padding_border(env->flow, s, &column, i ? one : glay_unit_zero(), &pad, &bor, &clamped, NULL) != GLAY_OK ||
+        glay__read_margins(env->flow, s, &column, i ? one : glay_unit_zero(), &ms, &me, &bs, &be, &clamped, NULL) != GLAY_OK ||
+        glay_unit_cmp(pad.block_end, glay_unit_zero()) || glay_unit_cmp(bor.block_end, glay_unit_zero()) ||
+        glay_unit_cmp(be.value, glay_unit_zero())) {
+      return true;
+    }
+  }
+  return false;
+}
 
-static bool inter_edges(GLAY_InlineEnv * env, GLAYINLINE_AnnotationPosition pos, const GMARK_CSS_Computed_Style * s) {
-  GMARK_CSS_Flow f;
-  if (pos != GLAYINLINE_ANNOTATION_INTER_CHARACTER || !s) {
+/* Whether a computed value reads a percentage. */
+static bool value_percent(const GMARK_CSS_Value * v) {
+  if (!v) {
     return false;
   }
-  f = gmark_css_computed_flow(s);
-  return glay__inline_has_edges(env, s, &f) || block_edges(env, s, &f);
+  if (v->kind == GMARK_CSS_VAL_PERCENTAGE || (v->flags & GMARK_CSS_VFLAG_MATH_PERCENT) != 0) {
+    return true;
+  }
+  for (size_t i = 0; i < v->child_count; i++) {
+    if (value_percent(&v->children[i])) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/* Whether a box of style `s` inside an inter-character annotation reads that annotation's box for a size: a percentage
+   margin or padding, and for an atomic inline (`atom`) a percentage or a stretch in a preferred, minimum or maximum
+   size. The annotation is "laid out exactly like inline blocks" (CSS Ruby 1, "Inter-character Ruby Layout"), so it is
+   their containing block, and its height is its content's and its base's, which layout-inline finds after it is given
+   the atomic inlines' sizes and the boxes' edges. */
+static bool reads_column(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, bool atom) {
+  const GLAY_FlowProps * fp = env->flow;
+  const GMARK_CSS_Property_Id sizes[] = {fp->width, fp->height, fp->min_width, fp->min_height, fp->max_width, fp->max_height};
+  for (int i = 0; i < 4; i++) {
+    if (value_percent(get(s, fp->margin[i])) || value_percent(get(s, fp->padding[i]))) {
+      return true;
+    }
+  }
+  for (size_t i = 0; atom && i < sizeof sizes / sizeof sizes[0]; i++) {
+    GLAY_SizeValue v;
+    GLAY_Error ignored;
+    memset(&ignored, 0, sizeof ignored);
+    if (glay__read_size(s, sizes[i], &v, &ignored) == GLAY_OK &&
+        (v.kind == GLAY_SV_STRETCH || v.kind == GLAY_SV_STRETCH_FN || v.kind == GLAY_SV_CONTAIN || value_percent(v.value))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+static const char column_refusal[] =
+    "a percentage or a stretch on a box in an inter-character ruby annotation (of the annotation box, whose height "
+    "layout-inline finds after it is given the box's size and edges)";
+
+bool glay__inline_in_column(const GLAY_InlineEnv * env, const GLAY_Box * box) {
+  for (const GLAY_Box * a = box ? glay_box_parent(box) : NULL; a && glay_box_mode(a) == &env->inline_mode; a = glay_box_parent(a)) {
+    GLAY_RubyRole role = glay__ruby_role(env, a);
+    const GLAY_Box * level = role == GLAY_RUBY_TEXT ? glay_box_parent(a) : role == GLAY_RUBY_TEXT_CONTAINER ? a : NULL;
+    const GMARK_CSS_Computed_Style * s = level ? (const GMARK_CSS_Computed_Style *)glay_box_style(level) : NULL;
+    GMARK_CSS_Flow f;
+    GLAYINLINE_AnnotationPosition pos;
+    if (!s) {
+      continue;
+    }
+    f = gmark_css_computed_flow(s);
+    if (taken(read_ruby_position(env, s, vertical_flow(&f), &pos)) && pos == GLAYINLINE_ANNOTATION_INTER_CHARACTER) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /* Text `t` of a text run in style `s`, in box `cur`: a span of its own, inside an anonymous box of its own where its
@@ -2387,14 +2434,11 @@ static GLAY_Result content_walk(GLAY_InlineEnv * env, AnnMake * m, const GLAY_Bo
     }
     else if (glay_box_mode(k) == &env->atomic_mode) {
       /* An atomic inline: an object in the annotation's text, in the style of the box it is in, its content its own;
-         its track grows to hold it where it reaches further, as Chromium's does. In an
-         inter-character annotation the annotation's `writing-mode` is vertical-rl (CSS Ruby 1, 4.1.1, `inter-character`:
-         "This forces the computed value of 'writing-mode' of the ruby annotation children ... to be vertical-rl"), so
-         the atomic inline is in a vertical line, and its box is laid out in its block container's writing mode. */
-      if (m->pos == GLAYINLINE_ANNOTATION_INTER_CHARACTER) {
-        *v = refused("an atomic inline in an inter-character ruby annotation (laid out in its block container's writing mode, "
-                     "not in the annotation's vertical one)",
-            "3");
+         its track grows to hold it where it reaches further, as Chromium's does. In an inter-character annotation, a
+         vertical-rl column, its object is made in the column's axes (atom_object()). */
+      if (glay__inline_in_column(env, k) && !(glay__box_replaced(k) && glay__box_replaced(k)->anonymous) &&
+          reads_column(env, (const GMARK_CSS_Computed_Style *)glay_box_style(k), true)) {
+        *v = refused(column_refusal, "1b");
       }
       else {
         r = span_put(env, m, "\xEF\xBF\xBC", 3, cs, cur, k, error);
@@ -2405,8 +2449,8 @@ static GLAY_Result content_walk(GLAY_InlineEnv * env, AnnMake * m, const GLAY_Bo
         r = nested_put(env, k, end, cur, m, v, error);
         k = end;
       }
-      else if (inter_edges(env, m->pos, s)) {
-        *v = refused(inter_edges_refusal, "markup");
+      else if (glay__inline_in_column(env, k) && reads_column(env, s, false)) {
+        *v = refused(column_refusal, "1b");
       }
       else if ((r = box_put(env, m, k, s, ANN_BOX_INLINE, cur, &x, error)) == GLAY_OK) {
         if (glay_box_first_child(k)) {
@@ -2475,8 +2519,8 @@ static GLAY_Result nested_put(GLAY_InlineEnv * env, const GLAY_Box * k, const GL
      base's box to stand against (GLAYINLINE_Annotation::base_box). */
   if (np.ruby) {
     rs = style_on(m->line, np.ruby);
-    if (inter_edges(env, m->pos, rs)) {
-      *v = refused(inter_edges_refusal, "markup");
+    if (glay__inline_in_column(env, np.ruby) && reads_column(env, rs, false)) {
+      *v = refused(column_refusal, "1b");
       goto done;
     }
     if ((r = box_put(env, m, np.ruby, rs, ANN_BOX_RUBY, cur, &rb, error)) != GLAY_OK) {
@@ -2520,6 +2564,10 @@ static GLAY_Result nested_put(GLAY_InlineEnv * env, const GLAY_Box * k, const GL
       }
     }
     else if (base->kind == GLAY_RUBY_BASE_BOX) {
+      if (glay__inline_in_column(env, base->first) && reads_column(env, style_on(m->line, base->first), false)) {
+        *v = refused(column_refusal, "1b");
+        goto done;
+      }
       if ((r = box_put(env, m, base->first, style_on(m->line, base->first), ANN_BOX_BASE, in, &x, error)) != GLAY_OK) {
         goto done;
       }
@@ -2657,12 +2705,12 @@ static GLAY_Result empty_bases(const GLAY_InlineEnv * env, AnnMake * m, GLAY_Err
 }
 
 /* Annotation content `first` to `last` (to the end when NULL; ruby.c's plan) of annotation box `own` (NULL: an
-   anonymous annotation) as layout-inline takes it, in style `as` and language `lang`, at `pos`, into `o`: its text,
+   anonymous annotation) as layout-inline takes it, in style `as` and language `lang`, into `o`: its text,
    white space processed (ruby_space(); NULL when empty), its spans and boxes over that text (the annotation box first,
    its inline boxes, nested rubies' boxes, and anonymous boxes of white space of their own), the annotations of the
    rubies nested in it as its children, and in `*extent` the most room those annotations take across the line. */
 static GLAY_Result ann_content(GLAY_InlineEnv * env, const GLAY_Box * own, const GLAY_Box * first, const GLAY_Box * last, bool line,
-    const GMARK_CSS_Computed_Style * as, GLAYINLINE_ContentLanguage lang, GLAYINLINE_AnnotationPosition pos, unsigned depth,
+    const GMARK_CSS_Computed_Style * as, GLAYINLINE_ContentLanguage lang, unsigned depth,
     RubyAnn * o, double * extent, Verdict * v, GLAY_Error * error) {
   AnnMake m;
   size_t * map = NULL;
@@ -2676,7 +2724,6 @@ static GLAY_Result ann_content(GLAY_InlineEnv * env, const GLAY_Box * own, const
   m.line = line;
   m.depth = depth;
   m.as = as;
-  m.pos = pos;
   *v = ok_verdict();
   *extent = 0;
   read_white_space(env, as, &aws);
@@ -2686,11 +2733,7 @@ static GLAY_Result ann_content(GLAY_InlineEnv * env, const GLAY_Box * own, const
   if (fe) {
     read_size(env, as, &size, NULL);
   }
-  /* The annotation box itself, over all its text: its inline-axis edges (ruby_verdict_at() refuses block-axis ones). */
-  if (own && inter_edges(env, pos, as)) {
-    *v = refused(inter_edges_refusal, "markup");
-    goto done;
-  }
+  /* The annotation box itself, over all its text. */
   /* (An anonymous annotation's text is in an anonymous box, which holds its white space where it merges with
      annotations of other white space.) */
   if ((r = box_put(env, &m, own, as, own ? ANN_BOX_OWN : ANN_BOX_ANON, 0, &cur, error)) != GLAY_OK) {
@@ -2949,21 +2992,6 @@ static GLAY_Result ruby_verdict_at(GLAY_InlineEnv * env, const GLAY_RubyPlan * p
      to ruby boxes), so it is read as moving nothing. An annotation is an inline box but for line-height and `top` and
      `bottom` (read_shift()), a box over its text in layout-inline (ann_content()), with its edges and its own
      vertical-align (ruby_desc()). */
-  for (size_t i = 0; i < plan->annotation_count; i++) {
-    const GLAY_RubyAnnotation * a = &plan->annotations[i];
-    const GMARK_CSS_Computed_Style * as = a->box ? style_on(line, a->box) : NULL;
-    if (as) {
-      GLAYINLINE_AnnotationPosition pos;
-      /* (Its sides' axes are its forced vertical-rl's in an inter-character annotation, not its style's: inter_edges().) */
-      if (!taken(*v = read_ruby_position(env, level_style(plan, a, line), vertical, &pos))) {
-        return GLAY_OK;
-      }
-      if (inter_edges(env, pos, as)) {
-        *v = refused(inter_edges_refusal, "markup");
-        return GLAY_OK;
-      }
-    }
-  }
   /* Each annotation: its text, its properties, and per segment the room its levels take on each side. */
   {
     size_t seg = SIZE_MAX;
@@ -3023,7 +3051,7 @@ static GLAY_Result ruby_verdict_at(GLAY_InlineEnv * env, const GLAY_RubyPlan * p
       /* Its text, white space processed. None is an empty annotation, which layout-inline sets as nothing along the
          line with its track over the base (CSS Ruby 1, 3.1.2 sizes an empty annotation container as one). */
       if ((r = ann_content(env, a->box, a->first, a->last, line, as,
-               glay__content_language(glay__inline_lang(env, a->box ? a->box : a->container ? a->container : at)), pos, depth,
+               glay__content_language(glay__inline_lang(env, a->box ? a->box : a->container ? a->container : at)), depth,
                &held, &nested, v, error)) != GLAY_OK ||
           !taken(*v)) {
         goto deliver;
@@ -3053,6 +3081,14 @@ static GLAY_Result ruby_verdict_at(GLAY_InlineEnv * env, const GLAY_RubyPlan * p
                      : pos == GLAYINLINE_ANNOTATION_ALTERNATE_UNDER                            ? 1
                                                                                                : 0;
         prev_side = level_side < 2 ? level_side : prev_side;
+      }
+      /* layout-inline sets an inter-character column's glyphs at the column's left edge, its annotation's left margin,
+         border and padding included in its width but not before its text. */
+      if (level_side == 2 && a->box && left_edge(env, as)) {
+        *v = refused("a margin, border or padding on the left of an inter-character ruby annotation (layout-inline sets "
+                     "the column's text at its left edge, whatever the annotation's edges)",
+            "1b");
+        goto deliver;
       }
       /* (Inter-character annotations are always separate: CSS Ruby 1, 4.2.) */
       merges = merges && level_side != 2;
@@ -3319,6 +3355,10 @@ typedef struct Build {
   const GMARK_CSS_Flow * flow;
   GLAY_Unit content_inline;
   bool * clamped;
+  /* While an inter-character annotation's content is made, whose writing mode is vertical-rl (CSS Ruby 1, 4.1), `flow`
+     is that column's and `block_flow` the block container's, which its atomic inlines' margins are in; NULL otherwise. */
+  const GMARK_CSS_Flow * block_flow;
+  GMARK_CSS_Flow column;
   /* An inline initial letter's own paragraph (initial_make()) when above zero: the font size every box and run in it is
      set at, the letter's used one (CSS Inline 3, 7.2); its first Elem is the letter, whose edges are its fragment's. */
   double letter_size;
@@ -5258,8 +5298,20 @@ typedef struct AnnEdges {
   double mbs, mbe;      /* block-start and block-end margins */
 } AnnEdges;
 
-static GLAY_Result ann_box_edges(Build * b, const GMARK_CSS_Computed_Style * s, AnnEdges * out, GLAY_Error * error) {
+static GMARK_CSS_Flow edge_flow(const GMARK_CSS_Computed_Style * s, bool column) {
   GMARK_CSS_Flow own = gmark_css_computed_flow(s);
+  if (column) {
+    own.writing_mode = GMARK_CSS_WRITING_MODE_VERTICAL_RL;
+  }
+  return own;
+}
+
+/* Box `s`'s edges as its annotation's line has them: in an inter-character annotation (`column`) vertical-rl's sides,
+   which is every element's writing mode there but one directly in its annotation container, which keeps the container's
+   (CSS Ruby 1, 4.1, the `rtc` note) and whose physical sides are the same ones. */
+static GLAY_Result ann_box_edges(Build * b, const GMARK_CSS_Computed_Style * s, bool column, AnnEdges * out,
+    GLAY_Error * error) {
+  GMARK_CSS_Flow own = edge_flow(s, column);
   GLAY_Edges pad, bor;
   GLAY_Margin ms, me, bs, be;
   GLAY_Result r;
@@ -5277,6 +5329,23 @@ static GLAY_Result ann_box_edges(Build * b, const GMARK_CSS_Computed_Style * s, 
   out->mbs = glay_unit_to_px(bs.value);
   out->mbe = glay_unit_to_px(be.value);
   return GLAY_OK;
+}
+
+/* ann_box_edges() as a box of annotation `la` stands on the line: in an inter-character annotation, a column across a
+   row, the side across it that is measured from first (ann_axes()) is the physical left, which is vertical-rl's block
+   end. */
+static GLAY_Result placed_edges(const RubyLine * o, const GLAYINLINE_LineAnnotation * la, const GMARK_CSS_Computed_Style * s,
+    AnnEdges * out, GLAY_Error * error) {
+  bool column = ann_across(o, la);
+  GLAY_Result r = ann_box_edges(o->b, s, column, out, error);
+  if (r == GLAY_OK && column) {
+    double t = out->before, m = out->mbs;
+    out->before = out->after;
+    out->after = t;
+    out->mbs = out->mbe;
+    out->mbe = m;
+  }
+  return r;
 }
 
 /* Piece `pc` of a box over annotation `la`'s text, along its text (`*lo` to `*hi`, outside the edges drawn there) and
@@ -5302,8 +5371,9 @@ static void piece_axes(const RubyLine * o, const GLAYINLINE_LineAnnotation * la,
 
 /* Inline-axis margins `ms` and `me` taken off a box's extent along its text, `*lo` to `*hi`, on the sides its own
    direction names (`start`, `end`: the edges are drawn there). */
-static void margins_off(const GMARK_CSS_Computed_Style * s, double ms, double me, bool start, bool end, double * lo, double * hi) {
-  GMARK_CSS_Flow f = gmark_css_computed_flow(s);
+static void margins_off(const GMARK_CSS_Computed_Style * s, bool column, double ms, double me, bool start, bool end,
+    double * lo, double * hi) {
+  GMARK_CSS_Flow f = edge_flow(s, column);
   bool high = far_start(&f);
   if (start) {
     *(high ? hi : lo) += high ? -ms : ms;
@@ -5318,6 +5388,10 @@ static void margins_off(const GMARK_CSS_Computed_Style * s, double ms, double me
 
 static GLAY_Result atom_place(Build * b, const GLAY_InlineAtom * at, const GLAYINLINE_InlineObject * ob, const GLAYINLINE_Line * l,
     const GLAYINLINE_LineRun * run, double content_px, GLAY_FragmentBuilder * line_builder, GLAY_Error * error);
+
+static GLAY_Result atom_place_column(Build * b, const GLAY_InlineAtom * at, const GLAYINLINE_InlineObject * ob,
+    const GLAYINLINE_Line * l, const GLAYINLINE_LineRun * run, double content_px, GLAY_FragmentBuilder * line_builder,
+    GLAY_Error * error);
 
 /* The inline boxes and atomic inlines of annotation `a` laid out as `la`, whose pieces `pf` to `pf + pn` are `a`'s (all
    of them, or its part's of a merged annotation): an inline box's fragment for each piece, outside its margins, across
@@ -5336,12 +5410,11 @@ static GLAY_Result ann_content_on_line(RubyLine * o, const GLAYINLINE_LineAnnota
     if (!x || x->kind != ANN_BOX_INLINE) {
       continue;
     }
-    if ((r = ann_box_edges(b, x->style, &e, error)) != GLAY_OK) {
+    if ((r = placed_edges(o, la, x->style, &e, error)) != GLAY_OK) {
       return r;
     }
     piece_axes(o, la, pc, &lo, &hi, &top, &bottom);
-    margins_off(x->style, e.ms, e.me, pc->start_edge, pc->end_edge, &lo, &hi);
-    /* (A box in an inter-character annotation, a column across a row, has no edges: inter_edges().) */
+    margins_off(x->style, ann_across(o, la), e.ms, e.me, pc->start_edge, pc->end_edge, &lo, &hi);
     top -= e.before;
     bottom += e.after;
     r = ann_frag(o, la, x->box, lo, hi, top, bottom, error);
@@ -5354,7 +5427,9 @@ static GLAY_Result ann_content_on_line(RubyLine * o, const GLAYINLINE_LineAnnota
     for (size_t i = 0; i < a->span_count && r == GLAY_OK; i++) {
       const AnnSpan * sp = &a->spans[i];
       if (sp->atom && sp->atom_index < b->atom_count && sp->object && (const void *)&b->atoms[sp->atom_index] == run->object) {
-        r = atom_place(b, &b->atoms[sp->atom_index], sp->object, o->l, run, o->content_px, o->lb, error);
+        r = ann_across(o, la)
+                ? atom_place_column(b, &b->atoms[sp->atom_index], sp->object, o->l, run, o->content_px, o->lb, error)
+                : atom_place(b, &b->atoms[sp->atom_index], sp->object, o->l, run, o->content_px, o->lb, error);
       }
     }
   }
@@ -5382,17 +5457,17 @@ static GLAY_Result own_along(RubyLine * o, const GLAYINLINE_LineAnnotation * la,
   if (!a->box_count || a->boxes[0].kind != ANN_BOX_OWN) {
     return GLAY_OK;
   }
-  if ((r = ann_box_edges(o->b, a->boxes[0].style, &e, error)) != GLAY_OK) {
+  if ((r = placed_edges(o, la, a->boxes[0].style, &e, error)) != GLAY_OK) {
     return r;
   }
   pc = part ? ann_piece(la, pf, pn, 0) : NULL;
   if (pc) {
     double t, u;
     piece_axes(o, la, pc, lo, hi, &t, &u);
-    margins_off(a->boxes[0].style, e.ms, e.me, pc->start_edge, pc->end_edge, lo, hi);
+    margins_off(a->boxes[0].style, ann_across(o, la), e.ms, e.me, pc->start_edge, pc->end_edge, lo, hi);
   }
   else {
-    margins_off(a->boxes[0].style, e.ms, e.me, true, true, lo, hi);
+    margins_off(a->boxes[0].style, ann_across(o, la), e.ms, e.me, true, true, lo, hi);
   }
   return GLAY_OK;
 }
@@ -5468,17 +5543,16 @@ static GLAY_Result nested_on_line(RubyLine * o, const GLAYINLINE_LineAnnotation 
     if (pc) {
       AnnEdges e;
       double plo, phi;
-      if ((r = ann_box_edges(o->b, x->style, &e, error)) != GLAY_OK) {
+      if ((r = placed_edges(o, la, x->style, &e, error)) != GLAY_OK) {
         return r;
       }
       if (x->kind == ANN_BOX_BC) {
         memset(&e, 0, sizeof e); /* (CSS Ruby 1, "Styling Ruby Boxes": none applies to a base container) */
       }
       piece_axes(o, la, pc, &plo, &phi, &t, &u);
-      margins_off(x->style, e.ms, e.me, pc->start_edge, pc->end_edge, &plo, &phi);
+      margins_off(x->style, ann_across(o, la), e.ms, e.me, pc->start_edge, pc->end_edge, &plo, &phi);
       lo = plo < lo ? plo : lo;
       hi = phi > hi ? phi : hi;
-      /* (In an inter-character annotation, a column across a row, it has no edges: inter_edges().) */
       t -= e.before;
       u += e.after;
     }
@@ -5555,7 +5629,7 @@ static GLAY_Result nested_on_line(RubyLine * o, const GLAYINLINE_LineAnnotation 
           /* Its own content area in the track, as a part of one of the paragraph's (ann_on_line()). */
           AnnEdges e;
           double blo, bhi;
-          if ((r = ann_box_edges(o->b, ca->boxes[0].style, &e, error)) == GLAY_OK) {
+          if ((r = placed_edges(o, lc, ca->boxes[0].style, &e, error)) == GLAY_OK) {
             piece_axes(o, lc, pc, &blo, &bhi, &atop, &abottom);
             atop -= e.before;
             abottom += e.after;
@@ -5697,18 +5771,19 @@ static GLAY_Result ann_on_line(RubyLine * o, const Holder * h, const GLAYINLINE_
     double alo = ann_across(o, la) ? top : flo, ahi = ann_across(o, la) ? bottom : fhi;
     r = own_along(o, la, a, part, pf, pn, &alo, &ahi, error);
     if (r == GLAY_OK) {
-      /* Across its text its border box: its track (its margin box) less its block-axis margins. (An inter-character
-         annotation's has none: inter_edges().) */
+      /* Across its text its border box: its track (its margin box) less its block-axis margins. */
       AnnEdges e;
       memset(&e, 0, sizeof e);
       if (a->box_count && a->boxes[0].kind == ANN_BOX_OWN) {
-        r = ann_box_edges(b, a->boxes[0].style, &e, error);
+        r = placed_edges(o, la, a->boxes[0].style, &e, error);
       }
       if (r == GLAY_OK) {
         double atop = part && ann_across(o, la) ? text_lo : own_top + e.mbs;
         double abottom = part && ann_across(o, la) ? text_hi : own_bottom - e.mbe;
         const GLAYINLINE_BoxPiece * pc = ann_piece(la, pf, pn, 0);
-        if (a->box_count && a->boxes[0].kind == ANN_BOX_OWN && pc) {
+        /* (An inter-character annotation is laid out "exactly like inline blocks" (CSS Ruby 1): its box is its column,
+           as wide as the widest of what it holds.) */
+        if (a->box_count && a->boxes[0].kind == ANN_BOX_OWN && pc && !ann_across(o, la)) {
           /* Across its text it is as an inline box is: its content area about its own baseline, with its border and
              padding, wherever its vertical-align puts it in its track and whatever content taller than it grows the
              track by. */
@@ -5809,6 +5884,25 @@ typedef struct AtomBox {
   const GMARK_CSS_Computed_Style * source;
 } AtomBox;
 
+/* An atomic inline's margins, px, as their sides are called in `b->flow`: its own block container's, or an
+   inter-character annotation's column (Build::block_flow). */
+typedef struct AtomMargins {
+  double start, end, before, after;
+} AtomMargins;
+
+static AtomMargins atom_margins(const Build * b, const GLAY_InlineAtom * at) {
+  AtomMargins m = {glay_unit_to_px(at->margin_inline_start), glay_unit_to_px(at->margin_inline_end),
+      glay_unit_to_px(at->margin_block_start), glay_unit_to_px(at->margin_block_end)};
+  if (b->block_flow) {
+    /* (The column's inline start and end are only ever summed, so they are its top and bottom whatever its direction.) */
+    bool left_is_end = far_start(b->block_flow);
+    double left = left_is_end ? m.end : m.start, right = left_is_end ? m.start : m.end;
+    AtomMargins c = {m.before, m.after, right, left};
+    return c;
+  }
+  return m;
+}
+
 static void atom_box(const Build * b, const GLAY_InlineAtom * at, AtomBox * out) {
   const GMARK_CSS_Computed_Style * s = (const GMARK_CSS_Computed_Style *)glay_box_style(at->box);
   const GMARK_CSS_Flow * own = glay_fragment_flow(at->fragment);
@@ -5817,16 +5911,17 @@ static void atom_box(const Build * b, const GLAY_InlineAtom * at, AtomBox * out)
   GLAY_BaselineSource bs = glay__fragment_baseline_source(at->fragment);
   const GMARK_CSS_Computed_Style * source = NULL;
   const GLAY_InlineEnv * env = b->env;
-  double ms = glay_unit_to_px(at->margin_inline_start), me = glay_unit_to_px(at->margin_inline_end);
+  AtomMargins m = atom_margins(b, at);
+  double ms = m.start, me = m.end;
   double baseline;
   /* A scroll container as its block mode laid it out (CSS Overflow 3, 3): not one whose overflow went to the viewport. */
   const GLAY_FragmentScroll * sc = glay_fragment_scroll(at->fragment);
   bool has = false, scroll = sc && sc->scroll_container;
   out->left_margin = far_start(b->flow) ? me : ms;
-  out->top_margin = glay_unit_to_px(at->margin_block_start);
+  out->top_margin = m.before;
   out->border_height = glay_unit_to_px(size.block_size);
   out->width = ms + glay_unit_to_px(size.inline_size) + me;
-  out->height = out->top_margin + out->border_height + glay_unit_to_px(at->margin_block_end);
+  out->height = out->top_margin + out->border_height + m.after;
   /* CSS Align 3, 9.1: an inline-block's alignment baseline is its last baseline (`baseline-source: auto`), or the
      first or last as `baseline-source` names; its baselines are its content's, its first and last line boxes' or
      in-flow block children's that have them. For legacy reasons, under `auto` a scroll container's last baseline is
@@ -5951,6 +6046,10 @@ static double span_parent_size(const Build * b, size_t span) {
    4.2.2: its parent's dominant baseline, the box it is in or the block container's), resolved. */
 static GLAYINLINE_DominantBaseline atom_parent_kind(const Build * b, const GMARK_CSS_Computed_Style * ps) {
   GMARK_CSS_Flow pf = gmark_css_computed_flow(ps);
+  /* (An anonymous annotation box in a column is vertical-rl with no style of its own to say so.) */
+  if (b->block_flow) {
+    pf.writing_mode = b->flow->writing_mode;
+  }
   return resolved_kind(dominant_of(b->env, ps), &pf);
 }
 
@@ -6033,6 +6132,11 @@ static GLAY_Result atom_object(Build * b, const GLAY_InlineAtom * at, const GMAR
   }
   else {
     advance = glay_unit_to_px(b->pass == 1 ? at->contribution.min_content : at->contribution.max_content);
+  }
+  if (b->pass && b->block_flow) {
+    /* A contribution is its width, which in a column is across it; its length down it adds nothing to the line. */
+    ascent = descent = advance / 2;
+    advance = 0;
   }
   ob->advance = advance > 0 ? advance : 0;
   /* A margin box narrower than nothing (negative margins) pulls what follows back: layout-inline's unit is the object's
@@ -6290,6 +6394,32 @@ static GLAY_Result atom_place(Build * b, const GLAY_InlineAtom * at, const GLAYI
   left += b->frag_dx;
   right += b->frag_dx;
   top += b->frag_dy;
+  if (!glay_unit_from_measure(far_start(b->flow) ? content_px - right : left, &where.inline_offset, b->clamped) ||
+      !glay_unit_from_measure(top, &where.block_offset, b->clamped)) {
+    return fail(error, GLAY_ERR_INTERNAL, "layout-inline placed an atomic inline at a position that is not a number", "layout-inline");
+  }
+  return glay_fragment_builder_add_child(line_builder, (GLAY_Fragment *)glay__mutable(at->fragment), where, error);
+}
+
+/* atom_place() for an atomic inline in an inter-character annotation, a vertical-rl column across row `l`: its run
+   starts at its margin box's top, and its pen is across the column at the point it is aligned at, its ascent toward the
+   right. `b->flow` is the row's. */
+static GLAY_Result atom_place_column(Build * b, const GLAY_InlineAtom * at, const GLAYINLINE_InlineObject * ob,
+    const GLAYINLINE_Line * l, const GLAYINLINE_LineRun * run, double content_px, GLAY_FragmentBuilder * line_builder,
+    GLAY_Error * error) {
+  GLAY_LogicalSize size = glay_fragment_size_in(at->fragment, b->flow);
+  AtomMargins m = atom_margins(b, at); /* the row's: its block start is the top */
+  GLAY_LogicalOffset where;
+  double left, right, top, width, margin_left, margin_right;
+  if (!ob || !run->glyph_count) {
+    return fail(error, GLAY_ERR_INTERNAL, "layout-inline placed an atomic inline without its object", "layout-inline");
+  }
+  margin_left = far_start(b->flow) ? m.end : m.start;
+  margin_right = far_start(b->flow) ? m.start : m.end;
+  width = glay_unit_to_px(size.inline_size);
+  left = run->glyphs[0].pen_x + ob->ascent - (margin_left + width + margin_right) + margin_left + b->frag_dx;
+  right = left + width;
+  top = run->glyphs[0].y + m.before - l->box.y + b->frag_dy;
   if (!glay_unit_from_measure(far_start(b->flow) ? content_px - right : left, &where.inline_offset, b->clamped) ||
       !glay_unit_from_measure(top, &where.block_offset, b->clamped)) {
     return fail(error, GLAY_ERR_INTERNAL, "layout-inline placed an atomic inline at a position that is not a number", "layout-inline");
@@ -7691,7 +7821,7 @@ static GLAY_Result ann_desc(Para * p, RubyAnn * a, GLAYINLINE_Annotation * x, bo
     box_trim(env, y->style, b->flow, z);
     if (y->kind != ANN_BOX_BC) {
       AnnEdges e;
-      if ((r = ann_box_edges(b, y->style, &e, error)) != GLAY_OK) {
+      if ((r = ann_box_edges(b, y->style, b->block_flow != NULL, &e, error)) != GLAY_OK) {
         return r;
       }
       z->edge_start = e.ms + e.bps;
@@ -7718,7 +7848,9 @@ static GLAY_Result ann_desc(Para * p, RubyAnn * a, GLAYINLINE_Annotation * x, bo
 
 /* Ruby annotation `a` as layout-inline's (ruby_make()), but for its base range, and its nested rubies' annotations as its
    children, over their ranges of its text. */
-static GLAY_Result ruby_desc(Para * p, RubyAnn * a, GLAYINLINE_Annotation * x, bool * clamped, GLAY_Error * error) {
+static GLAY_Result ruby_desc(Para * p, RubyAnn * a, GLAYINLINE_Annotation * x, bool * clamped, GLAY_Error * error);
+
+static GLAY_Result ruby_desc_in(Para * p, RubyAnn * a, GLAYINLINE_Annotation * x, bool * clamped, GLAY_Error * error) {
   Build * b = &p->b;
   Holder * h = p->h;
   GLAY_InlineEnv * env = b->env;
@@ -7754,7 +7886,7 @@ static GLAY_Result ruby_desc(Para * p, RubyAnn * a, GLAYINLINE_Annotation * x, b
     /* Its annotation container holds its margin box (CSS Ruby 1, "Block-axis Interlinear Layout"). */
     AnnEdges e;
     bool start_over = over_at_block_start(b->flow);
-    if ((r = ann_box_edges(b, a->boxes[0].style, &e, error)) != GLAY_OK) {
+    if ((r = ann_box_edges(b, a->boxes[0].style, b->block_flow != NULL, &e, error)) != GLAY_OK) {
       return r;
     }
     x->edge_over = start_over ? e.mbs + e.before : e.mbe + e.after;
@@ -7874,6 +8006,25 @@ static GLAY_Result ruby_desc(Para * p, RubyAnn * a, GLAYINLINE_Annotation * x, b
     x->child_count = n;
   }
   return GLAY_OK;
+}
+
+/* ruby_desc_in() in the flow `a`'s content is in: an inter-character annotation's is vertical-rl (CSS Ruby 1, 4.1,
+   "This forces the computed value of 'writing-mode' of the ruby annotation children ... to be vertical-rl"), and so is
+   everything nested in it. */
+static GLAY_Result ruby_desc(Para * p, RubyAnn * a, GLAYINLINE_Annotation * x, bool * clamped, GLAY_Error * error) {
+  Build * b = &p->b;
+  GLAY_Result r;
+  if (a->position != GLAYINLINE_ANNOTATION_INTER_CHARACTER || b->block_flow) {
+    return ruby_desc_in(p, a, x, clamped, error);
+  }
+  b->block_flow = b->flow;
+  b->column = *b->flow;
+  b->column.writing_mode = GMARK_CSS_WRITING_MODE_VERTICAL_RL;
+  b->flow = &b->column;
+  r = ruby_desc_in(p, a, x, clamped, error);
+  b->flow = b->block_flow;
+  b->block_flow = NULL;
+  return r;
 }
 
 /* The paragraph's ruby annotations (CSS Ruby 1, 3) as layout-inline's, after its emphasis marks (emphasis_make()), all
