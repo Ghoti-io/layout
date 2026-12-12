@@ -36,6 +36,7 @@
  * margin strut are not read here; step 7 reads them, and reports that it does.
  */
 
+#include "../core/error_internal.h"
 #include <ghoti.io/layout/macros.h>
 
 #include <ghoti.io/layout/deps.h>
@@ -50,11 +51,7 @@
 #include <string.h>
 
 static GLAY_Result fail(GLAY_Error * error, GLAY_Result result, const char * message, const char * field) {
-  if (error) {
-    error->result = result;
-    error->message = message;
-    error->field = field;
-  }
+  glay__error_set(error, result, message, field);
   return result;
 }
 
@@ -3111,7 +3108,7 @@ static GLAY_Result start(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
   return content_start(data, step, l, error);
 }
 
-GLAY_Result glay__block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error) {
+static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error) {
   const GLAY_BlockModeData * data = (const GLAY_BlockModeData *)mode->ctx;
   const GLAY_Allocator * a = glay_step_allocator(step);
   void ** local = glay_step_local(step);
@@ -3398,6 +3395,17 @@ static GLAY_Result viewport_ask(const GLAY_FlowProps * props, GLAY_ModeStep * st
   *state = 1;
   glay_step_layout(step, root, &l->child_space);
   return GLAY_OK;
+}
+
+GLAY_Result glay__block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error) {
+  GLAY_Result r = block_step(mode, step, error);
+  if (r != GLAY_OK && error && !error->node) {
+    /* The box the failure happened in names its element, or the one around an anonymous box. */
+    for (const GLAY_Box * b = glay_step_box(step); b && !error->node; b = glay_box_parent(b)) {
+      error->node = glay_box_node(b);
+    }
+  }
+  return r;
 }
 
 /* The root box on its offset path, if it has one (Motion Path 1): its containing block is the initial containing block,

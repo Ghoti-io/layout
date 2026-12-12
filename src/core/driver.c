@@ -24,6 +24,7 @@
  * The explicit-stack driver (see driver.h).
  */
 
+#include "error_internal.h"
 #include <ghoti.io/layout/macros.h>
 
 #include <ghoti.io/layout/driver.h>
@@ -31,11 +32,7 @@
 #include <stddef.h>
 
 static void fail(GLAY_Error * error, GLAY_Result result, const char * message, const char * field) {
-  if (error) {
-    error->result = result;
-    error->message = message;
-    error->field = field;
-  }
+  glay__error_set(error, result, message, field);
 }
 
 static void release_all(const GLAY_DriverInterface * modes, GLAY_Frame * frames, size_t count) {

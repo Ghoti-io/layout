@@ -50,7 +50,8 @@ fragmentation. A feature that is not built is refused by name
 A length is a `GLAY_Unit`: a signed 32-bit integer of 1/64 CSS pixel, wrapped in
 a struct so that a raw `+` does not compile. Every operation saturates at
 +/- (2^25 - 1/64) px and reports that it did through a `clamped` flag, which a
-fragment carries (§5). The specification lets a user agent clamp an out-of-range
+fragment carries (§5), and the layout result for all of its fragments
+(glay_layout_result_clamped()). The specification lets a user agent clamp an out-of-range
 length, and both widely used engines do; saturating deterministically and saying
 so is preferred to refusing a page.
 
@@ -216,6 +217,15 @@ million boxes deep is laid out on a 256 KiB C stack in the tests, and a
 recursive walk of a chain that deep is shown to crash on that stack, so the
 test is seen to measure something.
 
+**The same holds for the rest of layout.** Generating boxes, walking the
+fragments (query containers, last remembered sizes), projecting a 3D rendering
+context and reading an annotation's content each keep their own stack, and no
+step of them walks back to the root for each node. A tree 100,000 elements
+deep of blocks, inline-blocks and both is laid out through the context on a
+256 KiB C stack in the tests, one 20,000 deep of inline boxes (layout-inline
+takes time quadratic in the depth of nested inline boxes), and chains of 4,000
+of the rest on 64 KiB. Ruby nests at most 63 deep.
+
 **The run holds every mode to the contract at every step.** It ends the run
 with ::GLAY_ERR_INTERNAL, naming the mode, for: a step that neither asks nor
 answers, or does both, or answers twice; an answer of the wrong kind for the
@@ -239,7 +249,9 @@ tracks and cells, table cells and spans, floats, columns, and restarts of any
 algorithm that restarts. A limit's default is chosen, not yet measured; the
 existence of each limit is part of the interface, its value is not. Errors use
 the suite's vocabulary, and a `GLAY_Error` names the field, limit or mode
-concerned.
+concerned, the node of the caller's tree where the failure has one, and, where
+it began in layout-inline, that library's own error. Every member is written
+on a failure.
 
 ## 9. The ledgers: nothing silently ignored
 

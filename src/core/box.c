@@ -25,6 +25,7 @@
  * appending costs one allocation per chunk, and destroying the tree walks the chunk list.
  */
 
+#include "error_internal.h"
 #include <ghoti.io/layout/macros.h>
 
 #include <ghoti.io/layout/box.h>
@@ -79,11 +80,7 @@ struct GLAY_BoxTree {
 };
 
 static void fail(GLAY_Error * error, GLAY_Result result, const char * message, const char * field) {
-  if (error) {
-    error->result = result;
-    error->message = message;
-    error->field = field;
-  }
+  glay__error_set(error, result, message, field);
 }
 
 GLAY_Result glay_box_tree_create(const GLAY_Allocator * allocator, const GLAY_Limits * limits,

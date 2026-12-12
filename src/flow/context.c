@@ -25,6 +25,7 @@
  * the caller reports, and the entry into the run with each box's cached result (design.md §12).
  */
 
+#include "../core/error_internal.h"
 #include <ghoti.io/layout/macros.h>
 
 #include <ghoti.io/layout/context.h>
@@ -441,12 +442,17 @@ struct GLAY_Context {
 };
 
 static GLAY_Result fail(GLAY_Error * error, GLAY_Result result, const char * message, const char * field) {
-  if (error) {
-    error->result = result;
-    error->message = message;
-    error->field = field;
-  }
+  glay__error_set(error, result, message, field);
   return result;
+}
+
+/* The strict form's refusal of `feature` of `node`. */
+static GLAY_Result fail_refused(GLAY_Error * error, GLAY_Node node, const char * feature) {
+  (void)fail(error, GLAY_ERR_UNSUPPORTED, "The tree uses a feature a later Build Order step builds", feature);
+  if (error) {
+    error->node = node;
+  }
+  return GLAY_ERR_UNSUPPORTED;
 }
 
 GLAY_ContextOptions glay_context_options_default(void) {
@@ -597,10 +603,39 @@ static bool cq_box(const GLAY_Box * b) {
   return glay_box_pseudo(b) == GLAY_PSEUDO_NONE || glay_box_pseudo(b) == GLAY_PSEUDO_DETAILS_CONTENT;
 }
 
-/* The answers of the containers in a layout's fragments, unsorted (cq_sort()). */
-static GLAY_Result cq_collect(GLAY_Context * c, const GLAY_Fragment * f, const GLAY_Environment * env, CQSnap * out, GLAY_Error * error) {
+/* A walk of a fragment tree on a stack of its own, so that a tree of any depth takes no more of the C stack than one
+   fragment (design.md §1). In preorder: a fragment, then each child's subtree in order. */
+typedef struct FragmentWalk {
+  const GLAY_Fragment ** items;
+  size_t n, cap;
+} FragmentWalk;
+
+static bool walk_children(const GLAY_Allocator * a, FragmentWalk * w, const GLAY_Fragment * f) {
+  size_t count = glay_fragment_child_count(f);
+  if (count > w->cap - w->n) {
+    size_t cap = w->cap ? w->cap : 64;
+    while (count > cap - w->n) {
+      if (cap > SIZE_MAX / 2 / sizeof *w->items) {
+        return false;
+      }
+      cap *= 2;
+    }
+    const GLAY_Fragment ** grown = (const GLAY_Fragment **)a->realloc_fn(a->ctx, w->items, cap * sizeof *grown);
+    if (!grown) {
+      return false;
+    }
+    w->items = grown;
+    w->cap = cap;
+  }
+  for (size_t i = count; i-- > 0;) {
+    w->items[w->n++] = glay_fragment_child(f, i);
+  }
+  return true;
+}
+
+/* The answer of one fragment's box, where it is a container. */
+static GLAY_Result cq_collect_one(GLAY_Context * c, const GLAY_Fragment * f, const GLAY_Environment * env, CQSnap * out, GLAY_Error * error) {
   const GLAY_Box * b = glay_fragment_box(f);
-  GLAY_Result r;
   if (b && !glay_box_anonymous(b) && cq_box(b) && glay_box_node(b) && glay_box_style(b)) {
     const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(b);
     GMARK_CSS_Container_Info info;
@@ -618,12 +653,22 @@ static GLAY_Result cq_collect(GLAY_Context * c, const GLAY_Fragment * f, const G
       }
     }
   }
-  for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
-    if ((r = cq_collect(c, glay_fragment_child(f, i), env, out, error)) != GLAY_OK) {
-      return r;
-    }
-  }
   return GLAY_OK;
+}
+
+/* The answers of the containers in a layout's fragments, unsorted (cq_sort()). */
+static GLAY_Result cq_collect(GLAY_Context * c, const GLAY_Fragment * f, const GLAY_Environment * env, CQSnap * out, GLAY_Error * error) {
+  FragmentWalk w = {NULL, 0, 0};
+  GLAY_Result r = GLAY_OK;
+  while (f && (r = cq_collect_one(c, f, env, out, error)) == GLAY_OK) {
+    if (!walk_children(c->a, &w, f)) {
+      r = fail(error, GLAY_ERR_OOM, "Out of memory walking the query containers' fragments", NULL);
+      break;
+    }
+    f = w.n ? w.items[--w.n] : NULL;
+  }
+  c->a->free_fn(c->a->ctx, w.items);
+  return r;
 }
 
 /* Sort the answers by node, keeping one for each: an element has more than one fragment only as an inline box split
@@ -931,7 +976,7 @@ static GLAY_Result refuse(GLAY_Context * c, GLAY_Node node, GLAY_Pseudo pseudo, 
     return GLAY_OK;
   }
   if (c->strict && !c->cq) {
-    return fail(error, GLAY_ERR_UNSUPPORTED, "The tree uses a feature a later Build Order step builds", feature);
+    return fail_refused(error, node, feature);
   }
   /* With container queries the strict form keeps it too: a style read before its containers' boxes were laid out may
      not be the style the layout ends with, so it fails on the first refusal of the box tree it ends with
@@ -1620,7 +1665,7 @@ done:
   return r;
 }
 
-static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Flow * parent_flow,
+static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Flow * parent_flow,
     bool is_root, GLAY_FillQuirk fill, const Place * place, Made * out, GLAY_Error * error) {
   /* A sizing value a later step builds (glay__read_size()), by property: anchor-size(). */
   static const struct {
@@ -1901,6 +1946,16 @@ done:
   return r;
 }
 
+/* element_in(), a failure of which is about the element. */
+static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Flow * parent_flow,
+    bool is_root, GLAY_FillQuirk fill, const Place * place, Made * out, GLAY_Error * error) {
+  GLAY_Result r = element_in(c, n, pseudo, parent_flow, is_root, fill, place, out, error);
+  if (r != GLAY_OK && error && !error->node) {
+    error->node = n;
+  }
+  return r;
+}
+
 /* ---- the walk ---- */
 
 /* One element whose children the walk is in. A block container's frame is where its inline content's inline
@@ -1936,6 +1991,11 @@ typedef struct Frame {
   GLAY_Pseudo pseudo;
   bool details;      /* its element is an HTML details, whose children are its summary and its ::details-content */
   GLAY_Node summary; /* a details', or its ::details-content's: the details' first summary child, or NULL */
+  /* What being directly in this frame says of a box (place_of()): made from the frame under it as it is pushed, so that
+     asking takes no walk down the stack. */
+  const GMARK_CSS_Computed_Style * inline_in; /* the nearest inline box's style, or NULL for the root inline box */
+  const GMARK_CSS_Computed_Style * shifted;   /* Place::shifted */
+  bool ruby, annotation;                      /* Place::ruby, Place::annotation */
 } Frame;
 
 /* What a box's children are, in the order its boxes are generated (CSS Display 3's box tree, over the flat tree): an
@@ -2057,6 +2117,8 @@ static void kids_next(const GLAY_Context * c, const Kids * k, GLAY_Node prev, GL
   }
 }
 
+static void frame_place(const GLAY_Context * c, size_t count, Frame * f);
+
 static GLAY_Result push(GLAY_Context * c, size_t count, const Frame * frame, GLAY_Error * error) {
   /* The depth counts the initial containing block and every element walked into, `display: contents` ones too: the
      limit bounds the walk's stack as well as the box tree. */
@@ -2073,6 +2135,7 @@ static GLAY_Result push(GLAY_Context * c, size_t count, const Frame * frame, GLA
     c->frame_cap = cap;
   }
   c->frames[count] = *frame;
+  frame_place(c, count, &c->frames[count]);
   return GLAY_OK;
 }
 
@@ -2161,7 +2224,16 @@ static GLAY_Result inline_target(GLAY_Context * c, size_t fi, GLAY_Box ** out, G
     }
     parent = bf->anon;
   }
-  for (size_t j = block + 1; j <= fi; j++) {
+  size_t from = block + 1;
+  /* Every inline frame under one whose part is in the anonymous block open now has its part there too. */
+  for (size_t j = fi; j > block; j--) {
+    if (c->frames[j].kind == FRAME_INLINE && c->frames[j].gen == c->frames[block].anon_gen) {
+      from = j + 1;
+      parent = c->frames[j].box;
+      break;
+    }
+  }
+  for (size_t j = from; j <= fi; j++) {
     Frame * g = &c->frames[j];
     if (g->kind != FRAME_INLINE) {
       continue;
@@ -2189,26 +2261,19 @@ static GLAY_Result inline_target(GLAY_Context * c, size_t fi, GLAY_Box ** out, G
 static GLAY_Box * block_target(GLAY_Context * c, size_t fi) {
   size_t block = c->frames[fi].block;
   c->frames[block].anon = NULL;
-  for (size_t j = block + 1; j <= fi; j++) {
+  /* Every inline frame under one already broken is broken. */
+  for (size_t j = fi; j > block; j--) {
     if (c->frames[j].kind == FRAME_INLINE) {
+      if (c->frames[j].split) {
+        break;
+      }
       c->frames[j].split = true;
     }
   }
   return c->frames[block].box;
 }
 
-/* The inline box frame `fi`'s content is directly in (the nearest inline frame), or NULL for the root inline box. */
-static const GMARK_CSS_Computed_Style * inline_parent(const GLAY_Context * c, size_t fi) {
-  for (size_t j = fi + 1; j-- > c->frames[fi].block + 1;) {
-    if (c->frames[j].kind == FRAME_INLINE) {
-      return c->frames[j].style;
-    }
-  }
-  return NULL;
-}
-
-/* `p` one inline box of style `style` further in: what being in it says (place_of(), whose loop is this, outermost
-   first). */
+/* `p` one inline box of style `style` further in: what being in it says, outermost first. */
 static void place_enter(const GLAY_Context * c, Place * p, const GMARK_CSS_Computed_Style * style) {
   GLAY_RubyRole role = glay__ruby_role_of(&c->props, style);
   p->ruby = p->ruby || role != GLAY_RUBY_NONE;
@@ -2219,22 +2284,43 @@ static void place_enter(const GLAY_Context * c, Place * p, const GMARK_CSS_Compu
 }
 
 static Place place_of(const GLAY_Context * c, size_t fi) {
+  const Frame * f = &c->frames[fi];
   Place p;
-  p.container = c->frames[c->frames[fi].block].style;
-  p.parent = inline_parent(c, fi);
-  p.block = c->frames[fi].block;
-  p.shifted = NULL;
-  /* A block ruby's children are in its ruby container (CSS Ruby 1, 2.1.2). */
-  p.ruby = p.block != SIZE_MAX && c->frames[p.block].style &&
-           glay__ruby_role_of(&c->props, c->frames[p.block].style) == GLAY_RUBY_PRINCIPAL;
-  p.annotation = false;
-  /* The nearest shifted box: the innermost, each entered after those around it. */
-  for (size_t j = p.block + 1; j <= fi; j++) {
-    if (c->frames[j].kind == FRAME_INLINE) {
-      place_enter(c, &p, c->frames[j].style);
-    }
-  }
+  p.container = c->frames[f->block].style;
+  p.parent = f->inline_in;
+  p.block = f->block;
+  p.shifted = f->shifted;
+  p.ruby = f->ruby;
+  p.annotation = f->annotation;
   return p;
+}
+
+/* What being directly in `f`, the frame about to be pushed on `count` others, says of a box. */
+static void frame_place(const GLAY_Context * c, size_t count, Frame * f) {
+  if (f->kind == FRAME_BLOCK) {
+    f->inline_in = NULL;
+    f->shifted = NULL;
+    /* A block ruby's children are in its ruby container (CSS Ruby 1, 2.1.2). */
+    f->ruby = f->style && glay__ruby_role_of(&c->props, f->style) == GLAY_RUBY_PRINCIPAL;
+    f->annotation = false;
+    return;
+  }
+  {
+    const Frame * under = &c->frames[count - 1];
+    Place p;
+    memset(&p, 0, sizeof p);
+    p.shifted = under->shifted;
+    p.ruby = under->ruby;
+    p.annotation = under->annotation;
+    f->inline_in = under->inline_in;
+    if (f->kind == FRAME_INLINE) {
+      place_enter(c, &p, f->style); /* the nearest shifted box: the innermost, each entered after those around it */
+      f->inline_in = f->style;
+    }
+    f->shifted = p.shifted;
+    f->ruby = p.ruby;
+    f->annotation = p.annotation;
+  }
 }
 
 /* Text set in a `display: contents` element's (or pseudo-element's) style, which no box of its own has checked: its
@@ -3932,32 +4018,39 @@ static GLAY_Result holds_block(GLAY_Context * c, GLAY_Node n, bool * out, GLAY_E
   const GLAY_StyledTree * t = c->tree;
   GLAY_Result r = GLAY_OK;
   *out = false;
-  for (GLAY_Node k = t->first_child(t->user, n); k && !*out && r == GLAY_OK; k = t->next_sibling(t->user, k)) {
+  /* The subtree in order, walked by the tree's own links and not by a call, so that any depth of inline boxes takes no
+     more of the C stack (design.md §1). */
+  GLAY_Node k = t->first_child(t->user, n);
+  while (k && !*out && r == GLAY_OK) {
+    bool into = false;
     GMARK_CSS_Computed_Style * s = NULL;
     uint64_t v = 0;
     GLAY_DisplayRead d;
-    if (t->kind(t->user, k) != GLAY_NODE_ELEMENT) {
-      continue;
-    }
-    if ((r = t->style(t->user, k, GLAY_PSEUDO_NONE, &s, &v, error)) != GLAY_OK) {
+    if (t->kind(t->user, k) == GLAY_NODE_ELEMENT && (r = t->style(t->user, k, GLAY_PSEUDO_NONE, &s, &v, error)) != GLAY_OK) {
       return r;
     }
-    if (!s) {
+    if (s) {
+      r = glay__read_display(&c->props, s, &d, error);
+      if (r == GLAY_OK && (d.kind == GLAY_DISPLAY_BLOCK || d.kind == GLAY_DISPLAY_FLOW_ROOT)) {
+        const GMARK_CSS_Value * pos = gmark_css_computed_root(s, c->inl.p.position);
+        *out = glay__is_keyword(gmark_css_computed_root(s, c->inl.p.float_), "none") &&
+               !glay__is_keyword(pos, "absolute") && !glay__is_keyword(pos, "fixed");
+      }
+      gmark_css_computed_free(s);
+      into = r == GLAY_OK && !*out && (d.kind == GLAY_DISPLAY_INLINE || d.kind == GLAY_DISPLAY_CONTENTS) &&
+             t->first_child(t->user, k);
+    }
+    if (into) {
+      k = t->first_child(t->user, k);
       continue;
     }
-    r = glay__read_display(&c->props, s, &d, error);
-    if (r == GLAY_OK && (d.kind == GLAY_DISPLAY_BLOCK || d.kind == GLAY_DISPLAY_FLOW_ROOT)) {
-      const GMARK_CSS_Value * pos = gmark_css_computed_root(s, c->inl.p.position);
-      *out = glay__is_keyword(gmark_css_computed_root(s, c->inl.p.float_), "none") &&
-             !glay__is_keyword(pos, "absolute") && !glay__is_keyword(pos, "fixed");
+    while (k && !t->next_sibling(t->user, k)) {
+      k = t->parent(t->user, k);
+      if (k == n) {
+        k = NULL;
+      }
     }
-    gmark_css_computed_free(s);
-    if (r != GLAY_OK || *out) {
-      continue;
-    }
-    if (d.kind == GLAY_DISPLAY_INLINE || d.kind == GLAY_DISPLAY_CONTENTS) {
-      r = holds_block(c, k, out, error);
-    }
+    k = k ? t->next_sibling(t->user, k) : NULL;
   }
   return r;
 }
@@ -4313,6 +4406,11 @@ done:
   *countp = count;
   return GLAY_OK;
 fail:
+  /* The node the walk was at names the failure, where nothing nearer has: the item being taken, or the element whose
+     end was being walked. */
+  if (error && !error->node) {
+    error->node = n ? n : count ? c->frames[count - 1].node : NULL;
+  }
   fl_cancel(c);
   while (count > floor) {
     gmark_css_computed_free(c->frames[--count].contents);
@@ -5764,7 +5862,7 @@ static GLAY_Result cq_refusals(GLAY_Context * c, bool cycle, GLAY_Error * error)
   }
   seen_clear(c->a, &q.seen);
   if (r == GLAY_OK && c->strict && q.any) {
-    r = fail(error, GLAY_ERR_UNSUPPORTED, "The tree uses a feature a later Build Order step builds", q.first.feature);
+    r = fail_refused(error, q.first.node, q.first.feature);
   }
   return r;
 }
@@ -5774,7 +5872,7 @@ static GLAY_Result cq_refusals(GLAY_Context * c, bool cycle, GLAY_Error * error)
    the current inner dimensions of its principal box". The elements whose box layout keeps an inner (content) box: a
    block container's, an atomic inline's, a replaced element's; an inline box's is no inner box any containment uses
    (size containment does not apply to one, CSS Containment 2, 3.2), so it records nothing. Physical, in CSS px. */
-static GLAY_Result remember_sizes(GLAY_Context * c, const GLAY_Fragment * f, GLAY_Error * error) {
+static GLAY_Result remember_size(GLAY_Context * c, const GLAY_Fragment * f, GLAY_Error * error) {
   const GLAY_Box * b = glay_fragment_box(f);
   if (b && !glay_box_anonymous(b) && glay_box_pseudo(b) == GLAY_PSEUDO_NONE && glay_box_node(b) && glay_box_style(b) &&
       !glay__box_skip(b)->skipping) {
@@ -5812,13 +5910,22 @@ static GLAY_Result remember_sizes(GLAY_Context * c, const GLAY_Fragment * f, GLA
       e->height = horizontal ? content.size.block_size : content.size.inline_size;
     }
   }
-  for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
-    GLAY_Result r = remember_sizes(c, glay_fragment_child(f, i), error);
-    if (r != GLAY_OK) {
-      return r;
-    }
-  }
   return GLAY_OK;
+}
+
+/* remember_size() over the fragments, in preorder. */
+static GLAY_Result remember_sizes(GLAY_Context * c, const GLAY_Fragment * f, GLAY_Error * error) {
+  FragmentWalk w = {NULL, 0, 0};
+  GLAY_Result r = GLAY_OK;
+  while (f && (r = remember_size(c, f, error)) == GLAY_OK) {
+    if (!walk_children(c->a, &w, f)) {
+      r = fail(error, GLAY_ERR_OOM, "Out of memory keeping the last remembered sizes", NULL);
+      break;
+    }
+    f = w.n ? w.items[--w.n] : NULL;
+  }
+  c->a->free_fn(c->a->ctx, w.items);
+  return r;
 }
 
 /* The refusal's feature for one bit of GMARK_CSS_Assumed_Metric behind a media query; NULL for none of them. */
@@ -5871,7 +5978,7 @@ static GLAY_Result media_refusals(GLAY_Context * c, uint32_t bits, GLAY_Error * 
       rf.feature = "a media query with a font-relative unit without the initial font's metric"; /* a mark newer than this build */
     }
     if (c->strict) {
-      return fail(error, GLAY_ERR_UNSUPPORTED, "The tree uses a feature a later Build Order step builds", rf.feature);
+      return fail_refused(error, rf.node, rf.feature);
     }
     GLAY_Result r = report(c, &rf, error);
     if (r != GLAY_OK) {
@@ -5882,7 +5989,7 @@ static GLAY_Result media_refusals(GLAY_Context * c, uint32_t bits, GLAY_Error * 
 }
 
 /* A layout of the tree: in the viewport, or with `block` in a fixed containing block. */
-static GLAY_Result context_layout(GLAY_Context * c, const GLAY_ContainingBlock * block, const GLAY_Environment * env,
+static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock * block, const GLAY_Environment * env,
     GLAY_LayoutResult ** out, GLAY_Error * error) {
   GLAY_LayoutResult * res = NULL;
   bool cycle = false;
@@ -5930,7 +6037,7 @@ static GLAY_Result context_layout(GLAY_Context * c, const GLAY_ContainingBlock *
     }
     if (c->strict && c->refusal_count && (!c->cq || (c->cq_boxes == 0 && c->cq_now.n == 0))) {
       /* No container's box decides a style: the styles are final, and so is the first refusal. */
-      r = fail(error, GLAY_ERR_UNSUPPORTED, "The tree uses a feature a later Build Order step builds", c->refusals[0].feature);
+      r = fail_refused(error, c->refusals[0].node, c->refusals[0].feature);
       free_boxes(c);
       c->rebuild = true;
       return r;
@@ -5965,7 +6072,7 @@ static GLAY_Result context_layout(GLAY_Context * c, const GLAY_ContainingBlock *
   }
   if (c->strict && c->refusal_count) {
     glay_layout_result_unref(res);
-    r = fail(error, GLAY_ERR_UNSUPPORTED, "The tree uses a feature a later Build Order step builds", c->refusals[0].feature);
+    r = fail_refused(error, c->refusals[0].node, c->refusals[0].feature);
     free_boxes(c);
     c->rebuild = true;
     return r;
@@ -6004,8 +6111,9 @@ static GLAY_Result context_layout(GLAY_Context * c, const GLAY_ContainingBlock *
     for (size_t i = 0; i < o->refusal_count; i++) {
       GLAY_Refusal rf;
       if (c->strict) {
+        GLAY_Result refused = fail_refused(error, glay_box_node(o->refusals[i].box), o->refusals[i].feature);
         glay_layout_result_unref(res);
-        return fail(error, GLAY_ERR_UNSUPPORTED, "The tree uses a feature a later Build Order step builds", o->refusals[i].feature);
+        return refused;
       }
       rf.node = glay_box_node(o->refusals[i].box);
       rf.pseudo = glay_box_pseudo(o->refusals[i].box);
@@ -6024,6 +6132,19 @@ static GLAY_Result context_layout(GLAY_Context * c, const GLAY_ContainingBlock *
   }
   *out = res;
   return GLAY_OK;
+}
+
+/* layout_context(), its error gathered here: what finds the failure's node writes it beside what the failure's own site
+   wrote, which needs the node to start as none whatever the caller's struct holds. */
+static GLAY_Result context_layout(GLAY_Context * c, const GLAY_ContainingBlock * block, const GLAY_Environment * env,
+    GLAY_LayoutResult ** out, GLAY_Error * error) {
+  GLAY_Error found;
+  glay__error_set(&found, GLAY_OK, NULL, NULL);
+  GLAY_Result r = layout_context(c, block, env, out, &found);
+  if (r != GLAY_OK && error) {
+    *error = found;
+  }
+  return r;
 }
 
 GLAY_Result glay_context_layout(GLAY_Context * context, const GLAY_Environment * environment, GLAY_LayoutResult ** out,

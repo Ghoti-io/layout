@@ -130,7 +130,7 @@ GLAY_Result StackStep(const GLAY_Mode * mode, GLAY_ModeStep * s, GLAY_Error * er
     l->child_space = *space;
     if (glay_step_op(s) != GLAY_OP_MEASURE) {
       if (space->available_inline.kind != GLAY_SIZE_DEFINITE) {
-        if (error) *error = {GLAY_ERR_UNSUPPORTED, "the toy stack needs a definite inline size", mode->name};
+        if (error) *error = {GLAY_ERR_UNSUPPORTED, "the toy stack needs a definite inline size", mode->name, nullptr, {}};
         return GLAY_ERR_UNSUPPORTED;
       }
       glay_deps_exact(&l->deps, GLAY_FIELD_AVAILABLE_INLINE, space->available_inline.value);
@@ -433,7 +433,7 @@ GLAY_Result BreachStep(const GLAY_Mode * mode, GLAY_ModeStep * s, GLAY_Error * e
       return GLAY_OK;
     case ANSWER_THEN_FAIL: // not a breach: the error ends the run, and the answer given is dropped
       glay_step_answer_layout(s, MakeLayout(s, box));
-      if (error) *error = {GLAY_ERR_CORRUPT, "planted", "breaker"};
+      if (error) *error = {GLAY_ERR_CORRUPT, "planted", "breaker", nullptr, {}};
       return GLAY_ERR_CORRUPT;
   }
   return GLAY_OK;

@@ -201,6 +201,7 @@
 #define glay_fragment_unref GHOTIIO_LAYOUT(glay_fragment_unref)
 #define glay_layout GHOTIIO_LAYOUT(glay_layout)
 #define glay_layout_result_admits GHOTIIO_LAYOUT(glay_layout_result_admits)
+#define glay_layout_result_clamped GHOTIIO_LAYOUT(glay_layout_result_clamped)
 #define glay_layout_result_create GHOTIIO_LAYOUT(glay_layout_result_create)
 #define glay_layout_result_deps GHOTIIO_LAYOUT(glay_layout_result_deps)
 #define glay_layout_result_fragment GHOTIIO_LAYOUT(glay_layout_result_fragment)

@@ -55,6 +55,7 @@
  * around them goes into text runs of the pseudo-element's style it makes (`segment`), each one a target here.
  */
 
+#include "../core/error_internal.h"
 #include <ghoti.io/layout/macros.h>
 
 #include "../core/box_internal.h"
@@ -156,11 +157,7 @@ struct GLAY_Counters {
 };
 
 static GLAY_Result fail(GLAY_Error * error, GLAY_Result result, const char * message, const char * field) {
-  if (error) {
-    error->result = result;
-    error->message = message;
-    error->field = field;
-  }
+  glay__error_set(error, result, message, field);
   return result;
 }
 

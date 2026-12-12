@@ -24,6 +24,7 @@
  * markup's font-metric callbacks answered from the caller's fonts (font_metrics.h).
  */
 
+#include "../core/error_internal.h"
 #include <ghoti.io/layout/macros.h>
 
 #include <ghoti.io/font/cmap.h>
@@ -38,11 +39,7 @@
 #include <string.h>
 
 static GLAY_Result fail(GLAY_Error * error, GLAY_Result result, const char * message, const char * field) {
-  if (error) {
-    error->result = result;
-    error->message = message;
-    error->field = field;
-  }
+  glay__error_set(error, result, message, field);
   return result;
 }
 
@@ -65,7 +62,8 @@ static void note_failure(GLAY_FontMetrics * m, const GLAY_Error * e) {
 static const GLAY_FontEntry * faces_of(GLAY_FontMetrics * m, const GMARK_CSS_Font_Query * q) {
   GLAY_FontKey key;
   const GLAY_FontEntry * out = NULL;
-  GLAY_Error e = {GLAY_OK, NULL, NULL};
+  GLAY_Error e;
+  glay__error_set(&e, GLAY_OK, NULL, NULL);
   if (!q->family) {
     return NULL; /* the root's font while the root is being computed: nothing to match */
   }
@@ -98,7 +96,8 @@ static const GFNT_Variation * variation_of(const GLAY_FontEntry * f, size_t i) {
 
 /* The first face's x-height or cap height (glay__font_height()), in ems. False: it has none, or a failure (kept). */
 static bool face_height(GLAY_FontMetrics * m, const GLAY_FontEntry * f, bool cap, double * em) {
-  GLAY_Error e = {GLAY_OK, NULL, NULL};
+  GLAY_Error e;
+  glay__error_set(&e, GLAY_OK, NULL, NULL);
   bool found = false;
   if (glay__font_height(f, cap, m->a, &found, em, &e) != GLAY_OK) {
     note_failure(m, &e);
@@ -109,7 +108,8 @@ static bool face_height(GLAY_FontMetrics * m, const GLAY_FontEntry * f, bool cap
 
 /* The first listed face's advance of `cp` (glay__font_advance()), in ems. False: none, or a failure (kept). */
 static bool advance_of(GLAY_FontMetrics * m, const GLAY_FontEntry * f, uint32_t cp, bool upright, double * em) {
-  GLAY_Error e = {GLAY_OK, NULL, NULL};
+  GLAY_Error e;
+  glay__error_set(&e, GLAY_OK, NULL, NULL);
   bool found = false;
   if (glay__font_advance(f, cp, upright, m->a, &found, em, &e) != GLAY_OK) {
     note_failure(m, &e);
@@ -189,7 +189,8 @@ static bool math_constants(void * user, const GMARK_CSS_Font_Query * q, GMARK_CS
   for (int i = 0; i < 2; i++) {
     GFNT_Result got = gfnt_face_math_constant(f->match.faces[0], variation_of(f, 0), which[i], &v[i], NULL);
     if (got == GFNT_ERR_OOM) {
-      GLAY_Error e = {GLAY_ERR_OOM, "Out of memory reading a font's MATH constants", NULL};
+      GLAY_Error e;
+      glay__error_set(&e, GLAY_ERR_OOM, "Out of memory reading a font's MATH constants", NULL);
       note_failure(m, &e);
       return false;
     }

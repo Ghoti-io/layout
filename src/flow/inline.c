@@ -34,6 +34,7 @@
  * turns into a length.
  */
 
+#include "../core/error_internal.h"
 #include <ghoti.io/layout/macros.h>
 
 #include <ghoti.io/cutil/atomic.h>
@@ -64,11 +65,7 @@
 #define FORCED_BREAK_BYTES 3
 
 static GLAY_Result fail(GLAY_Error * error, GLAY_Result result, const char * message, const char * field) {
-  if (error) {
-    error->result = result;
-    error->message = message;
-    error->field = field;
-  }
+  glay__error_set(error, result, message, field);
   return result;
 }
 
@@ -2467,13 +2464,33 @@ static GLAY_Result nested_put(GLAY_InlineEnv * env, const GLAY_Box * k, const GL
 static GLAY_Result content_walk(GLAY_InlineEnv * env, AnnMake * m, const GLAY_Box * first, const GLAY_Box * last, size_t cur,
     Verdict * v, GLAY_Error * error) {
   GLAY_Result r = GLAY_OK;
+  /* An inline box's content is walked in this loop, not by a call, so that any depth of them takes no more of the C
+     stack (design.md §1): `cur` is the open box, and its `parent` the one it is in, down to `base`. */
+  const size_t base = cur;
+  const GLAY_Box * k = first;
   *v = ok_verdict();
-  for (const GLAY_Box * k = first; k; k = k == last ? NULL : glay_box_next_sibling(k)) {
+  for (;;) {
+    size_t n = 0, x;
+    const char * t;
+    if (!k) {
+      if (cur == base) {
+        return GLAY_OK;
+      }
+      /* The open box's content is done. An inline ::before or ::after: its text follows its children (collect_run()). */
+      x = cur;
+      k = m->boxes[x - 1].box;
+      if (glay_box_pseudo(k) != GLAY_PSEUDO_NONE && (t = glay_box_text(k, &n)) != NULL && n &&
+          ((r = text_put(env, m, t, n, style_on(m->line, k), x, error)) != GLAY_OK || !taken(*v))) {
+        return r;
+      }
+      m->boxes[x - 1].end = m->text.n;
+      cur = m->boxes[x - 1].parent;
+      k = cur == base && k == last ? NULL : glay_box_next_sibling(k);
+      continue;
+    }
     const GMARK_CSS_Computed_Style * cs = cur ? m->boxes[cur - 1].style : m->as;
     const GMARK_CSS_Computed_Style * s = style_on(m->line, k);
     const GLAY_Box * end = k;
-    size_t n = 0, x;
-    const char * t;
     if (glay__inline_break(env, k)) {
       /* A forced line break: one segment break, in the style of the box it is in. */
       r = span_put(env, m, "\n", 1, cs, cur, NULL, error);
@@ -2495,21 +2512,16 @@ static GLAY_Result content_walk(GLAY_InlineEnv * env, AnnMake * m, const GLAY_Bo
         k = end;
       }
       else if ((r = box_put(env, m, k, s, ANN_BOX_INLINE, cur, &x, error)) == GLAY_OK) {
-        if (glay_box_first_child(k)) {
-          r = content_walk(env, m, glay_box_first_child(k), NULL, x, v, error);
-        }
-        /* An inline ::before or ::after: its text follows its children (collect_run()). */
-        if (r == GLAY_OK && taken(*v) && glay_box_pseudo(k) != GLAY_PSEUDO_NONE && (t = glay_box_text(k, &n)) != NULL && n) {
-          r = text_put(env, m, t, n, s, x, error);
-        }
-        m->boxes[x - 1].end = m->text.n;
+        cur = x;
+        k = glay_box_first_child(k);
+        continue;
       }
     }
     if (r != GLAY_OK || !taken(*v)) {
       return r;
     }
+    k = cur == base && k == last ? NULL : glay_box_next_sibling(k);
   }
-  return GLAY_OK;
 }
 
 /* The nested ruby of boxes `k` to `end` in box `cur` of an annotation (CSS Ruby 1, 2.2: a ruby container, or the
@@ -4758,7 +4770,11 @@ static GLAY_Result to_glay(GLAYINLINE_Result r, const GLAYINLINE_Error * e, GLAY
     g = GLAY_ERR_INTERNAL;
     break;
   }
-  return fail(error, g, e->message ? e->message : "layout-inline failed", "layout-inline");
+  g = fail(error, g, e->message ? e->message : "layout-inline failed", "layout-inline");
+  if (error) {
+    error->layout_inline = *e;
+  }
+  return g;
 }
 
 /* A line box's block size: its height in a row, its width in a column. */
@@ -4848,6 +4864,11 @@ typedef struct LineView {
   /* How far the line's baseline is above the root inline box's alphabetic one (its layout's
      GLAYINLINE_Layout::dominant_baseline_height): 0 under an alphabetic dominant baseline. */
   double dbh;
+  /* The line's box pieces by box, so that finding one box's takes no walk over every piece: `piece_first[box]` is one
+     more than the index of layout-inline box `box`'s first piece on the line, 0 none, and `piece_next[k]` the same of
+     the next piece of piece k's box, in the line's order. Made by boxes_on_line(); NULL in other views. */
+  const size_t * piece_first;
+  const size_t * piece_next;
 } LineView;
 
 /* Whether a line is phantom (CSS 2 §9.4.2): no text but collapsible white space, no preserved white space, no inline
@@ -5015,13 +5036,11 @@ static GLAY_Result box_on_line(Build * b, size_t ei, const LineView * v, double 
        box's own dominant baseline). Every box in a column is one of layout-inline's (an initial letter's, the one box
        that is not, is refused in a column). */
     double right_x = 0, left_x = 0;
-    bool piece = false;
-    for (size_t k = 0; k < l->box_count && !piece; k++) {
-      if (e->tree && l->boxes[k].box + 1 == e->tree) {
-        right_x = l->boxes[k].baseline + l->boxes[k].ascent;
-        left_x = l->boxes[k].baseline - l->boxes[k].descent;
-        piece = true;
-      }
+    bool piece = e->tree && v->piece_first[e->tree - 1];
+    if (piece) {
+      const GLAYINLINE_BoxPiece * own = &l->boxes[v->piece_first[e->tree - 1] - 1];
+      right_x = own->baseline + own->ascent;
+      left_x = own->baseline - own->descent;
     }
     if (!piece) {
       return fail(error, GLAY_ERR_INTERNAL, "An inline box in a column has no piece on a line it is on", "layout-inline");
@@ -5040,13 +5059,11 @@ static GLAY_Result box_on_line(Build * b, size_t ei, const LineView * v, double 
        dominant baseline (GLAYINLINE_BoxPiece: whatever moved it, its own vertical-align or a box's it is in, and whatever
        its baseline is). Another (an object standing for a box) has its font's
        ascent and descent about its alphabetic baseline, found from its content's glyphs (tree_baseline()). */
-    bool piece = false;
-    for (size_t k = 0; k < l->box_count && !piece; k++) {
-      if (e->tree && l->boxes[k].box + 1 == e->tree) {
-        top = l->boxes[k].baseline - l->boxes[k].ascent - e->block_before;
-        bottom = l->boxes[k].baseline + l->boxes[k].descent + e->block_after;
-        piece = true;
-      }
+    bool piece = e->tree && v->piece_first[e->tree - 1];
+    if (piece) {
+      const GLAYINLINE_BoxPiece * own = &l->boxes[v->piece_first[e->tree - 1] - 1];
+      top = own->baseline - own->ascent - e->block_before;
+      bottom = own->baseline + own->descent + e->block_after;
     }
     if (!piece) {
       y = tree_baseline(b, ei, v);
@@ -5073,12 +5090,13 @@ static GLAY_Result box_on_line(Build * b, size_t ei, const LineView * v, double 
   }
   /* One of layout-inline's boxes (in_tree()): a fragment for each piece of it on the line (CSS 2 §9.10 and §8.6, CSS
      Writing Modes 4, 2.4.5), which runs outside the edges drawn there; its border box is that less the margin of each. */
-  for (size_t k = 0; k < l->box_count && r == GLAY_OK; k++) {
-    const GLAYINLINE_BoxPiece * pc = &l->boxes[k];
+  size_t one = e->tree ? v->piece_first[e->tree - 1] : 0;
+  size_t two = e->tree2 ? v->piece_first[e->tree2 - 1] : 0;
+  while ((one || two) && r == GLAY_OK) {
+    size_t * first = !two || (one && one < two) ? &one : &two; /* the two boxes' pieces, in the line's order */
+    const GLAYINLINE_BoxPiece * pc = &l->boxes[*first - 1];
     double lo = pc->pos, hi = pc->pos + pc->size;
-    if (pc->box + 1 != e->tree && pc->box + 1 != e->tree2) {
-      continue;
-    }
+    *first = v->piece_next[*first - 1];
     if (!vert) {
       hi = inter_character_cut(b, e, l, lo, hi);
     }
@@ -9831,12 +9849,32 @@ static GLAY_Result boxes_on_line(Build * b, const LineView * v, size_t from, dou
       b->elems[x].on_line = true;
     }
   }
+  LineView indexed = *v;
+  size_t * pieces = NULL;
+  if (l->box_count || b->tree_count) {
+    if (l->box_count > SIZE_MAX / sizeof *pieces - b->tree_count ||
+        !(pieces = (size_t *)b->a->calloc_fn(b->a->ctx, b->tree_count + l->box_count, sizeof *pieces))) {
+      r = fail(error, GLAY_ERR_OOM, "Out of memory placing a line's inline boxes", NULL);
+    }
+    else {
+      size_t * next = pieces + b->tree_count;
+      for (size_t k = l->box_count; k-- > 0;) {
+        if (l->boxes[k].box < b->tree_count) {
+          next[k] = pieces[l->boxes[k].box];
+          pieces[l->boxes[k].box] = k + 1;
+        }
+      }
+      indexed.piece_first = pieces;
+      indexed.piece_next = next;
+    }
+  }
   for (size_t x = from; x < b->ecount && r == GLAY_OK; x++) {
     const Elem * e = &b->elems[x];
     if ((e->rf != SIZE_MAX || e->on_line) && !e->initial) {
-      r = box_on_line(b, x, v, content_px, line_builder, error);
+      r = box_on_line(b, x, &indexed, content_px, line_builder, error);
     }
   }
+  b->a->free_fn(b->a->ctx, pieces);
   for (size_t x = 0; x < b->ecount; x++) {
     b->elems[x].rf = b->elems[x].rl = SIZE_MAX;
     b->elems[x].on_line = false;

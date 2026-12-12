@@ -330,6 +330,8 @@ GLAY_API GLAY_Result glay_layout_result_create(const GLAY_Allocator * allocator,
 GLAY_API GLAY_LayoutResult * glay_layout_result_ref(GLAY_LayoutResult * result);
 GLAY_API void glay_layout_result_unref(GLAY_LayoutResult * result);
 GLAY_API const GLAY_Fragment * glay_layout_result_fragment(const GLAY_LayoutResult * result);
+/** @brief Whether any length in the result saturated: some fragment of it is flagged (glay_fragment_clamped()). */
+GLAY_API bool glay_layout_result_clamped(const GLAY_LayoutResult * result);
 /** @brief The outputs; the out-of-flow list, the refusals and the exclusion space belong to the result. */
 GLAY_API const GLAY_LayoutOutputs * glay_layout_result_outputs(const GLAY_LayoutResult * result);
 GLAY_API const GLAY_Dependencies * glay_layout_result_deps(const GLAY_LayoutResult * result);

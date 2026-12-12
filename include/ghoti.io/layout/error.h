@@ -27,6 +27,7 @@
 #ifndef GHOTI_IO_GLAY_ERROR_H
 #define GHOTI_IO_GLAY_ERROR_H
 
+#include <ghoti.io/layout-inline/core.h>
 #include <ghoti.io/layout/core.h>
 #include <ghoti.io/layout/macros.h>
 
@@ -35,16 +36,23 @@ extern "C" {
 #endif
 
 /**
- * @brief The detail of a failure. A function that takes one writes it on failure and
+ * @brief The detail of a failure. A function that takes one writes every member on failure and
  * leaves it alone on success; NULL records nothing.
- *
- * A failure that began in a library layout builds on keeps that library's own error
- * beside this one once a call into it exists.
  */
 typedef struct GLAY_Error {
   GLAY_Result result;   ///< The code the function returned.
   const char * message; ///< A static sentence, never NULL once written.
   const char * field;   ///< A static name of the option, limit or property concerned, or NULL.
+  /**
+   * The node of the caller's tree (a GLAY_Node) the failure is about, or NULL where it is about none: the element of
+   * the refused property, or the node being laid out or boxed when the failure happened.
+   */
+  const void * node;
+  /**
+   * When the failure began in a call into layout-inline, that library's own error, with its offset in the paragraph's
+   * text, its glyph and font's diagnostic; otherwise its result is ::GLAYINLINE_OK.
+   */
+  GLAYINLINE_Error layout_inline;
 } GLAY_Error;
 
 #ifdef __cplusplus

@@ -25,6 +25,7 @@
  * (geometry.h, space.h, deps.h).
  */
 
+#include "error_internal.h"
 #include <ghoti.io/layout/macros.h>
 
 #include <ghoti.io/cutil/atomic.h>
@@ -38,11 +39,7 @@
 #include <string.h>
 
 static void fail(GLAY_Error * error, GLAY_Result result, const char * message, const char * field) {
-  if (error) {
-    error->result = result;
-    error->message = message;
-    error->field = field;
-  }
+  glay__error_set(error, result, message, field);
 }
 
 static bool flow_valid(const GMARK_CSS_Flow * flow) {

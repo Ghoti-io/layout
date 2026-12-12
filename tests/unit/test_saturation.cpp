@@ -1,0 +1,256 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+// Both sides of the saturation point of every property the ledger says saturates (design.md §2 and §9). For each:
+// a value well inside the range is laid out exactly and nothing is flagged; values past the range (2^25 - 1/64 px)
+// give the layout the range's own end gives, with a fragment flagged `clamped`. A property added to the ledger with
+// that class and no case here fails the first test.
+
+#include "../test_helpers.h"
+
+#include <set>
+#include <string>
+#include <vector>
+
+namespace {
+
+// What a case shows of a value past the range.
+enum Shows {
+  GEOMETRY, // the value moves or sizes something: the layout inside the range differs from the one at its end
+  NOTHING,  // no geometry of this case follows the value at either end (an upper bound that does not bind, a corner's
+            // radius, a point of a transform that is the identity): only that it is laid out, the same past the end
+};
+
+struct Case {
+  const char * property;
+  const char * body;
+  const char * sheet; // @ is the value
+  Shows shows;
+};
+
+const char * const kBox = "<div id=a></div><div id=c></div>";
+const char * const kText = "<div id=a><span id=s>X X</span></div><div id=c></div>";
+const char * const kScroll = "<div id=a><div id=b></div></div><div id=c></div>";
+
+const Case kCases[] = {
+    {"width", kBox, "#a{width:@;height:10px}", GEOMETRY},
+    {"inline-size", kBox, "#a{inline-size:@;height:10px}", GEOMETRY},
+    {"height", kBox, "#a{height:@;width:10px}", GEOMETRY},
+    {"block-size", kBox, "#a{block-size:@;width:10px}", GEOMETRY},
+    {"min-width", kBox, "#a{width:10px;height:10px;min-width:@}", GEOMETRY},
+    {"min-inline-size", kBox, "#a{width:10px;height:10px;min-inline-size:@}", GEOMETRY},
+    {"min-height", kBox, "#a{width:10px;height:10px;min-height:@}", GEOMETRY},
+    {"min-block-size", kBox, "#a{width:10px;height:10px;min-block-size:@}", GEOMETRY},
+    {"max-width", kBox, "#a{width:5000px;height:10px;max-width:@}", GEOMETRY},
+    {"max-inline-size", kBox, "#a{width:5000px;height:10px;max-inline-size:@}", GEOMETRY},
+    {"max-height", kBox, "#a{height:5000px;max-height:@}", GEOMETRY},
+    {"max-block-size", kBox, "#a{height:5000px;max-block-size:@}", GEOMETRY},
+    {"margin-left", kBox, "#a{width:10px;height:10px;margin-left:@}", GEOMETRY},
+    {"margin-inline-start", kBox, "#a{width:10px;height:10px;margin-inline-start:@}", GEOMETRY},
+    {"margin-right", kBox, "#a{height:10px;margin-right:@}", GEOMETRY},
+    {"margin-inline-end", kBox, "#a{height:10px;margin-inline-end:@}", GEOMETRY},
+    {"margin-top", kBox, "#a{height:10px;margin-top:@}", GEOMETRY},
+    {"margin-block-start", kBox, "#a{height:10px;margin-block-start:@}", GEOMETRY},
+    {"margin-bottom", kBox, "#a{height:10px;margin-bottom:@}#c{height:10px}", GEOMETRY},
+    {"margin-block-end", kBox, "#a{height:10px;margin-block-end:@}#c{height:10px}", GEOMETRY},
+    {"padding-left", kBox, "#a{width:10px;height:10px;padding-left:@}", GEOMETRY},
+    {"padding-inline-start", kBox, "#a{width:10px;height:10px;padding-inline-start:@}", GEOMETRY},
+    {"padding-right", kBox, "#a{width:10px;height:10px;padding-right:@}", GEOMETRY},
+    {"padding-inline-end", kBox, "#a{width:10px;height:10px;padding-inline-end:@}", GEOMETRY},
+    {"padding-top", kBox, "#a{width:10px;height:10px;padding-top:@}", GEOMETRY},
+    {"padding-block-start", kBox, "#a{width:10px;height:10px;padding-block-start:@}", GEOMETRY},
+    {"padding-bottom", kBox, "#a{width:10px;height:10px;padding-bottom:@}", GEOMETRY},
+    {"padding-block-end", kBox, "#a{width:10px;height:10px;padding-block-end:@}", GEOMETRY},
+    {"border-left-width", kBox, "#a{width:10px;height:10px;border-left-style:solid;border-left-width:@}", GEOMETRY},
+    {"border-inline-start-width", kBox, "#a{width:10px;height:10px;border-left-style:solid;border-inline-start-width:@}",
+        GEOMETRY},
+    {"border-right-width", kBox, "#a{width:10px;height:10px;border-right-style:solid;border-right-width:@}", GEOMETRY},
+    {"border-inline-end-width", kBox, "#a{width:10px;height:10px;border-right-style:solid;border-inline-end-width:@}",
+        GEOMETRY},
+    {"border-top-width", kBox, "#a{width:10px;height:10px;border-top-style:solid;border-top-width:@}", GEOMETRY},
+    {"border-block-start-width", kBox, "#a{width:10px;height:10px;border-top-style:solid;border-block-start-width:@}",
+        GEOMETRY},
+    {"border-bottom-width", kBox, "#a{width:10px;height:10px;border-bottom-style:solid;border-bottom-width:@}", GEOMETRY},
+    {"border-block-end-width", kBox, "#a{width:10px;height:10px;border-bottom-style:solid;border-block-end-width:@}",
+        GEOMETRY},
+    {"border-top-left-radius", kScroll, "#a{width:100px;height:10px;overflow:clip;border-top-left-radius:@}", NOTHING},
+    {"border-top-right-radius", kScroll, "#a{width:100px;height:10px;overflow:clip;border-top-right-radius:@}", NOTHING},
+    {"border-bottom-left-radius", kScroll, "#a{width:100px;height:10px;overflow:clip;border-bottom-left-radius:@}", NOTHING},
+    {"border-bottom-right-radius", kScroll, "#a{width:100px;height:10px;overflow:clip;border-bottom-right-radius:@}",
+        NOTHING},
+    {"border-start-start-radius", kScroll, "#a{width:100px;height:10px;overflow:clip;border-start-start-radius:@}", NOTHING},
+    {"border-start-end-radius", kScroll, "#a{width:100px;height:10px;overflow:clip;border-start-end-radius:@}", NOTHING},
+    {"border-end-start-radius", kScroll, "#a{width:100px;height:10px;overflow:clip;border-end-start-radius:@}", NOTHING},
+    {"border-end-end-radius", kScroll, "#a{width:100px;height:10px;overflow:clip;border-end-end-radius:@}", NOTHING},
+    {"contain-intrinsic-width", kBox, "#a{contain:size;width:max-content;height:10px;contain-intrinsic-width:@}", GEOMETRY},
+    {"contain-intrinsic-inline-size", kBox,
+        "#a{contain:size;width:max-content;height:10px;contain-intrinsic-inline-size:@}", GEOMETRY},
+    {"contain-intrinsic-height", kBox, "#a{contain:size;width:10px;contain-intrinsic-height:@}", GEOMETRY},
+    {"contain-intrinsic-block-size", kBox, "#a{contain:size;width:10px;contain-intrinsic-block-size:@}", GEOMETRY},
+    {"font-size", kText, "#a{font-size:@;line-height:normal}", GEOMETRY},
+    {"line-height", kText, "#a{line-height:@}", GEOMETRY},
+    {"letter-spacing", kText, "#a{letter-spacing:@}", GEOMETRY},
+    {"word-spacing", kText, "#a{width:max-content;word-spacing:@}", GEOMETRY},
+    {"text-indent", kText, "#a{text-indent:@}", GEOMETRY},
+    {"baseline-shift", kText, "#s{vertical-align:@}", GEOMETRY},
+    {"tab-size", "<div id=a><span id=s>&#9;X</span></div><div id=c></div>", "#a{white-space:pre;tab-size:@}", GEOMETRY},
+    {"line-padding", kText, "#a{line-padding:@}", GEOMETRY},
+    {"hyphenate-limit-zone", kText, "#a{width:100px;hyphenate-limit-zone:@}", NOTHING},
+    {"initial-letter-wrap", "<div id=a>XXXX XXXX XXXX</div><div id=c></div>",
+        "#a{width:600px}#a::first-letter{initial-letter:2;initial-letter-wrap:@}", NOTHING},
+    {"object-view-box", kBox, "#a{width:10px;height:10px;object-view-box:inset(0px @ 0px 0px)}", NOTHING},
+    {"overflow-clip-margin-top", kScroll, "#a{width:10px;height:10px;overflow:clip;overflow-clip-margin-top:@}#b{height:900px}",
+        GEOMETRY},
+    {"overflow-clip-margin-block-start", kScroll,
+        "#a{width:10px;height:10px;overflow:clip;overflow-clip-margin-block-start:@}#b{height:900px;margin-top:-900px}",
+        GEOMETRY},
+    {"overflow-clip-margin-bottom", kScroll,
+        "#a{width:10px;height:10px;overflow:clip;overflow-clip-margin-bottom:@}#b{height:5000px}", GEOMETRY},
+    {"overflow-clip-margin-block-end", kScroll,
+        "#a{width:10px;height:10px;overflow:clip;overflow-clip-margin-block-end:@}#b{height:5000px}", GEOMETRY},
+    {"overflow-clip-margin-right", kScroll,
+        "#a{width:10px;height:10px;overflow:clip;overflow-clip-margin-right:@}#b{width:5000px;height:5px}", GEOMETRY},
+    {"overflow-clip-margin-inline-end", kScroll,
+        "#a{width:10px;height:10px;overflow:clip;overflow-clip-margin-inline-end:@}#b{width:5000px;height:5px}", GEOMETRY},
+    {"overflow-clip-margin-left", kScroll,
+        "#a{width:10px;height:10px;overflow:clip;overflow-clip-margin-left:@}#b{width:900px;height:5px;margin-left:-890px}",
+        GEOMETRY},
+    {"overflow-clip-margin-inline-start", kScroll,
+        "#a{width:10px;height:10px;overflow:clip;overflow-clip-margin-inline-start:@}"
+        "#b{width:900px;height:5px;margin-left:-890px}",
+        GEOMETRY},
+    {"translate", kBox, "#a{width:10px;height:10px;translate:@}", GEOMETRY},
+    {"transform", kBox, "#a{width:10px;height:10px;transform:translateX(@)}", GEOMETRY},
+    {"transform-origin", kBox, "#a{width:10px;height:10px;transform:rotate(90deg);transform-origin:@ 0px}", GEOMETRY},
+    {"perspective", kScroll,
+        "#a{width:10px;height:10px;perspective:@}#b{width:10px;height:10px;transform:translateZ(5px)}", GEOMETRY},
+    {"perspective-origin", kScroll,
+        "#a{width:10px;height:10px;perspective:100px;perspective-origin:@ 0px}#b{width:10px;height:10px;transform:translateZ(50px)}",
+        GEOMETRY},
+    {"offset-distance", kBox, "#a{width:10px;height:10px;offset-path:ray(90deg);offset-distance:@}", GEOMETRY},
+    {"offset-position", kBox, "#a{width:10px;height:10px;offset-path:ray(90deg);offset-position:@ 0px}", GEOMETRY},
+    {"offset-anchor", kBox, "#a{width:10px;height:10px;offset-path:ray(90deg);offset-anchor:@ 0px}", GEOMETRY},
+};
+
+const char * const kMax = "33554431.984375px";
+const char * const kPast[] = {"40000000px", "1e30px", "calc(infinity * 1px)"};
+const char * const kInside = "1000px";
+
+// The layout of a case with a value: each fragment's geometry and transform, in preorder, and whether any says it was
+// clamped.
+struct Outcome {
+  std::vector<double> boxes;
+  bool clamped = false;
+  GLAY_Result result = GLAY_OK;
+  std::string error;
+};
+
+Outcome lay(const Case & k, const char * value) {
+  std::string sheet = k.sheet;
+  for (size_t at; (at = sheet.find('@')) != std::string::npos;) {
+    sheet.replace(at, 1, value);
+  }
+  // 125px text: layout-inline's grid holds the range's end at that size (design.md §12).
+  Page p(k.body, "body{font:125px/1 Ahem}" + sheet);
+  Context cx(p, false);
+  GLAY_Environment env = viewport();
+  GLAY_LayoutResult * res = nullptr;
+  GLAY_Error e{};
+  Outcome o;
+  o.result = glay_context_layout(cx.c, &env, &res, &e);
+  if (o.result != GLAY_OK) {
+    o.error = std::string(e.message) + " (" + (e.field ? e.field : "") + ")";
+    return o;
+  }
+  for (const std::string & f : cx.refused.features) {
+    ADD_FAILURE() << k.property << ": " << f << " is refused, so the case does not reach the property";
+  }
+  std::vector<const GLAY_Fragment *> todo(1, glay_layout_result_fragment(res));
+  while (!todo.empty()) {
+    const GLAY_Fragment * f = todo.back();
+    todo.pop_back();
+    o.clamped = o.clamped || glay_fragment_clamped(f);
+    GLAY_LogicalSize s = glay_fragment_size(f);
+    GLAY_LogicalRect v = glay_fragment_overflow(f);
+    for (GLAY_Unit u : {s.inline_size, s.block_size, v.offset.inline_offset, v.offset.block_offset, v.size.inline_size,
+             v.size.block_size}) {
+      o.boxes.push_back(glay_unit_to_px(u));
+    }
+    const GLAY_FragmentTransform * t = glay_fragment_transform(f);
+    for (int i = 0; t && i < 16; i++) {
+      o.boxes.push_back(t->m[i]);
+    }
+    for (size_t i = glay_fragment_child_count(f); i-- > 0;) {
+      GLAY_LogicalOffset at = glay_fragment_child_offset(f, i);
+      o.boxes.push_back(glay_unit_to_px(at.inline_offset));
+      o.boxes.push_back(glay_unit_to_px(at.block_offset));
+      todo.push_back(glay_fragment_child(f, i));
+    }
+  }
+  EXPECT_EQ(glay_layout_result_clamped(res), o.clamped) << "the result's flag is not the fragments'";
+  glay_layout_result_unref(res);
+  return o;
+}
+
+} // namespace
+
+TEST(Ledger, EveryPropertyThatSaturatesHasACase) {
+  std::set<std::string> have;
+  for (const Case & k : kCases) {
+    have.insert(k.property);
+  }
+  size_t wanted = 0;
+  for (size_t i = 0; i < glay_property_ledger_count(); i++) {
+    const GLAY_PropertyEntry * p = glay_property_ledger_at(i);
+    if (p->saturation == GLAY_SATURATION_SATURATE && !p->alias_of) {
+      wanted++;
+      EXPECT_TRUE(have.count(p->name)) << p->name << " saturates and has no case here";
+    }
+  }
+  EXPECT_GT(wanted, 60u) << "the ledger was not read";
+}
+
+TEST(Saturation, EachSideOfEachPropertysRange) {
+  for (const Case & k : kCases) {
+    SCOPED_TRACE(k.property);
+    Outcome inside = lay(k, kInside);
+    Outcome end = lay(k, kMax);
+    ASSERT_EQ(inside.result, GLAY_OK) << inside.error;
+    ASSERT_EQ(end.result, GLAY_OK) << end.error;
+    EXPECT_FALSE(inside.clamped) << "a value inside the range is flagged";
+    if (k.shows == GEOMETRY) {
+      EXPECT_NE(inside.boxes, end.boxes) << "the case does not show the property's value";
+    }
+    for (const char * past : kPast) {
+      SCOPED_TRACE(past);
+      Outcome o = lay(k, past);
+      ASSERT_EQ(o.result, GLAY_OK) << o.error;
+      EXPECT_EQ(o.boxes, end.boxes) << "not the layout of the range's end";
+      if (k.shows == GEOMETRY) {
+        EXPECT_TRUE(o.clamped) << "nothing says the value was clamped";
+      }
+    }
+  }
+}
+
+int main(int argc, char ** argv) {
+  ::testing::InitGoogleTest(&argc, argv);
+  return RUN_ALL_TESTS();
+}

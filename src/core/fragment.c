@@ -29,6 +29,7 @@
  * C stack proportional to its depth and no allocation.
  */
 
+#include "error_internal.h"
 #include <ghoti.io/layout/macros.h>
 
 #include <ghoti.io/cutil/atomic.h>
@@ -44,11 +45,7 @@
 #include <string.h>
 
 static void fail(GLAY_Error * error, GLAY_Result result, const char * message, const char * field) {
-  if (error) {
-    error->result = result;
-    error->message = message;
-    error->field = field;
-  }
+  glay__error_set(error, result, message, field);
 }
 
 static const GLAY_Allocator * pick(const GLAY_Allocator * allocator) {
@@ -214,12 +211,14 @@ struct GLAY_Fragment {
   GLAY_Fragment * base;            /* a placed copy's original, which owns the attachment and the motion parts */
   bool motion_inside;              /* a child has motion parts, or one in it has */
   bool judge, judge_inside;        /* a line to judge again once its block has placed it; one in it is */
+  bool clamped_inside;             /* this fragment or one in it is clamped */
   GLAY_Fragment * next_free;
   size_t child_count;
   Child children[];
 };
 
 struct GLAY_FragmentBuilder {
+  bool oom; /* the children's overflow could not be walked for want of memory: finishing fails */
   const GLAY_Allocator * allocator;
   const GLAY_Box * box;
   GMARK_CSS_Flow flow;
@@ -512,6 +511,22 @@ typedef struct Bounds {
   double x0, y0, x1, y1;
 } Bounds;
 
+/* What is left to project of a 3D rendering context: a fragment whose children are still to be, with what
+   collect_child() takes for them. A stack of its own, so that any depth of preserve-3d boxes takes no more of the C
+   stack (design.md §1); the union of bounds does not depend on the order. */
+typedef struct Work3D {
+  const GLAY_Fragment * f;
+  double b[16], p[16];
+  bool has_p;
+  const GLAY_Box * owner;
+} Work3D;
+
+typedef struct Walk3D {
+  Work3D * items;
+  size_t n, cap;
+  bool oom;
+} Walk3D;
+
 /* The px rectangle x0..x1 by y0..y1 mapped through `m` (CSS Transforms 2, 6: a point is (x, y, 0, 1), and drawn at x/w,
    y/w) and added to `b`. The part of it at or behind the viewer (w <= 0) is cut away first, as a renderer clips it;
    false when that is all of it. */
@@ -669,10 +684,9 @@ static GLAY_LogicalRect bare_extent(const GLAY_Fragment * f) {
    transform (EXTENT_INFLOW); or its border box alone, as transformed (EXTENT_BORDER). */
 typedef enum Extent { EXTENT_OVERFLOW, EXTENT_INFLOW, EXTENT_BORDER } Extent;
 
-static void collect(const GLAY_Fragment * f, const double b[16], const double * p, const GLAY_Box * owner, Bounds * acc,
-    bool * clamped);
+static void collect(const GLAY_Fragment * f, const double b[16], const double * p, const GLAY_Box * owner, Walk3D * walk);
 static bool contribution(const GLAY_Fragment * child, GLAY_LogicalOffset at, const GMARK_CSS_Flow * flow, GLAY_LogicalSize parent,
-    const GLAY_FragmentTransform * perspective, Extent extent, bool in_context, GLAY_LogicalRect * out, bool * clamped);
+    const GLAY_FragmentTransform * perspective, Extent extent, GLAY_LogicalRect * out, bool * clamped);
 
 /* The element a box is a child of: its nearest ancestor that is not anonymous (NULL for the root). */
 static const GLAY_Box * parent_element(const GLAY_Box * box) {
@@ -695,13 +709,13 @@ static const GLAY_Box * parent_element(const GLAY_Box * box) {
    line whose parent element is another (an inline box, which is not transformable, so has no perspective and is flat)
    is not reached by either, and is flattened into that inline box's plane, the parent's at z = 0. */
 static void collect_child(const GLAY_Fragment * k, GLAY_LogicalOffset at, const GMARK_CSS_Flow * flow, GLAY_LogicalSize size,
-    const double b[16], const double * p, const GLAY_Box * owner, Bounds * acc, bool * clamped) {
+    const double b[16], const double * p, const GLAY_Box * owner, Bounds * acc, Walk3D * walk, bool * clamped) {
   double ox, oy, t[16];
   GLAY_LogicalRect r;
   if (owner && k->box && !glay_box_anonymous(k->box) && parent_element(k->box) != owner) {
     GLAY_PhysicalRect pr;
     GLAY_Unit pw, ph;
-    if (contribution(k, at, flow, size, NULL, EXTENT_OVERFLOW, false, &r, clamped)) {
+    if (contribution(k, at, flow, size, NULL, EXTENT_OVERFLOW, &r, clamped)) {
       physical_size(flow, size, &pw, &ph);
       memset(&pr, 0, sizeof pr);
       (void)glay_logical_to_physical(flow, pw, ph, &r, &pr, clamped);
@@ -724,10 +738,10 @@ static void collect_child(const GLAY_Fragment * k, GLAY_LogicalOffset at, const 
       back[13] = -oy;
       multiply(tmp, back, p);
       translated(kp, tmp, ox, oy);
-      collect(k, t, kp, owner, acc, clamped);
+      collect(k, t, kp, owner, walk);
     }
     else {
-      collect(k, t, NULL, owner, acc, clamped);
+      collect(k, t, NULL, owner, walk);
     }
     return;
   }
@@ -751,7 +765,7 @@ static void collect_child(const GLAY_Fragment * k, GLAY_LogicalOffset at, const 
       r.offset.block_offset = glay_unit_zero();
       r.size = k->size;
       project_logical(k, &r, m, acc, clamped);
-      collect(k, m, k->has_perspective ? k->perspective.m : NULL, k->box, acc, clamped);
+      collect(k, m, k->has_perspective ? k->perspective.m : NULL, k->box, walk);
     }
     else {
       r = flat_extent(k);
@@ -764,14 +778,47 @@ static void collect_child(const GLAY_Fragment * k, GLAY_LogicalOffset at, const 
   project_logical(k, &r, t, acc, clamped);
 }
 
-/* Every child of `f` (collect_child()). */
-static void collect(const GLAY_Fragment * f, const double b[16], const double * p, const GLAY_Box * owner, Bounds * acc,
-    bool * clamped) {
-  for (size_t i = 0; i < f->child_count; i++) {
-    if (!f->children[i].suppressed) {
-      collect_child(f->children[i].fragment, f->children[i].offset, &f->flow, f->size, b, p, owner, acc, clamped);
+/* Every child of `f` (collect_child()), put on the walk to be done. */
+static void collect(const GLAY_Fragment * f, const double b[16], const double * p, const GLAY_Box * owner, Walk3D * walk) {
+  Work3D * w;
+  if (walk->n == walk->cap) {
+    size_t cap = walk->cap ? walk->cap * 2 : 8;
+    Work3D * grown = cap <= SIZE_MAX / sizeof *grown
+        ? (Work3D *)f->allocator->realloc_fn(f->allocator->ctx, walk->items, cap * sizeof *grown)
+        : NULL;
+    if (!grown) {
+      walk->oom = true;
+      return;
+    }
+    walk->items = grown;
+    walk->cap = cap;
+  }
+  w = &walk->items[walk->n++];
+  w->f = f;
+  memcpy(w->b, b, sizeof w->b);
+  w->has_p = p != NULL;
+  if (p) {
+    memcpy(w->p, p, sizeof w->p);
+  }
+  w->owner = owner;
+}
+
+/* collect_child() of `k`, and of everything it puts on the walk, into `acc`. False: out of memory. */
+static bool collect_tree(const GLAY_Fragment * k, GLAY_LogicalOffset at, const GMARK_CSS_Flow * flow, GLAY_LogicalSize size,
+    const double b[16], const double * p, const GLAY_Box * owner, Bounds * acc, bool * clamped) {
+  Walk3D walk = {NULL, 0, 0, false};
+  collect_child(k, at, flow, size, b, p, owner, acc, &walk, clamped);
+  while (walk.n && !walk.oom) {
+    Work3D w = walk.items[--walk.n]; /* a copy: the children it adds may move the stack */
+    for (size_t i = 0; i < w.f->child_count; i++) {
+      if (!w.f->children[i].suppressed) {
+        collect_child(w.f->children[i].fragment, w.f->children[i].offset, &w.f->flow, w.f->size, w.b, w.has_p ? w.p : NULL,
+            w.owner, acc, &walk, clamped);
+      }
     }
   }
+  k->allocator->free_fn(k->allocator->ctx, walk.items);
+  return !walk.oom;
 }
 
 /* `acc` as a logical rectangle of a parent of flow `flow` and size `size`; false when it holds nothing. */
@@ -792,7 +839,7 @@ static bool bounds_logical(const Bounds * acc, const GMARK_CSS_Flow * flow, GLAY
    the `extent` it is asked for; `in_context` says the parent's used transform-style is preserve-3d, so a preserve-3d
    child extends the parent's 3D rendering context. */
 static bool contribution(const GLAY_Fragment * child, GLAY_LogicalOffset at, const GMARK_CSS_Flow * flow, GLAY_LogicalSize parent,
-    const GLAY_FragmentTransform * perspective, Extent extent, bool in_context, GLAY_LogicalRect * out, bool * clamped) {
+    const GLAY_FragmentTransform * perspective, Extent extent, GLAY_LogicalRect * out, bool * clamped) {
   GLAY_LogicalRect box, own;
   GLAY_PhysicalRect p, origin;
   GLAY_Unit cw, ch, pw, ph;
@@ -804,20 +851,6 @@ static bool contribution(const GLAY_Fragment * child, GLAY_LogicalOffset at, con
   }
   else {
     box = flat ? child->inflow : child->overflow;
-  }
-  if (extent == EXTENT_OVERFLOW && in_context && child->preserve_3d) {
-    /* A box that extends its parent's 3D rendering context: its members are mapped by their accumulated matrices into
-       the plane of the context's root, not flattened into its own (collect_child()). The root itself is flat in its
-       parent: CSS Overflow 3 projects each box "onto the plane of the element that establishes its 3D rendering
-       context", so a member's depth is kept up to the root's plane, and the root's overflow, so found, is transformed as
-       any box's. */
-    double id[16];
-    Bounds acc;
-    memset(id, 0, sizeof id);
-    id[0] = id[5] = id[10] = id[15] = 1.0;
-    memset(&acc, 0, sizeof acc);
-    collect_child(child, at, flow, parent, id, perspective ? perspective->m : NULL, NULL, &acc, clamped);
-    return bounds_logical(&acc, flow, parent, out, clamped);
   }
   physical_size(&child->flow, child->size, &cw, &ch);
   physical_size(flow, parent, &pw, &ph);
@@ -857,7 +890,7 @@ static bool contribution(const GLAY_Fragment * child, GLAY_LogicalOffset at, con
 
 bool glay__fragment_contribution(const GLAY_Fragment * child, GLAY_LogicalOffset at, const GMARK_CSS_Flow * flow,
     GLAY_LogicalSize parent, const GLAY_FragmentTransform * perspective, GLAY_LogicalRect * out, bool * clamped) {
-  return contribution(child, at, flow, parent, perspective, EXTENT_OVERFLOW, false, out, clamped);
+  return contribution(child, at, flow, parent, perspective, EXTENT_OVERFLOW, out, clamped);
 }
 
 /* Whether `child` at `at`, in a scroll container of flow `flow` and size `parent` whose scroll origin is `origin` (in its
@@ -873,7 +906,7 @@ static bool before(GLAY_Unit start, GLAY_Unit size, GLAY_Unit origin, bool * cla
 static bool unreachable(const GLAY_Fragment * child, GLAY_LogicalOffset at, const GMARK_CSS_Flow * flow, GLAY_LogicalSize parent,
     const GLAY_FragmentTransform * perspective, const GLAY_LogicalOffset * origin, bool * clamped) {
   GLAY_LogicalRect r;
-  if (!origin || !contribution(child, at, flow, parent, perspective, EXTENT_BORDER, false, &r, clamped)) {
+  if (!origin || !contribution(child, at, flow, parent, perspective, EXTENT_BORDER, &r, clamped)) {
     return false;
   }
   return before(r.offset.inline_offset, r.size.inline_size, origin->inline_offset, clamped) ||
@@ -911,7 +944,7 @@ void glay__fragment_builder_children_inflow(const GLAY_FragmentBuilder * builder
   for (size_t i = 0; i < builder->child_count; i++) {
     GLAY_LogicalRect r;
     if (!builder->children[i].suppressed &&
-        contribution(builder->children[i].fragment, builder->children[i].offset, &builder->flow, builder->size, NULL, EXTENT_INFLOW, false,
+        contribution(builder->children[i].fragment, builder->children[i].offset, &builder->flow, builder->size, NULL, EXTENT_INFLOW,
             &r, clamped)) {
       glay__logical_rect_union(acc, &r, clamped);
     }
@@ -937,7 +970,7 @@ void glay__fragment_builder_set_child_block_offset(GLAY_FragmentBuilder * builde
    it, which is in its scrollable overflow rectangle; an anonymous box is a box like any other. */
 static void children_overflow(const Child * children, size_t count, const GLAY_Box * box, const GMARK_CSS_Flow * flow,
     GLAY_LogicalSize size, const GLAY_FragmentTransform * perspective, bool preserve_3d, const GLAY_LogicalOffset * origin,
-    GLAY_LogicalRect * acc, bool * clamped) {
+    GLAY_LogicalRect * acc, bool * clamped, bool * oom) {
   for (size_t i = 0; i < count; i++) {
     const Child * c = &children[i];
     GLAY_LogicalRect r;
@@ -952,26 +985,42 @@ static void children_overflow(const Child * children, size_t count, const GLAY_B
       memset(id, 0, sizeof id);
       id[0] = id[5] = id[10] = id[15] = 1.0;
       memset(&b, 0, sizeof b);
-      collect_child(c->fragment, c->offset, flow, size, id, perspective ? perspective->m : NULL, box, &b, clamped);
+      *oom = !collect_tree(c->fragment, c->offset, flow, size, id, perspective ? perspective->m : NULL, box, &b, clamped) || *oom;
       if (bounds_logical(&b, flow, size, &r, clamped)) {
         glay__logical_rect_union(acc, &r, clamped);
       }
     }
-    else if (contribution(c->fragment, c->offset, flow, size, perspective, EXTENT_OVERFLOW, preserve_3d, &r, clamped)) {
+    else if (preserve_3d && c->fragment->preserve_3d) {
+      /* A box that extends its parent's 3D rendering context: its members are mapped by their accumulated matrices into
+         the plane of the context's root, not flattened into its own (collect_child()). The root itself is flat in its
+         parent: CSS Overflow 3 projects each box "onto the plane of the element that establishes its 3D rendering
+         context", so a member's depth is kept up to the root's plane, and the root's overflow, so found, is transformed
+         as any box's. */
+      double id[16];
+      Bounds b;
+      memset(id, 0, sizeof id);
+      id[0] = id[5] = id[10] = id[15] = 1.0;
+      memset(&b, 0, sizeof b);
+      *oom = !collect_tree(c->fragment, c->offset, flow, size, id, perspective ? perspective->m : NULL, NULL, &b, clamped) || *oom;
+      if (bounds_logical(&b, flow, size, &r, clamped)) {
+        glay__logical_rect_union(acc, &r, clamped);
+      }
+    }
+    else if (contribution(c->fragment, c->offset, flow, size, perspective, EXTENT_OVERFLOW, &r, clamped)) {
       glay__logical_rect_union(acc, &r, clamped);
     }
   }
 }
 
-void glay__fragment_builder_children_overflow(const GLAY_FragmentBuilder * builder, GLAY_LogicalRect * acc, bool * clamped) {
+void glay__fragment_builder_children_overflow(GLAY_FragmentBuilder * builder, GLAY_LogicalRect * acc, bool * clamped) {
   children_overflow(builder->children, builder->child_count, builder->box, &builder->flow, builder->size,
-      builder->has_perspective ? &builder->perspective : NULL, builder->preserve_3d, NULL, acc, clamped);
+      builder->has_perspective ? &builder->perspective : NULL, builder->preserve_3d, NULL, acc, clamped, &builder->oom);
 }
 
-void glay__fragment_builder_children_scrollable(const GLAY_FragmentBuilder * builder, GLAY_LogicalOffset origin,
+void glay__fragment_builder_children_scrollable(GLAY_FragmentBuilder * builder, GLAY_LogicalOffset origin,
     GLAY_LogicalRect * acc, bool * clamped) {
   children_overflow(builder->children, builder->child_count, builder->box, &builder->flow, builder->size,
-      builder->has_perspective ? &builder->perspective : NULL, builder->preserve_3d, &origin, acc, clamped);
+      builder->has_perspective ? &builder->perspective : NULL, builder->preserve_3d, &origin, acc, clamped, &builder->oom);
 }
 
 void glay__fragment_builder_set_preserve_3d(GLAY_FragmentBuilder * builder, bool preserve_3d) {
@@ -1060,6 +1109,12 @@ GLAY_Result glay_fragment_builder_finish(GLAY_FragmentBuilder * builder, GLAY_Fr
     glay__fragment_builder_children_inflow(builder, &f->inflow, &clamped);
     builder->clamped = builder->clamped || clamped;
   }
+  if (builder->oom) {
+    a->free_fn(a->ctx, f);
+    fail(error, GLAY_ERR_OOM, "Out of memory walking a 3D rendering context", NULL);
+    glay_fragment_builder_discard(builder);
+    return GLAY_ERR_OOM;
+  }
   f->clamped = builder->clamped;
   f->break_token = builder->break_token; /* the builder's reference moves */
   f->attachment = builder->attachment;   /* and so does its attachment */
@@ -1077,6 +1132,10 @@ GLAY_Result glay_fragment_builder_finish(GLAY_FragmentBuilder * builder, GLAY_Fr
   }
   f->next_free = NULL;
   f->child_count = builder->child_count;
+  f->clamped_inside = f->clamped;
+  for (size_t i = 0; i < builder->child_count; i++) {
+    f->clamped_inside = f->clamped_inside || builder->children[i].fragment->clamped_inside;
+  }
   if (builder->child_count) {
     memcpy(f->children, builder->children, builder->child_count * sizeof(Child)); /* the references move */
   }
@@ -1218,10 +1277,22 @@ static GLAY_Result place_one(const GLAY_Fragment * k, double x, double y, GLAY_F
          child adds, as glay_fragment_builder_finish() and a line's layout find it. What it holds as layout placed it is
          unchanged: no transform is in that. */
       c->overflow = bare_extent(c);
+      bool oom = false;
       children_overflow(c->children, c->child_count, c->box, &c->flow, c->size, c->has_perspective ? &c->perspective : NULL,
-          c->preserve_3d, NULL, &c->overflow, &clamped);
+          c->preserve_3d, NULL, &c->overflow, &clamped, &oom);
       c->clamped = c->clamped || clamped;
-      *out = c;
+      c->clamped_inside = c->clamped_inside || c->clamped;
+      for (size_t i = 0; i < c->child_count; i++) {
+        c->clamped_inside = c->clamped_inside || c->children[i].fragment->clamped_inside;
+      }
+      if (oom) {
+        glay_fragment_unref(c);
+        fail(error, GLAY_ERR_OOM, "Out of memory placing a box on its motion path", NULL);
+        r = GLAY_ERR_OOM;
+      }
+      else {
+        *out = c;
+      }
     }
   }
   k->allocator->free_fn(k->allocator->ctx, placed);
@@ -1322,6 +1393,9 @@ static GLAY_Result judge_one(const GLAY_Fragment * k, double x, double y, GLAY_F
     return r;
   }
   c->judge = c->judge_inside = false; /* judged: its new attachment holds nothing to judge it by again */
+  for (size_t i = 0; i < c->child_count; i++) {
+    c->clamped_inside = c->clamped_inside || c->children[i].fragment->clamped_inside;
+  }
   *out = c;
   return GLAY_OK;
 }
@@ -1653,6 +1727,10 @@ void glay_layout_result_unref(GLAY_LayoutResult * result) {
   glay_exclusions_unref(result->outputs.exclusions);
   key_drop(&result->key);
   result->allocator->free_fn(result->allocator->ctx, result);
+}
+
+bool glay_layout_result_clamped(const GLAY_LayoutResult * result) {
+  return result && result->fragment->clamped_inside;
 }
 
 const GLAY_Fragment * glay_layout_result_fragment(const GLAY_LayoutResult * result) {

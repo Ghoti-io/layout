@@ -24,6 +24,7 @@
  * Resolving a limits record: defaults for the zero fields, and the hard maxima.
  */
 
+#include "error_internal.h"
 #include <ghoti.io/layout/macros.h>
 
 #include <ghoti.io/layout/limits.h>
@@ -63,11 +64,7 @@ GLAY_Result glay_limits_resolve(const GLAY_Limits * in, GLAY_Limits * out, GLAY_
   GLAY_Limits resolved;
   size_t i;
   if (!out) {
-    if (error) {
-      error->result = GLAY_ERR_INVALID;
-      error->message = "No output limits were given";
-      error->field = NULL;
-    }
+    glay__error_set(error, GLAY_ERR_INVALID, "No output limits were given", NULL);
     return GLAY_ERR_INVALID;
   }
   for (i = 0; i < FIELD_COUNT; i++) {
@@ -76,11 +73,7 @@ GLAY_Result glay_limits_resolve(const GLAY_Limits * in, GLAY_Limits * out, GLAY_
       v = FIELDS[i].default_value;
     }
     else if (v > FIELDS[i].hard_max) {
-      if (error) {
-        error->result = GLAY_ERR_INVALID;
-        error->message = "A limit is above its hard maximum";
-        error->field = FIELDS[i].name;
-      }
+      glay__error_set(error, GLAY_ERR_INVALID, "A limit is above its hard maximum", FIELDS[i].name);
       return GLAY_ERR_INVALID;
     }
     *slot(&resolved, i) = v;

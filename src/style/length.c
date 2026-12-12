@@ -27,6 +27,7 @@
  * and a percentage is not.
  */
 
+#include "../core/error_internal.h"
 #include <ghoti.io/layout/macros.h>
 
 #include <ghoti.io/layout/length.h>
@@ -37,11 +38,7 @@
 #include <string.h>
 
 static GLAY_Result fail(GLAY_Error * error, GLAY_Result result, const char * message) {
-  if (error) {
-    error->result = result;
-    error->message = message;
-    error->field = NULL;
-  }
+  glay__error_set(error, result, message, NULL);
   return result;
 }
 

@@ -59,16 +59,17 @@ const GLAY_Fragment * glay__fragment_builder_child(const GLAY_FragmentBuilder * 
 bool glay__fragment_builder_child_suppressed(const GLAY_FragmentBuilder * builder, size_t index);
 
 /* `acc` grown by the contribution of every child added to `builder` so far but a visually suppressed one, at the
-   builder's size (set it first). */
+   builder's size (set it first). Where the memory to walk a 3D rendering context is not to be had, the builder keeps
+   that and finishing it fails with ::GLAY_ERR_OOM. */
 /* Move every child `block_delta` along the block axis (content alignment, which moves the content once it is laid out). */
 void glay__fragment_builder_shift_children(GLAY_FragmentBuilder * builder, GLAY_Unit block_delta, bool * clamped);
 /* Move child `index` (one there) to `block_offset` in the block axis, its inline offset kept. */
 void glay__fragment_builder_set_child_block_offset(GLAY_FragmentBuilder * builder, size_t index, GLAY_Unit block_offset);
-void glay__fragment_builder_children_overflow(const GLAY_FragmentBuilder * builder, GLAY_LogicalRect * acc, bool * clamped);
+void glay__fragment_builder_children_overflow(GLAY_FragmentBuilder * builder, GLAY_LogicalRect * acc, bool * clamped);
 /* The same for a scroll container whose scroll origin is `origin`, in its logical coordinates: a child whose border box is
    wholly within its unreachable scrollable overflow region, before the origin in either axis, adds nothing (CSS Overflow
    3, 3.3). */
-void glay__fragment_builder_children_scrollable(const GLAY_FragmentBuilder * builder, GLAY_LogicalOffset origin,
+void glay__fragment_builder_children_scrollable(GLAY_FragmentBuilder * builder, GLAY_LogicalOffset origin,
     GLAY_LogicalRect * acc, bool * clamped);
 /* Whether `child` at `at`, in a scroll container of flow `flow` and size `parent` whose scroll origin is `origin`, is so. */
 bool glay__fragment_unreachable(const GLAY_Fragment * child, GLAY_LogicalOffset at, const GMARK_CSS_Flow * flow,

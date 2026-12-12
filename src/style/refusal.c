@@ -20,6 +20,7 @@
 
 // Which unbuilt properties a style uses (refusal.h, design.md §9).
 
+#include "../core/error_internal.h"
 #include <ghoti.io/layout/markup_tree.h>
 #include <ghoti.io/layout/refusal.h>
 
@@ -39,11 +40,7 @@ struct GLAY_RefusalCheck {
 };
 
 static GLAY_Result fail(GLAY_Error * error, GLAY_Result result, const char * message, const char * field) {
-  if (error) {
-    error->result = result;
-    error->message = message;
-    error->field = field;
-  }
+  glay__error_set(error, result, message, field);
   return result;
 }
 
