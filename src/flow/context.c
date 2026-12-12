@@ -3704,6 +3704,7 @@ static GLAY_Result enter(GLAY_Context * c, size_t count, GLAY_Error * error) {
       (r = runin_emit(c, count, error)) != GLAY_OK) {
     return r;
   }
+  f = &c->frames[count - 1]; /* the run-ins' walk may have moved the frames */
   /* A details' slot has its own ::before and ::after; its default summary has none (no selector reaches it). */
   return pseudo_of(f->pseudo, GLAY_PSEUDO_BEFORE) != GLAY_PSEUDO_NONE
              ? generated(c, count, pseudo_of(f->pseudo, GLAY_PSEUDO_BEFORE), error)
