@@ -50,7 +50,7 @@
  * - **Counter styles** are gmark_cssom_document_counter_style()'s: the document's `@counter-style` rules over the
  *   predefined styles, each name looked up in the tree scope of the declaration that wrote it.
  * - **Replaced content** is the caller's (`replaced` in the options), because only the caller has decoded the
- *   image or made the widget. Without it, the table has no `replaced` callback. So is what a CSS `<image>` measures
+ *   image or made the widget. Without it, the table has no `replaced` callback, and a layout says of each element that is replaced whatever its content that nothing measured it (::GLAY_DIAG_MISSING_MEASURE). So is what a CSS `<image>` measures
  *   (`image`): without it, the table has no `image` callback.
  * - **The HTML rendering rules** (`html_rendering`) are markup's where markup reports them: the alignment of
  *   gmark_css_html_alignment() and a `marquee`'s `direction`. Whether an `img` represents text depends on whether its

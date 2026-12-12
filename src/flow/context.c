@@ -371,6 +371,7 @@ struct GLAY_Context {
   GLAY_Node runin_target, runin_emitting;
   GLAY_Pseudo runin_target_pseudo; /* the block box's: its node's own, or a details' ::details-content */
 
+  bool strict_diagnostics; /* GLAY_ContextOptions::strict_diagnostics */
   /* The default summary's text (GLAY_ContextOptions::details_summary), owned. */
   char * summary_text;
   size_t summary_length;
@@ -897,6 +898,8 @@ GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Contex
   c->cq_source.scroll_state = cq_scroll_state;
   c->cq_source.anchored_fallback = cq_anchored_fallback;
   c->rebuild = true;
+  c->strict_diagnostics = options->size >= offsetof(GLAY_ContextOptions, strict_diagnostics) + sizeof(options->strict_diagnostics) &&
+                          options->strict_diagnostics;
   {
     const char * text = options->size >= offsetof(GLAY_ContextOptions, details_summary) + sizeof(options->details_summary) &&
                                 options->details_summary
@@ -969,18 +972,13 @@ GLAY_ContextStats glay_context_stats(const GLAY_Context * c) {
 
 static bool values_equal(const GMARK_CSS_Value * a, const GMARK_CSS_Value * b);
 
-/* One refusal: the strict form fails with it; the reporting form keeps it (reported at each layout). */
-static GLAY_Result refuse(GLAY_Context * c, GLAY_Node node, GLAY_Pseudo pseudo, const char * feature, const char * step,
+/* The `feature` of a kept entry that is not a refusal but a diagnostic (GLAY_DIAG_MISSING_MEASURE), kept with them so
+   that a change of the tree drops and finds it as it does them. Known by its address. */
+static const char kMissingMeasure[] = "a replaced element nothing measured";
+
+/* Keep one refusal or diagnostic of the box tree being made. */
+static GLAY_Result keep(GLAY_Context * c, GLAY_Node node, GLAY_Pseudo pseudo, const char * feature, const char * step,
     GLAY_Error * error) {
-  if (c->quiet) {
-    return GLAY_OK;
-  }
-  if (c->strict && !c->cq) {
-    return fail_refused(error, node, feature);
-  }
-  /* With container queries the strict form keeps it too: a style read before its containers' boxes were laid out may
-     not be the style the layout ends with, so it fails on the first refusal of the box tree it ends with
-     (glay_context_layout()). One found at two sites is kept twice, and reported once (report()). */
   if (c->refusal_count == c->refusal_cap) {
     size_t cap = c->refusal_cap ? c->refusal_cap * 2 : 16;
     GLAY_Refusal * grown = (GLAY_Refusal *)c->a->realloc_fn(c->a->ctx, c->refusals, cap * sizeof *grown);
@@ -996,6 +994,31 @@ static GLAY_Result refuse(GLAY_Context * c, GLAY_Node node, GLAY_Pseudo pseudo, 
   c->refusals[c->refusal_count].step = step;
   c->refusal_count++;
   return GLAY_OK;
+}
+
+/* The first refusal kept, the diagnostics passed over; NULL with none. */
+static const GLAY_Refusal * first_refusal(const GLAY_Context * c) {
+  for (size_t i = 0; i < c->refusal_count; i++) {
+    if (c->refusals[i].feature != kMissingMeasure) {
+      return &c->refusals[i];
+    }
+  }
+  return NULL;
+}
+
+/* One refusal: the strict form fails with it; the reporting form keeps it (reported at each layout). */
+static GLAY_Result refuse(GLAY_Context * c, GLAY_Node node, GLAY_Pseudo pseudo, const char * feature, const char * step,
+    GLAY_Error * error) {
+  if (c->quiet) {
+    return GLAY_OK;
+  }
+  if (c->strict && !c->cq) {
+    return fail_refused(error, node, feature);
+  }
+  /* With container queries the strict form keeps it too: a style read before its containers' boxes were laid out may
+     not be the style the layout ends with, so it fails on the first refusal of the box tree it ends with
+     (glay_context_layout()). One found at two sites is kept twice, and reported once (report()). */
+  return keep(c, node, pseudo, feature, step, error);
 }
 
 /* The hash of a refusal: its node and feature (FNV-1a), the feature by content, since two sites may name one feature in
@@ -1598,6 +1621,18 @@ static GLAY_Result replaced_of(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo
       if (whole.devolvable && glay__appearance_devolves(&c->props, style)) {
         *replaced = false;
       }
+    }
+  }
+  /* An element that is replaced whatever its content (the HTML Standard's rendering, "Replaced elements"), with no
+     way given to measure it: laid out as one with no natural size, and said (context.h). A tree with the callback has
+     answered for it. */
+  if (!*replaced && !image && pseudo == GLAY_PSEUDO_NONE && !glay_styled_tree_has(c->tree, GLAY_STYLED_CB_REPLACED) &&
+      !out->html.represents_text &&
+      (html_named(c, n, "img") || html_named(c, n, "video") || html_named(c, n, "canvas") || html_named(c, n, "iframe") ||
+          html_named(c, n, "embed") || html_named(c, n, "audio"))) {
+    *replaced = true;
+    if (!c->quiet && (r = keep(c, n, pseudo, kMissingMeasure, "-", error)) != GLAY_OK) {
+      return r;
     }
   }
   if (*replaced) {
@@ -5988,6 +6023,60 @@ static GLAY_Result media_refusals(GLAY_Context * c, uint32_t bits, GLAY_Error * 
   return GLAY_OK;
 }
 
+/* The diagnostics the box tree holds, each node once, given to the result; with `strict_diagnostics`, the layout
+   fails with the first. */
+static GLAY_Result diagnose(GLAY_Context * c, GLAY_LayoutResult * res, GLAY_Error * error) {
+  GLAY_Diagnostic * list = NULL;
+  size_t n = 0, found = 0, cap = 16;
+  GLAY_Node * seen = NULL;
+  GLAY_Result r = GLAY_OK;
+  for (size_t i = 0; i < c->refusal_count; i++) {
+    found += c->refusals[i].feature == kMissingMeasure;
+  }
+  if (!found) {
+    return GLAY_OK;
+  }
+  while (cap < found * 2) {
+    cap *= 2;
+  }
+  list = (GLAY_Diagnostic *)c->a->malloc_fn(c->a->ctx, found * sizeof *list);
+  seen = (GLAY_Node *)c->a->calloc_fn(c->a->ctx, cap, sizeof *seen);
+  if (!list || !seen) {
+    r = fail(error, GLAY_ERR_OOM, "Out of memory keeping a layout's diagnostics", NULL);
+    goto done;
+  }
+  for (size_t i = 0; i < c->refusal_count; i++) {
+    GLAY_Node node = c->refusals[i].node;
+    size_t at;
+    if (c->refusals[i].feature != kMissingMeasure) {
+      continue;
+    }
+    for (at = (size_t)(((uintptr_t)node >> 4) * 2654435761u) & (cap - 1); seen[at] && seen[at] != node;
+        at = (at + 1) & (cap - 1)) {
+    }
+    if (seen[at]) {
+      continue;
+    }
+    seen[at] = node;
+    list[n].code = GLAY_DIAG_MISSING_MEASURE;
+    list[n].node = node;
+    n++;
+  }
+  if (c->strict_diagnostics) {
+    r = fail(error, GLAY_ERR_INVALID, "A replaced element has no measurement", "replaced");
+    if (error) {
+      error->node = list[0].node;
+    }
+  }
+  else if (!glay__layout_result_diagnose(res, list, n)) {
+    r = fail(error, GLAY_ERR_OOM, "Out of memory keeping a layout's diagnostics", NULL);
+  }
+done:
+  c->a->free_fn(c->a->ctx, list);
+  c->a->free_fn(c->a->ctx, seen);
+  return r;
+}
+
 /* A layout of the tree: in the viewport, or with `block` in a fixed containing block. */
 static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock * block, const GLAY_Environment * env,
     GLAY_LayoutResult ** out, GLAY_Error * error) {
@@ -6035,9 +6124,9 @@ static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock *
     if ((r = ensure_boxes(c, error)) != GLAY_OK) {
       return r;
     }
-    if (c->strict && c->refusal_count && (!c->cq || (c->cq_boxes == 0 && c->cq_now.n == 0))) {
+    if (c->strict && first_refusal(c) && (!c->cq || (c->cq_boxes == 0 && c->cq_now.n == 0))) {
       /* No container's box decides a style: the styles are final, and so is the first refusal. */
-      r = fail_refused(error, c->refusals[0].node, c->refusals[0].feature);
+      r = fail_refused(error, first_refusal(c)->node, first_refusal(c)->feature);
       free_boxes(c);
       c->rebuild = true;
       return r;
@@ -6070,9 +6159,9 @@ static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock *
     c->cq_passes++;
     c->rebuild = true;
   }
-  if (c->strict && c->refusal_count) {
+  if (c->strict && first_refusal(c)) {
     glay_layout_result_unref(res);
-    r = fail_refused(error, c->refusals[0].node, c->refusals[0].feature);
+    r = fail_refused(error, first_refusal(c)->node, first_refusal(c)->feature);
     free_boxes(c);
     c->rebuild = true;
     return r;
@@ -6089,10 +6178,14 @@ static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock *
     c->reported_count = 0;
   }
   for (size_t i = 0; i < c->refusal_count; i++) {
-    if ((r = report(c, &c->refusals[i], error)) != GLAY_OK) {
+    if (c->refusals[i].feature != kMissingMeasure && (r = report(c, &c->refusals[i], error)) != GLAY_OK) {
       glay_layout_result_unref(res);
       return r;
     }
+  }
+  if ((r = diagnose(c, res, error)) != GLAY_OK) {
+    glay_layout_result_unref(res);
+    return r;
   }
   if (!c->strict && (r = media_refusals(c, media, error)) != GLAY_OK) {
     glay_layout_result_unref(res);

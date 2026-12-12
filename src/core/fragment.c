@@ -212,6 +212,7 @@ struct GLAY_Fragment {
   bool motion_inside;              /* a child has motion parts, or one in it has */
   bool judge, judge_inside;        /* a line to judge again once its block has placed it; one in it is */
   bool clamped_inside;             /* this fragment or one in it is clamped */
+  uint64_t count;                  /* the fragments of the tree from this one down, saturating */
   GLAY_Fragment * next_free;
   size_t child_count;
   Child children[];
@@ -1132,6 +1133,11 @@ GLAY_Result glay_fragment_builder_finish(GLAY_FragmentBuilder * builder, GLAY_Fr
   }
   f->next_free = NULL;
   f->child_count = builder->child_count;
+  f->count = 1;
+  for (size_t i = 0; i < builder->child_count; i++) {
+    uint64_t n = builder->children[i].fragment->count;
+    f->count = f->count > UINT64_MAX - n ? UINT64_MAX : f->count + n;
+  }
   f->clamped_inside = f->clamped;
   for (size_t i = 0; i < builder->child_count; i++) {
     f->clamped_inside = f->clamped_inside || builder->children[i].fragment->clamped_inside;
@@ -1622,6 +1628,8 @@ struct GLAY_LayoutResult {
   GLAY_LayoutOutputs outputs;
   GLAY_Dependencies deps;
   Key key;
+  GLAY_Diagnostic * diagnostics; /* NULL: none */
+  size_t diagnostic_count;
   GLAY_OutOfFlow out_of_flow[];
 };
 
@@ -1726,7 +1734,35 @@ void glay_layout_result_unref(GLAY_LayoutResult * result) {
   glay_fragment_unref(result->fragment);
   glay_exclusions_unref(result->outputs.exclusions);
   key_drop(&result->key);
+  result->allocator->free_fn(result->allocator->ctx, result->diagnostics);
   result->allocator->free_fn(result->allocator->ctx, result);
+}
+
+uint64_t glay__fragment_count(const GLAY_Fragment * fragment) {
+  return fragment->count;
+}
+
+bool glay__layout_result_diagnose(GLAY_LayoutResult * result, const GLAY_Diagnostic * diagnostics, size_t count) {
+  GLAY_Diagnostic * copy;
+  /* A result given out before is the same layout's answer, its diagnostics with it. */
+  if (!count || result->diagnostics) {
+    return true;
+  }
+  copy = (GLAY_Diagnostic *)result->allocator->malloc_fn(result->allocator->ctx, count * sizeof *copy);
+  if (!copy) {
+    return false;
+  }
+  memcpy(copy, diagnostics, count * sizeof *copy);
+  result->diagnostics = copy;
+  result->diagnostic_count = count;
+  return true;
+}
+
+const GLAY_Diagnostic * glay_layout_result_diagnostics(const GLAY_LayoutResult * result, size_t * count) {
+  if (count) {
+    *count = result ? result->diagnostic_count : 0;
+  }
+  return result ? result->diagnostics : NULL;
 }
 
 bool glay_layout_result_clamped(const GLAY_LayoutResult * result) {

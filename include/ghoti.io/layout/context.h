@@ -236,6 +236,12 @@ typedef struct GLAY_ContextOptions {
    * Read only when `size` reaches it.
    */
   const char * details_summary;
+  /**
+   * True: a layout with a diagnostic (glay_layout_result_diagnostics()) fails with ::GLAY_ERR_INVALID, naming the first
+   * one's node, its field `replaced` for ::GLAY_DIAG_MISSING_MEASURE. False (the default): the layout is given and
+   * carries them. Apart from `strict`, which is about features layout does not build. Read only when `size` reaches it.
+   */
+  bool strict_diagnostics;
 } GLAY_ContextOptions;
 
 /**

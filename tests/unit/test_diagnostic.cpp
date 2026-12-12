@@ -1,0 +1,198 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+// A replaced element nothing measured is laid out as one with no natural size and said in the layout result
+// (GLAY_DIAG_MISSING_MEASURE; context.h, design.md §12).
+
+#include "../test_helpers.h"
+
+#include <vector>
+
+namespace {
+
+const char * const kBase = "body{font:20px/1 Ahem}";
+
+struct Out {
+  GLAY_Result result = GLAY_OK;
+  GLAY_LayoutResult * res = nullptr;
+  GLAY_Error error{};
+  std::vector<const void *> nodes;
+  ~Out() {
+    glay_layout_result_unref(res);
+  }
+  void lay(GLAY_Context * c) {
+    GLAY_Environment env = viewport(800, 600);
+    glay_layout_result_unref(res);
+    res = nullptr;
+    nodes.clear();
+    result = glay_context_layout(c, &env, &res, &error);
+    size_t n = 99;
+    const GLAY_Diagnostic * d = glay_layout_result_diagnostics(res, &n);
+    EXPECT_EQ(d == nullptr, n == 0);
+    for (size_t i = 0; i < n; i++) {
+      EXPECT_EQ(d[i].code, GLAY_DIAG_MISSING_MEASURE);
+      nodes.push_back(d[i].node);
+    }
+  }
+};
+
+GLAY_Context * make(const Page & p, bool strict_diagnostics) {
+  GLAY_ContextOptions o = glay_context_options_default();
+  o.fonts = glay_test_fonts(true);
+  o.tree = p.t();
+  o.registry = registry();
+  o.strict_diagnostics = strict_diagnostics;
+  GLAY_Context * c = nullptr;
+  EXPECT_EQ(glay_context_create(&o, &c, nullptr), GLAY_OK);
+  return c;
+}
+
+// The size of the first fragment of `node`'s box.
+Rect size_of(const GLAY_LayoutResult * res, const void * node) {
+  std::vector<const GLAY_Fragment *> todo(1, glay_layout_result_fragment(res));
+  while (!todo.empty()) {
+    const GLAY_Fragment * f = todo.back();
+    todo.pop_back();
+    const GLAY_Box * b = glay_fragment_box(f);
+    if (b && glay_box_node(b) == node) {
+      GLAY_LogicalSize s = glay_fragment_size(f);
+      return Rect{0, 0, s.inline_size.raw, s.block_size.raw};
+    }
+    for (size_t i = glay_fragment_child_count(f); i-- > 0;) {
+      todo.push_back(glay_fragment_child(f, i));
+    }
+  }
+  return Rect{-1, -1, -1, -1};
+}
+
+} // namespace
+
+TEST(Diagnostics, AReplacedElementNothingMeasuredIsLaidOutAndSaid) {
+  Page p("<div><img id=a></div><div><video id=b></video></div><canvas id=c></canvas><iframe id=d></iframe>"
+         "<embed id=e><audio id=f controls></audio><div><img id=g style='display:block;width:10px'></div>"
+         "<img id=h style='display:none'>",
+      std::string(kBase) + "iframe{border:0}");
+  GLAY_Context * c = make(p, false);
+  Out out;
+  out.lay(c);
+  ASSERT_EQ(out.result, GLAY_OK) << out.error.message;
+  std::vector<const void *> want;
+  for (const char * sel : {"#a", "#b", "#c", "#d", "#e", "#f", "#g"}) {
+    want.push_back(p.el(sel));
+  }
+  EXPECT_EQ(out.nodes, want);
+  for (const char * sel : {"#a", "#b", "#c", "#d", "#e", "#f"}) {
+    EXPECT_EQ(size_of(out.res, p.el(sel)), (Rect{0, 0, px(300), px(150)})) << sel;
+  }
+  // The style's width is the used one, and with no ratio the height stays the fallback.
+  EXPECT_EQ(size_of(out.res, p.el("#g")), (Rect{0, 0, px(10), px(150)}));
+  // The same layout asked again says the same.
+  out.lay(c);
+  EXPECT_EQ(out.nodes, want);
+  glay_context_destroy(c);
+}
+
+TEST(Diagnostics, TheStrictOptionFailsTheLayoutAtTheFirst) {
+  Page p("<div>X</div><img id=a><canvas></canvas>", kBase);
+  GLAY_Context * c = make(p, true);
+  Out out;
+  out.lay(c);
+  EXPECT_EQ(out.result, GLAY_ERR_INVALID);
+  EXPECT_EQ(out.res, nullptr);
+  EXPECT_STREQ(out.error.field, "replaced");
+  EXPECT_EQ(out.error.node, p.el("#a"));
+  glay_context_destroy(c);
+}
+
+TEST(Diagnostics, AnImageThatRepresentsItsTextNeedsNoMeasure) {
+  Page p("<div id=d><img id=a></div>", kBase);
+  GLAY_StyledTree t = *p.t();
+  t.html_rendering = [](void *, GLAY_Node, GLAY_HtmlRendering * out, GLAY_Error *) {
+    // Asked of every HTML element; only the img's answer is read as text.
+    out->size = sizeof *out;
+    out->represents_text = true;
+    out->text = "XX";
+    out->text_length = 2;
+    return GLAY_OK;
+  };
+  GLAY_ContextOptions o = glay_context_options_default();
+  o.fonts = glay_test_fonts(true);
+  o.tree = &t;
+  o.registry = registry();
+  o.strict_diagnostics = true;
+  GLAY_Context * c = nullptr;
+  ASSERT_EQ(glay_context_create(&o, &c, nullptr), GLAY_OK);
+  Out out;
+  out.lay(c);
+  EXPECT_EQ(out.result, GLAY_OK) << out.error.message;
+  EXPECT_TRUE(out.nodes.empty());
+  glay_context_destroy(c);
+}
+
+// A tree that can be asked has answered: an element it says is not replaced is laid out as an ordinary one.
+TEST(Diagnostics, ATreeWithTheCallbackHasNone) {
+  Page p("<img id=a><canvas id=c>X</canvas>", kBase);
+  GLAY_StyledTree t = *p.t();
+  t.replaced = [](void *, GLAY_Node, bool * is, GLAY_Replaced *, GLAY_Error *) {
+    *is = false;
+    return GLAY_OK;
+  };
+  GLAY_ContextOptions o = glay_context_options_default();
+  o.fonts = glay_test_fonts(true);
+  o.tree = &t;
+  o.registry = registry();
+  o.strict_diagnostics = true;
+  GLAY_Context * c = nullptr;
+  ASSERT_EQ(glay_context_create(&o, &c, nullptr), GLAY_OK);
+  Out out;
+  out.lay(c);
+  EXPECT_EQ(out.result, GLAY_OK) << out.error.message;
+  EXPECT_TRUE(out.nodes.empty());
+  glay_context_destroy(c);
+}
+
+// The diagnostics follow the tree through changes.
+TEST(Diagnostics, TheyAreThoseOfTheTreeAsItIs) {
+  Page p("<div id=d><img id=a></div><div id=e></div>", kBase);
+  GLAY_Context * c = make(p, false);
+  Out out;
+  out.lay(c);
+  EXPECT_EQ(out.nodes, (std::vector<const void *>{p.el("#a")}));
+  GMARK_Tree_Node * img = nullptr;
+  ASSERT_EQ(gmark_tree_create_element(p.markup, GMARK_TREE_NS_HTML, nullptr, "img", &img), GMARK_TREE_OK);
+  ASSERT_EQ(gmark_tree_append_child(p.el("#e"), img), GMARK_TREE_OK);
+  p.sync();
+  GLAY_Change change{p.el("#e"), GLAY_CHANGE_CHILDREN};
+  ASSERT_EQ(glay_context_changed(c, &change, 1, nullptr), GLAY_OK);
+  out.lay(c);
+  EXPECT_EQ(out.nodes, (std::vector<const void *>{p.el("#a"), img}));
+  ASSERT_EQ(gmark_tree_element_set_attribute(p.el("#a"), nullptr, nullptr, "style", "display:none", 12), GMARK_TREE_OK);
+  p.sync();
+  change = {p.el("#a"), GLAY_CHANGE_STYLE};
+  ASSERT_EQ(glay_context_changed(c, &change, 1, nullptr), GLAY_OK);
+  out.lay(c);
+  EXPECT_EQ(out.nodes, (std::vector<const void *>{img}));
+  glay_context_destroy(c);
+}
+
+int main(int argc, char ** argv) {
+  ::testing::InitGoogleTest(&argc, argv);
+  return RUN_ALL_TESTS();
+}

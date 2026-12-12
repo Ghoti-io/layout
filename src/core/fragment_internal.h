@@ -81,6 +81,13 @@ bool glay__fragment_unreachable(const GLAY_Fragment * child, GLAY_LogicalOffset 
    overflow was set has it as this unless a mode set this as well. */
 GLAY_LogicalRect glay__fragment_inflow(const GLAY_Fragment * fragment);
 
+/* The fragments of the tree from `fragment` down, itself among them, as `max_fragments` counts them (limits.h): a
+   subtree shared between two places is counted in each. Saturates. */
+uint64_t glay__fragment_count(const GLAY_Fragment * fragment);
+
+/* Give a result just laid out its diagnostics, copied; false on no memory. One that has them keeps them. */
+bool glay__layout_result_diagnose(GLAY_LayoutResult * result, const GLAY_Diagnostic * diagnostics, size_t count);
+
 /* `acc` grown as glay__fragment_builder_children_overflow() grows it, with no transform or perspective. */
 void glay__fragment_builder_children_inflow(const GLAY_FragmentBuilder * builder, GLAY_LogicalRect * acc, bool * clamped);
 

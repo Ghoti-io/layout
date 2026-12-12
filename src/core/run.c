@@ -41,6 +41,7 @@
 #include <stdint.h>
 
 #include "box_internal.h"
+#include "fragment_internal.h"
 
 typedef struct Request {
   const GLAY_ConstraintSpace * space;
@@ -306,6 +307,16 @@ again:
   }
   if (w->mode_local) {
     return breach(&s, error, "A mode answered while still holding its local", mode->name);
+  }
+  /* A fragment holds its subtree, so the tree a layout would give is counted as it grows: the first answer past the
+     limit ends the run, a cached child's counted with it, whatever was reused (design.md §8). */
+  if (s.answer_layout && glay__fragment_count(glay_layout_result_fragment(s.answer_layout)) > run->limits.max_fragments) {
+    drop_given(&s);
+    fail(error, GLAY_ERR_LIMIT, "The layout has more fragments than the limit allows", "max_fragments");
+    for (const GLAY_Box * b = box; error && b && !error->node; b = glay_box_parent(b)) {
+      error->node = glay_box_node(b);
+    }
+    return GLAY_ERR_LIMIT;
   }
   run->allocator->free_fn(run->allocator->ctx, w);
   frame->local = NULL;

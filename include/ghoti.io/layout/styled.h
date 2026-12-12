@@ -279,7 +279,10 @@ typedef struct GLAY_StyledTree {
   /**
    * Whether `element` is replaced content (an image, a video, a canvas, a form control the caller draws, an
    * embedded document) and, if it is, what that content measures. `out->size` is set by layout before the
-   * call. When the table has no `replaced`, no element is replaced. A replaced element with no natural
+   * call. When the table has no `replaced`, the only replaced
+   * elements are the HTML ones that are so whatever their content (`img` not representing text, `video`, `canvas`,
+   * `iframe`, `embed`, `audio`), each with no natural size, and each said in the layout result
+   * (::GLAY_DIAG_MISSING_MEASURE). A replaced element with no natural
    * dimensions is sized by CSS 2 §10.3.2 and §10.6.2, whose last resort is 300px by 150px. An HTML `img` that
    * represents nothing (the Rendering section's fourth case) is replaced with a natural size of 0 by 0; one that
    * represents text is not replaced (`html_rendering`).

@@ -246,7 +246,9 @@ Trees come from the network, so every resource a tree can make large has a
 named limit (`limits.h`) and a distinct error, never a crash, a wrapped value or
 a silent truncation: depth, boxes, fragments, text bytes, flex items, grid
 tracks and cells, table cells and spans, floats, columns, and restarts of any
-algorithm that restarts. A limit's default is chosen, not yet measured; the
+algorithm that restarts. `max_fragments` counts the fragment tree a layout
+would give, a subtree shared between two places once in each, so a relayout that
+reuses fragments is held to it as the first layout was. A limit's default is chosen, not yet measured; the
 existence of each limit is part of the interface, its value is not. Errors use
 the suite's vocabulary, and a `GLAY_Error` names the field, limit or mode
 concerned, the node of the caller's tree where the failure has one, and, where
@@ -456,7 +458,8 @@ table of callbacks whose first field is its own size, as markup's element
 interface is. A table from an older header is shorter, and a callback beyond
 its size counts as absent. A callback a layout needs and the table lacks is
 refused by name, never worked around. The optional callbacks are `replaced`,
-without which no element is replaced content; `html_name`; `lang`; `image`;
+without which the only replaced content is what is replaced whatever it holds,
+unmeasured and said so (§12, "Replaced elements"); `html_name`; `lang`; `image`;
 `html_rendering`; `style_with_parents` (below); the three container callbacks,
 `containers`, `container_reads` and `container_style`, which go together (§12,
 "Container queries"); and `counter_style`, which
@@ -3162,6 +3165,16 @@ atomic inline in its own line without one. `list-item` makes it a list item
 that increments `list-item` (CSS Lists 3, 4.5), and its `::marker` makes no
 box: a replaced element's content is not CSS's (2.2), so there is nowhere to
 put one.
+
+**An element nothing measured.** Where the table has no `replaced`, an HTML
+`img` that does not represent text, `video`, `canvas`, `iframe`, `embed` or
+`audio` is still replaced content, with no natural size and no ratio: CSS 2's
+300px by 150px where its style gives no size. The layout result names each such
+node once (glay_layout_result_diagnostics(), ::GLAY_DIAG_MISSING_MEASURE), and
+a context made with `strict_diagnostics` fails such a layout with
+::GLAY_ERR_INVALID. A table with the callback has answered: an element it says
+is not replaced is an ordinary one. The tree cannot say that an element is an
+SVG `svg`, so an inline one with no `replaced` is laid out as any element.
 
 **Generated images.** An element whose `content` is a single image is replaced
 by it, and so is a pseudo-element whose `content` is one (CSS Generated

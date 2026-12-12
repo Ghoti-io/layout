@@ -24,6 +24,7 @@
 #include "../test_helpers.h"
 
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -68,6 +69,95 @@ TEST(Errors, ALimitNamesTheNodeItWasReachedAt) {
   EXPECT_STREQ(e.field, "max_text_bytes");
   EXPECT_EQ(e.node, gmark_tree_node_first_child(p.el("#a")));
   EXPECT_EQ(e.layout_inline.result, GLAYINLINE_OK);
+}
+
+namespace {
+
+// The fragments of a fragment tree, the root among them.
+uint64_t fragments(const GLAY_Fragment * root) {
+  uint64_t n = 0;
+  std::vector<const GLAY_Fragment *> todo(1, root);
+  while (!todo.empty()) {
+    const GLAY_Fragment * f = todo.back();
+    todo.pop_back();
+    n++;
+    for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+      todo.push_back(glay_fragment_child(f, i));
+    }
+  }
+  return n;
+}
+
+// Lay `p` out under `max_fragments`; `*made`, when given, is how many the tree has.
+GLAY_Result under(const Page & p, uint64_t max_fragments, uint64_t * made, GLAY_Error * e) {
+  GLAY_ContextOptions o = glay_context_options_default();
+  o.fonts = glay_test_fonts(true);
+  o.tree = p.t();
+  o.registry = registry();
+  GLAY_Limits limits{};
+  limits.max_fragments = max_fragments;
+  o.limits = &limits;
+  GLAY_Context * c = nullptr;
+  EXPECT_EQ(glay_context_create(&o, &c, nullptr), GLAY_OK);
+  GLAY_Environment env = viewport(800, 600);
+  GLAY_LayoutResult * res = nullptr;
+  GLAY_Result r = glay_context_layout(c, &env, &res, e);
+  if (made && res) {
+    *made = fragments(glay_layout_result_fragment(res));
+  }
+  glay_layout_result_unref(res);
+  glay_context_destroy(c);
+  return r;
+}
+
+} // namespace
+
+TEST(Errors, TheFragmentLimitIsTheTreesCount) {
+  Page p("<div id=a><div>X</div><div>X<br>X</div></div><div style='display:inline-block'><div>X</div></div>", kBase);
+  uint64_t made = 0;
+  GLAY_Error e{};
+  ASSERT_EQ(under(p, 0, &made, &e), GLAY_OK);
+  ASSERT_GT(made, 8u);
+  EXPECT_EQ(under(p, made, nullptr, &e), GLAY_OK) << e.message;
+  EXPECT_EQ(under(p, made - 1, nullptr, &e), GLAY_ERR_LIMIT);
+  EXPECT_STREQ(e.field, "max_fragments");
+  EXPECT_EQ(e.node, nullptr); // the whole tree's count, which is no node's
+  // Reached inside an element, it names the element whose subtree first passed it.
+  EXPECT_EQ(under(p, 2, nullptr, &e), GLAY_ERR_LIMIT);
+  EXPECT_STREQ(e.field, "max_fragments");
+  EXPECT_NE(e.node, nullptr);
+}
+
+// The count is the tree's, not the work's: a relayout that reuses what it laid out before is held to the same limit.
+TEST(Errors, TheFragmentLimitHoldsOnARelayout) {
+  Page p("<div id=a><div>X</div></div><div id=b><div>X</div></div>", kBase);
+  uint64_t made = 0;
+  GLAY_Error e{};
+  ASSERT_EQ(under(p, 0, &made, &e), GLAY_OK);
+  GLAY_ContextOptions o = glay_context_options_default();
+  o.fonts = glay_test_fonts(true);
+  o.tree = p.t();
+  o.registry = registry();
+  GLAY_Limits limits{};
+  limits.max_fragments = made;
+  o.limits = &limits;
+  GLAY_Context * c = nullptr;
+  ASSERT_EQ(glay_context_create(&o, &c, nullptr), GLAY_OK);
+  GLAY_Environment env = viewport(800, 600);
+  GLAY_LayoutResult * res = nullptr;
+  ASSERT_EQ(glay_context_layout(c, &env, &res, &e), GLAY_OK) << e.message;
+  glay_layout_result_unref(res);
+  res = nullptr;
+  GMARK_Tree_Node * more = nullptr;
+  ASSERT_EQ(gmark_tree_create_element(p.markup, GMARK_TREE_NS_HTML, nullptr, "div", &more), GMARK_TREE_OK);
+  ASSERT_EQ(gmark_tree_append_child(p.el("#b"), more), GMARK_TREE_OK);
+  p.sync();
+  GLAY_Change change{p.el("#b"), GLAY_CHANGE_CHILDREN};
+  ASSERT_EQ(glay_context_changed(c, &change, 1, &e), GLAY_OK);
+  EXPECT_EQ(glay_context_layout(c, &env, &res, &e), GLAY_ERR_LIMIT);
+  EXPECT_STREQ(e.field, "max_fragments");
+  EXPECT_EQ(res, nullptr);
+  glay_context_destroy(c);
 }
 
 TEST(Errors, ALayoutInlineFailureKeepsItsError) {

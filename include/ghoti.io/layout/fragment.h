@@ -330,6 +330,27 @@ GLAY_API GLAY_Result glay_layout_result_create(const GLAY_Allocator * allocator,
 GLAY_API GLAY_LayoutResult * glay_layout_result_ref(GLAY_LayoutResult * result);
 GLAY_API void glay_layout_result_unref(GLAY_LayoutResult * result);
 GLAY_API const GLAY_Fragment * glay_layout_result_fragment(const GLAY_LayoutResult * result);
+/** @brief What a layout says of its input beside the fragments it made (glay_layout_result_diagnostics()). */
+typedef enum {
+  /**
+   * A replaced element nothing measured: an HTML `img` that does not represent text, `video`, `canvas`, `iframe`,
+   * `embed` or `audio`, in a styled tree with no `replaced` callback. It is laid out as a replaced element with no
+   * natural size and no ratio (CSS 2.1 §10.3.2 and §10.6.2: 300px by 150px where its style gives no size).
+   */
+  GLAY_DIAG_MISSING_MEASURE
+} GLAY_DiagnosticCode;
+
+/** @brief One diagnostic of a layout. */
+typedef struct GLAY_Diagnostic {
+  GLAY_DiagnosticCode code;
+  const void * node; ///< The node of the caller's tree it is about.
+} GLAY_Diagnostic;
+
+/**
+ * @brief The diagnostics of a layout the context made: each node once for each code, in the order box generation met
+ * them. `*count` (when given) is how many; NULL with none. They belong to the result.
+ */
+GLAY_API const GLAY_Diagnostic * glay_layout_result_diagnostics(const GLAY_LayoutResult * result, size_t * count);
 /** @brief Whether any length in the result saturated: some fragment of it is flagged (glay_fragment_clamped()). */
 GLAY_API bool glay_layout_result_clamped(const GLAY_LayoutResult * result);
 /** @brief The outputs; the out-of-flow list, the refusals and the exclusion space belong to the result. */
