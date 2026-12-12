@@ -12,9 +12,7 @@
 
 #include <ghoti.io/layout/layout.h>
 
-#include <sys/resource.h>
-#include <sys/wait.h>
-#include <unistd.h>
+#include "../small_stack.h"
 
 #include <cstdint>
 #include <cstdlib>
@@ -237,24 +235,6 @@ TEST(Driver, ABadCallIsInvalid) {
   EXPECT_EQ(glay_drive(&m, &n, GLAY_OP_LAYOUT, nullptr, &big, nullptr, &r, &err), GLAY_ERR_INVALID);
   EXPECT_STREQ(err.field, "max_depth");
 }
-
-namespace {
-
-// Run `body` in a child whose C stack is limited to `stack` bytes; true if it exited 0.
-template <class F> bool RunOnSmallStack(size_t stack, F body) {
-  pid_t pid = fork();
-  if (pid == 0) {
-    struct rlimit rl;
-    rl.rlim_cur = rl.rlim_max = stack;
-    if (setrlimit(RLIMIT_STACK, &rl) != 0) _exit(3);
-    _exit(body() ? 0 : 1);
-  }
-  int status = 0;
-  waitpid(pid, &status, 0);
-  return WIFEXITED(status) && WEXITSTATUS(status) == 0;
-}
-
-} // namespace
 
 TEST(Driver, AMillionDeepTreeRunsOnA256KiBCStack) {
   const size_t depth = 1000000;

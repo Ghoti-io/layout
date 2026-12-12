@@ -14,9 +14,7 @@
 
 #include <ghoti.io/layout/layout.h>
 
-#include <sys/resource.h>
-#include <sys/wait.h>
-#include <unistd.h>
+#include "../small_stack.h"
 
 #include <cstdint>
 #include <cstdlib>
@@ -295,19 +293,6 @@ TEST(Fragment, EveryAllocationRefusedInTurnLeaksNothing) {
     EXPECT_EQ(c.live, 0) << "refused allocation " << n;
   }
   EXPECT_TRUE(completed) << "no refusal count let the build finish";
-}
-
-template <class F> bool RunOnSmallStack(size_t stack, F body) {
-  pid_t pid = fork();
-  if (pid == 0) {
-    struct rlimit rl;
-    rl.rlim_cur = rl.rlim_max = stack;
-    if (setrlimit(RLIMIT_STACK, &rl) != 0) _exit(3);
-    _exit(body() ? 0 : 1);
-  }
-  int status = 0;
-  waitpid(pid, &status, 0);
-  return WIFEXITED(status) && WEXITSTATUS(status) == 0;
 }
 
 const size_t kDepth = 1000000;

@@ -15,9 +15,7 @@
 
 #include <ghoti.io/layout/layout.h>
 
-#include <sys/resource.h>
-#include <sys/wait.h>
-#include <unistd.h>
+#include "../small_stack.h"
 
 #include <cstdint>
 #include <cstdlib>
@@ -662,19 +660,6 @@ TEST(BoxTree, RefusesWhatTheRulesForbidAndHoldsItsLimit) {
   g_count.fail_at = -1;
   glay_box_tree_destroy(t);
   EXPECT_EQ(g_count.live, 0);
-}
-
-template <class F> bool RunOnSmallStack(size_t stack, F body) {
-  pid_t pid = fork();
-  if (pid == 0) {
-    struct rlimit rl;
-    rl.rlim_cur = rl.rlim_max = stack;
-    if (setrlimit(RLIMIT_STACK, &rl) != 0) _exit(3);
-    _exit(body() ? 0 : 1);
-  }
-  int status = 0;
-  waitpid(pid, &status, 0);
-  return WIFEXITED(status) && WEXITSTATUS(status) == 0;
 }
 
 // The driver's own test shows a recursive walk of a million-deep chain crashes on this stack, and
