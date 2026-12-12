@@ -158,7 +158,7 @@ GLAY_Result glay_styled_tree_check(const GLAY_StyledTree * tree, GLAY_Error * er
 #define REPLACED_SIZE_V1 (offsetof(GLAY_Replaced, version) + sizeof(uint64_t))
 
 static bool ratio_side_ok(double v) {
-  return isfinite(v) && v > 0.0;
+  return __builtin_isfinite(v) && v > 0.0;
 }
 
 GLAY_Result glay_replaced_check(const GLAY_Replaced * replaced, GLAY_Error * error) {

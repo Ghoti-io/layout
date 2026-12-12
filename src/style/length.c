@@ -95,7 +95,7 @@ GLAY_Result glay_length_resolve(const GMARK_CSS_Value * value, const GLAY_Unit *
   if (!value || !out || !kind) {
     return fail(error, GLAY_ERR_INVALID, "glay_length_resolve needs a value, an output and a kind");
   }
-  if (!(zoom > 0) || !isfinite(zoom)) {
+  if (!(zoom > 0) || !__builtin_isfinite(zoom)) {
     return fail(error, GLAY_ERR_INVALID, "glay_length_resolve needs a positive finite zoom");
   }
   if (value->math) {

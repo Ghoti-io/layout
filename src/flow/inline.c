@@ -656,7 +656,7 @@ static Verdict read_line_height(const GLAY_InlineEnv * env, const GMARK_CSS_Comp
     out->value = v->number;
     if (size >= 0) {
       double used = size > 0 ? v->number * size : 0; /* a size-0 box's is 0, whatever the multiple, infinity too */
-      if (isinf(v->number) || saturate_px(used, NULL) != used) {
+      if (__builtin_isinf(v->number) || saturate_px(used, NULL) != used) {
         out->kind = GLAYINLINE_LINE_HEIGHT_LENGTH;
         out->value = saturate_px(used, clamped);
       }
@@ -4505,7 +4505,7 @@ static GLAY_Result baseline_height(const GLAY_Allocator * a, const GLAYINLINE_Te
   *out = layout.dominant_baseline_height;
   glayinline_layout_free(&layout);
   glayinline_paragraph_free(para);
-  if (!isfinite(*out)) {
+  if (!__builtin_isfinite(*out)) {
     return fail(error, GLAY_ERR_INTERNAL, "layout-inline gave a baseline height that is not a number", "layout-inline");
   }
   return GLAY_OK;
@@ -7016,7 +7016,7 @@ static GLAY_Result letter_lines(Para * p, const Elem * e, double one_line, bool 
     outer += o->ms + o->bps;
     outer_left += box_far_start(o) ? 0 : o->ms + o->bps;
   }
-  room = isinf(b->letter_room) ? INFINITY : b->letter_room - ind - outer;
+  room = __builtin_isinf(b->letter_room) ? INFINITY : b->letter_room - ind - outer;
   room = room > 0 ? room : 0;
   L->line_left = (far_start(b->flow) ? 0 : ind) + outer_left;
   L->line_room = room;
@@ -7038,7 +7038,7 @@ static GLAY_Result letter_lines(Para * p, const Elem * e, double one_line, bool 
            b->pass, b->first, &pl, NULL, b->a, w, clamped, error)) != GLAY_OK) {
     goto failed;
   }
-  if (L->auto_inline && !isinf(room)) {
+  if (L->auto_inline && !__builtin_isinf(room)) {
     memset(&fo, 0, sizeof fo);
     lr_room.left = L->line_left;
     lr_room.width = room;
@@ -10238,7 +10238,7 @@ static GLAY_Result lay_alone(const GLAY_Allocator * a, GLAYINLINE_TextStyle stru
       (lr = glayinline_paragraph_layout(*para, mc, layout, &ie)) != GLAYINLINE_OK) {
     return to_glay(lr, &ie, error);
   }
-  if (layout->line_count != 1 || !isfinite(layout->lines[0].extent) || layout->lines[0].extent < 0) {
+  if (layout->line_count != 1 || !__builtin_isfinite(layout->lines[0].extent) || layout->lines[0].extent < 0) {
     return fail(error, GLAY_ERR_INTERNAL, "layout-inline set a string of its own on other than one line", "layout-inline");
   }
   *advance = layout->lines[0].extent;

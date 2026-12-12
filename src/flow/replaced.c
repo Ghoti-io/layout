@@ -76,7 +76,7 @@ bool glay__ratio_from(double w, double h, GLAY_Ratio * out) {
   double scale = 65536.0, big;
   int64_t a, b;
   int32_t g;
-  if (!isfinite(w) || !isfinite(h) || !(w > 0.0) || !(h > 0.0)) {
+  if (!__builtin_isfinite(w) || !__builtin_isfinite(h) || !(w > 0.0) || !(h > 0.0)) {
     return false;
   }
   big = w > h ? w : h;
@@ -223,7 +223,7 @@ static bool resolution_dppx(const GMARK_CSS_Value * v, double * out) {
   if (!v || v->kind != GMARK_CSS_VAL_DIMENSION || !gmark_css_unit_to_canonical(v->unit, v->number, out)) {
     return false;
   }
-  return isfinite(*out) && *out > 0.0;
+  return __builtin_isfinite(*out) && *out > 0.0;
 }
 
 /* A length scaled by 1/dppx, as a computed length becomes a unit (truncated toward zero, saturated). */
@@ -360,7 +360,7 @@ static GLAY_Result natural_of(const GLAY_FlowProps * props, const GLAY_BoxReplac
           angle = k;
         }
       }
-      if (angle && gmark_css_unit_to_canonical(angle->unit, angle->number, &deg) && isfinite(deg) && deg < 1e9 && deg > -1e9) {
+      if (angle && gmark_css_unit_to_canonical(angle->unit, angle->number, &deg) && __builtin_isfinite(deg) && deg < 1e9 && deg > -1e9) {
         /* The nearest quarter turn, a half rounded up: floor(deg / 90 + 1/2), without libm (the library links none). */
         double t = deg / 90.0 + 0.5;
         int64_t q = (int64_t)t;
