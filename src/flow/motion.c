@@ -1657,17 +1657,8 @@ static GLAY_Result shape_shape(Path * p, const Where * at, const GMARK_CSS_Value
 
 bool glay__motion_any(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style) {
   const GMARK_CSS_Value * v = style ? gmark_css_computed_root(style, props->offset_path) : NULL;
-  const GMARK_CSS_Value * parts = NULL;
-  size_t n;
   if (!v || glay__is_keyword(v, "none")) {
     return false;
-  }
-  n = v->kind == GMARK_CSS_VAL_LIST ? v->child_count : 1;
-  parts = v->kind == GMARK_CSS_VAL_LIST ? v->children : v;
-  for (size_t i = 0; i < n; i++) {
-    if (parts[i].kind == GMARK_CSS_VAL_URL) {
-      return false; /* refused at box generation and laid out as `none` */
-    }
   }
   return true;
 }
@@ -1807,10 +1798,11 @@ static bool position_values(const GMARK_CSS_Value * v, const GMARK_CSS_Value ** 
 /* The offset transform (Motion Path 1, 2.10) of a box of `style` whose border box is `bw` by `bh` px with its top-left
    corner at (bx, by) in the containing block `frame`, in the box's own coordinates; `parts` its transform-origin and
    reference box. */
-static GLAY_Result offset_matrix(const GLAY_MotionFrame * frame, const GMARK_CSS_Computed_Style * style, double bx, double by,
-    double bw, double bh, const GLAY_FragmentMotion * parts, double out[16], GLAY_Error * error) {
+static GLAY_Result offset_matrix(const GLAY_MotionFrame * frame, GLAY_Node element, const GMARK_CSS_Computed_Style * style,
+    double bx, double by, double bw, double bh, const GLAY_FragmentMotion * parts, double out[16], GLAY_Error * error) {
   const GLAY_FlowProps * props = frame->props;
   bool * clamped = frame->clamped;
+  const GMARK_CSS_Value * url = NULL;
   const GMARK_CSS_Value * pv = gmark_css_computed_root(style, props->offset_path);
   const GMARK_CSS_Value * items;
   const GMARK_CSS_Value * shape = NULL;
@@ -1841,9 +1833,15 @@ static GLAY_Result offset_matrix(const GLAY_MotionFrame * frame, const GMARK_CSS
     else if (items[i].kind == GMARK_CSS_VAL_FUNCTION) {
       shape = &items[i];
     }
+    else if (items[i].kind == GMARK_CSS_VAL_URL) {
+      url = &items[i];
+    }
     else {
       return fail(error, GLAY_ERR_INTERNAL, "markup computed an offset-path layout does not know", "offset-path");
     }
+  }
+  if (url && !glay_styled_tree_has(frame->tree, GLAY_STYLED_CB_URL_SHAPE)) {
+    return GLAY_OK; /* refused at box generation and laid out as `none` */
   }
   memset(&at, 0, sizeof at);
   at.rb.x = frame->boxes[box][0];
@@ -1890,7 +1888,17 @@ static GLAY_Result offset_matrix(const GLAY_MotionFrame * frame, const GMARK_CSS
     dir = unit(sb, -cb); /* the bearing less a quarter turn: 0deg points up */
   }
   else {
-    if (!shape) {
+    if (url) {
+      /* "The offset path is the referenced element's equivalent path" (Motion Path 1, 2.3), in the coordinate box. */
+      const char * d = NULL;
+      size_t length_d = 0;
+      *frame->url_read = true;
+      if ((r = frame->tree->url_shape(frame->tree->user, element, url->text.data, url->text.length, at.rb.w / zoom,
+               at.rb.h / zoom, &d, &length_d, error)) == GLAY_OK) {
+        r = path_data(&p, d, length_d, at.rb.x, at.rb.y, zoom, error);
+      }
+    }
+    else if (!shape) {
       /* A <coord-box> alone: inset(0 round X), X the border-radius of the element establishing the containing block. */
       double radii[4][2];
       memset(radii, 0, sizeof radii);
@@ -2050,7 +2058,7 @@ GLAY_Result glay__motion_place(void * ctx, const GLAY_Fragment * fragment, doubl
     w = px(size.block_size);
     h = px(size.inline_size);
   }
-  if ((r = offset_matrix(frame, style, x, y, w, h, parts, off, error)) != GLAY_OK) {
+  if ((r = offset_matrix(frame, glay_box_node(box), style, x, y, w, h, parts, off, error)) != GLAY_OK) {
     return r;
   }
   multiply(tmp, parts->pre, off);

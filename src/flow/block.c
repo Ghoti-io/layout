@@ -1905,6 +1905,8 @@ static GLAY_Result place_motion(const GLAY_BlockModeData * data, const GLAY_Box 
   frame.allocator = l->allocator;
   frame.style = data->anonymous ? NULL : style_of(box);
   frame.clamped = &l->clamped;
+  frame.tree = data->inl->tree;
+  frame.url_read = &data->inl->url_shape_read;
   border.offset.inline_offset = zero;
   border.offset.block_offset = zero;
   border.size = size;
@@ -3114,7 +3116,7 @@ static GLAY_Result viewport_ask(const GLAY_FlowProps * props, GLAY_ModeStep * st
 /* The root box on its offset path, if it has one (Motion Path 1): its containing block is the initial containing block,
    whose `<coord-box>` boxes are all its own rectangle, with no border-radius. `*out` is a new reference, to the placed
    copy or to `rf`. */
-static GLAY_Result viewport_place_root(const GLAY_FlowProps * props, ViewportLocal * l, const GLAY_Fragment * rf,
+static GLAY_Result viewport_place_root(const GLAY_ViewportData * vd, ViewportLocal * l, const GLAY_Fragment * rf,
     GLAY_Fragment ** out, GLAY_Error * error) {
   GLAY_MotionFrame frame;
   GLAY_LogicalRect icb, own;
@@ -3129,8 +3131,10 @@ static GLAY_Result viewport_place_root(const GLAY_FlowProps * props, ViewportLoc
     h = l->icb.inline_size;
   }
   memset(&frame, 0, sizeof frame);
-  frame.props = props;
+  frame.props = vd->props;
   frame.allocator = l->allocator;
+  frame.tree = vd->inl->tree;
+  frame.url_read = &vd->inl->url_shape_read;
   frame.clamped = &l->clamped;
   icb.offset.inline_offset = glay_unit_zero();
   icb.offset.block_offset = glay_unit_zero();
@@ -3217,7 +3221,7 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
     if (!res) {
       return fail(error, GLAY_ERR_INTERNAL, "The root box answered with no layout", NULL);
     }
-    if ((r = viewport_place_root(props, l, glay_layout_result_fragment(res), &rf, error)) != GLAY_OK) {
+    if ((r = viewport_place_root(vd, l, glay_layout_result_fragment(res), &rf, error)) != GLAY_OK) {
       return r;
     }
     /* The viewport's scrollable overflow (CSS Overflow 3, 3.3): the initial containing block, what the root adds unless

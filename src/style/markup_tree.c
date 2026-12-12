@@ -32,6 +32,7 @@
 #include <ghoti.io/markup/css/css_container.h>
 #include <ghoti.io/markup/css/css_cssom_computed.h>
 #include <ghoti.io/markup/css/css_cssom_document.h>
+#include <ghoti.io/markup/css/css_svg_shape.h>
 #include <ghoti.io/markup/css/css_html_hints.h>
 #include <ghoti.io/markup/css/css_html_ua.h>
 #include <ghoti.io/markup/css/css_markup.h>
@@ -54,6 +55,7 @@ struct GLAY_MarkupTree {
   GLAY_MarkupHtmlRenderingFn html_rendering;
   void * html_rendering_user;
   GMARK_CSS_Status last_status;
+  char * shape_path; // the last url_shape()'s path data, the document's allocator's; NULL none
   // Container queries (only with a registry): the conditions the adapter gave the document and the ones it had
   // before (a reference of the adapter's each), what they are made of, the document's own container interface whose
   // computed styles the adapter's reads, and layout's answers.
@@ -546,6 +548,14 @@ static const char * cb_html_name(void * user, GLAY_Node element) {
   return gmark_tree_element_local_name(n);
 }
 
+/* Free the path data the last url_shape() gave. */
+static void shape_release(GLAY_MarkupTree * a) {
+  if (a->shape_path) {
+    gmark_cssom_buffer_free(gmark_cssom_document_allocator(a->document), a->shape_path);
+    a->shape_path = NULL;
+  }
+}
+
 static GLAY_Result cb_counter_style(void * user, const char * name, size_t length, uint32_t context,
     const GMARK_CSS_Counter_Style ** out, uint64_t * version, GLAY_Error * error) {
   GLAY_MarkupTree * a = (GLAY_MarkupTree *)user;
@@ -584,6 +594,25 @@ static GLAY_Result cb_feature_values(void * user, const char * family, size_t le
     *out = n ? gmark_css_atrule_set_feature_values_in(set, key, n, NULL) : NULL;
     a->allocator->free_fn(a->allocator->ctx, key);
   }
+  return GLAY_OK;
+}
+
+/* A url() of `element`'s style as path data (gmark_cssom_document_svg_shape()), kept until the next call. */
+static GLAY_Result cb_url_shape(void * user, GLAY_Node element, const char * url, size_t length, double width, double height,
+    const char ** path, size_t * path_length, GLAY_Error * error) {
+  GLAY_MarkupTree * a = (GLAY_MarkupTree *)user;
+  const GMARK_Tree_Node * n = (const GMARK_Tree_Node *)element;
+  GMARK_CSS_SVG_Shape shape;
+  GMARK_CSS_Status st;
+  memset(&shape, 0, sizeof shape);
+  st = gmark_cssom_document_svg_shape(a->document, gmark_css_markup_handle(n), url, length, width, height, &shape);
+  if (st != GMARK_CSS_OK) {
+    return markup_failed(a, st, error);
+  }
+  shape_release(a);
+  a->shape_path = shape.path;
+  *path = shape.path;
+  *path_length = shape.path_length;
   return GLAY_OK;
 }
 
@@ -927,6 +956,7 @@ GLAY_Result glay_markup_tree_create(const GLAY_MarkupTreeOptions * options, GLAY
   a->table.html_name = cb_html_name;
   a->table.counter_style = cb_counter_style;
   a->table.feature_values = cb_feature_values;
+  a->table.url_shape = cb_url_shape;
   a->table.media_assumed = cb_media_assumed;
   a->table.lang = cb_lang;
   a->table.image = a->image ? cb_image : NULL;
@@ -963,6 +993,7 @@ void glay_markup_tree_destroy(GLAY_MarkupTree * adapter) {
   if (!adapter) {
     return;
   }
+  shape_release(adapter);
   if (adapter->registry) {
     // Give the document back the conditions it had (if nobody replaced the adapter's), and stop the report.
     bool kept = adapter->installed && gmark_cssom_document_conditions(adapter->document) == adapter->installed;

@@ -230,6 +230,7 @@ typedef enum GLAY_StyledCallback {
   GLAY_STYLED_CB_CONTAINER_STYLE,
   GLAY_STYLED_CB_FEATURE_VALUES,
   GLAY_STYLED_CB_MEDIA_ASSUMED,
+  GLAY_STYLED_CB_URL_SHAPE,
   GLAY_STYLED_CB_COUNT ///< The number of callbacks; not one.
 } GLAY_StyledCallback;
 
@@ -415,6 +416,17 @@ typedef struct GLAY_StyledTree {
    * ::normal_line_height). Without it no such query is taken to rest on a guess.
    */
   GLAY_Result (*media_assumed)(void * user, uint32_t * out, GLAY_Error * error);
+  /**
+   * The geometry of the SVG shape a `url()` of `element`'s computed style names, for `offset-path: url()` (CSS Motion
+   * Path 1: "the referenced element's equivalent path"). `url` (`length` bytes, not NUL-terminated) is the computed
+   * value's string; `width` and `height` are the coordinate box's, in px before zoom, which the shape's percentages are
+   * of. `*path` receives SVG path data of `*path_length` bytes in the coordinate box's space, its origin at that box's
+   * top left, in px before zoom: `M 0 0` where the URL names no shape element, as the specification has it. It stays
+   * valid until the next call of this callback or until the layout call returns. A context that reads it generates its
+   * boxes again at every layout (design.md §4). Without it an `offset-path: url()` is refused naming the caller (`-`).
+   */
+  GLAY_Result (*url_shape)(void * user, GLAY_Node element, const char * url, size_t length, double width, double height,
+      const char ** path, size_t * path_length, GLAY_Error * error);
 } GLAY_StyledTree;
 
 /** @brief The name of a callback ("root", "parent", ...); "unknown" for a number that is not one. Static. */
@@ -426,7 +438,7 @@ GLAY_API bool glay_styled_tree_has(const GLAY_StyledTree * tree, GLAY_StyledCall
 /**
  * @brief Check the table: it is there, its `size` holds at least `size` and `user`, and every callback a layout needs
  * (all but `replaced`, `html_name`, `counter_style`, `lang`, `image`, `html_rendering`, `style_with_parents`,
- * `containers`, `container_reads`, `container_style`, `feature_values` and `media_assumed`) is present.
+ * `containers`, `container_reads`, `container_style`, `feature_values`, `media_assumed` and `url_shape`) is present.
  *
  * @param tree The table.
  * @param error Names the first missing callback (::GLAY_Error::field), or NULL.

@@ -436,8 +436,8 @@ TEST(Transform, WhatIsNotBuiltIsRefusedByName) {
     const char * style;
     const char * feature;
   } cases[] = {
-      {"<div id=a></div>", "#a{offset-path:url(#p)}", "offset-path: url() (the geometry of an SVG shape element) (markup)"},
-      {"<div id=a></div>", "#a{offset-path:url(#p) content-box}", "offset-path: url() (the geometry of an SVG shape element) (markup)"},
+      {"<div id=a></div>", "#a{offset-path:url(#p)}", nullptr},
+      {"<div id=a></div>", "#a{offset-path:url(#p) content-box}", nullptr},
       {"<div id=a></div>", "#a{offset-path:path('M0 0 H 10')}", nullptr},
       {"<div id=a></div>", "#a{offset-path:ray(45deg) padding-box}", nullptr},
       {"<div id=a></div>", "#a{transform-style:preserve-3d}", nullptr},

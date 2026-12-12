@@ -364,10 +364,13 @@ typedef enum GLAY_FillQuirk {
     HTML root's first body child whose display is not none when the root's are `visible` in both axes; the element they
     come from then has a used overflow of `visible`. Box generation sets it; the initial containing block's mode (whose
     `ctx` this is) and the block modes read it. */
+struct GLAY_InlineEnv;
+
 typedef struct GLAY_ViewportData {
   const GLAY_FlowProps * props;
   GLAY_Node source;                        ///< The element the values come from; NULL when there is no root.
   const GMARK_CSS_Computed_Style * style;  ///< Its style, which the context holds a reference to.
+  struct GLAY_InlineEnv * inl;             ///< Inline layout's, as a block box's (GLAY_BlockModeData::inl).
 } GLAY_ViewportData;
 
 struct GLAY_InlineEnv;
@@ -518,6 +521,9 @@ typedef struct GLAY_MotionFrame {
   const GMARK_CSS_Computed_Style * style;
   /** Set when a value was clamped. */
   bool * clamped;
+  /** The styled tree, whose `url_shape` gives the path of an `offset-path: url()`; and set when it was asked. */
+  const GLAY_StyledTree * tree;
+  bool * url_read;
 } GLAY_MotionFrame;
 
 /** A ::GLAY_FragmentPlace: the transformation matrix of the box `fragment` (with motion parts) whose border box's top-left

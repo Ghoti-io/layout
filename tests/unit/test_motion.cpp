@@ -603,3 +603,68 @@ int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
 }
+
+// ---- url() (Motion Path 1, 2.3: the referenced shape element's equivalent path) ----
+
+// The shape's geometry is its own in the coordinate box's space, its percentages of that box, without the element's
+// transforms or the svg's; a URL naming no shape is path("M 0 0"). `zoom` scales both alike.
+TEST(Motion, AShapeElementsEquivalentPath) {
+  const struct {
+    const char * sheet;
+    P at;
+  } cases[] = {
+      {"#b{offset-path:url(#p);offset-distance:50%}", {60, 30}},
+      // 10% and 50% of the 200px coordinate box.
+      {"#b{offset-path:url(#r)}", {20, 10}},
+      {"#b{offset-path:url(#r) content-box}#c{padding:5px;border:solid 3px}", {20, 10}},
+      {"#b{offset-path:url(#r) border-box}#c{padding:5px;border:solid 3px}", {13.6, 2}},
+      // r of the box's diagonal over root two.
+      {"#b{offset-path:url(#o)}", {65.81138830084187, 40}},
+      {"#b{offset-path:url(#g);offset-distance:50%}", {0, 0}},
+      {"#b{offset-path:url(#none) border-box}#c{padding:5px}", {-5, -5}},
+      {"#b{offset-path:url(#p)}#c{zoom:2}", {40, 60}},
+  };
+  for (const auto & k : cases) {
+    Page p("<div id=c><div id=b></div></div><svg width=0 height=0 viewBox='0 0 1 1'><g id=g></g><path id=p d='M 20 30 L 100 30'"
+           " transform='translate(7)'/><rect id=r x='10%' y=10 width='50%' height=20 /><circle id=o cx=50 cy=40 r='10%'/></svg>",
+        kBase + k.sheet);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    for (const std::string & f : cx.refused.features) {
+      EXPECT_EQ(f.find("offset-path"), std::string::npos) << k.sheet << ": " << f;
+    }
+    P got = at(l, p.el("#b"));
+    EXPECT_NEAR(got[0], k.at[0], 1.0 / 64) << k.sheet;
+    EXPECT_NEAR(got[1], k.at[1], 1.0 / 64) << k.sheet;
+  }
+}
+
+// The shape's geometry has no version: a context that read one asks again at every layout.
+TEST(Motion, AShapeThatChangesMovesTheBox) {
+  Page p("<div id=c><div id=b></div></div><svg width=0 height=0><path id=p d='M 20 30 L 100 30'/></svg>",
+      kBase + " #b{offset-path:url(#p)}");
+  Context cx(p);
+  Laid l1;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l1));
+  EXPECT_EQ(at(l1, p.el("#b")), (P{20, 30}));
+  ASSERT_EQ(gmark_tree_element_set_attribute(p.el("#p"), nullptr, nullptr, "d", "M 40 50 L 90 50", 15), GMARK_TREE_OK);
+  p.sync();
+  Laid l2;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l2));
+  EXPECT_EQ(at(l2, p.el("#b")), (P{40, 50}));
+}
+
+// A styled tree without url_shape cannot say what a url() names.
+TEST(Motion, AShapeWithoutUrlShapeIsRefused) {
+  Page p("<div id=c><div id=b></div></div>", kBase + " #b{offset-path:url(#p);offset-distance:50%}");
+  GLAY_StyledTree t = *p.t();
+  t.url_shape = nullptr;
+  p.tree = &t;
+  Context cx(p, false);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  ASSERT_EQ(cx.refused.features.size(), 1u);
+  EXPECT_EQ(cx.refused.features[0], "offset-path: url() in a styled tree without url_shape (-)");
+  EXPECT_EQ(at(l, p.el("#b")), (P{0, 0}));
+}

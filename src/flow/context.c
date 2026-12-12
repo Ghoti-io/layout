@@ -813,6 +813,7 @@ GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Contex
   c->viewport_mode.step = glay__viewport_step;
   c->viewport_mode.release = glay__viewport_release;
   c->viewport_data.props = &c->props;
+  c->viewport_data.inl = &c->inl;
   c->viewport_mode.ctx = &c->viewport_data;
   c->inl.atomic_data.viewport = &c->viewport_data;
   c->anon_data.props = &c->props;
@@ -1367,16 +1368,14 @@ static GLAY_Result containment_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo 
 /* Transforms on a transformable box (CSS Transforms 1, 3: a block-level or atomic inline-level box; an inline box takes
    none). Its matrix is the block mode's (transform.c), and it extends its parent's scrollable overflow; the containing
    block it makes for fixed and absolute descendants and its stacking context are step 4's, and its painting 5b's. An
-   `offset-path` (Motion Path 1) is laid out (motion.c) but for a `url()`: the path is the equivalent path of the SVG
-   shape element it references, or `path("m 0 0")` when it references none, and markup gives layout neither the
-   element a URL names in the document nor an SVG element's geometry. It is refused, for a markup request (step
-   `markup`), and laid out as `none`. A 3D rendering context (`transform-style: preserve-3d`) is the block mode's and
+   `offset-path` (Motion Path 1) is laid out (motion.c), a `url()` with the geometry the styled tree's `url_shape` gives;
+   without it, a `url()` is refused and laid out as `none`. A 3D rendering context (`transform-style: preserve-3d`) is the block mode's and
    fragment.c's. */
 static GLAY_Result transform_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style,
     GLAY_Error * error) {
   GLAY_Result r;
-  if (glay__motion_url(&c->props, style) &&
-      (r = refuse(c, n, pseudo, "offset-path: url() (the geometry of an SVG shape element)", "markup", error)) != GLAY_OK) {
+  if (glay__motion_url(&c->props, style) && !glay_styled_tree_has(c->tree, GLAY_STYLED_CB_URL_SHAPE) &&
+      (r = refuse(c, n, pseudo, "offset-path: url() in a styled tree without url_shape", "-", error)) != GLAY_OK) {
     return r;
   }
   return GLAY_OK;
@@ -5700,6 +5699,11 @@ static GLAY_Result ensure_boxes(GLAY_Context * c, GLAY_Error * error) {
        it has and what its size containment takes (containment_check()): the view source answers otherwise now. */
     c->rebuild = true;
   }
+  if (c->boxes && c->inl.url_shape_read) {
+    /* A shape's geometry has no version of its own, so a box placed on an `offset-path: url()` is made again. */
+    c->rebuild = true;
+  }
+  c->inl.url_shape_read = false;
   if (!c->rebuild && c->boxes && c->inl.feature_values_read) {
     /* So does text set with the alternates a family's @font-feature-values names (inline.c, alternates_of()): the
        paragraphs kept with the boxes hold the features it selected. */

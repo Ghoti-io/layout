@@ -3219,9 +3219,8 @@ state reaches it in them.
   breaks").
 - The inline properties the property ledger refuses, on a style set in an
   inline formatting context (§9).
-- An `offset-path` that is a `url()` (markup): its path is the geometry of the
-  SVG shape element it names, which markup does not give layout ("Motion
-  paths" below).
+- An `offset-path` that is a `url()` in a styled tree without `url_shape`
+  (`-`: the caller decides it; "Motion paths" below).
 - `text-group-align` where it pads a line's left (top) side (1b): layout-inline
   narrows the line by the padding and reports its box and offset moved by it,
   but leaves its glyphs and inline box pieces where they were. `<p
@@ -3633,8 +3632,12 @@ resolved against the reference box's direction-agnostic size. A shape whose
 gives one, else its own default. A `<coord-box>` alone is `inset(0 round X)`
 on that box, X the `border-radius` of the element establishing the containing
 block (none for an anonymous box or the initial containing block). A `url()`
-is refused by name (step `markup`): its path is the geometry of an SVG shape
-element, which markup does not give layout.
+is "the referenced element's equivalent path": the styled tree's `url_shape`
+gives it, in the reference box's coordinates and before `zoom`, its percentages
+of that box (markup's `gmark_cssom_document_svg_shape()` for a markup tree, `M
+0 0` where the URL names no shape element). The geometry has no version, so a
+context that placed a box on one generates its boxes again at every layout.
+Without `url_shape` it is refused (step `-`: the caller decides it).
 
 *The point and the direction.* The used offset distance is a length or a
 percentage of the path's total length (Motion Path 1, 2.5): taken modulo the
