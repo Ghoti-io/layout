@@ -10033,20 +10033,6 @@ typedef struct Emit {
   bool marked;
 } Emit;
 
-/* Record a refusal of the inline formatting context's box, once each. */
-static void inline_refuse(GLAY_InlineOut * out, const char * feature, const char * step) {
-  for (size_t i = 0; i < out->refused_count; i++) {
-    if (strcmp(out->refused[i].feature, feature) == 0) {
-      return;
-    }
-  }
-  if (out->refused_count < GLAY_INLINE_REFUSALS_MAX) {
-    out->refused[out->refused_count].feature = feature;
-    out->refused[out->refused_count].step = step;
-    out->refused_count++;
-  }
-}
-
 /* Where the clamp count puts the clamp point among the lines of `laid` and which line the block overflow ellipsis goes
    on (`*ep` and `*eli`; NULL: none). CSS Overflow 4, `block-ellipsis`: it affects "a line box that immediately precedes
    ... a clamp point when both participate in the same independent formatting context", "ignoring any intervening ...

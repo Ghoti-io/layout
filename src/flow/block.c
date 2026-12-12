@@ -1260,12 +1260,6 @@ static GLAY_Result lay_inline(const GLAY_BlockModeData * data, GLAY_ModeStep * s
   if (io.has_line_room) {
     line_room_take(l, io.line_room);
   }
-  for (size_t i = 0; i < io.refused_count; i++) {
-    if ((r = refusal_add(glay_step_allocator(step), l, glay_step_box(step), io.refused[i].feature, io.refused[i].step, error)) !=
-        GLAY_OK) {
-      return r;
-    }
-  }
   for (size_t i = 0; i < glay__fragment_builder_child_count(l->builder); i++) {
     GLAY_LogicalOffset at;
     const GLAY_Fragment * line = glay__fragment_builder_child(l->builder, i, &at);

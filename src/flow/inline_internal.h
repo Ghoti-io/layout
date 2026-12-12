@@ -393,15 +393,6 @@ GLAY_Result glay__ruby_plan_check(const GLAY_RubyPlan * plan, GLAY_Error * error
 GLAY_Result glay__inline_ruby_check(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan, GLAY_InlineRefuseFn refuse, void * user,
     bool * taken, GLAY_Error * error);
 
-/** A feature an inline formatting context's layout refused once its lines were known (GLAY_LayoutRefusal, of its box). */
-typedef struct GLAY_InlineRefusal {
-  const char * feature; ///< Static.
-  const char * step;    ///< Static.
-} GLAY_InlineRefusal;
-
-/** The most refusals one inline layout can make: one of each kind it makes. */
-enum { GLAY_INLINE_REFUSALS_MAX = 4 };
-
 /** What an inline formatting context's layout gives its block container. */
 typedef struct GLAY_InlineOut {
   GLAY_Unit block_size; ///< The lines' total block size (phantom lines are none).
@@ -416,8 +407,6 @@ typedef struct GLAY_InlineOut {
    */
   GLAY_ClampReport clamp;
   GLAY_Unit clamp_end;  ///< When found: where the content ends (the last line before the clamp point, and an initial letter), in that frame.
-  GLAY_InlineRefusal refused[GLAY_INLINE_REFUSALS_MAX];
-  size_t refused_count;
   bool has_line_room;  ///< A line that is not phantom or suppressed.
   GLAY_Unit line_room; ///< With `has_line_room`: the least room left on those lines, never negative.
 } GLAY_InlineOut;
