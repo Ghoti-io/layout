@@ -39,7 +39,9 @@
 #include <ghoti.io/markup/css/css_cascade.h>
 #include <ghoti.io/markup/css/css_container.h>
 #include <ghoti.io/markup/css/css_style.h>
+#include <ghoti.io/unicode/break.h>
 #include <ghoti.io/unicode/char.h>
+#include <ghoti.io/unicode/enums.h>
 #include <ghoti.io/unicode/utf.h>
 
 #include "../core/box_internal.h"
@@ -395,6 +397,11 @@ struct GLAY_Context {
   GLAY_Box * fl_punct;
   size_t fl_punct_skip;
   Place fl_punct_place;
+  /* The innermost and outermost boxes of a ::first-letter whose text ran to the end of a text node, and that node's
+     style: punctuation at the start of its element's next text is the first-letter text's too (letter_more()). NULL for
+     none. */
+  GLAY_Box * fl_more, * fl_more_outer;
+  const void * fl_more_style;
   Seen typo; /* the elements of the current box tree with a ::first-line or ::first-letter that sets anything */
 
   uint64_t box_builds;
@@ -674,6 +681,7 @@ static void free_boxes(GLAY_Context * c) {
   gmark_css_computed_free(c->fl_style);
   c->fl_style = NULL;
   c->fl_punct = NULL;
+  c->fl_more = NULL;
   gmark_css_computed_free((GMARK_CSS_Computed_Style *)glay__mutable(c->viewport_data.style));
   c->viewport_data.style = NULL;
   c->viewport_data.source = NULL;
@@ -2244,6 +2252,7 @@ static void fl_cancel(GLAY_Context * c) {
   c->fl_origin = NULL;
   c->fl_moved = false;
   c->fl_punct = NULL;
+  c->fl_more = NULL;
   while (c->fl_nest_count) {
     gmark_css_computed_free(c->fl_nest[--c->fl_nest_count].style);
   }
@@ -2352,49 +2361,145 @@ static GLAY_Result text_append(GLAY_Context * c, size_t fi, GLAY_Node n, const G
   return text_run(c, fi, n, style, s, len, version, NULL, error);
 }
 
-/* The length of the first letter of `s` (glayinline_first_letter_length()) with `extra` after it, or 0. */
-static size_t letter_with(GLAY_Context * c, const char * s, size_t len, char extra, bool * oom) {
-  char * buf = (char *)c->a->calloc_fn(c->a->ctx, len + 2, 1);
-  GLAYINLINE_Error ie;
-  size_t k = 0;
-  if (!buf) {
-    *oom = true;
-    return 0;
+/* The typographic character unit (CSS Text 3, 1.4: a grapheme cluster) at byte `at` of `s`: where it ends, with its
+   first code point, which classes it, in `*cp`; 0 for ill-formed UTF-8. */
+static size_t letter_unit(const char * s, size_t len, size_t at, uint32_t * cp) {
+  bool valid = true;
+  size_t end = at + guni_utf8_decode(s + at, len - at, cp, &valid);
+  while (valid && end < len && !guni_break_at(NULL, s, len, end)) {
+    uint32_t more;
+    end += guni_utf8_decode(s + end, len - end, &more, &valid);
   }
-  memcpy(buf, s, len);
-  buf[len] = extra;
-  memset(&ie, 0, sizeof ie);
-  if (glayinline_first_letter_length(buf, len + 1, &k, &ie) != GLAYINLINE_OK) {
-    k = 0;
-  }
-  c->a->free_fn(c->a->ctx, buf);
-  return k;
+  return valid ? end : 0;
 }
 
-/* The first-letter text `text` of `*k` bytes (glayinline_first_letter_length()'s match) with the punctuation after the
-   letter that is opening punctuation or a dash left out (CSS Pseudo 4, 3.1: P − (Ps ∪ Pd)), which layout-inline's match
-   keeps: the letter is where a match first begins, and from there an ASCII one of them ends it. A match that goes on
-   past the letter in other characters cannot be told apart here (1b). */
-static GLAY_Result letter_trim(GLAY_Context * c, const char * text, size_t * k, GLAY_Error * error) {
-  GLAYINLINE_Error ie;
-  size_t j = 1, at = 0;
-  memset(&ie, 0, sizeof ie);
-  while (j < *k && (glayinline_first_letter_length(text, j, &at, &ie) != GLAYINLINE_OK || at == 0)) {
-    j++;
-  }
-  for (size_t i = j; i < *k; i++) {
-    unsigned char ch = (unsigned char)text[i];
-    if (ch >= 0x80) {
-      return refuse(c, c->fl_node, c->fl_pseudo,
-          "::first-letter: punctuation after its letter outside ASCII (opening punctuation and dashes are not part of it)", "1b",
-          error);
+/* A typographic space of the first-letter pattern: Zs, but not U+3000 IDEOGRAPHIC SPACE (CSS Pseudo 4, 3.1). */
+static bool typographic_space(uint32_t cp) {
+  return cp != 0x3000 && (guni_general_category_mask(cp) & GUNI_GC_MASK(GUNI_GC_SPACE_SEPARATOR)) != 0;
+}
+
+/* The punctuation that goes on after a first letter, from byte `at` of `s`: punctuation other than opening punctuation
+   and dashes, with the typographic spaces between, but no word separator (CSS Pseudo 4, 3.1; of CSS Text 3's word
+   separators the spaces are U+0020 and U+00A0, the others being punctuation). Where the first-letter text then ends,
+   `at` for none. */
+static size_t letter_following(const char * s, size_t len, size_t at) {
+  size_t end = at;
+  while (at < len) {
+    uint32_t cp;
+    size_t next = letter_unit(s, len, at, &cp);
+    uint32_t mask = next ? guni_general_category_mask(cp) : 0;
+    if ((mask & GUNI_GC_MASK_P) &&
+        !(mask & (GUNI_GC_MASK(GUNI_GC_OPEN_PUNCTUATION) | GUNI_GC_MASK(GUNI_GC_DASH_PUNCTUATION)))) {
+      end = next;
     }
-    if (ch == '(' || ch == '[' || ch == '{' || ch == '-') {
-      *k = i;
+    else if (!next || !typographic_space(cp) || cp == 0x20 || cp == 0xA0) {
       break;
     }
+    at = next;
   }
-  return GLAY_OK;
+  return end;
+}
+
+/* What `s` begins with, for a ::first-letter (CSS Pseudo 4, 3.1). */
+typedef enum FirstText {
+  FIRST_BLANK,  /* white space alone, which the letter may come after */
+  FIRST_PUNCT,  /* punctuation to its end, which a letter in the text after may follow */
+  FIRST_LETTER, /* the first-letter text, from `*start` to `*end` */
+  FIRST_NONE    /* something else: no first-letter text */
+} FirstText;
+
+/* The first-letter text of `s` in `style`: (P (Zs|P)*)? (L|N|S) ((Zs|P−(Ps|Pd))* (P−(Ps|Pd)))?, over typographic
+   character units, Zs without U+3000 and, after the letter, without the word separators. `punct`: punctuation before
+   `s` waits for its letter, so white space at its start is between the two; else it is before the first-letter text,
+   which begins at `*start`. White space that collapses is a space there; a preserved segment break or tab is not.
+   `dutch`: the content language is Dutch, whose initial "ij" is one letter (CSS Pseudo 4, 3.1). */
+static FirstText letter_match(GLAY_Context * c, const GMARK_CSS_Computed_Style * style, const char * s, size_t len,
+    bool punct, bool dutch, size_t * start, size_t * end) {
+  size_t at = 0, next = 0;
+  uint32_t cp = 0;
+  *start = *end = 0;
+  while (!punct && at < len) {
+    if (!(next = letter_unit(s, len, at, &cp)) ||
+        !((guni_general_category_mask(cp) & GUNI_GC_MASK(GUNI_GC_SPACE_SEPARATOR)) || cp == '\t' || cp == '\n' ||
+            cp == '\r' || cp == '\f')) {
+      break;
+    }
+    at = next;
+  }
+  *start = at;
+  for (;;) {
+    uint32_t mask;
+    if (at >= len) {
+      return punct ? FIRST_PUNCT : FIRST_BLANK;
+    }
+    if (!(next = letter_unit(s, len, at, &cp))) {
+      return FIRST_NONE;
+    }
+    mask = guni_general_category_mask(cp);
+    if (mask & GUNI_GC_MASK_P) {
+      punct = true;
+    }
+    else if (mask & (GUNI_GC_MASK_L | GUNI_GC_MASK_N | GUNI_GC_MASK_S)) {
+      break;
+    }
+    else if (!punct || !(typographic_space(cp) || ((cp == '\t' || cp == '\n' || cp == '\r' || cp == '\f') &&
+                                                      glay__inline_collapsible(&c->inl, style, s + at, 1)))) {
+      return FIRST_NONE;
+    }
+    at = next;
+  }
+  at = next;
+  /* "IJ" and "ij", and with the acute accent that stresses it, "Íj́" and "íj́". */
+  if (dutch && at < len && (cp == 'i' || cp == 'I' || cp == 0xED || cp == 0xCD)) {
+    uint32_t j = 0;
+    next = letter_unit(s, len, at, &j);
+    if (next && j == (cp == 'i' || cp == 0xED ? (uint32_t)'j' : (uint32_t)'J')) {
+      at = next;
+    }
+  }
+  *end = letter_following(s, len, at);
+  return FIRST_LETTER;
+}
+
+/* Whether the content language of the block container whose ::first-letter waits is Dutch. */
+static bool letter_dutch(const GLAY_Context * c) {
+  GLAY_Lang l = node_lang(c, c->fl_node);
+  return l.tag && l.length >= 2 && (l.tag[0] == 'n' || l.tag[0] == 'N') && (l.tag[1] == 'l' || l.tag[1] == 'L') &&
+         (l.length == 2 || l.tag[2] == '-');
+}
+
+/* Text node `n`'s `s`, after a first letter whose text ran to the end of the text before it: punctuation at its start
+   is the first-letter text's too, where the two are one element's and nothing is between them (CSS Pseudo 4, 3.1: a
+   comment, or an element that makes no box, parts no text). What is left is returned in `*taken` bytes on. */
+static GLAY_Result letter_more(GLAY_Context * c, size_t fi, const GMARK_CSS_Computed_Style * style, const char * s,
+    size_t len, size_t * taken, GLAY_Error * error) {
+  GLAY_Box * box = c->fl_more, * outer = c->fl_more_outer, * target = NULL;
+  size_t n0 = 0, end;
+  const char * t;
+  char * buf;
+  GLAY_Result r;
+  *taken = 0;
+  c->fl_more = NULL;
+  if ((r = inline_target(c, fi, &target, error)) != GLAY_OK) {
+    return r;
+  }
+  if (target != glay_box_parent(outer) || glay_box_next_sibling(outer) || (const void *)style != c->fl_more_style ||
+      !(end = letter_following(s, len, 0))) {
+    return GLAY_OK;
+  }
+  t = glay_box_text(box, &n0);
+  if (!t || !(buf = (char *)c->a->malloc_fn(c->a->ctx, n0 + end))) {
+    return fail(error, GLAY_ERR_OOM, "Out of memory making a first letter", NULL);
+  }
+  memcpy(buf, t, n0);
+  memcpy(buf + n0, s, end);
+  r = glay__box_set_text(box, buf, n0 + end, error);
+  c->a->free_fn(c->a->ctx, buf);
+  *taken = end;
+  if (end == len) {
+    c->fl_more = box;
+  }
+  return r;
 }
 
 /* The pending ::first-letter's box, before it is made around text of `style` in `place`: made from that style when it is
@@ -2462,7 +2567,7 @@ static GLAY_Result letter_ready(GLAY_Context * c, const GMARK_CSS_Computed_Style
    is. Only the innermost can be the initial letter, the others having `initial-letter: normal`. The pending
    ::first-letter is then done. */
 static GLAY_Result letter_build(GLAY_Context * c, GLAY_Box * parent, const Place * place, const char * text, size_t k,
-    GLAY_Box ** out, GLAY_Error * error) {
+    const void * more, GLAY_Box ** out, GLAY_Error * error) {
   GLAY_Box * box = NULL;
   InlineRefusal ir;
   Made made;
@@ -2516,6 +2621,11 @@ static GLAY_Result letter_build(GLAY_Context * c, GLAY_Box * parent, const Place
     box = inner;
   }
   fl_cancel(c);
+  if (more) {
+    c->fl_more = box;
+    c->fl_more_outer = *out;
+    c->fl_more_style = more;
+  }
   return glay__box_set_text(box, text, k, error);
 }
 
@@ -2535,7 +2645,6 @@ static GLAY_Result letter_from_punctuation(GLAY_Context * c, size_t fi, GLAY_Nod
   const char * t = glay_box_text(run, &n0);
   char * buf;
   bool ok = false, same;
-  GLAYINLINE_Error ie;
   GLAY_Result r;
   c->fl_punct = NULL;
   if (!t || skip >= n0) {
@@ -2556,23 +2665,20 @@ static GLAY_Result letter_from_punctuation(GLAY_Context * c, size_t fi, GLAY_Nod
   memcpy(buf, t + skip, n0 - skip);
   k = n0 - skip;
   if (same) {
+    size_t from = 0;
     memcpy(buf + k, s, len);
-    memset(&ie, 0, sizeof ie);
-    if (glayinline_first_letter_length(buf, n0 - skip + len, &k, &ie) != GLAYINLINE_OK || k <= n0 - skip) {
+    if (letter_match(c, style, buf, n0 - skip + len, false, letter_dutch(c), &from, &k) != FIRST_LETTER ||
+        from || k <= n0 - skip) {
       c->a->free_fn(c->a->ctx, buf);
       fl_cancel(c);
-      return fail(error, GLAY_ERR_INTERNAL, "layout-inline found no first letter in punctuation and a letter", "layout-inline");
-    }
-    if ((r = letter_trim(c, buf, &k, error)) != GLAY_OK) {
-      c->a->free_fn(c->a->ctx, buf);
-      fl_cancel(c);
-      return r;
+      return fail(error, GLAY_ERR_INTERNAL, "Punctuation and a letter made no first letter", NULL);
     }
     taken = k - (n0 - skip);
   }
   r = letter_ready(c, (const GMARK_CSS_Computed_Style *)glay_box_style(run), &place, &ok, error);
   if (r == GLAY_OK && ok && (r = glay__box_set_text(run, t, skip, error)) == GLAY_OK &&
-      (r = letter_build(c, glay_box_parent(run), &place, buf, k, &box, error)) == GLAY_OK) {
+      (r = letter_build(c, glay_box_parent(run), &place, buf, k, taken == len ? (const void *)style : NULL, &box,
+           error)) == GLAY_OK) {
     glay__box_move_after(box, run);
   }
   c->a->free_fn(c->a->ctx, buf);
@@ -2614,10 +2720,10 @@ static GLAY_Result letter_none(GLAY_Context * c, size_t fi, GLAY_Node n, const G
 static GLAY_Result first_letter_in(GLAY_Context * c, size_t fi, GLAY_Node n, const GMARK_CSS_Computed_Style * style, const char * s,
     size_t len, uint64_t version, GLAY_Box * run, const Place * at, GLAY_Error * error) {
   GLAY_Box * parent = NULL, * box = NULL, * rest = NULL;
-  GLAYINLINE_Error ie;
   Place place;
-  size_t skip = 0, k = 0;
-  bool ok = false, oom = false;
+  size_t skip = 0, k = 0, from = 0, end = 0;
+  bool ok = false;
+  FirstText kind;
   GLAY_Result r;
   while (skip < len && (s[skip] == ' ' || s[skip] == '\t' || s[skip] == '\n' || s[skip] == '\r' || s[skip] == '\f')) {
     skip++;
@@ -2639,39 +2745,30 @@ static GLAY_Result first_letter_in(GLAY_Context * c, size_t fi, GLAY_Node n, con
        after it, which is still looked in. */
     return letter_none(c, fi, n, style, s, len, version, run, error);
   }
-  memset(&ie, 0, sizeof ie);
-  if (glayinline_first_letter_length(s + skip, len - skip, &k, &ie) != GLAYINLINE_OK) {
-    k = 0;
-  }
+  kind = letter_match(c, style, s, len, c->fl_punct != NULL, letter_dutch(c), &from, &end);
   if (c->fl_punct) {
     /* Punctuation waits in another text run before this text: a letter here (after more punctuation or none) makes the
        ::first-letter around that punctuation, and this text stays out of it; more punctuation keeps it waiting; anything
        else means there is no first letter. */
-    size_t with = k ? 0 : letter_with(c, s + skip, len - skip, 'A', &oom);
-    if (oom) {
-      fl_cancel(c);
-      return fail(error, GLAY_ERR_OOM, "Out of memory finding a first letter", NULL);
-    }
-    if (k) {
+    if (kind == FIRST_LETTER) {
       return letter_from_punctuation(c, fi, n, style, s, len, version, run, error);
     }
-    if (with <= len - skip) {
+    if (kind == FIRST_NONE) {
       fl_cancel(c);
     }
     return letter_none(c, fi, n, style, s, len, version, run, error);
   }
-  if (k == 0) {
-    /* Punctuation alone may begin a first letter whose letter is in another box: it waits for the text after it. Anything
-       else ends the search with no letter (a control, a segment break). */
-    size_t with = letter_with(c, s + skip, len - skip, 'A', &oom);
-    if (oom) {
-      fl_cancel(c);
-      return fail(error, GLAY_ERR_OOM, "Out of memory finding a first letter", NULL);
-    }
-    if (with <= len - skip) {
-      fl_cancel(c);
-      return letter_none(c, fi, n, style, s, len, version, run, error);
-    }
+  if (kind == FIRST_BLANK) {
+    return letter_none(c, fi, n, style, s, len, version, run, error);
+  }
+  if (kind == FIRST_NONE) {
+    fl_cancel(c);
+    return letter_none(c, fi, n, style, s, len, version, run, error);
+  }
+  skip = from;
+  k = end - from;
+  if (kind == FIRST_PUNCT) {
+    /* Punctuation alone may begin a first letter whose letter is in another box: it waits for the text after it. */
     if (run) {
       box = run;
     }
@@ -2682,9 +2779,6 @@ static GLAY_Result first_letter_in(GLAY_Context * c, size_t fi, GLAY_Node n, con
     c->fl_punct_skip = skip;
     c->fl_punct_place = run ? *at : place_of(c, fi);
     return GLAY_OK;
-  }
-  if ((r = letter_trim(c, s + skip, &k, error)) != GLAY_OK) {
-    return r;
   }
   place = run ? *at : place_of(c, fi);
   if ((r = letter_ready(c, style, &place, &ok, error)) != GLAY_OK) {
@@ -2697,7 +2791,7 @@ static GLAY_Result first_letter_in(GLAY_Context * c, size_t fi, GLAY_Node n, con
     /* The box, then the rest, after the run, which keeps the white space before the letter (its own text, `s`, read
        to the end before it is cut). */
     parent = glay_box_parent(run);
-    if ((r = letter_build(c, parent, &place, s + skip, k, &box, error)) != GLAY_OK) {
+    if ((r = letter_build(c, parent, &place, s + skip, k, NULL, &box, error)) != GLAY_OK) {
       return r;
     }
     glay__box_move_after(box, run);
@@ -2719,7 +2813,8 @@ static GLAY_Result first_letter_in(GLAY_Context * c, size_t fi, GLAY_Node n, con
     fl_cancel(c);
     return r;
   }
-  if ((r = letter_build(c, parent, &place, s + skip, k, &box, error)) != GLAY_OK) {
+  if ((r = letter_build(c, parent, &place, s + skip, k, skip + k == len ? (const void *)style : NULL, &box,
+           error)) != GLAY_OK) {
     return r;
   }
   return skip + k < len ? text_append(c, fi, n, style, s + skip + k, len - skip - k, version, error) : GLAY_OK;
@@ -2801,6 +2896,14 @@ static GLAY_Result text_given(GLAY_Context * c, size_t fi, GLAY_Node n, const GM
   }
   if (c->fl_style && !glay__inline_collapsible(&c->inl, style, s, len)) {
     return first_letter(c, fi, n, style, s, len, version, error);
+  }
+  if (c->fl_more) {
+    size_t taken = 0;
+    if ((r = letter_more(c, fi, style, s, len, &taken, error)) != GLAY_OK || taken == len) {
+      return r;
+    }
+    s += taken;
+    len -= taken;
   }
   return text_append(c, fi, n, style, s, len, version, error);
 }

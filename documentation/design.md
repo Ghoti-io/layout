@@ -2566,12 +2566,21 @@ inline-block's own first letter is not the block's), carries it into a flow
 root as into any block box (the first-letter text of a block container "that
 does not participate in a block formatting context cannot be the first-letter
 text of an ancestor element", §3.2, and a flow root does), and drops it when its
-block closes. In the first text node that is not all collapsible white space, the
-white space before the letter collapses away, and `glayinline_first_letter_length()`
-gives the letter with the punctuation before it and after it. The punctuation
-after it leaves out opening punctuation and dashes (§3.1: P − (Ps ∪ Pd)), which
-layout-inline keeps; an ASCII one ends the match, and any match past the
-letter in other characters is refused (1b, below). The letter is an inline box
+block closes. In the first text node that is not all white space, the
+white space before the letter stays outside it (collapsed away where it
+collapses). The first-letter text is §3.1's pattern over typographic character
+units (grapheme clusters, each classed by its first code point):
+(P (Zs|P)*)? (L|N|S) ((Zs|P−(Ps|Pd))* (P−(Ps|Pd)))?, Zs without U+3000 and,
+after the letter, without the word separators; white space that collapses is a
+space there, and a preserved tab or segment break is not. So a space with no
+punctuation before it (a no-break space, an ideographic space) is before the
+first-letter text, not of it, where both pinned browsers take it in
+(`first-letter-punctuation-classes`), and punctuation that only a U+3000 parts
+from the letter leaves no first-letter text. A Dutch content language (§3.1:
+the unit is tailored to it) makes an initial "ij" one letter, with its stressed
+form "íj́". `layout` matches the pattern itself:
+`glayinline_first_letter_length()` keeps opening punctuation and dashes after
+the letter and takes U+3000 before it. The letter is an inline box
 of the `::first-letter`'s style, node its element and pseudo
 `GLAY_PSEUDO_FIRST_LETTER`, holding that text; it is the first child of the box
 the text was in, and the rest of the text node is a text run after it. It is
@@ -2590,7 +2599,10 @@ segment break there ends the first formatted line before any letter, so there
 is none. Punctuation after the letter in
 another element stays out of it: "the user agent may create the
 ::first-letter pseudo-element ... from one of the elements" (§3.3), and it is
-made from the letter's. Punctuation before the letter in another element is
+made from the letter's. In the letter's own element it is one text however
+many nodes hold it (a comment between them parts none), so punctuation at the
+start of the element's next text node, with nothing that makes a box between,
+joins the box; both browsers stop at the node. Punctuation before the letter in another element is
 the other case of the same sentence, and the box is made from the first
 element, the punctuation's: a text whose first-letter match is punctuation (and
 the spaces between) to its end waits, as ordinary text, for the text after it;
@@ -2621,8 +2633,7 @@ counter's starting value from that walk (`box_builds` counts both).
 
 Refused: `float` on it (7); without `style_with_parents`, one
 inside a box whose font or line height is not its element's (§3.2 has it
-inherit from the box it is in), or nested `::first-letter`s (`-`); punctuation after the letter outside
-ASCII (1b: layout-inline does not leave out opening punctuation and dashes).
+inherit from the box it is in), or nested `::first-letter`s (`-`).
 
 *`initial-letter`* (CSS Inline 3 §7) on a `::first-letter` makes it an initial
 letter, laid out in layout-inline's terms. Its size and baseline are

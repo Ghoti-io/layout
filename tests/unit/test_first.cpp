@@ -694,6 +694,131 @@ TEST(FirstLetter, TheLetterAndItsPunctuation) {
   }
 }
 
+// The pattern of CSS Pseudo 4, 3.1, over typographic character units: (P (Zs|P)*)? (L|N|S)
+// ((Zs|P-(Ps|Pd))* (P-(Ps|Pd)))?, Zs without U+3000 and, after the letter, without the word separators.
+TEST(FirstLetter, TheSpecsPunctuationAndSpaces) {
+  struct L {
+    const char * body;
+    const char * text; // nullptr: none
+  } cases[] = {
+      // After the letter: closing and quotation marks and other punctuation, of any script.
+      {"X\xC2\xBB YY", "X\xC2\xBB"},
+      {"X\xC2\xAB YY", "X\xC2\xAB"},
+      {"X\xE2\x80\xA6 YY", "X\xE2\x80\xA6"},
+      {"X\xE3\x80\x82YY", "X\xE3\x80\x82"},
+      {"X\xC2\xBB\xEF\xBC\x88YY", "X\xC2\xBB"}, // then an opening one
+      // Not opening punctuation or a dash.
+      {"X\xEF\xBC\x88YY", "X"},
+      {"X\xE2\x80\x94YY", "X"},
+      {"X\xE2\x80\xBFYY", "X\xE2\x80\xBF"}, // connector punctuation
+      // A typographic space between, where punctuation follows it.
+      {"X\xE2\x80\x83.YY", "X\xE2\x80\x83."},
+      {"X\xE2\x80\x83YY", "X"},
+      {"X.\xE2\x80\x83YY", "X."},
+      // Not a word separator, U+3000, or white space that collapses to a space.
+      {"X .YY", "X"},
+      {"X\xC2\xA0.YY", "X"},
+      {"X\xE3\x80\x80.YY", "X"},
+      {"X\n.YY", "X"},
+      // Before the letter: any punctuation, and any space between but U+3000.
+      {"\xE2\x80\x94XY", "\xE2\x80\x94X"},
+      {"\xE2\x80\x9C\xE2\x80\x83XY", "\xE2\x80\x9C\xE2\x80\x83X"},
+      {"\xE2\x80\x9C\xC2\xA0XY", "\xE2\x80\x9C\xC2\xA0X"},
+      {"\xE2\x80\x9C\n\tXY", "\xE2\x80\x9C\n\tX"},
+      {"\xE2\x80\x9C\xE3\x80\x80XY", nullptr},
+      // A space with no punctuation before it is before the first-letter text, not of it.
+      {"\xE3\x80\x80XY", "X"},
+      {"\xC2\xA0XY", "X"},
+      // Spaces alone in a text of their own are passed over too.
+      {"\xE3\x80\x80<b>X</b>Y", "X"},
+      // The letter is a letter, number or symbol, with what its unit holds.
+      {"1.XY", "1."},
+      {"$XY", "$"},
+      {"e\xCC\x81.Y", "e\xCC\x81."},
+      {"X.\xCC\x81Y", "X.\xCC\x81"},
+      {"\xCC\x81XY", nullptr},
+  };
+  for (const L & k : cases) {
+    const std::string body = std::string("<div id=a>") + k.body + "</div>";
+    Page p(body.c_str(), std::string(kBase) + "#a{width:400px} #a::first-letter{color:red}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << body << ": " << cx.refused.features[0];
+    EXPECT_EQ(letter_texts(l), k.text ? std::vector<std::string>{k.text} : std::vector<std::string>{}) << body;
+  }
+  // A preserved tab is no space of the pattern.
+  Page p("<div id=a>(\tX</div>", std::string(kBase) + "#a{white-space:pre} #a::first-letter{color:red}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(letter_texts(l).empty());
+}
+
+// The content language's typographic character unit (CSS Pseudo 4, 3.1): Dutch "ij".
+TEST(FirstLetter, DutchIj) {
+  struct L {
+    const char * body;
+    const char * text;
+  } cases[] = {
+      {"<div id=a lang=nl>IJs</div>", "IJ"},
+      {"<div id=a lang=NL-be>ij. X</div>", "ij."},
+      {"<div id=a lang=nl>(IJ)s</div>", "(IJ)"},
+      {"<div id=a lang=nl>\xC3\xADj\xCC\x81s</div>", "\xC3\xADj\xCC\x81"},
+      {"<div id=a lang=nl>Ijs</div>", "I"},
+      {"<div id=a lang=nl>Is</div>", "I"},
+      {"<div id=a lang=en>IJs</div>", "I"},
+      {"<div id=a lang=nld>IJs</div>", "I"},
+      {"<div id=a>IJs</div>", "I"},
+  };
+  for (const L & k : cases) {
+    Page p(k.body, std::string(kBase) + "#a::first-letter{color:red}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(letter_texts(l), std::vector<std::string>{k.text}) << k.body;
+  }
+}
+
+// One element's text is one first-letter text, in however many text nodes it is: punctuation after the letter in the
+// next one is its too, where nothing that makes a box is between them.
+TEST(FirstLetter, PunctuationInTheElementsNextTextNode) {
+  struct L {
+    const char * body;
+    const char * text;
+  } cases[] = {
+      {"<div id=a>X<!-- -->.Y</div>", "X."},
+      {"<div id=a>X<!-- -->.<!-- -->.Y</div>", "X.."},
+      {"<div id=a>X.<!-- -->\xC2\xBBY</div>", "X.\xC2\xBB"},
+      {"<div id=a>(<!-- -->X<!-- -->.Y</div>", "(X."},
+      {"<div id=a>X<b style='display:none'>q</b>.Y</div>", "X."},
+      {"<div id=a><span>X<!-- -->.Y</span></div>", "X."},
+      {"<div id=a>X<!-- -->(Y</div>", "X"},
+      {"<div id=a>XY<!-- -->.</div>", "X"},
+      {"<div id=a>X <!-- -->.Y</div>", "X"},
+      {"<div id=a><span>X</span>.Y</div>", "X"},
+      {"<div id=a><span style='display:contents;color:blue'>X</span>.Y</div>", "X"},
+      {"<div id=a>X<span style='display:contents;color:blue'>.Y</span></div>", "X"},
+      {"<div id=a>X<b>q</b>.Y</div>", "X"},
+      // A forced break or an atomic inline between them.
+      {"<div id=a>X<br>.Y</div>", "X"},
+      {"<div id=a>X<i style='display:inline-block'></i>.Y</div>", "X"},
+  };
+  for (const L & k : cases) {
+    Page p(k.body, std::string(kBase) + "#a{width:400px} #a::first-letter{color:red}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(letter_texts(l), std::vector<std::string>{k.text}) << k.body;
+  }
+  // The next block's text is not the letter's.
+  Page p("<div id=a>X<div id=d>.Y</div></div>", std::string(kBase) + "#a::first-letter{color:red}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_EQ(letter_texts(l), std::vector<std::string>{"X"});
+}
+
 // What comes before any letter: an inline-block is content, so there is no first letter, and its own content's first
 // letter is not the block's (it does not take part in a block formatting context; a flow root does,
 // FirstLetter.IntoAFlowRoot).
@@ -997,8 +1122,6 @@ TEST(FirstLetter, Refusals) {
       {"<div id=a><div id=b>XX</div></div>", "#a::first-letter{initial-letter:2} #b::first-letter{color:red}", nullptr},
       // It inherits from the box it is in (FirstLetter.InsideAnInlineBoxItInheritsFromIt).
       {"<div id=a><span id=s>XX</span></div>", "#a::first-letter{color:red} #s{letter-spacing:2px}", nullptr},
-      {"<div id=a>X\xC2\xBB YY</div>", "#a::first-letter{font-size:30px}",
-          "::first-letter: punctuation after its letter outside ASCII (opening punctuation and dashes are not part of it) (1b)"},
   });
 }
 

@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>first-letter-punctuation-classes</title>
+<meta name="spec" content="css-pseudo-4 3.1">
+<meta name="assert" content="The first-letter text is (P (Zs|P)*)? (L|N|S) ((Zs|P-(Ps|Pd))* (P-(Ps|Pd)))? of typographic character units, Zs without U+3000 and, after the letter, without the word separators; Dutch IJ is one letter.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+div { width: 300px; } div::first-letter { font-size: 40px; }
+</style>
+<div id="a">X&#xbb;<span id="sa">Y</span></div>
+<div id="b">X&#x2026;<span id="sb">Y</span></div>
+<div id="c">X&#x2014;<span id="sc">Y</span></div>
+<div id="d">X&#x2003;.<span id="sd">Y</span></div>
+<div id="e">X.&#x2003;<span id="se">Y</span></div>
+<div id="f">X&#xa0;.<span id="sf">Y</span></div>
+<div id="g">&#x2014;X<span id="sg">Y</span></div>
+<div id="h">&#x201c;&#x2003;X<span id="sh">Y</span></div>
+<div id="i">&#x201c;&#x3000;X<span id="si">Y</span></div>
+<div id="j">&#x3000;X<span id="sj">Y</span></div>
+<div id="k">&#xa0;X<span id="sk">Y</span></div>
+<div id="m">X<!-- -->.<span id="sm">Y</span></div>
+<div id="n">X&#x201c;<span id="sn">Y</span></div>
+<div id="l" lang="nl">IJ<span id="sl">s</span></div>
