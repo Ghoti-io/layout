@@ -353,7 +353,9 @@ static void map_box(const Matrix * m, int32_t w, int32_t h, Placed * out) {
 }
 
 /* Each child's logical rectangle turned into a physical one in its parent's, and offset by the parent's position.
-   Iterative: a fragment tree is as deep as the document, and the limits allow more depth than a C stack. */
+   Placements are in tree order (a parent before its children, children in their order), so that an element's first is
+   the one on its first line. Iterative: a fragment tree is as deep as the document, and the limits allow more depth than
+   a C stack. */
 static void place_all(const GLAY_Fragment * root, Placements * out) {
   typedef struct Frame {
     const GLAY_Fragment * f;
@@ -361,20 +363,29 @@ static void place_all(const GLAY_Fragment * root, Placements * out) {
     int32_t x, y;
     bool mapped; /* under a transform: `m` maps f's own coordinates (px) to the initial containing block's */
     Matrix m;
+    bool placed; /* f is an element's: `item` is its placement */
+    Placed item;
   } Frame;
   Frame * stack = NULL;
   size_t depth = 0, cap = 0;
   stack = (Frame *)xrealloc(stack, sizeof *stack * (cap = 64));
-  stack[depth++] = (Frame){root, NULL, 0, 0, false, identity()};
+  stack[depth++] = (Frame){root, NULL, 0, 0, false, identity(), false, {0}};
   while (depth) {
     Frame fr = stack[--depth];
+    if (fr.placed) {
+      if (out->count == out->cap) {
+        out->cap = out->cap ? out->cap * 2 : 64;
+        out->items = (Placed *)xrealloc(out->items, sizeof *out->items * out->cap);
+      }
+      out->items[out->count++] = fr.item;
+    }
     const GMARK_CSS_Flow * flow = glay_fragment_flow(fr.f);
     GLAY_LogicalSize own = glay_fragment_size(fr.f);
     bool horizontal = glay_flow_inline_is_horizontal(flow);
     GLAY_Unit pw = horizontal ? own.inline_size : own.block_size;
     GLAY_Unit ph = horizontal ? own.block_size : own.inline_size;
     size_t n = glay_fragment_child_count(fr.f);
-    for (size_t i = 0; i < n; i++) {
+    for (size_t i = n; i-- > 0;) {
       const GLAY_Fragment * k = glay_fragment_child(fr.f, i);
       GLAY_LogicalRect lr;
       GLAY_PhysicalRect pr;
@@ -416,22 +427,20 @@ static void place_all(const GLAY_Fragment * root, Placements * out) {
           m = flatten(m);
         }
       }
-      /* A pseudo-element's box carries its element as its node; the browsers measure only the element. */
-      if (b && glay_box_node(b) && glay_box_pseudo(b) == GLAY_PSEUDO_NONE) {
-        if (out->count == out->cap) {
-          out->cap = out->cap ? out->cap * 2 : 64;
-          out->items = (Placed *)xrealloc(out->items, sizeof *out->items * out->cap);
-        }
-        out->items[out->count++] = (Placed){k, glay_box_node(b), fr.node, glay_fragment_box(fr.f) == NULL, x, y,
-            glay_unit_to_raw(pr.width), glay_unit_to_raw(pr.height)};
-        if (mapped) {
-          map_box(&m, glay_unit_to_raw(pr.width), glay_unit_to_raw(pr.height), &out->items[out->count - 1]);
-        }
-      }
       if (depth == cap) {
         stack = (Frame *)xrealloc(stack, sizeof *stack * (cap *= 2));
       }
-      stack[depth++] = (Frame){k, b && glay_box_node(b) ? glay_box_node(b) : fr.node, x, y, mapped, m};
+      stack[depth] = (Frame){k, b && glay_box_node(b) ? glay_box_node(b) : fr.node, x, y, mapped, m, false, {0}};
+      /* A pseudo-element's box carries its element as its node; the browsers measure only the element. */
+      if (b && glay_box_node(b) && glay_box_pseudo(b) == GLAY_PSEUDO_NONE) {
+        stack[depth].placed = true;
+        stack[depth].item = (Placed){k, glay_box_node(b), fr.node, glay_fragment_box(fr.f) == NULL, x, y,
+            glay_unit_to_raw(pr.width), glay_unit_to_raw(pr.height)};
+        if (mapped) {
+          map_box(&m, glay_unit_to_raw(pr.width), glay_unit_to_raw(pr.height), &stack[depth].item);
+        }
+      }
+      depth++;
     }
   }
   free(stack);

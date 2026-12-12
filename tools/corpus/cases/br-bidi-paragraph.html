@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>br-bidi-paragraph</title>
+<meta name="spec" content="css-writing-modes-4 2.4; css-text-3 7.3; html rendering phrasing content">
+<meta name="assert" content="A br is a forced bidi paragraph break: under unicode-bidi: plaintext the text after it finds its own direction, a right-to-left one (a RIGHT-TO-LEFT MARK) starting at the right, under preserve-spaces as under collapse.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+div{width:200px} #a,#b{unicode-bidi:plaintext} #b{white-space-collapse:preserve-spaces}
+</style>
+<div id=a><span id=s1>XX</span><br>&rlm;<span id=t1>XX</span></div><div id=b><span id=s2>XX</span><br>&rlm;<span id=t2>XX</span></div><div id=c><span id=s3>XX </span><br> <span id=t3>XX</span></div>

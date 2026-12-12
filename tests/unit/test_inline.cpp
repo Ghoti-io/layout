@@ -904,8 +904,7 @@ TEST(Refusals, InlineContentIsRefusedByName) {
       {"<div><span id=a>X<span><span id=b>Y</span></span></span></div>", "#a{vertical-align:-5px} #b{vertical-align:bottom}",
           nullptr},
       {"<div><span id=a>X<b>Y</b></span></div>", "", nullptr}, // bold Ahem: the same metrics
-      {"<div><span id=a> <span>X</span></span></div>", "#a{padding-left:3px}",
-          "an inline box with margin, border or padding at text that is all collapsible white space (1b)"},
+      {"<div><span id=a> <span>X</span></span></div>", "#a{padding-left:3px}", nullptr},
       {"<div id=a>X</div>", "#a{letter-spacing:10%;word-spacing:calc(1px + 5%)}", nullptr}, // of the font size
       {"<div id=a>X</div>", "#a{font-size:0}", nullptr},
       {"<div id=a>X<span>Y</span></div>", "#a span{font-size:0}", nullptr},
@@ -1429,8 +1428,9 @@ TEST(Br, IsABidiParagraphBreak) {
 }
 
 // An inline box's edges beside a br are on the br's line, as both pinned browsers draw them: an end edge before a br it
-// ends with against the text before it; a box of brs alone an empty box before them, its edges taking room on that line
-// (br-box-edges). The numbers are the browsers'.
+// ends with against the text before it; a box of brs alone with its start edge on the first br's line and its end edge
+// on the last's (br-box-edges, inline-edges-forced-break). The numbers are the browsers', a box with nothing wide in
+// any piece being the rectangle holding its pieces here (CSSOM View gives its first).
 TEST(Br, AnInlineBoxsEdgesBesideIt) {
   Page p("<div id=a>Y<span id=s style='margin-right:6px'><span id=z>Z</span><br></span><span id=q>Q</span></div>"
          "<div id=b><span id=t style='margin-left:6px;margin-right:9px'><br></span><span id=r>Q</span></div>"
@@ -1443,7 +1443,7 @@ TEST(Br, AnInlineBoxsEdgesBesideIt) {
   EXPECT_EQ(l.at(p.el("#q")), R(0, 20, 20, 20));
   EXPECT_EQ(l.at(p.el("#t")), R(6, 40, 0, 20));
   EXPECT_EQ(l.at(p.el("#r")), R(0, 60, 20, 20));
-  EXPECT_EQ(l.at(p.el("#u")), R(26, 80, 0, 20));
+  EXPECT_EQ(l.at(p.el("#u")), R(0, 80, 26, 40));
   EXPECT_EQ(l.at(p.el("#w")), R(0, 120, 20, 20)); // the second br's line is empty
 }
 
@@ -1621,48 +1621,40 @@ TEST(Tree, NestedInlineBoxesAreLaidOutAsBothBrowsersDo) {
   }
 }
 
-// What layout-inline draws elsewhere than the browsers is refused by name: an end edge after a br that follows white
-// space the break removes, or another forced break. A start edge on a box whose content begins with a forced break (a
-// br, or a segment break the paragraph keeps) is on the break's run, and laid out. An object directly before a forced
-// break in a paragraph with right-to-left text is where both pinned browsers put it, with the text before it.
-TEST(Br, EdgesAndObjectsLayoutInlineDrawsElsewhereAreRefused) {
-  const char * end = "an inline box with margin, border or padding at its end whose content ends with a br after white space or "
-                     "another forced line break (1b)";
+// layout-inline sets a box with nothing in it but collapsible white space, where a soft wrap leaves it, at the start of
+// the next line; both pinned browsers leave it on the line before (at x 40 in the first case). Refused by name. Where
+// no line wraps at it, or it follows a forced break, or it has content, it is laid out.
+TEST(Refusals, AnInlineBoxWithNoContentWhereItsLineWraps) {
+  const char * refusal = "an inline box with no content where its line wraps (layout-inline moves it to the next line; browsers "
+                         "leave it on the line before) (1b)";
   struct Case {
     const char * body;
     const char * sheet;
-    const char * feature;
+    bool refused;
   } cases[] = {
-      {"<div>Y<span style='margin-left:6px'><br>Z</span></div>", "", nullptr},
-      {"<div>Y<span style='padding-left:6px;border-left:2px solid'><br>Z</span></div>", "", nullptr},
-      {"<div>Y<span style='margin-right:6px'><br>Z</span></div>", "", nullptr}, // its start side has no edge
-      {"<div>Y<span style='margin-left:6px'>Z<br>Q</span></div>", "", nullptr},
-      {"<div style='white-space:pre'><span style='margin-left:6px'>\nZ</span></div>", "", nullptr},
-      {"<div><span style='margin-right:6px'>Z<span> </span><br></span>Q</div>", "", end},
-      {"<div><span style='margin-right:6px'>Z <br></span>Q</div>", "", nullptr}, // the edge is on Z's span, with the text
-      {"<div><span style='margin-right:6px'>Z<br><br></span>Q</div>", "", end},
-      {"<div><span style='margin-left:6px'>Z<br><br></span>Q</div>", "", nullptr},
-      {"<div style='white-space:pre'><span style='margin-right:6px'>Z\n<br></span>Q</div>", "", end},
-      // Whether a segment break is a forced break of its own is its own box's white space, not the block container's.
-      {"<div><span style='margin-right:6px;white-space:pre'>Z\n<br></span>Q</div>", "", end},
-      {"<div style='white-space:pre'><span style='margin-right:6px;white-space:normal'>Z\n<br></span>Q</div>", "", nullptr},
-      {"<div><span style='margin:0 6px'><span style='margin:0 9px'><br></span>Z</span></div>", "", nullptr}, // an object first
-      {"<div id=a>Y<span style='margin:0 6px'><br></span>Z</div>", "#a{direction:rtl}", nullptr},
-      {"<div id=a>Y<span style='margin:0 6px'></span><br>Z</div>", "#a{direction:rtl}", nullptr},
-      {"<div id=a>Y<span style='margin:0 6px'></span> <br>Z</div>", "#a{direction:rtl}", nullptr},
-      {"<div id=a>Y<span style='display:inline-block;width:5px'></span><br>Z</div>", "#a{direction:rtl}", nullptr},
-      {"<div id=a>א<span style='margin:0 6px'></span><br>Z</div>", "", nullptr},
-      {"<div id=a>Y<span style='margin:0 6px'></span><br>Z</div>", "", nullptr},
-      {"<div id=a>Y<span style='margin:0 6px'></span>Z<br>Z</div>", "#a{direction:rtl}", nullptr},
+      {"<div>XX <span></span>YYY</div>", "", true},
+      {"<div>XX <span class=e></span>YYY</div>", "", true},
+      {"<div>XX <span class=e> </span>YYY</div>", "", true},
+      {"<div>XX <span class=e> <i></i> </span>YYY</div>", "", true},
+      {"<div>XX-<span></span>YYY</div>", "", true},
+      {"<div>XX <span></span>YYY</div>", "div::first-line{color:red}", true},
+      {"<div>ZZZ XX <span></span>YYY</div>", "", true},
+      {"<div>X <span></span>Y</div>", "", false},
+      {"<div>XX <span></span></div>", "", false},
+      {"<div>XX<span></span> YYY</div>", "", false},
+      {"<div>XX<br><span></span>YYY</div>", "", false},
+      {"<div>XX <span>Y</span>YY</div>", "", false},
+      {"<div>XX <span> Y</span>YY</div>", "", false},
+      {"<div>XX <span><span class=a></span></span>YYY</div>", ".a{display:inline-block;width:5px;height:5px}", false},
   };
   for (const Case & k : cases) {
-    Page p(k.body, std::string(kBase) + k.sheet);
+    Page p(k.body, std::string(kBase) + "div{width:60px} .e{border-left:3px solid;border-right:5px solid}" + k.sheet);
     Context cx(p, false);
     Laid l;
     ASSERT_NO_FATAL_FAILURE(lay(l, cx));
-    if (k.feature) {
+    if (k.refused) {
       ASSERT_FALSE(cx.refused.features.empty()) << k.body << k.sheet;
-      EXPECT_EQ(cx.refused.features[0], k.feature) << k.body << k.sheet;
+      EXPECT_EQ(cx.refused.features[0], refusal) << k.body << k.sheet;
     } else {
       EXPECT_TRUE(cx.refused.features.empty()) << k.body << k.sheet << ": " << cx.refused.features[0];
     }
@@ -1683,6 +1675,17 @@ TEST(Br, AStartEdgeAtAForcedBreakIsOnTheBreaksLine) {
   EXPECT_EQ(l.at(p.el("#s2")), R(0, 0, 28, 40));
   EXPECT_EQ(l.at(p.el("#s3")), R(0, 40, 30, 40));
   EXPECT_EQ(l.at(p.el("#s5")), R(20, 80, 4, 20));
+}
+
+// Under the line height calculation quirk a box holding only forced breaks counts its strut on the lines they end, as
+// Chromium lays it out (Firefox's lines are shorter).
+TEST(Br, ABoxOfBreaksAloneInQuirksMode) {
+  Page p("<div id=a>X<span><br></span>Y</div><div id=b>X<span><br><br></span>Y</div>", std::string(kBase) + "span{line-height:60px}");
+  Context cx(p, true, GLAY_DOCUMENT_QUIRKS);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_EQ(l.at(p.el("#a")).h, px(80));
+  EXPECT_EQ(l.at(p.el("#b")).h, px(140));
 }
 
 // display: none on a br breaks nothing; display: block makes it an empty block box between two anonymous ones

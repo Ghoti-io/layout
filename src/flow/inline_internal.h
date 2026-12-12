@@ -218,12 +218,6 @@ const GLAY_Box * glay__inline_next_atom(const GLAY_InlineEnv * env, const GLAY_B
 bool glay__inline_text(const GLAY_InlineEnv * env, const GLAY_Box * box);
 /** Whether a box is a forced line break's (an HTML `br`), whose text is one segment break that always ends its line. */
 bool glay__inline_break(const GLAY_InlineEnv * env, const GLAY_Box * box);
-/** Whether a segment break in the text of a block container's paragraph is a forced line break of its own: its white
-    space keeps them (`preserve`, `preserve-breaks` or `break-spaces`). */
-bool glay__inline_lf_breaks(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * container);
-/** Whether an inline box draws an edge at its inline start, and at its end, that can be other than zero: a margin,
-    border or padding there (a percentage that is not zero counted), on a side a split around a block box draws. */
-void glay__inline_edge_sides(const GLAY_InlineEnv * env, const GLAY_Box * box, bool * start, bool * end);
 /** Whether an inline box is `box-decoration-break: clone`. */
 bool glay__inline_cloned(const GLAY_InlineEnv * env, const GLAY_Box * box);
 /** Whether a block container lays out an inline formatting context: its first in-flow child is inline-level, it is a

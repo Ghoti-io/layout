@@ -1,0 +1,29 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>inline-edges-collapsed-space</title>
+<meta name="spec" content="css2 9.4.2; css-text-3 4.1">
+<meta name="assert" content="An inline box whose content begins or ends with white space that collapses away keeps that edge.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.e{border:solid 0 red;border-right-width:5px;border-left-width:3px;background:yellow} .n{width:60px}
+</style>
+<div id=a1>XX<span class=e id=s1> </span>YY</div>
+<div id=a2>XX <span class=e id=s2> </span>YY</div>
+<div id=a3><span class=e id=s3> </span>YY</div>
+<div id=a4>XX<span class=e id=s4> </span></div>
+<div id=a5>XX <span class=e id=s5> </span><br>YY</div>
+<div id=a7 class=n>XX<span class=e id=s7> </span>YYY</div>
+<div id=a8><span class=e id=s8> <span>X</span></span></div>
+<div id=a9 class=n>XX <span class=e id=s9> <b id=t9>YYY</b> </span> Z</div>
+<div id=a10>XX <span class=e id=s10> </span> <span class=e id=t10> </span> YY</div>
+<div id=a11><span class=e id=s11> </span></div>
+<div id=a12><span class=e id=s12>X </span> Y</div>
+<div id=a13>Y <span class=e id=s13> X</span></div>
+
+<div id=a15 class=n>XX<span class=e id=s15></span> YYY</div>
+<div id=a17 class=n>XX<span class=e id=s17> </span> YYY</div>
+<div id=a18 class=n>XX <span class=e id=s18> Y</span>YY</div>
+<div id=a19 class=n>XX<span class=e id=s19>Y </span>YY</div>
+<div id=a25 class=n>XX <span class=e id=s25></span></div>

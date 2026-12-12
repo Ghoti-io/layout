@@ -1447,8 +1447,7 @@ style), inline boxes (`display: inline` elements and `::before`/`::after`),
 and the text of a `contents` pseudo-element. The paragraph layout-inline sets
 is built from them in tree order: each text run and each inline pseudo-element's
 text is a span in its own computed style, and an inline box with no content is
-an inline object as wide as its edges, which layout-inline breaks around as it
-would around text. Every inline property is passed through as computed:
+a box over an empty range of the text. Every inline property is passed through as computed:
 `font-family`, `font-weight`, `font-width` and `font-style` become the query the
 caller's font table answers (a generic family by its keyword), `font-size`,
 `line-height` (`normal`, a number or a length), `letter-spacing` and
@@ -1638,21 +1637,11 @@ breaks as `inline` does, which both browsers do. `display: block` makes it an
 empty block box. Under `display: none` it breaks nothing. `clear` is refused
 with floats (7).
 
-layout-inline hangs a forced break and gives what hangs no edge of its own: a
-start edge on it is dropped, and an end edge joins the unit before it on the
-line. The edges are placed so that layout-inline draws them where both pinned
-browsers do, on the break's line:
-
-- A box whose content ends with a `br` has its end edge on the span before the
-  `br`, against the text the `br` follows.
-- A box whose content is only `br`s is an empty box, its object before them.
-- A box with a start edge whose content begins with a forced break (a `br`,
-  or a segment break the paragraph keeps) has that edge on the break's run, on
-  the break's line after the text before it. The break takes no room of its own
-  in the box: layout-inline gives a kept segment break no advance.
-- An end edge after a `br` that follows white space the break removes, or
-  another forced break, is refused (1b), since that edge would be on a line of
-  its own.
+The edges of an inline box round a forced break are layout-inline's, on the
+lines both pinned browsers draw them: a start edge before a `br` or a kept
+segment break its content begins with is on the break's line, after the text
+before it, and an end edge after the last break it ends with is on that break's
+line. A box holding only forced breaks is a box like any other.
 
 An atomic inline or an empty inline box directly before a forced break in a
 right-to-left paragraph is placed with the text before it, as both pinned
@@ -1734,19 +1723,7 @@ corpus). Both are laid out in rows and in columns alike:
   own that text, set in its style, counts all its strut would. An empty one
   makes the struts of the boxes it is in count on its line, as their content.
   Its fragment is its content area as §10.6.1 gives it, from its baseline
-  (Chromium's; Firefox gives it no height). A box of forced line breaks alone
-  is an object as long as its edges; its breaks are text, and the first is on
-  the object's line with it (the object is break-transparent) with its extent
-  and alignment, so under the quirk it counts all the object would, and the
-  object needs no flag of its own. Its extent is its inline
-  box's, its content area with the half-leading on each side, which a line
-  height below the content area's puts wholly on one side of the baseline
-  (`line-height: 0` in 20px Ahem: a point 6px above it). An object of
-  layout-inline's has no negative ascent or descent, so it is given the edge
-  nearer the baseline as zero and moved to the extent by a baseline shift
-  folded into its own (as an atomic inline's and a marker's are), its `sub`,
-  `super` or length included; the other alignments place it by its extent
-  alone. One that holds only other
+  (Chromium's; Firefox gives it no height). One that holds only other
   inline boxes or an atomic inline is not given its own line height, and the
   nested box or the atomic inline alone decides the line.
 
@@ -3210,11 +3187,10 @@ state reaches it in them.
   and the root forms (step `-`). The reporting form lays the style out with
   the assumed value.
 - A `text-align` string, character alignment in a table column (7).
-- What layout-inline does not yet build, on its own list (1b): an inline box with a nonzero inline-axis
-  margin, border or padding whose content begins or ends with text that is all
-  collapsible white space (layout-inline gives a span that collapses away no
-  edge); and at a forced line break, the edges and objects above ("Forced line
-  breaks").
+- An inline box with nothing in it but collapsible white space, where layout-inline
+  sets it at the start of the line after a soft wrap (1b): both pinned browsers
+  leave it on the line before, `XX <span></span>YYY` in a 60px block of 20px Ahem
+  having the empty box at x 40 of the first line.
 - The inline properties the property ledger refuses, on a style set in an
   inline formatting context (§9).
 - An `offset-path` that is a `url()` in a styled tree without `url_shape`
@@ -3782,10 +3758,7 @@ it, it goes before a forced break that ends the line, which its inline box
 takes in (the break's text keeps its own style, and a box it is in starts, or
 is empty, after it), so that the break still ends its line rather than
 starting the next; on a `::first-line` line, the first line stops after it and
-the ordinary paragraph goes on from there. In an inline box of forced breaks alone, which is an object before its
-breaks, the ellipsis goes after the object and before the break that ends its
-line; it is put in when the box is made its object, as until then the box's
-bytes are not those of the text the place was found in. Preserved white space
+the ordinary paragraph goes on from there. Preserved white space
 before it stays. Alignment,
 justification, `hanging-punctuation`, `text-fit` and an initial letter take
 the ellipsis as the content it is: a justified line is justified with it in

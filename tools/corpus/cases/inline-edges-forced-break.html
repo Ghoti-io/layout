@@ -1,0 +1,30 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>inline-edges-forced-break</title>
+<meta name="spec" content="css2 9.4.2; css-text-3 4.1.2">
+<meta name="assert" content="An inline box keeps its start and end edges round a forced break: white space before the br is removed and the end edge stays on the line of the last break.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.e{border:solid 0 red;border-right-width:5px;border-left-width:3px;background:yellow} .n{width:60px}
+</style>
+<div id=a1>XX<span class=e id=s1> <br></span>YY</div>
+<div id=a2>XX <span class=e id=s2> <br></span>YY</div>
+<div id=a3><span class=e id=s3>XX<br><br></span>YY</div>
+<div id=a4><span class=e id=s4>Z<span> </span><br></span>Q</div>
+<div id=a5><span class=e id=s5>Z<br><br></span>Q</div>
+<div id=a6 style="white-space:pre"><span class=e id=s6>Z
+<br></span>Q</div>
+<div id=a7 class=n>XXX <span class=e id=s7> <br></span>YY</div>
+<div id=a8><span class=e id=s8><br><br></span>YY</div>
+<div id=a9>XX<br><span class=e id=s9><br></span>YY</div>
+
+<div id=a10><span class=m id=s10 style="margin-left:6px;margin-right:9px"><br><br></span><span id=w10>Q</span></div>
+<div id=a11><span id=y11>Z</span><span id=s11 style="margin-left:6px;margin-right:9px"><br><br></span><span id=w11>Q</span></div>
+<div id=a12 style="direction:rtl">Y<span class=e id=s12 style="margin:0 6px"><br></span>Z</div>
+<div id=a13>Y<span id=s13 style="margin:0 6px"><span style="margin:0 9px"><br></span>Z</span></div>
+<div id=a14><span style="margin-right:6px;white-space:pre"><span class=e id=s14>Z
+<br></span></span>Q</div>
+<div id=a15 style="white-space:pre"><span class=e id=s15 style="margin-right:6px">Z
+<br></span>Q</div>
