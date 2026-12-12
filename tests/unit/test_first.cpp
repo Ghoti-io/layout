@@ -2218,8 +2218,7 @@ TEST(TextBoxTrim, Refusals) {
   refusals({
       {"<div id=a>X</div>", "#a{text-box:trim-both cap alphabetic}", nullptr},
       {"<div id=a><span id=s>X</span></div>", "#s{text-box-trim:trim-both}", nullptr},
-      {"<div id=a>X</div>", "#a::first-letter{initial-letter:2;text-box-trim:trim-both}",
-          "text-box-trim on an initial letter box (its content area's edges) (1b)"},
+      {"<div id=a>X</div>", "#a::first-letter{initial-letter:2;text-box-trim:trim-both}", nullptr},
   });
 }
 

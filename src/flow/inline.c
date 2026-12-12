@@ -1218,14 +1218,7 @@ GLAY_Result glay__inline_check_initial_letter(GLAY_InlineEnv * env, const GMARK_
   GLAYINLINE_InitialLetterWrap wrap;
   bool border_box = false;
   GLAY_Result r;
-  bool start = false, end = false;
   if ((r = deliver(read_initial(env, style, &in), refuse, user, error)) != GLAY_OK || in.size == 0) {
-    return r;
-  }
-  /* Its box is layout's to size, round its glyphs' content area, which is not trimmed to `text-box-edge`. */
-  read_trim(env, style, &start, &end);
-  if ((start || end) && (r = refuse(user, "text-box-trim on an initial letter box (its content area's edges)", "1b",
-                                  error)) != GLAY_OK) {
     return r;
   }
   if ((r = deliver(read_letter_align(env, style, &align, &border_box), refuse, user, error)) != GLAY_OK) {
@@ -6966,53 +6959,83 @@ static GLAY_Result initial_make(Para * p, const GMARK_CSS_Computed_Style * cs, c
                 &ie)) != GLAYINLINE_OK) {
     return to_glay(lr, &ie, error);
   }
-  {
-    /* Its content area about its own paragraph's dominant baseline, which is what its baseline is (`lh` toward the
-       line-over side from its alphabetic one in its face at its used size, baseline_height()); under `border-box` the
-       alignment put its alphabetic baseline, found from the box's block-start edge. Every distance here is along the
-       block axis from the block-start edge of the first line box (`ascent` toward the block start, `descent` toward the
-       block end): in vertical-lr the line-over side, where the font's ascent is, faces the block end. */
-    GLAYINLINE_TextStyle at_size = letter;
-    double lh = 0;
-    at_size.size = ib.size;
-    if (ib.size > 0 && (r = baseline_height(b->a, &at_size, fr.frame.writing_mode, text_orientation_of(b->flow), fr.frame.letter_baseline,
-                            &lh, error)) != GLAY_OK) {
+  for (int sizing = 0;; sizing++) {
+    bool trim_start = false, trim_end = false;
+    double over_part, under_part;
+    const GLAYINLINE_BoxPiece * own = NULL;
+    {
+      /* Its content area about its own paragraph's dominant baseline, which is what its baseline is (`lh` toward the
+         line-over side from its alphabetic one in its face at its used size, baseline_height()); under `border-box` the
+         alignment put its alphabetic baseline, found from the box's block-start edge. Every distance here is along the
+         block axis from the block-start edge of the first line box (`ascent` toward the block start, `descent` toward
+         the block end): in vertical-lr the line-over side, where the font's ascent is, faces the block end. */
+      GLAYINLINE_TextStyle at_size = letter;
+      double lh = 0, alphabetic = ib.baseline;
+      at_size.size = ib.size;
+      if (ib.size > 0 && (r = baseline_height(b->a, &at_size, fr.frame.writing_mode, text_orientation_of(b->flow),
+                              fr.frame.letter_baseline, &lh, error)) != GLAY_OK) {
+        return r;
+      }
+      if (border_box) {
+        alphabetic += start_over ? -lh : lh;
+      }
+      L->ascent = start_over ? e->font->ascent * ib.size - lh : e->font->descent * ib.size + lh;
+      L->descent = start_over ? e->font->descent * ib.size + lh : e->font->ascent * ib.size - lh;
+      L->size = ib.size;
+      L->baseline = alphabetic;
+    }
+    /* Its own paragraph: its content, text and the inline boxes it is in, in their styles at that size; its line height
+       is not used (7.2). Its boxes are fragments in its own (letter_on_line()). */
+    if (!(L->para = (Para *)b->a->calloc_fn(b->a->ctx, 1, sizeof *L->para))) {
+      return fail(error, GLAY_ERR_OOM, "Out of memory making an initial letter", NULL);
+    }
+    memset(&pl, 0, sizeof pl);
+    pl.size = ib.size;
+    if ((r = paragraph_make(env, e->box, b->flow, b->content_inline, &zero, NULL, b->atoms ? b->atoms + L->atom_first : NULL,
+             L->atom_count, b->pass, b->first, &pl, NULL, b->a, L->para, clamped, error)) != GLAY_OK) {
       return r;
     }
-    if (start_over) {
-      if (border_box) {
-        ib.baseline -= lh;
-      }
-      L->ascent = e->font->ascent * ib.size - lh;
-      L->descent = e->font->descent * ib.size + lh;
+    h = L->h = L->para->h;
+    L->para->h = NULL; /* the letter's to release (paragraph_free()) */
+    if ((lr = glayinline_paragraph_layout(h->paragraph, GLAYINLINE_UNBOUNDED, &h->layout, &ie)) != GLAYINLINE_OK) {
+      return to_glay(lr, &ie, error);
     }
-    else {
-      if (border_box) {
-        ib.baseline += lh;
+    h->laid_out = true;
+    /* `text-box-trim` on the letter's box, an inline box, trims its content box to its `text-box-edge` (CSS Inline 3,
+       "Trimming Inline Boxes"): its own box in its paragraph has that content area. */
+    read_trim(env, e->style, &trim_start, &trim_end);
+    for (size_t k = 0; (trim_start || trim_end) && !own && h->layout.line_count && k < h->layout.lines[0].box_count; k++) {
+      if (L->para->b.ecount && h->layout.lines[0].boxes[k].box + 1 == L->para->b.elems[0].tree) {
+        own = &h->layout.lines[0].boxes[k];
       }
-      L->ascent = e->font->descent * ib.size + lh;
-      L->descent = e->font->ascent * ib.size - lh;
     }
-    L->size = ib.size;
-    L->baseline = ib.baseline;
+    if (!own) {
+      break;
+    }
+    over_part = own->ascent;
+    under_part = own->descent;
+    if (border_box && !sizing && over_part + under_part > 0 && ib.size > 0) {
+      /* Under `border-box` the box's edges are its alignment points (7.3): the trimmed content area spans from one to
+         the other, so its font size is the one at which it does. */
+      double size = ib.size * (L->ascent + L->descent) / (over_part + under_part);
+      ib.baseline += (start_over ? e->font->ascent : e->font->descent) * (size - ib.size);
+      ib.size = size;
+      paragraph_free(b->a, L->para);
+      b->a->free_fn(b->a->ctx, L->para);
+      L->para = NULL;
+      holder_release(L->h);
+      L->h = NULL;
+      continue;
+    }
+    if (border_box) {
+      /* (Its content box keeps its block-start edge.) */
+      L->baseline += (start_over ? over_part : under_part) - L->ascent;
+    }
+    L->ascent = start_over ? over_part : under_part;
+    L->descent = start_over ? under_part : over_part;
+    break;
   }
-  /* Its own paragraph: its content, text and the inline boxes it is in, in their styles at that size; its line height is
-     not used (7.2). Its boxes are fragments in its own (letter_on_line()). */
-  if (!(L->para = (Para *)b->a->calloc_fn(b->a->ctx, 1, sizeof *L->para))) {
-    return fail(error, GLAY_ERR_OOM, "Out of memory making an initial letter", NULL);
-  }
-  memset(&pl, 0, sizeof pl);
-  pl.size = ib.size;
-  if ((r = paragraph_make(env, e->box, b->flow, b->content_inline, &zero, NULL, b->atoms ? b->atoms + L->atom_first : NULL, L->atom_count,
-           b->pass, b->first, &pl, NULL, b->a, L->para, clamped, error)) != GLAY_OK) {
-    return r;
-  }
-  h = L->h = L->para->h;
-  L->para->h = NULL; /* the letter's to release (paragraph_free()) */
-  if ((lr = glayinline_paragraph_layout(h->paragraph, GLAYINLINE_UNBOUNDED, &h->layout, &ie)) != GLAYINLINE_OK) {
-    return to_glay(lr, &ie, error);
-  }
-  h->laid_out = true;
+  ib.baseline = L->baseline;
   L->text_width = vertical_flow(b->flow) ? h->layout.height : h->layout.width;
   /* Its margin box: its margins count in both axes here, as the exclusion's (7.5); a percentage is of the containing
      block's inline size. */

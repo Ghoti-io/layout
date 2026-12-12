@@ -1801,3 +1801,59 @@ int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
 }
+// `text-box-trim` trims an initial letter box's content area as an inline box's (CSS Inline 3, "Trimming Inline
+// Boxes"): its glyphs stay, and under `border-box` alignment the trimmed area is what spans the two alignment points, at
+// the font size where it does. Ahem at sink 2 over 40px lines: 70px, its cap height 56px and its descent 14px.
+TEST(Inline, AnInitialLettersContentBoxIsTrimmed) {
+  struct Case {
+    const char * sheet;
+    int x, y, width, height;
+  } cases[] = {
+      {"", 0, 640, 4480, 4480},
+      {".l{text-box-trim:trim-both;text-box-edge:cap alphabetic}", 0, 640, 4480, 3584},
+      {".l{text-box-trim:trim-start;text-box-edge:ex alphabetic}", 0, 640, 4480, 4480},
+      {".l{text-box-trim:trim-end;text-box-edge:cap alphabetic}", 0, 640, 4480, 3584},
+      {".l{text-box-trim:trim-both;text-box-edge:text}", 0, 640, 4480, 4480},
+      {".l{text-box-trim:trim-both;text-box-edge:cap alphabetic;border:2px solid}", 0, 512, 4736, 3840},
+      {".l{initial-letter-align:border-box}", 0, 640, 3584, 3584},
+      {".l{initial-letter-align:border-box;text-box-trim:trim-both;text-box-edge:cap alphabetic}", 0, 640, 4480, 3584},
+      {".l{initial-letter-align:border-box;text-box-trim:trim-both;text-box-edge:cap alphabetic;border-top:2px solid;"
+       "padding-bottom:3px}", 0, 640, 4080, 3584},
+      {"div{writing-mode:vertical-lr;height:300px}.l{initial-letter-align:border-box;text-box-trim:trim-start;"
+       "text-box-edge:cap alphabetic}", 896, 0, 3584, 4480},
+      {"div{writing-mode:vertical-lr;height:300px}.l{initial-letter-align:border-box}", 896, 0, 3584, 3584},
+      // In vertical-lr the block-start side is the line-under one.
+      {"div{writing-mode:vertical-lr;height:300px}.l{text-box-trim:trim-start;text-box-edge:cap alphabetic}", 896, 0, 3584,
+          4480},
+  };
+  for (const Case & k : cases) {
+    Page p("<div><span class=l id=a>X</span>XXX XXXX XXXX XXXX XXXX</div>",
+        std::string(kBase) + "div{width:200px;line-height:2}.l{initial-letter:2}" + k.sheet);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << k.sheet << ": " << cx.refused.features[0];
+    Rect q = l.at(p.el("#a"));
+    EXPECT_EQ(q.x, k.x) << k.sheet;
+    EXPECT_EQ(q.y, k.y) << k.sheet;
+    EXPECT_EQ(q.w, k.width) << k.sheet;
+    EXPECT_EQ(q.h, k.height) << k.sheet;
+  }
+}
+
+// Each line of a letter broken into lines has the trimmed content height.
+TEST(Inline, AMultiLineInitialLetterIsTrimmedOnEveryLine) {
+  for (bool trim : {false, true}) {
+    Page p("<div><span class=l id=a>X<br>X</span>XXX XXXX XXXX XXXX XXXX</div>",
+        std::string(kBase) + "div{width:200px;line-height:2}.l{initial-letter:2}" +
+            (trim ? ".l{text-box-trim:trim-end;text-box-edge:cap alphabetic}" : ""));
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+    const std::vector<Rect> & at = l.rects[p.el("#a")];
+    ASSERT_EQ(at.size(), 2u);
+    EXPECT_EQ(at[0].h, trim ? 3584 : 4480);
+    EXPECT_EQ(at[1].h, trim ? 3584 : 4480);
+  }
+}

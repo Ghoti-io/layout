@@ -2682,7 +2682,15 @@ where no face says it (CSS Values 4), and `justify-self` puts the letter box in
 the room that adds ("can then be used to align the initial letter box within the
 exclusion area"; `center` and `end`, everything else at the start).
 
-Refused: a size or sink past a thousand lines (1b: layout-inline's limit). A
+`text-box-trim` on the letter's box trims its content box as any inline box's
+("Trimming Inline Boxes"): its own box in the letter's paragraph has the
+trimmed content area, about the baseline the alignment put, and the letter box
+is sized from it; under `border-box` alignment, where the box's edges are the
+alignment points (7.3), the font size is the one at which the trimmed area
+spans them.
+
+Refused: a size or sink past a thousand lines (1b). That is a fixed limit, not
+a feature waiting: layout-inline bounds the work a letter's exclusion takes. A
 refused one is laid out as an ordinary `::first-letter`. A line beside a letter that leaves it no room
 goes on below, where there is some, as a line beside a float does (CSS 2 §9.5):
 below the letter's margin box, or under `all` the first band its outline
@@ -2906,8 +2914,8 @@ block's content ends short by the last. On an inline box, a ruby box or a box
 in an annotation, its content area is trimmed to its own `text-box-edge` on the
 sides `text-box-trim` names (layout-inline's `content_over` and
 `content_under`), block-start being the line-over side but in `vertical-lr`;
-the line's height is not changed. Refused: on an initial letter's box (1b:
-layout sizes it round its glyphs' content area).
+the line's height is not changed. An initial letter's box is one of these
+(above).
 
 *Decorations* (CSS Text Decoration 4 §2.1) move nothing; layout records what
 the painter needs to draw them where they belong. For each span of a
