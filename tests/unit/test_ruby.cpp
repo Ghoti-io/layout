@@ -285,21 +285,16 @@ TEST(Ruby, RefusalsNameTheirStep) {
     const char * feature;
     const char * step;
   } cases[] = {
-      // Merging (Ruby.MergedAnnotationsShareOneTrack) where layout-inline would set the annotations apart.
-      {"<ruby style='ruby-merge:merge'><rb>X</rb><rb>X</rb><rt>pp</rt><rt style='text-emphasis:dot'>pp</rt></ruby>", "",
-          "ruby-merge: merge or auto over an annotation holding a nested ruby or emphasis marks", "1b"},
-      // Under merge nothing is hidden (CSS Ruby 1, 2.4), which layout-inline does not heed of a text that is its base's.
-      {"<ruby style='ruby-merge:merge'><rb>X</rb><rb>Y</rb><rt>X</rt><rt>pp</rt></ruby>", "",
-          "ruby-merge: merge over an annotation whose text is its base's", "1b"},
+      // Under merge nothing is hidden (CSS Ruby 1, 2.4), which layout-inline does not heed of an annotation with no
+      // sibling to merge with.
       {"<ruby style='ruby-merge:merge'><rb>X</rb><rt>X</rt></ruby>", "",
-          "ruby-merge: merge over an annotation whose text is its base's", "1b"},
+          "ruby-merge: merge over a lone annotation whose text is its base's", "1b"},
       {"<ruby>XXXX<rt>p<ruby style='ruby-merge:merge'><rb>q</rb><rt>q</rt></ruby></rt></ruby>", "",
-          "ruby-merge: merge over an annotation whose text is its base's", "1b"},
-      // Under auto layout-inline aligns and spreads by one value whether it merges or not.
-      {"<ruby style='ruby-merge:auto'><rb>X</rb><rb>X</rb><rt>pp</rt><rt style='ruby-align:start'>pp</rt></ruby>", "",
-          "ruby-merge: auto over an annotation whose ruby-align is not its container's", "1b"},
-      {"<ruby style='ruby-merge:auto'><rb>X</rb><rb>X</rb><rt>pp</rt><rt style='text-justify:inter-word'>pp</rt></ruby>", "",
-          "ruby-merge: auto over annotations of a level that differ in text-justify", "1b"},
+          "ruby-merge: merge over a lone annotation whose text is its base's", "1b"},
+      // A merged annotation with no break of its own stays whole on the first of the lines a base's forced break makes;
+      // layout-inline names no part there for the later base's annotation.
+      {"<ruby style='ruby-merge:merge'><rb>XXXX<br>X</rb><rb>X</rb><rt>ppp</rt><rt>p</rt></ruby>", "",
+          "ruby-merge: a merged annotation kept whole over an earlier line than one of its bases", "1b"},
       {"<ruby style='ruby-position:inter-character'>XX<rt>p<span style='display:inline-block;width:4px;height:4px'></span></rt>"
        "</ruby>",
           "", "an atomic inline in an inter-character ruby annotation", "3"},
@@ -311,13 +306,6 @@ TEST(Ruby, RefusalsNameTheirStep) {
           "margin, border or padding on an inter-character ruby annotation or a box in one", "markup"},
       // In flow, inlinified (Ruby.ABlockInsideIsInlinified); out of flow, not built.
       {"<ruby>X<span style='float:left'>X</span><rt>p</rt></ruby>", "", "float on a box inside a ruby box", "7"},
-      // A nested ruby in a base with inline edges between them: layout-inline sets its annotation over the edges too.
-      {"<ruby><rb style='padding:0 10px'><ruby><rb>X</rb><rt>pp</rt></ruby></rb><rt>pppppppppppppppp</rt></ruby>", "",
-          "a ruby nested in a ruby base with margin, border or padding between them", "1b"},
-      {"<ruby><rb><span style='margin-left:2px'><ruby>X<rt>p</rt></ruby></span></rb><rt>pp</rt></ruby>", "",
-          "a ruby nested in a ruby base with margin, border or padding between them", "1b"},
-      {"<ruby><ruby style='border-right:1px solid'>X<rt>p</rt></ruby><rt>pp</rt></ruby>", "",
-          "a ruby nested in a ruby base with margin, border or padding between them", "1b"},
       {"<ruby>X<span style='position:absolute'>X</span><rt>p</rt></ruby>", "",
           "position: absolute or fixed on a box inside a ruby box", "4"},
       {"<span style='display:block ruby'>X<span style='float:left'>X</span><rt>p</rt></span>", "", "float on a box inside a ruby box",
@@ -354,6 +342,12 @@ TEST(Ruby, ABasesEdgesArePartOfItsColumn) {
           R(60, 13, 10, 10), R(60, 0, 10, 10), R(20, 23, 80, 20)},
       {"<ruby id=r>XXXX<rt>p<ruby><rb id=b style='padding:0 4px'>p</rb><rt id=t>q</rt></ruby>p</rt></ruby>", "",
           R(51, 10, 18, 10), R(51, 0, 18, 10), R(20, 20, 80, 20)},
+      // A nested ruby's column keeps out of the edges of the base it is in, where the ruby around it has a column of its
+      // own over the same text.
+      {"<ruby id=r><rb style='padding:0 10px'><ruby><rb id=b>X</rb><rt id=t>pp</rt></ruby></rb>"
+       "<rt>pppppppppppppppp</rt></ruby>", "", R(25, 20, 140, 20), R(25, 10, 140, 10), R(20, 20, 150, 20)},
+      {"<ruby id=r><ruby style='border-right:1px solid'><rb id=b>X</rb><rt id=t>p</rt></ruby><rt>pp</rt></ruby>", "",
+          R(20, 20, 20, 20), R(20, 10, 20, 10), R(20, 20, 21, 20)},
   };
   for (const auto & k : cases) {
     Page p(std::string("<div>Y") + k.body + "Y</div>", std::string(kBase) + k.style, false, true);
@@ -390,16 +384,20 @@ TEST(Ruby, AnAnnotationIsSpreadByItsOwnTextJustify) {
 }
 
 // A merging level (CSS Ruby 1, 4.2): its annotations set as one text over their bases, each in its own boxes and styles,
-// across the white space between the bases, whose inter-annotation white space is in the text; under `merge` aligned as
-// their container is, and nothing hidden.
+// across the white space between the bases, whose inter-annotation white space is in the text; merged, aligned and
+// justified as their container is (css-ruby-1 3.1.1), and under `merge` nothing hidden.
 TEST(Ruby, MergingLevels) {
   const struct {
     const char * body;
     const char * style;
     Rect first, second;
   } cases[] = {
+      // The space between the annotations is the container's to justify at, by its `text-justify` (the initial `auto`;
+      // the sheet's `ruby` is rt's and rtc's).
       {"<ruby style='ruby-merge:merge'><rb>XX</rb> <rb>XX</rb><rt id=a>p</rt> <rt id=b>p</rt></ruby>", "",
-          R(35, 0, 10, 10), R(55, 0, 10, 10)},
+          R(17.5, 0, 10, 10), R(72.5, 0, 10, 10)},
+      {"<ruby style='ruby-merge:merge;text-justify:none'><rb>XX</rb> <rb>XX</rb><rt id=a>p</rt> <rt id=b>p</rt></ruby>",
+          "", R(35, 0, 10, 10), R(55, 0, 10, 10)},
       // White space between the bases with none between the annotations pairs with an anonymous empty one (2.3.2), a
       // column of the merged annotation's: the same as with both.
       {"<ruby style='ruby-merge:merge'><rb id=a>X</rb> <rb id=b>X</rb><rt>pppppppp</rt><rt>p</rt></ruby>", "",
@@ -409,8 +407,8 @@ TEST(Ruby, MergingLevels) {
           "#b{font-size:20px;letter-spacing:2px}", R(24, 8, 10, 10), R(34, 0, 22, 20)},
       {"<ruby style='ruby-merge:merge;ruby-align:start'><rb>XXXX</rb><rb>XXXX</rb><rt id=a>p</rt><rt id=b>p</rt></ruby>",
           "rt{ruby-align:center}", R(0, 0, 10, 10), R(10, 0, 10, 10)},
-      {"<ruby style='ruby-merge:merge'><rb>X</rb><rb>Y</rb><rt id=a>p</rt> <rt id=b>p</rt></ruby>", "", R(5, 0, 10, 10),
-          R(25, 0, 10, 10)},
+      {"<ruby style='ruby-merge:merge'><rb>X</rb><rb>Y</rb><rt id=a>p</rt> <rt id=b>p</rt></ruby>", "", R(2.5, 0, 10, 10),
+          R(27.5, 0, 10, 10)},
       // `visibility: collapse` hides nothing under merge.
       {"<ruby style='ruby-merge:merge'><rb>X</rb><rb>Y</rb><rt id=a>p</rt><rt id=b>p</rt></ruby>",
           "#a{visibility:collapse}", R(10, 0, 10, 10), R(20, 0, 10, 10)},
@@ -419,6 +417,19 @@ TEST(Ruby, MergingLevels) {
       // The anonymous empty one is no annotation to differ from the level's others in how it is set.
       {"<ruby style='ruby-merge:auto'><rb>X</rb> <rb>X</rb><rt id=a>pp</rt><rt id=b>pppppp</rt></ruby>", "",
           R(0, 0, 20, 10), R(20, 0, 60, 10)},
+      // Under merge an annotation whose text is its base's is no more hidden than any other.
+      {"<ruby style='ruby-merge:merge'><rb>X</rb><rb>Y</rb><rt id=a>X</rt><rt id=b>pp</rt></ruby>", "",
+          R(5, 0, 10, 10), R(15, 0, 20, 10)},
+      // Merged by `auto`, whatever each asks for itself: the container's `ruby-align` places the run.
+      {"<ruby style='ruby-merge:auto;ruby-align:start'><rb>X</rb><rb>X</rb><rt id=a style='ruby-align:center'>p</rt>"
+       "<rt id=b style='text-justify:inter-word'>pppppp</rt></ruby>", "", R(0, 0, 10, 10), R(10, 0, 60, 10)},
+      // A level holding emphasis marks or nested rubies merges as any other.
+      {"<ruby style='ruby-merge:merge'><rb>X</rb><rb>X</rb><rt id=a>pp</rt><rt id=b style='text-emphasis:dot'>pp</rt></ruby>",
+          "", R(0, 5, 20, 10), R(20, 5, 20, 10)},
+      {"<ruby style='ruby-merge:merge'><rb>XXXX</rb><rb>XXXX</rb><rt id=a>p</rt>"
+       "<rt><ruby><rb id=b>p</rb><rt>q</rt></ruby>p</rt></ruby>", "", R(65, 10, 10, 10), R(75, 10, 10, 10)},
+      {"<ruby style='ruby-merge:merge'><rb>XXXX</rb><rb>XXXX</rb><rt><ruby><rb>p</rb><rt id=a>q</rt></ruby></rt>"
+       "<rt><ruby><rb>p</rb><rt id=b>qqq</rt></ruby>p</rt></ruby>", "", R(57.5, 0, 10, 10), R(67.5, 0, 30, 10)},
       // A nested ruby's merging level, its bases' boxes spanning their own columns.
       {"<ruby>XXXXXXXXXXXX<rt>p<ruby style='ruby-merge:merge'><rb>pp</rb> <rb>pp</rb><rt id=a>q</rt> <rt id=b>q</rt>"
        "</ruby></rt></ruby>", "", R(110, 0, 10, 10), R(130, 0, 10, 10)},

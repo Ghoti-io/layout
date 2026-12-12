@@ -1621,31 +1621,47 @@ TEST(Tree, NestedInlineBoxesAreLaidOutAsBothBrowsersDo) {
   }
 }
 
-// layout-inline sets a box with nothing in it but collapsible white space, where a soft wrap leaves it, at the start of
-// the next line; both pinned browsers leave it on the line before (at x 40 in the first case). Refused by name. Where
-// no line wraps at it, or it follows a forced break, or it has content, it is laid out.
-TEST(Refusals, AnInlineBoxWithNoContentWhereItsLineWraps) {
-  const char * refusal = "an inline box with no content where its line wraps (layout-inline moves it to the next line; browsers "
-                         "leave it on the line before) (1b)";
+// A box with no text stays on the line before a soft wrap, with its edges, as both pinned browsers set it (at x 40 of
+// the first line); one holding white space that collapses away layout-inline moves to the next line, which is refused.
+TEST(Inline, AnInlineBoxWithNoContentStaysBeforeAWrap) {
+  struct Case {
+    const char * body;
+    int x, y, width;
+  } cases[] = {
+      {"<div>XX <span id=s></span>YYY</div>", 40, 0, 0},
+      {"<div>XX <span id=s class=e></span>YYY</div>", 40, 0, 8},
+      {"<div>XX-<span id=s></span>YYY</div>", 60, 0, 0},
+      {"<div>ZZZ XX <span id=s class=e></span>YYY</div>", 40, 20, 8},
+      {"<div>XX <span id=s class=e></span><span>YYY</span></div>", 40, 0, 8},
+      // Held by a box that starts at the text after it, it goes with that text (as Chromium sets it).
+      {"<div>XX <span><span id=s class=e></span>YYY</span></div>", 0, 20, 8},
+  };
+  for (const Case & k : cases) {
+    Page p(k.body, std::string(kBase) + "div{width:60px} .e{border-left:3px solid;border-right:5px solid}");
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << k.body << ": " << cx.refused.features[0];
+    EXPECT_EQ(l.at(p.el("#s")), R(k.x, k.y, k.width, 20)) << k.body;
+  }
+}
+
+TEST(Refusals, AnInlineBoxOfCollapsedWhiteSpaceWhereItsLineWraps) {
+  const char * refusal = "an inline box holding only collapsed white space where its line wraps (layout-inline moves it to the "
+                         "next line; browsers leave it on the line before) (1b)";
   struct Case {
     const char * body;
     const char * sheet;
     bool refused;
   } cases[] = {
-      {"<div>XX <span></span>YYY</div>", "", true},
-      {"<div>XX <span class=e></span>YYY</div>", "", true},
       {"<div>XX <span class=e> </span>YYY</div>", "", true},
       {"<div>XX <span class=e> <i></i> </span>YYY</div>", "", true},
-      {"<div>XX-<span></span>YYY</div>", "", true},
-      {"<div>XX <span></span>YYY</div>", "div::first-line{color:red}", true},
-      {"<div>ZZZ XX <span></span>YYY</div>", "", true},
-      {"<div>X <span></span>Y</div>", "", false},
-      {"<div>XX <span></span></div>", "", false},
-      {"<div>XX<span></span> YYY</div>", "", false},
-      {"<div>XX<br><span></span>YYY</div>", "", false},
-      {"<div>XX <span>Y</span>YY</div>", "", false},
+      {"<div>XX <span> </span>YYY</div>", "div::first-line{color:red}", true},
+      {"<div>X <span> </span>Y</div>", "", false},
+      {"<div>XX <span> </span></div>", "", false},
+      {"<div>XX<span> </span>YYY</div>", "", false},
+      {"<div>XX<br><span> </span>YYY</div>", "", false},
       {"<div>XX <span> Y</span>YY</div>", "", false},
-      {"<div>XX <span><span class=a></span></span>YYY</div>", ".a{display:inline-block;width:5px;height:5px}", false},
   };
   for (const Case & k : cases) {
     Page p(k.body, std::string(kBase) + "div{width:60px} .e{border-left:3px solid;border-right:5px solid}" + k.sheet);
@@ -1661,9 +1677,6 @@ TEST(Refusals, AnInlineBoxWithNoContentWhereItsLineWraps) {
   }
 }
 
-// A start edge on a box whose content begins with a forced break is on the break's line, after the text before it, as
-// both pinned browsers draw it (br-start-edge): a br, a segment break white-space: pre keeps (which takes no room of its
-// own), and a box of that segment break alone.
 TEST(Br, AStartEdgeAtAForcedBreakIsOnTheBreaksLine) {
   Page p("<div id=b>Y<span id=s2 style='padding-left:6px;border-left:2px solid'><br>Z</span></div>"
          "<div id=c style='white-space:pre'>Y<span id=s3 style='margin-left:6px;padding-left:4px'>\nZ</span></div>"

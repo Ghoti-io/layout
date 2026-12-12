@@ -1582,7 +1582,12 @@ initial letter is in the tree, in quirks and limited-quirks mode too, where
 one the line height calculation quirk sets aside (below) is there with its
 strut not counted. An inline box with no content is a box over an empty range
 at its place in the text, which layout-inline keeps on the line that place is
-on, with its strut (unless the quirk sets it aside) and its edges.
+on, with its strut (unless the quirk sets it aside) and its edges; where a line
+may wrap at that place it is on the line before, unless a box starting at the
+following text holds it, as Chromium sets it. A box that holds only white space
+which collapses away (`XX <span> </span>YYY`) layout-inline puts at the start
+of the next line, where both pinned browsers keep it on the line before: that
+is refused (1b).
 
 layout-inline does not keep them so. It holds every length on its paragraph's
 own grid (its `documentation/design.md` §3 and
@@ -2000,26 +2005,27 @@ R - 2h past it (a negative h included), on the annotations' side.
   inter-annotation white space in the level is part of the text, and inter-base
   white space with none pairs with an anonymous empty one, a column of its own
   (2.3.2). Each
-  annotation keeps its own boxes and styles in the text, and its box is its own
-  text's part of the track; the container spans them all. The merged text's
-  strut, white space and `text-justify` are the first's, and the track holds the
-  most margins, borders and padding of any. Under `merge` it is aligned by the
-  annotation container's `ruby-align` and ordered by its `direction`
-  (3.5), nothing in it is hidden (2.4), and inter-character annotations are
-  never merged. Refused (1b), because layout-inline cannot set them so: a
-  merging level holding a nested ruby or emphasis marks; under `merge`, an
-  annotation whose text is its base's, which layout-inline auto-hides under any
-  `ruby-merge` (the minimal input: `<ruby style="ruby-merge:merge">
-  <rb>X</rb><rb>Y</rb><rt>X</rt><rt>pp</rt></ruby>`); under `auto`, an
-  annotation whose `ruby-align` is not its container's, or annotations that
-  differ in `text-justify`, since layout-inline aligns by one value whether it
-  merges or not.
-- A ruby nested in a ruby base with a margin, border or padding in the inline
-  axis on itself or on a box between it and the base is refused (1b): where the
-  outer column is widened, layout-inline sets the inner annotation over those
-  edges too, past its own column (`<ruby><rb style="padding: 0 10px"><ruby>
-  <rb>X</rb><rt>pp</rt></ruby></rb><rt>pppppppppppppppp</rt></ruby>` in 20px
-  Ahem: the inner column is 140px and its annotation 160px).
+  annotation keeps its own boxes and styles in the text, its nested rubies and
+  emphasis marks with them, and its box is its own text's part of the track; the
+  container spans them all. The merged text's strut and white space are the
+  first's, and the track holds the most margins, borders and padding of any.
+  Merged, it is aligned by the annotation container's `ruby-align` and justified
+  by its `text-justify` (3.1.1: the individual annotations' `ruby-align` is
+  ignored), whatever each annotation says; an annotation box whose own
+  `text-justify` differs keeps it for the opportunities inside it, as any
+  inline box does. Under `merge` it is also ordered by the container's
+  `direction` (3.5) and nothing in it is hidden (2.4), and inter-character
+  annotations are never merged. Refused (1b), because layout-inline cannot set
+  them so: under `merge`, a level of one whose text is its base's, which
+  layout-inline auto-hides and cannot be told to merge alone (`<ruby
+  style="ruby-merge:merge"><rb>X</rb><rt>X</rt></ruby>`); and a merged
+  annotation with nowhere to wrap whose bases a forced break divides, where
+  layout-inline keeps the whole text on the first line and names no part for the
+  later base's annotation (`<ruby style="ruby-merge:merge"><rb>XXXX<br>X</rb>
+  <rb>X</rb><rt>ppp</rt><rt>p</rt></ruby>`).
+- A ruby nested in a ruby base has its column inside the base's margins,
+  borders and padding, and those of the boxes between, where the ruby around it
+  has its own column over the same text (3.1.1).
 - `ruby-align`: `start`, `space-around`, `center` and `space-between` are laid
   out, on an annotation and on its bases each by its own value (a base's is
   layout-inline's `base_align`). An annotation over more than one base has a

@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ruby-nested-edges</title>
+<meta name="spec" content="css-ruby-1 3.1.1">
+<meta name="assert" content="A ruby nested in a ruby base has its column inside the base's padding, its annotation over that column and not over the padding, while the ruby around it has the whole of the base's margin box.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+rt { font-size: 10px; line-height: 1; }
+</style>
+<div>Y<ruby><rb style="padding: 0 10px"><ruby><rb id="x">X</rb><rt id="t">pp</rt></ruby></rb><rt id="a">pppppppppppppppp</rt></ruby>Y</div>
