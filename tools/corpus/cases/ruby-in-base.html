@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ruby-in-base</title>
+<meta name="spec" content="css-ruby-1 2.2">
+<meta name="assert" content="A ruby inside a ruby base is annotated inside the base's column, the outer annotation stacked outside the inner one's.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+rt { font-size: 10px; line-height: 1; }
+ruby { ruby-overhang: spaces; }
+</style>
+<div id="a">Y<ruby id="o"><ruby id="i">XX<rt id="u">pp</rt></ruby>X<rt id="t">q</rt></ruby><span id="y">Y</span></div>
+<div id="z">X</div>

@@ -91,14 +91,29 @@ static bool white_box(const GLAY_InlineEnv * env, const GLAY_Box * k) {
   return !t || white(t, n);
 }
 
+/* An internal ruby box its parent does not take (CSS Ruby 1, 2.2 step 2): any but a base in a base container, whose
+   bases are its own. (Asked of boxes in no ruby container and no annotation container.) */
+static bool misparented(const GLAY_InlineEnv * env, const GLAY_Box * k) {
+  GLAY_RubyRole role = glay__ruby_role(env, k);
+  const GLAY_Box * p = glay_box_parent(k);
+  return internal(role) && !(role == GLAY_RUBY_BASE && p && glay__ruby_role(env, p) == GLAY_RUBY_BASE_CONTAINER);
+}
+
 bool glay__ruby_run_start(const GLAY_InlineEnv * env, const GLAY_Box * box) {
   const GLAY_Box * p = glay_box_parent(box);
-  bool in_run = false; /* the siblings before `box` end in an internal ruby box, and white space after it */
-  if (!internal(glay__ruby_role(env, box)) || !p || glay__ruby_role(env, p) != GLAY_RUBY_NONE || glay__ruby_principal(env, p)) {
+  GLAY_RubyRole parent;
+  bool in_run = false; /* the siblings before `box` end in a misparented ruby box, and white space after it */
+  if (!misparented(env, box) || !p || glay__ruby_principal(env, p)) {
     return false; /* properly parented, or in a principal box's ruby container */
   }
+  /* In a box that is no ruby box, or in a base or base container, whose content it then is (an anonymous ruby in a
+     base); a ruby container takes its own, and an annotation's are its content's (glay__ruby_nested()). */
+  parent = glay__ruby_role(env, p);
+  if (parent != GLAY_RUBY_NONE && parent != GLAY_RUBY_BASE && parent != GLAY_RUBY_BASE_CONTAINER) {
+    return false;
+  }
   for (const GLAY_Box * k = glay_box_first_child(p); k && k != box; k = glay_box_next_sibling(k)) {
-    if (internal(glay__ruby_role(env, k))) {
+    if (misparented(env, k)) {
       in_run = true;
     }
     else if (!white_box(env, k)) {
@@ -165,13 +180,15 @@ static void items_free(Fix * f, Items * it) {
   it->n = it->cap = 0;
 }
 
-/* The children `first` to `last` (to the end when `last` is NULL) as items (2.2 steps 2 and 3). */
-static GLAY_Result items_of(Fix * f, const GLAY_Box * first, const GLAY_Box * last, Items * out) {
+/* The children `first` to `last` (to the end when `last` is NULL) as items (2.2 steps 2 and 3); `bases`: they are a base
+   container's, whose own are its bases, so that any other ruby box among them is content of an anonymous base (an
+   anonymous ruby around it). */
+static GLAY_Result items_of(Fix * f, const GLAY_Box * first, const GLAY_Box * last, bool bases, Items * out) {
   const GLAY_InlineEnv * env = f->env;
   GLAY_Result r;
   for (const GLAY_Box * k = first; k; k = k == last ? NULL : glay_box_next_sibling(k)) {
     GLAY_RubyRole role = glay__ruby_role(env, k);
-    if (internal(role)) {
+    if (internal(role) && !(bases && role != GLAY_RUBY_BASE)) {
       Item item;
       memset(&item, 0, sizeof item);
       item.kind = role == GLAY_RUBY_BASE ? IT_BASE : role == GLAY_RUBY_TEXT ? IT_TEXT : role == GLAY_RUBY_BASE_CONTAINER ? IT_BC : IT_TC;
@@ -275,30 +292,6 @@ static void space_fix(Items * it, bool in_tc) {
     }
     else if (pk == IT_BC && (nk == IT_BASE || nk == IT_BC)) {
       s->segment = true;
-    }
-  }
-}
-
-/* What a base's or anonymous base's content holds that layout does not lay out as ruby: a ruby box at any depth (nested
-   ruby, which layout-inline's annotations on one paragraph cannot express: their ranges are disjoint or the same), and a
-   forced line break. A ::first-letter is an inline box in it like any other. */
-static void base_content(Fix * f, const GLAY_Box * first, const GLAY_Box * last) {
-  const GLAY_InlineEnv * env = f->env;
-  for (const GLAY_Box * top = first; top; top = top == last ? NULL : glay_box_next_sibling(top)) {
-    const GLAY_Box * k = top;
-    while (k) {
-      if (glay__ruby_role(env, k) != GLAY_RUBY_NONE) {
-        refuse(f->plan, k, "ruby inside a ruby base (layout-inline's annotations on one paragraph cover ranges that are disjoint or "
-               "the same)", "1b");
-      }
-      if (glay_box_mode(k) == &env->inline_mode && glay_box_first_child(k)) {
-        k = glay_box_first_child(k);
-        continue;
-      }
-      while (k && k != top && !glay_box_next_sibling(k)) {
-        k = glay_box_parent(k);
-      }
-      k = !k || k == top ? NULL : glay_box_next_sibling(k);
     }
   }
 }
@@ -415,12 +408,6 @@ static GLAY_Result bases_of(Fix * f, const Items * items, size_t from, size_t to
     switch (as_seen(it, false)) {
     case IT_BASE:
       base.kind = it->kind == IT_BASE ? GLAY_RUBY_BASE_BOX : GLAY_RUBY_BASE_ANON;
-      if (it->kind == IT_BASE) {
-        base_content(f, glay_box_first_child(it->first), NULL);
-      }
-      else {
-        base_content(f, it->first, it->last);
-      }
       if (real_at) {
         real_at[*real] = f->plan->base_count;
       }
@@ -430,9 +417,7 @@ static GLAY_Result bases_of(Fix * f, const Items * items, size_t from, size_t to
       base.kind = GLAY_RUBY_BASE_SPACE;
       break;
     default:
-      refuse(f->plan, it->first, "ruby inside a ruby base container (layout-inline's annotations on one paragraph cover ranges that "
-             "are disjoint or the same)", "1b");
-      continue;
+      return fail(f->error, GLAY_ERR_INTERNAL, "A base container's item that is neither a base nor white space", NULL);
     }
     if ((r = add_base(f, base)) != GLAY_OK) {
       return r;
@@ -452,7 +437,7 @@ static GLAY_Result level_items(Fix * f, const Items * ruby_items, const Level * 
     }
     return GLAY_OK;
   }
-  if ((r = items_of(f, glay_box_first_child(lv->box), NULL, out)) != GLAY_OK) {
+  if ((r = items_of(f, glay_box_first_child(lv->box), NULL, false, out)) != GLAY_OK) {
     return r;
   }
   /* 2.2 step 2: a ruby base, base container or annotation container in an annotation container is improperly
@@ -496,7 +481,7 @@ static bool level_holds_text(const Items * it) {
 static GLAY_Result segment_pair(Fix * f, const Items * items, const Segment * sg) {
   GLAY_RubyPlan * p = f->plan;
   size_t seg = p->segment_count++;
-  size_t start = p->base_count, real = 0, need = 0, spanning = 0, per_base = 0;
+  size_t start = p->base_count, real = 0, need = 0, spanning = 0;
   size_t * real_at = NULL, * gap = NULL;
   Items * lv_items = NULL;
   bool * spans = NULL;
@@ -513,7 +498,7 @@ static GLAY_Result segment_pair(Fix * f, const Items * items, const Segment * sg
     }
   }
   if (sg->bc) {
-    if ((r = items_of(f, glay_box_first_child(sg->bc), NULL, &bc_items)) != GLAY_OK) {
+    if ((r = items_of(f, glay_box_first_child(sg->bc), NULL, true, &bc_items)) != GLAY_OK) {
       goto done;
     }
     space_fix(&bc_items, false);
@@ -549,7 +534,6 @@ static GLAY_Result segment_pair(Fix * f, const Items * items, const Segment * sg
       spanning++;
     }
     else {
-      per_base += count > 0;
       need = count > need ? count : need;
     }
   }
@@ -640,12 +624,6 @@ static GLAY_Result segment_pair(Fix * f, const Items * items, const Segment * sg
     if (r != GLAY_OK) {
       goto done;
     }
-  }
-  if (spanning && per_base && real > 1) {
-    refuse(p, sg->levels[0].box ? sg->levels[0].box : p->bases[start].first,
-        "a spanning ruby annotation over bases that another level annotates one by one (layout-inline's annotations on one "
-        "paragraph cover ranges that are disjoint or the same)",
-        "1b");
   }
   /* Pairing, level by level. */
   for (size_t l = 0; l < sg->level_count; l++) {
@@ -813,7 +791,7 @@ static GLAY_Result segments_of(Fix * f, const Items * items) {
 static const GLAY_Box * run_end(const GLAY_InlineEnv * env, const GLAY_Box * first, const GLAY_Box * last) {
   const GLAY_Box * end = first;
   for (const GLAY_Box * k = first; k; k = k == last ? NULL : glay_box_next_sibling(k)) {
-    if (internal(glay__ruby_role(env, k))) {
+    if (misparented(env, k)) {
       end = k;
     }
     else if (!white_box(env, k)) {
@@ -865,7 +843,7 @@ GLAY_Result glay__ruby_plan(const GLAY_InlineEnv * env, const GLAY_Box * ruby, c
   if (ruby) {
     out->first = glay_box_first_child(ruby);
     out->last = NULL;
-    r = items_of(&f, out->first, NULL, &items);
+    r = items_of(&f, out->first, NULL, false, &items);
   }
   else if (first && glay__ruby_principal(env, glay_box_parent(first))) {
     /* The anonymous ruby container of a principal box (CSS Ruby 1, 2.1.2): its children, all of them. */
@@ -878,13 +856,13 @@ GLAY_Result glay__ruby_plan(const GLAY_InlineEnv * env, const GLAY_Box * ruby, c
     }
     out->first = first;
     out->last = last;
-    r = items_of(&f, first, last, &items);
+    r = items_of(&f, first, last, false, &items);
   }
   else {
     /* 2.2 step 2: the consecutive misparented internal ruby boxes from `first`, with the white space between them. */
     out->first = first;
     out->last = run_end(env, first, NULL);
-    r = items_of(&f, first, out->last, &items);
+    r = items_of(&f, first, out->last, false, &items);
   }
   if (r == GLAY_OK) {
     space_fix(&items, false);
@@ -906,7 +884,7 @@ GLAY_Result glay__ruby_plan_run(const GLAY_InlineEnv * env, const GLAY_Box * fir
   f.error = error;
   out->first = first;
   out->last = last;
-  r = items_of(&f, first, last, &items);
+  r = items_of(&f, first, last, false, &items);
   if (r == GLAY_OK) {
     space_fix(&items, false);
     r = segments_of(&f, &items);

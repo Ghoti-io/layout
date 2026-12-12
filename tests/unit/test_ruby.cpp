@@ -297,45 +297,13 @@ TEST(Ruby, RefusalsNameTheirStep) {
           "", "ruby-merge: merge or auto over annotations of a level that differ in style", "1b"},
       {"<ruby style='ruby-merge:merge'><rb>X</rb><rb style='ruby-align:start'>X</rb><rt>pp</rt><rt>pp</rt></ruby>", "",
           "ruby-merge: merge or auto over annotations of a level that differ in style", "1b"},
-      {"<ruby><rb>X</rb><rb>X</rb><rt>p</rt><rt>p</rt><rtc style='display:ruby-text-container'>pppp</rtc></ruby>", "",
-          "a spanning ruby annotation over bases that another level annotates one by one", "1b"},
-      // A ruby column is as wide as its base's glyphs in layout-inline, its margin box in CSS (3.1.1); the annotations
-      // stand on a base's margin box (Block-axis Interlinear Layout), layout-inline's on its content area and on its
-      // text where that reaches further.
+      // A ruby column is as wide as its base's glyphs in layout-inline, its margin box in CSS (3.1.1).
       {"<ruby>X<span style='padding:0 2px'>X</span><rt>p</rt></ruby>", "",
           "inline-axis margin, border or padding on a ruby base or an inline box in one", "1b"},
       {"<ruby><rb style='padding:0 5px'>X</rb><rt>pppp</rt></ruby>", "",
           "inline-axis margin, border or padding on a ruby base or an inline box in one", "1b"},
-      {"<ruby><rb style='padding:3px 0'>X</rb><rt>p</rt></ruby>", "", "block-axis margin, border or padding on a ruby base", "1b"},
-      {"<ruby>X<span style='font-size:30px'>X</span><rt>pp</rt></ruby>", "",
-          "ruby base content whose content area reaches past its base's", "1b"},
-      {"<ruby>X<span style='vertical-align:super'>X</span><rt>pp</rt></ruby>", "",
-          "vertical-align other than baseline on an inline box in a ruby base", "1b"},
-      // An annotation's inline-axis edges are laid out (Ruby.AnAnnotationsEdgesAreInItsColumn), its block-axis ones not.
-      {"<ruby>XX<rt style='margin-top:2px'>pp</rt></ruby>", "", "block-axis margin, border or padding on a ruby annotation", "1b"},
-      {"<ruby>XX<rt style='border-bottom:1px solid'>pp</rt></ruby>", "",
-          "block-axis margin, border or padding on a ruby annotation", "1b"},
-      // layout-inline moves an annotation's text the opposite way to its own vertical-align.
-      {"<ruby>XX<rt style='vertical-align:3px'>pp</rt></ruby>", "",
-          "vertical-align other than baseline on a ruby annotation (layout-inline", "1b"},
-      {"<ruby>XX<rt style='vertical-align:text-top'>pp</rt></ruby>", "",
-          "vertical-align other than baseline on a ruby annotation (layout-inline", "1b"},
       {"<ruby><rb style='ruby-align:start'>X</rb><rb>X</rb><rtc style='display:ruby-text-container'>pppppp</rtc></ruby>", "",
           "ruby-align differing among the ruby bases one annotation spans", "1b"},
-      // Inline boxes and atomic inlines in an annotation are laid out (Ruby.InlineBoxesInAnAnnotation), on its baseline and in
-      // its content area.
-      {"<ruby>XX<rt>p<span style='vertical-align:2px'>p</span></rt></ruby>", "",
-          "vertical-align other than baseline on a box in a ruby annotation", "1b"},
-      {"<ruby>XX<rt>p<span style='vertical-align:super'><span>p</span></span></rt></ruby>", "",
-          "vertical-align other than baseline on a box in a ruby annotation", "1b"},
-      {"<ruby>XX<rt>p<span style='font-size:20px'>p</span></rt></ruby>", "",
-          "ruby annotation content whose content area reaches past its annotation's", "1b"},
-      {"<ruby>XX<rt>p<span style='display:contents;font-size:20px'>p</span></rt></ruby>", "",
-          "ruby annotation content whose content area reaches past its annotation's", "1b"},
-      {"<ruby>XX<rt>p<span style='display:inline-block;width:4px;height:20px'></span></rt></ruby>", "",
-          "an atomic inline in a ruby annotation whose margin box reaches past the content area of the box it is in", "1b"},
-      {"<ruby>XX<rt>p<span style='display:inline-block;width:4px;height:4px;vertical-align:1px'></span></rt></ruby>", "",
-          "vertical-align other than baseline on a box in a ruby annotation", "1b"},
       {"<ruby style='ruby-position:inter-character'>XX<rt>p<span style='display:inline-block;width:4px;height:4px'></span></rt>"
        "</ruby>",
           "", "an atomic inline in an inter-character ruby annotation", "3"},
@@ -345,7 +313,7 @@ TEST(Ruby, RefusalsNameTheirStep) {
           "margin, border or padding on an inter-character ruby annotation or a box in one", "markup"},
       {"<ruby style='ruby-position:inter-character'>XX<rt style='padding-top:1px'>pp</rt></ruby>", "",
           "margin, border or padding on an inter-character ruby annotation or a box in one", "markup"},
-      // layout-inline moves a base's text by its ruby-align, not an object it begins with.
+      // layout-inline moves a base's text by its ruby-align, not an object it begins with that does not start its line.
       {"<ruby> <span style='display:inline-block;width:20px;height:16px'></span>X<rt>pppppppp</rt></ruby>", "",
           "an atomic inline first in a ruby base whose ruby-align is not start", "1b"},
       {"<ruby style='ruby-align:center'><span style='display:inline-block;width:20px;height:16px'></span>X<rt>pppppppp</rt>"
@@ -356,23 +324,9 @@ TEST(Ruby, RefusalsNameTheirStep) {
        "style='ruby-align:center'>pppppp</rt></ruby>X<ruby>XX<rt>pppppp</rt></ruby>"
        "<ruby><span style='display:inline-block;width:20px;height:16px'></span>XX<rt>pppppppp</rt></ruby>", "",
           "an atomic inline first in a ruby base whose ruby-align is not start", "1b"},
-      // CSS Ruby 1 stands an annotation on its base's margin box, layout-inline on an object that reaches past it.
-      {"<ruby>X<span style='display:inline-block;width:20px;height:20px'></span><rt>pp</rt></ruby>", "",
-          "an atomic inline in a ruby base whose margin box reaches past the base's content area", "1b"},
-      {"<ruby>X<span style='display:inline-block;width:20px;height:10px;vertical-align:-3px'></span><rt>pp</rt></ruby>", "",
-          "an atomic inline in a ruby base whose margin box reaches past the base's content area", "1b"},
-      {"<ruby>X<span style='display:inline-block;padding-bottom:10px'>X</span><rt>pp</rt></ruby>", "",
-          "an atomic inline in a ruby base whose margin box reaches past the base's content area", "1b"},
-      {"<ruby><ruby>X<rt>p</rt></ruby><rt>pp</rt></ruby>", "", "ruby inside a ruby base", "1b"},
-      // Nested ruby (Ruby.NestedRuby, Ruby.NestedRubyInItsOwnStyles): its bases in their own styles, and none empty.
-      {"<ruby>XX<rt>p<span style='display:ruby-text'>q</span></rt></ruby>", "", "an annotation with no base in a nested ruby", "1b"},
-      {"<ruby>XX<rt>p<ruby><rb>X</rb><rb>\n</rb><rt>q</rt><rt>q</rt></ruby></rt></ruby>", "div,rt{white-space-collapse:preserve-breaks}",
-          "a nested ruby whose bases are white space its annotation's white space processing removes", "1b"},
-      // What a nested ruby holds is refused as in any ruby.
-      {"<ruby>XX<rt>p<ruby>X<rt><span style='vertical-align:1px'>p</span></rt></ruby></rt></ruby>", "",
-          "vertical-align other than baseline on a box in a ruby annotation", "1b"},
-      {"<ruby>XX<rt>p<ruby><rb style='vertical-align:1px'>X</rb><rt>q</rt></ruby></rt></ruby>", "",
-          "vertical-align other than baseline on a box in a ruby annotation", "1b"},
+      // layout-inline stands a nested ruby's annotations on its bases' text, not on their boxes.
+      {"<ruby>XX<rt>p<ruby><rb style='margin:3px 0'>X</rb><rt>q</rt></ruby></rt></ruby>", "",
+          "block-axis margin, border or padding on a base of a nested ruby", "1b"},
       // In flow, inlinified (Ruby.ABlockInsideIsInlinified); out of flow, not built.
       {"<ruby>X<span style='float:left'>X</span><rt>p</rt></ruby>", "", "float on a box inside a ruby box", "7"},
       {"<ruby>X<span style='position:absolute'>X</span><rt>p</rt></ruby>", "",
@@ -381,8 +335,6 @@ TEST(Ruby, RefusalsNameTheirStep) {
       // A.1), whatever its own.
       {"<ruby style='ruby-align:space-between'>XX<rt>p p</rt></ruby>", "rt{text-justify:inter-word}",
           "ruby-align: space-around or space-between on a ruby annotation whose text-justify is not ruby", "1b"},
-      // A block ruby's ruby container is a ruby as any other (Ruby.ABlockRuby).
-      {"<span style='display:block ruby'><ruby>X<rt>p</rt></ruby><rt>pp</rt></span>", "", "ruby inside a ruby base", "1b"},
       {"<span style='display:block ruby'>X<span style='float:left'>X</span><rt>p</rt></span>", "", "float on a box inside a ruby box",
           "7"},
   };
@@ -482,9 +434,8 @@ TEST(Ruby, ABlockRuby) {
 
 // A ::first-letter whose letter is in a ruby base is an inline box in the base (CSS Pseudo 4, 3.1: "the first letter of
 // the first formatted line"; a ruby base holds inline content), laid out with the ruby as any inline box there is: the
-// 40px base, the 20px annotation centered over it. One in a larger font reaches past its base's content area, where
-// layout-inline stands the annotation on its text and CSS Ruby 1 on the base's margin box (refused for 1b, as any
-// such content in a base is).
+// 40px base, the 20px annotation centered over it. One in a larger font reaches past its base's content area, and the
+// annotation stands on it (Ruby.ContentPastABaseOrAnAnnotationGrowsTheirs).
 TEST(Ruby, AFirstLetterInsideIsLaidOut) {
   {
     Page p("<div>Y<ruby id=r>XX<rt id=t>pp</rt></ruby>Y</div>", std::string(kBase) + "div::first-letter{color:red}", false, true);
@@ -495,11 +446,12 @@ TEST(Ruby, AFirstLetterInsideIsLaidOut) {
     EXPECT_EQ(l.at(p.el("#r")), R(20, 10, 40, 20));
     EXPECT_EQ(l.at(p.el("#t")), R(20, 0, 40, 10)); // its box spans the column
   }
-  Page p("<div><ruby>XX<rt>pp</rt></ruby>Y</div>", std::string(kBase) + "div::first-letter{font-size:40px}", false, true);
+  Page p("<div><ruby id=r>XX<rt id=t>pp</rt></ruby>Y</div>", std::string(kBase) + "div::first-letter{font-size:40px}", false, true);
   Context cx(p, false);
   Laid l;
   ASSERT_NO_FATAL_FAILURE(lay(l, cx));
-  EXPECT_TRUE(refused(cx, "ruby base content whose content area reaches past its base's", "1b")) << all(cx);
+  EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+  EXPECT_EQ(l.at(p.el("#t")), R(0, 0, 60, 10));
 }
 
 // CSS Ruby 1, 2.2: "Convert all forced line breaks inside ruby annotations (regardless of 'white-space' value) as defined
@@ -962,6 +914,58 @@ TEST(Ruby, NestedRuby) {
     EXPECT_EQ(l.at(p.el("#t2")), R(20, under ? 40 : 46, 80, 10)) << under;
     EXPECT_EQ(l.at(p.el("#u2")), R(50, under ? 50 : 40, 20, 6)) << under;
   }
+}
+
+// A ruby in a ruby base (CSS Ruby 1, 3.1): the inner annotation stands against its base, the outer one past it over the
+// whole outer base; and a level that annotates bases one by one is stood past likewise by a spanning one.
+TEST(Ruby, ARubyInABaseAndASpanOverAnnotatedBases) {
+  Page p("<div id=a>Y<ruby id=r><ruby id=n>XX<rt id=u>pp</rt></ruby>XX<rt id=t>pp</rt></ruby><span id=y>Y</span></div>"
+         "<div id=b>Y<ruby><span id=b1 class=b>XX</span><span id=b2 class=b>XX</span><rt id=t1>pp</rt><rt id=t2>pp</rt>"
+         "<span class=c id=s>pppp</span></ruby><span id=z>Y</span></div>"
+         "<div id=c>Y<span style='display:block ruby' id=k><ruby id=m>X<rt id=v>p</rt></ruby><rt id=w>pp</rt></span></div>",
+      std::string(kBase) + ".b{display:ruby-base} .c{display:ruby-text-container;font-size:10px;line-height:1}", false, true);
+  Context cx(p, false);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+  // 10px of inner annotation and 10px of outer over the 20px base.
+  EXPECT_EQ(l.at(p.el("#a")).h, px(40));
+  EXPECT_EQ(l.at(p.el("#n")), R(20, 20, 40, 20));
+  EXPECT_EQ(l.at(p.el("#u")), R(20, 10, 40, 10));
+  EXPECT_EQ(l.at(p.el("#t")).y, px(0));
+  EXPECT_EQ(l.at(p.el("#y")), R(100, 20, 20, 20));
+  EXPECT_EQ(l.at(p.el("#b")).h, px(40));
+  // The levels alternate: the annotated bases' over, the spanning one under, though its base ends where the second does.
+  EXPECT_EQ(l.at(p.el("#t1")).y, px(40));
+  EXPECT_EQ(l.at(p.el("#t2")).y, px(40));
+  EXPECT_EQ(l.at(p.el("#s")).y, px(70));
+  EXPECT_EQ(l.at(p.el("#v")).y, l.at(p.el("#w")).y + px(10));
+}
+
+// A ruby box a base or a base container does not take is wrapped in an anonymous ruby container there (CSS Ruby 1, 2.2
+// steps 2 and 3): in a base container, itself in an anonymous base. Its annotation stands against its own content.
+TEST(Ruby, MisparentedRubyInABaseOrBaseContainer) {
+  // (The HTML parser closes an rt at an rb or rt start tag: these are spans with ruby displays.)
+  Page p("<div id=a>Y<ruby><span class=b>X<span id=n class=b>p</span><span id=u class=t>q</span></span>"
+         "<span id=t class=t>pp</span></ruby>Y</div>"
+         "<div id=c>Y<ruby><span class=c><span class=b>XX</span><span id=u2 class=t>q</span></span><span id=t2 class=t>pp"
+         "</span><span id=t3 class=t>pp</span></ruby>Y</div>",
+      std::string(kBase) + ".b{display:ruby-base} .c{display:ruby-base-container} .t{display:ruby-text;font-size:10px;line-height:1}",
+      false, true);
+  Context cx(p, false);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+  EXPECT_EQ(l.at(p.el("#a")).h, px(40));
+  EXPECT_EQ(l.at(p.el("#n")), R(40, 20, 20, 20));
+  EXPECT_EQ(l.at(p.el("#u")), R(40, 10, 20, 10));
+  EXPECT_EQ(l.at(p.el("#t")), R(20, 0, 40, 10));
+  // In the container, the lone annotation annotates an empty anonymous base of its own, past the base before it.
+  EXPECT_EQ(l.at(p.el("#c")).h, px(40));
+  EXPECT_EQ(l.at(p.el("#u2")).y, px(50));
+  EXPECT_EQ(l.at(p.el("#t3")).y, px(40));
+  // Each column stacks its own: the annotation beside it, with nothing nested under it, stands on its base.
+  EXPECT_EQ(l.at(p.el("#t2")).y, px(50));
 }
 
 // Misparented internal ruby boxes in an annotation, and a base, base container or annotation container in an annotation
@@ -1576,4 +1580,150 @@ TEST(Ruby, NestedRubyInItsOwnStyles) {
   EXPECT_EQ(l.at(p.el("#w")), R(30, 78, 20, 10));
   EXPECT_EQ(l.at(p.el("#wb")), R(30, 78, 20, 10));
   EXPECT_EQ(l.at(p.el("#wu")), R(30, 72, 20, 6));
+}
+// An annotation's own vertical-align moves it off its annotation container's baseline (CSS Inline 3, 4.2; CSS Ruby 1,
+// "Styling Ruby Boxes" leaves an annotation an inline box), the track growing to hold it, and its block-axis margin,
+// border and padding are in its container's height ("Block-axis Interlinear Layout": the annotation container holds its
+// annotations' margin boxes). A box in an annotation or in a nested ruby is set off its baseline the same way. The
+// geometry: 20px Ahem, a 10px annotation (8px ascent, 2px descent) over a 40px base on a 20px line.
+TEST(Ruby, VerticalAlignAndBlockEdgesInAnAnnotation) {
+  struct Case {
+    const char * body;
+    Rect line, ruby, annotation, inner;
+  };
+  const Case cases[] = {
+      {"<ruby id=r>XX<rt id=t><span id=s>pp</span></rt></ruby>", R(0, 0, 1280, 30), R(20, 10, 40, 20), R(20, 0, 40, 10),
+          R(30, 0, 20, 10)},
+      {"<ruby id=r>XX<rt id=t style='vertical-align:3px'><span id=s>pp</span></rt></ruby>", R(0, 0, 1280, 33),
+          R(20, 13, 40, 20), R(20, 0, 40, 10), R(30, 0, 20, 10)},
+      {"<ruby id=r>XX<rt id=t style='vertical-align:-3px'><span id=s>pp</span></rt></ruby>", R(0, 0, 1280, 33),
+          R(20, 13, 40, 20), R(20, 3, 40, 10), R(30, 3, 20, 10)},
+      {"<ruby id=r style='ruby-position:under'>XX<rt id=t style='vertical-align:3px'><span id=s>pp</span></rt></ruby>",
+          R(0, 0, 1280, 33), R(20, 0, 40, 20), R(20, 20, 40, 10), R(30, 20, 20, 10)},
+      {"<ruby id=r>XX<rt id=t style='margin:2px 0'><span id=s>pp</span></rt></ruby>", R(0, 0, 1280, 34), R(20, 14, 40, 20),
+          R(20, 2, 40, 10), R(30, 2, 20, 10)},
+      {"<ruby id=r>XX<rt id=t style='border-bottom:1px solid;padding-top:2px;margin-top:4px'><span id=s>pp</span></rt></ruby>",
+          R(0, 0, 1280, 37), R(20, 17, 40, 20), R(20, 4, 40, 13), R(30, 6, 20, 10)},
+      {"<ruby id=r>XX<rt id=t>p<span id=s style='vertical-align:2px'>p</span></rt></ruby>", R(0, 0, 1280, 32),
+          R(20, 12, 40, 20), R(20, 2, 40, 10), R(40, 0, 10, 10)},
+  };
+  for (const Case & k : cases) {
+    Page p(std::string("<div id=a>Y") + k.body + "Y</div>", kBase, false, true);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << k.body << ": " << all(cx);
+    EXPECT_EQ(l.at(p.el("#a")), k.line) << k.body;
+    EXPECT_EQ(l.at(p.el("#r")), k.ruby) << k.body;
+    EXPECT_EQ(l.at(p.el("#t")), k.annotation) << k.body;
+    EXPECT_EQ(l.at(p.el("#s")), k.inner) << k.body;
+  }
+  // In a nested ruby: a box of its annotation, and its base, are set off their baselines too.
+  for (const auto & [body, height] : {
+           std::pair<const char *, int>{"<ruby>XX<rt>p<ruby>X<rt><span>p</span></rt></ruby></rt></ruby>", 40},
+           {"<ruby>XX<rt>p<ruby>X<rt><span style='vertical-align:3px'>p</span></rt></ruby></rt></ruby>", 43},
+           {"<ruby>XX<rt>p<ruby><rb style='vertical-align:3px'>X</rb><rt>q</rt></ruby></rt></ruby>", 43},
+           // A box's edges in an annotation whose bounds take them (`line-fit-edge: text`): the track holds them.
+           {"<ruby>XX<rt>p<span style='line-fit-edge:text;padding:3px 0'>p</span></rt></ruby>", 36},
+           {"<ruby>XX<rt>p<span style='line-fit-edge:text;margin:3px 0'>p</span></rt></ruby>", 36}}) {
+    Page p(std::string("<div id=a>Y") + body + "Y</div>", kBase, false, true);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << body << ": " << all(cx);
+    EXPECT_EQ(l.at(p.el("#a")), R(0, 0, 1280, height)) << body;
+  }
+}
+
+// Content that reaches past the content area of its ruby base or annotation: the annotation stands outside the taller
+// content of its base, and an annotation's track grows to hold its taller content, as in Chromium. A base's own block
+// margin, border and padding are in what its annotation stands on (the base container holds its bases' margin boxes).
+TEST(Ruby, ContentPastABaseOrAnAnnotationGrowsTheirs) {
+  struct Case {
+    const char * body;
+    Rect line, annotation, inner;
+  };
+  const Case cases[] = {
+      {"<ruby>XX<rt id=t>p<span id=s style='font-size:20px'>p</span></rt></ruby>", R(0, 0, 1280, 40), R(20, 8, 40, 10),
+          R(35, 0, 20, 20)},
+      {"<ruby>XX<rt id=t>p<span id=s style='display:inline-block;width:4px;height:20px'></span></rt></ruby>",
+          R(0, 0, 1280, 42), R(20, 12, 40, 10), R(43, 0, 4, 20)},
+      {"<ruby>X<span id=s style='font-size:30px'>X</span><rt id=t>pp</rt></ruby>", R(0, 0, 1280, 40), R(20, 0, 50, 10),
+          R(40, 10, 30, 30)},
+      {"<ruby><rb id=s style='padding:3px 0'>X</rb><rt id=t>p</rt></ruby>", R(0, 0, 1280, 33), R(20, 0, 20, 10),
+          R(20, 10, 20, 26)},
+      {"<ruby><rb id=s style='margin:3px 0'>X</rb><rt id=t>p</rt></ruby>", R(0, 0, 1280, 33), R(20, 0, 20, 10),
+          R(20, 13, 20, 20)},
+      {"<ruby>X<span id=s style='display:inline-block;width:20px;height:30px'></span><rt id=t>pp</rt></ruby>",
+          R(0, 0, 1280, 44), R(20, 0, 40, 10), R(40, 10, 20, 30)},
+  };
+  for (const Case & k : cases) {
+    Page p(std::string("<div id=a>Y") + k.body + "Y</div>", kBase, false, true);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << k.body << ": " << all(cx);
+    EXPECT_EQ(l.at(p.el("#a")), k.line) << k.body;
+    EXPECT_EQ(l.at(p.el("#t")), k.annotation) << k.body;
+    EXPECT_EQ(l.at(p.el("#s")), k.inner) << k.body;
+  }
+}
+// An atomic inline first in a ruby base that is spread in a wider column and starts its line is where its glyph is: the
+// room before it (CSS Ruby 1, 4.3, `ruby-align`) comes before the object as before a letter. A 20px object under an
+// 80px annotation: `start` leaves it at the column's start, `space-around` and `center` put it past the room before it.
+TEST(Ruby, AnAtomicInlineFirstInASpreadBaseIsAtItsGlyph) {
+  const std::pair<const char *, int> cases[] = {{"start", 0}, {"space-around", 30}, {"center", 30}};
+  for (const auto & [align, x] : cases) {
+    Page p(std::string("<div><ruby style='ruby-align:") + align +
+               "'><span id=s style='display:inline-block;width:20px;height:16px'></span><rt>pppppppp</rt></ruby>Y</div>",
+        kBase, false, true);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << align << ": " << all(cx);
+    EXPECT_EQ(l.at(p.el("#s")).x, x * 64) << align;
+  }
+}
+// A base with no text in a nested ruby (CSS Ruby 1, 2.3.2's anonymous empty base, or one its annotation's white space
+// processing removes) is an object of no advance in the annotation, as one of the paragraph is, its annotation over it.
+TEST(Ruby, ANestedRubyOfAnEmptyBase) {
+  struct Case {
+    const char * body;
+    const char * style;
+    int x;
+  };
+  const Case cases[] = {
+      {"<ruby>XX<rt id=t>p<span id=s style='display:ruby-text'>q</span></rt></ruby>", "", 40},
+      {"<ruby>XX<rt id=t><span id=s style='display:ruby-text'>q</span></rt></ruby>", "", 35},
+      // The empty base before the text it is in.
+      {"<ruby>XX<rt id=t><span id=s style='display:ruby-text'>q</span>p</rt></ruby>", "", 30},
+      {"<ruby>XX<rt id=t>p<ruby><rb>X</rb><rb>\n</rb><rt>q</rt><rt id=s>q</rt></ruby></rt></ruby>",
+          "div,rt{white-space-collapse:preserve-breaks}", 45},
+  };
+  for (const Case & k : cases) {
+    Page p(std::string("<div id=a>Y") + k.body + "Y</div>", std::string(kBase) + k.style, false, true);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << k.body << ": " << all(cx);
+    // The line grows by the nested annotation's track over the annotation's, over the base.
+    EXPECT_EQ(l.at(p.el("#a")), R(0, 0, 1280, 40)) << k.body;
+    EXPECT_EQ(l.at(p.el("#t")), R(20, 10, 40, 10)) << k.body;
+    EXPECT_EQ(l.at(p.el("#s")), R(k.x, 0, 10, 10)) << k.body;
+  }
+}
+// An annotation's own text rules are its own, not the base paragraph's (CSS Text 3, 4: `tab-size` is the element's): a
+// preserved tab in an `rt` of tab-size 2 goes to a stop every two of the block container's 20px spaces (not the
+// paragraph's eight).
+TEST(Ruby, AnAnnotationsTextRulesAreItsOwn) {
+  const std::pair<const char *, int> cases[] = {{"tab-size:2", 50}, {"tab-size:4", 90}};
+  for (const auto & [rule, width] : cases) {
+    Page p(std::string("<div>Y<ruby>X<rt id=t style='white-space-collapse:preserve;") + rule + "'><span id=s>p\tp</span></rt></ruby>Y</div>",
+        kBase, false, true);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << rule << ": " << all(cx);
+    EXPECT_EQ(l.at(p.el("#s")).w, width * 64) << rule;
+  }
 }

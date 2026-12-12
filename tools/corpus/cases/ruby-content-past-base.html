@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ruby-content-past-base</title>
+<meta name="spec" content="css-ruby-1 Block-axis Interlinear Layout">
+<meta name="assert" content="Content in a ruby base or an annotation that reaches past its content area (a taller font) does not overlap the annotations: they stand outside it, and an annotation's track grows to hold it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+rt { font-size: 10px; line-height: 1; }
+ruby { ruby-overhang: spaces; }
+</style>
+<div id="a">Y<ruby>X<span id="s" style="font-size: 30px">X</span><rt id="t">pp</rt></ruby><span id="y">Y</span></div>
+<div id="b">Y<ruby>X<rt id="u">p<span id="v" style="font-size: 20px">p</span></rt></ruby><span id="w">Y</span></div>
+<div id="z">X</div>
