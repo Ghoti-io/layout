@@ -1214,14 +1214,6 @@ TEST(InitialLetter, AFirstMostInlineBox) {
     EXPECT_EQ(l.at(p.el("#l")).h, px(20)) << normal[i];
   }
   {
-    // In a first-child inline box whose own initial-letter is not normal (refused, so laid out as normal): normal.
-    Page p("<div id=a><em><span id=l>XX</span></em></div>", std::string(kBase) + "em{initial-letter:2 1001} #l{initial-letter:2}");
-    Context cx(p, false);
-    Laid l;
-    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
-    EXPECT_EQ(l.at(p.el("#l")).h, px(20));
-  }
-  {
     // An outside marker is outside the line: the first box in the list item's content is first-most.
     Page p("<ul style='margin:0;padding:0'><li id=a><span id=l>XX</span> XX</li></ul>", std::string(kBase) + "#l{initial-letter:2}");
     Context cx(p);
@@ -1614,16 +1606,6 @@ TEST(InitialLetter, AnAtomicInitialLetter) {
     EXPECT_EQ(l.at(p.el("#u")).x, px(40));
   }
   {
-    // A refused one is an ordinary atomic inline: its height its content's, on the baseline.
-    Page p("<div id=a><span id=l>X</span> XX</div><div id=b><span id=m>X</span> XX</div>",
-        std::string(kBase) + "div{width:200px} span{display:inline-block} #l{initial-letter:1001} #m{initial-letter:1001;initial-letter-wrap:all}");
-    Context cx(p, false);
-    Laid l;
-    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
-    EXPECT_EQ(l.at(p.el("#l")), R(0, 0, 20, 20));
-    EXPECT_EQ(l.at(p.el("#m")).h, px(20));
-  }
-  {
     // Its margin box is what the lines keep clear of: 5px before it and 3px after.
     Page p("<div id=a><span id=l>X</span> <span id=s>XX</span> XX XX XX <span id=t>XX</span></div>",
         std::string(kBase) + "#a{width:200px} #l{display:inline-block;initial-letter:2;margin:0 3px 0 5px}");
@@ -1854,9 +1836,9 @@ TEST(InitialLetter, Refusals) {
       {"<div id=a>XX</div>", "#a::first-letter{initial-letter:2.5}",
           nullptr},
       {"<div id=a>XX</div>", "#a::first-letter{initial-letter:2 3}", nullptr},
-      {"<div id=a>XX</div>", "#a::first-letter{initial-letter:1001}", "initial-letter: a size or sink past a thousand lines (1b)"},
-      {"<div id=a>XX</div>", "#a::first-letter{initial-letter:2 1001}",
-          "initial-letter: a size or sink past a thousand lines (1b)"},
+      // No most number of lines (CSS Inline 3, 7.2): InitialLetter.ASizeAndASinkHaveNoMostNumberOfLines.
+      {"<div id=a>XX</div>", "#a::first-letter{initial-letter:1001}", nullptr},
+      {"<div id=a>XX</div>", "#a::first-letter{initial-letter:2 1001}", nullptr},
       {"<div id=a>XX</div>", "#a::first-letter{initial-letter:2;initial-letter-align:border-box leading}", nullptr},
       {"<div id=a>XX</div>", "#a::first-letter{initial-letter:2;initial-letter-align:border-box ideographic}", nullptr},
       {"<div id=a>XX</div>", "#a::first-letter{initial-letter:2;initial-letter-wrap:grid}", nullptr},
@@ -2574,4 +2556,59 @@ TEST(InitialLetter, ItsLastLineStaysWholeInAColumn) {
   EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
   EXPECT_EQ(l.rects[p.el("#s")], (std::vector<Rect>{R(45, 0, 45, 180), R(0, 0, 45, 180)}));
   EXPECT_EQ(l.at(p.el("#a")).w, px(90));
+}
+
+// css-inline-3 gives a size and a sink no upper bound. A letter of 1001 lines of 20px is set so its cap height reaches the
+// last line's baseline; one sunk 1001 lines is placed as one of 2 lines sunk 3 is. Past what can be computed the layout
+// fails with GLAY_ERR_LIMIT: past INT32_MAX lines, and where the glyphs at the size needed are past what layout-inline
+// holds.
+TEST(InitialLetter, ASizeAndASinkHaveNoMostNumberOfLines) {
+  struct Case {
+    const char * value;
+    const char * more;
+    Rect letter;
+  };
+  const Case cases[] = {
+      {"1001", "", R(0, 0, 50040, 25020)},
+      {"2 1001", "", R(0, 0, 90, 45)},
+      {"2 3", "", R(0, 0, 90, 45)},
+      {"1001", "display:inline-block;", R(0, 0, 40, 20016)},
+      {"1001", "initial-letter-align:border-box alphabetic;", R(0, 0, 40032, 20016)},
+      {"1000000", "display:inline-block;", R(0, 0, 40, 19999996)},
+  };
+  for (const Case & k : cases) {
+    Page p("<div id=a><span id=s>XX</span> XX XX XX</div>",
+        std::string(kBase) + "#a{width:200px} #s{" + k.more + "initial-letter:" + k.value + "}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx)) << k.value << " " << k.more;
+    EXPECT_EQ(l.at(p.el("#s")), k.letter) << k.value << " " << k.more;
+  }
+  const char * const past = "An initial letter's size or sink is past INT32_MAX lines";
+  const char * const scale = "a length is outside the range this paragraph's scale holds";
+  struct Limit {
+    const char * value;
+    const char * more;
+    const char * message;
+  };
+  const Limit limits[] = {
+      {"1e12", "", past},
+      {"1e12 raise", "", past},
+      {"calc(infinity)", "", past},
+      {"calc(infinity) 1", "", past},
+      {"calc(infinity)", "display:inline-block;", past},
+      {"1e308 1", "display:inline-block;", past},
+      {"1000000", "", scale},
+      {"1000000", "initial-letter-align:border-box alphabetic;", scale},
+  };
+  for (const Limit & k : limits) {
+    Page p("<div id=a><span id=s>XX</span> XX XX XX</div>",
+        std::string(kBase) + "#a{width:200px} #s{" + k.more + "initial-letter:" + k.value + "}");
+    Context cx(p);
+    Laid l;
+    GLAY_Environment env = viewport();
+    GLAY_Error e{};
+    EXPECT_EQ(glay_context_layout(cx.c, &env, &l.result, &e), GLAY_ERR_LIMIT) << k.value << " " << k.more;
+    EXPECT_STREQ(e.message, k.message) << k.value << " " << k.more;
+  }
 }

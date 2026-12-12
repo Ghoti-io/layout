@@ -19,8 +19,8 @@
  */
 
 // Ruby (step 3.3h; CSS Ruby 1): box generation, the anonymous ruby boxes and pairing (2.2, 2.3), and the layout of
-// bases and annotations in their columns through layout-inline's annotations (3), with the refusals of what
-// layout-inline cannot lay out (1b).
+// bases and annotations in their columns through layout-inline's annotations (3), with the refusals of what another step
+// builds.
 
 #include "test_helpers.h"
 
@@ -276,8 +276,7 @@ TEST(Ruby, VerticalText) {
   EXPECT_EQ(l.at(p.el("#t3")), R(20, 220, 10, 40));
 }
 
-// What layout-inline cannot lay out is refused for it (1b), and what another step builds for that step, each by name;
-// the ruby is then laid out as the inline boxes it is made of.
+// What another step builds is refused for that step, by name; the ruby is then laid out as the inline boxes it is made of.
 TEST(Ruby, RefusalsNameTheirStep) {
   const struct {
     const char * body;
@@ -285,13 +284,6 @@ TEST(Ruby, RefusalsNameTheirStep) {
     const char * feature;
     const char * step;
   } cases[] = {
-      // A merged ruby nested in an annotation that a forced break divides with its base, wrappable or not: layout-inline
-      // gives the piece's later merged annotations the first one's base box.
-      {"<ruby><rb>XXXXXXXX<br>XXXXXXXX</rb><rt style='white-space:normal'>p p p p <ruby style='ruby-merge:merge'><rb>p</rb><rb>p</rb>"
-       "<rt>r</rt><rt>s</rt></ruby> p</rt></ruby>",
-          "", "ruby-merge: merge in a ruby nested in a ruby annotation whose base a forced break divides", "1b"},
-      {"<ruby><rb>XXXXXXXX<br>XXXXXXXX</rb><rt>p <ruby style='ruby-merge:merge'><rb>p</rb><rb>p</rb><rt>r</rt><rt>s</rt></ruby></rt></ruby>",
-          "", "ruby-merge: merge in a ruby nested in a ruby annotation whose base a forced break divides", "1b"},
       // In flow, inlinified (Ruby.ABlockInsideIsInlinified); out of flow, not built.
       {"<ruby>X<span style='float:left'>X</span><rt>p</rt></ruby>", "", "float on a box inside a ruby box", "7"},
       {"<ruby>X<span style='position:absolute'>X</span><rt>p</rt></ruby>", "",
@@ -2304,5 +2296,40 @@ TEST(Ruby, PercentagesInAnInterCharacterColumnOnItsLine) {
     EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
     EXPECT_EQ(l.at(p.el("#i")), k.atom) << k.open << k.sheet;
     EXPECT_EQ(l.at(p.el("#t")), k.annotation) << k.open << k.sheet;
+  }
+}
+
+// A merged ruby nested in an annotation that a forced break divides keeps each annotation over its own base on the piece
+// it goes to (CSS Ruby 1, 4.2, "Breaking Within Bases"): "rrrr" and "s" share one 50px track over a 50px container,
+// whose two 10px bases are widened to 25px each, wrappable or not. Under `separate` the first base is widened to "rrrr".
+TEST(Ruby, AMergedRubyNestedInADividedAnnotationIsMerged) {
+  struct Case {
+    const char * merge;
+    const char * head;
+    double y;
+    double second; // where the second base begins
+    double first;  // the first one's width
+  };
+  const char * const wrap = "<ruby><rb>XXXXXXXX<br>XXXXXXXX</rb><rt style='white-space:normal'>p p p p ";
+  const char * const whole = "<ruby><rb>XXXXXXXX<br>XXXXXXXX</rb><rt>p ";
+  const Case cases[] = {
+      {"merge", wrap, 50, 80, 25},
+      {"merge", whole, 10, 80, 25},
+      {"auto", wrap, 50, 80, 25},
+      {"auto", whole, 10, 80, 25},
+      {"separate", wrap, 50, 95, 40},
+      {"separate", whole, 10, 95, 40},
+  };
+  for (const Case & k : cases) {
+    Page p(std::string("<div id=a>") + k.head + "<ruby id=n style='ruby-merge:" + k.merge +
+               "'><rb id=b>p</rb><rb id=c>p</rb><rt id=m>rrrr</rt><rt id=s>s</rt></ruby> p</rt></ruby></div>",
+        kBase, false, true);
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.rects[p.el("#b")], std::vector<Rect>{R(55, k.y, k.first, 10)}) << k.merge << " " << k.head;
+    EXPECT_EQ(l.rects[p.el("#c")], std::vector<Rect>{R(k.second, k.y, k.second == 95 ? 10 : 25, 10)}) << k.merge << " " << k.head;
+    EXPECT_EQ(l.rects[p.el("#m")], std::vector<Rect>{R(55, k.y - 10, 40, 10)}) << k.merge << " " << k.head;
+    EXPECT_EQ(l.rects[p.el("#s")], std::vector<Rect>{R(95, k.y - 10, 10, 10)}) << k.merge << " " << k.head;
   }
 }

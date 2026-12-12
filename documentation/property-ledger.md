@@ -452,7 +452,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `image-orientation` | css-images | layout | 3 | 5 | implemented (not-a-length, not-a-length) |  | it swaps the natural width and height of a quarter-turned image |
 | `image-rendering` | css-images | paint | - | 5 |  |  |  |
 | `image-resolution` | css-images-4 | layout | 3 | 5 | implemented (not-a-length, not-a-length) |  | it scales the natural size |
-| `initial-letter` | css-inline | layout | 3 | - | implemented (not-a-length, not-a-length) |  | an initial letter is an exclusion that layout composes from ordinary paragraphs (3); a size or sink past a thousand lines is refused for layout-inline (1b) |
+| `initial-letter` | css-inline | layout | 3 | - | implemented (not-a-length, not-a-length) |  | an initial letter is an exclusion that layout composes from ordinary paragraphs (3) |
 | `initial-letter-align` | css-inline | inline | 3 | - | implemented (not-a-length, not-a-length) |  | the alignment points are layout-inline's: its sizing of an inline letter's glyphs, and the root inline box's points, to which layout aligns an atomic letter and any letter's border box |
 | `initial-letter-wrap` | css-inline | inline | 3 | - | implemented (saturate, up) | yes | none, first, all, grid and a length through layout-inline's exclusion (3); an atomic initial letter's glyph outline is read as its margin box |
 | `inline-size` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |

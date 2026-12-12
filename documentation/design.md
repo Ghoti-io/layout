@@ -411,7 +411,7 @@ by hand, in the same way.
 | Flex, grid and subgrid | 6 | |
 | Floats, clearance, exclusions, `shape-outside` | 7 | with layout-inline's exclusions in vertical writing modes and with text on both sides |
 | Tables, multi-column, pagination, regions and fragmentation | 7 | |
-| Ruby: `display: ruby` and the internal ruby boxes, the anonymous ruby boxes and pairing, `ruby-position`, `ruby-align`, `ruby-merge`, `ruby-overhang` | 3 | built (3.3h, 3.9f); one combination layout-inline cannot lay out is refused for it (1b, §12) |
+| Ruby: `display: ruby` and the internal ruby boxes, the anonymous ruby boxes and pairing, `ruby-position`, `ruby-align`, `ruby-merge`, `ruby-overhang` | 3 | built (3.3h, 3.9f) |
 | Vertical rhythm, line grids, text inside a shape, round displays | 7 | no pinned browser lays these out: built from the spec text with written cases |
 | The HTML Standard's rendering rules that have no computed value, which markup's opt-in presentational hints report rather than map: aligning descendants for an `align` attribute and an image's `align=middle` on the parent baseline (3, through `gmark_css_html_alignment()`); which box an image makes from its loading state, the widgets' rendering and intrinsic sizes (`field-sizing`, a `textarea`'s `cols` and `rows`), a `marquee`'s natural height (3); `clear` on an inline `br` (7); `col`, `colgroup`, `colspan` and `rowspan` (7); frameset grids (7) | 3, 7 | markup's legacy value parsers read the attributes |
 | The Quirks Mode Standard: quirks mode's block quirks (3.2), the line height calculation and blocks-ignore-line-height quirks (3.3e), the table quirks (7) | 3, 7 | the document mode is a layout context option; the block quirks and the line height quirks are applied (§12), and the table quirks act on content refused until their step builds it |
@@ -2085,14 +2085,9 @@ its own annotations are found there. In a merged annotation, whose text is its
 siblings' set one after another, a sibling's text begins after those of the
 siblings before it.
 
-One case is not laid out: a nested ruby's annotations set as one (`ruby-merge:
-merge`), in an annotation whose base a forced break divides, wrappable or not.
-layout-inline gives every later sibling of a merged annotation in a line's
-piece the first one's base box and then refuses the paragraph, so layout sets
-those annotations each over its own base and refuses `merge` (1b). Under
-`ruby-merge: auto` they are set so without a refusal, which `auto` leaves to the
-UA. A minimal input: `<ruby><rb>XXXXXXXX<br>XXXXXXXX</rb><rt>p <ruby
-style="ruby-merge: merge"><rb>p</rb><rb>p</rb><rt>r</rt><rt>s</rt></ruby></rt></ruby>`.
+A ruby nested there whose annotations are set as one (`ruby-merge: merge` or
+`auto`) is merged like any other: each of its annotations keeps its own base on
+the piece it goes to.
 
 A ruby container, base container or base set off the baseline by
 `vertical-align` is an inline box like any other ("Styling Ruby Boxes"), and
@@ -2720,9 +2715,15 @@ is sized from it; under `border-box` alignment, where the box's edges are the
 alignment points (7.3), the font size is the one at which the trimmed area
 spans them.
 
-Refused: a size or sink past a thousand lines (1b). That is a fixed limit, not
-a feature waiting: layout-inline bounds the work a letter's exclusion takes. A
-refused one is laid out as an ordinary `::first-letter`. A line beside a letter that leaves it no room
+CSS Inline 3 gives a size and a sink no upper bound, and neither has one here
+short of what can be computed. A size or a sink past `INT32_MAX` lines, one that
+`calc()` made infinite included, fails the layout with `GLAY_ERR_LIMIT`, its
+field `initial-letter`, on every target. A letter whose glyphs at the size it
+needs are past what layout-inline holds fails it with `GLAY_ERR_LIMIT`, its
+field `layout-inline` (above, the range of a length). A box taller than the
+range of a length is saturated, as any box is.
+
+A line beside a letter that leaves it no room
 goes on below, where there is some, as a line beside a float does (CSS 2 §9.5):
 below the letter's margin box, or under `all` the first band its outline
 leaves room in; so does one whose room beside the letter is too short for what

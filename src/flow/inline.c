@@ -977,6 +977,7 @@ static Verdict read_indent(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_
 typedef struct Initial {
   double size;
   size_t sink;
+  bool past; /* the size or the sink is past INT32_MAX lines, which initial_limit() reports */
 } Initial;
 
 static bool number_of(const GMARK_CSS_Value * v) {
@@ -989,6 +990,7 @@ static Verdict read_initial(const GLAY_InlineEnv * env, const GMARK_CSS_Computed
   size_t n = v ? (v->kind == GMARK_CSS_VAL_LIST ? v->child_count : 1) : 0;
   out->size = 0;
   out->sink = 0;
+  out->past = false;
   if (glay__is_keyword(v, "normal")) {
     return ok_verdict();
   }
@@ -1010,17 +1012,20 @@ static Verdict read_initial(const GLAY_InlineEnv * env, const GMARK_CSS_Computed
     return impossible("markup gave an initial-letter that is not normal or a size with a sink", "initial-letter");
   }
   out->size = size->number;
-  /* (layout-inline takes a size and a sink of at most a thousand lines.) */
   {
     double lines = !sink || glay__is_keyword(sink, "drop") ? floor(size->number)
                    : glay__is_keyword(sink, "raise")       ? 1
                                                            : sink->number;
-    if (size->number > 1000 || lines > 1000) {
-      return refused("initial-letter: a size or sink past a thousand lines", "1b");
-    }
-    out->sink = (size_t)lines;
+    /* layout-inline counts lines in a size_t and places the letter in doubles: one bound on every target, for a size
+       that calc() made infinite too. */
+    out->past = !(size->number <= (double)INT32_MAX && lines <= (double)INT32_MAX);
+    out->sink = out->past ? 0 : (size_t)(int32_t)lines; /* (32 bits: x87 is not used, check-no-x87) */
   }
   return ok_verdict();
+}
+
+static GLAY_Result initial_limit(const Initial * in, GLAY_Error * error) {
+  return in->past ? fail(error, GLAY_ERR_LIMIT, "An initial letter's size or sink is past INT32_MAX lines", "initial-letter") : GLAY_OK;
 }
 
 /* `initial-letter-align` (CSS Inline 3, 7.3): the alignment, and whether the letter's border box is what is aligned. */
@@ -1882,7 +1887,6 @@ typedef struct RubyAnn {
   GLAYINLINE_AnnotationAlign base_align; /* its bases' own ruby-align, where `base_align_set` (it is not `align`) */
   bool base_align_set;
   bool merge, merge_auto;       /* its level's ruby-merge: merge, auto */
-  bool cut;                     /* its base, or the base of an annotation it is nested in, is divided by a forced break */
   RubyCol * cols;               /* over more than one base: each base's column; owned */
   size_t col_count;
   size_t plan;                  /* which ruby of the paragraph it is in (ruby_collect()) */
@@ -2897,7 +2901,7 @@ static Verdict spanned_align(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan, b
    columns (set_columns(), which makes none for a merging annotation) unless its text is its base's, the one layout-inline
    would hide. */
 static void merge_levels(const GLAY_InlineEnv * env, const RubyAnn * anns, size_t n, const char * text,
-    GLAYINLINE_Annotation * out, bool * unmerged) {
+    GLAYINLINE_Annotation * out) {
   for (size_t i = 0; i < n; i++) {
     const RubyAnn * a = &anns[i];
     size_t count = 0;
@@ -2914,15 +2918,6 @@ static void merge_levels(const GLAY_InlineEnv * env, const RubyAnn * anns, size_
         over = out[k].edge_over > over ? out[k].edge_over : over;
         under = out[k].edge_under > under ? out[k].edge_under : under;
       }
-    }
-    if (count >= 2 && a->cut && unmerged) {
-      /* Nested in an annotation that a forced break divides: layout-inline gives every later sibling of a merged
-         annotation in the piece the first one's base box, and then refuses the paragraph. Each is set over its own base,
-         which `auto` leaves to the UA and `merge` does not. */
-      out[i].merge = false;
-      out[i].merge_auto = false;
-      *unmerged = *unmerged || a->merge;
-      continue;
     }
     if (count < 2) {
       bool alone = a->merge && !a->white_space &&
@@ -3419,7 +3414,6 @@ typedef struct Build {
   const GLAY_Box * root_box;      /* the block container */
   RubyAnn * ruby;                 /* the ruby annotations, in the order their rubies are met */
   size_t ruby_count, ruby_cap;
-  bool nested_unmerged; /* a nested ruby's `merge` level was set unmerged (merge_levels()) */
   /* In an inter-character annotation's column: what a percentage margin or padding of a box in it resolves against, its
      content box's height (0: not yet known, the cyclic case), and the annotation's own style, whose own edges are of
      the block container's width. */
@@ -7147,6 +7141,9 @@ static GLAY_Result initial_make(Para * p, const GMARK_CSS_Computed_Style * cs, c
   GLAY_Result r;
   memset(&ie, 0, sizeof ie);
   read_initial(env, e->style, &in);
+  if ((r = initial_limit(&in, error)) != GLAY_OK) {
+    return r;
+  }
   read_letter_align(env, e->style, &align, &border_box);
   read_letter_wrap(env, e->style, &wrap);
   L->kern_far = far_start(b->flow);
@@ -7381,6 +7378,9 @@ static GLAY_Result atomic_letter_make(Para * p, const GMARK_CSS_Computed_Style *
   GLAY_Result r;
   memset(&ie, 0, sizeof ie);
   read_initial(env, s, &in);
+  if ((r = initial_limit(&in, error)) != GLAY_OK) {
+    return r;
+  }
   read_letter_align(env, s, &align, &border_box);
   read_letter_wrap(env, s, &wrap);
   if ((r = letter_frame(env, b->root_box, cs, body, s, b->root_size, &fr, clamped, error)) != GLAY_OK ||
@@ -8042,7 +8042,6 @@ static GLAY_Result ruby_desc_in(Para * p, RubyAnn * a, GLAYINLINE_Annotation * x
       return fail(error, GLAY_ERR_OOM, "Out of memory setting a paragraph's ruby", NULL);
     }
     for (size_t i = 0; i < a->child_count; i++) {
-      a->children[i].cut = a->cut;
       if ((r = ruby_desc(p, &a->children[i], &kids[i], clamped, error)) != GLAY_OK) {
         return r;
       }
@@ -8050,7 +8049,7 @@ static GLAY_Result ruby_desc_in(Para * p, RubyAnn * a, GLAYINLINE_Annotation * x
       kids[i].base_end = a->children[i].end;
       kids[i].base_box = a->children[i].on_box;
     }
-    merge_levels(env, a->children, a->child_count, a->text, kids, &b->nested_unmerged);
+    merge_levels(env, a->children, a->child_count, a->text, kids);
     for (size_t i = 0; i < a->child_count; i++) {
       size_t * at = (size_t *)glay__text_store_alloc(&h->store, (a->children[i].col_count + 1) * sizeof *at);
       if (!at) {
@@ -8123,37 +8122,6 @@ static GLAY_Result ruby_desc(Para * p, RubyAnn * a, GLAYINLINE_Annotation * x, b
   return r;
 }
 
-/* Whether a forced line break divides the bases of annotation `a`, or of its merging level: a `br`, or a segment break
-   the base's white space keeps, with base text after it (CSS Ruby 1, "Breaking Within Bases"). */
-static bool base_divided(const Build * b, const char * text, const RubyAnn * a) {
-  size_t first = a->span_first, end = a->span_end;
-  for (size_t j = 0; (a->merge || a->merge_auto) && j < b->ruby_count; j++) {
-    const RubyAnn * o = &b->ruby[j];
-    if (o->plan == a->plan && o->segment == a->segment && o->level == a->level) {
-      first = o->span_first < first ? o->span_first : first;
-      end = o->span_end > end ? o->span_end : end;
-    }
-  }
-  if (first >= end || end > b->count) {
-    return false;
-  }
-  for (size_t k = first; k < end; k++) {
-    GLAYINLINE_WhiteSpaceCollapse ws = b->info[k].ws;
-    bool kept = ws == GLAYINLINE_WHITE_SPACE_COLLAPSE_PRESERVE || ws == GLAYINLINE_WHITE_SPACE_COLLAPSE_BREAK_SPACES ||
-                ws == GLAYINLINE_WHITE_SPACE_COLLAPSE_PRESERVE_BREAKS;
-    for (size_t i = b->info[k].start; i < b->info[k].end; i++) {
-      size_t after = i + (kept && text[i] == '\n' ? 1 : 0);
-      if (i + FORCED_BREAK_BYTES <= b->info[k].end && !memcmp(text + i, FORCED_BREAK, FORCED_BREAK_BYTES)) {
-        after = i + FORCED_BREAK_BYTES;
-      }
-      if (after > i && after < b->info[end - 1].end) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
-
 /* The paragraph's ruby annotations (CSS Ruby 1, 3) as layout-inline's, after its emphasis marks (emphasis_make()), all
    in order of their base ranges (the levels on one base in their order, which a stable sort keeps): each over the bytes
    of its bases' spans, in its own style but for the line height, which does not apply to an annotation (CSS Ruby 1,
@@ -8189,7 +8157,6 @@ static GLAY_Result ruby_make(Para * p, bool * clamped, GLAY_Error * error) {
     RubyAnn * a = &b->ruby[j];
     GLAYINLINE_Annotation * x = &out[ne + j];
     size_t first = j; /* the first annotation of its merging level */
-    a->cut = base_divided(b, h->text, a);
     if ((r = ruby_desc(p, a, x, clamped, error)) != GLAY_OK) {
       b->a->free_fn(b->a->ctx, key);
       return r;
@@ -8215,7 +8182,7 @@ static GLAY_Result ruby_make(Para * p, bool * clamped, GLAY_Error * error) {
     }
     key[ne + j] = first == j ? x->base_start : b->info[b->ruby[first].span_first].start;
   }
-  merge_levels(b->env, b->ruby, b->ruby_count, h->text, out + ne, NULL);
+  merge_levels(b->env, b->ruby, b->ruby_count, h->text, out + ne);
   for (size_t j = 0; j < b->ruby_count; j++) {
     const RubyAnn * a = &b->ruby[j];
     size_t * at = (size_t *)glay__text_store_alloc(&h->store, (a->col_count + 1) * sizeof *at);
@@ -11898,12 +11865,6 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
       (laid.rest && (r = emit_lines(laid.rest, flow, content_inline, origin, &room, builder, a, &top, &em, out, clamped, error)) != GLAY_OK)) {
     goto done;
   }
-  if ((laid.first && laid.first->b.nested_unmerged) || (laid.rest && laid.rest->b.nested_unmerged)) {
-    inline_refuse(out,
-        "ruby-merge: merge in a ruby nested in a ruby annotation whose base a forced break divides (layout-inline gives "
-        "each later merged annotation in a piece of it the first one's base box)",
-        "1b");
-  }
   if (em.count.found != clamp_found) {
     r = fail(error, GLAY_ERR_INTERNAL, "The line clamp's two counts through the lines disagree", NULL);
     goto done;
@@ -12179,6 +12140,9 @@ GLAY_Result glay__inline_letter_block(GLAY_InlineEnv * env, const GLAY_Box * box
     return r;
   }
   read_initial(env, box_style(box), &in);
+  if ((r = initial_limit(&in, error)) != GLAY_OK) {
+    return r;
+  }
   read_letter_align(env, box_style(box), &align, &border_box);
   /* "its block size is determined as for an inline initial letter with border-box alignment" (Sizing the Initial Letter
      Box): its border box spans the body's over point on the first line to its under point on line `size`, for its
