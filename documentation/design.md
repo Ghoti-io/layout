@@ -403,7 +403,8 @@ by hand, in the same way.
 | Text decorations: propagation across inline boxes (3); geometry from the face, style and color (5) | 3, 5 | propagation built (3.3d): the decorating boxes of each text run, recorded with its line (§12) |
 | Overflow: scrollable overflow, scrollports, clipping, `scrollbar-gutter` | 3 | the scroll offset and the scrollbar thickness are the caller's environment |
 | Containment and `content-visibility`, size containment | 3 | containment changes intrinsic sizing |
-| Replaced content: natural sizes, `aspect-ratio`, `object-fit`, `object-position` | 3 | the caller measures replaced content, form controls included, through an interface that comes with step 3 |
+| Replaced content: natural sizes, `aspect-ratio`, `object-fit`, `object-position` | 3 | built (3.4): the caller measures replaced content, form controls included, through the styled tree's `replaced` and `image` (§12, "Replaced elements"); `object-fit` and `object-position` draw inside the box and are layout-paint's |
+| A root in a fixed containing block, as a `foreignObject`'s content has | 3 | built (§12, "A root in a fixed containing block") |
 | `calc()` with a percentage or a layout-time size | 3 | resolved at use from markup's unresolved expression |
 | Line clamping and `text-overflow` | 3 | built (3.7): the clamp point, the suppressed content, the automatic clamp point and the block overflow ellipsis (§12, "Line clamping"); `text-overflow`'s marks (§12, "`text-overflow`"); `continue: discard` waits on fragmentation (7); a `text-overflow` mark judges a transformed atomic inline by where it is seen |
 | Container queries | 3 | built (3.8): size, scroll-state and style queries and `cq*` units answered from the boxes, laid out again until the answers settle, with markup's report of which styles read a container (§12, "Container queries"); the box of a replaced element or a generated one has nothing in it to query it, and the root is no scroll container (§12) |
@@ -4024,6 +4025,39 @@ min-content contribution is the block size of the box laid out empty, its
 padding and border within a min and max that are lengths, unless a block size of
 its own (a length, or an explicit intrinsic keyword) sizes it as its content
 does.
+
+**A root in a fixed containing block** (`glay_context_layout_embedded()`; SVG 2,
+12.2 and 12.4). The content of an SVG `foreignObject` is laid out in the
+element's positioning rectangle, and the caller, which owns the SVG, gives the
+rectangle: the context's styled tree is the element's subtree, and the call
+lays its root out as a block container of the rectangle's size. Rulings, on the
+pinned text and both pinned browsers (the corpus's `foreign-object-*`):
+
+- The rectangle is the containing block of every box inside. Percentages
+  resolve against it. `position: absolute` and `fixed` boxes belong to it too;
+  positioning refuses them until it is built (step 4), which must end its
+  containing block search at this root.
+- The root is a block container whatever its computed `display` (`none` makes
+  no box, and `contents` computes to `none` on it, CSS Display 3, Appendix B),
+  and establishes an independent formatting context.
+- Its own `margin`, `border`, `padding`, sizes and minimum and maximum sizes,
+  `aspect-ratio`, `position`, insets, `float`, `clear` and transforms place
+  nothing: the rectangle does, and the caller applies the element's transform
+  after layout. Chromium takes a `padding` and a `border` inside the
+  rectangle; ruled for the containing block (`foreign-object-padding`). A
+  geometry property (`width`, `height`) on the element is the caller's when it
+  computes the rectangle.
+- `overflow` is the element's own, `visible` by default: SVG 2's user agent
+  style sheet gives `foreignObject` none, where both browsers give it `hidden`.
+  A scrollbar is inside the rectangle, and no viewport takes the value.
+- Viewport units, media queries and the fallback available space of an
+  orthogonal flow are the environment's viewport, not the rectangle.
+- A property of SVG only, inherited into the content, changes no geometry.
+
+The rectangle's position is not read: the result's coordinates start at its
+origin. The box tree of a context is the viewport's or a rectangle's; a call of
+the other kind generates the boxes again, and another size of the rectangle
+lays the same boxes out.
 
 **The result cache.** Each box keeps its last layout result. A request to lay
 out a box is answered from that result when its dependency report admits the

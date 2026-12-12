@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>foreign-object-containing-block</title>
+<meta name="spec" content="svg2 #ForeignObjectElement">
+<meta name="assert" content="A foreignObject positioning rectangle is the containing block of its content: percentages of width and height resolve against it, a child margin stays inside it, vw units are the viewport and content past it overflows it.">
+<meta name="embedded-root" content="fo">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+svg { display: block; }
+body { font: 20px/20px Ahem; }
+#a { margin-top: 20px; width: 50%; height: 25%; }
+#b { width: 10vw; height: 30px; margin-left: 10%; }
+#c { width: 300px; height: 100px; }
+</style>
+<svg width="1000" height="600"><foreignObject id="fo" x="20" y="10" width="200" height="100"><div id="a"></div><div id="b"></div><div id="c">XX <span id="s">XX</span></div></foreignObject></svg>

@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>foreign-object-padding</title>
+<meta name="spec" content="svg2 #ForeignObjectElement">
+<meta name="assert" content="The positioning rectangle is the containing block of the content, so a padding and a border on the foreignObject element take no room inside it.">
+<meta name="embedded-root" content="fo">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+svg { display: block; }
+body { font: 20px/20px Ahem; }
+#fo { padding: 7px; border: 3px solid; }
+#a { width: 50%; height: 30px; }
+</style>
+<svg width="1000" height="600"><foreignObject id="fo" x="20" y="10" width="200" height="100"><div id="a">XX</div><div id="b">XX</div></foreignObject></svg>

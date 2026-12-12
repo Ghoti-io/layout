@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>foreign-object-rtl</title>
+<meta name="spec" content="css-writing-modes-4 #direction">
+<meta name="assert" content="A right-to-left foreignObject starts its blocks and lines at its right edge.">
+<meta name="embedded-root" content="fo">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+svg { display: block; }
+body { font: 20px/20px Ahem; }
+#fo { direction: rtl; text-align: start; }
+</style>
+<svg width="1000" height="600"><foreignObject id="fo" x="20" y="10" width="200" height="100"><div id="a" style="width: 50px">XX</div><span id="s">XX XX</span></foreignObject></svg>

@@ -371,6 +371,9 @@ typedef struct GLAY_ViewportData {
   GLAY_Node source;                        ///< The element the values come from; NULL when there is no root.
   const GMARK_CSS_Computed_Style * style;  ///< Its style, which the context holds a reference to.
   struct GLAY_InlineEnv * inl;             ///< Inline layout's, as a block box's (GLAY_BlockModeData::inl).
+  /** The root is laid out in a fixed containing block (glay_context_layout_embedded()): the space's sizes, not the
+      environment's viewport, with no viewport overflow and no scrollbars of its own. */
+  bool embedded;
 } GLAY_ViewportData;
 
 struct GLAY_InlineEnv;
@@ -385,6 +388,9 @@ typedef struct GLAY_BlockModeData {
   GLAY_FillQuirk fill; ///< The fill quirk the box takes, when its computed block size is `auto`.
   bool principal;      ///< The root element's box: its used writing mode and direction are the space's, the principal writing mode (CSS Writing Modes 4, 8), not its computed ones.
   bool atomic;         ///< An atomic inline (`inline-block`): inline-level, independent, placed by its parent's inline layout.
+  /** The root of a layout in a fixed containing block: its border box is the rectangle (the space's fixed sizes), with no
+      margin, border, padding, size, aspect ratio or transform of its own. */
+  bool embedded;
   const GLAY_ViewportData * viewport; ///< Whose overflow went to the viewport (that box's own is laid out as `visible`).
 } GLAY_BlockModeData;
 

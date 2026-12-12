@@ -746,7 +746,58 @@ static const GLAY_Fragment * scroller_of(const Placements * placed, const GMARK_
 }
 
 /* One layout's answer: {"viewport", "icb", "page", "boxes", "scrollers"} (design.md §11 and corpus.py). */
-static void print_answer(const GLAY_LayoutResult * result, GMARK_Tree_Document * markup, GLAY_Unit vw, GLAY_Unit vh) {
+/* A case laid out in a fixed containing block: the foreignObject its `embedded-root` meta names, and its x and y in the
+   initial containing block (its svg element is at the origin there). */
+typedef struct Embedded {
+  GMARK_Tree_Node * root; /* NULL: the case is laid out in the viewport */
+  GLAY_Unit x, y;
+  GLAY_ContainingBlock block;
+} Embedded;
+
+/* A foreignObject attribute that is a number of CSS px. */
+static GLAY_Unit attribute_px(GMARK_Tree_Node * n, const char * name, const char * file) {
+  GMARK_Tree_Attribute a;
+  GLAY_Unit u = glay_unit_zero();
+  char text[64], * end = NULL;
+  bool clamped = false;
+  if (!gmark_tree_element_get_attribute(n, NULL, name, &a) || a.value_length >= sizeof text) {
+    die("a foreignObject without a numeric x, y, width or height", file);
+  }
+  memcpy(text, a.value, a.value_length);
+  text[a.value_length] = '\0';
+  double v = strtod(text, &end);
+  if (end == text || *end || !glay_unit_from_px(v, &u, &clamped) || clamped) {
+    die("a foreignObject's x, y, width or height that is not a number in range", file);
+  }
+  return u;
+}
+
+static Embedded find_embedded(GMARK_Tree_Document * markup, const char * file) {
+  Embedded e = {NULL, glay_unit_zero(), glay_unit_zero(), {glay_unit_zero(), glay_unit_zero()}};
+  GMARK_Tree_Node * meta = NULL;
+  GMARK_Tree_Attribute content;
+  char selector[128];
+  if (gmark_tree_query_selector(gmark_tree_document_root(markup), "meta[name=embedded-root]", 24, NULL, &meta, NULL) !=
+          GMARK_TREE_OK ||
+      !meta) {
+    return e;
+  }
+  if (!gmark_tree_element_get_attribute(meta, NULL, "content", &content) ||
+      (size_t)snprintf(selector, sizeof selector, "#%.*s", (int)content.value_length, content.value) >= sizeof selector ||
+      gmark_tree_query_selector(gmark_tree_document_root(markup), selector, strlen(selector), NULL, &e.root, NULL) !=
+          GMARK_TREE_OK ||
+      !e.root) {
+    die("an embedded-root that names no element", file);
+  }
+  e.x = attribute_px(e.root, "x", file);
+  e.y = attribute_px(e.root, "y", file);
+  e.block.width = attribute_px(e.root, "width", file);
+  e.block.height = attribute_px(e.root, "height", file);
+  return e;
+}
+
+static void print_answer(const GLAY_LayoutResult * result, GMARK_Tree_Document * markup, const Embedded * embedded,
+    GLAY_Unit vw, GLAY_Unit vh) {
   const GLAY_Fragment * icb = glay_layout_result_fragment(result);
   const GMARK_CSS_Flow * icb_flow = glay_fragment_flow(icb);
   Placements placed = {NULL, 0, 0};
@@ -756,14 +807,26 @@ static void print_answer(const GLAY_LayoutResult * result, GMARK_Tree_Document *
   GMARK_Tree_Node * n;
 
   place_all(icb, &placed);
-  fprintf(g_out, "{\"viewport\": [%d, %d]", glay_unit_to_raw(vw), glay_unit_to_raw(vh));
-  physical_size(icb_flow, glay_fragment_size(icb), &w, &h);
-  fprintf(g_out, ", \"icb\": [%lld, %lld]", (long long)w, (long long)h);
-  /* The viewport's scrolling area: the initial containing block's, which is the viewport's scrollport. */
-  if (!glay_fragment_scrolling_area(icb, &area)) {
-    die("the initial containing block is not a scroll container", NULL);
+  for (size_t i = 0; embedded->root && i < placed.count; i++) {
+    placed.items[i].x += glay_unit_to_raw(embedded->x);
+    placed.items[i].y += glay_unit_to_raw(embedded->y);
   }
-  physical_size(icb_flow, area.size, &w, &h);
+  fprintf(g_out, "{\"viewport\": [%d, %d]", glay_unit_to_raw(vw), glay_unit_to_raw(vh));
+  if (embedded->root) {
+    /* The page around the rectangle is an svg element that fits in the viewport, which shows no scrollbar. */
+    w = glay_unit_to_raw(vw);
+    h = glay_unit_to_raw(vh);
+    fprintf(g_out, ", \"icb\": [%lld, %lld]", (long long)w, (long long)h);
+  }
+  else {
+    physical_size(icb_flow, glay_fragment_size(icb), &w, &h);
+    fprintf(g_out, ", \"icb\": [%lld, %lld]", (long long)w, (long long)h);
+    /* The viewport's scrolling area: the initial containing block's, which is the viewport's scrollport. */
+    if (!glay_fragment_scrolling_area(icb, &area)) {
+      die("the initial containing block is not a scroll container", NULL);
+    }
+    physical_size(icb_flow, area.size, &w, &h);
+  }
   fprintf(g_out, ", \"page\": [%lld, %lld], \"boxes\": [", (long long)w, (long long)h);
 
   /* Every element with an id, in document order: a preorder walk of the document. */
@@ -776,7 +839,8 @@ static void print_answer(const GLAY_LayoutResult * result, GMARK_Tree_Document *
     while (n) {
       GMARK_Tree_Attribute id;
       GMARK_Tree_Node * next;
-      if (gmark_tree_node_kind(n) == GMARK_TREE_KIND_ELEMENT && !in_svg(n) &&
+      if (gmark_tree_node_kind(n) == GMARK_TREE_KIND_ELEMENT &&
+          (embedded->root ? n != embedded->root && within(n, embedded->root) : !in_svg(n)) &&
           gmark_tree_element_get_attribute(n, NULL, "id", &id)) {
         if (pass == 0) {
           /* The union of the element's fragments (in 1/64 px, which cannot overflow int64), as CSSOM View's
@@ -935,6 +999,8 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
   to.document = doc;
   to.tree = markup;
   to.registry = registry; /* container queries, answered from the boxes the context lays out */
+  Embedded embedded = find_embedded(markup, path);
+  to.root = embedded.root;
   to.replaced = &caller_replaced;
   to.image = &caller_image;
   memset(&error, 0, sizeof error);
@@ -970,7 +1036,8 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
     env.scrollbar_thickness = g_engines[e].thick;
     env.scrollbar_thin_thickness = g_engines[e].thin;
     env.scrollbar_placement = placement_of(&g_engines[e]);
-    r = glay_context_layout(context, &env, &results[e], &error);
+    r = embedded.root ? glay_context_layout_embedded(context, &embedded.block, &env, &results[e], &error)
+                      : glay_context_layout(context, &env, &results[e], &error);
     if (r != GLAY_OK) {
       /* A failure of the reporting form is not a refusal: say what it was, and fail the run (the check fails). */
       fprintf(stderr, "answers: %s: layout failed in %s's environment: %s (%s)\n", path, g_engines[e].name,
@@ -984,7 +1051,7 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
         die(path, "a temporary file for an answer");
       }
       g_out = held[e];
-      print_answer(results[e], markup, vw, vh);
+      print_answer(results[e], markup, &embedded, vw, vh);
       g_out = stdout;
       if (fflush(held[e]) != 0 || ferror(held[e])) {
         die(path, "writing an answer");

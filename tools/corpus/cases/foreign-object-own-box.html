@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>foreign-object-own-box</title>
+<meta name="spec" content="svg2 #ForeignObjectElement">
+<meta name="assert" content="The foreignObject element margin, position, float, insets and min and max sizes place nothing: its positioning rectangle does.">
+<meta name="embedded-root" content="fo">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+svg { display: block; }
+body { font: 20px/20px Ahem; }
+#fo { margin: 11px; float: right; position: relative; left: 30px; top: 40px; min-width: 300px; max-height: 10px; box-sizing: border-box; }
+#a { width: 50%; height: 50%; }
+</style>
+<svg width="1000" height="600"><foreignObject id="fo" x="20" y="10" width="200" height="100"><div id="a">XX</div><div id="b">XX</div></foreignObject></svg>

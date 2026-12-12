@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>foreign-object-inline-content</title>
+<meta name="spec" content="css2 #inline-formatting">
+<meta name="assert" content="Inline content directly in a foreignObject wraps in its width, its line height and text indent its own.">
+<meta name="embedded-root" content="fo">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+svg { display: block; }
+body { font: 20px/20px Ahem; }
+#fo { text-indent: 40px; line-height: 30px; text-align: center; }
+</style>
+<svg width="1000" height="600"><foreignObject id="fo" x="20" y="10" width="200" height="100">XXXX XXXX <span id="a">XXXX</span> XXXX <span id="b">XX</span></foreignObject></svg>

@@ -314,6 +314,43 @@ GLAY_API GLAY_Result glay_context_changed(GLAY_Context * context, const GLAY_Cha
 GLAY_API GLAY_Result glay_context_layout(GLAY_Context * context, const GLAY_Environment * environment,
     GLAY_LayoutResult ** out, GLAY_Error * error);
 
+/** @brief A containing block of a given size, in CSS px, in physical axes. */
+typedef struct GLAY_ContainingBlock {
+  GLAY_Unit width;  ///< Its width. Not negative.
+  GLAY_Unit height; ///< Its height. Not negative.
+} GLAY_ContainingBlock;
+
+/**
+ * @brief Lay the tree out as a root whose containing block is a given rectangle, as the content of an SVG
+ * `foreignObject` is laid out in its positioning rectangle (SVG 2, 12.2).
+ *
+ * The context's styled tree is the subtree: its `root` is the element laid out (with markup's adapter,
+ * ::GLAY_MarkupTreeOptions::root). The root's box is a block container of the rectangle's size whatever its computed
+ * `display` (`none` and `contents` make no box), and it is the containing block of every box inside, percentages
+ * resolving against it; `position: absolute` and `fixed` boxes, which positioning builds, are refused as anywhere else
+ * (step 4). The root's own `margin`, `border`, `padding`, `width`, `height`, `min-` and `max-` sizes, `aspect-ratio`,
+ * `position`, insets, `float`, `clear` and transforms have no effect: the rectangle places it, and a transform is the
+ * caller's to apply after layout (the caller composes it with the rectangle's position). Its `overflow` is its own,
+ * `visible` unless a style sheet gives it another (SVG 2's user agent style sheet gives `foreignObject` none), and a
+ * scrollbar it shows is inside the rectangle. Its other properties apply to it as to a block container. Inheritance is
+ * the tree's: the styles the tree gives are computed from the element's own ancestors. A property of SVG only, inherited
+ * into the content, changes no geometry. Viewport units, media queries and a box's fallback available space are the
+ * environment's viewport, not the rectangle.
+ *
+ * The rectangle's position is not read: the result's coordinates have the rectangle's start at its own origin.
+ *
+ * `*out` receives a layout result as glay_context_layout()'s: its fragment's box is an anonymous box with no node, its
+ * size the rectangle's in the root's writing mode, and the root's fragment its one child, at its start, unless the root
+ * generates no box. The context keeps one box tree: a call of this function after glay_context_layout(), or the
+ * reverse, generates the boxes again. Laying the same tree out again with another size keeps them, and
+ * ::GLAY_CHANGE_CONTAINER_SIZE needs no report: the size is this call's.
+ *
+ * The strict form, refusals, limits and errors are glay_context_layout()'s.
+ * @return ::GLAY_OK; ::GLAY_ERR_INVALID (also no `block`, or a negative size); and as glay_context_layout().
+ */
+GLAY_API GLAY_Result glay_context_layout_embedded(GLAY_Context * context, const GLAY_ContainingBlock * block,
+    const GLAY_Environment * environment, GLAY_LayoutResult ** out, GLAY_Error * error);
+
 /**
  * @brief One element's last remembered size (CSS Sizing 4, 5.2.2), as the last layout found it.
  */

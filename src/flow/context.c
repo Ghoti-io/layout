@@ -317,6 +317,12 @@ struct GLAY_Context {
      itself; an inside one is an inline box. */
   GLAY_BlockModeData marker_data;
   GLAY_Mode marker_mode;
+  /* The root of a layout in a fixed containing block (glay_context_layout_embedded()): whether the box tree is one, and
+     the rectangle's size. */
+  GLAY_BlockModeData embedded_data;
+  GLAY_Mode embedded_mode;
+  bool embedded;
+  GLAY_Unit embed_width, embed_height;
   GLAY_BlockModeData anon_data; /* an anonymous block box's (CSS 2 §9.2.1.1) */
   GLAY_Mode anon_mode;
   GLAY_InlineEnv inl;       /* inline layout's: the fonts, the modes of inline-level boxes, the parts of split inline boxes */
@@ -809,6 +815,11 @@ GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Contex
       c->block_modes[f][i].ctx = &c->block_data[f][i];
     }
   }
+  c->embedded_data = c->block_data[0][2];
+  c->embedded_data.embedded = true;
+  c->embedded_mode = c->block_modes[0][2];
+  c->embedded_mode.name = "root in a fixed containing block";
+  c->embedded_mode.ctx = &c->embedded_data;
   c->viewport_mode.name = "initial containing block";
   c->viewport_mode.step = glay__viewport_step;
   c->viewport_mode.release = glay__viewport_release;
@@ -1005,6 +1016,20 @@ typedef struct LedgerWalk {
 
 enum { LEDGER_LAYOUT = 1, LEDGER_INLINE = 2 };
 
+/* Whether a property places a box in its parent (CSS Positioned Layout 3, CSS 2 §9.5): none of them applies to the
+   root of a layout in a fixed containing block, whose rectangle is its placement (SVG 2, 12.2: a `foreignObject`'s
+   positioning rectangle). */
+static bool places_in_parent(const char * name) {
+  static const char * const names[] = {"position", "float", "clear", "top", "right", "bottom", "left",
+      "inset-block-start", "inset-block-end", "inset-inline-start", "inset-inline-end"};
+  for (size_t i = 0; i < sizeof names / sizeof names[0]; i++) {
+    if (strcmp(name, names[i]) == 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /* A ledger refusal of a layout property, or of an inline one: an inline property is read where a style is set in an
    inline formatting context (a block container with inline content, an inline box, text), so a block box with no
    inline content reads none of them. */
@@ -1013,6 +1038,10 @@ static bool ledger_refused(void * user, const GLAY_PropertyEntry * e) {
   if (!((e->role == GLAY_PROPERTY_LAYOUT && (w->roles & LEDGER_LAYOUT)) ||
           (e->role == GLAY_PROPERTY_INLINE && (w->roles & LEDGER_INLINE)))) {
     return true;
+  }
+  if (w->c->embedded && w->pseudo == GLAY_PSEUDO_NONE && w->node == w->c->tree->root(w->c->tree->user) &&
+      places_in_parent(e->name)) {
+    return true; /* an embedded root is placed by the rectangle it is given, not by these */
   }
   if (w->base) {
     GMARK_CSS_Property_Id id = gmark_css_registry_find_property(w->c->registry, e->name, strlen(e->name));
@@ -1610,7 +1639,7 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
   const GMARK_CSS_Value * content = NULL;
   uint64_t version = 0;
   GLAY_DisplayRead display;
-  bool independent = false, scroll = false;
+  bool independent = false, scroll = false, embedded_root = false;
   GLAY_Result r;
   memset(out, 0, sizeof *out);
   if ((r = c->tree->style(c->tree->user, n, pseudo, &style, &version, error)) != GLAY_OK) {
@@ -1640,6 +1669,17 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
   }
   if (display.kind == GLAY_DISPLAY_NONE) {
     goto done;
+  }
+  embedded_root = c->embedded && is_root && pseudo == GLAY_PSEUDO_NONE;
+  if (embedded_root) {
+    /* The root of a layout in a fixed containing block is a block container at its rectangle whatever its computed
+       display (SVG 2, 12.2, of a `foreignObject`); `contents` is no box (CSS Display 3, Appendix B). */
+    if (display.kind == GLAY_DISPLAY_CONTENTS) {
+      goto done;
+    }
+    display.kind = GLAY_DISPLAY_FLOW_ROOT;
+    display.list_item = false;
+    display.run_in = false;
   }
   if (display.kind == GLAY_DISPLAY_REFUSED) {
     r = refuse(c, n, pseudo, display.feature, display.step, error);
@@ -1686,7 +1726,7 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
       goto done;
     }
   }
-  {
+  if (!embedded_root) {
     bool replaced = false;
     if ((r = replaced_of(c, n, pseudo, style, &display, out, &replaced, error)) != GLAY_OK) {
       goto done;
@@ -1817,7 +1857,7 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
   {
     bool contained;
     if ((r = containment_check(c, n, pseudo, style, false, &contained, &out->skips, &out->skip, &out->style_contain, error)) != GLAY_OK ||
-        (r = transform_check(c, n, pseudo, style, error)) != GLAY_OK) {
+        (!embedded_root && (r = transform_check(c, n, pseudo, style, error)) != GLAY_OK)) {
       goto done;
     }
     independent = independent || scroll || contained;
@@ -1851,7 +1891,8 @@ static GLAY_Result element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
      column spanner: here an inline-level body is an inline box, which takes no fill mode, and `position`, `float` and
      `column-span` are refused by the ledger unless initial (a refused value reads as its initial value), so the
      conditions hold. The step that builds each of them adds its condition here (design.md §12). */
-  out->mode = &c->block_modes[fill][is_root ? 2 : (independent || display.kind == GLAY_DISPLAY_FLOW_ROOT) ? 1 : 0];
+  out->mode = embedded_root ? &c->embedded_mode
+                            : &c->block_modes[fill][is_root ? 2 : (independent || display.kind == GLAY_DISPLAY_FLOW_ROOT) ? 1 : 0];
   out->style = style;
   out->version = version;
   return GLAY_OK;
@@ -4346,7 +4387,7 @@ static GLAY_Result principal_body(GLAY_Context * c, GLAY_Node root, const GMARK_
   GLAY_Result r;
   *out = gmark_css_computed_flow(root_style);
   *body = NULL;
-  if (!glay_styled_tree_has(t, GLAY_STYLED_CB_HTML_NAME) || !(name = t->html_name(t->user, root)) || strcmp(name, "html") != 0 ||
+  if (c->embedded || !glay_styled_tree_has(t, GLAY_STYLED_CB_HTML_NAME) || !(name = t->html_name(t->user, root)) || strcmp(name, "html") != 0 ||
       contained(c, root_style)) {
     return GLAY_OK;
   }
@@ -5072,14 +5113,16 @@ static GLAY_Result build(GLAY_Context * c, GLAY_Error * error) {
   if (t->kind(t->user, root) != GLAY_NODE_ELEMENT) {
     return fail(error, GLAY_ERR_INVALID, "The tree's root is not an element", "root");
   }
-  {
+  c->viewport_data.embedded = c->embedded;
+  if (!c->embedded) {
+    /* The viewport's overflow; an embedded root's is its own box's. */
     GMARK_CSS_Computed_Style * vs = NULL;
     if ((r = viewport_source(c, root, &c->viewport_data.source, &vs, error)) != GLAY_OK) {
       return r;
     }
     c->viewport_data.style = vs;
   }
-  if (c->mode == GLAY_DOCUMENT_QUIRKS) {
+  if (c->mode == GLAY_DOCUMENT_QUIRKS && !c->embedded) {
     /* Quirks Mode Standard 2.2: the document's body element is the first child of the document element that is a
        body element, when the document element is an html element. */
     const char * name = t->html_name(t->user, root);
@@ -5550,16 +5593,18 @@ static GLAY_Result lay_out(GLAY_Context * c, const GLAY_Environment * env, GLAY_
   GLAY_ConstraintSpace space;
   GLAY_LayoutResult * hit;
   GLAY_Box * icb = glay_box_tree_root(c->boxes);
+  GLAY_Unit width = c->embedded ? c->embed_width : env->viewport_width;
+  GLAY_Unit height = c->embedded ? c->embed_height : env->viewport_height;
   glay_space_init(&space);
   space.flow = c->icb_flow;
   space.environment = env;
   if (gmark_css_flow_axis(&space.flow, true) == GMARK_CSS_AXIS_HORIZONTAL) {
-    space.available_inline.value = env->viewport_width;
-    space.available_block.value = env->viewport_height;
+    space.available_inline.value = width;
+    space.available_block.value = height;
   }
   else {
-    space.available_inline.value = env->viewport_height;
-    space.available_block.value = env->viewport_width;
+    space.available_inline.value = height;
+    space.available_block.value = width;
   }
   space.available_inline.kind = GLAY_SIZE_DEFINITE;
   space.available_block.kind = GLAY_SIZE_DEFINITE;
@@ -5836,7 +5881,9 @@ static GLAY_Result media_refusals(GLAY_Context * c, uint32_t bits, GLAY_Error * 
   return GLAY_OK;
 }
 
-GLAY_Result glay_context_layout(GLAY_Context * c, const GLAY_Environment * env, GLAY_LayoutResult ** out, GLAY_Error * error) {
+/* A layout of the tree: in the viewport, or with `block` in a fixed containing block. */
+static GLAY_Result context_layout(GLAY_Context * c, const GLAY_ContainingBlock * block, const GLAY_Environment * env,
+    GLAY_LayoutResult ** out, GLAY_Error * error) {
   GLAY_LayoutResult * res = NULL;
   bool cycle = false;
   uint32_t media = 0;
@@ -5847,6 +5894,15 @@ GLAY_Result glay_context_layout(GLAY_Context * c, const GLAY_Environment * env, 
   }
   if (glay_unit_cmp(env->viewport_width, glay_unit_zero()) < 0 || glay_unit_cmp(env->viewport_height, glay_unit_zero()) < 0) {
     return fail(error, GLAY_ERR_INVALID, "The viewport's size is negative", "environment");
+  }
+  if ((block != NULL) != c->embedded) {
+    /* The other kind of root: its box tree is another one. */
+    c->embedded = block != NULL;
+    c->rebuild = true;
+  }
+  if (block) {
+    c->embed_width = block->width;
+    c->embed_height = block->height;
   }
   c->view = env->view;
   c->dpr = glay__device_pixel_ratio(env);
@@ -5968,6 +6024,22 @@ GLAY_Result glay_context_layout(GLAY_Context * c, const GLAY_Environment * env, 
   }
   *out = res;
   return GLAY_OK;
+}
+
+GLAY_Result glay_context_layout(GLAY_Context * context, const GLAY_Environment * environment, GLAY_LayoutResult ** out,
+    GLAY_Error * error) {
+  return context_layout(context, NULL, environment, out, error);
+}
+
+GLAY_Result glay_context_layout_embedded(GLAY_Context * context, const GLAY_ContainingBlock * block,
+    const GLAY_Environment * environment, GLAY_LayoutResult ** out, GLAY_Error * error) {
+  if (!block) {
+    return fail(error, GLAY_ERR_INVALID, "An embedded layout needs a containing block", "block");
+  }
+  if (glay_unit_cmp(block->width, glay_unit_zero()) < 0 || glay_unit_cmp(block->height, glay_unit_zero()) < 0) {
+    return fail(error, GLAY_ERR_INVALID, "The containing block's size is negative", "block");
+  }
+  return context_layout(context, block, environment, out, error);
 }
 
 const GLAY_RememberedSize * glay_context_remembered_sizes(const GLAY_Context * c, size_t * count) {
