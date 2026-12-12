@@ -30,6 +30,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <numbers>
 #include <string>
 
 namespace {
@@ -232,8 +233,8 @@ TEST(Motion, RotateFollowsTheDirection) {
   EXPECT_EQ(c, (M{0, 1, 50, 0}));
   EXPECT_EQ(rot("auto -270deg", "50px"), (M{0, 1, 50, 0}));
   M d = rot("30deg", "150px"); // a fixed angle ignores the direction
-  EXPECT_NEAR(d[0], std::cos(M_PI / 6), 1e-12);
-  EXPECT_NEAR(d[1], std::sin(M_PI / 6), 1e-12);
+  EXPECT_NEAR(d[0], std::cos(std::numbers::pi / 6), 1e-12);
+  EXPECT_NEAR(d[1], std::sin(std::numbers::pi / 6), 1e-12);
   // At the very end, the end of the last segment of any length: down.
   M e = rot("auto", "100%");
   EXPECT_NEAR(e[1], 1, 1e-12);
