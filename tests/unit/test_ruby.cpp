@@ -286,19 +286,20 @@ TEST(Ruby, RefusalsNameTheirStep) {
     const char * step;
   } cases[] = {
       // Merging (Ruby.MergedAnnotationsShareOneTrack) where layout-inline would set the annotations apart.
-      {"<ruby style='ruby-merge:merge'><rb>X</rb><rb>X</rb><rt>pp</rt><rt style='letter-spacing:1px'>pp</rt></ruby>", "",
-          "ruby-merge: merge or auto over annotations of a level that differ in style", "1b"},
       {"<ruby style='ruby-merge:merge'><rb>X</rb><rb>X</rb><rt>pp</rt><rt style='text-emphasis:dot'>pp</rt></ruby>", "",
-          "ruby-merge: merge or auto over annotations of a level that differ in style", "1b"},
-      // Set in one style, the first's: their content languages, white space and bases' ruby-align are compared too.
-      {"<ruby style='ruby-merge:merge'><rb>X</rb><rb>X</rb><rt lang=ja>pp</rt><rt lang=ko>pp</rt></ruby>", "",
-          "ruby-merge: merge or auto over annotations of a level that differ in style", "1b"},
-      {"<ruby style='ruby-merge:merge'><rb>X</rb><rb>X</rb><rt>pp</rt><rt style='white-space-collapse:preserve'>pp</rt></ruby>",
-          "", "ruby-merge: merge or auto over annotations of a level that differ in style", "1b"},
-      {"<ruby style='ruby-merge:merge'><rb>X</rb><rb style='ruby-align:start'>X</rb><rt>pp</rt><rt>pp</rt></ruby>", "",
-          "ruby-merge: merge or auto over annotations of a level that differ in style", "1b"},
-      {"<ruby><rb style='ruby-align:start'>X</rb><rb>X</rb><rtc style='display:ruby-text-container'>pppppp</rtc></ruby>", "",
-          "ruby-align differing among the ruby bases one annotation spans", "1b"},
+          "ruby-merge: merge or auto over an annotation holding a nested ruby or emphasis marks", "1b"},
+      // Under merge nothing is hidden (CSS Ruby 1, 2.4), which layout-inline does not heed of a text that is its base's.
+      {"<ruby style='ruby-merge:merge'><rb>X</rb><rb>Y</rb><rt>X</rt><rt>pp</rt></ruby>", "",
+          "ruby-merge: merge over an annotation whose text is its base's", "1b"},
+      {"<ruby style='ruby-merge:merge'><rb>X</rb><rt>X</rt></ruby>", "",
+          "ruby-merge: merge over an annotation whose text is its base's", "1b"},
+      {"<ruby>XXXX<rt>p<ruby style='ruby-merge:merge'><rb>q</rb><rt>q</rt></ruby></rt></ruby>", "",
+          "ruby-merge: merge over an annotation whose text is its base's", "1b"},
+      // Under auto layout-inline aligns and spreads by one value whether it merges or not.
+      {"<ruby style='ruby-merge:auto'><rb>X</rb><rb>X</rb><rt>pp</rt><rt style='ruby-align:start'>pp</rt></ruby>", "",
+          "ruby-merge: auto over an annotation whose ruby-align is not its container's", "1b"},
+      {"<ruby style='ruby-merge:auto'><rb>X</rb><rb>X</rb><rt>pp</rt><rt style='text-justify:inter-word'>pp</rt></ruby>", "",
+          "ruby-merge: auto over annotations of a level that differ in text-justify", "1b"},
       {"<ruby style='ruby-position:inter-character'>XX<rt>p<span style='display:inline-block;width:4px;height:4px'></span></rt>"
        "</ruby>",
           "", "an atomic inline in an inter-character ruby annotation", "3"},
@@ -378,6 +379,74 @@ TEST(Ruby, AnAnnotationIsSpreadByItsOwnTextJustify) {
     bool fine = std::string(value) == "inter-character";
     EXPECT_EQ(l.at(p.el("#s")).x, fine ? at.first : at.first * 64) << value;
     EXPECT_EQ(l.at(p.el("#u")).x, fine ? at.second : at.second * 64) << value;
+  }
+}
+
+// A merging level (CSS Ruby 1, 4.2): its annotations set as one text over their bases, each in its own boxes and styles,
+// across the white space between the bases, whose inter-annotation white space is in the text; under `merge` aligned as
+// their container is, and nothing hidden.
+TEST(Ruby, MergingLevels) {
+  const struct {
+    const char * body;
+    const char * style;
+    Rect first, second;
+  } cases[] = {
+      {"<ruby style='ruby-merge:merge'><rb>XX</rb> <rb>XX</rb><rt id=a>p</rt> <rt id=b>p</rt></ruby>", "",
+          R(35, 0, 10, 10), R(55, 0, 10, 10)},
+      // Each in its own font and spacing, about the track's baseline.
+      {"<ruby style='ruby-merge:merge'><rb>XX</rb><rb>XX</rb><rt id=a>p</rt><rt id=b>p</rt></ruby>",
+          "#b{font-size:20px;letter-spacing:2px}", R(24, 8, 10, 10), R(34, 0, 22, 20)},
+      {"<ruby style='ruby-merge:merge;ruby-align:start'><rb>XXXX</rb><rb>XXXX</rb><rt id=a>p</rt><rt id=b>p</rt></ruby>",
+          "rt{ruby-align:center}", R(0, 0, 10, 10), R(10, 0, 10, 10)},
+      {"<ruby style='ruby-merge:merge'><rb>X</rb><rb>Y</rb><rt id=a>p</rt> <rt id=b>p</rt></ruby>", "", R(5, 0, 10, 10),
+          R(25, 0, 10, 10)},
+      // `visibility: collapse` hides nothing under merge.
+      {"<ruby style='ruby-merge:merge'><rb>X</rb><rb>Y</rb><rt id=a>p</rt><rt id=b>p</rt></ruby>",
+          "#a{visibility:collapse}", R(10, 0, 10, 10), R(20, 0, 10, 10)},
+      {"<ruby style='ruby-merge:auto'><rb>X</rb> <rb>X</rb><rt id=a>pp</rt> <rt id=b>pppppp</rt></ruby>", "",
+          R(0, 0, 20, 10), R(30, 0, 60, 10)},
+      // A nested ruby's merging level, its bases' boxes spanning their own columns.
+      {"<ruby>XXXXXXXXXXXX<rt>p<ruby style='ruby-merge:merge'><rb>pp</rb> <rb>pp</rb><rt id=a>q</rt> <rt id=b>q</rt>"
+       "</ruby></rt></ruby>", "", R(110, 0, 10, 10), R(130, 0, 10, 10)},
+  };
+  for (const auto & k : cases) {
+    Page p(std::string("<div>") + k.body + "</div>", std::string(kBase) + k.style, false, true);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << k.body << ": " << all(cx);
+    EXPECT_EQ(l.at(p.el("#a")), k.first) << k.body;
+    EXPECT_EQ(l.at(p.el("#b")), k.second) << k.body;
+  }
+}
+
+// An annotation over more than one base has a column for each, and for the white space between them, and what it is
+// longer than them by is shared equally among the columns, each placed by its own ruby-align (CSS Ruby 1, "Column
+// sizing").
+TEST(Ruby, SpanningAnnotationsShareTheirRoomByColumn) {
+  const struct {
+    const char * body;
+    const char * style;
+    Rect first, second;
+  } cases[] = {
+      {"<ruby style='ruby-overhang:spaces'><rb id=a>X</rb><rb id=b style='ruby-align:start'>X</rb>"
+       "<rtc style='display:ruby-text-container'>pppppppppp</rtc></ruby>", "", R(0, 10, 50, 20), R(50, 10, 50, 20)},
+      {"<ruby><rb id=a>XXX</rb><rb id=b>X</rb><rtc style='display:ruby-text-container'>pppppppppppp</rtc></ruby>", "",
+          R(0, 10, 80, 20), R(80, 10, 40, 20)},
+      {"<ruby><rb id=a>X</rb> <rb id=b>X</rb><rtc style='display:ruby-text-container'>pppppppppppp</rtc></ruby>", "",
+          R(0, 10, 40, 20), R(80, 10, 40, 20)},
+      {"<ruby>XXXXXXXXXXXX<rt>p<ruby><rb id=a>p</rb><rb id=b style='ruby-align:start'>p</rb>"
+       "<rtc style='display:ruby-text-container'>qqqqqqqq</rtc></ruby></rt></ruby>", "",
+          R(103.75, 5, 20, 10), R(123.75, 5, 20, 10)},
+  };
+  for (const auto & k : cases) {
+    Page p(std::string("<div>") + k.body + "</div>", std::string(kBase) + k.style, false, true);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << k.body << ": " << all(cx);
+    EXPECT_EQ(l.at(p.el("#a")), k.first) << k.body;
+    EXPECT_EQ(l.at(p.el("#b")), k.second) << k.body;
   }
 }
 

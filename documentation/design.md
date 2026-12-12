@@ -2020,22 +2020,29 @@ R - 2h past it (a negative h included), on the annotations' side.
   it is laid out as no overhang, which that value allows.
 - `ruby-merge`: `separate`, `merge` and `auto` are laid out (4.2). A merging
   level's annotations are set as one text over their bases, which layout-inline
-  does for adjacent siblings set alike (`auto`: where any is wider than its
-  base, the specification's simplest rule); each annotation's box is its own
-  text's part of the track, and its container spans them all. A merging level
-  whose annotations differ in what layout-inline compares to merge them (their
-  font and text properties, content language, `text-orientation`, direction,
-  white space, `ruby-position`, and their own and their bases' `ruby-align`;
-  each is then set in the first's text style, and what else differs, a color
-  or a decoration, is each box's own), are over bases that
-  inter-base white space separates, are divided differently by a forced break
-  in their bases, or hold a nested ruby or emphasis marks of their own is
-  refused (1b): layout-inline would set them apart. Layout keeps a merging
-  level's annotations together in layout-inline's list.
+  does for adjacent siblings (`auto`: where any is wider than its base, the
+  specification's simplest rule), across the white space between their bases;
+  inter-annotation white space in the level is part of the text. Each
+  annotation keeps its own boxes and styles in the text, and its box is its own
+  text's part of the track; the container spans them all. The merged text's
+  strut, white space and `text-justify` are the first's, and the track holds the
+  most margins, borders and padding of any. Under `merge` it is aligned by the
+  annotation container's `ruby-align` and ordered by its `direction`
+  (3.5), nothing in it is hidden (2.4), and inter-character annotations are
+  never merged. Refused (1b), because layout-inline cannot set them so: a
+  merging level holding a nested ruby or emphasis marks; under `merge`, an
+  annotation whose text is its base's, which layout-inline auto-hides under any
+  `ruby-merge` (the minimal input: `<ruby style="ruby-merge:merge">
+  <rb>X</rb><rb>Y</rb><rt>X</rt><rt>pp</rt></ruby>`); under `auto`, an
+  annotation whose `ruby-align` is not its container's, or annotations that
+  differ in `text-justify`, since layout-inline aligns by one value whether it
+  merges or not.
 - `ruby-align`: `start`, `space-around`, `center` and `space-between` are laid
   out, on an annotation and on its bases each by its own value (a base's is
-  layout-inline's `base_align`). Bases one annotation spans whose values
-  differ are refused (1b): layout-inline spreads them by one. Under
+  layout-inline's `base_align`). An annotation over more than one base has a
+  column for each, and for each run of white space between them, a column of
+  the pairing (2.3); what it is longer than them by is shared equally among the
+  columns ("Column sizing"), each base placed by its own `ruby-align`. Under
   `space-around` and `space-between` an annotation narrower than its column is
   spread at its justification opportunities, by its own `text-justify` (CSS
   Text 4; the sheet's `ruby` on `rt`: between two adjacent characters of which
