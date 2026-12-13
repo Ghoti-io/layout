@@ -2373,3 +2373,20 @@ TEST(Ruby, AMergedRubyNestedInADividedAnnotationIsMerged) {
     EXPECT_EQ(l.rects[p.el("#s")], std::vector<Rect>{R(95, k.y - 10, 10, 10)}) << k.merge << " " << k.head;
   }
 }
+
+// An annotation's edges past its paragraph's grid range are a limit, as any other length there is.
+TEST(Ruby, AnAnnotationWithEdgesPastTheGridIsALimit) {
+  for (const char * d : {"padding-top:1e9px", "margin-top:-1e7%", "border-bottom:1e9px solid"}) {
+    for (const char * first : {"", "div::first-line{color:red}"}) {
+      SCOPED_TRACE(std::string(d) + " " + first);
+      Page p(std::string("<div><ruby>X<rt style='") + d + "'>X</rt></ruby></div>", std::string(kBase) + first);
+      Context c(p, false);
+      GLAY_Environment env = viewport();
+      GLAY_LayoutResult * res = nullptr;
+      GLAY_Error e{};
+      EXPECT_EQ(glay_context_layout(c.c, &env, &res, &e), GLAY_ERR_LIMIT) << (e.message ? e.message : "");
+      EXPECT_EQ(e.layout_inline.result, GLAYINLINE_ERR_LIMIT);
+      glay_layout_result_unref(res);
+    }
+  }
+}

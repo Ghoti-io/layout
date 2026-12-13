@@ -4468,6 +4468,37 @@ static GLAY_Result text_style(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Sty
 
 static GLAY_Result to_glay(GLAYINLINE_Result r, const GLAYINLINE_Error * e, GLAY_Error * error);
 
+static void drop_annotation_edges(const GLAYINLINE_Annotation * a, size_t count) {
+  for (size_t i = 0; i < count; i++) {
+    GLAYINLINE_Annotation * x = (GLAYINLINE_Annotation *)&a[i]; /* layout's own, and about to be thrown away */
+    x->edge_over = x->edge_under = 0;
+    drop_annotation_edges(x->children, x->child_count);
+  }
+}
+
+/* glayinline_paragraph_create() for a paragraph that may have ruby. layout-inline gives an annotation's edges past the
+   paragraph's grid range as an invalid length (GLAYINLINE_ERR_INVALID) where it means a limit: the failure is that one
+   when the same paragraph without them is made, or meets a limit, and is given as GLAYINLINE_ERR_LIMIT. */
+static GLAYINLINE_Result ruby_paragraph_create(const char * text, size_t length, const GLAYINLINE_TextSpan * spans,
+    size_t span_count, const GLAYINLINE_ParagraphOptions * po, const GCU_Allocator * a, GLAYINLINE_Paragraph ** out,
+    GLAYINLINE_Error * ie) {
+  GLAYINLINE_Result r = glayinline_paragraph_create(text, length, spans, span_count, po, a, out, ie);
+  if (r == GLAYINLINE_ERR_INVALID && po->annotation_count) {
+    GLAYINLINE_Paragraph * probe = NULL;
+    GLAYINLINE_Error pe;
+    GLAYINLINE_Result without;
+    memset(&pe, 0, sizeof pe);
+    drop_annotation_edges(po->annotations, po->annotation_count);
+    without = glayinline_paragraph_create(text, length, spans, span_count, po, a, &probe, &pe);
+    glayinline_paragraph_free(probe);
+    if (without == GLAYINLINE_OK || without == GLAYINLINE_ERR_LIMIT) {
+      r = ie->result = GLAYINLINE_ERR_LIMIT;
+      ie->message = "an annotation's edge is outside the range this paragraph's scale holds";
+    }
+  }
+  return r;
+}
+
 /* How far the first face of style `ts` has its baseline of kind `kind` above its alphabetic baseline, px (negative below
    it), in a paragraph of writing mode `wm` and text orientation `to`: layout-inline's reading of the face's baseline
    table and Appendix A.2's stand-ins (CSS Inline 3, 3.1), taken from it, not made again here. It is the
@@ -9378,7 +9409,7 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
     GLAYINLINE_TextSpan none;
     memset(&none, 0, sizeof none);
     none.style = h->strut;
-    if ((lr = glayinline_paragraph_create(h->text, p->b.length, p->b.count ? h->spans : &none, p->b.count ? p->b.count : 1, &p->po, a,
+    if ((lr = ruby_paragraph_create(h->text, p->b.length, p->b.count ? h->spans : &none, p->b.count ? p->b.count : 1, &p->po, a,
             &h->paragraph, &ie)) != GLAYINLINE_OK) {
       r = to_glay(lr, &ie, error);
       goto done;
@@ -9707,7 +9738,7 @@ static GLAY_Result fit_line(Para * p, size_t li, const GLAYINLINE_Line * l, Room
       po.boxes = fh->boxes;
     }
     memset(&ie, 0, sizeof ie);
-    if ((lr = glayinline_paragraph_create(fh->text, p->b.length, fh->spans, p->b.count, &po, a, &fh->paragraph, &ie)) !=
+    if ((lr = ruby_paragraph_create(fh->text, p->b.length, fh->spans, p->b.count, &po, a, &fh->paragraph, &ie)) !=
         GLAYINLINE_OK) {
       holder_release(fh);
       return to_glay(lr, &ie, error);
@@ -9782,7 +9813,7 @@ static GLAY_Result fit_measure(GLAY_InlineEnv * env, const GMARK_CSS_Computed_St
     fo.line_base = p->line_base;
     fo.hyphenated_lines_before = p->hyph_before;
     fo.policy = GLAYINLINE_FLOW_PROGRESS;
-    if ((lr = glayinline_paragraph_create(h->text, p->b.length, h->spans, p->b.count, &po, a, &plain, &ie)) != GLAYINLINE_OK) {
+    if ((lr = ruby_paragraph_create(h->text, p->b.length, h->spans, p->b.count, &po, a, &plain, &ie)) != GLAYINLINE_OK) {
       return to_glay(lr, &ie, error);
     }
     if ((lr = glayinline_paragraph_layout_boxes(plain, &fo, &plain_layout, &ie)) != GLAYINLINE_OK) {

@@ -1878,8 +1878,7 @@ is left out; its box has no fragment. One whose content would take room all the
 same (its letter-spacing, a line height given as a length, edges, or a child of
 a size of its own) fails the layout with `GLAY_ERR_UNSUPPORTED`. An annotation whose edges are past its
 paragraph's grid range (a padding of millions of pixels) fails with
-`GLAY_ERR_INVALID`, its field `layout-inline`: layout-inline reports that range
-so where `GLAY_ERR_LIMIT` is meant.
+`GLAY_ERR_LIMIT`.
 
 A ruby whose outer display type is not `inline` (`block ruby`, `run-in ruby`,
 and a floated or positioned ruby, which computes to `block ruby`) "generates two
