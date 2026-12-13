@@ -62,6 +62,7 @@ typedef struct GLAY_FlowProps {
   GMARK_CSS_Property_Id contain, content_visibility, contain_intrinsic_width, contain_intrinsic_height, container_type;
   GMARK_CSS_Property_Id transform, translate, rotate, scale, transform_origin, transform_box, transform_style;
   GMARK_CSS_Property_Id perspective, perspective_origin;
+  GMARK_CSS_Property_Id filter, backdrop_filter, backface_visibility, will_change;
   GMARK_CSS_Property_Id offset_path, offset_distance, offset_position, offset_anchor, offset_rotate;
   GMARK_CSS_Property_Id aspect_ratio, frame_sizing, image_orientation, image_resolution, object_view_box, appearance;
   GMARK_CSS_Property_Id font_size;
@@ -836,10 +837,10 @@ GLAY_Result glay__oof_outputs(const GLAY_Allocator * a, const GLAY_OofList * lis
     GLAY_OutOfFlow ** out, size_t * count, bool * clamped, GLAY_Error * error);
 
 /** What a box contains (CSS Positioned Layout 3, 2.1): whether it is the containing block of its absolutely positioned
-    descendants, and of its fixed positioned ones. `*unbuilt`, where a property a later slice builds makes it one, names
-    that (static). */
-void glay__oof_contains(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, bool * absolute, bool * fixed,
-    const char ** unbuilt);
+    descendants, and of its fixed positioned ones, by `position` or by a property of its own (a transform, a
+    perspective, `preserve-3d`, a filter, layout or paint containment, `will-change`). `inline_box` says it is a
+    non-replaced inline box, which those that apply to transformable elements alone do not. */
+void glay__oof_contains(const GLAY_FlowProps * props, const GLAY_Box * box, bool inline_box, bool * absolute, bool * fixed);
 
 typedef GLAY_Result (*GLAY_OofRefuseFn)(void * user, const GLAY_Box * box, const char * feature, GLAY_Error * error);
 typedef void (*GLAY_OofAbsorbFn)(void * user, const GLAY_Dependencies * deps);
@@ -867,6 +868,9 @@ typedef struct GLAY_OofSolve {
   bool sized;
   GLAY_Intrinsic sizes;
   GLAY_ConstraintSpace space;
+  /** In the viewport's step, the containing block's boxes a fixed or absolute box's offset path names, all the initial
+      containing block; NULL in a box's step, whose containing block places them (place_motion()). */
+  struct GLAY_MotionFrame * motion;
 } GLAY_OofSolve;
 
 /** Lays the entries of `list` the containing block contains into `builder`. `*waiting`: a child was asked for; call again

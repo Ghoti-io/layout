@@ -10,6 +10,8 @@ align-self	not-a-length	not-a-length
 alignment-baseline	not-a-length	not-a-length
 appearance	not-a-length	not-a-length
 aspect-ratio	not-a-length	not-a-length
+backdrop-filter	not-a-length	not-a-length
+backface-visibility	not-a-length	not-a-length
 baseline-shift	saturate	up
 baseline-source	not-a-length	not-a-length
 block-ellipsis	not-a-length	not-a-length
@@ -57,6 +59,7 @@ counter-set	not-a-length	not-a-length
 direction	not-a-length	not-a-length
 display	not-a-length	not-a-length
 dominant-baseline	not-a-length	not-a-length
+filter	not-a-length	not-a-length
 font-family	not-a-length	not-a-length
 font-feature-settings	not-a-length	not-a-length
 font-kerning	not-a-length	not-a-length
@@ -203,6 +206,7 @@ visibility	not-a-length	not-a-length
 white-space-collapse	not-a-length	not-a-length
 white-space-trim	not-a-length	not-a-length
 width	saturate	zero
+will-change	not-a-length	not-a-length
 word-break	not-a-length	not-a-length
 word-space-transform	not-a-length	not-a-length
 word-spacing	saturate	up

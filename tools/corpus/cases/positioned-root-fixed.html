@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>positioned-root-fixed</title>
+<meta name="spec" content="css-position-3 #fixed-cb">
+<meta name="assert" content="A fixed root element is placed in the viewport and adds nothing to the scrollable overflow of the document.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { font: 10px/10px Ahem; margin: 8px; }
+html { position: fixed; left: 40px; top: 30px; width: 3000px; height: 100px; }
+.a { position: absolute; right: 3px; bottom: 4px; width: 8px; height: 8px; }
+.f { position: fixed; left: 30px; bottom: 4px; width: 8px; height: 8px; }
+</style>
+<div id=r><div id=b style="height:20px"></div><div id=a class=a></div><div id=f class=f></div><div id=c style="height:10px;margin-top:5px"></div></div>

@@ -1224,12 +1224,8 @@ static GLAY_Result position_check(GLAY_Context * c, GLAY_Node node, GLAY_Pseudo 
   case GLAY_POSITION_ABSOLUTE:
   case GLAY_POSITION_FIXED: break;
   }
-  GLAY_Result r;
-  if (glay__inset_anchored(&c->props, style) && (r = refuse(c, node, pseudo, "anchor()", "4", error)) != GLAY_OK) {
-    return r;
-  }
-  if (glay__motion_any(&c->props, style)) {
-    return refuse(c, node, pseudo, "offset-path on an absolutely positioned box", "4", error);
+  if (glay__inset_anchored(&c->props, style)) {
+    return refuse(c, node, pseudo, "anchor()", "4", error);
   }
   return GLAY_OK;
 }
@@ -1936,12 +1932,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
   if (!embedded_root && display.kind != GLAY_DISPLAY_CONTENTS && !glay__pseudo_marker(pseudo)) {
     GLAY_Position at = glay__position(&c->props, style);
     if (at == GLAY_POSITION_ABSOLUTE || at == GLAY_POSITION_FIXED) {
-      if (!is_root) {
-        out->oof = display_before(style);
-      }
-      else if ((r = refuse(c, n, pseudo, "position: absolute or fixed on the root element", "4", error)) != GLAY_OK) {
-        goto done;
-      }
+      out->oof = display_before(style);
     }
   }
   if (pseudo == GLAY_PSEUDO_DEFAULT_SUMMARY && display.run_in) {
@@ -2150,12 +2141,13 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
     out->version = version;
     return GLAY_OK;
   }
-  /* Quirks Mode Standard §3.7 applies to a body that is not inline-level, absolutely positioned, floated or a
-     column spanner: here an inline-level body is an inline box, which takes no fill mode, and `position`, `float` and
-     `column-span` are refused by the ledger unless initial (a refused value reads as its initial value), so the
-     conditions hold. The step that builds each of them adds its condition here (design.md §12). */
-  if (out->oof) {
-    fill = GLAY_FILL_NONE; /* Quirks Mode Standard §3.7: an absolutely positioned body fills nothing */
+  /* Quirks Mode Standard §3.7 applies the body's fill to one that is not inline-level, absolutely positioned, floated
+     or a column spanner: here an inline-level body is an inline box, which takes no fill mode, and `float` and
+     `column-span` are refused by the ledger unless initial (a refused value reads as its initial value), so those
+     conditions hold; the step that builds each adds its condition here (design.md §12). The html element's fill has no
+     such condition. */
+  if (out->oof && fill == GLAY_FILL_BODY) {
+    fill = GLAY_FILL_NONE;
   }
   /* An absolutely positioned box establishes an independent formatting context (CSS Display 3, 2.1). */
   out->mode = embedded_root ? &c->embedded_mode

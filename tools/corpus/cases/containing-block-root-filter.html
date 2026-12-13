@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>containing-block-root-filter</title>
+<meta name="spec" content="filter-effects-1 #FilterProperty; filter-effects-2 #BackdropFilterProperty">
+<meta name="assert" content="A filter, a backdrop filter, or naming one in will-change, on the root element makes no containing block.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+html { filter: blur(0px); backdrop-filter: blur(0px); will-change: filter; margin: 20px; height: 100px; border: 3px solid; }
+#r { position: relative; margin: 10px 0 0 40px; width: 200px; height: 60px; }
+.a { position: absolute; right: 3px; bottom: 4px; width: 8px; height: 8px; }
+.f { position: fixed; right: 30px; bottom: 4px; width: 8px; height: 8px; }
+</style>
+<div id=r><div id=m style="height:20px"></div></div><div id=a class=a></div><div id=f class=f></div>

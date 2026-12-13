@@ -4161,12 +4161,25 @@ where it would have been, blockified, remembering what it would have been in
 flow (markup's static display: an inline-level box's static position differs
 from a block-level one's).
 
-- *Containing block.* The padding box of the nearest ancestor whose `position`
-  is not `static`, inside its scrollbar gutters; with none, the initial
-  containing block. A fixed box's is the viewport, and its fragment is marked
+- *Containing block.* The padding box of the nearest ancestor that is one,
+  inside its scrollbar gutters. An absolutely positioned box's is made by a
+  `position` other than `static`; its and a fixed box's by a transform,
+  translate, rotate, scale or offset path, a `perspective`, a computed
+  `transform-style: preserve-3d`, a hidden back face in a 3D rendering context,
+  a filter or backdrop filter (not on the root element), layout or paint
+  containment (`contain`, `content-visibility`; a `container-type` gives
+  neither), and `will-change` naming a property that would make it one. An
+  inline box is one by `position`, a filter or those names alone. With none, the
+  initial containing block. A fixed box with none of those
+  above it has the viewport's, and its fragment is marked
   fixed (`glay_fragment_child_fixed()`), so a scroll of the document leaves it
   and sticky geometry does not shift it. In an embedded layout the rectangle
   ends both searches.
+  A positioned root is the initial containing block's (a fixed one the
+  viewport's), its static position that block's start; the html element's quirks
+  fill has no condition on it, the body's does.
+- *Offset paths.* A box on one is placed on it by its containing block, the
+  initial containing block and the viewport included.
 - *How it gets there.* The box passes up as a layout output (§5), with its
   static-position rectangle in the coordinates of each box it passes through,
   until a box that is its containing block lays it out, once that box's size is
@@ -4196,10 +4209,10 @@ from a block-level one's).
   block is the viewport adds nothing to it.
 
 What is not built yet is refused by name (step 4), and the box is left out: a
-containing block made by a transform, perspective or containment, or by an
-inline box; a static position in inline content, or of a box that would be
-inline-level, a run-in or a table part in flow; an out-of-flow box in an atomic inline that is not its containing
-block, or in a line clamp.
+containing block that is an inline box; a static position in inline content, or
+of a box that would be inline-level, a run-in or a table part in flow; an
+out-of-flow box in an atomic inline that is not its containing block, or in a
+line clamp.
 
 *Sticky* positioning (3.4) is not part of layout's offsets: the box is laid out
 where the flow puts it, and `glay_fragment_sticky_shifts()` answers, for a scroll

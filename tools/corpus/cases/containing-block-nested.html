@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>containing-block-nested</title>
+<meta name="spec" content="css-position-3 #def-cb; css-transforms-1 #transform-rendering">
+<meta name="assert" content="A fixed box in a transformed box scrolls with it and is of its padding box, percentages and all; an unpositioned box between passes both on; in a transformed scroll container it adds to the scrollable overflow.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.t { transform: translate(0px); width: 200px; height: 60px; padding: 0; border: 2px solid; margin: 0 0 4px 10px; }
+.f { position: fixed; }
+</style>
+<div id=t class=t><div style="margin:5px;width:50px"><div id=f class=f style="left:10%;top:50%;width:20%;height:25%"></div><div id=s class=f style="width:6px;height:6px"></div></div></div><div id=sc class=t style="overflow:auto"><div id=g class=f style="left:250px;top:120px;width:10px;height:10px"></div></div><div id=p class=t style="position:relative;transform:none"><div id=q style="filter:blur(0px);margin:6px;height:30px"><div id=h class=f style="inset:2px"></div><div id=i style="position:absolute;inset:4px"></div></div></div><div id=il class=t><span style="transform:scale(2)">XX<div id=j class=f style="right:1px;top:1px;width:5px;height:5px"></div></span></div>

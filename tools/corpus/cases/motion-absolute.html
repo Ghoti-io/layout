@@ -1,0 +1,11 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>motion-absolute</title>
+<meta name="spec" content="motion-1 #offset-path-property; css-position-3 #def-cb">
+<meta name="assert" content="An absolutely or fixed positioned box on an offset path is placed on it in its containing block: a positioned box, or the initial containing block and the viewport.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { font: 10px/10px Ahem; margin: 8px; }
+.a { position: absolute; width: 20px; height: 10px; offset-rotate: 0deg; }
+</style>
+<div id=cb style="position:relative;width:200px;height:100px;margin:10px;border:3px solid;padding:4px"><div id=m><div id=a class=a style="offset-path:circle(20px at 40px 40px)"></div><div id=b class=a style="offset-path:ray(90deg closest-side);offset-distance:50%"></div></div></div><div id=c class=a style="offset-path:circle(20px at 300px 30px)"></div><div id=d style="position:fixed;width:10px;height:10px;offset-rotate:0deg;offset-path:circle(30px at 100px 200px)"></div><div id=e class=a style="offset-path:circle(20px at 2000px 30px)"></div>

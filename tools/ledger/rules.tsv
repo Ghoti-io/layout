@@ -230,7 +230,7 @@ property	text-overflow	layout	1b,3	5	layout reads it where a box clips its lines
 property	continue	layout	3,7	5	collapse, and -webkit-legacy on a vertical legacy box, make a block container a line-clamp container (3); discard makes it a fragmentation container (7); leaving out what a clamp point suppresses is layout-paint's
 property	max-lines	layout	3,7	-	the line-based and automatic clamp points of a line-clamp container (3); the region break it forces on a fragmentation container (7)
 property	block-ellipsis	layout	3	5	layout places the block overflow ellipsis on the line before a clamp point; drawing it is layout-paint's
-property	backface-visibility	paint	-	5b
+property	backface-visibility	layout	4	5b	hidden in a 3D rendering context, a containing block and a stacking context; culling is layout-paint's
 property	scrollbar-gutter	layout	3	5	the thickness comes from the caller's environment
 property	scroll-behavior	none	-	-	scrolling is the caller's
 property	scrollbar-width	layout	3	5	none and thin change the scrollbar's thickness, which the caller's environment gives

@@ -1,0 +1,37 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>containing-block-properties</title>
+<meta name="spec" content="css-position-3 #def-cb; css-transforms-1 #transform-rendering; css-transforms-2 #transform-style-property; filter-effects-1 #FilterProperty; css-contain-2 #containment-layout">
+<meta name="assert" content="A transform, translate, rotate, scale, offset path, perspective, preserve-3d, filter, backdrop filter, and layout or paint containment make a box the containing block of its absolute and fixed descendants; size and style containment, a container type and a hidden back face outside a 3D context do not.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+#o { position: relative; margin: 5px 0 0 20px; width: 300px; }
+.w { width: 100px; height: 30px; padding: 2px; border: 1px solid; margin: 0 0 2px 30px; }
+.a { position: absolute; left: 1px; top: 2px; width: 8px; height: 8px; }
+.f { position: fixed; right: 3px; bottom: 4px; width: 8px; height: 8px; }
+</style>
+<div id=o>
+<div id=p0 class=w style="transform:translate(0px)"><div id=pa0 class=a></div><div id=pf0 class=f></div></div>
+<div id=p1 class=w style="translate:0px"><div id=pa1 class=a></div><div id=pf1 class=f></div></div>
+<div id=p2 class=w style="rotate:0deg"><div id=pa2 class=a></div><div id=pf2 class=f></div></div>
+<div id=p3 class=w style="scale:1"><div id=pa3 class=a></div><div id=pf3 class=f></div></div>
+<div id=p4 class=w style="offset-path:circle(20px at 30px 40px);offset-rotate:0deg"><div id=pa4 class=a></div><div id=pf4 class=f></div></div>
+<div id=p5 class=w style="perspective:100px"><div id=pa5 class=a></div><div id=pf5 class=f></div></div>
+<div id=p6 class=w style="transform-style:preserve-3d"><div id=pa6 class=a></div><div id=pf6 class=f></div></div>
+<div id=p7 class=w style="filter:blur(0px)"><div id=pa7 class=a></div><div id=pf7 class=f></div></div>
+<div id=p8 class=w style="backdrop-filter:blur(0px)"><div id=pa8 class=a></div><div id=pf8 class=f></div></div>
+<div id=p9 class=w style="contain:layout"><div id=pa9 class=a></div><div id=pf9 class=f></div></div>
+<div id=p10 class=w style="contain:paint"><div id=pa10 class=a></div><div id=pf10 class=f></div></div>
+<div id=p11 class=w style="contain:strict;height:30px"><div id=pa11 class=a></div><div id=pf11 class=f></div></div>
+<div id=p12 class=w style="contain:content"><div id=pa12 class=a></div><div id=pf12 class=f></div></div>
+<div id=p13 class=w style="contain:size;height:30px"><div id=pa13 class=a></div><div id=pf13 class=f></div></div>
+<div id=p14 class=w style="contain:style"><div id=pa14 class=a></div><div id=pf14 class=f></div></div>
+<div id=p15 class=w style="content-visibility:auto"><div id=pa15 class=a></div><div id=pf15 class=f></div></div>
+<div id=p16 class=w style="container-type:inline-size"><div id=pa16 class=a></div><div id=pf16 class=f></div></div>
+<div id=p17 class=w style="container-type:size;height:30px"><div id=pa17 class=a></div><div id=pf17 class=f></div></div>
+<div id=p22 class=w style="backface-visibility:hidden"><div id=pa22 class=a></div><div id=pf22 class=f></div></div>
+<div id=p23 class=w style="transform-style:flat"><div id=pa23 class=a></div><div id=pf23 class=f></div></div>
+<div id=p24 class=w style="filter:none;transform:none;perspective:none;contain:none"><div id=pa24 class=a></div><div id=pf24 class=f></div></div>
+</div>

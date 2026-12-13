@@ -1,0 +1,40 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>containing-block-will-change</title>
+<meta name="spec" content="css-will-change-1 #will-change">
+<meta name="assert" content="Naming in will-change a property some value of which would make the box a containing block makes it one, for the same descendants; naming another property does not.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+#o { position: relative; margin: 5px 0 0 20px; width: 300px; }
+.w { width: 100px; height: 30px; padding: 2px; border: 1px solid; margin: 0 0 2px 30px; }
+.a { position: absolute; left: 1px; top: 2px; width: 8px; height: 8px; }
+.f { position: fixed; right: 3px; bottom: 4px; width: 8px; height: 8px; }
+</style>
+<div id=o>
+<div id=p0 class=w style="will-change:transform"><div id=pa0 class=a></div><div id=pf0 class=f></div></div>
+<div id=p1 class=w style="will-change:translate"><div id=pa1 class=a></div><div id=pf1 class=f></div></div>
+<div id=p2 class=w style="will-change:rotate"><div id=pa2 class=a></div><div id=pf2 class=f></div></div>
+<div id=p3 class=w style="will-change:scale"><div id=pa3 class=a></div><div id=pf3 class=f></div></div>
+<div id=p4 class=w style="will-change:offset-path"><div id=pa4 class=a></div><div id=pf4 class=f></div></div>
+<div id=p5 class=w style="will-change:perspective"><div id=pa5 class=a></div><div id=pf5 class=f></div></div>
+<div id=p6 class=w style="will-change:transform-style"><div id=pa6 class=a></div><div id=pf6 class=f></div></div>
+<div id=p7 class=w style="will-change:filter"><div id=pa7 class=a></div><div id=pf7 class=f></div></div>
+<div id=p8 class=w style="will-change:backdrop-filter"><div id=pa8 class=a></div><div id=pf8 class=f></div></div>
+<div id=p9 class=w style="will-change:contain"><div id=pa9 class=a></div><div id=pf9 class=f></div></div>
+<div id=p10 class=w style="will-change:content-visibility"><div id=pa10 class=a></div><div id=pf10 class=f></div></div>
+<div id=p11 class=w style="will-change:position"><div id=pa11 class=a></div><div id=pf11 class=f></div></div>
+<div id=p12 class=w style="will-change:opacity"><div id=pa12 class=a></div><div id=pf12 class=f></div></div>
+<div id=p13 class=w style="will-change:backface-visibility"><div id=pa13 class=a></div><div id=pf13 class=f></div></div>
+<div id=p14 class=w style="will-change:container-type"><div id=pa14 class=a></div><div id=pf14 class=f></div></div>
+<div id=p15 class=w style="will-change:auto"><div id=pa15 class=a></div><div id=pf15 class=f></div></div>
+<div id=p16 class=w style="will-change:scroll-position"><div id=pa16 class=a></div><div id=pf16 class=f></div></div>
+<div id=p17 class=w style="will-change:-webkit-transform"><div id=pa17 class=a></div><div id=pf17 class=f></div></div>
+<div id=p18 class=w style="will-change:-webkit-filter"><div id=pa18 class=a></div><div id=pf18 class=f></div></div>
+<div id=p19 class=w style="will-change:opacity, Transform"><div id=pa19 class=a></div><div id=pf19 class=f></div></div>
+<div id=p20 class=w style="will-change:offset"><div id=pa20 class=a></div><div id=pf20 class=f></div></div>
+<div id=p21 class=w style="will-change:mix-blend-mode"><div id=pa21 class=a></div><div id=pf21 class=f></div></div>
+<div id=p22 class=w style="will-change:z-index"><div id=pa22 class=a></div><div id=pf22 class=f></div></div>
+<div id=p23 class=w style="will-change:top"><div id=pa23 class=a></div><div id=pf23 class=f></div></div>
+</div>

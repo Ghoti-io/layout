@@ -6,12 +6,12 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | | Properties |
 | --- | --- |
 | In the pin | 824 |
-| layout | 268 |
+| layout | 270 |
 | inline (layout-inline's) | 71 |
-| paint (layout-paint's) | 157 |
+| paint (layout-paint's) | 155 |
 | none | 153 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 208 |
+| implemented | 212 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 252 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -43,7 +43,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `-webkit-animation-play-state` | compat | none | - | - |  |  | alias of `animation-play-state`. animation; markup gives the computed style at a moment |
 | `-webkit-animation-timing-function` | compat | none | - | - |  | yes | alias of `animation-timing-function`. animation; markup gives the computed style at a moment |
 | `-webkit-appearance` | css-ui | layout | 3 | 5 | refused |  | alias of `appearance`. none turns a form control into an ordinary box; a native appearance is the caller's replaced content |
-| `-webkit-backface-visibility` | compat | paint | - | 5b |  |  | alias of `backface-visibility`. |
+| `-webkit-backface-visibility` | compat | layout | 4 | 5b | refused |  | alias of `backface-visibility`. hidden in a 3D rendering context, a containing block and a stacking context; culling is layout-paint's |
 | `-webkit-background-clip` | compat | paint | - | 5 |  |  | alias of `background-clip`. |
 | `-webkit-background-origin` | compat | paint | - | 5 |  |  | alias of `background-origin`. |
 | `-webkit-background-size` | compat | paint | - | 5 |  | yes | alias of `background-size`. |
@@ -129,8 +129,8 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `animation-trigger` | animation-triggers | none | - | - |  |  | animation; markup gives the computed style at a moment, and layout lays that out |
 | `appearance` | css-ui | layout | 3 | 5 | implemented (not-a-length, not-a-length) |  | none turns a form control into an ordinary box; a native appearance is the caller's replaced content |
 | `aspect-ratio` | css-sizing-4 | layout | 3 | - | implemented (not-a-length, not-a-length) |  |  |
-| `backdrop-filter` | filter-effects-2 | layout | 4 | 5b | refused |  | a backdrop filter establishes a containing block and a stacking context; drawing it is layout-paint's |
-| `backface-visibility` | css-transforms-2 | paint | - | 5b |  |  |  |
+| `backdrop-filter` | filter-effects-2 | layout | 4 | 5b | implemented (not-a-length, not-a-length) |  | a backdrop filter establishes a containing block and a stacking context; drawing it is layout-paint's |
+| `backface-visibility` | css-transforms-2 | layout | 4 | 5b | implemented (not-a-length, not-a-length) |  | hidden in a 3D rendering context, a containing block and a stacking context; culling is layout-paint's |
 | `background` | css-backgrounds-4 | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `background-attachment` | css-backgrounds-4 | paint | - | 5 |  |  |  |
 | `background-blend-mode` | compositing | paint | - | 5b |  |  |  |
@@ -371,7 +371,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `fill-repeat` | fill-stroke | paint | - | 5b |  |  | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
 | `fill-rule` | fill-stroke | paint | - | 5b |  |  | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
 | `fill-size` | fill-stroke | paint | - | 5b |  | yes | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
-| `filter` | filter-effects | layout | 4 | 5b | refused | yes | a containing block and a stacking context; drawing is layout-paint's |
+| `filter` | filter-effects | layout | 4 | 5b | implemented (not-a-length, not-a-length) | yes | a containing block and a stacking context; drawing is layout-paint's |
 | `fit-tolerance` | css-grid-3 | layout | out | - | out of scope | yes | grid lanes (masonry): neither pinned browser lays it out (WPT css/css-grid/grid-lanes, probed 2026-12-05); out of scope (Corey, 2026-12-05) |
 | `flex` | css-flexbox | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `flex-basis` | css-flexbox | layout | 6 | - | refused | yes |  |
@@ -837,7 +837,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `white-space-trim` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `widows` | css-break | layout | 7 | - | refused |  |  |
 | `width` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |
-| `will-change` | css-will-change | layout | 4 | - | refused |  | will-change establishes a containing block or a stacking context when it names a property that would |
+| `will-change` | css-will-change | layout | 4 | - | implemented (not-a-length, not-a-length) |  | will-change establishes a containing block or a stacking context when it names a property that would |
 | `window-drag` | css-ui | none | - | - |  |  | the window is the caller's |
 | `word-break` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `word-space-transform` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |

@@ -1,0 +1,11 @@
+<meta charset="utf-8">
+<title>positioned-root-quirks</title>
+<meta name="spec" content="quirks #the-html-element-fills-the-viewport-quirk; quirks #the-body-element-fills-the-html-element-quirk">
+<meta name="assert" content="In quirks mode an absolutely positioned html element still fills the initial containing block, and an absolutely positioned body fills nothing.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { font: 10px/10px Ahem; margin: 8px; }
+html { position: absolute; border: 2px solid; }
+body { position: absolute; border: 1px solid; }
+</style>
+<div id=a style="height:20px;width:30px"></div>

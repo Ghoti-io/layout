@@ -204,17 +204,76 @@ GLAY_Result glay__oof_outputs(const GLAY_Allocator * a, const GLAY_OofList * lis
   return GLAY_OK;
 }
 
-void glay__oof_contains(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, bool * absolute, bool * fixed,
-    const char ** unbuilt) {
-  GLAY_Containment c;
-  *absolute = glay__position(props, style) != GLAY_POSITION_STATIC;
-  *fixed = false;
-  *unbuilt = NULL;
-  glay__containment_read(props, style, &c);
-  if (glay__transform_any(props, style) || !glay__is_keyword(gmark_css_computed_root(style, props->perspective), "none") ||
-      glay__is_keyword(gmark_css_computed_root(style, props->transform_style), "preserve-3d") || c.layout || c.paint) {
-    *unbuilt = "a containing block made by a transform, perspective or containment";
+/* Whether `v`, a `will-change` value, names one of the `count` properties of `names`. */
+static bool will_change_names(const GMARK_CSS_Value * v, const char * const * names, size_t count) {
+  size_t n = !v ? 0 : v->kind == GMARK_CSS_VAL_LIST ? v->child_count : 1;
+  for (size_t i = 0; i < n; i++) {
+    const GMARK_CSS_Value * item = v->kind == GMARK_CSS_VAL_LIST ? &v->children[i] : v;
+    if (!item->text.data) {
+      continue;
+    }
+    for (size_t k = 0; k < count; k++) {
+      size_t at = 0;
+      while (at < item->text.length && names[k][at]) {
+        char c = item->text.data[at];
+        if ((c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c) != names[k][at]) {
+          break;
+        }
+        at++;
+      }
+      if (at == item->text.length && !names[k][at]) {
+        return true;
+      }
+    }
   }
+  return false;
+}
+
+static bool set_to_other_than(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id id, const char * initial) {
+  const GMARK_CSS_Value * v = gmark_css_computed_root(style, id);
+  return v && !glay__is_keyword(v, initial);
+}
+
+void glay__oof_contains(const GLAY_FlowProps * props, const GLAY_Box * box, bool inline_box, bool * absolute, bool * fixed) {
+  /* CSS Will Change 1: naming a property some value of which would make the box a containing block makes it one. */
+  static const char * const effects[] = {"filter", "backdrop-filter", "-webkit-filter"};
+  static const char * const transforms[] = {"transform", "translate", "rotate", "scale", "offset-path", "offset",
+      "perspective", "transform-style", "contain", "content-visibility", "-webkit-transform", "-webkit-perspective",
+      "-webkit-transform-style"};
+  static const char * const position[] = {"position"};
+  static const char * const backface[] = {"backface-visibility", "-webkit-backface-visibility"};
+  const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(box), * parent = NULL;
+  const GMARK_CSS_Value * will;
+  bool all = false;
+  *absolute = *fixed = false;
+  if (!style) {
+    return;
+  }
+  for (const GLAY_Box * p = glay_box_parent(box); p && !parent; p = glay_box_parent(p)) {
+    if (!glay_box_anonymous(p)) {
+      parent = (const GMARK_CSS_Computed_Style *)glay_box_style(p);
+    }
+  }
+  will = gmark_css_computed_root(style, props->will_change);
+  if (parent) {
+    /* Filter Effects 1 and 2: not on the document's root element. */
+    all = set_to_other_than(style, props->filter, "none") || set_to_other_than(style, props->backdrop_filter, "none") ||
+        will_change_names(will, effects, sizeof effects / sizeof effects[0]);
+  }
+  if (!inline_box && !all) {
+    GLAY_Containment c;
+    /* CSS Transforms 2: a hidden back face in a 3D rendering context makes one too. */
+    bool in_3d = parent && gmark_css_computed_used_preserve_3d(parent, false);
+    glay__containment_read(props, style, &c);
+    all = glay__transform_any(props, style) || set_to_other_than(style, props->perspective, "none") ||
+        set_to_other_than(style, props->transform_style, "flat") || c.layout || c.paint ||
+        (in_3d && set_to_other_than(style, props->backface_visibility, "visible")) ||
+        will_change_names(will, transforms, sizeof transforms / sizeof transforms[0]) ||
+        (in_3d && will_change_names(will, backface, sizeof backface / sizeof backface[0]));
+  }
+  *fixed = all;
+  *absolute = all || glay__position(props, style) != GLAY_POSITION_STATIC ||
+      will_change_names(will, position, sizeof position / sizeof position[0]);
 }
 
 /* ---- one box ---- */
@@ -602,7 +661,19 @@ static GLAY_Result place_box(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_Fragm
   p.height = size[1];
   rect = logical(&s->flow, width, height, &p, s->clamped);
   index = glay__fragment_builder_child_count(builder);
-  if ((r = glay_fragment_builder_add_child(builder, (GLAY_Fragment *)glay__mutable(f), rect.offset, error)) != GLAY_OK ||
+  if (s->motion && glay__motion_any(s->props, g->style)) {
+    GLAY_Fragment * moved = NULL;
+    if ((r = glay__fragment_place(f, (double)glay_unit_to_raw(p.x) / 64.0, (double)glay_unit_to_raw(p.y) / 64.0,
+             glay__motion_through, glay__motion_place, s->motion, &moved, error)) != GLAY_OK) {
+      return r;
+    }
+    r = glay_fragment_builder_add_child(builder, moved, rect.offset, error);
+    glay_fragment_unref(moved);
+  }
+  else {
+    r = glay_fragment_builder_add_child(builder, (GLAY_Fragment *)glay__mutable(f), rect.offset, error);
+  }
+  if (r != GLAY_OK ||
       (s->viewport && g->position == GLAY_POSITION_FIXED &&
           (r = glay_fragment_builder_fix_child(builder, index, error)) != GLAY_OK) ||
       (r = s->took(s->user, res, error)) != GLAY_OK) {

@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>positioned-root-absolute</title>
+<meta name="spec" content="css-position-3 #def-cb; css-position-3 #abs-non-replaced">
+<meta name="assert" content="An absolutely positioned root element is sized and placed in the initial containing block: shrink-to-fit with both insets auto, and the containing block of its absolute descendants.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { font: 10px/10px Ahem; margin: 8px; }
+html { position: absolute; border: 2px solid; padding: 3px; margin: 7px; }
+#r { width: 90px; }
+.a { position: absolute; right: 3px; bottom: 4px; width: 8px; height: 8px; }
+.f { position: fixed; left: 30px; bottom: 4px; width: 8px; height: 8px; }
+</style>
+<div id=r><div id=b style="height:20px"></div><div id=a class=a></div><div id=f class=f></div><div id=c style="height:10px;margin-top:5px"></div>XXXX</div>

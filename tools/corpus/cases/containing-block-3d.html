@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>containing-block-3d</title>
+<meta name="spec" content="css-transforms-2 #backface-visibility-property">
+<meta name="assert" content="A box with a hidden back face in a 3D rendering context is a containing block for all its descendants; outside one it is not.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+#o { position: relative; margin: 5px 0 0 20px; width: 300px; }
+.w { width: 100px; height: 30px; padding: 2px; border: 1px solid; margin: 0 0 2px 30px; }
+.a { position: absolute; left: 1px; top: 2px; width: 8px; height: 8px; }
+.f { position: fixed; right: 3px; bottom: 4px; width: 8px; height: 8px; }
+</style>
+<div id=o><div id=c0 class=w style="transform-style:preserve-3d;transform:none;height:50px"><div id=d0 class=w style="backface-visibility:hidden"><div id=a0 class=a></div><div id=f0 class=f></div></div></div><div id=c1 class=w style="transform-style:preserve-3d;transform:none;height:50px"><div id=d1 class=w style="will-change:backface-visibility"><div id=a1 class=a></div><div id=f1 class=f></div></div></div><div id=c2 class=w style="transform-style:preserve-3d;transform:none;height:50px"><div id=d2 class=w style="backface-visibility:visible"><div id=a2 class=a></div><div id=f2 class=f></div></div></div><div id=c9 class=w style="height:50px"><div id=d9 class=w style="backface-visibility:hidden"><div id=a9 class=a></div><div id=f9 class=f></div></div></div></div>

@@ -233,11 +233,10 @@ TEST(Position, ValuesNotBuiltAreRefusedByName) {
       // A box that would be block-level has its static position, whatever element it is.
       {"<div><div></div><span id=a>X</span><div></div></div>", "position:absolute;display:block", nullptr},
       {"<div><span style='position:relative'><b id=a></b></span></div>", "position:absolute;left:0;top:0",
-          "an absolutely positioned box inside an inline containing block (4)"},
-      {"<div style='transform:scale(2)'><div id=a></div></div>", "position:fixed;left:0;top:0",
-          "a containing block made by a transform, perspective or containment (4)"},
-      {"<div style='contain:paint'><div id=a></div></div>", "position:absolute;left:0;top:0",
-          "a containing block made by a transform, perspective or containment (4)"},
+          "an out-of-flow box inside an inline containing block (4)"},
+      // A filter makes an inline box a containing block, for fixed boxes too; a transform does not apply to one.
+      {"<div><span style='filter:blur(0px)'>X<b id=a></b></span></div>", "position:fixed;left:0;top:0",
+          "an out-of-flow box inside an inline containing block (4)"},
       {"<div style='display:inline-block'><div id=a></div></div>", "position:absolute",
           "an out-of-flow box inside an atomic inline that is not its containing block (4)"},
       {"<div style='line-clamp:2'><div id=a></div></div>", "position:absolute", "an out-of-flow box in a line clamp (4)"},
@@ -253,6 +252,34 @@ TEST(Position, ValuesNotBuiltAreRefusedByName) {
     if (k.feature) {
       EXPECT_EQ(cx.refused.features[0], k.feature) << k.body;
     }
+  }
+}
+
+// A property that makes or unmakes a containing block between a box and the block that contains it moves the box, the
+// boxes between answered from their caches or not.
+TEST(Position, ARestyleChangesTheContainingBlock) {
+  const std::string css = std::string(kBase) +
+      "#cb{margin:10px;width:100px;height:60px}#m{margin:5px;height:20px}#a{position:absolute;left:1px;top:2px;width:8px;height:8px}";
+  Page p("<div id=cb><div id=m><div id=a></div></div></div>", css, false, true);
+  Context cx(p, false);
+  Seen s;
+  ASSERT_NO_FATAL_FAILURE(s.lay(cx));
+  const auto outside = s.at(p.el("#a"));
+  auto restyle = [&](const char * id, const char * style) {
+    ASSERT_EQ(gmark_tree_element_set_attribute(p.el(id), nullptr, nullptr, "style", style, std::strlen(style)),
+        GMARK_TREE_OK);
+    GLAY_Change change = {p.el(id), GLAY_CHANGE_STYLE};
+    p.sync();
+    ASSERT_EQ(glay_context_changed(cx.c, &change, 1, nullptr), GLAY_OK);
+    ASSERT_NO_FATAL_FAILURE(s.lay(cx));
+  };
+  const char * const makes[] = {"position:relative", "transform:translate(0px)", "filter:blur(0px)", "will-change:transform",
+      "contain:paint"};
+  for (const char * style : makes) {
+    ASSERT_NO_FATAL_FAILURE(restyle("#cb", style));
+    EXPECT_NE(s.at(p.el("#a")), outside) << style;
+    ASSERT_NO_FATAL_FAILURE(restyle("#cb", ""));
+    EXPECT_EQ(s.at(p.el("#a")), outside) << style;
   }
 }
 
