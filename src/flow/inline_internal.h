@@ -79,6 +79,10 @@ typedef struct GLAY_InlineEnv {
   const GLAY_Allocator * a;
   const GLAY_FlowProps * flow;
   GLAY_InlineProps p;
+  /* For the inline formatting context being laid out (glay__inline_layout()), set by its block container: its box, at
+     which a walk up its inline boxes ends, and the containing block their relative insets resolve against. */
+  const GLAY_Box * inset_owner;
+  GLAY_InsetBasis inset;
   bool has_fonts;
   GLAY_Fonts fonts;
   uint64_t max_text_bytes;

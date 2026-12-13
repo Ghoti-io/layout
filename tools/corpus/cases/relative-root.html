@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>relative-root</title>
+<meta name="spec" content="css-position-3 #relpos-insets; css-position-3 #def-cb">
+<meta name="assert" content="The root element is relatively positioned against the initial containing block: its percentages are of that box, and what it holds moves with it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html { margin: 0; padding: 0; position: relative; top: 25%; left: 40px; right: 100px; }
+body { margin: 8px; font: 20px/20px Ahem; }
+</style>
+<div id=a style="width:50px;height:20px"></div>
+<div id=b style="width:50px;height:20px;position:relative;left:-20px">XX</div>

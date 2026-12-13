@@ -328,6 +328,7 @@ struct GLAY_Context {
   GLAY_BlockModeData anon_data; /* an anonymous block box's (CSS 2 §9.2.1.1) */
   GLAY_Mode anon_mode;
   GLAY_InlineEnv inl;       /* inline layout's: the fonts, the modes of inline-level boxes, the parts of split inline boxes */
+  const GLAY_Box * split_host; /* the inline box the next block-level box breaks (block_target()); NULL: none */
   const GLAY_FontMetrics * metrics; /* the font-metric callbacks' record, or NULL */
   GLAY_Counters * counters; /* box generation's counters and quote depth (counters.c) */
   /* The pseudo-element whose content is being generated: where its images and text runs go (gen_image(), gen_segment()). */
@@ -1122,6 +1123,19 @@ static bool ledger_refused(void * user, const GLAY_PropertyEntry * e) {
   return w->status == GLAY_OK;
 }
 
+/* The values of `position` that later slices of step 4 build. */
+static GLAY_Result position_check(GLAY_Context * c, GLAY_Node node, GLAY_Pseudo pseudo,
+    const GMARK_CSS_Computed_Style * style, GLAY_Error * error) {
+  switch (glay__position(&c->props, style)) {
+  case GLAY_POSITION_STATIC:
+  case GLAY_POSITION_RELATIVE: return GLAY_OK;
+  case GLAY_POSITION_ABSOLUTE: return refuse(c, node, pseudo, "position: absolute", "4", error);
+  case GLAY_POSITION_FIXED: return refuse(c, node, pseudo, "position: fixed", "4", error);
+  case GLAY_POSITION_STICKY: return refuse(c, node, pseudo, "position: sticky", "4", error);
+  }
+  return GLAY_OK;
+}
+
 static GLAY_Result ledger_over(GLAY_Context * c, GLAY_Node node, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style,
     const GMARK_CSS_Computed_Style * base, int roles, GLAY_Error * error) {
   LedgerWalk w;
@@ -1136,6 +1150,10 @@ static GLAY_Result ledger_over(GLAY_Context * c, GLAY_Node node, GLAY_Pseudo pse
   w.error = error;
   if ((r = glay_refusal_check_style(c->check, style, ledger_refused, &w, NULL, error)) != GLAY_OK) {
     return r;
+  }
+  if (w.status == GLAY_OK && (roles & LEDGER_LAYOUT) && !(c->embedded && pseudo == GLAY_PSEUDO_NONE &&
+          node == c->tree->root(c->tree->user))) {
+    w.status = position_check(c, node, pseudo, style, error);
   }
   return w.status;
 }
@@ -2200,6 +2218,10 @@ static GLAY_Result append(GLAY_Context * c, GLAY_Box * parent, GLAY_Node n, GLAY
     return r;
   }
   glay__box_set_skip(*out, &made->skip);
+  if (c->split_host) {
+    glay__box_set_split_in(*out, c->split_host);
+    c->split_host = NULL;
+  }
   /* The map finds an element's own box (a split inline box's first part); a pseudo-element's box is found through it. */
   if (pseudo == GLAY_PSEUDO_NONE && made->mode != &c->inl.text_mode && made->mode != &c->inl.break_mode && !map_get(&c->map, n) &&
       !map_put(c->a, &c->map, n, *out)) {
@@ -2306,6 +2328,14 @@ static GLAY_Result inline_target(GLAY_Context * c, size_t fi, GLAY_Box ** out, G
 static GLAY_Box * block_target(GLAY_Context * c, size_t fi) {
   size_t block = c->frames[fi].block;
   c->frames[block].anon = NULL;
+  /* The box appended next is inside the innermost of these inline boxes, though not its child (append()). */
+  c->split_host = NULL;
+  for (size_t j = fi; j > block; j--) {
+    if (c->frames[j].kind == FRAME_INLINE) {
+      c->split_host = c->frames[j].box;
+      break;
+    }
+  }
   /* Every inline frame under one already broken is broken. */
   for (size_t j = fi; j > block; j--) {
     if (c->frames[j].kind == FRAME_INLINE) {

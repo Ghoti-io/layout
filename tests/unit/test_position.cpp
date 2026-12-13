@@ -1,0 +1,244 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+// Positioned layout (design.md §12, "Positioning"). The corpus compares where boxes are seen against both pinned
+// browsers (the `relative-*` cases); these hold what it cannot see (text-overflow's marks, the restyle in place, the
+// refusals).
+
+#include "../test_helpers.h"
+
+extern "C" {
+#include "../../src/flow/inline_internal.h"
+}
+
+#include <map>
+#include <string>
+#include <vector>
+
+namespace {
+
+const char * const kBase = "body{font:10px/10px Ahem}";
+
+// One layout of a page: each element's fragments' border boxes in the initial containing block.
+struct Seen {
+  std::map<const void *, std::vector<Rect>> boxes;
+  std::map<const void *, const GLAY_Fragment *> fragments;
+  GLAY_LayoutResult * result = nullptr;
+  Seen() = default;
+  Seen(const Seen &) = delete;
+  Seen & operator=(const Seen &) = delete;
+  ~Seen() {
+    glay_layout_result_unref(result);
+  }
+  void walk(const GLAY_Fragment * f, int32_t x, int32_t y) {
+    const GLAY_Box * b = glay_fragment_box(f);
+    const GMARK_CSS_Flow * flow = glay_fragment_flow(f);
+    GLAY_LogicalSize size = glay_fragment_size(f);
+    bool horizontal = gmark_css_flow_axis(flow, true) == GMARK_CSS_AXIS_HORIZONTAL;
+    int32_t w = glay_unit_to_raw(horizontal ? size.inline_size : size.block_size);
+    int32_t h = glay_unit_to_raw(horizontal ? size.block_size : size.inline_size);
+    if (b && glay_box_node(b) && !glay_box_anonymous(b)) {
+      boxes[glay_box_node(b)].push_back(Rect{x, y, w, h});
+      fragments[glay_box_node(b)] = f;
+    }
+    for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+      const GLAY_Fragment * k = glay_fragment_child(f, i);
+      GLAY_LogicalRect r;
+      GLAY_PhysicalRect p;
+      bool clamped = false;
+      r.offset = glay_fragment_child_offset(f, i);
+      r.size = glay_fragment_size_in(k, flow);
+      EXPECT_EQ(glay_logical_to_physical(flow, glay_unit_from_raw(w, &clamped), glay_unit_from_raw(h, &clamped), &r, &p,
+                    &clamped),
+          GLAY_OK);
+      walk(k, x + glay_unit_to_raw(p.x), y + glay_unit_to_raw(p.y));
+    }
+  }
+  void lay(Context & cx) {
+    glay_layout_result_unref(result);
+    result = nullptr;
+    boxes.clear();
+    fragments.clear();
+    GLAY_Environment env = viewport(800, 600);
+    GLAY_Error e{};
+    ASSERT_EQ(glay_context_layout(cx.c, &env, &result, &e), GLAY_OK)
+        << (e.message ? e.message : "") << " " << (e.field ? e.field : "");
+    walk(glay_layout_result_fragment(result), 0, 0);
+  }
+  Rect at(const void * node, size_t i = 0) const {
+    auto it = boxes.find(node);
+    return it == boxes.end() || i >= it->second.size() ? Rect{-1, -1, -1, -1} : it->second[i];
+  }
+};
+
+// The line fragments of an element's fragment.
+std::vector<const GLAY_Fragment *> lines(const GLAY_Fragment * f) {
+  std::vector<const GLAY_Fragment *> out;
+  for (size_t i = 0; f && i < glay_fragment_child_count(f); i++) {
+    if (!glay_fragment_box(glay_fragment_child(f, i))) {
+      out.push_back(glay_fragment_child(f, i));
+    }
+  }
+  return out;
+}
+
+// Where an element's one line is marked at its end edge, px (-1: it is not), and how many clusters are hidden.
+struct Marked {
+  double at;
+  size_t hidden;
+};
+
+Marked marked(const Seen & s, const void * node) {
+  GLAY_InlineTextOverflow t;
+  auto it = s.fragments.find(node);
+  std::vector<const GLAY_Fragment *> ls = lines(it == s.fragments.end() ? nullptr : it->second);
+  if (ls.size() != 1 || !glay__inline_fragment_text_overflow(ls[0], &t) || !t.high.marked) {
+    return Marked{-1, 0};
+  }
+  return Marked{t.high.pos, t.hidden_count};
+}
+
+} // namespace
+
+// CSS Positioned Layout 3, 3.3: offsets move the box and nothing else; the containing block's start side wins.
+TEST(Position, RelativeOffsetsMoveOnlyTheirBox) {
+  Page p("<div id=c><div id=a></div><div id=b></div></div><div id=r><div id=d></div></div><div id=n></div>",
+      std::string(kBase) + "#c{width:100px}#a{position:relative;height:10px;top:5px;bottom:50px;left:7px;right:50px}"
+                           "#b{height:10px}#r{direction:rtl;width:100px}"
+                           "#d{position:relative;height:10px;width:20px;left:7px;right:30px}#n{position:relative;height:10px;top:10%}");
+  Context cx(p);
+  Seen s;
+  ASSERT_NO_FATAL_FAILURE(s.lay(cx));
+  EXPECT_EQ(s.at(p.el("#a")), R(7, 5, 100, 10));
+  EXPECT_EQ(s.at(p.el("#b")), R(0, 10, 100, 10));
+  EXPECT_EQ(s.at(p.el("#c")), R(0, 0, 100, 20));
+  EXPECT_EQ(s.at(p.el("#d")), R(50, 20, 20, 10));
+  EXPECT_EQ(s.at(p.el("#n")), R(0, 30, 800, 10)); // a percentage of an indefinite height behaves as auto
+}
+
+// CSS Anchor Positioning 1: an anchor() on a box that is not absolutely positioned is its fallback, and with none the
+// inset is as if not given.
+TEST(Position, AnAnchorFunctionOnARelativeBoxIsItsFallback) {
+  Page p("<div id=a></div><div id=b></div>",
+      std::string(kBase) + "div{position:relative;width:10px;height:10px}#a{left:anchor(--a right, 7px)}"
+                           "#b{left:anchor(--a right)}");
+  Context cx(p);
+  Seen s;
+  ASSERT_NO_FATAL_FAILURE(s.lay(cx));
+  EXPECT_EQ(s.at(p.el("#a")), R(7, 0, 10, 10));
+  EXPECT_EQ(s.at(p.el("#b")), R(0, 10, 10, 10));
+}
+
+// An inline box's offset moves each of its fragments and all they hold, nested offsets add, and the line is as it was.
+TEST(Position, RelativeInlineBoxesMoveTheirContent) {
+  Page p("<div id=d><span id=o>XX <span id=i>XX<b id=b></b></span></span> <span id=after>XX</span></div>",
+      std::string(kBase) + "#d{width:40px}#o{position:relative;top:3px;left:4px}#i{position:relative;top:2px;left:1px}"
+                           "b{display:inline-block;width:10px;height:4px}");
+  Context cx(p);
+  Seen s;
+  ASSERT_NO_FATAL_FAILURE(s.lay(cx));
+  EXPECT_EQ(s.at(p.el("#o"), 0), R(4, 3, 20, 10));
+  EXPECT_EQ(s.at(p.el("#i")), R(5, 15, 30, 10));
+  EXPECT_EQ(s.at(p.el("#b")), R(25, 19, 10, 4));
+  EXPECT_EQ(s.at(p.el("#after")), R(0, 20, 20, 10));
+}
+
+// "Anonymous block boxes are ignored when resolving percentage values" (CSS 2 §9.2.1.1).
+TEST(Position, AnAnonymousBlockIsNoPercentageBasis) {
+  Page p("<div id=d><b id=b></b><div></div></div>",
+      std::string(kBase) + "#d{height:100px}b{display:inline-block;width:10px;height:50%;position:relative;top:10%}");
+  Context cx(p);
+  Seen s;
+  ASSERT_NO_FATAL_FAILURE(s.lay(cx));
+  EXPECT_EQ(s.at(p.el("#b")), R(0, 10, 10, 50));
+}
+
+// CSS Overflow 4: "Ellipsing occurs after relative positioning". In a 50px box, content moved past the end edge is
+// marked though it fitted where the flow put it, and content moved back inside is not though it did not.
+TEST(Position, TextOverflowJudgesTextWhereItIsMoved) {
+  Page p("<div id=out><span style='left:20px'>aaaa</span></div><div id=in><span style='left:-30px'>aaaaaaaa</span></div>"
+         "<div id=atom><b></b></div><div id=still>aaaa</div>",
+      std::string(kBase) + "div{width:50px;white-space:nowrap;overflow:hidden;text-overflow:'x'}span,b{position:relative}"
+                           "b{display:inline-block;width:40px;height:4px;left:20px}");
+  Context cx(p);
+  Seen s;
+  ASSERT_NO_FATAL_FAILURE(s.lay(cx));
+  EXPECT_DOUBLE_EQ(marked(s, p.el("#still")).at, -1);
+  EXPECT_DOUBLE_EQ(marked(s, p.el("#in")).at, -1);
+  EXPECT_DOUBLE_EQ(marked(s, p.el("#out")).at, 40);
+  EXPECT_EQ(marked(s, p.el("#out")).hidden, 2u);
+  EXPECT_GE(marked(s, p.el("#atom")).at, 0);
+}
+
+// A change of `position` or of an inset lays out again: a block keeps its box; inline content is generated again, as it
+// is for any change of its style.
+TEST(Position, ARestyleMovesWhatItChanges) {
+  Page p("<div id=a></div><div><span id=s>XX</span></div>", std::string(kBase) + "#a{height:10px;width:10px}");
+  Context cx(p);
+  Seen s;
+  ASSERT_NO_FATAL_FAILURE(s.lay(cx));
+  uint64_t builds = glay_context_stats(cx.c).box_builds;
+  const char * const styles[] = {"position:relative;left:7px;top:2px", "position:relative;left:9px", "position:static"};
+  const Rect a[] = {R(7, 2, 10, 10), R(9, 0, 10, 10), R(0, 0, 10, 10)};
+  const Rect span[] = {R(7, 12, 20, 10), R(9, 10, 20, 10), R(0, 10, 20, 10)};
+  auto restyle = [&](const char * id, const char * style) {
+    ASSERT_EQ(gmark_tree_element_set_attribute(p.el(id), nullptr, nullptr, "style", style, std::strlen(style)),
+        GMARK_TREE_OK);
+    GLAY_Change change = {p.el(id), GLAY_CHANGE_STYLE};
+    p.sync();
+    ASSERT_EQ(glay_context_changed(cx.c, &change, 1, nullptr), GLAY_OK);
+    ASSERT_NO_FATAL_FAILURE(s.lay(cx));
+  };
+  // (#a keeps its size, which the sheet gives it.)
+  for (int i = 0; i < 3; i++) {
+    ASSERT_NO_FATAL_FAILURE(restyle("#a", styles[i]));
+    EXPECT_EQ(s.at(p.el("#a")), a[i]) << styles[i];
+    EXPECT_EQ(glay_context_stats(cx.c).box_builds, builds) << styles[i];
+  }
+  for (int i = 0; i < 3; i++) {
+    ASSERT_NO_FATAL_FAILURE(restyle("#s", styles[i]));
+    EXPECT_EQ(s.at(p.el("#s")), span[i]) << styles[i];
+  }
+}
+
+// What later slices of step 4 build is refused by name; the insets of a box that is not positioned apply to nothing.
+TEST(Position, ValuesNotBuiltAreRefusedByName) {
+  const struct {
+    const char * style, * feature;
+  } cases[] = {{"position:absolute", "position: absolute (4)"}, {"position:fixed", "position: fixed (4)"},
+      {"position:sticky", "position: sticky (4)"}, {"top:5px;left:5px", nullptr}};
+  for (const auto & k : cases) {
+    for (const char * body : {"<div id=a></div>", "<div><span id=a>X</span></div>"}) {
+      Page p(body, std::string(kBase) + "#a{" + k.style + "}");
+      Context cx(p, false);
+      Seen s;
+      ASSERT_NO_FATAL_FAILURE(s.lay(cx));
+      ASSERT_EQ(cx.refused.features.size(), k.feature ? 1u : 0u) << k.style << " " << body;
+      if (k.feature) {
+        EXPECT_EQ(cx.refused.features[0], k.feature) << body;
+      }
+    }
+  }
+}
+
+int main(int argc, char ** argv) {
+  ::testing::InitGoogleTest(&argc, argv);
+  return RUN_ALL_TESTS();
+}

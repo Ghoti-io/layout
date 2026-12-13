@@ -131,11 +131,11 @@ TEST(Refusal, AnAliasOrAShorthandIsRefusedThroughWhatItSets) {
 }
 
 TEST(Refusal, ANonInitialLayoutValueIsRefusedByName) {
-  std::vector<std::string> r = refused("left: 10px");
-  EXPECT_TRUE(has(r, "left"));
+  std::vector<std::string> r = refused("corner-bottom-left-shape: bevel");
+  EXPECT_TRUE(has(r, "corner-bottom-left-shape"));
   // A logical property and the physical one sharing its slot are both asked.
-  EXPECT_TRUE(has(r, "inset-inline-start"));
-  EXPECT_FALSE(has(r, "top"));
+  EXPECT_TRUE(has(r, "corner-end-start-shape"));
+  EXPECT_FALSE(has(r, "corner-top-left-shape"));
   EXPECT_TRUE(has(refused("float: left"), "float"));
   // An implemented property is not asked: block layout (step 3.1) reads width and display, and the layout context
   // refuses by name the display values it does not build.
@@ -150,7 +150,7 @@ TEST(Refusal, TheInitialValueHoweverWrittenIsNotRefused) {
   EXPECT_TRUE(refused("width: auto").empty());
   EXPECT_TRUE(refused("margin-top: 0px").empty());
   EXPECT_TRUE(refused("display: initial").empty());
-  EXPECT_TRUE(refused("left: auto").empty());
+  EXPECT_TRUE(refused("corner-bottom-left-shape: round").empty());
   EXPECT_TRUE(refused("float: none").empty());
   EXPECT_TRUE(refused("zoom: 1").empty());
 }
@@ -158,14 +158,14 @@ TEST(Refusal, TheInitialValueHoweverWrittenIsNotRefused) {
 TEST(Refusal, PaintAndNoneAndShorthandEntriesAreNeverRefused) {
   // background-color and color are paint; a shorthand is asked through its longhands, which are what is refused.
   EXPECT_TRUE(refused("background-color: red; color: blue").empty());
-  std::vector<std::string> r = refused("inset: 3px");
-  EXPECT_FALSE(has(r, "inset"));
-  EXPECT_TRUE(has(r, "top"));
-  EXPECT_TRUE(has(r, "left"));
+  std::vector<std::string> r = refused("corner-shape: bevel");
+  EXPECT_FALSE(has(r, "corner-shape"));
+  EXPECT_TRUE(has(r, "corner-top-left-shape"));
+  EXPECT_TRUE(has(r, "corner-bottom-left-shape"));
 }
 
 TEST(Refusal, RefusalsComeInTheLedgersOrder) {
-  std::vector<std::string> r = refused("left: 10px; float: left; top: 3px");
+  std::vector<std::string> r = refused("float: left; clear: left; column-count: 2");
   ASSERT_GE(r.size(), 3u);
   for (size_t i = 1; i < r.size(); i++) {
     EXPECT_LT(r[i - 1], r[i]);
@@ -180,7 +180,7 @@ bool stop_first(void * user, const GLAY_PropertyEntry *) {
 } // namespace
 
 TEST(Refusal, ACallbackThatReturnsFalseStopsTheCheck) {
-  GMARK_CSS_Computed_Style * s = styles().style("left: 10px; float: left; top: 3px");
+  GMARK_CSS_Computed_Style * s = styles().style("float: left; clear: left; column-count: 2");
   int calls = 0;
   size_t count = 99;
   EXPECT_EQ(glay_refusal_check_style(styles().check(), s, stop_first, &calls, &count, nullptr), GLAY_OK);
@@ -188,18 +188,18 @@ TEST(Refusal, ACallbackThatReturnsFalseStopsTheCheck) {
   EXPECT_EQ(count, 1u);
   // NULL counts them all.
   EXPECT_EQ(glay_refusal_check_style(styles().check(), s, nullptr, nullptr, &count, nullptr), GLAY_OK);
-  EXPECT_EQ(count, refused("left: 10px; float: left; top: 3px").size());
+  EXPECT_EQ(count, refused("float: left; clear: left; column-count: 2").size());
   gmark_css_computed_free(s);
 }
 
-// Strict fails on the first refusal in the ledger's order: `float` sorts before inset-inline-start and left.
+// Strict fails on the first refusal in the ledger's order: `clear` sorts before `float`.
 TEST(Refusal, StrictFailsNamingTheFirstRefusedProperty) {
-  GMARK_CSS_Computed_Style * s = styles().style("left: 10px; float: left");
+  GMARK_CSS_Computed_Style * s = styles().style("float: left; clear: left");
   GLAY_Error e{};
   EXPECT_EQ(glay_refusal_check_strict(styles().check(), s, &e), GLAY_ERR_UNSUPPORTED);
   ASSERT_NE(e.field, nullptr);
   EXPECT_EQ(e.result, GLAY_ERR_UNSUPPORTED);
-  EXPECT_STREQ(e.field, "float");
+  EXPECT_STREQ(e.field, "clear");
   EXPECT_NE(std::string(e.message).find("other than its initial"), std::string::npos);
   gmark_css_computed_free(s);
 }
@@ -253,7 +253,9 @@ namespace {
 struct Fake {
   int shape = 0;
   int r = 0, c = 0, s = 0, x = 0;
-  std::string decls(const void * n) const { return n == &r ? "left: 1px" : n == &c ? "top: 1px" : "float: left"; }
+  std::string decls(const void * n) const {
+    return n == &r ? "corner-bottom-left-shape: bevel" : n == &c ? "corner-top-left-shape: bevel" : "float: left";
+  }
 };
 GLAY_Node fake_root(void * u) { return &static_cast<Fake *>(u)->r; }
 GLAY_Node fake_parent(void * u, GLAY_Node n) {
@@ -298,7 +300,8 @@ TEST(Refusal, TheWalkNeverLeavesTheRoot) {
     std::vector<std::string> got;
     ASSERT_EQ(glay_refusal_check_tree(styles().check(), &t, fake_collect, &got, nullptr, nullptr), GLAY_OK) << shape;
     // R, then C; never S's float.
-    EXPECT_EQ(got, (std::vector<std::string>{"inset-inline-start", "left", "inset-block-start", "top"})) << shape;
+    EXPECT_EQ(got, (std::vector<std::string>{"corner-bottom-left-shape", "corner-end-start-shape", "corner-start-start-shape",
+                  "corner-top-left-shape"})) << shape;
   }
 }
 

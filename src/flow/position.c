@@ -1,0 +1,141 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * @file
+ *
+ * Positioned layout's offsets (design.md §12, "Positioning"; CSS Positioned Layout 3): a box's used `position`, and how
+ * far its insets move it from where the flow put it. The flow is laid out as if no box were moved, and the offset is
+ * added where a fragment is placed in its parent, so that it changes no sibling's position, no margin and no baseline,
+ * only where the box and what it holds are painted and what scrollable overflow they make.
+ */
+
+#include "flow_internal.h"
+#include "inline_internal.h"
+
+#include <ghoti.io/layout/length.h>
+
+GLAY_Position glay__position(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style) {
+  static const struct {
+    const char * word;
+    GLAY_Position position;
+  } words[] = {
+      {"relative", GLAY_POSITION_RELATIVE},
+      {"absolute", GLAY_POSITION_ABSOLUTE},
+      {"fixed", GLAY_POSITION_FIXED},
+      {"sticky", GLAY_POSITION_STICKY},
+  };
+  const GMARK_CSS_Value * v = gmark_css_computed_root(style, props->position);
+  for (size_t i = 0; i < sizeof words / sizeof words[0]; i++) {
+    if (glay__is_keyword(v, words[i].word)) {
+      return words[i].position;
+    }
+  }
+  return GLAY_POSITION_STATIC;
+}
+
+/* One inset: `*set` false for `auto`, and for a percentage of an indefinite size. (Markup computes an anchor() on a box
+   that is not absolutely positioned to its fallback, so none reaches here.) */
+static GLAY_Result inset(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id id, const GLAY_Unit * basis,
+    bool * set, GLAY_Unit * out, bool * clamped, GLAY_Error * error) {
+  const GMARK_CSS_Value * v = glay__value_single(gmark_css_computed_root(style, id));
+  GLAY_LengthKind kind;
+  GLAY_Result r;
+  *set = false;
+  *out = glay_unit_zero();
+  if (!v || glay__is_keyword(v, "auto")) {
+    return GLAY_OK;
+  }
+  if ((r = glay_length_resolve(v, basis, gmark_css_computed_effective_zoom(style), out, &kind, clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  *set = kind == GLAY_LENGTH_RESOLVED;
+  if (!*set) {
+    *out = glay_unit_zero();
+  }
+  return GLAY_OK;
+}
+
+GLAY_Result glay__relative_offset(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
+    const GLAY_InsetBasis * basis, GLAY_LogicalOffset * offset, bool * clamped, GLAY_Error * error) {
+  bool horizontal = glay_flow_inline_is_horizontal(basis->flow);
+  GMARK_CSS_Side inline_start = gmark_css_flow_inline_side(basis->flow, false);
+  GMARK_CSS_Side block_start = gmark_css_flow_block_side(basis->flow, false);
+  const GLAY_Unit * block = basis->block_size.kind == GLAY_SIZE_DEFINITE ? &basis->block_size.value : NULL;
+  const GLAY_Unit * width = horizontal ? &basis->inline_size : block;
+  const GLAY_Unit * height = horizontal ? block : &basis->inline_size;
+  bool set[4];
+  GLAY_Unit v[4], dx, dy, di, db;
+  /* Whether the containing block starts at the right, and at the bottom: the end inset there is the one ignored. */
+  bool right_start = (horizontal ? inline_start : block_start) == GMARK_CSS_SIDE_RIGHT;
+  bool bottom_start = (horizontal ? block_start : inline_start) == GMARK_CSS_SIDE_BOTTOM;
+  GLAY_Result r;
+  if (glay__position(props, style) != GLAY_POSITION_RELATIVE) {
+    return GLAY_OK;
+  }
+  for (int s = 0; s < 4; s++) {
+    bool vertical_side = s == GMARK_CSS_SIDE_TOP || s == GMARK_CSS_SIDE_BOTTOM;
+    if ((r = inset(style, props->inset[s], vertical_side ? height : width, &set[s], &v[s], clamped, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  /* §3.3: with one inset of an axis `auto` it is the other's negation; with neither, the containing block's end side is
+     ignored (the box is over-constrained). The insets are inward: `right` moves the box left. */
+  if (set[GMARK_CSS_SIDE_LEFT] && !(set[GMARK_CSS_SIDE_RIGHT] && right_start)) {
+    dx = v[GMARK_CSS_SIDE_LEFT];
+  }
+  else {
+    dx = glay_unit_sub(glay_unit_zero(), v[GMARK_CSS_SIDE_RIGHT], clamped);
+  }
+  if (set[GMARK_CSS_SIDE_TOP] && !(set[GMARK_CSS_SIDE_BOTTOM] && bottom_start)) {
+    dy = v[GMARK_CSS_SIDE_TOP];
+  }
+  else {
+    dy = glay_unit_sub(glay_unit_zero(), v[GMARK_CSS_SIDE_BOTTOM], clamped);
+  }
+  di = horizontal ? dx : dy;
+  db = horizontal ? dy : dx;
+  if (inline_start == (horizontal ? GMARK_CSS_SIDE_RIGHT : GMARK_CSS_SIDE_BOTTOM)) {
+    di = glay_unit_sub(glay_unit_zero(), di, clamped);
+  }
+  if (block_start == (horizontal ? GMARK_CSS_SIDE_BOTTOM : GMARK_CSS_SIDE_RIGHT)) {
+    db = glay_unit_sub(glay_unit_zero(), db, clamped);
+  }
+  offset->inline_offset = glay_unit_add(offset->inline_offset, di, clamped);
+  offset->block_offset = glay_unit_add(offset->block_offset, db, clamped);
+  return GLAY_OK;
+}
+
+GLAY_Result glay__relative_chain(const GLAY_FlowProps * props, const struct GLAY_InlineEnv * env, const GLAY_Box * box,
+    const GLAY_Box * stop, const GLAY_InsetBasis * basis, GLAY_LogicalOffset * offset, bool * clamped, GLAY_Error * error) {
+  for (const GLAY_Box * x = box; x && x != stop; x = glay_box_parent(x)) {
+    GLAY_Result r;
+    if (x != box && !glay__inline_level(env, x)) {
+      break;
+    }
+    /* An anonymous box's style is its parent's, and none of its box properties apply; a text run's is its element's. */
+    if (!glay_box_anonymous(x) && glay_box_mode(x) != &env->text_mode &&
+        (r = glay__relative_offset(props, (const GMARK_CSS_Computed_Style *)glay_box_style(x), basis, offset, clamped, error)) !=
+            GLAY_OK) {
+      return r;
+    }
+  }
+  return GLAY_OK;
+}

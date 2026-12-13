@@ -3939,13 +3939,14 @@ transformations": an atomic inline that is transformed, or on an offset path,
 is judged by where it is seen. layout-inline takes its cluster's extent along
 the line (`GLAYINLINE_TextOverflowOptions::extents`): the bounds of its border
 box as drawn, with its margins about them as about the box itself, so a
-transform that moves nothing changes nothing. The line is judged as it is
+transform that moves nothing changes nothing. Every cluster relative
+positioning moves along the line, of text and of atomic inlines, is given to
+it where it was moved to, in the same way. The line is judged as it is
 made, and again when the block container that holds it is finished, which is
 when its perspective (for the atomics that are its box's children, CSS
 Transforms 2, 6; an anonymous block's lines are judged by the box it is in)
 and its offset paths are known. A transformed initial letter is judged where
-the line put it, and relative positioning is refused already (position, step
-4).
+the line put it.
 
 **Container queries** (step 3.8; CSS Conditional 5). `container-type: size`
 and `inline-size` give the box size or inline-size containment and style
@@ -4135,6 +4136,22 @@ The rectangle's position is not read: the result's coordinates start at its
 origin. The box tree of a context is the viewport's or a rectangle's; a call of
 the other kind generates the boxes again, and another size of the rectangle
 lays the same boxes out.
+
+**Positioning** (step 4; CSS Positioned Layout 3). *Relative* positioning
+(3.3) is applied where a fragment is placed in its parent: the flow is laid out
+as if nothing were moved, so no sibling, margin, baseline or intrinsic size
+changes, and the fragment's offset is then moved by its insets. A block-level
+box, the root (whose containing block is the initial one) and an atomic inline
+move by their own insets; a fragment on a line by its box's and those of the
+inline boxes it is in, which add, and so does a block that breaks a relative
+inline box (CSS 2 §9.4.3), though it is the block container's child. Percentages
+are of the containing block's content box, which for content in an anonymous
+block box is its container's (CSS 2 §9.2.1.1), and one of an indefinite height
+behaves as `auto`. With both insets of an axis given, the containing block's
+start side wins. Scrollable overflow takes a box where it is moved to; the
+in-flow content a scroll container's end padding goes past is where the flow put
+it. An inset's `anchor()` on a box that is not absolutely positioned computes to
+its fallback (CSS Anchor Positioning 1).
 
 **The result cache.** Each box keeps its last layout result. A request to lay
 out a box is answered from that result when its dependency report admits the

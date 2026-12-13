@@ -11,7 +11,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 157 |
 | none | 153 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 199 |
+| implemented | 208 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 252 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -245,7 +245,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `border-top-style` | css-borders | layout | 3,7 | 5 | implemented (not-a-length, not-a-length) |  | a style of none or hidden makes the used width zero, which layout applies (markup keeps the computed width, CSS Backgrounds 3, 4.3); table border conflicts read it (7); drawing it is layout-paint's |
 | `border-top-width` | css-borders | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `border-width` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `bottom` | css-position | layout | 4 | - | refused | yes |  |
+| `bottom` | css-position | layout | 4 | - | implemented (saturate, zero) | yes |  |
 | `box-decoration-break` | css-break | layout | 3,7 | 5 | implemented (not-a-length, not-a-length) |  | clone on inline boxes broken across lines (3, through layout-inline) and on fragments (7) |
 | `box-shadow` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `box-shadow-blur` | css-borders | paint | - | 5b |  | yes | shadows are effects |
@@ -460,11 +460,11 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `input-security` | css-forms | none | - | - |  |  | form controls are the caller's replaced content, which the caller measures |
 | `inset` | css-position | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `inset-block` | css-position | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `inset-block-end` | css-position | layout | 4 | - | refused | yes |  |
-| `inset-block-start` | css-position | layout | 4 | - | refused | yes |  |
+| `inset-block-end` | css-position | layout | 4 | - | implemented (saturate, zero) | yes |  |
+| `inset-block-start` | css-position | layout | 4 | - | implemented (saturate, zero) | yes |  |
 | `inset-inline` | css-position | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `inset-inline-end` | css-position | layout | 4 | - | refused | yes |  |
-| `inset-inline-start` | css-position | layout | 4 | - | refused | yes |  |
+| `inset-inline-end` | css-position | layout | 4 | - | implemented (saturate, zero) | yes |  |
+| `inset-inline-start` | css-position | layout | 4 | - | implemented (saturate, zero) | yes |  |
 | `interactivity` | css-ui | none | - | - |  |  | interaction is the caller's |
 | `interest-delay` | css-ui | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `interest-delay-end` | css-ui | none | - | - |  |  | interaction is the caller's |
@@ -474,7 +474,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `justify-content` | css-align | layout | 3,4,6 | - | implemented (not-a-length, not-a-length) |  | block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6) |
 | `justify-items` | css-align | layout | 3,4,6 | - | implemented (not-a-length, not-a-length) |  | block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6) |
 | `justify-self` | css-align | layout | 3,4,6 | - | implemented (not-a-length, not-a-length) |  | block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6) |
-| `left` | css-position | layout | 4 | - | refused | yes |  |
+| `left` | css-position | layout | 4 | - | implemented (saturate, zero) | yes |  |
 | `letter-spacing` | css-text-4 | inline | 3 | - | implemented (saturate, up) | yes |  |
 | `lighting-color` | filter-effects | none | - | - |  | yes | filter primitives of SVG; vector's |
 | `line-break` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
@@ -615,7 +615,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `pointer-timeline` | pointer-animations | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `pointer-timeline-axis` | pointer-animations | none | - | - |  |  | animation; markup gives the computed style at a moment |
 | `pointer-timeline-name` | pointer-animations | none | - | - |  |  | animation; markup gives the computed style at a moment |
-| `position` | css-position | layout | 4 | 5 | refused |  | paint order puts positioned boxes in their own layers; fixed and sticky offsets are scene transforms |
+| `position` | css-position | layout | 4 | 5 | implemented (not-a-length, not-a-length) |  | paint order puts positioned boxes in their own layers; fixed and sticky offsets are scene transforms |
 | `position-anchor` | css-anchor-position | layout | 4 | - | refused |  |  |
 | `position-area` | css-anchor-position | layout | 4 | - | refused |  |  |
 | `position-try` | css-anchor-position | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
@@ -632,7 +632,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `rest` | css-speech | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `rest-after` | css-speech | none | - | - |  |  | aural rendering |
 | `rest-before` | css-speech | none | - | - |  |  | aural rendering |
-| `right` | css-position | layout | 4 | - | refused | yes |  |
+| `right` | css-position | layout | 4 | - | implemented (saturate, zero) | yes |  |
 | `rotate` | css-transforms-2 | layout | 3,4 | 5b | implemented (not-a-length, not-a-length) |  | as css-transforms |
 | `row-gap` | css-gaps | layout | 6,7 | - | refused | yes | gaps of flex, grid (6) and multi-column (7) |
 | `row-rule` | css-gaps | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
@@ -797,7 +797,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `timeline-trigger-name` | animation-triggers | none | - | - |  |  | animation; markup gives the computed style at a moment, and layout lays that out |
 | `timeline-trigger-range` | animation-triggers | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `timeline-trigger-source` | animation-triggers | none | - | - |  | yes | animation; markup gives the computed style at a moment, and layout lays that out |
-| `top` | css-position | layout | 4 | - | refused | yes |  |
+| `top` | css-position | layout | 4 | - | implemented (saturate, zero) | yes |  |
 | `touch-action` | compat | none | - | - |  |  | touch handling is the caller's |
 | `transform` | css-transforms | layout | 3,4 | 5b | implemented (saturate, zero) | yes | a transform extends scrollable overflow (3) and establishes a containing block and a stacking context (4) |
 | `transform-box` | css-transforms | layout | 3,4 | 5b | implemented (not-a-length, not-a-length) |  | a transform extends scrollable overflow (3) and establishes a containing block and a stacking context (4) |

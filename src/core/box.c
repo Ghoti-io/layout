@@ -61,6 +61,7 @@ struct GLAY_Box {
   GLAY_BoxReplaced * replaced; /* a replaced box's content, owned by the tree; NULL for a box that is not one */
   GLAY_BoxHtml html;           /* what the HTML rendering rules ask of the box (box_internal.h) */
   GLAY_BoxSkip skip;           /* whether it skips its contents, and its last remembered size (box_internal.h) */
+  const GLAY_Box * split_in;   /* a block-level box's innermost split inline box (box_internal.h); NULL: none */
 };
 
 typedef struct Chunk {
@@ -431,6 +432,14 @@ bool glay__box_atomic_letter(const GLAY_Box * box) {
 void glay__box_set_style(GLAY_Box * box, const void * style, uint64_t style_version) {
   box->style = style;
   box->style_version = style_version;
+}
+
+void glay__box_set_split_in(GLAY_Box * box, const GLAY_Box * inline_box) {
+  box->split_in = inline_box;
+}
+
+const GLAY_Box * glay__box_split_in(const GLAY_Box * box) {
+  return box->split_in;
 }
 
 GLAY_BoxCounts * glay__box_tree_counts(const GLAY_BoxTree * tree) {

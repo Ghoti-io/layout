@@ -117,6 +117,7 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
       {"min-intrinsic-sizing", &p->min_intrinsic_sizing},
       {"justify-self", &p->justify_self},
       {"justify-items", &p->justify_items},
+      {"position", &p->position},
   };
   GLAY_Result r;
   memset(p, 0, sizeof *p);
@@ -130,6 +131,12 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
     static const char * const radius[4] = {"border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius",
         "border-bottom-left-radius"};
     if ((r = find(registry, radius[c], &p->border_radius[c], error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  for (size_t s = 0; s < 4; s++) {
+    static const char * const inset[4] = {"top", "right", "bottom", "left"};
+    if ((r = find(registry, inset[s], &p->inset[s], error)) != GLAY_OK) {
       return r;
     }
   }

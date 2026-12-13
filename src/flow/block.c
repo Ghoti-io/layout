@@ -185,6 +185,11 @@ typedef struct BlockLocal {
   GLAY_FragmentBuilder * builder;
   GLAY_ConstraintSpace child_space; /* alive until the child's answer comes back */
   const GLAY_Box * child;
+  const GLAY_BlockModeData * data; /* the mode's */
+  const GLAY_Box * box;
+  /* The containing block its children's and its lines' relative insets resolve their block-axis percentages against:
+     this box's content box, and for an anonymous block box, which percentages pass over, its containing block's. */
+  GLAY_Size inset_block;
   bool child_sized;        /* the child has been measured: `child_sizes` are its min-content and max-content sizes */
   GLAY_Intrinsic child_sizes;
   GLAY_Intrinsic acc;      /* measuring: the largest min-content and max-content contributions so far */
@@ -1247,6 +1252,10 @@ static GLAY_Result lay_inline(const GLAY_BlockModeData * data, GLAY_ModeStep * s
   origin.inline_offset = glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped);
   origin.block_offset = content_block_start(l);
   data->inl->columns = l->reads_columns ? &l->columns : NULL;
+  data->inl->inset_owner = glay_step_box(step);
+  data->inl->inset.flow = &l->flow;
+  data->inl->inset.inline_size = l->content_inline;
+  data->inl->inset.block_size = l->inset_block;
   r = glay__inline_layout(data->inl, glay_step_box(step), &l->flow, l->content_inline, &l->child_percent_block, origin, l->atoms, l->atom_count,
            l->clamp.active && !l->clamp_found ? &l->clamp : NULL, &l->group, l->builder, glay_step_allocator(step), &io, &l->clamped,
            error);
@@ -1416,8 +1425,23 @@ static GLAY_Result place(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Err
         glay_unit_add(glay_unit_add(at.inline_offset, fs.inline_size, &l->clamped), l->child_margin_inline_end, &l->clamped),
         glay_unit_add(glay_unit_add(at.block_offset, fs.block_size, &l->clamped), l->child_margin_end, &l->clamped));
   }
-  if ((r = glay_fragment_builder_add_child(l->builder, (GLAY_Fragment *)glay__mutable(f), at, error)) != GLAY_OK) {
-    return r;
+  {
+    /* `position: relative` moves the fragment from where the flow put it (`at`, which the margins, baselines and in-flow
+       reach above are of): the box's own insets, and those of the inline boxes it breaks. */
+    GLAY_LogicalOffset moved = at;
+    if (!glay_box_anonymous(l->child)) {
+      GLAY_InsetBasis basis = {&l->flow, l->content_inline, l->inset_block};
+      const GLAY_Box * split = glay__box_split_in(l->child);
+      if ((r = glay__relative_offset(l->data->props, style_of(l->child), &basis, &moved, &l->clamped, error)) != GLAY_OK ||
+          (split &&
+              (r = glay__relative_chain(l->data->props, l->data->inl, split, l->box, &basis, &moved, &l->clamped,
+                  error)) != GLAY_OK)) {
+        return r;
+      }
+    }
+    if ((r = glay_fragment_builder_add_child(l->builder, (GLAY_Fragment *)glay__mutable(f), moved, error)) != GLAY_OK) {
+      return r;
+    }
   }
   if (suppressed) {
     return glay_fragment_builder_suppress_child(l->builder, glay__fragment_builder_child_count(l->builder) - 1, error);
@@ -1853,6 +1877,11 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
        body's (CSS Writing Modes 4, 8), and the initial containing block's is the root's. */
     l->fill = data->fill != GLAY_FILL_NONE && computed_auto && !l->orthogonal &&
         space->available_block.kind == GLAY_SIZE_DEFINITE;
+    if (data->anonymous) {
+      /* "Anonymous block boxes are ignored when resolving percentage values" (CSS 2 §9.2.1.1): its content's basis is
+         its containing block's. */
+      l->child_percent_block = space->percent_block;
+    }
     if (l->fill) {
       /* §3.6 and §3.7, step 1 and 2: the containing block's block size (the initial containing block's for the html
          element, the html element's content box's for the body element) less the sum of the box's used block
@@ -1883,6 +1912,11 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
       }
     }
   }
+  l->data = data;
+  l->box = box;
+  /* An anonymous block box is offered its containing block's own block size as the available one. */
+  l->inset_block = data->anonymous ? space->available_block : l->content_block;
+  l->reads_available = l->reads_available || data->anonymous;
   if ((r = scrollport_begin(data, step, l, &size, &min, &max, basis, bb, pb_block, error)) != GLAY_OK) {
     return r;
   }
@@ -3288,6 +3322,7 @@ typedef struct ViewportLocal {
   GLAY_FragmentBuilder * builder;
   GLAY_ConstraintSpace child_space;
   GLAY_LogicalOffset root_at;
+  GLAY_LogicalOffset root_placed; /* root_at, moved by the root's `position: relative` */
   GLAY_Unit root_inline_end, root_block_end; /* the root's inline-end and block-end margins, as specified */
   GMARK_CSS_Flow flow;
   /* The viewport's overflow (CSS Overflow 3, 3.3), its scrollbars shown and their gutters, and the initial containing
@@ -3351,6 +3386,7 @@ static GLAY_Result viewport_ask(const GLAY_FlowProps * props, GLAY_ModeStep * st
   if (l->embedded) {
     /* The root's border box is the fixed containing block: placed at its start, its sizes imposed. */
     memset(&l->root_at, 0, sizeof l->root_at);
+    memset(&l->root_placed, 0, sizeof l->root_placed);
     l->root_inline_end = l->root_block_end = glay_unit_zero();
     glay__child_space(&l->flow, l->icb.inline_size, &block, &block, l->icb.inline_size, glay_step_space(step)->environment,
         &l->scrollport, &l->child_space);
@@ -3388,6 +3424,13 @@ static GLAY_Result viewport_ask(const GLAY_FlowProps * props, GLAY_ModeStep * st
   /* "Margins of the root element's box do not collapse" (§8.3.1): it is placed at its margins. */
   l->root_at.inline_offset = used.margin_start;
   l->root_at.block_offset = bs.value;
+  l->root_placed = l->root_at;
+  {
+    GLAY_InsetBasis basis = {&l->flow, l->icb.inline_size, block};
+    if ((r = glay__relative_offset(props, rs, &basis, &l->root_placed, &l->clamped, error)) != GLAY_OK) {
+      return r;
+    }
+  }
   l->root_inline_end = ie.value;
   l->root_block_end = be.value;
   glay__child_space(&l->flow, l->icb.inline_size, &block, &block, used.border_box, glay_step_space(step)->environment,
@@ -3438,7 +3481,7 @@ static GLAY_Result viewport_place_root(const GLAY_ViewportData * vd, ViewportLoc
   icb.offset.inline_offset = glay_unit_zero();
   icb.offset.block_offset = glay_unit_zero();
   icb.size = l->icb;
-  own.offset = l->root_at;
+  own.offset = l->root_placed;
   own.size = glay_fragment_size_in(rf, &l->flow);
   memset(&p, 0, sizeof p);
   memset(&at, 0, sizeof at);
@@ -3537,8 +3580,8 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
     /* The viewport's scrollable overflow (CSS Overflow 3, 3.3): the initial containing block, what the root adds unless
        its border box is wholly before the scroll origin, the initial containing block's start, and the root's margin
        box, its in-flow content (the viewport has no padding). */
-    if (!glay__fragment_unreachable(rf, l->root_at, &l->flow, l->icb, start, &l->clamped) &&
-        glay__fragment_contribution(rf, l->root_at, &l->flow, l->icb, NULL, &contrib, &l->clamped)) {
+    if (!glay__fragment_unreachable(rf, l->root_placed, &l->flow, l->icb, start, &l->clamped) &&
+        glay__fragment_contribution(rf, l->root_placed, &l->flow, l->icb, NULL, &contrib, &l->clamped)) {
       glay__logical_rect_union(&area, &contrib, &l->clamped);
     }
     margin.offset = area.offset;
@@ -3563,7 +3606,7 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
       viewport_icb(l, env);
       return viewport_ask(props, step, l, root, NULL, error);
     }
-    r = glay_fragment_builder_add_child(l->builder, rf, l->root_at, error);
+    r = glay_fragment_builder_add_child(l->builder, rf, l->root_placed, error);
     glay_fragment_unref(rf);
     if (r != GLAY_OK) {
       return r;

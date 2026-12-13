@@ -275,7 +275,7 @@ TEST(Embedded, PositionedBoxesInsideAreRefusedByName) {
   Boxes l;
   ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   ASSERT_EQ(cx.refused.features.size(), 1u);
-  EXPECT_EQ(cx.refused.features[0], "position (4)");
+  EXPECT_EQ(cx.refused.features[0], "position: absolute (4)");
 }
 
 TEST(Embedded, RejectsBadArguments) {

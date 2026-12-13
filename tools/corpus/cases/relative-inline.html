@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>relative-inline</title>
+<meta name="spec" content="css-position-3 #relpos-insets; css-position-3 #position-property; css2 9.2.1.1">
+<meta name="assert" content="A relatively positioned inline box moves every one of its fragments and all they hold, nested offsets add, a block that breaks it moves with it, percentages are of the containing block, which anonymous block boxes are ignored in finding, and the lines and the content after it stay where they were.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.c { width: 200px; margin: 0 0 30px 0; border: 1px solid; }
+.r { position: relative; top: 7px; left: 11px; }
+.ib { display: inline-block; width: 30px; height: 15px; }
+.g::before { content: "XX"; position: relative; top: 4px; }
+.g::after { content: "XX"; display: block; position: relative; left: 14px; }
+</style>
+<div id=w class=c>XXXX <span id=s class=r>XXXX XXXX XXXX</span> XX</div>
+<div id=n class=c>XX <span id=o class=r>XX <span id=i class=r>XX <b id=ib class="ib"></b></span> <span id=plain>XX</span></span></div>
+<div id=a class=c>XX <b id=ar class="ib r"></b> <b id=a2 class=ib style="position:relative;bottom:9px"></b> <img id=cv class=r src=/images/png-40x20.png> XX</div>
+<div id=sp class=c>XX <span id=ss class=r>XX <span id=sn style="position:relative;left:30px">XX<div id=blk style="height:10px"></div>XX</span> XX</span> XX</div>
+<div id=sr class=c><span id=st class=r><div id=own style="height:10px;position:relative;top:5px"></div></span></div>
+<div id=pc class=c style="height:100px">XX<span id=ps style="position:relative;top:20%;left:10%">XX</span><div id=pb style="height:10px"></div>XX<span id=pt style="position:relative;top:30%">XX</span><b id=ph class=ib style="height:50%"></b></div>
+<div id=pi class=c>XX<span id=is style="position:relative;top:50%">XX</span></div>
+<div id=g class="c g">XX</div>
+<div id=ru class=c>XX<ruby id=rb class=r>XX<rt id=rt>pp</rt></ruby>XX</div>
+<div id=ru2 class=c>XX<ruby>XX<rt id=rt2 style="position:relative;top:-5px;left:8px">pp</rt></ruby>XX</div>

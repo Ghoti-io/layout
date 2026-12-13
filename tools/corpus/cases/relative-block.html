@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>relative-block</title>
+<meta name="spec" content="css-position-3 #relpos-insets; css-position-3 #insets">
+<meta name="assert" content="A relatively positioned box is moved from where the flow put it and nothing else moves: one auto inset is the negation of the other, with neither auto the containing block start side wins (top and left here), a percentage is of the containing block content box and behaves as auto where its height is indefinite, and siblings, the parent height and margins are as if it were not moved.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.c { width: 200px; height: 100px; padding: 5px; margin: 0 0 4px 0; border: 1px solid; }
+.a { width: 200px; border: 1px solid; margin: 0 0 4px 0; }
+.r { position: relative; width: 40px; height: 10px; margin: 2px 3px; }
+</style>
+<div id=c class=c><div id=t class=r style="top:7px"></div><div id=b class=r style="bottom:7px"></div><div id=l class=r style="left:9px"></div><div id=r class=r style="right:9px"></div><div id=tb class=r style="top:3px;bottom:50px"></div><div id=lr class=r style="left:4px;right:50px"></div><div id=n class=r style="top:-6px;left:-8px"></div></div>
+<div id=p class=c><div id=p1 class=r style="top:10%;left:10%"></div><div id=p2 class=r style="bottom:10%;right:10%"></div><div id=p3 class=r style="top:calc(50% - 4px);left:calc(1em + 5%)"></div></div>
+<div id=a class=a><div id=a1 class=r style="top:50%;left:50%"></div><div id=a2 class=r style="bottom:50%"></div><div id=a3 class=r style="top:50%;bottom:8px"></div><div id=a4 class=r style="top:calc(50% + 3px)"></div><div id=a5 class=r style="top:6px"></div></div>
+<div id=o class=a><div id=outer style="position:relative;top:20px;left:30px"><div id=inner class=r style="top:5px;left:5px"></div><span id=s style="display:inline-block;width:10px;height:10px"></span></div></div>
+<div id=m style="position:relative;top:15px;margin:10px 0;height:10px"></div><div id=after style="height:10px;margin:10px 0"></div>

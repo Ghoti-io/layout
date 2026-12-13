@@ -1688,6 +1688,9 @@ typedef struct LineRef {
   OverflowMark * low_mark, * high_mark;
   GLAYINLINE_HiddenCluster * hidden;
   size_t hidden_count;
+  /* The clusters `position: relative` moves along the line, where the line is marked (owned). */
+  GLAYINLINE_ClusterExtent * moved;
+  size_t moved_count;
   struct OverflowJudged * judged; /* a line judged again where it is placed (overflow_judge()); owned */
 } LineRef;
 
@@ -1720,6 +1723,7 @@ static void lineref_release(void * p) {
     h->a->free_fn(h->a->ctx, ref->judged);
   }
   h->a->free_fn(h->a->ctx, ref->hidden);
+  h->a->free_fn(h->a->ctx, ref->moved);
   h->a->free_fn(h->a->ctx, ref);
   holder_release(h);
 }
@@ -9939,6 +9943,24 @@ static GLAY_Result boxes_on_line(Build * b, const LineView * v, size_t from, dou
   return r;
 }
 
+/* The fragments `fb` holds that `position: relative` moves (CSS Positioned Layout 3, 3.3): each by its box's insets and
+   those of the inline boxes it is in, up to `stop`. The text of a moved inline box goes with it. */
+static GLAY_Result move_relative(const Build * b, const GLAY_Box * stop, GLAY_FragmentBuilder * fb, GLAY_Error * error) {
+  for (size_t i = 0; i < glay__fragment_builder_child_count(fb); i++) {
+    GLAY_LogicalOffset at, d = {glay_unit_zero(), glay_unit_zero()};
+    const GLAY_Box * box = glay_fragment_box(glay__fragment_builder_child(fb, i, &at));
+    GLAY_Result r;
+    if (!box) {
+      continue;
+    }
+    if ((r = glay__relative_chain(b->env->flow, b->env, box, stop, &b->env->inset, &d, b->clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    glay__fragment_builder_move_child(fb, i, d, b->clamped);
+  }
+  return GLAY_OK;
+}
+
 /* The content of line `li` of an initial letter's own paragraph `lp` (held by `h`) in the letter's fragment `fb`, `width`
    px wide: the inline boxes it is in, each a fragment in its own (CSS Inline 3, 7: "All properties that apply to an
    inline box also apply to an inline initial letter"; their backgrounds and edges are theirs), the atomic inlines and
@@ -9970,7 +9992,11 @@ static GLAY_Result letter_content(const Build * b, Para * lp, Holder * h, size_t
       return r;
     }
   }
-  return ruby_on_line(&lp->b, h, &lv, width, fb, error);
+  if ((r = ruby_on_line(&lp->b, h, &lv, width, fb, error)) != GLAY_OK) {
+    return r;
+  }
+  /* The letter's own box moves the whole letter, in its line. */
+  return move_relative(&lp->b, b->elems[L->elem].box, fb, error);
 }
 
 /* The fragment of an initial letter's line `k` (its lines, Letter::lines; the last is on the first line of the normal
@@ -10669,11 +10695,44 @@ static GLAY_Result overflow_line(const Para * p, const Emit * em, const GMARK_CS
   /* "Ellipsing occurs after relative positioning and other graphical transformations": a transform moves an atomic
      inline, and one on an offset path is placed once its block is laid out. The line is judged by where each is seen,
      and again by the block, which has its perspective and its motion paths (glay__inline_judge_overflow()). */
+  size_t glyphs = 0;
+  for (size_t k = 0; k < l->run_count; k++) {
+    glyphs += l->runs[k].glyph_count;
+  }
   for (size_t k = 0; k < l->run_count; k++) {
     size_t atom = p->b.info[l->runs[k].span].atom;
     const GLAY_Fragment * f = atom != SIZE_MAX ? p->b.atoms[atom].fragment : NULL;
     const GLAYINLINE_InlineObject * ob = lh->spans[l->runs[k].span].style.inline_object;
+    const GLAY_Box * box = atom != SIZE_MAX ? p->b.atoms[atom].box : p->b.info[l->runs[k].span].box;
+    GLAY_LogicalOffset d = {glay_unit_zero(), glay_unit_zero()};
+    double moved = 0;
+    GLAY_Result r;
+    if (box &&
+        (r = glay__relative_chain(p->b.env->flow, p->b.env, box, p->b.env->inset_owner, &p->b.env->inset, &d, p->b.clamped,
+             error)) != GLAY_OK) {
+      return r;
+    }
+    moved = glay_unit_to_px(d.inline_offset) * (far_start(flow) ? -1 : 1);
     if (!f || !ob || !l->runs[k].glyph_count || !glay_fragment_transform(f)) { /* a motion path's is transformed too */
+      /* Ellipsing is after relative positioning too: each cluster of a run it moves is seen there. */
+      for (size_t g = 0; moved != 0 && g < l->runs[k].glyph_count;) {
+        uint32_t cluster = l->runs[k].glyphs[g].cluster;
+        GLAYINLINE_ClusterExtent * x;
+        if (!ref->moved && !(ref->moved = (GLAYINLINE_ClusterExtent *)a->calloc_fn(a->ctx, glyphs, sizeof *ref->moved))) {
+          return fail(error, GLAY_ERR_OOM, "Out of memory holding what text-overflow judges", NULL);
+        }
+        x = &ref->moved[ref->moved_count++];
+        x->start = cluster;
+        x->low = HUGE_VAL;
+        x->high = -HUGE_VAL;
+        for (; g < l->runs[k].glyph_count && l->runs[k].glyphs[g].cluster == cluster; g++) {
+          const GLAYINLINE_PlacedGlyph * gl = &l->runs[k].glyphs[g];
+          double pen = (vert ? gl->pen_y : gl->pen_x) + moved, end = pen + gl->advance;
+          double lo = pen < end ? pen : end, hi = pen < end ? end : pen;
+          x->low = lo < x->low ? lo : x->low;
+          x->high = hi > x->high ? hi : x->high;
+        }
+      }
       continue;
     }
     if (!ref->judged) {
@@ -10685,7 +10744,7 @@ static GLAY_Result overflow_line(const Para * p, const Emit * em, const GMARK_CS
     x->box = p->b.atoms[atom].box;
     x->fragment = f;
     x->start = l->runs[k].glyphs[0].cluster;
-    x->at = vert ? l->runs[k].glyphs[0].y : l->runs[k].glyphs[0].x;
+    x->at = (vert ? l->runs[k].glyphs[0].y : l->runs[k].glyphs[0].x) + moved;
     x->advance = ob->advance;
   }
   if (ref->judged) {
@@ -10716,8 +10775,8 @@ static GLAY_Result overflow_apply(LineRef * ref, const GLAYINLINE_TextOverflowOp
   GLAY_Result r = GLAY_OK;
   size_t count = 0;
   memset(&ie, 0, sizeof ie);
-  if (atom_count) {
-    if (!(extents = (GLAYINLINE_ClusterExtent *)a->calloc_fn(a->ctx, atom_count, sizeof *extents))) {
+  if (atom_count || ref->moved_count) {
+    if (!(extents = (GLAYINLINE_ClusterExtent *)a->calloc_fn(a->ctx, atom_count + ref->moved_count, sizeof *extents))) {
       return fail(error, GLAY_ERR_OOM, "Out of memory holding what text-overflow judges", NULL);
     }
     for (size_t k = 0; k < atom_count; k++) {
@@ -10753,8 +10812,11 @@ static GLAY_Result overflow_apply(LineRef * ref, const GLAYINLINE_TextOverflowOp
         }
       }
     }
+    for (size_t k = 0; k < ref->moved_count; k++) {
+      extents[atom_count + k] = ref->moved[k];
+    }
     o.extents = extents;
-    o.extent_count = atom_count;
+    o.extent_count = atom_count + ref->moved_count;
   }
   if ((lr = glayinline_layout_text_overflow(lh->paragraph, &lh->layout, ref->line, &o, &ref->low, &ref->high, NULL, 0, &count)) !=
       GLAYINLINE_OK) {
@@ -10806,6 +10868,14 @@ GLAY_Result glay__inline_judge_overflow(void * ctx, const GLAY_Fragment * line, 
   ref->h = old->h;
   ref->line = old->line;
   gcu_atomic_size_fetch_add(&ref->h->refs, 1);
+  if (old->moved_count) {
+    if (!(ref->moved = (GLAYINLINE_ClusterExtent *)a->calloc_fn(a->ctx, old->moved_count, sizeof *ref->moved))) {
+      lineref_release(ref);
+      return fail(error, GLAY_ERR_OOM, "Out of memory holding a line", NULL);
+    }
+    memcpy(ref->moved, old->moved, old->moved_count * sizeof *ref->moved);
+    ref->moved_count = old->moved_count;
+  }
   if ((r = overflow_apply(ref, &j->o, j->atoms, j->count,
            gmark_css_flow_axis(glay_fragment_flow(line), true) != GMARK_CSS_AXIS_HORIZONTAL, line, x, y, judge,
            j->low, j->high, error)) != GLAY_OK) {
@@ -11252,10 +11322,11 @@ static GLAY_Result emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_Unit c
       ov.size = ls;
       flat = ov;
       bare = ov;
-      glay__fragment_builder_children_overflow(lb, &ov, clamped);
-      /* What it holds as layout placed it, before any transform: the in-flow content a scroll container's end padding
-         goes past (block.c). */
+      /* What it holds as layout placed it, before any transform or relative offset: the in-flow content a scroll
+         container's end padding goes past (block.c). Scrollable overflow takes each where it is moved to. */
       glay__fragment_builder_children_inflow(lb, &flat, clamped);
+      r = move_relative(&p->b, p->b.env->inset_owner, lb, error);
+      glay__fragment_builder_children_overflow(lb, &ov, clamped);
       if (!ph && l->extent > 0 &&
           glay_unit_from_measure(far_start(flow) ? width - l->offset - l->extent : l->offset, &tx.offset.inline_offset, clamped) &&
           glay_unit_from_measure(l->extent, &tx.size.inline_size, clamped)) {
@@ -11271,7 +11342,9 @@ static GLAY_Result emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_Unit c
       /* A block overflow ellipsis is in-flow content of its line, in its extent ("If any part of the block overflow
          ellipsis overflows, it is treated as scrollable overflow"). */
       glay__fragment_builder_set_inflow(lb, flat);
-      r = glay_fragment_builder_set_overflow(lb, ov, error);
+      if (r == GLAY_OK) {
+        r = glay_fragment_builder_set_overflow(lb, ov, error);
+      }
     }
     if (r != GLAY_OK) {
       glay_fragment_builder_discard(lb);
@@ -11407,10 +11480,12 @@ static GLAY_Result emit_letter_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY
       ov.size = ls;
       flat = ov;
       glay__fragment_builder_set_bare(lb, ov);
-      glay__fragment_builder_children_overflow(lb, &ov, clamped);
       glay__fragment_builder_children_inflow(lb, &flat, clamped);
       glay__fragment_builder_set_inflow(lb, flat);
-      r = glay_fragment_builder_set_overflow(lb, ov, error);
+      if ((r = move_relative(&kp->b, kp->b.env->inset_owner, lb, error)) == GLAY_OK) {
+        glay__fragment_builder_children_overflow(lb, &ov, clamped);
+        r = glay_fragment_builder_set_overflow(lb, ov, error);
+      }
     }
     if (r != GLAY_OK) {
       glay_fragment_builder_discard(lb);

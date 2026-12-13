@@ -38,6 +38,7 @@ border-top-left-radius	saturate	zero
 border-top-right-radius	saturate	zero
 border-top-style	not-a-length	not-a-length
 border-top-width	saturate	zero
+bottom	saturate	zero
 box-decoration-break	not-a-length	not-a-length
 box-sizing	not-a-length	not-a-length
 contain	not-a-length	not-a-length
@@ -94,9 +95,14 @@ initial-letter-align	not-a-length	not-a-length
 initial-letter-wrap	saturate	up
 inline-size	saturate	zero
 inline-sizing	not-a-length	not-a-length
+inset-block-end	saturate	zero
+inset-block-start	saturate	zero
+inset-inline-end	saturate	zero
+inset-inline-start	saturate	zero
 justify-content	not-a-length	not-a-length
 justify-items	not-a-length	not-a-length
 justify-self	not-a-length	not-a-length
+left	saturate	zero
 letter-spacing	saturate	up
 line-break	not-a-length	not-a-length
 line-fit-edge	not-a-length	not-a-length
@@ -154,7 +160,9 @@ padding-right	saturate	zero
 padding-top	saturate	zero
 perspective	saturate	zero
 perspective-origin	saturate	zero
+position	not-a-length	not-a-length
 quotes	not-a-length	not-a-length
+right	saturate	zero
 rotate	not-a-length	not-a-length
 ruby-align	not-a-length	not-a-length
 ruby-merge	not-a-length	not-a-length
@@ -184,6 +192,7 @@ text-spacing-trim	not-a-length	not-a-length
 text-transform	not-a-length	not-a-length
 text-wrap-mode	not-a-length	not-a-length
 text-wrap-style	not-a-length	not-a-length
+top	saturate	zero
 transform	saturate	zero
 transform-box	not-a-length	not-a-length
 transform-origin	saturate	zero

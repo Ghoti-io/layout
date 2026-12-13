@@ -68,6 +68,8 @@ typedef struct GLAY_FlowProps {
   GMARK_CSS_Property_Id continue_, max_lines, block_ellipsis, text_overflow;
   GMARK_CSS_Property_Id align_content, justify_self, justify_items, margin_trim, min_intrinsic_sizing;
   GMARK_CSS_Property_Id margin[4];
+  GMARK_CSS_Property_Id position;
+  GMARK_CSS_Property_Id inset[4]; ///< `top`, `right`, `bottom`, `left`: physical, like every side array.
   GMARK_CSS_Property_Id padding[4];
   GMARK_CSS_Property_Id border_width[4];
   GMARK_CSS_Property_Id border_style[4];
@@ -377,6 +379,36 @@ typedef struct GLAY_ViewportData {
 } GLAY_ViewportData;
 
 struct GLAY_InlineEnv;
+
+/** A box's used `position` (CSS Positioned Layout 3, 2). */
+typedef enum GLAY_Position {
+  GLAY_POSITION_STATIC,
+  GLAY_POSITION_RELATIVE,
+  GLAY_POSITION_ABSOLUTE,
+  GLAY_POSITION_FIXED,
+  GLAY_POSITION_STICKY
+} GLAY_Position;
+
+GLAY_Position glay__position(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
+
+/** The containing block relative insets resolve against: its flow and content box. The block size is indefinite where a
+    percentage of it behaves as `auto`. */
+typedef struct GLAY_InsetBasis {
+  const GMARK_CSS_Flow * flow;
+  GLAY_Unit inline_size;
+  GLAY_Size block_size;
+} GLAY_InsetBasis;
+
+/** Adds to `*offset` (logical in `basis`'s flow) how far `position: relative` moves a box of `style` from where the flow
+    puts it (CSS Positioned Layout 3, 3.3); nothing for any other position. */
+GLAY_Result glay__relative_offset(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
+    const GLAY_InsetBasis * basis, GLAY_LogicalOffset * offset, bool * clamped, GLAY_Error * error);
+
+/** glay__relative_offset() of `box` and of each inline box it is in, all of which move it, up to and not including `stop`,
+    the block container: the walk also ends at the first box above `box` that is not inline-level (an anonymous block
+    box). */
+GLAY_Result glay__relative_chain(const GLAY_FlowProps * props, const struct GLAY_InlineEnv * env, const GLAY_Box * box,
+    const GLAY_Box * stop, const GLAY_InsetBasis * basis, GLAY_LogicalOffset * offset, bool * clamped, GLAY_Error * error);
 
 /** What a block mode's `ctx` points to. */
 typedef struct GLAY_BlockModeData {

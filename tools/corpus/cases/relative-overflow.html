@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>relative-overflow</title>
+<meta name="spec" content="css-position-3 #relpos-insets; css-overflow-3 #scrollable">
+<meta name="assert" content="A box moved by its insets adds to scrollable overflow where it is moved to, not where the flow put it, and a scroll container end padding goes past its in-flow content as the flow put it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.c { width: 100px; height: 60px; overflow: hidden; padding: 10px; margin: 0 0 4px 0; }
+.k { position: relative; width: 80px; height: 40px; }
+</style>
+<div id=a class=c><div id=a1 class=k style="top:50px;left:70px"></div></div>
+<div id=b class=c><div id=b1 class=k style="top:-50px;left:-70px"></div></div>
+<div id=c class=c><div id=c1 class=k style="height:80px;top:-30px"></div></div>
+<div id=d class=c><div id=d1 class=k style="height:55px;top:5px"></div></div>
+<div id=e class=c>XXX <span id=e1 style="position:relative;top:70px;left:90px">XX</span></div>
+<div id=f class=c>XXX <span id=f1 style="position:relative;top:-70px">XX</span><br>XXX<br>XXX<br>XXX</div>
+<div id=g class=c><div id=g1 style="height:80px"><div id=g2 class=k style="top:90px"></div></div></div>
+<div id=h class=c style="direction:rtl"><div id=h1 class=k style="left:-90px"></div></div>
+<div id=i class=c style="writing-mode:vertical-rl"><div id=i1 class=k style="left:-90px;top:50px"></div></div>
+<div id=j class=c><b id=j1 style="display:inline-block;width:80px;height:50px;position:relative;left:60px"></b></div>

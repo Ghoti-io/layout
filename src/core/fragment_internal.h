@@ -56,6 +56,9 @@ void glay__logical_rect_union(GLAY_LogicalRect * acc, const GLAY_LogicalRect * r
 /* The children added so far, for a mode that reads what it placed. */
 size_t glay__fragment_builder_child_count(const GLAY_FragmentBuilder * builder);
 const GLAY_Fragment * glay__fragment_builder_child(const GLAY_FragmentBuilder * builder, size_t index, GLAY_LogicalOffset * offset);
+
+/* Moves child `index` of the fragment being built by `delta`. */
+void glay__fragment_builder_move_child(GLAY_FragmentBuilder * builder, size_t index, GLAY_LogicalOffset delta, bool * clamped);
 bool glay__fragment_builder_child_suppressed(const GLAY_FragmentBuilder * builder, size_t index);
 
 /* `acc` grown by the contribution of every child added to `builder` so far but a visually suppressed one, at the

@@ -952,6 +952,12 @@ void glay__fragment_builder_children_inflow(const GLAY_FragmentBuilder * builder
   }
 }
 
+void glay__fragment_builder_move_child(GLAY_FragmentBuilder * builder, size_t index, GLAY_LogicalOffset delta, bool * clamped) {
+  GLAY_LogicalOffset * at = &builder->children[index].offset;
+  at->inline_offset = glay_unit_add(at->inline_offset, delta.inline_offset, clamped);
+  at->block_offset = glay_unit_add(at->block_offset, delta.block_offset, clamped);
+}
+
 void glay__fragment_builder_shift_children(GLAY_FragmentBuilder * builder, GLAY_Unit block_delta, bool * clamped) {
   for (size_t i = 0; i < builder->child_count; i++) {
     builder->children[i].offset.block_offset = glay_unit_add(builder->children[i].offset.block_offset, block_delta, clamped);

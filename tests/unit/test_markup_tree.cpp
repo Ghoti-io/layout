@@ -665,7 +665,7 @@ bool on_refusal(void * user, GLAY_Node element, GLAY_Pseudo pseudo, const GLAY_P
   return w->stop_after == 0 || w->seen.size() < w->stop_after;
 }
 const char * kRefusalPage =
-    "<!DOCTYPE html><html id=h><head><style>#c{left:1px} #d{top:2px} #a::before{content:'x';float:left} "
+    "<!DOCTYPE html><html id=h><head><style>#c{z-index:1} #d{z-index:2} #a::before{content:'x';float:left} "
     "#h{caption-side:bottom} head,body{caption-side:top} #a::first-line{isolation:isolate}</style></head>"
     "<body><div id=a><p id=b><span id=c></span></p>text<em id=d></em></div><i id=e style='isolation:isolate'></i></body></html>";
 } // namespace
@@ -685,7 +685,7 @@ TEST(MarkupTree, RefusalWalkVisitsEveryElementInTreeOrder) {
   // initial, so it is no block container; isolation does not apply to ::first-line), a's ::before (float), then c below
   // b, then d after the text beside b, then e after a's subtree.
   std::vector<std::string> want = {"h caption-side", "h::first-letter caption-side", "h::first-line caption-side",
-      "a::before float", "c inset-inline-start", "c left", "d inset-block-start", "d top", "e isolation"};
+      "a::before float", "c z-index", "d z-index", "e isolation"};
   EXPECT_EQ(got, want);
   EXPECT_EQ(count, want.size());
 
@@ -715,7 +715,7 @@ TEST(MarkupTree, RefusalWalkStaysUnderTheRoot) {
   ASSERT_EQ(glay_refusal_check_tree(check, glay_markup_tree_interface(sub), on_refusal, &w, nullptr, nullptr), GLAY_OK);
   std::vector<std::string> got;
   for (const Seen & s : w.seen) got.push_back(s.where + " " + s.property);
-  EXPECT_EQ(got, (std::vector<std::string>{"c inset-inline-start", "c left"}));
+  EXPECT_EQ(got, (std::vector<std::string>{"c z-index"}));
   glay_refusal_check_destroy(check);
   glay_markup_tree_destroy(sub);
 }

@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>relative-directions</title>
+<meta name="spec" content="css-position-3 #relpos-insets; css-writing-modes-4 #logical-to-physical">
+<meta name="assert" content="With neither inset of an axis auto, the inset on the containing block start side in that axis wins: right in a right-to-left and in a vertical-rl containing block, bottom where its inline axis runs upward, left and top otherwise.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.c { width: 120px; height: 80px; border: 1px solid; margin: 0 0 4px 0; }
+.r { position: relative; width: 30px; height: 20px; top: 3px; bottom: 30px; left: 5px; right: 40px; }
+.p { position: relative; width: 30px; height: 20px; top: 10%; left: 10%; }
+.o { position: relative; width: 30px; height: 20px; bottom: 10%; right: 20%; }
+</style>
+<div class=c style="direction:rtl"><div id=rtl class=r></div><div id=rtlp class=p></div><div id=rtlo class=o></div></div>
+<div class=c style="writing-mode:vertical-rl"><div id=vrl class=r></div><div id=vrlp class=p></div><div id=vrlo class=o></div></div>
+<div class=c style="writing-mode:vertical-lr"><div id=vlr class=r></div><div id=vlrp class=p></div><div id=vlro class=o></div></div>
+<div class=c style="writing-mode:vertical-rl;direction:rtl"><div id=vrlr class=r></div><div id=vrlrp class=p></div></div>
+<div class=c style="writing-mode:vertical-lr;direction:rtl"><div id=vlrr class=r></div></div>
+<div class=c style="writing-mode:sideways-lr"><div id=slr class=r></div><div id=slrp class=p></div></div>
+<div class=c style="writing-mode:sideways-rl"><div id=srl class=r></div></div>
+<div class=c><div id=orth class=r style="writing-mode:vertical-rl"></div><div id=orthrtl class=r style="direction:rtl"></div></div>
+<div class=c style="writing-mode:vertical-rl;height:60px">XX<span id=vs style="position:relative;top:5px;left:7px">XX</span>XX</div>
+<div class=c style="direction:rtl">XX<span id=rs style="position:relative;top:5px;left:7px;right:30px">XX</span>XX</div>

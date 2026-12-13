@@ -67,6 +67,10 @@ void glay__box_measure_store(const GLAY_Box * box, GLAY_MeasureResult * result);
 void glay__box_cache_drop_up(GLAY_Box * box);
 /* Replace a box's style in place (a style change that generates the same boxes). */
 void glay__box_set_style(GLAY_Box * box, const void * style, uint64_t style_version);
+/* A block-level box inside an inline box is the block container's child, not the inline box's (CSS 2 §9.2.1.1 splits the
+   inline box around it); the inline box it broke, the innermost one, still positions it (CSS 2 §9.4.3). */
+void glay__box_set_split_in(GLAY_Box * box, const GLAY_Box * inline_box);
+const GLAY_Box * glay__box_split_in(const GLAY_Box * box);
 /* The style a box is set in on a first formatted line a ::first-line styles (CSS Pseudo 4, 2.4), or NULL where that is
    its own style: owned by whoever owns its style (the layout context), which sets it once and releases it with the box. */
 void glay__box_set_line_style(GLAY_Box * box, const void * style);
