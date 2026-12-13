@@ -221,10 +221,9 @@ test is seen to measure something.
 fragments (query containers, last remembered sizes), projecting a 3D rendering
 context and reading an annotation's content each keep their own stack, and no
 step of them walks back to the root for each node. A tree 100,000 elements
-deep of blocks, inline-blocks and both is laid out through the context on a
-256 KiB C stack in the tests, one 20,000 deep of inline boxes (layout-inline
-takes time quadratic in the depth of nested inline boxes), and chains of 4,000
-of the rest on 64 KiB. Ruby nests at most 63 deep.
+deep of blocks, inline-blocks, inline boxes and a mix of blocks is laid out
+through the context on a 256 KiB C stack in the tests, and chains of 4,000 of
+the rest on 64 KiB. Ruby nests at most 63 deep.
 
 **The run holds every mode to the contract at every step.** It ends the run
 with ::GLAY_ERR_INTERNAL, naming the mode, for: a step that neither asks nor

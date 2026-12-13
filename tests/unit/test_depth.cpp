@@ -20,10 +20,9 @@
 
 // The stack-depth gate (design.md §1): layout takes no more of the C stack for a deeper tree. Two parts:
 //
-// - a tree 100,000 deep of blocks, inline-blocks and a mix, on a stack of 256 KiB, and one 20,000 deep of inline
-//   boxes (layout-inline's pieces of nested boxes take time quadratic in the depth, so 100,000 take minutes; 20,000
-//   still overflow the stack with any frame of 16 bytes a level). The tree is the test's own (every element of a kind has the computed style of one prototype), so that what is measured is layout:
-//   markup computing 100,000 styles is markup's cost and takes minutes;
+// - a tree 100,000 deep of blocks, inline-blocks, inline boxes and a mix, on a stack of 256 KiB. The tree is the test's
+//   own (every element of a kind has the computed style of one prototype), so that what is measured is layout: markup
+//   computing 100,000 styles is markup's cost;
 // - over markup's styles, a chain of 4,000 elements on a stack of 64 KiB, too small for any function of 32 bytes of
 //   frame that recursed with it: query containers, last remembered sizes, ruby annotations, 3D rendering contexts,
 //   motion paths, generated content, `display: contents` and run-ins.
@@ -37,7 +36,6 @@
 namespace {
 
 const size_t kDepth = 100000;
-const size_t kInlineDepth = 20000;
 const size_t kStack = 256 * 1024;
 
 /* Lay `cx` out on a stack of `stack` bytes and check that the deepest element's first fragment is there, `width` px
@@ -160,9 +158,9 @@ struct Chain {
   std::vector<GMARK_CSS_Computed_Style *> prototypes;
 };
 
-void lay_chain(const std::string & sheet, const std::vector<const char *> & kinds, double width, size_t depth = kDepth) {
+void lay_chain(const std::string & sheet, const std::vector<const char *> & kinds, double width) {
   Page p("<div id=a></div><div id=b></div>", "body{font:10px/10px Ahem}" + sheet);
-  Chain chain(p, kinds, depth);
+  Chain chain(p, kinds, kDepth);
   Context cx(p);
   lay_on(cx, chain.deepest(), width, kStack);
 }
@@ -207,7 +205,7 @@ TEST(Depth, NestedInlineBlocks) {
 }
 
 TEST(Depth, NestedInlineBoxes) {
-  lay_chain("#a{display:inline}", {"#a"}, 20, kInlineDepth);
+  lay_chain("#a{display:inline}", {"#a"}, 20);
 }
 
 // Blocks with a percentage width and a transform, and clipping ones, on the way down.
