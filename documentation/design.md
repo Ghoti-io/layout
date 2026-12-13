@@ -472,7 +472,8 @@ interface is. A table from an older header is shorter, and a callback beyond
 its size counts as absent. A callback a layout needs and the table lacks is
 refused by name, never worked around. The optional callbacks are `replaced`,
 without which the only replaced content is what is replaced whatever it holds,
-unmeasured and said so (§12, "Replaced elements"); `html_name`; `lang`; `image`;
+unmeasured and said so (§12, "Replaced elements"); `element_name`, which tells
+such an SVG `svg`; `html_name`; `lang`; `image`;
 `html_rendering`; `style_with_parents` (below); the three container callbacks,
 `containers`, `container_reads` and `container_style`, which go together (§12,
 "Container queries"); and `counter_style`, which
@@ -3188,13 +3189,14 @@ put one.
 
 **An element nothing measured.** Where the table has no `replaced`, an HTML
 `img` that does not represent text, `video`, `canvas`, `iframe`, `embed` or
-`audio` is still replaced content, with no natural size and no ratio: CSS 2's
+`audio`, and an SVG `svg` (by `element_name`, which gives an element's local name
+and namespace), is still replaced content, with no natural size and no ratio: CSS 2's
 300px by 150px where its style gives no size. The layout result names each such
 node once (glay_layout_result_diagnostics(), ::GLAY_DIAG_MISSING_MEASURE), and
 a context made with `strict_diagnostics` fails such a layout with
 ::GLAY_ERR_INVALID. A table with the callback has answered: an element it says
-is not replaced is an ordinary one. The tree cannot say that an element is an
-SVG `svg`, so an inline one with no `replaced` is laid out as any element.
+is not replaced is an ordinary one. In a tree without `element_name` no element
+is an SVG `svg`, so one with no `replaced` is laid out as any element.
 
 **Generated images.** An element whose `content` is a single image is replaced
 by it, and so is a pseudo-element whose `content` is one (CSS Generated

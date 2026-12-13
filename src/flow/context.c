@@ -40,6 +40,7 @@
 #include <ghoti.io/markup/css/css_cascade.h>
 #include <ghoti.io/markup/css/css_container.h>
 #include <ghoti.io/markup/css/css_style.h>
+#include <ghoti.io/markup/tree/tree_document.h>
 #include <ghoti.io/unicode/break.h>
 #include <ghoti.io/unicode/char.h>
 #include <ghoti.io/unicode/enums.h>
@@ -1523,6 +1524,14 @@ static bool html_named(const GLAY_Context * c, GLAY_Node n, const char * name) {
          strcmp(got, name) == 0;
 }
 
+/* Whether an element is SVG's `svg` (the tree's `element_name`; a tree without it has none). */
+static bool svg_root_element(const GLAY_Context * c, GLAY_Node n) {
+  const char * ns = NULL, * name;
+  return glay_styled_tree_has(c->tree, GLAY_STYLED_CB_ELEMENT_NAME) &&
+         (name = c->tree->element_name(c->tree->user, n, &ns)) != NULL && ns && strcmp(ns, GMARK_TREE_NS_SVG) == 0 &&
+         strcmp(name, "svg") == 0;
+}
+
 /* `container-type` and `container-name` (CSS Conditional 5, 5.1 and 5.2) on any element: what makes a query container
    is markup's to read, and its box's containment is the box's (containment_check()). A tree without the container
    callbacks cannot be given the boxes, so a query container in one is refused (step `-`: the caller decides what its
@@ -1623,13 +1632,14 @@ static GLAY_Result replaced_of(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo
       }
     }
   }
-  /* An element that is replaced whatever its content (the HTML Standard's rendering, "Replaced elements"), with no
+  /* An element that is replaced whatever its content (the HTML Standard's rendering, "Replaced elements", and an SVG
+     `svg`), with no
      way given to measure it: laid out as one with no natural size, and said (context.h). A tree with the callback has
      answered for it. */
   if (!*replaced && !image && pseudo == GLAY_PSEUDO_NONE && !glay_styled_tree_has(c->tree, GLAY_STYLED_CB_REPLACED) &&
       !out->html.represents_text &&
       (html_named(c, n, "img") || html_named(c, n, "video") || html_named(c, n, "canvas") || html_named(c, n, "iframe") ||
-          html_named(c, n, "embed") || html_named(c, n, "audio"))) {
+          html_named(c, n, "embed") || html_named(c, n, "audio") || svg_root_element(c, n))) {
     *replaced = true;
     if (!c->quiet && (r = keep(c, n, pseudo, kMissingMeasure, "-", error)) != GLAY_OK) {
       return r;

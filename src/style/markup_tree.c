@@ -545,6 +545,16 @@ static const char * cb_html_name(void * user, GLAY_Node element) {
   return gmark_tree_element_local_name(n);
 }
 
+static const char * cb_element_name(void * user, GLAY_Node element, const char ** namespace_uri) {
+  const GMARK_Tree_Node * n = (const GMARK_Tree_Node *)element;
+  (void)user;
+  if (gmark_tree_node_kind(n) != GMARK_TREE_KIND_ELEMENT) {
+    return NULL;
+  }
+  *namespace_uri = gmark_tree_element_namespace(n);
+  return gmark_tree_element_local_name(n);
+}
+
 /* Free the path data the last url_shape() gave. */
 static void shape_release(GLAY_MarkupTree * a) {
   if (a->shape_path) {
@@ -951,6 +961,7 @@ GLAY_Result glay_markup_tree_create(const GLAY_MarkupTreeOptions * options, GLAY
   a->table.text = cb_text;
   a->table.replaced = options->replaced ? cb_replaced : NULL;
   a->table.html_name = cb_html_name;
+  a->table.element_name = cb_element_name;
   a->table.counter_style = cb_counter_style;
   a->table.feature_values = cb_feature_values;
   a->table.url_shape = cb_url_shape;

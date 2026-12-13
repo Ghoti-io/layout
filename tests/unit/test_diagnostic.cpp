@@ -146,6 +146,64 @@ TEST(Diagnostics, AnImageThatRepresentsItsTextNeedsNoMeasure) {
   glay_context_destroy(c);
 }
 
+// An SVG `svg` is replaced content too, known by its namespace: nothing inside it makes a box, and it is said.
+TEST(Diagnostics, AnInlineSvgNothingMeasuredIsSaid) {
+  Page p("<div id=d><svg id=a>XX<text>Y</text></svg></div><svg id=b style='display:block;width:10px'><svg id=c></svg></svg>"
+         "<svg id=e style='display:none'></svg>",
+      kBase);
+  GLAY_Context * c = make(p, false);
+  Out out;
+  out.lay(c);
+  ASSERT_EQ(out.result, GLAY_OK) << out.error.message;
+  EXPECT_EQ(out.nodes, (std::vector<const void *>{p.el("#a"), p.el("#b")}));
+  EXPECT_EQ(size_of(out.res, p.el("#a")), (Rect{0, 0, px(300), px(150)}));
+  EXPECT_EQ(size_of(out.res, p.el("#b")), (Rect{0, 0, px(10), px(150)}));
+  EXPECT_EQ(size_of(out.res, p.el("#c")), (Rect{-1, -1, -1, -1}));
+  glay_context_destroy(c);
+  GLAY_Context * strict = make(p, true);
+  out.lay(strict);
+  EXPECT_EQ(out.result, GLAY_ERR_INVALID);
+  EXPECT_EQ(out.error.node, p.el("#a"));
+  glay_context_destroy(strict);
+}
+
+// The name and the namespace are both the test: an element called `svg` in another namespace, or in none, and another
+// SVG element, are ordinary, and so is every element of a tree with no `element_name`.
+TEST(Diagnostics, OnlyAnSvgNamespaceSvgIsOne) {
+  struct {
+    const char * ns;
+    const char * name;
+  } const others[] = {{GMARK_TREE_NS_HTML, "svg"}, {nullptr, "svg"}, {"urn:other", "svg"}, {GMARK_TREE_NS_SVG, "g"}};
+  Page p("<div id=d></div>", kBase);
+  for (const auto & o : others) {
+    GMARK_Tree_Node * e = nullptr;
+    ASSERT_EQ(gmark_tree_create_element(p.markup, o.ns, nullptr, o.name, &e), GMARK_TREE_OK);
+    ASSERT_EQ(gmark_tree_append_child(p.el("#d"), e), GMARK_TREE_OK);
+  }
+  p.sync();
+  GLAY_Context * c = make(p, true);
+  Out out;
+  out.lay(c);
+  EXPECT_EQ(out.result, GLAY_OK) << out.error.message;
+  EXPECT_TRUE(out.nodes.empty());
+  glay_context_destroy(c);
+
+  Page q("<svg id=a></svg>", kBase);
+  GLAY_StyledTree t = *q.t();
+  t.element_name = nullptr;
+  GLAY_ContextOptions o = glay_context_options_default();
+  o.fonts = glay_test_fonts(true);
+  o.tree = &t;
+  o.registry = registry();
+  o.strict_diagnostics = true;
+  GLAY_Context * without = nullptr;
+  ASSERT_EQ(glay_context_create(&o, &without, nullptr), GLAY_OK);
+  out.lay(without);
+  EXPECT_EQ(out.result, GLAY_OK) << out.error.message;
+  EXPECT_TRUE(out.nodes.empty());
+  glay_context_destroy(without);
+}
+
 // A tree that can be asked has answered: an element it says is not replaced is laid out as an ordinary one.
 TEST(Diagnostics, ATreeWithTheCallbackHasNone) {
   Page p("<img id=a><canvas id=c>X</canvas>", kBase);

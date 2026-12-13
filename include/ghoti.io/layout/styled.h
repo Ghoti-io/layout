@@ -231,6 +231,7 @@ typedef enum GLAY_StyledCallback {
   GLAY_STYLED_CB_FEATURE_VALUES,
   GLAY_STYLED_CB_MEDIA_ASSUMED,
   GLAY_STYLED_CB_URL_SHAPE,
+  GLAY_STYLED_CB_ELEMENT_NAME,
   GLAY_STYLED_CB_COUNT ///< The number of callbacks; not one.
 } GLAY_StyledCallback;
 
@@ -280,9 +281,9 @@ typedef struct GLAY_StyledTree {
    * Whether `element` is replaced content (an image, a video, a canvas, a form control the caller draws, an
    * embedded document) and, if it is, what that content measures. `out->size` is set by layout before the
    * call. When the table has no `replaced`, the only replaced
-   * elements are the HTML ones that are so whatever their content (`img` not representing text, `video`, `canvas`,
-   * `iframe`, `embed`, `audio`), each with no natural size, and each said in the layout result
-   * (::GLAY_DIAG_MISSING_MEASURE). A replaced element with no natural
+   * elements are those that are so whatever their content (the HTML `img` not representing text, `video`, `canvas`,
+   * `iframe`, `embed` and `audio`, and an SVG `svg`, known by `element_name`), each with no natural size, and each said
+   * in the layout result (::GLAY_DIAG_MISSING_MEASURE). A replaced element with no natural
    * dimensions is sized by CSS 2 §10.3.2 and §10.6.2, whose last resort is 300px by 150px. An HTML `img` that
    * represents nothing (the Rendering section's fourth case) is replaced with a natural size of 0 by 0; one that
    * represents text is not replaced (`html_rendering`).
@@ -430,6 +431,15 @@ typedef struct GLAY_StyledTree {
    */
   GLAY_Result (*url_shape)(void * user, GLAY_Node element, const char * url, size_t length, double width, double height,
       const char ** path, size_t * path_length, GLAY_Error * error);
+  /**
+   * The local name of `element` and, in `*namespace_uri`, its namespace URI (`http://www.w3.org/2000/svg` for an SVG
+   * element), NULL for none; both NUL-terminated UTF-8 that stays valid until the layout call returns. The return is
+   * NULL, and `*namespace_uri` not read, only for a node that has no name. Layout asks it of an element the tree has
+   * no `replaced` for, to know an SVG `svg`, whose content is replaced whatever it holds (::GLAY_DIAG_MISSING_MEASURE).
+   * Without it no element is an SVG `svg`. An element's name never changes. `html_name` is still what names an HTML
+   * element.
+   */
+  const char * (*element_name)(void * user, GLAY_Node element, const char ** namespace_uri);
 } GLAY_StyledTree;
 
 /** @brief The name of a callback ("root", "parent", ...); "unknown" for a number that is not one. Static. */
@@ -441,7 +451,8 @@ GLAY_API bool glay_styled_tree_has(const GLAY_StyledTree * tree, GLAY_StyledCall
 /**
  * @brief Check the table: it is there, its `size` holds at least `size` and `user`, and every callback a layout needs
  * (all but `replaced`, `html_name`, `counter_style`, `lang`, `image`, `html_rendering`, `style_with_parents`,
- * `containers`, `container_reads`, `container_style`, `feature_values`, `media_assumed` and `url_shape`) is present.
+ * `containers`, `container_reads`, `container_style`, `feature_values`, `media_assumed`, `url_shape` and
+ * `element_name`) is present.
  *
  * @param tree The table.
  * @param error Names the first missing callback (::GLAY_Error::field), or NULL.
