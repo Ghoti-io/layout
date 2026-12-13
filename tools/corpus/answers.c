@@ -263,6 +263,181 @@ static void load_fonts(const char * table, const char * dir) {
   }
 }
 
+/* ---- the states a case declares (geometry_driver.mjs's header) ---------------------------------------------------- */
+
+/* A scroll position: scrollLeft and scrollTop as CSSOM View has them, in 1/64 px, of the element `node`, or of the
+   viewport (`node` NULL). `inline_offset` and `block_offset` are the same position as layout's view source says it, once
+   a layout has given the scroll container its flow. */
+typedef struct Scroll {
+  char id[64]; /* "(viewport)" for the viewport */
+  const GMARK_Tree_Node * node;
+  int64_t declared_x, declared_y; /* as the case declares it */
+  int64_t x, y;                   /* where it is: the nearest position its container has */
+  GLAY_Unit inline_offset, block_offset;
+  const GLAY_Fragment * fragment; /* the scroll container's, in the layout being read; NULL when it has none */
+} Scroll;
+
+typedef struct Restyle {
+  GMARK_Tree_Node * node;
+  const char * style; /* the declarations */
+  size_t style_length;
+  char * before; /* the attribute it replaces, NULL for none */
+  size_t before_length;
+} Restyle;
+
+typedef struct Declared {
+  Scroll * scrolls;
+  size_t scroll_count;
+  Restyle * restyles;
+  size_t restyle_count;
+  const GMARK_Tree_Node * root; /* the root element, which the view source is asked the viewport's position by */
+  const char * unbuilt;         /* what answering the case takes that layout does not build yet, or NULL */
+} Declared;
+
+/* The next node in preorder below `top`, or NULL. */
+static GMARK_Tree_Node * next_in_document(GMARK_Tree_Node * n) {
+  GMARK_Tree_Node * next = gmark_tree_node_first_child(n);
+  while (!next && n) {
+    next = gmark_tree_node_next_sibling(n);
+    if (!next) {
+      n = gmark_tree_node_parent(n);
+    }
+  }
+  return next;
+}
+
+static GMARK_Tree_Node * element_by_id(GMARK_Tree_Document * markup, const char * id, size_t length) {
+  for (GMARK_Tree_Node * n = gmark_tree_document_root(markup); n; n = next_in_document(n)) {
+    GMARK_Tree_Attribute a;
+    if (gmark_tree_node_kind(n) == GMARK_TREE_KIND_ELEMENT && gmark_tree_element_get_attribute(n, NULL, "id", &a) &&
+        a.value_length == length && memcmp(a.value, id, length) == 0) {
+      return n;
+    }
+  }
+  return NULL;
+}
+
+/* Reads the case's <meta> declarations (corpus.py checks their syntax). */
+static Declared read_declarations(GMARK_Tree_Document * markup, const char * file) {
+  Declared d;
+  memset(&d, 0, sizeof d);
+  for (GMARK_Tree_Node * n = gmark_tree_document_root(markup); n; n = next_in_document(n)) {
+    GMARK_Tree_Attribute name, content;
+    const char * local;
+    if (gmark_tree_node_kind(n) != GMARK_TREE_KIND_ELEMENT) {
+      continue;
+    }
+    local = gmark_tree_element_local_name(n);
+    if (!d.root && local && strcmp(local, "html") == 0) {
+      d.root = n;
+    }
+    if (!local || strcmp(local, "meta") != 0 || !gmark_tree_element_get_attribute(n, NULL, "name", &name) ||
+        !gmark_tree_element_get_attribute(n, NULL, "content", &content)) {
+      continue;
+    }
+    if (name.value_length == 9 && memcmp(name.value, "top-layer", 9) == 0) {
+      d.unbuilt = "the top layer (4.6)";
+    }
+    else if (name.value_length == 3 && memcmp(name.value, "hit", 3) == 0) {
+      d.unbuilt = "hit testing (4.5)";
+    }
+    else if (name.value_length == 6 && memcmp(name.value, "scroll", 6) == 0) {
+      Scroll sc;
+      long x, y;
+      memset(&sc, 0, sizeof sc);
+      if (content.value_length >= sizeof sc.id + 32) {
+        die("a scroll declaration is too long", file);
+      }
+      {
+        char text[sizeof sc.id + 32];
+        memcpy(text, content.value, content.value_length);
+        text[content.value_length] = '\0';
+        if (sscanf(text, "%63s %ld %ld", sc.id, &x, &y) != 3 || labs(x) > 1000000 || labs(y) > 1000000) {
+          die("not a scroll declaration", file);
+        }
+      }
+      sc.declared_x = (int64_t)x * 64;
+      sc.declared_y = (int64_t)y * 64;
+      if (strcmp(sc.id, "(viewport)") != 0 && !(sc.node = element_by_id(markup, sc.id, strlen(sc.id)))) {
+        die("a scroll declaration names no element", file);
+      }
+      d.scrolls = (Scroll *)xrealloc(d.scrolls, sizeof *d.scrolls * (d.scroll_count + 1));
+      d.scrolls[d.scroll_count++] = sc;
+    }
+    else if (name.value_length == 7 && memcmp(name.value, "restyle", 7) == 0) {
+      const char * space = (const char *)memchr(content.value, ' ', content.value_length);
+      size_t id_length = space ? (size_t)(space - content.value) : content.value_length;
+      Restyle rs;
+      memset(&rs, 0, sizeof rs);
+      rs.node = element_by_id(markup, content.value, id_length);
+      if (!rs.node) {
+        die("a restyle names no element", file);
+      }
+      rs.style = space ? space + 1 : "";
+      rs.style_length = space ? content.value_length - id_length - 1 : 0;
+      d.restyles = (Restyle *)xrealloc(d.restyles, sizeof *d.restyles * (d.restyle_count + 1));
+      d.restyles[d.restyle_count++] = rs;
+    }
+  }
+  return d;
+}
+
+/* The declared scroll position of `node`'s scroll container, for scroll-state container queries. */
+static bool scroll_state(void * user, const void * node, int pseudo, GLAY_ScrollState * out) {
+  const Declared * d = (const Declared *)user;
+  if (pseudo != GLAY_PSEUDO_NONE) {
+    return false;
+  }
+  for (size_t i = 0; i < d->scroll_count; i++) {
+    const Scroll * sc = &d->scrolls[i];
+    if (node == (const void *)(sc->node ? sc->node : d->root)) {
+      out->inline_offset = sc->inline_offset;
+      out->block_offset = sc->block_offset;
+      return true;
+    }
+  }
+  return false;
+}
+
+/* Gives each restyled element its declared `style` attribute, or with `back` the one it had, and tells the context. */
+static void restyle(GMARK_CSSOM_Markup_Binding * binding, GLAY_Context * context,
+    Declared * declared, bool back, const char * file) {
+  GLAY_Change * changes = (GLAY_Change *)xrealloc(NULL, sizeof *changes * declared->restyle_count);
+  GLAY_Error error;
+  for (size_t n = 0; n < declared->restyle_count; n++) {
+    Restyle * rs = &declared->restyles[back ? declared->restyle_count - 1 - n : n];
+    const char * value = back ? rs->before : rs->style;
+    size_t length = back ? rs->before_length : rs->style_length;
+    if (!back) {
+      GMARK_Tree_Attribute a;
+      free(rs->before);
+      rs->before = NULL;
+      if (gmark_tree_element_get_attribute(rs->node, NULL, "style", &a)) {
+        rs->before = (char *)xrealloc(NULL, a.value_length + 1);
+        memcpy(rs->before, a.value, a.value_length);
+        rs->before_length = a.value_length;
+      }
+    }
+    if (value) {
+      if (gmark_tree_element_set_attribute(rs->node, NULL, NULL, "style", value, length) != GMARK_TREE_OK) {
+        die("a restyle could not be applied", file);
+      }
+    }
+    else {
+      gmark_tree_element_remove_attribute(rs->node, NULL, "style");
+    }
+    memset(&changes[n], 0, sizeof changes[n]);
+    changes[n].node = rs->node;
+    changes[n].reasons = GLAY_CHANGE_STYLE;
+  }
+  memset(&error, 0, sizeof error);
+  if (gmark_cssom_markup_sync(binding, NULL) != GMARK_CSS_OK ||
+      glay_context_changed(context, changes, declared->restyle_count, &error) != GLAY_OK) {
+    die("the restyle was not told to layout", file);
+  }
+  free(changes);
+}
+
 /* ---- the boxes a layout made: every box with a node, at its border box in the initial containing block ---- */
 
 typedef struct Placed {
@@ -360,7 +535,7 @@ static void map_box(const Matrix * m, int32_t w, int32_t h, Placed * out) {
    Placements are in tree order (a parent before its children, children in their order), so that an element's first is
    the one on its first line. Iterative: a fragment tree is as deep as the document, and the limits allow more depth than
    a C stack. */
-static void place_all(const GLAY_Fragment * root, Placements * out) {
+static void place_all(const GLAY_Fragment * root, const Declared * declared, Placements * out) {
   typedef struct Frame {
     const GLAY_Fragment * f;
     const void * node; /* the node of the nearest fragment at or above f whose box has one */
@@ -389,6 +564,15 @@ static void place_all(const GLAY_Fragment * root, Placements * out) {
     GLAY_Unit pw = horizontal ? own.inline_size : own.block_size;
     GLAY_Unit ph = horizontal ? own.block_size : own.inline_size;
     size_t n = glay_fragment_child_count(fr.f);
+    /* A scrolled scroll container's contents are painted its scroll position back (AL-15: layout places them as at the
+       initial position). */
+    int32_t scroll_x = 0, scroll_y = 0;
+    for (size_t s = 0; s < declared->scroll_count; s++) {
+      if (declared->scrolls[s].fragment == fr.f) {
+        scroll_x = (int32_t)declared->scrolls[s].x;
+        scroll_y = (int32_t)declared->scrolls[s].y;
+      }
+    }
     for (size_t i = n; i-- > 0;) {
       const GLAY_Fragment * k = glay_fragment_child(fr.f, i);
       GLAY_LogicalRect lr;
@@ -405,8 +589,8 @@ static void place_all(const GLAY_Fragment * root, Placements * out) {
       if (glay_logical_to_physical(flow, pw, ph, &lr, &pr, &clamped) != GLAY_OK) {
         die("a fragment's rectangle does not map to physical", NULL);
       }
-      x = fr.x + glay_unit_to_raw(pr.x);
-      y = fr.y + glay_unit_to_raw(pr.y);
+      x = fr.x + glay_unit_to_raw(pr.x) - scroll_x;
+      y = fr.y + glay_unit_to_raw(pr.y) - scroll_y;
       b = glay_fragment_box(k);
       {
         const GLAY_FragmentTransform * t = glay_fragment_transform(k);
@@ -422,8 +606,8 @@ static void place_all(const GLAY_Fragment * root, Placements * out) {
           if (persp && t) {
             base = multiply(&base, persp->m);
           }
-          at.m[12] = glay_unit_to_raw(pr.x) / 64.0;
-          at.m[13] = glay_unit_to_raw(pr.y) / 64.0;
+          at.m[12] = (glay_unit_to_raw(pr.x) - scroll_x) / 64.0;
+          at.m[13] = (glay_unit_to_raw(pr.y) - scroll_y) / 64.0;
           m = multiply(&base, at.m);
           if (t) {
             m = multiply(&m, t->m);
@@ -745,7 +929,6 @@ static const GLAY_Fragment * scroller_of(const Placements * placed, const GMARK_
   return NULL;
 }
 
-/* One layout's answer: {"viewport", "icb", "page", "boxes", "scrollers"} (design.md §11 and corpus.py). */
 /* A case laid out in a fixed containing block: the foreignObject its `embedded-root` meta names, and its x and y in the
    initial containing block (its svg element is at the origin there). */
 typedef struct Embedded {
@@ -796,8 +979,73 @@ static Embedded find_embedded(GMARK_Tree_Document * markup, const char * file) {
   return e;
 }
 
-static void print_answer(const GLAY_LayoutResult * result, GMARK_Tree_Document * markup, const Embedded * embedded,
-    GLAY_Unit vw, GLAY_Unit vh) {
+/* Gives each declared scroll position its scroll container's fragment in this layout, takes it to the nearest position
+   the container has (as CSSOM View's scrolling does), and writes the logical offsets the view source says. Answers
+   whether any logical offset changed. */
+static bool apply_scrolls(const GLAY_LayoutResult * result, Declared * declared) {
+  const GLAY_Fragment * icb = glay_layout_result_fragment(result);
+  Placements placed = {NULL, 0, 0};
+  bool changed = false;
+  if (!declared->scroll_count) {
+    return false;
+  }
+  for (size_t i = 0; i < declared->scroll_count; i++) {
+    declared->scrolls[i].fragment = NULL; /* place as unscrolled while the fragments are found */
+  }
+  place_all(icb, declared, &placed);
+  for (size_t i = 0; i < declared->scroll_count; i++) {
+    Scroll * sc = &declared->scrolls[i];
+    const GLAY_Fragment * f = sc->node ? scroller_of(&placed, sc->node) : icb;
+    const GMARK_CSS_Flow * flow;
+    GLAY_LogicalRect area, probe;
+    GLAY_PhysicalRect corner;
+    GLAY_Unit thousand;
+    int64_t port_w, port_h, area_w, area_h, over_x, over_y, x, y;
+    GLAY_Unit inline_offset, block_offset;
+    bool x_reversed, y_reversed, vertical, clamped = false;
+    if (!f) {
+      sc->x = sc->y = 0;
+      continue;
+    }
+    flow = glay_fragment_flow(f);
+    if (!glay_fragment_scrolling_area(f, &area)) {
+      die("a scrolled box is not a scroll container", sc->id);
+    }
+    physical_size(flow, area.size, &area_w, &area_h);
+    physical_size(flow, sc->node ? glay_fragment_scroll(f)->scrollport.size : glay_fragment_size(f), &port_w, &port_h);
+    /* Which physical direction the flow's starts are in: where the logical origin of a box lands. */
+    thousand = glay_unit_from_raw(64000, &clamped);
+    memset(&probe, 0, sizeof probe);
+    memset(&corner, 0, sizeof corner);
+    if (glay_logical_to_physical(flow, thousand, thousand, &probe, &corner, &clamped) != GLAY_OK) {
+      die("a flow does not map to physical", sc->id);
+    }
+    x_reversed = glay_unit_to_raw(corner.x) != 0;
+    y_reversed = glay_unit_to_raw(corner.y) != 0;
+    over_x = area_w > port_w ? area_w - port_w : 0;
+    over_y = area_h > port_h ? area_h - port_h : 0;
+    x = sc->x < (x_reversed ? -over_x : 0) ? (x_reversed ? -over_x : 0) : sc->x;
+    x = x > (x_reversed ? 0 : over_x) ? (x_reversed ? 0 : over_x) : x;
+    y = sc->y < (y_reversed ? -over_y : 0) ? (y_reversed ? -over_y : 0) : sc->y;
+    y = y > (y_reversed ? 0 : over_y) ? (y_reversed ? 0 : over_y) : y;
+    sc->x = x;
+    sc->y = y;
+    sc->fragment = f;
+    vertical = !glay_flow_inline_is_horizontal(flow);
+    inline_offset = glay_unit_from_raw(vertical ? (y_reversed ? -y : y) : (x_reversed ? -x : x), &clamped);
+    block_offset = glay_unit_from_raw(vertical ? (x_reversed ? -x : x) : (y_reversed ? -y : y), &clamped);
+    changed = changed || glay_unit_to_raw(inline_offset) != glay_unit_to_raw(sc->inline_offset) ||
+        glay_unit_to_raw(block_offset) != glay_unit_to_raw(sc->block_offset);
+    sc->inline_offset = inline_offset;
+    sc->block_offset = block_offset;
+  }
+  free(placed.items);
+  return changed;
+}
+
+/* One measurement of a layout: the members of an answer but its viewport and `then` (design.md §11 and corpus.py). */
+static void print_measure(const GLAY_LayoutResult * result, GMARK_Tree_Document * markup, const Embedded * embedded,
+    const Declared * declared, GLAY_Unit vw, GLAY_Unit vh) {
   const GLAY_Fragment * icb = glay_layout_result_fragment(result);
   const GMARK_CSS_Flow * icb_flow = glay_fragment_flow(icb);
   Placements placed = {NULL, 0, 0};
@@ -806,21 +1054,20 @@ static void print_answer(const GLAY_LayoutResult * result, GMARK_Tree_Document *
   bool first = true;
   GMARK_Tree_Node * n;
 
-  place_all(icb, &placed);
+  place_all(icb, declared, &placed);
   for (size_t i = 0; embedded->root && i < placed.count; i++) {
     placed.items[i].x += glay_unit_to_raw(embedded->x);
     placed.items[i].y += glay_unit_to_raw(embedded->y);
   }
-  fprintf(g_out, "{\"viewport\": [%d, %d]", glay_unit_to_raw(vw), glay_unit_to_raw(vh));
   if (embedded->root) {
     /* The page around the rectangle is an svg element that fits in the viewport, which shows no scrollbar. */
     w = glay_unit_to_raw(vw);
     h = glay_unit_to_raw(vh);
-    fprintf(g_out, ", \"icb\": [%lld, %lld]", (long long)w, (long long)h);
+    fprintf(g_out, "\"icb\": [%lld, %lld]", (long long)w, (long long)h);
   }
   else {
     physical_size(icb_flow, glay_fragment_size(icb), &w, &h);
-    fprintf(g_out, ", \"icb\": [%lld, %lld]", (long long)w, (long long)h);
+    fprintf(g_out, "\"icb\": [%lld, %lld]", (long long)w, (long long)h);
     /* The viewport's scrolling area: the initial containing block's, which is the viewport's scrollport. */
     if (!glay_fragment_scrolling_area(icb, &area)) {
       die("the initial containing block is not a scroll container", NULL);
@@ -922,7 +1169,25 @@ static void print_answer(const GLAY_LayoutResult * result, GMARK_Tree_Document *
       n = next;
     }
   }
-  fprintf(g_out, "]}");
+  /* The scroll positions the case declares, of the boxes that are scroll containers (the ones listed above), in CSSOM
+     View's unscaled px. */
+  fprintf(g_out, "], \"scrolls\": [");
+  first = true;
+  for (size_t i = 0; i < declared->scroll_count; i++) {
+    const Scroll * sc = &declared->scrolls[i];
+    const GLAY_Box * box;
+    double zoom;
+    if (!sc->fragment) {
+      continue;
+    }
+    box = glay_fragment_box(sc->fragment);
+    zoom = gmark_css_computed_effective_zoom(sc->node && box ? (const GMARK_CSS_Computed_Style *)glay_box_style(box) : NULL);
+    fprintf(g_out, "%s[", first ? "" : ", ");
+    json_string(sc->id, strlen(sc->id));
+    fprintf(g_out, ", %lld, %lld]", (long long)unscaled(sc->x, zoom), (long long)unscaled(sc->y, zoom));
+    first = false;
+  }
+  fprintf(g_out, "], \"hits\": []");
   free(placed.items);
 }
 
@@ -1003,6 +1268,7 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
   to.root = embedded.root;
   to.replaced = &caller_replaced;
   to.image = &caller_image;
+  Declared declared = read_declarations(markup, path);
   memset(&error, 0, sizeof error);
   if (glay_markup_tree_create(&to, &adapter, &error) != GLAY_OK) {
     die(path, error.message);
@@ -1023,47 +1289,93 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
     die(path, error.message);
   }
   /* Each engine's environment in turn: the context lays the case out again for each, as its scrollbars differ. The first
-     to refuse is the answer; a refusal is never mixed with another environment's boxes. */
-  for (size_t e = 0; e < g_engine_count && !rs.len; e++) {
+     to refuse is the answer; a refusal is never mixed with another environment's boxes. A case that declares a restyle is
+     measured, restyled, measured again through glay_context_changed(), and put back for the next environment. */
+  for (size_t e = 0; e < g_engine_count && !rs.len && !declared.unbuilt; e++) {
     memset(&view, 0, sizeof view);
     view.size = sizeof view;
+    view.user = &declared;
+    view.state = scroll_state;
     view.relevant = on_screen;
     memset(&env, 0, sizeof env);
     env.view = &view;
-    env.version = 1;
+    env.version = 1 + e * 8;
     env.viewport_width = vw;
     env.viewport_height = vh;
     env.scrollbar_thickness = g_engines[e].thick;
     env.scrollbar_thin_thickness = g_engines[e].thin;
     env.scrollbar_placement = placement_of(&g_engines[e]);
-    r = embedded.root ? glay_context_layout_embedded(context, &embedded.block, &env, &results[e], &error)
-                      : glay_context_layout(context, &env, &results[e], &error);
-    if (r != GLAY_OK) {
-      /* A failure of the reporting form is not a refusal: say what it was, and fail the run (the check fails). */
-      fprintf(stderr, "answers: %s: layout failed in %s's environment: %s (%s)\n", path, g_engines[e].name,
-          error.message ? error.message : "", error.field ? error.field : "");
-      exit(1);
+    for (size_t i = 0; i < declared.scroll_count; i++) {
+      /* The declared position, which the first layout with the container clamps; the view source says none until then. */
+      Scroll * sc = &declared.scrolls[i];
+      sc->fragment = NULL;
+      memset(&sc->inline_offset, 0, sizeof sc->inline_offset);
+      memset(&sc->block_offset, 0, sizeof sc->block_offset);
+      sc->x = sc->declared_x;
+      sc->y = sc->declared_y;
     }
-    if (!rs.len) {
-      /* Written now: the result's fragments name the context's boxes, which the next environment's layout may build
-         again (container queries read the scrollbars), and then they are gone. */
-      if (!(held[e] = tmpfile())) {
-        die(path, "a temporary file for an answer");
+    if (!(held[e] = tmpfile())) {
+      die(path, "a temporary file for an answer");
+    }
+    g_out = held[e];
+    fprintf(g_out, "{\"viewport\": [%d, %d], ", glay_unit_to_raw(vw), glay_unit_to_raw(vh));
+    bool restyled = false;
+    for (int phase = 0; phase < (declared.restyle_count ? 2 : 1) && !rs.len; phase++) {
+      for (int pass = 0; pass < 2 && !rs.len; pass++) {
+        r = embedded.root ? glay_context_layout_embedded(context, &embedded.block, &env, &results[e], &error)
+                          : glay_context_layout(context, &env, &results[e], &error);
+        if (r != GLAY_OK) {
+          /* A failure of the reporting form is not a refusal: say what it was, and fail the run (the check fails). */
+          fprintf(stderr, "answers: %s: layout failed in %s's environment: %s (%s)\n", path, g_engines[e].name,
+              error.message ? error.message : "", error.field ? error.field : "");
+          exit(1);
+        }
+        /* A scroll position the layout changed is one the view source now says: lay out again. */
+        if (rs.len || !apply_scrolls(results[e], &declared) || pass) {
+          break;
+        }
+        glay_layout_result_unref(results[e]);
+        results[e] = NULL;
+        env.version++;
       }
-      g_out = held[e];
-      print_answer(results[e], markup, &embedded, vw, vh);
-      g_out = stdout;
-      if (fflush(held[e]) != 0 || ferror(held[e])) {
-        die(path, "writing an answer");
+      if (!rs.len) {
+        /* Written now: the result's fragments name the context's boxes, which the next layout may build again
+           (container queries read the scrollbars), and then they are gone. */
+        if (phase) {
+          fprintf(g_out, ", \"then\": {");
+        }
+        print_measure(results[e], markup, &embedded, &declared, vw, vh);
+        if (phase) {
+          fprintf(g_out, "}");
+        }
+      }
+      glay_layout_result_unref(results[e]);
+      results[e] = NULL;
+      if (!phase && declared.restyle_count && !rs.len) {
+        restyle(binding, context, &declared, false, path);
+        restyled = true;
+        env.version++;
       }
     }
-    glay_layout_result_unref(results[e]);
-    results[e] = NULL;
+    if (restyled) {
+      restyle(binding, context, &declared, true, path);
+    }
+    if (!declared.restyle_count) {
+      fprintf(g_out, ", \"then\": null");
+    }
+    fprintf(g_out, "}");
+    g_out = stdout;
+    if (fflush(held[e]) != 0 || ferror(held[e])) {
+      die(path, "writing an answer");
+    }
   }
 
   fprintf(g_out, "{\"case\": ");
   json_string(file, name_len);
-  if (rs.len) {
+  if (declared.unbuilt) {
+    fprintf(g_out, ", \"refused\": ");
+    json_string(declared.unbuilt, strlen(declared.unbuilt));
+  } else if (rs.len) {
     fprintf(g_out, ", \"refused\": ");
     json_string(rs.text, rs.len);
   } else {
@@ -1096,6 +1408,11 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
   gmark_css_registry_free(registry);
   gmark_tree_document_free(markup);
   glay_font_metrics_destroy(metrics);
+  for (size_t i = 0; i < declared.restyle_count; i++) {
+    free(declared.restyles[i].before);
+  }
+  free(declared.scrolls);
+  free(declared.restyles);
   free(rs.text);
   free(html);
 }

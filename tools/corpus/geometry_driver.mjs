@@ -37,6 +37,15 @@
 // `scrollbar-width: thin` one, on a page of its own, and the header carries both, in CSS px, as `scrollbar`. Layout
 // answers each engine's recording in that engine's thickness.
 //
+// A case may declare a state for the page to be measured in, each as a `<meta name="..." content="...">`:
+//
+// - `top-layer` "modal ID" or "popover ID": `showModal()` or `showPopover()` on that element, in the order declared.
+// - `scroll` "ID X Y": that element, or the viewport for `(viewport)`, scrolled to scrollLeft X, scrollTop Y (CSSOM View;
+//   whole CSS px). The offsets the browser took (it clamps them) are read back and are part of the answer.
+// - `hit` "X Y": the ids of the elements `elementsFromPoint(X, Y)` answers, topmost first, are part of the answer.
+// - `restyle` "ID DECLARATIONS": after the measurement, the element's `style` attribute is replaced by the declarations,
+//   and the page is measured again: the answer's `then`.
+//
 // Each value is written as an integer in the engine's own unit (1/64 px for Chromium, 1/60 px for Firefox): the
 // integer the engine laid the box out in. Both engines lay out in integers of their unit, and report them through
 // floating point:
@@ -283,10 +292,62 @@ class Session {
   }
 }
 
-// Runs in the page. Layout is forced, every face the document declares is loaded (a face loads only when text uses
-// it, and a case with no text uses none), and the fonts are waited for; every face must then be loaded, and be of a
-// pinned family (each case is laid out in the pinned fonts, and a face that is not loaded means the recording is of a
-// fallback font).
+// Runs in the page before anything is measured. Layout is forced, every face the document declares is loaded (a face loads
+// only when text uses it, and a case with no text uses none), and the fonts are waited for. Then the declared state is
+// applied: the top layer first, then the scroll positions, which depend on the boxes it leaves.
+const SETUP = `async function () {
+  void document.documentElement.offsetWidth;
+  const loads = [];
+  document.fonts.forEach(function (f) { loads.push(f.load().catch(function () { return null; })); });
+  await Promise.all(loads);
+  await document.fonts.ready;
+  const declared = function (name) {
+    return Array.from(document.querySelectorAll('meta[name="' + name + '"]'), function (m) { return m.content; });
+  };
+  const element = function (id) {
+    const e = document.getElementById(id);
+    if (!e) {
+      throw new Error('no element with the id ' + id);
+    }
+    return e;
+  };
+  for (const content of declared('top-layer')) {
+    const m = /^(modal|popover) (\\S+)$/.exec(content);
+    if (!m) {
+      throw new Error('not a top-layer declaration: ' + content);
+    }
+    element(m[2])[m[1] === 'modal' ? 'showModal' : 'showPopover']();
+  }
+  void document.documentElement.offsetWidth;
+  for (const content of declared('scroll')) {
+    const m = /^(\\S+) (-?[0-9]+) (-?[0-9]+)$/.exec(content);
+    if (!m) {
+      throw new Error('not a scroll declaration: ' + content);
+    }
+    const to = m[1] === '(viewport)' ? window : element(m[1]);
+    to.scrollTo({ left: Number(m[2]), top: Number(m[3]), behavior: 'instant' });
+  }
+  return '';
+}`;
+
+// Runs in the page after the first measurement: each declared restyle. Answers whether there was one.
+const RESTYLE = `function () {
+  const all = document.querySelectorAll('meta[name="restyle"]');
+  for (const meta of all) {
+    const at = meta.content.indexOf(' ');
+    const id = at < 0 ? meta.content : meta.content.slice(0, at);
+    const e = document.getElementById(id);
+    if (!e) {
+      throw new Error('no element with the id ' + id);
+    }
+    e.setAttribute('style', at < 0 ? '' : meta.content.slice(at + 1));
+  }
+  return all.length > 0 ? 'yes' : '';
+}`;
+
+// Runs in the page. Layout is forced and the fonts are waited for (a restyle may use a face nothing had); every face
+// must then be loaded, and be of a pinned family (each case is laid out in the pinned fonts, and a face that is not loaded
+// means the recording is of a fallback font).
 const MEASURE = `async function () {
   void document.documentElement.offsetWidth;
   const loads = [];
@@ -294,6 +355,9 @@ const MEASURE = `async function () {
   await Promise.all(loads);
   await document.fonts.ready;
   void document.documentElement.offsetWidth;
+  const declared = function (name) {
+    return Array.from(document.querySelectorAll('meta[name="' + name + '"]'), function (m) { return m.content; });
+  };
   const faces = [];
   document.fonts.forEach(function (f) { faces.push([String(f.family).replace(/["']/g, ''), f.status]); });
   const boxes = [];
@@ -329,9 +393,25 @@ const MEASURE = `async function () {
     }
   }
   const scrolling = document.scrollingElement || root;
+  const scrolls = declared('scroll').map(function (content) {
+    const id = content.slice(0, content.indexOf(' '));
+    const e = id === '(viewport)' ? null : document.getElementById(id);
+    return e ? [id, e.scrollLeft, e.scrollTop] : [id, window.scrollX, window.scrollY];
+  });
+  const hits = declared('hit').map(function (content) {
+    const m = /^([0-9]+) ([0-9]+)$/.exec(content);
+    if (!m) {
+      throw new Error('not a hit declaration: ' + content);
+    }
+    const x = Number(m[1]);
+    const y = Number(m[2]);
+    return [x, y, document.elementsFromPoint(x, y).map(function (e) { return e.id; }).filter(function (id) { return id; })];
+  });
   return JSON.stringify({
     faces: faces,
     scroll: [window.scrollX, window.scrollY],
+    scrolls: scrolls,
+    hits: hits,
     viewport: [window.innerWidth, window.innerHeight],
     page: [scrolling.scrollWidth, scrolling.scrollHeight],
     scrollers: scrollers,
@@ -395,7 +475,9 @@ function convert(raw, unit, slack, families) {
       return { error: `font face ${family} is ${status}, not a loaded pinned family` };
     }
   }
-  if (page.scroll[0] !== 0 || page.scroll[1] !== 0) {
+  const declaredViewport = page.scrolls.find(([id]) => id === '(viewport)');
+  const [sx, sy] = declaredViewport ? [declaredViewport[1], declaredViewport[2]] : [0, 0];
+  if (page.scroll[0] !== sx || page.scroll[1] !== sy) {
     return { error: `the page is scrolled (${page.scroll})` };
   }
   const icb = page.icb.map((v) => whole(v, unit, 0));
@@ -442,9 +524,45 @@ function convert(raw, unit, slack, families) {
     }
     scrollers.push([id, ...n]);
   }
+  // A scroll position is CSSOM View's, negative where the scrolling area extends to the left of or above its origin.
+  const scrolls = [];
+  const scrolled = new Set();
+  for (const [id, ...values] of page.scrolls) {
+    if (id !== '(viewport)' && !scrollers.some((row) => row[0] === id)) {
+      return { error: `${id}: scrolled, and not a measured scroll container` };
+    }
+    if (scrolled.has(id)) {
+      return { error: `${id}: scrolled twice` };
+    }
+    scrolled.add(id);
+    if (!values.every((v) => Number.isInteger(v) && Math.abs(v) <= 4 * VIEW_W)) {
+      return { error: `${id}: the scroll position ${values} is not whole px` };
+    }
+    scrolls.push([id, ...values.map((v) => v * unit)]);
+  }
+  const hits = [];
+  for (const [x, y, ids] of page.hits) {
+    if (!(x < VIEW_W && y < VIEW_H)) {
+      return { error: `the hit point ${x} ${y} is outside the viewport` };
+    }
+    hits.push([x, y, ids.filter((id) => seen.has(id))]);
+  }
   // The largest distance of a reported value from the whole unit taken for it, in units: the evidence that the
   // slack above was never close to being needed in full.
-  return { viewport: page.viewport.map((v) => v * unit), icb, page: scrolling, boxes, scrollers, residual: Number(residual.toPrecision(3)) };
+  return { viewport: page.viewport.map((v) => v * unit), icb, page: scrolling, boxes, scrollers, scrolls, hits, then: null,
+    residual: Number(residual.toPrecision(3)) };
+}
+
+// The case's answer: its measurement, with the second one (of a restyled page) as `then`.
+function answered(first, second) {
+  if (first.error || !second) {
+    return first;
+  }
+  if (second.error) {
+    return { error: `after the restyle: ${second.error}` };
+  }
+  const { viewport, residual, then, ...rest } = second;
+  return Object.assign({}, first, { then: rest, residual: Math.max(first.residual, residual) });
 }
 
 // The driver's own check, which record.py runs in the image before it records: each way a page's report can be
@@ -452,7 +570,8 @@ function convert(raw, unit, slack, families) {
 function selftest() {
   const PINNED = new Set(['Ahem', 'Lato']);
   const page = (boxes, faces = [['Ahem', 'loaded']], scroll = [0, 0], more = {}) => JSON.stringify(Object.assign(
-    { faces, scroll, viewport: [1280, 800], page: [1280, 800], icb: [1280, 800], boxes, scrollers: [] }, more));
+    { faces, scroll, viewport: [1280, 800], page: [1280, 800], icb: [1280, 800], boxes, scrollers: [], scrolls: [], hits: [] },
+    more));
   const scroller = (row) => page([['a', 0, 0, 100, 100]], undefined, undefined, { scrollers: [row] });
   const box = (x) => [['a', x, 0, 1, 1]];
   const cases = [
@@ -476,6 +595,25 @@ function selftest() {
     ['a scroll container not measured', convert(scroller(['b', 120, 300, 85, 100, 0, 0]), 64, 0, PINNED), (r) => 'error' in r],
     ['another viewport', convert(page(box(0), undefined, undefined, { viewport: [1265, 800] }), 64, 0, PINNED), (r) => 'error' in r],
     ['a page scrolling area off the px', convert(page(box(0), undefined, undefined, { page: [1280, 800.5] }), 64, 0, PINNED), (r) => 'error' in r],
+    ['a declared viewport scroll', convert(page(box(0), undefined, [0, 5], { scrolls: [['(viewport)', 0, 5]] }), 64, 0, PINNED),
+      (r) => r.scrolls && r.scrolls[0][2] === 320],
+    ['a viewport scrolled past its declaration', convert(page(box(0), undefined, [0, 6], { scrolls: [['(viewport)', 0, 5]] }), 64, 0, PINNED),
+      (r) => 'error' in r],
+    ['a scroller scrolled to the left', convert(page(box(0), undefined, undefined,
+      { scrollers: [['a', 120, 300, 85, 100, 0, 0]], scrolls: [['a', -5, 10]] }), 60, 1 / 8, PINNED),
+      (r) => r.scrolls && r.scrolls[0][1] === -300 && r.scrolls[0][2] === 600],
+    ['a scrolled element that does not scroll', convert(page(box(0), undefined, undefined, { scrolls: [['a', 0, 5]] }), 64, 0, PINNED),
+      (r) => 'error' in r],
+    ['a scroll position off the px', convert(page(box(0), undefined, undefined,
+      { scrollers: [['a', 120, 300, 85, 100, 0, 0]], scrolls: [['a', 0, 2.5]] }), 64, 0, PINNED), (r) => 'error' in r],
+    ['a hit answer without the elements not measured', convert(page(box(0), undefined, undefined, { hits: [[1, 1, ['b', 'a']]] }), 64, 0, PINNED),
+      (r) => r.hits && r.hits[0][2].join() === 'a'],
+    ['a hit point outside the viewport', convert(page(box(0), undefined, undefined, { hits: [[1280, 1, []]] }), 64, 0, PINNED),
+      (r) => 'error' in r],
+    ['a second measurement', answered(convert(page(box(0)), 64, 0, PINNED), convert(page(box(1)), 64, 0, PINNED)),
+      (r) => r.then && r.boxes[0][1] === 0 && r.then.boxes[0][1] === 64 && !('viewport' in r.then)],
+    ['a failed second measurement', answered(convert(page(box(0)), 64, 0, PINNED), convert(page([]), 64, 0, PINNED)),
+      (r) => 'error' in r],
     ['two scrollbars', thickness('[[15,15],[10,10]]'), (r) => r.scrollbar && r.scrollbar[0] === 15 && r.scrollbar[1] === 10],
     ['a scrollbar not square', thickness('[[15,14],[10,10]]'), (r) => 'error' in r],
     ['no scrollbar', thickness('[[0,0],[0,0]]'), (r) => 'error' in r],
@@ -543,7 +681,11 @@ async function main() {
       await session.send('browsingContext.setViewport', { context: session.context, viewport: { width: VIEW_W, height: VIEW_H }, devicePixelRatio: 1 });
       await session.send('browsingContext.navigate', { context: session.context, url: BLANK, wait: 'complete' });
       await session.send('browsingContext.navigate', { context: session.context, url: `http://127.0.0.1:${port}/cases/${name}.html`, wait: 'complete' });
-      answer = Object.assign({ case: name }, convert(await session.call(MEASURE), unit, ENGINES[engine].slack, families));
+      await session.call(SETUP);
+      const measure = async () => convert(await session.call(MEASURE), unit, ENGINES[engine].slack, families);
+      const first = await measure();
+      const second = await session.call(RESTYLE) ? await measure() : null;
+      answer = Object.assign({ case: name }, answered(first, second));
     } catch (e) {
       answer = { case: name, error: String(e.message).slice(0, 300) };
     }

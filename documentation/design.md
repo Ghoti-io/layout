@@ -659,6 +659,28 @@ through the legacy form only, and the unit tests check the rest (the automatic
 clamp point, `continue: collapse`, `block-ellipsis` strings, and the cases §12's
 "Line clamping" names).
 
+A case declares a state to be measured in with `<meta>` elements
+(`geometry_driver.mjs`'s header), and layout is given the same state:
+
+- `top-layer` `modal ID` or `popover ID`: `showModal()` or `showPopover()`, in
+  the order declared.
+- `scroll` `ID X Y`: the element, or `(viewport)`, scrolled to that CSSOM View
+  `scrollLeft` and `scrollTop`, in whole CSS px. The offsets the browser took,
+  after its own clamping, are part of the answer. Layout places boxes as at the
+  initial position (scrolling moves what is painted), so `answers.c` moves a
+  scroll container's contents by the offsets it clamps to its own scrolling
+  area, and gives them to the context's view source, which scroll-state
+  container queries read.
+- `hit` `X Y`: the ids `elementsFromPoint()` answers there, topmost first. A
+  ruling on one is an engine, or `[ID ID]`.
+- `restyle` `ID DECLARATIONS`: the element's `style` attribute is replaced
+  after the measurement and the page is measured again. Layout is told of the
+  change (`glay_context_changed()`) and answers from what it kept, so a cache
+  that misses an edit gives a wrong answer.
+
+An answer that declares what layout does not build yet, the top layer and hit
+testing now, is `refused`, naming the step that builds it.
+
 The driver loads every font face a case declares before it measures, because a
 face loads only when text uses it, and a case with no text uses none. A face
 that is still not loaded fails the case, so no recording is of a fallback font.
@@ -672,8 +694,9 @@ through the layout context (§12), in its reporting form, in the recordings'
 scrollbars` reads them from the recordings). Its answers are, for each browser,
 the viewport, the initial containing block, the viewport's scrolling area,
 every element with an `id` in document order (an element with no box is all
-zeros, as a browser reports it) and every scroll container's scroll values, in
-1/64 px; or `{case, refused}` naming every refusal, because a partial layout is
+zeros, as a browser reports it), every scroll container's scroll values, the
+declared scroll positions and hit answers, and the same again after a restyle,
+in 1/64 px; or `{case, refused}` naming every refusal, because a partial layout is
 never offered as an answer. An answer laid out in another viewport, or with
 other scrollbars than the recordings', is wrong. The gate prints the score and fails if any answer is wrong.
 A refused case is counted, not failed. The answers program registers markup's
