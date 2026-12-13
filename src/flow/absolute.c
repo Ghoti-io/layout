@@ -293,6 +293,7 @@ typedef struct Geometry {
   GLAY_Position position;
   bool replaced;
   int cb_inline;           /* the containing block's inline axis */
+  GMARK_CSS_Flow cb_flow;  /* and its writing mode */
   GLAY_Unit cb_low[2], cb_size[2];
   bool set_low[2], set_high[2];  /* the computed insets that are not `auto` */
   GLAY_Unit low[2], high[2];     /* the inset-modified containing block's edges */
@@ -352,9 +353,10 @@ static GLAY_Result geometry(const GLAY_OofSolve * s, const GLAY_Oof * e, const G
   g->position = glay__position(props, g->style);
   g->replaced = glay__box_replaced(e->box) != NULL;
   g->cb_inline = inline_axis(&s->flow);
+  g->cb_flow = e->inline_cb ? e->cb_flow : s->flow;
   width = horizontal ? s->holder.inline_size : s->holder.block_size;
   height = horizontal ? s->holder.block_size : s->holder.inline_size;
-  if ((r = physical(&s->flow, width, height, &s->cb, &cb, s->clamped, error)) != GLAY_OK ||
+  if ((r = physical(&s->flow, width, height, e->inline_cb ? &e->cb : &s->cb, &cb, s->clamped, error)) != GLAY_OK ||
       (r = static_rect(e, builder, &rect, s->clamped, error)) != GLAY_OK ||
       (r = physical(&s->flow, width, height, &rect, &at, s->clamped, error)) != GLAY_OK) {
     return r;
@@ -388,7 +390,7 @@ static GLAY_Result geometry(const GLAY_OofSolve * s, const GLAY_Oof * e, const G
             GLAY_OK) {
       return r;
     }
-    g->align[a] = alignment(props, g, &s->flow, NULL, a);
+    g->align[a] = alignment(props, g, &g->cb_flow, NULL, a);
     g->low[a] = glay_unit_add(g->cb_low[a], low, s->clamped);
     g->high[a] = glay_unit_sub(cb_end, high, s->clamped);
     if (!g->set_low[a] && !g->set_high[a]) {
@@ -428,7 +430,7 @@ static GLAY_Result geometry(const GLAY_OofSolve * s, const GLAY_Oof * e, const G
     }
     else if (glay_unit_cmp(g->high[a], g->low[a]) < 0) {
       /* A negative size: the weaker inset gives way, the `auto` one, or with neither the containing block's end side. */
-      bool give_high = !g->set_high[a] || (g->set_low[a] && start_is_low(&s->flow, a));
+      bool give_high = !g->set_high[a] || (g->set_low[a] && start_is_low(&g->cb_flow, a));
       if (give_high) {
         g->high[a] = g->low[a];
       }
@@ -557,7 +559,7 @@ static GLAY_Unit place_axis(const GLAY_OofSolve * s, const Geometry * g, int a, 
   bool * clamped = s->clamped;
   GLAY_Unit low = g->low[a], high = g->high[a];
   GLAY_Unit at_high = glay_unit_sub(high, subject, clamped);
-  bool start_low = start_is_low(&s->flow, a), open_low, open_high, scrolls;
+  bool start_low = start_is_low(&g->cb_flow, a), open_low, open_high, scrolls;
   GLAY_Unit start = start_low ? low : at_high, p, limit_low, limit_high;
   Align al = g->align[a];
   if (g->set_low[a] != g->set_high[a]) {
@@ -637,8 +639,8 @@ static GLAY_Result place_box(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_Fragm
       if (g->margin_low[a].is_auto && g->margin_high[a].is_auto) {
         /* CSS 2 §10.3.7 and §10.6.4: equal, but in the inline axis never negative, where the start one is then zero. */
         if (a == g->cb_inline && glay_unit_cmp(rest, zero) < 0) {
-          ms = start_is_low(&s->flow, a) ? zero : rest;
-          me = start_is_low(&s->flow, a) ? rest : zero;
+          ms = start_is_low(&g->cb_flow, a) ? zero : rest;
+          me = start_is_low(&g->cb_flow, a) ? rest : zero;
         }
         else {
           ms = glay_unit_mul_div(rest, 1, 2, GLAY_ROUND_ZERO, s->clamped);
@@ -673,8 +675,11 @@ static GLAY_Result place_box(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_Fragm
   else {
     r = glay_fragment_builder_add_child(builder, (GLAY_Fragment *)glay__mutable(f), rect.offset, error);
   }
+  if (r == GLAY_OK && list->items[s->next].suppressed) {
+    r = glay_fragment_builder_suppress_child(builder, index, error);
+  }
   if (r != GLAY_OK ||
-      (s->viewport && g->position == GLAY_POSITION_FIXED &&
+      (s->viewport && g->position == GLAY_POSITION_FIXED && !list->items[s->next].inline_cb &&
           (r = glay_fragment_builder_fix_child(builder, index, error)) != GLAY_OK) ||
       (r = s->took(s->user, res, error)) != GLAY_OK) {
     return r;
@@ -694,7 +699,7 @@ GLAY_Result glay__oof_run(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_Fragment
       continue;
     }
     position = glay__position(s->props, (const GMARK_CSS_Computed_Style *)glay_box_style(box));
-    if (!(position == GLAY_POSITION_FIXED ? s->fixed : s->absolute)) {
+    if (!list->items[s->next].inline_cb && !(position == GLAY_POSITION_FIXED ? s->fixed : s->absolute)) {
       continue; /* its containing block is further up */
     }
     if (s->asked == 1) {

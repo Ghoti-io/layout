@@ -455,6 +455,15 @@ GLAY_Result glay__inline_column_heights(GLAY_InlineEnv * env, const GLAY_Box * b
 uint8_t glay__inline_text_group(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style);
 
 /**
+ * @brief Where a box of no width stands on a line of `style`'s block container that holds nothing else, px from the
+ * content box's inline start: the static position of an inline-level out-of-flow box with no line of text to be on
+ * (CSS Positioned Layout 3, 3.1), as `text-align` (and `text-align-last`, the line being its paragraph's last) and,
+ * on the container's first formatted line, `text-indent` place it.
+ */
+double glay__inline_static_offset(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow,
+    GLAY_Unit content_inline, bool first_line, bool * clamped);
+
+/**
  * Lay out the inline formatting context of `box` (glay__inline_owner()), whose content box is `content_inline` long
  * and begins at `origin` in its fragment, in its used `flow`: each line becomes a fragment with no box, a child of
  * `builder`, holding the fragments of the inline boxes and atomic inlines on it. `atoms` are its atomic inlines, laid
@@ -462,11 +471,13 @@ uint8_t glay__inline_text_group(const GLAY_InlineEnv * env, const GMARK_CSS_Comp
  * down (GLAY_LineClamp); the lines after a clamp point between two of them are marked visually suppressed in `builder`,
  * and the line a block overflow ellipsis goes on holds it as content (glay__inline_fragment_mark()). `percent_block` is what
  * a block-axis percentage of a box in it resolves against (an inline initial letter's `height`; NULL: indefinite).
- * `group` is the group alignment its line boxes are in (CSS Text 4, `text-group-align`; zeroed: none).
+ * `group` is the group alignment its line boxes are in (CSS Text 4, `text-group-align`; zeroed: none). `oofs` receives
+ * the out-of-flow boxes among them with their static-position rectangles (CSS Positioned Layout 3, 3.1), from the
+ * line's fragment or, below the last line, from `builder`'s border box.
  */
 GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Unit content_inline,
     const GLAY_Size * percent_block, GLAY_LogicalOffset origin, const GLAY_InlineAtom * atoms, size_t atom_count, const GLAY_LineClamp * clamp,
-    const GLAY_TextGroup * group, GLAY_FragmentBuilder * builder, const GLAY_Allocator * a, GLAY_InlineOut * out, bool * clamped,
+    const GLAY_TextGroup * group, GLAY_FragmentBuilder * builder, GLAY_OofList * oofs, const GLAY_Allocator * a, GLAY_InlineOut * out, bool * clamped,
     GLAY_Error * error);
 
 /**

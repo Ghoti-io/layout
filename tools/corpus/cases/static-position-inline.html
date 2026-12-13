@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>static-position-inline</title>
+<meta name="spec" content="css-position-3 #staticpos-rect; CSS2 #abs-non-replaced-width; CSS2 #abs-non-replaced-height">
+<meta name="assert" content="An inline-level box stands where it would have been on its line: after what is before it, on the line of that content, aligned in a rectangle as tall as the line box.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.c { width: 100px; margin: 0 0 10px 0; }
+.a { position: absolute; width: 4px; height: 4px; }
+</style>
+<div id=k0 class=c>aaa<span id=l1 class=a></span>bbb</div>
+<div id=k1 class=c style="width:50px">aaaa <span id=l2 class=a></span>bbbb</div>
+<div id=k2 class=c style="width:50px">aaaa<span id=l3 class=a></span> bbbb</div>
+<div id=k3 class=c>aa<br><span id=l4 class=a></span></div>
+<div id=k4 class=c>aa<br><span id=l5 class=a></span>b</div>
+<div id=k5 class=c style="text-align:center">aa<span id=l6 class=a></span>bb</div>
+<div id=k6 class=c style="text-align:justify;width:50px">a a <span id=l7 class=a></span>a aaaaaa</div>
+<div id=k7 class=c style="line-height:30px">aa<span id=l8 class=a></span>bb</div>
+<div id=k8 class=c><span style="font-size:30px">A<span id=l10 class=a></span></span></div>
+<div id=k9 class=c><span style="display:inline-block;height:30px;width:5px"></span>aa<span id=l11 class=a></span></div>
+<div id=k10 class=c style="line-height:30px">aa<span id=l12 class=a style="align-self:center"></span>bb</div>
+<div id=k11 class=c style="line-height:30px">aa<span id=l13 class=a style="align-self:end;justify-self:center"></span>bb</div>
+<div id=k12 class=c>aa<span id=l14 class=a style="justify-self:end"></span>bb</div>
+<div id=k13 class=c style="direction:rtl">aaa<span id=l15 class=a></span>bb</div>
+<div id=k14 class=c style="direction:rtl"><bdo dir=ltr>aaa<span id=l16 class=a></span>bb</bdo></div>
+<div id=k15 class=c>aa<span id=l17 class=a style="margin-left:3px;margin-top:2px"></span>bb</div>
+<div id=k16 class=c style="width:max-content">a <span id=l18 class=a></span> a</div>
+<div id=k17 class=c style="width:max-content">a<span id=l19 class=a></span>a</div>
+<div id=k18 class=c style="width:30px;word-break:break-all">aaa<span id=l20 class=a></span>aaa</div>

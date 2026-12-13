@@ -172,4 +172,38 @@ static inline const GLAY_Box * glay__inflow_next(const GLAY_Box * box) {
   return glay__inflow_from(glay_box_next_sibling(box));
 }
 
+/* Negative where `a` comes before `b` in the box tree, positive where after, 0 where they are one box. */
+static inline int glay__box_tree_order(const GLAY_Box * a, const GLAY_Box * b) {
+  size_t da = 0, db = 0;
+  for (const GLAY_Box * x = a; x; x = glay_box_parent(x)) {
+    da++;
+  }
+  for (const GLAY_Box * x = b; x; x = glay_box_parent(x)) {
+    db++;
+  }
+  for (; da > db; da--) {
+    if ((a = glay_box_parent(a)) == b) {
+      return 1;
+    }
+  }
+  for (; db > da; db--) {
+    if ((b = glay_box_parent(b)) == a) {
+      return -1;
+    }
+  }
+  if (a == b) {
+    return 0;
+  }
+  while (glay_box_parent(a) != glay_box_parent(b)) {
+    a = glay_box_parent(a);
+    b = glay_box_parent(b);
+  }
+  for (const GLAY_Box * x = glay_box_next_sibling(a); x; x = glay_box_next_sibling(x)) {
+    if (x == b) {
+      return -1;
+    }
+  }
+  return 1;
+}
+
 #endif // GHOTI_IO_GLAY_BOX_INTERNAL_H

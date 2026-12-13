@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>static-position-empty-line</title>
+<meta name="spec" content="css-position-3 #staticpos-rect; css-text-3 #text-align-property; css-text-3 #text-indent-property">
+<meta name="assert" content="An inline-level box with both insets of an axis auto and no line of text to be on stands where text-align, and on the first formatted line text-indent, would place it on a line of its own.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.c { width: 100px; margin: 0 0 10px 0; }
+.a { position: absolute; width: 4px; height: 4px; }
+</style>
+<div id=k0 class=c style="text-align:center"><span id=e1 class=a></span></div>
+<div id=k1 class=c style="text-align:right"><span id=e2 class=a></span></div>
+<div id=k2 class=c style="direction:rtl"><span id=e3 class=a></span></div>
+<div id=k3 class=c style="text-indent:20px"><span id=e4 class=a></span></div>
+<div id=k4 class=c style="text-align:center;text-indent:20px"><span id=e5 class=a></span></div>
+<div id=k5 class=c style="text-align:justify;text-align-last:right"><span id=e6 class=a></span></div>
+<div id=k6 class=c style="text-align:center"><div style="height:10px"></div><span id=e7 class=a></span></div>
+<div id=k7 class=c style="text-indent:20px"><div style="height:10px"></div><span id=e8 class=a></span></div>
+<div id=k8 class=c style="text-indent:20px"><span id=e9 class=a></span><div style="height:10px"></div></div>
+<div id=k9 class=c style="text-align:center">  <span id=e10 class=a></span>  </div>
+<div id=k10 class=c style="text-align:center"><span><span id=e11 class=a></span></span></div>
+<div id=k11 class=c style="text-align:center"><span></span><span id=e12 class=a></span></div>
+<div id=k12 class=c style="text-align:center"><div style="height:10px;margin-bottom:5px"></div><span id=e14 class=a></span><div style="height:10px;margin-top:8px"></div></div>

@@ -1,0 +1,37 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>static-position-inline-cb</title>
+<meta name="spec" content="css-position-3 #absolute-cb; css-position-3 #staticpos-rect; CSS2 #containing-block-details">
+<meta name="assert" content="A positioned inline box is the containing block of the absolutely positioned boxes in it: the padding box from the start of its first fragment to the end of its last, in its direction; a box with auto insets stands where it would have been.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.c { width: 100px; margin: 0 0 10px 0; }
+.a { position: absolute; width: 4px; height: 4px; }
+.c { width: 60px; }
+.r { position: relative; }
+.f { left: 0; top: 0; width: 100%; height: 100%; }
+</style>
+<div id=k0 class=c>aa <span class=r>bb cccc dd<b id=m1 class="a f"></b></span> ee</div>
+<div id=k1 class=c><span class=r>aaaa<div style="height:5px"><b id=m2 class="a f"></b></div>bb</span></div>
+<div id=k2 class=c><span class=r>aaaa<div style="height:5px"></div>bb<b id=m3 class="a f"></b></span></div>
+<div id=k3 class=c style="direction:rtl">aa <span class=r>bb cccc dd<b id=m4 class="a f"></b></span> ee</div>
+<div id=k4 class=c><span class=r style="border:solid;border-width:1px 2px;padding:3px">aaaa bbbb cc<b id=m5 class="a f"></b></span></div>
+<div id=k5 class=c>aa <span class=r><b id=m6 class="a f"></b></span>cc</div>
+<div id=k6 class=c>aa <span class=r><b id=m7 class=a></b></span>cc</div>
+<div id=k7 class=c style="line-height:40px"><span class=r>aaaa bbbb<b id=m8 class=a style="right:0;bottom:0"></b></span></div>
+<div id=k8 class=c><span class=r>aaaa <i style="font-style:normal">bbbb<b id=m9 class=a style="right:0;bottom:0"></b></i></span></div>
+<div id=k9 class=c>x<span class=r style="direction:rtl">aaaa bbbb<b id=m10 class=a style="right:0;top:0"></b></span></div>
+<div id=k10 class=c>x<span class=r style="direction:rtl">aaaa bbbb<b id=m11 class=a></b></span></div>
+<div id=k11 class=c>aa<span class=r>bbb<b id=c1 class=a></b></span></div>
+<div id=k12 class=c>aa<span class=r style="left:3px;top:2px">bbb<b id=c2 class=a></b></span></div>
+<div id=k13 class=c>aa<span class=r style="line-height:30px">bbb<b id=c3 class=a style="left:0;top:0"></b></span></div>
+<div id=k14 class=c>aa<span class=r>bbb<div id=c4 class=a></div>cc</span></div>
+<div id=k15 class=c><span class=r style="border:solid;border-width:1px 2px;padding:3px 4px">bb<b id=c8 class="a f"></b></span></div>
+<div id=k16 class=c style="direction:rtl"><span class=r style="padding:3px 4px">bb<b id=c9 class="a f"></b></span></div>
+<div id=k17 class=c>aa<span class=r>bb<span style="display:inline-block;padding:2px">x<b id=c10 class="a f"></b></span></span></div>
+<div id=k18 class=c>aa<span class=r>bb<span style="display:inline-block;padding:2px">x<b id=c11 class=a></b></span></span></div>
+<div id=k19 class=c><div style="margin-top:3px">aa<span class=r>bb<b id=c12 class=a style="right:0;bottom:0"></b></span></div></div>
+<div id=k20 class=c style="text-align:center">aa<span class=r style="margin:0 3px">bb<b id=c13 class=a style="left:1px;bottom:0"></b></span></div>
+<div id=k21 class=c><span class=r style="direction:rtl">aaaa bb<b id=m12 class=a style="left:0;right:0"></b></span></div>

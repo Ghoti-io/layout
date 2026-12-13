@@ -1951,7 +1951,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
       r = refuse(c, n, pseudo, "float on a box inside a ruby box", "7", error);
     }
     else if (glay__is_keyword(pos, "absolute") || glay__is_keyword(pos, "fixed")) {
-      r = refuse(c, n, pseudo, "position: absolute or fixed on a box inside a ruby box", "4", error);
+      goto placed; /* out of flow: it takes no part in the ruby (inline.c, ruby_oofs()) */
     }
     else {
       r = fail(error, GLAY_ERR_INTERNAL, "markup computed a block-level display for an in-flow box inside a ruby box, which "
@@ -1959,6 +1959,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
     }
     goto done;
   }
+placed:
   if ((r = metrics_check(c, n, pseudo, style, error)) != GLAY_OK) {
     goto done;
   }

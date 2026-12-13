@@ -4187,7 +4187,33 @@ from a block-level one's).
 - *Static position* (3.1). For a box that was block-level, in a block container:
   the content box's width, and no height, where the box would have begun: after
   the margins placed before it, which it does not join. It moves with its
-  containing block's `align-content` and `margin-trim`.
+  containing block's `align-content` and `margin-trim`. One that was
+  inline-level there would have been on a line of its own: no width, at the place
+  `text-align` (and, the line being its paragraph's last, `text-align-last`) and
+  the first formatted line's `text-indent` give it.
+- *Static position in inline content.* The box is no part of the text: it does
+  not end a collapsible space, a ligature or a word. Where it would have stood
+  is asked of layout-inline (`glayinline_layout_anchor()`) on the lines as laid
+  out, so alignment, justification, bidi order and vertical writing are those of
+  the text around it. An inline-level one: no width, across its line box (no
+  height on a line with nothing on it), after what precedes it, its start edge
+  there by the direction of the block container. A block-level one would have
+  broken the line: the content box's width at the line's top where nothing
+  precedes it there, and at its bottom where something does. The relative
+  insets of the inline boxes it is in move it. In an atomic inline that is not
+  its containing block, it is where it would have been in the atomic inline, on
+  the line that holds that. In a ruby base it is as in any inline box, and
+  between a ruby's boxes it stands where the next base begins, or where the
+  last ends.
+- *An inline containing block* (2.1). The box of a positioned inline box, or of
+  one a filter makes a containing block, is from the start edges of its first
+  fragment to the end edges of its last, start and end by that box's own
+  direction, and never less than nothing wide or high; where lines hold several
+  fragments of it, the start-most of the first line and the end-most of the
+  last. An inline box a block breaks is one box. The edges are of the padding
+  box, as CSS 2 §10.1 and both pinned browsers have it, where css-position-3
+  says content edges. Where every line holding it follows a line clamp's clamp
+  point, what it contains is suppressed with it.
 - *Sizes and placement.* Both insets of an axis `auto`: the box sits on its
   static position, aligned on it by its `justify-self` or `align-self` (`auto`:
   its parent's `justify-items` or `align-items`). One `auto`: it is against the
@@ -4208,11 +4234,12 @@ from a block-level one's).
   scrollable overflow and to what is between them; a fixed one whose containing
   block is the viewport adds nothing to it.
 
-What is not built yet is refused by name (step 4), and the box is left out: a
-containing block that is an inline box; a static position in inline content, or
-of a box that would be inline-level, a run-in or a table part in flow; an
-out-of-flow box in an atomic inline that is not its containing block, or in a
-line clamp.
+What is not built yet is refused by name (step 4), and the box is left out:
+auto insets on an axis pair where the box would have stood is not known (in
+a ruby annotation, in an initial letter, beside an empty inline box with a
+margin, border or padding, or for a run-in or a table part in flow); a
+containing block that is a sticky inline box; and a box in an atomic inline
+that no line holds.
 
 *Sticky* positioning (3.4) is not part of layout's offsets: the box is laid out
 where the flow puts it, and `glay_fragment_sticky_shifts()` answers, for a scroll

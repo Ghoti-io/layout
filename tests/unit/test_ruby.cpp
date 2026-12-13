@@ -336,10 +336,9 @@ TEST(Ruby, RefusalsNameTheirStep) {
     const char * feature;
     const char * step;
   } cases[] = {
-      // In flow, inlinified (Ruby.ABlockInsideIsInlinified); out of flow, not built.
+      // In flow, inlinified (Ruby.ABlockInsideIsInlinified); floated, not built (absolutely positioned boxes are:
+      // Position.AutoInsetsStandWhereTheBoxWouldHave).
       {"<ruby>X<span style='float:left'>X</span><rt>p</rt></ruby>", "", "float on a box inside a ruby box", "7"},
-      {"<ruby>X<span style='position:absolute'>X</span><rt>p</rt></ruby>", "",
-          "position: absolute or fixed on a box inside a ruby box", "4"},
       {"<span style='display:block ruby'>X<span style='float:left'>X</span><rt>p</rt></span>", "", "float on a box inside a ruby box",
           "7"},
   };

@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>static-position-shaping</title>
+<meta name="spec" content="css-position-3 #staticpos-rect; css-fonts-4 #font-variant-ligatures-prop; css-text-3 #white-space-phase-1">
+<meta name="assert" content="An absolutely positioned box is no part of the text: a ligature forms across it, one collapsible space survives around it, and it stands inside the ligature where its offset is.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.c { width: 100px; margin: 0 0 10px 0; }
+.a { position: absolute; width: 4px; height: 4px; }
+@font-face { font-family: Lato; src: url(/fonts/Lato-Medium.ttf); }
+body { font: 31.25px/40px Lato; }
+.c { width: max-content; }
+</style>
+<div id=w0 class=c>off<span id=s1 class=a></span>ice</div>
+<div id=w1 class=c>office</div>
+<div id=w2 class=c>AV</div>
+<div id=w3 class=c>A<span id=s2 class=a></span>V</div>
+<div id=w4 class=c style="font:10px/10px Ahem">a <span id=s3 class=a></span> a</div>
+<div id=w5 class=c style="font:10px/10px Ahem">a a</div>

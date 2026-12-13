@@ -1,0 +1,26 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>static-position-block-in-inline</title>
+<meta name="spec" content="css-position-3 #staticpos-rect; CSS2 #abs-non-replaced-height; CSS2 #anonymous-block-level">
+<meta name="assert" content="A box that would have been block-level inside inline content stands on a line of its own: below the line where content precedes it there, at its top where none does.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.c { width: 100px; margin: 0 0 10px 0; }
+.a { position: absolute; width: 4px; height: 4px; }
+</style>
+<div id=k0 class=c>aaa<div id=b1 class=a></div></div>
+<div id=k1 class=c>aa<span>bb<div id=b2 class=a></div>cc</span></div>
+<div id=k2 class=c><div id=b3 class=a></div>aaa</div>
+<div id=k3 class=c>aa<br><div id=b4 class=a></div>bb</div>
+<div id=k4 class=c style="text-align:center">aaa<div id=b5 class=a></div>bbb</div>
+<div id=k5 class=c style="direction:rtl">aaa<div id=b6 class=a></div></div>
+<div id=k6 class=c style="width:50px">aaaa <div id=b7 class=a></div>bbbb</div>
+<div id=k7 class=c><span><div id=b8 class=a></div></span>aa</div>
+<div id=k8 class=c style="text-indent:20px">aa<div id=b9 class=a></div></div>
+<div id=k9 class=c><span style="padding-left:5px"><div id=b10 class=a></div>aa</span></div>
+<div id=k10 class=c style="line-height:30px">aa<div id=b11 class=a></div></div>
+<div id=k11 class=c>aa <div id=b12 class=a></div> bb</div>
+<div id=k12 class=c><span></span><div id=b13 class=a></div>x</div>
+<div id=k13 class=c><span style="display:inline-block;width:0;height:10px"></span><div id=b14 class=a></div></div>

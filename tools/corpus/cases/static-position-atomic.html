@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>static-position-atomic</title>
+<meta name="spec" content="css-position-3 #staticpos-rect; css-position-3 #absolute-cb">
+<meta name="assert" content="A box in an atomic inline that is not its containing block stands where it would have been in the atomic inline, on the line that holds it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.c { width: 100px; margin: 0 0 10px 0; }
+.a { position: absolute; width: 4px; height: 4px; }
+</style>
+<div id=k0 class=c>aa<span style="display:inline-block;padding:2px">x<span id=c6 class=a></span>y</span></div>
+<div id=k1 class=c>aa<span style="display:inline-block;padding:2px"><div id=c7 class=a></div>y</span></div>
+<div id=k2 class=c>aaaaaaaaa <span style="display:inline-block">bb<span id=c14 class=a></span></span></div>
+<div id=k3 class=c style="position:relative">aa<span style="display:inline-block;padding:2px">x<b id=c15 class=a style="right:0;bottom:0"></b></span></div>
+<div id=k4 class=c style="text-align:center"><span style="display:inline-block"><span style="display:inline-block;margin:3px">q<span id=c16 class=a></span></span></span></div>
+<div id=k5 class=c style="line-height:20px">aa<span style="display:inline-block;position:static;width:30px"><div style="margin-top:4px"><div id=c17 class=a></div></div></span></div>

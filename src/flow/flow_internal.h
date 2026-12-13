@@ -814,6 +814,12 @@ typedef struct GLAY_Oof {
   const char * unresolved;    ///< Why its static position is not known (static), NULL where it is.
   size_t child;               ///< SIZE_MAX: `rect` is from the holder's own border box.
   size_t after;               ///< For one from the holder's own: the holder fragment's children before it.
+  /** Set by the holder that solves it, where its containing block is an inline box in it: that box's rectangle, in the
+      holder, and its writing mode (CSS Positioned Layout 3, 2.1). */
+  bool inline_cb;
+  GLAY_LogicalRect cb;
+  GMARK_CSS_Flow cb_flow;
+  bool suppressed;            ///< Its containing block is a line clamp suppresses: what it lays out is suppressed too.
   bool done;                  ///< Laid out or refused here: it goes no further.
 } GLAY_Oof;
 

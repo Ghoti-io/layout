@@ -224,22 +224,21 @@ TEST(Position, ValuesNotBuiltAreRefusedByName) {
     const char * body, * style, * feature;
   } cases[] = {
       {"<div id=a></div>", "top:5px;left:5px", nullptr},
-      {"<div><span id=a>X</span></div>", "position:absolute",
-          "position: absolute or fixed on an inline-level box whose insets of an axis are both auto (4)"},
-      {"<div>X<div id=a></div></div>", "position:fixed",
-          "position: absolute or fixed in inline content, with both insets of an axis auto (4)"},
-      {"<div><div></div><span id=a>X</span><div></div></div>", "position:absolute",
-          "position: absolute or fixed on an inline-level box whose insets of an axis are both auto (4)"},
-      // A box that would be block-level has its static position, whatever element it is.
-      {"<div><div></div><span id=a>X</span><div></div></div>", "position:absolute;display:block", nullptr},
-      {"<div><span style='position:relative'><b id=a></b></span></div>", "position:absolute;left:0;top:0",
-          "an out-of-flow box inside an inline containing block (4)"},
-      // A filter makes an inline box a containing block, for fixed boxes too; a transform does not apply to one.
-      {"<div><span style='filter:blur(0px)'>X<b id=a></b></span></div>", "position:fixed;left:0;top:0",
-          "an out-of-flow box inside an inline containing block (4)"},
-      {"<div style='display:inline-block'><div id=a></div></div>", "position:absolute",
-          "an out-of-flow box inside an atomic inline that is not its containing block (4)"},
-      {"<div style='line-clamp:2'><div id=a></div></div>", "position:absolute", "an out-of-flow box in a line clamp (4)"},
+      {"<div><span id=a>X</span></div>", "position:absolute", nullptr},
+      {"<div>X<div id=a></div></div>", "position:fixed", nullptr},
+      {"<div><span style='position:relative'><b id=a></b></span></div>", "position:absolute;left:0;top:0", nullptr},
+      {"<div style='display:inline-block'><div id=a></div></div>", "position:absolute", nullptr},
+      {"<div style='line-clamp:2'><div id=a></div></div>", "position:absolute", nullptr},
+      // Where a box would have stood in a ruby annotation is not known; with insets it need not be.
+      {"<ruby>X<rt>p<span id=a></span></rt></ruby>", "position:absolute",
+          "an out-of-flow box in a ruby annotation with both insets of an axis auto (4)"},
+      {"<ruby>X<rt>p<span id=a></span></rt></ruby>", "position:absolute;left:0;top:0", nullptr},
+      {"<div><span style='position:sticky;top:0'>X<b id=a></b></span></div>", "position:absolute;left:0;top:0",
+          "an out-of-flow box whose containing block is a sticky inline box (4)"},
+      {"<div><span style='padding:0 3px'></span><span id=a></span></div>", "position:absolute",
+          "an out-of-flow box beside an empty inline box with a margin, border or padding (4)"},
+      {"<div><span id=a>X</span></div>", "display:run-in;position:absolute",
+          "position: absolute or fixed on a run-in box or a table part whose insets of an axis are both auto (4)"},
       {"<div id=a></div>", "position:absolute;left:anchor(--x left)", "anchor() (4)"},
   };
   for (const auto & k : cases) {
@@ -280,6 +279,65 @@ TEST(Position, ARestyleChangesTheContainingBlock) {
     EXPECT_NE(s.at(p.el("#a")), outside) << style;
     ASSERT_NO_FATAL_FAILURE(restyle("#cb", ""));
     EXPECT_EQ(s.at(p.el("#a")), outside) << style;
+  }
+}
+
+// CSS Positioned Layout 3, 3.1: with both insets of an axis auto a box is where it would have stood, on a line of
+// text or one of its own. The corpus compares these with both pinned browsers (the `static-position-*` cases).
+TEST(Position, AutoInsetsStandWhereTheBoxWouldHave) {
+  const std::string css = "body{margin:0;font:10px/10px Ahem}div{width:100px}.a{position:absolute;width:4px;height:4px}";
+  const struct {
+    const char * body;
+    Rect want;
+  } cases[] = {
+      {"<div style='text-align:center'><span id=a class=a></span></div>", R(50, 0, 4, 4)},
+      {"<div style='text-align:right'><span id=a class=a></span></div>", R(100, 0, 4, 4)},
+      {"<div style='direction:rtl'><span id=a class=a></span></div>", R(96, 0, 4, 4)},
+      {"<div style='text-align:center;text-indent:20px'><span id=a class=a></span></div>", R(60, 0, 4, 4)},
+      {"<div>aaa<span id=a class=a></span>bbb</div>", R(30, 0, 4, 4)},
+      {"<div>aaa<div id=a class=a></div>bbb</div>", R(0, 10, 4, 4)},
+      {"<div><div id=a class=a></div>bbb</div>", R(0, 0, 4, 4)},
+      {"<div style='direction:rtl'>aaa<span id=a class=a></span>bb</div>", R(76, 0, 4, 4)},
+      {"<div>aa<br><span id=a class=a></span></div>", R(0, 10, 4, 4)},
+      {"<div>aa<span style='display:inline-block;padding:2px'>x<span id=a class=a></span>y</span></div>", R(32, 2, 4, 4)},
+      {"<div style='writing-mode:vertical-rl;height:50px;width:40px'>aa<span id=a class=a></span></div>", R(36, 20, 4, 4)},
+      {"<div style='line-clamp:1'>aa<br>bb<span id=a class=a></span></div>", R(20, 10, 4, 4)},
+      {"<div>aa<ruby>bb<span id=a class=a></span><rt>c</rt></ruby></div>", R(40, 0, 4, 4)},
+      {"<div>aa<ruby>bb<rt>c</rt><span id=a class=a></span></ruby></div>", R(40, 0, 4, 4)},
+  };
+  for (const auto & k : cases) {
+    Page p(k.body, css, false, true);
+    Context cx(p, false);
+    Seen s;
+    ASSERT_NO_FATAL_FAILURE(s.lay(cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << k.body << " " << cx.refused.features[0];
+    EXPECT_EQ(s.at(p.el("#a")), k.want) << k.body;
+  }
+}
+
+// CSS Positioned Layout 3, 2.1: a positioned inline box is the containing block of what is in it, from the start of its
+// first fragment to the end of its last.
+TEST(Position, APositionedInlineBoxIsTheContainingBlockOfWhatIsInIt) {
+  const std::string css = "body{margin:0;font:10px/10px Ahem}div{width:60px}.r{position:relative}"
+                          ".a{position:absolute;left:0;top:0;width:100%;height:100%}";
+  const struct {
+    const char * body;
+    Rect want;
+  } cases[] = {
+      {"<div>aa <span class=r>bb cccc dd<b id=a class=a></b></span> ee</div>", R(30, 0, 0, 30)},
+      {"<div><span class=r>aaaa<div style='height:5px'></div>bb<b id=a class=a></b></span></div>", R(0, 0, 20, 25)},
+      {"<div><span class=r style='border:solid;border-width:1px 2px;padding:3px'>aaaa bbbb cc<b id=a class=a></b></span></div>",
+          R(2, -3, 21, 36)},
+      {"<div>aa<span class=r>bb<span style='display:inline-block;padding:2px'>x<b id=a class=a></b></span></span></div>",
+          R(20, 2, 34, 10)},
+  };
+  for (const auto & k : cases) {
+    Page p(k.body, css, false, true);
+    Context cx(p, false);
+    Seen s;
+    ASSERT_NO_FATAL_FAILURE(s.lay(cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << k.body << " " << cx.refused.features[0];
+    EXPECT_EQ(s.at(p.el("#a")), k.want) << k.body;
   }
 }
 

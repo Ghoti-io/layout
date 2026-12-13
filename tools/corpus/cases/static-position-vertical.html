@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>static-position-vertical</title>
+<meta name="spec" content="css-position-3 #staticpos-rect; css-writing-modes-4 #abstract-box">
+<meta name="assert" content="In a vertical or sideways line an inline-level box stands at its inline position, across the line box.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.c { width: 100px; margin: 0 0 10px 0; }
+.a { position: absolute; width: 4px; height: 4px; }
+.c { width: 40px; height: 50px; }
+</style>
+<div id=k0 class=c style="writing-mode:vertical-rl">aa<span id=v1 class=a></span>b</div>
+<div id=k1 class=c style="writing-mode:vertical-rl;line-height:20px">aa<span id=v2 class=a></span>b</div>
+<div id=k2 class=c style="writing-mode:vertical-lr;line-height:20px">aa<span id=v3 class=a></span></div>
+<div id=k3 class=c style="writing-mode:sideways-lr">aa<span id=v4 class=a></span></div>
+<div id=k4 class=c style="writing-mode:vertical-rl"><div id=v5 class=a></div>aa<div id=v6 class=a></div></div>
+<div id=k5 class=c style="writing-mode:vertical-rl;text-align:center"><span id=v7 class=a></span></div>
+<div id=k6 class=c style="writing-mode:vertical-rl;text-orientation:upright">aa<span id=v8 class=a></span></div>
+<div id=k7 class=c style="writing-mode:vertical-lr;direction:rtl">aa<span id=v9 class=a></span>b</div>
