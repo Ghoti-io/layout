@@ -35,7 +35,9 @@ extern "C" {
 }
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
+#include <list>
 #include <map>
 #include <string>
 #include <strings.h>
@@ -1599,12 +1601,82 @@ TEST(Alternates, EachFaceTakesItsOwnFamilys) {
   EXPECT_EQ(w[7], w[8]);
 }
 
-// Families that have no face (Nothing, and the generic serif here) give nothing to a face of another.
+// Families that have no face (Nothing, and the generic serif here) give nothing to a face of another, and are not refused
+// for the values they define.
 TEST(Alternates, AFamilyWithNoFaceGivesNone) {
   Page p(salted_div("a", "font-family:Nothing, serif, Lato; font-variant-alternates:stylistic(alt)") +
              salted_div("b", "font-family:Lato; font-feature-settings:'salt' 1") + salted_div("c", "font-family:Lato"),
-      std::string(kLato) + "@font-feature-values Lato { @stylistic { alt: 1; } }");
+      std::string(kLato) + "@font-feature-values Lato, Nothing { @stylistic { alt: 1; } }");
   const std::vector<int32_t> w = widths(p, {"#a", "#b", "#c"});
+  ASSERT_NE(w[1], w[2]);
+  EXPECT_EQ(w[0], w[1]);
+}
+
+// Tables that break the rule that a family's face is the same object alone and in a list: a new face for every query,
+// and a list that holds only its first family's face.
+GLAY_Result match_fresh(void *, const GFNT_FontQuery * query, GLAY_FontMatch * out, GLAY_Error *) {
+  static std::list<Face> faces;
+  static std::list<std::array<const GFNT_Face *, 2>> lists;
+  std::array<const GFNT_Face *, 2> found = {nullptr, nullptr};
+  size_t n = 0;
+  for (size_t i = 0; i < query->family_count && n < 2; i++) {
+    const char * file = strcasecmp(query->families[i], "Ahem") == 0   ? "third_party/fonts/Ahem.ttf"
+                        : strcasecmp(query->families[i], "Lato") == 0 ? "third_party/fonts/Lato-Medium.ttf"
+                                                                      : nullptr;
+    if (file) {
+      Face & f = faces.emplace_back();
+      EXPECT_EQ(gfnt_blob_create_file(file, nullptr, nullptr, &f.blob, nullptr), GFNT_OK);
+      EXPECT_EQ(gfnt_face_load(f.blob, 0, nullptr, nullptr, &f.face, nullptr), GFNT_OK);
+      found[n++] = f.face;
+    }
+  }
+  lists.push_back(found);
+  out->faces = n ? lists.back().data() : nullptr;
+  out->variations = nullptr;
+  out->count = n;
+  return GLAY_OK;
+}
+
+GLAY_Result match_first_only(void * user, const GFNT_FontQuery * query, GLAY_FontMatch * out, GLAY_Error * error) {
+  GLAY_Result r = match_named(user, query, out, error);
+  out->count = out->count > 1 ? 1 : out->count;
+  return r;
+}
+
+const char * const kUnattributed = "font-variant-alternates: a face a family gives alone is not in its list's faces "
+                                   "(GLAY_Fonts::match gives the same face object in both) (-)";
+
+// Where a value would be lost that way it is refused, and the text is set without it; a value that selects nothing, and a
+// list of one family (the one query), lose nothing.
+TEST(Alternates, AValueNoFaceOfTheListCanBeGivenIsRefused) {
+  static GLAY_Fonts fresh, first_only;
+  fresh = *named_fonts();
+  fresh.match = &match_fresh;
+  first_only = *named_fonts();
+  first_only.match = &match_first_only;
+  const std::string rules = "@font-feature-values Lato { @stylistic { alt: 1; } }";
+  for (const GLAY_Fonts * fonts : {&fresh, &first_only}) {
+    SCOPED_TRACE(fonts == &fresh ? "new faces" : "first family only");
+    Page p(salted_div("a", "font-family:Ahem, Lato; font-variant-alternates:stylistic(alt)") +
+               salted_div("b", "font-family:Ahem, Lato"),
+        std::string(kLato) + rules);
+    TextContext cx(p, {}, false, fonts);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    EXPECT_TRUE(cx.refused_with(kUnattributed)) << cx.all();
+    EXPECT_EQ(l.at(p.el("#a")).w, l.at(p.el("#b")).w);
+    TextContext strict(p, {}, true, fonts);
+    GLAY_Environment env = viewport(800, 600);
+    GLAY_LayoutResult * res = nullptr;
+    GLAY_Error e{};
+    EXPECT_EQ(glay_context_layout(strict.c, &env, &res, &e), GLAY_ERR_UNSUPPORTED) << (e.message ? e.message : "");
+    glay_layout_result_unref(res);
+  }
+  Page p(salted_div("unnamed", "font-family:Ahem, Lato; font-variant-alternates:stylistic(nope)") +
+             salted_div("one", "font-family:Lato; font-variant-alternates:stylistic(alt)") +
+             salted_div("salt", "font-family:Lato; font-feature-settings:'salt' 1") + salted_div("plain", "font-family:Lato"),
+      std::string(kLato) + rules);
+  const std::vector<int32_t> w = widths(p, {"#one", "#salt", "#plain"}, &fresh);
   ASSERT_NE(w[1], w[2]);
   EXPECT_EQ(w[0], w[1]);
 }

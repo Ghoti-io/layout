@@ -3294,7 +3294,8 @@ state reaches it in them.
 - An `offset-path` that is a `url()` in a styled tree without `url_shape`
   (`-`: the caller decides it; "Motion paths" below).
 - `font-variant-alternates`: without the styled tree's `feature_values`, any
-  function (`-`).
+  function (`-`); and a value of a family whose own faces are not in the list's
+  (below; `-`).
 - `text-autospace: punctuation` (out: the pinned text defines it only by a
   reference outside the pin).
 - `hyphens: auto` in a language no patterns were given for (`-`, above).
@@ -3316,7 +3317,12 @@ family selects: each family of `font-family` is asked of the caller's table
 alone, and a face of the span is the first family's that gives it (the face
 object is the same in both answers, `GLAY_Fonts::match`). A generic family
 selects none, and so do a face no family gives and the fallback provider's
-faces, which no family names. Where every face takes the same list and no
+faces, which no family names. A family that selects values and gives, alone, a
+face the list does not hold is refused (`-`), and the span is set without the
+values: a table that gives new face objects to each query and one that leaves a
+family's face out of a list answer the same, and in the first the values would
+otherwise be dropped unsaid. A family that matches no face, or selects nothing,
+loses nothing and is not refused. Where every face takes the same list and no
 provider can add one, the span is given that list alone. Both pinned browsers
 select the same glyphs (`text-font-variant-alternates`).
 

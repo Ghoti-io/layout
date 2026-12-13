@@ -162,8 +162,10 @@ typedef struct GLAY_FontMatch {
  * face is a refusal of the text and of every inline box set in that style (`font-family: no face matches`). Where
  * `font-variant-alternates` names a feature value, each family of a list is also asked for alone, and a face of the list
  * takes the values of the first family whose own answer gives that same face object; one that no family's answer gives
- * takes none. The table is
- * copied when the context is made; `user` is the table's.
+ * takes none. So every face a family's own answer gives must be that same object among the list's faces, where the
+ * family's `@font-feature-values` selects anything for the text: a face that is not (a new object for each query, or a
+ * list that leaves a family's face out, which layout cannot tell apart) is refused (`font-variant-alternates`, step
+ * `-`), and the text is set without the values. The table is copied when the context is made; `user` is the table's.
  */
 typedef struct GLAY_Fonts {
   size_t size; ///< `sizeof` this struct as the caller's header has it. Required.

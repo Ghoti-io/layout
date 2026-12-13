@@ -4593,9 +4593,12 @@ static GLAY_Result family_alternates(GLAY_InlineEnv * env, const GMARK_CSS_Compu
 
 /* `s`'s alternates through @font-feature-values for the faces of its span, in `out`, what it points to from `store`:
    one list where every face takes the same and no fallback provider can add a face that takes none, else one per face.
-   None where `s` names none, or the styled tree has no `feature_values` (alternates_check()). */
+   None where `s` names none, or the styled tree has no `feature_values`, or `*lost` (alternates_check(), which refuses
+   both): set true where a family that selects values gives, asked alone, a face the span's list does not hold. A table
+   that gives new face objects to each query and one whose list leaves a family's face out answer alike, and in either
+   the values would be dropped unsaid. */
 static GLAY_Result alternates_of(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, GLAY_TextStore * store,
-    GLAY_TextAlternates * out, GLAY_Error * error) {
+    GLAY_TextAlternates * out, bool * lost, GLAY_Error * error) {
   const GLAY_FontEntry * all = NULL;
   const GFNT_Face * const * faces;
   const GFNT_ShapeFeature ** each;
@@ -4607,6 +4610,7 @@ static GLAY_Result alternates_of(GLAY_InlineEnv * env, const GMARK_CSS_Computed_
   GLAY_FontKey k;
   GLAY_Result r;
   memset(out, 0, sizeof *out);
+  *lost = false;
   if (!glay__text_alternates_named(&env->t, s) || !glay_styled_tree_has(env->tree, GLAY_STYLED_CB_FEATURE_VALUES)) {
     return GLAY_OK;
   }
@@ -4655,6 +4659,16 @@ static GLAY_Result alternates_of(GLAY_InlineEnv * env, const GMARK_CSS_Computed_
         return fail(error, GLAY_ERR_OOM, "Out of memory setting a span's alternates", NULL);
       }
       memcpy(kept, mine, n * sizeof *kept);
+      for (size_t j = 0; j < its_count; j++) {
+        size_t f = 0;
+        while (f < face_count && faces[f] != its[j]) {
+          f++;
+        }
+        if (f == face_count) {
+          *lost = true;
+          return GLAY_OK;
+        }
+      }
     }
     for (size_t j = 0; j < its_count; j++) {
       for (size_t f = 0; f < face_count; f++) {
@@ -4682,14 +4696,32 @@ static GLAY_Result alternates_of(GLAY_InlineEnv * env, const GMARK_CSS_Computed_
   return GLAY_OK;
 }
 
-/* The check of `style`'s alternates (alternates_of()): refused for the caller where there is no `feature_values`. */
+/* The check of `style`'s alternates (alternates_of()): refused for the caller where there is no `feature_values`, and
+   where a family's values cannot be told to its faces (the font table's to give). */
 static GLAY_Result alternates_check(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, GLAY_InlineRefuseFn refuse,
     void * user, GLAY_Error * error) {
-  if (glay__text_alternates_named(&env->t, style) && !glay_styled_tree_has(env->tree, GLAY_STYLED_CB_FEATURE_VALUES)) {
+  GLAY_TextStore store;
+  GLAY_TextAlternates al;
+  bool lost = false;
+  GLAY_Result r;
+  if (!glay__text_alternates_named(&env->t, style)) {
+    return GLAY_OK;
+  }
+  if (!glay_styled_tree_has(env->tree, GLAY_STYLED_CB_FEATURE_VALUES)) {
     return refuse(user, "font-variant-alternates: a value named by @font-feature-values (the styled tree has no feature_values)",
         "-", error);
   }
-  return GLAY_OK;
+  memset(&store, 0, sizeof store);
+  store.a = env->a;
+  r = alternates_of(env, style, &store, &al, &lost, error);
+  glay__text_store_free(&store);
+  if (r == GLAY_OK && lost) {
+    return refuse(user,
+        "font-variant-alternates: a face a family gives alone is not in its list's faces (GLAY_Fonts::match gives the "
+        "same face object in both)",
+        "-", error);
+  }
+  return r;
 }
 
 /* The text properties of a span style `ts` set by text_style() from `s`, for text in `lang` (text.c): its features (with
@@ -4698,7 +4730,8 @@ static GLAY_Result alternates_check(GLAY_InlineEnv * env, const GMARK_CSS_Comput
 static GLAY_Result text_props(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, GLAY_Lang lang, GLAYINLINE_TextStyle * ts,
     GLAY_TextStore * store, GLAY_Error * error) {
   GLAY_TextAlternates al;
-  GLAY_Result r = alternates_of(env, s, store, &al, error);
+  bool lost; /* refused by alternates_check(); the span is then set without the values */
+  GLAY_Result r = alternates_of(env, s, store, &al, &lost, error);
   if (r != GLAY_OK) {
     return r;
   }
