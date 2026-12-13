@@ -1183,6 +1183,28 @@ TEST(InitialLetter, OnAnyDominantBaseline) {
   }
 }
 
+// A ruby container that is the initial letter is laid out as the ruby it is in the letter's paragraph, as a ruby in a
+// span that is the letter is: its atomic inlines, its base's and its annotation's, are laid out there once, and the
+// lines beside the letter are the same.
+TEST(InitialLetter, ARubyContainerThatIsTheLetter) {
+  const std::string sheet = std::string(kBase) +
+      "#a{width:200px} #r{initial-letter:2} #i,#j{display:inline-block;width:10px;height:10px}";
+  const std::string ruby = "X<i id=i></i><rt>X<i id=j></i></rt>";
+  const std::string rest = " <span id=s>XX</span> XX XX XX <span id=t>XX</span> XX</div>";
+  Page own("<div id=a><ruby id=r>" + ruby + "</ruby>" + rest, sheet);
+  Page wrapped("<div id=a><span id=r><ruby>" + ruby + "</ruby></span>" + rest, sheet);
+  Context cx(own), cy(wrapped);
+  Laid a, b;
+  ASSERT_NO_FATAL_FAILURE(lay(a, cx));
+  ASSERT_NO_FATAL_FAILURE(lay(b, cy));
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+  for (const char * id : {"#r", "#i", "#j", "#s", "#t"}) {
+    EXPECT_EQ(a.at(own.el(id)), b.at(wrapped.el(id))) << id;
+  }
+  EXPECT_EQ(a.at(own.el("#a")).h, b.at(wrapped.el("#a")).h);
+  EXPECT_NE(a.at(own.el("#s")).x, 0);
+}
+
 // CSS Inline 3, Applicability: `initial-letter` applies to an inline box that is the first child of its parent, each
 // inline box it is in a first child with `initial-letter: normal`; one whose content is its text is laid out as a
 // ::first-letter's is (InitialLetter.ADropCapExcludesTheLinesBesideIt), its text its own paragraph. Elsewhere its used

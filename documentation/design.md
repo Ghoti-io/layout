@@ -2880,7 +2880,9 @@ Box), none: it is as tall as any letter at its used size (its font's content
 area, which holds the sink) and as wide as its edges. Its content may hold
 atomic inlines, forced line breaks and ruby too: its paragraph is made of them
 as any other is, the atomic inlines being the block container's, laid out
-before it, and placed in the letter's fragment of the line they are on. Its
+before it, and placed in the letter's fragment of the line they are on. A
+ruby container that is itself the letter is laid out the same way, as ruby in
+its own paragraph, and not as a ruby of the block's. Its
 content box fits "the margin boxes of any atomic inlines it contains" (Sizing
 the Initial Letter Box), and its ruby annotations, both above and below its
 glyphs' content area: its glyphs stay where its alignment puts them (Block-axis

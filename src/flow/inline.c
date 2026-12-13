@@ -3711,6 +3711,14 @@ static GLAY_Result contents_sync(Build * b, const GLAY_Box * k, size_t cur, GLAY
   return GLAY_OK;
 }
 
+/* Whether entering inline box `box`, in style `s`, makes it the paragraph's initial letter: a ::first-letter with its text
+   (CSS Pseudo 4, 3), or an inline box first-most in its block container (CSS Inline 3, Applicability), whatever its
+   content; one per paragraph. */
+static bool begins_initial(const Build * b, const GLAY_Box * box, const GMARK_CSS_Computed_Style * s) {
+  return !b->letter.on && initial_taken(b->env, s) &&
+         (glay__pseudo_first_letter(glay_box_pseudo(box)) || glay__inline_initial_applies(b->env, box));
+}
+
 static GLAY_Result enter(Build * b, const GLAY_Box * box, size_t parent, GLAY_Error * error) {
   const GMARK_CSS_Computed_Style * s = set_in(b, box);
   GLAY_InlineEnv * env = b->env;
@@ -3784,12 +3792,7 @@ static GLAY_Result enter(Build * b, const GLAY_Box * box, size_t parent, GLAY_Er
       e->block_before = e->block_after = e->mbs = e->mbe = 0;
     }
   }
-  {
-    /* An initial letter: a ::first-letter with its text (CSS Pseudo 4, 3), or an inline box first-most in its block
-       container (CSS Inline 3, Applicability), whatever its content; one per paragraph. */
-    e->initial = !b->letter.on && initial_taken(env, s) &&
-                 (glay__pseudo_first_letter(glay_box_pseudo(box)) || glay__inline_initial_applies(env, box));
-  }
+  e->initial = begins_initial(b, box, s);
   if (e->initial) {
     b->letter.on = true;
     b->letter.elem = b->ecount;
@@ -4317,8 +4320,11 @@ static GLAY_Result collect_run(Build * b, const GLAY_Box * k, const GLAY_Box * l
     }
     else if (glay_box_mode(k) == &env->inline_mode) {
       bool laid = false;
-      if (k != plain && (role == GLAY_RUBY_CONTAINER || glay__ruby_run_start(env, k)) && !glay__ruby_in_annotation(env, k)) {
-        /* A ruby container, or the first of a run of internal ruby boxes an anonymous one wraps (CSS Ruby 1, 2.2). */
+      if (k != plain && (role == GLAY_RUBY_CONTAINER || glay__ruby_run_start(env, k)) && !glay__ruby_in_annotation(env, k) &&
+          !(role == GLAY_RUBY_CONTAINER && begins_initial(b, k, set_in(b, k)))) {
+        /* A ruby container, or the first of a run of internal ruby boxes an anonymous one wraps (CSS Ruby 1, 2.2). A
+           container that is the initial letter is laid out as the ruby it is in the letter's own paragraph, as any
+           other content of a letter is, not in this one. */
         const GLAY_Box * end = k;
         if ((r = ruby_collect(b, role == GLAY_RUBY_CONTAINER ? k : NULL, k, cur, &laid, &end, error)) != GLAY_OK) {
           return r;
