@@ -575,9 +575,14 @@ test-quiet: $(APP_DIR)/$(TARGET) $(TEST_EXECUTABLES) check-fonts ## Run tests, o
 		exit 1; \
 	fi
 
+# testDepth is left out of Valgrind: it measures the stack a layout takes, each test in a forked child that exits with
+# the parent's heap still allocated, which Valgrind gives as that child's leak and as its exit status. The plain and
+# sanitizer builds run it.
+VALGRIND_EXECUTABLES := $(filter-out %/testDepth$(EXE_EXTENSION),$(TEST_EXECUTABLES))
+
 test-valgrind: $(APP_DIR)/$(TARGET) $(TEST_EXECUTABLES) check-fonts ## Run the tests under Valgrind
 ifeq ($(OS_NAME), Linux)
-	@for test_exe in $(TEST_EXECUTABLES); do \
+	@for test_exe in $(VALGRIND_EXECUTABLES); do \
 		printf '\n### Valgrind %s ###\n\n' "$$(basename $$test_exe)"; \
 		LD_LIBRARY_PATH="$(TEST_LD_PATH)" valgrind $(VALGRIND_FLAGS) $$test_exe --gtest_brief=1 || exit 1; \
 	done
@@ -589,7 +594,7 @@ test-valgrind-quiet: $(APP_DIR)/$(TARGET) $(TEST_EXECUTABLES) ## Valgrind, one l
 ifeq ($(OS_NAME), Linux)
 	@total_tests=0; total_failed=0; total_time=0; failed_suites=""; \
 	printf '\n%-30s %8s %10s %s\n' "Test Suite (Valgrind)" "Tests" "Time" "Status"; \
-	for test_exe in $(TEST_EXECUTABLES); do \
+	for test_exe in $(VALGRIND_EXECUTABLES); do \
 		test_name=$$(basename $$test_exe $(EXE_EXTENSION)); \
 		output=$$(LD_LIBRARY_PATH="$(TEST_LD_PATH)" valgrind $(VALGRIND_FLAGS) $$test_exe --gtest_brief=1 2>&1); \
 		exit_code=$$?; \
