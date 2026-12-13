@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>absolute-static</title>
+<meta name="spec" content="css-position-3 #staticpos-rect; css-position-3 #resolving-insets; CSS2 #abs-non-replaced-height">
+<meta name="assert" content="With both insets of an axis auto the box is where it would have been in the flow: after the margins placed before it, which it neither joins nor separates, at the start of its parent content box by the parent direction, and aligned there by justify-self or the parent justify-items.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.cb { position: relative; width: 200px; height: 90px; padding: 5px; border: 1px solid; margin: 0 0 4px 0; }
+.a { position: absolute; width: 20px; height: 8px; }
+</style>
+<div id=cb class=cb><div id=b1 style="height:10px;margin-bottom:7px"></div><div id=a1 class=a></div><div id=b2 style="height:10px;margin-top:3px"></div><div id=a2 class=a style="margin:5px 0 0 6px"></div><div id=p style="margin-top:8px"><div id=a3 class=a></div><div id=b3 style="margin-top:12px;height:5px"></div></div><div id=a4 class=a style="left:3px"></div><div id=a5 class=a style="top:3px"></div><div id=a6 class=a></div></div><div id=rtl class=cb style="direction:rtl;width:150px"><div id=r1 class=a></div><div id=r2 class=a style="margin:0 9px 0 0"></div></div><div id=just class=cb style="justify-items:center"><div id=j1 class=a></div><div id=j2 class=a style="justify-self:end"></div><div id=j3 class=a style="justify-self:start"></div><div id=j4 class=a style="justify-self:center;width:300px"></div><div id=j5 class=a style="align-self:end"></div></div><div id=deep class=cb><div style="margin:15px 0 0 40px;width:60px;padding:2px 4px"><div id=d1 class=a></div></div></div><div id=first class=cb><div id=outer style="margin-top:20px"><div id=f1 class=a></div></div></div><div id=end class=cb><div style="height:20px;margin-bottom:10px"></div><div id=e1 class=a></div></div><div id=ac class=cb style="align-content:end"><div style="height:20px"></div><div id=c1 class=a></div></div>
+<div id=past class=cb><div id=pw style="margin-left:300px"><div id=q1 class=a></div></div><div id=pn style="margin-left:-300px;width:50px"><div id=q2 class=a></div></div></div>
+<div id=pastr class=cb style="direction:rtl"><div id=rw style="margin-right:300px"><div id=q3 class=a></div></div></div>
+<div id=pastc class=cb style="justify-items:center"><div id=cw style="margin-left:-160px;width:40px;justify-self:start;justify-items:center"><div id=q4 class=a></div></div><div id=cw2 style="margin-left:300px;width:40px;justify-self:start;justify-items:center"><div id=q5 class=a></div></div></div>

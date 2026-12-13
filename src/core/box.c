@@ -62,6 +62,7 @@ struct GLAY_Box {
   GLAY_BoxHtml html;           /* what the HTML rendering rules ask of the box (box_internal.h) */
   GLAY_BoxSkip skip;           /* whether it skips its contents, and its last remembered size (box_internal.h) */
   const GLAY_Box * split_in;   /* a block-level box's innermost split inline box (box_internal.h); NULL: none */
+  uint8_t out_of_flow;         /* GLAY_OutOfFlowBox (box_internal.h) */
 };
 
 typedef struct Chunk {
@@ -403,6 +404,14 @@ void glay__box_set_skip(GLAY_Box * box, const GLAY_BoxSkip * skip) {
 
 const GLAY_BoxSkip * glay__box_skip(const GLAY_Box * box) {
   return &box->skip;
+}
+
+void glay__box_set_out_of_flow(GLAY_Box * box, GLAY_OutOfFlowBox kind) {
+  box->out_of_flow = (uint8_t)kind;
+}
+
+GLAY_OutOfFlowBox glay__box_out_of_flow(const GLAY_Box * box) {
+  return (GLAY_OutOfFlowBox)box->out_of_flow;
 }
 
 void glay__box_set_line_style(GLAY_Box * box, const void * style) {

@@ -1,0 +1,671 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * @file
+ *
+ * The absolute layout model (design.md §12, "Absolute positioning"; CSS Positioned Layout 3, 3 to 5): a box that
+ * `position: absolute` or `fixed` takes out of flow is sized and placed in its containing block, once that block's own
+ * size is known. It passes up from the box it would have been in, with its static-position rectangle, as a layout output,
+ * until it reaches its containing block, which lays it out.
+ *
+ * The geometry is worked out in the two physical axes (0 horizontal, 1 vertical), where the containing block's writing
+ * mode, the box's and its parent's each name a side.
+ */
+
+#include "flow_internal.h"
+#include "inline_internal.h"
+
+#include "../core/box_internal.h"
+
+GLAY_Result glay__oof_add(const GLAY_Allocator * a, GLAY_OofList * list, const GLAY_Oof * entry, GLAY_Error * error) {
+  if (list->count == list->cap) {
+    size_t cap = list->cap ? list->cap * 2 : 4;
+    GLAY_Oof * items = cap > SIZE_MAX / sizeof *items ? NULL : (GLAY_Oof *)a->calloc_fn(a->ctx, cap, sizeof *items);
+    if (!items) {
+      if (error) {
+        error->node = NULL;
+        error->field = NULL;
+        error->message = "Out of memory holding out-of-flow boxes";
+      }
+      return GLAY_ERR_OOM;
+    }
+    if (list->count) {
+      memcpy(items, list->items, list->count * sizeof *items);
+      a->free_fn(a->ctx, list->items);
+    }
+    list->items = items;
+    list->cap = cap;
+  }
+  list->items[list->count++] = *entry;
+  return GLAY_OK;
+}
+
+void glay__oof_free(const GLAY_Allocator * a, GLAY_OofList * list) {
+  if (list->items) {
+    a->free_fn(a->ctx, list->items);
+  }
+  memset(list, 0, sizeof *list);
+}
+
+static GLAY_Result internal(GLAY_Error * error, const char * message) {
+  if (error) {
+    error->node = NULL;
+    error->field = NULL;
+    error->message = message;
+  }
+  return GLAY_ERR_INTERNAL;
+}
+
+static int inline_axis(const GMARK_CSS_Flow * flow) {
+  return glay_flow_inline_is_horizontal(flow) ? 0 : 1;
+}
+
+/* Whether the start side of `flow` on physical axis `a` is the left or top one. */
+static bool start_is_low(const GMARK_CSS_Flow * flow, int a) {
+  GMARK_CSS_Side side = a == inline_axis(flow) ? gmark_css_flow_inline_side(flow, false) : gmark_css_flow_block_side(flow, false);
+  return side == GMARK_CSS_SIDE_LEFT || side == GMARK_CSS_SIDE_TOP;
+}
+
+/* A logical rectangle of `flow`, in a container `width` by `height`, as a physical one. */
+static GLAY_Result physical(const GMARK_CSS_Flow * flow, GLAY_Unit width, GLAY_Unit height, const GLAY_LogicalRect * r,
+    GLAY_PhysicalRect * out, bool * clamped, GLAY_Error * error) {
+  if (glay_logical_to_physical(flow, width, height, r, out, clamped) != GLAY_OK) {
+    return internal(error, "A writing mode is outside markup's enumerations");
+  }
+  return GLAY_OK;
+}
+
+/* The inverse. */
+static GLAY_LogicalRect logical(const GMARK_CSS_Flow * flow, GLAY_Unit width, GLAY_Unit height, const GLAY_PhysicalRect * r,
+    bool * clamped) {
+  GLAY_LogicalRect out;
+  int i = inline_axis(flow);
+  GLAY_Unit at[2] = {r->x, r->y}, size[2] = {r->width, r->height}, of[2] = {width, height}, start[2];
+  for (int a = 0; a < 2; a++) {
+    start[a] = start_is_low(flow, a) ? at[a] : glay_unit_sub(glay_unit_sub(of[a], at[a], clamped), size[a], clamped);
+  }
+  out.offset.inline_offset = start[i];
+  out.offset.block_offset = start[1 - i];
+  out.size.inline_size = size[i];
+  out.size.block_size = size[1 - i];
+  return out;
+}
+
+/* A fragment's physical size. */
+static void physical_size(const GLAY_Fragment * f, const GMARK_CSS_Flow * flow, GLAY_Unit * width, GLAY_Unit * height) {
+  GLAY_LogicalSize s = glay_fragment_size_in(f, flow);
+  bool horizontal = inline_axis(flow) == 0;
+  *width = horizontal ? s.inline_size : s.block_size;
+  *height = horizontal ? s.block_size : s.inline_size;
+}
+
+GLAY_Result glay__oof_take(const GLAY_Allocator * a, GLAY_OofList * list, const GLAY_LayoutResult * res,
+    const GMARK_CSS_Flow * flow, size_t child, bool * clamped, GLAY_Error * error) {
+  const GLAY_LayoutOutputs * o = glay_layout_result_outputs(res);
+  const GLAY_Fragment * f = glay_layout_result_fragment(res);
+  GLAY_Unit width, height;
+  GLAY_Result r;
+  if (!o->out_of_flow_count) {
+    return GLAY_OK;
+  }
+  physical_size(f, flow, &width, &height);
+  for (size_t i = 0; i < o->out_of_flow_count; i++) {
+    const GLAY_OutOfFlow * in = &o->out_of_flow[i];
+    GLAY_PhysicalRect p;
+    GLAY_Oof e;
+    memset(&e, 0, sizeof e);
+    if ((r = physical(glay_fragment_flow(f), width, height, &in->static_rect, &p, clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    e.box = in->box;
+    e.rect = logical(flow, width, height, &p, clamped);
+    e.static_flow = in->static_flow;
+    e.unresolved = in->unresolved;
+    e.child = child;
+    if ((r = glay__oof_add(a, list, &e, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  return GLAY_OK;
+}
+
+/* An entry's static-position rectangle, from the holder's border box. */
+static GLAY_Result static_rect(const GLAY_Oof * e, const GLAY_FragmentBuilder * builder, GLAY_LogicalRect * out, bool * clamped,
+    GLAY_Error * error) {
+  *out = e->rect;
+  if (e->child != SIZE_MAX) {
+    GLAY_LogicalOffset at;
+    if (e->child >= glay__fragment_builder_child_count(builder)) {
+      return internal(error, "An out-of-flow box's holder lost the child it came from");
+    }
+    (void)glay__fragment_builder_child(builder, e->child, &at);
+    out->offset.inline_offset = glay_unit_add(out->offset.inline_offset, at.inline_offset, clamped);
+    out->offset.block_offset = glay_unit_add(out->offset.block_offset, at.block_offset, clamped);
+  }
+  return GLAY_OK;
+}
+
+GLAY_Result glay__oof_outputs(const GLAY_Allocator * a, const GLAY_OofList * list, const GLAY_FragmentBuilder * builder,
+    GLAY_OutOfFlow ** out, size_t * count, bool * clamped, GLAY_Error * error) {
+  GLAY_OutOfFlow * made;
+  size_t n = 0, k = 0;
+  GLAY_Result r;
+  *out = NULL;
+  *count = 0;
+  for (size_t i = 0; i < list->count; i++) {
+    n += !list->items[i].done;
+  }
+  if (!n) {
+    return GLAY_OK;
+  }
+  made = (GLAY_OutOfFlow *)a->calloc_fn(a->ctx, n, sizeof *made);
+  if (!made) {
+    if (error) {
+      error->node = NULL;
+      error->field = NULL;
+      error->message = "Out of memory propagating out-of-flow boxes";
+    }
+    return GLAY_ERR_OOM;
+  }
+  for (size_t i = 0; i < list->count; i++) {
+    const GLAY_Oof * e = &list->items[i];
+    if (e->done) {
+      continue;
+    }
+    made[k].box = e->box;
+    made[k].static_flow = e->static_flow;
+    made[k].unresolved = e->unresolved;
+    if ((r = static_rect(e, builder, &made[k].static_rect, clamped, error)) != GLAY_OK) {
+      a->free_fn(a->ctx, made);
+      return r;
+    }
+    k++;
+  }
+  *out = made;
+  *count = n;
+  return GLAY_OK;
+}
+
+void glay__oof_contains(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, bool * absolute, bool * fixed,
+    const char ** unbuilt) {
+  GLAY_Containment c;
+  *absolute = glay__position(props, style) != GLAY_POSITION_STATIC;
+  *fixed = false;
+  *unbuilt = NULL;
+  glay__containment_read(props, style, &c);
+  if (glay__transform_any(props, style) || !glay__is_keyword(gmark_css_computed_root(style, props->perspective), "none") ||
+      glay__is_keyword(gmark_css_computed_root(style, props->transform_style), "preserve-3d") || c.layout || c.paint) {
+    *unbuilt = "a containing block made by a transform, perspective or containment";
+  }
+}
+
+/* ---- one box ---- */
+
+typedef enum Side { SIDE_NORMAL, SIDE_LOW, SIDE_HIGH, SIDE_CENTER } Side;
+
+typedef struct Align {
+  Side side;
+  GLAY_AlignSafety safety;
+  bool stretch;
+} Align;
+
+/* A box's geometry in its containing block, per physical axis. */
+typedef struct Geometry {
+  const GMARK_CSS_Computed_Style * style;
+  GMARK_CSS_Flow flow;     /* the box's */
+  GLAY_Position position;
+  bool replaced;
+  int cb_inline;           /* the containing block's inline axis */
+  GLAY_Unit cb_low[2], cb_size[2];
+  bool set_low[2], set_high[2];  /* the computed insets that are not `auto` */
+  GLAY_Unit low[2], high[2];     /* the inset-modified containing block's edges */
+  GLAY_Margin margin_low[2], margin_high[2];
+  Align align[2];          /* the actual position's */
+  Side statically[2];      /* where both insets are `auto`: how the box sits on its static position */
+  GLAY_Unit center[2];     /* and, for SIDE_CENTER, what it is centered on */
+  bool stretch[2];         /* an automatic size fills the inset-modified containing block */
+  const char * refused;
+} Geometry;
+
+static GLAY_Unit margin_box_room(const Geometry * g, int a, bool * clamped) {
+  return glay_unit_max_of(glay_unit_sub(g->high[a], g->low[a], clamped), glay_unit_zero());
+}
+
+/* The box's `justify-self` or `align-self` on axis `a`, as a side of the axis, read in `flow`'s terms; `auto` takes
+   `items`' `justify-items` or `align-items`, `normal` where there is none. */
+static Align alignment(const GLAY_FlowProps * props, const Geometry * g, const GMARK_CSS_Flow * flow,
+    const GMARK_CSS_Computed_Style * items, int a) {
+  bool block = a != inline_axis(flow), automatic = false;
+  /* `justify-*` is the containing block's inline axis and `align-*` its block axis. */
+  bool justify = a == g->cb_inline;
+  GLAY_AlignPosition position = GLAY_ALIGN_NORMAL;
+  Align out = {SIDE_NORMAL, GLAY_ALIGN_DEFAULT, false};
+  glay__alignment_value(gmark_css_computed_root(g->style, justify ? props->justify_self : props->align_self), flow, &g->flow,
+      block, &position, &out.safety, &out.stretch, &automatic);
+  if (automatic && items) {
+    glay__alignment_value(gmark_css_computed_root(items, justify ? props->justify_items : props->align_items), flow, &g->flow,
+        block, &position, &out.safety, &out.stretch, &automatic);
+  }
+  if (position == GLAY_ALIGN_CENTER) {
+    out.side = SIDE_CENTER;
+  }
+  else if (position != GLAY_ALIGN_NORMAL) {
+    out.side = (position == GLAY_ALIGN_START) == start_is_low(flow, a) ? SIDE_LOW : SIDE_HIGH;
+  }
+  return out;
+}
+
+static GLAY_Result geometry(const GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_FragmentBuilder * builder, Geometry * g,
+    GLAY_Error * error) {
+  static const GMARK_CSS_Flow physical_flow = {
+      GMARK_CSS_WRITING_MODE_HORIZONTAL_TB, GMARK_CSS_DIRECTION_LTR, GMARK_CSS_TEXT_ORIENTATION_MIXED};
+  const GLAY_FlowProps * props = s->props;
+  GLAY_Unit width, height, cb_inline_size;
+  GLAY_PhysicalRect cb, at;
+  GLAY_LogicalRect rect;
+  const GMARK_CSS_Computed_Style * items = NULL;
+  bool horizontal = inline_axis(&s->flow) == 0;
+  GLAY_Result r;
+  memset(g, 0, sizeof *g);
+  g->style = (const GMARK_CSS_Computed_Style *)glay_box_style(e->box);
+  if (!g->style) {
+    return internal(error, "An out-of-flow box has no style");
+  }
+  g->flow = gmark_css_computed_flow(g->style);
+  g->position = glay__position(props, g->style);
+  g->replaced = glay__box_replaced(e->box) != NULL;
+  g->cb_inline = inline_axis(&s->flow);
+  width = horizontal ? s->holder.inline_size : s->holder.block_size;
+  height = horizontal ? s->holder.block_size : s->holder.inline_size;
+  if ((r = physical(&s->flow, width, height, &s->cb, &cb, s->clamped, error)) != GLAY_OK ||
+      (r = static_rect(e, builder, &rect, s->clamped, error)) != GLAY_OK ||
+      (r = physical(&s->flow, width, height, &rect, &at, s->clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  g->cb_low[0] = cb.x;
+  g->cb_low[1] = cb.y;
+  g->cb_size[0] = cb.width;
+  g->cb_size[1] = cb.height;
+  cb_inline_size = g->cb_size[g->cb_inline];
+  {
+    /* The margins' percentages are of the containing block's inline size, on every side. */
+    if ((r = glay__read_margins(props, g->style, &physical_flow, cb_inline_size, &g->margin_low[0], &g->margin_high[0],
+             &g->margin_low[1], &g->margin_high[1], s->clamped, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  for (const GLAY_Box * p = glay_box_parent(e->box); p; p = glay_box_parent(p)) {
+    if (!glay_box_anonymous(p)) {
+      items = (const GMARK_CSS_Computed_Style *)glay_box_style(p);
+      break;
+    }
+  }
+  for (int a = 0; a < 2; a++) {
+    static const GMARK_CSS_Side low_side[2] = {GMARK_CSS_SIDE_LEFT, GMARK_CSS_SIDE_TOP};
+    static const GMARK_CSS_Side high_side[2] = {GMARK_CSS_SIDE_RIGHT, GMARK_CSS_SIDE_BOTTOM};
+    GLAY_Unit low, high, static_low = a ? at.y : at.x, static_size = a ? at.height : at.width;
+    GLAY_Unit cb_end = glay_unit_add(g->cb_low[a], g->cb_size[a], s->clamped);
+    if ((r = glay__inset(g->style, props->inset[low_side[a]], &g->cb_size[a], &g->set_low[a], &low, s->clamped, error)) !=
+            GLAY_OK ||
+        (r = glay__inset(g->style, props->inset[high_side[a]], &g->cb_size[a], &g->set_high[a], &high, s->clamped, error)) !=
+            GLAY_OK) {
+      return r;
+    }
+    g->align[a] = alignment(props, g, &s->flow, NULL, a);
+    g->low[a] = glay_unit_add(g->cb_low[a], low, s->clamped);
+    g->high[a] = glay_unit_sub(cb_end, high, s->clamped);
+    if (!g->set_low[a] && !g->set_high[a]) {
+      /* Both `auto`: the box goes to its static position, aligned in the static-position rectangle. */
+      Align st;
+      if (e->unresolved) {
+        g->refused = e->unresolved;
+        return GLAY_OK;
+      }
+      st = alignment(props, g, &e->static_flow, items, a);
+      g->statically[a] = st.side != SIDE_NORMAL ? st.side : start_is_low(&e->static_flow, a) ? SIDE_LOW : SIDE_HIGH;
+      if (g->statically[a] == SIDE_LOW) {
+        g->low[a] = static_low;
+        g->high[a] = cb_end;
+        if (glay_unit_cmp(g->high[a], g->low[a]) < 0) {
+          g->high[a] = g->low[a];
+        }
+      }
+      else if (g->statically[a] == SIDE_HIGH) {
+        g->low[a] = g->cb_low[a];
+        g->high[a] = glay_unit_add(static_low, static_size, s->clamped);
+        if (glay_unit_cmp(g->high[a], g->low[a]) < 0) {
+          g->low[a] = g->high[a];
+        }
+      }
+      else {
+        /* Centered: the inset-modified containing block is the largest centered on the same point inside the containing
+           block. */
+        GLAY_Unit c = glay_unit_add(static_low, glay_unit_mul_div(static_size, 1, 2, GLAY_ROUND_ZERO, s->clamped), s->clamped);
+        GLAY_Unit half = glay_unit_max_of(glay_unit_min_of(glay_unit_sub(c, g->cb_low[a], s->clamped),
+                                              glay_unit_sub(cb_end, c, s->clamped)),
+            glay_unit_zero());
+        g->center[a] = c;
+        g->low[a] = glay_unit_sub(c, half, s->clamped);
+        g->high[a] = glay_unit_add(c, half, s->clamped);
+      }
+    }
+    else if (glay_unit_cmp(g->high[a], g->low[a]) < 0) {
+      /* A negative size: the weaker inset gives way, the `auto` one, or with neither the containing block's end side. */
+      bool give_high = !g->set_high[a] || (g->set_low[a] && start_is_low(&s->flow, a));
+      if (give_high) {
+        g->high[a] = g->low[a];
+      }
+      else {
+        g->low[a] = g->high[a];
+      }
+    }
+    /* CSS Positioned Layout 3, "Automatic Sizes of Absolutely-Positioned Boxes": neither inset `auto`, an automatic size
+       stretches where the alignment is `stretch`, or is `normal` and the box is not replaced; `auto` margins do not
+       keep it from stretching. */
+    g->stretch[a] = g->set_low[a] && g->set_high[a] &&
+        (g->align[a].stretch || (g->align[a].side == SIDE_NORMAL && !g->replaced));
+  }
+  return GLAY_OK;
+}
+
+static GLAY_Size definite(GLAY_Unit value) {
+  GLAY_Size s;
+  s.kind = GLAY_SIZE_DEFINITE;
+  s.value = value;
+  return s;
+}
+
+/* Ask for the box: its layout, or first its measure where its inline size reads it. */
+static GLAY_Result ask(GLAY_OofSolve * s, GLAY_ModeStep * step, const GLAY_Box * box, Geometry * g, GLAY_Error * error) {
+  const GLAY_FlowProps * props = s->props;
+  int ci = g->cb_inline, bi = 1 - ci;
+  GLAY_Size cb_inline = definite(g->cb_size[ci]), cb_block = definite(g->cb_size[bi]);
+  GLAY_Size room_inline, room_block;
+  GLAY_Size letter = {GLAY_SIZE_INDEFINITE, glay_unit_zero()};
+  GLAY_Unit used = glay_unit_zero();
+  GLAY_SizeValue own[2];
+  GLAY_Ratio ratio;
+  bool ratio_border = false, needs = false;
+  int i = inline_axis(&g->flow), b = 1 - i;
+  GLAY_Result r;
+  room_inline = definite(margin_box_room(g, ci, s->clamped));
+  room_block = definite(margin_box_room(g, bi, s->clamped));
+  if (g->replaced) {
+    GLAY_ReplacedSpace sp;
+    GLAY_LogicalSize size;
+    memset(&sp, 0, sizeof sp);
+    sp.cb_flow = s->flow;
+    sp.percent_inline = cb_inline;
+    sp.percent_block = cb_block;
+    sp.available_inline = room_inline;
+    sp.available_block = room_block;
+    sp.stretch_inline = g->stretch[ci];
+    sp.stretch_block = g->stretch[bi];
+    if ((r = glay__replaced_size(props, box, &sp, &size, s->clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    glay__child_space(&s->flow, cb_inline.value, &cb_block, &room_block, size.inline_size, s->environment, s->scrollport,
+        &s->space);
+    s->space.fixed_block = definite(size.block_size);
+    s->asked = 2;
+    glay_step_layout(step, box, &s->space);
+    return GLAY_OK;
+  }
+  if ((r = glay__read_size(g->style, glay__axis_property(props, &g->flow, true, 0), &own[0], error)) != GLAY_OK ||
+      (r = glay__read_size(g->style, glay__axis_property(props, &g->flow, false, 0), &own[1], error)) != GLAY_OK) {
+    return r;
+  }
+  if (glay__aspect_ratio(props, g->style, &ratio, &ratio_border)) {
+    /* CSS Sizing 4, 5.1 and CSS Positioned Layout 3, 4: with a preferred aspect ratio, `normal` stretches one axis only,
+       and the ratio gives the other; an explicit `stretch` is as written. */
+    bool auto_inline = own[0].kind == GLAY_SV_AUTO || own[0].kind == GLAY_SV_REFUSED;
+    bool auto_block = own[1].kind == GLAY_SV_AUTO || own[1].kind == GLAY_SV_REFUSED;
+    if (auto_block && !auto_inline) {
+      g->stretch[b] = g->stretch[b] && g->align[b].stretch;
+    }
+    else if (auto_inline && !auto_block) {
+      g->stretch[i] = g->stretch[i] && g->align[i].stretch;
+    }
+    else if (auto_inline && auto_block && g->stretch[i] && g->stretch[b] && !g->align[b].stretch) {
+      g->stretch[b] = false;
+    }
+    else if (auto_inline && auto_block && g->stretch[b] && !g->stretch[i] && !g->align[b].stretch) {
+      /* The inline axis is the ratio-dependent one: it reads the stretched block size. */
+      GLAY_Unit margins = glay_unit_add(g->margin_low[b].value, g->margin_high[b].value, s->clamped);
+      letter = definite(glay_unit_max_of(glay_unit_sub(margin_box_room(g, b, s->clamped), margins, s->clamped),
+          glay_unit_zero()));
+      g->stretch[b] = false;
+    }
+  }
+  {
+    GLAY_Size basis = definite(g->cb_size[i]), block_basis = definite(g->cb_size[b]);
+    GLAY_Size block_avail = definite(margin_box_room(g, b, s->clamped));
+    if ((r = glay__fit_inline_size(props, g->style, &g->flow, &cb_inline, &basis, &block_basis, &block_avail, &letter, NULL,
+             margin_box_room(g, i, s->clamped), s->sized ? &s->sizes : NULL, g->stretch[i], &used, &needs, s->clamped,
+             error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  if (needs) {
+    glay__measure_space(&s->flow, &cb_inline, &cb_block, &room_block, s->environment, s->scrollport, &s->space);
+    s->asked = 1;
+    glay_step_measure(step, box, &s->space);
+    return GLAY_OK;
+  }
+  /* The space is in the containing block's flow: an orthogonal box's inline size is its block-axis one, and its own block
+     size fills the containing block's inline axis where it stretches. */
+  glay__child_space(&s->flow, cb_inline.value, &cb_block, &room_block, used, s->environment, s->scrollport, &s->space);
+  s->space.available_inline = room_inline;
+  if (i == ci) {
+    if (g->stretch[b]) {
+      s->space.fixed_block = room_block;
+    }
+  }
+  else {
+    s->space.fixed_block = definite(used);
+    s->space.fixed_inline = room_inline;
+    if (!g->stretch[b]) {
+      s->space.fixed_inline.kind = GLAY_SIZE_INDEFINITE;
+      s->space.fixed_inline.value = glay_unit_zero();
+    }
+  }
+  s->asked = 2;
+  glay_step_layout(step, box, &s->space);
+  return GLAY_OK;
+}
+
+/* Where the box's margin box starts on axis `a`, its size `subject` there and its margins solved (CSS Positioned Layout
+   3, 4 and 5; CSS Box Alignment 3, 4.4). */
+static GLAY_Unit place_axis(const GLAY_OofSolve * s, const Geometry * g, int a, GLAY_Unit subject, bool margins_auto) {
+  bool * clamped = s->clamped;
+  GLAY_Unit low = g->low[a], high = g->high[a];
+  GLAY_Unit at_high = glay_unit_sub(high, subject, clamped);
+  bool start_low = start_is_low(&s->flow, a), open_low, open_high, scrolls;
+  GLAY_Unit start = start_low ? low : at_high, p, limit_low, limit_high;
+  Align al = g->align[a];
+  if (g->set_low[a] != g->set_high[a]) {
+    return g->set_low[a] ? low : at_high;
+  }
+  if (!g->set_low[a]) {
+    if (g->statically[a] == SIDE_CENTER) {
+      return glay_unit_sub(g->center[a], glay_unit_mul_div(subject, 1, 2, GLAY_ROUND_ZERO, clamped), clamped);
+    }
+    return g->statically[a] == SIDE_LOW ? low : at_high;
+  }
+  if (margins_auto) {
+    return low;
+  }
+  if (al.side == SIDE_NORMAL) {
+    return start;
+  }
+  if (al.side == SIDE_LOW) {
+    p = low;
+  }
+  else if (al.side == SIDE_HIGH) {
+    p = at_high;
+  }
+  else {
+    p = glay_unit_add(low, glay_unit_mul_div(glay_unit_sub(at_high, low, clamped), 1, 2, GLAY_ROUND_ZERO, clamped), clamped);
+  }
+  if (glay_unit_cmp(at_high, low) >= 0 || al.safety == GLAY_ALIGN_UNSAFE) {
+    return p; /* it fits */
+  }
+  if (al.safety == GLAY_ALIGN_SAFE) {
+    return start;
+  }
+  /* The default overflow alignment: within the containing block together with the inset-modified one, reaching past the
+     end where that can be scrolled to, keeping as much of the inset-modified one covered as can be; start-aligned in it
+     where the box does not fit even there. */
+  scrolls = s->scrolls && !(s->viewport && g->position == GLAY_POSITION_FIXED);
+  open_low = scrolls && !start_low;
+  open_high = scrolls && start_low;
+  limit_low = glay_unit_min_of(low, g->cb_low[a]);
+  limit_high = glay_unit_max_of(high, glay_unit_add(g->cb_low[a], g->cb_size[a], clamped));
+  if (!open_low && !open_high && glay_unit_cmp(glay_unit_sub(limit_high, limit_low, clamped), subject) < 0) {
+    return start_low ? limit_low : glay_unit_sub(limit_high, subject, clamped);
+  }
+  {
+    GLAY_Unit least = at_high, most = low;
+    if (!open_low) {
+      least = glay_unit_max_of(least, limit_low);
+    }
+    if (!open_high) {
+      most = glay_unit_min_of(most, glay_unit_sub(limit_high, subject, clamped));
+    }
+    return glay_unit_min_of(glay_unit_max_of(p, least), most);
+  }
+}
+
+/* The box has been laid out: solve its `auto` margins, place it, and take what escapes it. */
+static GLAY_Result place_box(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_FragmentBuilder * builder, GLAY_OofList * list,
+    const Geometry * g, const GLAY_LayoutResult * res, GLAY_Error * error) {
+  const GLAY_Fragment * f = glay_layout_result_fragment(res);
+  bool horizontal = inline_axis(&s->flow) == 0;
+  GLAY_Unit width = horizontal ? s->holder.inline_size : s->holder.block_size;
+  GLAY_Unit height = horizontal ? s->holder.block_size : s->holder.inline_size;
+  GLAY_Unit size[2], at[2];
+  GLAY_PhysicalRect p;
+  GLAY_LogicalRect rect;
+  size_t index;
+  GLAY_Result r;
+  physical_size(f, &s->flow, &size[0], &size[1]);
+  for (int a = 0; a < 2; a++) {
+    GLAY_Unit zero = glay_unit_zero(), ms = g->margin_low[a].value, me = g->margin_high[a].value, subject;
+    bool automatic = false;
+    if (g->set_low[a] && g->set_high[a] && (g->margin_low[a].is_auto || g->margin_high[a].is_auto)) {
+      GLAY_Unit rest = glay_unit_sub(glay_unit_sub(glay_unit_sub(margin_box_room(g, a, s->clamped), size[a], s->clamped), ms,
+                                         s->clamped),
+          me, s->clamped);
+      automatic = true;
+      if (g->margin_low[a].is_auto && g->margin_high[a].is_auto) {
+        /* CSS 2 §10.3.7 and §10.6.4: equal, but in the inline axis never negative, where the start one is then zero. */
+        if (a == g->cb_inline && glay_unit_cmp(rest, zero) < 0) {
+          ms = start_is_low(&s->flow, a) ? zero : rest;
+          me = start_is_low(&s->flow, a) ? rest : zero;
+        }
+        else {
+          ms = glay_unit_mul_div(rest, 1, 2, GLAY_ROUND_ZERO, s->clamped);
+          me = glay_unit_sub(rest, ms, s->clamped);
+        }
+      }
+      else if (g->margin_low[a].is_auto) {
+        ms = rest;
+      }
+      else {
+        me = rest;
+      }
+    }
+    subject = glay_unit_add(glay_unit_add(ms, size[a], s->clamped), me, s->clamped);
+    at[a] = glay_unit_add(place_axis(s, g, a, subject, automatic), ms, s->clamped);
+  }
+  p.x = at[0];
+  p.y = at[1];
+  p.width = size[0];
+  p.height = size[1];
+  rect = logical(&s->flow, width, height, &p, s->clamped);
+  index = glay__fragment_builder_child_count(builder);
+  if ((r = glay_fragment_builder_add_child(builder, (GLAY_Fragment *)glay__mutable(f), rect.offset, error)) != GLAY_OK ||
+      (s->viewport && g->position == GLAY_POSITION_FIXED &&
+          (r = glay_fragment_builder_fix_child(builder, index, error)) != GLAY_OK) ||
+      (r = s->took(s->user, res, error)) != GLAY_OK) {
+    return r;
+  }
+  return glay__oof_take(glay_step_allocator(step), list, res, &s->flow, index, s->clamped, error);
+}
+
+GLAY_Result glay__oof_run(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_FragmentBuilder * builder, GLAY_OofList * list,
+    bool * waiting, GLAY_Error * error) {
+  GLAY_Result r;
+  *waiting = false;
+  for (; s->next < list->count; s->next++) {
+    const GLAY_Box * box = list->items[s->next].box;
+    Geometry g;
+    GLAY_Position position;
+    if (list->items[s->next].done) {
+      continue;
+    }
+    position = glay__position(s->props, (const GMARK_CSS_Computed_Style *)glay_box_style(box));
+    if (!(position == GLAY_POSITION_FIXED ? s->fixed : s->absolute)) {
+      continue; /* its containing block is further up */
+    }
+    if (s->asked == 1) {
+      const GLAY_MeasureResult * res = glay_step_child_measure(step);
+      if (!res) {
+        return internal(error, "An out-of-flow box answered a measure with no sizes");
+      }
+      s->absorb(s->user, glay_measure_result_deps(res));
+      s->sizes.min_content = glay_measure_result_min_content(res);
+      s->sizes.max_content = glay_measure_result_max_content(res);
+      s->sized = true;
+      *s->clamped = *s->clamped || glay_measure_result_clamped(res);
+    }
+    if ((r = geometry(s, &list->items[s->next], builder, &g, error)) != GLAY_OK) {
+      return r;
+    }
+    if (g.refused) {
+      if ((r = s->refuse(s->user, box, g.refused, error)) != GLAY_OK) {
+        return r;
+      }
+      list->items[s->next].done = true;
+      continue;
+    }
+    if (s->asked == 2) {
+      const GLAY_LayoutResult * res = glay_step_child_layout(step);
+      if (!res) {
+        return internal(error, "An out-of-flow box answered with no layout");
+      }
+      s->absorb(s->user, glay_layout_result_deps(res));
+      list->items[s->next].done = true;
+      if ((r = place_box(s, step, builder, list, &g, res, error)) != GLAY_OK) {
+        return r;
+      }
+      s->asked = 0;
+      s->sized = false;
+      continue;
+    }
+    if ((r = ask(s, step, box, &g, error)) != GLAY_OK) {
+      return r;
+    }
+    *waiting = true;
+    return GLAY_OK;
+  }
+  return GLAY_OK;
+}

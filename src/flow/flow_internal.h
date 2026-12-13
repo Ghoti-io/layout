@@ -66,7 +66,7 @@ typedef struct GLAY_FlowProps {
   GMARK_CSS_Property_Id aspect_ratio, frame_sizing, image_orientation, image_resolution, object_view_box, appearance;
   GMARK_CSS_Property_Id font_size;
   GMARK_CSS_Property_Id continue_, max_lines, block_ellipsis, text_overflow;
-  GMARK_CSS_Property_Id align_content, justify_self, justify_items, margin_trim, min_intrinsic_sizing;
+  GMARK_CSS_Property_Id align_content, justify_self, justify_items, align_self, align_items, margin_trim, min_intrinsic_sizing;
   GMARK_CSS_Property_Id margin[4];
   GMARK_CSS_Property_Id position;
   GMARK_CSS_Property_Id inset[4]; ///< `top`, `right`, `bottom`, `left`: physical, like every side array.
@@ -169,6 +169,12 @@ void glay__margin_trim(const GLAY_FlowProps * props, const GMARK_CSS_Computed_St
     length, or an explicit min-content, max-content or fit-content) sizes it as its content does. */
 GLAY_Result glay__orthogonal_compressed(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
     const GMARK_CSS_Flow * own, bool * compress, GLAY_Unit * empty, bool * clamped, GLAY_Error * error);
+
+/** One self-alignment or default-alignment value (CSS Box Alignment 3, 6 and 7), read in the containing block's block
+    axis (`block`) or inline axis: `*automatic` for `auto`, `*stretch` for `stretch`, the position in the containing
+    block's writing mode `cb_flow` for a box of writing mode `flow`. */
+void glay__alignment_value(const GMARK_CSS_Value * value, const GMARK_CSS_Flow * cb_flow, const GMARK_CSS_Flow * flow,
+    bool block, GLAY_AlignPosition * position, GLAY_AlignSafety * safety, bool * stretch, bool * automatic);
 
 /** A block-level box's `justify-self` (CSS Box Alignment 3, 6.1, block-level boxes), `auto` taken from `parent`'s
     `justify-items` without its `legacy` keyword (normal when `parent` is NULL), and resolved to the containing block's
@@ -390,6 +396,14 @@ typedef enum GLAY_Position {
 } GLAY_Position;
 
 GLAY_Position glay__position(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
+
+/** Whether an inset of `style` reads an anchor() (CSS Anchor Positioning 1), which anchor positioning (step 4) finds. */
+bool glay__inset_anchored(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
+
+/** One inset of `style`, property `id`: `*set` false for `auto`, and for a percentage of an indefinite size (`basis`
+    NULL). */
+GLAY_Result glay__inset(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id id, const GLAY_Unit * basis, bool * set,
+    GLAY_Unit * out, bool * clamped, GLAY_Error * error);
 
 /** The containing block relative insets resolve against: its flow and content box. The block size is indefinite where a
     percentage of it behaves as `auto`. */
@@ -619,7 +633,8 @@ void glay__child_space(const GMARK_CSS_Flow * flow, GLAY_Unit cb_inline, const G
 GLAY_Result glay__fit_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
     const GMARK_CSS_Flow * flow, const GLAY_Size * cb_inline, const GLAY_Size * basis, const GLAY_Size * block_basis,
     const GLAY_Size * block_avail, const GLAY_Size * letter_block, const GLAY_Size * letter_inline, GLAY_Unit available,
-    const GLAY_Intrinsic * sizes, GLAY_Unit * border_box, bool * needs, bool * clamped, GLAY_Error * error);
+    const GLAY_Intrinsic * sizes, bool stretch_auto, GLAY_Unit * border_box, bool * needs, bool * clamped,
+    GLAY_Error * error);
 
 /** Measure a block-level child of a containing block (design.md §12): the space its parent gives it. `cb_inline` is the
     containing block's inline size, indefinite while the containing block is itself being measured (its children's
@@ -653,6 +668,8 @@ typedef struct GLAY_ReplacedSpace {
   /** `justify-self: stretch` applies to it (CSS Box Alignment 3, 6.1: "When the box's computed width/height ... is
       auto and neither of its margins ... are auto"): its automatic inline size is stretch-fit sizing. */
   bool stretch_inline;
+  /** And its automatic block size: an absolutely positioned box's `align-self: stretch`. */
+  bool stretch_block;
   /** An atomic initial letter's automatic block size, its border box's (inline.c, glay__inline_letter_block()): its
       block size where its computed one is automatic. Indefinite for any other box. */
   GLAY_Size letter_block;
@@ -783,5 +800,78 @@ GLAY_Result glay__counters_settle(GLAY_Counters * counters, size_t from, GLAY_Co
 /** After glay__counters_finish(): whether text settled during the walk lacked a value, and the generation is to be done
     again, the next glay__counters_reset() keeping every counter's starting value from this one. */
 bool glay__counters_again(const GLAY_Counters * counters);
+
+/* ---- absolutely and fixed positioned boxes (absolute.c; CSS Positioned Layout 3) ---- */
+
+/** An out-of-flow box on its way to its containing block, held by a box it passes through. */
+typedef struct GLAY_Oof {
+  const GLAY_Box * box;
+  /** Its static-position rectangle, in the holder's flow, from the border box of the holder fragment's child `child`, or
+      from the holder's own. */
+  GLAY_LogicalRect rect;
+  GMARK_CSS_Flow static_flow; ///< The writing mode of the box the rectangle is in, which aligns in it.
+  const char * unresolved;    ///< Why its static position is not known (static), NULL where it is.
+  size_t child;               ///< SIZE_MAX: `rect` is from the holder's own border box.
+  size_t after;               ///< For one from the holder's own: the holder fragment's children before it.
+  bool done;                  ///< Laid out or refused here: it goes no further.
+} GLAY_Oof;
+
+typedef struct GLAY_OofList {
+  GLAY_Oof * items;
+  size_t count, cap;
+} GLAY_OofList;
+
+GLAY_Result glay__oof_add(const GLAY_Allocator * a, GLAY_OofList * list, const GLAY_Oof * entry, GLAY_Error * error);
+void glay__oof_free(const GLAY_Allocator * a, GLAY_OofList * list);
+
+/** Takes the out-of-flow boxes a child's layout propagated into `list`, their static positions in the holder's flow
+    `flow` and from the child's border box; `child` is the index the child has, or is about to have, among the holder
+    fragment's. */
+GLAY_Result glay__oof_take(const GLAY_Allocator * a, GLAY_OofList * list, const GLAY_LayoutResult * res,
+    const GMARK_CSS_Flow * flow, size_t child, bool * clamped, GLAY_Error * error);
+
+/** The entries not done here, as the holder's layout propagates them, from its border box: `*out`, of `*count` entries,
+    is NULL where there are none, and is the caller's to free with `a`. */
+GLAY_Result glay__oof_outputs(const GLAY_Allocator * a, const GLAY_OofList * list, const GLAY_FragmentBuilder * builder,
+    GLAY_OutOfFlow ** out, size_t * count, bool * clamped, GLAY_Error * error);
+
+/** What a box contains (CSS Positioned Layout 3, 2.1): whether it is the containing block of its absolutely positioned
+    descendants, and of its fixed positioned ones. `*unbuilt`, where a property a later slice builds makes it one, names
+    that (static). */
+void glay__oof_contains(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, bool * absolute, bool * fixed,
+    const char ** unbuilt);
+
+typedef GLAY_Result (*GLAY_OofRefuseFn)(void * user, const GLAY_Box * box, const char * feature, GLAY_Error * error);
+typedef void (*GLAY_OofAbsorbFn)(void * user, const GLAY_Dependencies * deps);
+typedef GLAY_Result (*GLAY_OofTookFn)(void * user, const GLAY_LayoutResult * res, GLAY_Error * error);
+
+/** A containing block's out-of-flow boxes being laid out. The containing block fills the first part once. */
+typedef struct GLAY_OofSolve {
+  const GLAY_FlowProps * props;
+  GMARK_CSS_Flow flow;     ///< The containing block's writing mode, which is the holder fragment's.
+  GLAY_LogicalSize holder; ///< The holder fragment's size.
+  GLAY_LogicalRect cb;     ///< The containing block's rectangle, in the holder.
+  const GLAY_Scrollport * scrollport;
+  const GLAY_Environment * environment;
+  bool absolute, fixed;    ///< Which boxes it is the containing block of.
+  bool scrolls;            ///< What passes the containing block's end sides can be scrolled to.
+  bool viewport;           ///< It is the initial containing block, whose fixed boxes are fixed to the viewport.
+  void * user;
+  GLAY_OofRefuseFn refuse;
+  GLAY_OofAbsorbFn absorb;
+  GLAY_OofTookFn took;     ///< A child's whole layout, for its refusals.
+  bool * clamped;
+  /* What the solver keeps between asks. */
+  size_t next;
+  uint8_t asked;           ///< 0 none, 1 a measure, 2 a layout.
+  bool sized;
+  GLAY_Intrinsic sizes;
+  GLAY_ConstraintSpace space;
+} GLAY_OofSolve;
+
+/** Lays the entries of `list` the containing block contains into `builder`. `*waiting`: a child was asked for; call again
+    with its answer. */
+GLAY_Result glay__oof_run(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_FragmentBuilder * builder, GLAY_OofList * list,
+    bool * waiting, GLAY_Error * error);
 
 #endif // GHOTI_IO_GLAY_FLOW_INTERNAL_H

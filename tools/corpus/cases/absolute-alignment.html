@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>absolute-alignment</title>
+<meta name="spec" content="css-align-3 #justify-abspos; css-align-3 #overflow-values; css-position-3 #abspos-layout">
+<meta name="assert" content="With both insets given self-alignment places the box in the inset-modified containing block; safe start-aligns an overflowing box, unsafe keeps the alignment, and by default it is kept within the containing block.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.cb { position: relative; width: 200px; height: 100px; border: 1px solid; margin: 0 0 4px 100px; }
+.a { position: absolute; width: 40px; height: 20px; }
+</style>
+<div id=cb class=cb><div id=a0 class=a style="inset:0 0 0 0;justify-self:center"></div><div id=a1 class=a style="inset:0;justify-self:right"></div><div id=a2 class=a style="inset:0;justify-self:self-end;direction:rtl"></div><div id=a3 class=a style="inset:0;justify-self:end;align-self:flex-end"></div><div id=a4 class=a style="inset:0;justify-self:last baseline;align-self:baseline"></div><div id=a5 class=a style="left:80px;right:80px;top:30px;bottom:30px;justify-self:center;align-self:center"></div><div id=a6 class=a style="left:0;right:180px;top:0;bottom:90px;justify-self:center;align-self:center"></div><div id=a7 class=a style="left:0;right:180px;top:0;bottom:90px;justify-self:safe center;align-self:safe end"></div><div id=a8 class=a style="left:0;right:180px;top:0;bottom:90px;justify-self:unsafe center;align-self:unsafe end"></div><div id=a9 class=a style="left:180px;right:0;top:90px;bottom:0;justify-self:center;align-self:center"></div><div id=a10 class=a style="left:80px;right:100px;justify-self:end;width:250px"></div><div id=a11 class=a style="left:100px;right:80px;justify-self:start;width:250px"></div><div id=a12 class=a style="inset:0;justify-self:normal;align-self:normal"></div></div><div id=items class=cb style="justify-items:center;align-items:end"><div id=i0 class=a style="inset:0"></div><div id=i1 class=a style="inset:0;justify-self:auto"></div><div id=i2 class=a style="inset:0;justify-self:start"></div></div>

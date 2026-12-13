@@ -109,7 +109,7 @@ bool glay__ruby_run_start(const GLAY_InlineEnv * env, const GLAY_Box * box) {
   if (parent != GLAY_RUBY_NONE && parent != GLAY_RUBY_BASE && parent != GLAY_RUBY_BASE_CONTAINER) {
     return false;
   }
-  for (const GLAY_Box * k = glay_box_first_child(p); k && k != box; k = glay_box_next_sibling(k)) {
+  for (const GLAY_Box * k = glay__inflow_first(p); k && k != box; k = glay__inflow_next(k)) {
     if (misparented(env, k)) {
       in_run = true;
     }
@@ -175,7 +175,7 @@ static void items_free(Fix * f, Items * it) {
 static GLAY_Result items_of(Fix * f, const GLAY_Box * first, const GLAY_Box * last, bool bases, Items * out) {
   const GLAY_InlineEnv * env = f->env;
   GLAY_Result r;
-  for (const GLAY_Box * k = first; k; k = k == last ? NULL : glay_box_next_sibling(k)) {
+  for (const GLAY_Box * k = first; k; k = k == last ? NULL : glay__inflow_next(k)) {
     GLAY_RubyRole role = glay__ruby_role(env, k);
     if (internal(role) && !(bases && role != GLAY_RUBY_BASE)) {
       Item item;
@@ -426,7 +426,7 @@ static GLAY_Result level_items(Fix * f, const Items * ruby_items, const Level * 
     }
     return GLAY_OK;
   }
-  if ((r = items_of(f, glay_box_first_child(lv->box), NULL, false, out)) != GLAY_OK) {
+  if ((r = items_of(f, glay__inflow_first(lv->box), NULL, false, out)) != GLAY_OK) {
     return r;
   }
   /* 2.2 step 2: a ruby base, base container or annotation container in an annotation container is improperly
@@ -487,7 +487,7 @@ static GLAY_Result segment_pair(Fix * f, const Items * items, const Segment * sg
     }
   }
   if (sg->bc) {
-    if ((r = items_of(f, glay_box_first_child(sg->bc), NULL, true, &bc_items)) != GLAY_OK) {
+    if ((r = items_of(f, glay__inflow_first(sg->bc), NULL, true, &bc_items)) != GLAY_OK) {
       goto done;
     }
     space_fix(&bc_items, false);
@@ -655,7 +655,7 @@ static GLAY_Result segment_pair(Fix * f, const Items * items, const Segment * sg
       }
       memset(&a, 0, sizeof a);
       a.box = it->kind == IT_TEXT ? it->first : NULL;
-      a.first = a.box ? glay_box_first_child(a.box) : it->first;
+      a.first = a.box ? glay__inflow_first(a.box) : it->first;
       a.last = a.box ? NULL : it->last;
       a.container = sg->levels[l].box;
       a.segment = seg;
@@ -790,7 +790,7 @@ static GLAY_Result segments_of(Fix * f, const Items * items) {
    container wraps (2.2 step 2), among the siblings to `last` (to the end when NULL). */
 static const GLAY_Box * run_end(const GLAY_InlineEnv * env, const GLAY_Box * first, const GLAY_Box * last) {
   const GLAY_Box * end = first;
-  for (const GLAY_Box * k = first; k; k = k == last ? NULL : glay_box_next_sibling(k)) {
+  for (const GLAY_Box * k = first; k; k = k == last ? NULL : glay__inflow_next(k)) {
     if (misparented(env, k)) {
       end = k;
     }
@@ -841,18 +841,18 @@ GLAY_Result glay__ruby_plan(const GLAY_InlineEnv * env, const GLAY_Box * ruby, c
   f.error = error;
   out->ruby = ruby;
   if (ruby) {
-    out->first = glay_box_first_child(ruby);
+    out->first = glay__inflow_first(ruby);
     out->last = NULL;
     r = items_of(&f, out->first, NULL, false, &items);
   }
   else if (first && glay__ruby_principal(env, glay_box_parent(first))) {
     /* The anonymous ruby container of a principal box (CSS Ruby 1, 2.1.2): its children, all of them. */
     const GLAY_Box * last = first;
-    if (first != glay_box_first_child(glay_box_parent(first))) {
+    if (first != glay__inflow_first(glay_box_parent(first))) {
       return fail(error, GLAY_ERR_INTERNAL, "A principal box's ruby begins after its first child", NULL);
     }
-    while (glay_box_next_sibling(last)) {
-      last = glay_box_next_sibling(last);
+    while (glay__inflow_next(last)) {
+      last = glay__inflow_next(last);
     }
     out->first = first;
     out->last = last;
@@ -895,7 +895,7 @@ GLAY_Result glay__ruby_plan_run(const GLAY_InlineEnv * env, const GLAY_Box * fir
 
 /* Whether `last` is `first` or one of its later siblings. */
 static bool run_reaches(const GLAY_Box * first, const GLAY_Box * last) {
-  for (const GLAY_Box * k = first; k; k = glay_box_next_sibling(k)) {
+  for (const GLAY_Box * k = first; k; k = glay__inflow_next(k)) {
     if (k == last) {
       return true;
     }

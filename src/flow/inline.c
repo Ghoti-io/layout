@@ -417,17 +417,17 @@ bool glay__inline_atomic(const GLAY_InlineEnv * env, const GLAY_Box * box) {
 /* The box after `k` in a walk of an inline formatting context: into an inline box (when `into`), never into an atomic
    inline, which holds its own. */
 static const GLAY_Box * ifc_next(const GLAY_InlineEnv * env, const GLAY_Box * owner, const GLAY_Box * k, bool into) {
-  if (into && glay_box_mode(k) == &env->inline_mode && glay_box_first_child(k)) {
-    return glay_box_first_child(k);
+  if (into && glay_box_mode(k) == &env->inline_mode && glay__inflow_first(k)) {
+    return glay__inflow_first(k);
   }
-  while (k != owner && !glay_box_next_sibling(k)) {
+  while (k != owner && !glay__inflow_next(k)) {
     k = glay_box_parent(k);
   }
-  return k == owner ? NULL : glay_box_next_sibling(k);
+  return k == owner ? NULL : glay__inflow_next(k);
 }
 
 const GLAY_Box * glay__inline_next_atom(const GLAY_InlineEnv * env, const GLAY_Box * owner, const GLAY_Box * after) {
-  const GLAY_Box * k = after ? ifc_next(env, owner, after, false) : glay_box_first_child(owner);
+  const GLAY_Box * k = after ? ifc_next(env, owner, after, false) : glay__inflow_first(owner);
   while (k && glay_box_mode(k) != &env->atomic_mode) {
     k = ifc_next(env, owner, k, true);
   }
@@ -452,9 +452,9 @@ bool glay__inline_initial_applies(const GLAY_InlineEnv * env, const GLAY_Box * b
      'initial-letter' value of normal". An outside marker is placed outside its list item, not in its line. */
   for (const GLAY_Box * k = box;;) {
     const GLAY_Box * parent = glay_box_parent(k);
-    const GLAY_Box * first = parent ? glay_box_first_child(parent) : NULL;
+    const GLAY_Box * first = parent ? glay__inflow_first(parent) : NULL;
     while (first && first != k && glay__inline_outside_marker(env, first)) {
-      first = glay_box_next_sibling(first);
+      first = glay__inflow_next(first);
     }
     if (first != k) {
       return false;
@@ -470,12 +470,12 @@ bool glay__inline_initial_applies(const GLAY_InlineEnv * env, const GLAY_Box * b
 }
 
 bool glay__inline_owner(const GLAY_InlineEnv * env, const GLAY_Box * box) {
-  const GLAY_Box * k = glay_box_first_child(box);
+  const GLAY_Box * k = glay__inflow_first(box);
   size_t n = 0;
   bool marker = false;
   while (k && glay__inline_outside_marker(env, k)) {
     marker = true;
-    k = glay_box_next_sibling(k);
+    k = glay__inflow_next(k);
   }
   if (k) {
     return glay__inline_level(env, k);
@@ -499,22 +499,22 @@ static bool same_context_block(const GLAY_InlineEnv * env, const GLAY_Box * k) {
 }
 
 const GLAY_Box * glay__inline_first_line_child(const GLAY_InlineEnv * env, const GLAY_Box * box) {
-  const GLAY_Box * k = glay_box_first_child(box);
+  const GLAY_Box * k = glay__inflow_first(box);
   if (glay__inline_owner(env, box)) {
     return NULL;
   }
   while (k && glay__inline_outside_marker(env, k)) {
-    k = glay_box_next_sibling(k); /* placed outside its list item, not in its flow */
+    k = glay__inflow_next(k); /* placed outside its list item, not in its flow */
   }
   return k && same_context_block(env, k) ? k : NULL;
 }
 
 const GLAY_Box * glay__inline_last_line_child(const GLAY_InlineEnv * env, const GLAY_Box * box) {
-  const GLAY_Box * k = glay_box_first_child(box), * last = NULL;
+  const GLAY_Box * k = glay__inflow_first(box), * last = NULL;
   if (glay__inline_owner(env, box)) {
     return NULL;
   }
-  for (; k; k = glay_box_next_sibling(k)) {
+  for (; k; k = glay__inflow_next(k)) {
     if (!glay__inline_outside_marker(env, k)) {
       last = k;
     }
@@ -2415,14 +2415,14 @@ bool glay__inline_reads_column(const GLAY_InlineEnv * env, const GLAY_Box * box)
 }
 
 bool glay__inline_reads_columns(const GLAY_InlineEnv * env, const GLAY_Box * owner) {
-  const GLAY_Box * k = glay_box_first_child(owner);
+  const GLAY_Box * k = glay__inflow_first(owner);
   while (k) {
-    const GLAY_Box * next = glay_box_mode(k) == &env->inline_mode ? glay_box_first_child(k) : NULL;
+    const GLAY_Box * next = glay_box_mode(k) == &env->inline_mode ? glay__inflow_first(k) : NULL;
     if (glay__inline_reads_column(env, k)) {
       return true;
     }
     while (!next && k != owner) {
-      next = glay_box_next_sibling(k);
+      next = glay__inflow_next(k);
       k = next ? k : glay_box_parent(k);
     }
     k = next;
@@ -2489,7 +2489,7 @@ static GLAY_Result content_walk(GLAY_InlineEnv * env, AnnMake * m, const GLAY_Bo
       }
       m->boxes[x - 1].end = m->text.n;
       cur = m->boxes[x - 1].parent;
-      k = cur == base && k == last ? NULL : glay_box_next_sibling(k);
+      k = cur == base && k == last ? NULL : glay__inflow_next(k);
       continue;
     }
     const GMARK_CSS_Computed_Style * cs = cur ? m->boxes[cur - 1].style : m->as;
@@ -2517,14 +2517,14 @@ static GLAY_Result content_walk(GLAY_InlineEnv * env, AnnMake * m, const GLAY_Bo
       }
       else if ((r = box_put(env, m, k, s, ANN_BOX_INLINE, cur, &x, error)) == GLAY_OK) {
         cur = x;
-        k = glay_box_first_child(k);
+        k = glay__inflow_first(k);
         continue;
       }
     }
     if (r != GLAY_OK || !taken(*v)) {
       return r;
     }
-    k = cur == base && k == last ? NULL : glay_box_next_sibling(k);
+    k = cur == base && k == last ? NULL : glay__inflow_next(k);
   }
 }
 
@@ -2618,8 +2618,8 @@ static GLAY_Result nested_put(GLAY_InlineEnv * env, const GLAY_Box * k, const GL
         goto done;
       }
       in_box[i] = x;
-      if (glay_box_first_child(base->first) &&
-          ((r = content_walk(env, m, glay_box_first_child(base->first), NULL, x, v, error)) != GLAY_OK || !taken(*v))) {
+      if (glay__inflow_first(base->first) &&
+          ((r = content_walk(env, m, glay__inflow_first(base->first), NULL, x, v, error)) != GLAY_OK || !taken(*v))) {
         goto done;
       }
       m->boxes[x - 1].end = m->text.n;
@@ -3852,13 +3852,13 @@ static GLAY_Result leave(Build * b, size_t i, GLAY_Error * error) {
    content it starts with. A first line inside a block-level descendant is that descendant's, which the marker is
    aligned with but does not join (design.md §12, list markers). NULL: none. */
 static const GLAY_Box * hosted_marker(const GLAY_InlineEnv * env, const GLAY_Box * owner) {
-  const GLAY_Box * k = glay_box_first_child(owner);
+  const GLAY_Box * k = glay__inflow_first(owner);
   const GLAY_Box * parent = glay_box_parent(owner);
   if (k && glay__inline_outside_marker(env, k)) {
     return k;
   }
-  if (glay_box_anonymous(owner) && parent && (k = glay_box_first_child(parent)) != NULL && glay__inline_outside_marker(env, k) &&
-      glay_box_next_sibling(k) == owner) {
+  if (glay_box_anonymous(owner) && parent && (k = glay__inflow_first(parent)) != NULL && glay__inline_outside_marker(env, k) &&
+      glay__inflow_next(k) == owner) {
     return k;
   }
   return NULL;
@@ -4350,11 +4350,11 @@ static GLAY_Result collect_run(Build * b, const GLAY_Box * k, const GLAY_Box * l
           }
           b->letter.atom_count = b->atom_next - b->letter.atom_first;
         }
-        else if (role == GLAY_RUBY_PRINCIPAL && glay_box_first_child(k)) {
+        else if (role == GLAY_RUBY_PRINCIPAL && glay__inflow_first(k)) {
           /* A run-in ruby's principal box: its children are its anonymous ruby container's (CSS Ruby 1, 2.1.2). */
           const GLAY_Box * end = NULL;
           bool held = false;
-          if ((r = ruby_collect(b, NULL, glay_box_first_child(k), cur, &held, &end, error)) != GLAY_OK) {
+          if ((r = ruby_collect(b, NULL, glay__inflow_first(k), cur, &held, &end, error)) != GLAY_OK) {
             return r;
           }
           descend = !held;
@@ -4366,9 +4366,9 @@ static GLAY_Result collect_run(Build * b, const GLAY_Box * k, const GLAY_Box * l
           /* An inline ::before, ::after or ::marker: its content is its text, which leave() adds after its children (an
              inline list item ::before's ::marker). */
           b->elems[cur].tail = true;
-          descend = glay_box_first_child(k) != NULL;
+          descend = glay__inflow_first(k) != NULL;
         }
-        else if (glay_box_first_child(k)) {
+        else if (glay__inflow_first(k)) {
           descend = true;
         }
         if (!descend) {
@@ -4383,17 +4383,17 @@ static GLAY_Result collect_run(Build * b, const GLAY_Box * k, const GLAY_Box * l
       return fail(error, GLAY_ERR_INTERNAL, "A block-level box among inline-level ones", NULL);
     }
     if (descend) {
-      k = glay_box_first_child(k);
+      k = glay__inflow_first(k);
       continue;
     }
     /* On to the next box: the next sibling, or up out of the inline boxes that end here; the run ends at `last`. */
     for (;;) {
       if (glay_box_parent(k) == top) {
-        k = k == last ? NULL : glay_box_next_sibling(k);
+        k = k == last ? NULL : glay__inflow_next(k);
         break;
       }
-      if (glay_box_next_sibling(k)) {
-        k = glay_box_next_sibling(k);
+      if (glay__inflow_next(k)) {
+        k = glay__inflow_next(k);
         break;
       }
       k = glay_box_parent(k);
@@ -4413,7 +4413,7 @@ static GLAY_Result collect(Build * b, const GLAY_Box * owner, GLAY_Error * error
   size_t n = 0;
   const char * t;
   GLAY_Result r;
-  if (m && (((t = glay_box_text(m, &n)) != NULL && n) || glay_box_first_child(m))) {
+  if (m && (((t = glay_box_text(m, &n)) != NULL && n) || glay__inflow_first(m))) {
     /* The outside marker's part in the first line box: an object of no advance, as tall as the marker's own line (CSS
        Lists 3, 3.5: its size "may affect ... the height of its first line box"), at the paragraph's start. A marker
        with an image holds it and its text as children. */
@@ -4422,19 +4422,19 @@ static GLAY_Result collect(Build * b, const GLAY_Box * owner, GLAY_Error * error
     }
     b->info[b->count - 1].marker = m;
   }
-  if (glay__ruby_principal(env, owner) && glay_box_first_child(owner)) {
+  if (glay__ruby_principal(env, owner) && glay__inflow_first(owner)) {
     /* A block ruby's principal box: its children are its anonymous ruby container's (CSS Ruby 1, 2.1.2), laid out as
        the inline boxes they are where it is refused. */
     const GLAY_Box * end = NULL;
     bool held = false;
-    if ((r = ruby_collect(b, NULL, glay_box_first_child(owner), SIZE_MAX, &held, &end, error)) != GLAY_OK) {
+    if ((r = ruby_collect(b, NULL, glay__inflow_first(owner), SIZE_MAX, &held, &end, error)) != GLAY_OK) {
       return r;
     }
-    if (!held && (r = collect_run(b, glay_box_first_child(owner), NULL, SIZE_MAX, NULL, error)) != GLAY_OK) {
+    if (!held && (r = collect_run(b, glay__inflow_first(owner), NULL, SIZE_MAX, NULL, error)) != GLAY_OK) {
       return r;
     }
   }
-  else if ((r = collect_run(b, glay_box_first_child(owner), NULL, SIZE_MAX, NULL, error)) != GLAY_OK) {
+  else if ((r = collect_run(b, glay__inflow_first(owner), NULL, SIZE_MAX, NULL, error)) != GLAY_OK) {
     return r;
   }
   while (b->ocount) {
@@ -6368,7 +6368,7 @@ static GLAY_Result marker_object(Build * b, size_t span, GLAYINLINE_TextStyle * 
   const GLAY_FontEntry * f = NULL;
   double size = 0, lh, asc, desc, half, ascent, descent, image = 0;
   GLAY_Result r;
-  for (const GLAY_Box * k = glay_box_first_child(b->info[span].marker); k; k = glay_box_next_sibling(k)) {
+  for (const GLAY_Box * k = glay__inflow_first(b->info[span].marker); k; k = glay__inflow_next(k)) {
     if (glay__box_replaced(k)) {
       /* Its size does not depend on the marker's (an anonymous replaced element is sized by the default sizing
          algorithm alone, glay__replaced_size()), so no containing block size is given. */
@@ -7579,8 +7579,8 @@ static GLAY_Result decorations_make(Para * p, GLAY_Error * error) {
           return r;
         }
       }
-      if (glay__inline_atomic(b->env, k)) {
-        break;
+      if (glay__inline_atomic(b->env, k) || glay__box_out_of_flow(k)) {
+        break; /* decorations propagate to neither (CSS Text Decoration 4, 2.1) */
       }
     }
   }
@@ -8905,13 +8905,13 @@ static unsigned block_trim(const GLAY_InlineEnv * env, const GLAY_Box * box) {
     if (!glay_box_anonymous(b)) {
       bits |= trim_bits(env, (const GMARK_CSS_Computed_Style *)glay_box_style(b)) & open;
     }
-    if (!parent || glay__inline_atomic(env, b)) {
+    if (!parent || glay__inline_atomic(env, b) || glay__box_out_of_flow(b)) {
       break;
     }
-    if (glay_box_next_sibling(b)) {
+    if (glay__inflow_next(b)) {
       open &= ~(unsigned)GLAYINLINE_WHITE_SPACE_TRIM_DISCARD_INNER_END;
     }
-    for (const GLAY_Box * k = glay_box_first_child(parent); k && k != b; k = glay_box_next_sibling(k)) {
+    for (const GLAY_Box * k = glay__inflow_first(parent); k && k != b; k = glay__inflow_next(k)) {
       if (!glay__inline_outside_marker(env, k)) {
         open &= ~(unsigned)GLAYINLINE_WHITE_SPACE_TRIM_DISCARD_INNER_START;
       }

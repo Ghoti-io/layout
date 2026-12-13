@@ -183,6 +183,7 @@ typedef struct Child {
   GLAY_Fragment * fragment;
   GLAY_LogicalOffset offset;
   bool suppressed; /* visually suppressed (CSS Overflow 4): no part in the parent's overflow */
+  bool fixed;      /* fixed to the viewport: it does not scroll with it */
 } Child;
 
 /* A sticky mark, shared by the entries made of it (a list is copied into each ancestor's). */
@@ -212,6 +213,7 @@ typedef struct Sticky {
   bool own_content;   /* `containing` is this fragment's own content box, set as it was sealed */
   bool follows;       /* `parent` is a sibling it is in (an inline box's fragment on its line), not one it is inside */
   bool contained;     /* `containing` is set */
+  bool fixed;         /* it is in a child fixed to the viewport, which scrolling the viewport does not move */
   Area box, containing;
   bool set[4];        /* the insets against this fragment's scrollport, where it claims an axis */
   GLAY_Unit inset[4];
@@ -386,6 +388,7 @@ GLAY_Result glay_fragment_builder_add_child(GLAY_FragmentBuilder * builder, GLAY
   builder->children[builder->child_count].fragment = glay_fragment_ref(child);
   builder->children[builder->child_count].offset = offset;
   builder->children[builder->child_count].suppressed = false;
+  builder->children[builder->child_count].fixed = false;
   builder->child_count++;
   return GLAY_OK;
 }
@@ -396,6 +399,15 @@ GLAY_Result glay_fragment_builder_suppress_child(GLAY_FragmentBuilder * builder,
     return GLAY_ERR_INVALID;
   }
   builder->children[index].suppressed = true;
+  return GLAY_OK;
+}
+
+GLAY_Result glay_fragment_builder_fix_child(GLAY_FragmentBuilder * builder, size_t index, GLAY_Error * error) {
+  if (!builder || index >= builder->child_count) {
+    fail(error, GLAY_ERR_INVALID, "No child of the fragment has that index", "index");
+    return GLAY_ERR_INVALID;
+  }
+  builder->children[index].fixed = true;
   return GLAY_OK;
 }
 
@@ -485,6 +497,10 @@ size_t glay__fragment_builder_child_count(const GLAY_FragmentBuilder * builder) 
 
 bool glay__fragment_builder_child_suppressed(const GLAY_FragmentBuilder * builder, size_t index) {
   return index < builder->child_count && builder->children[index].suppressed;
+}
+
+bool glay__fragment_builder_child_fixed(const GLAY_FragmentBuilder * builder, size_t index) {
+  return index < builder->child_count && builder->children[index].fixed;
 }
 
 const GLAY_Fragment * glay__fragment_builder_child(const GLAY_FragmentBuilder * builder, size_t index, GLAY_LogicalOffset * offset) {
@@ -1631,6 +1647,10 @@ bool glay_fragment_child_suppressed(const GLAY_Fragment * fragment, size_t index
   return index < fragment->child_count && fragment->children[index].suppressed;
 }
 
+bool glay_fragment_child_fixed(const GLAY_Fragment * fragment, size_t index) {
+  return fragment && index < fragment->child_count && fragment->children[index].fixed;
+}
+
 GLAY_Baselines glay_fragment_baselines(const GLAY_Fragment * fragment) {
   return fragment->baselines;
 }
@@ -2174,6 +2194,7 @@ static bool sticky_gather(const GLAY_FragmentBuilder * builder, GLAY_Fragment * 
           e->parent = SIZE_MAX;
           e->group = SIZE_MAX;
           e->pending = AXIS_X | AXIS_Y;
+          e->fixed = builder->children[i].fixed;
           e->box = where;
           at[i] = kept++;
         }
@@ -2201,6 +2222,7 @@ static bool sticky_gather(const GLAY_FragmentBuilder * builder, GLAY_Fragment * 
         e->group = from->group != SIZE_MAX && map[from->group] != SIZE_MAX ? map[from->group] : SIZE_MAX;
         e->child = i;
         e->inner = j;
+        e->fixed = from->fixed || builder->children[i].fixed;
         if (from->parent != SIZE_MAX && map[from->parent] != SIZE_MAX) {
           e->parent = map[from->parent];
         }
@@ -2401,16 +2423,18 @@ GLAY_Result glay_fragment_sticky_shifts(const GLAY_Fragment * fragment, const GL
     GLAY_Unit px = e->parent == SIZE_MAX ? glay_unit_zero() : shift[e->parent][0];
     GLAY_Unit py = e->parent == SIZE_MAX ? glay_unit_zero() : shift[e->parent][1];
     GLAY_Unit own_x = glay_unit_zero(), own_y = glay_unit_zero();
+    /* What scrolling does to where this one is seen: nothing to one in a box fixed to the viewport. */
+    GLAY_Unit sx = e->fixed ? glay_unit_zero() : mx, sy = e->fixed ? glay_unit_zero() : my;
     if (e->group != SIZE_MAX) {
       own_x = own[e->group][0];
       own_y = own[e->group][1];
     }
     else if (e->claimed && e->mark) {
       const GLAY_StickyMark * m = &e->mark->m;
-      GLAY_Unit dx = glay_unit_add(mx, px, &clamped), dy = glay_unit_add(my, py, &clamped);
+      GLAY_Unit dx = glay_unit_add(sx, px, &clamped), dy = glay_unit_add(sy, py, &clamped);
       /* The containing block of one in a sticky inline box does not move with that box. */
-      GLAY_Unit cx = glay_unit_add(e->containing.x, e->follows ? mx : dx, &clamped);
-      GLAY_Unit cy = glay_unit_add(e->containing.y, e->follows ? my : dy, &clamped);
+      GLAY_Unit cx = glay_unit_add(e->containing.x, e->follows ? sx : dx, &clamped);
+      GLAY_Unit cy = glay_unit_add(e->containing.y, e->follows ? sy : dy, &clamped);
       if (e->claimed & AXIS_X) {
         own_x = sticky_axis(glay_unit_add(e->box.x, dx, &clamped), e->box.width, m->margin[GMARK_CSS_SIDE_LEFT],
             m->margin[GMARK_CSS_SIDE_RIGHT], cx, glay_unit_add(cx, e->containing.width, &clamped), port.x,

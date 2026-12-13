@@ -1198,6 +1198,12 @@ static bool ledger_refused(void * user, const GLAY_PropertyEntry * e) {
       places_in_parent(e->name)) {
     return true; /* an embedded root is placed by the rectangle it is given, not by these */
   }
+  if ((strcmp(e->name, "float") == 0 || strcmp(e->name, "clear") == 0)) {
+    GLAY_Position position = glay__position(&w->c->props, w->style);
+    if (position == GLAY_POSITION_ABSOLUTE || position == GLAY_POSITION_FIXED) {
+      return true; /* `float` computes to none on an out-of-flow box (CSS 2 §9.7), and no float is in its way */
+    }
+  }
   if (w->base) {
     GMARK_CSS_Property_Id id = gmark_css_registry_find_property(w->c->registry, e->name, strlen(e->name));
     if (id == GMARK_CSS_PROPERTY_NONE || values_equal(gmark_css_computed_root(w->style, id), gmark_css_computed_root(w->base, id))) {
@@ -1215,8 +1221,15 @@ static GLAY_Result position_check(GLAY_Context * c, GLAY_Node node, GLAY_Pseudo 
   case GLAY_POSITION_STATIC:
   case GLAY_POSITION_RELATIVE:
   case GLAY_POSITION_STICKY: return GLAY_OK;
-  case GLAY_POSITION_ABSOLUTE: return refuse(c, node, pseudo, "position: absolute", "4", error);
-  case GLAY_POSITION_FIXED: return refuse(c, node, pseudo, "position: fixed", "4", error);
+  case GLAY_POSITION_ABSOLUTE:
+  case GLAY_POSITION_FIXED: break;
+  }
+  GLAY_Result r;
+  if (glay__inset_anchored(&c->props, style) && (r = refuse(c, node, pseudo, "anchor()", "4", error)) != GLAY_OK) {
+    return r;
+  }
+  if (glay__motion_any(&c->props, style)) {
+    return refuse(c, node, pseudo, "offset-path on an absolutely positioned box", "4", error);
   }
   return GLAY_OK;
 }
@@ -1355,6 +1368,7 @@ typedef struct Made {
   bool skips;          /* it skips its contents (CSS Containment 2, 4): they generate no boxes */
   GLAY_BoxSkip skip;   /* that, for the box (with its last remembered size), whether or not it has contents to skip */
   bool style_contain;  /* style containment (3.4): counters inside are scoped to it */
+  GLAY_OutOfFlowBox oof; /* absolutely or fixed positioned, and what it was in flow */
 } Made;
 
 static GLAY_Result ensure_ifc(GLAY_Context * c, size_t block, bool * settable, GLAY_Error * error);
@@ -1813,6 +1827,47 @@ done:
   return r;
 }
 
+/* Whether a keyword of `v`, a display value, is `word`. */
+static bool display_has(const GMARK_CSS_Value * v, const char * word) {
+  if (v && v->kind == GMARK_CSS_VAL_LIST) {
+    for (size_t i = 0; i < v->child_count; i++) {
+      if (glay__is_keyword(&v->children[i], word)) {
+        return true;
+      }
+    }
+    return false;
+  }
+  return glay__is_keyword(v, word);
+}
+
+/* Where an absolutely positioned box would be were it in flow, by the `display` it would have there, its computed one
+   having been blockified (CSS Positioned Layout 3, the static position: the hypothetical box). */
+static GLAY_OutOfFlowBox display_before(const GMARK_CSS_Computed_Style * style) {
+  static const char * const inlines[] = {"inline", "inline-block", "inline-table", "inline-flex", "inline-grid", "ruby",
+      "ruby-base", "ruby-text", "ruby-base-container", "ruby-text-container", "math", "-webkit-inline-box",
+      "-webkit-inline-flex"};
+  static const char * const blocks[] = {"block", "flow-root", "table", "flex", "grid", "list-item", "flow", "-webkit-box",
+      "-webkit-flex"};
+  const GMARK_CSS_Value * v = gmark_css_computed_static_display(style);
+  if (!v || display_has(v, "run-in")) {
+    return GLAY_OOF_WAS_UNKNOWN;
+  }
+  if (display_has(v, "block")) {
+    return GLAY_OOF_WAS_BLOCK; /* `block ruby`, `block flow-root` */
+  }
+  for (size_t i = 0; i < sizeof inlines / sizeof inlines[0]; i++) {
+    if (display_has(v, inlines[i])) {
+      return GLAY_OOF_WAS_INLINE;
+    }
+  }
+  for (size_t i = 0; i < sizeof blocks / sizeof blocks[0]; i++) {
+    if (display_has(v, blocks[i])) {
+      return GLAY_OOF_WAS_BLOCK;
+    }
+  }
+  return GLAY_OOF_WAS_UNKNOWN; /* a table part: the table it would be wrapped in is step 7's */
+}
+
 static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Flow * parent_flow,
     bool is_root, GLAY_FillQuirk fill, const Place * place, Made * out, GLAY_Error * error) {
   /* A sizing value a later step builds (glay__read_size()), by property: anchor-size(). */
@@ -1878,6 +1933,17 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
     r = refuse(c, n, pseudo, display.feature, display.step, error);
     goto done;
   }
+  if (!embedded_root && display.kind != GLAY_DISPLAY_CONTENTS && !glay__pseudo_marker(pseudo)) {
+    GLAY_Position at = glay__position(&c->props, style);
+    if (at == GLAY_POSITION_ABSOLUTE || at == GLAY_POSITION_FIXED) {
+      if (!is_root) {
+        out->oof = display_before(style);
+      }
+      else if ((r = refuse(c, n, pseudo, "position: absolute or fixed on the root element", "4", error)) != GLAY_OK) {
+        goto done;
+      }
+    }
+  }
   if (pseudo == GLAY_PSEUDO_DEFAULT_SUMMARY && display.run_in) {
     /* Only the shadow tree's rules style it (`display: list-item`), and `display` is not inherited. */
     r = fail(error, GLAY_ERR_INTERNAL, "markup gave a details' default summary a run-in display, which no rule of it sets", "display");
@@ -1918,6 +1984,10 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
     if ((r = c->tree->html_rendering(c->tree->user, n, &out->html, error)) != GLAY_OK) {
       goto done;
     }
+  }
+  if (out->oof && (display.kind == GLAY_DISPLAY_INLINE || display.kind == GLAY_DISPLAY_INLINE_BLOCK) && !place->ruby) {
+    r = fail(error, GLAY_ERR_INTERNAL, "markup did not blockify an absolutely positioned box", "display");
+    goto done;
   }
   if (!embedded_root) {
     bool replaced = false;
@@ -2084,8 +2154,13 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
      column spanner: here an inline-level body is an inline box, which takes no fill mode, and `position`, `float` and
      `column-span` are refused by the ledger unless initial (a refused value reads as its initial value), so the
      conditions hold. The step that builds each of them adds its condition here (design.md §12). */
+  if (out->oof) {
+    fill = GLAY_FILL_NONE; /* Quirks Mode Standard §3.7: an absolutely positioned body fills nothing */
+  }
+  /* An absolutely positioned box establishes an independent formatting context (CSS Display 3, 2.1). */
   out->mode = embedded_root ? &c->embedded_mode
-                            : &c->block_modes[fill][is_root ? 2 : (independent || display.kind == GLAY_DISPLAY_FLOW_ROOT) ? 1 : 0];
+                            : &c->block_modes[fill][is_root ? 2
+                                  : (independent || out->oof || display.kind == GLAY_DISPLAY_FLOW_ROOT) ? 1 : 0];
   out->style = style;
   out->version = version;
   return GLAY_OK;
@@ -2144,6 +2219,7 @@ typedef struct Frame {
   const GMARK_CSS_Computed_Style * inline_in; /* the nearest inline box's style, or NULL for the root inline box */
   const GMARK_CSS_Computed_Style * shifted;   /* Place::shifted */
   bool ruby, annotation;                      /* Place::ruby, Place::annotation */
+  struct FlState * fl_saved; /* an out-of-flow box's: the ::first-letter pending outside it, or NULL */
 } Frame;
 
 /* What a box's children are, in the order its boxes are generated (CSS Display 3's box tree, over the flat tree): an
@@ -2303,6 +2379,7 @@ static GLAY_Result append(GLAY_Context * c, GLAY_Box * parent, GLAY_Node n, GLAY
     return r;
   }
   glay__box_set_skip(*out, &made->skip);
+  glay__box_set_out_of_flow(*out, made->oof);
   if (c->split_host) {
     const GLAY_Box * host = c->split_host;
     glay__box_set_split_in(*out, host);
@@ -2413,6 +2490,22 @@ static GLAY_Result inline_target(GLAY_Context * c, size_t fi, GLAY_Box ** out, G
   }
   c->frames[block].any_inline = true;
   *out = parent;
+  return GLAY_OK;
+}
+
+/* Where an out-of-flow box of frame `fi` goes: where its static position is found (CSS 2 §10.6.4), in the inline box it
+   is in, or in the anonymous block box open now, or in the block container's box. It opens and closes no anonymous block
+   box and breaks no inline box. */
+static GLAY_Result oof_target(GLAY_Context * c, size_t fi, GLAY_Box ** out, GLAY_Error * error) {
+  size_t j = fi;
+  while (c->frames[j].kind == FRAME_CONTENTS) {
+    j--;
+  }
+  if (c->frames[j].kind == FRAME_INLINE) {
+    return inline_target(c, fi, out, error);
+  }
+  const Frame * bf = &c->frames[c->frames[fi].block];
+  *out = bf->anon ? bf->anon : bf->box;
   return GLAY_OK;
 }
 
@@ -2547,6 +2640,88 @@ static void fl_cancel(GLAY_Context * c) {
   while (c->fl_nest_count) {
     gmark_css_computed_free(c->fl_nest[--c->fl_nest_count].style);
   }
+}
+
+/* A pending ::first-letter set aside while the walk is in an out-of-flow box, whose text is on no line of the box the
+   letter waits for (CSS Pseudo 4, 2.3: its first formatted line is of its in-flow content). */
+typedef struct FlState {
+  GMARK_CSS_Computed_Style * style;
+  const GMARK_CSS_Computed_Style * origin;
+  uint64_t version;
+  GLAY_Node node;
+  GLAY_Pseudo pseudo;
+  size_t frame;
+  bool moved;
+  struct FlNest * nest;
+  size_t nest_count, nest_cap;
+  GLAY_Box * punct;
+  size_t punct_skip;
+  Place punct_place;
+  GLAY_Box * more, * more_outer;
+  const void * more_style;
+} FlState;
+
+/* Set the pending letter aside into `*out` (NULL where there is none). */
+static GLAY_Result fl_suspend(GLAY_Context * c, FlState ** out, GLAY_Error * error) {
+  FlState * s;
+  *out = NULL;
+  if (!c->fl_style && !c->fl_punct && !c->fl_more) {
+    return GLAY_OK;
+  }
+  if (!(s = (FlState *)c->a->malloc_fn(c->a->ctx, sizeof *s))) {
+    return fail(error, GLAY_ERR_OOM, "Out of memory keeping a ::first-letter", NULL);
+  }
+  s->style = c->fl_style;
+  s->origin = c->fl_origin;
+  s->version = c->fl_version;
+  s->node = c->fl_node;
+  s->pseudo = c->fl_pseudo;
+  s->frame = c->fl_frame;
+  s->moved = c->fl_moved;
+  s->nest = c->fl_nest;
+  s->nest_count = c->fl_nest_count;
+  s->nest_cap = c->fl_nest_cap;
+  s->punct = c->fl_punct;
+  s->punct_skip = c->fl_punct_skip;
+  s->punct_place = c->fl_punct_place;
+  s->more = c->fl_more;
+  s->more_outer = c->fl_more_outer;
+  s->more_style = c->fl_more_style;
+  c->fl_style = NULL;
+  c->fl_origin = NULL;
+  c->fl_moved = false;
+  c->fl_nest = NULL;
+  c->fl_nest_count = c->fl_nest_cap = 0;
+  c->fl_punct = NULL;
+  c->fl_more = NULL;
+  *out = s;
+  return GLAY_OK;
+}
+
+/* Take up again the letter `s` set aside (NULL: none), what is pending now being the box's own, which ends with it. */
+static void fl_resume(GLAY_Context * c, FlState * s) {
+  if (!s) {
+    return;
+  }
+  fl_cancel(c);
+  c->a->free_fn(c->a->ctx, c->fl_nest);
+  c->fl_style = s->style;
+  c->fl_origin = s->origin;
+  c->fl_version = s->version;
+  c->fl_node = s->node;
+  c->fl_pseudo = s->pseudo;
+  c->fl_frame = s->frame;
+  c->fl_moved = s->moved;
+  c->fl_nest = s->nest;
+  c->fl_nest_count = s->nest_count;
+  c->fl_nest_cap = s->nest_cap;
+  c->fl_punct = s->punct;
+  c->fl_punct_skip = s->punct_skip;
+  c->fl_punct_place = s->punct_place;
+  c->fl_more = s->more;
+  c->fl_more_outer = s->more_outer;
+  c->fl_more_style = s->more_style;
+  c->a->free_fn(c->a->ctx, s);
 }
 
 /* The ::first-line, and the ::first-letter, of a block container whose box is `pseudo`'s: its element's, or for a
@@ -2774,7 +2949,7 @@ static GLAY_Result letter_more(GLAY_Context * c, size_t fi, const GMARK_CSS_Comp
   if ((r = inline_target(c, fi, &target, error)) != GLAY_OK) {
     return r;
   }
-  if (target != glay_box_parent(outer) || glay_box_next_sibling(outer) || (const void *)style != c->fl_more_style ||
+  if (target != glay_box_parent(outer) || glay__inflow_next(outer) || (const void *)style != c->fl_more_style ||
       !(end = letter_following(s, len, 0))) {
     return GLAY_OK;
   }
@@ -2948,7 +3123,7 @@ static GLAY_Result letter_from_punctuation(GLAY_Context * c, size_t fi, GLAY_Nod
   }
   /* Generated content's run is never the next of the same style: one pseudo-element's text is one run, but where an
      image parts it. */
-  same = !at && target == glay_box_parent(run) && !glay_box_next_sibling(run) && (const void *)style == glay_box_style(run);
+  same = !at && target == glay_box_parent(run) && !glay__inflow_next(run) && (const void *)style == glay_box_style(run);
   if (!(buf = (char *)c->a->malloc_fn(c->a->ctx, n0 - skip + len))) {
     fl_cancel(c);
     return fail(error, GLAY_ERR_OOM, "Out of memory making a first letter", NULL);
@@ -3699,6 +3874,12 @@ static GLAY_Result generated_for(GLAY_Context * c, size_t count, GLAY_Node origi
         return r;
       }
     }
+    else if (made.oof) {
+      if ((r = oof_target(c, fi, &parent, error)) != GLAY_OK) {
+        gmark_css_computed_free(made.style);
+        return r;
+      }
+    }
     else {
       parent = block_target(c, fi);
     }
@@ -3732,7 +3913,17 @@ static GLAY_Result generated_for(GLAY_Context * c, size_t count, GLAY_Node origi
     }
   }
   else {
-    r = append(c, block_target(c, fi), origin, pseudo, &made, &b, error);
+    GLAY_Box * parent = NULL;
+    if (made.oof) {
+      if ((r = oof_target(c, fi, &parent, error)) != GLAY_OK) {
+        gmark_css_computed_free(made.style);
+        return r;
+      }
+    }
+    else {
+      parent = block_target(c, fi);
+    }
+    r = append(c, parent, origin, pseudo, &made, &b, error);
     /* A block container whose inline content is its text: asked quietly now, and aloud once it is known to be text. */
     if (r == GLAY_OK) {
       r = quietly_settable(c, fi, made.style, true, &ok, error);
@@ -3759,7 +3950,7 @@ static GLAY_Result generated_for(GLAY_Context * c, size_t count, GLAY_Node origi
   gen_begin(c, &g, b, made.version);
   /* A pending ::first-letter looks in its text: an inline box's, in the box (CSS Pseudo 4, 3.2), or a block box's that
      begins the first formatted line, as a block child's does (element()), its text then being the block's first line. */
-  letter = c->fl_style && !made.atomic && (made.inline_level || c->fl_frame == f->block);
+  letter = c->fl_style && !made.atomic && !made.oof && (made.inline_level || c->fl_frame == f->block);
   if (letter) {
     if (made.inline_level) {
       /* In the box: it is the inline box the letter's would be in. */
@@ -3856,7 +4047,7 @@ static GLAY_Result pseudos_block(GLAY_Context * c, GLAY_Node at, GLAY_Pseudo own
     if (r != GLAY_OK) {
       return r;
     }
-    *mixed = m.makes_box && !m.inline_level;
+    *mixed = m.makes_box && !m.inline_level && !m.oof;
     gmark_css_computed_free(m.style);
   }
   return GLAY_OK;
@@ -3925,7 +4116,7 @@ static GLAY_Result prescan(GLAY_Context * c, const Kids * kids, const GMARK_CSS_
     if ((r = element(c, n, np, flow, false, GLAY_FILL_NONE, &place, &m, error)) != GLAY_OK) {
       break;
     }
-    *mixed = m.makes_box && !m.inline_level;
+    *mixed = m.makes_box && !m.inline_level && !m.oof;
     gmark_css_computed_free(m.style);
     if (!*mixed && !m.replaced && (m.contents || (m.inline_level && !m.atomic))) {
       /* Into it: an element's pseudo-elements, then its kids. */
@@ -4024,8 +4215,8 @@ static GLAY_Result following_block(GLAY_Context * c, size_t fi, GLAY_Node s, GLA
       if (!m.makes_box && !m.contents) {
         continue;
       }
-      if (m.makes_box && m.run_in) {
-        continue;
+      if (m.makes_box && (m.run_in || m.oof)) {
+        continue; /* an out-of-flow box is not in flow, and one between run-ins is in their sequence (CSS Display 3, 5) */
       }
       block = m.makes_box && !m.inline_level &&
           (m.mode == &c->block_modes[0][0] || m.mode == &c->block_modes[1][0] || m.mode == &c->block_modes[2][0]);
@@ -4044,6 +4235,50 @@ static GLAY_Result following_block(GLAY_Context * c, size_t fi, GLAY_Node s, GLA
 }
 
 static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GLAY_Node n, GLAY_Pseudo np, GLAY_Error * error);
+
+/* Whether another run-in follows `n` among the children of frame `fi`'s element, past what a run-in sequence holds:
+   white space that collapses, elements that make no box and out-of-flow boxes. Asked quietly. */
+static GLAY_Result runin_follows(GLAY_Context * c, size_t fi, GLAY_Node n, GLAY_Pseudo np, bool * follows, GLAY_Error * error) {
+  const GLAY_StyledTree * t = c->tree;
+  const Frame * f = &c->frames[fi];
+  Kids kids = frame_kids(f);
+  GMARK_CSS_Flow pf = box_flow(c, c->frames[f->block].box);
+  Place place = place_of(c, fi);
+  bool was = c->quiet;
+  GLAY_Node s = NULL;
+  GLAY_Pseudo sp = GLAY_PSEUDO_NONE;
+  GLAY_Result r = GLAY_OK;
+  place.block = SIZE_MAX;
+  *follows = false;
+  c->quiet = true;
+  for (kids_next(c, &kids, n, np, &s, &sp); s; kids_next(c, &kids, s, sp, &s, &sp)) {
+    GLAY_NodeKind kind = t->kind(t->user, s);
+    if (kind == GLAY_NODE_TEXT) {
+      const char * text = NULL;
+      size_t len = 0;
+      uint64_t version = 0;
+      if ((r = t->text(t->user, s, &text, &len, &version, error)) != GLAY_OK ||
+          (len && !glay__inline_collapsible(&c->inl, f->style, text, len))) {
+        break;
+      }
+      continue;
+    }
+    if (kind == GLAY_NODE_ELEMENT) {
+      Made m;
+      if ((r = element(c, s, sp, &pf, false, GLAY_FILL_NONE, &place, &m, error)) != GLAY_OK) {
+        break;
+      }
+      gmark_css_computed_free(m.style);
+      if ((!m.makes_box && !m.contents) || (m.makes_box && m.oof)) {
+        continue;
+      }
+      *follows = m.makes_box && m.run_in;
+    }
+    break;
+  }
+  c->quiet = was;
+  return r;
+}
 
 /* Generate the run-in sequence waiting for the block box of frame `count - 1` (CSS Display 3, 5): "inserted as direct
    children of the block box's first inline formatting context ... before that box's contents". When the box's content
@@ -4323,6 +4558,8 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
            is not on that block's first formatted line. */
         fl_cancel(c);
       }
+      fl_resume(c, f->fl_saved);
+      f->fl_saved = NULL;
       n = f->node;
       left = f->pseudo;
       gmark_css_computed_free(f->contents);
@@ -4387,6 +4624,22 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         WALK_NEXT(n, np);
         break;
       }
+      if (made.oof && c->runin_count && c->runin_frame == fi && n != c->runin_emitting) {
+        /* CSS Display 3, 5: a run-in sequence holds the out-of-flow boxes between its run-ins, which go where they do. */
+        bool between = false;
+        if ((r = runin_follows(c, fi, n, np, &between, error)) != GLAY_OK) {
+          gmark_css_computed_free(made.style);
+          goto fail;
+        }
+        if (between) {
+          gmark_css_computed_free(made.style);
+          if ((r = runin_keep(c, n, NULL, GLAY_PSEUDO_NONE, error)) != GLAY_OK) {
+            goto fail;
+          }
+          WALK_NEXT(n, np);
+          break;
+        }
+      }
       /* A details' ::details-content is the last of its kids, so no block box follows a run-in one; its default summary
          is never a run-in (element()). */
       if (made.makes_box && made.run_in && np == GLAY_PSEUDO_NONE && (r = runin_defer(c, fi, n, &deferred, error)) != GLAY_OK) {
@@ -4432,10 +4685,20 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
           }
         }
         else {
-          if (c->fl_style && c->fl_frame == f->block) {
-            fl_cancel(c); /* content the first formatted line does not enter: it establishes no line of its own */
+          GLAY_Box * parent = NULL;
+          if (made.oof) {
+            if ((r = oof_target(c, fi, &parent, error)) != GLAY_OK) {
+              gmark_css_computed_free(made.style);
+              goto fail;
+            }
           }
-          if ((r = append(c, block_target(c, fi), n, np, &made, &b, error)) != GLAY_OK) {
+          else {
+            if (c->fl_style && c->fl_frame == f->block) {
+              fl_cancel(c); /* content the first formatted line does not enter: it establishes no line of its own */
+            }
+            parent = block_target(c, fi);
+          }
+          if ((r = append(c, parent, n, np, &made, &b, error)) != GLAY_OK) {
             goto fail;
           }
         }
@@ -4506,6 +4769,29 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
           fr.gen = c->frames[f->block].anon_gen;
         }
       }
+      else if (made.oof) {
+        GLAY_Box * parent = NULL;
+        Kids kids;
+        if ((r = oof_target(c, fi, &parent, error)) != GLAY_OK) {
+          gmark_css_computed_free(made.style);
+          goto fail;
+        }
+        if ((r = append(c, parent, n, np, &made, &b, error)) != GLAY_OK) {
+          goto fail;
+        }
+        if ((r = fl_suspend(c, &fr.fl_saved, error)) != GLAY_OK) {
+          gmark_css_computed_free(made.style);
+          goto fail;
+        }
+        fr.kind = FRAME_BLOCK;
+        fr.block = count;
+        pf = box_flow(c, b);
+        kids = frame_kids(&fr);
+        if (!made.skips && (r = prescan(c, &kids, made.style, &pf, &fr.mixed, error)) != GLAY_OK) {
+          fl_resume(c, fr.fl_saved);
+          goto fail;
+        }
+      }
       else {
         if (c->fl_style && c->fl_frame == f->block) {
           /* A block box before any letter: the first formatted line is its own (CSS Pseudo 4, 2.3), where the first
@@ -4541,6 +4827,7 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         glay__box_set_html(b, &bh);
       }
       if ((r = push(c, count, &fr, error)) != GLAY_OK) {
+        fl_resume(c, fr.fl_saved);
         goto fail;
       }
       count++;
@@ -4584,6 +4871,9 @@ fail:
   fl_cancel(c);
   while (count > floor) {
     gmark_css_computed_free(c->frames[--count].contents);
+    fl_resume(c, c->frames[count].fl_saved);
+    c->frames[count].fl_saved = NULL;
+    fl_cancel(c);
   }
   *countp = count;
   return r;
@@ -5082,6 +5372,7 @@ static GLAY_Result twin_extras(GLAY_Context * c, const GLAY_Box * o, GLAY_Box * 
   }
   glay__box_set_html(t, glay__box_html(o));
   glay__box_set_skip(t, glay__box_skip(o));
+  glay__box_set_out_of_flow(t, glay__box_out_of_flow(o));
   if (parts && (r = glay__inline_part_mark(&c->inl, t, parts, error)) != GLAY_OK) {
     return r;
   }
@@ -5584,7 +5875,7 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
   }
   if (!made.makes_box || made.mode != glay_box_mode(box) || c->refusal_count != kept || made.replaced ||
       made.html.align_descendants != GLAY_HTML_ALIGN_NONE || made.html.applicable_align ||
-      made.html.vertical_marquee != glay__box_html(box)->vertical_marquee) {
+      made.html.vertical_marquee != glay__box_html(box)->vertical_marquee || made.oof != glay__box_out_of_flow(box)) {
     gmark_css_computed_free(made.style);
     *rebuild = true;
     return GLAY_OK;

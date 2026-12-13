@@ -989,7 +989,7 @@ static GLAY_Result sizer_init(const GLAY_FlowProps * props, const GLAY_Box * box
     if ((r = read_axis(props, style, rep->anonymous, a, x->sv, error)) != GLAY_OK) {
       return r;
     }
-    if (inl && space->stretch_inline && x->sv[0].kind == GLAY_SV_AUTO) {
+    if ((inl ? space->stretch_inline : space->stretch_block) && x->sv[0].kind == GLAY_SV_AUTO) {
       /* "sets the box's used size to the length necessary to make its outer size as close to filling the alignment
          container as possible while still respecting the constraints imposed by min-width/max-width" (CSS Box Alignment
          3, 6.1, `stretch`): stretch-fit sizing, which CSS Sizing 4 gives `stretch` the same way. */

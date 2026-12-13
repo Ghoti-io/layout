@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>absolute-overflow</title>
+<meta name="spec" content="css-overflow-3 #scrollable; css-position-3 #def-cb">
+<meta name="assert" content="An absolutely positioned box adds to the scrollable overflow of its containing block and of what is between them, not before the scroll origin; a box that is not its containing block does not scroll it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.s { position: relative; overflow: auto; width: 100px; height: 60px; border: 1px solid; margin: 0 0 4px 0; }
+.a { position: absolute; width: 20px; height: 10px; }
+</style>
+<div id=s1 class=s><div id=a1 class=a style="left:150px;top:0"></div></div><div id=s2 class=s><div id=a2 class=a style="left:0;top:120px"></div></div><div id=s3 class=s><div id=a3 class=a style="left:-100px;top:-100px"></div></div><div id=s4 class=s style="position:static"><div id=a4 class=a style="left:300px;top:0"></div></div><div id=s5 class=s style="padding:10px"><div id=in style="width:30px;height:200px"></div><div id=a5 class=a style="right:0;bottom:0"></div></div><div id=s6 class=s style="direction:rtl"><div id=a6 class=a style="right:150px;top:0"></div></div><div id=s7 class=s><div id=w style="width:50px"><div id=rel style="position:relative;height:10px"><div id=a7 class=a style="left:0;top:130px"></div></div></div></div>

@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>absolute-sizing</title>
+<meta name="spec" content="css-position-3 #abs-non-replaced; css-sizing-3 #sizing-values; css-position-3 #abspos-layout">
+<meta name="assert" content="An automatic size of an absolutely positioned box is fit-content in the inset-modified containing block, and stretches to fill it where both insets are given and self-alignment is normal or stretch; the intrinsic size keywords size it as any box.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.cb { position: relative; width: 200px; height: 100px; border: 1px solid; }
+.a { position: absolute; }
+</style>
+<div id=cb class=cb><div id=a0 class=a style="">XX XXX</div><div id=a1 class=a style="left:10px">XX XXX</div><div id=a2 class=a style="right:10px">XX XXX</div><div id=a3 class=a style="left:150px">XX XXX</div><div id=a4 class=a style="left:10px;right:100px">XX XXX</div><div id=a5 class=a style="left:0;right:0;width:max-content">XX XXX</div><div id=a6 class=a style="left:0;width:min-content">XX XXX</div><div id=a7 class=a style="left:0;right:0;width:fit-content">XX XXX</div><div id=a8 class=a style="top:0;bottom:0;left:0">XX XXX</div><div id=a9 class=a style="top:0;bottom:0;left:0;height:fit-content">XX XXX</div><div id=a10 class=a style="inset:0;justify-self:start">XX XXX</div><div id=a11 class=a style="inset:0;align-self:start">XX XXX</div><div id=a12 class=a style="inset:0;justify-self:center;align-self:center">XX XXX</div><div id=a13 class=a style="inset:0;justify-self:end;align-self:end">XX XXX</div><div id=a14 class=a style="left:0;top:0;justify-self:stretch">XX XXX</div><div id=a15 class=a style="inset:0;justify-self:stretch;margin-left:auto">XX XXX</div><div id=a16 class=a style="inset:0;margin:auto">XX XXX</div><div id=a17 class=a style="inset:0 auto auto 0;margin:4px 6px">XX XXX</div><div id=a18 class=a style="left:0;right:0;width:auto;min-width:50px;max-width:80px">XX XXX</div><div id=a19 class=a style="inset:10px;height:max-content">XX XXX</div><div id=a20 class=a style="left:-50px;right:0">XX XXX</div><div id=a21 class=a style="left:0;right:0;width:50%;margin:auto">XX XXX</div><div id=a22 class=a style="right:190px;top:0">XX XXX</div><div id=a23 class=a style="left:0;top:0;width:stretch;height:stretch;margin:3px">XX XXX</div></div>

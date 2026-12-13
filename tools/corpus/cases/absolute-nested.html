@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>absolute-nested</title>
+<meta name="spec" content="css-position-3 #def-cb">
+<meta name="assert" content="An absolutely positioned box is the containing block of its absolutely positioned descendants; a fixed one inside it goes to the viewport; a box passes through unpositioned ancestors, its static position kept.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.cb { position: relative; width: 250px; height: 150px; border: 2px solid; }
+.a { position: absolute; }
+</style>
+<div id=cb class=cb><div id=m style="margin:10px;padding:3px"><div id=o1 class=a style="left:20px;top:10px;width:120px;height:60px"><div id=i1 class=a style="right:0;bottom:0;width:10px;height:10px"></div><div id=i2 class=a style="inset:5px"></div><div id=fx style="position:fixed;left:0;bottom:0;width:8px;height:8px"></div></div><div id=deep style="margin-left:9px"><div style="margin-top:4px;height:6px"></div><div id=d1 class=a style="width:9px;height:9px"></div><div id=d2 class=a style="right:0;width:9px;height:9px"></div><div id=d3 class=a style="bottom:0;width:9px;height:9px"></div></div></div><div id=rel style="position:relative;left:11px;top:7px"><div id=r1 class=a style="left:0;width:9px;height:9px"></div></div></div>

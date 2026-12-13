@@ -355,6 +355,13 @@ TEST(BreakToken, AMillionDeepChainIsFreedOnA256KiBCStack) {
   EXPECT_TRUE(ok);
 }
 
+GLAY_OutOfFlow Oof(const GLAY_Box * box, GLAY_Unit inline_offset, GLAY_Unit block_offset) {
+  GLAY_OutOfFlow o{};
+  o.box = box;
+  o.static_rect.offset = {inline_offset, block_offset};
+  return o;
+}
+
 GLAY_ConstraintSpace Space(int inline_px) {
   GLAY_ConstraintSpace s;
   glay_space_init(&s);
@@ -371,7 +378,7 @@ TEST(LayoutResult, KeepsTheOutputsAndOwnsItsKey) {
     GLAY_ExclusionSpace * incoming = nullptr;
     glay_exclusions_create(&kCounting, &ex, 1, &floats, nullptr);
     glay_exclusions_create(&kCounting, &ex, 1, &incoming, nullptr);
-    GLAY_OutOfFlow oof[2] = {{Box(1), {U(3), U(4)}}, {Box(2), {U(5), U(6)}}};
+    GLAY_OutOfFlow oof[2] = {Oof(Box(1), U(3), U(4)), Oof(Box(2), U(5), U(6))};
     GLAY_LayoutOutputs out{};
     out.out_of_flow = oof;
     out.out_of_flow_count = 2;
@@ -400,7 +407,7 @@ TEST(LayoutResult, KeepsTheOutputsAndOwnsItsKey) {
     const GLAY_LayoutOutputs * o = glay_layout_result_outputs(r);
     ASSERT_EQ(o->out_of_flow_count, 2u);
     EXPECT_EQ(o->out_of_flow[0].box, Box(1));
-    EXPECT_EQ(Raw(o->out_of_flow[1].static_position.block_offset), Raw(U(6)));
+    EXPECT_EQ(Raw(o->out_of_flow[1].static_rect.offset.block_offset), Raw(U(6)));
     EXPECT_EQ(glay_exclusions_count(o->exclusions), 1u);
     EXPECT_EQ(Raw(glay_margin_strut_sum(&o->end_margin_strut)), Raw(U(8)));
     EXPECT_TRUE(o->collapsed_through);
@@ -453,7 +460,7 @@ TEST(LayoutResult, RefusesAnUnderReportAndBadOutputs) {
   out.out_of_flow_count = 1;
   EXPECT_EQ(glay_layout_result_create(nullptr, f, &out, &d, &key, &r, &e), GLAY_ERR_INVALID);
   EXPECT_STREQ(e.field, "out_of_flow");
-  GLAY_OutOfFlow nobox{nullptr, {U(0), U(0)}};
+  GLAY_OutOfFlow nobox = Oof(nullptr, U(0), U(0));
   out.out_of_flow = &nobox;
   EXPECT_EQ(glay_layout_result_create(nullptr, f, &out, &d, &key, &r, &e), GLAY_ERR_INVALID);
   out = GLAY_LayoutOutputs{};
@@ -497,7 +504,7 @@ TEST(LayoutResult, KeepsItsRefusalsAndRefusesBadOnes) {
   glay_deps_init(&d);
   GLAY_LayoutResult * r = nullptr;
   GLAY_Error e{};
-  GLAY_OutOfFlow oof[3] = {{Box(1), {U(1), U(2)}}, {Box(2), {U(3), U(4)}}, {Box(3), {U(5), U(6)}}};
+  GLAY_OutOfFlow oof[3] = {Oof(Box(1), U(1), U(2)), Oof(Box(2), U(3), U(4)), Oof(Box(3), U(5), U(6))};
   GLAY_LayoutRefusal refusals[2] = {{Box(0), "feature a", "1b"}, {Box(1), "feature b", "7"}};
   GLAY_LayoutOutputs out{};
   out.out_of_flow = oof;

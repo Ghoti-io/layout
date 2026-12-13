@@ -221,20 +221,110 @@ TEST(Position, ARestyleMovesWhatItChanges) {
 // What later slices of step 4 build is refused by name; the insets of a box that is not positioned apply to nothing.
 TEST(Position, ValuesNotBuiltAreRefusedByName) {
   const struct {
-    const char * style, * feature;
-  } cases[] = {{"position:absolute", "position: absolute (4)"}, {"position:fixed", "position: fixed (4)"},
-      {"top:5px;left:5px", nullptr}};
+    const char * body, * style, * feature;
+  } cases[] = {
+      {"<div id=a></div>", "top:5px;left:5px", nullptr},
+      {"<div><span id=a>X</span></div>", "position:absolute",
+          "position: absolute or fixed on an inline-level box whose insets of an axis are both auto (4)"},
+      {"<div>X<div id=a></div></div>", "position:fixed",
+          "position: absolute or fixed in inline content, with both insets of an axis auto (4)"},
+      {"<div><div></div><span id=a>X</span><div></div></div>", "position:absolute",
+          "position: absolute or fixed on an inline-level box whose insets of an axis are both auto (4)"},
+      // A box that would be block-level has its static position, whatever element it is.
+      {"<div><div></div><span id=a>X</span><div></div></div>", "position:absolute;display:block", nullptr},
+      {"<div><span style='position:relative'><b id=a></b></span></div>", "position:absolute;left:0;top:0",
+          "an absolutely positioned box inside an inline containing block (4)"},
+      {"<div style='transform:scale(2)'><div id=a></div></div>", "position:fixed;left:0;top:0",
+          "a containing block made by a transform, perspective or containment (4)"},
+      {"<div style='contain:paint'><div id=a></div></div>", "position:absolute;left:0;top:0",
+          "a containing block made by a transform, perspective or containment (4)"},
+      {"<div style='display:inline-block'><div id=a></div></div>", "position:absolute",
+          "an out-of-flow box inside an atomic inline that is not its containing block (4)"},
+      {"<div style='line-clamp:2'><div id=a></div></div>", "position:absolute", "an out-of-flow box in a line clamp (4)"},
+      {"<div id=a></div>", "position:absolute;left:anchor(--x left)", "anchor() (4)"},
+  };
   for (const auto & k : cases) {
-    for (const char * body : {"<div id=a></div>", "<div><span id=a>X</span></div>"}) {
-      Page p(body, std::string(kBase) + "#a{" + k.style + "}");
-      Context cx(p, false);
-      Seen s;
-      ASSERT_NO_FATAL_FAILURE(s.lay(cx));
-      ASSERT_EQ(cx.refused.features.size(), k.feature ? 1u : 0u) << k.style << " " << body;
-      if (k.feature) {
-        EXPECT_EQ(cx.refused.features[0], k.feature) << body;
-      }
+    Page p(k.body, std::string(kBase) + "#a{" + k.style + "}", false, true);
+    Context cx(p, false);
+    Seen s;
+    ASSERT_NO_FATAL_FAILURE(s.lay(cx));
+    ASSERT_EQ(cx.refused.features.size(), k.feature ? 1u : 0u)
+        << k.style << " " << k.body << " " << (cx.refused.features.empty() ? "" : cx.refused.features[0]);
+    if (k.feature) {
+      EXPECT_EQ(cx.refused.features[0], k.feature) << k.body;
     }
+  }
+}
+
+// CSS Positioned Layout 3: the containing block is a positioned box's padding box; insets size and place the box, and
+// auto margins take what is left. The corpus compares these with both pinned browsers (the `absolute-*` cases).
+TEST(Position, AbsoluteBoxesAreSizedAndPlacedInThePaddingBox) {
+  const std::string cb = "#cb{position:relative;width:200px;height:100px;padding:10px;border:5px solid}"
+                         "#a{position:absolute}";
+  const struct {
+    const char * style;
+    Rect want;
+  } cases[] = {
+      {"left:10px;top:20px;width:30px;height:40px", R(15, 25, 30, 40)},
+      {"right:10px;bottom:20px;width:30px;height:40px", R(185, 65, 30, 40)},
+      {"inset:0", R(5, 5, 220, 120)},
+      {"inset:0;width:100px;height:20px;margin:auto", R(65, 55, 100, 20)},
+      {"left:0;top:0;width:50%;height:50%", R(5, 5, 110, 60)},
+      {"width:30px;height:10px", R(15, 45, 30, 10)},
+      {"left:0;height:10px", R(5, 45, 40, 10)},
+      {"inset:0;width:100px;height:20px;justify-self:end;align-self:center", R(125, 55, 100, 20)},
+  };
+  for (const auto & k : cases) {
+    Page p("<div id=cb><div style='height:30px'></div><div id=a>XXXX</div></div>",
+        std::string(kBase) + cb + "#a{" + k.style + "}");
+    Context cx(p);
+    Seen s;
+    ASSERT_NO_FATAL_FAILURE(s.lay(cx));
+    EXPECT_EQ(s.at(p.el("#a")), k.want) << k.style;
+    EXPECT_EQ(s.at(p.el("#cb")), R(0, 0, 230, 130)) << k.style; // it takes no part in the flow
+  }
+}
+
+// A fixed box's containing block is the viewport, through any positioned ancestor, and its fragment is marked fixed. An
+// absolutely positioned box with no positioned ancestor goes to the initial containing block.
+TEST(Position, FixedBoxesAreTheViewports) {
+  Page p("<div id=r><div id=f></div><div id=a></div></div>",
+      std::string(kBase) + "#r{margin-left:20px;width:100px;height:50px}#f{position:fixed;right:0;bottom:0;width:10px;height:10px}"
+                           "#a{position:absolute;right:0;top:0;width:10px;height:10px}");
+  Context cx(p);
+  Seen s;
+  ASSERT_NO_FATAL_FAILURE(s.lay(cx));
+  EXPECT_EQ(s.at(p.el("#f")), R(790, 590, 10, 10));
+  EXPECT_EQ(s.at(p.el("#a")), R(790, 0, 10, 10));
+  const GLAY_Fragment * icb = glay_layout_result_fragment(s.result);
+  size_t fixed = 0;
+  for (size_t i = 0; i < glay_fragment_child_count(icb); i++) {
+    if (glay_fragment_child_fixed(icb, i)) {
+      fixed++;
+      EXPECT_EQ(glay_fragment_box(glay_fragment_child(icb, i)), glay_fragment_box(s.fragments[p.el("#f")]));
+    }
+  }
+  EXPECT_EQ(fixed, 1u);
+}
+
+// A change of `position` moves a box out of the flow and back.
+TEST(Position, ARestyleTakesABoxOutOfFlowAndBack) {
+  Page p("<div id=a></div><div id=b></div>", std::string(kBase) + "div{height:10px;width:10px}");
+  Context cx(p);
+  Seen s;
+  ASSERT_NO_FATAL_FAILURE(s.lay(cx));
+  const char * const styles[] = {"position:absolute;left:7px;top:30px", "position:fixed;left:9px", "position:static"};
+  const Rect a[] = {R(7, 30, 10, 10), R(9, 0, 10, 10), R(0, 0, 10, 10)};
+  const Rect b[] = {R(0, 0, 10, 10), R(0, 0, 10, 10), R(0, 10, 10, 10)};
+  for (int i = 0; i < 3; i++) {
+    ASSERT_EQ(gmark_tree_element_set_attribute(p.el("#a"), nullptr, nullptr, "style", styles[i], std::strlen(styles[i])),
+        GMARK_TREE_OK);
+    GLAY_Change change = {p.el("#a"), GLAY_CHANGE_STYLE};
+    p.sync();
+    ASSERT_EQ(glay_context_changed(cx.c, &change, 1, nullptr), GLAY_OK);
+    ASSERT_NO_FATAL_FAILURE(s.lay(cx));
+    EXPECT_EQ(s.at(p.el("#a")), a[i]) << styles[i];
+    EXPECT_EQ(s.at(p.el("#b")), b[i]) << styles[i];
   }
 }
 

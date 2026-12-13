@@ -268,14 +268,19 @@ TEST(Embedded, TheViewportAndARectangleAreDifferentBoxTrees) {
   EXPECT_EQ(glay_context_stats(cx.c).box_builds, 3u);
 }
 
-// A step-4 position on a box inside is refused as anywhere else.
-TEST(Embedded, PositionedBoxesInsideAreRefusedByName) {
-  Embedded p("<div id=a style='position:absolute'></div>");
-  Context cx(p.page, false);
+// The rectangle is the containing block of the positioned boxes inside, fixed ones too, which are not the viewport's.
+TEST(Embedded, TheRectangleContainsPositionedBoxes) {
+  Embedded p("<div id=a style='position:absolute;right:0;bottom:0;width:10px;height:10px'></div>"
+             "<div id=f style='position:fixed;left:0;bottom:0;width:10px;height:10px'></div>");
+  Context cx(p.page);
   Boxes l;
   ASSERT_NO_FATAL_FAILURE(lay(l, cx));
-  ASSERT_EQ(cx.refused.features.size(), 1u);
-  EXPECT_EQ(cx.refused.features[0], "position: absolute (4)");
+  EXPECT_EQ(l.at(p.page.el("#a")), R(190, 90, 10, 10));
+  EXPECT_EQ(l.at(p.page.el("#f")), R(0, 90, 10, 10));
+  const GLAY_Fragment * f = glay_layout_result_fragment(l.result);
+  for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+    EXPECT_FALSE(glay_fragment_child_fixed(f, i));
+  }
 }
 
 TEST(Embedded, RejectsBadArguments) {

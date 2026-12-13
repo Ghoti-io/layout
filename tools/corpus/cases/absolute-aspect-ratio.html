@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>absolute-aspect-ratio</title>
+<meta name="spec" content="css-sizing-4 #aspect-ratio; css-position-3 #abspos-layout">
+<meta name="assert" content="With a preferred aspect ratio normal alignment stretches one axis and the ratio gives the other; a stretch written out is honored, and an automatic minimum keeps the content.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.cb { position: relative; width: 200px; height: 100px; border: 1px solid; }
+.a { position: absolute; aspect-ratio: 2 / 1; }
+</style>
+<div id=cb class=cb><div id=a0 class=a style="left:0;top:0;width:40px"></div><div id=a1 class=a style="left:0;top:0;height:40px"></div><div id=a2 class=a style="left:0;top:0;bottom:60px"></div><div id=a3 class=a style="left:0;right:160px;top:0"></div><div id=a4 class=a style="inset:0"></div><div id=a5 class=a style="inset:0;align-self:stretch"></div><div id=a6 class=a style="inset:0;justify-self:stretch"></div><div id=a7 class=a style="left:0;top:0;bottom:0"></div><div id=a8 class=a style="left:0;right:0;top:0;bottom:80px;width:30px"></div><div id=m class=a style="left:0;top:0;width:20px">XX XX XX XX</div></div>

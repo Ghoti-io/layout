@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>absolute-fixed</title>
+<meta name="spec" content="css-position-3 #def-cb; css-position-3 #fixed-cb">
+<meta name="assert" content="A fixed box is sized and placed in the viewport whatever positioned ancestor it has, and adds nothing to the scrollable overflow; an absolutely positioned box with no positioned ancestor is in the initial containing block and scrolls the document.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.r { margin: 30px 0 0 40px; width: 100px; height: 50px; }
+.f { position: fixed; width: 16px; height: 16px; }
+.a { position: absolute; width: 12px; height: 12px; }
+</style>
+<div id=r class=r><div id=f1 class=f style="right:0;bottom:0"></div><div id=f2 class=f style="inset:10px 20px"></div><div id=f3 class=f style="left:50%;top:50%"></div><div id=f4 class=f></div><div id=f5 class=f style="left:2000px;top:2000px"></div><div id=a1 class=a style="right:0;top:0"></div><div id=a2 class=a></div></div><div id=a3 class=a style="left:1500px;top:900px"></div><div id=a4 class=a style="left:-500px;top:-500px"></div>

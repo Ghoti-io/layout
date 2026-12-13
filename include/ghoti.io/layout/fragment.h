@@ -166,6 +166,13 @@ GLAY_API GLAY_Result glay_fragment_builder_add_child(GLAY_FragmentBuilder * buil
  */
 GLAY_API GLAY_Result glay_fragment_builder_suppress_child(GLAY_FragmentBuilder * builder, size_t index, GLAY_Error * error);
 
+/**
+ * @brief Mark the child at `index` fixed to the viewport (a `position: fixed` box whose containing block is the initial
+ * fixed containing block, CSS Positioned Layout 3): it does not move when the document scrolls, and it is in no scroll
+ * container's scrollable overflow. An index past the children added is ::GLAY_ERR_INVALID.
+ */
+GLAY_API GLAY_Result glay_fragment_builder_fix_child(GLAY_FragmentBuilder * builder, size_t index, GLAY_Error * error);
+
 GLAY_API void glay_fragment_builder_set_baselines(GLAY_FragmentBuilder * builder, GLAY_Baselines baselines);
 
 /** @brief The scrollable overflow rectangle, in this fragment's coordinates. A negative size is ::GLAY_ERR_INVALID. */
@@ -232,6 +239,8 @@ GLAY_API GLAY_LogicalOffset glay_fragment_child_offset(const GLAY_Fragment * fra
  * container's clamp point, and is neither painted nor counted in this fragment's scrollable overflow. False past the end.
  */
 GLAY_API bool glay_fragment_child_suppressed(const GLAY_Fragment * fragment, size_t index);
+/** @brief Whether the child is fixed to the viewport (glay_fragment_builder_fix_child()); false past the end. */
+GLAY_API bool glay_fragment_child_fixed(const GLAY_Fragment * fragment, size_t index);
 GLAY_API GLAY_Baselines glay_fragment_baselines(const GLAY_Fragment * fragment);
 GLAY_API GLAY_LogicalRect glay_fragment_overflow(const GLAY_Fragment * fragment);
 GLAY_API bool glay_fragment_clamped(const GLAY_Fragment * fragment);
@@ -274,10 +283,15 @@ GLAY_API const GLAY_BreakToken * glay_fragment_break_token(const GLAY_Fragment *
 
 /* ---- results ---- */
 
-/** @brief An out-of-flow box whose containing block lies outside the subtree, and where it would have been. */
+/**
+ * @brief An absolutely or fixed positioned box whose containing block lies outside the subtree, and its static-position
+ * rectangle (CSS Positioned Layout 3, "Calculating the Static Position"): where it would have been.
+ */
 typedef struct GLAY_OutOfFlow {
   const GLAY_Box * box;
-  GLAY_LogicalOffset static_position; ///< In the returning fragment's writing mode and coordinates.
+  GLAY_LogicalRect static_rect; ///< In the returning fragment's writing mode, from its border box's start corner.
+  GMARK_CSS_Flow static_flow;   ///< The writing mode of the box's static-position containing block.
+  const char * unresolved;      ///< NULL; or why the static position is not known (static, never freed).
 } GLAY_OutOfFlow;
 
 /**

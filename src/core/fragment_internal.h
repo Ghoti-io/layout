@@ -83,6 +83,8 @@ void glay__fragment_builder_set_sticky_containing(GLAY_FragmentBuilder * builder
 /* Moves child `index` of the fragment being built by `delta`. */
 void glay__fragment_builder_move_child(GLAY_FragmentBuilder * builder, size_t index, GLAY_LogicalOffset delta, bool * clamped);
 bool glay__fragment_builder_child_suppressed(const GLAY_FragmentBuilder * builder, size_t index);
+/* Whether it is fixed to the viewport (glay_fragment_builder_fix_child()). */
+bool glay__fragment_builder_child_fixed(const GLAY_FragmentBuilder * builder, size_t index);
 
 /* `acc` grown by the contribution of every child added to `builder` so far but a visually suppressed one, at the
    builder's size (set it first). Where the memory to walk a 3D rendering context is not to be had, the builder keeps

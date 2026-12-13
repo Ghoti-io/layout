@@ -116,6 +116,8 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
       {"margin-trim", &p->margin_trim},
       {"min-intrinsic-sizing", &p->min_intrinsic_sizing},
       {"justify-self", &p->justify_self},
+      {"align-self", &p->align_self},
+      {"align-items", &p->align_items},
       {"justify-items", &p->justify_items},
       {"position", &p->position},
   };
@@ -273,15 +275,15 @@ static int start_side(const GMARK_CSS_Flow * flow, bool block) {
 }
 
 /* One `justify-self` or `justify-items` keyword list, read into the position, safety and stretch it names. */
-static void justify_keywords(const GMARK_CSS_Value * v, const GMARK_CSS_Flow * cb_flow, const GMARK_CSS_Flow * flow,
-    GLAY_AlignPosition * position, GLAY_AlignSafety * safety, bool * stretch, bool * automatic) {
+void glay__alignment_value(const GMARK_CSS_Value * v, const GMARK_CSS_Flow * cb_flow, const GMARK_CSS_Flow * flow,
+    bool block, GLAY_AlignPosition * position, GLAY_AlignSafety * safety, bool * stretch, bool * automatic) {
   size_t n = v && v->kind == GMARK_CSS_VAL_LIST ? v->child_count : (v ? 1 : 0);
   bool last = false, ltr = cb_flow->direction != GMARK_CSS_DIRECTION_RTL;
-  int cb_start = start_side(cb_flow, false);
+  int cb_start = start_side(cb_flow, block);
   bool parallel = gmark_css_flow_axis(flow, true) == gmark_css_flow_axis(cb_flow, true);
-  /* The box's own start side along the containing block's inline axis: its inline start, or for an orthogonal box its
-     block start. */
-  int own_start = start_side(flow, !parallel);
+  /* The box's own start side along that axis of the containing block: its own of the same name, or for an orthogonal box
+     the other. */
+  int own_start = start_side(flow, parallel ? block : !block);
   for (size_t i = 0; i < n; i++) {
     const GMARK_CSS_Value * k = v->kind == GMARK_CSS_VAL_LIST ? &v->children[i] : v;
     if (glay__is_keyword(k, "auto")) {
@@ -337,11 +339,12 @@ void glay__justify_self(const GLAY_FlowProps * props, const GMARK_CSS_Computed_S
   *position = GLAY_ALIGN_NORMAL;
   *safety = GLAY_ALIGN_DEFAULT;
   *stretch = false;
-  justify_keywords(gmark_css_computed_root(style, props->justify_self), cb_flow, flow, position, safety, stretch, &automatic);
+  glay__alignment_value(gmark_css_computed_root(style, props->justify_self), cb_flow, flow, false, position, safety, stretch,
+      &automatic);
   if (automatic && parent) {
     /* "It behaves as the computed justify-items value of the parent box (minus any legacy keywords)"; with no parent,
        as normal. */
-    justify_keywords(gmark_css_computed_root(parent, props->justify_items), cb_flow, flow, position, safety, stretch,
+    glay__alignment_value(gmark_css_computed_root(parent, props->justify_items), cb_flow, flow, false, position, safety, stretch,
         &automatic);
   }
 }
@@ -1502,7 +1505,8 @@ void glay__solve_inline_margins(GLAY_Unit cb_inline, GLAY_Unit extent, GLAY_Marg
 GLAY_Result glay__fit_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
     const GMARK_CSS_Flow * flow, const GLAY_Size * cb_inline, const GLAY_Size * basis, const GLAY_Size * block_basis,
     const GLAY_Size * block_avail, const GLAY_Size * letter_block, const GLAY_Size * letter_inline, GLAY_Unit available,
-    const GLAY_Intrinsic * sizes, GLAY_Unit * border_box, bool * needs, bool * clamped, GLAY_Error * error) {
+    const GLAY_Intrinsic * sizes, bool stretch_auto, GLAY_Unit * border_box, bool * needs, bool * clamped,
+    GLAY_Error * error) {
   GLAY_Edges padding, border;
   GLAY_Margin ms, me, bs, be;
   GLAY_SizeValue sv[3];
@@ -1523,6 +1527,9 @@ GLAY_Result glay__fit_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_
       (r = glay__read_margins(props, style, flow, *pbasis, &ms, &me, &bs, &be, clamped, error)) != GLAY_OK ||
       (r = read_axis_sizes(props, style, flow, true, sv, error)) != GLAY_OK) {
     return r;
+  }
+  if (stretch_auto && sv[0].kind == GLAY_SV_AUTO) {
+    sv[0].kind = GLAY_SV_STRETCH;
   }
   memset(&x, 0, sizeof x);
   x.basis = basis;

@@ -53,7 +53,7 @@ GLAY_Position glay__position(const GLAY_FlowProps * props, const GMARK_CSS_Compu
 
 /* One inset: `*set` false for `auto`, and for a percentage of an indefinite size. (Markup computes an anchor() on a box
    that is not absolutely positioned to its fallback, so none reaches here.) */
-static GLAY_Result inset(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id id, const GLAY_Unit * basis,
+GLAY_Result glay__inset(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id id, const GLAY_Unit * basis,
     bool * set, GLAY_Unit * out, bool * clamped, GLAY_Error * error) {
   const GMARK_CSS_Value * v = glay__value_single(gmark_css_computed_root(style, id));
   GLAY_LengthKind kind;
@@ -71,6 +71,32 @@ static GLAY_Result inset(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Prope
     *out = glay_unit_zero();
   }
   return GLAY_OK;
+}
+
+/* Whether `v` has an anchor() function in it (a calc() holds them as its operands). Its depth is a value's, which markup
+   bounds. */
+static bool has_anchor(const GMARK_CSS_Value * v) {
+  if (!v) {
+    return false;
+  }
+  if (glay__is_function(v, "anchor")) {
+    return true;
+  }
+  for (size_t i = 0; i < v->child_count; i++) {
+    if (has_anchor(&v->children[i])) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool glay__inset_anchored(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style) {
+  for (int s = 0; s < 4; s++) {
+    if (has_anchor(gmark_css_computed_root(style, props->inset[s]))) {
+      return true;
+    }
+  }
+  return false;
 }
 
 GLAY_Result glay__relative_offset(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
@@ -92,7 +118,7 @@ GLAY_Result glay__relative_offset(const GLAY_FlowProps * props, const GMARK_CSS_
   }
   for (int s = 0; s < 4; s++) {
     bool vertical_side = s == GMARK_CSS_SIDE_TOP || s == GMARK_CSS_SIDE_BOTTOM;
-    if ((r = inset(style, props->inset[s], vertical_side ? height : width, &set[s], &v[s], clamped, error)) != GLAY_OK) {
+    if ((r = glay__inset(style, props->inset[s], vertical_side ? height : width, &set[s], &v[s], clamped, error)) != GLAY_OK) {
       return r;
     }
   }
@@ -142,7 +168,7 @@ static GLAY_Result sticky_insets(const void * data, GLAY_Unit width, GLAY_Unit h
   const StickyInsets * s = (const StickyInsets *)data;
   for (int i = 0; i < 4; i++) {
     bool vertical = i == GMARK_CSS_SIDE_TOP || i == GMARK_CSS_SIDE_BOTTOM;
-    GLAY_Result r = inset(s->style, s->id[i], vertical ? &height : &width, &set[i], &v[i], clamped, error);
+    GLAY_Result r = glay__inset(s->style, s->id[i], vertical ? &height : &width, &set[i], &v[i], clamped, error);
     if (r != GLAY_OK) {
       return r;
     }
@@ -163,7 +189,7 @@ GLAY_Result glay__mark_sticky(const GLAY_FlowProps * props, const GLAY_Allocator
   memset(&m, 0, sizeof m);
   for (int i = 0; i < 4; i++) {
     bool set;
-    GLAY_Result r = inset(style, props->margin[i], &cb_inline, &set, &m.margin[i], clamped, error);
+    GLAY_Result r = glay__inset(style, props->margin[i], &cb_inline, &set, &m.margin[i], clamped, error);
     if (r != GLAY_OK) {
       return r;
     }

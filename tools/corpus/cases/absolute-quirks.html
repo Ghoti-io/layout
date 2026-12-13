@@ -1,0 +1,12 @@
+<meta charset="utf-8">
+<title>absolute-quirks</title>
+<meta name="spec" content="quirks #the-percentage-height-calculation-quirk; css-position-3 #abs-non-replaced">
+<meta name="assert" content="In quirks mode a percentage height of an absolutely positioned box is of its containing block, and a percentage height inside one with an automatic height does not skip past it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.cb { position: relative; width: 200px; height: 200px; }
+.a { position: absolute; }
+</style>
+<div id=cb class=cb><div style="height:50px"><div id=a1 class=a style="height:50%;width:10px;left:0"></div><div id=a2 class=a style="left:20px;width:30px"><div id=in style="height:50%">X</div></div><div id=a3 class=a style="left:60px;width:30px;height:80px"><div id=in3 style="height:50%">X</div></div></div></div>

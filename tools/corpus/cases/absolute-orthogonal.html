@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>absolute-orthogonal</title>
+<meta name="spec" content="css-writing-modes-4 #orthogonal-flows; css-position-3 #abs-non-replaced">
+<meta name="assert" content="Containing block and box writing modes may differ: insets are physical, automatic sizes, stretching, static positions and auto margins work in either axis, and the start side of an over-constrained box is the containing block one.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.cb { position: relative; writing-mode: vertical-rl; width: 200px; height: 120px; border: 1px solid; margin: 0 0 4px 0; }
+.h { position: absolute; writing-mode: horizontal-tb; }
+.v { position: absolute; writing-mode: vertical-rl; }
+</style>
+<div id=cb class=cb><div id=a0 class=h style="left:10px;top:10px">XX XX</div><div id=a1 class=h style="right:10px;top:10px">XX XX</div><div id=a2 class=h style="left:0;right:0;top:0;width:20px;margin:0 auto">XX XX</div><div id=a3 class=h style="top:0;bottom:0;left:30px">XX XX</div><div id=a4 class=h style="inset:0">XX XX</div><div style="height:30px"></div><div id=s1 class=h>XX</div></div><div id=cbh class=cb style="writing-mode:horizontal-tb"><div id=v0 class=v style="left:10px;top:10px">XX XX</div><div id=v1 class=v style="left:0;right:0;top:0">XX XX</div><div id=v2 class=v style="top:0;bottom:0;left:30px">XX XX</div><div id=v3 class=v style="inset:0">XX XX</div><div style="height:20px"></div><div id=s2 class=v>XX</div></div><div id=lr class=cb style="writing-mode:vertical-lr;direction:rtl"><div style="width:30px"></div><div id=s3 class=h></div><div id=o1 class=h style="left:200px;right:100px;width:20px"></div></div>

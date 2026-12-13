@@ -3577,9 +3577,9 @@ none to a `::marker`.
   both pinned browsers drop (`contain-inline-size-replaced`).
 - *Layout containment* (`layout`, `content`, `strict`) makes the box an
   independent formatting context, and gives it no baseline: as an
-  inline-block it sits on its bottom margin edge. Its containing block for
-  fixed and absolutely positioned descendants is step 4's, where `position` is
-  built (it is refused until then).
+  inline-block it sits on its bottom margin edge. The containing block it makes
+  for fixed and absolutely positioned descendants is step 4's and is refused by
+  name until it is built.
 - *Paint containment* (`paint`, `content`, `strict`) makes the box an
   independent formatting context and clips its contents as `overflow: clip`
   does in both axes, at the overflow clip edge `overflow-clip-margin` gives;
@@ -4113,9 +4113,9 @@ lays its root out as a block container of the rectangle's size. Rulings, on the
 pinned text and both pinned browsers (the corpus's `foreign-object-*`):
 
 - The rectangle is the containing block of every box inside. Percentages
-  resolve against it. `position: absolute` and `fixed` boxes belong to it too;
-  positioning refuses them until it is built (step 4), which must end its
-  containing block search at this root.
+  resolve against it. `position: absolute` and `fixed` boxes belong to it too:
+  the search for their containing block ends at the rectangle, and no fragment
+  there is fixed to the viewport.
 - The root is a block container whatever its computed `display` (`none` makes
   no box, and `contents` computes to `none` on it, CSS Display 3, Appendix B),
   and establishes an independent formatting context.
@@ -4153,6 +4153,53 @@ start side wins. Scrollable overflow takes a box where it is moved to; the
 in-flow content a scroll container's end padding goes past is where the flow put
 it. An inset's `anchor()` on a box that is not absolutely positioned computes to
 its fallback (CSS Anchor Positioning 1).
+
+*Absolute* and *fixed* positioning (2.1, 3 to 5) take a box out of flow. It is
+no part of its parent's formatting context: it moves no sibling, adds nothing to
+an intrinsic size, and its `float` computes to `none`. Box generation keeps it
+where it would have been, blockified, remembering what it would have been in
+flow (markup's static display: an inline-level box's static position differs
+from a block-level one's).
+
+- *Containing block.* The padding box of the nearest ancestor whose `position`
+  is not `static`, inside its scrollbar gutters; with none, the initial
+  containing block. A fixed box's is the viewport, and its fragment is marked
+  fixed (`glay_fragment_child_fixed()`), so a scroll of the document leaves it
+  and sticky geometry does not shift it. In an embedded layout the rectangle
+  ends both searches.
+- *How it gets there.* The box passes up as a layout output (§5), with its
+  static-position rectangle in the coordinates of each box it passes through,
+  until a box that is its containing block lays it out, once that box's size is
+  known. A layout result answered from the cache carries the same output.
+- *Static position* (3.1). For a box that was block-level, in a block container:
+  the content box's width, and no height, where the box would have begun: after
+  the margins placed before it, which it does not join. It moves with its
+  containing block's `align-content` and `margin-trim`.
+- *Sizes and placement.* Both insets of an axis `auto`: the box sits on its
+  static position, aligned on it by its `justify-self` or `align-self` (`auto`:
+  its parent's `justify-items` or `align-items`). One `auto`: it is against the
+  other. The insets reduce the containing block to the inset-modified one; a
+  negative size is made zero by moving the `auto` inset, or with neither the
+  containing block's end side. An automatic size stretches to fill it where the
+  alignment is `stretch` with no `auto` margin, or `normal` with both insets
+  given on a box that is not replaced; otherwise it is fit-content. With a
+  preferred aspect ratio, `normal` stretches one axis and the ratio gives the
+  other. `auto` margins share what is left when both insets are given (in the
+  inline axis never a negative share for both, where the start one is zero), and
+  are zero otherwise. With both insets given and no `auto` margin, the box is
+  aligned in the inset-modified containing block; where it overflows and the
+  alignment says neither `safe` nor `unsafe`, it is kept within that block
+  together with the containing block, open past the end where that can be
+  scrolled to (CSS Box Alignment 3, 4.4).
+- *Overflow.* An absolutely positioned box adds to its containing block's
+  scrollable overflow and to what is between them; a fixed one whose containing
+  block is the viewport adds nothing to it.
+
+What is not built yet is refused by name (step 4), and the box is left out: a
+containing block made by a transform, perspective or containment, or by an
+inline box; a static position in inline content, or of a box that would be
+inline-level, a run-in or a table part in flow; an out-of-flow box in an atomic inline that is not its containing
+block, or in a line clamp.
 
 *Sticky* positioning (3.4) is not part of layout's offsets: the box is laid out
 where the flow puts it, and `glay_fragment_sticky_shifts()` answers, for a scroll
