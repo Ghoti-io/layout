@@ -69,7 +69,8 @@ const GFNT_Face * pinned(const char * file) {
   return f.face;
 }
 
-// A query is answered with the pinned families it names, in its order (Ahem and Lato, and the generic monospace as Ahem).
+// A query is answered with the pinned families it names, in its order (Ahem and Lato, the generic monospace as Ahem and
+// the generic cursive as Lato).
 GLAY_Result match_named(void *, const GFNT_FontQuery * query, GLAY_FontMatch * out, GLAY_Error *) {
   static const GFNT_Face * lists[4][2];
   const GFNT_Face * found[2];
@@ -80,8 +81,9 @@ GLAY_Result match_named(void *, const GFNT_FontQuery * query, GLAY_FontMatch * o
   for (size_t i = 0; i < query->family_count && n < 2; i++) {
     const GFNT_Face * f = strcasecmp(query->families[i], "Ahem") == 0 || strcasecmp(query->families[i], "monospace") == 0
                               ? pinned("Ahem.ttf")
-                          : strcasecmp(query->families[i], "Lato") == 0 ? pinned("Lato-Medium.ttf")
-                                                                        : nullptr;
+                          : strcasecmp(query->families[i], "Lato") == 0 || strcasecmp(query->families[i], "cursive") == 0
+                              ? pinned("Lato-Medium.ttf")
+                              : nullptr;
     if (f && (n == 0 || found[0] != f)) {
       found[n++] = f;
     }
@@ -233,7 +235,7 @@ struct SpanOf {
     EXPECT_EQ(t->style(t->user, n, GLAY_PSEUDO_NONE, &style, &version, &e), GLAY_OK);
     EXPECT_EQ(glay__text_props_init(&props, registry(), &e), GLAY_OK);
     GLAY_Lang lang{};
-    EXPECT_EQ(glay__text_span(&props, style, nullptr, nullptr, 0, lang, &ts, &store, &e), GLAY_OK);
+    EXPECT_EQ(glay__text_span(&props, style, nullptr, nullptr, lang, &ts, &store, &e), GLAY_OK);
   }
   SpanOf(const SpanOf &) = delete;
   SpanOf & operator=(const SpanOf &) = delete;
@@ -1549,68 +1551,96 @@ TEST(Alternates, ANamedValueSelectsItsFeature) {
   EXPECT_EQ(l.at(p.el("#a")).w, l.at(p.el("#f")).w);
 }
 
-// The values apply to the faces of the family that defines them only ("ignored if fallback occurs"), and layout-inline
-// takes one list of features for a span: where another family the table gives a face for selects other features (Ahem,
-// with no rule), the value is refused for layout-inline; where every such family selects the same ones, or the other
-// families have no face (Nothing, and the generic serif here), it is laid out.
-TEST(Alternates, FamiliesThatSelectDifferentlyAreRefused) {
-  const std::string refusal = "font-variant-alternates: a value @font-feature-values defines differently for the families a "
-                              "span can be set in (a span's faces are shaped with one list of features; one per face is the font library's to give) (font)";
-  {
-    Page p(alt_div("a", "font-family:Lato, Ahem; font-variant-alternates:stylistic(alt)") + alt_div("b", ""),
-        std::string(kLato) + kLatoAlternates);
-    TextContext cx(p);
-    Laid l;
-    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
-    EXPECT_TRUE(cx.refused_with(refusal)) << cx.all();
-    EXPECT_EQ(l.at(p.el("#a")).w, l.at(p.el("#b")).w) << "refused, the span is set without the indices";
-  }
-  Page p(alt_div("a", "font-family:Lato, Ahem; font-variant-alternates:stylistic(alt)") +
-             alt_div("b", "font-family:Lato, Nothing, serif; font-variant-alternates:stylistic(alt)") +
-             alt_div("c", "font-feature-settings:'salt' 1"),
-      std::string(kLato) + "@font-feature-values Lato, Ahem { @stylistic { alt: 1; } }");
-  TextContext cx(p);
-  Laid l;
-  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
-  EXPECT_TRUE(cx.refused.features.empty()) << cx.all();
-  EXPECT_EQ(l.at(p.el("#a")).w, l.at(p.el("#c")).w);
-  EXPECT_EQ(l.at(p.el("#b")).w, l.at(p.el("#c")).w);
+// Characters Ahem lacks and Lato has, whose Lato glyphs `salt` widens by 80 units (1.25px at 31.25px).
+const char * const kSalted = "XX&#x11d;&#x11f;&#x121;&#x123;";
+
+std::string salted_div(const char * id, const char * style) {
+  return std::string("<div class=m id=") + id + " style=\"" + style + "\">" + kSalted + "</div>";
 }
 
-// A fallback provider's faces belong to no family the list names, so they take no indices: with one, a value that selects
-// any is refused, and the span is set without them; one that selects none is laid out.
+// The width of each of `ids` laid out on `p` with `fonts` (NULL: the named fonts), nothing refused.
+std::vector<int32_t> widths(const Page & p, const std::vector<const char *> & ids, const GLAY_Fonts * fonts = nullptr) {
+  std::vector<int32_t> out;
+  TextContext cx(p, {}, false, fonts);
+  Laid l;
+  lay(cx, l);
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.all();
+  for (const char * id : ids) {
+    out.push_back(l.at(p.el(id)).w);
+  }
+  return out;
+}
+
+// The values apply to the faces of the family that defines them ("ignored if fallback occurs"): each face of a list takes
+// its own family's. Lato's salt widens what Lato sets, first or second in the list, and Ahem's rule changes nothing that
+// Lato sets; font-feature-settings still comes after on every face.
+TEST(Alternates, EachFaceTakesItsOwnFamilys) {
+  const std::string rules = "@font-feature-values Lato { @stylistic { lato: 1; } } "
+                            "@font-feature-values Ahem { @stylistic { ahem: 1; } }";
+  Page p(salted_div("plain", "font-family:Ahem, Lato") +
+             salted_div("salt", "font-family:Ahem, Lato; font-feature-settings:'salt' 1") +
+             salted_div("second", "font-family:Ahem, Lato; font-variant-alternates:stylistic(lato)") +
+             salted_div("other", "font-family:Ahem, Lato; font-variant-alternates:stylistic(ahem)") +
+             salted_div("off", "font-family:Ahem, Lato; font-variant-alternates:stylistic(lato); "
+                               "font-feature-settings:'salt' 0") +
+             salted_div("first", "font-family:Lato, Ahem; font-variant-alternates:stylistic(lato)") +
+             salted_div("firstsalt", "font-family:Lato, Ahem; font-feature-settings:'salt' 1") +
+             salted_div("firstother", "font-family:Lato, Ahem; font-variant-alternates:stylistic(ahem)") +
+             salted_div("firstplain", "font-family:Lato, Ahem"),
+      std::string(kLato) + rules);
+  const std::vector<int32_t> w =
+      widths(p, {"#plain", "#salt", "#second", "#other", "#off", "#first", "#firstsalt", "#firstother", "#firstplain"});
+  ASSERT_NE(w[0], w[1]);
+  ASSERT_NE(w[8], w[6]);
+  EXPECT_EQ(w[2], w[1]) << "the second face takes its own family's";
+  EXPECT_EQ(w[3], w[0]) << "and no other family's";
+  EXPECT_EQ(w[4], w[0]);
+  EXPECT_EQ(w[5], w[6]);
+  EXPECT_EQ(w[7], w[8]);
+}
+
+// Families that have no face (Nothing, and the generic serif here) give nothing to a face of another.
+TEST(Alternates, AFamilyWithNoFaceGivesNone) {
+  Page p(salted_div("a", "font-family:Nothing, serif, Lato; font-variant-alternates:stylistic(alt)") +
+             salted_div("b", "font-family:Lato; font-feature-settings:'salt' 1") + salted_div("c", "font-family:Lato"),
+      std::string(kLato) + "@font-feature-values Lato { @stylistic { alt: 1; } }");
+  const std::vector<int32_t> w = widths(p, {"#a", "#b", "#c"});
+  ASSERT_NE(w[1], w[2]);
+  EXPECT_EQ(w[0], w[1]);
+}
+
+// A fallback provider's faces belong to no family the list names, so they take none, whether the list's faces take the
+// same values or not; the list's own faces take theirs.
 TEST(Alternates, AFallbackProviderTakesNone) {
   static GLAY_Fonts with_provider;
   with_provider = *named_fonts();
   with_provider.provider.font_for = [](void *, uint32_t, GFNT_Tag, GFNT_Tag, const GFNT_Face *) -> const GFNT_Face * {
-    return nullptr;
+    return pinned("Lato-Medium.ttf");
   };
-  Page p(alt_div("a", "font-variant-alternates:stylistic(alt)") + alt_div("b", "") +
-             alt_div("c", "font-variant-alternates:stylistic(nope)"),
-      std::string(kLato) + kLatoAlternates);
-  TextContext cx(p, {}, false, &with_provider);
-  Laid l;
-  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
-  ASSERT_EQ(cx.refused.features.size(), 1u) << cx.all();
-  EXPECT_TRUE(cx.refused_with("font-variant-alternates: a value @font-feature-values defines differently for the families a "
-                              "span can be set in (a span's faces are shaped with one list of features; one per face is the font library's to give) (font)"))
-      << cx.all();
-  EXPECT_EQ(l.at(p.el("#a")).w, l.at(p.el("#b")).w);
-  EXPECT_EQ(l.at(p.el("#c")).w, l.at(p.el("#b")).w);
+  const std::string rules = "@font-feature-values Ahem, Lato { @stylistic { alt: 1; } }";
+  Page p(salted_div("plain", "font-family:Ahem") +
+             salted_div("provided", "font-family:Ahem; font-variant-alternates:stylistic(alt)") +
+             salted_div("listed", "font-family:Lato; font-variant-alternates:stylistic(alt)") +
+             salted_div("salt", "font-family:Lato; font-feature-settings:'salt' 1") + salted_div("lato", "font-family:Lato"),
+      std::string(kLato) + rules);
+  const std::vector<int32_t> w = widths(p, {"#plain", "#provided", "#listed", "#salt", "#lato"}, &with_provider);
+  ASSERT_NE(w[3], w[4]);
+  EXPECT_EQ(w[1], w[0]) << "the provider's face takes none of the list's";
+  EXPECT_EQ(w[2], w[3]);
 }
 
-// A generic family takes no indices ("These values never apply to generic font families"), even a rule written for a
-// family of its name: Lato's salt and the generic monospace's none differ, so the value is refused; the quoted family
-// "monospace" is a family name, and takes the rule's.
+// A generic family takes no values ("These values never apply to generic font families"), even a rule written for a
+// family of its name; the quoted family "cursive" is a family name, and takes the rule's.
 TEST(Alternates, AGenericFamilyTakesNone) {
-  const std::string refusal = "font-variant-alternates: a value @font-feature-values defines differently for the families a "
-                              "span can be set in (a span's faces are shaped with one list of features; one per face is the font library's to give) (font)";
-  Page p(alt_div("a", "font-family:Lato, monospace; font-variant-alternates:stylistic(alt)"),
-      std::string(kLato) + "@font-feature-values Lato, \"monospace\" { @stylistic { alt: 1; } }");
-  TextContext cx(p);
-  Laid l;
-  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
-  EXPECT_TRUE(cx.refused_with(refusal)) << cx.all();
+  Page p(salted_div("plain", "font-family:cursive") +
+             salted_div("generic", "font-family:cursive; font-variant-alternates:stylistic(alt)") +
+             salted_div("named", "font-family:'cursive'; font-variant-alternates:stylistic(alt)") +
+             salted_div("salt", "font-family:cursive; font-feature-settings:'salt' 1"),
+      std::string(kLato) + "@font-feature-values \"cursive\" { @stylistic { alt: 1; } }");
+  const std::vector<int32_t> w = widths(p, {"#plain", "#generic", "#named", "#salt"});
+  ASSERT_NE(w[3], w[0]);
+  EXPECT_EQ(w[1], w[0]);
+  EXPECT_EQ(w[2], w[3]);
 }
 
 // What each function takes from a family's values (CSS Fonts 4, 6.8 and #multi-value-features): stylistic() salt n,
@@ -1707,8 +1737,8 @@ TEST(Alternates, NoFeatureIsDropped) {
   ts.letter_spacing = 1;
   ts.size = 20;
   GLAY_Lang lang{};
-  ASSERT_EQ(glay__text_span(&props, style, nullptr, alternates, n, lang, &ts,
-                &store, &e),
+  GLAY_TextAlternates al = {alternates, n, nullptr, nullptr};
+  ASSERT_EQ(glay__text_span(&props, style, nullptr, &al, lang, &ts, &store, &e),
       GLAY_OK);
   // liga clig dlig hlig calt kern; jp04 fwid ruby; hist; 100 alternates; 80 settings.
   EXPECT_EQ(ts.feature_count, 6u + 3u + 1u + 100u + 80u);

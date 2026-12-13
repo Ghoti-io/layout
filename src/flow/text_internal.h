@@ -138,15 +138,27 @@ size_t glay__text_alternates(const GLAY_TextProps * t, const GMARK_CSS_Computed_
     GFNT_ShapeFeature * out, size_t cap);
 
 /**
+ * The features `font-variant-alternates` selects for a span through `@font-feature-values`
+ * (glay__text_alternates(), by family): `every` for all its faces where `each` is NULL, else `each[i]` for its face
+ * `i`, of `each_count[i]`, and none for a face beyond them.
+ */
+typedef struct GLAY_TextAlternates {
+  const GFNT_ShapeFeature * every;
+  size_t every_count;
+  const GFNT_ShapeFeature * const * each;
+  const size_t * each_count;
+} GLAY_TextAlternates;
+
+/**
  * Fill the text properties of a span style `ts` (whose faces, size and spacing are set) from `style`, set in `lang`:
  * features (`numeric` is the `font-variant-numeric` value the span is set with, the ::first-line's where it sets one;
- * `alternates` those its `font-variant-alternates` names through `@font-feature-values`, glay__text_alternates()),
+ * `alternates` those its `font-variant-alternates` names through `@font-feature-values` (NULL: none),
  * the language system, the content language, the case tailoring, each face's location, the capitals, position and
  * synthesis, `font-size-adjust`, `text-transform`, `text-combine-upright` and the spacing values. What it points to is
  * allocated from `store`. ::GLAY_ERR_OOM; ::GLAY_ERR_INTERNAL for a face whose axes the font library cannot read.
  */
 GLAY_Result glay__text_span(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Value * numeric,
-    const GFNT_ShapeFeature * alternates, size_t alternate_count, GLAY_Lang lang, GLAYINLINE_TextStyle * ts, GLAY_TextStore * store,
+    const GLAY_TextAlternates * alternates, GLAY_Lang lang, GLAYINLINE_TextStyle * ts, GLAY_TextStore * store,
     GLAY_Error * error);
 
 /** `line-padding` of `style`, px (CSS Text 4, #line-padding). */

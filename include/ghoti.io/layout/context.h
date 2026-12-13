@@ -159,8 +159,11 @@ typedef struct GLAY_FontMatch {
  * `match` is asked once for each distinct query (a family list, weight, width and slant, as GFNT_FontQuery has them;
  * a generic family is passed by its keyword, `serif`, `monospace`) and its answer is kept by the context until it is
  * destroyed, so the faces, variations and arrays it gives must stay valid and unchanged that long. An answer of no
- * face is a refusal of the text and of every inline box set in that style (`font-family: no face matches`). The
- * table is copied when the context is made; `user` is the table's.
+ * face is a refusal of the text and of every inline box set in that style (`font-family: no face matches`). Where
+ * `font-variant-alternates` names a feature value, each family of a list is also asked for alone, and a face of the list
+ * takes the values of the first family whose own answer gives that same face object; one that no family's answer gives
+ * takes none. The table is
+ * copied when the context is made; `user` is the table's.
  */
 typedef struct GLAY_Fonts {
   size_t size; ///< `sizeof` this struct as the caller's header has it. Required.

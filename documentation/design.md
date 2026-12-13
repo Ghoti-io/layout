@@ -3291,9 +3291,8 @@ state reaches it in them.
   inline formatting context (§9).
 - An `offset-path` that is a `url()` in a styled tree without `url_shape`
   (`-`: the caller decides it; "Motion paths" below).
-- `font-variant-alternates`: a function whose name `@font-feature-values`
-  defines differently for two families a span can be set in (font, below), and, without the styled tree's
-  `feature_values`, any function (`-`).
+- `font-variant-alternates`: without the styled tree's `feature_values`, any
+  function (`-`).
 - `text-autospace: punctuation` (out: the pinned text defines it only by a
   reference outside the pin).
 - `hyphens: auto` in a language no patterns were given for (`-`, above).
@@ -3309,14 +3308,15 @@ define, or with a count of values its type does not take, selects nothing ("must
 be ignored when choosing glyphs"). The indices are "defined and used for a given
 set of font families but ignored if fallback occurs", and "never apply to
 generic font families": a family's own indices apply to its faces only.
-The font library shapes a span with one list of features for all its faces
-(`gfnt_faces_shape`), so the list is exact where every family the span can be set in selects the same
-features: each family of `font-family` the caller's table gives a face for
-(a generic family selects none), and the fallback provider's faces, which no
-family names (none). Where two of them differ the value is refused, its owner
-the font library, which would give a list per face; and
-the span is set without the indices. Both pinned browsers select the same
-glyphs (`text-font-variant-alternates`).
+layout-inline shapes each face of a span with its own list
+(`GLAYINLINE_TextStyle::face_features`), so each face takes the features its own
+family selects: each family of `font-family` is asked of the caller's table
+alone, and a face of the span is the first family's that gives it (the face
+object is the same in both answers, `GLAY_Fonts::match`). A generic family
+selects none, and so do a face no family gives and the fallback provider's
+faces, which no family names. Where every face takes the same list and no
+provider can add one, the span is given that list alone. Both pinned browsers
+select the same glyphs (`text-font-variant-alternates`).
 
 **Intrinsic sizing** (step 3.5; CSS Sizing 3 and 4). The measure operation
 (§5, §7) answers a box's min-content and max-content sizes in its own inline

@@ -976,28 +976,53 @@ double glay__text_line_padding(const GLAY_TextProps * t, const GMARK_CSS_Compute
   return n > LENGTH_MAX ? LENGTH_MAX : n < -LENGTH_MAX ? -LENGTH_MAX : n;
 }
 
-GLAY_Result glay__text_span(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s, const GMARK_CSS_Value * numeric,
-    const GFNT_ShapeFeature * alternates, size_t alternate_count, GLAY_Lang lang, GLAYINLINE_TextStyle * ts, GLAY_TextStore * store,
-    GLAY_Error * error) {
+/* The features a face of a span set from `s` is shaped with, its family's alternates among them, from `store`. */
+static GLAY_Result span_features(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s, const GMARK_CSS_Value * numeric,
+    const GFNT_ShapeFeature * alternates, size_t alternate_count, double letter_spacing, GLAY_TextStore * store,
+    const GFNT_ShapeFeature ** out, size_t * count, GLAY_Error * error) {
   Features fs;
-  const GMARK_CSS_Value * v;
-  GLAYINLINE_ContentLanguage content;
-  GFNT_Tag ot;
-  GLAY_Result r;
+  const GMARK_CSS_Value * v = root(s, t->font_feature_settings);
   /* Room for a tag from every setting features_of() makes: four for letter-spacing, `kern`, five for
      `font-variant-ligatures: none`, one for each keyword_features[] entry, each alternate and each entry of
      font-feature-settings. */
-  v = root(s, t->font_feature_settings);
   fs.cap = 10 + sizeof keyword_features / sizeof keyword_features[0] + alternate_count +
            (v && v->kind == GMARK_CSS_VAL_LIST ? v->child_count : 0);
   fs.n = 0;
   if (!(fs.f = (GFNT_ShapeFeature *)glay__text_store_alloc(store, fs.cap * sizeof *fs.f))) {
     return fail(error, GLAY_ERR_OOM, "Out of memory setting a span's features", NULL);
   }
-  features_of(t, s, numeric, alternates, alternate_count, ts->letter_spacing, &fs);
-  if (fs.n) {
-    ts->features = fs.f;
-    ts->feature_count = fs.n;
+  features_of(t, s, numeric, alternates, alternate_count, letter_spacing, &fs);
+  *out = fs.n ? fs.f : NULL;
+  *count = fs.n;
+  return GLAY_OK;
+}
+
+GLAY_Result glay__text_span(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s, const GMARK_CSS_Value * numeric,
+    const GLAY_TextAlternates * alternates, GLAY_Lang lang, GLAYINLINE_TextStyle * ts, GLAY_TextStore * store,
+    GLAY_Error * error) {
+  const GMARK_CSS_Value * v;
+  GLAYINLINE_ContentLanguage content;
+  GFNT_Tag ot;
+  GLAY_Result r;
+  if ((r = span_features(t, s, numeric, alternates ? alternates->every : NULL, alternates ? alternates->every_count : 0,
+           ts->letter_spacing, store, &ts->features, &ts->feature_count, error)) != GLAY_OK) {
+    return r;
+  }
+  if (alternates && alternates->each && ts->face_count) {
+    /* A list for each face; `features` above, with no alternates, is what a fallback provider's faces take. */
+    const GFNT_ShapeFeature ** each = (const GFNT_ShapeFeature **)glay__text_store_alloc(store, ts->face_count * sizeof *each);
+    size_t * counts = (size_t *)glay__text_store_alloc(store, ts->face_count * sizeof *counts);
+    if (!each || !counts) {
+      return fail(error, GLAY_ERR_OOM, "Out of memory setting a span's features", NULL);
+    }
+    for (size_t i = 0; i < ts->face_count; i++) {
+      if ((r = span_features(t, s, numeric, alternates->each[i], alternates->each_count[i], ts->letter_spacing, store,
+               &each[i], &counts[i], error)) != GLAY_OK) {
+        return r;
+      }
+    }
+    ts->face_features = each;
+    ts->face_feature_counts = counts;
   }
   /* The language: the content language's (for the shaper's language system, the CJK rules, the case mappings), with
      `font-language-override` replacing the language system (CSS Fonts 4, #font-language-override-prop). */
@@ -1131,8 +1156,8 @@ static double space_advance(const GLAYINLINE_TextStyle * ts) {
   }
   memset(&o, 0, sizeof o);
   memset(&run, 0, sizeof run);
-  o.features = ts->features;
-  o.feature_count = ts->feature_count;
+  o.features = ts->face_features ? ts->face_features[0] : ts->features;
+  o.feature_count = ts->face_features ? ts->face_feature_counts[0] : ts->feature_count;
   o.variation = ts->face_variations ? ts->face_variations[0] : ts->variation;
   if (gfnt_face_shape(ts->faces[0], &sp, 1, &o, NULL, &run, NULL) != GFNT_OK) {
     return 0;
