@@ -714,6 +714,7 @@ static GLAY_Result cq_collect_one(GLAY_Context * c, const GLAY_Fragment * f, con
       cq_entry(f, b, env, types,
           glay_box_pseudo(b) == GLAY_PSEUDO_DETAILS_CONTENT ? GMARK_CSS_CONTAINER_DETAILS_CONTENT : GMARK_CSS_CONTAINER_NO_PSEUDO, &e);
       if (types & GMARK_CSS_CONTAINER_TYPE_SCROLL_STATE) {
+        e.state.sticky = glay__position(&c->props, style) == GLAY_POSITION_STICKY;
         e.state.stuck = cq_stuck(shifts, f);
       }
       if (!cq_push(c->a, out, &e)) {

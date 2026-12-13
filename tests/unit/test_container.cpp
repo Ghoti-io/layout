@@ -459,6 +459,34 @@ TEST(ContainerScrollState, TheCallersScrollState) {
   }
 }
 
+// `stuck` names the edges the box's sticky shift keeps it inside, at the caller's scroll offset (CSS Conditional 5,
+// 6.3.1): none before the scroller reaches it, the top once it does. A container that is not sticky matches no value of
+// it, `none` included.
+TEST(ContainerScrollState, StuckIsAnsweredFromTheStickyShifts) {
+  Page p("<div id=s><div id=before></div><div id=t><div id=k></div></div><div id=u><div id=m></div></div>"
+         "<div id=after></div></div>",
+      "#s{height:100px;overflow:hidden}#before{height:30px}#t{container-type:scroll-state;position:sticky;top:0;height:20px}"
+      "#after{height:300px}#k,#m{width:10px;height:1px}#u{container-type:scroll-state}"
+      " @container scroll-state(stuck: top) { #k { width: 50px } }"
+      " @container scroll-state(stuck: bottom) { #k { height: 3px } }"
+      " @container scroll-state(stuck: none) { #k, #m { margin-left: 2px } }");
+  for (const double offset : {0.0, 80.0}) {
+    Scroller sc;
+    sc.container = p.el("#s");
+    sc.block_offset = U(offset);
+    GLAY_ViewSource src = sc.source();
+    GLAY_Environment env = viewport();
+    env.view = &src;
+    Context cx(p, false);
+    auto boxes = layout(cx, env);
+    EXPECT_TRUE(cx.refused.features.empty()) << all(cx.refused);
+    EXPECT_EQ(boxes[p.el("#k")].w, px(offset > 0 ? 50 : 10)) << offset;
+    EXPECT_EQ(boxes[p.el("#k")].h, px(1)) << offset;
+    EXPECT_EQ(boxes[p.el("#k")].x, px(offset > 0 ? 0 : 2)) << offset;
+    EXPECT_EQ(boxes[p.el("#m")].x, px(0)) << offset;
+  }
+}
+
 // The root element is no scroll container (its overflow goes to the viewport, which takes it with a used `visible`, CSS
 // Overflow 3, 3.3), so none of `scrollable`'s values match for it, `none` included (CSS Conditional 5, 6.3.4: "None of
 // the values match if the container is not a scroll container"), though the viewport scrolls.
