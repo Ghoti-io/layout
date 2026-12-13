@@ -391,6 +391,21 @@ TEST(Transform, Preserve3dKeepsTheDepthOfItsContext) {
   EXPECT_EQ(area(l.find(p.el("#f"))), (A{0, 0, 80, 80}));
 }
 
+// Every member of a context is taken, however many are waiting to be at once.
+TEST(Transform, AWideContextTakesEveryMember) {
+  std::string body = "<div id=a class=t><div class=p><div class=p>";
+  for (int i = 0; i < 40; i++) {
+    body += "<div class=m><div class=q style='transform:translateX(" + std::to_string(10 * i) + "px)'></div></div>";
+  }
+  Page p(body + "</div></div></div>",
+      kBase + " .t{width:50px;height:50px;overflow:hidden} .p,.m{width:10px;transform-style:preserve-3d} .m{height:10px}"
+              " .q{width:10px;height:10px}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  EXPECT_EQ(area(l.find(p.el("#a"))), (A{0, 0, 400, 400}));
+}
+
 // A member of a 3D rendering context gives its perspective to the boxes whose parent element it is, and to no other: in
 // #g the transformed atomic inline's parent element is an inline box, which is flat in .p's plane, so it stays 60px; as
 // .p's child (#h) .p's perspective doubles it to 120px. Under a perspective a line passes through its own extent, the

@@ -84,12 +84,6 @@ const Sample kPages[] = {
 
 const char * const kSheet = "body{font:10px/10px Ahem;width:300px}";
 
-GLAY_Result measure(void *, GLAY_Node, bool * is, GLAY_Replaced * out, GLAY_Error *) {
-  *is = false;
-  (void)out;
-  return GLAY_OK;
-}
-
 std::vector<double> flatten(const GLAY_LayoutResult * res) {
   std::vector<double> out;
   std::vector<const GLAY_Fragment *> todo(1, glay_layout_result_fragment(res));
