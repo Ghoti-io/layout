@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>sticky-axes</title>
+<meta name="spec" content="css-position-3 #stickypos-insets; css-writing-modes-4 #logical-to-physical">
+<meta name="assert" content="Sticky positioning works in both axes; with too small a view rectangle the end-edge inset of the containing block writing mode is reduced; rtl and vertical containers.">
+<meta name="scroll" content="s1 30 40">
+<meta name="scroll" content="s2 -30 0">
+<meta name="scroll" content="s3 -40 0">
+<meta name="scroll" content="s4 0 100">
+<meta name="scroll" content="s5 0 40">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.s { width: 100px; height: 100px; overflow: hidden; margin: 0 0 4px 0; } .w { height: 150px; } .t { position: sticky; top: 0; height: 20px; width: 40px; } .g { height: 30px; } .after { height: 300px; } .big { width: 400px; height: 400px; } .b { position: sticky; top: 3px; bottom: 3px; left: 3px; right: 3px; width: 20px; height: 20px; }
+</style>
+<div id=s1 class=s><div class=big><div id=t1 class=b style="margin:150px 0 0 150px"></div></div></div><div id=s2 class=s style="direction:rtl"><div class=big><div id=t2 class=b style="margin-right:150px"></div></div></div><div id=s3 class=s style="writing-mode:vertical-rl"><div class=big><div id=t3 class=b style="margin-right:150px"></div></div></div><div id=s4 class=s><div class=big><div id=t4 class=b style="height:150px;top:10px;bottom:10px"></div></div></div><div id=s5 class=s style="overflow-x:hidden"><div class=big><div id=t5 class=b style="margin-top:20px"></div></div></div>

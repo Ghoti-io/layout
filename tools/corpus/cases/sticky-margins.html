@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>sticky-margins</title>
+<meta name="spec" content="css-position-3 #stickypos-insets">
+<meta name="assert" content="The position box is the margin box, less where the containing block edge is nearer than the margin; percentages of insets are of the scrollport, and padding of the scroll container insets the view rectangle only as the text says.">
+<meta name="scroll" content="s1 0 60">
+<meta name="scroll" content="s2 0 140">
+<meta name="scroll" content="s3 0 60">
+<meta name="scroll" content="s4 0 140">
+<meta name="scroll" content="s5 0 20">
+<meta name="scroll" content="s6 0 200">
+<meta name="scroll" content="s7 40 0">
+<meta name="scroll" content="s8 0 90">
+<meta name="scroll" content="s9 0 0">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.s { width: 100px; height: 100px; overflow: hidden; margin: 0 0 4px 0; } .w { height: 150px; } .t { position: sticky; top: 0; height: 20px; width: 40px; } .g { height: 30px; } .after { height: 300px; } .h { display: flow-root; } .x { width: 100px; height: 20px; overflow: hidden; }
+</style>
+<div id=s1 class=s ><div id=w1 class=w ><div class=g></div><div id=t1 class=t style='margin:5px 0'></div></div><div class=after></div></div><div id=s2 class=s ><div id=w2 class=w ><div class=g></div><div id=t2 class=t style='margin:5px 0'></div></div><div class=after></div></div><div id=s3 class=s style='padding:10px'><div id=w3 class=w ><div class=g></div><div id=t3 class=t ></div></div><div class=after></div></div><div id=s4 class=s style='padding:10px'><div id=w4 class=w ><div class=g></div><div id=t4 class=t ></div></div><div class=after></div></div><div id=s5 class=s ><div id=w5 class=w ><div class=g></div><div id=t5 class=t style='top:0;margin-top:25px'></div></div><div class=after></div></div><div id=s6 class=s ><div id=w6 class=w ><div class=g></div><div id=t6 class=t style='margin-bottom:-10px'></div></div><div class=after></div></div><div id=s7 class=s><div style="width:400px;height:40px"><div id=t7 style="position:sticky;left:5px;width:20px;height:10px"></div></div></div><div id=s8 class=s><div style="height:40px"></div><div id=t8 style="position:sticky;top:0;bottom:0;height:150px;width:20px"></div><div style="height:300px"></div></div><div id=s9 class=s><div style="height:300px"></div><div id=t9 style="position:sticky;bottom:0;height:20px"></div></div>

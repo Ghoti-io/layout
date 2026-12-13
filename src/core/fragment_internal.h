@@ -57,6 +57,29 @@ void glay__logical_rect_union(GLAY_LogicalRect * acc, const GLAY_LogicalRect * r
 size_t glay__fragment_builder_child_count(const GLAY_FragmentBuilder * builder);
 const GLAY_Fragment * glay__fragment_builder_child(const GLAY_FragmentBuilder * builder, size_t index, GLAY_LogicalOffset * offset);
 
+/* What a sticky box's offsets are computed from (CSS Positioned Layout 3, 3.4), but for its rectangle and its
+   containing block's, which the fragment tree says. Sides are physical, by GMARK_CSS_Side. */
+typedef struct GLAY_StickyMark {
+  GLAY_Unit margin[4];    /* its used margins; an `auto` one 0 */
+  bool end_right;         /* the containing block's end side in the horizontal axis is the right (else the left) */
+  bool end_bottom;        /* and in the vertical axis the bottom (else the top) */
+  const void * data;      /* what `insets` reads, owned by the mark; `release` frees it */
+  void (*release)(const void * data);
+  /* The insets as used against a scrollport of that size: `set` false for an `auto` one. */
+  GLAY_Result (*insets)(const void * data, GLAY_Unit width, GLAY_Unit height, bool set[4], GLAY_Unit inset[4],
+      bool * clamped, GLAY_Error * error);
+} GLAY_StickyMark;
+
+/* Child `index` of the fragment being built is a sticky box's: `mark` is taken over, released on failure too. */
+GLAY_Result glay__fragment_builder_mark_sticky(GLAY_FragmentBuilder * builder, size_t index, const GLAY_StickyMark * mark,
+    GLAY_Error * error);
+/* Child `index` is in a sticky inline box whose own fragment is the earlier child `of`: it is shifted with it. */
+GLAY_Result glay__fragment_builder_follow_sticky(GLAY_FragmentBuilder * builder, size_t index, size_t of,
+    GLAY_Error * error);
+/* The builder's box is a containing block for the sticky boxes among its descendants that have none yet: its content
+   box, which glay__fragment_builder_set_content() gave. */
+void glay__fragment_builder_set_sticky_containing(GLAY_FragmentBuilder * builder);
+
 /* Moves child `index` of the fragment being built by `delta`. */
 void glay__fragment_builder_move_child(GLAY_FragmentBuilder * builder, size_t index, GLAY_LogicalOffset delta, bool * clamped);
 bool glay__fragment_builder_child_suppressed(const GLAY_FragmentBuilder * builder, size_t index);

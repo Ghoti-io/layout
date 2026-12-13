@@ -1439,7 +1439,10 @@ static GLAY_Result place(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Err
         return r;
       }
     }
-    if ((r = glay_fragment_builder_add_child(l->builder, (GLAY_Fragment *)glay__mutable(f), moved, error)) != GLAY_OK) {
+    if ((r = glay_fragment_builder_add_child(l->builder, (GLAY_Fragment *)glay__mutable(f), moved, error)) != GLAY_OK ||
+        (!glay_box_anonymous(l->child) &&
+            (r = glay__mark_sticky(l->data->props, l->allocator, style_of(l->child), &l->flow, l->content_inline, false, l->builder,
+                 glay__fragment_builder_child_count(l->builder) - 1, &l->clamped, error)) != GLAY_OK)) {
       return r;
     }
   }
@@ -2543,6 +2546,9 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
     cb.size.inline_size = glay_unit_max_of(glay_unit_sub(size.inline_size, pbi, &l->clamped), glay_unit_zero());
     cb.size.block_size = glay_unit_max_of(glay_unit_sub(size.block_size, pbb, &l->clamped), glay_unit_zero());
     glay__fragment_builder_set_content(l->builder, cb);
+    if (!data->anonymous) {
+      glay__fragment_builder_set_sticky_containing(l->builder);
+    }
   }
   glay_fragment_builder_set_baselines(l->builder, l->baselines);
   glay__fragment_builder_set_baseline_source(l->builder, l->baseline_source);
@@ -3608,6 +3614,9 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
     }
     r = glay_fragment_builder_add_child(l->builder, rf, l->root_placed, error);
     glay_fragment_unref(rf);
+    if (r == GLAY_OK && !l->embedded) {
+      r = glay__mark_sticky(props, l->allocator, style_of(root), &l->flow, l->icb.inline_size, false, l->builder, 0, &l->clamped, error);
+    }
     if (r != GLAY_OK) {
       return r;
     }

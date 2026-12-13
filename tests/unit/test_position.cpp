@@ -223,7 +223,7 @@ TEST(Position, ValuesNotBuiltAreRefusedByName) {
   const struct {
     const char * style, * feature;
   } cases[] = {{"position:absolute", "position: absolute (4)"}, {"position:fixed", "position: fixed (4)"},
-      {"position:sticky", "position: sticky (4)"}, {"top:5px;left:5px", nullptr}};
+      {"top:5px;left:5px", nullptr}};
   for (const auto & k : cases) {
     for (const char * body : {"<div id=a></div>", "<div><span id=a>X</span></div>"}) {
       Page p(body, std::string(kBase) + "#a{" + k.style + "}");
@@ -236,6 +236,63 @@ TEST(Position, ValuesNotBuiltAreRefusedByName) {
       }
     }
   }
+}
+
+namespace {
+
+// A scroll container's sticky shifts at a block offset, px: each fragment's y.
+std::map<const GLAY_Fragment *, double> shifted(const GLAY_Fragment * f, double block) {
+  GLAY_ScrollState at{};
+  at.size = sizeof at;
+  at.block_offset = U(block);
+  GLAY_Error e{};
+  size_t count = 0;
+  std::map<const GLAY_Fragment *, double> out;
+  EXPECT_EQ(glay_fragment_sticky_shifts(f, &at, nullptr, 0, &count, &e), GLAY_OK);
+  std::vector<GLAY_StickyShift> s(count);
+  EXPECT_EQ(glay_fragment_sticky_shifts(f, &at, s.data(), s.size(), &count, &e), GLAY_OK);
+  EXPECT_EQ(count, s.size());
+  for (const GLAY_StickyShift & k : s) {
+    out[k.fragment] += glay_unit_to_px(k.y);
+  }
+  return out;
+}
+
+} // namespace
+
+// CSS Positioned Layout 3, 3.4: a scroll moves a sticky box with no new layout, never past its containing block.
+TEST(Position, StickyShiftsFollowTheScrollOffset) {
+  Page p("<div id=s><div id=w><div></div><div id=t></div></div><div id=after></div></div>",
+      std::string(kBase) + "#s{width:100px;height:100px;overflow:hidden}#w{height:150px}#w>div:first-child{height:30px}"
+                           "#t{position:sticky;top:0;height:20px}#after{height:300px}");
+  Context cx(p);
+  Seen s;
+  ASSERT_NO_FATAL_FAILURE(s.lay(cx));
+  EXPECT_EQ(s.at(p.el("#t")), R(0, 30, 100, 20)); // laid out where the flow puts it
+  const GLAY_Fragment * scroller = s.fragments[p.el("#s")], * t = s.fragments[p.el("#t")];
+  const struct {
+    double offset, shift;
+  } cases[] = {{0, 0}, {30, 0}, {50, 20}, {140, 100}, {200, 100}};
+  for (const auto & k : cases) {
+    EXPECT_EQ(shifted(scroller, k.offset)[t], k.shift) << k.offset;
+  }
+  // No scroll container below the viewport's takes it, and the viewport takes nothing of it.
+  EXPECT_TRUE(shifted(glay_layout_result_fragment(s.result), 50).empty());
+}
+
+// A box in a sticky inline box is shifted with it.
+TEST(Position, StickyInlineBoxesCarryWhatTheyHold) {
+  Page p("<div id=s><span id=o><b id=b></b></span><div></div></div>",
+      std::string(kBase) + "#s{width:100px;height:30px;overflow:hidden}#o{position:sticky;top:0}"
+                           "b{display:inline-block;width:5px;height:5px}#s>div{height:100px}");
+  Context cx(p);
+  Seen s;
+  ASSERT_NO_FATAL_FAILURE(s.lay(cx));
+  std::map<const GLAY_Fragment *, double> at = shifted(s.fragments[p.el("#s")], 8);
+  ASSERT_EQ(at.count(s.fragments[p.el("#o")]), 1u);
+  EXPECT_EQ(at.count(s.fragments[p.el("#b")]), 1u);
+  EXPECT_EQ(at[s.fragments[p.el("#o")]], 8);
+  EXPECT_EQ(at[s.fragments[p.el("#b")]], 8);
 }
 
 int main(int argc, char ** argv) {

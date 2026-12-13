@@ -42,6 +42,7 @@
 #include <ghoti.io/math/basic.h>
 
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 static void fail(GLAY_Error * error, GLAY_Result result, const char * message, const char * field) {
@@ -184,6 +185,72 @@ typedef struct Child {
   bool suppressed; /* visually suppressed (CSS Overflow 4): no part in the parent's overflow */
 } Child;
 
+/* A sticky mark, shared by the entries made of it (a list is copied into each ancestor's). */
+typedef struct Mark {
+  GCU_Atomic_Size refs;
+  const GLAY_Allocator * allocator;
+  GLAY_StickyMark m;
+} Mark;
+
+/* A rectangle physical in a fragment's border box: from its top-left corner. */
+typedef struct Area {
+  GLAY_Unit x, y, width, height;
+} Area;
+
+enum { AXIS_X = 1, AXIS_Y = 2 };
+
+/* One sticky box, or one that goes with one, below a fragment. */
+typedef struct Sticky {
+  size_t child;       /* the child of the fragment it is, or is in */
+  size_t inner;       /* its entry in that child's list; SIZE_MAX: the child itself */
+  size_t parent;      /* the entry of this list it is inside or follows, whose shift it has too; SIZE_MAX: none */
+  Mark * mark;        /* NULL: it follows `parent` and has no constraint of its own */
+  uint8_t pending;    /* the axes no scroll container below has resolved (AXIS_*) */
+  size_t group;       /* the first entry of this list for the same box (an inline box's fragments on its lines, which move
+                         as one), whose `box` covers them all; SIZE_MAX: none, or it is that one */
+  uint8_t claimed;    /* the axes this fragment, a scroll container's, resolves */
+  bool own_content;   /* `containing` is this fragment's own content box, set as it was sealed */
+  bool follows;       /* `parent` is a sibling it is in (an inline box's fragment on its line), not one it is inside */
+  bool contained;     /* `containing` is set */
+  Area box, containing;
+  bool set[4];        /* the insets against this fragment's scrollport, where it claims an axis */
+  GLAY_Unit inset[4];
+} Sticky;
+
+/* Shared by a fragment and its copies. */
+typedef struct StickyList {
+  GCU_Atomic_Size refs;
+  const GLAY_Allocator * allocator;
+  size_t count;
+  Sticky e[];
+} StickyList;
+
+/* A child of a builder that is sticky, or follows an earlier sticky child. */
+typedef struct Marked {
+  size_t child, of; /* `of` SIZE_MAX: a box of its own, `mark`; else it follows child `of` */
+  Mark * mark;
+} Marked;
+
+static void mark_unref(Mark * m) {
+  if (m && gcu_atomic_size_fetch_sub(&m->refs, 1) == 1) {
+    m->m.release(m->m.data);
+    m->allocator->free_fn(m->allocator->ctx, m);
+  }
+}
+
+static void marked_release(GLAY_FragmentBuilder * builder);
+static const GLAY_Fragment * sticky_fragment(const GLAY_Fragment * f, size_t index);
+static bool sticky_gather(const GLAY_FragmentBuilder * builder, GLAY_Fragment * f, GLAY_Result * r, GLAY_Error * error);
+
+static void sticky_unref(StickyList * l) {
+  if (l && gcu_atomic_size_fetch_sub(&l->refs, 1) == 1) {
+    for (size_t i = 0; i < l->count; i++) {
+      mark_unref(l->e[i].mark);
+    }
+    l->allocator->free_fn(l->allocator->ctx, l);
+  }
+}
+
 struct GLAY_Fragment {
   GCU_Atomic_Size refs;
   const GLAY_Allocator * allocator;
@@ -213,6 +280,7 @@ struct GLAY_Fragment {
   bool judge, judge_inside;        /* a line to judge again once its block has placed it; one in it is */
   bool clamped_inside;             /* this fragment or one in it is clamped */
   uint64_t count;                  /* the fragments of the tree from this one down, saturating */
+  StickyList * sticky;             /* the sticky boxes below it; NULL none */
   GLAY_Fragment * next_free;
   size_t child_count;
   Child children[];
@@ -245,6 +313,9 @@ struct GLAY_FragmentBuilder {
   void (*release)(void * attachment);
   GLAY_FragmentMotion * motion;
   bool judge;
+  Marked * marked;
+  size_t marked_count, marked_capacity;
+  bool sticky_containing;
   Child * children;
   size_t child_count;
   size_t child_capacity;
@@ -1064,6 +1135,7 @@ void glay_fragment_builder_discard(GLAY_FragmentBuilder * builder) {
   if (builder->motion) {
     builder->allocator->free_fn(builder->allocator->ctx, builder->motion);
   }
+  marked_release(builder);
   builder->allocator->free_fn(builder->allocator->ctx, builder->children);
   builder->allocator->free_fn(builder->allocator->ctx, builder);
 }
@@ -1123,6 +1195,15 @@ GLAY_Result glay_fragment_builder_finish(GLAY_FragmentBuilder * builder, GLAY_Fr
     return GLAY_ERR_OOM;
   }
   f->clamped = builder->clamped;
+  {
+    GLAY_Result r;
+    if (!sticky_gather(builder, f, &r, error)) {
+      sticky_unref(f->sticky);
+      a->free_fn(a->ctx, f);
+      glay_fragment_builder_discard(builder);
+      return r;
+    }
+  }
   f->break_token = builder->break_token; /* the builder's reference moves */
   f->attachment = builder->attachment;   /* and so does its attachment */
   f->release = builder->release;
@@ -1151,6 +1232,7 @@ GLAY_Result glay_fragment_builder_finish(GLAY_FragmentBuilder * builder, GLAY_Fr
   if (builder->child_count) {
     memcpy(f->children, builder->children, builder->child_count * sizeof(Child)); /* the references move */
   }
+  marked_release(builder);
   a->free_fn(a->ctx, builder->children);
   a->free_fn(a->ctx, builder);
   *out = f;
@@ -1205,6 +1287,9 @@ static GLAY_Fragment * copy_of(const GLAY_Fragment * f, GLAY_Error * error) {
   c->release = NULL;
   c->base = glay_fragment_ref(f->base && !f->release ? f->base : mutable_fragment(f));
   c->next_free = NULL;
+  if (c->sticky) {
+    gcu_atomic_size_fetch_add(&c->sticky->refs, 1);
+  }
   return c;
 }
 
@@ -1494,6 +1579,7 @@ void glay_fragment_unref(GLAY_Fragment * fragment) {
       f->allocator->free_fn(f->allocator->ctx, f->motion);
     }
     glay_break_token_unref(f->break_token);
+    sticky_unref(f->sticky);
     if (f->release) {
       f->release(f->attachment);
     }
@@ -1883,4 +1969,476 @@ GLAY_Unit glay_fit_content(GLAY_Unit min_content, GLAY_Unit max_content, GLAY_Si
     default: /* a max-content constraint or indefinite space: the stretch-fit size is infinite */
       return max_content;
   }
+}
+
+/* ---- sticky positioning (CSS Positioned Layout 3, 3.4) ----
+
+   The flow lays a sticky box out as any other and marks its fragment in its parent. Each fragment's list holds the
+   marked boxes below it, their rectangles brought into its own border box as it is finished; a scroll container's takes
+   the axes it scrolls, and only the others go on up. */
+
+static void marked_release(GLAY_FragmentBuilder * builder) {
+  for (size_t i = 0; i < builder->marked_count; i++) {
+    mark_unref(builder->marked[i].mark);
+  }
+  builder->allocator->free_fn(builder->allocator->ctx, builder->marked);
+}
+
+static GLAY_Result marked_add(GLAY_FragmentBuilder * builder, size_t child, size_t of, Mark * mark, GLAY_Error * error) {
+  if (builder->marked_count == builder->marked_capacity) {
+    size_t grown = builder->marked_capacity ? builder->marked_capacity * 2 : 4;
+    Marked * bigger = grown > SIZE_MAX / sizeof(Marked) ? NULL
+        : (Marked *)builder->allocator->realloc_fn(builder->allocator->ctx, builder->marked, grown * sizeof(Marked));
+    if (!bigger) {
+      mark_unref(mark);
+      fail(error, GLAY_ERR_OOM, "Out of memory marking a sticky box", NULL);
+      return GLAY_ERR_OOM;
+    }
+    builder->marked = bigger;
+    builder->marked_capacity = grown;
+  }
+  builder->marked[builder->marked_count].child = child;
+  builder->marked[builder->marked_count].of = of;
+  builder->marked[builder->marked_count].mark = mark;
+  builder->marked_count++;
+  return GLAY_OK;
+}
+
+GLAY_Result glay__fragment_builder_mark_sticky(GLAY_FragmentBuilder * builder, size_t index, const GLAY_StickyMark * mark,
+    GLAY_Error * error) {
+  Mark * m = (Mark *)builder->allocator->malloc_fn(builder->allocator->ctx, sizeof *m);
+  if (!m) {
+    mark->release(mark->data);
+    fail(error, GLAY_ERR_OOM, "Out of memory marking a sticky box", NULL);
+    return GLAY_ERR_OOM;
+  }
+  gcu_atomic_size_init(&m->refs, 1);
+  m->allocator = builder->allocator;
+  m->m = *mark;
+  return marked_add(builder, index, SIZE_MAX, m, error);
+}
+
+GLAY_Result glay__fragment_builder_follow_sticky(GLAY_FragmentBuilder * builder, size_t index, size_t of,
+    GLAY_Error * error) {
+  return marked_add(builder, index, of, NULL, error);
+}
+
+void glay__fragment_builder_set_sticky_containing(GLAY_FragmentBuilder * builder) {
+  builder->sticky_containing = true;
+}
+
+/* A logical rectangle of a fragment of `flow` and `size`, physical. */
+static bool area_of(const GMARK_CSS_Flow * flow, GLAY_LogicalSize size, const GLAY_LogicalRect * r, Area * out) {
+  bool horizontal = gmark_css_flow_axis(flow, true) == GMARK_CSS_AXIS_HORIZONTAL;
+  GLAY_PhysicalRect p;
+  bool clamped = false;
+  if (glay_logical_to_physical(flow, horizontal ? size.inline_size : size.block_size,
+          horizontal ? size.block_size : size.inline_size, r, &p, &clamped) != GLAY_OK) {
+    return false;
+  }
+  out->x = p.x;
+  out->y = p.y;
+  out->width = p.width;
+  out->height = p.height;
+  return true;
+}
+
+/* The list of the fragment `f`, whose children are `builder`'s; false for want of memory, or an inset that would not
+   resolve (`*r`). */
+/* The GLAY_Box whose fragment an entry of `builder`'s list is of. */
+static const GLAY_Box * entry_box(const GLAY_FragmentBuilder * builder, const Sticky * e) {
+  const GLAY_Fragment * f = builder->children[e->child].fragment;
+  return (e->inner == SIZE_MAX ? f : sticky_fragment(f, e->inner))->box;
+}
+
+typedef struct Boxed {
+  const GLAY_Box * box;
+  size_t entry;
+} Boxed;
+
+static int boxed_compare(const void * a, const void * b) {
+  const Boxed * x = (const Boxed *)a, * y = (const Boxed *)b;
+  uintptr_t bx = (uintptr_t)x->box, by = (uintptr_t)y->box;
+  if (bx != by) {
+    return bx < by ? -1 : 1;
+  }
+  return x->entry < y->entry ? -1 : x->entry > y->entry;
+}
+
+static void area_union(Area * a, const Area * b, bool * clamped) {
+  GLAY_Unit right = glay_unit_max_of(glay_unit_add(a->x, a->width, clamped), glay_unit_add(b->x, b->width, clamped));
+  GLAY_Unit bottom = glay_unit_max_of(glay_unit_add(a->y, a->height, clamped), glay_unit_add(b->y, b->height, clamped));
+  a->x = glay_unit_min_of(a->x, b->x);
+  a->y = glay_unit_min_of(a->y, b->y);
+  a->width = glay_unit_sub(right, a->x, clamped);
+  a->height = glay_unit_sub(bottom, a->y, clamped);
+}
+
+/* CSS Positioned Layout 3, 3.4 shifts a box: the fragments of one inline box, on however many lines, are one box, which
+   is constrained where all of them are and moves as one. They are in the list of the block that holds the lines, where
+   they are joined under the first; false for want of memory. */
+static bool sticky_group(const GLAY_FragmentBuilder * builder, StickyList * l, bool * clamped) {
+  const GLAY_Allocator * a = builder->allocator;
+  size_t n = 0;
+  Boxed * boxed = (Boxed *)a->malloc_fn(a->ctx, l->count * sizeof *boxed);
+  if (!boxed) {
+    return false;
+  }
+  for (size_t i = 0; i < l->count; i++) {
+    if (l->e[i].mark && l->e[i].group == SIZE_MAX) {
+      boxed[n].box = entry_box(builder, &l->e[i]);
+      boxed[n].entry = i;
+      n++;
+    }
+  }
+  qsort(boxed, n, sizeof *boxed, boxed_compare);
+  for (size_t i = 1, first = 0; i < n; i++) {
+    if (boxed[i].box != boxed[first].box) {
+      first = i;
+      continue;
+    }
+    area_union(&l->e[boxed[first].entry].box, &l->e[boxed[i].entry].box, clamped);
+    l->e[boxed[i].entry].group = boxed[first].entry;
+  }
+  for (size_t i = 0; i < l->count; i++) {
+    /* A member of a member: groups made in two children that are joined here. */
+    size_t g = l->e[i].group;
+    if (g != SIZE_MAX && l->e[g].group != SIZE_MAX) {
+      l->e[i].group = l->e[g].group;
+    }
+  }
+  a->free_fn(a->ctx, boxed);
+  return true;
+}
+
+static bool sticky_gather(const GLAY_FragmentBuilder * builder, GLAY_Fragment * f, GLAY_Result * r, GLAY_Error * error) {
+  const GLAY_Allocator * a = builder->allocator;
+  size_t count = builder->marked_count, kept = 0, * at, * map, longest = 0;
+  StickyList * l;
+  bool clamped = false;
+  f->sticky = NULL;
+  *r = GLAY_OK;
+  for (size_t i = 0; i < builder->child_count; i++) {
+    const StickyList * c = builder->children[i].fragment->sticky;
+    for (size_t j = 0; c && j < c->count; j++) {
+      count += c->e[j].pending != 0;
+    }
+    if (c && c->count > longest) {
+      longest = c->count;
+    }
+  }
+  if (!count) {
+    return true;
+  }
+  if (count > (SIZE_MAX - sizeof(StickyList)) / sizeof(Sticky) || builder->child_count > SIZE_MAX / sizeof *at - longest) {
+    goto oom;
+  }
+  l = (StickyList *)a->calloc_fn(a->ctx, 1, sizeof *l + count * sizeof(Sticky));
+  /* `at`: each child's own entry; `map`: a child's list's entries in this one. */
+  at = (size_t *)a->malloc_fn(a->ctx, (builder->child_count + longest) * sizeof *at);
+  if (!l || !at) {
+    a->free_fn(a->ctx, l);
+    a->free_fn(a->ctx, at);
+    goto oom;
+  }
+  map = at + builder->child_count;
+  gcu_atomic_size_init(&l->refs, 1);
+  l->allocator = a;
+  for (size_t i = 0; i < builder->child_count; i++) {
+    at[i] = SIZE_MAX;
+  }
+  /* In the children's order, a child's own entry before those below it: an entry comes after the one it is in. */
+  {
+    size_t next = 0; /* `marked` is in the order of its children */
+    for (size_t i = 0; i < builder->child_count; i++) {
+      const GLAY_Fragment * child = builder->children[i].fragment;
+      const StickyList * c = child->sticky;
+      GLAY_LogicalRect rect;
+      Area where;
+      rect.offset = builder->children[i].offset;
+      rect.size = glay_fragment_size_in(child, &f->flow);
+      if (!area_of(&f->flow, f->size, &rect, &where)) {
+        continue;
+      }
+      /* One entry a child: its own mark, the box it follows, or both. */
+      for (; next < builder->marked_count && builder->marked[next].child <= i; next++) {
+        const Marked * m = &builder->marked[next];
+        Sticky * e;
+        if (m->child != i || (m->of != SIZE_MAX && at[m->of] == SIZE_MAX)) {
+          continue;
+        }
+        if (at[i] == SIZE_MAX) {
+          e = &l->e[kept];
+          e->child = i;
+          e->inner = SIZE_MAX;
+          e->parent = SIZE_MAX;
+          e->group = SIZE_MAX;
+          e->pending = AXIS_X | AXIS_Y;
+          e->box = where;
+          at[i] = kept++;
+        }
+        e = &l->e[at[i]];
+        if (m->of != SIZE_MAX) {
+          e->parent = at[m->of];
+          e->follows = true;
+        }
+        else {
+          e->mark = m->mark;
+          gcu_atomic_size_fetch_add(&e->mark->refs, 1);
+        }
+      }
+      for (size_t j = 0; c && j < c->count; j++) {
+        const Sticky * from = &c->e[j];
+        Sticky * e;
+        map[j] = SIZE_MAX;
+        if (!from->pending) {
+          continue;
+        }
+        e = &l->e[kept];
+        *e = *from;
+        e->claimed = 0;
+        e->own_content = false;
+        e->group = from->group != SIZE_MAX && map[from->group] != SIZE_MAX ? map[from->group] : SIZE_MAX;
+        e->child = i;
+        e->inner = j;
+        if (from->parent != SIZE_MAX && map[from->parent] != SIZE_MAX) {
+          e->parent = map[from->parent];
+        }
+        else {
+          e->parent = at[i]; /* inside the child, if that is one */
+          e->follows = false;
+        }
+        e->box.x = glay_unit_add(e->box.x, where.x, &clamped);
+        e->box.y = glay_unit_add(e->box.y, where.y, &clamped);
+        e->containing.x = glay_unit_add(e->containing.x, where.x, &clamped);
+        e->containing.y = glay_unit_add(e->containing.y, where.y, &clamped);
+        if (e->mark) {
+          gcu_atomic_size_fetch_add(&e->mark->refs, 1);
+        }
+        map[j] = kept++;
+      }
+    }
+  }
+  a->free_fn(a->ctx, at);
+  l->count = kept;
+  f->sticky = l;
+  if (kept > 1 && !sticky_group(builder, l, &clamped)) {
+    goto oom;
+  }
+  if (builder->sticky_containing && f->has_content) {
+    Area content;
+    if (area_of(&f->flow, f->size, &f->content, &content)) {
+      for (size_t i = 0; i < l->count; i++) {
+        if (!l->e[i].contained) {
+          l->e[i].contained = true;
+          l->e[i].own_content = true;
+          l->e[i].containing = content;
+        }
+      }
+    }
+  }
+  if (f->has_scroll && f->scroll.scroll_container) {
+    bool horizontal = gmark_css_flow_axis(&f->flow, true) == GMARK_CSS_AXIS_HORIZONTAL;
+    uint8_t takes = 0;
+    Area port;
+    if (!area_of(&f->flow, f->size, &f->scroll.scrollport, &port)) {
+      return true;
+    }
+    if (f->scroll.inline_axis != GLAY_OVERFLOW_CLIP) {
+      takes |= horizontal ? AXIS_X : AXIS_Y;
+    }
+    if (f->scroll.block_axis != GLAY_OVERFLOW_CLIP) {
+      takes |= horizontal ? AXIS_Y : AXIS_X;
+    }
+    Area scrolled;
+    bool scrolls = false;
+    GLAY_LogicalRect extent;
+    Area content;
+    /* A sticky box whose containing block is the scroll container itself stays in it through all that scrolls in it: the
+       scrolling area, less the padding. */
+    if (f->has_content && glay_fragment_scrolling_area(f, &extent) && area_of(&f->flow, f->size, &extent, &scrolled) &&
+        area_of(&f->flow, f->size, &f->content, &content)) {
+      GLAY_Unit left = glay_unit_sub(content.x, port.x, &clamped), top = glay_unit_sub(content.y, port.y, &clamped);
+      GLAY_Unit right = glay_unit_sub(glay_unit_add(port.x, port.width, &clamped),
+          glay_unit_add(content.x, content.width, &clamped), &clamped);
+      GLAY_Unit bottom = glay_unit_sub(glay_unit_add(port.y, port.height, &clamped),
+          glay_unit_add(content.y, content.height, &clamped), &clamped);
+      scrolled.x = glay_unit_add(scrolled.x, left, &clamped);
+      scrolled.y = glay_unit_add(scrolled.y, top, &clamped);
+      scrolled.width = glay_unit_sub(glay_unit_sub(scrolled.width, left, &clamped), right, &clamped);
+      scrolled.height = glay_unit_sub(glay_unit_sub(scrolled.height, top, &clamped), bottom, &clamped);
+      scrolls = true;
+    }
+    for (size_t i = 0; i < l->count; i++) {
+      Sticky * e = &l->e[i];
+      if (scrolls && e->own_content) {
+        if (takes & AXIS_X) {
+          e->containing.x = scrolled.x;
+          e->containing.width = scrolled.width;
+        }
+        if (takes & AXIS_Y) {
+          e->containing.y = scrolled.y;
+          e->containing.height = scrolled.height;
+        }
+      }
+      e->claimed = e->pending & takes;
+      e->pending &= (uint8_t)~takes;
+      if (e->claimed && !e->contained) {
+        /* The root's: its containing block is the initial one, the scrollport. */
+        e->contained = true;
+        e->containing = port;
+      }
+      if (e->claimed && e->mark &&
+          (*r = e->mark->m.insets(e->mark->m.data, port.width, port.height, e->set, e->inset, &clamped, error)) !=
+              GLAY_OK) {
+        return false;
+      }
+    }
+  }
+  f->clamped = f->clamped || clamped;
+  return true;
+oom:
+  *r = GLAY_ERR_OOM;
+  fail(error, GLAY_ERR_OOM, "Out of memory gathering sticky boxes", NULL);
+  return false;
+}
+
+/* One axis of one box's shift: the box from `at` for `size`, its margins `before` and `after` it, its containing block
+   from `low` to `high`, the sticky view rectangle's insets from the scrollport (from `port_low` to `port_high`), and
+   whether the containing block's end side is the high one. All where they are seen. */
+static GLAY_Unit sticky_axis(GLAY_Unit at, GLAY_Unit size, GLAY_Unit before, GLAY_Unit after, GLAY_Unit low, GLAY_Unit high,
+    GLAY_Unit port_low, GLAY_Unit port_high, bool set_low, GLAY_Unit inset_low, bool set_high, GLAY_Unit inset_high,
+    bool end_high, bool * clamped) {
+  GLAY_Unit zero = glay_unit_zero();
+  GLAY_Unit view_low, view_high, end, room;
+  if (!set_low && !set_high) {
+    return zero;
+  }
+  view_low = set_low ? glay_unit_add(port_low, inset_low, clamped) : port_low;
+  view_high = set_high ? glay_unit_sub(port_high, inset_high, clamped) : port_high;
+  if (glay_unit_cmp(glay_unit_sub(view_high, view_low, clamped), size) < 0) {
+    /* The end inset is reduced until the rectangle holds the box. */
+    if (end_high) {
+      view_high = glay_unit_add(view_low, size, clamped);
+    }
+    else {
+      view_low = glay_unit_sub(view_high, size, clamped);
+    }
+  }
+  end = glay_unit_add(at, size, clamped);
+  /* The position box is the margin box, and no shift takes it past the containing block's edges: one that is already
+     past an edge does not go further. */
+  if (set_low && glay_unit_cmp(at, view_low) < 0) {
+    room = glay_unit_max_of(glay_unit_sub(high, glay_unit_add(end, after, clamped), clamped), zero);
+    return glay_unit_min_of(glay_unit_sub(view_low, at, clamped), room);
+  }
+  if (set_high && glay_unit_cmp(end, view_high) > 0) {
+    room = glay_unit_max_of(glay_unit_sub(glay_unit_sub(at, before, clamped), low, clamped), zero);
+    return glay_unit_sub(zero, glay_unit_min_of(glay_unit_sub(end, view_high, clamped), room), clamped);
+  }
+  return zero;
+}
+
+/* Where a scroll offset toward the end side `end` moves the content: -offset toward the right and bottom, +offset toward
+   the left and top. */
+static void content_moves(GMARK_CSS_Side end, GLAY_Unit offset, GLAY_Unit * x, GLAY_Unit * y, bool * clamped) {
+  GLAY_Unit d = end == GMARK_CSS_SIDE_RIGHT || end == GMARK_CSS_SIDE_BOTTOM ? glay_unit_sub(glay_unit_zero(), offset, clamped)
+                                                                              : offset;
+  *(end == GMARK_CSS_SIDE_RIGHT || end == GMARK_CSS_SIDE_LEFT ? x : y) = d;
+}
+
+/* The fragment an entry is of. */
+static const GLAY_Fragment * sticky_fragment(const GLAY_Fragment * f, size_t index) {
+  for (;;) {
+    const Sticky * e = &f->sticky->e[index];
+    f = f->children[e->child].fragment;
+    if (e->inner == SIZE_MAX) {
+      return f;
+    }
+    index = e->inner;
+  }
+}
+
+GLAY_Result glay_fragment_sticky_shifts(const GLAY_Fragment * fragment, const GLAY_ScrollState * scroll, GLAY_StickyShift * out,
+    size_t capacity, size_t * count, GLAY_Error * error) {
+  const StickyList * l;
+  GLAY_Unit (*shift)[2], (*own)[2];
+  GLAY_Unit mx = glay_unit_zero(), my = glay_unit_zero();
+  GLAY_LogicalRect area;
+  Area port;
+  size_t n = 0;
+  bool clamped = false;
+  if (!fragment || !count || (capacity && !out) || (scroll && scroll->size < sizeof *scroll)) {
+    fail(error, GLAY_ERR_INVALID, "Sticky shifts need a fragment, somewhere to count them and room for what is asked for",
+        NULL);
+    return GLAY_ERR_INVALID;
+  }
+  *count = 0;
+  l = fragment->sticky;
+  if (!l || !fragment->has_scroll || !fragment->scroll.scroll_container ||
+      !area_of(&fragment->flow, fragment->size, &fragment->scroll.scrollport, &port)) {
+    return GLAY_OK;
+  }
+  if (scroll && glay_fragment_scrolling_area(fragment, &area)) {
+    GLAY_Unit range_i = glay_unit_max_of(glay_unit_sub(area.size.inline_size, fragment->scroll.scrollport.size.inline_size,
+        &clamped), glay_unit_zero());
+    GLAY_Unit range_b = glay_unit_max_of(glay_unit_sub(area.size.block_size, fragment->scroll.scrollport.size.block_size,
+        &clamped), glay_unit_zero());
+    content_moves(gmark_css_flow_inline_side(&fragment->flow, true),
+        glay_unit_min_of(glay_unit_max_of(scroll->inline_offset, glay_unit_zero()), range_i), &mx, &my, &clamped);
+    content_moves(gmark_css_flow_block_side(&fragment->flow, true),
+        glay_unit_min_of(glay_unit_max_of(scroll->block_offset, glay_unit_zero()), range_b), &mx, &my, &clamped);
+  }
+  /* Each entry's whole shift, and the part of it that is its own. */
+  shift = (GLAY_Unit (*)[2])fragment->allocator->calloc_fn(fragment->allocator->ctx, l->count, 2 * sizeof *shift);
+  if (!shift) {
+    fail(error, GLAY_ERR_OOM, "Out of memory resolving sticky boxes", NULL);
+    return GLAY_ERR_OOM;
+  }
+  own = shift + l->count;
+  for (size_t i = 0; i < l->count; i++) {
+    const Sticky * e = &l->e[i];
+    GLAY_Unit px = e->parent == SIZE_MAX ? glay_unit_zero() : shift[e->parent][0];
+    GLAY_Unit py = e->parent == SIZE_MAX ? glay_unit_zero() : shift[e->parent][1];
+    GLAY_Unit own_x = glay_unit_zero(), own_y = glay_unit_zero();
+    if (e->group != SIZE_MAX) {
+      own_x = own[e->group][0];
+      own_y = own[e->group][1];
+    }
+    else if (e->claimed && e->mark) {
+      const GLAY_StickyMark * m = &e->mark->m;
+      GLAY_Unit dx = glay_unit_add(mx, px, &clamped), dy = glay_unit_add(my, py, &clamped);
+      /* The containing block of one in a sticky inline box does not move with that box. */
+      GLAY_Unit cx = glay_unit_add(e->containing.x, e->follows ? mx : dx, &clamped);
+      GLAY_Unit cy = glay_unit_add(e->containing.y, e->follows ? my : dy, &clamped);
+      if (e->claimed & AXIS_X) {
+        own_x = sticky_axis(glay_unit_add(e->box.x, dx, &clamped), e->box.width, m->margin[GMARK_CSS_SIDE_LEFT],
+            m->margin[GMARK_CSS_SIDE_RIGHT], cx, glay_unit_add(cx, e->containing.width, &clamped), port.x,
+            glay_unit_add(port.x, port.width, &clamped), e->set[GMARK_CSS_SIDE_LEFT], e->inset[GMARK_CSS_SIDE_LEFT],
+            e->set[GMARK_CSS_SIDE_RIGHT], e->inset[GMARK_CSS_SIDE_RIGHT], m->end_right, &clamped);
+      }
+      if (e->claimed & AXIS_Y) {
+        own_y = sticky_axis(glay_unit_add(e->box.y, dy, &clamped), e->box.height, m->margin[GMARK_CSS_SIDE_TOP],
+            m->margin[GMARK_CSS_SIDE_BOTTOM], cy, glay_unit_add(cy, e->containing.height, &clamped), port.y,
+            glay_unit_add(port.y, port.height, &clamped), e->set[GMARK_CSS_SIDE_TOP], e->inset[GMARK_CSS_SIDE_TOP],
+            e->set[GMARK_CSS_SIDE_BOTTOM], e->inset[GMARK_CSS_SIDE_BOTTOM], m->end_bottom, &clamped);
+      }
+    }
+    own[i][0] = own_x;
+    own[i][1] = own_y;
+    shift[i][0] = glay_unit_add(px, own_x, &clamped);
+    shift[i][1] = glay_unit_add(py, own_y, &clamped);
+    if (e->claimed) {
+      if (n < capacity) {
+        /* What moves the fragment that no fragment it is in carries: its own shift, and that of the sibling it is in. */
+        out[n].fragment = sticky_fragment(fragment, i);
+        out[n].x = e->follows ? shift[i][0] : own_x;
+        out[n].y = e->follows ? shift[i][1] : own_y;
+      }
+      n++;
+    }
+  }
+  fragment->allocator->free_fn(fragment->allocator->ctx, shift);
+  *count = n;
+  return GLAY_OK;
 }

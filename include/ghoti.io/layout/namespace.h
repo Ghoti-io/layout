@@ -196,6 +196,8 @@
 #define glay_fragment_transform GHOTIIO_LAYOUT(glay_fragment_transform)
 #define glay_fragment_perspective GHOTIIO_LAYOUT(glay_fragment_perspective)
 #define glay_fragment_scrolling_area GHOTIIO_LAYOUT(glay_fragment_scrolling_area)
+#define GLAY_StickyShift GHOTIIO_LAYOUT(GLAY_StickyShift)
+#define glay_fragment_sticky_shifts GHOTIIO_LAYOUT(glay_fragment_sticky_shifts)
 #define glay_fragment_size GHOTIIO_LAYOUT(glay_fragment_size)
 #define glay_fragment_size_in GHOTIIO_LAYOUT(glay_fragment_size_in)
 #define glay_fragment_unref GHOTIIO_LAYOUT(glay_fragment_unref)

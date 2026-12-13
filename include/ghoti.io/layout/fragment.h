@@ -249,6 +249,27 @@ GLAY_API const GLAY_FragmentScroll * glay_fragment_scroll(const GLAY_Fragment * 
  * `clientHeight` do. False, with `*out` untouched, for a fragment that is not a scroll container.
  */
 GLAY_API bool glay_fragment_scrolling_area(const GLAY_Fragment * fragment, GLAY_LogicalRect * out);
+
+/** @brief How far sticky positioning shifts one fragment, at its scroll container's offsets. */
+typedef struct GLAY_StickyShift {
+  const GLAY_Fragment * fragment; ///< The sticky box's fragment, a descendant of the scroll container's.
+  GLAY_Unit x; ///< Physical: positive toward the right.
+  GLAY_Unit y; ///< Physical: positive downward.
+} GLAY_StickyShift;
+
+/**
+ * @brief The sticky positioning (CSS Positioned Layout 3, 3.4) a scroll container's fragment resolves, at given scroll
+ * offsets, so that a scroll moves boxes with no new layout.
+ *
+ * `fragment` is a scroll container's (the initial containing block's, for the viewport). `scroll` is where it is
+ * scrolled (::GLAY_ScrollState; offsets outside its range are taken as the nearer end; NULL: its initial position). One
+ * entry is written for each fragment below it whose sticky position is relative to its scrollport in either axis, an
+ * ancestor before its descendants; the shift moves the fragment and all it holds, and is zero in an axis another scroll
+ * container resolves. A fragment's whole shift is the sum of its entries in the containers above it. `*count` is how
+ * many there are, which may be more than `capacity`; `out` may be NULL with a capacity of 0.
+ */
+GLAY_API GLAY_Result glay_fragment_sticky_shifts(const GLAY_Fragment * fragment, const GLAY_ScrollState * scroll,
+    GLAY_StickyShift * out, size_t capacity, size_t * count, GLAY_Error * error);
 GLAY_API const GLAY_BreakToken * glay_fragment_break_token(const GLAY_Fragment * fragment);
 
 /* ---- results ---- */

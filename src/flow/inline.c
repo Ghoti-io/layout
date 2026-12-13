@@ -9943,6 +9943,33 @@ static GLAY_Result boxes_on_line(Build * b, const LineView * v, size_t from, dou
   return r;
 }
 
+/* Marks child `i` of the line `fb`, of `box`, where it or an inline box it is in is sticky: its own constraint, and the
+   shift of the innermost sticky inline box around it, whose fragment on the line came before it. */
+static GLAY_Result mark_line_sticky(const Build * b, const GLAY_Box * stop, GLAY_FragmentBuilder * fb, size_t i,
+    const GLAY_Box * box, GLAY_Error * error) {
+  GLAY_Result r;
+  for (const GLAY_Box * x = glay_box_parent(box); x && x != stop && glay__inline_level(b->env, x); x = glay_box_parent(x)) {
+    if (glay_box_anonymous(x) ||
+        glay__position(b->env->flow, (const GMARK_CSS_Computed_Style *)glay_box_style(x)) != GLAY_POSITION_STICKY) {
+      continue;
+    }
+    for (size_t k = i; k-- > 0;) {
+      GLAY_LogicalOffset at;
+      if (glay_fragment_box(glay__fragment_builder_child(fb, k, &at)) == x) {
+        if ((r = glay__fragment_builder_follow_sticky(fb, i, k, error)) != GLAY_OK) {
+          return r;
+        }
+        break;
+      }
+    }
+    break;
+  }
+  /* A text run's style is its element's, none of whose box properties are its own. */
+  return glay_box_anonymous(box) || glay_box_mode(box) == &b->env->text_mode ? GLAY_OK
+      : glay__mark_sticky(b->env->flow, b->a, (const GMARK_CSS_Computed_Style *)glay_box_style(box), b->env->inset.flow,
+            b->env->inset.inline_size, glay_box_mode(box) == &b->env->inline_mode, fb, i, b->clamped, error);
+}
+
 /* The fragments `fb` holds that `position: relative` moves (CSS Positioned Layout 3, 3.3): each by its box's insets and
    those of the inline boxes it is in, up to `stop`. The text of a moved inline box goes with it. */
 static GLAY_Result move_relative(const Build * b, const GLAY_Box * stop, GLAY_FragmentBuilder * fb, GLAY_Error * error) {
@@ -9957,6 +9984,9 @@ static GLAY_Result move_relative(const Build * b, const GLAY_Box * stop, GLAY_Fr
       return r;
     }
     glay__fragment_builder_move_child(fb, i, d, b->clamped);
+    if ((r = mark_line_sticky(b, stop, fb, i, box, error)) != GLAY_OK) {
+      return r;
+    }
   }
   return GLAY_OK;
 }

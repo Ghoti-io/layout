@@ -123,6 +123,75 @@ GLAY_Result glay__relative_offset(const GLAY_FlowProps * props, const GMARK_CSS_
   return GLAY_OK;
 }
 
+/* What a sticky mark reads its insets from: the box's style, held. */
+typedef struct StickyInsets {
+  const GLAY_Allocator * allocator;
+  GMARK_CSS_Property_Id id[4];
+  GMARK_CSS_Computed_Style * style;
+} StickyInsets;
+
+static void sticky_release(const void * data) {
+  StickyInsets * s = (StickyInsets *)glay__mutable(data);
+  gmark_css_computed_free(s->style);
+  s->allocator->free_fn(s->allocator->ctx, s);
+}
+
+/* Percentages of a sticky box's insets are of the scrollport. */
+static GLAY_Result sticky_insets(const void * data, GLAY_Unit width, GLAY_Unit height, bool set[4], GLAY_Unit v[4],
+    bool * clamped, GLAY_Error * error) {
+  const StickyInsets * s = (const StickyInsets *)data;
+  for (int i = 0; i < 4; i++) {
+    bool vertical = i == GMARK_CSS_SIDE_TOP || i == GMARK_CSS_SIDE_BOTTOM;
+    GLAY_Result r = inset(s->style, s->id[i], vertical ? &height : &width, &set[i], &v[i], clamped, error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+  }
+  return GLAY_OK;
+}
+
+GLAY_Result glay__mark_sticky(const GLAY_FlowProps * props, const GLAY_Allocator * a, const GMARK_CSS_Computed_Style * style,
+    const GMARK_CSS_Flow * cb_flow, GLAY_Unit cb_inline, bool inline_box, GLAY_FragmentBuilder * builder, size_t index,
+    bool * clamped,
+    GLAY_Error * error) {
+  GLAY_StickyMark m;
+  StickyInsets * data;
+  GMARK_CSS_Side inline_end = gmark_css_flow_inline_side(cb_flow, true), block_end = gmark_css_flow_block_side(cb_flow, true);
+  if (glay__position(props, style) != GLAY_POSITION_STICKY) {
+    return GLAY_OK;
+  }
+  memset(&m, 0, sizeof m);
+  for (int i = 0; i < 4; i++) {
+    bool set;
+    GLAY_Result r = inset(style, props->margin[i], &cb_inline, &set, &m.margin[i], clamped, error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+  }
+  if (inline_box) {
+    /* An inline box's block-axis margins take no part in layout (CSS 2 §9.4.2). */
+    bool horizontal = glay_flow_inline_is_horizontal(cb_flow);
+    m.margin[horizontal ? GMARK_CSS_SIDE_TOP : GMARK_CSS_SIDE_LEFT] = glay_unit_zero();
+    m.margin[horizontal ? GMARK_CSS_SIDE_BOTTOM : GMARK_CSS_SIDE_RIGHT] = glay_unit_zero();
+  }
+  m.end_right = inline_end == GMARK_CSS_SIDE_RIGHT || block_end == GMARK_CSS_SIDE_RIGHT;
+  m.end_bottom = inline_end == GMARK_CSS_SIDE_BOTTOM || block_end == GMARK_CSS_SIDE_BOTTOM;
+  data = (StickyInsets *)a->malloc_fn(a->ctx, sizeof *data);
+  if (!data) {
+    if (error) {
+      error->message = "Out of memory marking a sticky box";
+    }
+    return GLAY_ERR_OOM;
+  }
+  data->allocator = a;
+  memcpy(data->id, props->inset, sizeof data->id);
+  data->style = gmark_css_computed_retain((GMARK_CSS_Computed_Style *)glay__mutable(style));
+  m.data = data;
+  m.release = sticky_release;
+  m.insets = sticky_insets;
+  return glay__fragment_builder_mark_sticky(builder, index, &m, error);
+}
+
 GLAY_Result glay__relative_chain(const GLAY_FlowProps * props, const struct GLAY_InlineEnv * env, const GLAY_Box * box,
     const GLAY_Box * stop, const GLAY_InsetBasis * basis, GLAY_LogicalOffset * offset, bool * clamped, GLAY_Error * error) {
   for (const GLAY_Box * x = box; x && x != stop; x = glay_box_parent(x)) {

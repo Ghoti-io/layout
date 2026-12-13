@@ -535,7 +535,59 @@ static void map_box(const Matrix * m, int32_t w, int32_t h, Placed * out) {
    Placements are in tree order (a parent before its children, children in their order), so that an element's first is
    the one on its first line. Iterative: a fragment tree is as deep as the document, and the limits allow more depth than
    a C stack. */
+/* How far sticky positioning shifts each fragment, from the scroll containers above it (glay_fragment_sticky_shifts()),
+   in 1/64 px. */
+typedef struct Shift {
+  const GLAY_Fragment * fragment;
+  int32_t x, y;
+} Shift;
+
+typedef struct Shifts {
+  Shift * items;
+  size_t count, cap;
+} Shifts;
+
+/* Adds what the scroll container `f`, scrolled (x, y) physical 1/64 px, shifts below it. */
+static void shifts_of(const GLAY_Fragment * f, int32_t x, int32_t y, Shifts * out) {
+  const GMARK_CSS_Flow * flow = glay_fragment_flow(f);
+  bool horizontal = glay_flow_inline_is_horizontal(flow);
+  GMARK_CSS_Side inline_end = gmark_css_flow_inline_side(flow, true), block_end = gmark_css_flow_block_side(flow, true);
+  GLAY_ScrollState at;
+  GLAY_StickyShift * s;
+  GLAY_Error error;
+  size_t count = 0;
+  int32_t i = horizontal ? x : y, b = horizontal ? y : x;
+  bool clamped = false;
+  memset(&at, 0, sizeof at);
+  memset(&error, 0, sizeof error);
+  at.size = sizeof at;
+  at.inline_offset = glay_unit_from_raw(inline_end == GMARK_CSS_SIDE_LEFT || inline_end == GMARK_CSS_SIDE_TOP ? -i : i, &clamped);
+  at.block_offset = glay_unit_from_raw(block_end == GMARK_CSS_SIDE_LEFT || block_end == GMARK_CSS_SIDE_TOP ? -b : b, &clamped);
+  if (glay_fragment_sticky_shifts(f, &at, NULL, 0, &count, &error) != GLAY_OK) {
+    die("sticky shifts failed", error.message);
+  }
+  if (!count) {
+    return;
+  }
+  s = (GLAY_StickyShift *)xrealloc(NULL, sizeof *s * count);
+  if (glay_fragment_sticky_shifts(f, &at, s, count, &count, &error) != GLAY_OK) {
+    die("sticky shifts failed", error.message);
+  }
+  for (size_t k = 0; k < count; k++) {
+    if (out->count == out->cap) {
+      out->cap = out->cap ? out->cap * 2 : 16;
+      out->items = (Shift *)xrealloc(out->items, sizeof *out->items * out->cap);
+    }
+    out->items[out->count].fragment = s[k].fragment;
+    out->items[out->count].x = glay_unit_to_raw(s[k].x);
+    out->items[out->count].y = glay_unit_to_raw(s[k].y);
+    out->count++;
+  }
+  free(s);
+}
+
 static void place_all(const GLAY_Fragment * root, const Declared * declared, Placements * out) {
+  Shifts shifts = {NULL, 0, 0};
   typedef struct Frame {
     const GLAY_Fragment * f;
     const void * node; /* the node of the nearest fragment at or above f whose box has one */
@@ -573,6 +625,7 @@ static void place_all(const GLAY_Fragment * root, const Declared * declared, Pla
         scroll_y = (int32_t)declared->scrolls[s].y;
       }
     }
+    shifts_of(fr.f, scroll_x, scroll_y, &shifts);
     for (size_t i = n; i-- > 0;) {
       const GLAY_Fragment * k = glay_fragment_child(fr.f, i);
       GLAY_LogicalRect lr;
@@ -589,8 +642,15 @@ static void place_all(const GLAY_Fragment * root, const Declared * declared, Pla
       if (glay_logical_to_physical(flow, pw, ph, &lr, &pr, &clamped) != GLAY_OK) {
         die("a fragment's rectangle does not map to physical", NULL);
       }
-      x = fr.x + glay_unit_to_raw(pr.x) - scroll_x;
-      y = fr.y + glay_unit_to_raw(pr.y) - scroll_y;
+      int32_t back_x = scroll_x, back_y = scroll_y; /* how far it is painted back: by the scroll, less its sticky shift */
+      for (size_t s = 0; s < shifts.count; s++) {
+        if (shifts.items[s].fragment == k) {
+          back_x -= shifts.items[s].x;
+          back_y -= shifts.items[s].y;
+        }
+      }
+      x = fr.x + glay_unit_to_raw(pr.x) - back_x;
+      y = fr.y + glay_unit_to_raw(pr.y) - back_y;
       b = glay_fragment_box(k);
       {
         const GLAY_FragmentTransform * t = glay_fragment_transform(k);
@@ -606,8 +666,8 @@ static void place_all(const GLAY_Fragment * root, const Declared * declared, Pla
           if (persp && t) {
             base = multiply(&base, persp->m);
           }
-          at.m[12] = (glay_unit_to_raw(pr.x) - scroll_x) / 64.0;
-          at.m[13] = (glay_unit_to_raw(pr.y) - scroll_y) / 64.0;
+          at.m[12] = (glay_unit_to_raw(pr.x) - back_x) / 64.0;
+          at.m[13] = (glay_unit_to_raw(pr.y) - back_y) / 64.0;
           m = multiply(&base, at.m);
           if (t) {
             m = multiply(&m, t->m);

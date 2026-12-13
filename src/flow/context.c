@@ -524,8 +524,9 @@ static bool cq_push(const GLAY_Allocator * a, CQSnap * s, const CQEntry * e) {
    area is its scrollport grown toward the end sides, and toward the block-start side by the overflow content alignment
    makes reachable (glay_fragment_scrolling_area()). `scrolled` is the
    caller's last relative scroll, and the axes it is snapped in, and so whether it is a snap target, the caller's snap
-   choice (CSS Scroll Snap 2: a snap target is one "the user-agent has chosen to snap a given snap container to"). Not
-   sticky (`position: sticky` is refused, step 4), stuck to nothing. The root element is no scroll container: its
+   choice (CSS Scroll Snap 2: a snap target is one "the user-agent has chosen to snap a given snap container to"). A
+   sticky container is stuck to the edges it is shifted to stay inside (6.3.1; `stuck`, a physical GMARK_CSS_EDGE_*
+   each), and one that is not sticky to none. The root element is no scroll container: its
    `overflow` goes to the viewport, and "the element from which the value is propagated must have a used value for
    overflow of visible" (CSS Overflow 3, 3.3), so "none of the values match" (CSS Conditional 5, 6.3.4) for it, whatever
    the viewport scrolls. */
@@ -636,8 +637,69 @@ static bool walk_children(const GLAY_Allocator * a, FragmentWalk * w, const GLAY
   return true;
 }
 
+/* How far sticky positioning shifts fragments, at the scroll source's offsets. */
+typedef struct CQShifts {
+  GLAY_StickyShift * items;
+  size_t count, cap;
+} CQShifts;
+
+/* Adds what the scroll container `f` shifts below it, where the caller has scrolled `node`'s box. */
+static GLAY_Result cq_shifts(GLAY_Context * c, const GLAY_Fragment * f, const void * node, int pseudo,
+    const GLAY_Environment * env, CQShifts * out, GLAY_Error * error) {
+  const GLAY_ViewSource * src = env ? env->view : NULL;
+  GLAY_ScrollState at;
+  size_t count = 0;
+  GLAY_Result r;
+  memset(&at, 0, sizeof at);
+  at.size = sizeof at;
+  if ((r = glay_fragment_sticky_shifts(f, NULL, NULL, 0, &count, error)) != GLAY_OK || !count) {
+    return r;
+  }
+  if (src && src->size >= offsetof(GLAY_ViewSource, state) + sizeof src->state && src->state && node &&
+      !src->state(src->user, node, pseudo, &at)) {
+    memset(&at, 0, sizeof at);
+    at.size = sizeof at;
+  }
+  if (out->count + count > out->cap) {
+    size_t grown = out->cap ? out->cap * 2 : 16;
+    GLAY_StickyShift * bigger;
+    grown = grown < out->count + count ? out->count + count : grown;
+    bigger = grown > SIZE_MAX / sizeof *bigger ? NULL
+        : (GLAY_StickyShift *)c->a->realloc_fn(c->a->ctx, out->items, grown * sizeof *bigger);
+    if (!bigger) {
+      return fail(error, GLAY_ERR_OOM, "Out of memory keeping sticky shifts", NULL);
+    }
+    out->items = bigger;
+    out->cap = grown;
+  }
+  r = glay_fragment_sticky_shifts(f, &at, out->items + out->count, count, &count, error);
+  out->count += count;
+  return r;
+}
+
+/* The edges a fragment is stuck to: those its shift keeps it inside. */
+static uint32_t cq_stuck(const CQShifts * shifts, const GLAY_Fragment * f) {
+  GLAY_Unit x = glay_unit_zero(), y = glay_unit_zero();
+  bool clamped = false;
+  uint32_t edges = 0;
+  for (size_t i = 0; i < shifts->count; i++) {
+    if (shifts->items[i].fragment == f) {
+      x = glay_unit_add(x, shifts->items[i].x, &clamped);
+      y = glay_unit_add(y, shifts->items[i].y, &clamped);
+    }
+  }
+  if (glay_unit_cmp(x, glay_unit_zero())) {
+    edges |= glay_unit_cmp(x, glay_unit_zero()) > 0 ? GMARK_CSS_EDGE_LEFT : GMARK_CSS_EDGE_RIGHT;
+  }
+  if (glay_unit_cmp(y, glay_unit_zero())) {
+    edges |= glay_unit_cmp(y, glay_unit_zero()) > 0 ? GMARK_CSS_EDGE_TOP : GMARK_CSS_EDGE_BOTTOM;
+  }
+  return edges;
+}
+
 /* The answer of one fragment's box, where it is a container. */
-static GLAY_Result cq_collect_one(GLAY_Context * c, const GLAY_Fragment * f, const GLAY_Environment * env, CQSnap * out, GLAY_Error * error) {
+static GLAY_Result cq_collect_one(GLAY_Context * c, const GLAY_Fragment * f, const GLAY_Environment * env,
+    const CQShifts * shifts, CQSnap * out, GLAY_Error * error) {
   const GLAY_Box * b = glay_fragment_box(f);
   if (b && !glay_box_anonymous(b) && cq_box(b) && glay_box_node(b) && glay_box_style(b)) {
     const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(b);
@@ -651,6 +713,9 @@ static GLAY_Result cq_collect_one(GLAY_Context * c, const GLAY_Fragment * f, con
       CQEntry e;
       cq_entry(f, b, env, types,
           glay_box_pseudo(b) == GLAY_PSEUDO_DETAILS_CONTENT ? GMARK_CSS_CONTAINER_DETAILS_CONTENT : GMARK_CSS_CONTAINER_NO_PSEUDO, &e);
+      if (types & GMARK_CSS_CONTAINER_TYPE_SCROLL_STATE) {
+        e.state.stuck = cq_stuck(shifts, f);
+      }
       if (!cq_push(c->a, out, &e)) {
         return fail(error, GLAY_ERR_OOM, "Out of memory keeping a query container's answer", NULL);
       }
@@ -662,14 +727,33 @@ static GLAY_Result cq_collect_one(GLAY_Context * c, const GLAY_Fragment * f, con
 /* The answers of the containers in a layout's fragments, unsorted (cq_sort()). */
 static GLAY_Result cq_collect(GLAY_Context * c, const GLAY_Fragment * f, const GLAY_Environment * env, CQSnap * out, GLAY_Error * error) {
   FragmentWalk w = {NULL, 0, 0};
+  CQShifts shifts = {NULL, 0, 0};
+  const GLAY_Fragment * top = f;
   GLAY_Result r = GLAY_OK;
-  while (f && (r = cq_collect_one(c, f, env, out, error)) == GLAY_OK) {
+  while (f) {
+    /* A scroll container before what is in it: its shifts are known where they are asked for. The top fragment is
+       the initial containing block's, scrolled as the root element says. */
+    const GLAY_Box * b = glay_fragment_box(f);
+    if (glay_fragment_scroll(f)) {
+      const void * node = b ? glay_box_node(b) : NULL;
+      if (f == top && b && glay_box_first_child(b)) {
+        node = glay_box_node(glay_box_first_child(b));
+      }
+      if ((r = cq_shifts(c, f, node, b && glay_box_pseudo(b) == GLAY_PSEUDO_DETAILS_CONTENT ? GLAY_PSEUDO_DETAILS_CONTENT
+                   : GLAY_PSEUDO_NONE, env, &shifts, error)) != GLAY_OK) {
+        break;
+      }
+    }
+    if ((r = cq_collect_one(c, f, env, &shifts, out, error)) != GLAY_OK) {
+      break;
+    }
     if (!walk_children(c->a, &w, f)) {
       r = fail(error, GLAY_ERR_OOM, "Out of memory walking the query containers' fragments", NULL);
       break;
     }
     f = w.n ? w.items[--w.n] : NULL;
   }
+  c->a->free_fn(c->a->ctx, shifts.items);
   c->a->free_fn(c->a->ctx, w.items);
   return r;
 }
@@ -1128,10 +1212,10 @@ static GLAY_Result position_check(GLAY_Context * c, GLAY_Node node, GLAY_Pseudo 
     const GMARK_CSS_Computed_Style * style, GLAY_Error * error) {
   switch (glay__position(&c->props, style)) {
   case GLAY_POSITION_STATIC:
-  case GLAY_POSITION_RELATIVE: return GLAY_OK;
+  case GLAY_POSITION_RELATIVE:
+  case GLAY_POSITION_STICKY: return GLAY_OK;
   case GLAY_POSITION_ABSOLUTE: return refuse(c, node, pseudo, "position: absolute", "4", error);
   case GLAY_POSITION_FIXED: return refuse(c, node, pseudo, "position: fixed", "4", error);
-  case GLAY_POSITION_STICKY: return refuse(c, node, pseudo, "position: sticky", "4", error);
   }
   return GLAY_OK;
 }
@@ -2219,8 +2303,16 @@ static GLAY_Result append(GLAY_Context * c, GLAY_Box * parent, GLAY_Node n, GLAY
   }
   glay__box_set_skip(*out, &made->skip);
   if (c->split_host) {
-    glay__box_set_split_in(*out, c->split_host);
+    const GLAY_Box * host = c->split_host;
+    glay__box_set_split_in(*out, host);
     c->split_host = NULL;
+    /* A sticky inline box's constraint is found from its fragments, which the block that breaks it is not one of. */
+    for (const GLAY_Box * x = host; x && glay__inline_level(&c->inl, x); x = glay_box_parent(x)) {
+      if (!glay_box_anonymous(x) &&
+          glay__position(&c->props, (const GMARK_CSS_Computed_Style *)glay_box_style(x)) == GLAY_POSITION_STICKY) {
+        return refuse(c, n, pseudo, "position: sticky on an inline box that a block breaks", "4", error);
+      }
+    }
   }
   /* The map finds an element's own box (a split inline box's first part); a pseudo-element's box is found through it. */
   if (pseudo == GLAY_PSEUDO_NONE && made->mode != &c->inl.text_mode && made->mode != &c->inl.break_mode && !map_get(&c->map, n) &&
@@ -2332,8 +2424,9 @@ static GLAY_Box * block_target(GLAY_Context * c, size_t fi) {
   c->split_host = NULL;
   for (size_t j = fi; j > block; j--) {
     if (c->frames[j].kind == FRAME_INLINE) {
-      c->split_host = c->frames[j].box;
-      break;
+      if (!c->split_host) {
+        c->split_host = c->frames[j].box;
+      }
     }
   }
   /* Every inline frame under one already broken is broken. */

@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>sticky-nested</title>
+<meta name="spec" content="css-position-3 #stickypos-insets; css-position-3 #position-property">
+<meta name="assert" content="Sticky boxes inside sticky boxes are offset each by its own constraint, atomic and replaced boxes stick on their line, and a sticky box in a scroller that is itself scrolled along sticks to that scroller.">
+<meta name="scroll" content="s1 0 60">
+<meta name="scroll" content="s2 0 40">
+<meta name="scroll" content="s3 0 30">
+<meta name="scroll" content="s4 0 45">
+<meta name="scroll" content="s5 0 30">
+<meta name="scroll" content="s6 0 30">
+<meta name="scroll" content="s7 0 30">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.s { width: 100px; height: 100px; overflow: hidden; margin: 0 0 4px 0; } .w { height: 150px; } .t { position: sticky; top: 0; height: 20px; width: 40px; } .g { height: 30px; } .after { height: 300px; } .i { position: sticky; top: 0; }
+</style>
+<div id=s1 class=s><div style="height:200px"><div id=o style="position:sticky;top:0;height:80px"><div style="height:10px"></div><div id=n style="position:sticky;top:30px;height:10px"></div></div></div><div class=after></div></div><div id=s2 class=s>XX <b id=ab style="display:inline-block;width:20px;height:20px" class=i></b><img id=im class=i src=/images/png-40x20.png><div class=after></div></div><div id=s3 class=s><span id=is class=i>XX</span> XX<div class=after></div></div><div id=s4 class=s><span id=ms class=i>XXXX XXXX <b id=mb style="display:inline-block;width:10px;height:10px"></b> <span id=mi class=i style="top:25px">X</span></span><div class=after></div></div><div id=s5 class=s><div style="height:50px"></div><div id=s6 style="position:sticky;top:0;height:60px;overflow:hidden"><div style="height:20px"></div><div id=in class=i style="height:10px"></div><div style="height:200px"></div></div><div class=after></div></div><div id=s7 class=s><div id=sc style="height:20px" class=i>XX</div><div class=after></div></div>

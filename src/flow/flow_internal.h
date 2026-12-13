@@ -404,6 +404,13 @@ typedef struct GLAY_InsetBasis {
 GLAY_Result glay__relative_offset(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
     const GLAY_InsetBasis * basis, GLAY_LogicalOffset * offset, bool * clamped, GLAY_Error * error);
 
+/** Marks child `index` of `builder` where `style` makes its box sticky (CSS Positioned Layout 3, 3.4); `cb_inline` is
+    its containing block's inline size, in `cb_flow`; `inline_box`, it is a non-replaced inline box's fragment. */
+GLAY_Result glay__mark_sticky(const GLAY_FlowProps * props, const GLAY_Allocator * a, const GMARK_CSS_Computed_Style * style,
+    const GMARK_CSS_Flow * cb_flow, GLAY_Unit cb_inline, bool inline_box, GLAY_FragmentBuilder * builder, size_t index,
+    bool * clamped,
+    GLAY_Error * error);
+
 /** glay__relative_offset() of `box` and of each inline box it is in, all of which move it, up to and not including `stop`,
     the block container: the walk also ends at the first box above `box` that is not inline-level (an anonymous block
     box). */

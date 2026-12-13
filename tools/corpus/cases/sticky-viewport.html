@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>sticky-viewport</title>
+<meta name="spec" content="css-position-3 #stickypos-insets">
+<meta name="assert" content="The viewport is the scrollport of a sticky box with no scroll container ancestor, and overflow clip makes none.">
+<meta name="scroll" content="(viewport) 0 100">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+body { height: 2000px; } .t { position: sticky; top: 4px; height: 20px; }
+</style>
+<div id=c style="height:400px;overflow:clip"><div style="height:30px"></div><div id=a class=t></div></div><div style="height:300px"><div id=b class=t></div></div><div id=d style="position:sticky;bottom:0;height:10px;margin-top:1500px"></div>

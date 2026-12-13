@@ -3978,8 +3978,9 @@ container. `scrolled` is the caller's last relative scroll. `snapped` is the
 caller's snap choice (`snapped`, the axes in which it has snapped to the
 element; CSS Scroll Snap 2: a snap target is one "which the user-agent has
 chosen to snap a given snap container to"), and an element it names in none is
-no snap target. A box is placed the same at any offset. `stuck` matches
-nothing, since layout positions no sticky box (4). The root element is no
+no snap target. A box is placed the same at any offset. `stuck` names the edges
+its scroll container's sticky shifts at that offset keep it inside
+("Positioning", below; 6.3.1). The root element is no
 scroll container: its `overflow` goes to the viewport, and "the element from
 which the value is propagated must have a used value for overflow of visible"
 (CSS Overflow 3, 3.3), so none of `scrollable`'s or `scrolled`'s values match
@@ -4152,6 +4153,23 @@ start side wins. Scrollable overflow takes a box where it is moved to; the
 in-flow content a scroll container's end padding goes past is where the flow put
 it. An inset's `anchor()` on a box that is not absolutely positioned computes to
 its fallback (CSS Anchor Positioning 1).
+
+*Sticky* positioning (3.4) is not part of layout's offsets: the box is laid out
+where the flow puts it, and `glay_fragment_sticky_shifts()` answers, for a scroll
+container's fragment (the initial containing block's for the viewport) at given
+scroll offsets, how far each sticky box below it is moved. A scroll is then a
+query, with no layout. Each axis is resolved by the nearest scroll container
+with a scrollport in that axis, against that scrollport inset by the box's insets
+(the sticky view rectangle: "the scrollport" is the scroll container's padding
+box, so its padding takes nothing from it, which both pinned browsers do
+otherwise). The box is moved only inward and its margin box never leaves its
+containing block; where that is the scroll container itself, it is all that
+scrolls in it, less the padding. A sticky box inside another is resolved after
+it. A sticky inline box is one box however many lines it is on: it is
+constrained where all its fragments are and they move as one, carrying what it
+holds. A sticky inline box that a
+block breaks is refused (step 4). A `scroll-state(stuck)` container query is
+answered from the same shifts.
 
 **The result cache.** Each box keeps its last layout result. A request to lay
 out a box is answered from that result when its dependency report admits the
