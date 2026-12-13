@@ -230,12 +230,9 @@ LIBOBJECTS := $(patsubst src/%.c,$(OBJ_DIR)/%.o,$(SOURCES))
 
 TESTFLAGS := `PKG_CONFIG_PATH=$(PKG_CONFIG_LOOKUP_PATH) pkg-config --libs --cflags gtest`
 
-# There is no `fuzz` target: nothing here reads input yet.  The first function
-# that does brings its fuzzer with it.
-#
 # coverage clears this: --coverage links the gcov runtime, whose mangle_path
 # check-symbols is right to reject in a shipping library.
-TEST_GATES ?= check-symbols check-aliasing check-stamps check-unit-ops check-percent examples check-fp-contract check-edges check-libm check-no-x87 check-gates check-ledger check-corpus check-sections check-sanitizer-build check-fonts check-cldr
+TEST_GATES ?= check-symbols check-aliasing check-stamps check-unit-ops check-percent examples check-fp-contract check-edges check-libm check-no-x87 check-gates check-ledger check-corpus check-sections check-seeds fuzz-replay check-sanitizer-build check-fonts check-cldr
 
 VALGRIND_FLAGS := --leak-check=full --show-leak-kinds=definite,indirect,possible --track-origins=yes --error-exitcode=1
 
@@ -881,11 +878,92 @@ help: ## Display this help
 # directories they name have already been assigned.
 ####################################################################
 
+####################################################################
+# Fuzzing (libFuzzer)
+####################################################################
+#
+# The library is built again with -fsanitize=fuzzer-no-link rather than linked
+# as it is: libFuzzer steers its mutations by the coverage it observes, and a
+# harness linked against an uninstrumented library sees none of the layout's
+# branches.  -w because the fuzz tree is not a warning gate.  The tree is under
+# the build directory, which `make clean` empties.
+FUZZ_CC ?= clang
+FUZZ_CXX ?= clang++
+FUZZ_CC_OK := $(shell which $(FUZZ_CC) 2>/dev/null)
+FUZZ_SAN := -fsanitize=address,$(UBSAN_CHECKS) -fno-sanitize-recover=all -fno-omit-frame-pointer -g -O1 -fstrict-aliasing -ffp-contract=off $(ARCH_FP_FLAGS)
+FUZZ_DIR := $(BUILD_DIR)/fuzz
+FUZZ_OBJ_DIR := $(FUZZ_DIR)/objects
+FUZZ_APP_DIR := $(FUZZ_DIR)/apps
+FUZZ_OBJECTS := $(patsubst src/%.c,$(FUZZ_OBJ_DIR)/%.o,$(SOURCES))
+FUZZ_CORPUS := tests/fuzz/corpus
+
+# A smoke-test length by default; for a campaign: make fuzz FUZZ_TIME=3600
+FUZZ_TIME ?= 60
+
+$(FUZZ_OBJ_DIR)/%.o: src/%.c $(FLAGS_STAMP) | $(LIBVER_GEN)
+	@mkdir -p $(@D)
+	@$(FUZZ_CC) $(FUZZ_SAN) -fsanitize=fuzzer-no-link -std=c17 -w $(INCLUDE) -c $< -o $@ -MMD -MP -MF $(@:.o=.d)
+
+-include $(FUZZ_OBJECTS:.o=.d)
+
+$(FUZZ_APP_DIR)/fuzz_layout: tests/fuzz/fuzz_layout.cpp $(FUZZ_OBJECTS) $(FLAGS_STAMP)
+	@if [ -z "$(FUZZ_CC_OK)" ]; then echo "fuzzing requires $(FUZZ_CXX); install clang or set FUZZ_CC/FUZZ_CXX"; exit 1; fi
+	@mkdir -p $(@D)
+	@printf "\n### Building fuzz harness: fuzz_layout ###\n"
+	$(FUZZ_CXX) $(FUZZ_SAN) -fsanitize=fuzzer -std=c++20 -w $(INCLUDE) -o $@ $< $(FUZZ_OBJECTS) $(DEP_LIBS) -lm
+
+fuzz-layout: ## Build the layout fuzz harness (requires clang)
+fuzz-layout: $(FUZZ_APP_DIR)/fuzz_layout
+
+fuzz-run-layout: ## Run the layout fuzzer for $(FUZZ_TIME) seconds
+fuzz-run-layout: $(FUZZ_APP_DIR)/fuzz_layout check-fonts
+	@mkdir -p $(FUZZ_CORPUS)/layout
+	@printf "\n### Fuzzing layout for $(FUZZ_TIME)s ###\n"
+	@LD_LIBRARY_PATH="$(TEST_LD_PATH)" $(FUZZ_APP_DIR)/fuzz_layout $(FUZZ_CORPUS)/layout -max_total_time=$(FUZZ_TIME) -print_final_stats=1
+
+fuzz: ## Build and run every fuzzer for $(FUZZ_TIME) seconds
+fuzz: fuzz-run-layout
+
+# Every committed seed, replayed in an ordinary build with the build's own compiler: a seed a campaign kept is a
+# test, not a campaign to repeat, and needs no clang.  tests/fuzz/replay_main.cpp feeds each file once.  The gate is
+# seen to fail first: the replay built with GLAY_REPLAY_PLANT aborts after its first input.
+FUZZ_REPLAY_DIR := $(APP_DIR)/fuzz-replay
+FUZZ_REPLAY_DEPS := tests/fuzz/fuzz_layout.cpp tests/fuzz/replay_main.cpp $(APP_DIR)/$(STATIC_TARGET) $(FLAGS_STAMP)
+FUZZ_REPLAY_BUILD = $(CXX) -std=c++20 -O1 -g -w -ffp-contract=off $(ARCH_FP_FLAGS) -DGLAY_STATIC $(INCLUDE)
+
+$(FUZZ_REPLAY_DIR)/fuzz_layout$(EXE_EXTENSION): $(FUZZ_REPLAY_DEPS)
+	@mkdir -p $(@D)
+	@$(FUZZ_REPLAY_BUILD) -o $@ $< tests/fuzz/replay_main.cpp $(LDFLAGS) $(SELF_LIBRARY) -lm
+
+$(FUZZ_REPLAY_DIR)/planted$(EXE_EXTENSION): $(FUZZ_REPLAY_DEPS)
+	@mkdir -p $(@D)
+	@$(FUZZ_REPLAY_BUILD) -DGLAY_REPLAY_PLANT -o $@ $< tests/fuzz/replay_main.cpp $(LDFLAGS) $(SELF_LIBRARY) -lm
+
+fuzz-replay: ## Replay the fuzz harness's committed seeds
+fuzz-replay: $(FUZZ_REPLAY_DIR)/fuzz_layout$(EXE_EXTENSION) $(FUZZ_REPLAY_DIR)/planted$(EXE_EXTENSION) check-fonts
+	@seeds=$$(ls tests/fuzz/corpus/layout/*.seed 2>/dev/null); \
+	if [ -z "$$seeds" ]; then printf 'fuzz-replay: FAIL: there are no committed seeds\n' >&2; exit 1; fi; \
+	if LD_LIBRARY_PATH="$(TEST_LD_PATH)" $(FUZZ_REPLAY_DIR)/planted$(EXE_EXTENSION) $$seeds > $(BUILD_DIR)/fuzz-replay.log 2>&1; then \
+		printf 'fuzz-replay: FAIL: the planted replay exited 0; this gate cannot see a crash\n' >&2; exit 1; fi; \
+	if ! LD_LIBRARY_PATH="$(TEST_LD_PATH)" $(FUZZ_REPLAY_DIR)/fuzz_layout$(EXE_EXTENSION) $$seeds > $(BUILD_DIR)/fuzz-replay.log 2>&1; then \
+		printf 'fuzz-replay: FAIL: crashed on %s\n' "$$(grep '^replay: ' $(BUILD_DIR)/fuzz-replay.log | tail -1 | cut -c9-)" >&2; \
+		tail -20 $(BUILD_DIR)/fuzz-replay.log >&2; exit 1; fi; \
+	printf 'fuzz-replay: %d committed seeds replayed without a crash; the planted replay was seen to fail\n' $$(echo "$$seeds" | wc -l)
+
+check-seeds: ## Fail if a fuzz seed is named so that .gitignore hides it, or the seeds are gone
+	@bad=$$(find tests/fuzz/corpus -type f -name 'seed*' 2>/dev/null); \
+	if [ -n "$$bad" ]; then printf 'check-seeds: named so that .gitignore hides them (the spelling is <name>.seed):\n'; printf '  %s\n' $$bad; exit 1; fi; \
+	n=$$(ls tests/fuzz/corpus/layout/*.seed 2>/dev/null | wc -l); \
+	if [ "$$n" -lt 40 ]; then printf 'check-seeds: only %s seed(s), fewer than the 40 the corpus has had\n' "$$n"; exit 1; fi; \
+	printf 'check-seeds: %s committed seed(s), none named out of reach\n' "$$n"
+
+.PHONY: fuzz fuzz-layout fuzz-run-layout fuzz-replay check-seeds
+
 .PHONY: force-flags
 
 $(FLAGS_STAMP): force-flags
 	@mkdir -p $(@D)
-	@printf '%s\n' '$(CC) $(CXX) $(LIB_CFLAGS) $(CFLAGS) $(CXXFLAGS) $(LDFLAGS) $(INCLUDE) $(SELF_LIBRARY) $(DEP_LIBS) $(AS_NEEDED) $(TESTFLAGS) $(TEST_LDFLAGS) $(OS_SPECIFIC_LIBRARY_NAME_FLAG)' > $@.new
+	@printf '%s\n' '$(CC) $(CXX) $(LIB_CFLAGS) $(CFLAGS) $(CXXFLAGS) $(LDFLAGS) $(INCLUDE) $(SELF_LIBRARY) $(DEP_LIBS) $(AS_NEEDED) $(TESTFLAGS) $(TEST_LDFLAGS) $(OS_SPECIFIC_LIBRARY_NAME_FLAG) $(FUZZ_CC) $(FUZZ_CXX) $(FUZZ_SAN)' > $@.new
 	@cmp -s $@.new $@ 2>/dev/null && rm -f $@.new || mv -f $@.new $@
 
 $(ASAN_FLAGS_STAMP): force-flags

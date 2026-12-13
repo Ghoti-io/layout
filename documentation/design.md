@@ -260,6 +260,14 @@ result already given stays as it was, and the same context lays the tree out
 again when memory is there. A gate fails each allocation of a layout, and of a
 relayout, in turn.
 
+**Hostile input** is fuzzed (`tests/fuzz/fuzz_layout.cpp`, `make fuzz`). The
+input chooses a tree, its styles and the rectangle or viewport it is laid out
+in, or a run of operations on lengths. A layout ends in success or in a refusal
+of a limit or of a feature, never an internal error; no fragment's size is
+negative; arithmetic on lengths agrees with a model in wider integers, its
+`clamped` flag included; and a layout after a change gives the fragments a new
+context gives. `make test` replays the inputs a campaign kept.
+
 ## 9. The ledgers: nothing silently ignored
 
 No subset of CSS is laid out quietly. Two ledgers between them classify all of
