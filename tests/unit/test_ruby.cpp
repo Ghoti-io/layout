@@ -277,26 +277,38 @@ TEST(Ruby, BoxesAroundNoText) {
   }
 }
 
-// An annotation of font size 0 takes no room, so its base stands as it does alone; one whose content would take room is
-// refused (layout-inline takes no annotation of size 0).
+// An annotation of font size 0 (`rt { font-size: 0 }`) takes no room of its own, so its base stands as it does alone.
 TEST(Ruby, AnAnnotationOfFontSizeZero) {
-  Page p("<div id=a>Y<ruby>XX<rt style='font-size:0'>pppppp</rt></ruby><span id=y>Y</span></div>", kBase);
+  Page p("<div id=a>Y<ruby>XX<rt id=t style='font-size:0'>pppppp</rt></ruby><span id=y>Y</span></div>", kBase);
   Context cx(p, false);
   Laid l;
   ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#a")), R(0, 0, 1280, 20));
   EXPECT_EQ(l.at(p.el("#y")), R(60, 0, 20, 20));
-  for (const char * body : {"<ruby>X<rt style='font-size:0;letter-spacing:5px'>X</rt></ruby>",
-           "<ruby>X<rt style='font-size:0'><span style='font-size:10px'>X</span></rt></ruby>"}) {
-    SCOPED_TRACE(body);
-    Page q(std::string("<div>") + body + "</div>", kBase);
-    Context c(q, false);
-    GLAY_Environment env = viewport();
-    GLAY_LayoutResult * res = nullptr;
-    GLAY_Error e{};
-    EXPECT_EQ(glay_context_layout(c.c, &env, &res, &e), GLAY_ERR_UNSUPPORTED) << (e.message ? e.message : "");
-    glay_layout_result_unref(res);
+  EXPECT_EQ(l.at(p.el("#t")).h, 0);
+}
+
+// What its content takes all the same it takes: its letter-spacing widens the pair past the base, and a child of a size
+// of its own gives it that width and a line of its own over the base.
+TEST(Ruby, AnAnnotationOfFontSizeZeroWhoseContentTakesRoom) {
+  {
+    Page p("<div id=a><ruby>X<rt id=t style='font-size:0;letter-spacing:5px'>XXXXXXXXXX</rt></ruby><span id=y>Y</span></div>",
+        kBase);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.at(p.el("#t")).w, px(50));
+    EXPECT_EQ(l.at(p.el("#y")), R(50, 0, 20, 20));
   }
+  Page p("<div id=a><ruby style='ruby-overhang:none'>X<rt id=t style='font-size:0'><span style='font-size:10px'>XXXX</span>"
+         "</rt></ruby><span id=y>Y</span></div>",
+      kBase);
+  Context cx(p, false);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_EQ(l.at(p.el("#t")).w, px(40));
+  EXPECT_EQ(l.at(p.el("#a")), R(0, 0, 1280, 30));
+  EXPECT_EQ(l.at(p.el("#y")), R(40, 10, 20, 20));
 }
 
 TEST(Ruby, VerticalText) {

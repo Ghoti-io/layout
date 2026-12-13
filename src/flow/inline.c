@@ -4468,37 +4468,6 @@ static GLAY_Result text_style(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Sty
 
 static GLAY_Result to_glay(GLAYINLINE_Result r, const GLAYINLINE_Error * e, GLAY_Error * error);
 
-static void drop_annotation_edges(const GLAYINLINE_Annotation * a, size_t count) {
-  for (size_t i = 0; i < count; i++) {
-    GLAYINLINE_Annotation * x = (GLAYINLINE_Annotation *)&a[i]; /* layout's own, and about to be thrown away */
-    x->edge_over = x->edge_under = 0;
-    drop_annotation_edges(x->children, x->child_count);
-  }
-}
-
-/* glayinline_paragraph_create() for a paragraph that may have ruby. layout-inline gives an annotation's edges past the
-   paragraph's grid range as an invalid length (GLAYINLINE_ERR_INVALID) where it means a limit: the failure is that one
-   when the same paragraph without them is made, or meets a limit, and is given as GLAYINLINE_ERR_LIMIT. */
-static GLAYINLINE_Result ruby_paragraph_create(const char * text, size_t length, const GLAYINLINE_TextSpan * spans,
-    size_t span_count, const GLAYINLINE_ParagraphOptions * po, const GCU_Allocator * a, GLAYINLINE_Paragraph ** out,
-    GLAYINLINE_Error * ie) {
-  GLAYINLINE_Result r = glayinline_paragraph_create(text, length, spans, span_count, po, a, out, ie);
-  if (r == GLAYINLINE_ERR_INVALID && po->annotation_count) {
-    GLAYINLINE_Paragraph * probe = NULL;
-    GLAYINLINE_Error pe;
-    GLAYINLINE_Result without;
-    memset(&pe, 0, sizeof pe);
-    drop_annotation_edges(po->annotations, po->annotation_count);
-    without = glayinline_paragraph_create(text, length, spans, span_count, po, a, &probe, &pe);
-    glayinline_paragraph_free(probe);
-    if (without == GLAYINLINE_OK || without == GLAYINLINE_ERR_LIMIT) {
-      r = ie->result = GLAYINLINE_ERR_LIMIT;
-      ie->message = "an annotation's edge is outside the range this paragraph's scale holds";
-    }
-  }
-  return r;
-}
-
 /* How far the first face of style `ts` has its baseline of kind `kind` above its alphabetic baseline, px (negative below
    it), in a paragraph of writing mode `wm` and text orientation `to`: layout-inline's reading of the face's baseline
    table and Appendix A.2's stand-ins (CSS Inline 3, 3.1), taken from it, not made again here. It is the
@@ -7987,36 +7956,6 @@ static GLAY_Result ann_desc(Para * p, RubyAnn * a, GLAYINLINE_Annotation * x, bo
    children, over their ranges of its text. */
 static GLAY_Result ruby_desc(Para * p, RubyAnn * a, GLAYINLINE_Annotation * x, bool * clamped, GLAY_Error * error);
 
-/* Whether text in `t` takes room though its size is zero: its spacing adds, a line-height given as a length counts
-   (read_size()), and an object in it has a size of its own. */
-static bool sizeless_takes_room(const GLAYINLINE_TextStyle * t) {
-  return t->letter_spacing != 0 || t->word_spacing != 0 || t->inline_object ||
-         (t->line_height.kind == GLAYINLINE_LINE_HEIGHT_LENGTH && t->line_height.value > 0);
-}
-
-/* layout-inline takes no annotation of font size 0 (`rt { font-size: 0 }`). One that takes no room and draws nothing is
-   left out, which is what it lays out as; `*keep` says whether `x` stays. One whose content would take room is refused:
-   layout-inline's to take. */
-static GLAY_Result sizeless(const GLAYINLINE_Annotation * x, bool * keep, GLAY_Error * error) {
-  bool room;
-  *keep = x->style.size > 0;
-  if (*keep) {
-    return GLAY_OK;
-  }
-  room = x->child_count || x->edge_over != 0 || x->edge_under != 0 || x->style.letter_spacing != 0 ||
-         x->style.word_spacing != 0;
-  for (size_t i = 0; !room && i < x->span_count; i++) {
-    room = x->spans[i].style.size > 0 || sizeless_takes_room(&x->spans[i].style);
-  }
-  for (size_t i = 0; !room && i < x->box_count; i++) {
-    const GLAYINLINE_InlineBox * z = &x->boxes[i];
-    room = z->edge_start != 0 || z->edge_end != 0 || z->edge_over != 0 || z->edge_under != 0 || z->margin_over != 0 ||
-           z->margin_under != 0 || (z->style.line_height.kind == GLAYINLINE_LINE_HEIGHT_LENGTH && z->style.line_height.value > 0);
-  }
-  return room ? fail(error, GLAY_ERR_UNSUPPORTED, "A ruby annotation of font size zero whose content takes room", "font-size")
-              : GLAY_OK;
-}
-
 static GLAY_Result ruby_desc_in(Para * p, RubyAnn * a, GLAYINLINE_Annotation * x, bool * clamped, GLAY_Error * error) {
   Build * b = &p->b;
   Holder * h = p->h;
@@ -8168,18 +8107,8 @@ static GLAY_Result ruby_desc_in(Para * p, RubyAnn * a, GLAYINLINE_Annotation * x
       e->style.line_height.kind = GLAYINLINE_LINE_HEIGHT_NORMAL;
       e->style.line_height.value = 0;
     }
-    n = 0;
-    for (size_t i = 0; i < marks; i++) {
-      bool keep;
-      if ((r = sizeless(&kids[i], &keep, error)) != GLAY_OK) {
-        return r;
-      }
-      if (keep) {
-        kids[n++] = kids[i];
-      }
-    }
     x->children = kids;
-    x->child_count = n;
+    x->child_count = marks;
   }
   return GLAY_OK;
 }
@@ -8309,20 +8238,6 @@ static GLAY_Result ruby_make(Para * p, bool * clamped, GLAY_Error * error) {
     key[k] = tk;
   }
   b->a->free_fn(b->a->ctx, key);
-  {
-    size_t kept = 0;
-    for (size_t i = 0; i < n; i++) {
-      bool keep;
-      if ((r = sizeless(&out[i], &keep, error)) != GLAY_OK) {
-        return r;
-      }
-      if (keep) {
-        out[kept] = out[i];
-        of[kept++] = of[i];
-      }
-    }
-    n = kept;
-  }
   p->po.annotations = out;
   p->po.annotation_count = n;
   h->ruby_of = of;
@@ -9409,7 +9324,7 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
     GLAYINLINE_TextSpan none;
     memset(&none, 0, sizeof none);
     none.style = h->strut;
-    if ((lr = ruby_paragraph_create(h->text, p->b.length, p->b.count ? h->spans : &none, p->b.count ? p->b.count : 1, &p->po, a,
+    if ((lr = glayinline_paragraph_create(h->text, p->b.length, p->b.count ? h->spans : &none, p->b.count ? p->b.count : 1, &p->po, a,
             &h->paragraph, &ie)) != GLAYINLINE_OK) {
       r = to_glay(lr, &ie, error);
       goto done;
@@ -9738,7 +9653,7 @@ static GLAY_Result fit_line(Para * p, size_t li, const GLAYINLINE_Line * l, Room
       po.boxes = fh->boxes;
     }
     memset(&ie, 0, sizeof ie);
-    if ((lr = ruby_paragraph_create(fh->text, p->b.length, fh->spans, p->b.count, &po, a, &fh->paragraph, &ie)) !=
+    if ((lr = glayinline_paragraph_create(fh->text, p->b.length, fh->spans, p->b.count, &po, a, &fh->paragraph, &ie)) !=
         GLAYINLINE_OK) {
       holder_release(fh);
       return to_glay(lr, &ie, error);
@@ -9813,7 +9728,7 @@ static GLAY_Result fit_measure(GLAY_InlineEnv * env, const GMARK_CSS_Computed_St
     fo.line_base = p->line_base;
     fo.hyphenated_lines_before = p->hyph_before;
     fo.policy = GLAYINLINE_FLOW_PROGRESS;
-    if ((lr = ruby_paragraph_create(h->text, p->b.length, h->spans, p->b.count, &po, a, &plain, &ie)) != GLAYINLINE_OK) {
+    if ((lr = glayinline_paragraph_create(h->text, p->b.length, h->spans, p->b.count, &po, a, &plain, &ie)) != GLAYINLINE_OK) {
       return to_glay(lr, &ie, error);
     }
     if ((lr = glayinline_paragraph_layout_boxes(plain, &fo, &plain_layout, &ie)) != GLAYINLINE_OK) {
