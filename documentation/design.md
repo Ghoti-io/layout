@@ -4234,12 +4234,21 @@ from a block-level one's).
   scrollable overflow and to what is between them; a fixed one whose containing
   block is the viewport adds nothing to it.
 
+Where a box would have stood among empty inline boxes is counted in boxes: the
+line is told how many of the paragraph's boxes begin before the out-of-flow box
+in document order, so it stands after the margin, border and padding of an empty
+one that comes first and before those of one that follows. In a ruby annotation
+it is asked of the annotation's own text, and the box stands where the
+annotation's track has it on the line, its block position that of the track's
+block-start side (a block-level box's too, since ruby inlinifies what an
+annotation holds); one that no line shows keeps the place
+the rules above give it. A box in a ruby text container but in none of its
+annotations stands as one in the base level does.
+
 What is not built yet is refused by name (step 4), and the box is left out:
-auto insets on an axis pair where the box would have stood is not known (in
-a ruby annotation, in an initial letter, beside an empty inline box with a
-margin, border or padding, or for a run-in or a table part in flow); a
-containing block that is a sticky inline box; and a box in an atomic inline
-that no line holds.
+auto insets on an axis pair where the box would have stood is not known (in an
+initial letter, or for a run-in or a table part in flow); a containing block
+that is a sticky inline box; and a box in an atomic inline that no line holds.
 
 *Sticky* positioning (3.4) is not part of layout's offsets: the box is laid out
 where the flow puts it, and `glay_fragment_sticky_shifts()` answers, for a scroll

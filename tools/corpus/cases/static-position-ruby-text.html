@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>static-position-ruby-text</title>
+<meta name="spec" content="css-position-3 #staticpos-rect; css-ruby-1 3.1.1">
+<meta name="assert" content="A box in a ruby annotation's text with both insets of an axis auto stands where it would have stood in that text: after the text before it, in the annotation's track, in an inline box of the annotation inside its padding.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/40px Ahem; }
+div { position: relative; }
+rt { font-size: 10px; line-height: 1; }
+.a { position: absolute; width: 4px; height: 4px; }
+</style>
+<div id=k0>Y<ruby>XXXX<rt>p<span id=c0 class=a></span>p</rt></ruby>Y</div>
+<div id=k1>Y<ruby style="ruby-align: center">XXXX<rt>pp<span id=c1 class=a></span></rt></ruby>Y</div>
+<div id=k2>Y<ruby>XXXX<rt>p<span style="padding: 0 3px">p<span id=c2 class=a></span>p</span>p</rt></ruby>Y</div>
+<div id=k3>Y<ruby>XX<rt>p<span style="padding-left: 6px"></span><span id=c3 class=a></span>p</rt></ruby>Y</div>
+<div id=k4>Y<ruby>XX<rt>p</rt>ZZ<rt>q<span id=c4 class=a></span>q</rt></ruby>Y</div>
+<div id=k5 style="writing-mode: vertical-rl; height: 200px; width: 40px">Y<ruby>XXXX<rt>p<span id=c5 class=a></span>p</rt></ruby>Y</div>
+<div id=k6 style="direction: rtl">Y<ruby>XXXX<rt>p<span id=c6 class=a></span>p</rt></ruby>Y</div>
+<div id=k7>Y<ruby>XXXX<rt>p<span id=c7 class=a style="display: block"></span>p</rt></ruby>Y</div>

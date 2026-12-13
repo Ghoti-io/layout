@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>static-position-empty-box</title>
+<meta name="spec" content="css-position-3 #staticpos-rect">
+<meta name="assert" content="A box beside an empty inline box with a margin, border or padding stands after its edges where the empty box comes before it in the document, and before them where the empty box follows it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+div { width: 100px; position: relative; margin-bottom: 10px; }
+.a { position: absolute; width: 4px; height: 4px; }
+.e { padding: 0 3px; }
+.m { margin: 0 2px; }
+</style>
+<div id=k0>aa<span class=e></span><span id=c0 class=a></span>bb</div>
+<div id=k1>aa<span id=c1 class=a></span><span class=e></span>bb</div>
+<div id=k2>aa<span class=m></span><span id=c2 class=a></span><span class=e></span>bb</div>
+<div id=k3><span class=e></span><span class=m></span><span id=c3 class=a></span></div>
+<div id=k4>aa<span class=e><span id=c4 class=a></span></span>bb</div>
+<div id=k5>aa<span class=e><span class=m></span><span id=c5 class=a></span></span>bb</div>
+<div id=k6 style="direction: rtl">aa<span class=e></span><span id=c6 class=a></span></div>
+<div id=k7 style="text-align: center"><span class=e></span><span id=c7 class=a></span></div>

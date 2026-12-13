@@ -1873,6 +1873,15 @@ typedef struct RubyCol {
   GLAYINLINE_AnnotationAlign align;
 } RubyCol;
 
+/* An out-of-flow box in a ruby annotation's text: where it stands in that text, as glayinline_layout_annotation_anchor()
+   is asked. */
+typedef struct AnnOof {
+  const GLAY_Box * box;
+  size_t at;     /* byte offset in the annotation's text */
+  size_t in;     /* 1 + the index of the innermost box of the annotation's that holds it; 0: none */
+  size_t before; /* how many of the annotation's boxes begin before it */
+} AnnOof;
+
 /* One ruby annotation of a paragraph, as layout-inline takes it (ruby_make()), with the boxes whose fragments it gives
    (ruby_on_line()). */
 typedef struct RubyAnn {
@@ -1912,6 +1921,8 @@ typedef struct RubyAnn {
   size_t span_count;
   struct AnnBox * boxes;
   size_t box_count;
+  AnnOof * oofs; /* the out-of-flow boxes in its text; owned */
+  size_t oof_count;
 } RubyAnn;
 
 /* A box over an annotation's text (GLAYINLINE_Annotation::boxes): the annotation box itself, an inline box in it, a
@@ -1960,6 +1971,9 @@ static void ruby_ann_free(const GLAY_Allocator * a, RubyAnn * x) {
   a->free_fn(a->ctx, x->spans);
   a->free_fn(a->ctx, x->boxes);
   a->free_fn(a->ctx, x->text);
+  a->free_fn(a->ctx, x->oofs);
+  x->oofs = NULL;
+  x->oof_count = 0;
   x->children = NULL;
   x->cols = NULL;
   x->col_count = 0;
@@ -2271,6 +2285,8 @@ typedef struct AnnMake {
   size_t box_count, box_cap;
   AnnSpan * spans;
   size_t span_count, span_cap;
+  AnnOof * oofs;
+  size_t oof_count, oof_cap;
   double extent; /* the most a nested ruby's annotations take, both sides together */
   bool line;     /* in the first formatted line's styles (style_on()) */
   unsigned depth;
@@ -2299,6 +2315,38 @@ static GLAY_Result span_put(const GLAY_InlineEnv * env, AnnMake * m, const char 
   s->atom = atom;
   s->atom_index = SIZE_MAX;
   return GLAY_OK;
+}
+
+/* Out-of-flow box `k` at byte `at` of the annotation's text, in box `cur`. */
+static GLAY_Result oof_put(const GLAY_InlineEnv * env, AnnMake * m, const GLAY_Box * k, size_t at, size_t cur,
+    GLAY_Error * error) {
+  GLAY_Result r = GLAY_OK;
+  AnnOof * o;
+  m->oofs = (AnnOof *)grow(env->a, m->oofs, &m->oof_cap, m->oof_count + 1, sizeof *m->oofs, &r, error);
+  if (r != GLAY_OK) {
+    return r;
+  }
+  o = &m->oofs[m->oof_count++];
+  o->box = k;
+  o->at = at;
+  o->in = cur;
+  o->before = m->box_count;
+  return GLAY_OK;
+}
+
+/* The out-of-flow boxes from sibling `k` on to the next in-flow one, where the annotation's text has got to. */
+static GLAY_Result ann_oofs(const GLAY_InlineEnv * env, AnnMake * m, const GLAY_Box * k, size_t cur, GLAY_Error * error) {
+  GLAY_Result r = GLAY_OK;
+  for (; k && r == GLAY_OK; k = glay_box_next_sibling(k)) {
+    if (glay__inline_outside_marker(env, k)) {
+      continue;
+    }
+    if (!glay__box_out_of_flow(k)) {
+      break;
+    }
+    r = oof_put(env, m, k, m->text.n, cur, error);
+  }
+  return r;
 }
 
 /* A box of kind `kind` beginning here, in box `parent` (1 + its index; 0: none), 1 + its index in `*out`; the caller
@@ -2489,6 +2537,9 @@ static GLAY_Result content_walk(GLAY_InlineEnv * env, AnnMake * m, const GLAY_Bo
       }
       m->boxes[x - 1].end = m->text.n;
       cur = m->boxes[x - 1].parent;
+      if (!(cur == base && k == last) && (r = ann_oofs(env, m, glay_box_next_sibling(k), cur, error)) != GLAY_OK) {
+        return r;
+      }
       k = cur == base && k == last ? NULL : glay__inflow_next(k);
       continue;
     }
@@ -2517,11 +2568,17 @@ static GLAY_Result content_walk(GLAY_InlineEnv * env, AnnMake * m, const GLAY_Bo
       }
       else if ((r = box_put(env, m, k, s, ANN_BOX_INLINE, cur, &x, error)) == GLAY_OK) {
         cur = x;
+        if ((r = ann_oofs(env, m, glay_box_first_child(k), cur, error)) != GLAY_OK) {
+          return r;
+        }
         k = glay__inflow_first(k);
         continue;
       }
     }
     if (r != GLAY_OK || !taken(*v)) {
+      return r;
+    }
+    if (!(cur == base && k == last) && (r = ann_oofs(env, m, glay_box_next_sibling(k), cur, error)) != GLAY_OK) {
       return r;
     }
     k = cur == base && k == last ? NULL : glay__inflow_next(k);
@@ -2618,6 +2675,9 @@ static GLAY_Result nested_put(GLAY_InlineEnv * env, const GLAY_Box * k, const GL
         goto done;
       }
       in_box[i] = x;
+      if ((r = ann_oofs(env, m, glay_box_first_child(base->first), x, error)) != GLAY_OK) {
+        goto done;
+      }
       if (glay__inflow_first(base->first) &&
           ((r = content_walk(env, m, glay__inflow_first(base->first), NULL, x, v, error)) != GLAY_OK || !taken(*v))) {
         goto done;
@@ -2641,6 +2701,41 @@ static GLAY_Result nested_put(GLAY_InlineEnv * env, const GLAY_Box * k, const GL
     m->boxes[bc - 1].end = m->text.n;
   }
   m->boxes[rb - 1].end = m->text.n;
+  /* The nested ruby's out-of-flow boxes that no base's content holds and no annotation does stand where the next base
+     after them begins, or where the last ends (as the paragraph's, ruby_oofs()). */
+  for (const GLAY_Box * top = k; top && r == GLAY_OK; top = top == end ? NULL : glay_box_next_sibling(top)) {
+    const GLAY_Box * w = top;
+    while (w && r == GLAY_OK) {
+      GLAY_RubyRole role = glay__ruby_role(env, w);
+      if (glay__box_out_of_flow(w)) {
+        bool met = false;
+        for (size_t i = 0; i < m->oof_count && !met; i++) {
+          met = m->oofs[i].box == w;
+        }
+        if (!met) {
+          size_t at = m->text.n;
+          for (size_t i = 0; i < np.base_count; i++) {
+            if (np.bases[i].first && glay__box_tree_order(w, np.bases[i].first) < 0) {
+              at = bs[2 * i];
+              break;
+            }
+          }
+          r = oof_put(env, m, w, at, rb, error);
+        }
+      }
+      else if (role != GLAY_RUBY_TEXT && role != GLAY_RUBY_TEXT_CONTAINER && glay_box_first_child(w)) {
+        w = glay_box_first_child(w);
+        continue;
+      }
+      while (w != top && !glay_box_next_sibling(w)) {
+        w = glay_box_parent(w);
+      }
+      w = w == top ? NULL : glay_box_next_sibling(w);
+    }
+  }
+  if (r != GLAY_OK) {
+    goto done;
+  }
   m->kids = (RubyAnn *)grow(env->a, m->kids, &m->kid_cap, m->kid_count + np.annotation_count, sizeof *m->kids, &r, error);
   if (r != GLAY_OK) {
     goto done;
@@ -2711,6 +2806,9 @@ static GLAY_Result empty_bases(const GLAY_InlineEnv * env, AnnMake * m, GLAY_Err
         x->end += x->end > pos ? 3 : 0;
         x->start += x->start >= pos ? 3 : 0;
       }
+    }
+    for (size_t j = 0; j < m->oof_count; j++) {
+      m->oofs[j].at += m->oofs[j].at > pos ? 3 : 0;
     }
     for (size_t j = 0; j < m->kid_count; j++) {
       RubyAnn * o = &m->kids[j];
@@ -2785,6 +2883,9 @@ static GLAY_Result ann_content(GLAY_InlineEnv * env, const GLAY_Box * own, const
   if ((r = box_put(env, &m, own, as, own ? ANN_BOX_OWN : ANN_BOX_ANON, 0, &cur, error)) != GLAY_OK) {
     goto done;
   }
+  if (own && (r = ann_oofs(env, &m, glay_box_first_child(own), cur, error)) != GLAY_OK) {
+    goto done;
+  }
   if ((r = content_walk(env, &m, first, last, cur, v, error)) != GLAY_OK || !taken(*v)) {
     goto done;
   }
@@ -2818,6 +2919,9 @@ static GLAY_Result ann_content(GLAY_InlineEnv * env, const GLAY_Box * own, const
     for (size_t i = 0; i < m.box_count; i++) {
       m.boxes[i].start = map[m.boxes[i].start];
       m.boxes[i].end = map[m.boxes[i].end];
+    }
+    for (size_t i = 0; i < m.oof_count; i++) {
+      m.oofs[i].at = map[m.oofs[i].at];
     }
     /* A span the processing emptied is none (layout-inline's spans have length); an object's character stays. */
     for (size_t i = 0; i < m.span_count; i++) {
@@ -2866,6 +2970,9 @@ static GLAY_Result ann_content(GLAY_InlineEnv * env, const GLAY_Box * own, const
   o->span_count = m.span_count;
   o->boxes = m.boxes;
   o->box_count = m.box_count;
+  o->oofs = m.oofs;
+  o->oof_count = m.oof_count;
+  m.oofs = NULL;
   m.kids = NULL;
   m.kid_count = 0;
   m.spans = NULL;
@@ -2878,6 +2985,7 @@ done:
   env->a->free_fn(env->a->ctx, m.kids);
   env->a->free_fn(env->a->ctx, m.spans);
   env->a->free_fn(env->a->ctx, m.boxes);
+  env->a->free_fn(env->a->ctx, m.oofs);
   env->a->free_fn(env->a->ctx, m.text.t);
   env->a->free_fn(env->a->ctx, map);
   env->a->free_fn(env->a->ctx, mode);
@@ -3167,6 +3275,8 @@ static GLAY_Result ruby_verdict_at(GLAY_InlineEnv * env, const GLAY_RubyPlan * p
         o->span_count = held.span_count;
         o->boxes = held.boxes;
         o->box_count = held.box_count;
+        o->oofs = held.oofs;
+        o->oof_count = held.oof_count;
         memset(&held, 0, sizeof held);
         /* Over more than one base, a column for each and for the white space between them, itself a column in the
            pairing (CSS Ruby 1, 2.3), which the annotation spans. */
@@ -4083,8 +4193,8 @@ static GLAY_Result note_oofs_under(Build * b, const GLAY_Box * box, size_t cur, 
 }
 
 /* The out-of-flow boxes of a ruby: those its bases hold are noted as their content is collected; each other one stands
-   where the next base after it begins, or where the last ends. Where one in an annotation would have stood is not known:
-   layout-inline gives no place in an annotation's text. `roots` to `last` are the ruby's boxes, `from` its first span and
+   where the next base after it begins, or where the last ends. One in an annotation's text is noted so too, and placed
+   in the annotation (oofs_resolve()). `roots` to `last` are the ruby's boxes, `from` its first span and
    `noted` the out-of-flow boxes noted before it. The new ones end in the order of the text. */
 static GLAY_Result ruby_oofs(Build * b, const GLAY_Box * root, const GLAY_Box * last, size_t cur, size_t from, size_t noted,
     GLAY_Error * error) {
@@ -4105,10 +4215,7 @@ static GLAY_Result ruby_oofs(Build * b, const GLAY_Box * root, const GLAY_Box * 
               break;
             }
           }
-          if ((r = note_oof(b, k, cur,
-                   glay__ruby_in_annotation(b->env, k) ? "an out-of-flow box in a ruby annotation with both insets of an axis auto"
-                                                       : NULL,
-                   error)) != GLAY_OK) {
+          if ((r = note_oof(b, k, cur, NULL, error)) != GLAY_OK) {
             return r;
           }
           b->oofs[b->oof_count - 1].at = at;
@@ -11409,11 +11516,14 @@ typedef struct OofPlace {
   size_t line; /* SIZE_MAX: not these lines' */
   double pos;
   const char * unknown;
+  bool in_annotation;    /* in a ruby annotation's text: `rect` is its static-position rectangle, from its line */
+  GLAY_LogicalRect rect;
 } OofPlace;
 
-static GLAY_Result oof_query(const Holder * h, size_t at, size_t box, GLAYINLINE_Anchor * out, GLAY_Error * error) {
+static GLAY_Result oof_query(const Holder * h, size_t at, size_t box, size_t before, GLAYINLINE_Anchor * out,
+    GLAY_Error * error) {
   const GLAYINLINE_Paragraph * q = h->paragraph ? h->paragraph : h->base->paragraph;
-  GLAYINLINE_Result r = glayinline_layout_anchor(q, &h->layout, at, box, out);
+  GLAYINLINE_Result r = glayinline_layout_anchor(q, &h->layout, at, box, before, out);
   if (r != GLAYINLINE_OK) {
     GLAYINLINE_Error ie;
     memset(&ie, 0, sizeof ie);
@@ -11422,16 +11532,116 @@ static GLAY_Result oof_query(const Holder * h, size_t at, size_t box, GLAYINLINE
   return GLAY_OK;
 }
 
-/* Whether an empty inline box with a margin, border or padding along the line is where byte `at` is:
-   glayinline_layout_anchor() does not count its edges, so which side of them the box would stand is not to be had. */
-static bool oof_beside_empty_box(const Para * p, size_t at) {
+/* How many of the paragraph's boxes begin before out-of-flow box `an`, which box `box` of them (1 + its index; 0:
+   none) holds: what places the empty ones where `an` is (glayinline_layout_anchor()). The boxes are in document order,
+   and only an empty element's edges can be on either side of it there. */
+static size_t oof_boxes_before(const Para * p, const OofAnchor * an, size_t box) {
+  size_t before = box;
   for (size_t i = 0; i < p->b.ecount; i++) {
     const Elem * e = &p->b.elems[i];
-    if (e->empty && e->at == at && (e->ms != 0 || e->me != 0 || e->bps != 0 || e->bpe != 0)) {
-      return true;
+    if (e->empty && e->tree > before && e->at == an->at && glay__box_tree_order(e->box, an->box) < 0) {
+      before = e->tree;
     }
   }
-  return false;
+  return before;
+}
+
+/* `box` among the out-of-flow boxes of annotation `a` and those nested in it: its entry, and the annotation's index
+   path below `a` in `path` from `depth`, the path's length in `*length`. NULL: it is in none of them. */
+static const AnnOof * ann_oof_find(const RubyAnn * a, const GLAY_Box * box, size_t * path, size_t depth, size_t * length,
+    const RubyAnn ** in) {
+  for (size_t i = 0; i < a->oof_count; i++) {
+    if (a->oofs[i].box == box) {
+      *length = depth;
+      *in = a;
+      return &a->oofs[i];
+    }
+  }
+  for (size_t i = 0; i < a->child_count && depth < 64; i++) {
+    const AnnOof * found;
+    path[depth] = i;
+    if ((found = ann_oof_find(&a->children[i], box, path, depth + 1, length, in)) != NULL) {
+      return found;
+    }
+  }
+  return NULL;
+}
+
+/* A length of layout-inline's as layout's, saturating. */
+static GLAY_Unit oof_measure(double v, bool * clamped) {
+  GLAY_Unit u;
+  if (!glay_unit_from_measure(v, &u, clamped)) {
+    *clamped = true;
+    return glay_unit_zero();
+  }
+  return u;
+}
+
+/* The static-position rectangle of out-of-flow box `an` in a ruby annotation's text, where `an` is in one: its line in
+   `out->line`, the rectangle from that line in `out->rect`: where it would stand along the annotation's text, between the
+   line-over and line-under sides of the annotation's track (CSS Positioned Layout 3, the static-position rectangle of
+   inline layout: those of the line box that would have held it; both pinned browsers put its top at the annotation's
+   baseline instead). A block-level box's is the same, as ruby inlinifies what its annotations hold (CSS Ruby 1,
+   box fix-up). `out` is unchanged where `an` is in no annotation, or its annotation is on no line. */
+static GLAY_Result oof_in_annotation(const Para * p, const OofAnchor * an, const GMARK_CSS_Flow * flow, double width,
+    OofPlace * out, bool * clamped, GLAY_Error * error) {
+  const Holder * h = p->h;
+  const AnnOof * entry = NULL;
+  const RubyAnn * in = NULL;
+  size_t path[65], depth = 0;
+  GLAYINLINE_Anchor found;
+  const Holder * lh = h;
+  bool column = vertical_flow(flow);
+  for (size_t i = 0; i < h->ruby_of_count && !entry; i++) {
+    if (h->ruby_of[i] != SIZE_MAX && h->ruby_of[i] < p->b.ruby_count) {
+      path[0] = i;
+      entry = ann_oof_find(&p->b.ruby[h->ruby_of[i]], an->box, path, 1, &depth, &in);
+    }
+  }
+  if (!entry) {
+    return GLAY_OK;
+  }
+  /* An annotation with no text is given layout-inline no boxes (ann_desc()). */
+  bool bare = !in->span_count || !in->length || in->white_space;
+  for (int again = 0; again < 2; again++) {
+    const GLAYINLINE_Paragraph * q = lh->paragraph ? lh->paragraph : lh->base->paragraph;
+    GLAYINLINE_Result r = glayinline_layout_annotation_anchor(q, &lh->layout, path, depth, bare ? 0 : entry->at,
+        bare ? 0 : entry->in, bare ? 0 : entry->before, &found);
+    if (r != GLAYINLINE_OK) {
+      GLAYINLINE_Error ie;
+      memset(&ie, 0, sizeof ie);
+      return to_glay(r, &ie, error);
+    }
+    if (!found.shown || found.line >= h->layout.line_count || !p->fit || !p->fit[found.line] || lh != h) {
+      break;
+    }
+    lh = p->fit[found.line]; /* the line as text-fit laid it again */
+  }
+  if (!found.shown || found.line >= h->layout.line_count) {
+    return GLAY_OK;
+  }
+  const GLAYINLINE_Line * l = &lh->layout.lines[lh == h ? found.line : 0];
+  double along = column ? found.box.y : found.box.x, length = column ? found.box.height : found.box.width;
+  double thickness = column ? found.box.width : found.box.height;
+  double across = from_block_start(flow, l,
+      !column ? found.box.y : gmark_css_flow_block_side(flow, false) == GMARK_CSS_SIDE_LEFT ? found.box.x
+                                                                                        : found.box.x + found.box.width);
+  memset(&out->rect, 0, sizeof out->rect);
+  if (found.vertical != column) {
+    /* An inter-character annotation: a column in a row, the position down it. */
+    out->rect.offset.inline_offset = oof_measure(far_start(flow) ? width - (along + length) : along, clamped);
+    out->rect.offset.block_offset = oof_measure(found.position - l->box.y, clamped);
+    out->rect.size.inline_size = oof_measure(length, clamped);
+  }
+  else {
+    out->rect.offset.inline_offset = oof_measure(far_start(flow) ? width - found.position : found.position, clamped);
+    out->rect.offset.block_offset = oof_measure(across, clamped);
+    out->rect.size.block_size = oof_measure(thickness, clamped);
+  }
+  out->line = found.line;
+  out->in_annotation = true;
+  out->unknown = an->unknown;
+  return GLAY_OK;
 }
 
 /* Where each of `p`'s out-of-flow boxes that no paragraph before it has placed stands. */
@@ -11472,7 +11682,8 @@ static GLAY_Result oofs_resolve(Para * p, Emit * em, const GMARK_CSS_Flow * flow
       at[k].pos = glay__inline_static_offset(p->b.env, p->b.root_style, flow, content_inline, true, clamped);
     }
     else {
-      if ((r = oof_query(h, an->at, box, &found, error)) != GLAY_OK) {
+      size_t before = oof_boxes_before(p, an, box);
+      if ((r = oof_query(h, an->at, box, before, &found, error)) != GLAY_OK) {
         return r;
       }
       line = found.line;
@@ -11483,7 +11694,7 @@ static GLAY_Result oofs_resolve(Para * p, Emit * em, const GMARK_CSS_Flow * flow
         at[k].pos = glay__inline_static_offset(p->b.env, p->b.root_style, flow, content_inline, false, clamped);
       }
       else {
-        if (p->fit && p->fit[line] && (r = oof_query(p->fit[line], an->at, box, &found, error)) != GLAY_OK) {
+        if (p->fit && p->fit[line] && (r = oof_query(p->fit[line], an->at, box, before, &found, error)) != GLAY_OK) {
           return r;
         }
         at[k].pos = far_start(flow) ? width - found.position : found.position;
@@ -11492,8 +11703,8 @@ static GLAY_Result oofs_resolve(Para * p, Emit * em, const GMARK_CSS_Flow * flow
         }
       }
       at[k].line = line;
-      if (!at[k].unknown && oof_beside_empty_box(p, an->at)) {
-        at[k].unknown = "an out-of-flow box beside an empty inline box with a margin, border or padding";
+      if ((r = oof_in_annotation(p, an, flow, width, &at[k], clamped, error)) != GLAY_OK) {
+        return r;
       }
     }
     em->oof_claimed[k] = true;
@@ -11746,9 +11957,9 @@ static GLAY_Result emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_Unit c
       const OofPlace * pl = &places[next_oof++];
       if (pl->line == li) {
         size_t child = glay__fragment_builder_child_count(builder) - 1;
-        bool below = !ph && oof_preceded(p, l, flow, width, an->at, pl->pos);
-        if ((r = oof_send(p, em, an, flow, pl->unknown, child, 0, oof_rect(an, pl->pos, content_inline, height, below, clamped),
-                 clamped, error)) != GLAY_OK) {
+        bool below = !ph && !pl->in_annotation && oof_preceded(p, l, flow, width, an->at, pl->pos);
+        GLAY_LogicalRect rect = pl->in_annotation ? pl->rect : oof_rect(an, pl->pos, content_inline, height, below, clamped);
+        if ((r = oof_send(p, em, an, flow, pl->unknown, child, 0, rect, clamped, error)) != GLAY_OK) {
           goto done;
         }
       }

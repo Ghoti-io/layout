@@ -229,14 +229,10 @@ TEST(Position, ValuesNotBuiltAreRefusedByName) {
       {"<div><span style='position:relative'><b id=a></b></span></div>", "position:absolute;left:0;top:0", nullptr},
       {"<div style='display:inline-block'><div id=a></div></div>", "position:absolute", nullptr},
       {"<div style='line-clamp:2'><div id=a></div></div>", "position:absolute", nullptr},
-      // Where a box would have stood in a ruby annotation is not known; with insets it need not be.
-      {"<ruby>X<rt>p<span id=a></span></rt></ruby>", "position:absolute",
-          "an out-of-flow box in a ruby annotation with both insets of an axis auto (4)"},
-      {"<ruby>X<rt>p<span id=a></span></rt></ruby>", "position:absolute;left:0;top:0", nullptr},
+      {"<ruby>X<rt>p<span id=a></span></rt></ruby>", "position:absolute", nullptr},
       {"<div><span style='position:sticky;top:0'>X<b id=a></b></span></div>", "position:absolute;left:0;top:0",
           "an out-of-flow box whose containing block is a sticky inline box (4)"},
-      {"<div><span style='padding:0 3px'></span><span id=a></span></div>", "position:absolute",
-          "an out-of-flow box beside an empty inline box with a margin, border or padding (4)"},
+      {"<div><span style='padding:0 3px'></span><span id=a></span></div>", "position:absolute", nullptr},
       {"<div><span id=a>X</span></div>", "display:run-in;position:absolute",
           "position: absolute or fixed on a run-in box or a table part whose insets of an axis are both auto (4)"},
       {"<div id=a></div>", "position:absolute;left:anchor(--x left)", "anchor() (4)"},
@@ -304,6 +300,9 @@ TEST(Position, AutoInsetsStandWhereTheBoxWouldHave) {
       {"<div style='line-clamp:1'>aa<br>bb<span id=a class=a></span></div>", R(20, 10, 4, 4)},
       {"<div>aa<ruby>bb<span id=a class=a></span><rt>c</rt></ruby></div>", R(40, 0, 4, 4)},
       {"<div>aa<ruby>bb<rt>c</rt><span id=a class=a></span></ruby></div>", R(40, 0, 4, 4)},
+      // After an empty inline box's edges where it comes first in the document, and before them where it follows.
+      {"<div>aa<span style='padding:0 3px'></span><span id=a class=a></span>bb</div>", R(26, 0, 4, 4)},
+      {"<div>aa<span id=a class=a></span><span style='padding:0 3px'></span>bb</div>", R(20, 0, 4, 4)},
   };
   for (const auto & k : cases) {
     Page p(k.body, css, false, true);
