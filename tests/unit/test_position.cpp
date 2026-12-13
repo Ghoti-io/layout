@@ -341,6 +341,44 @@ TEST(Position, APositionedInlineBoxIsTheContainingBlockOfWhatIsInIt) {
   }
 }
 
+// Whether the fragment of `node` below `f` is visually suppressed: -1 where it has none.
+static int suppressed_below(const GLAY_Fragment * f, const void * node) {
+  for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+    const GLAY_Fragment * k = glay_fragment_child(f, i);
+    const GLAY_Box * b = glay_fragment_box(k);
+    if (b && glay_box_node(b) == node) {
+      return glay_fragment_child_suppressed(f, i) ? 1 : 0;
+    }
+    int below = suppressed_below(k, node);
+    if (below >= 0) {
+      return below;
+    }
+  }
+  return -1;
+}
+
+// CSS Overflow 4: what a line clamp suppresses takes the boxes whose containing block it is with it.
+TEST(Position, ABoxWhoseInlineContainingBlockIsClampedAwayIsSuppressed) {
+  const std::string css = "body{margin:0;font:10px/10px Ahem}div{width:100px}.r{position:relative}"
+                          ".a{position:absolute;left:0;top:0;width:4px;height:4px}";
+  const struct {
+    const char * body;
+    int want;
+  } cases[] = {
+      {"<div style='line-clamp:1'>aa<br><span class=r>bb<b id=a class=a></b></span></div>", 1},
+      {"<div style='line-clamp:2'>aa<br><span class=r>bb<b id=a class=a></b></span></div>", 0},
+      {"<div style='line-clamp:1'><span class=r>aa<br>bb<b id=a class=a></b></span></div>", 0},
+  };
+  for (const auto & k : cases) {
+    Page p(k.body, css, false, true);
+    Context cx(p, false);
+    Seen s;
+    ASSERT_NO_FATAL_FAILURE(s.lay(cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << k.body << " " << cx.refused.features[0];
+    EXPECT_EQ(suppressed_below(glay_layout_result_fragment(s.result), p.el("#a")), k.want) << k.body;
+  }
+}
+
 // CSS Positioned Layout 3: the containing block is a positioned box's padding box; insets size and place the box, and
 // auto margins take what is left. The corpus compares these with both pinned browsers (the `absolute-*` cases).
 TEST(Position, AbsoluteBoxesAreSizedAndPlacedInThePaddingBox) {

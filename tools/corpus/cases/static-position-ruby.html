@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>static-position-ruby</title>
+<meta name="spec" content="css-position-3 #staticpos-rect; css-position-3 #absolute-cb; css-ruby-1 #box-fixup">
+<meta name="assert" content="An absolutely positioned box in a ruby container takes no part in it: with auto insets it stands where it would have been, in a base or between ruby boxes, and a positioned ruby container is the containing block of what is in it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/40px Ahem; }
+.c { width: 200px; margin: 0 0 10px 0; }
+.a { position: absolute; width: 4px; height: 4px; }
+.r { position: relative; }
+</style>
+<div class="c" id="c1">aa<ruby>bb<b id="u1" class="a"></b><rt>c</rt></ruby>dd</div>
+<div class="c" id="c2">aa<ruby>bb<rt>c</rt><b id="u2" class="a"></b></ruby>dd</div>
+<div class="c" id="c3">aa<ruby><b id="u3" class="a"></b>bb<rt>c</rt></ruby>dd</div>
+<div class="c" id="c4">aa<ruby>bb<rt>c</rt><b id="u4" class="a"></b>ee<rt>f</rt></ruby></div>
+<div class="c" id="c5">aa<ruby class="r">bb<rt>c</rt><b id="u5" class="a" style="left:0;bottom:0"></b></ruby></div>
+<div class="c" id="c6">aa<ruby>bb<rt>c<b id="u6" class="a" style="left:0;top:0"></b></rt></ruby></div>
