@@ -230,12 +230,12 @@ GLAY_UNIT_INLINE GLAY_Unit glay_unit_mul_div(GLAY_Unit a, int32_t b, int32_t c, 
 GLAY_UNIT_INLINE bool glay_unit_snap_(double v, GLAY_Round mode, GLAY_Unit * out, bool * clamped) {
   const double scale = (double)((int64_t)1 << GLAY_UNIT_SNAP_BITS);
   const double per_unit = (double)(1 << (GLAY_UNIT_SNAP_BITS - 6));
-  const double far = 4294967296.0 * per_unit; /* 2^32 units, far past the range */
+  const double past = 4294967296.0 * per_unit; /* 2^32 units, past the range. (Not `far`: windows.h defines that away.) */
   double s, base, rest, frac, quot;
   int32_t whole;
   if (v != v) return false;
   s = v * scale;
-  if (s >= far || s <= -far) {
+  if (s >= past || s <= -past) {
     if (clamped) *clamped = true;
     *out = s > 0 ? glay_unit_max() : glay_unit_min();
     return true;
