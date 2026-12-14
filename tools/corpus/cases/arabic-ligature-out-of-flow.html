@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>A lam-alef ligature forms across an absolutely positioned box</title>
+<meta name="spec" content="css-text-3">
+<meta name="assert" content="An out-of-flow box between lam and alef changes no formatting of either, so shaping must not be broken there and the ligature forms: the pair is as wide with the box as without (css-text-3, Text Processing, and Shaping Across Element Boundaries).">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: NotoNaskhArabic; src: url(/fonts/NotoNaskhArabic-regular.woff2); }
+html, body { margin: 0; padding: 0; }
+body { font: 512px/80px NotoNaskhArabic; }
+div { direction: rtl; white-space: nowrap; width: 1200px; }
+span { display: inline-block; }
+b { position: absolute; width: 16px; height: 16px; }
+</style>
+<div><span id=e>&#x644;&#x627;</span></div>
+<div><span id=f>&#x644;<b></b>&#x627;</span></div>

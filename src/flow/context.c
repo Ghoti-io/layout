@@ -1667,8 +1667,8 @@ static bool view_changed(const GLAY_Context * c) {
    `contain-intrinsic-*: auto` read the element's last remembered size, which the view source keeps (CSS Sizing 4,
    5.2.2; a pseudo-element, which no ResizeObserver can observe, has none). `*skips`: it has contents to skip, which
    generate no boxes (a ::before's or ::after's are its generated content; a replaced element's is its image, which the
-   replaced sizing skips). A containing block for fixed and absolute descendants is step 4's, where `position` is
-   built. */
+   replaced sizing skips). The containing block that layout and paint containment make for fixed and absolute
+   descendants is glay__oof_contains()'s. */
 static GLAY_Result containment_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style,
     bool replaced, bool * independent, bool * skips, GLAY_BoxSkip * skip, bool * style_contain, GLAY_Error * error) {
   GLAY_Containment k;
@@ -1732,7 +1732,8 @@ static GLAY_Result containment_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo 
 
 /* Transforms on a transformable box (CSS Transforms 1, 3: a block-level or atomic inline-level box; an inline box takes
    none). Its matrix is the block mode's (transform.c), and it extends its parent's scrollable overflow; the containing
-   block it makes for fixed and absolute descendants and its stacking context are step 4's, and its painting 5b's. An
+   block it makes for fixed and absolute descendants is glay__oof_contains()'s, its stacking context paint.c's, and its
+   painting 5b's. An
    `offset-path` (Motion Path 1) is laid out (motion.c), a `url()` with the geometry the styled tree's `url_shape` gives;
    without it, a `url()` is refused and laid out as `none`. A 3D rendering context (`transform-style: preserve-3d`) is the block mode's and
    fragment.c's. */
@@ -2117,6 +2118,13 @@ placed:
     goto done;
   }
   if ((r = query_container_check(c, n, pseudo, style, error)) != GLAY_OK) {
+    goto done;
+  }
+  /* CSS Generated Content for Paged Media, running elements: `position: running()` takes the box out of the flow to set
+     it in a page margin, which is pagination's (step 7). A refused value is laid out as the initial one. */
+  if (display.kind != GLAY_DISPLAY_CONTENTS &&
+      glay__is_function(glay__value_single(gmark_css_computed_root(style, c->inl.p.position)), "running") &&
+      (r = refuse(c, n, pseudo, "position: running()", "7", error)) != GLAY_OK) {
     goto done;
   }
   if (display.kind == GLAY_DISPLAY_CONTENTS && is_root) {
@@ -6430,6 +6438,11 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
       return GLAY_OK;
     }
   }
+  /* What is in a box with position options was allowed options of its own by how many this one had
+     (GLAY_Limits::max_position_layouts), and by whether it is one that tries them. */
+  if (gmark_css_computed_position_option_count(old) || gmark_css_computed_position_option_count(made.style)) {
+    glay__box_cache_drop_down(box);
+  }
   gmark_css_computed_free((GMARK_CSS_Computed_Style *)glay__mutable(old));
   glay__box_set_style(box, made.style, made.version);
   glay__box_cache_drop_up(box);
@@ -7020,6 +7033,10 @@ static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock *
   /* Anchor positioning: a box laid out before what its anchors have scrolled by is known is laid out again with it,
      once (CSS Anchor Positioning 1, "anchor recalculation point"). */
   bool placed_again = false;
+  if (c->boxes && (glay__box_tree_anchor_users(c->boxes) || glay__box_tree_option_users(c->boxes)) &&
+      (r = glay__anchor_restart(env->view, glay_box_tree_root(c->boxes), error)) != GLAY_OK) {
+    return r;
+  }
   for (uint64_t pass = 0;;) {
     bool again = false;
     if ((r = ensure_boxes(c, error)) != GLAY_OK) {

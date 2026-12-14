@@ -104,7 +104,8 @@ typedef enum GLAY_PaintNodeKind {
    * An anchor-positioned box that compensates for scroll (CSS Anchor Positioning 1, "default scroll shift"): what is
    * under it follows its default anchor. In each axis it compensates in, it is moved by what the chain of node `anchor`
    * moves its content by (the scroll offsets and sticky shifts on it, and the shifts of any node of this kind) less what
-   * the chain of `parent` does, plus `remembered_x` or `remembered_y`.
+   * the chain of `parent` does, plus `remembered_x` or `remembered_y`. Work each node's chain out once and keep it: an
+   * anchor's chain may hold further anchor nodes, and walking them afresh from each is exponential in their depth.
    */
   GLAY_PAINT_NODE_ANCHOR
 } GLAY_PaintNodeKind;

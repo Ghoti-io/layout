@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>An annotation stands on the margin box of its ruby base</title>
+<meta name="spec" content="css-ruby-1">
+<meta name="assert" content="The base container holds its bases by their margin boxes and the annotations stack outward from it, so block-axis padding on a base moves the annotation out and makes the line taller (css-ruby-1, Block-axis Interlinear Layout).">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+rt { font-size: 10px; line-height: 1; }
+</style>
+<div id=a>Y<ruby><rb style="padding:3px 0">XX</rb><rt id=t>pp</rt></ruby>Y</div>
+<div id=c>Y<ruby><rb style="padding:8px 0">XX</rb><rt id=t2>pp</rt></ruby>Y</div>
+<div id=e style="ruby-position:under">Y<ruby><rb style="padding:3px 0">XX</rb><rt id=t3>pp</rt></ruby>Y</div>

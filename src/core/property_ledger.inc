@@ -607,7 +607,7 @@
 {"pointer-timeline", "pointer-animations", GLAY_PROPERTY_SHORTHAND, "-", "-", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "expanded by markup; its longhands are classified"},
 {"pointer-timeline-axis", "pointer-animations", GLAY_PROPERTY_NONE, "-", "-", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "animation; markup gives the computed style at a moment"},
 {"pointer-timeline-name", "pointer-animations", GLAY_PROPERTY_NONE, "-", "-", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "animation; markup gives the computed style at a moment"},
-{"position", "css-position", GLAY_PROPERTY_LAYOUT, "4", "5", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, "paint order puts positioned boxes in their own layers; fixed and sticky offsets are scene transforms"},
+{"position", "css-position", GLAY_PROPERTY_LAYOUT, "4,7", "5", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, "paint order puts positioned boxes in their own layers; fixed and sticky offsets are scene transforms; `running()` takes a box to a page margin, which is pagination's (7)"},
 {"position-anchor", "css-anchor-position", GLAY_PROPERTY_LAYOUT, "4", "-", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, NULL},
 {"position-area", "css-anchor-position", GLAY_PROPERTY_LAYOUT, "4", "-", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, NULL},
 {"position-try", "css-anchor-position", GLAY_PROPERTY_SHORTHAND, "-", "-", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "expanded by markup; its longhands are classified"},

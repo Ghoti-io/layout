@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>A forced break divides a ruby base and both of its lines get the leading</title>
+<meta name="spec" content="css-ruby-1">
+<meta name="assert" content="A forced break in a ruby base breaks the ruby there, the annotation staying whole over the first piece (css-ruby-1, Breaking Across Lines), and the leading for the annotation is added to every fragment of the base container, so both lines are 30px (css-ruby-1, Interlinear Layout).">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+rt { font-size: 10px; line-height: 1; }
+</style>
+<div id=a>Y<ruby>X<br>X<rt>pp</rt></ruby>Y</div>
+<div id=n style="width:10px;height:10px"></div>

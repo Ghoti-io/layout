@@ -776,49 +776,50 @@ static void remember_scrolls(const GLAY_Context * context, Declared * d) {
   d->remembered_count = n;
 }
 
-static void anchor_shift(const GLAY_PaintList * list, const GLAY_PaintNode * k, const Declared * d, const Shifts * sticky,
-    int32_t * x, int32_t * y);
+/* What each node's chain moves its content by, worked out once: an anchor node's chain holds two others, so walking
+   them again from each is exponential in how deep anchored boxes are anchored to one another. */
+typedef struct Moved {
+  int32_t x, y;
+  bool known;
+} Moved;
 
 /* How far scrolling, sticky positioning and anchors move what is drawn through the chain of `node`, in 1/64 px. */
-static void moved_by(const GLAY_PaintList * list, size_t node, const Declared * d, const Shifts * sticky, int32_t * x,
-    int32_t * y) {
-  *x = *y = 0;
-  while (node) {
-    const GLAY_PaintNode * k = glay_paint_list_node(list, node);
-    if (k->kind == GLAY_PAINT_NODE_SCROLL) {
-      for (size_t s = 0; s < d->scroll_count; s++) {
-        if (d->scrolls[s].fragment == k->fragment) {
-          *x -= (int32_t)d->scrolls[s].x;
-          *y -= (int32_t)d->scrolls[s].y;
-        }
-      }
-    }
-    else if (k->kind == GLAY_PAINT_NODE_STICKY) {
-      for (size_t s = 0; s < sticky->count; s++) {
-        if (sticky->items[s].fragment == k->fragment) {
-          *x += sticky->items[s].x;
-          *y += sticky->items[s].y;
-        }
-      }
-    }
-    else if (k->kind == GLAY_PAINT_NODE_ANCHOR) {
-      int32_t ax, ay;
-      anchor_shift(list, k, d, sticky, &ax, &ay);
-      *x += ax;
-      *y += ay;
-    }
-    node = k->parent;
+static Moved moved_by(const GLAY_PaintList * list, size_t node, const Declared * d, const Shifts * sticky, Moved * memo) {
+  Moved m = {0, 0, true};
+  if (!node) {
+    return m;
   }
-}
-
-/* The default scroll shift of anchor node `k` (GLAY_PAINT_NODE_ANCHOR). */
-static void anchor_shift(const GLAY_PaintList * list, const GLAY_PaintNode * k, const Declared * d, const Shifts * sticky,
-    int32_t * x, int32_t * y) {
-  int32_t ax, ay, px, py;
-  moved_by(list, k->anchor, d, sticky, &ax, &ay);
-  moved_by(list, k->parent, d, sticky, &px, &py);
-  *x = k->clip_x ? ax - px + glay_unit_to_raw(k->remembered_x) : 0;
-  *y = k->clip_y ? ay - py + glay_unit_to_raw(k->remembered_y) : 0;
+  if (memo[node].known) {
+    return memo[node];
+  }
+  const GLAY_PaintNode * k = glay_paint_list_node(list, node);
+  Moved up = moved_by(list, k->parent, d, sticky, memo);
+  m.x = up.x;
+  m.y = up.y;
+  if (k->kind == GLAY_PAINT_NODE_SCROLL) {
+    for (size_t s = 0; s < d->scroll_count; s++) {
+      if (d->scrolls[s].fragment == k->fragment) {
+        m.x -= (int32_t)d->scrolls[s].x;
+        m.y -= (int32_t)d->scrolls[s].y;
+      }
+    }
+  }
+  else if (k->kind == GLAY_PAINT_NODE_STICKY) {
+    for (size_t s = 0; s < sticky->count; s++) {
+      if (sticky->items[s].fragment == k->fragment) {
+        m.x += sticky->items[s].x;
+        m.y += sticky->items[s].y;
+      }
+    }
+  }
+  else if (k->kind == GLAY_PAINT_NODE_ANCHOR) {
+    /* The default scroll shift (GLAY_PAINT_NODE_ANCHOR). */
+    Moved a = moved_by(list, k->anchor, d, sticky, memo);
+    m.x += k->clip_x ? a.x - up.x + glay_unit_to_raw(k->remembered_x) : 0;
+    m.y += k->clip_y ? a.y - up.y + glay_unit_to_raw(k->remembered_y) : 0;
+  }
+  memo[node] = m;
+  return m;
 }
 
 /* The shifts of the anchor-positioned boxes of the layout just made, scrolled as the case declares. */
@@ -844,11 +845,13 @@ static void anchor_shifts(const GLAY_Context * context, const GLAY_LayoutResult 
       shifts_of(k->fragment, x, y, &sticky);
     }
   }
+  Moved * memo = (Moved *)xrealloc(NULL, sizeof *memo * (glay_paint_list_node_count(list) + 1));
+  memset(memo, 0, sizeof *memo * (glay_paint_list_node_count(list) + 1));
   for (size_t i = 0; i < glay_paint_list_node_count(list); i++) {
     const GLAY_PaintNode * k = glay_paint_list_node(list, i);
     if (k->kind == GLAY_PAINT_NODE_ANCHOR) {
-      Shift s = {k->fragment, 0, 0};
-      anchor_shift(list, k, d, &sticky, &s.x, &s.y);
+      Moved own = moved_by(list, i, d, &sticky, memo), up = moved_by(list, k->parent, d, &sticky, memo);
+      Shift s = {k->fragment, own.x - up.x, own.y - up.y};
       if (d->anchors.count == d->anchors.cap) {
         d->anchors.cap = d->anchors.cap ? d->anchors.cap * 2 : 16;
         d->anchors.items = (Shift *)xrealloc(d->anchors.items, sizeof *d->anchors.items * d->anchors.cap);
@@ -856,6 +859,7 @@ static void anchor_shifts(const GLAY_Context * context, const GLAY_LayoutResult 
       d->anchors.items[d->anchors.count++] = s;
     }
   }
+  free(memo);
   free(sticky.items);
   glay_paint_list_destroy(list);
 }

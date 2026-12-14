@@ -1334,28 +1334,72 @@ static bool same_inline_box(const GLAY_Box * b, const GLAY_Box * box, const GLAY
 /* The pieces of `cb->box` in the lines of `f`, a line box, an anonymous block of them or an initial letter's box (which
    holds the fragments of the boxes in the letter), whose border box is at
    (`x`, `y`) in the container's flow. */
-static void inline_cb_in(InlineCB * cb, const GLAY_BlockModeData * data, const GLAY_Fragment * f, const GMARK_CSS_Flow * flow,
-    GLAY_Unit x, GLAY_Unit y, bool suppressed, bool * clamped) {
-  for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
-    const GLAY_Fragment * c = glay_fragment_child(f, i);
+/* The fragments of lines still to look in for an inline box's pieces: a stack, so that no depth of inline boxes takes C
+   stack. */
+typedef struct InlineCBAt {
+  const GLAY_Fragment * f;
+  GLAY_Unit x, y;
+  bool suppressed;
+  size_t i;
+} InlineCBAt;
+
+typedef struct InlineCBStack {
+  InlineCBAt * items;
+  size_t count, capacity;
+} InlineCBStack;
+
+static bool inline_cb_push(const GLAY_Allocator * a, InlineCBStack * s, InlineCBAt at) {
+  if (s->count == s->capacity) {
+    size_t capacity = s->capacity ? s->capacity * 2 : 16;
+    InlineCBAt * grown = (InlineCBAt *)a->realloc_fn(a->ctx, s->items, capacity * sizeof *grown);
+    if (!grown) {
+      return false;
+    }
+    s->items = grown;
+    s->capacity = capacity;
+  }
+  s->items[s->count++] = at;
+  return true;
+}
+
+static GLAY_Result inline_cb_in(const GLAY_Allocator * a, InlineCBStack * s, InlineCB * cb, const GLAY_BlockModeData * data,
+    const GLAY_Fragment * f, const GMARK_CSS_Flow * flow, GLAY_Unit x, GLAY_Unit y, bool suppressed, bool * clamped,
+    GLAY_Error * error) {
+  InlineCBAt first = {f, x, y, suppressed, 0};
+  s->count = 0;
+  bool ok = inline_cb_push(a, s, first);
+  while (ok && s->count) {
+    InlineCBAt * in = &s->items[s->count - 1];
+    size_t i = in->i++;
+    if (i == glay_fragment_child_count(in->f)) {
+      s->count--;
+      continue;
+    }
+    const GLAY_Fragment * c = glay_fragment_child(in->f, i);
     const GLAY_Box * box = glay_fragment_box(c);
-    GLAY_LogicalOffset at = glay_fragment_child_offset(f, i);
-    GLAY_Unit cx = glay_unit_add(x, at.inline_offset, clamped), cy = glay_unit_add(y, at.block_offset, clamped);
-    bool gone = suppressed || glay_fragment_child_suppressed(f, i);
+    GLAY_LogicalOffset at = glay_fragment_child_offset(in->f, i);
+    InlineCBAt child = {c, glay_unit_add(in->x, at.inline_offset, clamped), glay_unit_add(in->y, at.block_offset, clamped),
+        in->suppressed || glay_fragment_child_suppressed(in->f, i), 0};
     if (same_inline_box(box, cb->box, &data->inl->inline_mode)) {
-      inline_cb_piece(cb, f, cx, cy, glay_fragment_size_in(c, flow), clamped);
-      cb->shown = cb->shown || !gone;
+      inline_cb_piece(cb, in->f, child.x, child.y, glay_fragment_size_in(c, flow), clamped);
+      cb->shown = cb->shown || !child.suppressed;
     }
     else if (!box || glay_box_anonymous(box) || glay_box_mode(box) == &data->inl->inline_mode) {
-      inline_cb_in(cb, data, c, flow, cx, cy, gone, clamped);
+      ok = inline_cb_push(a, s, child); /* (`in` may move) */
     }
   }
+  if (!ok) {
+    glay__error_set(error, GLAY_ERR_OOM, "Out of memory finding an inline containing block", NULL);
+    return GLAY_ERR_OOM;
+  }
+  return GLAY_OK;
 }
 
 /* Find the containing blocks that are inline boxes among this container's out-of-flow boxes. */
 static GLAY_Result oof_inline_cbs(const GLAY_BlockModeData * data, const GLAY_Box * owner, BlockLocal * l, GLAY_Error * error) {
-  GLAY_Result r;
-  for (size_t i = 0; data->inl && !data->anonymous && i < l->oof.count; i++) {
+  GLAY_Result r = GLAY_OK;
+  InlineCBStack stack = {NULL, 0, 0};
+  for (size_t i = 0; r == GLAY_OK && data->inl && !data->anonymous && i < l->oof.count; i++) {
     GLAY_Oof * e = &l->oof.items[i];
     const GLAY_Box * inline_box;
     const GMARK_CSS_Computed_Style * style;
@@ -1375,22 +1419,29 @@ static GLAY_Result oof_inline_cbs(const GLAY_BlockModeData * data, const GLAY_Bo
       GLAY_LogicalOffset at;
       const GLAY_Fragment * c = glay__fragment_builder_child(l->builder, k, &at);
       const GLAY_Box * box = glay_fragment_box(c);
-      if (!box || glay_box_anonymous(box)) {
-        inline_cb_in(&cb, data, c, &l->flow, at.inline_offset, at.block_offset,
-            glay__fragment_builder_child_suppressed(l->builder, k), &l->clamped);
+      if (r == GLAY_OK && (!box || glay_box_anonymous(box))) {
+        r = inline_cb_in(l->allocator, &stack, &cb, data, c, &l->flow, at.inline_offset, at.block_offset,
+            glay__fragment_builder_child_suppressed(l->builder, k), &l->clamped, error);
       }
     }
+    if (r != GLAY_OK) {
+      break;
+    }
     if (!cb.found) {
-      e->done = true;
-      if ((r = refusal_add(l->allocator, l, e->box,
-               "an out-of-flow box whose containing block is an inline box with no fragment", "4", error)) != GLAY_OK) {
-        return r;
+      /* One in a ruby annotation with no text of its own has no fragment: it is empty there, as tall as the line that
+         would hold what is in it, at that box's static position. */
+      GLAY_LogicalOffset at = {glay_unit_zero(), glay_unit_zero()};
+      if (e->child != SIZE_MAX) {
+        (void)glay__fragment_builder_child(l->builder, e->child, &at);
       }
-      continue;
+      cb.start = cb.end = glay_unit_add(at.inline_offset, e->rect.offset.inline_offset, &l->clamped);
+      cb.block_start = glay_unit_add(at.block_offset, e->rect.offset.block_offset, &l->clamped);
+      cb.block_end = glay_unit_add(cb.block_start, e->rect.size.block_size, &l->clamped);
+      cb.shown = true;
     }
     if ((r = glay__read_padding_border(data->props, style, &l->flow, l->content_inline, &padding, &border, &l->clamped,
              error)) != GLAY_OK) {
-      return r;
+      break;
     }
     /* Its padding box: what CSS 2 §10.1 and both browsers take, where css-position-3 says content edges. */
     cb.start = cb.rtl ? glay_unit_sub(cb.start, border.inline_end, &l->clamped)
@@ -1418,7 +1469,8 @@ static GLAY_Result oof_inline_cbs(const GLAY_BlockModeData * data, const GLAY_Bo
     e->cb_flow = l->flow;
     e->cb_flow.direction = gmark_css_computed_flow(style).direction;
   }
-  return GLAY_OK;
+  l->allocator->free_fn(l->allocator->ctx, stack.items);
+  return r;
 }
 
 /* The out-of-flow boxes the child just placed propagated. */
@@ -1463,6 +1515,7 @@ static GLAY_Result oof_start(const GLAY_BlockModeData * data, GLAY_ModeStep * st
   s->allocator = l->allocator;
   s->holder_box = glay_step_box(step);
   s->max_options = glay__box_tree_max_options(glay__box_tree(glay_step_box(step)));
+  s->max_layouts = glay__box_tree_max_layouts(glay__box_tree(glay_step_box(step)));
   s->tree = data->inl ? data->inl->tree : NULL;
   s->inline_mode = data->inl ? &data->inl->inline_mode : NULL;
   s->flow = l->flow;
@@ -1736,10 +1789,18 @@ static GLAY_Result oof_from_atoms(BlockLocal * l, GLAY_Error * error) {
     }
     twinned = (k && glay__box_line_twin(l->atoms[k - 1].box) == l->atoms[k].box) ||
         (k + 1 < l->atom_count && glay__box_line_twin(l->atoms[k].box) == l->atoms[k + 1].box);
-    for (size_t i = 0; !found && !twinned && i < o->out_of_flow_count; i++) {
-      if ((r = refusal_add(l->allocator, l, o->out_of_flow[i].box,
-               "an out-of-flow box in an atomic inline that no line holds", "4", error)) != GLAY_OK) {
+    if (!found && !twinned) {
+      /* One no line shows (in a ruby annotation that is hidden, CSS Ruby 1, 2.4) has nowhere it would have stood: the
+         static position is a guess (CSS 2 §10.3.7), the start of the content box. */
+      size_t from = l->oof.count;
+      if ((r = glay__oof_take(l->allocator, &l->oof, l->held[k], &l->flow, SIZE_MAX, &l->clamped, error)) != GLAY_OK) {
         return r;
+      }
+      for (size_t j = from; j < l->oof.count; j++) {
+        GLAY_Oof * e = &l->oof.items[j];
+        e->rect.offset.inline_offset = glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped);
+        e->rect.offset.block_offset = content_block_start(l);
+        e->rect.size.inline_size = e->rect.size.block_size = glay_unit_zero();
       }
     }
   }
@@ -2611,8 +2672,8 @@ static GLAY_Result set_transforms(const GLAY_BlockModeData * data, const GLAY_Bo
     h = size.inline_size;
   }
   /* CSS Transforms 2: a used transform-style of preserve-3d establishes or extends a 3D rendering context (a grouping
-     property makes it flat; markup says which). The computed preserve-3d's stacking context and containing block for all
-     descendants are step 4's, as a transform's are. */
+     property makes it flat; markup says which). The stacking context and the containing block for all descendants that the
+     computed preserve-3d makes are paint order's (paint.c) and glay__oof_contains()'s, as a transform's are. */
   glay__fragment_builder_set_preserve_3d(l->builder, gmark_css_computed_used_preserve_3d(style, false));
   /* The content box: inside the border (which holds the gutters here) and the padding. */
   content.offset.inline_offset = glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped);
@@ -4239,6 +4300,7 @@ static GLAY_Result viewport_solving(const GLAY_ViewportData * vd, ViewportLocal 
   s->allocator = l->allocator;
   s->holder_box = root;
   s->max_options = glay__box_tree_max_options(glay__box_tree(root));
+  s->max_layouts = glay__box_tree_max_layouts(glay__box_tree(root));
   s->tree = vd->inl ? vd->inl->tree : NULL;
   s->inline_mode = vd->inl ? &vd->inl->inline_mode : NULL;
   s->flow = l->flow;

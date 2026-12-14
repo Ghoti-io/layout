@@ -20,8 +20,10 @@
 
 // AL-14's incremental gate over what test_context.cpp's generated edits do not reach (design.md §4): container queries,
 // with containers resized inside and across their conditions, replaced content whose measure changes, ruby, line clamps,
-// scroll containers, containment and transforms. After every edit the whole fragment tree of the context that was told
-// of it equals that of a new context. It is seen to fail: an edit not reported leaves the two apart.
+// scroll containers, containment and transforms; and over positioned boxes: relative, sticky, absolute and fixed ones,
+// anchors with position options, stacking contexts, and what a caller remembers between layouts (scroll offsets of
+// anchors, the options last taken). After every edit the whole fragment tree of the context that was told of it equals
+// that of a new context. It is seen to fail: an edit not reported leaves the two apart.
 
 #include "../test_helpers.h"
 
@@ -216,6 +218,235 @@ TEST(Incremental, EqualsScratchOverContainersReplacedRubyClampOverflowContainmen
   // answer changed, or a box came or went) starts with an empty cache, so not every step can have a hit.
   EXPECT_GT(hits, 50u) << "the cache answered too rarely for the comparison to measure it";
   EXPECT_GT(container_edits, 50u);
+}
+
+namespace {
+
+const char * const kPlacedBody =
+    "<div id=e0><div id=e1>XX <span id=e2>XXXX <b id=e3>X</b> XX</span> XX</div><div id=e4><div id=e5>XXX</div>"
+    "<div id=e6></div></div></div><div id=e7 class=scr><div id=e8></div><div id=e9 class=an></div>"
+    "<div id=e10 style='height:200px'></div></div><div id=e11 class=at></div><div id=e12 class=pa>X</div>";
+
+const char * const kPlacedSheet =
+    "body{font:10px/10px Ahem} #e8{height:30px} .an{anchor-name:--a;width:30px;height:10px;margin-left:20px}"
+    ".rel{position:relative;top:5px;left:3px} .abs{position:absolute} .ins{position:absolute;right:4px;bottom:6px}"
+    ".pct{position:absolute;top:10%;left:20%;width:50%} .fix{position:fixed;top:7px;left:9px}"
+    ".stk{position:sticky;top:0;bottom:2px} .z1{position:relative;z-index:1} .zn{position:absolute;z-index:-1}"
+    ".op{opacity:0.5} .tf{transform:translate(1px,2px)} .iso{isolation:isolate}"
+    ".scr{overflow:hidden;width:200px;height:60px} .lay{contain:layout} .n{display:none}"
+    ".at{position:absolute;position-anchor:--a;top:anchor(bottom);left:anchor(left);width:5px;height:5px}"
+    ".pa{position:absolute;position-anchor:--a;position-area:bottom right;width:10px;height:20px;"
+    "position-try-fallbacks:flip-block,flip-inline} .low{height:580px} .tall{height:90px} .w1{width:100px}"
+    ".ib{display:inline-block} .vr{writing-mode:vertical-rl;height:60px}";
+
+const char * const kPlaced[] = {"", "rel", "abs", "ins", "pct", "fix", "stk", "z1", "zn", "op", "tf", "iso", "scr",
+    "lay", "n", "an", "at", "pa", "low", "tall", "w1", "ib", "vr", "rel z1", "abs op", "stk z1", "an low", "an tall",
+    "scr rel", "an rel"};
+
+// What a caller keeps between layouts: where its scroll container is and the offsets layout said to remember.
+struct Kept {
+  const void * scroller = nullptr;
+  int scrolled = 0;
+  std::vector<GLAY_RememberedScroll> remembered;
+};
+
+struct Placed {
+  Page page;
+  Kept kept;
+  GLAY_ViewSource source{};
+  Placed() : page(kPlacedBody, kPlacedSheet, false, true) {
+    kept.scroller = page.el("#e7");
+    source.size = sizeof source;
+    source.user = &kept;
+    source.state = [](void * user, const void * node, int pseudo, GLAY_ScrollState * out) {
+      const Kept * k = static_cast<Kept *>(user);
+      bool clamped = false;
+      if (node != k->scroller || pseudo != GLAY_PSEUDO_NONE) {
+        return false;
+      }
+      out->block_offset = glay_unit_from_raw(k->scrolled * 64, &clamped);
+      return true;
+    };
+    source.anchor_scroll = [](void * user, const void * element, int, const void * anchor, int, GLAY_Unit * x,
+                               GLAY_Unit * y) {
+      for (const GLAY_RememberedScroll & r : static_cast<Kept *>(user)->remembered) {
+        if (r.element == element && r.anchor == anchor) {
+          *x = r.x;
+          *y = r.y;
+          return true;
+        }
+      }
+      return false;
+    };
+  }
+};
+
+// The fragments, then what positioning adds beside them: sticky shifts, the paint order and the options taken.
+std::vector<double> flatten_placed(GLAY_Context * c, const GLAY_Environment & env,
+    const std::map<const void *, int> & nodes) {
+  std::vector<double> out = flatten(c, env, nodes);
+  GLAY_LayoutResult * res = nullptr;
+  GLAY_PaintList * list = nullptr;
+  GLAY_Error e{};
+  GLAY_Result r = glay_context_layout(c, &env, &res, &e);
+  EXPECT_EQ(r, GLAY_OK) << (e.message ? e.message : "");
+  if (r != GLAY_OK) {
+    return out;
+  }
+  const auto name = [&](const GLAY_Box * b) {
+    auto found = b ? nodes.find(glay_box_node(b)) : nodes.end();
+    return found == nodes.end() ? -1.0 : found->second + (int)glay_box_pseudo(b) * 100.0;
+  };
+  std::vector<const GLAY_Fragment *> todo(1, glay_layout_result_fragment(res));
+  while (!todo.empty()) {
+    const GLAY_Fragment * f = todo.back();
+    todo.pop_back();
+    GLAY_StickyShift shifts[32];
+    size_t n = 0;
+    GLAY_ScrollState at = {};
+    bool clamped = false;
+    at.size = sizeof at;
+    at.block_offset = glay_unit_from_raw(25 * 64, &clamped);
+    EXPECT_EQ(glay_fragment_sticky_shifts(f, &at, shifts, 32, &n, &e), GLAY_OK);
+    for (size_t i = 0; i < n && i < 32; i++) {
+      out.push_back(name(glay_fragment_box(shifts[i].fragment)));
+      out.push_back(glay_unit_to_px(shifts[i].x));
+      out.push_back(glay_unit_to_px(shifts[i].y));
+    }
+    for (size_t i = glay_fragment_child_count(f); i-- > 0;) {
+      todo.push_back(glay_fragment_child(f, i));
+    }
+  }
+  EXPECT_EQ(glay_context_paint_list(c, res, &list, &e), GLAY_OK) << (e.message ? e.message : "");
+  for (size_t i = 0; list && i < glay_paint_list_count(list); i++) {
+    const GLAY_PaintItem * it = glay_paint_list_item(list, i);
+    for (double v : {(double)it->kind, (double)it->phase, (double)it->z_index, name(it->box),
+             glay_unit_to_px(it->rect.x), glay_unit_to_px(it->rect.y), glay_unit_to_px(it->rect.width),
+             glay_unit_to_px(it->rect.height)}) {
+      out.push_back(v);
+    }
+    for (size_t at = it->node; at; at = glay_paint_list_node(list, at)->parent) {
+      const GLAY_PaintNode * node = glay_paint_list_node(list, at);
+      out.push_back(node->kind);
+      out.push_back(glay_unit_to_px(node->rect.x));
+      out.push_back(glay_unit_to_px(node->rect.y));
+      out.push_back(glay_unit_to_px(node->remembered_x));
+      out.push_back(glay_unit_to_px(node->remembered_y));
+    }
+  }
+  glay_paint_list_destroy(list);
+  size_t count = 0;
+  const GLAY_PositionChoice * choices = glay_context_position_choices(c, &count);
+  for (size_t i = 0; i < count; i++) {
+    auto found = nodes.find(choices[i].element);
+    out.push_back(found == nodes.end() ? -1 : found->second);
+    out.push_back(choices[i].option == GLAY_POSITION_OPTION_NONE ? -1 : (double)choices[i].option);
+  }
+  glay_layout_result_unref(res);
+  return out;
+}
+
+} // namespace
+
+TEST(Incremental, EqualsScratchOverPositionedBoxesAnchorsAndWhatACallerRemembers) {
+  std::mt19937 rng(20261214);
+  size_t compared = 0, hits = 0, scrolls = 0, records = 0, remembered = 0, options = 0;
+  for (int seq = 0; seq < 40; seq++) {
+    Placed live, shadow;
+    Context inc(live.page);
+    const std::map<const void *, int> names = named(live.page), shadow_names = named(shadow.page);
+    GLAY_Environment env = viewport(800, 600, 1);
+    env.view = &live.source;
+    flatten_placed(inc.c, env, names);
+    for (int step = 0; step < 16; step++) {
+      // What the last layout said to keep, which both contexts are then given.
+      size_t count = 0;
+      const GLAY_RememberedScroll * list = glay_context_remembered_scrolls(inc.c, &count);
+      live.kept.remembered.assign(list, list + count);
+      shadow.kept.remembered.clear();
+      for (GLAY_RememberedScroll r : live.kept.remembered) {
+        r.element = shadow.page.el(kIds[names.at(r.element)]);
+        r.anchor = shadow.page.el(kIds[names.at(r.anchor)]);
+        shadow.kept.remembered.push_back(r);
+      }
+      remembered += count;
+      unsigned kind = rng() % 12;
+      std::vector<GLAY_Change> changes;
+      if (kind == 0) {
+        env = viewport(150 + rng() % 400, 300 + rng() % 300, env.version + 1);
+        env.view = &live.source;
+      }
+      else if (kind == 1) {
+        live.kept.scrolled = shadow.kept.scrolled = int(rng() % 80);
+        env.version++;
+        scrolls++;
+      }
+      else if (kind == 2) {
+        // The options the last layout took are recorded, as at a ResizeObserver delivery.
+        size_t n = 0;
+        const GLAY_PositionChoice * c = glay_context_position_choices(inc.c, &n);
+        const std::vector<GLAY_PositionChoice> taken(c, c + n);
+        for (const GLAY_PositionChoice & one : taken) {
+          int at = names.at(one.element);
+          for (Placed * m : {&live, &shadow}) {
+            auto * element = static_cast<const GMARK_Tree_Node *>(m->page.el(kIds[at]));
+            ASSERT_EQ(gmark_cssom_document_set_position_option(m->page.doc, element, nullptr, 0, one.option,
+                          &one.containing_flow),
+                GMARK_CSS_OK);
+            m->page.sync();
+          }
+          changes.push_back({live.page.el(kIds[at]), GLAY_CHANGE_STYLE});
+          records += one.option != GLAY_POSITION_OPTION_NONE;
+        }
+      }
+      else {
+        const char * sel = kIds[rng() % 13];
+        const char * cls = kPlaced[rng() % (sizeof kPlaced / sizeof kPlaced[0])];
+        for (Placed * m : {&live, &shadow}) {
+          ASSERT_EQ(gmark_tree_element_set_attribute(m->page.el(sel), nullptr, nullptr, "class", cls, std::strlen(cls)),
+              GMARK_TREE_OK);
+          m->page.sync();
+        }
+        changes.push_back({live.page.el(sel), GLAY_CHANGE_STYLE});
+      }
+      if (!changes.empty()) {
+        ASSERT_EQ(glay_context_changed(inc.c, changes.data(), changes.size(), nullptr), GLAY_OK);
+      }
+      uint64_t before = glay_context_stats(inc.c).cache_hits;
+      std::vector<double> got = flatten_placed(inc.c, env, names);
+      hits += glay_context_stats(inc.c).cache_hits > before;
+      size_t n = 0;
+      glay_context_position_choices(inc.c, &n);
+      options += n;
+      Context scratch(shadow.page);
+      GLAY_Environment other = env;
+      other.view = &shadow.source;
+      std::vector<double> want = flatten_placed(scratch.c, other, shadow_names);
+      ASSERT_FALSE(want.empty()) << "sequence " << seq << " step " << step;
+      ASSERT_EQ(got, want) << "sequence " << seq << " step " << step;
+      compared++;
+    }
+    // The control: a change made and not reported leaves the two apart.
+    if (seq == 0) {
+      for (Placed * m : {&live, &shadow}) {
+        ASSERT_EQ(gmark_tree_element_set_attribute(m->page.el("#e4"), nullptr, nullptr, "style",
+                      "position:absolute;top:123px", 27),
+            GMARK_TREE_OK);
+        m->page.sync();
+      }
+      Context scratch(shadow.page);
+      GLAY_Environment other = env;
+      other.view = &shadow.source;
+      EXPECT_NE(flatten_placed(inc.c, env, names), flatten_placed(scratch.c, other, shadow_names));
+    }
+  }
+  EXPECT_EQ(compared, 640u);
+  EXPECT_GT(hits, 50u) << "the cache answered too rarely for the comparison to measure it";
+  // The populations the comparison is over.
+  EXPECT_GT(scrolls, 20u);
+  EXPECT_GT(remembered, 200u);
+  EXPECT_GT(options, 200u);
+  EXPECT_GT(records, 10u);
 }
 
 // A change that leaves the element's own box of the same kind can still change what is under it: `block ruby` puts an

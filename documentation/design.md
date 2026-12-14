@@ -248,7 +248,10 @@ tracks and cells, table cells and spans, floats, columns, and restarts of any
 algorithm that restarts. One limit is not an error, because the CSS text makes
 it a choice: `max_position_options` bounds the entries of
 `position-try-fallbacks` tried for a box, and the rest are not tried ("applying
-position fallback" asks for at least five). `max_fragments` counts the fragment tree a layout
+position fallback" asks for at least five). `max_position_layouts` likewise: each
+entry tried is one more layout of the box and what is in it, so boxes with
+options nested in one another multiply, and a box inside another tries none once
+the product along the chain passes the limit (the text says nothing of nesting). `max_fragments` counts the fragment tree a layout
 would give, a subtree shared between two places once in each, so a relayout that
 reuses fragments is held to it as the first layout was. A limit's default is chosen, not yet measured; the
 existence of each limit is part of the interface, its value is not. Errors use
@@ -436,7 +439,7 @@ by hand, in the same way.
 | `calc()` with a percentage or a layout-time size | 3 | resolved at use from markup's unresolved expression |
 | Line clamping and `text-overflow` | 3 | built (3.7): the clamp point, the suppressed content, the automatic clamp point and the block overflow ellipsis (§12, "Line clamping"); `text-overflow`'s marks (§12, "`text-overflow`"); `continue: discard` waits on fragmentation (7); a `text-overflow` mark judges a transformed atomic inline by where it is seen |
 | Container queries | 3 | built (3.8): size, scroll-state and style queries and `cq*` units answered from the boxes, laid out again until the answers settle, with markup's report of which styles read a container (§12, "Container queries"); the box of a replaced element or a generated one has nothing in it to query it, and the root is no scroll container (§12) |
-| Positioned layout, anchor positioning, sticky geometry, the top layer, stacking contexts | 4 | |
+| Positioned layout, anchor positioning, sticky geometry, the top layer, stacking contexts, scroll markers and buttons | 4 | built (§12, "Positioning" and what follows it). The static position in a flex or grid container, grid-area containing blocks and flex and grid item stacking are flex and grid's (6); relative and sticky table parts, fragmented positioned boxes, a fixed box repeated on each page, `position: running()` and `::column` markers are step 7's |
 | CSSOM's resolved values that are used values, and the geometry of scroll and view progress timelines | 4 | built (§13); a grid's tracks with grid (6), and a sticky subject's view timeline is refused |
 | Flex, grid and subgrid | 6 | |
 | Floats, clearance, exclusions, `shape-outside` | 7 | with layout-inline's exclusions in vertical writing modes and with text on both sides |
@@ -452,7 +455,7 @@ Painting's features are classified the same way, with layout-paint's steps:
 
 | Feature | Paint step | Note |
 | --- | --- | --- |
-| Paint order (CSS 2 Appendix E) and stacking contexts as the scene's ordering | 5 | the contexts come from layout (step 4); the scene is told them, it does not infer them |
+| Paint order (CSS Positioned Layout 4, "Painting order") and stacking contexts as the scene's ordering | 5 | the contexts come from layout (step 4); the scene is told them, it does not infer them |
 | Backgrounds and borders of each fragment, `box-decoration-break`, border images, rounded and shaped corners, outlines | 5 | |
 | Text: glyph runs through `font`, color, decorations from the face's metrics, emphasis marks, color fonts in their palette | 5 | decoration propagation is layout's (3) |
 | Images: replaced content and generated content, `object-view-box`, orientation and resolution, `image-rendering`, an animated image's frame | 5 | the frame shown is the caller's timeline |
@@ -3561,8 +3564,9 @@ the style asks for one (`scroll` or `stable`); an `auto` one found only by
 laying the page out fails the layout (`GLAY_ERR_UNSUPPORTED`, naming the
 feature), as a partial layout is never offered.
 
-The scroll offset is not read: it moves the content under the scrollport,
-which is painting's (5), and sticky positioning's (4) when that is built.
+The layout does not read the scroll offset: it moves the content under the
+scrollport, which is painting's (5), and how far it moves a sticky box is a
+query on the fragments (`glay_fragment_sticky_shifts()`, "Positioning").
 
 **Containment** (step 3.6; CSS Containment 2, and CSS Sizing 4, 5.2 for
 `contain-intrinsic-*`). `contain` and `content-visibility` are read where box
@@ -3586,9 +3590,8 @@ none to a `::marker`.
   both pinned browsers drop (`contain-inline-size-replaced`).
 - *Layout containment* (`layout`, `content`, `strict`) makes the box an
   independent formatting context, and gives it no baseline: as an
-  inline-block it sits on its bottom margin edge. The containing block it makes
-  for fixed and absolutely positioned descendants is step 4's and is refused by
-  name until it is built.
+  inline-block it sits on its bottom margin edge. It is the containing
+  block of fixed and absolutely positioned descendants ("Positioning").
 - *Paint containment* (`paint`, `content`, `strict`) makes the box an
   independent formatting context and clips its contents as `overflow: clip`
   does in both axes, at the overflow clip edge `overflow-clip-margin` gives;
@@ -3798,11 +3801,11 @@ along its incoming direction. Both leave a box placed on a `<coord-box>` alone
 or on an `inset()` out of the scrollable overflow, though not one on a
 `path()` of the same rectangle (ruled against both).
 
-The containing block for all descendants and the stacking
-context that a transform, a `perspective` and a computed `transform-style:
-preserve-3d` (with a grouping property or not) establish are step 4's;
-`backface-visibility`, the depth sorting and intersection of a 3D rendering
-context, and the drawing are painting's (5b).
+A transform, a `perspective` and a computed `transform-style:
+preserve-3d` (with a grouping property or not) also establish the containing
+block for all descendants and a stacking context ("Positioning");
+the culling of a hidden back face, the depth sorting and intersection of a 3D
+rendering context, and the drawing are painting's (5b).
 
 **Line clamping** (step 3.7; CSS Overflow 4, 5 and 6). A *line-clamp
 container* is a block container whose `continue` is `collapse`, or
@@ -4078,9 +4081,9 @@ sizing, within its min and max (`justify-self-stretch-orthogonal`). Chromium ali
 Firefox lays them out as normal (`justify-self-block`, `justify-items-block`,
 ruled for Chromium), and both start-align `last baseline`, ruled against both.
 `align-self` and `align-items` do not apply to block-level boxes, nor
-`justify-content` to block containers; where they apply (an absolutely
-positioned box, flex and grid, multi-column) box generation refuses the box
-for its own step.
+`justify-content` to block containers. An absolutely positioned box takes its
+self-alignment as "Positioning" describes; flex, grid and multi-column boxes,
+where the others apply, are refused for their own steps.
 
 **Margin trimming** (step 3.9b; CSS Box 4, 4.1). `margin-trim` on a block
 container discards the block-start margin of its first in-flow block-level
@@ -4312,7 +4315,10 @@ from the fragments of a finished layout; the context compares it with what each
 box was placed with and, where they differ, lays the box out once more. The
 caller keeps the offsets (`glay_context_remembered_scrolls()`) and gives them
 back (`GLAY_ViewSource::anchor_scroll`), so that they stay what they were when
-the element began to generate boxes. A box *compensates for scroll* in an axis
+the element began to generate boxes. Each layout starts from what the caller
+keeps then, not from what an earlier one worked out on the way (the offsets and
+the default scroll shifts), so a relayout answers what a layout from nothing
+does. A box *compensates for scroll* in an axis
 where an inset refers to an anchor scrolling with its default anchor: a paint
 list then draws it through a `GLAY_PAINT_NODE_ANCHOR`, which moves it by what
 the default anchor has moved since, with no new layout
@@ -4361,7 +4367,9 @@ keeps a box from flipping back and forth as the page scrolls. While an option is
 judged the remembered scroll offsets stand and the box's default scroll shift is
 added to it; taking another option remembers them again. A list is bounded by
 `GLAY_Limits::max_position_options`, and each entry is one more layout of the
-box and what is in it (AL-12).
+box and what is in it (AL-12); boxes with options nested in one another are
+bounded together by `GLAY_Limits::max_position_layouts`, without which a few
+dozen elements would take hours.
 
 *`position-visibility`* hides a box, as `visibility: force-hidden` does:
 `anchor-valid` where it refers to a default anchor box it has not,

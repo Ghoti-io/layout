@@ -563,21 +563,26 @@ static bool chain(Make * m, size_t i, size_t under) {
 }
 
 /* Each anchor node's anchor: the chain of the default anchor's first fragment, which may come after the box's. */
-static void anchor_chains(Make * m) {
-  for (size_t i = 0; i < m->list->node_count; i++) {
+static bool anchor_chains(Make * m) {
+  Ptrs first = {NULL, 0, 0}; /* each box's first fragment, made at the first anchor node */
+  bool ok = true, made = false;
+  for (size_t i = 0; ok && i < m->list->node_count; i++) {
     GLAY_PaintNode * n = &m->list->nodes[i];
-    const GLAY_AnchorUses * u;
     if (n->kind != GLAY_PAINT_NODE_ANCHOR) {
       continue;
     }
-    u = glay__box_anchor_uses(glay_fragment_box(n->fragment));
-    for (size_t k = 0; k < m->frag_count; k++) {
-      if (glay_fragment_box(m->frags[k].f) == u->standard) {
-        n->anchor = m->frags[k].node;
-        break;
-      }
+    for (size_t k = 0; ok && !made && k < m->frag_count; k++) {
+      const GLAY_Box * box = glay_fragment_box(m->frags[k].f);
+      ok = !box || ptrs_get(&first, box) != NONE || ptrs_put(m, &first, box, k);
+    }
+    made = true;
+    size_t at = ok ? ptrs_get(&first, glay__box_anchor_uses(glay_fragment_box(n->fragment))->standard) : NONE;
+    if (at != NONE) {
+      n->anchor = m->frags[at].node;
     }
   }
+  m->a->free_fn(m->a->ctx, first.slots);
+  return ok;
 }
 
 /* The fragments sticky positioning shifts in scroll container `f`, noted. */
@@ -1108,7 +1113,7 @@ GLAY_Result glay__paint_list_make(const GLAY_PaintEnv * env, const GLAY_LayoutRe
   m.list->a = m.a;
   m.list->root = glay_fragment_ref((GLAY_Fragment *)glay__mutable(glay_layout_result_fragment(result)));
   if (node_put(&m, GLAY_PAINT_NODE_ROOT, 0, NULL, &root) && (!env->root_box || read_boxes(&m)) && read_fragments(&m) &&
-      (anchor_chains(&m), true) &&
+      anchor_chains(&m) &&
       (!env->root_box || (read_entries(&m) && order(&m) && walk(&m)))) {
     *out = m.list;
     m.list = NULL;

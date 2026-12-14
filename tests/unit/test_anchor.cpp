@@ -517,6 +517,38 @@ TEST(Anchor, TheOptionLimitIsNeverBelowFive) {
   EXPECT_EQ(placed("--a,--b,--c,--d,--e,flip-block"), "50 280 10 20");
 }
 
+// Boxes with options nested in one another multiply, so GLAY_Limits::max_position_layouts bounds them together: the
+// inner box tries its own only while (1 + 2) * (1 + 2) is within it, and the outer one always does.
+TEST(Anchor, NestedOptionsAreBoundedTogether) {
+  const std::string sheet = std::string(kBase) +
+      "@position-try --t{top:0px}"
+      "#o{position:absolute;left:0;top:295px;width:100px;height:20px;position-try-fallbacks:--t}"
+      "#i{position:absolute;left:0;top:15px;width:10px;height:10px;position-try-fallbacks:--t}";
+  const char * const body = "<div id=cb><div id=o><div id=i></div></div></div>";
+  for (uint64_t limit : {(uint64_t)1, (uint64_t)8, (uint64_t)9}) {
+    Page page(body, sheet, false, true);
+    GLAY_Limits limits = {};
+    limits.max_position_layouts = limit;
+    GLAY_ContextOptions o = glay_context_options_default();
+    o.tree = page.t();
+    o.registry = registry();
+    o.fonts = glay_test_fonts(true);
+    o.limits = &limits;
+    Context cx(page);
+    glay_context_destroy(cx.c);
+    cx.c = nullptr;
+    ASSERT_EQ(glay_context_create(&o, &cx.c, nullptr), GLAY_OK);
+    const std::string tried = "0 0 10 10", kept = "0 15 10 10";
+    EXPECT_EQ(where(cx, page, "o"), "0 0 100 20") << limit;
+    EXPECT_EQ(where(cx, page, "i"), limit < 9 ? kept : tried) << limit;
+    // Once the outer box has no options the inner one is in none: a relayout decides as a layout from nothing does.
+    restyle(cx, page, "#o", "top:0px;position-try-fallbacks:none");
+    EXPECT_EQ(where(cx, page, "i"), tried) << limit;
+    restyle(cx, page, "#o", "");
+    EXPECT_EQ(where(cx, page, "i"), limit < 9 ? kept : tried) << limit;
+  }
+}
+
 TEST(Anchor, PositionVisibilityFollowsTheAnchor) {
   Page page(kBody, std::string(kBase) + kOptions, false, true);
   Context cx(page);

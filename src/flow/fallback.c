@@ -205,6 +205,33 @@ static GLAY_Result next_listed(GLAY_OofSolve * s, const GLAY_Oof * e, GLAY_Error
   return apply(s, e, s->current, &is, error);
 }
 
+/* A box with options lays what it holds out once for each it tries (the current styles, the others, and the one kept),
+   so boxes with options nested in one another multiply. Whether `box`, with `count` of its own, is in no other such box
+   or the product along the chain stays within GLAY_Limits::max_position_layouts. It depends on the styles of the boxes
+   round it alone, so a layout that reuses what an earlier one made decides as a layout from nothing does. */
+static bool affordable(const GLAY_OofSolve * s, const GLAY_Box * box, size_t count) {
+  uint64_t product = (uint64_t)count + 2;
+  bool nested = false;
+  for (const GLAY_Box * a = glay_box_parent(box); a; a = glay_box_parent(a)) {
+    const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay__box_base_style(a);
+    if (!style || glay_box_anonymous(a) || !glay_box_node(a)) {
+      continue;
+    }
+    size_t n = gmark_css_computed_position_option_count(style);
+    GLAY_Position at = glay__box_position(s->props, a);
+    if (!n || (at != GLAY_POSITION_ABSOLUTE && at != GLAY_POSITION_FIXED)) {
+      continue;
+    }
+    n = n < s->max_options ? n : s->max_options;
+    nested = true;
+    if (product > s->max_layouts / ((uint64_t)n + 2)) {
+      return false;
+    }
+    product *= (uint64_t)n + 2;
+  }
+  return !nested || product <= s->max_layouts;
+}
+
 GLAY_Result glay__fallback_begin(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_FragmentBuilder * builder,
     GLAY_Error * error) {
   const GLAY_Box * box = e->box;
@@ -232,6 +259,9 @@ GLAY_Result glay__fallback_begin(GLAY_OofSolve * s, const GLAY_Oof * e, const GL
     if ((r = s->refuse(s->user, box, "position_option_style", "-", error)) != GLAY_OK) {
       return r;
     }
+    count = 0;
+  }
+  if (count && !affordable(s, box, count < s->max_options ? count : s->max_options)) {
     count = 0;
   }
   glay__box_set_positioned_by_option(box, count != 0);

@@ -1360,43 +1360,31 @@ static GLAY_Fragment * copy_of(const GLAY_Fragment * f, GLAY_Error * error) {
   return c;
 }
 
-static GLAY_Result place_one(const GLAY_Fragment * k, double x, double y, GLAY_FragmentThrough through, GLAY_FragmentPlace place,
-    void * ctx, GLAY_Fragment ** out, GLAY_Error * error);
-
-/* The children of a fragment of flow `flow` and size `size` whose border box is at (x, y), placed: `placed[i]` the
-   new reference for a child replaced, NULL for one kept. `*any` says whether one was. */
-static GLAY_Result place_children(const Child * children, size_t count, const GMARK_CSS_Flow * flow, GLAY_LogicalSize size,
-    double x, double y, GLAY_FragmentThrough through, GLAY_FragmentPlace place, void * ctx, GLAY_Fragment ** placed, bool * any,
-    GLAY_Error * error) {
-  bool clamped = false;
-  *any = false;
-  for (size_t i = 0; i < count; i++) {
-    double cx, cy;
-    GLAY_Result r;
-    placed[i] = NULL;
-    if (!children[i].fragment->motion && !children[i].fragment->motion_inside) {
-      continue;
-    }
-    child_origin(children[i].fragment, children[i].offset, flow, size, &cx, &cy, &clamped);
-    if ((r = place_one(children[i].fragment, x + cx, y + cy, through, place, ctx, &placed[i], error)) != GLAY_OK) {
-      for (size_t j = 0; j < i; j++) {
-        glay_fragment_unref(placed[j]);
-      }
-      return r;
-    }
-    *any = *any || placed[i];
-  }
-  return GLAY_OK;
-}
-
-/* `k` at (x, y) in the containing block: `*out` its placed copy, or NULL when nothing in it moved. */
-static GLAY_Result place_one(const GLAY_Fragment * k, double x, double y, GLAY_FragmentThrough through, GLAY_FragmentPlace place,
-    void * ctx, GLAY_Fragment ** out, GLAY_Error * error) {
+/* One fragment being placed, its children in turn: `placed[i]` is the new reference for a child replaced, NULL for one
+   kept. A stack of these is walked, so that no depth of boxes takes C stack. */
+typedef struct Placing {
+  const GLAY_Fragment * k;
+  double x, y; /* where its border box is in the containing block */
   GLAY_Fragment ** placed;
+  size_t i;    /* the child being placed */
+  bool any;    /* one was replaced */
+} Placing;
+
+typedef struct PlacingStack {
+  const GLAY_Allocator * allocator;
+  Placing * items;
+  size_t count, capacity;
+} PlacingStack;
+
+/* `k` at (x, y): answered at once in `*out` (its placed copy, or NULL where nothing in it moved), or put on the stack
+   for its children to be placed first, `*pushed` true. */
+static GLAY_Result place_enter(PlacingStack * s, const GLAY_Fragment * k, double x, double y, GLAY_FragmentThrough through,
+    GLAY_FragmentPlace place, void * ctx, GLAY_Fragment ** out, bool * pushed, GLAY_Error * error) {
+  const GLAY_Allocator * a = s->allocator;
   GLAY_Fragment * c;
   GLAY_Result r;
-  bool any = false;
   *out = NULL;
+  *pushed = false;
   if (k->motion) {
     GLAY_FragmentTransform t;
     if ((r = place(ctx, k, x, y, &t, error)) != GLAY_OK) {
@@ -1417,49 +1405,116 @@ static GLAY_Result place_one(const GLAY_Fragment * k, double x, double y, GLAY_F
   if (!k->motion_inside || !through(k)) {
     return GLAY_OK;
   }
-  if (!(placed = (GLAY_Fragment **)k->allocator->malloc_fn(k->allocator->ctx, k->child_count * sizeof *placed))) {
+  Placing f = {k, x, y, NULL, 0, false};
+  if (s->count == s->capacity) {
+    size_t capacity = s->capacity ? s->capacity * 2 : 16;
+    Placing * grown = (Placing *)a->realloc_fn(a->ctx, s->items, capacity * sizeof *grown);
+    if (!grown) {
+      fail(error, GLAY_ERR_OOM, "Out of memory placing a box on its motion path", NULL);
+      return GLAY_ERR_OOM;
+    }
+    s->items = grown;
+    s->capacity = capacity;
+  }
+  if (!(f.placed = (GLAY_Fragment **)a->calloc_fn(a->ctx, k->child_count ? k->child_count : 1, sizeof *f.placed))) {
     fail(error, GLAY_ERR_OOM, "Out of memory placing a box on its motion path", NULL);
     return GLAY_ERR_OOM;
   }
-  r = place_children(k->children, k->child_count, &k->flow, k->size, x, y, through, place, ctx, placed, &any, error);
-  if (r == GLAY_OK && any) {
-    if (!(c = copy_of(k, error))) {
-      r = GLAY_ERR_OOM;
-      for (size_t i = 0; i < k->child_count; i++) {
-        glay_fragment_unref(placed[i]);
-      }
+  s->items[s->count++] = f;
+  *pushed = true;
+  return GLAY_OK;
+}
+
+/* The copy of a fragment whose children are placed, in `*out`; NULL where none was replaced. Takes `f->placed`'s
+   references. */
+static GLAY_Result place_leave(Placing * f, GLAY_Fragment ** out, GLAY_Error * error) {
+  const GLAY_Fragment * k = f->k;
+  GLAY_Fragment * c;
+  bool clamped = false, oom = false;
+  *out = NULL;
+  if (!f->any) {
+    return GLAY_OK;
+  }
+  if (!(c = copy_of(k, error))) {
+    for (size_t i = 0; i < k->child_count; i++) {
+      glay_fragment_unref(f->placed[i]);
     }
-    else {
-      bool clamped = false;
-      for (size_t i = 0; i < c->child_count; i++) {
-        if (placed[i]) {
-          glay_fragment_unref(c->children[i].fragment);
-          c->children[i].fragment = placed[i]; /* the reference moves */
-        }
-      }
-      /* Its scrollable overflow again: its own extent (a line's line box and text, any other's border box) and what each
-         child adds, as glay_fragment_builder_finish() and a line's layout find it. What it holds as layout placed it is
-         unchanged: no transform is in that. */
-      c->overflow = bare_extent(c);
-      bool oom = false;
-      children_overflow(c->children, c->child_count, c->box, &c->flow, c->size, c->has_perspective ? &c->perspective : NULL,
-          c->preserve_3d, NULL, &c->overflow, &clamped, &oom);
-      c->clamped = c->clamped || clamped;
-      c->clamped_inside = c->clamped_inside || c->clamped;
-      for (size_t i = 0; i < c->child_count; i++) {
-        c->clamped_inside = c->clamped_inside || c->children[i].fragment->clamped_inside;
-      }
-      if (oom) {
-        glay_fragment_unref(c);
-        fail(error, GLAY_ERR_OOM, "Out of memory placing a box on its motion path", NULL);
-        r = GLAY_ERR_OOM;
-      }
-      else {
-        *out = c;
-      }
+    return GLAY_ERR_OOM;
+  }
+  for (size_t i = 0; i < c->child_count; i++) {
+    if (f->placed[i]) {
+      glay_fragment_unref(c->children[i].fragment);
+      c->children[i].fragment = f->placed[i]; /* the reference moves */
     }
   }
-  k->allocator->free_fn(k->allocator->ctx, placed);
+  /* Its scrollable overflow again: its own extent (a line's line box and text, any other's border box) and what each
+     child adds, as glay_fragment_builder_finish() and a line's layout find it. What it holds as layout placed it is
+     unchanged: no transform is in that. */
+  c->overflow = bare_extent(c);
+  children_overflow(c->children, c->child_count, c->box, &c->flow, c->size, c->has_perspective ? &c->perspective : NULL,
+      c->preserve_3d, NULL, &c->overflow, &clamped, &oom);
+  c->clamped = c->clamped || clamped;
+  c->clamped_inside = c->clamped_inside || c->clamped;
+  for (size_t i = 0; i < c->child_count; i++) {
+    c->clamped_inside = c->clamped_inside || c->children[i].fragment->clamped_inside;
+  }
+  if (oom) {
+    glay_fragment_unref(c);
+    fail(error, GLAY_ERR_OOM, "Out of memory placing a box on its motion path", NULL);
+    return GLAY_ERR_OOM;
+  }
+  *out = c;
+  return GLAY_OK;
+}
+
+/* `k` at (x, y) in the containing block: `*out` its placed copy, or NULL when nothing in it moved. */
+static GLAY_Result place_one(const GLAY_Fragment * k, double x, double y, GLAY_FragmentThrough through, GLAY_FragmentPlace place,
+    void * ctx, GLAY_Fragment ** out, GLAY_Error * error) {
+  PlacingStack s = {k->allocator, NULL, 0, 0};
+  bool pushed = false;
+  GLAY_Result r = place_enter(&s, k, x, y, through, place, ctx, out, &pushed, error);
+  while (r == GLAY_OK && s.count) {
+    Placing * f = &s.items[s.count - 1];
+    GLAY_Fragment * made = NULL;
+    if (f->i < f->k->child_count) {
+      const Child * child = &f->k->children[f->i];
+      double cx, cy;
+      bool clamped = false;
+      if (child->fragment->motion || child->fragment->motion_inside) {
+        child_origin(child->fragment, child->offset, &f->k->flow, f->k->size, &cx, &cy, &clamped);
+        r = place_enter(&s, child->fragment, f->x + cx, f->y + cy, through, place, ctx, &made, &pushed, error);
+        if (r != GLAY_OK || pushed) {
+          continue;
+        }
+        f->placed[f->i] = made; /* (the stack has not moved: nothing was pushed) */
+        f->any = f->any || made;
+      }
+      f->i++;
+      continue;
+    }
+    r = place_leave(f, &made, error);
+    s.allocator->free_fn(s.allocator->ctx, f->placed);
+    s.count--;
+    if (r != GLAY_OK) {
+      break;
+    }
+    if (!s.count) {
+      *out = made;
+      break;
+    }
+    f = &s.items[s.count - 1];
+    f->placed[f->i] = made;
+    f->any = f->any || made;
+    f->i++;
+  }
+  while (s.count) {
+    Placing * f = &s.items[--s.count];
+    for (size_t i = 0; i < f->i; i++) {
+      glay_fragment_unref(f->placed[i]);
+    }
+    s.allocator->free_fn(s.allocator->ctx, f->placed);
+  }
+  s.allocator->free_fn(s.allocator->ctx, s.items);
   return r;
 }
 
@@ -1467,7 +1522,7 @@ GLAY_Result glay__fragment_builder_place(GLAY_FragmentBuilder * builder, GLAY_Fr
     void * ctx, GLAY_Error * error) {
   GLAY_Fragment ** placed;
   GLAY_Result r;
-  bool any = false, inside = false;
+  bool inside = false;
   for (size_t i = 0; i < builder->child_count; i++) {
     inside = inside || builder->children[i].fragment->motion || builder->children[i].fragment->motion_inside;
   }
@@ -1478,9 +1533,24 @@ GLAY_Result glay__fragment_builder_place(GLAY_FragmentBuilder * builder, GLAY_Fr
     fail(error, GLAY_ERR_OOM, "Out of memory placing a box on its motion path", NULL);
     return GLAY_ERR_OOM;
   }
-  r = place_children(builder->children, builder->child_count, &builder->flow, builder->size, 0, 0, through, place, ctx, placed,
-      &any, error);
-  if (r == GLAY_OK) {
+  r = GLAY_OK;
+  size_t done = 0;
+  for (; r == GLAY_OK && done < builder->child_count; done++) {
+    const Child * child = &builder->children[done];
+    double x, y;
+    bool clamped = false;
+    placed[done] = NULL;
+    if (child->fragment->motion || child->fragment->motion_inside) {
+      child_origin(child->fragment, child->offset, &builder->flow, builder->size, &x, &y, &clamped);
+      r = place_one(child->fragment, x, y, through, place, ctx, &placed[done], error);
+    }
+  }
+  if (r != GLAY_OK) {
+    for (size_t i = 0; i < done; i++) {
+      glay_fragment_unref(placed[i]);
+    }
+  }
+  else {
     for (size_t i = 0; i < builder->child_count; i++) {
       if (placed[i]) {
         glay_fragment_unref(builder->children[i].fragment);

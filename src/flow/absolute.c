@@ -133,7 +133,6 @@ GLAY_Result glay__oof_take(const GLAY_Allocator * a, GLAY_OofList * list, const 
     e.box = in->box;
     e.rect = glay__logical_in(flow, width, height, &p, clamped);
     e.static_flow = in->static_flow;
-    e.unresolved = in->unresolved;
     e.child = child;
     if ((r = glay__oof_add(a, list, &e, error)) != GLAY_OK) {
       return r;
@@ -187,7 +186,6 @@ GLAY_Result glay__oof_outputs(const GLAY_Allocator * a, const GLAY_OofList * lis
     }
     made[k].box = e->box;
     made[k].static_flow = e->static_flow;
-    made[k].unresolved = e->unresolved;
     if ((r = static_rect(e, builder, &made[k].static_rect, clamped, error)) != GLAY_OK) {
       a->free_fn(a->ctx, made);
       return r;
@@ -305,7 +303,6 @@ typedef struct Geometry {
   Side statically[2];      /* where both insets are `auto`: how the box sits on its static position */
   GLAY_Unit center[2];     /* and, for SIDE_CENTER, what it is centered on */
   bool stretch[2];         /* an automatic size fills the inset-modified containing block */
-  const char * refused;
 } Geometry;
 
 static GLAY_Unit margin_box_room(const Geometry * g, int a, bool * clamped) {
@@ -672,12 +669,7 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
     g->high[a] = glay_unit_sub(cb_end, high, s->clamped);
     if (!g->set_low[a] && !g->set_high[a]) {
       /* Both `auto`: the box goes to its static position, aligned in the static-position rectangle. */
-      Align st;
-      if (e->unresolved) {
-        g->refused = e->unresolved;
-        return GLAY_OK;
-      }
-      st = alignment(props, g, &e->static_flow, items, a);
+      Align st = alignment(props, g, &e->static_flow, items, a);
       g->statically[a] = st.side != SIDE_NORMAL ? st.side : glay__start_is_low(&e->static_flow, a) ? SIDE_LOW : SIDE_HIGH;
       if (g->statically[a] == SIDE_LOW) {
         g->low[a] = static_low;
@@ -721,9 +713,6 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
        keep it from stretching. */
     g->stretch[a] = g->set_low[a] && g->set_high[a] &&
         (g->align[a].stretch || (g->align[a].side == SIDE_NORMAL && !g->replaced));
-  }
-  if (anchored && q.refused) {
-    g->refused = q.refused;
   }
   /* CSS Anchor Positioning 1, 'position-visibility: anchor-valid'. */
   g->lost = (begun && q.lost) || (placed && !g->anchor);
@@ -1078,14 +1067,6 @@ GLAY_Result glay__oof_run(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_Fragment
     }
     if ((r = geometry(s, &list->items[s->next], builder, &g, error)) != GLAY_OK) {
       return r;
-    }
-    if (g.refused) {
-      if ((r = s->refuse(s->user, box, g.refused, "4", error)) != GLAY_OK) {
-        return r;
-      }
-      list->items[s->next].done = true;
-      s->next++;
-      continue;
     }
     /* An option whose inset-modified containing block is negative is passed over (CSS Anchor Positioning 1, "determine
        position fallback styles"). */

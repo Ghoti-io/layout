@@ -286,7 +286,7 @@ property	box-shadow-spread	paint	-	5b	shadows are effects
 property	border-shape	paint	-	5b	a border drawn along a shape
 property	text-shadow	paint	-	5b	shadows are effects
 property	backdrop-filter	layout	4	5b	a backdrop filter establishes a containing block and a stacking context; drawing it is layout-paint's
-property	position	layout	4	5	paint order puts positioned boxes in their own layers; fixed and sticky offsets are scene transforms
+property	position	layout	4,7	5	paint order puts positioned boxes in their own layers; fixed and sticky offsets are scene transforms; `running()` takes a box to a page margin, which is pagination's (7)
 property	position-visibility	layout	4	5	a hidden anchored box is laid out and not drawn
 property	overlay	layout	4	5	the top layer is painted above the document
 property	list-style-image	layout	3	5	the marker image is drawn

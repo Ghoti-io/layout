@@ -135,7 +135,7 @@ const GLAY_AnchorUses * glay__box_anchor_uses(const GLAY_Box * box);
 size_t glay__box_tree_anchor_users(const GLAY_BoxTree * tree);
 /** Give the box the offsets its next placing takes, dropping what it and the boxes round it cached. */
 GLAY_Result glay__box_set_anchor_memory(const GLAY_Box * box, const GLAY_AnchorMemory * memory, size_t count,
-    GLAY_Error * error);
+    bool drop, GLAY_Error * error);
 const GLAY_AnchorMemory * glay__box_anchor_memory(const GLAY_Box * box, size_t * count);
 
 /** @name Position options (CSS Anchor Positioning 1, "Applying Position Fallback")
@@ -168,6 +168,10 @@ void glay__box_shift_option(const GLAY_Box * box, GLAY_Unit x, GLAY_Unit y);
 void glay__box_set_positioned_by_option(const GLAY_Box * box, bool tracked);
 /** GLAY_Limits::max_position_options of the tree's limits. */
 size_t glay__box_tree_max_options(const GLAY_BoxTree * tree);
+/** GLAY_Limits::max_position_layouts of the tree's limits. */
+uint64_t glay__box_tree_max_layouts(const GLAY_BoxTree * tree);
+/** Drop what is kept of the boxes under `top`, not of `top`. */
+void glay__box_cache_drop_down(GLAY_Box * top);
 /** How many of the tree's boxes are so marked. */
 size_t glay__box_tree_option_users(const GLAY_BoxTree * tree);
 /** @} */

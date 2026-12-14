@@ -86,6 +86,7 @@ struct GLAY_BoxTree {
   const GLAY_Allocator * allocator;
   uint64_t max_boxes;
   uint64_t max_position_options;
+  uint64_t max_position_layouts;
   size_t count;
   GLAY_Box * root;
   Chunk * chunks; /* newest first */
@@ -124,6 +125,7 @@ GLAY_Result glay_box_tree_create(const GLAY_Allocator * allocator, const GLAY_Li
   t->max_boxes = lim.max_boxes;
   /* CSS Anchor Positioning 1, "Applying Position Fallback": "This limit must be at least five." */
   t->max_position_options = lim.max_position_options < 5 ? 5 : lim.max_position_options;
+  t->max_position_layouts = lim.max_position_layouts;
   *out = t;
   return GLAY_OK;
 }
@@ -390,6 +392,27 @@ void glay__box_cache_drop_up(GLAY_Box * box) {
   }
 }
 
+static void cache_drop(GLAY_Box * b) {
+  glay_layout_result_unref(b->cached);
+  b->cached = NULL;
+  for (size_t k = 0; k < GLAY_MEASURE_SLOTS; k++) {
+    glay_measure_result_unref(b->measured[k]);
+    b->measured[k] = NULL;
+  }
+}
+
+void glay__box_cache_drop_down(GLAY_Box * top) {
+  for (GLAY_Box * b = top->first_child; b;) {
+    cache_drop(b);
+    GLAY_Box * next = b->first_child;
+    while (!next && b != top) {
+      next = b->next_sibling;
+      b = b->parent;
+    }
+    b = next;
+  }
+}
+
 GLAY_Result glay__box_set_text(GLAY_Box * box, const char * utf8, size_t length, GLAY_Error * error) {
   const GLAY_Allocator * a = box->tree->allocator;
   char * copy = (char *)a->malloc_fn(a->ctx, length + 1);
@@ -551,7 +574,7 @@ size_t glay__box_tree_anchor_users(const GLAY_BoxTree * tree) {
 }
 
 GLAY_Result glay__box_set_anchor_memory(const GLAY_Box * laid, const GLAY_AnchorMemory * memory, size_t count,
-    GLAY_Error * error) {
+    bool drop, GLAY_Error * error) {
   GLAY_Box * box = (GLAY_Box *)(uintptr_t)laid;
   const GLAY_Allocator * a = box->tree->allocator;
   GLAY_AnchorMemory * copy = NULL;
@@ -566,8 +589,10 @@ GLAY_Result glay__box_set_anchor_memory(const GLAY_Box * laid, const GLAY_Anchor
   a->free_fn(a->ctx, box->memory);
   box->memory = copy;
   box->memory_count = count;
-  /* The box was placed by other offsets, and so was all that holds it. */
-  glay__box_cache_drop_up(box);
+  /* Where the box was placed by other offsets, so was all that holds it. */
+  if (drop) {
+    glay__box_cache_drop_up(box);
+  }
   return GLAY_OK;
 }
 
@@ -658,6 +683,10 @@ bool glay_box_force_hidden(const GLAY_Box * box) {
 
 size_t glay__box_tree_max_options(const GLAY_BoxTree * tree) {
   return (size_t)tree->max_position_options;
+}
+
+uint64_t glay__box_tree_max_layouts(const GLAY_BoxTree * tree) {
+  return tree->max_position_layouts;
 }
 
 size_t glay__box_tree_option_users(const GLAY_BoxTree * tree) {

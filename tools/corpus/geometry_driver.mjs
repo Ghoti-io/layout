@@ -137,7 +137,7 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-const FONT_TYPES = { css: 'text/css', ttf: 'font/ttf', otf: 'font/otf' };
+const FONT_TYPES = { css: 'text/css', ttf: 'font/ttf', otf: 'font/otf', woff2: 'font/woff2' };
 const IMAGE_TYPES = { png: 'image/png', jpg: 'image/jpeg', svg: 'image/svg+xml' };
 const IMAGE_NAME = /^[a-z0-9][a-z0-9-]*\.(png|jpg|svg)$/;
 

@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>initial-letter-sunk-vertical-lr</title>
+<meta name="spec" content="css-inline-3 7.3; css-inline-3 7.4; css-writing-modes-4 #block-flow">
+<meta name="assert" content="A letter sunk further than its size is placed by its over alignment point. In vertical-lr, where the line-over side faces the block end, the points are the block-start points of the letter and the first line, as in every other mode: a 2-line letter sunk 3 in 20px Ahem is set over the first two columns and the third is clear of it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+#a { height: 100px; writing-mode: vertical-lr; }
+#a::first-letter { initial-letter: 2 3; }
+</style>
+<div id="a"><span id="s1">XX</span> <span id="s2">XX</span> <span id="s3">XX</span> <span id="s4">XX</span> <span id="s5">XX</span> <span id="s6">XX</span></div>

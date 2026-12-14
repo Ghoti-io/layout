@@ -347,8 +347,8 @@ typedef struct GLAY_ContainingBlock {
  * The context's styled tree is the subtree: its `root` is the element laid out (with markup's adapter,
  * ::GLAY_MarkupTreeOptions::root). The root's box is a block container of the rectangle's size whatever its computed
  * `display` (`none` and `contents` make no box), and it is the containing block of every box inside, percentages
- * resolving against it; `position: absolute` and `fixed` boxes, which positioning builds, are refused as anywhere else
- * (step 4). The root's own `margin`, `border`, `padding`, `width`, `height`, `min-` and `max-` sizes, `aspect-ratio`,
+ * resolving against it; the rectangle ends the search for the containing block of
+ * an `absolute` or `fixed` box inside it. The root's own `margin`, `border`, `padding`, `width`, `height`, `min-` and `max-` sizes, `aspect-ratio`,
  * `position`, insets, `float`, `clear` and transforms have no effect: the rectangle places it, and a transform is the
  * caller's to apply after layout (the caller composes it with the rectangle's position). Its `overflow` is its own,
  * `visible` unless a style sheet gives it another (SVG 2's user agent style sheet gives `foreignObject` none), and a

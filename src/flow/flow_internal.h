@@ -862,7 +862,6 @@ typedef struct GLAY_Oof {
       from the holder's own. */
   GLAY_LogicalRect rect;
   GMARK_CSS_Flow static_flow; ///< The writing mode of the box the rectangle is in, which aligns in it.
-  const char * unresolved;    ///< Why its static position is not known (static), NULL where it is.
   size_t child;               ///< SIZE_MAX: `rect` is from the holder's own border box.
   size_t after;               ///< For one from the holder's own: the holder fragment's children before it.
   /** Set by the holder that solves it, where its containing block is an inline box in it: that box's rectangle, in the
@@ -955,6 +954,7 @@ typedef struct GLAY_OofSolve {
   size_t applied;          ///< The entry its style has now.
   size_t options;          ///< How many entries of `position-try-fallbacks` are considered; 0: it has none.
   size_t max_options;      ///< GLAY_Limits::max_position_options.
+  uint64_t max_layouts;    ///< GLAY_Limits::max_position_layouts.
 } GLAY_OofSolve;
 
 #define GLAY_TRY_NONE 0    ///< One set of styles: nothing to choose.
@@ -1079,7 +1079,6 @@ typedef struct {
   bool standard_fixed;                     ///< and whether it is fixed to the viewport.
   double cb[4];              ///< The containing block, in the holder, in px: left, top, right, bottom.
   double zoom;
-  const char * refused;      ///< What a resolved function needs that is not built, NULL for nothing.
   bool lost;                 ///< A function referred to the default anchor box, and there is none.
 } GLAY_AnchorQuery;
 
@@ -1129,6 +1128,10 @@ typedef struct GLAY_AnchorScrolls {
     `anchor-visible`. */
 bool glay__position_visibility_has(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
     const char * word);
+/* Before a layout: forget, box by box, what an earlier one worked out on the way (the offsets the caller no longer
+   keeps, the default scroll shifts), so that the layout starts from what the caller gives, as a layout from nothing
+   does. */
+GLAY_Result glay__anchor_restart(const GLAY_ViewSource * view, const GLAY_Box * root, GLAY_Error * error);
 GLAY_Result glay__anchor_reconcile(const GLAY_Allocator * allocator, const GLAY_FlowProps * props,
     const GLAY_ViewSource * view, const GLAY_Fragment * root, bool apply, bool * changed, GLAY_AnchorScrolls * report,
     uint64_t max_restarts, GLAY_Error * error);

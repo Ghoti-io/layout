@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>vertical-align does not move a ruby annotation container</title>
+<meta name="spec" content="css-ruby-1">
+<meta name="assert" content="An interlinear annotation container is sized and positioned from its annotations and stacked outward from the base container, so vertical-align on it moves nothing: each annotation stands against its base and each line is 30px (css-ruby-1, Block-axis Interlinear Layout).">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+rt { font-size: 10px; line-height: 1; }
+</style>
+<div id=a>Y<ruby><rb>XX</rb><rtc style="vertical-align:3px"><rt id=t>pp</rt></rtc></ruby>Y</div>
+<div id=e>Y<ruby><rb>XX</rb><rtc style="vertical-align:-7px"><rt id=t2>pp</rt></rtc></ruby>Y</div>
+<div id=f>Y<ruby><rb>XX</rb><rtc style="vertical-align:top"><rt id=t3>pp</rt></rtc></ruby>Y</div>

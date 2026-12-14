@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Arabic letters join across an absolutely positioned box</title>
+<meta name="spec" content="css-text-3">
+<meta name="assert" content="An out-of-flow box between two letters is ignored when adjacency is determined, so shaping is not broken there: each word is as wide with the box in it as without (css-text-3, Text Processing, and Shaping Across Element Boundaries).">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: NotoNaskhArabic; src: url(/fonts/NotoNaskhArabic-regular.woff2); }
+html, body { margin: 0; padding: 0; }
+body { font: 512px/80px NotoNaskhArabic; }
+div { direction: rtl; white-space: nowrap; width: 1200px; }
+span { display: inline-block; }
+b { position: absolute; width: 16px; height: 16px; }
+</style>
+<div><span id=a>&#x639;&#x631;&#x628;&#x64A;&#x629;</span></div>
+<div><span id=b>&#x639;<b></b>&#x631;&#x628;&#x64A;&#x629;</span></div>
+<div><span id=c>&#x628;<b></b>&#x64A;</span></div>
+<div><span id=d>&#x628;&#x64A;</span></div>

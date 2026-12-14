@@ -291,7 +291,6 @@ typedef struct GLAY_OutOfFlow {
   const GLAY_Box * box;
   GLAY_LogicalRect static_rect; ///< In the returning fragment's writing mode, from its border box's start corner.
   GMARK_CSS_Flow static_flow;   ///< The writing mode of the box's static-position containing block.
-  const char * unresolved;      ///< NULL; or why the static position is not known (static, never freed).
 } GLAY_OutOfFlow;
 
 /**

@@ -236,6 +236,8 @@ TEST(Position, ValuesNotBuiltAreRefusedByName) {
       {"<div><span id=a>X</span></div>", "display:run-in;position:absolute",
           nullptr},
       {"<div id=a></div>", "position:absolute;left:anchor(--x left)", nullptr},
+      {"<div id=a></div>", "position:running(header)", "position: running() (7)"},
+      {"<div><span id=a>X</span></div>", "position:running(header)", "position: running() (7)"},
   };
   for (const auto & k : cases) {
     Page p(k.body, std::string(kBase) + "#a{" + k.style + "}", false, true);
@@ -527,6 +529,26 @@ TEST(Position, ABoxInAnAtomicInlineHasOneFragmentHoweverDeepItIs) {
   };
   for (const char * body : bodies) {
     Page p(body, std::string(kBase) + ".l{initial-letter:2}.ib{display:inline-block}#z{position:absolute;width:3px;height:3px}");
+    Context cx(p);
+    Seen s;
+    ASSERT_NO_FATAL_FAILURE(s.lay(cx));
+    EXPECT_EQ(s.boxes[p.el("#z")].size(), 1u) << body;
+  }
+}
+
+// An absolutely positioned box in what a ruby annotation does not show is still laid out, once: in an atomic inline of
+// a collapsed annotation, which no line holds, and with an empty positioned inline box as its containing block in an
+// annotation that has no text of its own.
+TEST(Position, ABoxInAnAnnotationThatShowsNothingIsLaidOut) {
+  const char * const bodies[] = {
+      "<div><ruby>aa<rt style='visibility:collapse'><span>pp<span class=ib><i id=z></i></span></span></rt></ruby></div>",
+      "<div><ruby>aa<rt><span class=r><i id=z></i></span></rt></ruby></div>",
+      "<div><ruby>aa<rt><span class=r><i id=z style='left:0;top:0'></i></span></rt></ruby></div>",
+      "<div><ruby>aa<rt><span><span class=ib><i id=z></i></span></span></rt></ruby></div>",
+  };
+  for (const char * body : bodies) {
+    Page p(body, std::string(kBase) + ".r{position:relative}.ib{display:inline-block}"
+                                      "#z{position:absolute;width:3px;height:3px}");
     Context cx(p);
     Seen s;
     ASSERT_NO_FATAL_FAILURE(s.lay(cx));

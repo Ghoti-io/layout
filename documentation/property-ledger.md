@@ -615,7 +615,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `pointer-timeline` | pointer-animations | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `pointer-timeline-axis` | pointer-animations | none | - | - |  |  | animation; markup gives the computed style at a moment |
 | `pointer-timeline-name` | pointer-animations | none | - | - |  |  | animation; markup gives the computed style at a moment |
-| `position` | css-position | layout | 4 | 5 | implemented (not-a-length, not-a-length) |  | paint order puts positioned boxes in their own layers; fixed and sticky offsets are scene transforms |
+| `position` | css-position | layout | 4,7 | 5 | implemented (not-a-length, not-a-length) |  | paint order puts positioned boxes in their own layers; fixed and sticky offsets are scene transforms; `running()` takes a box to a page margin, which is pagination's (7) |
 | `position-anchor` | css-anchor-position | layout | 4 | - | implemented (not-a-length, not-a-length) |  |  |
 | `position-area` | css-anchor-position | layout | 4 | - | implemented (not-a-length, not-a-length) |  |  |
 | `position-try` | css-anchor-position | shorthand | - | - |  |  | expanded by markup; its longhands are classified |

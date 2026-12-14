@@ -1,0 +1,17 @@
+<meta charset="utf-8">
+<title>quirks-collapsed-space-line-height</title>
+<meta name="spec" content="quirks 3.6; css-text-3 #white-space-phase-2">
+<meta name="assert" content="In quirks mode an inline box counts its line height where it holds text that is left once white space is processed: a space that stays on its line does, between atomic inlines or before one; an empty box, and a space removed at the end of a line, count for nothing.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.d { width: 100px; }
+.ib { display: inline-block; width: 10px; height: 10px; }
+.s { line-height: 20px; }
+</style>
+<div class="d" id="a" style="line-height:50px"><span class="ib"></span><span class="s"> </span><span class="ib"></span></div>
+<div class="d" id="b" style="line-height:50px"><span class="ib"></span><span class="s"></span><span class="ib"></span></div>
+<div class="d" id="c" style="line-height:50px"><span class="ib"></span><span class="s"> x </span><span class="ib"></span></div>
+<div class="d" id="e" style="line-height:50px"><span class="s"> </span><span class="ib"></span></div>
+<div class="d" id="f" style="line-height:50px"><span class="ib"></span><span class="s"> </span></div>

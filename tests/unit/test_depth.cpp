@@ -71,6 +71,12 @@ void lay_on(Context & cx, const void * deepest, double width, size_t stack) {
     if (!found) {
       std::fprintf(stderr, "layout: the deepest element has no fragment of that width\n");
     }
+    GLAY_PaintList * list = nullptr;
+    if (glay_context_paint_list(cx.c, res, &list, &e) != GLAY_OK) {
+      std::fprintf(stderr, "paint list: %s\n", e.message ? e.message : "");
+      found = false;
+    }
+    glay_paint_list_destroy(list);
     glay_layout_result_unref(res);
     return found;
   });
@@ -223,6 +229,57 @@ TEST(Depth, ThreeDimensionalContexts) {
 
 TEST(Depth, MotionPathsAlongTheChain) {
   lay_markup("span{offset-path:ray(0deg)}", {"span", "div"});
+}
+
+// Every box positioned, in the next one's containing block: each scheme, and each way of making a stacking context.
+TEST(Depth, NestedPositionedBoxesAndStackingContexts) {
+  lay_markup("div{position:relative;z-index:1;opacity:0.5}b{position:absolute;top:0;left:0}"
+             "i{position:fixed;transform:translate(0px)}s{position:sticky;top:0;display:block}"
+             "u{position:absolute;isolation:isolate}",
+      {"div", "b", "i", "s", "u"});
+}
+
+// Out-of-flow boxes whose containing block is far above them.
+TEST(Depth, PositionedBoxesAgainstADistantContainingBlock) {
+  lay_markup("b{position:absolute}i{position:fixed}span{position:relative}", {"div", "b", "div", "i", "div"});
+}
+
+// The walks of positioned layout over what is inside one another: the pieces of an inline containing block, the boxes on
+// a motion path, and a default anchor found through `match-parent`.
+TEST(Depth, APositionedInlineBoxHoldingInlineBoxes) {
+  lay_markup("span{position:relative}b{position:absolute;width:3px;height:3px}", {"span", "span", "b"});
+}
+
+TEST(Depth, NestedInlineBoxesInAPositionedOne) {
+  Page p("<p><span style='position:relative'><i></i></span></p>",
+      "body{font:10px/10px Ahem}i{position:absolute;width:3px;height:3px}");
+  GMARK_Tree_Node * parent = p.el("span");
+  GMARK_Tree_Node * node = nullptr;
+  for (size_t i = 0; i < kMarkupDepth; i++) {
+    ASSERT_EQ(gmark_tree_create_element(p.markup, GMARK_TREE_NS_HTML, nullptr, "b", &node), GMARK_TREE_OK);
+    ASSERT_EQ(gmark_tree_append_child(parent, node), GMARK_TREE_OK);
+    parent = node;
+  }
+  p.sync();
+  Context cx(p);
+  lay_on(cx, node, 0, kMarkupStack);
+}
+
+TEST(Depth, NestedMotionPaths) {
+  lay_markup("div{offset-path:path('M0 0L10 0');offset-distance:1px}", {"div"});
+}
+
+TEST(Depth, MatchParentAnchorsAlongTheChain) {
+  lay_markup("body{anchor-name:--a}div{position:absolute;position-anchor:match-parent;left:anchor(left,0px)}"
+             "body>div{position-anchor:--a}",
+      {"div"});
+}
+
+// Anchors, and boxes positioned by them with options to try, all the way down.
+TEST(Depth, AnchorsAlongTheChain) {
+  lay_markup("div{anchor-name:--a;width:10px}b{position:absolute;position-anchor:--a;position-area:bottom right;"
+             "position-try-fallbacks:flip-block;anchor-name:--a}",
+      {"div", "b"});
 }
 
 TEST(Depth, InlineBoxesInARubyAnnotation) {
