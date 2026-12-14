@@ -4315,6 +4315,24 @@ the default anchor has moved since, with no new layout
 (`glay_box_anchor_scroll()` says the same to a caller that walks fragments).
 Refused, at its own name: `anchor-size()` inside a `calc-size()` calculation.
 
+*`position-area` and `anchor-center`* need no anchor function, only a default
+anchor box; without one `position-area` does nothing and `anchor-center` is
+`center`, which it also is on a box that is not absolutely positioned.
+`position-area` takes one, two or three of the tracks that the default anchor
+box's edges cut the containing block into, the outer lines of that grid moving
+out to the anchor box where it is past the containing block. The area is then
+the box's containing block: percentages and `anchor()` resolve against it, auto
+insets and margins are zero, and `normal` self-alignment is toward the anchor
+(with one inset of an axis auto, toward that side and `unsafe`). Flow-relative
+keywords are read in the containing block's writing mode, and the `self-` ones
+in the box's own; two keywords that each could name either axis are the block
+axis and the inline axis, in the box's own flow if either is a `self-`
+keyword (both pinned browsers). `anchor-center` zeroes the auto insets and
+margins of its axis and centers the margin box on the default anchor box,
+within the containing block as the other alignments are. A fixed box whose
+default anchor box scrolls with the document may be shifted within what the
+document scrolls rather than within the viewport.
+
 *The top layer* (step 4; CSS Positioned Layout 4) is the caller's ordered list
 of elements (`GLAY_StyledTree`'s `top_layer`): what `showModal()`,
 `showPopover()` and fullscreen put there. An element of it is *rendered* in the

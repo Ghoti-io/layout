@@ -109,6 +109,7 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
       {"anchor-name", &p->anchor_name},
       {"anchor-scope", &p->anchor_scope},
       {"position-anchor", &p->position_anchor},
+      {"position-area", &p->position_area},
       {"offset-rotate", &p->offset_rotate},
       {"aspect-ratio", &p->aspect_ratio},
       {"frame-sizing", &p->frame_sizing},
@@ -328,7 +329,9 @@ void glay__alignment_value(const GMARK_CSS_Value * v, const GMARK_CSS_Flow * cb_
     else if (glay__is_keyword(k, "end") || glay__is_keyword(k, "flow-end")) {
       *position = GLAY_ALIGN_END;
     }
-    else if (glay__is_keyword(k, "center")) {
+    else if (glay__is_keyword(k, "center") || glay__is_keyword(k, "anchor-center")) {
+      /* `anchor-center` is `center` for a box with no default anchor box, and for one that is not absolutely positioned
+         (CSS Anchor Positioning 1, "anchor-center"). */
       *position = GLAY_ALIGN_CENTER;
     }
     else if (glay__is_keyword(k, "self-start")) {

@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>anchor-area-vertical-rtl</title>
+<meta name="spec" content="css-anchor-position-1 #position-area">
+<meta name="assert" content="In a vertical-rl rtl containing block the inline axis of the grid starts at the bottom.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.cb { position: relative; width: 300px; height: 200px; margin: 10px; writing-mode: vertical-rl; direction: rtl; }
+.a { anchor-name: --a; position: absolute; left: 100px; top: 80px; width: 60px; height: 40px; }
+.p { position: absolute; position-anchor: --a; }
+#p0 { position-area: start end; }
+#p1 { position-area: end start; }
+#p2 { position-area: span-start end; }
+#p3 { position-area: span-all start; }
+#p4 { position-area: center end; }
+#p5 { position-area: start center; }
+</style>
+<div class=cb id=cb0><div class=a></div><div class=p id=p0>XX</div></div>
+<div class=cb id=cb1><div class=a></div><div class=p id=p1>XX</div></div>
+<div class=cb id=cb2><div class=a></div><div class=p id=p2>XX</div></div>
+<div class=cb id=cb3><div class=a></div><div class=p id=p3>XX</div></div>
+<div class=cb id=cb4><div class=a></div><div class=p id=p4>XX</div></div>
+<div class=cb id=cb5><div class=a></div><div class=p id=p5>XX</div></div>

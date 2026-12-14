@@ -134,6 +134,34 @@ TEST(Anchor, ARenamedAnchorIsNoLongerFound) {
   EXPECT_EQ(where(cx, page, "p"), "0 10 0 5");
 }
 
+// A box placed by its default anchor with no anchor function follows it too.
+TEST(Anchor, APositionAreaFollowsItsAnchor) {
+  Page page(kBody, std::string(kBase) + kSheet + "#p{left:auto;top:auto;width:10px;position-area:bottom right}", false,
+      true);
+  Context cx(page);
+  EXPECT_EQ(where(cx, page, "p"), "50 10 10 5");
+  restyle(cx, page, "#a", "margin-left:100px;height:40px");
+  EXPECT_EQ(where(cx, page, "p"), "130 40 10 5");
+  Context fresh(page);
+  EXPECT_EQ(where(fresh, page, "p"), "130 40 10 5");
+  restyle(cx, page, "#p", "position-area:bottom left");
+  EXPECT_EQ(where(cx, page, "p"), "90 40 10 5");
+  restyle(cx, page, "#a", "anchor-name:--b");
+  // No default anchor box: `position-area` does nothing, and the box is at its static position.
+  EXPECT_EQ(where(cx, page, "p"), "0 10 10 5");
+}
+
+TEST(Anchor, AnAnchorCenteredBoxFollowsItsAnchor) {
+  Page page(kBody,
+      std::string(kBase) + kSheet + "#p{left:auto;width:10px;justify-self:anchor-center}", false, true);
+  Context cx(page);
+  EXPECT_EQ(where(cx, page, "p"), "30 10 10 5");
+  restyle(cx, page, "#a", "margin-left:100px;height:40px");
+  EXPECT_EQ(where(cx, page, "p"), "110 40 10 5");
+  Context fresh(page);
+  EXPECT_EQ(where(fresh, page, "p"), "110 40 10 5");
+}
+
 TEST(Anchor, TheImplicitAnchorIsTheCallers) {
   TopLayer top{{}, {}, {}};
   Page page("<div id=cb><div id=inv style='margin-left:70px;width:20px;height:10px'></div><div id=pop></div></div>",

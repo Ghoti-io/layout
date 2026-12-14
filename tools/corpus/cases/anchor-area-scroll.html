@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>anchor-area-scroll</title>
+<meta name="spec" content="css-anchor-position-1 #position-area; css-anchor-position-1 #compensate-for-scroll">
+<meta name="assert" content="In a scroll container the grid is over the scrollable containing block, and a box in an area moves with its default anchor's scrolling.">
+<meta name="scroll" content="s2 30 40">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.s { position: relative; width: 200px; height: 100px; overflow: hidden; margin: 10px; anchor-scope: all; }
+.big { width: 500px; height: 300px; }
+.a { anchor-name: --a; position: absolute; left: 100px; top: 40px; width: 60px; height: 20px; }
+.p { position: absolute; position-anchor: --a; }
+#p1 { position-area: bottom right; justify-self: stretch; align-self: stretch; }
+#p2 { position-area: bottom right; justify-self: stretch; align-self: stretch; }
+#p3 { justify-self: anchor-center; top: 0; width: 150px; }
+#p4 { position-area: top span-all; }
+</style>
+<div class=s id=s1><div class=big></div><div class=a></div><div class=p id=p1>XX</div></div>
+<div class=s id=s2><div class=big></div><div class=a></div><div class=p id=p2>XX</div></div>
+<div class=s id=s3><div class=a style="left:0"></div><div class=p id=p3>XX</div></div>
+<div class=s id=s4><div class=big></div><div class=a></div><div class=p id=p4>XX</div></div>

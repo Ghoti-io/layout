@@ -1,0 +1,45 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>anchor-center</title>
+<meta name="spec" content="css-anchor-position-1 #anchor-center; css-align-3 #auto-safety-position">
+<meta name="assert" content="anchor-center centers the box on the default anchor box, auto insets and margins being 0, and keeps it in the containing block; with no default anchor box it is center.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.cb { position: relative; width: 300px; height: 100px; margin: 10px; anchor-scope: all; }
+.a { anchor-name: --a; position: absolute; left: 100px; top: 40px; width: 60px; height: 20px; }
+.l { left: 0; }
+.c { left: 280px; top: 90px; }
+.o { left: 330px; top: -30px; }
+.f { height: 30px; }
+.p { position: absolute; width: 100px; height: 40px; }
+#p0 { position-anchor: --a; justify-self: anchor-center; align-self: anchor-center; }
+#p1 { position-anchor: --a; justify-self: anchor-center; top: 0; }
+#p2 { position-anchor: --a; justify-self: anchor-center; align-self: anchor-center; }
+#p3 { position-anchor: --a; justify-self: anchor-center; align-self: anchor-center; }
+#p4 { justify-self: anchor-center; align-self: anchor-center; }
+#p5 { justify-self: anchor-center; align-self: anchor-center; inset: 0; }
+#p6 { position-anchor: --a; justify-self: anchor-center; align-self: anchor-center; left: 120px; bottom: 10px; }
+#p7 { position-anchor: --a; justify-self: anchor-center; margin: auto; width: auto; height: auto; }
+#p8 { position-anchor: --a; justify-self: anchor-center; width: 200px; }
+#p9 { position-anchor: --a; justify-self: anchor-center; width: 400px; }
+#p10 { position-anchor: --a; justify-self: anchor-center; width: 400px; }
+#p11 { position-anchor: --a; justify-self: anchor-center; margin: 0 0 0 20px; }
+#p12 { position-anchor: --a; justify-self: anchor-center; width: stretch; }
+#p13 { position-anchor: --a; justify-self: anchor-center; width: auto; left: 50px; }
+</style>
+<div class=cb><div class="a "></div><div class=p id=p0>XX</div></div>
+<div class=cb><div class="a l"></div><div class=p id=p1>XX</div></div>
+<div class=cb><div class="a c"></div><div class=p id=p2>XX</div></div>
+<div class=cb><div class="a o"></div><div class=p id=p3>XX</div></div>
+<div class=cb><div class=p id=p4>XX</div></div>
+<div class=cb><div class=p id=p5>XX</div></div>
+<div class=cb><div class="a "></div><div class=p id=p6>XX</div></div>
+<div class=cb><div class="a "></div><div class=p id=p7>XX XX</div></div>
+<div class=cb><div class="a l"></div><div class=p id=p8>XX</div></div>
+<div class=cb><div class="a l"></div><div class=p id=p9>XX</div></div>
+<div class=cb><div class="a c"></div><div class=p id=p10>XX</div></div>
+<div class=cb><div class="a "></div><div class=p id=p11>XX</div></div>
+<div class=cb><div class="a "></div><div class=p id=p12>XX</div></div>
+<div class=cb><div class="a "></div><div class=p id=p13>XX</div></div>

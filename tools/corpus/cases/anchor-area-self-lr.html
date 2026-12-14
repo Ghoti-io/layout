@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>anchor-area-self-lr</title>
+<meta name="spec" content="css-anchor-position-1 #position-area">
+<meta name="assert" content="The self- keywords of a vertical-lr box in an rtl containing block are read in the box's writing mode.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.cb { position: relative; width: 300px; height: 200px; margin: 10px; direction: rtl; }
+.a { anchor-name: --a; position: absolute; left: 100px; top: 80px; width: 60px; height: 40px; }
+.p { position: absolute; position-anchor: --a; writing-mode: vertical-lr; }
+#p0 { position-area: self-start; }
+#p1 { position-area: self-end; }
+#p2 { position-area: self-start self-end; }
+#p3 { position-area: self-end self-start; }
+#p4 { position-area: span-self-start self-end; }
+#p5 { position-area: self-block-start self-inline-end; }
+#p6 { position-area: self-x-start self-y-end; }
+#p7 { position-area: span-all self-start; }
+#p8 { position-area: self-start center; }
+</style>
+<div class=cb id=cb0><div class=a></div><div class=p id=p0>XX</div></div>
+<div class=cb id=cb1><div class=a></div><div class=p id=p1>XX</div></div>
+<div class=cb id=cb2><div class=a></div><div class=p id=p2>XX</div></div>
+<div class=cb id=cb3><div class=a></div><div class=p id=p3>XX</div></div>
+<div class=cb id=cb4><div class=a></div><div class=p id=p4>XX</div></div>
+<div class=cb id=cb5><div class=a></div><div class=p id=p5>XX</div></div>
+<div class=cb id=cb6><div class=a></div><div class=p id=p6>XX</div></div>
+<div class=cb id=cb7><div class=a></div><div class=p id=p7>XX</div></div>
+<div class=cb id=cb8><div class=a></div><div class=p id=p8>XX</div></div>

@@ -11,7 +11,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 155 |
 | none | 153 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 223 |
+| implemented | 224 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 252 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -617,7 +617,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `pointer-timeline-name` | pointer-animations | none | - | - |  |  | animation; markup gives the computed style at a moment |
 | `position` | css-position | layout | 4 | 5 | implemented (not-a-length, not-a-length) |  | paint order puts positioned boxes in their own layers; fixed and sticky offsets are scene transforms |
 | `position-anchor` | css-anchor-position | layout | 4 | - | implemented (not-a-length, not-a-length) |  |  |
-| `position-area` | css-anchor-position | layout | 4 | - | refused |  |  |
+| `position-area` | css-anchor-position | layout | 4 | - | implemented (not-a-length, not-a-length) |  |  |
 | `position-try` | css-anchor-position | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `position-try-fallbacks` | css-anchor-position | layout | 4 | - | refused |  |  |
 | `position-try-order` | css-anchor-position | layout | 4 | - | refused |  |  |

@@ -1,0 +1,49 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>anchor-area-alignment</title>
+<meta name="spec" content="css-anchor-position-1 #position-area-alignment">
+<meta name="assert" content="An area's auto margins are 0, percentages are of the area, stretch fills it and an explicit self-alignment places the box in it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.cb { position: relative; width: 300px; height: 200px; margin: 10px; }
+.a { anchor-name: --a; position: absolute; left: 100px; top: 80px; width: 60px; height: 40px; }
+.p { position: absolute; position-anchor: --a; }
+.m { margin: auto; width: 20px; height: 10px; }
+#m0 { position-area: bottom; }
+#m1 { position-area: right; }
+#m2 { position-area: center; }
+#m3 { position-area: span-all; }
+.s { justify-self: stretch; align-self: stretch; }
+#s0 { position-area: bottom; }
+#s1 { position-area: right; }
+#s2 { position-area: bottom span-right; }
+#s3 { position-area: top span-all; }
+.g { justify-self: start; align-self: start; }
+#g0 { position-area: bottom; }
+#g1 { position-area: right; }
+#g2 { position-area: bottom span-right; }
+#g3 { position-area: top left; }
+.c { place-self: center; }
+#c0 { position-area: bottom; }
+#c1 { position-area: right; }
+#c2 { position-area: bottom span-right; }
+#c3 { position-area: top left; }
+</style>
+<div class=cb><div class=a></div><div class="p m" id=m0>XX</div></div>
+<div class=cb><div class=a></div><div class="p m" id=m1>XX</div></div>
+<div class=cb><div class=a></div><div class="p m" id=m2>XX</div></div>
+<div class=cb><div class=a></div><div class="p m" id=m3>XX</div></div>
+<div class=cb><div class=a></div><div class="p s" id=s0>XX</div></div>
+<div class=cb><div class=a></div><div class="p s" id=s1>XX</div></div>
+<div class=cb><div class=a></div><div class="p s" id=s2>XX</div></div>
+<div class=cb><div class=a></div><div class="p s" id=s3>XX</div></div>
+<div class=cb><div class=a></div><div class="p g" id=g0>XX</div></div>
+<div class=cb><div class=a></div><div class="p g" id=g1>XX</div></div>
+<div class=cb><div class=a></div><div class="p g" id=g2>XX</div></div>
+<div class=cb><div class=a></div><div class="p g" id=g3>XX</div></div>
+<div class=cb><div class=a></div><div class="p c" id=c0>XX</div></div>
+<div class=cb><div class=a></div><div class="p c" id=c1>XX</div></div>
+<div class=cb><div class=a></div><div class="p c" id=c2>XX</div></div>
+<div class=cb><div class=a></div><div class="p c" id=c3>XX</div></div>

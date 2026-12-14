@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>anchor-area-rtl</title>
+<meta name="spec" content="css-anchor-position-1 #position-area">
+<meta name="assert" content="In a right-to-left containing block the inline start of the grid is at its right.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.cb { position: relative; width: 300px; height: 200px; margin: 10px; direction: rtl; }
+.a { anchor-name: --a; position: absolute; left: 100px; top: 80px; width: 60px; height: 40px; }
+.p { position: absolute; position-anchor: --a; }
+#p0 { position-area: start; }
+#p1 { position-area: start end; }
+#p2 { position-area: x-start; }
+#p3 { position-area: self-start; }
+#p4 { position-area: inline-start; }
+#p5 { position-area: left; }
+#p6 { position-area: span-start; }
+</style>
+<div class=cb id=cb0><div class=a></div><div class=p id=p0>XX</div></div>
+<div class=cb id=cb1><div class=a></div><div class=p id=p1>XX</div></div>
+<div class=cb id=cb2><div class=a></div><div class=p id=p2>XX</div></div>
+<div class=cb id=cb3><div class=a></div><div class=p id=p3>XX</div></div>
+<div class=cb id=cb4><div class=a></div><div class=p id=p4>XX</div></div>
+<div class=cb id=cb5><div class=a></div><div class=p id=p5>XX</div></div>
+<div class=cb id=cb6><div class=a></div><div class=p id=p6>XX</div></div>

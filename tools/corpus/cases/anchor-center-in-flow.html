@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>anchor-center-in-flow</title>
+<meta name="spec" content="css-anchor-position-1 #anchor-center">
+<meta name="assert" content="On a box that is not absolutely positioned anchor-center is center.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.cb { width: 300px; }
+#p1 { width: 50px; justify-self: anchor-center; }
+#p2 { position: relative; width: 50px; justify-self: anchor-center; }
+</style>
+<div class=cb><div id=p1>XX</div><div id=p2>XX</div></div>

@@ -1,0 +1,52 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>anchor-area-insets</title>
+<meta name="spec" content="css-anchor-position-1 #position-area-alignment">
+<meta name="assert" content="In an area auto insets are 0; with one inset auto the box aligns unsafely to the other's edge; insets shrink the area.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.cb { position: relative; width: 300px; height: 200px; margin: 10px; }
+.a { anchor-name: --a; position: absolute; left: 100px; top: 80px; width: 60px; height: 40px; }
+.p { position: absolute; position-anchor: --a; }
+.p { left: 5px; top: 3px; }
+#p0 { position-area: bottom; }
+#p1 { position-area: right; }
+#p2 { position-area: bottom span-right; }
+#p3 { position-area: top left; }
+#p4 { position-area: center; }
+#p5 { position-area: span-all; }
+.q { right: 5px; bottom: 3px; }
+#q0 { position-area: bottom; }
+#q1 { position-area: right; }
+#q2 { position-area: bottom span-right; }
+#q3 { position-area: top left; }
+#q4 { position-area: center; }
+#q5 { position-area: span-all; }
+.r { inset: 1px 2px 3px 4px; }
+#r0 { position-area: bottom; }
+#r1 { position-area: right; }
+#r2 { position-area: bottom span-right; }
+#r3 { position-area: top left; }
+#r4 { position-area: center; }
+#r5 { position-area: span-all; }
+</style>
+<div class=cb><div class=a></div><div class="p p" id=p0>XX</div></div>
+<div class=cb><div class=a></div><div class="p p" id=p1>XX</div></div>
+<div class=cb><div class=a></div><div class="p p" id=p2>XX</div></div>
+<div class=cb><div class=a></div><div class="p p" id=p3>XX</div></div>
+<div class=cb><div class=a></div><div class="p p" id=p4>XX</div></div>
+<div class=cb><div class=a></div><div class="p p" id=p5>XX</div></div>
+<div class=cb><div class=a></div><div class="p q" id=q0>XX</div></div>
+<div class=cb><div class=a></div><div class="p q" id=q1>XX</div></div>
+<div class=cb><div class=a></div><div class="p q" id=q2>XX</div></div>
+<div class=cb><div class=a></div><div class="p q" id=q3>XX</div></div>
+<div class=cb><div class=a></div><div class="p q" id=q4>XX</div></div>
+<div class=cb><div class=a></div><div class="p q" id=q5>XX</div></div>
+<div class=cb><div class=a></div><div class="p r" id=r0>XX</div></div>
+<div class=cb><div class=a></div><div class="p r" id=r1>XX</div></div>
+<div class=cb><div class=a></div><div class="p r" id=r2>XX</div></div>
+<div class=cb><div class=a></div><div class="p r" id=r3>XX</div></div>
+<div class=cb><div class=a></div><div class="p r" id=r4>XX</div></div>
+<div class=cb><div class=a></div><div class="p r" id=r5>XX</div></div>

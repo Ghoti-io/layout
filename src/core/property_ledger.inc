@@ -609,7 +609,7 @@
 {"pointer-timeline-name", "pointer-animations", GLAY_PROPERTY_NONE, "-", "-", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "animation; markup gives the computed style at a moment"},
 {"position", "css-position", GLAY_PROPERTY_LAYOUT, "4", "5", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, "paint order puts positioned boxes in their own layers; fixed and sticky offsets are scene transforms"},
 {"position-anchor", "css-anchor-position", GLAY_PROPERTY_LAYOUT, "4", "-", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, NULL},
-{"position-area", "css-anchor-position", GLAY_PROPERTY_LAYOUT, "4", "-", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, NULL},
+{"position-area", "css-anchor-position", GLAY_PROPERTY_LAYOUT, "4", "-", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, NULL},
 {"position-try", "css-anchor-position", GLAY_PROPERTY_SHORTHAND, "-", "-", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "expanded by markup; its longhands are classified"},
 {"position-try-fallbacks", "css-anchor-position", GLAY_PROPERTY_LAYOUT, "4", "-", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, NULL},
 {"position-try-order", "css-anchor-position", GLAY_PROPERTY_LAYOUT, "4", "-", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, NULL},

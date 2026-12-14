@@ -64,7 +64,7 @@ typedef struct GLAY_FlowProps {
   GMARK_CSS_Property_Id perspective, perspective_origin;
   GMARK_CSS_Property_Id filter, backdrop_filter, backface_visibility, will_change, overlay;
   GMARK_CSS_Property_Id offset_path, offset_distance, offset_position, offset_anchor, offset_rotate;
-  GMARK_CSS_Property_Id anchor_name, anchor_scope, position_anchor;
+  GMARK_CSS_Property_Id anchor_name, anchor_scope, position_anchor, position_area;
   GMARK_CSS_Property_Id aspect_ratio, frame_sizing, image_orientation, image_resolution, object_view_box, appearance;
   GMARK_CSS_Property_Id font_size;
   GMARK_CSS_Property_Id continue_, max_lines, block_ellipsis, text_overflow;
@@ -901,6 +901,22 @@ typedef struct GLAY_OofSolve {
   bool has_extent;
 } GLAY_OofSolve;
 
+/* ---- position-area (area.c; CSS Anchor Positioning 1) ---- */
+
+/** The tracks of the position-area grid a `position-area` selects, per physical axis (0 is x): the first and the last,
+    of the three counted from the left and from the top. */
+typedef struct {
+  uint8_t first[2], last[2];
+} GLAY_PositionArea;
+
+/** Whether `style`'s `position-area` (property `id`) is other than `none`, and the tracks it selects, its flow-relative
+    keywords read in `cb_flow`, the containing block's writing mode, or `own`, the box's. */
+bool glay__position_area(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id id, const GMARK_CSS_Flow * cb_flow,
+    const GMARK_CSS_Flow * own, GLAY_PositionArea * out);
+
+/** Whether the start side of `flow` on physical axis `a` is the left or the top one. */
+bool glay__start_is_low(const GMARK_CSS_Flow * flow, int a);
+
 /* ---- anchor positioning (anchor.c; CSS Anchor Positioning 1) ---- */
 
 /** The properties of a box's sizes: width, height, and their minimums and maximums. */
@@ -957,6 +973,14 @@ GLAY_Result glay__anchor_length(GLAY_AnchorQuery * q, GMARK_CSS_Property_Id prop
     GLAY_AnchorSlot slot, GLAY_Unit basis, GLAY_Unit * out, bool * valid, GLAY_Error * error);
 /** Move `q`'s containing block to `cb`. */
 void glay__anchor_containing(GLAY_AnchorQuery * q, const GLAY_PhysicalRect * cb);
+/** Whether `style` places its box by its default anchor element with no anchor function: a `position-area`, or a
+    self-alignment of `anchor-center`. */
+bool glay__style_anchor_placed(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
+/** Whether the self-alignment property `id` of `style` is `anchor-center`. */
+bool glay__anchor_centered(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id id);
+/** The default anchor box's rectangle (the rectangle bounding its fragments, where it is fragmented), in the holder, as
+    its remembered scroll offset has it; `*found` false where `q` has no default anchor. */
+GLAY_Result glay__anchor_default_rect(GLAY_AnchorQuery * q, GLAY_PhysicalRect * out, bool * found, GLAY_Error * error);
 /** Whether `style` may give a box a default anchor element. */
 bool glay__anchor_defaulted(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
 /** Keep on the box the anchors its placing referred to (glay__box_set_anchor_uses()). */

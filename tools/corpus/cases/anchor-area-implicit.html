@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>anchor-area-implicit</title>
+<meta name="spec" content="css-anchor-position-1 #position-anchor; css-anchor-position-1 #implicit">
+<meta name="assert" content="position-anchor normal is auto where position-area is not none: a pseudo-element in an area takes its originating element as its anchor, which a hit test finds it by.">
+<meta name="hit" content="165 30">
+<meta name="hit" content="105 50">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+#h { margin: 20px 0 0 100px; width: 60px; height: 20px; }
+#h::after { content: "XXXX"; position: absolute; position-area: right; }
+</style>
+<div id=h></div>

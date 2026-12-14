@@ -78,12 +78,6 @@ static int inline_axis(const GMARK_CSS_Flow * flow) {
   return glay_flow_inline_is_horizontal(flow) ? 0 : 1;
 }
 
-/* Whether the start side of `flow` on physical axis `a` is the left or top one. */
-static bool start_is_low(const GMARK_CSS_Flow * flow, int a) {
-  GMARK_CSS_Side side = a == inline_axis(flow) ? gmark_css_flow_inline_side(flow, false) : gmark_css_flow_block_side(flow, false);
-  return side == GMARK_CSS_SIDE_LEFT || side == GMARK_CSS_SIDE_TOP;
-}
-
 /* A logical rectangle of `flow`, in a container `width` by `height`, as a physical one. */
 static GLAY_Result physical(const GMARK_CSS_Flow * flow, GLAY_Unit width, GLAY_Unit height, const GLAY_LogicalRect * r,
     GLAY_PhysicalRect * out, bool * clamped, GLAY_Error * error) {
@@ -100,7 +94,7 @@ GLAY_LogicalRect glay__logical_in(const GMARK_CSS_Flow * flow, GLAY_Unit width, 
   int i = inline_axis(flow);
   GLAY_Unit at[2] = {r->x, r->y}, size[2] = {r->width, r->height}, of[2] = {width, height}, start[2];
   for (int a = 0; a < 2; a++) {
-    start[a] = start_is_low(flow, a) ? at[a] : glay_unit_sub(glay_unit_sub(of[a], at[a], clamped), size[a], clamped);
+    start[a] = glay__start_is_low(flow, a) ? at[a] : glay_unit_sub(glay_unit_sub(of[a], at[a], clamped), size[a], clamped);
   }
   out.offset.inline_offset = start[i];
   out.offset.block_offset = start[1 - i];
@@ -278,7 +272,8 @@ void glay__oof_contains(const GLAY_FlowProps * props, const GLAY_Box * box, bool
 
 /* ---- one box ---- */
 
-typedef enum Side { SIDE_NORMAL, SIDE_LOW, SIDE_HIGH, SIDE_CENTER } Side;
+/* SIDE_ANCHOR: `anchor-center`, centered on the default anchor box. */
+typedef enum Side { SIDE_NORMAL, SIDE_LOW, SIDE_HIGH, SIDE_CENTER, SIDE_ANCHOR } Side;
 
 typedef struct Align {
   Side side;
@@ -295,6 +290,9 @@ typedef struct Geometry {
   int cb_inline;           /* the containing block's inline axis */
   GMARK_CSS_Flow cb_flow;  /* and its writing mode */
   GLAY_Unit cb_low[2], cb_size[2];
+  GLAY_Unit original_low[2], original_size[2]; /* the containing block before `position-area` took a part of it */
+  bool anchor;             /* it has a default anchor box, */
+  GLAY_Unit anchor_low[2], anchor_size[2];    /* which is here */
   bool set_low[2], set_high[2];  /* the computed insets that are not `auto` */
   GLAY_Unit low[2], high[2];     /* the inset-modified containing block's edges */
   GLAY_Margin margin_low[2], margin_high[2];
@@ -328,7 +326,10 @@ static Align alignment(const GLAY_FlowProps * props, const Geometry * g, const G
     out.side = SIDE_CENTER;
   }
   else if (position != GLAY_ALIGN_NORMAL) {
-    out.side = (position == GLAY_ALIGN_START) == start_is_low(flow, a) ? SIDE_LOW : SIDE_HIGH;
+    out.side = (position == GLAY_ALIGN_START) == glay__start_is_low(flow, a) ? SIDE_LOW : SIDE_HIGH;
+  }
+  if (g->anchor && glay__anchor_centered(g->style, justify ? props->justify_self : props->align_self)) {
+    out.side = SIDE_ANCHOR;
   }
   return out;
 }
@@ -431,6 +432,31 @@ static GLAY_Result document_extent(const GLAY_OofSolve * s, const GLAY_FragmentB
   return GLAY_OK;
 }
 
+/* CSS Anchor Positioning 1, "Area-specific Default Alignment": what `normal` is in `area` on axis `a`, toward the anchor
+   box; with just one inset `auto`, unsafely toward the other. */
+static void area_alignment(const GLAY_PositionArea * area, int a, bool set_low, bool set_high, Align * out) {
+  if (set_low != set_high) {
+    out->side = set_low ? SIDE_LOW : SIDE_HIGH;
+    out->safety = GLAY_ALIGN_UNSAFE;
+  }
+  else if (area->first[a] == 1 && area->last[a] == 1) {
+    out->side = SIDE_CENTER;
+  }
+  else if (area->first[a] == 0 && area->last[a] == 2) {
+    out->side = SIDE_ANCHOR;
+  }
+  else {
+    out->side = area->first[a] == 0 ? SIDE_HIGH : SIDE_LOW;
+  }
+}
+
+static void zero_auto(GLAY_Margin * margin) {
+  if (margin->is_auto) {
+    margin->is_auto = false;
+    margin->value = glay_unit_zero();
+  }
+}
+
 static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_FragmentBuilder * builder, Geometry * g,
     GLAY_Error * error) {
   static const GMARK_CSS_Flow physical_flow = {
@@ -467,10 +493,14 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
   g->cb_size[1] = cb.height;
   cb_inline_size = g->cb_size[g->cb_inline];
   anchored = glay__style_anchored(props, g->style);
+  bool placed = glay__style_anchor_placed(props, g->style), in_area = false;
+  GLAY_PositionArea area;
   /* In a scroll container a box with a default anchor has the scrollable containing block, whether or not anything
      refers to it (CSS Anchor Positioning 1, 'position-anchor'). */
   bool scrolled = s->scrolls && !e->inline_cb && !(s->viewport && g->position == GLAY_POSITION_FIXED);
-  bool begun = anchored || (scrolled && glay__anchor_defaulted(props, g->style));
+  /* A box fixed to the viewport with a default anchor box may reach into what the document scrolls (below). */
+  bool fixed_view = s->viewport && !e->inline_cb && g->position == GLAY_POSITION_FIXED;
+  bool begun = anchored || placed || ((scrolled || fixed_view) && glay__anchor_defaulted(props, g->style));
   if (begun && (r = glay__anchor_begin(s, builder, e->box, &cb, &q, error)) != GLAY_OK) {
     return r;
   }
@@ -488,6 +518,58 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
     g->cb_size[1] = cb.height;
     cb_inline_size = g->cb_size[g->cb_inline];
     glay__anchor_containing(&q, &cb);
+  }
+  g->original_low[0] = g->cb_low[0];
+  g->original_low[1] = g->cb_low[1];
+  g->original_size[0] = g->cb_size[0];
+  g->original_size[1] = g->cb_size[1];
+  if (begun && fixed_view && q.standard && !q.standard_fixed) {
+    /* CSS Box Alignment 3, "Self-Alignment for Absolutely Positioned Boxes": the anchor box scrolls with the document,
+       so the box can be scrolled to wherever the document's scrollable overflow reaches. */
+    GLAY_LogicalRect extent;
+    GLAY_PhysicalRect reach;
+    if ((r = document_extent(s, builder, &extent, error)) != GLAY_OK ||
+        (r = physical(&s->flow, width, height, &extent, &reach, s->clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    GLAY_Unit low[2] = {reach.x, reach.y}, size[2] = {reach.width, reach.height};
+    for (int a = 0; a < 2; a++) {
+      GLAY_Unit end = glay_unit_max_of(glay_unit_add(g->original_low[a], g->original_size[a], s->clamped),
+          glay_unit_add(low[a], size[a], s->clamped));
+      g->original_low[a] = glay_unit_min_of(g->original_low[a], low[a]);
+      g->original_size[a] = glay_unit_sub(end, g->original_low[a], s->clamped);
+    }
+  }
+  if (placed && q.standard) {
+    GLAY_PhysicalRect box;
+    if ((r = glay__anchor_default_rect(&q, &box, &g->anchor, error)) != GLAY_OK) {
+      return r;
+    }
+    g->anchor_low[0] = box.x;
+    g->anchor_low[1] = box.y;
+    g->anchor_size[0] = box.width;
+    g->anchor_size[1] = box.height;
+    in_area = g->anchor && glay__position_area(g->style, props->position_area, &g->cb_flow, &g->flow, &area);
+  }
+  if (in_area) {
+    /* CSS Anchor Positioning 1, "Resolving the Position Area Grid": the containing block's edges and the anchor box's,
+       the outer lines reaching out to the anchor box where it is past them. The area is the containing block from here. */
+    for (int a = 0; a < 2; a++) {
+      GLAY_Unit line[4];
+      line[1] = g->anchor_low[a];
+      line[2] = glay_unit_add(g->anchor_low[a], g->anchor_size[a], s->clamped);
+      line[0] = glay_unit_min_of(g->cb_low[a], line[1]);
+      line[3] = glay_unit_max_of(glay_unit_add(g->cb_low[a], g->cb_size[a], s->clamped), line[2]);
+      g->cb_low[a] = line[area.first[a]];
+      g->cb_size[a] = glay_unit_sub(line[area.last[a] + 1], line[area.first[a]], s->clamped);
+    }
+    cb.x = g->cb_low[0];
+    cb.y = g->cb_low[1];
+    cb.width = g->cb_size[0];
+    cb.height = g->cb_size[1];
+    cb_inline_size = g->cb_size[g->cb_inline];
+    glay__anchor_containing(&q, &cb);
+    s->uses->compensates_x = s->uses->compensates_y = true;
   }
   if (anchored) {
     if ((r = anchored_values(s, &q, g, cb_inline_size, error)) != GLAY_OK) {
@@ -521,6 +603,23 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
       return r;
     }
     g->align[a] = alignment(props, g, &g->cb_flow, NULL, a);
+    if (in_area && g->align[a].side == SIDE_NORMAL && !g->align[a].stretch) {
+      area_alignment(&area, a, g->set_low[a], g->set_high[a], &g->align[a]);
+    }
+    /* CSS Anchor Positioning 1: in an area, and centered on the anchor, `auto` insets and margins are 0. */
+    if (in_area || g->align[a].side == SIDE_ANCHOR) {
+      g->set_low[a] = g->set_high[a] = true;
+      zero_auto(&g->margin_low[a]);
+      zero_auto(&g->margin_high[a]);
+    }
+    if (g->align[a].side == SIDE_ANCHOR) {
+      if (a) {
+        s->uses->compensates_y = true;
+      }
+      else {
+        s->uses->compensates_x = true;
+      }
+    }
     g->low[a] = glay_unit_add(g->cb_low[a], low, s->clamped);
     g->high[a] = glay_unit_sub(cb_end, high, s->clamped);
     if (!g->set_low[a] && !g->set_high[a]) {
@@ -531,7 +630,7 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
         return GLAY_OK;
       }
       st = alignment(props, g, &e->static_flow, items, a);
-      g->statically[a] = st.side != SIDE_NORMAL ? st.side : start_is_low(&e->static_flow, a) ? SIDE_LOW : SIDE_HIGH;
+      g->statically[a] = st.side != SIDE_NORMAL ? st.side : glay__start_is_low(&e->static_flow, a) ? SIDE_LOW : SIDE_HIGH;
       if (g->statically[a] == SIDE_LOW) {
         g->low[a] = static_low;
         g->high[a] = cb_end;
@@ -560,7 +659,7 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
     }
     else if (glay_unit_cmp(g->high[a], g->low[a]) < 0) {
       /* A negative size: the weaker inset gives way, the `auto` one, or with neither the containing block's end side. */
-      bool give_high = !g->set_high[a] || (g->set_low[a] && start_is_low(&g->cb_flow, a));
+      bool give_high = !g->set_high[a] || (g->set_low[a] && glay__start_is_low(&g->cb_flow, a));
       if (give_high) {
         g->high[a] = g->low[a];
       }
@@ -695,7 +794,7 @@ static GLAY_Unit place_axis(const GLAY_OofSolve * s, const Geometry * g, int a, 
   bool * clamped = s->clamped;
   GLAY_Unit low = g->low[a], high = g->high[a];
   GLAY_Unit at_high = glay_unit_sub(high, subject, clamped);
-  bool start_low = start_is_low(&g->cb_flow, a), open_low, open_high, scrolls;
+  bool start_low = glay__start_is_low(&g->cb_flow, a), open_low, open_high, scrolls;
   GLAY_Unit start = start_low ? low : at_high, p, limit_low, limit_high;
   Align al = g->align[a];
   if (g->set_low[a] != g->set_high[a]) {
@@ -713,7 +812,12 @@ static GLAY_Unit place_axis(const GLAY_OofSolve * s, const Geometry * g, int a, 
   if (al.side == SIDE_NORMAL) {
     return start;
   }
-  if (al.side == SIDE_LOW) {
+  if (al.side == SIDE_ANCHOR) {
+    GLAY_Unit center = glay_unit_add(g->anchor_low[a],
+        glay_unit_mul_div(g->anchor_size[a], 1, 2, GLAY_ROUND_ZERO, clamped), clamped);
+    p = glay_unit_sub(center, glay_unit_mul_div(subject, 1, 2, GLAY_ROUND_ZERO, clamped), clamped);
+  }
+  else if (al.side == SIDE_LOW) {
     p = low;
   }
   else if (al.side == SIDE_HIGH) {
@@ -722,8 +826,11 @@ static GLAY_Unit place_axis(const GLAY_OofSolve * s, const Geometry * g, int a, 
   else {
     p = glay_unit_add(low, glay_unit_mul_div(glay_unit_sub(at_high, low, clamped), 1, 2, GLAY_ROUND_ZERO, clamped), clamped);
   }
-  if (glay_unit_cmp(at_high, low) >= 0 || al.safety == GLAY_ALIGN_UNSAFE) {
-    return p; /* it fits */
+  if (al.safety == GLAY_ALIGN_UNSAFE) {
+    return p;
+  }
+  if (glay_unit_cmp(at_high, low) >= 0) {
+    return glay_unit_min_of(glay_unit_max_of(p, low), at_high); /* it fits, and stays within */
   }
   if (al.safety == GLAY_ALIGN_SAFE) {
     return start;
@@ -734,8 +841,8 @@ static GLAY_Unit place_axis(const GLAY_OofSolve * s, const Geometry * g, int a, 
   scrolls = s->scrolls && !(s->viewport && g->position == GLAY_POSITION_FIXED);
   open_low = scrolls && !start_low;
   open_high = scrolls && start_low;
-  limit_low = glay_unit_min_of(low, g->cb_low[a]);
-  limit_high = glay_unit_max_of(high, glay_unit_add(g->cb_low[a], g->cb_size[a], clamped));
+  limit_low = glay_unit_min_of(low, g->original_low[a]);
+  limit_high = glay_unit_max_of(high, glay_unit_add(g->original_low[a], g->original_size[a], clamped));
   if (!open_low && !open_high && glay_unit_cmp(glay_unit_sub(limit_high, limit_low, clamped), subject) < 0) {
     return start_low ? limit_low : glay_unit_sub(limit_high, subject, clamped);
   }
@@ -775,8 +882,8 @@ static GLAY_Result place_box(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_Fragm
       if (g->margin_low[a].is_auto && g->margin_high[a].is_auto) {
         /* CSS 2 §10.3.7 and §10.6.4: equal, but in the inline axis never negative, where the start one is then zero. */
         if (a == g->cb_inline && glay_unit_cmp(rest, zero) < 0) {
-          ms = start_is_low(&g->cb_flow, a) ? zero : rest;
-          me = start_is_low(&g->cb_flow, a) ? rest : zero;
+          ms = glay__start_is_low(&g->cb_flow, a) ? zero : rest;
+          me = glay__start_is_low(&g->cb_flow, a) ? rest : zero;
         }
         else {
           ms = glay_unit_mul_div(rest, 1, 2, GLAY_ROUND_ZERO, s->clamped);

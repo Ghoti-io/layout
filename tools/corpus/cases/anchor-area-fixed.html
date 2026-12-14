@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>anchor-area-fixed</title>
+<meta name="spec" content="css-align-3 #auto-safety-position">
+<meta name="assert" content="A fixed box whose default anchor box scrolls with the document may be shifted within what the document scrolls, not the viewport.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.cb { position: relative; width: 300px; height: 100px; margin: 10px; }
+#cb1 { margin-top: 1000px; }
+#cb2 { height: 400px; }
+.a { anchor-name: --a1; position: absolute; left: 100px; top: 40px; width: 60px; height: 20px; }
+#p1 { position: fixed; position-anchor: --a1; position-area: bottom right; }
+</style>
+<div class=cb id=cb1><div class=a></div><div id=p1>XX</div></div>
+<div class=cb id=cb2></div>

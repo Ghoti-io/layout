@@ -1,0 +1,39 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>anchor-area-overflow</title>
+<meta name="spec" content="css-align-3 #auto-safety-position">
+<meta name="assert" content="A box bigger than its area stays in the original containing block where it can, else starts at its start edge.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.cb { position: relative; width: 300px; height: 200px; margin: 10px; }
+.a { anchor-name: --a; position: absolute; left: 100px; top: 80px; width: 60px; height: 40px; }
+.p { position: absolute; position-anchor: --a; }
+.p { width: 150px; height: 110px; }
+#p0 { position-area: bottom; }
+#p1 { position-area: right; }
+#p2 { position-area: left; }
+#p3 { position-area: top; }
+#p4 { position-area: bottom span-right; }
+#p5 { position-area: top left; }
+#p6 { position-area: center; }
+#p7 { position-area: span-all; }
+.b { width: 350px; height: 250px; }
+#b0 { position-area: bottom; }
+#b1 { position-area: left; }
+#b2 { position-area: top left; }
+#b3 { position-area: center; }
+</style>
+<div class=cb><div class=a></div><div class="p p" id=p0>XX</div></div>
+<div class=cb><div class=a></div><div class="p p" id=p1>XX</div></div>
+<div class=cb><div class=a></div><div class="p p" id=p2>XX</div></div>
+<div class=cb><div class=a></div><div class="p p" id=p3>XX</div></div>
+<div class=cb><div class=a></div><div class="p p" id=p4>XX</div></div>
+<div class=cb><div class=a></div><div class="p p" id=p5>XX</div></div>
+<div class=cb><div class=a></div><div class="p p" id=p6>XX</div></div>
+<div class=cb><div class=a></div><div class="p p" id=p7>XX</div></div>
+<div class=cb><div class=a></div><div class="p b" id=b0>XX</div></div>
+<div class=cb><div class=a></div><div class="p b" id=b1>XX</div></div>
+<div class=cb><div class=a></div><div class="p b" id=b2>XX</div></div>
+<div class=cb><div class=a></div><div class="p b" id=b3>XX</div></div>
