@@ -90,6 +90,16 @@ struct TopLayer {
   std::vector<Shown> shown;
   std::vector<const GMARK_Tree_Node *> nodes; // the list the adapter reads, which a test may change
   std::vector<bool> modal;                    // of `nodes`, as they were first shown
+  // The implicit anchor element of an element (a popover's invoker).
+  std::vector<std::pair<const GMARK_Tree_Node *, const GMARK_Tree_Node *>> invokers = {};
+  static const GMARK_Tree_Node * invoker(void * user, const GMARK_Tree_Node * element) {
+    for (const auto & pair : static_cast<TopLayer *>(user)->invokers) {
+      if (pair.first == element) {
+        return pair.second;
+      }
+    }
+    return nullptr;
+  }
 
   static TopLayer *& current() {
     static TopLayer * t = nullptr;
@@ -196,6 +206,8 @@ struct Page {
     if (top) {
       o.top_layer = TopLayer::element;
       o.top_layer_user = top;
+      o.implicit_anchor = TopLayer::invoker;
+      o.implicit_anchor_user = top;
     }
     EXPECT_EQ(glay_markup_tree_create(&o, &adapter, nullptr), GLAY_OK);
   }

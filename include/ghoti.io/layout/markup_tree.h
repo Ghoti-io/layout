@@ -121,6 +121,9 @@ typedef GLAY_Result (*GLAY_MarkupHtmlRenderingFn)(void * user, const GMARK_Tree_
 /** @brief The caller's top layer: the same contract as ::GLAY_StyledTree's `top_layer`. */
 typedef const GMARK_Tree_Node * (*GLAY_MarkupTopLayerFn)(void * user, size_t index);
 
+/** @brief The caller's implicit anchor elements: the same contract as ::GLAY_StyledTree's `implicit_anchor`. */
+typedef const GMARK_Tree_Node * (*GLAY_MarkupImplicitAnchorFn)(void * user, const GMARK_Tree_Node * element);
+
 /** @brief What an adapter is made with. Start from glay_markup_tree_options_default(). */
 typedef struct GLAY_MarkupTreeOptions {
   size_t size;                         ///< `sizeof` this struct as the caller's header has it. Required, and first so that the struct can grow.
@@ -149,6 +152,10 @@ typedef struct GLAY_MarkupTreeOptions {
       and its order. NULL: no element is in the top layer, and none originates a `::backdrop`. */
   GLAY_MarkupTopLayerFn top_layer;
   void * top_layer_user; ///< Passed to `top_layer`.
+  /** The implicit anchor element the host language gives an element (a popover's invoker), which the caller holds: see
+      ::GLAY_StyledTree. NULL: no element has one. */
+  GLAY_MarkupImplicitAnchorFn implicit_anchor;
+  void * implicit_anchor_user; ///< Passed to `implicit_anchor`.
 } GLAY_MarkupTreeOptions;
 
 /** @brief The defaults: `size` set, everything else NULL. */

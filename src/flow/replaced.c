@@ -843,7 +843,7 @@ static void solve_sizes(Sizer * s, GLAY_Unit * cw, GLAY_Unit * ch) {
   *ch = h;
 }
 
-static GLAY_Result read_axis(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, bool anonymous, int a,
+static GLAY_Result read_axis(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Computed_Style * style, bool anonymous, int a,
     GLAY_SizeValue sv[3], GLAY_Error * error) {
   const GMARK_CSS_Property_Id ids[2][3] = {
       {props->width, props->min_width, props->max_width},
@@ -856,7 +856,7 @@ static GLAY_Result read_axis(const GLAY_FlowProps * props, const GMARK_CSS_Compu
       sv[i].kind = i == 2 ? GLAY_SV_NONE : GLAY_SV_AUTO;
       continue;
     }
-    if ((r = glay__read_size(style, ids[a][i], &sv[i], error)) != GLAY_OK) {
+    if ((r = glay__box_read_size(box, style, ids[a][i], &sv[i], error)) != GLAY_OK) {
       return r;
     }
   }
@@ -956,7 +956,7 @@ static GLAY_Result sizer_init(const GLAY_FlowProps * props, const GLAY_Box * box
     me = bs = be = ms;
   }
   else if ((r = glay__read_padding_border(props, style, &phys, pbasis, &padding, &border, clamped, error)) != GLAY_OK ||
-           (r = glay__read_margins(props, style, &phys, pbasis, &ms, &me, &bs, &be, clamped, error)) != GLAY_OK) {
+           (r = glay__box_read_margins(props, box, style, &phys, pbasis, &ms, &me, &bs, &be, clamped, error)) != GLAY_OK) {
     return r;
   }
   s->ax[0].pb = glay_unit_add(glay_unit_add(padding.inline_start, padding.inline_end, clamped),
@@ -986,7 +986,7 @@ static GLAY_Result sizer_init(const GLAY_FlowProps * props, const GLAY_Box * box
     x->avail = inl ? space->available_inline : space->available_block;
     x->border_box = !rep->anonymous && glay__border_box(props, style);
     x->zero_cyclic = inl && space->contribution == 1;
-    if ((r = read_axis(props, style, rep->anonymous, a, x->sv, error)) != GLAY_OK) {
+    if ((r = read_axis(props, box, style, rep->anonymous, a, x->sv, error)) != GLAY_OK) {
       return r;
     }
     if ((inl ? space->stretch_inline : space->stretch_block) && x->sv[0].kind == GLAY_SV_AUTO) {
@@ -1144,7 +1144,7 @@ static GLAY_Result baselines_of(const GLAY_FlowProps * props, const GLAY_Box * b
   }
   if (atomic && glay__box_html(box)->middle_on_baseline) {
     GLAY_Unit margin_box;
-    if ((r = glay__read_margins(props, style_of(box), own, pbasis, &is, &ie, &bs, &be, clamped, error)) != GLAY_OK) {
+    if ((r = glay__box_read_margins(props, box, style_of(box), own, pbasis, &is, &ie, &bs, &be, clamped, error)) != GLAY_OK) {
       return r;
     }
     margin_box = glay_unit_add(glay_unit_add(block_size, bs.value, clamped), be.value, clamped);

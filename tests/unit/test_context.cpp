@@ -1346,22 +1346,6 @@ TEST(Refusal, DisplaysGoToTheirSteps) {
 // anchor-size() in a sizing property is anchor positioning's (4), on the absolutely positioned box it can name an anchor
 // for; on any other box markup computes it to the initial value (CSS Anchor Positioning 1, "Resolution of
 // anchor-size()"), so nothing is refused.
-TEST(Refusal, AnchorSizesGoToAnchorPositioning) {
-  for (const char * property : {"width", "height", "min-width", "min-height", "max-width", "max-height"}) {
-    const std::string declaration = std::string(property) + ":anchor-size(--a width)";
-    Page p("<div id=a></div>", "#a{position:absolute;" + declaration + "}", false, true);
-    Context cx(p, false);
-    GLAY_Error e{};
-    layout(cx, viewport(), GLAY_OK, &e);
-    EXPECT_EQ(std::count(cx.refused.features.begin(), cx.refused.features.end(), std::string(property) + ": anchor-size() (4)"), 1)
-        << declaration;
-    Page q("<div id=a></div>", "#a{" + declaration + "}", false, true);
-    Context plain(q, false);
-    layout(plain, viewport(), GLAY_OK, &e);
-    EXPECT_TRUE(plain.refused.features.empty()) << declaration;
-  }
-}
-
 // MathML Core's displays, from the CSS modules' sheet: the math root is `inline math` (`block math` for display=block),
 // every other MathML element `block math`, and mtable, mtr and mtd a table, a row and a cell. Each is refused with the
 // step that builds it, math layout (8) and tables (7), and makes no box: an mtable is never laid out as a block. MathML

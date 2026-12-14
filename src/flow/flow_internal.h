@@ -64,6 +64,7 @@ typedef struct GLAY_FlowProps {
   GMARK_CSS_Property_Id perspective, perspective_origin;
   GMARK_CSS_Property_Id filter, backdrop_filter, backface_visibility, will_change, overlay;
   GMARK_CSS_Property_Id offset_path, offset_distance, offset_position, offset_anchor, offset_rotate;
+  GMARK_CSS_Property_Id anchor_name, anchor_scope, position_anchor;
   GMARK_CSS_Property_Id aspect_ratio, frame_sizing, image_orientation, image_resolution, object_view_box, appearance;
   GMARK_CSS_Property_Id font_size;
   GMARK_CSS_Property_Id continue_, max_lines, block_ellipsis, text_overflow;
@@ -104,16 +105,13 @@ typedef enum GLAY_SizeValueKind {
   GLAY_SV_FIT_CONTENT_FN, ///< `fit-content(L)`: `value` is L.
   GLAY_SV_STRETCH,        ///< `stretch`.
   GLAY_SV_STRETCH_FN,     ///< `stretch(L)`: `value` is L.
-  GLAY_SV_CONTAIN,        ///< `contain`: contain-fit sizing for a box with a preferred aspect ratio (glay__replaced_size(),
+  GLAY_SV_CONTAIN         ///< `contain`: contain-fit sizing for a box with a preferred aspect ratio (glay__replaced_size(),
                           ///< and a non-replaced box's ratio-dependent axis), stretch-fit sizing for one without (CSS Sizing 4).
-  GLAY_SV_REFUSED         ///< A value a later step builds: `feature` and `step` name it. Laid out as the initial value.
 } GLAY_SizeValueKind;
 
 typedef struct GLAY_SizeValue {
   GLAY_SizeValueKind kind;
   const GMARK_CSS_Value * value; ///< The computed value; for the two functions, their argument.
-  const char * feature;          ///< For ::GLAY_SV_REFUSED: static, without the property's name ("anchor-size()").
-  const char * step;             ///< For ::GLAY_SV_REFUSED: static.
   double zoom;                   ///< The style's effective zoom, which multiplies a length in `value` (CSS Viewport 1).
   /** The outermost `calc-size()` (CSS Sizing 4, 7), NULL for none: `kind` and `value` are then its innermost basis, which
       the property behaves as "for all purposes except resolution", and the size that basis resolves to is put through the
@@ -409,8 +407,6 @@ bool glay__will_change_names(const GMARK_CSS_Value * v, const char * const * nam
 /** Whether `style` gives property `id` a value other than the keyword `initial`. */
 bool glay__set_to_other_than(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id id, const char * initial);
 
-/** Whether an inset of `style` reads an anchor() (CSS Anchor Positioning 1), which anchor positioning (step 4) finds. */
-bool glay__inset_anchored(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
 
 /** One inset of `style`, property `id`: `*set` false for `auto`, and for a percentage of an indefinite size (`basis`
     NULL). */
@@ -642,7 +638,7 @@ void glay__child_space(const GMARK_CSS_Flow * flow, GLAY_Unit cb_inline, const G
  * where it lies in the box's own inline axis (NULL or indefinite: none): an automatic inline size is that span, held by
  * the min and max as a definite size is.
  */
-GLAY_Result glay__fit_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
+GLAY_Result glay__fit_inline_size(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Computed_Style * style,
     const GMARK_CSS_Flow * flow, const GLAY_Size * cb_inline, const GLAY_Size * basis, const GLAY_Size * block_basis,
     const GLAY_Size * block_avail, const GLAY_Size * letter_block, const GLAY_Size * letter_inline, GLAY_Unit available,
     const GLAY_Intrinsic * sizes, bool stretch_auto, GLAY_Unit * border_box, bool * needs, bool * clamped,
@@ -888,7 +884,83 @@ typedef struct GLAY_OofSolve {
   /** In the viewport's step, the containing block's boxes a fixed or absolute box's offset path names, all the initial
       containing block; NULL in a box's step, whose containing block places them (place_motion()). */
   struct GLAY_MotionFrame * motion;
+  /* Anchor positioning (anchor.c). */
+  const GLAY_Allocator * allocator;
+  const GLAY_Box * holder_box;       ///< The box whose fragment the boxes are laid into: the box tree's root in the viewport's step.
+  const GLAY_StyledTree * tree;      ///< The implicit anchor elements and the tree scopes.
+  const GLAY_Mode * inline_mode;     ///< An inline box's, which is a containing block of fewer properties.
+  struct GLAY_AnchorIndex * anchors; ///< Where the boxes are; NULL until a box refers to one. glay__anchor_free() frees it.
+  size_t ordered;                    ///< The entries of the list already in the order they are laid out.
 } GLAY_OofSolve;
+
+/* ---- anchor positioning (anchor.c; CSS Anchor Positioning 1) ---- */
+
+/** The properties of a box's sizes: width, height, and their minimums and maximums. */
+#define GLAY_ANCHOR_SIZES 6
+
+/** What a box's containing block resolved of the anchor functions in its sizes and margins, which its layout reads in
+    their place (glay__box_set_anchored()). */
+typedef struct GLAY_Anchored {
+  struct {
+    GMARK_CSS_Property_Id property; ///< 0: unused.
+    uint8_t state;                  ///< GLAY_ANCHORED_*.
+    GMARK_CSS_Value value;          ///< For ::GLAY_ANCHORED_PX: the length, unscaled.
+  } items[GLAY_ANCHOR_SIZES + 4];
+} GLAY_Anchored;
+
+#define GLAY_ANCHORED_PX 1   ///< The property's value is `value`.
+#define GLAY_ANCHORED_AUTO 2 ///< Invalid at computed-value time: `auto` (a margin: 0).
+#define GLAY_ANCHORED_NONE 3 ///< Invalid at computed-value time: `none`.
+
+/** Which value of a box a function is in: the physical axis (0 is x) of its property, and the side of an inset property,
+    or -1 for a size or a margin. */
+typedef struct {
+  int axis;
+  int side;
+} GLAY_AnchorSlot;
+
+/** What a box's anchor functions are resolved against. */
+typedef struct {
+  GLAY_OofSolve * solve;
+  const GLAY_Box * box;
+  const GMARK_CSS_Computed_Style * style;
+  const GLAY_Box * standard; ///< The default anchor element, NULL for none.
+  double cb[4];              ///< The containing block, in the holder, in px: left, top, right, bottom.
+  double zoom;
+  const char * refused;      ///< What a resolved function needs that is not built, NULL for nothing.
+} GLAY_AnchorQuery;
+
+/** Whether `v` has an anchor() or anchor-size() anywhere in it. */
+bool glay__value_anchored(const GMARK_CSS_Value * v);
+/** Whether an inset, margin or size of `style` does. */
+bool glay__style_anchored(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
+/** The size properties: width, height, min-width, min-height, max-width, max-height. */
+void glay__anchor_sizes(const GLAY_FlowProps * props, GMARK_CSS_Property_Id out[GLAY_ANCHOR_SIZES]);
+/** Put the entries of `list` not yet laid out in an order in which every box one may anchor to comes before it. */
+GLAY_Result glay__anchor_order(GLAY_OofSolve * s, GLAY_OofList * list, GLAY_Error * error);
+/** Ready `q` for out-of-flow box `box`, whose containing block is `cb` in the holder, `builder` holding what is placed. */
+GLAY_Result glay__anchor_begin(GLAY_OofSolve * s, const GLAY_FragmentBuilder * builder, const GLAY_Box * box,
+    const GLAY_PhysicalRect * cb, GLAY_AnchorQuery * q, GLAY_Error * error);
+/** The used length of `v`, a value of `property` with anchor functions, its percentages of `basis`; `*valid` false where
+    a function neither resolves nor has a fallback. */
+GLAY_Result glay__anchor_length(GLAY_AnchorQuery * q, GMARK_CSS_Property_Id property, const GMARK_CSS_Value * v,
+    GLAY_AnchorSlot slot, GLAY_Unit basis, GLAY_Unit * out, bool * valid, GLAY_Error * error);
+void glay__anchor_free(struct GLAY_AnchorIndex * index);
+typedef struct GLAY_AnchorIndex GLAY_AnchorIndex;
+
+/** glay__read_margins() of a box's own margins: what anchor positioning resolved of them, where it did. */
+GLAY_Result glay__box_read_margins(const GLAY_FlowProps * props, const GLAY_Box * box,
+    const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow, GLAY_Unit basis, GLAY_Margin * is, GLAY_Margin * ie,
+    GLAY_Margin * bs, GLAY_Margin * be, bool * clamped, GLAY_Error * error);
+
+/** `out` = `a` x `b`, 4x4 matrices column by column. */
+void glay__matrix_multiply(double out[16], const double a[16], const double b[16]);
+/** `matrix`, of the space of a box at (x, y), in the space it is in: T(x, y) matrix T(-x, -y). */
+void glay__matrix_about(double out[16], const double matrix[16], double x, double y);
+
+/** glay__read_size() of a box's own size: what anchor positioning resolved of it, where it did. */
+GLAY_Result glay__box_read_size(const GLAY_Box * box, const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id property,
+    GLAY_SizeValue * out, GLAY_Error * error);
 
 /** Lays the entries of `list` the containing block contains into `builder`. `*waiting`: a child was asked for; call again
     with its answer. */

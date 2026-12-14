@@ -1,0 +1,39 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>anchor-sides</title>
+<meta name="spec" content="css-anchor-position-1 #anchor-pos; css-anchor-position-1 #anchor-size-fn">
+<meta name="assert" content="anchor() gives the inset that puts the side of the inset-modified containing block at the named side of the anchor box, and anchor-size() its width or height.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+#cb { position: relative; width: 600px; height: 400px; margin: 20px; border: 5px solid; padding: 7px; }
+#a { anchor-name: --a; margin-left: 100px; margin-top: 50px; width: 80px; height: 40px; border: 2px solid; }
+div { box-sizing: content-box; }
+.p { position: absolute; width: 10px; height: 10px; }
+#s1 { left: anchor(--a left); top: anchor(--a top); }
+#s2 { left: anchor(--a right); top: anchor(--a bottom); }
+#s3 { right: anchor(--a left); bottom: anchor(--a top); }
+#s4 { right: anchor(--a right); bottom: anchor(--a bottom); }
+#s5 { left: anchor(--a center); top: anchor(--a 25%); }
+#s6 { left: anchor(--a inside); top: anchor(--a outside); }
+#s7 { right: anchor(--a inside); bottom: anchor(--a outside); }
+#s8 { left: anchor(--a start); top: anchor(--a end); direction: rtl; }
+#s9 { left: anchor(--a self-start); top: anchor(--a self-end); direction: rtl; }
+#t1 { left: calc(anchor(--a right) + 5px); top: max(anchor(--a top), anchor(--a bottom)); }
+#t2 { left: anchor(--missing right, 30px); top: anchor(--missing top, 10%); }
+#t3 { left: anchor(--missing right); top: 200px; }
+#t4 { left: 200px; top: anchor(--a left, 3px); }
+#z1 { left: 300px; top: 0; width: anchor-size(--a width); height: anchor-size(--a height); }
+#z2 { left: 300px; top: 100px; width: anchor-size(--a height); height: anchor-size(--a width); }
+#z3 { left: 300px; top: 200px; width: calc(anchor-size(--a width) - 20px); height: anchor-size(--a block); }
+#z4 { left: 300px; top: 260px; width: anchor-size(--missing width, 25%); height: anchor-size(--missing height); }
+#z5 { left: 300px; top: 300px; min-width: anchor-size(--a width); max-height: anchor-size(--a height); height: 100px; }
+#z6 { left: 300px; top: 360px; margin-left: anchor-size(--a width); margin-top: anchor-size(--a height); }
+</style>
+<div id=cb><div id=a></div>
+<div class=p id=s1></div><div class=p id=s2></div><div class=p id=s3></div><div class=p id=s4></div><div class=p id=s5></div>
+<div class=p id=s6></div><div class=p id=s7></div><div class=p id=s8></div><div class=p id=s9></div>
+<div class=p id=t1></div><div class=p id=t2></div><div class=p id=t3></div><div class=p id=t4></div>
+<div class=p id=z1></div><div class=p id=z2></div><div class=p id=z3></div><div class=p id=z4></div><div class=p id=z5></div><div class=p id=z6></div>
+</div>

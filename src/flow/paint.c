@@ -444,7 +444,7 @@ static GLAY_PaintNode * node_put(Make * m, GLAY_PaintNodeKind kind, size_t paren
   return n;
 }
 
-static void multiply(double out[16], const double a[16], const double b[16]) {
+void glay__matrix_multiply(double out[16], const double a[16], const double b[16]) {
   for (int c = 0; c < 4; c++) {
     for (int r = 0; r < 4; r++) {
       out[4 * c + r] = a[r] * b[4 * c] + a[4 + r] * b[4 * c + 1] + a[8 + r] * b[4 * c + 2] + a[12 + r] * b[4 * c + 3];
@@ -453,15 +453,15 @@ static void multiply(double out[16], const double a[16], const double b[16]) {
 }
 
 /* `matrix`, of the space of a box at (x, y), in the list's: T(x, y) matrix T(-x, -y). */
-static void about(double out[16], const double matrix[16], double x, double y) {
+void glay__matrix_about(double out[16], const double matrix[16], double x, double y) {
   double to[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}, from[16], tmp[16];
   memcpy(from, to, sizeof from);
   to[12] = x;
   to[13] = y;
   from[12] = -x;
   from[13] = -y;
-  multiply(tmp, to, matrix);
-  multiply(out, tmp, from);
+  glay__matrix_multiply(tmp, to, matrix);
+  glay__matrix_multiply(out, tmp, from);
 }
 
 /* The element a box's perspective is from: its parent box that is not anonymous (CSS Transforms 2, "perspective"). */
@@ -507,7 +507,7 @@ static bool chain(Make * m, size_t i, size_t under) {
       if (!(n = node_put(m, GLAY_PAINT_NODE_TRANSFORM, node, m->frags[p].f, &node))) {
         return false;
       }
-      about(n->matrix.m, perspective->m, m->frags[p].x, m->frags[p].y);
+      glay__matrix_about(n->matrix.m, perspective->m, m->frags[p].x, m->frags[p].y);
       n->rect = rect_of(m->frags[p].x, m->frags[p].y, m->frags[p].width, m->frags[p].height);
       n->flattens = flat;
       flat = false; /* after the perspective, not before it */
@@ -515,7 +515,7 @@ static bool chain(Make * m, size_t i, size_t under) {
     if (!(n = node_put(m, GLAY_PAINT_NODE_TRANSFORM, node, fr, &node))) {
       return false;
     }
-    about(n->matrix.m, t->m, f->x, f->y);
+    glay__matrix_about(n->matrix.m, t->m, f->x, f->y);
     n->rect = rect_of(f->x, f->y, f->width, f->height);
     n->flattens = flat;
   }

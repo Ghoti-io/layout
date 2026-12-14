@@ -99,6 +99,12 @@ GLAY_Box * glay__box_line_twin(const GLAY_Box * box);
    glay__inline_letter_block()), and its line places it as the letter. Its line twin is marked with it. */
 void glay__box_set_atomic_letter(GLAY_Box * box);
 /** Make `box` one of the top layer (CSS Positioned Layout 4), painted at `rank` among them, from 1; 0: not one. */
+/* What a box's containing block resolved of the anchor functions of its sizes and margins (anchor positioning), which
+   its own layout reads: bytes the box keeps a copy of, compared whole; a change drops what the box cached, and a
+   restyle drops them. `size` 0 drops them. */
+GLAY_Result glay__box_set_anchored(const GLAY_Box * box, const void * data, size_t size, GLAY_Error * error);
+const void * glay__box_anchored(const GLAY_Box * box);
+
 void glay__box_set_top(GLAY_Box * box, uint32_t rank);
 uint32_t glay__box_top(const GLAY_Box * box);
 bool glay__box_atomic_letter(const GLAY_Box * box);

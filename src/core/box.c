@@ -58,6 +58,8 @@ struct GLAY_Box {
   char * text;                /* a pseudo-element box's generated text, owned by the tree; NULL for none */
   size_t text_length;
   bool leader;                 /* a text run that is a leader() */
+  void * anchored;             /* what its containing block resolved of its anchor functions (box_internal.h) */
+  size_t anchored_size;
   GLAY_BoxReplaced * replaced; /* a replaced box's content, owned by the tree; NULL for a box that is not one */
   GLAY_BoxHtml html;           /* what the HTML rendering rules ask of the box (box_internal.h) */
   GLAY_BoxSkip skip;           /* whether it skips its contents, and its last remembered size (box_internal.h) */
@@ -128,6 +130,7 @@ void glay_box_tree_destroy(GLAY_BoxTree * tree) {
       }
       tree->allocator->free_fn(tree->allocator->ctx, c->boxes[i].text);
       tree->allocator->free_fn(tree->allocator->ctx, c->boxes[i].replaced);
+      tree->allocator->free_fn(tree->allocator->ctx, c->boxes[i].anchored);
     }
     tree->allocator->free_fn(tree->allocator->ctx, c);
     c = next;
@@ -447,7 +450,43 @@ bool glay__box_atomic_letter(const GLAY_Box * box) {
   return box && box->atomic_letter;
 }
 
+GLAY_Result glay__box_set_anchored(const GLAY_Box * laid, const void * data, size_t size, GLAY_Error * error) {
+  GLAY_Box * box = (GLAY_Box *)(uintptr_t)laid;
+  const GLAY_Allocator * a = box->tree->allocator;
+  void * copy;
+  if (size == box->anchored_size && (!size || !memcmp(box->anchored, data, size))) {
+    return GLAY_OK;
+  }
+  copy = size ? a->malloc_fn(a->ctx, size) : NULL;
+  if (size && !copy) {
+    fail(error, GLAY_ERR_OOM, "Out of memory keeping a box's anchored values", NULL);
+    return GLAY_ERR_OOM;
+  }
+  if (size) {
+    memcpy(copy, data, size);
+  }
+  a->free_fn(a->ctx, box->anchored);
+  box->anchored = copy;
+  box->anchored_size = size;
+  /* What the box answered was for other sizes. */
+  glay_layout_result_unref(box->cached);
+  box->cached = NULL;
+  for (size_t k = 0; k < GLAY_MEASURE_SLOTS; k++) {
+    glay_measure_result_unref(box->measured[k]);
+    box->measured[k] = NULL;
+  }
+  return GLAY_OK;
+}
+
+const void * glay__box_anchored(const GLAY_Box * box) {
+  return box->anchored;
+}
+
 void glay__box_set_style(GLAY_Box * box, const void * style, uint64_t style_version) {
+  /* The values resolved from the old style's functions go with it. */
+  box->tree->allocator->free_fn(box->tree->allocator->ctx, box->anchored);
+  box->anchored = NULL;
+  box->anchored_size = 0;
   box->style = style;
   box->style_version = style_version;
 }

@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>anchor-default</title>
+<meta name="spec" content="css-anchor-position-1 #position-anchor; css-anchor-position-1 #implicit">
+<meta name="assert" content="position-anchor gives the default anchor element, which a function without a name refers to: a name, auto (a pseudo-element's originating element), match-parent, none.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+#cb { position: relative; width: 600px; height: 400px; }
+#a { anchor-name: --a; margin-left: 50px; width: 40px; height: 20px; }
+#b { anchor-name: --b; margin-left: 150px; width: 40px; height: 20px; }
+.p { position: absolute; width: 5px; height: 5px; top: anchor(bottom, 111px); left: anchor(right, 111px); }
+#q1 { position-anchor: --a; }
+#outer { position-anchor: --b; position: absolute; left: 0; top: 200px; width: 300px; height: 100px; }
+#q2 { position-anchor: match-parent; }
+#q3 { position-anchor: auto; }
+#q4 { position-anchor: normal; }
+#h { position: relative; margin-left: 300px; width: 60px; height: 30px; }
+#h::after { content: "XX"; position: absolute; position-anchor: auto; top: anchor(bottom); left: anchor(right); }
+</style>
+<div id=cb><div id=a></div><div id=b></div>
+<div class=p id=q1></div>
+<div id=outer><div class=p id=q2></div></div>
+<div class=p id=q3></div><div class=p id=q4></div>
+<div id=h></div>
+</div>

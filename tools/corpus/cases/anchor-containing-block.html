@@ -1,0 +1,32 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>anchor-containing-block</title>
+<meta name="spec" content="css-anchor-position-1 #target">
+<meta name="assert" content="An anchor must be laid out before the box: fixed boxes see absolute ones, a box sees anchors inside its containing block only, and an inline containing block its own.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+#a { anchor-name: --a; position: absolute; left: 100px; top: 100px; width: 30px; height: 30px; }
+#i { anchor-name: --i; margin-top: 200px; margin-left: 20px; width: 30px; height: 30px; }
+.p { width: 5px; height: 5px; top: anchor(bottom, 333px); left: anchor(right, 333px); }
+.abs { position: absolute; }
+.fix { position: fixed; }
+#r { position: relative; margin: 0 0 0 250px; width: 100px; height: 100px; }
+#o { anchor-name: --o; position: absolute; left: 400px; top: 10px; width: 20px; height: 20px; }
+span.cb { position: relative; }
+#in { anchor-name: --in; display: inline-block; width: 10px; height: 10px; }
+</style>
+<div class="abs p" id=f0 style="position-anchor: --a"></div>
+<div id=a></div>
+<div id=i></div>
+<div class="fix p" id=f1 style="position-anchor: --a"></div>
+<div class="fix p" id=f2 style="position-anchor: --i"></div>
+<div class="abs p" id=q1 style="position-anchor: --a"></div>
+<div id=r>
+<div class="abs p" id=q2 style="position-anchor: --o"></div>
+<div class="abs p" id=q3 style="position-anchor: --i"></div>
+</div>
+<div id=o></div>
+<div class="abs p" id=q4 style="position-anchor: --o"></div>
+<p><span class=cb>XXX <span id=in></span> <span class="abs p" id=q5 style="position-anchor: --in"></span></span></p>

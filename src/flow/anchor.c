@@ -1,0 +1,852 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * @file
+ *
+ * Anchor positioning (design.md §12, "Anchor positioning"; CSS Anchor Positioning 1): which box an anchor() or
+ * anchor-size() of an absolutely positioned box refers to, and where that box is.
+ *
+ * A containing block lays its out-of-flow boxes out in an order in which every box a later one may anchor to is already
+ * placed, so an anchor is found among the fragments of the containing block's holder as they stand: the index below walks
+ * them once, each new one once more as it is appended, and keeps each box's border box in the holder's coordinates, its
+ * transforms applied.
+ */
+
+#include "../core/box_internal.h"
+#include "../core/error_internal.h"
+#include "../core/fragment_internal.h"
+#include <ghoti.io/layout/macros.h>
+
+#include <ghoti.io/layout/fragment.h>
+#include <ghoti.io/markup/css/css_math.h>
+
+#include "flow_internal.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+/* One fragment of a box: its border box's bounding rectangle in the holder's border box, in px. */
+typedef struct Entry {
+  const GLAY_Box * box;
+  double x0, y0, x1, y1;
+  bool sticky;   /* it or a box round it, within the holder, is sticky */
+  bool scrolled; /* a scroll container is between it and the holder */
+} Entry;
+
+/* A box and its place in tree order, sorted by the box's address. */
+typedef struct Ordinal {
+  const GLAY_Box * box;
+  size_t at;
+} Ordinal;
+
+struct GLAY_AnchorIndex {
+  const GLAY_Allocator * allocator;
+  Entry * entries;
+  size_t count, capacity;
+  size_t walked; /* the holder builder's children already in `entries` */
+  Ordinal * order;
+  size_t order_count, order_capacity;
+};
+
+static GLAY_Result oom(GLAY_Error * error) {
+  glay__error_set(error, GLAY_ERR_OOM, "Out of memory finding anchors", NULL);
+  return GLAY_ERR_OOM;
+}
+
+static GLAY_Result internal(GLAY_Error * error, const char * message) {
+  glay__error_set(error, GLAY_ERR_INTERNAL, message, NULL);
+  return GLAY_ERR_INTERNAL;
+}
+
+void glay__anchor_free(GLAY_AnchorIndex * index) {
+  if (index) {
+    const GLAY_Allocator * a = index->allocator;
+    a->free_fn(a->ctx, index->entries);
+    a->free_fn(a->ctx, index->order);
+    a->free_fn(a->ctx, index);
+  }
+}
+
+/* `items` with room for one more than `count`, moved where it had to be; NULL, `items` standing, out of memory. */
+static void * room(const GLAY_Allocator * a, void * items, size_t * capacity, size_t count, size_t size) {
+  size_t more = *capacity ? *capacity * 2 : 32;
+  void * to;
+  if (count < *capacity) {
+    return items;
+  }
+  to = a->realloc_fn(a->ctx, items, more * size);
+  if (to) {
+    *capacity = more;
+  }
+  return to;
+}
+
+static const GMARK_CSS_Computed_Style * style_of(const GLAY_Box * box) {
+  return (const GMARK_CSS_Computed_Style *)glay_box_style(box);
+}
+
+/* ---- which values hold anchor functions ---- */
+
+static bool math_anchored(const GMARK_CSS_Math_Node * n) {
+  if (n->anchor) {
+    return true;
+  }
+  for (size_t i = 0; i < n->kid_count; i++) {
+    if (math_anchored(n->kids[i])) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool glay__value_anchored(const GMARK_CSS_Value * v) {
+  GMARK_CSS_Anchor_Function f;
+  if (!v) {
+    return false;
+  }
+  if (gmark_css_value_anchor(v, &f) || (v->math && math_anchored(v->math->root))) {
+    return true;
+  }
+  for (size_t i = 0; i < v->child_count; i++) {
+    if (glay__value_anchored(&v->children[i])) {
+      return true;
+    }
+  }
+  return false;
+}
+
+static const GMARK_CSS_Value * value_of(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id id) {
+  return glay__value_single(gmark_css_computed_root(style, id));
+}
+
+void glay__anchor_sizes(const GLAY_FlowProps * props, GMARK_CSS_Property_Id out[GLAY_ANCHOR_SIZES]) {
+  out[0] = props->width;
+  out[1] = props->height;
+  out[2] = props->min_width;
+  out[3] = props->min_height;
+  out[4] = props->max_width;
+  out[5] = props->max_height;
+}
+
+bool glay__style_anchored(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style) {
+  GMARK_CSS_Property_Id sizes[GLAY_ANCHOR_SIZES];
+  if (!style) {
+    return false;
+  }
+  for (int s = 0; s < 4; s++) {
+    if (glay__value_anchored(value_of(style, props->inset[s])) || glay__value_anchored(value_of(style, props->margin[s]))) {
+      return true;
+    }
+  }
+  glay__anchor_sizes(props, sizes);
+  for (int i = 0; i < GLAY_ANCHOR_SIZES; i++) {
+    if (glay__value_anchored(value_of(style, sizes[i]))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/* ---- tree order ---- */
+
+static int by_box(const void * a, const void * b) {
+  const Ordinal * x = (const Ordinal *)a, * y = (const Ordinal *)b;
+  uintptr_t p = (uintptr_t)x->box, q = (uintptr_t)y->box;
+  return (p > q) - (p < q);
+}
+
+/* Number the boxes of `top`'s subtree in tree order, once. */
+static GLAY_Result number(GLAY_AnchorIndex * ix, const GLAY_Box * top, GLAY_Error * error) {
+  const GLAY_Box * b = top;
+  if (ix->order_count) {
+    return GLAY_OK;
+  }
+  while (b) {
+    Ordinal * order = (Ordinal *)room(ix->allocator, ix->order, &ix->order_capacity, ix->order_count, sizeof *ix->order);
+    if (!order) {
+      return oom(error);
+    }
+    ix->order = order;
+    ix->order[ix->order_count].box = b;
+    ix->order[ix->order_count].at = ix->order_count;
+    ix->order_count++;
+    if (glay_box_first_child(b)) {
+      b = glay_box_first_child(b);
+      continue;
+    }
+    while (b != top && !glay_box_next_sibling(b)) {
+      b = glay_box_parent(b);
+    }
+    b = b == top ? NULL : glay_box_next_sibling(b);
+  }
+  qsort(ix->order, ix->order_count, sizeof *ix->order, by_box);
+  return GLAY_OK;
+}
+
+static size_t ordinal(const GLAY_AnchorIndex * ix, const GLAY_Box * box) {
+  Ordinal key;
+  const Ordinal * found;
+  key.box = box;
+  key.at = 0;
+  found = (const Ordinal *)bsearch(&key, ix->order, ix->order_count, sizeof *ix->order, by_box);
+  return found ? found->at : SIZE_MAX;
+}
+
+static GLAY_Result index_of(GLAY_OofSolve * s, GLAY_AnchorIndex ** out, GLAY_Error * error) {
+  if (!s->anchors) {
+    GLAY_AnchorIndex * ix = (GLAY_AnchorIndex *)s->allocator->malloc_fn(s->allocator->ctx, sizeof *ix);
+    if (!ix) {
+      return oom(error);
+    }
+    memset(ix, 0, sizeof *ix);
+    ix->allocator = s->allocator;
+    s->anchors = ix;
+  }
+  *out = s->anchors;
+  return number(s->anchors, s->holder_box, error);
+}
+
+/* ---- the order the containing block lays its boxes out in ---- */
+
+typedef struct Pending {
+  uint32_t top;
+  bool viewport_fixed;
+  size_t at, was;
+  GLAY_Oof entry;
+} Pending;
+
+static int by_layout(const void * a, const void * b) {
+  const Pending * x = (const Pending *)a, * y = (const Pending *)b;
+  if (x->top != y->top) {
+    return x->top < y->top ? -1 : 1;
+  }
+  if (x->viewport_fixed != y->viewport_fixed) {
+    return x->viewport_fixed ? 1 : -1;
+  }
+  if (x->at != y->at) {
+    return x->at < y->at ? -1 : 1;
+  }
+  return (x->was > y->was) - (x->was < y->was);
+}
+
+static uint32_t top_of(const GLAY_Box * box) {
+  for (; box; box = glay_box_parent(box)) {
+    if (glay__box_top(box)) {
+      return glay__box_top(box);
+    }
+  }
+  return 0;
+}
+
+GLAY_Result glay__anchor_order(GLAY_OofSolve * s, GLAY_OofList * list, GLAY_Error * error) {
+  GLAY_AnchorIndex * ix;
+  Pending * pending;
+  size_t n = list->count - s->next, i;
+  bool anchored = false;
+  GLAY_Result r;
+  if (list->count <= s->ordered) {
+    return GLAY_OK;
+  }
+  s->ordered = list->count;
+  for (i = s->next; i < list->count && !anchored; i++) {
+    anchored = glay__style_anchored(s->props, style_of(list->items[i].box));
+  }
+  if ((!anchored && !s->anchors) || n < 2) {
+    return GLAY_OK;
+  }
+  if ((r = index_of(s, &ix, error)) != GLAY_OK) {
+    return r;
+  }
+  pending = (Pending *)s->allocator->malloc_fn(s->allocator->ctx, n * sizeof *pending);
+  if (!pending) {
+    return oom(error);
+  }
+  for (i = 0; i < n; i++) {
+    const GLAY_Oof * e = &list->items[s->next + i];
+    pending[i].entry = *e;
+    pending[i].top = top_of(e->box);
+    pending[i].viewport_fixed = s->viewport && !e->inline_cb && glay__box_position(s->props, e->box) == GLAY_POSITION_FIXED;
+    pending[i].at = ordinal(ix, e->box);
+    pending[i].was = i;
+  }
+  qsort(pending, n, sizeof *pending, by_layout);
+  for (i = 0; i < n; i++) {
+    list->items[s->next + i] = pending[i].entry;
+  }
+  s->allocator->free_fn(s->allocator->ctx, pending);
+  return GLAY_OK;
+}
+
+/* ---- where the boxes are ---- */
+
+/* The bounding rectangle of the rectangle (x, y, x + w, y + h) as `m` maps it. */
+static void bounds(const double m[16], double x, double y, double w, double h, Entry * e) {
+  for (int corner = 0; corner < 4; corner++) {
+    double px = x + (corner & 1 ? w : 0.0), py = y + (corner & 2 ? h : 0.0);
+    double tx = m[0] * px + m[4] * py + m[12], ty = m[1] * px + m[5] * py + m[13], tw = m[3] * px + m[7] * py + m[15];
+    if (tw > 0 && tw != 1.0) {
+      tx /= tw;
+      ty /= tw;
+    }
+    if (!corner || tx < e->x0) {
+      e->x0 = tx;
+    }
+    if (!corner || tx > e->x1) {
+      e->x1 = tx;
+    }
+    if (!corner || ty < e->y0) {
+      e->y0 = ty;
+    }
+    if (!corner || ty > e->y1) {
+      e->y1 = ty;
+    }
+  }
+}
+
+/* What a fragment is walked in: the matrix that maps the holder's coordinates of untransformed boxes to where they are
+   drawn, the perspective of the fragment's parent element, and what is between it and the holder. */
+typedef struct Walk {
+  double m[16];
+  const GLAY_FragmentTransform * perspective;
+  double perspective_x, perspective_y;
+  bool sticky, scrolled;
+} Walk;
+
+static GLAY_Result walk(GLAY_OofSolve * s, GLAY_AnchorIndex * ix, const GLAY_Fragment * f, double x, double y, double w,
+    double h, const Walk * in, GLAY_Error * error) {
+  const GLAY_Box * box = glay_fragment_box(f);
+  const GLAY_FragmentTransform * t = glay_fragment_transform(f);
+  const GMARK_CSS_Flow * flow = glay_fragment_flow(f);
+  const GLAY_FragmentScroll * sc = glay_fragment_scroll(f);
+  Walk down = *in;
+  GLAY_Result r;
+  if (t) {
+    double next[16], placed[16];
+    if (in->perspective) {
+      glay__matrix_about(placed, in->perspective->m, in->perspective_x, in->perspective_y);
+      glay__matrix_multiply(next, down.m, placed);
+      memcpy(down.m, next, sizeof next);
+    }
+    glay__matrix_about(placed, t->m, x, y);
+    glay__matrix_multiply(next, down.m, placed);
+    memcpy(down.m, next, sizeof next);
+  }
+  if (box && !glay_box_anonymous(box) && style_of(box)) {
+    Entry * e, * entries;
+    down.sticky = down.sticky || glay__position(s->props, style_of(box)) == GLAY_POSITION_STICKY;
+    entries = (Entry *)room(ix->allocator, ix->entries, &ix->capacity, ix->count, sizeof *ix->entries);
+    if (!entries) {
+      return oom(error);
+    }
+    ix->entries = entries;
+    e = &ix->entries[ix->count++];
+    e->box = box;
+    e->sticky = down.sticky;
+    e->scrolled = in->scrolled;
+    bounds(down.m, x, y, w, h, e);
+    down.perspective = NULL; /* an anonymous box or a line between keeps its parent element's */
+  }
+  if (glay_fragment_perspective(f)) {
+    down.perspective = glay_fragment_perspective(f);
+    down.perspective_x = x;
+    down.perspective_y = y;
+  }
+  down.scrolled = down.scrolled || (sc && sc->scroll_container);
+  for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+    const GLAY_Fragment * c = glay_fragment_child(f, i);
+    GLAY_LogicalRect in_f;
+    GLAY_PhysicalRect p;
+    GLAY_Unit width, height;
+    bool clamped = false;
+    if (glay_fragment_child_suppressed(f, i)) {
+      continue;
+    }
+    in_f.offset = glay_fragment_child_offset(f, i);
+    in_f.size = glay_fragment_size_in(c, flow);
+    if (glay_unit_from_px(w, &width, &clamped), glay_unit_from_px(h, &height, &clamped),
+        glay_logical_to_physical(flow, width, height, &in_f, &p, &clamped) != GLAY_OK) {
+      return internal(error, "A writing mode is outside markup's enumerations");
+    }
+    if ((r = walk(s, ix, c, x + glay_unit_to_px(p.x), y + glay_unit_to_px(p.y), glay_unit_to_px(p.width),
+             glay_unit_to_px(p.height), &down, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  return GLAY_OK;
+}
+
+/* Bring the index up to the holder builder's children. */
+static GLAY_Result update(GLAY_OofSolve * s, GLAY_AnchorIndex * ix, const GLAY_FragmentBuilder * builder, GLAY_Error * error) {
+  GLAY_Unit width = glay_flow_inline_is_horizontal(&s->flow) ? s->holder.inline_size : s->holder.block_size;
+  GLAY_Unit height = glay_flow_inline_is_horizontal(&s->flow) ? s->holder.block_size : s->holder.inline_size;
+  for (; ix->walked < glay__fragment_builder_child_count(builder); ix->walked++) {
+    GLAY_LogicalRect in_holder;
+    const GLAY_Fragment * c = glay__fragment_builder_child(builder, ix->walked, &in_holder.offset);
+    GLAY_PhysicalRect p;
+    Walk in;
+    bool clamped = false;
+    GLAY_Result r;
+    if (glay__fragment_builder_child_suppressed(builder, ix->walked)) {
+      continue;
+    }
+    in_holder.size = glay_fragment_size_in(c, &s->flow);
+    if (glay_logical_to_physical(&s->flow, width, height, &in_holder, &p, &clamped) != GLAY_OK) {
+      return internal(error, "A writing mode is outside markup's enumerations");
+    }
+    memset(&in, 0, sizeof in);
+    in.m[0] = in.m[5] = in.m[10] = in.m[15] = 1.0;
+    if ((r = walk(s, ix, c, glay_unit_to_px(p.x), glay_unit_to_px(p.y), glay_unit_to_px(p.width),
+             glay_unit_to_px(p.height), &in, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  return GLAY_OK;
+}
+
+/* ---- which box ---- */
+
+/* Whether two boxes are one element's (an inline box a block broke has a box for each part). */
+static bool same_box(const GLAY_Box * a, const GLAY_Box * b) {
+  return a == b || (glay_box_node(a) == glay_box_node(b) && glay_box_pseudo(a) == glay_box_pseudo(b) &&
+                       glay_box_mode(a) == glay_box_mode(b) && glay_box_node(a));
+}
+
+static bool absolutely_positioned(const GLAY_OofSolve * s, const GLAY_Box * box) {
+  GLAY_Position at;
+  if (glay_box_anonymous(box) || !style_of(box)) {
+    return false;
+  }
+  at = glay__box_position(s->props, box);
+  return at == GLAY_POSITION_ABSOLUTE || at == GLAY_POSITION_FIXED;
+}
+
+/* The box that is `box`'s containing block: NULL for the viewport. */
+static const GLAY_Box * containing_block(const GLAY_OofSolve * s, const GLAY_Box * box) {
+  const GLAY_Box * root = glay_box_tree_root(glay__box_tree(box));
+  bool fixed;
+  if (box == root) {
+    return NULL;
+  }
+  if (!absolutely_positioned(s, box)) {
+    return glay_box_parent(box);
+  }
+  fixed = glay__box_position(s->props, box) == GLAY_POSITION_FIXED;
+  for (const GLAY_Box * a = glay_box_parent(box); a; a = glay_box_parent(a)) {
+    const GLAY_Box * split;
+    bool absolute_here = false, fixed_here = false;
+    if (!glay_box_anonymous(a) && style_of(a)) {
+      glay__oof_contains(s->props, a, glay_box_mode(a) == s->inline_mode, &absolute_here, &fixed_here);
+      if (fixed ? fixed_here : absolute_here) {
+        return a;
+      }
+    }
+    for (split = glay__box_split_in(a); split; split = glay_box_parent(split)) {
+      if (!glay_box_anonymous(split) && glay_box_mode(split) == s->inline_mode) {
+        glay__oof_contains(s->props, split, true, &absolute_here, &fixed_here);
+        if (fixed ? fixed_here : absolute_here) {
+          return split;
+        }
+      }
+    }
+  }
+  return fixed ? NULL : root;
+}
+
+/* "laid out strictly before" (CSS Anchor Positioning 1, "acceptable anchor element"): the box itself, or a box that is
+   its containing block or further up, has `query`'s containing block and is not after it. */
+static bool laid_out_before(const GLAY_OofSolve * s, const GLAY_Box * anchor, const GLAY_Box * query) {
+  const GLAY_AnchorIndex * ix = s->anchors;
+  const GLAY_Box * cb = containing_block(s, query);
+  for (const GLAY_Box * x = anchor; x; x = containing_block(s, x)) {
+    if (containing_block(s, x) == cb) {
+      uint32_t mine = top_of(x), theirs = top_of(query);
+      if (mine != theirs) {
+        return mine < theirs;
+      }
+      return !absolutely_positioned(s, x) || ordinal(ix, x) < ordinal(ix, query);
+    }
+  }
+  return false;
+}
+
+/* Whether the list `v` of dashed identifiers holds `name`, or `v` is `all` where `all` counts. */
+static bool names(const GMARK_CSS_Value * v, const char * name, size_t length, bool all) {
+  size_t n = !v ? 0 : v->kind == GMARK_CSS_VAL_LIST ? v->child_count : 1;
+  for (size_t i = 0; i < n; i++) {
+    const GMARK_CSS_Value * item = v->kind == GMARK_CSS_VAL_LIST ? &v->children[i] : v;
+    if (!item->text.data) {
+      continue;
+    }
+    if (item->kind == GMARK_CSS_VAL_KEYWORD) {
+      if (all && item->text.length == 3 && glay__is_keyword(item, "all")) {
+        return true;
+      }
+    }
+    else if (item->text.length == length && !memcmp(item->text.data, name, length)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/* The nearest of `box` and the boxes round it whose anchor-scope covers `name` of tree scope `context`. */
+static const GLAY_Box * scope_of(const GLAY_OofSolve * s, const GLAY_Box * box, const char * name, size_t length,
+    uint32_t context) {
+  for (; box; box = glay_box_parent(box)) {
+    if (!glay_box_anonymous(box) && style_of(box) &&
+        names(gmark_css_computed_root(style_of(box), s->props->anchor_scope), name, length, true) &&
+        gmark_css_computed_declaration_context(style_of(box), s->props->anchor_scope) == context) {
+      return box;
+    }
+  }
+  return NULL;
+}
+
+/* Whether a reference of tree scope `from` loosely matches a name of tree scope `of`: its own, or one above it. */
+static bool loosely(const GLAY_OofSolve * s, uint32_t from, uint32_t of) {
+  if (from == of || !of) {
+    return true;
+  }
+  while (s->tree && s->tree->size >= offsetof(GLAY_StyledTree, tree_scope_parent) + sizeof s->tree->tree_scope_parent &&
+         s->tree->tree_scope_parent && from) {
+    uint32_t up = s->tree->tree_scope_parent(s->tree->user, from);
+    if (up >= from) {
+      break; /* a host's tree scope has a lower number than its shadow tree's */
+    }
+    if (up == of) {
+      return true;
+    }
+    from = up;
+  }
+  return false;
+}
+
+/* Whether `anchor` has the anchor name, as a reference of tree scope `context` from `query` sees it. */
+static bool named(const GLAY_OofSolve * s, const GLAY_Box * anchor, const GLAY_Box * query, const char * name, size_t length,
+    uint32_t context) {
+  uint32_t of;
+  if (!names(gmark_css_computed_root(style_of(anchor), s->props->anchor_name), name, length, false)) {
+    return false;
+  }
+  of = gmark_css_computed_declaration_context(style_of(anchor), s->props->anchor_name);
+  return loosely(s, context, of) && scope_of(s, anchor, name, length, of) == scope_of(s, glay_box_parent(query), name, length, of);
+}
+
+static bool indexed(const GLAY_AnchorIndex * ix, const GLAY_Box * box) {
+  for (size_t i = 0; i < ix->count; i++) {
+    if (same_box(ix->entries[i].box, box)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/* The target anchor element of `query` for a name (CSS Anchor Positioning 1, "target anchor element"): the nearest box
+   round it that has the name and is acceptable, else the last in tree order. NULL: none. */
+static const GLAY_Box * target(const GLAY_OofSolve * s, const GLAY_Box * query, const char * name, size_t length,
+    uint32_t context) {
+  const GLAY_AnchorIndex * ix = s->anchors;
+  const GLAY_Box * best = NULL;
+  size_t best_at = 0;
+  for (const GLAY_Box * a = glay_box_parent(query); a; a = glay_box_parent(a)) {
+    if (!glay_box_anonymous(a) && style_of(a) && named(s, a, query, name, length, context) && indexed(ix, a) &&
+        laid_out_before(s, a, query)) {
+      return a;
+    }
+  }
+  for (size_t i = 0; i < ix->count; i++) {
+    const GLAY_Box * box = ix->entries[i].box;
+    size_t at;
+    if (!named(s, box, query, name, length, context)) {
+      continue;
+    }
+    at = ordinal(ix, box);
+    if ((!best || at > best_at) && laid_out_before(s, box, query)) {
+      best = box;
+      best_at = at;
+    }
+  }
+  return best;
+}
+
+/* The implicit anchor element of `query` (CSS Anchor Positioning 1, "implicit anchor element"), where it is acceptable. */
+static const GLAY_Box * implicit(const GLAY_OofSolve * s, const GLAY_Box * query) {
+  const GLAY_AnchorIndex * ix = s->anchors;
+  GLAY_Node node = (GLAY_Node)glay_box_node(query);
+  if (glay_box_pseudo(query) == GLAY_PSEUDO_NONE) {
+    if (!s->tree || s->tree->size < offsetof(GLAY_StyledTree, implicit_anchor) + sizeof s->tree->implicit_anchor ||
+        !s->tree->implicit_anchor || !(node = s->tree->implicit_anchor(s->tree->user, node))) {
+      return NULL;
+    }
+  }
+  /* The box of `node` itself: a pseudo-element's originating element. */
+  for (size_t i = 0; i < ix->count; i++) {
+    const GLAY_Box * box = ix->entries[i].box;
+    if (box != query && glay_box_node(box) == node && glay_box_pseudo(box) == GLAY_PSEUDO_NONE &&
+        laid_out_before(s, box, query)) {
+      return box;
+    }
+  }
+  return NULL;
+}
+
+/* The default anchor element of `query` (CSS Anchor Positioning 1, 'position-anchor'). NULL: none. */
+static const GLAY_Box * default_anchor(const GLAY_OofSolve * s, const GLAY_Box * query) {
+  const GMARK_CSS_Computed_Style * style = style_of(query);
+  const GMARK_CSS_Value * v = value_of(style, s->props->position_anchor);
+  if (!v || glay__is_keyword(v, "none") || glay__is_keyword(v, "normal")) {
+    /* `normal` is `none` where position-area is, which is the only position-area box generation lets through. */
+    return NULL;
+  }
+  if (glay__is_keyword(v, "auto")) {
+    return implicit(s, query);
+  }
+  if (glay__is_keyword(v, "match-parent")) {
+    const GLAY_Box * parent = glay_box_parent(query), * found;
+    while (parent && glay_box_anonymous(parent)) {
+      parent = glay_box_parent(parent);
+    }
+    if (glay_box_pseudo(query) != GLAY_PSEUDO_NONE) {
+      for (size_t i = 0; i < s->anchors->count; i++) {
+        const GLAY_Box * box = s->anchors->entries[i].box;
+        if (glay_box_node(box) == glay_box_node(query) && glay_box_pseudo(box) == GLAY_PSEUDO_NONE) {
+          parent = box;
+          break;
+        }
+      }
+    }
+    /* Only an absolutely positioned box has a default anchor element. */
+    if (!parent || !style_of(parent) || !absolutely_positioned(s, parent) || !(found = default_anchor(s, parent))) {
+      return NULL;
+    }
+    return laid_out_before(s, found, query) ? found : NULL;
+  }
+  return v->text.data ? target(s, query, v->text.data, v->text.length,
+                            gmark_css_computed_declaration_context(style, s->props->position_anchor))
+                      : NULL;
+}
+
+/* ---- the functions' values ---- */
+
+GLAY_Result glay__anchor_begin(GLAY_OofSolve * s, const GLAY_FragmentBuilder * builder, const GLAY_Box * box,
+    const GLAY_PhysicalRect * cb, GLAY_AnchorQuery * q, GLAY_Error * error) {
+  GLAY_AnchorIndex * ix;
+  GLAY_Result r;
+  memset(q, 0, sizeof *q);
+  if ((r = index_of(s, &ix, error)) != GLAY_OK || (r = update(s, ix, builder, error)) != GLAY_OK) {
+    return r;
+  }
+  q->solve = s;
+  q->box = box;
+  q->style = style_of(box);
+  q->cb[0] = glay_unit_to_px(cb->x);
+  q->cb[1] = glay_unit_to_px(cb->y);
+  q->cb[2] = glay_unit_to_px(glay_unit_add(cb->x, cb->width, s->clamped));
+  q->cb[3] = glay_unit_to_px(glay_unit_add(cb->y, cb->height, s->clamped));
+  q->zoom = gmark_css_computed_effective_zoom(q->style);
+  q->standard = default_anchor(s, box);
+  return GLAY_OK;
+}
+
+/* One anchor() or anchor-size() of the property being resolved. */
+typedef struct Use {
+  GLAY_AnchorQuery * q;
+  GLAY_AnchorSlot slot;
+  uint32_t context;
+} Use;
+
+/* Whether the start side of `flow` on physical axis `a` is the left or top one. */
+static bool start_is_low(const GMARK_CSS_Flow * flow, int a) {
+  int inline_axis = glay_flow_inline_is_horizontal(flow) ? 0 : 1;
+  GMARK_CSS_Side side = a == inline_axis ? gmark_css_flow_inline_side(flow, false) : gmark_css_flow_block_side(flow, false);
+  return side == GMARK_CSS_SIDE_LEFT || side == GMARK_CSS_SIDE_TOP;
+}
+
+static bool function_px(void * user, const GMARK_CSS_Anchor_Function * f, double * px) {
+  Use * u = (Use *)user;
+  GLAY_AnchorQuery * q = u->q;
+  GLAY_OofSolve * s = q->solve;
+  const GLAY_Box * anchor;
+  Entry at = {0};
+  bool found = false, sticky = false, scrolled = false;
+  int axis = u->slot.axis;
+  GMARK_CSS_Flow own = gmark_css_computed_flow(q->style);
+  anchor = f->name.length ? target(s, q->box, f->name.data, f->name.length, u->context) : q->standard;
+  if (!anchor) {
+    return false;
+  }
+  /* A fragmented anchor box is the rectangle bounding its fragments. */
+  for (size_t i = 0; i < s->anchors->count; i++) {
+    const Entry * e = &s->anchors->entries[i];
+    if (!same_box(e->box, anchor)) {
+      continue;
+    }
+    if (!found) {
+      at = *e;
+      found = true;
+    }
+    else {
+      at.x0 = e->x0 < at.x0 ? e->x0 : at.x0;
+      at.y0 = e->y0 < at.y0 ? e->y0 : at.y0;
+      at.x1 = e->x1 > at.x1 ? e->x1 : at.x1;
+      at.y1 = e->y1 > at.y1 ? e->y1 : at.y1;
+    }
+    sticky = sticky || e->sticky;
+    scrolled = scrolled || e->scrolled;
+  }
+  if (!found) {
+    return false;
+  }
+  if (sticky) {
+    q->refused = "an anchor function whose anchor is under position: sticky";
+  }
+  else if (q->standard && (scrolled || (s->viewport && glay__box_position(s->props, q->box) == GLAY_POSITION_FIXED &&
+                                            glay__box_position(s->props, anchor) != GLAY_POSITION_FIXED))) {
+    q->refused = "an anchor-positioned box whose anchor scrolls apart from it";
+  }
+  if (f->is_size) {
+    bool horizontal;
+    switch (f->size) {
+    case GMARK_CSS_ANCHOR_SIZE_WIDTH:
+      horizontal = true;
+      break;
+    case GMARK_CSS_ANCHOR_SIZE_HEIGHT:
+      horizontal = false;
+      break;
+    case GMARK_CSS_ANCHOR_SIZE_BLOCK:
+      horizontal = !glay_flow_inline_is_horizontal(&s->flow);
+      break;
+    case GMARK_CSS_ANCHOR_SIZE_INLINE:
+      horizontal = glay_flow_inline_is_horizontal(&s->flow);
+      break;
+    case GMARK_CSS_ANCHOR_SIZE_SELF_BLOCK:
+      horizontal = !glay_flow_inline_is_horizontal(&own);
+      break;
+    case GMARK_CSS_ANCHOR_SIZE_SELF_INLINE:
+      horizontal = glay_flow_inline_is_horizontal(&own);
+      break;
+    default:
+      horizontal = axis == 0;
+      break;
+    }
+    *px = (horizontal ? at.x1 - at.x0 : at.y1 - at.y0) / q->zoom;
+    return true;
+  }
+  {
+    bool low_property = u->slot.side == GMARK_CSS_SIDE_LEFT || u->slot.side == GMARK_CSS_SIDE_TOP;
+    double low = axis ? at.y0 : at.x0, high = axis ? at.y1 : at.x1, edge, fraction = 0.0;
+    bool percentage = false;
+    const GMARK_CSS_Flow * flow = &s->flow;
+    bool from_start = false;
+    if (u->slot.side < 0) {
+      return false;
+    }
+    switch (f->side) {
+    case GMARK_CSS_ANCHOR_SIDE_LEFT:
+    case GMARK_CSS_ANCHOR_SIDE_TOP:
+      edge = low;
+      break;
+    case GMARK_CSS_ANCHOR_SIDE_RIGHT:
+    case GMARK_CSS_ANCHOR_SIDE_BOTTOM:
+      edge = high;
+      break;
+    case GMARK_CSS_ANCHOR_SIDE_INSIDE:
+      edge = low_property ? low : high;
+      break;
+    case GMARK_CSS_ANCHOR_SIDE_OUTSIDE:
+      edge = low_property ? high : low;
+      break;
+    case GMARK_CSS_ANCHOR_SIDE_SELF_START:
+      flow = &own;
+      from_start = true;
+      break;
+    case GMARK_CSS_ANCHOR_SIDE_START:
+      from_start = true;
+      break;
+    case GMARK_CSS_ANCHOR_SIDE_SELF_END:
+      flow = &own;
+      from_start = true;
+      fraction = 1.0;
+      break;
+    case GMARK_CSS_ANCHOR_SIDE_END:
+      from_start = true;
+      fraction = 1.0;
+      break;
+    case GMARK_CSS_ANCHOR_SIDE_CENTER:
+      from_start = true;
+      fraction = 0.5;
+      break;
+    case GMARK_CSS_ANCHOR_SIDE_PERCENTAGE:
+      from_start = true;
+      percentage = true;
+      break;
+    default:
+      return false;
+    }
+    if (from_start) {
+      double along = fraction * (high - low);
+      if (percentage) {
+        /* The percentage of the anchor's extent, resolved by markup (design.md §2.1). */
+        GMARK_CSS_Value pct;
+        memset(&pct, 0, sizeof pct);
+        pct.kind = GMARK_CSS_VAL_PERCENTAGE;
+        pct.number = f->side_percentage;
+        if (!gmark_css_percentage_resolve(&pct, high - low, &along)) {
+          return false;
+        }
+      }
+      edge = start_is_low(flow, axis) ? low + along : high - along;
+    }
+    *px = (low_property ? edge - q->cb[axis] : q->cb[axis + 2] - edge) / q->zoom;
+    return true;
+  }
+}
+
+GLAY_Result glay__anchor_length(GLAY_AnchorQuery * q, GMARK_CSS_Property_Id property, const GMARK_CSS_Value * v,
+    GLAY_AnchorSlot slot, GLAY_Unit basis, GLAY_Unit * out, bool * valid, GLAY_Error * error) {
+  GMARK_CSS_Math_Env env;
+  GMARK_CSS_Status status;
+  Use u;
+  double px = 0.0;
+  bool resolved = false;
+  u.q = q;
+  u.slot = slot;
+  u.context = gmark_css_computed_declaration_context(q->style, property);
+  memset(&env, 0, sizeof env);
+  env.user = &u;
+  env.anchor = function_px;
+  env.has_percent_basis = true;
+  env.percent_basis = glay_unit_to_px(basis) / q->zoom;
+  status = gmark_css_value_resolve_length(v, &env, NULL, &px, &resolved);
+  if (status == GMARK_CSS_E_OOM) {
+    return oom(error);
+  }
+  if (status != GMARK_CSS_OK) {
+    return internal(error, "markup refused to resolve an anchor function");
+  }
+  /* A function that cannot be resolved, with no fallback, makes the declaration invalid at computed-value time. */
+  *valid = resolved;
+  *out = glay_unit_zero();
+  if (resolved) {
+    (void)glay_unit_from_px(px * q->zoom, out, q->solve->clamped);
+  }
+  return GLAY_OK;
+}

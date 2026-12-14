@@ -223,3 +223,6 @@ wrap-inside	not-a-length	not-a-length
 writing-mode	not-a-length	not-a-length
 z-index	not-a-length	not-a-length
 zoom	not-a-length	not-a-length
+anchor-name	not-a-length	not-a-length
+anchor-scope	not-a-length	not-a-length
+position-anchor	not-a-length	not-a-length

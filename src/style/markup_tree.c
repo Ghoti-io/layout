@@ -59,6 +59,8 @@ struct GLAY_MarkupTree {
   void * html_rendering_user;
   GLAY_MarkupTopLayerFn top_layer;
   void * top_layer_user;
+  GLAY_MarkupImplicitAnchorFn implicit_anchor;
+  void * implicit_anchor_user;
   GMARK_CSS_Property_Id overlay; // the registry's `overlay` (only with a registry)
   GMARK_CSS_Status last_status;
   char * shape_path; // the last url_shape()'s path data, the document's allocator's; NULL none
@@ -295,6 +297,11 @@ static GLAY_Result default_summary(GLAY_MarkupTree * a, const GMARK_Tree_Node * 
   }
   *out = s;
   return GLAY_OK;
+}
+
+static GLAY_Node cb_implicit_anchor(void * user, GLAY_Node element) {
+  const GLAY_MarkupTree * a = (const GLAY_MarkupTree *)user;
+  return (GLAY_Node)a->implicit_anchor(a->implicit_anchor_user, (const GMARK_Tree_Node *)element);
 }
 
 static GLAY_Node cb_top_layer(void * user, size_t index) {
@@ -1002,6 +1009,8 @@ GLAY_Result glay_markup_tree_create(const GLAY_MarkupTreeOptions * options, GLAY
   a->html_rendering_user = OPTION_HAS(html_rendering_user) ? options->html_rendering_user : NULL;
   a->top_layer = OPTION_HAS(top_layer) ? options->top_layer : NULL;
   a->top_layer_user = OPTION_HAS(top_layer_user) ? options->top_layer_user : NULL;
+  a->implicit_anchor = OPTION_HAS(implicit_anchor) ? options->implicit_anchor : NULL;
+  a->implicit_anchor_user = OPTION_HAS(implicit_anchor_user) ? options->implicit_anchor_user : NULL;
   a->registry = OPTION_HAS(registry) ? options->registry : NULL;
   if (a->registry && OPTION_HAS(conditions) && options->conditions) {
     a->base = *options->conditions;
@@ -1030,6 +1039,7 @@ GLAY_Result glay_markup_tree_create(const GLAY_MarkupTreeOptions * options, GLAY
   a->table.html_rendering = cb_html_rendering;
   a->table.style_with_parents = cb_style_with_parents;
   a->table.top_layer = a->top_layer ? cb_top_layer : NULL;
+  a->table.implicit_anchor = a->implicit_anchor ? cb_implicit_anchor : NULL;
   if (a->registry) {
     GMARK_CSS_Status st;
     GLAY_Result r;

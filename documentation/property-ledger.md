@@ -11,7 +11,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 155 |
 | none | 153 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 220 |
+| implemented | 223 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 252 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -107,8 +107,8 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `align-self` | css-align | layout | 3,4,6 | - | implemented (not-a-length, not-a-length) |  | block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6) |
 | `alignment-baseline` | css-inline | layout | 3 | - | implemented (not-a-length, not-a-length) |  | the baseline model: a box aligned by its baseline of the kind named, from layout-inline's baseline tables |
 | `all` | css-cascade | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
-| `anchor-name` | css-anchor-position | layout | 4 | - | refused |  |  |
-| `anchor-scope` | css-anchor-position | layout | 4 | - | refused |  |  |
+| `anchor-name` | css-anchor-position | layout | 4 | - | implemented (not-a-length, not-a-length) |  |  |
+| `anchor-scope` | css-anchor-position | layout | 4 | - | implemented (not-a-length, not-a-length) |  |  |
 | `animation` | css-animations | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `animation-composition` | css-animations-2 | none | - | - |  |  | animation; markup gives the computed style at a moment |
 | `animation-delay` | css-animations-2 | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
@@ -616,7 +616,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `pointer-timeline-axis` | pointer-animations | none | - | - |  |  | animation; markup gives the computed style at a moment |
 | `pointer-timeline-name` | pointer-animations | none | - | - |  |  | animation; markup gives the computed style at a moment |
 | `position` | css-position | layout | 4 | 5 | implemented (not-a-length, not-a-length) |  | paint order puts positioned boxes in their own layers; fixed and sticky offsets are scene transforms |
-| `position-anchor` | css-anchor-position | layout | 4 | - | refused |  |  |
+| `position-anchor` | css-anchor-position | layout | 4 | - | implemented (not-a-length, not-a-length) |  |  |
 | `position-area` | css-anchor-position | layout | 4 | - | refused |  |  |
 | `position-try` | css-anchor-position | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `position-try-fallbacks` | css-anchor-position | layout | 4 | - | refused |  |  |

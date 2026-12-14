@@ -120,6 +120,14 @@ GLAY_Result f_url_shape(void *, GLAY_Node, const char *, size_t, double, double,
   return GLAY_OK;
 }
 
+GLAY_Node f_implicit_anchor(void *, GLAY_Node) {
+  return nullptr;
+}
+
+uint32_t f_tree_scope_parent(void *, uint32_t) {
+  return 0;
+}
+
 GLAY_Node f_top_layer(void *, size_t) {
   return nullptr;
 }
@@ -155,6 +163,8 @@ GLAY_StyledTree full(Fake * f) {
   t.url_shape = f_url_shape;
   t.element_name = f_element_name;
   t.top_layer = f_top_layer;
+  t.implicit_anchor = f_implicit_anchor;
+  t.tree_scope_parent = f_tree_scope_parent;
   return t;
 }
 
@@ -182,6 +192,8 @@ void clear(GLAY_StyledTree & t, GLAY_StyledCallback cb) {
   case GLAY_STYLED_CB_URL_SHAPE: t.url_shape = nullptr; break;
   case GLAY_STYLED_CB_ELEMENT_NAME: t.element_name = nullptr; break;
   case GLAY_STYLED_CB_TOP_LAYER: t.top_layer = nullptr; break;
+  case GLAY_STYLED_CB_IMPLICIT_ANCHOR: t.implicit_anchor = nullptr; break;
+  case GLAY_STYLED_CB_TREE_SCOPE_PARENT: t.tree_scope_parent = nullptr; break;
   case GLAY_STYLED_CB_COUNT: break;
   }
 }
@@ -211,6 +223,8 @@ size_t size_before(GLAY_StyledCallback cb) {
   case GLAY_STYLED_CB_URL_SHAPE: return offsetof(GLAY_StyledTree, url_shape);
   case GLAY_STYLED_CB_ELEMENT_NAME: return offsetof(GLAY_StyledTree, element_name);
   case GLAY_STYLED_CB_TOP_LAYER: return offsetof(GLAY_StyledTree, top_layer);
+  case GLAY_STYLED_CB_IMPLICIT_ANCHOR: return offsetof(GLAY_StyledTree, implicit_anchor);
+  case GLAY_STYLED_CB_TREE_SCOPE_PARENT: return offsetof(GLAY_StyledTree, tree_scope_parent);
   case GLAY_STYLED_CB_COUNT: break;
   }
   return 0;
@@ -236,7 +250,7 @@ GLAY_Replaced replaced_ok() {
 TEST(StyledTree, CallbackNames) {
   const char * want[] = {"root", "parent", "first_child", "next_sibling", "kind", "style", "text", "replaced", "html_name",
       "counter_style", "lang", "image", "html_rendering", "style_with_parents", "containers", "container_reads", "container_style",
-      "feature_values", "media_assumed", "url_shape", "element_name", "top_layer"};
+      "feature_values", "media_assumed", "url_shape", "element_name", "top_layer", "implicit_anchor", "tree_scope_parent"};
   ASSERT_EQ(sizeof want / sizeof want[0], static_cast<size_t>(GLAY_STYLED_CB_COUNT));
   for (int i = 0; i < GLAY_STYLED_CB_COUNT; ++i) {
     EXPECT_STREQ(glay_styled_callback_name(static_cast<GLAY_StyledCallback>(i)), want[i]);
@@ -280,7 +294,8 @@ TEST(StyledTree, CheckNamesEachMissingCallback) {
         cb == GLAY_STYLED_CB_LANG || cb == GLAY_STYLED_CB_IMAGE || cb == GLAY_STYLED_CB_HTML_RENDERING ||
         cb == GLAY_STYLED_CB_STYLE_WITH_PARENTS || cb == GLAY_STYLED_CB_CONTAINERS || cb == GLAY_STYLED_CB_CONTAINER_READS ||
         cb == GLAY_STYLED_CB_CONTAINER_STYLE || cb == GLAY_STYLED_CB_FEATURE_VALUES || cb == GLAY_STYLED_CB_MEDIA_ASSUMED ||
-        cb == GLAY_STYLED_CB_URL_SHAPE || cb == GLAY_STYLED_CB_ELEMENT_NAME || cb == GLAY_STYLED_CB_TOP_LAYER) {
+        cb == GLAY_STYLED_CB_URL_SHAPE || cb == GLAY_STYLED_CB_ELEMENT_NAME || cb == GLAY_STYLED_CB_TOP_LAYER ||
+        cb == GLAY_STYLED_CB_IMPLICIT_ANCHOR || cb == GLAY_STYLED_CB_TREE_SCOPE_PARENT) {
       EXPECT_EQ(got, GLAY_OK) << glay_styled_callback_name(cb) << " is optional";
       continue;
     }

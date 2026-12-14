@@ -415,7 +415,7 @@ by hand, in the same way.
 | Inline layout: paragraphs built and placed through layout-inline, `::first-line`, `::first-letter`, `initial-letter`, the text properties | 3 | built (3.3a to 3.3f) |
 | Inline layout in vertical writing modes: columns, `text-orientation`, `text-combine-upright`, the central baseline | 3 | built (3.3g; `initial-letter` in columns 3.9f, §12) |
 | The bidirectional algorithm in lines: `unicode-bidi` and `direction` on inline boxes and block containers, inline boxes split by reordering | 3 | built (3.3g, 3.9e1, 3.9f: in quirks and limited-quirks mode too, §12) |
-| Intrinsic sizing: the measure operation, contributions, the intrinsic size keywords and functions in both axes | 3 | built (3.5), `calc-size()` (3.9e3); `anchor-size()` is 4's |
+| Intrinsic sizing: the measure operation, contributions, the intrinsic size keywords and functions in both axes | 3 | built (3.5), `calc-size()` (3.9e3) |
 | Cyclic percentage: a preferred size percentage inside a measure | 3 | behaves as `auto` (CSS Sizing 3, 5.2.1); built (3.5) |
 | Cyclic percentage: a max size percentage inside a measure | 3 | behaves as `none`; built (3.5) |
 | Cyclic percentage: a min size percentage inside a measure | 3 | resolves against zero; built (3.5) |
@@ -1123,8 +1123,7 @@ block box and `run-in ruby` a run-in, each the principal box of a ruby. Every ot
 value is refused with the step that builds it: flex and grid (6); tables (7); `inline math` and `block math` on a MathML element (8; on any other element markup computes them to `inline` and `block`, CSS Display 3, 2.6). MathML Core's default displays come from the CSS modules' user agent sheet: `block math` on every MathML element but the `math` root, and `inline-table`, `table-row` and `table-cell` on `mtable`, `mtr` and `mtd`, which are tables (7), so an `mtable` is refused as a table and never laid out as a math or a block box. A replaced element, and an
 element whose `content` is a single image, which makes it one (CSS Generated
 Content 3; on an element any other `content` has no effect), make a replaced
-box (below, "Replaced elements"). Also refused: `anchor-size()` in a sizing
-property (4); a
+box (below, "Replaced elements"). Also refused: a
 property the property ledger refuses (§9), except an inline one, which is
 refused only where it is set in an inline formatting context. Text is inline
 content (below).
@@ -4272,6 +4271,28 @@ constrained where all its fragments are and they move as one, carrying what it
 holds. A sticky inline box that a
 block breaks is refused (step 4). A `scroll-state(stuck)` container query is
 answered from the same shifts.
+
+*Anchor positioning* (CSS Anchor Positioning 1). An absolutely positioned box
+names other boxes (`anchor-name`, scoped by `anchor-scope` and by the tree of
+the declaration) in `anchor()` and `anchor-size()`, or takes one as its default
+anchor (`position-anchor`). The implicit anchor element, a popover's invoker,
+is the caller's (`GLAY_StyledTree::implicit_anchor`); a pseudo-element's is its
+originating element. The containing block that solves a box finds its anchors
+among what it has placed so far, and lays its out-of-flow boxes out in the
+order that makes an anchor be placed before what is anchored to it: top layer
+order, then tree order, the viewport's fixed boxes last. A box is an acceptable
+anchor only where it is laid out strictly before the positioned box. The anchor
+rectangle is the bounding rectangle of the anchor's fragments where they are
+drawn: relative offsets and transforms included. Markup resolves each value,
+asking layout for each function (`GMARK_CSS_Math_Env::anchor`); a property
+whose function has no anchor and no fallback is invalid at computed-value time
+and behaves as its initial value. What the functions came to is kept on the
+box, so that an anchor that moves or changes size lays the box out again, and a
+box laid out after an edit is what a first layout would give. Refused, at their
+own names: an anchor under `position: sticky` or scrolling apart from the box,
+and a default anchor in a containing block that is a scroll container (both
+need scroll compensation); and `anchor-size()` inside a `calc-size()`
+calculation.
 
 *The top layer* (step 4; CSS Positioned Layout 4) is the caller's ordered list
 of elements (`GLAY_StyledTree`'s `top_layer`): what `showModal()`,

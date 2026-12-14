@@ -333,7 +333,73 @@ static Align alignment(const GLAY_FlowProps * props, const Geometry * g, const G
   return out;
 }
 
-static GLAY_Result geometry(const GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_FragmentBuilder * builder, Geometry * g,
+/* One inset of the box on axis `a`, its anchor functions resolved (glay__inset() where it has none). */
+static GLAY_Result inset(const GLAY_OofSolve * s, GLAY_AnchorQuery * q, const Geometry * g, int a, GMARK_CSS_Side side,
+    bool * set, GLAY_Unit * out, GLAY_Error * error) {
+  GMARK_CSS_Property_Id id = s->props->inset[side];
+  const GMARK_CSS_Value * v = glay__value_single(gmark_css_computed_root(g->style, id));
+  GLAY_AnchorSlot slot;
+  if (!q || !glay__value_anchored(v)) {
+    return glay__inset(g->style, id, &g->cb_size[a], set, out, s->clamped, error);
+  }
+  slot.axis = a;
+  slot.side = (int)side;
+  return glay__anchor_length(q, id, v, slot, g->cb_size[a], out, set, error);
+}
+
+/* Resolve the anchor functions of the box's sizes and margins, which its own layout reads (glay__box_set_anchored()).
+   One that is invalid at computed-value time leaves its property at the initial value. */
+static GLAY_Result anchored_values(const GLAY_OofSolve * s, GLAY_AnchorQuery * q, const Geometry * g,
+    GLAY_Unit cb_inline, GLAY_Error * error) {
+  const GLAY_FlowProps * props = s->props;
+  GMARK_CSS_Property_Id ids[GLAY_ANCHOR_SIZES + 4];
+  GLAY_Anchored anchored;
+  size_t n = 0;
+  GLAY_Result r;
+  memset(&anchored, 0, sizeof anchored);
+  glay__anchor_sizes(props, ids);
+  for (int m = 0; m < 4; m++) {
+    ids[GLAY_ANCHOR_SIZES + m] = props->margin[m];
+  }
+  for (int i = 0; i < GLAY_ANCHOR_SIZES + 4; i++) {
+    const GMARK_CSS_Value * v = glay__value_single(gmark_css_computed_root(g->style, ids[i])), * basis = NULL;
+    bool margin = i >= GLAY_ANCHOR_SIZES, valid;
+    /* width, height, then the minimums, then the maximums, in pairs. */
+    GLAY_AnchorSlot slot = {margin ? (i - GLAY_ANCHOR_SIZES == GMARK_CSS_SIDE_LEFT || i - GLAY_ANCHOR_SIZES == GMARK_CSS_SIDE_RIGHT ? 0 : 1)
+                                   : (ids[i] == props->width || ids[i] == props->min_width || ids[i] == props->max_width ? 0 : 1),
+        -1};
+    GLAY_Unit used;
+    if (!glay__value_anchored(v)) {
+      continue;
+    }
+    while (gmark_css_calc_size_parts(v, &basis, NULL) && basis) {
+      v = glay__value_single(basis);
+    }
+    if (!glay__value_anchored(v)) {
+      q->refused = "anchor-size() in a calc-size() calculation";
+      return GLAY_OK;
+    }
+    if ((glay__is_function(v, "fit-content") || glay__is_function(v, "stretch")) && v->child_count == 1) {
+      v = &v->children[0];
+    }
+    if ((r = glay__anchor_length(q, ids[i], v, slot, margin ? cb_inline : g->cb_size[slot.axis], &used, &valid, error)) !=
+        GLAY_OK) {
+      return r;
+    }
+    anchored.items[n].property = ids[i];
+    anchored.items[n].state = valid ? GLAY_ANCHORED_PX
+        : ids[i] == props->max_width || ids[i] == props->max_height ? GLAY_ANCHORED_NONE : GLAY_ANCHORED_AUTO;
+    if (valid) {
+      anchored.items[n].value.kind = GMARK_CSS_VAL_DIMENSION;
+      anchored.items[n].value.unit = GMARK_CSS_UNIT_PX;
+      anchored.items[n].value.number = glay_unit_to_px(used) / q->zoom;
+    }
+    n++;
+  }
+  return glay__box_set_anchored(q->box, n ? &anchored : NULL, n ? sizeof anchored : 0, error);
+}
+
+static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_FragmentBuilder * builder, Geometry * g,
     GLAY_Error * error) {
   static const GMARK_CSS_Flow physical_flow = {
       GMARK_CSS_WRITING_MODE_HORIZONTAL_TB, GMARK_CSS_DIRECTION_LTR, GMARK_CSS_TEXT_ORIENTATION_MIXED};
@@ -343,6 +409,8 @@ static GLAY_Result geometry(const GLAY_OofSolve * s, const GLAY_Oof * e, const G
   GLAY_LogicalRect rect;
   const GMARK_CSS_Computed_Style * items = NULL;
   bool horizontal = inline_axis(&s->flow) == 0;
+  GLAY_AnchorQuery q;
+  bool anchored;
   GLAY_Result r;
   memset(g, 0, sizeof *g);
   g->style = (const GMARK_CSS_Computed_Style *)glay_box_style(e->box);
@@ -366,9 +434,20 @@ static GLAY_Result geometry(const GLAY_OofSolve * s, const GLAY_Oof * e, const G
   g->cb_size[0] = cb.width;
   g->cb_size[1] = cb.height;
   cb_inline_size = g->cb_size[g->cb_inline];
+  anchored = glay__style_anchored(props, g->style);
+  if (anchored) {
+    if ((r = glay__anchor_begin(s, builder, e->box, &cb, &q, error)) != GLAY_OK ||
+        (r = anchored_values(s, &q, g, cb_inline_size, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  else if (glay__box_anchored(e->box) &&
+      (r = glay__box_set_anchored(e->box, NULL, 0, error)) != GLAY_OK) {
+    return r;
+  }
   {
     /* The margins' percentages are of the containing block's inline size, on every side. */
-    if ((r = glay__read_margins(props, g->style, &physical_flow, cb_inline_size, &g->margin_low[0], &g->margin_high[0],
+    if ((r = glay__box_read_margins(props, e->box, g->style, &physical_flow, cb_inline_size, &g->margin_low[0], &g->margin_high[0],
              &g->margin_low[1], &g->margin_high[1], s->clamped, error)) != GLAY_OK) {
       return r;
     }
@@ -384,10 +463,8 @@ static GLAY_Result geometry(const GLAY_OofSolve * s, const GLAY_Oof * e, const G
     static const GMARK_CSS_Side high_side[2] = {GMARK_CSS_SIDE_RIGHT, GMARK_CSS_SIDE_BOTTOM};
     GLAY_Unit low, high, static_low = a ? at.y : at.x, static_size = a ? at.height : at.width;
     GLAY_Unit cb_end = glay_unit_add(g->cb_low[a], g->cb_size[a], s->clamped);
-    if ((r = glay__inset(g->style, props->inset[low_side[a]], &g->cb_size[a], &g->set_low[a], &low, s->clamped, error)) !=
-            GLAY_OK ||
-        (r = glay__inset(g->style, props->inset[high_side[a]], &g->cb_size[a], &g->set_high[a], &high, s->clamped, error)) !=
-            GLAY_OK) {
+    if ((r = inset(s, anchored ? &q : NULL, g, a, low_side[a], &g->set_low[a], &low, error)) != GLAY_OK ||
+        (r = inset(s, anchored ? &q : NULL, g, a, high_side[a], &g->set_high[a], &high, error)) != GLAY_OK) {
       return r;
     }
     g->align[a] = alignment(props, g, &g->cb_flow, NULL, a);
@@ -444,6 +521,13 @@ static GLAY_Result geometry(const GLAY_OofSolve * s, const GLAY_Oof * e, const G
     g->stretch[a] = g->set_low[a] && g->set_high[a] &&
         (g->align[a].stretch || (g->align[a].side == SIDE_NORMAL && !g->replaced));
   }
+  if (anchored && q.refused) {
+    g->refused = q.refused;
+  }
+  else if (anchored && q.standard && s->scrolls && !(s->viewport && g->position == GLAY_POSITION_FIXED)) {
+    /* The scrollable containing block takes the place of the local one (CSS Anchor Positioning 1, 'position-anchor'). */
+    g->refused = "an anchor-positioned box whose containing block is a scroll container";
+  }
   return GLAY_OK;
 }
 
@@ -490,15 +574,15 @@ static GLAY_Result ask(GLAY_OofSolve * s, GLAY_ModeStep * step, const GLAY_Box *
     glay_step_layout(step, box, &s->space);
     return GLAY_OK;
   }
-  if ((r = glay__read_size(g->style, glay__axis_property(props, &g->flow, true, 0), &own[0], error)) != GLAY_OK ||
-      (r = glay__read_size(g->style, glay__axis_property(props, &g->flow, false, 0), &own[1], error)) != GLAY_OK) {
+  if ((r = glay__box_read_size(box, g->style, glay__axis_property(props, &g->flow, true, 0), &own[0], error)) != GLAY_OK ||
+      (r = glay__box_read_size(box, g->style, glay__axis_property(props, &g->flow, false, 0), &own[1], error)) != GLAY_OK) {
     return r;
   }
   if (glay__aspect_ratio(props, g->style, &ratio, &ratio_border)) {
     /* CSS Sizing 4, 5.1 and CSS Positioned Layout 3, 4: with a preferred aspect ratio, `normal` stretches one axis only,
        and the ratio gives the other; an explicit `stretch` is as written. */
-    bool auto_inline = own[0].kind == GLAY_SV_AUTO || own[0].kind == GLAY_SV_REFUSED;
-    bool auto_block = own[1].kind == GLAY_SV_AUTO || own[1].kind == GLAY_SV_REFUSED;
+    bool auto_inline = own[0].kind == GLAY_SV_AUTO;
+    bool auto_block = own[1].kind == GLAY_SV_AUTO;
     if (auto_block && !auto_inline) {
       g->stretch[b] = g->stretch[b] && g->align[b].stretch;
     }
@@ -519,7 +603,7 @@ static GLAY_Result ask(GLAY_OofSolve * s, GLAY_ModeStep * step, const GLAY_Box *
   {
     GLAY_Size basis = definite(g->cb_size[i]), block_basis = definite(g->cb_size[b]);
     GLAY_Size block_avail = definite(margin_box_room(g, b, s->clamped));
-    if ((r = glay__fit_inline_size(props, g->style, &g->flow, &cb_inline, &basis, &block_basis, &block_avail, &letter, NULL,
+    if ((r = glay__fit_inline_size(props, box, g->style, &g->flow, &cb_inline, &basis, &block_basis, &block_avail, &letter, NULL,
              margin_box_room(g, i, s->clamped), s->sized ? &s->sizes : NULL, g->stretch[i], &used, &needs, s->clamped,
              error)) != GLAY_OK) {
       return r;
@@ -692,9 +776,13 @@ GLAY_Result glay__oof_run(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_Fragment
   GLAY_Result r;
   *waiting = false;
   for (; s->next < list->count; s->next++) {
-    const GLAY_Box * box = list->items[s->next].box;
+    const GLAY_Box * box;
     Geometry g;
     GLAY_Position position;
+    if (!s->asked && (r = glay__anchor_order(s, list, error)) != GLAY_OK) {
+      return r;
+    }
+    box = list->items[s->next].box;
     if (list->items[s->next].done) {
       continue;
     }

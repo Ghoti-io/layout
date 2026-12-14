@@ -344,6 +344,8 @@ static void block_free(const GLAY_Allocator * a, BlockLocal * l) {
     a->free_fn(a->ctx, l->columns.at);
     a->free_fn(a->ctx, l->atoms);
     glay_layout_result_unref(l->marker_res);
+    glay__anchor_free(l->solve.anchors);
+    l->solve.anchors = NULL;
     glay__oof_free(a, &l->oof);
     a->free_fn(a->ctx, l->refusals);
     a->free_fn(a->ctx, l);
@@ -591,7 +593,7 @@ static GLAY_Result orthogonal_child_size(const GLAY_FlowProps * props, GLAY_Mode
     basis.kind = GLAY_SIZE_DEFINITE;
     basis.value = available;
   }
-  if ((r = glay__fit_inline_size(props, cs, &cf, cb_inline, &basis, cb_inline, cb_inline, NULL, letter, available,
+  if ((r = glay__fit_inline_size(props, NULL, cs, &cf, cb_inline, &basis, cb_inline, cb_inline, NULL, letter, available,
            l->child_sized ? &l->child_sizes : NULL, false, own_inline, &needs, &l->clamped, error)) != GLAY_OK) {
     return r;
   }
@@ -984,7 +986,7 @@ static GLAY_Result atom_ask_column(const GLAY_BlockModeData * data, GLAY_ModeSte
         width.value = fallback;
         available = fallback;
       }
-      if ((r = glay__fit_inline_size(props, cs, &cf, &height, orthogonal ? &width : &height, orthogonal ? &height : &none,
+      if ((r = glay__fit_inline_size(props, NULL, cs, &cf, &height, orthogonal ? &width : &height, orthogonal ? &height : &none,
                orthogonal ? &height : &none, letter, NULL, available, l->child_sized ? &l->child_sizes : NULL, false, &bb, &needs,
                &l->clamped, error)) != GLAY_OK) {
         return r;
@@ -1064,7 +1066,7 @@ static GLAY_Result atom_ask(const GLAY_BlockModeData * data, GLAY_ModeStep * ste
     }
     needs = asked;
   }
-  else if ((r = glay__fit_inline_size(props, cs, &l->flow, &cb_inline, &cb_inline, &l->child_percent_block, &l->content_block,
+  else if ((r = glay__fit_inline_size(props, NULL, cs, &l->flow, &cb_inline, &cb_inline, &l->child_percent_block, &l->content_block,
                 &letter, NULL, cb_inline.value,
                 l->child_sized ? &l->child_sizes : NULL, false, &bb, &needs, &l->clamped, error)) != GLAY_OK) {
     return r;
@@ -1391,6 +1393,7 @@ static GLAY_Result oof_start(const GLAY_BlockModeData * data, GLAY_ModeStep * st
   GLAY_OofSolve * s = &l->solve;
   GLAY_Unit zero = glay_unit_zero();
   GLAY_Result r;
+  glay__anchor_free(s->anchors);
   memset(s, 0, sizeof *s);
   if (!l->oof.count) {
     return GLAY_OK;
@@ -1402,6 +1405,10 @@ static GLAY_Result oof_start(const GLAY_BlockModeData * data, GLAY_ModeStep * st
     return r;
   }
   s->props = data->props;
+  s->allocator = l->allocator;
+  s->holder_box = glay_step_box(step);
+  s->tree = data->inl ? data->inl->tree : NULL;
+  s->inline_mode = data->inl ? &data->inl->inline_mode : NULL;
   s->flow = l->flow;
   s->holder = l->size;
   s->cb.offset.inline_offset = l->border.inline_start;
@@ -1960,7 +1967,7 @@ static GLAY_Result scrollport_begin(const GLAY_BlockModeData * data, GLAY_ModeSt
     return GLAY_OK;
   }
   for (int i = 0; i < 3; i++) {
-    if ((r = glay__read_size(style, glay__axis_property(data->props, &l->flow, true, i), &isz[i], error)) != GLAY_OK) {
+    if ((r = glay__box_read_size(glay_step_box(step), style, glay__axis_property(data->props, &l->flow, true, i), &isz[i], error)) != GLAY_OK) {
       return r;
     }
   }
@@ -2065,9 +2072,9 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
   pb_block = glay_unit_add(glay_unit_add(l->padding.block_start, l->padding.block_end, &l->clamped),
       glay_unit_add(l->border.block_start, l->border.block_end, &l->clamped), &l->clamped);
   bb = glay__border_box(props, style);
-  if ((r = glay__read_size(style, glay__axis_property(props, &l->flow, false, 0), &size, error)) != GLAY_OK ||
-      (r = glay__read_size(style, glay__axis_property(props, &l->flow, false, 1), &min, error)) != GLAY_OK ||
-      (r = glay__read_size(style, glay__axis_property(props, &l->flow, false, 2), &max, error)) != GLAY_OK) {
+  if ((r = glay__box_read_size(glay_step_box(step), style, glay__axis_property(props, &l->flow, false, 0), &size, error)) != GLAY_OK ||
+      (r = glay__box_read_size(glay_step_box(step), style, glay__axis_property(props, &l->flow, false, 1), &min, error)) != GLAY_OK ||
+      (r = glay__box_read_size(glay_step_box(step), style, glay__axis_property(props, &l->flow, false, 2), &max, error)) != GLAY_OK) {
     return r;
   }
   if (data->anonymous || data->embedded) {
@@ -2093,7 +2100,7 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
        margins as specified, `auto` as zero, margin collapsing ignored (CSS Sizing 4, stretch()). */
     const GLAY_Size * avail = l->orthogonal ? &space->available_inline : &space->available_block;
     GLAY_Margin is, ie, bs, be;
-    if ((r = glay__read_margins(props, style, &l->flow, pbasis, &is, &ie, &bs, &be, &l->clamped, error)) != GLAY_OK) {
+    if ((r = glay__box_read_margins(props, glay_step_box(step), style, &l->flow, pbasis, &is, &ie, &bs, &be, &l->clamped, error)) != GLAY_OK) {
       return r;
     }
     block_margins = glay_unit_add(bs.value, be.value, &l->clamped);
@@ -2160,7 +2167,7 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
     }
     definite = true;
   }
-  if (!definite && (size.kind == GLAY_SV_AUTO || size.kind == GLAY_SV_REFUSED || size.kind == GLAY_SV_LENGTH) &&
+  if (!definite && (size.kind == GLAY_SV_AUTO || size.kind == GLAY_SV_LENGTH) &&
       !data->anonymous && data->atomic && !l->orthogonal) {
     /* An atomic initial letter (CSS Inline 3, Sizing the Initial Letter Box): "if the box has an automatic block size
        (height: auto), then its block size is determined as for an inline initial letter with border-box alignment, and
@@ -2230,7 +2237,7 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
   }
   {
     /* A computed block size of `auto` (a refused value reads as its initial value, `auto`). */
-    bool computed_auto = size.kind == GLAY_SV_AUTO || size.kind == GLAY_SV_REFUSED;
+    bool computed_auto = size.kind == GLAY_SV_AUTO;
     l->child_percent_block = l->content_block;
     l->child_available_block = l->content_block;
     if (l->content_block.kind != GLAY_SIZE_DEFINITE && data->quirks && computed_auto && !l->orthogonal && !out_of_flow) {
@@ -2254,7 +2261,7 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
          margins. Step 3, the larger of that and the border box the box has otherwise, is finish()'s. */
       GLAY_Margin is, ie, bs, be;
       GLAY_Unit content;
-      if ((r = glay__read_margins(props, style, &space->flow, pbasis, &is, &ie, &bs, &be, &l->clamped, error)) != GLAY_OK) {
+      if ((r = glay__box_read_margins(props, glay_step_box(step), style, &space->flow, pbasis, &is, &ie, &bs, &be, &l->clamped, error)) != GLAY_OK) {
         return r;
       }
       l->fill_size = glay_unit_max_of(
@@ -3782,6 +3789,7 @@ typedef struct ViewportLocal {
 static void viewport_free(ViewportLocal * l) {
   glay_fragment_builder_discard(l->builder);
   glay_layout_result_unref(l->root_res);
+  glay__anchor_free(l->solve.anchors);
   glay__oof_free(l->allocator, &l->oof);
   l->allocator->free_fn(l->allocator->ctx, l->refusals);
   l->allocator->free_fn(l->allocator->ctx, l);
@@ -3991,15 +3999,20 @@ static GLAY_Result viewport_place_root(const GLAY_ViewportData * vd, ViewportLoc
 
 /* The boxes the initial containing block and the viewport contain are laid out from here: the initial containing block
    is the absolutely positioned boxes', and the viewport, or an embedded layout's rectangle, the fixed ones'. */
-static GLAY_Result viewport_solving(const GLAY_ViewportData * vd, ViewportLocal * l, const GLAY_Environment * env,
-    GLAY_Error * error) {
+static GLAY_Result viewport_solving(const GLAY_ViewportData * vd, ViewportLocal * l, const GLAY_Box * root,
+    const GLAY_Environment * env, GLAY_Error * error) {
   GLAY_OofSolve * s = &l->solve;
   GLAY_Result r;
   if ((r = viewport_frame(vd, l, error)) != GLAY_OK) {
     return r;
   }
+  glay__anchor_free(s->anchors);
   memset(s, 0, sizeof *s);
   s->props = vd->props;
+  s->allocator = l->allocator;
+  s->holder_box = root;
+  s->tree = vd->inl ? vd->inl->tree : NULL;
+  s->inline_mode = vd->inl ? &vd->inl->inline_mode : NULL;
   s->flow = l->flow;
   s->holder = l->icb;
   s->cb.size = l->icb;
@@ -4042,7 +4055,7 @@ static GLAY_Result viewport_positioned_root(const GLAY_ViewportData * vd, Viewpo
     const GLAY_Environment * env, GLAY_Error * error) {
   GLAY_Oof e;
   GLAY_Result r;
-  if ((r = viewport_solving(vd, l, env, error)) != GLAY_OK) {
+  if ((r = viewport_solving(vd, l, root, env, error)) != GLAY_OK) {
     return r;
   }
   memset(&e, 0, sizeof e);
@@ -4154,7 +4167,7 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
         (r = glay__oof_take(a, &l->oof, res, &l->flow, 0, &l->clamped, error)) != GLAY_OK) {
       return r;
     }
-    if ((r = viewport_solving(vd, l, env, error)) != GLAY_OK || (r = viewport_top(l, root, error)) != GLAY_OK) {
+    if ((r = viewport_solving(vd, l, root, env, error)) != GLAY_OK || (r = viewport_top(l, root, error)) != GLAY_OK) {
       return r;
     }
   }
@@ -4207,6 +4220,8 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
       l->builder = NULL;
       glay_layout_result_unref(l->root_res);
       l->root_res = NULL;
+      glay__anchor_free(l->solve.anchors);
+      l->solve.anchors = NULL;
       glay__oof_free(a, &l->oof);
       l->refusal_count = 0;
       l->solving = false;

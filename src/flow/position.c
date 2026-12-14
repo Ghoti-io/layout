@@ -82,32 +82,6 @@ GLAY_Result glay__inset(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Proper
   return GLAY_OK;
 }
 
-/* Whether `v` has an anchor() function in it (a calc() holds them as its operands). Its depth is a value's, which markup
-   bounds. */
-static bool has_anchor(const GMARK_CSS_Value * v) {
-  if (!v) {
-    return false;
-  }
-  if (glay__is_function(v, "anchor")) {
-    return true;
-  }
-  for (size_t i = 0; i < v->child_count; i++) {
-    if (has_anchor(&v->children[i])) {
-      return true;
-    }
-  }
-  return false;
-}
-
-bool glay__inset_anchored(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style) {
-  for (int s = 0; s < 4; s++) {
-    if (has_anchor(gmark_css_computed_root(style, props->inset[s]))) {
-      return true;
-    }
-  }
-  return false;
-}
-
 GLAY_Result glay__relative_offset(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
     const GLAY_InsetBasis * basis, GLAY_LogicalOffset * offset, bool * clamped, GLAY_Error * error) {
   bool horizontal = glay_flow_inline_is_horizontal(basis->flow);

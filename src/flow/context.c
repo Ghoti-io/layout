@@ -1301,22 +1301,6 @@ static bool ledger_refused(void * user, const GLAY_PropertyEntry * e) {
   return w->status == GLAY_OK;
 }
 
-/* The values of `position` that later slices of step 4 build. */
-static GLAY_Result position_check(GLAY_Context * c, GLAY_Node node, GLAY_Pseudo pseudo,
-    const GMARK_CSS_Computed_Style * style, GLAY_Error * error) {
-  switch (glay__position(&c->props, style)) {
-  case GLAY_POSITION_STATIC:
-  case GLAY_POSITION_RELATIVE:
-  case GLAY_POSITION_STICKY: return GLAY_OK;
-  case GLAY_POSITION_ABSOLUTE:
-  case GLAY_POSITION_FIXED: break;
-  }
-  if (glay__inset_anchored(&c->props, style)) {
-    return refuse(c, node, pseudo, "anchor()", "4", error);
-  }
-  return GLAY_OK;
-}
-
 static GLAY_Result ledger_over(GLAY_Context * c, GLAY_Node node, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style,
     const GMARK_CSS_Computed_Style * base, int roles, GLAY_Error * error) {
   LedgerWalk w;
@@ -1331,10 +1315,6 @@ static GLAY_Result ledger_over(GLAY_Context * c, GLAY_Node node, GLAY_Pseudo pse
   w.error = error;
   if ((r = glay_refusal_check_style(c->check, style, ledger_refused, &w, NULL, error)) != GLAY_OK) {
     return r;
-  }
-  if (w.status == GLAY_OK && (roles & LEDGER_LAYOUT) && !(c->embedded && pseudo == GLAY_PSEUDO_NONE &&
-          node == c->tree->root(c->tree->user))) {
-    w.status = position_check(c, node, pseudo, style, error);
   }
   return w.status;
 }
@@ -1858,21 +1838,8 @@ static GLAY_Result replaced_of(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo
    is not refused. */
 static GLAY_Result replaced_element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, GMARK_CSS_Computed_Style * style,
     uint64_t version, const GLAY_DisplayRead * display, const Place * place, Made * out, GLAY_Error * error) {
-  static const char * const anchor[6] = {"width: anchor-size()", "height: anchor-size()", "min-width: anchor-size()",
-      "min-height: anchor-size()", "max-width: anchor-size()", "max-height: anchor-size()"};
-  const GMARK_CSS_Property_Id ids[6] = {c->props.width, c->props.height, c->props.min_width, c->props.min_height,
-      c->props.max_width, c->props.max_height};
   bool inline_level = display->kind == GLAY_DISPLAY_INLINE || display->kind == GLAY_DISPLAY_INLINE_BLOCK;
   GLAY_Result r;
-  for (int i = 0; i < 6; i++) {
-    GLAY_SizeValue sv;
-    if ((r = glay__read_size(style, ids[i], &sv, error)) != GLAY_OK) {
-      goto done;
-    }
-    if (sv.kind == GLAY_SV_REFUSED && (r = refuse(c, n, pseudo, anchor[i], sv.step, error)) != GLAY_OK) {
-      goto done;
-    }
-  }
   if (inline_level) {
     bool ok = false;
     if ((r = atomic_element(c, n, pseudo, style, place, &ok, error)) != GLAY_OK || !ok) {
@@ -1954,19 +1921,6 @@ static GLAY_OutOfFlowBox display_before(const GMARK_CSS_Computed_Style * style) 
 
 static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Flow * parent_flow,
     bool is_root, GLAY_FillQuirk fill, const Place * place, Made * out, GLAY_Error * error) {
-  /* A sizing value a later step builds (glay__read_size()), by property: anchor-size(). */
-  static const struct {
-    int axis; /* index into the sizes read below */
-    const char * anchor_size;
-  } sizes[] = {
-      {0, "width: anchor-size()"},
-      {1, "height: anchor-size()"},
-      {2, "min-width: anchor-size()"},
-      {3, "min-height: anchor-size()"},
-      {4, "max-width: anchor-size()"},
-      {5, "max-height: anchor-size()"},
-  };
-  GMARK_CSS_Property_Id ids[6];
   GMARK_CSS_Computed_Style * style = NULL;
   const GMARK_CSS_Value * content = NULL;
   uint64_t version = 0;
@@ -2201,21 +2155,6 @@ placed:
      leave the computed value `block` and lay it out so all the same), and the display is `flow-root` here. An orthogonal
      flow (7.3) is sized in its own writing mode against the containing block's block size, an automatic or percentage
      inline size by 7.3.1 and 7.3.2 (the block mode, glay__fit_inline_size()). */
-  ids[0] = c->props.width;
-  ids[1] = c->props.height;
-  ids[2] = c->props.min_width;
-  ids[3] = c->props.min_height;
-  ids[4] = c->props.max_width;
-  ids[5] = c->props.max_height;
-  for (size_t i = 0; i < sizeof sizes / sizeof sizes[0]; i++) {
-    GLAY_SizeValue sv;
-    if ((r = glay__read_size(style, ids[sizes[i].axis], &sv, error)) != GLAY_OK) {
-      goto done;
-    }
-    if (sv.kind == GLAY_SV_REFUSED && (r = refuse(c, n, pseudo, sizes[i].anchor_size, sv.step, error)) != GLAY_OK) {
-      goto done;
-    }
-  }
   /* An atomic inline's own inline properties are read where its content is set, its own inline formatting context's
      container check; in its parent's it is an object, whose vertical-align and font glay__inline_check_atomic() read. */
   if ((r = ledger(c, n, pseudo, style, LEDGER_LAYOUT, error)) != GLAY_OK) {

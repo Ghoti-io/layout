@@ -235,7 +235,7 @@ TEST(Position, ValuesNotBuiltAreRefusedByName) {
       {"<div><span style='padding:0 3px'></span><span id=a></span></div>", "position:absolute", nullptr},
       {"<div><span id=a>X</span></div>", "display:run-in;position:absolute",
           "position: absolute or fixed on a run-in box or a table part whose insets of an axis are both auto (4)"},
-      {"<div id=a></div>", "position:absolute;left:anchor(--x left)", "anchor() (4)"},
+      {"<div id=a></div>", "position:absolute;left:anchor(--x left)", nullptr},
   };
   for (const auto & k : cases) {
     Page p(k.body, std::string(kBase) + "#a{" + k.style + "}", false, true);

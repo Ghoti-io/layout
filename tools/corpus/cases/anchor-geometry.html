@@ -1,0 +1,28 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>anchor-geometry</title>
+<meta name="spec" content="css-anchor-position-1 #determining">
+<meta name="assert" content="The anchor box is the border box after relative positioning and transforms, the rectangle bounding its fragments where it is split.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+#cb { position: relative; width: 200px; height: 400px; }
+.p { position: absolute; width: 5px; height: 5px; }
+#r { anchor-name: --r; position: relative; left: 40px; top: 3px; width: 20px; height: 10px; }
+#t { anchor-name: --t; transform: translate(50px, 5px) scale(2); transform-origin: 0 0; margin-top: 10px; width: 20px; height: 10px; }
+#i { anchor-name: --i; }
+#tp { transform: translateX(100px); margin-top: 20px; }
+#n { anchor-name: --n; width: 20px; height: 10px; margin-left: 7px; }
+#q1 { left: anchor(--r left); top: anchor(--r top); }
+#q2 { left: anchor(--t right); top: anchor(--t bottom); width: anchor-size(--t width); height: anchor-size(--t height); }
+#q3 { left: anchor(--i left); right: anchor(--i right); top: anchor(--i top); bottom: anchor(--i bottom); width: auto; height: auto; }
+#q4 { left: anchor(--n left); top: anchor(--n top); }
+</style>
+<div id=cb>
+<div id=r></div>
+<div id=t></div>
+<p style="margin:30px 0 0">XXXXXXXXXXXXXXX <span id=i>XXX XXX</span> XX</p>
+<div id=tp><div id=n></div></div>
+<div class=p id=q1></div><div class=p id=q2></div><div class=p id=q3></div><div class=p id=q4></div>
+</div>

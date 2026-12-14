@@ -233,6 +233,8 @@ typedef enum GLAY_StyledCallback {
   GLAY_STYLED_CB_URL_SHAPE,
   GLAY_STYLED_CB_ELEMENT_NAME,
   GLAY_STYLED_CB_TOP_LAYER,
+  GLAY_STYLED_CB_IMPLICIT_ANCHOR,
+  GLAY_STYLED_CB_TREE_SCOPE_PARENT,
   GLAY_STYLED_CB_COUNT ///< The number of callbacks; not one.
 } GLAY_StyledCallback;
 
@@ -452,6 +454,20 @@ typedef struct GLAY_StyledTree {
    * has no top layer.
    */
   GLAY_Node (*top_layer)(void * user, size_t index);
+  /**
+   * The implicit anchor element the host language gives `element` (CSS Anchor Positioning 1, "implicit anchor
+   * element"), NULL for none: what 'position-anchor: auto' refers to, such as the invoker of an HTML popover. A
+   * pseudo-element's is its originating element, which layout knows. A change of it is a ::GLAY_CHANGE_STYLE of
+   * `element`. Without it no element has one.
+   */
+  GLAY_Node (*implicit_anchor)(void * user, GLAY_Node element);
+  /**
+   * The context number of the tree scope that the host of tree scope `context` is in (CSS Scoping: the context of
+   * gmark_css_computed_declaration_context()), which is lower than `context`; 0 for the document's. A reference to a
+   * tree-scoped name (an anchor name) matches one of its own tree scope or of a tree scope above it, and this walks
+   * up. Without it only the document's names are seen from other tree scopes.
+   */
+  uint32_t (*tree_scope_parent)(void * user, uint32_t context);
 } GLAY_StyledTree;
 
 /** @brief The name of a callback ("root", "parent", ...); "unknown" for a number that is not one. Static. */

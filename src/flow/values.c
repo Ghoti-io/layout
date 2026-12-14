@@ -26,6 +26,7 @@
  * mode and the initial containing block.
  */
 
+#include "../core/box_internal.h"
 #include "../core/error_internal.h"
 #include <ghoti.io/layout/macros.h>
 
@@ -105,6 +106,9 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
       {"offset-distance", &p->offset_distance},
       {"offset-position", &p->offset_position},
       {"offset-anchor", &p->offset_anchor},
+      {"anchor-name", &p->anchor_name},
+      {"anchor-scope", &p->anchor_scope},
+      {"position-anchor", &p->position_anchor},
       {"offset-rotate", &p->offset_rotate},
       {"aspect-ratio", &p->aspect_ratio},
       {"frame-sizing", &p->frame_sizing},
@@ -461,8 +465,6 @@ GLAY_Result glay__read_size(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Pr
   if (r != GLAY_OK) {
     return r;
   }
-  out->feature = NULL;
-  out->step = NULL;
   out->zoom = gmark_css_computed_effective_zoom(style);
   out->calc = NULL;
   /* Sizing 4, 7: a calc-size() behaves as its basis "for all purposes except resolution", and a nested one as the basis
@@ -501,13 +503,32 @@ GLAY_Result glay__read_size(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Pr
     return GLAY_OK;
   }
   if (glay__is_function(v, "anchor-size")) {
-    /* CSS Anchor Positioning 1: the size of an anchor box, which anchor positioning (step 4) finds. */
-    out->kind = GLAY_SV_REFUSED;
-    out->feature = "anchor-size()";
-    out->step = "4";
+    /* CSS Anchor Positioning 1: the size of an anchor box, which the containing block resolves
+       (glay__box_read_size()). */
+    out->kind = GLAY_SV_LENGTH;
     return GLAY_OK;
   }
   return fail(error, GLAY_ERR_INTERNAL, "markup computed a sizing value layout does not know", NULL);
+}
+
+GLAY_Result glay__box_read_size(const GLAY_Box * box, const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id property,
+    GLAY_SizeValue * out, GLAY_Error * error) {
+  const GLAY_Anchored * anchored = box ? (const GLAY_Anchored *)glay__box_anchored(box) : NULL;
+  GLAY_Result r = glay__read_size(style, property, out, error);
+  for (size_t i = 0; r == GLAY_OK && anchored && i < sizeof anchored->items / sizeof anchored->items[0]; i++) {
+    if (anchored->items[i].property != property) {
+      continue;
+    }
+    if (anchored->items[i].state == GLAY_ANCHORED_PX) {
+      out->value = &anchored->items[i].value;
+    }
+    else {
+      out->kind = anchored->items[i].state == GLAY_ANCHORED_NONE ? GLAY_SV_NONE : GLAY_SV_AUTO;
+      out->calc = NULL;
+    }
+    break;
+  }
+  return r;
 }
 
 /* The calc-size() `depth` levels below `top` (0: `top`). */
@@ -819,17 +840,34 @@ GLAY_Result glay__read_padding_border(const GLAY_FlowProps * props, const GMARK_
   return GLAY_OK;
 }
 
-GLAY_Result glay__read_margins(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
-    const GMARK_CSS_Flow * flow, GLAY_Unit basis, GLAY_Margin * is, GLAY_Margin * ie, GLAY_Margin * bs, GLAY_Margin * be,
-    bool * clamped, GLAY_Error * error) {
+static GLAY_Result read_margins(const GLAY_FlowProps * props, const GLAY_Anchored * anchored,
+    const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow, GLAY_Unit basis, GLAY_Margin * is, GLAY_Margin * ie,
+    GLAY_Margin * bs, GLAY_Margin * be, bool * clamped, GLAY_Error * error) {
   GMARK_CSS_Side side[4];
   GLAY_Margin * out[4] = {is, ie, bs, be};
   logical_sides(flow, side);
   for (size_t i = 0; i < 4; i++) {
     const GMARK_CSS_Value * v;
     GLAY_Result r = root(style, props->margin[side[i]], &v, error);
+    size_t k = 0;
     if (r != GLAY_OK) {
       return r;
+    }
+    while (anchored && k < sizeof anchored->items / sizeof anchored->items[0] &&
+           anchored->items[k].property != props->margin[side[i]]) {
+      k++;
+    }
+    if (anchored && k < sizeof anchored->items / sizeof anchored->items[0]) {
+      out[i]->is_auto = false;
+      out[i]->value = glay_unit_zero(); /* invalid at computed-value time: the initial value */
+      if (anchored->items[k].state == GLAY_ANCHORED_PX) {
+        GLAY_LengthKind kind;
+        if ((r = glay_length_resolve(&anchored->items[k].value, &basis, gmark_css_computed_effective_zoom(style),
+                 &out[i]->value, &kind, clamped, error)) != GLAY_OK) {
+          return r;
+        }
+      }
+      continue;
     }
     out[i]->is_auto = glay__is_keyword(v, "auto");
     out[i]->value = glay_unit_zero();
@@ -838,6 +876,19 @@ GLAY_Result glay__read_margins(const GLAY_FlowProps * props, const GMARK_CSS_Com
     }
   }
   return GLAY_OK;
+}
+
+GLAY_Result glay__read_margins(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
+    const GMARK_CSS_Flow * flow, GLAY_Unit basis, GLAY_Margin * is, GLAY_Margin * ie, GLAY_Margin * bs, GLAY_Margin * be,
+    bool * clamped, GLAY_Error * error) {
+  return read_margins(props, NULL, style, flow, basis, is, ie, bs, be, clamped, error);
+}
+
+GLAY_Result glay__box_read_margins(const GLAY_FlowProps * props, const GLAY_Box * box,
+    const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow, GLAY_Unit basis, GLAY_Margin * is, GLAY_Margin * ie,
+    GLAY_Margin * bs, GLAY_Margin * be, bool * clamped, GLAY_Error * error) {
+  return read_margins(props, box ? (const GLAY_Anchored *)glay__box_anchored(box) : NULL, style, flow, basis, is, ie, bs, be,
+      clamped, error);
 }
 
 GMARK_CSS_Property_Id glay__axis_property(const GLAY_FlowProps * props, const GMARK_CSS_Flow * flow, bool inline_axis,
@@ -1091,11 +1142,12 @@ static GLAY_Unit clamp_size(GLAY_Unit v, const Limit lim[3]) {
   return v;
 }
 
-static GLAY_Result read_axis_sizes(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
-    const GMARK_CSS_Flow * flow, bool inline_axis, GLAY_SizeValue sv[3], GLAY_Error * error) {
+static GLAY_Result read_axis_sizes(const GLAY_FlowProps * props, const GLAY_Box * box,
+    const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow, bool inline_axis, GLAY_SizeValue sv[3],
+    GLAY_Error * error) {
   GLAY_Result r;
   for (int i = 0; i < 3; i++) {
-    if ((r = glay__read_size(style, glay__axis_property(props, flow, inline_axis, i), &sv[i], error)) != GLAY_OK) {
+    if ((r = glay__box_read_size(box, style, glay__axis_property(props, flow, inline_axis, i), &sv[i], error)) != GLAY_OK) {
       return r;
     }
   }
@@ -1165,7 +1217,7 @@ GLAY_Result glay__orthogonal_compressed(const GLAY_FlowProps * props, const GMAR
   bool has, border_box = glay__border_box(props, style);
   GLAY_Result r;
   *compress = false;
-  if ((r = read_axis_sizes(props, style, own, false, sv, error)) != GLAY_OK) {
+  if ((r = read_axis_sizes(props, NULL, style, own, false, sv, error)) != GLAY_OK) {
     return r;
   }
   if (!compressed(props, style, sv)) {
@@ -1228,7 +1280,7 @@ static GLAY_Unit inline_pb(const GLAY_Edges * padding, const GLAY_Edges * border
    axes; `pb_inline` and `pb_block` are its padding and border in each. An atomic initial letter's automatic block size
    (`letter_block`, its border box's; NULL or indefinite: none) is definite (CSS Inline 3, Sizing the Initial Letter
    Box), and stands for an automatic preferred size. */
-static GLAY_Result ratio_transfer(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
+static GLAY_Result ratio_transfer(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Computed_Style * style,
     const GMARK_CSS_Flow * flow, const GLAY_Size * block_basis, const GLAY_Size * letter_block, GLAY_Unit pb_inline,
     GLAY_Unit pb_block, bool * has, GLAY_Unit * border_box, bool * clamped, GLAY_Error * error) {
   GLAY_Ratio ratio;
@@ -1242,7 +1294,7 @@ static GLAY_Result ratio_transfer(const GLAY_FlowProps * props, const GMARK_CSS_
   if (!glay__aspect_ratio(props, style, &ratio, &ratio_border)) {
     return GLAY_OK;
   }
-  if ((r = read_axis_sizes(props, style, flow, false, sv, error)) != GLAY_OK) {
+  if ((r = read_axis_sizes(props, box, style, flow, false, sv, error)) != GLAY_OK) {
     return r;
   }
   if (sv[0].kind != GLAY_SV_LENGTH && !(letter_block && letter_block->kind == GLAY_SIZE_DEFINITE && sv[0].kind == GLAY_SV_AUTO)) {
@@ -1294,7 +1346,7 @@ static GLAY_Unit block_pb(const GLAY_Edges * padding, const GLAY_Edges * border,
    infinite side), each side first held to the box's max size. The inline side is `stretch` (the stretch-fit size,
    `*inline_bb`, a border box, already held to the inline max by the caller's clamp); this reduces it to what the block
    side allows through the ratio. `margins` are the block-axis margins, `auto` as zero. */
-static GLAY_Result contain_inline(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
+static GLAY_Result contain_inline(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Computed_Style * style,
     const GMARK_CSS_Flow * flow, const GLAY_Size * block_basis, const GLAY_Size * block_avail, GLAY_Unit margins,
     GLAY_Unit pb_inline, GLAY_Unit pb_block, GLAY_Unit * inline_bb, bool * clamped, GLAY_Error * error) {
   GLAY_Ratio ratio;
@@ -1307,7 +1359,7 @@ static GLAY_Result contain_inline(const GLAY_FlowProps * props, const GMARK_CSS_
   if (!glay__aspect_ratio(props, style, &ratio, &ratio_border)) {
     return GLAY_OK; /* no ratio: `contain` is stretch-fit sizing */
   }
-  if ((r = read_axis_sizes(props, style, flow, false, sv, error)) != GLAY_OK) {
+  if ((r = read_axis_sizes(props, box, style, flow, false, sv, error)) != GLAY_OK) {
     return r;
   }
   memset(&x, 0, sizeof x);
@@ -1416,7 +1468,7 @@ GLAY_Result glay__block_inline_size(const GLAY_FlowProps * props, const GMARK_CS
      containing block's flow names the box's own inline sides, in some order, and the sums are the same. */
   if ((r = glay__read_padding_border(props, style, cb_flow, cb, &padding, &border, clamped, error)) != GLAY_OK ||
       (r = glay__read_margins(props, style, cb_flow, cb, &ms, &me, &bs, &be, clamped, error)) != GLAY_OK ||
-      (r = read_axis_sizes(props, style, cb_flow, true, sv, error)) != GLAY_OK) {
+      (r = read_axis_sizes(props, NULL, style, cb_flow, true, sv, error)) != GLAY_OK) {
     return r;
   }
   if (fit_auto && sv[0].kind == GLAY_SV_AUTO) {
@@ -1438,12 +1490,12 @@ GLAY_Result glay__block_inline_size(const GLAY_FlowProps * props, const GMARK_CS
   if (x.needed) {
     return report_needed(needs, error);
   }
-  if (!lim[0].has && (r = ratio_transfer(props, style, cb_flow, block_basis, NULL, x.pb, block_pb(&padding, &border, clamped),
+  if (!lim[0].has && (r = ratio_transfer(props, NULL, style, cb_flow, block_basis, NULL, x.pb, block_pb(&padding, &border, clamped),
                           &has_ratio, &ratio_inline, clamped, error)) != GLAY_OK) {
     return r;
   }
   if (lim[0].has && sv[0].kind == GLAY_SV_CONTAIN &&
-      (r = contain_inline(props, style, cb_flow, block_basis, block_avail, glay_unit_add(bs.value, be.value, clamped), x.pb,
+      (r = contain_inline(props, NULL, style, cb_flow, block_basis, block_avail, glay_unit_add(bs.value, be.value, clamped), x.pb,
            block_pb(&padding, &border, clamped), &lim[0].value, clamped, error)) != GLAY_OK) {
     return r;
   }
@@ -1514,7 +1566,8 @@ void glay__solve_inline_margins(GLAY_Unit cb_inline, GLAY_Unit extent, GLAY_Marg
   solve(cb_inline, glay_unit_zero(), &extent, ms, me, &content, used_ms, used_me, clamped);
 }
 
-GLAY_Result glay__fit_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
+GLAY_Result glay__fit_inline_size(const GLAY_FlowProps * props, const GLAY_Box * box,
+    const GMARK_CSS_Computed_Style * style,
     const GMARK_CSS_Flow * flow, const GLAY_Size * cb_inline, const GLAY_Size * basis, const GLAY_Size * block_basis,
     const GLAY_Size * block_avail, const GLAY_Size * letter_block, const GLAY_Size * letter_inline, GLAY_Unit available,
     const GLAY_Intrinsic * sizes, bool stretch_auto, GLAY_Unit * border_box, bool * needs, bool * clamped,
@@ -1536,8 +1589,8 @@ GLAY_Result glay__fit_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_
     pbasis = &zero;
   }
   if ((r = glay__read_padding_border(props, style, flow, *pbasis, &padding, &border, clamped, error)) != GLAY_OK ||
-      (r = glay__read_margins(props, style, flow, *pbasis, &ms, &me, &bs, &be, clamped, error)) != GLAY_OK ||
-      (r = read_axis_sizes(props, style, flow, true, sv, error)) != GLAY_OK) {
+      (r = glay__box_read_margins(props, box, style, flow, *pbasis, &ms, &me, &bs, &be, clamped, error)) != GLAY_OK ||
+      (r = read_axis_sizes(props, box, style, flow, true, sv, error)) != GLAY_OK) {
     return r;
   }
   if (stretch_auto && sv[0].kind == GLAY_SV_AUTO) {
@@ -1556,7 +1609,7 @@ GLAY_Result glay__fit_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_
     return r;
   }
   if (lim[0].has && sv[0].kind == GLAY_SV_CONTAIN &&
-      (r = contain_inline(props, style, flow, block_basis, block_avail, glay_unit_add(bs.value, be.value, clamped), x.pb,
+      (r = contain_inline(props, box, style, flow, block_basis, block_avail, glay_unit_add(bs.value, be.value, clamped), x.pb,
            block_pb(&padding, &border, clamped), &lim[0].value, clamped, error)) != GLAY_OK) {
     return r;
   }
@@ -1574,7 +1627,7 @@ GLAY_Result glay__fit_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_
   }
   if (!lim[0].has) {
     bool has_ratio = false;
-    if ((r = ratio_transfer(props, style, flow, block_basis, letter_block, x.pb, block_pb(&padding, &border, clamped), &has_ratio,
+    if ((r = ratio_transfer(props, box, style, flow, block_basis, letter_block, x.pb, block_pb(&padding, &border, clamped), &has_ratio,
              &used, clamped, error)) != GLAY_OK) {
       return r;
     }
@@ -1610,7 +1663,7 @@ GLAY_Result glay__letter_size(const GLAY_FlowProps * props, const GMARK_CSS_Comp
   GLAY_Intrinsic own;
   Axis x;
   GLAY_Result r;
-  if ((r = read_axis_sizes(props, style, flow, inline_axis, sv, error)) != GLAY_OK) {
+  if ((r = read_axis_sizes(props, NULL, style, flow, inline_axis, sv, error)) != GLAY_OK) {
     return r;
   }
   /* Its content is one line laid out as wide as it is: its min-content and max-content sizes are both the automatic one. */
@@ -1661,7 +1714,7 @@ GLAY_Result glay__inline_contribution(const GLAY_FlowProps * props, const GMARK_
   }
   if ((r = glay__read_padding_border(props, style, cb_flow, *pbasis, &padding, &border, clamped, error)) != GLAY_OK ||
       (r = glay__read_margins(props, style, cb_flow, *pbasis, &ms, &me, &bs, &be, clamped, error)) != GLAY_OK ||
-      (r = read_axis_sizes(props, style, cb_flow, true, sv, error)) != GLAY_OK) {
+      (r = read_axis_sizes(props, NULL, style, cb_flow, true, sv, error)) != GLAY_OK) {
     return r;
   }
   memset(&x, 0, sizeof x);
@@ -1672,7 +1725,7 @@ GLAY_Result glay__inline_contribution(const GLAY_FlowProps * props, const GMARK_
   x.sizes = sizes;
   x.clamped = clamped;
   compress = compressed(props, style, sv);
-  if ((r = ratio_transfer(props, style, cb_flow, block_basis, letter_block, x.pb, block_pb(&padding, &border, clamped), &has_ratio,
+  if ((r = ratio_transfer(props, NULL, style, cb_flow, block_basis, letter_block, x.pb, block_pb(&padding, &border, clamped), &has_ratio,
            &ratio_inline, clamped, error)) != GLAY_OK) {
     return r;
   }
