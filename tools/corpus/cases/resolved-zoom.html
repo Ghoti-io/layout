@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>resolved-zoom</title>
+<meta name="spec" content="cssom-1 #resolved-values; css-viewport-1 #zoom-property">
+<meta name="assert" content="The used values of a zoomed element are unscaled.">
+<meta name="resolved" content="a width height padding-left margin-left top line-height">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+#a { zoom: 2; width: 50px; height: 10px; padding-left: 3px; margin-left: 4px; position: relative; top: 4px; line-height: 2; }
+</style>
+<div id="a">X</div>

@@ -519,6 +519,18 @@ static const GLAY_Box * containing_block(const GLAY_OofSolve * s, const GLAY_Box
 static bool laid_out_before(const GLAY_OofSolve * s, const GLAY_Box * anchor, const GLAY_Box * query) {
   const GLAY_AnchorIndex * ix = s->anchors;
   const GLAY_Box * cb = containing_block(s, query);
+  /* An element in the skipped contents of a box the query is not in is not laid out for it (CSS Containment 2, 4). */
+  for (const GLAY_Box * x = glay_box_parent(anchor); x; x = glay_box_parent(x)) {
+    if (glay__box_skip(x)->skipping) {
+      const GLAY_Box * q = glay_box_parent(query);
+      while (q && q != x) {
+        q = glay_box_parent(q);
+      }
+      if (!q) {
+        return false;
+      }
+    }
+  }
   for (const GLAY_Box * x = anchor; x; x = containing_block(s, x)) {
     if (containing_block(s, x) == cb) {
       uint32_t mine = top_of(x), theirs = top_of(query);

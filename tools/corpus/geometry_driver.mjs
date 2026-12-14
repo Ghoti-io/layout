@@ -43,6 +43,8 @@
 // - `scroll` "ID X Y": that element, or the viewport for `(viewport)`, scrolled to scrollLeft X, scrollTop Y (CSSOM View;
 //   whole CSS px). The offsets the browser took (it clamps them) are read back and are part of the answer.
 // - `hit` "X Y": the ids of the elements `elementsFromPoint(X, Y)` answers, topmost first, are part of the answer.
+// - `resolved` "ID PROPERTY...", or "ID::PSEUDO PROPERTY...": the resolved value getComputedStyle() gives of each
+//   property, as the browser writes it, is part of the answer.
 // - `restyle` "ID DECLARATIONS": after the measurement, the element's `style` attribute is replaced by the declarations,
 //   and the page is measured again: the answer's `then`.
 //
@@ -410,8 +412,23 @@ const MEASURE = `async function () {
     const y = Number(m[2]);
     return [x, y, document.elementsFromPoint(x, y).map(function (e) { return e.id; }).filter(function (id) { return id; })];
   });
+  // Each declared resolved value: getComputedStyle() of an element, or of one of its pseudo-elements.
+  const resolved = [];
+  for (const content of declared('resolved')) {
+    const [target, ...properties] = content.split(' ');
+    const at = target.indexOf('::');
+    const e = document.getElementById(at < 0 ? target : target.slice(0, at));
+    if (!e) {
+      throw new Error('no element for the resolved values of ' + content);
+    }
+    const style = getComputedStyle(e, at < 0 ? null : target.slice(at));
+    for (const property of properties) {
+      resolved.push([target, property, style.getPropertyValue(property)]);
+    }
+  }
   return JSON.stringify({
     faces: faces,
+    resolved: resolved,
     scroll: [window.scrollX, window.scrollY],
     scrolls: scrolls,
     hits: hits,
@@ -550,9 +567,14 @@ function convert(raw, unit, slack, families) {
     }
     hits.push([x, y, ids.filter((id) => seen.has(id))]);
   }
+  for (const [target, property, value] of page.resolved) {
+    if (typeof value !== 'string' || value === '') {
+      return { error: `${target}: ${property} has no resolved value` };
+    }
+  }
   // The largest distance of a reported value from the whole unit taken for it, in units: the evidence that the
   // slack above was never close to being needed in full.
-  return { viewport: page.viewport.map((v) => v * unit), icb, page: scrolling, boxes, scrollers, scrolls, hits, then: null,
+  return { viewport: page.viewport.map((v) => v * unit), icb, page: scrolling, boxes, scrollers, scrolls, hits, resolved: page.resolved, then: null,
     residual: Number(residual.toPrecision(3)) };
 }
 
@@ -573,7 +595,7 @@ function answered(first, second) {
 function selftest() {
   const PINNED = new Set(['Ahem', 'Lato']);
   const page = (boxes, faces = [['Ahem', 'loaded']], scroll = [0, 0], more = {}) => JSON.stringify(Object.assign(
-    { faces, scroll, viewport: [1280, 800], page: [1280, 800], icb: [1280, 800], boxes, scrollers: [], scrolls: [], hits: [] },
+    { faces, scroll, viewport: [1280, 800], page: [1280, 800], icb: [1280, 800], boxes, scrollers: [], scrolls: [], hits: [], resolved: [] },
     more));
   const scroller = (row) => page([['a', 0, 0, 100, 100]], undefined, undefined, { scrollers: [row] });
   const box = (x) => [['a', x, 0, 1, 1]];
@@ -616,6 +638,10 @@ function selftest() {
     ['a second measurement', answered(convert(page(box(0)), 64, 0, PINNED), convert(page(box(1)), 64, 0, PINNED)),
       (r) => r.then && r.boxes[0][1] === 0 && r.then.boxes[0][1] === 64 && !('viewport' in r.then)],
     ['a failed second measurement', answered(convert(page(box(0)), 64, 0, PINNED), convert(page([]), 64, 0, PINNED)),
+      (r) => 'error' in r],
+    ['a resolved value as the browser writes it', convert(page(box(0), undefined, undefined, { resolved: [['a', 'width', '1.5px']] }), 64, 0, PINNED),
+      (r) => r.resolved && r.resolved[0][2] === '1.5px'],
+    ['a property with no resolved value', convert(page(box(0), undefined, undefined, { resolved: [['a', 'widht', '']] }), 64, 0, PINNED),
       (r) => 'error' in r],
     ['two scrollbars', thickness('[[15,15],[10,10]]'), (r) => r.scrollbar && r.scrollbar[0] === 15 && r.scrollbar[1] === 10],
     ['a scrollbar not square', thickness('[[15,14],[10,10]]'), (r) => 'error' in r],

@@ -404,6 +404,7 @@ struct GLAY_Context {
   GLAY_Pseudo runin_target_pseudo; /* the block box's: its node's own, or a details' ::details-content */
 
   bool strict_diagnostics; /* GLAY_ContextOptions::strict_diagnostics */
+  bool lay_out_skipped;    /* GLAY_ContextOptions::lay_out_skipped_contents */
   /* The default summary's text (GLAY_ContextOptions::details_summary), owned. */
   char * summary_text;
   size_t summary_length;
@@ -1068,6 +1069,9 @@ GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Contex
   c->rebuild = true;
   c->strict_diagnostics = options->size >= offsetof(GLAY_ContextOptions, strict_diagnostics) + sizeof(options->strict_diagnostics) &&
                           options->strict_diagnostics;
+  c->lay_out_skipped = options->size >= offsetof(GLAY_ContextOptions, lay_out_skipped_contents) +
+                                            sizeof(options->lay_out_skipped_contents) &&
+                       options->lay_out_skipped_contents;
   {
     const char * text = options->size >= offsetof(GLAY_ContextOptions, details_summary) + sizeof(options->details_summary) &&
                                 options->details_summary
@@ -1717,7 +1721,7 @@ static GLAY_Result containment_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo 
      style layout lays out can query, since a replaced element's children make no boxes (CSS Display 3, 2.2: its content
      is outside CSS's formatting model) and it has no ::before, ::after or ::marker box (glay__replaced_*). */
   *independent = k.layout || k.paint || k.query;
-  *skips = skip->skipping && !replaced;
+  *skips = skip->skipping && !replaced && !c->lay_out_skipped;
   /* Style containment scopes what is inside the element (CSS Containment 2, 3.4: "the effects of the property on that
      element are unaffected by scoping"). Inside a ::before or ::after is only its generated content, whose counter() and
      quotation marks are the pseudo-element's own `content` and so unaffected, and its ::marker, whose counter
@@ -7204,6 +7208,20 @@ GLAY_Result glay_context_paint_list(const GLAY_Context * context, const GLAY_Lay
   env.a = context->a;
   env.limits = &context->limits;
   return glay__paint_list_make(&env, result, out, error);
+}
+
+void glay__context_view(const GLAY_Context * c, GLAY_ContextView * out) {
+  memset(out, 0, sizeof *out);
+  out->tree = c->tree;
+  out->registry = c->registry;
+  out->props = &c->props;
+  out->boxes = c->boxes;
+  out->inline_mode = &c->inl.inline_mode;
+  out->text_mode = &c->inl.text_mode;
+  out->break_mode = &c->inl.break_mode;
+  out->refusals = c->refusals;
+  out->refusal_count = c->refusal_count;
+  out->diagnostic = kMissingMeasure;
 }
 
 const GLAY_RememberedScroll * glay_context_remembered_scrolls(const GLAY_Context * c, size_t * count) {

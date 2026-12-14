@@ -233,3 +233,17 @@ position-visibility	not-a-length	not-a-length
 # `scroll-target-group` makes no box and moves none: it says which links a host's marker activation groups.
 scroll-marker-group	not-a-length	not-a-length
 scroll-target-group	not-a-length	not-a-length
+scroll-timeline-axis	not-a-length	not-a-length
+scroll-timeline-name	not-a-length	not-a-length
+timeline-scope	not-a-length	not-a-length
+view-timeline-axis	not-a-length	not-a-length
+view-timeline-name	not-a-length	not-a-length
+view-timeline-inset	saturate	zero
+scroll-padding-bottom	saturate	zero
+scroll-padding-left	saturate	zero
+scroll-padding-right	saturate	zero
+scroll-padding-top	saturate	zero
+scroll-padding-block-end	saturate	zero
+scroll-padding-block-start	saturate	zero
+scroll-padding-inline-end	saturate	zero
+scroll-padding-inline-start	saturate	zero

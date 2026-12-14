@@ -31,6 +31,7 @@
 #include <ghoti.io/layout/box.h>
 #include <ghoti.io/layout/context.h>
 #include <ghoti.io/layout/core.h>
+#include <ghoti.io/layout/cssom.h>
 #include <ghoti.io/layout/deps.h>
 #include <ghoti.io/layout/driver.h>
 #include <ghoti.io/layout/error.h>

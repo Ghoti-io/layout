@@ -299,6 +299,7 @@ typedef struct Geometry {
   bool negative;           /* it was negative and made zero, */
   bool lost;               /* and the box refers to a default anchor box it has not. */
   GLAY_Unit low[2], high[2];     /* the inset-modified containing block's edges */
+  GLAY_Unit inset_low[2], inset_high[2]; /* the insets as they resolve, an `auto` one 0 */
   GLAY_Margin margin_low[2], margin_high[2];
   Align align[2];          /* the actual position's */
   Side statically[2];      /* where both insets are `auto`: how the box sits on its static position */
@@ -644,6 +645,8 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
         (r = inset(s, anchored ? &q : NULL, g, a, high_side[a], &g->set_high[a], &high, error)) != GLAY_OK) {
       return r;
     }
+    g->inset_low[a] = g->set_low[a] ? low : glay_unit_zero();
+    g->inset_high[a] = g->set_high[a] ? high : glay_unit_zero();
     g->imcb[a] = glay_unit_max_of(glay_unit_sub(glay_unit_sub(g->cb_size[a], g->set_low[a] ? low : glay_unit_zero(), s->clamped),
                                       g->set_high[a] ? high : glay_unit_zero(), s->clamped),
         glay_unit_zero());
@@ -921,7 +924,7 @@ static GLAY_Unit place_axis(const GLAY_OofSolve * s, const Geometry * g, int a, 
    margin box is in the inset-modified containing block, moved by the default scroll shift (CSS Anchor Positioning 1,
    "Applying Position Fallback"). */
 static void solve_box(const GLAY_OofSolve * s, const Geometry * g, const GLAY_PositionState * st, const GLAY_Unit size[2],
-    GLAY_Unit at[2], bool * fits) {
+    GLAY_Unit at[2], GLAY_Unit margins[2][2], bool * fits) {
   *fits = !g->negative;
   for (int a = 0; a < 2; a++) {
     GLAY_Unit zero = glay_unit_zero(), ms = g->margin_low[a].value, me = g->margin_high[a].value, subject, start;
@@ -949,6 +952,8 @@ static void solve_box(const GLAY_OofSolve * s, const Geometry * g, const GLAY_Po
         me = rest;
       }
     }
+    margins[a][0] = ms;
+    margins[a][1] = me;
     subject = glay_unit_add(glay_unit_add(ms, size[a], s->clamped), me, s->clamped);
     start = place_axis(s, g, a, subject, automatic);
     at[a] = glay_unit_add(start, ms, s->clamped);
@@ -961,9 +966,37 @@ static void solve_box(const GLAY_OofSolve * s, const Geometry * g, const GLAY_Po
   }
 }
 
+/* Record on child `index`, an absolutely positioned box placed with its border box at `at` and its margins `margins`,
+   its used margins and insets (CSS Positioned Layout 3, "Resolving Overconstrained Insets"). An inset that is not `auto`
+   is what it resolves to, over-constrained or not, as both pinned browsers answer. An `auto` one is, under `normal`
+   alignment, the distance from that side of the containing block to the margin box as laid out; under another alignment
+   the used value "Resolving auto Insets" gives, which the inset-modified containing block's edge holds. */
+static void record_used(const GLAY_OofSolve * s, const Geometry * g, const GLAY_Unit size[2], const GLAY_Unit at[2],
+    GLAY_Unit margins[2][2], GLAY_FragmentBuilder * builder, size_t index) {
+  GLAY_Unit margin[4], inset[4];
+  bool * clamped = s->clamped;
+  for (int a = 0; a < 2; a++) {
+    static const GMARK_CSS_Side low_side[2] = {GMARK_CSS_SIDE_LEFT, GMARK_CSS_SIDE_TOP};
+    static const GMARK_CSS_Side high_side[2] = {GMARK_CSS_SIDE_RIGHT, GMARK_CSS_SIDE_BOTTOM};
+    bool normal = g->align[a].side == SIDE_NORMAL && !g->align[a].stretch;
+    GLAY_Unit cb_end = glay_unit_add(g->cb_low[a], g->cb_size[a], clamped);
+    margin[low_side[a]] = margins[a][0];
+    margin[high_side[a]] = margins[a][1];
+    inset[low_side[a]] = g->set_low[a] ? g->inset_low[a]
+        : glay_unit_sub(normal ? glay_unit_sub(at[a], margins[a][0], clamped) : g->low[a], g->cb_low[a], clamped);
+    inset[high_side[a]] = g->set_high[a]
+        ? g->inset_high[a]
+        : glay_unit_sub(cb_end,
+              normal ? glay_unit_add(glay_unit_add(at[a], size[a], clamped), margins[a][1], clamped) : g->high[a], clamped);
+  }
+  glay__fragment_builder_set_child_margins(builder, index, margin);
+  glay__fragment_builder_set_child_insets(builder, index, 0xf, inset);
+}
+
 /* The box has been laid out: place it, and take what escapes it. */
 static GLAY_Result place_box(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_FragmentBuilder * builder, GLAY_OofList * list,
-    const Geometry * g, const GLAY_LayoutResult * res, const GLAY_Unit size[2], const GLAY_Unit at[2], GLAY_Error * error) {
+    const Geometry * g, const GLAY_LayoutResult * res, const GLAY_Unit size[2], const GLAY_Unit at[2],
+    GLAY_Unit margins[2][2], GLAY_Error * error) {
   const GLAY_Fragment * f = glay_layout_result_fragment(res);
   bool horizontal = inline_axis(&s->flow) == 0;
   GLAY_Unit width = horizontal ? s->holder.inline_size : s->holder.block_size;
@@ -989,6 +1022,9 @@ static GLAY_Result place_box(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_Fragm
   }
   else {
     r = glay_fragment_builder_add_child(builder, (GLAY_Fragment *)glay__mutable(f), rect.offset, error);
+  }
+  if (r == GLAY_OK) {
+    record_used(s, g, size, at, margins, builder, index);
   }
   if (r == GLAY_OK && list->items[s->next].inline_cb && list->items[s->next].sticky) {
     r = glay__fragment_builder_follow_inline(builder, index, list->items[s->next].sticky, error);
@@ -1062,14 +1098,14 @@ GLAY_Result glay__oof_run(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_Fragment
     }
     if (s->asked == 2) {
       const GLAY_LayoutResult * res = glay_step_child_layout(step);
-      GLAY_Unit size[2], at[2];
+      GLAY_Unit size[2], at[2], margins[2][2];
       bool fits;
       if (!res) {
         return internal(error, "An out-of-flow box answered with no layout");
       }
       s->absorb(s->user, glay_layout_result_deps(res));
       physical_size(glay_layout_result_fragment(res), &s->flow, &size[0], &size[1]);
-      solve_box(s, &g, glay__box_position_state(box), size, at, &fits);
+      solve_box(s, &g, glay__box_position_state(box), size, at, margins, &fits);
       if (!fits && (s->trying == GLAY_TRY_CURRENT || s->trying == GLAY_TRY_OPTION)) {
         bool again;
         s->asked = 0;
@@ -1083,7 +1119,7 @@ GLAY_Result glay__oof_run(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_Fragment
       }
       list->items[s->next].done = true;
       glay__fallback_commit(s, &list->items[s->next], fits, g.lost);
-      if ((r = place_box(s, step, builder, list, &g, res, size, at, error)) != GLAY_OK) {
+      if ((r = place_box(s, step, builder, list, &g, res, size, at, margins, error)) != GLAY_OK) {
         return r;
       }
       s->asked = 0;

@@ -257,6 +257,30 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
 /** The ruby part a computed `display` makes (glay__read_display()'s `ruby`), without the rest of the reading. */
 GLAY_RubyRole glay__ruby_role_of(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
 
+/** The `transform` functions of `list` (a computed `transform` that is not `none`) post-multiplied into the identity,
+    against a reference box of `width` by `height`, unzoomed: CSS Transforms 2's resolved value. */
+GLAY_Result glay__transform_list_matrix(const GMARK_CSS_Value * list, GLAY_Unit width, GLAY_Unit height, double out[16],
+    bool * clamped, GLAY_Error * error);
+
+/** What the CSSOM answers (cssom.c) read of a context's last layout. */
+typedef struct GLAY_ContextView {
+  const GLAY_StyledTree * tree;
+  const GMARK_CSS_Registry * registry;
+  const GLAY_FlowProps * props;
+  const GLAY_BoxTree * boxes;     /**< NULL: none was built. */
+  const GLAY_Mode * inline_mode;  /**< Of a non-replaced inline box. */
+  const GLAY_Mode * text_mode;    /**< Of a text run. */
+  const GLAY_Mode * break_mode;   /**< Of a forced break (`br`). */
+  const GLAY_Refusal * refusals;  /**< Box generation's. */
+  size_t refusal_count;
+  const char * diagnostic;        /**< The `feature` of a refusal that is a diagnostic only. */
+} GLAY_ContextView;
+
+void glay__context_view(const GLAY_Context * context, GLAY_ContextView * out);
+
+/** The selector of pseudo-element `pseudo` (`::before`), its length in `*length`; NULL for none. */
+const char * glay__pseudo_selector(GLAY_Pseudo pseudo, size_t * length);
+
 /** A list of one part as that part; any other value as itself. */
 const GMARK_CSS_Value * glay__value_single(const GMARK_CSS_Value * value);
 
@@ -264,6 +288,10 @@ const GMARK_CSS_Value * glay__value_single(const GMARK_CSS_Value * value);
 bool glay__is_keyword(const GMARK_CSS_Value * value, const char * word);
 /** Whether `value` is the function `name` (ASCII case-insensitive): markup keeps a function's name as its text. */
 bool glay__is_function(const GMARK_CSS_Value * value, const char * name);
+
+/** A flow's four logical edges as physical ones, by GMARK_CSS_Side. */
+void glay__physical_edges(const GMARK_CSS_Flow * flow, GLAY_Unit inline_start, GLAY_Unit inline_end,
+    GLAY_Unit block_start, GLAY_Unit block_end, GLAY_Unit out[4]);
 
 /** `box-sizing: border-box`. */
 bool glay__border_box(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
@@ -438,6 +466,12 @@ GLAY_Result glay__mark_sticky(const GLAY_FlowProps * props, const GLAY_Allocator
     const GMARK_CSS_Flow * cb_flow, GLAY_Unit cb_inline, bool inline_box, GLAY_FragmentBuilder * builder, size_t index,
     const GLAY_Box * piece_of, bool * clamped,
     GLAY_Error * error);
+
+/** The used values of the insets of a `position: relative` box of `style`, by physical side: each inset that is not
+    `auto` as it resolves (an over-constrained end one too, as the pinned browsers answer), an `auto` one the negation of
+    the other, or 0. `*sides` gets bit 1 << side for each, none for any other position. */
+GLAY_Result glay__used_relative_insets(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
+    const GLAY_InsetBasis * basis, unsigned * sides, GLAY_Unit out[4], bool * clamped, GLAY_Error * error);
 
 /** glay__relative_offset() of `box` and of each inline box it is in, all of which move it, up to and not including `stop`,
     the block container: the walk also ends at the first box above `box` that is not inline-level (an anonymous block

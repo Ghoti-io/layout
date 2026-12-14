@@ -5485,6 +5485,40 @@ static GLAY_Result box_on_line(Build * b, size_t ei, const LineView * v, double 
   return r;
 }
 
+/* Give the builder of the fragment of inline box `box` its used padding, and get its used margins (CSS 2 §10.3.1: an
+   `auto` one is 0; percentages of the containing block's inline size), by physical side. */
+static GLAY_Result inline_used(Build * b, const GLAY_Box * box, GLAY_FragmentBuilder * fb, GLAY_Unit margin[4],
+    GLAY_Error * error) {
+  const GMARK_CSS_Computed_Style * s = (const GMARK_CSS_Computed_Style *)glay_box_style(box);
+  GMARK_CSS_Flow own;
+  GLAY_Edges pad, bor;
+  GLAY_Margin ms, me, bs, be;
+  GLAY_Unit basis, padding[4];
+  GLAY_Result r;
+  memset(margin, 0, 4 * sizeof *margin);
+  if (!s) {
+    return GLAY_OK;
+  }
+  own = gmark_css_computed_flow(s);
+  basis = glay__inline_in_column(b->env, box) && s != b->column_own ? b->column_basis : b->content_inline;
+  if ((r = glay__read_padding_border(b->env->flow, s, &own, basis, &pad, &bor, b->clamped, error)) != GLAY_OK ||
+      (r = glay__read_margins(b->env->flow, s, &own, basis, &ms, &me, &bs, &be, b->clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  glay__physical_edges(&own, pad.inline_start, pad.inline_end, pad.block_start, pad.block_end, padding);
+  glay__fragment_builder_set_padding(fb, padding);
+  glay__physical_edges(&own, ms.value, me.value, bs.value, be.value, margin);
+  return GLAY_OK;
+}
+
+/* Record on the last child of `line_builder`, atomic inline `at`, the margins it was placed with. */
+static void atom_used(const Build * b, const GLAY_InlineAtom * at, GLAY_FragmentBuilder * line_builder) {
+  GLAY_Unit margin[4];
+  glay__physical_edges(b->flow, at->margin_inline_start, at->margin_inline_end, at->margin_block_start,
+      at->margin_block_end, margin);
+  glay__fragment_builder_set_child_margins(line_builder, glay__fragment_builder_child_count(line_builder) - 1, margin);
+}
+
 /* One fragment of `box` on a line: `left` to `right` along it, `top` to `bottom` across it (from `origin`). */
 static GLAY_Result frag_of(Build * b, const GLAY_Box * box, double left, double right, double top, double bottom, double origin,
     double content_px, GLAY_FragmentBuilder * line_builder, GLAY_Error * error) {
@@ -5493,6 +5527,7 @@ static GLAY_Result frag_of(Build * b, const GLAY_Box * box, double left, double 
   GLAY_Fragment * frag = NULL;
   GLAY_LogicalSize size;
   GLAY_LogicalOffset at;
+  GLAY_Unit margin[4];
   GLAY_Result r;
   if ((r = glay_fragment_builder_create(b->a, box, b->flow, &fb, error)) != GLAY_OK) {
     return r;
@@ -5513,12 +5548,19 @@ static GLAY_Result frag_of(Build * b, const GLAY_Box * box, double left, double 
     glay_fragment_builder_discard(fb);
     return r;
   }
+  if ((r = inline_used(b, box, fb, margin, error)) != GLAY_OK) {
+    glay_fragment_builder_discard(fb);
+    return r;
+  }
   glay_fragment_builder_set_clamped(fb, *b->clamped);
   if ((r = glay_fragment_builder_finish(fb, &frag, error)) != GLAY_OK) {
     return r;
   }
   r = glay_fragment_builder_add_child(line_builder, frag, at, error);
   glay_fragment_unref(frag);
+  if (r == GLAY_OK) {
+    glay__fragment_builder_set_child_margins(line_builder, glay__fragment_builder_child_count(line_builder) - 1, margin);
+  }
   return r;
 }
 
@@ -6788,7 +6830,13 @@ static GLAY_Result atom_place(Build * b, const GLAY_InlineAtom * at, const GLAYI
       !glay_unit_from_measure(top, &where.block_offset, b->clamped)) {
     return fail(error, GLAY_ERR_INTERNAL, "layout-inline placed an atomic inline at a position that is not a number", "layout-inline");
   }
-  return glay_fragment_builder_add_child(line_builder, (GLAY_Fragment *)glay__mutable(at->fragment), where, error);
+  {
+    GLAY_Result r = glay_fragment_builder_add_child(line_builder, (GLAY_Fragment *)glay__mutable(at->fragment), where, error);
+    if (r == GLAY_OK) {
+      atom_used(b, at, line_builder);
+    }
+    return r;
+  }
 }
 
 /* atom_place() for an atomic inline in an inter-character annotation, a vertical-rl column across row `l`: its run
@@ -6814,7 +6862,13 @@ static GLAY_Result atom_place_column(Build * b, const GLAY_InlineAtom * at, cons
       !glay_unit_from_measure(top, &where.block_offset, b->clamped)) {
     return fail(error, GLAY_ERR_INTERNAL, "layout-inline placed an atomic inline at a position that is not a number", "layout-inline");
   }
-  return glay_fragment_builder_add_child(line_builder, (GLAY_Fragment *)glay__mutable(at->fragment), where, error);
+  {
+    GLAY_Result r = glay_fragment_builder_add_child(line_builder, (GLAY_Fragment *)glay__mutable(at->fragment), where, error);
+    if (r == GLAY_OK) {
+      atom_used(b, at, line_builder);
+    }
+    return r;
+  }
 }
 
 /* Add the fragment of the atomic inline whose object run `run` is to `line_builder`, where layout-inline put it. */
@@ -10306,6 +10360,17 @@ static GLAY_Result move_relative(const Build * b, const GLAY_Box * stop, GLAY_Fr
       return r;
     }
     glay__fragment_builder_move_child(fb, i, d, b->clamped);
+    if (!glay_box_anonymous(box) && glay_box_style(box)) {
+      GLAY_Unit inset[4];
+      unsigned sides = 0;
+      if ((r = glay__used_relative_insets(b->env->flow, (const GMARK_CSS_Computed_Style *)glay_box_style(box),
+               &b->env->inset, &sides, inset, b->clamped, error)) != GLAY_OK) {
+        return r;
+      }
+      if (sides) {
+        glay__fragment_builder_set_child_insets(fb, i, sides, inset);
+      }
+    }
     if ((r = mark_line_sticky(b, stop, fb, i, box, error)) != GLAY_OK) {
       return r;
     }
@@ -10401,6 +10466,7 @@ static GLAY_Result letter_on_line(Build * b, const GLAYINLINE_LineRun * run, siz
   GLAY_Fragment * frag = NULL;
   GLAY_LogicalSize size;
   GLAY_LogicalOffset at;
+  GLAY_Unit margin[4];
   LineRef * ref;
   GLAY_Result r;
   if (last) {
@@ -10449,12 +10515,19 @@ static GLAY_Result letter_on_line(Build * b, const GLAYINLINE_LineRun * run, siz
     glay_fragment_builder_discard(fb);
     return r;
   }
+  if ((r = inline_used(b, e->box, fb, margin, error)) != GLAY_OK) {
+    glay_fragment_builder_discard(fb);
+    return r;
+  }
   glay_fragment_builder_set_clamped(fb, *b->clamped);
   if ((r = glay_fragment_builder_finish(fb, &frag, error)) != GLAY_OK) {
     return r;
   }
   r = glay_fragment_builder_add_child(line_builder, frag, at, error);
   glay_fragment_unref(frag);
+  if (r == GLAY_OK) {
+    glay__fragment_builder_set_child_margins(line_builder, glay__fragment_builder_child_count(line_builder) - 1, margin);
+  }
   return r;
 }
 
@@ -10474,7 +10547,13 @@ static GLAY_Result atomic_letter_on_line(Build * b, const GLAYINLINE_LineRun * r
       !glay_unit_from_measure(top - line_pos, &where.block_offset, b->clamped)) {
     return fail(error, GLAY_ERR_INTERNAL, "layout-inline placed an initial letter at a position that is not a number", "layout-inline");
   }
-  return glay_fragment_builder_add_child(line_builder, (GLAY_Fragment *)glay__mutable(at->fragment), where, error);
+  {
+    GLAY_Result r = glay_fragment_builder_add_child(line_builder, (GLAY_Fragment *)glay__mutable(at->fragment), where, error);
+    if (r == GLAY_OK) {
+      atom_used(b, at, line_builder);
+    }
+    return r;
+  }
 }
 
 /* ---- line clamping (CSS Overflow 4, `continue`, `max-lines` and `block-ellipsis`) ---- */

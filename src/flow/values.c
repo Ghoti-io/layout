@@ -847,6 +847,14 @@ static void logical_sides(const GMARK_CSS_Flow * flow, GMARK_CSS_Side side[4]) {
   side[3] = gmark_css_flow_block_side(flow, true);
 }
 
+void glay__physical_edges(const GMARK_CSS_Flow * flow, GLAY_Unit inline_start, GLAY_Unit inline_end,
+    GLAY_Unit block_start, GLAY_Unit block_end, GLAY_Unit out[4]) {
+  out[gmark_css_flow_inline_side(flow, false)] = inline_start;
+  out[gmark_css_flow_inline_side(flow, true)] = inline_end;
+  out[gmark_css_flow_block_side(flow, false)] = block_start;
+  out[gmark_css_flow_block_side(flow, true)] = block_end;
+}
+
 GLAY_Result glay__read_padding_border(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
     const GMARK_CSS_Flow * flow, GLAY_Unit basis, GLAY_Edges * padding, GLAY_Edges * border, bool * clamped,
     GLAY_Error * error) {

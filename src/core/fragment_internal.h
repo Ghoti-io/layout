@@ -158,6 +158,30 @@ void glay__fragment_builder_set_content(GLAY_FragmentBuilder * builder, GLAY_Log
 /* The fragment's content box, if its mode set one (false otherwise, `*out` untouched). */
 bool glay__fragment_content(const GLAY_Fragment * fragment, GLAY_LogicalRect * out);
 
+/* ---- used values (CSSOM, design.md §13) ----
+
+   What layout used and the fragment tree's geometry does not give back: a box's padding, on its own fragment, and on its
+   parent's record of it its margins (auto and percentage ones solved) and, for a positioned box, its insets. Arrays are
+   physical, by GMARK_CSS_Side. A child's record that has margins marks the child as a box's own fragment: a line, which
+   is no element's box, has none. */
+typedef struct GLAY_UsedEdges {
+  GLAY_Unit margin[4];
+  GLAY_Unit inset[4];
+  bool has_margin;
+  uint8_t insets; /* bit 1 << side: `inset[side]` is the used value of that inset */
+} GLAY_UsedEdges;
+
+void glay__fragment_builder_set_padding(GLAY_FragmentBuilder * builder, const GLAY_Unit padding[4]);
+/* False, `out` untouched, for a fragment that recorded none. */
+bool glay__fragment_padding(const GLAY_Fragment * fragment, GLAY_Unit out[4]);
+void glay__fragment_builder_set_child_margins(GLAY_FragmentBuilder * builder, size_t index, const GLAY_Unit margin[4]);
+void glay__fragment_builder_set_child_insets(GLAY_FragmentBuilder * builder, size_t index, unsigned sides,
+    const GLAY_Unit inset[4]);
+/* `margin-trim` discarded that margin. */
+void glay__fragment_builder_trim_child_margin(GLAY_FragmentBuilder * builder, size_t index, GMARK_CSS_Side side);
+/* The record of child `index`, NULL past the last. */
+const GLAY_UsedEdges * glay__fragment_child_used(const GLAY_Fragment * fragment, size_t index);
+
 /* ---- motion paths (Motion Path 1) ----
 
    A box with an `offset-path` has an offset transform its own layout cannot know: where its path is depends on its

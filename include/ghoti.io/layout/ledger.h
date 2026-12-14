@@ -62,7 +62,7 @@ typedef enum GLAY_PropertyRole {
 typedef enum GLAY_SaturationClass {
   GLAY_SATURATION_UNSET = 0,    ///< Not implemented.
   GLAY_SATURATION_NOT_A_LENGTH, ///< Its value is not a length; nothing saturates.
-  GLAY_SATURATION_SATURATE      ///< Its arithmetic saturates and sets the fragment's `clamped` flag.
+  GLAY_SATURATION_SATURATE      ///< Its arithmetic saturates and sets the fragment's `clamped` flag; a length read only to measure a timeline (cssom.h) has no fragment to flag.
 } GLAY_SaturationClass;
 
 /** @brief The rounding of an implemented property's arithmetic (design.md §2). Unset until it is implemented. */

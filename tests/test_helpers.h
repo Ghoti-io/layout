@@ -143,11 +143,14 @@ struct Page {
   // `metric_fonts`: markup's font-metric callbacks are answered from this table (font_metrics.h); none: markup assumes.
   // `markup_options`: the caller's options of markup's element interface (the states it adds: `state`, `backing_state`,
   // `pseudo_state`), which the document matches selectors with.
+  // `layout_interface`: what answers the document's used values and timelines (cssom.h), or nothing.
+  // `whole`: a whole document's markup, in place of the page built around `body` and `sheet`.
   explicit Page(const std::string & body, const std::string & sheet = "", bool quirks = false, bool modules = false,
       const GLAY_Fonts * metric_fonts = nullptr, const GMARK_CSS_Markup_Options * markup_options = nullptr,
-      TopLayer * top = nullptr) {
-    std::string html = std::string(quirks ? "" : "<!DOCTYPE html>") + "<html><head><style>html,body{margin:0;padding:0}" +
-        sheet + "</style></head><body>" + body + "</body></html>";
+      TopLayer * top = nullptr, const GMARK_CSSOM_Layout_Interface * layout_interface = nullptr, const char * whole = nullptr) {
+    std::string html = whole ? std::string(whole)
+                             : std::string(quirks ? "" : "<!DOCTYPE html>") + "<html><head><style>html,body{margin:0;padding:0}" +
+            sheet + "</style></head><body>" + body + "</body></html>";
     GMARK_HTML_Result hr;
     std::memset(&hr, 0, sizeof hr);
     EXPECT_EQ(gmark_html_parse(html.data(), html.size(), nullptr, &markup, &hr), GMARK_HTML_OK);
@@ -179,6 +182,7 @@ struct Page {
     c.tree_version = &gmark_cssom_markup_tree_version;
     c.tree_version_user = markup;
     c.element_state = &all_rendered;
+    c.layout = layout_interface;
     GMARK_CSS_Environment env = gmark_css_environment_default();
     if (metric_fonts) {
       EXPECT_EQ(glay_font_metrics_create(metric_fonts, nullptr, &metrics, nullptr), GLAY_OK);
@@ -274,8 +278,9 @@ struct Context {
   // `fonts`: the test fonts (every family is Ahem) unless another table, or none, is named. `hyphenation`: the
   // patterns `hyphens: auto` uses, by language, or none.
   Context(const Page & p, bool strict = true, GLAY_DocumentMode mode = GLAY_DOCUMENT_NO_QUIRKS,
-      const GLAY_Fonts * fonts = glay_test_fonts(true), const std::vector<GLAY_HyphenationPatterns> * hyphenation = nullptr) {
+      const GLAY_Fonts * fonts = glay_test_fonts(true), const std::vector<GLAY_HyphenationPatterns> * hyphenation = nullptr, bool lay_out_skipped = false) {
     GLAY_ContextOptions o = glay_context_options_default();
+    o.lay_out_skipped_contents = lay_out_skipped;
     if (hyphenation) {
       o.hyphenation = hyphenation->data();
       o.hyphenation_count = hyphenation->size();

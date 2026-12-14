@@ -322,8 +322,8 @@ sizing"). Unscaled values go out: the size a container query is evaluated with
 is the container's used size divided by its effective zoom, as markup's
 environment takes computed values. Layout does not size backgrounds: a
 background's lengths and its image's natural size are multiplied by the
-element's effective zoom where it is painted (step 5). Layout implements no used-value callback; one
-that reports a length to script divides by the effective zoom. A scrollbar's
+element's effective zoom where it is painted (step 5). The lengths layout
+reports as used values are divided by it again (§13). A scrollbar's
 thickness is the platform's and is not zoomed.
 
 **Painting is scheduled in the same ledger.** Every entry also names the Build
@@ -437,6 +437,7 @@ by hand, in the same way.
 | Line clamping and `text-overflow` | 3 | built (3.7): the clamp point, the suppressed content, the automatic clamp point and the block overflow ellipsis (§12, "Line clamping"); `text-overflow`'s marks (§12, "`text-overflow`"); `continue: discard` waits on fragmentation (7); a `text-overflow` mark judges a transformed atomic inline by where it is seen |
 | Container queries | 3 | built (3.8): size, scroll-state and style queries and `cq*` units answered from the boxes, laid out again until the answers settle, with markup's report of which styles read a container (§12, "Container queries"); the box of a replaced element or a generated one has nothing in it to query it, and the root is no scroll container (§12) |
 | Positioned layout, anchor positioning, sticky geometry, the top layer, stacking contexts | 4 | |
+| CSSOM's resolved values that are used values, and the geometry of scroll and view progress timelines | 4 | built (§13); a grid's tracks with grid (6), and a sticky subject's view timeline is refused |
 | Flex, grid and subgrid | 6 | |
 | Floats, clearance, exclusions, `shape-outside` | 7 | with layout-inline's exclusions in vertical writing modes and with text on both sides |
 | Tables, multi-column, pagination, regions and fragmentation | 7 | |
@@ -4491,3 +4492,87 @@ answered from the cache. Its controls are an edit made without telling the
 context, which must produce a different result, and the same inside a box
 whose width is `min-content`, which must leave that box its old width.
 
+## 13. The CSSOM's used values and timelines
+
+markup computes `getComputedStyle()` and runs scroll-driven animations, and
+asks its consumer for what only a layout knows through
+`GMARK_CSSOM_Layout_Interface`. `cssom.h` is layout's answer to it. A
+`GLAY_CSSOM` is made before the CSSOM document, which copies its interface,
+and is given each layout with `glay_cssom_set_layout()`.
+
+**A snapshot, not a layout on demand.** markup asks while it computes a style,
+and layout computes styles while it lays out, so a callback never lays out and
+never computes a style of the element asked about. `set_layout` walks the
+fragment tree, the box tree and the flat tree once and keeps, for each element
+and pseudo-element, what its principal box was placed with: its border box,
+its used margins, padding and insets, its style, and the scroll container
+above it. A host that must see a change lays out and gives the result again
+before reading, which is where a browser flushes layout. The first layout is
+computed with no snapshot, so every timeline is inactive in it, and the one
+after sees the first's: a timeline is measured a frame behind the layout it
+is in, as Scroll-driven Animations 1 ("Frame Calculation Details") has it.
+
+**What the other callbacks are.** `is_rendered`, `animation_time`,
+`transitions` and their versions are the caller's (`GLAY_CSSOMOptions::host`):
+layout has no clock and runs no transition. A host with a clock and no version
+of it gets no version of layout's either, so that markup keeps no style.
+
+### Used values
+
+Every length is in unscaled px: divided by the element's effective zoom. The
+text is written by layout and parsed by markup's own parser of the property,
+so that markup serializes it as it does any other value.
+
+| Property | The value | Where it does not apply, so that the computed value stands |
+| --- | --- | --- |
+| `width`, `height`, `inline-size`, `block-size` | the box `box-sizing` names; the content box excludes a scrollbar's gutter | a non-replaced inline box, a forced break, no box |
+| margins | what placed the box: `auto` and over-constrained margins resolved, the end margin of an over-constrained equation under `justify-self: normal` included; 0 for one `margin-trim` discarded, with those at the same edge inside it; `auto` on an inline box is 0 | a forced break, no box |
+| padding | percentages resolved | the same |
+| insets of an absolutely or fixed positioned box | the specified value where it is not `auto`; for `auto` the distance from the containing block's edge to the margin box under `justify-self` and `align-self` `normal`, and the inset-modified containing block's edge under an alignment; 0 under `position-area` and `anchor-center` | a static box |
+| insets of a relatively positioned box | how far it moved: the opposite side's value negated for `auto` | |
+| insets of a sticky box | the specified value, a percentage of the scrollport | `auto` |
+| `transform` | `matrix()` or `matrix3d()` of the reference box, `transform-box` applied; percentages of nothing where there is no box; on an inline box too | `none` |
+| `transform-origin`, `perspective-origin` | the offsets from the reference box's corner | anything but a block-level or atomic box |
+| `line-height` | a number times the font size, with a box or without | any other computed value |
+
+Where the pinned texts leave a choice or contradict each other: the specified
+value of a non-`auto` inset even where the equation is over-constrained, as
+both pinned browsers answer, and a content box without the scrollbar gutter, as
+CSS Overflow 3 and Chromium have it.
+
+A grid container's `grid-template-rows` and `grid-template-columns` are
+`GMARK_CSS_E_UNSUPPORTED` until grid layout is built, and so is every used
+value of an element layout did not build: one the reporting form refused or
+under one, and one in contents a box skips (`content-visibility`, a closed
+`details`). CSSOM's resolved values are of elements "being rendered", which
+skipped contents are, so a context made with
+`GLAY_ContextOptions::lay_out_skipped_contents` lays them out, visually
+suppressed and with nothing to scroll to, and they are answered. Before the first layout every
+used value is unsupported. markup makes a computed declaration whole, so where
+one used value of an element is unsupported, every read of that element's
+computed style fails.
+
+### Timelines
+
+`animation_progress` finds the scroll container and the subject of a timeline
+and measures them along its axis in the container's writing mode; markup does
+the arithmetic over them. The scroll position is read from the view source at
+the call, so a scroll needs no layout: the caller says
+`glay_cssom_scrolled()`, which moves the timeline version.
+
+- `scroll()`: the nearest scroll container above the element (through
+  `display: contents`), the viewport, or the element itself; one that is not a
+  scroll container makes an inactive timeline.
+- `view()` and a named view timeline: the subject's border box, the union of
+  its fragments', transforms ignored, in the nearest scroll container above
+  it; `auto` insets are that container's `scroll-padding` (for the viewport,
+  the root element's), `auto` there 0.
+- A name is looked up with markup's "Named Timeline Scoping and Lookup" over
+  the flat tree, pseudo-elements and a `details` element's content slot among
+  it. Of one element's `scroll-timeline-name` and `view-timeline-name` the
+  scroll timeline wins, and of a list the later name.
+
+**Refused:** the view timeline of a sticky subject, or of one inside a sticky
+box of the same scroll container. Its place in the scrolled content changes as
+the container scrolls, and markup's `GMARK_Anim_View_Geometry` holds one start
+and one size of a subject.

@@ -82,14 +82,48 @@ GLAY_Result glay__inset(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Proper
   return GLAY_OK;
 }
 
+/* The four insets of `style` against `basis`, by physical side. */
+static GLAY_Result relative_insets(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
+    const GLAY_InsetBasis * basis, bool set[4], GLAY_Unit v[4], bool * clamped, GLAY_Error * error) {
+  bool horizontal = glay_flow_inline_is_horizontal(basis->flow);
+  const GLAY_Unit * block = basis->block_size.kind == GLAY_SIZE_DEFINITE ? &basis->block_size.value : NULL;
+  const GLAY_Unit * width = horizontal ? &basis->inline_size : block;
+  const GLAY_Unit * height = horizontal ? block : &basis->inline_size;
+  GLAY_Result r;
+  for (int s = 0; s < 4; s++) {
+    bool vertical_side = s == GMARK_CSS_SIDE_TOP || s == GMARK_CSS_SIDE_BOTTOM;
+    if ((r = glay__inset(style, props->inset[s], vertical_side ? height : width, &set[s], &v[s], clamped, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  return GLAY_OK;
+}
+
+GLAY_Result glay__used_relative_insets(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
+    const GLAY_InsetBasis * basis, unsigned * sides, GLAY_Unit out[4], bool * clamped, GLAY_Error * error) {
+  static const int opposite[4] = {GMARK_CSS_SIDE_BOTTOM, GMARK_CSS_SIDE_LEFT, GMARK_CSS_SIDE_TOP, GMARK_CSS_SIDE_RIGHT};
+  bool set[4];
+  GLAY_Unit v[4];
+  GLAY_Result r;
+  *sides = 0;
+  if (glay__position(props, style) != GLAY_POSITION_RELATIVE) {
+    return GLAY_OK;
+  }
+  if ((r = relative_insets(props, style, basis, set, v, clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  for (int s = 0; s < 4; s++) {
+    out[s] = set[s] ? v[s] : glay_unit_sub(glay_unit_zero(), v[opposite[s]], clamped);
+    *sides |= 1u << s;
+  }
+  return GLAY_OK;
+}
+
 GLAY_Result glay__relative_offset(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
     const GLAY_InsetBasis * basis, GLAY_LogicalOffset * offset, bool * clamped, GLAY_Error * error) {
   bool horizontal = glay_flow_inline_is_horizontal(basis->flow);
   GMARK_CSS_Side inline_start = gmark_css_flow_inline_side(basis->flow, false);
   GMARK_CSS_Side block_start = gmark_css_flow_block_side(basis->flow, false);
-  const GLAY_Unit * block = basis->block_size.kind == GLAY_SIZE_DEFINITE ? &basis->block_size.value : NULL;
-  const GLAY_Unit * width = horizontal ? &basis->inline_size : block;
-  const GLAY_Unit * height = horizontal ? block : &basis->inline_size;
   bool set[4];
   GLAY_Unit v[4], dx, dy, di, db;
   /* Whether the containing block starts at the right, and at the bottom: the end inset there is the one ignored. */
@@ -99,11 +133,8 @@ GLAY_Result glay__relative_offset(const GLAY_FlowProps * props, const GMARK_CSS_
   if (glay__position(props, style) != GLAY_POSITION_RELATIVE) {
     return GLAY_OK;
   }
-  for (int s = 0; s < 4; s++) {
-    bool vertical_side = s == GMARK_CSS_SIDE_TOP || s == GMARK_CSS_SIDE_BOTTOM;
-    if ((r = glay__inset(style, props->inset[s], vertical_side ? height : width, &set[s], &v[s], clamped, error)) != GLAY_OK) {
-      return r;
-    }
+  if ((r = relative_insets(props, style, basis, set, v, clamped, error)) != GLAY_OK) {
+    return r;
   }
   /* §3.3: with one inset of an axis `auto` it is the other's negation; with neither, the containing block's end side is
      ignored (the box is over-constrained). The insets are inward: `right` moves the box left. */

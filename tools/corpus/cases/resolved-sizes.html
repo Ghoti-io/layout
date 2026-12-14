@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>resolved-sizes</title>
+<meta name="spec" content="cssom-1 #resolved-values; css-sizing-3 #box-sizing">
+<meta name="assert" content="The resolved value of width and height is the used size of the box box-sizing names, without a scrollbar gutter; a non-replaced inline box has its computed value.">
+<meta name="resolved" content="a width height inline-size block-size">
+<meta name="resolved" content="b width height">
+<meta name="resolved" content="c width height">
+<meta name="resolved" content="s width height">
+<meta name="resolved" content="v width height inline-size block-size">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+#a { width: 50%; padding: 10px; border: 5px solid; }
+#b { box-sizing: border-box; width: 100px; height: 60px; padding: 10px; border: 5px solid; }
+#c { width: 40px; height: 9px; }
+#s { width: 100px; height: 80px; overflow: scroll; }
+#v { writing-mode: vertical-rl; width: 40px; height: 70px; }
+</style>
+<div id="a">X</div><div id="b"></div><span id="c">X</span><div id="s"></div><div id="v"></div>

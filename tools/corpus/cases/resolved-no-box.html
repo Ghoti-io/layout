@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>resolved-no-box</title>
+<meta name="spec" content="cssom-1 #resolved-values">
+<meta name="assert" content="An element with no box, and a pseudo-element that generates none, have the computed value; a pseudo-element with a box has the used one.">
+<meta name="resolved" content="a width margin-left top">
+<meta name="resolved" content="c width">
+<meta name="resolved" content="p::before width padding-left">
+<meta name="resolved" content="p::after width">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+#n { display: none; }
+#a { width: 50%; margin-left: 10%; position: relative; top: 5%; }
+#c { display: contents; }
+#p::before { content: 'XX'; display: inline-block; padding: 1px; }
+</style>
+<div id="n"><div id="a"></div></div><div id="c"></div><div id="p"></div>

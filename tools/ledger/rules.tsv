@@ -142,6 +142,12 @@ module	mediaqueries-5	none	-	-	media queries are markup's
 module	motion	layout	3,4	5b	an offset path transforms the box, as a transform does
 module	pointer-animations	none	-	-	animation; markup gives the computed style at a moment
 module	scroll-animations	none	-	-	animation; markup gives the computed style at a moment
+property	scroll-timeline-axis	layout	4	-	the axis of a named scroll timeline (cssom.h)
+property	scroll-timeline-name	layout	4	-	which box a named scroll timeline measures (cssom.h)
+property	timeline-scope	layout	4	-	where a named timeline is looked up (cssom.h)
+property	view-timeline-axis	layout	4	-	the axis of a named view timeline (cssom.h)
+property	view-timeline-inset	layout	4	-	the insets of a named view timeline (cssom.h)
+property	view-timeline-name	layout	4	-	which box a named view timeline measures (cssom.h)
 module	SVG	none	-	-	SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's
 module	selectors	none	-	-	selectors are markup's
 module	selectors-5	none	-	-	selectors are markup's
@@ -168,7 +174,7 @@ group	overflow	layout	3	5
 group	overflow-clip-margin	layout	3	5	the overflow clip edge bounds the scrollable overflow a box that clips adds to its ancestors (3); clipping to it is layout-paint's
 group	overscroll-behavior	none	-	-	scrolling behavior is the caller's
 group	scroll-margin	none	-	-	snapping is the caller's scrolling
-group	scroll-padding	none	-	-	snapping is the caller's scrolling
+group	scroll-padding	layout	4	-	the `auto` insets of a view progress timeline (cssom.h); snapping itself is the caller's scrolling
 group	contain-intrinsic-size	layout	3	-
 group	background-position	paint	-	5
 group	background-repeat	paint	-	5

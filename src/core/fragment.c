@@ -184,6 +184,7 @@ typedef struct Child {
   GLAY_LogicalOffset offset;
   bool suppressed; /* visually suppressed (CSS Overflow 4): no part in the parent's overflow */
   bool fixed;      /* fixed to the viewport: it does not scroll with it */
+  GLAY_UsedEdges used; /* what the parent's layout used to place it (glay__fragment_child_used()) */
 } Child;
 
 /* A sticky mark, shared by the entries made of it (a list is copied into each ancestor's). */
@@ -270,6 +271,8 @@ struct GLAY_Fragment {
   GLAY_LogicalRect inflow; /* the overflow before any transform (glay__fragment_inflow()) */
   bool has_content;        /* a block container's content box (glay__fragment_content()) */
   GLAY_LogicalRect content;
+  bool has_padding;        /* a box's used padding (glay__fragment_padding()) */
+  GLAY_Unit padding[4];
   bool has_scroll;
   GLAY_FragmentScroll scroll;
   bool has_transform, has_perspective;
@@ -307,6 +310,8 @@ struct GLAY_FragmentBuilder {
   bool has_inflow;
   bool has_content;
   GLAY_LogicalRect content;
+  bool has_padding;
+  GLAY_Unit padding[4];
   bool has_scroll;
   GLAY_FragmentScroll scroll;
   bool has_transform, has_perspective;
@@ -394,6 +399,7 @@ GLAY_Result glay_fragment_builder_add_child(GLAY_FragmentBuilder * builder, GLAY
   builder->children[builder->child_count].offset = offset;
   builder->children[builder->child_count].suppressed = false;
   builder->children[builder->child_count].fixed = false;
+  memset(&builder->children[builder->child_count].used, 0, sizeof(GLAY_UsedEdges));
   builder->child_count++;
   return GLAY_OK;
 }
@@ -1020,6 +1026,44 @@ void glay__fragment_builder_set_content(GLAY_FragmentBuilder * builder, GLAY_Log
   builder->has_content = true;
 }
 
+void glay__fragment_builder_set_padding(GLAY_FragmentBuilder * builder, const GLAY_Unit padding[4]) {
+  builder->has_padding = true;
+  memcpy(builder->padding, padding, sizeof builder->padding);
+}
+
+bool glay__fragment_padding(const GLAY_Fragment * fragment, GLAY_Unit out[4]) {
+  if (!fragment->has_padding) {
+    return false;
+  }
+  memcpy(out, fragment->padding, sizeof fragment->padding);
+  return true;
+}
+
+void glay__fragment_builder_set_child_margins(GLAY_FragmentBuilder * builder, size_t index, const GLAY_Unit margin[4]) {
+  if (index < builder->child_count) {
+    memcpy(builder->children[index].used.margin, margin, sizeof builder->children[index].used.margin);
+    builder->children[index].used.has_margin = true;
+  }
+}
+
+void glay__fragment_builder_set_child_insets(GLAY_FragmentBuilder * builder, size_t index, unsigned sides,
+    const GLAY_Unit inset[4]) {
+  if (index < builder->child_count) {
+    memcpy(builder->children[index].used.inset, inset, sizeof builder->children[index].used.inset);
+    builder->children[index].used.insets = (uint8_t)sides;
+  }
+}
+
+void glay__fragment_builder_trim_child_margin(GLAY_FragmentBuilder * builder, size_t index, GMARK_CSS_Side side) {
+  if (index < builder->child_count) {
+    builder->children[index].used.margin[side] = glay_unit_zero();
+  }
+}
+
+const GLAY_UsedEdges * glay__fragment_child_used(const GLAY_Fragment * fragment, size_t index) {
+  return index < fragment->child_count ? &fragment->children[index].used : NULL;
+}
+
 bool glay__fragment_content(const GLAY_Fragment * fragment, GLAY_LogicalRect * out) {
   if (!fragment || !fragment->has_content) {
     return false;
@@ -1185,6 +1229,8 @@ GLAY_Result glay_fragment_builder_finish(GLAY_FragmentBuilder * builder, GLAY_Fr
   f->baseline_source = builder->baseline_source;
   f->has_content = builder->has_content;
   f->content = builder->content;
+  f->has_padding = builder->has_padding;
+  memcpy(f->padding, builder->padding, sizeof f->padding);
   f->has_scroll = builder->has_scroll;
   f->scroll = builder->scroll;
   f->has_transform = builder->has_transform;

@@ -167,7 +167,7 @@ typedef struct ClampSnap {
   GLAY_BaselineSource baseline_source;
   bool has_inflow;
   GLAY_Unit inflow_inline_end, inflow_block_end;
-  size_t trail_empty;
+  size_t trail_empty, last_inflow;
   GLAY_Unit trail_reach, trail_margin;
 } ClampSnap;
 
@@ -203,6 +203,8 @@ typedef struct BlockLocal {
   GLAY_Unit child_inline_offset;
   GLAY_Unit child_margin_start; /* the child's block-start and block-end margins, in this box's flow */
   GLAY_Unit child_margin_end;
+  GLAY_Unit child_used_start, child_used_end; /* its used inline margins there, `auto` and over-constrained ones solved */
+  size_t last_inflow; /* the fragment child that is the last in-flow element box placed; SIZE_MAX for none */
   GMARK_CSS_Flow flow;    /* the box's own (used) flow */
   bool orthogonal;        /* its inline axis is its containing block's block axis */
   GLAY_Unit inline_size;  /* border box */
@@ -416,6 +418,7 @@ static void clamp_snap(BlockLocal * l) {
   l->snap.inflow_inline_end = l->inflow_inline_end;
   l->snap.inflow_block_end = l->inflow_block_end;
   l->snap.trail_empty = l->trail_empty;
+  l->snap.last_inflow = l->last_inflow;
   l->snap.trail_reach = l->trail_reach;
   l->snap.trail_margin = l->trail_margin;
 }
@@ -658,6 +661,23 @@ static GLAY_Unit justify(GLAY_AlignPosition position, GLAY_AlignSafety safety, G
   return glay_unit_add(ms.value, glay_unit_mul_div(free_space, 1, 2, GLAY_ROUND_ZERO, clamped), clamped);
 }
 
+/* The used end margin of a child of border-box size `extent` whose used start margin is `start`: in normal block layout
+   what is left of the containing block, so that the equation of CSS 2 §10.3.3 holds (an over-constrained one is not the
+   computed value); under another `justify-self` the margins are not adjusted for an over-constraint (CSS Box Alignment 3,
+   6.1), and an `auto` one is its share of the positive free space (justify()). */
+static GLAY_Unit end_margin(GLAY_AlignPosition position, GLAY_Unit cb, GLAY_Margin ms, GLAY_Margin me, GLAY_Unit extent,
+    GLAY_Unit start, bool * clamped) {
+  GLAY_Unit free_space = glay_unit_sub(glay_unit_sub(glay_unit_sub(cb, ms.value, clamped), me.value, clamped), extent, clamped);
+  if (position == GLAY_ALIGN_NORMAL) {
+    return glay_unit_sub(glay_unit_sub(cb, extent, clamped), start, clamped);
+  }
+  if (me.is_auto && glay_unit_cmp(free_space, glay_unit_zero()) > 0) {
+    return ms.is_auto ? glay_unit_sub(free_space, glay_unit_mul_div(free_space, 1, 2, GLAY_ROUND_ZERO, clamped), clamped)
+                      : free_space;
+  }
+  return me.value;
+}
+
 /* A child's used justify-self, from its parent's justify-items for `auto` (`parent` NULL for the root: normal): a position other than normal aligns it
    (justify()). `stretch` fills the containing block where it applies ("When the box's computed width/height is auto and
    neither of its margins ... are auto"), as the automatic size does, and is then start-aligned, which is where the
@@ -728,6 +748,8 @@ static GLAY_Result ask_replaced(const GLAY_FlowProps * props, GLAY_ModeStep * st
   l->child_margin_start = bs.value;
   l->child_margin_end = be.value;
   l->child_margin_inline_end = ie.value;
+  l->child_used_start = ms;
+  l->child_used_end = end_margin(at, l->content_inline, is, ie, used.inline_size, ms, &l->clamped);
   l->child_inline_offset = glay_unit_add(glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped), ms,
       &l->clamped);
   glay__child_space(&l->flow, l->content_inline, &l->child_percent_block, &l->content_block, used.inline_size,
@@ -842,6 +864,8 @@ static GLAY_Result ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * step,
   else {
     html_align(l, l->child, is, ie, used.border_box, &used.margin_start, &l->clamped);
   }
+  l->child_used_start = used.margin_start;
+  l->child_used_end = end_margin(justify_at, l->content_inline, is, ie, used.border_box, used.margin_start, &l->clamped);
   l->child_inline_offset = glay_unit_add(glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped),
       used.margin_start, &l->clamped);
   {
@@ -1534,7 +1558,15 @@ static GLAY_Result place_marker(const GLAY_BlockModeData * data, GLAY_ModeStep *
   else {
     at.block_offset = content_block_start(l);
   }
-  return glay_fragment_builder_add_child(l->builder, (GLAY_Fragment *)glay__mutable(mf), at, error);
+  {
+    /* ::marker takes no margin properties (CSS Lists 3, 3.1.1): its used margins are 0. */
+    GLAY_Unit margin[4] = {0};
+    GLAY_Result r = glay_fragment_builder_add_child(l->builder, (GLAY_Fragment *)glay__mutable(mf), at, error);
+    if (r == GLAY_OK) {
+      glay__fragment_builder_set_child_margins(l->builder, glay__fragment_builder_child_count(l->builder) - 1, margin);
+    }
+    return r;
+  }
 }
 
 /* Grow the in-flow content's end edges (BlockLocal) to `inline_end` and `block_end`. */
@@ -1778,6 +1810,32 @@ static GLAY_Result lay_inline(const GLAY_BlockModeData * data, GLAY_ModeStep * s
   return GLAY_OK;
 }
 
+/* Record on child `index`, the box of l->child just placed, what was used to place it: its margins, one `margin-trim`
+   discarded as zero (and the other too where the box collapses through, which makes them one margin), and its insets
+   where it is relatively positioned. An anonymous box is no element's. */
+static GLAY_Result record_used(BlockLocal * l, size_t index, bool trimmed, bool through, GLAY_Error * error) {
+  GLAY_Unit margin[4], inset[4];
+  GLAY_InsetBasis basis = {&l->flow, l->content_inline, l->inset_block};
+  unsigned sides = 0;
+  GLAY_Result r;
+  if (glay_box_anonymous(l->child)) {
+    l->last_inflow = SIZE_MAX;
+    return GLAY_OK;
+  }
+  glay__physical_edges(&l->flow, l->child_used_start, l->child_used_end, trimmed ? glay_unit_zero() : l->child_margin_start,
+      trimmed && through ? glay_unit_zero() : l->child_margin_end, margin);
+  glay__fragment_builder_set_child_margins(l->builder, index, margin);
+  l->last_inflow = index;
+  if ((r = glay__used_relative_insets(l->data->props, style_of(l->child), &basis, &sides, inset, &l->clamped, error)) !=
+      GLAY_OK) {
+    return r;
+  }
+  if (sides) {
+    glay__fragment_builder_set_child_insets(l->builder, index, sides, inset);
+  }
+  return GLAY_OK;
+}
+
 /* Place the child whose answer this is (§8.3.1). */
 static GLAY_Result place(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Error * error) {
   const GLAY_Fragment * f = glay_layout_result_fragment(res);
@@ -1830,6 +1888,8 @@ static GLAY_Result place(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Err
     if (l->child_justify != GLAY_ALIGN_NORMAL) {
       ms = justify(l->child_justify, l->child_justify_safety, l->content_inline, l->child_ms, l->child_me, extent, &l->clamped);
     }
+    l->child_used_start = ms;
+    l->child_used_end = end_margin(l->child_justify, l->content_inline, l->child_ms, l->child_me, extent, ms, &l->clamped);
     l->child_inline_offset = glay_unit_add(glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped), ms,
         &l->clamped);
   }
@@ -1916,6 +1976,8 @@ static GLAY_Result place(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Err
       }
     }
     if ((r = glay_fragment_builder_add_child(l->builder, (GLAY_Fragment *)glay__mutable(f), moved, error)) != GLAY_OK ||
+        (r = record_used(l, glay__fragment_builder_child_count(l->builder) - 1, trimmed, o->collapsed_through, error)) !=
+            GLAY_OK ||
         (r = mark_split_sticky(l, glay__fragment_builder_child_count(l->builder) - 1, error)) != GLAY_OK ||
         (!glay_box_anonymous(l->child) &&
             (r = glay__mark_sticky(l->data->props, l->allocator, style_of(l->child), &l->flow, l->content_inline, false, l->builder,
@@ -2408,6 +2470,7 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
   l->top_adjoins = !l->independent && is_zero(l->border.block_start) && is_zero(l->padding.block_start);
   l->leading = l->top_adjoins;
   l->trail_empty = SIZE_MAX;
+  l->last_inflow = SIZE_MAX;
   if (!measuring && (r = glay_fragment_builder_create(glay_step_allocator(step), box, &l->flow, &l->builder, error)) != GLAY_OK) {
     return r;
   }
@@ -2883,6 +2946,7 @@ static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * 
     l->inflow_inline_end = l->snap.inflow_inline_end;
     l->inflow_block_end = l->snap.inflow_block_end;
     l->trail_empty = l->snap.trail_empty;
+    l->last_inflow = l->snap.last_inflow;
     l->trail_reach = l->snap.trail_reach;
     l->trail_margin = l->snap.trail_margin;
   }
@@ -2897,6 +2961,24 @@ static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * 
        moved where they now are. */
     end = glay_unit_add(content_block_start(l), l->pos, &l->clamped);
     memset(&l->strut, 0, sizeof l->strut);
+    {
+      /* The used values of what was discarded are zero: the last box's block-end margin, and both margins of the boxes
+         that collapse through after it. */
+      size_t n = glay__fragment_builder_child_count(l->builder);
+      GMARK_CSS_Side bs = gmark_css_flow_block_side(&l->flow, false), be = gmark_css_flow_block_side(&l->flow, true);
+      if (l->trail_empty != SIZE_MAX) {
+        for (size_t i = l->trail_empty; i < n; i++) {
+          glay__fragment_builder_trim_child_margin(l->builder, i, bs);
+          glay__fragment_builder_trim_child_margin(l->builder, i, be);
+        }
+        if (l->trail_empty) {
+          glay__fragment_builder_trim_child_margin(l->builder, l->trail_empty - 1, be);
+        }
+      }
+      else if (l->last_inflow != SIZE_MAX) {
+        glay__fragment_builder_trim_child_margin(l->builder, l->last_inflow, be);
+      }
+    }
     if (l->trail_empty != SIZE_MAX) {
       GLAY_Unit moved = glay_unit_add(end, l->trail_margin, &l->clamped);
       l->inflow_block_end = glay_unit_max_of(l->trail_reach, moved);
@@ -3015,6 +3097,25 @@ static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * 
 
 /* The box's answer, once its size is known and, one ask at a time (`*waiting`), the out-of-flow boxes it contains are
    laid out. */
+/* The contents a box skips that were laid out all the same (GLAY_ContextOptions::lay_out_skipped_contents) are not
+   seen: every fragment of the box is suppressed. With none laid out it has none but its marker's, which is placed
+   after and is not part of its contents. */
+static GLAY_Result suppress_skipped(BlockLocal * l, const GLAY_Box * box, GLAY_Error * error) {
+  if (!glay__box_skip(box)->skipping) {
+    return GLAY_OK;
+  }
+  for (size_t i = 0, n = glay__fragment_builder_child_count(l->builder); i < n; i++) {
+    GLAY_Result r = glay_fragment_builder_suppress_child(l->builder, i, error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+  }
+  /* Nor is there anything of theirs to scroll to. */
+  l->has_inflow = false;
+  l->align_reach = glay_unit_zero();
+  return GLAY_OK;
+}
+
 static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_LayoutResult ** out,
     bool * again, bool * waiting, GLAY_Error * error) {
   const GLAY_ConstraintSpace * space = glay_step_space(step);
@@ -3032,6 +3133,9 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
   }
   if (l->oof.count &&
       ((r = glay__oof_run(&l->solve, step, l->builder, &l->oof, waiting, error)) != GLAY_OK || *waiting)) {
+    return r;
+  }
+  if ((r = suppress_skipped(l, glay_step_box(step), error)) != GLAY_OK) {
     return r;
   }
   outputs = l->outputs;
@@ -3067,6 +3171,12 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
     cb.size.inline_size = glay_unit_max_of(glay_unit_sub(size.inline_size, pbi, &l->clamped), glay_unit_zero());
     cb.size.block_size = glay_unit_max_of(glay_unit_sub(size.block_size, pbb, &l->clamped), glay_unit_zero());
     glay__fragment_builder_set_content(l->builder, cb);
+    {
+      GLAY_Unit padding[4];
+      glay__physical_edges(&l->flow, l->padding.inline_start, l->padding.inline_end, l->padding.block_start,
+          l->padding.block_end, padding);
+      glay__fragment_builder_set_padding(l->builder, padding);
+    }
     if (!data->anonymous) {
       glay__fragment_builder_set_sticky_containing(l->builder);
     }
@@ -3876,6 +3986,7 @@ typedef struct ViewportLocal {
   GLAY_LogicalOffset root_at;
   GLAY_LogicalOffset root_placed; /* root_at, moved by the root's `position: relative` */
   GLAY_Unit root_inline_end, root_block_end; /* the root's inline-end and block-end margins, as specified */
+  GLAY_Unit root_margin[4];                  /* its used margins, physical */
   GMARK_CSS_Flow flow;
   /* The viewport's overflow (CSS Overflow 3, 3.3), its scrollbars shown and their gutters, and the initial containing
      block, which is its scrollport: the viewport less the gutters. */
@@ -4026,6 +4137,9 @@ static GLAY_Result viewport_ask(const GLAY_FlowProps * props, GLAY_ModeStep * st
   }
   l->root_inline_end = ie.value;
   l->root_block_end = be.value;
+  glay__physical_edges(&l->flow, used.margin_start,
+      end_margin(at, l->icb.inline_size, is, ie, used.border_box, used.margin_start, &l->clamped), bs.value, be.value,
+      l->root_margin);
   glay__child_space(&l->flow, l->icb.inline_size, &block, &block, used.border_box, glay_step_space(step)->environment,
       &l->scrollport, &l->child_space);
   *state = 1;
@@ -4268,6 +4382,16 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
     }
     r = glay_fragment_builder_add_child(l->builder, rf, l->root_placed, error);
     glay_fragment_unref(rf);
+    if (r == GLAY_OK) {
+      GLAY_InsetBasis basis = {&l->flow, l->icb.inline_size, {GLAY_SIZE_DEFINITE, l->icb.block_size}};
+      GLAY_Unit inset[4];
+      unsigned sides = 0;
+      glay__fragment_builder_set_child_margins(l->builder, 0, l->root_margin);
+      r = glay__used_relative_insets(props, style_of(root), &basis, &sides, inset, &l->clamped, error);
+      if (r == GLAY_OK && sides) {
+        glay__fragment_builder_set_child_insets(l->builder, 0, sides, inset);
+      }
+    }
     if (r == GLAY_OK && !l->embedded) {
       r = glay__mark_sticky(props, l->allocator, style_of(root), &l->flow, l->icb.inline_size, false, l->builder, 0, NULL, &l->clamped, error);
     }

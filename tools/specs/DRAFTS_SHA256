@@ -62,7 +62,9 @@ e7530bbc68cda7458bca4c7ba09cafcd92a97d454e8819033f846a6ddde584c6	css-values-5.bs
 5bdd2bcec919dc16c6f955220ac14c1471ec6cefe318748cac2334b922c4a24e	css-will-change-1.bs	css-will-change-1/Overview.bs
 b7346127107657e86868e201cdbe3c476776d094ca4df87096932768efa5cd87	css-writing-modes-4.bs	css-writing-modes-4/Overview.bs
 60dc5b8df0d1b97c82998bd05016ac4ec3146a160d79017071c18df41309186e	css2.bs	css2/Overview.bs
+a969093ae15f352b7136e2eb097bacbb7a574480a914547484ce61909592e876	cssom-1.bs	cssom-1/Overview.bs
 30ec8d40de73dd6dbab3c2004e86956075c4d91d60fb6f2b01225a9b5238ba8f	cssom-view-1.bs	cssom-view-1/Overview.bs
 de62bcc39c45c4b692acda89569d4278f8a9be77e54b3c07798e56637f9bf963	filter-effects-1.bs	filter-effects-1/Overview.bs
 b71a5a83b6e074987c973caf29651842033f0664dfac94938f1cd9a4fa6a4723	filter-effects-2.bs	filter-effects-2/Overview.bs
 d9043f6d2f4cfe4e4a2b7d0c7b6e13004b1a6cb8c19be0c1c26164dd1a2199b0	motion-1.bs	motion-1/Overview.bs
+e72de207dccdbaa254436914d54d31a750257f9b52c6b6db1c9a63c40da694b7	scroll-animations-1.bs	scroll-animations-1/Overview.bs

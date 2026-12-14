@@ -247,6 +247,15 @@ typedef struct GLAY_ContextOptions {
    * carries them. Apart from `strict`, which is about features layout does not build. Read only when `size` reaches it.
    */
   bool strict_diagnostics;
+  /**
+   * True: the contents a box skips (CSS Containment 2: `content-visibility: hidden`, `auto` while the box is not
+   * relevant to the user, a closed `details`) are laid out in it all the same, each box of them visually suppressed
+   * (glay_fragment_child_suppressed()): not painted, not hit-tested, no part of an ancestor's overflow and no acceptable
+   * anchor element outside the box. The box that skips them is sized as before. For a host that must answer for their
+   * geometry, as a browser does when script asks (cssom.h); the reporting and strict forms then report and fail for what
+   * they hold too. False (the default): they generate no boxes. Read only when `size` reaches it.
+   */
+  bool lay_out_skipped_contents;
 } GLAY_ContextOptions;
 
 /**

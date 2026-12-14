@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>resolved-transforms</title>
+<meta name="spec" content="cssom-1 #resolved-values; css-transforms-1 #serialization-of-the-computed-value; css-transforms-1 #transform-origin-property">
+<meta name="assert" content="The resolved value of transform is a matrix of the reference box, and of transform-origin and perspective-origin the offsets in it.">
+<meta name="resolved" content="a transform transform-origin perspective-origin">
+<meta name="resolved" content="b transform transform-origin">
+<meta name="resolved" content="c transform">
+<meta name="resolved" content="n transform">
+<meta name="resolved" content="o transform-origin">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+div { width: 100px; height: 40px; padding: 10px; }
+#a { transform: translate(50%, 50%); }
+#b { transform: translate(50%, 50%); transform-box: content-box; transform-origin: left 25%; }
+#c { transform: translateZ(3px); }
+#n { display: none; transform: translate(50%, 2px); }
+#o { transform-origin: right bottom 5px; }
+</style>
+<div id="a"></div><div id="b"></div><div id="c"></div><div id="n"></div><div id="o"></div>

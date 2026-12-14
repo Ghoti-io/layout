@@ -223,7 +223,7 @@ static GLAY_NodeKind cb_kind(void * user, GLAY_Node node) {
 }
 
 // The selector markup takes for a pseudo-element, and its length; NULL for none.
-static const char * pseudo_selector(GLAY_Pseudo pseudo, size_t * length) {
+const char * glay__pseudo_selector(GLAY_Pseudo pseudo, size_t * length) {
   const char * s = NULL;
   switch (pseudo) {
   case GLAY_PSEUDO_NONE: s = NULL; break;
@@ -326,7 +326,7 @@ static bool option_selector(GLAY_Pseudo pseudo, const char ** selector, size_t *
       pseudo == GLAY_PSEUDO_DEFAULT_SUMMARY || pseudo == GLAY_PSEUDO_DEFAULT_SUMMARY_MARKER) {
     return false;
   }
-  *selector = pseudo_selector(pseudo, length);
+  *selector = glay__pseudo_selector(pseudo, length);
   return true;
 }
 
@@ -411,7 +411,7 @@ static GLAY_Result cb_style(void * user, GLAY_Node element, GLAY_Pseudo pseudo, 
     return GLAY_OK;
   }
   size_t length = 0;
-  const char * selector = pseudo_selector(pseudo, &length);
+  const char * selector = glay__pseudo_selector(pseudo, &length);
   const void * handle = gmark_css_markup_handle(n);
   uint64_t v = 0;
   GMARK_CSS_Status st = gmark_cssom_document_computed_style_version(a->document, handle, selector, length, &v);
@@ -482,7 +482,7 @@ static GLAY_Result cb_style_with_parents(void * user, GLAY_Node element, GLAY_Ps
     return GLAY_OK;
   }
   size_t length = 0;
-  const char * selector = pseudo_selector(pseudo, &length);
+  const char * selector = glay__pseudo_selector(pseudo, &length);
   const void * handle = gmark_css_markup_handle(n);
   uint64_t v = 0;
   GMARK_CSS_Status st = gmark_cssom_document_computed_style_document_version(a->document, &v);

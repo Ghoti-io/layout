@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>resolved-line-height</title>
+<meta name="spec" content="cssom-1 #resolved-values; css-inline-3 #line-height-property">
+<meta name="assert" content="The resolved value of a line-height that is a number is that many times the font size, with a box or without one.">
+<meta name="resolved" content="a line-height">
+<meta name="resolved" content="n line-height">
+<meta name="resolved" content="l line-height">
+<meta name="resolved" content="p line-height">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+#a { font-size: 20px; line-height: 1.5; }
+#n { display: none; font-size: 30px; line-height: 2; }
+#l { line-height: normal; height: 10px; }
+#p { line-height: 150%; }
+</style>
+<div id="a">X</div><div id="n"></div><div id="l">X</div><div id="p">X</div>

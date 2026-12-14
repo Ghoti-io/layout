@@ -1249,6 +1249,11 @@ static GLAY_Result set_content(const GLAY_FlowProps * props, const GMARK_CSS_Com
   content.size.block_size = glay_unit_max_of(glay_unit_sub(glay_unit_sub(size.block_size, content.offset.block_offset, clamped),
       glay_unit_add(border.block_end, padding.block_end, clamped), clamped), zero);
   glay__fragment_builder_set_content(builder, content);
+  {
+    GLAY_Unit used[4];
+    glay__physical_edges(own, padding.inline_start, padding.inline_end, padding.block_start, padding.block_end, used);
+    glay__fragment_builder_set_padding(builder, used);
+  }
   return GLAY_OK;
 }
 

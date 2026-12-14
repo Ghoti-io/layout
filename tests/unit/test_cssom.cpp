@@ -1,0 +1,400 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+// The object behind markup's layout interface (cssom.h): resolved values read through getComputedStyle() as a
+// document has them, and the timelines of scroll-driven animations (design.md §13).
+
+#include "../cssom_doc.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <dirent.h>
+#include <string>
+#include <vector>
+
+namespace {
+
+const std::string kUnsupported = "!" + std::to_string(GMARK_CSS_E_UNSUPPORTED);
+const std::string kBase = "body{font:20px/1 Ahem}";
+
+} // namespace
+
+// ---- used values ----
+
+TEST(Cssom, SizesAreTheBoxBoxSizingNames) {
+  Doc d("<div id=a></div><div id=b></div><span id=c>X</span>",
+      kBase + "#a{width:50%;padding:10px;border:5px solid;margin:0 auto} "
+              "#b{box-sizing:border-box;width:100px;height:60px;padding:10px;border:5px solid} #c{width:40px;height:9px}");
+  d.lay();
+  EXPECT_EQ(d.read("#a", "width"), "640px");
+  EXPECT_EQ(d.read("#a", "height"), "0px");
+  EXPECT_EQ(d.read("#b", "width"), "100px");
+  EXPECT_EQ(d.read("#b", "height"), "60px");
+  EXPECT_EQ(d.read("#b", "inline-size"), "100px");
+  EXPECT_EQ(d.read("#b", "block-size"), "60px");
+  // A non-replaced inline box has no used width: the computed value.
+  EXPECT_EQ(d.read("#c", "width"), "40px");
+  // auto margins are what layout made them: (1280 - 640 - 30) / 2.
+  EXPECT_EQ(d.read("#a", "margin-left"), "305px");
+  EXPECT_EQ(d.read("#a", "margin-right"), "305px");
+  EXPECT_EQ(d.read("#a", "margin-inline-start"), "305px");
+}
+
+TEST(Cssom, AScrollbarsGutterIsNotPartOfTheContentBox) {
+  Doc d("<div id=a></div>", "#a{width:100px;height:80px;overflow:scroll}");
+  d.env.scrollbar_thickness = U(15);
+  d.lay();
+  EXPECT_EQ(d.read("#a", "width"), "85px");
+  EXPECT_EQ(d.read("#a", "height"), "65px");
+}
+
+TEST(Cssom, PercentagesOfPaddingAndMarginAreOfTheContainingBlock) {
+  Doc d("<div id=o><div id=a></div><span id=b>X</span><span id=e></span></div>",
+      kBase + "#o{width:200px} #a{padding-top:10%;margin-left:25%} #b,#e{padding-left:5%;margin-right:auto}");
+  d.lay();
+  EXPECT_EQ(d.read("#a", "padding-top"), "20px");
+  EXPECT_EQ(d.read("#a", "margin-left"), "50px");
+  EXPECT_EQ(d.read("#b", "padding-left"), "10px");
+  EXPECT_EQ(d.read("#b", "margin-right"), "0px");
+  // With nothing on a line, the same.
+  EXPECT_EQ(d.read("#e", "padding-left"), "10px");
+  EXPECT_EQ(d.read("#e", "margin-right"), "0px");
+}
+
+TEST(Cssom, InsetsAreWhatMovedTheBox) {
+  Doc d("<div id=cb><div id=a></div><div id=b></div><div id=c></div><div id=e></div></div>",
+      "#cb{position:relative;width:200px;height:100px} "
+      "#a{position:absolute;top:10%;left:5px;width:20px;height:20px} "
+      "#b{position:absolute;width:20px;height:20px;right:0;bottom:0} "
+      "#c{position:relative;top:7px} #e{position:sticky;top:10%}");
+  d.lay();
+  EXPECT_EQ(d.read("#a", "top"), "10px");
+  EXPECT_EQ(d.read("#a", "left"), "5px");
+  EXPECT_EQ(d.read("#a", "right"), "175px");
+  EXPECT_EQ(d.read("#a", "bottom"), "70px");
+  EXPECT_EQ(d.read("#b", "top"), "80px");
+  EXPECT_EQ(d.read("#b", "inset-inline-start"), "180px");
+  EXPECT_EQ(d.read("#c", "top"), "7px");
+  EXPECT_EQ(d.read("#c", "bottom"), "-7px");
+  EXPECT_EQ(d.read("#c", "left"), "0px");
+  EXPECT_EQ(d.read("#e", "top"), "80px");
+  EXPECT_EQ(d.read("#e", "bottom"), "auto");
+  // A relatively positioned box is not moved: 0.
+  EXPECT_EQ(d.read("#cb", "top"), "0px");
+}
+
+TEST(Cssom, TransformsAreMatricesOfTheReferenceBox) {
+  Doc d("<div id=a></div><div id=b></div><div id=c></div><div id=n></div>",
+      "div{width:100px;height:40px;padding:10px} #a{transform:translate(50%,50%)} "
+      "#b{transform:translate(50%,50%);transform-box:content-box;transform-origin:left 25%} "
+      "#c{transform:translateZ(3px)} #n{display:none;transform:translate(50%,2px)}");
+  d.lay();
+  EXPECT_EQ(d.read("#a", "transform"), "matrix(1, 0, 0, 1, 60, 30)");
+  // markup writes a two-component origin with a zero third one.
+  EXPECT_EQ(d.read("#a", "transform-origin"), "60px 30px 0px");
+  EXPECT_EQ(d.read("#a", "perspective-origin"), "60px 30px");
+  EXPECT_EQ(d.read("#b", "transform"), "matrix(1, 0, 0, 1, 50, 20)");
+  EXPECT_EQ(d.read("#b", "transform-origin"), "0px 10px 0px");
+  EXPECT_EQ(d.read("#c", "transform"), "matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 3, 1)");
+  EXPECT_EQ(d.read("#n", "transform"), "matrix(1, 0, 0, 1, 0, 2)");
+}
+
+TEST(Cssom, ANumberLineHeightIsThatManyFontSizes) {
+  Doc d("<div id=a></div><div id=n></div><div id=l></div>",
+      "#a{font-size:20px;line-height:1.5} #n{display:none;font-size:30px;line-height:2} #l{line-height:normal}");
+  d.lay();
+  EXPECT_EQ(d.read("#a", "line-height"), "30px");
+  EXPECT_EQ(d.read("#n", "line-height"), "60px");
+  EXPECT_EQ(d.read("#l", "line-height"), "normal");
+}
+
+TEST(Cssom, ValuesAreNotScaledByZoom) {
+  Doc d("<div id=a></div>", "#a{zoom:2;width:50px;height:10px;padding-left:3px;position:relative;top:4px;line-height:2}");
+  d.lay();
+  EXPECT_EQ(d.read("#a", "width"), "50px");
+  EXPECT_EQ(d.read("#a", "padding-left"), "3px");
+  EXPECT_EQ(d.read("#a", "top"), "4px");
+  EXPECT_EQ(d.read("#a", "line-height"), "32px");
+}
+
+TEST(Cssom, APseudoElementHasItsOwn) {
+  Doc d("<div id=a></div>", kBase + "#a::before{content:'XX';display:inline-block;padding:1px}");
+  d.lay();
+  EXPECT_EQ(d.read("#a", "width", "::before"), "40px");
+  EXPECT_EQ(d.read("#a", "width", ":before"), "40px");
+  EXPECT_EQ(d.read("#a", "width", "::after"), "auto");
+}
+
+TEST(Cssom, TrimmedMarginsAreZeroWithThoseCollapsedIntoThem) {
+  Doc d("<div id=o><div id=a><div id=b></div></div><div id=c></div></div>",
+      "#o{margin-trim:block;display:flow-root} #a{margin:10px 0} #b{margin:30px 0;height:5px} #c{margin:8px 0;height:5px}");
+  d.lay();
+  EXPECT_EQ(d.read("#a", "margin-top"), "0px");
+  EXPECT_EQ(d.read("#b", "margin-top"), "0px");
+  EXPECT_EQ(d.read("#c", "margin-bottom"), "0px");
+  EXPECT_EQ(d.read("#c", "margin-top"), "8px");
+}
+
+TEST(Cssom, BeforeALayoutAndAfterClearingItUsedValuesAreUnsupported) {
+  Doc d("<div id=a></div>");
+  EXPECT_EQ(d.read("#a", "width"), kUnsupported);
+  // markup makes a computed declaration whole, so a used value that cannot be given fails every read of the element.
+  EXPECT_EQ(d.read("#a", "display"), kUnsupported);
+  d.lay();
+  EXPECT_EQ(d.read("#a", "width"), "1280px");
+  EXPECT_TRUE(glay_cssom_element_rendered(d.cssom.c, d.page.el("#a")));
+  glay_cssom_clear_layout(d.cssom.c);
+  d.page.sync();
+  EXPECT_EQ(d.read("#a", "width"), kUnsupported);
+  EXPECT_FALSE(glay_cssom_element_rendered(d.cssom.c, d.page.el("#a")));
+}
+
+TEST(Cssom, AnElementWithNoBoxHasTheComputedValue) {
+  Doc d("<div id=n><div id=a></div></div><div style=display:contents id=c></div>", "#n{display:none} #a{width:50%}");
+  d.lay();
+  EXPECT_EQ(d.read("#a", "width"), "50%");
+  EXPECT_EQ(d.read("#c", "width"), "auto");
+}
+
+TEST(Cssom, ARefusedElementAndWhatIsUnderItAreUnsupported) {
+  Doc d("<div id=g><div id=a></div></div><div id=b></div>", "#g{display:grid}", false, false);
+  d.lay();
+  EXPECT_EQ(d.read("#g", "width"), kUnsupported);
+  EXPECT_EQ(d.read("#a", "width"), kUnsupported);
+  EXPECT_EQ(d.read("#b", "width"), "1280px");
+}
+
+TEST(Cssom, SkippedContentsAreUnsupportedUnlessLaidOut) {
+  const std::string body = "<div id=h><div id=a></div></div><details id=d><summary id=s>X</summary><div id=b></div></details>";
+  const std::string sheet = kBase + "#h{content-visibility:hidden;width:300px;height:10px;overflow:auto} #a{width:50%;height:99px}";
+  Doc plain(body, sheet);
+  plain.lay();
+  EXPECT_EQ(plain.read("#a", "width"), kUnsupported);
+  EXPECT_EQ(plain.read("#b", "width"), kUnsupported);
+  EXPECT_EQ(plain.read("#s", "height"), "20px");
+  Doc all(body, sheet, true);
+  all.lay();
+  EXPECT_EQ(all.read("#a", "width"), "150px");
+  EXPECT_EQ(all.read("#b", "width"), "1280px");
+  // Laid out, and still not there: the skipping box has no fragment of them to paint or scroll over.
+  const GLAY_Fragment * icb = glay_layout_result_fragment(all.result);
+  const GLAY_Fragment * body_fragment = glay_fragment_child(glay_fragment_child(icb, 0), 0);
+  const GLAY_Fragment * h = glay_fragment_child(body_fragment, 0);
+  EXPECT_EQ(glay_box_node(glay_fragment_box(h)), all.page.el("#h"));
+  ASSERT_EQ(glay_fragment_child_count(h), 1u);
+  EXPECT_TRUE(glay_fragment_child_suppressed(h, 0));
+  GLAY_LogicalRect area{};
+  ASSERT_TRUE(glay_fragment_scrolling_area(h, &area));
+  EXPECT_EQ(glay_unit_to_px(area.size.block_size), 10);
+}
+
+// Every element of every corpus case answers, or says it cannot: never a layout defect.
+TEST(Cssom, EveryElementOfTheCorpusAnswers) {
+  static const char * const names[] = {"width", "height", "margin-top", "margin-inline-end", "padding-left", "top",
+      "inset-inline-start", "transform", "transform-origin", "perspective-origin", "line-height", "grid-template-rows"};
+  DIR * dir = opendir("tools/corpus/cases");
+  ASSERT_NE(dir, nullptr);
+  std::vector<std::string> cases;
+  while (const dirent * e = readdir(dir)) {
+    std::string n = e->d_name;
+    if (n.size() > 5 && n.compare(n.size() - 5, 5, ".html") == 0) {
+      cases.push_back("tools/corpus/cases/" + n);
+    }
+  }
+  closedir(dir);
+  std::sort(cases.begin(), cases.end());
+  ASSERT_GT(cases.size(), 600u);
+  size_t answered = 0, unsupported = 0;
+  for (const std::string & path : cases) {
+    SCOPED_TRACE(path);
+    std::string html;
+    FILE * f = std::fopen(path.c_str(), "rb");
+    ASSERT_NE(f, nullptr);
+    char buffer[4096];
+    for (size_t n; (n = std::fread(buffer, 1, sizeof buffer, f)) > 0;) {
+      html.append(buffer, n);
+    }
+    std::fclose(f);
+    Doc d("", "", false, false, html.c_str());
+    GLAY_Error error{};
+    GLAY_Result r = glay_context_layout(d.context.c, &d.env, &d.result, &error);
+    if (r != GLAY_OK) {
+      continue; // the corpus gate judges layout; this one judges what is answered of a layout
+    }
+    ASSERT_EQ(glay_cssom_set_layout(d.cssom.c, d.context.c, d.result, &d.env, &error), GLAY_OK)
+        << (error.message ? error.message : "");
+    const GMARK_CSSOM_Layout_Interface * face = glay_cssom_interface(d.cssom.c);
+    const GLAY_StyledTree * tree = d.page.t();
+    for (std::vector<GLAY_Node> stack{tree->root(tree->user)}; !stack.empty();) {
+      GLAY_Node node = stack.back();
+      stack.pop_back();
+      if (!node) {
+        continue;
+      }
+      stack.push_back(tree->next_sibling(tree->user, node));
+      if (tree->kind(tree->user, node) != GLAY_NODE_ELEMENT) {
+        continue;
+      }
+      stack.push_back(tree->first_child(tree->user, node));
+      for (const char * name : names) {
+        bool applies = false;
+        GMARK_CSS_Value_Set * set = nullptr;
+        GMARK_CSS_Property_Id id = gmark_css_registry_find_property(registry(), name, std::strlen(name));
+        GMARK_CSS_Status st = face->used_value(face->user, node, nullptr, id, &applies, &set);
+        ASSERT_TRUE(st == GMARK_CSS_OK || st == GMARK_CSS_E_UNSUPPORTED) << name << ": " << st;
+        answered += applies;
+        unsupported += st == GMARK_CSS_E_UNSUPPORTED;
+        gmark_css_value_set_free(set);
+      }
+    }
+  }
+  std::printf("cssom corpus sweep: %zu used values, %zu unsupported\n", answered, unsupported);
+  EXPECT_GT(answered, 10000u);
+}
+
+// ---- timelines ----
+
+namespace {
+
+// An animation of opacity from 0 to 1 over a timeline: its computed value is the progress.
+const std::string kAnimate = "@keyframes a{from{opacity:0}to{opacity:1}} .t{animation:a linear both;opacity:0.9} ";
+
+} // namespace
+
+TEST(Cssom, AScrollTimelineIsItsContainersScroll) {
+  Doc d("<div id=s><div id=t class=t></div><div id=tall></div></div><div id=r class=t></div><div id=o class=t></div>",
+      kAnimate + "#s{overflow:hidden;height:100px} #t{animation-timeline:scroll()} #tall{height:400px} "
+                 "#r{animation-timeline:scroll(root);height:2000px} #o{animation-timeline:scroll(self)}");
+  d.lay();
+  EXPECT_EQ(d.read("#t", "opacity"), "0");
+  d.scrolls.block[d.page.el("#s")] = 150;
+  glay_cssom_scrolled(d.cssom.c);
+  EXPECT_EQ(d.read("#t", "opacity"), "0.5");
+  // The document is 100 + 2000 high in a viewport of 800.
+  d.scrolls.block[d.page.el("html")] = 325;
+  glay_cssom_scrolled(d.cssom.c);
+  EXPECT_EQ(d.read("#r", "opacity"), "0.25");
+  // No scroll container: the timeline is inactive, and the value underneath shows.
+  EXPECT_EQ(d.read("#o", "opacity"), "0.9");
+}
+
+TEST(Cssom, AViewTimelineIsTheSubjectsPlaceInItsContainer) {
+  // Unlike before and after the subject, so that neither edge stands for the other.
+  const std::string content = "<div style=height:200px></div><div id=%s class=t></div><div style=height:400px></div>";
+  auto scroller = [&](const char * outer, const char * inner) {
+    std::string in = content;
+    in.replace(in.find("%s"), 2, inner);
+    return "<div id=" + std::string(outer) + ">" + in + "</div>";
+  };
+  Doc d(scroller("s", "t") + scroller("p", "u") + scroller("q", "v"),
+      kAnimate + "#s,#p,#q{overflow:hidden;height:100px} #t,#u,#v{height:100px} #t,#u{animation-timeline:view()} "
+                 "#v{view-timeline:--v;animation-timeline:--v} #p,#q{scroll-padding-bottom:50%}");
+  d.lay();
+  // cover: from the subject's start at the port's end (200 - 100) to its end at the port's start (300).
+  for (const char * id : {"#s", "#p", "#q"}) {
+    d.scrolls.block[d.page.el(id)] = 150;
+  }
+  glay_cssom_scrolled(d.cssom.c);
+  EXPECT_EQ(d.read("#t", "opacity"), "0.25");
+  // The end inset of 50px makes it from 150 to 300, for view() and for a named timeline's auto inset alike.
+  EXPECT_EQ(d.read("#u", "opacity"), "0");
+  EXPECT_EQ(d.read("#v", "opacity"), "0");
+  d.scrolls.block[d.page.el("#p")] = 225;
+  d.scrolls.block[d.page.el("#q")] = 225;
+  glay_cssom_scrolled(d.cssom.c);
+  EXPECT_EQ(d.read("#u", "opacity"), "0.5");
+  EXPECT_EQ(d.read("#v", "opacity"), "0.5");
+}
+
+TEST(Cssom, ANamedTimelineIsLookedUpInTheFlatTree) {
+  Doc d("<div id=w><div id=s><div id=a class=t></div><div style=height:400px></div></div><div id=b class=t></div></div>"
+        "<div id=c class=t></div><details id=d open><summary>X</summary><div id=e class=t></div></details>",
+      kAnimate + "#w{timeline-scope:--x} #s{overflow:hidden;height:100px;scroll-timeline:--x y} "
+                 ".t{animation-timeline:--x} #d{timeline-scope:--x}");
+  d.lay();
+  d.scrolls.block[d.page.el("#s")] = 75;
+  glay_cssom_scrolled(d.cssom.c);
+  double at = 75.0 / (400 - 100);
+  EXPECT_EQ(std::stod(d.read("#a", "opacity")), at);
+  EXPECT_EQ(std::stod(d.read("#b", "opacity")), at);
+  // Out of the scope.
+  EXPECT_EQ(d.read("#c", "opacity"), "0.9");
+  EXPECT_EQ(d.read("#e", "opacity"), "0.9");
+}
+
+TEST(Cssom, ANamedViewTimelineMeasuresItsElement) {
+  Doc d("<div id=s><div style=height:200px></div><div id=v><div id=t class=t></div></div><div style=height:200px></div></div>",
+      kAnimate + "#s{overflow:hidden;height:100px} #v{height:100px;view-timeline:--v;view-timeline-inset:0 50px} "
+                 "#t{animation-timeline:--v}");
+  d.lay();
+  d.scrolls.block[d.page.el("#s")] = 225;
+  glay_cssom_scrolled(d.cssom.c);
+  EXPECT_EQ(d.read("#t", "opacity"), "0.5");
+}
+
+TEST(Cssom, AStickySubjectsViewTimelineIsUnsupported) {
+  Doc d("<div id=s><div id=t class=t></div><div style=height:400px></div></div>",
+      kAnimate + "#s{overflow:hidden;height:100px} #t{position:sticky;top:0;height:10px;animation-timeline:view()}");
+  d.lay();
+  EXPECT_EQ(d.read("#t", "opacity"), kUnsupported);
+}
+
+// ---- the host's part ----
+
+TEST(Cssom, TheHostsRenderedAndTimeCallbacksAreAsked) {
+  static bool rendered = false;
+  GMARK_CSSOM_Layout_Interface host{};
+  host.size = sizeof host;
+  host.is_rendered = [](void *, const void *, const GMARK_CSS_Selector_List *, bool * out) {
+    *out = rendered;
+    return GMARK_CSS_OK;
+  };
+  Cssom c(&host);
+  const GMARK_CSSOM_Layout_Interface * face = glay_cssom_interface(c.c);
+  bool answer = true;
+  EXPECT_EQ(face->is_rendered(face->user, nullptr, nullptr, &answer), GMARK_CSS_OK);
+  EXPECT_FALSE(answer);
+  EXPECT_EQ(face->animation_time, nullptr);
+  EXPECT_NE(face->timeline_version, nullptr);
+  host.animation_time = [](void *, const void *, const GMARK_CSS_Selector_List *, const GMARK_CSS_Anim_Effect *, double *,
+                            bool *) { return GMARK_CSS_OK; };
+  Cssom clock(&host);
+  // A clock with no version of it: nothing may be kept across reads.
+  EXPECT_EQ(glay_cssom_interface(clock.c)->timeline_version, nullptr);
+}
+
+TEST(Cssom, BadArgumentsAreRefused) {
+  GLAY_CSSOM * out = nullptr;
+  GLAY_CSSOMOptions o = glay_cssom_options_default();
+  EXPECT_EQ(glay_cssom_create(nullptr, &out, nullptr), GLAY_ERR_INVALID);
+  EXPECT_EQ(glay_cssom_create(&o, nullptr, nullptr), GLAY_ERR_INVALID);
+  o.size = 1;
+  EXPECT_EQ(glay_cssom_create(&o, &out, nullptr), GLAY_ERR_INVALID);
+  EXPECT_EQ(glay_cssom_set_layout(nullptr, nullptr, nullptr, nullptr, nullptr), GLAY_ERR_INVALID);
+  glay_cssom_destroy(nullptr);
+  glay_cssom_clear_layout(nullptr);
+  glay_cssom_scrolled(nullptr);
+  EXPECT_EQ(glay_cssom_interface(nullptr), nullptr);
+  EXPECT_FALSE(glay_cssom_element_rendered(nullptr, nullptr));
+}
+
+int main(int argc, char ** argv) {
+  ::testing::InitGoogleTest(&argc, argv);
+  return RUN_ALL_TESTS();
+}

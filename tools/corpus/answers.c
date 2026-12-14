@@ -302,6 +302,14 @@ typedef struct Shifts {
   size_t count, cap;
 } Shifts;
 
+/* One `resolved` declaration: "ID PROPERTY...", or "ID::PSEUDO PROPERTY...". */
+typedef struct Resolved {
+  const GMARK_Tree_Node * node;
+  char text[256];  /* the declaration, cut at each space */
+  char pseudo[64]; /* "::before", or empty */
+  size_t length;   /* of `text` */
+} Resolved;
+
 typedef struct Declared {
   Scroll * scrolls;
   size_t scroll_count;
@@ -313,6 +321,9 @@ typedef struct Declared {
   const char * unbuilt;         /* what answering the case takes that layout does not build yet, or NULL */
   struct HitPoint * hits;       /* the points the case asks what is at, in CSS px of the viewport */
   size_t hit_count;
+  struct Resolved * resolved;   /* the resolved values the case asks for */
+  size_t resolved_count;
+  GMARK_CSSOM_Document * doc;   /* which answers them */
   GLAY_RememberedScroll * remembered; /* what the latest layout used, which the view source gives back, as a caller does */
   size_t remembered_count;
   Shifts anchors; /* how far each anchor-positioned box that compensates for scroll is shifted, in the latest layout */
@@ -449,6 +460,35 @@ static Declared read_declarations(GMARK_Tree_Document * markup, const char * fil
       }
       d.hits = (HitPoint *)xrealloc(d.hits, sizeof *d.hits * (d.hit_count + 1));
       d.hits[d.hit_count++] = h;
+    }
+    else if (name.value_length == 8 && memcmp(name.value, "resolved", 8) == 0) {
+      Resolved rv;
+      char * space, * colons;
+      memset(&rv, 0, sizeof rv);
+      if (content.value_length >= sizeof rv.text) {
+        die("a resolved declaration is too long", file);
+      }
+      memcpy(rv.text, content.value, content.value_length);
+      rv.length = content.value_length;
+      for (size_t i = 0; i < rv.length; i++) {
+        if (rv.text[i] == ' ') {
+          rv.text[i] = '\0';
+        }
+      }
+      space = rv.text + strlen(rv.text);
+      if (space == rv.text + rv.length) {
+        die("a resolved declaration names no property", file);
+      }
+      colons = strstr(rv.text, "::");
+      if (colons && (size_t)snprintf(rv.pseudo, sizeof rv.pseudo, "%s", colons) >= sizeof rv.pseudo) {
+        die("a resolved declaration's pseudo-element is too long", file);
+      }
+      rv.node = element_by_id(markup, rv.text, colons ? (size_t)(colons - rv.text) : strlen(rv.text));
+      if (!rv.node) {
+        die("a resolved declaration names no element", file);
+      }
+      d.resolved = (Resolved *)xrealloc(d.resolved, sizeof *d.resolved * (d.resolved_count + 1));
+      d.resolved[d.resolved_count++] = rv;
     }
     else if (name.value_length == 6 && memcmp(name.value, "scroll", 6) == 0) {
       Scroll sc;
@@ -1540,6 +1580,45 @@ static bool inert(const GMARK_Tree_Node * e) {
   return true;
 }
 
+/* The `resolved` member of an answer: [target, property, value] for each declared resolved value, as
+   getComputedStyle() gives it with the layout just made. A read that fails is written as its status. */
+static void print_resolved(const Declared * declared) {
+  bool first = true;
+  fprintf(g_out, "\"resolved\": [");
+  for (size_t i = 0; i < declared->resolved_count; i++) {
+    const Resolved * rv = &declared->resolved[i];
+    for (size_t at = strlen(rv->text) + 1; at < rv->length; at += strlen(rv->text + at) + 1) {
+      const char * property = rv->text + at;
+      GMARK_CSSOM_Decl * decl = NULL;
+      char * value = NULL;
+      char failed[32];
+      size_t length = 0;
+      GMARK_CSS_Status st = gmark_cssom_computed_style(declared->doc, rv->node, rv->pseudo[0] ? rv->pseudo : NULL,
+          strlen(rv->pseudo), &decl);
+      if (st == GMARK_CSS_OK) {
+        st = gmark_cssom_decl_get_property_value(decl, property, strlen(property), &value, &length);
+      }
+      fprintf(g_out, "%s[", first ? "" : ", ");
+      first = false;
+      json_string(rv->text, strlen(rv->text));
+      fprintf(g_out, ", ");
+      json_string(property, strlen(property));
+      fprintf(g_out, ", ");
+      if (st == GMARK_CSS_OK) {
+        json_string(value, length);
+      }
+      else {
+        int n = snprintf(failed, sizeof failed, "(status %d)", (int)st);
+        json_string(failed, n > 0 ? (size_t)n : 0);
+      }
+      fprintf(g_out, "]");
+      gmark_cssom_buffer_free(NULL, value);
+      gmark_cssom_decl_release(decl);
+    }
+  }
+  fprintf(g_out, "]");
+}
+
 /* The `hits` member of an answer: for each point the case declares, the ids of the elements there, topmost first, as
    `elementsFromPoint()` lists them (CSSOM View): the paint order walked from its end. */
 static void print_hits(const GLAY_Context * context, const GLAY_LayoutResult * result, const Declared * declared,
@@ -1781,6 +1860,8 @@ static void print_measure(const GLAY_Context * context, const GMARK_CSS_Registry
   }
   fprintf(g_out, "], ");
   print_hits(context, result, declared, registry);
+  fprintf(g_out, ", ");
+  print_resolved(declared);
   free(placed.items);
 }
 
@@ -1847,6 +1928,20 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
     die(path, error.message);
   }
   config.environment = &cenv;
+  /* A case that reads resolved values has the layout answer them (cssom.h). */
+  GLAY_CSSOM * cssom = NULL;
+  GMARK_Tree_Node * reads = NULL;
+  if (gmark_tree_query_selector(gmark_tree_document_root(markup), "meta[name=resolved]", 19, NULL, &reads, NULL) !=
+      GMARK_TREE_OK) {
+    die(path, "the query for resolved declarations");
+  }
+  if (reads) {
+    GLAY_CSSOMOptions options = glay_cssom_options_default();
+    if (glay_cssom_create(&options, &cssom, &error) != GLAY_OK) {
+      die(path, error.message);
+    }
+    config.layout = glay_cssom_interface(cssom);
+  }
   if (gmark_cssom_document_new(&config, &doc) != GMARK_CSS_OK ||
       gmark_cssom_document_register_html_ua_sheet(doc, GMARK_CSS_HTML_UA_STANDARD, NULL, NULL) != GMARK_CSS_OK ||
       gmark_cssom_document_register_html_ua_sheet(doc, GMARK_CSS_HTML_UA_CSS_MODULES, NULL, NULL) != GMARK_CSS_OK ||
@@ -1871,6 +1966,7 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
   to.top_layer = top_element;
   Declared declared = read_declarations(markup, path);
   declared.position_property = gmark_css_registry_find_property(registry, "position", 8);
+  declared.doc = doc;
   memset(&error, 0, sizeof error);
   if (glay_markup_tree_create(&to, &adapter, &error) != GLAY_OK) {
     die(path, error.message);
@@ -1878,6 +1974,7 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
 
   co = glay_context_options_default();
   co.tree = glay_markup_tree_interface(adapter);
+  co.lay_out_skipped_contents = cssom != NULL; /* what reads a resolved value reads it of skipped contents too */
   co.registry = registry;
   co.strict = false;
   co.refused = &refused;
@@ -1951,6 +2048,9 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
         if (phase) {
           fprintf(g_out, ", \"then\": {");
         }
+        if (cssom && glay_cssom_set_layout(cssom, context, results[e], &env, &error) != GLAY_OK) {
+          die(path, error.message);
+        }
         print_measure(context, registry, results[e], markup, &embedded, &declared, vw, vh);
         if (phase) {
           fprintf(g_out, "}");
@@ -2011,6 +2111,7 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
   glay_markup_tree_destroy(adapter);
   gmark_cssom_markup_binding_free(binding);
   gmark_cssom_document_release(doc);
+  glay_cssom_destroy(cssom);
   gmark_css_markup_adapter_free(css);
   gmark_css_registry_free(registry);
   gmark_tree_document_free(markup);
@@ -2020,6 +2121,7 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
   }
   free(declared.scrolls);
   free(declared.hits);
+  free(declared.resolved);
   free(declared.restyles);
   free(declared.choices);
   free(declared.remembered);

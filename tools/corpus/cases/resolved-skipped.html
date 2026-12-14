@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>resolved-skipped</title>
+<meta name="spec" content="cssom-1 #resolved-values; css-contain-2 #content-visibility">
+<meta name="assert" content="Contents a box skips are being rendered, and their resolved values are used ones.">
+<meta name="resolved" content="a width margin-left height">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+#h { content-visibility: hidden; width: 300px; height: 10px; }
+#a { width: 50%; margin-left: auto; height: 7px; }
+</style>
+<div id="h"><div id="a"></div></div>

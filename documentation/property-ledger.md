@@ -6,17 +6,17 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | | Properties |
 | --- | --- |
 | In the pin | 824 |
-| layout | 270 |
+| layout | 284 |
 | inline (layout-inline's) | 71 |
 | paint (layout-paint's) | 155 |
-| none | 153 |
+| none | 139 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 229 |
+| implemented | 243 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 252 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
 | out of scope (`out`, refused by name for good) | 1 |
-| layout or inline, and its grammar reaches a length or percentage | 131 |
+| layout or inline, and its grammar reaches a length or percentage | 140 |
 
 | | Specifications |
 | --- | --- |
@@ -686,22 +686,22 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `scroll-marker-group` | css-overflow-5 | layout | 4 | - | implemented (not-a-length, not-a-length) |  | scroll markers generate boxes (::scroll-marker-group); Chromium 156 lays them out and Firefox 158 does not (WPT, probed 2026-12-05), so Chromium is the one oracle (Corey, 2026-12-05) |
 | `scroll-padding` | css-scroll-snap | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `scroll-padding-block` | css-scroll-snap | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `scroll-padding-block-end` | css-scroll-snap | none | - | - |  | yes | snapping is the caller's scrolling |
-| `scroll-padding-block-start` | css-scroll-snap | none | - | - |  | yes | snapping is the caller's scrolling |
-| `scroll-padding-bottom` | css-scroll-snap | none | - | - |  | yes | snapping is the caller's scrolling |
+| `scroll-padding-block-end` | css-scroll-snap | layout | 4 | - | implemented (saturate, zero) | yes | the `auto` insets of a view progress timeline (cssom.h); snapping itself is the caller's scrolling |
+| `scroll-padding-block-start` | css-scroll-snap | layout | 4 | - | implemented (saturate, zero) | yes | the `auto` insets of a view progress timeline (cssom.h); snapping itself is the caller's scrolling |
+| `scroll-padding-bottom` | css-scroll-snap | layout | 4 | - | implemented (saturate, zero) | yes | the `auto` insets of a view progress timeline (cssom.h); snapping itself is the caller's scrolling |
 | `scroll-padding-inline` | css-scroll-snap | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `scroll-padding-inline-end` | css-scroll-snap | none | - | - |  | yes | snapping is the caller's scrolling |
-| `scroll-padding-inline-start` | css-scroll-snap | none | - | - |  | yes | snapping is the caller's scrolling |
-| `scroll-padding-left` | css-scroll-snap | none | - | - |  | yes | snapping is the caller's scrolling |
-| `scroll-padding-right` | css-scroll-snap | none | - | - |  | yes | snapping is the caller's scrolling |
-| `scroll-padding-top` | css-scroll-snap | none | - | - |  | yes | snapping is the caller's scrolling |
+| `scroll-padding-inline-end` | css-scroll-snap | layout | 4 | - | implemented (saturate, zero) | yes | the `auto` insets of a view progress timeline (cssom.h); snapping itself is the caller's scrolling |
+| `scroll-padding-inline-start` | css-scroll-snap | layout | 4 | - | implemented (saturate, zero) | yes | the `auto` insets of a view progress timeline (cssom.h); snapping itself is the caller's scrolling |
+| `scroll-padding-left` | css-scroll-snap | layout | 4 | - | implemented (saturate, zero) | yes | the `auto` insets of a view progress timeline (cssom.h); snapping itself is the caller's scrolling |
+| `scroll-padding-right` | css-scroll-snap | layout | 4 | - | implemented (saturate, zero) | yes | the `auto` insets of a view progress timeline (cssom.h); snapping itself is the caller's scrolling |
+| `scroll-padding-top` | css-scroll-snap | layout | 4 | - | implemented (saturate, zero) | yes | the `auto` insets of a view progress timeline (cssom.h); snapping itself is the caller's scrolling |
 | `scroll-snap-align` | css-scroll-snap | none | - | - |  |  | snapping is the caller's scrolling, from fragment geometry |
 | `scroll-snap-stop` | css-scroll-snap | none | - | - |  |  | snapping is the caller's scrolling, from fragment geometry |
 | `scroll-snap-type` | css-scroll-snap | none | - | - |  |  | snapping is the caller's scrolling, from fragment geometry |
 | `scroll-target-group` | css-overflow-5 | layout | 4 | - | implemented (not-a-length, not-a-length) |  | scroll markers generate boxes (::scroll-marker-group); Chromium 156 lays them out and Firefox 158 does not (WPT, probed 2026-12-05), so Chromium is the one oracle (Corey, 2026-12-05) |
 | `scroll-timeline` | scroll-animations | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
-| `scroll-timeline-axis` | scroll-animations | none | - | - |  |  | animation; markup gives the computed style at a moment |
-| `scroll-timeline-name` | scroll-animations | none | - | - |  |  | animation; markup gives the computed style at a moment |
+| `scroll-timeline-axis` | scroll-animations | layout | 4 | - | implemented (not-a-length, not-a-length) |  | the axis of a named scroll timeline (cssom.h) |
+| `scroll-timeline-name` | scroll-animations | layout | 4 | - | implemented (not-a-length, not-a-length) |  | which box a named scroll timeline measures (cssom.h) |
 | `scrollbar-color` | css-scrollbars | paint | - | 5 |  | yes |  |
 | `scrollbar-gutter` | css-overflow | layout | 3 | 5 | implemented (not-a-length, not-a-length) |  | the thickness comes from the caller's environment |
 | `scrollbar-width` | css-scrollbars | layout | 3 | 5 | implemented (not-a-length, not-a-length) |  | none and thin change the scrollbar's thickness, which the caller's environment gives |
@@ -786,7 +786,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `text-wrap` | css-text-4 | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `text-wrap-mode` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `text-wrap-style` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
-| `timeline-scope` | scroll-animations | none | - | - |  |  | animation; markup gives the computed style at a moment |
+| `timeline-scope` | scroll-animations | layout | 4 | - | implemented (not-a-length, not-a-length) |  | where a named timeline is looked up (cssom.h) |
 | `timeline-trigger` | animation-triggers | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `timeline-trigger-activation-range` | animation-triggers | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `timeline-trigger-activation-range-end` | animation-triggers | none | - | - |  | yes | animation; markup gives the computed style at a moment, and layout lays that out |
@@ -816,9 +816,9 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `vector-effect` | SVG | none | - | - |  |  | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |
 | `vertical-align` | css-inline | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `view-timeline` | scroll-animations | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `view-timeline-axis` | scroll-animations | none | - | - |  |  | animation; markup gives the computed style at a moment |
-| `view-timeline-inset` | scroll-animations | none | - | - |  | yes | animation; markup gives the computed style at a moment |
-| `view-timeline-name` | scroll-animations | none | - | - |  |  | animation; markup gives the computed style at a moment |
+| `view-timeline-axis` | scroll-animations | layout | 4 | - | implemented (not-a-length, not-a-length) |  | the axis of a named view timeline (cssom.h) |
+| `view-timeline-inset` | scroll-animations | layout | 4 | - | implemented (saturate, zero) | yes | the insets of a named view timeline (cssom.h) |
+| `view-timeline-name` | scroll-animations | layout | 4 | - | implemented (not-a-length, not-a-length) |  | which box a named view timeline measures (cssom.h) |
 | `view-transition-class` | css-view-transitions | none | - | - |  |  | view transitions are the caller's animation over two layouts |
 | `view-transition-group` | css-view-transitions | none | - | - |  |  | view transitions are the caller's animation over two layouts |
 | `view-transition-name` | css-view-transitions | none | - | - |  |  | view transitions are the caller's animation over two layouts |

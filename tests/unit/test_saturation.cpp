@@ -21,9 +21,10 @@
 // Both sides of the saturation point of every property the ledger says saturates (design.md §2 and §9). For each:
 // a value well inside the range is laid out exactly and nothing is flagged; values past the range (2^25 - 1/64 px)
 // give the layout the range's own end gives, with a fragment flagged `clamped`. A property added to the ledger with
-// that class and no case here fails the first test.
+// that class and no case here fails the first test. A length layout reads only to measure a timeline has no fragment to
+// flag: its case shows the progress of an animation on the timeline, which past the range is what it is at its end.
 
-#include "../test_helpers.h"
+#include "../cssom_doc.h"
 
 #include <set>
 #include <string>
@@ -34,6 +35,8 @@ namespace {
 // What a case shows of a value past the range.
 enum Shows {
   GEOMETRY, // the value moves or sizes something: the layout inside the range differs from the one at its end
+  TIMELINE_AT_50,  // the progress of a view timeline, read with its container scrolled by 50px
+  TIMELINE_AT_350, // the same, scrolled by 350px: past where an inset at the far edge ends the range
   NOTHING,  // no geometry of this case follows the value at either end (an upper bound that does not bind, a corner's
             // radius, a point of a transform that is the identity): only that it is laid out, the same past the end
 };
@@ -48,6 +51,7 @@ struct Case {
 const char * const kBox = "<div id=a></div><div id=c></div>";
 const char * const kText = "<div id=a><span id=s>X X</span></div><div id=c></div>";
 const char * const kScroll = "<div id=a><div id=b></div></div><div id=c></div>";
+const char * const kView = "<div id=s><div id=t></div><div id=f></div></div>";
 
 const Case kCases[] = {
     {"width", kBox, "#a{width:@;height:10px}", GEOMETRY},
@@ -155,6 +159,35 @@ const Case kCases[] = {
     {"offset-distance", kBox, "#a{width:10px;height:10px;offset-path:ray(90deg);offset-distance:@}", GEOMETRY},
     {"offset-position", kBox, "#a{width:10px;height:10px;offset-path:ray(90deg);offset-position:@ 0px}", GEOMETRY},
     {"offset-anchor", kBox, "#a{width:10px;height:10px;offset-path:ray(90deg);offset-anchor:@ 0px}", GEOMETRY},
+    {"scroll-padding-top", kView,
+        "@keyframes a{from{opacity:0}to{opacity:1}} #s{position:relative;overflow:hidden;width:100px;height:100px;scroll-padding-top:@} #t{position:absolute;left:200px;top:200px;width:100px;height:100px;animation:a linear both;animation-timeline:view()} #f{position:absolute;left:500px;top:500px;width:1px;height:1px}",
+        TIMELINE_AT_50},
+    {"scroll-padding-block-start", kView,
+        "@keyframes a{from{opacity:0}to{opacity:1}} #s{position:relative;overflow:hidden;width:100px;height:100px;scroll-padding-block-start:@} #t{position:absolute;left:200px;top:200px;width:100px;height:100px;animation:a linear both;animation-timeline:view()} #f{position:absolute;left:500px;top:500px;width:1px;height:1px}",
+        TIMELINE_AT_50},
+    {"scroll-padding-left", kView,
+        "@keyframes a{from{opacity:0}to{opacity:1}} #s{position:relative;overflow:hidden;width:100px;height:100px;scroll-padding-left:@} #t{position:absolute;left:200px;top:200px;width:100px;height:100px;animation:a linear both;animation-timeline:view(inline)} #f{position:absolute;left:500px;top:500px;width:1px;height:1px}",
+        TIMELINE_AT_50},
+    {"scroll-padding-inline-start", kView,
+        "@keyframes a{from{opacity:0}to{opacity:1}} #s{position:relative;overflow:hidden;width:100px;height:100px;scroll-padding-inline-start:@} #t{position:absolute;left:200px;top:200px;width:100px;height:100px;animation:a linear both;animation-timeline:view(inline)} #f{position:absolute;left:500px;top:500px;width:1px;height:1px}",
+        TIMELINE_AT_50},
+    {"scroll-padding-bottom", kView,
+        "@keyframes a{from{opacity:0}to{opacity:1}} #s{position:relative;overflow:hidden;width:100px;height:100px;scroll-padding-bottom:@} #t{position:absolute;left:200px;top:200px;width:100px;height:100px;animation:a linear both;animation-timeline:view()} #f{position:absolute;left:500px;top:500px;width:1px;height:1px}",
+        TIMELINE_AT_350},
+    {"scroll-padding-block-end", kView,
+        "@keyframes a{from{opacity:0}to{opacity:1}} #s{position:relative;overflow:hidden;width:100px;height:100px;scroll-padding-block-end:@} #t{position:absolute;left:200px;top:200px;width:100px;height:100px;animation:a linear both;animation-timeline:view()} #f{position:absolute;left:500px;top:500px;width:1px;height:1px}",
+        TIMELINE_AT_350},
+    {"scroll-padding-right", kView,
+        "@keyframes a{from{opacity:0}to{opacity:1}} #s{position:relative;overflow:hidden;width:100px;height:100px;scroll-padding-right:@} #t{position:absolute;left:200px;top:200px;width:100px;height:100px;animation:a linear both;animation-timeline:view(inline)} #f{position:absolute;left:500px;top:500px;width:1px;height:1px}",
+        TIMELINE_AT_350},
+    {"scroll-padding-inline-end", kView,
+        "@keyframes a{from{opacity:0}to{opacity:1}} #s{position:relative;overflow:hidden;width:100px;height:100px;scroll-padding-inline-end:@} #t{position:absolute;left:200px;top:200px;width:100px;height:100px;animation:a linear both;animation-timeline:view(inline)} #f{position:absolute;left:500px;top:500px;width:1px;height:1px}",
+        TIMELINE_AT_350},
+    {"view-timeline-inset", kView,
+        "@keyframes a{from{opacity:0}to{opacity:1}} #s{position:relative;overflow:hidden;width:100px;height:100px} "
+        "#t{position:absolute;top:200px;width:100px;height:100px;view-timeline:--x;view-timeline-inset:@;"
+        "animation:a linear both;animation-timeline:--x} #f{position:absolute;top:500px;width:1px;height:1px}",
+        TIMELINE_AT_50},
 };
 
 const char * const kMax = "33554431.984375px";
@@ -170,7 +203,27 @@ struct Outcome {
   std::string error;
 };
 
+Outcome lay(const Case & k, const char * value);
+
+// The progress of the case's timeline with the value, as the opacity its animation gives.
+Outcome measure(const Case & k, const char * value) {
+  std::string sheet = k.sheet;
+  sheet.replace(sheet.find('@', sheet.find("#s{")), 1, value);
+  Doc d(k.body, sheet);
+  d.lay();
+  double at = k.shows == TIMELINE_AT_50 ? 50 : 350;
+  d.scrolls.block[d.page.el("#s")] = at;
+  d.scrolls.inline_[d.page.el("#s")] = at;
+  glay_cssom_scrolled(d.cssom.c);
+  Outcome o;
+  o.boxes.push_back(std::stod(d.read("#t", "opacity")));
+  return o;
+}
+
 Outcome lay(const Case & k, const char * value) {
+  if (k.shows == TIMELINE_AT_50 || k.shows == TIMELINE_AT_350) {
+    return measure(k, value);
+  }
   std::string sheet = k.sheet;
   for (size_t at; (at = sheet.find('@')) != std::string::npos;) {
     sheet.replace(at, 1, value);
@@ -243,7 +296,7 @@ TEST(Saturation, EachSideOfEachPropertysRange) {
     ASSERT_EQ(inside.result, GLAY_OK) << inside.error;
     ASSERT_EQ(end.result, GLAY_OK) << end.error;
     EXPECT_FALSE(inside.clamped) << "a value inside the range is flagged";
-    if (k.shows == GEOMETRY) {
+    if (k.shows != NOTHING) {
       EXPECT_NE(inside.boxes, end.boxes) << "the case does not show the property's value";
     }
     for (const char * past : kPast) {

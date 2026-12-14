@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>resolved-margins</title>
+<meta name="spec" content="cssom-1 #resolved-values; css2 #blockwidth">
+<meta name="assert" content="The resolved value of a margin or padding property is the used one: auto and over-constrained margins resolved, percentages of the containing block width.">
+<meta name="resolved" content="a margin-top margin-right margin-bottom margin-left margin-inline-start">
+<meta name="resolved" content="b margin-left margin-right padding-top">
+<meta name="resolved" content="c padding-left padding-inline-start margin-right">
+<meta name="resolved" content="i padding-left margin-right margin-left margin-top">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+#o { width: 200px; }
+#a { width: 60px; height: 5px; margin: 4px auto; }
+#b { width: 60px; margin-left: 25%; margin-right: 10px; padding-top: 10%; }
+#c { padding-left: 5%; margin-right: 8px; }
+#i { padding-left: 5%; margin: 3px auto; }
+</style>
+<div id="o"><div id="a"></div><div id="b"></div><div id="c">X</div><div><span id="i">X</span></div></div>

@@ -329,6 +329,20 @@ static GLAY_Result function(double m[16], const GMARK_CSS_Value * v, GLAY_Unit w
   return r;
 }
 
+GLAY_Result glay__transform_list_matrix(const GMARK_CSS_Value * list, GLAY_Unit width, GLAY_Unit height, double out[16],
+    bool * clamped, GLAY_Error * error) {
+  const GMARK_CSS_Value * parts;
+  size_t n = items(list, &parts);
+  identity(out);
+  for (size_t i = 0; i < n; i++) {
+    GLAY_Result r = function(out, &parts[i], width, height, 1.0, clamped, error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+  }
+  return GLAY_OK;
+}
+
 bool glay__transform_any(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style) {
   const GMARK_CSS_Property_Id ids[4] = {props->transform, props->translate, props->rotate, props->scale};
   if (!style) {

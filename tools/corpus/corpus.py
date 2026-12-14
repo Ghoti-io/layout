@@ -31,7 +31,8 @@ and height; and each of them that is a scroll container, its scrolling area and 
 elements (geometry_driver.mjs's header): elements in the top layer (`top-layer`), scroll positions (`scroll`, measured as
 scrollLeft and scrollTop, of an element or of `(viewport)`), points to hit (`hit`, measured as the element `(hit X Y)`'s
 `hits`, the ids `elementsFromPoint()` answers, topmost first) and a `restyle`, after which everything is measured again,
-each element's values then those of `then:ID`. So are the initial containing block,
+each element's values then those of `then:ID`; and `resolved` values of an element or pseudo-element, compared as the
+text getComputedStyle() gives. So are the initial containing block,
 as the element `(icb)` (width and height), and the viewport's scrolling area, as the element `(viewport)`
 (scrollWidth and scrollHeight). tools/corpus/recorded/<engine>.jsonl holds each browser's recording (record.py makes
 them), in the browser's own unit as integers: 1/64 px for Chromium, 1/60 px for Firefox. They are never converted.
@@ -82,7 +83,7 @@ SCROLL_POSITION_FIELDS = ("scrollLeft", "scrollTop")
 HITS = "hits"
 SCROLL_FIELDS = ("scrollWidth", "scrollHeight", "clientWidth", "clientHeight", "clientLeft", "clientTop")
 ICB, VIEWPORT = "(icb)", "(viewport)"
-MEASURE_FIELDS = ("icb", "page", "boxes", "scrollers", "scrolls", "hits")
+MEASURE_FIELDS = ("icb", "page", "boxes", "scrollers", "scrolls", "hits", "resolved")
 RECORD_FIELDS = ("case", "sha256", "viewport") + MEASURE_FIELDS + ("then", "residual")
 ENGINES = {"chromium": (64, 0.0), "firefox": (60, 0.125)}  # unit, largest residual the driver accepts
 LAYOUT_UNIT = 64
@@ -92,25 +93,31 @@ AGAINST = re.compile(r"^against both: ")
 LENGTHS = re.compile(r"^(-?[0-9]+)(?:,(-?[0-9]+))?$")
 IDS = re.compile(r"^\[([^\[\]]*)\]$")
 THEN = "then:"
+# The field of a resolved value is its property behind this, apart from the fields of a box.
+RESOLVED = "css:"
 
 
 def same(cv, fv):
     """Whether Chromium's value (1/64 px) and Firefox's (1/60 px) are the same length; for lists of ids, the same list."""
-    return cv == fv if isinstance(cv, tuple) else cv * 60 == fv * 64
+    return cv == fv if isinstance(cv, (tuple, str)) else cv * 60 == fv * 64
 
 
 def is_firefox(value, fv):
     """Whether layout's value (1/64 px, or a list of ids) is Firefox's."""
-    return value == fv if isinstance(fv, tuple) else value * 60 == fv * 64
+    return value == fv if isinstance(fv, (tuple, str)) else value * 60 == fv * 64
 
 
 def shown(value, unit):
+    if isinstance(value, str):
+        return repr(value)
     return "[%s]" % " ".join(value) if isinstance(value, tuple) else "%d/%d" % (value, unit)
 
 
 def verdict_lengths(verdict):
     """A length verdict's value in each environment, (Chromium's, Firefox's), in 1/64 px, or a list of ids in both; None
-    for an engine."""
+    for an engine. A resolved value's is `=` and its text, the same in both."""
+    if verdict.startswith("="):
+        return verdict[1:], verdict[1:]
     ids = IDS.match(verdict)
     if ids:
         value = tuple(ids.group(1).split())
@@ -161,7 +168,8 @@ META = re.compile(r'<meta name="([a-z-]+)" content="([^"]*)">')
 TAG = re.compile(r"<meta\b[^>]*>")
 CHARSET = re.compile(r"<meta charset=\"?[A-Za-z0-9_-]+\"?>")
 DECLARATIONS = {"top-layer": re.compile(r"^(modal|popover) \S+$"), "scroll": re.compile(r"^(\S+) -?[0-9]+ -?[0-9]+$"),
-                "hit": re.compile(r"^([0-9]+) ([0-9]+)$"), "restyle": re.compile(r"^\S+( .*)?$"), "embedded-root": re.compile(r"^\S+$")}
+                "hit": re.compile(r"^([0-9]+) ([0-9]+)$"), "restyle": re.compile(r"^\S+( .*)?$"), "embedded-root": re.compile(r"^\S+$"),
+                "resolved": re.compile(r"^[^ :]+(::[a-z-]+)?( -?[a-z][a-z-]*)+$")}
 
 
 def read_declarations(where, text):
@@ -281,6 +289,19 @@ def _hits(where, rows, ids):
     return rows
 
 
+def _resolved(where, rows):
+    """[target, property, value] for each declared resolved value, a target an id with any pseudo-element behind it."""
+    if not isinstance(rows, list):
+        raise CorpusError("%s: the resolved values are not a list" % where)
+    seen = set()
+    for row in rows:
+        if not (isinstance(row, list) and len(row) == 3 and all(isinstance(v, str) for v in row) and row[0] and row[1]
+                and (row[0], row[1]) not in seen):
+            raise CorpusError("%s: a resolved value is [target, property, value], once: %r" % (where, row))
+        seen.add((row[0], row[1]))
+    return rows
+
+
 def _one(where, record, prefix, values):
     """Adds one measurement's values to `values`, each element's id behind `prefix`; returns (ids, scroll containers)."""
     boxes = _boxes(where, record["boxes"])
@@ -302,6 +323,8 @@ def _one(where, record, prefix, values):
             values[(prefix + row[0], field)] = row[i + 1]
     for x, y, hit in _hits(where, record["hits"], set(ids)):
         values[("%s(hit %d %d)" % (prefix, x, y), HITS)] = tuple(hit)
+    for target, prop, value in _resolved(where, record["resolved"]):
+        values[(prefix + target, RESOLVED + prop)] = value
     return ids, containers
 
 
@@ -336,6 +359,10 @@ def _declared(name, engine, declarations, measured):
         want = sorted("%s(hit %s)" % (prefix, c) for c in declarations.get("hit", []))
         if hit != want:
             raise CorpusError("%s: the hit answers of %s, where the case declares %s" % (where, hit, want))
+        read = sorted((i, field) for i, field in values if field.startswith(RESOLVED) and i.startswith(THEN) == (prefix == THEN))
+        want = sorted((prefix + c.split()[0], RESOLVED + p) for c in declarations.get("resolved", []) for p in c.split()[1:])
+        if read != want:
+            raise CorpusError("%s: the resolved values of %s, where the case declares %s" % (where, read, want))
 
 
 def check_scrollbar(where, value):
@@ -399,9 +426,11 @@ def read_rulings(path):
                 raise CorpusError("%s: a ruling is case, id, field, verdict, reason: %r" % (where, line))
             case, ident, field, verdict, reason = parts
             fields = FIELDS + SCROLL_FIELDS + SCROLL_POSITION_FIELDS + (HITS,)
-            if field not in fields:
-                raise CorpusError("%s: %s is not a field (%s)" % (where, field, ", ".join(fields)))
-            if verdict not in ENGINES and not (IDS if field == HITS else LENGTHS).match(verdict):
+            resolved = field.startswith(RESOLVED)
+            if field not in fields and not resolved:
+                raise CorpusError("%s: %s is not a field (%s, or %sPROPERTY)" % (where, field, ", ".join(fields), RESOLVED))
+            if verdict not in ENGINES and not (verdict.startswith("=") if resolved else
+                                               (IDS if field == HITS else LENGTHS).match(verdict)):
                 raise CorpusError("%s: the verdict %s is neither an engine nor a length in 1/64 px (or two, C,F)"
                                   % (where, verdict))
             if not reason.strip():
@@ -482,7 +511,7 @@ class Corpus:
                     raise CorpusError("%s %s %s: a ruling against both engines, but the engines differ (%s, %s): rule"
                                       " the one the text supports, or the length"
                                       % (name, key[0], key[1], shown(cv, 64), shown(fv, 60)))
-                if verdict == "firefox" and not isinstance(fv, tuple) and (fv * 64) % 60:
+                if verdict == "firefox" and not isinstance(fv, (tuple, str)) and (fv * 64) % 60:
                     raise CorpusError("%s %s %s: ruled for Firefox's %d/60, which is no whole 1/64 px: rule a length"
                                       % (name, key[0], key[1], fv))
                 values[key] = (cv, fv, verdict)
@@ -674,8 +703,8 @@ def _write_fixture(root, plant=None):
     if plant == "images-edited":
         with open(os.path.join(root, "images.py"), "a") as handle:
             handle.write("# edited after recording\n")
-    # Case one scrolls a, its scroll container; case two is hit at a point and measured again after a restyle.
-    texts = {"one": CASE % ("first", '<meta name="scroll" content="a 0 5">\n'),
+    # Case one scrolls a, its scroll container, and reads a resolved value of it; case two is hit at a point and measured again after a restyle.
+    texts = {"one": CASE % ("first", '<meta name="scroll" content="a 0 5">\n<meta name="resolved" content="a width">\n'),
              "two": CASE % ("second", '<meta name="hit" content="1 1">\n<meta name="restyle" content="a width: 2px">\n')}
     if plant == "unknown-declaration":
         texts["two"] = texts["two"].replace('name="hit"', 'name="hits"')
@@ -718,9 +747,11 @@ def _write_fixture(root, plant=None):
                    "boxes": json.loads(json.dumps(boxes[engine][name])),
                    "scrollers": [["a", port, 20 * unit, port, 20 * unit, 0, 0]] if name == "one" else [],
                    "scrolls": [["a", 0, 5 * unit]] if name == "one" else [],
-                   "hits": [[1, 1, ["a", "b"]]] if name == "two" else [], "then": None, "residual": 0}
+                   "hits": [[1, 1, ["a", "b"]]] if name == "two" else [], "then": None, "residual": 0,
+                   "resolved": [["a", "width", "300px"]] if name == "one" else []}
             if name == "two":
                 row["then"] = {"icb": list(icb), "page": list(icb), "scrollers": [], "scrolls": [], "hits": [[1, 1, ["a"]]],
+                               "resolved": [],
                                "boxes": [["a", 0, 0, 2 * unit, 20 * unit], ["b", 0, 20 * unit, 100 * unit, 0]]}
             rows.append(row)
         # What a driver that ignored a declaration would record: the same in both engines.
@@ -730,6 +761,8 @@ def _write_fixture(root, plant=None):
             rows[1]["then"] = None
         if plant == "hit-unrecorded":
             rows[1]["hits"] = []
+        if plant == "resolved-unrecorded":
+            rows[0]["resolved"] = []
         if engine == "firefox":
             if plant == "unrecorded":
                 rows = rows[:1]
@@ -797,11 +830,11 @@ SCROLLBARS = {"chromium": (15, 10), "firefox": (12, 6)}
 def _perfect(engine):
     port = (300 - SCROLLBARS[engine][0]) * 64
     size = {"icb": [81920, 51200], "page": [81920, 51200]}
-    whole = dict(size, viewport=[81920, 51200], scrollers=[], scrolls=[], hits=[], then=None)
-    return {"one": dict(whole, boxes=[["a", 640, 0, 19200, 1280], ["b", 0, 1280, 6400, 0]],
+    whole = dict(size, viewport=[81920, 51200], scrollers=[], scrolls=[], hits=[], resolved=[], then=None)
+    return {"one": dict(whole, resolved=[["a", "width", "300px"]], boxes=[["a", 640, 0, 19200, 1280], ["b", 0, 1280, 6400, 0]],
                         scrollers=[["a", port, 1280, port, 1280, 0, 0]], scrolls=[["a", 0, 320]]),
             "two": dict(whole, boxes=[["a", 0, 0, 6419, 1280], ["b", 0, 1280, 6400, 0]], hits=[[1, 1, ["a", "b"]]],
-                        then=dict(size, scrollers=[], scrolls=[], hits=[[1, 1, ["a"]]],
+                        then=dict(size, scrollers=[], scrolls=[], resolved=[], hits=[[1, 1, ["a"]]],
                                   boxes=[["a", 0, 0, 128, 1280], ["b", 0, 1280, 6400, 0]]))}
 
 
@@ -833,6 +866,7 @@ REFUSED = {
     "scroll-unrecorded": "declares the scrolls",
     "restyle-unrecorded": "declares a restyle",
     "hit-unrecorded": "where the case declares",
+    "resolved-unrecorded": "the resolved values",
     "ruling-on-agreement": "the engines agree",
     "ruling-unknown": "the case does not measure",
     "ruling-no-reason": "gives no reason",
@@ -843,7 +877,7 @@ REFUSED = {
 }
 
 
-SCORING_PLANTS = 18
+SCORING_PLANTS = 19
 
 
 def selftest():
@@ -940,6 +974,7 @@ def selftest():
                 "a scroll position one unit off": (lambda a: a["one"][C]["scrolls"][0].__setitem__(2, 321), "wrong"),
                 "a scroll position unanswered": (lambda a: a["one"][F]["scrolls"].pop(), "wrong"),
                 "a hit list reordered": (lambda a: a["two"][F]["hits"][0][2].reverse(), "wrong"),
+                "a resolved value": (lambda a: a["one"][C]["resolved"][0].__setitem__(2, "301px"), "wrong"),
                 "a box off after the restyle": (lambda a: a["two"][C]["then"]["boxes"][0].__setitem__(3, 129), "wrong"),
                 "refused": (lambda a: a.__setitem__("two", {"refused": "no formatting context"}), "refused"),
                 "unanswered": (lambda a: a.pop("two"), "unanswered"),
