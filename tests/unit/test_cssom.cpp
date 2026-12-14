@@ -398,11 +398,98 @@ TEST(Cssom, ANamedViewTimelineMeasuresItsElement) {
   EXPECT_EQ(d.read("#t", "opacity"), "0.5");
 }
 
-TEST(Cssom, AStickySubjectsViewTimelineIsUnsupported) {
-  Doc d("<div id=s><div id=t class=t></div><div style=height:400px></div></div>",
-      kAnimate + "#s{overflow:hidden;height:100px} #t{position:sticky;top:0;height:10px;animation-timeline:view()}");
-  d.lay();
-  EXPECT_EQ(d.read("#t", "opacity"), kUnsupported);
+// A scroller 100px high over 150px, a containing block of 100px holding `held`, and 200px. The two readers in the subject
+// (`id=t`, 20px high) are animated from 0 to 1 over its view timeline's `cover` and `contain` ranges.
+struct Stuck {
+  Doc d;
+  Stuck(const std::string & held, const std::string & more = "", const std::string & above = "")
+      : d("<div id=s>" + above + "<div style=height:150px></div><div style=height:100px>" + held +
+                "</div><div style=height:200px></div></div>",
+            "@keyframes k{from{opacity:0}to{opacity:1}} #s{overflow:hidden;height:100px;width:100px} "
+            "#t{height:20px;view-timeline:--t} i{display:block;height:0;animation:k linear both;animation-timeline:--t} "
+            "#cover{animation-range:cover} #contain{animation-range:contain}" +
+                more) {
+    d.lay();
+  }
+  std::string at(double offset, const char * range) {
+    d.scrolls.block[d.page.el("#s")] = offset;
+    glay_cssom_scrolled(d.cssom.c);
+    return d.read(range, "opacity");
+  }
+};
+const std::string kReaders = "<i id=cover></i><i id=contain></i>";
+
+std::vector<std::string> along(Stuck & s, const char * range) {
+  std::vector<std::string> out;
+  for (int offset : {40, 70, 100, 130, 160, 190, 220, 250}) {
+    out.push_back(s.at(offset, range));
+  }
+  return out;
+}
+
+using Read = std::vector<std::string>;
+
+TEST(Cssom, AStickySubjectIsMeasuredWhereItSticks) {
+  const Read cover{"0", "0.1", "0.25", "0.4", "0.55", "0.7", "0.85", "1"};
+  const Read contain{"0", "0", "0.1875", "0.375", "0.5625", "0.75", "0.9375", "1"};
+  for (const char * held : {"<div id=t style=position:sticky;top:10px>",
+           "<div style=height:80px></div><div id=t style=position:sticky;bottom:10px>",
+           "<div style=height:30px></div><div id=t style=position:sticky;top:10px;bottom:10px>"}) {
+    Stuck s(held + kReaders + "</div>");
+    EXPECT_EQ(along(s, "#cover"), cover) << held;
+    EXPECT_EQ(along(s, "#contain"), contain) << held;
+  }
+}
+
+// The same where content alignment has the scroller start at the far end of what it can scroll back to
+// (`block_start_reach`, 350px): the view source's offsets are from there, the timeline's from the start.
+TEST(Cssom, AStickySubjectInAScrollerThatStartsAtItsEnd) {
+  Stuck s("<div id=t style=position:sticky;top:10px>" + kReaders + "</div>", " #s{align-content:end}");
+  Read cover;
+  for (int offset : {40, 70, 100, 130, 160, 190, 220, 250}) {
+    cover.push_back(s.at(offset - 350, "#cover"));
+  }
+  EXPECT_EQ(cover, (Read{"0", "0.1", "0.25", "0.4", "0.55", "0.7", "0.85", "1"}));
+}
+
+TEST(Cssom, ASubjectInStickyBoxesIsMeasuredWithAllOfTheirShifts) {
+  // In a sticky box, and a sticky box in a sticky box: each sticks by what the one around it did not take up.
+  Stuck in("<div style=position:sticky;top:10px;height:40px><div style=height:10px></div><div id=t>" + kReaders +
+      "</div></div>");
+  EXPECT_EQ(along(in, "#contain"), (Read{"0", "0", "0.142857", "0.357143", "0.571429", "0.785714", "1", "1"}));
+  Stuck nest("<div style=position:sticky;top:20px;height:60px><div id=t style=position:sticky;top:30px>" + kReaders +
+      "</div></div>");
+  // At 250px the outer box has given its 40px and run out of room, and the inner one has gone 40px further: the subject
+  // is 80px below its place in the flow, as glay_fragment_sticky_shifts() paints it.
+  EXPECT_EQ(along(nest, "#contain"), (Read{"0", "0", "0.1875", "0.375", "0.5625", "0.75", "0.9375", "1"}));
+  // Two stretches with a gap between them, on the start side and then mirrored on the end side: the outer box holds from
+  // 130px to 170px and the inner one from 190px to 230px (from 70px to 110px and from 130px to 170px mirrored).
+  for (const char * held : {"<div style=position:sticky;top:20px;height:60px><div id=t style=position:sticky;top:0>",
+           "<div style=height:40px></div><div style=position:sticky;bottom:20px;height:60px><div style=height:40px></div>"
+           "<div id=t style=position:sticky;bottom:0>"}) {
+    Stuck two(held + kReaders + "</div></div>");
+    EXPECT_EQ(along(two, "#cover"), (Read{"0", "0.1", "0.25", "0.4", "0.55", "0.7", "0.85", "1"})) << held;
+    EXPECT_EQ(along(two, "#contain"), (Read{"0", "0", "0.1875", "0.375", "0.5625", "0.75", "0.9375", "1"})) << held;
+  }
+  // In a sticky inline box, whose shift the subject follows.
+  Stuck inl("<span style=position:sticky;top:10px><b id=t style=display:inline-block;width:20px;vertical-align:top>" +
+          kReaders + "</b></span>",
+      " span{font:20px/20px Ahem}");
+  EXPECT_EQ(along(inl, "#cover"), (Read{"0", "0.1", "0.25", "0.4", "0.55", "0.7", "0.85", "1"}));
+}
+
+TEST(Cssom, ANamedViewTimelineOfAStickySubjectTakesItsInsets) {
+  // 50px off the end of the range: it runs from where the box's start meets the middle of the scrollport.
+  Stuck s("<div id=t style=position:sticky;top:10px>" + kReaders + "</div>", " #t{view-timeline-inset:0 50px}");
+  EXPECT_EQ(s.at(100, "#cover"), "0");
+  EXPECT_EQ(s.at(160, "#cover"), "0.4");
+  EXPECT_EQ(s.at(250, "#cover"), "1");
+}
+
+TEST(Cssom, ABoxThatDoesNotHoldAStickySubjectLeavesItsTimelineAlone) {
+  Stuck s("<div id=t>" + kReaders + "</div>",
+      " #other{position:sticky;top:0;height:10px}", "<div style=height:20px><div id=other></div></div>");
+  EXPECT_EQ(s.at(130, "#cover"), "0.5");
 }
 
 // ---- the host's part ----

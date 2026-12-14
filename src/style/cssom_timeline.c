@@ -24,6 +24,7 @@
    style is computed here. */
 
 #include "../core/error_internal.h"
+#include "../core/fragment_internal.h"
 #include "cssom_internal.h"
 #include <ghoti.io/layout/space.h>
 
@@ -501,23 +502,84 @@ static GMARK_CSS_Status named_insets(const Along * a, const GLAY_CSSOMSnapshot *
 }
 
 /* The timeline of `kind` over `subject` in `scroller`. */
+/* The stretches of scroll offsets over which sticking holds the subject, as markup takes them: one box for each ramp of
+   the subject's shift, each in the offsets that the ones before it leave (a box inside another sticks by what the outer
+   one did not take up, gmark_anim_view_geometry_set_sticky()). The end side's go from the highest down, each moving what
+   is below it up by its length; the start side's from the lowest up, each moving what is above it down. */
+typedef struct Stuck {
+  const GLAY_Allocator * allocator;
+  GMARK_Anim_Sticky_Box * boxes;
+  size_t count;
+} Stuck;
+
+static GMARK_CSS_Status stuck_measure(const Along * a, const GLAY_CSSOMEntry * subject, GMARK_Anim_View_Geometry * g,
+    Stuck * stuck) {
+  GMARK_CSS_Side end = (GMARK_CSS_Side)((int)start_side(a) ^ 2);
+  GLAY_StickyRamp * ramps = NULL;
+  size_t count = 0, ends = 0;
+  int64_t base, moved = 0;
+  int64_t reach = a->inline_axis ? 0 : glay_unit_to_raw(glay_fragment_scroll(a->sc->fragment)->block_start_reach);
+  GLAY_Result r = glay__fragment_sticky_ramps(a->sc->fragment, subject->fragment, end, &base, &ramps, &count, NULL);
+  if (r != GLAY_OK) {
+    return r == GLAY_ERR_OOM ? GMARK_CSS_E_OOM : GMARK_CSS_E_INTERNAL;
+  }
+  g->subject_start += (double)base / a->zoom;
+  if (!count) {
+    stuck->allocator->free_fn(stuck->allocator->ctx, ramps);
+    return GMARK_CSS_OK;
+  }
+  stuck->boxes = (GMARK_Anim_Sticky_Box *)stuck->allocator->calloc_fn(stuck->allocator->ctx, count, sizeof *stuck->boxes);
+  if (!stuck->boxes) {
+    stuck->allocator->free_fn(stuck->allocator->ctx, ramps);
+    return GMARK_CSS_E_OOM;
+  }
+  while (ends < count && ramps[ends].holds_end) {
+    ends++;
+  }
+  for (size_t i = ends; i-- > 0; stuck->count++) {
+    GMARK_Anim_Sticky_Box * b = &stuck->boxes[stuck->count];
+    b->end_from = (double)(ramps[i].from + reach + moved) / a->zoom;
+    b->end_to = (double)(ramps[i].to + reach + moved) / a->zoom;
+    moved += ramps[i].to - ramps[i].from;
+  }
+  moved = 0;
+  for (size_t i = ends; i < count; i++, stuck->count++) {
+    GMARK_Anim_Sticky_Box * b = &stuck->boxes[stuck->count];
+    b->start_from = (double)(ramps[i].from + reach - moved) / a->zoom;
+    b->start_to = (double)(ramps[i].to + reach - moved) / a->zoom;
+    moved += ramps[i].to - ramps[i].from;
+  }
+  stuck->allocator->free_fn(stuck->allocator->ctx, ramps);
+  return GMARK_CSS_OK;
+}
+
+/* Gives markup the stretches, once the subject, the scroller and the insets are set, and frees them. */
+static GMARK_CSS_Status stuck_set(GMARK_CSS_Status st, Stuck * stuck, GMARK_Anim_View_Geometry * g) {
+  if (st == GMARK_CSS_OK && stuck->count && !gmark_anim_view_geometry_set_sticky(g, stuck->boxes, stuck->count)) {
+    st = GMARK_CSS_E_INTERNAL;
+  }
+  if (stuck->boxes) {
+    stuck->allocator->free_fn(stuck->allocator->ctx, stuck->boxes);
+  }
+  return st;
+}
+
 static GMARK_CSS_Status view_timeline(const GLAY_CSSOMSnapshot * s, const GLAY_CSSOMEntry * subject, int axis, Along * a,
-    GMARK_Anim_Timeline * timeline, bool * measured) {
+    GMARK_Anim_Timeline * timeline, Stuck * stuck, bool * measured) {
   GMARK_Anim_View_Geometry * g = &timeline->geometry;
   *measured = false;
   if (!subject || !subject->fragment || !along(s, subject->scroller, axis, a, &g->scroller)) {
     return GMARK_CSS_OK;
   }
-  /* A sticky box's place changes as its container scrolls, which a subject's one start and size cannot say. */
-  if (subject->sticky_chain) {
-    return GMARK_CSS_E_UNSUPPORTED;
-  }
   *measured = true;
-  return subject_along(a, s, subject, subject->scroller, g);
+  {
+    GMARK_CSS_Status st = subject_along(a, s, subject, subject->scroller, g);
+    return st != GMARK_CSS_OK ? st : stuck_measure(a, subject, g, stuck);
+  }
 }
 
 static GMARK_CSS_Status named_timeline(const GLAY_CSSOMSnapshot * s, const void * node, int pseudo,
-    const GMARK_CSS_Anim_Effect * effect, GMARK_Anim_Timeline * timeline, bool * known) {
+    const GMARK_CSS_Anim_Effect * effect, GMARK_Anim_Timeline * timeline, Stuck * stuck, bool * known) {
   const GLAY_CSSOMRecord * from = record_of(s, node, pseudo);
   const GLAY_CSSOMRecord * definer;
   const GLAY_CSSOMEntry * e;
@@ -568,8 +630,11 @@ static GMARK_CSS_Status named_timeline(const GLAY_CSSOMSnapshot * s, const void 
     return GMARK_CSS_OK;
   }
   {
-    GMARK_CSS_Status st = view_timeline(s, e, axis, &a, timeline, &measured);
-    return st != GMARK_CSS_OK || !measured ? st : named_insets(&a, s, definer->style, at, &timeline->geometry);
+    GMARK_CSS_Status st = view_timeline(s, e, axis, &a, timeline, stuck, &measured);
+    if (st == GMARK_CSS_OK && measured) {
+      st = named_insets(&a, s, definer->style, at, &timeline->geometry);
+    }
+    return stuck_set(st, stuck, &timeline->geometry);
   }
 }
 
@@ -580,8 +645,10 @@ GMARK_CSS_Status glay__cssom_animation_progress(void * user, const void * elemen
   const GLAY_CSSOMEntry * e;
   GMARK_CSS_Status st;
   Along a;
+  Stuck stuck = {NULL, NULL, 0};
   uint32_t scroller = GLAY_CSSOM_NONE;
   int pseudo;
+  stuck.allocator = o->a;
   *known = false;
   memset(timeline, 0, sizeof *timeline);
   if (!s) {
@@ -591,7 +658,7 @@ GMARK_CSS_Status glay__cssom_animation_progress(void * user, const void * elemen
     return st;
   }
   if (effect->timeline_kind == GMARK_CSS_ANIM_TIMELINE_NAMED) {
-    st = named_timeline(s, element, pseudo, effect, timeline, known);
+    st = named_timeline(s, element, pseudo, effect, timeline, &stuck, known);
   }
   else if (effect->timeline_kind == GMARK_CSS_ANIM_TIMELINE_SCROLL ||
       effect->timeline_kind == GMARK_CSS_ANIM_TIMELINE_VIEW) {
@@ -614,7 +681,7 @@ GMARK_CSS_Status glay__cssom_animation_progress(void * user, const void * elemen
     }
     else {
       bool measured;
-      st = view_timeline(s, e, (int)effect->axis, &a, timeline, &measured);
+      st = view_timeline(s, e, (int)effect->axis, &a, timeline, &stuck, &measured);
       if (st == GMARK_CSS_OK && measured) {
         GMARK_CSS_Side side = start_side(&a);
         for (int end = 0; end < 2 && st == GMARK_CSS_OK; end++) {
@@ -634,6 +701,7 @@ GMARK_CSS_Status glay__cssom_animation_progress(void * user, const void * elemen
           }
         }
       }
+      st = stuck_set(st, &stuck, &timeline->geometry);
     }
   }
   if (st != GMARK_CSS_OK) {

@@ -122,6 +122,8 @@ const ENGINES = {
           'network.proxy.ssl_port': 9,
           'remote.log.level': 'Fatal',
           'layout.css.prefers-color-scheme.content-override': 1,
+          // Scroll-driven Animations, off by default in this Firefox: the view timelines' cases read their progress.
+          'layout.css.scroll-driven-animations.enabled': true,
         },
       },
     },
@@ -329,6 +331,8 @@ const SETUP = `async function () {
     const to = m[1] === '(viewport)' ? window : element(m[1]);
     to.scrollTo({ left: Number(m[2]), top: Number(m[3]), behavior: 'instant' });
   }
+  // An animation on a scroll or view timeline takes its new time at the next rendering update.
+  await new Promise(function (r) { requestAnimationFrame(function () { requestAnimationFrame(r); }); });
   return '';
 }`;
 

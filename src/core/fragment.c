@@ -2564,13 +2564,62 @@ static const GLAY_Fragment * sticky_fragment(const GLAY_Fragment * f, size_t ind
   }
 }
 
+/* What the sticky entries of one scroll container resolve to where its content has moved by (mx, my): each entry's
+   whole shift, the part of it that is its own, and the part no fragment it is in carries (its own, and that of what it
+   follows). Entry `i` reads those before it that it names (`parent`, `group`), which the caller has resolved. */
+typedef struct StickyAt {
+  GLAY_Unit (*shift)[2], (*own)[2], (*carried)[2];
+  Area port;
+  GLAY_Unit mx, my;
+  bool clamped;
+} StickyAt;
+
+static void sticky_resolve(const StickyList * l, size_t i, StickyAt * at) {
+  const Sticky * e = &l->e[i];
+  GLAY_Unit px = e->parent == SIZE_MAX ? glay_unit_zero() : at->shift[e->parent][0];
+  GLAY_Unit py = e->parent == SIZE_MAX ? glay_unit_zero() : at->shift[e->parent][1];
+  GLAY_Unit own_x = glay_unit_zero(), own_y = glay_unit_zero();
+  /* What scrolling does to where this one is seen: nothing to one in a box fixed to the viewport. */
+  GLAY_Unit sx = e->fixed ? glay_unit_zero() : at->mx, sy = e->fixed ? glay_unit_zero() : at->my;
+  if (e->group != SIZE_MAX) {
+    own_x = at->own[e->group][0];
+    own_y = at->own[e->group][1];
+  }
+  else if (e->claimed && e->mark) {
+    const GLAY_StickyMark * m = &e->mark->m;
+    GLAY_Unit dx = glay_unit_add(sx, px, &at->clamped), dy = glay_unit_add(sy, py, &at->clamped);
+    /* The containing block of one in a sticky inline box does not move with that box. */
+    GLAY_Unit fx = e->follows ? glay_unit_sub(dx, at->carried[e->parent][0], &at->clamped) : dx;
+    GLAY_Unit fy = e->follows ? glay_unit_sub(dy, at->carried[e->parent][1], &at->clamped) : dy;
+    GLAY_Unit cx = glay_unit_add(e->containing.x, fx, &at->clamped);
+    GLAY_Unit cy = glay_unit_add(e->containing.y, fy, &at->clamped);
+    if (e->claimed & AXIS_X) {
+      own_x = sticky_axis(glay_unit_add(e->box.x, dx, &at->clamped), e->box.width, m->margin[GMARK_CSS_SIDE_LEFT],
+          m->margin[GMARK_CSS_SIDE_RIGHT], cx, glay_unit_add(cx, e->containing.width, &at->clamped), at->port.x,
+          glay_unit_add(at->port.x, at->port.width, &at->clamped), e->set[GMARK_CSS_SIDE_LEFT], e->inset[GMARK_CSS_SIDE_LEFT],
+          e->set[GMARK_CSS_SIDE_RIGHT], e->inset[GMARK_CSS_SIDE_RIGHT], m->end_right, &at->clamped);
+    }
+    if (e->claimed & AXIS_Y) {
+      own_y = sticky_axis(glay_unit_add(e->box.y, dy, &at->clamped), e->box.height, m->margin[GMARK_CSS_SIDE_TOP],
+          m->margin[GMARK_CSS_SIDE_BOTTOM], cy, glay_unit_add(cy, e->containing.height, &at->clamped), at->port.y,
+          glay_unit_add(at->port.y, at->port.height, &at->clamped), e->set[GMARK_CSS_SIDE_TOP], e->inset[GMARK_CSS_SIDE_TOP],
+          e->set[GMARK_CSS_SIDE_BOTTOM], e->inset[GMARK_CSS_SIDE_BOTTOM], m->end_bottom, &at->clamped);
+    }
+  }
+  at->own[i][0] = own_x;
+  at->own[i][1] = own_y;
+  at->shift[i][0] = glay_unit_add(px, own_x, &at->clamped);
+  at->shift[i][1] = glay_unit_add(py, own_y, &at->clamped);
+  at->carried[i][0] = e->follows ? glay_unit_add(at->carried[e->parent][0], own_x, &at->clamped) : own_x;
+  at->carried[i][1] = e->follows ? glay_unit_add(at->carried[e->parent][1], own_y, &at->clamped) : own_y;
+}
+
 GLAY_Result glay_fragment_sticky_shifts(const GLAY_Fragment * fragment, const GLAY_ScrollState * scroll, GLAY_StickyShift * out,
     size_t capacity, size_t * count, GLAY_Error * error) {
   const StickyList * l;
-  GLAY_Unit (*shift)[2], (*own)[2], (*carried)[2];
+  StickyAt at;
   GLAY_Unit mx = glay_unit_zero(), my = glay_unit_zero();
   GLAY_LogicalRect area;
-  Area port;
   size_t n = 0;
   bool clamped = false;
   if (!fragment || !count || (capacity && !out) || (scroll && scroll->size < sizeof *scroll)) {
@@ -2581,7 +2630,7 @@ GLAY_Result glay_fragment_sticky_shifts(const GLAY_Fragment * fragment, const GL
   *count = 0;
   l = fragment->sticky;
   if (!l || !fragment->has_scroll || !fragment->scroll.scroll_container ||
-      !area_of(&fragment->flow, fragment->size, &fragment->scroll.scrollport, &port)) {
+      !area_of(&fragment->flow, fragment->size, &fragment->scroll.scrollport, &at.port)) {
     return GLAY_OK;
   }
   if (scroll && glay_fragment_scrolling_area(fragment, &area)) {
@@ -2594,63 +2643,221 @@ GLAY_Result glay_fragment_sticky_shifts(const GLAY_Fragment * fragment, const GL
     content_moves(gmark_css_flow_block_side(&fragment->flow, true),
         glay_unit_min_of(glay_unit_max_of(scroll->block_offset, glay_unit_zero()), range_b), &mx, &my, &clamped);
   }
-  /* Each entry's whole shift, the part of it that is its own, and the part no fragment it is in carries: its own, and
-     that of what it follows. */
-  shift = (GLAY_Unit (*)[2])fragment->allocator->calloc_fn(fragment->allocator->ctx, l->count, 3 * sizeof *shift);
-  if (!shift) {
+  /* Three arrays of the entries, one allocation. */
+  at.shift = (GLAY_Unit (*)[2])fragment->allocator->calloc_fn(fragment->allocator->ctx, l->count, 3 * sizeof *at.shift);
+  if (!at.shift) {
     fail(error, GLAY_ERR_OOM, "Out of memory resolving sticky boxes", NULL);
     return GLAY_ERR_OOM;
   }
-  own = shift + l->count;
-  carried = own + l->count;
+  at.own = at.shift + l->count;
+  at.carried = at.own + l->count;
+  at.mx = mx;
+  at.my = my;
+  at.clamped = clamped;
   for (size_t i = 0; i < l->count; i++) {
+    sticky_resolve(l, i, &at);
     const Sticky * e = &l->e[i];
-    GLAY_Unit px = e->parent == SIZE_MAX ? glay_unit_zero() : shift[e->parent][0];
-    GLAY_Unit py = e->parent == SIZE_MAX ? glay_unit_zero() : shift[e->parent][1];
-    GLAY_Unit own_x = glay_unit_zero(), own_y = glay_unit_zero();
-    /* What scrolling does to where this one is seen: nothing to one in a box fixed to the viewport. */
-    GLAY_Unit sx = e->fixed ? glay_unit_zero() : mx, sy = e->fixed ? glay_unit_zero() : my;
-    if (e->group != SIZE_MAX) {
-      own_x = own[e->group][0];
-      own_y = own[e->group][1];
-    }
-    else if (e->claimed && e->mark) {
-      const GLAY_StickyMark * m = &e->mark->m;
-      GLAY_Unit dx = glay_unit_add(sx, px, &clamped), dy = glay_unit_add(sy, py, &clamped);
-      /* The containing block of one in a sticky inline box does not move with that box. */
-      GLAY_Unit fx = e->follows ? glay_unit_sub(dx, carried[e->parent][0], &clamped) : dx;
-      GLAY_Unit fy = e->follows ? glay_unit_sub(dy, carried[e->parent][1], &clamped) : dy;
-      GLAY_Unit cx = glay_unit_add(e->containing.x, fx, &clamped);
-      GLAY_Unit cy = glay_unit_add(e->containing.y, fy, &clamped);
-      if (e->claimed & AXIS_X) {
-        own_x = sticky_axis(glay_unit_add(e->box.x, dx, &clamped), e->box.width, m->margin[GMARK_CSS_SIDE_LEFT],
-            m->margin[GMARK_CSS_SIDE_RIGHT], cx, glay_unit_add(cx, e->containing.width, &clamped), port.x,
-            glay_unit_add(port.x, port.width, &clamped), e->set[GMARK_CSS_SIDE_LEFT], e->inset[GMARK_CSS_SIDE_LEFT],
-            e->set[GMARK_CSS_SIDE_RIGHT], e->inset[GMARK_CSS_SIDE_RIGHT], m->end_right, &clamped);
-      }
-      if (e->claimed & AXIS_Y) {
-        own_y = sticky_axis(glay_unit_add(e->box.y, dy, &clamped), e->box.height, m->margin[GMARK_CSS_SIDE_TOP],
-            m->margin[GMARK_CSS_SIDE_BOTTOM], cy, glay_unit_add(cy, e->containing.height, &clamped), port.y,
-            glay_unit_add(port.y, port.height, &clamped), e->set[GMARK_CSS_SIDE_TOP], e->inset[GMARK_CSS_SIDE_TOP],
-            e->set[GMARK_CSS_SIDE_BOTTOM], e->inset[GMARK_CSS_SIDE_BOTTOM], m->end_bottom, &clamped);
-      }
-    }
-    own[i][0] = own_x;
-    own[i][1] = own_y;
-    shift[i][0] = glay_unit_add(px, own_x, &clamped);
-    shift[i][1] = glay_unit_add(py, own_y, &clamped);
-    carried[i][0] = e->follows ? glay_unit_add(carried[e->parent][0], own_x, &clamped) : own_x;
-    carried[i][1] = e->follows ? glay_unit_add(carried[e->parent][1], own_y, &clamped) : own_y;
     if (e->claimed && !e->interim) {
       if (n < capacity) {
         out[n].fragment = sticky_fragment(fragment, i);
-        out[n].x = carried[i][0];
-        out[n].y = carried[i][1];
+        out[n].x = at.carried[i][0];
+        out[n].y = at.carried[i][1];
       }
       n++;
     }
   }
-  fragment->allocator->free_fn(fragment->allocator->ctx, shift);
+  fragment->allocator->free_fn(fragment->allocator->ctx, at.shift);
   *count = n;
   return GLAY_OK;
+}
+
+/* Whether `target` is `fragment` or below it; false with `*oom` set when the walk has no memory. */
+static bool sticky_holds(const GLAY_Allocator * a, const GLAY_Fragment * fragment, const GLAY_Fragment * target,
+    const GLAY_Fragment *** stack, size_t * cap, bool * oom) {
+  size_t depth = 0;
+  for (const GLAY_Fragment * f = fragment;; f = (*stack)[--depth]) {
+    if (f == target) {
+      return true;
+    }
+    if (f->child_count > *cap - depth) {
+      size_t grown = *cap ? *cap : 16;
+      const GLAY_Fragment ** more;
+      while (grown - depth < f->child_count) {
+        grown *= 2;
+      }
+      more = (const GLAY_Fragment **)a->realloc_fn(a->ctx, (void *)*stack, grown * sizeof *more);
+      if (!more) {
+        *oom = true;
+        return false;
+      }
+      *stack = more;
+      *cap = grown;
+    }
+    for (size_t i = 0; i < f->child_count; i++) {
+      (*stack)[depth++] = f->children[i].fragment;
+    }
+    if (!depth) {
+      return false;
+    }
+  }
+}
+
+/* How far sticking has moved a box along one axis where its content is scrolled `offset` toward the side `end`,
+   positive toward that side: the sum of the shifts of the fragments it is in, from the entries `need` (in order), of which
+   those `on` marks are its own and its containers'. */
+static int64_t sticky_along(const StickyList * l, const size_t * need, size_t count, const bool * on, StickyAt * at,
+    GMARK_CSS_Side end, int64_t offset) {
+  bool horizontal = end == GMARK_CSS_SIDE_LEFT || end == GMARK_CSS_SIDE_RIGHT;
+  int64_t sum = 0;
+  at->mx = at->my = glay_unit_zero();
+  content_moves(end, glay_unit_from_raw(offset, &at->clamped), &at->mx, &at->my, &at->clamped);
+  for (size_t i = 0; i < count; i++) {
+    sticky_resolve(l, need[i], at);
+    if (on[need[i]]) {
+      sum += glay_unit_to_raw(at->carried[need[i]][horizontal ? 0 : 1]);
+    }
+  }
+  return end == GMARK_CSS_SIDE_RIGHT || end == GMARK_CSS_SIDE_BOTTOM ? sum : -sum;
+}
+
+/* Far past any place a sticky box begins or ceases to hold: 16 million px either way. */
+#define STICKY_FAR ((int64_t)1 << 30)
+
+GLAY_Result glay__fragment_sticky_ramps(const GLAY_Fragment * scroller, const GLAY_Fragment * target, GMARK_CSS_Side end,
+    int64_t * base, GLAY_StickyRamp ** ramps, size_t * ramp_count, GLAY_Error * error) {
+  const StickyList * l = scroller->sticky;
+  const GLAY_Allocator * a = scroller->allocator;
+  const GLAY_Fragment ** stack = NULL;
+  size_t stack_cap = 0;
+  StickyAt at;
+  GLAY_StickyRamp * out = NULL;
+  size_t * need = NULL, needed = 0, n = 0, cap = 0, depth = 0;
+  bool * on = NULL, * wanted, oom = false, any = false;
+  /* The intervals still to search and the function at their ends: thirty-one halvings is the deepest it goes. */
+  struct {
+    int64_t from, to, at_from, at_to;
+  } todo[64];
+  GLAY_Result r = GLAY_OK;
+  *base = 0;
+  *ramps = NULL;
+  *ramp_count = 0;
+  memset(&at, 0, sizeof at);
+  if (!l || !scroller->has_scroll || !scroller->scroll.scroll_container ||
+      !area_of(&scroller->flow, scroller->size, &scroller->scroll.scrollport, &at.port)) {
+    return GLAY_OK;
+  }
+  on = (bool *)a->calloc_fn(a->ctx, l->count, 2 * sizeof *on);
+  if (!on) {
+    goto oom;
+  }
+  wanted = on + l->count;
+  /* The reported entries of the box and of the boxes it is in (glay_fragment_sticky_shifts()). */
+  for (size_t i = 0; i < l->count && !oom; i++) {
+    if (l->e[i].claimed && !l->e[i].interim && sticky_holds(a, sticky_fragment(scroller, i), target, &stack, &stack_cap, &oom)) {
+      on[i] = wanted[i] = any = true;
+    }
+  }
+  if (oom) {
+    goto oom;
+  }
+  if (!any) {
+    goto done;
+  }
+  at.shift = (GLAY_Unit (*)[2])a->calloc_fn(a->ctx, l->count, 3 * sizeof *at.shift);
+  need = (size_t *)a->malloc_fn(a->ctx, l->count * sizeof *need);
+  if (!at.shift || !need) {
+    goto oom;
+  }
+  at.own = at.shift + l->count;
+  at.carried = at.own + l->count;
+  /* What those read, and what that reads: each names only entries before it. */
+  for (size_t i = l->count; i-- > 0;) {
+    if (!wanted[i]) {
+      continue;
+    }
+    if (l->e[i].parent != SIZE_MAX) {
+      wanted[l->e[i].parent] = true;
+    }
+    if (l->e[i].group != SIZE_MAX) {
+      wanted[l->e[i].group] = true;
+    }
+  }
+  for (size_t i = 0; i < l->count; i++) {
+    if (wanted[i]) {
+      need[needed++] = i;
+    }
+  }
+  /* The shift never falls as the offset grows, and grows no faster than it: an interval over which it has not grown is
+     flat, one over which it has grown by the interval's length is a ramp, and any other is halved. */
+  todo[0].from = -STICKY_FAR;
+  todo[0].to = STICKY_FAR;
+  todo[0].at_from = sticky_along(l, need, needed, on, &at, end, -STICKY_FAR);
+  todo[0].at_to = sticky_along(l, need, needed, on, &at, end, STICKY_FAR);
+  /* Where nothing holds the shift is 0; one in a box fixed to the viewport has one shift at every offset (`base`). */
+  *base = todo[0].at_from > 0 ? todo[0].at_from : todo[0].at_to < 0 ? todo[0].at_to : 0;
+  depth = 1;
+  while (depth) {
+    int64_t from = todo[depth - 1].from, to = todo[depth - 1].to;
+    int64_t low = todo[depth - 1].at_from, high = todo[depth - 1].at_to;
+    depth--;
+    if (high <= low) {
+      continue;
+    }
+    if (high - low < to - from && to - from > 1) {
+      int64_t mid = from + (to - from) / 2;
+      int64_t at_mid = sticky_along(l, need, needed, on, &at, end, mid);
+      /* The later half goes on first, so that the ramps come out in order. */
+      todo[depth].from = mid;
+      todo[depth].to = to;
+      todo[depth].at_from = at_mid;
+      todo[depth].at_to = high;
+      depth++;
+      todo[depth].from = from;
+      todo[depth].to = mid;
+      todo[depth].at_from = low;
+      todo[depth].at_to = at_mid;
+      depth++;
+      continue;
+    }
+    if (n + 2 > cap) {
+      size_t grown = cap ? cap * 2 : 8;
+      GLAY_StickyRamp * more = (GLAY_StickyRamp *)a->realloc_fn(a->ctx, out, grown * sizeof *out);
+      if (!more) {
+        goto oom;
+      }
+      out = more;
+      cap = grown;
+    }
+    if (n && out[n - 1].to == from && out[n - 1].holds_end == (low < *base)) {
+      out[n - 1].to = to;
+    }
+    else {
+      out[n].from = from;
+      out[n].to = to;
+      out[n].holds_end = low < *base;
+      n++;
+    }
+    /* One ramp across the place where nothing holds is the end side's up to it and the start side's after. */
+    if (low < *base && high > *base) {
+      int64_t split = from + (*base - low);
+      out[n - 1].to = split;
+      out[n].from = split;
+      out[n].to = to;
+      out[n].holds_end = false;
+      n++;
+    }
+  }
+  *ramps = out;
+  *ramp_count = n;
+  goto done;
+oom:
+  r = GLAY_ERR_OOM;
+  fail(error, GLAY_ERR_OOM, "Out of memory measuring a sticky box", NULL);
+  a->free_fn(a->ctx, out);
+done:
+  a->free_fn(a->ctx, (void *)stack);
+  a->free_fn(a->ctx, at.shift);
+  a->free_fn(a->ctx, need);
+  a->free_fn(a->ctx, on);
+  return r;
 }

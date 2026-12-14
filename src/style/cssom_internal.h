@@ -55,7 +55,7 @@ typedef struct GLAY_CSSOMEntry {
   const GLAY_Box * box;           /* read only while the snapshot is made */
   const GLAY_Fragment * fragment; /* its first; NULL for a box with none */
   GMARK_CSS_Computed_Style * style; /* a reference */
-  bool has_margin, has_padding, sticky_chain, fixed;
+  bool has_margin, has_padding, fixed;
   bool skips; /* it skips its contents */
   uint8_t insets; /* a bit per side */
   GLAY_Unit margin[4], inset[4], padding[4];

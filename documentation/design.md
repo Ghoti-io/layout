@@ -440,7 +440,7 @@ by hand, in the same way.
 | Line clamping and `text-overflow` | 3 | built (3.7): the clamp point, the suppressed content, the automatic clamp point and the block overflow ellipsis (§12, "Line clamping"); `text-overflow`'s marks (§12, "`text-overflow`"); `continue: discard` waits on fragmentation (7); a `text-overflow` mark judges a transformed atomic inline by where it is seen |
 | Container queries | 3 | built (3.8): size, scroll-state and style queries and `cq*` units answered from the boxes, laid out again until the answers settle, with markup's report of which styles read a container (§12, "Container queries"); the box of a replaced element or a generated one has nothing in it to query it, and the root is no scroll container (§12) |
 | Positioned layout, anchor positioning, sticky geometry, the top layer, stacking contexts, scroll markers and buttons | 4 | built (§12, "Positioning" and what follows it). The static position in a flex or grid container, grid-area containing blocks and flex and grid item stacking are flex and grid's (6); relative and sticky table parts, fragmented positioned boxes, a fixed box repeated on each page, `position: running()` and `::column` markers are step 7's |
-| CSSOM's resolved values that are used values, and the geometry of scroll and view progress timelines | 4 | built (§13); a grid's tracks with grid (6), and a sticky subject's view timeline is refused |
+| CSSOM's resolved values that are used values, and the geometry of scroll and view progress timelines | 4 | built (§13); a grid's tracks with grid (6) |
 | Flex, grid and subgrid | 6 | |
 | Floats, clearance, exclusions, `shape-outside` | 7 | with layout-inline's exclusions in vertical writing modes and with text on both sides |
 | Tables, multi-column, pagination, regions and fragmentation | 7 | |
@@ -4577,9 +4577,7 @@ skipped contents are, so a context made with
 suppressed and with nothing to scroll to, and they are answered. Before the
 first layout every used value is unsupported. A refusal is of one property:
 markup fails a read of it, of its origin or of a shorthand that holds it,
-leaves it out of `cssText`, and answers every other property of the element. A
-refused view timeline (below) is not a used value, and fails every read of the
-element that asks for it.
+leaves it out of `cssText`, and answers every other property of the element.
 
 ### Timelines
 
@@ -4601,7 +4599,11 @@ the call, so a scroll needs no layout: the caller says
   it. Of one element's `scroll-timeline-name` and `view-timeline-name` the
   scroll timeline wins, and of a list the later name.
 
-**Refused:** the view timeline of a sticky subject, or of one inside a sticky
-box of the same scroll container. Its place in the scrolled content changes as
-the container scrolls, and markup's `GMARK_Anim_View_Geometry` holds one start
-and one size of a subject.
+A **sticky** subject, or one a sticky box of its scroll container holds, has no
+one place in the scrolled content. The subject's start is its place in the flow,
+as though nothing stuck, and markup is given the stretches of scroll offsets over
+which sticking holds it in the scrollport
+(`gmark_anim_view_geometry_set_sticky()`). The stretches are measured from the
+same function that answers `glay_fragment_sticky_shifts()`, so a box in several
+sticky boxes, or one that only follows a sticky inline box, is measured where it
+is painted.

@@ -70,6 +70,20 @@ typedef struct GLAY_StickyMark {
       bool * clamped, GLAY_Error * error);
 } GLAY_StickyMark;
 
+/* A stretch of scroll offsets, in units from the initial position, over which sticking holds a box where it is in the
+   scrollport: by the end side's inset (the box is short of its place in the flow) or the start side's (past it). */
+typedef struct GLAY_StickyRamp {
+  int64_t from, to;
+  bool holds_end;
+} GLAY_StickyRamp;
+
+/* How far glay_fragment_sticky_shifts() has `target`, a fragment below the scroll container `scroller`, moved toward the
+   side `end` of it, as a function of how far it is scrolled toward that side: `*base` at every offset where nothing
+   holds, and one unit more per unit of offset over each ramp, which come in order, those of the end side first. The
+   caller frees `*ramps` with the fragment's allocator. */
+GLAY_Result glay__fragment_sticky_ramps(const GLAY_Fragment * scroller, const GLAY_Fragment * target, GMARK_CSS_Side end,
+    int64_t * base, GLAY_StickyRamp ** ramps, size_t * ramp_count, GLAY_Error * error);
+
 /* Child `index` of the fragment being built is a sticky box's: `mark` is taken over, released on failure too. With
    `piece_of`, the box is that inline box, one of whose pieces the child is (a block that breaks it): it moves with the
    others, as one box. Marks of one child are given outermost first. */

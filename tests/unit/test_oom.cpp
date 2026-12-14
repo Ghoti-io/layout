@@ -23,6 +23,7 @@
 // was, and the same context laid out again with memory gives what a new one gives.
 
 #include "../test_helpers.h"
+#include <ghoti.io/layout/cssom.h>
 
 #include <cstdlib>
 #include <string>
@@ -237,6 +238,71 @@ TEST(OutOfMemory, EveryAllocationOfARelayout) {
     SCOPED_TRACE(sample.body);
     sweep(sample, true);
   }
+}
+
+// The view timeline of a subject in sticky boxes is measured when its style is read, with the allocators of the layout
+// (the fragments') and of the CSSOM object.
+TEST(OutOfMemory, EveryAllocationOfAStickyViewTimelineRead) {
+  Budget budget;
+  GLAY_Allocator a{&budget, Budget::m, Budget::z, Budget::r, Budget::f};
+  GLAY_CSSOMOptions options = glay_cssom_options_default();
+  options.allocator = &a;
+  GLAY_CSSOM * cssom = nullptr;
+  ASSERT_EQ(glay_cssom_create(&options, &cssom, nullptr), GLAY_OK);
+  {
+    Page page("<div id=s><div style=height:150px></div><div style=height:100px><div style=position:sticky;top:10px>"
+              "<div id=t><i id=r></i></div></div></div><div style=height:200px></div></div>",
+        "@keyframes k{from{opacity:0}to{opacity:1}} #s{overflow:hidden;height:100px} "
+        "#t{height:20px;view-timeline:--t} #r{display:block;animation:k linear both;animation-timeline:--t}",
+        false, false, nullptr, nullptr, nullptr, glay_cssom_interface(cssom));
+    GLAY_Result r;
+    GLAY_Context * context = create(page, &a, &r);
+    ASSERT_EQ(r, GLAY_OK);
+    GLAY_Environment env = viewport();
+    GLAY_LayoutResult * result = nullptr;
+    ASSERT_EQ(glay_context_layout(context, &env, &result, nullptr), GLAY_OK);
+    ASSERT_EQ(glay_cssom_set_layout(cssom, context, result, &env, nullptr), GLAY_OK);
+    auto read = [&](std::string * out) {
+      GMARK_CSSOM_Decl * decl = nullptr;
+      char * text = nullptr;
+      size_t length = 0;
+      GMARK_CSS_Status st = gmark_cssom_computed_style(page.doc, page.el("#r"), nullptr, 0, &decl);
+      if (st == GMARK_CSS_OK) {
+        st = gmark_cssom_decl_get_property_value(decl, "opacity", 7, &text, &length);
+      }
+      *out = text ? std::string(text, length) : "";
+      gmark_cssom_buffer_free(nullptr, text);
+      gmark_cssom_decl_release(decl);
+      return st;
+    };
+    std::string whole, got;
+    ASSERT_EQ(read(&whole), GMARK_CSS_OK);
+    const long live = budget.live;
+    long ooms = 0;
+    for (long k = 0; k < 10000; k++) {
+      glay_cssom_scrolled(cssom); // so that the read measures again
+      budget.failed = false;
+      budget.fail_at = budget.count + k;
+      GMARK_CSS_Status st = read(&got);
+      budget.fail_at = -1;
+      EXPECT_EQ(budget.live, live) << "allocation " << k;
+      if (!budget.failed) {
+        break;
+      }
+      if (st == GMARK_CSS_OK) {
+        EXPECT_EQ(got, whole) << "allocation " << k;
+      }
+      else {
+        EXPECT_EQ(st, GMARK_CSS_E_OOM) << "allocation " << k;
+        ooms++;
+      }
+    }
+    EXPECT_GE(ooms, 6) << "the stretches take at least six allocations";
+    glay_layout_result_unref(result);
+    glay_context_destroy(context);
+  }
+  glay_cssom_destroy(cssom);
+  EXPECT_EQ(budget.live, 0);
 }
 
 int main(int argc, char ** argv) {

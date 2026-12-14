@@ -1,0 +1,161 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>View timelines of sticky subjects on a right-to-left axis</title>
+<meta name="spec" content="scroll-animations-1 view-progress-timelines">
+<meta name="assert" content="Along a right-to-left inline axis, a sticky subject is measured from the right, where offsets grow leftward.">
+<meta name="scroll" content="plain0 -40 0">
+<meta name="resolved" content="plain0-cover opacity">
+<meta name="resolved" content="plain0-contain opacity">
+<meta name="resolved" content="plain0-entry opacity">
+<meta name="resolved" content="plain0-exit opacity">
+<meta name="scroll" content="plain1 -70 0">
+<meta name="resolved" content="plain1-cover opacity">
+<meta name="resolved" content="plain1-contain opacity">
+<meta name="resolved" content="plain1-entry opacity">
+<meta name="resolved" content="plain1-exit opacity">
+<meta name="scroll" content="plain2 -100 0">
+<meta name="resolved" content="plain2-cover opacity">
+<meta name="resolved" content="plain2-contain opacity">
+<meta name="resolved" content="plain2-entry opacity">
+<meta name="resolved" content="plain2-exit opacity">
+<meta name="scroll" content="plain3 -130 0">
+<meta name="resolved" content="plain3-cover opacity">
+<meta name="resolved" content="plain3-contain opacity">
+<meta name="resolved" content="plain3-entry opacity">
+<meta name="resolved" content="plain3-exit opacity">
+<meta name="scroll" content="plain4 -160 0">
+<meta name="resolved" content="plain4-cover opacity">
+<meta name="resolved" content="plain4-contain opacity">
+<meta name="resolved" content="plain4-entry opacity">
+<meta name="resolved" content="plain4-exit opacity">
+<meta name="scroll" content="plain5 -190 0">
+<meta name="resolved" content="plain5-cover opacity">
+<meta name="resolved" content="plain5-contain opacity">
+<meta name="resolved" content="plain5-entry opacity">
+<meta name="resolved" content="plain5-exit opacity">
+<meta name="scroll" content="plain6 -220 0">
+<meta name="resolved" content="plain6-cover opacity">
+<meta name="resolved" content="plain6-contain opacity">
+<meta name="resolved" content="plain6-entry opacity">
+<meta name="resolved" content="plain6-exit opacity">
+<meta name="scroll" content="plain7 -250 0">
+<meta name="resolved" content="plain7-cover opacity">
+<meta name="resolved" content="plain7-contain opacity">
+<meta name="resolved" content="plain7-entry opacity">
+<meta name="resolved" content="plain7-exit opacity">
+<meta name="scroll" content="start0 -40 0">
+<meta name="resolved" content="start0-cover opacity">
+<meta name="resolved" content="start0-contain opacity">
+<meta name="resolved" content="start0-entry opacity">
+<meta name="resolved" content="start0-exit opacity">
+<meta name="scroll" content="start1 -70 0">
+<meta name="resolved" content="start1-cover opacity">
+<meta name="resolved" content="start1-contain opacity">
+<meta name="resolved" content="start1-entry opacity">
+<meta name="resolved" content="start1-exit opacity">
+<meta name="scroll" content="start2 -100 0">
+<meta name="resolved" content="start2-cover opacity">
+<meta name="resolved" content="start2-contain opacity">
+<meta name="resolved" content="start2-entry opacity">
+<meta name="resolved" content="start2-exit opacity">
+<meta name="scroll" content="start3 -130 0">
+<meta name="resolved" content="start3-cover opacity">
+<meta name="resolved" content="start3-contain opacity">
+<meta name="resolved" content="start3-entry opacity">
+<meta name="resolved" content="start3-exit opacity">
+<meta name="scroll" content="start4 -160 0">
+<meta name="resolved" content="start4-cover opacity">
+<meta name="resolved" content="start4-contain opacity">
+<meta name="resolved" content="start4-entry opacity">
+<meta name="resolved" content="start4-exit opacity">
+<meta name="scroll" content="start5 -190 0">
+<meta name="resolved" content="start5-cover opacity">
+<meta name="resolved" content="start5-contain opacity">
+<meta name="resolved" content="start5-entry opacity">
+<meta name="resolved" content="start5-exit opacity">
+<meta name="scroll" content="start6 -220 0">
+<meta name="resolved" content="start6-cover opacity">
+<meta name="resolved" content="start6-contain opacity">
+<meta name="resolved" content="start6-entry opacity">
+<meta name="resolved" content="start6-exit opacity">
+<meta name="scroll" content="start7 -250 0">
+<meta name="resolved" content="start7-cover opacity">
+<meta name="resolved" content="start7-contain opacity">
+<meta name="resolved" content="start7-entry opacity">
+<meta name="resolved" content="start7-exit opacity">
+<meta name="scroll" content="last0 -40 0">
+<meta name="resolved" content="last0-cover opacity">
+<meta name="resolved" content="last0-contain opacity">
+<meta name="resolved" content="last0-entry opacity">
+<meta name="resolved" content="last0-exit opacity">
+<meta name="scroll" content="last1 -70 0">
+<meta name="resolved" content="last1-cover opacity">
+<meta name="resolved" content="last1-contain opacity">
+<meta name="resolved" content="last1-entry opacity">
+<meta name="resolved" content="last1-exit opacity">
+<meta name="scroll" content="last2 -100 0">
+<meta name="resolved" content="last2-cover opacity">
+<meta name="resolved" content="last2-contain opacity">
+<meta name="resolved" content="last2-entry opacity">
+<meta name="resolved" content="last2-exit opacity">
+<meta name="scroll" content="last3 -130 0">
+<meta name="resolved" content="last3-cover opacity">
+<meta name="resolved" content="last3-contain opacity">
+<meta name="resolved" content="last3-entry opacity">
+<meta name="resolved" content="last3-exit opacity">
+<meta name="scroll" content="last4 -160 0">
+<meta name="resolved" content="last4-cover opacity">
+<meta name="resolved" content="last4-contain opacity">
+<meta name="resolved" content="last4-entry opacity">
+<meta name="resolved" content="last4-exit opacity">
+<meta name="scroll" content="last5 -190 0">
+<meta name="resolved" content="last5-cover opacity">
+<meta name="resolved" content="last5-contain opacity">
+<meta name="resolved" content="last5-entry opacity">
+<meta name="resolved" content="last5-exit opacity">
+<meta name="scroll" content="last6 -220 0">
+<meta name="resolved" content="last6-cover opacity">
+<meta name="resolved" content="last6-contain opacity">
+<meta name="resolved" content="last6-entry opacity">
+<meta name="resolved" content="last6-exit opacity">
+<meta name="scroll" content="last7 -250 0">
+<meta name="resolved" content="last7-cover opacity">
+<meta name="resolved" content="last7-contain opacity">
+<meta name="resolved" content="last7-entry opacity">
+<meta name="resolved" content="last7-exit opacity">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html,body{margin:0;padding:0}
+i{display:block;height:0;animation:k linear both;animation-timeline:--t}
+@keyframes k{from{opacity:0}to{opacity:1}}
+.sc{height:20px;width:100px;overflow:hidden;direction:rtl}
+.row{width:450px;height:20px;white-space:nowrap;font:0/0 Ahem}
+.sp,.sp2,.cb,.pad,.s{display:inline-block;vertical-align:top;height:20px}
+.sp{width:150px}.sp2{width:200px}
+.cb{width:100px}.pad{width:80px}
+.s{width:20px;height:20px;view-timeline:--t inline}
+</style>
+<div class="sc" id="plain0"><div class="row"><div class="sp"></div><div class="cb"><div class="s" ><i id="plain0-cover" style="animation-range:cover"></i><i id="plain0-contain" style="animation-range:contain"></i><i id="plain0-entry" style="animation-range:entry"></i><i id="plain0-exit" style="animation-range:exit"></i></div></div><div class="sp2"></div></div></div>
+<div class="sc" id="plain1"><div class="row"><div class="sp"></div><div class="cb"><div class="s" ><i id="plain1-cover" style="animation-range:cover"></i><i id="plain1-contain" style="animation-range:contain"></i><i id="plain1-entry" style="animation-range:entry"></i><i id="plain1-exit" style="animation-range:exit"></i></div></div><div class="sp2"></div></div></div>
+<div class="sc" id="plain2"><div class="row"><div class="sp"></div><div class="cb"><div class="s" ><i id="plain2-cover" style="animation-range:cover"></i><i id="plain2-contain" style="animation-range:contain"></i><i id="plain2-entry" style="animation-range:entry"></i><i id="plain2-exit" style="animation-range:exit"></i></div></div><div class="sp2"></div></div></div>
+<div class="sc" id="plain3"><div class="row"><div class="sp"></div><div class="cb"><div class="s" ><i id="plain3-cover" style="animation-range:cover"></i><i id="plain3-contain" style="animation-range:contain"></i><i id="plain3-entry" style="animation-range:entry"></i><i id="plain3-exit" style="animation-range:exit"></i></div></div><div class="sp2"></div></div></div>
+<div class="sc" id="plain4"><div class="row"><div class="sp"></div><div class="cb"><div class="s" ><i id="plain4-cover" style="animation-range:cover"></i><i id="plain4-contain" style="animation-range:contain"></i><i id="plain4-entry" style="animation-range:entry"></i><i id="plain4-exit" style="animation-range:exit"></i></div></div><div class="sp2"></div></div></div>
+<div class="sc" id="plain5"><div class="row"><div class="sp"></div><div class="cb"><div class="s" ><i id="plain5-cover" style="animation-range:cover"></i><i id="plain5-contain" style="animation-range:contain"></i><i id="plain5-entry" style="animation-range:entry"></i><i id="plain5-exit" style="animation-range:exit"></i></div></div><div class="sp2"></div></div></div>
+<div class="sc" id="plain6"><div class="row"><div class="sp"></div><div class="cb"><div class="s" ><i id="plain6-cover" style="animation-range:cover"></i><i id="plain6-contain" style="animation-range:contain"></i><i id="plain6-entry" style="animation-range:entry"></i><i id="plain6-exit" style="animation-range:exit"></i></div></div><div class="sp2"></div></div></div>
+<div class="sc" id="plain7"><div class="row"><div class="sp"></div><div class="cb"><div class="s" ><i id="plain7-cover" style="animation-range:cover"></i><i id="plain7-contain" style="animation-range:contain"></i><i id="plain7-entry" style="animation-range:entry"></i><i id="plain7-exit" style="animation-range:exit"></i></div></div><div class="sp2"></div></div></div>
+<div class="sc" id="start0"><div class="row"><div class="sp"></div><div class="cb"><div class="s" style="position:sticky;right:10px"><i id="start0-cover" style="animation-range:cover"></i><i id="start0-contain" style="animation-range:contain"></i><i id="start0-entry" style="animation-range:entry"></i><i id="start0-exit" style="animation-range:exit"></i></div></div><div class="sp2"></div></div></div>
+<div class="sc" id="start1"><div class="row"><div class="sp"></div><div class="cb"><div class="s" style="position:sticky;right:10px"><i id="start1-cover" style="animation-range:cover"></i><i id="start1-contain" style="animation-range:contain"></i><i id="start1-entry" style="animation-range:entry"></i><i id="start1-exit" style="animation-range:exit"></i></div></div><div class="sp2"></div></div></div>
+<div class="sc" id="start2"><div class="row"><div class="sp"></div><div class="cb"><div class="s" style="position:sticky;right:10px"><i id="start2-cover" style="animation-range:cover"></i><i id="start2-contain" style="animation-range:contain"></i><i id="start2-entry" style="animation-range:entry"></i><i id="start2-exit" style="animation-range:exit"></i></div></div><div class="sp2"></div></div></div>
+<div class="sc" id="start3"><div class="row"><div class="sp"></div><div class="cb"><div class="s" style="position:sticky;right:10px"><i id="start3-cover" style="animation-range:cover"></i><i id="start3-contain" style="animation-range:contain"></i><i id="start3-entry" style="animation-range:entry"></i><i id="start3-exit" style="animation-range:exit"></i></div></div><div class="sp2"></div></div></div>
+<div class="sc" id="start4"><div class="row"><div class="sp"></div><div class="cb"><div class="s" style="position:sticky;right:10px"><i id="start4-cover" style="animation-range:cover"></i><i id="start4-contain" style="animation-range:contain"></i><i id="start4-entry" style="animation-range:entry"></i><i id="start4-exit" style="animation-range:exit"></i></div></div><div class="sp2"></div></div></div>
+<div class="sc" id="start5"><div class="row"><div class="sp"></div><div class="cb"><div class="s" style="position:sticky;right:10px"><i id="start5-cover" style="animation-range:cover"></i><i id="start5-contain" style="animation-range:contain"></i><i id="start5-entry" style="animation-range:entry"></i><i id="start5-exit" style="animation-range:exit"></i></div></div><div class="sp2"></div></div></div>
+<div class="sc" id="start6"><div class="row"><div class="sp"></div><div class="cb"><div class="s" style="position:sticky;right:10px"><i id="start6-cover" style="animation-range:cover"></i><i id="start6-contain" style="animation-range:contain"></i><i id="start6-entry" style="animation-range:entry"></i><i id="start6-exit" style="animation-range:exit"></i></div></div><div class="sp2"></div></div></div>
+<div class="sc" id="start7"><div class="row"><div class="sp"></div><div class="cb"><div class="s" style="position:sticky;right:10px"><i id="start7-cover" style="animation-range:cover"></i><i id="start7-contain" style="animation-range:contain"></i><i id="start7-entry" style="animation-range:entry"></i><i id="start7-exit" style="animation-range:exit"></i></div></div><div class="sp2"></div></div></div>
+<div class="sc" id="last0"><div class="row"><div class="sp"></div><div class="cb"><div class="pad"></div><div class="s" style="position:sticky;left:10px"><i id="last0-cover" style="animation-range:cover"></i><i id="last0-contain" style="animation-range:contain"></i><i id="last0-entry" style="animation-range:entry"></i><i id="last0-exit" style="animation-range:exit"></i></div></div><div class="sp2"></div></div></div>
+<div class="sc" id="last1"><div class="row"><div class="sp"></div><div class="cb"><div class="pad"></div><div class="s" style="position:sticky;left:10px"><i id="last1-cover" style="animation-range:cover"></i><i id="last1-contain" style="animation-range:contain"></i><i id="last1-entry" style="animation-range:entry"></i><i id="last1-exit" style="animation-range:exit"></i></div></div><div class="sp2"></div></div></div>
+<div class="sc" id="last2"><div class="row"><div class="sp"></div><div class="cb"><div class="pad"></div><div class="s" style="position:sticky;left:10px"><i id="last2-cover" style="animation-range:cover"></i><i id="last2-contain" style="animation-range:contain"></i><i id="last2-entry" style="animation-range:entry"></i><i id="last2-exit" style="animation-range:exit"></i></div></div><div class="sp2"></div></div></div>
+<div class="sc" id="last3"><div class="row"><div class="sp"></div><div class="cb"><div class="pad"></div><div class="s" style="position:sticky;left:10px"><i id="last3-cover" style="animation-range:cover"></i><i id="last3-contain" style="animation-range:contain"></i><i id="last3-entry" style="animation-range:entry"></i><i id="last3-exit" style="animation-range:exit"></i></div></div><div class="sp2"></div></div></div>
+<div class="sc" id="last4"><div class="row"><div class="sp"></div><div class="cb"><div class="pad"></div><div class="s" style="position:sticky;left:10px"><i id="last4-cover" style="animation-range:cover"></i><i id="last4-contain" style="animation-range:contain"></i><i id="last4-entry" style="animation-range:entry"></i><i id="last4-exit" style="animation-range:exit"></i></div></div><div class="sp2"></div></div></div>
+<div class="sc" id="last5"><div class="row"><div class="sp"></div><div class="cb"><div class="pad"></div><div class="s" style="position:sticky;left:10px"><i id="last5-cover" style="animation-range:cover"></i><i id="last5-contain" style="animation-range:contain"></i><i id="last5-entry" style="animation-range:entry"></i><i id="last5-exit" style="animation-range:exit"></i></div></div><div class="sp2"></div></div></div>
+<div class="sc" id="last6"><div class="row"><div class="sp"></div><div class="cb"><div class="pad"></div><div class="s" style="position:sticky;left:10px"><i id="last6-cover" style="animation-range:cover"></i><i id="last6-contain" style="animation-range:contain"></i><i id="last6-entry" style="animation-range:entry"></i><i id="last6-exit" style="animation-range:exit"></i></div></div><div class="sp2"></div></div></div>
+<div class="sc" id="last7"><div class="row"><div class="sp"></div><div class="cb"><div class="pad"></div><div class="s" style="position:sticky;left:10px"><i id="last7-cover" style="animation-range:cover"></i><i id="last7-contain" style="animation-range:contain"></i><i id="last7-entry" style="animation-range:entry"></i><i id="last7-exit" style="animation-range:exit"></i></div></div><div class="sp2"></div></div></div>
