@@ -231,10 +231,10 @@ TEST(Position, ValuesNotBuiltAreRefusedByName) {
       {"<div style='line-clamp:2'><div id=a></div></div>", "position:absolute", nullptr},
       {"<ruby>X<rt>p<span id=a></span></rt></ruby>", "position:absolute", nullptr},
       {"<div><span style='position:sticky;top:0'>X<b id=a></b></span></div>", "position:absolute;left:0;top:0",
-          "an out-of-flow box whose containing block is a sticky inline box (4)"},
+          nullptr},
       {"<div><span style='padding:0 3px'></span><span id=a></span></div>", "position:absolute", nullptr},
       {"<div><span id=a>X</span></div>", "display:run-in;position:absolute",
-          "position: absolute or fixed on a run-in box or a table part whose insets of an axis are both auto (4)"},
+          nullptr},
       {"<div id=a></div>", "position:absolute;left:anchor(--x left)", nullptr},
   };
   for (const auto & k : cases) {
@@ -490,6 +490,48 @@ TEST(Position, StickyShiftsFollowTheScrollOffset) {
   }
   // No scroll container below the viewport's takes it, and the viewport takes nothing of it.
   EXPECT_TRUE(shifted(glay_layout_result_fragment(s.result), 50).empty());
+}
+
+// A positioned inline box in an initial letter, the letter's own box or one in it, contains what it holds: its
+// fragments are in the letter's, not on a line. (Neither pinned browser makes a letter of a box holding such a box.)
+TEST(Position, APositionedInlineBoxInAnInitialLetterIsAContainingBlock) {
+  const char * const bodies[] = {
+      "<p><span class=l><span id=r class=r>A<i id=z></i></span></span> XX</p>",
+      "<p><span id=r class='l r'>A<i id=z></i></span> XX</p>",
+      "<p style='width:60px'><span class=l><span id=r class=r>X <i id=z></i>X</span></span> X</p>",
+  };
+  for (const char * body : bodies) {
+    Page p(body, std::string(kBase) + "p{width:300px}.l{initial-letter:2}.r{position:relative}"
+                                      "#z{position:absolute;left:1px;top:2px;width:3px;height:3px}");
+    Context cx(p);
+    Seen s;
+    ASSERT_NO_FATAL_FAILURE(s.lay(cx));
+    const Rect r = s.at(p.el("#r")), z = s.at(p.el("#z"));
+    ASSERT_GE(r.w, 0) << body;
+    EXPECT_EQ(z, (Rect{r.x + px(1), r.y + px(2), px(3), px(3)})) << body;
+  }
+}
+
+// An absolutely positioned box in an atomic inline has one fragment however the atomic inline is held: deep in nested
+// rubies, in the bases and annotations of a ruby nested in an annotation, and in an initial letter.
+TEST(Position, ABoxInAnAtomicInlineHasOneFragmentHoweverDeepItIs) {
+  const char * const bodies[] = {
+      "<div><ruby><span class=ib>X<i id=z></i></span><rt>a</rt></ruby></div>",
+      "<div><ruby>XXXX<rt><span class=ib>X<i id=z></i></span></rt></ruby></div>",
+      "<div><ruby><ruby><ruby><ruby><span class=ib>X<i id=z></i></span><rt>a</rt></ruby><rt>b</rt></ruby><rt>c</rt></ruby>"
+      "<rt>d</rt></ruby></div>",
+      "<div><ruby>XXXXXXXX<rt><ruby><span class=ib>X<i id=z></i></span><rt>q</rt></ruby></rt></ruby></div>",
+      "<div><ruby>XXXXXXXX<rt><ruby>XX<rt><span class=ib>X<i id=z></i></span></rt></ruby></rt></ruby></div>",
+      "<div><ruby>XXXXXXXX<rt><ruby><ruby><span class=ib>X<i id=z></i></span><rt>q</rt></ruby><rt>r</rt></ruby></rt></ruby></div>",
+      "<p><span class=l>A<span class=ib>B<i id=z></i></span></span> XX</p>",
+  };
+  for (const char * body : bodies) {
+    Page p(body, std::string(kBase) + ".l{initial-letter:2}.ib{display:inline-block}#z{position:absolute;width:3px;height:3px}");
+    Context cx(p);
+    Seen s;
+    ASSERT_NO_FATAL_FAILURE(s.lay(cx));
+    EXPECT_EQ(s.boxes[p.el("#z")].size(), 1u) << body;
+  }
 }
 
 // A box in a sticky inline box is shifted with it.

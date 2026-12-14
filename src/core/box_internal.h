@@ -77,7 +77,6 @@ typedef enum GLAY_OutOfFlowBox {
   GLAY_IN_FLOW = 0,
   GLAY_OOF_WAS_BLOCK,   /* block-level: its static position is where the next block would be */
   GLAY_OOF_WAS_INLINE,  /* inline-level: at its place in a line */
-  GLAY_OOF_WAS_UNKNOWN, /* a run-in or a table part, whose place in flow its neighbors would decide */
 } GLAY_OutOfFlowBox;
 void glay__box_set_out_of_flow(GLAY_Box * box, GLAY_OutOfFlowBox kind);
 GLAY_OutOfFlowBox glay__box_out_of_flow(const GLAY_Box * box);

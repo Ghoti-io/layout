@@ -430,7 +430,7 @@ GLAY_Result glay__relative_offset(const GLAY_FlowProps * props, const GMARK_CSS_
     its containing block's inline size, in `cb_flow`; `inline_box`, it is a non-replaced inline box's fragment. */
 GLAY_Result glay__mark_sticky(const GLAY_FlowProps * props, const GLAY_Allocator * a, const GMARK_CSS_Computed_Style * style,
     const GMARK_CSS_Flow * cb_flow, GLAY_Unit cb_inline, bool inline_box, GLAY_FragmentBuilder * builder, size_t index,
-    bool * clamped,
+    const GLAY_Box * piece_of, bool * clamped,
     GLAY_Error * error);
 
 /** glay__relative_offset() of `box` and of each inline box it is in, all of which move it, up to and not including `stop`,
@@ -826,6 +826,7 @@ typedef struct GLAY_Oof {
   bool inline_cb;
   GLAY_LogicalRect cb;
   GMARK_CSS_Flow cb_flow;
+  const GLAY_Box * sticky;    ///< The sticky inline box its containing block is or is in, which it moves with; NULL none.
   bool suppressed;            ///< Its containing block is a line clamp suppresses: what it lays out is suppressed too.
   bool done;                  ///< Laid out or refused here: it goes no further.
 } GLAY_Oof;
@@ -837,6 +838,9 @@ typedef struct GLAY_OofList {
 
 GLAY_Result glay__oof_add(const GLAY_Allocator * a, GLAY_OofList * list, const GLAY_Oof * entry, GLAY_Error * error);
 void glay__oof_free(const GLAY_Allocator * a, GLAY_OofList * list);
+/** The physical rectangle `r` in a box `width` by `height` (physical), as a logical one of `flow`. */
+GLAY_LogicalRect glay__logical_in(const GMARK_CSS_Flow * flow, GLAY_Unit width, GLAY_Unit height, const GLAY_PhysicalRect * r,
+    bool * clamped);
 
 /** Takes the out-of-flow boxes a child's layout propagated into `list`, their static positions in the holder's flow
     `flow` and from the child's border box; `child` is the index the child has, or is about to have, among the holder

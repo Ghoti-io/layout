@@ -314,6 +314,7 @@ typedef struct Declared {
   GLAY_RememberedScroll * remembered; /* what the latest layout used, which the view source gives back, as a caller does */
   size_t remembered_count;
   Shifts anchors; /* how far each anchor-positioned box that compensates for scroll is shifted, in the latest layout */
+  GMARK_CSS_Property_Id position_property;
 } Declared;
 
 /* The top layer the case being answered declares, in order (`<meta name="top-layer">`). */
@@ -551,6 +552,7 @@ typedef struct Placed {
   const void * node;
   const void * parent; /* the node of the nearest fragment above it with a box that has one; NULL for none */
   bool in_line;        /* a fragment of an inline box (its parent fragment is a line's, which has no box) */
+  bool out_of_flow;    /* an absolutely or fixed positioned box */
   int32_t x, y, w, h;
 } Placed;
 
@@ -896,8 +898,13 @@ static void place_all(const GLAY_Fragment * root, const Declared * declared, Pla
       /* A pseudo-element's box carries its element as its node; the browsers measure only the element. */
       if (b && glay_box_node(b) && glay_box_pseudo(b) == GLAY_PSEUDO_NONE) {
         stack[depth].placed = true;
-        stack[depth].item = (Placed){k, glay_box_node(b), fr.node, glay_fragment_box(fr.f) == NULL, x, y,
+        stack[depth].item = (Placed){k, glay_box_node(b), fr.node, glay_fragment_box(fr.f) == NULL, false, x, y,
             glay_unit_to_raw(pr.width), glay_unit_to_raw(pr.height)};
+        const GMARK_CSS_Value * at = gmark_css_computed_root((const GMARK_CSS_Computed_Style *)glay_box_style(b),
+            declared->position_property);
+        stack[depth].item.out_of_flow = at && at->kind == GMARK_CSS_VAL_KEYWORD &&
+            ((at->text.length == 8 && !strncmp(at->text.data, "absolute", 8)) ||
+                (at->text.length == 5 && !strncmp(at->text.data, "fixed", 5)));
         if (mapped) {
           map_box(&m, glay_unit_to_raw(pr.width), glay_unit_to_raw(pr.height), &stack[depth].item);
         }
@@ -937,7 +944,7 @@ static bool counts_toward(const Placements * placed, const Placed * p, const GMA
   if (p->node == (const void *)e) {
     return true;
   }
-  if (p->in_line) {
+  if (p->in_line || p->out_of_flow) {
     return false;
   }
   if (!within((const GMARK_Tree_Node *)p->node, e) || within((const GMARK_Tree_Node *)p->parent, e)) {
@@ -1831,6 +1838,7 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
   to.image = &caller_image;
   to.top_layer = top_element;
   Declared declared = read_declarations(markup, path);
+  declared.position_property = gmark_css_registry_find_property(registry, "position", 8);
   memset(&error, 0, sizeof error);
   if (glay_markup_tree_create(&to, &adapter, &error) != GLAY_OK) {
     die(path, error.message);

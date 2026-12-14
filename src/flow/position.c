@@ -161,7 +161,7 @@ static GLAY_Result sticky_insets(const void * data, GLAY_Unit width, GLAY_Unit h
 
 GLAY_Result glay__mark_sticky(const GLAY_FlowProps * props, const GLAY_Allocator * a, const GMARK_CSS_Computed_Style * style,
     const GMARK_CSS_Flow * cb_flow, GLAY_Unit cb_inline, bool inline_box, GLAY_FragmentBuilder * builder, size_t index,
-    bool * clamped,
+    const GLAY_Box * piece_of, bool * clamped,
     GLAY_Error * error) {
   GLAY_StickyMark m;
   StickyInsets * data;
@@ -198,7 +198,7 @@ GLAY_Result glay__mark_sticky(const GLAY_FlowProps * props, const GLAY_Allocator
   m.data = data;
   m.release = sticky_release;
   m.insets = sticky_insets;
-  return glay__fragment_builder_mark_sticky(builder, index, &m, error);
+  return glay__fragment_builder_mark_sticky(builder, index, &m, piece_of, error);
 }
 
 GLAY_Result glay__relative_chain(const GLAY_FlowProps * props, const struct GLAY_InlineEnv * env, const GLAY_Box * box,

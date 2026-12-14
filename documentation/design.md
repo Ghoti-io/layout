@@ -4250,10 +4250,13 @@ annotation holds); one that no line shows keeps the place
 the rules above give it. A box in a ruby text container but in none of its
 annotations stands as one in the base level does.
 
-What is not built yet is refused by name (step 4), and the box is left out:
-auto insets on an axis pair where the box would have stood is not known (in an
-initial letter, or for a run-in or a table part in flow); a containing block
-that is a sticky inline box; and a box in an atomic inline that no line holds.
+In an initial letter the box stands where it would in the letter's own
+formatting, on the line box the letter has it on. A run-in box's would-be place
+is that of an inline-level box, on a line of its own where it would run into the
+block after it, and a table part's that of the block its anonymous table would
+be: CSS 2 §10.3.7 and §10.6.4 leave the place to a guess, and these are the
+pinned browsers'. An absolutely positioned box whose containing block is a
+sticky inline box, or that is in one, is shifted with it.
 
 *Sticky* positioning (3.4) is not part of layout's offsets: the box is laid out
 where the flow puts it, and `glay_fragment_sticky_shifts()` answers, for a scroll
@@ -4268,8 +4271,9 @@ containing block; where that is the scroll container itself, it is all that
 scrolls in it, less the padding. A sticky box inside another is resolved after
 it. A sticky inline box is one box however many lines it is on: it is
 constrained where all its fragments are and they move as one, carrying what it
-holds. A sticky inline box that a
-block breaks is refused (step 4). A `scroll-state(stuck)` container query is
+holds, the absolutely positioned boxes it is the containing block of among
+them. One that a block breaks is still one box: its pieces and the block move
+together. A `scroll-state(stuck)` container query is
 answered from the same shifts.
 
 *Anchor positioning* (CSS Anchor Positioning 1). An absolutely positioned box

@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>sticky-inline</title>
+<meta name="spec" content="css-position-3 #stickypos-insets">
+<meta name="assert" content="A sticky inline box's lines move as one box, an absolute box whose containing block is in it goes with it, and one inside a sticky block is shifted once.">
+<meta name="scroll" content="s1 0 80">
+<meta name="scroll" content="s2 0 80">
+<meta name="scroll" content="s3 0 80">
+<meta name="scroll" content="s4 0 80">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.s { overflow: hidden; width: 400px; height: 120px; position: relative; }
+b { font-weight: normal; }
+.st { position: sticky; top: 10px; }
+.p { position: absolute; width: 8px; height: 8px; }
+.r { position: relative; }
+.w { height: 240px; }
+.f { height: 400px; }
+</style>
+<div class=s id=s1><div style="height:40px"></div><div class=w>xx <span class=st id=a><b id=a1>aaaa</b><i class=p id=p1 style="left:0;top:0"></i></span> yy</div><div class=f></div></div>
+<div class=s id=s2><div style="height:40px"></div><div class=w style="width:80px"><span class=st id=b><b id=b1>bbb</b> <b id=b2>bbb</b> <b id=b3>bbb</b><i class=p id=p2 style="left:0;top:0"></i><i class=p id=q2 style="right:0;bottom:0"></i></span></div><div class=f></div></div>
+<div class=s id=s3><div style="height:40px"></div><div class=w><span class=st id=c>cc<span class=r id=c1>dd<i class=p id=p3 style="left:4px;top:0"></i></span></span></div><div class=f></div></div>
+<div class=s id=s4><div style="height:40px"></div><div id=d0 style="position:sticky; top:4px; height:60px"><span class=st id=d style="top:28px">dd<span class=st id=d1 style="top:34px">ee<i class=p id=p4 style="left:0;top:0"></i></span></span></div><div class=f></div></div>

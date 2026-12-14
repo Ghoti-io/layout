@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>static-position-empty-inline-cb</title>
+<meta name="spec" content="css-position-3 #absolute-cb">
+<meta name="assert" content="A positioned inline box with nothing in flow is the containing block of what it holds, where its empty box would be: on a line of its own, between blocks, in an atomic inline and at a place in a line.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+div.o { width: 200px; min-height: 20px; }
+.r { position: relative; }
+.p { position: absolute; width: 8px; height: 8px; }
+.z { position: absolute; left: 0; top: 0; width: 8px; height: 8px; }
+</style>
+<div class=o><span class=r><i class=p id=p1></i></span></div>
+<div class=o><span class=r><i class=z id=p2></i></span></div>
+<div class=o> <span class=r> <i class=z id=p3></i> </span> </div>
+<div class=o><div>X</div><span class=r><i class=z id=p4></i></span><div>X</div></div>
+<div class=o><span class=r><i class=z id=p5></i></span><div>X</div></div>
+<div class=o><div style="display:inline-block"><span class=r><i class=z id=p6></i></span></div></div>
+<div class=o style="text-align:center"><span class=r><i class=z id=p7></i></span></div>
+<div class=o>XX <span class=r><i class=z id=p8></i></span></div>
+<div id=z>X</div>

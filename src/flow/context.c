@@ -1897,16 +1897,13 @@ static bool display_has(const GMARK_CSS_Value * v, const char * word) {
 /* Where an absolutely positioned box would be were it in flow, by the `display` it would have there, its computed one
    having been blockified (CSS Positioned Layout 3, the static position: the hypothetical box). */
 static GLAY_OutOfFlowBox display_before(const GMARK_CSS_Computed_Style * style) {
-  static const char * const inlines[] = {"inline", "inline-block", "inline-table", "inline-flex", "inline-grid", "ruby",
-      "ruby-base", "ruby-text", "ruby-base-container", "ruby-text-container", "math", "-webkit-inline-box",
+  /* A run-in box "behaves exactly as any other inline-level box" (CSS Display 3, 5), and CSS 2 §10.3.7 and §10.6.4 leave
+     the place to a guess: where it would run into the block after it, it is taken as on a line of its own before it. */
+  static const char * const inlines[] = {"run-in", "inline", "inline-block", "inline-table", "inline-flex", "inline-grid",
+      "ruby", "ruby-base", "ruby-text", "ruby-base-container", "ruby-text-container", "math", "-webkit-inline-box",
       "-webkit-inline-flex"};
-  static const char * const blocks[] = {"block", "flow-root", "table", "flex", "grid", "list-item", "flow", "-webkit-box",
-      "-webkit-flex"};
   const GMARK_CSS_Value * v = gmark_css_computed_static_display(style);
-  if (!v || display_has(v, "run-in")) {
-    return GLAY_OOF_WAS_UNKNOWN;
-  }
-  if (display_has(v, "block")) {
+  if (!v || display_has(v, "block")) {
     return GLAY_OOF_WAS_BLOCK; /* `block ruby`, `block flow-root` */
   }
   for (size_t i = 0; i < sizeof inlines / sizeof inlines[0]; i++) {
@@ -1914,12 +1911,9 @@ static GLAY_OutOfFlowBox display_before(const GMARK_CSS_Computed_Style * style) 
       return GLAY_OOF_WAS_INLINE;
     }
   }
-  for (size_t i = 0; i < sizeof blocks / sizeof blocks[0]; i++) {
-    if (display_has(v, blocks[i])) {
-      return GLAY_OOF_WAS_BLOCK;
-    }
-  }
-  return GLAY_OOF_WAS_UNKNOWN; /* a table part: the table it would be wrapped in is step 7's */
+  /* The rest are block-level, a table part among them: the anonymous table around it would be, in a block (CSS 2
+     §17.2.1); in an inline box it would be an inline table, and both pinned browsers guess the block there too. */
+  return GLAY_OOF_WAS_BLOCK;
 }
 
 static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Flow * parent_flow,
@@ -2433,13 +2427,6 @@ static GLAY_Result append(GLAY_Context * c, GLAY_Box * parent, GLAY_Node n, GLAY
     const GLAY_Box * host = c->split_host;
     glay__box_set_split_in(*out, host);
     c->split_host = NULL;
-    /* A sticky inline box's constraint is found from its fragments, which the block that breaks it is not one of. */
-    for (const GLAY_Box * x = host; x && glay__inline_level(&c->inl, x); x = glay_box_parent(x)) {
-      if (!glay_box_anonymous(x) &&
-          glay__position(&c->props, (const GMARK_CSS_Computed_Style *)glay_box_style(x)) == GLAY_POSITION_STICKY) {
-        return refuse(c, n, pseudo, "position: sticky on an inline box that a block breaks", "4", error);
-      }
-    }
   }
   /* The map finds an element's own box (a split inline box's first part); a pseudo-element's box is found through it. */
   if (pseudo == GLAY_PSEUDO_NONE && made->mode != &c->inl.text_mode && made->mode != &c->inl.break_mode && !map_get(&c->map, n) &&

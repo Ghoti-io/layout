@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>static-position-table-part</title>
+<meta name="spec" content="css-position-3 #staticpos-rect; css2 §10.6.4; css2 §17.2.1; css-display-3 #run-in-layout">
+<meta name="assert" content="An absolutely positioned table part or run-in box with auto insets stands where its hypothetical box would be: a part among blocks or in a block's text below what precedes it, as the anonymous table around it would (#c, #r, #g, #k); a run-in as an inline-level box, on a line of its own among blocks (#u) and at its place in text (#v). The pinned browsers have no run-in and lay the span out as the inline box it then is.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+div { width: 200px; }
+.p { position: absolute; width: 8px; height: 8px; }
+.cell { display: table-cell; }
+.row { display: table-row; }
+.cap { display: table-caption; }
+.ri { display: run-in; }
+</style>
+<div id=a>XX<b class="p cell" id=c></b></div>
+<div style="text-align:center; text-indent:10px">XX<i class="p row" id=r></i> XX</div>
+<div id=b><div>X</div><b class="p cap" id=g></b><div>X</div></div>
+<div>X<span id=s> XX <b class="p cell" id=k></b></span></div>
+<div style="text-align:center"><div>X</div><span class="p ri" id=u></span><div style="margin:0">XXX</div></div>
+<div>XX <span class="p ri" id=v></span>X</div>
+<div id=z>X</div>

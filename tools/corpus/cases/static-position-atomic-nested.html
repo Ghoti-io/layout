@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>static-position-atomic-nested</title>
+<meta name="spec" content="css-position-3 #staticpos-rect; css-ruby-1 #ruby-layout">
+<meta name="assert" content="An absolutely positioned box in an atomic inline stands where it would in that box, however deep the atomic inline is: in an inline-block in an inline-block in a line (#p1), in a block in an inline-block (#p2), and in an inline-block in a ruby base (#p3) or a ruby annotation (#p4), where there is one of it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+div { width: 300px; }
+.ib { display: inline-block; }
+.p { position: absolute; width: 8px; height: 8px; }
+rt { font-size: 10px; }
+</style>
+<div>XX <span class=ib>X <span class=ib>XX<i class=p id=p1></i></span></span></div>
+<div>X <span class=ib><span style="display:block">X<i class=p id=p2></i></span></span></div>
+<div>X <ruby><span class=ib>XX<i class=p id=p3></i></span><rt>X</rt></ruby></div>
+<div>X <ruby>XXXX<rt><span class=ib>XX<i class=p id=p4></i></span></rt></ruby></div>
+<div id=z>X</div>

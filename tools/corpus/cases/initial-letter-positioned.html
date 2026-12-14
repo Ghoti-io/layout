@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>initial-letter-positioned</title>
+<meta name="spec" content="css-position-3 #staticpos-rect; css-inline-3 #initial-letter-properties">
+<meta name="assert" content="An absolutely positioned box in an initial letter stands where its hypothetical box would be in the letter's own formatting: #p1 after the A, #p2 after the inline-block; #p3 before a letter that wraps onto two line boxes is on the first, #p4 in the letter is on its last. Neither pinned browser makes an initial letter of a span that holds such a box.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+p { margin: 0 0 20px; width: 300px; }
+.l { initial-letter: 2; }
+.ib { display: inline-block; width: 10px; height: 10px; }
+.p { position: absolute; width: 8px; height: 8px; }
+</style>
+<p><span class=l id=a>A<i class=p id=p1></i><span class=ib id=f></span><i class=p id=p2></i></span> XX</p>
+<p style="width:60px"><i class=p id=p3></i><span class=l id=b>X <i class=p id=p4></i>X</span> <span id=s>X</span></p>
+<div id=z>X</div>

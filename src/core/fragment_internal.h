@@ -70,11 +70,17 @@ typedef struct GLAY_StickyMark {
       bool * clamped, GLAY_Error * error);
 } GLAY_StickyMark;
 
-/* Child `index` of the fragment being built is a sticky box's: `mark` is taken over, released on failure too. */
+/* Child `index` of the fragment being built is a sticky box's: `mark` is taken over, released on failure too. With
+   `piece_of`, the box is that inline box, one of whose pieces the child is (a block that breaks it): it moves with the
+   others, as one box. Marks of one child are given outermost first. */
 GLAY_Result glay__fragment_builder_mark_sticky(GLAY_FragmentBuilder * builder, size_t index, const GLAY_StickyMark * mark,
-    GLAY_Error * error);
+    const GLAY_Box * piece_of, GLAY_Error * error);
 /* Child `index` is in a sticky inline box whose own fragment is the earlier child `of`: it is shifted with it. */
 GLAY_Result glay__fragment_builder_follow_sticky(GLAY_FragmentBuilder * builder, size_t index, size_t of,
+    GLAY_Error * error);
+/* Child `index`, added after the lines, goes with the sticky inline box `box` in them (an out-of-flow box whose
+   containing block is an inline box in it). */
+GLAY_Result glay__fragment_builder_follow_inline(GLAY_FragmentBuilder * builder, size_t index, const GLAY_Box * box,
     GLAY_Error * error);
 /* The builder's box is a containing block for the sticky boxes among its descendants that have none yet: its content
    box, which glay__fragment_builder_set_content() gave. */

@@ -94,7 +94,7 @@ static GLAY_Result physical(const GMARK_CSS_Flow * flow, GLAY_Unit width, GLAY_U
 }
 
 /* The inverse. */
-static GLAY_LogicalRect logical(const GMARK_CSS_Flow * flow, GLAY_Unit width, GLAY_Unit height, const GLAY_PhysicalRect * r,
+GLAY_LogicalRect glay__logical_in(const GMARK_CSS_Flow * flow, GLAY_Unit width, GLAY_Unit height, const GLAY_PhysicalRect * r,
     bool * clamped) {
   GLAY_LogicalRect out;
   int i = inline_axis(flow);
@@ -136,7 +136,7 @@ GLAY_Result glay__oof_take(const GLAY_Allocator * a, GLAY_OofList * list, const 
       return r;
     }
     e.box = in->box;
-    e.rect = logical(flow, width, height, &p, clamped);
+    e.rect = glay__logical_in(flow, width, height, &p, clamped);
     e.static_flow = in->static_flow;
     e.unresolved = in->unresolved;
     e.child = child;
@@ -797,7 +797,7 @@ static GLAY_Result place_box(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_Fragm
   p.y = at[1];
   p.width = size[0];
   p.height = size[1];
-  rect = logical(&s->flow, width, height, &p, s->clamped);
+  rect = glay__logical_in(&s->flow, width, height, &p, s->clamped);
   index = glay__fragment_builder_child_count(builder);
   if (s->motion && glay__motion_any(s->props, g->style)) {
     GLAY_Fragment * moved = NULL;
@@ -810,6 +810,9 @@ static GLAY_Result place_box(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_Fragm
   }
   else {
     r = glay_fragment_builder_add_child(builder, (GLAY_Fragment *)glay__mutable(f), rect.offset, error);
+  }
+  if (r == GLAY_OK && list->items[s->next].inline_cb && list->items[s->next].sticky) {
+    r = glay__fragment_builder_follow_inline(builder, index, list->items[s->next].sticky, error);
   }
   if (r == GLAY_OK && list->items[s->next].suppressed) {
     r = glay_fragment_builder_suppress_child(builder, index, error);

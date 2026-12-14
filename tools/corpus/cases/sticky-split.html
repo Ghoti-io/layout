@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>sticky-split</title>
+<meta name="spec" content="css-position-3 #stickypos-insets">
+<meta name="assert" content="A block that breaks a sticky inline box moves with its lines, all as one box, and alone where the box has no line.">
+<meta name="scroll" content="s1 0 80">
+<meta name="scroll" content="s2 0 80">
+<meta name="scroll" content="s3 0 200">
+<meta name="scroll" content="s4 0 80">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.s { overflow: hidden; width: 400px; height: 120px; position: relative; }
+b { font-weight: normal; }
+.st { position: sticky; top: 10px; }
+.p { position: absolute; width: 8px; height: 8px; }
+.w { height: 240px; }
+.f { height: 400px; }
+.k { height: 20px; }
+</style>
+<div class=s id=s1><div style="height:40px"></div><div class=w><span class=st id=a><b id=a1>aa</b><div class=k id=k1></div><b id=a2>aa</b></span></div><div class=f></div></div>
+<div class=s id=s2><div style="height:40px"></div><div class=w><span class=st id=b><div class=k id=k2></div></span></div><div class=f></div></div>
+<div class=s id=s3><div style="height:40px"></div><div class=w><span class=st id=e><b id=e1>ee</b><div id=k3 style="height:100px"><i id=k4 style="display:block;width:10px;height:10px"></i></div><b id=e2>ee</b><i class=p id=p3 style="left:0;top:0"></i><i class=p id=q3 style="right:0;bottom:0"></i></span></div><div class=f></div></div>
+<div class=s id=s4><div style="height:40px"></div><div class=w><span class=st id=c style="top:16px">cc<span class=st id=c1 style="top:40px">xx<div class=k id=k5></div>dd</span></span></div><div class=f></div></div>

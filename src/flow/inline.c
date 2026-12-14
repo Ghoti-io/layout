@@ -3491,6 +3491,10 @@ typedef struct Letter {
   double advance;        /* its margin box's inline size, its object's advance */
   GLAYINLINE_InitialLetterWrapOptions wrap;
   double justify;        /* under `wrap: grid`, where `justify-self` puts the letter in its room: 0 start, 1 end */
+  /* The letter's fragment last placed (letter_on_line()): where in its line, where the letter's line begins along it,
+     and its width. */
+  GLAY_LogicalOffset placed;
+  double placed_dx, placed_width;
   /* An inline initial letter's atomic inlines, `atom_count` of its block container's from `atom_first` (collect_run()),
      which its own paragraph lays out. */
   size_t atom_first, atom_count;
@@ -3557,7 +3561,7 @@ typedef struct OofAnchor {
   const GLAY_Box * box;
   size_t at;              /* byte offset in the paragraph's text */
   size_t owner;           /* the innermost inline box, SIZE_MAX the root */
-  const char * unknown;   /* why where it would have stood is not known, NULL where it is */
+  bool letter;            /* it is in an inline initial letter, whose own paragraph says where it would have stood */
 } OofAnchor;
 
 typedef struct Build {
@@ -4190,7 +4194,7 @@ static GLAY_Result atom_wrap(Build * b, const GLAY_Box * k, size_t cur, size_t *
   return GLAY_OK;
 }
 
-static GLAY_Result note_oof(Build * b, const GLAY_Box * box, size_t cur, const char * unknown, GLAY_Error * error) {
+static GLAY_Result note_oof(Build * b, const GLAY_Box * box, size_t cur, GLAY_Error * error) {
   GLAY_Result r = GLAY_OK;
   OofAnchor * o;
   b->oofs = (OofAnchor *)grow(b->a, b->oofs, &b->oof_cap, b->oof_count + 1, sizeof *b->oofs, &r, error);
@@ -4199,12 +4203,9 @@ static GLAY_Result note_oof(Build * b, const GLAY_Box * box, size_t cur, const c
   }
   o = &b->oofs[b->oof_count++];
   o->box = box;
+  o->letter = false;
   o->at = b->length;
   o->owner = cur;
-  o->unknown = unknown ? unknown
-      : glay__box_out_of_flow(box) == GLAY_OOF_WAS_UNKNOWN
-          ? "position: absolute or fixed on a run-in box or a table part whose insets of an axis are both auto"
-          : NULL;
   return GLAY_OK;
 }
 
@@ -4218,23 +4219,24 @@ static GLAY_Result note_oofs(Build * b, const GLAY_Box * k, size_t cur, GLAY_Err
     if (!glay__box_out_of_flow(k)) {
       break;
     }
-    if ((r = note_oof(b, k, cur, NULL, error)) != GLAY_OK) {
+    if ((r = note_oof(b, k, cur, error)) != GLAY_OK) {
       return r;
     }
   }
   return GLAY_OK;
 }
 
-/* The out-of-flow boxes anywhere under `box`, a box whose content is not this paragraph's text: where they would have
-   stood is not known, `why`. */
-static GLAY_Result note_oofs_under(Build * b, const GLAY_Box * box, size_t cur, const char * why, GLAY_Error * error) {
+/* The out-of-flow boxes anywhere under inline initial letter `box`, whose content is not this paragraph's text but the
+   letter's own (initial_make()). */
+static GLAY_Result note_letter_oofs(Build * b, const GLAY_Box * box, size_t cur, GLAY_Error * error) {
   const GLAY_Box * k = glay_box_first_child(box);
   GLAY_Result r;
   while (k) {
     if (glay__box_out_of_flow(k)) {
-      if ((r = note_oof(b, k, cur, why, error)) != GLAY_OK) {
+      if ((r = note_oof(b, k, cur, error)) != GLAY_OK) {
         return r;
       }
+      b->oofs[b->oof_count - 1].letter = true;
     }
     else if (glay_box_mode(k) == &b->env->inline_mode && glay_box_first_child(k)) {
       k = glay_box_first_child(k);
@@ -4271,13 +4273,14 @@ static GLAY_Result ruby_oofs(Build * b, const GLAY_Box * root, const GLAY_Box * 
               break;
             }
           }
-          if ((r = note_oof(b, k, cur, NULL, error)) != GLAY_OK) {
+          if ((r = note_oof(b, k, cur, error)) != GLAY_OK) {
             return r;
           }
           b->oofs[b->oof_count - 1].at = at;
         }
       }
-      else if (glay_box_first_child(k)) {
+      else if (!glay__inline_atomic(b->env, k) && glay_box_first_child(k)) {
+        /* (An atomic inline's own come from its layout.) */
         k = glay_box_first_child(k);
         continue;
       }
@@ -4646,7 +4649,7 @@ static GLAY_Result collect_run(Build * b, const GLAY_Box * k, const GLAY_Box * l
             b->atom_next++;
           }
           b->letter.atom_count = b->atom_next - b->letter.atom_first;
-          if ((r = note_oofs_under(b, k, cur, "an out-of-flow box in an initial letter", error)) != GLAY_OK) {
+          if ((r = note_letter_oofs(b, k, cur, error)) != GLAY_OK) {
             return r;
           }
         }
@@ -10286,7 +10289,7 @@ static GLAY_Result mark_line_sticky(const Build * b, const GLAY_Box * stop, GLAY
   /* A text run's style is its element's, none of whose box properties are its own. */
   return glay_box_anonymous(box) || glay_box_mode(box) == &b->env->text_mode ? GLAY_OK
       : glay__mark_sticky(b->env->flow, b->a, (const GMARK_CSS_Computed_Style *)glay_box_style(box), b->env->inset.flow,
-            b->env->inset.inline_size, glay_box_mode(box) == &b->env->inline_mode, fb, i, b->clamped, error);
+            b->env->inset.inline_size, glay_box_mode(box) == &b->env->inline_mode, fb, i, NULL, b->clamped, error);
 }
 
 /* The fragments `fb` holds that `position: relative` moves (CSS Positioned Layout 3, 3.3): each by its box's insets and
@@ -10437,6 +10440,9 @@ static GLAY_Result letter_on_line(Build * b, const GLAYINLINE_LineRun * run, siz
   }
   ref->h = h;
   ref->line = li;
+  b->letter.placed = at;
+  b->letter.placed_dx = dx;
+  b->letter.placed_width = width;
   gcu_atomic_size_fetch_add(&h->refs, 1);
   glay__fragment_builder_attach(fb, ref, lineref_release);
   if (lp && li < h->layout.line_count && (r = letter_content(b, lp, h, li, dx, width, fb, error)) != GLAY_OK) {
@@ -11608,8 +11614,8 @@ static size_t oof_tree_box(const Para * p, const OofAnchor * an) {
 typedef struct OofPlace {
   size_t line; /* SIZE_MAX: not these lines' */
   double pos;
-  const char * unknown;
   bool in_annotation;    /* in a ruby annotation's text: `rect` is its static-position rectangle, from its line */
+  bool in_letter;        /* in the initial letter on line `line`: oof_in_letter() says where once the letter is placed */
   GLAY_LogicalRect rect;
 } OofPlace;
 
@@ -11733,8 +11739,32 @@ static GLAY_Result oof_in_annotation(const Para * p, const OofAnchor * an, const
   }
   out->line = found.line;
   out->in_annotation = true;
-  out->unknown = an->unknown;
   return GLAY_OK;
+}
+
+static GLAY_Result oof_in_letter(const Para * p, const OofAnchor * an, const GMARK_CSS_Flow * flow, size_t * line,
+    GLAY_LogicalRect * rect, bool * clamped, GLAY_Error * error);
+
+/* Which of the out-of-flow boxes are sent, made when first asked for. */
+static GLAY_Result oofs_claims(const Para * p, Emit * em, GLAY_Error * error) {
+  if (!em->oof_claimed &&
+      !(em->oof_claimed = (bool *)p->b.a->calloc_fn(p->b.a->ctx, p->b.oof_count, sizeof *em->oof_claimed))) {
+    return fail(error, GLAY_ERR_OOM, "Out of memory placing out-of-flow boxes", NULL);
+  }
+  return GLAY_OK;
+}
+
+/* The line of `p`'s layout the initial letter's object is on. */
+static size_t letter_object_line(const Para * p) {
+  const Holder * h = p->h;
+  for (size_t li = 0; li < h->layout.line_count; li++) {
+    for (size_t k = 0; k < h->layout.lines[li].run_count; k++) {
+      if (p->b.info[h->layout.lines[li].runs[k].span].initial) {
+        return li;
+      }
+    }
+  }
+  return SIZE_MAX;
 }
 
 /* Where each of `p`'s out-of-flow boxes that no paragraph before it has placed stands. */
@@ -11749,9 +11779,8 @@ static GLAY_Result oofs_resolve(Para * p, Emit * em, const GMARK_CSS_Flow * flow
   if (!em->oofs || !p->b.oof_count) {
     return GLAY_OK;
   }
-  if (!em->oof_claimed &&
-      !(em->oof_claimed = (bool *)p->b.a->calloc_fn(p->b.a->ctx, p->b.oof_count, sizeof *em->oof_claimed))) {
-    return fail(error, GLAY_ERR_OOM, "Out of memory placing out-of-flow boxes", NULL);
+  if ((r = oofs_claims(p, em, error)) != GLAY_OK) {
+    return r;
   }
   if (!(at = (OofPlace *)p->b.a->calloc_fn(p->b.a->ctx, p->b.oof_count, sizeof *at))) {
     return fail(error, GLAY_ERR_OOM, "Out of memory placing out-of-flow boxes", NULL);
@@ -11762,13 +11791,24 @@ static GLAY_Result oofs_resolve(Para * p, Emit * em, const GMARK_CSS_Flow * flow
     size_t box = oof_tree_box(p, an), line;
     GLAYINLINE_Anchor found;
     at[k].line = SIZE_MAX;
-    at[k].unknown = an->unknown;
     if (em->oof_claimed[k] || (em->rest_follows && an->at > p->end_byte)) {
       continue;
     }
-    if (an->at < p->start_byte) {
-      at[k].line = 0;
-      at[k].unknown = "an out-of-flow box before a multi-line initial letter's last line";
+    if (an->letter && p->b.letter.on && !p->b.letter.atomic) {
+      size_t on;
+      GLAY_LogicalRect unplaced;
+      if ((r = oof_in_letter(p, an, flow, &on, &unplaced, clamped, error)) != GLAY_OK) {
+        return r;
+      }
+      at[k].line = letter_object_line(p);
+      at[k].in_letter = true;
+      if (on + 1 < p->b.letter.lines || at[k].line == SIZE_MAX) {
+        /* (Those on the letter's earlier lines are emit_letter_lines()'s, sent with them.) */
+        return fail(error, GLAY_ERR_INTERNAL, "An initial letter's line with an out-of-flow box was not laid out", NULL);
+      }
+    }
+    else if (an->at < p->start_byte) {
+      return fail(error, GLAY_ERR_INTERNAL, "An out-of-flow box before a multi-line initial letter was not sent", NULL);
     }
     else if (!n) {
       at[k].line = 0;
@@ -11792,7 +11832,8 @@ static GLAY_Result oofs_resolve(Para * p, Emit * em, const GMARK_CSS_Flow * flow
         }
         at[k].pos = far_start(flow) ? width - found.position : found.position;
         if (!found.shown) {
-          at[k].unknown = "an out-of-flow box on a line cut short";
+          /* (No paragraph here has a line limit: the block layout clamps lines itself.) */
+          return fail(error, GLAY_ERR_INTERNAL, "layout-inline cut short a line that no limit was set on", "layout-inline");
         }
       }
       at[k].line = line;
@@ -11807,7 +11848,7 @@ static GLAY_Result oofs_resolve(Para * p, Emit * em, const GMARK_CSS_Flow * flow
 
 /* Send out-of-flow box `an` on its way, its static-position rectangle `rect` from child `child` of the block container's
    builder, or from its border box after `after` children. The relative insets of the inline boxes it is in move it. */
-static GLAY_Result oof_send(const Para * p, Emit * em, const OofAnchor * an, const GMARK_CSS_Flow * flow, const char * unknown,
+static GLAY_Result oof_send(const Para * p, Emit * em, const OofAnchor * an, const GMARK_CSS_Flow * flow,
     size_t child, size_t after, GLAY_LogicalRect rect, bool * clamped, GLAY_Error * error) {
   const GLAY_InlineEnv * env = p->b.env;
   GLAY_Oof e;
@@ -11820,7 +11861,6 @@ static GLAY_Result oof_send(const Para * p, Emit * em, const OofAnchor * an, con
   e.box = an->box;
   e.rect = rect;
   e.static_flow = *flow;
-  e.unresolved = unknown;
   e.child = child;
   e.after = after;
   return glay__oof_add(p->b.a, em->oofs, &e, error);
@@ -11861,6 +11901,72 @@ static bool oof_preceded(const Para * p, const GLAYINLINE_Line * l, const GMARK_
     }
   }
   return false;
+}
+
+/* Where out-of-flow box `an`, in the inline initial letter of `p`, would have stood: the hypothetical box in the
+   letter's own inline formatting (CSS Positioned Layout 3, 3.1; neither pinned browser makes an initial letter of
+   content that holds one). The letter's line it is on in `*line`, its static-position rectangle in `*rect`, from the
+   line that holds the letter's fragment (Letter::placed). */
+static GLAY_Result oof_in_letter(const Para * p, const OofAnchor * an, const GMARK_CSS_Flow * flow, size_t * line,
+    GLAY_LogicalRect * rect, bool * clamped, GLAY_Error * error) {
+  const Letter * L = &p->b.letter;
+  GLAY_Result r;
+  for (int last = L->lines > 1 ? 0 : 1; last < 2; last++) {
+    Para lp = last ? *L->para : *L->wrap_para; /* (read, not owned) */
+    lp.h = last ? L->h : L->wrap_para->h;
+    lp.fit = NULL;
+    const OofAnchor * in = NULL;
+    for (size_t i = 0; i < lp.b.oof_count && !in; i++) {
+      in = lp.b.oofs[i].box == an->box ? &lp.b.oofs[i] : NULL;
+    }
+    if (!in) {
+      return fail(error, GLAY_ERR_INTERNAL, "An initial letter's paragraph lost an out-of-flow box in it", NULL);
+    }
+    size_t box = oof_tree_box(&lp, in), before = oof_boxes_before(&lp, in, box);
+    GLAYINLINE_Anchor found;
+    if ((r = oof_query(lp.h, in->at, box, before, &found, error)) != GLAY_OK) {
+      return r;
+    }
+    if (!last && found.line + 1 >= L->lines) {
+      continue;
+    }
+    size_t li = last ? L->last_line : found.line;
+    if (li >= lp.h->layout.line_count) {
+      return fail(error, GLAY_ERR_INTERNAL, "An initial letter has no line for an out-of-flow box in it", NULL);
+    }
+    const GLAYINLINE_Line * l = &lp.h->layout.lines[li];
+    double width = L->placed_width, dx = L->placed_dx;
+    double position = far_start(flow) ? width - found.position : found.position;
+    double frag_dy = L->baseline - L->box_top - line_axis(flow, l);
+    GLAY_Unit wide, high, down;
+    OofPlace pl;
+    memset(&pl, 0, sizeof pl);
+    *line = last ? L->lines - 1 : found.line;
+    if (!glay_unit_from_measure(width, &wide, clamped) || !glay_unit_from_measure(line_thickness(flow, l), &high, clamped) ||
+        !glay_unit_from_measure(frag_dy, &down, clamped)) {
+      return fail(error, GLAY_ERR_INTERNAL, "layout-inline sized an initial letter's line as not a number", "layout-inline");
+    }
+    if ((r = oof_in_annotation(&lp, in, flow, width, &pl, clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    if (pl.in_annotation) {
+      GLAY_Unit shift;
+      if (!glay_unit_from_measure(far_start(flow) ? -dx : dx, &shift, clamped)) {
+        return fail(error, GLAY_ERR_INTERNAL, "layout-inline sized an initial letter's line as not a number", "layout-inline");
+      }
+      *rect = pl.rect;
+      rect->offset.inline_offset = glay_unit_add(rect->offset.inline_offset, shift, clamped);
+    }
+    else {
+      *rect = oof_rect(in, far_start(flow) ? position - dx : position + dx, wide, high,
+          oof_preceded(&lp, l, flow, width, in->at, position), clamped);
+    }
+    rect->offset.inline_offset = glay_unit_add(rect->offset.inline_offset, L->placed.inline_offset, clamped);
+    rect->offset.block_offset = glay_unit_add(glay_unit_add(rect->offset.block_offset, down, clamped),
+        L->placed.block_offset, clamped);
+    return GLAY_OK;
+  }
+  return fail(error, GLAY_ERR_INTERNAL, "An initial letter has no line for an out-of-flow box in it", NULL);
 }
 
 static GLAY_Result emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_Unit content_inline, GLAY_LogicalOffset origin,
@@ -12055,9 +12161,13 @@ static GLAY_Result emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_Unit c
       const OofPlace * pl = &places[next_oof++];
       if (pl->line == li) {
         size_t child = glay__fragment_builder_child_count(builder) - 1;
-        bool below = !ph && !pl->in_annotation && oof_preceded(p, l, flow, width, an->at, pl->pos);
+        bool below = !ph && !pl->in_annotation && !pl->in_letter && oof_preceded(p, l, flow, width, an->at, pl->pos);
         GLAY_LogicalRect rect = pl->in_annotation ? pl->rect : oof_rect(an, pl->pos, content_inline, height, below, clamped);
-        if ((r = oof_send(p, em, an, flow, pl->unknown, child, 0, rect, clamped, error)) != GLAY_OK) {
+        size_t on;
+        if (pl->in_letter && (r = oof_in_letter(p, an, flow, &on, &rect, clamped, error)) != GLAY_OK) {
+          goto done;
+        }
+        if ((r = oof_send(p, em, an, flow, child, 0, rect, clamped, error)) != GLAY_OK) {
           goto done;
         }
       }
@@ -12099,7 +12209,7 @@ static GLAY_Result emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_Unit c
     rect = oof_rect(an, places[next_oof].pos, content_inline, glay_unit_zero(), false, clamped);
     rect.offset.inline_offset = glay_unit_add(rect.offset.inline_offset, origin.inline_offset, clamped);
     rect.offset.block_offset = glay_unit_add(origin.block_offset, *top, clamped);
-    if ((r = oof_send(p, em, an, flow, places[next_oof].unknown, SIZE_MAX, glay__fragment_builder_child_count(builder), rect,
+    if ((r = oof_send(p, em, an, flow, SIZE_MAX, glay__fragment_builder_child_count(builder), rect,
              clamped, error)) != GLAY_OK) {
       goto done;
     }
@@ -12108,6 +12218,58 @@ static GLAY_Result emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_Unit c
 done:
   p->b.a->free_fn(p->b.a->ctx, places);
   return r;
+}
+
+/* Send the out-of-flow boxes that stand on line box `k` of a multi-line initial letter's lines before its last, the
+   latest of `builder`'s children, `line` and `height` tall: those in the letter there, and on the first those before the
+   letter. */
+static GLAY_Result oofs_on_letter_line(const Para * p, Emit * em, const GMARK_CSS_Flow * flow, GLAY_Unit content_inline,
+    size_t k, const GLAYINLINE_Line * line, GLAY_Unit height, GLAY_FragmentBuilder * builder, bool * clamped,
+    GLAY_Error * error) {
+  const Letter * L = &p->b.letter;
+  double width = glay_unit_to_px(content_inline);
+  GLAY_Result r;
+  if (!em->oofs || !p->b.oof_count) {
+    return GLAY_OK;
+  }
+  if ((r = oofs_claims(p, em, error)) != GLAY_OK) {
+    return r;
+  }
+  for (size_t i = 0; i < p->b.oof_count; i++) {
+    const OofAnchor * an = &p->b.oofs[i];
+    GLAY_LogicalRect rect;
+    if (em->oof_claimed[i]) {
+      continue;
+    }
+    if (an->letter) {
+      size_t on;
+      if ((r = oof_in_letter(p, an, flow, &on, &rect, clamped, error)) != GLAY_OK) {
+        return r;
+      }
+      if (on != k) {
+        continue;
+      }
+    }
+    else if (k == 0 && glay__box_tree_order(an->box, p->b.elems[L->elem].box) < 0) {
+      /* The first line is its own paragraph's one: the block container's from its start to the letter's end. */
+      size_t box = oof_tree_box(p, an);
+      GLAYINLINE_Anchor found;
+      if ((r = oof_query(L->only[0], an->at, box, oof_boxes_before(p, an, box), &found, error)) != GLAY_OK) {
+        return r;
+      }
+      double pos = far_start(flow) ? width - found.position : found.position;
+      rect = oof_rect(an, pos, content_inline, height, oof_preceded(p, line, flow, width, an->at, pos), clamped);
+    }
+    else {
+      continue;
+    }
+    if ((r = oof_send(p, em, an, flow, glay__fragment_builder_child_count(builder) - 1, 0, rect, clamped,
+             error)) != GLAY_OK) {
+      return r;
+    }
+    em->oof_claimed[i] = true;
+  }
+  return GLAY_OK;
 }
 
 /* The line boxes of a multi-line initial letter's lines before its last (letter_only_make()), from `*top`, each a line
@@ -12218,6 +12380,9 @@ static GLAY_Result emit_letter_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY
     glay_fragment_unref(lf);
     if (r == GLAY_OK && suppressed) {
       r = glay_fragment_builder_suppress_child(builder, glay__fragment_builder_child_count(builder) - 1, error);
+    }
+    if (r == GLAY_OK) {
+      r = oofs_on_letter_line(p, em, flow, content_inline, k, l, height, builder, clamped, error);
     }
     if (r != GLAY_OK) {
       return r;
