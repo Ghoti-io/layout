@@ -1207,7 +1207,7 @@ void glay__text_rules(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style *
                       : is(v, "break-word") ? GLAYINLINE_OVERFLOW_WRAP_BREAK_WORD
                                             : GLAYINLINE_OVERFLOW_WRAP_NORMAL;
   /* hyphens and hyphenate-limit-chars (CSS Text 4, #hyphenation): `auto` limits are the user agent's, 5, 2 and 2 as Chromium has them.
-     Under `auto` the hyphenator is each span's language's, and the value is manual where no span has patterns, which
+     The computed value holds the third, which an author may omit (it is then the second). Under `auto` the hyphenator is each span's language's, and the value is manual where no span has patterns, which
      the caller sets (inline.c, hyphenators_make()). */
   v = root(s, t->hyphens);
   out->hyphens = is(v, "none")   ? GLAYINLINE_HYPHENS_NONE
@@ -1217,17 +1217,11 @@ void glay__text_rules(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style *
   {
     double limit[3] = {5, 2, 2}, n = 0;
     size_t count = v && v->kind == GMARK_CSS_VAL_LIST ? v->child_count : 1;
-    bool given[3] = {false, false, false};
     for (size_t i = 0; i < count && i < 3; i++) {
       const GMARK_CSS_Value * k = v && v->kind == GMARK_CSS_VAL_LIST ? &v->children[i] : v;
       if (number(k, &n) && n >= 0) {
         limit[i] = n;
-        given[i] = true;
       }
-    }
-    /* A missing third value is the second; a missing second is auto. */
-    if (count == 2 && given[1]) {
-      limit[2] = limit[1];
     }
     out->hyphenate_limit_word = (size_t)limit[0];
     out->hyphenate_limit_before = (size_t)limit[1];

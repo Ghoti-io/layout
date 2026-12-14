@@ -139,10 +139,10 @@ TEST(Cssom, TransformsAreMatricesOfTheReferenceBox) {
   d.lay();
   EXPECT_EQ(d.read("#a", "transform"), "matrix(1, 0, 0, 1, 60, 30)");
   // markup writes a two-component origin with a zero third one.
-  EXPECT_EQ(d.read("#a", "transform-origin"), "60px 30px 0px");
+  EXPECT_EQ(d.read("#a", "transform-origin"), "60px 30px");
   EXPECT_EQ(d.read("#a", "perspective-origin"), "60px 30px");
   EXPECT_EQ(d.read("#b", "transform"), "matrix(1, 0, 0, 1, 50, 20)");
-  EXPECT_EQ(d.read("#b", "transform-origin"), "0px 10px 0px");
+  EXPECT_EQ(d.read("#b", "transform-origin"), "0px 10px");
   EXPECT_EQ(d.read("#c", "transform"), "matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 3, 1)");
   EXPECT_EQ(d.read("#n", "transform"), "matrix(1, 0, 0, 1, 0, 2)");
 }

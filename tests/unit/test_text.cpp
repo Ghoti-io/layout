@@ -419,7 +419,9 @@ TEST(Hyphens, LimitChars) {
     const char * style;
     int lines;
   } cases[] = {{"", 3}, {"hyphenate-limit-chars:8 3 3", 3}, {"hyphenate-limit-chars:9", 1},
-      {"hyphenate-limit-chars:auto auto 4", 2}, {"hyphenate-limit-chars:auto 4 auto", 2}};
+      {"hyphenate-limit-chars:auto auto 4", 2}, {"hyphenate-limit-chars:auto 4 auto", 2},
+      // An omitted third value is the second: after "abcdc-" only three characters are left.
+      {"hyphenate-limit-chars:auto 4", 1}};
   for (const auto & k : cases) {
     Page p("<div id=a lang=en>abcdcdcd</div>", std::string(kAhem) + "div{width:80px;hyphens:auto;" + k.style + "}");
     TextContext cx(p, {patterns("en")});
