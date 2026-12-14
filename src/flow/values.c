@@ -554,12 +554,12 @@ static bool replayed_px(void * user, const GMARK_CSS_Anchor_Function * function,
   const GLAY_Anchored * anchored = p->sv->anchored;
   (void)function;
   while (anchored && p->next < anchored->answer_count) {
-    const GLAY_AnchorAnswer * a = &anchored->answers[p->next++];
-    if (a->property == p->sv->property && a->level == p->level) {
-      if (a->resolved) {
-        *px = a->px;
+    const GLAY_AnchorAnswer a = glay__anchored_answer(anchored, p->next++);
+    if (a.property == p->sv->property && a.level == p->level) {
+      if (a.resolved) {
+        *px = a.px;
       }
-      return a->resolved;
+      return a.resolved;
     }
   }
   return false; /* a box no containing block resolved anchors for: the fallback */

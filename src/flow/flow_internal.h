@@ -1009,9 +1009,15 @@ typedef struct GLAY_Anchored {
     uint8_t state;                  ///< GLAY_ANCHORED_*.
     GMARK_CSS_Value value;          ///< For ::GLAY_ANCHORED_PX: the length, unscaled.
   } items[GLAY_ANCHOR_SIZES + 4];
-  size_t answer_count;
-  GLAY_AnchorAnswer answers[]; ///< Of the calculations, each property's in the order asked.
+  size_t answer_count; ///< The calculations' answers, which follow this in memory (glay__anchored_answer()).
 } GLAY_Anchored;
+
+/** Answer `i` of those that follow `anchored`, each property's in the order asked. */
+static inline GLAY_AnchorAnswer glay__anchored_answer(const GLAY_Anchored * anchored, size_t i) {
+  GLAY_AnchorAnswer answer;
+  memcpy(&answer, (const unsigned char *)anchored + sizeof *anchored + i * sizeof answer, sizeof answer);
+  return answer;
+}
 
 #define GLAY_ANCHORED_PX 1   ///< The property's value is `value`.
 #define GLAY_ANCHORED_AUTO 2 ///< Invalid at computed-value time: `auto` (a margin: 0).

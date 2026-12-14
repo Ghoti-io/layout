@@ -430,7 +430,7 @@ static GLAY_Result anchored_values(const GLAY_OofSolve * s, GLAY_AnchorQuery * q
       memcpy(kept, &anchored, sizeof anchored);
       kept->answer_count = answers.count;
       if (answers.count) {
-        memcpy(kept->answers, answers.items, answers.count * sizeof *answers.items);
+        memcpy(kept + 1, answers.items, answers.count * sizeof *answers.items);
       }
     }
   }
