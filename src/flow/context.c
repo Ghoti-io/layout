@@ -1359,8 +1359,7 @@ static bool ledger_refused(void * user, const GLAY_PropertyEntry * e) {
   }
   if ((strcmp(e->name, "float") == 0 || strcmp(e->name, "clear") == 0)) {
     GLAY_Position position = glay__position(&w->c->props, w->style);
-    if (position == GLAY_POSITION_ABSOLUTE || position == GLAY_POSITION_FIXED ||
-        (w->pseudo == GLAY_PSEUDO_BACKDROP) || (w->pseudo == GLAY_PSEUDO_NONE && top_rendered(w->c, w->node, w->style))) {
+    if (position == GLAY_POSITION_ABSOLUTE || position == GLAY_POSITION_FIXED) {
       return true; /* `float` computes to none on an out-of-flow box (CSS 2 §9.7), and no float is in its way */
     }
   }
@@ -2040,19 +2039,11 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
     goto done;
   }
   if (!embedded_root && (pseudo == GLAY_PSEUDO_NONE || pseudo == GLAY_PSEUDO_BACKDROP)) {
-    /* CSS Positioned Layout 4, "Top Layer Styling": an element rendered in the top layer, and its ::backdrop, are
-       absolutely positioned boxes beside the root's, unless they are fixed; `contents` computes to `block`. */
+    /* CSS Positioned Layout 4, "Top Layer Styling": an element rendered in the top layer, and its ::backdrop, are boxes
+       beside the root's. markup computes what the section says of their `position` and `display`. */
     uint32_t at = pseudo == GLAY_PSEUDO_NONE ? top_rendered(c, n, style) : top_index(c, n);
     if (at) {
       out->top = pseudo == GLAY_PSEUDO_NONE ? 2 * at : 2 * at - 1;
-      if (display.kind == GLAY_DISPLAY_CONTENTS || display.kind == GLAY_DISPLAY_INLINE) {
-        display.kind = GLAY_DISPLAY_BLOCK;
-      }
-      else if (display.kind == GLAY_DISPLAY_INLINE_BLOCK) {
-        display.kind = GLAY_DISPLAY_FLOW_ROOT;
-      }
-      display.run_in = false;
-      out->oof = display_before(style);
       /* It is no child of a ruby box, whatever its element's parent is. */
       if (place && place->ruby) {
         out_of_ruby = *place;
@@ -2062,7 +2053,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
       }
     }
   }
-  if (!out->top && !embedded_root && display.kind != GLAY_DISPLAY_CONTENTS && !glay__pseudo_marker(pseudo)) {
+  if (!embedded_root && display.kind != GLAY_DISPLAY_CONTENTS && !glay__pseudo_marker(pseudo)) {
     GLAY_Position at = glay__position(&c->props, style);
     if (at == GLAY_POSITION_ABSOLUTE || at == GLAY_POSITION_FIXED) {
       out->oof = display_before(style);

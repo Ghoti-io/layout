@@ -4379,11 +4379,11 @@ of elements (`GLAY_StyledTree`'s `top_layer`): what `showModal()`,
 `showPopover()` and fullscreen put there. An element of it is *rendered* in the
 top layer while its computed `overlay` is `auto`. Its box, and before it its
 `::backdrop`'s, are children of the initial containing block after the root
-element's, whatever box the element's parent makes. The used values are the
-specification's: `position` is `absolute` unless it computes to `fixed`,
-`contents` is `block`, an inline display is blockified, and the static position
-is the initial containing block's start; the containing block is the initial
-containing block, or the viewport for `fixed`. An element with a
+element's, whatever box the element's parent makes. What the specification says
+of their `position` and `display` markup computes: `position` is `absolute`
+unless it is `fixed`, `contents` is `block`, `float` is `none` and the display is
+blockified. The static position is the initial containing block's start; the
+containing block is the initial containing block, or the viewport for `fixed`. An element with a
 `display: none` ancestor, or in skipped contents, has no box. The `::backdrop`
 has a box unless its `content` is `none`, and the box is empty: it is no
 tree-abiding pseudo-element, so no content or counter property applies to it,

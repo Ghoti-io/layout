@@ -176,7 +176,7 @@ TEST(TopLayer, IsInNoAncestorsBox) {
 TEST(TopLayer, IsAbsolutelyPositionedAndBlockified) {
   Shown s("<p>XXX <span id=p popover=manual>X</span> X</p><div id=q popover=manual></div><div id=r popover=manual></div>",
       "[popover]{inset:auto}#p{position:static;display:inline}#q{position:relative;left:50px;display:contents}"
-      "#r{position:sticky;top:30px}::backdrop{display:none}",
+      "#r{position:sticky;top:30px;float:right;clear:both}::backdrop{display:none}",
       {{"p", false}, {"q", false}, {"r", false}}, {"p", "q", "r"});
   EXPECT_EQ(s.d.rect("p"), R(0, 0, 40, 20));
   EXPECT_EQ(s.d.rect("q"), R(50, 0, 40, 20));
