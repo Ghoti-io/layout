@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>line-clamp-ellipsis-static</title>
+<meta name="spec" content="css-overflow-4 #block-ellipsis">
+<meta name="assert" content="A box after text the block ellipsis displaces is where that text wraps to, past the clamp point.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.c { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; width: 40px; }
+.ib { display: inline-block; width: 5px; height: 5px; vertical-align: top; }
+.ab { position: absolute; width: 5px; height: 5px; }
+</style>
+<div class=c id=c1>aaaa<span class=ab id=a1></span> bbbb cccc</div><div id=z1>z</div>
+<div class=c id=c2>aaaa<span class=ib id=a2></span> bbbb cccc</div><div id=z2>z</div>
+<div class=c id=c3>aaaa bbbb<span class=ab id=a3></span></div><div id=z3>z</div>
+<div class=c id=c4>aaaa bbbb<span class=ib id=a4></span></div><div id=z4>z</div>
+<div class=c id=c5>aa bb<span class=ab id=a5></span> cccc</div><div id=z5>z</div>

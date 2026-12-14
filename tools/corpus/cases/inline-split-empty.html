@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>inline-split-empty</title>
+<meta name="spec" content="css2 §9.2.1.1">
+<meta name="assert" content="An inline box a block breaks has a piece on each side of it, even an empty one, which holds its edges.">
+<meta name="hit" content="0 25">
+<meta name="hit" content="5 25">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.d { line-height: 20px; width: 200px; }
+.b { border: 1px solid; }
+</style>
+<div class=d id=c1>cc<span class=b id=s1><div id=b1></div></span><i id=m1>dd</i></div>
+<div class=d id=c2><span class=b id=s2><div id=b2></div></span></div>
+<div class=d id=c3>cc<span id=s3 style="padding: 0 3px"><div id=b3></div></span><i id=m3>dd</i></div>
+<div class=d id=c4>cc<span id=s4 style="margin: 0 3px"><div id=b4></div></span><i id=m4>dd</i></div>
+<div class=d id=c5><span class=b id=s5><span class=b id=t5><div id=b5></div></span></span><i id=m5>y</i></div>
+<div id=c6><span id=s6><div id=b6 style="margin: 10px 0; height: 4px"></div></span></div>
+<div id=z6 style="margin: 10px 0; height: 4px"></div><div id=y6>y</div>

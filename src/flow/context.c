@@ -4862,9 +4862,11 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         goto fail;
       }
       f = &c->frames[fi];
-      if (f->kind == FRAME_INLINE && f->split && f->gen != c->frames[f->block].anon_gen) {
-        /* A broken inline box ends in a part after the last block-level box inside it (CSS 2 §9.2.1.1), which holds
-           its end edge. */
+      if (f->kind == FRAME_INLINE && f->split &&
+          (f->gen != c->frames[f->block].anon_gen || !c->frames[f->block].anon)) {
+        /* A broken inline box ends in a part after the last block-level box inside it (CSS 2 §9.2.1.1: "even if either
+           side is empty"), which holds its end edge. No anonymous block box is open when nothing has followed that
+           block-level box yet. */
         GLAY_Box * ignored = NULL;
         if ((r = inline_target(c, fi, &ignored, error)) != GLAY_OK) {
           goto fail;
