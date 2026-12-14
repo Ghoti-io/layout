@@ -1,0 +1,32 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>scroll-marker-root-after</title>
+<meta name="spec" content="css-overflow-5 #scroll-marker-group-property">
+<meta name="assert" content="The root's marker group that follows is its last child.">
+<meta name="hit" content="5 5">
+<meta name="hit" content="25 5">
+<meta name="hit" content="45 5">
+<meta name="hit" content="65 5">
+<meta name="hit" content="5 35">
+<meta name="hit" content="25 35">
+<meta name="hit" content="45 35">
+<meta name="hit" content="65 35">
+<meta name="hit" content="5 65">
+<meta name="hit" content="25 65">
+<meta name="hit" content="45 65">
+<meta name="hit" content="65 65">
+<meta name="hit" content="5 72">
+<meta name="hit" content="25 72">
+<meta name="hit" content="45 72">
+<meta name="hit" content="65 72">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+html { font: 10px/10px Ahem; }
+body { font: 10px/10px Ahem; }
+html { scroll-marker-group: after; }
+::scroll-marker-group { height: 12px; }
+.i { height: 30px; width: 100px; }
+.i::scroll-marker { content: 'm'; display: inline-block; width: 20px; height: 10px; vertical-align: top; }
+</style>
+<div class=i id=a></div><div class=i id=b></div>

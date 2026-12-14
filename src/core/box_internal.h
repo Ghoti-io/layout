@@ -225,6 +225,9 @@ void glay__box_set_skip(GLAY_Box * box, const GLAY_BoxSkip * skip);
 /* Never NULL for a box: zero when it does not skip. */
 const GLAY_BoxSkip * glay__box_skip(const GLAY_Box * box);
 
+/** Make `box` the last of its parent's children. */
+void glay__box_move_to_end(GLAY_Box * box);
+
 /* Move `box`, its parent's last child, to just after `after`, a child of the same parent (a box made once the boxes after
    it were: the images of a counter representation, known when the walk ends). */
 void glay__box_move_after(GLAY_Box * box, GLAY_Box * after);

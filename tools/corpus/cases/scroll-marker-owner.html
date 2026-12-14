@@ -1,0 +1,48 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>scroll-marker-owner</title>
+<meta name="spec" content="css-overflow-5 #scroll-marker-pseudo">
+<meta name="assert" content="A marker is in the group of its nearest scroll container, in tree order, and in none where that has no group.">
+<meta name="hit" content="5 35">
+<meta name="hit" content="9 35">
+<meta name="hit" content="25 35">
+<meta name="hit" content="29 35">
+<meta name="hit" content="45 35">
+<meta name="hit" content="49 35">
+<meta name="hit" content="65 35">
+<meta name="hit" content="85 35">
+<meta name="hit" content="5 87">
+<meta name="hit" content="9 87">
+<meta name="hit" content="25 87">
+<meta name="hit" content="29 87">
+<meta name="hit" content="45 87">
+<meta name="hit" content="49 87">
+<meta name="hit" content="65 87">
+<meta name="hit" content="85 87">
+<meta name="hit" content="5 139">
+<meta name="hit" content="9 139">
+<meta name="hit" content="25 139">
+<meta name="hit" content="29 139">
+<meta name="hit" content="45 139">
+<meta name="hit" content="49 139">
+<meta name="hit" content="65 139">
+<meta name="hit" content="85 139">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.s { overflow: auto; height: 30px; width: 100px; position: static; }
+.i { height: 20px; width: 80px; }
+.z { height: 10px; }
+::scroll-marker-group { height: 12px; }
+::scroll-marker { content: attr(data-m); display: inline-block; width: 20px; height: 10px; vertical-align: top; }
+#s1, #s2, #s3 { scroll-marker-group: after; }
+#t1 { overflow: hidden; }
+#o2 { position: absolute; top: 300px; left: 200px; }
+#s3 { counter-reset: c; }
+#s3 .i { counter-increment: c; }
+#s3 .i::scroll-marker { content: counter(c); }
+</style>
+<div class=s id=s1><div class=i id=a1 data-m=A></div><div id=t1><div class=i id=b1 data-m=B></div></div><div class=i id=c1 data-m=C></div></div><div class=z id=z1></div>
+<div class=s id=s2><div class=i id=a2 data-m=D></div><div class=i id=o2 data-m=E></div><div id=k2 data-m=F style="display:contents"><div class=i id=c2 data-m=G></div></div></div><div class=z id=z2></div>
+<div class=s id=s3><div class=i id=a3></div><div class=i id=b3 style="display:none"></div><div class=i id=c3></div></div><div class=z id=z3></div>

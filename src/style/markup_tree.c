@@ -245,6 +245,18 @@ static const char * pseudo_selector(GLAY_Pseudo pseudo, size_t * length) {
   case GLAY_PSEUDO_DETAILS_CONTENT_AFTER_MARKER: s = "::details-content::after::marker"; break;
   case GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LINE: s = "::details-content::first-line"; break;
   case GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER: s = "::details-content::first-letter"; break;
+  case GLAY_PSEUDO_SCROLL_MARKER_GROUP: s = "::scroll-marker-group"; break;
+  case GLAY_PSEUDO_SCROLL_MARKER: s = "::scroll-marker"; break;
+  case GLAY_PSEUDO_SCROLL_BUTTON_BLOCK_START: s = "::scroll-button(block-start)"; break;
+  case GLAY_PSEUDO_SCROLL_BUTTON_INLINE_START: s = "::scroll-button(inline-start)"; break;
+  case GLAY_PSEUDO_SCROLL_BUTTON_INLINE_END: s = "::scroll-button(inline-end)"; break;
+  case GLAY_PSEUDO_SCROLL_BUTTON_BLOCK_END: s = "::scroll-button(block-end)"; break;
+  case GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_MARKER_GROUP: s = "::details-content::scroll-marker-group"; break;
+  case GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_MARKER: s = "::details-content::scroll-marker"; break;
+  case GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_BUTTON_BLOCK_START: s = "::details-content::scroll-button(block-start)"; break;
+  case GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_BUTTON_INLINE_START: s = "::details-content::scroll-button(inline-start)"; break;
+  case GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_BUTTON_INLINE_END: s = "::details-content::scroll-button(inline-end)"; break;
+  case GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_BUTTON_BLOCK_END: s = "::details-content::scroll-button(block-end)"; break;
   }
   *length = s ? strlen(s) : 0;
   return s;
@@ -261,7 +273,8 @@ static bool html_details(const GMARK_Tree_Node * n) {
 
 // Whether `pseudo` is a ::details-content or one of its pseudo-elements, which only an HTML details has.
 static bool details_content(GLAY_Pseudo pseudo) {
-  return pseudo == GLAY_PSEUDO_DETAILS_CONTENT || (pseudo >= GLAY_PSEUDO_DETAILS_CONTENT_BEFORE && pseudo <= GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER);
+  return pseudo == GLAY_PSEUDO_DETAILS_CONTENT || (pseudo >= GLAY_PSEUDO_DETAILS_CONTENT_BEFORE && pseudo <= GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER) ||
+      pseudo >= GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_MARKER_GROUP;
 }
 
 // The default summary of a details, or its ::marker: markup styles it apart from any selector
@@ -309,7 +322,7 @@ static GLAY_Node cb_implicit_anchor(void * user, GLAY_Node element) {
 static bool option_selector(GLAY_Pseudo pseudo, const char ** selector, size_t * length) {
   *selector = NULL;
   *length = 0;
-  if ((int)pseudo < (int)GLAY_PSEUDO_NONE || (int)pseudo > (int)GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER ||
+  if ((int)pseudo < (int)GLAY_PSEUDO_NONE || (int)pseudo > (int)GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_BUTTON_BLOCK_END ||
       pseudo == GLAY_PSEUDO_DEFAULT_SUMMARY || pseudo == GLAY_PSEUDO_DEFAULT_SUMMARY_MARKER) {
     return false;
   }
@@ -375,7 +388,7 @@ static GLAY_Result cb_style(void * user, GLAY_Node element, GLAY_Pseudo pseudo, 
   if (!out || !version) {
     return fail(error, GLAY_ERR_INVALID, "A style read needs an output and a version", NULL);
   }
-  if ((int)pseudo < (int)GLAY_PSEUDO_NONE || (int)pseudo > (int)GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER) {
+  if ((int)pseudo < (int)GLAY_PSEUDO_NONE || (int)pseudo > (int)GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_BUTTON_BLOCK_END) {
     return fail(error, GLAY_ERR_INVALID, "A pseudo-element kind is outside the enumeration", "pseudo");
   }
   const GMARK_Tree_Node * n = (const GMARK_Tree_Node *)element;
@@ -431,7 +444,7 @@ static GLAY_Result cb_style_with_parents(void * user, GLAY_Node element, GLAY_Ps
   if (!out || !version) {
     return fail(error, GLAY_ERR_INVALID, "A style read needs an output and a version", NULL);
   }
-  if ((int)pseudo < (int)GLAY_PSEUDO_NONE || (int)pseudo > (int)GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER) {
+  if ((int)pseudo < (int)GLAY_PSEUDO_NONE || (int)pseudo > (int)GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_BUTTON_BLOCK_END) {
     return fail(error, GLAY_ERR_INVALID, "A pseudo-element kind is outside the enumeration", "pseudo");
   }
   const GMARK_Tree_Node * n = (const GMARK_Tree_Node *)element;

@@ -131,6 +131,12 @@ static GLAY_Box * map_get(const Map * m, GLAY_Node node) {
   }
 }
 
+/* Whether `pseudo` is a ::scroll-marker-group, a ::scroll-marker or a ::scroll-button(), an element's or a slot's. */
+static bool scroll_pseudo(GLAY_Pseudo pseudo) {
+  return (pseudo >= GLAY_PSEUDO_SCROLL_MARKER_GROUP && pseudo <= GLAY_PSEUDO_SCROLL_BUTTON_BLOCK_END) ||
+      pseudo >= GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_MARKER_GROUP;
+}
+
 /* ---- a set of bits by node ---- */
 
 typedef struct SeenSlot {
@@ -401,6 +407,8 @@ struct GLAY_Context {
   /* The default summary's text (GLAY_ContextOptions::details_summary), owned. */
   char * summary_text;
   size_t summary_length;
+  GLAY_Box * made_box;  /* the box the last generated_for() made, NULL for none */
+  bool group_following; /* generated_for() makes a marker group whose counter properties take effect later */
   /* prescan()'s stack: one entry per box whose children it is in. */
   struct Scan * scan;
   size_t scan_cap;
@@ -436,7 +444,9 @@ struct GLAY_Context {
      none. */
   GLAY_Box * fl_more, * fl_more_outer;
   const void * fl_more_style;
-  Seen typo; /* the elements of the current box tree with a ::first-line or ::first-letter that sets anything */
+  Seen typo; /* the elements of the current box tree with boxes a restyle of them cannot find from their own: a
+                ::first-line or ::first-letter that sets anything, or a ::scroll-marker, ::scroll-marker-group or
+                ::scroll-button() */
 
   uint64_t box_builds;
   GLAY_BoxCounts retired; /* the counts of box trees already freed */
@@ -2003,7 +2013,8 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
     }
     return fail(error, GLAY_ERR_INTERNAL, "The tree gave an element no style", "style");
   }
-  if (pseudo != GLAY_PSEUDO_NONE && pseudo != GLAY_PSEUDO_DETAILS_CONTENT && pseudo != GLAY_PSEUDO_DEFAULT_SUMMARY) {
+  if (pseudo != GLAY_PSEUDO_NONE && pseudo != GLAY_PSEUDO_DETAILS_CONTENT && pseudo != GLAY_PSEUDO_DEFAULT_SUMMARY &&
+      !glay__pseudo_scroll_group(pseudo)) { /* a marker group's box is what holds the markers, whatever its `content` */
     /* CSS Generated Content 3: `none`, and `normal`, which computes to `none` on ::before and ::after, generate no box
        whatever the display. A details' slot and default summary are elements of its shadow tree (an element-backed
        pseudo-element, CSS Pseudo 4, 9.4), whose `content` is an element's. */
@@ -2022,6 +2033,20 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
   }
   if (display.kind == GLAY_DISPLAY_NONE) {
     goto done;
+  }
+  if (glay__pseudo_scroll_group(pseudo)) {
+    /* A marker group with no box of its own (`contents`) has none to attach markers to; one of an inline-level display
+       is block-level, as the pinned Chromium makes it. */
+    if (display.kind == GLAY_DISPLAY_CONTENTS) {
+      goto done;
+    }
+    if (display.kind == GLAY_DISPLAY_INLINE) {
+      display.kind = GLAY_DISPLAY_BLOCK;
+    }
+    else if (display.kind == GLAY_DISPLAY_INLINE_BLOCK) {
+      display.kind = GLAY_DISPLAY_FLOW_ROOT;
+    }
+    display.run_in = false;
   }
   embedded_root = c->embedded && is_root && pseudo == GLAY_PSEUDO_NONE;
   if (embedded_root) {
@@ -2105,7 +2130,7 @@ placed:
     r = fail(error, GLAY_ERR_INTERNAL, "markup did not blockify an absolutely positioned box", "display");
     goto done;
   }
-  if (!embedded_root && pseudo != GLAY_PSEUDO_BACKDROP) { /* whose `content` replaces nothing */
+  if (!embedded_root && pseudo != GLAY_PSEUDO_BACKDROP && !glay__pseudo_scroll_group(pseudo)) { /* `content` replaces nothing of these */
     bool replaced = false;
     if ((r = replaced_of(c, n, pseudo, style, &display, out, &replaced, error)) != GLAY_OK) {
       goto done;
@@ -2322,6 +2347,15 @@ typedef struct Frame {
   const GMARK_CSS_Computed_Style * shifted;   /* Place::shifted */
   bool ruby, annotation;                      /* Place::ruby, Place::annotation */
   struct FlState * fl_saved; /* an out-of-flow box's: the ::first-letter pending outside it, or NULL */
+  /* CSS Overflow 5. A scroll container's frame: its ::scroll-marker-group box, NULL for none, to which the markers of
+     what it scrolls go, with what that box's own frame would keep between them. */
+  bool scroller;    /* its box is a scroll container */
+  bool group_after; /* the group follows it, so its counter properties take effect as the frame is left */
+  GLAY_Pseudo group_pseudo;
+  GLAY_Box * group, * group_anon;
+  uint32_t group_anon_gen;
+  int group_ifc;
+  bool group_any_inline;
 } Frame;
 
 /* What a box's children are, in the order its boxes are generated (CSS Display 3's box tree, over the flat tree): an
@@ -2374,9 +2408,17 @@ static GLAY_Pseudo pseudo_of(GLAY_Pseudo owner, GLAY_Pseudo which) {
   switch (owner) {
   case GLAY_PSEUDO_NONE: return which;
   case GLAY_PSEUDO_DETAILS_CONTENT:
-    return which == GLAY_PSEUDO_BEFORE  ? GLAY_PSEUDO_DETAILS_CONTENT_BEFORE
-           : which == GLAY_PSEUDO_AFTER ? GLAY_PSEUDO_DETAILS_CONTENT_AFTER
-                                        : GLAY_PSEUDO_DETAILS_CONTENT_MARKER;
+    switch (which) {
+    case GLAY_PSEUDO_BEFORE: return GLAY_PSEUDO_DETAILS_CONTENT_BEFORE;
+    case GLAY_PSEUDO_AFTER: return GLAY_PSEUDO_DETAILS_CONTENT_AFTER;
+    case GLAY_PSEUDO_SCROLL_MARKER_GROUP: return GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_MARKER_GROUP;
+    case GLAY_PSEUDO_SCROLL_MARKER: return GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_MARKER;
+    case GLAY_PSEUDO_SCROLL_BUTTON_BLOCK_START: return GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_BUTTON_BLOCK_START;
+    case GLAY_PSEUDO_SCROLL_BUTTON_INLINE_START: return GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_BUTTON_INLINE_START;
+    case GLAY_PSEUDO_SCROLL_BUTTON_INLINE_END: return GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_BUTTON_INLINE_END;
+    case GLAY_PSEUDO_SCROLL_BUTTON_BLOCK_END: return GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_BUTTON_BLOCK_END;
+    default: return GLAY_PSEUDO_DETAILS_CONTENT_MARKER;
+    }
   case GLAY_PSEUDO_DEFAULT_SUMMARY: return which == GLAY_PSEUDO_MARKER ? GLAY_PSEUDO_DEFAULT_SUMMARY_MARKER : GLAY_PSEUDO_NONE;
   default: return GLAY_PSEUDO_NONE;
   }
@@ -3884,6 +3926,7 @@ static GLAY_Result generated_for(GLAY_Context * c, size_t count, GLAY_Node origi
   Place place = place_of(c, fi);
   Place in = place;
   GLAY_Result r;
+  c->made_box = NULL;
   memset(&g, 0, sizeof g);
   g.node = origin;
   g.pseudo = pseudo;
@@ -3986,6 +4029,7 @@ static GLAY_Result generated_for(GLAY_Context * c, size_t count, GLAY_Node origi
         (r = glay__box_set_replaced(b, &made.rep, error)) != GLAY_OK) {
       return r;
     }
+    c->made_box = b;
     g.style = (const GMARK_CSS_Computed_Style *)glay_box_style(b);
     g.applies = true;
     g.replaced = true;
@@ -4043,12 +4087,19 @@ static GLAY_Result generated_for(GLAY_Context * c, size_t count, GLAY_Node origi
   if (r != GLAY_OK) {
     return r;
   }
+  c->made_box = b;
+  if (scroll_pseudo(pseudo) && !seen_add(c->a, &c->typo, origin, 4)) {
+    return fail(error, GLAY_ERR_OOM, "Out of memory keeping a scroll marker's element", NULL);
+  }
+  if (glay__pseudo_scroll_group(pseudo) && c->group_following) {
+    return GLAY_OK; /* its counter properties take effect where it is, after its originating element (scroll_group_left()) */
+  }
   g.style = (const GMARK_CSS_Computed_Style *)glay_box_style(b);
   g.applies = true;
   g.list_item = made.list_item;
   /* A box that skips its contents (CSS Containment 2, 4) has its counter properties, which are its own, and no text or
      ::marker: its contents are its generated content and its marker. */
-  g.box = ok && !made.skips ? b : NULL;
+  g.box = ok && !made.skips && !glay__pseudo_scroll_group(pseudo) ? b : NULL; /* a marker group holds its markers */
   gen_begin(c, &g, b, made.version);
   /* A pending ::first-letter looks in its text: an inline box's, in the box (CSS Pseudo 4, 3.2), or a block box's that
      begins the first formatted line, as a block child's does (element()), its text then being the block's first line. */
@@ -4081,7 +4132,9 @@ static GLAY_Result generated_for(GLAY_Context * c, size_t count, GLAY_Node origi
       fl_cancel(c);
     }
   }
-  if (made.list_item && ok && !made.skips) {
+  if (made.list_item && ok && !made.skips &&
+      (pseudo == GLAY_PSEUDO_BEFORE || pseudo == GLAY_PSEUDO_AFTER || pseudo == GLAY_PSEUDO_DETAILS_CONTENT_BEFORE ||
+          pseudo == GLAY_PSEUDO_DETAILS_CONTENT_AFTER)) {
     /* A list item ::before or ::after has a ::before::marker or ::after::marker (CSS Lists 3, 3.1), after its own
        counters, which increment list-item. An outside one makes the line box of a list item with no text. */
     if ((r = marker(c, fi, b, generated_marker(pseudo), g.style, error)) != GLAY_OK) {
@@ -4102,6 +4155,162 @@ static GLAY_Result generated_for(GLAY_Context * c, size_t count, GLAY_Node origi
 
 static GLAY_Result runin_emit(GLAY_Context * c, size_t count, GLAY_Error * error);
 
+/* ---- scroll markers and scroll buttons (CSS Overflow 5) ---- */
+
+static const GLAY_Pseudo SCROLL_BOXES[5] = {GLAY_PSEUDO_SCROLL_MARKER_GROUP, GLAY_PSEUDO_SCROLL_BUTTON_BLOCK_START,
+    GLAY_PSEUDO_SCROLL_BUTTON_INLINE_START, GLAY_PSEUDO_SCROLL_BUTTON_INLINE_END, GLAY_PSEUDO_SCROLL_BUTTON_BLOCK_END};
+
+/* `scroll-marker-group` of a scroll container's style: 0 none, 1 before, 2 after. */
+static int group_wanted(const GLAY_Context * c, const GMARK_CSS_Computed_Style * style) {
+  const GMARK_CSS_Value * v = gmark_css_computed_root(style, c->props.scroll_marker_group);
+  if (!v || glay__is_keyword(v, "none")) {
+    return 0;
+  }
+  return display_has(v, "before") ? 1 : 2;
+}
+
+/* Whether the box an element (`owner`: itself, or its ::details-content) makes is a scroll container, which has a
+   ::scroll-marker-group and ::scroll-button()s. An inline box and a replaced element are none. */
+static bool scroll_container_made(const GLAY_Context * c, GLAY_Node n, GLAY_Pseudo owner, const Made * made) {
+  return (owner == GLAY_PSEUDO_NONE || owner == GLAY_PSEUDO_DETAILS_CONTENT) && made->makes_box && !made->replaced &&
+      !(made->inline_level && !made->atomic) && scrolls_here(c, n, made->style);
+}
+
+/* Whether a box the scroll container `at` (of style `style`) puts beside its own, or inside it for the root, is a block
+   box, which the box they go into then holds among its inline content. Asked quietly, of the predicate the walk uses. */
+static GLAY_Result scroll_boxes_block(GLAY_Context * c, GLAY_Node at, GLAY_Pseudo owner,
+    const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow, const Place * place, bool * mixed,
+    GLAY_Error * error) {
+  for (int i = group_wanted(c, style) ? 0 : 1; i < 5 && !*mixed; i++) {
+    Made m;
+    GLAY_Result r = element(c, at, pseudo_of(owner, SCROLL_BOXES[i]), flow, false, GLAY_FILL_NONE, place, &m, error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+    *mixed = m.makes_box && !m.inline_level && !m.oof;
+    gmark_css_computed_free(m.style);
+  }
+  return GLAY_OK;
+}
+
+/* The boxes of the scroll container `origin` that precede its content: its ::scroll-marker-group, made now so that the
+   markers of what it scrolls have somewhere to go whichever side of it the group is on, and its four
+   ::scroll-button()s. They go where the children of frame `count - 1` go: the container's parent, or the container
+   itself for the root. A group that precedes is first, as CSS Overflow 5 orders them; one that follows is `*group` for
+   the caller to make after the container (group_following set). */
+static GLAY_Result scroll_group(GLAY_Context * c, size_t count, GLAY_Node origin, GLAY_Pseudo owner,
+    const GMARK_CSS_Computed_Style * style, bool following, Frame * into, GLAY_Error * error) {
+  GLAY_Result r;
+  c->group_following = following;
+  r = generated_for(c, count, origin, style, pseudo_of(owner, GLAY_PSEUDO_SCROLL_MARKER_GROUP), false, error);
+  c->group_following = false;
+  if (r == GLAY_OK) {
+    into->group = c->made_box;
+    into->group_pseudo = pseudo_of(owner, GLAY_PSEUDO_SCROLL_MARKER_GROUP);
+    into->group_after = following && c->made_box != NULL;
+  }
+  return r;
+}
+
+static GLAY_Result scroll_buttons(GLAY_Context * c, size_t count, GLAY_Node origin, GLAY_Pseudo owner,
+    const GMARK_CSS_Computed_Style * style, GLAY_Error * error) {
+  GLAY_Result r = GLAY_OK;
+  for (int i = 1; i < 5 && r == GLAY_OK; i++) {
+    r = generated_for(c, count, origin, style, pseudo_of(owner, SCROLL_BOXES[i]), false, error);
+  }
+  return r;
+}
+
+/* The counter properties of a marker group that follows its originating element, which take effect after it. */
+static GLAY_Result scroll_group_left(GLAY_Context * c, const Frame * f, GLAY_Error * error) {
+  GLAY_GenContent g;
+  bool nonempty = false;
+  memset(&g, 0, sizeof g);
+  g.node = f->node;
+  g.pseudo = f->group_pseudo;
+  g.originating = f->style;
+  g.style = (const GMARK_CSS_Computed_Style *)glay_box_style(f->group);
+  g.applies = true;
+  g.refuse = gen_refuse;
+  g.user = c;
+  return glay__counters_pseudo(c->counters, &c->props, &g, &nonempty, error);
+}
+
+/* The frame, below `below`, of the nearest ancestor scroll container of an element positioned `at` (in the top layer:
+   `top`), along its chain of containing blocks, which is what scrolls it; SIZE_MAX for none. */
+static size_t marker_scroller(const GLAY_Context * c, size_t below, GLAY_Position at, bool top) {
+  for (size_t i = below; i-- > 0;) {
+    const Frame * f = &c->frames[i];
+    bool absolute = false, fixed = false;
+    if (!f->box) {
+      continue; /* `display: contents` */
+    }
+    if (at == GLAY_POSITION_ABSOLUTE || at == GLAY_POSITION_FIXED) {
+      if (top && i) {
+        continue; /* its containing block is the initial one or the viewport */
+      }
+      if (i) {
+        glay__oof_contains(&c->props, f->box, f->kind == FRAME_INLINE, &absolute, &fixed);
+        if (!(at == GLAY_POSITION_ABSOLUTE ? absolute : fixed)) {
+          continue;
+        }
+      }
+      else if (at == GLAY_POSITION_FIXED) {
+        return SIZE_MAX; /* fixed to the viewport, which does not scroll it */
+      }
+    }
+    if (f->scroller) {
+      return i;
+    }
+    at = glay__position(&c->props, f->style);
+  }
+  return SIZE_MAX;
+}
+
+/* The ::scroll-marker of the element `origin` (of pseudo-element `owner`, style `style`, and position `position`, in
+   the top layer with `top`), whose ancestors are the frames below `below`: a box of the marker group of its nearest
+   scroll container, if that has one. The groups' boxes are filled in tree order, which is the walk's. `count` is the
+   frames in use. */
+static GLAY_Result scroll_marker(GLAY_Context * c, size_t count, size_t below, GLAY_Node origin, GLAY_Pseudo owner,
+    const GMARK_CSS_Computed_Style * style, GLAY_Position position, bool top, GLAY_Error * error) {
+  GLAY_Pseudo pseudo = pseudo_of(owner, GLAY_PSEUDO_SCROLL_MARKER);
+  struct FlState * saved = NULL;
+  Frame fr;
+  size_t at;
+  GLAY_Result r;
+  if (!below || (owner != GLAY_PSEUDO_NONE && owner != GLAY_PSEUDO_DETAILS_CONTENT)) {
+    return GLAY_OK; /* the root has no ancestor, and a default summary no selector */
+  }
+  at = marker_scroller(c, below, position, top);
+  if (at == SIZE_MAX || !c->frames[at].group) {
+    return GLAY_OK;
+  }
+  memset(&fr, 0, sizeof fr);
+  fr.node = c->frames[at].node;
+  fr.pseudo = c->frames[at].group_pseudo;
+  fr.kind = FRAME_BLOCK;
+  fr.box = c->frames[at].group;
+  fr.style = (const GMARK_CSS_Computed_Style *)glay_box_style(fr.box);
+  fr.block = count;
+  fr.mixed = true; /* a marker may be of any display, known only as it comes */
+  fr.anon = c->frames[at].group_anon;
+  fr.anon_gen = c->frames[at].group_anon_gen;
+  fr.ifc = c->frames[at].group_ifc;
+  fr.any_inline = c->frames[at].group_any_inline;
+  if ((r = fl_suspend(c, &saved, error)) != GLAY_OK) {
+    return r;
+  }
+  if ((r = push(c, count, &fr, error)) == GLAY_OK) {
+    r = generated_for(c, count + 1, origin, style, pseudo, false, error);
+    c->frames[at].group_anon = c->frames[count].anon;
+    c->frames[at].group_anon_gen = c->frames[count].anon_gen;
+    c->frames[at].group_ifc = c->frames[count].ifc;
+    c->frames[at].group_any_inline = c->frames[count].any_inline;
+  }
+  fl_resume(c, saved);
+  return r;
+}
+
 /* The walk has just pushed frame `count - 1`: its element's counters (when it generates a box), then its ::marker, the
    run-in sequence that goes into it, and its ::before. */
 static GLAY_Result enter(GLAY_Context * c, size_t count, GLAY_Error * error) {
@@ -4112,6 +4321,11 @@ static GLAY_Result enter(GLAY_Context * c, size_t count, GLAY_Error * error) {
   }
   if ((r = glay__counters_element(c->counters, &c->props, f->kind == FRAME_CONTENTS ? NULL : f->style, f->list_item,
            error)) != GLAY_OK) {
+    return r;
+  }
+  if ((r = scroll_marker(c, count, count - 1, f->node, f->pseudo, f->style,
+           f->kind == FRAME_CONTENTS ? GLAY_POSITION_STATIC : glay__position(&c->props, f->style),
+           f->pseudo == GLAY_PSEUDO_NONE && top_rendered(c, f->node, f->style), error)) != GLAY_OK) {
     return r;
   }
   f = &c->frames[count - 1];
@@ -4219,8 +4433,11 @@ static GLAY_Result prescan(GLAY_Context * c, const Kids * kids, const GMARK_CSS_
       break;
     }
     *mixed = m.makes_box && !m.inline_level && !m.oof;
+    if (!*mixed && scroll_container_made(c, n, np, &m)) {
+      r = scroll_boxes_block(c, n, np, m.style, flow, &place, mixed, error);
+    }
     gmark_css_computed_free(m.style);
-    if (!*mixed && !m.replaced && (m.contents || (m.inline_level && !m.atomic))) {
+    if (r == GLAY_OK && !*mixed && !m.replaced && (m.contents || (m.inline_level && !m.atomic))) {
       /* Into it: an element's pseudo-elements, then its kids. */
       Kids in;
       if ((r = pseudos_block(c, n, np, flow, &place, mixed, error)) != GLAY_OK) {
@@ -4654,6 +4871,9 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         }
       }
       glay__counters_close(c->counters);
+      if (f->group_after && fi && (r = scroll_group_left(c, f, error)) != GLAY_OK) {
+        goto fail;
+      }
       if (c->fl_style && c->fl_frame == fi) {
         /* Its first formatted line had no letter, or it has none: then neither has the block it is the first in-flow
            child of ("If no such line exists, it has no first formatted line", CSS Pseudo 4, 2.3), and a block after it
@@ -4815,7 +5035,10 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         glay__box_set_html(b, &bh);
         if ((r = glay__box_set_replaced(b, &made.rep, error)) != GLAY_OK ||
             (made.style_contain && (r = glay__counters_contain(c->counters, error)) != GLAY_OK) ||
-            (r = glay__counters_element(c->counters, &c->props, made.style, made.list_item, error)) != GLAY_OK) {
+            (r = glay__counters_element(c->counters, &c->props, made.style, made.list_item, error)) != GLAY_OK ||
+            (r = scroll_marker(c, count, count, n, np, (const GMARK_CSS_Computed_Style *)glay_box_style(b),
+                 glay__position(&c->props, (const GMARK_CSS_Computed_Style *)glay_box_style(b)), made.top != 0, error)) !=
+                GLAY_OK) {
           goto fail;
         }
         glay__counters_close(c->counters);
@@ -4850,6 +5073,17 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         gmark_css_computed_free(made.style);
         r = fail(error, GLAY_ERR_LIMIT, "The tree is deeper than the limit allows", "max_depth");
         goto fail;
+      }
+      fr.scroller = scroll_container_made(c, n, np, &made);
+      if (fr.scroller) {
+        /* The boxes before it: a group that precedes it, then its buttons (CSS Overflow 5). */
+        if ((group_wanted(c, made.style) == 1 &&
+                (r = scroll_group(c, count, n, np, made.style, false, &fr, error)) != GLAY_OK) ||
+            (r = scroll_buttons(c, count, n, np, made.style, error)) != GLAY_OK) {
+          gmark_css_computed_free(made.style);
+          goto fail;
+        }
+        f = &c->frames[fi]; /* the walk's frames may have moved */
       }
       if (made.inline_level) {
         GLAY_Box * parent = NULL;
@@ -4924,6 +5158,15 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
           }
         }
       }
+      if (fr.scroller && group_wanted(c, made.style) == 2) {
+        /* A group that follows it, made now, before its content, so that the markers have somewhere to go. */
+        if ((r = scroll_group(c, count, n, np, made.style, true, &fr, error)) != GLAY_OK) {
+          gmark_css_computed_free(made.style);
+          fl_resume(c, fr.fl_saved);
+          goto fail;
+        }
+        f = &c->frames[fi];
+      }
       fr.box = b;
       fr.style = made.style;
       fr.list_item = made.list_item;
@@ -4989,6 +5232,18 @@ fail:
   return r;
 }
 
+/* prescan() of the root, for the boxes that are its own children. */
+static GLAY_Result root_scroll_mixed(GLAY_Context * c, GLAY_Node root, const GMARK_CSS_Computed_Style * style,
+    bool * mixed, GLAY_Error * error) {
+  Place place = {style, NULL, SIZE_MAX, NULL, false, false};
+  bool was = c->quiet;
+  GLAY_Result r;
+  c->quiet = true;
+  r = scroll_boxes_block(c, root, GLAY_PSEUDO_NONE, style, &c->icb_flow, &place, mixed, error);
+  c->quiet = was;
+  return r;
+}
+
 /* The walk of the styled tree below the root. */
 static GLAY_Result walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, const Made * root_made, GLAY_Error * error) {
   size_t count = 0;
@@ -5010,11 +5265,29 @@ static GLAY_Result walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, c
   {
     Kids kids = frame_kids(&fr);
     if ((!fr.skips && (r = prescan(c, &kids, fr.style, &c->icb_flow, &fr.mixed, error)) != GLAY_OK) ||
+        (!fr.skips && !fr.mixed && (!c->embedded || scrolls_here(c, root, fr.style)) &&
+            (r = root_scroll_mixed(c, root, fr.style, &fr.mixed, error)) != GLAY_OK) ||
         (r = push(c, count, &fr, error)) != GLAY_OK) {
       return r;
     }
   }
   count = 1;
+  c->frames[0].scroller = !c->embedded || scrolls_here(c, root, fr.style);
+  if (c->frames[0].scroller) {
+    /* The root's group and buttons are its own children: a group before its content, the buttons after that, and a
+       group after it moved there once the walk is done. */
+    Frame mine = c->frames[0];
+    int wanted = group_wanted(c, fr.style);
+    if (wanted && (r = scroll_group(c, count, root, GLAY_PSEUDO_NONE, fr.style, wanted == 2, &mine, error)) != GLAY_OK) {
+      return r;
+    }
+    c->frames[0].group = mine.group;
+    c->frames[0].group_pseudo = mine.group_pseudo;
+    c->frames[0].group_after = mine.group_after;
+    if ((r = scroll_buttons(c, count, root, GLAY_PSEUDO_NONE, fr.style, error)) != GLAY_OK) {
+      return r;
+    }
+  }
   if ((root_made->top &&
           (r = generated_for(c, count, root, fr.style, GLAY_PSEUDO_BACKDROP, false, error)) != GLAY_OK) ||
       (!fr.skips && (r = block_pseudos(c, 0, error)) != GLAY_OK) || (r = enter(c, count, error)) != GLAY_OK) {
@@ -5034,6 +5307,10 @@ static GLAY_Result walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, c
   }
   if (c->runin_count) {
     return fail(error, GLAY_ERR_INTERNAL, "A run-in sequence's block box was not generated", "run-in");
+  }
+  if (c->frames[0].group_after) {
+    glay__box_move_to_end(c->frames[0].group);
+    return scroll_group_left(c, &c->frames[0], error);
   }
   return GLAY_OK;
 }
@@ -6026,7 +6303,8 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
     const GMARK_CSS_Computed_Style * was = (const GMARK_CSS_Computed_Style *)glay__box_base_style(box);
     const GMARK_CSS_Property_Id ids[4] = {c->props.overflow_x, c->props.overflow_y, c->props.scrollbar_width,
         c->props.scrollbar_gutter};
-    const GMARK_CSS_Property_Id contain[3] = {c->props.contain, c->props.content_visibility, c->props.container_type};
+    const GMARK_CSS_Property_Id contain[4] = {c->props.contain, c->props.content_visibility, c->props.container_type,
+        c->props.scroll_marker_group};
     bool same = scrolls_here(c, n, was) == scrolls_here(c, n, made.style);
     if (!parent_style || !glay_box_parent(glay_box_parent(parent))) {
       for (size_t i = 0; i < 4 && same; i++) {
@@ -6035,7 +6313,7 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
     }
     /* Containment (CSS Containment 2, and `container-type`'s, CSS Conditional 5): the box's mode (independent or not),
        whether its contents are generated, the counters' scopes, and on the html element or the body what propagates. */
-    for (size_t i = 0; i < 3 && same; i++) {
+    for (size_t i = 0; i < 4 && same; i++) {
       same = values_equal(gmark_css_computed_root(was, contain[i]), gmark_css_computed_root(made.style, contain[i]));
     }
     /* Perspective needs no check: what it decides is refused in inline content (atomic_element()), and a block
@@ -6080,6 +6358,23 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
       }
       gmark_css_computed_free(pm.style);
       had = pm.makes_box || pm.contents || c->refusal_count != kept;
+    }
+    /* Its ::scroll-marker, and a scroll container's ::scroll-marker-group and ::scroll-button()s, which are boxes of
+       other boxes (CSS Overflow 5). */
+    for (int i = -1; i < 5 && !had; i++) {
+      Made pm;
+      Place own_place = {made.style, NULL, SIZE_MAX, NULL, false, false};
+      GMARK_CSS_Flow own = gmark_css_computed_flow(made.style);
+      if (i >= 0 && !scrolls_here(c, n, made.style)) {
+        break;
+      }
+      if ((r = element(c, n, i < 0 ? GLAY_PSEUDO_SCROLL_MARKER : SCROLL_BOXES[i], &own, false, GLAY_FILL_NONE, &own_place,
+               &pm, error)) != GLAY_OK) {
+        gmark_css_computed_free(made.style);
+        return r;
+      }
+      gmark_css_computed_free(pm.style);
+      had = pm.makes_box || c->refusal_count != kept;
     }
     if (had) {
       gmark_css_computed_free(made.style);

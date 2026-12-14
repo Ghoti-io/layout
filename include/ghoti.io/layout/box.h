@@ -85,7 +85,24 @@ typedef enum GLAY_Pseudo {
   GLAY_PSEUDO_DETAILS_CONTENT_BEFORE_MARKER, ///< The ::marker of the slot's ::before that is a list item.
   GLAY_PSEUDO_DETAILS_CONTENT_AFTER_MARKER,  ///< The ::marker of the slot's ::after that is a list item.
   GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LINE,    ///< The slot's ::first-line (`::details-content::first-line`), a style only.
-  GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER   ///< The slot's ::first-letter (`::details-content::first-letter`).
+  GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER,  ///< The slot's ::first-letter (`::details-content::first-letter`).
+  /** The `::scroll-marker-group` of a scroll container (CSS Overflow 5): a box beside its originating element's, or
+      inside it for the root, holding the ::scroll-marker boxes of the elements the container scrolls. */
+  GLAY_PSEUDO_SCROLL_MARKER_GROUP,
+  GLAY_PSEUDO_SCROLL_MARKER, ///< An element's `::scroll-marker`, a box of the group of its nearest scroll container.
+  /** A scroll container's `::scroll-button()`s (CSS Overflow 5): boxes before its own (inside it for the root), one for
+      each flow-relative direction of its writing mode, in this order. */
+  GLAY_PSEUDO_SCROLL_BUTTON_BLOCK_START,
+  GLAY_PSEUDO_SCROLL_BUTTON_INLINE_START,
+  GLAY_PSEUDO_SCROLL_BUTTON_INLINE_END,
+  GLAY_PSEUDO_SCROLL_BUTTON_BLOCK_END,
+  /** The same of a details' `::details-content`, which may be a scroll container as an element may. */
+  GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_MARKER_GROUP,
+  GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_MARKER,
+  GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_BUTTON_BLOCK_START,
+  GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_BUTTON_INLINE_START,
+  GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_BUTTON_INLINE_END,
+  GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_BUTTON_BLOCK_END
 } GLAY_Pseudo;
 
 /** @brief What a new box is made from. Zeroed fields are none. */

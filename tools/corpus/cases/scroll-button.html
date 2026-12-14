@@ -1,0 +1,69 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>scroll-button</title>
+<meta name="spec" content="css-overflow-5 #scroll-buttons">
+<meta name="assert" content="A scroll container's buttons with a content are boxes before it, after a marker group that precedes it.">
+<meta name="hit" content="5 3">
+<meta name="hit" content="5 9">
+<meta name="hit" content="5 15">
+<meta name="hit" content="5 21">
+<meta name="hit" content="5 27">
+<meta name="hit" content="5 33">
+<meta name="hit" content="5 39">
+<meta name="hit" content="5 45">
+<meta name="hit" content="5 51">
+<meta name="hit" content="5 57">
+<meta name="hit" content="5 63">
+<meta name="hit" content="5 69">
+<meta name="hit" content="5 75">
+<meta name="hit" content="5 81">
+<meta name="hit" content="5 87">
+<meta name="hit" content="5 93">
+<meta name="hit" content="5 99">
+<meta name="hit" content="5 105">
+<meta name="hit" content="5 111">
+<meta name="hit" content="5 117">
+<meta name="hit" content="5 123">
+<meta name="hit" content="5 129">
+<meta name="hit" content="5 135">
+<meta name="hit" content="5 141">
+<meta name="hit" content="5 147">
+<meta name="hit" content="5 153">
+<meta name="hit" content="5 159">
+<meta name="hit" content="5 165">
+<meta name="hit" content="5 171">
+<meta name="hit" content="5 177">
+<meta name="hit" content="5 183">
+<meta name="hit" content="5 189">
+<meta name="hit" content="5 195">
+<meta name="hit" content="5 201">
+<meta name="hit" content="5 207">
+<meta name="hit" content="5 225">
+<meta name="hit" content="5 231">
+<meta name="hit" content="5 237">
+<meta name="hit" content="5 243">
+<meta name="hit" content="5 249">
+<meta name="hit" content="5 255">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.s { overflow: auto; height: 30px; width: 100px; }
+.i { height: 60px; width: 200px; }
+.z { height: 10px; }
+::scroll-marker-group { height: 12px; }
+::scroll-marker { content: 'm'; display: inline-block; width: 20px; height: 10px; vertical-align: top; }
+.s::scroll-button(*), #n1::scroll-button(*) { display: block; width: 30px; height: 6px; margin: 0; padding: 0; border: 0; font: 6px/6px Ahem; content: 'b'; }
+#s2 { scroll-marker-group: before; }
+#s3::scroll-button(*) { content: none; }
+#s3::scroll-button(down) { content: 'd'; }
+#s4 { writing-mode: vertical-rl; }
+#s4::scroll-button(left) { width: 50px; }
+#s5::scroll-button(*) { display: inline-block; vertical-align: top; }
+</style>
+<div class=s id=s1><div class=i id=a1></div></div><div class=z id=z1></div>
+<div class=s id=s2><div class=i id=a2></div></div><div class=z id=z2></div>
+<div class=s id=s3><div class=i id=a3></div></div><div class=z id=z3></div>
+<div class=s id=s4><div class=i id=a4></div></div><div class=z id=z4></div>
+<div class=s id=s5><div class=i id=a5></div></div><div class=z id=z5></div>
+<div class=z id=n1></div><div class=z id=z6></div>

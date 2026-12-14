@@ -1,0 +1,68 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>scroll-marker-group</title>
+<meta name="spec" content="css-overflow-5 #scroll-marker-group-property">
+<meta name="assert" content="A marker group is a block box beside its scroll container, holding the markers of what it scrolls.">
+<meta name="hit" content="5 35">
+<meta name="hit" content="25 35">
+<meta name="hit" content="45 35">
+<meta name="hit" content="65 35">
+<meta name="hit" content="5 55">
+<meta name="hit" content="25 55">
+<meta name="hit" content="45 55">
+<meta name="hit" content="65 55">
+<meta name="hit" content="5 85">
+<meta name="hit" content="25 85">
+<meta name="hit" content="45 85">
+<meta name="hit" content="65 85">
+<meta name="hit" content="5 90">
+<meta name="hit" content="25 90">
+<meta name="hit" content="45 90">
+<meta name="hit" content="65 90">
+<meta name="hit" content="5 125">
+<meta name="hit" content="25 125">
+<meta name="hit" content="45 125">
+<meta name="hit" content="65 125">
+<meta name="hit" content="5 150">
+<meta name="hit" content="25 150">
+<meta name="hit" content="45 150">
+<meta name="hit" content="65 150">
+<meta name="hit" content="5 185">
+<meta name="hit" content="25 185">
+<meta name="hit" content="45 185">
+<meta name="hit" content="65 185">
+<meta name="hit" content="5 215">
+<meta name="hit" content="25 215">
+<meta name="hit" content="45 215">
+<meta name="hit" content="65 215">
+<meta name="hit" content="5 235">
+<meta name="hit" content="25 235">
+<meta name="hit" content="45 235">
+<meta name="hit" content="65 235">
+<meta name="hit" content="5 245">
+<meta name="hit" content="25 245">
+<meta name="hit" content="45 245">
+<meta name="hit" content="65 245">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.s { overflow: auto; height: 30px; width: 100px; }
+.i { height: 30px; width: 80px; }
+.z { height: 10px; }
+::scroll-marker-group { height: 12px; }
+::scroll-marker { content: 'm'; display: inline-block; width: 20px; height: 10px; vertical-align: top; }
+#s1 { scroll-marker-group: after; }
+#s2 { scroll-marker-group: before; margin: 5px 0; }
+#s2::scroll-marker-group { margin: 3px 0; }
+#s3 { scroll-marker-group: after; }
+#s3::scroll-marker-group { height: auto; }
+#s4 { scroll-marker-group: after; display: inline-block; vertical-align: top; }
+#s4::scroll-marker-group { display: inline-block; width: 60px; }
+#s5 { scroll-marker-group: after; }
+</style>
+<div class=s id=s1><div class=i id=a1></div><div class=i id=b1></div></div><div class=z id=z1></div>
+<div class=s id=s2><div class=i id=a2></div><div class=i id=b2></div></div><div class=z id=z2></div>
+<div class=s id=s3><div class=i id=a3></div><div class=i id=b3></div></div><div class=z id=z3></div>
+<div id=w4>xx<div class=s id=s4><div class=i id=a4></div></div>yy</div><div class=z id=z4></div>
+<div class=s id=s5><div class=i id=a5></div><div class=i id=b5 style="height:auto"><div class=i id=c5></div></div></div><div class=z id=z5></div>

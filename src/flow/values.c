@@ -79,6 +79,7 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
       {"min-height", &p->min_height},
       {"max-width", &p->max_width},
       {"max-height", &p->max_height},
+      {"scroll-marker-group", &p->scroll_marker_group},
       {"overflow-x", &p->overflow_x},
       {"overflow-y", &p->overflow_y},
       {"scrollbar-gutter", &p->scrollbar_gutter},

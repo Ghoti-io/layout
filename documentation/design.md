@@ -4377,6 +4377,18 @@ the size queries of §12's "Container queries": from the option the container's
 box took in the last layout, and a layout whose answer differs from the one the
 styles read is done again. `container-type: anchored` gives style containment.
 
+*Scroll markers and scroll buttons* (CSS Overflow 5). A scroll container whose
+`scroll-marker-group` is not `none` has a `::scroll-marker-group` box, the sibling
+before or after its own, and a `::scroll-button()` with a `content` is a box
+before it, the buttons after a group that precedes, in the order block-start,
+inline-start, inline-end, block-end. For the root they are its own children: the
+group first or last, the buttons before its content. An element whose
+`::scroll-marker` has a `content` has that box in the group of its nearest scroll
+container along its containing blocks, in tree order, and none where that
+container has no group. A group of an inline-level display is block-level, and
+one of `display: contents` has no box and so no markers. What a marker or a button
+does when activated, and which marker is current, are the host's.
+
 *The top layer* (step 4; CSS Positioned Layout 4) is the caller's ordered list
 of elements (`GLAY_StyledTree`'s `top_layer`): what `showModal()`,
 `showPopover()` and fullscreen put there. An element of it is *rendered* in the

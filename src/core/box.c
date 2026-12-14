@@ -184,7 +184,7 @@ static GLAY_Result append_box(GLAY_BoxTree * tree, GLAY_Box * parent, const GLAY
     fail(error, GLAY_ERR_INVALID, "A box needs the mode that lays it out", "mode");
     return GLAY_ERR_INVALID;
   }
-  if ((int)init->pseudo < (int)GLAY_PSEUDO_NONE || (int)init->pseudo > (int)GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER) {
+  if ((int)init->pseudo < (int)GLAY_PSEUDO_NONE || (int)init->pseudo > (int)GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_BUTTON_BLOCK_END) {
     fail(error, GLAY_ERR_INVALID, "A box's pseudo-element kind is outside the enumeration", "pseudo");
     return GLAY_ERR_INVALID;
   }
@@ -237,6 +237,21 @@ static GLAY_Result append_box(GLAY_BoxTree * tree, GLAY_Box * parent, const GLAY
   tree->count++;
   *out = b;
   return GLAY_OK;
+}
+
+void glay__box_move_to_end(GLAY_Box * box) {
+  GLAY_Box * parent = box->parent;
+  GLAY_Box ** link = &parent->first_child;
+  if (parent->last_child == box) {
+    return;
+  }
+  while (*link != box) {
+    link = &(*link)->next_sibling;
+  }
+  *link = box->next_sibling;
+  box->next_sibling = NULL;
+  parent->last_child->next_sibling = box;
+  parent->last_child = box;
 }
 
 void glay__box_move_after(GLAY_Box * box, GLAY_Box * after) {

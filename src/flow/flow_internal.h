@@ -58,6 +58,7 @@ typedef struct GLAY_FlowProps {
   GMARK_CSS_Property_Id counter_reset, counter_increment, counter_set, quotes;
   GMARK_CSS_Property_Id list_style_type, list_style_image, list_style_position, marker_side;
   GMARK_CSS_Property_Id width, height, min_width, min_height, max_width, max_height;
+  GMARK_CSS_Property_Id scroll_marker_group;
   GMARK_CSS_Property_Id overflow_x, overflow_y, scrollbar_gutter, scrollbar_width;
   GMARK_CSS_Property_Id overflow_clip_margin[4];
   GMARK_CSS_Property_Id contain, content_visibility, contain_intrinsic_width, contain_intrinsic_height, container_type;
@@ -459,6 +460,10 @@ typedef struct GLAY_BlockModeData {
   bool embedded;
   const GLAY_ViewportData * viewport; ///< Whose overflow went to the viewport (that box's own is laid out as `visible`).
 } GLAY_BlockModeData;
+
+static inline bool glay__pseudo_scroll_group(GLAY_Pseudo pseudo) {
+  return pseudo == GLAY_PSEUDO_SCROLL_MARKER_GROUP || pseudo == GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_MARKER_GROUP;
+}
 
 /** Whether a pseudo-element is a ::marker: a list item's (an element, a details' slot or its default summary), or a list item ::before's or ::after's. */
 static inline bool glay__pseudo_marker(GLAY_Pseudo pseudo) {

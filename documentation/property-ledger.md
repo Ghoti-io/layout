@@ -11,7 +11,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 155 |
 | none | 153 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 227 |
+| implemented | 229 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 252 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -683,7 +683,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `scroll-margin-left` | css-scroll-snap | none | - | - |  | yes | snapping is the caller's scrolling |
 | `scroll-margin-right` | css-scroll-snap | none | - | - |  | yes | snapping is the caller's scrolling |
 | `scroll-margin-top` | css-scroll-snap | none | - | - |  | yes | snapping is the caller's scrolling |
-| `scroll-marker-group` | css-overflow-5 | layout | 4 | - | refused |  | scroll markers generate boxes (::scroll-marker-group); Chromium 156 lays them out and Firefox 158 does not (WPT, probed 2026-12-05), so Chromium is the one oracle (Corey, 2026-12-05) |
+| `scroll-marker-group` | css-overflow-5 | layout | 4 | - | implemented (not-a-length, not-a-length) |  | scroll markers generate boxes (::scroll-marker-group); Chromium 156 lays them out and Firefox 158 does not (WPT, probed 2026-12-05), so Chromium is the one oracle (Corey, 2026-12-05) |
 | `scroll-padding` | css-scroll-snap | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `scroll-padding-block` | css-scroll-snap | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `scroll-padding-block-end` | css-scroll-snap | none | - | - |  | yes | snapping is the caller's scrolling |
@@ -698,7 +698,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `scroll-snap-align` | css-scroll-snap | none | - | - |  |  | snapping is the caller's scrolling, from fragment geometry |
 | `scroll-snap-stop` | css-scroll-snap | none | - | - |  |  | snapping is the caller's scrolling, from fragment geometry |
 | `scroll-snap-type` | css-scroll-snap | none | - | - |  |  | snapping is the caller's scrolling, from fragment geometry |
-| `scroll-target-group` | css-overflow-5 | layout | 4 | - | refused |  | scroll markers generate boxes (::scroll-marker-group); Chromium 156 lays them out and Firefox 158 does not (WPT, probed 2026-12-05), so Chromium is the one oracle (Corey, 2026-12-05) |
+| `scroll-target-group` | css-overflow-5 | layout | 4 | - | implemented (not-a-length, not-a-length) |  | scroll markers generate boxes (::scroll-marker-group); Chromium 156 lays them out and Firefox 158 does not (WPT, probed 2026-12-05), so Chromium is the one oracle (Corey, 2026-12-05) |
 | `scroll-timeline` | scroll-animations | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `scroll-timeline-axis` | scroll-animations | none | - | - |  |  | animation; markup gives the computed style at a moment |
 | `scroll-timeline-name` | scroll-animations | none | - | - |  |  | animation; markup gives the computed style at a moment |

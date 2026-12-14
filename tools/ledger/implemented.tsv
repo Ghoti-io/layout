@@ -230,3 +230,6 @@ position-area	not-a-length	not-a-length
 position-try-fallbacks	not-a-length	not-a-length
 position-try-order	not-a-length	not-a-length
 position-visibility	not-a-length	not-a-length
+# `scroll-target-group` makes no box and moves none: it says which links a host's marker activation groups.
+scroll-marker-group	not-a-length	not-a-length
+scroll-target-group	not-a-length	not-a-length

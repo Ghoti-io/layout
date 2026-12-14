@@ -305,7 +305,7 @@ TEST(MarkupTree, AStyleIsAskedOfARenderedElement) {
   EXPECT_EQ(t->style(t->user, text, GLAY_PSEUDO_NONE, &s, &v, &e), GLAY_ERR_INVALID);
   EXPECT_STREQ(e.field, "node");
   e = GLAY_Error{};
-  EXPECT_EQ(t->style(t->user, p.el("#a"), static_cast<GLAY_Pseudo>(GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER + 1), &s, &v, &e), GLAY_ERR_INVALID);
+  EXPECT_EQ(t->style(t->user, p.el("#a"), static_cast<GLAY_Pseudo>(GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_BUTTON_BLOCK_END + 1), &s, &v, &e), GLAY_ERR_INVALID);
   EXPECT_STREQ(e.field, "pseudo");
   EXPECT_EQ(t->style(t->user, p.el("#a"), static_cast<GLAY_Pseudo>(-1), &s, &v, &e), GLAY_ERR_INVALID);
   EXPECT_EQ(t->style(t->user, p.el("#a"), GLAY_PSEUDO_NONE, nullptr, &v, nullptr), GLAY_ERR_INVALID);
