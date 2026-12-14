@@ -163,6 +163,12 @@ TEST(Cssom, ValuesAreNotScaledByZoom) {
   EXPECT_EQ(d.read("#a", "padding-left"), "3px");
   EXPECT_EQ(d.read("#a", "top"), "4px");
   EXPECT_EQ(d.read("#a", "line-height"), "32px");
+  // A margin, and the inset of a sticky box, which is answered from the style and not from where the box was put.
+  Doc s("<div id=s><div id=t></div></div>",
+      "#s{overflow:hidden;height:100px} #t{zoom:2;position:sticky;top:4px;margin-left:3px;width:10px;height:10px}");
+  s.lay();
+  EXPECT_EQ(s.read("#t", "top"), "4px");
+  EXPECT_EQ(s.read("#t", "margin-left"), "3px");
 }
 
 TEST(Cssom, APseudoElementHasItsOwn) {
