@@ -494,6 +494,26 @@ TEST(Position, StickyShiftsFollowTheScrollOffset) {
   EXPECT_TRUE(shifted(glay_layout_result_fragment(s.result), 50).empty());
 }
 
+// Where content alignment starts a scroller at the far end of its content, its offsets run from -block_start_reach to
+// what is left past the initial position, and sticky boxes are resolved over that range.
+TEST(Position, StickyShiftsOfAScrollerThatStartsAtItsEnd) {
+  Page p("<div id=s><div id=w><div id=t></div></div></div>",
+      std::string(kBase) + "#s{width:100px;height:100px;overflow:hidden;align-content:end}#w{height:120px}"
+                           "#t{position:sticky;top:0;height:20px}");
+  Context cx(p);
+  Seen s;
+  ASSERT_NO_FATAL_FAILURE(s.lay(cx));
+  EXPECT_EQ(s.at(p.el("#t")), R(0, -20, 100, 20)); // above the scrollport at the initial position
+  const GLAY_Fragment * scroller = s.fragments[p.el("#s")], * t = s.fragments[p.el("#t")];
+  ASSERT_EQ(glay_unit_to_px(glay_fragment_scroll(scroller)->block_start_reach), 20);
+  const struct {
+    double offset, shift;
+  } cases[] = {{0, 20}, {-5, 15}, {-20, 0}, {-30, 0}, {10, 20}};
+  for (const auto & k : cases) {
+    EXPECT_EQ(shifted(scroller, k.offset)[t], k.shift) << k.offset;
+  }
+}
+
 // A positioned inline box in an initial letter, the letter's own box or one in it, contains what it holds: its
 // fragments are in the letter's, not on a line. (Neither pinned browser makes a letter of a box holding such a box.)
 TEST(Position, APositionedInlineBoxInAnInitialLetterIsAContainingBlock) {

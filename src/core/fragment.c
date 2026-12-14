@@ -2634,14 +2634,18 @@ GLAY_Result glay_fragment_sticky_shifts(const GLAY_Fragment * fragment, const GL
     return GLAY_OK;
   }
   if (scroll && glay_fragment_scrolling_area(fragment, &area)) {
+    /* The offsets are from the initial position, which content alignment can have `block_start_reach` past the start
+       of the scrolling area in the block axis. */
+    GLAY_Unit before = fragment->scroll.block_start_reach;
     GLAY_Unit range_i = glay_unit_max_of(glay_unit_sub(area.size.inline_size, fragment->scroll.scrollport.size.inline_size,
         &clamped), glay_unit_zero());
-    GLAY_Unit range_b = glay_unit_max_of(glay_unit_sub(area.size.block_size, fragment->scroll.scrollport.size.block_size,
-        &clamped), glay_unit_zero());
+    GLAY_Unit range_b = glay_unit_max_of(glay_unit_sub(glay_unit_sub(area.size.block_size,
+        fragment->scroll.scrollport.size.block_size, &clamped), before, &clamped), glay_unit_zero());
     content_moves(gmark_css_flow_inline_side(&fragment->flow, true),
         glay_unit_min_of(glay_unit_max_of(scroll->inline_offset, glay_unit_zero()), range_i), &mx, &my, &clamped);
     content_moves(gmark_css_flow_block_side(&fragment->flow, true),
-        glay_unit_min_of(glay_unit_max_of(scroll->block_offset, glay_unit_zero()), range_b), &mx, &my, &clamped);
+        glay_unit_min_of(glay_unit_max_of(scroll->block_offset, glay_unit_sub(glay_unit_zero(), before, &clamped)), range_b),
+        &mx, &my, &clamped);
   }
   /* Three arrays of the entries, one allocation. */
   at.shift = (GLAY_Unit (*)[2])fragment->allocator->calloc_fn(fragment->allocator->ctx, l->count, 3 * sizeof *at.shift);
