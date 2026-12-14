@@ -4285,6 +4285,10 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
       return r;
     }
   }
+  /* What the viewport scrolls over is the initial containing block itself where the root generates no box. */
+  area.offset.inline_offset = zero;
+  area.offset.block_offset = zero;
+  area.size = l->icb;
   while (l->solving) {
     const GLAY_Fragment * rf;
     GLAY_LogicalOffset at;

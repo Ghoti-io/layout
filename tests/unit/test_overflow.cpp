@@ -110,6 +110,19 @@ const std::string kBase = "body{font:20px/1 Ahem}";
 
 } // namespace
 
+TEST(Overflow, ARootWithNoBoxLeavesTheViewportsOverflowItsOwn) {
+  // Nothing is in the initial containing block, so what it scrolls over is itself.
+  Page p("<div></div>", "html{display:none}");
+  Context cx(p);
+  Laid l;
+  lay(cx, l);
+  GLAY_LogicalRect o = glay_fragment_overflow(l.icb());
+  EXPECT_EQ(glay_unit_to_px(o.offset.inline_offset), 0);
+  EXPECT_EQ(glay_unit_to_px(o.offset.block_offset), 0);
+  EXPECT_EQ(glay_unit_to_px(o.size.inline_size), 1280);
+  EXPECT_EQ(glay_unit_to_px(o.size.block_size), 800);
+}
+
 // ---- the scrollbar gutters ----
 
 // A `scroll` scrollbar always takes its gutter, between the border and the padding (CSS Overflow 3, scrollbar-gutter):
