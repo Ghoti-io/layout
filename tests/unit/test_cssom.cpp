@@ -186,8 +186,7 @@ TEST(Cssom, TrimmedMarginsAreZeroWithThoseCollapsedIntoThem) {
 TEST(Cssom, BeforeALayoutAndAfterClearingItUsedValuesAreUnsupported) {
   Doc d("<div id=a></div>");
   EXPECT_EQ(d.read("#a", "width"), kUnsupported);
-  // markup makes a computed declaration whole, so a used value that cannot be given fails every read of the element.
-  EXPECT_EQ(d.read("#a", "display"), kUnsupported);
+  EXPECT_EQ(d.read("#a", "display"), "block");
   d.lay();
   EXPECT_EQ(d.read("#a", "width"), "1280px");
   EXPECT_TRUE(glay_cssom_element_rendered(d.cssom.c, d.page.el("#a")));
@@ -210,6 +209,19 @@ TEST(Cssom, ARefusedElementAndWhatIsUnderItAreUnsupported) {
   EXPECT_EQ(d.read("#g", "width"), kUnsupported);
   EXPECT_EQ(d.read("#a", "width"), kUnsupported);
   EXPECT_EQ(d.read("#b", "width"), "1280px");
+}
+
+TEST(Cssom, ARefusedPropertyLeavesTheOthersReadable) {
+  Doc d("<div id=g></div>", "#g{display:grid;color:rgb(1,2,3);min-width:5px}", false, false);
+  d.lay();
+  // Layout's refusals are of used values, one property each: the grid's tracks and, the box not being built, its
+  // sizes and margins. A shorthand holding one is refused with it.
+  for (const char * name : {"grid-template-rows", "grid-template-columns", "width", "margin-left", "margin"}) {
+    EXPECT_EQ(d.read("#g", name), kUnsupported) << name;
+  }
+  EXPECT_EQ(d.read("#g", "display"), "grid");
+  EXPECT_EQ(d.read("#g", "color"), "rgb(1, 2, 3)");
+  EXPECT_EQ(d.read("#g", "min-width"), "5px");
 }
 
 TEST(Cssom, SkippedContentsAreUnsupportedUnlessLaidOut) {

@@ -31,7 +31,8 @@
  * **What is answered from.** Every value comes from the last layout given, by element and pseudo-element: an element
  * that had no box in it has the computed value, and one added since has too. A host that answers script lays out and
  * gives the result again before a read that must see a change (a browser "flushes layout" there). Before any layout is
- * given, a used value is ::GMARK_CSS_E_UNSUPPORTED. The callbacks run no layout and are safe to call while markup
+ * given, a used value is ::GMARK_CSS_E_UNSUPPORTED. markup refuses the property asked for alone, so the element's
+ * other properties still read. The callbacks run no layout and are safe to call while markup
  * computes a style.
  *
  * **What it keeps.** The layout result given is referenced until the next one; the context, its styled tree and the

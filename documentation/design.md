@@ -4570,10 +4570,12 @@ under one, and one in contents a box skips (`content-visibility`, a closed
 `details`). CSSOM's resolved values are of elements "being rendered", which
 skipped contents are, so a context made with
 `GLAY_ContextOptions::lay_out_skipped_contents` lays them out, visually
-suppressed and with nothing to scroll to, and they are answered. Before the first layout every
-used value is unsupported. markup makes a computed declaration whole, so where
-one used value of an element is unsupported, every read of that element's
-computed style fails.
+suppressed and with nothing to scroll to, and they are answered. Before the
+first layout every used value is unsupported. A refusal is of one property:
+markup fails a read of it, of its origin or of a shorthand that holds it,
+leaves it out of `cssText`, and answers every other property of the element. A
+refused view timeline (below) is not a used value, and fails every read of the
+element that asks for it.
 
 ### Timelines
 
