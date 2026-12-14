@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>top-layer-inert</title>
+<meta name="spec" content="css-position-4 #painting-order; HTML inert subtrees">
+<meta name="assert" content="A popover shown after a modal dialog, and outside it, is painted over the dialog; one inside the dialog is hit.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+[popover], dialog { margin: 0; border: 0; padding: 0; width: 100px; height: 100px; inset: auto; }
+#m { left: 0; top: 0; max-width: none; max-height: none; }
+#in { left: 50px; top: 50px; }
+#out { left: 20px; top: 20px; }
+</style>
+<meta name="top-layer" content="modal m">
+<meta name="top-layer" content="popover in">
+<meta name="top-layer" content="popover out">
+<meta name="hit" content="10 10">
+<meta name="hit" content="30 30">
+<meta name="hit" content="60 60">
+<meta name="hit" content="130 130">
+<meta name="hit" content="300 300">
+<dialog id=m><div id=in popover=manual></div></dialog>
+<div id=out popover=manual></div>
+<div id=under style="height:400px"></div>

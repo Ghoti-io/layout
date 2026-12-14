@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>top-layer-modal</title>
+<meta name="spec" content="css-position-4 #top-layer; css-position-4 #painting-order; HTML 15.3 dialog">
+<meta name="assert" content="A modal dialog is laid out in the viewport, centered by the user agent's rules, whatever holds its element, and is painted over its backdrop and the document.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+#a { position: relative; left: 100px; top: 50px; width: 10px; height: 10px; overflow: hidden; transform: translate(5px); z-index: 1; }
+#over { position: absolute; left: 0; top: 0; width: 800px; height: 100px; z-index: 2147483647; }
+#in { width: 100px; height: 40px; }
+#abs { position: absolute; right: 0; bottom: 0; width: 10px; height: 10px; }
+#pc { width: 50%; height: 4px; }
+</style>
+<meta name="top-layer" content="modal d">
+<meta name="hit" content="400 300">
+<meta name="hit" content="5 5">
+<meta name="hit" content="400 50">
+<meta name="hit" content="700 500">
+<meta name="hit" content="460 325">
+<meta name="hit" content="110 55">
+<div id=over></div>
+<div id=a><dialog id=d><div id=in></div><div id=pc></div><div id=abs></div></dialog></div>
+<p id=after>XXX</p>

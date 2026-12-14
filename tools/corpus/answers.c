@@ -301,6 +301,42 @@ typedef struct Declared {
   size_t hit_count;
 } Declared;
 
+/* The top layer the case being answered declares, in order (`<meta name="top-layer">`). */
+typedef struct Top {
+  const GMARK_Tree_Node * node;
+  bool modal;
+} Top;
+
+static Top g_top[64];
+static size_t g_top_count;
+
+static const Top * top_of(const GMARK_Tree_Node * n) {
+  for (size_t i = 0; i < g_top_count; i++) {
+    if (g_top[i].node == n) {
+      return &g_top[i];
+    }
+  }
+  return NULL;
+}
+
+/* Positioned Layout 4: an element of the top layer gets the `overlay: auto` of the user agent. */
+static bool in_top_layer(void * user, GMARK_CSS_Element_Handle element) {
+  (void)user;
+  return top_of((const GMARK_Tree_Node *)element) != NULL;
+}
+
+/* `:modal` and `:popover-open` of what showModal() and showPopover() showed. */
+static uint64_t shown_state(void * user, const GMARK_Tree_Node * element) {
+  const Top * t = top_of(element);
+  (void)user;
+  return !t ? 0 : t->modal ? GMARK_CSS_STATE_MODAL : GMARK_CSS_STATE_POPOVER_OPEN;
+}
+
+static const GMARK_Tree_Node * top_element(void * user, size_t index) {
+  (void)user;
+  return index < g_top_count ? g_top[index].node : NULL;
+}
+
 /* The next node in preorder below `top`, or NULL. */
 static GMARK_Tree_Node * next_in_document(GMARK_Tree_Node * n) {
   GMARK_Tree_Node * next = gmark_tree_node_first_child(n);
@@ -324,6 +360,43 @@ static GMARK_Tree_Node * element_by_id(GMARK_Tree_Document * markup, const char 
   return NULL;
 }
 
+/* Shows what the case declares in the top layer, before any style is computed: a modal dialog gets the `open`
+   attribute showModal() sets. */
+static void read_top_layer(GMARK_Tree_Document * markup, const char * file) {
+  g_top_count = 0;
+  for (GMARK_Tree_Node * n = gmark_tree_document_root(markup); n; n = next_in_document(n)) {
+    GMARK_Tree_Attribute name, content;
+    const char * local;
+    char text[128], kind[16], id[64];
+    GMARK_Tree_Node * e;
+    if (gmark_tree_node_kind(n) != GMARK_TREE_KIND_ELEMENT) {
+      continue;
+    }
+    local = gmark_tree_element_local_name(n);
+    if (!local || strcmp(local, "meta") != 0 || !gmark_tree_element_get_attribute(n, NULL, "name", &name) ||
+        name.value_length != 9 || memcmp(name.value, "top-layer", 9) != 0 ||
+        !gmark_tree_element_get_attribute(n, NULL, "content", &content)) {
+      continue;
+    }
+    if (content.value_length >= sizeof text) {
+      die("a top-layer declaration is too long", file);
+    }
+    memcpy(text, content.value, content.value_length);
+    text[content.value_length] = '\0';
+    if (sscanf(text, "%15s %63s", kind, id) != 2 || (strcmp(kind, "modal") != 0 && strcmp(kind, "popover") != 0) ||
+        !(e = element_by_id(markup, id, strlen(id))) || g_top_count == sizeof g_top / sizeof g_top[0]) {
+      die("not a top-layer declaration", file);
+    }
+    g_top[g_top_count].node = e;
+    g_top[g_top_count].modal = strcmp(kind, "modal") == 0;
+    g_top_count++;
+    if (strcmp(kind, "modal") == 0 &&
+        gmark_tree_element_set_attribute(e, NULL, NULL, "open", "", 0) != GMARK_TREE_OK) {
+      die("could not open a dialog", file);
+    }
+  }
+}
+
 /* Reads the case's <meta> declarations (corpus.py checks their syntax). */
 static Declared read_declarations(GMARK_Tree_Document * markup, const char * file) {
   Declared d;
@@ -343,7 +416,7 @@ static Declared read_declarations(GMARK_Tree_Document * markup, const char * fil
       continue;
     }
     if (name.value_length == 9 && memcmp(name.value, "top-layer", 9) == 0) {
-      d.unbuilt = "the top layer (4.6)";
+      continue; /* read_top_layer() */
     }
     else if (name.value_length == 3 && memcmp(name.value, "hit", 3) == 0) {
       HitPoint h;
@@ -660,7 +733,12 @@ static void place_all(const GLAY_Fragment * root, const Declared * declared, Pla
       if (glay_logical_to_physical(flow, pw, ph, &lr, &pr, &clamped) != GLAY_OK) {
         die("a fragment's rectangle does not map to physical", NULL);
       }
-      int32_t back_x = scroll_x, back_y = scroll_y; /* how far it is painted back: by the scroll, less its sticky shift */
+      /* How far it is painted back: by the scroll, less its sticky shift; a box fixed to the viewport not at all. */
+      int32_t back_x = scroll_x, back_y = scroll_y;
+      if (glay_fragment_child_fixed(fr.f, i)) {
+        back_x = 0;
+        back_y = 0;
+      }
       for (size_t s = 0; s < shifts.count; s++) {
         if (shifts.items[s].fragment == k) {
           back_x -= shifts.items[s].x;
@@ -1276,6 +1354,27 @@ static void hits_order(Hit * hits, size_t count) {
   }
 }
 
+/* Whether a modal dialog leaves `e` inert (HTML, "inert subtrees"): the topmost one's flat-tree descendants alone
+   are not, and an inert element is not hit. */
+static bool inert(const GMARK_Tree_Node * e) {
+  const GMARK_Tree_Node * modal = NULL;
+  for (size_t i = g_top_count; i-- > 0;) {
+    if (g_top[i].modal) {
+      modal = g_top[i].node;
+      break;
+    }
+  }
+  if (!modal) {
+    return false;
+  }
+  for (const GMARK_Tree_Node * n = e; n; n = gmark_tree_node_parent(n)) {
+    if (n == modal) {
+      return false;
+    }
+  }
+  return true;
+}
+
 /* The `hits` member of an answer: for each point the case declares, the ids of the elements there, topmost first, as
    `elementsFromPoint()` lists them (CSSOM View): the paint order walked from its end. */
 static void print_hits(const GLAY_Context * context, const GLAY_LayoutResult * result, const Declared * declared,
@@ -1315,7 +1414,7 @@ static void print_hits(const GLAY_Context * context, const GLAY_LayoutResult * r
       double left, top;
       const GMARK_Tree_Node * e;
       if ((it->kind != GLAY_PAINT_DECORATIONS && it->kind != GLAY_PAINT_CONTENT && it->kind != GLAY_PAINT_TEXT) ||
-          !hittable(it->box, visibility, pointer_events) || !(e = element_of(it->box)) ||
+          !hittable(it->box, visibility, pointer_events) || !(e = element_of(it->box)) || inert(e) ||
           !through(list, it->node, declared, &shifts, declared->hits[h].x, declared->hits[h].y, &at)) {
         continue;
       }
@@ -1534,6 +1633,8 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
   GMARK_CSSOM_Document * doc = NULL;
   GMARK_CSSOM_Markup_Options bo;
   GMARK_CSSOM_Markup_Binding * binding = NULL;
+  GMARK_CSS_Markup_Options shown;
+  GMARK_CSS_Element_Interface elements;
   GMARK_CSS_Registry * registry = NULL;
   GLAY_MarkupTreeOptions to;
   GLAY_MarkupTree * adapter = NULL;
@@ -1559,13 +1660,18 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
   gmark_html_result_free(&hr);
   mode = gmark_tree_document_mode(markup);
 
-  if (gmark_css_registry_new(NULL, &registry) != GMARK_CSS_OK || gmark_css_markup_adapter_new(markup, NULL, &css) != GMARK_CSS_OK) {
+  read_top_layer(markup, path);
+  memset(&shown, 0, sizeof shown);
+  shown.state = shown_state;
+  if (gmark_css_registry_new(NULL, &registry) != GMARK_CSS_OK || gmark_css_markup_adapter_new(markup, &shown, &css) != GMARK_CSS_OK) {
     die(path, "the CSS adapter");
   }
   mo = gmark_css_markup_match_options(css);
   config = gmark_cssom_config_default();
   config.registry = registry;
-  config.element_interface = gmark_css_markup_interface(css);
+  elements = *gmark_css_markup_interface(css);
+  elements.top_layer = in_top_layer;
+  config.element_interface = &elements;
   config.match_options = &mo;
   config.tree_version = &gmark_cssom_markup_tree_version;
   config.tree_version_user = markup; /* no element_state: every element is rendered */
@@ -1597,6 +1703,7 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
   to.root = embedded.root;
   to.replaced = &caller_replaced;
   to.image = &caller_image;
+  to.top_layer = top_element;
   Declared declared = read_declarations(markup, path);
   memset(&error, 0, sizeof error);
   if (glay_markup_tree_create(&to, &adapter, &error) != GLAY_OK) {

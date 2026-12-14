@@ -11,7 +11,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 155 |
 | none | 153 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 219 |
+| implemented | 220 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 252 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -580,7 +580,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `overflow-wrap` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `overflow-x` | css-overflow | layout | 3 | 5 | implemented (not-a-length, not-a-length) |  |  |
 | `overflow-y` | css-overflow | layout | 3 | 5 | implemented (not-a-length, not-a-length) |  |  |
-| `overlay` | css-position-4 | layout | 4 | 5 | refused |  | the top layer is painted above the document |
+| `overlay` | css-position-4 | layout | 4 | 5 | implemented (not-a-length, not-a-length) |  | the top layer is painted above the document |
 | `overscroll-behavior` | css-overscroll | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `overscroll-behavior-block` | css-overscroll | none | - | - |  |  | scrolling behavior is the caller's |
 | `overscroll-behavior-inline` | css-overscroll | none | - | - |  |  | scrolling behavior is the caller's |

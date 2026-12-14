@@ -98,6 +98,9 @@ GLAY_Box * glay__box_line_twin(const GLAY_Box * box);
    an atomic initial letter), every value it has taken: its automatic block size is the letter's (inline.c,
    glay__inline_letter_block()), and its line places it as the letter. Its line twin is marked with it. */
 void glay__box_set_atomic_letter(GLAY_Box * box);
+/** Make `box` one of the top layer (CSS Positioned Layout 4), painted at `rank` among them, from 1; 0: not one. */
+void glay__box_set_top(GLAY_Box * box, uint32_t rank);
+uint32_t glay__box_top(const GLAY_Box * box);
 bool glay__box_atomic_letter(const GLAY_Box * box);
 /* Set a box's generated text (box.h, glay_box_text()) to a copy of `length` bytes. ::GLAY_ERR_OOM leaves it as it was. */
 GLAY_Result glay__box_set_text(GLAY_Box * box, const char * utf8, size_t length, GLAY_Error * error);

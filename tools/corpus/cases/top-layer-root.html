@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>top-layer-root</title>
+<meta name="spec" content="css-position-4 #top-layer; css-position-4 #top-styling">
+<meta name="assert" content="A document element shown as a popover is in the top layer.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+html { font: 10px/10px Ahem; border: 0; padding: 0; margin: 0; width: 300px; height: 200px; inset: 10px auto auto 20px; }
+#a { width: 50%; height: 30px; }
+#b { position: absolute; right: 0; bottom: 0; width: 10px; height: 10px; }
+</style>
+<meta name="top-layer" content="popover r">
+<meta name="hit" content="25 15">
+<meta name="hit" content="5 5">
+<meta name="hit" content="315 205">
+<html id=r popover=manual>
+<div id=a></div>
+<div id=b></div>

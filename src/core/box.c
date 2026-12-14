@@ -63,6 +63,7 @@ struct GLAY_Box {
   GLAY_BoxSkip skip;           /* whether it skips its contents, and its last remembered size (box_internal.h) */
   const GLAY_Box * split_in;   /* a block-level box's innermost split inline box (box_internal.h); NULL: none */
   uint8_t out_of_flow;         /* GLAY_OutOfFlowBox (box_internal.h) */
+  uint32_t top; /* a box of the top layer: its rank in painting it, from 1; 0 for one that is not */
 };
 
 typedef struct Chunk {
@@ -428,6 +429,14 @@ void glay__box_set_line_twin(GLAY_Box * box, GLAY_Box * twin) {
 
 GLAY_Box * glay__box_line_twin(const GLAY_Box * box) {
   return box ? box->line_twin : NULL;
+}
+
+void glay__box_set_top(GLAY_Box * box, uint32_t rank) {
+  box->top = rank;
+}
+
+uint32_t glay__box_top(const GLAY_Box * box) {
+  return box->top;
 }
 
 void glay__box_set_atomic_letter(GLAY_Box * box) {

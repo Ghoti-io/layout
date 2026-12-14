@@ -1003,6 +1003,12 @@ GLAY_Result glay__counters_pseudo(GLAY_Counters * c, const GLAY_FlowProps * prop
   if (!content) {
     return fail(error, GLAY_ERR_INTERNAL, "markup has no computed content for a pseudo-element", "content");
   }
+  if (g->pseudo == GLAY_PSEUDO_BACKDROP) {
+    /* CSS Positioned Layout 4: its `content` decides only whether it has a box, which is empty; it is no tree-abiding
+       pseudo-element, so neither content nor counter properties apply to it (CSS Generated Content 3, CSS Lists 3).
+       Both pinned browsers render no content there. */
+    return GLAY_OK;
+  }
   if (g->applies) {
     if ((r = apply(c, props, g->style, g->list_item, error)) != GLAY_OK) {
       return r;

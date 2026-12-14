@@ -84,6 +84,7 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
       {"scrollbar-width", &p->scrollbar_width},
       {"contain", &p->contain},
       {"content-visibility", &p->content_visibility},
+      {"overlay", &p->overlay},
       {"contain-intrinsic-width", &p->contain_intrinsic_width},
       {"contain-intrinsic-height", &p->contain_intrinsic_height},
       {"container-type", &p->container_type},

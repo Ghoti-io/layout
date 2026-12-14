@@ -1,0 +1,47 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>top-layer-popover</title>
+<meta name="spec" content="css-position-4 #top-layer; css-position-4 #top-styling; HTML popover">
+<meta name="assert" content="An element of the top layer is absolutely or fixed positioned and blockified, and with no insets is at the start of the initial containing block.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+[popover] { margin: 0; border: 0; padding: 0; width: 40px; height: 20px; }
+#p1 { inset: auto; position: static; display: inline; }
+#p2 { inset: auto; position: relative; left: 50px; display: contents; }
+#p3 { inset: auto; position: sticky; top: 30px; left: 100px; }
+#p4 { inset: auto; position: absolute; right: 0; bottom: 0; width: calc(100% - 1000px); height: 10%; }
+#p5 { inset: 100px auto auto 0; width: auto; height: auto; }
+#p6 { inset: auto; top: 130px; position: absolute; display: flow-root; }
+#p7 { inset: auto; top: 160px; display: inline-block; }
+#c5 { width: 30px; height: 10px; }
+#p8 { inset: auto; position: fixed; margin-left: 200px; }
+#spacer { height: 2000px; }
+</style>
+<meta name="top-layer" content="popover p1">
+<meta name="top-layer" content="popover p2">
+<meta name="top-layer" content="popover p3">
+<meta name="top-layer" content="popover p4">
+<meta name="top-layer" content="popover p5">
+<meta name="top-layer" content="popover p6">
+<meta name="top-layer" content="popover p7">
+<meta name="top-layer" content="popover p8">
+<meta name="scroll" content="(viewport) 0 7">
+<meta name="hit" content="5 3">
+<meta name="hit" content="55 3">
+<meta name="hit" content="105 25">
+<meta name="hit" content="700 580">
+<meta name="hit" content="5 95">
+<meta name="hit" content="5 125">
+<meta name="hit" content="5 155">
+<meta name="hit" content="205 3">
+<p>XXXX <span id=p1 popover=manual>X</span> XX</p>
+<div id=p2 popover=manual></div>
+<div id=p3 popover=manual></div>
+<div id=p4 popover=manual></div>
+<div id=p5 popover=manual><div id=c5></div></div>
+<div id=p6 popover=manual></div>
+<div id=p7 popover=manual></div>
+<div id=p8 popover=manual></div>
+<div id=spacer></div>

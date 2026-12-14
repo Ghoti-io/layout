@@ -232,6 +232,7 @@ typedef enum GLAY_StyledCallback {
   GLAY_STYLED_CB_MEDIA_ASSUMED,
   GLAY_STYLED_CB_URL_SHAPE,
   GLAY_STYLED_CB_ELEMENT_NAME,
+  GLAY_STYLED_CB_TOP_LAYER,
   GLAY_STYLED_CB_COUNT ///< The number of callbacks; not one.
 } GLAY_StyledCallback;
 
@@ -440,6 +441,17 @@ typedef struct GLAY_StyledTree {
    * element.
    */
   const char * (*element_name)(void * user, GLAY_Node element, const char ** namespace_uri);
+  /**
+   * The document's top layer (CSS Positioned Layout 4, "Top Layer"): element `index` of it in its order, the first
+   * painted lowest, and NULL past its end. It holds the elements whose removal is pending too: an element of it is
+   * rendered in the top layer while its computed `overlay` is `auto`. Layout then makes its box, and its
+   * `::backdrop`'s before it, beside the root's: absolutely positioned unless it is `fixed`, blockified, in the
+   * initial containing block or the viewport, its static position that block's start, a stacking context of its own
+   * painted after the document's. Layout asks at every layout and generates its boxes again when the list differs;
+   * an element's `overlay` change is a ::GLAY_CHANGE_STYLE of it. An element appears once. Without it the document
+   * has no top layer.
+   */
+  GLAY_Node (*top_layer)(void * user, size_t index);
 } GLAY_StyledTree;
 
 /** @brief The name of a callback ("root", "parent", ...); "unknown" for a number that is not one. Static. */
@@ -451,8 +463,8 @@ GLAY_API bool glay_styled_tree_has(const GLAY_StyledTree * tree, GLAY_StyledCall
 /**
  * @brief Check the table: it is there, its `size` holds at least `size` and `user`, and every callback a layout needs
  * (all but `replaced`, `html_name`, `counter_style`, `lang`, `image`, `html_rendering`, `style_with_parents`,
- * `containers`, `container_reads`, `container_style`, `feature_values`, `media_assumed`, `url_shape` and
- * `element_name`) is present.
+ * `containers`, `container_reads`, `container_style`, `feature_values`, `media_assumed`, `url_shape`, `element_name`
+ * and `top_layer`) is present.
  *
  * @param tree The table.
  * @param error Names the first missing callback (::GLAY_Error::field), or NULL.

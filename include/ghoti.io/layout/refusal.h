@@ -122,11 +122,11 @@ typedef bool (*GLAY_TreeRefusalFn)(void * user, GLAY_Node element, GLAY_Pseudo p
  * The walk asks every element under the root, those under an element whose box would not be generated included:
  * which elements generate boxes is box generation's to say, and `display` is itself refused until box generation is
  * built. Of the pseudo-elements it asks ::before and ::after when their `content` is not none (otherwise they make
- * no box: CSS Generated Content 3, `content: none`), and for the root also ::first-letter and ::first-line (the root
+ * no box: CSS Generated Content 3, `content: none`), ::backdrop of the elements of the tree's top layer, and for the
+ * root also ::first-letter and ::first-line (the root
  * is a block container while its display, blockified, is still initial). Otherwise ::marker, ::first-letter and
  * ::first-line are not asked: they are made only for a list item or a block container, which a display that is not
- * initial makes, and that display is itself refused; ::backdrop only for an element in the top layer, which
- * positioning decides. Box generation asks each where it makes it. Each style is released after it is asked. The walk keeps no stack
+ * initial makes, and that display is itself refused. Box generation asks each where it makes it. Each style is released after it is asked. The walk keeps no stack
  * of its own and does not recurse.
  *
  * @param check The check, made with the registry the tree's styles are computed with.

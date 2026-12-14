@@ -62,7 +62,7 @@ typedef struct GLAY_FlowProps {
   GMARK_CSS_Property_Id contain, content_visibility, contain_intrinsic_width, contain_intrinsic_height, container_type;
   GMARK_CSS_Property_Id transform, translate, rotate, scale, transform_origin, transform_box, transform_style;
   GMARK_CSS_Property_Id perspective, perspective_origin;
-  GMARK_CSS_Property_Id filter, backdrop_filter, backface_visibility, will_change;
+  GMARK_CSS_Property_Id filter, backdrop_filter, backface_visibility, will_change, overlay;
   GMARK_CSS_Property_Id offset_path, offset_distance, offset_position, offset_anchor, offset_rotate;
   GMARK_CSS_Property_Id aspect_ratio, frame_sizing, image_orientation, image_resolution, object_view_box, appearance;
   GMARK_CSS_Property_Id font_size;
@@ -399,6 +399,9 @@ typedef enum GLAY_Position {
 } GLAY_Position;
 
 GLAY_Position glay__position(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
+/** The position of `box`: its style's, but a box of the top layer is `fixed` or else `absolute` whatever it says
+    (CSS Positioned Layout 4). */
+GLAY_Position glay__box_position(const GLAY_FlowProps * props, const GLAY_Box * box);
 
 /** Whether `v`, a `will-change` value, names one of the `count` properties of `names` (ASCII case-insensitively). */
 bool glay__will_change_names(const GMARK_CSS_Value * v, const char * const * names, size_t count);

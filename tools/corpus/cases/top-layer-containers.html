@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>top-layer-containers</title>
+<meta name="spec" content="css-conditional-5 #container-queries; css-position-4 #top-layer; css-contain-2 #content-visibility">
+<meta name="assert" content="A top-layer box is inside no ancestor box: container units are not its ancestors containers, percentages are the viewport, and an unrendered ancestor hides it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+#c { container-type: inline-size; width: 100px; height: 100px; transform: translate(1px); filter: blur(0px); }
+[popover], dialog { margin: 0; border: 0; padding: 0; inset: auto; max-width: none; max-height: none; }
+#m { width: 50%; height: 50%; position: fixed; left: 0; top: 0; }
+#in { width: 50cqw; height: 10px; }
+#out { width: 50cqw; height: 10px; }
+#p { width: 50%; height: 10px; position: absolute; left: 0; top: 320px; }
+#h1, #h2, #h3 { width: 20px; height: 20px; left: 0; top: 400px; overflow: visible; }
+#h3 { top: 440px; }
+</style>
+<meta name="top-layer" content="popover p">
+<meta name="top-layer" content="popover h1">
+<meta name="top-layer" content="popover h2">
+<meta name="top-layer" content="popover h3">
+<meta name="top-layer" content="modal m">
+<div id=c><dialog id=m><div id=in></div></dialog><div id=p popover=manual></div><div id=out></div></div>
+<div style="display:none"><div id=h1 popover=manual></div></div>
+<div style="content-visibility:hidden"><div id=h2 popover=manual></div></div>
+<details><div id=h3 popover=manual></div></details>

@@ -333,14 +333,14 @@ static bool classify(Make * m, const GLAY_Box * box, bool root_element) {
     }
     bool in_3d = element != NONE && m->boxes[element].preserves;
     bool inline_box = mode == &env->inl->inline_mode;
-    GLAY_Position position = glay__position(p, style);
+    GLAY_Position position = glay__box_position(p, box);
     bool positioned = position != GLAY_POSITION_STATIC, has_z = false;
     b->preserves = !inline_box && gmark_css_computed_used_preserve_3d(style, b->replaced);
     b->rc = in_3d ? (m->boxes[element].rc != NONE ? m->boxes[element].rc : element) : b->preserves ? index : NONE;
     if (positioned) {
       b->z = z_value(gmark_css_computed_root(style, p->z_index), &has_z);
     }
-    if (root_element || position == GLAY_POSITION_FIXED || position == GLAY_POSITION_STICKY || has_z ||
+    if (root_element || glay__box_top(box) || position == GLAY_POSITION_FIXED || position == GLAY_POSITION_STICKY || has_z ||
         effects(p, style, !inline_box, in_3d, positioned)) {
       b->unit = UNIT_CONTEXT;
     }
@@ -813,7 +813,8 @@ static bool order(Make * m) {
     Child * c;
     size_t above;
     /* (A twin maps to its original and has no number of its own, so each unit is met once.) */
-    if ((b->unit != UNIT_CONTEXT && b->unit != UNIT_CONTAINER) || i == m->root_box) {
+    /* The top layer's boxes are in no context of the document's: they are painted after it (walk()). */
+    if ((b->unit != UNIT_CONTEXT && b->unit != UNIT_CONTAINER) || i == m->root_box || glay__box_top(b->box)) {
       continue;
     }
     above = info_of(m, paint_parent(b->box));
@@ -895,18 +896,15 @@ static bool group(Make * m, size_t u, GLAY_PaintPhase phase, bool begin) {
       first ? first->node : 0, first ? rect_of(first->x, first->y, first->width, first->height) : none);
 }
 
-static bool walk(Make * m) {
+static bool walk_context(Make * m, size_t unit) {
   Frame * stack = NULL, * s;
   size_t depth = 0, cap = 0;
   bool ok = false;
-  if (m->root_box == NONE) {
-    return true;
-  }
   PUSH(m, Frame, stack, depth, cap, s);
   if (!s) {
     return false;
   }
-  *s = (Frame){m->root_box, GLAY_PAINT_PHASE_ROOT, 0, 0, 0};
+  *s = (Frame){unit, GLAY_PAINT_PHASE_ROOT, 0, 0, 0};
   while (depth) {
     Frame * f = &stack[depth - 1];
     const BoxInfo * b = &m->boxes[f->unit];
@@ -1002,6 +1000,62 @@ static bool walk(Make * m) {
   ok = true;
 done:
   m->a->free_fn(m->a->ctx, stack);
+  return ok;
+}
+
+/* A stacking context painted on its own: the document's, or one of the top layer. */
+typedef struct Outer {
+  uint32_t rank; /* 0: the document's */
+  size_t unit;
+} Outer;
+
+static int by_outer(const void * a, const void * b) {
+  uint32_t x = ((const Outer *)a)->rank, y = ((const Outer *)b)->rank;
+  return (x > y) - (x < y);
+}
+
+/* CSS Positioned Layout 4, "paint a document": the root element's stacking context, then each element of the top layer
+   in order, its ::backdrop first. A root element that is itself in the top layer is painted once, over its own
+   ::backdrop. */
+static bool walk(Make * m) {
+  Outer * outer = NULL, * o;
+  size_t count = 0, cap = 0;
+  bool ok = false;
+  if (m->root_box == NONE) {
+    return true;
+  }
+  for (size_t i = 0; i < m->box_count; i++) {
+    uint32_t rank = glay__box_top(m->boxes[i].box);
+    if (i != m->root_box && !rank) {
+      continue;
+    }
+    PUSH(m, Outer, outer, count, cap, o);
+    if (!o) {
+      goto done;
+    }
+    *o = (Outer){i == m->root_box ? 0 : rank, i};
+  }
+  if (count > 1) {
+    qsort(outer, count, sizeof *outer, by_outer);
+  }
+  if (glay__box_top(m->boxes[m->root_box].box) && count > 1) {
+    /* Its ::backdrop, the rank below its own, before the document's. */
+    uint32_t own = glay__box_top(m->boxes[m->root_box].box);
+    for (size_t i = 1; i < count; i++) {
+      if (outer[i].rank == own - 1) {
+        Outer backdrop = outer[i];
+        memmove(&outer[1], &outer[0], i * sizeof *outer);
+        outer[0] = backdrop;
+        break;
+      }
+    }
+  }
+  ok = true;
+  for (size_t i = 0; ok && i < count; i++) {
+    ok = walk_context(m, outer[i].unit);
+  }
+done:
+  m->a->free_fn(m->a->ctx, outer);
   return ok;
 }
 

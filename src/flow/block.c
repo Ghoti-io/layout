@@ -4018,6 +4018,24 @@ static GLAY_Result viewport_solving(const GLAY_ViewportData * vd, ViewportLocal 
   return GLAY_OK;
 }
 
+/* The boxes of the top layer, the initial containing block's beside the root's (CSS Positioned Layout 4): absolutely or
+   fixed positioned, their static position the block's start. */
+static GLAY_Result viewport_top(ViewportLocal * l, const GLAY_Box * root, GLAY_Error * error) {
+  for (const GLAY_Box * b = glay_box_next_sibling(root); b; b = glay_box_next_sibling(b)) {
+    GLAY_Oof e;
+    GLAY_Result r;
+    memset(&e, 0, sizeof e);
+    e.box = b;
+    e.rect.size.inline_size = l->icb.inline_size;
+    e.static_flow = l->flow;
+    e.child = SIZE_MAX;
+    if ((r = glay__oof_add(l->allocator, &l->oof, &e, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  return GLAY_OK;
+}
+
 /* A positioned root: no part of any flow, it is the first box the initial containing block lays out as one it contains,
    its static position the block's start. */
 static GLAY_Result viewport_positioned_root(const GLAY_ViewportData * vd, ViewportLocal * l, const GLAY_Box * root,
@@ -4033,7 +4051,10 @@ static GLAY_Result viewport_positioned_root(const GLAY_ViewportData * vd, Viewpo
   e.static_flow = l->flow;
   e.child = SIZE_MAX;
   l->positioned_root = true;
-  return glay__oof_add(l->allocator, &l->oof, &e, error);
+  if ((r = glay__oof_add(l->allocator, &l->oof, &e, error)) != GLAY_OK) {
+    return r;
+  }
+  return viewport_top(l, root, error);
 }
 
 GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error) {
@@ -4133,7 +4154,7 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
         (r = glay__oof_take(a, &l->oof, res, &l->flow, 0, &l->clamped, error)) != GLAY_OK) {
       return r;
     }
-    if ((r = viewport_solving(vd, l, env, error)) != GLAY_OK) {
+    if ((r = viewport_solving(vd, l, env, error)) != GLAY_OK || (r = viewport_top(l, root, error)) != GLAY_OK) {
       return r;
     }
   }

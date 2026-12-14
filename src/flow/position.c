@@ -27,6 +27,7 @@
  * only where the box and what it holds are painted and what scrollable overflow they make.
  */
 
+#include "../core/box_internal.h"
 #include "flow_internal.h"
 #include "inline_internal.h"
 
@@ -49,6 +50,14 @@ GLAY_Position glay__position(const GLAY_FlowProps * props, const GMARK_CSS_Compu
     }
   }
   return GLAY_POSITION_STATIC;
+}
+
+GLAY_Position glay__box_position(const GLAY_FlowProps * props, const GLAY_Box * box) {
+  GLAY_Position at = glay__position(props, (const GMARK_CSS_Computed_Style *)glay_box_style(box));
+  if (glay__box_top(box) && at != GLAY_POSITION_FIXED) {
+    return GLAY_POSITION_ABSOLUTE;
+  }
+  return at;
 }
 
 /* One inset: `*set` false for `auto`, and for a percentage of an indefinite size. (Markup computes an anchor() on a box

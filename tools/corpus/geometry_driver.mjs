@@ -354,6 +354,9 @@ const MEASURE = `async function () {
   document.fonts.forEach(function (f) { loads.push(f.load().catch(function () { return null; })); });
   await Promise.all(loads);
   await document.fonts.ready;
+  // What a browser decides while it updates the rendering (which \`content-visibility: auto\` boxes are relevant to
+  // the user) is decided before the case is measured.
+  await new Promise(function (frame) { requestAnimationFrame(function () { requestAnimationFrame(frame); }); });
   void document.documentElement.offsetWidth;
   const declared = function (name) {
     return Array.from(document.querySelectorAll('meta[name="' + name + '"]'), function (m) { return m.content; });

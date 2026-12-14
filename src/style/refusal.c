@@ -182,13 +182,27 @@ static bool relay(void * user, const GLAY_PropertyEntry * property) {
   return r->fn(r->user, r->element, r->pseudo, property);
 }
 
-// The pseudo-elements the walk asks: the element's own style, and ::before and ::after when their `content` makes
-// them; for the root also ::first-letter and ::first-line, since the root is a block container with its display
-// still initial (blockified). The others are made by box generation (refusal.h says why that is enough here).
-static const GLAY_Pseudo walked[] = {GLAY_PSEUDO_NONE, GLAY_PSEUDO_BEFORE, GLAY_PSEUDO_AFTER, GLAY_PSEUDO_FIRST_LETTER,
-    GLAY_PSEUDO_FIRST_LINE};
-#define WALKED_ELEMENT 3 // how many of `walked` an element that is not the root has asked
-#define WALKED_ROOT 5
+// The pseudo-elements the walk asks: the element's own style, ::backdrop for an element of the top layer, and
+// ::before and ::after when their `content` makes them; for the root also ::first-letter and ::first-line, since the
+// root is a block container with its display still initial (blockified). The others are made by box generation
+// (refusal.h says why that is enough here).
+static const GLAY_Pseudo walked[] = {GLAY_PSEUDO_NONE, GLAY_PSEUDO_BACKDROP, GLAY_PSEUDO_BEFORE, GLAY_PSEUDO_AFTER,
+    GLAY_PSEUDO_FIRST_LETTER, GLAY_PSEUDO_FIRST_LINE};
+#define WALKED_ELEMENT 4 // how many of `walked` an element that is not the root has asked
+#define WALKED_ROOT 6
+
+static bool in_top_layer(const GLAY_StyledTree * tree, GLAY_Node element) {
+  GLAY_Node at;
+  if (!glay_styled_tree_has(tree, GLAY_STYLED_CB_TOP_LAYER)) {
+    return false;
+  }
+  for (size_t i = 0; (at = tree->top_layer(tree->user, i)) != NULL; i++) {
+    if (at == element) {
+      return true;
+    }
+  }
+  return false;
+}
 
 // Ask one element's style and its pseudo-elements'. *stopped is set when the callback stopped the walk.
 static GLAY_Result ask_element(const GLAY_RefusalCheck * check, const GLAY_StyledTree * tree, GLAY_Node element,
@@ -198,6 +212,9 @@ static GLAY_Result ask_element(const GLAY_RefusalCheck * check, const GLAY_Style
     GLAY_Pseudo p = walked[k];
     GMARK_CSS_Computed_Style * style = NULL;
     uint64_t version = 0;
+    if (p == GLAY_PSEUDO_BACKDROP && !in_top_layer(tree, element)) {
+      continue;
+    }
     GLAY_Result r = tree->style(tree->user, element, p, &style, &version, error);
     if (r != GLAY_OK) {
       return r;

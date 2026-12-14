@@ -395,14 +395,13 @@ be taken as initial.
 The caller chooses how a refusal is reported. The non-strict form calls back
 once per refusal, and a callback that returns false stops it. The strict form
 fails with `GLAY_ERR_UNSUPPORTED` naming the first. A walk over a styled tree
-asks every element in tree order, and `::before` and `::after` where their
-`content` makes them, without recursing. The root is a block container whose
-blockified display still counts as initial, so its `::first-letter` and
-`::first-line` are asked too. Otherwise `::marker`, `::first-letter`,
-`::first-line` and `::backdrop` exist only for a list item, a block container
-or an element in the top layer, which a display that is not initial or a
-positioning property makes, and that property is itself refused. Box
-generation (step 3) decides those and asks their styles where it makes them.
+asks every element in tree order, `::backdrop` for an element of the top layer,
+and `::before` and `::after` where their `content` makes them, without
+recursing. The root is a block container whose blockified display still counts
+as initial, so its `::first-letter` and `::first-line` are asked too. Otherwise
+`::marker`, `::first-letter` and `::first-line` exist only for a list item or a
+block container, which a display that is not initial makes. Box generation
+decides those and asks their styles where it makes them.
 
 ### The feature ledger
 
@@ -569,10 +568,12 @@ policy), and a container interface whose content box and scroll state are
 layout's; conditions that name no element interface take the document's, so
 `selector()` in `@supports` is checked as the document checked it. Markup walks
 the document's tree to find a query container, and needs no element interface
-for it. The interface's `box_contains` is left unset (markup then takes every
-query container by its styles as eligible): every box layout generates lies
-inside the boxes of its element's ancestors, and the boxes that leave them (the
-top layer, absolute positioning) are step 4's. The adapter keeps markup's report
+for it. Its `box_contains` is set only when the caller gives a top layer:
+every box layout generates lies inside the boxes of its element's ancestors
+(an absolutely positioned one too), but for the top layer's, which are beside
+the root's, so no ancestor is a size container of an element rendered there or
+of its `::backdrop` (both pinned browsers keep them containers; the draft does
+not). The adapter keeps markup's report
 of which styles read a container
 (`gmark_cssom_document_track_container_reads()`), which survives a new compute
 context. It gives the conditions the document had back when it is destroyed.
@@ -582,10 +583,10 @@ document's `@property` registrations changed) is a new conditions object, and
 the boxes are generated again. Without the registry the adapter has no
 container callbacks.
 
-No element originates a `::backdrop` through the adapter. Only an element in
-the top layer does, and the top layer is the caller's state, which the
-adapter has no way to be told of until positioning is built. markup styles a
-`::backdrop` of any element, so the adapter withholds it.
+Only an element of the top layer originates a `::backdrop` (CSS Positioned
+Layout 4). The top layer is the caller's state, given to the adapter as an
+ordered list; markup styles a `::backdrop` of any element, so the adapter
+withholds the style of one outside the list.
 
 ## 11. The corpus
 
@@ -683,8 +684,8 @@ A case declares a state to be measured in with `<meta>` elements
   change (`glay_context_changed()`) and answers from what it kept, so a cache
   that misses an edit gives a wrong answer.
 
-An answer that declares what layout does not build yet, the top layer now, is
-`refused`, naming the step that builds it.
+An answer that declares what layout does not build yet is `refused`, naming the
+step that builds it.
 
 The driver loads every font face a case declares before it measures, because a
 face loads only when text uses it, and a case with no text uses none. A face
@@ -4272,6 +4273,25 @@ holds. A sticky inline box that a
 block breaks is refused (step 4). A `scroll-state(stuck)` container query is
 answered from the same shifts.
 
+*The top layer* (step 4; CSS Positioned Layout 4) is the caller's ordered list
+of elements (`GLAY_StyledTree`'s `top_layer`): what `showModal()`,
+`showPopover()` and fullscreen put there. An element of it is *rendered* in the
+top layer while its computed `overlay` is `auto`. Its box, and before it its
+`::backdrop`'s, are children of the initial containing block after the root
+element's, whatever box the element's parent makes. The used values are the
+specification's: `position` is `absolute` unless it computes to `fixed`,
+`contents` is `block`, an inline display is blockified, and the static position
+is the initial containing block's start; the containing block is the initial
+containing block, or the viewport for `fixed`. An element with a
+`display: none` ancestor, or in skipped contents, has no box. The `::backdrop`
+has a box unless its `content` is `none`, and the box is empty: it is no
+tree-abiding pseudo-element, so no content or counter property applies to it,
+and both pinned browsers render none. Each is a stacking context of its
+own, painted after the root element's, in list order (below). The list is read
+at every layout, and the boxes are generated again when it differs, or when an
+element of it is restyled, since the element's box leaves one box's children
+for another's.
+
 *Paint order* (CSS Positioned Layout 4, "Painting order", which replaces CSS 2
 Appendix E) is not in the fragment tree either:
 `glay_context_paint_list()` answers it, from the fragments of the context's
@@ -4295,7 +4315,8 @@ other than `auto`; has `opacity` below 1, or a `filter`, `backdrop-filter`,
 (`content-visibility` included), or `backface-visibility: hidden` in a 3D
 rendering context; or names any of those in `will-change`. A non-atomic inline
 box takes only those that apply to it. `container-type` alone makes none, since
-it applies no layout containment.
+it applies no layout containment. After the root element's context comes each box of
+the top layer, in its order, its `::backdrop`'s first ("paint a document").
 
 Each item has its rectangle before anything moves it, and a *chain* of nodes
 from the viewport: the scrollports it scrolls in, the `overflow` clips it is

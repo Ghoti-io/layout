@@ -272,7 +272,7 @@ void glay__oof_contains(const GLAY_FlowProps * props, const GLAY_Box * box, bool
         (in_3d && glay__will_change_names(will, backface, sizeof backface / sizeof backface[0]));
   }
   *fixed = all;
-  *absolute = all || glay__position(props, style) != GLAY_POSITION_STATIC ||
+  *absolute = all || glay__box_position(props, box) != GLAY_POSITION_STATIC ||
       glay__will_change_names(will, position, sizeof position / sizeof position[0]);
 }
 
@@ -350,7 +350,7 @@ static GLAY_Result geometry(const GLAY_OofSolve * s, const GLAY_Oof * e, const G
     return internal(error, "An out-of-flow box has no style");
   }
   g->flow = gmark_css_computed_flow(g->style);
-  g->position = glay__position(props, g->style);
+  g->position = glay__box_position(props, e->box);
   g->replaced = glay__box_replaced(e->box) != NULL;
   g->cb_inline = inline_axis(&s->flow);
   g->cb_flow = e->inline_cb ? e->cb_flow : s->flow;
@@ -698,7 +698,7 @@ GLAY_Result glay__oof_run(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_Fragment
     if (list->items[s->next].done) {
       continue;
     }
-    position = glay__position(s->props, (const GMARK_CSS_Computed_Style *)glay_box_style(box));
+    position = glay__box_position(s->props, box);
     if (!list->items[s->next].inline_cb && !(position == GLAY_POSITION_FIXED ? s->fixed : s->absolute)) {
       continue; /* its containing block is further up */
     }

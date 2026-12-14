@@ -355,6 +355,9 @@ struct GLAY_Context {
   bool parented;
   GLAY_Node * restyled;
   size_t restyled_count, restyled_cap;
+  /* The top layer at the last generation (the tree's top_layer), by node (top_read()). */
+  struct TopElement * top;
+  size_t top_count, top_cap;
   struct Frame * frames; /* box generation's walk: one per element whose children are being walked */
   size_t frame_cap;
   GLAY_Refusal * refusals; /* the reporting form's, of the current box tree */
@@ -1016,6 +1019,7 @@ void glay_context_destroy(GLAY_Context * c) {
   glay__counters_destroy(c->counters);
   c->a->free_fn(c->a->ctx, c->inherited);
   c->a->free_fn(c->a->ctx, c->restyled);
+  c->a->free_fn(c->a->ctx, c->top);
   c->a->free_fn(c->a->ctx, c->twin_blocks);
   c->a->free_fn(c->a->ctx, c->runin);
   c->a->free_fn(c->a->ctx, (void *)c->runin_text);
@@ -1186,6 +1190,87 @@ static bool places_in_parent(const char * name) {
   return false;
 }
 
+/* ---- the top layer (CSS Positioned Layout 4) ---- */
+
+typedef struct TopElement {
+  GLAY_Node node;
+  uint32_t index; /* in the tree's order */
+} TopElement;
+
+static int by_top_node(const void * a, const void * b) {
+  uintptr_t x = (uintptr_t)((const TopElement *)a)->node, y = (uintptr_t)((const TopElement *)b)->node;
+  return (x > y) - (x < y);
+}
+
+/* The index of `n` in the top layer, from 1; 0 for one that is not in it. */
+static uint32_t top_index(const GLAY_Context * c, GLAY_Node n) {
+  TopElement key = {n, 0};
+  const TopElement * found = c->top_count
+      ? (const TopElement *)bsearch(&key, c->top, c->top_count, sizeof *c->top, by_top_node)
+      : NULL;
+  return found ? found->index + 1 : 0;
+}
+
+/* The tree's top layer, read into the context. */
+static GLAY_Result top_read(GLAY_Context * c, GLAY_Error * error) {
+  c->top_count = 0;
+  if (!glay_styled_tree_has(c->tree, GLAY_STYLED_CB_TOP_LAYER)) {
+    return GLAY_OK;
+  }
+  for (size_t i = 0;; i++) {
+    GLAY_Node n = c->tree->top_layer(c->tree->user, i);
+    if (!n) {
+      break;
+    }
+    if ((uint64_t)i >= c->limits.max_boxes || i >= UINT32_MAX / 4) {
+      return fail(error, GLAY_ERR_LIMIT, "The top layer holds more elements than the box limit allows", "max_boxes");
+    }
+    if (c->top_count == c->top_cap) {
+      size_t cap = c->top_cap ? c->top_cap * 2 : 8;
+      TopElement * grown = (TopElement *)c->a->realloc_fn(c->a->ctx, c->top, cap * sizeof *grown);
+      if (!grown) {
+        return fail(error, GLAY_ERR_OOM, "Out of memory reading the top layer", NULL);
+      }
+      c->top = grown;
+      c->top_cap = cap;
+    }
+    c->top[c->top_count].node = n;
+    c->top[c->top_count].index = (uint32_t)i;
+    c->top_count++;
+  }
+  if (c->top_count > 1) {
+    qsort(c->top, c->top_count, sizeof *c->top, by_top_node);
+  }
+  for (size_t i = 1; i < c->top_count; i++) {
+    if (c->top[i].node == c->top[i - 1].node) {
+      return fail(error, GLAY_ERR_INVALID, "The top layer holds an element twice", "top_layer");
+    }
+  }
+  return GLAY_OK;
+}
+
+/* Whether the top layer differs from what the boxes were made with. */
+static bool top_changed(const GLAY_Context * c) {
+  size_t i = 0;
+  GLAY_Node n;
+  if (!glay_styled_tree_has(c->tree, GLAY_STYLED_CB_TOP_LAYER)) {
+    return false;
+  }
+  for (; (n = c->tree->top_layer(c->tree->user, i)) != NULL; i++) {
+    if (i >= c->top_count || top_index(c, n) != i + 1) {
+      return true;
+    }
+  }
+  return i != c->top_count;
+}
+
+/* Whether element `n` of style `style` is rendered in the top layer: it is in it and its `overlay` is `auto`. Its
+   index from 1, else 0. */
+static uint32_t top_rendered(const GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Computed_Style * style) {
+  uint32_t at = top_index(c, n);
+  return at && glay__is_keyword(gmark_css_computed_root(style, c->props.overlay), "auto") ? at : 0;
+}
+
 /* A ledger refusal of a layout property, or of an inline one: an inline property is read where a style is set in an
    inline formatting context (a block container with inline content, an inline box, text), so a block box with no
    inline content reads none of them. */
@@ -1201,7 +1286,8 @@ static bool ledger_refused(void * user, const GLAY_PropertyEntry * e) {
   }
   if ((strcmp(e->name, "float") == 0 || strcmp(e->name, "clear") == 0)) {
     GLAY_Position position = glay__position(&w->c->props, w->style);
-    if (position == GLAY_POSITION_ABSOLUTE || position == GLAY_POSITION_FIXED) {
+    if (position == GLAY_POSITION_ABSOLUTE || position == GLAY_POSITION_FIXED ||
+        (w->pseudo == GLAY_PSEUDO_BACKDROP) || (w->pseudo == GLAY_PSEUDO_NONE && top_rendered(w->c, w->node, w->style))) {
       return true; /* `float` computes to none on an out-of-flow box (CSS 2 §9.7), and no float is in its way */
     }
   }
@@ -1366,6 +1452,7 @@ typedef struct Made {
   GLAY_BoxSkip skip;   /* that, for the box (with its last remembered size), whether or not it has contents to skip */
   bool style_contain;  /* style containment (3.4): counters inside are scoped to it */
   GLAY_OutOfFlowBox oof; /* absolutely or fixed positioned, and what it was in flow */
+  uint32_t top;          /* a box of the top layer: its rank in painting it (glay__box_top()); 0 for one that is not */
 } Made;
 
 static GLAY_Result ensure_ifc(GLAY_Context * c, size_t block, bool * settable, GLAY_Error * error);
@@ -1884,6 +1971,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
   const GMARK_CSS_Value * content = NULL;
   uint64_t version = 0;
   GLAY_DisplayRead display;
+  Place out_of_ruby;
   bool independent = false, scroll = false, embedded_root = false;
   GLAY_Result r;
   memset(out, 0, sizeof *out);
@@ -1905,7 +1993,8 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
       r = fail(error, GLAY_ERR_INTERNAL, "markup has no computed content for a pseudo-element", "content");
       goto done;
     }
-    if (glay__is_keyword(content, "none") || glay__is_keyword(content, "normal")) {
+    /* CSS Positioned Layout 4, "The ::backdrop Pseudo-Element": it generates a box unless its content is `none`. */
+    if (glay__is_keyword(content, "none") || (glay__is_keyword(content, "normal") && pseudo != GLAY_PSEUDO_BACKDROP)) {
       goto done;
     }
   }
@@ -1930,7 +2019,30 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
     r = refuse(c, n, pseudo, display.feature, display.step, error);
     goto done;
   }
-  if (!embedded_root && display.kind != GLAY_DISPLAY_CONTENTS && !glay__pseudo_marker(pseudo)) {
+  if (!embedded_root && (pseudo == GLAY_PSEUDO_NONE || pseudo == GLAY_PSEUDO_BACKDROP)) {
+    /* CSS Positioned Layout 4, "Top Layer Styling": an element rendered in the top layer, and its ::backdrop, are
+       absolutely positioned boxes beside the root's, unless they are fixed; `contents` computes to `block`. */
+    uint32_t at = pseudo == GLAY_PSEUDO_NONE ? top_rendered(c, n, style) : top_index(c, n);
+    if (at) {
+      out->top = pseudo == GLAY_PSEUDO_NONE ? 2 * at : 2 * at - 1;
+      if (display.kind == GLAY_DISPLAY_CONTENTS || display.kind == GLAY_DISPLAY_INLINE) {
+        display.kind = GLAY_DISPLAY_BLOCK;
+      }
+      else if (display.kind == GLAY_DISPLAY_INLINE_BLOCK) {
+        display.kind = GLAY_DISPLAY_FLOW_ROOT;
+      }
+      display.run_in = false;
+      out->oof = display_before(style);
+      /* It is no child of a ruby box, whatever its element's parent is. */
+      if (place && place->ruby) {
+        out_of_ruby = *place;
+        out_of_ruby.ruby = false;
+        out_of_ruby.annotation = false;
+        place = &out_of_ruby;
+      }
+    }
+  }
+  if (!out->top && !embedded_root && display.kind != GLAY_DISPLAY_CONTENTS && !glay__pseudo_marker(pseudo)) {
     GLAY_Position at = glay__position(&c->props, style);
     if (at == GLAY_POSITION_ABSOLUTE || at == GLAY_POSITION_FIXED) {
       out->oof = display_before(style);
@@ -1982,7 +2094,7 @@ placed:
     r = fail(error, GLAY_ERR_INTERNAL, "markup did not blockify an absolutely positioned box", "display");
     goto done;
   }
-  if (!embedded_root) {
+  if (!embedded_root && pseudo != GLAY_PSEUDO_BACKDROP) { /* whose `content` replaces nothing */
     bool replaced = false;
     if ((r = replaced_of(c, n, pseudo, style, &display, out, &replaced, error)) != GLAY_OK) {
       goto done;
@@ -2374,6 +2486,7 @@ static GLAY_Result append(GLAY_Context * c, GLAY_Box * parent, GLAY_Node n, GLAY
   }
   glay__box_set_skip(*out, &made->skip);
   glay__box_set_out_of_flow(*out, made->oof);
+  glay__box_set_top(*out, made->top);
   if (c->split_host) {
     const GLAY_Box * host = c->split_host;
     glay__box_set_split_in(*out, host);
@@ -3769,7 +3882,7 @@ static GLAY_Result generated(GLAY_Context * c, size_t count, GLAY_Pseudo pseudo,
 static GLAY_Result generated_for(GLAY_Context * c, size_t count, GLAY_Node origin, const GMARK_CSS_Computed_Style * origin_style,
     GLAY_Pseudo pseudo, bool moved, GLAY_Error * error) {
   const Frame * f = &c->frames[count - 1];
-  if (f->skips) {
+  if (f->skips && pseudo != GLAY_PSEUDO_BACKDROP) {
     return GLAY_OK; /* skipped contents (enter()) */
   }
   size_t fi = count - 1;
@@ -3869,7 +3982,10 @@ static GLAY_Result generated_for(GLAY_Context * c, size_t count, GLAY_Node origi
       }
     }
     else if (made.oof) {
-      if ((r = oof_target(c, fi, &parent, error)) != GLAY_OK) {
+      if (made.top) {
+        parent = glay_box_tree_root(c->boxes);
+      }
+      else if ((r = oof_target(c, fi, &parent, error)) != GLAY_OK) {
         gmark_css_computed_free(made.style);
         return r;
       }
@@ -3908,7 +4024,10 @@ static GLAY_Result generated_for(GLAY_Context * c, size_t count, GLAY_Node origi
   }
   else {
     GLAY_Box * parent = NULL;
-    if (made.oof) {
+    if (made.top) {
+      parent = glay_box_tree_root(c->boxes);
+    }
+    else if (made.oof) {
       if ((r = oof_target(c, fi, &parent, error)) != GLAY_OK) {
         gmark_css_computed_free(made.style);
         return r;
@@ -4618,7 +4737,12 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         WALK_NEXT(n, np);
         break;
       }
-      if (made.oof && c->runin_count && c->runin_frame == fi && n != c->runin_emitting) {
+      if (made.top && made.makes_box && (r = generated_for(c, count, n, made.style, GLAY_PSEUDO_BACKDROP, false, error)) != GLAY_OK) {
+        gmark_css_computed_free(made.style);
+        goto fail;
+      }
+      f = &c->frames[fi]; /* the walk's frames may have moved */
+      if (made.oof && !made.top && c->runin_count && c->runin_frame == fi && n != c->runin_emitting) {
         /* CSS Display 3, 5: a run-in sequence holds the out-of-flow boxes between its run-ins, which go where they do. */
         bool between = false;
         if ((r = runin_follows(c, fi, n, np, &between, error)) != GLAY_OK) {
@@ -4680,7 +4804,10 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         }
         else {
           GLAY_Box * parent = NULL;
-          if (made.oof) {
+          if (made.top) {
+            parent = glay_box_tree_root(c->boxes);
+          }
+          else if (made.oof) {
             if ((r = oof_target(c, fi, &parent, error)) != GLAY_OK) {
               gmark_css_computed_free(made.style);
               goto fail;
@@ -4764,9 +4891,9 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         }
       }
       else if (made.oof) {
-        GLAY_Box * parent = NULL;
+        GLAY_Box * parent = made.top ? glay_box_tree_root(c->boxes) : NULL;
         Kids kids;
-        if ((r = oof_target(c, fi, &parent, error)) != GLAY_OK) {
+        if (!made.top && (r = oof_target(c, fi, &parent, error)) != GLAY_OK) {
           gmark_css_computed_free(made.style);
           goto fail;
         }
@@ -4899,7 +5026,9 @@ static GLAY_Result walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, c
     }
   }
   count = 1;
-  if ((!fr.skips && (r = block_pseudos(c, 0, error)) != GLAY_OK) || (r = enter(c, count, error)) != GLAY_OK) {
+  if ((root_made->top &&
+          (r = generated_for(c, count, root, fr.style, GLAY_PSEUDO_BACKDROP, false, error)) != GLAY_OK) ||
+      (!fr.skips && (r = block_pseudos(c, 0, error)) != GLAY_OK) || (r = enter(c, count, error)) != GLAY_OK) {
     fl_cancel(c);
     gmark_css_computed_free(c->frames[0].contents);
     return r;
@@ -5659,6 +5788,9 @@ static GLAY_Result build(GLAY_Context * c, GLAY_Error * error) {
   memset(&c->icb_flow, 0, sizeof c->icb_flow);
   c->root_is_html = false;
   c->body = NULL;
+  if ((r = top_read(c, error)) != GLAY_OK) {
+    return r;
+  }
   root = t->root(t->user);
   if (!root) {
     return GLAY_OK;
@@ -5787,6 +5919,10 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
   GLAY_Result r;
   if (!box) {
     *rebuild = true; /* an element with no box may now generate one */
+    return GLAY_OK;
+  }
+  if (top_index(c, n)) {
+    *rebuild = true; /* its `overlay` decides where its box is, and it has a ::backdrop */
     return GLAY_OK;
   }
   /* ::first-line and ::first-letter: one the element had, or has now, changes boxes it does not own (a first letter's
@@ -6072,6 +6208,9 @@ static GLAY_Result ensure_boxes(GLAY_Context * c, GLAY_Error * error) {
   GLAY_Result r;
   if (c->parented) {
     c->rebuild = true; /* its styles made from given parents have no version to compare (style_with_parents) */
+  }
+  if (!c->rebuild && c->boxes && top_changed(c)) {
+    c->rebuild = true;
   }
   if (!c->rebuild && c->boxes) {
     bool rebuild = false;

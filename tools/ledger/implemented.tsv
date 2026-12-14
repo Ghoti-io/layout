@@ -159,6 +159,7 @@ overflow-inline	not-a-length	not-a-length
 overflow-wrap	not-a-length	not-a-length
 overflow-x	not-a-length	not-a-length
 overflow-y	not-a-length	not-a-length
+overlay	not-a-length	not-a-length
 padding-block-end	saturate	zero
 padding-block-start	saturate	zero
 padding-bottom	saturate	zero

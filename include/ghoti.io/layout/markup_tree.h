@@ -42,9 +42,14 @@
  * - **Styles** come from gmark_cssom_document_computed_style(), retained, with the version of
  *   gmark_cssom_document_computed_style_version(), which moves exactly when the style's value does. An element
  *   markup reports as not rendered (the document's `element_state`) has no style, and asking for one is
- *   ::GLAY_ERR_INVALID: such an element is not laid out. No element originates a `::backdrop` (its style is NULL):
- *   only an element in the top layer does, the top layer is the caller's, and the adapter has no way to be told of
- *   it until positioning is built.
+ *   ::GLAY_ERR_INVALID: such an element is not laid out.
+ * - **The top layer** (CSS Positioned Layout 4) is the caller's (`top_layer` in the options): the elements whose
+ *   element interface answers `top_layer` true, or that are still leaving it, in its order. An element of it originates
+ *   a `::backdrop`; no other does (its style is NULL). The caller reports a change of the answer to markup
+ *   (gmark_cssom_document_tree_changed()) and to layout (::GLAY_CHANGE_STYLE of the element, whose `overlay` it
+ *   moves). With container queries, the adapter answers markup's `box_contains` as the draft has it: the boxes of an
+ *   element rendered in the top layer, and its `::backdrop`, are not inside its ancestors' boxes, so no ancestor is a
+ *   size container of them.
  * - **Text versions** are markup's per-node data stamp (gmark_tree_node_data_generation()): a text node's moves
  *   when its own data is set, and on no other change (another node's text, a move, an attribute).
  * - **Counter styles** are gmark_cssom_document_counter_style()'s: the document's `@counter-style` rules over the
@@ -113,6 +118,9 @@ typedef GLAY_Result (*GLAY_MarkupImageFn)(void * user, const GMARK_Tree_Node * e
 typedef GLAY_Result (*GLAY_MarkupHtmlRenderingFn)(void * user, const GMARK_Tree_Node * element, GLAY_HtmlRendering * out,
     GLAY_Error * error);
 
+/** @brief The caller's top layer: the same contract as ::GLAY_StyledTree's `top_layer`. */
+typedef const GMARK_Tree_Node * (*GLAY_MarkupTopLayerFn)(void * user, size_t index);
+
 /** @brief What an adapter is made with. Start from glay_markup_tree_options_default(). */
 typedef struct GLAY_MarkupTreeOptions {
   size_t size;                         ///< `sizeof` this struct as the caller's header has it. Required, and first so that the struct can grow.
@@ -137,6 +145,10 @@ typedef struct GLAY_MarkupTreeOptions {
       of the conditions the document had (gmark_css_conditions_options()), its media environment included. Read only
       with `registry`. */
   const GMARK_CSS_Conditions_Options * conditions;
+  /** The document's top layer, which the caller holds: what the element interface's `top_layer` says of an element,
+      and its order. NULL: no element is in the top layer, and none originates a `::backdrop`. */
+  GLAY_MarkupTopLayerFn top_layer;
+  void * top_layer_user; ///< Passed to `top_layer`.
 } GLAY_MarkupTreeOptions;
 
 /** @brief The defaults: `size` set, everything else NULL. */

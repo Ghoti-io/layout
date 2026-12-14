@@ -572,7 +572,7 @@
 {"overflow-wrap", "css-text-4", GLAY_PROPERTY_INLINE, "3", "-", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, NULL},
 {"overflow-x", "css-overflow", GLAY_PROPERTY_LAYOUT, "3", "5", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, NULL},
 {"overflow-y", "css-overflow", GLAY_PROPERTY_LAYOUT, "3", "5", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, NULL},
-{"overlay", "css-position-4", GLAY_PROPERTY_LAYOUT, "4", "5", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "the top layer is painted above the document"},
+{"overlay", "css-position-4", GLAY_PROPERTY_LAYOUT, "4", "5", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, "the top layer is painted above the document"},
 {"overscroll-behavior", "css-overscroll", GLAY_PROPERTY_SHORTHAND, "-", "-", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "expanded by markup; its longhands are classified"},
 {"overscroll-behavior-block", "css-overscroll", GLAY_PROPERTY_NONE, "-", "-", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "scrolling behavior is the caller's"},
 {"overscroll-behavior-inline", "css-overscroll", GLAY_PROPERTY_NONE, "-", "-", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "scrolling behavior is the caller's"},

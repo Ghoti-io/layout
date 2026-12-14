@@ -79,7 +79,47 @@ inline uint32_t all_rendered(void *, const void *) {
 }
 
 // A page: markup's tree, its CSSOM document with the HTML user-agent sheet, the binding, the adapter.
+// A document's top layer, as a caller holds it: what showModal() and showPopover() would have shown, in order. A Page
+// made with one resolves its ids, opens its modal dialogs, gives the elements `:modal` or `:popover-open` and
+// `overlay: auto`, and names them to the adapter.
+struct TopLayer {
+  struct Shown {
+    std::string id;
+    bool modal = false;
+  };
+  std::vector<Shown> shown;
+  std::vector<const GMARK_Tree_Node *> nodes; // the list the adapter reads, which a test may change
+  std::vector<bool> modal;                    // of `nodes`, as they were first shown
+
+  static TopLayer *& current() {
+    static TopLayer * t = nullptr;
+    return t;
+  }
+  static const GMARK_Tree_Node * element(void * user, size_t index) {
+    TopLayer * t = static_cast<TopLayer *>(user);
+    return index < t->nodes.size() ? t->nodes[index] : nullptr;
+  }
+  static bool in(void *, GMARK_CSS_Element_Handle element) {
+    for (const GMARK_Tree_Node * n : current()->nodes) {
+      if (n == element) {
+        return true;
+      }
+    }
+    return false;
+  }
+  static uint64_t state(void *, const GMARK_Tree_Node * element) {
+    TopLayer * t = current();
+    for (size_t i = 0; i < t->nodes.size(); i++) {
+      if (t->nodes[i] == element) {
+        return t->modal[i] ? GMARK_CSS_STATE_MODAL : GMARK_CSS_STATE_POPOVER_OPEN;
+      }
+    }
+    return 0;
+  }
+};
+
 struct Page {
+  GMARK_CSS_Element_Interface elements{}; // markup's, with the top layer's when there is one
   GMARK_Tree_Document * markup = nullptr;
   GMARK_CSS_Markup_Adapter * css = nullptr;
   GMARK_CSS_Selector_Match_Options mo{};
@@ -94,18 +134,37 @@ struct Page {
   // `markup_options`: the caller's options of markup's element interface (the states it adds: `state`, `backing_state`,
   // `pseudo_state`), which the document matches selectors with.
   explicit Page(const std::string & body, const std::string & sheet = "", bool quirks = false, bool modules = false,
-      const GLAY_Fonts * metric_fonts = nullptr, const GMARK_CSS_Markup_Options * markup_options = nullptr) {
+      const GLAY_Fonts * metric_fonts = nullptr, const GMARK_CSS_Markup_Options * markup_options = nullptr,
+      TopLayer * top = nullptr) {
     std::string html = std::string(quirks ? "" : "<!DOCTYPE html>") + "<html><head><style>html,body{margin:0;padding:0}" +
         sheet + "</style></head><body>" + body + "</body></html>";
     GMARK_HTML_Result hr;
     std::memset(&hr, 0, sizeof hr);
     EXPECT_EQ(gmark_html_parse(html.data(), html.size(), nullptr, &markup, &hr), GMARK_HTML_OK);
     gmark_html_result_free(&hr);
+    GMARK_CSS_Markup_Options shown{};
+    if (top) {
+      shown.state = TopLayer::state;
+      markup_options = &shown;
+      TopLayer::current() = top;
+      for (const TopLayer::Shown & s : top->shown) {
+        GMARK_Tree_Node * n = el(("#" + s.id).c_str());
+        top->nodes.push_back(n);
+        top->modal.push_back(s.modal);
+        if (s.modal) {
+          EXPECT_EQ(gmark_tree_element_set_attribute(n, nullptr, nullptr, "open", "", 0), GMARK_TREE_OK);
+        }
+      }
+    }
     EXPECT_EQ(gmark_css_markup_adapter_new(markup, markup_options, &css), GMARK_CSS_OK);
     mo = gmark_css_markup_match_options(css);
     GMARK_CSSOM_Config c = gmark_cssom_config_default();
     c.registry = registry();
-    c.element_interface = gmark_css_markup_interface(css);
+    elements = *gmark_css_markup_interface(css);
+    if (top) {
+      elements.top_layer = TopLayer::in;
+    }
+    c.element_interface = &elements;
     c.match_options = &mo;
     c.tree_version = &gmark_cssom_markup_tree_version;
     c.tree_version_user = markup;
@@ -134,6 +193,10 @@ struct Page {
     o.document = doc;
     o.tree = markup;
     o.registry = registry(); // container queries are answered from layout's boxes
+    if (top) {
+      o.top_layer = TopLayer::element;
+      o.top_layer_user = top;
+    }
     EXPECT_EQ(glay_markup_tree_create(&o, &adapter, nullptr), GLAY_OK);
   }
   Page(const Page &) = delete;
