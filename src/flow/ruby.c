@@ -300,6 +300,7 @@ static GLAY_Result add_base(Fix * f, GLAY_RubyBase base) {
     p->bases = grown;
     p->base_cap = cap;
   }
+  base.segment = SIZE_MAX; /* until segment_pair() takes it into one */
   p->bases[p->base_count++] = base;
   return GLAY_OK;
 }
@@ -688,6 +689,10 @@ static GLAY_Result segment_pair(Fix * f, const Items * items, const Segment * sg
         goto done;
       }
     }
+  }
+  /* Every base added here is the segment's, those with no annotation over them too. */
+  for (size_t i = start; i < p->base_count; i++) {
+    p->bases[i].segment = seg;
   }
 done:
   for (size_t l = 0; lv_items && l < sg->level_count; l++) {

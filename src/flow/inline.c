@@ -2551,12 +2551,15 @@ static GLAY_Result text_put(GLAY_InlineEnv * env, AnnMake * m, const char * t, s
   return GLAY_OK;
 }
 
-/* The segment of base `i` of `plan`: that of an annotation over it; SIZE_MAX for none. */
+/* The segment of base `i` of `plan`, which has one base container, its own or an anonymous one, for every base in it:
+   the annotations of one level are one row past all of them (css-ruby-1, "Block-axis Interlinear Layout"), and
+   layout-inline tells a ruby's bases by their boxes' parent. SIZE_MAX for a segment with no annotation, which needs no
+   container. */
 static size_t base_segment(const GLAY_RubyPlan * plan, size_t i) {
+  size_t segment = plan->bases[i].segment;
   for (size_t j = 0; j < plan->annotation_count; j++) {
-    const GLAY_RubyAnnotation * a = &plan->annotations[j];
-    if (a->base_first <= i && i <= a->base_last && !a->white_space) {
-      return a->segment;
+    if (plan->annotations[j].segment == segment && !plan->annotations[j].white_space) {
+      return segment;
     }
   }
   return SIZE_MAX;

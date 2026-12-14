@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ruby-level-one-row</title>
+<meta name="spec" content="css-ruby-1 #interlinear-block">
+<meta name="assert" content="The annotations of one level of one ruby are one row, past the tallest base, whether it is tall by its content, has no annotation, or holds a ruby of its own.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+rt { font-size: 10px; line-height: 1; }
+ruby { ruby-overhang: spaces; }
+.big { font-size: 40px; line-height: 1; }
+.top { vertical-align: top; }
+.bottom { vertical-align: bottom; }
+</style>
+<div id="a">Y<ruby id="o"><rb><span id="s" class="big">X</span></rb><rb>X</rb><rt id="q">q</rt><rt id="r">r</rt></ruby>Y</div>
+<div id="b">Y<ruby><rb>X</rb><rb><span class="big">X</span></rb><rt id="bq">q</rt></ruby>Y</div>
+<div id="c">Y<ruby><rb><ruby id="i">X<rt id="p">p</rt></ruby></rb><rb>X</rb><rt id="cq">q</rt><rt id="cr">r</rt></ruby>Y</div>
+<div id="f">Y<ruby><rb><span class="big">X</span></rb> <rb>X</rb> <rt id="fq">q</rt> <rt id="fr">r</rt></ruby>Y</div>
+<div id="d"><span class="top"><ruby id="dr">x<rt id="dt">p</rt></ruby></span></div>
+<div id="e"><span class="bottom"><ruby id="er">x<rt id="et">p</rt></ruby></span></div>
+<div id="z">X</div>

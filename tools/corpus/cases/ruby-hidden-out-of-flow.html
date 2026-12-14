@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ruby-hidden-out-of-flow</title>
+<meta name="spec" content="css-ruby-1 #autohide; css-position-3 #staticpos-rect">
+<meta name="assert" content="An absolutely positioned box in a ruby annotation that is not shown, auto-hidden or collapsed, is still laid out; the annotation takes no room.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+rt { font-size: 10px; line-height: 1; }
+ruby { ruby-overhang: spaces; }
+div { height: 30px; }
+b, i { position: absolute; width: 5px; height: 5px; }
+b { left: 50px; }
+.c { visibility: collapse; }
+</style>
+<div id="a">Y<ruby id="o">aa<rt>a<b id="z"></b><i id="s"></i>a</rt></ruby><span id="y">Y</span></div>
+<div id="c">Y<ruby>aa<rt class="c">pp<b id="w"></b><i id="u"></i></rt></ruby><span id="x">Y</span></div>

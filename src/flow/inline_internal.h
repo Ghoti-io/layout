@@ -324,6 +324,7 @@ typedef struct GLAY_RubyBase {
   GLAY_RubyBaseKind kind;
   const GLAY_Box * first, * last;
   const GLAY_Box * container; ///< The ruby base container box it is in; NULL: an anonymous one.
+  size_t segment;             ///< Its ruby segment, from 0; SIZE_MAX for inter-segment white space.
 } GLAY_RubyBase;
 
 /** One ruby annotation, paired. */

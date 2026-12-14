@@ -1188,8 +1188,30 @@ TEST(Ruby, MisparentedRubyInABaseOrBaseContainer) {
   EXPECT_EQ(l.at(p.el("#c")).h, px(40));
   EXPECT_EQ(l.at(p.el("#u2")).y, px(50));
   EXPECT_EQ(l.at(p.el("#t3")).y, px(40));
-  // Each column stacks its own: the annotation beside it, with nothing nested under it, stands on its base.
-  EXPECT_EQ(l.at(p.el("#t2")).y, px(50));
+  // A level is one row, past what is nested in any base: the annotation beside it, with nothing nested under it, too.
+  EXPECT_EQ(l.at(p.el("#t2")).y, px(40));
+}
+
+// css-ruby-1 "Block-axis Interlinear Layout": a level is one annotation container, so its annotations are one row past
+// the tallest base of the ruby, annotated or not, in a base container element or an anonymous one.
+TEST(Ruby, ABaseWithNoAnnotationStillRaisesTheLevel) {
+  const char * const rubies[] = {
+      "<ruby><span class=b><span class=big>X</span></span><span class=b>X</span><span class=t>q</span></ruby>",
+      "<ruby><span class=b>X</span><span class=b><span class=big>X</span></span><span id=q class=t>q</span></ruby>",
+      "<ruby><span class=c><span class=b>X</span><span class=b><span class=big>X</span></span></span><span class=t>q"
+      "</span></ruby>",
+  };
+  for (const char * ruby : rubies) {
+    Page p("<div id=a>" + std::string(ruby) + "</div>",
+        std::string(kBase) + ".b{display:ruby-base} .c{display:ruby-base-container} .big{font-size:40px;line-height:1}"
+                             " .t{display:ruby-text;font-size:10px;line-height:1}",
+        false, true);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+    EXPECT_EQ(l.at(p.el("#a")).h, px(50)) << ruby;
+  }
 }
 
 // Misparented internal ruby boxes in an annotation, and a base, base container or annotation container in an annotation

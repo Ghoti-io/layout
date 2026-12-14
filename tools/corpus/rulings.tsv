@@ -2077,3 +2077,33 @@ resolved-margins-overconstrained	pct	css:margin-right	chromium	cssom-1 #resolved
 resolved-margins-overconstrained	pct	css:margin-inline-end	chromium	cssom-1 #resolved-values, read as both browsers read it for a margin that is not a percentage: the margin's own value resolved against the containing block; Firefox calculates the one an over-constrained equation ignores, for a percentage only
 resolved-margins-overconstrained	pctrtl	css:margin-left	chromium	cssom-1 #resolved-values, read as both browsers read it for a margin that is not a percentage: the margin's own value resolved against the containing block; Firefox calculates the one an over-constrained equation ignores, for a percentage only
 resolved-margins-overconstrained	pctrtl	css:margin-inline-end	chromium	cssom-1 #resolved-values, read as both browsers read it for a margin that is not a percentage: the margin's own value resolved against the containing block; Firefox calculates the one an over-constrained equation ignores, for a percentage only
+ruby-hidden-out-of-flow	o	y	0	against both: css-ruby-1 #hiding: a hidden annotation "has no impact on layout other than to separate adjacent sequences of ruby annotation boxes", so it takes no room across the line, which is 30 px as given here with its text at its top; both browsers keep its level's 10 px
+ruby-hidden-out-of-flow	y	y	0	against both: follows o: css-ruby-1 #hiding: a hidden annotation "has no impact on layout other than to separate adjacent sequences of ruby annotation boxes", so it takes no room across the line, which is 30 px as given here with its text at its top; both browsers keep its level's 10 px
+ruby-hidden-out-of-flow	x	y	1920	against both: follows o: css-ruby-1 #hiding: a hidden annotation "has no impact on layout other than to separate adjacent sequences of ruby annotation boxes", so it takes no room across the line, which is 30 px as given here with its text at its top; both browsers keep its level's 10 px
+ruby-hidden-out-of-flow	z	y	0	against both: css-position-3 #staticpos-rect, with css-ruby-1 #hiding: a box in an annotation that is not shown would stand in the line, whose top is its static position; both browsers put it in the annotation they keep room for
+ruby-hidden-out-of-flow	w	y	1920	against both: css-position-3 #staticpos-rect, with css-ruby-1 #hiding: a box in an annotation that is not shown would stand in the line, whose top is its static position; both browsers put it in the annotation they keep room for
+ruby-hidden-out-of-flow	s	y	0	against both: css-position-3 #staticpos-rect, with css-ruby-1 #hiding: a box in an annotation that is not shown would stand in the line, whose top is its static position; both browsers put it in the annotation they keep room for
+ruby-hidden-out-of-flow	u	y	1920	against both: css-position-3 #staticpos-rect, with css-ruby-1 #hiding: a box in an annotation that is not shown would stand in the line, whose top is its static position; both browsers put it in the annotation they keep room for
+ruby-hidden-out-of-flow	s	x	3840	css-position-3 #staticpos-rect, with css-ruby-1 #hiding: the annotation is not there, so the box stands where its content comes in the line, after the base it annotates; Chromium and Firefox put it at different places in the annotation they keep
+ruby-hidden-out-of-flow	u	x	chromium	css-position-3 #staticpos-rect, with css-ruby-1 #hiding: the annotation is not there, so the box stands where its content comes in the line, after the base it annotates, as Chromium has it
+ruby-level-one-row	o	width	firefox	css-ruby-1 #ruby-layout: each column is as wide as its widest content, and an annotation box spans its column (3.1.1); Chromium 156 does not size the columns so
+ruby-level-one-row	q	width	firefox	css-ruby-1 #ruby-layout: each column is as wide as its widest content, and an annotation box spans its column (3.1.1); Chromium 156 does not size the columns so
+ruby-level-one-row	r	x	firefox	css-ruby-1 #ruby-layout: each column is as wide as its widest content, and an annotation box spans its column (3.1.1); Chromium 156 does not size the columns so
+ruby-level-one-row	r	width	firefox	css-ruby-1 #ruby-layout: each column is as wide as its widest content, and an annotation box spans its column (3.1.1); Chromium 156 does not size the columns so
+ruby-level-one-row	bq	width	firefox	css-ruby-1 #ruby-layout: each column is as wide as its widest content, and an annotation box spans its column (3.1.1); Chromium 156 does not size the columns so
+ruby-level-one-row	cq	width	firefox	css-ruby-1 #ruby-layout: each column is as wide as its widest content, and an annotation box spans its column (3.1.1); Chromium 156 does not size the columns so
+ruby-level-one-row	cr	x	firefox	css-ruby-1 #ruby-layout: each column is as wide as its widest content, and an annotation box spans its column (3.1.1); Chromium 156 does not size the columns so
+ruby-level-one-row	cr	width	firefox	css-ruby-1 #ruby-layout: each column is as wide as its widest content, and an annotation box spans its column (3.1.1); Chromium 156 does not size the columns so
+ruby-level-one-row	fq	width	firefox	css-ruby-1 #ruby-layout: each column is as wide as its widest content, and an annotation box spans its column (3.1.1); Chromium 156 does not size the columns so
+ruby-level-one-row	fr	x	firefox	css-ruby-1 #ruby-layout: each column is as wide as its widest content, and an annotation box spans its column (3.1.1); Chromium 156 does not size the columns so
+ruby-level-one-row	cr	y	firefox	css-ruby-1 #interlinear-block: the annotations of one level are one row, past the tallest base, where a ruby is nested in one base too; Chromium 156 stacks each column by itself
+ruby-level-one-row	f	height	chromium	css-inline-3 #line-height: the line holds the 40 px base and the 10 px level over it, 50 px, as Chromium has it; Firefox 158 makes it 52 px
+ruby-level-one-row	fq	y	chromium	follows f height: the line above is 50 px
+ruby-level-one-row	fr	y	chromium	follows f height: the line above is 50 px
+ruby-level-one-row	d	y	chromium	follows f height: the line above is 50 px
+ruby-level-one-row	dr	y	chromium	follows f height: the line above is 50 px
+ruby-level-one-row	dt	y	chromium	follows f height: the line above is 50 px
+ruby-level-one-row	e	y	chromium	follows f height: the line above is 50 px
+ruby-level-one-row	er	y	chromium	follows f height: the line above is 50 px
+ruby-level-one-row	et	y	chromium	follows f height: the line above is 50 px
+ruby-level-one-row	z	y	chromium	follows f height: the line above is 50 px

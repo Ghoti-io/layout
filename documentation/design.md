@@ -2098,7 +2098,11 @@ segment's base container and each ruby container likewise. (A `display:
 contents` element's box goes inside an anonymous box that holds all it holds,
 and round one it holds more than.) An annotation over one base stands
 against that base's box, and one spanning a segment against its base
-container's. The annotations of one level over the bases of one box share one
+container's. A segment has one base container, its own or an anonymous one,
+for all its bases, those with no annotation too, and the annotations of one
+level over the bases of one box are one row, past the tallest of the bases and
+past what is nested in any of them (Chromium stacks each column by itself
+where a ruby is nested in one base). They share one
 track, as thick as the union of theirs ("Block-axis Interlinear Layout": an
 annotation container contains its annotations' margin boxes and stands on its
 base container). Margin, border and padding do not apply to a base container

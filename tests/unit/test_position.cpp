@@ -545,6 +545,9 @@ TEST(Position, ABoxInAnAnnotationThatShowsNothingIsLaidOut) {
       "<div><ruby>aa<rt><span class=r><i id=z></i></span></rt></ruby></div>",
       "<div><ruby>aa<rt><span class=r><i id=z style='left:0;top:0'></i></span></rt></ruby></div>",
       "<div><ruby>aa<rt><span><span class=ib><i id=z></i></span></span></rt></ruby></div>",
+      // Auto-hidden, its text being its base's, and collapsed with text of its own.
+      "<div><ruby>aa<rt>a<i id=z></i>a</rt></ruby></div>",
+      "<div><ruby>aa<rt style='visibility:collapse'>pp<i id=z></i></rt></ruby></div>",
   };
   for (const char * body : bodies) {
     Page p(body, std::string(kBase) + ".r{position:relative}.ib{display:inline-block}"
