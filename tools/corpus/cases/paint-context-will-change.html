@@ -1,0 +1,65 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>paint-context-will-change</title>
+<meta name="spec" content="css-position-4 #painting-order; css2 §9.9.1; css-will-change-1 3">
+<meta name="assert" content="A box that makes a stacking context paints a negative z-index child above its own background; one that does not, below it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+div { height: 10px; }
+.n { position: relative; z-index: -1; width: 40px; }
+#a0 { will-change:transform-style }
+#a1 { will-change:filter }
+#a2 { will-change:backdrop-filter }
+#a3 { will-change:mix-blend-mode }
+#a4 { will-change:isolation }
+#a5 { will-change:clip-path }
+#a6 { will-change:mask-image }
+#a7 { will-change:mask-border-source }
+#a8 { will-change:contain }
+#a9 { will-change:content-visibility }
+#a10 { will-change:position }
+#a11 { will-change:z-index }
+#a12 { position:relative;will-change:z-index }
+
+</style>
+<meta name="hit" content="5 5">
+<meta name="hit" content="5 25">
+<meta name="hit" content="5 45">
+<meta name="hit" content="5 65">
+<meta name="hit" content="5 85">
+<meta name="hit" content="5 105">
+<meta name="hit" content="5 125">
+<meta name="hit" content="5 145">
+<meta name="hit" content="5 165">
+<meta name="hit" content="5 185">
+<meta name="hit" content="5 205">
+<meta name="hit" content="5 225">
+<meta name="hit" content="5 245">
+<div id=a0><div id=n0 class=n></div></div>
+<div></div>
+<div id=a1><div id=n1 class=n></div></div>
+<div></div>
+<div id=a2><div id=n2 class=n></div></div>
+<div></div>
+<div id=a3><div id=n3 class=n></div></div>
+<div></div>
+<div id=a4><div id=n4 class=n></div></div>
+<div></div>
+<div id=a5><div id=n5 class=n></div></div>
+<div></div>
+<div id=a6><div id=n6 class=n></div></div>
+<div></div>
+<div id=a7><div id=n7 class=n></div></div>
+<div></div>
+<div id=a8><div id=n8 class=n></div></div>
+<div></div>
+<div id=a9><div id=n9 class=n></div></div>
+<div></div>
+<div id=a10><div id=n10 class=n></div></div>
+<div></div>
+<div id=a11><div id=n11 class=n></div></div>
+<div></div>
+<div id=a12><div id=n12 class=n></div></div>
+<div></div>

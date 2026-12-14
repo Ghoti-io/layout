@@ -1,0 +1,49 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>paint-hit-geometry</title>
+<meta name="spec" content="css-position-4 #painting-order; css-overflow-3 3; css-transforms-2 5; css-ui-4 pointer-events">
+<meta name="assert" content="A box is hit where its transforms, clips and scrolling put it; not where it is hidden, takes no pointer events or is clipped away.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.g { height: 40px; margin-bottom: 10px; position: relative; }
+.b { width: 40px; height: 20px; }
+</style>
+<meta name="scroll" content="s7 0 20">
+<meta name="scroll" content="s8 0 10">
+<meta name="hit" content="5 5">
+<meta name="hit" content="105 5">
+<meta name="hit" content="5 55">
+<meta name="hit" content="50 70">
+<meta name="hit" content="5 105">
+<meta name="hit" content="50 105">
+<meta name="hit" content="5 155">
+<meta name="hit" content="50 155">
+<meta name="hit" content="5 205">
+<meta name="hit" content="50 205">
+<meta name="hit" content="5 255">
+<meta name="hit" content="30 255">
+<meta name="hit" content="5 305">
+<meta name="hit" content="30 305">
+<meta name="hit" content="5 355">
+<meta name="hit" content="5 405">
+<meta name="hit" content="5 425">
+<meta name="hit" content="5 455">
+<meta name="hit" content="5 505">
+<meta name="hit" content="5 555">
+<meta name="hit" content="60 575">
+<meta name="hit" content="5 605">
+<div class=g><div id=t0 class=b style="transform:translateX(100px)"></div></div>
+<div class=g><div id=r1 class=b style="width:100px;height:4px;margin-top:18px;transform:rotate(90deg)"></div></div>
+<div class=g><div id=h2 class=b style="overflow:hidden"><div id=c2 style="width:100px;height:20px"></div></div></div>
+<div class=g><div id=h3 class=b style="overflow:clip"><div id=c3 style="width:100px;height:20px"></div></div></div>
+<div class=g><div class=b style="overflow:hidden"><div id=a4 style="position:absolute;left:0;top:0;width:100px;height:20px"></div></div></div>
+<div class=g><div id=v5 class=b style="visibility:hidden"><div id=w5 class=b style="visibility:visible;width:20px"></div></div></div>
+<div class=g><div id=p6 class=b style="pointer-events:none"><div id=q6 class=b style="pointer-events:auto;width:20px"></div></div></div>
+<div class=g><div id=s7 style="overflow:scroll;width:40px;height:20px;scrollbar-width:none"><div style="height:20px"></div><div id=c7 class=b></div></div></div>
+<div class=g><div id=s8 style="overflow:scroll;width:40px;height:40px;scrollbar-width:none"><div id=k8 class=b style="position:sticky;top:0;z-index:1"></div><div id=c8 style="height:100px"></div></div></div>
+<div class=g style="transform-style:preserve-3d"><div id=a9 class=b style="transform:translateZ(10px)"></div><div id=b9 class=b style="margin-top:-20px;transform:translateZ(0px)"></div></div>
+<div class=g><div id=a10 class=b style="transform:rotateY(180deg);backface-visibility:hidden"></div></div>
+<div class=g style="perspective:100px;perspective-origin:left top"><div id=a11 class=b style="transform:translateZ(50px)"></div></div>
+<div class=g><div id=a12 class=b style="transform:scale(0)"></div></div>

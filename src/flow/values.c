@@ -124,6 +124,13 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
       {"align-items", &p->align_items},
       {"justify-items", &p->justify_items},
       {"position", &p->position},
+      {"z-index", &p->z_index},
+      {"opacity", &p->opacity},
+      {"mix-blend-mode", &p->mix_blend_mode},
+      {"isolation", &p->isolation},
+      {"clip-path", &p->clip_path},
+      {"mask-image", &p->mask_image},
+      {"mask-border-source", &p->mask_border_source},
   };
   GLAY_Result r;
   memset(p, 0, sizeof *p);

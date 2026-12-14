@@ -43,6 +43,7 @@ border-top-width	saturate	zero
 bottom	saturate	zero
 box-decoration-break	not-a-length	not-a-length
 box-sizing	not-a-length	not-a-length
+clip-path	not-a-length	not-a-length
 contain	not-a-length	not-a-length
 contain-intrinsic-block-size	saturate	zero
 contain-intrinsic-height	saturate	zero
@@ -102,6 +103,7 @@ inset-block-end	saturate	zero
 inset-block-start	saturate	zero
 inset-inline-end	saturate	zero
 inset-inline-start	saturate	zero
+isolation	not-a-length	not-a-length
 justify-content	not-a-length	not-a-length
 justify-items	not-a-length	not-a-length
 justify-self	not-a-length	not-a-length
@@ -124,6 +126,8 @@ margin-right	saturate	zero
 margin-top	saturate	zero
 margin-trim	not-a-length	not-a-length
 marker-side	not-a-length	not-a-length
+mask-border-source	not-a-length	not-a-length
+mask-image	not-a-length	not-a-length
 max-block-size	saturate	zero
 max-height	saturate	zero
 max-inline-size	saturate	zero
@@ -134,12 +138,14 @@ min-height	saturate	zero
 min-inline-size	saturate	zero
 min-intrinsic-sizing	not-a-length	not-a-length
 min-width	saturate	zero
+mix-blend-mode	not-a-length	not-a-length
 object-view-box	saturate	zero
 offset-anchor	saturate	zero
 offset-distance	saturate	zero
 offset-path	not-a-length	not-a-length
 offset-position	saturate	zero
 offset-rotate	not-a-length	not-a-length
+opacity	not-a-length	not-a-length
 overflow-block	not-a-length	not-a-length
 overflow-clip-margin-block-end	saturate	zero
 overflow-clip-margin-block-start	saturate	zero
@@ -214,4 +220,5 @@ wrap-after	not-a-length	not-a-length
 wrap-before	not-a-length	not-a-length
 wrap-inside	not-a-length	not-a-length
 writing-mode	not-a-length	not-a-length
+z-index	not-a-length	not-a-length
 zoom	not-a-length	not-a-length

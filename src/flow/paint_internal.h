@@ -1,0 +1,49 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * @file
+ *
+ * What the paint order (paint.c) reads of the context that made a layout.
+ */
+
+#ifndef GHOTI_IO_GLAY_PAINT_INTERNAL_H
+#define GHOTI_IO_GLAY_PAINT_INTERNAL_H
+
+#include "flow_internal.h"
+#include "inline_internal.h"
+
+#include <ghoti.io/layout/macros.h>
+#include <ghoti.io/layout/paint.h>
+
+typedef struct GLAY_PaintEnv {
+  const GLAY_FlowProps * props;
+  const GLAY_InlineEnv * inl;       /* the modes of inline-level boxes */
+  const GLAY_Mode * viewport_mode;  /* the initial containing block's box's */
+  const GLAY_Box * root_box;        /* the box tree's root, NULL for an empty tree */
+  const GLAY_Allocator * a;
+  const GLAY_Limits * limits;
+} GLAY_PaintEnv;
+
+/** The paint order of `result`, a layout of `env`'s boxes. */
+GLAY_Result glay__paint_list_make(const GLAY_PaintEnv * env, const GLAY_LayoutResult * result, GLAY_PaintList ** out,
+    GLAY_Error * error);
+
+#endif // GHOTI_IO_GLAY_PAINT_INTERNAL_H

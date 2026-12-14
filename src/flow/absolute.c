@@ -205,7 +205,7 @@ GLAY_Result glay__oof_outputs(const GLAY_Allocator * a, const GLAY_OofList * lis
 }
 
 /* Whether `v`, a `will-change` value, names one of the `count` properties of `names`. */
-static bool will_change_names(const GMARK_CSS_Value * v, const char * const * names, size_t count) {
+bool glay__will_change_names(const GMARK_CSS_Value * v, const char * const * names, size_t count) {
   size_t n = !v ? 0 : v->kind == GMARK_CSS_VAL_LIST ? v->child_count : 1;
   for (size_t i = 0; i < n; i++) {
     const GMARK_CSS_Value * item = v->kind == GMARK_CSS_VAL_LIST ? &v->children[i] : v;
@@ -229,7 +229,7 @@ static bool will_change_names(const GMARK_CSS_Value * v, const char * const * na
   return false;
 }
 
-static bool set_to_other_than(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id id, const char * initial) {
+bool glay__set_to_other_than(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id id, const char * initial) {
   const GMARK_CSS_Value * v = gmark_css_computed_root(style, id);
   return v && !glay__is_keyword(v, initial);
 }
@@ -257,23 +257,23 @@ void glay__oof_contains(const GLAY_FlowProps * props, const GLAY_Box * box, bool
   will = gmark_css_computed_root(style, props->will_change);
   if (parent) {
     /* Filter Effects 1 and 2: not on the document's root element. */
-    all = set_to_other_than(style, props->filter, "none") || set_to_other_than(style, props->backdrop_filter, "none") ||
-        will_change_names(will, effects, sizeof effects / sizeof effects[0]);
+    all = glay__set_to_other_than(style, props->filter, "none") || glay__set_to_other_than(style, props->backdrop_filter, "none") ||
+        glay__will_change_names(will, effects, sizeof effects / sizeof effects[0]);
   }
   if (!inline_box && !all) {
     GLAY_Containment c;
     /* CSS Transforms 2: a hidden back face in a 3D rendering context makes one too. */
     bool in_3d = parent && gmark_css_computed_used_preserve_3d(parent, false);
     glay__containment_read(props, style, &c);
-    all = glay__transform_any(props, style) || set_to_other_than(style, props->perspective, "none") ||
-        set_to_other_than(style, props->transform_style, "flat") || c.layout || c.paint ||
-        (in_3d && set_to_other_than(style, props->backface_visibility, "visible")) ||
-        will_change_names(will, transforms, sizeof transforms / sizeof transforms[0]) ||
-        (in_3d && will_change_names(will, backface, sizeof backface / sizeof backface[0]));
+    all = glay__transform_any(props, style) || glay__set_to_other_than(style, props->perspective, "none") ||
+        glay__set_to_other_than(style, props->transform_style, "flat") || c.layout || c.paint ||
+        (in_3d && glay__set_to_other_than(style, props->backface_visibility, "visible")) ||
+        glay__will_change_names(will, transforms, sizeof transforms / sizeof transforms[0]) ||
+        (in_3d && glay__will_change_names(will, backface, sizeof backface / sizeof backface[0]));
   }
   *fixed = all;
   *absolute = all || glay__position(props, style) != GLAY_POSITION_STATIC ||
-      will_change_names(will, position, sizeof position / sizeof position[0]);
+      glay__will_change_names(will, position, sizeof position / sizeof position[0]);
 }
 
 /* ---- one box ---- */

@@ -1,0 +1,1068 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * @file
+ *
+ * The paint order of a layout (paint.h): CSS Positioned Layout 4, "Painting order", over the fragment tree.
+ *
+ * The boxes are read first, for what each is painted as (a stacking context, something painted as one, or part of
+ * the box round it); then the fragments, for where each is and what clips, scrolls, transforms and sticks it; then each
+ * unit's content is put in order, and the units are walked. Every walk is a loop over an array, never a recursion.
+ */
+
+#include "../core/box_internal.h"
+#include "../core/error_internal.h"
+#include "../core/fragment_internal.h"
+#include "paint_internal.h"
+
+#include <ghoti.io/layout/paint.h>
+
+#include <math.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define NONE SIZE_MAX
+
+/* What a box is painted as. */
+typedef enum Unit {
+  UNIT_NONE,      /* part of the unit round it */
+  UNIT_ATOMIC,    /* a non-positioned atomic inline: painted as one, where it is in its line */
+  UNIT_CONTAINER, /* positioned, `z-index: auto`: painted as one, among its context's positioned boxes */
+  UNIT_CONTEXT    /* a stacking context */
+} Unit;
+
+/* The layers of a stacking context's child units. */
+enum { LAYER_NEGATIVE, LAYER_ZERO, LAYER_POSITIVE };
+
+typedef struct BoxInfo {
+  const GLAY_Box * box;
+  size_t owner;   /* the nearest unit at or above it: itself where it is one */
+  size_t context; /* the nearest stacking context at or above it */
+  size_t rc;      /* the box whose 3D rendering context it is in; NONE */
+  int32_t z;
+  uint8_t unit;
+  bool styled;     /* a box of its own, with a style: not an anonymous box or a text run */
+  bool preserves;  /* its used transform-style is preserve-3d */
+  bool replaced;
+  /* Its own fragments that are not parts of lines, for a unit. */
+  size_t first_item, items; /* its entries, once sorted */
+  size_t first_child, children; /* a context's child units, once sorted */
+  size_t line_stamp, line_node; /* 1 + the last line it had a fragment on, and that fragment's chain */
+} BoxInfo;
+
+typedef struct PFrag {
+  const GLAY_Fragment * f;
+  size_t parent;       /* NONE: the root */
+  size_t box;          /* BoxInfo, NONE: a line's */
+  size_t node, content; /* the chain the fragment is drawn through, and the one its children are */
+  double x, y;         /* px, from the root fragment's top left, as laid out */
+  double width, height;
+  bool line;
+} PFrag;
+
+typedef enum EntryKind { ENTRY_DECORATIONS, ENTRY_CONTENT, ENTRY_TEXT, ENTRY_UNIT } EntryKind;
+
+typedef struct Entry {
+  size_t unit;    /* whose it is */
+  uint8_t phase;  /* GLAY_PaintPhase: ROOT, BLOCKS or CONTENT */
+  uint8_t kind;   /* EntryKind */
+  size_t carrier; /* the fragment that orders it: a line, or the fragment itself */
+  size_t order;   /* its box's tree order */
+  size_t seq;     /* and then the order it was made in */
+  size_t frag;    /* PFrag */
+  size_t box;     /* BoxInfo; for ENTRY_UNIT, the unit */
+  size_t node;
+  double x, y, width, height;
+} Entry;
+
+typedef struct Child {
+  size_t context, unit;
+  int32_t z;
+  uint8_t layer;
+} Child;
+
+typedef struct Slot {
+  const void * key;
+  size_t value;
+} Slot;
+
+typedef struct Ptrs {
+  Slot * slots;
+  size_t count, cap;
+} Ptrs;
+
+typedef struct Make {
+  const GLAY_PaintEnv * env;
+  const GLAY_Allocator * a;
+  GLAY_Error * error;
+  GLAY_Result result;
+  BoxInfo * boxes;
+  size_t box_count, box_cap;
+  Ptrs box_map;    /* GLAY_Box -> BoxInfo */
+  PFrag * frags;
+  size_t frag_count, frag_cap;
+  Ptrs sticky;     /* the fragments sticky positioning shifts */
+  Entry * entries;
+  size_t entry_count, entry_cap;
+  Child * children;
+  size_t child_count, child_cap;
+  size_t root_box; /* the root element's BoxInfo, NONE */
+  GLAY_PaintList * list;
+} Make;
+
+struct GLAY_PaintList {
+  const GLAY_Allocator * a;
+  GLAY_Fragment * root; /* held: the items' fragments are its */
+  GLAY_PaintItem * items;
+  size_t count, cap;
+  GLAY_PaintNode * nodes;
+  size_t node_count, node_cap;
+};
+
+/* `p`, of `*cap` items of `size`, grown to hold one past `count`; NULL, with the failure recorded, when it cannot be. */
+static void * more(Make * m, void * p, size_t count, size_t * cap, size_t size) {
+  size_t c = *cap ? *cap * 2 : 32;
+  void * q;
+  if (count < *cap) {
+    return p;
+  }
+  if (c > SIZE_MAX / size || !(q = m->a->calloc_fn(m->a->ctx, c, size))) {
+    m->result = GLAY_ERR_OOM;
+    glay__error_set(m->error, GLAY_ERR_OOM, "Out of memory listing a layout's paint order", NULL);
+    return NULL;
+  }
+  if (count) {
+    memcpy(q, p, count * size);
+  }
+  m->a->free_fn(m->a->ctx, p);
+  *cap = c;
+  return q;
+}
+
+/* Room for one more in `array`, in `(out)`; the count is raised. NULL, the array as it was, when it cannot grow. */
+#define PUSH(m, type, array, count, cap, out) \
+  do { \
+    type * grown_ = (type *)more((m), (array), (count), &(cap), sizeof(type)); \
+    (out) = grown_ ? &grown_[(count)] : NULL; \
+    if (grown_) { \
+      (array) = grown_; \
+      (count)++; \
+    } \
+  } while (0)
+
+static size_t hash(const void * p, size_t cap) {
+  uint64_t x = (uint64_t)(uintptr_t)p;
+  x ^= x >> 33;
+  x *= UINT64_C(0xff51afd7ed558ccd);
+  x ^= x >> 29;
+  return (size_t)x & (cap - 1);
+}
+
+static bool ptrs_put(Make * m, Ptrs * t, const void * key, size_t value) {
+  if ((t->count + 1) * 2 > t->cap) {
+    size_t cap = t->cap ? t->cap * 2 : 64;
+    Slot * slots = (Slot *)m->a->calloc_fn(m->a->ctx, cap, sizeof *slots);
+    if (!slots) {
+      m->result = GLAY_ERR_OOM;
+      glay__error_set(m->error, GLAY_ERR_OOM, "Out of memory listing a layout's paint order", NULL);
+      return false;
+    }
+    for (size_t i = 0; i < t->cap; i++) {
+      if (t->slots[i].key) {
+        size_t k = hash(t->slots[i].key, cap);
+        while (slots[k].key) {
+          k = (k + 1) & (cap - 1);
+        }
+        slots[k] = t->slots[i];
+      }
+    }
+    m->a->free_fn(m->a->ctx, t->slots);
+    t->slots = slots;
+    t->cap = cap;
+  }
+  size_t k = hash(key, t->cap);
+  while (t->slots[k].key && t->slots[k].key != key) {
+    k = (k + 1) & (t->cap - 1);
+  }
+  t->count += !t->slots[k].key;
+  t->slots[k].key = key;
+  t->slots[k].value = value;
+  return true;
+}
+
+static size_t ptrs_get(const Ptrs * t, const void * key) {
+  if (!t->cap || !key) {
+    return NONE;
+  }
+  for (size_t k = hash(key, t->cap); t->slots[k].key; k = (k + 1) & (t->cap - 1)) {
+    if (t->slots[k].key == key) {
+      return t->slots[k].value;
+    }
+  }
+  return NONE;
+}
+
+/* The BoxInfo of `box`, or of the nearest box above it that has one. */
+static size_t info_of(const Make * m, const GLAY_Box * box) {
+  for (; box; box = glay_box_parent(box)) {
+    size_t i = ptrs_get(&m->box_map, box);
+    if (i != NONE) {
+      return i;
+    }
+  }
+  return NONE;
+}
+
+/* The box painting takes `box` to be in: the inline box a block-level box broke (CSS 2 §9.2.1.1), else its parent. */
+static const GLAY_Box * paint_parent(const GLAY_Box * box) {
+  const GLAY_Box * split = glay__box_split_in(box);
+  return split ? split : glay_box_parent(box);
+}
+
+/* Whether a `mask-image` or the like, one value or a list of layers, names any image. */
+static bool any_image(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id id) {
+  const GMARK_CSS_Value * v = gmark_css_computed_root(style, id);
+  if (v && v->kind == GMARK_CSS_VAL_LIST) {
+    for (size_t i = 0; i < v->child_count; i++) {
+      if (!glay__is_keyword(&v->children[i], "none")) {
+        return true;
+      }
+    }
+    return false;
+  }
+  return v && !glay__is_keyword(v, "none");
+}
+
+/* Whether `style` makes a stacking context by anything but its position and `z-index`: of a box that is transformable
+   and may be contained (`boxed`: not a non-atomic inline box), in a 3D rendering context where `in_3d`. */
+static bool effects(const GLAY_FlowProps * p, const GMARK_CSS_Computed_Style * style, bool boxed, bool in_3d,
+    bool positioned) {
+  /* CSS Will Change 1: "If any non-initial value of a property would create a stacking context on the element,
+     specifying that property in will-change must create a stacking context on the element". */
+  static const char * const always[] = {"opacity", "filter", "-webkit-filter", "backdrop-filter", "mix-blend-mode",
+      "isolation", "clip-path", "mask", "mask-image", "-webkit-mask-image", "mask-border", "mask-border-source",
+      "-webkit-mask-box-image-source", "-webkit-mask-box-image", "-webkit-mask"};
+  static const char * const transformable[] = {"transform", "translate", "rotate", "scale", "offset-path", "offset",
+      "perspective", "transform-style", "contain", "content-visibility", "-webkit-transform", "-webkit-perspective",
+      "-webkit-transform-style"};
+  static const char * const position[] = {"position"};
+  static const char * const z_index[] = {"z-index"};
+  static const char * const backface[] = {"backface-visibility", "-webkit-backface-visibility"};
+  const GMARK_CSS_Value * v = gmark_css_computed_root(style, p->opacity);
+  const GMARK_CSS_Value * will = gmark_css_computed_root(style, p->will_change);
+  /* CSS Color 4, "opacity": a value below 1 makes a stacking context. */
+  if (v && (v->kind == GMARK_CSS_VAL_NUMBER || v->kind == GMARK_CSS_VAL_INTEGER || v->kind == GMARK_CSS_VAL_ZERO) &&
+      v->number < 1) {
+    return true;
+  }
+  if (v && v->kind == GMARK_CSS_VAL_PERCENTAGE && v->number < 100) {
+    return true;
+  }
+  if (glay__set_to_other_than(style, p->filter, "none") || glay__set_to_other_than(style, p->backdrop_filter, "none") ||
+      glay__set_to_other_than(style, p->mix_blend_mode, "normal") || glay__set_to_other_than(style, p->isolation, "auto") ||
+      glay__set_to_other_than(style, p->clip_path, "none") || any_image(style, p->mask_image) ||
+      any_image(style, p->mask_border_source) ||
+      glay__will_change_names(will, always, sizeof always / sizeof always[0]) ||
+      glay__will_change_names(will, position, 1) ||
+      (positioned && glay__will_change_names(will, z_index, 1))) {
+    return true;
+  }
+  if (!boxed) {
+    return false;
+  }
+  GLAY_Containment c;
+  glay__containment_read(p, style, &c);
+  return glay__transform_any(p, style) || glay__set_to_other_than(style, p->perspective, "none") ||
+         glay__set_to_other_than(style, p->transform_style, "flat") || c.layout || c.paint ||
+         (in_3d && glay__set_to_other_than(style, p->backface_visibility, "visible")) ||
+         glay__will_change_names(will, transformable, sizeof transformable / sizeof transformable[0]) ||
+         (in_3d && glay__will_change_names(will, backface, sizeof backface / sizeof backface[0]));
+}
+
+static int32_t z_value(const GMARK_CSS_Value * v, bool * set) {
+  *set = v && (v->kind == GMARK_CSS_VAL_INTEGER || v->kind == GMARK_CSS_VAL_NUMBER || v->kind == GMARK_CSS_VAL_ZERO);
+  if (!*set) {
+    return 0;
+  }
+  return v->number >= (double)INT32_MAX ? INT32_MAX
+         : v->number <= (double)INT32_MIN ? INT32_MIN
+         : (int32_t)v->number;
+}
+
+/* What `box`, the next in tree order, is painted as, appended to the boxes. */
+static bool classify(Make * m, const GLAY_Box * box, bool root_element) {
+  const GLAY_PaintEnv * env = m->env;
+  const GLAY_Mode * mode = glay_box_mode(box);
+  const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(box);
+  size_t index = m->box_count, above = info_of(m, paint_parent(box));
+  BoxInfo * b;
+  PUSH(m, BoxInfo, m->boxes, m->box_count, m->box_cap, b);
+  if (!b || !ptrs_put(m, &m->box_map, box, index)) {
+    return false;
+  }
+  memset(b, 0, sizeof *b);
+  b->box = box;
+  b->styled = style && !glay_box_anonymous(box) && mode != &env->inl->text_mode && mode != &env->inl->break_mode;
+  b->replaced = glay__box_replaced(box) != NULL;
+  b->rc = above != NONE ? m->boxes[above].rc : NONE;
+  b->unit = UNIT_NONE;
+  if (b->styled) {
+    const GLAY_FlowProps * p = env->props;
+    size_t element = above;
+    while (element != NONE && !m->boxes[element].styled) {
+      element = info_of(m, paint_parent(m->boxes[element].box));
+    }
+    bool in_3d = element != NONE && m->boxes[element].preserves;
+    bool inline_box = mode == &env->inl->inline_mode;
+    GLAY_Position position = glay__position(p, style);
+    bool positioned = position != GLAY_POSITION_STATIC, has_z = false;
+    b->preserves = !inline_box && gmark_css_computed_used_preserve_3d(style, b->replaced);
+    b->rc = in_3d ? (m->boxes[element].rc != NONE ? m->boxes[element].rc : element) : b->preserves ? index : NONE;
+    if (positioned) {
+      b->z = z_value(gmark_css_computed_root(style, p->z_index), &has_z);
+    }
+    if (root_element || position == GLAY_POSITION_FIXED || position == GLAY_POSITION_STICKY || has_z ||
+        effects(p, style, !inline_box, in_3d, positioned)) {
+      b->unit = UNIT_CONTEXT;
+    }
+    else if (positioned) {
+      b->unit = UNIT_CONTAINER;
+    }
+    else if (mode == &env->inl->atomic_mode && !b->replaced) {
+      b->unit = UNIT_ATOMIC;
+    }
+  }
+  else if (root_element) {
+    b->unit = UNIT_CONTEXT;
+  }
+  b->owner = b->unit != UNIT_NONE || above == NONE ? index : m->boxes[above].owner;
+  b->context = b->unit == UNIT_CONTEXT || above == NONE ? index : m->boxes[above].context;
+  return true;
+}
+
+/* The box after `b` in tree order below `top`. */
+static const GLAY_Box * tree_next(const GLAY_Box * b, const GLAY_Box * top) {
+  if (glay_box_first_child(b)) {
+    return glay_box_first_child(b);
+  }
+  while (b != top && !glay_box_next_sibling(b)) {
+    b = glay_box_parent(b);
+  }
+  return b == top ? NULL : glay_box_next_sibling(b);
+}
+
+/* The boxes of the first line's copy of `box` (glay__box_line_twin()) taken as `box`'s: a fragment of one is painted as
+   the box it restyles. */
+static bool map_twins(Make * m, const GLAY_Box * box, const GLAY_Box * twin) {
+  const GLAY_Box * a = box, * b = twin;
+  while (a && b) {
+    size_t i = ptrs_get(&m->box_map, a);
+    if (i != NONE && !ptrs_put(m, &m->box_map, b, i)) {
+      return false;
+    }
+    a = tree_next(a, box);
+    b = tree_next(b, twin);
+  }
+  return true;
+}
+
+static bool read_boxes(Make * m) {
+  const GLAY_Box * top = m->env->root_box;
+  const GLAY_Box * element = top;
+  if (glay_box_mode(top) == m->env->viewport_mode) {
+    element = glay_box_first_child(top);
+  }
+  m->root_box = NONE;
+  for (const GLAY_Box * b = top; b; b = tree_next(b, top)) {
+    size_t index = m->box_count;
+    if (!classify(m, b, b == element)) {
+      return false;
+    }
+    if (b == element) {
+      m->root_box = index;
+    }
+  }
+  /* After every box has its number: a twin's boxes are numbered as the originals. */
+  for (const GLAY_Box * b = top; b; b = tree_next(b, top)) {
+    const GLAY_Box * twin = glay__box_line_twin(b);
+    if (twin && !map_twins(m, b, twin)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/* ---- the chains ---- */
+
+static GLAY_Unit unit_of(double v) {
+  GLAY_Unit u;
+  bool clamped = false;
+  return glay_unit_from_measure(v, &u, &clamped) ? u : glay_unit_zero();
+}
+
+static GLAY_PhysicalRect rect_of(double x, double y, double width, double height) {
+  GLAY_PhysicalRect r;
+  r.x = unit_of(x);
+  r.y = unit_of(y);
+  r.width = unit_of(width);
+  r.height = unit_of(height);
+  return r;
+}
+
+/* A new node of kind `kind` under `parent`, its index in `*out`. */
+static GLAY_PaintNode * node_put(Make * m, GLAY_PaintNodeKind kind, size_t parent, const GLAY_Fragment * f, size_t * out) {
+  GLAY_PaintList * l = m->list;
+  GLAY_PaintNode * n;
+  PUSH(m, GLAY_PaintNode, l->nodes, l->node_count, l->node_cap, n);
+  if (!n) {
+    return NULL;
+  }
+  memset(n, 0, sizeof *n);
+  n->kind = kind;
+  n->parent = parent;
+  n->fragment = f;
+  *out = l->node_count - 1;
+  return n;
+}
+
+static void multiply(double out[16], const double a[16], const double b[16]) {
+  for (int c = 0; c < 4; c++) {
+    for (int r = 0; r < 4; r++) {
+      out[4 * c + r] = a[r] * b[4 * c] + a[4 + r] * b[4 * c + 1] + a[8 + r] * b[4 * c + 2] + a[12 + r] * b[4 * c + 3];
+    }
+  }
+}
+
+/* `matrix`, of the space of a box at (x, y), in the list's: T(x, y) matrix T(-x, -y). */
+static void about(double out[16], const double matrix[16], double x, double y) {
+  double to[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}, from[16], tmp[16];
+  memcpy(from, to, sizeof from);
+  to[12] = x;
+  to[13] = y;
+  from[12] = -x;
+  from[13] = -y;
+  multiply(tmp, to, matrix);
+  multiply(out, tmp, from);
+}
+
+/* The element a box's perspective is from: its parent box that is not anonymous (CSS Transforms 2, "perspective"). */
+static const GLAY_Box * parent_element(const GLAY_Box * box) {
+  const GLAY_Box * p = glay_box_parent(box);
+  while (p && glay_box_anonymous(p)) {
+    p = glay_box_parent(p);
+  }
+  return p;
+}
+
+/* The chains of fragment `i`: the one it is drawn through, under `parent`'s content or from the viewport where it is
+   fixed to it, and the one its own content is. */
+static bool chain(Make * m, size_t i, size_t under) {
+  PFrag * f = &m->frags[i];
+  const GLAY_Fragment * fr = f->f;
+  const GLAY_Box * box = glay_fragment_box(fr);
+  const GMARK_CSS_Flow * flow = glay_fragment_flow(fr);
+  const GLAY_FragmentScroll * sc = glay_fragment_scroll(fr);
+  const GLAY_FragmentTransform * t = glay_fragment_transform(fr);
+  GLAY_PaintNode * n;
+  size_t node = under;
+  if (ptrs_get(&m->sticky, fr) != NONE) {
+    if (!(n = node_put(m, GLAY_PAINT_NODE_STICKY, node, fr, &node))) {
+      return false;
+    }
+    n->rect = rect_of(f->x, f->y, f->width, f->height);
+  }
+  if (t && box && f->box != NONE) {
+    /* The perspective of the element it is a child of, through any anonymous fragment and line between. */
+    const GLAY_Box * owner = parent_element(box);
+    const GLAY_FragmentTransform * perspective = NULL;
+    size_t p = f->parent;
+    while (p != NONE && glay_fragment_box(m->frags[p].f) != owner) {
+      p = m->frags[p].parent;
+    }
+    if (p != NONE) {
+      perspective = glay_fragment_perspective(m->frags[p].f);
+    }
+    size_t element = info_of(m, owner);
+    bool flat = element == NONE || !m->boxes[element].preserves;
+    if (perspective) {
+      if (!(n = node_put(m, GLAY_PAINT_NODE_TRANSFORM, node, m->frags[p].f, &node))) {
+        return false;
+      }
+      about(n->matrix.m, perspective->m, m->frags[p].x, m->frags[p].y);
+      n->rect = rect_of(m->frags[p].x, m->frags[p].y, m->frags[p].width, m->frags[p].height);
+      n->flattens = flat;
+      flat = false; /* after the perspective, not before it */
+    }
+    if (!(n = node_put(m, GLAY_PAINT_NODE_TRANSFORM, node, fr, &node))) {
+      return false;
+    }
+    about(n->matrix.m, t->m, f->x, f->y);
+    n->rect = rect_of(f->x, f->y, f->width, f->height);
+    n->flattens = flat;
+  }
+  f->node = f->content = node;
+  if (sc) {
+    GLAY_Unit width = unit_of(f->width), height = unit_of(f->height);
+    GLAY_PhysicalRect r;
+    bool clamped = false;
+    bool horizontal = glay_flow_inline_is_horizontal(flow);
+    memset(&r, 0, sizeof r);
+    if (glay_logical_to_physical(flow, width, height, sc->scroll_container ? &sc->scrollport : &sc->clip, &r, &clamped) !=
+        GLAY_OK) {
+      m->result = GLAY_ERR_INTERNAL;
+      glay__error_set(m->error, GLAY_ERR_INTERNAL, "A scrollport does not map to physical", NULL);
+      return false;
+    }
+    if (!(n = node_put(m, sc->scroll_container ? GLAY_PAINT_NODE_SCROLL : GLAY_PAINT_NODE_CLIP, node, fr, &f->content))) {
+      return false;
+    }
+    r.x = glay_unit_add(r.x, unit_of(f->x), &clamped);
+    r.y = glay_unit_add(r.y, unit_of(f->y), &clamped);
+    n->rect = r;
+    if (!sc->scroll_container) {
+      bool along = sc->inline_axis == GLAY_OVERFLOW_CLIP, across = sc->block_axis == GLAY_OVERFLOW_CLIP;
+      n->clip_x = horizontal ? along : across;
+      n->clip_y = horizontal ? across : along;
+    }
+    else {
+      n->clip_x = n->clip_y = true;
+    }
+  }
+  return true;
+}
+
+/* The fragments sticky positioning shifts in scroll container `f`, noted. */
+static bool note_sticky(Make * m, const GLAY_Fragment * f) {
+  GLAY_StickyShift * shifts;
+  size_t count = 0;
+  GLAY_Result r = glay_fragment_sticky_shifts(f, NULL, NULL, 0, &count, m->error);
+  if (r != GLAY_OK) {
+    m->result = r;
+    return false;
+  }
+  if (!count) {
+    return true;
+  }
+  if (!(shifts = (GLAY_StickyShift *)m->a->calloc_fn(m->a->ctx, count, sizeof *shifts))) {
+    m->result = GLAY_ERR_OOM;
+    glay__error_set(m->error, GLAY_ERR_OOM, "Out of memory listing a layout's paint order", NULL);
+    return false;
+  }
+  r = glay_fragment_sticky_shifts(f, NULL, shifts, count, &count, m->error);
+  bool ok = r == GLAY_OK;
+  m->result = ok ? m->result : r;
+  for (size_t i = 0; ok && i < count; i++) {
+    ok = ptrs_put(m, &m->sticky, shifts[i].fragment, i);
+  }
+  m->a->free_fn(m->a->ctx, shifts);
+  return ok;
+}
+
+typedef struct Pending {
+  const GLAY_Fragment * f;
+  size_t parent;
+  double x, y;
+  bool fixed;
+} Pending;
+
+/* The fragments below the root in tree order, each with its place and chains. A suppressed child is not painted. */
+static bool read_fragments(Make * m) {
+  Pending * stack = NULL, * s;
+  size_t depth = 0, cap = 0;
+  bool ok = false;
+  PUSH(m, Pending, stack, depth, cap, s);
+  if (!s) {
+    return false;
+  }
+  *s = (Pending){m->list->root, NONE, 0, 0, false};
+  while (depth) {
+    Pending at = stack[--depth];
+    size_t i = m->frag_count;
+    PFrag * f;
+    const GLAY_Box * box = glay_fragment_box(at.f);
+    const GMARK_CSS_Flow * flow = glay_fragment_flow(at.f);
+    GLAY_LogicalSize size = glay_fragment_size(at.f);
+    bool horizontal = glay_flow_inline_is_horizontal(flow);
+    if ((uint64_t)i >= m->env->limits->max_fragments) {
+      m->result = GLAY_ERR_LIMIT;
+      glay__error_set(m->error, GLAY_ERR_LIMIT, "The layout has more fragments than the limit allows", "max_fragments");
+      goto done;
+    }
+    PUSH(m, PFrag, m->frags, m->frag_count, m->frag_cap, f);
+    if (!f) {
+      goto done;
+    }
+    memset(f, 0, sizeof *f);
+    f->f = at.f;
+    f->parent = at.parent;
+    f->x = at.x;
+    f->y = at.y;
+    f->width = glay_unit_to_raw(horizontal ? size.inline_size : size.block_size) / 64.0;
+    f->height = glay_unit_to_raw(horizontal ? size.block_size : size.inline_size) / 64.0;
+    f->line = !box && at.parent != NONE;
+    f->box = box ? info_of(m, box) : NONE;
+    if (!chain(m, i, at.fixed || at.parent == NONE ? 0 : m->frags[at.parent].content)) {
+      goto done;
+    }
+    const GLAY_FragmentScroll * sc = glay_fragment_scroll(at.f);
+    if (sc && sc->scroll_container && !note_sticky(m, at.f)) {
+      goto done;
+    }
+    for (size_t k = glay_fragment_child_count(at.f); k-- > 0;) {
+      double x = 0, y = 0;
+      if (glay_fragment_child_suppressed(at.f, k)) {
+        continue;
+      }
+      glay__fragment_child_origin(at.f, k, &x, &y);
+      PUSH(m, Pending, stack, depth, cap, s);
+      if (!s) {
+        goto done;
+      }
+      *s = (Pending){glay_fragment_child(at.f, k), i, at.x + x, at.y + y, glay_fragment_child_fixed(at.f, k)};
+    }
+  }
+  ok = true;
+done:
+  m->a->free_fn(m->a->ctx, stack);
+  return ok;
+}
+
+/* ---- the entries ---- */
+
+static bool entry(Make * m, size_t unit, GLAY_PaintPhase phase, EntryKind kind, size_t carrier, size_t order, size_t frag,
+    size_t box, size_t node, double x, double y, double width, double height) {
+  Entry * e;
+  size_t seq = m->entry_count;
+  PUSH(m, Entry, m->entries, m->entry_count, m->entry_cap, e);
+  if (!e) {
+    return false;
+  }
+  *e = (Entry){unit, (uint8_t)phase, (uint8_t)kind, carrier, order, seq, frag, box, node, x, y, width, height};
+  return true;
+}
+
+/* An entry of fragment `i`, a box's. */
+static bool own_entry(Make * m, size_t unit, GLAY_PaintPhase phase, EntryKind kind, size_t carrier, size_t order, size_t i) {
+  const PFrag * f = &m->frags[i];
+  return entry(m, unit, phase, kind, carrier, order, i, f->box, f->node, f->x, f->y, f->width, f->height);
+}
+
+/* The entries of box fragment `i`. */
+static bool box_entries(Make * m, size_t i) {
+  const PFrag * f = &m->frags[i];
+  const BoxInfo * b = &m->boxes[f->box];
+  const PFrag * parent = &m->frags[f->parent];
+  size_t self = f->box;
+  size_t above = info_of(m, paint_parent(b->box));
+  size_t host = above != NONE ? m->boxes[above].owner : b->owner;
+  bool in_line = parent->line;
+  /* A unit's own fragment, outside a line or an atomic inline's in one, is what it is painted with. */
+  if (b->unit != UNIT_NONE && (!in_line || glay_box_mode(b->box) == &m->env->inl->atomic_mode)) {
+    if (b->styled && !own_entry(m, self, GLAY_PAINT_PHASE_ROOT, ENTRY_DECORATIONS, i, self, i)) {
+      return false;
+    }
+    if (b->replaced && !own_entry(m, self, GLAY_PAINT_PHASE_CONTENT, ENTRY_CONTENT, i, self, i)) {
+      return false;
+    }
+    if (b->unit == UNIT_ATOMIC && in_line &&
+        !entry(m, host, GLAY_PAINT_PHASE_CONTENT, ENTRY_UNIT, f->parent, self, i, self, f->node, f->x, f->y, f->width,
+            f->height)) {
+      return false;
+    }
+    return true;
+  }
+  size_t unit = b->owner;
+  if (in_line) {
+    /* In its line, in tree order with the text round it. */
+    if (b->styled && !own_entry(m, unit, GLAY_PAINT_PHASE_CONTENT, ENTRY_DECORATIONS, f->parent, self, i)) {
+      return false;
+    }
+    return !b->replaced || own_entry(m, unit, GLAY_PAINT_PHASE_CONTENT, ENTRY_CONTENT, f->parent, self, i);
+  }
+  if (b->styled && !own_entry(m, unit, GLAY_PAINT_PHASE_BLOCKS, ENTRY_DECORATIONS, i, self, i)) {
+    return false;
+  }
+  return !b->replaced || own_entry(m, unit, GLAY_PAINT_PHASE_CONTENT, ENTRY_CONTENT, i, self, i);
+}
+
+/* A line's text entries (glay__inline_text_runs()). */
+typedef struct LineText {
+  Make * m;
+  size_t line;
+  bool ok;
+} LineText;
+
+static void text_entry(void * ctx, const GLAY_Box * box, double x, double y, double width, double height) {
+  LineText * t = (LineText *)ctx;
+  Make * m = t->m;
+  const PFrag * line = &m->frags[t->line];
+  size_t self = info_of(m, box), node = line->content;
+  if (!t->ok || self == NONE) {
+    return;
+  }
+  /* Drawn through the chain of the nearest inline box round it that has a fragment on this line (a relative or sticky
+     one moves its text with it). */
+  for (size_t at = self; at != NONE; at = info_of(m, paint_parent(m->boxes[at].box))) {
+    if (m->boxes[at].line_stamp == t->line + 1) {
+      node = m->boxes[at].line_node;
+      break;
+    }
+    if (at == line->box) {
+      break;
+    }
+  }
+  t->ok = entry(m, m->boxes[self].owner, GLAY_PAINT_PHASE_CONTENT, ENTRY_TEXT, t->line, self, t->line, self, node,
+      line->x + x, line->y + y, width, height);
+}
+
+static bool read_entries(Make * m) {
+  /* Each box's fragments; then each line's text, which is drawn through the chains its inline boxes have on it. */
+  for (size_t i = 1; i < m->frag_count; i++) {
+    if (m->frags[i].box != NONE && !box_entries(m, i)) {
+      return false;
+    }
+  }
+  if (m->frags[0].box != NONE && m->root_box == m->frags[0].box) {
+    /* An embedded layout's root fragment is the root element's. */
+    if (!own_entry(m, m->root_box, GLAY_PAINT_PHASE_ROOT, ENTRY_DECORATIONS, 0, m->root_box, 0)) {
+      return false;
+    }
+  }
+  /* A line's children follow it, before the next line: stamp them, then read its text. */
+  for (size_t i = 0; i < m->frag_count; i++) {
+    LineText t = {m, i, true};
+    if (!m->frags[i].line) {
+      continue;
+    }
+    for (size_t k = i + 1; k < m->frag_count && m->frags[k].parent >= i && m->frags[k].parent != NONE; k++) {
+      if (m->frags[k].parent == i && m->frags[k].box != NONE) {
+        BoxInfo * b = &m->boxes[m->frags[k].box];
+        b->line_stamp = i + 1;
+        b->line_node = m->frags[k].content;
+      }
+    }
+    glay__inline_text_runs(m->frags[i].f, text_entry, &t);
+    if (!t.ok) {
+      return false;
+    }
+  }
+  return true;
+}
+
+static int by_entry(const void * a, const void * b) {
+  const Entry * x = (const Entry *)a, * y = (const Entry *)b;
+#define BY(field) \
+  if (x->field != y->field) { \
+    return x->field < y->field ? -1 : 1; \
+  }
+  BY(unit)
+  BY(phase)
+  if (x->phase == GLAY_PAINT_PHASE_CONTENT) {
+    BY(carrier)
+  }
+  if (x->phase != GLAY_PAINT_PHASE_ROOT) {
+    BY(order)
+  }
+  BY(frag)
+  BY(seq)
+  return 0;
+}
+
+static int by_child(const void * a, const void * b) {
+  const Child * x = (const Child *)a, * y = (const Child *)b;
+  BY(context)
+  BY(layer)
+  BY(z)
+  BY(unit)
+#undef BY
+  return 0;
+}
+
+/* Each unit's entries and each context's child units, in order. */
+static bool order(Make * m) {
+  if (m->entry_count) {
+    qsort(m->entries, m->entry_count, sizeof *m->entries, by_entry);
+  }
+  for (size_t i = 0; i < m->entry_count; i++) {
+    BoxInfo * b = &m->boxes[m->entries[i].unit];
+    if (!b->items++) {
+      b->first_item = i;
+    }
+  }
+  for (size_t i = 0; i < m->box_count; i++) {
+    const BoxInfo * b = &m->boxes[i];
+    Child * c;
+    size_t above;
+    /* (A twin maps to its original and has no number of its own, so each unit is met once.) */
+    if ((b->unit != UNIT_CONTEXT && b->unit != UNIT_CONTAINER) || i == m->root_box) {
+      continue;
+    }
+    above = info_of(m, paint_parent(b->box));
+    if (above == NONE) {
+      continue;
+    }
+    PUSH(m, Child, m->children, m->child_count, m->child_cap, c);
+    if (!c) {
+      return false;
+    }
+    /* A box in the initial containing block beside the root element is in its stacking context. */
+    c->context = m->boxes[above].context == 0 ? m->root_box : m->boxes[above].context;
+    c->unit = i;
+    c->z = b->unit == UNIT_CONTEXT ? b->z : 0;
+    c->layer = c->z < 0 ? LAYER_NEGATIVE : c->z > 0 ? LAYER_POSITIVE : LAYER_ZERO;
+  }
+  if (m->child_count) {
+    qsort(m->children, m->child_count, sizeof *m->children, by_child);
+  }
+  for (size_t i = 0; i < m->child_count; i++) {
+    BoxInfo * b = &m->boxes[m->children[i].context];
+    if (!b->children++) {
+      b->first_child = i;
+    }
+  }
+  return true;
+}
+
+/* ---- the list ---- */
+
+static bool item(Make * m, GLAY_PaintKind kind, GLAY_PaintPhase phase, int32_t z, size_t box, const GLAY_Fragment * f,
+    size_t node, GLAY_PhysicalRect rect) {
+  GLAY_PaintList * l = m->list;
+  GLAY_PaintItem * it;
+  PUSH(m, GLAY_PaintItem, l->items, l->count, l->cap, it);
+  if (!it) {
+    return false;
+  }
+  memset(it, 0, sizeof *it);
+  it->kind = kind;
+  it->phase = phase;
+  it->z_index = z;
+  it->box = m->boxes[box].box;
+  it->fragment = f;
+  it->node = node;
+  it->rect = rect;
+  it->rendering_context = m->boxes[box].rc != NONE ? m->boxes[m->boxes[box].rc].box : NULL;
+  return true;
+}
+
+static bool put_entry(Make * m, const Entry * e) {
+  GLAY_PaintKind kind = e->kind == ENTRY_DECORATIONS ? GLAY_PAINT_DECORATIONS
+                        : e->kind == ENTRY_TEXT      ? GLAY_PAINT_TEXT
+                                                     : GLAY_PAINT_CONTENT;
+  return item(m, kind, (GLAY_PaintPhase)e->phase, 0, e->box, m->frags[e->frag].f, e->node,
+      rect_of(e->x, e->y, e->width, e->height));
+}
+
+typedef struct Frame {
+  size_t unit;
+  GLAY_PaintPhase phase; /* the step of the group round it that it is painted in */
+  int stage;
+  size_t entry, child;   /* cursors */
+} Frame;
+
+/* The begin or end item of unit `u`'s group. */
+static bool group(Make * m, size_t u, GLAY_PaintPhase phase, bool begin) {
+  const BoxInfo * b = &m->boxes[u];
+  const Entry * first = NULL;
+  for (size_t i = 0; i < b->items && !first; i++) {
+    const Entry * e = &m->entries[b->first_item + i];
+    first = e->box == u ? e : NULL;
+  }
+  GLAY_PhysicalRect none;
+  memset(&none, 0, sizeof none);
+  GLAY_PaintKind kind = b->unit == UNIT_CONTEXT ? (begin ? GLAY_PAINT_CONTEXT_BEGIN : GLAY_PAINT_CONTEXT_END)
+                                                : (begin ? GLAY_PAINT_CONTAINER_BEGIN : GLAY_PAINT_CONTAINER_END);
+  return item(m, kind, phase, b->unit == UNIT_CONTEXT ? b->z : 0, u, first ? m->frags[first->frag].f : NULL,
+      first ? first->node : 0, first ? rect_of(first->x, first->y, first->width, first->height) : none);
+}
+
+static bool walk(Make * m) {
+  Frame * stack = NULL, * s;
+  size_t depth = 0, cap = 0;
+  bool ok = false;
+  if (m->root_box == NONE) {
+    return true;
+  }
+  PUSH(m, Frame, stack, depth, cap, s);
+  if (!s) {
+    return false;
+  }
+  *s = (Frame){m->root_box, GLAY_PAINT_PHASE_ROOT, 0, 0, 0};
+  while (depth) {
+    Frame * f = &stack[depth - 1];
+    const BoxInfo * b = &m->boxes[f->unit];
+    size_t items = b->first_item + b->items, children = b->first_child + b->children;
+    size_t child = NONE;
+    GLAY_PaintPhase phase = GLAY_PAINT_PHASE_CONTENT;
+    switch (f->stage) {
+      case 0: /* the unit's own box */
+        f->entry = b->first_item;
+        f->child = b->first_child;
+        if (!group(m, f->unit, f->phase, true)) {
+          goto done;
+        }
+        if (f->unit == m->root_box) {
+          const PFrag * root = &m->frags[0];
+          if (!item(m, GLAY_PAINT_CANVAS, GLAY_PAINT_PHASE_ROOT, 0, f->unit, root->f, 0,
+                  rect_of(root->x, root->y, root->width, root->height))) {
+            goto done;
+          }
+        }
+        while (f->entry < items && m->entries[f->entry].phase == GLAY_PAINT_PHASE_ROOT) {
+          if (!put_entry(m, &m->entries[f->entry++])) {
+            goto done;
+          }
+        }
+        f->stage = 1;
+        break;
+      case 1: /* negative z-index */
+        if (f->child < children && m->children[f->child].layer == LAYER_NEGATIVE) {
+          child = m->children[f->child++].unit;
+          phase = GLAY_PAINT_PHASE_NEGATIVE;
+          break;
+        }
+        f->stage = 2;
+        break;
+      case 2: /* block-level decorations */
+        while (f->entry < items && m->entries[f->entry].phase == GLAY_PAINT_PHASE_BLOCKS) {
+          if (!put_entry(m, &m->entries[f->entry++])) {
+            goto done;
+          }
+        }
+        f->stage = 3;
+        break;
+      case 3: /* lines and replaced content */
+        if (f->entry < items) {
+          const Entry * e = &m->entries[f->entry++];
+          if (e->kind == ENTRY_UNIT) {
+            child = e->box;
+            phase = (GLAY_PaintPhase)e->phase;
+          }
+          else if (!put_entry(m, e)) {
+            goto done;
+          }
+          break;
+        }
+        f->stage = 4;
+        break;
+      case 4: /* positioned, z-index auto and 0 */
+        if (f->child < children && m->children[f->child].layer == LAYER_ZERO) {
+          child = m->children[f->child++].unit;
+          phase = GLAY_PAINT_PHASE_POSITIONED;
+          break;
+        }
+        f->stage = 5;
+        break;
+      case 5: /* positive z-index */
+        if (f->child < children) {
+          child = m->children[f->child++].unit;
+          phase = GLAY_PAINT_PHASE_POSITIVE;
+          break;
+        }
+        f->stage = 6;
+        break;
+      default: {
+        GLAY_PhysicalRect none;
+        memset(&none, 0, sizeof none);
+        if (!item(m, GLAY_PAINT_OUTLINES, GLAY_PAINT_PHASE_OUTLINES, 0, f->unit, NULL, 0, none) ||
+            !group(m, f->unit, f->phase, false)) {
+          goto done;
+        }
+        depth--;
+        break;
+      }
+    }
+    if (child != NONE) {
+      PUSH(m, Frame, stack, depth, cap, s);
+      if (!s) {
+        goto done;
+      }
+      *s = (Frame){child, phase, 0, 0, 0};
+    }
+  }
+  ok = true;
+done:
+  m->a->free_fn(m->a->ctx, stack);
+  return ok;
+}
+
+GLAY_Result glay__paint_list_make(const GLAY_PaintEnv * env, const GLAY_LayoutResult * result, GLAY_PaintList ** out,
+    GLAY_Error * error) {
+  Make m;
+  GLAY_Error found;
+  size_t root;
+  memset(&m, 0, sizeof m);
+  memset(&found, 0, sizeof found);
+  m.env = env;
+  m.a = env->a;
+  m.error = &found;
+  m.result = GLAY_OK;
+  *out = NULL;
+  if ((m.list = (GLAY_PaintList *)m.a->calloc_fn(m.a->ctx, 1, sizeof *m.list)) == NULL) {
+    glay__error_set(error, GLAY_ERR_OOM, "Out of memory listing a layout's paint order", NULL);
+    return GLAY_ERR_OOM;
+  }
+  m.list->a = m.a;
+  m.list->root = glay_fragment_ref((GLAY_Fragment *)glay__mutable(glay_layout_result_fragment(result)));
+  if (node_put(&m, GLAY_PAINT_NODE_ROOT, 0, NULL, &root) && (!env->root_box || read_boxes(&m)) && read_fragments(&m) &&
+      (!env->root_box || (read_entries(&m) && order(&m) && walk(&m)))) {
+    *out = m.list;
+    m.list = NULL;
+  }
+  glay_paint_list_destroy(m.list);
+  m.a->free_fn(m.a->ctx, m.boxes);
+  m.a->free_fn(m.a->ctx, m.box_map.slots);
+  m.a->free_fn(m.a->ctx, m.frags);
+  m.a->free_fn(m.a->ctx, m.sticky.slots);
+  m.a->free_fn(m.a->ctx, m.entries);
+  m.a->free_fn(m.a->ctx, m.children);
+  if (m.result != GLAY_OK && error) {
+    *error = found;
+  }
+  return m.result;
+}
+
+size_t glay_paint_list_count(const GLAY_PaintList * list) {
+  return list ? list->count : 0;
+}
+
+const GLAY_PaintItem * glay_paint_list_item(const GLAY_PaintList * list, size_t index) {
+  return list && index < list->count ? &list->items[index] : NULL;
+}
+
+size_t glay_paint_list_node_count(const GLAY_PaintList * list) {
+  return list ? list->node_count : 0;
+}
+
+const GLAY_PaintNode * glay_paint_list_node(const GLAY_PaintList * list, size_t index) {
+  return list && index < list->node_count ? &list->nodes[index] : NULL;
+}
+
+void glay_paint_list_destroy(GLAY_PaintList * list) {
+  if (!list) {
+    return;
+  }
+  glay_fragment_unref(list->root);
+  list->a->free_fn(list->a->ctx, list->items);
+  list->a->free_fn(list->a->ctx, list->nodes);
+  list->a->free_fn(list->a->ctx, list);
+}

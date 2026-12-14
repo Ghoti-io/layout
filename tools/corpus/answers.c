@@ -87,6 +87,7 @@
 
 #include <dirent.h>
 #include <errno.h>
+#include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -285,6 +286,10 @@ typedef struct Restyle {
   size_t before_length;
 } Restyle;
 
+typedef struct HitPoint {
+  int x, y;
+} HitPoint;
+
 typedef struct Declared {
   Scroll * scrolls;
   size_t scroll_count;
@@ -292,6 +297,8 @@ typedef struct Declared {
   size_t restyle_count;
   const GMARK_Tree_Node * root; /* the root element, which the view source is asked the viewport's position by */
   const char * unbuilt;         /* what answering the case takes that layout does not build yet, or NULL */
+  struct HitPoint * hits;       /* the points the case asks what is at, in CSS px of the viewport */
+  size_t hit_count;
 } Declared;
 
 /* The next node in preorder below `top`, or NULL. */
@@ -339,7 +346,18 @@ static Declared read_declarations(GMARK_Tree_Document * markup, const char * fil
       d.unbuilt = "the top layer (4.6)";
     }
     else if (name.value_length == 3 && memcmp(name.value, "hit", 3) == 0) {
-      d.unbuilt = "hit testing (4.5)";
+      HitPoint h;
+      char text[64];
+      if (content.value_length >= sizeof text) {
+        die("a hit declaration is too long", file);
+      }
+      memcpy(text, content.value, content.value_length);
+      text[content.value_length] = '\0';
+      if (sscanf(text, "%d %d", &h.x, &h.y) != 2 || h.x < 0 || h.y < 0 || h.x > 1000000 || h.y > 1000000) {
+        die("not a hit declaration", file);
+      }
+      d.hits = (HitPoint *)xrealloc(d.hits, sizeof *d.hits * (d.hit_count + 1));
+      d.hits[d.hit_count++] = h;
     }
     else if (name.value_length == 6 && memcmp(name.value, "scroll", 6) == 0) {
       Scroll sc;
@@ -1104,7 +1122,257 @@ static bool apply_scrolls(const GLAY_LayoutResult * result, Declared * declared)
 }
 
 /* One measurement of a layout: the members of an answer but its viewport and `then` (design.md §11 and corpus.py). */
-static void print_measure(const GLAY_LayoutResult * result, GMARK_Tree_Document * markup, const Embedded * embedded,
+/* ---- hit testing ---- */
+
+/* A homography of the plane z = 0: what a 4x4 matrix does to (x, y, 0, 1), its x, y and w. */
+typedef struct Plane {
+  double m[9]; /* row by row */
+  double zx, zy, zw; /* the depth of the mapped point */
+} Plane;
+
+/* Where the point (x, y) a plane map drew came from: false for a map that draws the plane as a line or a point. */
+static bool unmap(const double m[16], double x, double y, double * px, double * py, double * depth, bool * back) {
+  double a = m[0], b = m[4], c = m[12], d = m[1], e = m[5], f = m[13], g = m[3], h = m[7], i = m[15];
+  double det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+  if (!(fabs(det) > 1e-12)) {
+    return false;
+  }
+  double u = ((e * i - f * h) * x + (c * h - b * i) * y + (b * f - c * e)) / det;
+  double v = ((f * g - d * i) * x + (a * i - c * g) * y + (c * d - a * f)) / det;
+  double w = ((d * h - e * g) * x + (b * g - a * h) * y + (a * e - b * d)) / det;
+  if (!(fabs(w) > 1e-12)) {
+    return false;
+  }
+  *px = u / w;
+  *py = v / w;
+  double out_w = g * *px + h * *py + i;
+  if (!(out_w > 1e-9)) {
+    return false; /* behind the viewer */
+  }
+  *depth = (m[2] * *px + m[6] * *py + m[14]) / out_w;
+  *back = a * e - b * d < 0;
+  return true;
+}
+
+/* Where the point (x, y) px of the viewport lies in the coordinates item `node` is drawn in, through its chain from the
+   viewport: false where a scrollport or a clip leaves it out, or a transform draws nothing there. */
+typedef struct Chained {
+  double x, y, depth;
+  bool back; /* seen from behind */
+} Chained;
+
+static bool through(const GLAY_PaintList * list, size_t node, const Declared * declared, const Shifts * shifts, double x,
+    double y, Chained * out) {
+  size_t chain[512], n = 0;
+  double m[16];
+  bool pending = false;
+  for (size_t i = node; i; i = glay_paint_list_node(list, i)->parent) {
+    if (n == sizeof chain / sizeof chain[0]) {
+      die("a paint chain is longer than the corpus reads", NULL);
+    }
+    chain[n++] = i;
+  }
+  out->depth = 0;
+  out->back = false;
+  while (n--) {
+    const GLAY_PaintNode * k = glay_paint_list_node(list, chain[n]);
+    if (pending && (k->kind != GLAY_PAINT_NODE_TRANSFORM || k->flattens)) {
+      if (!unmap(m, x, y, &x, &y, &out->depth, &out->back)) {
+        return false;
+      }
+      pending = false;
+    }
+    switch (k->kind) {
+      case GLAY_PAINT_NODE_TRANSFORM: {
+        double next[16];
+        if (!pending) {
+          memcpy(next, k->matrix.m, sizeof next);
+        }
+        else {
+          for (int c = 0; c < 4; c++) {
+            for (int r = 0; r < 4; r++) {
+              next[4 * c + r] = m[r] * k->matrix.m[4 * c] + m[4 + r] * k->matrix.m[4 * c + 1] +
+                                m[8 + r] * k->matrix.m[4 * c + 2] + m[12 + r] * k->matrix.m[4 * c + 3];
+            }
+          }
+        }
+        memcpy(m, next, sizeof m);
+        pending = true;
+        break;
+      }
+      case GLAY_PAINT_NODE_SCROLL:
+      case GLAY_PAINT_NODE_CLIP: {
+        double left = glay_unit_to_raw(k->rect.x) / 64.0, top = glay_unit_to_raw(k->rect.y) / 64.0;
+        if ((k->clip_x && (x < left || x >= left + glay_unit_to_raw(k->rect.width) / 64.0)) ||
+            (k->clip_y && (y < top || y >= top + glay_unit_to_raw(k->rect.height) / 64.0))) {
+          return false;
+        }
+        for (size_t s = 0; k->kind == GLAY_PAINT_NODE_SCROLL && s < declared->scroll_count; s++) {
+          if (declared->scrolls[s].fragment == k->fragment) {
+            x += declared->scrolls[s].x / 64.0;
+            y += declared->scrolls[s].y / 64.0;
+          }
+        }
+        break;
+      }
+      case GLAY_PAINT_NODE_STICKY:
+        for (size_t s = 0; s < shifts->count; s++) {
+          if (shifts->items[s].fragment == k->fragment) {
+            x -= shifts->items[s].x / 64.0;
+            y -= shifts->items[s].y / 64.0;
+          }
+        }
+        break;
+      default:
+        break;
+    }
+  }
+  if (pending && !unmap(m, x, y, &x, &y, &out->depth, &out->back)) {
+    return false;
+  }
+  out->x = x;
+  out->y = y;
+  return true;
+}
+
+/* The element a box's pixels are: its own, or the nearest above it (a pseudo-element's box has its element's). */
+static const GMARK_Tree_Node * element_of(const GLAY_Box * box) {
+  for (; box; box = glay_box_parent(box)) {
+    const GMARK_Tree_Node * n = (const GMARK_Tree_Node *)glay_box_node(box);
+    if (n && gmark_tree_node_kind(n) == GMARK_TREE_KIND_ELEMENT) {
+      return n;
+    }
+  }
+  return NULL;
+}
+
+/* Whether a box can be the target of a hit (CSS Basic UI 4, `pointer-events`; CSS Display, `visibility`). */
+static bool hittable(const GLAY_Box * box, GMARK_CSS_Property_Id visibility, GMARK_CSS_Property_Id pointer_events) {
+  const GMARK_CSS_Computed_Style * s = NULL;
+  for (; box && !s; box = glay_box_parent(box)) {
+    s = (const GMARK_CSS_Computed_Style *)glay_box_style(box);
+  }
+  const GMARK_CSS_Value * v = gmark_css_computed_root(s, visibility), * p = gmark_css_computed_root(s, pointer_events);
+  return !(v && v->kind == GMARK_CSS_VAL_KEYWORD && v->text.length >= 6 && strncmp(v->text.data, "visible", 7) != 0) &&
+         !(p && p->kind == GMARK_CSS_VAL_KEYWORD && p->text.length == 4 && strncmp(p->text.data, "none", 4) == 0);
+}
+
+typedef struct Hit {
+  const GLAY_Box * context; /* its 3D rendering context */
+  double depth;
+  size_t order;             /* how late it is painted */
+  const GMARK_Tree_Node * element;
+} Hit;
+
+/* Topmost first: by how late it is painted, but within one 3D rendering context by depth. */
+static void hits_order(Hit * hits, size_t count) {
+  for (size_t i = 1; i < count; i++) {
+    Hit t = hits[i];
+    size_t k = i;
+    for (; k > 0 && t.context && hits[k - 1].context == t.context && hits[k - 1].depth < t.depth - 1e-9; k--) {
+      hits[k] = hits[k - 1];
+    }
+    hits[k] = t;
+  }
+}
+
+/* The `hits` member of an answer: for each point the case declares, the ids of the elements there, topmost first, as
+   `elementsFromPoint()` lists them (CSSOM View): the paint order walked from its end. */
+static void print_hits(const GLAY_Context * context, const GLAY_LayoutResult * result, const Declared * declared,
+    const GMARK_CSS_Registry * registry) {
+  GLAY_PaintList * list = NULL;
+  GLAY_Error error;
+  Shifts shifts = {NULL, 0, 0};
+  Hit * hits = NULL;
+  size_t cap = 0;
+  GMARK_CSS_Property_Id visibility = gmark_css_registry_find_property(registry, "visibility", 10);
+  GMARK_CSS_Property_Id pointer_events = gmark_css_registry_find_property(registry, "pointer-events", 14);
+  fprintf(g_out, "\"hits\": [");
+  if (declared->hit_count) {
+    memset(&error, 0, sizeof error);
+    if (glay_context_paint_list(context, result, &list, &error) != GLAY_OK) {
+      die("the paint order failed", error.message);
+    }
+    for (size_t i = 0; i < glay_paint_list_node_count(list); i++) {
+      const GLAY_PaintNode * k = glay_paint_list_node(list, i);
+      if (k->kind == GLAY_PAINT_NODE_SCROLL) {
+        int32_t x = 0, y = 0;
+        for (size_t s = 0; s < declared->scroll_count; s++) {
+          if (declared->scrolls[s].fragment == k->fragment) {
+            x = (int32_t)declared->scrolls[s].x;
+            y = (int32_t)declared->scrolls[s].y;
+          }
+        }
+        shifts_of(k->fragment, x, y, &shifts);
+      }
+    }
+  }
+  for (size_t h = 0; h < declared->hit_count; h++) {
+    size_t count = 0;
+    for (size_t i = glay_paint_list_count(list); i-- > 0;) {
+      const GLAY_PaintItem * it = glay_paint_list_item(list, i);
+      Chained at;
+      double left, top;
+      const GMARK_Tree_Node * e;
+      if ((it->kind != GLAY_PAINT_DECORATIONS && it->kind != GLAY_PAINT_CONTENT && it->kind != GLAY_PAINT_TEXT) ||
+          !hittable(it->box, visibility, pointer_events) || !(e = element_of(it->box)) ||
+          !through(list, it->node, declared, &shifts, declared->hits[h].x, declared->hits[h].y, &at)) {
+        continue;
+      }
+      left = glay_unit_to_raw(it->rect.x) / 64.0;
+      top = glay_unit_to_raw(it->rect.y) / 64.0;
+      if (at.x < left || at.x >= left + glay_unit_to_raw(it->rect.width) / 64.0 || at.y < top ||
+          at.y >= top + glay_unit_to_raw(it->rect.height) / 64.0) {
+        continue;
+      }
+      if (at.back) {
+        const GMARK_CSS_Computed_Style * s = (const GMARK_CSS_Computed_Style *)glay_box_style(it->box);
+        const GMARK_CSS_Value * v = gmark_css_computed_root(s,
+            gmark_css_registry_find_property(registry, "backface-visibility", 19));
+        if (v && v->kind == GMARK_CSS_VAL_KEYWORD && v->text.length == 6 && strncmp(v->text.data, "hidden", 6) == 0) {
+          continue;
+        }
+      }
+      if (count == cap) {
+        hits = (Hit *)xrealloc(hits, sizeof *hits * (cap = cap ? cap * 2 : 32));
+      }
+      hits[count] = (Hit){it->rendering_context, at.depth, count, e};
+      count++;
+    }
+    hits_order(hits, count);
+    fprintf(g_out, "%s[%d, %d, [", h ? ", " : "", declared->hits[h].x, declared->hits[h].y);
+    bool first = true;
+    for (size_t i = 0; i < count; i++) {
+      GMARK_Tree_Attribute id;
+      bool seen = false;
+      for (size_t k = 0; k < i && !seen; k++) {
+        seen = hits[k].element == hits[i].element;
+      }
+      if (seen || hits[i].element == declared->root ||
+          !gmark_tree_element_get_attribute(hits[i].element, NULL, "id", &id) || !id.value_length) {
+        continue;
+      }
+      fprintf(g_out, "%s", first ? "" : ", ");
+      json_string((const char *)id.value, id.value_length);
+      first = false;
+    }
+    /* CSSOM View: the root element ends the list, whether it was hit or not, for a point in the viewport. */
+    {
+      GMARK_Tree_Attribute id;
+      if (declared->root && gmark_tree_element_get_attribute(declared->root, NULL, "id", &id) && id.value_length) {
+        fprintf(g_out, "%s", first ? "" : ", ");
+        json_string((const char *)id.value, id.value_length);
+      }
+    }
+    fprintf(g_out, "]]");
+  }
+  fprintf(g_out, "]");
+  free(hits);
+  free(shifts.items);
+  glay_paint_list_destroy(list);
+}
+
+static void print_measure(const GLAY_Context * context, const GMARK_CSS_Registry * registry, const GLAY_LayoutResult * result, GMARK_Tree_Document * markup, const Embedded * embedded,
     const Declared * declared, GLAY_Unit vw, GLAY_Unit vh) {
   const GLAY_Fragment * icb = glay_layout_result_fragment(result);
   const GMARK_CSS_Flow * icb_flow = glay_fragment_flow(icb);
@@ -1247,7 +1515,8 @@ static void print_measure(const GLAY_LayoutResult * result, GMARK_Tree_Document 
     fprintf(g_out, ", %lld, %lld]", (long long)unscaled(sc->x, zoom), (long long)unscaled(sc->y, zoom));
     first = false;
   }
-  fprintf(g_out, "], \"hits\": []");
+  fprintf(g_out, "], ");
+  print_hits(context, result, declared, registry);
   free(placed.items);
 }
 
@@ -1404,7 +1673,7 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
         if (phase) {
           fprintf(g_out, ", \"then\": {");
         }
-        print_measure(results[e], markup, &embedded, &declared, vw, vh);
+        print_measure(context, registry, results[e], markup, &embedded, &declared, vw, vh);
         if (phase) {
           fprintf(g_out, "}");
         }
@@ -1472,6 +1741,7 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
     free(declared.restyles[i].before);
   }
   free(declared.scrolls);
+  free(declared.hits);
   free(declared.restyles);
   free(rs.text);
   free(html);

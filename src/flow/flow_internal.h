@@ -70,6 +70,8 @@ typedef struct GLAY_FlowProps {
   GMARK_CSS_Property_Id align_content, justify_self, justify_items, align_self, align_items, margin_trim, min_intrinsic_sizing;
   GMARK_CSS_Property_Id margin[4];
   GMARK_CSS_Property_Id position;
+  /* The properties that make a stacking context and nothing else layout does (paint.c). */
+  GMARK_CSS_Property_Id z_index, opacity, mix_blend_mode, isolation, clip_path, mask_image, mask_border_source;
   GMARK_CSS_Property_Id inset[4]; ///< `top`, `right`, `bottom`, `left`: physical, like every side array.
   GMARK_CSS_Property_Id padding[4];
   GMARK_CSS_Property_Id border_width[4];
@@ -397,6 +399,12 @@ typedef enum GLAY_Position {
 } GLAY_Position;
 
 GLAY_Position glay__position(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
+
+/** Whether `v`, a `will-change` value, names one of the `count` properties of `names` (ASCII case-insensitively). */
+bool glay__will_change_names(const GMARK_CSS_Value * v, const char * const * names, size_t count);
+
+/** Whether `style` gives property `id` a value other than the keyword `initial`. */
+bool glay__set_to_other_than(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id id, const char * initial);
 
 /** Whether an inset of `style` reads an anchor() (CSS Anchor Positioning 1), which anchor positioning (step 4) finds. */
 bool glay__inset_anchored(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);

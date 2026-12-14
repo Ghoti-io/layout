@@ -11,7 +11,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 155 |
 | none | 153 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 212 |
+| implemented | 219 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 252 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -265,7 +265,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `caret-shape` | css-ui | none | - | - |  |  | the caret is the caller's |
 | `clear` | css-page-floats | layout | 7 | - | refused |  |  |
 | `clip` | css-masking | paint | - | 5b |  | yes |  |
-| `clip-path` | css-masking | layout | 4 | 5b | refused | yes | a stacking context; clipping is layout-paint's |
+| `clip-path` | css-masking | layout | 4 | 5b | implemented (not-a-length, not-a-length) | yes | a stacking context; clipping is layout-paint's |
 | `clip-rule` | css-masking | paint | - | 5b |  |  |  |
 | `color` | css-color | paint | - | 5 |  | yes |  |
 | `color-adjust` | css-color-adjust | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
@@ -470,7 +470,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `interest-delay-end` | css-ui | none | - | - |  |  | interaction is the caller's |
 | `interest-delay-start` | css-ui | none | - | - |  |  | interaction is the caller's |
 | `interpolate-size` | css-values-5 | none | - | - |  |  | interpolation; markup gives the computed style at a moment |
-| `isolation` | compositing | layout | 4 | 5b | refused |  | a stacking context; compositing is layout-paint's |
+| `isolation` | compositing | layout | 4 | 5b | implemented (not-a-length, not-a-length) |  | a stacking context; compositing is layout-paint's |
 | `justify-content` | css-align | layout | 3,4,6 | - | implemented (not-a-length, not-a-length) |  | block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6) |
 | `justify-items` | css-align | layout | 3,4,6 | - | implemented (not-a-length, not-a-length) |  | block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6) |
 | `justify-self` | css-align | layout | 3,4,6 | - | implemented (not-a-length, not-a-length) |  | block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6) |
@@ -514,11 +514,11 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `mask-border-outset` | css-masking | paint | - | 5b |  | yes |  |
 | `mask-border-repeat` | css-masking | paint | - | 5b |  |  |  |
 | `mask-border-slice` | css-masking | paint | - | 5b |  | yes |  |
-| `mask-border-source` | css-masking | layout | 4 | 5b | refused | yes | a stacking context; masking is layout-paint's |
+| `mask-border-source` | css-masking | layout | 4 | 5b | implemented (not-a-length, not-a-length) | yes | a stacking context; masking is layout-paint's |
 | `mask-border-width` | css-masking | paint | - | 5b |  | yes |  |
 | `mask-clip` | css-masking | paint | - | 5b |  |  |  |
 | `mask-composite` | css-masking | paint | - | 5b |  |  |  |
-| `mask-image` | css-masking | layout | 4 | 5b | refused | yes | a stacking context; masking is layout-paint's |
+| `mask-image` | css-masking | layout | 4 | 5b | implemented (not-a-length, not-a-length) | yes | a stacking context; masking is layout-paint's |
 | `mask-mode` | css-masking | paint | - | 5b |  |  |  |
 | `mask-origin` | css-masking | paint | - | 5b |  |  |  |
 | `mask-position` | css-masking | paint | - | 5b |  | yes |  |
@@ -540,7 +540,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `min-intrinsic-sizing` | css-sizing-4 | layout | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `min-size` | css-sizing-4 | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `min-width` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |
-| `mix-blend-mode` | compositing | layout | 4 | 5b | refused |  | a stacking context; blending is layout-paint's |
+| `mix-blend-mode` | compositing | layout | 4 | 5b | implemented (not-a-length, not-a-length) |  | a stacking context; blending is layout-paint's |
 | `nav-down` | css-ui | none | - | - |  |  | navigation is the caller's |
 | `nav-left` | css-ui | none | - | - |  |  | navigation is the caller's |
 | `nav-right` | css-ui | none | - | - |  |  | navigation is the caller's |
@@ -554,7 +554,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `offset-path` | motion | layout | 3,4 | 5b | implemented (not-a-length, not-a-length) | yes | an offset path transforms the box, as a transform does |
 | `offset-position` | motion | layout | 3,4 | 5b | implemented (saturate, zero) | yes | an offset path transforms the box, as a transform does |
 | `offset-rotate` | motion | layout | 3,4 | 5b | implemented (not-a-length, not-a-length) |  | an offset path transforms the box, as a transform does |
-| `opacity` | css-color | layout | 4 | 5b | refused | yes | below 1, a stacking context; drawing is layout-paint's |
+| `opacity` | css-color | layout | 4 | 5b | implemented (not-a-length, not-a-length) | yes | below 1, a stacking context; drawing is layout-paint's |
 | `order` | css-display | layout | 6 | - | refused |  |  |
 | `orphans` | css-break | layout | 7 | - | refused |  |  |
 | `outline` | css-ui | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
@@ -851,7 +851,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `writing-mode` | css-writing-modes | layout | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `x` | SVG | none | - | - |  | yes | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |
 | `y` | SVG | none | - | - |  | yes | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |
-| `z-index` | CSS | layout | 4 | 5 | refused |  |  |
+| `z-index` | CSS | layout | 4 | 5 | implemented (not-a-length, not-a-length) |  |  |
 | `zoom` | css-viewport | layout | 3 | - | implemented (not-a-length, not-a-length) | yes | zoom multiplies the used value of every length and the natural sizes of replaced content (CSS Viewport 1); markup gives the effective zoom |
 
 ## Specifications no property comes from

@@ -1,0 +1,42 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>paint-order</title>
+<meta name="spec" content="css-position-4 #painting-order">
+<meta name="assert" content="In a stacking context: its background, negative z-index, in-flow blocks, lines, positioned boxes and z-index zero in tree order, then positive z-index in z order.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.g { height: 40px; margin-bottom: 10px; }
+.a { position: absolute; left: 0; width: 40px; height: 40px; }
+.o { position: relative; margin-top: -40px; height: 40px; width: 40px; }
+.b { height: 20px; width: 40px; }
+.pull { margin-top: -20px; }
+.ib { display: inline-block; width: 40px; height: 20px; vertical-align: top; }
+</style>
+<meta name="hit" content="5 5">
+<meta name="hit" content="5 55">
+<meta name="hit" content="5 105">
+<meta name="hit" content="5 155">
+<meta name="hit" content="5 205">
+<meta name="hit" content="5 255">
+<meta name="hit" content="5 305">
+<meta name="hit" content="5 355">
+<meta name="hit" content="5 405">
+<meta name="hit" content="5 455">
+<meta name="hit" content="5 505">
+<meta name="hit" content="5 555">
+<meta name="hit" content="5 605">
+<div class=g><div id=p0 style="position:relative;height:20px;width:40px"></div><div id=t0 class=pull>XXXX</div><div id=u0 style="position:relative;z-index:-1;margin-top:-20px;height:20px;width:40px"></div></div>
+<div class=g><div id=a1 class=o style="margin-top:0;z-index:2"></div><div id=b1 class=o style="z-index:1"></div><div id=c1 class=o style="z-index:3"></div><div id=d1 class=o style="z-index:2"></div></div>
+<div class=g><div style="position:relative;z-index:0"><div id=c2 class=o style="margin-top:0;z-index:10"></div></div><div id=s2 class=o style="z-index:1"></div></div>
+<div class=g><div style="position:relative"><div id=c3 class=o style="margin-top:0;z-index:10"></div></div><div id=s3 class=o style="z-index:1"></div></div>
+<div class=g><div id=t4 class=b>XXXX</div><div id=b4 class="b pull"></div></div>
+<div class=g><div id=l5 class=b><span id=ib5 class=ib><span id=in5 style="display:inline-block;width:40px;height:20px"></span></span></div><div id=b5 class="b pull"></div></div>
+<div class=g><div class=b><span class=ib><div id=r6 style="position:relative;height:20px;width:40px"></div></span></div><div id=b6 class="b pull"></div></div>
+<div class=g><div id=l7 class=b><span id=s7 style="padding:5px 0">XX</span></div></div>
+<div class=g><div class=b><span id=r8 style="position:relative">XXXX</span></div><div id=t8 class=pull style="margin-top:-20px;line-height:20px">XXXX</div></div>
+<div class=g><div class=b><img id=c9 src=/images/png-40x20.png style="vertical-align:top"></div><div id=b9 class="b pull"></div></div>
+<div class=g><div id=o10 class=b style="opacity:0.5"></div><div id=t10 class="b pull">XXXX</div></div>
+<div class=g style="position:relative"><div id=a11 class=a></div><div id=r11 style="position:relative;width:40px;height:40px"></div></div>
+<div class=g><div id=u12 style="position:relative;z-index:-1;height:20px;width:40px"></div><div id=b12 class="b pull"></div></div>

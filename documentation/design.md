@@ -672,14 +672,19 @@ A case declares a state to be measured in with `<meta>` elements
   area, and gives them to the context's view source, which scroll-state
   container queries read.
 - `hit` `X Y`: the ids `elementsFromPoint()` answers there, topmost first. A
-  ruling on one is an engine, or `[ID ID]`.
+  ruling on one is an engine, or `[ID ID]`. Layout has no hit testing of its
+  own: `answers.c` walks the paint list (§12, "Paint order") from its end,
+  takes the point back through each item's chain, leaves out what is hidden or
+  takes no pointer events, orders what shares a 3D rendering context by depth,
+  and ends with the root element. It does not clip to `clip-path` or round
+  corners, so no case asks a point those decide.
 - `restyle` `ID DECLARATIONS`: the element's `style` attribute is replaced
   after the measurement and the page is measured again. Layout is told of the
   change (`glay_context_changed()`) and answers from what it kept, so a cache
   that misses an edit gives a wrong answer.
 
-An answer that declares what layout does not build yet, the top layer and hit
-testing now, is `refused`, naming the step that builds it.
+An answer that declares what layout does not build yet, the top layer now, is
+`refused`, naming the step that builds it.
 
 The driver loads every font face a case declares before it measures, because a
 face loads only when text uses it, and a case with no text uses none. A face
@@ -4266,6 +4271,42 @@ constrained where all its fragments are and they move as one, carrying what it
 holds. A sticky inline box that a
 block breaks is refused (step 4). A `scroll-state(stuck)` container query is
 answered from the same shifts.
+
+*Paint order* (CSS Positioned Layout 4, "Painting order", which replaces CSS 2
+Appendix E) is not in the fragment tree either:
+`glay_context_paint_list()` answers it, from the fragments of the context's
+last layout and its boxes' styles, as a list that painting draws from the start
+and hit testing walks from the end. It holds, nested between a begin and an end
+item, each *stacking context* and each box that is painted as one without
+being one (a positioned box with `z-index: auto`, whose positioned descendants
+belong to the context round it, and an atomic inline). Within a context the
+order is the specification's: the canvas, for the root; the context's own
+background and border; its contexts of negative `z-index`, by `z-index` then
+tree order; the backgrounds and borders of its in-flow block-level boxes, in
+tree order; its floats (none until floats are built); its lines and replaced
+content, in tree order, each line's inline boxes and text in their order;
+its positioned boxes and contexts of `z-index` `auto` or zero, in tree order;
+those of positive `z-index`; its outlines. A box makes a stacking context when
+it is the root element; is `fixed` or `sticky`; is positioned with a `z-index`
+other than `auto`; has `opacity` below 1, or a `filter`, `backdrop-filter`,
+`clip-path`, mask image, mask border, `mix-blend-mode` other than `normal` or
+`isolation: isolate`; is transformable and has a transform of any kind,
+`perspective`, `transform-style: preserve-3d`, layout or paint containment
+(`content-visibility` included), or `backface-visibility: hidden` in a 3D
+rendering context; or names any of those in `will-change`. A non-atomic inline
+box takes only those that apply to it. `container-type` alone makes none, since
+it applies no layout containment.
+
+Each item has its rectangle before anything moves it, and a *chain* of nodes
+from the viewport: the scrollports it scrolls in, the `overflow` clips it is
+cut by, the perspective and transforms it is drawn through, and the sticky
+boxes whose shifts it takes. A fixed box whose containing block is the viewport
+starts from the viewport. The scroll offsets are the caller's, applied to the
+scroll nodes, with `glay_fragment_sticky_shifts()` for the sticky ones, so a
+scroll needs no new list. Layout says that a box makes a context, not what an
+effect looks like: the painter reads that from the item's box's style. The list
+names the context's boxes, so it lasts as long as they do, until the next
+layout or change. A list of more fragments than `max_fragments` is refused.
 
 **The result cache.** Each box keeps its last layout result. A request to lay
 out a box is answered from that result when its dependency report admits the

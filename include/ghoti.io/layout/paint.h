@@ -1,0 +1,165 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * @file paint.h
+ *
+ * The order a layout's fragments are painted in (CSS Positioned Layout 4, "Painting order", which replaces CSS 2
+ * Appendix E): the stacking contexts of the document and, in each, the backgrounds and borders, the text and the
+ * replaced content in the order they are drawn, each with where it is and what clips, scrolls, transforms and sticks
+ * it. Painting draws the list from its start to its end; hit testing walks it from its end.
+ *
+ * Layout says only that a box makes a stacking context. What an effect looks like (opacity, filters, masks, clip
+ * paths, blending) is the painter's, read from the item's box's style.
+ */
+
+#ifndef GHOTI_IO_GLAY_PAINT_H
+#define GHOTI_IO_GLAY_PAINT_H
+
+#include <ghoti.io/layout/context.h>
+#include <ghoti.io/layout/fragment.h>
+#include <ghoti.io/layout/macros.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/** @brief What one item of a paint list is. */
+typedef enum GLAY_PaintKind {
+  /** A stacking context begins: what follows, up to its ::GLAY_PAINT_CONTEXT_END, is drawn as one group. */
+  GLAY_PAINT_CONTEXT_BEGIN = 1,
+  GLAY_PAINT_CONTEXT_END, ///< It ends.
+  /**
+   * A box that is painted as if it made a stacking context, though it makes none (a positioned box with `z-index:
+   * auto`, an inline block): its own content, together. Its positioned descendants and the stacking contexts in it are
+   * not inside the pair; they are its parent context's.
+   */
+  GLAY_PAINT_CONTAINER_BEGIN,
+  GLAY_PAINT_CONTAINER_END, ///< It ends.
+  GLAY_PAINT_CANVAS,        ///< The root element's background, over the whole canvas.
+  GLAY_PAINT_DECORATIONS,   ///< One fragment's background and borders.
+  GLAY_PAINT_CONTENT,       ///< One replaced element's content.
+  /**
+   * One text box's text on one line: its decorating lines and its glyphs. `fragment` is the line's, `box` the text
+   * run's, and `rect` what one run of it covers (a box split by direction or by face has several).
+   */
+  GLAY_PAINT_TEXT,
+  /**
+   * The outlines of the boxes drawn since the matching begin that no inner pair drew (step 12 of the painting
+   * algorithm: outlines a painter keeps out of band are drawn here).
+   */
+  GLAY_PAINT_OUTLINES
+} GLAY_PaintKind;
+
+/** @brief The step of the painting algorithm an item is drawn in, within the nearest stacking context around it. */
+typedef enum GLAY_PaintPhase {
+  GLAY_PAINT_PHASE_ROOT = 1,   ///< The context's own box: its background and borders.
+  GLAY_PAINT_PHASE_NEGATIVE,   ///< Stacking contexts with a negative `z-index`.
+  GLAY_PAINT_PHASE_BLOCKS,     ///< In-flow, non-positioned block-level descendants' backgrounds and borders.
+  GLAY_PAINT_PHASE_FLOATS,     ///< Floats (none are laid out yet).
+  GLAY_PAINT_PHASE_CONTENT,    ///< In-flow content: line boxes and replaced elements.
+  GLAY_PAINT_PHASE_POSITIONED, ///< Positioned boxes with `z-index: auto` or 0, and other contexts at that level.
+  GLAY_PAINT_PHASE_POSITIVE,   ///< Stacking contexts with a positive `z-index`.
+  GLAY_PAINT_PHASE_OUTLINES    ///< Outlines.
+} GLAY_PaintPhase;
+
+/** @brief What a node of a paint list's chains does to what is under it. */
+typedef enum GLAY_PaintNodeKind {
+  GLAY_PAINT_NODE_ROOT = 1, ///< The viewport: node 0, the end of every chain, and where a fixed box's chain starts.
+  /**
+   * A scroll container: what is under it is clipped to `rect`, its scrollport, and moved back by its scroll offset,
+   * which the caller holds.
+   */
+  GLAY_PAINT_NODE_SCROLL,
+  GLAY_PAINT_NODE_CLIP, ///< Clipped to `rect` in the axes `clip_x` and `clip_y` name (`overflow: clip`, paint containment).
+  /**
+   * A transform or a perspective: a point under it is mapped through `matrix`, which is in the list's coordinates.
+   * Where `flattens` is set, the mapped point's z is then dropped: the parent does not preserve 3D.
+   */
+  GLAY_PAINT_NODE_TRANSFORM,
+  /**
+   * A sticky box: what is under it is moved by the shifts glay_fragment_sticky_shifts() reports for `fragment`, summed
+   * over the scroll containers above it.
+   */
+  GLAY_PAINT_NODE_STICKY
+} GLAY_PaintNodeKind;
+
+/** @brief One node: a step of the chain from an item to the viewport. */
+typedef struct GLAY_PaintNode {
+  GLAY_PaintNodeKind kind;          ///< What it does.
+  size_t parent;                    ///< The next node toward the root; 0 for node 0.
+  const GLAY_Fragment * fragment;   ///< Whose scroll, clip, transform or sticky position it is; NULL for node 0.
+  GLAY_PhysicalRect rect;           ///< The scrollport, the clip rectangle, or the fragment's border box.
+  bool clip_x, clip_y;              ///< A ::GLAY_PAINT_NODE_CLIP: the axes it clips.
+  bool flattens;                    ///< A ::GLAY_PAINT_NODE_TRANSFORM: see the kind.
+  GLAY_FragmentTransform matrix;    ///< A ::GLAY_PAINT_NODE_TRANSFORM: the matrix, column-major.
+} GLAY_PaintNode;
+
+/** @brief One item of a paint list. */
+typedef struct GLAY_PaintItem {
+  GLAY_PaintKind kind;            ///< What it is.
+  GLAY_PaintPhase phase;          ///< The step it is drawn in.
+  int32_t z_index;                ///< A ::GLAY_PAINT_CONTEXT_BEGIN or its end: the context's stack level.
+  const GLAY_Box * box;           ///< The box drawn or grouped.
+  const GLAY_Fragment * fragment; ///< Its fragment (a text item's line); NULL for a group whose box has none.
+  size_t node;                    ///< The chain it is drawn through: an index for glay_paint_list_node().
+  /**
+   * Physical, from the top left corner of the layout's root fragment, as laid out: before scrolling, sticky shifts and
+   * transforms, which the chain applies.
+   */
+  GLAY_PhysicalRect rect;
+  /** The element whose 3D rendering context the box is in (CSS Transforms 2, 4); NULL when it is in none. */
+  const GLAY_Box * rendering_context;
+} GLAY_PaintItem;
+
+/** @brief A layout's paint order; glay_paint_list_destroy() frees it. */
+typedef struct GLAY_PaintList GLAY_PaintList;
+
+/**
+ * @brief The paint order of the context's latest layout.
+ *
+ * `result` must be the one the latest glay_context_layout() (or glay_context_layout_embedded()) of `context` gave:
+ * its fragments name the context's boxes, which a later layout may make again. The list holds what it needs of the
+ * result's fragments, and its boxes are valid for as long as the result's are.
+ *
+ * @param context The context that made `result`.
+ * @param result The layout to list.
+ * @param out Receives the list.
+ * @param error Receives the failure; may be NULL.
+ * @return ::GLAY_OK, ::GLAY_ERR_INVALID (a NULL argument, or no layout), ::GLAY_ERR_LIMIT or ::GLAY_ERR_OOM.
+ */
+GLAY_API GLAY_Result glay_context_paint_list(const GLAY_Context * context, const GLAY_LayoutResult * result,
+    GLAY_PaintList ** out, GLAY_Error * error);
+/** @brief How many items the list has. 0 for NULL. */
+GLAY_API size_t glay_paint_list_count(const GLAY_PaintList * list);
+/** @brief Item `index`, in paint order; NULL past the end. Valid while the list is. */
+GLAY_API const GLAY_PaintItem * glay_paint_list_item(const GLAY_PaintList * list, size_t index);
+/** @brief How many chain nodes the list has, node 0 among them. 0 for NULL. */
+GLAY_API size_t glay_paint_list_node_count(const GLAY_PaintList * list);
+/** @brief Node `index`; NULL past the end. A node's parent comes before it. Valid while the list is. */
+GLAY_API const GLAY_PaintNode * glay_paint_list_node(const GLAY_PaintList * list, size_t index);
+/** @brief Free a list. NULL is allowed. */
+GLAY_API void glay_paint_list_destroy(GLAY_PaintList * list);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif // GHOTI_IO_GLAY_PAINT_H

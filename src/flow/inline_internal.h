@@ -573,6 +573,16 @@ typedef struct GLAY_InlineDecoration {
  */
 const GLAY_InlineDecoration * glay__inline_run_decorations(const GLAY_Fragment * fragment, size_t run, size_t * count);
 
+/** One run of a line's text: the text run's box, and the run's rectangle in the line fragment's physical px. */
+typedef void (*GLAY_InlineTextRunFn)(void * ctx, const GLAY_Box * box, double x, double y, double width, double height);
+
+/**
+ * `fn` for each run of a line's fragment (one glay__inline_layout() made) that is the text of a box, in the line's
+ * order: its box and its rectangle - along the line its advance, across it its face's ascent and descent about the
+ * baseline it is set on (halved about a central one), moved by `position: relative`. None for any other fragment.
+ */
+void glay__inline_text_runs(const GLAY_Fragment * fragment, GLAY_InlineTextRunFn fn, void * ctx);
+
 /** The glyph data of an initial letter's fragment (an inline box fragment of a ::first-letter, or of an inline box, with
     `initial-letter`; one per line of a multi-line letter): its own paragraph's line there, laid out at its size, and its
     text; NULL for any other fragment. */

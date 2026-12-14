@@ -49,6 +49,7 @@
 #include "../core/box_internal.h"
 #include "../core/fragment_internal.h"
 #include "flow_internal.h"
+#include "paint_internal.h"
 #include "inline_internal.h"
 
 #include <stddef.h>
@@ -6681,6 +6682,26 @@ GLAY_Result glay_context_layout_embedded(GLAY_Context * context, const GLAY_Cont
     return fail(error, GLAY_ERR_INVALID, "The containing block's size is negative", "block");
   }
   return context_layout(context, block, environment, out, error);
+}
+
+GLAY_Result glay_context_paint_list(const GLAY_Context * context, const GLAY_LayoutResult * result, GLAY_PaintList ** out,
+    GLAY_Error * error) {
+  GLAY_PaintEnv env;
+  if (out) {
+    *out = NULL;
+  }
+  if (!context || !result || !out) {
+    return fail(error, GLAY_ERR_INVALID, "A paint list needs a context, its layout result and somewhere to go",
+        !context ? "context" : !result ? "result" : "out");
+  }
+  memset(&env, 0, sizeof env);
+  env.props = &context->props;
+  env.inl = &context->inl;
+  env.viewport_mode = &context->viewport_mode;
+  env.root_box = context->boxes ? glay_box_tree_root(context->boxes) : NULL;
+  env.a = context->a;
+  env.limits = &context->limits;
+  return glay__paint_list_make(&env, result, out, error);
 }
 
 const GLAY_RememberedSize * glay_context_remembered_sizes(const GLAY_Context * c, size_t * count) {

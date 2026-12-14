@@ -1,0 +1,433 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+// The paint order (design.md, "Paint order"). The corpus compares what is on top at a point against both pinned
+// browsers (the `paint-*` cases); these hold what a hit cannot see: the list itself, its groups and its chains.
+
+#include "../test_helpers.h"
+
+#include <cstdlib>
+#include <map>
+#include <string>
+#include <vector>
+
+namespace {
+
+const char * const kBase = "body{margin:0;font:10px/10px Ahem}";
+
+// An allocator that refuses the allocation numbered `fail_at`, and counts what is live.
+struct Budget {
+  long count = 0, fail_at = -1, live = 0;
+  bool take() {
+    return count++ != fail_at;
+  }
+  static void * m(void * c, size_t n) {
+    Budget * b = static_cast<Budget *>(c);
+    void * q = b->take() ? std::malloc(n ? n : 1) : nullptr;
+    b->live += q != nullptr;
+    return q;
+  }
+  static void * z(void * c, size_t n, size_t size) {
+    Budget * b = static_cast<Budget *>(c);
+    void * q = b->take() ? std::calloc(n ? n : 1, size ? size : 1) : nullptr;
+    b->live += q != nullptr;
+    return q;
+  }
+  static void * r(void * c, void * old, size_t n) {
+    Budget * b = static_cast<Budget *>(c);
+    void * q = b->take() ? std::realloc(old, n ? n : 1) : nullptr;
+    b->live += !old && q;
+    return q;
+  }
+  static void f(void * c, void * q) {
+    static_cast<Budget *>(c)->live -= q != nullptr;
+    std::free(q);
+  }
+};
+
+struct Painted {
+  GLAY_LayoutResult * result = nullptr;
+  GLAY_PaintList * list = nullptr;
+  std::map<const void *, std::string> names;
+  Painted() = default;
+  Painted(const Painted &) = delete;
+  Painted & operator=(const Painted &) = delete;
+  ~Painted() {
+    glay_paint_list_destroy(list);
+    glay_layout_result_unref(result);
+  }
+  void paint(Context & cx, const Page & p, const std::vector<std::string> & ids) {
+    GLAY_Environment env = viewport(800, 600);
+    GLAY_Error e{};
+    ASSERT_EQ(glay_context_layout(cx.c, &env, &result, &e), GLAY_OK) << (e.message ? e.message : "");
+    ASSERT_EQ(glay_context_paint_list(cx.c, result, &list, &e), GLAY_OK) << (e.message ? e.message : "");
+    for (const std::string & id : ids) {
+      names[p.el(("#" + id).c_str())] = id;
+    }
+  }
+  std::string name(const GLAY_PaintItem * it) const {
+    const void * node = it->box ? glay_box_node(it->box) : nullptr;
+    auto f = names.find(node);
+    return f == names.end() || glay_box_anonymous(it->box) ? "" : f->second;
+  }
+  // A text item's box is its text run's: it is named by the element that holds the text.
+  std::string text_name(const GLAY_PaintItem * it) const {
+    const GLAY_Box * b = it->box ? glay_box_parent(it->box) : nullptr;
+    while (b && glay_box_anonymous(b)) {
+      b = glay_box_parent(b);
+    }
+    auto f = b ? names.find(glay_box_node(b)) : names.end();
+    return f == names.end() ? "" : f->second;
+  }
+  // The list as words, of the named elements alone: `bg a`, `text a`, `[a` and `a]` a context's group, `(a` and `a)`
+  // a container's.
+  std::string words() const {
+    std::string out;
+    for (size_t i = 0; i < glay_paint_list_count(list); i++) {
+      const GLAY_PaintItem * it = glay_paint_list_item(list, i);
+      std::string n = it->kind == GLAY_PAINT_TEXT ? text_name(it) : name(it), w;
+      if (n.empty()) {
+        continue;
+      }
+      switch (it->kind) {
+        case GLAY_PAINT_CONTEXT_BEGIN: w = "[" + n; break;
+        case GLAY_PAINT_CONTEXT_END: w = n + "]"; break;
+        case GLAY_PAINT_CONTAINER_BEGIN: w = "(" + n; break;
+        case GLAY_PAINT_CONTAINER_END: w = n + ")"; break;
+        case GLAY_PAINT_DECORATIONS: w = "bg-" + n; break;
+        case GLAY_PAINT_CONTENT: w = "content-" + n; break;
+        case GLAY_PAINT_TEXT: w = "text-" + n; break;
+        default: continue;
+      }
+      out += (out.empty() ? "" : " ") + w;
+    }
+    return out;
+  }
+  const GLAY_PaintItem * first(const std::string & n, GLAY_PaintKind kind) const {
+    for (size_t i = 0; i < glay_paint_list_count(list); i++) {
+      const GLAY_PaintItem * it = glay_paint_list_item(list, i);
+      if (it->kind == kind && name(it) == n) {
+        return it;
+      }
+    }
+    return nullptr;
+  }
+  // The kinds of the chain an item is drawn through, from the viewport in.
+  std::string chain(const GLAY_PaintItem * it) const {
+    static const char * const kNames[] = {"", "root", "scroll", "clip", "transform", "sticky"};
+    std::string out;
+    for (size_t n = it ? it->node : 0; n; n = glay_paint_list_node(list, n)->parent) {
+      out = std::string(kNames[glay_paint_list_node(list, n)->kind]) + (out.empty() ? "" : " ") + out;
+    }
+    return out;
+  }
+};
+
+std::string paint(const std::string & body, const std::string & sheet, const std::vector<std::string> & ids) {
+  Page p(body.c_str(), std::string(kBase) + sheet);
+  Context cx(p);
+  Painted d;
+  d.paint(cx, p, ids);
+  return testing::Test::HasFatalFailure() ? "" : d.words();
+}
+
+} // namespace
+
+// css-position-4, "Painting order": a context's own decorations, its negative contexts, the in-flow blocks'
+// decorations, lines, positioned boxes and z-index 0, then positive contexts.
+TEST(Paint, AContextIsPaintedInTheSpecifiedSteps) {
+  EXPECT_EQ(paint("<div id=up></div><div id=pos></div><div id=b>X</div><div id=under></div>",
+                "div{width:10px;height:10px}#up{position:relative;z-index:2}#pos{position:relative}"
+                "#under{position:relative;z-index:-1}",
+                {"up", "pos", "b", "under"}),
+      "[under bg-under under] bg-b text-b (pos bg-pos pos) [up bg-up up]");
+}
+
+// Each item names the step of the algorithm it is drawn in.
+TEST(Paint, ItemsNameTheirStep) {
+  Page p("<div id=up></div><div id=pos></div><div id=b>X</div><div id=under></div>",
+      std::string(kBase) +
+          "div{width:10px;height:10px}#up{position:relative;z-index:2}#pos{position:relative}"
+          "#under{position:relative;z-index:-1}");
+  Context cx(p);
+  Painted d;
+  ASSERT_NO_FATAL_FAILURE(d.paint(cx, p, {"up", "pos", "b", "under"}));
+  auto phase = [&d](const char * n, GLAY_PaintKind kind) {
+    const GLAY_PaintItem * it = d.first(n, kind);
+    return it ? static_cast<int>(it->phase) : 0;
+  };
+  EXPECT_EQ(phase("under", GLAY_PAINT_CONTEXT_BEGIN), GLAY_PAINT_PHASE_NEGATIVE);
+  EXPECT_EQ(phase("under", GLAY_PAINT_DECORATIONS), GLAY_PAINT_PHASE_ROOT);
+  EXPECT_EQ(phase("b", GLAY_PAINT_DECORATIONS), GLAY_PAINT_PHASE_BLOCKS);
+  EXPECT_EQ(phase("pos", GLAY_PAINT_CONTAINER_BEGIN), GLAY_PAINT_PHASE_POSITIONED);
+  EXPECT_EQ(phase("up", GLAY_PAINT_CONTEXT_BEGIN), GLAY_PAINT_PHASE_POSITIVE);
+}
+
+// Negative contexts by z-index then tree order, and positive ones likewise; a positioned box inside a positioned box
+// with `z-index: auto` is its context's, not that box's.
+TEST(Paint, ContextsAreOrderedByZIndexThenTree) {
+  EXPECT_EQ(paint("<div id=a><div id=in></div></div><div id=b></div><div id=c></div><div id=d></div>",
+                "div{position:relative;width:10px;height:10px}#a{z-index:auto}#in{z-index:3}#b{z-index:3}#c{z-index:-1}"
+                "#d{z-index:-2}",
+                {"a", "in", "b", "c", "d"}),
+      "[d bg-d d] [c bg-c c] (a bg-a a) [in bg-in in] [b bg-b b]");
+}
+
+// An inline block is painted as one, where it is in its line: its block and its text do not interleave with the
+// line's.
+TEST(Paint, AnAtomicInlineIsPaintedWhereItIsInItsLine) {
+  EXPECT_EQ(paint("<div id=l>X<span id=ib><div id=in>X</div></span><span id=s>X</span></div>",
+                "#ib{display:inline-block}#in{width:10px;height:10px}", {"l", "ib", "in", "s"}),
+      "bg-l text-l (ib bg-ib bg-in text-in ib) bg-s text-s");
+}
+
+// Each of the ways CSS makes a stacking context, told apart by where a negative-z descendant is painted: after the
+// box's own background when the box is a context, before it when not.
+TEST(Paint, EveryStackingContextTriggerMakesOne) {
+  struct Case {
+    const char * css;
+    bool context;
+  };
+  // `content-visibility: auto` is in the corpus alone: without a view source its contents are not relevant to the user
+  // (CSS Containment 2, 4.1), so there is nothing in it to order.
+  const Case cases[] = {
+      {"", false},
+      {"position:relative", false},
+      {"position:absolute", false},
+      {"z-index:1", false}, // not positioned
+      {"position:relative;z-index:0", true},
+      {"position:relative;z-index:1", true},
+      {"position:fixed", true},
+      {"position:sticky", true},
+      {"opacity:0.5", true},
+      {"opacity:50%", true},
+      {"opacity:1", false},
+      {"opacity:2", false},
+      {"transform:none", false},
+      {"transform:translateX(0)", true},
+      {"translate:0", true},
+      {"rotate:0deg", true},
+      {"scale:1", true},
+      {"offset-path:path('M0 0 L1 1')", true},
+      {"perspective:none", false},
+      {"perspective:100px", true},
+      {"transform-style:preserve-3d", true},
+      {"filter:none", false},
+      {"filter:blur(0)", true},
+      {"backdrop-filter:blur(1px)", true},
+      {"mix-blend-mode:normal", false},
+      {"mix-blend-mode:multiply", true},
+      {"isolation:auto", false},
+      {"isolation:isolate", true},
+      {"clip-path:none", false},
+      {"clip-path:inset(0)", true},
+      {"mask-image:none", false},
+      {"mask-image:linear-gradient(red,blue)", true},
+      {"mask-image:none, url(a.png)", true},
+      {"mask-border-source:url(a.png)", true},
+      {"contain:none", false},
+      {"contain:size", false},
+      {"contain:style", false},
+      {"contain:layout", true},
+      {"contain:paint", true},
+      {"contain:content", true},
+      {"contain:strict", true},
+      {"content-visibility:visible", false},
+      {"container-type:size", false},
+      {"container-type:inline-size", false},
+      {"will-change:auto", false},
+      {"will-change:color", false},
+      {"will-change:opacity", true},
+      {"will-change:transform", true},
+      {"will-change:translate", true},
+      {"will-change:rotate", true},
+      {"will-change:scale", true},
+      {"will-change:offset-path", true},
+      {"will-change:perspective", true},
+      {"will-change:transform-style", true},
+      {"will-change:filter", true},
+      {"will-change:backdrop-filter", true},
+      {"will-change:mix-blend-mode", true},
+      {"will-change:isolation", true},
+      {"will-change:clip-path", true},
+      {"will-change:mask-image", true},
+      {"will-change:mask-border-source", true},
+      {"will-change:contain", true},
+      {"will-change:content-visibility", true},
+      {"will-change:position", true},
+      {"will-change:z-index", false},
+      {"position:relative;will-change:z-index", true},
+  };
+  for (const Case & c : cases) {
+    SCOPED_TRACE(c.css);
+    std::string got = paint("<div id=a><div id=n></div></div>",
+        std::string("#a{width:10px;height:10px;") + c.css + "}#n{position:relative;z-index:-1;width:1px;height:1px}",
+        {"a", "n"});
+    size_t a = got.find("bg-a"), n = got.find("bg-n");
+    ASSERT_NE(a, std::string::npos) << got;
+    ASSERT_NE(n, std::string::npos) << got;
+    EXPECT_EQ(a < n, c.context) << got;
+  }
+}
+
+// A non-atomic inline box is not transformable and has no containment; opacity and filter still apply to it.
+TEST(Paint, AnInlineBoxTakesOnlyWhatAppliesToIt) {
+  auto context = [](const std::string & css) {
+    std::string got = paint("<div id=d><span id=a>X<span id=n>X</span></span></div>",
+        "#d{width:100px}#a{" + css + "}#n{position:relative;z-index:-1}", {"a", "n"});
+    return got.find("[a") != std::string::npos;
+  };
+  EXPECT_FALSE(context("transform:translateX(1px)"));
+  EXPECT_FALSE(context("contain:paint"));
+  EXPECT_FALSE(context("perspective:10px"));
+  EXPECT_TRUE(context("opacity:0.5"));
+  EXPECT_TRUE(context("position:relative;z-index:0"));
+}
+
+// `backface-visibility: hidden` makes a context only in a 3D rendering context (css-transforms-2).
+TEST(Paint, BackfaceVisibilityCountsInA3dRenderingContext) {
+  auto context = [](const std::string & outer) {
+    std::string got = paint("<div id=o><div id=a></div></div>",
+        "#o{" + outer + "}#a{backface-visibility:hidden;height:10px}", {"o", "a"});
+    return got.find("[a") != std::string::npos;
+  };
+  EXPECT_FALSE(context(""));
+  EXPECT_TRUE(context("transform-style:preserve-3d"));
+}
+
+// The chains: a scrollport moves what is in it, `overflow: clip` clips it, a transform and a perspective map it, and a
+// sticky box's shift is its own; a fixed box is in none of its ancestors'.
+TEST(Paint, ItemsAreDrawnThroughTheirAncestorsChains) {
+  Page p("<div id=sc><div id=s></div><div id=cl><div id=t><div id=f></div></div></div></div>"
+         "<div id=pe><div id=m></div></div>",
+      std::string(kBase) +
+          "#sc{overflow:scroll;width:100px;height:50px}#s{position:sticky;top:0;height:10px}"
+          "#cl{overflow:clip;width:50px;height:20px}#t{transform:translateX(5px);height:10px}"
+          "#f{position:fixed;width:5px;height:5px}#pe{perspective:100px}#m{transform:rotateY(10deg);height:10px}");
+  Context cx(p);
+  Painted d;
+  ASSERT_NO_FATAL_FAILURE(d.paint(cx, p, {"sc", "s", "cl", "t", "f", "pe", "m"}));
+  EXPECT_EQ(d.chain(d.first("sc", GLAY_PAINT_DECORATIONS)), "scroll"); // the viewport's
+  EXPECT_EQ(d.chain(d.first("s", GLAY_PAINT_DECORATIONS)), "scroll scroll sticky");
+  EXPECT_EQ(d.chain(d.first("cl", GLAY_PAINT_DECORATIONS)), "scroll scroll");
+  EXPECT_EQ(d.chain(d.first("t", GLAY_PAINT_DECORATIONS)), "scroll scroll clip transform");
+  // A transformed box holds its fixed descendants: they are clipped and scrolled with it.
+  EXPECT_EQ(d.chain(d.first("f", GLAY_PAINT_DECORATIONS)), "scroll scroll clip transform");
+  EXPECT_EQ(d.chain(d.first("m", GLAY_PAINT_DECORATIONS)), "scroll transform transform");
+}
+
+TEST(Paint, AFixedBoxIsInNoneOfItsAncestorsChains) {
+  Page p("<div id=sc><div id=f></div></div>",
+      std::string(kBase) + "#sc{overflow:scroll;width:100px;height:50px}#f{position:fixed;width:5px;height:5px}");
+  Context cx(p);
+  Painted d;
+  ASSERT_NO_FATAL_FAILURE(d.paint(cx, p, {"sc", "f"}));
+  EXPECT_EQ(d.chain(d.first("f", GLAY_PAINT_DECORATIONS)), "");
+}
+
+// Every group that begins ends, in order, and every item of a list is read back by its index.
+TEST(Paint, GroupsNestAndAccessorsAreBounded) {
+  Page p("<div id=a><div id=b></div></div>",
+      std::string(kBase) + "#a{position:relative;z-index:1}#b{position:absolute;width:1px;height:1px}");
+  Context cx(p);
+  Painted d;
+  ASSERT_NO_FATAL_FAILURE(d.paint(cx, p, {"a", "b"}));
+  std::vector<const GLAY_Box *> open;
+  for (size_t i = 0; i < glay_paint_list_count(d.list); i++) {
+    const GLAY_PaintItem * it = glay_paint_list_item(d.list, i);
+    ASSERT_NE(it, nullptr);
+    if (it->kind == GLAY_PAINT_CONTEXT_BEGIN || it->kind == GLAY_PAINT_CONTAINER_BEGIN) {
+      open.push_back(it->box);
+    }
+    else if (it->kind == GLAY_PAINT_CONTEXT_END || it->kind == GLAY_PAINT_CONTAINER_END) {
+      ASSERT_FALSE(open.empty());
+      EXPECT_EQ(open.back(), it->box);
+      open.pop_back();
+    }
+  }
+  EXPECT_TRUE(open.empty());
+  EXPECT_EQ(glay_paint_list_item(d.list, glay_paint_list_count(d.list)), nullptr);
+  EXPECT_EQ(glay_paint_list_node(d.list, glay_paint_list_node_count(d.list)), nullptr);
+  EXPECT_EQ(glay_paint_list_count(nullptr), 0u);
+  EXPECT_EQ(glay_paint_list_node_count(nullptr), 0u);
+  EXPECT_EQ(glay_paint_list_item(nullptr, 0), nullptr);
+  EXPECT_EQ(glay_paint_list_node(nullptr, 0), nullptr);
+  glay_paint_list_destroy(nullptr);
+}
+
+TEST(Paint, ArgumentsAreChecked) {
+  Page p("", kBase);
+  Context cx(p);
+  GLAY_PaintList * list = nullptr;
+  GLAY_Error e{};
+  EXPECT_EQ(glay_context_paint_list(cx.c, nullptr, &list, &e), GLAY_ERR_INVALID);
+  EXPECT_EQ(list, nullptr);
+  EXPECT_EQ(glay_context_paint_list(nullptr, nullptr, &list, nullptr), GLAY_ERR_INVALID);
+}
+
+// Every allocation of a paint list failed in turn: it says so and leaves nothing behind.
+TEST(Paint, EveryAllocationFailureIsReported) {
+  Page p("<div id=a><div id=b>XX <span style='position:relative'>XX</span></div></div>"
+         "<div style='overflow:scroll;height:20px'><div style='position:sticky;top:0;height:5px'></div>"
+         "<div style='transform:scale(2);height:40px'><span style='display:inline-block'>X</span></div></div>",
+      std::string(kBase) + "#a{position:relative;z-index:1}");
+  Budget budget;
+  GLAY_Allocator a{&budget, Budget::m, Budget::z, Budget::r, Budget::f};
+  GLAY_ContextOptions o = glay_context_options_default();
+  o.fonts = glay_test_fonts(true);
+  o.tree = p.t();
+  o.registry = registry();
+  o.allocator = &a;
+  GLAY_Context * c = nullptr;
+  ASSERT_EQ(glay_context_create(&o, &c, nullptr), GLAY_OK);
+  GLAY_Environment env = viewport();
+  GLAY_LayoutResult * res = nullptr;
+  ASSERT_EQ(glay_context_layout(c, &env, &res, nullptr), GLAY_OK);
+  size_t whole = 0;
+  long failures = 0;
+  for (long k = 0; !whole && k < 100000; k++) {
+    GLAY_PaintList * list = nullptr;
+    GLAY_Error e{};
+    long live = budget.live;
+    budget.fail_at = budget.count + k;
+    GLAY_Result r = glay_context_paint_list(c, res, &list, &e);
+    budget.fail_at = -1;
+    if (r == GLAY_OK) {
+      whole = glay_paint_list_count(list);
+    }
+    else {
+      EXPECT_EQ(r, GLAY_ERR_OOM) << k;
+      EXPECT_EQ(list, nullptr) << k;
+      failures++;
+    }
+    glay_paint_list_destroy(list);
+    EXPECT_EQ(budget.live, live) << k;
+  }
+  EXPECT_GT(whole, 0u);
+  EXPECT_GT(failures, 5);
+  glay_layout_result_unref(res);
+  glay_context_destroy(c);
+  EXPECT_EQ(budget.live, 0);
+}
+
+int main(int argc, char ** argv) {
+  ::testing::InitGoogleTest(&argc, argv);
+  return RUN_ALL_TESTS();
+}
