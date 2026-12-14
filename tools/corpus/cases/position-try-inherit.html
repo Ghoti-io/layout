@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>position-try-inherit</title>
+<meta name="spec" content="css-anchor-position-1 #fallback-apply">
+<meta name="assert" content="A position option affects computed values: a descendant that inherits an accepted property inherits the option's.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.cb { position: relative; width: 300px; height: 100px; margin: 10px; anchor-scope: all; }
+.a { anchor-name: --a; position: absolute; left: 20px; top: 10px; width: 40px; height: 20px; }
+.p { position: absolute; position-anchor: --a; width: 50px; height: 30px; }
+@position-try --x { top: 0; left: 200px; position-area: none; width: 60px; }
+@position-try --y { top: 5px; }
+@position-try --z { height: 50px; position-area: top right; }
+@position-try --w { width: 20px; margin-left: 4px; justify-self: end; }
+.p div { height: inherit; width: inherit; }
+#p0 { position-area: bottom right; position-try-fallbacks: --z; }
+#a0 { top: 70px; }
+</style>
+<div class=cb id=c0><div class=a id=a0></div><div class=p id=p0><div id=d0></div></div></div>

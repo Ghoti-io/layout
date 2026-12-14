@@ -41,25 +41,29 @@ typedef struct Word {
   int logical;    /* 1 a block keyword, 2 an inline one, 0 neither */
   int side;       /* for a physical word, 0 the low track, 1 the high one; else -1 */
   bool end;       /* for a flow-relative word, the end of its axis, not the start */
+  bool any;       /* a query's `any`, which every set of tracks matches */
 } Word;
 
 static bool word_is(const char * w, size_t n, const char * s) {
   return strlen(s) == n && !memcmp(w, s, n);
 }
 
-static bool word_read(const GMARK_CSS_Value * v, Word * out) {
+static bool word_read(const char * from, size_t length, Word * out) {
   char text[40];
   const char * w = text;
-  size_t n;
+  size_t n = length;
   memset(out, 0, sizeof *out);
   out->axis = out->side = -1;
-  if (!v || v->kind != GMARK_CSS_VAL_KEYWORD || !v->text.data || v->text.length >= sizeof text) {
+  if (!from || length >= sizeof text) {
     return false;
   }
-  n = v->text.length;
   for (size_t i = 0; i < n; i++) {
-    char c = v->text.data[i];
+    char c = from[i];
     text[i] = c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c;
+  }
+  if (word_is(w, n, "any")) { /* of an anchored() query only, which the value's grammar has not */
+    out->any = true;
+    return true;
   }
   if (word_is(w, n, "span-all")) {
     out->all = true;
@@ -119,19 +123,10 @@ static int axis_of(const GMARK_CSS_Flow * flow, bool inline_axis) {
   return (glay_flow_inline_is_horizontal(flow) == inline_axis) ? 0 : 1;
 }
 
-bool glay__position_area(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id id, const GMARK_CSS_Flow * cb_flow,
-    const GMARK_CSS_Flow * own, GLAY_PositionArea * out) {
-  const GMARK_CSS_Value * v = style ? gmark_css_computed_root(style, id) : NULL;
-  Word word[2];
-  size_t n = v && v->kind == GMARK_CSS_VAL_LIST ? v->child_count : (v ? 1 : 0);
-  if (!n || n > 2) {
-    return false;
-  }
-  for (size_t i = 0; i < n; i++) {
-    if (!word_read(v->kind == GMARK_CSS_VAL_LIST ? &v->children[i] : v, &word[i])) {
-      return false; /* `none` is read here as no area */
-    }
-  }
+/* The tracks `n` words (1 or 2) select. `query` is an anchored() query's, where a lone word that names its axis says
+   nothing of the other one, and `wild` marks the axes that any tracks match. */
+static bool words_select(Word word[2], size_t n, bool query, const GMARK_CSS_Flow * cb_flow, const GMARK_CSS_Flow * own,
+    GLAY_PositionArea * out, bool wild[2]) {
   for (size_t i = 0; i < n; i++) {
     if (word[i].logical) {
       word[i].axis = axis_of(word[i].self ? own : cb_flow, word[i].logical == 2);
@@ -142,7 +137,8 @@ bool glay__position_area(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Prope
        unambiguous about its axis; otherwise, it behaves as if the given keyword was repeated." */
     word[1] = word[0];
     if (word[0].axis >= 0) {
-      word[1].all = true;
+      word[1].all = !query;
+      word[1].any = query;
       word[1].center = word[1].span = false;
       word[1].axis = !word[0].axis;
     }
@@ -165,7 +161,10 @@ bool glay__position_area(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Prope
   for (size_t i = 0; i < 2; i++) {
     const Word * k = &word[i];
     int a = k->axis, track;
-    if (k->all) {
+    if (wild) {
+      wild[a] = k->any;
+    }
+    if (k->all || k->any) {
       out->first[a] = 0;
       out->last[a] = 2;
       continue;
@@ -184,6 +183,41 @@ bool glay__position_area(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Prope
     out->last[a] = (uint8_t)(k->span && track == 0 ? 1 : track);
   }
   return true;
+}
+
+bool glay__position_area(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id id, const GMARK_CSS_Flow * cb_flow,
+    const GMARK_CSS_Flow * own, GLAY_PositionArea * out) {
+  return glay__position_area_value(style ? gmark_css_computed_root(style, id) : NULL, cb_flow, own, out);
+}
+
+bool glay__position_area_value(const GMARK_CSS_Value * v, const GMARK_CSS_Flow * cb_flow, const GMARK_CSS_Flow * own,
+    GLAY_PositionArea * out) {
+  Word word[2];
+  size_t n = v && v->kind == GMARK_CSS_VAL_LIST ? v->child_count : (v ? 1 : 0);
+  if (!n || n > 2) {
+    return false;
+  }
+  for (size_t i = 0; i < n; i++) {
+    const GMARK_CSS_Value * w = v->kind == GMARK_CSS_VAL_LIST ? &v->children[i] : v;
+    if (w->kind != GMARK_CSS_VAL_KEYWORD || !word_read(w->text.data, w->text.length, &word[i]) || word[i].any) {
+      return false; /* `none` is read here as no area */
+    }
+  }
+  return words_select(word, n, false, cb_flow, own, out, NULL);
+}
+
+bool glay__position_area_query(const char * const * text, const size_t * length, size_t n, const GMARK_CSS_Flow * cb_flow,
+    const GMARK_CSS_Flow * own, GLAY_PositionArea * out, bool wild[2]) {
+  Word word[2];
+  if (!n || n > 2) {
+    return false;
+  }
+  for (size_t i = 0; i < n; i++) {
+    if (!word_read(text[i], length[i], &word[i])) {
+      return false;
+    }
+  }
+  return words_select(word, n, true, cb_flow, own, out, wild);
 }
 
 bool glay__start_is_low(const GMARK_CSS_Flow * flow, int a) {

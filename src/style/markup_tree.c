@@ -304,6 +304,53 @@ static GLAY_Node cb_implicit_anchor(void * user, GLAY_Node element) {
   return (GLAY_Node)a->implicit_anchor(a->implicit_anchor_user, (const GMARK_Tree_Node *)element);
 }
 
+/* The pseudo-element selector position options are asked of: none for a default summary, which no author styles with
+   them. False: the box has none. */
+static bool option_selector(GLAY_Pseudo pseudo, const char ** selector, size_t * length) {
+  *selector = NULL;
+  *length = 0;
+  if ((int)pseudo < (int)GLAY_PSEUDO_NONE || (int)pseudo > (int)GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER ||
+      pseudo == GLAY_PSEUDO_DEFAULT_SUMMARY || pseudo == GLAY_PSEUDO_DEFAULT_SUMMARY_MARKER) {
+    return false;
+  }
+  *selector = pseudo_selector(pseudo, length);
+  return true;
+}
+
+static GLAY_Result cb_position_option_style(void * user, GLAY_Node element, GLAY_Pseudo pseudo, size_t option,
+    const GMARK_CSS_Flow * containing_flow, GMARK_CSS_Computed_Style ** out, GLAY_Error * error) {
+  GLAY_MarkupTree * a = (GLAY_MarkupTree *)user;
+  const char * selector;
+  size_t length;
+  *out = NULL;
+  if (!option_selector(pseudo, &selector, &length)) {
+    return GLAY_OK;
+  }
+  GMARK_CSS_Status st = gmark_cssom_document_position_option_style(a->document,
+      gmark_css_markup_handle((const GMARK_Tree_Node *)element), selector, length,
+      option == GLAY_POSITION_OPTION_NONE ? GMARK_CSS_POSITION_OPTION_NONE : option, containing_flow, out);
+  return st == GMARK_CSS_OK ? GLAY_OK : markup_failed(a, st, error);
+}
+
+static GLAY_Result cb_position_option(void * user, GLAY_Node element, GLAY_Pseudo pseudo, size_t * option, bool * changed,
+    GLAY_Error * error) {
+  GLAY_MarkupTree * a = (GLAY_MarkupTree *)user;
+  const char * selector;
+  size_t length, index = GMARK_CSS_POSITION_OPTION_NONE;
+  *option = GLAY_POSITION_OPTION_NONE;
+  *changed = false;
+  if (!option_selector(pseudo, &selector, &length)) {
+    return GLAY_OK;
+  }
+  GMARK_CSS_Status st = gmark_cssom_document_position_option(a->document,
+      gmark_css_markup_handle((const GMARK_Tree_Node *)element), selector, length, &index, changed);
+  if (st != GMARK_CSS_OK) {
+    return markup_failed(a, st, error);
+  }
+  *option = index == GMARK_CSS_POSITION_OPTION_NONE ? GLAY_POSITION_OPTION_NONE : index;
+  return GLAY_OK;
+}
+
 static GLAY_Node cb_top_layer(void * user, size_t index) {
   const GLAY_MarkupTree * a = (const GLAY_MarkupTree *)user;
   return a->top_layer(a->top_layer_user, index);
@@ -1038,6 +1085,8 @@ GLAY_Result glay_markup_tree_create(const GLAY_MarkupTreeOptions * options, GLAY
   a->table.image = a->image ? cb_image : NULL;
   a->table.html_rendering = cb_html_rendering;
   a->table.style_with_parents = cb_style_with_parents;
+  a->table.position_option_style = cb_position_option_style;
+  a->table.position_option = cb_position_option;
   a->table.top_layer = a->top_layer ? cb_top_layer : NULL;
   a->table.implicit_anchor = a->implicit_anchor ? cb_implicit_anchor : NULL;
   if (a->registry) {

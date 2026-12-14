@@ -207,6 +207,8 @@ typedef struct CQEntry {
   double width, height;
   bool has_state;
   GMARK_CSS_Container_Scroll_State state;
+  bool has_anchored;
+  GLAY_AnchoredOption anchored;
 } CQEntry;
 
 /* The answers, sorted by node. */
@@ -252,17 +254,30 @@ static bool cq_states_equal(const GMARK_CSS_Container_Scroll_State * a, const GM
          a->stuck == b->stuck && a->snapped == b->snapped && a->scrollable == b->scrollable && a->scrolled == b->scrolled;
 }
 
+static bool cq_anchored_equal(const GLAY_AnchoredOption * a, const GLAY_AnchoredOption * b) {
+  return a->applied == b->applied && a->name == b->name && a->tactics == b->tactics &&
+         !memcmp(a->tactic, b->tactic, a->tactics) && a->area == b->area &&
+         (!a->area || (!memcmp(a->tracks.first, b->tracks.first, sizeof a->tracks.first) &&
+                          !memcmp(a->tracks.last, b->tracks.last, sizeof a->tracks.last) &&
+                          a->cb_flow.writing_mode == b->cb_flow.writing_mode && a->cb_flow.direction == b->cb_flow.direction &&
+                          a->own.writing_mode == b->own.writing_mode && a->own.direction == b->own.direction));
+}
+
 /* What changed of a container between two answers: GMARK_CSS_CONTAINER_READ_* of the readers it makes stale. */
 static uint32_t cq_changed(const CQEntry * a, const CQEntry * b) {
   uint32_t kinds = 0;
   if (!a || !b) {
-    return GMARK_CSS_CONTAINER_READ_SIZE | GMARK_CSS_CONTAINER_READ_UNIT | GMARK_CSS_CONTAINER_READ_SCROLL_STATE;
+    return GMARK_CSS_CONTAINER_READ_SIZE | GMARK_CSS_CONTAINER_READ_UNIT | GMARK_CSS_CONTAINER_READ_SCROLL_STATE |
+           GMARK_CSS_CONTAINER_READ_ANCHORED;
   }
   if (a->has_box != b->has_box || (a->has_box && (a->width != b->width || a->height != b->height))) {
     kinds |= GMARK_CSS_CONTAINER_READ_SIZE | GMARK_CSS_CONTAINER_READ_UNIT;
   }
   if (a->has_state != b->has_state || (a->has_state && !cq_states_equal(&a->state, &b->state))) {
     kinds |= GMARK_CSS_CONTAINER_READ_SCROLL_STATE;
+  }
+  if (a->has_anchored != b->has_anchored || (a->has_anchored && !cq_anchored_equal(&a->anchored, &b->anchored))) {
+    kinds |= GMARK_CSS_CONTAINER_READ_ANCHORED;
   }
   return kinds;
 }
@@ -280,6 +295,11 @@ static bool cq_snaps_equal(const CQSnap * a, const CQSnap * b) {
 }
 
 /* ---- the context ---- */
+
+/* The container types whose containers answer from layout. */
+#define CQ_TYPES                                                                                                        \
+  (GMARK_CSS_CONTAINER_TYPE_SIZE | GMARK_CSS_CONTAINER_TYPE_INLINE_SIZE | GMARK_CSS_CONTAINER_TYPE_SCROLL_STATE |       \
+      GMARK_CSS_CONTAINER_TYPE_ANCHORED)
 
 /* Where a box would go: the inline formatting context its inline content would join. */
 typedef struct Place {
@@ -448,6 +468,12 @@ struct GLAY_Context {
   size_t remember_n, remember_cap;
   /* The remembered scroll offsets the last layout used (glay_context_remembered_scrolls()). */
   GLAY_AnchorScrolls scrolls;
+  /* The position options the last layout used (glay_context_position_choices()). */
+  GLAY_PositionChoice * choices;
+  size_t choice_count, choice_capacity;
+  /* The `@position-try` names anchored() answers hold (cq_intern()). */
+  char ** names;
+  size_t name_count;
 };
 
 static GLAY_Result fail(GLAY_Error * error, GLAY_Result result, const char * message, const char * field) {
@@ -497,15 +523,54 @@ static bool cq_scroll_state(void * user, GLAY_Node element, GMARK_CSS_Container_
 
 static bool cq_anchored_fallback(void * user, GLAY_Node element, GMARK_CSS_Container_Pseudo pseudo, const GMARK_CSS_String * value,
     bool * matches) {
-  (void)user;
-  (void)element;
-  (void)pseudo;
+  const GLAY_Context * c = (const GLAY_Context *)user;
+  const CQEntry * e;
+  GLAY_AnchoredOption none;
   if (!value || !matches) {
     return false;
   }
-  /* No box is positioned (`position` other than `static` is refused, step 4), so no position-try fallback is applied. */
-  *matches = value->length == 4 && memcmp(value->data, "none", 4) == 0;
+  /* Nothing laid out yet: no option is applied. */
+  e = cq_find(&c->cq_now, element, pseudo);
+  memset(&none, 0, sizeof none);
+  *matches = glay__anchored_matches(e && e->has_anchored ? &e->anchored : &none, value->data, value->length);
   return true;
+}
+
+/* The context's one copy of a `@position-try` rule's name, so that answers can be kept and compared by address. */
+static const char * cq_intern(GLAY_Context * c, const GMARK_CSS_String * name) {
+  char * copy, ** grown;
+  for (size_t i = 0; i < c->name_count; i++) {
+    if (strlen(c->names[i]) == name->length && !memcmp(c->names[i], name->data, name->length)) {
+      return c->names[i];
+    }
+  }
+  copy = (char *)c->a->malloc_fn(c->a->ctx, name->length + 1);
+  grown = copy ? (char **)c->a->realloc_fn(c->a->ctx, c->names, (c->name_count + 1) * sizeof *grown) : NULL;
+  if (!grown) {
+    c->a->free_fn(c->a->ctx, copy);
+    return NULL;
+  }
+  memcpy(copy, name->data, name->length);
+  copy[name->length] = 0;
+  c->names = grown;
+  c->names[c->name_count++] = copy;
+  return copy;
+}
+
+/* The answer of an anchored container: which position option its box is laid out with. */
+static bool cq_anchored_entry(GLAY_Context * c, const GLAY_Fragment * f, const GLAY_Box * b, CQEntry * e) {
+  const GLAY_PositionState * st = glay__box_position_state(b);
+  GMARK_CSS_String name = {NULL, 0};
+  e->has_anchored = true;
+  if (!st->has_options || !st->placed || st->option == GLAY_POSITION_OPTION_NONE) {
+    return true;
+  }
+  e->anchored.cb_flow = st->containing_flow;
+  e->anchored.own = *glay_fragment_flow(f);
+  glay__anchored_entry(gmark_css_computed_root((const GMARK_CSS_Computed_Style *)glay__box_base_style(b),
+                           c->props.position_try_fallbacks),
+      st->option, &e->anchored, &name);
+  return !name.length || (e->anchored.name = cq_intern(c, &name)) != NULL;
 }
 
 static bool cq_push(const GLAY_Allocator * a, CQSnap * s, const CQEntry * e) {
@@ -714,7 +779,7 @@ static GLAY_Result cq_collect_one(GLAY_Context * c, const GLAY_Fragment * f, con
     if (gmark_css_container_info(style, &info) != GMARK_CSS_OK) {
       return fail(error, GLAY_ERR_INTERNAL, "markup could not read a computed container-type", "container-type");
     }
-    types = info.types & (GMARK_CSS_CONTAINER_TYPE_SIZE | GMARK_CSS_CONTAINER_TYPE_INLINE_SIZE | GMARK_CSS_CONTAINER_TYPE_SCROLL_STATE);
+    types = info.types & CQ_TYPES;
     if (types) {
       CQEntry e;
       cq_entry(f, b, env, types,
@@ -723,7 +788,7 @@ static GLAY_Result cq_collect_one(GLAY_Context * c, const GLAY_Fragment * f, con
         e.state.sticky = glay__position(&c->props, style) == GLAY_POSITION_STICKY;
         e.state.stuck = cq_stuck(shifts, f);
       }
-      if (!cq_push(c->a, out, &e)) {
+      if (((types & GMARK_CSS_CONTAINER_TYPE_ANCHORED) && !cq_anchored_entry(c, f, b, &e)) || !cq_push(c->a, out, &e)) {
         return fail(error, GLAY_ERR_OOM, "Out of memory keeping a query container's answer", NULL);
       }
     }
@@ -785,7 +850,7 @@ static void cq_sort(CQSnap * s) {
 static void free_styles(GLAY_Box * top) {
   for (GLAY_Box * b = top; b;) {
     GLAY_Box * next = glay_box_first_child(b);
-    gmark_css_computed_free((GMARK_CSS_Computed_Style *)glay__mutable(glay_box_style(b)));
+    gmark_css_computed_free((GMARK_CSS_Computed_Style *)glay__mutable(glay__box_base_style(b)));
     gmark_css_computed_free((GMARK_CSS_Computed_Style *)glay__mutable(glay__box_line_style(b)));
     if (glay__box_line_twin(b)) {
       free_styles(glay__box_line_twin(b));
@@ -1038,6 +1103,11 @@ void glay_context_destroy(GLAY_Context * c) {
   c->a->free_fn(c->a->ctx, c->asked);
   c->a->free_fn(c->a->ctx, c->remember);
   c->a->free_fn(c->a->ctx, c->scrolls.items);
+  c->a->free_fn(c->a->ctx, c->choices);
+  for (size_t i = 0; i < c->name_count; i++) {
+    c->a->free_fn(c->a->ctx, c->names[i]);
+  }
+  c->a->free_fn(c->a->ctx, c->names);
   c->a->free_fn(c->a->ctx, c);
 }
 
@@ -1727,8 +1797,7 @@ static GLAY_Result query_container_check(GLAY_Context * c, GLAY_Node n, GLAY_Pse
   if (gmark_css_container_info(style, &info) != GMARK_CSS_OK) {
     return fail(error, GLAY_ERR_INTERNAL, "markup could not read a computed container-type", "container-type");
   }
-  if (!c->cq && (info.types & (GMARK_CSS_CONTAINER_TYPE_SIZE | GMARK_CSS_CONTAINER_TYPE_INLINE_SIZE |
-                                  GMARK_CSS_CONTAINER_TYPE_SCROLL_STATE)) &&
+  if (!c->cq && (info.types & CQ_TYPES) &&
       (r = refuse(c, n, pseudo, "container-type in a styled tree without the container callbacks", "-", error)) != GLAY_OK) {
     return r;
   }
@@ -5800,7 +5869,7 @@ static GLAY_Result check_boxes(GLAY_Context * c, GLAY_Box * top, bool count, GLA
     if (count && c->cq && !glay_box_anonymous(b) && cq_box(b) && glay_box_style(b)) {
       GMARK_CSS_Container_Info info;
       if (gmark_css_container_info((const GMARK_CSS_Computed_Style *)glay_box_style(b), &info) == GMARK_CSS_OK &&
-          (info.types & (GMARK_CSS_CONTAINER_TYPE_SIZE | GMARK_CSS_CONTAINER_TYPE_INLINE_SIZE | GMARK_CSS_CONTAINER_TYPE_SCROLL_STATE))) {
+          (info.types & CQ_TYPES)) {
         c->cq_boxes++;
       }
     }
@@ -5942,7 +6011,7 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
   /* Counters: a change of what the element does to them, or of whether it is a list item (which increments list-item
      and has a ::marker), changes generated text anywhere after it, so it rebuilds. */
   {
-    const GMARK_CSS_Computed_Style * was = (const GMARK_CSS_Computed_Style *)glay_box_style(box);
+    const GMARK_CSS_Computed_Style * was = (const GMARK_CSS_Computed_Style *)glay__box_base_style(box);
     const GMARK_CSS_Property_Id ids[3] = {c->props.counter_reset, c->props.counter_increment, c->props.counter_set};
     GLAY_DisplayRead d;
     bool same = true;
@@ -5963,7 +6032,7 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
      context); the root's and the body's values decide which element the viewport takes its overflow from, and what it
      takes (CSS Overflow 3, 3.3), which box generation reads (build()). */
   {
-    const GMARK_CSS_Computed_Style * was = (const GMARK_CSS_Computed_Style *)glay_box_style(box);
+    const GMARK_CSS_Computed_Style * was = (const GMARK_CSS_Computed_Style *)glay__box_base_style(box);
     const GMARK_CSS_Property_Id ids[4] = {c->props.overflow_x, c->props.overflow_y, c->props.scrollbar_width,
         c->props.scrollbar_gutter};
     const GMARK_CSS_Property_Id contain[3] = {c->props.contain, c->props.content_visibility, c->props.container_type};
@@ -6030,7 +6099,7 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
   /* What box generation read for this element's children: the flow (their writing-mode and, under the root,
      their direction are checked against it, and the root's is the initial containing block's) and
      white-space-collapse (their white space). */
-  old = (const GMARK_CSS_Computed_Style *)glay_box_style(box);
+  old = (const GMARK_CSS_Computed_Style *)glay__box_base_style(box);
   fo = gmark_css_computed_flow(old);
   fn = gmark_css_computed_flow(made.style);
   a = gmark_css_computed_root(old, c->props.white_space_collapse);
@@ -6380,9 +6449,13 @@ static GLAY_Result cq_refusals(GLAY_Context * c, bool cycle, GLAY_Error * error)
   q.error = error;
   for (size_t i = 0; i < c->cq_now.n; i++) {
     const CQEntry * e = &c->cq_now.e[i];
-    if (cycle && cq_changed(e, cq_find(&c->cq_prev, e->node, e->pseudo)) &&
+    uint32_t changed = cycle ? cq_changed(e, cq_find(&c->cq_prev, e->node, e->pseudo)) : 0;
+    if (changed &&
         !cq_refuse(&q, e->node, e->pseudo == GMARK_CSS_CONTAINER_DETAILS_CONTENT ? GLAY_PSEUDO_DETAILS_CONTENT : GLAY_PSEUDO_NONE,
-            "a scroll-state query whose answer changes the scroll state it reads (a layout cycle)", "-")) {
+            changed & GMARK_CSS_CONTAINER_READ_ANCHORED && !(changed & GMARK_CSS_CONTAINER_READ_SCROLL_STATE)
+                ? "an anchored query whose answer changes the position option it reads (a layout cycle)"
+                : "a scroll-state query whose answer changes the scroll state it reads (a layout cycle)",
+            "-")) {
       break;
     }
   }
@@ -6573,6 +6646,41 @@ done:
   return r;
 }
 
+/* The option each box with position options is laid out with, for the caller to record. */
+static GLAY_Result list_choices(GLAY_Context * c, GLAY_Error * error) {
+  const GLAY_Box * top = glay_box_tree_root(c->boxes);
+  for (const GLAY_Box * first = top; first; first = glay_box_next_sibling(first)) {
+    for (const GLAY_Box * b = first; b;) {
+      const GLAY_PositionState * st = glay__box_position_state(b);
+      const GLAY_Box * next = glay_box_first_child(b);
+      if (st->has_options && st->placed) {
+        if (c->choice_count == c->choice_capacity) {
+          size_t capacity = c->choice_capacity ? c->choice_capacity * 2 : 8;
+          GLAY_PositionChoice * grown =
+              (GLAY_PositionChoice *)c->a->realloc_fn(c->a->ctx, c->choices, capacity * sizeof *grown);
+          if (!grown) {
+            return fail(error, GLAY_ERR_OOM, "Out of memory listing position options", NULL);
+          }
+          c->choices = grown;
+          c->choice_capacity = capacity;
+        }
+        GLAY_PositionChoice * o = &c->choices[c->choice_count++];
+        memset(o, 0, sizeof *o);
+        o->element = glay_box_node(b);
+        o->pseudo = glay_box_pseudo(b);
+        o->option = st->option;
+        o->containing_flow = st->containing_flow;
+      }
+      while (!next && b != first) {
+        next = glay_box_next_sibling(b);
+        b = glay_box_parent(b);
+      }
+      b = next;
+    }
+  }
+  return GLAY_OK;
+}
+
 /* A layout of the tree: in the viewport, or with `block` in a fixed containing block. */
 static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock * block, const GLAY_Environment * env,
     GLAY_LayoutResult ** out, GLAY_Error * error) {
@@ -6600,6 +6708,7 @@ static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock *
   c->dpr = glay__device_pixel_ratio(env);
   c->remember_n = 0;
   c->scrolls.count = 0;
+  c->choice_count = 0;
   if (c->cq) {
     bool restyled = false;
     if ((r = c->tree->containers(c->tree->user, &c->cq_source, 0, &restyled, error)) != GLAY_OK) {
@@ -6636,8 +6745,8 @@ static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock *
     }
     if (c->boxes && glay__box_tree_anchor_users(c->boxes)) {
       bool moved = false;
-      if ((r = glay__anchor_reconcile(c->a, env->view, glay_layout_result_fragment(res), !placed_again, &moved, NULL,
-               error)) != GLAY_OK) {
+      if ((r = glay__anchor_reconcile(c->a, &c->props, env->view, glay_layout_result_fragment(res), !placed_again, &moved, NULL,
+               c->limits.max_restarts, error)) != GLAY_OK) {
         glay_layout_result_unref(res);
         return r;
       }
@@ -6741,13 +6850,20 @@ static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock *
   }
   if (c->boxes && glay__box_tree_anchor_users(c->boxes)) {
     bool moved = false;
-    if ((r = glay__anchor_reconcile(c->a, env->view, glay_layout_result_fragment(res), false, &moved, &c->scrolls,
-             error)) != GLAY_OK) {
+    if ((r = glay__anchor_reconcile(c->a, &c->props, env->view, glay_layout_result_fragment(res), false, &moved, &c->scrolls,
+             c->limits.max_restarts, error)) != GLAY_OK) {
       glay_layout_result_unref(res);
       c->remember_n = 0;
       c->scrolls.count = 0;
       return r;
     }
+  }
+  if (c->boxes && glay__box_tree_option_users(c->boxes) && (r = list_choices(c, error)) != GLAY_OK) {
+    glay_layout_result_unref(res);
+    c->remember_n = 0;
+    c->scrolls.count = 0;
+    c->choice_count = 0;
+    return r;
   }
   *out = res;
   return GLAY_OK;
@@ -6807,6 +6923,13 @@ const GLAY_RememberedScroll * glay_context_remembered_scrolls(const GLAY_Context
     *count = c ? c->scrolls.count : 0;
   }
   return c && c->scrolls.count ? c->scrolls.items : NULL;
+}
+
+const GLAY_PositionChoice * glay_context_position_choices(const GLAY_Context * c, size_t * count) {
+  if (count) {
+    *count = c ? c->choice_count : 0;
+  }
+  return c && c->choice_count ? c->choices : NULL;
 }
 
 const GLAY_RememberedSize * glay_context_remembered_sizes(const GLAY_Context * c, size_t * count) {

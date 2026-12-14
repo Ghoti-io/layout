@@ -51,6 +51,7 @@ static const struct {
     F(max_floats, (uint64_t)1 << 20, (uint64_t)1 << 26),
     F(max_columns, (uint64_t)1 << 12, (uint64_t)1 << 20),
     F(max_restarts, (uint64_t)1 << 10, (uint64_t)1 << 20),
+    F(max_position_options, (uint64_t)64, (uint64_t)1 << 16),
 #undef F
 };
 

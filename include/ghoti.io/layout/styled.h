@@ -184,8 +184,8 @@ typedef struct GLAY_ContainerSource {
   bool (*scroll_state)(void * user, GLAY_Node element, GMARK_CSS_Container_Pseudo pseudo,
       GMARK_CSS_Container_Scroll_State * out);
   /** Whether the position-try fallback applied to an anchored container matches `value` (markup's
-      GMARK_CSS_Container_Interface::anchored_fallback). Layout positions no box (`position` other than `static` is
-      refused for step 4), so no fallback is ever applied: only `none` matches. */
+      GMARK_CSS_Container_Interface::anchored_fallback; CSS Anchor Positioning 2, "anchored"). Before the first layout
+      no fallback is applied. */
   bool (*anchored_fallback)(void * user, GLAY_Node element, GMARK_CSS_Container_Pseudo pseudo, const GMARK_CSS_String * value,
       bool * matches);
 } GLAY_ContainerSource;
@@ -235,6 +235,8 @@ typedef enum GLAY_StyledCallback {
   GLAY_STYLED_CB_TOP_LAYER,
   GLAY_STYLED_CB_IMPLICIT_ANCHOR,
   GLAY_STYLED_CB_TREE_SCOPE_PARENT,
+  GLAY_STYLED_CB_POSITION_OPTION_STYLE,
+  GLAY_STYLED_CB_POSITION_OPTION,
   GLAY_STYLED_CB_COUNT ///< The number of callbacks; not one.
 } GLAY_StyledCallback;
 
@@ -468,7 +470,30 @@ typedef struct GLAY_StyledTree {
    * up. Without it only the document's names are seen from other tree scopes.
    */
   uint32_t (*tree_scope_parent)(void * user, uint32_t context);
+  /**
+   * The computed style of `element` (`pseudo` as for `style`) with entry `option` of its computed
+   * `position-try-fallbacks` applied (CSS Anchor Positioning 1, "Applying Position Fallback"), or its *base style*, the
+   * style no option is applied to, for ::GLAY_POSITION_OPTION_NONE: what a positioned box is laid out with while layout
+   * chooses among its options. `containing_flow` is the flow of its containing block, which the try tactics read.
+   * On ::GLAY_OK `*out` is retained for layout, which releases it with gmark_css_computed_free(); NULL when the entry
+   * is no option (a name with no `@position-try` rule). It changes nothing: the option layout settles on is told by
+   * glay_context_position_choices(). Without this callback a box with `position-try-fallbacks` is refused naming the
+   * caller (`-`).
+   */
+  GLAY_Result (*position_option_style)(void * user, GLAY_Node element, GLAY_Pseudo pseudo, size_t option,
+      const GMARK_CSS_Flow * containing_flow, GMARK_CSS_Computed_Style ** out, GLAY_Error * error);
+  /**
+   * The position option the caller has recorded for `element` (`pseudo` as for `style`), its *last successful position
+   * option*: `*option` receives the entry, or ::GLAY_POSITION_OPTION_NONE, and `*changed` (false on entry) is set where
+   * a fallback-sensitive change has happened since it was recorded. The element's style, as `style` answers it, is the
+   * one with a recorded option applied. Without this callback nothing is ever recorded.
+   */
+  GLAY_Result (*position_option)(void * user, GLAY_Node element, GLAY_Pseudo pseudo, size_t * option, bool * changed,
+      GLAY_Error * error);
 } GLAY_StyledTree;
+
+/** @brief No entry of `position-try-fallbacks`: the base styles. */
+#define GLAY_POSITION_OPTION_NONE SIZE_MAX
 
 /** @brief The name of a callback ("root", "parent", ...); "unknown" for a number that is not one. Static. */
 GLAY_API const char * glay_styled_callback_name(GLAY_StyledCallback callback);
@@ -479,8 +504,8 @@ GLAY_API bool glay_styled_tree_has(const GLAY_StyledTree * tree, GLAY_StyledCall
 /**
  * @brief Check the table: it is there, its `size` holds at least `size` and `user`, and every callback a layout needs
  * (all but `replaced`, `html_name`, `counter_style`, `lang`, `image`, `html_rendering`, `style_with_parents`,
- * `containers`, `container_reads`, `container_style`, `feature_values`, `media_assumed`, `url_shape`, `element_name`
- * and `top_layer`) is present.
+ * `containers`, `container_reads`, `container_style`, `feature_values`, `media_assumed`, `url_shape`, `element_name`,
+ * `top_layer`, `implicit_anchor`, `tree_scope_parent`, `position_option_style` and `position_option`) is present.
  *
  * @param tree The table.
  * @param error Names the first missing callback (::GLAY_Error::field), or NULL.

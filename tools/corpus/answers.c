@@ -307,6 +307,8 @@ typedef struct Declared {
   size_t scroll_count;
   Restyle * restyles;
   size_t restyle_count;
+  GLAY_PositionChoice * choices; /* recorded at the restyle */
+  size_t choice_count;
   const GMARK_Tree_Node * root; /* the root element, which the view source is asked the viewport's position by */
   const char * unbuilt;         /* what answering the case takes that layout does not build yet, or NULL */
   struct HitPoint * hits;       /* the points the case asks what is at, in CSS px of the viewport */
@@ -507,9 +509,20 @@ static bool scroll_state(void * user, const void * node, int pseudo, GLAY_Scroll
 }
 
 /* Gives each restyled element its declared `style` attribute, or with `back` the one it had, and tells the context. */
-static void restyle(GMARK_CSSOM_Markup_Binding * binding, GLAY_Context * context,
+static void restyle(GMARK_CSSOM_Markup_Binding * binding, GMARK_CSSOM_Document * doc, GLAY_Context * context,
     Declared * declared, bool back, const char * file) {
-  GLAY_Change * changes = (GLAY_Change *)xrealloc(NULL, sizeof *changes * declared->restyle_count);
+  /* The position options the first layout used are recorded before the restyle, as a browser does when it delivers
+     resize observations (CSS Anchor Positioning 1, "Applying Position Fallback"), and taken back with it. */
+  size_t n_choices = declared->choice_count;
+  const GLAY_PositionChoice * choices = back ? NULL : glay_context_position_choices(context, &n_choices);
+  if (!back) {
+    declared->choices = (GLAY_PositionChoice *)xrealloc(declared->choices, sizeof *choices * (n_choices + 1));
+    if (n_choices) {
+      memcpy(declared->choices, choices, sizeof *choices * n_choices);
+    }
+    declared->choice_count = n_choices;
+  }
+  GLAY_Change * changes = (GLAY_Change *)xrealloc(NULL, sizeof *changes * (declared->restyle_count + n_choices));
   GLAY_Error error;
   for (size_t n = 0; n < declared->restyle_count; n++) {
     Restyle * rs = &declared->restyles[back ? declared->restyle_count - 1 - n : n];
@@ -537,9 +550,25 @@ static void restyle(GMARK_CSSOM_Markup_Binding * binding, GLAY_Context * context
     changes[n].node = rs->node;
     changes[n].reasons = GLAY_CHANGE_STYLE;
   }
+  size_t count = declared->restyle_count;
+  for (size_t n = 0; n < n_choices; n++) {
+    const GLAY_PositionChoice * c = &declared->choices[n];
+    const char * pseudo = c->pseudo == GLAY_PSEUDO_BEFORE ? "::before" : c->pseudo == GLAY_PSEUDO_AFTER ? "::after" : NULL;
+    if (c->pseudo != GLAY_PSEUDO_NONE && !pseudo) {
+      die("a position option of a pseudo-element the driver does not name", file);
+    }
+    if (gmark_cssom_document_set_position_option(doc, c->element, pseudo, pseudo ? strlen(pseudo) : 0,
+            back || c->option == GLAY_POSITION_OPTION_NONE ? GMARK_CSS_POSITION_OPTION_NONE : c->option,
+            &c->containing_flow) != GMARK_CSS_OK) {
+      die("a position option could not be recorded", file);
+    }
+    memset(&changes[count], 0, sizeof changes[count]);
+    changes[count].node = c->element;
+    changes[count++].reasons = GLAY_CHANGE_STYLE;
+  }
   memset(&error, 0, sizeof error);
   if (gmark_cssom_markup_sync(binding, NULL) != GMARK_CSS_OK ||
-      glay_context_changed(context, changes, declared->restyle_count, &error) != GLAY_OK) {
+      glay_context_changed(context, changes, count, &error) != GLAY_OK) {
     die("the restyle was not told to layout", file);
   }
   free(changes);
@@ -1460,6 +1489,9 @@ static const GMARK_Tree_Node * element_of(const GLAY_Box * box) {
 /* Whether a box can be the target of a hit (CSS Basic UI 4, `pointer-events`; CSS Display, `visibility`). */
 static bool hittable(const GLAY_Box * box, GMARK_CSS_Property_Id visibility, GMARK_CSS_Property_Id pointer_events) {
   const GMARK_CSS_Computed_Style * s = NULL;
+  if (glay_box_force_hidden(box)) {
+    return false;
+  }
   for (; box && !s; box = glay_box_parent(box)) {
     s = (const GMARK_CSS_Computed_Style *)glay_box_style(box);
   }
@@ -1927,13 +1959,13 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
       glay_layout_result_unref(results[e]);
       results[e] = NULL;
       if (!phase && declared.restyle_count && !rs.len) {
-        restyle(binding, context, &declared, false, path);
+        restyle(binding, doc, context, &declared, false, path);
         restyled = true;
         env.version++;
       }
     }
     if (restyled) {
-      restyle(binding, context, &declared, true, path);
+      restyle(binding, doc, context, &declared, true, path);
     }
     if (!declared.restyle_count) {
       fprintf(g_out, ", \"then\": null");
@@ -1989,6 +2021,7 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
   free(declared.scrolls);
   free(declared.hits);
   free(declared.restyles);
+  free(declared.choices);
   free(declared.remembered);
   free(declared.anchors.items);
   free(rs.text);

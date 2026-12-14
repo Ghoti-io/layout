@@ -414,6 +414,30 @@ typedef struct GLAY_RememberedScroll {
  */
 GLAY_API const GLAY_RememberedScroll * glay_context_remembered_scrolls(const GLAY_Context * context, size_t * count);
 
+/** @brief Which position option one box with position options was laid out with (CSS Anchor Positioning 1, "Recording
+ * the last successful position option"). */
+typedef struct GLAY_PositionChoice {
+  GLAY_Node element;              ///< The element.
+  GLAY_Pseudo pseudo;             ///< Its pseudo-element, or ::GLAY_PSEUDO_NONE.
+  size_t option;                  ///< The entry of `position-try-fallbacks` in effect, or ::GLAY_POSITION_OPTION_NONE.
+  GMARK_CSS_Flow containing_flow; ///< The flow of its containing block, which the try tactics were read in.
+} GLAY_PositionChoice;
+
+/**
+ * @brief The position option in effect for each box with `position-try-fallbacks` in the last layout.
+ *
+ * The specification records a box's *last successful position option* "at the time that ResizeObserver events are
+ * determined and delivered": the caller records each of these then
+ * (markup's gmark_cssom_document_set_position_option(), with ::GLAY_POSITION_OPTION_NONE taking a record back), reports
+ * a ::GLAY_CHANGE_STYLE of the elements whose record changed, and lays out again. A recorded option is kept while the
+ * box does not overflow with it.
+ *
+ * @param context The context.
+ * @param count Receives the number of boxes; may be NULL.
+ * @return The choices, the context's, valid until its next layout or its destruction; NULL where there are none.
+ */
+GLAY_API const GLAY_PositionChoice * glay_context_position_choices(const GLAY_Context * context, size_t * count);
+
 /** @brief What the context has done, for tests and tools: every count since the context was made. */
 typedef struct GLAY_ContextStats {
   uint64_t box_builds;   ///< Times the box tree was generated from the styled tree.

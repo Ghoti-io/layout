@@ -1,0 +1,62 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>position-try-fallbacks</title>
+<meta name="spec" content="css-anchor-position-1 #fallback-apply; css-anchor-position-1 #position-try-fallbacks">
+<meta name="assert" content="A box whose margin box overflows its inset-modified containing block takes the first position option that does not, and keeps its styles where none does.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.cb { position: relative; width: 300px; height: 100px; margin: 10px; anchor-scope: all; }
+.a { anchor-name: --a; position: absolute; left: 20px; top: 10px; width: 40px; height: 20px; }
+.p { position: absolute; position-anchor: --a; width: 50px; height: 30px; }
+@position-try --x { top: 0; left: 200px; position-area: none; width: 60px; }
+@position-try --y { top: 5px; }
+@position-try --z { height: 50px; }
+@position-try --w { width: 20px; margin-left: 4px; justify-self: end; }
+#p0 { position-area: bottom right; height: 90px; position-try-fallbacks: flip-block, flip-inline; }
+#p1 { position-area: bottom right; position-try-fallbacks: flip-block; }
+#a1 { top: 70px; }
+#p2 { position-area: bottom right; position-try-fallbacks: --x, top right, flip-block; }
+#a2 { top: 70px; }
+#p3 { position-area: bottom; height: 0; position-try-fallbacks: top; }
+#a3 { top: 130px; }
+#p4 { position-area: bottom right; top: 80px; position-try-fallbacks: flip-block, top left; }
+#p5 { top: anchor(bottom); left: anchor(left); position-try-fallbacks: flip-block; }
+#a5 { top: 70px; }
+#p6 { top: anchor(bottom); left: anchor(left); position-try-fallbacks: flip-start; }
+#a6 { top: 70px; left: 100px }
+#p7 { top: anchor(bottom); left: anchor(left); margin: 5px 3px 0 0; position-try-fallbacks: --x; }
+#a7 { top: 70px; }
+#p8 { position-anchor: none; top: 80px; position-try-fallbacks: --y; }
+#p9 { position-anchor: none; top: 60px; margin-bottom: 20px; position-try-fallbacks: --y; }
+#p10 { position-anchor: none; top: 0; bottom: 0; height: 120px; position-try-fallbacks: --z; }
+#p11 { position-area: bottom right; position-try: flip-block; }
+#a11 { top: 60px; }
+#p12 { position-area: bottom right; position-try-fallbacks: --missing, --w flip-block; }
+#a12 { top: 70px; }
+#p13 { top: anchor(bottom); right: anchor(right); position-try-fallbacks: flip-inline flip-block; }
+#a13 { top: 70px; left: 0 }
+#p14 { left: anchor(right); top: anchor(top); position-try-fallbacks: flip-x; }
+#a14 { left: 260px; }
+#p15 { left: anchor(left); top: anchor(20%); position-try-fallbacks: flip-y; }
+#a15 { top: 70px; }
+#p16 { position-area: bottom right; top: 80px; height: 0; position-try-fallbacks: flip-block; }
+</style>
+<div class=cb id=c0><div class=a id=a0></div><div class=p id=p0>XX</div></div>
+<div class=cb id=c1><div class=a id=a1></div><div class=p id=p1>XX</div></div>
+<div class=cb id=c2><div class=a id=a2></div><div class=p id=p2>XX</div></div>
+<div class=cb id=c3><div class=a id=a3></div><div class=p id=p3>XX</div></div>
+<div class=cb id=c4><div class=a id=a4></div><div class=p id=p4>XX</div></div>
+<div class=cb id=c5><div class=a id=a5></div><div class=p id=p5>XX</div></div>
+<div class=cb id=c6><div class=a id=a6></div><div class=p id=p6>XX</div></div>
+<div class=cb id=c7><div class=a id=a7></div><div class=p id=p7>XX</div></div>
+<div class=cb id=c8><div class=a id=a8></div><div class=p id=p8>XX</div></div>
+<div class=cb id=c9><div class=a id=a9></div><div class=p id=p9>XX</div></div>
+<div class=cb id=c10><div class=a id=a10></div><div class=p id=p10>XX</div></div>
+<div class=cb id=c11><div class=a id=a11></div><div class=p id=p11>XX</div></div>
+<div class=cb id=c12><div class=a id=a12></div><div class=p id=p12>XX</div></div>
+<div class=cb id=c13><div class=a id=a13></div><div class=p id=p13>XX</div></div>
+<div class=cb id=c14><div class=a id=a14></div><div class=p id=p14>XX</div></div>
+<div class=cb id=c15><div class=a id=a15></div><div class=p id=p15>XX</div></div>
+<div class=cb id=c16><div class=a id=a16></div><div class=p id=p16></div></div>

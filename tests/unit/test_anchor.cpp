@@ -362,6 +362,188 @@ TEST(Anchor, EveryAllocationOfAScrolledAnchorCanFail) {
   fails_everywhere(page);
 }
 
+// A box whose position option the last layout chose: whether `glay_box_force_hidden` says it is hidden, too.
+bool force_hidden(Context & cx, const Page & p, const char * id) {
+  GLAY_Environment env = viewport(800, 600);
+  GLAY_Error e{};
+  GLAY_LayoutResult * result = nullptr;
+  GLAY_PaintList * list = nullptr;
+  bool hidden = false, found = false;
+  const void * node = p.el((std::string("#") + id).c_str());
+  EXPECT_EQ(glay_context_layout(cx.c, &env, &result, &e), GLAY_OK) << (e.message ? e.message : "");
+  EXPECT_EQ(glay_context_paint_list(cx.c, result, &list, &e), GLAY_OK) << (e.message ? e.message : "");
+  for (size_t i = 0; list && i < glay_paint_list_count(list); i++) {
+    const GLAY_PaintItem * it = glay_paint_list_item(list, i);
+    if (it->box && glay_box_node(it->box) == node) {
+      hidden = glay_box_force_hidden(it->box);
+      found = true;
+      break;
+    }
+  }
+  EXPECT_TRUE(found) << id;
+  glay_paint_list_destroy(list);
+  glay_layout_result_unref(result);
+  return hidden;
+}
+
+// The option the last layout laid #p out with, or -1 for its base styles and -2 where it lists none.
+long choice(Context & cx, const Page & p) {
+  size_t n = 0;
+  const GLAY_PositionChoice * c = glay_context_position_choices(cx.c, &n);
+  for (size_t i = 0; i < n; i++) {
+    if (c[i].element == p.el("#p")) {
+      return c[i].option == GLAY_POSITION_OPTION_NONE ? -1 : static_cast<long>(c[i].option);
+    }
+  }
+  return -2;
+}
+
+// The anchor's margin stays inside #cb, a flow root, and moves it down the containing block.
+const char * const kOptions =
+    "#cb{display:flow-root}#a{anchor-name:--a;margin-left:20px;width:30px;height:10px}"
+    "#p{position:absolute;position-anchor:--a;position-area:bottom right;width:10px;height:20px;"
+    "position-try-fallbacks:--none,flip-block}";
+
+TEST(Anchor, APositionOptionIsTakenWhereTheBoxOverflows) {
+  Page page(kBody, std::string(kBase) + kOptions, false, true);
+  Context cx(page);
+  EXPECT_EQ(where(cx, page, "p"), "50 10 10 20");
+  EXPECT_EQ(choice(cx, page), -1);
+  // No room below: the first entry that is an option, `flip-block`, puts it above.
+  restyle(cx, page, "#a", "margin-top:285px");
+  EXPECT_EQ(where(cx, page, "p"), "50 265 10 20");
+  EXPECT_EQ(choice(cx, page), 1);
+  Context fresh(page);
+  EXPECT_EQ(where(fresh, page, "p"), "50 265 10 20");
+  // Nothing was recorded, so the base styles are current again, and fit.
+  restyle(cx, page, "#a", "margin-top:100px");
+  EXPECT_EQ(where(cx, page, "p"), "50 110 10 20");
+  EXPECT_EQ(choice(cx, page), -1);
+}
+
+TEST(Anchor, ARecordedPositionOptionIsKeptWhileItFits) {
+  Page page(kBody, std::string(kBase) + kOptions, false, true);
+  Context cx(page);
+  restyle(cx, page, "#a", "margin-top:285px");
+  EXPECT_EQ(where(cx, page, "p"), "50 265 10 20");
+  size_t n = 0;
+  const GLAY_PositionChoice * c = glay_context_position_choices(cx.c, &n);
+  ASSERT_EQ(n, 1u);
+  ASSERT_EQ(c[0].option, 1u);
+  ASSERT_EQ(gmark_cssom_document_set_position_option(page.doc, c[0].element, nullptr, 0, c[0].option, &c[0].containing_flow),
+      GMARK_CSS_OK);
+  restyle(cx, page, "#a", "margin-top:100px");
+  restyle(cx, page, "#p", "");
+  EXPECT_EQ(where(cx, page, "p"), "50 80 10 20");
+  EXPECT_EQ(choice(cx, page), 1);
+  // Where the recorded option no longer fits, the base styles do.
+  restyle(cx, page, "#a", "margin-top:5px");
+  EXPECT_EQ(where(cx, page, "p"), "50 15 10 20");
+  EXPECT_EQ(choice(cx, page), -1);
+}
+
+TEST(Anchor, TheOptionLimitIsNeverBelowFive) {
+  // `flip-block` is the fifth entry of #p's list, and then the sixth.
+  auto placed = [](const char * list) {
+    Page page(kBody,
+        std::string(kBase) + kOptions + "#a{margin-top:285px}#p{position-try-fallbacks:" + list + "}", false, true);
+    GLAY_Limits limits = {};
+    limits.max_position_options = 1;
+    GLAY_ContextOptions o = glay_context_options_default();
+    o.tree = page.t();
+    o.registry = registry();
+    o.fonts = glay_test_fonts(true);
+    o.limits = &limits;
+    Context cx(page);
+    glay_context_destroy(cx.c);
+    cx.c = nullptr;
+    EXPECT_EQ(glay_context_create(&o, &cx.c, nullptr), GLAY_OK);
+    return where(cx, page, "p");
+  };
+  EXPECT_EQ(placed("--a,--b,--c,--d,flip-block"), "50 265 10 20");
+  // Out of reach, the base styles stay, the box shifted back into its containing block.
+  EXPECT_EQ(placed("--a,--b,--c,--d,--e,flip-block"), "50 280 10 20");
+}
+
+TEST(Anchor, PositionVisibilityFollowsTheAnchor) {
+  Page page(kBody, std::string(kBase) + kOptions, false, true);
+  Context cx(page);
+  EXPECT_FALSE(force_hidden(cx, page, "p"));
+  restyle(cx, page, "#a", "visibility:hidden");
+  EXPECT_TRUE(force_hidden(cx, page, "p"));
+  restyle(cx, page, "#p", "position-visibility:always");
+  EXPECT_FALSE(force_hidden(cx, page, "p"));
+  restyle(cx, page, "#a", "anchor-name:--b");
+  restyle(cx, page, "#p", "position-visibility:anchor-valid;top:0;left:anchor(left)");
+  EXPECT_TRUE(force_hidden(cx, page, "p"));
+  restyle(cx, page, "#a", "");
+  EXPECT_FALSE(force_hidden(cx, page, "p"));
+  restyle(cx, page, "#p", "position-visibility:no-overflow;height:500px");
+  EXPECT_TRUE(force_hidden(cx, page, "p"));
+  restyle(cx, page, "#p", "position-visibility:no-overflow");
+  EXPECT_FALSE(force_hidden(cx, page, "p"));
+}
+
+// #q1 hides with its invisible anchor, #q2 with #q1 and #q3 with #q2. Each comes before the one it anchors to, whose
+// containing block is inside its own, so each is found a pass after it.
+TEST(Anchor, HidingAChainOfAnchoredBoxesIsHeldToTheRestartLimit) {
+  Page page("<div id=cb class=r><div id=q3 class=q></div><div class=r><div id=q2 class=q></div>"
+            "<div class=r><div id=a></div><div id=q1 class=q></div></div></div></div>",
+      std::string(kBase) + "#a{anchor-name:--a;visibility:hidden;height:10px;width:10px}.r{position:relative}"
+                           ".q{position:absolute;width:5px;height:5px;top:anchor(bottom);left:anchor(left)}"
+                           "#q1{position-anchor:--a;anchor-name:--b}#q2{position-anchor:--b;anchor-name:--c}"
+                           "#q3{position-anchor:--c}",
+      false, true);
+  auto lay = [&](uint64_t restarts, std::string * field) {
+    GLAY_Limits limits = {};
+    limits.max_restarts = restarts;
+    GLAY_ContextOptions o = glay_context_options_default();
+    o.tree = page.t();
+    o.registry = registry();
+    o.fonts = glay_test_fonts(true);
+    o.limits = &limits;
+    GLAY_Context * c = nullptr;
+    GLAY_Error e{};
+    EXPECT_EQ(glay_context_create(&o, &c, &e), GLAY_OK);
+    GLAY_Environment env = viewport(800, 600);
+    GLAY_LayoutResult * result = nullptr;
+    GLAY_Result r = glay_context_layout(c, &env, &result, &e);
+    *field = e.field ? e.field : "";
+    glay_layout_result_unref(result);
+    glay_context_destroy(c);
+    return r;
+  };
+  std::string field;
+  EXPECT_EQ(lay(3, &field), GLAY_OK) << field;
+  Context cx(page);
+  EXPECT_TRUE(force_hidden(cx, page, "q3"));
+  EXPECT_EQ(lay(2, &field), GLAY_ERR_LIMIT);
+  EXPECT_EQ(field, "max_restarts");
+}
+
+TEST(Anchor, AnAnchoredQueryFollowsThePositionOption) {
+  Page page(kBody,
+      std::string(kBase) + kOptions +
+          "#p{container-type:anchored}#c{width:1px;height:1px}@container anchored(fallback:flip-block){#c{width:7px}}",
+      false, true);
+  Context cx(page);
+  EXPECT_EQ(where(cx, page, "c"), "50 10 1 1");
+  restyle(cx, page, "#a", "margin-top:285px");
+  EXPECT_EQ(where(cx, page, "c"), "50 265 7 1");
+  restyle(cx, page, "#a", "margin-top:100px");
+  EXPECT_EQ(where(cx, page, "c"), "50 110 1 1");
+}
+
+TEST(Anchor, EveryAllocationOfAPositionOptionCanFail) {
+  Page page(kBody,
+      std::string(kBase) + kOptions +
+          "@position-try --w{width:12px}"
+          "#a{margin-top:285px}#p{container-type:anchored;position-try-order:most-height;position-try-fallbacks:--w,flip-block}"
+          "@container anchored(fallback:--w){#c{width:7px}}",
+      false, true);
+  fails_everywhere(page);
+}
+
 } // namespace
 
 int main(int argc, char ** argv) {

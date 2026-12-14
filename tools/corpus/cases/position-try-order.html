@@ -1,0 +1,54 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>position-try-order</title>
+<meta name="spec" content="css-anchor-position-1 #position-try-order-property">
+<meta name="assert" content="position-try-order sorts the options, the base styles among them, by the size of the inset-modified containing block each leaves, largest first, whether or not any overflows.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.cb { position: relative; width: 300px; height: 100px; margin: 10px; anchor-scope: all; }
+.a { anchor-name: --a; position: absolute; left: 20px; top: 10px; width: 40px; height: 20px; }
+.p { position: absolute; position-anchor: --a; width: 50px; height: 30px; }
+@position-try --x { top: 0; left: 200px; position-area: none; width: 60px; }
+@position-try --y { top: 5px; }
+@position-try --z { height: 50px; }
+@position-try --w { width: 20px; margin-left: 4px; justify-self: end; }
+#p0 { position-area: bottom right; position-try-order: most-height; position-try-fallbacks: flip-block; }
+#p1 { position-area: bottom right; position-try-order: most-height; position-try-fallbacks: flip-block; }
+#a1 { top: 60px; }
+#p2 { position-area: bottom right; position-try-order: most-width; position-try-fallbacks: flip-inline; }
+#a2 { left: 200px; }
+#p3 { position-area: bottom right; position-try-order: most-width; position-try-fallbacks: flip-inline; }
+#a3 { left: 20px; }
+#p4 { position-area: bottom; position-try-order: most-height; position-try-fallbacks: top, right; }
+#a4 { top: 40px; left: 100px }
+#p5 { position-area: bottom; position-try-order: most-block-size; position-try-fallbacks: top; }
+#a5 { top: 60px; }
+#c5 { writing-mode: vertical-rl; }
+#p6 { position-area: bottom; position-try-order: most-inline-size; position-try-fallbacks: left, right; }
+#a6 { left: 200px; top: 40px }
+#p7 { position-area: bottom right; position-try: most-height --x, flip-block; }
+#a7 { top: 60px; }
+#p8 { position-area: bottom right; height: 95px; position-try-order: most-height; position-try-fallbacks: flip-block; }
+#a8 { top: 60px; }
+#p9 { position-area: bottom right; height: 40px; position-try-order: most-height; position-try-fallbacks: flip-block, --z; }
+#a9 { top: 30px; }
+#p10 { position-try-order: most-height; top: anchor(bottom); position-try-fallbacks: flip-block; }
+#a10 { top: 60px; }
+#p11 { position-anchor: none; top: 50px; position-try-order: most-height; position-try-fallbacks: --y; }
+#p12 { position-anchor: none; position-try-order: most-height; position-try-fallbacks: --y; }
+</style>
+<div class=cb id=c0><div class=a id=a0></div><div class=p id=p0>XX</div></div>
+<div class=cb id=c1><div class=a id=a1></div><div class=p id=p1>XX</div></div>
+<div class=cb id=c2><div class=a id=a2></div><div class=p id=p2>XX</div></div>
+<div class=cb id=c3><div class=a id=a3></div><div class=p id=p3>XX</div></div>
+<div class=cb id=c4><div class=a id=a4></div><div class=p id=p4>XX</div></div>
+<div class=cb id=c5><div class=a id=a5></div><div class=p id=p5>XX</div></div>
+<div class=cb id=c6><div class=a id=a6></div><div class=p id=p6>XX</div></div>
+<div class=cb id=c7><div class=a id=a7></div><div class=p id=p7>XX</div></div>
+<div class=cb id=c8><div class=a id=a8></div><div class=p id=p8>XX</div></div>
+<div class=cb id=c9><div class=a id=a9></div><div class=p id=p9>XX</div></div>
+<div class=cb id=c10><div class=a id=a10></div><div class=p id=p10>XX</div></div>
+<div class=cb id=c11><div class=a id=a11></div><div class=p id=p11>XX</div></div>
+<div class=cb id=c12><div class=a id=a12></div><div class=p id=p12>XX</div></div>

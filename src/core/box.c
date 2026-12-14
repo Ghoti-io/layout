@@ -70,6 +70,10 @@ struct GLAY_Box {
   const GLAY_Box * split_in;   /* a block-level box's innermost split inline box (box_internal.h); NULL: none */
   uint8_t out_of_flow;         /* GLAY_OutOfFlowBox (box_internal.h) */
   uint32_t top; /* a box of the top layer: its rank in painting it, from 1; 0 for one that is not */
+  void * option_style;        /* the style of the position option in effect (box_internal.h); NULL: none */
+  GLAY_StyleReleaseFn option_release;
+  GLAY_PositionState position;
+  bool position_tracked;
 };
 
 typedef struct Chunk {
@@ -81,12 +85,14 @@ typedef struct Chunk {
 struct GLAY_BoxTree {
   const GLAY_Allocator * allocator;
   uint64_t max_boxes;
+  uint64_t max_position_options;
   size_t count;
   GLAY_Box * root;
   Chunk * chunks; /* newest first */
   bool caching;
   GLAY_BoxCounts counts;
   size_t anchor_users; /* boxes with `uses` */
+  size_t option_users; /* boxes with `position_tracked` */
 };
 
 static void fail(GLAY_Error * error, GLAY_Result result, const char * message, const char * field) {
@@ -116,6 +122,8 @@ GLAY_Result glay_box_tree_create(const GLAY_Allocator * allocator, const GLAY_Li
   }
   t->allocator = allocator;
   t->max_boxes = lim.max_boxes;
+  /* CSS Anchor Positioning 1, "Applying Position Fallback": "This limit must be at least five." */
+  t->max_position_options = lim.max_position_options < 5 ? 5 : lim.max_position_options;
   *out = t;
   return GLAY_OK;
 }
@@ -138,6 +146,9 @@ void glay_box_tree_destroy(GLAY_BoxTree * tree) {
       tree->allocator->free_fn(tree->allocator->ctx, c->boxes[i].anchored);
       tree->allocator->free_fn(tree->allocator->ctx, c->boxes[i].uses);
       tree->allocator->free_fn(tree->allocator->ctx, c->boxes[i].memory);
+      if (c->boxes[i].option_style) {
+        c->boxes[i].option_release(c->boxes[i].option_style);
+      }
     }
     tree->allocator->free_fn(tree->allocator->ctx, c);
     c = next;
@@ -284,6 +295,10 @@ const GLAY_Mode * glay_box_mode(const GLAY_Box * box) {
 }
 
 const void * glay_box_style(const GLAY_Box * box) {
+  return box->option_style ? box->option_style : box->style;
+}
+
+const void * glay__box_base_style(const GLAY_Box * box) {
   return box->style;
 }
 
@@ -571,8 +586,67 @@ void glay__box_set_style(GLAY_Box * box, const void * style, uint64_t style_vers
   box->tree->allocator->free_fn(box->tree->allocator->ctx, box->anchored);
   box->anchored = NULL;
   box->anchored_size = 0;
+  if (box->option_style) {
+    box->option_release(box->option_style);
+    box->option_style = NULL;
+  }
   box->style = style;
   box->style_version = style_version;
+  box->position.hidden = box->position.clipped = false;
+}
+
+void glay__box_set_option_style(const GLAY_Box * of, void * style, GLAY_StyleReleaseFn release) {
+  GLAY_Box * box = (GLAY_Box *)(uintptr_t)of;
+  if (!style && !box->option_style) {
+    return;
+  }
+  if (box->option_style) {
+    box->option_release(box->option_style);
+  }
+  box->option_style = style;
+  box->option_release = release;
+  glay_layout_result_unref(box->cached);
+  box->cached = NULL;
+  for (size_t k = 0; k < GLAY_MEASURE_SLOTS; k++) {
+    glay_measure_result_unref(box->measured[k]);
+    box->measured[k] = NULL;
+  }
+}
+
+GLAY_PositionState * glay__box_position_state(const GLAY_Box * box) {
+  return &((GLAY_Box *)(uintptr_t)box)->position;
+}
+
+void glay__box_shift_option(const GLAY_Box * box, GLAY_Unit x, GLAY_Unit y) {
+  GLAY_Box * b = (GLAY_Box *)(uintptr_t)box;
+  b->position.shift_x = x;
+  b->position.shift_y = y;
+  glay__box_cache_drop_up(b);
+}
+
+void glay__box_set_positioned_by_option(const GLAY_Box * of, bool tracked) {
+  GLAY_Box * box = (GLAY_Box *)(uintptr_t)of;
+  if (box->position_tracked != tracked) {
+    box->position_tracked = tracked;
+    box->tree->option_users += tracked ? (size_t)1 : (size_t)-1;
+  }
+}
+
+bool glay_box_force_hidden(const GLAY_Box * box) {
+  for (; box; box = box->parent) {
+    if (box->position.hidden || box->position.clipped) {
+      return true;
+    }
+  }
+  return false;
+}
+
+size_t glay__box_tree_max_options(const GLAY_BoxTree * tree) {
+  return (size_t)tree->max_position_options;
+}
+
+size_t glay__box_tree_option_users(const GLAY_BoxTree * tree) {
+  return tree->option_users;
 }
 
 void glay__box_set_split_in(GLAY_Box * box, const GLAY_Box * inline_box) {

@@ -39,6 +39,7 @@
 #include <ghoti.io/layout/run.h>
 #include <ghoti.io/layout/space.h>
 #include <ghoti.io/layout/unit.h>
+#include <ghoti.io/markup/css/css_style.h>
 #include <ghoti.io/markup/css/css_computed.h>
 #include <ghoti.io/markup/css/css_counter_style.h>
 #include <ghoti.io/markup/css/css_logical.h>
@@ -65,6 +66,7 @@ typedef struct GLAY_FlowProps {
   GMARK_CSS_Property_Id filter, backdrop_filter, backface_visibility, will_change, overlay;
   GMARK_CSS_Property_Id offset_path, offset_distance, offset_position, offset_anchor, offset_rotate;
   GMARK_CSS_Property_Id anchor_name, anchor_scope, position_anchor, position_area;
+  GMARK_CSS_Property_Id position_try_order, position_try_fallbacks, position_visibility, visibility;
   GMARK_CSS_Property_Id aspect_ratio, frame_sizing, image_orientation, image_resolution, object_view_box, appearance;
   GMARK_CSS_Property_Id font_size;
   GMARK_CSS_Property_Id continue_, max_lines, block_ellipsis, text_overflow;
@@ -824,6 +826,7 @@ typedef struct GLAY_Oof {
   /** Set by the holder that solves it, where its containing block is an inline box in it: that box's rectangle, in the
       holder, and its writing mode (CSS Positioned Layout 3, 2.1). */
   bool inline_cb;
+  const GLAY_Box * cb_box;    ///< That inline box.
   GLAY_LogicalRect cb;
   GMARK_CSS_Flow cb_flow;
   const GLAY_Box * sticky;    ///< The sticky inline box its containing block is or is in, which it moves with; NULL none.
@@ -859,7 +862,8 @@ GLAY_Result glay__oof_outputs(const GLAY_Allocator * a, const GLAY_OofList * lis
     non-replaced inline box, which those that apply to transformable elements alone do not. */
 void glay__oof_contains(const GLAY_FlowProps * props, const GLAY_Box * box, bool inline_box, bool * absolute, bool * fixed);
 
-typedef GLAY_Result (*GLAY_OofRefuseFn)(void * user, const GLAY_Box * box, const char * feature, GLAY_Error * error);
+typedef GLAY_Result (*GLAY_OofRefuseFn)(void * user, const GLAY_Box * box, const char * feature, const char * step,
+    GLAY_Error * error);
 typedef void (*GLAY_OofAbsorbFn)(void * user, const GLAY_Dependencies * deps);
 typedef GLAY_Result (*GLAY_OofTookFn)(void * user, const GLAY_LayoutResult * res, GLAY_Error * error);
 
@@ -899,7 +903,37 @@ typedef struct GLAY_OofSolve {
   size_t use_capacity;
   GLAY_LogicalRect extent; ///< With `has_extent`, the scrollable containing block, in the holder (css-position-4).
   bool has_extent;
+  /* Position options (fallback.c), for the box at `next`. */
+  size_t begun;            ///< `next` + 1 once its options are read.
+  uint8_t trying;          ///< GLAY_TRY_*.
+  size_t * order;          ///< The options still to try, `order_count` of them, from `order_at`.
+  size_t order_count, order_at, order_capacity;
+  size_t computed;         ///< The entry its computed style has applied (the recorded one); SIZE_MAX none.
+  size_t current;          ///< The entry of the styles it keeps where none fits.
+  size_t applied;          ///< The entry its style has now.
+  size_t options;          ///< How many entries of `position-try-fallbacks` are considered; 0: it has none.
+  size_t max_options;      ///< GLAY_Limits::max_position_options.
 } GLAY_OofSolve;
+
+#define GLAY_TRY_NONE 0    ///< One set of styles: nothing to choose.
+#define GLAY_TRY_CURRENT 1 ///< The current styles, the others if they overflow.
+#define GLAY_TRY_OPTION 2  ///< An option of `order`.
+#define GLAY_TRY_KEPT 3    ///< None fits: the current styles again.
+
+/* ---- position options (fallback.c; CSS Anchor Positioning 1, "Applying Position Fallback") ---- */
+
+/** Ready the choice for entry `e` of the list: read its options and give its box the first styles to try. */
+GLAY_Result glay__fallback_begin(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_FragmentBuilder * builder,
+    GLAY_Error * error);
+/** The styles the box has do not do: give it the next to try. `*again` false: there is none, and they are the ones. */
+GLAY_Result glay__fallback_next(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_FragmentBuilder * builder, bool * again,
+    GLAY_Error * error);
+/** Keep what the box's placing came to. */
+void glay__fallback_commit(GLAY_OofSolve * s, const GLAY_Oof * e, bool fits, bool lost_anchor);
+/** The size of the inset-modified containing block entry `e`'s box has with its styles, `auto` insets as 0, per
+    physical axis (absolute.c). */
+GLAY_Result glay__oof_imcb(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_FragmentBuilder * builder, GLAY_Unit size[2],
+    GLAY_Error * error);
 
 /* ---- position-area (area.c; CSS Anchor Positioning 1) ---- */
 
@@ -913,6 +947,33 @@ typedef struct {
     keywords read in `cb_flow`, the containing block's writing mode, or `own`, the box's. */
 bool glay__position_area(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id id, const GMARK_CSS_Flow * cb_flow,
     const GMARK_CSS_Flow * own, GLAY_PositionArea * out);
+
+/** The tracks the `position-area` value `v` selects; false where it is none. */
+bool glay__position_area_value(const GMARK_CSS_Value * v, const GMARK_CSS_Flow * cb_flow, const GMARK_CSS_Flow * own,
+    GLAY_PositionArea * out);
+
+/** The tracks the `<position-area-query>` of `n` words selects (CSS Anchor Positioning 2, "anchored"), and in `wild`
+    the axes that `any` leaves open; false where the words are no such query. */
+bool glay__position_area_query(const char * const * word, const size_t * length, size_t n, const GMARK_CSS_Flow * cb_flow,
+    const GMARK_CSS_Flow * own, GLAY_PositionArea * out, bool wild[2]);
+
+/** What of a box's applied position option an anchored() query reads. */
+typedef struct GLAY_AnchoredOption {
+  bool applied;          /**< An entry of `position-try-fallbacks` is applied. */
+  const char * name;     /**< Its `@position-try` rule, an interned string; NULL: none. */
+  uint8_t tactic[3];     /**< Its try tactics in order, */
+  uint8_t tactics;       /**< and how many. */
+  bool area;             /**< It is a `position-area`, */
+  GLAY_PositionArea tracks; /**< which selects these. */
+  GMARK_CSS_Flow cb_flow, own; /**< The containing block's writing mode and the box's. */
+} GLAY_AnchoredOption;
+
+/** Whether the anchored() query value `value` matches `a`. */
+bool glay__anchored_matches(const GLAY_AnchoredOption * a, const char * value, size_t length);
+
+/** The entry of the computed `position-try-fallbacks` value `list` applied, into `a`; `*name` its `@position-try`
+    rule's name, not yet interned (`a->name` is left NULL). */
+void glay__anchored_entry(const GMARK_CSS_Value * list, size_t option, GLAY_AnchoredOption * a, GMARK_CSS_String * name);
 
 /** Whether the start side of `flow` on physical axis `a` is the left or the top one. */
 bool glay__start_is_low(const GMARK_CSS_Flow * flow, int a);
@@ -954,6 +1015,7 @@ typedef struct {
   double cb[4];              ///< The containing block, in the holder, in px: left, top, right, bottom.
   double zoom;
   const char * refused;      ///< What a resolved function needs that is not built, NULL for nothing.
+  bool lost;                 ///< A function referred to the default anchor box, and there is none.
 } GLAY_AnchorQuery;
 
 /** Whether `v` has an anchor() or anchor-size() anywhere in it. */
@@ -993,8 +1055,13 @@ typedef struct GLAY_AnchorScrolls {
   GLAY_RememberedScroll * items;
   size_t count, capacity;
 } GLAY_AnchorScrolls;
-GLAY_Result glay__anchor_reconcile(const GLAY_Allocator * allocator, const GLAY_ViewSource * view,
-    const GLAY_Fragment * root, bool apply, bool * changed, GLAY_AnchorScrolls * report, GLAY_Error * error);
+/** Whether the computed `position-visibility` of `style` has keyword `word`; with no declaration it is
+    `anchor-visible`. */
+bool glay__position_visibility_has(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
+    const char * word);
+GLAY_Result glay__anchor_reconcile(const GLAY_Allocator * allocator, const GLAY_FlowProps * props,
+    const GLAY_ViewSource * view, const GLAY_Fragment * root, bool apply, bool * changed, GLAY_AnchorScrolls * report,
+    uint64_t max_restarts, GLAY_Error * error);
 typedef struct GLAY_AnchorIndex GLAY_AnchorIndex;
 
 /** glay__read_margins() of a box's own margins: what anchor positioning resolved of them, where it did. */

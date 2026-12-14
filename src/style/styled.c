@@ -41,7 +41,7 @@ static const char * const callback_names[GLAY_STYLED_CB_COUNT] = {
     "root", "parent", "first_child", "next_sibling", "kind", "style", "text", "replaced", "html_name", "counter_style", "lang",
     "image", "html_rendering", "style_with_parents", "containers", "container_reads", "container_style",
     "feature_values", "media_assumed", "url_shape", "element_name", "top_layer",
-    "implicit_anchor", "tree_scope_parent",
+    "implicit_anchor", "tree_scope_parent", "position_option_style", "position_option",
 };
 
 // The end of each callback's field: a table whose size reaches it has the field.
@@ -80,6 +80,10 @@ static size_t callback_end(GLAY_StyledCallback callback) {
     return offsetof(GLAY_StyledTree, implicit_anchor) + sizeof(((GLAY_StyledTree *)0)->implicit_anchor);
   case GLAY_STYLED_CB_TREE_SCOPE_PARENT:
     return offsetof(GLAY_StyledTree, tree_scope_parent) + sizeof(((GLAY_StyledTree *)0)->tree_scope_parent);
+  case GLAY_STYLED_CB_POSITION_OPTION_STYLE:
+    return offsetof(GLAY_StyledTree, position_option_style) + sizeof(((GLAY_StyledTree *)0)->position_option_style);
+  case GLAY_STYLED_CB_POSITION_OPTION:
+    return offsetof(GLAY_StyledTree, position_option) + sizeof(((GLAY_StyledTree *)0)->position_option);
   case GLAY_STYLED_CB_COUNT: break;
   }
   return 0;
@@ -111,6 +115,8 @@ static bool callback_present(const GLAY_StyledTree * tree, GLAY_StyledCallback c
   case GLAY_STYLED_CB_TOP_LAYER: return tree->top_layer != NULL;
   case GLAY_STYLED_CB_IMPLICIT_ANCHOR: return tree->implicit_anchor != NULL;
   case GLAY_STYLED_CB_TREE_SCOPE_PARENT: return tree->tree_scope_parent != NULL;
+  case GLAY_STYLED_CB_POSITION_OPTION_STYLE: return tree->position_option_style != NULL;
+  case GLAY_STYLED_CB_POSITION_OPTION: return tree->position_option != NULL;
   case GLAY_STYLED_CB_COUNT: break;
   }
   return false;
@@ -148,7 +154,8 @@ GLAY_Result glay_styled_tree_check(const GLAY_StyledTree * tree, GLAY_Error * er
         cb == GLAY_STYLED_CB_STYLE_WITH_PARENTS || cb == GLAY_STYLED_CB_CONTAINERS || cb == GLAY_STYLED_CB_CONTAINER_READS ||
         cb == GLAY_STYLED_CB_CONTAINER_STYLE || cb == GLAY_STYLED_CB_FEATURE_VALUES || cb == GLAY_STYLED_CB_MEDIA_ASSUMED ||
         cb == GLAY_STYLED_CB_URL_SHAPE || cb == GLAY_STYLED_CB_ELEMENT_NAME || cb == GLAY_STYLED_CB_TOP_LAYER ||
-        cb == GLAY_STYLED_CB_IMPLICIT_ANCHOR || cb == GLAY_STYLED_CB_TREE_SCOPE_PARENT) {
+        cb == GLAY_STYLED_CB_IMPLICIT_ANCHOR || cb == GLAY_STYLED_CB_TREE_SCOPE_PARENT ||
+        cb == GLAY_STYLED_CB_POSITION_OPTION_STYLE || cb == GLAY_STYLED_CB_POSITION_OPTION) {
       continue; // optional: without replaced no element is replaced; html_name only quirks mode needs, counter_style
                 // only a counter style other than decimal; without lang no text has a known language; without image
                 // an image in generated content is refused; without html_rendering no element has those rules;
@@ -157,7 +164,9 @@ GLAY_Result glay_styled_tree_check(const GLAY_StyledTree * tree, GLAY_Error * er
                 // font-variant-alternates function is; without media_assumed no media query is a guess; without
                 // url_shape an offset-path url() is refused; without element_name no element is an SVG svg; without
                 // top_layer nothing is in the top layer; without implicit_anchor no element has an implicit anchor
-                // element; without tree_scope_parent only the document's anchor names cross tree scopes
+                // element; without tree_scope_parent only the document's anchor names cross tree scopes; without
+                // position_option_style a box with position options is refused; without position_option none is
+                // recorded
     }
     if (!glay_styled_tree_has(tree, cb)) {
       return fail(error, GLAY_ERR_UNSUPPORTED, "The styled tree lacks a callback a layout needs", callback_names[i]);

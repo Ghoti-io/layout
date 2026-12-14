@@ -46,6 +46,7 @@
 /* One fragment of a box: its border box's bounding rectangle in the holder's border box, in px. */
 typedef struct Entry {
   const GLAY_Box * box;
+  const GLAY_Fragment * f;
   double x0, y0, x1, y1;
   const GLAY_Fragment * scroller; /* the nearest scroll container between it and the holder; NULL: none */
   bool fixed;                     /* it or a box round it is fixed to the viewport */
@@ -77,6 +78,11 @@ static GLAY_Result internal(GLAY_Error * error, const char * message) {
 }
 
 void glay__anchor_free(GLAY_OofSolve * s) {
+  if (s->order) {
+    s->allocator->free_fn(s->allocator->ctx, s->order);
+  }
+  s->order = NULL;
+  s->order_capacity = 0;
   GLAY_AnchorIndex * index = s->anchors;
   if (index) {
     const GLAY_Allocator * a = index->allocator;
@@ -298,6 +304,7 @@ GLAY_Result glay__anchor_order(GLAY_OofSolve * s, GLAY_OofList * list, GLAY_Erro
   for (i = s->next; i < list->count && !anchored; i++) {
     const GMARK_CSS_Computed_Style * style = style_of(list->items[i].box);
     anchored = glay__style_anchored(s->props, style) || glay__style_anchor_placed(s->props, style) ||
+        gmark_css_computed_position_option_count(style) ||
         (s->scrolls && style && glay__anchor_defaulted(s->props, style));
   }
   if ((!anchored && !s->anchors) || n < 2) {
@@ -390,6 +397,7 @@ static GLAY_Result walk(GLAY_OofSolve * s, GLAY_AnchorIndex * ix, const GLAY_Fra
     ix->entries = entries;
     e = &ix->entries[ix->count++];
     e->box = box;
+    e->f = f;
     e->scroller = in->scroller;
     e->fixed = in->fixed;
     bounds(down.m, x, y, w, h, e);
@@ -869,6 +877,7 @@ static bool function_px(void * user, const GMARK_CSS_Anchor_Function * f, double
   int axis = u->slot.axis;
   GMARK_CSS_Flow own = gmark_css_computed_flow(q->style);
   anchor = f->name.length ? target(s, q->box, f->name.data, f->name.length, u->context) : q->standard;
+  q->lost = q->lost || (!f->name.length && !q->standard);
   if (!anchor || !rect_of(s->anchors, anchor, &at, &first)) {
     return false;
   }
@@ -1180,6 +1189,162 @@ static void move_all(Moved * all, size_t count, const At * boxes, size_t passes)
   }
 }
 
+static int by_fragment(const void * a, const void * b) {
+  uintptr_t p = (uintptr_t)((const Entry *)a)->f, q = (uintptr_t)((const Entry *)b)->f;
+  return (p > q) - (p < q);
+}
+
+/* The entry of fragment `f` in `ix`, sorted by fragment; NULL: it has none. */
+static const Entry * entry_of(const GLAY_AnchorIndex * ix, const GLAY_Fragment * f) {
+  Entry key;
+  memset(&key, 0, sizeof key);
+  key.f = f;
+  return (const Entry *)bsearch(&key, ix->entries, ix->count, sizeof *ix->entries, by_fragment);
+}
+
+/* Whether fragment `a`'s scrolling or clipping leaves nothing of the rectangle `r` (px, where it is drawn). */
+static bool clips_away(const Moved * all, size_t a, const GLAY_AnchorIndex * ix, const double r[4]) {
+  const GLAY_FragmentScroll * sc = glay_fragment_scroll(all[a].f);
+  const Entry * e;
+  const GMARK_CSS_Flow * flow;
+  GLAY_LogicalSize size;
+  GLAY_PhysicalRect port;
+  GLAY_Unit width, height;
+  bool clamped = false, horizontal, clip_x, clip_y;
+  double x0, y0, x1, y1;
+  if (!sc || !(e = entry_of(ix, all[a].f))) {
+    return false;
+  }
+  flow = glay_fragment_flow(all[a].f);
+  horizontal = glay_flow_inline_is_horizontal(flow);
+  clip_x = sc->scroll_container || (horizontal ? sc->inline_axis : sc->block_axis) == GLAY_OVERFLOW_CLIP;
+  clip_y = sc->scroll_container || (horizontal ? sc->block_axis : sc->inline_axis) == GLAY_OVERFLOW_CLIP;
+  size = glay_fragment_size_in(all[a].f, flow);
+  width = horizontal ? size.inline_size : size.block_size;
+  height = horizontal ? size.block_size : size.inline_size;
+  if ((!clip_x && !clip_y) || glay_logical_to_physical(flow, width, height, &sc->scrollport, &port, &clamped) != GLAY_OK) {
+    return false;
+  }
+  x0 = e->x0 + glay_unit_to_px(all[a].x) + glay_unit_to_px(port.x);
+  y0 = e->y0 + glay_unit_to_px(all[a].y) + glay_unit_to_px(port.y);
+  x1 = x0 + glay_unit_to_px(port.width);
+  y1 = y0 + glay_unit_to_px(port.height);
+  /* A rectangle of no area is clipped only where it is outside; another needs area inside. */
+  if (r[2] > r[0] && r[3] > r[1]) {
+    return (clip_x && (r[2] <= x0 || r[0] >= x1)) || (clip_y && (r[3] <= y0 || r[1] >= y1));
+  }
+  return (clip_x && (r[2] < x0 || r[0] > x1)) || (clip_y && (r[3] < y0 || r[1] > y1));
+}
+
+/* Whether `position-visibility` of `style` has the keyword `word`; with no declaration it is `anchor-visible`. */
+bool glay__position_visibility_has(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, const char * word) {
+  const GMARK_CSS_Value * v = style ? gmark_css_computed_root(style, props->position_visibility) : NULL;
+  if (!v) {
+    return !strcmp(word, "anchor-visible");
+  }
+  if (v->kind != GMARK_CSS_VAL_LIST) {
+    return glay__is_keyword(v, word);
+  }
+  for (size_t i = 0; i < v->child_count; i++) {
+    if (glay__is_keyword(&v->children[i], word)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/* CSS Anchor Positioning 1, 'position-visibility: anchor-visible': hide each box whose default anchor box is invisible,
+   or wholly clipped by boxes between it and the positioned box's containing block. */
+static GLAY_Result judge_anchors(const GLAY_Allocator * a, const GLAY_FlowProps * props, const GLAY_Fragment * root,
+    const Moved * all, size_t count, const At * boxes, uint64_t max_restarts, GLAY_Error * error) {
+  GLAY_AnchorIndex ix;
+  GLAY_LogicalSize size;
+  const GMARK_CSS_Flow * flow = glay_fragment_flow(root);
+  Walk in;
+  GLAY_Result r;
+  bool horizontal = glay_flow_inline_is_horizontal(flow), changed = true;
+  memset(&ix, 0, sizeof ix);
+  ix.allocator = a;
+  memset(&in, 0, sizeof in);
+  in.m[0] = in.m[5] = in.m[10] = in.m[15] = 1.0;
+  size = glay_fragment_size_in(root, flow);
+  if ((r = walk(NULL, &ix, root, 0.0, 0.0, glay_unit_to_px(horizontal ? size.inline_size : size.block_size),
+           glay_unit_to_px(horizontal ? size.block_size : size.inline_size), &in, error)) != GLAY_OK) {
+    goto done;
+  }
+  if (ix.count) {
+    qsort(ix.entries, ix.count, sizeof *ix.entries, by_fragment);
+  }
+  for (size_t i = 0; i < count; i++) {
+    const GLAY_Box * b = glay_fragment_box(all[i].f);
+    if (b && glay__box_anchor_uses(b)) {
+      glay__box_position_state(b)->clipped = false;
+    }
+  }
+  /* A hidden box's boxes are invisible anchors: pass until nothing more is hidden. Each pass after the first is for a box
+     that anchors to one a pass before hid, further on in this order, and counts against `max_restarts`. */
+  for (uint64_t pass = 0; changed; pass++) {
+    if (pass > max_restarts) {
+      glay__error_set(error, GLAY_ERR_LIMIT, "Hiding the boxes anchored to hidden boxes did not finish within the restart limit",
+          "max_restarts");
+      r = GLAY_ERR_LIMIT;
+      goto done;
+    }
+    changed = false;
+    for (size_t i = 0; i < count; i++) {
+      const GLAY_Box * b = glay_fragment_box(all[i].f);
+      const GLAY_AnchorUses * u = b ? glay__box_anchor_uses(b) : NULL;
+      GLAY_PositionState * st;
+      const GMARK_CSS_Value * seen;
+      bool gone;
+      if (!u || !u->standard || glay__box_position_state(b)->clipped ||
+          !glay__position_visibility_has(props, (const GMARK_CSS_Computed_Style *)glay_box_style(b), "anchor-visible")) {
+        continue;
+      }
+      st = glay__box_position_state(b);
+      seen = gmark_css_computed_root((const GMARK_CSS_Computed_Style *)glay_box_style(u->standard), props->visibility);
+      gone = glay_box_force_hidden(u->standard) || (seen && !glay__is_keyword(seen, "visible"));
+      if (!gone) {
+        /* Clipped: no fragment of the anchor box shows through the boxes between it and the containing block. */
+        size_t fragments = 0, away = 0;
+        for (size_t k = 0, at; (at = at_of(boxes, count, u->standard, k)) != SIZE_MAX; k++) {
+          const Entry * e = entry_of(&ix, all[at].f);
+          double rect[4];
+          if (!e) {
+            continue;
+          }
+          fragments++;
+          rect[0] = e->x0 + glay_unit_to_px(all[at].x);
+          rect[1] = e->y0 + glay_unit_to_px(all[at].y);
+          rect[2] = e->x1 + glay_unit_to_px(all[at].x);
+          rect[3] = e->y1 + glay_unit_to_px(all[at].y);
+          for (size_t up = all[at].parent; up; up = all[up].parent) {
+            size_t q = all[i].parent;
+            while (q != up && q) {
+              q = all[q].parent;
+            }
+            if (q == up) {
+              break; /* the containing block's fragment, or one round it */
+            }
+            if (clips_away(all, up, &ix, rect)) {
+              away++;
+              break;
+            }
+          }
+        }
+        gone = fragments && away == fragments;
+      }
+      if (gone) {
+        st->clipped = true;
+        changed = true;
+      }
+    }
+  }
+done:
+  a->free_fn(a->ctx, ix.entries);
+  return r;
+}
+
 static GLAY_Result report_use(const GLAY_Allocator * a, GLAY_AnchorScrolls * out, const GLAY_Box * box,
     const GLAY_AnchorUse * use, GLAY_Error * error) {
   GLAY_RememberedScroll * e, * items;
@@ -1201,8 +1366,9 @@ static GLAY_Result report_use(const GLAY_Allocator * a, GLAY_AnchorScrolls * out
   return GLAY_OK;
 }
 
-GLAY_Result glay__anchor_reconcile(const GLAY_Allocator * a, const GLAY_ViewSource * view, const GLAY_Fragment * root,
-    bool apply, bool * changed, GLAY_AnchorScrolls * report, GLAY_Error * error) {
+GLAY_Result glay__anchor_reconcile(const GLAY_Allocator * a, const GLAY_FlowProps * props, const GLAY_ViewSource * view,
+    const GLAY_Fragment * root,
+    bool apply, bool * changed, GLAY_AnchorScrolls * report, uint64_t max_restarts, GLAY_Error * error) {
   Moved * all = NULL, * grown;
   At * fragments = NULL, * boxes = NULL;
   GLAY_AnchorMemory * memory = NULL;
@@ -1273,7 +1439,9 @@ GLAY_Result glay__anchor_reconcile(const GLAY_Allocator * a, const GLAY_ViewSour
       size_t anchor = at_of(boxes, count, u->use[k].anchor, 0);
       GLAY_Unit x = glay_unit_zero(), y = glay_unit_zero();
       GLAY_AnchorMemory * list;
-      if (!view_anchor_scroll(view, b, u->use[k].anchor, &x, &y) && anchor != SIZE_MAX) {
+      /* A newly chosen option recalculates the offsets (CSS Anchor Positioning 1, "anchor recalculation point"). */
+      if ((glay__box_position_state(b)->recalculated || !view_anchor_scroll(view, b, u->use[k].anchor, &x, &y)) &&
+          anchor != SIZE_MAX) {
         x = glay_unit_sub(bx, all[anchor].x, &clamped);
         y = glay_unit_sub(by, all[anchor].y, &clamped);
       }
@@ -1293,6 +1461,27 @@ GLAY_Result glay__anchor_reconcile(const GLAY_Allocator * a, const GLAY_ViewSour
         goto done;
       }
     }
+    {
+      /* The default scroll shift the box's option is judged with: how far its default anchor box has scrolled since the
+         offset it was placed with. */
+      GLAY_PositionState * st = glay__box_position_state(b);
+      GLAY_Unit sx = glay_unit_zero(), sy = glay_unit_zero();
+      size_t anchor = u->standard ? at_of(boxes, count, u->standard, 0) : SIZE_MAX;
+      if (st->has_options && anchor != SIZE_MAX) {
+        if (u->compensates_x) {
+          sx = glay_unit_sub(u->x, glay_unit_sub(bx, all[anchor].x, &clamped), &clamped);
+        }
+        if (u->compensates_y) {
+          sy = glay_unit_sub(u->y, glay_unit_sub(by, all[anchor].y, &clamped), &clamped);
+        }
+      }
+      if (st->has_options && (glay_unit_cmp(sx, st->shift_x) || glay_unit_cmp(sy, st->shift_y))) {
+        *changed = true;
+        if (apply) {
+          glay__box_shift_option(b, sx, sy);
+        }
+      }
+    }
     if (differs) {
       *changed = true;
       if (apply && (r = glay__box_set_anchor_memory(b, memory, u->count, error)) != GLAY_OK) {
@@ -1300,6 +1489,7 @@ GLAY_Result glay__anchor_reconcile(const GLAY_Allocator * a, const GLAY_ViewSour
       }
     }
   }
+  r = judge_anchors(a, props, root, all, count, boxes, max_restarts, error);
 done:
   a->free_fn(a->ctx, memory);
   a->free_fn(a->ctx, boxes);

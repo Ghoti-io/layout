@@ -245,7 +245,10 @@ Trees come from the network, so every resource a tree can make large has a
 named limit (`limits.h`) and a distinct error, never a crash, a wrapped value or
 a silent truncation: depth, boxes, fragments, text bytes, flex items, grid
 tracks and cells, table cells and spans, floats, columns, and restarts of any
-algorithm that restarts. `max_fragments` counts the fragment tree a layout
+algorithm that restarts. One limit is not an error, because the CSS text makes
+it a choice: `max_position_options` bounds the entries of
+`position-try-fallbacks` tried for a box, and the rest are not tried ("applying
+position fallback" asks for at least five). `max_fragments` counts the fragment tree a layout
 would give, a subtree shared between two places once in each, so a relayout that
 reuses fragments is held to it as the first layout was. A limit's default is chosen, not yet measured; the
 existence of each limit is part of the interface, its value is not. Errors use
@@ -3990,8 +3993,8 @@ scroll container: its `overflow` goes to the viewport, and "the element from
 which the value is propagated must have a used value for overflow of visible"
 (CSS Overflow 3, 3.3), so none of `scrollable`'s or `scrolled`'s values match
 for it, `none` included (6.3.4, "None of the values match if the container is
-not a scroll container"). `anchored` matches `none` only, since layout
-positions no box (4). A style query reads computed styles, and needs nothing
+not a scroll container"). `anchored(fallback)` is answered from the position
+option the container is laid out with ("Positioning", below). A style query reads computed styles, and needs nothing
 of layout.
 
 *Laying out again.* The styles inside a container are computed before its box
@@ -4332,6 +4335,44 @@ margins of its axis and centers the margin box on the default anchor box,
 within the containing block as the other alignments are. A fixed box whose
 default anchor box scrolls with the document may be shifted within what the
 document scrolls rather than within the viewport.
+
+*Position options.* A box with `position-try-fallbacks` or `position-try-order`
+is laid out with one of several styles: its own, or its own with one entry of
+the list applied (`GLAY_StyledTree`'s `position_option_style`; markup applies
+the `@position-try` rule, the try tactics and the `position-area`). The
+containing block lays the box out with the current ones, which are the option
+the caller recorded (`position_option`) or else the base styles, and where the
+margin box is not in the inset-modified containing block it tries the list in
+order, passing over an entry that is no option or whose inset-modified
+containing block is negative; the first that fits is taken, and where none does
+the current styles stay. `position-try-order` sorts the base styles and the
+entries by the size of the inset-modified containing block each gives, the
+larger first, and applies whether or not anything overflows. A change of the
+base styles forgets the recorded option. An accepted property is not inherited,
+so a descendant's style is made again under an option only for what says
+`inherit`. The caller records what a layout chose
+(`glay_context_position_choices()`) when it delivers resize observations, as the
+specification says, which gives the next layout its current styles; it is what
+keeps a box from flipping back and forth as the page scrolls. While an option is
+judged the remembered scroll offsets stand and the box's default scroll shift is
+added to it; taking another option remembers them again. A list is bounded by
+`GLAY_Limits::max_position_options`, and each entry is one more layout of the
+box and what is in it (AL-12).
+
+*`position-visibility`* hides a box, as `visibility: force-hidden` does:
+`anchor-valid` where it refers to a default anchor box it has not,
+`no-overflow` where no option fits, and `anchor-visible`, the initial value,
+where its default anchor box is invisible or wholly clipped by boxes between it
+and the positioned box's containing block. A hidden box is laid out as any
+other; `glay_box_force_hidden()` tells a painter to paint nothing of it and a
+hit test to pass it by. A box hidden this way is an invisible
+anchor to what anchors to it, so the boxes are judged until no more are hidden,
+the passes after the first held to `GLAY_Limits::max_restarts`.
+
+*`anchored()` container queries* (CSS Anchor Positioning 2) are answered like
+the size queries of §12's "Container queries": from the option the container's
+box took in the last layout, and a layout whose answer differs from the one the
+styles read is done again. `container-type: anchored` gives style containment.
 
 *The top layer* (step 4; CSS Positioned Layout 4) is the caller's ordered list
 of elements (`GLAY_StyledTree`'s `top_layer`): what `showModal()`,

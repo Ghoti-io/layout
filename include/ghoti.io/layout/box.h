@@ -148,6 +148,11 @@ typedef struct GLAY_AnchorScroll {
 /** @brief Whether `box`, as the latest layout placed it, compensates for its default anchor's scroll; `*out` then says
  * how. A paint list has it as a ::GLAY_PAINT_NODE_ANCHOR. */
 GLAY_API bool glay_box_anchor_scroll(const GLAY_Box * box, GLAY_AnchorScroll * out);
+
+/** @brief Whether the latest layout hid `box`: `position-visibility` makes its `visibility`, or that of a box round it,
+ * `force-hidden` (CSS Anchor Positioning 1, "Conditional Hiding"). A painter paints nothing of it, whatever its or its
+ * descendants' `visibility` says, and it is the target of no hit. */
+GLAY_API bool glay_box_force_hidden(const GLAY_Box * box);
 GLAY_API bool glay_box_anonymous(const GLAY_Box * box);
 GLAY_API const GLAY_Mode * glay_box_mode(const GLAY_Box * box);
 GLAY_API const void * glay_box_style(const GLAY_Box * box);

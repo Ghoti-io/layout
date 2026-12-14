@@ -11,7 +11,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 155 |
 | none | 153 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 224 |
+| implemented | 227 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 252 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -619,9 +619,9 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `position-anchor` | css-anchor-position | layout | 4 | - | implemented (not-a-length, not-a-length) |  |  |
 | `position-area` | css-anchor-position | layout | 4 | - | implemented (not-a-length, not-a-length) |  |  |
 | `position-try` | css-anchor-position | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
-| `position-try-fallbacks` | css-anchor-position | layout | 4 | - | refused |  |  |
-| `position-try-order` | css-anchor-position | layout | 4 | - | refused |  |  |
-| `position-visibility` | css-anchor-position | layout | 4 | 5 | refused |  | a hidden anchored box is laid out and not drawn |
+| `position-try-fallbacks` | css-anchor-position | layout | 4 | - | implemented (not-a-length, not-a-length) |  |  |
+| `position-try-order` | css-anchor-position | layout | 4 | - | implemented (not-a-length, not-a-length) |  |  |
+| `position-visibility` | css-anchor-position | layout | 4 | 5 | implemented (not-a-length, not-a-length) |  | a hidden anchored box is laid out and not drawn |
 | `print-color-adjust` | css-color-adjust | paint | - | 5 |  |  |  |
 | `quotes` | css-content | layout | 3 | - | implemented (not-a-length, not-a-length) |  | generated content |
 | `r` | SVG | none | - | - |  | yes | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |

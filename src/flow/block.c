@@ -1381,6 +1381,7 @@ static GLAY_Result oof_inline_cbs(const GLAY_BlockModeData * data, const GLAY_Bo
     low = cb.rtl ? glay_unit_sub(cb.start, size, &l->clamped) : cb.start;
     height = glay_unit_max_of(glay_unit_sub(cb.block_end, cb.block_start, &l->clamped), glay_unit_zero());
     e->inline_cb = true;
+    e->cb_box = inline_box;
     e->sticky = NULL;
     for (const GLAY_Box * x = inline_box; x && x != owner && !e->sticky; x = glay_box_parent(x)) {
       e->sticky = sticky_inline(data, x) ? x : NULL;
@@ -1402,9 +1403,10 @@ static GLAY_Result oof_from_child(BlockLocal * l, const GLAY_LayoutResult * res,
       error);
 }
 
-static GLAY_Result oof_refuse(void * user, const GLAY_Box * box, const char * feature, GLAY_Error * error) {
+static GLAY_Result oof_refuse(void * user, const GLAY_Box * box, const char * feature, const char * step,
+    GLAY_Error * error) {
   BlockLocal * l = (BlockLocal *)user;
-  return refusal_add(l->allocator, l, box, feature, "4", error);
+  return refusal_add(l->allocator, l, box, feature, step, error);
 }
 
 static void oof_absorb(void * user, const GLAY_Dependencies * deps) {
@@ -1436,6 +1438,7 @@ static GLAY_Result oof_start(const GLAY_BlockModeData * data, GLAY_ModeStep * st
   s->props = data->props;
   s->allocator = l->allocator;
   s->holder_box = glay_step_box(step);
+  s->max_options = glay__box_tree_max_options(glay__box_tree(glay_step_box(step)));
   s->tree = data->inl ? data->inl->tree : NULL;
   s->inline_mode = data->inl ? &data->inl->inline_mode : NULL;
   s->flow = l->flow;
@@ -3904,9 +3907,10 @@ static void viewport_free(ViewportLocal * l) {
   l->allocator->free_fn(l->allocator->ctx, l);
 }
 
-static GLAY_Result viewport_refuse(void * user, const GLAY_Box * box, const char * feature, GLAY_Error * error) {
+static GLAY_Result viewport_refuse(void * user, const GLAY_Box * box, const char * feature, const char * step,
+    GLAY_Error * error) {
   ViewportLocal * l = (ViewportLocal *)user;
-  return refusal_keep(l->allocator, &l->refusals, &l->refusal_count, &l->refusal_cap, box, feature, "4", error);
+  return refusal_keep(l->allocator, &l->refusals, &l->refusal_count, &l->refusal_cap, box, feature, step, error);
 }
 
 /* The viewport's answer reads the whole environment and the flow, which every space below it is made from. */
@@ -4120,6 +4124,7 @@ static GLAY_Result viewport_solving(const GLAY_ViewportData * vd, ViewportLocal 
   s->props = vd->props;
   s->allocator = l->allocator;
   s->holder_box = root;
+  s->max_options = glay__box_tree_max_options(glay__box_tree(root));
   s->tree = vd->inl ? vd->inl->tree : NULL;
   s->inline_mode = vd->inl ? &vd->inl->inline_mode : NULL;
   s->flow = l->flow;

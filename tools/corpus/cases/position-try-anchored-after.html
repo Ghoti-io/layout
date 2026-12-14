@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>position-try-anchored-after</title>
+<meta name="spec" content="css-anchor-position-1 #fallback-apply; css-anchor-position-1 #determining">
+<meta name="assert" content="A box anchored to a box that took a position option is placed by where it went.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.cb { position: relative; width: 300px; height: 100px; margin: 10px; anchor-scope: all; }
+.a { anchor-name: --a; position: absolute; left: 20px; top: 10px; width: 40px; height: 20px; }
+.p { position: absolute; position-anchor: --a; width: 50px; height: 30px; }
+#p { position-area: bottom right; position-try-fallbacks: flip-block; anchor-name: --p; }
+#q { position: absolute; position-anchor: --p; position-area: right; width: 10px; height: 10px; }
+#a { top: 70px; }
+</style>
+<div class=cb><div class=a id=a></div><div class=p id=p>XX</div><div id=q></div></div>

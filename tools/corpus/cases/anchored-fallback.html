@@ -1,0 +1,65 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>anchored-fallback</title>
+<meta name="spec" content="css-anchor-position-2 #anchored">
+<meta name="assert" content="An anchored() query matches the position option applied.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.cb { position: relative; width: 300px; height: 100px; margin: 10px; anchor-scope: all; }
+.a { anchor-name: --a; position: absolute; left: 20px; top: 10px; width: 40px; height: 20px; }
+.p { position: absolute; position-anchor: --a; width: 50px; height: 30px; }
+.p { container-type: anchored; width: 100px; height: 40px; }
+@position-try --x { position-area: top right; }
+.p i, .p b, .p u, .p s, .p em, .p strong, .p code, .p var, .p samp, .p kbd, .p q, .p cite { display: block; width: 2px; height: 1px; }
+q::before, q::after { content: none; }
+@container anchored(fallback: none) { .p i { width: 3px; } }
+@container anchored(fallback) { .p b { width: 4px; } }
+@container anchored(fallback: flip-block) { .p u { width: 5px; } }
+@container anchored(fallback: flip-inline flip-block) { .p s { width: 6px; } }
+@container anchored(fallback: flip-block flip-inline) { .p em { width: 7px; } }
+@container anchored(fallback: --x) { .p strong { width: 8px; } }
+@container anchored(fallback: --x flip-block) { .p code { width: 9px; } }
+@container anchored(fallback: top right) { .p var { width: 10px; } }
+@container anchored(fallback: top any) { .p samp { width: 11px; } }
+@container anchored(fallback: right) { .p kbd { width: 12px; } }
+@container anchored(fallback: block-start) { .p q { width: 13px; } }
+@container anchored(fallback: self-block-start) { .p cite { width: 14px; } }
+#p0 { position-area: bottom right; position-try-fallbacks: flip-block; }
+#a0 { top: 70px; }
+#c0 {  }
+#p1 { position-area: bottom right; position-try-fallbacks: flip-block; }
+#a1 {  }
+#c1 {  }
+#p2 { position-area: bottom left; position-try-fallbacks: flip-inline flip-block; }
+#a2 { top: 70px; }
+#c2 {  }
+#p3 { position-area: bottom right; position-try-fallbacks: --x; }
+#a3 { top: 70px; }
+#c3 {  }
+#p4 { position-area: bottom right; position-try-fallbacks: top right; }
+#a4 { top: 70px; }
+#c4 {  }
+#p5 { position-area: bottom right; position-try-fallbacks: --x flip-block; }
+#a5 { top: 70px; }
+#c5 {  }
+#p6 { position-area: left; position-try-fallbacks: right; }
+#a6 { left: 0 }
+#c6 { writing-mode: vertical-rl; }
+#p7 { position-area: right; position-try-fallbacks: left; }
+#a7 { left: 250px }
+#c7 { writing-mode: vertical-lr; direction: rtl; }
+#p8 { position-area: bottom right; position-try-fallbacks: top, top span-right, center span-top; }
+#a8 { top: 70px; }
+#c8 {  }
+</style>
+<div class=cb id=c0><div class=a id=a0></div><div class=p id=p0><i id=i0></i><b id=b0></b><u id=u0></u><s id=s0></s><em id=em0></em><strong id=st0></strong><code id=co0></code><var id=va0></var><samp id=sa0></samp><kbd id=kb0></kbd><q id=q0></q><cite id=ci0></cite></div></div>
+<div class=cb id=c1><div class=a id=a1></div><div class=p id=p1><i id=i1></i><b id=b1></b><u id=u1></u><s id=s1></s><em id=em1></em><strong id=st1></strong><code id=co1></code><var id=va1></var><samp id=sa1></samp><kbd id=kb1></kbd><q id=q1></q><cite id=ci1></cite></div></div>
+<div class=cb id=c2><div class=a id=a2></div><div class=p id=p2><i id=i2></i><b id=b2></b><u id=u2></u><s id=s2></s><em id=em2></em><strong id=st2></strong><code id=co2></code><var id=va2></var><samp id=sa2></samp><kbd id=kb2></kbd><q id=q2></q><cite id=ci2></cite></div></div>
+<div class=cb id=c3><div class=a id=a3></div><div class=p id=p3><i id=i3></i><b id=b3></b><u id=u3></u><s id=s3></s><em id=em3></em><strong id=st3></strong><code id=co3></code><var id=va3></var><samp id=sa3></samp><kbd id=kb3></kbd><q id=q3></q><cite id=ci3></cite></div></div>
+<div class=cb id=c4><div class=a id=a4></div><div class=p id=p4><i id=i4></i><b id=b4></b><u id=u4></u><s id=s4></s><em id=em4></em><strong id=st4></strong><code id=co4></code><var id=va4></var><samp id=sa4></samp><kbd id=kb4></kbd><q id=q4></q><cite id=ci4></cite></div></div>
+<div class=cb id=c5><div class=a id=a5></div><div class=p id=p5><i id=i5></i><b id=b5></b><u id=u5></u><s id=s5></s><em id=em5></em><strong id=st5></strong><code id=co5></code><var id=va5></var><samp id=sa5></samp><kbd id=kb5></kbd><q id=q5></q><cite id=ci5></cite></div></div>
+<div class=cb id=c6><div class=a id=a6></div><div class=p id=p6><i id=i6></i><b id=b6></b><u id=u6></u><s id=s6></s><em id=em6></em><strong id=st6></strong><code id=co6></code><var id=va6></var><samp id=sa6></samp><kbd id=kb6></kbd><q id=q6></q><cite id=ci6></cite></div></div>
+<div class=cb id=c7><div class=a id=a7></div><div class=p id=p7><i id=i7></i><b id=b7></b><u id=u7></u><s id=s7></s><em id=em7></em><strong id=st7></strong><code id=co7></code><var id=va7></var><samp id=sa7></samp><kbd id=kb7></kbd><q id=q7></q><cite id=ci7></cite></div></div>
+<div class=cb id=c8><div class=a id=a8></div><div class=p id=p8><i id=i8></i><b id=b8></b><u id=u8></u><s id=s8></s><em id=em8></em><strong id=st8></strong><code id=co8></code><var id=va8></var><samp id=sa8></samp><kbd id=kb8></kbd><q id=q8></q><cite id=ci8></cite></div></div>

@@ -64,6 +64,7 @@ typedef struct GLAY_Limits {
   uint64_t max_floats;       ///< Floats in one formatting context. Default 2^20, hard 2^26.
   uint64_t max_columns;      ///< Columns in a multicol container. Default 2^12, hard 2^20.
   uint64_t max_restarts;     ///< Restarts of any one algorithm that restarts (flex and grid resolution, table layout, float placement, container-query restyle). Default 2^10, hard 2^20.
+  uint64_t max_position_options; ///< Entries of `position-try-fallbacks` tried for one box; the rest are not (CSS Anchor Positioning 1, "Applying Position Fallback", which requires at least 5 to be, so a lower value is 5). Default 64, hard 2^16.
 } GLAY_Limits;
 
 /**

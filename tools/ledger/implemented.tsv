@@ -227,3 +227,6 @@ anchor-name	not-a-length	not-a-length
 anchor-scope	not-a-length	not-a-length
 position-anchor	not-a-length	not-a-length
 position-area	not-a-length	not-a-length
+position-try-fallbacks	not-a-length	not-a-length
+position-try-order	not-a-length	not-a-length
+position-visibility	not-a-length	not-a-length

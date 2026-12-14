@@ -39,6 +39,7 @@
 #include <ghoti.io/layout/macros.h>
 #include <ghoti.io/layout/space.h>
 #include <ghoti.io/layout/styled.h>
+#include <ghoti.io/markup/css/css_computed.h>
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -136,6 +137,40 @@ size_t glay__box_tree_anchor_users(const GLAY_BoxTree * tree);
 GLAY_Result glay__box_set_anchor_memory(const GLAY_Box * box, const GLAY_AnchorMemory * memory, size_t count,
     GLAY_Error * error);
 const GLAY_AnchorMemory * glay__box_anchor_memory(const GLAY_Box * box, size_t * count);
+
+/** @name Position options (CSS Anchor Positioning 1, "Applying Position Fallback")
+ *
+ * A box laid out with one of its position options has that option's style for its style while the layout that chose it
+ * stands: glay_box_style() answers it, and glay__box_base_style() the box's own computed style. The box releases it.
+ *  @{ */
+typedef void (*GLAY_StyleReleaseFn)(void * style);
+/** Give the box style `style` in place of its own (NULL: its own again), releasing what it had; drops what the box cached.
+ */
+void glay__box_set_option_style(const GLAY_Box * box, void * style, GLAY_StyleReleaseFn release);
+const void * glay__box_base_style(const GLAY_Box * box);
+/** What the last placing of a box with position options, or of one `position-visibility` may hide, came to. */
+typedef struct GLAY_PositionState {
+  size_t option;                  /**< The entry of `position-try-fallbacks` in effect; SIZE_MAX: the base styles. */
+  const void * containing;        /**< The containing block's node at that placing; NULL: the initial containing block. */
+  GMARK_CSS_Flow containing_flow; /**< The containing block's flow. */
+  bool has_options;               /**< The box has position options: the caller is told which is in effect. */
+  bool placed;                    /**< The box has been placed, so `containing` says where. */
+  bool recalculated;              /**< The option in effect is not the recorded one: its scroll offsets are fresh. */
+  bool hidden;                    /**< `position-visibility: anchor-valid` or `no-overflow` hides it, */
+  bool clipped;                   /**< or `anchor-visible` does. */
+  GLAY_Unit shift_x, shift_y;     /**< The default scroll shift the option was judged with. */
+} GLAY_PositionState;
+/** The box's state, writable. */
+GLAY_PositionState * glay__box_position_state(const GLAY_Box * box);
+/** Judge the box's position option with default scroll shift `x`, `y`, and lay it and the boxes round it out again. */
+void glay__box_shift_option(const GLAY_Box * box, GLAY_Unit x, GLAY_Unit y);
+/** Mark the box as one the caller is told the option of, or `position-visibility` judges; counted on the tree. */
+void glay__box_set_positioned_by_option(const GLAY_Box * box, bool tracked);
+/** GLAY_Limits::max_position_options of the tree's limits. */
+size_t glay__box_tree_max_options(const GLAY_BoxTree * tree);
+/** How many of the tree's boxes are so marked. */
+size_t glay__box_tree_option_users(const GLAY_BoxTree * tree);
+/** @} */
 
 void glay__box_set_top(GLAY_Box * box, uint32_t rank);
 uint32_t glay__box_top(const GLAY_Box * box);

@@ -121,6 +121,7 @@
 /* Public functions. */
 #define glay_allocator_default GHOTIIO_LAYOUT(glay_allocator_default)
 #define glay_box_anchor_scroll GHOTIIO_LAYOUT(glay_box_anchor_scroll)
+#define glay_box_force_hidden GHOTIIO_LAYOUT(glay_box_force_hidden)
 #define glay_box_anonymous GHOTIIO_LAYOUT(glay_box_anonymous)
 #define glay_box_content_version GHOTIIO_LAYOUT(glay_box_content_version)
 #define glay_box_first_child GHOTIIO_LAYOUT(glay_box_first_child)
@@ -154,6 +155,7 @@
 #define glay_context_options_default GHOTIIO_LAYOUT(glay_context_options_default)
 #define glay_context_paint_list GHOTIIO_LAYOUT(glay_context_paint_list)
 #define glay_context_remembered_scrolls GHOTIIO_LAYOUT(glay_context_remembered_scrolls)
+#define glay_context_position_choices GHOTIIO_LAYOUT(glay_context_position_choices)
 #define glay_context_remembered_sizes GHOTIIO_LAYOUT(glay_context_remembered_sizes)
 #define glay_context_stats GHOTIIO_LAYOUT(glay_context_stats)
 #define glay_deps_admits GHOTIIO_LAYOUT(glay_deps_admits)

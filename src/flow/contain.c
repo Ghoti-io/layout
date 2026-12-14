@@ -110,6 +110,10 @@ void glay__containment_read(const GLAY_FlowProps * props, const GMARK_CSS_Comput
       out->style = out->contain_style = true;
       out->query = true;
     }
+    /* CSS Anchor Positioning 2: `anchored` "applies style containment to the query container". */
+    if (gmark_css_container_info(style, &info) == GMARK_CSS_OK && (info.types & GMARK_CSS_CONTAINER_TYPE_ANCHORED)) {
+      out->style = out->contain_style = true;
+    }
   }
   out->any = out->size || out->inline_size || out->layout || out->style || out->paint || (cv && !glay__is_keyword(cv, "visible"));
 }

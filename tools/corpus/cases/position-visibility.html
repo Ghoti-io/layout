@@ -1,0 +1,48 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>position-visibility</title>
+<meta name="spec" content="css-anchor-position-1 #position-visibility">
+<meta name="assert" content="position-visibility hides a box whose anchor box is clipped away or invisible, or that overflows.">
+<meta name="hit" content="25 90">
+<meta name="hit" content="25 190">
+<meta name="hit" content="25 235">
+<meta name="hit" content="25 335">
+<meta name="hit" content="25 430">
+<meta name="hit" content="25 590">
+<meta name="hit" content="5 655">
+<meta name="hit" content="25 755">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.cb { position: relative; width: 300px; height: 100px; margin: 10px; anchor-scope: all; }
+.a { anchor-name: --a; position: absolute; left: 20px; top: 10px; width: 40px; height: 20px; }
+.p { position: absolute; position-anchor: --a; width: 50px; height: 30px; }
+.r { position: relative; width: 300px; height: 100px; anchor-scope: all; }
+.s { position: relative; width: 100px; height: 50px; overflow: hidden; }
+.p { position: absolute; position-anchor: --a; position-area: bottom right; width: 20px; height: 20px; }
+#q0 { position-visibility: anchor-visible;  }
+#t0 { anchor-name: --a; position: relative; width: 20px; height: 20px; top: 60px; }
+#q1 { position-visibility: always;  }
+#t1 { anchor-name: --a; position: relative; width: 20px; height: 20px; top: 60px; }
+#q2 { position-visibility: anchor-visible;  }
+#t2 { anchor-name: --a; position: relative; width: 20px; height: 20px; top: 10px; }
+#q3 { position-visibility: no-overflow; width: 2000px; }
+#t3 { anchor-name: --a; position: relative; width: 20px; height: 20px; top: 10px; }
+#q4 { position-visibility: anchor-visible;  }
+#t4 { anchor-name: --a; position: relative; width: 20px; height: 20px; visibility: hidden; }
+#q5 {   }
+#t5 { anchor-name: --a; position: relative; width: 20px; height: 20px; top: 60px; }
+#q6 { position-visibility: anchor-valid; position-anchor: --nothing; }
+#t6 { anchor-name: --a; position: relative; width: 20px; height: 20px; top: 0; }
+#q7 { position-visibility: anchor-visible;  }
+#t7 { anchor-name: --a; position: relative; width: 20px; height: 20px; top: 30px; }
+</style>
+<div class=r><div class=s><div id=t0></div></div><div class=p id=q0></div></div>
+<div class=r><div class=s><div id=t1></div></div><div class=p id=q1></div></div>
+<div class=r><div class=s><div id=t2></div></div><div class=p id=q2></div></div>
+<div class=r><div class=s><div id=t3></div></div><div class=p id=q3></div></div>
+<div class=r><div class=s><div id=t4></div></div><div class=p id=q4></div></div>
+<div class=r><div class=s><div id=t5></div></div><div class=p id=q5></div></div>
+<div class=r><div class=s><div id=t6></div></div><div class=p id=q6></div></div>
+<div class=r><div class=s><div id=t7></div></div><div class=p id=q7></div></div>
