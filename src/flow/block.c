@@ -203,7 +203,7 @@ typedef struct BlockLocal {
   GLAY_Unit child_inline_offset;
   GLAY_Unit child_margin_start; /* the child's block-start and block-end margins, in this box's flow */
   GLAY_Unit child_margin_end;
-  GLAY_Unit child_used_start, child_used_end; /* its used inline margins there, `auto` and over-constrained ones solved */
+  GLAY_Unit child_used_start, child_used_end; /* the used values its inline margins answer there, `auto` ones solved */
   size_t last_inflow; /* the fragment child that is the last in-flow element box placed; SIZE_MAX for none */
   GMARK_CSS_Flow flow;    /* the box's own (used) flow */
   bool orthogonal;        /* its inline axis is its containing block's block axis */
@@ -661,17 +661,27 @@ static GLAY_Unit justify(GLAY_AlignPosition position, GLAY_AlignSafety safety, G
   return glay_unit_add(ms.value, glay_unit_mul_div(free_space, 1, 2, GLAY_ROUND_ZERO, clamped), clamped);
 }
 
-/* The used end margin of a child of border-box size `extent` whose used start margin is `start`: in normal block layout
-   what is left of the containing block, so that the equation of CSS 2 §10.3.3 holds (an over-constrained one is not the
-   computed value); under another `justify-self` the margins are not adjusted for an over-constraint (CSS Box Alignment 3,
-   6.1), and an `auto` one is its share of the positive free space (justify()). */
+/* What a child's inline margins answer as used values (cssom.c): an `auto` one is what layout solved it to, and any
+   other is its own value, percentages resolved, wherever alignment or an over-constrained equation put the box. That is
+   what both pinned browsers answer; CSS 2 §10.3.3 would recalculate the end margin of an over-constrained equation
+   (documentation/design.md, section 13). Neither function moves anything. */
+static GLAY_Unit used_start_margin(GLAY_Margin ms, GLAY_Unit solved) {
+  return ms.is_auto ? solved : ms.value;
+}
+
+/* The end one, for a child of border-box size `extent` placed with the start margin `start`: an `auto` one is, in normal
+   block layout, what is left of the containing block (negative where the box is wider than it), and under another
+   `justify-self` its share of the positive free space (justify()). */
 static GLAY_Unit end_margin(GLAY_AlignPosition position, GLAY_Unit cb, GLAY_Margin ms, GLAY_Margin me, GLAY_Unit extent,
     GLAY_Unit start, bool * clamped) {
   GLAY_Unit free_space = glay_unit_sub(glay_unit_sub(glay_unit_sub(cb, ms.value, clamped), me.value, clamped), extent, clamped);
+  if (!me.is_auto) {
+    return me.value;
+  }
   if (position == GLAY_ALIGN_NORMAL) {
     return glay_unit_sub(glay_unit_sub(cb, extent, clamped), start, clamped);
   }
-  if (me.is_auto && glay_unit_cmp(free_space, glay_unit_zero()) > 0) {
+  if (glay_unit_cmp(free_space, glay_unit_zero()) > 0) {
     return ms.is_auto ? glay_unit_sub(free_space, glay_unit_mul_div(free_space, 1, 2, GLAY_ROUND_ZERO, clamped), clamped)
                       : free_space;
   }
@@ -748,7 +758,7 @@ static GLAY_Result ask_replaced(const GLAY_FlowProps * props, GLAY_ModeStep * st
   l->child_margin_start = bs.value;
   l->child_margin_end = be.value;
   l->child_margin_inline_end = ie.value;
-  l->child_used_start = ms;
+  l->child_used_start = used_start_margin(is, ms);
   l->child_used_end = end_margin(at, l->content_inline, is, ie, used.inline_size, ms, &l->clamped);
   l->child_inline_offset = glay_unit_add(glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped), ms,
       &l->clamped);
@@ -864,7 +874,7 @@ static GLAY_Result ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * step,
   else {
     html_align(l, l->child, is, ie, used.border_box, &used.margin_start, &l->clamped);
   }
-  l->child_used_start = used.margin_start;
+  l->child_used_start = used_start_margin(is, used.margin_start);
   l->child_used_end = end_margin(justify_at, l->content_inline, is, ie, used.border_box, used.margin_start, &l->clamped);
   l->child_inline_offset = glay_unit_add(glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped),
       used.margin_start, &l->clamped);
@@ -1949,7 +1959,7 @@ static GLAY_Result place(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Err
     if (l->child_justify != GLAY_ALIGN_NORMAL) {
       ms = justify(l->child_justify, l->child_justify_safety, l->content_inline, l->child_ms, l->child_me, extent, &l->clamped);
     }
-    l->child_used_start = ms;
+    l->child_used_start = used_start_margin(l->child_ms, ms);
     l->child_used_end = end_margin(l->child_justify, l->content_inline, l->child_ms, l->child_me, extent, ms, &l->clamped);
     l->child_inline_offset = glay_unit_add(glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped), ms,
         &l->clamped);
@@ -4198,7 +4208,7 @@ static GLAY_Result viewport_ask(const GLAY_FlowProps * props, GLAY_ModeStep * st
   }
   l->root_inline_end = ie.value;
   l->root_block_end = be.value;
-  glay__physical_edges(&l->flow, used.margin_start,
+  glay__physical_edges(&l->flow, used_start_margin(is, used.margin_start),
       end_margin(at, l->icb.inline_size, is, ie, used.border_box, used.margin_start, &l->clamped), bs.value, be.value,
       l->root_margin);
   glay__child_space(&l->flow, l->icb.inline_size, &block, &block, used.border_box, glay_step_space(step)->environment,

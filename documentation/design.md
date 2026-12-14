@@ -1307,7 +1307,8 @@ anywhere.
   rule 1), so the inline-end margin takes the odd 1/64 px. Both pinned browsers
   do the same (the corpus's `box-margin-auto-odd-unit`). An over-constrained
   box ignores its inline-end margin, which is the right margin under `ltr` and
-  the left under `rtl` (the containing block's direction). `min-width` and
+  the left under `rtl` (the containing block's direction); what that margin
+  answers as a used value is its own (section 13). `min-width` and
   `max-width` re-solve the equation with the clamped width, and when they
   conflict, `min-width` wins. `box-sizing: border-box` subtracts the padding
   and border from a specified size and never takes it below zero.
@@ -4534,7 +4535,7 @@ so that markup serializes it as it does any other value.
 | Property | The value | Where it does not apply, so that the computed value stands |
 | --- | --- | --- |
 | `width`, `height`, `inline-size`, `block-size` | the box `box-sizing` names; the content box excludes a scrollbar's gutter | a non-replaced inline box, a forced break, no box |
-| margins | what placed the box: `auto` and over-constrained margins resolved, the end margin of an over-constrained equation under `justify-self: normal` included; 0 for one `margin-trim` discarded, with those at the same edge inside it; `auto` on an inline box is 0 | a forced break, no box |
+| margins | the margin's own value, percentages resolved, wherever alignment or an over-constrained equation put the box; an `auto` one is what layout solved it to; 0 for one `margin-trim` discarded, with those at the same edge inside it; `auto` on an inline box is 0 | a forced break, no box |
 | padding | percentages resolved | the same |
 | insets of an absolutely or fixed positioned box | the specified value where it is not `auto`; for `auto` the distance from the containing block's edge to the margin box under `justify-self` and `align-self` `normal`, and the inset-modified containing block's edge under an alignment; 0 under `position-area` and `anchor-center` | a static box |
 | insets of a relatively positioned box | how far it moved: the opposite side's value negated for `auto` | |
@@ -4547,6 +4548,20 @@ Where the pinned texts leave a choice or contradict each other: the specified
 value of a non-`auto` inset even where the equation is over-constrained, as
 both pinned browsers answer, and a content box without the scrollbar gutter, as
 CSS Overflow 3 and Chromium have it.
+
+**A departure from CSS 2 §10.3.3, chosen.** Where the equation of a block-level
+box is over-constrained, §10.3.3 ignores the specified end margin (the right
+one under `ltr`, the left under `rtl`) and calculates it, and CSSOM makes the
+used value the resolved one. A 100px box with `margin: 0 10px` in a 200px
+block would answer `margin-right: 90px`. Layout places the box as §10.3.3 says
+and answers 10px, which is what both browser engines answer: a script that
+adds a box's width and margins to measure it would otherwise conclude that it
+takes the whole containing block. The same holds in the vertical writing modes
+and under every `justify-self` and `align` alignment, none of which changes
+what a margin that is not `auto` answers. A percentage answers the length it
+resolves to, as Chromium does; Firefox calculates that one margin. An `auto`
+margin is solved, and where the box is wider than its containing block the end
+one is the negative remainder, as in Chromium (Firefox answers 0).
 
 A grid container's `grid-template-rows` and `grid-template-columns` are
 `GMARK_CSS_E_UNSUPPORTED` until grid layout is built, and so is every used

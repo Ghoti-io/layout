@@ -1,0 +1,55 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>resolved-margins-overconstrained</title>
+<meta name="spec" content="cssom-1 #resolved-values; css2 #blockwidth; css-align-3 #justify-block">
+<meta name="assert" content="The resolved value of a margin that is not auto is its own value, percentages resolved, where the equation of CSS 2 10.3.3 is over-constrained or justify-self or align places the box, in every writing mode and direction; an auto one is the solved value.">
+<meta name="resolved" content="ltr margin-left margin-right margin-top margin-bottom margin-inline-start margin-inline-end">
+<meta name="resolved" content="rtl margin-left margin-right margin-top margin-bottom margin-inline-start margin-inline-end">
+<meta name="resolved" content="pct margin-left margin-right margin-top margin-bottom margin-inline-start margin-inline-end">
+<meta name="resolved" content="pctrtl margin-left margin-right margin-top margin-bottom margin-inline-start margin-inline-end">
+<meta name="resolved" content="vrl margin-left margin-right margin-top margin-bottom margin-inline-start margin-inline-end">
+<meta name="resolved" content="vlr margin-left margin-right margin-top margin-bottom margin-inline-start margin-inline-end">
+<meta name="resolved" content="vrtl margin-left margin-right margin-top margin-bottom margin-inline-start margin-inline-end">
+<meta name="resolved" content="jc margin-left margin-right margin-top margin-bottom margin-inline-start margin-inline-end">
+<meta name="resolved" content="je margin-left margin-right margin-top margin-bottom margin-inline-start margin-inline-end">
+<meta name="resolved" content="js margin-left margin-right margin-top margin-bottom margin-inline-start margin-inline-end">
+<meta name="resolved" content="jr margin-left margin-right margin-top margin-bottom margin-inline-start margin-inline-end">
+<meta name="resolved" content="jauto margin-left margin-right margin-top margin-bottom margin-inline-start margin-inline-end">
+<meta name="resolved" content="al margin-left margin-right margin-top margin-bottom margin-inline-start margin-inline-end">
+<meta name="resolved" content="neg margin-left margin-right margin-top margin-bottom margin-inline-start margin-inline-end">
+<meta name="resolved" content="auto margin-left margin-right margin-top margin-bottom margin-inline-start margin-inline-end">
+<meta name="resolved" content="autortl margin-left margin-right margin-top margin-bottom margin-inline-start margin-inline-end">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.cb { width: 200px; }
+.v { width: 100px; height: 200px; }
+.cb > div { width: 100px; height: 5px; margin: 0 10px; }
+.v > div { width: 5px; height: 100px; margin: 10px 0; }
+#pct { margin: 0 5%; }
+#pctrtl { margin: 0 5%; }
+#jc { justify-self: center; }
+#je { justify-self: end; }
+#js { justify-self: start; }
+#jr { justify-self: right; }
+.cb > #jauto { justify-self: center; margin-left: auto; }
+.cb > #neg { width: 260px; margin: 0 10px 0 -30px; }
+.cb > #auto, .cb > #autortl { margin-left: auto; }
+</style>
+<div class="cb"><div id="ltr"></div></div>
+<div class="cb" dir="rtl"><div id="rtl"></div></div>
+<div class="cb"><div id="pct"></div></div>
+<div class="cb" dir="rtl"><div id="pctrtl"></div></div>
+<div class="v" style="writing-mode: vertical-rl"><div id="vrl"></div></div>
+<div class="v" style="writing-mode: vertical-lr"><div id="vlr"></div></div>
+<div class="v" style="writing-mode: vertical-rl" dir="rtl"><div id="vrtl"></div></div>
+<div class="cb"><div id="jc"></div></div>
+<div class="cb"><div id="je"></div></div>
+<div class="cb" dir="rtl"><div id="js"></div></div>
+<div class="cb"><div id="jr"></div></div>
+<div class="cb"><div id="jauto"></div></div>
+<div class="cb" align="center"><div id="al"></div></div>
+<div class="cb"><div id="neg"></div></div>
+<div class="cb"><div id="auto"></div></div>
+<div class="cb" dir="rtl"><div id="autortl"></div></div>

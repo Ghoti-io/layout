@@ -77,6 +77,38 @@ TEST(Cssom, PercentagesOfPaddingAndMarginAreOfTheContainingBlock) {
   EXPECT_EQ(d.read("#e", "margin-right"), "0px");
 }
 
+TEST(Cssom, AMarginThatIsNotAutoAnswersItsOwnValueWhereverTheBoxIsPut) {
+  // Each box is 100px in 200px with 10px at both ends: CSS 2 §10.3.3 puts 90px at one end, which is where the box's
+  // position shows it, and the margin still answers 10px.
+  Doc d("<div class=o><div id=l></div></div><div class=o dir=rtl><div id=r></div></div>"
+        "<div class=o><div id=c></div></div><div class=o><div id=e></div></div>"
+        "<div class=o align=center><div id=g></div></div><div class=o><div id=p></div></div>"
+        "<div class=v><div id=v></div></div><div class=o><div id=u></div></div><div class=o><div id=w></div></div>",
+      "body{margin:0} .o{width:200px} .v{writing-mode:vertical-rl;height:200px} "
+      ".o>div{width:100px;height:5px;margin:0 10px} .v>div{width:5px;height:100px;margin:10px 0} "
+      "#c{justify-self:center} #e{justify-self:end} .o>#p{margin:0 5%} "
+      ".o>#u{margin-left:auto} .o>#w{width:260px;margin:0 auto}");
+  d.lay();
+  for (const char * id : {"#l", "#r", "#c", "#e", "#g", "#p"}) {
+    EXPECT_EQ(d.read(id, "margin-left"), "10px") << id;
+    EXPECT_EQ(d.read(id, "margin-right"), "10px") << id;
+  }
+  EXPECT_EQ(d.read("#v", "margin-top"), "10px");
+  EXPECT_EQ(d.read("#v", "margin-bottom"), "10px");
+  // An auto margin is what layout solved: the space left, and nothing or less where the box is too wide.
+  EXPECT_EQ(d.read("#u", "margin-left"), "90px");
+  EXPECT_EQ(d.read("#u", "margin-right"), "10px");
+  EXPECT_EQ(d.read("#w", "margin-left"), "0px");
+  EXPECT_EQ(d.read("#w", "margin-right"), "-60px");
+}
+
+TEST(Cssom, TheRootsMarginsAnswerTheirOwnValuesToo) {
+  Doc d("x", "html{width:100px;margin:0 10px} body{margin:0}");
+  d.lay();
+  EXPECT_EQ(d.read("html", "margin-left"), "10px");
+  EXPECT_EQ(d.read("html", "margin-right"), "10px");
+}
+
 TEST(Cssom, InsetsAreWhatMovedTheBox) {
   Doc d("<div id=cb><div id=a></div><div id=b></div><div id=c></div><div id=e></div></div>",
       "#cb{position:relative;width:200px;height:100px} "
