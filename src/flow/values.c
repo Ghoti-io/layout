@@ -474,6 +474,8 @@ GLAY_Result glay__read_size(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Pr
   }
   out->zoom = gmark_css_computed_effective_zoom(style);
   out->calc = NULL;
+  out->property = property;
+  out->anchored = NULL;
   /* Sizing 4, 7: a calc-size() behaves as its basis "for all purposes except resolution", and a nested one as the basis
      inside it; the calculations are applied, innermost first, to the size the basis resolves to (glay__calc_size()). */
   if (gmark_css_calc_size_parts(v, NULL, NULL)) {
@@ -522,6 +524,9 @@ GLAY_Result glay__box_read_size(const GLAY_Box * box, const GMARK_CSS_Computed_S
     GLAY_SizeValue * out, GLAY_Error * error) {
   const GLAY_Anchored * anchored = box ? (const GLAY_Anchored *)glay__box_anchored(box) : NULL;
   GLAY_Result r = glay__read_size(style, property, out, error);
+  if (r == GLAY_OK) {
+    out->anchored = anchored;
+  }
   for (size_t i = 0; r == GLAY_OK && anchored && i < sizeof anchored->items / sizeof anchored->items[0]; i++) {
     if (anchored->items[i].property != property) {
       continue;
@@ -536,6 +541,28 @@ GLAY_Result glay__box_read_size(const GLAY_Box * box, const GMARK_CSS_Computed_S
     break;
   }
   return r;
+}
+
+/* The answers the containing block kept for one calc-size(), given out in the order it asked for them. */
+typedef struct {
+  const GLAY_SizeValue * sv;
+  size_t level, next;
+} Replay;
+
+static bool replayed_px(void * user, const GMARK_CSS_Anchor_Function * function, double * px) {
+  Replay * p = (Replay *)user;
+  const GLAY_Anchored * anchored = p->sv->anchored;
+  (void)function;
+  while (anchored && p->next < anchored->answer_count) {
+    const GLAY_AnchorAnswer * a = &anchored->answers[p->next++];
+    if (a->property == p->sv->property && a->level == p->level) {
+      if (a->resolved) {
+        *px = a->px;
+      }
+      return a->resolved;
+    }
+  }
+  return false; /* a box no containing block resolved anchors for: the fallback */
 }
 
 /* The calc-size() `depth` levels below `top` (0: `top`). */
@@ -561,7 +588,15 @@ GLAY_Result glay__calc_size(const GLAY_SizeValue * sv, GLAY_Unit size, const GLA
   }
   /* `depth` is the innermost calc-size(): resolve it, then each one around it with the size the one inside gave. */
   for (size_t i = depth + 1; i-- > 0;) {
-    if (gmark_css_calc_size_resolve(calc_level(sv->calc, i), px, percent_basis != NULL, basis, &px) != GMARK_CSS_OK) {
+    Replay replay = {sv, i, 0};
+    GMARK_CSS_Math_Env env;
+    bool resolved = false;
+    memset(&env, 0, sizeof env);
+    env.user = &replay;
+    env.anchor = replayed_px;
+    env.has_percent_basis = percent_basis != NULL;
+    env.percent_basis = basis;
+    if (gmark_css_calc_size_resolve(calc_level(sv->calc, i), px, &env, NULL, &px, &resolved) != GMARK_CSS_OK || !resolved) {
       return fail(error, GLAY_ERR_INTERNAL, "markup could not resolve a calc-size() calculation", NULL);
     }
   }

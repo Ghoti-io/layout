@@ -4316,7 +4316,10 @@ where an inset refers to an anchor scrolling with its default anchor: a paint
 list then draws it through a `GLAY_PAINT_NODE_ANCHOR`, which moves it by what
 the default anchor has moved since, with no new layout
 (`glay_box_anchor_scroll()` says the same to a caller that walks fragments).
-Refused, at its own name: `anchor-size()` inside a `calc-size()` calculation.
+`anchor-size()` is a length in either argument of `calc-size()` (CSS Sizing 4).
+One in a calculation is asked for when the containing block solves the box and
+kept with the rest, so the box's own layout resolves the calculation from the
+same answers.
 
 *`position-area` and `anchor-center`* need no anchor function, only a default
 anchor box; without one `position-area` does nothing and `anchor-center` is

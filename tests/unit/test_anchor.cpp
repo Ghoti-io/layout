@@ -198,6 +198,58 @@ TEST(Anchor, EverySizingPropertyTakesAnAnchorSize) {
   }
 }
 
+// anchor-size() is a length in either argument of calc-size() (CSS Sizing 4): a calculation's is answered by the
+// containing block and kept, at its own nesting level, for the box's own layout.
+TEST(Anchor, ACalcSizeTakesAnAnchorSizeInEitherArgument) {
+  const struct {
+    const char * declarations;
+    const char * box;
+  } cases[] = {
+      {"width:calc-size(anchor-size(--a width), size * 2)", "0 20 60 0"},
+      {"width:calc-size(30px, size + anchor-size(--a width))", "0 20 60 0"},
+      {"width:calc-size(calc-size(10px, size + anchor-size(--a width)), size * 2 + anchor-size(--a height))", "0 20 100 0"},
+      {"width:calc-size(10px, size + anchor-size(--none width, 7px))", "0 20 17 0"},
+      {"width:calc-size(30px, size + anchor-size(--none width))", "0 20 0 0"},
+      {"width:50px;max-width:calc-size(min-content, size + anchor-size(--a width))", "0 20 30 0"},
+      {"height:calc-size(30px, size + anchor-size(--a height))", "0 20 0 50"},
+  };
+  for (const auto & c : cases) {
+    Page page("<div id=cb><div id=a></div><div id=t></div></div>",
+        std::string(kBase) + "#a{anchor-name:--a;width:30px;height:20px}#t{position:absolute;" + c.declarations + "}", false,
+        true);
+    Context cx(page);
+    EXPECT_EQ(where(cx, page, "t"), c.box) << c.declarations;
+  }
+}
+
+// A kept answer that has changed lays the box out again.
+TEST(Anchor, ACalcSizeFollowsItsAnchorsSize) {
+  Page page("<div id=cb><div id=a></div><div id=t></div></div>",
+      std::string(kBase) + "#cb{width:50%}#a{anchor-name:--a;width:10%;height:20px}"
+                           "#t{position:absolute;width:calc-size(30px, size + anchor-size(--a width));height:5px}",
+      false, true);
+  Context cx(page);
+  const void * node = page.el("#t");
+  for (const auto & [wide, expected] : {std::pair<double, double>{800, 70}, {400, 50}}) {
+    GLAY_Environment env = viewport(wide, 600, static_cast<uint64_t>(wide));
+    GLAY_Error e{};
+    GLAY_LayoutResult * result = nullptr;
+    GLAY_PaintList * list = nullptr;
+    ASSERT_EQ(glay_context_layout(cx.c, &env, &result, &e), GLAY_OK) << (e.message ? e.message : "");
+    ASSERT_EQ(glay_context_paint_list(cx.c, result, &list, &e), GLAY_OK);
+    double got = -1;
+    for (size_t i = 0; i < glay_paint_list_count(list); i++) {
+      const GLAY_PaintItem * it = glay_paint_list_item(list, i);
+      if (it->kind == GLAY_PAINT_DECORATIONS && it->box && glay_box_node(it->box) == node) {
+        got = glay_unit_to_px(it->rect.width);
+      }
+    }
+    EXPECT_EQ(got, expected) << wide;
+    glay_paint_list_destroy(list);
+    glay_layout_result_unref(result);
+  }
+}
+
 // What the caller knows of how the document is viewed: one scroll container's offset, and the offsets it remembers.
 struct Viewed {
   const void * scroller = nullptr;

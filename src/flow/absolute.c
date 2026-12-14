@@ -30,6 +30,7 @@
  * mode, the box's and its parent's each name a side.
  */
 
+#include "../core/error_internal.h"
 #include "flow_internal.h"
 #include "inline_internal.h"
 
@@ -351,56 +352,94 @@ static GLAY_Result inset(const GLAY_OofSolve * s, GLAY_AnchorQuery * q, const Ge
   return glay__anchor_length(q, id, v, slot, g->cb_size[a], out, set, error);
 }
 
-/* Resolve the anchor functions of the box's sizes and margins, which its own layout reads (glay__box_set_anchored()).
-   One that is invalid at computed-value time leaves its property at the initial value. */
-static GLAY_Result anchored_values(const GLAY_OofSolve * s, GLAY_AnchorQuery * q, const Geometry * g,
-    GLAY_Unit cb_inline, GLAY_Error * error) {
+/* Resolve the anchor functions of the box's sizes and margins, which its own layout reads (glay__box_set_anchored()),
+   gathering those of calc-size() calculations in `answers`. One that is invalid at computed-value time leaves its property
+   at the initial value. */
+static GLAY_Result anchored_items(const GLAY_OofSolve * s, GLAY_AnchorQuery * q, const Geometry * g, GLAY_Unit cb_inline,
+    GLAY_Anchored * anchored, size_t * count, GLAY_AnchorAnswers * answers, GLAY_Error * error) {
   const GLAY_FlowProps * props = s->props;
   GMARK_CSS_Property_Id ids[GLAY_ANCHOR_SIZES + 4];
-  GLAY_Anchored anchored;
   size_t n = 0;
   GLAY_Result r;
-  memset(&anchored, 0, sizeof anchored);
   glay__anchor_sizes(props, ids);
   for (int m = 0; m < 4; m++) {
     ids[GLAY_ANCHOR_SIZES + m] = props->margin[m];
   }
   for (int i = 0; i < GLAY_ANCHOR_SIZES + 4; i++) {
     const GMARK_CSS_Value * v = glay__value_single(gmark_css_computed_root(g->style, ids[i])), * basis = NULL;
-    bool margin = i >= GLAY_ANCHOR_SIZES, valid;
+    bool margin = i >= GLAY_ANCHOR_SIZES, valid = true;
     /* width, height, then the minimums, then the maximums, in pairs. */
     GLAY_AnchorSlot slot = {margin ? (i - GLAY_ANCHOR_SIZES == GMARK_CSS_SIDE_LEFT || i - GLAY_ANCHOR_SIZES == GMARK_CSS_SIDE_RIGHT ? 0 : 1)
                                    : (ids[i] == props->width || ids[i] == props->min_width || ids[i] == props->max_width ? 0 : 1),
         -1};
-    GLAY_Unit used;
+    GLAY_Unit used = glay_unit_zero();
     if (!glay__value_anchored(v)) {
       continue;
     }
-    while (gmark_css_calc_size_parts(v, &basis, NULL) && basis) {
+    for (size_t level = 0; gmark_css_calc_size_parts(v, &basis, NULL) && basis; level++) {
+      bool resolved = false;
+      if ((r = glay__anchor_calc(q, ids[i], v, level, slot, answers, &resolved, error)) != GLAY_OK) {
+        return r;
+      }
+      valid = valid && resolved;
       v = glay__value_single(basis);
     }
-    if (!glay__value_anchored(v)) {
-      q->refused = "anchor-size() in a calc-size() calculation";
-      return GLAY_OK;
+    if (valid) {
+      if (!glay__value_anchored(v)) {
+        continue; /* only the calculations have functions: the property is as written */
+      }
+      if ((glay__is_function(v, "fit-content") || glay__is_function(v, "stretch")) && v->child_count == 1) {
+        v = &v->children[0];
+      }
+      if ((r = glay__anchor_length(q, ids[i], v, slot, margin ? cb_inline : g->cb_size[slot.axis], &used, &valid, error)) !=
+          GLAY_OK) {
+        return r;
+      }
     }
-    if ((glay__is_function(v, "fit-content") || glay__is_function(v, "stretch")) && v->child_count == 1) {
-      v = &v->children[0];
-    }
-    if ((r = glay__anchor_length(q, ids[i], v, slot, margin ? cb_inline : g->cb_size[slot.axis], &used, &valid, error)) !=
-        GLAY_OK) {
-      return r;
-    }
-    anchored.items[n].property = ids[i];
-    anchored.items[n].state = valid ? GLAY_ANCHORED_PX
+    anchored->items[n].property = ids[i];
+    anchored->items[n].state = valid ? GLAY_ANCHORED_PX
         : ids[i] == props->max_width || ids[i] == props->max_height ? GLAY_ANCHORED_NONE : GLAY_ANCHORED_AUTO;
     if (valid) {
-      anchored.items[n].value.kind = GMARK_CSS_VAL_DIMENSION;
-      anchored.items[n].value.unit = GMARK_CSS_UNIT_PX;
-      anchored.items[n].value.number = glay_unit_to_px(used) / q->zoom;
+      anchored->items[n].value.kind = GMARK_CSS_VAL_DIMENSION;
+      anchored->items[n].value.unit = GMARK_CSS_UNIT_PX;
+      anchored->items[n].value.number = glay_unit_to_px(used) / q->zoom;
     }
     n++;
   }
-  return glay__box_set_anchored(q->box, n ? &anchored : NULL, n ? sizeof anchored : 0, error);
+  *count = n;
+  return GLAY_OK;
+}
+
+static GLAY_Result anchored_values(const GLAY_OofSolve * s, GLAY_AnchorQuery * q, const Geometry * g,
+    GLAY_Unit cb_inline, GLAY_Error * error) {
+  const GLAY_Allocator * a = s->allocator;
+  GLAY_AnchorAnswers answers = {NULL, 0, 0};
+  GLAY_Anchored anchored, * kept = NULL;
+  size_t n = 0, size = 0;
+  GLAY_Result r;
+  memset(&anchored, 0, sizeof anchored);
+  r = anchored_items(s, q, g, cb_inline, &anchored, &n, &answers, error);
+  if (r == GLAY_OK && (n || answers.count)) {
+    size = sizeof anchored + answers.count * sizeof *answers.items;
+    if ((kept = (GLAY_Anchored *)a->malloc_fn(a->ctx, size)) == NULL) {
+      glay__error_set(error, GLAY_ERR_OOM, "Out of memory keeping a box's anchored values", NULL);
+      r = GLAY_ERR_OOM;
+    }
+    else {
+      memset(kept, 0, size);
+      memcpy(kept, &anchored, sizeof anchored);
+      kept->answer_count = answers.count;
+      if (answers.count) {
+        memcpy(kept->answers, answers.items, answers.count * sizeof *answers.items);
+      }
+    }
+  }
+  if (r == GLAY_OK) {
+    r = glay__box_set_anchored(q->box, kept, size, error);
+  }
+  a->free_fn(a->ctx, kept);
+  a->free_fn(a->ctx, answers.items);
+  return r;
 }
 
 /* The scrollable containing block the document establishes: "the union of the initial containing block and the margin

@@ -1,0 +1,35 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>anchor-size-in-flow</title>
+<meta name="spec" content="css-anchor-position-1 #anchor-size-fn">
+<meta name="assert" content="anchor-size() on a box that is not absolutely positioned is its fallback, and the initial value without one.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.cb { position: relative; width: 300px; height: 80px; margin: 10px; anchor-scope: all; }
+.a { anchor-name: --a; position: absolute; left: 20px; top: 40px; width: 40px; height: 20px; }
+.p { position-anchor: --a; }
+#p0 { width: calc-size(auto, size + anchor-size(--a width)); }
+#p1 { width: anchor-size(--a width, 30px); }
+#p2 { width: calc-size(30px, size + anchor-size(width, 5px)); }
+#p3 { width: anchor-size(--a width); }
+#p4 { width: calc(anchor-size(width, 20px) + 1px); }
+#p5 { margin-left: anchor-size(width); width: 50px; }
+#p6 { margin-left: anchor-size(width, 7px); width: 50px; }
+#p7 { width: 100px; min-width: calc-size(150px, size + anchor-size(width)); }
+#p8 { width: 100px; max-width: anchor-size(width); }
+#p10 { width: calc(anchor-size(width) + 1px); }
+#p9 { width: 100px; height: calc-size(30px, size + anchor-size(height)); }
+</style>
+<div class=cb id=c0><div class=a></div><div class=p id=p0>XX</div></div>
+<div class=cb id=c1><div class=a></div><div class=p id=p1>XX</div></div>
+<div class=cb id=c2><div class=a></div><div class=p id=p2>XX</div></div>
+<div class=cb id=c3><div class=a></div><div class=p id=p3>XX</div></div>
+<div class=cb id=c4><div class=a></div><div class=p id=p4>XX</div></div>
+<div class=cb id=c5><div class=a></div><div class=p id=p5>XX</div></div>
+<div class=cb id=c6><div class=a></div><div class=p id=p6>XX</div></div>
+<div class=cb id=c7><div class=a></div><div class=p id=p7>XX</div></div>
+<div class=cb id=c8><div class=a></div><div class=p id=p8>XX</div></div>
+<div class=cb id=c9><div class=a></div><div class=p id=p9>XX</div></div>
+<div class=cb id=c10><div class=a></div><div class=p id=p10>XX</div></div>

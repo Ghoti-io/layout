@@ -1028,6 +1028,79 @@ GLAY_Result glay__anchor_length(GLAY_AnchorQuery * q, GMARK_CSS_Property_Id prop
   return GLAY_OK;
 }
 
+/* A function of a calc-size() calculation as it is asked for, kept for the box's own layout. */
+typedef struct {
+  Use use;
+  GMARK_CSS_Property_Id property;
+  size_t level;
+  GLAY_AnchorAnswers * into;
+} Recording;
+
+static bool recorded_px(void * user, const GMARK_CSS_Anchor_Function * f, double * px) {
+  Recording * r = (Recording *)user;
+  GLAY_AnchorAnswers * into = r->into;
+  const GLAY_Allocator * a = r->use.q->solve->allocator;
+  GLAY_AnchorAnswer * answer;
+  double v = 0.0;
+  bool resolved = function_px(&r->use, f, &v);
+  if (r->use.result != GLAY_OK) {
+    return false;
+  }
+  if (into->count == into->capacity) {
+    size_t capacity = into->capacity ? into->capacity * 2 : 4;
+    GLAY_AnchorAnswer * grown = (GLAY_AnchorAnswer *)a->realloc_fn(a->ctx, into->items, capacity * sizeof *grown);
+    if (!grown) {
+      r->use.result = oom(r->use.error);
+      return false;
+    }
+    into->items = grown;
+    into->capacity = capacity;
+  }
+  answer = &into->items[into->count++];
+  memset(answer, 0, sizeof *answer); /* the answers are compared as bytes */
+  answer->property = r->property;
+  answer->level = r->level;
+  answer->resolved = resolved;
+  if (resolved) {
+    answer->px = v;
+    *px = v;
+  }
+  return resolved;
+}
+
+GLAY_Result glay__anchor_calc(GLAY_AnchorQuery * q, GMARK_CSS_Property_Id property, const GMARK_CSS_Value * calc,
+    size_t level, GLAY_AnchorSlot slot, GLAY_AnchorAnswers * into, bool * valid, GLAY_Error * error) {
+  GMARK_CSS_Math_Env env;
+  GMARK_CSS_Status status;
+  Recording r;
+  double px = 0.0;
+  bool resolved = false;
+  r.use.q = q;
+  r.use.slot = slot;
+  r.use.context = gmark_css_computed_declaration_context(q->style, property);
+  r.use.result = GLAY_OK;
+  r.use.error = error;
+  r.property = property;
+  r.level = level;
+  r.into = into;
+  memset(&env, 0, sizeof env);
+  env.user = &r;
+  env.anchor = recorded_px;
+  /* Whether it resolves depends on neither the basis nor the percentage basis. */
+  status = gmark_css_calc_size_resolve(calc, 0.0, &env, NULL, &px, &resolved);
+  if (r.use.result != GLAY_OK) {
+    return r.use.result;
+  }
+  if (status == GMARK_CSS_E_OOM) {
+    return oom(error);
+  }
+  if (status != GMARK_CSS_OK) {
+    return internal(error, "markup refused to resolve a calc-size() calculation");
+  }
+  *valid = resolved;
+  return GLAY_OK;
+}
+
 /* ---- what has scrolled since ---- */
 
 /* One fragment, with where scrolling and sticky positioning have it now: how far, in the holder that is the whole

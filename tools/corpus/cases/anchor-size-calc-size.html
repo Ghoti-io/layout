@@ -1,0 +1,50 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>anchor-size-calc-size</title>
+<meta name="spec" content="css-anchor-position-1 #anchor-size-fn; css-sizing-4 #calc-size">
+<meta name="assert" content="anchor-size() is a length in either argument of calc-size().">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.cb { position: relative; width: 300px; height: 100px; margin: 10px; anchor-scope: all; }
+.a { anchor-name: --a; position: absolute; left: 20px; top: 10px; width: 40px; height: 20px; }
+.p { position: absolute; position-anchor: --a; top: 50px; left: 5px; height: 10px; }
+#p10, #p13 { height: auto; }
+#p0 { width: calc-size(anchor-size(width), size * 2); }
+#p1 { width: calc-size(anchor-size(--a height), size + 3px); }
+#p2 { width: calc-size(30px, size + anchor-size(width)); }
+#p3 { width: calc-size(auto, size + anchor-size(--a width)); }
+#p4 { width: calc-size(fit-content, max(size, anchor-size(width) * 3)); }
+#p5 { width: calc-size(calc-size(anchor-size(width), size + anchor-size(height)), size * 2); }
+#p6 { width: calc-size(30px, size + anchor-size(--none width, 7px)); }
+#p7 { width: calc-size(30px, size + anchor-size(--none width)); }
+#p8 { width: calc-size(anchor-size(--none width), size * 2); }
+#p9 { width: calc-size(anchor-size(--none width, 9px), size * 2); }
+#p10 { width: 10px; height: calc-size(auto, size + anchor-size(height)); }
+#p11 { width: 100px; min-width: calc-size(anchor-size(width), size * 3); }
+#p12 { width: 100px; max-width: calc-size(min-content, size + anchor-size(width)); }
+#p13 { width: 10px; max-height: calc-size(30px, anchor-size(height) / 2); }
+#p14 { width: calc-size(anchor-size(width), size + 10%); }
+#p15 { width: calc-size(30px, size + anchor-size(width)); box-sizing: border-box; padding: 0 5px; }
+#p16 { width: calc-size(stretch, size - anchor-size(width)); left: 0; right: 0; }
+#p17 { width: calc-size(auto, size + anchor-size(--none width));  }
+</style>
+<div class=cb id=c0><div class=a id=a0></div><div class=p id=p0>XXXX XX</div></div>
+<div class=cb id=c1><div class=a id=a1></div><div class=p id=p1>XXXX XX</div></div>
+<div class=cb id=c2><div class=a id=a2></div><div class=p id=p2>XXXX XX</div></div>
+<div class=cb id=c3><div class=a id=a3></div><div class=p id=p3>XXXX XX</div></div>
+<div class=cb id=c4><div class=a id=a4></div><div class=p id=p4>XXXX XX</div></div>
+<div class=cb id=c5><div class=a id=a5></div><div class=p id=p5>XXXX XX</div></div>
+<div class=cb id=c6><div class=a id=a6></div><div class=p id=p6>XXXX XX</div></div>
+<div class=cb id=c7><div class=a id=a7></div><div class=p id=p7>XXXX XX</div></div>
+<div class=cb id=c8><div class=a id=a8></div><div class=p id=p8>XXXX XX</div></div>
+<div class=cb id=c9><div class=a id=a9></div><div class=p id=p9>XXXX XX</div></div>
+<div class=cb id=c10><div class=a id=a10></div><div class=p id=p10>XXXX XX</div></div>
+<div class=cb id=c11><div class=a id=a11></div><div class=p id=p11>XXXX XX</div></div>
+<div class=cb id=c12><div class=a id=a12></div><div class=p id=p12>XXXX XX</div></div>
+<div class=cb id=c13><div class=a id=a13></div><div class=p id=p13>XXXX XX</div></div>
+<div class=cb id=c14><div class=a id=a14></div><div class=p id=p14>XXXX XX</div></div>
+<div class=cb id=c15><div class=a id=a15></div><div class=p id=p15>XXXX XX</div></div>
+<div class=cb id=c16><div class=a id=a16></div><div class=p id=p16>XXXX XX</div></div>
+<div class=cb id=c17><div class=a id=a17></div><div class=p id=p17>XXXX XX</div></div>

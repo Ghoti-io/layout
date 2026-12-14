@@ -119,6 +119,9 @@ typedef struct GLAY_SizeValue {
       the property behaves as "for all purposes except resolution", and the size that basis resolves to is put through the
       calculations (glay__calc_size()). The basis `any` reads as a length of zero. */
   const GMARK_CSS_Value * calc;
+  GMARK_CSS_Property_Id property;         ///< The property read,
+  const struct GLAY_Anchored * anchored;  ///< and what the box's containing block resolved of its anchor functions, NULL
+                                          ///< for nothing: the calculations' `anchor-size()` is answered from it.
 } GLAY_SizeValue;
 
 /** CSS Sizing 4, 7.2: the used size of `sv`'s `calc-size()` (`sv->calc`, not NULL) whose basis resolved to `size`, both in
@@ -983,6 +986,21 @@ bool glay__start_is_low(const GMARK_CSS_Flow * flow, int a);
 /** The properties of a box's sizes: width, height, and their minimums and maximums. */
 #define GLAY_ANCHOR_SIZES 6
 
+/** What one `anchor-size()` of a `calc-size()` calculation came to. A calculation asks for its functions in the same
+    order every time it is resolved, so an answer is found by its place in that order and no name is kept. */
+typedef struct {
+  GMARK_CSS_Property_Id property;
+  size_t level;  ///< The calc-size(), 0 for the outermost.
+  bool resolved; ///< False: the function takes its fallback.
+  double px;     ///< Unscaled.
+} GLAY_AnchorAnswer;
+
+/** The answers as they are gathered. */
+typedef struct {
+  GLAY_AnchorAnswer * items;
+  size_t count, capacity;
+} GLAY_AnchorAnswers;
+
 /** What a box's containing block resolved of the anchor functions in its sizes and margins, which its layout reads in
     their place (glay__box_set_anchored()). */
 typedef struct GLAY_Anchored {
@@ -991,6 +1009,8 @@ typedef struct GLAY_Anchored {
     uint8_t state;                  ///< GLAY_ANCHORED_*.
     GMARK_CSS_Value value;          ///< For ::GLAY_ANCHORED_PX: the length, unscaled.
   } items[GLAY_ANCHOR_SIZES + 4];
+  size_t answer_count;
+  GLAY_AnchorAnswer answers[]; ///< Of the calculations, each property's in the order asked.
 } GLAY_Anchored;
 
 #define GLAY_ANCHORED_PX 1   ///< The property's value is `value`.
@@ -1029,6 +1049,11 @@ GLAY_Result glay__anchor_order(GLAY_OofSolve * s, GLAY_OofList * list, GLAY_Erro
 /** Ready `q` for out-of-flow box `box`, whose containing block is `cb` in the holder, `builder` holding what is placed. */
 GLAY_Result glay__anchor_begin(GLAY_OofSolve * s, const GLAY_FragmentBuilder * builder, const GLAY_Box * box,
     const GLAY_PhysicalRect * cb, GLAY_AnchorQuery * q, GLAY_Error * error);
+/** Resolve `calc`, the calc-size() `level` levels down in `property`'s value, far enough to answer its `anchor-size()`
+    functions, adding each to `into`. `*valid` is false where one has no anchor and no fallback, which makes the
+    declaration invalid at computed-value time (CSS Anchor Positioning 1). */
+GLAY_Result glay__anchor_calc(GLAY_AnchorQuery * q, GMARK_CSS_Property_Id property, const GMARK_CSS_Value * calc,
+    size_t level, GLAY_AnchorSlot slot, GLAY_AnchorAnswers * into, bool * valid, GLAY_Error * error);
 /** The used length of `v`, a value of `property` with anchor functions, its percentages of `basis`; `*valid` false where
     a function neither resolves nor has a fallback. */
 GLAY_Result glay__anchor_length(GLAY_AnchorQuery * q, GMARK_CSS_Property_Id property, const GMARK_CSS_Value * v,
