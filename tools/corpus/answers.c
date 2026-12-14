@@ -290,6 +290,18 @@ typedef struct HitPoint {
   int x, y;
 } HitPoint;
 
+/* How far sticky positioning shifts each fragment, from the scroll containers above it (glay_fragment_sticky_shifts()),
+   in 1/64 px. */
+typedef struct Shift {
+  const GLAY_Fragment * fragment;
+  int32_t x, y;
+} Shift;
+
+typedef struct Shifts {
+  Shift * items;
+  size_t count, cap;
+} Shifts;
+
 typedef struct Declared {
   Scroll * scrolls;
   size_t scroll_count;
@@ -299,6 +311,9 @@ typedef struct Declared {
   const char * unbuilt;         /* what answering the case takes that layout does not build yet, or NULL */
   struct HitPoint * hits;       /* the points the case asks what is at, in CSS px of the viewport */
   size_t hit_count;
+  GLAY_RememberedScroll * remembered; /* what the latest layout used, which the view source gives back, as a caller does */
+  size_t remembered_count;
+  Shifts anchors; /* how far each anchor-positioned box that compensates for scroll is shifted, in the latest layout */
 } Declared;
 
 /* The top layer the case being answered declares, in order (`<meta name="top-layer">`). */
@@ -626,18 +641,6 @@ static void map_box(const Matrix * m, int32_t w, int32_t h, Placed * out) {
    Placements are in tree order (a parent before its children, children in their order), so that an element's first is
    the one on its first line. Iterative: a fragment tree is as deep as the document, and the limits allow more depth than
    a C stack. */
-/* How far sticky positioning shifts each fragment, from the scroll containers above it (glay_fragment_sticky_shifts()),
-   in 1/64 px. */
-typedef struct Shift {
-  const GLAY_Fragment * fragment;
-  int32_t x, y;
-} Shift;
-
-typedef struct Shifts {
-  Shift * items;
-  size_t count, cap;
-} Shifts;
-
 /* Adds what the scroll container `f`, scrolled (x, y) physical 1/64 px, shifts below it. */
 static void shifts_of(const GLAY_Fragment * f, int32_t x, int32_t y, Shifts * out) {
   const GMARK_CSS_Flow * flow = glay_fragment_flow(f);
@@ -675,6 +678,115 @@ static void shifts_of(const GLAY_Fragment * f, int32_t x, int32_t y, Shifts * ou
     out->count++;
   }
   free(s);
+}
+
+static bool anchor_scroll(void * user, const void * element, int pseudo, const void * anchor, int anchor_pseudo,
+    GLAY_Unit * x, GLAY_Unit * y) {
+  const Declared * d = (const Declared *)user;
+  for (size_t i = 0; i < d->remembered_count; i++) {
+    const GLAY_RememberedScroll * r = &d->remembered[i];
+    if (r->element == element && r->pseudo == pseudo && r->anchor == anchor && r->anchor_pseudo == anchor_pseudo) {
+      *x = r->x;
+      *y = r->y;
+      return true;
+    }
+  }
+  return false;
+}
+
+/* Keep what the layout just made remembered, in place of what was kept. */
+static void remember_scrolls(const GLAY_Context * context, Declared * d) {
+  size_t n = 0;
+  const GLAY_RememberedScroll * list = glay_context_remembered_scrolls(context, &n);
+  d->remembered = (GLAY_RememberedScroll *)xrealloc(d->remembered, sizeof *list * (n + 1));
+  if (n) {
+    memcpy(d->remembered, list, sizeof *list * n);
+  }
+  d->remembered_count = n;
+}
+
+static void anchor_shift(const GLAY_PaintList * list, const GLAY_PaintNode * k, const Declared * d, const Shifts * sticky,
+    int32_t * x, int32_t * y);
+
+/* How far scrolling, sticky positioning and anchors move what is drawn through the chain of `node`, in 1/64 px. */
+static void moved_by(const GLAY_PaintList * list, size_t node, const Declared * d, const Shifts * sticky, int32_t * x,
+    int32_t * y) {
+  *x = *y = 0;
+  while (node) {
+    const GLAY_PaintNode * k = glay_paint_list_node(list, node);
+    if (k->kind == GLAY_PAINT_NODE_SCROLL) {
+      for (size_t s = 0; s < d->scroll_count; s++) {
+        if (d->scrolls[s].fragment == k->fragment) {
+          *x -= (int32_t)d->scrolls[s].x;
+          *y -= (int32_t)d->scrolls[s].y;
+        }
+      }
+    }
+    else if (k->kind == GLAY_PAINT_NODE_STICKY) {
+      for (size_t s = 0; s < sticky->count; s++) {
+        if (sticky->items[s].fragment == k->fragment) {
+          *x += sticky->items[s].x;
+          *y += sticky->items[s].y;
+        }
+      }
+    }
+    else if (k->kind == GLAY_PAINT_NODE_ANCHOR) {
+      int32_t ax, ay;
+      anchor_shift(list, k, d, sticky, &ax, &ay);
+      *x += ax;
+      *y += ay;
+    }
+    node = k->parent;
+  }
+}
+
+/* The default scroll shift of anchor node `k` (GLAY_PAINT_NODE_ANCHOR). */
+static void anchor_shift(const GLAY_PaintList * list, const GLAY_PaintNode * k, const Declared * d, const Shifts * sticky,
+    int32_t * x, int32_t * y) {
+  int32_t ax, ay, px, py;
+  moved_by(list, k->anchor, d, sticky, &ax, &ay);
+  moved_by(list, k->parent, d, sticky, &px, &py);
+  *x = k->clip_x ? ax - px + glay_unit_to_raw(k->remembered_x) : 0;
+  *y = k->clip_y ? ay - py + glay_unit_to_raw(k->remembered_y) : 0;
+}
+
+/* The shifts of the anchor-positioned boxes of the layout just made, scrolled as the case declares. */
+static void anchor_shifts(const GLAY_Context * context, const GLAY_LayoutResult * result, Declared * d) {
+  GLAY_PaintList * list = NULL;
+  Shifts sticky = {NULL, 0, 0};
+  GLAY_Error error;
+  memset(&error, 0, sizeof error);
+  d->anchors.count = 0;
+  if (glay_context_paint_list(context, result, &list, &error) != GLAY_OK) {
+    die("the paint order failed", error.message);
+  }
+  for (size_t i = 0; i < glay_paint_list_node_count(list); i++) {
+    const GLAY_PaintNode * k = glay_paint_list_node(list, i);
+    if (k->kind == GLAY_PAINT_NODE_SCROLL) {
+      int32_t x = 0, y = 0;
+      for (size_t s = 0; s < d->scroll_count; s++) {
+        if (d->scrolls[s].fragment == k->fragment) {
+          x = (int32_t)d->scrolls[s].x;
+          y = (int32_t)d->scrolls[s].y;
+        }
+      }
+      shifts_of(k->fragment, x, y, &sticky);
+    }
+  }
+  for (size_t i = 0; i < glay_paint_list_node_count(list); i++) {
+    const GLAY_PaintNode * k = glay_paint_list_node(list, i);
+    if (k->kind == GLAY_PAINT_NODE_ANCHOR) {
+      Shift s = {k->fragment, 0, 0};
+      anchor_shift(list, k, d, &sticky, &s.x, &s.y);
+      if (d->anchors.count == d->anchors.cap) {
+        d->anchors.cap = d->anchors.cap ? d->anchors.cap * 2 : 16;
+        d->anchors.items = (Shift *)xrealloc(d->anchors.items, sizeof *d->anchors.items * d->anchors.cap);
+      }
+      d->anchors.items[d->anchors.count++] = s;
+    }
+  }
+  free(sticky.items);
+  glay_paint_list_destroy(list);
 }
 
 static void place_all(const GLAY_Fragment * root, const Declared * declared, Placements * out) {
@@ -743,6 +855,12 @@ static void place_all(const GLAY_Fragment * root, const Declared * declared, Pla
         if (shifts.items[s].fragment == k) {
           back_x -= shifts.items[s].x;
           back_y -= shifts.items[s].y;
+        }
+      }
+      for (size_t s = 0; s < declared->anchors.count; s++) {
+        if (declared->anchors.items[s].fragment == k) {
+          back_x -= declared->anchors.items[s].x;
+          back_y -= declared->anchors.items[s].y;
         }
       }
       x = fr.x + glay_unit_to_raw(pr.x) - back_x;
@@ -1293,6 +1411,14 @@ static bool through(const GLAY_PaintList * list, size_t node, const Declared * d
         }
         break;
       }
+      case GLAY_PAINT_NODE_ANCHOR:
+        for (size_t s = 0; s < declared->anchors.count; s++) {
+          if (declared->anchors.items[s].fragment == k->fragment) {
+            x -= declared->anchors.items[s].x / 64.0;
+            y -= declared->anchors.items[s].y / 64.0;
+          }
+        }
+        break;
       case GLAY_PAINT_NODE_STICKY:
         for (size_t s = 0; s < shifts->count; s++) {
           if (shifts->items[s].fragment == k->fragment) {
@@ -1733,6 +1859,8 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
     view.user = &declared;
     view.state = scroll_state;
     view.relevant = on_screen;
+    view.anchor_scroll = anchor_scroll;
+    declared.remembered_count = 0;
     memset(&env, 0, sizeof env);
     env.view = &view;
     env.version = 1 + e * 8;
@@ -1766,6 +1894,8 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
               error.message ? error.message : "", error.field ? error.field : "");
           exit(1);
         }
+        /* A caller keeps what each layout remembered, so the offsets are those of the first, unscrolled. */
+        remember_scrolls(context, &declared);
         /* A scroll position the layout changed is one the view source now says: lay out again. */
         if (rs.len || !apply_scrolls(results[e], &declared) || pass) {
           break;
@@ -1775,6 +1905,7 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
         env.version++;
       }
       if (!rs.len) {
+        anchor_shifts(context, results[e], &declared);
         /* Written now: the result's fragments name the context's boxes, which the next layout may build again
            (container queries read the scrollbars), and then they are gone. */
         if (phase) {
@@ -1850,6 +1981,8 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
   free(declared.scrolls);
   free(declared.hits);
   free(declared.restyles);
+  free(declared.remembered);
+  free(declared.anchors.items);
   free(rs.text);
   free(html);
 }

@@ -344,7 +344,7 @@ static void block_free(const GLAY_Allocator * a, BlockLocal * l) {
     a->free_fn(a->ctx, l->columns.at);
     a->free_fn(a->ctx, l->atoms);
     glay_layout_result_unref(l->marker_res);
-    glay__anchor_free(l->solve.anchors);
+    glay__anchor_free(&l->solve);
     l->solve.anchors = NULL;
     glay__oof_free(a, &l->oof);
     a->free_fn(a->ctx, l->refusals);
@@ -1393,7 +1393,7 @@ static GLAY_Result oof_start(const GLAY_BlockModeData * data, GLAY_ModeStep * st
   GLAY_OofSolve * s = &l->solve;
   GLAY_Unit zero = glay_unit_zero();
   GLAY_Result r;
-  glay__anchor_free(s->anchors);
+  glay__anchor_free(s);
   memset(s, 0, sizeof *s);
   if (!l->oof.count) {
     return GLAY_OK;
@@ -1424,6 +1424,21 @@ static GLAY_Result oof_start(const GLAY_BlockModeData * data, GLAY_ModeStep * st
   s->scrollport = &l->scrollport;
   s->environment = glay_step_space(step)->environment;
   s->scrolls = l->ov.scroll;
+  if (s->scrolls) {
+    /* The scrollable containing block: the padding box, grown to the in-flow content and the end padding past it
+       (css-position-4, "Scrollable Containing Block"). */
+    s->extent = s->cb;
+    s->has_extent = true;
+    if (l->has_inflow) {
+      GLAY_LogicalRect in;
+      in.offset = s->cb.offset;
+      in.size.inline_size = glay_unit_max_of(glay_unit_sub(glay_unit_add(l->inflow_inline_end, l->padding.inline_end,
+          &l->clamped), in.offset.inline_offset, &l->clamped), zero);
+      in.size.block_size = glay_unit_max_of(glay_unit_sub(glay_unit_add(l->inflow_block_end, l->padding.block_end,
+          &l->clamped), in.offset.block_offset, &l->clamped), zero);
+      glay__logical_rect_union(&s->extent, &in, &l->clamped);
+    }
+  }
   s->user = l;
   s->refuse = oof_refuse;
   s->absorb = oof_absorb;
@@ -3789,7 +3804,7 @@ typedef struct ViewportLocal {
 static void viewport_free(ViewportLocal * l) {
   glay_fragment_builder_discard(l->builder);
   glay_layout_result_unref(l->root_res);
-  glay__anchor_free(l->solve.anchors);
+  glay__anchor_free(&l->solve);
   glay__oof_free(l->allocator, &l->oof);
   l->allocator->free_fn(l->allocator->ctx, l->refusals);
   l->allocator->free_fn(l->allocator->ctx, l);
@@ -4006,7 +4021,7 @@ static GLAY_Result viewport_solving(const GLAY_ViewportData * vd, ViewportLocal 
   if ((r = viewport_frame(vd, l, error)) != GLAY_OK) {
     return r;
   }
-  glay__anchor_free(s->anchors);
+  glay__anchor_free(s);
   memset(s, 0, sizeof *s);
   s->props = vd->props;
   s->allocator = l->allocator;
@@ -4220,7 +4235,7 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
       l->builder = NULL;
       glay_layout_result_unref(l->root_res);
       l->root_res = NULL;
-      glay__anchor_free(l->solve.anchors);
+      glay__anchor_free(&l->solve);
       l->solve.anchors = NULL;
       glay__oof_free(a, &l->oof);
       l->refusal_count = 0;

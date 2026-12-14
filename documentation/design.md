@@ -4281,18 +4281,35 @@ originating element. The containing block that solves a box finds its anchors
 among what it has placed so far, and lays its out-of-flow boxes out in the
 order that makes an anchor be placed before what is anchored to it: top layer
 order, then tree order, the viewport's fixed boxes last. A box is an acceptable
-anchor only where it is laid out strictly before the positioned box. The anchor
+anchor only where it is laid out strictly before the positioned box. The initial
+fixed containing block being the parent of the initial containing block, every
+absolute box of the document is before the viewport's fixed boxes and none of
+those is before it. The anchor
 rectangle is the bounding rectangle of the anchor's fragments where they are
 drawn: relative offsets and transforms included. Markup resolves each value,
 asking layout for each function (`GMARK_CSS_Math_Env::anchor`); a property
 whose function has no anchor and no fallback is invalid at computed-value time
 and behaves as its initial value. What the functions came to is kept on the
 box, so that an anchor that moves or changes size lays the box out again, and a
-box laid out after an edit is what a first layout would give. Refused, at their
-own names: an anchor under `position: sticky` or scrolling apart from the box,
-and a default anchor in a containing block that is a scroll container (both
-need scroll compensation); and `anchor-size()` inside a `calc-size()`
-calculation.
+box laid out after an edit is what a first layout would give.
+
+A box with a default anchor whose containing block is a scroll container has the
+scrollable containing block (the padding box grown to the in-flow content and
+the end padding; for the document, the initial containing block and the root's
+margin box). *Scrolling.* Layout places every box as at the initial scroll
+positions (AL-15), so what an anchor has scrolled by is added to where it is
+found: its *remembered scroll offset*, the sum of the scroll offsets above it up
+to the positioned box's containing block, less its sticky shifts. It is taken
+from the fragments of a finished layout; the context compares it with what each
+box was placed with and, where they differ, lays the box out once more. The
+caller keeps the offsets (`glay_context_remembered_scrolls()`) and gives them
+back (`GLAY_ViewSource::anchor_scroll`), so that they stay what they were when
+the element began to generate boxes. A box *compensates for scroll* in an axis
+where an inset refers to an anchor scrolling with its default anchor: a paint
+list then draws it through a `GLAY_PAINT_NODE_ANCHOR`, which moves it by what
+the default anchor has moved since, with no new layout
+(`glay_box_anchor_scroll()` says the same to a caller that walks fragments).
+Refused, at its own name: `anchor-size()` inside a `calc-size()` calculation.
 
 *The top layer* (step 4; CSS Positioned Layout 4) is the caller's ordered list
 of elements (`GLAY_StyledTree`'s `top_layer`): what `showModal()`,

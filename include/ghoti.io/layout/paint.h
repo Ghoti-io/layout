@@ -99,7 +99,14 @@ typedef enum GLAY_PaintNodeKind {
    * A sticky box: what is under it is moved by the shifts glay_fragment_sticky_shifts() reports for `fragment`, summed
    * over the scroll containers above it.
    */
-  GLAY_PAINT_NODE_STICKY
+  GLAY_PAINT_NODE_STICKY,
+  /**
+   * An anchor-positioned box that compensates for scroll (CSS Anchor Positioning 1, "default scroll shift"): what is
+   * under it follows its default anchor. In each axis it compensates in, it is moved by what the chain of node `anchor`
+   * moves its content by (the scroll offsets and sticky shifts on it, and the shifts of any node of this kind) less what
+   * the chain of `parent` does, plus `remembered_x` or `remembered_y`.
+   */
+  GLAY_PAINT_NODE_ANCHOR
 } GLAY_PaintNodeKind;
 
 /** @brief One node: a step of the chain from an item to the viewport. */
@@ -108,9 +115,13 @@ typedef struct GLAY_PaintNode {
   size_t parent;                    ///< The next node toward the root; 0 for node 0.
   const GLAY_Fragment * fragment;   ///< Whose scroll, clip, transform or sticky position it is; NULL for node 0.
   GLAY_PhysicalRect rect;           ///< The scrollport, the clip rectangle, or the fragment's border box.
-  bool clip_x, clip_y;              ///< A ::GLAY_PAINT_NODE_CLIP: the axes it clips.
+  /** A ::GLAY_PAINT_NODE_CLIP: the axes it clips. A ::GLAY_PAINT_NODE_ANCHOR: the axes it compensates in. */
+  bool clip_x, clip_y;
   bool flattens;                    ///< A ::GLAY_PAINT_NODE_TRANSFORM: see the kind.
   GLAY_FragmentTransform matrix;    ///< A ::GLAY_PAINT_NODE_TRANSFORM: the matrix, column-major.
+  /** A ::GLAY_PAINT_NODE_ANCHOR: the default anchor's chain (a node that may come after this one in the list). */
+  size_t anchor;
+  GLAY_Unit remembered_x, remembered_y; ///< A ::GLAY_PAINT_NODE_ANCHOR: the default anchor's remembered scroll offset.
 } GLAY_PaintNode;
 
 /** @brief One item of a paint list. */

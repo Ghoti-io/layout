@@ -446,6 +446,8 @@ struct GLAY_Context {
   /* The last remembered sizes the last layout found (glay_context_remembered_sizes()). */
   GLAY_RememberedSize * remember;
   size_t remember_n, remember_cap;
+  /* The remembered scroll offsets the last layout used (glay_context_remembered_scrolls()). */
+  GLAY_AnchorScrolls scrolls;
 };
 
 static GLAY_Result fail(GLAY_Error * error, GLAY_Result result, const char * message, const char * field) {
@@ -1035,6 +1037,7 @@ void glay_context_destroy(GLAY_Context * c) {
   c->a->free_fn(c->a->ctx, c->cq_next.e);
   c->a->free_fn(c->a->ctx, c->asked);
   c->a->free_fn(c->a->ctx, c->remember);
+  c->a->free_fn(c->a->ctx, c->scrolls.items);
   c->a->free_fn(c->a->ctx, c);
 }
 
@@ -6609,6 +6612,7 @@ static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock *
   c->view = env->view;
   c->dpr = glay__device_pixel_ratio(env);
   c->remember_n = 0;
+  c->scrolls.count = 0;
   if (c->cq) {
     bool restyled = false;
     if ((r = c->tree->containers(c->tree->user, &c->cq_source, 0, &restyled, error)) != GLAY_OK) {
@@ -6625,7 +6629,10 @@ static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock *
      size does not depend on what is inside it (the containment `container-type` gives), so a chain of nested containers
      settles in as many layouts as it is deep; a scroll-state answer can flip with the styles it decides, which ends the
      loop as a refusal. The count is bounded by `max_restarts` (GLAY_Limits): past it the layout fails, never loops. */
-  for (uint64_t pass = 0;; pass++) {
+  /* Anchor positioning: a box laid out before what its anchors have scrolled by is known is laid out again with it,
+     once (CSS Anchor Positioning 1, "anchor recalculation point"). */
+  bool placed_again = false;
+  for (uint64_t pass = 0;;) {
     bool again = false;
     if ((r = ensure_boxes(c, error)) != GLAY_OK) {
       return r;
@@ -6639,6 +6646,20 @@ static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock *
     }
     if ((r = lay_out(c, env, &res, error)) != GLAY_OK) {
       return r;
+    }
+    if (c->boxes && glay__box_tree_anchor_users(c->boxes)) {
+      bool moved = false;
+      if ((r = glay__anchor_reconcile(c->a, env->view, glay_layout_result_fragment(res), !placed_again, &moved, NULL,
+               error)) != GLAY_OK) {
+        glay_layout_result_unref(res);
+        return r;
+      }
+      if (moved && !placed_again) {
+        placed_again = true;
+        glay_layout_result_unref(res);
+        res = NULL;
+        continue;
+      }
     }
     if (!c->cq || (c->cq_boxes == 0 && c->cq_now.n == 0)) {
       break;
@@ -6664,6 +6685,8 @@ static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock *
     }
     c->cq_passes++;
     c->rebuild = true;
+    placed_again = false;
+    pass++;
   }
   if (c->strict && first_refusal(c)) {
     glay_layout_result_unref(res);
@@ -6729,6 +6752,16 @@ static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock *
     c->remember_n = 0;
     return r;
   }
+  if (c->boxes && glay__box_tree_anchor_users(c->boxes)) {
+    bool moved = false;
+    if ((r = glay__anchor_reconcile(c->a, env->view, glay_layout_result_fragment(res), false, &moved, &c->scrolls,
+             error)) != GLAY_OK) {
+      glay_layout_result_unref(res);
+      c->remember_n = 0;
+      c->scrolls.count = 0;
+      return r;
+    }
+  }
   *out = res;
   return GLAY_OK;
 }
@@ -6780,6 +6813,13 @@ GLAY_Result glay_context_paint_list(const GLAY_Context * context, const GLAY_Lay
   env.a = context->a;
   env.limits = &context->limits;
   return glay__paint_list_make(&env, result, out, error);
+}
+
+const GLAY_RememberedScroll * glay_context_remembered_scrolls(const GLAY_Context * c, size_t * count) {
+  if (count) {
+    *count = c ? c->scrolls.count : 0;
+  }
+  return c && c->scrolls.count ? c->scrolls.items : NULL;
 }
 
 const GLAY_RememberedSize * glay_context_remembered_sizes(const GLAY_Context * c, size_t * count) {

@@ -170,9 +170,127 @@ TEST(Anchor, EverySizingPropertyTakesAnAnchorSize) {
   }
 }
 
-TEST(Anchor, EveryAllocationCanFail) {
-  Page page(std::string(kBody) + "<div id=q style='position:absolute;left:anchor(--a left);margin-left:anchor-size(--a width)'></div>",
-      std::string(kBase) + kSheet, false, true);
+// What the caller knows of how the document is viewed: one scroll container's offset, and the offsets it remembers.
+struct Viewed {
+  const void * scroller = nullptr;
+  int scrolled = 0; // down, in px
+  std::vector<GLAY_RememberedScroll> remembered;
+  GLAY_ViewSource source{};
+
+  Viewed() {
+    source.size = sizeof source;
+    source.user = this;
+    source.state = [](void * user, const void * node, int, GLAY_ScrollState * out) {
+      const Viewed * v = static_cast<Viewed *>(user);
+      bool clamped = false;
+      if (node != v->scroller) {
+        return false;
+      }
+      out->block_offset = glay_unit_from_raw(v->scrolled * 64, &clamped);
+      return true;
+    };
+    source.anchor_scroll = [](void * user, const void * element, int, const void * anchor, int, GLAY_Unit * x, GLAY_Unit * y) {
+      for (const GLAY_RememberedScroll & r : static_cast<Viewed *>(user)->remembered) {
+        if (r.element == element && r.anchor == anchor) {
+          *x = r.x;
+          *y = r.y;
+          return true;
+        }
+      }
+      return false;
+    };
+  }
+};
+
+// The block size of the offsets the latest layout used, in px, one per entry.
+std::vector<int> remembered(const Context & cx) {
+  size_t n = 0;
+  const GLAY_RememberedScroll * list = glay_context_remembered_scrolls(cx.c, &n);
+  std::vector<int> out;
+  for (size_t i = 0; i < n; i++) {
+    out.push_back(glay_unit_to_raw(list[i].y) / 64);
+  }
+  return out;
+}
+
+const char * const kScrollBody = "<div id=cb><div id=s><div style='height:40px'></div><div id=a></div>"
+                                 "<div style='height:500px'></div></div><div id=p></div></div>";
+const char * const kScrollSheet = "#s{overflow:hidden;width:200px;height:100px}#a{anchor-name:--a;width:30px;height:10px}"
+                                  "#p{position:absolute;position-anchor:--a;top:anchor(bottom);left:anchor(left);"
+                                  "width:5px;height:5px}";
+
+TEST(Anchor, AScrollOffsetIsTakenWhenTheBoxIsFirstPlacedAndThenRemembered) {
+  Page page(kScrollBody, std::string(kBase) + kScrollSheet, false, true);
+  Context cx(page);
+  Viewed view;
+  view.scroller = page.el("#s");
+  view.scrolled = 30;
+  uint64_t version = 0;
+  const auto lay = [&](const Context & context) {
+    GLAY_Environment env = viewport(800, 600);
+    env.view = &view.source;
+    env.version = ++version;
+    std::string out;
+    GLAY_LayoutResult * result = nullptr;
+    GLAY_PaintList * list = nullptr;
+    GLAY_Error e{};
+    EXPECT_EQ(glay_context_layout(context.c, &env, &result, &e), GLAY_OK) << (e.message ? e.message : "");
+    EXPECT_EQ(glay_context_paint_list(context.c, result, &list, &e), GLAY_OK) << (e.message ? e.message : "");
+    for (size_t i = 0; list && i < glay_paint_list_count(list); i++) {
+      const GLAY_PaintItem * it = glay_paint_list_item(list, i);
+      const GLAY_PaintNode * node = glay_paint_list_node(list, it->node);
+      if (it->kind == GLAY_PAINT_DECORATIONS && it->box && glay_box_node(it->box) == page.el("#p")) {
+        out = std::to_string(glay_unit_to_raw(it->rect.y) / 64);
+        // It is drawn through the chain that follows the anchor's: the anchor's goes through the scroll container.
+        EXPECT_EQ(node->kind, GLAY_PAINT_NODE_ANCHOR);
+        EXPECT_TRUE(node->clip_y);
+        bool through = false;
+        for (size_t at = node->anchor; at; at = glay_paint_list_node(list, at)->parent) {
+          through = through || glay_paint_list_node(list, at)->kind == GLAY_PAINT_NODE_SCROLL;
+        }
+        EXPECT_TRUE(through);
+        GLAY_AnchorScroll follows{};
+        EXPECT_TRUE(glay_box_anchor_scroll(it->box, &follows));
+        EXPECT_TRUE(follows.y);
+        EXPECT_EQ(glay_unit_to_raw(follows.remembered_y), glay_unit_to_raw(node->remembered_y));
+      }
+    }
+    glay_paint_list_destroy(list);
+    glay_layout_result_unref(result);
+    return out;
+  };
+  // Scrolled 30 before the box is first placed: it is placed where the anchor is seen (50 - 30).
+  EXPECT_EQ(lay(cx), "20");
+  EXPECT_EQ(remembered(cx), std::vector<int>{30});
+  // The caller keeps the offset, and scrolls on: layout places the box as before, and the chain shifts it.
+  size_t n = 0;
+  const GLAY_RememberedScroll * list = glay_context_remembered_scrolls(cx.c, &n);
+  view.remembered.assign(list, list + n);
+  view.scrolled = 45;
+  EXPECT_EQ(lay(cx), "20");
+  EXPECT_EQ(remembered(cx), std::vector<int>{30});
+  // A caller that keeps nothing has the offset as it is now, as a layout that never saw another does.
+  view.remembered.clear();
+  EXPECT_EQ(lay(cx), "5");
+  EXPECT_EQ(remembered(cx), std::vector<int>{45});
+  Context fresh(page);
+  EXPECT_EQ(lay(fresh), "5");
+}
+
+TEST(Anchor, AStickyAnchorIsFollowedWhereItSticks) {
+  Page page("<div id=cb><div id=s><div id=a></div><div style='height:500px'></div></div><div id=p></div></div>",
+      std::string(kBase) + "#s{overflow:hidden;width:200px;height:100px}"
+                           "#a{position:sticky;top:25px;anchor-name:--a;width:30px;height:10px}"
+                           "#p{position:absolute;position-anchor:--a;top:anchor(bottom);left:anchor(left);width:5px;height:5px}",
+      false, true);
+  Context cx(page);
+  // Stuck at 25 with nothing scrolled: the box is below it there.
+  EXPECT_EQ(where(cx, page, "p"), "0 35 5 5");
+  EXPECT_EQ(remembered(cx), std::vector<int>{-25});
+}
+
+// Lays `page` out with each allocation failing in turn, until none does.
+void fails_everywhere(const Page & page) {
   for (long fail = 0;; fail++) {
     Budget b;
     b.fail_at = fail;
@@ -198,6 +316,22 @@ TEST(Anchor, EveryAllocationCanFail) {
     }
     ASSERT_EQ(r, GLAY_ERR_OOM) << "failing allocation " << fail << ": " << (e.message ? e.message : "");
   }
+}
+
+TEST(Anchor, EveryAllocationCanFail) {
+  Page page(std::string(kBody) + "<div id=q style='position:absolute;left:anchor(--a left);margin-left:anchor-size(--a width)'></div>",
+      std::string(kBase) + kSheet, false, true);
+  fails_everywhere(page);
+}
+
+TEST(Anchor, EveryAllocationOfAScrolledAnchorCanFail) {
+  // A sticky anchor stuck with nothing scrolled, which the box is laid out a second time for.
+  Page page("<div id=cb><div id=s><div id=a></div><div style='height:500px'></div></div><div id=p></div></div>",
+      std::string(kBase) + "#s{overflow:hidden;width:200px;height:100px}"
+                           "#a{position:sticky;top:25px;anchor-name:--a;width:30px;height:10px}"
+                           "#p{position:absolute;position-anchor:--a;top:anchor(bottom);left:anchor(left);width:5px;height:5px}",
+      false, true);
+  fails_everywhere(page);
 }
 
 } // namespace

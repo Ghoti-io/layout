@@ -484,6 +484,18 @@ static bool chain(Make * m, size_t i, size_t under) {
   const GLAY_FragmentTransform * t = glay_fragment_transform(fr);
   GLAY_PaintNode * n;
   size_t node = under;
+  const GLAY_AnchorUses * u = box ? glay__box_anchor_uses(box) : NULL;
+  if (u && u->standard && (u->compensates_x || u->compensates_y)) {
+    /* "as if affected by a transform (before any other transforms)": outermost on the box's chain. */
+    if (!(n = node_put(m, GLAY_PAINT_NODE_ANCHOR, node, fr, &node))) {
+      return false;
+    }
+    n->rect = rect_of(f->x, f->y, f->width, f->height);
+    n->clip_x = u->compensates_x;
+    n->clip_y = u->compensates_y;
+    n->remembered_x = u->x;
+    n->remembered_y = u->y;
+  }
   if (ptrs_get(&m->sticky, fr) != NONE) {
     if (!(n = node_put(m, GLAY_PAINT_NODE_STICKY, node, fr, &node))) {
       return false;
@@ -548,6 +560,24 @@ static bool chain(Make * m, size_t i, size_t under) {
     }
   }
   return true;
+}
+
+/* Each anchor node's anchor: the chain of the default anchor's first fragment, which may come after the box's. */
+static void anchor_chains(Make * m) {
+  for (size_t i = 0; i < m->list->node_count; i++) {
+    GLAY_PaintNode * n = &m->list->nodes[i];
+    const GLAY_AnchorUses * u;
+    if (n->kind != GLAY_PAINT_NODE_ANCHOR) {
+      continue;
+    }
+    u = glay__box_anchor_uses(glay_fragment_box(n->fragment));
+    for (size_t k = 0; k < m->frag_count; k++) {
+      if (glay_fragment_box(m->frags[k].f) == u->standard) {
+        n->anchor = m->frags[k].node;
+        break;
+      }
+    }
+  }
 }
 
 /* The fragments sticky positioning shifts in scroll container `f`, noted. */
@@ -1078,6 +1108,7 @@ GLAY_Result glay__paint_list_make(const GLAY_PaintEnv * env, const GLAY_LayoutRe
   m.list->a = m.a;
   m.list->root = glay_fragment_ref((GLAY_Fragment *)glay__mutable(glay_layout_result_fragment(result)));
   if (node_put(&m, GLAY_PAINT_NODE_ROOT, 0, NULL, &root) && (!env->root_box || read_boxes(&m)) && read_fragments(&m) &&
+      (anchor_chains(&m), true) &&
       (!env->root_box || (read_entries(&m) && order(&m) && walk(&m)))) {
     *out = m.list;
     m.list = NULL;

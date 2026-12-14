@@ -47,8 +47,8 @@
 typedef struct Entry {
   const GLAY_Box * box;
   double x0, y0, x1, y1;
-  bool sticky;   /* it or a box round it, within the holder, is sticky */
-  bool scrolled; /* a scroll container is between it and the holder */
+  const GLAY_Fragment * scroller; /* the nearest scroll container between it and the holder; NULL: none */
+  bool fixed;                     /* it or a box round it is fixed to the viewport */
 } Entry;
 
 /* A box and its place in tree order, sorted by the box's address. */
@@ -76,12 +76,19 @@ static GLAY_Result internal(GLAY_Error * error, const char * message) {
   return GLAY_ERR_INTERNAL;
 }
 
-void glay__anchor_free(GLAY_AnchorIndex * index) {
+void glay__anchor_free(GLAY_OofSolve * s) {
+  GLAY_AnchorIndex * index = s->anchors;
   if (index) {
     const GLAY_Allocator * a = index->allocator;
     a->free_fn(a->ctx, index->entries);
     a->free_fn(a->ctx, index->order);
     a->free_fn(a->ctx, index);
+    s->anchors = NULL;
+  }
+  if (s->uses) {
+    s->allocator->free_fn(s->allocator->ctx, s->uses);
+    s->uses = NULL;
+    s->use_capacity = 0;
   }
 }
 
@@ -267,7 +274,8 @@ GLAY_Result glay__anchor_order(GLAY_OofSolve * s, GLAY_OofList * list, GLAY_Erro
   }
   s->ordered = list->count;
   for (i = s->next; i < list->count && !anchored; i++) {
-    anchored = glay__style_anchored(s->props, style_of(list->items[i].box));
+    const GMARK_CSS_Computed_Style * style = style_of(list->items[i].box);
+    anchored = glay__style_anchored(s->props, style) || (s->scrolls && style && glay__anchor_defaulted(s->props, style));
   }
   if ((!anchored && !s->anchors) || n < 2) {
     return GLAY_OK;
@@ -327,7 +335,8 @@ typedef struct Walk {
   double m[16];
   const GLAY_FragmentTransform * perspective;
   double perspective_x, perspective_y;
-  bool sticky, scrolled;
+  const GLAY_Fragment * scroller;
+  bool fixed;
 } Walk;
 
 static GLAY_Result walk(GLAY_OofSolve * s, GLAY_AnchorIndex * ix, const GLAY_Fragment * f, double x, double y, double w,
@@ -351,7 +360,6 @@ static GLAY_Result walk(GLAY_OofSolve * s, GLAY_AnchorIndex * ix, const GLAY_Fra
   }
   if (box && !glay_box_anonymous(box) && style_of(box)) {
     Entry * e, * entries;
-    down.sticky = down.sticky || glay__position(s->props, style_of(box)) == GLAY_POSITION_STICKY;
     entries = (Entry *)room(ix->allocator, ix->entries, &ix->capacity, ix->count, sizeof *ix->entries);
     if (!entries) {
       return oom(error);
@@ -359,8 +367,8 @@ static GLAY_Result walk(GLAY_OofSolve * s, GLAY_AnchorIndex * ix, const GLAY_Fra
     ix->entries = entries;
     e = &ix->entries[ix->count++];
     e->box = box;
-    e->sticky = down.sticky;
-    e->scrolled = in->scrolled;
+    e->scroller = in->scroller;
+    e->fixed = in->fixed;
     bounds(down.m, x, y, w, h, e);
     down.perspective = NULL; /* an anonymous box or a line between keeps its parent element's */
   }
@@ -369,7 +377,9 @@ static GLAY_Result walk(GLAY_OofSolve * s, GLAY_AnchorIndex * ix, const GLAY_Fra
     down.perspective_x = x;
     down.perspective_y = y;
   }
-  down.scrolled = down.scrolled || (sc && sc->scroll_container);
+  if (sc && sc->scroll_container) {
+    down.scroller = f;
+  }
   for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
     const GLAY_Fragment * c = glay_fragment_child(f, i);
     GLAY_LogicalRect in_f;
@@ -385,8 +395,10 @@ static GLAY_Result walk(GLAY_OofSolve * s, GLAY_AnchorIndex * ix, const GLAY_Fra
         glay_logical_to_physical(flow, width, height, &in_f, &p, &clamped) != GLAY_OK) {
       return internal(error, "A writing mode is outside markup's enumerations");
     }
+    Walk child = down;
+    child.fixed = child.fixed || glay_fragment_child_fixed(f, i);
     if ((r = walk(s, ix, c, x + glay_unit_to_px(p.x), y + glay_unit_to_px(p.y), glay_unit_to_px(p.width),
-             glay_unit_to_px(p.height), &down, error)) != GLAY_OK) {
+             glay_unit_to_px(p.height), &child, error)) != GLAY_OK) {
       return r;
     }
   }
@@ -413,6 +425,7 @@ static GLAY_Result update(GLAY_OofSolve * s, GLAY_AnchorIndex * ix, const GLAY_F
     }
     memset(&in, 0, sizeof in);
     in.m[0] = in.m[5] = in.m[10] = in.m[15] = 1.0;
+    in.fixed = glay__fragment_builder_child_fixed(builder, ix->walked);
     if ((r = walk(s, ix, c, glay_unit_to_px(p.x), glay_unit_to_px(p.y), glay_unit_to_px(p.width),
              glay_unit_to_px(p.height), &in, error)) != GLAY_OK) {
       return r;
@@ -646,6 +659,69 @@ static const GLAY_Box * default_anchor(const GLAY_OofSolve * s, const GLAY_Box *
 
 /* ---- the functions' values ---- */
 
+/* The remembered scroll offset `box`'s placing takes for `anchor`: what the context gave it, else none. */
+static void remembered(const GLAY_Box * box, const GLAY_Box * anchor, GLAY_Unit * x, GLAY_Unit * y) {
+  size_t n;
+  const GLAY_AnchorMemory * m = glay__box_anchor_memory(box, &n);
+  *x = *y = glay_unit_zero();
+  for (size_t i = 0; i < n; i++) {
+    if (m[i].node == glay_box_node(anchor) && m[i].pseudo == (int)glay_box_pseudo(anchor)) {
+      *x = m[i].x;
+      *y = m[i].y;
+      return;
+    }
+  }
+}
+
+/* List `anchor` among those the box being placed refers to, once, and give its remembered offset (`x` and `y` may be
+   NULL). */
+static GLAY_Result use(GLAY_AnchorQuery * q, const GLAY_Box * anchor, GLAY_Unit * x, GLAY_Unit * y, GLAY_Error * error) {
+  GLAY_OofSolve * s = q->solve;
+  GLAY_AnchorUses * u = s->uses;
+  GLAY_Unit rx, ry;
+  size_t i = 0;
+  remembered(q->box, anchor, &rx, &ry);
+  if (x) {
+    *x = rx;
+    *y = ry;
+  }
+  for (; u && i < u->count; i++) {
+    if (u->use[i].anchor == anchor) {
+      return GLAY_OK;
+    }
+  }
+  if (!u || u->count == s->use_capacity) {
+    size_t capacity = s->use_capacity ? s->use_capacity * 2 : 4;
+    u = (GLAY_AnchorUses *)s->allocator->realloc_fn(s->allocator->ctx, s->uses,
+        offsetof(GLAY_AnchorUses, use) + capacity * sizeof u->use[0]);
+    if (!u) {
+      return oom(error);
+    }
+    if (!s->uses) {
+      memset(u, 0, offsetof(GLAY_AnchorUses, use));
+    }
+    s->uses = u;
+    s->use_capacity = capacity;
+  }
+  u->use[u->count].anchor = anchor;
+  u->use[u->count].x = rx;
+  u->use[u->count].y = ry;
+  u->count++;
+  return GLAY_OK;
+}
+
+void glay__anchor_containing(GLAY_AnchorQuery * q, const GLAY_PhysicalRect * cb) {
+  q->cb[0] = glay_unit_to_px(cb->x);
+  q->cb[1] = glay_unit_to_px(cb->y);
+  q->cb[2] = glay_unit_to_px(glay_unit_add(cb->x, cb->width, q->solve->clamped));
+  q->cb[3] = glay_unit_to_px(glay_unit_add(cb->y, cb->height, q->solve->clamped));
+}
+
+bool glay__anchor_defaulted(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style) {
+  const GMARK_CSS_Value * v = value_of(style, props->position_anchor);
+  return v && !glay__is_keyword(v, "none") && !glay__is_keyword(v, "normal");
+}
+
 GLAY_Result glay__anchor_begin(GLAY_OofSolve * s, const GLAY_FragmentBuilder * builder, const GLAY_Box * box,
     const GLAY_PhysicalRect * cb, GLAY_AnchorQuery * q, GLAY_Error * error) {
   GLAY_AnchorIndex * ix;
@@ -657,13 +733,37 @@ GLAY_Result glay__anchor_begin(GLAY_OofSolve * s, const GLAY_FragmentBuilder * b
   q->solve = s;
   q->box = box;
   q->style = style_of(box);
-  q->cb[0] = glay_unit_to_px(cb->x);
-  q->cb[1] = glay_unit_to_px(cb->y);
-  q->cb[2] = glay_unit_to_px(glay_unit_add(cb->x, cb->width, s->clamped));
-  q->cb[3] = glay_unit_to_px(glay_unit_add(cb->y, cb->height, s->clamped));
+  glay__anchor_containing(q, cb);
   q->zoom = gmark_css_computed_effective_zoom(q->style);
   q->standard = default_anchor(s, box);
+  if (s->uses) {
+    s->uses->count = 0;
+    s->uses->compensates_x = s->uses->compensates_y = false;
+    s->uses->standard = NULL;
+  }
+  if (q->standard) {
+    const Entry * e = NULL;
+    for (size_t i = 0; i < ix->count && !e; i++) {
+      e = same_box(ix->entries[i].box, q->standard) ? &ix->entries[i] : NULL;
+    }
+    if (!e) {
+      return internal(error, "A default anchor is not where it was found");
+    }
+    q->standard_scroller = e->scroller;
+    q->standard_fixed = e->fixed;
+    /* The default anchor's offset is remembered whether or not a function refers to it. */
+    if ((r = use(q, e->box, NULL, NULL, error)) != GLAY_OK) {
+      return r;
+    }
+    s->uses->standard = e->box;
+    remembered(q->box, e->box, &s->uses->x, &s->uses->y);
+  }
   return GLAY_OK;
+}
+
+GLAY_Result glay__anchor_end(GLAY_AnchorQuery * q, GLAY_Error * error) {
+  const GLAY_AnchorUses * u = q->solve->uses;
+  return glay__box_set_anchor_uses(q->box, u && u->count ? u : NULL, error);
 }
 
 /* One anchor() or anchor-size() of the property being resolved. */
@@ -671,6 +771,8 @@ typedef struct Use {
   GLAY_AnchorQuery * q;
   GLAY_AnchorSlot slot;
   uint32_t context;
+  GLAY_Result result; /* of keeping what was referred to */
+  GLAY_Error * error;
 } Use;
 
 /* Whether the start side of `flow` on physical axis `a` is the left or top one. */
@@ -686,7 +788,8 @@ static bool function_px(void * user, const GMARK_CSS_Anchor_Function * f, double
   GLAY_OofSolve * s = q->solve;
   const GLAY_Box * anchor;
   Entry at = {0};
-  bool found = false, sticky = false, scrolled = false;
+  const Entry * first = NULL;
+  bool found = false;
   int axis = u->slot.axis;
   GMARK_CSS_Flow own = gmark_css_computed_flow(q->style);
   anchor = f->name.length ? target(s, q->box, f->name.data, f->name.length, u->context) : q->standard;
@@ -701,6 +804,7 @@ static bool function_px(void * user, const GMARK_CSS_Anchor_Function * f, double
     }
     if (!found) {
       at = *e;
+      first = e;
       found = true;
     }
     else {
@@ -709,18 +813,30 @@ static bool function_px(void * user, const GMARK_CSS_Anchor_Function * f, double
       at.x1 = e->x1 > at.x1 ? e->x1 : at.x1;
       at.y1 = e->y1 > at.y1 ? e->y1 : at.y1;
     }
-    sticky = sticky || e->sticky;
-    scrolled = scrolled || e->scrolled;
   }
   if (!found) {
     return false;
   }
-  if (sticky) {
-    q->refused = "an anchor function whose anchor is under position: sticky";
-  }
-  else if (q->standard && (scrolled || (s->viewport && glay__box_position(s->props, q->box) == GLAY_POSITION_FIXED &&
-                                            glay__box_position(s->props, anchor) != GLAY_POSITION_FIXED))) {
-    q->refused = "an anchor-positioned box whose anchor scrolls apart from it";
+  {
+    /* The anchor is seen where its remembered offset leaves it. */
+    GLAY_Unit rx, ry;
+    if ((u->result = use(q, first->box, &rx, &ry, u->error)) != GLAY_OK) {
+      return false;
+    }
+    at.x0 -= glay_unit_to_px(rx);
+    at.x1 -= glay_unit_to_px(rx);
+    at.y0 -= glay_unit_to_px(ry);
+    at.y1 -= glay_unit_to_px(ry);
+    /* A box follows the default anchor in an axis where an inset refers to something scrolling with it. */
+    if (!f->is_size && u->slot.side >= 0 && q->standard && first->scroller == q->standard_scroller &&
+        first->fixed == q->standard_fixed) {
+      if (axis) {
+        s->uses->compensates_y = true;
+      }
+      else {
+        s->uses->compensates_x = true;
+      }
+    }
   }
   if (f->is_size) {
     bool horizontal;
@@ -830,12 +946,17 @@ GLAY_Result glay__anchor_length(GLAY_AnchorQuery * q, GMARK_CSS_Property_Id prop
   u.q = q;
   u.slot = slot;
   u.context = gmark_css_computed_declaration_context(q->style, property);
+  u.result = GLAY_OK;
+  u.error = error;
   memset(&env, 0, sizeof env);
   env.user = &u;
   env.anchor = function_px;
   env.has_percent_basis = true;
   env.percent_basis = glay_unit_to_px(basis) / q->zoom;
   status = gmark_css_value_resolve_length(v, &env, NULL, &px, &resolved);
+  if (u.result != GLAY_OK) {
+    return u.result;
+  }
   if (status == GMARK_CSS_E_OOM) {
     return oom(error);
   }
@@ -849,4 +970,293 @@ GLAY_Result glay__anchor_length(GLAY_AnchorQuery * q, GMARK_CSS_Property_Id prop
     (void)glay_unit_from_px(px * q->zoom, out, q->solve->clamped);
   }
   return GLAY_OK;
+}
+
+/* ---- what has scrolled since ---- */
+
+/* One fragment, with where scrolling and sticky positioning have it now: how far, in the holder that is the whole
+   layout, it is from where layout put it. */
+typedef struct Moved {
+  const GLAY_Fragment * f;
+  size_t parent;
+  bool fixed;                    /* to the viewport, which scrolling does not move */
+  GLAY_Unit sticky_x, sticky_y;  /* its own sticky shift */
+  GLAY_Unit scroll_x, scroll_y;  /* what its own scrolling moves its content by */
+  GLAY_Unit x, y;
+} Moved;
+
+typedef struct At {
+  const void * key;
+  size_t index;
+} At;
+
+static int by_key(const void * a, const void * b) {
+  const At * x = (const At *)a, * y = (const At *)b;
+  uintptr_t p = (uintptr_t)x->key, q = (uintptr_t)y->key;
+  if (p != q) {
+    return p < q ? -1 : 1;
+  }
+  return (x->index > y->index) - (x->index < y->index);
+}
+
+/* The first index at or after `from` that `key` is at, or SIZE_MAX. */
+static size_t at_of(const At * at, size_t count, const void * key, size_t from) {
+  At want = {key, from};
+  size_t low = 0, high = count;
+  while (low < high) {
+    size_t mid = low + (high - low) / 2;
+    if (by_key(&at[mid], &want) < 0) {
+      low = mid + 1;
+    }
+    else {
+      high = mid;
+    }
+  }
+  return low < count && at[low].key == key ? at[low].index : SIZE_MAX;
+}
+
+static bool view_state(const GLAY_ViewSource * view, const void * node, int pseudo, GLAY_ScrollState * out) {
+  memset(out, 0, sizeof *out);
+  out->size = sizeof *out;
+  if (!view || view->size < offsetof(GLAY_ViewSource, state) + sizeof view->state || !view->state || !node ||
+      !view->state(view->user, node, pseudo, out)) {
+    memset(out, 0, sizeof *out);
+    out->size = sizeof *out;
+    return false;
+  }
+  return true;
+}
+
+static bool view_anchor_scroll(const GLAY_ViewSource * view, const GLAY_Box * box, const GLAY_Box * anchor, GLAY_Unit * x,
+    GLAY_Unit * y) {
+  return view && view->size >= offsetof(GLAY_ViewSource, anchor_scroll) + sizeof view->anchor_scroll && view->anchor_scroll &&
+      view->anchor_scroll(view->user, glay_box_node(box), (int)glay_box_pseudo(box), glay_box_node(anchor),
+          (int)glay_box_pseudo(anchor), x, y);
+}
+
+/* What a scroll of `offset` toward side `end` moves content by. */
+static void content_moves(GMARK_CSS_Side end, GLAY_Unit offset, GLAY_Unit * x, GLAY_Unit * y, bool * clamped) {
+  GLAY_Unit d = end == GMARK_CSS_SIDE_RIGHT || end == GMARK_CSS_SIDE_BOTTOM ? glay_unit_sub(glay_unit_zero(), offset, clamped)
+                                                                              : offset;
+  *(end == GMARK_CSS_SIDE_RIGHT || end == GMARK_CSS_SIDE_LEFT ? x : y) = d;
+}
+
+/* How the view source has scroll container `m->f` (the initial containing block's when `top`) scrolled: what that moves
+   its content by, in `m`, and its sticky descendants' shifts, into `all`. */
+static GLAY_Result scrolled_by(const GLAY_Allocator * a, const GLAY_ViewSource * view, Moved * all, const At * fragments,
+    size_t count, size_t index, GLAY_Error * error) {
+  Moved * m = &all[index];
+  const GLAY_Fragment * f = m->f;
+  const GLAY_FragmentScroll * sc = glay_fragment_scroll(f);
+  const GLAY_Box * b = glay_fragment_box(f);
+  const void * node = b ? glay_box_node(b) : NULL;
+  GLAY_ScrollState at;
+  GLAY_LogicalRect area;
+  GLAY_StickyShift * shifts;
+  GLAY_Result r;
+  size_t n = 0;
+  bool clamped = false;
+  /* The top fragment is the initial containing block's, scrolled as the root element says. */
+  if (!index && b && glay_box_first_child(b)) {
+    node = glay_box_node(glay_box_first_child(b));
+  }
+  view_state(view, node, b && glay_box_pseudo(b) == GLAY_PSEUDO_DETAILS_CONTENT ? GLAY_PSEUDO_DETAILS_CONTENT
+          : GLAY_PSEUDO_NONE,
+      &at);
+  if (glay_fragment_scrolling_area(f, &area)) {
+    const GMARK_CSS_Flow * flow = glay_fragment_flow(f);
+    GLAY_Unit range_i = glay_unit_max_of(
+        glay_unit_sub(area.size.inline_size, sc->scrollport.size.inline_size, &clamped), glay_unit_zero());
+    GLAY_Unit range_b = glay_unit_max_of(
+        glay_unit_sub(area.size.block_size, sc->scrollport.size.block_size, &clamped), glay_unit_zero());
+    content_moves(gmark_css_flow_inline_side(flow, true),
+        glay_unit_min_of(glay_unit_max_of(at.inline_offset, glay_unit_zero()), range_i), &m->scroll_x, &m->scroll_y, &clamped);
+    content_moves(gmark_css_flow_block_side(flow, true),
+        glay_unit_min_of(glay_unit_max_of(at.block_offset, glay_unit_zero()), range_b), &m->scroll_x, &m->scroll_y, &clamped);
+  }
+  if ((r = glay_fragment_sticky_shifts(f, &at, NULL, 0, &n, error)) != GLAY_OK || !n) {
+    return r;
+  }
+  shifts = (GLAY_StickyShift *)a->calloc_fn(a->ctx, n, sizeof *shifts);
+  if (!shifts) {
+    return oom(error);
+  }
+  if ((r = glay_fragment_sticky_shifts(f, &at, shifts, n, &n, error)) == GLAY_OK) {
+    for (size_t i = 0; i < n; i++) {
+      size_t k = at_of(fragments, count, shifts[i].fragment, index);
+      if (k != SIZE_MAX) {
+        all[k].sticky_x = glay_unit_add(all[k].sticky_x, shifts[i].x, &clamped);
+        all[k].sticky_y = glay_unit_add(all[k].sticky_y, shifts[i].y, &clamped);
+      }
+    }
+  }
+  a->free_fn(a->ctx, shifts);
+  return r;
+}
+
+/* How far what a fragment's parent holds has moved. */
+static void base_of(const Moved * all, size_t i, GLAY_Unit * x, GLAY_Unit * y, bool * clamped) {
+  *x = *y = glay_unit_zero();
+  if (i && !all[i].fixed) {
+    const Moved * p = &all[all[i].parent];
+    *x = glay_unit_add(p->x, p->scroll_x, clamped);
+    *y = glay_unit_add(p->y, p->scroll_y, clamped);
+  }
+}
+
+/* Move every fragment: parents come before their children, and an anchor's movement is what the pass before found, so
+   passes go on until one changes nothing (each settles one more box anchored to an anchored one). */
+static void move_all(Moved * all, size_t count, const At * boxes, size_t passes) {
+  bool changed = true, clamped = false;
+  for (size_t pass = 0; changed && pass <= passes; pass++) {
+    changed = false;
+    for (size_t i = 0; i < count; i++) {
+      const GLAY_Box * b = glay_fragment_box(all[i].f);
+      const GLAY_AnchorUses * u = b ? glay__box_anchor_uses(b) : NULL;
+      GLAY_Unit bx, by, x, y;
+      size_t anchor;
+      base_of(all, i, &bx, &by, &clamped);
+      x = glay_unit_add(bx, all[i].sticky_x, &clamped);
+      y = glay_unit_add(by, all[i].sticky_y, &clamped);
+      if (u && u->standard && (anchor = at_of(boxes, count, u->standard, 0)) != SIZE_MAX) {
+        if (u->compensates_x) {
+          x = glay_unit_add(glay_unit_add(x, glay_unit_sub(all[anchor].x, bx, &clamped), &clamped), u->x, &clamped);
+        }
+        if (u->compensates_y) {
+          y = glay_unit_add(glay_unit_add(y, glay_unit_sub(all[anchor].y, by, &clamped), &clamped), u->y, &clamped);
+        }
+      }
+      changed = changed || glay_unit_cmp(x, all[i].x) || glay_unit_cmp(y, all[i].y);
+      all[i].x = x;
+      all[i].y = y;
+    }
+  }
+}
+
+static GLAY_Result report_use(const GLAY_Allocator * a, GLAY_AnchorScrolls * out, const GLAY_Box * box,
+    const GLAY_AnchorUse * use, GLAY_Error * error) {
+  GLAY_RememberedScroll * e, * items;
+  if (!glay_box_node(box) || !glay_box_node(use->anchor)) {
+    return GLAY_OK;
+  }
+  items = (GLAY_RememberedScroll *)room(a, out->items, &out->capacity, out->count, sizeof *items);
+  if (!items) {
+    return oom(error);
+  }
+  out->items = items;
+  e = &items[out->count++];
+  e->element = glay_box_node(box);
+  e->pseudo = (int)glay_box_pseudo(box);
+  e->anchor = glay_box_node(use->anchor);
+  e->anchor_pseudo = (int)glay_box_pseudo(use->anchor);
+  e->x = use->x;
+  e->y = use->y;
+  return GLAY_OK;
+}
+
+GLAY_Result glay__anchor_reconcile(const GLAY_Allocator * a, const GLAY_ViewSource * view, const GLAY_Fragment * root,
+    bool apply, bool * changed, GLAY_AnchorScrolls * report, GLAY_Error * error) {
+  Moved * all = NULL, * grown;
+  At * fragments = NULL, * boxes = NULL;
+  GLAY_AnchorMemory * memory = NULL;
+  size_t count = 0, capacity = 0, anchored = 0, memory_capacity = 0;
+  GLAY_Result r = GLAY_OK;
+  bool clamped = false;
+  *changed = false;
+  /* The fragments in preorder, the list serving as the queue of those whose children are still to be read. */
+  grown = (Moved *)room(a, NULL, &capacity, 0, sizeof *all);
+  if (!grown) {
+    return oom(error);
+  }
+  all = grown;
+  memset(&all[0], 0, sizeof all[0]);
+  all[0].f = root;
+  count = 1;
+  for (size_t i = 0; i < count; i++) {
+    for (size_t k = 0; k < glay_fragment_child_count(all[i].f); k++) {
+      grown = (Moved *)room(a, all, &capacity, count, sizeof *all);
+      if (!grown) {
+        r = oom(error);
+        goto done;
+      }
+      all = grown;
+      memset(&all[count], 0, sizeof all[count]);
+      all[count].f = glay_fragment_child(all[i].f, k);
+      all[count].parent = i;
+      all[count].fixed = glay_fragment_child_fixed(all[i].f, k);
+      count++;
+    }
+  }
+  fragments = (At *)a->malloc_fn(a->ctx, count * sizeof *fragments);
+  boxes = (At *)a->malloc_fn(a->ctx, count * sizeof *boxes);
+  if (!fragments || !boxes) {
+    r = oom(error);
+    goto done;
+  }
+  for (size_t i = 0; i < count; i++) {
+    const GLAY_Box * b = glay_fragment_box(all[i].f);
+    fragments[i].key = all[i].f;
+    fragments[i].index = i;
+    boxes[i].key = b;
+    boxes[i].index = i;
+    anchored += (size_t)(b && glay__box_anchor_uses(b));
+  }
+  if (!anchored) {
+    goto done;
+  }
+  qsort(fragments, count, sizeof *fragments, by_key);
+  qsort(boxes, count, sizeof *boxes, by_key);
+  for (size_t i = 0; i < count; i++) {
+    const GLAY_FragmentScroll * sc = glay_fragment_scroll(all[i].f);
+    if (sc && sc->scroll_container && (r = scrolled_by(a, view, all, fragments, count, i, error)) != GLAY_OK) {
+      goto done;
+    }
+  }
+  move_all(all, count, boxes, anchored);
+  for (size_t i = 0; i < count; i++) {
+    const GLAY_Box * b = glay_fragment_box(all[i].f);
+    const GLAY_AnchorUses * u = b ? glay__box_anchor_uses(b) : NULL;
+    GLAY_Unit bx, by;
+    bool differs = false;
+    if (!u) {
+      continue;
+    }
+    base_of(all, i, &bx, &by, &clamped);
+    for (size_t k = 0; k < u->count; k++) {
+      size_t anchor = at_of(boxes, count, u->use[k].anchor, 0);
+      GLAY_Unit x = glay_unit_zero(), y = glay_unit_zero();
+      GLAY_AnchorMemory * list;
+      if (!view_anchor_scroll(view, b, u->use[k].anchor, &x, &y) && anchor != SIZE_MAX) {
+        x = glay_unit_sub(bx, all[anchor].x, &clamped);
+        y = glay_unit_sub(by, all[anchor].y, &clamped);
+      }
+      differs = differs || glay_unit_cmp(x, u->use[k].x) || glay_unit_cmp(y, u->use[k].y);
+      list = (GLAY_AnchorMemory *)room(a, memory, &memory_capacity, k, sizeof *memory);
+      if (!list) {
+        r = oom(error);
+        goto done;
+      }
+      memory = list;
+      memset(&memory[k], 0, sizeof memory[k]);
+      memory[k].node = glay_box_node(u->use[k].anchor);
+      memory[k].pseudo = (int)glay_box_pseudo(u->use[k].anchor);
+      memory[k].x = x;
+      memory[k].y = y;
+      if (report && (r = report_use(a, report, b, &u->use[k], error)) != GLAY_OK) {
+        goto done;
+      }
+    }
+    if (differs) {
+      *changed = true;
+      if (apply && (r = glay__box_set_anchor_memory(b, memory, u->count, error)) != GLAY_OK) {
+        goto done;
+      }
+    }
+  }
+done:
+  a->free_fn(a->ctx, memory);
+  a->free_fn(a->ctx, boxes);
+  a->free_fn(a->ctx, fragments);
+  a->free_fn(a->ctx, all);
+  return r;
 }

@@ -105,6 +105,39 @@ void glay__box_set_atomic_letter(GLAY_Box * box);
 GLAY_Result glay__box_set_anchored(const GLAY_Box * box, const void * data, size_t size, GLAY_Error * error);
 const void * glay__box_anchored(const GLAY_Box * box);
 
+/** One anchor an anchor-positioned box refers to (anchor.c), and the remembered scroll offset it was placed with. */
+typedef struct GLAY_AnchorUse {
+  const GLAY_Box * anchor;
+  GLAY_Unit x, y;
+} GLAY_AnchorUse;
+
+/** What an anchor-positioned box's placing used: its default anchor and offset, the axes it compensates for scroll in,
+    and every anchor it referred to, the default one among them. */
+typedef struct GLAY_AnchorUses {
+  const GLAY_Box * standard; /**< NULL: no default anchor. */
+  GLAY_Unit x, y;
+  bool compensates_x, compensates_y;
+  size_t count;
+  GLAY_AnchorUse use[];
+} GLAY_AnchorUses;
+
+/** A remembered scroll offset the box's next placing takes, by the anchor's element and pseudo-element. */
+typedef struct GLAY_AnchorMemory {
+  const void * node;
+  int pseudo;
+  GLAY_Unit x, y;
+} GLAY_AnchorMemory;
+
+/** Keep a copy of `uses` on the box (NULL: none). */
+GLAY_Result glay__box_set_anchor_uses(const GLAY_Box * box, const GLAY_AnchorUses * uses, GLAY_Error * error);
+const GLAY_AnchorUses * glay__box_anchor_uses(const GLAY_Box * box);
+/** How many of the tree's boxes have anchors. */
+size_t glay__box_tree_anchor_users(const GLAY_BoxTree * tree);
+/** Give the box the offsets its next placing takes, dropping what it and the boxes round it cached. */
+GLAY_Result glay__box_set_anchor_memory(const GLAY_Box * box, const GLAY_AnchorMemory * memory, size_t count,
+    GLAY_Error * error);
+const GLAY_AnchorMemory * glay__box_anchor_memory(const GLAY_Box * box, size_t * count);
+
 void glay__box_set_top(GLAY_Box * box, uint32_t rank);
 uint32_t glay__box_top(const GLAY_Box * box);
 bool glay__box_atomic_letter(const GLAY_Box * box);

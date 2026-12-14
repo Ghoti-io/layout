@@ -399,6 +399,38 @@ static GLAY_Result anchored_values(const GLAY_OofSolve * s, GLAY_AnchorQuery * q
   return glay__box_set_anchored(q->box, n ? &anchored : NULL, n ? sizeof anchored : 0, error);
 }
 
+/* The scrollable containing block the document establishes: "the union of the initial containing block and the margin
+   box of the root element's generated box" (css-position-4, "Scrollable Containing Block"). The root's fragment is the
+   first of the viewport's. */
+static GLAY_Result document_extent(const GLAY_OofSolve * s, const GLAY_FragmentBuilder * builder, GLAY_LogicalRect * out,
+    GLAY_Error * error) {
+  GLAY_LogicalRect r;
+  const GLAY_Fragment * root;
+  const GLAY_Box * box;
+  GLAY_Margin m[4];
+  GLAY_Result status;
+  *out = s->cb;
+  if (!glay__fragment_builder_child_count(builder)) {
+    return GLAY_OK;
+  }
+  root = glay__fragment_builder_child(builder, 0, &r.offset);
+  box = glay_fragment_box(root);
+  if (!box || !glay_box_style(box)) {
+    return GLAY_OK;
+  }
+  r.size = glay_fragment_size_in(root, &s->flow);
+  if ((status = glay__box_read_margins(s->props, box, (const GMARK_CSS_Computed_Style *)glay_box_style(box), &s->flow,
+           s->cb.size.inline_size, &m[0], &m[1], &m[2], &m[3], s->clamped, error)) != GLAY_OK) {
+    return status;
+  }
+  r.offset.inline_offset = glay_unit_sub(r.offset.inline_offset, m[0].value, s->clamped);
+  r.offset.block_offset = glay_unit_sub(r.offset.block_offset, m[2].value, s->clamped);
+  r.size.inline_size = glay_unit_add(glay_unit_add(r.size.inline_size, m[0].value, s->clamped), m[1].value, s->clamped);
+  r.size.block_size = glay_unit_add(glay_unit_add(r.size.block_size, m[2].value, s->clamped), m[3].value, s->clamped);
+  glay__logical_rect_union(out, &r, s->clamped);
+  return GLAY_OK;
+}
+
 static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_FragmentBuilder * builder, Geometry * g,
     GLAY_Error * error) {
   static const GMARK_CSS_Flow physical_flow = {
@@ -435,9 +467,30 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
   g->cb_size[1] = cb.height;
   cb_inline_size = g->cb_size[g->cb_inline];
   anchored = glay__style_anchored(props, g->style);
+  /* In a scroll container a box with a default anchor has the scrollable containing block, whether or not anything
+     refers to it (CSS Anchor Positioning 1, 'position-anchor'). */
+  bool scrolled = s->scrolls && !e->inline_cb && !(s->viewport && g->position == GLAY_POSITION_FIXED);
+  bool begun = anchored || (scrolled && glay__anchor_defaulted(props, g->style));
+  if (begun && (r = glay__anchor_begin(s, builder, e->box, &cb, &q, error)) != GLAY_OK) {
+    return r;
+  }
+  if (begun && scrolled && q.standard) {
+    GLAY_LogicalRect extent = s->extent;
+    if (s->viewport && (r = document_extent(s, builder, &extent, error)) != GLAY_OK) {
+      return r;
+    }
+    if ((r = physical(&s->flow, width, height, &extent, &cb, s->clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    g->cb_low[0] = cb.x;
+    g->cb_low[1] = cb.y;
+    g->cb_size[0] = cb.width;
+    g->cb_size[1] = cb.height;
+    cb_inline_size = g->cb_size[g->cb_inline];
+    glay__anchor_containing(&q, &cb);
+  }
   if (anchored) {
-    if ((r = glay__anchor_begin(s, builder, e->box, &cb, &q, error)) != GLAY_OK ||
-        (r = anchored_values(s, &q, g, cb_inline_size, error)) != GLAY_OK) {
+    if ((r = anchored_values(s, &q, g, cb_inline_size, error)) != GLAY_OK) {
       return r;
     }
   }
@@ -524,11 +577,10 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
   if (anchored && q.refused) {
     g->refused = q.refused;
   }
-  else if (anchored && q.standard && s->scrolls && !(s->viewport && g->position == GLAY_POSITION_FIXED)) {
-    /* The scrollable containing block takes the place of the local one (CSS Anchor Positioning 1, 'position-anchor'). */
-    g->refused = "an anchor-positioned box whose containing block is a scroll container";
+  if (begun) {
+    return glay__anchor_end(&q, error);
   }
-  return GLAY_OK;
+  return glay__box_anchor_uses(e->box) ? glay__box_set_anchor_uses(e->box, NULL, error) : GLAY_OK;
 }
 
 static GLAY_Size definite(GLAY_Unit value) {

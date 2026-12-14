@@ -32,6 +32,7 @@
 
 #include "box_internal.h"
 
+#include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -60,6 +61,9 @@ struct GLAY_Box {
   bool leader;                 /* a text run that is a leader() */
   void * anchored;             /* what its containing block resolved of its anchor functions (box_internal.h) */
   size_t anchored_size;
+  GLAY_AnchorUses * uses;      /* an anchor-positioned box's anchors (box_internal.h); NULL: none */
+  GLAY_AnchorMemory * memory;  /* the remembered scroll offsets its next placing takes, `memory_count` of them */
+  size_t memory_count;
   GLAY_BoxReplaced * replaced; /* a replaced box's content, owned by the tree; NULL for a box that is not one */
   GLAY_BoxHtml html;           /* what the HTML rendering rules ask of the box (box_internal.h) */
   GLAY_BoxSkip skip;           /* whether it skips its contents, and its last remembered size (box_internal.h) */
@@ -82,6 +86,7 @@ struct GLAY_BoxTree {
   Chunk * chunks; /* newest first */
   bool caching;
   GLAY_BoxCounts counts;
+  size_t anchor_users; /* boxes with `uses` */
 };
 
 static void fail(GLAY_Error * error, GLAY_Result result, const char * message, const char * field) {
@@ -131,6 +136,8 @@ void glay_box_tree_destroy(GLAY_BoxTree * tree) {
       tree->allocator->free_fn(tree->allocator->ctx, c->boxes[i].text);
       tree->allocator->free_fn(tree->allocator->ctx, c->boxes[i].replaced);
       tree->allocator->free_fn(tree->allocator->ctx, c->boxes[i].anchored);
+      tree->allocator->free_fn(tree->allocator->ctx, c->boxes[i].uses);
+      tree->allocator->free_fn(tree->allocator->ctx, c->boxes[i].memory);
     }
     tree->allocator->free_fn(tree->allocator->ctx, c);
     c = next;
@@ -482,8 +489,85 @@ const void * glay__box_anchored(const GLAY_Box * box) {
   return box->anchored;
 }
 
+static size_t uses_bytes(const GLAY_AnchorUses * u) {
+  return offsetof(GLAY_AnchorUses, use) + u->count * sizeof u->use[0];
+}
+
+GLAY_Result glay__box_set_anchor_uses(const GLAY_Box * laid, const GLAY_AnchorUses * uses, GLAY_Error * error) {
+  GLAY_Box * box = (GLAY_Box *)(uintptr_t)laid;
+  const GLAY_Allocator * a = box->tree->allocator;
+  GLAY_AnchorUses * copy = NULL;
+  if (uses) {
+    copy = (GLAY_AnchorUses *)a->malloc_fn(a->ctx, uses_bytes(uses));
+    if (!copy) {
+      fail(error, GLAY_ERR_OOM, "Out of memory keeping a box's anchors", NULL);
+      return GLAY_ERR_OOM;
+    }
+    memcpy(copy, uses, uses_bytes(uses));
+  }
+  box->tree->anchor_users += (size_t)(copy != NULL);
+  box->tree->anchor_users -= (size_t)(box->uses != NULL);
+  a->free_fn(a->ctx, box->uses);
+  box->uses = copy;
+  return GLAY_OK;
+}
+
+const GLAY_AnchorUses * glay__box_anchor_uses(const GLAY_Box * box) {
+  return box->uses;
+}
+
+size_t glay__box_tree_anchor_users(const GLAY_BoxTree * tree) {
+  return tree->anchor_users;
+}
+
+GLAY_Result glay__box_set_anchor_memory(const GLAY_Box * laid, const GLAY_AnchorMemory * memory, size_t count,
+    GLAY_Error * error) {
+  GLAY_Box * box = (GLAY_Box *)(uintptr_t)laid;
+  const GLAY_Allocator * a = box->tree->allocator;
+  GLAY_AnchorMemory * copy = NULL;
+  if (count) {
+    copy = (GLAY_AnchorMemory *)a->malloc_fn(a->ctx, count * sizeof *copy);
+    if (!copy) {
+      fail(error, GLAY_ERR_OOM, "Out of memory keeping remembered scroll offsets", NULL);
+      return GLAY_ERR_OOM;
+    }
+    memcpy(copy, memory, count * sizeof *copy);
+  }
+  a->free_fn(a->ctx, box->memory);
+  box->memory = copy;
+  box->memory_count = count;
+  /* The box was placed by other offsets, and so was all that holds it. */
+  glay__box_cache_drop_up(box);
+  return GLAY_OK;
+}
+
+const GLAY_AnchorMemory * glay__box_anchor_memory(const GLAY_Box * box, size_t * count) {
+  *count = box->memory_count;
+  return box->memory;
+}
+
+bool glay_box_anchor_scroll(const GLAY_Box * box, GLAY_AnchorScroll * out) {
+  const GLAY_AnchorUses * u = box ? box->uses : NULL;
+  if (!u || !u->standard || (!u->compensates_x && !u->compensates_y) || !out) {
+    return false;
+  }
+  memset(out, 0, sizeof *out);
+  out->anchor = u->standard;
+  out->x = u->compensates_x;
+  out->y = u->compensates_y;
+  out->remembered_x = u->x;
+  out->remembered_y = u->y;
+  return true;
+}
+
 void glay__box_set_style(GLAY_Box * box, const void * style, uint64_t style_version) {
-  /* The values resolved from the old style's functions go with it. */
+  /* The values resolved from the old style's functions go with it, and its anchors. */
+  box->tree->anchor_users -= (size_t)(box->uses != NULL);
+  box->tree->allocator->free_fn(box->tree->allocator->ctx, box->uses);
+  box->uses = NULL;
+  box->tree->allocator->free_fn(box->tree->allocator->ctx, box->memory);
+  box->memory = NULL;
+  box->memory_count = 0;
   box->tree->allocator->free_fn(box->tree->allocator->ctx, box->anchored);
   box->anchored = NULL;
   box->anchored_size = 0;

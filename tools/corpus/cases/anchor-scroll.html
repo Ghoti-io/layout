@@ -1,0 +1,40 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>anchor-scroll</title>
+<meta name="spec" content="css-anchor-position-1 #scroll">
+<meta name="assert" content="A box follows its default anchor's scrolling and sticky shifts in the axes where an inset refers to something scrolling with it; other anchors are where they were when the box was first laid out.">
+<meta name="scroll" content="s1 0 30">
+<meta name="scroll" content="s2 0 50">
+<meta name="scroll" content="(viewport) 0 40">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; height: 2000px; }
+.s { position: absolute; top: 20px; width: 100px; height: 100px; overflow: hidden; }
+.a { width: 20px; height: 10px; margin-left: 10px; }
+.p { position: absolute; width: 5px; height: 5px; }
+.d { top: anchor(bottom); left: anchor(left); }
+</style>
+<div class=s id=s1 style="left: 0">
+<div style="height: 60px"></div>
+<div class=a id=a1 style="anchor-name: --a1"></div>
+<div style="height: 500px"></div>
+</div>
+<div class=s id=s2 style="left: 200px">
+<div style="height: 80px"></div>
+<div class=a id=a2 style="anchor-name: --a2"></div>
+<div id=k style="position: sticky; top: 5px; width: 20px; height: 10px; margin-left: 40px; anchor-name: --k"></div>
+<div style="height: 500px"></div>
+</div>
+<div id=o style="position: absolute; left: 400px; top: 200px; width: 20px; height: 20px; anchor-name: --o"></div>
+<div class="p d" id=follows style="position-anchor: --a1"></div>
+<div class=p id=other style="position-anchor: --a1; top: anchor(--a2 bottom); left: anchor(left)"></div>
+<div class=p id=unrelated style="position-anchor: --a1; top: anchor(--o bottom); left: anchor(--o left)"></div>
+<div class=p id=size style="position-anchor: --a1; top: 150px; left: 150px; width: anchor-size(width)"></div>
+<div class="p d" id=stuck style="position-anchor: --k"></div>
+<div class=p id=split style="position-anchor: --a1; top: anchor(bottom); bottom: anchor(--a2 top); left: 0"></div>
+<div class="p d" id=chain style="position-anchor: --a1; anchor-name: --c; margin-top: 20px"></div>
+<div class="p d" id=chained style="position-anchor: --c"></div>
+<div id=page style="margin-top: 300px; margin-left: 40px; width: 30px; height: 10px; anchor-name: --page"></div>
+<div class="p d" id=fixed style="position: fixed; position-anchor: --page"></div>
+<div class="p d" id=abs style="position-anchor: --page"></div>

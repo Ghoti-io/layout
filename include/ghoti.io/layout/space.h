@@ -219,6 +219,13 @@ typedef struct GLAY_ViewSource {
       height in CSS px, as the caller recorded them from glay_context_remembered_sizes(). False when it has none. NULL:
       none for every one. */
   bool (*remembered)(void * user, const void * element, GLAY_Unit * width, GLAY_Unit * height);
+  /** The remembered scroll offset (CSS Anchor Positioning 1, "Taking Scroll Into Account") of `anchor` (a ::GLAY_Node,
+      with `anchor_pseudo` as for `state`) for the anchor-positioned box of `element` (with `pseudo`), as the caller
+      recorded it from glay_context_remembered_scrolls(). False when it has none, and then layout takes the offset as it
+      is now: an anchor recalculation point, which the draft has when the element begins to generate boxes (so a caller
+      forgets the offsets of an element that stopped). NULL: false for every one. */
+  bool (*anchor_scroll)(void * user, const void * element, int pseudo, const void * anchor, int anchor_pseudo,
+      GLAY_Unit * x, GLAY_Unit * y);
 } GLAY_ViewSource;
 
 /** @name Where the scrollbars go (::GLAY_Environment::scrollbar_placement)

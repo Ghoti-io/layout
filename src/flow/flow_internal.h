@@ -889,8 +889,12 @@ typedef struct GLAY_OofSolve {
   const GLAY_Box * holder_box;       ///< The box whose fragment the boxes are laid into: the box tree's root in the viewport's step.
   const GLAY_StyledTree * tree;      ///< The implicit anchor elements and the tree scopes.
   const GLAY_Mode * inline_mode;     ///< An inline box's, which is a containing block of fewer properties.
-  struct GLAY_AnchorIndex * anchors; ///< Where the boxes are; NULL until a box refers to one. glay__anchor_free() frees it.
+  struct GLAY_AnchorIndex * anchors; ///< Where the boxes are; NULL until a box refers to one. glay__anchor_free() frees it, and `uses`.
   size_t ordered;                    ///< The entries of the list already in the order they are laid out.
+  struct GLAY_AnchorUses * uses;     ///< The anchors of the box being placed, with room for `use_capacity`.
+  size_t use_capacity;
+  GLAY_LogicalRect extent; ///< With `has_extent`, the scrollable containing block, in the holder (css-position-4).
+  bool has_extent;
 } GLAY_OofSolve;
 
 /* ---- anchor positioning (anchor.c; CSS Anchor Positioning 1) ---- */
@@ -925,6 +929,8 @@ typedef struct {
   const GLAY_Box * box;
   const GMARK_CSS_Computed_Style * style;
   const GLAY_Box * standard; ///< The default anchor element, NULL for none.
+  const GLAY_Fragment * standard_scroller; ///< Its nearest scroll container under the holder, NULL for none,
+  bool standard_fixed;                     ///< and whether it is fixed to the viewport.
   double cb[4];              ///< The containing block, in the holder, in px: left, top, right, bottom.
   double zoom;
   const char * refused;      ///< What a resolved function needs that is not built, NULL for nothing.
@@ -945,7 +951,22 @@ GLAY_Result glay__anchor_begin(GLAY_OofSolve * s, const GLAY_FragmentBuilder * b
     a function neither resolves nor has a fallback. */
 GLAY_Result glay__anchor_length(GLAY_AnchorQuery * q, GMARK_CSS_Property_Id property, const GMARK_CSS_Value * v,
     GLAY_AnchorSlot slot, GLAY_Unit basis, GLAY_Unit * out, bool * valid, GLAY_Error * error);
-void glay__anchor_free(struct GLAY_AnchorIndex * index);
+/** Move `q`'s containing block to `cb`. */
+void glay__anchor_containing(GLAY_AnchorQuery * q, const GLAY_PhysicalRect * cb);
+/** Whether `style` may give a box a default anchor element. */
+bool glay__anchor_defaulted(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
+/** Keep on the box the anchors its placing referred to (glay__box_set_anchor_uses()). */
+GLAY_Result glay__anchor_end(GLAY_AnchorQuery * q, GLAY_Error * error);
+void glay__anchor_free(GLAY_OofSolve * s);
+/** After a layout of the fragments under `root`: how far each anchor of each anchor-positioned box has scrolled, now.
+    Where the offset the view source remembers, or else that one, is not what the box was placed with, `*changed`, and
+    with `apply` the box is given it for the next layout. With `report`, the offsets used are listed. */
+typedef struct GLAY_AnchorScrolls {
+  GLAY_RememberedScroll * items;
+  size_t count, capacity;
+} GLAY_AnchorScrolls;
+GLAY_Result glay__anchor_reconcile(const GLAY_Allocator * allocator, const GLAY_ViewSource * view,
+    const GLAY_Fragment * root, bool apply, bool * changed, GLAY_AnchorScrolls * report, GLAY_Error * error);
 typedef struct GLAY_AnchorIndex GLAY_AnchorIndex;
 
 /** glay__read_margins() of a box's own margins: what anchor positioning resolved of them, where it did. */

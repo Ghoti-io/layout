@@ -388,6 +388,32 @@ typedef struct GLAY_RememberedSize {
  */
 GLAY_API const GLAY_RememberedSize * glay_context_remembered_sizes(const GLAY_Context * context, size_t * count);
 
+/**
+ * @brief One anchor's remembered scroll offset (CSS Anchor Positioning 1, "Taking Scroll Into Account"), as the last
+ * layout used it: what the scroll containers above the anchor, up to the positioned box's containing block, had moved it
+ * by, with the sticky shifts, in CSS px. Positive is toward the top and left, as a scroll offset of a horizontal
+ * left-to-right container is: an anchor seen at its laid-out place less (x, y).
+ */
+typedef struct GLAY_RememberedScroll {
+  GLAY_Node element; ///< The positioned box's element.
+  int pseudo;        ///< Its ::GLAY_Pseudo.
+  GLAY_Node anchor;  ///< The anchor's element.
+  int anchor_pseudo; ///< Its ::GLAY_Pseudo.
+  GLAY_Unit x;       ///< Physical, horizontally.
+  GLAY_Unit y;       ///< Physical, vertically.
+} GLAY_RememberedScroll;
+
+/**
+ * @brief The remembered scroll offsets the last successful glay_context_layout() used, for the caller to keep and give
+ * back through the environment's view source (::GLAY_ViewSource::anchor_scroll): one for each anchor of each
+ * anchor-positioned box. A caller replaces what it keeps with what a layout reports, so that an element that stopped
+ * generating boxes is forgotten.
+ *
+ * @param count Set to the number of entries (0 for NULL, or before any layout).
+ * @return The entries, valid until the next glay_context_layout() or glay_context_destroy(); NULL when there are none.
+ */
+GLAY_API const GLAY_RememberedScroll * glay_context_remembered_scrolls(const GLAY_Context * context, size_t * count);
+
 /** @brief What the context has done, for tests and tools: every count since the context was made. */
 typedef struct GLAY_ContextStats {
   uint64_t box_builds;   ///< Times the box tree was generated from the styled tree.

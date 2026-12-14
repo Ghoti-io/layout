@@ -1,0 +1,37 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>anchor-scrollable</title>
+<meta name="spec" content="css-anchor-position-1 #target">
+<meta name="assert" content="With a default anchor, a scroll container's containing block is its scrollable one; a fixed box sees an absolute box of the initial containing block however late in the document it is.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+#page { height: 900px; margin-bottom: 30px; }
+#s { position: relative; overflow: hidden; width: 200px; height: 100px; padding: 5px; }
+#a { anchor-name: --a; width: 20px; height: 10px; }
+.p { position: absolute; width: 5px; height: 5px; }
+.end { position-anchor: --a; bottom: 0; right: 0; }
+#late { anchor-name: --late; position: absolute; left: 300px; top: 50px; width: 40px; height: 40px; }
+</style>
+<div class=p id=early style="position: fixed; top: anchor(--late bottom); left: anchor(--late left)"></div>
+<div id=s>
+<div id=a></div>
+<div style="height: 400px"></div>
+<div class="p end" id=inside></div>
+<div class=p id=plain style="bottom: 0; left: 0"></div>
+<div class=p id=fill style="position-anchor: --a; top: 0; bottom: 0; left: 100px"></div>
+</div>
+<div id=page></div>
+<div class="p end" id=document></div>
+<div class=p id=viewport style="bottom: 0; left: 50px"></div>
+<div id=late></div>
+<div style="position: absolute; left: 0; top: 600px">
+<div id=nested style="position: fixed; anchor-name: --n; left: 50px; top: 20px; width: 10px; height: 10px"></div>
+</div>
+<div class=p id=after style="position: fixed; top: anchor(--n bottom); left: anchor(--n right)"></div>
+<div class=p id=follows style="position: fixed; top: anchor(--late bottom); left: anchor(--late left)"></div>
+<div style="position: fixed; anchor-name: --f; left: 90px; top: 70px; width: 10px; height: 10px" id=shown></div>
+<div class=p id=under style="top: anchor(--f bottom); left: anchor(--f right)"></div>
+<div class=p id=over style="top: anchor(--g bottom); left: anchor(--g right)"></div>
+<div style="position: fixed; anchor-name: --g; left: 120px; top: 70px; width: 10px; height: 10px" id=unshown></div>

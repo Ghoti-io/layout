@@ -132,6 +132,22 @@ GLAY_API GLAY_Box * glay_box_first_child(const GLAY_Box * box);
 GLAY_API GLAY_Box * glay_box_next_sibling(const GLAY_Box * box);
 GLAY_API const void * glay_box_node(const GLAY_Box * box);
 GLAY_API GLAY_Pseudo glay_box_pseudo(const GLAY_Box * box);
+
+/**
+ * @brief How an anchor-positioned box follows its default anchor when that scrolls (CSS Anchor Positioning 1, "default
+ * scroll shift"): in each axis it compensates in, it is painted moved by how far scrolling and sticky positioning now
+ * move the anchor relative to the box's containing block, plus the remembered offset.
+ */
+typedef struct GLAY_AnchorScroll {
+  const GLAY_Box * anchor; ///< The default anchor's box.
+  bool x, y;               ///< The physical axes the box compensates in.
+  GLAY_Unit remembered_x;  ///< The default anchor's remembered scroll offset (::GLAY_RememberedScroll).
+  GLAY_Unit remembered_y;  ///< Vertically.
+} GLAY_AnchorScroll;
+
+/** @brief Whether `box`, as the latest layout placed it, compensates for its default anchor's scroll; `*out` then says
+ * how. A paint list has it as a ::GLAY_PAINT_NODE_ANCHOR. */
+GLAY_API bool glay_box_anchor_scroll(const GLAY_Box * box, GLAY_AnchorScroll * out);
 GLAY_API bool glay_box_anonymous(const GLAY_Box * box);
 GLAY_API const GLAY_Mode * glay_box_mode(const GLAY_Box * box);
 GLAY_API const void * glay_box_style(const GLAY_Box * box);
