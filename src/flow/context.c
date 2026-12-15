@@ -7097,6 +7097,7 @@ static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock *
   }
   c->view = env->view;
   c->dpr = glay__device_pixel_ratio(env);
+  c->inl.dpr = c->dpr;
   c->remember_n = 0;
   c->scrolls.count = 0;
   c->choice_count = 0;

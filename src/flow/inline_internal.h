@@ -111,6 +111,9 @@ typedef struct GLAY_InlineEnv {
      nothing to a line's height but through text of its own there; collapsible white space removed at a line's start or
      end adds nothing). */
   bool line_quirks;
+  /* The environment's device pixel ratio (glay__device_pixel_ratio()) of the layout in progress, which a paragraph rounds the
+     half-leading of its lines to whole device pixels of (GLAYINLINE_ParagraphOptions::device_pixel_ratio). */
+  double dpr;
   /* Where a line breaks inside an `SA` run: the caller's callback (`sa_given`), or the context's word-list segmenter,
      made the first time a paragraph holds an `SA` character (`sa_dict`, with `sa_made` counting it). The segmenter
      allocates through `sa_alloc`, which forwards to the context's allocator and sets `sa_failed` when it returns NULL:

@@ -9908,6 +9908,7 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
   /* CSS Writing Modes 4, 3 and 5.1: the block container's writing mode and text orientation (the latter only matters in
      a vertical mode; a span's own is set on the span above). */
   p->po.writing_mode = inline_writing_mode(flow);
+  p->po.device_pixel_ratio = env->dpr;
   p->po.text_orientation = text_orientation_of(flow);
   /* CSS Inline 3, 4.1: the block container's dominant baseline, its root inline box's and each line's. */
   p->po.dominant_baseline = dominant_of(env, cs);

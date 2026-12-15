@@ -173,6 +173,24 @@ TEST(Lines, TextMakesLineFragmentsAndTheHeight) {
   EXPECT_EQ(glay_unit_to_raw(bl.last), px(3 + 40 + 16));
 }
 
+// A browser rounds the half-leading that centers the font in a line to whole device pixels: a 13px font in a 30px line has 8.5px
+// of it above the text at a ratio of 2 and 8px at 1, so Ahem's baseline (0.8em, 10.4px) stands 18.9px and 18.4px down the line.
+TEST(Lines, TheHalfLeadingIsRoundedToDevicePixelsAtTheEnvironmentsRatio) {
+  struct Row { double ratio; double baseline; };
+  for (const Row & row : {Row{1.0, 18.4}, Row{2.0, 18.9}, Row{4.0, 18.9}}) {
+    Page p("<div id=a>XXX</div>", "body{font:13px/30px Ahem}");
+    Context cx(p);
+    GLAY_Environment env = viewport();
+    env.device_pixel_ratio = row.ratio;
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx, env));
+    GLAY_Baselines bl = l.baselines[p.el("#a")];
+    ASSERT_TRUE(bl.has_first);
+    EXPECT_NEAR(glay_unit_to_px(bl.first), row.baseline, 0.02) << row.ratio;
+    EXPECT_EQ(l.at(p.el("#a")).h, px(30)) << row.ratio;
+  }
+}
+
 // The glyph data stays reachable from a line's fragment (for painting, through an internal accessor until step 5).
 TEST(Lines, TheGlyphDataIsReachableFromALine) {
   Page p("<div id=a>XX YY</div>", std::string(kBase) + "#a{width:40px}");
