@@ -275,6 +275,24 @@ TEST(Overflow, TheClipMarginIsZoomed) {
   }
 }
 
+// overflow-clip-margin is `<visual-box> || <length>`: "Negative values shrink the box" (CSS Overflow 4), so -5px on a 100px
+// padding box puts the clip edge 5px inside each side, so the 90px that remain are the box's overflow; it is not read as 0.
+TEST(Overflow, ANegativeClipMarginShrinksTheClipEdge) {
+  Page p("<div id=a><div class=k></div></div><div id=b><div class=k></div></div><div id=c><div class=k></div></div>",
+      kBase + "#a,#b,#c{width:100px;height:100px;overflow:clip} #a{overflow-clip-margin:-5px} #b{overflow-clip-margin:content-box -5px}"
+              " #c{overflow-clip-margin-left:-10px;overflow-clip-margin-right:3px} .k{width:300px;height:300px}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  GLAY_LogicalRect o = glay_fragment_overflow(l.find(p.el("#a")));
+  EXPECT_EQ(glay_unit_to_px(o.size.inline_size), 90);
+  EXPECT_EQ(glay_unit_to_px(o.size.block_size), 90);
+  o = glay_fragment_overflow(l.find(p.el("#b")));
+  EXPECT_EQ(glay_unit_to_px(o.size.inline_size), 90);
+  o = glay_fragment_overflow(l.find(p.el("#c")));
+  EXPECT_EQ(glay_unit_to_px(o.size.inline_size), 93);
+}
+
 // A visible box's overflow is its border box and what its children add; `clip` cuts it at the overflow clip edge in the
 // axis it clips (CSS Overflow 4, overflow-clip-margin: here the padding box outset by 5px) and leaves the other.
 TEST(Overflow, ClipCutsOneAxis) {

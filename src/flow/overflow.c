@@ -52,7 +52,8 @@ static bool scrolls(GLAY_Overflow o) {
   return o == GLAY_OVERFLOW_HIDDEN || o == GLAY_OVERFLOW_SCROLL || o == GLAY_OVERFLOW_AUTO;
 }
 
-/* One side's `overflow-clip-margin`: `<visual-box> || <length [0,∞]>`, either part omitted (padding-box, 0). */
+/* One side's `overflow-clip-margin`: `<visual-box> || <length>`, either part omitted (padding-box, 0). A negative length
+   shrinks the box (CSS Overflow 4, overflow-clip-margin), so the length is kept as it is. */
 static GLAY_Result clip_margin(const GMARK_CSS_Value * v, double zoom, GLAY_Unit * length, int * box, bool * clamped, GLAY_Error * error) {
   const GMARK_CSS_Value * parts = v;
   size_t n = 1;
@@ -86,7 +87,6 @@ static GLAY_Result clip_margin(const GMARK_CSS_Value * v, double zoom, GLAY_Unit
       if (kind != GLAY_LENGTH_RESOLVED) {
         return fail(error, GLAY_ERR_INTERNAL, "A computed overflow-clip-margin is not a length", "overflow-clip-margin");
       }
-      *length = glay_unit_max_of(*length, zero);
     }
   }
   return GLAY_OK;

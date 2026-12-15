@@ -3570,8 +3570,8 @@ scrollable overflow, and `glay_fragment_scrolling_area()` gives the area its
 scrollport scrolls over, which is what CSSOM View's `scrollWidth` and
 `scrollHeight` report (the scrollport's size is `clientWidth` and
 `clientHeight`). `clip` makes no scroll container: the box clips at its
-overflow clip edge, which `overflow-clip-margin` grows from the box edge it
-names (`padding-box` by default), and its margins collapse as any block's.
+overflow clip edge, which `overflow-clip-margin` moves from the box edge it
+names (`padding-box` by default; a negative length shrinks the box), and its margins collapse as any block's.
 `overflow` does not apply to an inline box.
 
 *Scrollbars.* Their thickness is the caller's: `GLAY_Environment` gives the
