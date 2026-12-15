@@ -391,6 +391,64 @@ GLAY_Result glay_text_decoration_layout(const GLAY_Fragment * fragment, size_t s
   return glay__inline_decoration_layout(fragment, start, end, kind, offset, thickness, skip_ink, out, error);
 }
 
+bool glay_text_box_fragments(const GLAY_Fragment * fragment, const GLAY_Box * box, GLAY_TextBoxFragments * out) {
+  GLAY_InlineLineView lv;
+  size_t lo = SIZE_MAX, hi = 0;
+  GLAYINLINE_DecorationLayout lay;
+  if (out) {
+    memset(out, 0, sizeof *out);
+  }
+  if (!fragment || !box || !out || !glay__inline_line_view(fragment, &lv)) {
+    return false;
+  }
+  for (size_t i = 0, n = glay__inline_span_count(fragment); i < n; i++) {
+    GLAY_InlineSpanView s;
+    bool inside = false;
+    glay__inline_span_view(fragment, i, &s);
+    if (s.kind != GLAY_INLINE_SPAN_TEXT || !s.box || s.end <= s.start) {
+      continue;
+    }
+    for (const GLAY_Box * b = s.box; b && !inside; b = glay_box_parent(b)) {
+      inside = b == box;
+    }
+    if (inside) {
+      lo = s.start < lo ? s.start : lo;
+      hi = s.end > hi ? s.end : hi;
+    }
+  }
+  if (lo == SIZE_MAX) {
+    return false;
+  }
+  /* The box's text begins on this line, or an earlier one; it ends on this line, or a later one. */
+  out->first = lo >= lv.line->start;
+  out->last = hi <= lv.line->end;
+  memset(&lay, 0, sizeof lay);
+  if (glay__inline_decoration_layout(fragment, lo, hi, GLAYINLINE_DECORATION_UNDERLINE, 0.0, 1.0, GLAYINLINE_DECORATION_SKIP_INK_NONE, &lay, NULL) ==
+      GLAY_OK) {
+    GLAYINLINE_DecorationLayout here;
+    size_t at = SIZE_MAX;
+    memset(&here, 0, sizeof here);
+    /* Which line of the paragraph this is: the one the segments over its own bytes are on. */
+    if (glay__inline_decoration_layout(fragment, lo > lv.line->start ? lo : lv.line->start, hi < lv.line->end ? hi : lv.line->end,
+            GLAYINLINE_DECORATION_UNDERLINE, 0.0, 1.0, GLAYINLINE_DECORATION_SKIP_INK_NONE, &here, NULL) == GLAY_OK) {
+      if (here.segment_count) {
+        at = here.segments[0].line;
+      }
+      glayinline_decoration_layout_free(&here);
+    }
+    /* A segment is one thick along the line's cross axis; its length is the other side. */
+    for (size_t i = 0; i < lay.segment_count; i++) {
+      double len = lay.segments[i].box.width > lay.segments[i].box.height ? lay.segments[i].box.width : lay.segments[i].box.height;
+      out->total += len;
+      if (at != SIZE_MAX && lay.segments[i].line < at) {
+        out->before += len;
+      }
+    }
+    glayinline_decoration_layout_free(&lay);
+  }
+  return true;
+}
+
 GLAY_Result glay_context_box_element(const GLAY_Context * context, const GLAY_Box * box, GLAY_Node * element) {
   GLAY_ContextView v;
   GLAY_Node n;

@@ -1330,6 +1330,8 @@ bool glay__text_emphasis(const GLAY_TextProps * t, const GMARK_CSS_Computed_Styl
     return false;
   }
   out->kind = GLAYINLINE_ANNOTATION_EMPHASIS;
+  /* CSS Text Decoration 4, #text-emphasis-style-property: a mark is centered on the character it marks. */
+  out->align = GLAYINLINE_ANNOTATION_ALIGN_CENTER;
   /* CSS Text Decoration 4, #text-emphasis-position-property: over or under in horizontal text (left and right are for vertical text). */
   out->position = has(pos, "under") ? GLAYINLINE_ANNOTATION_UNDER : GLAYINLINE_ANNOTATION_OVER;
   /* #text-emphasis-skip: `spaces || punctuation || symbols || narrow`, each keyword one of layout-inline's bits (its 0,

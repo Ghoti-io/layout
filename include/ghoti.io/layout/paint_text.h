@@ -304,6 +304,25 @@ GLAY_API GLAY_Result glay_text_decoration_layout(const GLAY_Fragment * fragment,
     GLAYINLINE_DecorationLine kind, double offset, double thickness, GLAYINLINE_DecorationSkipInk skip_ink,
     GLAYINLINE_DecorationLayout * out, GLAY_Error * error);
 
+/** @brief Where a line stands among the fragments of an inline box's text (see glay_text_box_fragments()). */
+typedef struct GLAY_TextBoxFragments {
+  bool first;   ///< No text of the box (or of a box inside it) is on an earlier line of its paragraph.
+  bool last;    ///< None is on a later one.
+  double total; ///< The length of the box's decorated stretch over all its fragments, in physical px along the line (a width, or in vertical text a height).
+  double before; ///< The part of `total` on the lines before this one; the part after it is `total` less this and `before`.
+} GLAY_TextBoxFragments;
+
+/**
+ * @brief Whether the line `fragment` holds the first and the last fragment of the text of `box` and the boxes inside it, and how long
+ * that text is over all its fragments: what a decoration's `text-decoration-inset` is applied to (CSS Text Decoration 4, "text-decoration-inset": for
+ * `box-decoration-break: slice` the start edge of the first fragment and the end edge of the last, percentages of the total).
+ *
+ * @param box An inline box with text.
+ * @param out Receives it; zeroed on false.
+ * @return Whether the line is a line of the paragraph, and the box has text in it.
+ */
+GLAY_API bool glay_text_box_fragments(const GLAY_Fragment * fragment, const GLAY_Box * box, GLAY_TextBoxFragments * out);
+
 /**
  * @brief The element a box is of: for a text run's box, its parent element; for an element's box, the element; for a
  * pseudo-element's box, the element it is of; none for an anonymous box.

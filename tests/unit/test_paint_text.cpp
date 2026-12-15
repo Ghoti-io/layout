@@ -649,6 +649,34 @@ TEST(PaintText, DecorationsNameTheBoxesAndTheirStyles) {
       GLAY_ERR_INVALID);
 }
 
+// Which line holds the first and the last of an inline box's text, and how long the text is over all of them: what
+// `text-decoration-inset` is applied to (it trims the start of the first fragment and the end of the last).
+TEST(PaintText, TheFragmentsOfAnInlineBoxSayWhichIsFirstAndWhichIsLast) {
+  Page p("<p id=p><span id=u>AAAA BBBB CCCC</span></p>", std::string(kBase) + "p{margin:0;width:45px}#u{text-decoration:underline}");
+  Context cx(p);
+  Laid d;
+  ASSERT_NO_FATAL_FAILURE(d.lay(cx));
+  auto lines = d.lines();
+  ASSERT_EQ(lines.size(), 3u);
+  GLAY_TextRun run;
+  ASSERT_TRUE(glay_text_run(lines[0], 0, &run));
+  const GLAY_Box * span = glay_box_parent(run.box);
+  ASSERT_NE(span, nullptr);
+  const bool firsts[] = {true, false, false}, lasts[] = {false, false, true};
+  for (size_t i = 0; i < lines.size(); i++) {
+    GLAY_TextBoxFragments f;
+    ASSERT_TRUE(glay_text_box_fragments(lines[i], span, &f)) << i;
+    EXPECT_EQ(f.first, firsts[i]) << i;
+    EXPECT_EQ(f.last, lasts[i]) << i;
+    EXPECT_NEAR(f.total, 120.0, 21.0) << "three words of four 10px glyphs, over all three lines";
+    EXPECT_NEAR(f.before, 40.0 * (double)i, 11.0 * (double)(i + 1)) << "the words on the lines before this one";
+  }
+  GLAY_TextBoxFragments none;
+  EXPECT_FALSE(glay_text_box_fragments(nullptr, span, &none));
+  EXPECT_FALSE(glay_text_box_fragments(lines[0], nullptr, &none));
+  EXPECT_FALSE(glay_text_box_fragments(lines[0], glay_box_parent(span), nullptr));
+}
+
 // An initial letter has a line of its own, in its own fragment; the line beside it holds an object where it stands.
 TEST(PaintText, AnInitialLetterHasItsOwnLine) {
   Page p("<p id=p>Hello world</p>", std::string(kBase) + "p{margin:0;width:200px}p::first-letter{initial-letter:2}");
@@ -846,6 +874,28 @@ TEST(PaintText, AnnotationsNameTheirBoxesAndMoveWithTheirBase) {
   EXPECT_TRUE(emphasis);
   GLAY_TextAnnotation an;
   EXPECT_FALSE(glay_text_annotation(lines[0], lt.annotation_count, &an));
+}
+
+// CSS Text Decoration 4, text-emphasis-style: a mark is centered on the character it marks, not set at the character's start.
+TEST(PaintText, AnEmphasisMarkIsCenteredOnItsCharacter) {
+  Page p("<p id=p><em id=e>X</em></p>", std::string(kBase) + "p{margin:0}em{font-style:normal;text-emphasis:dot}");
+  Context cx(p);
+  Laid d;
+  ASSERT_NO_FATAL_FAILURE(d.lay(cx));
+  auto lines = d.lines();
+  ASSERT_EQ(lines.size(), 1u);
+  GLAY_LineText lt;
+  ASSERT_TRUE(glay_fragment_line_text(lines[0], &lt));
+  ASSERT_EQ(lt.annotation_count, 1u);
+  GLAY_TextAnnotation an;
+  ASSERT_TRUE(glay_text_annotation(lines[0], 0, &an));
+  ASSERT_NE(an.annotation, nullptr);
+  ASSERT_GE(lt.line->run_count, 1u);
+  ASSERT_GE(lt.line->runs[0].glyph_count, 1u);
+  const double cell = lt.line->runs[0].glyphs[0].advance, left = lt.line->runs[0].glyphs[0].x;
+  const double mark_center = an.annotation->box.x + an.annotation->box.width / 2.0;
+  EXPECT_NEAR(mark_center, left + cell / 2.0, 0.5) << "the mark's center is the character's";
+  EXPECT_LT(an.annotation->box.width, cell) << "the mark is narrower than the cell, so a left edge would not do";
 }
 
 // Vertical text: runs are columns, and Latin text set sideways is turned a quarter about each glyph's origin.
