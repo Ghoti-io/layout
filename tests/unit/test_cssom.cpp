@@ -24,7 +24,7 @@
 
 #include <algorithm>
 #include <cstdio>
-#include <dirent.h>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -147,6 +147,13 @@ TEST(Cssom, TransformsAreMatricesOfTheReferenceBox) {
   EXPECT_EQ(d.read("#n", "transform"), "matrix(1, 0, 0, 1, 0, 2)");
 }
 
+// Numbers past 32 bits and past 10^18 millionths, and one that rounds to zero from below, which has no sign.
+TEST(Cssom, LargeNumbersAreWrittenInFull) {
+  Doc d("<div id=a></div>", "div{width:10px;height:10px} #a{transform:matrix(2000000000000,0,0,-2500000000.25,0.0000004,-0.0000004)}");
+  d.lay();
+  EXPECT_EQ(d.read("#a", "transform"), "matrix(2000000000000, 0, 0, -2500000000.25, 0, 0)");
+}
+
 TEST(Cssom, ANumberLineHeightIsThatManyFontSizes) {
   Doc d("<div id=a></div><div id=n></div><div id=l></div>",
       "#a{font-size:20px;line-height:1.5} #n{display:none;font-size:30px;line-height:2} #l{line-height:normal}");
@@ -258,16 +265,13 @@ TEST(Cssom, SkippedContentsAreUnsupportedUnlessLaidOut) {
 TEST(Cssom, EveryElementOfTheCorpusAnswers) {
   static const char * const names[] = {"width", "height", "margin-top", "margin-inline-end", "padding-left", "top",
       "inset-inline-start", "transform", "transform-origin", "perspective-origin", "line-height", "grid-template-rows"};
-  DIR * dir = opendir("tools/corpus/cases");
-  ASSERT_NE(dir, nullptr);
+  // Not opendir(): a 32-bit program's readdir() fails on a filesystem whose entries need 64 bits.
   std::vector<std::string> cases;
-  while (const dirent * e = readdir(dir)) {
-    std::string n = e->d_name;
-    if (n.size() > 5 && n.compare(n.size() - 5, 5, ".html") == 0) {
-      cases.push_back("tools/corpus/cases/" + n);
+  for (const auto & e : std::filesystem::directory_iterator("tools/corpus/cases")) {
+    if (e.path().extension() == ".html") {
+      cases.push_back(e.path().string());
     }
   }
-  closedir(dir);
   std::sort(cases.begin(), cases.end());
   ASSERT_GT(cases.size(), 600u);
   size_t answered = 0, unsupported = 0;

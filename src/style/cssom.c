@@ -167,8 +167,8 @@ static GLAY_Result child_rect(const Frame * frame, size_t i, const GLAY_Fragment
   GLAY_Result result;
   r.offset = glay_fragment_child_offset(frame->f, i);
   r.size = glay_fragment_size_in(child, flow);
-  if ((result = glay_logical_to_physical(flow, glay_unit_from_raw((int64_t)frame->width, &clamped),
-           glay_unit_from_raw((int64_t)frame->height, &clamped), &r, &p, &clamped)) != GLAY_OK) {
+  if ((result = glay_logical_to_physical(flow, glay_unit_from_raw((int32_t)frame->width, &clamped),
+           glay_unit_from_raw((int32_t)frame->height, &clamped), &r, &p, &clamped)) != GLAY_OK) {
     return fail(error, result, "A fragment's offset has no physical place", "fragment");
   }
   out->x0 = frame->x + glay_unit_to_raw(p.x);

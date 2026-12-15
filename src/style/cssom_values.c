@@ -95,21 +95,34 @@ static void put(Text * t, const char * s) {
   }
 }
 
+/* `a`, not negative and under 9.1e18, with its fraction dropped. The conversions are to 32 bits: one between a `double`
+   and a 64-bit integer goes through the x87 unit on 32-bit x86, which this library's arithmetic stays out of. */
+static unsigned long long whole_of(double a) {
+  int32_t top = (int32_t)(a / 1e18), mid, low;
+  double rest = a - (double)top * 1e18;
+  mid = (int32_t)(rest / 1e9);
+  low = (int32_t)(rest - (double)mid * 1e9);
+  if (low < 0) { /* a quotient that rounded up */
+    mid--;
+    low += 1000000000;
+  }
+  /* A `mid` of -1 wraps, and the sum wraps back. */
+  return (unsigned long long)top * 1000000000000000000u + (unsigned long long)mid * 1000000000u + (unsigned long long)low;
+}
+
 /* A number to six decimal places, trailing zeros removed, whatever the locale. */
 static void put_number(Text * t, double v) {
   char buf[48];
   size_t at = sizeof buf;
   double scaled = v * 1e6;
-  long long m;
   unsigned long long whole, part;
   bool negative;
   int digits = 6;
   if (!(scaled > -9e18 && scaled < 9e18)) {
     scaled = scaled < 0 ? -9e18 : scaled > 0 ? 9e18 : 0;
   }
-  m = (long long)(scaled < 0 ? scaled - 0.5 : scaled + 0.5);
-  negative = m < 0;
-  whole = (unsigned long long)(negative ? -m : m);
+  whole = whole_of((scaled < 0 ? -scaled : scaled) + 0.5);
+  negative = scaled < 0 && whole;
   part = whole % 1000000u;
   whole /= 1000000u;
   buf[--at] = '\0';

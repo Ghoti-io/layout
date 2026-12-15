@@ -29,6 +29,7 @@
 #include <ghoti.io/layout/space.h>
 
 #include <stddef.h>
+#include <stdint.h>
 #include <string.h>
 
 /* ---- the records ---- */
@@ -506,6 +507,12 @@ static GMARK_CSS_Status named_insets(const Along * a, const GLAY_CSSOMSnapshot *
    the subject's shift, each in the offsets that the ones before it leave (a box inside another sticks by what the outer
    one did not take up, gmark_anim_view_geometry_set_sticky()). The end side's go from the highest down, each moving what
    is below it up by its length; the start side's from the lowest up, each moving what is above it down. */
+/* A count of units as a `double`, saturated. Converted from 32 bits: from 64 it goes through the x87 unit on 32-bit
+   x86. */
+static double units(int64_t v) {
+  return (double)(int32_t)(v > INT32_MAX ? INT32_MAX : v < -INT32_MAX ? -INT32_MAX : v);
+}
+
 typedef struct Stuck {
   const GLAY_Allocator * allocator;
   GMARK_Anim_Sticky_Box * boxes;
@@ -523,7 +530,7 @@ static GMARK_CSS_Status stuck_measure(const Along * a, const GLAY_CSSOMEntry * s
   if (r != GLAY_OK) {
     return r == GLAY_ERR_OOM ? GMARK_CSS_E_OOM : GMARK_CSS_E_INTERNAL;
   }
-  g->subject_start += (double)base / a->zoom;
+  g->subject_start += units(base) / a->zoom;
   if (!count) {
     stuck->allocator->free_fn(stuck->allocator->ctx, ramps);
     return GMARK_CSS_OK;
@@ -538,15 +545,15 @@ static GMARK_CSS_Status stuck_measure(const Along * a, const GLAY_CSSOMEntry * s
   }
   for (size_t i = ends; i-- > 0; stuck->count++) {
     GMARK_Anim_Sticky_Box * b = &stuck->boxes[stuck->count];
-    b->end_from = (double)(ramps[i].from + reach + moved) / a->zoom;
-    b->end_to = (double)(ramps[i].to + reach + moved) / a->zoom;
+    b->end_from = units(ramps[i].from + reach + moved) / a->zoom;
+    b->end_to = units(ramps[i].to + reach + moved) / a->zoom;
     moved += ramps[i].to - ramps[i].from;
   }
   moved = 0;
   for (size_t i = ends; i < count; i++, stuck->count++) {
     GMARK_Anim_Sticky_Box * b = &stuck->boxes[stuck->count];
-    b->start_from = (double)(ramps[i].from + reach - moved) / a->zoom;
-    b->start_to = (double)(ramps[i].to + reach - moved) / a->zoom;
+    b->start_from = units(ramps[i].from + reach - moved) / a->zoom;
+    b->start_to = units(ramps[i].to + reach - moved) / a->zoom;
     moved += ramps[i].to - ramps[i].from;
   }
   stuck->allocator->free_fn(stuck->allocator->ctx, ramps);
