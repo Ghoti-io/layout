@@ -186,6 +186,7 @@ typedef struct BlockLocal {
   GLAY_FragmentBuilder * builder;
   GLAY_ConstraintSpace child_space; /* alive until the child's answer comes back */
   const GLAY_Box * child;
+  uint64_t split_pass;             /* keys glay__relative_chain() up the inline boxes its children were split out of */
   const GLAY_BlockModeData * data; /* the mode's */
   const GLAY_Box * box;
   /* The containing block its children's and its lines' relative insets resolve their block-axis percentages against:
@@ -2039,10 +2040,13 @@ static GLAY_Result place(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Err
     if (!glay_box_anonymous(l->child)) {
       GLAY_InsetBasis basis = {&l->flow, l->content_inline, l->inset_block};
       const GLAY_Box * split = glay__box_split_in(l->child);
+      if (split && !l->split_pass) {
+        l->split_pass = glay__box_new_pass(split);
+      }
       if ((r = glay__relative_offset(l->data->props, style_of(l->child), &basis, &moved, &l->clamped, error)) != GLAY_OK ||
           (split &&
-              (r = glay__relative_chain(l->data->props, l->data->inl, split, l->box, &basis, &moved, &l->clamped,
-                  error)) != GLAY_OK)) {
+              (r = glay__relative_chain(l->data->props, l->data->inl, split, l->box, &basis, l->split_pass, &moved,
+                  &l->clamped, error)) != GLAY_OK)) {
         return r;
       }
     }

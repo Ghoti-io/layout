@@ -74,6 +74,7 @@ struct GLAY_Box {
   GLAY_StyleReleaseFn option_release;
   GLAY_PositionState position;
   bool position_tracked;
+  GLAY_AncestorMemo memo;
 };
 
 typedef struct Chunk {
@@ -94,6 +95,8 @@ struct GLAY_BoxTree {
   GLAY_BoxCounts counts;
   size_t anchor_users; /* boxes with `uses` */
   size_t option_users; /* boxes with `position_tracked` */
+  uint64_t passes;     /* glay__box_new_pass() */
+  uint64_t mutations;  /* glay__box_epoch() */
 };
 
 static void fail(GLAY_Error * error, GLAY_Result result, const char * message, const char * field) {
@@ -237,12 +240,26 @@ static GLAY_Result append_box(GLAY_BoxTree * tree, GLAY_Box * parent, const GLAY
     tree->root = b;
   }
   tree->count++;
+  tree->mutations++;
   *out = b;
   return GLAY_OK;
 }
 
+GLAY_AncestorMemo * glay__box_memo(const GLAY_Box * box) {
+  return &((GLAY_Box *)box)->memo;
+}
+
+uint64_t glay__box_new_pass(const GLAY_Box * box) {
+  return ++box->tree->passes;
+}
+
+uint64_t glay__box_epoch(const GLAY_Box * box) {
+  return box->tree->mutations + 1;
+}
+
 void glay__box_move_to_end(GLAY_Box * box) {
   GLAY_Box * parent = box->parent;
+  box->tree->mutations++;
   GLAY_Box ** link = &parent->first_child;
   if (parent->last_child == box) {
     return;
@@ -259,6 +276,7 @@ void glay__box_move_to_end(GLAY_Box * box) {
 void glay__box_move_after(GLAY_Box * box, GLAY_Box * after) {
   GLAY_Box * parent = box->parent;
   GLAY_Box * before = NULL;
+  box->tree->mutations++;
   if (box == after || after->next_sibling == box) {
     return;
   }
@@ -630,6 +648,7 @@ void glay__box_set_style(GLAY_Box * box, const void * style, uint64_t style_vers
     box->option_release(box->option_style);
     box->option_style = NULL;
   }
+  box->tree->mutations++;
   box->style = style;
   box->style_version = style_version;
   box->position.hidden = box->position.clipped = false;

@@ -475,9 +475,11 @@ GLAY_Result glay__used_relative_insets(const GLAY_FlowProps * props, const GMARK
 
 /** glay__relative_offset() of `box` and of each inline box it is in, all of which move it, up to and not including `stop`,
     the block container: the walk also ends at the first box above `box` that is not inline-level (an anonymous block
-    box). */
+    box). `pass` (glay__box_new_pass()) keys what the walk keeps at each inline box: calls with one `stop` and `basis` may
+    share it. */
 GLAY_Result glay__relative_chain(const GLAY_FlowProps * props, const struct GLAY_InlineEnv * env, const GLAY_Box * box,
-    const GLAY_Box * stop, const GLAY_InsetBasis * basis, GLAY_LogicalOffset * offset, bool * clamped, GLAY_Error * error);
+    const GLAY_Box * stop, const GLAY_InsetBasis * basis, uint64_t pass, GLAY_LogicalOffset * offset, bool * clamped,
+    GLAY_Error * error);
 
 /** What a block mode's `ctx` points to. */
 typedef struct GLAY_BlockModeData {

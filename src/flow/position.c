@@ -232,19 +232,52 @@ GLAY_Result glay__mark_sticky(const GLAY_FlowProps * props, const GLAY_Allocator
   return glay__fragment_builder_mark_sticky(builder, index, &m, piece_of, error);
 }
 
+/* glay__relative_offset() of `x`, where `x` has box properties of its own: an anonymous box's style is its parent's, and
+   none of its box properties apply; a text run's is its element's. */
+static GLAY_Result own_offset(const GLAY_FlowProps * props, const GLAY_InlineEnv * env, const GLAY_Box * x,
+    const GLAY_InsetBasis * basis, GLAY_LogicalOffset * offset, bool * clamped, GLAY_Error * error) {
+  return glay_box_anonymous(x) || glay_box_mode(x) == &env->text_mode ? GLAY_OK
+      : glay__relative_offset(props, (const GMARK_CSS_Computed_Style *)glay_box_style(x), basis, offset, clamped, error);
+}
+
 GLAY_Result glay__relative_chain(const GLAY_FlowProps * props, const struct GLAY_InlineEnv * env, const GLAY_Box * box,
-    const GLAY_Box * stop, const GLAY_InsetBasis * basis, GLAY_LogicalOffset * offset, bool * clamped, GLAY_Error * error) {
-  for (const GLAY_Box * x = box; x && x != stop; x = glay_box_parent(x)) {
-    GLAY_Result r;
-    if (x != box && !glay__inline_level(env, x)) {
+    const GLAY_Box * stop, const GLAY_InsetBasis * basis, uint64_t pass, GLAY_LogicalOffset * offset, bool * clamped,
+    GLAY_Error * error) {
+  GLAY_LogicalOffset sum = {glay_unit_zero(), glay_unit_zero()}, rest;
+  const GLAY_Box * up, * x;
+  GLAY_Result r;
+  if (!box || box == stop) {
+    return GLAY_OK;
+  }
+  if ((r = own_offset(props, env, box, basis, offset, clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  up = glay_box_parent(box);
+  for (x = up; x && x != stop && glay__inline_level(env, x); x = glay_box_parent(x)) {
+    const GLAY_AncestorMemo * m = glay__box_memo(x);
+    if (m->sum_pass == pass) {
+      sum.inline_offset = glay_unit_add(sum.inline_offset, m->sum.inline_offset, clamped);
+      sum.block_offset = glay_unit_add(sum.block_offset, m->sum.block_offset, clamped);
       break;
     }
-    /* An anonymous box's style is its parent's, and none of its box properties apply; a text run's is its element's. */
-    if (!glay_box_anonymous(x) && glay_box_mode(x) != &env->text_mode &&
-        (r = glay__relative_offset(props, (const GMARK_CSS_Computed_Style *)glay_box_style(x), basis, offset, clamped, error)) !=
-            GLAY_OK) {
+    if ((r = own_offset(props, env, x, basis, &sum, clamped, error)) != GLAY_OK) {
       return r;
     }
   }
+  /* Each box the walk passed keeps what it found from there on. */
+  rest = sum;
+  for (const GLAY_Box * y = up; y != x; y = glay_box_parent(y)) {
+    GLAY_AncestorMemo * m = glay__box_memo(y);
+    GLAY_LogicalOffset own = {glay_unit_zero(), glay_unit_zero()};
+    m->sum_pass = pass;
+    m->sum = rest;
+    if ((r = own_offset(props, env, y, basis, &own, clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    rest.inline_offset = glay_unit_sub(rest.inline_offset, own.inline_offset, clamped);
+    rest.block_offset = glay_unit_sub(rest.block_offset, own.block_offset, clamped);
+  }
+  offset->inline_offset = glay_unit_add(offset->inline_offset, sum.inline_offset, clamped);
+  offset->block_offset = glay_unit_add(offset->block_offset, sum.block_offset, clamped);
   return GLAY_OK;
 }

@@ -604,12 +604,56 @@ static bool names(const GMARK_CSS_Value * v, const char * name, size_t length, b
   return false;
 }
 
+/* Whether `box` is an element whose `property`, anchor-name or anchor-scope, is not `none`. */
+static bool declares(const GLAY_Box * box, GMARK_CSS_Property_Id property) {
+  const GMARK_CSS_Value * v;
+  if (glay_box_anonymous(box) || !style_of(box)) {
+    return false;
+  }
+  v = gmark_css_computed_root(style_of(box), property);
+  return v && !glay__is_keyword(v, "none");
+}
+
+/* The nearest of `box` and the boxes round it that declares anchor-scope (`scope`) or anchor-name; NULL for none. Each
+   box the walk passes keeps the answer, so that asking from every box of a deep chain walks it once. */
+static const GLAY_Box * declaring(const GLAY_OofSolve * s, const GLAY_Box * box, bool scope) {
+  GMARK_CSS_Property_Id property = scope ? s->props->anchor_scope : s->props->anchor_name;
+  const GLAY_Box * x, * found = NULL;
+  uint64_t epoch;
+  if (!box) {
+    return NULL;
+  }
+  epoch = glay__box_epoch(box);
+  for (x = box; x; x = glay_box_parent(x)) {
+    const GLAY_AncestorMemo * m = glay__box_memo(x);
+    if ((scope ? m->scope_epoch : m->named_epoch) == epoch) {
+      found = scope ? m->scope : m->named;
+      break;
+    }
+    if (declares(x, property)) {
+      found = x;
+      break;
+    }
+  }
+  for (const GLAY_Box * y = box; y != x; y = glay_box_parent(y)) {
+    GLAY_AncestorMemo * m = glay__box_memo(y);
+    if (scope) {
+      m->scope_epoch = epoch;
+      m->scope = found;
+    }
+    else {
+      m->named_epoch = epoch;
+      m->named = found;
+    }
+  }
+  return found;
+}
+
 /* The nearest of `box` and the boxes round it whose anchor-scope covers `name` of tree scope `context`. */
 static const GLAY_Box * scope_of(const GLAY_OofSolve * s, const GLAY_Box * box, const char * name, size_t length,
     uint32_t context) {
-  for (; box; box = glay_box_parent(box)) {
-    if (!glay_box_anonymous(box) && style_of(box) &&
-        names(gmark_css_computed_root(style_of(box), s->props->anchor_scope), name, length, true) &&
+  for (box = declaring(s, box, true); box; box = declaring(s, glay_box_parent(box), true)) {
+    if (names(gmark_css_computed_root(style_of(box), s->props->anchor_scope), name, length, true) &&
         gmark_css_computed_declaration_context(style_of(box), s->props->anchor_scope) == context) {
       return box;
     }
@@ -663,8 +707,8 @@ static const GLAY_Box * target(const GLAY_OofSolve * s, const GLAY_Box * query, 
   const GLAY_AnchorIndex * ix = s->anchors;
   const GLAY_Box * best = NULL;
   size_t best_at = 0;
-  for (const GLAY_Box * a = glay_box_parent(query); a; a = glay_box_parent(a)) {
-    if (!glay_box_anonymous(a) && style_of(a) && named(s, a, query, name, length, context) && indexed(ix, a) &&
+  for (const GLAY_Box * a = declaring(s, glay_box_parent(query), false); a; a = declaring(s, glay_box_parent(a), false)) {
+    if (named(s, a, query, name, length, context) && indexed(ix, a) &&
         laid_out_before(s, a, query)) {
       return a;
     }

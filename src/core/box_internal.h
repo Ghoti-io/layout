@@ -72,6 +72,32 @@ void glay__box_set_style(GLAY_Box * box, const void * style, uint64_t style_vers
    inline box around it); the inline box it broke, the innermost one, still positions it (CSS 2 §9.4.3). */
 void glay__box_set_split_in(GLAY_Box * box, const GLAY_Box * inline_box);
 const GLAY_Box * glay__box_split_in(const GLAY_Box * box);
+
+/** What walks up a box's ancestors have answered for it, kept so that asking it of every box of a chain walks the chain
+    once: a walk ends at the first ancestor that already knows. An answer holds while its key matches the walk's, so it
+    needs no clearing. */
+typedef struct GLAY_AncestorMemo {
+  uint64_t sum_pass;        ///< The walk `sum` belongs to (glay__box_new_pass()).
+  GLAY_LogicalOffset sum;   ///< What `position: relative` moves it, with the inline boxes it is in.
+  uint64_t sticky_pass;     ///< The walk `sticky` belongs to.
+  const GLAY_Box * sticky;  ///< The nearest sticky inline box, itself or around it; NULL: none.
+  uint64_t at_pass;         ///< The walk `at` belongs to.
+  size_t at;                ///< Its fragment's index in the line being marked.
+  uint64_t column_epoch;    ///< The tree's epoch `column` was found in.
+  const GLAY_Box * column;  ///< The nearest ruby text in a column, itself or around it; NULL: none.
+  uint64_t named_epoch;     ///< The tree's epoch `named` was found in.
+  const GLAY_Box * named;   ///< The nearest box, itself or around it, with an `anchor-name`; NULL: none.
+  uint64_t scope_epoch;     ///< The tree's epoch `scope` was found in.
+  const GLAY_Box * scope;   ///< The nearest box, itself or around it, with an `anchor-scope`; NULL: none.
+} GLAY_AncestorMemo;
+
+GLAY_AncestorMemo * glay__box_memo(const GLAY_Box * box);
+
+/** A key no earlier walk of `box`'s tree had. */
+uint64_t glay__box_new_pass(const GLAY_Box * box);
+
+/** Changes whenever a box of the tree is added, moved or restyled, and is never zero. */
+uint64_t glay__box_epoch(const GLAY_Box * box);
 /* An absolutely or fixed positioned box (CSS Positioned Layout 3), and what its outer display was before it was
    blockified, which says where it would have been in flow (CSS 2 §10.6.4). */
 typedef enum GLAY_OutOfFlowBox {

@@ -160,6 +160,22 @@ TEST(Position, RelativeInlineBoxesMoveTheirContent) {
   EXPECT_EQ(s.at(p.el("#after")), R(0, 20, 20, 10));
 }
 
+// Each box is moved by every relative inline box it is in, at whatever depth, and whichever of them are asked about
+// first.
+TEST(Position, EveryRelativeInlineBoxAroundOneMovesIt) {
+  Page p("<div id=d><span id=a><span id=b><span id=c><span id=e><b id=deep></b></span> <b id=in-c></b></span>"
+         " <b id=in-b></b></span> <b id=in-a></b></span></div>",
+      std::string(kBase) + "span{position:relative}#a{left:1px;top:1px}#b{left:2px;top:2px}#c{left:4px;top:4px}"
+                           "#e{left:8px;top:8px}b{display:inline-block;width:10px;height:10px}");
+  Context cx(p);
+  Seen s;
+  ASSERT_NO_FATAL_FAILURE(s.lay(cx));
+  EXPECT_EQ(s.at(p.el("#deep")), R(15, 15, 10, 10));
+  EXPECT_EQ(s.at(p.el("#in-c")), R(27, 7, 10, 10));
+  EXPECT_EQ(s.at(p.el("#in-b")), R(43, 3, 10, 10));
+  EXPECT_EQ(s.at(p.el("#in-a")), R(61, 1, 10, 10));
+}
+
 // "Anonymous block boxes are ignored when resolving percentage values" (CSS 2 §9.2.1.1).
 TEST(Position, AnAnonymousBlockIsNoPercentageBasis) {
   Page p("<div id=d><b id=b></b><div></div></div>",

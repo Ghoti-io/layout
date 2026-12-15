@@ -30,6 +30,8 @@
 #include "../small_stack.h"
 #include "../test_helpers.h"
 
+#include <algorithm>
+#include <ctime>
 #include <string>
 #include <vector>
 
@@ -212,6 +214,45 @@ TEST(Depth, NestedInlineBlocks) {
 
 TEST(Depth, NestedInlineBoxes) {
   lay_chain("#a{display:inline}", {"#a"}, 20);
+}
+
+// Each inline box moved by itself and by every one around it, or stuck with them.
+TEST(Depth, NestedRelativeInlineBoxes) {
+  lay_chain("#a{display:inline;position:relative;left:1px}", {"#a"}, 20);
+}
+
+TEST(Depth, NestedStickyInlineBoxes) {
+  lay_chain("#a{display:inline;position:sticky;left:0;top:0}", {"#a"}, 20);
+}
+
+// A block at the bottom of inline boxes splits every one of them.
+TEST(Depth, ABlockInsideNestedInlineBoxes) {
+  lay_chain("#a{display:inline;position:relative;top:1px}#b{display:block}", {"#a", "#a", "#a", "#b"}, 0);
+}
+
+/* The processor time of the fastest of three layouts, with their paint lists, of a chain `depth` elements deep. */
+static double chain_seconds(const std::string & sheet, size_t depth) {
+  Page p("<div id=a></div>", "body{font:10px/10px Ahem}" + sheet);
+  Chain chain(p, {"#a"}, depth);
+  double best = 0;
+  for (int i = 0; i < 3; i++) {
+    Context cx(p);
+    std::clock_t before = std::clock();
+    lay_on(cx, chain.deepest(), 0, kStack);
+    double took = static_cast<double>(std::clock() - before) / CLOCKS_PER_SEC;
+    best = i ? std::min(best, took) : took;
+  }
+  return best;
+}
+
+// What an element asks of its ancestors it asks once, not once for each element below them: eight times the depth costs
+// about eight times as much, not the sixty-four that a walk up the chain at every element would.
+TEST(Depth, LayoutTimeGrowsAsTheDepthDoes) {
+  for (const char * sheet : {"#a{display:block}", "#a{display:inline}", "#a{display:inline;position:relative;left:1px}",
+           "#a{display:inline;position:sticky;left:0}"}) {
+    double shallow = chain_seconds(sheet, kDepth / 25);
+    EXPECT_LT(chain_seconds(sheet, kDepth / 25 * 8), 24 * shallow) << sheet << ": " << shallow << " s at the shallow end";
+  }
 }
 
 // Blocks with a percentage width and a transform, and clipping ones, on the way down.

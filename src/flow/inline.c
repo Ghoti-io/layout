@@ -2468,43 +2468,63 @@ static bool reads_column(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_St
   return false;
 }
 
-bool glay__inline_in_column(const GLAY_InlineEnv * env, const GLAY_Box * box) {
-  for (const GLAY_Box * a = box ? glay_box_parent(box) : NULL; a && glay_box_mode(a) == &env->inline_mode; a = glay_box_parent(a)) {
-    GLAY_RubyRole role = glay__ruby_role(env, a);
-    const GLAY_Box * level = role == GLAY_RUBY_TEXT ? glay_box_parent(a) : role == GLAY_RUBY_TEXT_CONTAINER ? a : NULL;
-    const GMARK_CSS_Computed_Style * s = level ? (const GMARK_CSS_Computed_Style *)glay_box_style(level) : NULL;
-    GMARK_CSS_Flow f;
-    GLAYINLINE_AnnotationPosition pos;
-    if (!s) {
-      continue;
+/* Whether inline box `a` is ruby annotation text that stands in a column. */
+static bool column_text(const GLAY_InlineEnv * env, const GLAY_Box * a, GLAY_RubyRole * role) {
+  const GLAY_Box * level;
+  const GMARK_CSS_Computed_Style * s;
+  GMARK_CSS_Flow f;
+  GLAYINLINE_AnnotationPosition pos;
+  *role = glay__ruby_role(env, a);
+  level = *role == GLAY_RUBY_TEXT ? glay_box_parent(a) : *role == GLAY_RUBY_TEXT_CONTAINER ? a : NULL;
+  s = level ? (const GMARK_CSS_Computed_Style *)glay_box_style(level) : NULL;
+  if (!s) {
+    return false;
+  }
+  f = gmark_css_computed_flow(s);
+  return taken(read_ruby_position(env, s, vertical_flow(&f), &pos)) && pos == GLAYINLINE_ANNOTATION_INTER_CHARACTER;
+}
+
+/* The nearest such box from `from` up through the inline boxes; NULL for none. */
+static const GLAY_Box * column_around(const GLAY_InlineEnv * env, const GLAY_Box * from) {
+  const GLAY_Box * x, * found = NULL;
+  uint64_t epoch;
+  if (!from || glay_box_mode(from) != &env->inline_mode) {
+    return NULL;
+  }
+  epoch = glay__box_epoch(from);
+  for (x = from; x && glay_box_mode(x) == &env->inline_mode; x = glay_box_parent(x)) {
+    const GLAY_AncestorMemo * m = glay__box_memo(x);
+    GLAY_RubyRole role;
+    if (m->column_epoch == epoch) {
+      found = m->column;
+      break;
     }
-    f = gmark_css_computed_flow(s);
-    if (taken(read_ruby_position(env, s, vertical_flow(&f), &pos)) && pos == GLAYINLINE_ANNOTATION_INTER_CHARACTER) {
-      return true;
+    if (column_text(env, x, &role)) {
+      found = x;
+      break;
     }
   }
-  return false;
+  for (const GLAY_Box * y = from; y != x; y = glay_box_parent(y)) {
+    GLAY_AncestorMemo * m = glay__box_memo(y);
+    m->column_epoch = epoch;
+    m->column = found;
+  }
+  return found;
+}
+
+bool glay__inline_in_column(const GLAY_InlineEnv * env, const GLAY_Box * box) {
+  return box && column_around(env, glay_box_parent(box));
 }
 
 const GLAY_Box * glay__inline_column_of(const GLAY_InlineEnv * env, const GLAY_Box * box) {
   const GLAY_Box * key = NULL, * below = NULL;
-  for (const GLAY_Box * a = box ? glay_box_parent(box) : NULL; a && glay_box_mode(a) == &env->inline_mode; a = glay_box_parent(a)) {
-    GLAY_RubyRole role = glay__ruby_role(env, a);
-    const GLAY_Box * level = role == GLAY_RUBY_TEXT ? glay_box_parent(a) : role == GLAY_RUBY_TEXT_CONTAINER ? a : NULL;
-    const GMARK_CSS_Computed_Style * s = level ? (const GMARK_CSS_Computed_Style *)glay_box_style(level) : NULL;
-    GMARK_CSS_Flow f;
-    GLAYINLINE_AnnotationPosition pos;
-    if (!s) {
-      continue;
+  for (const GLAY_Box * a = box ? column_around(env, glay_box_parent(box)) : NULL; a;
+       a = column_around(env, glay_box_parent(a))) {
+    /* The outermost annotation: the `rt`, where the container round it is its own. */
+    if (!(glay__ruby_role(env, a) == GLAY_RUBY_TEXT_CONTAINER && below && glay_box_parent(below) == a && key == below)) {
+      key = a;
     }
-    f = gmark_css_computed_flow(s);
-    if (taken(read_ruby_position(env, s, vertical_flow(&f), &pos)) && pos == GLAYINLINE_ANNOTATION_INTER_CHARACTER) {
-      /* The outermost annotation: the `rt`, where the container round it is its own. */
-      if (!(role == GLAY_RUBY_TEXT_CONTAINER && below && glay_box_parent(below) == a && key == below)) {
-        key = a;
-      }
-      below = a;
-    }
+    below = a;
   }
   return key;
 }
@@ -10322,27 +10342,44 @@ static GLAY_Result boxes_on_line(Build * b, const LineView * v, size_t from, dou
   return r;
 }
 
-/* Marks child `i` of the line `fb`, of `box`, where it or an inline box it is in is sticky: its own constraint, and the
-   shift of the innermost sticky inline box around it, whose fragment on the line came before it. */
-static GLAY_Result mark_line_sticky(const Build * b, const GLAY_Box * stop, GLAY_FragmentBuilder * fb, size_t i,
-    const GLAY_Box * box, GLAY_Error * error) {
-  GLAY_Result r;
-  for (const GLAY_Box * x = glay_box_parent(box); x && x != stop && glay__inline_level(b->env, x); x = glay_box_parent(x)) {
-    if (glay_box_anonymous(x) ||
-        glay__position(b->env->flow, (const GMARK_CSS_Computed_Style *)glay_box_style(x)) != GLAY_POSITION_STICKY) {
-      continue;
+/* The nearest sticky inline box around `box`, inside `stop`; NULL for none. */
+static const GLAY_Box * sticky_around(const Build * b, const GLAY_Box * stop, const GLAY_Box * box, uint64_t pass) {
+  const GLAY_Box * up = glay_box_parent(box), * x, * found = NULL;
+  for (x = up; x && x != stop && glay__inline_level(b->env, x); x = glay_box_parent(x)) {
+    const GLAY_AncestorMemo * m = glay__box_memo(x);
+    if (m->sticky_pass == pass) {
+      found = m->sticky;
+      break;
     }
-    for (size_t k = i; k-- > 0;) {
-      GLAY_LogicalOffset at;
-      if (glay_fragment_box(glay__fragment_builder_child(fb, k, &at)) == x) {
-        if ((r = glay__fragment_builder_follow_sticky(fb, i, k, error)) != GLAY_OK) {
-          return r;
-        }
-        break;
-      }
+    if (!glay_box_anonymous(x) &&
+        glay__position(b->env->flow, (const GMARK_CSS_Computed_Style *)glay_box_style(x)) == GLAY_POSITION_STICKY) {
+      found = x;
+      break;
     }
-    break;
   }
+  for (const GLAY_Box * y = up; y != x; y = glay_box_parent(y)) {
+    GLAY_AncestorMemo * m = glay__box_memo(y);
+    m->sticky_pass = pass;
+    m->sticky = found;
+  }
+  return found;
+}
+
+/* Marks child `i` of the line `fb`, of `box`, where it or an inline box it is in is sticky: its own constraint, and the
+   shift of the innermost sticky inline box around it, whose fragment on the line came before it. The children before it
+   have noted their indices at their boxes under `pass`. */
+static GLAY_Result mark_line_sticky(const Build * b, const GLAY_Box * stop, GLAY_FragmentBuilder * fb, size_t i,
+    const GLAY_Box * box, uint64_t pass, GLAY_Error * error) {
+  GLAY_Result r;
+  const GLAY_Box * around = sticky_around(b, stop, box, pass);
+  GLAY_AncestorMemo * m;
+  if (around && glay__box_memo(around)->at_pass == pass &&
+      (r = glay__fragment_builder_follow_sticky(fb, i, glay__box_memo(around)->at, error)) != GLAY_OK) {
+    return r;
+  }
+  m = glay__box_memo(box);
+  m->at_pass = pass;
+  m->at = i;
   /* A text run's style is its element's, none of whose box properties are its own. */
   return glay_box_anonymous(box) || glay_box_mode(box) == &b->env->text_mode ? GLAY_OK
       : glay__mark_sticky(b->env->flow, b->a, (const GMARK_CSS_Computed_Style *)glay_box_style(box), b->env->inset.flow,
@@ -10352,6 +10389,7 @@ static GLAY_Result mark_line_sticky(const Build * b, const GLAY_Box * stop, GLAY
 /* The fragments `fb` holds that `position: relative` moves (CSS Positioned Layout 3, 3.3): each by its box's insets and
    those of the inline boxes it is in, up to `stop`. The text of a moved inline box goes with it. */
 static GLAY_Result move_relative(const Build * b, const GLAY_Box * stop, GLAY_FragmentBuilder * fb, GLAY_Error * error) {
+  uint64_t pass = 0;
   for (size_t i = 0; i < glay__fragment_builder_child_count(fb); i++) {
     GLAY_LogicalOffset at, d = {glay_unit_zero(), glay_unit_zero()};
     const GLAY_Box * box = glay_fragment_box(glay__fragment_builder_child(fb, i, &at));
@@ -10359,7 +10397,10 @@ static GLAY_Result move_relative(const Build * b, const GLAY_Box * stop, GLAY_Fr
     if (!box) {
       continue;
     }
-    if ((r = glay__relative_chain(b->env->flow, b->env, box, stop, &b->env->inset, &d, b->clamped, error)) != GLAY_OK) {
+    if (!pass) {
+      pass = glay__box_new_pass(box);
+    }
+    if ((r = glay__relative_chain(b->env->flow, b->env, box, stop, &b->env->inset, pass, &d, b->clamped, error)) != GLAY_OK) {
       return r;
     }
     glay__fragment_builder_move_child(fb, i, d, b->clamped);
@@ -10374,7 +10415,7 @@ static GLAY_Result move_relative(const Build * b, const GLAY_Box * stop, GLAY_Fr
         glay__fragment_builder_set_child_insets(fb, i, sides, inset);
       }
     }
-    if ((r = mark_line_sticky(b, stop, fb, i, box, error)) != GLAY_OK) {
+    if ((r = mark_line_sticky(b, stop, fb, i, box, pass, error)) != GLAY_OK) {
       return r;
     }
   }
@@ -10385,6 +10426,7 @@ static GLAY_Result move_relative(const Build * b, const GLAY_Box * stop, GLAY_Fr
 static GLAY_Result move_runs(const Build * b, const GLAY_Box * stop, LineRef * ref, GLAY_Error * error) {
   const Holder * h = ref->h;
   const GLAYINLINE_Line * l;
+  uint64_t pass = 0;
   if (!h->span_boxes) {
     return GLAY_OK;
   }
@@ -10396,7 +10438,10 @@ static GLAY_Result move_runs(const Build * b, const GLAY_Box * stop, LineRef * r
     if (!box) {
       continue;
     }
-    if ((r = glay__relative_chain(b->env->flow, b->env, box, stop, &b->env->inset, &d, b->clamped, error)) != GLAY_OK) {
+    if (!pass) {
+      pass = glay__box_new_pass(box);
+    }
+    if ((r = glay__relative_chain(b->env->flow, b->env, box, stop, &b->env->inset, pass, &d, b->clamped, error)) != GLAY_OK) {
       return r;
     }
     if (!glay_unit_cmp(d.inline_offset, glay_unit_zero()) && !glay_unit_cmp(d.block_offset, glay_unit_zero())) {
@@ -11171,6 +11216,7 @@ static GLAY_Result overflow_line(const Para * p, const Emit * em, const GMARK_CS
   for (size_t k = 0; k < l->run_count; k++) {
     glyphs += l->runs[k].glyph_count;
   }
+  uint64_t pass = 0;
   for (size_t k = 0; k < l->run_count; k++) {
     size_t atom = p->b.info[l->runs[k].span].atom;
     const GLAY_Fragment * f = atom != SIZE_MAX ? p->b.atoms[atom].fragment : NULL;
@@ -11179,9 +11225,12 @@ static GLAY_Result overflow_line(const Para * p, const Emit * em, const GMARK_CS
     GLAY_LogicalOffset d = {glay_unit_zero(), glay_unit_zero()};
     double moved = 0;
     GLAY_Result r;
+    if (box && !pass) {
+      pass = glay__box_new_pass(box);
+    }
     if (box &&
-        (r = glay__relative_chain(p->b.env->flow, p->b.env, box, p->b.env->inset_owner, &p->b.env->inset, &d, p->b.clamped,
-             error)) != GLAY_OK) {
+        (r = glay__relative_chain(p->b.env->flow, p->b.env, box, p->b.env->inset_owner, &p->b.env->inset, pass, &d,
+             p->b.clamped, error)) != GLAY_OK) {
       return r;
     }
     moved = glay_unit_to_px(d.inline_offset) * (far_start(flow) ? -1 : 1);
@@ -11935,8 +11984,8 @@ static GLAY_Result oof_send(const Para * p, Emit * em, const OofAnchor * an, con
   const GLAY_InlineEnv * env = p->b.env;
   GLAY_Oof e;
   GLAY_Result r;
-  if ((r = glay__relative_chain(env->flow, env, an->box, env->inset_owner, &env->inset, &rect.offset, clamped, error)) !=
-      GLAY_OK) {
+  if ((r = glay__relative_chain(env->flow, env, an->box, env->inset_owner, &env->inset, glay__box_new_pass(an->box),
+           &rect.offset, clamped, error)) != GLAY_OK) {
     return r;
   }
   memset(&e, 0, sizeof e);

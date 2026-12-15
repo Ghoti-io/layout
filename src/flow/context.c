@@ -2362,6 +2362,9 @@ typedef struct Frame {
   /* CSS Overflow 5. A scroll container's frame: its ::scroll-marker-group box, NULL for none, to which the markers of
      what it scrolls go, with what that box's own frame would keep between them. */
   bool scroller;    /* its box is a scroll container */
+  /* marker_scroller()'s answer for a box below this frame, by the box's position (static, absolute, fixed); unset 0,
+     otherwise 2 more than the index, or 1 for none. */
+  size_t marker[3];
   bool group_after; /* the group follows it, so its counter properties take effect as the frame is left */
   GLAY_Pseudo group_pseudo;
   GLAY_Box * group, * group_anon;
@@ -4248,35 +4251,69 @@ static GLAY_Result scroll_group_left(GLAY_Context * c, const Frame * f, GLAY_Err
   return glay__counters_pseudo(c->counters, &c->props, &g, &nonempty, error);
 }
 
-/* The frame, below `below`, of the nearest ancestor scroll container of an element positioned `at` (in the top layer:
-   `top`), along its chain of containing blocks, which is what scrolls it; SIZE_MAX for none. */
-static size_t marker_scroller(const GLAY_Context * c, size_t below, GLAY_Position at, bool top) {
-  for (size_t i = below; i-- > 0;) {
-    const Frame * f = &c->frames[i];
-    bool absolute = false, fixed = false;
-    if (!f->box) {
-      continue; /* `display: contents` */
-    }
-    if (at == GLAY_POSITION_ABSOLUTE || at == GLAY_POSITION_FIXED) {
-      if (top && i) {
-        continue; /* its containing block is the initial one or the viewport */
-      }
-      if (i) {
-        glay__oof_contains(&c->props, f->box, f->kind == FRAME_INLINE, &absolute, &fixed);
-        if (!(at == GLAY_POSITION_ABSOLUTE ? absolute : fixed)) {
-          continue;
-        }
-      }
-      else if (at == GLAY_POSITION_FIXED) {
-        return SIZE_MAX; /* fixed to the viewport, which does not scroll it */
-      }
-    }
-    if (f->scroller) {
-      return i;
-    }
-    at = glay__position(&c->props, f->style);
+/* How a position chooses the containing blocks it is scrolled with: 0 in flow, 1 absolute, 2 fixed. */
+static int marker_class(GLAY_Position at) {
+  return at == GLAY_POSITION_ABSOLUTE ? 1 : at == GLAY_POSITION_FIXED ? 2 : 0;
+}
+
+/* One step of marker_scroller(), at frame `i` for a box of class `*cls`: true with the answer in `*found` (SIZE_MAX for
+   none), or false with the class to go on with. */
+static bool marker_step(const GLAY_Context * c, size_t i, int * cls, size_t * found) {
+  const Frame * f = &c->frames[i];
+  bool absolute = false, fixed = false;
+  if (!f->box) {
+    return false; /* `display: contents` */
   }
-  return SIZE_MAX;
+  if (*cls) {
+    if (i) {
+      glay__oof_contains(&c->props, f->box, f->kind == FRAME_INLINE, &absolute, &fixed);
+      if (!(*cls == 1 ? absolute : fixed)) {
+        return false;
+      }
+    }
+    else if (*cls == 2) {
+      *found = SIZE_MAX; /* fixed to the viewport, which does not scroll it */
+      return true;
+    }
+  }
+  if (f->scroller) {
+    *found = i;
+    return true;
+  }
+  *cls = marker_class(glay__position(&c->props, f->style));
+  return false;
+}
+
+/* The frame, below `below`, of the nearest ancestor scroll container of an element positioned `at` (in the top layer:
+   `top`), along its chain of containing blocks, which is what scrolls it; SIZE_MAX for none. Each frame the walk passes
+   keeps the answer, so that the walks of a deep tree's elements end at their parents. */
+static size_t marker_scroller(GLAY_Context * c, size_t below, GLAY_Position at, bool top) {
+  int cls = marker_class(at);
+  size_t found = SIZE_MAX, i = below, end;
+  if (top && cls) {
+    /* Its containing block is the initial one or the viewport. */
+    return cls == 1 && c->frames[0].box && c->frames[0].scroller ? 0 : SIZE_MAX;
+  }
+  while (i) {
+    const Frame * f = &c->frames[i - 1];
+    if (f->marker[cls]) {
+      found = f->marker[cls] == 1 ? SIZE_MAX : f->marker[cls] - 2;
+      break;
+    }
+    if (marker_step(c, --i, &cls, &found)) {
+      break;
+    }
+  }
+  end = i;
+  cls = marker_class(at);
+  for (i = below; i > end; i--) {
+    size_t ignored;
+    c->frames[i - 1].marker[cls] = found == SIZE_MAX ? 1 : found + 2;
+    if (marker_step(c, i - 1, &cls, &ignored)) {
+      break;
+    }
+  }
+  return found;
 }
 
 /* The ::scroll-marker of the element `origin` (of pseudo-element `owner`, style `style`, and position `position`, in
