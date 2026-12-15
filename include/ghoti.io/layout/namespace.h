@@ -157,6 +157,7 @@
 #define glay_context_layout_embedded GHOTIIO_LAYOUT(glay_context_layout_embedded)
 #define glay_context_options_default GHOTIIO_LAYOUT(glay_context_options_default)
 #define glay_context_paint_list GHOTIIO_LAYOUT(glay_context_paint_list)
+#define glay_fragment_padding GHOTIIO_LAYOUT(glay_fragment_padding)
 #define glay_fragment_line_text GHOTIIO_LAYOUT(glay_fragment_line_text)
 #define glay_text_run GHOTIIO_LAYOUT(glay_text_run)
 #define glay_text_leader GHOTIIO_LAYOUT(glay_text_leader)

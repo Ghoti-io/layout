@@ -45,6 +45,7 @@
 #include <ghoti.io/layout/macros.h>
 #include <ghoti.io/layout/markup_tree.h>
 #include <ghoti.io/layout/paint.h>
+#include <ghoti.io/layout/paint_box.h>
 #include <ghoti.io/layout/paint_text.h>
 #include <ghoti.io/layout/refusal.h>
 #include <ghoti.io/layout/run.h>
