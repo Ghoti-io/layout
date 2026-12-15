@@ -160,6 +160,30 @@ TEST(Paint, AContextIsPaintedInTheSpecifiedSteps) {
       "[under bg-under under] bg-b text-b (pos bg-pos pos) [up bg-up up]");
 }
 
+// Text is moved by every relative inline box it is in. The first run of the line is the innermost box's, which asks
+// about every box above it before the others do; the items are listed outermost first.
+TEST(Paint, TextIsMovedByEveryRelativeInlineBoxAroundIt) {
+  Page p("<p id=p><span id=a><span id=b><span id=c><span id=e>EE</span>c</span>b</span>a</span></p>",
+      std::string(kBase) + "p{margin:0}span{position:relative}#a{left:1px;top:1px}#b{left:2px;top:2px}"
+                           "#c{left:4px;top:4px}#e{left:8px;top:8px}");
+  Context cx(p);
+  Painted painted;
+  ASSERT_NO_FATAL_FAILURE(painted.paint(cx, p, {"p"}));
+  std::vector<Rect> runs;
+  for (size_t i = 0; i < glay_paint_list_count(painted.list); i++) {
+    const GLAY_PaintItem * it = glay_paint_list_item(painted.list, i);
+    if (it->kind == GLAY_PAINT_TEXT) {
+      runs.push_back(R(glay_unit_to_px(it->rect.x), glay_unit_to_px(it->rect.y), glay_unit_to_px(it->rect.width),
+          glay_unit_to_px(it->rect.height)));
+    }
+  }
+  ASSERT_EQ(runs.size(), 4u);
+  EXPECT_EQ(runs[3], R(15, 15, 20, 10));
+  EXPECT_EQ(runs[2], R(27, 7, 10, 10));
+  EXPECT_EQ(runs[1], R(33, 3, 10, 10));
+  EXPECT_EQ(runs[0], R(41, 1, 10, 10));
+}
+
 // Each item names the step of the algorithm it is drawn in.
 TEST(Paint, ItemsNameTheirStep) {
   Page p("<div id=up></div><div id=pos></div><div id=b>X</div><div id=under></div>",

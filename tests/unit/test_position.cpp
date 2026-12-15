@@ -176,6 +176,21 @@ TEST(Position, EveryRelativeInlineBoxAroundOneMovesIt) {
   EXPECT_EQ(s.at(p.el("#in-a")), R(61, 1, 10, 10));
 }
 
+// Blocks that break nested relative inline boxes are moved by each box they were split out of, the first of them by the
+// innermost, so that the walk up from it passes every box above before the others ask.
+TEST(Position, EveryRelativeInlineBoxABlockWasSplitOutOfMovesIt) {
+  Page p("<div id=d><span id=a><span id=b><span id=c><span id=e><div id=x></div></span><div id=y></div></span>"
+         "<div id=z></div></span></span></div>",
+      std::string(kBase) + "span{position:relative}#a{left:1px;top:1px}#b{left:2px;top:2px}#c{left:4px;top:4px}"
+                           "#e{left:8px;top:8px}div div{height:10px}");
+  Context cx(p);
+  Seen s;
+  ASSERT_NO_FATAL_FAILURE(s.lay(cx));
+  EXPECT_EQ(s.at(p.el("#x")), R(15, 15, 800, 10));
+  EXPECT_EQ(s.at(p.el("#y")), R(7, 17, 800, 10));
+  EXPECT_EQ(s.at(p.el("#z")), R(3, 23, 800, 10));
+}
+
 // "Anonymous block boxes are ignored when resolving percentage values" (CSS 2 §9.2.1.1).
 TEST(Position, AnAnonymousBlockIsNoPercentageBasis) {
   Page p("<div id=d><b id=b></b><div></div></div>",

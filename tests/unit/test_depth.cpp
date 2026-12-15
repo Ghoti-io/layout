@@ -31,7 +31,7 @@
 #include "../test_helpers.h"
 
 #include <algorithm>
-#include <ctime>
+#include <chrono>
 #include <string>
 #include <vector>
 
@@ -180,10 +180,10 @@ const size_t kMarkupStack = 64 * 1024;
 
 /* A chain of elements under the body, their tags taken from `tags` in turn, the innermost holding "XX". Built through
    the tree, since an HTML parser is free to stop nesting. */
-GMARK_Tree_Node * chain(Page & p, const std::vector<const char *> & tags) {
+GMARK_Tree_Node * chain(Page & p, const std::vector<const char *> & tags, size_t depth = kMarkupDepth) {
   GMARK_Tree_Node * parent = p.el("body");
   GMARK_Tree_Node * node = nullptr;
-  for (size_t i = 0; i < kMarkupDepth; i++) {
+  for (size_t i = 0; i < depth; i++) {
     EXPECT_EQ(gmark_tree_create_element(p.markup, GMARK_TREE_NS_HTML, nullptr, tags[i % tags.size()], &node), GMARK_TREE_OK);
     EXPECT_EQ(gmark_tree_append_child(parent, node), GMARK_TREE_OK);
     parent = node;
@@ -194,9 +194,9 @@ GMARK_Tree_Node * chain(Page & p, const std::vector<const char *> & tags) {
   return node;
 }
 
-void lay_markup(const std::string & sheet, const std::vector<const char *> & tags) {
+void lay_markup(const std::string & sheet, const std::vector<const char *> & tags, size_t depth = kMarkupDepth) {
   Page p("", "body{font:10px/10px Ahem}" + sheet);
-  GMARK_Tree_Node * n = chain(p, tags);
+  GMARK_Tree_Node * n = chain(p, tags, depth);
   p.sync();
   Context cx(p);
   lay_on(cx, n, 0, kMarkupStack);
@@ -230,28 +230,30 @@ TEST(Depth, ABlockInsideNestedInlineBoxes) {
   lay_chain("#a{display:inline;position:relative;top:1px}#b{display:block}", {"#a", "#a", "#a", "#b"}, 0);
 }
 
-/* The processor time of the fastest of three layouts, with their paint lists, of a chain `depth` elements deep. */
+/* The seconds the fastest of three layouts, with their paint lists, of a chain `depth` elements deep took, on the clock
+   of the wall: each runs in a child process, which a processor clock of this one would not count. */
 static double chain_seconds(const std::string & sheet, size_t depth) {
   Page p("<div id=a></div>", "body{font:10px/10px Ahem}" + sheet);
   Chain chain(p, {"#a"}, depth);
   double best = 0;
   for (int i = 0; i < 3; i++) {
     Context cx(p);
-    std::clock_t before = std::clock();
+    std::chrono::steady_clock::time_point before = std::chrono::steady_clock::now();
     lay_on(cx, chain.deepest(), 0, kStack);
-    double took = static_cast<double>(std::clock() - before) / CLOCKS_PER_SEC;
+    double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - before).count();
     best = i ? std::min(best, took) : took;
   }
   return best;
 }
 
 // What an element asks of its ancestors it asks once, not once for each element below them: eight times the depth costs
-// about eight times as much, not the sixty-four that a walk up the chain at every element would.
+// about eight times as much (twice that is allowed), not the sixty-four that a walk up the chain at every element would.
+// The shallow end is deep enough for such a walk to be a third of the time already.
 TEST(Depth, LayoutTimeGrowsAsTheDepthDoes) {
   for (const char * sheet : {"#a{display:block}", "#a{display:inline}", "#a{display:inline;position:relative;left:1px}",
            "#a{display:inline;position:sticky;left:0}"}) {
-    double shallow = chain_seconds(sheet, kDepth / 25);
-    EXPECT_LT(chain_seconds(sheet, kDepth / 25 * 8), 24 * shallow) << sheet << ": " << shallow << " s at the shallow end";
+    double shallow = chain_seconds(sheet, kDepth / 12);
+    EXPECT_LT(chain_seconds(sheet, kDepth / 12 * 8), 16 * shallow) << sheet << ": " << shallow << " s at the shallow end";
   }
 }
 
@@ -316,11 +318,14 @@ TEST(Depth, MatchParentAnchorsAlongTheChain) {
       {"div"});
 }
 
-// Anchors, and boxes positioned by them with options to try, all the way down.
+// Anchors, and boxes positioned by them with options to try, all the way down. A quarter of the depth of the others, 1000
+// on 64 KiB: each containing block indexes the anchors in it and each option tried styles what it holds again, so the
+// cost grows with the square of the depth (194 s at 4000 natively, over an hour under emulation), and a walk that took
+// 65 bytes of stack for each level would still overflow.
 TEST(Depth, AnchorsAlongTheChain) {
   lay_markup("div{anchor-name:--a;width:10px}b{position:absolute;position-anchor:--a;position-area:bottom right;"
              "position-try-fallbacks:flip-block;anchor-name:--a}",
-      {"div", "b"});
+      {"div", "b"}, kMarkupDepth / 4);
 }
 
 TEST(Depth, InlineBoxesInARubyAnnotation) {
