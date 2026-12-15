@@ -188,6 +188,22 @@ GLAY_API uint64_t glay_box_content_version(const GLAY_Box * box);
  */
 GLAY_API const char * glay_box_text(const GLAY_Box * box, size_t * length);
 
+/**
+ * @brief Where a box's text is in its text node: its text is the bytes of the node's data from `*offset` for as many as
+ * glay_box_text() has.
+ *
+ * A text run's is the whole of its node's text, or, where a `::first-letter` took part of it, the part before the
+ * letter, the letter's own box's or the rest after it, so that the offsets of a text node's boxes are what a range
+ * of the node's data (a selection, a `::highlight()`, a spelling error) is mapped to the boxes' text by. A box has none
+ * where its text is not a slice of one text node: generated content (`::before`, a marker, an `img`'s alternative
+ * text), and a first letter that took punctuation of one node and a letter of the next.
+ *
+ * @param node Receives the text node (the tree's own node, as the styled tree gave it); NULL when there is none. May be NULL.
+ * @param offset Receives the byte offset in that node's data; 0 when there is none. May be NULL.
+ * @return Whether the box's text is a slice of a text node's.
+ */
+GLAY_API bool glay_box_text_source(const GLAY_Box * box, const void ** node, size_t * offset);
+
 #ifdef __cplusplus
 }
 #endif

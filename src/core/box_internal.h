@@ -207,6 +207,10 @@ uint32_t glay__box_top(const GLAY_Box * box);
 bool glay__box_atomic_letter(const GLAY_Box * box);
 /* Set a box's generated text (box.h, glay_box_text()) to a copy of `length` bytes. ::GLAY_ERR_OOM leaves it as it was. */
 GLAY_Result glay__box_set_text(GLAY_Box * box, const char * utf8, size_t length, GLAY_Error * error);
+/* Say that the box's text is the `length` bytes at `offset` of text node `node`'s data (box.h, glay_box_text_source()); a
+   NULL node says it is not a slice of one. Setting the text again does not change it: whoever changes what the text is
+   changes this. */
+void glay__box_set_text_source(GLAY_Box * box, const void * node, size_t offset);
 /* What box generation found of a replaced box's content (design.md §12, replaced elements). */
 typedef struct GLAY_BoxReplaced {
   GLAY_Replaced content;  /* the caller's measurement, every field (an older caller's missing ones absent) */

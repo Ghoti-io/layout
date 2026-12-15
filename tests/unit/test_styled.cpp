@@ -137,6 +137,13 @@ GLAY_Result f_position_option(void *, GLAY_Node, GLAY_Pseudo, size_t * option, b
   return GLAY_OK;
 }
 
+GLAY_Result f_highlight_style(void *, GLAY_Node, GLAY_Highlight, const char *, size_t, GMARK_CSS_Computed_Style ** out,
+    uint64_t * version, GLAY_Error *) {
+  *out = nullptr;
+  *version = 0;
+  return GLAY_OK;
+}
+
 GLAY_Node f_top_layer(void *, size_t) {
   return nullptr;
 }
@@ -176,6 +183,7 @@ GLAY_StyledTree full(Fake * f) {
   t.tree_scope_parent = f_tree_scope_parent;
   t.position_option_style = f_position_option_style;
   t.position_option = f_position_option;
+  t.highlight_style = f_highlight_style;
   return t;
 }
 
@@ -207,6 +215,7 @@ void clear(GLAY_StyledTree & t, GLAY_StyledCallback cb) {
   case GLAY_STYLED_CB_TREE_SCOPE_PARENT: t.tree_scope_parent = nullptr; break;
   case GLAY_STYLED_CB_POSITION_OPTION_STYLE: t.position_option_style = nullptr; break;
   case GLAY_STYLED_CB_POSITION_OPTION: t.position_option = nullptr; break;
+  case GLAY_STYLED_CB_HIGHLIGHT_STYLE: t.highlight_style = nullptr; break;
   case GLAY_STYLED_CB_COUNT: break;
   }
 }
@@ -240,6 +249,7 @@ size_t size_before(GLAY_StyledCallback cb) {
   case GLAY_STYLED_CB_TREE_SCOPE_PARENT: return offsetof(GLAY_StyledTree, tree_scope_parent);
   case GLAY_STYLED_CB_POSITION_OPTION_STYLE: return offsetof(GLAY_StyledTree, position_option_style);
   case GLAY_STYLED_CB_POSITION_OPTION: return offsetof(GLAY_StyledTree, position_option);
+  case GLAY_STYLED_CB_HIGHLIGHT_STYLE: return offsetof(GLAY_StyledTree, highlight_style);
   case GLAY_STYLED_CB_COUNT: break;
   }
   return 0;
@@ -266,7 +276,7 @@ TEST(StyledTree, CallbackNames) {
   const char * want[] = {"root", "parent", "first_child", "next_sibling", "kind", "style", "text", "replaced", "html_name",
       "counter_style", "lang", "image", "html_rendering", "style_with_parents", "containers", "container_reads", "container_style",
       "feature_values", "media_assumed", "url_shape", "element_name", "top_layer", "implicit_anchor", "tree_scope_parent",
-      "position_option_style", "position_option"};
+      "position_option_style", "position_option", "highlight_style"};
   ASSERT_EQ(sizeof want / sizeof want[0], static_cast<size_t>(GLAY_STYLED_CB_COUNT));
   for (int i = 0; i < GLAY_STYLED_CB_COUNT; ++i) {
     EXPECT_STREQ(glay_styled_callback_name(static_cast<GLAY_StyledCallback>(i)), want[i]);
@@ -312,7 +322,7 @@ TEST(StyledTree, CheckNamesEachMissingCallback) {
         cb == GLAY_STYLED_CB_CONTAINER_STYLE || cb == GLAY_STYLED_CB_FEATURE_VALUES || cb == GLAY_STYLED_CB_MEDIA_ASSUMED ||
         cb == GLAY_STYLED_CB_URL_SHAPE || cb == GLAY_STYLED_CB_ELEMENT_NAME || cb == GLAY_STYLED_CB_TOP_LAYER ||
         cb == GLAY_STYLED_CB_IMPLICIT_ANCHOR || cb == GLAY_STYLED_CB_TREE_SCOPE_PARENT ||
-        cb == GLAY_STYLED_CB_POSITION_OPTION_STYLE || cb == GLAY_STYLED_CB_POSITION_OPTION) {
+        cb == GLAY_STYLED_CB_POSITION_OPTION_STYLE || cb == GLAY_STYLED_CB_POSITION_OPTION || cb == GLAY_STYLED_CB_HIGHLIGHT_STYLE) {
       EXPECT_EQ(got, GLAY_OK) << glay_styled_callback_name(cb) << " is optional";
       continue;
     }

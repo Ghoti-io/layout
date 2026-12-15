@@ -436,6 +436,126 @@ static GLAY_Result cb_style(void * user, GLAY_Node element, GLAY_Pseudo pseudo, 
   return GLAY_OK;
 }
 
+// CSSOM's "serialize an identifier" of the UTF-8 `name`, into `out` of `cap` bytes (not NUL-terminated); the length it
+// takes, which is more than `cap` where the room is short.
+static size_t serialize_ident(const char * name, size_t length, char * out, size_t cap) {
+  size_t n = 0;
+  static const char hex[] = "0123456789abcdef";
+#define PUT(ch) \
+  do { \
+    if (n < cap) { \
+      out[n] = (char)(ch); \
+    } \
+    n++; \
+  } while (0)
+  for (size_t i = 0; i < length; i++) {
+    unsigned char ch = (unsigned char)name[i];
+    bool digit = ch >= '0' && ch <= '9';
+    if (ch == 0) {
+      // U+FFFD
+      PUT(0xEF);
+      PUT(0xBF);
+      PUT(0xBD);
+    }
+    else if ((ch >= 1 && ch <= 0x1F) || ch == 0x7F || (digit && (i == 0 || (i == 1 && name[0] == '-')))) {
+      // a code point escape, with the space that ends it
+      PUT('\\');
+      if (ch >= 0x10) {
+        PUT(hex[ch >> 4]);
+      }
+      PUT(hex[ch & 15]);
+      PUT(' ');
+    }
+    else if (ch == '-' && length == 1) {
+      PUT('\\');
+      PUT('-');
+    }
+    else if (ch >= 0x80 || ch == '-' || ch == '_' || digit || (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z')) {
+      PUT(ch);
+    }
+    else {
+      PUT('\\');
+      PUT(ch);
+    }
+  }
+#undef PUT
+  return n;
+}
+
+// `::highlight(name)` and the others' selectors: in `buffer`, which the caller frees, of `*length` bytes; NULL when out of memory.
+static char * highlight_selector(const GLAY_MarkupTree * a, GLAY_Highlight highlight, const char * name, size_t name_length,
+    size_t * length) {
+  static const char prefix[] = "::highlight(";
+  const char * fixed = NULL;
+  switch (highlight) {
+  case GLAY_HIGHLIGHT_SELECTION: fixed = "::selection"; break;
+  case GLAY_HIGHLIGHT_TARGET_TEXT: fixed = "::target-text"; break;
+  case GLAY_HIGHLIGHT_SEARCH_TEXT: fixed = "::search-text"; break;
+  case GLAY_HIGHLIGHT_SPELLING_ERROR: fixed = "::spelling-error"; break;
+  case GLAY_HIGHLIGHT_GRAMMAR_ERROR: fixed = "::grammar-error"; break;
+  case GLAY_HIGHLIGHT_CUSTOM: break;
+  }
+  size_t need = fixed ? strlen(fixed) : sizeof prefix - 1 + serialize_ident(name, name_length, NULL, 0) + 1;
+  char * buffer = (char *)a->allocator->malloc_fn(a->allocator->ctx, need + 1);
+  if (!buffer) {
+    return NULL;
+  }
+  if (fixed) {
+    memcpy(buffer, fixed, need);
+  }
+  else {
+    memcpy(buffer, prefix, sizeof prefix - 1);
+    serialize_ident(name, name_length, buffer + sizeof prefix - 1, need - (sizeof prefix - 1) - 1);
+    buffer[need - 1] = ')';
+  }
+  buffer[need] = '\0';
+  *length = need;
+  return buffer;
+}
+
+static GLAY_Result cb_highlight_style(void * user, GLAY_Node element, GLAY_Highlight highlight, const char * name,
+    size_t name_length, GMARK_CSS_Computed_Style ** out, uint64_t * version, GLAY_Error * error) {
+  GLAY_MarkupTree * a = (GLAY_MarkupTree *)user;
+  if (!out || !version) {
+    return fail(error, GLAY_ERR_INVALID, "A style read needs an output and a version", NULL);
+  }
+  *out = NULL;
+  *version = 0;
+  if ((int)highlight < (int)GLAY_HIGHLIGHT_SELECTION || (int)highlight > (int)GLAY_HIGHLIGHT_CUSTOM) {
+    return fail(error, GLAY_ERR_INVALID, "A highlight kind is outside the enumeration", "highlight");
+  }
+  if (highlight == GLAY_HIGHLIGHT_CUSTOM && (!name || !name_length)) {
+    return fail(error, GLAY_ERR_INVALID, "A ::highlight() needs the name of its highlight", "name");
+  }
+  const GMARK_Tree_Node * n = (const GMARK_Tree_Node *)element;
+  if (gmark_tree_node_kind(n) != GMARK_TREE_KIND_ELEMENT) {
+    return fail(error, GLAY_ERR_INVALID, "A style is asked of an element, and this node is not one", "node");
+  }
+  size_t length = 0;
+  char * selector = highlight_selector(a, highlight, name, name_length, &length);
+  if (!selector) {
+    return fail(error, GLAY_ERR_OOM, "Out of memory naming a highlight pseudo-element", NULL);
+  }
+  const void * handle = gmark_css_markup_handle(n);
+  uint64_t v = 0;
+  GMARK_CSS_Computed_Style * s = NULL;
+  GMARK_CSS_Status st = gmark_cssom_document_computed_style_version(a->document, handle, selector, length, &v);
+  if (st == GMARK_CSS_OK) {
+    st = gmark_cssom_document_computed_style(a->document, handle, selector, length, &s);
+  }
+  a->allocator->free_fn(a->allocator->ctx, selector);
+  if (st != GMARK_CSS_OK) {
+    return markup_failed(a, st, error);
+  }
+  if ((v == 0) != (s == NULL)) {
+    gmark_css_computed_free(s);
+    return fail(error, GLAY_ERR_INTERNAL, "markup's style and its version disagree on whether there is a style", "markup");
+  }
+  *out = s;
+  *version = v;
+  return GLAY_OK;
+}
+
 // A style made from parents layout gives (gmark_cssom_document_computed_style_with_parents()): uncached, so its version is
 // the document's, which moves whenever anything it is made from may have.
 static GLAY_Result cb_style_with_parents(void * user, GLAY_Node element, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * parent,
@@ -1100,6 +1220,7 @@ GLAY_Result glay_markup_tree_create(const GLAY_MarkupTreeOptions * options, GLAY
   a->table.style_with_parents = cb_style_with_parents;
   a->table.position_option_style = cb_position_option_style;
   a->table.position_option = cb_position_option;
+  a->table.highlight_style = cb_highlight_style;
   a->table.top_layer = a->top_layer ? cb_top_layer : NULL;
   a->table.implicit_anchor = a->implicit_anchor ? cb_implicit_anchor : NULL;
   if (a->registry) {

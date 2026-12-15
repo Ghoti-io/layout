@@ -445,6 +445,11 @@ struct GLAY_Context {
      none. */
   GLAY_Box * fl_more, * fl_more_outer;
   const void * fl_more_style;
+  /* The text node whose data text_given() is making boxes of, and that data: a box made of a slice of it says where it is
+     (glay_box_text_source()). NULL while no text node's is. */
+  GLAY_Node text_node;
+  const char * text_base;
+  size_t text_base_length;
   Seen typo; /* the elements of the current box tree with boxes a restyle of them cannot find from their own: a
                 ::first-line or ::first-letter that sets anything, or a ::scroll-marker, ::scroll-marker-group or
                 ::scroll-button() */
@@ -2959,6 +2964,15 @@ static GLAY_Result block_pseudos(GLAY_Context * c, size_t fi, GLAY_Error * error
   return GLAY_OK;
 }
 
+/* Box `box`, whose text is the `len` bytes at `s`, says where in the text node being generated they are, when they are a
+   slice of its data; else that they are not. */
+static void text_source(GLAY_Context * c, GLAY_Box * box, const char * s, size_t len) {
+  /* (Compared as integers: `s` need not point into the same object.) */
+  uintptr_t base = (uintptr_t)c->text_base, at = (uintptr_t)s;
+  bool in = c->text_base && c->text_node && at >= base && at - base <= c->text_base_length && len <= c->text_base_length - (at - base);
+  glay__box_set_text_source(box, in ? c->text_node : NULL, in ? (size_t)(at - base) : 0);
+}
+
 /* The text of frame `fi` as a text run, in `style` (`*out`, when given, the run). */
 static GLAY_Result text_run(GLAY_Context * c, size_t fi, GLAY_Node n, const GMARK_CSS_Computed_Style * style, const char * s,
     size_t len, uint64_t version, GLAY_Box ** out, GLAY_Error * error) {
@@ -2972,7 +2986,11 @@ static GLAY_Result text_run(GLAY_Context * c, size_t fi, GLAY_Node n, const GMAR
   if (out) {
     *out = box;
   }
-  return glay__box_set_text(box, s, len, error);
+  if ((r = glay__box_set_text(box, s, len, error)) != GLAY_OK) {
+    return r;
+  }
+  text_source(c, box, s, len);
+  return GLAY_OK;
 }
 
 static GLAY_Result text_append(GLAY_Context * c, size_t fi, GLAY_Node n, const GMARK_CSS_Computed_Style * style, const char * s,
@@ -3114,6 +3132,7 @@ static GLAY_Result letter_more(GLAY_Context * c, size_t fi, const GMARK_CSS_Comp
   memcpy(buf + n0, s, end);
   r = glay__box_set_text(box, buf, n0 + end, error);
   c->a->free_fn(c->a->ctx, buf);
+  glay__box_set_text_source(box, NULL, 0); /* its text is now the data of two nodes */
   *taken = end;
   if (end == len) {
     c->fl_more = box;
@@ -3245,7 +3264,11 @@ static GLAY_Result letter_build(GLAY_Context * c, GLAY_Box * parent, const Place
     c->fl_more_outer = *out;
     c->fl_more_style = more;
   }
-  return glay__box_set_text(box, text, k, error);
+  if ((r = glay__box_set_text(box, text, k, error)) != GLAY_OK) {
+    return r;
+  }
+  text_source(c, box, text, k);
+  return GLAY_OK;
 }
 
 /* The punctuation waiting in text run `c->fl_punct` has a letter after it, in text `s` of `len` bytes (in `style`) of
@@ -3481,7 +3504,27 @@ static GLAY_Result text_styled(GLAY_Context * c, size_t fi, GLAY_Node n, const G
 }
 
 /* Text of `len` bytes in frame `fi`, as a text node of node `n` would be (an `img` that represents text gives its own). */
+static GLAY_Result text_given_in(GLAY_Context * c, size_t fi, GLAY_Node n, const GMARK_CSS_Computed_Style * style, const char * s,
+    size_t len, uint64_t version, GLAY_Error * error);
+
 static GLAY_Result text_given(GLAY_Context * c, size_t fi, GLAY_Node n, const GMARK_CSS_Computed_Style * style, const char * s,
+    size_t len, uint64_t version, GLAY_Error * error) {
+  GLAY_Result r;
+  /* The boxes it makes of the data of a text node say where in it their text is (glay_box_text_source()); the text of an
+     element's own (an `img`'s alternative text, a default summary's) is no node's data. */
+  if (c->tree->kind(c->tree->user, n) == GLAY_NODE_TEXT) {
+    c->text_node = n;
+    c->text_base = s;
+    c->text_base_length = len;
+  }
+  r = text_given_in(c, fi, n, style, s, len, version, error);
+  c->text_node = NULL;
+  c->text_base = NULL;
+  c->text_base_length = 0;
+  return r;
+}
+
+static GLAY_Result text_given_in(GLAY_Context * c, size_t fi, GLAY_Node n, const GMARK_CSS_Computed_Style * style, const char * s,
     size_t len, uint64_t version, GLAY_Error * error) {
   Frame * f = &c->frames[fi];
   const Frame * bf = &c->frames[f->block];
@@ -5806,6 +5849,12 @@ static GLAY_Result twin_extras(GLAY_Context * c, const GLAY_Box * o, GLAY_Box * 
   GLAY_Result r;
   if (text && (r = glay__box_set_text(t, text, n, error)) != GLAY_OK) {
     return r;
+  }
+  {
+    const void * source = NULL;
+    size_t at = 0;
+    glay_box_text_source(o, &source, &at);
+    glay__box_set_text_source(t, source, at);
   }
   if (glay__box_replaced(o) && (r = glay__box_set_replaced(t, glay__box_replaced(o), error)) != GLAY_OK) {
     return r;

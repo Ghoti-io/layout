@@ -431,7 +431,7 @@ by hand, in the same way.
 | Cyclic percentage: a percentage of a containing block's block size that is not definite | 3 | the CSS 2 rules (§10.5, §10.7), as in a layout; an orthogonal flow's inline-axis percentage is of its fallback available space (CSS Writing Modes 4, 7.3.1); built (3.5, 3.9a) |
 | Baseline alignment: inline-block (3), flex and grid (6), table (7); first and last baseline sets | 3, 6, 7 | |
 | The baseline model: `dominant-baseline`, `alignment-baseline` on inline boxes | 3 | built (3.9f): each box and atomic inline by its baseline set, from layout-inline's reading of its face (§12) |
-| Text decorations: propagation across inline boxes (3); geometry from the face, style and color (5) | 3, 5 | propagation built (3.3d): the decorating boxes of each text run, recorded with its line (§12) |
+| Text decorations: propagation across inline boxes (3); geometry from the face, style and color (5) | 3, 5 | propagation built (3.3d): the decorating boxes of each text run, recorded with its line; the boxes and styles that decorate a run, and their segments, are the text accessor's (5.1, §12) |
 | Overflow: scrollable overflow, scrollports, clipping, `scrollbar-gutter` | 3 | the scroll offset and the scrollbar thickness are the caller's environment |
 | Containment and `content-visibility`, size containment | 3 | containment changes intrinsic sizing |
 | Replaced content: natural sizes, `aspect-ratio`, `object-fit`, `object-position` | 3 | built (3.4): the caller measures replaced content, form controls included, through the styled tree's `replaced` and `image` (§12, "Replaced elements"); `object-fit` and `object-position` draw inside the box and are layout-paint's |
@@ -461,7 +461,7 @@ Painting's features are classified the same way, with layout-paint's steps:
 | Images: replaced content and generated content, `object-view-box`, orientation and resolution, `image-rendering`, an animated image's frame | 5 | the frame shown is the caller's timeline |
 | Clipping: overflow, `overflow-clip-margin`, paint containment; `visibility`; `content-visibility`'s skipped contents | 5 | |
 | Scrollbars and the scroll offsets as scene transforms, fixed backgrounds, sticky offsets | 5 | the offsets are the caller's input |
-| Highlight pseudo-elements (`::selection`, `::target-text`, `::spelling-error`, `::grammar-error`, `::highlight()`) | 5 | the ranges are the caller's |
+| Highlight pseudo-elements (`::selection`, `::target-text`, `::spelling-error`, `::grammar-error`, `::highlight()`) | 5 | the ranges are the caller's; layout answers the style (`highlight_style`) and maps a range to bytes of a line (§12, "The text accessor for painting") |
 | Used color scheme, forced colors, `print-color-adjust`, `accent-color` passed to the caller's form controls | 5 | forced colors' cascade is markup's |
 | Effects: shadows, opacity, filters and backdrop filters, masks, clip paths, blending and isolation, transforms and 3D rendering contexts, `dynamic-range-limit` | 5b | |
 | Gap decorations (`column-rule`, `row-rule`) | 6, 7 | with flex and grid (6) and multi-column (7) |
@@ -2388,8 +2388,8 @@ covering its content area and block-axis border and padding, and its
 inline-axis edges where it starts or ends on that line; so an inline box broken
 across lines has one fragment a line, and its rectangle is their union. A
 line's fragment holds its paragraph and its line as layout-inline laid them out,
-with the glyphs, for painting; the public accessor is designed with painting at
-step 5. The container's auto height is the lines' total (§10.6.3), and its
+with the glyphs, for painting; `paint_text.h` gives them to a painter ("The text
+accessor for painting", below). The container's auto height is the lines' total (§10.6.3), and its
 first and last baselines are its first and last lines'. A line that holds no
 text but collapsible white space, no preserved white space and no inline box
 with a nonzero margin, border or padding, and nothing else, is phantom
@@ -3036,12 +3036,92 @@ element's, so each is counted at its own box), to the nearest atomic inline,
 whose ancestors' decorations do not reach its content. On the first formatted
 line a `::first-line` that decorates is one more, just inside its element, as
 a record with `first_line` set. An atomic inline and a marker have no list.
-The list is internal for now (`glay__inline_run_decorations()`, by a line
-fragment's run) and becomes the painter's at step 5, which draws each from
-its box's style and the face's metrics. On a `display: contents` element,
+The list is a run's `decorations` in the text accessor ("The text accessor for
+painting", below), each record naming the box and the style that decorates, which
+the painter draws from with the face's metrics. On a `display: contents` element,
 which has no box, it does nothing: decorations "have no effect on descendants
 when specified on an element with display: contents" (CSS Text Decoration 4,
 2.1).
+
+*The text accessor for painting* (`paint_text.h`). A painter draws the text of a
+line without laying it out again, so layout gives it what it holds, read from the
+line's fragment (the `fragment` of a `GLAY_PAINT_TEXT` item) without a copy, valid
+as long as the layout result is. `glay_fragment_line_text()` says whether a
+fragment is a line and gives its layout-inline line, the paragraph's text the line's
+byte offsets index, its run and annotation counts, whether it is the block's
+first formatted line set in its `::first-line`, visually suppressed (a line after a
+clamp point, which the paint list leaves out), phantom, whether it holds the block
+overflow ellipsis and the ellipsis's bytes, and whether `text-overflow` marks it.
+
+`glay_text_run()` gives each run of the line, text or not: its layout-inline run
+(face, glyphs with their cluster bytes, orientation, leader copies), what it is
+(text, marker, atomic inline, leader, block ellipsis, initial letter's object,
+another object, a line-end hyphen, a truncation mark), the box it is of and the
+style it is drawn in, the effective zoom of that style, the byte of the box's text
+it begins at, its rectangle in the fragment's physical px, how far `position:
+relative` moved it, the origin that turns a glyph's paragraph coordinates into the
+fragment's, the quarter turns of its glyphs (0, or 1 clockwise and 3
+counterclockwise, about each glyph's origin), whether the line is a column, whether
+`text-overflow` hides every glyph of it, and its decorating boxes. The displacement
+is the sum, over every inline box around the run, of the offset `position: relative`
+gives it (CSS Positioned Layout 3, 3.3), taken in the line's flow and given
+physically: it is in the rectangle (which is what the paint list holds) and not in
+the glyphs, so a painter that draws glyphs adds it. `text-overflow` and clamping
+move nothing, and a sticky shift is the paint chain's. A leader's copies are moved
+with its box; an atomic inline's displacement is its own fragment's.
+
+The box of a text run is the text run's box, whose parent is the inline box it is in
+(or an anonymous one). The text of a box that is an inline box of its own, a
+`::before`, a `::first-letter` or a marker inside, is a run of that box, painted
+and moved with it. `style` is the style the run is set in: its box's, and on a
+first line where the `::first-line` changes something layout reads (a font, a
+line height, spacing) that style as box generation made it on the line. A
+`::first-line` that sets only what layout does not read leaves the run its box's
+own style, and `first_line` tells the painter to read the `::first-line` of the
+block from the styled tree. A run's style lasts as long as the box tree does,
+except under `display: contents`, where it is the box's.
+
+Each box that holds text says where in its text node's data it is
+(`glay_box_text_source()`): a text run is the whole of the node's text, or where a
+`::first-letter` took part of it the part before the letter, the letter's box's
+and the rest after it, each with its byte offset in the node. Text that is not a
+slice of one node's data has none: generated content, an element's own text, and a
+first letter made of the end of one node and the start of the next. The
+paragraph's text is the text of its spans, one after the other and uncollapsed (a
+collapsed space is a glyph of no advance, its cluster the byte of the source
+space), so a byte of the paragraph is a byte of its box's text at the offset from
+its span's start and a byte of the node's data at the box's offset more.
+`glay_text_source()` maps a byte to its box, kind, byte in the box and byte in the node;
+`glay_text_range()` maps a range of a node's data (a selection, a registered
+highlight, a spelling error, a found match) to the bytes of the line's paragraph it
+covers, across the boxes the node is in; `glay_text_utf16_to_utf8()` and
+`glay_text_utf8_to_utf16()` convert a DOM range's UTF-16 offsets to and from the
+node's UTF-8 bytes. Annotation text is white-space processed and not source text, so
+an annotation maps to its base's bytes and its own box, not to bytes of a node.
+
+`glay_text_decoration_layout()` is layout-inline's decoration geometry over the
+paragraph and layout of the line, for the bytes of a run, clipped to the line:
+the caller gives the kind, offset and thickness it read from the face, and gets
+the visible segments with the skip-ink gaps. `glay_text_overflow()` gives the
+`text-overflow` marks (each laid out as a paragraph of its own, with its position)
+and the clusters they hide; `glay_text_letter()` the glyphs of an initial letter's own fragment; `glay_text_leader()` the string of a leader run, whose
+`leader_count` copies stand `leader_pos` along the line, one string's advance apart;
+`glay_text_annotation()` each ruby and emphasis track of the line with its
+rectangle, runs and kind, the annotation's box and its container's (none for an
+emphasis mark, whose owner is the box of the text it marks), the style of its text,
+and the displacement of the run holding its base (the offsets on the annotation's
+own boxes are carried by their fragments).
+
+*Highlight pseudo-elements* (`::selection`, `::target-text`, `::search-text`,
+`::spelling-error`, `::grammar-error`, `::highlight()`) make no box, so they are not
+`GLAY_Pseudo` values, which each stand for a box. The styled tree has an optional
+`highlight_style` callback that answers an element's style of one of them with the
+highlight cascade and its per-element inheritance (CSS Pseudo-Elements 4, "Cascading
+and Per-Element Highlight Styles"), and `glay_context_highlight_style()` asks it;
+`glay_context_box_element()` gives the element of a run's box to ask it of. The
+adapter for markup answers through the document's computed style of the pseudo-element
+selector. Which text a highlight covers is the caller's: it names a node and a
+range, and `glay_text_range()` resolves it.
 
 *Restyles.* An element that had, or now has, a `::first-line` or
 `::first-letter` that sets anything rebuilds the boxes, as does a change of an

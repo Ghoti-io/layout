@@ -1582,6 +1582,15 @@ bool glay__inline_collapsible(const GLAY_InlineEnv * env, const GMARK_CSS_Comput
 
 /* What a paragraph's line fragments keep: the paragraph and its layout, whose runs place the glyphs, and what both
    point into. One reference per line fragment. */
+/* What a span of a paragraph is (glay__inline_run_view()). */
+typedef struct SpanMeta {
+  size_t start, end;
+  uint8_t kind; /* a GLAY_InlineSpanKind */
+  const GLAY_Box * box;
+  const GMARK_CSS_Computed_Style * style; /* the style its text is set in, a box's (so it lasts as they do); NULL: none, or a
+                                             `display: contents` element's, whose style lasts only as long as the build */
+} SpanMeta;
+
 typedef struct Holder {
   GCU_Atomic_Size refs;
   const GLAY_Allocator * a;
@@ -1605,6 +1614,14 @@ typedef struct Holder {
      (glay__inline_text_runs()). NULL for a paragraph layout makes for itself (a mark, a letter, an annotation). */
   const GLAY_Box ** span_boxes;
   size_t span_box_count;
+  /* For each span, what it is and its box (glay__inline_run_view()), and where it begins and ends in `text`: the bytes of
+     the text of a text run are those of the run's box's text. NULL for a paragraph layout makes for itself. */
+  struct SpanMeta * meta;
+  size_t meta_count;
+  bool first_line; /* the paragraph is the block's first line's, set in its ::first-line (Build::first) */
+  /* For each of the paragraph's annotations, the box of the ruby annotation and of its annotation container (NULL where
+     it has none, or for an emphasis mark); NULL where it has no annotations (ruby_make()). */
+  const GLAY_Box ** ann_box, ** ann_container;
   /* A line laid again at its `text-fit` factor (fit_lines()): the paragraph's holder, held, whose text, objects,
      decorations and span data this one's point into; this one owns only its paragraph, layout and spans. NULL: none. */
   struct Holder * base;
@@ -1658,6 +1675,9 @@ static void holder_release(void * p) {
   h->a->free_fn(h->a->ctx, h->decos);
   h->a->free_fn(h->a->ctx, h->deco_start);
   h->a->free_fn(h->a->ctx, (void *)h->span_boxes);
+  h->a->free_fn(h->a->ctx, h->meta);
+  h->a->free_fn(h->a->ctx, (void *)h->ann_box);
+  h->a->free_fn(h->a->ctx, (void *)h->ann_container);
   h->a->free_fn(h->a->ctx, h);
 }
 
@@ -1700,6 +1720,8 @@ typedef struct LineRef {
      line's flow; NULL where none is moved. */
   GLAY_LogicalOffset * run_moved;
   struct OverflowJudged * judged; /* a line judged again where it is placed (overflow_judge()); owned */
+  bool suppressed; /* the line is visually suppressed (a line clamp's, or after a block ellipsis's) */
+  bool phantom;    /* CSS 2 §9.4.2 */
 } LineRef;
 
 /* An atomic inline of a line that `text-overflow` judges by where it is seen: its cluster, and where the line put its
@@ -1831,6 +1853,50 @@ const GLAYINLINE_Line * glay__inline_fragment_letter(const GLAY_Fragment * fragm
   return &ref->h->layout.lines[ref->line];
 }
 
+/* How far `position: relative` moves run `j` of a line, physically (x toward the right, y down), as its flow has it. */
+static void run_displacement(const LineRef * ref, const GMARK_CSS_Flow * flow, size_t j, double * dx, double * dy) {
+  double along = 0, across = 0;
+  if (ref->run_moved) {
+    /* The line's flow's offset as a physical one: toward its inline end and its block end. */
+    along = (far_start(flow) ? -1 : 1) * glay_unit_to_px(ref->run_moved[j].inline_offset);
+    across = glay_unit_to_px(ref->run_moved[j].block_offset);
+  }
+  if (!vertical_flow(flow)) {
+    *dx = along;
+    *dy = across;
+  }
+  else {
+    *dx = gmark_css_flow_block_side(flow, false) == GMARK_CSS_SIDE_LEFT ? across : -across;
+    *dy = along;
+  }
+}
+
+/* Run `j`'s rectangle in the line fragment's physical px, before it is moved: along the line its advance, across it its
+   face's ascent and descent about the baseline it is set on (halved about a central one). */
+static void run_rect(const GMARK_CSS_Flow * flow, const GLAYINLINE_Line * l, const GLAYINLINE_LineRun * run, double * x,
+    double * y, double * w, double * ht) {
+  if (!vertical_flow(flow)) {
+    /* In a row a glyph's pen is on its run's alphabetic baseline, shifts included. */
+    *x = run->pos;
+    *w = run->advance;
+    *y = (run->glyph_count ? run->glyphs[0].pen_y : l->baseline) - l->box.y - run->ascent;
+    *ht = run->ascent + run->descent;
+  }
+  else {
+    double axis = (run->glyph_count ? run->glyphs[0].pen_x : l->baseline) - l->box.x, over = run->ascent, under = run->descent;
+    if (central_flow(flow)) {
+      over = under = (run->ascent + run->descent) / 2;
+    }
+    if (run->combined) { /* laid across the column: it stands on the column's axis */
+      axis = l->baseline - l->box.x;
+    }
+    *x = axis - (over_right(flow) ? under : over);
+    *w = over + under;
+    *y = run->pos;
+    *ht = run->advance;
+  }
+}
+
 void glay__inline_text_runs(const GLAY_Fragment * fragment, GLAY_InlineTextRunFn fn, void * ctx) {
   const LineRef * ref = glay_fragment_box(fragment) ? NULL : (const LineRef *)glay__fragment_attachment(fragment);
   const Holder * h = ref ? ref->h : NULL;
@@ -1844,38 +1910,147 @@ void glay__inline_text_runs(const GLAY_Fragment * fragment, GLAY_InlineTextRunFn
   for (size_t j = 0; j < l->run_count; j++) {
     const GLAYINLINE_LineRun * run = &l->runs[j];
     const GLAY_Box * box = run->span < h->span_box_count ? h->span_boxes[run->span] : NULL;
-    double x, y, w, ht, along = 0, across = 0;
+    double x, y, w, ht, dx, dy;
     if (!box || !run->glyph_count || run->ellipsis || run->hyphen) {
       continue;
     }
-    if (ref->run_moved) {
-      /* The line's flow's offset as a physical one: toward its inline end and its block end. */
-      along = (far_start(flow) ? -1 : 1) * glay_unit_to_px(ref->run_moved[j].inline_offset);
-      across = glay_unit_to_px(ref->run_moved[j].block_offset);
-    }
-    if (!vertical_flow(flow)) {
-      /* In a row a glyph's pen is on its run's alphabetic baseline, shifts included. */
-      x = run->pos + along;
-      w = run->advance;
-      y = run->glyphs[0].pen_y - l->box.y - run->ascent + across;
-      ht = run->ascent + run->descent;
-    }
-    else {
-      double axis = run->glyphs[0].pen_x - l->box.x, over = run->ascent, under = run->descent;
-      if (central_flow(flow)) {
-        over = under = (run->ascent + run->descent) / 2;
-      }
-      if (run->combined) { /* laid across the column: it stands on the column's axis */
-        axis = l->baseline - l->box.x;
-      }
-      x = axis - (over_right(flow) ? under : over) +
-          (gmark_css_flow_block_side(flow, false) == GMARK_CSS_SIDE_LEFT ? across : -across);
-      w = over + under;
-      y = run->pos + along;
-      ht = run->advance;
-    }
-    fn(ctx, box, x, y, w, ht);
+    run_rect(flow, l, run, &x, &y, &w, &ht);
+    run_displacement(ref, flow, j, &dx, &dy);
+    fn(ctx, box, x + dx, y + dy, w, ht);
   }
+}
+
+bool glay__inline_line_view(const GLAY_Fragment * fragment, GLAY_InlineLineView * out) {
+  const LineRef * ref = glay_fragment_box(fragment) ? NULL : (const LineRef *)glay__fragment_attachment(fragment);
+  const Holder * h = ref ? (ref->h->base ? ref->h->base : ref->h) : NULL;
+  memset(out, 0, sizeof *out);
+  if (!ref || !h->meta) {
+    return false;
+  }
+  out->line = &ref->h->layout.lines[ref->line];
+  out->text = ref->h->text;
+  out->length = ref->h->text_length;
+  out->first_line = h->first_line;
+  out->suppressed = ref->suppressed;
+  out->phantom = ref->phantom;
+  out->annotation_count = h->ruby_of_count;
+  return true;
+}
+
+bool glay__inline_run_view(const GLAY_Fragment * fragment, size_t j, GLAY_InlineRunView * out) {
+  const LineRef * ref = glay_fragment_box(fragment) ? NULL : (const LineRef *)glay__fragment_attachment(fragment);
+  const Holder * h = ref ? (ref->h->base ? ref->h->base : ref->h) : NULL;
+  const GLAYINLINE_Line * l;
+  const GLAYINLINE_LineRun * run;
+  const GMARK_CSS_Flow * flow;
+  memset(out, 0, sizeof *out);
+  if (!ref || !h->meta) {
+    return false;
+  }
+  l = &ref->h->layout.lines[ref->line];
+  if (j >= l->run_count) {
+    return false;
+  }
+  run = &l->runs[j];
+  flow = glay_fragment_flow(fragment);
+  out->run = run;
+  if (run->ellipsis) {
+    out->kind = GLAY_INLINE_SPAN_TRUNCATION;
+  }
+  else if (run->hyphen) {
+    out->kind = GLAY_INLINE_SPAN_HYPHEN;
+  }
+  else if (run->span < h->meta_count) {
+    out->kind = (GLAY_InlineSpanKind)h->meta[run->span].kind;
+    out->box = h->meta[run->span].box;
+    out->style = h->meta[run->span].style;
+    out->span_start = h->meta[run->span].start;
+    out->span_end = h->meta[run->span].end;
+  }
+  else {
+    out->kind = GLAY_INLINE_SPAN_OTHER;
+  }
+  run_rect(flow, l, run, &out->x, &out->y, &out->width, &out->height);
+  run_displacement(ref, flow, j, &out->dx, &out->dy);
+  /* Where the run's own origin is: a row's line box begins at its top, a column's at its left. */
+  out->origin_x = vertical_flow(flow) ? l->box.x : 0;
+  out->origin_y = vertical_flow(flow) ? 0 : l->box.y;
+  return true;
+}
+
+bool glay__inline_annotation_view(const GLAY_Fragment * fragment, size_t i, GLAY_InlineAnnotationView * out) {
+  const LineRef * ref = glay_fragment_box(fragment) ? NULL : (const LineRef *)glay__fragment_attachment(fragment);
+  const Holder * h = ref ? (ref->h->base ? ref->h->base : ref->h) : NULL;
+  const GLAYINLINE_Line * l;
+  memset(out, 0, sizeof *out);
+  if (!ref || !h->meta) {
+    return false;
+  }
+  l = &ref->h->layout.lines[ref->line];
+  if (i >= l->annotation_count) {
+    return false;
+  }
+  out->annotation = &l->annotations[i];
+  {
+    size_t index = l->annotations[i].annotation_index;
+    if (index < h->ruby_of_count && h->ann_box) {
+      out->box = h->ann_box[index];
+      out->container = h->ann_container[index];
+    }
+  }
+  return true;
+}
+
+bool glay__inline_span_view(const GLAY_Fragment * fragment, size_t i, GLAY_InlineSpanView * out) {
+  const LineRef * ref = glay_fragment_box(fragment) ? NULL : (const LineRef *)glay__fragment_attachment(fragment);
+  const Holder * h = ref ? (ref->h->base ? ref->h->base : ref->h) : NULL;
+  memset(out, 0, sizeof *out);
+  if (!h || !h->meta || i >= h->meta_count) {
+    return false;
+  }
+  out->kind = (GLAY_InlineSpanKind)h->meta[i].kind;
+  out->box = h->meta[i].box;
+  out->start = h->meta[i].start;
+  out->end = h->meta[i].end;
+  return true;
+}
+
+size_t glay__inline_span_count(const GLAY_Fragment * fragment) {
+  const LineRef * ref = glay_fragment_box(fragment) ? NULL : (const LineRef *)glay__fragment_attachment(fragment);
+  const Holder * h = ref ? (ref->h->base ? ref->h->base : ref->h) : NULL;
+  return h && h->meta ? h->meta_count : 0;
+}
+
+static GLAY_Result to_glay(GLAYINLINE_Result r, const GLAYINLINE_Error * e, GLAY_Error * error);
+
+GLAY_Result glay__inline_decoration_layout(const GLAY_Fragment * fragment, size_t start, size_t end,
+    GLAYINLINE_DecorationLine kind, double offset, double thickness, GLAYINLINE_DecorationSkipInk skip_ink,
+    GLAYINLINE_DecorationLayout * out, GLAY_Error * error) {
+  const LineRef * ref = glay_fragment_box(fragment) ? NULL : (const LineRef *)glay__fragment_attachment(fragment);
+  GLAYINLINE_Error ie;
+  GLAYINLINE_Result lr;
+  if (!ref) {
+    return fail(error, GLAY_ERR_INVALID, "The fragment is not a line's", "fragment");
+  }
+  memset(&ie, 0, sizeof ie);
+  lr = glayinline_paragraph_decoration_layout(ref->h->paragraph, &ref->h->layout, start, end, kind, offset, thickness,
+      skip_ink, out, &ie);
+  return lr == GLAYINLINE_OK ? GLAY_OK : to_glay(lr, &ie, error);
+}
+
+size_t glay__inline_run_of_byte(const GLAY_Fragment * fragment, size_t byte) {
+  const LineRef * ref = glay_fragment_box(fragment) ? NULL : (const LineRef *)glay__fragment_attachment(fragment);
+  const GLAYINLINE_Line * l;
+  if (!ref) {
+    return SIZE_MAX;
+  }
+  l = &ref->h->layout.lines[ref->line];
+  for (size_t j = 0; j < l->run_count; j++) {
+    if (!l->runs[j].ellipsis && !l->runs[j].hyphen && l->runs[j].start <= byte && byte < l->runs[j].end) {
+      return j;
+    }
+  }
+  return SIZE_MAX;
 }
 
 const GLAY_InlineDecoration * glay__inline_run_decorations(const GLAY_Fragment * fragment, size_t run, size_t * count) {
@@ -7952,6 +8127,7 @@ static GLAY_Result decorations_make(Para * p, GLAY_Error * error) {
           if (fs && glay__inline_decorates(b->env, fs)) {
             GLAY_Result r;
             d.box = f;
+            d.style = fs;
             d.first_line = true;
             if ((r = deco_add(a, h, &total, &cap, d, error)) != GLAY_OK) {
               return r;
@@ -7965,6 +8141,7 @@ static GLAY_Result decorations_make(Para * p, GLAY_Error * error) {
       if (!glay_box_anonymous(k) && !glay__inline_text(b->env, k) && glay__inline_decorates(b->env, ks)) {
         GLAY_Result r;
         d.box = k;
+        d.style = ks;
         d.first_line = false;
         if ((r = deco_add(a, h, &total, &cap, d, error)) != GLAY_OK) {
           return r;
@@ -8690,6 +8867,16 @@ static GLAY_Result ruby_make(Para * p, bool * clamped, GLAY_Error * error) {
   p->po.annotation_count = n;
   h->ruby_of = of;
   h->ruby_of_count = n;
+  if (n && (!(h->ann_box = (const GLAY_Box **)b->a->calloc_fn(b->a->ctx, n, sizeof *h->ann_box)) ||
+               !(h->ann_container = (const GLAY_Box **)b->a->calloc_fn(b->a->ctx, n, sizeof *h->ann_container)))) {
+    return fail(error, GLAY_ERR_OOM, "Out of memory setting a paragraph's ruby", NULL);
+  }
+  for (size_t i = 0; i < n; i++) {
+    if (of[i] != SIZE_MAX) {
+      h->ann_box[i] = b->ruby[of[i]].box;
+      h->ann_container[i] = b->ruby[of[i]].container;
+    }
+  }
   return GLAY_OK;
 }
 
@@ -9459,7 +9646,10 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
   h->spans = (GLAYINLINE_TextSpan *)a->calloc_fn(a->ctx, p->b.count ? p->b.count : 1, sizeof *h->spans);
   h->objects = (GLAYINLINE_InlineObject *)a->calloc_fn(a->ctx, objects ? objects : 1, sizeof *h->objects);
   h->span_boxes = (const GLAY_Box **)a->calloc_fn(a->ctx, p->b.count ? p->b.count : 1, sizeof *h->span_boxes);
-  if (!h->spans || !h->objects || !h->span_boxes) {
+  h->meta = (SpanMeta *)a->calloc_fn(a->ctx, p->b.count ? p->b.count : 1, sizeof *h->meta);
+  h->meta_count = p->b.count;
+  h->first_line = p->b.first != NULL;
+  if (!h->spans || !h->objects || !h->span_boxes || !h->meta) {
     r = fail(error, GLAY_ERR_OOM, "Out of memory building a paragraph", NULL);
     goto done;
   }
@@ -9498,9 +9688,26 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
         memo_lang = lang;
       }
       h->spans[i].length = p->b.info[i].end - p->b.info[i].start;
-      if (!p->b.info[i].own && !p->b.info[i].marker && p->b.info[i].atom == SIZE_MAX && !p->b.info[i].mark) {
-        h->span_boxes[i] = p->b.info[i].box;
-        h->span_box_count = i + 1;
+      {
+        const SpanInfo * si = &p->b.info[i];
+        SpanMeta * m = &h->meta[i];
+        /* The text of a box that is its own inline box (a `::before`, a `::first-letter`, a marker inside) is that box's
+           text as a text run's is its own: painted, hit and moved with the box. */
+        bool text_of_own = si->own && si->box && si->end > si->start && !si->marker && si->atom == SIZE_MAX && !si->mark &&
+                           !si->leader && !si->initial && !si->ruby_empty && !si->brk;
+        if ((!si->own || text_of_own) && !si->marker && si->atom == SIZE_MAX && !si->mark) {
+          h->span_boxes[i] = si->box;
+          h->span_box_count = i + 1;
+        }
+        m->start = si->start;
+        m->end = si->end;
+        m->style = si->in == SIZE_MAX && si->atom == SIZE_MAX && !si->marker && !si->mark ? si->style : NULL;
+        m->box = si->atom != SIZE_MAX ? p->b.atoms[si->atom].box : si->marker ? si->marker : si->box;
+        m->kind = si->mark ? GLAY_INLINE_SPAN_BLOCK_ELLIPSIS : si->marker ? GLAY_INLINE_SPAN_MARKER
+                : si->atom != SIZE_MAX ? GLAY_INLINE_SPAN_ATOMIC : si->leader ? GLAY_INLINE_SPAN_LEADER
+                : si->initial ? GLAY_INLINE_SPAN_INITIAL_LETTER
+                : text_of_own ? (glay_box_pseudo(si->box) == GLAY_PSEUDO_MARKER ? GLAY_INLINE_SPAN_MARKER : GLAY_INLINE_SPAN_TEXT)
+                : si->own || si->ruby_empty || si->brk ? GLAY_INLINE_SPAN_OTHER : GLAY_INLINE_SPAN_TEXT;
       }
       *ts = base;
       letter_sized(p, ts);
@@ -10435,6 +10642,9 @@ static GLAY_Result move_runs(const Build * b, const GLAY_Box * stop, LineRef * r
     GLAY_LogicalOffset d = {glay_unit_zero(), glay_unit_zero()};
     const GLAY_Box * box = l->runs[j].span < h->span_box_count ? h->span_boxes[l->runs[j].span] : NULL;
     GLAY_Result r;
+    if (!box && h->meta && l->runs[j].span < h->meta_count && h->meta[l->runs[j].span].kind == GLAY_INLINE_SPAN_LEADER) {
+      box = h->meta[l->runs[j].span].box; /* a leader's copies are text of its box's, moved with it */
+    }
     if (!box) {
       continue;
     }
@@ -11388,7 +11598,18 @@ GLAY_Result glay__inline_judge_overflow(void * ctx, const GLAY_Fragment * line, 
   }
   ref->h = old->h;
   ref->line = old->line;
+  ref->suppressed = old->suppressed;
+  ref->phantom = old->phantom;
   gcu_atomic_size_fetch_add(&ref->h->refs, 1);
+  if (old->run_moved) {
+    /* What `position: relative` moves the line's text is the line's, whatever the marks it is judged again for. */
+    size_t runs = old->h->layout.lines[old->line].run_count;
+    if (!(ref->run_moved = (GLAY_LogicalOffset *)a->calloc_fn(a->ctx, runs ? runs : 1, sizeof *ref->run_moved))) {
+      lineref_release(ref);
+      return fail(error, GLAY_ERR_OOM, "Out of memory holding a line", NULL);
+    }
+    memcpy(ref->run_moved, old->run_moved, runs * sizeof *ref->run_moved);
+  }
   if (old->moved_count) {
     if (!(ref->moved = (GLAYINLINE_ClusterExtent *)a->calloc_fn(a->ctx, old->moved_count, sizeof *ref->moved))) {
       lineref_release(ref);
@@ -12192,6 +12413,8 @@ static GLAY_Result emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_Unit c
       }
       ref->h = lh;
       ref->line = idx;
+      ref->suppressed = suppressed;
+      ref->phantom = ph;
       gcu_atomic_size_fetch_add(&lh->refs, 1);
       glay__fragment_builder_attach(lb, ref, lineref_release);
       /* CSS Overflow 4, `text-overflow`: where the box clips, a mark in place of what overflows an edge whose value puts

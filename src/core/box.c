@@ -58,6 +58,8 @@ struct GLAY_Box {
   GLAY_MeasureResult * measured[GLAY_MEASURE_SLOTS]; /* its last measure results, most recent first */
   char * text;                /* a pseudo-element box's generated text, owned by the tree; NULL for none */
   size_t text_length;
+  const void * text_node;     /* the text node whose data `text` is a slice of (box_internal.h); NULL: none */
+  size_t text_offset;         /* the byte of that data it begins at */
   bool leader;                 /* a text run that is a leader() */
   void * anchored;             /* what its containing block resolved of its anchor functions (box_internal.h) */
   size_t anchored_size;
@@ -446,6 +448,30 @@ GLAY_Result glay__box_set_text(GLAY_Box * box, const char * utf8, size_t length,
   box->text = copy;
   box->text_length = length;
   return GLAY_OK;
+}
+
+void glay__box_set_text_source(GLAY_Box * box, const void * node, size_t offset) {
+  box->text_node = node;
+  box->text_offset = node ? offset : 0;
+}
+
+bool glay_box_text_source(const GLAY_Box * box, const void ** node, size_t * offset) {
+  if (node) {
+    *node = NULL;
+  }
+  if (offset) {
+    *offset = 0;
+  }
+  if (!box || !box->text_node) {
+    return false;
+  }
+  if (node) {
+    *node = box->text_node;
+  }
+  if (offset) {
+    *offset = box->text_offset;
+  }
+  return true;
 }
 
 GLAY_Result glay__box_set_replaced(GLAY_Box * box, const GLAY_BoxReplaced * replaced, GLAY_Error * error) {

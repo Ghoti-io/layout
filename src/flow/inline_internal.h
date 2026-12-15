@@ -33,6 +33,7 @@
 #include <ghoti.io/layout/context.h>
 #include <ghoti.io/layout/fragment.h>
 #include <ghoti.io/layout/macros.h>
+#include <ghoti.io/layout/paint_text.h>
 #include <ghoti.io/layout-inline/layout.h>
 #include <ghoti.io/unicode/break.h>
 
@@ -528,27 +529,9 @@ bool glay__inline_fragment_mark(const GLAY_Fragment * fragment, size_t * start, 
 const GLAYINLINE_Line * glay__inline_fragment_leader(const GLAY_Fragment * fragment, size_t byte, const char ** text,
     size_t * length);
 
-/** A `text-overflow` mark on one edge of a line (CSS Overflow 4). */
-typedef struct GLAY_InlineOverflowMark {
-  bool marked;            ///< The line's content overflows this edge and the edge's value puts a mark there.
-  /** Where the mark begins along the line, in the coordinates of glay__inline_fragment_line()'s runs (the smaller
-      coordinate): beside what is left of the content. Part of it may lie past the edge, where it is clipped. */
-  double pos;
-  const GLAYINLINE_Line * line; ///< The mark laid out as a paragraph of its own in the block's style: one line, from 0.
-  const char * text;      ///< Its text, which `line`'s byte offsets are into.
-  size_t length;
-} GLAY_InlineOverflowMark;
-
-/** What `text-overflow` does on one line (CSS Overflow 4): its marks, at the edge with the smaller coordinate along the
-    line (`low`) and at the other, and the clusters they hide (runs and glyphs of glay__inline_fragment_line()'s line, and
-    the bytes of its text they stand for). Painting leaves out the hidden glyphs, an atomic inline whose run is hidden,
-    and an annotation or decoration over hidden bytes, draws each mark at its place, and clips to the line box; nothing
-    moves in layout. */
-typedef struct GLAY_InlineTextOverflow {
-  GLAY_InlineOverflowMark low, high;
-  const GLAYINLINE_HiddenCluster * hidden;
-  size_t hidden_count;
-} GLAY_InlineTextOverflow;
+/** What `text-overflow` does on a line (CSS Overflow 4) and a mark on one edge: the public accessor's (paint_text.h). */
+typedef GLAY_TextOverflowMark GLAY_InlineOverflowMark;
+typedef GLAY_TextOverflow GLAY_InlineTextOverflow;
 
 /**
  * The `text-overflow` marks of a line's fragment (one glay__inline_layout() made): true, with `*out` filled and valid as
@@ -558,12 +541,9 @@ typedef struct GLAY_InlineTextOverflow {
  */
 bool glay__inline_fragment_text_overflow(const GLAY_Fragment * fragment, GLAY_InlineTextOverflow * out);
 
-/** A box whose `text-decoration-line` decorates a run of text (CSS Text Decoration 4, 2.1): the box, or with
-    `first_line` the ::first-line of that box. */
-typedef struct GLAY_InlineDecoration {
-  const GLAY_Box * box;
-  bool first_line;
-} GLAY_InlineDecoration;
+/** A box whose `text-decoration-line` decorates a run of text (CSS Text Decoration 4, 2.1), or its ::first-line: the public
+    accessor's (paint_text.h). */
+typedef GLAY_TextDecoration GLAY_InlineDecoration;
 
 /**
  * The decorating boxes of run `run` of a line's fragment (one glay__inline_layout() made), innermost first, and how
@@ -583,6 +563,76 @@ typedef void (*GLAY_InlineTextRunFn)(void * ctx, const GLAY_Box * box, double x,
  * baseline it is set on (halved about a central one), moved by `position: relative`. None for any other fragment.
  */
 void glay__inline_text_runs(const GLAY_Fragment * fragment, GLAY_InlineTextRunFn fn, void * ctx);
+
+/** What a span of a paragraph, and so a run of a line, is. */
+typedef enum GLAY_InlineSpanKind {
+  GLAY_INLINE_SPAN_TEXT = 0,    ///< The text of a text run's box.
+  GLAY_INLINE_SPAN_MARKER,      ///< An outside or inside marker's content.
+  GLAY_INLINE_SPAN_ATOMIC,      ///< An atomic inline (a replaced element, an inline block).
+  GLAY_INLINE_SPAN_LEADER,      ///< A leader() (CSS Generated Content 3).
+  GLAY_INLINE_SPAN_BLOCK_ELLIPSIS, ///< The block overflow ellipsis's text.
+  GLAY_INLINE_SPAN_INITIAL_LETTER, ///< The object an initial letter is in its line.
+  GLAY_INLINE_SPAN_OTHER,       ///< Any other object (an empty ruby base, a forced break).
+  GLAY_INLINE_SPAN_HYPHEN,      ///< The hyphen a line breaking inside a word ends with.
+  GLAY_INLINE_SPAN_TRUNCATION   ///< The truncation mark layout-inline drew.
+} GLAY_InlineSpanKind;
+
+/** A line's fragment, as the public accessor (paint_text.c) reads it. */
+typedef struct GLAY_InlineLineView {
+  const GLAYINLINE_Line * line;
+  const char * text; ///< the paragraph's text the line's byte offsets are in
+  size_t length;
+  bool first_line;   ///< the paragraph is the block's first formatted line's, set in its ::first-line
+  bool suppressed;   ///< visually suppressed
+  bool phantom;      ///< CSS 2 9.4.2
+  size_t annotation_count; ///< of the paragraph
+} GLAY_InlineLineView;
+
+/** `fragment`'s line, or false for a fragment that is not a line's (`*out` zeroed). */
+bool glay__inline_line_view(const GLAY_Fragment * fragment, GLAY_InlineLineView * out);
+
+/** Run `run` of a line, with its box, its rectangle in the fragment's physical px before it is moved, how far `position:
+ * relative` moves it, and where the fragment's coordinates and the line's glyphs' differ (origin). */
+typedef struct GLAY_InlineRunView {
+  const GLAYINLINE_LineRun * run;
+  GLAY_InlineSpanKind kind;
+  const GLAY_Box * box;      ///< the text run's, marker's, atomic's or leader's box; NULL for none
+  const GMARK_CSS_Computed_Style * style; ///< the style its text is set in; NULL where it is not a box's own
+  size_t span_start, span_end; ///< the paragraph's bytes of the span
+  double x, y, width, height; ///< rectangle, fragment's physical px
+  double dx, dy;             ///< `position: relative`'s displacement, physical px
+  double origin_x, origin_y; ///< subtract from a glyph's coordinates for the fragment's
+} GLAY_InlineRunView;
+
+bool glay__inline_run_view(const GLAY_Fragment * fragment, size_t run, GLAY_InlineRunView * out);
+
+/** Annotation `i` of a line, with the boxes of the ruby annotation and its container (NULL for an emphasis mark's). */
+typedef struct GLAY_InlineAnnotationView {
+  const GLAYINLINE_LineAnnotation * annotation;
+  const GLAY_Box * box, * container;
+} GLAY_InlineAnnotationView;
+
+bool glay__inline_annotation_view(const GLAY_Fragment * fragment, size_t i, GLAY_InlineAnnotationView * out);
+
+/** Span `i` of a line's paragraph: its box, what it is and its bytes. */
+typedef struct GLAY_InlineSpanView {
+  GLAY_InlineSpanKind kind;
+  const GLAY_Box * box;
+  size_t start, end;
+} GLAY_InlineSpanView;
+
+bool glay__inline_span_view(const GLAY_Fragment * fragment, size_t i, GLAY_InlineSpanView * out);
+
+/** How many spans the line's paragraph has; 0 for a fragment that is not a line's. */
+size_t glay__inline_span_count(const GLAY_Fragment * fragment);
+
+/** glayinline_paragraph_decoration_layout() over the paragraph and layout `fragment`'s line is of. */
+GLAY_Result glay__inline_decoration_layout(const GLAY_Fragment * fragment, size_t start, size_t end,
+    GLAYINLINE_DecorationLine kind, double offset, double thickness, GLAYINLINE_DecorationSkipInk skip_ink,
+    GLAYINLINE_DecorationLayout * out, GLAY_Error * error);
+
+/** The run of the line whose bytes hold `byte`, SIZE_MAX for none. */
+size_t glay__inline_run_of_byte(const GLAY_Fragment * fragment, size_t byte);
 
 /** The glyph data of an initial letter's fragment (an inline box fragment of a ::first-letter, or of an inline box, with
     `initial-letter`; one per line of a multi-line letter): its own paragraph's line there, laid out at its size, and its

@@ -209,6 +209,20 @@ typedef struct GLAY_ContainerRead {
 /** @brief A visitor of report lines: return false to stop. */
 typedef bool (*GLAY_ContainerReadFn)(void * user, const GLAY_ContainerRead * read);
 
+/**
+ * @brief The highlight pseudo-elements (CSS Pseudo-Elements 4, "Highlight Pseudo-elements"): a style of part of an
+ * element's text, which no box is made for. They are not ::GLAY_Pseudo values, which each stand for a box (or for the style
+ * of one). Their style is asked of the originating element through the tree's `highlight_style`.
+ */
+typedef enum GLAY_Highlight {
+  GLAY_HIGHLIGHT_SELECTION = 1, ///< `::selection`.
+  GLAY_HIGHLIGHT_TARGET_TEXT,   ///< `::target-text`.
+  GLAY_HIGHLIGHT_SEARCH_TEXT,   ///< `::search-text`.
+  GLAY_HIGHLIGHT_SPELLING_ERROR, ///< `::spelling-error`.
+  GLAY_HIGHLIGHT_GRAMMAR_ERROR, ///< `::grammar-error`.
+  GLAY_HIGHLIGHT_CUSTOM         ///< `::highlight(name)`: the name is the registered highlight's.
+} GLAY_Highlight;
+
 /** @brief The callbacks of the styled tree, by number (for the errors that name one). */
 typedef enum GLAY_StyledCallback {
   GLAY_STYLED_CB_ROOT = 0,
@@ -237,6 +251,7 @@ typedef enum GLAY_StyledCallback {
   GLAY_STYLED_CB_TREE_SCOPE_PARENT,
   GLAY_STYLED_CB_POSITION_OPTION_STYLE,
   GLAY_STYLED_CB_POSITION_OPTION,
+  GLAY_STYLED_CB_HIGHLIGHT_STYLE,
   GLAY_STYLED_CB_COUNT ///< The number of callbacks; not one.
 } GLAY_StyledCallback;
 
@@ -490,6 +505,21 @@ typedef struct GLAY_StyledTree {
    */
   GLAY_Result (*position_option)(void * user, GLAY_Node element, GLAY_Pseudo pseudo, size_t * option, bool * changed,
       GLAY_Error * error);
+  /**
+   * The computed style of `element`'s highlight pseudo-element `highlight` (CSS Pseudo-Elements 4, "Highlight
+   * Pseudo-elements"): the style its text takes where a selection, a found match, a spelling error or a registered highlight
+   * covers it, made by the specification's rules for it ("Cascading and Per-Element Highlight Styles": what the cascade
+   * leaves out is the same highlight pseudo-element's of the parent element, whether or not the property is inherited).
+   * `name` (`name_length` bytes, not NUL-terminated) is a `::highlight()`'s registered name, and is read only for
+   * ::GLAY_HIGHLIGHT_CUSTOM. On ::GLAY_OK `*out` is a style the caller has retained (gmark_css_computed_retain()), which the
+   * caller of layout's glay_context_highlight_style() releases with gmark_css_computed_free(); NULL means the element has
+   * no style (it is not rendered). `*version` changes whenever the style's value does and only then, and is 0 where there
+   * is no style. It is asked of an element whose box layout has made, after a layout, and never inside one: no box is made
+   * for a highlight, and layout reads nothing of it. Without it the tree has no highlight styles, and
+   * glay_context_highlight_style() fails with ::GLAY_ERR_UNSUPPORTED naming `highlight_style`.
+   */
+  GLAY_Result (*highlight_style)(void * user, GLAY_Node element, GLAY_Highlight highlight, const char * name, size_t name_length,
+      GMARK_CSS_Computed_Style ** out, uint64_t * version, GLAY_Error * error);
 } GLAY_StyledTree;
 
 /** @brief No entry of `position-try-fallbacks`: the base styles. */
@@ -505,7 +535,7 @@ GLAY_API bool glay_styled_tree_has(const GLAY_StyledTree * tree, GLAY_StyledCall
  * @brief Check the table: it is there, its `size` holds at least `size` and `user`, and every callback a layout needs
  * (all but `replaced`, `html_name`, `counter_style`, `lang`, `image`, `html_rendering`, `style_with_parents`,
  * `containers`, `container_reads`, `container_style`, `feature_values`, `media_assumed`, `url_shape`, `element_name`,
- * `top_layer`, `implicit_anchor`, `tree_scope_parent`, `position_option_style` and `position_option`) is present.
+ * `top_layer`, `implicit_anchor`, `tree_scope_parent`, `position_option_style`, `position_option` and `highlight_style`) is present.
  *
  * @param tree The table.
  * @param error Names the first missing callback (::GLAY_Error::field), or NULL.
