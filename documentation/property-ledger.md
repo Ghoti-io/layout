@@ -6,9 +6,9 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | | Properties |
 | --- | --- |
 | In the pin | 824 |
-| layout | 284 |
+| layout | 276 |
 | inline (layout-inline's) | 71 |
-| paint (layout-paint's) | 155 |
+| paint (layout-paint's) | 163 |
 | none | 139 |
 | shorthand (expanded by markup) | 175 |
 | implemented | 243 |
@@ -315,14 +315,14 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `corner-block-start-shape` | css-borders | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `corner-bottom` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `corner-bottom-left` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `corner-bottom-left-shape` | css-borders | layout | 7 | 5 | refused |  | shape-outside's margin-box follows the corner shape (7); drawing is layout-paint's |
+| `corner-bottom-left-shape` | css-borders | paint | - | 5 |  |  | layout places nothing by a corner shape: it changes the curve a corner is drawn with and the shape clipped to, which layout-paint draws |
 | `corner-bottom-right` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `corner-bottom-right-shape` | css-borders | layout | 7 | 5 | refused |  | shape-outside's margin-box follows the corner shape (7); drawing is layout-paint's |
+| `corner-bottom-right-shape` | css-borders | paint | - | 5 |  |  | layout places nothing by a corner shape: it changes the curve a corner is drawn with and the shape clipped to, which layout-paint draws |
 | `corner-bottom-shape` | css-borders | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `corner-end-end` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `corner-end-end-shape` | css-borders | layout | 7 | 5 | refused |  | shape-outside's margin-box follows the corner shape (7); drawing is layout-paint's |
+| `corner-end-end-shape` | css-borders | paint | - | 5 |  |  | layout places nothing by a corner shape: it changes the curve a corner is drawn with and the shape clipped to, which layout-paint draws |
 | `corner-end-start` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `corner-end-start-shape` | css-borders | layout | 7 | 5 | refused |  | shape-outside's margin-box follows the corner shape (7); drawing is layout-paint's |
+| `corner-end-start-shape` | css-borders | paint | - | 5 |  |  | layout places nothing by a corner shape: it changes the curve a corner is drawn with and the shape clipped to, which layout-paint draws |
 | `corner-inline-end` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `corner-inline-end-shape` | css-borders | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `corner-inline-start` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
@@ -333,14 +333,14 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `corner-right-shape` | css-borders | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `corner-shape` | css-borders | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `corner-start-end` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `corner-start-end-shape` | css-borders | layout | 7 | 5 | refused |  | shape-outside's margin-box follows the corner shape (7); drawing is layout-paint's |
+| `corner-start-end-shape` | css-borders | paint | - | 5 |  |  | layout places nothing by a corner shape: it changes the curve a corner is drawn with and the shape clipped to, which layout-paint draws |
 | `corner-start-start` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `corner-start-start-shape` | css-borders | layout | 7 | 5 | refused |  | shape-outside's margin-box follows the corner shape (7); drawing is layout-paint's |
+| `corner-start-start-shape` | css-borders | paint | - | 5 |  |  | layout places nothing by a corner shape: it changes the curve a corner is drawn with and the shape clipped to, which layout-paint draws |
 | `corner-top` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `corner-top-left` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `corner-top-left-shape` | css-borders | layout | 7 | 5 | refused |  | shape-outside's margin-box follows the corner shape (7); drawing is layout-paint's |
+| `corner-top-left-shape` | css-borders | paint | - | 5 |  |  | layout places nothing by a corner shape: it changes the curve a corner is drawn with and the shape clipped to, which layout-paint draws |
 | `corner-top-right` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `corner-top-right-shape` | css-borders | layout | 7 | 5 | refused |  | shape-outside's margin-box follows the corner shape (7); drawing is layout-paint's |
+| `corner-top-right-shape` | css-borders | paint | - | 5 |  |  | layout places nothing by a corner shape: it changes the curve a corner is drawn with and the shape clipped to, which layout-paint draws |
 | `corner-top-shape` | css-borders | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `counter-increment` | css-lists | layout | 3 | - | implemented (not-a-length, not-a-length) |  | list markers and counters |
 | `counter-reset` | css-lists | layout | 3 | - | implemented (not-a-length, not-a-length) |  | list markers and counters |

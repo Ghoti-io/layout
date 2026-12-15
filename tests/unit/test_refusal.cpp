@@ -131,11 +131,10 @@ TEST(Refusal, AnAliasOrAShorthandIsRefusedThroughWhatItSets) {
 }
 
 TEST(Refusal, ANonInitialLayoutValueIsRefusedByName) {
-  std::vector<std::string> r = refused("corner-bottom-left-shape: bevel");
-  EXPECT_TRUE(has(r, "corner-bottom-left-shape"));
-  // A logical property and the physical one sharing its slot are both asked.
-  EXPECT_TRUE(has(r, "corner-end-start-shape"));
-  EXPECT_FALSE(has(r, "corner-top-left-shape"));
+  std::vector<std::string> r = refused("caption-side: bottom; break-inside: avoid");
+  EXPECT_TRUE(has(r, "caption-side"));
+  EXPECT_TRUE(has(r, "break-inside"));
+  EXPECT_FALSE(has(r, "break-before"));
   EXPECT_TRUE(has(refused("float: left"), "float"));
   // An implemented property is not asked: block layout (step 3.1) reads width and display, and the layout context
   // refuses by name the display values it does not build.
@@ -150,7 +149,7 @@ TEST(Refusal, TheInitialValueHoweverWrittenIsNotRefused) {
   EXPECT_TRUE(refused("width: auto").empty());
   EXPECT_TRUE(refused("margin-top: 0px").empty());
   EXPECT_TRUE(refused("display: initial").empty());
-  EXPECT_TRUE(refused("corner-bottom-left-shape: round").empty());
+  EXPECT_TRUE(refused("caption-side: top; break-inside: auto").empty());
   EXPECT_TRUE(refused("float: none").empty());
   EXPECT_TRUE(refused("zoom: 1").empty());
 }
@@ -158,10 +157,14 @@ TEST(Refusal, TheInitialValueHoweverWrittenIsNotRefused) {
 TEST(Refusal, PaintAndNoneAndShorthandEntriesAreNeverRefused) {
   // background-color and color are paint; a shorthand is asked through its longhands, which are what is refused.
   EXPECT_TRUE(refused("background-color: red; color: blue").empty());
-  std::vector<std::string> r = refused("corner-shape: bevel");
-  EXPECT_FALSE(has(r, "corner-shape"));
-  EXPECT_TRUE(has(r, "corner-top-left-shape"));
-  EXPECT_TRUE(has(r, "corner-bottom-left-shape"));
+  std::vector<std::string> r = refused("columns: 2 100px");
+  EXPECT_FALSE(has(r, "columns"));
+  EXPECT_TRUE(has(r, "column-count"));
+  EXPECT_TRUE(has(r, "column-width"));
+  // A corner shape changes how layout-paint draws a corner and nothing layout places, so its longhands and
+  // shorthands are paint entries (the ledger's `corner-shape` group) and are never refused.
+  EXPECT_TRUE(refused("corner-shape: bevel").empty());
+  EXPECT_TRUE(refused("corner-bottom-left-shape: scoop; corner-end-start-shape: notch").empty());
 }
 
 TEST(Refusal, RefusalsComeInTheLedgersOrder) {
@@ -254,7 +257,7 @@ struct Fake {
   int shape = 0;
   int r = 0, c = 0, s = 0, x = 0;
   std::string decls(const void * n) const {
-    return n == &r ? "corner-bottom-left-shape: bevel" : n == &c ? "corner-top-left-shape: bevel" : "float: left";
+    return n == &r ? "break-inside: avoid" : n == &c ? "caption-side: bottom" : "float: left";
   }
 };
 GLAY_Node fake_root(void * u) { return &static_cast<Fake *>(u)->r; }
@@ -300,8 +303,7 @@ TEST(Refusal, TheWalkNeverLeavesTheRoot) {
     std::vector<std::string> got;
     ASSERT_EQ(glay_refusal_check_tree(styles().check(), &t, fake_collect, &got, nullptr, nullptr), GLAY_OK) << shape;
     // R, then C; never S's float.
-    EXPECT_EQ(got, (std::vector<std::string>{"corner-bottom-left-shape", "corner-end-start-shape", "corner-start-start-shape",
-                  "corner-top-left-shape"})) << shape;
+    EXPECT_EQ(got, (std::vector<std::string>{"break-inside", "caption-side"})) << shape;
   }
 }
 
