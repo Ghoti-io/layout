@@ -254,7 +254,7 @@ static GLAY_Result visit(GLAY_CSSOM * o, GLAY_CSSOMSnapshot * s, const GLAY_Cont
     }
   }
   if (scroll && scroll->scroll_container) {
-    uint32_t index;
+    uint32_t index = GLAY_CSSOM_NONE;
     if ((r = add_scroller(o, s, f, box ? glay_box_node(box) : NULL, box ? (int)glay_box_pseudo(box) : 0, child->x, child->y,
              &index, error)) != GLAY_OK) {
       return r;
