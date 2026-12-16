@@ -140,6 +140,16 @@ typedef struct GLAY_PaintItem {
   GLAY_PhysicalRect rect;
   /** The element whose 3D rendering context the box is in (CSS Transforms 2, 4); NULL when it is in none. */
   const GLAY_Box * rendering_context;
+  /**
+   * Whether @p margin is what layout used: false where the fragment's parent recorded none (the root's, a group whose box
+   * has no fragment).
+   */
+  bool has_margin;
+  /**
+   * The margins the box was laid out with, a percentage or `auto` one solved, physical: top, right, bottom, left, in the
+   * order of GMARK_CSS_Side and unscaled, as the padding of glay_fragment_padding() is.
+   */
+  GLAY_Unit margin[4];
 } GLAY_PaintItem;
 
 /** @brief A layout's paint order; glay_paint_list_destroy() frees it. */

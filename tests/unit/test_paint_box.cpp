@@ -151,6 +151,21 @@ TEST(PaintBox, NoPaddingForNothing) {
   EXPECT_EQ(u[0].raw, 4928);
 }
 
+// The margins on a paint item are the ones layout used: a percentage of the containing block's width and an `auto` solved.
+TEST(PaintBox, ItemsCarryTheUsedMargins) {
+  Page p("<div id=c><div id=b>x</div></div>", std::string(kBase) + "#c{width:400px}#b{width:100px;margin:5% auto 0 auto}");
+  Context cx(p);
+  Laid d;
+  ASSERT_NO_FATAL_FAILURE(d.lay(cx));
+  const GLAY_PaintItem * it = d.decorations(p, "#b");
+  ASSERT_NE(it, nullptr);
+  ASSERT_TRUE(it->has_margin);
+  EXPECT_EQ(glay_unit_to_px(it->margin[GMARK_CSS_SIDE_TOP]), 20);
+  EXPECT_EQ(glay_unit_to_px(it->margin[GMARK_CSS_SIDE_RIGHT]), 150);
+  EXPECT_EQ(glay_unit_to_px(it->margin[GMARK_CSS_SIDE_BOTTOM]), 0);
+  EXPECT_EQ(glay_unit_to_px(it->margin[GMARK_CSS_SIDE_LEFT]), 150);
+}
+
 int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();

@@ -72,6 +72,7 @@ typedef struct BoxInfo {
 typedef struct PFrag {
   const GLAY_Fragment * f;
   size_t parent;       /* NONE: the root */
+  const GLAY_UsedEdges * used; /* what the parent's layout used to place it; NULL: the root's */
   size_t box;          /* BoxInfo, NONE: a line's */
   size_t node, content; /* the chain the fragment is drawn through, and the one its children are */
   double x, y;         /* px, from the root fragment's top left, as laid out */
@@ -617,6 +618,7 @@ typedef struct Pending {
   size_t parent;
   double x, y;
   bool fixed;
+  const GLAY_UsedEdges * used;
 } Pending;
 
 /* The fragments below the root in tree order, each with its place and chains. A suppressed child is not painted. */
@@ -628,7 +630,7 @@ static bool read_fragments(Make * m) {
   if (!s) {
     return false;
   }
-  *s = (Pending){m->list->root, NONE, 0, 0, false};
+  *s = (Pending){m->list->root, NONE, 0, 0, false, NULL};
   while (depth) {
     Pending at = stack[--depth];
     size_t i = m->frag_count;
@@ -649,6 +651,7 @@ static bool read_fragments(Make * m) {
     memset(f, 0, sizeof *f);
     f->f = at.f;
     f->parent = at.parent;
+    f->used = at.used;
     f->x = at.x;
     f->y = at.y;
     f->width = glay_unit_to_raw(horizontal ? size.inline_size : size.block_size) / 64.0;
@@ -672,7 +675,7 @@ static bool read_fragments(Make * m) {
       if (!s) {
         goto done;
       }
-      *s = (Pending){glay_fragment_child(at.f, k), i, at.x + x, at.y + y, glay_fragment_child_fixed(at.f, k)};
+      *s = (Pending){glay_fragment_child(at.f, k), i, at.x + x, at.y + y, glay_fragment_child_fixed(at.f, k), glay__fragment_child_used(at.f, k)};
     }
   }
   ok = true;
@@ -900,12 +903,23 @@ static bool item(Make * m, GLAY_PaintKind kind, GLAY_PaintPhase phase, int32_t z
   return true;
 }
 
+/* The margins the layout used for the last item's box, when its fragment records them. */
+static bool used_margins(Make * m, const GLAY_UsedEdges * used) {
+  GLAY_PaintItem * it = &m->list->items[m->list->count - 1];
+  if (used && used->has_margin) {
+    it->has_margin = true;
+    memcpy(it->margin, used->margin, sizeof it->margin);
+  }
+  return true;
+}
+
 static bool put_entry(Make * m, const Entry * e) {
   GLAY_PaintKind kind = e->kind == ENTRY_DECORATIONS ? GLAY_PAINT_DECORATIONS
                         : e->kind == ENTRY_TEXT      ? GLAY_PAINT_TEXT
                                                      : GLAY_PAINT_CONTENT;
   return item(m, kind, (GLAY_PaintPhase)e->phase, 0, e->box, m->frags[e->frag].f, e->node,
-      rect_of(e->x, e->y, e->width, e->height));
+             rect_of(e->x, e->y, e->width, e->height)) &&
+         used_margins(m, m->frags[e->frag].used);
 }
 
 typedef struct Frame {
@@ -928,7 +942,8 @@ static bool group(Make * m, size_t u, GLAY_PaintPhase phase, bool begin) {
   GLAY_PaintKind kind = b->unit == UNIT_CONTEXT ? (begin ? GLAY_PAINT_CONTEXT_BEGIN : GLAY_PAINT_CONTEXT_END)
                                                 : (begin ? GLAY_PAINT_CONTAINER_BEGIN : GLAY_PAINT_CONTAINER_END);
   return item(m, kind, phase, b->unit == UNIT_CONTEXT ? b->z : 0, u, first ? m->frags[first->frag].f : NULL,
-      first ? first->node : 0, first ? rect_of(first->x, first->y, first->width, first->height) : none);
+      first ? first->node : 0, first ? rect_of(first->x, first->y, first->width, first->height) : none) &&
+         used_margins(m, first ? m->frags[first->frag].used : NULL);
 }
 
 static bool walk_context(Make * m, size_t unit) {
