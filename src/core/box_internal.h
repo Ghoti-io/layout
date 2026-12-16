@@ -222,6 +222,7 @@ typedef struct GLAY_BoxReplaced {
                              natural size is contained in the default object size, never stretched to its container */
   double device_pixel_ratio; /* the environment's when the box was made (glay__device_pixel_ratio()), which
                                 `image-resolution: snap` rounds to; box generation makes the boxes again when it changes */
+  size_t content_image;    /* which image of a pseudo-element's content the box is for, from 1 (glay_box_content_image()) */
 } GLAY_BoxReplaced;
 
 /* The environment's device pixel ratio as layout uses it: 1 for a value that is not finite and positive (or NULL). */

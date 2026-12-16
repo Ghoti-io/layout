@@ -962,6 +962,36 @@ TEST(Generated, ImagesInAPseudoElement) {
   EXPECT_GE(p.caller.images, 4);
 }
 
+// The content ordinals of the boxes of `node`'s ::before that have fragments, in fragment order, the text runs' and the
+// pseudo-element's own box's zeros left out.
+void before_images(const GLAY_Fragment * f, const void * node, std::vector<size_t> & out) {
+  for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+    const GLAY_Fragment * k = glay_fragment_child(f, i);
+    const GLAY_Box * b = glay_fragment_box(k);
+    if (b && glay_box_node(b) == node && glay_box_pseudo(b) == GLAY_PSEUDO_BEFORE && glay_box_content_image(b)) {
+      out.push_back(glay_box_content_image(b));
+    }
+    before_images(k, node, out);
+  }
+}
+
+// Each image of a content list says which it is, an invalid one counted though it makes no box; a counter style's
+// symbol is not one of them.
+TEST(Generated, AnImageBoxSaysWhichImageOfTheContentItIs) {
+  RPage p("<div id=a></div><div id=b></div>",
+      kBase + " div{counter-reset:c 2} #a::before{content:url(w10_h10) 'x' url(bad) url(w20_h10)}"
+              " #b::before{content:counter(c, symbols(cyclic url(w10_h10))) url(w10_h10)}");
+  Context cx(p.p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  std::vector<size_t> a, b;
+  before_images(glay_layout_result_fragment(l.result), p.el("#a"), a);
+  before_images(glay_layout_result_fragment(l.result), p.el("#b"), b);
+  EXPECT_EQ(a, (std::vector<size_t>{1, 3}));
+  EXPECT_EQ(b, (std::vector<size_t>{1}));
+  EXPECT_EQ(glay_box_content_image(nullptr), 0u);
+}
+
 // The widths in px of the fragments of `node`'s ::before and of the boxes in it that have fragments (its text runs have
 // none), in fragment order.
 void before_widths(const GLAY_Fragment * f, const void * node, std::vector<int64_t> & out) {

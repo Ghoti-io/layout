@@ -364,6 +364,7 @@ struct GLAY_Context {
   GLAY_Pseudo gen_pseudo;
   const GMARK_CSS_Computed_Style * gen_style;
   uint64_t gen_version;
+  size_t gen_images; /* the images of its content met so far */
   bool quiet;               /* box generation is only asking what an element would generate: refusals are not kept */
   const GLAY_Box ** twin_blocks; /* the block containers whose atomic inlines get line twins once the boxes are checked */
   size_t twin_count, twin_cap;
@@ -3672,6 +3673,7 @@ static GLAY_Result gen_image(void * user, const GMARK_CSS_Value * image, bool ma
   bool valid = true;
   GLAY_Result r;
   *made = false;
+  c->gen_images++; /* an invalid image is counted: the ordinal is its place among the content's images */
   memset(&m, 0, sizeof m);
   m.size = sizeof m;
   if ((r = c->tree->image(c->tree->user, c->gen_node, c->gen_pseudo, image, &valid, &m, error)) != GLAY_OK) {
@@ -3683,6 +3685,7 @@ static GLAY_Result gen_image(void * user, const GMARK_CSS_Value * image, bool ma
   if ((r = take_replaced(c, c->gen_style, &m, true, &rep, error)) != GLAY_OK) {
     return r;
   }
+  rep.content_image = c->gen_images;
   if (marker) {
     rep.default_width = rep.default_height = font_size_of(c, c->gen_style);
     rep.object_sized = true;
@@ -3792,6 +3795,7 @@ static GLAY_Result gen_leader(void * user, const char * text, size_t length, boo
 /* Make `g` the content of pseudo-element box `box`: where its images and text runs go. */
 static void gen_begin(GLAY_Context * c, GLAY_GenContent * g, GLAY_Box * box, uint64_t version) {
   c->gen_box = box;
+  c->gen_images = 0;
   c->gen_node = g->node;
   c->gen_pseudo = g->pseudo;
   c->gen_style = g->style;

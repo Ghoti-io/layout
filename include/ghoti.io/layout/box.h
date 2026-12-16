@@ -177,6 +177,17 @@ GLAY_API uint64_t glay_box_style_version(const GLAY_Box * box);
 GLAY_API uint64_t glay_box_content_version(const GLAY_Box * box);
 
 /**
+ * @brief Which image of its pseudo-element's `content` a replaced box was made for (CSS Generated Content 3, 2): 1 for
+ * the first `<image>` of the content list, 2 for the second, counting an invalid image too, which makes no box. A marker
+ * image of `list-style-image` is 1.
+ *
+ * @return 0 for every other box: a replaced element's own box, an element or pseudo-element that a `content` of one image
+ * alone replaces, the image
+ * symbol of a counter style, a box that is not replaced, and NULL.
+ */
+GLAY_API size_t glay_box_content_image(const GLAY_Box * box);
+
+/**
  * @brief A box's text, as UTF-8 with a NUL after it. A text run's (a box whose node is a text node) is the text node's
  * data as it was when the box was generated (its content version is the node's). A pseudo-element box's is its
  * generated text: its `content` list (or, for a list item's `::marker` whose `content` is `normal`, its marker string)

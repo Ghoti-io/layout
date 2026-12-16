@@ -486,6 +486,10 @@ GLAY_Result glay__box_set_replaced(GLAY_Box * box, const GLAY_BoxReplaced * repl
   return GLAY_OK;
 }
 
+size_t glay_box_content_image(const GLAY_Box * box) {
+  return box && box->replaced ? box->replaced->content_image : 0;
+}
+
 const GLAY_BoxReplaced * glay__box_replaced(const GLAY_Box * box) {
   return box ? box->replaced : NULL;
 }
