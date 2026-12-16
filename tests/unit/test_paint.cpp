@@ -357,6 +357,28 @@ TEST(Paint, ItemsAreDrawnThroughTheirAncestorsChains) {
   EXPECT_EQ(d.chain(d.first("m", GLAY_PAINT_DECORATIONS)), "scroll transform transform");
 }
 
+// A preserve-3d box with no transform has a node where a plane of its own is needed: under its parent's perspective, and as
+// the root of a context under a chain that does not flatten. Elsewhere it has none.
+TEST(Paint, APreserve3dBoxWithoutATransformHasANodeWhereItIsAPlane) {
+  Page p("<div id=pe><div id=r><div id=m></div></div></div><div id=t><div id=i></div></div>"
+         "<div id=q><div id=o><div id=n></div></div></div><div id=alone><div id=k></div></div>",
+      std::string(kBase) + "div{height:10px}#pe{perspective:100px}#r,#m,#i,#n,#alone,#k{transform-style:preserve-3d}"
+                           "#t{perspective:100px;transform-style:preserve-3d}#q{perspective:100px}#o{transform:rotateY(9deg)}");
+  Context cx(p);
+  Painted d;
+  ASSERT_NO_FATAL_FAILURE(d.paint(cx, p, {"r", "m", "i", "n", "alone", "k"}));
+  EXPECT_EQ(d.chain(d.first("r", GLAY_PAINT_DECORATIONS)), "scroll transform transform");
+  EXPECT_EQ(d.chain(d.first("m", GLAY_PAINT_DECORATIONS)), "scroll transform transform");
+  EXPECT_EQ(d.chain(d.first("i", GLAY_PAINT_DECORATIONS)), "scroll transform transform");
+  EXPECT_EQ(d.chain(d.first("n", GLAY_PAINT_DECORATIONS)), "scroll transform transform transform");
+  EXPECT_EQ(d.chain(d.first("alone", GLAY_PAINT_DECORATIONS)), "scroll");
+  EXPECT_EQ(d.chain(d.first("k", GLAY_PAINT_DECORATIONS)), "scroll");
+  const GLAY_PaintNode * own = glay_paint_list_node(d.list, d.first("n", GLAY_PAINT_DECORATIONS)->node);
+  EXPECT_TRUE(own->flattens); // #n is the root of a context under #o, which does not preserve 3D
+  EXPECT_EQ(own->matrix.m[0], 1.0);
+  EXPECT_EQ(own->matrix.m[11], 0.0);
+}
+
 TEST(Paint, AFixedBoxIsInNoneOfItsAncestorsChains) {
   Page p("<div id=sc><div id=f></div></div>",
       std::string(kBase) + "#sc{overflow:scroll;width:100px;height:50px}#f{position:fixed;width:5px;height:5px}");

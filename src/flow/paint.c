@@ -503,7 +503,27 @@ static bool chain(Make * m, size_t i, size_t under) {
     }
     n->rect = rect_of(f->x, f->y, f->width, f->height);
   }
-  if (t && box && f->box != NONE) {
+  /* A box with no transform of its own still needs a node where its used transform-style is preserve-3d and something
+     about the chain is its own: the perspective of its parent, which its context's planes are seen through; or a chain that
+     does not flatten above the root of a new context, whose content is at no depth of that chain (CSS Transforms 2, 4).
+     The node is the identity. */
+  bool placed = false;
+  if (!t && box && f->box != NONE && m->boxes[f->box].preserves) {
+    size_t element = info_of(m, parent_element(box));
+    bool root = element == NONE || !m->boxes[element].preserves;
+    size_t p = f->parent;
+    while (p != NONE && glay_fragment_box(m->frags[p].f) != parent_element(box)) {
+      p = m->frags[p].parent;
+    }
+    placed = p != NONE && glay_fragment_perspective(m->frags[p].f);
+    for (size_t at = node; !placed && root && at; at = m->list->nodes[at].parent) {
+      if (m->list->nodes[at].kind == GLAY_PAINT_NODE_TRANSFORM) {
+        placed = !m->list->nodes[at].flattens;
+        break;
+      }
+    }
+  }
+  if ((t || placed) && box && f->box != NONE) {
     /* The perspective of the element it is a child of, through any anonymous fragment and line between. */
     const GLAY_Box * owner = parent_element(box);
     const GLAY_FragmentTransform * perspective = NULL;
@@ -528,7 +548,12 @@ static bool chain(Make * m, size_t i, size_t under) {
     if (!(n = node_put(m, GLAY_PAINT_NODE_TRANSFORM, node, fr, &node))) {
       return false;
     }
-    glay__matrix_about(n->matrix.m, t->m, f->x, f->y);
+    if (t) {
+      glay__matrix_about(n->matrix.m, t->m, f->x, f->y);
+    }
+    else {
+      n->matrix.m[0] = n->matrix.m[5] = n->matrix.m[10] = n->matrix.m[15] = 1.0;
+    }
     n->rect = rect_of(f->x, f->y, f->width, f->height);
     n->flattens = flat;
   }
