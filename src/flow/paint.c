@@ -465,11 +465,13 @@ void glay__matrix_about(double out[16], const double matrix[16], double x, doubl
   glay__matrix_multiply(out, tmp, from);
 }
 
-/* The element a box's perspective is from: its parent box that is not anonymous (CSS Transforms 2, "perspective"). */
+/* The element a box's perspective and 3D rendering context are from: its parent element's box, so an inline box a block
+   broke is the parent of that block, and passes on neither (CSS Transforms 2, "perspective" and "3D Rendering
+   Contexts": they reach the children of the element, and a non-transformable box has neither). */
 static const GLAY_Box * parent_element(const GLAY_Box * box) {
-  const GLAY_Box * p = glay_box_parent(box);
+  const GLAY_Box * p = paint_parent(box);
   while (p && glay_box_anonymous(p)) {
-    p = glay_box_parent(p);
+    p = paint_parent(p);
   }
   return p;
 }

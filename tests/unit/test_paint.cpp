@@ -477,3 +477,16 @@ int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
 }
+
+// A block that breaks an inline box is the inline box's child, not the child of the block around it: it takes part in no
+// 3D rendering context of that block and is seen through no perspective of it (CSS Transforms 2, 4 and 7).
+TEST(Paint, ABlockInASplitInlineBoxFlattensAndHasNoPerspective) {
+  Page p("<div id=o><span><div id=n></div></span></div><div id=q><span><div id=m></div></span></div>",
+      std::string(kBase) + "div{height:10px}#o{transform-style:preserve-3d;transform:rotateX(9deg)}#q{perspective:100px}"
+                           "#n,#m{transform:rotateX(1deg)}");
+  Context cx(p);
+  Painted d;
+  ASSERT_NO_FATAL_FAILURE(d.paint(cx, p, {"n", "m"}));
+  EXPECT_TRUE(glay_paint_list_node(d.list, d.first("n", GLAY_PAINT_DECORATIONS)->node)->flattens);
+  EXPECT_EQ(d.chain(d.first("m", GLAY_PAINT_DECORATIONS)), "scroll transform");
+}
