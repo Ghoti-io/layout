@@ -64,7 +64,7 @@ GLAY_Result glay__text_props_init(GLAY_TextProps * t, const GMARK_CSS_Registry *
       P(word_space_transform, "word-space-transform"), P(wrap_before, "wrap-before"), P(wrap_after, "wrap-after"),
       P(wrap_inside, "wrap-inside"), P(text_group_align, "text-group-align"), P(line_padding, "line-padding"),
       P(line_fit_edge, "line-fit-edge"), P(text_emphasis_style, "text-emphasis-style"),
-      P(text_emphasis_position, "text-emphasis-position"), P(text_emphasis_skip, "text-emphasis-skip"),
+      P(text_emphasis_position, "text-emphasis-position"), P(text_emphasis_skip, "text-emphasis-skip"), P(writing_mode, "writing-mode"),
       P(text_combine_upright, "text-combine-upright"), P(inline_sizing, "inline-sizing"), P(text_fit, "text-fit"),
       P(hanging_punctuation, "hanging-punctuation"),
 #undef P
@@ -1332,8 +1332,14 @@ bool glay__text_emphasis(const GLAY_TextProps * t, const GMARK_CSS_Computed_Styl
   out->kind = GLAYINLINE_ANNOTATION_EMPHASIS;
   /* CSS Text Decoration 4, #text-emphasis-style-property: a mark is centered on the character it marks. */
   out->align = GLAYINLINE_ANNOTATION_ALIGN_CENTER;
-  /* CSS Text Decoration 4, #text-emphasis-position-property: over or under in horizontal text (left and right are for vertical text). */
-  out->position = has(pos, "under") ? GLAYINLINE_ANNOTATION_UNDER : GLAYINLINE_ANNOTATION_OVER;
+  /* CSS Text Decoration 4, #text-emphasis-position-property: over or under in a horizontal typographic mode (horizontal-tb
+     and the sideways modes), right or left (right when omitted) in vertical-rl and vertical-lr, whose line-over side is the
+     right one. */
+  {
+    const GMARK_CSS_Value * wm = root(s, t->writing_mode);
+    bool vertical = wm && (is(wm, "vertical-rl") || is(wm, "vertical-lr"));
+    out->position = has(pos, vertical ? "left" : "under") ? GLAYINLINE_ANNOTATION_UNDER : GLAYINLINE_ANNOTATION_OVER;
+  }
   /* #text-emphasis-skip: `spaces || punctuation || symbols || narrow`, each keyword one of layout-inline's bits (its 0,
      the initial value, is the same as `spaces punctuation`). */
   {

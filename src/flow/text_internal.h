@@ -51,7 +51,7 @@ typedef struct GLAY_TextProps {
   GMARK_CSS_Property_Id line_break, word_break, overflow_wrap, tab_size, text_transform, text_justify, text_wrap_style;
   GMARK_CSS_Property_Id text_autospace, text_spacing_trim, white_space_trim, word_space_transform, wrap_before, wrap_after,
       wrap_inside;
-  GMARK_CSS_Property_Id text_group_align, line_padding, line_fit_edge, text_emphasis_style, text_emphasis_position,
+  GMARK_CSS_Property_Id text_group_align, line_padding, line_fit_edge, text_emphasis_style, text_emphasis_position, writing_mode,
       text_emphasis_skip;
   GMARK_CSS_Property_Id text_combine_upright, inline_sizing, text_fit, hanging_punctuation;
 } GLAY_TextProps;

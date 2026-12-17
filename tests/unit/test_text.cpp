@@ -1469,6 +1469,26 @@ TEST(Refusals, EmphasisMarksGrowTheLinePastTwiceTheHalfLeading) {
   EXPECT_EQ(m.at(q.el("#d")), R(0, 30, 1280, 20));
 }
 
+// CSS Text Decoration 4, #text-emphasis-position-property: in vertical-rl and vertical-lr the right or left keyword gives
+// the marks' side, not over or under. A column of 20px line height grows by the 10px of the marks on that side, so the
+// base stands 10px further in when they are on the left than when they are on the right.
+TEST(Refusals, EmphasisSideInVerticalTextIsRightOrLeft) {
+  const struct {
+    const char * mode;
+    const char * position;
+    int32_t x;
+  } cases[] = {{"vertical-rl", "under right", -20}, {"vertical-rl", "over left", -10}, {"vertical-rl", "under", -20},
+      {"vertical-lr", "under right", 0}, {"vertical-lr", "over left", 10}};
+  for (const auto & k : cases) {
+    Page p("<div id=d><span id=s>X</span></div>", std::string(kAhem) + "div{writing-mode:" + k.mode +
+        ";text-emphasis-style:dot;line-height:20px;text-emphasis-position:" + k.position + "}");
+    TextContext cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    EXPECT_EQ(l.at(p.el("#s")).x, px(k.x)) << k.mode << " " << k.position;
+  }
+}
+
 // The values layout builds are not refused, and a value an inline box shares with its container is not either.
 TEST(Refusals, BuiltValuesAreNotRefused) {
   const char * styles[] = {
