@@ -6015,6 +6015,17 @@ static GLAY_Result first_line_check(GLAY_Context * c, const GLAY_Box * b, GLAY_E
     return GLAY_OK;
   }
   d = glay__inline_first_line_props(&c->inl, fls, x, ids);
+  if (!parents) {
+    /* Only the styled tree can make a box's style on the line: without it a change of paint alone leaves the boxes their own,
+       and refuses nothing. */
+    size_t kept = 0;
+    for (size_t i = 0; i < d; i++) {
+      if (ids[i] != c->inl.p.color && ids[i] != c->inl.p.text_shadow) {
+        ids[kept++] = ids[i];
+      }
+    }
+    d = kept;
+  }
   while ((k = glay__inline_first_line_child(&c->inl, a)) != NULL) {
     /* The line's style is the ::first-line made with the innermost block as its parent (first_line_styles()), with
        the styled tree's style_with_parents. Without it the ::first-line as its element has it stands, which is that

@@ -3092,10 +3092,10 @@ The box of a text run is the text run's box, whose parent is the inline box it i
 `::before`, a `::first-letter` or a marker inside, is a run of that box, painted
 and moved with it. `style` is the style the run is set in: its box's, and on a
 first line where the `::first-line` changes something layout reads (a font, a
-line height, spacing) that style as box generation made it on the line. A
-`::first-line` that sets only what layout does not read leaves the run its box's
-own style, and `first_line` tells the painter to read the `::first-line` of the
-block from the styled tree. A run's style lasts as long as the box tree does,
+line height, spacing), `color` or `text-shadow`, that style as box generation
+made it on the line. The inline boxes on that line have the same styles
+(`glay_box_first_line_style()`), which a painter draws their fragments there in.
+A run's style lasts as long as the box tree does,
 except under `display: contents`, where it is the box's.
 
 Each box that holds text says where in its text node's data it is

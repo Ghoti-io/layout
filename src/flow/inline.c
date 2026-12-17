@@ -170,6 +170,7 @@ GLAY_Result glay__inline_env_init(GLAY_InlineEnv * env, const GMARK_CSS_Registry
       {offsetof(GLAY_InlineProps, word_spacing), "word-spacing"},
       {offsetof(GLAY_InlineProps, white_space_collapse), "white-space-collapse"},
       {offsetof(GLAY_InlineProps, text_wrap_mode), "text-wrap-mode"},
+      {offsetof(GLAY_InlineProps, color), "color"}, {offsetof(GLAY_InlineProps, text_shadow), "text-shadow"},
       {offsetof(GLAY_InlineProps, text_indent), "text-indent"},
       {offsetof(GLAY_InlineProps, text_align_all), "text-align-all"},
       {offsetof(GLAY_InlineProps, text_align_last), "text-align-last"},
@@ -1239,7 +1240,7 @@ size_t glay__inline_first_line_props(const GLAY_InlineEnv * env, const GMARK_CSS
     const GMARK_CSS_Computed_Style * origin, GMARK_CSS_Property_Id * ids) {
   const GMARK_CSS_Property_Id all[GLAY_FIRST_LINE_PROPS - GLAY_TEXT_FIRST_LINE_PROPS] = {env->p.font_family, env->p.font_size, env->p.font_weight,
       env->p.font_style, env->p.font_width, env->p.line_height, env->p.letter_spacing, env->p.word_spacing,
-      env->p.font_variant_numeric, env->p.white_space_collapse, env->p.text_wrap_mode};
+      env->p.font_variant_numeric, env->p.white_space_collapse, env->p.text_wrap_mode, env->p.color, env->p.text_shadow};
   size_t n = 0;
   for (size_t i = 0; i < GLAY_FIRST_LINE_PROPS - GLAY_TEXT_FIRST_LINE_PROPS; i++) {
     if (!same(gmark_css_computed_root(first, all[i]), gmark_css_computed_root(origin, all[i]))) {

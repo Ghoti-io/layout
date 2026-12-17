@@ -540,8 +540,7 @@ TEST(PaintText, GeneratedTextHasNoNode) {
   EXPECT_FALSE(glay_box_text_source(nullptr, nullptr, nullptr));
 }
 
-// The first line's runs take the `::first-line`'s style, the others their own; the line says which it is. (Where the
-// ::first-line sets only what layout does not read, none is kept: the second test.)
+// The first line's runs take the `::first-line`'s style, the others their own; the line says which it is.
 TEST(PaintText, FirstLineStyleIsTheElementsOnTheFirstLineAlone) {
   Page p("<p id=p>AAA BBB</p>", std::string(kBase) + "p{margin:0;width:80px}p::first-line{font-size:20px}");
   Context cx(p);
@@ -571,8 +570,8 @@ TEST(PaintText, FirstLineStyleIsTheElementsOnTheFirstLineAlone) {
   EXPECT_TRUE(checks(r1, false, Plant::NONE));
 }
 
-// A ::first-line that sets only what layout does not read leaves the run its box's own style and says the line is the first.
-TEST(PaintText, APaintOnlyFirstLineIsFlaggedAndLeavesTheBoxStyle) {
+// A ::first-line that sets only paint: the runs and the boxes on the line still have their styles there, for the painter.
+TEST(PaintText, APaintOnlyFirstLineKeepsTheLineStyles) {
   Page p("<p id=p>AAA BBB</p>", std::string(kBase) + "p{margin:0;width:30px}p::first-line{color:red}");
   Context cx(p);
   Laid d;
@@ -586,6 +585,9 @@ TEST(PaintText, APaintOnlyFirstLineIsFlaggedAndLeavesTheBoxStyle) {
   EXPECT_FALSE(l1.first_line);
   GLAY_TextRun r;
   ASSERT_TRUE(glay_text_run(lines[0], 0, &r));
+  EXPECT_NE(r.style, glay_box_style(r.box));
+  EXPECT_EQ(r.style, glay_box_first_line_style(r.box));
+  ASSERT_TRUE(glay_text_run(lines[1], 0, &r));
   EXPECT_EQ(r.style, glay_box_style(r.box));
 }
 

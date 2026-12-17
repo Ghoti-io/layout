@@ -49,6 +49,7 @@
 typedef struct GLAY_InlineProps {
   GMARK_CSS_Property_Id font_family, font_size, font_weight, font_style, font_width, line_height;
   GMARK_CSS_Property_Id letter_spacing, word_spacing, white_space_collapse, text_wrap_mode;
+  GMARK_CSS_Property_Id color, text_shadow; /* paint only: a ::first-line that changes them still has styles on its line */
   GMARK_CSS_Property_Id text_indent, text_align_all, text_align_last;
   GMARK_CSS_Property_Id alignment_baseline, baseline_shift, box_decoration_break, unicode_bidi;
   GMARK_CSS_Property_Id dominant_baseline, baseline_source, font_variant_numeric;
@@ -59,7 +60,7 @@ typedef struct GLAY_InlineProps {
 
 /** How many properties a ::first-line can set over its originating element that inline layout reads (the font, the
     line height, the spacing, the numeric variants, and the text properties a span reads, ::GLAY_TEXT_FIRST_LINE_PROPS). */
-enum { GLAY_FIRST_LINE_PROPS = 11 + GLAY_TEXT_FIRST_LINE_PROPS };
+enum { GLAY_FIRST_LINE_PROPS = 13 + GLAY_TEXT_FIRST_LINE_PROPS };
 
 /** An inter-character annotation's column in a block container's paragraph. */
 typedef struct GLAY_InlineColumn {

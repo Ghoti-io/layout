@@ -534,6 +534,10 @@ const void * glay__box_line_style(const GLAY_Box * box) {
   return box->line_style;
 }
 
+const void * glay_box_first_line_style(const GLAY_Box * box) {
+  return box ? box->line_style : NULL;
+}
+
 void glay__box_set_line_twin(GLAY_Box * box, GLAY_Box * twin) {
   box->line_twin = twin;
 }

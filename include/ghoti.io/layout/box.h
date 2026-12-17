@@ -173,6 +173,13 @@ GLAY_API bool glay_box_force_hidden(const GLAY_Box * box);
 GLAY_API bool glay_box_anonymous(const GLAY_Box * box);
 GLAY_API const GLAY_Mode * glay_box_mode(const GLAY_Box * box);
 GLAY_API const void * glay_box_style(const GLAY_Box * box);
+
+/**
+ * @brief The style `box` has on a first formatted line that a `::first-line` styles (CSS Pseudo-Elements 4, 2.1.2), where
+ * box generation made one: it inherits from the `::first-line`. A painter draws a box's fragment on that line in it. NULL
+ * where the box has none; the `::first-line` element's own block answers with the `::first-line` style.
+ */
+GLAY_API const void * glay_box_first_line_style(const GLAY_Box * box);
 GLAY_API uint64_t glay_box_style_version(const GLAY_Box * box);
 GLAY_API uint64_t glay_box_content_version(const GLAY_Box * box);
 
