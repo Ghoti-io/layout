@@ -290,9 +290,9 @@ static GLAY_Result rect_arg(const GMARK_CSS_Value * v, GLAY_Unit basis, double z
    otherwise it is resolved "against a reference box formed by the element's natural sizes", and "the element is now
    treated as having natural sizes equal to the view box's width and height. If the element had a natural aspect ratio,
    it's now treated as instead having the same ratio as the view box." markup computes every <basic-shape-rect> to the
-   equivalent inset() (CSS Shapes 1, 3.2: xywh() and rect() "compute to the equivalent inset() function"). A view box of
-   negative width or height is taken as zero: the draft has "not yet defined what happens if the view box is zero-area",
-   which makes it an error case. Painting places the contents in it (5). */
+   equivalent inset() (CSS Shapes 1, 3.2: xywh() and rect() "compute to the equivalent inset() function"). The draft has
+   "not yet defined what happens if the view box is zero-area": a view box of no or negative width or height has no
+   effect, as both pinned browsers draw it. Painting places the contents in it (5). */
 static GLAY_Result view_box(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, Natural * out, bool * clamped,
     GLAY_Error * error) {
   const GMARK_CSS_Value * v = value_of(style, props->object_view_box);
@@ -322,8 +322,11 @@ static GLAY_Result view_box(const GLAY_FlowProps * props, const GMARK_CSS_Comput
   else {
     return fail(error, GLAY_ERR_INTERNAL, "markup gave object-view-box a value that is no inset()", "object-view-box");
   }
-  out->w = glay_unit_max_of(w, zero);
-  out->h = glay_unit_max_of(h, zero);
+  if (glay_unit_to_raw(w) <= glay_unit_to_raw(zero) || glay_unit_to_raw(h) <= glay_unit_to_raw(zero)) {
+    return GLAY_OK;
+  }
+  out->w = w;
+  out->h = h;
   if (out->has_ratio) {
     out->has_ratio = glay__ratio_from((double)glay_unit_to_raw(out->w), (double)glay_unit_to_raw(out->h), &out->ratio);
   }

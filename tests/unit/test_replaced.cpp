@@ -602,8 +602,9 @@ TEST(Replaced, ObjectViewBoxIsTheNaturalSize) {
       {"data-m='w40 h20 r2:1'", "object-view-box:xywh(50% 0 50% 25%)", R(0, 0, 20, 5)},
       // The ratio is the view box's: a given width gives the height by it.
       {"data-m='w40 h20 r2:1'", "object-view-box:xywh(0 0 30px 10px);width:66px", R(0, 0, 66, 22)},
-      // A view box of negative size is empty.
-      {"data-m='w40 h20 r2:1'", "object-view-box:inset(30px)", R(0, 0, 0, 0)},
+      // A view box of negative or no size has no effect.
+      {"data-m='w40 h20 r2:1'", "object-view-box:inset(30px)", R(0, 0, 40, 20)},
+      {"data-m='w40 h20 r2:1'", "object-view-box:inset(0 20px)", R(0, 0, 40, 20)},
       // No natural height: no effect.
       {"data-m='w40 r2:1'", "object-view-box:xywh(0 0 30px 10px);width:60px", R(0, 0, 60, 30)},
       // Under size containment there is no natural size for it to crop.

@@ -3261,8 +3261,8 @@ axis it names, its logical keywords by the element's own writing mode; and
 and height, resolves its `inset()` (to which markup computes `xywh()` and
 `rect()`) against them and
 makes the view box's size the natural size and its ratio the natural ratio (a
-negative size, which the draft leaves undefined, as zero). Placing the
-contents in the view box is painting's (5).
+view box of no or negative size, which the draft leaves undefined, has no
+effect). Placing the contents in the view box is painting's (5).
 
 A replaced element makes a replaced box: inline-level, an atomic inline, set in
 its line like any other (§12, "Atomic inlines"); block-level, a block-level box
