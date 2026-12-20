@@ -30,7 +30,10 @@ under its cause.
 
 The causes: `pass`; `fail` (an assertion is not met); `grid-lanes-out-of-scope`; `script` (the page's JavaScript does
 more than call checkLayout); `refused-layout` (layout refuses a feature, by name); `error` (the program failed);
-`no-data` (no element the calls read has a `data-` attribute).
+`no-data` (no element the calls read has a `data-` attribute). A page that fails an assertion may be ruled in
+tools/wpt/triage.tsv (page, cause, why), which gives it that cause instead of `fail`; an entry whose page does not fail
+is stale and fails the run. The rulings so far: `caller-replaced` (the page's element is a replaced one the caller
+must measure, and this program measures an `img` of its own images only).
 """
 import argparse
 import collections
@@ -53,6 +56,7 @@ CALL = re.compile(r"""checkLayout\s*\(\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')\s
 # What a page may do around its checkLayout() calls without changing what they read: wait for the page or its fonts.
 WRAPPERS = (r"window\s*\.\s*(?:onload\s*=|addEventListener\s*\(\s*[\"']load[\"']\s*,)", r"document\s*\.\s*fonts\s*\.\s*ready\s*\.\s*then\s*\(",
             r"\(\s*\)\s*=>", r"function\s*\w*\s*\(\s*\)", r"setup\s*\(\s*\{\s*explicit_done\s*:\s*true\s*\}\s*\)")
+UNBUILT = "The tree uses a feature a later Build Order step builds"
 COMMENT = re.compile(r"/\*.*?\*/|(?<![:\\])//[^\n]*", re.S)
 ASSERTIONS = {
     "data-expected-width": "offsetWidth", "data-expected-height": "offsetHeight",
@@ -193,6 +197,10 @@ def run_page(args, path):
         return path, "error", "timeout"
     errors = done.stderr.decode("utf-8", "replace").strip().splitlines()
     if done.returncode != 0:
+        # A feature a later step builds that the layout cannot go on without (a measure has no way to report a refusal and
+        # lay out) fails by name: the page is refused for it, not broken.
+        if errors and UNBUILT in errors[-1]:
+            return path, "refused-layout", errors[-1].split(UNBUILT, 1)[1].strip(" ()")
         return path, "error", errors[-1][-200:] if errors else "exit %d" % done.returncode
     lines = [x for x in done.stdout.decode("utf-8", "replace").splitlines() if x.startswith('{"case"')]
     if len(lines) != 1:
@@ -222,6 +230,36 @@ def discover(root, paths):
                     yield os.path.relpath(os.path.join(base, name), root)
 
 
+def read_triage(path):
+    """{page: (cause, why)} from the rulings file (tab-separated; `#` lines are comments)."""
+    table = {}
+    for line in read(path).splitlines():
+        if line.strip() and not line.startswith("#"):
+            page, cause, why = (line.split("\t") + ["", ""])[:3]
+            table[page] = (cause, why)
+    return table
+
+
+def apply_triage(results, table, scope):
+    """(results with each ruled failing page under its ruled cause, [entries that rule a page that does not fail]).
+
+    An entry is judged only when its page was run: an entry under none of `scope` (the paths given, if any) is left."""
+    out, stale, seen = [], [], set()
+    for path, cause, detail in results:
+        seen.add(path)
+        if path in table and cause == "fail":
+            out.append((path, table[path][0], "%s (%s)" % (table[path][1], detail)))
+        else:
+            out.append((path, cause, detail))
+    for page, (ruled, why) in sorted(table.items()):
+        got = next((c for p, c, _ in results if p == page), None)
+        if got is not None and got != "fail":
+            stale.append("%s is ruled %s and is %s" % (page, ruled, got))
+        elif page not in seen and any(t in (".", "") or page == t or page.startswith(t.rstrip("/") + "/") for t in scope):
+            stale.append("%s is ruled %s and was not found" % (page, ruled))
+    return out, stale
+
+
 def score(args):
     want = read(os.path.join(HERE, "COMMIT")).strip()
     done = subprocess.run(["git", "-c", "safe.directory=*", "-C", args.root, "rev-parse", "HEAD"], capture_output=True, text=True)
@@ -232,6 +270,10 @@ def score(args):
         sys.exit("checklayout: no checkLayout page under %s" % " ".join(args.paths))
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
         results = list(pool.map(lambda p: run_page(args, p), pages))
+    results, stale = apply_triage(results, read_triage(os.path.join(HERE, "triage.tsv")),
+                                  args.paths or read(os.path.join(HERE, "DIRS")).split())
+    for why in stale:
+        print("checklayout: stale triage: %s" % why, file=sys.stderr)
     causes = collections.Counter(cause for _, cause, _ in results)
     print("checklayout: %d of %d pages pass" % (causes["pass"], len(results)))
     for cause, n in causes.most_common():
@@ -240,7 +282,7 @@ def score(args):
         with open(args.out, "w", encoding="utf-8") as handle:
             for path, cause, detail in results:
                 handle.write("%s\t%s\t%s\n" % (path, cause, detail.replace("\t", " ").replace("\n", " ")))
-    return 0
+    return 1 if stale else 0
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -292,6 +334,9 @@ def _plants():
         "no call": (HEAD + "<body></body>", "script", ""),
         "a refused feature": (GOOD + '<div style="float: left">x</div>', "refused-layout", "float"),
         "grid lanes": (GOOD + "<style>div.g { display: grid-lanes }</style>", "grid-lanes-out-of-scope", ""),
+        "a feature a later slice builds, which fails the layout by name": (
+            GOOD + '<div style="position: absolute; display: flex"><div>x</div></div>', "refused-layout",
+            "intrinsic size of a flex container"),
     }
 
 
@@ -311,6 +356,15 @@ def selftest(args):
             _, got, detail = run_page(args, path)
             if got != cause or needle not in detail:
                 failures.append("%s: %s (%s), not %s (%s)" % (label, got, detail, cause, needle))
+    # The rulings: a failing page takes its ruled cause; one that passes (or is gone) makes its entry stale; one that
+    # is not ruled stays `fail`.
+    table = {"a.html": ("caller-replaced", "why"), "b.html": ("caller-replaced", "why"), "gone.html": ("x", "y")}
+    ran = [("a.html", "fail", "d"), ("b.html", "pass", ""), ("c.html", "fail", "d")]
+    ruled, stale = apply_triage(ran, table, ["."])
+    if ruled[0][1] != "caller-replaced" or ruled[2][1] != "fail" or ruled[1][1] != "pass":
+        failures.append("triage: %r" % (ruled,))
+    if len(stale) != 2 or "b.html" not in stale[0] or "gone.html" not in stale[1]:
+        failures.append("triage staleness: %r" % (stale,))
     for failure in failures:
         print("checklayout self-test: %s" % failure, file=sys.stderr)
     if failures:

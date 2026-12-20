@@ -1,0 +1,14 @@
+# Pages of the pinned web-platform-tests checkLayout set that fail an assertion for a reason that is not layout's,
+# ruled here (tools/wpt/checklayout.py reads it; an entry whose page does not fail is stale and fails the run).
+# Columns, tab-separated: page, cause, why.
+#   caller-replaced  the element is a replaced one (an image whose source is not one of the harness's images, a canvas,
+#                    an svg root, an object or embed, a form control) whose intrinsic size the caller supplies, and the harness
+#                    (tools/corpus/answers.c) supplies those of its own images only
+css/css-flexbox/flex-aspect-ratio-img-column-017.html	caller-replaced	an img whose source is a data URL
+css/css-flexbox/flex-base-size-ignores-min-max-width-003.html	caller-replaced	input and textarea form controls
+css/css-flexbox/flex-item-compressible-001.html	caller-replaced	input form controls
+css/css-flexbox/flex-item-percentage-height-img-001.html	caller-replaced	a canvas
+css/css-flexbox/flex-minimum-size-003.html	caller-replaced	an img whose source is a data URL
+css/css-flexbox/percentage-heights-013.html	caller-replaced	img, object and embed elements
+css/css-flexbox/svg-root-as-flex-item-006.html	caller-replaced	an svg root
+css/css-flexbox/svg-root-as-flex-item-007.html	caller-replaced	an svg root
