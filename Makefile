@@ -232,7 +232,7 @@ TESTFLAGS := `PKG_CONFIG_PATH=$(PKG_CONFIG_LOOKUP_PATH) pkg-config --libs --cfla
 
 # coverage clears this: --coverage links the gcov runtime, whose mangle_path
 # check-symbols is right to reject in a shipping library.
-TEST_GATES ?= check-symbols check-aliasing check-stamps check-unit-ops check-percent examples check-fp-contract check-edges check-libm check-no-x87 check-gates check-ledger check-corpus check-sections check-seeds fuzz-replay check-sanitizer-build check-fonts check-cldr
+TEST_GATES ?= check-symbols check-aliasing check-stamps check-unit-ops check-percent examples check-fp-contract check-edges check-libm check-no-x87 check-gates check-ledger check-corpus check-layout-runner check-sections check-seeds fuzz-replay check-sanitizer-build check-fonts check-cldr
 
 VALGRIND_FLAGS := --leak-check=full --show-leak-kinds=definite,indirect,possible --track-origins=yes --error-exitcode=1
 
@@ -396,6 +396,18 @@ check-corpus: $(CORPUS_ANSWERS) check-fonts ## Check the recorded corpus, prove 
 	  LD_LIBRARY_PATH="$(TEST_LD_PATH)" $(CORPUS_ANSWERS) tools/fonts/FONTS $(FONTS_DIR) tools/corpus/cases $(BUILD_DIR)/corpus-images $$bars > $(BUILD_DIR)/corpus-answers.jsonl
 	@python3 tools/corpus/corpus.py check --answers $(BUILD_DIR)/corpus-answers.jsonl
 
+# The web-platform-tests pages that carry their own expectations (check-layout-th.js), laid out by the corpus's
+# answers program and judged by tools/wpt/checklayout.py. The runner's self-test lays pages of its own out, so it
+# needs no checkout; `wpt-layout-score` does (tools/wpt/fetch.sh), and reports a score with no threshold.
+WPT_ROOT ?= third_party/wpt
+
+check-layout-runner: $(CORPUS_ANSWERS) check-fonts ## Prove the checkLayout runner fails on planted wrong values
+	@LD_LIBRARY_PATH="$(TEST_LD_PATH)" python3 -B tools/wpt/checklayout.py selftest --answers $(CORPUS_ANSWERS) --fonts $(FONTS_DIR)
+
+wpt-layout-score: $(CORPUS_ANSWERS) check-fonts ## Score layout on the web-platform-tests checkLayout pages (tools/wpt/fetch.sh first)
+	@LD_LIBRARY_PATH="$(TEST_LD_PATH)" python3 -B tools/wpt/checklayout.py score --answers $(CORPUS_ANSWERS) --fonts $(FONTS_DIR) \
+	  --root $(WPT_ROOT) --out $(BUILD_DIR)/wpt-layout-results.tsv
+
 # Every section a ruling cites is a section of a pinned text (tools/specs/fetch.sh puts them in third_party/specs/),
 # checked after a self-test that plants each kind of bad citation.
 check-sections: ## Fail unless every section tools/corpus/rulings.tsv cites resolves in a pinned draft
@@ -404,7 +416,7 @@ check-sections: ## Fail unless every section tools/corpus/rulings.tsv cites reso
 check-ledger: $(PIN_DUMP) ## Fail if the property ledger misses a pin property or is out of date
 	@LD_LIBRARY_PATH="$(TEST_LD_PATH)" tools/ledger/check-ledger.sh $(PIN_DUMP)
 
-.PHONY: clean cloc docs docs-pdf examples coverage check-symbols check-stamps check-aliasing check-unit-ops check-percent check-fp-contract check-edges check-libm check-no-x87 check-gates check-ledger check-corpus check-sections check-fonts check-cldr ledger
+.PHONY: clean cloc docs docs-pdf examples coverage check-symbols check-stamps check-aliasing check-unit-ops check-percent check-fp-contract check-edges check-libm check-no-x87 check-gates check-ledger check-corpus check-layout-runner wpt-layout-score check-sections check-fonts check-cldr ledger
 .PHONY: libver-gen
 .PHONY: all install test test-quiet test-asan test-tsan test-valgrind test-valgrind-quiet test-watch uninstall watch check-sanitizer-build
 .PHONY: all-debug install-debug test-debug test-valgrind-debug test-watch-debug uninstall-debug watch-debug

@@ -1,0 +1,14 @@
+<!doctype html>
+<meta name="spec" content="css-align-3 §9">
+<meta name="assert" content="A block's first baseline is its first line's and its last its last line's; an empty box's baselines are synthesized from its border box.">
+<meta name="baseline" content="lines">
+<meta name="baseline" content="empty">
+<meta name="resolved" content="lines grid-template-rows grid-template-columns">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0 }
+#lines { font: 20px/30px Ahem; padding-top: 4px; width: 200px }
+#empty { width: 50px; height: 17px }
+</style>
+<div id="lines">X<br><span style="font-size: 40px">X</span></div>
+<div id="empty"></div>

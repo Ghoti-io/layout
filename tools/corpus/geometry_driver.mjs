@@ -45,6 +45,12 @@
 // - `hit` "X Y": the ids of the elements `elementsFromPoint(X, Y)` answers, topmost first, are part of the answer.
 // - `resolved` "ID PROPERTY...", or "ID::PSEUDO PROPERTY...": the resolved value getComputedStyle() gives of each
 //   property, as the browser writes it, is part of the answer.
+// - `baseline` "ID": the element's first and last baselines, each as the distance from its border box's block-start
+//   edge, are part of the answer. No DOM API reports a baseline, so it is read from where the engine puts a box aligned
+//   to it: the element is put, at its measured size, in a flex row of its own beside an empty box, aligned `first
+//   baseline` and then `last baseline`, and the empty box's edge is the baseline (an element with none has the one a
+//   flex container synthesizes for it). The element and what is in it must be laid out there as they were, or the case
+//   is an error; the element is then put back. It is the last thing measured. A block-level box in the flow only.
 // - `restyle` "ID DECLARATIONS": after the measurement, the element's `style` attribute is replaced by the declarations,
 //   and the page is measured again: the answer's `then`.
 //
@@ -430,8 +436,66 @@ const MEASURE = `async function () {
       resolved.push([target, property, style.getPropertyValue(property)]);
     }
   }
+  const baselines = declared('baseline').map(function (id) {
+    const e = document.getElementById(id);
+    if (!e) {
+      throw new Error('no element for the baseline of ' + id);
+    }
+    const s = getComputedStyle(e);
+    if (/^(inline|contents|none)$/.test(s.display) || /^(absolute|fixed)$/.test(s.position) || s.float !== 'none') {
+      throw new Error('a baseline is read of a block-level box in the flow, which ' + id + ' is not');
+    }
+    const relative = function () {
+      const o = e.getBoundingClientRect();
+      return [e].concat(Array.from(e.querySelectorAll('*'))).map(function (n) {
+        const r = n.getBoundingClientRect();
+        return [r.x - o.x, r.y - o.y, r.width, r.height];
+      });
+    };
+    const size = e.getBoundingClientRect();
+    const before = relative();
+    const mode = s.writingMode;
+    const style = e.getAttribute('style');
+    const parent = e.parentNode;
+    const next = e.nextSibling;
+    const read = ['first', 'last'].map(function (which) {
+      const row = document.createElement('x-baseline-row');
+      row.setAttribute('style', 'all:unset!important;display:flex!important;align-items:' + which +
+          ' baseline!important;inline-size:max-content!important;writing-mode:' + mode + '!important');
+      const probe = document.createElement('x-baseline-probe');
+      probe.setAttribute('style', 'all:unset!important;display:block!important;flex:none!important;width:0!important;height:0!important');
+      const fixed = { 'box-sizing': 'border-box', width: size.width + 'px', height: size.height + 'px', 'min-width': '0',
+        'min-height': '0', 'max-width': 'none', 'max-height': 'none', margin: '0', flex: 'none', 'align-self': 'auto' };
+      for (const name of Object.keys(fixed)) {
+        e.style.setProperty(name, fixed[name], 'important');
+      }
+      parent.insertBefore(row, next);
+      row.appendChild(e);
+      row.appendChild(probe);
+      const after = relative();
+      const same = after.length === before.length && after.every(function (r, i) {
+        return r.every(function (v, k) { return Math.abs(v - before[i][k]) < 1 / 32; });
+      });
+      const o = e.getBoundingClientRect();
+      const p = probe.getBoundingClientRect();
+      const at = /-rl$/.test(mode) ? o.right - p.right : /-lr$/.test(mode) ? p.x - o.x : p.y - o.y;
+      parent.insertBefore(e, row);
+      row.remove();
+      if (style === null) {
+        e.removeAttribute('style');
+      } else {
+        e.setAttribute('style', style);
+      }
+      if (!same) {
+        throw new Error('the baseline probe changes the layout of ' + id);
+      }
+      return at;
+    });
+    return [id, read[0], read[1]];
+  });
   return JSON.stringify({
     faces: faces,
+    baselines: baselines,
     resolved: resolved,
     scroll: [window.scrollX, window.scrollY],
     scrolls: scrolls,
@@ -576,9 +640,21 @@ function convert(raw, unit, slack, families) {
       return { error: `${target}: ${property} has no resolved value` };
     }
   }
+  const baselines = [];
+  for (const [id, ...values] of page.baselines) {
+    if (!seen.has(id)) {
+      return { error: `${id}: a baseline of an element that is not measured` };
+    }
+    const n = values.map((v) => whole(v, unit, slack));
+    if (n.includes(null)) {
+      return { error: `${id}: the baselines ${values} are not whole numbers of 1/${unit} px` };
+    }
+    values.forEach((v, i) => { residual = Math.max(residual, Math.abs(v * unit - n[i])); });
+    baselines.push([id, ...n]);
+  }
   // The largest distance of a reported value from the whole unit taken for it, in units: the evidence that the
   // slack above was never close to being needed in full.
-  return { viewport: page.viewport.map((v) => v * unit), icb, page: scrolling, boxes, scrollers, scrolls, hits, resolved: page.resolved, then: null,
+  return { viewport: page.viewport.map((v) => v * unit), icb, page: scrolling, boxes, scrollers, scrolls, hits, resolved: page.resolved, baselines, then: null,
     residual: Number(residual.toPrecision(3)) };
 }
 
@@ -599,7 +675,7 @@ function answered(first, second) {
 function selftest() {
   const PINNED = new Set(['Ahem', 'Lato']);
   const page = (boxes, faces = [['Ahem', 'loaded']], scroll = [0, 0], more = {}) => JSON.stringify(Object.assign(
-    { faces, scroll, viewport: [1280, 800], page: [1280, 800], icb: [1280, 800], boxes, scrollers: [], scrolls: [], hits: [], resolved: [] },
+    { faces, scroll, viewport: [1280, 800], page: [1280, 800], icb: [1280, 800], boxes, scrollers: [], scrolls: [], hits: [], resolved: [], baselines: [] },
     more));
   const scroller = (row) => page([['a', 0, 0, 100, 100]], undefined, undefined, { scrollers: [row] });
   const box = (x) => [['a', x, 0, 1, 1]];
@@ -646,6 +722,12 @@ function selftest() {
     ['a resolved value as the browser writes it', convert(page(box(0), undefined, undefined, { resolved: [['a', 'width', '1.5px']] }), 64, 0, PINNED),
       (r) => r.resolved && r.resolved[0][2] === '1.5px'],
     ['a property with no resolved value', convert(page(box(0), undefined, undefined, { resolved: [['a', 'widht', '']] }), 64, 0, PINNED),
+      (r) => 'error' in r],
+    ['baselines in the unit', convert(page(box(0), undefined, undefined, { baselines: [['a', 16, 36.5]] }), 60, 1 / 8, PINNED),
+      (r) => r.baselines && r.baselines[0][1] === 960 && r.baselines[0][2] === 2190],
+    ['a baseline off the grid', convert(page(box(0), undefined, undefined, { baselines: [['a', 16.01, 36]] }), 64, 0, PINNED),
+      (r) => 'error' in r],
+    ['a baseline of an element not measured', convert(page(box(0), undefined, undefined, { baselines: [['b', 16, 36]] }), 64, 0, PINNED),
       (r) => 'error' in r],
     ['two scrollbars', thickness('[[15,15],[10,10]]'), (r) => r.scrollbar && r.scrollbar[0] === 15 && r.scrollbar[1] === 10],
     ['a scrollbar not square', thickness('[[15,14],[10,10]]'), (r) => 'error' in r],

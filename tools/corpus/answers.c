@@ -71,6 +71,13 @@
  * files images.py writes need: a file that is missing, or that this cannot read, is an image that failed to load. An
  * `img` with any other `src` (or none) is not replaced, so a case that has one is answered with what layout makes of
  * that, and differs from the browsers'.
+ *
+ * `answers --check-layout ROOT FONTS FONTS_DIR PAGE [--select SELECTOR]... ENGINE=AUTO,THIN` lays one web-platform-tests
+ * page of the checkout ROOT out in its 800 by 600 px viewport and writes what tools/wpt/checklayout.py judges its
+ * check-layout-th.js assertions by: for each element an assertion reads (each SELECTOR's matches, their subtrees and their
+ * parents, and there only one with a `data-` attribute), the CSSOM View values, in 1/64 px. Its linked style sheets and
+ * images are read from the checkout, and a family no pinned font has is set in Lato, as a browser has a font for every
+ * name (layout-paint's reftest harness does the same).
  */
 
 /* The cases are listed with readdir(), which on a 32-bit host fails for a file system's 64-bit inode numbers unless
@@ -183,6 +190,14 @@ static size_t g_font_count;
 static const GFNT_Face ** g_lists[64];
 static size_t g_list_count;
 
+/* A web-platform-tests page: the checkout's root and the page's directory; `g_wpt_root` NULL for the corpus. */
+static const char * g_wpt_root;
+static char g_wpt_dir[4096];
+
+/* The elements the page's checkLayout() calls name, for a checkLayout run. */
+static const char * g_selectors[64];
+static size_t g_selector_count;
+
 static GLAY_Result match_pinned(void * user, const GFNT_FontQuery * query, GLAY_FontMatch * out, GLAY_Error * error) {
   const GFNT_Face * found[MAX_FAMILIES];
   size_t n = 0;
@@ -200,6 +215,11 @@ static GLAY_Result match_pinned(void * user, const GFNT_FontQuery * query, GLAY_
       if (!dup && n < MAX_FAMILIES && strcasecmp(query->families[i], g_fonts[k].family) == 0) {
         found[n++] = g_fonts[k].face;
       }
+    }
+  }
+  for (size_t k = 0; !n && g_wpt_root && k < g_font_count; k++) {
+    if (strcmp(g_fonts[k].family, "Lato") == 0) {
+      found[n++] = g_fonts[k].face;
     }
   }
   if (!n) {
@@ -321,6 +341,8 @@ typedef struct Declared {
   const char * unbuilt;         /* what answering the case takes that layout does not build yet, or NULL */
   struct HitPoint * hits;       /* the points the case asks what is at, in CSS px of the viewport */
   size_t hit_count;
+  const GMARK_Tree_Node ** baselines; /* the elements whose baselines the case asks for */
+  size_t baseline_count;
   struct Resolved * resolved;   /* the resolved values the case asks for */
   size_t resolved_count;
   GMARK_CSSOM_Document * doc;   /* which answers them */
@@ -460,6 +482,14 @@ static Declared read_declarations(GMARK_Tree_Document * markup, const char * fil
       }
       d.hits = (HitPoint *)xrealloc(d.hits, sizeof *d.hits * (d.hit_count + 1));
       d.hits[d.hit_count++] = h;
+    }
+    else if (name.value_length == 8 && memcmp(name.value, "baseline", 8) == 0) {
+      const GMARK_Tree_Node * e = element_by_id(markup, content.value, content.value_length);
+      if (!e) {
+        die("a baseline declaration names no element", file);
+      }
+      d.baselines = (const GMARK_Tree_Node **)xrealloc(d.baselines, sizeof *d.baselines * (d.baseline_count + 1));
+      d.baselines[d.baseline_count++] = e;
     }
     else if (name.value_length == 8 && memcmp(name.value, "resolved", 8) == 0) {
       Resolved rv;
@@ -623,6 +653,7 @@ typedef struct Placed {
   bool in_line;        /* a fragment of an inline box (its parent fragment is a line's, which has no box) */
   bool out_of_flow;    /* an absolutely or fixed positioned box */
   int32_t x, y, w, h;
+  int32_t lx, ly, lw, lh; /* as laid out, before any transform: what CSSOM View's offset and client values read */
 } Placed;
 
 typedef struct Placements {
@@ -972,7 +1003,8 @@ static void place_all(const GLAY_Fragment * root, const Declared * declared, Pla
       if (b && glay_box_node(b) && glay_box_pseudo(b) == GLAY_PSEUDO_NONE) {
         stack[depth].placed = true;
         stack[depth].item = (Placed){k, glay_box_node(b), fr.node, glay_fragment_box(fr.f) == NULL, false, x, y,
-            glay_unit_to_raw(pr.width), glay_unit_to_raw(pr.height)};
+            glay_unit_to_raw(pr.width), glay_unit_to_raw(pr.height), x, y, glay_unit_to_raw(pr.width),
+            glay_unit_to_raw(pr.height)};
         const GMARK_CSS_Value * at = gmark_css_computed_root((const GMARK_CSS_Computed_Style *)glay_box_style(b),
             declared->position_property);
         stack[depth].item.out_of_flow = at && at->kind == GMARK_CSS_VAL_KEYWORD &&
@@ -1090,18 +1122,64 @@ static bool svg_number(const char * svg, const char * name, double * out) {
   return end && (*end == '"' || strncmp(end, "px\"", 3) == 0);
 }
 
+/* The file a URL of a test names: `/x` under the checkout's root, `x` beside the page. False for a URL with a scheme. */
+static bool wpt_path(const char * url, size_t length, char * out, size_t size) {
+  const char * end = url + length;
+  for (const char * p = url; p < end; p++) {
+    if (*p == ':') {
+      return false;
+    }
+    if (*p == '?' || *p == '#') {
+      end = p;
+    }
+  }
+  length = (size_t)(end - url);
+  return length && length < size &&
+      snprintf(out, size, "%s/%.*s", url[0] == '/' ? g_wpt_root : g_wpt_dir, (int)length, url) < (int)size;
+}
+
+/* The text of a `<link rel=stylesheet>` of a test. The sheet copies it before the next call. */
+static GMARK_CSS_Status wpt_link(void * user, const GMARK_CSSOM_Link_Request * request, GMARK_CSSOM_Link_Text * text,
+    GMARK_CSSOM_Link_Outcome * outcome) {
+  static char * data;
+  char path[8192];
+  size_t length = 0;
+  FILE * f;
+  (void)user;
+  *outcome = GMARK_CSSOM_LINK_FAILED;
+  if (request->alternate || request->disabled || !wpt_path(request->href, request->href_length, path, sizeof path) ||
+      !(f = fopen(path, "rb"))) {
+    return GMARK_CSS_OK;
+  }
+  fclose(f);
+  free(data);
+  data = read_file(path, &length);
+  text->text = data;
+  text->length = length;
+  text->origin_clean = true;
+  *outcome = GMARK_CSSOM_LINK_LOADED;
+  return GMARK_CSS_OK;
+}
+
 /* The measurement of /images/<name>, false when it is not one of the images or cannot be read (failed to load). */
 static bool measure_image(const char * url, size_t url_len, GLAY_Replaced * out) {
   static const char prefix[] = "/images/";
-  char path[4096];
+  char path[8192];
   size_t len = 0, n = sizeof prefix - 1;
   unsigned char * data;
   bool ok = false, clamped = false;
   FILE * f;
-  if (url_len <= n || memcmp(url, prefix, n) != 0 || url_len - n > 200 || memchr(url + n, '/', url_len - n)) {
-    return false;
+  if (g_wpt_root) {
+    if (!wpt_path(url, url_len, path, sizeof path)) {
+      return false;
+    }
   }
-  snprintf(path, sizeof path, "%s/%.*s", g_images, (int)(url_len - n), url + n);
+  else {
+    if (url_len <= n || memcmp(url, prefix, n) != 0 || url_len - n > 200 || memchr(url + n, '/', url_len - n)) {
+      return false;
+    }
+    snprintf(path, sizeof path, "%s/%.*s", g_images, (int)(url_len - n), url + n);
+  }
   if (!(f = fopen(path, "rb"))) {
     return false;
   }
@@ -1158,15 +1236,19 @@ static bool measure_image(const char * url, size_t url_len, GLAY_Replaced * out)
       }
       i += 2 + seg;
     }
-  } else if (len >= 5 && memcmp(data, "<svg ", 5) == 0) {
+  } else if (len >= 5 && (memcmp(data, "<svg ", 5) == 0 || (g_wpt_root && (memcmp(data, "<?xml", 5) == 0 || memcmp(data, "<!--", 4) == 0)))) {
     /* The root element's start tag only. */
     char * svg = (char *)xrealloc(NULL, len + 1);
-    char * close;
+    char * close, * start;
     double w = 0, h = 0, vb[4];
     bool has_w, has_h;
     memcpy(svg, data, len);
     svg[len] = '\0';
-    if ((close = strchr(svg, '>'))) {
+    /* A web-platform-tests file may put an XML declaration or a comment before the root element. */
+    if ((start = strstr(svg, "<svg")) && start != svg) {
+      memmove(svg, start, strlen(start) + 1);
+    }
+    if (strncmp(svg, "<svg", 4) == 0 && (close = strchr(svg, '>'))) {
       const char * vbox;
       *close = '\0';
       has_w = svg_number(svg, "width", &w) && w >= 0;
@@ -1202,6 +1284,35 @@ static GLAY_Result caller_replaced(void * user, const GMARK_Tree_Node * element,
   (void)user;
   (void)error;
   *is_replaced = false;
+  if (g_wpt_root && ns && strcmp(ns, GMARK_TREE_NS_HTML) == 0 && strcmp(gmark_tree_element_local_name(element), "canvas") == 0) {
+    /* HTML, "The canvas element": its natural size is its bitmap's, the `width` and `height` attributes, 300 by 150
+       without them. */
+    bool clamped = false;
+    long w = 300, h = 150;
+    GMARK_Tree_Attribute a;
+    if (gmark_tree_element_get_attribute(element, NULL, "width", &a)) {
+      w = strtol(a.value, NULL, 10);
+    }
+    if (gmark_tree_element_get_attribute(element, NULL, "height", &a)) {
+      h = strtol(a.value, NULL, 10);
+    }
+    if (w < 0 || h < 0 || w > 1000000 || h > 1000000) {
+      return GLAY_OK;
+    }
+    memset(&m, 0, sizeof m);
+    m.version = 1;
+    m.has_natural_width = m.has_natural_height = true;
+    m.natural_width = glay_unit_from_px_int((int32_t)w, &clamped);
+    m.natural_height = glay_unit_from_px_int((int32_t)h, &clamped);
+    m.has_natural_ratio = w > 0 && h > 0;
+    m.ratio_width = (double)w;
+    m.ratio_height = (double)h;
+    m.raster = true;
+    m.size = out->size < sizeof m ? out->size : sizeof m;
+    memcpy(out, &m, m.size);
+    *is_replaced = true;
+    return GLAY_OK;
+  }
   if (!ns || strcmp(ns, GMARK_TREE_NS_HTML) != 0 || strcmp(gmark_tree_element_local_name(element), "img") != 0 ||
       !gmark_tree_element_get_attribute(element, NULL, "src", &src) || !measure_image(src.value, src.value_length, &m)) {
     return GLAY_OK;
@@ -1623,6 +1734,31 @@ static void print_resolved(const Declared * declared) {
   fprintf(g_out, "]");
 }
 
+/* The `baselines` member of an answer: [id, first, last] for each declared element, as offsets from its border box's
+   block-start edge. One with no baseline has the one a flex container would synthesize for it (CSS Inline 3): the
+   block-end edge in horizontal typography, the middle in vertical. */
+static void print_baselines(const Declared * declared, const Placements * placed) {
+  fprintf(g_out, "\"baselines\": [");
+  for (size_t i = 0; i < declared->baseline_count; i++) {
+    const GLAY_Fragment * f = NULL;
+    GMARK_Tree_Attribute id;
+    for (size_t k = 0; !f && k < placed->count; k++) {
+      f = placed->items[k].node == (const void *)declared->baselines[i] ? placed->items[k].f : NULL;
+    }
+    if (!f || !gmark_tree_element_get_attribute(declared->baselines[i], NULL, "id", &id)) {
+      die("a baseline is declared of an element with no box", NULL);
+    }
+    GLAY_Baselines b = glay_fragment_baselines(f);
+    int64_t block = glay_unit_to_raw(glay_fragment_size(f).block_size);
+    int64_t none = glay_flow_inline_is_horizontal(glay_fragment_flow(f)) ? block : block / 2;
+    fprintf(g_out, "%s[", i ? ", " : "");
+    json_string(id.value, id.value_length);
+    fprintf(g_out, ", %lld, %lld]", (long long)(b.has_first ? glay_unit_to_raw(b.first) : none),
+        (long long)(b.has_last ? glay_unit_to_raw(b.last) : none));
+  }
+  fprintf(g_out, "]");
+}
+
 /* The `hits` member of an answer: for each point the case declares, the ids of the elements there, topmost first, as
    `elementsFromPoint()` lists them (CSSOM View): the paint order walked from its end. */
 static void print_hits(const GLAY_Context * context, const GLAY_LayoutResult * result, const Declared * declared,
@@ -1717,6 +1853,253 @@ static void print_hits(const GLAY_Context * context, const GLAY_LayoutResult * r
   free(hits);
   free(shifts.items);
   glay_paint_list_destroy(list);
+}
+
+/* ---- web-platform-tests check-layout-th.js (tools/wpt/checklayout.py) ------------------------------------------- */
+
+/* getComputedStyle()'s value of `property`, to be freed by gmark_cssom_buffer_free(); an empty string if it has none. */
+static char * computed_text(const Declared * declared, const GMARK_Tree_Node * n, const char * property) {
+  GMARK_CSSOM_Decl * decl = NULL;
+  char * value = NULL;
+  size_t length = 0;
+  if (gmark_cssom_computed_style(declared->doc, n, NULL, 0, &decl) != GMARK_CSS_OK ||
+      gmark_cssom_decl_get_property_value(decl, property, strlen(property), &value, &length) != GMARK_CSS_OK) {
+    die("a computed value could not be read", property);
+  }
+  gmark_cssom_decl_release(decl);
+  return value;
+}
+
+static bool computed_is(const Declared * declared, const GMARK_Tree_Node * n, const char * property, const char * want) {
+  char * v = computed_text(declared, n, property);
+  bool is = v && strcmp(v, want) == 0;
+  gmark_cssom_buffer_free(NULL, v);
+  return is;
+}
+
+/* A computed length in px, as 1/64 px; 0 for anything else. */
+static int64_t computed_px(const Declared * declared, const GMARK_Tree_Node * n, const char * property) {
+  char * v = computed_text(declared, n, property);
+  double d = v ? strtod(v, NULL) : 0;
+  gmark_cssom_buffer_free(NULL, v);
+  return (int64_t)(d * 64.0);
+}
+
+/* Whether `n` is the containing block of its fixed-position descendants. */
+static bool holds_fixed(const Declared * declared, const GMARK_Tree_Node * n) {
+  char * contain = computed_text(declared, n, "contain");
+  bool contained = contain && (strstr(contain, "layout") || strstr(contain, "paint") || strstr(contain, "strict") ||
+      strstr(contain, "content"));
+  gmark_cssom_buffer_free(NULL, contain);
+  return contained || !computed_is(declared, n, "transform", "none") || !computed_is(declared, n, "perspective", "none") ||
+      !computed_is(declared, n, "filter", "none");
+}
+
+static const Placed * first_of(const Placements * placed, const GMARK_Tree_Node * n) {
+  for (size_t i = 0; i < placed->count; i++) {
+    if (placed->items[i].node == (const void *)n) {
+      return &placed->items[i];
+    }
+  }
+  return NULL;
+}
+
+static bool named(const GMARK_Tree_Node * n, const char * local) {
+  const char * name = n && gmark_tree_node_kind(n) == GMARK_TREE_KIND_ELEMENT ? gmark_tree_element_local_name(n) : NULL;
+  return name && strcmp(name, local) == 0;
+}
+
+/* The origin CSSOM View's offsetLeft and offsetTop are read from (CSSOM View, "offsetParent"): the padding box of the
+   offset parent, or the initial containing block's where that is the body element of no containing block, or none. */
+static void offset_origin(const Declared * declared, const Placements * placed, const GMARK_Tree_Node * e, int64_t * x,
+    int64_t * y) {
+  bool fixed = computed_is(declared, e, "position", "fixed"), is_static = computed_is(declared, e, "position", "static");
+  *x = *y = 0;
+  for (const GMARK_Tree_Node * a = gmark_tree_node_parent(e); a && gmark_tree_node_kind(a) == GMARK_TREE_KIND_ELEMENT;
+      a = gmark_tree_node_parent(a)) {
+    bool positioned = !computed_is(declared, a, "position", "static"), block = holds_fixed(declared, a);
+    bool is = fixed ? block
+                    : positioned || block || named(a, "body") ||
+            (is_static && (named(a, "td") || named(a, "th") || named(a, "table")));
+    if (is) {
+      const Placed * p = first_of(placed, a);
+      if (p && !(named(a, "body") && !positioned && !block)) {
+        *x = p->lx + computed_px(declared, a, "border-left-width");
+        *y = p->ly + computed_px(declared, a, "border-top-width");
+      }
+      return;
+    }
+  }
+}
+
+static void print_element_values(const Declared * declared, const Placements * placed, const GMARK_Tree_Node * n,
+    int64_t icb_w, int64_t icb_h, int64_t page_w, int64_t page_h) {
+  const Placed * p = first_of(placed, n);
+  bool root = named(n, "html"), body = named(n, "body");
+  int64_t x0 = 0, y0 = 0, x1 = 0, y1 = 0, bx0 = 0, by0 = 0, bx1 = 0, by1 = 0, ox = 0, oy = 0;
+  int64_t cw = 0, ch = 0, cl = 0, ct = 0, sw = 0, sh = 0;
+  double zoom = 1;
+  bool any = false;
+  for (size_t i = 0; i < placed->count; i++) {
+    const Placed * q = &placed->items[i];
+    if (!counts_toward(placed, q, n)) {
+      continue;
+    }
+    x0 = !any || q->lx < x0 ? q->lx : x0;
+    y0 = !any || q->ly < y0 ? q->ly : y0;
+    x1 = !any || (int64_t)q->lx + q->lw > x1 ? (int64_t)q->lx + q->lw : x1;
+    y1 = !any || (int64_t)q->ly + q->lh > y1 ? (int64_t)q->ly + q->lh : y1;
+    bx0 = !any || q->x < bx0 ? q->x : bx0;
+    by0 = !any || q->y < by0 ? q->y : by0;
+    bx1 = !any || (int64_t)q->x + q->w > bx1 ? (int64_t)q->x + q->w : bx1;
+    by1 = !any || (int64_t)q->y + q->h > by1 ? (int64_t)q->y + q->h : by1;
+    any = true;
+  }
+  if (p) {
+    const GLAY_Box * box = glay_fragment_box(p->f);
+    const GLAY_FragmentScroll * sc = glay_fragment_scroll(p->f);
+    const GMARK_CSS_Flow * flow = glay_fragment_flow(p->f);
+    zoom = gmark_css_computed_effective_zoom(box ? (const GMARK_CSS_Computed_Style *)glay_box_style(box) : NULL);
+    if (root) {
+      cw = icb_w;
+      ch = icb_h;
+      sw = page_w;
+      sh = page_h;
+    }
+    else if (!computed_is(declared, n, "display", "inline")) {
+      int64_t own_w, own_h;
+      physical_size(flow, glay_fragment_size(p->f), &own_w, &own_h);
+      cl = computed_px(declared, n, "border-left-width");
+      ct = computed_px(declared, n, "border-top-width");
+      cw = p->lw - cl - computed_px(declared, n, "border-right-width");
+      ch = p->lh - ct - computed_px(declared, n, "border-bottom-width");
+      GLAY_LogicalRect area = glay_fragment_overflow(p->f);
+      GLAY_PhysicalRect pr;
+      bool clamped = false;
+      if (sc && sc->scroll_container) {
+        GLAY_LogicalRect port = sc->scrollport;
+        if (glay_logical_to_physical(flow, glay_unit_from_raw((int32_t)own_w, &clamped),
+                glay_unit_from_raw((int32_t)own_h, &clamped), &port, &pr, &clamped) != GLAY_OK ||
+            !glay_fragment_scrolling_area(p->f, &area)) {
+          die("a scroll container's areas do not map to physical", NULL);
+        }
+        cl = glay_unit_to_raw(pr.x);
+        ct = glay_unit_to_raw(pr.y);
+        cw = glay_unit_to_raw(pr.width);
+        ch = glay_unit_to_raw(pr.height);
+        physical_size(flow, area.size, &sw, &sh);
+      }
+      else {
+        /* The scrolling area of a box that scrolls nothing: its padding box, grown to its scrollable overflow. */
+        if (glay_logical_to_physical(flow, glay_unit_from_raw((int32_t)own_w, &clamped),
+                glay_unit_from_raw((int32_t)own_h, &clamped), &area, &pr, &clamped) != GLAY_OK) {
+          die("a box's overflow does not map to physical", NULL);
+        }
+        sw = (int64_t)glay_unit_to_raw(pr.x) + glay_unit_to_raw(pr.width) - cl;
+        sh = (int64_t)glay_unit_to_raw(pr.y) + glay_unit_to_raw(pr.height) - ct;
+        sw = sw > cw ? sw : cw;
+        sh = sh > ch ? sh : ch;
+      }
+    }
+    if (!root && !body) {
+      offset_origin(declared, placed, n, &ox, &oy);
+      ox = x0 - ox;
+      oy = y0 - oy;
+    }
+  }
+  fprintf(g_out, "\"values\": {\"x\": %lld, \"y\": %lld, \"offsetLeft\": %lld, \"offsetTop\": %lld, \"offsetWidth\": %lld, "
+                 "\"offsetHeight\": %lld, \"clientLeft\": %lld, \"clientTop\": %lld, \"clientWidth\": %lld, "
+                 "\"clientHeight\": %lld, \"scrollWidth\": %lld, \"scrollHeight\": %lld, \"boundingWidth\": %lld, "
+                 "\"boundingHeight\": %lld}, \"computed\": {",
+      (long long)unscaled(x0, zoom), (long long)unscaled(y0, zoom), (long long)unscaled(ox, zoom), (long long)unscaled(oy, zoom),
+      (long long)unscaled(x1 - x0, zoom), (long long)unscaled(y1 - y0, zoom), (long long)unscaled(cl, zoom),
+      (long long)unscaled(ct, zoom), (long long)unscaled(cw, zoom), (long long)unscaled(ch, zoom),
+      (long long)unscaled(sw, zoom), (long long)unscaled(sh, zoom), (long long)(bx1 - bx0), (long long)(by1 - by0));
+  static const char * const names[] = {"display", "padding-top", "padding-bottom", "padding-left", "padding-right",
+      "margin-top", "margin-bottom", "margin-left", "margin-right"};
+  for (size_t i = 0; i < sizeof names / sizeof names[0]; i++) {
+    char * v = computed_text(declared, n, names[i]);
+    fprintf(g_out, "%s\"%s\": ", i ? ", " : "", names[i]);
+    json_string(v ? v : "", v ? strlen(v) : 0);
+    gmark_cssom_buffer_free(NULL, v);
+  }
+  fprintf(g_out, "}");
+}
+
+/* Whether check-layout-th.js reads `n` for a selector matching `m`: `m`'s parent, `m`, and what is below `m`. */
+static bool checked_for(const GMARK_Tree_Node * n, const GMARK_Tree_Node * m) {
+  return n == gmark_tree_node_parent(m) || within(n, m);
+}
+
+/* The `elements` member of a checkLayout answer: each element the page's calls read that has a `data-` attribute, with
+   its attributes and its values. */
+static void print_check(const GLAY_Context * context, const GLAY_LayoutResult * result, GMARK_Tree_Document * markup,
+    const Declared * declared) {
+  const GLAY_Fragment * icb = glay_layout_result_fragment(result);
+  const GMARK_CSS_Flow * flow = glay_fragment_flow(icb);
+  Placements placed = {NULL, 0, 0};
+  GLAY_LogicalRect area;
+  GMARK_Tree_Node ** matches[64];
+  size_t counts[64];
+  int64_t icb_w, icb_h, page_w, page_h;
+  size_t printed = 0, order = 0;
+  (void)context;
+  place_all(icb, declared, &placed);
+  physical_size(flow, glay_fragment_size(icb), &icb_w, &icb_h);
+  if (!glay_fragment_scrolling_area(icb, &area)) {
+    die("the initial containing block is not a scroll container", NULL);
+  }
+  physical_size(flow, area.size, &page_w, &page_h);
+  for (size_t s = 0; s < g_selector_count; s++) {
+    if (gmark_tree_query_selector_all(gmark_tree_document_root(markup), g_selectors[s], strlen(g_selectors[s]), NULL,
+            &matches[s], &counts[s], NULL) != GMARK_TREE_OK) {
+      die("a checkLayout selector does not parse", g_selectors[s]);
+    }
+  }
+  fprintf(g_out, "\"elements\": [");
+  for (GMARK_Tree_Node * n = gmark_tree_document_root(markup); n; n = next_in_document(n)) {
+    bool read = false;
+    size_t attributes;
+    if (gmark_tree_node_kind(n) != GMARK_TREE_KIND_ELEMENT) {
+      continue;
+    }
+    order++;
+    for (size_t s = 0; !read && s < g_selector_count; s++) {
+      for (size_t i = 0; !read && i < counts[s]; i++) {
+        read = checked_for(n, matches[s][i]);
+      }
+    }
+    if (!read) {
+      continue;
+    }
+    attributes = gmark_tree_element_attribute_count(n);
+    bool data = false;
+    for (size_t i = 0; i < attributes; i++) {
+      GMARK_Tree_Attribute a;
+      if (gmark_tree_element_attribute_at(n, i, &a) == GMARK_TREE_OK && !a.ns && strncmp(a.local, "data-", 5) == 0) {
+        if (!data) {
+          fprintf(g_out, "%s{\"n\": %zu, \"data\": {", printed++ ? ", " : "", order);
+          data = true;
+        }
+        else {
+          fprintf(g_out, ", ");
+        }
+        json_string(a.local, strlen(a.local));
+        fprintf(g_out, ": ");
+        json_string(a.value, a.value_length);
+      }
+    }
+    if (data) {
+      fprintf(g_out, "}, ");
+      print_element_values(declared, &placed, n, icb_w, icb_h, page_w, page_h);
+      fprintf(g_out, "}");
+    }
+  }
+  fprintf(g_out, "]");
+  for (size_t s = 0; s < g_selector_count; s++) {
+    gmark_tree_query_free(NULL, matches[s]);
+  }
+  free(placed.items);
 }
 
 static void print_measure(const GLAY_Context * context, const GMARK_CSS_Registry * registry, const GLAY_LayoutResult * result, GMARK_Tree_Document * markup, const Embedded * embedded,
@@ -1866,12 +2249,14 @@ static void print_measure(const GLAY_Context * context, const GMARK_CSS_Registry
   print_hits(context, result, declared, registry);
   fprintf(g_out, ", ");
   print_resolved(declared);
+  fprintf(g_out, ", ");
+  print_baselines(declared, &placed);
   free(placed.items);
 }
 
 static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit vh, const GLAY_Fonts * fonts) {
   char path[4096];
-  size_t len = 0, name_len = strlen(file) - strlen(".html");
+  size_t len = 0, name_len = strlen(file) - (g_wpt_root ? 0 : strlen(".html"));
   char * html;
   GMARK_Tree_Document * markup = NULL;
   GMARK_HTML_Result hr;
@@ -1939,7 +2324,7 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
       GMARK_TREE_OK) {
     die(path, "the query for resolved declarations");
   }
-  if (reads) {
+  if (reads || g_wpt_root) {
     GLAY_CSSOMOptions options = glay_cssom_options_default();
     if (glay_cssom_create(&options, &cssom, &error) != GLAY_OK) {
       die(path, error.message);
@@ -1955,6 +2340,9 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
     die(path, "the CSSOM document or the user-agent sheet");
   }
   bo = gmark_cssom_markup_options_default();
+  if (g_wpt_root) {
+    bo.link = wpt_link;
+  }
   if (gmark_cssom_markup_binding_new(doc, gmark_cssom_document_scope(doc), markup, &bo, &binding) != GMARK_CSS_OK ||
       gmark_cssom_markup_sync(binding, NULL) != GMARK_CSS_OK) {
     die(path, "the CSSOM binding");
@@ -2055,7 +2443,12 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
         if (cssom && glay_cssom_set_layout(cssom, context, results[e], &env, &error) != GLAY_OK) {
           die(path, error.message);
         }
-        print_measure(context, registry, results[e], markup, &embedded, &declared, vw, vh);
+        if (g_wpt_root) {
+          print_check(context, results[e], markup, &declared);
+        }
+        else {
+          print_measure(context, registry, results[e], markup, &embedded, &declared, vw, vh);
+        }
         if (phase) {
           fprintf(g_out, "}");
         }
@@ -2126,6 +2519,7 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
   free(declared.scrolls);
   free(declared.hits);
   free(declared.resolved);
+  free(declared.baselines);
   free(declared.restyles);
   free(declared.choices);
   free(declared.remembered);
@@ -2145,6 +2539,67 @@ static GLAY_Unit css_px(const char * text) {
   return u;
 }
 
+/* ENGINE=AUTO,THIN: the engine's scrollbar thicknesses in whole CSS px. */
+static void add_engine(char * text) {
+  char * eq = strchr(text, '=');
+  char * comma = eq ? strchr(eq, ',') : NULL;
+  if (!eq || eq == text || !comma || g_engine_count == MAX_ENGINES) {
+    die("an environment is ENGINE=AUTO,THIN", text);
+  }
+  *eq = '\0';
+  *comma = '\0';
+  g_engines[g_engine_count].name = text;
+  g_engines[g_engine_count].name_len = strlen(text);
+  g_engines[g_engine_count].thick = css_px(eq + 1);
+  g_engines[g_engine_count].thin = css_px(comma + 1);
+  g_engine_count++;
+}
+
+static void free_fonts(void) {
+  for (size_t i = 0; i < g_list_count; i++) {
+    free(g_lists[i]);
+  }
+  for (size_t i = 0; i < g_font_count; i++) {
+    gfnt_face_free(g_fonts[i].face);
+    gfnt_blob_destroy(g_fonts[i].blob);
+  }
+}
+
+/* `--check-layout ROOT FONTS FONTS_DIR PAGE [--select SELECTOR]... ENGINE=AUTO,THIN` (above). */
+static int check_layout(int argc, char ** argv) {
+  GLAY_Fonts fonts;
+  const char * slash;
+  int at = 6;
+  g_wpt_root = argv[2];
+  while (at + 1 < argc && strcmp(argv[at], "--select") == 0) {
+    if (g_selector_count == sizeof g_selectors / sizeof g_selectors[0]) {
+      die("too many selectors", argv[5]);
+    }
+    g_selectors[g_selector_count++] = argv[at + 1];
+    at += 2;
+  }
+  if (at + 1 != argc || !g_selector_count) {
+    die("usage: answers --check-layout ROOT FONTS FONTS_DIR PAGE --select SELECTOR... ENGINE=AUTO,THIN", NULL);
+  }
+  add_engine(argv[at]);
+  load_fonts(argv[3], argv[4]);
+  memset(&fonts, 0, sizeof fonts);
+  fonts.size = sizeof fonts;
+  fonts.match = &match_pinned;
+  slash = strrchr(argv[5], '/');
+  if (!slash || (size_t)(slash - argv[5]) >= sizeof g_wpt_dir) {
+    die("a page is named by its path", argv[5]);
+  }
+  snprintf(g_wpt_dir, sizeof g_wpt_dir, "%.*s", (int)(slash - argv[5]), argv[5]);
+  g_images = g_wpt_dir;
+  answer(g_wpt_dir, slash + 1, css_px("800"), css_px("600"), &fonts);
+  free_fonts();
+  if (fflush(stdout) != 0 || ferror(stdout)) {
+    die("writing the answers", strerror(errno));
+  }
+  return 0;
+}
+
 int main(int argc, char ** argv) {
   DIR * d;
   struct dirent * e;
@@ -2154,6 +2609,9 @@ int main(int argc, char ** argv) {
   GLAY_Fonts fonts;
   int at = 5;
   g_out = stdout;
+  if (argc >= 7 && strcmp(argv[1], "--check-layout") == 0) {
+    return check_layout(argc, argv);
+  }
   if (argc >= 7 && !strchr(argv[5], '=')) {
     at = 7;
   }
@@ -2164,19 +2622,7 @@ int main(int argc, char ** argv) {
   vw = css_px(at == 7 ? argv[5] : "1280");
   vh = css_px(at == 7 ? argv[6] : "800");
   for (int i = at; i < argc; i++) {
-    /* ENGINE=AUTO,THIN: the engine's scrollbar thicknesses in whole CSS px. */
-    char * eq = strchr(argv[i], '=');
-    char * comma = eq ? strchr(eq, ',') : NULL;
-    if (!eq || eq == argv[i] || !comma) {
-      die("an environment is ENGINE=AUTO,THIN", argv[i]);
-    }
-    *eq = '\0';
-    *comma = '\0';
-    g_engines[g_engine_count].name = argv[i];
-    g_engines[g_engine_count].name_len = strlen(argv[i]);
-    g_engines[g_engine_count].thick = css_px(eq + 1);
-    g_engines[g_engine_count].thin = css_px(comma + 1);
-    g_engine_count++;
+    add_engine(argv[i]);
   }
   g_images = argv[4];
   load_fonts(argv[1], argv[2]);
@@ -2215,13 +2661,7 @@ int main(int argc, char ** argv) {
     free(names[i]);
   }
   free(names);
-  for (size_t i = 0; i < g_list_count; i++) {
-    free(g_lists[i]);
-  }
-  for (size_t i = 0; i < g_font_count; i++) {
-    gfnt_face_free(g_fonts[i].face);
-    gfnt_blob_destroy(g_fonts[i].blob);
-  }
+  free_fonts();
   if (fflush(stdout) != 0 || ferror(stdout)) {
     die("writing the answers", strerror(errno));
   }

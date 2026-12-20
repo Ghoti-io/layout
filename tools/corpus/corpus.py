@@ -32,7 +32,8 @@ elements (geometry_driver.mjs's header): elements in the top layer (`top-layer`)
 scrollLeft and scrollTop, of an element or of `(viewport)`), points to hit (`hit`, measured as the element `(hit X Y)`'s
 `hits`, the ids `elementsFromPoint()` answers, topmost first) and a `restyle`, after which everything is measured again,
 each element's values then those of `then:ID`; and `resolved` values of an element or pseudo-element, compared as the
-text getComputedStyle() gives. So are the initial containing block,
+text getComputedStyle() gives; and the first and last baselines of an element (`baseline`), as firstBaseline and
+lastBaseline, from its border box's block-start edge. So are the initial containing block,
 as the element `(icb)` (width and height), and the viewport's scrolling area, as the element `(viewport)`
 (scrollWidth and scrollHeight). tools/corpus/recorded/<engine>.jsonl holds each browser's recording (record.py makes
 them), in the browser's own unit as integers: 1/64 px for Chromium, 1/60 px for Firefox. They are never converted.
@@ -83,7 +84,8 @@ SCROLL_POSITION_FIELDS = ("scrollLeft", "scrollTop")
 HITS = "hits"
 SCROLL_FIELDS = ("scrollWidth", "scrollHeight", "clientWidth", "clientHeight", "clientLeft", "clientTop")
 ICB, VIEWPORT = "(icb)", "(viewport)"
-MEASURE_FIELDS = ("icb", "page", "boxes", "scrollers", "scrolls", "hits", "resolved")
+BASELINE_FIELDS = ("firstBaseline", "lastBaseline")
+MEASURE_FIELDS = ("icb", "page", "boxes", "scrollers", "scrolls", "hits", "resolved", "baselines")
 RECORD_FIELDS = ("case", "sha256", "viewport") + MEASURE_FIELDS + ("then", "residual")
 ENGINES = {"chromium": (64, 0.0), "firefox": (60, 0.125)}  # unit, largest residual the driver accepts
 LAYOUT_UNIT = 64
@@ -169,7 +171,8 @@ TAG = re.compile(r"<meta\b[^>]*>")
 CHARSET = re.compile(r"<meta charset=\"?[A-Za-z0-9_-]+\"?>")
 DECLARATIONS = {"top-layer": re.compile(r"^(modal|popover) \S+$"), "scroll": re.compile(r"^(\S+) -?[0-9]+ -?[0-9]+$"),
                 "hit": re.compile(r"^([0-9]+) ([0-9]+)$"), "restyle": re.compile(r"^\S+( .*)?$"), "embedded-root": re.compile(r"^\S+$"),
-                "resolved": re.compile(r"^[^ :]+(::[a-z-]+)?( -?[a-z][a-z-]*)+$")}
+                "resolved": re.compile(r"^[^ :]+(::[a-z-]+)?( -?[a-z][a-z-]*)+$"),
+                "baseline": re.compile(r"^\S+$")}
 
 
 def read_declarations(where, text):
@@ -302,6 +305,19 @@ def _resolved(where, rows):
     return rows
 
 
+def _baselines(where, rows, ids):
+    """[id, first, last] for each declared baseline, offsets that may be negative."""
+    if not isinstance(rows, list):
+        raise CorpusError("%s: the baselines are not a list" % where)
+    seen = set()
+    for row in rows:
+        if not (isinstance(row, list) and len(row) == 3 and row[0] in ids and row[0] not in seen
+                and all(type(v) is int for v in row[1:])):
+            raise CorpusError("%s: a baseline answer is [id, first, last] of a measured element, once: %r" % (where, row))
+        seen.add(row[0])
+    return rows
+
+
 def _one(where, record, prefix, values):
     """Adds one measurement's values to `values`, each element's id behind `prefix`; returns (ids, scroll containers)."""
     boxes = _boxes(where, record["boxes"])
@@ -325,6 +341,9 @@ def _one(where, record, prefix, values):
         values[("%s(hit %d %d)" % (prefix, x, y), HITS)] = tuple(hit)
     for target, prop, value in _resolved(where, record["resolved"]):
         values[(prefix + target, RESOLVED + prop)] = value
+    for row in _baselines(where, record["baselines"], set(ids)):
+        for i, field in enumerate(BASELINE_FIELDS):
+            values[(prefix + row[0], field)] = row[i + 1]
     return ids, containers
 
 
@@ -363,6 +382,10 @@ def _declared(name, engine, declarations, measured):
         want = sorted((prefix + c.split()[0], RESOLVED + p) for c in declarations.get("resolved", []) for p in c.split()[1:])
         if read != want:
             raise CorpusError("%s: the resolved values of %s, where the case declares %s" % (where, read, want))
+        based = sorted(i for i, field in values if field == BASELINE_FIELDS[0] and i.startswith(THEN) == (prefix == THEN))
+        want = sorted(prefix + c for c in declarations.get("baseline", []))
+        if based != want:
+            raise CorpusError("%s: the baselines of %s, where the case declares %s" % (where, based, want))
 
 
 def check_scrollbar(where, value):
@@ -425,7 +448,7 @@ def read_rulings(path):
             if len(parts) != 5:
                 raise CorpusError("%s: a ruling is case, id, field, verdict, reason: %r" % (where, line))
             case, ident, field, verdict, reason = parts
-            fields = FIELDS + SCROLL_FIELDS + SCROLL_POSITION_FIELDS + (HITS,)
+            fields = FIELDS + SCROLL_FIELDS + SCROLL_POSITION_FIELDS + BASELINE_FIELDS + (HITS,)
             resolved = field.startswith(RESOLVED)
             if field not in fields and not resolved:
                 raise CorpusError("%s: %s is not a field (%s, or %sPROPERTY)" % (where, field, ", ".join(fields), RESOLVED))
@@ -606,7 +629,7 @@ ANSWER_FIELDS = ("viewport",) + MEASURE_FIELDS + ("then",)
 def read_answers(path):
     """Layout's answers and the scrollbars they were laid out with: a `#{"unit": 64, "scrollbar": {ENGINE: [AUTO,
     THIN], ...}}` header, then {case, refused} or {case, chromium: ANSWER, firefox: ANSWER} a line, each ANSWER the
-    case laid out in that engine's environment: {viewport, icb, page, boxes, scrollers, scrolls, hits, then}, in 1/64 px."""
+    case laid out in that engine's environment: {viewport, icb, page, boxes, scrollers, scrolls, hits, resolved, baselines, then}, in 1/64 px."""
     with open(path, encoding="utf-8") as handle:
         lines = [line.rstrip("\n") for line in handle if line.strip()]
     header = json.loads(lines[0][1:]) if lines and lines[0].startswith("#") else None
@@ -704,7 +727,8 @@ def _write_fixture(root, plant=None):
         with open(os.path.join(root, "images.py"), "a") as handle:
             handle.write("# edited after recording\n")
     # Case one scrolls a, its scroll container, and reads a resolved value of it; case two is hit at a point and measured again after a restyle.
-    texts = {"one": CASE % ("first", '<meta name="scroll" content="a 0 5">\n<meta name="resolved" content="a width">\n'),
+    texts = {"one": CASE % ("first", '<meta name="scroll" content="a 0 5">\n<meta name="resolved" content="a width">\n'
+                                  '<meta name="baseline" content="a">\n'),
              "two": CASE % ("second", '<meta name="hit" content="1 1">\n<meta name="restyle" content="a width: 2px">\n')}
     if plant == "unknown-declaration":
         texts["two"] = texts["two"].replace('name="hit"', 'name="hits"')
@@ -748,10 +772,11 @@ def _write_fixture(root, plant=None):
                    "scrollers": [["a", port, 20 * unit, port, 20 * unit, 0, 0]] if name == "one" else [],
                    "scrolls": [["a", 0, 5 * unit]] if name == "one" else [],
                    "hits": [[1, 1, ["a", "b"]]] if name == "two" else [], "then": None, "residual": 0,
-                   "resolved": [["a", "width", "300px"]] if name == "one" else []}
+                   "resolved": [["a", "width", "300px"]] if name == "one" else [],
+                   "baselines": [["a", 16 * unit, 18 * unit]] if name == "one" else []}
             if name == "two":
                 row["then"] = {"icb": list(icb), "page": list(icb), "scrollers": [], "scrolls": [], "hits": [[1, 1, ["a"]]],
-                               "resolved": [],
+                               "resolved": [], "baselines": [],
                                "boxes": [["a", 0, 0, 2 * unit, 20 * unit], ["b", 0, 20 * unit, 100 * unit, 0]]}
             rows.append(row)
         # What a driver that ignored a declaration would record: the same in both engines.
@@ -763,6 +788,8 @@ def _write_fixture(root, plant=None):
             rows[1]["hits"] = []
         if plant == "resolved-unrecorded":
             rows[0]["resolved"] = []
+        if plant == "baseline-unrecorded":
+            rows[0]["baselines"] = []
         if engine == "firefox":
             if plant == "unrecorded":
                 rows = rows[:1]
@@ -830,11 +857,11 @@ SCROLLBARS = {"chromium": (15, 10), "firefox": (12, 6)}
 def _perfect(engine):
     port = (300 - SCROLLBARS[engine][0]) * 64
     size = {"icb": [81920, 51200], "page": [81920, 51200]}
-    whole = dict(size, viewport=[81920, 51200], scrollers=[], scrolls=[], hits=[], resolved=[], then=None)
-    return {"one": dict(whole, resolved=[["a", "width", "300px"]], boxes=[["a", 640, 0, 19200, 1280], ["b", 0, 1280, 6400, 0]],
+    whole = dict(size, viewport=[81920, 51200], scrollers=[], scrolls=[], hits=[], resolved=[], baselines=[], then=None)
+    return {"one": dict(whole, resolved=[["a", "width", "300px"]], baselines=[["a", 1024, 1152]], boxes=[["a", 640, 0, 19200, 1280], ["b", 0, 1280, 6400, 0]],
                         scrollers=[["a", port, 1280, port, 1280, 0, 0]], scrolls=[["a", 0, 320]]),
             "two": dict(whole, boxes=[["a", 0, 0, 6419, 1280], ["b", 0, 1280, 6400, 0]], hits=[[1, 1, ["a", "b"]]],
-                        then=dict(size, scrollers=[], scrolls=[], resolved=[], hits=[[1, 1, ["a"]]],
+                        then=dict(size, scrollers=[], scrolls=[], resolved=[], baselines=[], hits=[[1, 1, ["a"]]],
                                   boxes=[["a", 0, 0, 128, 1280], ["b", 0, 1280, 6400, 0]]))}
 
 
@@ -867,6 +894,7 @@ REFUSED = {
     "restyle-unrecorded": "declares a restyle",
     "hit-unrecorded": "where the case declares",
     "resolved-unrecorded": "the resolved values",
+    "baseline-unrecorded": "the baselines of",
     "ruling-on-agreement": "the engines agree",
     "ruling-unknown": "the case does not measure",
     "ruling-no-reason": "gives no reason",
@@ -877,7 +905,7 @@ REFUSED = {
 }
 
 
-SCORING_PLANTS = 19
+SCORING_PLANTS = 20
 
 
 def selftest():
@@ -974,6 +1002,7 @@ def selftest():
                 "a scroll position one unit off": (lambda a: a["one"][C]["scrolls"][0].__setitem__(2, 321), "wrong"),
                 "a scroll position unanswered": (lambda a: a["one"][F]["scrolls"].pop(), "wrong"),
                 "a hit list reordered": (lambda a: a["two"][F]["hits"][0][2].reverse(), "wrong"),
+                "a baseline one unit off": (lambda a: a["one"][C]["baselines"][0].__setitem__(2, 1153), "wrong"),
                 "a resolved value": (lambda a: a["one"][C]["resolved"][0].__setitem__(2, "301px"), "wrong"),
                 "a box off after the restyle": (lambda a: a["two"][C]["then"]["boxes"][0].__setitem__(3, 129), "wrong"),
                 "refused": (lambda a: a.__setitem__("two", {"refused": "no formatting context"}), "refused"),
