@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-definite-sizes-more</title>
+<meta name="spec" content="css-flexbox-1 #definite-sizes; css-flexbox-1 #algo-cross-item; css-flexbox-1 #algo-stretch">
+<meta name="assert" content="A stretched item's cross size and a flexed item's main size are definite to the item's content where css-flexbox-1 9.8 says so; percentages against anything else behave as auto; min and max sizes of the container and of the items take part.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.f { display: flex; width: 100px; margin-bottom: 5px; }
+.c { flex-direction: column; }
+.f > div { min-width: 0; min-height: 0; }
+</style>
+<div id=a class=f style="height:60px"><div id=a1 style="width:30px"><div id=a2 style="height:50%"></div></div><div id=a3 style="width:30px;height:20px"><div id=a4 style="height:100%"></div></div></div>
+<div id=b class=f><div id=b1 style="width:30px"><div id=b2 style="height:50%;min-height:5px"></div></div><div id=b3 style="width:30px;height:20px"></div></div>
+<div id=c class=f style="min-height:40px"><div id=c1 style="width:30px"><div id=c2 style="height:50%;min-height:5px"></div></div><div id=c3 style="width:30px;height:20px"></div></div>
+<div id=d class=f style="max-height:15px"><div id=d1 style="width:30px"><div id=d2 style="height:50%"></div></div><div id=d3 style="width:30px;height:20px"></div></div>
+<div id=e class=f style="height:60px;align-items:flex-start"><div id=e1 style="width:30px;height:20px"><div id=e2 style="height:50%"></div></div></div>
+<div id=g class="f c" style="height:80px"><div id=g1 style="flex:1 1 0"><div id=g2 style="height:50%"></div></div><div id=g3 style="flex:0 0 20px"><div id=g4 style="height:100%"></div></div></div>
+<div id=h class="f c" style="height:80px"><div id=h1 style="flex:1 1 auto"><div id=h2 style="height:50%;min-height:7px"></div><div id=h3 style="height:10px"></div></div></div>
+<div id=i class="f c" style="min-height:80px"><div id=i1 style="flex:1 1 auto"><div id=i2 style="height:50%;min-height:7px"></div><div id=i3 style="height:10px"></div></div></div>
+<div id=j class="f c" style="height:80px"><div id=j1 class="f c" style="flex:1 1 0;width:auto;margin:0"><div id=j2 style="flex:1 1 0"><div id=j3 style="height:50%"></div></div></div></div>
+<div id=k class="f c" style="height:80px"><div id=k1 style="flex:1 1 0;max-height:30px"><div id=k2 style="height:50%"></div></div><div id=k3 style="flex:1 1 0"><div id=k4 style="height:50%"></div></div></div>
+<div id=l class="f" style="height:80px"><div id=l1 style="width:30px;height:50%"><div id=l2 style="height:50%"></div></div><div id=l3 style="width:30px;max-height:25%"><div id=l4 style="height:50%"></div></div></div>

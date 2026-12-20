@@ -176,15 +176,15 @@ static GLAY_Result length_of(const GLAY_SizeValue * sv, const GLAY_Unit * basis,
   return GLAY_OK;
 }
 
-static bool scroll_overflow(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style) {
-  const GMARK_CSS_Property_Id ids[2] = {props->overflow_x, props->overflow_y};
-  for (int i = 0; i < 2; i++) {
-    const GMARK_CSS_Value * v = glay__value_single(gmark_css_computed_root(style, ids[i]));
-    if (v && !glay__is_keyword(v, "visible") && !glay__is_keyword(v, "clip")) {
-      return true;
-    }
-  }
-  return false;
+/* Whether the item is a scroll container in the main axis, the one axis whose overflow the automatic minimum size reads
+   (CSS Flexbox 1, 4.5: "for main-axis scroll containers the automatic minimum size is zero"); `clip` and `visible` are
+   non-scrollable (CSS Overflow 3, "non-scrollable overflow value"). `main_inline` says the main axis is the container's
+   inline axis, which `flow` (the container's, and the item's: orthogonal items are refused) maps to a physical axis. */
+static bool scroll_overflow(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow,
+    bool main_inline) {
+  GMARK_CSS_Property_Id id = gmark_css_flow_axis(flow, main_inline) == GMARK_CSS_AXIS_HORIZONTAL ? props->overflow_x : props->overflow_y;
+  const GMARK_CSS_Value * v = glay__value_single(gmark_css_computed_root(style, id));
+  return v && !glay__is_keyword(v, "visible") && !glay__is_keyword(v, "clip");
 }
 
 /* What an item's flex base size and automatic minimum read of its style, besides what its measure gives. */
@@ -294,7 +294,7 @@ static GLAY_Result item_read(const GLAY_Flex * f, const GLAY_FlexInput * in, Fle
       (r = length_of(&sv, main_basis, bb, it->pb_main, &s->min, &s->has_min, in->clamped, error)) != GLAY_OK) {
     return r;
   }
-  s->auto_min = sv.kind == GLAY_SV_AUTO && !scroll_overflow(props, style);
+  s->auto_min = sv.kind == GLAY_SV_AUTO && !scroll_overflow(props, style, &in->flow, main_is_inline(f));
   if ((r = glay__read_size(style, glay__axis_property(props, &in->flow, main_is_inline(f), 2), &sv, error)) != GLAY_OK ||
       (r = length_of(&sv, main_basis, bb, it->pb_main, &s->max, &s->has_max, in->clamped, error)) != GLAY_OK) {
     return r;

@@ -1,0 +1,49 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-vertical-baselines</title>
+<meta name="spec" content="css-flexbox-1 #flex-baselines; css-writing-modes-4 #intro-baselines; css-align-3 #baseline-export">
+<meta name="assert" content="A flex container's first and last baselines in vertical and sideways writing modes come from its first and last items in the main axis, as the item's own baseline or one synthesized from its border box, and pass through nested flex containers.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.f { display: flex; margin-bottom: 5px; }
+.c { flex-direction: column; }
+.r { flex-direction: row-reverse; }
+.cr { flex-direction: column-reverse; }
+.vr { writing-mode: vertical-rl; }
+.vl { writing-mode: vertical-lr; }
+.sl { writing-mode: sideways-lr; }
+.sr { writing-mode: sideways-rl; }
+.f > div { min-width: 0; min-height: 0; }
+</style>
+<meta name="baseline" content="a">
+<meta name="baseline" content="b">
+<meta name="baseline" content="c">
+<meta name="baseline" content="d">
+<meta name="baseline" content="e">
+<meta name="baseline" content="g">
+<meta name="baseline" content="h">
+<meta name="baseline" content="i">
+<meta name="baseline" content="j">
+<meta name="baseline" content="k">
+<meta name="baseline" content="l">
+<meta name="baseline" content="m">
+<meta name="baseline" content="n">
+<meta name="baseline" content="o">
+<meta name="baseline" content="q">
+<div id=a class="f vr" style="height:120px"><div style="width:30px">X</div><div style="width:50px;padding-right:7px">XX</div></div>
+<div id=b class="f vl" style="height:120px"><div style="width:30px">X</div><div style="width:50px;padding-left:7px">XX</div></div>
+<div id=c class="f sl" style="height:120px"><div style="width:30px">X</div><div style="width:50px">XX</div></div>
+<div id=d class="f sr" style="height:120px"><div style="width:30px">X</div><div style="width:50px">XX</div></div>
+<div id=e class="f vr r" style="height:120px"><div style="width:30px">X</div><div style="width:50px">XX</div></div>
+<div id=g class="f vr c" style="width:150px;height:120px"><div style="height:30px">X</div><div style="height:50px">XX</div></div>
+<div id=h class="f vl cr" style="width:150px;height:120px"><div style="height:30px">X</div><div style="height:50px">XX</div></div>
+<div id=i class="f vr" style="height:120px"><div class="f vr" style="width:40px;height:60px"><div style="width:20px">X</div></div><div style="width:50px">XX</div></div>
+<div id=j class="f vr" style="height:120px"><div style="width:30px"></div><div style="width:50px"></div></div>
+<div id=k class="f vl" style="height:120px"><div style="width:30px;padding:3px 0"></div><div style="width:50px;border-left:4px solid"></div></div>
+<div id=l class="f vr c" style="width:150px;height:120px"><div class="f c" style="height:40px;width:60px"><div style="height:20px">X</div></div></div>
+<div id=m class="f sl c" style="width:150px;height:120px"><div style="height:30px">X</div><div style="height:50px">XX</div></div>
+<div id=n class="f sl" style="height:120px"><div style="width:30px"></div><div style="width:50px"></div></div>
+<div id=o class="f sr" style="height:120px"><div style="width:30px"></div><div style="width:50px"></div></div>
+<div id=q class="f vr" style="height:120px;text-orientation:sideways"><div style="width:30px"></div><div style="width:51px"></div></div>

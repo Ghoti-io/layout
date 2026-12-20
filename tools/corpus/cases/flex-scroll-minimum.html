@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-scroll-minimum</title>
+<meta name="spec" content="css-flexbox-1 #min-size-auto; css-overflow-3 #overflow-properties">
+<meta name="assert" content="The automatic minimum size of a flex item is zero when it is a scroll container in the flex container's main axis, and its content size when it is not (overflow visible or clip), in rows, columns and vertical writing modes.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.f { display: flex; align-items: flex-start; margin-bottom: 5px; }
+.row { width: 20px; }
+.col { flex-direction: column; height: 20px; }
+.k { width: 100px; height: 100px; }
+.h { overflow: hidden; }
+.c { overflow: clip; }
+</style>
+<div id=a class="f row"><div id=a1 class=h><div class=k></div></div><div id=a2><div class=k></div></div></div>
+<div id=b class="f row"><div id=b1 class=c><div class=k></div></div><div id=b2 class=h><div class=k></div></div></div>
+<div id=c class="f col"><div id=c1 class=h><div class=k></div></div><div id=c2><div class=k></div></div></div>
+<div id=d class="f col"><div id=d1 class=c><div class=k></div></div><div id=d2 class=h><div class=k></div></div></div>
+<div id=e class="f row" style="writing-mode:vertical-rl;height:20px;width:auto"><div id=e1 class=h><div class=k></div></div><div id=e2 class=c><div class=k></div></div></div>
+<div id=g class="f row" style="width:20px;min-width:0"><div id=g1 class=h style="min-width:auto"><div class=k></div></div><div id=g2 style="min-width:30px"><div class=k></div></div></div>

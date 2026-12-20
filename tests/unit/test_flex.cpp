@@ -469,6 +469,187 @@ TEST(Flex, UnbuiltFeaturesAreRefused) {
   }
 }
 
+// A flex property whose layout is a later slice's (flex-wrap, order, gap, and the rest of the css-flexbox and css-gaps
+// properties) is refused by name where its value is not the initial one, never read as the initial one: the property
+// ledger refuses it, step 6. Each is a flex container or a flex item here; the initial value of each is laid out.
+TEST(Flex, UnbuiltPropertiesAreRefusedNotReadAsInitial) {
+  struct Case {
+    const char * sheet;
+    const char * property; // what the refusal names
+  } cases[] = {
+      // 6.2: lines, gaps, order.
+      {".f{flex-wrap:wrap}", "flex-wrap"},
+      {".f{flex-wrap:wrap-reverse}", "flex-wrap"},
+      {".f{flex-flow:column wrap}", "flex-wrap"},
+      {".f{flex-wrap:wrap;height:50px;align-content:center}", "flex-wrap"},
+      {".f{gap:10px}", "column-gap"},
+      {".f{column-gap:10px}", "column-gap"},
+      {".f{row-gap:10px}", "row-gap"},
+      {".f{column-gap:5%}", "column-gap"},
+      {".f>div{order:1}", "order"},
+      {".f>div{order:-1}", "order"},
+      // 6.6: balance.
+      {".f{flex-wrap:balance}", "flex-wrap"},
+      {".f{flex-line-count:2}", "flex-line-count"},
+      // 6.7: the legacy box's longhands, which are the legacy box's and have no effect on a flex container, but a
+      // value that would have one on a -webkit-box is not read as the initial one either.
+      {".f>div{-webkit-box-flex:1}", "-webkit-box-flex"},
+      {".f{-webkit-box-pack:center}", "-webkit-box-pack"},
+      {".f{-webkit-box-align:center}", "-webkit-box-align"},
+      {".f>div{-webkit-box-ordinal-group:2}", "-webkit-box-ordinal-group"},
+      // The prefixed names are aliases of the same properties.
+      {".f{-webkit-flex-wrap:wrap}", "flex-wrap"},
+      {".f>div{-webkit-order:2}", "order"},
+      // A zero gap is the initial `normal` of a flex container only by value; it is refused until the slice that reads it.
+      {".f{gap:0}", "column-gap"},
+  };
+  for (const Case & k : cases) {
+    Page p("<div class=f><div>X</div><div>Y</div></div>", kBase + k.sheet);
+    Context cx(p);
+    GLAY_Environment env = viewport();
+    GLAY_LayoutResult * res = nullptr;
+    GLAY_Error e{};
+    GLAY_Result r = glay_context_layout(cx.c, &env, &res, &e);
+    glay_layout_result_unref(res);
+    EXPECT_EQ(r, GLAY_ERR_UNSUPPORTED) << k.sheet;
+    if (!e.field) {
+      ADD_FAILURE() << k.sheet << ": no refusal named";
+      continue;
+    }
+    EXPECT_STREQ(e.field, k.property) << k.sheet;
+  }
+}
+
+// The initial values, and the properties CSS says do not apply to a single-line flex container or its items, are
+// laid out as the initial ones (so the refusals above refuse nothing that is built).
+TEST(Flex, InitialAndInapplicablePropertiesAreLaidOut) {
+  const char * body = "<div class=f><div id=a style='width:50px;height:10px'>X</div><div id=b style='width:60px;height:10px'></div></div>";
+  const char * sheets[] = {
+      "",
+      ".f{flex-wrap:nowrap;gap:normal;row-gap:normal;column-gap:normal;flex-flow:row nowrap;flex-line-count:auto}",
+      ".f>div{order:0}",
+      // "This property has no effect on a single-line flex container" (css-flexbox-1 8.4).
+      ".f{height:100px;align-content:center}",
+      ".f{height:100px;align-content:flex-end}",
+      // justify-self and justify-items "do not apply to flex items" (css-align-3, 6.1 and 6.2).
+      ".f>div{justify-self:center}",
+      ".f{justify-items:center}",
+      // float, clear and vertical-align "do not apply" to flex items (css-flexbox-1, 4).
+      ".f>div{float:right;clear:both;vertical-align:middle}",
+  };
+  for (const char * sheet : sheets) {
+    FlexPage f(body, sheet);
+    ASSERT_NO_FATAL_FAILURE(f.lay_out()) << sheet;
+    EXPECT_EQ(f.at("#a"), R(0, 0, 50, 10)) << sheet;
+    EXPECT_EQ(f.at("#b"), R(50, 0, 60, 10)) << sheet;
+  }
+}
+
+// The reporting form lays out what it refuses (a refused value read as the initial one) and never fails for it: an
+// orthogonal item in a column container, whose own inline axis is its container's block axis, is refused by name and
+// laid out as the container's writing mode (it once failed with an internal error, no used inline size).
+TEST(Flex, ReportingFormLaysOutRefusedOrthogonalItems) {
+  const char * sheets[] = {
+      ".f{flex-direction:column;height:200px}.f>div{writing-mode:vertical-rl;flex:1 1 auto}",
+      ".f{flex-direction:column;height:200px}.f>div{writing-mode:vertical-rl;height:50px}",
+      ".f{flex-direction:column-reverse;height:200px}.f>div{writing-mode:sideways-lr}",
+      ".f{height:200px}.f>div{writing-mode:vertical-lr;flex:1 1 auto}",
+  };
+  for (const char * sheet : sheets) {
+    Page p("<div class=f><div id=a>XX</div><div id=b>Y</div></div>", kBase + sheet);
+    struct Seen {
+      std::vector<std::string> features;
+    } seen;
+    GLAY_ContextOptions o = glay_context_options_default();
+    GLAY_Context * c = nullptr;
+    o.tree = p.t();
+    o.registry = registry();
+    o.fonts = glay_test_fonts(true);
+    o.strict = false;
+    o.refused_user = &seen;
+    o.refused = [](void * user, const GLAY_Refusal * r) {
+      static_cast<Seen *>(user)->features.push_back(r->feature);
+    };
+    ASSERT_EQ(glay_context_create(&o, &c, nullptr), GLAY_OK);
+    GLAY_Environment env = viewport();
+    GLAY_LayoutResult * res = nullptr;
+    GLAY_Error e{};
+    EXPECT_EQ(glay_context_layout(c, &env, &res, &e), GLAY_OK) << sheet << ": " << (e.message ? e.message : "");
+    glay_layout_result_unref(res);
+    glay_context_destroy(c);
+    bool named = false;
+    for (const std::string & f : seen.features) {
+      named = named || f.find("orthogonal") != std::string::npos;
+    }
+    EXPECT_TRUE(named) << sheet;
+  }
+}
+
+// The automatic minimum size is zero for an item whose overflow is scrollable in the container's main axis, and its
+// content size where that axis' overflow is `visible` or `clip`, whatever the other axis' is (CSS Flexbox 1, 4.5).
+TEST(Flex, AutomaticMinimumReadsTheMainAxisOverflow) {
+  // kBase zeroes the minimum of every item; this test needs the automatic one.
+  const std::string kAuto = ".f>div{min-width:auto;min-height:auto}";
+  struct Case {
+    const char * sheet; // item #a's style; #b is the plain 100px-wide item next to it
+    int32_t a_width;
+  } rows[] = {
+      {"#a{overflow-x:hidden}", 0},
+      {"#a{overflow-x:scroll}", 0},
+      {"#a{overflow-x:auto}", 0},
+      {"#a{overflow-y:hidden}", 0},           // a visible axis beside a scrolling one computes to auto (css-overflow-3),
+      {"#a{overflow-y:clip}", 100},           // but beside clip it stays visible,
+      {"#a{overflow-x:clip;overflow-y:hidden}", 100}, // clip does not scroll,
+      {"#a{overflow-x:clip}", 100},
+      {"#a{overflow-x:hidden;overflow-y:clip}", 0},
+  };
+  const char * body = "<div class=f style='width:20px'><div id=a><div style='width:100px;height:10px'></div></div>"
+                      "<div id=b><div style='width:100px;height:10px'></div></div></div>";
+  for (const Case & k : rows) {
+    FlexPage f(body, kAuto + k.sheet);
+    ASSERT_NO_FATAL_FAILURE(f.lay_out()) << k.sheet;
+    EXPECT_EQ(f.at("#a").w, px(k.a_width)) << k.sheet;
+  }
+  // In a column the block axis is the main axis.
+  const char * column = "<div class=f style='flex-direction:column;height:20px'><div id=a><div style='width:10px;height:100px'></div></div>"
+                        "<div id=b><div style='width:10px;height:100px'></div></div></div>";
+  Case columns[] = {{"#a{overflow-y:hidden}", 0}, {"#a{overflow-x:clip}", 100}, {"#a{overflow-y:clip;overflow-x:hidden}", 100}};
+  for (const Case & k : columns) {
+    FlexPage f(column, kAuto + k.sheet);
+    ASSERT_NO_FATAL_FAILURE(f.lay_out()) << k.sheet;
+    EXPECT_EQ(f.at("#a").h, px(k.a_width)) << k.sheet;
+  }
+  // In a vertical writing mode the main axis of a row is vertical.
+  FlexPage v("<div class=f style='writing-mode:vertical-rl;height:20px'><div id=a><div style='width:10px;height:100px'></div></div>"
+             "<div id=b><div style='width:10px;height:100px'></div></div></div>",
+      kAuto + "#a{overflow-y:hidden}");
+  ASSERT_NO_FATAL_FAILURE(v.lay_out());
+  EXPECT_EQ(v.at("#a").h, px(0));
+  FlexPage w("<div class=f style='writing-mode:vertical-rl;height:20px'><div id=a><div style='width:10px;height:100px'></div></div>"
+             "<div id=b><div style='width:10px;height:100px'></div></div></div>",
+      kAuto + "#a{overflow-x:clip}");
+  ASSERT_NO_FATAL_FAILURE(w.lay_out());
+  EXPECT_EQ(w.at("#a").h, px(100));
+}
+
+// Quirks mode (Quirks 3.5, the percentage height calculation quirk, step 4): the walk up the containing blocks stops at an
+// element that is not a block container, so an automatic-height flex container is no basis for its items' percentages;
+// a flex item stretched to the line is one, and its content's percentages are of it.
+TEST(Flex, QuirksPercentageWalkStopsAtFlexContainer) {
+  Page p("<div style='height:100px'><div class=f style='border:3px solid'><div id=a>"
+         "<div id=p style='height:100%;min-height:10px;width:50px;display:inline-block;vertical-align:top'></div>"
+         "<div style='height:50px;width:50px;display:inline-block;vertical-align:top'></div></div></div></div>"
+         "<div style='height:50px'><div class='f' style='flex-direction:column'><div id=q style='height:50%'></div>"
+         "<div id=r style='height:10px;min-height:50%'></div></div></div>",
+      kBase, true);
+  Context cx(p, true, GLAY_DOCUMENT_QUIRKS);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_EQ(l.at(p.el("#p")).h, px(50));
+  EXPECT_EQ(l.at(p.el("#q")).h, px(0));
+  EXPECT_EQ(l.at(p.el("#r")).h, px(10));
+}
+
 int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();

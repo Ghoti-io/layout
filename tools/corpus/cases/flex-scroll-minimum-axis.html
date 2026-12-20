@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-scroll-minimum-axis</title>
+<meta name="spec" content="css-flexbox-1 #min-size-auto; css-overflow-3 #overflow-properties">
+<meta name="assert" content="An item that is a scroll container in one axis only (overflow clip in the other) has an automatic minimum of zero in that axis alone: the main axis of the flex container decides.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.f { display: flex; align-items: flex-start; margin-bottom: 5px; }
+.row { width: 20px; }
+.col { flex-direction: column; height: 20px; }
+.k { width: 100px; height: 100px; }
+.xs { overflow-x: hidden; overflow-y: clip; }
+.ys { overflow-x: clip; overflow-y: hidden; }
+</style>
+<div id=a class="f row"><div id=a1 class=xs><div class=k></div></div><div id=a2 class=ys><div class=k></div></div></div>
+<div id=b class="f col"><div id=b1 class=ys><div class=k></div></div><div id=b2 class=xs><div class=k></div></div></div>
+<div id=c class="f row" style="writing-mode:vertical-rl;height:20px;width:auto"><div id=c1 class=ys><div class=k></div></div><div id=c2 class=xs><div class=k></div></div></div>

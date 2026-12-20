@@ -2271,6 +2271,14 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
     l->flow.direction = space->flow.direction;
   }
   l->orthogonal = gmark_css_flow_axis(&l->flow, true) != gmark_css_flow_axis(&space->flow, true);
+  if (l->orthogonal && glay__box_flex_container(glay_box_parent(glay_step_box(step))) &&
+      glay__box_out_of_flow(glay_step_box(step)) == GLAY_IN_FLOW) {
+    /* An orthogonal flex item is refused by name (context.c, flex_item_check(), until 6.4 builds it); the reporting form,
+       which goes on to lay the box out, reads its writing mode as its container's, as it reads every refused value as
+       the initial one, so that it neither fails nor sizes the item by an axis its container's space has no size for. */
+    l->flow.writing_mode = space->flow.writing_mode;
+    l->orthogonal = false;
+  }
   if (!measuring) {
     /* The space is in the containing block's flow: an orthogonal box's own inline size is the space's block-axis one. */
     const GLAY_Size * fixed = l->orthogonal ? &space->fixed_block : &space->fixed_inline;
@@ -2520,10 +2528,12 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
     bool computed_auto = size.kind == GLAY_SV_AUTO;
     l->child_percent_block = l->content_block;
     l->child_available_block = l->content_block;
-    if (l->content_block.kind != GLAY_SIZE_DEFINITE && data->quirks && computed_auto && !l->orthogonal && !out_of_flow) {
+    if (l->content_block.kind != GLAY_SIZE_DEFINITE && data->quirks && computed_auto && !l->orthogonal && !out_of_flow &&
+        !data->flex) {
       /* Quirks Mode Standard §3.5: a percentage height's containing block skips an ancestor block container whose
          computed height is auto, up to the initial containing block; this box's own basis is where that walk has
-         got to. Both pinned browsers resolve `height` so. */
+         got to. Both pinned browsers resolve `height` so. The walk stops at an element that "is a not a block
+         container" (step 4): a flex container, whose auto height is then no basis for its items' percentages. */
       l->child_percent_block = space->percent_block;
     }
     /* The html and body elements are never orthogonal to their containing blocks: the root's writing mode is the
@@ -3919,6 +3929,16 @@ static void flex_absorb(void * user, const GLAY_Dependencies * deps) {
   absorb((BlockLocal *)user, deps);
 }
 
+/* The baseline a flex item with none of its own gives its container, synthesized from its border box of block size
+   `block_size` (CSS Align 3, 9.1: "synthesize the alphabetic baseline from the line-under line, and the central baseline
+   by averaging the positions of the two edges"; both browsers take the central one where the dominant baseline is: in
+   vertical-rl and vertical-lr under mixed and upright orientation, CSS Inline 3, 4.1), measured from the block-start edge. */
+static GLAY_Unit synthesized_item_baseline(const GMARK_CSS_Flow * flow, GLAY_Unit block_size, bool * clamped) {
+  bool central = (flow->writing_mode == GMARK_CSS_WRITING_MODE_VERTICAL_RL || flow->writing_mode == GMARK_CSS_WRITING_MODE_VERTICAL_LR) &&
+                 flow->text_orientation != GMARK_CSS_TEXT_ORIENTATION_SIDEWAYS;
+  return central ? glay_unit_mul_div(block_size, 1, 2, GLAY_ROUND_ZERO, clamped) : block_size;
+}
+
 /* A flex container's content (flex.c), then its items placed in the fragment: `*asked` when an item was asked for. */
 static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, bool * asked,
     GLAY_Error * error) {
@@ -3978,12 +3998,12 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
       GLAY_BaselineSource cs = glay__fragment_baseline_source(f);
       if (i == (flipped ? count - 1 : 0)) {
         l->baselines.has_first = true;
-        l->baselines.first = glay_unit_add(at.block_offset, cb.has_first ? cb.first : fs.block_size, &l->clamped);
+        l->baselines.first = glay_unit_add(at.block_offset, cb.has_first ? cb.first : synthesized_item_baseline(&l->flow, fs.block_size, &l->clamped), &l->clamped);
         l->baseline_source.first = cs.first;
       }
       if (i == (flipped ? 0 : count - 1)) {
         l->baselines.has_last = true;
-        l->baselines.last = glay_unit_add(at.block_offset, cb.has_last ? cb.last : fs.block_size, &l->clamped);
+        l->baselines.last = glay_unit_add(at.block_offset, cb.has_last ? cb.last : synthesized_item_baseline(&l->flow, fs.block_size, &l->clamped), &l->clamped);
         l->baseline_source.last = cs.last;
       }
     }
