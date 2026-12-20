@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-row-automatic-minimum</title>
+<meta name="spec" content="css-flexbox-1 #min-size-auto; css-flexbox-1 #algo-main-item">
+<meta name="assert" content="Without a flex basis or width an item is as wide as its max-content size; its automatic minimum is its min-content size, capped by a definite width, and zero in a scroll container.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.f { display: flex; width: 300px; margin-bottom: 5px; }
+.f > div { min-width: 0; }
+.f > div { min-width: auto; }
+</style>
+<div id=a class=f><div id=a1>XX</div><div id=a2>XXX XX</div></div>
+<div id=b class=f style='width:100px'><div id=b1>XXX XXX</div><div id=b2>XX XX</div></div>
+<div id=c class=f style='width:100px'><div id=c1 style='flex-basis:0'>XXXX</div><div id=c2 style='width:200px'>XX</div></div>
+<div id=d class=f style='width:100px'><div id=d1 style='width:40px'>XXXXXX</div><div id=d2 style='flex:0 0 80px'></div></div>
+<div id=e class=f style='width:100px'><div id=e1 style='overflow:hidden'>XXXXXX</div><div id=e2 style='flex:0 0 80px'></div></div>
+<div id=g class=f style='width:100px'><div id=g1 style='max-width:50px'>XXXXXX</div><div id=g2 style='flex:0 0 80px'></div></div>
+<div id=h class=f><div id=h1 style='flex-basis:content;width:200px'>XX</div><div id=h2 style='flex-basis:content;padding:0 5%'>XXX</div></div>

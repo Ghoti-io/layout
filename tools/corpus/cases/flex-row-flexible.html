@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-row-flexible</title>
+<meta name="spec" content="css-flexbox-1 #flex-flow-property; css-flexbox-1 #flexibility; css-flexbox-1 #resolve-flexible-lengths">
+<meta name="assert" content="Items of a single-line row take their flex base size, then grow or shrink by their factors, held to their min and max sizes.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.f { display: flex; width: 300px; margin-bottom: 5px; }
+.f > div { min-width: 0; }
+
+</style>
+<div id=a class=f><div id=a1 style='flex:1 1 0;height:10px'></div><div id=a2 style='flex:2 1 0;height:10px'></div></div>
+<div id=b class=f style='width:96px'><div id=b1 style='flex:1 1 0;height:10px'></div><div id=b2 style='flex:1 1 0;height:10px'></div><div id=b3 style='flex:1 1 0;height:10px'></div></div>
+<div id=c class=f><div id=c1 style='flex-basis:200px;height:10px'></div><div id=c2 style='flex-basis:200px;flex-shrink:3;height:10px'></div></div>
+<div id=d class=f><div id=d1 style='width:100px;height:10px'></div><div id=d2 style='width:50px;flex-grow:1;height:10px'></div></div>
+<div id=e class=f><div id=e1 style='flex:1 1 0;max-width:40px;height:10px'></div><div id=e2 style='flex:1 1 0;height:10px'></div><div id=e3 style='flex:1 1 0;min-width:180px;height:10px'></div></div>
+<div id=g class=f><div id=g1 style='flex:0.2 1 0;height:10px'></div><div id=g2 style='flex:0.3 1 0;height:10px'></div></div>
+<div id=h class=f><div id=h1 style='flex:0 0.25 200px;height:10px'></div><div id=h2 style='flex:0 0.25 200px;height:10px'></div></div>
+<div id=i class=f style='width:100px'><div id=i1 style='flex:0 1 80px;min-width:70px;height:10px'></div><div id=i2 style='flex:0 1 80px;height:10px'></div></div>
+<div id=j class=f><div id=j1 style='flex:1 0 0;padding:0 10px;border-left:5px solid;margin:0 3px;height:10px'></div><div id=j2 style='flex:1 0 0;box-sizing:border-box;width:100px;padding:0 10px;height:10px'></div></div>
+<div id=k class=f><div id=k1 style='flex-basis:50%;flex-shrink:0;height:10px'></div><div id=k2 style='flex-basis:30px;box-sizing:border-box;padding:0 25px;height:10px'></div><div id=k3 style='flex:1;height:10px'></div></div>
+<div id=m class=f style='width:60px'><div id=m1 style='flex:0 0 40px;margin-right:-10px;height:10px'></div><div id=m2 style='flex:0 0 40px;height:10px'></div></div>

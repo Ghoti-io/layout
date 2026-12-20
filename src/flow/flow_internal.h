@@ -74,6 +74,7 @@ typedef struct GLAY_FlowProps {
   GMARK_CSS_Property_Id align_content, justify_self, justify_items, align_self, align_items, margin_trim, min_intrinsic_sizing;
   GMARK_CSS_Property_Id margin[4];
   GMARK_CSS_Property_Id position;
+  GMARK_CSS_Property_Id flex_direction, flex_grow, flex_shrink, flex_basis, justify_content;
   /* The properties that make a stacking context and nothing else layout does (paint.c). */
   GMARK_CSS_Property_Id z_index, opacity, mix_blend_mode, isolation, clip_path, mask_image, mask_border_source;
   GMARK_CSS_Property_Id inset[4]; ///< `top`, `right`, `bottom`, `left`: physical, like every side array.
@@ -244,6 +245,7 @@ typedef enum GLAY_RubyRole {
 
 typedef struct GLAY_DisplayRead {
   GLAY_DisplayKind kind;
+  bool flex; ///< A ::GLAY_DISPLAY_FLOW_ROOT box whose inside is a flex formatting context (flex.c).
   GLAY_RubyRole ruby;   ///< The ruby part the box is, ::GLAY_RUBY_NONE for none: an inline box's, or a principal box's.
   bool list_item;       ///< The box is a list item (CSS Lists 3, 2): block-level, or an inline box or atomic inline.
   bool run_in;          ///< For ::GLAY_DISPLAY_INLINE and ::GLAY_DISPLAY_INLINE_BLOCK: the outer display is `run-in` (CSS Display 3, 5).
@@ -396,6 +398,9 @@ bool glay__inline_padding_needs_basis(const GLAY_FlowProps * props, const GMARK_
 
 /* ---- modes ---- */
 
+/** Whether `box` is a flex container: its mode is the flex one (a block box's, whose content flex.c lays out). */
+bool glay__box_flex_container(const GLAY_Box * box);
+
 /** Which of the Quirks Mode Standard's fill quirks a block box takes (§3.6, §3.7). */
 typedef enum GLAY_FillQuirk {
   GLAY_FILL_NONE = 0, ///< Neither.
@@ -495,6 +500,8 @@ typedef struct GLAY_BlockModeData {
       margin, border, padding, size, aspect ratio or transform of its own. */
   bool embedded;
   const GLAY_ViewportData * viewport; ///< Whose overflow went to the viewport (that box's own is laid out as `visible`).
+  /** A flex container's mode: the box is a block box's, its content laid out by flex.c. */
+  bool flex;
 } GLAY_BlockModeData;
 
 static inline bool glay__pseudo_scroll_group(GLAY_Pseudo pseudo) {

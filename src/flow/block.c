@@ -44,6 +44,7 @@
 
 #include "../core/box_internal.h"
 #include "../core/fragment_internal.h"
+#include "flex.h"
 #include "flow_internal.h"
 #include "inline_internal.h"
 
@@ -183,6 +184,8 @@ typedef struct ClampSearch {
 
 typedef struct BlockLocal {
   const GLAY_Allocator * allocator; /* what the local was made with, for glay__block_release() */
+  GLAY_Flex * flex;                 /* a flex container's content (flex.c) */
+  bool flex_item;                   /* a flex container's child */
   GLAY_FragmentBuilder * builder;
   GLAY_ConstraintSpace child_space; /* alive until the child's answer comes back */
   const GLAY_Box * child;
@@ -340,6 +343,7 @@ static GLAY_Unit content_block_start(BlockLocal * l) {
 static void block_free(const GLAY_Allocator * a, BlockLocal * l) {
   if (l) {
     glay_fragment_builder_discard(l->builder);
+    glay__flex_free(a, l->flex);
     for (size_t i = 0; l->held && i < l->atom_count; i++) {
       glay_layout_result_unref(l->held[i]);
     }
@@ -456,6 +460,11 @@ static void clamp_child_space(BlockLocal * l, GLAY_ConstraintSpace * cs) {
   }
   cs->line_clamp = l->clamp;
   cs->line_clamp.follows = in_flow(glay_box_next_sibling(l->child)) != NULL || l->clamp.follows;
+}
+
+bool glay__box_flex_container(const GLAY_Box * box) {
+  const GLAY_Mode * m = box ? glay_box_mode(box) : NULL;
+  return m && m->step == glay__block_step && ((const GLAY_BlockModeData *)m->ctx)->flex;
 }
 
 void glay__block_release(const GLAY_Mode * mode, void * local) {
@@ -1569,6 +1578,10 @@ static GLAY_Result oof_start(const GLAY_BlockModeData * data, GLAY_ModeStep * st
 
 /* Where the content of the box starts: its inline formatting context, or its first in-flow child. */
 static GLAY_Result content_start(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
+  if (data->flex) {
+    l->child = NULL; /* its items are flex.c's (flex_content()) */
+    return GLAY_OK;
+  }
   if (data->inl && glay__inline_owner(data->inl, glay_step_box(step))) {
     /* An inline formatting context (CSS 2 §9.4.2): its atomic inlines laid out, then its lines, in one go. */
     l->ifc = true;
@@ -2279,7 +2292,11 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
       l->group = glay_step_space(step)->text_group;
     }
   }
-  glay__align_content(data->props, style_of(glay_step_box(step)), &l->align, &l->align_safety);
+  if (!data->flex) {
+    /* A single-line flex container's content is not aligned by align-content (CSS Flexbox 1, 8.4). */
+    glay__align_content(data->props, style_of(glay_step_box(step)), &l->align, &l->align_safety);
+  }
+  l->flex_item = glay__box_flex_container(glay_box_parent(box)) && glay__box_out_of_flow(box) == GLAY_IN_FLOW;
   /* An anonymous block box's style is its parent's, but it holds only inline-level content, whose margins margin-trim
      does not touch ("It has no effect on any margins of inline-level descendants"). */
   glay__margin_trim(data->props, style_of(glay_step_box(step)), &l->trim_start, &l->trim_end);
@@ -2467,6 +2484,16 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
   }
   else if (size.calc && !definite) {
     l->content_calc[0] = size; /* the content's block size, once it is laid out (used_block()) */
+  }
+  if (l->flex_item && !measuring && space->fixed_block.kind == GLAY_SIZE_DEFINITE) {
+    /* A block size its flex container imposes: already held to the min and max, and definite (CSS Flexbox 1, 9.8). */
+    v = glay_unit_max_of(glay_unit_sub(space->fixed_block.value, pb_block, &l->clamped), glay_unit_zero());
+    definite = true;
+    l->has_max = false;
+    l->min_block = glay_unit_zero();
+    l->ratio_block = l->ratio_floor = false;
+    memset(l->content_calc, 0, sizeof l->content_calc);
+    l->min_block_content = l->max_block_content = false;
   }
   l->height_auto = !definite;
   l->height_zero = false;
@@ -3294,6 +3321,10 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
     glay_deps_exact(&deps, l->orthogonal ? GLAY_FIELD_FIXED_INLINE : GLAY_FIELD_FIXED_BLOCK,
         l->orthogonal ? space->fixed_inline.value : space->fixed_block.value);
   }
+  if (l->flex_item) {
+    /* Whether its flex container imposes a block size (begin()). */
+    glay_deps_exact(&deps, GLAY_FIELD_FIXED_BLOCK, space->fixed_block.value);
+  }
   if (l->fill || l->reads_available) {
     glay_deps_exact(&deps, l->orthogonal ? GLAY_FIELD_AVAILABLE_INLINE : GLAY_FIELD_AVAILABLE_BLOCK,
         l->orthogonal ? space->available_inline.value : space->available_block.value);
@@ -3648,6 +3679,13 @@ static GLAY_Result measure_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
       l->acc.min_content = l->acc.max_content = l->cis_inline;
       l->child = NULL;
     }
+    else if (data->flex) {
+      if (in_flow(glay_box_first_child(glay_step_box(step)))) {
+        /* CSS Flexbox 1, 9.9: not built. */
+        return fail(error, GLAY_ERR_UNSUPPORTED, "The tree uses a feature a later Build Order step builds",
+            "the intrinsic size of a flex container (step 6)");
+      }
+    }
     else if (data->inl && glay__inline_owner(data->inl, glay_step_box(step))) {
       l->ifc = true;
       if ((r = atoms_find(data, step, l, error)) != GLAY_OK) {
@@ -3865,6 +3903,106 @@ static GLAY_Result start(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
   return content_start(data, step, l, error);
 }
 
+static void flex_absorb(void * user, const GLAY_Dependencies * deps) {
+  absorb((BlockLocal *)user, deps);
+}
+
+/* A flex container's content (flex.c), then its items placed in the fragment: `*asked` when an item was asked for. */
+static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, bool * asked,
+    GLAY_Error * error) {
+  GLAY_FlexInput in;
+  GLAY_Result r;
+  GLAY_Unit content_inline_start, content_start, end = glay_unit_zero();
+  size_t count;
+  memset(&in, 0, sizeof in);
+  in.props = data->props;
+  in.box = l->box;
+  in.flow = l->flow;
+  in.inner_main = l->content_inline;
+  in.percent_block = &l->child_percent_block;
+  in.content_block = &l->content_block;
+  in.min_block = l->min_block;
+  in.has_max = l->has_max;
+  in.max_block = l->max_block;
+  in.scrollport = &l->scrollport;
+  in.absorb = flex_absorb;
+  in.user = l;
+  in.clamped = &l->clamped;
+  *glay_step_state(step) = 20;
+  if ((r = glay__flex_run(&l->flex, step, &in, asked, error)) != GLAY_OK || *asked) {
+    return r;
+  }
+  content_inline_start = glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped);
+  content_start = content_block_start(l);
+  count = glay__flex_count(l->flex);
+  for (size_t i = 0; i < count; i++) {
+    GLAY_FlexPlaced it;
+    const GLAY_Fragment * f;
+    GLAY_LogicalOffset at, moved;
+    GLAY_LogicalSize fs;
+    size_t index;
+    glay__flex_item(l->flex, i, &it);
+    f = glay_layout_result_fragment(it.result);
+    fs = glay_fragment_size_in(f, &l->flow);
+    l->child = it.box;
+    l->child_used_start = it.margin[0];
+    l->child_used_end = it.margin[1];
+    l->child_margin_start = it.margin[2];
+    l->child_margin_end = it.margin[3];
+    at.inline_offset = glay_unit_add(content_inline_start, it.inline_offset, &l->clamped);
+    at.block_offset = glay_unit_add(content_start, it.block_offset, &l->clamped);
+    if ((r = refusals_take(l->allocator, l, it.result, error)) != GLAY_OK) {
+      return r;
+    }
+    end = glay_unit_max_of(end,
+        glay_unit_add(glay_unit_add(it.block_offset, fs.block_size, &l->clamped), it.margin[3], &l->clamped));
+    /* CSS Flexbox 1, 8.5, with every item aligned at the start: the container's first baseline is its first item's and
+       its last its last item's, synthesized from the border box where the item has none. */
+    {
+      GLAY_Baselines cb = glay_fragment_baselines(f);
+      GLAY_BaselineSource cs = glay__fragment_baseline_source(f);
+      if (i == 0) {
+        l->baselines.has_first = true;
+        l->baselines.first = glay_unit_add(at.block_offset, cb.has_first ? cb.first : fs.block_size, &l->clamped);
+        l->baseline_source.first = cs.first;
+      }
+      if (i + 1 == count) {
+        l->baselines.has_last = true;
+        l->baselines.last = glay_unit_add(at.block_offset, cb.has_last ? cb.last : fs.block_size, &l->clamped);
+        l->baseline_source.last = cs.last;
+      }
+    }
+    inflow_reach(l, glay_unit_add(glay_unit_add(at.inline_offset, fs.inline_size, &l->clamped), it.margin[1], &l->clamped),
+        glay_unit_add(glay_unit_add(at.block_offset, fs.block_size, &l->clamped), it.margin[3], &l->clamped));
+    moved = at;
+    if (!glay_box_anonymous(it.box)) {
+      GLAY_InsetBasis basis = {&l->flow, l->content_inline, l->inset_block};
+      if ((r = glay__relative_offset(data->props, style_of(it.box), &basis, &moved, &l->clamped, error)) != GLAY_OK) {
+        return r;
+      }
+    }
+    if ((r = glay_fragment_builder_add_child(l->builder, (GLAY_Fragment *)glay__mutable(f), moved, error)) != GLAY_OK) {
+      return r;
+    }
+    index = glay__fragment_builder_child_count(l->builder) - 1;
+    if ((r = record_used(l, index, false, false, error)) != GLAY_OK ||
+        (!glay_box_anonymous(it.box) &&
+            (r = glay__mark_sticky(data->props, l->allocator, style_of(it.box), &l->flow, l->content_inline, false,
+                 l->builder, index, NULL, &l->clamped, error)) != GLAY_OK) ||
+        (r = oof_from_child(l, it.result, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  l->child = NULL;
+  l->pos = end;
+  l->has_inflow = l->has_inflow || count != 0;
+  l->placed = count != 0;
+  l->leading = false;
+  glay__flex_free(l->allocator, l->flex);
+  l->flex = NULL;
+  return GLAY_OK;
+}
+
 static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error) {
   const GLAY_BlockModeData * data = (const GLAY_BlockModeData *)mode->ctx;
   const GLAY_Allocator * a = glay_step_allocator(step);
@@ -3885,6 +4023,9 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
   }
   if (l && l->finishing) {
     /* An out-of-flow box the box contains answered: finish() reads it. */
+  }
+  else if (*state == 20) {
+    /* A flex item answered: the flex algorithm reads it, below. */
   }
   else if (*state == 0) {
     l = (BlockLocal *)a->calloc_fn(a->ctx, 1, sizeof *l);
@@ -3978,6 +4119,12 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
     bool again = false;
     if (l->finishing) {
       /* Its content is placed: only the out-of-flow boxes remain. */
+    }
+    else if (data->flex) {
+      bool asked = false;
+      if ((r = flex_content(data, step, l, &asked, error)) != GLAY_OK || asked) {
+        return r;
+      }
     }
     else if (l->ifc) {
       if (l->columns_found) {

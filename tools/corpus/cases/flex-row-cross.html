@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-row-cross</title>
+<meta name="spec" content="css-flexbox-1 #algo-cross-line; css-flexbox-1 #algo-stretch; css-flexbox-1 #definite-sizes; css-flexbox-1 #flex-baselines">
+<meta name="assert" content="The line is as tall as its tallest item, or the container's definite height; an item of automatic height stretches to it within its min and max heights, its stretched size definite to its children; the container's first baseline is its first item's.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.f { display: flex; width: 300px; margin-bottom: 5px; }
+.f > div { min-width: 0; }
+
+</style>
+<div id=a class=f><div id=a1>XX XX</div><div id=a2 style='height:50px'></div><div id=a3></div></div>
+<div id=b class=f style='height:80px'><div id=b1 style='margin:5px 0;padding:2px'><div id=b2 style='height:50%'></div></div><div id=b3 style='max-height:30px'></div><div id=b4 style='height:10px'></div><div id=b5 style='align-self:flex-start'>X</div></div>
+<div id=c class=f style='min-height:60px'><div id=c1></div><div id=c2 style='min-height:70%'></div></div>
+<div id=d class=f style='align-items:flex-start;max-height:30px'><div id=d1>X</div><div id=d2 style='height:50px;align-self:stretch'></div></div>
+<div id=e class=f style='max-height:15px'><div id=e1>X</div><div id=e2></div></div>
+<div id=g class=f style='height:40px'><div id=g1 class=f style='width:100px'><div id=g2 style='flex-basis:10px'><div id=g3 style='height:100%'></div></div></div></div>
+<div id=h>X<span id=h1 style='display:inline-block;width:5px;height:5px'></span></div>
+<div id=i class=f style='font-size:30px'><div id=i1 style='flex-basis:50px;padding-top:7px'>X</div><div id=i2 style='flex-basis:50px'>X</div></div>
+<div id=j class=f><div id=j1 style='flex-basis:50px;height:25px'></div></div>
+<div id=k class=f style='overflow:hidden;height:20px;width:100px'><div id=k1 style='flex:0 0 80px;height:10px'></div><div id=k2 style='flex:0 0 80px;height:10px;margin-right:7px'></div></div>

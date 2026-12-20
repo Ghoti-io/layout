@@ -4724,15 +4724,27 @@ is painted.
 
 ## 14. Flex and grid
 
-This section holds the decisions flex and grid are built to. **Neither mode is
-built yet:** `flex`, `inline-flex`, `grid`, `inline-grid` and the `-webkit-box`
-displays are refused by name (§9).
+This section holds the decisions flex and grid are built to. **Grid is not
+built yet:** `grid`, `inline-grid` and the `-webkit-box` displays are refused by
+name (§9). **Flex is built in part:** a `display: flex` container with in-flow
+children, one line, in `horizontal-tb` left to right, with `flex-direction: row`,
+`flex-grow`, `flex-shrink`, `flex-basis`, `min-width` and `max-width`, the
+default stretch, and a block size that is automatic, definite or clamped by
+`min-height` and `max-height`. It is a block container whose content is laid out
+by `src/flow/flex.c`; its items are independent block boxes. Anonymous items,
+`::before` and `::after`, `display: contents` and the properties that do not
+apply (`float`, `clear`, `vertical-align`, `::first-line`, margin collapsing) are
+built. Every other value of a flex property, a flex container's intrinsic size,
+`inline-flex`, the other directions, writing modes and `direction: rtl`,
+`justify-content` and `align-*` other than start and stretch, auto margins,
+`aspect-ratio`, replaced items and absolutely positioned children are refused
+by name where the box is made, or where the size is asked.
 
 The authority is CSS Flexible Box Layout 1 (and, from level 2, only
 `flex-wrap: balance` and `flex-line-count`), CSS Grid Layout 2, CSS Box
 Alignment 3, CSS Gap Decorations 1 and, for `-webkit-box`, the Compatibility
 Standard, at the hashes in `tools/specs/`. Grid lanes (CSS Grid 3) are not
-implemented; `display: grid-lanes` is to be refused by name.
+implemented; `display: grid-lanes` and `inline-grid-lanes` are refused by name.
 
 **Two modes (§7).** Flex and grid are modes of the mode table: resumable, with
 every question to a child a request and no recursion on the C stack. One module

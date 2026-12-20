@@ -1,0 +1,74 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * @file
+ *
+ * The flex layout algorithm (CSS Flexible Box Layout 1, 9) over a flex container's items, run by the container's
+ * mode (block.c), which lays out the container's own box. Every question to an item is a request of the run.
+ *
+ * Built so far: one line of a left-to-right, horizontal-tb row. Box generation refuses by name whatever else a
+ * container or item asks for (context.c), and such a value reads here as the property's initial one.
+ */
+
+#ifndef GHOTI_IO_GLAY_FLEX_H
+#define GHOTI_IO_GLAY_FLEX_H
+
+#include <ghoti.io/layout/macros.h>
+
+#include "flow_internal.h"
+
+/** What the container's box gives the algorithm, all in its content box. */
+typedef struct GLAY_FlexInput {
+  const GLAY_FlowProps * props;
+  const GLAY_Box * box;
+  GMARK_CSS_Flow flow;
+  GLAY_Unit inner_main;               ///< The container's content inline size.
+  const GLAY_Size * percent_block;    ///< What the items' block-axis percentages resolve against.
+  const GLAY_Size * content_block;    ///< The container's definite content block size, or indefinite.
+  GLAY_Unit min_block;                ///< Its min block size (content box),
+  bool has_max;                       ///< and whether it has a max block size,
+  GLAY_Unit max_block;                ///< which is this.
+  const GLAY_Scrollport * scrollport; ///< The nearest scroll container, for the items' spaces.
+  void (*absorb)(void * user, const GLAY_Dependencies * deps); ///< Take what an item's answer read.
+  void * user;
+  bool * clamped;
+} GLAY_FlexInput;
+
+/** One item as the algorithm left it. */
+typedef struct GLAY_FlexPlaced {
+  const GLAY_Box * box;
+  const GLAY_LayoutResult * result; ///< Its final layout, held by the state.
+  GLAY_Unit inline_offset;          ///< Its border box's offset in the container's content box,
+  GLAY_Unit block_offset;
+  GLAY_Unit margin[4];              ///< its used margins: inline start, inline end, block start, block end.
+} GLAY_FlexPlaced;
+
+typedef struct GLAY_Flex GLAY_Flex;
+
+/** Run the algorithm on from where `*state` (NULL at first) is: `*waiting` when an item was asked for, else it is done. */
+GLAY_Result glay__flex_run(GLAY_Flex ** state, GLAY_ModeStep * step, const GLAY_FlexInput * in, bool * waiting,
+    GLAY_Error * error);
+
+size_t glay__flex_count(const GLAY_Flex * state);
+void glay__flex_item(const GLAY_Flex * state, size_t index, GLAY_FlexPlaced * out);
+void glay__flex_free(const GLAY_Allocator * a, GLAY_Flex * state);
+
+#endif // GHOTI_IO_GLAY_FLEX_H

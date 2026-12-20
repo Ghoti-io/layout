@@ -1270,10 +1270,12 @@ TEST(Refusal, TheStrictFormFailsNamingTheFeature) {
       {"<span id=a></span>", "#a{unicode-bidi:isolate}", nullptr},
       {"<div id=a>X</div>", "#a{writing-mode:vertical-rl;height:50px}", nullptr},
       {"<div id=a>X</div>", "#a{writing-mode:vertical-rl;height:50px;text-box-trim:trim-both}", nullptr},
-      {"<div id=a></div>", "#a{display:flex}", "display: flex"},
+      {"<div id=a></div>", "#a{display:flex}", nullptr},
+      {"<div id=a></div>", "#a{display:grid-lanes}", "display: grid-lanes (grid lanes are not implemented)"},
+      {"<div id=a></div>", "#a{display:inline-grid-lanes}", "display: inline-grid-lanes (grid lanes are not implemented)"},
       {"<div id=a></div>", "#a{display:-webkit-box}", "display: -webkit-box"},
       {"<div id=a></div>", "#a{display:-webkit-inline-box}", "display: -webkit-inline-box"},
-      {"<div id=a></div>", "#a{display:-webkit-flex}", "display: flex"}, // markup computes it to flex
+      {"<div id=a></div>", "#a{display:-webkit-flex}", nullptr}, // markup computes it to flex
       {"<div id=a></div>", "#a{display:table-cell}", "display: table-cell"},
       {"<span id=a>X</span>", "#a{display:math}", nullptr}, // off MathML markup computes it to inline (CSS Display 3, 2.6)
       {"<div id=a>X</div>", "#a{display:block math}", nullptr}, // and this to block
@@ -1315,7 +1317,8 @@ TEST(Refusal, DisplaysGoToTheirSteps) {
     const char * declaration;
     const char * want;
   } cases[] = {
-      {"display:flex", "display: flex (6)"},
+      {"display:grid-lanes", "display: grid-lanes (grid lanes are not implemented) (out)"},
+      {"display:inline-grid-lanes", "display: inline-grid-lanes (grid lanes are not implemented) (out)"},
       {"display:inline-flex", "display: inline-flex (6)"},
       {"display:grid", "display: grid (6)"},
       {"display:inline-grid", "display: inline-grid (6)"},

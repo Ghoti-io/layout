@@ -315,6 +315,7 @@ typedef struct Place {
   const GMARK_CSS_Computed_Style * shifted;   /* the nearest inline box it would be in whose vertical-align moves it */
   bool ruby; /* it would be in a ruby box (CSS Ruby 1, 2.1), at any depth inside its block container */
   bool annotation; /* ... in a ruby annotation or annotation container, whose text is set in a track of its own */
+  bool item;       /* it would be a flex item: the box it goes into is a flex container */
 } Place;
 
 /* One question box generation asked the view source (GLAY_Context::asked). */
@@ -341,6 +342,9 @@ struct GLAY_Context {
      and the root's (independent, in the principal writing mode). */
   GLAY_BlockModeData block_data[3][3];
   GLAY_Mode block_modes[3][3], viewport_mode;
+  /* The flex containers' modes, as the block ones: a block box whose content is laid out by flex.c. */
+  GLAY_BlockModeData flex_data[3][3];
+  GLAY_Mode flex_modes[3][3];
   GLAY_ViewportData viewport_data; /* the viewport mode's: whose overflow it takes (CSS Overflow 3, 3.3) */
   /* A list item's outside ::marker box (CSS Lists 3, 3.5): a block container its list item lays out and places beside
      itself; an inside one is an inline box. */
@@ -1034,6 +1038,12 @@ GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Contex
       c->block_modes[f][i].step = glay__block_step;
       c->block_modes[f][i].release = glay__block_release;
       c->block_modes[f][i].ctx = &c->block_data[f][i];
+      c->flex_data[f][i] = c->block_data[f][i];
+      c->flex_data[f][i].independent = true;
+      c->flex_data[f][i].flex = true;
+      c->flex_modes[f][i] = c->block_modes[f][i];
+      c->flex_modes[f][i].name = "flex";
+      c->flex_modes[f][i].ctx = &c->flex_data[f][i];
     }
   }
   c->embedded_data = c->block_data[0][2];
@@ -1267,7 +1277,7 @@ typedef struct LedgerWalk {
   GLAY_Error * error;
 } LedgerWalk;
 
-enum { LEDGER_LAYOUT = 1, LEDGER_INLINE = 2 };
+enum { LEDGER_LAYOUT = 1, LEDGER_INLINE = 2, LEDGER_ITEM = 4 }; /* LEDGER_ITEM: of a flex item */
 
 /* Whether a property places a box in its parent (CSS Positioned Layout 3, CSS 2 §9.5): none of them applies to the
    root of a layout in a fixed containing block, whose rectangle is its placement (SVG 2, 12.2: a `foreignObject`'s
@@ -1378,6 +1388,9 @@ static bool ledger_refused(void * user, const GLAY_PropertyEntry * e) {
     return true; /* an embedded root is placed by the rectangle it is given, not by these */
   }
   if ((strcmp(e->name, "float") == 0 || strcmp(e->name, "clear") == 0)) {
+    if (w->roles & LEDGER_ITEM) {
+      return true; /* neither applies to a flex item (CSS Flexbox 1, 4) */
+    }
     GLAY_Position position = glay__position(&w->c->props, w->style);
     if (position == GLAY_POSITION_ABSOLUTE || position == GLAY_POSITION_FIXED) {
       return true; /* `float` computes to none on an out-of-flow box (CSS 2 §9.7), and no float is in its way */
@@ -1525,6 +1538,7 @@ typedef struct Made {
   bool style_contain;  /* style containment (3.4): counters inside are scoped to it */
   GLAY_OutOfFlowBox oof; /* absolutely or fixed positioned, and what it was in flow */
   uint32_t top;          /* a box of the top layer: its rank in painting it (glay__box_top()); 0 for one that is not */
+  bool flex;       /* a flex container: the boxes in it are its items */
 } Made;
 
 static GLAY_Result ensure_ifc(GLAY_Context * c, size_t block, bool * settable, GLAY_Error * error);
@@ -2005,6 +2019,124 @@ static GLAY_OutOfFlowBox display_before(const GMARK_CSS_Computed_Style * style) 
   return GLAY_OOF_WAS_BLOCK;
 }
 
+/* Whether `property`'s computed value is one of the keywords of `words`, ended by NULL. */
+static bool keyword_among(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id property, const char * const * words) {
+  const GMARK_CSS_Value * v = glay__value_single(gmark_css_computed_root(style, property));
+  for (size_t i = 0; v && words[i]; i++) {
+    if (glay__is_keyword(v, words[i])) {
+      return true;
+    }
+  }
+  return false;
+}
+
+static int group_wanted(const GLAY_Context * c, const GMARK_CSS_Computed_Style * style);
+
+/* The self-alignment values a flex item is aligned by (stretched, or at the cross start). */
+static const char * const FLEX_ALIGN_BUILT[] = {"normal", "stretch", "flex-start", "flow-start", "start", "self-start", NULL};
+
+/* What a flex container asks for that is not built, each refused by name; what is reported reads as the initial value
+   (flex.c). */
+static GLAY_Result flex_container_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
+    const GMARK_CSS_Computed_Style * style, GLAY_FillQuirk fill, GLAY_Error * error) {
+  static const char * const row[] = {"row", NULL};
+  static const char * const starts[] = {"normal", "flex-start", "flow-start", "start", "left", "stretch", NULL};
+  GMARK_CSS_Flow flow = gmark_css_computed_flow(style);
+  GLAY_Result r = GLAY_OK;
+  bool trim_start, trim_end;
+  if (!keyword_among(style, c->props.flex_direction, row) &&
+      (r = refuse(c, n, pseudo, "flex-direction other than row", "6", error)) != GLAY_OK) {
+    return r;
+  }
+  if (flow.writing_mode != GMARK_CSS_WRITING_MODE_HORIZONTAL_TB &&
+      (r = refuse(c, n, pseudo, "a flex container in a vertical writing mode", "6", error)) != GLAY_OK) {
+    return r;
+  }
+  if (flow.direction != GMARK_CSS_DIRECTION_LTR &&
+      (r = refuse(c, n, pseudo, "a right-to-left flex container", "6", error)) != GLAY_OK) {
+    return r;
+  }
+  if (!keyword_among(style, c->props.justify_content, starts) &&
+      (r = refuse(c, n, pseudo, "justify-content on a flex container", "6", error)) != GLAY_OK) {
+    return r;
+  }
+  if (!keyword_among(style, c->props.align_items, FLEX_ALIGN_BUILT) &&
+      (r = refuse(c, n, pseudo, "align-items on a flex container", "6", error)) != GLAY_OK) {
+    return r;
+  }
+  glay__margin_trim(&c->props, style, &trim_start, &trim_end);
+  if ((trim_start || trim_end) && (r = refuse(c, n, pseudo, "margin-trim on a flex container", "6", error)) != GLAY_OK) {
+    return r;
+  }
+  if (fill != GLAY_FILL_NONE && c->mode == GLAY_DOCUMENT_QUIRKS &&
+      (r = refuse(c, n, pseudo, "a flex container that fills in quirks mode", "6", error)) != GLAY_OK) {
+    return r;
+  }
+  if (group_wanted(c, style) != 0) {
+    r = refuse(c, n, pseudo, "scroll-marker-group on a flex container", "6", error);
+  }
+  return r;
+}
+
+/* The same for a flex item. */
+static GLAY_Result flex_item_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style,
+    const GMARK_CSS_Flow * parent_flow, const Place * place, GLAY_Error * error) {
+  static const char * const autos[] = {"auto", NULL};
+  static const char * const collapse[] = {"collapse", NULL};
+  static const char * const automatic[] = {"auto", NULL};
+  GMARK_CSS_Flow flow = gmark_css_computed_flow(style);
+  GLAY_Ratio ratio;
+  bool ratio_border = false;
+  GLAY_Result r = GLAY_OK;
+  if (parent_flow && flow.writing_mode != parent_flow->writing_mode &&
+      (r = refuse(c, n, pseudo, "an orthogonal flex item", "6", error)) != GLAY_OK) {
+    return r;
+  }
+  for (int i = 0; i < 4; i++) {
+    if (keyword_among(style, c->props.margin[i], autos)) {
+      if ((r = refuse(c, n, pseudo, "an auto margin on a flex item", "6", error)) != GLAY_OK) {
+        return r;
+      }
+      break;
+    }
+  }
+  if (glay__position(&c->props, style) == GLAY_POSITION_STATIC && !keyword_among(style, c->props.z_index, autos) &&
+      (r = refuse(c, n, pseudo, "z-index on a flex item", "6", error)) != GLAY_OK) {
+    return r;
+  }
+  if (keyword_among(style, c->props.visibility, collapse) &&
+      (r = refuse(c, n, pseudo, "visibility: collapse on a flex item", "6", error)) != GLAY_OK) {
+    return r;
+  }
+  if (glay__aspect_ratio(&c->props, style, &ratio, &ratio_border) &&
+      (r = refuse(c, n, pseudo, "aspect-ratio on a flex item", "6", error)) != GLAY_OK) {
+    return r;
+  }
+  {
+    const GMARK_CSS_Value * basis = glay__value_single(gmark_css_computed_root(style, c->props.flex_basis));
+    const GMARK_CSS_Property_Id ids[7] = {c->props.width, c->props.min_width, c->props.max_width, c->props.min_height,
+        c->props.max_height, c->props.height, c->props.flex_basis};
+    int count = basis && glay__is_keyword(basis, "content") ? 6 : 7;
+    for (int i = 0; i < count; i++) {
+      GLAY_SizeValue sv;
+      bool built;
+      if ((r = glay__read_size(style, ids[i], &sv, error)) != GLAY_OK) {
+        return r;
+      }
+      built = !sv.calc && (sv.kind == GLAY_SV_AUTO || sv.kind == GLAY_SV_NONE || sv.kind == GLAY_SV_LENGTH ||
+                              (ids[i] == c->props.height && glay__size_is_intrinsic(sv.kind)));
+      if (!built && (r = refuse(c, n, pseudo, "a sizing keyword or calc-size() on a flex item", "6", error)) != GLAY_OK) {
+        return r;
+      }
+    }
+  }
+  if (!keyword_among(style, c->props.align_self, automatic) && !keyword_among(style, c->props.align_self, FLEX_ALIGN_BUILT) &&
+      place->container) {
+    r = refuse(c, n, pseudo, "align-self on a flex item", "6", error);
+  }
+  return r;
+}
+
 static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Flow * parent_flow,
     bool is_root, GLAY_FillQuirk fill, const Place * place, Made * out, GLAY_Error * error) {
   GMARK_CSS_Computed_Style * style = NULL;
@@ -2067,6 +2199,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
       goto done;
     }
     display.kind = GLAY_DISPLAY_FLOW_ROOT;
+    display.flex = false;
     display.list_item = false;
     display.run_in = false;
   }
@@ -2094,6 +2227,24 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
     if (at == GLAY_POSITION_ABSOLUTE || at == GLAY_POSITION_FIXED) {
       out->oof = display_before(style);
     }
+  }
+  if (place && place->item && !out->top && !embedded_root && display.kind != GLAY_DISPLAY_CONTENTS) {
+    if (pseudo != GLAY_PSEUDO_NONE && pseudo != GLAY_PSEUDO_BEFORE && pseudo != GLAY_PSEUDO_AFTER &&
+        pseudo != GLAY_PSEUDO_DETAILS_CONTENT && pseudo != GLAY_PSEUDO_DEFAULT_SUMMARY && !glay__pseudo_marker(pseudo)) {
+      r = refuse(c, n, pseudo, "a scroll marker group or button in a flex container", "6", error);
+      goto done;
+    }
+    if (out->oof) {
+      r = refuse(c, n, pseudo, "an absolutely positioned child of a flex container", "6", error);
+      goto done;
+    }
+  }
+  if (display.flex && pseudo != GLAY_PSEUDO_NONE && pseudo != GLAY_PSEUDO_DETAILS_CONTENT) {
+    /* Its text would be its items: a pseudo-element's box holds its text runs directly. */
+    if ((r = refuse(c, n, pseudo, "display: flex on a pseudo-element", "6", error)) != GLAY_OK) {
+      goto done;
+    }
+    display.flex = false;
   }
   if (pseudo == GLAY_PSEUDO_DEFAULT_SUMMARY && display.run_in) {
     /* Only the shadow tree's rules style it (`display: list-item`), and `display` is not inherited. */
@@ -2158,6 +2309,10 @@ placed:
         /* CSS Display 3, Appendix B: `contents` computes to `none` on a replaced element. */
         goto done;
       }
+      if (place && place->item) {
+        r = refuse(c, n, pseudo, "a replaced flex item", "6", error);
+        goto done;
+      }
       return replaced_element(c, n, pseudo, style, version, &display, place, out, error);
     }
   }
@@ -2217,6 +2372,15 @@ placed:
     out->version = version;
     return GLAY_OK;
   }
+  if (place && place->item && !out->top && !out->oof) {
+    if (display.kind == GLAY_DISPLAY_INLINE || display.kind == GLAY_DISPLAY_INLINE_BLOCK) {
+      r = fail(error, GLAY_ERR_INTERNAL, "markup did not blockify a flex item", "display");
+      goto done;
+    }
+    if ((r = flex_item_check(c, n, pseudo, style, parent_flow, place, error)) != GLAY_OK) {
+      goto done;
+    }
+  }
   if (display.kind == GLAY_DISPLAY_INLINE_BLOCK) {
     /* CSS 2 §9.2.2: an atomic inline, `inline-block` (or `inline flow-root`). An inline box whose writing mode is not its
        parent box's is one too, an orthogonal flow (CSS Writing Modes 4, 7.3) when its inline axis is not its parent's:
@@ -2257,7 +2421,8 @@ placed:
      inline size by 7.3.1 and 7.3.2 (the block mode, glay__fit_inline_size()). */
   /* An atomic inline's own inline properties are read where its content is set, its own inline formatting context's
      container check; in its parent's it is an object, whose vertical-align and font glay__inline_check_atomic() read. */
-  if ((r = ledger(c, n, pseudo, style, LEDGER_LAYOUT, error)) != GLAY_OK) {
+  if ((r = ledger(c, n, pseudo, style, LEDGER_LAYOUT | (place && place->item ? LEDGER_ITEM : 0), error)) != GLAY_OK ||
+      (display.flex && (r = flex_container_check(c, n, pseudo, style, fill, error)) != GLAY_OK)) {
     goto done;
   }
   overflow_check(c, n, pseudo, style, &scroll);
@@ -2303,9 +2468,12 @@ placed:
     fill = GLAY_FILL_NONE;
   }
   /* An absolutely positioned box establishes an independent formatting context (CSS Display 3, 2.1). */
+  out->flex = display.flex;
   out->mode = embedded_root ? &c->embedded_mode
-                            : &c->block_modes[fill][is_root ? 2
-                                  : (independent || out->oof || display.kind == GLAY_DISPLAY_FLOW_ROOT) ? 1 : 0];
+              : display.flex ? &c->flex_modes[fill][is_root ? 2 : 1]
+                             : &c->block_modes[fill][is_root ? 2
+                                   : (independent || out->oof || display.kind == GLAY_DISPLAY_FLOW_ROOT ||
+                                         (place && place->item)) ? 1 : 0];
   out->style = style;
   out->version = version;
   return GLAY_OK;
@@ -2343,6 +2511,8 @@ typedef struct Frame {
   uint32_t gen;                          /* inline: the anonymous block its part is in */
   bool split;                            /* inline: a block-level box has broken it */
   /* a block frame's */
+  bool flex;           /* its box is a flex container, whose children are its items */
+  bool dropped_space;  /* white space that does not collapse was dropped where an anonymous flex item might begin */
   bool mixed;          /* it has block-level children: its inline content goes into anonymous block boxes */
   GLAY_Box * anon;     /* the anonymous block box open now, or NULL */
   uint32_t anon_gen;   /* how many it has opened */
@@ -2611,6 +2781,13 @@ static GLAY_Result inline_target(GLAY_Context * c, size_t fi, GLAY_Box ** out, G
   GLAY_Result r;
   if (bf->mixed) {
     if (!bf->anon) {
+      if (bf->dropped_space) {
+        bf->dropped_space = false;
+        if ((r = refuse(c, bf->node, GLAY_PSEUDO_NONE, "preserved white space at the start of an anonymous flex item", "6",
+                 error)) != GLAY_OK) {
+          return r;
+        }
+      }
       if ((r = append_sharing(c, bf->box, NULL, GLAY_PSEUDO_NONE, &c->anon_mode, bf->style, glay_box_style_version(bf->box), 0,
                &bf->anon, error)) != GLAY_OK) {
         return r;
@@ -2673,6 +2850,7 @@ static GLAY_Result oof_target(GLAY_Context * c, size_t fi, GLAY_Box ** out, GLAY
 static GLAY_Box * block_target(GLAY_Context * c, size_t fi) {
   size_t block = c->frames[fi].block;
   c->frames[block].anon = NULL;
+  c->frames[block].dropped_space = false;
   /* The box appended next is inside the innermost of these inline boxes, though not its child (append()). */
   c->split_host = NULL;
   for (size_t j = fi; j > block; j--) {
@@ -2713,6 +2891,7 @@ static Place place_of(const GLAY_Context * c, size_t fi) {
   p.shifted = f->shifted;
   p.ruby = f->ruby;
   p.annotation = f->annotation;
+  p.item = c->frames[f->block].flex;
   return p;
 }
 
@@ -3498,8 +3677,21 @@ static GLAY_Result text_styled(GLAY_Context * c, size_t fi, GLAY_Node n, const G
   size_t len = 0;
   uint64_t version = 0;
   GLAY_Result r = c->tree->text(c->tree->user, n, &s, &len, &version, error);
+  Frame * bf = &c->frames[c->frames[fi].block];
   if (r != GLAY_OK) {
     return r;
+  }
+  if (bf->flex && !bf->anon) {
+    /* CSS Flexbox 1, 4: a child text sequence of document white space alone is not rendered, whatever its
+       white-space. */
+    size_t i = 0;
+    while (i < len && (s[i] == ' ' || s[i] == '\t' || s[i] == '\n' || s[i] == '\r' || s[i] == '\f')) {
+      i++;
+    }
+    if (i == len) {
+      bf->dropped_space = bf->dropped_space || !glay__inline_collapsible(&c->inl, style, s, len);
+      return GLAY_OK;
+    }
   }
   return text_given(c, fi, n, style, s, len, version, error);
 }
@@ -4506,6 +4698,7 @@ static GLAY_Result prescan(GLAY_Context * c, const Kids * kids, const GMARK_CSS_
   place.shifted = NULL;
   place.ruby = false;
   place.annotation = false;
+  place.item = false;
   *mixed = false;
   c->quiet = true;
   r = pseudos_block(c, kids->node, kids->pseudo, flow, &place, mixed, error);
@@ -5229,12 +5422,17 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         fr.block = count;
         pf = box_flow(c, b);
         kids = frame_kids(&fr);
-        if (!made.skips && (r = prescan(c, &kids, made.style, &pf, &fr.mixed, error)) != GLAY_OK) {
+        fr.flex = fr.mixed = made.flex; /* a flex container's text is in anonymous items */
+        if (!made.skips && !fr.flex && (r = prescan(c, &kids, made.style, &pf, &fr.mixed, error)) != GLAY_OK) {
           fl_resume(c, fr.fl_saved);
           goto fail;
         }
       }
       else {
+        if (made.flex && c->fl_style && c->fl_frame == f->block) {
+          /* A flex container takes no part in the block formatting context its ancestor's first line is in. */
+          fl_cancel(c);
+        }
         if (c->fl_style && c->fl_frame == f->block) {
           /* A block box before any letter: the first formatted line is its own (CSS Pseudo 4, 2.3), where the first
              letter is looked for now; one that establishes an independent formatting context for its contents too,
@@ -5251,7 +5449,8 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         pf = box_flow(c, b);
         {
           Kids kids = frame_kids(&fr);
-          if (!made.skips && (r = prescan(c, &kids, made.style, &pf, &fr.mixed, error)) != GLAY_OK) {
+          fr.flex = fr.mixed = made.flex; /* a flex container's text is in anonymous items */
+          if (!made.skips && !fr.flex && (r = prescan(c, &kids, made.style, &pf, &fr.mixed, error)) != GLAY_OK) {
             goto fail;
           }
         }
@@ -5284,7 +5483,7 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
       count++;
       /* A details' default summary has no ::first-line or ::first-letter of its own: no selector reaches it. Its slot
          has the slot's. */
-      if ((fr.kind == FRAME_BLOCK && !fr.skips && (fr.pseudo == GLAY_PSEUDO_NONE || fr.pseudo == GLAY_PSEUDO_DETAILS_CONTENT) &&
+      if ((fr.kind == FRAME_BLOCK && !fr.skips && !fr.flex && (fr.pseudo == GLAY_PSEUDO_NONE || fr.pseudo == GLAY_PSEUDO_DETAILS_CONTENT) &&
               (r = block_pseudos(c, count - 1, error)) != GLAY_OK) ||
           (r = enter(c, count, error)) != GLAY_OK) {
         goto fail;
@@ -5333,7 +5532,7 @@ fail:
 /* prescan() of the root, for the boxes that are its own children. */
 static GLAY_Result root_scroll_mixed(GLAY_Context * c, GLAY_Node root, const GMARK_CSS_Computed_Style * style,
     bool * mixed, GLAY_Error * error) {
-  Place place = {style, NULL, SIZE_MAX, NULL, false, false};
+  Place place = {style, NULL, SIZE_MAX, NULL, false, false, false};
   bool was = c->quiet;
   GLAY_Result r;
   c->quiet = true;
@@ -5362,7 +5561,8 @@ static GLAY_Result walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, c
   fr.details = details_of(c, root, &fr.summary);
   {
     Kids kids = frame_kids(&fr);
-    if ((!fr.skips && (r = prescan(c, &kids, fr.style, &c->icb_flow, &fr.mixed, error)) != GLAY_OK) ||
+    fr.flex = fr.mixed = root_made->flex;
+    if ((!fr.skips && !fr.flex && (r = prescan(c, &kids, fr.style, &c->icb_flow, &fr.mixed, error)) != GLAY_OK) ||
         (!fr.skips && !fr.mixed && (!c->embedded || scrolls_here(c, root, fr.style)) &&
             (r = root_scroll_mixed(c, root, fr.style, &fr.mixed, error)) != GLAY_OK) ||
         (r = push(c, count, &fr, error)) != GLAY_OK) {
@@ -5388,7 +5588,7 @@ static GLAY_Result walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, c
   }
   if ((root_made->top &&
           (r = generated_for(c, count, root, fr.style, GLAY_PSEUDO_BACKDROP, false, error)) != GLAY_OK) ||
-      (!fr.skips && (r = block_pseudos(c, 0, error)) != GLAY_OK) || (r = enter(c, count, error)) != GLAY_OK) {
+      (!fr.skips && !fr.flex && (r = block_pseudos(c, 0, error)) != GLAY_OK) || (r = enter(c, count, error)) != GLAY_OK) {
     fl_cancel(c);
     gmark_css_computed_free(c->frames[0].contents);
     return r;
@@ -6344,6 +6544,11 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
       return GLAY_OK;
     }
   }
+  if (glay__box_flex_container(parent) || glay__box_flex_container(box)) {
+    /* A flex container's items and their text are generated again whole. */
+    *rebuild = true;
+    return GLAY_OK;
+  }
   parent_style = glay_box_anonymous(parent) ? NULL : (const GMARK_CSS_Computed_Style *)glay_box_style(parent);
   /* The element's refusals are found again: one it had, or one found now, rebuilds, so that the build records each
      where it belongs (an inline formatting context's container is checked only when its inline content is met). */
@@ -6378,6 +6583,7 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
   place.shifted = NULL;
   place.ruby = false;
   place.annotation = false;
+  place.item = false;
   if ((r = element(c, n, GLAY_PSEUDO_NONE, parent_style ? &pflow : NULL, parent_style == NULL,
            parent_style == NULL ? (c->root_is_html ? GLAY_FILL_HTML : GLAY_FILL_NONE)
                                 : (n == c->body ? GLAY_FILL_BODY : GLAY_FILL_NONE),
@@ -6466,7 +6672,7 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
     for (int i = 0; i < (details_of(c, n, &summary) ? 4 : 2) && !had; i++) {
       Made pm;
       GMARK_CSS_Flow own = parent_style ? gmark_css_computed_flow(made.style) : c->icb_flow;
-      Place own_place = {made.style, NULL, SIZE_MAX, NULL, false, false};
+      Place own_place = {made.style, NULL, SIZE_MAX, NULL, false, false, false};
       if ((r = element(c, n, asked[i], &own, false, GLAY_FILL_NONE, &own_place, &pm, error)) != GLAY_OK) {
         gmark_css_computed_free(made.style);
         return r;
@@ -6478,7 +6684,7 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
        other boxes (CSS Overflow 5). */
     for (int i = -1; i < 5 && !had; i++) {
       Made pm;
-      Place own_place = {made.style, NULL, SIZE_MAX, NULL, false, false};
+      Place own_place = {made.style, NULL, SIZE_MAX, NULL, false, false, false};
       GMARK_CSS_Flow own = gmark_css_computed_flow(made.style);
       if (i >= 0 && !scrolls_here(c, n, made.style)) {
         break;

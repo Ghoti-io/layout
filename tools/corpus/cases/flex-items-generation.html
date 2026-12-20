@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-items-generation</title>
+<meta name="spec" content="css-flexbox-1 #flex-items; css-flexbox-1 #flex-containers">
+<meta name="assert" content="Each in-flow child is an item and each run of text an anonymous one, white space alone none; float, clear and vertical-align do nothing to an item, margins do not collapse, and ::before, ::after and display: contents children are items of the container.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.f { display: flex; width: 300px; margin-bottom: 5px; }
+.f > div { min-width: 0; }
+.g::before { content: 'B'; } .g::after { content: 'AA'; display: block; }
+</style>
+<div id=a class=f>XX<div id=a1>Y</div>  <div id=a2>Z</div> XXX </div>
+<div id=b class="f g"><div id=b1>Y</div></div>
+<div id=c class=f><div style='display:contents'><div id=c1>YY</div>text<div id=c2>Z</div></div><div id=c3>W</div></div>
+<div id=d class=f><div id=d1 style='float:right'>XX</div><div id=d2 style='clear:both;vertical-align:bottom'>Y</div></div>
+<div id=e class=f style='margin-top:10px'><div id=e1 style='margin:10px 4px'>X</div></div>
+<div id=g style='margin-bottom:10px'><div id=g1 class=f style='margin:10px 0'><div id=g2 style='margin:10px 0'><div id=g3 style='margin:5px 0'>X</div></div></div></div>
+<div id=h class=f style='white-space:pre'>  <div id=h1>X</div>
+  <div id=h2>Y</div>
+</div>
+<span id=i class=f><span id=i1>XX</span><em id=i2 style="font-style:normal">Y</em></span>

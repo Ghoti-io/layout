@@ -128,6 +128,11 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
       {"block-ellipsis", &p->block_ellipsis},
       {"text-overflow", &p->text_overflow},
       {"align-content", &p->align_content},
+      {"flex-direction", &p->flex_direction},
+      {"flex-grow", &p->flex_grow},
+      {"flex-shrink", &p->flex_shrink},
+      {"flex-basis", &p->flex_basis},
+      {"justify-content", &p->justify_content},
       {"margin-trim", &p->margin_trim},
       {"min-intrinsic-sizing", &p->min_intrinsic_sizing},
       {"justify-self", &p->justify_self},
@@ -626,7 +631,8 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
     const char * feature;
     const char * step;
   } later[] = {
-      {"flex", "display: flex", "6"},
+      {"grid-lanes", "display: grid-lanes (grid lanes are not implemented)", "out"},
+      {"inline-grid-lanes", "display: inline-grid-lanes (grid lanes are not implemented)", "out"},
       {"inline-flex", "display: inline-flex", "6"},
       {"grid", "display: grid", "6"},
       {"inline-grid", "display: inline-grid", "6"},
@@ -653,6 +659,7 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
   }
   out->feature = NULL;
   out->step = NULL;
+  out->flex = false;
   out->list_item = false;
   out->run_in = false;
   out->ruby = glay__ruby_role_of(props, style);
@@ -682,6 +689,12 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
   }
   if (glay__is_keyword(v, "flow-root")) {
     out->kind = GLAY_DISPLAY_FLOW_ROOT;
+    return GLAY_OK;
+  }
+  if (glay__is_keyword(v, "flex")) {
+    /* `block flex`: a block-level flex container, which establishes a flex formatting context (CSS Flexbox 1, 3). */
+    out->kind = GLAY_DISPLAY_FLOW_ROOT;
+    out->flex = true;
     return GLAY_OK;
   }
   if (glay__is_keyword(v, "contents")) {
@@ -771,6 +784,10 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
       const GMARK_CSS_Value * c = &v->children[i];
       if (glay__is_keyword(c, "flex") || glay__is_keyword(c, "grid")) {
         out->step = "6";
+      }
+      else if (glay__is_keyword(c, "grid-lanes")) {
+        out->step = "out";
+        out->feature = "display: grid-lanes (grid lanes are not implemented)";
       }
       else if (glay__is_keyword(c, "table")) {
         out->step = "7";

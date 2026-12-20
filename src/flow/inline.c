@@ -496,7 +496,8 @@ bool glay__inline_owner(const GLAY_InlineEnv * env, const GLAY_Box * box) {
    context"; CSS Inline 3, 6.1: text-box-trim does not "propagate through, flex, grid, or table formatting contexts"). */
 static bool same_context_block(const GLAY_InlineEnv * env, const GLAY_Box * k) {
   const GLAY_Mode * m = glay_box_mode(k);
-  return !glay__inline_level(env, k) && !glay__inline_outside_marker(env, k) && m && m->step == glay__block_step;
+  return !glay__inline_level(env, k) && !glay__inline_outside_marker(env, k) && m && m->step == glay__block_step &&
+      !glay__box_flex_container(k);
 }
 
 const GLAY_Box * glay__inline_first_line_child(const GLAY_InlineEnv * env, const GLAY_Box * box) {
