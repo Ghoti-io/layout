@@ -67,6 +67,10 @@ typedef struct BoxInfo {
   size_t first_item, items; /* its entries, once sorted */
   size_t first_child, children; /* a context's child units, once sorted */
   size_t line_stamp, line_node; /* 1 + the last line it had a fragment on, and that fragment's chain */
+  size_t rank;      /* its place in paint tree order: its number, but for a flex item, the order-modified one */
+  size_t ord_first; /* a flex container's first item in that order (NONE: tree order) */
+  size_t ord_next;  /* an item's successor in that order, NONE for the last */
+  bool ordered;     /* it is a flex item with an `ord_next` */
 } BoxInfo;
 
 typedef struct PFrag {
@@ -98,6 +102,7 @@ typedef struct Entry {
 typedef struct Child {
   size_t context, unit;
   int32_t z;
+  size_t rank;
   uint8_t layer;
 } Child;
 
@@ -322,6 +327,8 @@ static bool classify(Make * m, const GLAY_Box * box, bool root_element) {
   }
   memset(b, 0, sizeof *b);
   b->box = box;
+  b->rank = index;
+  b->ord_first = b->ord_next = NONE;
   b->styled = style && !glay_box_anonymous(box) && mode != &env->inl->text_mode && mode != &env->inl->break_mode;
   b->replaced = glay__box_replaced(box) != NULL;
   b->rc = above != NONE ? m->boxes[above].rc : NONE;
@@ -386,6 +393,110 @@ static bool map_twins(Make * m, const GLAY_Box * box, const GLAY_Box * twin) {
   return true;
 }
 
+/* A flex container's items are painted, as they are laid out, in order-modified document order (CSS Flexbox 1, 4.2: "flex
+   items paint exactly the same as inline blocks, except that order-modified document order is used in place of raw document
+   order"). */
+typedef struct ItemOrder {
+  int64_t order;
+  size_t index;
+} ItemOrder;
+
+static int by_item_order(const void * a, const void * b) {
+  const ItemOrder * x = (const ItemOrder *)a, * y = (const ItemOrder *)b;
+  if (x->order != y->order) {
+    return x->order < y->order ? -1 : 1;
+  }
+  return x->index < y->index ? -1 : (x->index > y->index ? 1 : 0);
+}
+
+/* The order of the flex items of box `c`, whose children are `kids`. Sets `*any` when one is not 0. */
+static bool link_items(Make * m, size_t c, bool * any) {
+  const GLAY_Box * box = m->boxes[c].box;
+  size_t n = 0, k = 0;
+  ItemOrder * list;
+  for (const GLAY_Box * ch = glay_box_first_child(box); ch; ch = glay_box_next_sibling(ch)) {
+    n++;
+  }
+  if (n < 2) {
+    return true;
+  }
+  list = (ItemOrder *)m->a->calloc_fn(m->a->ctx, n, sizeof *list);
+  if (!list) {
+    glay__error_set(m->error, GLAY_ERR_OOM, "Out of memory listing a layout's paint order", NULL);
+    return false;
+  }
+  for (const GLAY_Box * ch = glay_box_first_child(box); ch; ch = glay_box_next_sibling(ch)) {
+    size_t i = ptrs_get(&m->box_map, ch);
+    const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(ch);
+    const GMARK_CSS_Value * v = style && !glay_box_anonymous(ch) ? glay__value_single(gmark_css_computed_root(style, m->env->props->order)) : NULL;
+    int64_t o = v && (v->kind == GMARK_CSS_VAL_INTEGER || v->kind == GMARK_CSS_VAL_NUMBER) ? (int64_t)v->number : 0;
+    if (i == NONE) {
+      m->a->free_fn(m->a->ctx, list);
+      return true; /* a child with no number of its own: left in tree order */
+    }
+    *any = *any || o != 0;
+    list[k++] = (ItemOrder){o, i};
+  }
+  qsort(list, n, sizeof *list, by_item_order);
+  m->boxes[c].ord_first = list[0].index;
+  for (size_t j = 0; j < n; j++) {
+    m->boxes[list[j].index].ordered = true;
+    m->boxes[list[j].index].ord_next = j + 1 < n ? list[j + 1].index : NONE;
+  }
+  m->a->free_fn(m->a->ctx, list);
+  return true;
+}
+
+/* Number the boxes in paint tree order: their numbers, except below a flex container with a reordered item. */
+static bool rank_boxes(Make * m) {
+  bool any = false;
+  size_t counter = 0, cur = 0;
+  for (size_t i = 0; i < m->box_count; i++) {
+    if (glay__box_flex_container(m->boxes[i].box) && !link_items(m, i, &any)) {
+      return false;
+    }
+  }
+  if (!any || !m->box_count) {
+    for (size_t i = 0; i < m->box_count; i++) {
+      m->boxes[i].ord_first = m->boxes[i].ord_next = NONE;
+      m->boxes[i].ordered = false;
+    }
+    return true;
+  }
+  for (;;) {
+    const GLAY_Box * box = m->boxes[cur].box;
+    size_t next = NONE;
+    m->boxes[cur].rank = counter++;
+    if (m->boxes[cur].ord_first != NONE) {
+      next = m->boxes[cur].ord_first;
+    }
+    else if (glay_box_first_child(box)) {
+      next = ptrs_get(&m->box_map, glay_box_first_child(box));
+    }
+    while (next == NONE) {
+      size_t up;
+      if (cur == 0) {
+        return true;
+      }
+      if (m->boxes[cur].ordered) {
+        next = m->boxes[cur].ord_next;
+      }
+      else if (glay_box_next_sibling(m->boxes[cur].box)) {
+        next = ptrs_get(&m->box_map, glay_box_next_sibling(m->boxes[cur].box));
+      }
+      if (next != NONE) {
+        break;
+      }
+      up = info_of(m, glay_box_parent(m->boxes[cur].box));
+      if (up == NONE) {
+        return true;
+      }
+      cur = up;
+    }
+    cur = next;
+  }
+}
+
 static bool read_boxes(Make * m) {
   const GLAY_Box * top = m->env->root_box;
   const GLAY_Box * element = top;
@@ -409,7 +520,7 @@ static bool read_boxes(Make * m) {
       return false;
     }
   }
-  return true;
+  return rank_boxes(m);
 }
 
 /* ---- the chains ---- */
@@ -721,7 +832,7 @@ static bool entry(Make * m, size_t unit, GLAY_PaintPhase phase, EntryKind kind, 
   if (!e) {
     return false;
   }
-  *e = (Entry){unit, (uint8_t)phase, (uint8_t)kind, carrier, order, seq, frag, box, node, x, y, width, height};
+  *e = (Entry){unit, (uint8_t)phase, (uint8_t)kind, carrier, m->boxes[order].rank, seq, frag, box, node, x, y, width, height};
   return true;
 }
 
@@ -857,6 +968,7 @@ static int by_child(const void * a, const void * b) {
   BY(context)
   BY(layer)
   BY(z)
+  BY(rank)
   BY(unit)
 #undef BY
   return 0;
@@ -893,6 +1005,7 @@ static bool order(Make * m) {
     /* A box in the initial containing block beside the root element is in its stacking context. */
     c->context = m->boxes[above].context == 0 ? m->root_box : m->boxes[above].context;
     c->unit = i;
+    c->rank = b->rank;
     c->z = b->unit == UNIT_CONTEXT ? b->z : 0;
     c->layer = c->z < 0 ? LAYER_NEGATIVE : c->z > 0 ? LAYER_POSITIVE : LAYER_ZERO;
   }

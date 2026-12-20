@@ -214,6 +214,20 @@ TEST(Paint, ContextsAreOrderedByZIndexThenTree) {
       "[d bg-d d] [c bg-c c] (a bg-a a) [in bg-in in] [b bg-b b]");
 }
 
+// A flex container's items are painted in order-modified document order (CSS Flexbox 1, 4.2), their boxes and their stacking
+// contexts alike.
+TEST(Paint, FlexItemsArePaintedInOrderModifiedOrder) {
+  EXPECT_EQ(paint("<div id=f><div id=a></div><div id=b></div><div id=c></div></div>",
+                "#f{display:flex}#f>div{width:10px;height:10px;background:red}#a{order:2}#c{order:-1}",
+                {"f", "a", "b", "c"}),
+      paint("<div id=f><div id=c></div><div id=b></div><div id=a></div></div>",
+          "#f{display:flex}#f>div{width:10px;height:10px;background:red}", {"f", "a", "b", "c"}));
+  EXPECT_EQ(paint("<div id=f><div id=a></div><div id=b></div></div>",
+                "#f{display:flex}#f>div{position:relative;z-index:1;width:10px;height:10px;background:red}#a{order:1}", {"f", "a", "b"}),
+      paint("<div id=f><div id=b></div><div id=a></div></div>",
+          "#f{display:flex}#f>div{position:relative;z-index:1;width:10px;height:10px;background:red}", {"f", "a", "b"}));
+}
+
 // An inline block is painted as one, where it is in its line: its block and its text do not interleave with the
 // line's.
 TEST(Paint, AnAtomicInlineIsPaintedWhereItIsInItsLine) {
