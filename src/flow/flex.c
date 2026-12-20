@@ -21,7 +21,11 @@
 /**
  * @file
  *
- * CSS Flexible Box Layout 1, 9: one line of a left-to-right, horizontal-tb row (flex.h).
+ * CSS Flexible Box Layout 1, 9: one line, in every flex direction, writing mode and direction (flex.h).
+ *
+ * Everything is kept in the container's logical axes: a row's main axis is its inline axis, a column's its block axis,
+ * and the main-start edge is the logical start edge unless the direction is a reverse one. Margins are kept as the four
+ * logical ones, and `ms`, `me`, `cs` and `ce` say which of them lie at the main and cross edges.
  */
 
 #include "flex.h"
@@ -38,8 +42,10 @@
 typedef struct FlexItem {
   const GLAY_Box * box;
   uint64_t grow, shrink;      /* factors, in 1/FACTOR_ONE */
-  GLAY_Unit ms, me, bs, be;   /* used margins */
-  GLAY_Unit pb_inline, pb_block;
+  GLAY_Unit m[4];             /* used margins, logical: inline start, inline end, block start, block end */
+  bool m_auto[4];             /* which of them are `auto` (their value is 0 until the free space is shared out) */
+  GLAY_Unit pb_main, pb_cross; /* the padding and border in each axis */
+  bool basis_definite;        /* its used flex basis is definite (9.8) */
   GLAY_Unit base;             /* the flex base size, content box */
   GLAY_Unit min, max;         /* used min and max main sizes, content box */
   bool has_max;
@@ -47,24 +53,35 @@ typedef struct FlexItem {
   int violation;              /* this round: -1 a max violation, 1 a min violation */
   bool frozen;
   bool stretch;               /* align-self: stretch applies */
-  GLAY_Unit min_block, max_block; /* border box, of a stretched item */
-  bool has_max_block;
-  GLAY_Unit min_content, max_content; /* border box, measured */
-  bool measured;
+  GLAY_Unit cmin, cmax;       /* min and max cross sizes, border box */
+  bool has_cmax;
+  GLAY_Unit inl_min, inl_max; /* inline min- and max-content contributions, border box, as measured */
+  bool inl_measured;
+  GLAY_Unit blk_content;      /* a column item's block size at its cross size, border box, as laid out */
+  bool blk_measured;
+  bool cross_known;           /* a column item's used cross (inline) size, border box, in `cross` */
   GLAY_LayoutResult * result;
-  GLAY_Unit cross;            /* the border-box block size */
+  GLAY_Unit cross;            /* the border-box cross size */
+  GLAY_Unit pos;              /* from the main-start edge to its margin box's main-start edge */
 } FlexItem;
 
 typedef enum FlexPhase { FLEX_SIZES, FLEX_LAYOUT, FLEX_STRETCH } FlexPhase;
+
+/* What the algorithm waits for. */
+typedef enum FlexAsk { ASK_NONE, ASK_INLINE_MEASURE, ASK_CONTENT_LAYOUT, ASK_LAYOUT } FlexAsk;
 
 struct GLAY_Flex {
   FlexItem * items;
   size_t count;
   size_t next;       /* the item the phase is at */
   FlexPhase phase;
-  bool asked;
+  FlexAsk asked;
+  bool column, reverse;
+  int ms, me, cs, ce; /* the indices into `m` of the main-start, main-end, cross-start and cross-end margins */
   GLAY_ConstraintSpace space; /* alive until the item's answer comes back */
+  GLAY_Unit inner;   /* the container's inner main size */
   GLAY_Unit line;    /* the line's cross size */
+  bool sized;        /* `inner` and the main positions are found */
 };
 
 static GLAY_Result flex_fail(GLAY_Error * error, GLAY_Result result, const char * message, const char * field) {
@@ -87,23 +104,28 @@ size_t glay__flex_count(const GLAY_Flex * f) {
   return f ? f->count : 0;
 }
 
+bool glay__flex_baselines_flipped(const GLAY_Flex * f) {
+  return f && f->column && f->reverse;
+}
+
 void glay__flex_item(const GLAY_Flex * f, size_t index, GLAY_FlexPlaced * out) {
   const FlexItem * it = &f->items[index];
   bool clamped = false;
-  GLAY_Unit at = glay_unit_zero();
-  for (size_t i = 0; i < index; i++) {
-    const FlexItem * p = &f->items[i];
-    GLAY_Unit outer = glay_unit_add(glay_unit_add(p->target, p->pb_inline, &clamped), glay_unit_add(p->ms, p->me, &clamped), &clamped);
-    at = glay_unit_add(at, outer, &clamped);
+  GLAY_Unit start = glay_unit_add(it->pos, it->m[f->ms], &clamped), main, cross = it->m[f->cs];
+  if (f->reverse) {
+    /* Laid out from the main-start edge, which is the logical end edge. */
+    main = glay_unit_sub(glay_unit_sub(f->inner, start, &clamped), glay_unit_add(it->target, it->pb_main, &clamped), &clamped);
+  }
+  else {
+    main = start;
   }
   out->box = it->box;
   out->result = it->result;
-  out->inline_offset = glay_unit_add(at, it->ms, &clamped);
-  out->block_offset = it->bs;
-  out->margin[0] = it->ms;
-  out->margin[1] = it->me;
-  out->margin[2] = it->bs;
-  out->margin[3] = it->be;
+  out->inline_offset = f->column ? cross : main;
+  out->block_offset = f->column ? main : cross;
+  for (int i = 0; i < 4; i++) {
+    out->margin[i] = it->m[i];
+  }
 }
 
 static const GLAY_Box * next_item(const GLAY_Box * b) {
@@ -167,19 +189,35 @@ static bool scroll_overflow(const GLAY_FlowProps * props, const GMARK_CSS_Comput
 
 /* What an item's flex base size and automatic minimum read of its style, besides what its measure gives. */
 typedef struct ItemSizes {
-  GLAY_Unit basis, width, min, max;
-  bool has_basis, has_width, has_min, has_max;
-  bool auto_min; /* min-width: auto, of a box that is not a scroll container */
-  bool needs_measure;
+  GLAY_Unit basis, pref, min, max, cross_pref;
+  bool has_basis, has_pref, has_min, has_max, has_cross_pref;
+  bool auto_min;      /* min size: auto, of a box that is not a scroll container */
+  bool needs_content; /* its content's main size is read: a content basis, or an automatic minimum */
+  bool needs_fit;     /* a column item whose inline size is its fit-content size */
 } ItemSizes;
+
+static bool main_is_inline(const GLAY_Flex * f) {
+  return !f->column;
+}
+
+/* Whether a self-alignment value that is not `stretch` or `normal` puts the item at the cross-start edge (the only
+   other values built, context.c), so that it is not stretched. */
+static bool aligns_at_start(const GMARK_CSS_Value * align) {
+  return align && (glay__is_keyword(align, "flex-start") || glay__is_keyword(align, "flow-start") ||
+                      glay__is_keyword(align, "start") || glay__is_keyword(align, "self-start"));
+}
 
 /* Read item `it`'s edges and sizes. An anonymous item's style is its container's, none of whose box properties are
    its own: it takes the initial values. */
-static GLAY_Result item_read(const GLAY_FlexInput * in, FlexItem * it, ItemSizes * s, GLAY_Error * error) {
+static GLAY_Result item_read(const GLAY_Flex * f, const GLAY_FlexInput * in, FlexItem * it, ItemSizes * s, GLAY_Error * error) {
   const GLAY_FlowProps * props = in->props;
   const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(it->box);
+  const GLAY_Unit * main_basis = main_is_inline(f) ? &in->content_inline
+                                                    : (in->percent_block->kind == GLAY_SIZE_DEFINITE ? &in->percent_block->value : NULL);
+  const GLAY_Unit * cross_basis = main_is_inline(f) ? (in->percent_block->kind == GLAY_SIZE_DEFINITE ? &in->percent_block->value : NULL)
+                                                     : &in->content_inline;
   GLAY_Edges padding, border;
-  GLAY_Margin ms, me, bs, be;
+  GLAY_Margin m[4];
   GLAY_SizeValue sv;
   bool bb;
   GLAY_Result r;
@@ -189,32 +227,45 @@ static GLAY_Result item_read(const GLAY_FlexInput * in, FlexItem * it, ItemSizes
   }
   it->grow = 0;
   it->shrink = FACTOR_ONE;
-  it->pb_inline = it->pb_block = it->ms = it->me = it->bs = it->be = glay_unit_zero();
-  it->min_block = glay_unit_zero();
-  it->has_max_block = false;
+  it->pb_main = it->pb_cross = glay_unit_zero();
+  for (int i = 0; i < 4; i++) {
+    it->m[i] = glay_unit_zero();
+    it->m_auto[i] = false;
+  }
+  it->cmin = glay_unit_zero();
+  it->cmax = glay_unit_zero();
+  it->has_cmax = false;
+  it->basis_definite = false;
   if (glay_box_anonymous(it->box)) {
-    it->stretch = true;
+    /* An anonymous item is aligned as its container aligns its items. */
+    const GMARK_CSS_Computed_Style * parent = (const GMARK_CSS_Computed_Style *)glay_box_style(glay_box_parent(it->box));
+    it->stretch = !(parent && aligns_at_start(glay__value_single(gmark_css_computed_root(parent, props->align_items))));
     s->auto_min = true;
-    s->needs_measure = true;
+    s->needs_content = true;
+    s->needs_fit = f->column && !it->stretch;
     return GLAY_OK;
   }
   it->grow = factor(style, props->flex_grow, 0);
   it->shrink = factor(style, props->flex_shrink, FACTOR_ONE);
-  if ((r = glay__read_padding_border(props, style, &in->flow, in->inner_main, &padding, &border, in->clamped, error)) != GLAY_OK ||
-      (r = glay__read_margins(props, style, &in->flow, in->inner_main, &ms, &me, &bs, &be, in->clamped, error)) != GLAY_OK) {
+  if ((r = glay__read_padding_border(props, style, &in->flow, in->content_inline, &padding, &border, in->clamped, error)) != GLAY_OK ||
+      (r = glay__read_margins(props, style, &in->flow, in->content_inline, &m[0], &m[1], &m[2], &m[3], in->clamped, error)) != GLAY_OK) {
     return r;
   }
-  it->ms = ms.value;
-  it->me = me.value;
-  it->bs = bs.value;
-  it->be = be.value;
-  it->pb_inline = glay_unit_add(glay_unit_add(padding.inline_start, padding.inline_end, in->clamped),
-      glay_unit_add(border.inline_start, border.inline_end, in->clamped), in->clamped);
-  it->pb_block = glay_unit_add(glay_unit_add(padding.block_start, padding.block_end, in->clamped),
-      glay_unit_add(border.block_start, border.block_end, in->clamped), in->clamped);
+  for (int i = 0; i < 4; i++) {
+    it->m[i] = m[i].value;
+    it->m_auto[i] = m[i].is_auto;
+  }
+  {
+    GLAY_Unit pi = glay_unit_add(glay_unit_add(padding.inline_start, padding.inline_end, in->clamped),
+        glay_unit_add(border.inline_start, border.inline_end, in->clamped), in->clamped);
+    GLAY_Unit pbk = glay_unit_add(glay_unit_add(padding.block_start, padding.block_end, in->clamped),
+        glay_unit_add(border.block_start, border.block_end, in->clamped), in->clamped);
+    it->pb_main = main_is_inline(f) ? pi : pbk;
+    it->pb_cross = main_is_inline(f) ? pbk : pi;
+  }
   bb = glay__border_box(props, style);
-  if ((r = glay__read_size(style, props->width, &sv, error)) != GLAY_OK ||
-      (r = length_of(&sv, &in->inner_main, bb, it->pb_inline, &s->width, &s->has_width, in->clamped, error)) != GLAY_OK) {
+  if ((r = glay__read_size(style, glay__axis_property(props, &in->flow, main_is_inline(f), 0), &sv, error)) != GLAY_OK ||
+      (r = length_of(&sv, main_basis, bb, it->pb_main, &s->pref, &s->has_pref, in->clamped, error)) != GLAY_OK) {
     return r;
   }
   {
@@ -227,29 +278,30 @@ static GLAY_Result item_read(const GLAY_FlexInput * in, FlexItem * it, ItemSizes
         return r;
       }
       if (sv.kind == GLAY_SV_LENGTH) {
-        if ((r = length_of(&sv, &in->inner_main, bb, it->pb_inline, &s->basis, &s->has_basis, in->clamped, error)) != GLAY_OK) {
+        if ((r = length_of(&sv, main_basis, bb, it->pb_main, &s->basis, &s->has_basis, in->clamped, error)) != GLAY_OK) {
           return r;
         }
       }
       else {
-        /* `auto` is the width property's value (7.2.1). */
-        s->has_basis = s->has_width;
-        s->basis = s->width;
+        /* `auto` is the main size property's value (7.2.1). */
+        s->has_basis = s->has_pref;
+        s->basis = s->pref;
       }
     }
   }
-  if ((r = glay__read_size(style, props->min_width, &sv, error)) != GLAY_OK ||
-      (r = length_of(&sv, &in->inner_main, bb, it->pb_inline, &s->min, &s->has_min, in->clamped, error)) != GLAY_OK) {
+  it->basis_definite = s->has_basis;
+  if ((r = glay__read_size(style, glay__axis_property(props, &in->flow, main_is_inline(f), 1), &sv, error)) != GLAY_OK ||
+      (r = length_of(&sv, main_basis, bb, it->pb_main, &s->min, &s->has_min, in->clamped, error)) != GLAY_OK) {
     return r;
   }
   s->auto_min = sv.kind == GLAY_SV_AUTO && !scroll_overflow(props, style);
-  if ((r = glay__read_size(style, props->max_width, &sv, error)) != GLAY_OK ||
-      (r = length_of(&sv, &in->inner_main, bb, it->pb_inline, &s->max, &s->has_max, in->clamped, error)) != GLAY_OK) {
+  if ((r = glay__read_size(style, glay__axis_property(props, &in->flow, main_is_inline(f), 2), &sv, error)) != GLAY_OK ||
+      (r = length_of(&sv, main_basis, bb, it->pb_main, &s->max, &s->has_max, in->clamped, error)) != GLAY_OK) {
     return r;
   }
-  s->needs_measure = !s->has_basis || s->auto_min;
-  /* The cross axis: `stretch` (and `normal`, which behaves as it here) applies to an item whose height is `auto`
-     (8.3); box generation refuses auto margins. */
+  s->needs_content = !s->has_basis || s->auto_min;
+  /* The cross axis: `stretch` (and `normal`, which behaves as it here) applies to an item whose cross size is `auto`
+     and neither of whose cross margins is `auto` (8.3). */
   {
     const GMARK_CSS_Computed_Style * parent =
         (const GMARK_CSS_Computed_Style *)glay_box_style(glay_box_parent(it->box));
@@ -257,43 +309,76 @@ static GLAY_Result item_read(const GLAY_FlexInput * in, FlexItem * it, ItemSizes
     if (align && glay__is_keyword(align, "auto") && parent) {
       align = glay__value_single(gmark_css_computed_root(parent, props->align_items));
     }
-    it->stretch = !align || !(glay__is_keyword(align, "flex-start") || glay__is_keyword(align, "flow-start") ||
-                                glay__is_keyword(align, "start") ||
-                                glay__is_keyword(align, "self-start"));
+    it->stretch = !aligns_at_start(align);
   }
-  if ((r = glay__read_size(style, props->height, &sv, error)) != GLAY_OK) {
+  if ((r = glay__read_size(style, glay__axis_property(props, &in->flow, !main_is_inline(f), 0), &sv, error)) != GLAY_OK ||
+      (r = length_of(&sv, cross_basis, bb, it->pb_cross, &s->cross_pref, &s->has_cross_pref, in->clamped, error)) != GLAY_OK) {
     return r;
   }
-  it->stretch = it->stretch && sv.kind == GLAY_SV_AUTO;
-  if (it->stretch) {
-    const GLAY_Unit * basis = in->percent_block->kind == GLAY_SIZE_DEFINITE ? &in->percent_block->value : NULL;
+  it->stretch = it->stretch && sv.kind == GLAY_SV_AUTO && !it->m_auto[f->cs] && !it->m_auto[f->ce];
+  {
     GLAY_Unit v;
     bool definite;
-    if ((r = glay__read_size(style, props->min_height, &sv, error)) != GLAY_OK ||
-        (r = length_of(&sv, basis, bb, it->pb_block, &v, &definite, in->clamped, error)) != GLAY_OK) {
+    if ((r = glay__read_size(style, glay__axis_property(props, &in->flow, !main_is_inline(f), 1), &sv, error)) != GLAY_OK ||
+        (r = length_of(&sv, cross_basis, bb, it->pb_cross, &v, &definite, in->clamped, error)) != GLAY_OK) {
       return r;
     }
     if (definite) {
-      it->min_block = glay_unit_add(v, it->pb_block, in->clamped);
+      it->cmin = glay_unit_add(v, it->pb_cross, in->clamped);
     }
-    if ((r = glay__read_size(style, props->max_height, &sv, error)) != GLAY_OK ||
-        (r = length_of(&sv, basis, bb, it->pb_block, &v, &definite, in->clamped, error)) != GLAY_OK) {
+    if ((r = glay__read_size(style, glay__axis_property(props, &in->flow, !main_is_inline(f), 2), &sv, error)) != GLAY_OK ||
+        (r = length_of(&sv, cross_basis, bb, it->pb_cross, &v, &definite, in->clamped, error)) != GLAY_OK) {
       return r;
     }
     if (definite) {
-      it->max_block = glay_unit_add(v, it->pb_block, in->clamped);
-      it->has_max_block = true;
+      it->cmax = glay_unit_add(v, it->pb_cross, in->clamped);
+      it->has_cmax = true;
     }
   }
+  s->needs_fit = f->column && !s->has_cross_pref && !it->stretch;
   return GLAY_OK;
 }
 
-/* The flex base size, the used min and max, and the hypothetical main size (9.2; 4.5 for the automatic minimum). */
-static void item_base(const FlexItem * measured, const ItemSizes * s, FlexItem * it, bool * clamped) {
+/* A column item's used cross (inline) size, border box (9.4 step 7 and 9.8): its definite width, else the container's
+   inline size less its margins when it stretches, else its fit-content size; held to its min and max width. */
+static void item_cross_size(const GLAY_Flex * f, const GLAY_FlexInput * in, const ItemSizes * s, FlexItem * it) {
+  GLAY_Unit avail = in->content_inline, c;
+  bool * clamped = in->clamped;
+  (void)f;
+  if (!it->m_auto[f->cs]) {
+    avail = glay_unit_sub(avail, it->m[f->cs], clamped);
+  }
+  if (!it->m_auto[f->ce]) {
+    avail = glay_unit_sub(avail, it->m[f->ce], clamped);
+  }
+  avail = glay_unit_max_of(avail, glay_unit_zero());
+  if (s->has_cross_pref) {
+    c = glay_unit_add(s->cross_pref, it->pb_cross, clamped);
+  }
+  else if (it->stretch) {
+    c = avail;
+  }
+  else {
+    c = glay_unit_min_of(it->inl_max, glay_unit_max_of(it->inl_min, avail));
+  }
+  if (it->has_cmax) {
+    c = glay_unit_min_of(c, it->cmax);
+  }
+  c = glay_unit_max_of(glay_unit_max_of(c, it->cmin), it->pb_cross);
+  it->cross = c;
+  it->cross_known = true;
+}
+
+/* The flex base size, the used min and max, and the hypothetical main size (9.2; 4.5 for the automatic minimum).
+   `content` is what the item's content makes of its main size, border box, where it was asked. */
+static void item_base(const FlexItem * measured, const ItemSizes * s, FlexItem * it, bool column, bool * clamped) {
   GLAY_Unit min_content = glay_unit_zero(), max_content = glay_unit_zero(), min = glay_unit_zero();
-  if (measured->measured) {
-    min_content = glay_unit_max_of(glay_unit_sub(measured->min_content, it->pb_inline, clamped), glay_unit_zero());
-    max_content = glay_unit_max_of(glay_unit_sub(measured->max_content, it->pb_inline, clamped), glay_unit_zero());
+  if (column && measured->blk_measured) {
+    min_content = max_content = glay_unit_max_of(glay_unit_sub(measured->blk_content, it->pb_main, clamped), glay_unit_zero());
+  }
+  else if (!column && measured->inl_measured) {
+    min_content = glay_unit_max_of(glay_unit_sub(measured->inl_min, it->pb_main, clamped), glay_unit_zero());
+    max_content = glay_unit_max_of(glay_unit_sub(measured->inl_max, it->pb_main, clamped), glay_unit_zero());
   }
   it->base = s->has_basis ? s->basis : max_content;
   it->has_max = s->has_max;
@@ -302,11 +387,11 @@ static void item_base(const FlexItem * measured, const ItemSizes * s, FlexItem *
     min = s->min;
   }
   else if (s->auto_min) {
-    /* The content-based minimum size: the min-content size, capped by a definite width (the specified size
-       suggestion) and by a definite max-width. */
+    /* The content-based minimum size: the min-content size, capped by a definite preferred size (the specified size
+       suggestion) and by a definite max size. */
     min = min_content;
-    if (s->has_width) {
-      min = glay_unit_min_of(min, s->width);
+    if (s->has_pref) {
+      min = glay_unit_min_of(min, s->pref);
     }
     if (s->has_max) {
       min = glay_unit_min_of(min, s->max);
@@ -384,28 +469,38 @@ static Wide item_factor(const FlexItem * it, bool growing) {
   return w;
 }
 
+/* An item's margins along the main axis (an `auto` one is 0 here). */
+static GLAY_Unit main_margins(const GLAY_Flex * f, const FlexItem * it, bool * clamped) {
+  return glay_unit_add(it->m[f->ms], it->m[f->me], clamped);
+}
+
 /* The inner main size less the outer sizes of the items: frozen ones at their target, the rest at their base. */
 static GLAY_Unit free_space(const GLAY_Flex * f, GLAY_Unit inner, bool * clamped) {
   GLAY_Unit rest = inner;
   for (size_t i = 0; i < f->count; i++) {
     const FlexItem * it = &f->items[i];
     rest = glay_unit_sub(rest, it->frozen ? it->target : it->base, clamped);
-    rest = glay_unit_sub(rest, it->pb_inline, clamped);
-    rest = glay_unit_sub(rest, glay_unit_add(it->ms, it->me, clamped), clamped);
+    rest = glay_unit_sub(rest, it->pb_main, clamped);
+    rest = glay_unit_sub(rest, main_margins(f, it, clamped), clamped);
   }
   return rest;
 }
 
-/* CSS Flexbox 1, 9.7, resolving the flexible lengths. */
-static void resolve(GLAY_Flex * f, GLAY_Unit inner, bool * clamped) {
-  GLAY_Unit outer = glay_unit_zero(), initial;
-  bool growing;
+/* The sum of the items' outer hypothetical main sizes. */
+static GLAY_Unit hypothetical_outer(const GLAY_Flex * f, bool * clamped) {
+  GLAY_Unit outer = glay_unit_zero();
   for (size_t i = 0; i < f->count; i++) {
     const FlexItem * it = &f->items[i];
-    outer = glay_unit_add(outer, glay_unit_add(it->hyp, it->pb_inline, clamped), clamped);
-    outer = glay_unit_add(outer, glay_unit_add(it->ms, it->me, clamped), clamped);
+    outer = glay_unit_add(outer, glay_unit_add(it->hyp, it->pb_main, clamped), clamped);
+    outer = glay_unit_add(outer, main_margins(f, it, clamped), clamped);
   }
-  growing = glay_unit_cmp(outer, inner) < 0;
+  return outer;
+}
+
+/* CSS Flexbox 1, 9.7, resolving the flexible lengths. */
+static void resolve(GLAY_Flex * f, GLAY_Unit inner, bool * clamped) {
+  GLAY_Unit initial;
+  bool growing = glay_unit_cmp(hypothetical_outer(f, clamped), inner) < 0;
   for (size_t i = 0; i < f->count; i++) {
     FlexItem * it = &f->items[i];
     int side = glay_unit_cmp(it->base, it->hyp);
@@ -482,15 +577,89 @@ static void resolve(GLAY_Flex * f, GLAY_Unit inner, bool * clamped) {
   }
 }
 
+
+/* Share the free space out to the main-axis `auto` margins (9.5), and find where each item's margin box begins. */
+static void place_main(GLAY_Flex * f, bool * clamped) {
+  GLAY_Unit used = glay_unit_zero(), free;
+  int64_t autos = 0, k = 0, space;
+  for (size_t i = 0; i < f->count; i++) {
+    const FlexItem * it = &f->items[i];
+    used = glay_unit_add(used, glay_unit_add(it->target, it->pb_main, clamped), clamped);
+    used = glay_unit_add(used, main_margins(f, it, clamped), clamped);
+    autos += (it->m_auto[f->ms] ? 1 : 0) + (it->m_auto[f->me] ? 1 : 0);
+  }
+  free = glay_unit_sub(f->inner, used, clamped);
+  space = glay_unit_to_raw(free);
+  if (space <= 0) {
+    autos = 0; /* overflowing boxes ignore their auto margins */
+  }
+  used = glay_unit_zero();
+  for (size_t i = 0; i < f->count; i++) {
+    FlexItem * it = &f->items[i];
+    const int sides[2] = {f->ms, f->me};
+    for (int s = 0; s < 2; s++) {
+      if (it->m_auto[sides[s]] && autos) {
+        /* Equal shares: the differences of the running totals, each rounded to the nearest unit as Chromium's is (the
+           text leaves a unit that does not divide to the implementation, design.md section 14). */
+        int64_t share = (space * (k + 1) * 2 + autos) / (2 * autos) - (space * k * 2 + autos) / (2 * autos);
+        it->m[sides[s]] = glay_unit_from_raw(share, clamped);
+        k++;
+      }
+    }
+    it->pos = used;
+    used = glay_unit_add(used, glay_unit_add(it->target, it->pb_main, clamped), clamped);
+    used = glay_unit_add(used, main_margins(f, it, clamped), clamped);
+  }
+}
+
+/* Share each item's free cross space out to its `auto` cross margins (9.6, step 13). */
+static void place_cross(GLAY_Flex * f, bool * clamped) {
+  for (size_t i = 0; i < f->count; i++) {
+    FlexItem * it = &f->items[i];
+    bool as = it->m_auto[f->cs], ae = it->m_auto[f->ce];
+    GLAY_Unit outer, free;
+    int64_t space;
+    if (!as && !ae) {
+      continue;
+    }
+    outer = glay_unit_add(it->cross, glay_unit_add(it->m[f->cs], it->m[f->ce], clamped), clamped);
+    free = glay_unit_sub(f->line, outer, clamped);
+    space = glay_unit_to_raw(free);
+    if (space <= 0) {
+      continue; /* overflowing boxes ignore their auto margins */
+    }
+    if (as && ae) {
+      it->m[f->cs] = glay_unit_from_raw(space / 2, clamped);
+      it->m[f->ce] = glay_unit_from_raw(space - space / 2, clamped);
+    }
+    else {
+      it->m[as ? f->cs : f->ce] = free;
+    }
+  }
+}
+
 static GLAY_Result flex_start(GLAY_Flex ** state, GLAY_ModeStep * step, const GLAY_FlexInput * in, GLAY_Error * error) {
   const GLAY_Allocator * a = glay_step_allocator(step);
   const GLAY_Box * b;
+  const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(in->box);
+  const GMARK_CSS_Value * dir = style ? glay__value_single(gmark_css_computed_root(style, in->props->flex_direction)) : NULL;
   size_t n = 0;
   GLAY_Flex * f = (GLAY_Flex *)a->calloc_fn(a->ctx, 1, sizeof *f);
   if (!f) {
     return flex_fail(error, GLAY_ERR_OOM, "Out of memory laying a flex container out", NULL);
   }
   *state = f;
+  f->column = dir && (glay__is_keyword(dir, "column") || glay__is_keyword(dir, "column-reverse"));
+  f->reverse = dir && (glay__is_keyword(dir, "row-reverse") || glay__is_keyword(dir, "column-reverse"));
+  /* The main axis is the inline axis of a row and the block axis of a column; the cross-start edge is the logical one. */
+  f->ms = f->column ? 2 : 0;
+  f->me = f->ms + 1;
+  if (f->reverse) {
+    f->ms = f->me;
+    f->me = f->ms - 1;
+  }
+  f->cs = f->column ? 0 : 2;
+  f->ce = f->cs + 1;
   for (b = next_item(glay_box_first_child(in->box)); b; b = next_item(glay_box_next_sibling(b))) {
     n++;
   }
@@ -508,16 +677,23 @@ static GLAY_Result flex_start(GLAY_Flex ** state, GLAY_ModeStep * step, const GL
   return GLAY_OK;
 }
 
-/* Ask for item `it`'s layout at its target main size, its block size imposed when `stretched` is not NULL. */
+/* Whether the container's block size is definite to its items' percentages (9.8, 1). */
+static bool container_definite(const GLAY_FlexInput * in) {
+  return in->content_block->kind == GLAY_SIZE_DEFINITE && in->percent_block->kind == GLAY_SIZE_DEFINITE;
+}
+
+/* Ask for item `it`'s layout at the border-box inline size `inline_size`, its block size imposed when `block` is not
+   NULL (and then made definite to its content unless `mode` says otherwise), or as its content makes it (CONTENT). */
 static void item_layout(GLAY_Flex * f, GLAY_ModeStep * step, const GLAY_FlexInput * in, const FlexItem * it,
-    const GLAY_Unit * stretched) {
-  glay__child_space(&in->flow, in->inner_main, in->percent_block, in->content_block,
-      glay_unit_add(it->target, it->pb_inline, in->clamped), glay_step_space(step)->environment, in->scrollport, &f->space);
-  if (stretched) {
+    GLAY_Unit inline_size, const GLAY_Unit * block, GLAY_FlexBlock mode) {
+  glay__child_space(&in->flow, in->content_inline, in->percent_block, in->content_block, inline_size,
+      glay_step_space(step)->environment, in->scrollport, &f->space);
+  if (block) {
     f->space.fixed_block.kind = GLAY_SIZE_DEFINITE;
-    f->space.fixed_block.value = *stretched;
+    f->space.fixed_block.value = *block;
   }
-  f->asked = true;
+  f->space.flex_block = (uint8_t)mode;
+  f->asked = mode == GLAY_FLEX_BLOCK_CONTENT ? ASK_CONTENT_LAYOUT : ASK_LAYOUT;
   glay_step_layout(step, it->box, &f->space);
 }
 
@@ -530,8 +706,7 @@ static GLAY_Result item_answer(GLAY_Flex * f, GLAY_ModeStep * step, const GLAY_F
   in->absorb(in->user, glay_layout_result_deps(res));
   glay_layout_result_unref(it->result);
   it->result = glay_layout_result_ref((GLAY_LayoutResult *)glay__mutable(res));
-  it->cross = glay_fragment_size_in(glay_layout_result_fragment(res), &in->flow).block_size;
-  f->asked = false;
+  f->asked = ASK_NONE;
   return GLAY_OK;
 }
 
@@ -548,56 +723,102 @@ GLAY_Result glay__flex_run(GLAY_Flex ** state, GLAY_ModeStep * step, const GLAY_
     while (f->next < f->count) {
       FlexItem * it = &f->items[f->next];
       ItemSizes s;
-      if ((r = item_read(in, it, &s, error)) != GLAY_OK) {
+      if ((r = item_read(f, in, it, &s, error)) != GLAY_OK) {
         return r;
       }
-      if (f->asked) {
+      if (f->asked == ASK_INLINE_MEASURE) {
         const GLAY_MeasureResult * res = glay_step_child_measure(step);
         if (!res) {
           return flex_fail(error, GLAY_ERR_INTERNAL, "A flex item answered a measure with no sizes", NULL);
         }
         in->absorb(in->user, glay_measure_result_deps(res));
-        it->min_content = glay_measure_result_min_content(res);
-        it->max_content = glay_measure_result_max_content(res);
-        it->measured = true;
+        it->inl_min = glay_measure_result_min_content(res);
+        it->inl_max = glay_measure_result_max_content(res);
+        it->inl_measured = true;
         *in->clamped = *in->clamped || glay_measure_result_clamped(res);
-        f->asked = false;
+        f->asked = ASK_NONE;
       }
-      else if (s.needs_measure) {
+      else if (f->asked == ASK_CONTENT_LAYOUT) {
+        if ((r = item_answer(f, step, in, it, error)) != GLAY_OK) {
+          return r;
+        }
+        it->blk_content = glay_fragment_size_in(glay_layout_result_fragment(it->result), &in->flow).block_size;
+        it->blk_measured = true;
+      }
+      if (((!f->column && s.needs_content) || (f->column && s.needs_fit)) && !it->inl_measured) {
+        /* Its inline contributions: a row item's main size, a column item's fit-content cross size. */
         GLAY_Size indefinite = {GLAY_SIZE_INDEFINITE, glay_unit_zero()};
         glay__measure_space(&in->flow, &indefinite, in->percent_block, in->content_block,
             glay_step_space(step)->environment, in->scrollport, &f->space);
         /* The item's percentage paddings are of the container's inline size, which is known. */
         f->space.percent_inline.kind = GLAY_SIZE_DEFINITE;
-        f->space.percent_inline.value = in->inner_main;
-        f->asked = true;
+        f->space.percent_inline.value = in->content_inline;
+        f->asked = ASK_INLINE_MEASURE;
         *waiting = true;
         glay_step_measure(step, it->box, &f->space);
         return GLAY_OK;
       }
-      item_base(it, &s, it, in->clamped);
+      if (f->column && !it->cross_known) {
+        item_cross_size(f, in, &s, it);
+      }
+      if (f->column && s.needs_content && !it->blk_measured) {
+        /* Its content's block size at its cross size (9.2, E). */
+        item_layout(f, step, in, it, it->cross, NULL, GLAY_FLEX_BLOCK_CONTENT);
+        *waiting = true;
+        return GLAY_OK;
+      }
+      item_base(it, &s, it, f->column, in->clamped);
       f->next++;
     }
-    resolve(f, in->inner_main, in->clamped);
+    if (!f->column) {
+      f->inner = in->content_inline;
+    }
+    else if (in->content_block->kind == GLAY_SIZE_DEFINITE) {
+      f->inner = in->content_block->value;
+    }
+    else {
+      /* 9.2, step 3: the sum of the hypothetical main sizes, held to the container's min and max. */
+      f->inner = hypothetical_outer(f, in->clamped);
+      if (in->has_max) {
+        f->inner = glay_unit_min_of(f->inner, in->max_block);
+      }
+      f->inner = glay_unit_max_of(f->inner, in->min_block);
+    }
+    resolve(f, f->inner, in->clamped);
+    place_main(f, in->clamped);
     f->phase = FLEX_LAYOUT;
     f->next = 0;
   }
   if (f->phase == FLEX_LAYOUT) {
     while (f->next < f->count) {
       FlexItem * it = &f->items[f->next];
-      if (!f->asked) {
-        item_layout(f, step, in, it, NULL);
+      if (f->asked == ASK_NONE) {
+        if (f->column) {
+          /* Laid out at its used main size, definite to its content where its container's main size or its flex basis is. */
+          GLAY_Unit block = glay_unit_add(it->target, it->pb_main, in->clamped);
+          item_layout(f, step, in, it, it->cross, &block,
+              it->basis_definite || container_definite(in) ? GLAY_FLEX_BLOCK_NONE : GLAY_FLEX_BLOCK_INDEFINITE);
+        }
+        else {
+          item_layout(f, step, in, it, glay_unit_add(it->target, it->pb_main, in->clamped), NULL, GLAY_FLEX_BLOCK_NONE);
+        }
         *waiting = true;
         return GLAY_OK;
       }
       if ((r = item_answer(f, step, in, it, error)) != GLAY_OK) {
         return r;
       }
+      if (!f->column) {
+        it->cross = glay_fragment_size_in(glay_layout_result_fragment(it->result), &in->flow).block_size;
+      }
       f->next++;
     }
     /* 9.4: the line's cross size. A single line in a container of definite size has that size; else the largest
        outer hypothetical cross size, held to the container's min and max. */
-    if (in->content_block->kind == GLAY_SIZE_DEFINITE) {
+    if (f->column) {
+      f->line = in->content_inline;
+    }
+    else if (in->content_block->kind == GLAY_SIZE_DEFINITE) {
       f->line = in->content_block->value;
     }
     else {
@@ -605,7 +826,7 @@ GLAY_Result glay__flex_run(GLAY_Flex ** state, GLAY_ModeStep * step, const GLAY_
       for (size_t i = 0; i < f->count; i++) {
         const FlexItem * it = &f->items[i];
         f->line = glay_unit_max_of(f->line,
-            glay_unit_add(it->cross, glay_unit_add(it->bs, it->be, in->clamped), in->clamped));
+            glay_unit_add(it->cross, glay_unit_add(it->m[f->cs], it->m[f->ce], in->clamped), in->clamped));
       }
       if (in->has_max) {
         f->line = glay_unit_min_of(f->line, in->max_block);
@@ -617,23 +838,25 @@ GLAY_Result glay__flex_run(GLAY_Flex ** state, GLAY_ModeStep * step, const GLAY_
   }
   while (f->next < f->count) {
     FlexItem * it = &f->items[f->next];
-    if (f->asked) {
+    if (f->asked != ASK_NONE) {
       if ((r = item_answer(f, step, in, it, error)) != GLAY_OK) {
         return r;
       }
+      it->cross = glay_fragment_size_in(glay_layout_result_fragment(it->result), &in->flow).block_size;
     }
-    else if (it->stretch) {
+    else if (it->stretch && !f->column) {
       /* 9.4, step 11: laid out again at the stretched size, which is definite to its content (9.8). */
-      GLAY_Unit v = glay_unit_sub(f->line, glay_unit_add(it->bs, it->be, in->clamped), in->clamped);
-      if (it->has_max_block) {
-        v = glay_unit_min_of(v, it->max_block);
+      GLAY_Unit v = glay_unit_sub(f->line, glay_unit_add(it->m[f->cs], it->m[f->ce], in->clamped), in->clamped);
+      if (it->has_cmax) {
+        v = glay_unit_min_of(v, it->cmax);
       }
-      v = glay_unit_max_of(glay_unit_max_of(v, it->min_block), it->pb_block);
-      item_layout(f, step, in, it, &v);
+      v = glay_unit_max_of(glay_unit_max_of(v, it->cmin), it->pb_cross);
+      item_layout(f, step, in, it, glay_unit_add(it->target, it->pb_main, in->clamped), &v, GLAY_FLEX_BLOCK_NONE);
       *waiting = true;
       return GLAY_OK;
     }
     f->next++;
   }
+  place_cross(f, in->clamped);
   return GLAY_OK;
 }

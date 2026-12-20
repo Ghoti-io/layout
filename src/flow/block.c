@@ -2343,7 +2343,10 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
       (r = glay__box_read_size(glay_step_box(step), style, glay__axis_property(props, &l->flow, false, 2), &max, error)) != GLAY_OK) {
     return r;
   }
-  if (data->anonymous || data->embedded) {
+  if (data->anonymous || data->embedded ||
+      (l->flex_item && !measuring && space->flex_block == GLAY_FLEX_BLOCK_CONTENT)) {
+    /* A flex item asked for its content's block size (CSS Flexbox 1, 9.2: its own sizes and its min and max are
+       ignored in the flex base size) lays its content out as an automatic block size. */
     size.kind = GLAY_SV_AUTO;
     min.kind = GLAY_SV_AUTO;
     max.kind = GLAY_SV_NONE;
@@ -2485,7 +2488,8 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
   else if (size.calc && !definite) {
     l->content_calc[0] = size; /* the content's block size, once it is laid out (used_block()) */
   }
-  if (l->flex_item && !measuring && space->fixed_block.kind == GLAY_SIZE_DEFINITE) {
+  if (l->flex_item && !measuring && space->flex_block != GLAY_FLEX_BLOCK_CONTENT &&
+      space->fixed_block.kind == GLAY_SIZE_DEFINITE) {
     /* A block size its flex container imposes: already held to the min and max, and definite (CSS Flexbox 1, 9.8). */
     v = glay_unit_max_of(glay_unit_sub(space->fixed_block.value, pb_block, &l->clamped), glay_unit_zero());
     definite = true;
@@ -2530,6 +2534,13 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
       /* "Anonymous block boxes are ignored when resolving percentage values" (CSS 2 §9.2.1.1): its content's basis is
          its containing block's. */
       l->child_percent_block = space->percent_block;
+    }
+    if (l->flex_item && !measuring && space->flex_block == GLAY_FLEX_BLOCK_INDEFINITE &&
+        space->fixed_block.kind == GLAY_SIZE_DEFINITE) {
+      /* Its flex container imposes this block size without making it definite (CSS Flexbox 1, 9.8): the percentages of
+         its content's heights have no basis. */
+      l->child_percent_block.kind = GLAY_SIZE_INDEFINITE;
+      l->child_percent_block.value = glay_unit_zero();
     }
     if (l->fill) {
       /* §3.6 and §3.7, step 1 and 2: the containing block's block size (the initial containing block's for the html
@@ -3322,8 +3333,9 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
         l->orthogonal ? space->fixed_inline.value : space->fixed_block.value);
   }
   if (l->flex_item) {
-    /* Whether its flex container imposes a block size (begin()). */
+    /* Whether its flex container imposes a block size, and how (begin()). */
     glay_deps_exact(&deps, GLAY_FIELD_FIXED_BLOCK, space->fixed_block.value);
+    glay_deps_exact(&deps, GLAY_FIELD_FLEX_BLOCK, glay_unit_zero());
   }
   if (l->fill || l->reads_available) {
     glay_deps_exact(&deps, l->orthogonal ? GLAY_FIELD_AVAILABLE_INLINE : GLAY_FIELD_AVAILABLE_BLOCK,
@@ -3914,11 +3926,12 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
   GLAY_Result r;
   GLAY_Unit content_inline_start, content_start, end = glay_unit_zero();
   size_t count;
+  bool flipped;
   memset(&in, 0, sizeof in);
   in.props = data->props;
   in.box = l->box;
   in.flow = l->flow;
-  in.inner_main = l->content_inline;
+  in.content_inline = l->content_inline;
   in.percent_block = &l->child_percent_block;
   in.content_block = &l->content_block;
   in.min_block = l->min_block;
@@ -3935,6 +3948,8 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
   content_inline_start = glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped);
   content_start = content_block_start(l);
   count = glay__flex_count(l->flex);
+  /* A reversed column's startmost item, in the block axis the baselines are read along, is its last. */
+  flipped = glay__flex_baselines_flipped(l->flex);
   for (size_t i = 0; i < count; i++) {
     GLAY_FlexPlaced it;
     const GLAY_Fragment * f;
@@ -3961,12 +3976,12 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
     {
       GLAY_Baselines cb = glay_fragment_baselines(f);
       GLAY_BaselineSource cs = glay__fragment_baseline_source(f);
-      if (i == 0) {
+      if (i == (flipped ? count - 1 : 0)) {
         l->baselines.has_first = true;
         l->baselines.first = glay_unit_add(at.block_offset, cb.has_first ? cb.first : fs.block_size, &l->clamped);
         l->baseline_source.first = cs.first;
       }
-      if (i + 1 == count) {
+      if (i == (flipped ? 0 : count - 1)) {
         l->baselines.has_last = true;
         l->baselines.last = glay_unit_add(at.block_offset, cb.has_last ? cb.last : fs.block_size, &l->clamped);
         l->baseline_source.last = cs.last;

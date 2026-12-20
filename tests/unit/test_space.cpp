@@ -259,6 +259,12 @@ TEST(Space, CheckNamesTheFieldThatIsWrong) {
   s.available_block.kind = GLAY_SIZE_MAX_CONTENT;
   EXPECT_EQ(glay_space_check(&s, nullptr), GLAY_OK);
   EXPECT_EQ(glay_space_check(nullptr, nullptr), GLAY_ERR_INVALID);
+  s.flex_block = GLAY_FLEX_BLOCK_CONTENT;
+  EXPECT_EQ(glay_space_check(&s, nullptr), GLAY_OK);
+  s.flex_block = GLAY_FLEX_BLOCK_CONTENT + 1;
+  e = GLAY_Error{};
+  EXPECT_EQ(glay_space_check(&s, &e), GLAY_ERR_INVALID);
+  EXPECT_STREQ(e.field, "flex_block");
 }
 
 TEST(Space, FieldNamesAndSizeFields) {
@@ -267,6 +273,7 @@ TEST(Space, FieldNamesAndSizeFields) {
   EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_LINE_CLAMP), "line_clamp");
   EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_SCROLLPORT), "scrollport");
   EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_TEXT_GROUP), "text_group");
+  EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_FLEX_BLOCK), "flex_block");
   EXPECT_EQ(glay_space_field_name(GLAY_FIELD_COUNT), nullptr);
   EXPECT_EQ(glay_space_field_name((GLAY_SpaceField)-1), nullptr);
   GLAY_ConstraintSpace s;
@@ -397,6 +404,8 @@ TEST(Deps, EveryOtherFieldIsComparedForEquality) {
     {GLAY_FIELD_LINE_CLAMP, [](GLAY_ConstraintSpace * p, void *) { p->line_clamp.follows = true; }, nullptr},
     {GLAY_FIELD_TEXT_GROUP, [](GLAY_ConstraintSpace * p, void *) { p->text_group.align = GLAY_TEXT_GROUP_END; }, nullptr},
     {GLAY_FIELD_TEXT_GROUP, [](GLAY_ConstraintSpace * p, void *) { p->text_group.space = U(1); }, nullptr},
+    {GLAY_FIELD_FLEX_BLOCK, [](GLAY_ConstraintSpace * p, void *) { p->flex_block = GLAY_FLEX_BLOCK_INDEFINITE; }, nullptr},
+    {GLAY_FIELD_FLEX_BLOCK, [](GLAY_ConstraintSpace * p, void *) { p->flex_block = GLAY_FLEX_BLOCK_CONTENT; }, nullptr},
     {GLAY_FIELD_SCROLLPORT, [](GLAY_ConstraintSpace * p, void *) { p->scrollport.block_size = {GLAY_SIZE_DEFINITE, U(0)}; }, nullptr},
     {GLAY_FIELD_SCROLLPORT, [](GLAY_ConstraintSpace * p, void *) { p->scrollport.inline_size = {GLAY_SIZE_DEFINITE, U(5)}; }, nullptr},
   };

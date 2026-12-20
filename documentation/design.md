@@ -1485,8 +1485,9 @@ a style version that moves is never missed.
 
 The block mode's dependency report names what it read: the fixed inline size,
 both percentage bases exactly, the available block size exactly when a fill or
-a quirks-mode height read it, and the flow. The initial containing block's
-reads the environment.
+a quirks-mode height read it, and the flow; a flex item's also the fixed block
+size and the `flex_block` mode its container asks for (§14). The initial
+containing block's reads the environment.
 
 **Inline formatting contexts** (step 3.3a; CSS 2 §9.2.1.1, §9.2.2.1, §9.4.2,
 §10.6.1, §10.8; CSS Inline 3; CSS Text 3). A block container whose in-flow
@@ -4727,18 +4728,56 @@ is painted.
 This section holds the decisions flex and grid are built to. **Grid is not
 built yet:** `grid`, `inline-grid` and the `-webkit-box` displays are refused by
 name (§9). **Flex is built in part:** a `display: flex` container with in-flow
-children, one line, in `horizontal-tb` left to right, with `flex-direction: row`,
-`flex-grow`, `flex-shrink`, `flex-basis`, `min-width` and `max-width`, the
-default stretch, and a block size that is automatic, definite or clamped by
-`min-height` and `max-height`. It is a block container whose content is laid out
-by `src/flow/flex.c`; its items are independent block boxes. Anonymous items,
-`::before` and `::after`, `display: contents` and the properties that do not
-apply (`float`, `clear`, `vertical-align`, `::first-line`, margin collapsing) are
-built. Every other value of a flex property, a flex container's intrinsic size,
-`inline-flex`, the other directions, writing modes and `direction: rtl`,
-`justify-content` and `align-*` other than start and stretch, auto margins,
-`aspect-ratio`, replaced items and absolutely positioned children are refused
-by name where the box is made, or where the size is asked.
+children, one line, in every `flex-direction`, writing mode and direction, with
+`flex-grow`, `flex-shrink`, `flex-basis`, the min and max sizes of the main
+axis, auto margins on the items, the default stretch, and a block size that is
+automatic, definite, or clamped by `min-height` and `max-height`. It is a block
+container whose content is laid out by `src/flow/flex.c`; its items are
+independent block boxes. Anonymous items, `::before` and `::after`,
+`display: contents` and the properties that do not apply (`float`, `clear`,
+`vertical-align`, `::first-line`, margin collapsing) are built. Every other value
+of a flex property, a flex container's intrinsic size, `inline-flex`, an
+orthogonal item, `justify-content` and `align-*` other than start and stretch,
+`aspect-ratio`, replaced items, absolutely positioned children and a scroll
+container that is reversed are refused by name where the box is made, or where
+the size is asked.
+
+**Axes.** Everything in `flex.c` is kept in the container's logical axes: the
+main axis of a row is its inline axis and of a column its block axis, the
+main-start edge is the logical start edge unless the direction is a reverse one,
+and cross-start is the block-start (row) or inline-start (column) edge, so a
+right-to-left container, `vertical-rl`, `vertical-lr` and `sideways-*` need no
+cases of their own. The four margins are kept logical and say which lie at the
+main and cross edges. A reversed container's items are placed from the main-end
+side of the logical box, and overflow past the logical start.
+
+**A column's sizes.** The cross (inline) size of an item is found first: its
+width, else the container's inline size less its margins when it stretches, else
+its fit-content size (measured), held to its min and max width. Its flex base
+size is then its basis, its height, or its content laid out at that width (the
+item's `flex_block` mode `CONTENT` of the constraint space: its own height, min
+and max are ignored, as 9.2 has it). A container of automatic height takes the
+sum of the items' outer hypothetical sizes, held to its min and max, as its main
+size, and the items flex within that; so a `min-height` is grown into and a
+`max-height` shrunk into.
+
+**What is definite to an item's content (9.8).** The flexed block size of a
+column item is imposed as a fixed block size, and is definite to its content
+(percentage heights) when the container's block size is definite or the item's
+flex basis is; otherwise the item is laid out at the size with `flex_block`
+`INDEFINITE`, and a percentage height inside it is automatic. A row's stretched
+items are definite. Both pinned browsers agree.
+
+**Auto margins** share the positive free space of the main axis equally, in
+order, before any alignment; the running total of the shares is rounded to the
+nearest unit (the text leaves a unit that does not divide open, and Chromium
+does this; Firefox keeps fractions of its own unit, which the corpus rules). An
+item that overflows ignores them. In the cross axis they take the line's free
+space and the item is not stretched.
+
+**Baselines.** The first and last baselines of a container are those of its
+first and last item, and of its last and first for `column-reverse`, as both
+browsers have it.
 
 The authority is CSS Flexible Box Layout 1 (and, from level 2, only
 `flex-wrap: balance` and `flex-line-count`), CSS Grid Layout 2, CSS Box

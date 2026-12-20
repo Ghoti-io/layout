@@ -1,0 +1,39 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-writing-modes</title>
+<meta name="spec" content="css-flexbox-1 #flex-direction-property; css-flexbox-1 #flex-flow-property; css-writing-modes-4 #logical-to-physical">
+<meta name="assert" content="The main axis of a row is the inline axis of the container, whichever its writing mode and direction, a column's the block axis; the main-start edge is the one the container's direction gives, and cross-start the block-start edge, in vertical and sideways writing modes as in horizontal-tb.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.f { display: flex; width: 300px; margin-bottom: 5px; }
+.f > div { min-width: 0; }
+.r { flex-direction: row-reverse; }
+.c { flex-direction: column; }
+.cr { flex-direction: column-reverse; }
+.rtl { direction: rtl; }
+.vr { writing-mode: vertical-rl; }
+.vl { writing-mode: vertical-lr; }
+.srl { writing-mode: sideways-rl; }
+.sll { writing-mode: sideways-lr; }
+.v { height: 300px; width: auto; }
+.v > div { min-height: 0; min-width: 0; }
+
+</style>
+<div class="f vr v" style='height:300px;width:auto'><div id=a1 style='flex:1 1 0;width:20px'></div><div id=a2 style='flex:2 1 0;width:30px'></div></div>
+<div class="f vl v" style='height:305px;margin-bottom:0'><div id=b1 style='flex:1 1 0;width:20px'></div><div id=b2 style='flex:2 1 0;width:30px;margin-top:5px'></div></div>
+<div class="f vr v r" style='height:200px'><div id=c1 style='height:50px;width:20px'></div><div id=c2 style='height:30px;width:40px;margin-bottom:6px'></div></div>
+<div class="f vr v c" style='height:200px;width:300px'><div id=d1 style='width:50px;flex:1'></div><div id=d2 style='width:30px;flex:2'></div></div>
+<div class="f vl v c" style='height:200px;width:300px'><div id=e1 style='width:50px;flex:1;align-self:flex-start'></div><div id=e2 style='width:30px;flex:2;height:20px'></div></div>
+<div class="f vr v cr" style='height:200px;width:200px'><div id=g1 style='width:50px;height:20px'></div><div id=g2 style='width:30px;height:40px'></div></div>
+<div class="f srl v" style='height:300px'><div id=h1 style='flex:1 1 0;width:20px'></div><div id=h2 style='flex:2 1 0;width:30px'></div></div>
+<div class="f sll v" style='height:305px'><div id=i1 style='flex:1 1 0;width:20px'></div><div id=i2 style='flex:2 1 0;width:30px;margin-top:5px'></div></div>
+<div class="f sll v r" style='height:200px'><div id=j1 style='height:50px;width:20px'></div><div id=j2 style='height:30px;width:40px;margin-top:6px'></div></div>
+<div class="f vr v rtl" style='height:200px'><div id=k1 style='height:50px;width:20px;margin-top:3px'></div><div id=k2 style='height:30px;width:40px'></div></div>
+<div class="f vr v rtl r" style='height:200px'><div id=l1 style='height:50px;width:20px;margin-top:3px'></div><div id=l2 style='height:30px;width:40px'></div></div>
+<div class="f vl v c rtl" style='height:200px;width:200px'><div id=m1 style='width:50px;flex:1;align-self:flex-start'></div><div id=m2 style='width:30px;height:20px'></div></div>
+<div class="f c rtl" style='height:100px;width:200px'><div id=n1 style='width:50px;height:10px;align-self:flex-start'></div><div id=n2 style='height:10px'></div></div>
+<div class="f c cr rtl" style='height:100px;width:200px'><div id=o1 style='width:50px;height:10px;align-self:flex-start'></div><div id=o2 style='height:10px'></div></div>
+<div class="f" style='writing-mode:vertical-rl;height:100px;width:200px'><div id=p1 style='writing-mode:vertical-lr;flex:1;width:50px;height:20px'></div><div id=p2 style='writing-mode:sideways-rl;width:30px;height:40px'></div></div>
+<div class="f c" style='height:100px;width:200px;direction:rtl'><div id=q1 style='direction:ltr;width:50px;height:10px;align-self:flex-start'></div><div id=q2 style='direction:ltr;width:30px;height:10px;align-self:start'></div></div>

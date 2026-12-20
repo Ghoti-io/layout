@@ -237,6 +237,178 @@ TEST(Flex, TheCrossSizeAndStretch) {
   EXPECT_EQ(b.at("#d").h, px(10));
 }
 
+// The main-start edge by flex-direction and direction: a reversed row starts at the inline end, a right-to-left one at
+// the right edge, both reversed again at the left; the margins are physical and stay with their sides (CSS Flexbox 1,
+// 5.1 and 9.5).
+TEST(Flex, RowDirections) {
+  const char * items = "<div id=a style='width:50px;height:10px;margin:0 7px 0 3px'></div><div id=b style='width:80px;height:20px'></div>";
+  struct Case {
+    const char * sheet;
+    Rect a, b;
+  } cases[] = {
+      {"", R(3, 0, 50, 10), R(60, 0, 80, 20)},
+      {".f{flex-direction:row-reverse}", R(243, 0, 50, 10), R(160, 0, 80, 20)},
+      {".f{direction:rtl}", R(243, 0, 50, 10), R(160, 0, 80, 20)},
+      {".f{direction:rtl;flex-direction:row-reverse}", R(3, 0, 50, 10), R(60, 0, 80, 20)},
+      // Overflowing a reversed row, the items run off the main-end edge, the left: the first at the right, the second left of 0.
+      {".f{flex-direction:row-reverse;width:100px}.f>div{flex:0 0 80px}", R(13, 0, 80, 10), R(-70, 0, 80, 20)},
+  };
+  for (const Case & k : cases) {
+    FlexPage f(std::string("<div class=f>") + items + "</div>", k.sheet);
+    ASSERT_NO_FATAL_FAILURE(f.lay_out());
+    EXPECT_EQ(f.at("#a"), k.a) << k.sheet;
+    EXPECT_EQ(f.at("#b"), k.b) << k.sheet;
+  }
+}
+
+// A column's main axis is the block axis: the items flex in the height of a definite container, a container of
+// automatic height takes its items' (held to its min and max) and its items flex within that, and the reverse starts
+// at the bottom.
+TEST(Flex, Columns) {
+  struct Case {
+    const char * body;
+    const char * sheet;
+    std::vector<std::pair<const char *, Rect>> want;
+  };
+  Case cases[] = {
+      {"<div class=f id=c><div id=a style='flex:1 1 0'></div><div id=b style='flex:2 1 0'></div></div>", ".f{flex-direction:column;width:100px;height:300px}",
+          {{"#a", R(0, 0, 100, 100)}, {"#b", R(0, 100, 100, 200)}, {"#c", R(0, 0, 100, 300)}}},
+      // An automatic height: 30px, two lines of text at the stretched width (40px), and a flex basis of 25px.
+      {"<div class=f id=c><div id=a style='height:30px'></div><div id=b>XX XX XX</div><div id=d style='flex-basis:25px'></div></div>",
+          ".f{flex-direction:column;width:100px}",
+          {{"#a", R(0, 0, 100, 30)}, {"#b", R(0, 30, 100, 40)}, {"#d", R(0, 70, 100, 25)}, {"#c", R(0, 0, 100, 95)}}},
+      // A min-height the items grow into, 90px shared 1:2.
+      {"<div class=f id=c><div id=a style='height:30px;flex-grow:1'></div><div id=b style='height:30px;flex-grow:2'></div></div>",
+          ".f{flex-direction:column;width:100px;min-height:150px}",
+          {{"#a", R(0, 0, 100, 60)}, {"#b", R(0, 60, 100, 90)}, {"#c", R(0, 0, 100, 150)}}},
+      // A max-height they shrink into: 30 and 60 lose 30 between them in proportion to their sizes.
+      {"<div class=f id=c><div id=a style='height:30px'></div><div id=b style='height:60px'></div></div>",
+          ".f{flex-direction:column;width:100px;max-height:60px}",
+          {{"#a", R(0, 0, 100, 20)}, {"#b", R(0, 20, 100, 40)}, {"#c", R(0, 0, 100, 60)}}},
+      // An item's automatic minimum is its content: two lines of 20px, though the container is 30px.
+      {"<div class=f id=c><div id=a>XXXXXX XXXXX</div></div>", ".f{flex-direction:column;width:100px;height:30px}",
+          {{"#a", R(0, 0, 100, 40)}}},
+      // Reversed, from the bottom: the first item last, its margins with it.
+      {"<div class=f id=c><div id=a style='height:10px;margin:2px 0 3px'></div><div id=b style='height:20px;flex-grow:1'></div></div>",
+          ".f{flex-direction:column-reverse;width:100px;height:100px}",
+          {{"#a", R(0, 87, 100, 10)}, {"#b", R(0, 0, 100, 85)}}},
+      // The cross size: a width, a max-width, a fit-content width for align-self: flex-start, and a left margin.
+      {"<div class=f id=c><div id=a style='width:40px;height:10px'></div><div id=b style='align-self:flex-start;height:10px'>XX</div>"
+       "<div id=d style='max-width:60px;height:10px;margin-left:5px'></div></div>",
+          ".f{flex-direction:column;width:100px}",
+          {{"#a", R(0, 0, 40, 10)}, {"#b", R(0, 10, 40, 10)}, {"#d", R(5, 20, 60, 10)}}},
+  };
+  for (const Case & k : cases) {
+    FlexPage f(k.body, k.sheet);
+    ASSERT_NO_FATAL_FAILURE(f.lay_out());
+    for (const auto & w : k.want) {
+      EXPECT_EQ(f.at(w.first), w.second) << k.body << " " << k.sheet << " " << w.first;
+    }
+  }
+}
+
+// Writing modes: the main axis of a row is the container's inline axis, wherever that runs, and cross-start is its
+// block-start edge (CSS Flexbox 1, 5.1).
+TEST(Flex, WritingModes) {
+  struct Case {
+    const char * body;
+    const char * sheet;
+    std::vector<std::pair<const char *, Rect>> want;
+  };
+  const char * two = "<div class=f><div id=a style='flex:1 1 0;width:20px'></div><div id=b style='flex:2 1 0;width:30px'></div></div>";
+  Case cases[] = {
+      // Vertical-rl: the row runs down from the top, cross-start at the right edge.
+      {two, ".f{writing-mode:vertical-rl;height:300px;width:100px}", {{"#a", R(80, 0, 20, 100)}, {"#b", R(70, 100, 30, 200)}}},
+      // Vertical-lr: cross-start at the left edge.
+      {two, ".f{writing-mode:vertical-lr;height:300px;width:100px}", {{"#a", R(0, 0, 20, 100)}, {"#b", R(0, 100, 30, 200)}}},
+      // Sideways-lr runs the inline axis upward: the row starts at the bottom.
+      {two, ".f{writing-mode:sideways-lr;height:300px;width:100px}", {{"#a", R(0, 200, 20, 100)}, {"#b", R(0, 0, 30, 200)}}},
+      // A column in vertical-rl runs the block axis, which goes leftward from the right edge.
+      {"<div class=f><div id=a style='flex:1 1 0'></div><div id=b style='flex:2 1 0'></div></div>",
+          ".f{writing-mode:vertical-rl;flex-direction:column;height:100px;width:300px}", {{"#a", R(200, 0, 100, 100)}, {"#b", R(0, 0, 200, 100)}}},
+  };
+  for (const Case & k : cases) {
+    FlexPage f(k.body, k.sheet);
+    ASSERT_NO_FATAL_FAILURE(f.lay_out());
+    for (const auto & w : k.want) {
+      EXPECT_EQ(f.at(w.first), w.second) << k.sheet << " " << w.first;
+    }
+  }
+}
+
+// Auto margins share the positive free space equally before anything else, and an overflowing item ignores them
+// (CSS Flexbox 1, 8.1 and 9.5).
+TEST(Flex, AutoMargins) {
+  struct Case {
+    const char * body;
+    const char * sheet;
+    std::vector<std::pair<const char *, Rect>> want;
+  };
+  Case cases[] = {
+      {"<div class=f><div id=a style='width:50px;height:10px'></div><div id=b style='width:50px;height:10px;margin-left:auto'></div></div>", "",
+          {{"#a", R(0, 0, 50, 10)}, {"#b", R(250, 0, 50, 10)}}},
+      {"<div class=f><div id=a style='width:50px;height:10px;margin:0 auto'></div></div>", "", {{"#a", R(125, 0, 50, 10)}}},
+      // Three margins, 180px of free space, 60px each.
+      {"<div class=f><div id=a style='width:60px;height:10px;margin:0 auto'></div><div id=b style='width:60px;height:10px;margin-left:auto'></div></div>", "",
+          {{"#a", R(60, 0, 60, 10)}, {"#b", R(240, 0, 60, 10)}}},
+      // Overflowing: the margins are 0.
+      {"<div class=f><div id=a style='flex:0 0 80px;height:10px;margin:0 auto'></div><div id=b style='flex:0 0 60px;height:10px;margin-left:auto'></div></div>",
+          ".f{width:100px}", {{"#a", R(0, 0, 80, 10)}, {"#b", R(80, 0, 60, 10)}}},
+      // The cross axis: they take the line's free space instead of the stretch, and an item with one is not stretched.
+      {"<div class=f style='height:100px'><div id=a style='width:50px;height:10px;margin:auto 0'></div>"
+       "<div id=b style='width:50px;margin-top:auto;height:20px'></div><div id=c style='width:50px'></div></div>", "",
+          {{"#a", R(0, 45, 50, 10)}, {"#b", R(50, 80, 50, 20)}, {"#c", R(100, 0, 50, 100)}}},
+      // In a column, main-axis margins split what the items leave; reversed, from the bottom.
+      {"<div class=f><div id=a style='height:30px;margin-top:auto'></div><div id=b style='height:30px;margin-bottom:auto'></div></div>",
+          ".f{flex-direction:column;width:100px;height:200px}", {{"#a", R(0, 70, 100, 30)}, {"#b", R(0, 100, 100, 30)}}},
+      {"<div class=f><div id=a style='height:30px;margin-top:auto'></div><div id=b style='height:30px;margin-bottom:auto'></div></div>",
+          ".f{flex-direction:column-reverse;width:100px;height:200px}", {{"#a", R(0, 170, 100, 30)}, {"#b", R(0, 0, 100, 30)}}},
+      // A column's cross margins are the inline ones.
+      {"<div class=f><div id=a style='height:30px;width:40px;margin:0 70px 0 auto'></div><div id=b style='height:30px;width:40px;margin:auto'></div></div>",
+          ".f{flex-direction:column;width:100px}", {{"#a", R(0, 0, 40, 30)}, {"#b", R(30, 30, 40, 30)}}},
+      // Three margins in 170px of free space: 3626.67 units of 1/64 px each, the running total rounded to the nearest
+      // unit as Chromium does (the text leaves it open): 3627, 3626 and 3627.
+      {"<div class=f><div id=a style='width:10px;height:10px;margin-left:auto'></div><div id=b style='width:10px;height:10px;margin-left:auto'></div>"
+       "<div id=c style='width:10px;height:10px;margin-left:auto'></div></div>", ".f{width:200px}",
+          {{"#a", R(3627 / 64.0, 0, 10, 10)}, {"#b", R(7893 / 64.0, 0, 10, 10)}, {"#c", R(190, 0, 10, 10)}}},
+      // A reversed row: the margin of the first item that lies toward the main end.
+      {"<div class=f><div id=a style='width:50px;height:10px;margin-left:auto'></div><div id=b style='width:50px;height:10px;margin-right:auto'></div></div>",
+          ".f{flex-direction:row-reverse}", {{"#a", R(250, 0, 50, 10)}, {"#b", R(0, 0, 50, 10)}}},
+  };
+  for (const Case & k : cases) {
+    FlexPage f(k.body, k.sheet);
+    ASSERT_NO_FATAL_FAILURE(f.lay_out());
+    for (const auto & w : k.want) {
+      EXPECT_EQ(f.at(w.first), w.second) << k.body << " " << k.sheet << " " << w.first;
+    }
+  }
+}
+
+// A flexed main size is definite to an item's content when its container's main size or its own flex basis is, and
+// only then (CSS Flexbox 1, 9.8): the percentage height of a child of the item resolves in those cases only.
+TEST(Flex, DefiniteSizes) {
+  const char * body = "<div class=f><div id=a><div id=i style='height:50%;min-height:10px'></div></div></div>";
+  struct Case {
+    const char * sheet;
+    int a_height, i_height;
+  } cases[] = {
+      // An indefinite container and a percentage basis, which is then the content size: indefinite after flexing.
+      {".f{flex-direction:column;width:100px;min-height:100px}.f>div{flex:1}", 100, 10},
+      // A definite basis makes the flexed size definite, in an indefinite container.
+      {".f{flex-direction:column;width:100px;min-height:100px}.f>div{flex:1 1 40px}", 100, 50},
+      // A definite container makes it so whatever the basis.
+      {".f{flex-direction:column;width:100px;height:100px}.f>div{flex:1}", 100, 50},
+      // A row's stretched cross size is definite.
+      {".f{height:100px}", 100, 50},
+  };
+  for (const Case & k : cases) {
+    FlexPage f(body, k.sheet);
+    ASSERT_NO_FATAL_FAILURE(f.lay_out());
+    EXPECT_EQ(f.at("#a").h, px(k.a_height)) << k.sheet;
+    EXPECT_EQ(f.at("#i").h, px(k.i_height)) << k.sheet;
+  }
+}
+
 // max_flex_items bounds the items of one container.
 TEST(Flex, MaxFlexItems) {
   GLAY_Limits limits = {};
@@ -266,12 +438,18 @@ TEST(Flex, UnbuiltFeaturesAreRefused) {
     const char * sheet;
     const char * feature;
   } cases[] = {
-      {".f{flex-direction:column}", "flex-direction"},
+      {".f{flex-direction:row-reverse;overflow:hidden}", "reversed flex-direction"},
+      {".f{flex-direction:column-reverse;overflow:auto}", "reversed flex-direction"},
       {".f{justify-content:center}", "justify-content"},
+      {".f{justify-content:flex-end}", "justify-content"},
+      {".f{flex-direction:row-reverse;justify-content:start}", "justify-content"},
+      {".f{flex-direction:column-reverse;justify-content:left}", "justify-content"},
+      {".f{direction:rtl;justify-content:left}", "justify-content"},
       {".f{align-items:center}", "align-items"},
-      {".f{writing-mode:vertical-rl}", "vertical writing mode"},
-      {".f{direction:rtl}", "right-to-left"},
-      {".f>div{margin-left:auto}", "auto margin"},
+      {".f>div{writing-mode:vertical-rl}", "orthogonal"},
+      {".f{writing-mode:vertical-rl}.f>div{writing-mode:horizontal-tb}", "orthogonal"},
+      {".f{align-items:self-start}.f>div{direction:rtl}", "self-start"},
+      {".f>div{align-self:self-start}.f>div{direction:rtl}", "self-start"},
       {".f>div{aspect-ratio:2}", "aspect-ratio"},
       {".f>div{align-self:center}", "align-self"},
       {".f{display:grid-lanes}", "grid-lanes"},

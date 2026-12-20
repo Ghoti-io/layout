@@ -1,0 +1,33 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-direction-baselines</title>
+<meta name="spec" content="css-flexbox-1 #flex-baselines; css-flexbox-1 #flex-direction-property">
+<meta name="assert" content="A flex container's first and last baselines come from its startmost and endmost items, by flex-direction.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.f { display: flex; width: 300px; margin-bottom: 5px; }
+.f > div { min-width: 0; }
+.c { flex-direction: column; }
+.cr { flex-direction: column-reverse; }
+
+</style>
+<meta name="baseline" content="a">
+<meta name="baseline" content="b">
+<meta name="baseline" content="c">
+<meta name="baseline" content="d">
+<meta name="baseline" content="e">
+<meta name="baseline" content="g">
+<meta name="baseline" content="h">
+<meta name="baseline" content="i">
+<meta name="baseline" content="j">
+<div id=a class="f"><div style='height:30px'>X</div><div style='padding-top:10px'>X</div></div>
+<div id=b class="f r"><div style='height:30px'>X</div><div style='padding-top:10px'>X</div></div>
+<div id=c class="f c"><div style='height:30px'>X</div><div style='padding-top:10px'>X</div></div>
+<div id=d class="f cr"><div style='height:30px'>X</div><div style='padding-top:10px'>X</div></div>
+<div id=e class="f c" style='align-items:flex-start'><div style='height:30px'>X</div><div style='padding-top:10px'>XX</div></div>
+<div id=g class="f cr" style='height:200px'><div style='height:30px'>X</div><div style='padding-top:10px'>X</div></div>
+<div id=h class="f" style='writing-mode:vertical-rl;height:200px;width:auto'><div style='width:30px'>X</div><div style='padding-right:10px'>X</div></div>
+<div id=i class="f c" style='writing-mode:vertical-rl;width:200px;height:100px'><div style='width:30px'>X</div><div style='padding-right:10px'>X</div></div>
+<div id=j class="f cr" style='writing-mode:vertical-rl;width:200px;height:100px'><div style='width:30px'>X</div><div style='padding-right:10px'>X</div></div>

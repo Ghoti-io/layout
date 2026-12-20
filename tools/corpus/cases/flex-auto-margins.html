@@ -1,0 +1,45 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-auto-margins</title>
+<meta name="spec" content="css-flexbox-1 #auto-margins; css-flexbox-1 #algo-main-align; css-flexbox-1 #algo-cross-margins">
+<meta name="assert" content="An auto margin takes an equal share of the positive free space in its axis before any alignment, and an item with an auto cross margin is not stretched; an item that overflows ignores its auto margins and overflows at the end.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.f { display: flex; width: 300px; margin-bottom: 5px; }
+.f > div { min-width: 0; }
+.r { flex-direction: row-reverse; }
+.c { flex-direction: column; }
+.cr { flex-direction: column-reverse; }
+.rtl { direction: rtl; }
+.vr { writing-mode: vertical-rl; }
+.vl { writing-mode: vertical-lr; }
+.srl { writing-mode: sideways-rl; }
+.sll { writing-mode: sideways-lr; }
+.v { height: 300px; width: auto; }
+.v > div { min-height: 0; min-width: 0; }
+
+</style>
+<div id=a class=f><div id=a1 style='width:50px;height:10px'></div><div id=a2 style='width:50px;height:10px;margin-left:auto'></div></div>
+<div id=b class=f><div id=b1 style='width:50px;height:10px;margin:0 auto'></div></div>
+<div id=c class=f><div id=c1 style='width:60px;height:10px;margin:0 auto'></div><div id=c2 style='width:60px;height:10px;margin-left:auto'></div></div>
+<div id=d class=f style='width:100px'><div id=d1 style='width:50px;height:10px;margin:0 auto'></div><div id=d2 style='width:50px;height:10px;margin:0 auto'></div></div>
+<div id=e class=f style='width:100px'><div id=e1 style='flex:0 0 80px;height:10px;margin:0 auto'></div><div id=e2 style='flex:0 0 60px;height:10px;margin-left:auto'></div></div>
+<div id=g class=f style='width:101px'><div id=g1 style='width:20px;height:10px;margin:0 auto'></div><div id=g2 style='width:20px;height:10px;margin:0 auto'></div></div>
+<div id=h class=f style='width:100px'><div id=h1 style='width:20px;height:10px;margin:0 auto'></div><div id=h2 style='width:20px;height:10px;margin:0 auto'></div></div>
+<div id=i class=f style='height:100px'><div id=i1 style='width:50px;height:10px;margin:auto 0'></div><div id=i2 style='width:50px;margin-top:auto'></div><div id=i3 style='width:50px;height:20px;margin-bottom:auto'></div></div>
+<div id=j class=f style='height:30px'><div id=j1 style='width:50px;height:40px;margin:auto 0'></div><div id=j2 style='width:50px;height:40px;margin-top:auto'></div><div id=j3 style='width:50px;height:40px;margin-bottom:auto'></div></div>
+<div id=k class=f style='height:30px'><div id=k1 style='width:50px;margin:auto 0'>X</div><div id=k2 style='width:50px;height:10px;margin:auto;flex-grow:1'></div></div>
+<div id=l class="f r"><div id=l1 style='width:50px;height:10px;margin-left:auto'></div><div id=l2 style='width:50px;height:10px;margin-right:auto'></div></div>
+<div id=m class="f rtl"><div id=m1 style='width:50px;height:10px'></div><div id=m2 style='width:50px;height:10px;margin-left:auto'></div></div>
+<div id=n class="f c" style='width:100px;height:200px'><div id=n1 style='height:30px;margin-top:auto'></div><div id=n2 style='height:30px;margin-bottom:auto'></div></div>
+<div id=o class="f cr" style='width:100px;height:200px'><div id=o1 style='height:30px;margin-top:auto'></div><div id=o2 style='height:30px;margin-bottom:auto'></div></div>
+<div id=p class="f c" style='width:100px;height:200px'><div id=p1 style='height:30px;margin:auto'></div><div id=p2 style='height:30px;margin:auto;width:40px'></div></div>
+<div id=q class="f c" style='width:100px;height:50px'><div id=q1 style='height:30px;margin:auto;width:40px'></div><div id=q2 style='height:30px;margin:auto;width:40px'></div></div>
+<div id=r class="f c" style='width:100px;min-height:150px'><div id=r1 style='height:30px;margin-top:auto'></div></div>
+<div id=s class="f c" style='width:100px'><div id=s1 style='height:30px;margin-left:auto'>X</div><div id=s2 style='height:30px;margin-right:auto'>XXXX</div><div id=s3 style='height:30px;margin:0 10px 0 auto;width:20px'></div></div>
+<div id=t class="f c" style='width:100px'><div id=t1 style='height:30px;margin:0 70px 0 auto;width:50px'></div><div id=t2 style='height:30px;margin:0 auto 0 70px;width:50px'></div></div>
+<div id=u class="f c rtl" style='width:100px'><div id=u1 style='height:30px;margin-left:auto;width:50px'></div><div id=u2 style='height:30px;margin-right:auto;width:20px'></div></div>
+<div id=v class="f c" style='width:100px;height:102px'><div id=v1 style='height:20px;margin:auto'></div><div id=v2 style='height:20px;margin:auto 0'></div><div id=v3 style='height:20px;margin:auto 0'></div></div>
+<div id=w class=f style='width:200px'><div id=w1 style='width:10px;height:10px;margin-left:auto'></div><div id=w2 style='width:10px;height:10px;margin-left:auto'></div><div id=w3 style='width:10px;height:10px;margin-left:auto'></div></div>

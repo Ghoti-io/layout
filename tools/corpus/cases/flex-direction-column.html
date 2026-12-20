@@ -1,0 +1,37 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-direction-column</title>
+<meta name="spec" content="css-flexbox-1 #flex-direction-property; css-flexbox-1 #algo-main-item; css-flexbox-1 #algo-main-container; css-flexbox-1 #resolve-flexible-lengths; css-flexbox-1 #algo-stretch">
+<meta name="assert" content="In a column the main axis is the block axis: items take their flex base size from flex-basis, height or their content laid out at their stretched width, flex in the height of a definite container, and a container of automatic height is as tall as its items, held to its min and max heights, which the items then flex within.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.f { display: flex; width: 300px; margin-bottom: 5px; }
+.f > div { min-width: 0; }
+.r { flex-direction: row-reverse; }
+.c { flex-direction: column; }
+.cr { flex-direction: column-reverse; }
+.rtl { direction: rtl; }
+
+</style>
+<div id=a class="f c" style='width:100px;height:300px'><div id=a1 style='flex:1 1 0'></div><div id=a2 style='flex:2 1 0'></div></div>
+<div id=b class="f c" style='width:100px'><div id=b1 style='height:30px'></div><div id=b2>XX XX XX</div><div id=b3 style='flex-basis:25px'></div></div>
+<div id=c class="f c" style='width:100px;min-height:150px'><div id=c1 style='height:30px;flex-grow:1'></div><div id=c2 style='height:30px;flex-grow:3'></div></div>
+<div id=d class="f c" style='width:100px;max-height:60px'><div id=d1 style='height:30px;flex-shrink:1'></div><div id=d2 style='height:60px;flex-shrink:1'></div></div>
+<div id=e class="f c" style='width:100px;height:60px'><div id=e1 style='height:50px'></div><div id=e2 style='height:50px'></div></div>
+<div id=g class="f c" style='width:100px;height:60px'><div id=g1 style='height:50px;min-height:0'></div><div id=g2 style='height:50px;min-height:0'></div></div>
+<div id=h class="f c" style='width:100px;height:60px'><div id=h1>XXXXXXXXXX XXXXXXXXXX</div><div id=h2 style='flex-shrink:0;height:10px'></div></div>
+<div id=i class="f c" style='width:100px;height:100px'><div id=i1 style='flex-basis:50%'></div><div id=i2 style='flex-basis:30%;flex-grow:1'></div></div>
+<div id=j class="f c" style='width:100px'><div id=j1 style='flex-basis:50%;height:20px'></div></div>
+<div id=k class="f c" style='width:100px'><div id=k1 style='flex-basis:content;height:20px'>X</div><div id=k2 style='flex-basis:auto;height:30px'></div></div>
+<div id=l class="f c" style='width:100px'><div id=l1 style='width:40px;padding:5px;border:2px solid;margin:3px 4px 6px 8px'>X</div><div id=l2 style='align-self:flex-start;margin-left:9px'>XX</div></div>
+<div id=m class="f c" style='width:100px'><div id=m1 style='align-self:flex-start'>XX XX XX</div><div id=m2 style='align-self:flex-start;width:50%;height:20px'></div></div>
+<div id=n class="f c" style='width:100px'><div id=n1 style='max-width:60px;height:10px'></div><div id=n2 style='min-width:140px;height:10px'></div><div id=n3 style='width:30px;max-width:20px;min-width:25px;height:10px'></div></div>
+<div id=o class="f cr" style='width:100px;height:100px'><div id=o1 style='height:10px;margin:2px 0 3px'></div><div id=o2 style='height:20px;flex-grow:1'></div><div id=o3 style='height:30px'></div></div>
+<div id=p class="f cr" style='width:100px'><div id=p1 style='height:10px'></div><div id=p2 style='height:20px'></div></div>
+<div id=q class="f cr" style='width:100px;height:40px'><div id=q1 style='height:30px'></div><div id=q2 style='height:30px;min-height:0'></div></div>
+<div id=r class="f c" style='width:100px;height:70px;padding:3px 5px 7px 2px;border:4px solid'><div id=r1 style='flex:1'></div><div id=r2 style='height:10px'></div></div>
+<div id=s class="f c" style='width:100px;height:40px;box-sizing:border-box;padding:5px'><div id=s1 style='flex:1'></div></div>
+<div id=t class="f c" style='width:100px;align-items:flex-start'>XX<div id=t1 style='height:10px'>X</div></div>
+<div id=u class="f c" style='width:100px;align-items:flex-start'>XX XX XX</div>

@@ -24,8 +24,9 @@
  * The flex layout algorithm (CSS Flexible Box Layout 1, 9) over a flex container's items, run by the container's
  * mode (block.c), which lays out the container's own box. Every question to an item is a request of the run.
  *
- * Built so far: one line of a left-to-right, horizontal-tb row. Box generation refuses by name whatever else a
- * container or item asks for (context.c), and such a value reads here as the property's initial one.
+ * Built so far: one line, in every flex-direction, writing mode and direction, with auto margins on the items. Box
+ * generation refuses by name whatever else a container or item asks for (context.c), and such a value reads here as
+ * the property's initial one.
  */
 
 #ifndef GHOTI_IO_GLAY_FLEX_H
@@ -40,9 +41,9 @@ typedef struct GLAY_FlexInput {
   const GLAY_FlowProps * props;
   const GLAY_Box * box;
   GMARK_CSS_Flow flow;
-  GLAY_Unit inner_main;               ///< The container's content inline size.
-  const GLAY_Size * percent_block;    ///< What the items' block-axis percentages resolve against.
-  const GLAY_Size * content_block;    ///< The container's definite content block size, or indefinite.
+  GLAY_Unit content_inline;           ///< The container's content inline size.
+  const GLAY_Size * percent_block;    ///< What the items' block-axis percentages resolve against: the container's block size where that is definite.
+  const GLAY_Size * content_block;    ///< The container's content block size where it is known (definite, or imposed on it), or indefinite.
   GLAY_Unit min_block;                ///< Its min block size (content box),
   bool has_max;                       ///< and whether it has a max block size,
   GLAY_Unit max_block;                ///< which is this.
@@ -68,6 +69,8 @@ GLAY_Result glay__flex_run(GLAY_Flex ** state, GLAY_ModeStep * step, const GLAY_
     GLAY_Error * error);
 
 size_t glay__flex_count(const GLAY_Flex * state);
+/** Whether the container's first baseline is its last item's, and its last baseline its first's (a reversed column). */
+bool glay__flex_baselines_flipped(const GLAY_Flex * state);
 void glay__flex_item(const GLAY_Flex * state, size_t index, GLAY_FlexPlaced * out);
 void glay__flex_free(const GLAY_Allocator * a, GLAY_Flex * state);
 

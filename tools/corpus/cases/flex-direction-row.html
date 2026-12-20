@@ -1,0 +1,30 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-direction-row</title>
+<meta name="spec" content="css-flexbox-1 #flex-direction-property; css-flexbox-1 #flex-flow-property; css-flexbox-1 #algo-main-align">
+<meta name="assert" content="A row-reverse container lays its items out from the main-end edge: the first item is at the inline end, the order of the margins and of the free space reversed; in a right-to-left container the start is the right edge, and an overflowing reversed row overflows at the inline start.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.f { display: flex; width: 300px; margin-bottom: 5px; }
+.f > div { min-width: 0; }
+.r { flex-direction: row-reverse; }
+.c { flex-direction: column; }
+.cr { flex-direction: column-reverse; }
+.rtl { direction: rtl; }
+
+</style>
+<div id=a class="f r"><div id=a1 style='width:50px;height:10px;margin:0 7px 0 3px'></div><div id=a2 style='width:80px;height:20px'></div><div id=a3 style='width:30px;height:5px;margin-left:11px'></div></div>
+<div id=b class="f r" style='padding:4px 6px 8px 2px;border:3px solid;width:200px'><div id=b1 style='flex:1 1 0;height:10px'></div><div id=b2 style='flex:2 1 0;height:20px;margin-right:5px'></div></div>
+<div id=c class="f rtl"><div id=c1 style='width:50px;height:10px;margin:0 7px 0 3px'></div><div id=c2 style='width:80px;height:20px'></div></div>
+<div id=d class="f r rtl"><div id=d1 style='width:50px;height:10px;margin:0 7px 0 3px'></div><div id=d2 style='width:80px;height:20px'></div></div>
+<div id=e class="f r" style='width:100px'><div id=e1 style='flex:0 0 80px;height:10px'></div><div id=e2 style='flex:0 0 60px;height:10px'></div></div>
+<div id=g class="f r rtl" style='width:100px'><div id=g1 style='flex:0 0 80px;height:10px'></div><div id=g2 style='flex:0 0 60px;height:10px'></div></div>
+<div id=h class="f r" style='width:100px;padding-left:30px'><div id=h1 style='flex:0 0 80px;height:10px'></div><div id=h2 style='flex:0 0 60px;height:10px'></div></div>
+<div id=i class="f r" style='justify-content:flex-start'><div id=i1 style='width:40px;height:10px'></div><div id=i2 style='width:40px;height:10px'></div></div>
+<div id=j class="f rtl" style='justify-content:start'><div id=j1 style='width:40px;height:10px'></div><div id=j2 style='width:40px;height:10px'></div></div>
+<div id=k class="f rtl" style='justify-content:flex-start;align-items:flex-start'><div id=k1 style='width:40px;height:10px'></div><div id=k2 style='width:40px;height:30px'></div></div>
+<div id=m class="f r" style='height:50px'><div id=m1 style='width:40px'><div id=m2 style='height:50%'></div></div><div id=m3 style='width:40px;align-self:flex-start;height:7px'></div></div>
+<div id=n class=f style='height:100px;align-items:flex-start'>XX<div id=n1 style='width:30px'>X</div></div>
+<div id=o class="f r" style='height:60px'>XX<div id=o1 style='width:30px;align-self:flex-start'>X</div></div>

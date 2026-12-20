@@ -308,6 +308,16 @@ typedef struct GLAY_TextGroup {
   GLAY_Unit space; ///< Never negative.
 } GLAY_TextGroup;
 
+/**
+ * @brief What a flex container asks of a flex item in the item's block axis (CSS Flexbox 1, 9.2 and 9.8). Zero: nothing
+ * beyond ::GLAY_ConstraintSpace::fixed_block, whose definite size is the used block size and is definite to the content.
+ */
+typedef enum GLAY_FlexBlock {
+  GLAY_FLEX_BLOCK_NONE = 0,   ///< A definite `fixed_block` is the used block size, and definite to the box's content.
+  GLAY_FLEX_BLOCK_INDEFINITE, ///< A definite `fixed_block` is the used block size, but the box's content sees it as indefinite.
+  GLAY_FLEX_BLOCK_CONTENT     ///< No `fixed_block`: the box's content block size, as if its `height`, `min-height` and `max-height` were initial.
+} GLAY_FlexBlock;
+
 /** @brief The constraint space (design.md §3). Start from glay_space_init(). */
 typedef struct GLAY_ConstraintSpace {
   size_t size;                       ///< `sizeof(GLAY_ConstraintSpace)`, set by glay_space_init().
@@ -326,6 +336,7 @@ typedef struct GLAY_ConstraintSpace {
   GLAY_LineClamp line_clamp;         ///< The clamp point to look for (zeroed: none).
   GLAY_Scrollport scrollport;        ///< The nearest scroll container above the box, for an orthogonal flow's fallback (zeroed: none).
   GLAY_TextGroup text_group;         ///< The group alignment in force in the box's block formatting context (zeroed: none).
+  uint8_t flex_block;                ///< A ::GLAY_FlexBlock: what the box's flex container asks of its block size (zeroed: nothing).
 } GLAY_ConstraintSpace;
 
 /** @brief A zeroed space with `size` set: horizontal-tb, ltr, everything indefinite, no exclusions. */
@@ -357,6 +368,7 @@ typedef enum GLAY_SpaceField {
   GLAY_FIELD_LINE_CLAMP,           ///< Compared for equality, every member.
   GLAY_FIELD_SCROLLPORT,           ///< Compared for equality: each size's kind, and its value where definite.
   GLAY_FIELD_TEXT_GROUP,           ///< Compared for equality, every member.
+  GLAY_FIELD_FLEX_BLOCK,           ///< Compared for equality.
   GLAY_FIELD_COUNT                ///< The number of fields; not itself one.
 } GLAY_SpaceField;
 

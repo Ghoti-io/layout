@@ -1,0 +1,34 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-container-block-size</title>
+<meta name="spec" content="css-flexbox-1 #algo-main-container; css-flexbox-1 #algo-cross-container; css-flexbox-1 #algo-cross-line">
+<meta name="assert" content="A flex container's automatic block size is its items' (a column: the sum of their outer hypothetical main sizes, a row: its tallest item), held to its own min and max block sizes, a percentage height being automatic where its containing block's is.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.f { display: flex; width: 300px; margin-bottom: 5px; }
+.f > div { min-width: 0; }
+.c { flex-direction: column; }
+.cr { flex-direction: column-reverse; }
+
+</style>
+<div id=a class="f c" style='width:100px;height:50%'><div id=a1 style='height:30px'></div></div>
+<div style='height:200px'><div id=b class="f c" style='width:100px;height:50%'><div id=b1 style='height:30px'></div></div></div>
+<div style='height:200px'><div id=c class="f c" style='width:100px;min-height:50%'><div id=c1 style='height:30px;flex-grow:1'></div></div></div>
+<div style='height:200px'><div id=d class="f c" style='width:100px;max-height:10%'><div id=d1 style='height:30px'></div></div></div>
+<div id=e class="f c" style='width:100px;max-height:20px;min-height:40px'><div id=e1 style='height:30px'></div></div>
+<div id=g class="f c" style='width:100px;padding:5px;border:3px solid'><div id=g1 style='height:30px;margin:4px 0 6px'></div></div>
+<div id=h class="f c" style='width:100px;box-sizing:border-box;height:60px;padding:5px;border:3px solid'><div id=h1 style='flex:1'></div></div>
+<div id=i class="f c" style='width:100px;box-sizing:border-box;min-height:60px;padding:5px;border:3px solid'><div id=i1 style='flex:1'></div></div>
+<div id=j class="f c" style='width:100px;aspect-ratio:2/1'><div id=j1 style='flex:1'></div></div>
+<div id=k class="f" style='aspect-ratio:3/1;width:300px'><div id=k1 style='width:50px'></div></div>
+<div id=l class="f c" style='width:100px;height:0'><div id=l1 style='height:30px;flex-shrink:0'></div></div>
+<div id=m class="f c" style='width:100px'></div>
+<div id=n class="f c" style='width:100px;min-height:30px'></div>
+<div id=o class="f c" style='width:100px;overflow:auto;height:50px'><div id=o1 style='height:80px;flex-shrink:0'></div><div id=o2 style='height:20px;flex-shrink:0'></div></div>
+<div id=p class="f c" style='width:100px;overflow:hidden;max-height:50px'><div id=p1 style='height:80px'></div></div>
+<div id=q class="f" style='height:30px;max-height:20px'><div id=q1 style='width:20px;height:50px'></div></div>
+<div id=r class="f" style='min-height:60px;max-height:20px'><div id=r1 style='width:20px'></div></div>
+<div id=s class="f c" style='width:100px;margin-top:5px;height:30px'><div id=s1 style='height:10px'></div><div id=s2 style='height:10px;margin-top:5px'></div></div>
+<div id=t class="f c" style='width:100px;position:relative;top:10px;height:30px'><div id=t1 style='height:10px;position:relative;top:3px'></div></div>
