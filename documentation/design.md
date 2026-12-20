@@ -114,7 +114,8 @@ margin so far, the fragmentainer, the caller's environment (viewport, scroll
 state), and the nearest scroll container above the box as an orthogonal flow's
 fallback reads it (`GLAY_Scrollport`: its scrollport's inner size in each axis
 where that is fixed, else its max size floored by its min, else indefinite; §12,
-"Writing modes"). Nothing else from outside the subtree may be read.
+"Writing modes"). Nothing else from outside the subtree may be read. Subgrid
+will add its parent's tracks to the space (§14).
 
 What comes back is the fragment and its **propagated outputs** (§5): the
 out-of-flow boxes whose containing block lies outside the subtree, the floats
@@ -614,6 +615,22 @@ are the initial containing block (the viewport less its scrollbars) and the
 viewport's scrolling area. A marquee's scroll values are not measured: what it
 scrolls over is its animation's, which each browser makes by padding its
 content.
+
+A case can also name elements whose **first and last baselines** are recorded
+(`<meta name="baseline" content="ID">`). Neither browser exposes a baseline, so
+the driver puts the element, at its measured size, into a flex row beside a
+probe aligned `first baseline` and then `last baseline`, reads where the probe
+lands, checks that nothing inside the element moved by more than 1/32 px, and
+puts the element back. Only a block-level box in flow can be read this way.
+
+The second oracle needs no browser. The web platform tests' `checkLayout` pages
+carry their expectations in `data-expected-*` and `data-offset-*` attributes,
+and `tools/wpt/checklayout.py` holds layout to them (`make wpt-layout-score`,
+over a checkout `tools/wpt/fetch.sh` makes at the commit in `tools/wpt/COMMIT`).
+It judges as the tests' own script does, a length within 1px. A page whose
+script changes the tree is counted as `script` and stays in the denominator.
+`make test` runs only its self-test, which plants wrong values and requires
+each to be refused.
 
 `record.py` measures every case in pinned Chromium and Firefox, in a container
 image with no network, with `geometry_driver.mjs`, in a 1280 by 800 viewport.
@@ -4704,3 +4721,85 @@ which sticking holds it in the scrollport
 same function that answers `glay_fragment_sticky_shifts()`, so a box in several
 sticky boxes, or one that only follows a sticky inline box, is measured where it
 is painted.
+
+## 14. Flex and grid
+
+This section holds the decisions flex and grid are built to. **Neither mode is
+built yet:** `flex`, `inline-flex`, `grid`, `inline-grid` and the `-webkit-box`
+displays are refused by name (§9).
+
+The authority is CSS Flexible Box Layout 1 (and, from level 2, only
+`flex-wrap: balance` and `flex-line-count`), CSS Grid Layout 2, CSS Box
+Alignment 3, CSS Gap Decorations 1 and, for `-webkit-box`, the Compatibility
+Standard, at the hashes in `tools/specs/`. Grid lanes (CSS Grid 3) are not
+implemented; `display: grid-lanes` is to be refused by name.
+
+**Two modes (§7).** Flex and grid are modes of the mode table: resumable, with
+every question to a child a request and no recursion on the C stack. One module
+generates their items (anonymous items, out-of-flow children, `order`), and
+`resume`, their fragmentation, stays refused by name until fragmentation of
+these containers is built.
+
+**Measures are cached and the work is bounded.** Both modes ask one child
+several times. Each answer is cached on the key of §4, and nesting must not make
+the work grow exponentially: a test counts the measures and layouts over 30
+levels of mixed flex and grid containers and holds them linear in the depth.
+
+**Exact arithmetic, and who gets the odd unit.** Free space, flexible lengths,
+`fr` sizes and the increases for spanning items are computed in layout units
+with 64-bit intermediates and a named rounding (§2). No sum may exceed the space
+shared out. Measured in both browsers:
+
+* **Flexible lengths** are shared out in item order, each item taking its share
+  of what remains: `remaining * factor / remaining factors`. When growing, the
+  share is rounded to the nearest unit, halves up; when shrinking, the amount
+  removed is truncated toward zero. Three equal items growing in 100px get
+  2133, 2134 and 2133 units of 1/64 px; shrinking to 100px they are 2134, 2133
+  and 2133. Both are Chromium's figures.
+* **Grid tracks** (`fr`, and a spanning item's increase shared among tracks) are
+  the differences of the floors of the exact running totals, so the last track
+  of three equal ones takes the odd unit and the tracks fill the space. Chromium
+  agrees except where its floating point drops that unit (three `1fr` tracks in
+  100px: 2133 each).
+* **Distributed alignment** (`space-between`, `space-around`, `space-evenly`,
+  `center`) places each item at the floor of its exact position. Neither browser
+  follows one rule here; they differ from this by at most one of their units.
+
+**Baseline fallback follows the specification.** CSS Box Alignment 3 gives
+`baseline` self-alignment the fallback `safe self-start`, and `last baseline`
+`safe self-end`. For an absolutely positioned box in an orthogonal writing mode,
+both browsers use the container's `start` and `end`; layout does not.
+
+**Subgrid extends the contract of §3.** A subgrid takes its parent's tracks
+(sizes, gaps, line names and areas) in its constraint space: an immutable,
+counted record that is part of the cache key and of the dependency report. Its
+items take part in the parent's track sizing, so a measure of a subgrid answers
+a list of contributions (span, axis, contribution, and the extra margin of the
+subgrid's edges and gaps) instead of one pair of sizes.
+
+**One alignment module** serves flex and grid, reading the same keywords block
+layout and absolute positioning read, and code they share moves into it.
+
+**Gap geometry is layout's; drawing is the painter's.** The fragment records the
+gap rectangles and their junctions, and the paint list gains a gap command.
+Multi-column containers will use the same record.
+
+**`-webkit-box` is the flex mode with a mapped input**: `-webkit-box-orient`,
+`-webkit-box-direction`, `-webkit-box-pack`, `-webkit-box-align`,
+`-webkit-box-flex` and `-webkit-box-ordinal-group`, by the Compatibility
+Standard and, where it is silent, by the browsers, which agree on this:
+`flex-grow`, `order`, `align-self`, `flex-direction`, `flex-wrap`,
+`align-items` and `justify-content` have no effect; `gap` has; items do not
+shrink unless `-webkit-box-flex` is set; floats are items and do not float;
+auto margins and `direction: rtl` work as in flex; and inline-level children
+are not blockified, each run of them forming one anonymous item. The legacy
+line clamp (`-webkit-line-clamp` with a vertical box) computes to `flow-root`
+and is block layout's.
+
+**The implicit grid is clamped** as CSS Grid 2 allows (`#overlarge-grids`),
+at Chromium's limit of 10,000,000 tracks each way from the explicit grid, with a
+diagnostic (Firefox clamps at 10,000). The limits `max_grid_tracks` and
+`max_grid_cells` (§8) still apply to the clamped grid. Where the explicit grid
+has no tracks and every item lies before its one line, the implicit grid runs
+to that line, as the specification has it (and Firefox does); Chromium keeps
+only the tracks the items cover.
