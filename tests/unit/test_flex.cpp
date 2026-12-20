@@ -384,6 +384,81 @@ TEST(Flex, AutoMargins) {
   }
 }
 
+// Multi-line containers (CSS Flexbox 1, 9.3 and 9.4, 8.4): lines, their cross sizes, wrap-reverse, align-content, gaps and
+// order. Every figure is one both pinned browsers agree on (the corpus cases flex-wrap-*, flex-gaps and flex-order).
+TEST(Flex, MultiLine) {
+  struct Case {
+    const char * body;
+    const char * sheet;
+    std::vector<std::pair<const char *, Rect>> want;
+  };
+  const char * four = "<div class=f><div id=a style='width:100px;height:10px'></div><div id=b style='width:100px;height:20px'></div>"
+                      "<div id=c style='width:100px;height:30px'></div><div id=d style='width:100px;height:5px'></div></div>";
+  Case cases[] = {
+      // Three items fill the line, the fourth wraps below the tallest of them.
+      {four, ".f{flex-wrap:wrap}", {{"#a", R(0, 0, 100, 10)}, {"#c", R(200, 0, 100, 30)}, {"#d", R(0, 30, 100, 5)}, {".f", R(0, 0, 300, 35)}}},
+      // wrap-reverse: the first line is at the bottom, and an item that does not stretch sits at the cross-start edge.
+      {four, ".f{flex-wrap:wrap-reverse}", {{"#a", R(0, 25, 100, 10)}, {"#c", R(200, 5, 100, 30)}, {"#d", R(0, 0, 100, 5)}}},
+      // A definite height is shared by the lines, 150px more to each of two lines than they need: 75 apiece.
+      {four, ".f{flex-wrap:wrap;height:200px;width:200px}", {{"#c", R(0, 95, 100, 30)}, {"#a", R(0, 0, 100, 10)}, {"#d", R(100, 95, 100, 5)}}},
+      {four, ".f{flex-wrap:wrap;height:200px;width:200px;align-content:space-between}", {{"#a", R(0, 0, 100, 10)}, {"#c", R(0, 170, 100, 30)}}},
+      {four, ".f{flex-wrap:wrap;height:200px;width:200px;align-content:center}", {{"#a", R(0, 75, 100, 10)}, {"#c", R(0, 95, 100, 30)}}},
+      {four, ".f{flex-wrap:wrap;height:200px;width:200px;align-content:flex-end}", {{"#a", R(0, 150, 100, 10)}, {"#c", R(0, 170, 100, 30)}}},
+      // Overflowing lines: space-around falls back to a safe center, which is the start edge.
+      {four, ".f{flex-wrap:wrap;height:30px;width:200px;align-content:space-around}", {{"#a", R(0, 0, 100, 10)}, {"#c", R(0, 20, 100, 30)}}},
+      // Gaps: the column-gap is in the fit (100 + 10 + 100 + 10 + 80 = 300) and out of the free space; the row-gap separates lines.
+      {"<div class=f><div id=a style='width:100px;height:10px'></div><div id=b style='width:100px;height:10px'></div>"
+       "<div id=c style='flex:1;height:20px'></div><div id=d style='width:100px;height:10px'></div></div>",
+          ".f{flex-wrap:wrap;column-gap:10px;row-gap:7px}",
+          {{"#b", R(110, 0, 100, 10)}, {"#c", R(220, 0, 80, 20)}, {"#d", R(0, 27, 100, 10)}, {".f", R(0, 0, 300, 37)}}},
+      // A percentage column-gap is of the content width (21px) and breaks the line; the row-gap of an auto-height container is 0.
+      {four, ".f{flex-wrap:wrap;gap:10%;width:210px}", {{"#b", R(0, 10, 100, 20)}, {"#c", R(0, 30, 100, 30)}}},
+      // order: ascending, ties in document order, and the container's lines follow it.
+      {"<div class=f><div id=a style='width:50px;height:10px;order:2'></div><div id=b style='width:60px;height:10px;order:-1'></div>"
+       "<div id=c style='width:70px;height:10px'></div><div id=d style='width:30px;height:10px;order:2'></div></div>",
+          "", {{"#b", R(0, 0, 60, 10)}, {"#c", R(60, 0, 70, 10)}, {"#a", R(130, 0, 50, 10)}, {"#d", R(180, 0, 30, 10)}}},
+  };
+  for (const Case & k : cases) {
+    FlexPage f(k.body, k.sheet);
+    ASSERT_NO_FATAL_FAILURE(f.lay_out());
+    for (const auto & w : k.want) {
+      EXPECT_EQ(f.at(w.first), w.second) << k.sheet << " " << w.first;
+    }
+  }
+}
+
+// Collapsed items (CSS Flexbox 1, 4.4 and 9.4 step 10): the container is laid out once with the item, then again with it at
+// zero main size and ignored but for its strut, which a line is at least as tall as; the lines are collected again.
+TEST(Flex, CollapsedItems) {
+  struct Case {
+    const char * body;
+    const char * sheet;
+    std::vector<std::pair<const char *, Rect>> want;
+  };
+  const char * three = "<div class=f><div id=a style='width:100px;height:10px'></div><div id=b style='width:100px;height:30px;visibility:collapse'></div>"
+                       "<div id=c style='width:100px;height:10px'></div></div>";
+  Case cases[] = {
+      // The strut keeps the container 30px tall; the item after the collapsed one moves up to its place.
+      {three, "", {{"#a", R(0, 0, 100, 10)}, {"#b", R(100, 0, 0, 30)}, {"#c", R(100, 0, 100, 10)}, {".f", R(0, 0, 300, 30)}}},
+      // Flexible lengths are resolved without it.
+      {"<div class=f><div id=a style='flex:1;height:10px'></div><div id=b style='flex:1;height:30px;visibility:collapse'></div>"
+       "<div id=c style='flex:1;height:10px'></div></div>", "", {{"#a", R(0, 0, 150, 10)}, {"#c", R(150, 0, 150, 10)}}},
+      // Lines are collected again: the third item now fits the first line, and the strut is the first line's old height.
+      {"<div class=f style='flex-wrap:wrap'><div id=a style='width:100px;height:10px'></div><div id=b style='width:100px;height:10px'></div>"
+       "<div id=c style='width:100px;height:25px;visibility:collapse'></div><div id=d style='width:100px;height:10px'></div></div>", "",
+          {{"#d", R(200, 0, 100, 10)}, {".f", R(0, 0, 300, 25)}}},
+      // Gaps and margins of a collapsed item are not there.
+      {three, ".f{column-gap:10px}.f>div:nth-child(2){margin:0 5px}", {{"#c", R(110, 0, 100, 10)}}},
+  };
+  for (const Case & k : cases) {
+    FlexPage f(k.body, k.sheet);
+    ASSERT_NO_FATAL_FAILURE(f.lay_out());
+    for (const auto & w : k.want) {
+      EXPECT_EQ(f.at(w.first), w.second) << k.sheet << " " << w.first;
+    }
+  }
+}
+
 // A flexed main size is definite to an item's content when its container's main size or its own flex basis is, and
 // only then (CSS Flexbox 1, 9.8): the percentage height of a child of the item resolves in those cases only.
 TEST(Flex, DefiniteSizes) {
@@ -438,6 +513,13 @@ TEST(Flex, UnbuiltFeaturesAreRefused) {
     const char * sheet;
     const char * feature;
   } cases[] = {
+      // 6.2 builds the wrap values; a baseline align-content, wrap-reverse in a scroll container and a centered overflow of
+      // lines in one are still refused (6.3, 6.5).
+      {".f{flex-wrap:balance}", "flex-wrap: balance"},
+      {".f{flex-wrap:wrap;align-content:baseline}", "a baseline align-content"},
+      {".f{flex-wrap:wrap;align-content:last baseline}", "a baseline align-content"},
+      {".f{flex-wrap:wrap-reverse;overflow:auto}", "a scroll container with wrap-reverse"},
+      {".f{flex-wrap:wrap;overflow:auto;align-content:center}", "an align-content that overflows"},
       {".f{flex-direction:row-reverse;overflow:hidden}", "reversed flex-direction"},
       {".f{flex-direction:column-reverse;overflow:auto}", "reversed flex-direction"},
       {".f{justify-content:center}", "justify-content"},
@@ -477,19 +559,7 @@ TEST(Flex, UnbuiltPropertiesAreRefusedNotReadAsInitial) {
     const char * sheet;
     const char * property; // what the refusal names
   } cases[] = {
-      // 6.2: lines, gaps, order.
-      {".f{flex-wrap:wrap}", "flex-wrap"},
-      {".f{flex-wrap:wrap-reverse}", "flex-wrap"},
-      {".f{flex-flow:column wrap}", "flex-wrap"},
-      {".f{flex-wrap:wrap;height:50px;align-content:center}", "flex-wrap"},
-      {".f{gap:10px}", "column-gap"},
-      {".f{column-gap:10px}", "column-gap"},
-      {".f{row-gap:10px}", "row-gap"},
-      {".f{column-gap:5%}", "column-gap"},
-      {".f>div{order:1}", "order"},
-      {".f>div{order:-1}", "order"},
       // 6.6: balance.
-      {".f{flex-wrap:balance}", "flex-wrap"},
       {".f{flex-line-count:2}", "flex-line-count"},
       // 6.7: the legacy box's longhands, which are the legacy box's and have no effect on a flex container, but a
       // value that would have one on a -webkit-box is not read as the initial one either.
@@ -498,10 +568,6 @@ TEST(Flex, UnbuiltPropertiesAreRefusedNotReadAsInitial) {
       {".f{-webkit-box-align:center}", "-webkit-box-align"},
       {".f>div{-webkit-box-ordinal-group:2}", "-webkit-box-ordinal-group"},
       // The prefixed names are aliases of the same properties.
-      {".f{-webkit-flex-wrap:wrap}", "flex-wrap"},
-      {".f>div{-webkit-order:2}", "order"},
-      // A zero gap is the initial `normal` of a flex container only by value; it is refused until the slice that reads it.
-      {".f{gap:0}", "column-gap"},
   };
   for (const Case & k : cases) {
     Page p("<div class=f><div>X</div><div>Y</div></div>", kBase + k.sheet);

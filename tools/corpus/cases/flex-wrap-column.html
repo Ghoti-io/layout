@@ -1,0 +1,28 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-wrap-column</title>
+<meta name="spec" content="css-flexbox-1 #flex-wrap-property; css-flexbox-1 #algo-line-break; css-flexbox-1 #algo-cross-line; css-flexbox-1 #algo-line-stretch; css-writing-modes-4 #logical-to-physical">
+<meta name="assert" content="A wrapping column breaks its lines at its inner block size (an indefinite one wrapping only at max-height), sizes each line by its widest item, stacks the lines along the inline axis from the cross-start edge (the inline-end edge for wrap-reverse), stretches items to their line, and does the same in vertical writing modes and right-to-left containers.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.f { display: flex; flex-wrap: wrap; flex-direction: column; margin-bottom: 5px; width: 300px; height: 100px; }
+.f > div { min-height: 0; }
+.r { flex-wrap: wrap-reverse; }
+</style>
+<div id=a class=f><div id=a1 style='height:40px;width:50px'></div><div id=a2 style='height:40px;width:70px'></div><div id=a3 style='height:40px;width:30px'></div><div id=a4 style='height:40px'></div><div id=a5 style='height:40px;width:20px'></div></div>
+<div id=b class="f r"><div id=b1 style='height:40px;width:50px'></div><div id=b2 style='height:40px;width:70px'></div><div id=b3 style='height:40px;width:30px'></div><div id=b4 style='height:40px'></div></div>
+<div id=c class=f style='flex-direction:column-reverse'><div id=c1 style='height:40px;width:50px'></div><div id=c2 style='height:40px;width:70px'></div><div id=c3 style='height:40px;width:30px'></div><div id=c4 style='height:40px'></div></div>
+<div id=d class=f style='direction:rtl'><div id=d1 style='height:40px;width:50px'></div><div id=d2 style='height:40px;width:70px'></div><div id=d3 style='height:40px;width:30px'></div><div id=d4 style='height:40px'></div></div>
+<div id=e class="f r" style='direction:rtl'><div id=e1 style='height:40px;width:50px'></div><div id=e2 style='height:40px;width:70px'></div><div id=e3 style='height:40px;width:30px'></div><div id=e4 style='height:40px'></div></div>
+<div id=g class=f style='height:auto;max-height:100px'><div id=g1 style='height:40px;width:50px'></div><div id=g2 style='height:40px;width:70px'></div><div id=g3 style='height:40px;width:30px'></div></div>
+<div id=h class=f style='height:auto'><div id=h1 style='height:40px;width:50px'></div><div id=h2 style='height:40px;width:70px'></div><div id=h3 style='height:40px;width:30px'></div></div>
+<div id=i class=f style='height:100px'><div id=i1 style='flex:1 1 60px;width:50px'></div><div id=i2 style='flex:1 1 60px;width:50px'></div><div id=i3 style='flex:2 1 30px;width:50px'></div></div>
+<div id=j class=f style='align-items:flex-start;align-content:flex-start'><div id=j1 style='height:40px;width:50px'></div><div id=j2 style='height:40px;width:70px'></div><div id=j3 style='height:40px;width:30px'></div></div>
+<div id=k class=f style='align-content:space-between'><div id=k1 style='height:40px;width:50px'></div><div id=k2 style='height:40px;width:70px'></div><div id=k3 style='height:40px;width:30px'></div></div>
+<div id=m class="f r" style='align-content:center;align-items:flex-start'><div id=m1 style='height:40px;width:50px'></div><div id=m2 style='height:40px;width:70px'></div><div id=m3 style='height:40px;width:30px'></div></div>
+<div id=n class=f style='writing-mode:vertical-rl;width:100px;height:300px'><div id=n1 style='width:40px;height:50px'></div><div id=n2 style='width:40px;height:70px'></div><div id=n3 style='width:40px;height:30px'></div><div id=n4 style='width:40px'></div></div>
+<div id=o class=f style='writing-mode:vertical-lr;flex-direction:row;width:100px;height:300px'><div id=o1 style='width:40px;height:50px'></div><div id=o2 style='width:40px;height:70px'></div><div id=o3 style='width:40px;height:100px'></div><div id=o4 style='width:40px;height:80px'></div></div>
+<div id=p class="f r" style='writing-mode:vertical-rl;flex-direction:row;width:100px;height:300px'><div id=p1 style='width:40px;height:150px'></div><div id=p2 style='width:30px;height:100px'></div><div id=p3 style='width:40px;height:100px'></div></div>
+<div id=q class=f style='width:100px;height:60px;padding:3px 5px 7px 1px;border:2px solid'><div id=q1 style='height:30px;width:20px'></div><div id=q2 style='height:30px;width:30px'></div><div id=q3 style='height:30px;width:10px'></div></div>

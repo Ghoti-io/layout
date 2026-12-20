@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-wrap-break</title>
+<meta name="spec" content="css-text-4 #wrap-before; css-flexbox-1 #algo-line-break">
+<meta name="assert" content="wrap-before and wrap-after: flex forces a flex line break before or after a flex item of a multi-line container (and none in a single-line one, or at the first item of a line); avoid and avoid-flex suppress a break there unless no other place in the line can break. Neither pinned browser implements them (probe: CSS.supports): the figures are written from the text.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.f { display: flex; flex-wrap: wrap; width: 300px; margin-bottom: 5px; }
+.f > div { width: 100px; height: 10px; }
+</style>
+<div id=a class=f><div id=a1></div><div id=a2 style='wrap-after:flex'></div><div id=a3></div></div>
+<div id=b class=f><div id=b1></div><div id=b2 style='wrap-before:flex'></div><div id=b3></div></div>
+<div id=c class=f style='flex-wrap:nowrap'><div id=c1 style='wrap-after:flex;width:50px'></div><div id=c2 style='width:50px'></div></div>
+<div id=d class=f><div id=d1 style='wrap-before:flex'></div><div id=d2></div></div>
+<div id=e class=f><div id=e1></div><div id=e2></div><div id=e3></div><div id=e4 style='wrap-before:avoid'></div></div>
+<div id=g class=f><div id=g1></div><div id=g2></div><div id=g3 style='wrap-after:avoid-flex'></div><div id=g4></div></div>
+<div id=h class=f><div id=h1 style='wrap-after:avoid'></div><div id=h2 style='wrap-after:avoid'></div><div id=h3 style='wrap-after:avoid'></div><div id=h4></div></div>
+<div id=i class=f><div id=i1 style='wrap-before:avoid-line'></div><div id=i2></div><div id=i3></div><div id=i4></div></div>

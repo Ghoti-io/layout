@@ -2062,6 +2062,22 @@ static bool justify_packs_at_start(const GMARK_CSS_Computed_Style * style, GMARK
   return false;
 }
 
+/* Whether any keyword of a (possibly multi-keyword) computed `align-content` is one of `words`. */
+static bool align_content_has(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id property, const char * const * words) {
+  const GMARK_CSS_Value * v = gmark_css_computed_root(style, property);
+  if (!v || v->kind != GMARK_CSS_VAL_LIST) {
+    return false;
+  }
+  for (size_t i = 0; i < v->child_count; i++) {
+    for (size_t j = 0; words[j]; j++) {
+      if (glay__is_keyword(&v->children[i], words[j])) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 /* What a flex container asks for that is not built, each refused by name; what is reported reads as the initial value
    (flex.c). */
 static GLAY_Result flex_container_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
@@ -2080,6 +2096,19 @@ static GLAY_Result flex_container_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseu
       (r = refuse(c, n, pseudo, "align-items on a flex container", "6", error)) != GLAY_OK) {
     return r;
   }
+  {
+    static const char * const wraps[] = {"nowrap", "wrap", "wrap-reverse", NULL};
+    static const char * const baselines[] = {"baseline", "first", "last", NULL};
+    if (!keyword_among(style, c->props.flex_wrap, wraps) &&
+        (r = refuse(c, n, pseudo, "flex-wrap: balance on a flex container", "6", error)) != GLAY_OK) {
+      return r;
+    }
+    if (keyword_among(style, c->props.align_content, baselines) || align_content_has(style, c->props.align_content, baselines)) {
+      if ((r = refuse(c, n, pseudo, "a baseline align-content on a flex container", "6", error)) != GLAY_OK) {
+        return r;
+      }
+    }
+  }
   glay__margin_trim(&c->props, style, &trim_start, &trim_end);
   if ((trim_start || trim_end) && (r = refuse(c, n, pseudo, "margin-trim on a flex container", "6", error)) != GLAY_OK) {
     return r;
@@ -2097,7 +2126,6 @@ static GLAY_Result flex_container_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseu
 /* The same for a flex item. */
 static GLAY_Result flex_item_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style,
     const GMARK_CSS_Flow * parent_flow, const Place * place, GLAY_Error * error) {
-  static const char * const collapse[] = {"collapse", NULL};
   static const char * const automatic[] = {"auto", NULL};
   static const char * const autos[] = {"auto", NULL};
   static const char * const self_start[] = {"self-start", NULL};
@@ -2111,10 +2139,6 @@ static GLAY_Result flex_item_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo ps
   }
   if (glay__position(&c->props, style) == GLAY_POSITION_STATIC && !keyword_among(style, c->props.z_index, autos) &&
       (r = refuse(c, n, pseudo, "z-index on a flex item", "6", error)) != GLAY_OK) {
-    return r;
-  }
-  if (keyword_among(style, c->props.visibility, collapse) &&
-      (r = refuse(c, n, pseudo, "visibility: collapse on a flex item", "6", error)) != GLAY_OK) {
     return r;
   }
   if (glay__aspect_ratio(&c->props, style, &ratio, &ratio_border) &&
@@ -2450,6 +2474,23 @@ placed:
     if (keyword_among(style, c->props.flex_direction, reversed) &&
         (r = refuse(c, n, pseudo, "a scroll container with a reversed flex-direction", "6", error)) != GLAY_OK) {
       goto done;
+    }
+    {
+      static const char * const reverse_wrap[] = {"wrap-reverse", NULL};
+      static const char * const wraps[] = {"wrap", "wrap-reverse", NULL};
+      static const char * const overflowing[] = {"center", "end", "flex-end", "flow-end", "space-around", "space-evenly", NULL};
+      if (keyword_among(style, c->props.flex_wrap, reverse_wrap) &&
+          (r = refuse(c, n, pseudo, "a scroll container with wrap-reverse", "6", error)) != GLAY_OK) {
+        goto done;
+      }
+      /* Centering or end-aligning lines that overflow a scroll container makes the overflow at the start scrollable
+         (CSS Box Alignment 3, 4.4 "Content Distribution for Scroll Containers"), which is 6.5's. */
+      if (keyword_among(style, c->props.flex_wrap, wraps) &&
+          (keyword_among(style, c->props.align_content, overflowing) ||
+              align_content_has(style, c->props.align_content, overflowing)) &&
+          (r = refuse(c, n, pseudo, "an align-content that overflows a multi-line scroll container", "6", error)) != GLAY_OK) {
+        goto done;
+      }
     }
   }
   {

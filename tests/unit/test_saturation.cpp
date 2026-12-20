@@ -50,6 +50,7 @@ struct Case {
 
 const char * const kBox = "<div id=a></div><div id=c></div>";
 const char * const kFlex = "<div id=f><div id=a></div></div><div id=c></div>";
+const char * const kFlex2 = "<div id=f><div id=a></div><div id=b></div></div><div id=c></div>";
 const char * const kText = "<div id=a><span id=s>X X</span></div><div id=c></div>";
 const char * const kScroll = "<div id=a><div id=b></div></div><div id=c></div>";
 const char * const kView = "<div id=s><div id=t></div><div id=f></div></div>";
@@ -58,6 +59,8 @@ const Case kCases[] = {
     {"width", kBox, "#a{width:@;height:10px}", GEOMETRY},
     {"inline-size", kBox, "#a{inline-size:@;height:10px}", GEOMETRY},
     {"flex-basis", kFlex, "#f{display:flex}#a{flex-basis:@;flex-shrink:0;height:10px}", GEOMETRY},
+    {"column-gap", kFlex2, "#f{display:flex;width:100px}#a,#b{width:10px;height:10px}#f{column-gap:@}", GEOMETRY},
+    {"row-gap", kFlex2, "#f{display:flex;flex-wrap:wrap;width:100px}#a,#b{width:100px;height:10px}#f{row-gap:@}", GEOMETRY},
     {"height", kBox, "#a{height:@;width:10px}", GEOMETRY},
     {"block-size", kBox, "#a{block-size:@;width:10px}", GEOMETRY},
     {"min-width", kBox, "#a{width:10px;height:10px;min-width:@}", GEOMETRY},

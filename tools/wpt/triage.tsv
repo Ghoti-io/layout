@@ -12,3 +12,4 @@ css/css-flexbox/flex-minimum-size-003.html	caller-replaced	an img whose source i
 css/css-flexbox/percentage-heights-013.html	caller-replaced	img, object and embed elements
 css/css-flexbox/svg-root-as-flex-item-006.html	caller-replaced	an svg root
 css/css-flexbox/svg-root-as-flex-item-007.html	caller-replaced	an svg root
+css/css-flexbox/gap-018.html	caller-replaced	a button form control, whose shrink-to-fit width the caller supplies

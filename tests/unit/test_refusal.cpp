@@ -117,14 +117,16 @@ TEST(Refusal, AnUnstyledElementRefusesNothing) {
 // An alias is asked through its target, and a shorthand through its longhands (markup 84eb501d made the -webkit-box
 // properties aliases and glyph-orientation-vertical a shorthand of text-orientation).
 TEST(Refusal, AnAliasOrAShorthandIsRefusedThroughWhatItSets) {
+  // flex-wrap and order are built (6.2): their aliases and the shorthand refuse nothing; flex-wrap: balance is refused
+  // where the container is (a flex container's checks), not here.
   std::vector<std::string> r = refused("-webkit-flex-wrap: wrap");
-  EXPECT_EQ(r, std::vector<std::string>({"flex-wrap"}));
-  EXPECT_EQ(refused("-webkit-order: 2"), std::vector<std::string>({"order"}));
+  EXPECT_TRUE(r.empty());
+  EXPECT_TRUE(refused("-webkit-order: 2").empty());
   // A legacy box longhand is a property of its own, not an alias, so it is refused by its own name.
   EXPECT_EQ(refused("-webkit-box-flex: 2"), std::vector<std::string>({"-webkit-box-flex"}));
   r = refused("flex-flow: column wrap");
   EXPECT_FALSE(has(r, "flex-flow"));
-  EXPECT_TRUE(has(r, "flex-wrap"));
+  EXPECT_FALSE(has(r, "flex-wrap"));
   EXPECT_FALSE(has(r, "flex-direction")); // read where the container is, and refused there (a flex container's checks)
   EXPECT_TRUE(refused("flex: 2").empty());
   // text-orientation is implemented (block layout reads it, step 3.1), so its shorthand refuses nothing here.

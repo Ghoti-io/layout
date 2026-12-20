@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-order</title>
+<meta name="spec" content="css-flexbox-1 #order-property; css-flexbox-1 #order-modified-document-order; css-flexbox-1 #flex-items">
+<meta name="assert" content="Items are laid out in order-modified document order: ascending order, ties in document order, an anonymous item, a ::before and a ::after at order 0, in every direction and across lines.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.f { display: flex; width: 300px; margin-bottom: 5px; }
+.f > div { height: 10px; min-width: 0; }
+.w { flex-wrap: wrap; }
+</style>
+<div id=a class=f><div id=a1 style='width:50px;order:2'></div><div id=a2 style='width:60px;order:-1'></div><div id=a3 style='width:70px'></div><div id=a4 style='width:30px;order:2'></div><div id=a5 style='width:20px;order:1'></div></div>
+<div id=b class="f" style='flex-direction:row-reverse'><div id=b1 style='width:50px;order:2'></div><div id=b2 style='width:60px;order:-1'></div><div id=b3 style='width:70px'></div></div>
+<div id=c class="f w"><div id=c1 style='width:100px;order:3'></div><div id=c2 style='width:100px;order:1'></div><div id=c3 style='width:100px;order:2'></div><div id=c4 style='width:100px;order:0;height:20px'></div></div>
+<div id=d class=f style='flex-direction:column;width:100px'><div id=d1 style='order:5'></div><div id=d2 style='order:-5'></div><div id=d3></div></div>
+<div id=e class=f>XX<div id=e1 style='width:50px;order:1'></div>YY<div id=e2 style='width:50px;order:-1'></div></div>
+<div id=g class="f" style='direction:rtl'><div id=g1 style='width:50px;order:1'></div><div id=g2 style='width:60px'></div></div>
+<div id=h class="f w" style='flex-wrap:wrap-reverse'><div id=h1 style='width:200px;order:2'></div><div id=h2 style='width:200px;order:1;height:20px'></div></div>
+<div id=i class=f><div id=i1 style='width:50px;order:2147483647'></div><div id=i2 style='width:60px;order:-2147483648'></div><div id=i3 style='width:70px'></div></div>
+<div id=j class=f><div id=j1 style='width:50px;order:1'><div id=j1a style='width:10px;height:5px'></div></div><div id=j2 style='display:contents;order:5'><div id=j2a style='width:20px;height:10px;order:-1'></div><div id=j2b style='width:30px;height:10px'></div></div><div id=j3 style='width:40px'></div></div>

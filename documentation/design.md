@@ -4728,7 +4728,9 @@ is painted.
 This section holds the decisions flex and grid are built to. **Grid is not
 built yet:** `grid`, `inline-grid` and the `-webkit-box` displays are refused by
 name (§9). **Flex is built in part:** a `display: flex` container with in-flow
-children, one line, in every `flex-direction`, writing mode and direction, with
+children, in one line or several (`flex-wrap`, `flex-flow`, `align-content`,
+`row-gap` and `column-gap`, `order`, `wrap-before` and `wrap-after`, collapsed
+items; see "Several lines" below), in every `flex-direction`, writing mode and direction, with
 `flex-grow`, `flex-shrink`, `flex-basis`, the min and max sizes of the main
 axis, auto margins on the items, the default stretch, and a block size that is
 automatic, definite, or clamped by `min-height` and `max-height`. It is a block
@@ -4815,6 +4817,46 @@ shared out. Measured in both browsers:
 * **Distributed alignment** (`space-between`, `space-around`, `space-evenly`,
   `center`) places each item at the floor of its exact position. Neither browser
   follows one rule here; they differ from this by at most one of their units.
+
+**Several lines.** `flex.c` collects the items into lines (CSS Flexbox 1, 9.3)
+after their hypothetical main sizes are known: an item joins the line while the
+outer sizes and the `gap` between them fit the inner main size, and an item
+alone in a line may overflow. Each line resolves its flexible lengths, places
+its auto margins and takes the cross size of its tallest item, held to a
+definite container's cross size when there is one line and no wrapping. The
+lines are placed by `align-content` (initial `stretch`); `start` and `end` are
+the container's own edges, and so the far ones in a `wrap-reverse` container.
+Where the free space is negative, `stretch` and `space-between` fall back to
+`flex-start`, `space-around` and `space-evenly` to a safe center, and a safe
+alignment of any kind to `start`, which in a `wrap-reverse` container is the
+cross-end edge (both browsers do so). The extra size `stretch` gives each line
+is the difference of the running totals rounded to the nearest unit, halves up,
+as Chromium rounds it; the other distributions are the floors of the exact
+positions. A percentage `gap` is of the content box in its axis and is 0 where
+that is indefinite, so the `row-gap` of a row container of automatic height is
+0 (the corpus case `flex-gaps`). An item that does not stretch lies at its
+line's cross-start edge, which is the cross-end edge in `wrap-reverse` (both
+browsers).
+
+**`order` and painting.** Items are laid out in ascending `order`, ties in
+document order, and the paint list orders a flex container's items, and the
+stacking contexts of its descendants of equal `z-index`, the same way
+(CSS Flexbox 1, 4.2). An anonymous item, a `::before` and a `::after` are at 0.
+
+**`wrap-before` and `wrap-after`** (CSS Text 4) are read for flex items: `flex`
+forces a line break there in a multi-line container (and never an empty line),
+and `avoid` and `avoid-flex` suppress a break there unless no other place in the
+line can break. The pinned browsers do not implement them, so the corpus case
+`flex-wrap-break` is written from the text.
+
+**Collapsed items.** `visibility: collapse` on a flex item is done as CSS
+Flexbox 1, 9.4 step 10 says: layout runs once with the item, its line's cross
+size is noted as its strut, and it runs again with the item at zero main size,
+without its margins, taking no part in line breaking or the gaps, and a line at
+least as tall as its struts. Chromium 156 does not collapse the item; Firefox
+158 does as the text says, and layout follows the text. The collapsed item's own
+rectangle is not given by the text (it "is removed from rendering"): layout
+lays it out at zero main size, as tall as its line is where it stretches.
 
 **Baseline fallback follows the specification.** CSS Box Alignment 3 gives
 `baseline` self-alignment the fallback `safe self-start`, and `last baseline`

@@ -74,7 +74,7 @@ typedef struct GLAY_FlowProps {
   GMARK_CSS_Property_Id align_content, justify_self, justify_items, align_self, align_items, margin_trim, min_intrinsic_sizing;
   GMARK_CSS_Property_Id margin[4];
   GMARK_CSS_Property_Id position;
-  GMARK_CSS_Property_Id flex_direction, flex_grow, flex_shrink, flex_basis, justify_content;
+  GMARK_CSS_Property_Id flex_direction, flex_grow, flex_shrink, flex_basis, justify_content, flex_wrap, order, row_gap, column_gap, wrap_before, wrap_after;
   /* The properties that make a stacking context and nothing else layout does (paint.c). */
   GMARK_CSS_Property_Id z_index, opacity, mix_blend_mode, isolation, clip_path, mask_image, mask_border_source;
   GMARK_CSS_Property_Id inset[4]; ///< `top`, `right`, `bottom`, `left`: physical, like every side array.

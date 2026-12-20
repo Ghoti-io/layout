@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-collapse</title>
+<meta name="spec" content="css-flexbox-1 #visibility-collapse; css-flexbox-1 #algo-visibility">
+<meta name="assert" content="A collapsed flex item has no main size and takes no part in the rest of layout, but its line keeps the cross size of its strut: layout is done with the item, then redone with it at zero main size, line breaks re-done, and a line is at least as tall as the tallest strut in it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.f { display: flex; width: 300px; margin-bottom: 5px; }
+.f > div { height: 10px; }
+.k { visibility: collapse; }
+.w { flex-wrap: wrap; }
+</style>
+<div id=a class=f><div id=a1 style='width:50px'></div><div id=a2 class=k style='width:60px;height:30px'></div><div id=a3 style='width:70px'></div></div>
+<div id=b class=f><div id=b1 style='flex:1'></div><div id=b2 class=k style='flex:1;height:30px'></div><div id=b3 style='flex:1'></div></div>
+<div id=c class="f w"><div id=c1 style='width:100px'></div><div id=c2 style='width:100px'></div><div id=c3 class=k style='width:100px;height:25px'></div><div id=c4 style='width:100px'></div></div>
+<div id=d class="f w"><div id=d1 style='width:200px'></div><div id=d2 class=k style='width:200px;height:40px'></div><div id=d3 style='width:200px'></div></div>
+<div id=e class=f style='flex-direction:column;width:100px;height:200px'><div id=e1 style='height:30px'></div><div id=e2 class=k style='height:50px;width:60px'></div><div id=e3 style='height:30px'></div></div>
+<div id=g class=f style='column-gap:10px'><div id=g1 style='width:50px'></div><div id=g2 class=k style='width:60px'></div><div id=g3 style='width:70px'></div></div>
+<div id=h class=f style='justify-content:flex-start'><div id=h1 class=k style='width:60px;height:15px;margin:0 5px'></div><div id=h2 style='width:70px'></div></div>

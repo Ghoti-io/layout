@@ -251,3 +251,7 @@ flex-basis	saturate	zero
 flex-direction	not-a-length	not-a-length
 flex-grow	not-a-length	not-a-length
 flex-shrink	not-a-length	not-a-length
+flex-wrap	not-a-length	not-a-length
+order	not-a-length	not-a-length
+row-gap	saturate	zero
+column-gap	saturate	zero

@@ -11,7 +11,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 163 |
 | none | 139 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 247 |
+| implemented | 251 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 252 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -274,7 +274,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `color-scheme` | css-color-adjust | paint | - | 5 |  |  | the used color scheme of what the user agent draws: scrollbars, form controls, the canvas |
 | `column-count` | css-multicol | layout | 7 | - | refused |  |  |
 | `column-fill` | css-multicol | layout | 7 | - | refused |  |  |
-| `column-gap` | css-gaps | layout | 6,7 | - | refused | yes | gaps of flex, grid (6) and multi-column (7) |
+| `column-gap` | css-gaps | layout | 6,7 | - | implemented (saturate, zero) | yes | gaps of flex, grid (6) and multi-column (7) |
 | `column-height` | css-multicol | layout | 7 | - | refused | yes |  |
 | `column-rule` | css-gaps | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `column-rule-break` | css-gaps | paint | - | 6,7 |  |  | gap decorations; the gaps themselves are classified below |
@@ -380,7 +380,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `flex-grow` | css-flexbox | layout | 6 | - | implemented (not-a-length, not-a-length) |  |  |
 | `flex-line-count` | css-flexbox | layout | 6 | - | refused |  |  |
 | `flex-shrink` | css-flexbox | layout | 6 | - | implemented (not-a-length, not-a-length) |  |  |
-| `flex-wrap` | css-flexbox | layout | 6 | - | refused |  |  |
+| `flex-wrap` | css-flexbox | layout | 6 | - | implemented (not-a-length, not-a-length) |  |  |
 | `float` | css-page-floats | layout | 7 | - | refused | yes |  |
 | `float-defer` | css-page-floats | layout | 7 | - | refused |  |  |
 | `float-offset` | css-page-floats | layout | 7 | - | refused | yes |  |
@@ -555,7 +555,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `offset-position` | motion | layout | 3,4 | 5b | implemented (saturate, zero) | yes | an offset path transforms the box, as a transform does |
 | `offset-rotate` | motion | layout | 3,4 | 5b | implemented (not-a-length, not-a-length) |  | an offset path transforms the box, as a transform does |
 | `opacity` | css-color | layout | 4 | 5b | implemented (not-a-length, not-a-length) | yes | below 1, a stacking context; drawing is layout-paint's |
-| `order` | css-display | layout | 6 | - | refused |  |  |
+| `order` | css-display | layout | 6 | - | implemented (not-a-length, not-a-length) |  |  |
 | `orphans` | css-break | layout | 7 | - | refused |  |  |
 | `outline` | css-ui | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `outline-color` | css-ui | paint | - | 5 |  | yes |  |
@@ -634,7 +634,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `rest-before` | css-speech | none | - | - |  |  | aural rendering |
 | `right` | css-position | layout | 4 | - | implemented (saturate, zero) | yes |  |
 | `rotate` | css-transforms-2 | layout | 3,4 | 5b | implemented (not-a-length, not-a-length) |  | as css-transforms |
-| `row-gap` | css-gaps | layout | 6,7 | - | refused | yes | gaps of flex, grid (6) and multi-column (7) |
+| `row-gap` | css-gaps | layout | 6,7 | - | implemented (saturate, zero) | yes | gaps of flex, grid (6) and multi-column (7) |
 | `row-rule` | css-gaps | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `row-rule-break` | css-gaps | paint | - | 6,7 |  |  | gap decorations; the gaps themselves are classified below |
 | `row-rule-color` | css-gaps | paint | - | 6,7 |  | yes | gap decorations; the gaps themselves are classified below |
