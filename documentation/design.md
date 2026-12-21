@@ -5170,7 +5170,9 @@ not from the container's own `width`, which a content size does not read.
 A grid fieldset's anonymous content box is the grid container; the rendered
 legend is no item and takes no `justify-items`.
 
-Refused by name until what answers them is built: `subgrid`; sticky items and
+Refused by name until what answers them is built: `subgrid`; an orthogonal item
+with a percentage or `stretch` size, or one in rows that are not fixed where the
+container's height is definite; sticky items and
 `aspect-ratio` on an item; an automatic repetition of columns in a container
 with `aspect-ratio` whose `width` is not a length; `justify-self: baseline` on items that share a
 column (their synthesized baselines align them, in the column's sizing too);

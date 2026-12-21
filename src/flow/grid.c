@@ -413,6 +413,29 @@ static void check_container(GLAY_Grid * g, const GLAY_GridInput * in) {
   }
 }
 
+/* What an orthogonal item asks that is not done here: its own size properties read percentages of an area whose two
+   axes are found at different times, and where the container's height is definite its rows are that estimate before
+   they are sized, which is not built. */
+static GLAY_Result check_turned(GLAY_Grid * g, const GLAY_GridInput * in, const GridItem * it, GLAY_Error * error) {
+  const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(it->box);
+  for (int k = 0; k < 6; k++) {
+    GLAY_SizeValue sv;
+    GLAY_Unit v;
+    bool resolved = true;
+    GLAY_Result r = glay__box_read_size(it->box, style, glay__axis_property(in->props, &in->flow, k < 3, k % 3), &sv, error);
+    if (r == GLAY_OK && sv.kind == GLAY_SV_LENGTH && !sv.calc) {
+      r = length_of(in, sv.value, NULL, sv.zoom, &v, &resolved, error);
+    }
+    if (r != GLAY_OK) {
+      return r;
+    }
+    if (!resolved || sv.calc || sv.kind == GLAY_SV_STRETCH || sv.kind == GLAY_SV_STRETCH_FN) {
+      refuse_grid(g, "an orthogonal grid item with a percentage size", "6");
+    }
+  }
+  return GLAY_OK;
+}
+
 /* What an item asks of its grid area that is not done here. */
 static void check_item(GLAY_Grid * g, const GLAY_GridInput * in, const GLAY_Box * box) {
   static const char * const automatic[] = {"auto"};
@@ -632,6 +655,27 @@ static GLAY_Result baseline_shims(GLAY_Grid * g, GLAY_ModeStep * step, GLAY_Erro
   return GLAY_OK;
 }
 
+/* The block size an item's inline size is found against before the rows are sized (CSS Grid 2, 12.1, step 1): its
+   rows' sizes where every one of them is fixed, else unknown. */
+static GLAY_Size fixed_rows(const GLAY_Grid * g, const GLAY_GridInput * in, size_t i) {
+  GLAY_Size out = {GLAY_SIZE_INDEFINITE, glay_unit_zero()};
+  GLAY_Unit sum = glay_unit_zero();
+  if (!g->tracks[1]) {
+    return out;
+  }
+  for (int32_t t = g->areas[i].start[1]; t < g->areas[i].end[1]; t++) {
+    const GLAY_GridTrack * track = &g->tracks[1][t];
+    if (track->fit_content || track->max_kind != GLAY_BREADTH_LENGTH) {
+      return out;
+    }
+    sum = glay_unit_add(sum, glay_unit_from_raw(track->max, in->clamped), in->clamped);
+    sum = t > g->areas[i].start[1] ? glay_unit_add(sum, g->gap[1], in->clamped) : sum;
+  }
+  out.kind = GLAY_SIZE_DEFINITE;
+  out.value = sum;
+  return out;
+}
+
 /* Gather the items, place them and size the tracks. */
 static GLAY_Result prepare(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridInput * in, GLAY_Error * error) {
   const GLAY_Allocator * a = glay_step_allocator(step);
@@ -791,6 +835,9 @@ static GLAY_Result prepare(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridI
     if (glay_box_anonymous(b)) {
       continue; /* "always auto-placed" */
     }
+    if (g->items[i].ortho && (r = check_turned(g, in, &g->items[i], error)) != GLAY_OK) {
+      goto done;
+    }
     const GMARK_CSS_Property_Id ids[2][2] = {
         {p->grid_column_start, p->grid_column_end}, {p->grid_row_start, p->grid_row_end}};
     for (int x = 0; x < 2; x++) {
@@ -875,6 +922,12 @@ static GLAY_Result prepare(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridI
         (r = resolve_tracks(g, in, 0, basis, error)) != GLAY_OK ||
         (r = mark_wanted(g, step, 0, error)) != GLAY_OK) {
       goto done;
+    }
+    for (size_t i = 0; i < g->count; i++) {
+      if (g->items[i].ortho && in->content_block->kind == GLAY_SIZE_DEFINITE &&
+          fixed_rows(g, in, i).kind != GLAY_SIZE_DEFINITE) {
+        refuse_grid(g, "an orthogonal grid item in rows that are not fixed, under a definite height", "6");
+      }
     }
   }
 done:
@@ -1174,27 +1227,6 @@ static GLAY_Result ask_item(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_Grid
   g->asked = true;
   glay_step_layout(step, it->box, &g->space);
   return GLAY_OK;
-}
-
-/* The block size an item's inline size is found against before the rows are sized (CSS Grid 2, 12.1, step 1): its
-   rows' sizes where every one of them is fixed, else unknown. */
-static GLAY_Size fixed_rows(const GLAY_Grid * g, const GLAY_GridInput * in, size_t i) {
-  GLAY_Size out = {GLAY_SIZE_INDEFINITE, glay_unit_zero()};
-  GLAY_Unit sum = glay_unit_zero();
-  if (!g->tracks[1]) {
-    return out;
-  }
-  for (int32_t t = g->areas[i].start[1]; t < g->areas[i].end[1]; t++) {
-    const GLAY_GridTrack * track = &g->tracks[1][t];
-    if (track->fit_content || track->max_kind != GLAY_BREADTH_LENGTH) {
-      return out;
-    }
-    sum = glay_unit_add(sum, glay_unit_from_raw(track->max, in->clamped), in->clamped);
-    sum = t > g->areas[i].start[1] ? glay_unit_add(sum, g->gap[1], in->clamped) : sum;
-  }
-  out.kind = GLAY_SIZE_DEFINITE;
-  out.value = sum;
-  return out;
 }
 
 static GLAY_Result replaced_column(GLAY_Grid * g, const GLAY_GridInput * in, bool rows, GLAY_Error * error);
