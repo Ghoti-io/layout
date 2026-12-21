@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>replaced-ratio-only-shrink-to-fit</title>
+<meta name="spec" content="css-sizing-3 #intrinsic-contribution; CSS2 #inline-replaced-width">
+<meta name="assert" content="What a replaced box with a natural aspect ratio and no natural size contributes to a shrink-to-fit width.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; font: 10px/10px Ahem; }
+.w { display: inline-block; background: #ddd; line-height: 0; vertical-align: top; }
+img { display: block; background: #aca; }
+</style>
+<div style="width:300px"><div class=w id=a><img id=a1 src=/images/svg-ratio.svg></div></div>
+<div style="width:300px"><div class=w id=b><img id=b1 src=/images/svg-ratio.svg><span>XXXX</span></div></div>
+<div style="width:300px"><div id=c style="display:inline-flex;vertical-align:top"><img id=c1 src=/images/svg-ratio.svg></div></div>
+<div style="width:300px"><div class=w id=d style="height:40px"><img id=d1 src=/images/svg-ratio.svg style="height:100%"></div></div>
+<div style="width:300px"><div class=w id=e><img id=e1 src=/images/svg-ratio.svg style="height:40px"></div></div>
+<div style="width:300px"><div class=w id=h><img id=h1 src=/images/svg-ratio.svg style="min-width:30px"></div></div>
+<div style="width:300px;position:relative;height:200px"><div id=i style="position:absolute;background:#ddd"><img id=i1 src=/images/svg-ratio.svg></div></div>
+<div style="width:300px"><div class=w id=g><img id=g1 src=/images/svg-ratio.svg style="width:50%"></div></div>

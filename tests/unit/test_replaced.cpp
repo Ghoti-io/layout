@@ -388,6 +388,21 @@ TEST(AspectRatio, TheTransferInContributions) {
   EXPECT_EQ(l.at(p.el("#ib")).h, px(20));
 }
 
+// A ratio alone contributes nothing to a shrink-to-fit width, held to its min (CSS Sizing 3, 5.2; the corpus's
+// replaced-ratio-only-shrink-to-fit); beside text it then fills the width the text gave.
+TEST(Replaced, ARatioAloneContributesNothingToShrinkToFit) {
+  RPage p("<div><span id=a><img data-m='r2:1'></span></div><div><span id=b><img id=bi data-m='r2:1'>XXXX</span></div>"
+          "<div><span id=m><img data-m='r2:1' style='min-width:30px'></span></div>",
+      kBase + " span{display:inline-block} img{display:block}");
+  Context cx(p.p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_EQ(l.at(p.el("#a")).w, px(0));
+  EXPECT_EQ(l.at(p.el("#m")).w, px(30));
+  EXPECT_EQ(l.at(p.el("#bi")).w, l.at(p.el("#b")).w);
+  EXPECT_LT(l.at(p.el("#b")).w, px(300));
+}
+
 // An atomic inline that clips its overflow has no content-based minimum: the ratio holds.
 TEST(AspectRatio, AClippingBoxKeepsTheRatio) {
   RPage p("<div><span id=a>XX XX</span></div><div><span id=b>XX XX</span></div>",
@@ -892,18 +907,6 @@ TEST(Replaced, AsAnAtomicInline) {
   EXPECT_EQ(l.at(p.el("#ib")).w, px(40));
   EXPECT_EQ(l.at(p.el("#j")).w, px(20));
   EXPECT_EQ(l.at(p.el("#j")).h, px(10));
-}
-
-// A ratio alone inside a box being measured: its size depends on the container's, so it is contained in the default
-// object size (CSS Images 3, 5.2) for the contribution.
-TEST(Replaced, ARatioAloneInAShrinkToFitBox) {
-  RPage p("<span id=ib><img id=i data-m='r1:1'></span>", kBase + " #ib{display:inline-block}");
-  Context cx(p.p);
-  Laid l;
-  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
-  EXPECT_EQ(l.at(p.el("#ib")).w, px(150));
-  EXPECT_EQ(l.at(p.el("#i")).w, px(150));
-  EXPECT_EQ(l.at(p.el("#i")).h, px(150));
 }
 
 // 6.4: a replaced flex item of a ratio and no natural size (an image of a viewBox alone) takes the space its container has,

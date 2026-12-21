@@ -475,6 +475,7 @@ typedef struct Ax {
 
 typedef struct Sizer {
   Natural nat;
+  bool contribution; /* an intrinsic contribution is asked, not a used size */
   bool has_ratio;
   GLAY_Ratio ratio;
   bool ratio_border; /* the ratio is of the border box (an `aspect-ratio` `<ratio>` alone under border-box sizing) */
@@ -804,8 +805,9 @@ static void solve_sizes(Sizer * s, GLAY_Unit * cw, GLAY_Unit * ch) {
   /* Both `auto`: the natural size, what the ratio makes of one natural side, or for a ratio alone the containing block's
      inline size by the constraint equation of a block-level box (CSS 2 §10.3.2, its suggestion for the case it leaves
      undefined: "if the containing block's width does not itself depend on the replaced element's width"), the other side
-     through the ratio. Where that size does depend on it (an intrinsic contribution) the ratio is contained in the default
-     object size (CSS Images 3, 4.3). */
+     through the ratio. Where that size does depend on it (an intrinsic contribution) a ratio alone contributes nothing,
+     then held to its min and max, as both pinned browsers have it (the corpus's replaced-ratio-only-shrink-to-fit); in
+     any other place with no definite size the ratio is contained in the default object size (CSS Images 3, 4.3). */
   if (n->has_w && n->has_h) {
     w = n->w;
     h = n->h;
@@ -830,6 +832,9 @@ static void solve_sizes(Sizer * s, GLAY_Unit * cw, GLAY_Unit * ch) {
       h = v;
       w = through(s, 0, h);
     }
+  }
+  else if (s->has_ratio && !s->object_sized && s->contribution && !n->has_w && !n->has_h) {
+    w = h = glay_unit_zero();
   }
   else {
     w = intrinsic_in(s, 0, NULL);
@@ -883,6 +888,7 @@ static GLAY_Result sizer_init(const GLAY_FlowProps * props, const GLAY_Box * box
   }
   memset(s, 0, sizeof *s);
   s->clamped = clamped;
+  s->contribution = space->contribution != 0;
   /* The default object size is a natural size too: "the image and iframe will be twice as large as their default
      sizing" under `zoom: 2` (CSS Viewport 1's example). */
   s->dw = zoomed(rep->default_width, gmark_css_computed_effective_zoom(style), clamped);
