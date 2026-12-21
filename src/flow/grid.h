@@ -21,13 +21,15 @@
 /**
  * @file
  *
- * CSS Grid Layout 2: grid definition (7), placement (8) and the layout of a grid whose used tracks all have a fixed
- * size (design.md section 14). Three parts:
+ * CSS Grid Layout 2: grid definition (7), placement (8) and layout with track sizing (12) (design.md section 14). Four
+ * parts:
  *
  * * grid_tracks.c turns the computed track lists, `grid-template-areas` and the `grid-auto-*` lists of one axis into a
  *   GLAY_GridAxis: the explicit tracks and their sizing functions, the line names, the areas' line names.
  * * grid_place.c resolves line-based placement and runs the auto-placement algorithm over data only (no styles).
- * * grid.c is the container's algorithm: it places the items, sizes the tracks, and lays each item out in its area.
+ * * grid_size.c sizes the tracks of one axis from the contributions of the items in them, over data only.
+ * * grid.c is the container's algorithm: it places the items, asks them for their contributions, and lays each item out
+ *   in its area.
  *
  * Tracks and lines are in the container's logical axes: axis 0 is the columns (inline), axis 1 the rows (block).
  * A line number is relative to the first explicit line, 0.
@@ -171,6 +173,52 @@ void glay__grid_axis_free(const GLAY_Allocator * a, GLAY_GridAxis * axis);
 /** The sizing function of track `index` of the explicit grid (negative, or past it, for an implicit one). */
 const GLAY_GridSizing * glay__grid_sizing(const GLAY_GridAxis * axis, int64_t index);
 
+/* ---- track sizing (grid_size.c) ---- */
+
+/** A track of one axis as the sizing algorithm reads it (CSS Grid 2, 12.3): a percentage that cannot resolve is already
+    `auto`. Lengths are raw layout units. `base` is the result. */
+typedef struct GLAY_GridTrack {
+  uint8_t min_kind, max_kind; ///< GLAY_BreadthKind.
+  bool fit_content;           ///< `max` is the argument; `max_kind` is max-content.
+  bool collapsed;             ///< An empty `auto-fit` track: no size, and no gutter.
+  int64_t min, max;           ///< Where the kind is a length (or `fit_content`).
+  double factor;              ///< The flex factor, where `max_kind` is flex.
+  int64_t base, limit;
+} GLAY_GridTrack;
+
+/** What one item, or (for a subgrid) one of its items, asks of the tracks `start` to `start + span` of an axis: its outer
+    sizes. Where `automatic`, `minimum` is its content size suggestion, which the automatic minimum (6.6) takes only where
+    the tracks spanned say so, and `floor` is what it is otherwise. */
+typedef struct GLAY_GridContribution {
+  uint32_t start, span;
+  int64_t minimum, min_content, max_content, floor;
+  bool automatic;
+} GLAY_GridContribution;
+
+typedef enum {
+  GLAY_GRID_SIZE_AVAILABLE = 0, ///< Into a definite available space.
+  GLAY_GRID_SIZE_MIN_CONTENT,   ///< Under a min-content constraint.
+  GLAY_GRID_SIZE_MAX_CONTENT    ///< Under a max-content constraint, and in a size found from the content.
+} GLAY_GridConstraint;
+
+/** The container's content box in the axis, raw units. */
+typedef struct GLAY_GridSpace {
+  GLAY_GridConstraint constraint;
+  int64_t available;  ///< With ::GLAY_GRID_SIZE_AVAILABLE.
+  int64_t min, max;   ///< Its min and max sizes, read where the space is indefinite.
+  bool has_max;
+  int64_t gap;
+} GLAY_GridSpace;
+
+/** CSS Grid 2, 12.3 to 12.7: set every track's `base`. ::GLAY_ERR_LIMIT when the items' spans, each distinct area counted
+    once, sum past `work_limit`. */
+GLAY_Result glay__grid_size_tracks(const GLAY_Allocator * a, GLAY_GridTrack * tracks, uint32_t count,
+    const GLAY_GridContribution * items, size_t item_count, const GLAY_GridSpace * space, uint64_t work_limit,
+    GLAY_Error * error);
+
+/** The tracks and gutters' total. */
+int64_t glay__grid_tracks_total(const GLAY_GridTrack * tracks, uint32_t count, int64_t gap);
+
 /* ---- the container ---- */
 
 /** What the container's box gives the algorithm, all in its content box. */
@@ -181,6 +229,7 @@ typedef struct GLAY_GridInput {
   GLAY_Unit content_inline;        ///< The content inline size (zero while it is being found, `inline_indefinite`).
   bool inline_indefinite;
   const GLAY_Size * content_block; ///< The content block size where it is definite or imposed, or indefinite.
+  const GLAY_Size * containing_inline; ///< While measuring: what a percentage of the grid's inline size is of.
   GLAY_Unit pb_inline; ///< The inline border and padding, which a `box-sizing: border-box` width includes.
   GLAY_Unit min_block;
   bool has_max;
@@ -207,9 +256,11 @@ void glay__grid_item_area(const GLAY_Grid * state, size_t index, GLAY_Unit * inl
 size_t glay__grid_baseline_item(const GLAY_Grid * state, bool last, bool * item_last);
 /** The block size of the rows and their gaps. */
 GLAY_Unit glay__grid_block_extent(const GLAY_Grid * state);
-/** The columns and their gaps: the container's min-content and max-content inline size, where its tracks are fixed (zero
-    where the grid is refused, which its layout reports). */
-GLAY_Result glay__grid_measure(GLAY_ModeStep * step, const GLAY_GridInput * in, GLAY_Unit * size, GLAY_Error * error);
+/** The container's min-content and max-content inline sizes: the columns and gutters sized under each constraint (CSS
+    Grid 2, 5.2). Zero where the grid is refused, which its layout reports. Run on as glay__grid_run(): `*waiting` when
+    an item was asked for. */
+GLAY_Result glay__grid_measure(GLAY_Grid ** state, GLAY_ModeStep * step, const GLAY_GridInput * in, GLAY_Unit * min_content,
+    GLAY_Unit * max_content, bool * waiting, GLAY_Error * error);
 void glay__grid_free(const GLAY_Allocator * a, GLAY_Grid * state);
 
 #ifdef __cplusplus

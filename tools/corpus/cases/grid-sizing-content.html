@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-sizing-content</title>
+<meta name="spec" content="css-grid-2 #algo-init; css-grid-2 #algo-single-span-items">
+<meta name="assert" content="tracks sized by the items that lie in one of them: auto, min-content, max-content, minmax() and fit-content().">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.g { display: grid; width: 400px; margin-bottom: 4px; }
+
+</style>
+<div id=g1 class=g style='grid-template-columns:min-content max-content auto;'><div id=g1i0 style=''>XX X</div><div id=g1i1 style=''>XX X</div><div id=g1i2 style=''>XX X</div></div>
+<div id=g2 class=g style='grid-template-columns:minmax(min-content,max-content) minmax(100px,auto) minmax(auto,50px);'><div id=g2i0 style=''>XXX XX</div><div id=g2i1 style=''>X</div><div id=g2i2 style=''>XXX XX XXXX</div></div>
+<div id=g3 class=g style='grid-template-columns:fit-content(100px) fit-content(200px) 1fr;'><div id=g3i0 style=''>XX XXX XXXX</div><div id=g3i1 style=''>XX XX</div><div id=g3i2 style=''>X</div></div>
+<div id=g4 class=g style='grid-template-columns:fit-content(30px) fit-content(50%) auto;'><div id=g4i0 style=''>XXXX X</div><div id=g4i1 style=''>XX XXXXXXXXXXXXXXX</div><div id=g4i2 style=''></div></div>
+<div id=g5 class=g style='grid-template-columns:auto auto;'><div id=g5i0 style='margin:0 7px;padding:0 3px;border:2px solid'>XX</div><div id=g5i1 style='width:90px'>X</div></div>
+<div id=g6 class=g style='grid-template-columns:min-content min-content;'><div id=g6i0 style='min-width:70px'>X</div><div id=g6i1 style='max-width:25px'>XXXX XX</div></div>
+<div id=g7 class=g style='grid-template-columns:max-content max-content;'><div id=g7i0 style='width:50%'>XXXX</div><div id=g7i1 style='min-width:50%'>XX</div></div>
+<div id=g8 class=g style='grid-template-columns:auto auto;'><div id=g8i0 style='padding-left:10%'>XX</div><div id=g8i1 style='margin-left:-30px'>X</div></div>
+<div id=g9 class=g style='grid-template-columns:minmax(max-content,10px) minmax(min-content,10px) minmax(30px,min-content);'><div id=g9i0 style=''>XX X</div><div id=g9i1 style=''>XX X</div><div id=g9i2 style=''>XXXX</div></div>

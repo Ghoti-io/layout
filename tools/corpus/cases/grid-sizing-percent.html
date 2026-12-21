@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-sizing-percent</title>
+<meta name="spec" content="css-grid-2 #track-sizes; css-grid-2 #algo-grid-sizing; css-align-3 #column-row-gap">
+<meta name="assert" content="percentage tracks and gaps, in definite and in indefinite grids.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.g { display: grid; width: 400px; margin-bottom: 4px; }
+
+</style>
+<div id=g1 class=g style='grid-template-columns:25% 50%;column-gap:10%'><div id=g1i0 style=''>X</div><div id=g1i1 style=''>X</div></div>
+<div id=g2 class=g style='grid-template-columns:50% auto;width:max-content'><div id=g2i0 style=''>XX</div><div id=g2i1 style=''>XXXX</div></div>
+<div id=g3 class=g style='grid-template-columns:minmax(10%,1fr) fit-content(20%);'><div id=g3i0 style=''>XX</div><div id=g3i1 style=''>XXXXXXXX XX</div></div>
+<div id=g4 class=g style='grid-template-columns:auto auto;width:max-content;column-gap:10%'><div id=g4i0 style=''>XXXX</div><div id=g4i1 style=''>XXXX</div></div>
+<div id=g5 class=g style='grid-template-rows:50% 25%;height:200px;row-gap:5%'><div id=g5i0 style=''>X</div><div id=g5i1 style=''>X</div></div>
+<div id=g6 class=g style='grid-template-rows:50% auto'><div id=g6i0 style=''>X</div><div id=g6i1 style=''>XXX XXX XXX XXX XXX XXX XXX XXX XXX</div></div>
+<div id=g7 class=g style='grid-template-rows:200% auto'><div id=g7i0 style=''>X</div><div id=g7i1 style=''>X</div></div>
+<div id=g8 class=g style='grid-template-rows:auto auto;row-gap:10%'><div id=g8i0 style=''>X</div><div id=g8i1 style=''>X</div></div>
+<div id=g9 class=g style='grid-auto-rows:40px;row-gap:50%'><div id=g9i0 style=''>X</div><div id=g9i1 style=''>X</div><div id=g9i2 style=''>X</div></div>
+<div id=g10 class=g style='grid-template-rows:50% 1fr;min-height:100px'><div id=g10i0 style=''>X</div><div id=g10i1 style=''>X</div></div>
+<div id=g11 class=g style='grid-template-rows:fit-content(50%) auto'><div id=g11i0 style=''>X X X X X X X X X X X X X X X X X X X X X X</div><div id=g11i1 style=''>X</div></div>

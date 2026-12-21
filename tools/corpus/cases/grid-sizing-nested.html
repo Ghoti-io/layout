@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-sizing-nested</title>
+<meta name="spec" content="css-grid-2 #intrinsic-sizes; css-grid-2 #algo-content">
+<meta name="assert" content="grid containers inside grids, inline blocks, flex containers and intrinsic widths.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.g { display: grid; width: 400px; margin-bottom: 4px; }
+
+</style>
+<div id=g1 class=g style='grid-template-columns:auto auto;width:max-content'><div id=g1i0 style='display:grid;grid-template-columns:auto auto'><div id=n1a>XX X</div><div id=n1b>XXXX</div></div><div id=g1i1 style=''>XXX</div></div>
+<div id=g2 class=g style='grid-template-columns:1fr auto;'><div id=g2i0 style='display:grid;grid-template-columns:1fr 1fr'><div id=n2a>XX X</div><div id=n2b>XXXX</div></div><div id=g2i1 style=''>XXX XXXX XX XXXXX XX XXX</div></div>
+<div style='display:inline-block'><div id=g3 class=g style='grid-template-columns:auto auto;width:auto'><div id=g3i0 style=''>X</div><div id=g3i1 style=''>X</div></div></div>
+<div style='width:min-content'><div id=g4 class=g style='grid-template-columns:min-content max-content;width:auto'><div id=g4i0 style=''>XX XXX</div><div id=g4i1 style=''>XX XXX</div></div></div>
+<div style='width:max-content'><div id=g5 class=g style='grid-template-columns:auto 1fr;width:auto'><div id=g5i0 style=''>XX XXX</div><div id=g5i1 style=''>XX XXX</div></div></div>
+<div style='display:flex'><div id=g6 class=g style='grid-template-columns:auto auto;width:auto'><div id=g6i0 style=''>XXXXX</div><div id=g6i1 style=''>XX</div></div></div>
+<div id=g7 class=g style='grid-template-columns:repeat(auto-fit,minmax(100px,1fr));column-gap:10px;width:410px'><div id=g7i0 style=''>X</div><div id=g7i1 style=''>X</div></div>
+<div id=g8 class=g style='grid-template-columns:repeat(auto-fill,minmax(100px,1fr));column-gap:10px;width:410px'><div id=g8i0 style=''>X</div><div id=g8i1 style=''>X</div></div>
+<div id=g9 class=g style='grid-template-columns:repeat(auto-fit,minmax(auto,100px));'><div id=g9i0 style=''>X</div><div id=g9i1 style=''>X</div></div>
+<div id=g10 class=g style='grid-template-columns:repeat(3,minmax(min-content,1fr));'><div id=g10i0 style=''>XXXXXXXXXX</div><div id=g10i1 style=''>X</div><div id=g10i2 style=''>X</div></div>

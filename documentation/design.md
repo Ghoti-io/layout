@@ -4935,7 +4935,7 @@ several times. Each answer is cached on the key of §4, and nesting must not mak
 the work grow exponentially: tests count the layouts of nests of flex
 containers, linear in the depth where a stretch gives each item the size it has,
 and no more than quadratic where every level lays its item out again (§12, the
-result cache). A nest of grids is to be held the same way when it is built.
+result cache). Nests of grids are held the same way.
 
 **Exact arithmetic, and who gets the odd unit.** Free space, flexible lengths,
 `fr` sizes and the increases for spanning items are computed in layout units
@@ -5100,22 +5100,30 @@ browsers differ).
 count, `auto-fill` or `auto-fit`, the implicit line names of areas, every form of
 the placement properties, `grid-auto-flow` and `grid-auto-rows` and `-columns`,
 `order`, and gaps. Placement is data over data (`src/flow/grid_place.c`): it
-reads line names and each item's lines and writes each item's tracks. Tracks of
-a fixed length are sized; an item is laid out in its area, its width as a block's
-there and, with an automatic height, stretched to it; the container's baselines
-are those of CSS Grid 2, `#grid-baselines` (both pinned browsers synthesize the
+reads line names and each item's lines and writes each item's tracks. Track
+sizing is CSS Grid 2's algorithm (12.3 to 12.7) over data too
+(`src/flow/grid_size.c`): one axis's tracks, and for each item the columns or
+rows it lies in and what it asks of them (its minimum, min-content and
+max-content contributions), so a subgrid's items are further entries of the
+same list. `src/flow/grid.c` runs 12.1's order, asking each item for a measure
+(columns) or a layout at its width (rows), measuring it again once the rows are
+known and sizing columns and rows once more where that changes a column
+contribution. A percentage track or gap of an indefinite size is `auto` or zero
+while the size is found and then of it; a `repeat()` counted while the grid is
+measured reads a percentage `min-width` or `max-width` where the containing
+block's size is known. The container's min-content and max-content widths are
+its columns under each constraint.
+
+The baselines of a grid are those of CSS Grid 2, `#grid-baselines` (both pinned browsers synthesize the
 first baseline from the first item even where a later item of its row has one;
 the text is followed).
 
-Refused by name until what answers them is built: a track sized by its content, a
-flex factor, a percentage or a growing `minmax()`; a percentage gap; `subgrid`;
+Refused by name until what answers them is built: `subgrid`;
 the box alignment properties on the container or an item; auto margins on an
 item; replaced, orthogonal and sticky items and `aspect-ratio`; keyword sizes of
 an item; a scrolling or contained grid container and `margin-trim`; an
 absolutely positioned child and grid placement of an absolutely positioned box;
-a grid fieldset and a grid pseudo-element; and `repeat(auto-fill)` with a
-percentage `min-width` or `max-width` where the grid is not a stretched block,
-whose size a measure of it could not read.
+a grid fieldset and a grid pseudo-element.
 
 Placement allocates one bit a cell of the implicit grid and is held to
 `max_grid_tracks`, `max_grid_cells` and a work budget of four times the cell
@@ -5123,6 +5131,14 @@ limit, past which the layout fails by the limit. Dense packing resumes each
 search where the last one for the same span ended. On an x86-64 desktop,
 60,000 items are placed in under 10 ms where their spans are alike, and
 16,000 items of mixed spans densely packed in about 110 ms.
+
+Track sizing counts items that lie in the same tracks once, and fails by the
+limit where the spans of the distinct areas of an axis, summed, pass a quarter
+of the cell limit (some two or three seconds of sizing on such a desktop). Its
+passes ask each item at most two measures and two layouts before the grid's
+own layout of it, which the result cache holds to a count linear in the depth
+of a nest of grids, and at most quadratic where every level lays its items out
+at a size they did not have.
 
 **The implicit grid is clamped** as CSS Grid 2 allows (`#overlarge-grids`),
 at Chromium's limit of 10,000,000 tracks each way from the explicit grid

@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-sizing-minimum</title>
+<meta name="spec" content="css-grid-2 #min-size-auto; css-grid-2 #algo-single-span-items">
+<meta name="assert" content="the automatic minimum and the minimum contribution of items.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.g { display: grid; width: 400px; margin-bottom: 4px; }
+
+</style>
+<div id=g1 class=g style='grid-template-columns:1fr 1fr;width:200px'><div id=g1i0 style=''>XXXXXXXXXXXXXXX</div><div id=g1i1 style=''>X</div></div>
+<div id=g2 class=g style='grid-template-columns:1fr 1fr;width:200px'><div id=g2i0 style='min-width:0'>XXXXXXXXXXXXXXX</div><div id=g2i1 style=''>X</div></div>
+<div id=g3 class=g style='grid-template-columns:1fr 1fr;width:200px'><div id=g3i0 style='overflow:hidden'>XXXXXXXXXXXXXXX</div><div id=g3i1 style=''>X</div></div>
+<div id=g4 class=g style='grid-template-columns:auto auto;width:100px'><div id=g4i0 style=''>XXXXXXXXX</div><div id=g4i1 style=''>XXXXXXXXX</div></div>
+<div id=g5 class=g style='grid-template-columns:auto auto;width:100px'><div id=g5i0 style='min-width:0'>XXXXXXXXX</div><div id=g5i1 style=''>XXXXXXXXX</div></div>
+<div id=g6 class=g style='grid-template-columns:minmax(auto,50px) auto;width:100px'><div id=g6i0 style=''>XXXXXXXXX</div><div id=g6i1 style=''>X</div></div>
+<div id=g7 class=g style='grid-template-columns:1fr 1fr;width:200px'><div id=g7i0 style='grid-column:1/3'>XXXXXXXXXXXXXXX</div></div>
+<div id=g8 class=g style='grid-template-columns:auto auto;width:200px'><div id=g8i0 style='grid-column:1/3'>XXXXXXXXXXXXXXX</div></div>
+<div id=g9 class=g style='grid-template-columns:auto auto;width:200px'><div id=g9i0 style='width:300px'></div><div id=g9i1 style=''>X</div></div>
+<div id=g10 class=g style='grid-template-columns:auto auto;width:80px'><div id=g10i0 style='max-width:60px'>XXXXXXXXX</div><div id=g10i1 style=''>X</div></div>
+<div id=g11 class=g style='grid-template-columns:auto auto;width:100px'><div id=g11i0 style='min-width:150px'>X</div><div id=g11i1 style=''>X</div></div>
+<div id=g12 class=g style='grid-template-columns:minmax(0,auto) auto;width:100px'><div id=g12i0 style=''>XXXXXXXXX</div><div id=g12i1 style=''>X</div></div>
+<div id=g13 class=g style='grid-template-columns:auto;width:100px'><div id=g13i0 style='margin:0 5px;border:3px solid;padding:0 4px'>XXXXXXXXX</div></div>

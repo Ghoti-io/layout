@@ -323,12 +323,6 @@ TEST(Grid, Refusals) {
     const char * item;
     const char * feature;
   } cases[] = {
-      {"", "", "a grid track sized by its content or a flex factor"},
-      {"grid-template-columns:1fr;grid-auto-rows:10px", "", "a grid track sized by its content or a flex factor"},
-      {"grid-template-columns:minmax(10px,20px);grid-auto-rows:10px", "", "a minmax() grid track that can grow"},
-      {"grid-template-columns:fit-content(10px);grid-auto-rows:10px", "", "a grid track sized by its content or a flex factor"},
-      {"grid-template-columns:50%;grid-auto-rows:10px", "", "a percentage grid track"},
-      {"grid-template-columns:10px;grid-auto-rows:10px;column-gap:5%", "", "a percentage grid gap"},
       {"grid-template-columns:subgrid;grid-auto-rows:10px", "", "grid-template: subgrid"},
       {"justify-content:center", "", "justify-content or align-content on a grid container"},
       {"align-items:center", "", "justify-items or align-items on a grid container"},
@@ -368,8 +362,195 @@ TEST(Grid, Refusals) {
   }
 }
 
+namespace {
+
+// Tracks of one sizing each, run through the sizing algorithm alone; the sizes in raw units.
+GLAY_GridTrack sized(uint8_t min_kind, uint8_t max_kind, int64_t min = 0, int64_t max = 0, double factor = 0) {
+  GLAY_GridTrack t{};
+  t.min_kind = min_kind;
+  t.max_kind = max_kind;
+  t.min = min;
+  t.max = max;
+  t.factor = factor;
+  return t;
+}
+
+GLAY_GridTrack auto_track() {
+  return sized(GLAY_BREADTH_AUTO, GLAY_BREADTH_AUTO);
+}
+
+GLAY_GridContribution asks(uint32_t start, uint32_t span, int64_t min_content, int64_t max_content) {
+  GLAY_GridContribution c{};
+  c.start = start;
+  c.span = span;
+  c.minimum = c.min_content = min_content;
+  c.max_content = max_content;
+  return c;
+}
+
+std::vector<int64_t> size_tracks(std::vector<GLAY_GridTrack> t, const std::vector<GLAY_GridContribution> & items,
+    GLAY_GridConstraint constraint, int64_t available = 0, GLAY_Result expect = GLAY_OK, uint64_t work = 1u << 20) {
+  GLAY_GridSpace space{};
+  space.constraint = constraint;
+  space.available = available;
+  GLAY_Error e{};
+  EXPECT_EQ(glay__grid_size_tracks(glay_allocator_default(), t.data(), static_cast<uint32_t>(t.size()), items.data(),
+                items.size(), &space, work, &e),
+      expect);
+  std::vector<int64_t> out;
+  for (const auto & track : t) {
+    out.push_back(track.base);
+  }
+  return out;
+}
+
+using Sizes = std::vector<int64_t>;
+
+} // namespace
+
+// A share that does not divide goes by each track's exact position, floored: in the stretch of auto tracks, in the space
+// of a spanning item, in maximizing and in flexible tracks.
+TEST(GridSizing, Remainders) {
+  const std::vector<GLAY_GridTrack> three(3, auto_track());
+  EXPECT_EQ(size_tracks(three, {}, GLAY_GRID_SIZE_AVAILABLE, 100), (Sizes{33, 33, 34}));
+  EXPECT_EQ(size_tracks(three, {asks(0, 3, 101, 101)}, GLAY_GRID_SIZE_MIN_CONTENT), (Sizes{33, 34, 34}));
+  const std::vector<GLAY_GridTrack> fixed(3, sized(GLAY_BREADTH_LENGTH, GLAY_BREADTH_LENGTH, 0, 1000));
+  EXPECT_EQ(size_tracks(fixed, {}, GLAY_GRID_SIZE_AVAILABLE, 200), (Sizes{66, 67, 67}));
+  const std::vector<GLAY_GridTrack> fr(3, sized(GLAY_BREADTH_AUTO, GLAY_BREADTH_FLEX, 0, 0, 1));
+  EXPECT_EQ(size_tracks(fr, {}, GLAY_GRID_SIZE_AVAILABLE, 100), (Sizes{33, 33, 34}));
+}
+
+// 12.5.1: a track is frozen at its growth limit and the rest grow on; past every limit, only into tracks whose maximum is
+// sized by content.
+TEST(GridSizing, LimitsAndBeyond) {
+  // An item of 10 in one track freezes it at 10 in the spanning item's share of 100; the other takes 90.
+  const std::vector<GLAY_GridTrack> two(2, sized(GLAY_BREADTH_MIN_CONTENT, GLAY_BREADTH_MAX_CONTENT));
+  EXPECT_EQ(size_tracks(two, {asks(0, 1, 10, 10), asks(0, 2, 30, 100)}, GLAY_GRID_SIZE_MAX_CONTENT), (Sizes{10, 90}));
+  EXPECT_EQ(size_tracks(two, {asks(0, 1, 10, 10), asks(0, 2, 30, 100)}, GLAY_GRID_SIZE_MIN_CONTENT), (Sizes{10, 20}));
+  // fit-content() takes no more than its argument from a spanning item; the other track takes what is left.
+  std::vector<GLAY_GridTrack> fit = {sized(GLAY_BREADTH_AUTO, GLAY_BREADTH_MAX_CONTENT, 0, 40), auto_track()};
+  fit[0].fit_content = true;
+  EXPECT_EQ(size_tracks(fit, {asks(0, 2, 10, 300)}, GLAY_GRID_SIZE_MAX_CONTENT), (Sizes{40, 260}));
+  // The automatic minimum spans no flexible track, and is within fixed maximums.
+  GLAY_GridContribution word = asks(0, 2, 200, 200);
+  word.automatic = true;
+  word.floor = 5;
+  const std::vector<GLAY_GridTrack> flex(2, sized(GLAY_BREADTH_AUTO, GLAY_BREADTH_FLEX, 0, 0, 1));
+  EXPECT_EQ(size_tracks(flex, {word}, GLAY_GRID_SIZE_AVAILABLE, 50), (Sizes{25, 25}));
+  const std::vector<GLAY_GridTrack> capped(2, sized(GLAY_BREADTH_AUTO, GLAY_BREADTH_LENGTH, 0, 30));
+  EXPECT_EQ(size_tracks(capped, {word}, GLAY_GRID_SIZE_AVAILABLE, 0), (Sizes{30, 30}));
+}
+
+// 12.7: flex factors summing to less than one leave space; a track whose base is larger than its share is taken out.
+TEST(GridSizing, FlexibleTracks) {
+  const uint8_t a = GLAY_BREADTH_AUTO, f = GLAY_BREADTH_FLEX;
+  EXPECT_EQ(size_tracks({sized(a, f, 0, 0, 0.25), sized(a, f, 0, 0, 0.25)}, {}, GLAY_GRID_SIZE_AVAILABLE, 400),
+      (Sizes{100, 100}));
+  EXPECT_EQ(size_tracks({sized(a, f, 0, 0, 1), sized(a, f, 0, 0, 1)}, {asks(0, 1, 300, 300)}, GLAY_GRID_SIZE_AVAILABLE, 400),
+      (Sizes{300, 100}));
+  // Under a max-content constraint the largest share any track or item needs.
+  EXPECT_EQ(size_tracks({sized(a, f, 0, 0, 1), sized(a, f, 0, 0, 3)}, {asks(0, 1, 80, 80), asks(1, 1, 60, 60)},
+                GLAY_GRID_SIZE_MAX_CONTENT),
+      (Sizes{80, 240}));
+}
+
+// The spans of distinct areas are bounded; items alike count once.
+TEST(GridSizing, WorkLimit) {
+  const std::vector<GLAY_GridTrack> t(100, auto_track());
+  std::vector<GLAY_GridContribution> same(100000, asks(0, 100, 10, 10));
+  size_tracks(t, same, GLAY_GRID_SIZE_MAX_CONTENT, 0, GLAY_OK, 100);
+  std::vector<GLAY_GridContribution> distinct;
+  for (uint32_t i = 0; i < 50; i++) {
+    distinct.push_back(asks(i, 50, 10, 10));
+  }
+  size_tracks(t, distinct, GLAY_GRID_SIZE_MAX_CONTENT, 0, GLAY_ERR_LIMIT, 100);
+}
+
+// The columns from their items, then the rows from the items at those widths; an automatic height is the rows'.
+TEST(Grid, ContentSizedTracks) {
+  GridPage f("<div id=g class=g style='grid-template-columns:auto 1fr min-content'><div id=a>XX</div>"
+             "<div id=b>XXXX XXXX XXXX XXXX</div><div id=c>X X</div></div>");
+  ASSERT_EQ(f.status, GLAY_OK);
+  EXPECT_TRUE(f.cx.refused.features.empty()) << f.cx.refused.features[0];
+  EXPECT_EQ(f.at("#a"), (Rect{0, 0, px(40), px(40)}));
+  EXPECT_EQ(f.at("#b"), (Rect{px(40), 0, px(240), px(40)}));
+  EXPECT_EQ(f.at("#c"), (Rect{px(280), 0, px(20), px(40)}));
+  EXPECT_EQ(f.at("#g"), (Rect{0, 0, px(300), px(40)}));
+}
+
+// A grid's min-content and max-content widths are its columns under each constraint.
+TEST(Grid, IntrinsicWidths) {
+  for (const auto & c : {std::pair<const char *, int>{"min-content", 120}, {"max-content", 180}}) {
+    GridPage f("<div id=g class=g style='width:" + std::string(c.first) +
+               ";grid-template-columns:auto auto'><div>XXXX XX</div><div>XX</div></div>");
+    ASSERT_EQ(f.status, GLAY_OK);
+    EXPECT_EQ(f.at("#g").w, px(c.second)) << c.first;
+  }
+}
+
+// 7.2.1: a percentage row of a grid with an automatic height is `auto` while the height is found, then of that height.
+TEST(Grid, PercentagesOfAnIndefiniteSize) {
+  GridPage f("<div id=g class=g style='grid-template-rows:50% auto;grid-template-columns:100px'><div id=a>X</div>"
+             "<div id=b>X<br>X<br>X</div></div>");
+  ASSERT_EQ(f.status, GLAY_OK);
+  EXPECT_EQ(f.at("#g").h, px(80));
+  EXPECT_EQ(f.at("#a").h, px(40));
+  EXPECT_EQ(f.at("#b"), (Rect{0, px(40), px(100), px(60)}));
+}
+
+// E2: nested grids cost in proportion to their depth, not twice as much a level.
+TEST(Grid, NestedContainersAreLinearInTheirDepth) {
+  for (const char * style : {"", "grid-template-columns:1fr auto", "grid-template-rows:1fr;min-height:400px"}) {
+    uint64_t layouts[3], measures[3];
+    for (int k = 0; k < 3; k++) {
+      std::string body = "XX";
+      for (int i = 0; i < 6 * (k + 1); i++) {
+        body = std::string("<div class=g style='width:auto;") + style + "'>" + body + "</div>";
+      }
+      GridPage f(body);
+      ASSERT_EQ(f.status, GLAY_OK);
+      layouts[k] = glay_context_stats(f.cx.c).layouts;
+      measures[k] = glay_context_stats(f.cx.c).measures;
+    }
+    printf("[%s] layouts %llu %llu %llu measures %llu %llu %llu\n", style, (unsigned long long)layouts[0],
+        (unsigned long long)layouts[1], (unsigned long long)layouts[2], (unsigned long long)measures[0],
+        (unsigned long long)measures[1], (unsigned long long)measures[2]);
+    EXPECT_EQ(layouts[2] - layouts[1], layouts[1] - layouts[0]) << style;
+    EXPECT_EQ(measures[2] - measures[1], measures[1] - measures[0]) << style;
+  }
+}
+
+// Where every level lays its items out at a size they did not have (a taller sibling, a percentage below the nest, a
+// nest in a flexible row), each box keeps what it was asked before and the cost stays within the square of the depth.
+TEST(Grid, NestedContainersAreNotExponential) {
+  for (int shape = 0; shape < 4; shape++) {
+    const int depth = 12;
+    std::string body = shape == 1 ? "<div style='height:50%'></div>" : "XX";
+    for (int i = 0; i < depth; i++) {
+      const std::string size = std::to_string(30 * (i + 2));
+      if (shape == 2) {
+        body = "<div class=g style='width:auto;grid-template-rows:" + size + "px;grid-template-columns:auto'>" + body + "</div>";
+      }
+      else if (shape == 3) {
+        body = std::string("<div style='display:") + (i % 2 ? "flex" : "grid;grid-template-columns:auto auto") + "'><div style='height:" +
+               size + "px'></div>" + body + "</div>";
+      }
+      else {
+        body = "<div class=g style='width:auto;grid-template-columns:auto auto'><div style='height:" + size + "px'></div>" +
+               body + "</div>";
+      }
+    }
+    GridPage f(body);
+    ASSERT_EQ(f.status, GLAY_OK);
+    const uint64_t layouts = glay_context_stats(f.cx.c).layouts, measures = glay_context_stats(f.cx.c).measures;
+    printf("shape %d: layouts %llu measures %llu\n", shape, (unsigned long long)layouts, (unsigned long long)measures);
+    EXPECT_LE(layouts, 4u * depth * depth) << shape;
+    EXPECT_LE(measures, 4u * depth * depth) << shape;
+  }
+}
+
 // 7.2.3.2, a grid measured for its contribution: the repetitions fill its `width` held by `max-width`, less padding
-// and border under border-box; with a percentage that a measure cannot resolve, it is refused.
+// and border under border-box.
 TEST(Grid, MeasuredAutoRepeat) {
   const std::string grid = "<div style='display:inline-block'><div id=g style='display:grid;grid-template-columns:repeat(auto-fill,100px);"
                            "grid-auto-rows:10px;";
@@ -385,15 +566,17 @@ TEST(Grid, MeasuredAutoRepeat) {
     EXPECT_EQ(f.at("#g").w, c.width * 64) << c.style;
     EXPECT_EQ(f.at("#a").w, 100 * 64) << c.style;
   }
-  // Sized by a keyword against a percentage, the repetitions depend on what the measure could not read.
-  for (const char * box : {"<div style='width:600px'>", "<div style='display:flex'>"}) {
-    const char * width = std::string(box).find("600px") != std::string::npos ? "width:max-content;" : "";
-    GridPage f(box + std::string("<div style='display:grid;grid-template-columns:repeat(auto-fill,100px);") + width +
-               "max-width:50%'></div></div>");
-    ASSERT_FALSE(f.cx.refused.features.empty()) << box;
-    EXPECT_EQ(f.cx.refused.features[0], "repeat(auto-fill) with a percentage min-width or max-width on a grid not stretched (6)")
-        << box;
-  }
+  // A percentage is of the containing block where the measure knows it, and none where it is cyclic.
+  GridPage f("<div style='width:600px'><div id=d style='display:grid;grid-template-columns:repeat(auto-fill,100px);"
+             "grid-auto-rows:10px;width:max-content;max-width:50%'><div id=d0 style='grid-column:-2'></div></div>"
+             "<div style='display:inline-block'><div id=a style='display:grid;grid-template-columns:repeat(auto-fill,100px);"
+             "grid-auto-rows:10px;max-width:50%'><div id=a0 style='grid-column:-2'></div></div></div></div>");
+  ASSERT_EQ(f.status, GLAY_OK);
+  EXPECT_TRUE(f.cx.refused.features.empty()) << f.cx.refused.features[0];
+  EXPECT_EQ(f.at("#d").w, px(300));
+  EXPECT_EQ(f.at("#d0").x, px(200));
+  EXPECT_EQ(f.at("#a").w, px(50));
+  EXPECT_EQ(f.at("#a0").w, px(100));
 }
 
 // CSS Grid 2, 10.6: the first baseline is that of the first item in grid order, in the first row with items, that has

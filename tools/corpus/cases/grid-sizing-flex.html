@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-sizing-flex</title>
+<meta name="spec" content="css-grid-2 #algo-flex-tracks; css-grid-2 #algo-find-fr-size; css-grid-2 #algo-spanning-flex-items">
+<meta name="assert" content="flexible tracks: shares, sums below one, bases larger than a share, spanning items, indefinite free space.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.g { display: grid; width: 400px; margin-bottom: 4px; }
+
+</style>
+<div id=g1 class=g style='grid-template-columns:1fr 2fr 1fr;'><div id=g1i0 style=''>X</div><div id=g1i1 style=''>X</div><div id=g1i2 style=''>X</div></div>
+<div id=g2 class=g style='grid-template-columns:0.25fr 0.25fr;'><div id=g2i0 style=''>X</div><div id=g2i1 style=''>X</div></div>
+<div id=g3 class=g style='grid-template-columns:1fr 1fr 100px;'><div id=g3i0 style=''>XXXXXXXXXXXX</div><div id=g3i1 style=''>X</div><div id=g3i2 style=''>X</div></div>
+<div id=g4 class=g style='grid-template-columns:minmax(0,1fr) minmax(0,1fr);'><div id=g4i0 style=''>XXXXXXXXXXXX</div><div id=g4i1 style=''>X</div></div>
+<div id=g5 class=g style='grid-template-columns:minmax(50px,1fr) 2fr;width:390px'><div id=g5i0 style=''>X</div><div id=g5i1 style=''>X</div></div>
+<div id=g6 class=g style='grid-template-columns:auto 1fr auto;'><div id=g6i0 style=''>XX</div><div id=g6i1 style=''>XX</div><div id=g6i2 style=''>XXX</div></div>
+<div id=g7 class=g style='grid-template-columns:1fr 2fr;width:max-content'><div id=g7i0 style='grid-column:1/3'>XXXXXXXXX</div></div>
+<div id=g8 class=g style='grid-template-columns:1fr 3fr;width:max-content'><div id=g8i0 style=''>XXXX</div><div id=g8i1 style=''>XXXX</div></div>
+<div id=g9 class=g style='grid-template-columns:0.5fr 1.5fr;width:max-content'><div id=g9i0 style=''>XXXX</div><div id=g9i1 style=''>XXXXXX</div></div>
+<div id=g10 class=g style='grid-template-columns:0.2fr 0.3fr;width:max-content'><div id=g10i0 style=''>XXXX</div><div id=g10i1 style=''>XXXXXX</div></div>
+<div id=g11 class=g style='grid-template-columns:1fr 1fr;width:min-content'><div id=g11i0 style=''>XX XXX</div><div id=g11i1 style=''>X</div></div>
+<div id=g12 class=g style='grid-template-columns:auto 1fr 1fr;width:max-content'><div id=g12i0 style='grid-column:1/4'>XXXXXXXXXXXXXXX</div></div>
+<div id=g13 class=g style='grid-template-columns:1fr 1fr;width:max-content;min-width:300px'><div id=g13i0 style=''>XXXX</div></div>
+<div id=g14 class=g style='grid-template-columns:1fr 1fr;width:max-content;max-width:100px'><div id=g14i0 style=''>XXXXXXXXXX</div></div>
+<div id=g15 class=g style='grid-template-rows:1fr 2fr;height:90px'><div id=g15i0 style=''>X</div><div id=g15i1 style=''>X</div></div>
+<div id=g16 class=g style='grid-template-rows:1fr 1fr'><div id=g16i0 style=''>X</div><div id=g16i1 style=''>X X X X X X X X X X X X X X X X X X X X X X</div></div>
+<div id=g17 class=g style='grid-template-rows:1fr 2fr;min-height:120px'><div id=g17i0 style=''>X</div><div id=g17i1 style=''>X</div></div>
+<div id=g18 class=g style='grid-template-rows:1fr 1fr;max-height:30px'><div id=g18i0 style=''>X</div><div id=g18i1 style=''>X</div></div>
+<div id=g19 class=g style='grid-template-columns:100px 1fr;column-gap:10px'><div id=g19i0 style=''>X</div><div id=g19i1 style='grid-column:2'>XXXX XXXX XXXX XXXX XXXX</div></div>

@@ -3901,6 +3901,7 @@ static void grid_input(const GLAY_BlockModeData * data, GLAY_ModeStep * step, Bl
   in->pb_inline = glay_unit_add(glay_unit_add(l->padding.inline_start, l->padding.inline_end, &l->clamped),
       glay_unit_add(l->border.inline_start, l->border.inline_end, &l->clamped), &l->clamped);
   in->content_block = &l->content_block;
+  in->containing_inline = l->orthogonal ? &glay_step_space(step)->percent_block : &glay_step_space(step)->percent_inline;
   in->min_block = l->min_block;
   in->has_max = l->has_max;
   in->max_block = l->max_block;
@@ -4001,14 +4002,6 @@ static GLAY_Result measure_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
       l->child = NULL;
     }
     else if (data->grid) {
-      /* CSS Grid 2, 5.2: the sum of its columns, which fixed tracks make its min-content and max-content alike. */
-      GLAY_GridInput in;
-      GLAY_Unit size;
-      grid_input(data, step, l, true, &in);
-      if ((r = glay__grid_measure(step, &in, &size, error)) != GLAY_OK) {
-        return r;
-      }
-      l->acc.min_content = l->acc.max_content = size;
       l->child = NULL;
     }
     else if (data->flex) {
@@ -4064,6 +4057,9 @@ static GLAY_Result measure_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
   }
   else if (*state == 20) {
     /* A flex item of the container's trial run answered (flex_cross_trial()). */
+  }
+  else if (*state == 21) {
+    /* A grid item answered the measure of its container. */
   }
   else if (*state == 8) {
     /* Its own layout at one of its intrinsic sizes: whether the `auto` scrollbar shows there. */
@@ -4214,6 +4210,19 @@ static GLAY_Result measure_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
     if (r2 != GLAY_OK) {
       return r2;
     }
+  }
+  if (data->grid && !l->contain_inline) {
+    /* CSS Grid 2, 5.2: the sum of its columns and gutters under each constraint. */
+    GLAY_GridInput in;
+    GLAY_Unit min, max;
+    bool asked;
+    grid_input(data, step, l, true, &in);
+    *glay_step_state(step) = 21;
+    if ((r = glay__grid_measure(&l->grid, step, &in, &min, &max, &asked, error)) != GLAY_OK || asked) {
+      return r;
+    }
+    l->acc.min_content = min;
+    l->acc.max_content = max;
   }
   if (l->flex_trial && !l->on_legend) {
     bool asked;

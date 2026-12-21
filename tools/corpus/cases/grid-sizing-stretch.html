@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-sizing-stretch</title>
+<meta name="spec" content="css-grid-2 #algo-grow-tracks; css-grid-2 #algo-stretch">
+<meta name="assert" content="maximized and stretched tracks, and the limits of the container.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.g { display: grid; width: 400px; margin-bottom: 4px; }
+
+</style>
+<div id=g1 class=g style='grid-template-columns:auto auto auto;'><div id=g1i0 style=''>X</div><div id=g1i1 style=''>XXXXX</div><div id=g1i2 style=''>XX</div></div>
+<div id=g2 class=g style='grid-template-columns:minmax(10px,100px) minmax(10px,40px);'><div id=g2i0 style=''></div><div id=g2i1 style=''></div></div>
+<div id=g3 class=g style='grid-template-columns:minmax(10px,300px) minmax(10px,300px) 20px;'><div id=g3i0 style=''></div><div id=g3i1 style=''></div><div id=g3i2 style=''></div></div>
+<div id=g4 class=g style='grid-template-columns:minmax(10px,100px) minmax(10px,100px);width:max-content;max-width:150px'><div id=g4i0 style=''></div><div id=g4i1 style=''></div></div>
+<div id=g5 class=g style='grid-template-columns:minmax(10px,100px) minmax(10px,100px);width:min-content'><div id=g5i0 style=''></div><div id=g5i1 style=''></div></div>
+<div id=g6 class=g style='grid-template-rows:auto auto;height:100px'><div id=g6i0 style=''>X</div><div id=g6i1 style=''>X X X X X X X X X X X X X X X X X X X X X X</div></div>
+<div id=g7 class=g style='min-height:90px'><div id=g7i0 style=''>X</div><div id=g7i1 style=''>X</div></div>
+<div id=g8 class=g style='grid-template-rows:minmax(10px,80px);max-height:50px'><div id=g8i0 style=''></div></div>
+<div id=g9 class=g style='grid-template-rows:minmax(10px,80px) auto;height:300px'><div id=g9i0 style=''></div><div id=g9i1 style=''>X</div></div>
+<div id=g10 class=g style='grid-template-columns:auto min-content;width:max-content;min-width:200px'><div id=g10i0 style=''>X</div><div id=g10i1 style=''>XX</div></div>

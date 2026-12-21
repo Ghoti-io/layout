@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-sizing-repeat</title>
+<meta name="spec" content="css-grid-2 #auto-repeat; css-sizing-3 #cyclic-percentage-contribution">
+<meta name="assert" content="auto repetitions against percentage min and max widths, measured and laid out, and repeat() counts given by calc().">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>html,body{margin:0;padding:0}body{font:10px/1 Ahem}.g{display:grid;grid-template-columns:repeat(auto-fill,100px);grid-auto-rows:10px;margin-bottom:4px}</style>
+<div style="width:600px"><div style="display:inline-block"><div id=a class=g style="max-width:50%"><div id=a0 style="grid-column:-2"></div></div></div></div>
+<div style="width:600px"><div style="display:flex"><div><div id=b class=g style="max-width:50%"><div id=b0 style="grid-column:-2"></div></div></div></div></div>
+<div style="width:600px"><div style="display:inline-block"><div id=c class=g style="min-width:50%"><div id=c0 style="grid-column:-2"></div></div></div></div>
+<div style="width:600px"><div id=d class=g style="width:max-content;max-width:50%"><div id=d0 style="grid-column:-2"></div></div></div>
+<div style="width:600px"><div style="display:flex"><div id=e class=g style="max-width:50%"><div id=e0 style="grid-column:-2"></div></div></div></div>
+<div style="width:600px"><div style="display:flex"><div id=f class=g style="min-width:50%"><div id=f0 style="grid-column:-2"></div></div></div></div>
+<div style="width:600px"><div id=g class=g style="width:fit-content;min-width:50%"><div id=g0 style="grid-column:-2"></div></div></div>
+<div style="width:600px"><div id=h class=g style="grid-template-columns:repeat(calc(1 + 1),30px)"><div id=h0 style="grid-column:-2"></div></div></div>
+<div style="width:600px"><div id=i class=g style="grid-template-columns:repeat(calc(2.6),30px)"><div id=i0 style="grid-column:-2"></div></div></div>
+<div style="width:600px"><div id=j class=g style="grid-template-columns:repeat(calc(-2),30px)"><div id=j0 style="grid-column:-2"></div></div></div>
