@@ -2069,9 +2069,9 @@ static GLAY_Result place(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Err
   if (!l->child_orthogonal && glay_fragment_flow(f)->writing_mode == l->flow.writing_mode) {
     /* CSS Align 3, 9.1: a block container's first baseline is its first in-flow child's that has one, its last the
        last such child's. An orthogonal child has none in this axis, and one whose block axis runs the other way
-       (vertical-lr in vertical-rl) gives none here either. A scroll container's lines are clipped: it gives its
-       block-end edge as its last baseline and its first one clamped into its border box (the legacy rule of an
-       inline-block whose overflow is not visible, which both pinned browsers apply to a child as well). */
+       (vertical-lr in vertical-rl) gives none here either. A scroll container's lines are clipped: its
+       baselines are clamped into its border box, and one that is a block container gives its block-end margin edge as its
+       last (the legacy rule of #baseline-export), which a flex or grid container does not. */
     GLAY_Baselines cb = glay_fragment_baselines(f);
     GLAY_BaselineSource cs = glay__fragment_baseline_source(f);
     const GLAY_FragmentScroll * sc = glay_fragment_scroll(f);
@@ -2079,8 +2079,10 @@ static GLAY_Result place(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Err
       GLAY_Unit size = glay_fragment_size_in(f, &l->flow).block_size;
       cb.first = cb.has_first ? glay_unit_min_of(glay_unit_max_of(cb.first, glay_unit_zero()), size) : size;
       cb.has_first = true;
+      cb.last = glay__box_flex_container(glay_fragment_box(f)) && cb.has_last
+          ? glay_unit_min_of(glay_unit_max_of(cb.last, glay_unit_zero()), size)
+          : glay_unit_add(size, l->child_margin_end, &l->clamped);
       cb.has_last = true;
-      cb.last = size;
     }
     if (cb.has_first && !l->baselines.has_first) {
       l->baselines.has_first = true;

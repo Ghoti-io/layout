@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-scroll-baseline</title>
+<meta name="spec" content="css-align-3 #baseline-export; css-grid-2 #grid-baselines">
+<meta name="assert" content="the baseline of a scrolling grid container is that of its content, held to its border edge.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.c { overflow: hidden; height: 50px; width: 100px; border: solid; border-width: 2px 3px 4px 5px; padding: 4px 5px 7px 8px; margin: 1px 2px 3px 4px; } .n { display: inline-block; } .g { display: grid; } .l { height: 80px; }
+</style>
+<div class=l id=a>X<div class=n id=a1><div class="c " id=a2 style="">XX</div></div><a id=a3>X</a></div>
+<div class=l id=b>X<div class=n id=b1><div class="c " id=b2 style="display:flex">XX</div></div><a id=b3>X</a></div>
+<div class=l id=c>X<div class=n id=c1><div class="c g" id=c2 style="">XX</div></div><a id=c3>X</a></div>
+<div class=l id=d>X<div class=n id=d1><div class="c g" id=d2 style="height:5px;padding:0;grid-template-rows:30px;align-items:end"><i>X</i></div></div><a id=d3>X</a></div>
+<div class=l id=e>X<div class=n id=e1><div class="c g" id=e2 style="overflow:visible">XX</div></div><a id=e3>X</a></div>
+<div class=l id=f>X<div class=n id=f1><div class="c g" id=f2 style="display:inline-grid">XX</div></div><a id=f3>X</a></div>
+<div class=l id=i>X<div class=n id=i1><div class="c g" id=i2 style="overflow:visible;align-content:start"><i>X</i><i>X</i><i>X</i></div></div><a id=i3>X</a></div>
+<div class=l id=j>X<div class=n id=j1><div class="c g" id=j2 style="align-content:start"><i>X</i><i>X</i><i>X</i></div></div><a id=j3>X</a></div>
+<div class=l id=k>X<div class=n id=k1><div class="c " id=k2 style="overflow:visible;display:flex;flex-direction:column"><i>X</i><i>X</i><i>X</i></div></div><a id=k3>X</a></div>
+<div class=l id=h>X<div class="c g" id=h1 style="display:inline-grid">XX</div><a id=h2>X</a></div>
