@@ -547,9 +547,6 @@ TEST(Flex, UnbuiltFeaturesAreRefused) {
       {".f{overflow:auto;justify-content:center}", "a justify-content that overflows"},
       {".f{overflow:hidden;justify-content:flex-end}", "a justify-content that overflows"},
       {".f{overflow:auto;justify-content:right}", "a justify-content that overflows"},
-      // An orthogonal item of a column takes part in baseline alignment there, which is not built.
-      {".f{flex-direction:column;align-items:baseline}.f>div{writing-mode:vertical-rl}", "an orthogonal item in a column"},
-      {".f{flex-direction:column}.f>div{writing-mode:vertical-lr;align-self:last baseline}", "an orthogonal item in a column"},
       {".f{display:grid-lanes}", "grid-lanes"},
   };
   for (const Case & k : cases) {
@@ -998,6 +995,112 @@ TEST(Flex, BaselineOfAnItemOfTheOppositeBlockDirection) {
   // Both lie in the line, which is as wide as their baseline groups need; neither is refused.
   EXPECT_GT(f.at(".f").w, px(0));
   EXPECT_EQ(f.at("#a").w, px(60));
+}
+
+// An orthogonal item of a column takes part in baseline alignment by its own baselines (CSS Flexbox 1, 8.3), and one whose
+// block direction is the opposite of the container's inline one shares no group with the rest (CSS Align 3, 9.2).
+TEST(Flex, OrthogonalItemsOfAColumnAreBaselineAligned) {
+  const char * items = "<div class=f><div id=a style='width:30px;height:40px;writing-mode:%A'>x</div>"
+                       "<div id=b style='width:60px;height:40px;font-size:20px;writing-mode:%B'>x<br>x</div></div>";
+  const char * sheet = "body{font-size:10px}.f{flex-direction:column;align-items:baseline;width:200px;line-height:20px}.f>div{flex:none}";
+  auto run = [&](const char * a, const char * b, double ax, double bx) {
+    std::string body = items;
+    body.replace(body.find("%A"), 2, a);
+    body.replace(body.find("%B"), 2, b);
+    FlexPage f(body, sheet);
+    ASSERT_NO_FATAL_FAILURE(f.lay_out());
+    EXPECT_EQ(f.at("#a").x, px(ax)) << a << " " << b;
+    EXPECT_EQ(f.at("#b").x, px(bx)) << a << " " << b;
+  };
+  run("vertical-rl", "vertical-rl", 170, 140);
+  run("vertical-lr", "horizontal-tb", 0, 10);
+}
+
+// Baseline sharing groups (CSS Align 3, 9.2): first-baseline items of one block direction share with last-baseline items of
+// the opposite one (flex-align-baseline-002's figures).
+TEST(Flex, OppositeDirectionsOfOppositePreferenceShareABaselineGroup) {
+  FlexPage f("<div class=f><div id=a class=r style='align-self:first baseline'>X</div><div id=b class=l>X</div>"
+             "<div id=c class=l style='align-self:first baseline'>X</div><div id=d class=r>X</div></div>",
+      ".f{writing-mode:vertical-lr;align-items:last baseline;width:200px;height:300px}.f>div{width:50px;height:40px}"
+      ".l{writing-mode:vertical-lr}.r{writing-mode:vertical-rl}");
+  ASSERT_NO_FATAL_FAILURE(f.lay_out());
+  EXPECT_EQ(f.at("#a").x, px(120));
+  EXPECT_EQ(f.at("#b").x, px(150));
+  EXPECT_EQ(f.at("#c").x, px(30));
+  EXPECT_EQ(f.at("#d").x, px(0));
+}
+
+// A scroll container item's last baseline is its content's last one, clamped to its border box, not its end edge.
+TEST(Flex, AScrollContainersLastBaselineIsItsContents) {
+  FlexPage f("<div class=f style='align-items:last baseline;width:200px'><div id=a>X</div>"
+             "<div id=b style='overflow:hidden;height:60px;width:40px'><div>X</div></div></div>", "");
+  ASSERT_NO_FATAL_FAILURE(f.lay_out());
+  EXPECT_EQ(f.at("#a").y, px(0));
+  EXPECT_EQ(f.at("#b").y, px(0));
+}
+
+// The baselines of a wrapped column container are its startmost line's (CSS Flexbox 1, 8.5): with wrap-reverse the last one.
+TEST(Flex, AWrappedColumnsBaselineIsItsStartmostLines) {
+  FlexPage f("<div class=f style='align-items:baseline'><div id=a>X</div><div id=b style='display:flex;"
+             "flex-flow:column wrap-reverse;height:40px;width:80px;align-items:flex-start'><div style='height:40px;width:30px'>X</div>"
+             "<div style='height:40px;width:30px;padding-top:15px'>X</div></div></div>", "");
+  ASSERT_NO_FATAL_FAILURE(f.lay_out());
+  EXPECT_EQ(f.at("#a").y, px(15));
+}
+
+// A content max-height holds a wrapping row whose height is definite to its content, lines and all; a column's central
+// baseline in a vertical writing mode.
+TEST(Flex, ContentMaxHeightOfAWrappingRowAndAVerticalColumnsCentralBaseline) {
+  FlexPage a("<div class=f id=c style='height:200px;max-height:max-content;flex-wrap:wrap'><div id=a style='width:60px'>X</div>"
+             "<div style='width:60px'>X<br>X</div></div>", "");
+  ASSERT_NO_FATAL_FAILURE(a.lay_out());
+  EXPECT_EQ(a.at("#c").h, px(40));
+  EXPECT_EQ(a.at("#a").h, px(40));
+  FlexPage v("<div class=f id=c style='writing-mode:vertical-rl;flex-direction:column;align-items:baseline;height:100px;width:100px'>"
+             "<div id=a style='writing-mode:horizontal-tb;width:30px;height:20px'></div>"
+             "<div style='writing-mode:horizontal-tb;width:30px;height:40px'></div></div>", "");
+  ASSERT_NO_FATAL_FAILURE(v.lay_out());
+  EXPECT_EQ(v.at("#a").y, px(10));
+}
+
+// CSS Flexbox 1, 9.8: a stretched item of a single line of definite height has that height while its contributions are
+// measured, so a percentage inside it carries through a ratio; and in the trial that finds a wrapping column's max-content
+// width a percentage width is cyclic (CSS Sizing 3, 5.2.1).
+TEST(Flex, StretchedAndCyclicPercentagesInIntrinsicSizes) {
+  const char * sheet = ".f{height:50px}.f>div{display:flex;flex-direction:%D}.ar{height:100%;aspect-ratio:2/1}";
+  for (const char * d : {"column", "row"}) {
+    std::string css = sheet;
+    css.replace(css.find("%D"), 2, d);
+    FlexPage f("<div class=f><div id=a><div class=ar></div></div></div>", css);
+    ASSERT_NO_FATAL_FAILURE(f.lay_out());
+    EXPECT_EQ(f.at("#a").w, px(100)) << d;
+  }
+  FlexPage c("<div id=c style='display:flex;flex-flow:column wrap;width:max-content;height:100px'>"
+             "<div style='width:100px;flex:0 0 100px;min-height:0'></div><div id=b style='width:100%;flex:0 0 100px;min-height:0'></div></div>", "");
+  ASSERT_NO_FATAL_FAILURE(c.lay_out());
+  EXPECT_EQ(c.at("#c").w, px(100));
+  EXPECT_EQ(c.at("#b").x, px(100));
+}
+
+// A fieldset's anonymous content box does not take its min-height, which a flex fieldset's alignment would read: refused.
+TEST(Flex, AFlexFieldsetWithAMinimumHeightIsRefused) {
+  for (const char * css : {"min-height:200px", "max-height:200px", "height:200px"}) {
+    Page p(std::string("<fieldset style='display:flex;") + css + "'><div>X</div></fieldset>", kBase);
+    Context cx(p);
+    GLAY_Environment env = viewport();
+    GLAY_LayoutResult * res = nullptr;
+    GLAY_Error e{};
+    GLAY_Result r = glay_context_layout(cx.c, &env, &res, &e);
+    glay_layout_result_unref(res);
+    if (std::string(css).rfind("height", 0) == 0) {
+      EXPECT_EQ(r, GLAY_OK) << css;
+    }
+    else {
+      EXPECT_EQ(r, GLAY_ERR_UNSUPPORTED) << css;
+      ASSERT_NE(e.field, nullptr) << css;
+      EXPECT_NE(std::string(e.field).find("flex fieldset"), std::string::npos) << e.field;
+    }
+  }
 }
 
 // `align-items` and `justify-items` of a parent apply to a statically positioned box only where they would apply were it in the

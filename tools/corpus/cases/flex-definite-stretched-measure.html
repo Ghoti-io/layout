@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-definite-stretched-measure</title>
+<meta name="spec" content="css-flexbox-1 #definite-sizes">
+<meta name="assert" content="A stretched item of a single line of definite height is that height, definite, for its percentages while its contributions are measured.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+</style>
+<style>.row{display:flex;height:50px}.item{min-width:0}.ar{height:100%;aspect-ratio:2/1}</style>
+<div style="overflow:clip">
+<div class=row id=r1><div class=item id=a style="display:flex;flex-direction:column"><div class=ar id=a1></div></div></div>
+<div class=row id=r2><div class=item id=b style="display:flex;flex-direction:row"><div class=ar id=b1></div></div></div>
+<div class=row id=r3><div class=item id=c style="display:block"><div class=ar id=c1></div></div></div>
+<div class=row><div class=item id=d style="display:block;align-self:flex-start"><div class=ar></div></div></div>
+<div class=row style="height:auto"><div class=item id=e style="display:block"><div class=ar></div></div></div>
+<div class=row style="flex-wrap:wrap"><div class=item id=f style="display:block"><div class=ar></div></div></div>
+<div class=row><div class=item id=g style="display:block;margin:5px 0;border:2px solid"><div class=ar id=g1></div></div></div>
+<div class=row><div id=i style="min-width:0;max-height:30px"><div class=ar></div></div></div>
+</div>

@@ -1,16 +1,24 @@
 # Pages of the pinned web-platform-tests checkLayout set that fail an assertion for a reason that is not layout's,
 # ruled here (tools/wpt/checklayout.py reads it; an entry whose page does not fail is stale and fails the run).
 # Columns, tab-separated: page, cause, why.
+#   default-font     the page names no font: its figures are those of a default font the harness does not have
+#   wpt-wrong        both pinned browsers, or the pinned text and one of them, disagree with the page's own figure
 #   caller-replaced  the element is a replaced one (an image whose source is not one of the harness's images, a canvas,
 #                    an svg root, an object or embed, a form control) whose intrinsic size the caller supplies, and the harness
 #                    (tools/corpus/answers.c) supplies those of its own images only
 css/css-flexbox/flex-aspect-ratio-img-column-017.html	caller-replaced	an img whose source is a data URL
 css/css-flexbox/flex-base-size-ignores-min-max-width-003.html	caller-replaced	input and textarea form controls
 css/css-flexbox/flex-item-compressible-001.html	caller-replaced	input form controls
-css/css-flexbox/flex-item-percentage-height-img-001.html	caller-replaced	a canvas
 css/css-flexbox/flex-minimum-size-003.html	caller-replaced	an img whose source is a data URL
 css/css-flexbox/percentage-heights-013.html	caller-replaced	img, object and embed elements
 css/css-flexbox/svg-root-as-flex-item-006.html	caller-replaced	an svg root
 css/css-flexbox/svg-root-as-flex-item-007.html	caller-replaced	an svg root
 css/css-flexbox/gap-018.html	caller-replaced	a button form control, whose shrink-to-fit width the caller supplies
 css/css-flexbox/flex-item-compressible-002.html	caller-replaced	input form controls, whose content size the caller supplies and the harness does not
+css/css-flexbox/flex-container-max-content-002.tentative.html	wpt-wrong	a single-line or block-level case the tentative page expects and neither pinned browser gives (layout matches Chromium on every box; an open working-group issue)
+css/css-flexbox/flex-container-min-content-002.tentative.html	wpt-wrong	as flex-container-max-content-002
+css/css-flexbox/alignment/flex-align-baseline-001.html	default-font	a one-pixel difference in the baseline of text in the default font, which the harness does not have; with Ahem every box equals Chromium
+css/css-flexbox/alignment/flex-align-baseline-002.html	default-font	as flex-align-baseline-001
+css/css-flexbox/alignment/flex-align-baseline-003.html	default-font	as flex-align-baseline-001
+css/css-flexbox/alignment/flex-align-baseline-004.html	default-font	as flex-align-baseline-001
+css/css-flexbox/alignment/multiline-align-self.html	wpt-wrong	a baseline group of a column in a right-to-left vertical container is flush with the cross-start edge (css-align-3, the fallback safe self-start; Firefox); the page has Chromium's, at the other edge

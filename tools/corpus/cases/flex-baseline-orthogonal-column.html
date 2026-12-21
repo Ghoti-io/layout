@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-baseline-orthogonal-column</title>
+<meta name="spec" content="css-flexbox-1 #baseline-participation; css-align-3 #baseline-sharing-group">
+<meta name="assert" content="An orthogonal item of a column flex container takes part in baseline alignment by its own baselines; groups are by block direction and preference.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+</style>
+<style>.f{display:flex;flex-flow:column;width:200px;margin-bottom:2px;align-items:baseline}.f>div{height:40px;flex:none;line-height:20px}.v{writing-mode:vertical-rl}.l{writing-mode:vertical-lr}.g{display:flex;flex-flow:column;writing-mode:vertical-rl;height:200px;align-items:baseline}.g>div{writing-mode:horizontal-tb;width:40px;flex:none;line-height:20px}</style><div style="overflow:clip">
+<div class=f id=a1 style="align-items:baseline"><div id=a1a class=v style="width:30px">x</div><div id=a1b class=v style="width:60px;font-size:20px">x<br>x</div></div>
+<div class=f id=a2 style="align-items:baseline"><div id=a2a class=l style="width:30px">x</div><div id=a2b class=l style="width:60px;font-size:20px">x<br>x</div></div>
+<div class=f id=a3 style="align-items:baseline"><div id=a3a class=v style="width:30px">x</div><div id=a3b class=l style="width:60px;font-size:20px">x<br>x</div></div>
+<div class=f id=a4 style="align-items:baseline"><div id=a4a class=l style="width:30px">x</div><div id=a4b class=v style="width:60px;font-size:20px">x<br>x</div></div>
+<div class=f id=a5 style="align-items:baseline"><div id=a5a class=l style="width:30px">x</div><div id=a5b class=h style="width:60px;font-size:20px">x<br>x</div></div>
+<div class=f id=a6 style="align-items:baseline"><div id=a6a class=v style="width:30px">x</div><div id=a6b class=h style="width:60px;font-size:20px">x<br>x</div></div>
+<div class=f id=a7 style="align-items:last baseline"><div id=a7a class=v style="width:30px">x</div><div id=a7b class=v style="width:60px;font-size:20px">x<br>x</div></div>
+<div class=f id=a8 style="align-items:last baseline"><div id=a8a class=l style="width:30px">x</div><div id=a8b class=l style="width:60px;font-size:20px">x<br>x</div></div>
+<div class=f id=a9 style="align-items:last baseline"><div id=a9a class=v style="width:30px">x</div><div id=a9b class=l style="width:60px;font-size:20px">x<br>x</div></div>
+<div class=f id=a10 style="align-items:last baseline"><div id=a10a class=l style="width:30px">x</div><div id=a10b class=v style="width:60px;font-size:20px">x<br>x</div></div>
+<div class=f id=a11 style="align-items:last baseline"><div id=a11a class=l style="width:30px">x</div><div id=a11b class=h style="width:60px;font-size:20px">x<br>x</div></div>
+<div class=f id=a12 style="align-items:last baseline"><div id=a12a class=v style="width:30px">x</div><div id=a12b class=h style="width:60px;font-size:20px">x<br>x</div></div>
+<div class=g id=b1><div id=b1a style="height:30px">x</div><div id=b1b style="height:60px;font-size:20px">x<br>x</div></div><div class=g id=b2 style="writing-mode:vertical-lr"><div id=b2a style="height:30px">x</div><div id=b2b style="height:60px;font-size:20px">x<br>x</div></div></div>

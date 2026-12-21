@@ -1,0 +1,26 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-baseline-groups-and-containers</title>
+<meta name="spec" content="css-flexbox-1 #flex-baselines; css-align-3 #baseline-sharing-group; css-flexbox-1 #intrinsic-cross-sizes">
+<meta name="assert" content="Baseline sharing groups join opposite directions of opposite preference; scroll containers give their content's baseline, clamped; a wrapped column's set is the startmost line's; a content max-height holds a wrapping row's lines.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+</style>
+<style>.f{display:flex;width:200px;margin-bottom:4px;font:20px/1 Ahem}.f>div{flex:none}.l{writing-mode:vertical-lr}.r{writing-mode:vertical-rl}.s{overflow:hidden;height:40px;width:40px}
+.w{flex-flow:column wrap;height:60px;width:120px;align-items:flex-start}.w>div{height:30px;width:40px}
+.mh{width:200px;height:200px;max-height:max-content;flex-wrap:wrap}.mh>div{width:60px}
+.v{writing-mode:vertical-lr;align-items:last baseline;height:300px;width:200px;flex-direction:row}.v>div{height:40px;width:50px}
+.vc{writing-mode:vertical-rl;flex-direction:column;align-items:baseline;height:100px;width:100px}.vc>div{writing-mode:horizontal-tb;width:30px}
+</style>
+<div style="overflow:clip">
+<div class=f id=a style="align-items:last baseline"><div id=a1>X</div><div id=a2 class=s><div>X<br>X<br>X</div></div><div id=a3 style="font-size:10px">X<br>X</div></div>
+<div class=f id=b style="align-items:first baseline"><div id=b1>X</div><div id=b2 class=s><div style="margin-top:-100px">X</div></div></div>
+<div class=f id=c style="align-items:baseline"><div id=c1>X</div><div id=c2 class=f style="display:flex;flex-flow:column wrap;height:40px;width:80px;align-items:flex-start"><div id=c3 style="height:40px;width:30px">X</div><div id=c4 style="height:40px;width:30px;padding-top:15px">X</div></div></div>
+<div class=f id=d style="align-items:baseline"><div id=d1>X</div><div id=d2 style="display:flex;flex-flow:column wrap-reverse;height:40px;width:80px;align-items:flex-start"><div id=d3 style="height:40px;width:30px">X</div><div id=d4 style="height:40px;width:30px;padding-top:15px">X</div></div></div>
+<div class="f mh" id=e><div id=e1>X</div><div id=e2>X<br>X</div></div>
+<div class="f mh" id=g style="max-height:min-content"><div id=g1>X</div><div id=g2>X</div><div id=g3>X</div><div id=g4>X<br>X</div></div>
+<div class="f v" id=h><div id=h1 class=r style="align-self:first baseline">X</div><div id=h2 class=l>X</div><div id=h3 class=l style="align-self:first baseline">X</div><div id=h4 class=r>X</div></div>
+<div class="f vc" id=i><div id=i1 style="height:20px;width:30px"></div><div id=i2 style="height:40px"></div></div>
+</div>

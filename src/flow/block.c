@@ -2270,6 +2270,14 @@ static GLAY_Result scrollport_begin(const GLAY_BlockModeData * data, GLAY_ModeSt
       error);
 }
 
+/* Whether a flex container of `style` is a row that wraps. */
+static bool wrapping_row(const GLAY_BlockModeData * data, const GMARK_CSS_Computed_Style * style) {
+  const GMARK_CSS_Value * dir = style ? glay__value_single(gmark_css_computed_root(style, data->props->flex_direction)) : NULL;
+  const GMARK_CSS_Value * wrap = style ? glay__value_single(gmark_css_computed_root(style, data->props->flex_wrap)) : NULL;
+  return wrap && !glay__is_keyword(wrap, "nowrap") &&
+         !(dir && (glay__is_keyword(dir, "column") || glay__is_keyword(dir, "column-reverse")));
+}
+
 /* What layout and a measure both read of the box: its flow, padding and border, and its block axis. A measure (`measuring`)
    has no used inline size yet, and makes no fragment. */
 static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, bool measuring,
@@ -2517,8 +2525,10 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
   /* The block size a flex container imposes: in the space's block axis, or for an orthogonal item, whose block axis is the
      container's inline one, in its inline axis. */
   imposed = l->orthogonal ? &space->fixed_inline : &space->fixed_block;
-  if (l->flex_item && !measuring && space->flex_block != GLAY_FLEX_BLOCK_CONTENT && imposed->kind == GLAY_SIZE_DEFINITE) {
-    /* A block size its flex container imposes: already held to the min and max, and definite (CSS Flexbox 1, 9.8). */
+  if (l->flex_item && (!measuring || space->flex_block == GLAY_FLEX_BLOCK_NONE) && space->flex_block != GLAY_FLEX_BLOCK_CONTENT &&
+      imposed->kind == GLAY_SIZE_DEFINITE) {
+    /* A block size its flex container imposes: already held to the min and max, and definite (CSS Flexbox 1, 9.8). A
+       measure has one for a row item about to be stretched, and its content's percentages resolve against it. */
     v = glay_unit_max_of(glay_unit_sub(imposed->value, pb_block, &l->clamped), glay_unit_zero());
     definite = true;
     l->has_max = false;
@@ -2526,6 +2536,14 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
     l->ratio_block = l->ratio_floor = false;
     memset(l->content_calc, 0, sizeof l->content_calc);
     l->min_block_content = l->max_block_content = false;
+  }
+  if (data->flex && definite && !measuring && l->max_block_content && !l->flex_item && wrapping_row(data, style)) {
+    /* A wrapping row whose definite height a content `max-height` holds: its lines are those of an automatic height that the
+       height and the max hold, not those of the height, which would stretch them past their content (Chromium,
+       flex-container-max-content-002; a single line keeps the height in both browsers). */
+    l->max_block = l->has_max ? glay_unit_min_of(l->max_block, v) : v;
+    l->has_max = true;
+    definite = false;
   }
   l->height_auto = !definite;
   l->height_zero = false;
@@ -3753,7 +3771,8 @@ static GLAY_Result flex_cross_trial(const GLAY_BlockModeData * data, GLAY_ModeSt
   GLAY_FlexInput in = l->flex_in;
   GLAY_Result r;
   in.content_inline = glay_unit_max_of(l->acc.max_content, glay_unit_zero());
-  in.inline_indefinite = false;
+  /* A percentage of the cross size being found is cyclic: the contributions are those with it as `auto` (CSS Sizing 3, 5.2.1). */
+  in.inline_indefinite = true;
   in.percent_block = &l->child_percent_block;
   in.content_block = &l->content_block;
   in.min_block = l->min_block;
@@ -3819,7 +3838,8 @@ static GLAY_Result measure_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
       l->flex_in.flow = l->flow;
       l->flex_in.content_inline = glay_unit_zero();
       l->flex_in.inline_indefinite = true;
-      l->flex_in.percent_block = &l->flex_indef;
+      /* A definite height of the container's is a basis while the contributions are found (9.8). */
+      l->flex_in.percent_block = l->content_block.kind == GLAY_SIZE_DEFINITE ? &l->content_block : &l->flex_indef;
       l->flex_in.content_block = &l->content_block; /* definite where the container's own height is: a stretched item's size is too (9.8) */
       l->flex_in.clamped = &l->clamped;
       l->child = measured_child(l, glay_box_first_child(glay_step_box(step)));

@@ -449,7 +449,9 @@ static void item_cross_align(const GLAY_Flex * f, const GLAY_FlexInput * in, Fle
     GMARK_CSS_Flow own = gmark_css_computed_flow(style);
     /* An orthogonal item's side along the container's cross axis is its own along the other axis. */
     axis.self_flipped = glay__flow_start_side(&own, it->ortho ? f->column : !f->column) != glay__flow_start_side(&in->flow, !f->column);
-    it->flipped = !f->column && !it->ortho && glay__flow_start_side(&own, true) != glay__flow_start_side(&in->flow, true);
+    /* The item's block-start edge against the container's cross-start: a row's parallel item, or a column's orthogonal one, whose
+       block axis is the cross axis. */
+    it->flipped = f->column == it->ortho && glay__flow_start_side(&own, true) != glay__flow_start_side(&in->flow, !f->column);
   }
   if (a.kind == GLAY_AK_AUTO) {
     a = parent ? glay__align_read(gmark_css_computed_root(parent, props->align_items)) : (GLAY_FlexAlign){GLAY_AK_NORMAL, GLAY_ALIGN_DEFAULT};
@@ -1121,17 +1123,16 @@ static void base_dists(const GLAY_Flex * f, const FlexItem * it, bool last, GLAY
    its first-baseline group and in its last-baseline group (a group with no item has none). Items that are out of the round are
    left out. */
 typedef struct BaseGroups {
-  bool has[4];
-  GLAY_Unit ds[4], de[4];
+  bool has[2];
+  GLAY_Unit ds[2], de[2];
 } BaseGroups;
 
-/* The group an item is in: its kind (0 first, 1 last) and whether its block direction is the opposite of its container's, an
-   item of the other direction sharing no group with the rest. A flipped group is flush with the edge the other kind's is. */
+/* The baseline-sharing group an item is in (CSS Align 3, 9.2): boxes of one block flow direction and one baseline preference,
+   or of opposite directions and opposite preferences, share a group. Group 0 is the first-baseline items of the container's
+   direction and the last-baseline items of the opposite one, flush with the cross-start edge; group 1, the others, with the
+   cross-end edge. */
 static int group_of(const FlexItem * it) {
-  return it->cbase - 1 + (it->flipped ? 2 : 0);
-}
-static bool group_at_end(int g) {
-  return (g & 1) != (g >> 1);
+  return (it->cbase == 2) != it->flipped;
 }
 
 static BaseGroups line_groups(const GLAY_Flex * f, const FlexLine * ln, bool * clamped) {
@@ -1145,7 +1146,7 @@ static BaseGroups line_groups(const GLAY_Flex * f, const FlexLine * ln, bool * c
       continue;
     }
     k = group_of(it);
-    base_dists(f, it, (k & 1) == 1, &ds, &de, clamped);
+    base_dists(f, it, it->cbase == 2, &ds, &de, clamped);
     g.ds[k] = g.has[k] ? glay_unit_max_of(g.ds[k], ds) : ds;
     g.de[k] = g.has[k] ? glay_unit_max_of(g.de[k], de) : de;
     g.has[k] = true;
@@ -1195,8 +1196,8 @@ static void place_cross(GLAY_Flex * f, bool * clamped) {
       if (it->cbase) {
         GLAY_Unit ds, de;
         int k = group_of(it);
-        base_dists(f, it, (k & 1) == 1, &ds, &de, clamped);
-        coff = !group_at_end(k) ? glay_unit_sub(g.ds[k], ds, clamped)
+        base_dists(f, it, it->cbase == 2, &ds, &de, clamped);
+        coff = !k ? glay_unit_sub(g.ds[k], ds, clamped)
                                 : glay_unit_sub(glay_unit_sub(ln->cross, glay_unit_sub(g.de[k], de, clamped), clamped), outer, clamped);
       }
       else if (it->m_auto[f->cs] || it->m_auto[f->ce]) {
@@ -1674,7 +1675,6 @@ static void item_layout(GLAY_Flex * f, GLAY_ModeStep * step, const GLAY_FlexInpu
 static GLAY_Baselines item_own_baselines(const GLAY_Flex * f, const FlexItem * it) {
   const GLAY_Fragment * fr = glay_layout_result_fragment(it->result);
   GLAY_Baselines b = glay_fragment_baselines(fr);
-  bool clamped = false;
   if (it->ortho) {
     /* An orthogonal item's baselines lie along the container's inline axis: it has none in the container's block axis, and
        one is synthesized from its border box (CSS Align 3, 9.1). */
@@ -1686,8 +1686,9 @@ static GLAY_Baselines item_own_baselines(const GLAY_Flex * f, const FlexItem * i
     if (b.has_first) {
       b.first = glay_unit_min_of(glay_unit_max_of(b.first, glay_unit_zero()), size);
     }
-    b.has_last = true;
-    b.last = glay_unit_add(size, it->m[f->cl + 1], &clamped);
+    if (b.has_last) {
+      b.last = glay_unit_min_of(glay_unit_max_of(b.last, glay_unit_zero()), size);
+    }
   }
   return b;
 }
@@ -1796,6 +1797,16 @@ GLAY_Result glay__flex_run(GLAY_Flex ** state, GLAY_ModeStep * step, const GLAY_
         /* A column item's inline sizes are for its cross size: its main-axis (block) sizes do not carry through its ratio into
            them (CSS Flexbox 1, 9.2 E: the flex base size is not influenced by a specified min-height). */
         f->space.flex_block = ib ? GLAY_FLEX_BLOCK_CONTENT : GLAY_FLEX_BLOCK_NONE;
+        if (!ib && !it->ortho && it->stretch && !f->wrap && container_definite(in)) {
+          /* A row item that will be stretched in a single line of definite height has that height, definite, for its
+             content's percentages already while its contributions are measured (CSS Flexbox 1, 9.8). */
+          GLAY_Unit stretched = glay_unit_sub(glay_unit_sub(in->content_block->value, it->m[f->cs], in->clamped), it->m[f->ce], in->clamped);
+          if (it->has_cmax) {
+            stretched = glay_unit_min_of(stretched, it->cmax);
+          }
+          f->space.fixed_block.kind = GLAY_SIZE_DEFINITE;
+          f->space.fixed_block.value = glay_unit_max_of(glay_unit_max_of(stretched, it->cmin), it->pb_cross);
+        }
         f->asked = ASK_INLINE_MEASURE;
         *waiting = true;
         glay_step_measure(step, it->box, &f->space);
@@ -1896,13 +1907,26 @@ again:
           item_baselines(f, in, it);
         }
       }
+      else if (it->cbase && it->ortho && glay_fragment_baselines(glay_layout_result_fragment(it->result)).has_first) {
+        /* An orthogonal item of a column has its baselines along the cross axis, and takes part by them (CSS Flexbox 1, 8.3),
+           measured from its own block-start edge (`flipped` says which side that is). */
+        GLAY_Baselines b = glay_fragment_baselines(glay_layout_result_fragment(it->result));
+        it->bfirst = b.first;
+        it->blast = b.has_last ? b.last : b.first;
+      }
       else if (it->cbase) {
         /* The baseline of a column's item in its cross axis, which is its inline axis, is its physical left (top) edge, for the first and
            the last baseline alike: the members of a group are aligned there and the group, as wide as the widest of them, is flush
            with the line's cross-start (first) or cross-end (last) edge (both pinned browsers, flex-baseline-column-fallback; the
            right-to-left case shows it is the physical side and not the inline start). Measured from the logical start edge. */
         int side = glay__flow_start_side(&in->flow, false);
+        it->flipped = false;
         it->bfirst = it->blast = (side == 1 || side == 3) ? it->cross : glay_unit_zero();
+        if ((in->flow.writing_mode == GMARK_CSS_WRITING_MODE_VERTICAL_RL || in->flow.writing_mode == GMARK_CSS_WRITING_MODE_VERTICAL_LR) &&
+            in->flow.text_orientation != GMARK_CSS_TEXT_ORIENTATION_SIDEWAYS) {
+          /* A vertical container's baseline is the central one: the middle of the border box (both pinned browsers). */
+          it->bfirst = it->blast = glay_unit_mul_div(it->cross, 1, 2, GLAY_ROUND_ZERO, in->clamped);
+        }
       }
       f->next++;
     }
@@ -1920,7 +1944,7 @@ again:
             glay_unit_add(it->cross, glay_unit_add(it->m[f->cs], it->m[f->ce], in->clamped), in->clamped));
       }
       /* 9.4, step 8: the baseline items count as the most they hang above and below their baseline. */
-      for (int k = 0; k < 4; k++) {
+      for (int k = 0; k < 2; k++) {
         if (g.has[k]) {
           ln->cross = glay_unit_max_of(ln->cross, glay_unit_add(g.ds[k], g.de[k], in->clamped));
         }
@@ -1987,7 +2011,7 @@ again:
          at zero main size, the lines collected again, and everything after that without them. */
       for (size_t i = 0; i < f->count; i++) {
         FlexItem * it = &f->items[i];
-        for (int k = 0; k < 4; k++) {
+        for (int k = 0; k < 2; k++) {
           if (it->m_auto[k]) {
             it->m[k] = glay_unit_zero();
           }
@@ -2000,7 +2024,7 @@ again:
           it->base = it->hyp = it->min = it->max = it->target = glay_unit_zero();
           it->has_max = true;
           it->grow = it->shrink = 0;
-          for (int k = 0; k < 4; k++) {
+          for (int k = 0; k < 2; k++) {
             it->m[k] = glay_unit_zero();
             it->m_auto[k] = false;
           }
@@ -2080,8 +2104,10 @@ size_t glay__flex_baseline_item(const GLAY_Flex * f, bool last, bool * item_last
     return (size_t)-1;
   }
   if (f->column) {
-    /* The cross-axis baseline set: the startmost (endmost) item's, which a reversed column's last (first) is. */
-    return last != f->reverse ? f->count - 1 : 0;
+    /* The cross-axis baseline set: the startmost (endmost) item's, of the startmost (endmost) line where the column wraps,
+       which a reversed column's last (first) is. */
+    const FlexLine * ln = &f->lines[last != f->wrap_reverse ? f->line_count - 1 : 0];
+    return last != f->reverse ? ln->first + ln->count - 1 : ln->first;
   }
   {
     /* Reordered with the direction taken into account (css-flexbox-1, flex-baselines): the first item of a reversed row is the

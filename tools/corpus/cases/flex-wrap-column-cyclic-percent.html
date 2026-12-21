@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-wrap-column-cyclic-percent</title>
+<meta name="spec" content="css-flexbox-1 #intrinsic-cross-sizes; css-sizing-3 #cyclic-percentage-contribution">
+<meta name="assert" content="In the max-content cross size of a wrapping column a percentage width of an item is cyclic, taken as auto.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+</style>
+<div style="overflow:clip">
+<div id=a style="display:flex;flex-flow:column wrap;width:max-content;height:100px"><div id=a1 style="width:100px;flex:0 0 100px;min-height:0"></div><div id=a2 style="width:100%;flex:0 0 100px;min-height:0"></div></div>
+<div id=b style="display:flex;flex-flow:column wrap;width:max-content;height:100px"><div id=b1 style="width:40px;flex:0 0 100px;min-height:0"></div><div id=b2 style="width:100%;flex:0 0 100px;min-height:0">XX</div></div>
+<div id=c style="display:flex;flex-flow:column wrap;width:max-content;height:100px"><div id=c1 style="width:40px;flex:0 0 100px;min-height:0"></div><div id=c2 style="width:50%;flex:0 0 100px;min-height:0">XXXXXXX</div></div>
+<div id=d style="display:flex;flex-flow:column wrap;width:min-content;height:100px"><div id=d1 style="width:40px;flex:0 0 100px;min-height:0"></div><div id=d2 style="width:50%;flex:0 0 100px;min-height:0">XXXXXXX</div></div>
+<div id=e style="display:flex;flex-flow:column;width:max-content;height:100px"><div id=e1 style="width:40px"></div><div id=e2 style="width:50%">XXXXXXX</div></div>
+<div id=f style="display:flex;flex-flow:column wrap;width:max-content;height:100px"><div id=f1 style="width:40px;flex:0 0 100px;min-height:0"></div><div id=f2 style="width:calc(100% + 5px);flex:0 0 100px;min-height:0">X</div></div>
+</div>

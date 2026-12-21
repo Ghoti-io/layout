@@ -4875,9 +4875,21 @@ does this; Firefox keeps fractions of its own unit, which the corpus rules). An
 item that overflows ignores them. In the cross axis they take the line's free
 space and the item is not stretched.
 
-**Baselines.** The first and last baselines of a container are those of its
-first and last item, and of its last and first for `column-reverse`, as both
-browsers have it.
+**Baselines.** A baseline-sharing group holds the first-baseline items of one
+block flow direction with the last-baseline items of the opposite one (CSS Box
+Alignment 3, 9.2). A column's orthogonal item takes part by its own baselines,
+and its parallel items, which have none along the cross axis, by their physical
+left or top edge, or their middle in a vertical container. A scroll container
+item's last baseline is its content's last one, clamped to its border box. The
+baselines of a column container are those of an item of its startmost
+(endmost) line, its last (first) for `column-reverse`.
+
+**Percentages while contributions are measured.** A stretched item of a single
+line of definite height is that height, definite, when its contributions are
+measured, so that a percentage inside it can carry through a ratio; in the
+trial that finds a wrapping column's max-content width a percentage width is
+cyclic. A content `max-height` on a wrapping row of definite height holds its
+lines to their content, not to the height (Chromium).
 
 The authority is CSS Flexible Box Layout 1 (and, from level 2, only
 `flex-wrap: balance` and `flex-line-count`), CSS Grid Layout 2, CSS Box
@@ -4908,7 +4920,10 @@ shared out. Measured in both browsers:
   share is rounded to the nearest unit, halves up; when shrinking, the amount
   removed is truncated toward zero. Three equal items growing in 100px get
   2133, 2134 and 2133 units of 1/64 px; shrinking to 100px they are 2134, 2133
-  and 2133. Both are Chromium's figures.
+  and 2133. Both are Chromium's figures. The text leaves the last unit open and
+  no one integer rule gives Chromium's everywhere: for some unequal shares (80px
+  and 70px items shrinking into 100px: 3413 and 2987) it removes the nearest
+  unit, a unit from what truncating removes. Such a unit is not held to it.
 * **Grid tracks** (`fr`, and a spanning item's increase shared among tracks) are
   the differences of the floors of the exact running totals, so the last track
   of three equal ones takes the odd unit and the tracks fill the space. Chromium

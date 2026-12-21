@@ -2623,3 +2623,34 @@ replaced-ratio-only-shrink-to-fit	g	width	chromium	css-sizing-3 §cyclic-percent
 replaced-ratio-only-shrink-to-fit	g	height	chromium	follows g width: the image is half of the box
 replaced-ratio-only-shrink-to-fit	g1	width	chromium	follows g width: 50% of the box
 replaced-ratio-only-shrink-to-fit	g1	height	chromium	follows g width: the ratio's height of that width
+flex-baseline-groups-and-containers	(viewport)	scrollHeight	chromium	follows i2 y: the viewport's scrolling area holds the last box, whose offset follows from the rulings above it
+flex-baseline-groups-and-containers	e	height	chromium	css-flexbox-1 §intrinsic-cross-sizes: a max-height of max-content holds a wrapping row to its content's height (Chromium); Firefox leaves it at the height
+flex-baseline-groups-and-containers	e1	height	chromium	follows e height: the items of the row and their stretched heights
+flex-baseline-groups-and-containers	e2	height	chromium	follows e height: the items of the row and their stretched heights
+flex-baseline-groups-and-containers	g	y	chromium	follows e height: the boxes after the rows that the browsers size differently
+flex-baseline-groups-and-containers	g	height	chromium	as e height, for max-height: min-content
+flex-baseline-groups-and-containers	g1	y	chromium	follows e height: the boxes after the rows that the browsers size differently
+flex-baseline-groups-and-containers	g1	height	chromium	follows g height: the items of its lines
+flex-baseline-groups-and-containers	g2	y	chromium	follows e height: the boxes after the rows that the browsers size differently
+flex-baseline-groups-and-containers	g2	height	chromium	follows g height: the items of its lines
+flex-baseline-groups-and-containers	g3	y	chromium	follows e height: the boxes after the rows that the browsers size differently
+flex-baseline-groups-and-containers	g3	height	chromium	follows g height: the items of its lines
+flex-baseline-groups-and-containers	g4	y	chromium	follows e height: the boxes after the rows that the browsers size differently
+flex-baseline-groups-and-containers	g4	height	chromium	follows g height: the items of its lines
+flex-baseline-groups-and-containers	h	y	chromium	follows e height: the boxes after the rows that the browsers size differently
+flex-baseline-groups-and-containers	h1	y	chromium	follows e height: the boxes after the rows that the browsers size differently
+flex-baseline-groups-and-containers	h2	y	chromium	follows e height: the boxes after the rows that the browsers size differently
+flex-baseline-groups-and-containers	h3	y	chromium	follows e height: the boxes after the rows that the browsers size differently
+flex-baseline-groups-and-containers	h4	y	chromium	follows e height: the boxes after the rows that the browsers size differently
+flex-baseline-groups-and-containers	i	y	chromium	follows e height: the boxes after the rows that the browsers size differently
+flex-baseline-groups-and-containers	i1	y	chromium	follows e height: the boxes after the rows that the browsers size differently
+flex-baseline-groups-and-containers	i2	y	chromium	follows e height: the boxes after the rows that the browsers size differently
+flex-wrap-column-cyclic-percent	b	width	chromium	css-sizing-3 §cyclic-percentage-contribution: a percentage that is cyclic is taken as auto while the width is found, as Chromium does; Firefox takes it as nothing
+flex-wrap-column-cyclic-percent	b2	width	chromium	css-sizing-3 §cyclic-percentage-contribution: a percentage that is cyclic is taken as auto while the width is found, as Chromium does; Firefox takes it as nothing
+flex-wrap-column-cyclic-percent	c	width	chromium	css-sizing-3 §cyclic-percentage-contribution: a percentage that is cyclic is taken as auto while the width is found, as Chromium does; Firefox takes it as nothing
+flex-wrap-column-cyclic-percent	c2	x	chromium	css-sizing-3 §cyclic-percentage-contribution: a percentage that is cyclic is taken as auto while the width is found, as Chromium does; Firefox takes it as nothing
+flex-wrap-column-cyclic-percent	c2	width	chromium	css-sizing-3 §cyclic-percentage-contribution: a percentage that is cyclic is taken as auto while the width is found, as Chromium does; Firefox takes it as nothing
+flex-wrap-column-cyclic-percent	f	width	chromium	css-sizing-3 §cyclic-percentage-contribution: a percentage that is cyclic is taken as auto while the width is found, as Chromium does; Firefox takes it as nothing
+flex-wrap-column-cyclic-percent	f2	width	chromium	css-sizing-3 §cyclic-percentage-contribution: a percentage that is cyclic is taken as auto while the width is found, as Chromium does; Firefox takes it as nothing
+flex-baseline-groups-and-containers	(icb)	width	chromium	follows e height: the taller rows make Firefox's page scroll, which takes a scrollbar's width
+flex-baseline-groups-and-containers	(viewport)	scrollWidth	chromium	follows e height: the taller rows make Firefox's page scroll, which takes a scrollbar's width
