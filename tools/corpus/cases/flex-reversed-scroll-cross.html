@@ -1,0 +1,11 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-reversed-scroll-cross</title>
+<meta name="spec" content="css-overflow-3 #scrolling">
+<meta name="assert" content="The axis a reversed flex container does not reverse overflows toward its end as any box does.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>body{margin:0;font:10px/1 Ahem}.f{display:flex;overflow:hidden;width:100px;height:50px;margin-bottom:2px}.f>div{flex:none;width:30px;height:30px}</style>
+<div id=a class=f style="flex-direction:column-reverse"><div id=a1 style="width:130px"></div><div id=a2 style="width:130px;align-self:flex-end"></div></div>
+<div id=b class=f style="flex-direction:row-reverse;align-items:flex-end"><div id=b1 style="height:70px"></div></div>
+<div id=c class=f style="flex-wrap:wrap-reverse"><div id=c1 style="width:130px"></div></div>
+<div id=d class=f style="flex-direction:column-reverse;align-items:center"><div id=d1 style="width:130px"></div></div>

@@ -537,11 +537,7 @@ TEST(Flex, UnbuiltFeaturesAreRefused) {
     const char * sheet;
     const char * feature;
   } cases[] = {
-      // wrap-reverse and a reversed flex-direction in a scroll container, which overflow at the start edge, are refused.
       {".f{flex-wrap:balance}", "flex-wrap: balance"},
-      {".f{flex-wrap:wrap-reverse;overflow:auto}", "a scroll container with wrap-reverse"},
-      {".f{flex-direction:row-reverse;overflow:hidden}", "reversed flex-direction"},
-      {".f{flex-direction:column-reverse;overflow:auto}", "reversed flex-direction"},
       {".f{display:grid-lanes}", "grid-lanes"},
   };
   for (const Case & k : cases) {
@@ -1365,4 +1361,53 @@ TEST(Flex, AColumnsAutoMarginsAreThoseOfTheRoundWithoutItsCollapsedItem) {
              "<div style='visibility:collapse;height:10px'></div></div>", "");
   ASSERT_NO_FATAL_FAILURE(f.lay_out());
   EXPECT_EQ(f.at("#a").y, px(50));
+}
+
+namespace {
+
+// The scrolling area of `id`, as its start in each logical axis and its size, in px.
+struct Area {
+  int x = 0, y = 0, w = 0, h = 0;
+};
+
+Area scrolling_area(const FlexPage & f, const char * id) {
+  Area a;
+  std::vector<const GLAY_Fragment *> stack{glay_layout_result_fragment(f.l.result)};
+  while (!stack.empty()) {
+    const GLAY_Fragment * k = stack.back();
+    stack.pop_back();
+    const GLAY_Box * b = glay_fragment_box(k);
+    GLAY_LogicalRect r{};
+    if (b && glay_box_node(b) == f.p.el(id) && glay_fragment_scrolling_area(k, &r)) {
+      a = Area{glay_unit_to_raw(r.offset.inline_offset) / 64, glay_unit_to_raw(r.offset.block_offset) / 64,
+          glay_unit_to_raw(r.size.inline_size) / 64, glay_unit_to_raw(r.size.block_size) / 64};
+    }
+    for (size_t i = 0; i < glay_fragment_child_count(k); i++) {
+      stack.push_back(glay_fragment_child(k, i));
+    }
+  }
+  return a;
+}
+
+} // namespace
+
+// CSS Overflow 3, 2.3: a reversed axis has its scroll origin at its end: its scrolling area reaches toward the start by
+// what overflows there, the end padding past it, and ends at the scrollport's end.
+TEST(Flex, AReversedScrollContainerReachesTowardTheStart) {
+  FlexPage f("<div class=f id=c style='flex-direction:column-reverse;padding:4px 0 8px'><div></div><div></div></div>"
+             "<div class=f id=r style='flex-direction:row-reverse'><div style='width:80px'></div><div style='width:80px'></div></div>"
+             "<div class=f id=w style='flex-wrap:wrap-reverse'><div style='width:80px'></div><div style='width:80px'></div></div>"
+             "<div class=f id=u style='flex-direction:column-reverse;position:relative'><div></div>"
+             "<div style='position:absolute;top:100px;width:200px'></div></div>",
+      ".f{display:flex;overflow:hidden;width:100px;height:50px}.f>div{flex:none;width:30px;height:30px}");
+  ASSERT_NO_FATAL_FAILURE(f.lay_out());
+  Area c = scrolling_area(f, "#c"), r = scrolling_area(f, "#r"), w = scrolling_area(f, "#w"), u = scrolling_area(f, "#u");
+  EXPECT_EQ(c.y, -10);
+  EXPECT_EQ(c.h, 72);
+  EXPECT_EQ(r.x, -60);
+  EXPECT_EQ(r.w, 160);
+  EXPECT_EQ(w.y, -10);
+  EXPECT_EQ(w.h, 60);
+  EXPECT_EQ(u.w, 100);
+  EXPECT_EQ(u.h, 50);
 }

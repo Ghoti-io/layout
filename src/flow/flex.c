@@ -195,6 +195,11 @@ void glay__flex_free(const GLAY_Allocator * a, GLAY_Flex * f) {
   a->free_fn(a->ctx, f);
 }
 
+void glay__flex_reversed(const GLAY_Flex * f, bool * inline_axis, bool * block_axis) {
+  *inline_axis = f->column ? f->wrap_reverse : f->reverse;
+  *block_axis = f->column ? f->reverse : f->wrap_reverse;
+}
+
 size_t glay__flex_count(const GLAY_Flex * f) {
   return f ? f->count : 0;
 }

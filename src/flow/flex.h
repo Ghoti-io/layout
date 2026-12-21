@@ -90,6 +90,10 @@ GLAY_Result glay__flex_contribution(const GLAY_FlexInput * in, const GLAY_Box * 
 /** The sum of the lines' cross sizes and the gaps between them, once the run is done (or stopped by `sizes_only`). */
 GLAY_Unit glay__flex_lines_total(const GLAY_Flex * state);
 
+/** Which of the container's logical axes it lays out in reverse: `row-reverse` and `column-reverse` the main axis,
+ * `wrap-reverse` the cross one. A scroll container's scroll origin is at the end of such an axis (CSS Overflow 3, 2.3). */
+void glay__flex_reversed(const GLAY_Flex * state, bool * inline_axis, bool * block_axis);
+
 /**
  * Where a row item will be stretched to a definite height while its container's contributions are measured (CSS Flexbox 1,
  * 9.8), make `block` that definite border-box block size; leave it as it is otherwise. `in` as for

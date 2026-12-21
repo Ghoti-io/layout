@@ -116,9 +116,10 @@ void glay__fragment_builder_set_child_block_offset(GLAY_FragmentBuilder * builde
 void glay__fragment_builder_children_overflow(GLAY_FragmentBuilder * builder, GLAY_LogicalRect * acc, bool * clamped);
 /* The same for a scroll container whose scroll origin is `origin`, in its logical coordinates: a child whose border box is
    wholly within its unreachable scrollable overflow region, before the origin in either axis, adds nothing (CSS Overflow
-   3, 3.3). */
+   3, 3.3). `end` (NULL: none) is where that region begins past the content in an axis whose origin is at its end: a
+   box wholly past it adds nothing either. */
 void glay__fragment_builder_children_scrollable(GLAY_FragmentBuilder * builder, GLAY_LogicalOffset origin,
-    GLAY_LogicalRect * acc, bool * clamped);
+    const GLAY_LogicalOffset * end, GLAY_LogicalRect * acc, bool * clamped);
 /* Whether `child` at `at`, in a scroll container of flow `flow` and size `parent` whose scroll origin is `origin`, is so. */
 bool glay__fragment_unreachable(const GLAY_Fragment * child, GLAY_LogicalOffset at, const GMARK_CSS_Flow * flow,
     GLAY_LogicalSize parent, GLAY_LogicalOffset origin, bool * clamped);

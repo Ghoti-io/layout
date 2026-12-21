@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-reversed-scroll-row</title>
+<meta name="spec" content="css-overflow-3 #scrolling">
+<meta name="assert" content="A scroll container of a row-reverse flex container reaches toward the inline start by what overflows there, and not past the inline end.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>body{margin:0;font:10px/1 Ahem}.f{display:flex;overflow:hidden;width:100px;height:50px;margin-bottom:2px}.f>div{flex:none;width:30px;height:30px}</style>
+<div id=a class=f style="flex-direction:row-reverse"><div id=a1 style="width:80px;height:40px"></div><div id=a2 style="width:80px;height:40px"></div></div>
+<div id=b class=f style="flex-direction:row-reverse;padding:4px 6px 8px 2px"><div id=b1 style="width:80px;height:40px"></div><div id=b2 style="width:80px;height:40px"></div></div>
+<div id=c class=f style="flex-direction:row-reverse;justify-content:center"><div id=c1 style="width:80px;height:40px"></div><div id=c2 style="width:80px;height:40px"></div></div>
+<div id=d class=f style="flex-direction:row-reverse;justify-content:space-around"><div id=d1 style="width:80px;height:40px"></div><div id=d2 style="width:80px;height:40px"></div></div>
+<div id=e class=f style="flex-direction:row-reverse"><div id=e1 style="margin:0 3px 0 5px;width:80px"></div><div id=e2 style="margin:0 7px 0 2px;width:80px"></div></div>
+<div id=g class=f style="flex-direction:row-reverse;direction:rtl"><div id=g1 style="width:80px;height:40px"></div><div id=g2 style="width:80px;height:40px"></div></div>

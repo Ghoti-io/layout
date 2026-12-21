@@ -129,6 +129,10 @@ typedef struct GLAY_FragmentScroll {
       (CSS Box Alignment 3, 5.3). Zero otherwise. The fragments are at the initial scroll position, the scroll origin
       position, so the scroll offset there is this far from the scrolling area's start. */
   GLAY_Unit block_start_reach;
+  /** The same in the inline axis. A flex container that lays an axis out in reverse (`row-reverse`, `column-reverse`,
+      `wrap-reverse`) has its scroll origin at that axis's end (CSS Overflow 3, 2.3): its scrolling area reaches toward
+      the start side by what overflows there, and ends at the scrollport's end. Zero otherwise. */
+  GLAY_Unit inline_start_reach;
 } GLAY_FragmentScroll;
 
 /**
@@ -252,8 +256,8 @@ GLAY_API const GLAY_FragmentTransform * glay_fragment_perspective(const GLAY_Fra
 GLAY_API const GLAY_FragmentScroll * glay_fragment_scroll(const GLAY_Fragment * fragment);
 /**
  * @brief A scroll container's scrolling area (CSSOM View, "scrolling area"): its scrollport, grown to its scrollable
- * overflow toward the inline-end and block-end sides (overflow toward the start sides is not reachable by scrolling),
- * and toward the block-start side by its `block_start_reach` (GLAY_FragmentScroll).
+ * overflow toward the inline-end and block-end sides, and toward the start sides by its `inline_start_reach` and
+ * `block_start_reach` (GLAY_FragmentScroll); other overflow toward a start side is not reachable by scrolling.
  * Its size is what CSSOM View's `scrollWidth` and `scrollHeight` report, the scrollport's what `clientWidth` and
  * `clientHeight` do. False, with `*out` untouched, for a fragment that is not a scroll container.
  */

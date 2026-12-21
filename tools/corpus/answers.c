@@ -1489,14 +1489,21 @@ static bool apply_scrolls(const GLAY_LayoutResult * result, Declared * declared)
     y_reversed = glay_unit_to_raw(corner.y) != 0;
     over_x = area_w > port_w ? area_w - port_w : 0;
     over_y = area_h > port_h ? area_h - port_h : 0;
-    x = sc->x < (x_reversed ? -over_x : 0) ? (x_reversed ? -over_x : 0) : sc->x;
-    x = x > (x_reversed ? 0 : over_x) ? (x_reversed ? 0 : over_x) : x;
-    y = sc->y < (y_reversed ? -over_y : 0) ? (y_reversed ? -over_y : 0) : sc->y;
-    y = y > (y_reversed ? 0 : over_y) ? (y_reversed ? 0 : over_y) : y;
+    vertical = !glay_flow_inline_is_horizontal(flow);
+    {
+      /* The logical offset runs from the initial position toward the end: from the reach below it to the rest of the room
+         above it. Physically that is negated where the flow's end is left or up. */
+      const GLAY_FragmentScroll * s = glay_fragment_scroll(f);
+      int64_t reach_x = s ? glay_unit_to_raw(vertical ? s->block_start_reach : s->inline_start_reach) : 0;
+      int64_t reach_y = s ? glay_unit_to_raw(vertical ? s->inline_start_reach : s->block_start_reach) : 0;
+      int64_t lo_x = x_reversed ? reach_x - over_x : -reach_x, hi_x = x_reversed ? reach_x : over_x - reach_x;
+      int64_t lo_y = y_reversed ? reach_y - over_y : -reach_y, hi_y = y_reversed ? reach_y : over_y - reach_y;
+      x = sc->x < lo_x ? lo_x : sc->x > hi_x ? hi_x : sc->x;
+      y = sc->y < lo_y ? lo_y : sc->y > hi_y ? hi_y : sc->y;
+    }
     sc->x = x;
     sc->y = y;
     sc->fragment = f;
-    vertical = !glay_flow_inline_is_horizontal(flow);
     inline_offset = glay_unit_from_raw(vertical ? (y_reversed ? -y : y) : (x_reversed ? -x : x), &clamped);
     block_offset = glay_unit_from_raw(vertical ? (x_reversed ? -x : x) : (y_reversed ? -y : y), &clamped);
     changed = changed || glay_unit_to_raw(inline_offset) != glay_unit_to_raw(sc->inline_offset) ||

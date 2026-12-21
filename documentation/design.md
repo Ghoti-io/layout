@@ -4746,11 +4746,15 @@ container whose content is laid out by `src/flow/flex.c`; its items are
 independent block boxes. Anonymous items, `::before` and `::after`,
 `display: contents` and the properties that do not apply (`float`, `clear`,
 `vertical-align`, `::first-line`, margin collapsing) are built. Every other value
-of a flex property, absolutely
-positioned children with a `safe` `align-self`,
-and a scroll container that is reversed (`row-reverse`, `column-reverse`,
-`wrap-reverse`) are refused by name where the box is made. A scroll container's
-content that is centered or end-aligned and overflows it lies partly before the
+of a flex property and absolutely
+positioned children with a `safe` `align-self`
+are refused by name where the box is made. A scroll container that lays an axis
+out in reverse (`row-reverse` and `column-reverse` the main axis, `wrap-reverse`
+the cross one) has its scroll origin at that axis's end (CSS Overflow 3, 2.3):
+its scrolling area reaches toward the start by what overflows there
+(`inline_start_reach` and `block_start_reach`), the end padding past it, and ends
+at the scrollport's end; a box wholly past that end adds nothing. A scroll
+container's content that is centered or end-aligned and overflows it lies partly before the
 start edge and cannot be scrolled to there, as both pinned browsers have it. `justify-content`, `align-items` and `align-self` (with `safe` and
 `unsafe`, and `first baseline` and `last baseline`) and `align-content: baseline`
 on the container or an item are built (see "Alignment" below), and so is

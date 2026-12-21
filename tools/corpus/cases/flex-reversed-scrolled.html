@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-reversed-scrolled</title>
+<meta name="spec" content="css-overflow-3 #scrolling">
+<meta name="assert" content="A reversed scroll container is scrolled by negative offsets, held to its reach.">
+
+
+<meta name="hit" content="5 5">
+<meta name="hit" content="5 45">
+<meta name="scroll" content="a 0 -5">
+<meta name="scroll" content="b -20 0">
+<meta name="scroll" content="c 0 -500">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>body{margin:0;font:10px/1 Ahem}.f{display:flex;overflow:hidden;width:100px;height:50px;margin-bottom:2px}.f>div{flex:none;width:30px;height:30px}</style>
+<div id=a class=f style="flex-direction:column-reverse"><div id=a1 style=""></div><div id=a2 style=""></div></div>
+<div id=b class=f style="flex-direction:row-reverse"><div id=b1 style="width:80px"></div><div id=b2 style="width:80px"></div></div>
+<div id=c class=f style="flex-wrap:wrap-reverse"><div id=c1 style="width:80px"></div><div id=c2 style="width:80px"></div></div>

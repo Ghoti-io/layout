@@ -1,0 +1,10 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-reversed-scroll-positioned</title>
+<meta name="spec" content="css-overflow-3 #scrolling">
+<meta name="assert" content="Positioned descendants extend a reversed scroll container toward the start side, and those wholly past its end add nothing.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>body{margin:0;font:10px/1 Ahem}.f{display:flex;overflow:hidden;width:100px;height:50px;margin-bottom:2px}.f>div{flex:none;width:30px;height:30px}</style>
+<div id=a class=f style="flex-direction:column-reverse;position:relative"><div id=a1 style=""></div><div id=a2 style=""></div><div id=a3 style="position:absolute;top:-20px;left:0"></div><div id=a4 style="position:absolute;top:100px;left:0"></div></div>
+<div id=b class=f style="flex-direction:column-reverse"><div id=b1 style="position:relative;top:40px"></div><div id=b2 style="position:relative;top:-40px"></div></div>
+<div id=c class=f style="flex-direction:row-reverse;position:relative"><div id=c1 style="width:80px;height:40px"></div><div id=c2 style="width:80px;height:40px"></div><div id=c3 style="position:absolute;left:-50px;width:10px;height:100px"></div></div>

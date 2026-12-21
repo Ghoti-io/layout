@@ -662,9 +662,9 @@ static void cq_entry(const GLAY_Fragment * f, const GLAY_Box * b, const GLAY_Env
       if (glay_fragment_scrolling_area(f, &area)) {
         const bool user[2] = {sc->inline_axis == GLAY_OVERFLOW_AUTO || sc->inline_axis == GLAY_OVERFLOW_SCROLL,
             sc->block_axis == GLAY_OVERFLOW_AUTO || sc->block_axis == GLAY_OVERFLOW_SCROLL};
-        /* The room the area leaves on each side of the scrollport at the initial scroll position: none before it in
-           the inline axis, and `block_start_reach` before it in the block axis (glay_fragment_scrolling_area()). The
-           caller's offset is from that position, taken within the room. */
+        /* The room the area leaves on each side of the scrollport at the initial scroll position: before it, what the
+           fragment's reaches say (glay_fragment_scrolling_area()). The caller's offset is from that position, taken within
+           the room. */
         bool clamped = false; /* a saturated difference still compares as the room it is */
         const GLAY_Unit before[2] = {glay_unit_sub(sc->scrollport.offset.inline_offset, area.offset.inline_offset, &clamped),
             glay_unit_sub(sc->scrollport.offset.block_offset, area.offset.block_offset, &clamped)};
@@ -2379,19 +2379,6 @@ placed:
     goto done;
   }
   overflow_check(c, n, pseudo, style, &scroll);
-  if (scroll && display.flex) {
-    /* A reversed container overflows at the start edge, which both pinned browsers make scrollable and layout does not yet. */
-    static const char * const reversed[] = {"row-reverse", "column-reverse", NULL};
-    if (keyword_among(style, c->props.flex_direction, reversed) &&
-        (r = refuse(c, n, pseudo, "a scroll container with a reversed flex-direction", "6", error)) != GLAY_OK) {
-      goto done;
-    }
-    static const char * const reverse_wrap[] = {"wrap-reverse", NULL};
-    if (keyword_among(style, c->props.flex_wrap, reverse_wrap) &&
-        (r = refuse(c, n, pseudo, "a scroll container with wrap-reverse", "6", error)) != GLAY_OK) {
-      goto done;
-    }
-  }
   {
     bool contained;
     if ((r = containment_check(c, n, pseudo, style, false, &contained, &out->skips, &out->skip, &out->style_contain, error)) != GLAY_OK ||

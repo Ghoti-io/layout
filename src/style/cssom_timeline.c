@@ -403,7 +403,7 @@ static bool along(const GLAY_CSSOMSnapshot * s, uint32_t scroller, int axis, Alo
           out->sc->pseudo == GLAY_PSEUDO_DETAILS_CONTENT ? GLAY_PSEUDO_DETAILS_CONTENT : GLAY_PSEUDO_NONE, &state)) {
     memset(&state, 0, sizeof state);
   }
-  reach = out->inline_axis ? 0 : glay_unit_to_raw(scroll->block_start_reach);
+  reach = glay_unit_to_raw(out->inline_axis ? scroll->inline_start_reach : scroll->block_start_reach);
   range = out->inline_axis
       ? (double)glay_unit_to_raw(out->area.size.inline_size) - glay_unit_to_raw(out->port.inline_size)
       : (double)glay_unit_to_raw(out->area.size.block_size) - glay_unit_to_raw(out->port.block_size);
@@ -525,7 +525,8 @@ static GMARK_CSS_Status stuck_measure(const Along * a, const GLAY_CSSOMEntry * s
   GLAY_StickyRamp * ramps = NULL;
   size_t count = 0, ends = 0;
   int64_t base, moved = 0;
-  int64_t reach = a->inline_axis ? 0 : glay_unit_to_raw(glay_fragment_scroll(a->sc->fragment)->block_start_reach);
+  const GLAY_FragmentScroll * sc = glay_fragment_scroll(a->sc->fragment);
+  int64_t reach = glay_unit_to_raw(a->inline_axis ? sc->inline_start_reach : sc->block_start_reach);
   GLAY_Result r = glay__fragment_sticky_ramps(a->sc->fragment, subject->fragment, end, &base, &ramps, &count, NULL);
   if (r != GLAY_OK) {
     return r == GLAY_ERR_OOM ? GMARK_CSS_E_OOM : GMARK_CSS_E_INTERNAL;

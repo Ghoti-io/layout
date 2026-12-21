@@ -334,6 +334,10 @@ typedef struct BlockLocal {
   GLAY_AlignPosition align;
   GLAY_AlignSafety align_safety;
   GLAY_Unit align_reach;
+  /* A flex container's axes laid out in reverse, inline then block, and where its items' margin boxes start in each:
+     what a reversed scroll container reaches back to (overflow_finish()). */
+  bool from_end[2];
+  GLAY_Unit items_start[2];
   /* The out-of-flow boxes met in the box and passed up to it, and, once its size is known (`finishing`), the ones it is
      the containing block of being laid out, with what finish() had computed. */
   GLAY_OofList oof;
@@ -2679,13 +2683,21 @@ static GLAY_Result overflow_finish(BlockLocal * l, GLAY_LogicalSize size, bool *
   sc.scrollport.size.block_size = glay_unit_max_of(glay_unit_sub(pad.size.block_size, l->gutter_block, &l->clamped), zero);
   sc.clip = pad;
   if (l->ov.scroll) {
-    GLAY_Unit ie, be;
-    GLAY_LogicalOffset origin;
-    /* The scroll origin: the scrollport's start, less what content alignment made reachable before it. */
-    origin.inline_offset = sc.scrollport.offset.inline_offset;
-    origin.block_offset = glay_unit_sub(sc.scrollport.offset.block_offset, l->align_reach, &l->clamped);
+    GLAY_Unit ie, be, port_ie, port_be, reach[2];
+    GLAY_LogicalOffset origin, past;
+    port_ie = glay_unit_add(sc.scrollport.offset.inline_offset, sc.scrollport.size.inline_size, &l->clamped);
+    port_be = glay_unit_add(sc.scrollport.offset.block_offset, sc.scrollport.size.block_size, &l->clamped);
+    /* The scroll origin: the scrollport's start, less what content alignment made reachable before it. In an axis a flex
+       container lays out in reverse it is at the end instead (CSS Overflow 3, 2.3): everything before is reachable, and
+       what lies past the scrollport's end is not. */
+    origin.inline_offset = l->from_end[0] ? glay_unit_min() : sc.scrollport.offset.inline_offset;
+    origin.block_offset = l->from_end[1] ? glay_unit_min()
+                                         : glay_unit_sub(sc.scrollport.offset.block_offset, l->align_reach, &l->clamped);
+    past.inline_offset = l->from_end[0] ? port_ie : glay_unit_max();
+    past.block_offset = l->from_end[1] ? port_be : glay_unit_max();
     ov = sc.scrollport;
-    glay__fragment_builder_children_scrollable(l->builder, origin, &ov, &l->clamped);
+    glay__fragment_builder_children_scrollable(l->builder, origin, l->from_end[0] || l->from_end[1] ? &past : NULL, &ov,
+        &l->clamped);
     if (l->has_inflow) {
       GLAY_LogicalRect r;
       r.offset = sc.scrollport.offset;
@@ -2695,17 +2707,38 @@ static GLAY_Result overflow_finish(BlockLocal * l, GLAY_LogicalSize size, bool *
           r.offset.block_offset, &l->clamped), zero);
       glay__logical_rect_union(&ov, &r, &l->clamped);
     }
+    /* In a reversed axis the end padding is at the start side: past the items' margin boxes there. */
+    reach[0] = reach[1] = zero;
+    if (l->from_end[0]) {
+      GLAY_Unit lo = ov.offset.inline_offset;
+      if (l->has_inflow) {
+        lo = glay_unit_min_of(lo, glay_unit_sub(l->items_start[0], l->padding.inline_start, &l->clamped));
+      }
+      reach[0] = glay_unit_max_of(glay_unit_sub(sc.scrollport.offset.inline_offset, lo, &l->clamped), zero);
+      ov.offset.inline_offset = glay_unit_sub(sc.scrollport.offset.inline_offset, reach[0], &l->clamped);
+      ov.size.inline_size = glay_unit_sub(port_ie, ov.offset.inline_offset, &l->clamped);
+    }
+    if (l->from_end[1]) {
+      GLAY_Unit lo = ov.offset.block_offset;
+      if (l->has_inflow) {
+        lo = glay_unit_min_of(lo, glay_unit_sub(l->items_start[1], l->padding.block_start, &l->clamped));
+      }
+      reach[1] = glay_unit_max_of(glay_unit_sub(sc.scrollport.offset.block_offset, lo, &l->clamped), zero);
+      ov.offset.block_offset = glay_unit_sub(sc.scrollport.offset.block_offset, reach[1], &l->clamped);
+      ov.size.block_size = glay_unit_sub(port_be, ov.offset.block_offset, &l->clamped);
+    }
     ie = glay_unit_add(sc.scrollport.offset.inline_offset, sc.scrollport.size.inline_size, &l->clamped);
     be = glay_unit_add(sc.scrollport.offset.block_offset, sc.scrollport.size.block_size, &l->clamped);
     if (shows && io == GLAY_OVERFLOW_AUTO && !l->inline_bar &&
-        glay_unit_cmp(glay_unit_add(ov.offset.inline_offset, ov.size.inline_size, &l->clamped), ie) > 0) {
+        (glay_unit_cmp(glay_unit_add(ov.offset.inline_offset, ov.size.inline_size, &l->clamped), ie) > 0 ||
+         glay_unit_cmp(reach[0], zero) > 0)) {
       l->inline_bar = true;
       *again = true;
     }
     /* Content alignment that made overflow before the scrollport reachable (align_content()) overflows it too. */
     if (shows && bo == GLAY_OVERFLOW_AUTO && !l->block_bar &&
         (glay_unit_cmp(glay_unit_add(ov.offset.block_offset, ov.size.block_size, &l->clamped), be) > 0 ||
-         glay_unit_cmp(l->align_reach, zero) > 0)) {
+         glay_unit_cmp(l->align_reach, zero) > 0 || glay_unit_cmp(reach[1], zero) > 0)) {
       l->block_bar = true;
       *again = true;
     }
@@ -2714,7 +2747,8 @@ static GLAY_Result overflow_finish(BlockLocal * l, GLAY_LogicalSize size, bool *
     }
     sc.inline_scrollbar = shows && l->inline_bar;
     sc.block_scrollbar = shows && l->block_bar;
-    sc.block_start_reach = l->align_reach;
+    sc.block_start_reach = l->from_end[1] ? reach[1] : l->align_reach;
+    sc.inline_start_reach = reach[0];
   }
   else {
     /* `clip` in one axis or both, `visible` in any other (3.1 keeps the pair so): cut at the clip edge where it clips. */
@@ -4162,6 +4196,7 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
   size_t count;
   size_t first_item, last_item;
   bool first_last = false, last_last = false;
+  bool placed_any = false;
   memset(&in, 0, sizeof in);
   in.props = data->props;
   in.box = l->box;
@@ -4210,6 +4245,7 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
   content_inline_start = glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped);
   content_start = content_block_start(l);
   count = glay__flex_count(l->flex);
+  glay__flex_reversed(l->flex, &l->from_end[0], &l->from_end[1]);
   /* CSS Flexbox 1, 8.5: the items the container's baselines are taken from, and which of theirs. */
   first_item = glay__flex_baseline_item(l->flex, false, &first_last);
   last_item = glay__flex_baseline_item(l->flex, true, &last_last);
@@ -4252,6 +4288,13 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
     }
     inflow_reach(l, glay_unit_add(glay_unit_add(at.inline_offset, fs.inline_size, &l->clamped), it.margin[1], &l->clamped),
         glay_unit_add(glay_unit_add(at.block_offset, fs.block_size, &l->clamped), it.margin[3], &l->clamped));
+    {
+      GLAY_Unit is = glay_unit_sub(at.inline_offset, it.margin[0], &l->clamped);
+      GLAY_Unit bs = glay_unit_sub(at.block_offset, it.margin[2], &l->clamped);
+      l->items_start[0] = placed_any ? glay_unit_min_of(l->items_start[0], is) : is;
+      l->items_start[1] = placed_any ? glay_unit_min_of(l->items_start[1], bs) : bs;
+      placed_any = true;
+    }
     moved = at;
     if (!glay_box_anonymous(it.box)) {
       GLAY_InsetBasis basis = {&l->flow, l->content_inline, l->inset_block};

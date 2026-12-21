@@ -175,9 +175,9 @@ typedef struct GLAY_LineClamp {
  * Layout keeps no scroll offsets; it computes a scroll container's scrolling area and scrollport, and the caller says
  * where in that area it is. The offsets are logical, in the scroll container's own writing mode, from its initial scroll
  * position (its start edges, CSS Overflow 3, 2.2) toward its end edges, in CSS px: an offset outside 0 to the
- * scrolling area's size less the scrollport's is taken as the nearer of the two. Where content alignment has the
- * initial position `block_start_reach` (GLAY_FragmentScroll) past the start of the scrolling area, both ends of the
- * block offset's range are that much lower: a negative one goes back toward the start.
+ * scrolling area's size less the scrollport's is taken as the nearer of the two. Where the initial
+ * position is `inline_start_reach` or `block_start_reach` (GLAY_FragmentScroll) past the start of the scrolling area,
+ * both ends of that offset's range are that much lower: a negative one goes back toward the start.
  */
 typedef struct GLAY_ScrollState {
   size_t size;            ///< `sizeof` this struct as the caller's header has it; set by layout before the call.

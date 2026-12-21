@@ -454,7 +454,7 @@ GLAY_Result glay_fragment_builder_set_scroll(GLAY_FragmentBuilder * builder, con
   if (negative(scroll->scrollport.size.inline_size) || negative(scroll->scrollport.size.block_size) ||
       negative(scroll->clip.size.inline_size) || negative(scroll->clip.size.block_size) || negative(scroll->gutter_inline_start) ||
       negative(scroll->gutter_inline_end) || negative(scroll->gutter_block_start) || negative(scroll->gutter_block_end) ||
-      negative(scroll->block_start_reach)) {
+      negative(scroll->block_start_reach) || negative(scroll->inline_start_reach)) {
     fail(error, GLAY_ERR_INVALID, "A scrollport, an overflow clip edge, a scrollbar gutter or a reach is negative", "scroll");
     return GLAY_ERR_INVALID;
   }
@@ -1002,19 +1002,28 @@ static bool before(GLAY_Unit start, GLAY_Unit size, GLAY_Unit origin, bool * cla
   return c < 0 || (c == 0 && glay_unit_cmp(size, glay_unit_zero()) > 0);
 }
 
+static bool past(GLAY_Unit start, GLAY_Unit size, GLAY_Unit end, bool * clamped) {
+  int c = glay_unit_cmp(start, end);
+  (void)clamped;
+  return c > 0 || (c == 0 && glay_unit_cmp(size, glay_unit_zero()) > 0);
+}
+
 static bool unreachable(const GLAY_Fragment * child, GLAY_LogicalOffset at, const GMARK_CSS_Flow * flow, GLAY_LogicalSize parent,
-    const GLAY_FragmentTransform * perspective, const GLAY_LogicalOffset * origin, bool * clamped) {
+    const GLAY_FragmentTransform * perspective, const GLAY_LogicalOffset * origin, const GLAY_LogicalOffset * end,
+    bool * clamped) {
   GLAY_LogicalRect r;
   if (!origin || !contribution(child, at, flow, parent, perspective, EXTENT_BORDER, &r, clamped)) {
     return false;
   }
   return before(r.offset.inline_offset, r.size.inline_size, origin->inline_offset, clamped) ||
-         before(r.offset.block_offset, r.size.block_size, origin->block_offset, clamped);
+         before(r.offset.block_offset, r.size.block_size, origin->block_offset, clamped) ||
+         (end && (past(r.offset.inline_offset, r.size.inline_size, end->inline_offset, clamped) ||
+                  past(r.offset.block_offset, r.size.block_size, end->block_offset, clamped)));
 }
 
 bool glay__fragment_unreachable(const GLAY_Fragment * child, GLAY_LogicalOffset at, const GMARK_CSS_Flow * flow,
     GLAY_LogicalSize parent, GLAY_LogicalOffset origin, bool * clamped) {
-  return unreachable(child, at, flow, parent, NULL, &origin, clamped);
+  return unreachable(child, at, flow, parent, NULL, &origin, NULL, clamped);
 }
 
 GLAY_LogicalRect glay__fragment_inflow(const GLAY_Fragment * fragment) {
@@ -1113,11 +1122,11 @@ void glay__fragment_builder_set_child_block_offset(GLAY_FragmentBuilder * builde
    it, which is in its scrollable overflow rectangle; an anonymous box is a box like any other. */
 static void children_overflow(const Child * children, size_t count, const GLAY_Box * box, const GMARK_CSS_Flow * flow,
     GLAY_LogicalSize size, const GLAY_FragmentTransform * perspective, bool preserve_3d, const GLAY_LogicalOffset * origin,
-    GLAY_LogicalRect * acc, bool * clamped, bool * oom) {
+    const GLAY_LogicalOffset * end, GLAY_LogicalRect * acc, bool * clamped, bool * oom) {
   for (size_t i = 0; i < count; i++) {
     const Child * c = &children[i];
     GLAY_LogicalRect r;
-    if (c->suppressed || unreachable(c->fragment, c->offset, flow, size, perspective, origin, clamped)) {
+    if (c->suppressed || unreachable(c->fragment, c->offset, flow, size, perspective, origin, end, clamped)) {
       continue;
     }
     if (transparent(c->fragment) && (perspective || preserve_3d)) {
@@ -1157,13 +1166,14 @@ static void children_overflow(const Child * children, size_t count, const GLAY_B
 
 void glay__fragment_builder_children_overflow(GLAY_FragmentBuilder * builder, GLAY_LogicalRect * acc, bool * clamped) {
   children_overflow(builder->children, builder->child_count, builder->box, &builder->flow, builder->size,
-      builder->has_perspective ? &builder->perspective : NULL, builder->preserve_3d, NULL, acc, clamped, &builder->oom);
+      builder->has_perspective ? &builder->perspective : NULL, builder->preserve_3d, NULL, NULL, acc, clamped, &builder->oom);
 }
 
 void glay__fragment_builder_children_scrollable(GLAY_FragmentBuilder * builder, GLAY_LogicalOffset origin,
-    GLAY_LogicalRect * acc, bool * clamped) {
+    const GLAY_LogicalOffset * end, GLAY_LogicalRect * acc, bool * clamped) {
   children_overflow(builder->children, builder->child_count, builder->box, &builder->flow, builder->size,
-      builder->has_perspective ? &builder->perspective : NULL, builder->preserve_3d, &origin, acc, clamped, &builder->oom);
+      builder->has_perspective ? &builder->perspective : NULL, builder->preserve_3d, &origin, end, acc, clamped,
+      &builder->oom);
 }
 
 void glay__fragment_builder_set_preserve_3d(GLAY_FragmentBuilder * builder, bool preserve_3d) {
@@ -1452,7 +1462,7 @@ static GLAY_Result place_leave(Placing * f, GLAY_Fragment ** out, GLAY_Error * e
      unchanged: no transform is in that. */
   c->overflow = bare_extent(c);
   children_overflow(c->children, c->child_count, c->box, &c->flow, c->size, c->has_perspective ? &c->perspective : NULL,
-      c->preserve_3d, NULL, &c->overflow, &clamped, &oom);
+      c->preserve_3d, NULL, NULL, &c->overflow, &clamped, &oom);
   c->clamped = c->clamped || clamped;
   c->clamped_inside = c->clamped_inside || c->clamped;
   for (size_t i = 0; i < c->child_count; i++) {
@@ -1803,8 +1813,8 @@ bool glay_fragment_scrolling_area(const GLAY_Fragment * fragment, GLAY_LogicalRe
   if (!s || !s->scroll_container || !out) {
     return false;
   }
-  is = s->scrollport.offset.inline_offset;
-  ie = glay_unit_add(is, s->scrollport.size.inline_size, &clamped);
+  is = glay_unit_sub(s->scrollport.offset.inline_offset, s->inline_start_reach, &clamped);
+  ie = glay_unit_add(s->scrollport.offset.inline_offset, s->scrollport.size.inline_size, &clamped);
   be = glay_unit_add(s->scrollport.offset.block_offset, s->scrollport.size.block_size, &clamped);
   bs = glay_unit_sub(s->scrollport.offset.block_offset, s->block_start_reach, &clamped);
   oie = glay_unit_add(fragment->overflow.offset.inline_offset, fragment->overflow.size.inline_size, &clamped);
@@ -2634,15 +2644,15 @@ GLAY_Result glay_fragment_sticky_shifts(const GLAY_Fragment * fragment, const GL
     return GLAY_OK;
   }
   if (scroll && glay_fragment_scrolling_area(fragment, &area)) {
-    /* The offsets are from the initial position, which content alignment can have `block_start_reach` past the start
-       of the scrolling area in the block axis. */
-    GLAY_Unit before = fragment->scroll.block_start_reach;
-    GLAY_Unit range_i = glay_unit_max_of(glay_unit_sub(area.size.inline_size, fragment->scroll.scrollport.size.inline_size,
-        &clamped), glay_unit_zero());
+    /* The offsets are from the initial position, which can be past the start of the scrolling area (the reaches). */
+    GLAY_Unit before = fragment->scroll.block_start_reach, before_i = fragment->scroll.inline_start_reach;
+    GLAY_Unit range_i = glay_unit_max_of(glay_unit_sub(glay_unit_sub(area.size.inline_size,
+        fragment->scroll.scrollport.size.inline_size, &clamped), before_i, &clamped), glay_unit_zero());
     GLAY_Unit range_b = glay_unit_max_of(glay_unit_sub(glay_unit_sub(area.size.block_size,
         fragment->scroll.scrollport.size.block_size, &clamped), before, &clamped), glay_unit_zero());
     content_moves(gmark_css_flow_inline_side(&fragment->flow, true),
-        glay_unit_min_of(glay_unit_max_of(scroll->inline_offset, glay_unit_zero()), range_i), &mx, &my, &clamped);
+        glay_unit_min_of(glay_unit_max_of(scroll->inline_offset, glay_unit_sub(glay_unit_zero(), before_i, &clamped)), range_i),
+        &mx, &my, &clamped);
     content_moves(gmark_css_flow_block_side(&fragment->flow, true),
         glay_unit_min_of(glay_unit_max_of(scroll->block_offset, glay_unit_sub(glay_unit_zero(), before, &clamped)), range_b),
         &mx, &my, &clamped);
