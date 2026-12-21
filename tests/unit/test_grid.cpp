@@ -521,7 +521,9 @@ TEST(Grid, PercentagesOfAnIndefiniteSize) {
 
 // E2: nested grids cost in proportion to their depth, not twice as much a level.
 TEST(Grid, NestedContainersAreLinearInTheirDepth) {
-  for (const char * style : {"", "grid-template-columns:1fr auto", "grid-template-rows:1fr;min-height:400px"}) {
+  // Fitted and baseline-aligned items are asked for their own sizes and baselines besides.
+  for (const char * style : {"", "grid-template-columns:1fr auto", "grid-template-rows:1fr;min-height:400px",
+           "justify-items:start", "justify-items:center;align-items:baseline", "justify-content:center;align-content:end"}) {
     uint64_t layouts[3], measures[3];
     for (int k = 0; k < 3; k++) {
       std::string body = "XX";
@@ -544,7 +546,7 @@ TEST(Grid, NestedContainersAreLinearInTheirDepth) {
 // Where every level lays its items out at a size they did not have (a taller sibling, a percentage below the nest, a
 // nest in a flexible row), each box keeps what it was asked before and the cost stays within the square of the depth.
 TEST(Grid, NestedContainersAreNotExponential) {
-  for (int shape = 0; shape < 4; shape++) {
+  for (int shape = 0; shape < 5; shape++) {
     const int depth = 12;
     std::string body = shape == 1 ? "<div style='height:50%'></div>" : "XX";
     for (int i = 0; i < depth; i++) {
@@ -555,6 +557,10 @@ TEST(Grid, NestedContainersAreNotExponential) {
       else if (shape == 3) {
         body = std::string("<div style='display:") + (i % 2 ? "flex" : "grid;grid-template-columns:auto auto") + "'><div style='height:" +
                size + "px'></div>" + body + "</div>";
+      }
+      else if (shape == 4) {
+        body = "<div class=g style='width:auto;grid-template-columns:auto auto;justify-items:start;align-items:baseline'>"
+               "<div style='font-size:" + std::to_string(20 + i) + "px'>X</div>" + body + "</div>";
       }
       else {
         body = "<div class=g style='width:auto;grid-template-columns:auto auto'><div style='height:" + size + "px'></div>" +

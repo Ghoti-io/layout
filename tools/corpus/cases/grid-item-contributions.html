@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-item-contributions</title>
+<meta name="spec" content="css-grid-2 #min-size-auto; css-grid-2 #algo-single-span-items; css-sizing-3 #percentage-sizing">
+<meta name="assert" content="keyword and stretch sizes, and percentage padding, in what a grid item asks of its tracks and in its own size.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.g { display: grid; margin-bottom: 2px; }
+
+</style>
+<div id=g1 class=g style="width:200px;grid-template-columns:minmax(auto,0px)"><div id=g1i0 style="min-width:min-content">XXX XX</div><div id=g1i1 style="grid-row:2;height:5px"></div></div>
+<div id=g2 class=g style="width:200px;grid-template-columns:minmax(auto,0px)"><div id=g2i0 style="min-width:max-content;padding:0 3px;margin:0 2px">XXX XX</div><div id=g2i1 style="grid-row:2;height:5px"></div></div>
+<div id=g3 class=g style="width:200px;grid-template-columns:minmax(auto,50px)"><div id=g3i0 style="width:stretch"><div style='width:100px;height:5px'></div></div><div id=g3i1 style="grid-row:2;height:5px"></div></div>
+<div id=g4 class=g style="width:200px;grid-template-columns:100px"><div id=g4i0 style="justify-self:start;padding-left:50%">X</div><div id=g4i1 style="grid-row:2;height:5px"></div></div>
+<div id=g5 class=g style="width:200px;grid-template-columns:100px"><div id=g5i0 style="justify-self:center;padding:0 10%">XX XX</div><div id=g5i1 style="grid-row:2;height:5px"></div></div>
+<div id=g6 class=g style="width:200px;grid-template-columns:auto"><div id=g6i0 style="width:min-content;padding:0 5%">XXX XX</div><div id=g6i1 style="grid-row:2;height:5px"></div></div>

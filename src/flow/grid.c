@@ -1120,20 +1120,24 @@ static GLAY_Result ask_measure_item(GLAY_Grid * g, GLAY_ModeStep * step, const G
   return GLAY_OK;
 }
 
-/* A minimum size property as a border-box size; `*is_auto` for `auto`. A percentage, and a keyword, whose item the
-   layout refuses, are zero. */
+/* A minimum size property as a border-box size; `*is_auto` for `auto`. A percentage is zero, and so is a keyword, but
+   `min-content` and `max-content`, which `*keyword` names. */
 static GLAY_Result minimum_of(const GLAY_GridInput * in, const GLAY_Box * box, const GMARK_CSS_Computed_Style * style,
-    bool inline_axis, GLAY_Unit pb, GLAY_Unit * out, bool * is_auto, GLAY_Error * error) {
+    bool inline_axis, GLAY_Unit pb, GLAY_Unit * out, bool * is_auto, GLAY_SizeValueKind * keyword, GLAY_Error * error) {
   GLAY_SizeValue sv;
   GLAY_Result r;
   *out = pb;
   *is_auto = false;
+  *keyword = GLAY_SV_LENGTH;
   if ((r = glay__box_read_size(box, style, glay__axis_property(in->props, &in->flow, inline_axis, 1), &sv, error)) !=
       GLAY_OK) {
     return r;
   }
   if (sv.kind == GLAY_SV_AUTO && !sv.calc) {
     *is_auto = true;
+  }
+  else if (sv.kind == GLAY_SV_MIN_CONTENT || sv.kind == GLAY_SV_MAX_CONTENT) {
+    *keyword = sv.kind;
   }
   else if (sv.kind == GLAY_SV_LENGTH && !sv.calc) {
     GLAY_Unit v;
@@ -1171,7 +1175,8 @@ static GLAY_Result size_depends(const GLAY_GridInput * in, const GLAY_Box * box,
     *depends = !resolved;
     return GLAY_OK;
   }
-  *depends = sv.calc;
+  /* `stretch` and calc-size() are of the containing block's size; the other keywords are of the content. */
+  *depends = sv.calc || sv.kind == GLAY_SV_STRETCH || sv.kind == GLAY_SV_STRETCH_FN;
   return GLAY_OK;
 }
 
@@ -1182,6 +1187,7 @@ static GLAY_Result contribution(const GLAY_GridInput * in, const GridItem * it, 
   const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(it->box);
   bool depends = true, is_auto = true;
   GLAY_Unit minimum = glay_unit_zero();
+  GLAY_SizeValueKind keyword = GLAY_SV_LENGTH;
   GLAY_Result r;
   out->min_content = min_content;
   out->max_content = max_content;
@@ -1198,8 +1204,14 @@ static GLAY_Result contribution(const GLAY_GridInput * in, const GridItem * it, 
     out->automatic = false;
     return GLAY_OK;
   }
-  if ((r = minimum_of(in, it->box, style, inline_axis, pb, &minimum, &is_auto, error)) != GLAY_OK) {
+  if ((r = minimum_of(in, it->box, style, inline_axis, pb, &minimum, &is_auto, &keyword, error)) != GLAY_OK) {
     return r;
+  }
+  if (keyword != GLAY_SV_LENGTH) {
+    /* A content keyword's used minimum: the measured size in the inline axis, the content's height in the block one. */
+    minimum = !inline_axis                        ? glay_unit_from_raw(min_content - glay_unit_to_raw(margins), in->clamped)
+              : keyword == GLAY_SV_MIN_CONTENT ? it->min_content
+                                                  : it->max_content;
   }
   /* 6.6: a scroll container has no content-based minimum. */
   if (!is_auto || glay__scroll_overflow(in->props, style, &in->flow, inline_axis)) {
