@@ -3968,6 +3968,34 @@ block for all descendants and a stacking context ("Positioning");
 the culling of a hidden back face, the depth sorting and intersection of a 3D
 rendering context, and the drawing are painting's (5b).
 
+**A float's shape** (CSS Shapes 1 and 2; CSS Borders 4's border contour
+path). `shape_outside.c` answers one question for a float with a
+`shape-outside`: over a band of block positions, how much room is there
+between each side of its margin box and its float area. It is geometry alone,
+built once from the style and the used sizes; floats are placed, and lines
+shortened by it, elsewhere. It and motion paths build their basic shapes with
+the same code (`outline.c`).
+
+The float area is the shape and every point within `shape-margin` of it,
+clipped to the margin box. No offset curve is built: the furthest point of
+that area in a band is the furthest of the discs around the *outline's* points,
+so for each piece of the outline the answer is the greatest p + sqrt(m² - d²),
+p being its position along the line and d its distance from the band. A
+line's is a formula; a curve's is found by bounding its control polygon and
+halving what could still change the answer by 1/64 px, so a curve is never
+flattened. A tree over the pieces leads to those that matter. One question
+takes a bounded number of steps however long the path is; if the bound is met
+the answer is the upper bound found so far, which can leave a line less room
+than there is and never more. Lengths are rounded the same way.
+
+An outline that encloses nothing counts by its edges, and one that is only a
+horizontal line is an empty float area (Shapes 1, "Relation to the box model
+and float behavior"). The fill rule matters only where the shape covers the
+margin box's edge, since crossing the outermost edge is inside by either. A
+`<shape-box>` alone is the border contour path at that box's inset, so
+`border-radius` and `corner-shape` both shape it; where a thick border makes
+two corners' cuts overlap, what is left is outside both.
+
 **Line clamping** (step 3.7; CSS Overflow 4, 5 and 6). A *line-clamp
 container* is a block container whose `continue` is `collapse`, or
 `-webkit-legacy` on a box whose specified `display` is `-webkit-box` or

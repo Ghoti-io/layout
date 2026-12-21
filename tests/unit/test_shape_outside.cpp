@@ -1,0 +1,908 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+
+// The float area of `shape-outside` and `shape-margin` as geometry alone (shape_outside.c; CSS Shapes 1 and 2, CSS
+// Borders 4's border contour path): the room it leaves beside a line. Values in px unless they say otherwise.
+
+#include "../test_helpers.h"
+
+#include "../../src/flow/shape_outside.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <random>
+#include <string>
+#include <vector>
+
+namespace {
+
+struct Budget {
+  long count = 0, fail_at = -1, live = 0;
+  bool take() {
+    return count++ != fail_at;
+  }
+  static void * m(void * c, size_t n) {
+    Budget * b = static_cast<Budget *>(c);
+    void * q = b->take() ? std::malloc(n ? n : 1) : nullptr;
+    b->live += q != nullptr;
+    return q;
+  }
+  static void * z(void * c, size_t n, size_t size) {
+    Budget * b = static_cast<Budget *>(c);
+    void * q = b->take() ? std::calloc(n ? n : 1, size ? size : 1) : nullptr;
+    b->live += q != nullptr;
+    return q;
+  }
+  static void * r(void * c, void * old, size_t n) {
+    Budget * b = static_cast<Budget *>(c);
+    void * q = b->take() ? std::realloc(old, n ? n : 1) : nullptr;
+    b->live += !old && q;
+    return q;
+  }
+  static void f(void * c, void * q) {
+    static_cast<Budget *>(c)->live -= q != nullptr;
+    std::free(q);
+  }
+};
+
+const GLAY_ShapeProps & props() {
+  static const GLAY_ShapeProps p = [] {
+    GLAY_ShapeProps out;
+    GLAY_Error e{};
+    EXPECT_EQ(glay__shape_props_init(&out, registry(), &e), GLAY_OK) << (e.message ? e.message : "");
+    return out;
+  }();
+  return p;
+}
+
+// A box's sizes. The default: a 100 by 100 border box with nothing around it in horizontal-tb.
+GLAY_ShapeBox box(double w = 100, double h = 100, GMARK_CSS_Writing_Mode mode = GMARK_CSS_WRITING_MODE_HORIZONTAL_TB) {
+  GLAY_ShapeBox b{};
+  b.width = U(w);
+  b.height = U(h);
+  b.margin_basis = U(400);
+  b.flow.writing_mode = mode;
+  return b;
+}
+
+void all(GLAY_Unit side[4], double v) {
+  for (int k = 0; k < 4; k++) {
+    side[k] = U(v);
+  }
+}
+
+// The style `css` computes to on a div, and the contour of a box with it.
+struct Shape {
+  Page page;
+  GMARK_CSS_Computed_Style * style = nullptr;
+  GLAY_ShapeContour * contour = nullptr;
+  GLAY_Result result = GLAY_ERR_INTERNAL;
+  GLAY_Error error{};
+  bool clamped = false;
+  explicit Shape(const std::string & css, const GLAY_ShapeBox & b = box(), bool build = true) : page("<div id=t></div>", "#t{" + css + "}") {
+    const GLAY_StyledTree * t = page.t();
+    uint64_t version = 0;
+    EXPECT_EQ(t->style(t->user, page.el("#t"), GLAY_PSEUDO_NONE, &style, &version, &error), GLAY_OK);
+    if (build) {
+      EXPECT_EQ(glay__shape_kind(&props(), style), GLAY_SHAPE_GEOMETRY) << css;
+      make(b);
+      EXPECT_EQ(result, GLAY_OK) << css << ": " << (error.message ? error.message : "");
+    }
+  }
+  void make(const GLAY_ShapeBox & b, const GLAY_Allocator * a = glay_allocator_default()) {
+    glay__shape_free(contour);
+    contour = nullptr;
+    result = glay__shape_create(a, &props(), style, &b, &clamped, &contour, &error);
+  }
+  Shape(const Shape &) = delete;
+  Shape & operator=(const Shape &) = delete;
+  ~Shape() {
+    glay__shape_free(contour);
+    gmark_css_computed_free(style);
+  }
+  GLAY_ShapeRoom ask(double from, double to) const {
+    return glay__shape_room(contour, U(from), U(to));
+  }
+  // "left right", the room on the line-left and the line-right side, or "none".
+  std::string room(double from, double to) const {
+    if (!contour) {
+      return "no contour";
+    }
+    GLAY_ShapeRoom r = ask(from, to);
+    char out[80];
+    std::snprintf(out, sizeof out, "%g %g", glay_unit_to_px(r.line_left), glay_unit_to_px(r.line_right));
+    return r.any ? out : "none";
+  }
+};
+
+// A length as the room rounds it: down to 1/64 px.
+double down(double v) {
+  return std::floor(v * 64 + 1e-4) / 64;
+}
+
+std::string pair(double left, double right) {
+  char out[80];
+  std::snprintf(out, sizeof out, "%g %g", down(left), down(right));
+  return out;
+}
+
+const double kPi = 3.14159265358979323846, kRoot2 = std::sqrt(2.0), kRoot3 = std::sqrt(3.0);
+
+} // namespace
+
+TEST(ShapeOutside, WhatAComputedValueIs) {
+  struct {
+    const char * css;
+    GLAY_ShapeKind kind;
+  } cases[] = {{"", GLAY_SHAPE_NONE}, {"shape-outside:none", GLAY_SHAPE_NONE}, {"shape-outside:margin-box", GLAY_SHAPE_GEOMETRY},
+      {"shape-outside:circle()", GLAY_SHAPE_GEOMETRY}, {"shape-outside:polygon(0 0,1px 1px) content-box", GLAY_SHAPE_GEOMETRY},
+      {"shape-outside:padding-box inset(1px)", GLAY_SHAPE_GEOMETRY}, {"shape-outside:url(a.png)", GLAY_SHAPE_IMAGE},
+      {"shape-outside:linear-gradient(red,blue)", GLAY_SHAPE_IMAGE}};
+  for (const auto & c : cases) {
+    Shape s(c.css, box(), false);
+    EXPECT_EQ(glay__shape_kind(&props(), s.style), c.kind) << c.css;
+  }
+}
+
+TEST(ShapeOutside, ACircleIsAsWideAsItsWidestInTheBand) {
+  // Center (50, 50), radius 50. In the band 0 to 20 the circle is widest at 20: sqrt(50^2 - 30^2) = 40 each side of the
+  // center, so 10 to 90. A band over the middle has all of it; one that starts where it ends has none.
+  Shape s("shape-outside:circle(50%)");
+  EXPECT_EQ(s.room(0, 20), "10 10");
+  EXPECT_EQ(s.room(80, 100), "10 10");
+  EXPECT_EQ(s.room(40, 60), "0 0");
+  EXPECT_EQ(s.room(0, 100), "0 0");
+  EXPECT_EQ(s.room(20, 20), "10 10");
+  EXPECT_EQ(s.room(0, 10), "20 20"); // sqrt(2500 - 1600) = 30
+  EXPECT_EQ(s.room(100, 120), "none");
+  EXPECT_EQ(s.room(-10, 0), "none");
+  // The rounding is outward: at 25, sqrt(2500 - 625) = 25 sqrt(3) = 43.3013, room 6.6987.
+  EXPECT_EQ(s.room(0, 25), pair(50 - 25 * kRoot3, 50 - 25 * kRoot3));
+}
+
+TEST(ShapeOutside, AnEllipseAndAnOffCentreCircle) {
+  // Radii 40 and 20 about (50, 30): at 18, 12 above the center, 40 sqrt(1 - 0.36) = 32: 18 to 82.
+  Shape e("shape-outside:ellipse(40px 20px at 50px 30px)");
+  EXPECT_EQ(e.room(0, 18), "18 18");
+  EXPECT_EQ(e.room(0, 10), "none");
+  // Radius 30 about (20, 50) runs from -10 to 50, and is clipped to the margin box at 0.
+  Shape c("shape-outside:circle(30px at 20px 50px)");
+  EXPECT_EQ(c.room(40, 60), "0 50");
+  // At 26 (24 above): sqrt(900 - 576) = 18: 2 to 38.
+  EXPECT_EQ(c.room(0, 26), "2 62");
+}
+
+TEST(ShapeOutside, APolygonsSlopesAndNotches) {
+  // A right triangle (0,0) (100,0) (0,100): its right edge is x = 100 - y, furthest at the band's top.
+  Shape t("shape-outside:polygon(0 0,100px 0,0 100px)");
+  EXPECT_EQ(t.room(0, 20), "0 0");
+  EXPECT_EQ(t.room(20, 40), "0 20");
+  EXPECT_EQ(t.room(99, 120), "0 99");
+  // A V, open at the top between two peaks: the notch between them is not room, for text goes on one side only.
+  Shape v("shape-outside:polygon(10px 0,50px 80px,90px 0,70px 100px,30px 100px)");
+  EXPECT_EQ(v.room(0, 10), "10 10");
+  EXPECT_EQ(v.room(80, 100), pair(26, 26)); // the left edge from (10,0) to (30,100) is at 26 at 80
+  // An hourglass is narrowest at 50; a band over it is as wide as its ends: at 40, 10 from the waist: half width 10.
+  Shape h("shape-outside:polygon(0 0,100px 0,0 100px,100px 100px)");
+  EXPECT_EQ(h.room(40, 60), "40 40");
+  EXPECT_EQ(h.room(50, 50), "50 50");
+  EXPECT_EQ(h.room(45, 60), "40 40");
+}
+
+TEST(ShapeOutside, BandsAreOpenAndPositionsHalfOpen) {
+  // A 20 by 20 square from (30, 40): a line ending where it starts, or starting where it ends, is beside nothing.
+  Shape s("shape-outside:inset(40px 50px 40px 30px)");
+  EXPECT_EQ(s.room(20, 40), "none");
+  EXPECT_EQ(s.room(60, 80), "none");
+  EXPECT_EQ(s.room(20, 40.015625), "30 50");
+  EXPECT_EQ(s.room(59.984375, 80), "30 50");
+  EXPECT_EQ(s.room(40, 40), "30 50");
+  EXPECT_EQ(s.room(60, 60), "none");
+  EXPECT_EQ(s.room(59, 59), "30 50");
+  EXPECT_EQ(s.room(50, 45), "30 50"); // a band turned over is its start
+}
+
+TEST(ShapeOutside, APathsCurves) {
+  // The cubic (0,0) (100,0) (100,100) (0,100): x = 300 t(1-t) = 75 at t = 1/2, y = 100 (3t^2 - 2t^3). At t = 1/4,
+  // x = 56.25 and y = 15.625; at t = 1/8, x = 32.8125 and y = 4.296875.
+  Shape c("shape-outside:path('M0 0C100 0 100 100 0 100')");
+  EXPECT_EQ(c.room(0, 15.625), "0 43.75");
+  EXPECT_EQ(c.room(0, 4.296875), "0 67.1875");
+  EXPECT_EQ(c.room(0, 100), "0 25");
+  EXPECT_EQ(c.room(84.375, 100), "0 43.75");
+  // A quadratic (0,0) (50,100) (100,0) reaches down to 50, at 50; at t = 1/4, (25, 37.5).
+  Shape q("shape-outside:path('M0 0Q50 100 100 0Z')");
+  EXPECT_EQ(q.room(37.5, 60), "25 25");
+  EXPECT_EQ(q.room(50, 60), "none");
+  // The same half disc drawn by path() and by shape(), left open: both are closed for it.
+  Shape a("shape-outside:path('M50 0A50 50 0 0 1 50 100')");
+  EXPECT_EQ(a.room(0, 20), "50 10");
+  Shape b("shape-outside:shape(from 50px 0,arc to 50px 100px of 50px cw)");
+  EXPECT_EQ(b.room(0, 20), "50 10");
+}
+
+TEST(ShapeOutside, OpenSubpathsAreClosedEach) {
+  // Two open corners. Closed, the first is a triangle with the edge from (40,40) to (0,0), the second one with that from
+  // (100,100) to (60,60): on the band 10 to 20 the first runs from 10 (at 10) to 40, and on 70 to 80 the second from 70.
+  Shape s("shape-outside:path('M0 0H40V40M60 60H100V100')");
+  EXPECT_EQ(s.room(10, 20), "10 60");
+  EXPECT_EQ(s.room(70, 80), "70 0");
+  // The right edge alone, without its closing edge, would begin at 40.
+  EXPECT_EQ(s.room(39, 40), "39 60");
+}
+
+TEST(ShapeOutside, ShapesThatEncloseNothing) {
+  // "The shape's edges are still used": a slanted and a vertical line are areas.
+  Shape slant("shape-outside:polygon(10px 0,60px 50px)");
+  EXPECT_EQ(slant.room(10, 20), "20 70");
+  Shape upright("shape-outside:polygon(30px 0,30px 50px)");
+  EXPECT_EQ(upright.room(10, 20), "30 70");
+  // "If the shape is only a horizontal line, then it is an empty float area", and so is a point.
+  for (const char * css : {"polygon(0 50px,100px 50px)", "polygon(50px 50px)", "circle(0)", "ellipse(40px 0)", "inset(50%)", "path('M5 5')",
+           "path('M5 5Z')", "inset(50px 0 50px 0)"}) {
+    Shape s(std::string("shape-outside:") + css);
+    EXPECT_EQ(s.room(0, 100), "none") << css;
+    EXPECT_EQ(s.room(50, 50), "none") << css;
+  }
+  // A horizontal line that is part of a shape with a block extent is an edge like the others.
+  Shape t("shape-outside:path('M0 50H100M40 0V80')");
+  EXPECT_EQ(t.room(40, 60), "0 0");
+  EXPECT_EQ(t.room(0, 50), "40 60");
+}
+
+TEST(ShapeOutside, AMarginOfAPointAndALine) {
+  // Radius 0 and a margin of 25: a disc of 25 about (50, 50). 15 above the center it is sqrt(625 - 225) = 20 either side.
+  Shape p("shape-outside:circle(0);shape-margin:25px");
+  EXPECT_EQ(p.room(0, 35), "30 30");
+  EXPECT_EQ(p.room(40, 60), "25 25");
+  EXPECT_EQ(p.room(0, 25), "none");
+  EXPECT_EQ(p.room(75, 80), "none");
+  // A horizontal line is no longer empty: from 20 to 60 at 50, with a margin of 10; 6 above it, sqrt(100 - 36) = 8.
+  Shape l("shape-outside:polygon(20px 50px,60px 50px);shape-margin:10px");
+  EXPECT_EQ(l.room(0, 44), "12 32");
+  EXPECT_EQ(l.room(45, 55), "10 30");
+  // A percentage is of the containing block's inline size, 400: 5% is 20.
+  Shape q("shape-outside:polygon(50px 50px);shape-margin:5%");
+  EXPECT_EQ(q.room(45, 55), "30 30");
+}
+
+TEST(ShapeOutside, AMarginRoundsCornersAndMovesSlopes) {
+  // A 40 square from (30, 30) with a margin of 10. Beside it: 20 to 80. Over its top edge by 6 (at 24): 8 past its corners.
+  Shape s("shape-outside:inset(30px);shape-margin:10px");
+  EXPECT_EQ(s.room(40, 50), "20 20");
+  EXPECT_EQ(s.room(0, 24), "22 22");
+  EXPECT_EQ(s.room(0, 20), "none");
+  EXPECT_EQ(s.room(29, 90), "20 20");
+  // The slope x = 100 - y moved by 10 along its normal is x = 100 - y + 10 sqrt(2). On the band 60 to 80 it is furthest
+  // at 60: 40 + 14.1421.
+  Shape t("shape-outside:polygon(0 0,100px 0,0 100px);shape-margin:10px");
+  EXPECT_EQ(t.room(60, 80), pair(0, 60 - 10 * kRoot2));
+  // A circle of 30 with a margin of 20 is a circle of 50.
+  Shape c("shape-outside:circle(30px);shape-margin:20px");
+  EXPECT_EQ(c.room(0, 20), "10 10");
+  EXPECT_EQ(c.room(0, 25), pair(50 - 25 * kRoot3, 50 - 25 * kRoot3));
+  // And an ellipse arc drawn by path() is held to the same: the half disc of 30 with a margin of 20.
+  Shape a("shape-outside:path('M50 20A30 30 0 0 1 50 80Z');shape-margin:20px");
+  EXPECT_EQ(a.room(0, 20), pair(30, 10)); // its flat side moves by 20: 30 at 20, where its corner is
+}
+
+TEST(ShapeOutside, AMarginInANotch) {
+  // Between two teeth, from 0 to 20 and from 60 to 80 in the block direction and 80 wide, a margin of 15 leaves the
+  // bar joining them (20 wide) with its own 15 where neither tooth's comes: from 35 to 45. Elsewhere the teeth reach in.
+  Shape s("shape-outside:polygon(0 0,80px 0,80px 20px,20px 20px,20px 60px,80px 60px,80px 80px,0 80px);shape-margin:15px");
+  EXPECT_EQ(s.room(35, 45), "0 65");
+  EXPECT_EQ(s.room(29, 45), "0 8"); // 9 below the upper tooth: 80 + sqrt(225 - 81) = 92
+  EXPECT_EQ(s.room(0, 20), "0 5");
+}
+
+TEST(ShapeOutside, ClippedToTheMarginBox) {
+  // A square past every side covers the box; its outline never comes inside.
+  Shape s("shape-outside:inset(-50px)");
+  EXPECT_EQ(s.room(0, 100), "0 0");
+  EXPECT_EQ(s.room(40, 40), "0 0");
+  EXPECT_EQ(s.room(100, 120), "none");
+  EXPECT_EQ(s.room(100, 100), "none");
+  EXPECT_EQ(s.room(-20, 0), "none");
+  // One wholly line-right of the box, and one line-left of it, leave nothing in it.
+  EXPECT_EQ(Shape("shape-outside:inset(0 -80px 0 120px)").room(0, 100), "none");
+  EXPECT_EQ(Shape("shape-outside:inset(0 120px 0 -80px)").room(0, 100), "none");
+  // But its margin may come in: 20 from the edge, 30 wide.
+  EXPECT_EQ(Shape("shape-outside:inset(0 -80px 0 120px);shape-margin:30px").room(40, 60), "90 0");
+  EXPECT_EQ(Shape("shape-outside:inset(0 120px 0 -80px);shape-margin:30px").room(40, 60), "0 90");
+  // A ring around the box covers it with nonzero and not with evenodd.
+  const char * ring = "'M-50 -50H150V150H-50ZM-20 -20H120V120H-20Z'";
+  EXPECT_EQ(Shape(std::string("shape-outside:path(") + ring + ")").room(0, 100), "0 0");
+  EXPECT_EQ(Shape(std::string("shape-outside:path(evenodd,") + ring + ")").room(0, 100), "none");
+  // Drawn the other way round, the inner square is a hole by either rule.
+  EXPECT_EQ(Shape("shape-outside:path('M-50 -50H150V150H-50ZM-20 -20V120H120V-20Z')").room(0, 100), "none");
+  // A wedge entering from the right with its tip at (60, 50): its upper edge is x = 160 - 2y, at 80 at 40.
+  EXPECT_EQ(Shape("shape-outside:polygon(60px 50px,160px 0,160px 100px)").room(0, 40), "80 0");
+}
+
+TEST(ShapeOutside, NegativeMarginsClipToo) {
+  // The margin box of a 100 square with a margin-right of -40 is 60 wide; one of -100 leaves no width, -120 no box.
+  GLAY_ShapeBox b = box();
+  b.margin[GMARK_CSS_SIDE_RIGHT] = U(-40);
+  Shape s("shape-outside:circle(50px at 50px 50px)", b);
+  EXPECT_EQ(s.room(0, 20), "10 0");
+  b.margin[GMARK_CSS_SIDE_RIGHT] = U(-120);
+  s.make(b);
+  ASSERT_EQ(s.result, GLAY_OK);
+  EXPECT_EQ(s.room(0, 20), "none");
+  EXPECT_EQ(glay_unit_to_px(s.ask(0, 20).line_left), 0);
+}
+
+TEST(ShapeOutside, TheReferenceBox) {
+  // Margins 10, borders 4, paddings 6 around a border box of 100: the margin box is 120, and in its coordinates the
+  // border box starts at 10, the half-border box at 12, the padding box at 14 and the content box at 20.
+  GLAY_ShapeBox b = box();
+  all(b.margin, 10);
+  all(b.border, 4);
+  all(b.padding, 6);
+  struct {
+    const char * box;
+    double at;
+  } boxes[] = {{"", 0}, {" margin-box", 0}, {" border-box", 10}, {" half-border-box", 12}, {" padding-box", 14}, {" content-box", 20}};
+  for (const auto & c : boxes) {
+    SCOPED_TRACE(c.box);
+    Shape f(std::string("shape-outside:inset(0)") + c.box, b);
+    EXPECT_EQ(f.room(50, 60), pair(c.at, c.at));
+    if (c.at > 0) {
+      EXPECT_EQ(f.room(0, c.at), "none");
+    }
+    if (*c.box) {
+      Shape v(std::string("shape-outside:") + c.box, b);
+      EXPECT_EQ(v.room(50, 60), pair(c.at, c.at));
+      if (c.at > 0) {
+        EXPECT_EQ(v.room(0, c.at), "none");
+      }
+      EXPECT_EQ(v.room(c.at, c.at), pair(c.at, c.at));
+      EXPECT_EQ(v.room(120 - c.at, 120), "none");
+    }
+  }
+}
+
+TEST(ShapeOutside, ABoxesRoundedCorners) {
+  // A radius of 50 on a 100 square is the circle of the first test, by any of its boxes that is the border box.
+  EXPECT_EQ(Shape("shape-outside:border-box;border-radius:50%").room(0, 20), "10 10");
+  EXPECT_EQ(Shape("shape-outside:margin-box;border-radius:50px").room(0, 20), "10 10");
+  // Only the top right, 40 by 20: 8 down it is 12 above its center: 40 sqrt(1 - .36) = 32, 8 short of the edge.
+  EXPECT_EQ(Shape("shape-outside:border-box;border-top-right-radius:40px 20px").room(0, 8), "0 8");
+  EXPECT_EQ(Shape("shape-outside:border-box;border-bottom-left-radius:40px 20px").room(92, 100), "8 0");
+  // Radii of 100 and 100 on one side of 100 are halved, and all the others with them.
+  EXPECT_EQ(Shape("shape-outside:border-box;border-radius:100px 100px 0 0").room(0, 20), "10 10");
+  // The padding box inside a border of 20 has radii of 50 - 20 = 30 about the same centers: at 26, 24 above the center,
+  // sqrt(900 - 576) = 18.
+  GLAY_ShapeBox b = box();
+  all(b.border, 20);
+  EXPECT_EQ(Shape("shape-outside:padding-box;border-radius:50px", b).room(0, 26), "32 32");
+  // The margin box outside a margin of 30: 50 > 30, so 80 about the same center, (80, 80): at 16, 64 above: 48.
+  GLAY_ShapeBox m = box();
+  all(m.margin, 30);
+  EXPECT_EQ(Shape("shape-outside:margin-box;border-radius:50px", m).room(0, 16), "32 32");
+  // A radius of 10 under an outset of 30: coverage 2 * 10 / 100 = 0.2 and ratio 1/3, so the outset counts for
+  // 1 - (2/3)^3 (1 - 0.008) = 0.706074: the radius is 10 + 30 * 0.706074 = 31.18222. 10 down it is 21.18222 above its
+  // center: sqrt(31.18222^2 - 21.18222^2) = sqrt(523.6444) = 22.88328, 8.29894 short.
+  Shape a("shape-outside:margin-box;border-radius:10px", m);
+  EXPECT_EQ(a.room(0, 10), pair(8.29894, 8.29894));
+  // An inset past the radius leaves a square corner.
+  GLAY_ShapeBox w = box();
+  all(w.border, 20);
+  EXPECT_EQ(Shape("shape-outside:padding-box;border-radius:15px", w).room(0, 21), "20 20");
+}
+
+TEST(ShapeOutside, ABoxesCornerShapes) {
+  auto css = [](const char * shape, const char * box = "border-box") {
+    return std::string("shape-outside:") + box + ";border-radius:40px;corner-shape:" + shape;
+  };
+  // 10 down a corner of 40, how far the edge is from the side (the band ends there, and every corner widens downward).
+  EXPECT_EQ(Shape(css("bevel")).room(0, 10), "30 30");                                              // x + y = 40
+  EXPECT_EQ(Shape(css("scoop")).room(0, 10), pair(std::sqrt(1500.0), std::sqrt(1500.0)));           // x^2 + y^2 = 40^2
+  EXPECT_EQ(Shape(css("notch")).room(0, 10), "40 40");
+  EXPECT_EQ(Shape(css("notch")).room(0, 41), "0 0");
+  EXPECT_EQ(Shape(css("square")).room(0, 10), "0 0");
+  // squircle, n = 4: ((40 - x) / 40)^4 + (30 / 40)^4 = 1.
+  double sq = 40 - 40 * std::pow(1 - std::pow(0.75, 4), 0.25);
+  EXPECT_EQ(Shape(css("squircle")).room(0, 10), pair(sq, sq));
+  // superellipse(-2): (x / 40)^4 + (y / 40)^4 = 1 about the corner itself.
+  double cs = 40 * std::pow(1 - std::pow(0.25, 4), 0.25);
+  EXPECT_EQ(Shape(css("superellipse(-2)")).room(0, 10), pair(cs, cs));
+  // Between a bevel and a scoop (superellipse(-0.5)) the curve goes through the half corner h = 1 - 0.5^(1/2^0.5),
+  // 40 (1 - h) from both edges.
+  double half = 40 * std::pow(0.5, 1 / kRoot2);
+  Shape between(css("superellipse(-0.5)"));
+  GLAY_ShapeRoom r = between.ask(0, half);
+  EXPECT_NEAR(glay_unit_to_px(r.line_left), half, 0.04);
+  EXPECT_NEAR(glay_unit_to_px(between.ask(half, half).line_left), half, 0.04);
+}
+
+TEST(ShapeOutside, InsetCornerShapes) {
+  // A border of 5 all round keeps its width beside each corner. In the margin box's coordinates (the border box's here):
+  GLAY_ShapeBox b = box();
+  all(b.border, 5);
+  auto css = [](const char * shape) {
+    return std::string("shape-outside:padding-box;border-radius:40px;corner-shape:") + shape;
+  };
+  // The bevel x + y = 40 moved in by 5 along its normal: x + y = 40 + 5 sqrt(2); at 10: 30 + 7.0711.
+  EXPECT_EQ(Shape(css("bevel"), b).room(0, 10), pair(30 + 5 * kRoot2, 30 + 5 * kRoot2));
+  // The scoop's radius grows to 45 about the border box's corner.
+  EXPECT_EQ(Shape(css("scoop"), b).room(0, 10), pair(std::sqrt(2025.0 - 100), std::sqrt(2025.0 - 100)));
+  // The notch's sides move by 5: its corner is at (45, 45).
+  EXPECT_EQ(Shape(css("notch"), b).room(0, 44), "45 45");
+  EXPECT_EQ(Shape(css("notch"), b).room(0, 46), "5 5");
+  // Outward, a bevel under a margin of 10: x + y = 40 - 10 sqrt(2) from the border box's corner, which is at (10, 10) of
+  // the margin box: x + y = 60 - 14.1421 there; at 8, 37.8579.
+  GLAY_ShapeBox m = box();
+  all(m.margin, 10);
+  double out = 60 - 10 * kRoot2 - 8;
+  EXPECT_EQ(Shape("shape-outside:margin-box;border-radius:40px;corner-shape:bevel", m).room(0, 8), pair(out, out));
+}
+
+TEST(ShapeOutside, OppositeConcaveCornersAreScaledApart) {
+  // Two notches of 80 at opposite corners of a 100 square would cross; the largest that do not are 50, where their corners
+  // meet. Beside the first, the box runs from 50.
+  Shape s("shape-outside:border-box;border-radius:80px 0;corner-shape:notch");
+  EXPECT_NEAR(glay_unit_to_px(s.ask(10, 20).line_left), 50, 0.02);
+  EXPECT_EQ(glay_unit_to_px(s.ask(10, 20).line_right), 0);
+  EXPECT_NEAR(glay_unit_to_px(s.ask(80, 90).line_right), 50, 0.02);
+  EXPECT_EQ(glay_unit_to_px(s.ask(80, 90).line_left), 0);
+}
+
+TEST(ShapeOutside, CutsThatOverlapInsideAThickBorder) {
+  // Notches of 45 with a border of 20: each padding corner is cut to 65 of 100, past the middle, so two cuts side by side
+  // take every part of the padding box (20 to 80) and nothing is left.
+  GLAY_ShapeBox b = box();
+  all(b.border, 20);
+  EXPECT_EQ(Shape("shape-outside:padding-box;border-radius:45px;corner-shape:notch", b).room(0, 100), "none");
+  // Only the top two: from 65 down the whole padding box is left.
+  Shape top("shape-outside:padding-box;border-radius:45px 45px 0 0;corner-shape:notch", b);
+  EXPECT_EQ(top.room(0, 65), "none");
+  EXPECT_EQ(top.room(60, 70), "20 20");
+  // Bevels of 48 under a border of 10: x + y = 48 + 10 sqrt(2) = 62.1421 from either side meet at 50, at 12.1421.
+  GLAY_ShapeBox t = box();
+  all(t.border, 10);
+  Shape bevel("shape-outside:padding-box;border-radius:48px;corner-shape:bevel", t);
+  EXPECT_EQ(bevel.room(0, 12), "none");
+  EXPECT_EQ(bevel.room(0, 20), pair(28 + 10 * kRoot2, 28 + 10 * kRoot2));
+}
+
+TEST(ShapeOutside, FourWritingModes) {
+  // The triangle (0,0) (100,0) (0,50) of a box 100 wide and 50 high: x from 0 to 100 - 2y.
+  const char * css = "shape-outside:polygon(0 0,100px 0,0 50px)";
+  // Lines run right, blocks down: at 10 to 20 it is from 0 to 80.
+  EXPECT_EQ(Shape(css, box(100, 50)).room(10, 20), "0 20");
+  // Blocks go left from the right edge, lines down from the top: x from 80 to 90 is y from 0 to 10.
+  EXPECT_EQ(Shape(css, box(100, 50, GMARK_CSS_WRITING_MODE_VERTICAL_RL)).room(10, 20), "0 40");
+  EXPECT_EQ(Shape(css, box(100, 50, GMARK_CSS_WRITING_MODE_SIDEWAYS_RL)).room(10, 20), "0 40");
+  // Blocks go right, lines down: x from 10 to 20 is y from 0 to 45.
+  EXPECT_EQ(Shape(css, box(100, 50, GMARK_CSS_WRITING_MODE_VERTICAL_LR)).room(10, 20), "0 5");
+  // Blocks go right, lines up from the bottom: the same, seen from the other end.
+  EXPECT_EQ(Shape(css, box(100, 50, GMARK_CSS_WRITING_MODE_SIDEWAYS_LR)).room(10, 20), "5 0");
+  // The direction does not change which side is line-left.
+  GLAY_ShapeBox rtl = box(100, 50);
+  rtl.flow.direction = GMARK_CSS_DIRECTION_RTL;
+  EXPECT_EQ(Shape(css, rtl).room(10, 20), "0 20");
+  GLAY_ShapeBox up = box(100, 50, GMARK_CSS_WRITING_MODE_SIDEWAYS_LR);
+  up.flow.direction = GMARK_CSS_DIRECTION_RTL;
+  EXPECT_EQ(Shape(css, up).room(10, 20), "5 0");
+}
+
+TEST(ShapeOutside, ZoomScalesLengths) {
+  // zoom: 2 doubles the shape's px; the box's used sizes are given doubled already.
+  Shape s("zoom:2;shape-outside:circle(25px at 25px 25px);shape-margin:5px");
+  EXPECT_EQ(s.room(40, 60), "0 0");
+  EXPECT_EQ(s.room(0, 2), pair(50 - std::sqrt(3600.0 - 48 * 48), 50 - std::sqrt(3600.0 - 48 * 48)));
+  Shape p("zoom:2;shape-outside:path('M10 10H30V30H10Z')");
+  EXPECT_EQ(p.room(30, 40), "20 40");
+}
+
+// ---- a second model: the outline sampled densely ----
+
+namespace {
+
+struct P {
+  double x, y;
+};
+
+// An outline as points close together, drawn in the test's own way, and the CSS that draws it.
+struct Drawn {
+  std::string d;                    // the path data
+  std::vector<std::vector<P>> subs; // each closed
+  double step = 0;                  // the furthest apart two neighbours are
+};
+
+std::string num(double v) {
+  char out[40];
+  std::snprintf(out, sizeof out, " %.9f", v);
+  return out;
+}
+
+void walk(Drawn & o, const P & p) {
+  std::vector<P> & sub = o.subs.back();
+  if (!sub.empty()) {
+    o.step = std::max(o.step, std::hypot(p.x - sub.back().x, p.y - sub.back().y));
+  }
+  sub.push_back(p);
+}
+
+void line(Drawn & o, P to) {
+  P from = o.subs.back().back();
+  int n = static_cast<int>(std::hypot(to.x - from.x, to.y - from.y) / 0.05) + 1;
+  for (int k = 1; k <= n; k++) {
+    double t = static_cast<double>(k) / n;
+    walk(o, {from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t});
+  }
+}
+
+Drawn draw(std::mt19937 & g) {
+  auto in = [&](double lo, double hi) {
+    return std::floor((lo + (hi - lo) * (g() / 4294967296.0)) * 256) / 256;
+  };
+  Drawn o;
+  int subs = 1 + static_cast<int>(g() % 2);
+  for (int s = 0; s < subs; s++) {
+    // Mostly inside the box, sometimes far past its sides.
+    double lo = g() % 3 == 0 ? -80 : 5, hi = g() % 3 == 0 ? 180 : 95;
+    P start{in(lo, hi), in(lo, hi)}, at = start;
+    o.subs.emplace_back();
+    o.subs.back().push_back(start);
+    o.d += "M" + num(start.x) + num(start.y);
+    int n = 1 + static_cast<int>(g() % 5);
+    for (int k = 0; k < n; k++) {
+      switch (g() % 3) {
+      case 0: {
+        P to{in(lo, hi), in(lo, hi)};
+        line(o, to);
+        o.d += "L" + num(to.x) + num(to.y);
+        at = to;
+        break;
+      }
+      case 1: {
+        P a{in(lo, hi), in(lo, hi)}, b{in(lo, hi), in(lo, hi)}, to{in(lo, hi), in(lo, hi)};
+        for (int i = 1; i <= 6000; i++) {
+          double t = i / 6000.0, u = 1 - t;
+          walk(o, {u * u * u * at.x + 3 * u * u * t * a.x + 3 * u * t * t * b.x + t * t * t * to.x,
+                      u * u * u * at.y + 3 * u * u * t * a.y + 3 * u * t * t * b.y + t * t * t * to.y});
+        }
+        o.d += "C" + num(a.x) + num(a.y) + num(b.x) + num(b.y) + num(to.x) + num(to.y);
+        at = to;
+        break;
+      }
+      default: {
+        // An arc from its own center form: the ellipse with radii rx and ry turned by phi, from t0 through dt.
+        double rx = in(3, 45), ry = in(3, 45), phi = in(0, 180), t0 = in(0, 6), dt = in(0.3, 5.9) * (g() % 2 ? 1 : -1);
+        double c = std::cos(phi * kPi / 180), si = std::sin(phi * kPi / 180);
+        auto off = [&](double t) {
+          return P{rx * c * std::cos(t) - ry * si * std::sin(t), rx * si * std::cos(t) + ry * c * std::sin(t)};
+        };
+        P begin = off(t0), to{};
+        for (int i = 1; i <= 6000; i++) {
+          P q = off(t0 + dt * i / 6000);
+          to = {at.x + q.x - begin.x, at.y + q.y - begin.y};
+          walk(o, to);
+        }
+        o.d += "A" + num(rx) + num(ry) + num(phi) + (std::fabs(dt) > kPi ? " 1" : " 0") + (dt > 0 ? " 1" : " 0") + num(to.x) + num(to.y);
+        at = to;
+        break;
+      }
+      }
+    }
+    line(o, start);
+    if (g() % 2) {
+      o.d += "Z";
+    }
+  }
+  return o;
+}
+
+struct Extent {
+  bool any = false;
+  double left = 0, right = 0;
+};
+
+// How far the sampled area reaches over the band, clipped to the margin box w by h (line-relative coordinates). `slack` widens the band, the
+// margin and the reach by that much: what the samples may miss.
+Extent sampled(const std::vector<std::vector<P>> & subs, double w, double h, double from, double to, double m, bool even_odd, double slack) {
+  Extent e;
+  double a = std::max(from, 0.0) - slack, b = std::min(to, h) + slack, r = m + slack;
+  double lo = 1e300, hi = -1e300;
+  auto cover = [&](double x0, double x1) {
+    x0 = std::max(x0, 0.0);
+    x1 = std::min(x1, w);
+    if (x0 <= x1) {
+      lo = std::min(lo, x0);
+      hi = std::max(hi, x1);
+    }
+  };
+  for (const auto & sub : subs) {
+    for (const P & p : sub) {
+      double d = p.y < a ? a - p.y : p.y > b ? p.y - b : 0;
+      if (r > 0 ? d < r : d == 0 && p.y > a && p.y < b) {
+        double reach = r > 0 ? std::sqrt(r * r - d * d) : 0;
+        cover(p.x - reach, p.x + reach);
+      }
+    }
+  }
+  // The inside at the box's two sides, where the outline does not cross them in the band.
+  for (int row = 0; row < 3; row++) {
+    double y = std::max(from, 0.0) + (std::min(to, h) - std::max(from, 0.0)) * (row + 0.5) / 3;
+    for (double x : {0.0, w}) {
+      long winding = 0;
+      for (const auto & sub : subs) {
+        for (size_t i = 0; i < sub.size(); i++) {
+          const P & p = sub[i];
+          const P & q = sub[(i + 1) % sub.size()];
+          if ((p.y <= y) != (q.y <= y) && p.x + (q.x - p.x) * (y - p.y) / (q.y - p.y) > x) {
+            winding += p.y <= y ? 1 : -1;
+          }
+        }
+      }
+      if (even_odd ? winding % 2 != 0 : winding != 0) {
+        cover(x, x);
+      }
+    }
+  }
+  e.any = lo <= hi;
+  e.left = lo;
+  e.right = hi;
+  return e;
+}
+
+} // namespace
+
+TEST(ShapeOutside, RandomOutlinesAgainstDenseSamples) {
+  // Every point of the outline is within a sample step of a sample. So the true reach is at least that of the samples,
+  // and at most that of the samples with the band, the margin and the reach all grown by the step. The answer must lie
+  // between, but for its rounding outward to 1/64 px (and 10^-6 for the digits of the path data).
+  static const GMARK_CSS_Writing_Mode modes[] = {GMARK_CSS_WRITING_MODE_HORIZONTAL_TB, GMARK_CSS_WRITING_MODE_VERTICAL_RL,
+      GMARK_CSS_WRITING_MODE_VERTICAL_LR, GMARK_CSS_WRITING_MODE_SIDEWAYS_LR};
+  std::mt19937 g(20261221);
+  int bands = 0, held = 0, clipped = 0;
+  double widest = 0;
+  size_t steps = 0;
+  for (int round = 0; round < 240; round++) {
+    Drawn o = draw(g);
+    int mode = static_cast<int>(g() % 4);
+    double margin = g() % 2 ? 0 : (g() % 256) / 8.0;
+    bool even_odd = g() % 2;
+    const double W = 100, H = 90;
+    std::string css = std::string("shape-outside:path(") + (even_odd ? "evenodd," : "") + "'" + o.d + "');shape-margin:" + num(margin) + "px";
+    SCOPED_TRACE(css + " mode " + std::to_string(mode));
+    Shape s(css, box(W, H, modes[mode]));
+    ASSERT_EQ(s.result, GLAY_OK);
+    double w = mode == 0 ? W : H, h = mode == 0 ? H : W;
+    for (auto & sub : o.subs) {
+      for (P & p : sub) {
+        p = mode == 0 ? p : mode == 1 ? P{p.y, W - p.x} : mode == 2 ? P{p.y, p.x} : P{H - p.y, p.x};
+      }
+    }
+    for (int k = 0; k < 12; k++) {
+      double from = std::floor((g() % 1000) / 1000.0 * (h + 10) * 64) / 64 - 5, to = from + (1 + g() % 1600) / 64.0;
+      Extent least = sampled(o.subs, w, h, from, to, margin, even_odd, 0);
+      Extent most = sampled(o.subs, w, h, from, to, margin, even_odd, o.step + 1e-6);
+      GLAY_ShapeRoom r = s.ask(from, to);
+      double left = glay_unit_to_px(r.line_left), right = w - glay_unit_to_px(r.line_right);
+      SCOPED_TRACE("band " + num(from) + num(to));
+      bands++;
+      steps = std::max(steps, r.steps);
+      if (to <= 0 || from >= h) {
+        ASSERT_FALSE(r.any);
+        continue;
+      }
+      if (least.any) {
+        ASSERT_TRUE(r.any);
+        ASSERT_LE(left, least.left + 1e-5);
+        ASSERT_GE(right, least.right - 1e-5);
+      }
+      if (r.any) {
+        ASSERT_TRUE(most.any);
+        ASSERT_GE(left, most.left - 1.0 / 64 - 1e-5);
+        ASSERT_LE(right, most.right + 1.0 / 64 + 1e-5);
+        held++;
+        clipped += left == 0 || right == w;
+        if (least.any) {
+          widest = std::max(widest, std::max(least.left - left, right - least.right));
+        }
+      }
+    }
+  }
+  // The population: most bands meet the shape, many of them where it is clipped, and many where it is not.
+  EXPECT_EQ(bands, 2880);
+  EXPECT_GT(held, 1500);
+  EXPECT_GT(clipped, 300);
+  EXPECT_GT(held - clipped, 300);
+  RecordProperty("held", held);
+  RecordProperty("clipped", clipped);
+  RecordProperty("steps", static_cast<int>(steps));
+}
+
+TEST(ShapeOutside, RandomCornersAgainstTheirEquations) {
+  // Without insets a corner of radii (a, b) and parameter K takes away, for n = 2^|K| and distances x and y from the
+  // box's sides: (1 - x/a)^n + (1 - y/b)^n > 1 where K >= 0, (x/a)^n + (y/b)^n < 1 where K <= -1. The room beside a band
+  // is the least over its rows.
+  static const char * const names[] = {"top-left", "top-right", "bottom-right", "bottom-left"};
+  std::mt19937 g(7);
+  for (int round = 0; round < 150; round++) {
+    const double W = 120, H = 90;
+    double rx[4], ry[4], k[4];
+    std::string css = "shape-outside:border-box";
+    for (int c = 0; c < 4; c++) {
+      rx[c] = 1 + g() % 58;
+      ry[c] = 1 + g() % 43; // two never overlap: no scaling
+      k[c] = g() % 2 ? (g() % 65) / 16.0 : -1 - (g() % 49) / 16.0;
+      css += std::string(";border-") + names[c] + "-radius:" + num(rx[c]) + "px" + num(ry[c]) + "px;corner-" + names[c] + "-shape:superellipse(" + num(k[c]) + ")";
+    }
+    SCOPED_TRACE(css);
+    Shape s(css, box(W, H));
+    auto cut = [&](int c, double y) {
+      double n = std::pow(2, std::fabs(k[c])), v = y / ry[c];
+      if (v >= 1) {
+        return 0.0;
+      }
+      return k[c] >= 0 ? rx[c] * (1 - std::pow(1 - std::pow(1 - v, n), 1 / n)) : rx[c] * std::pow(1 - std::pow(v, n), 1 / n);
+    };
+    for (int b = 0; b < 12; b++) {
+      double from = (g() % (90 * 64)) / 64.0, to = std::min(H, from + (1 + g() % 640) / 64.0), left = 1e9, right = 1e9;
+      if (!(to > from)) {
+        continue;
+      }
+      for (int row = 0; row <= 400; row++) {
+        double y = from + (to - from) * row / 400;
+        left = std::min(left, std::max(cut(0, y), cut(3, H - y)));
+        right = std::min(right, std::max(cut(1, y), cut(2, H - y)));
+      }
+      GLAY_ShapeRoom r = s.ask(from, to);
+      SCOPED_TRACE("band " + num(from) + num(to));
+      ASSERT_TRUE(r.any);
+      // A notch's flat side makes the reach jump within a row's distance of the band's end; elsewhere it is the rows'.
+      ASSERT_LE(glay_unit_to_px(r.line_left), left + 1e-4);
+      ASSERT_LE(glay_unit_to_px(r.line_right), right + 1e-4);
+      ASSERT_GE(glay_unit_to_px(r.line_left), left - 1.0 / 64 - 1e-4);
+      ASSERT_GE(glay_unit_to_px(r.line_right), right - 1.0 / 64 - 1e-4);
+    }
+  }
+}
+
+TEST(ShapeOutside, HugeAndDegenerateNumbers) {
+  // Whatever the numbers, a contour is made and answers within the box.
+  const char * cases[] = {
+      "circle(1e30px)", "circle(1e30px at -1e30px 50px)", "ellipse(1e30px 1e-30px)", "inset(-1e30px)", "inset(1e30px)",
+      "polygon(-1e30px -1e30px,1e30px 1e30px,1e30px -1e30px)", "path('M0 0C1e300 1e300 -1e300 1e300 50 50Z')",
+      "path('M0 0A1e-200 1e-200 0 0 1 100 100Z')", "path('M0 0A1e300 1e300 0 0 1 100 100Z')", "path('M0 0A1e-300 1e300 45 1 0 100 100Z')",
+      "path('M0 0A1e-9 1e9 30 1 1 100 100Z')", "path('M0 0A5 5 1e400 0 1 100 100Z')", "path('M0 0A0 5 0 0 1 100 100Z')",
+      "path('M10 10A5 5 0 0 1 10 10Z')", "path('M1e400 1e400L-1e400 5L5 -1e400Z')", "path('')", "path('M')",
+      "path('M0 0L1e-320 1e-320L0 50Z')"};
+  for (const char * c : cases) {
+    for (const char * margin : {"0", "10px", "1e30px"}) {
+      std::string css = std::string("shape-outside:") + c + ";shape-margin:" + margin;
+      SCOPED_TRACE(css);
+      Shape s(css, box(), false);
+      if (glay__shape_kind(&props(), s.style) != GLAY_SHAPE_GEOMETRY) {
+        continue; // markup refused the text
+      }
+      s.make(box());
+      ASSERT_EQ(s.result, GLAY_OK) << (s.error.message ? s.error.message : "");
+      for (double y = -10; y < 110; y += 7) {
+        for (double size : {0.0, 0.015625, 20.0, 1e6}) {
+          GLAY_ShapeRoom r = s.ask(y, y + size);
+          double left = glay_unit_to_px(r.line_left), right = glay_unit_to_px(r.line_right);
+          ASSERT_GE(left, 0);
+          ASSERT_GE(right, 0);
+          ASSERT_LE(r.any ? left + right : left, 100.0);
+        }
+      }
+    }
+  }
+  // A circle so large that its edge is a line: center 10^7 px to the left, reaching x = 50 at 50.
+  EXPECT_EQ(Shape("shape-outside:circle(10000050px at -10000000px 50px)").room(0, 100), "0 50");
+  // An arc of radius 10^9 through (0, 0) and (0, 100) bulges by 50^2 / (2 10^9) = 1.25 10^-6: what a double loses at that
+  // size is given away, and it is less than 1/64.
+  Shape arc("shape-outside:path('M0 0A1e9 1e9 0 0 1 0 100Z')");
+  EXPECT_EQ(arc.room(20, 40), "0 99.9844");
+  EXPECT_TRUE(Shape("shape-outside:circle(1e30px)").clamped);
+}
+
+TEST(ShapeOutside, AnArcWhoseNumbersOverflow) {
+  // Radii too small to reach are scaled up until they do (SVG 2, 9.5.1), whatever is left of them in a double: the half
+  // circle on (0, 50) (100, 50), which at 20 is sqrt(2500 - 900) = 40 either side of 50.
+  for (const char * radius : {"1", "1e-9", "1e-160", "1e-200", "1e-300"}) {
+    Shape s(std::string("shape-outside:path('M0 50A") + radius + " " + radius + " 0 0 1 100 50Z')");
+    EXPECT_EQ(s.room(0, 20), "10 10") << radius;
+    EXPECT_EQ(s.room(50, 90), "none") << radius;
+  }
+}
+
+TEST(ShapeOutside, VeryLongPathsAreBounded) {
+  // A comb of 50,000 teeth, one with 20,000 cubics, and one with the hardest thing for a margin, many circles nested to
+  // the same reach.
+  std::string comb = "M0 0", waves = "M0 0", rings;
+  for (int i = 0; i < 50000; i++) {
+    char step[80];
+    std::snprintf(step, sizeof step, "L%d %.5fL0 %.5f", 40 + (i * 7919) % 60, i * 0.002 + 0.001, i * 0.002 + 0.002);
+    comb += step;
+    if (i < 20000) {
+      std::snprintf(step, sizeof step, "C99 %.5f 99 %.5f 0 %.5f", i * 0.005, i * 0.005 + 0.004, i * 0.005 + 0.005);
+      waves += step;
+    }
+    if (i < 5000) {
+      double r = 20 + i * 0.004;
+      std::snprintf(step, sizeof step, "M%.5f 50A%.5f %.5f 0 1 1 %.5f 49Z", 90 - r + r, r, r, 90 - r + r - 0.001);
+      rings += step;
+    }
+  }
+  for (const std::string * d : {&comb, &waves, &rings}) {
+    for (const char * margin : {"0", "3px", "30px"}) {
+      Shape s("shape-outside:path('" + *d + "');shape-margin:" + margin, box(), false);
+      auto begin = std::chrono::steady_clock::now();
+      s.make(box());
+      auto built = std::chrono::steady_clock::now();
+      ASSERT_EQ(s.result, GLAY_OK);
+      size_t worst = 0, total = 0;
+      int asked = 0;
+      for (double y = 0; y < 100; y += 0.25) {
+        GLAY_ShapeRoom r = s.ask(y, y + 1 + (asked % 5) * 5);
+        ASSERT_TRUE(r.any || d == &rings) << y;
+        worst = std::max(worst, r.steps);
+        total += r.steps;
+        asked++;
+      }
+      auto done = std::chrono::steady_clock::now();
+      // At most the bounded work for each side, and once more for each side's clip.
+      EXPECT_LE(worst, 4u * 4096u);
+      std::printf("  %zu bytes, margin %s: %zu pieces built in %.2f ms; a band %.2f us, %.0f steps, at most %zu\n", d->size(), margin,
+          glay__shape_pieces(s.contour), std::chrono::duration<double, std::milli>(built - begin).count(),
+          std::chrono::duration<double, std::micro>(done - built).count() / asked, static_cast<double>(total) / asked, worst);
+    }
+  }
+}
+
+TEST(ShapeOutside, EveryAllocationCanFail) {
+  for (const char * css : {"shape-outside:path('M0 0C99 0 99 99 0 99L5 5L1 9L4 7L3 3L9 1L2 2L8 3L1 1A9 9 0 1 1 30 30Z');shape-margin:5px",
+           "shape-outside:border-box;border-radius:30px;corner-shape:scoop"}) {
+    Shape s(css, box(), false);
+    GLAY_ShapeBox b = box();
+    long failed = 0;
+    for (long at = 0;; at++) {
+      Budget budget;
+      budget.fail_at = at;
+      GLAY_Allocator a{&budget, Budget::m, Budget::z, Budget::r, Budget::f};
+      s.make(b, &a);
+      GLAY_Result r = s.result;
+      glay__shape_free(s.contour);
+      s.contour = nullptr;
+      ASSERT_EQ(budget.live, 0) << at;
+      if (r == GLAY_OK) {
+        break;
+      }
+      ASSERT_EQ(r, GLAY_ERR_OOM) << at;
+      failed++;
+    }
+    EXPECT_GE(failed, 4); // the contour, its curves, its pieces and its tree
+  }
+}
+
+int main(int argc, char ** argv) {
+  testing::InitGoogleTest(&argc, argv);
+  return RUN_ALL_TESTS();
+}

@@ -35,12 +35,18 @@
 
 #include "outline.h"
 
+#include <float.h>
 #include <string.h>
 
 static GLAY_Result fail(GLAY_Error * error, GLAY_Result result, const char * message, const char * field) {
   glay__error_set(error, result, message, field);
   return result;
 }
+
+/* The largest radius an arc keeps as SVG's correction scales it (2^60 px), past which a double's error is hundreds of
+   px and the arc is found again from the ratio of its radii; and the least ratio it is then given. */
+#define ARC_RADIUS_MAX 1152921504606846976.0
+#define ARC_RATIO_MIN (1.0 / 1048576.0)
 
 /* `v` within ±COORD_MAX (NaN is 0), the flag set when it was not. */
 double glay__outline_bounded(double v, bool * clamped) {
@@ -355,7 +361,10 @@ static double angle_between(double ux, double uy, double vx, double vy) {
 static GLAY_Result path_svg_arc(GLAY_Outline * p, double rx, double ry, double rotation, bool large, bool sweep, double x,
     double y, GLAY_Error * error) {
   double x0 = p->cur_x, y0 = p->cur_y, co, si;
-  double hx, hy, xp, yp, lambda, rx2, ry2, num, den, coef, cxp, cyp, cx, cy, t0, dt;
+  double hx, hy, xp, yp, lambda, rx_given, ry_given, rx2, ry2, num, den, coef, cxp, cyp, cx, cy, t0, dt;
+  if (!(gmath_fabs(rotation) <= DBL_MAX)) {
+    rotation = 0; /* path data may write an angle past what a double holds */
+  }
   glay__outline_turn(rotation, &si, &co);
   x = glay__outline_bounded(x, p->clamped);
   y = glay__outline_bounded(y, p->clamped);
@@ -372,11 +381,23 @@ static GLAY_Result path_svg_arc(GLAY_Outline * p, double rx, double ry, double r
   hy = (y0 - y) / 2.0;
   xp = co * hx + si * hy;
   yp = -si * hx + co * hy;
+  rx_given = rx;
+  ry_given = ry;
   lambda = (xp * xp) / (rx * rx) + (yp * yp) / (ry * ry);
   if (lambda > 1) {
     double k = gmath_sqrt(lambda);
     rx *= k;
     ry *= k;
+  }
+  if (!(lambda <= DBL_MAX) || rx > ARC_RADIUS_MAX || ry > ARC_RADIUS_MAX) {
+    /* A radius whose square vanishes, or two so unlike that scaling them up to reach the end point leaves nothing of
+       the arc in a double. Only their ratio counts then: it is held to 2^20, and the larger is what reaches. */
+    double big = glay__outline_greater(rx_given, ry_given), need;
+    rx = glay__outline_greater(rx_given / big, ARC_RATIO_MIN);
+    ry = glay__outline_greater(ry_given / big, ARC_RATIO_MIN);
+    need = glay__outline_greater(glay__outline_hyp(xp / rx, yp / ry), big);
+    rx *= need;
+    ry *= need;
   }
   rx2 = rx * rx;
   ry2 = ry * ry;
