@@ -1531,6 +1531,46 @@ static void flex_axes(GLAY_Flex * f, const GLAY_FlexInput * in) {
   }
 }
 
+/* `justify-content`, resolved to the main axis in flex terms: where it puts the items (`jwhere`, `jsafe`) and how it spaces
+   them (`jdist`). */
+static void flex_justify(GLAY_Flex * f, const GLAY_FlexInput * in) {
+  const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(in->box);
+  GLAY_FlexAlign ja = glay__align_read(style ? glay__value_single(gmark_css_computed_root(style, in->props->justify_content)) : NULL);
+  GLAY_AlignAxis ax = {f->reverse, 0, false};
+  if (!f->column) {
+    ax.left = in->flow.direction == GMARK_CSS_DIRECTION_RTL ? -1 : 1; /* the line-left side */
+  }
+  else if (gmark_css_flow_axis(&in->flow, false) == GMARK_CSS_AXIS_HORIZONTAL) {
+    ax.left = glay__flow_start_side(&in->flow, true) == 0 ? 1 : -1; /* the physical left side */
+  }
+  f->jwhere = glay__align_where(&ja, &ax, &f->jsafe);
+  f->jdist = ja.kind == GLAY_AK_BETWEEN || ja.kind == GLAY_AK_AROUND || ja.kind == GLAY_AK_EVENLY ? ja.kind : GLAY_AK_NORMAL;
+}
+
+void glay__flex_static_align(const GLAY_FlexInput * in, const GLAY_Box * child, int * main, int * cross, bool * column, bool * safe) {
+  GLAY_Flex f;
+  FlexItem it;
+  const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(child);
+  const GMARK_CSS_Computed_Style * parent = (const GMARK_CSS_Computed_Style *)glay_box_style(in->box);
+  GLAY_AlignWhere where;
+  memset(&f, 0, sizeof f);
+  memset(&it, 0, sizeof it);
+  flex_axes(&f, in);
+  flex_justify(&f, in);
+  it.box = child;
+  item_cross_align(&f, in, &it, style, parent);
+  /* A sole item: `space-between` is flex-start, the other distributions a safe center (8.2). */
+  where = f.jwhere;
+  /* `justify-content` is taken unsafe here, the distributions' safe fallback included (both pinned browsers). */
+  *safe = it.csafe && !it.cbase; /* a baseline value's own safe fallback is a box that fits */
+  if (f.jdist != GLAY_AK_NORMAL) {
+    where = f.jdist == GLAY_AK_BETWEEN ? GLAY_AT_START : GLAY_AT_CENTER;
+  }
+  *column = f.column;
+  *main = where == GLAY_AT_CENTER ? 0 : (where == GLAY_AT_END) != f.reverse ? 1 : -1;
+  *cross = it.calign == GLAY_AT_CENTER ? 0 : (it.calign == GLAY_AT_END) != f.wrap_reverse ? 1 : -1;
+}
+
 static GLAY_Result flex_start(GLAY_Flex ** state, GLAY_ModeStep * step, const GLAY_FlexInput * in, GLAY_Error * error) {
   const GLAY_Allocator * a = glay_step_allocator(step);
   const GLAY_Box * b;
@@ -1542,18 +1582,7 @@ static GLAY_Result flex_start(GLAY_Flex ** state, GLAY_ModeStep * step, const GL
   }
   *state = f;
   flex_axes(f, in);
-  {
-    GLAY_FlexAlign ja = glay__align_read(style ? glay__value_single(gmark_css_computed_root(style, in->props->justify_content)) : NULL);
-    GLAY_AlignAxis ax = {f->reverse, 0, false};
-    if (!f->column) {
-      ax.left = in->flow.direction == GMARK_CSS_DIRECTION_RTL ? -1 : 1; /* the line-left side */
-    }
-    else if (gmark_css_flow_axis(&in->flow, false) == GMARK_CSS_AXIS_HORIZONTAL) {
-      ax.left = glay__flow_start_side(&in->flow, true) == 0 ? 1 : -1; /* the physical left side */
-    }
-    f->jwhere = glay__align_where(&ja, &ax, &f->jsafe);
-    f->jdist = ja.kind == GLAY_AK_BETWEEN || ja.kind == GLAY_AK_AROUND || ja.kind == GLAY_AK_EVENLY ? ja.kind : GLAY_AK_NORMAL;
-  }
+  flex_justify(f, in);
   {
     GLAY_Unit inl = glay_unit_zero(), blk = glay_unit_zero();
     GLAY_Result r;

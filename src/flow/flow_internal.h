@@ -907,7 +907,12 @@ typedef struct GLAY_Oof {
   const GLAY_Box * sticky;    ///< The sticky inline box its containing block is or is in, which it moves with; NULL none.
   bool suppressed;            ///< Its containing block is a line clamp suppresses: what it lays out is suppressed too.
   bool done;                  ///< Laid out or refused here: it goes no further.
+  /** A flex container's child: how its alignment properties put it on its static position, per physical axis (x, y), in
+      place of its `justify-self` and `align-self` (CSS Flexbox 1, 4.1): 0 none, else GLAY_STATIC_*. */
+  uint8_t flex_static[2];
 } GLAY_Oof;
+
+enum { GLAY_STATIC_NONE, GLAY_STATIC_LOW, GLAY_STATIC_HIGH, GLAY_STATIC_CENTER };
 
 typedef struct GLAY_OofList {
   GLAY_Oof * items;

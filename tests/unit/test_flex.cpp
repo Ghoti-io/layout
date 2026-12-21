@@ -537,16 +537,11 @@ TEST(Flex, UnbuiltFeaturesAreRefused) {
     const char * sheet;
     const char * feature;
   } cases[] = {
-      // 6.2 builds the wrap values; wrap-reverse in a scroll container, a centered overflow of lines in one and (6.3) a
-      // justify-content that overflows one are still refused (6.5).
+      // wrap-reverse and a reversed flex-direction in a scroll container, which overflow at the start edge, are refused.
       {".f{flex-wrap:balance}", "flex-wrap: balance"},
       {".f{flex-wrap:wrap-reverse;overflow:auto}", "a scroll container with wrap-reverse"},
-      {".f{flex-wrap:wrap;overflow:auto;align-content:center}", "an align-content that overflows"},
       {".f{flex-direction:row-reverse;overflow:hidden}", "reversed flex-direction"},
       {".f{flex-direction:column-reverse;overflow:auto}", "reversed flex-direction"},
-      {".f{overflow:auto;justify-content:center}", "a justify-content that overflows"},
-      {".f{overflow:hidden;justify-content:flex-end}", "a justify-content that overflows"},
-      {".f{overflow:auto;justify-content:right}", "a justify-content that overflows"},
       {".f{display:grid-lanes}", "grid-lanes"},
   };
   for (const Case & k : cases) {
@@ -1101,6 +1096,40 @@ TEST(Flex, AFlexFieldsetWithAMinimumHeightIsRefused) {
       EXPECT_NE(std::string(e.field).find("flex fieldset"), std::string::npos) << e.field;
     }
   }
+}
+
+// CSS Flexbox 1, 4.1: an absolutely positioned child's static position is that of a sole item in the content box.
+TEST(Flex, AbsolutelyPositionedChildrenSitAsASoleItemWould) {
+  FlexPage f("<div class=f id=c><div id=i style='width:30px;height:10px'></div><div class=a id=a></div>"
+             "<div class=a id=b style='align-self:flex-start;left:4px'></div></div>"
+             "<div class=f id=r style='flex-flow:column wrap-reverse;justify-content:space-around'><div class=a id=d></div></div>",
+      ".f{display:flex;position:relative;width:100px;height:60px;padding:3px 5px;justify-content:flex-end;align-items:center}"
+      ".a{position:absolute;width:20px;height:10px}");
+  ASSERT_NO_FATAL_FAILURE(f.lay_out());
+  EXPECT_EQ(f.at("#a"), R(85, 28, 20, 10));
+  EXPECT_EQ(f.at("#b"), R(4, 3, 20, 10));
+  // A column, wrapped in reverse: centered in the column's axis, and its cross start is the right.
+  EXPECT_EQ(f.at("#d"), R(45, 66 + 28, 20, 10));
+}
+
+TEST(Flex, ASafeSelfAlignmentOfAnAbsolutelyPositionedChildIsRefused) {
+  FlexPage f("<div style='display:flex'><div style='position:absolute;align-self:safe center'>x</div></div>", "");
+  GLAY_Error e{};
+  EXPECT_EQ(f.run(&e), GLAY_ERR_UNSUPPORTED);
+  EXPECT_NE(std::string(e.field ? e.field : "").find("safe self-alignment"), std::string::npos) << (e.field ? e.field : "");
+}
+
+// CSS Box Alignment 3, 4.4: content that is centered or end-aligned and overflows a scroll container lies before the start
+// edge, where it cannot be scrolled to (both pinned browsers).
+TEST(Flex, AScrollContainerAlignsContentThatOverflowsIt) {
+  FlexPage f("<div class=f id=c><div id=a></div><div id=b></div></div>"
+             "<div class=f id=w style='flex-wrap:wrap;align-content:center'><div id=d></div><div id=e></div></div>",
+      ".f{display:flex;width:100px;height:40px;overflow:hidden;justify-content:center}.f>div{width:80px;height:30px;flex:none}");
+  ASSERT_NO_FATAL_FAILURE(f.lay_out());
+  EXPECT_EQ(f.at("#a"), R(-30, 0, 80, 30));
+  EXPECT_EQ(f.at("#b"), R(50, 0, 80, 30));
+  EXPECT_EQ(f.at("#d"), R(10, 30, 80, 30));
+  EXPECT_EQ(f.at("#e"), R(10, 60, 80, 30));
 }
 
 // `align-items` and `justify-items` of a parent apply to a statically positioned box only where they would apply were it in the

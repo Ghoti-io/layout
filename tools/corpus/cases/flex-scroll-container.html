@@ -1,0 +1,42 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-scroll-container</title>
+<meta name="spec" content="css-align-3 #overflow-scroll-position; css-overflow-3 #scrollable">
+<meta name="assert" content="Content of a flex scroll container that is centered or end-aligned overflows before the start edge, where it cannot be scrolled to, and the scrollable overflow reaches past the items by the end padding.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.f{display:flex;width:100px;height:50px;overflow:hidden;padding:4px 6px;margin-bottom:40px}
+.f>div{width:80px;height:30px;flex:none;margin:1px 2px 3px 5px}
+</style>
+<div style="margin-top:80px">
+<div class=f id=c1 style="justify-content:flex-start"><div id=c1a></div><div id=c1b></div></div>
+<div class=f id=c2 style="justify-content:center"><div id=c2a></div><div id=c2b></div></div>
+<div class=f id=c3 style="justify-content:flex-end"><div id=c3a></div><div id=c3b></div></div>
+<div class=f id=c4 style="justify-content:end"><div id=c4a></div><div id=c4b></div></div>
+<div class=f id=c5 style="justify-content:space-around"><div id=c5a></div><div id=c5b></div></div>
+<div class=f id=c6 style="justify-content:safe center"><div id=c6a></div><div id=c6b></div></div>
+<div class=f id=c7 style="justify-content:right"><div id=c7a></div><div id=c7b></div></div>
+<div class=f id=c8 style="justify-content:space-evenly"><div id=c8a></div><div id=c8b></div></div>
+<div class=f id=c9 style="justify-content:last baseline"><div id=c9a></div><div id=c9b></div></div>
+<div class=f id=c10 style="justify-content:space-between"><div id=c10a></div><div id=c10b></div></div>
+<div class=f id=c11 style="justify-content:left;direction:rtl"><div id=c11a></div><div id=c11b></div></div>
+<div class=f id=c12 style="direction:rtl;justify-content:flex-end"><div id=c12a></div><div id=c12b></div></div>
+<div class=f id=c13 style="flex-direction:column;justify-content:center"><div id=c13a></div><div id=c13b></div></div>
+<div class=f id=c14 style="flex-direction:column;justify-content:end"><div id=c14a></div><div id=c14b></div></div>
+<div class=f id=c15 style="flex-direction:column;justify-content:safe center"><div id=c15a></div><div id=c15b></div></div>
+<div class=f id=c16 style="flex-wrap:wrap;align-content:center"><div id=c16a></div><div id=c16b></div></div>
+<div class=f id=c17 style="flex-wrap:wrap;align-content:flex-end"><div id=c17a></div><div id=c17b></div></div>
+<div class=f id=c18 style="flex-wrap:wrap;align-content:space-around"><div id=c18a></div><div id=c18b></div></div>
+<div class=f id=c19 style="flex-wrap:wrap;align-content:space-evenly"><div id=c19a></div><div id=c19b></div></div>
+<div class=f id=c20 style="flex-wrap:wrap;align-content:safe flex-end"><div id=c20a></div><div id=c20b></div></div>
+<div class=f id=c21 style="align-items:center;height:20px"><div id=c21a></div><div id=c21b></div></div>
+<div class=f id=c22 style="align-items:flex-end;height:20px"><div id=c22a></div><div id=c22b></div></div>
+<div class=f id=c23 style="writing-mode:vertical-rl;justify-content:center"><div id=c23a></div><div id=c23b></div></div>
+<div class=f id=c24 style="writing-mode:vertical-rl;flex-direction:column;justify-content:flex-end"><div id=c24a></div><div id=c24b></div></div>
+<div class=f id=c25 style="justify-content:center;width:120px"><div id=c25a></div><div id=c25b></div></div>
+<div class=f id=c26 style="overflow:auto;justify-content:flex-start"><div id=c26a></div><div id=c26b></div></div>
+<div class=f id=c27 style="overflow:scroll;justify-content:flex-end"><div id=c27a></div><div id=c27b></div></div>
+<div class=f id=c28 style="overflow:auto;height:auto"><div id=c28a></div><div id=c28b></div></div>
+</div>

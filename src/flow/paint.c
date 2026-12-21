@@ -71,6 +71,7 @@ typedef struct BoxInfo {
   size_t ord_first; /* a flex container's first item in that order (NONE: tree order) */
   size_t ord_next;  /* an item's successor in that order, NONE for the last */
   bool ordered;     /* it is a flex item with an `ord_next` */
+  bool item;        /* it is a flex item that is not positioned */
 } BoxInfo;
 
 typedef struct PFrag {
@@ -333,6 +334,10 @@ static bool classify(Make * m, const GLAY_Box * box, bool root_element) {
   b->replaced = glay__box_replaced(box) != NULL;
   b->rc = above != NONE ? m->boxes[above].rc : NONE;
   b->unit = UNIT_NONE;
+  /* A flex item that is not positioned is painted as an inline block is, as one, and its `z-index` makes it a stacking context
+     (CSS Flexbox 1, 4.3). */
+  b->item = !root_element && glay_box_parent(box) && glay__box_flex_container(glay_box_parent(box)) && !glay__box_top(box) &&
+      (!style || glay__box_position(env->props, box) == GLAY_POSITION_STATIC);
   if (b->styled) {
     const GLAY_FlowProps * p = env->props;
     size_t element = above;
@@ -345,7 +350,7 @@ static bool classify(Make * m, const GLAY_Box * box, bool root_element) {
     bool positioned = position != GLAY_POSITION_STATIC, has_z = false;
     b->preserves = !inline_box && gmark_css_computed_used_preserve_3d(style, b->replaced);
     b->rc = in_3d ? (m->boxes[element].rc != NONE ? m->boxes[element].rc : element) : b->preserves ? index : NONE;
-    if (positioned) {
+    if (positioned || b->item) {
       b->z = z_value(gmark_css_computed_root(style, p->z_index), &has_z);
     }
     if (root_element || glay__box_top(box) || position == GLAY_POSITION_FIXED || position == GLAY_POSITION_STICKY || has_z ||
@@ -355,9 +360,12 @@ static bool classify(Make * m, const GLAY_Box * box, bool root_element) {
     else if (positioned) {
       b->unit = UNIT_CONTAINER;
     }
-    else if ((mode == &env->inl->atomic_mode || mode == &env->inl->atomic_flex_mode) && !b->replaced) {
+    else if (b->item || ((mode == &env->inl->atomic_mode || mode == &env->inl->atomic_flex_mode) && !b->replaced)) {
       b->unit = UNIT_ATOMIC;
     }
+  }
+  else if (b->item) {
+    b->unit = UNIT_ATOMIC;
   }
   else if (root_element) {
     b->unit = UNIT_CONTEXT;
@@ -859,7 +867,7 @@ static bool box_entries(Make * m, size_t i) {
     if (b->replaced && !own_entry(m, self, GLAY_PAINT_PHASE_CONTENT, ENTRY_CONTENT, i, self, i)) {
       return false;
     }
-    if (b->unit == UNIT_ATOMIC && in_line &&
+    if (b->unit == UNIT_ATOMIC && (in_line || b->item) &&
         !entry(m, host, GLAY_PAINT_PHASE_CONTENT, ENTRY_UNIT, f->parent, self, i, self, f->node, f->x, f->y, f->width,
             f->height)) {
       return false;

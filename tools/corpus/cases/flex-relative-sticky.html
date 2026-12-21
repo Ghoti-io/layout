@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-relative-sticky</title>
+<meta name="spec" content="css-position-3 #relpos-insets">
+<meta name="assert" content="Relative and sticky flex items are offset from where flex layout put them, percentage insets against a definite container size.">
+<meta name="scroll" content="s 0 70">
+<meta name="scroll" content="t 60 30">
+<meta name="hit" content="25 5">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.f{display:flex;width:200px;margin-bottom:4px}
+.f>div{width:30px;height:20px;flex:none;position:relative}
+.p>div{top:50%;left:10%}
+</style>
+<div class=f><div id=a1 style="left:20px;top:3px"></div><div id=a2></div><div id=a3 style="right:5px;bottom:2px"></div></div>
+<div class="f p" style="height:80px"><div id=b1></div></div>
+<div class="f p"><div id=b2></div><div style="height:60px" id=b3></div></div>
+<div class="f p" style="min-height:80px"><div id=b4></div></div>
+<div class="f p" style="flex-direction:column;height:80px"><div id=b5></div></div>
+<div class="f p" style="flex-direction:column"><div id=b6></div></div>
+<div class=f style="direction:rtl"><div id=c1 style="left:4px;right:9px"></div></div>
+<div id=s style="overflow:hidden;width:200px;height:50px;margin-bottom:4px"><div style="height:40px"></div><div class=f style="height:100px;align-items:flex-start"><div id=d1 style="position:sticky;top:5px"></div><div id=d2 style="position:sticky;bottom:0;align-self:flex-end"></div></div><div style="height:100px"></div></div>
+<div id=t class=f style="overflow:hidden;width:100px;height:40px"><div id=e1 style="position:sticky;left:0;z-index:1;width:40px"></div><div id=e2 style="width:150px;height:100px"></div><div id=e3 style="position:sticky;top:2px;align-self:flex-start"></div></div>

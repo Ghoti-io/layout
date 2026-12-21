@@ -1,0 +1,53 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-abspos-static</title>
+<meta name="spec" content="css-flexbox-1 #abspos-items">
+<meta name="assert" content="An absolutely positioned child of a flex container takes the static position of a sole flex item in the content box, by justify-content and align-self, and justify-content's safety does not move an overflowing one.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+</style>
+<style>.f{display:flex;position:relative;width:100px;height:60px;margin-bottom:4px;border:2px solid;padding:3px 5px}.f>.a{position:absolute;width:20px;height:10px}.f>.i{width:10px;height:10px}</style><div style="overflow:clip">
+<div class=f id=f1 style=""><div class=i id=f1i></div><div class=a id=f1a></div></div>
+<div class=f id=f2 style="justify-content:center"><div class=i id=f2i></div><div class=a id=f2a></div></div>
+<div class=f id=f3 style="justify-content:flex-end;align-items:center"><div class=i id=f3i></div><div class=a id=f3a></div></div>
+<div class=f id=f4 style="align-items:flex-end"><div class=i id=f4i></div><div class=a id=f4a></div></div>
+<div class=f id=f5 style="flex-direction:row-reverse"><div class=i id=f5i></div><div class=a id=f5a></div></div>
+<div class=f id=f6 style="flex-direction:column;justify-content:center;align-items:flex-end"><div class=i id=f6i></div><div class=a id=f6a></div></div>
+<div class=f id=f7 style="flex-direction:column-reverse"><div class=i id=f7i></div><div class=a id=f7a></div></div>
+<div class=f id=f8 style="flex-wrap:wrap-reverse"><div class=i id=f8i></div><div class=a id=f8a></div></div>
+<div class=f id=f9 style="direction:rtl;justify-content:start"><div class=i id=f9i></div><div class=a id=f9a></div></div>
+<div class=f id=f10 style="justify-content:space-around"><div class=i id=f10i></div><div class=a id=f10a></div></div>
+<div class=f id=f11 style="justify-content:space-between;align-items:stretch"><div class=i id=f11i></div><div class=a id=f11a></div></div>
+<div class=f id=f12 style="writing-mode:vertical-rl;justify-content:center"><div class=i id=f12i></div><div class=a id=f12a></div></div>
+<div class=f id=f13 style="writing-mode:vertical-rl;flex-direction:column;align-items:flex-end"><div class=i id=f13i></div><div class=a id=f13a></div></div>
+<div class=f id=f14 style="justify-content:right"><div class=i id=f14i></div><div class=a id=f14a></div></div>
+<div class=f id=f15 style="flex-direction:row-reverse;justify-content:start"><div class=i id=f15i></div><div class=a id=f15a></div></div>
+<div class=f id=f16 style="align-items:baseline"><div class=i id=f16i></div><div class=a id=f16a></div></div>
+<div class=f id=f17 style="justify-content:left;direction:rtl"><div class=i id=f17i></div><div class=a id=f17a></div></div>
+<div class=f id=f18 style="justify-content:space-evenly;flex-direction:column"><div class=i id=f18i></div><div class=a id=f18a></div></div>
+<div class=f id=s1 style="justify-content:center"><div class=a id=s1a style="align-self:center"></div></div>
+<div class=f id=s2 style="justify-content:center"><div class=a id=s2a style="align-self:flex-end"></div></div>
+<div class=f id=s3 style="justify-content:center"><div class=a id=s3a style="align-self:end;justify-self:center"></div></div>
+<div class=f id=s4 style="justify-content:center"><div class=a id=s4a style="margin:auto"></div></div>
+<div class=f id=s5 style="justify-content:center"><div class=a id=s5a style="left:7px"></div></div>
+<div class=f id=s6 style="justify-content:center"><div class=a id=s6a style="top:7px"></div></div>
+<div class=f id=s7 style="justify-content:center"><div class=a id=s7a style="align-self:stretch;height:auto"></div></div>
+<div class=f id=s8 style="justify-content:center"><div class=a id=s8a style="width:auto;height:auto"></div></div>
+<div class=f id=s9 style="justify-content:center"><div class=a id=s9a style="margin-left:4px"></div></div>
+<div class=f id=big style="justify-content:center;align-items:center"><div class=a id=biga style="width:200px;height:100px"></div></div>
+<div class=f id=bs style="justify-content:space-around;align-items:center"><div class=a id=bsa style="width:200px;height:100px"></div></div>
+<div style="position:relative;width:300px;height:80px" id=outer><div class=f id=np style="position:static;justify-content:flex-end;align-items:flex-end"><div class=a id=npa></div></div></div>
+<div class=f id=au style="height:auto;justify-content:center;align-items:flex-end"><div class=i id=aui style="height:30px"></div><div class=a id=aua></div></div>
+</div>
+<div style="margin:120px 300px"><div class=f id=q0 style="justify-content:safe center;margin-bottom:200px"><div class=a id=q0a style="width:200px;height:100px"></div></div>
+<div class=f id=q1 style="justify-content:safe flex-end;margin-bottom:200px"><div class=a id=q1a style="width:200px;height:100px"></div></div>
+<div class=f id=q2 style="justify-content:safe end;margin-bottom:200px"><div class=a id=q2a style="width:200px;height:100px"></div></div>
+<div class=f id=q3 style="justify-content:space-around;margin-bottom:200px"><div class=a id=q3a style="width:200px;height:100px"></div></div>
+<div class=f id=q4 style="justify-content:space-evenly;margin-bottom:200px"><div class=a id=q4a style="width:200px;height:100px"></div></div>
+<div class=f id=q5 style="justify-content:unsafe center;margin-bottom:200px"><div class=a id=q5a style="width:200px;height:100px"></div></div>
+<div class=f id=q6 style="flex-direction:column;justify-content:safe center;margin-bottom:200px"><div class=a id=q6a style="width:200px;height:100px"></div></div>
+<div class=f id=r2 style="margin-bottom:200px"><div class=a id=r2a style="width:200px;height:100px;align-self:unsafe center"></div></div>
+<div class=f id=w2 style="flex-direction:column;margin-bottom:200px"><div class=a id=w2a style="width:200px;height:100px;align-self:unsafe center"></div></div>
+<div class=f id=rv style="flex-direction:row-reverse;justify-content:safe center;margin-bottom:200px"><div class=a id=rva style="width:200px;height:100px"></div></div></div>

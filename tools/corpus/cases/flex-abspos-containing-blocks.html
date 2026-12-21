@@ -1,0 +1,28 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-abspos-containing-blocks</title>
+<meta name="spec" content="css-flexbox-1 #abspos-items; css-position-3 #def-cb">
+<meta name="assert" content="The containing block of an absolutely positioned child of a flex container is the container's padding box where the container establishes one, else an ancestor's, and its static position is still in the container's content box.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+</style>
+<style>.f{display:flex;width:100px;height:60px;margin-bottom:4px;border:2px solid;padding:3px 5px}.rel{position:relative}.i{width:10px;height:10px;flex:none}.a{position:absolute}</style>
+<div style="margin:0 40px">
+<div class="f rel" id=p1><div class=a id=p1a style="width:50%;height:50%"></div></div>
+<div class="f rel" id=p2><div class=a id=p2a style="top:0;left:0;width:20px;height:10px"></div></div>
+<div class="f rel" id=p3><div class=a id=p3a style="left:0;right:0;top:0;bottom:0;margin:auto;width:20px;height:10px"></div></div>
+<div class="f rel" id=p4 style="justify-content:flex-end;align-items:center"><div class=a id=p4a style="left:10px;width:20px;height:10px"></div></div>
+<div class="f rel" id=p5 style="justify-content:flex-end;align-items:center"><div class=a id=p5a style="bottom:1px;width:20px;height:10px"></div></div>
+<div class="f rel" id=p6><div class=i id=p6i></div><div class=a id=p6a>XXXXXXXXXXXXXXXXXXXXXXXXXX XX</div></div>
+<div class=rel id=o7 style="width:200px;height:100px"><div class=f id=p7 style="justify-content:center;margin:0"><div class=a id=p7a style="width:50%;height:50%"></div></div></div>
+<div class="f rel" id=p8 style="justify-content:center;align-items:center"><div class=a id=p8a style="margin:4px 8px 2px 6px;width:20px;height:10px"></div></div>
+<div class="f rel" id=p9 style="width:max-content;height:auto"><div class=i id=p9i></div><div class=a id=p9a style="width:300px;height:100px"></div></div>
+<div class="f rel" id=pa style="justify-content:center"><div class=a id=paa></div></div>
+<div class="f rel" id=pb style="justify-content:flex-end;align-items:flex-end"><div class=a id=paab style="writing-mode:vertical-rl">XX</div></div>
+<div class="f rel" id=pc style="justify-content:flex-end"><div class=a id=pca style="direction:rtl">XX</div></div>
+<div class=f id=pd><div class="i rel" id=pdi style="width:60px;height:40px"><div class=f id=pdf style="width:40px;height:20px;justify-content:center;align-items:center"><div class=a id=pda style="width:10px;height:10px"></div></div></div></div>
+<div class="f rel" id=pe style="flex-flow:column wrap-reverse;justify-content:flex-end"><div class=a id=pea style="width:20px;height:10px"></div></div>
+<div class="f rel" id=pf style="flex-direction:column;min-height:80px;height:auto;justify-content:center"><div class=a id=pfa style="width:20px;height:10px"></div></div>
+</div>

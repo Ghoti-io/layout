@@ -133,6 +133,7 @@ GLAY_Result glay__oof_take(const GLAY_Allocator * a, GLAY_OofList * list, const 
     e.box = in->box;
     e.rect = glay__logical_in(flow, width, height, &p, clamped);
     e.static_flow = in->static_flow;
+    memcpy(e.flex_static, in->flex_static, sizeof e.flex_static);
     e.child = child;
     if ((r = glay__oof_add(a, list, &e, error)) != GLAY_OK) {
       return r;
@@ -186,6 +187,7 @@ GLAY_Result glay__oof_outputs(const GLAY_Allocator * a, const GLAY_OofList * lis
     }
     made[k].box = e->box;
     made[k].static_flow = e->static_flow;
+    memcpy(made[k].flex_static, e->flex_static, sizeof made[k].flex_static);
     if ((r = static_rect(e, builder, &made[k].static_rect, clamped, error)) != GLAY_OK) {
       a->free_fn(a->ctx, made);
       return r;
@@ -682,8 +684,14 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
     g->high[a] = glay_unit_sub(cb_end, high, s->clamped);
     if (!g->set_low[a] && !g->set_high[a]) {
       /* Both `auto`: the box goes to its static position, aligned in the static-position rectangle. */
-      Align st = alignment(props, g, &e->static_flow, items, items_justify_only, a);
-      g->statically[a] = st.side != SIDE_NORMAL ? st.side : glay__start_is_low(&e->static_flow, a) ? SIDE_LOW : SIDE_HIGH;
+      if (e->flex_static[a] != GLAY_STATIC_NONE) {
+        g->statically[a] = e->flex_static[a] == GLAY_STATIC_CENTER ? SIDE_CENTER
+            : e->flex_static[a] == GLAY_STATIC_LOW ? SIDE_LOW : SIDE_HIGH;
+      }
+      else {
+        Align st = alignment(props, g, &e->static_flow, items, items_justify_only, a);
+        g->statically[a] = st.side != SIDE_NORMAL ? st.side : glay__start_is_low(&e->static_flow, a) ? SIDE_LOW : SIDE_HIGH;
+      }
       if (g->statically[a] == SIDE_LOW) {
         g->low[a] = static_low;
         g->high[a] = cb_end;

@@ -291,6 +291,9 @@ typedef struct GLAY_OutOfFlow {
   const GLAY_Box * box;
   GLAY_LogicalRect static_rect; ///< In the returning fragment's writing mode, from its border box's start corner.
   GMARK_CSS_Flow static_flow;   ///< The writing mode of the box's static-position containing block.
+  /** For a flex container's child, per physical axis (x, y), how its container's alignment puts it on the rectangle: 0 not
+      a flex child's (its own `justify-self` and `align-self` do), 1 at the low edge, 2 at the high edge, 3 centered. */
+  uint8_t flex_static[2];
 } GLAY_OutOfFlow;
 
 /**

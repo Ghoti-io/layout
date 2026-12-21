@@ -90,6 +90,14 @@ GLAY_Result glay__flex_contribution(const GLAY_FlexInput * in, const GLAY_Box * 
 /** The sum of the lines' cross sizes and the gaps between them, once the run is done (or stopped by `sizes_only`). */
 GLAY_Unit glay__flex_lines_total(const GLAY_Flex * state);
 
+/**
+ * How an absolutely positioned child of the container sits on its static position (CSS Flexbox 1, 4.1: as though it were the
+ * sole flex item, whose size its alignment then places): for the main and the cross axis, -1 at the container's logical
+ * start, 0 centered, 1 at its logical end. `*safe` when its own alignment is `safe`, which is not
+ * built.
+ */
+void glay__flex_static_align(const GLAY_FlexInput * in, const GLAY_Box * child, int * main, int * cross, bool * column, bool * safe);
+
 size_t glay__flex_count(const GLAY_Flex * state);
 /**
  * The item a flex container's first (or `last`) baseline is taken from (CSS Flexbox 1, 8.5), by index in the order the items

@@ -2062,22 +2062,6 @@ static bool keyword_among(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Prop
 
 static int group_wanted(const GLAY_Context * c, const GMARK_CSS_Computed_Style * style);
 
-/* Whether any keyword of a (possibly multi-keyword) computed `align-content` is one of `words`. */
-static bool align_content_has(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id property, const char * const * words) {
-  const GMARK_CSS_Value * v = gmark_css_computed_root(style, property);
-  if (!v || v->kind != GMARK_CSS_VAL_LIST) {
-    return false;
-  }
-  for (size_t i = 0; i < v->child_count; i++) {
-    for (size_t j = 0; words[j]; j++) {
-      if (glay__is_keyword(&v->children[i], words[j])) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
-
 /* What a flex container asks for that is not built, each refused by name; what is reported reads as the initial value
    (flex.c). */
 static GLAY_Result flex_container_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
@@ -2110,22 +2094,6 @@ static GLAY_Result flex_container_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseu
   if (group_wanted(c, style) != 0) {
     r = refuse(c, n, pseudo, "scroll-marker-group on a flex container", "6", error);
   }
-  return r;
-}
-
-/* The same for a flex item. */
-static GLAY_Result flex_item_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style,
-    GLAY_Error * error) {
-  static const char * const autos[] = {"auto", NULL};
-  GLAY_Result r = GLAY_OK;
-  if (glay__position(&c->props, style) == GLAY_POSITION_STATIC && !keyword_among(style, c->props.z_index, autos) &&
-      (r = refuse(c, n, pseudo, "z-index on a flex item", "6", error)) != GLAY_OK) {
-    return r;
-  }
-  /* `align-content: baseline` on an item is baseline content-alignment, for which a flex item has no shared alignment context:
-     it is aligned by the fallback alignment (`safe start`, `safe end` for `last baseline`; CSS Box Alignment 3, 9.2), which a
-     block container's `align-content` does (values.c). A baseline-aligned item whose block direction is the opposite of its
-     container's has its baselines measured from the other edge (flex.c). */
   return r;
 }
 
@@ -2224,10 +2192,6 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
     if (pseudo != GLAY_PSEUDO_NONE && pseudo != GLAY_PSEUDO_BEFORE && pseudo != GLAY_PSEUDO_AFTER &&
         pseudo != GLAY_PSEUDO_DETAILS_CONTENT && pseudo != GLAY_PSEUDO_DEFAULT_SUMMARY && !glay__pseudo_marker(pseudo)) {
       r = refuse(c, n, pseudo, "a scroll marker group or button in a flex container", "6", error);
-      goto done;
-    }
-    if (out->oof) {
-      r = refuse(c, n, pseudo, "an absolutely positioned child of a flex container", "6", error);
       goto done;
     }
   }
@@ -2369,9 +2333,6 @@ placed:
       r = fail(error, GLAY_ERR_INTERNAL, "markup did not blockify a flex item", "display");
       goto done;
     }
-    if ((r = flex_item_check(c, n, pseudo, style, error)) != GLAY_OK) {
-      goto done;
-    }
   }
   if (display.kind == GLAY_DISPLAY_INLINE_BLOCK) {
     /* CSS 2 §9.2.2: an atomic inline, `inline-block` (or `inline flow-root`). An inline box whose writing mode is not its
@@ -2419,40 +2380,16 @@ placed:
   }
   overflow_check(c, n, pseudo, style, &scroll);
   if (scroll && display.flex) {
-    /* The scrollable overflow of a flex container is step 6's: a reversed one overflows at the start edge, which both
-       pinned browsers make scrollable. */
+    /* A reversed container overflows at the start edge, which both pinned browsers make scrollable and layout does not yet. */
     static const char * const reversed[] = {"row-reverse", "column-reverse", NULL};
     if (keyword_among(style, c->props.flex_direction, reversed) &&
         (r = refuse(c, n, pseudo, "a scroll container with a reversed flex-direction", "6", error)) != GLAY_OK) {
       goto done;
     }
-    {
-      static const char * const reverse_wrap[] = {"wrap-reverse", NULL};
-      static const char * const wraps[] = {"wrap", "wrap-reverse", NULL};
-      static const char * const overflowing[] = {"center", "end", "flex-end", "flow-end", "space-around", "space-evenly", NULL};
-      if (keyword_among(style, c->props.flex_wrap, reverse_wrap) &&
-          (r = refuse(c, n, pseudo, "a scroll container with wrap-reverse", "6", error)) != GLAY_OK) {
-        goto done;
-      }
-      /* The same for `justify-content` in the main axis: what centers or end-aligns items that overflow leaves the overflow
-         at the start edge, which the viewer must be able to scroll to (6.5). `safe` puts it at the start edge instead. */
-      {
-        GLAY_FlexAlign ja = glay__align_read(glay__value_single(gmark_css_computed_root(style, c->props.justify_content)));
-        if (ja.safety != GLAY_ALIGN_SAFE &&
-            (ja.kind == GLAY_AK_CENTER || ja.kind == GLAY_AK_FLOW_END || ja.kind == GLAY_AK_END || ja.kind == GLAY_AK_LEFT ||
-                ja.kind == GLAY_AK_RIGHT || ja.kind == GLAY_AK_LAST_BASELINE) &&
-            (r = refuse(c, n, pseudo, "a justify-content that overflows a flex scroll container", "6", error)) != GLAY_OK) {
-          goto done;
-        }
-      }
-      /* Centering or end-aligning lines that overflow a scroll container makes the overflow at the start scrollable
-         (CSS Box Alignment 3, 4.4 "Content Distribution for Scroll Containers"), which is 6.5's. */
-      if (keyword_among(style, c->props.flex_wrap, wraps) &&
-          (keyword_among(style, c->props.align_content, overflowing) ||
-              align_content_has(style, c->props.align_content, overflowing)) &&
-          (r = refuse(c, n, pseudo, "an align-content that overflows a multi-line scroll container", "6", error)) != GLAY_OK) {
-        goto done;
-      }
+    static const char * const reverse_wrap[] = {"wrap-reverse", NULL};
+    if (keyword_among(style, c->props.flex_wrap, reverse_wrap) &&
+        (r = refuse(c, n, pseudo, "a scroll container with wrap-reverse", "6", error)) != GLAY_OK) {
+      goto done;
     }
   }
   {

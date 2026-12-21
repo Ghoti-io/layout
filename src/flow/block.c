@@ -4091,6 +4091,53 @@ GLAY_Unit glay__synthesized_item_baseline(const GMARK_CSS_Flow * flow, GLAY_Unit
   return central ? glay_unit_mul_div(block_size, 1, 2, GLAY_ROUND_ZERO, clamped) : block_size;
 }
 
+/* The absolutely positioned children of a flex container: each one's static position is that of a sole flex item (CSS
+   Flexbox 1, 4.1), the rectangle the content box, where its alignment puts it. `end` is where the content ends. */
+static GLAY_Result flex_note_oofs(BlockLocal * l, const GLAY_FlexInput * in,
+    GLAY_Unit inline_start, GLAY_Unit block_start, GLAY_Unit end, GLAY_Error * error) {
+  GLAY_Unit height = l->content_block.kind == GLAY_SIZE_DEFINITE ? l->content_block.value : end;
+  GLAY_Result r;
+  if (l->content_block.kind != GLAY_SIZE_DEFINITE) {
+    height = l->has_max ? glay_unit_min_of(height, l->max_block) : height;
+    height = glay_unit_max_of(height, l->min_block);
+  }
+  for (const GLAY_Box * b = glay_box_first_child(l->box); b; b = glay_box_next_sibling(b)) {
+    GLAY_Oof e;
+    int main, cross;
+    bool column, safe;
+    if (glay__box_out_of_flow(b) == GLAY_IN_FLOW || glay__pseudo_marker(glay_box_pseudo(b))) {
+      continue;
+    }
+    glay__flex_static_align(in, b, &main, &cross, &column, &safe);
+    if (safe) {
+      if ((r = refusal_add(l->allocator, l, b, "safe self-alignment of an absolutely positioned child of a flex container", "6", error)) != GLAY_OK) {
+        return r;
+      }
+    }
+    memset(&e, 0, sizeof e);
+    e.box = b;
+    e.rect.offset.inline_offset = inline_start;
+    e.rect.offset.block_offset = block_start;
+    e.rect.size.inline_size = l->content_inline;
+    e.rect.size.block_size = height;
+    e.static_flow = l->flow;
+    e.child = SIZE_MAX;
+    e.after = glay__fragment_builder_child_count(l->builder);
+    for (int logical = 0; logical < 2; logical++) {
+      /* logical 0 is the container's inline axis: a row's main axis, a column's cross axis. */
+      bool block = logical == 1;
+      int side = block == column ? main : cross;
+      int a = gmark_css_flow_axis(&l->flow, !block) == GMARK_CSS_AXIS_HORIZONTAL ? 0 : 1;
+      bool start_low = glay__start_is_low(&l->flow, a);
+      e.flex_static[a] = side == 0 ? GLAY_STATIC_CENTER : (side < 0) == start_low ? GLAY_STATIC_LOW : GLAY_STATIC_HIGH;
+    }
+    if ((r = glay__oof_add(l->allocator, &l->oof, &e, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  return GLAY_OK;
+}
+
 /* A flex container's content (flex.c), then its items placed in the fragment: `*asked` when an item was asked for. */
 static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, bool * asked,
     GLAY_Error * error) {
@@ -4206,6 +4253,9 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
   l->has_inflow = l->has_inflow || count != 0;
   l->placed = count != 0;
   l->leading = false;
+  if ((r = flex_note_oofs(l, &in, content_inline_start, content_start, end, error)) != GLAY_OK) {
+    return r;
+  }
   glay__flex_free(l->allocator, l->flex);
   l->flex = NULL;
   return GLAY_OK;

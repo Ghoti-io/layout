@@ -504,3 +504,15 @@ TEST(Paint, ABlockInASplitInlineBoxFlattensAndHasNoPerspective) {
   EXPECT_TRUE(glay_paint_list_node(d.list, d.first("n", GLAY_PAINT_DECORATIONS)->node)->flattens);
   EXPECT_EQ(d.chain(d.first("m", GLAY_PAINT_DECORATIONS)), "scroll transform");
 }
+
+// CSS Flexbox 1, 4.3: a flex item that is not positioned is painted as an inline block is, so one item's background lies
+// over the text of the item before it, and its `z-index` makes it a stacking context.
+TEST(Paint, FlexItemsArePaintedAsOne) {
+  Page p("<div id=f style='display:flex'><div id=a>x</div><div id=b>y</div><div id=c style='z-index:1'>z</div>"
+         "<div id=d>w</div></div>",
+      "#f div { background: red }");
+  Context cx(p);
+  Painted out;
+  ASSERT_NO_FATAL_FAILURE(out.paint(cx, p, {"a", "b", "c", "d"}));
+  EXPECT_EQ(out.words(), "(a bg-a text-a a) (b bg-b text-b b) (d bg-d text-d d) [c bg-c text-c c]");
+}

@@ -4747,10 +4747,11 @@ independent block boxes. Anonymous items, `::before` and `::after`,
 `display: contents` and the properties that do not apply (`float`, `clear`,
 `vertical-align`, `::first-line`, margin collapsing) are built. Every other value
 of a flex property, absolutely
-positioned children,
-a scroll container that is reversed and a `justify-content` that would overflow
-a scroll container are refused by name where the box is made, or where the size
-is asked. `justify-content`, `align-items` and `align-self` (with `safe` and
+positioned children with a `safe` `align-self`,
+and a scroll container that is reversed (`row-reverse`, `column-reverse`,
+`wrap-reverse`) are refused by name where the box is made. A scroll container's
+content that is centered or end-aligned and overflows it lies partly before the
+start edge and cannot be scrolled to there, as both pinned browsers have it. `justify-content`, `align-items` and `align-self` (with `safe` and
 `unsafe`, and `first baseline` and `last baseline`) and `align-content: baseline`
 on the container or an item are built (see "Alignment" below), and so is
 `inline-flex`, an atomic inline whose box is a flex container.
@@ -4763,8 +4764,9 @@ fallback), and its main size is its block size, laid out at that; a stretched on
 is laid out again at the line's size. In a column it is sized as a row's item is,
 along its own inline axis. In a row it has no baseline along the cross axis, so
 one is synthesized from its border box; in a column its own baseline lies along
-the cross axis, and aligning it there is not built: `align-self: baseline` on an
-orthogonal item of a column is refused. In the space a box is laid out in, which is in
+the cross axis and aligns it there, one without a baseline having one
+synthesized from its border box (the central one in upright vertical text). In
+the space a box is laid out in, which is in
 the containing block's flow, an orthogonal box's own inline size is the block
 axis's and the block size a flex container imposes on it the inline axis's.
 
@@ -4799,8 +4801,8 @@ line is as tall as the largest distance from a baseline to the cross-start edge
 plus the largest to the cross-end edge, and an item with an auto cross margin,
 and every item of a column, is left out and aligned as `safe self-start` (`safe
 self-end`). An item's baseline is its own first or last baseline, clamped to its
-border box where it is a scroll container (whose last baseline is its block-end
-margin edge), else one synthesized from its border box.
+border box where it is a scroll container, else one synthesized from its border
+box.
 
 A flex container's own baselines follow css-flexbox-1: in a row, those of the
 startmost (endmost) line, taken from the items that are aligned by baseline, else
@@ -4953,10 +4955,25 @@ that is indefinite, so the `row-gap` of a row container of automatic height is
 line's cross-start edge, which is the cross-end edge in `wrap-reverse` (both
 browsers).
 
+**Absolutely positioned children** are not items and take no part in the
+layout. The static position of one is that of a sole item (CSS Flexbox 1, 4.1):
+the static-position rectangle is the container's content box, and the child sits
+on it by the container's `justify-content` in the main axis (a distributed value
+as its sole-item fallback) and by its `align-self` in the cross axis, so
+`wrap-reverse` and a reversed direction move it to the other end. Where the
+container is its containing block and it has an inset, the containing block is
+the container's padding box, as for any box. `justify-content`'s safety is not
+applied, `safe` and the distributions' safe fallback included: both pinned
+browsers center an overflowing child. A `safe` `align-self` is refused by name.
+
 **`order` and painting.** Items are laid out in ascending `order`, ties in
 document order, and the paint list orders a flex container's items, and the
 stacking contexts of its descendants of equal `z-index`, the same way
 (CSS Flexbox 1, 4.2). An anonymous item, a `::before` and a `::after` are at 0.
+An item that is not positioned is painted as an inline block is, as one, and
+with a `z-index` other than `auto` it is a stacking context at that level
+(4.3). Relative and sticky items are offset from where the layout put them, as
+any box is.
 
 **`wrap-before` and `wrap-after`** (CSS Text 4) are read for flex items: `flex`
 forces a line break there in a multi-line container (and never an empty line),

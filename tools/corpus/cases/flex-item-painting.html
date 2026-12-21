@@ -1,0 +1,33 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-item-painting</title>
+<meta name="spec" content="css-flexbox-1 #painting">
+<meta name="assert" content="Flex items are painted as inline blocks are, z-index makes a static one a stacking context, and relative and absolutely positioned ones paint in order-modified document order.">
+<meta name="hit" content="5 5">
+<meta name="hit" content="5 45">
+<meta name="hit" content="5 85">
+<meta name="hit" content="5 125">
+<meta name="hit" content="5 165">
+<meta name="hit" content="5 205">
+<meta name="hit" content="5 245">
+<meta name="hit" content="5 285">
+<meta name="hit" content="15 325">
+<meta name="hit" content="5 365">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.f{display:flex;width:100px;height:40px;position:relative;align-items:flex-start}
+.f>div{width:30px;height:30px;flex:none}
+.o{margin-left:-30px}
+</style>
+<div class=f id=a><div id=a1>XX</div><div class=o id=a2></div></div>
+<div class=f id=b><div id=b1 style="order:1">XX</div><div id=b2 style="margin-right:-30px"></div></div>
+<div class=f id=c><div id=c1 style="z-index:1"></div><div class=o id=c2></div></div>
+<div class=f id=d><div id=d1 style="z-index:0"></div><div class=o id=d2></div></div>
+<div class=f id=e><div id=e1 style="position:absolute"></div><div id=e2 style="order:-1"></div></div>
+<div class=f id=g><div id=g1 style="position:absolute"></div><div id=g2 style="position:relative;order:1"></div></div>
+<div class=f id=h><div id=h1 style="position:relative;order:1"></div><div id=h2 style="position:absolute;left:0"></div></div>
+<div class=f id=i><div id=i1 style="z-index:-1"></div></div>
+<div class=f id=j><div id=j1>XXX</div><div class=o id=j2 style="margin-left:-20px"></div></div>
+<div class=f id=k><div id=k1><div id=k3 style="position:relative;z-index:1;width:30px;height:30px"></div></div><div class=o id=k2 style="opacity:0.5"></div></div>
