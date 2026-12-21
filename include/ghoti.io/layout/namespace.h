@@ -240,6 +240,8 @@
 #define glay_fragment_child_offset GHOTIIO_LAYOUT(glay_fragment_child_offset)
 #define glay_fragment_child_suppressed GHOTIIO_LAYOUT(glay_fragment_child_suppressed)
 #define glay_fragment_child_fixed GHOTIIO_LAYOUT(glay_fragment_child_fixed)
+#define glay_fragment_child_unscrolled GHOTIIO_LAYOUT(glay_fragment_child_unscrolled)
+#define glay_fragment_fieldset GHOTIIO_LAYOUT(glay_fragment_fieldset)
 #define glay_fragment_clamped GHOTIIO_LAYOUT(glay_fragment_clamped)
 #define glay_fragment_flow GHOTIIO_LAYOUT(glay_fragment_flow)
 #define glay_fragment_overflow GHOTIIO_LAYOUT(glay_fragment_overflow)

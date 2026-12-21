@@ -1541,6 +1541,8 @@ typedef struct Made {
   GLAY_OutOfFlowBox oof; /* absolutely or fixed positioned, and what it was in flow */
   uint32_t top;          /* a box of the top layer: its rank in painting it (glay__box_top()); 0 for one that is not */
   bool flex;       /* a flex container: the boxes in it are its items */
+  bool fieldset;   /* an HTML fieldset's box, and its rendered legend (box_internal.h) */
+  bool legend;
 } Made;
 
 static GLAY_Result ensure_ifc(GLAY_Context * c, size_t block, bool * settable, GLAY_Error * error);
@@ -1822,30 +1824,7 @@ static bool svg_root_element(const GLAY_Context * c, GLAY_Node n) {
          strcmp(name, "svg") == 0;
 }
 
-/* The HTML Standard's "rendered legend" (15.3.13): a fieldset's first `legend` child that is neither floated nor absolutely
-   positioned is laid in the fieldset's block-start border, out of its content. Layout does not build it, so it is refused
-   where its box is made, and the reporting form lays it out as an ordinary block. */
-static GLAY_Result legend_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style,
-    GLAY_Error * error) {
-  const GLAY_StyledTree * t = c->tree;
-  const GMARK_CSS_Value * pos;
-  GLAY_Node up, k;
-  if (pseudo != GLAY_PSEUDO_NONE || !html_named(c, n, "legend") || (up = t->parent(t->user, n)) == NULL ||
-      !html_named(c, up, "fieldset")) {
-    return GLAY_OK;
-  }
-  for (k = t->first_child(t->user, up); k && k != n; k = t->next_sibling(t->user, k)) {
-    if (html_named(c, k, "legend")) {
-      return GLAY_OK; /* (a floated or positioned first one hands the part on, which is not told apart: rare) */
-    }
-  }
-  pos = gmark_css_computed_root(style, c->inl.p.position);
-  if (!glay__is_keyword(gmark_css_computed_root(style, c->inl.p.float_), "none") || glay__is_keyword(pos, "absolute") ||
-      glay__is_keyword(pos, "fixed")) {
-    return GLAY_OK;
-  }
-  return refuse(c, n, pseudo, "a fieldset's rendered legend", "6", error);
-}
+static GLAY_Result rendered_legend(GLAY_Context * c, GLAY_Node n, bool * is, GLAY_Error * error);
 
 /* `container-type` and `container-name` (CSS Conditional 5, 5.1 and 5.2) on any element: what makes a query container
    is markup's to read, and its box's containment is the box's (containment_check()). A tree without the container
@@ -2050,6 +2029,73 @@ static GLAY_OutOfFlowBox display_before(const GMARK_CSS_Computed_Style * style) 
 }
 
 /* Whether `property`'s computed value is one of the keywords of `words`, ended by NULL. */
+/* What a child of a fieldset's box is to it, from its style: `*contents` when it has no box and its children stand for
+   it, `*legend` when it is one that can be the rendered legend (HTML, 15.3.13: a `legend` element whose used `float` is
+   `none` and whose used `position` is not `absolute` or `fixed`). */
+static GLAY_Result legend_candidate(GLAY_Context * c, GLAY_Node n, bool * contents, bool * legend, GLAY_Error * error) {
+  GMARK_CSS_Computed_Style * style = NULL;
+  uint64_t version = 0;
+  GLAY_DisplayRead display;
+  GLAY_Result r;
+  *contents = *legend = false;
+  if ((r = c->tree->style(c->tree->user, n, GLAY_PSEUDO_NONE, &style, &version, error)) != GLAY_OK || !style) {
+    return r;
+  }
+  if ((r = glay__read_display(&c->props, style, &display, error)) == GLAY_OK) {
+    const GMARK_CSS_Value * pos = gmark_css_computed_root(style, c->inl.p.position);
+    *contents = display.kind == GLAY_DISPLAY_CONTENTS;
+    *legend = !*contents && display.kind != GLAY_DISPLAY_NONE && html_named(c, n, "legend") &&
+              glay__is_keyword(gmark_css_computed_root(style, c->inl.p.float_), "none") && !glay__is_keyword(pos, "absolute") &&
+              !glay__is_keyword(pos, "fixed");
+  }
+  gmark_css_computed_free(style);
+  return r;
+}
+
+/* Whether `n` is the rendered legend of a fieldset (HTML, 15.3.13): the first child box of the fieldset's box that can be
+   one, a `display: contents` element's children standing for it. */
+static GLAY_Result rendered_legend(GLAY_Context * c, GLAY_Node n, bool * is, GLAY_Error * error) {
+  const GLAY_StyledTree * t = c->tree;
+  GLAY_Node up, k;
+  bool contents = true, legend = false;
+  GLAY_Result r;
+  *is = false;
+  if (!html_named(c, n, "legend")) {
+    return GLAY_OK;
+  }
+  for (up = t->parent(t->user, n); up; up = t->parent(t->user, up)) {
+    if ((r = legend_candidate(c, up, &contents, &legend, error)) != GLAY_OK) {
+      return r;
+    }
+    if (!contents) {
+      break;
+    }
+  }
+  if (!up || !html_named(c, up, "fieldset")) {
+    return GLAY_OK;
+  }
+  for (k = t->first_child(t->user, up); k;) {
+    contents = legend = false;
+    if (t->kind(t->user, k) == GLAY_NODE_ELEMENT && (r = legend_candidate(c, k, &contents, &legend, error)) != GLAY_OK) {
+      return r;
+    }
+    if (legend) {
+      *is = k == n;
+      return GLAY_OK;
+    }
+    /* In tree order, into a box-less element's children and out again, no further than the fieldset. */
+    if (contents && t->first_child(t->user, k)) {
+      k = t->first_child(t->user, k);
+      continue;
+    }
+    while (k && k != up && !t->next_sibling(t->user, k)) {
+      k = t->parent(t->user, k);
+    }
+    k = k && k != up ? t->next_sibling(t->user, k) : NULL;
+  }
+  return GLAY_OK;
+}
+
 static bool keyword_among(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id property, const char * const * words) {
   const GMARK_CSS_Value * v = glay__value_single(gmark_css_computed_root(style, property));
   for (size_t i = 0; v && words[i]; i++) {
@@ -2078,14 +2124,6 @@ static GLAY_Result flex_container_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseu
       (r = refuse(c, n, pseudo, "a flex container that fills in quirks mode", "6", error)) != GLAY_OK) {
     return r;
   }
-  /* A fieldset's content is in an anonymous content box (HTML, 15.3.13), which takes the fieldset's height but not its
-     min-height and max-height: a flex fieldset with either is aligned in a box layout does not build. */
-  if (pseudo == GLAY_PSEUDO_NONE && html_named(c, n, "fieldset") &&
-      (!glay__is_keyword(gmark_css_computed_root(style, c->props.min_height), "auto") ||
-          !glay__is_keyword(gmark_css_computed_root(style, c->props.max_height), "none")) &&
-      (r = refuse(c, n, pseudo, "a flex fieldset with a min-height or max-height", "6", error)) != GLAY_OK) {
-    return r;
-  }
   if (group_wanted(c, style) != 0) {
     r = refuse(c, n, pseudo, "scroll-marker-group on a flex container", "6", error);
   }
@@ -2098,7 +2136,8 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
   const GMARK_CSS_Value * content = NULL;
   uint64_t version = 0;
   GLAY_DisplayRead display;
-  Place out_of_ruby;
+  Place out_of_ruby, legend_place_in;
+  bool fieldset = false, legend = false;
   bool independent = false, scroll = false, embedded_root = false;
   GLAY_Result r;
   memset(out, 0, sizeof *out);
@@ -2158,6 +2197,45 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
     display.list_item = false;
     display.run_in = false;
   }
+  /* HTML, 15.3.13: a fieldset's `display` behaves as `inline-block` when its outer display type is inline and as
+     `flow-root` otherwise (its anonymous content box is the flex or grid container its own display names), and its
+     rendered legend's is blockified, which is no item of a flex fieldset's. */
+  fieldset = !embedded_root && pseudo == GLAY_PSEUDO_NONE && display.kind != GLAY_DISPLAY_NONE &&
+             display.kind != GLAY_DISPLAY_CONTENTS && html_named(c, n, "fieldset");
+  if (fieldset) {
+    const GMARK_CSS_Value * d = gmark_css_computed_root(style, c->props.display);
+    if (display.kind == GLAY_DISPLAY_REFUSED && !display_has(d, "grid") && !display_has(d, "inline-grid") &&
+        !display_has(d, "-webkit-box") && !display_has(d, "-webkit-inline-box") && !display_has(d, "grid-lanes") &&
+        !display_has(d, "inline-grid-lanes")) {
+      display.kind = display_has(d, "inline") || display_has(d, "inline-table") ? GLAY_DISPLAY_INLINE_BLOCK : GLAY_DISPLAY_FLOW_ROOT;
+    }
+    else if (display.kind == GLAY_DISPLAY_INLINE) {
+      display.kind = GLAY_DISPLAY_INLINE_BLOCK;
+    }
+    else if (display.kind == GLAY_DISPLAY_BLOCK) {
+      display.kind = GLAY_DISPLAY_FLOW_ROOT;
+    }
+    display.list_item = false;
+    display.run_in = false;
+  }
+  if (!embedded_root && pseudo == GLAY_PSEUDO_NONE && display.kind != GLAY_DISPLAY_NONE && display.kind != GLAY_DISPLAY_CONTENTS) {
+    if ((r = rendered_legend(c, n, &legend, error)) != GLAY_OK) {
+      goto done;
+    }
+    if (legend) {
+      if (display.kind == GLAY_DISPLAY_INLINE || display.kind == GLAY_DISPLAY_INLINE_BLOCK || display.kind == GLAY_DISPLAY_BLOCK) {
+        display.kind = GLAY_DISPLAY_FLOW_ROOT;
+      }
+      display.run_in = false;
+      if (place) {
+        legend_place_in = *place;
+        legend_place_in.item = false;
+        place = &legend_place_in;
+      }
+    }
+  }
+  out->fieldset = fieldset;
+  out->legend = legend;
   if (display.kind == GLAY_DISPLAY_REFUSED) {
     r = refuse(c, n, pseudo, display.feature, display.step, error);
     goto done;
@@ -2226,10 +2304,6 @@ placed:
     goto done;
   }
   if ((r = query_container_check(c, n, pseudo, style, error)) != GLAY_OK) {
-    goto done;
-  }
-  if (display.kind != GLAY_DISPLAY_NONE && display.kind != GLAY_DISPLAY_CONTENTS &&
-      (r = legend_check(c, n, pseudo, style, error)) != GLAY_OK) {
     goto done;
   }
   /* CSS Generated Content for Paged Media, running elements: `position: running()` takes the box out of the flow to set
@@ -2693,6 +2767,7 @@ static GLAY_Result append(GLAY_Context * c, GLAY_Box * parent, GLAY_Node n, GLAY
     gmark_css_computed_free(made->style);
     return r;
   }
+  glay__box_set_fieldset(*out, made->fieldset, made->legend);
   if (style_block_dependent(c, made->style)) {
     glay__box_mark_block_dependent(*out);
   }
@@ -5424,7 +5499,7 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
           /* A flex container takes no part in the block formatting context its ancestor's first line is in. */
           fl_cancel(c);
         }
-        if (c->fl_style && c->fl_frame == f->block) {
+        if (!made.legend && c->fl_style && c->fl_frame == f->block) {
           /* A block box before any letter: the first formatted line is its own (CSS Pseudo 4, 2.3), where the first
              letter is looked for now; one that establishes an independent formatting context for its contents too,
              which takes part in this block formatting context all the same (3.2's note: what "does not participate in a
@@ -5432,7 +5507,14 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
           c->fl_frame = count;
           c->fl_moved = true;
         }
-        if ((r = append(c, block_target(c, fi), n, np, &made, &b, error)) != GLAY_OK) {
+        /* A rendered legend is the fieldset's box's child and breaks no anonymous box of its content, whose first formatted
+           line and first letter are none of its. */
+        if (made.legend && (r = fl_suspend(c, &fr.fl_saved, error)) != GLAY_OK) {
+          gmark_css_computed_free(made.style);
+          goto fail;
+        }
+        if ((r = append(c, made.legend ? c->frames[f->block].box : block_target(c, fi), n, np, &made, &b, error)) != GLAY_OK) {
+          fl_resume(c, fr.fl_saved);
           goto fail;
         }
         fr.kind = FRAME_BLOCK;
@@ -6535,8 +6617,9 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
       return GLAY_OK;
     }
   }
-  if (glay__box_flex_container(parent) || glay__box_flex_container(box)) {
-    /* A flex container's items and their text are generated again whole. */
+  if (glay__box_flex_container(parent) || glay__box_flex_container(box) || glay__box_fieldset(parent) || glay__box_fieldset(box)) {
+    /* A flex container's items and their text are generated again whole, and so is a fieldset's content, whose rendered
+       legend a child's style decides. */
     *rebuild = true;
     return GLAY_OK;
   }

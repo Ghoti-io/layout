@@ -483,6 +483,69 @@ TEST(Contents, ARestyleIntoAndOutOfContentsRebuilds) {
   EXPECT_EQ(boxes[p.el("#k")].y, px(10));
 }
 
+// ---- HTML, "The fieldset and legend elements" ----
+
+// The rendered legend is the first legend child that is neither floated nor positioned, so a restyle of one legend changes
+// what another is; the legend is in the 4px border's room, its 20px line 16px past it.
+TEST(Fieldset, ARestyleChangesWhichLegendIsRendered) {
+  Page p("<fieldset><legend id=a>a</legend><legend id=b>b</legend><div id=k></div></fieldset>",
+      "body{font:20px/1 Ahem} fieldset{margin:0;padding:0;border:4px solid;min-width:0} legend{padding:0} #k{height:5px}"
+      " #a.u{position:absolute}");
+  Context cx(p);
+  auto boxes = layout(cx, viewport());
+  EXPECT_EQ(boxes[p.el("#a")].y, 0);
+  EXPECT_EQ(boxes[p.el("#b")].y, px(20));
+  EXPECT_EQ(boxes[p.el("#k")].y, px(40));
+  ASSERT_EQ(gmark_tree_element_set_attribute(p.el("#a"), nullptr, nullptr, "class", "u", 1), GMARK_TREE_OK);
+  p.sync();
+  GLAY_Change ch{p.el("#a"), GLAY_CHANGE_STYLE};
+  ASSERT_EQ(glay_context_changed(cx.c, &ch, 1, nullptr), GLAY_OK);
+  boxes = layout(cx, viewport());
+  EXPECT_EQ(boxes[p.el("#b")].y, 0);
+  EXPECT_EQ(boxes[p.el("#a")].y, px(20));
+}
+
+// What a painter and a scroller ask of a fieldset's fragment: how far down its border is drawn, where the legend is, and
+// that the legend does not scroll with the content.
+TEST(Fieldset, TheFragmentSaysWhereTheBorderAndLegendAre) {
+  Page p("<fieldset id=f><legend>ab</legend><div></div></fieldset>",
+      "body{font:20px/1 Ahem} fieldset{margin:0;padding:0;border:4px solid;min-width:0;width:100px;overflow:hidden}"
+      " legend{padding:0}");
+  Context cx(p);
+  GLAY_Environment env = viewport();
+  GLAY_LayoutResult * res = nullptr;
+  ASSERT_EQ(glay_context_layout(cx.c, &env, &res, nullptr), GLAY_OK);
+  const GLAY_Fragment * f = glay_layout_result_fragment(res);
+  while (f && !glay_fragment_fieldset(f)) {
+    f = glay_fragment_child_count(f) ? glay_fragment_child(f, 0) : nullptr;
+  }
+  ASSERT_NE(f, nullptr);
+  const GLAY_FragmentFieldset * s = glay_fragment_fieldset(f);
+  EXPECT_EQ(glay_unit_to_raw(s->border_offset), px(8));
+  EXPECT_EQ(glay_unit_to_raw(s->legend.offset.inline_offset), px(4));
+  EXPECT_EQ(glay_unit_to_raw(s->legend.size.inline_size), px(40));
+  EXPECT_EQ(glay_unit_to_raw(s->legend.size.block_size), px(20));
+  EXPECT_TRUE(glay_fragment_child_unscrolled(f, 0));
+  EXPECT_FALSE(glay_fragment_child_unscrolled(f, 1));
+  glay_layout_result_unref(res);
+}
+
+// A grid fieldset's content box would be a grid container, which is not built.
+TEST(Fieldset, AGridFieldsetIsRefused) {
+  for (const char * display : {"grid", "inline-grid"}) {
+    Page p(std::string("<fieldset style='display:") + display + "'><legend>X</legend></fieldset>", "");
+    Context cx(p);
+    GLAY_Environment env = viewport();
+    GLAY_LayoutResult * res = nullptr;
+    GLAY_Error e{};
+    GLAY_Result r = glay_context_layout(cx.c, &env, &res, &e);
+    glay_layout_result_unref(res);
+    EXPECT_EQ(r, GLAY_ERR_UNSUPPORTED) << display;
+    ASSERT_NE(e.field, nullptr) << display;
+    EXPECT_NE(std::string(e.field).find("grid"), std::string::npos) << e.field;
+  }
+}
+
 // ---- CSS Generated Content 3 and CSS Display 3: ::before and ::after ----
 
 Rect PS(const Page & p, const char * sel, GLAY_Pseudo which) {

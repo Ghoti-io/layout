@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>fieldset-legend-inline</title>
+<meta name="spec" content="html #the-fieldset-and-legend-elements">
+<meta name="assert" content="The rendered legend shrinks to fit, is placed in the inline direction as a block is within the padding, and is the first legend child that is neither floated nor positioned.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>html,body{margin:0;padding:0}body{font:10px/10px Ahem}fieldset{margin:0;padding:0;border:0 solid;min-width:0}legend{padding:0}</style>
+<fieldset id="a" style="border-width:4px;padding:0 10px;width:100px"><legend id="al" style="margin:0 auto">LL</legend><div id="ac">X</div></fieldset>
+<fieldset id="b" style="border-width:4px;padding:0 10px;width:100px"><legend id="bl" style="margin-left:auto">LL</legend><div id="bc">X</div></fieldset>
+<fieldset id="c" style="border-width:4px;padding:0 10px;width:100px"><legend id="cl" align="right">LL</legend>X</fieldset><fieldset id="d" style="border-width:4px;padding:0 10px;width:100px"><legend id="dl" style="justify-self:center">LL</legend><div id="dc">X</div></fieldset>
+<fieldset id="e" style="border-width:4px;padding:0 10px;width:100px;text-align:center"><legend id="el" style="">LL</legend><div id="ec">X</div></fieldset>
+<fieldset id="f" style="border-width:4px;padding:0 10px;width:100px;direction:rtl"><legend id="fl" style="margin-right:3px">LL</legend><div id="fc">X</div></fieldset>
+<fieldset id="g" style="border-width:4px;padding:0 10px;width:100px"><legend id="gl" style="">LLLLL LLLLL LLLLL</legend><div id="gc">X</div></fieldset>
+<fieldset id="h" style="border-width:4px;padding:0 10px;width:60px"><legend id="hl" style="">LLLLLLLLLLLL</legend><div id="hc">X</div></fieldset>
+<fieldset id="i" style="border-width:4px;width:100px"><legend id="il" style="width:150px;height:8px">LL</legend><div id="ic">X</div></fieldset>
+<fieldset id="j" style="border-width:4px;width:100px"><legend id="jl" style="width:50%;height:50%">LL</legend><div id="jc">X</div></fieldset>
+<fieldset id="k" style="border-width:4px;padding:10%;width:100px"><legend id="kl" style="">LL</legend><div id="kc">X</div></fieldset>
+<fieldset id="n" style="border-width:4px;width:100px"><legend id="nl" style="position:absolute">LL</legend><div id="nc">X</div></fieldset>
+<fieldset id="q" style="border-width:4px;width:100px">T<div id="qc">X</div><legend id="ql">BB</legend>U</fieldset><fieldset id="r" style="border-width:4px;width:100px;justify-content:center;text-align:right"><legend id="rl" style="width:20px">LL</legend><div id="rc">X</div></fieldset>

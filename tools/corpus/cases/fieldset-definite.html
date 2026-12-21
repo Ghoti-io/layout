@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>fieldset-definite</title>
+<meta name="spec" content="html #the-fieldset-and-legend-elements">
+<meta name="assert" content="A fieldset&#39;s block size made definite by its container, its insets or its ratio is its content box&#39;s to resolve against.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>html,body{margin:0;padding:0}body{font:10px/10px Ahem}fieldset{margin:0;padding:0;border:0 solid;min-width:0}legend{padding:0}</style>
+<div style="height:100px"><fieldset id="a" style="border-width:4px;width:100px;max-height:80%;overflow:auto"><legend id="al" style="height:20px">LL</legend><div id="ak" style="height:100px">X</div></fieldset>
+</div><fieldset id="b" style="border-width:4px;width:100px;aspect-ratio:2/1;box-sizing:content-box"><legend id="bl" style="height:20px">LL</legend><div id="bk" style="height:50%">X</div></fieldset>
+<fieldset id="c" style="border-width:4px;width:100px;display:flex;flex-direction:column;height:80px"><legend id="cl" style="height:20px">LL</legend><div id="ck" style="flex:0 0 50%">X</div></fieldset>
+<div style="display:flex;height:120px;align-items:stretch"><fieldset id="d" style="border-width:4px;width:100px;width:40px"><legend id="dl" style="height:20px">LL</legend><div id="dk" style="height:50%">X</div></fieldset>
+</div><div style="position:relative;height:200px;width:300px"><fieldset id="e" style="border-width:4px;width:100px;position:absolute;top:0;bottom:0"><legend id="el" style="height:20px">LL</legend><div id="ek" style="height:50%">X</div></fieldset>
+</div><fieldset id="f" style="border-width:4px;width:100px;display:flex;flex-direction:column;height:10px"><legend id="fl" style="height:20px">LL</legend><div id="fk" style="flex:1">X</div></fieldset>

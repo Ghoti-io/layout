@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>fieldset-vertical-lr</title>
+<meta name="spec" content="html #the-fieldset-and-legend-elements">
+<meta name="assert" content="The legend is in the block-start border of the fieldset&#39;s own writing mode.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>html,body{margin:0;padding:0}body{font:10px/10px Ahem}fieldset{margin:0;padding:0;border:0 solid;min-width:0}legend{padding:0}</style>
+<fieldset id="a" style="writing-mode:vertical-lr;border-width:4px;padding:6px 8px;height:100px;margin-bottom:5px"><legend id="al" style="inline-size:30px">LL</legend><div id="ac">X</div></fieldset>
+<fieldset id="b" style="writing-mode:vertical-lr;border-width:20px;height:100px"><legend id="bl" style="block-size:6px;margin:1px 3px 2px 5px">LL</legend><div id="bc">X</div></fieldset>
+<fieldset id="c" style="writing-mode:vertical-lr;border-width:4px;height:100px;width:80px"><legend id="cl" style="block-size:20px">LL</legend><div id="cc">X</div></fieldset>
+<fieldset id="d" style="border-width:4px;width:100px"><legend id="dl" style="writing-mode:vertical-lr">LL</legend><div id="dc">X</div></fieldset>
+<fieldset id="e" style="writing-mode:vertical-lr;border-width:4px;width:100px"><legend id="el" style="writing-mode:horizontal-tb">LL</legend><div id="ec">X</div></fieldset>

@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>fieldset-scroll</title>
+<meta name="spec" content="html #the-fieldset-and-legend-elements">
+<meta name="assert" content="A scrolling fieldset scrolls its content and not its legend.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<meta name="scroll" content="c 0 20">
+<meta name="hit" content="5 5">
+<meta name="hit" content="8 22">
+<style>html,body{margin:0;padding:0}body{font:10px/10px Ahem}fieldset{margin:0;padding:0;border:0 solid;min-width:0}legend{padding:0}</style>
+<fieldset id="a" style="border-width:4px;width:100px;position:relative;height:80px;overflow:hidden;padding:3px"><legend id="al" style="height:20px">LL</legend><div id="ak" style="height:80px">X</div><div id="aa" style="position:absolute;top:90px;left:0;width:5px;height:5px"></div></fieldset>
+<fieldset id="b" style="border-width:4px;width:100px;height:80px;overflow:hidden;padding:3px"><legend id="bl" style="height:20px">LL</legend><div id="bk" style="height:80px">X</div><div id="ba" style="position:absolute;top:120px;left:0;width:5px;height:5px"></div></fieldset>
+<fieldset id="c" style="border-width:4px;width:100px;position:relative;height:80px;overflow:auto"><legend id="cl" style="height:20px">LL</legend><div id="ck" style="height:80px">X</div><div id="ca" style="position:absolute;top:0;left:0;width:5px;height:5px"></div></fieldset>
+<fieldset id="d" style="border-width:4px;width:100px;height:80px;overflow:hidden"><legend id="dl" style="height:20px;width:300px">LL</legend><div id="dk" style="height:80px">X</div></fieldset>
+<fieldset id="e" style="border-width:4px;width:100px;height:80px;overflow:clip"><legend id="el" style="height:20px">LL</legend><div id="ek" style="height:80px">X</div></fieldset>
+<fieldset id="f" style="border-width:4px;width:100px;height:80px;overflow-y:hidden;overflow-x:scroll"><legend id="fl" style="height:20px">LL</legend><div id="fk" style="height:80px;width:200px">X</div></fieldset>

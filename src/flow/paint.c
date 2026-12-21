@@ -336,7 +336,7 @@ static bool classify(Make * m, const GLAY_Box * box, bool root_element) {
   b->unit = UNIT_NONE;
   /* A flex item that is not positioned is painted as an inline block is, as one, and its `z-index` makes it a stacking context
      (CSS Flexbox 1, 4.3). */
-  b->item = !root_element && glay_box_parent(box) && glay__box_flex_container(glay_box_parent(box)) && !glay__box_top(box) &&
+  b->item = !root_element && glay_box_parent(box) && glay__box_flex_container(glay_box_parent(box)) && !glay__box_top(box) && !glay__box_legend(box) &&
       (!style || glay__box_position(env->props, box) == GLAY_POSITION_STATIC);
   if (b->styled) {
     const GLAY_FlowProps * p = env->props;
@@ -768,6 +768,7 @@ typedef struct Pending {
   double x, y;
   bool fixed;
   const GLAY_UsedEdges * used;
+  bool unscrolled; /* glay_fragment_child_unscrolled() */
 } Pending;
 
 /* The fragments below the root in tree order, each with its place and chains. A suppressed child is not painted. */
@@ -779,7 +780,7 @@ static bool read_fragments(Make * m) {
   if (!s) {
     return false;
   }
-  *s = (Pending){m->list->root, NONE, 0, 0, false, NULL};
+  *s = (Pending){m->list->root, NONE, 0, 0, false, NULL, false};
   while (depth) {
     Pending at = stack[--depth];
     size_t i = m->frag_count;
@@ -807,7 +808,9 @@ static bool read_fragments(Make * m) {
     f->height = glay_unit_to_raw(horizontal ? size.block_size : size.inline_size) / 64.0;
     f->line = !box && at.parent != NONE;
     f->box = box ? info_of(m, box) : NONE;
-    if (!chain(m, i, at.fixed || at.parent == NONE ? 0 : m->frags[at.parent].content)) {
+    if (!chain(m, i, at.fixed || at.parent == NONE ? 0
+                     : at.unscrolled                ? m->frags[at.parent].node
+                                                    : m->frags[at.parent].content)) {
       goto done;
     }
     const GLAY_FragmentScroll * sc = glay_fragment_scroll(at.f);
@@ -824,7 +827,8 @@ static bool read_fragments(Make * m) {
       if (!s) {
         goto done;
       }
-      *s = (Pending){glay_fragment_child(at.f, k), i, at.x + x, at.y + y, glay_fragment_child_fixed(at.f, k), glay__fragment_child_used(at.f, k)};
+      *s = (Pending){glay_fragment_child(at.f, k), i, at.x + x, at.y + y, glay_fragment_child_fixed(at.f, k), glay__fragment_child_used(at.f, k),
+          glay_fragment_child_unscrolled(at.f, k)};
     }
   }
   ok = true;

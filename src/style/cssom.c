@@ -154,6 +154,7 @@ typedef struct Frame {
   size_t next;
   double x, y, width, height; /* its origin in the initial containing block, and its size, in units */
   uint32_t scroller;          /* what its children scroll with */
+  uint32_t outer;             /* what the fragment itself scrolls with, which a child that does not scroll with it does */
   bool fixed;
 } Frame;
 
@@ -222,7 +223,8 @@ static GLAY_Result visit(GLAY_CSSOM * o, GLAY_CSSOMSnapshot * s, const GLAY_Cont
   child->x = rect.x0;
   child->y = rect.y0;
   physical_size(f, &child->width, &child->height);
-  child->scroller = frame->scroller;
+  child->scroller = glay_fragment_child_unscrolled(frame->f, i) ? frame->outer : frame->scroller;
+  child->outer = child->scroller;
   child->fixed = frame->fixed || glay_fragment_child_fixed(frame->f, i);
   if (element_box(view, box)) {
     const GLAY_CSSOMEntry * had = glay__cssom_entry(s, glay_box_node(box), (int)glay_box_pseudo(box));
@@ -236,7 +238,7 @@ static GLAY_Result visit(GLAY_CSSOM * o, GLAY_CSSOMSnapshot * s, const GLAY_Cont
     if (!e->fragment) {
       e->fragment = f;
       e->rect = rect;
-      e->scroller = frame->scroller;
+      e->scroller = child->scroller;
       e->fixed = child->fixed;
       e->has_padding = glay__fragment_padding(f, e->padding);
       if (used) {
@@ -285,6 +287,7 @@ static GLAY_Result walk_fragments(GLAY_CSSOM * o, GLAY_CSSOMSnapshot * s, const 
   top.f = icb;
   physical_size(icb, &top.width, &top.height);
   top.scroller = viewport;
+  top.outer = viewport;
   if (!(stack = (Frame *)room(o->a, NULL, &cap, depth, sizeof *stack))) {
     return oom(error);
   }

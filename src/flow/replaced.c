@@ -1251,7 +1251,7 @@ static bool flex_space(const GLAY_FlowProps * props, const GLAY_Box * box, const
   const GMARK_CSS_Computed_Style * ps;
   const GMARK_CSS_Value * dir;
   bool column;
-  if (glay__box_out_of_flow(box) != GLAY_IN_FLOW || !parent || !glay__box_flex_container(parent)) {
+  if (glay__box_out_of_flow(box) != GLAY_IN_FLOW || glay__box_legend(box) || !parent || !glay__box_flex_container(parent)) {
     return false;
   }
   ps = style_of(parent);

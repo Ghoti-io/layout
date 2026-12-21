@@ -184,6 +184,14 @@ typedef struct ClampSearch {
 
 typedef struct BlockLocal {
   const GLAY_Allocator * allocator; /* what the local was made with, for glay__block_release() */
+  /* A fieldset (HTML, 15.3.13): its rendered legend, NULL for none; whether the legend is the
+     child being laid out or measured; the border width its style gives its block-start side, which `border.block_start`
+     holds until the legend is placed; how much more room the legend takes there (the spill); the min-height of an
+     automatic block size, which the box takes and its anonymous content box does not, and what it grew the box by. */
+  const GLAY_Box * legend;
+  bool fieldset, on_legend, legend_done;
+  GLAY_Unit fs_border, fs_spill, fs_min, fs_growth;
+  GLAY_Unit fs_legend_offset; /* the legend fragment's block offset, which align-content leaves where it is */
   GLAY_Flex * flex;                 /* a flex container's content (flex.c) */
   bool flex_item;                   /* a flex container's child */
   GLAY_Unit ortho_room;             /* the room an orthogonal flex item's inline size fits into, once one was found */
@@ -491,8 +499,14 @@ void glay__block_release(const GLAY_Mode * mode, void * local) {
 /* The first box from `b` on that this mode lays out in flow: a list item's outside ::marker is not in flow (CSS Lists 3,
    3.5), and is laid out and placed by the list item itself (marker_ask(), place_marker()). An inside one is an inline
    box, never a block container's child here. Nor is an absolutely or fixed positioned box (absolute.c). */
+/* A fieldset's overflow is its anonymous content box's (HTML, 15.3.13), so it is no scroll container to the baselines
+   taken from it, which are its content's (both pinned browsers). */
+static bool fieldset_box(const GLAY_Box * b) {
+  return b && glay__box_fieldset(b);
+}
+
 static const GLAY_Box * in_flow(const GLAY_Box * b) {
-  while (b && (glay__pseudo_marker(glay_box_pseudo(b)) || glay__box_out_of_flow(b))) {
+  while (b && (glay__pseudo_marker(glay_box_pseudo(b)) || glay__box_out_of_flow(b) || glay__box_legend(b))) {
     b = glay_box_next_sibling(b);
   }
   return b;
@@ -883,6 +897,8 @@ static GLAY_Result ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * step,
       return r;
     }
   }
+  /* A rendered legend's automatic inline size is its fit-content size (HTML, 15.3.13). */
+  fit = fit || l->on_legend;
   if ((r = glay__block_inline_size(props, cs, &l->flow, l->content_inline, &l->child_percent_block, &l->content_block, fit,
            l->child_sized ? &l->child_sizes : NULL, &used, &needs, &l->clamped, error)) != GLAY_OK) {
     return r;
@@ -1238,6 +1254,9 @@ static GLAY_Result in_flow_noting(BlockLocal * l, const GLAY_Box * b, const GLAY
   GLAY_Result r;
   for (; b; b = glay_box_next_sibling(b)) {
     GLAY_OutOfFlowBox kind = glay__box_out_of_flow(b);
+    if (glay__box_legend(b)) {
+      continue;
+    }
     GLAY_Unit at = content_block_start(l);
     if (glay__pseudo_marker(glay_box_pseudo(b))) {
       continue;
@@ -1564,8 +1583,9 @@ static GLAY_Result oof_start(const GLAY_BlockModeData * data, GLAY_ModeStep * st
       glay_unit_sub(glay_unit_sub(l->size.inline_size, l->border.inline_start, &l->clamped), l->border.inline_end, &l->clamped),
       zero);
   s->cb.size.block_size = glay_unit_max_of(
-      glay_unit_sub(glay_unit_sub(glay_unit_sub(l->size.block_size, l->border.block_start, &l->clamped), l->border.block_end,
-                        &l->clamped),
+      glay_unit_sub(glay_unit_sub(glay_unit_sub(glay_unit_sub(l->size.block_size, l->fs_growth, &l->clamped),
+                                      l->border.block_start, &l->clamped),
+                        l->border.block_end, &l->clamped),
           l->gutter_block, &l->clamped),
       zero);
   s->scrollport = &l->scrollport;
@@ -1594,8 +1614,16 @@ static GLAY_Result oof_start(const GLAY_BlockModeData * data, GLAY_ModeStep * st
   return GLAY_OK;
 }
 
+static GLAY_Result legend_place(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, const GLAY_LayoutResult * res,
+    GLAY_Error * error);
+
 /* Where the content of the box starts: its inline formatting context, or its first in-flow child. */
 static GLAY_Result content_start(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
+  if (l->legend && !l->legend_done) {
+    l->on_legend = true;
+    l->child = l->legend; /* first, since its size is the block-start border's (legend_place()) */
+    return GLAY_OK;
+  }
   if (data->flex) {
     l->child = NULL; /* its items are flex.c's (flex_content()) */
     return GLAY_OK;
@@ -2006,7 +2034,7 @@ static GLAY_Result place(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Err
     GLAY_Baselines cb = glay_fragment_baselines(f);
     GLAY_BaselineSource cs = glay__fragment_baseline_source(f);
     const GLAY_FragmentScroll * sc = glay_fragment_scroll(f);
-    if (sc && sc->scroll_container) {
+    if (sc && sc->scroll_container && !fieldset_box(glay_fragment_box(f))) {
       GLAY_Unit size = glay_fragment_size_in(f, &l->flow).block_size;
       cb.first = cb.has_first ? glay_unit_min_of(glay_unit_max_of(cb.first, glay_unit_zero()), size) : size;
       cb.has_first = true;
@@ -2333,7 +2361,8 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
     /* A single-line flex container's content is not aligned by align-content (CSS Flexbox 1, 8.4). */
     glay__align_content(data->props, style_of(glay_step_box(step)), &l->align, &l->align_safety);
   }
-  l->flex_item = glay__box_flex_container(glay_box_parent(box)) && glay__box_out_of_flow(box) == GLAY_IN_FLOW;
+  l->flex_item = glay__box_flex_container(glay_box_parent(box)) && glay__box_out_of_flow(box) == GLAY_IN_FLOW &&
+                 !glay__box_legend(box);
   /* An anonymous block box's style is its parent's, but it holds only inline-level content, whose margins margin-trim
      does not touch ("It has no effect on any margins of inline-level descendants"). */
   glay__margin_trim(data->props, style_of(glay_step_box(step)), &l->trim_start, &l->trim_end);
@@ -2630,6 +2659,24 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
   }
   l->data = data;
   l->box = box;
+  l->fieldset = !data->anonymous && glay__box_fieldset(box);
+  if (l->fieldset) {
+    /* HTML, 15.3.13: the fieldset's content is in an anonymous content box, whose block size is 100% of the fieldset's
+       and which takes neither its min-height nor its margin-trim. Its max-height holds the content box as well, as in
+       both pinned browsers (a flex one's items shrink to it and a scrolling one scrolls inside it). */
+    l->trim_start = l->trim_end = false;
+    l->fs_border = l->border.block_start;
+    if (l->height_auto) {
+      l->fs_min = l->min_block;
+      l->min_block = glay_unit_zero();
+    }
+    for (const GLAY_Box * k = glay_box_first_child(box); k; k = glay_box_next_sibling(k)) {
+      if (glay__box_legend(k)) {
+        l->legend = k;
+        break;
+      }
+    }
+  }
   /* An anonymous block box is offered its containing block's own block size as the available one. */
   l->inset_block = data->anonymous ? space->available_block : l->content_block;
   l->reads_available = l->reads_available || data->anonymous;
@@ -3062,6 +3109,19 @@ static GLAY_Result used_block(BlockLocal * l, GLAY_Unit content, GLAY_Unit * out
       glay_unit_add(glay_unit_add(l->padding.block_start, l->padding.block_end, &l->clamped),
           glay_unit_add(l->border.block_start, l->border.block_end, &l->clamped), &l->clamped),
       &l->clamped);
+  if (l->fieldset) {
+    if (l->contain_block && l->content_block.kind != GLAY_SIZE_DEFINITE) {
+      /* Size containment sizes a fieldset as if it had no content, its legend among it (both pinned browsers). */
+      block_size = glay_unit_sub(block_size, l->fs_spill, &l->clamped);
+    }
+    /* The min-height of an automatic block size is the fieldset's alone: its content box is laid out as without it. */
+    GLAY_Unit floor = glay_unit_add(glay_unit_add(l->fs_min, l->fs_border, &l->clamped),
+        glay_unit_add(l->border.block_end, glay_unit_add(l->padding.block_start, l->padding.block_end, &l->clamped), &l->clamped),
+        &l->clamped);
+    l->fs_growth = glay_unit_cmp(l->fs_min, glay_unit_zero()) > 0 && glay_unit_cmp(floor, block_size) > 0
+                       ? glay_unit_sub(floor, block_size, &l->clamped)
+                       : glay_unit_zero();
+  }
   if (l->fill) {
     /* Quirks Mode Standard §3.6 and §3.7, step 3: "the bigger of size and the normal border box size the element
        would have according to the CSS specification", which is after its min-height and max-height. The computed
@@ -3272,6 +3332,10 @@ static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * 
     }
   }
   shift = align_content(l, block_size, subject);
+  if (l->legend_done) {
+    glay__fragment_builder_set_child_block_offset(l->builder, 0, l->fs_legend_offset); /* no part of the content */
+  }
+  block_size = glay_unit_add(block_size, l->fs_growth, &l->clamped);
   /* The static positions noted in this box move as its content does. */
   for (size_t i = 0; i < l->oof.count; i++) {
     GLAY_Oof * e = &l->oof.items[i];
@@ -4009,7 +4073,7 @@ static GLAY_Result measure_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
       return r;
     }
     l->child_sized = false;
-    l->child = measured_child(l, glay_box_next_sibling(l->child));
+    l->child = l->on_legend ? NULL : measured_child(l, glay_box_next_sibling(l->child));
   }
   if (l->ifc) {
     /* An inline formatting context: its atomic inlines' contributions, then its paragraph's sizes. With percentages in
@@ -4055,13 +4119,32 @@ static GLAY_Result measure_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
       return r;
     }
     l->child_sized = false;
-    l->child = measured_child(l, glay_box_next_sibling(l->child));
+    l->child = l->on_legend ? NULL : measured_child(l, glay_box_next_sibling(l->child));
   }
-  if (l->flex_trial) {
+  if (l->flex_trial && !l->on_legend) {
     bool asked;
     if ((r = flex_cross_trial(data, step, l, &asked, error)) != GLAY_OK || asked) {
       return r;
     }
+  }
+  if (l->legend && !l->contain_inline && !l->legend_done) {
+    /* A fieldset's intrinsic sizes are the larger of its rendered legend's and its content box's (HTML, 15.3.13): the
+       legend is no item of a flex fieldset's, whose items' sizes add up. */
+    if (!l->on_legend) {
+      l->on_legend = true;
+      l->flex_sum = false;
+      l->child = l->legend;
+      l->child_sized = false;
+    }
+    if (l->child) {
+      bool asked;
+      if ((r = measure_child(data->props, step, l, &asked, error)) != GLAY_OK || asked) {
+        return r;
+      }
+      l->child = NULL;
+      l->child_sized = false;
+    }
+    l->legend_done = true;
   }
 scrollbar:
   {
@@ -4110,6 +4193,92 @@ static void clamp_start(const GLAY_BlockModeData * data, GLAY_ModeStep * step, B
 
 /* Start laying the box out (again, after an `auto` scrollbar showed, or for the next pass of a search for an automatic
    clamp point): `*waiting` when its outside marker was asked for first. */
+/* The rendered legend's layout came back (HTML, 15.3.13). The block-start border's room is the larger of its width and
+   the legend's margin box; the legend is centered over the border, at its margin where its margin box is the larger; what
+   it takes past the border comes out of a definite block size, and of the min and max; and the content box starts after
+   it. The legend is the box's first child fragment; then the content starts. */
+static GLAY_Result legend_place(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, const GLAY_LayoutResult * res,
+    GLAY_Error * error) {
+  const GLAY_Fragment * f = glay_layout_result_fragment(res);
+  GLAY_Unit zero = glay_unit_zero(), height, margin_box, space, spill, offset, border_offset;
+  GLAY_LogicalSize size;
+  GLAY_LogicalOffset at, moved;
+  GLAY_FragmentFieldset fs;
+  size_t index;
+  GLAY_Result r;
+  absorb(l, glay_layout_result_deps(res));
+  if ((r = refusals_take(l->allocator, l, res, error)) != GLAY_OK) {
+    return r;
+  }
+  size = glay_fragment_size_in(f, &l->flow);
+  height = size.block_size;
+  margin_box = glay_unit_add(glay_unit_add(l->child_margin_start, height, &l->clamped), l->child_margin_end, &l->clamped);
+  space = glay_unit_max_of(l->fs_border, margin_box);
+  spill = glay_unit_sub(space, l->fs_border, &l->clamped);
+  offset = glay_unit_cmp(margin_box, l->fs_border) > 0
+               ? l->child_margin_start
+               : glay_unit_from_raw(glay_unit_to_raw(glay_unit_sub(l->fs_border, height, &l->clamped)) / 2, &l->clamped);
+  border_offset = glay_unit_add(offset,
+      glay_unit_from_raw(glay_unit_to_raw(glay_unit_sub(height, l->fs_border, &l->clamped)) / 2, &l->clamped), &l->clamped);
+  border_offset = glay_unit_max_of(glay_unit_min_of(border_offset, spill), zero);
+  l->border.block_start = space;
+  l->fs_spill = spill;
+  if (l->content_block.kind == GLAY_SIZE_DEFINITE) {
+    l->content_block.value = glay_unit_max_of(glay_unit_sub(l->content_block.value, spill, &l->clamped), zero);
+  }
+  if (l->has_max) {
+    l->max_block = glay_unit_max_of(glay_unit_sub(l->max_block, spill, &l->clamped), zero);
+  }
+  l->min_block = glay_unit_max_of(glay_unit_sub(l->min_block, spill, &l->clamped), zero);
+  if (l->child_orthogonal) {
+    GLAY_Unit ms, me;
+    glay__solve_inline_margins(l->content_inline, size.inline_size, l->child_ms, l->child_me, &ms, &me, &l->clamped);
+    if (l->child_justify != GLAY_ALIGN_NORMAL) {
+      ms = justify(l->child_justify, l->child_justify_safety, l->content_inline, l->child_ms, l->child_me, size.inline_size,
+          &l->clamped);
+    }
+    l->child_used_start = used_start_margin(l->child_ms, ms);
+    l->child_used_end = end_margin(l->child_justify, l->content_inline, l->child_ms, l->child_me, size.inline_size, ms, &l->clamped);
+    l->child_inline_offset = glay_unit_add(glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped), ms,
+        &l->clamped);
+  }
+  at.inline_offset = l->child_inline_offset;
+  at.block_offset = offset;
+  fs.border_offset = border_offset;
+  fs.border_block_start = l->fs_border;
+  fs.legend.offset = at;
+  fs.legend.size = size;
+  moved = at;
+  {
+    GLAY_InsetBasis basis = {&l->flow, l->content_inline, l->inset_block};
+    if ((r = glay__relative_offset(data->props, style_of(l->child), &basis, &moved, &l->clamped, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  if ((r = glay_fragment_builder_add_child(l->builder, (GLAY_Fragment *)glay__mutable(f), moved, error)) != GLAY_OK) {
+    return r;
+  }
+  index = glay__fragment_builder_child_count(l->builder) - 1;
+  if ((r = record_used(l, index, false, false, error)) != GLAY_OK ||
+      (r = glay__mark_sticky(data->props, l->allocator, style_of(l->child), &l->flow, l->content_inline, false, l->builder,
+           index, NULL, &l->clamped, error)) != GLAY_OK ||
+      (r = oof_from_child(l, res, error)) != GLAY_OK) {
+    return r;
+  }
+  glay__fragment_builder_set_child_unscrolled(l->builder, index);
+  glay__fragment_builder_set_fieldset(l->builder, &fs);
+  l->fs_legend_offset = moved.block_offset;
+  /* Its content box's sizes, less what the legend took. */
+  if (l->content_block.kind == GLAY_SIZE_DEFINITE) {
+    l->child_percent_block = l->child_available_block = l->inset_block = l->content_block;
+  }
+  l->legend_done = true;
+  l->on_legend = false;
+  l->child_sized = false;
+  l->child = NULL;
+  return content_start(data, step, l, error);
+}
+
 static GLAY_Result start(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, bool * waiting, GLAY_Error * error) {
   GLAY_Result r;
   *waiting = false;
@@ -4117,7 +4286,9 @@ static GLAY_Result start(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
     return r;
   }
   l->ortho_room_scanned = false;
-  clamp_start(data, step, l);
+  if (!l->fieldset) {
+    clamp_start(data, step, l); /* `continue` is not the anonymous content box's */
+  }
   if ((l->marker = outside_marker(data, glay_step_box(step))) != NULL) {
     marker_ask(step, l);
     *waiting = true;
@@ -4432,9 +4603,15 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
     if (!res) {
       return fail(error, GLAY_ERR_INTERNAL, "A block box's child answered with no layout", NULL);
     }
-    if ((r = place(l, res, error)) != GLAY_OK) {
+    if (l->on_legend) {
+      if ((r = legend_place(data, step, l, res, error)) != GLAY_OK) {
+        return r;
+      }
+    }
+    else if ((r = place(l, res, error)) != GLAY_OK) {
       return r;
     }
+    else {
     l->child_sized = false;
     if ((r = in_flow_noting(l, glay_box_next_sibling(l->child), &l->child, error)) != GLAY_OK) {
       return r;
@@ -4443,12 +4620,16 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
       /* Between two in-flow block-level siblings: a clamp opportunity. */
       clamp_opportunity(l, glay__fragment_builder_child_count(l->builder));
     }
+    }
   }
   for (;;) {
     GLAY_LayoutResult * out = NULL;
     bool again = false;
     if (l->finishing) {
       /* Its content is placed: only the out-of-flow boxes remain. */
+    }
+    else if (l->on_legend) {
+      return ask_child(data->props, step, l, error);
     }
     else if (data->flex) {
       bool asked = false;

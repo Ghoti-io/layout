@@ -1,0 +1,8 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>fieldset-baselines</title>
+<meta name="spec" content="html #the-fieldset-and-legend-elements">
+<meta name="assert" content="A fieldset&#39;s baselines are its content box&#39;s, and the legend gives none.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>html,body{margin:0;padding:0}body{font:10px/10px Ahem}fieldset{margin:0;padding:0;border:0 solid;min-width:0}legend{padding:0}</style>
+Y<fieldset id="a" style="display:inline-block;border-width:20px;margin:5px 0 7px"><legend id="al" style="height:30px">L</legend>X</fieldset>Y<br>Y<fieldset id="b" style="display:inline-block;border-width:2px;margin:5px 0 7px;height:40px"><legend id="bl">L</legend></fieldset>Y<br>Y<fieldset id="c" style="display:inline-block;border-width:2px;overflow:auto;height:40px"><legend id="cl">L</legend>X</fieldset>Y<br><div style="display:flex;align-items:baseline;width:200px"><div id="d0">Y</div><fieldset id="d" style="border-width:8px"><legend id="dl">LL</legend>X</fieldset><fieldset id="e" style="border-width:8px;margin-top:3px"><legend id="el" style="height:30px">LL</legend></fieldset></div><div style="display:flex;align-items:last baseline;width:200px"><div id="f0">Y</div><fieldset id="f" style="border-width:8px"><legend id="fl">LL</legend>X<br>Z</fieldset><fieldset id="g" style="border-width:8px;display:flex;flex-direction:column"><div>X</div><div style="margin-top:4px">Z</div></fieldset></div>

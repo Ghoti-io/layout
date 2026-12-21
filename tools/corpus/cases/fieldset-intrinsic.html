@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>fieldset-intrinsic</title>
+<meta name="spec" content="html #the-fieldset-and-legend-elements">
+<meta name="assert" content="A fieldset&#39;s intrinsic inline sizes are the larger of its legend&#39;s and its content box&#39;s, plus its padding and border.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>html,body{margin:0;padding:0}body{font:10px/10px Ahem}fieldset{margin:0;padding:0;border:0 solid;min-width:0}legend{padding:0}</style>
+<div id="w" style="width:min-content"><fieldset id="a" style="border-width:2px;padding:0 5px"><legend id="al" style="margin:0 3px">LLLLLLLL LL</legend><div id="ac">XXXX XX</div></fieldset>
+</div><div style="width:400px"><fieldset id="b" style="border-width:2px;padding:0 5px;width:max-content"><legend id="bl" style="margin:0 3px">LLLLLLLL LL</legend><div id="bc">XXXX XX</div></fieldset>
+<fieldset id="c" style="border-width:2px;padding:0 5px;width:min-content"><legend id="cl" style="margin:0 3px">LL</legend><div id="cc">XXXX XXXXXXXXXX</div></fieldset>
+<fieldset id="d" style="border-width:2px;padding:0 5%;width:min-content"><legend id="dl" style="">LL</legend><div id="dc">XXXX</div></fieldset>
+<fieldset id="e" style="border-width:2px;padding:0 5px;width:max-content"><legend id="el" style="width:50%">LL</legend><div id="ec">XXXX</div></fieldset>
+<fieldset id="f" style="border-width:2px;width:10px;min-width:min-content;margin:0"><legend id="fl">LLLL</legend><div id="fc">XXXXXXXX</div></fieldset><fieldset id="g" style="border-width:2px;width:10px;min-width:auto"><legend id="gl">LLLL</legend><div id="gc">XXXXXXXX</div></fieldset><fieldset id="h" style="border-width:2px;width:10px;overflow:hidden;min-width:min-content"><legend id="hl" style="">LL</legend><div id="hc">XXXXXXXX</div></fieldset>
+</div>

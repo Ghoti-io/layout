@@ -184,6 +184,7 @@ typedef struct Child {
   GLAY_LogicalOffset offset;
   bool suppressed; /* visually suppressed (CSS Overflow 4): no part in the parent's overflow */
   bool fixed;      /* fixed to the viewport: it does not scroll with it */
+  bool unscrolled; /* it does not scroll with its parent, nor is it clipped by it: a fieldset's rendered legend */
   GLAY_UsedEdges used; /* what the parent's layout used to place it (glay__fragment_child_used()) */
 } Child;
 
@@ -276,6 +277,8 @@ struct GLAY_Fragment {
   bool has_scroll;
   GLAY_FragmentScroll scroll;
   bool has_transform, has_perspective;
+  bool has_fieldset; /* a fieldset with a rendered legend */
+  GLAY_FragmentFieldset fieldset;
   GLAY_FragmentTransform transform, perspective;
   bool preserve_3d;        /* its used transform-style is preserve-3d (glay__fragment_builder_set_preserve_3d()) */
   bool has_bare;           /* a line's own extent, without its children (glay__fragment_builder_set_bare()) */
@@ -315,6 +318,8 @@ struct GLAY_FragmentBuilder {
   bool has_scroll;
   GLAY_FragmentScroll scroll;
   bool has_transform, has_perspective;
+  bool has_fieldset; /* a fieldset with a rendered legend */
+  GLAY_FragmentFieldset fieldset;
   GLAY_FragmentTransform transform, perspective;
   bool preserve_3d;
   bool has_bare;
@@ -399,6 +404,7 @@ GLAY_Result glay_fragment_builder_add_child(GLAY_FragmentBuilder * builder, GLAY
   builder->children[builder->child_count].offset = offset;
   builder->children[builder->child_count].suppressed = false;
   builder->children[builder->child_count].fixed = false;
+  builder->children[builder->child_count].unscrolled = false;
   memset(&builder->children[builder->child_count].used, 0, sizeof(GLAY_UsedEdges));
   builder->child_count++;
   return GLAY_OK;
@@ -1103,6 +1109,25 @@ void glay__fragment_builder_move_child(GLAY_FragmentBuilder * builder, size_t in
   at->block_offset = glay_unit_add(at->block_offset, delta.block_offset, clamped);
 }
 
+void glay__fragment_builder_set_child_unscrolled(GLAY_FragmentBuilder * builder, size_t index) {
+  if (index < builder->child_count) {
+    builder->children[index].unscrolled = true;
+  }
+}
+
+bool glay_fragment_child_unscrolled(const GLAY_Fragment * fragment, size_t index) {
+  return fragment && index < fragment->child_count && fragment->children[index].unscrolled;
+}
+
+void glay__fragment_builder_set_fieldset(GLAY_FragmentBuilder * builder, const GLAY_FragmentFieldset * fieldset) {
+  builder->fieldset = *fieldset;
+  builder->has_fieldset = true;
+}
+
+const GLAY_FragmentFieldset * glay_fragment_fieldset(const GLAY_Fragment * fragment) {
+  return fragment && fragment->has_fieldset ? &fragment->fieldset : NULL;
+}
+
 void glay__fragment_builder_shift_children(GLAY_FragmentBuilder * builder, GLAY_Unit block_delta, bool * clamped) {
   for (size_t i = 0; i < builder->child_count; i++) {
     builder->children[i].offset.block_offset = glay_unit_add(builder->children[i].offset.block_offset, block_delta, clamped);
@@ -1126,7 +1151,7 @@ static void children_overflow(const Child * children, size_t count, const GLAY_B
   for (size_t i = 0; i < count; i++) {
     const Child * c = &children[i];
     GLAY_LogicalRect r;
-    if (c->suppressed || unreachable(c->fragment, c->offset, flow, size, perspective, origin, end, clamped)) {
+    if (c->suppressed || (c->unscrolled && origin) || unreachable(c->fragment, c->offset, flow, size, perspective, origin, end, clamped)) {
       continue;
     }
     if (transparent(c->fragment) && (perspective || preserve_3d)) {
@@ -1242,6 +1267,8 @@ GLAY_Result glay_fragment_builder_finish(GLAY_FragmentBuilder * builder, GLAY_Fr
   f->has_padding = builder->has_padding;
   memcpy(f->padding, builder->padding, sizeof f->padding);
   f->has_scroll = builder->has_scroll;
+  f->has_fieldset = builder->has_fieldset;
+  f->fieldset = builder->fieldset;
   f->scroll = builder->scroll;
   f->has_transform = builder->has_transform;
   f->transform = builder->transform;

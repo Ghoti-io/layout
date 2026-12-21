@@ -514,23 +514,6 @@ TEST(Flex, MaxFlexItems) {
   }
 }
 
-// HTML lays a fieldset's legend in its block-start border, which is not built: laid out as an ordinary block the fieldset
-// is too tall by the border (63.5px where both browsers give 61.5px), so it is refused. A floated legend is an ordinary one.
-TEST(Flex, AFieldsetsRenderedLegendIsRefused) {
-  for (bool floated : {false, true}) {
-    Page p(std::string("<fieldset><legend") + (floated ? " style='float:left'" : "") + ">X</legend>X</fieldset>", kBase);
-    Context cx(p);
-    GLAY_Environment env = viewport();
-    GLAY_LayoutResult * res = nullptr;
-    GLAY_Error e{};
-    GLAY_Result r = glay_context_layout(cx.c, &env, &res, &e);
-    glay_layout_result_unref(res);
-    EXPECT_EQ(r, GLAY_ERR_UNSUPPORTED) << floated;
-    ASSERT_NE(e.field, nullptr) << floated;
-    EXPECT_EQ(std::string(e.field).find("rendered legend") != std::string::npos, !floated) << e.field;
-  }
-}
-
 // What is not built is refused by name, never laid out wrongly.
 TEST(Flex, UnbuiltFeaturesAreRefused) {
   struct Case {
@@ -1073,25 +1056,20 @@ TEST(Flex, StretchedAndCyclicPercentagesInIntrinsicSizes) {
   EXPECT_EQ(c.at("#b").x, px(100));
 }
 
-// A fieldset's anonymous content box does not take its min-height, which a flex fieldset's alignment would read: refused.
-TEST(Flex, AFlexFieldsetWithAMinimumHeightIsRefused) {
-  for (const char * css : {"min-height:200px", "max-height:200px", "height:200px"}) {
-    Page p(std::string("<fieldset style='display:flex;") + css + "'><div>X</div></fieldset>", kBase);
-    Context cx(p);
-    GLAY_Environment env = viewport();
-    GLAY_LayoutResult * res = nullptr;
-    GLAY_Error e{};
-    GLAY_Result r = glay_context_layout(cx.c, &env, &res, &e);
-    glay_layout_result_unref(res);
-    if (std::string(css).rfind("height", 0) == 0) {
-      EXPECT_EQ(r, GLAY_OK) << css;
-    }
-    else {
-      EXPECT_EQ(r, GLAY_ERR_UNSUPPORTED) << css;
-      ASSERT_NE(e.field, nullptr) << css;
-      EXPECT_NE(std::string(e.field).find("flex fieldset"), std::string::npos) << e.field;
-    }
-  }
+// HTML, "The fieldset and legend elements": a flex fieldset's content box is the flex container. It takes no min-height, so
+// its item stays 20px tall, and it is held to the max-height less the 16px the legend takes past the border.
+TEST(Flex, AFieldsetsContentBoxIsTheFlexContainer) {
+  const std::string css = "fieldset{display:flex;margin:0;padding:0;border:4px solid;min-width:0} legend{padding:0}";
+  FlexPage tall("<fieldset id=f style='min-height:100px'><legend id=l>X</legend><div id=k>X</div></fieldset>", css);
+  ASSERT_NO_FATAL_FAILURE(tall.lay_out());
+  EXPECT_EQ(tall.at("#f").h, px(108)); // the minimum is of its content height, border-box 4px more on each side
+  EXPECT_EQ(tall.at("#l").y, 0);
+  EXPECT_EQ(tall.at("#k").y, px(20));
+  EXPECT_EQ(tall.at("#k").h, px(20));
+  FlexPage held("<fieldset id=f style='max-height:40px'><legend id=l>X</legend><div id=k>X<br>X</div></fieldset>", css);
+  ASSERT_NO_FATAL_FAILURE(held.lay_out());
+  EXPECT_EQ(held.at("#f").h, px(20 + 24 + 4));
+  EXPECT_EQ(held.at("#k").h, px(24));
 }
 
 // CSS Flexbox 1, 4.1: an absolutely positioned child's static position is that of a sole item in the content box.

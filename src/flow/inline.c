@@ -6551,7 +6551,8 @@ static void atom_box(const Build * b, const GLAY_InlineAtom * at, AtomBox * out)
   double baseline;
   /* A scroll container as its block mode laid it out (CSS Overflow 3, 3): not one whose overflow went to the viewport. */
   const GLAY_FragmentScroll * sc = glay_fragment_scroll(at->fragment);
-  bool has = false, scroll = sc && sc->scroll_container;
+  /* A fieldset's overflow is its anonymous content box's (HTML, 15.3.13): its baselines are its content's. */
+  bool has = false, scroll = sc && sc->scroll_container && !glay__box_fieldset(at->box);
   out->left_margin = far_start(b->flow) ? me : ms;
   out->top_margin = m.before;
   out->border_height = glay_unit_to_px(size.block_size);

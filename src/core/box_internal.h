@@ -79,6 +79,12 @@ void glay__box_set_style(GLAY_Box * box, const void * style, uint64_t style_vers
 void glay__box_set_split_in(GLAY_Box * box, const GLAY_Box * inline_box);
 const GLAY_Box * glay__box_split_in(const GLAY_Box * box);
 
+/* The HTML Standard's rendering of `fieldset` (15.3.13): whether a box is a fieldset element's, and whether it is a
+   fieldset's rendered legend, which its parent lays out in its block-start border and is no part of its content. */
+void glay__box_set_fieldset(GLAY_Box * box, bool fieldset, bool legend);
+bool glay__box_fieldset(const GLAY_Box * box);
+bool glay__box_legend(const GLAY_Box * box);
+
 /** What walks up a box's ancestors have answered for it, kept so that asking it of every box of a chain walks the chain
     once: a walk ends at the first ancestor that already knows. An answer holds while its key matches the walk's, so it
     needs no clearing. */

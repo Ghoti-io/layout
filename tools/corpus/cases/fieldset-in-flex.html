@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>fieldset-in-flex</title>
+<meta name="spec" content="html #the-fieldset-and-legend-elements">
+<meta name="assert" content="A fieldset as a flex item, stretched and flexed.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>html,body{margin:0;padding:0}body{font:10px/10px Ahem}fieldset{margin:0;padding:0;border:0 solid;min-width:0}legend{padding:0}</style>
+<div style="display:flex;width:300px;height:100px"><fieldset id="a" style="border-width:4px"><legend id="al" style="height:20px">LL</legend><div id="ac"><div id="am" style="width:10px">X</div></div></fieldset>
+<fieldset id="b" style="border-width:4px;flex:1;align-self:flex-start"><legend id="bl" style="height:20px">LL</legend><div id="bc">X</div></fieldset>
+</div><div style="display:flex;flex-direction:column;width:300px;height:200px"><fieldset id="c" style="border-width:4px;flex:1"><legend id="cl" style="height:20px">LL</legend><div id="cc"><div id="cm" style="height:50%">X</div></div></fieldset>
+<fieldset id="d" style="border-width:4px;flex:1;display:flex"><legend id="dl">LL</legend><div id="dm">X</div></fieldset></div><div style="display:flex;width:40px"><fieldset id="e" style="border-width:4px;min-width:auto"><legend id="el" style="">LLLLLLLLLL</legend><div id="ec">XX XX</div></fieldset>
+</div>

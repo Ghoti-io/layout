@@ -228,7 +228,7 @@ void glay__flex_item(const GLAY_Flex * f, size_t index, GLAY_FlexPlaced * out) {
 }
 
 static const GLAY_Box * next_item(const GLAY_Box * b) {
-  while (b && glay__box_out_of_flow(b) != GLAY_IN_FLOW) {
+  while (b && (glay__box_out_of_flow(b) != GLAY_IN_FLOW || glay__box_legend(b))) {
     b = glay_box_next_sibling(b);
   }
   return b;
@@ -616,7 +616,7 @@ static GLAY_Result item_read(const GLAY_Flex * f, const GLAY_FlexInput * in, Fle
     const GMARK_CSS_Value * vis = glay__value_single(gmark_css_computed_root(style, props->visibility));
     it->collapsed = vis && glay__is_keyword(vis, "collapse");
   }
-  it->scroll_block = scroll_overflow(props, style, &in->flow, false);
+  it->scroll_block = scroll_overflow(props, style, &in->flow, false) && !glay__box_fieldset(it->box); /* (its content box scrolls) */
   it->grow = factor(style, props->flex_grow, 0);
   it->shrink = factor(style, props->flex_shrink, FACTOR_ONE);
   /* (in the trial run of 9.9.2 the percentages of the size being found are cyclic: zero) */

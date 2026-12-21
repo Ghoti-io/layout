@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>fieldset-percentages</title>
+<meta name="spec" content="html #the-fieldset-and-legend-elements">
+<meta name="assert" content="The content box is 100% of the fieldset&#39;s block size, so percentages in it resolve where that is definite; the legend&#39;s resolve against the fieldset.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>html,body{margin:0;padding:0}body{font:10px/10px Ahem}fieldset{margin:0;padding:0;border:0 solid;min-width:0}legend{padding:0}</style>
+<fieldset id="a" style="border-width:4px;width:100px;height:80px"><legend id="al" style="height:20px">LL</legend><div id="ak" style="height:50%">X</div></fieldset>
+<fieldset id="b" style="border-width:4px;width:100px;min-height:80px"><legend id="bl" style="height:20px">LL</legend><div id="bk" style="height:50%">X</div></fieldset>
+<fieldset id="c" style="border-width:4px;width:100px;max-height:50px"><legend id="cl" style="height:20px">LL</legend><div id="ck" style="height:50%">X</div><div style="height:100px"></div></fieldset>
+<fieldset id="d" style="border-width:4px;width:100px;height:80px;padding:5px"><legend id="dl" style="height:20px">LL</legend><div id="dk" style="height:50%">X</div></fieldset>
+<fieldset id="e" style="border-width:4px;width:100px;display:flex;flex-direction:column;max-height:50px"><legend id="el" style="height:20px">LL</legend><div id="e1" style="height:100px;min-height:0"></div><div id="e2" style="height:100px;min-height:0"></div></fieldset>
+<fieldset id="f" style="border-width:4px;width:100px;display:flex;max-height:50px"><legend id="fl" style="height:20px">LL</legend><div id="f1" style="width:10px"><div style="height:100px"></div></div></fieldset>
+<fieldset id="g" style="border-width:4px;width:100px;height:80px"><legend id="gl" style="height:50%">LL</legend><div id="gk" style="height:10px">X</div></fieldset>
+<fieldset id="h" style="border-width:4px;width:100px;"><legend id="hl" style="margin:10% 0 0 10%;padding:5% 0 0 5%">LL</legend><div id="hk" style="">X</div></fieldset>
+<fieldset id="i" style="border-width:4px;width:100px;height:80px;align-content:center"><legend id="il" style="height:20px">LL</legend><div id="ik" style="">X</div></fieldset>
+<fieldset id="j" style="border-width:4px;width:100px;height:80px;align-content:end"><legend id="jl" style="height:30px">LL</legend><div id="jk" style="">X</div></fieldset>
+<fieldset id="k" style="border-width:4px;width:100px;padding:6px"><legend id="kl" style="height:20px">LL</legend><div id="kk" style="margin:-6px 0 0">X</div></fieldset>
+<fieldset id="m" style="border-width:4px;width:100px;height:80px;justify-items:center"><legend id="ml" style="height:20px">LL</legend><div id="mk" style="width:20px">X</div></fieldset>

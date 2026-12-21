@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>fieldset-flex</title>
+<meta name="spec" content="html #the-fieldset-and-legend-elements">
+<meta name="assert" content="A flex fieldset&#39;s anonymous content box is the flex container; the legend is no item of it, and it takes no min-height.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>html,body{margin:0;padding:0}body{font:10px/10px Ahem}fieldset{margin:0;padding:0;border:0 solid;min-width:0}legend{padding:0}</style>
+<fieldset id="a" style="border-width:4px;width:100px;display:flex;height:80px"><legend id="al" style="height:20px">LL</legend><div id="a1" style="width:20px;height:10px"></div><div id="a2" style="width:20px;flex:1"></div></fieldset>
+<fieldset id="b" style="border-width:4px;width:100px;display:flex;flex-direction:column;height:80px;padding:5px"><legend id="bl" style="height:20px">LL</legend><div id="b1" style="width:20px;height:10px"></div><div id="b2" style="width:20px;flex:1"></div></fieldset>
+<fieldset id="c" style="border-width:4px;width:100px;display:flex;flex-direction:column;min-height:80px"><legend id="cl" style="height:20px">LL</legend><div id="c1" style="width:20px;height:10px"></div><div id="c2" style="width:20px;flex:1"></div></fieldset>
+<fieldset id="d" style="border-width:4px;width:100px;display:flex;flex-direction:column;max-height:40px"><legend id="dl" style="height:20px">LL</legend><div id="d1" style="width:20px;height:10px"></div><div id="d2" style="width:20px;flex:1"></div></fieldset>
+<fieldset id="e" style="border-width:4px;width:100px;display:flex;align-items:center;min-height:80px"><legend id="el" style="height:20px">LL</legend><div id="e1" style="width:20px;height:10px"></div><div id="e2" style="width:20px;flex:1"></div></fieldset>
+<fieldset id="f" style="border-width:4px;width:100px;display:flex;justify-content:center;flex-direction:column;min-height:80px"><legend id="fl" style="height:20px">LL</legend><div id="f1" style="width:20px;height:10px"></div><div id="f2" style="width:20px;flex:1"></div></fieldset>
+<fieldset id="g" style="border-width:4px;width:100px;display:flex;height:80px;max-height:40px"><legend id="gl" style="height:20px">LL</legend><div id="g1" style="width:20px;height:10px"></div><div id="g2" style="width:20px;flex:1"></div></fieldset>
+<fieldset id="h" style="border-width:4px;width:100px;display:flex;flex-wrap:wrap;width:30px;gap:3px;padding:5px"><legend id="hl" style="height:20px">LL</legend><div id="h1" style="width:20px;height:10px"></div><div id="h2" style="width:20px;flex:1"></div></fieldset>
+<fieldset id="i" style="border-width:4px;width:100px;display:flex;flex-direction:column;height:80px;overflow:hidden;justify-content:flex-end"><legend id="il" style="height:20px">LL</legend><div id="i1" style="width:20px;height:10px"></div><div id="i2" style="width:20px;flex:1"></div></fieldset>
+<fieldset id="j" style="border-width:4px;width:100px;display:flex"><legend id="jl" style="height:20px">LL</legend>T<div id="j1">X</div>U</fieldset>

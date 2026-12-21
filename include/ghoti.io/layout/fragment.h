@@ -245,6 +245,30 @@ GLAY_API GLAY_LogicalOffset glay_fragment_child_offset(const GLAY_Fragment * fra
 GLAY_API bool glay_fragment_child_suppressed(const GLAY_Fragment * fragment, size_t index);
 /** @brief Whether the child is fixed to the viewport (glay_fragment_builder_fix_child()); false past the end. */
 GLAY_API bool glay_fragment_child_fixed(const GLAY_Fragment * fragment, size_t index);
+
+/**
+ * Whether child `index` neither scrolls with the fragment nor is clipped by it: the rendered legend of a fieldset that
+ * clips or scrolls its content (HTML, 15.3.13: the fieldset's `overflow` is its anonymous content box's, and the legend
+ * is no part of that box).
+ */
+GLAY_API bool glay_fragment_child_unscrolled(const GLAY_Fragment * fragment, size_t index);
+
+/** What a fieldset with a rendered legend is drawn with (glay_fragment_fieldset()). */
+typedef struct GLAY_FragmentFieldset {
+  /** Where the fieldset's border starts, from its border box's block-start edge: the border is drawn that much further
+      in on that side, centered over the legend. */
+  GLAY_Unit border_offset;
+  /** The width of the border drawn there, which the space on that side (the used block-start border) may be larger
+      than: the border is not drawn behind the legend. */
+  GLAY_Unit border_block_start;
+  /** The legend's border box in the fieldset's border box, before any relative positioning or transform of it: the
+      block-start border is not drawn behind it. */
+  GLAY_LogicalRect legend;
+} GLAY_FragmentFieldset;
+
+/** The rendered legend of the fieldset `fragment` is of; NULL for any other fragment, a fieldset without one included.
+    Borrowed from the fragment. */
+GLAY_API const GLAY_FragmentFieldset * glay_fragment_fieldset(const GLAY_Fragment * fragment);
 GLAY_API GLAY_Baselines glay_fragment_baselines(const GLAY_Fragment * fragment);
 GLAY_API GLAY_LogicalRect glay_fragment_overflow(const GLAY_Fragment * fragment);
 GLAY_API bool glay_fragment_clamped(const GLAY_Fragment * fragment);

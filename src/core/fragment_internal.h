@@ -114,6 +114,11 @@ void glay__fragment_builder_shift_children(GLAY_FragmentBuilder * builder, GLAY_
 /* Move child `index` (one there) to `block_offset` in the block axis, its inline offset kept. */
 void glay__fragment_builder_set_child_block_offset(GLAY_FragmentBuilder * builder, size_t index, GLAY_Unit block_offset);
 void glay__fragment_builder_children_overflow(GLAY_FragmentBuilder * builder, GLAY_LogicalRect * acc, bool * clamped);
+
+/* Mark child `index` as one that does not scroll with the fragment (glay_fragment_child_unscrolled()), and record the
+   fragment as a fieldset with a rendered legend (glay_fragment_fieldset()). */
+void glay__fragment_builder_set_child_unscrolled(GLAY_FragmentBuilder * builder, size_t index);
+void glay__fragment_builder_set_fieldset(GLAY_FragmentBuilder * builder, const GLAY_FragmentFieldset * fieldset);
 /* The same for a scroll container whose scroll origin is `origin`, in its logical coordinates: a child whose border box is
    wholly within its unreachable scrollable overflow region, before the origin in either axis, adds nothing (CSS Overflow
    3, 3.3). `end` (NULL: none) is where that region begins past the content in an axis whose origin is at its end: a

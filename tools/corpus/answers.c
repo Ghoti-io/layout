@@ -951,9 +951,10 @@ static void place_all(const GLAY_Fragment * root, const Declared * declared, Pla
       if (glay_logical_to_physical(flow, pw, ph, &lr, &pr, &clamped) != GLAY_OK) {
         die("a fragment's rectangle does not map to physical", NULL);
       }
-      /* How far it is painted back: by the scroll, less its sticky shift; a box fixed to the viewport not at all. */
+      /* How far it is painted back: by the scroll, less its sticky shift; a box fixed to the viewport not at all, nor a
+         scrolling fieldset's legend. */
       int32_t back_x = scroll_x, back_y = scroll_y;
-      if (glay_fragment_child_fixed(fr.f, i)) {
+      if (glay_fragment_child_fixed(fr.f, i) || glay_fragment_child_unscrolled(fr.f, i)) {
         back_x = 0;
         back_y = 0;
       }

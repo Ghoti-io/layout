@@ -4777,13 +4777,31 @@ the space a box is laid out in, which is in
 the containing block's flow, an orthogonal box's own inline size is the block
 axis's and the block size a flex container imposes on it the inline axis's.
 
-**Fieldsets.** HTML lays a fieldset's rendered legend (its first `legend`
-child that is neither floated nor absolutely positioned) in the fieldset's
-block-start border, shrunk to fit, and takes the rest as an anonymous content
-box whose baselines are the fieldset's. That is not built, in a flex container
-or out of one: the legend is refused by name, and the reporting form lays it out
-as an ordinary block, which makes the fieldset taller by the border's width and
-gives it the legend's first baseline.
+**Fieldsets** (HTML, "The fieldset and legend elements"). A fieldset
+establishes a formatting context, an inline block when its display is
+inline-level, and `display: flex` or `inline-flex` makes its anonymous content
+box the flex container; a grid fieldset is refused by name like any grid. Its
+rendered legend (the first `legend` child box that is neither floated nor
+absolutely positioned) is laid out first, shrunk to fit unless it has a width,
+and takes its inline position as a block does. The block-start border is widened
+to the larger of the border and the legend's margin box, and what that adds is
+taken from the content box's height, minimum and maximum. The legend is centered
+in the drawn border when it is no taller than the border. The fieldset box is
+itself laid out as the content box: no separate box is made. So a `min-height`
+is the fieldset's alone (the content box stays of automatic height), a
+`max-height` holds the content box too, `overflow` scrolls the content below the
+legend and not the legend (the fragment marks the legend unscrolled,
+`glay_fragment_child_unscrolled()`), and the baselines are the content's. A
+positioned fieldset's containing block is its padding box from below the legend.
+`glay_fragment_fieldset()` says how far the drawn border is below the border box
+and where the legend is, for a painter. Line clamping is not passed to the
+content box.
+
+Where the pinned browsers differ: the legend's block-start margin is counted
+(Chromium drops it when the margin box is taller than the border), the CSSOM
+client values are the content box's (Firefox), the fieldset is hit on its whole
+border box (Chromium), and `text-align` does not move the legend (Firefox).
+`justify-self` positions the legend, as the text says; neither engine does.
 
 **Alignment.** `justify-content` packs the items of a line, in the main axis,
 after the auto margins have taken the free space: `start`, `end`, `center`,

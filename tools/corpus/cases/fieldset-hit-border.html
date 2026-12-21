@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>fieldset-hit-border</title>
+<meta name="spec" content="html #the-fieldset-and-legend-elements">
+<meta name="assert" content="The legend is hit where it is, and the fieldset elsewhere in its border box.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<meta name="hit" content="5 5">
+<meta name="hit" content="35 5">
+<meta name="hit" content="35 2">
+<meta name="hit" content="60 5">
+<meta name="hit" content="60 15">
+<meta name="hit" content="5 40">
+<meta name="hit" content="60 25">
+<meta name="hit" content="60 45">
+<meta name="hit" content="150 5">
+<meta name="hit" content="12 30">
+<style>html,body{margin:0;padding:0}body{font:10px/10px Ahem}fieldset{margin:0;padding:0;border:0 solid;min-width:0}legend{padding:0}</style>
+<fieldset id="a" style="width:100px;border:20px solid;padding:10px;height:60px"><legend id="al" style="height:10px;width:30px">LL</legend></fieldset>

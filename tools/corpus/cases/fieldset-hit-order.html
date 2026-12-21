@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>fieldset-hit-order</title>
+<meta name="spec" content="html #the-fieldset-and-legend-elements">
+<meta name="assert" content="Content pulled over the legend is hit before it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<meta name="hit" content="5 5">
+<meta name="hit" content="5 15">
+<meta name="hit" content="5 38">
+<meta name="hit" content="50 15">
+<meta name="hit" content="50 30">
+<meta name="hit" content="5 42">
+<meta name="hit" content="60 5">
+<style>html,body{margin:0;padding:0}body{font:10px/10px Ahem}fieldset{margin:0;padding:0;border:0 solid;min-width:0}legend{padding:0}</style>
+<fieldset id="a" style="width:100px;border-width:4px"><legend id="al" style="height:40px;width:30px">LL</legend><div id="ak" style="margin-top:-30px;height:40px">X</div></fieldset>

@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>fieldset-inline-level</title>
+<meta name="spec" content="html #the-fieldset-and-legend-elements">
+<meta name="assert" content="A fieldset is an inline block when its display is inline-level, and no narrower than its min-content size, the larger of its legend&#39;s and its content&#39;s.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>html,body{margin:0;padding:0}body{font:10px/10px Ahem}fieldset{margin:0;padding:0;border:0 solid;min-width:0}legend{padding:0}</style>
+<div style="width:400px"><fieldset id="a" style="border-width:2px;padding:0 5px;min-width:min-content;width:10px"><legend id="al" style="">LLLLLLLL LL</legend><div id="ac">XXXX</div></fieldset>
+<fieldset id="b" style="border-width:2px;padding:0 5px;float:none;width:max-content"><legend id="bl" style="margin:0 3px">LLLLLLLL LL</legend><div id="bc">XXXX XX</div></fieldset>
+<fieldset id="c" style="border-width:2px;padding:0 5px;width:min-content"><legend id="cl" style="margin:0 3px">LL</legend><div id="cc">XXXX XXXXXXXXXX</div></fieldset>
+<fieldset id="d" style="display:inline-block;border-width:2px;padding:0 5px"><legend id="dl" style="margin:0 3px">LLLLLLLL LL</legend><div id="dc">XXXX XX</div></fieldset>
+<br>Y<fieldset id="e" style="display:inline;border-width:2px 2px 4px;padding:3px 0"><legend id="el">LLL</legend>X<br>Z</fieldset>Y<br>Y<fieldset id="f" style="display:inline-flex;border-width:2px;padding:3px 0"><legend id="fl">LLL</legend><div id="fc">X<br>Z</div></fieldset>Y<br>Y<fieldset id="g" style="display:inline-block;border-width:2px;height:40px"><legend id="gl">LLL</legend></fieldset>Y<br>Y<fieldset id="h" style="display:inline-block;border-width:2px;overflow:hidden"><legend id="hl">LLL</legend>X<br>Z</fieldset>Y<br><div id="row" style="display:flex;align-items:baseline">Y<fieldset id="i" style="border-width:8px"><legend id="il">LLL</legend>X</fieldset></div><div id="row2" style="display:flex;align-items:last baseline">Y<fieldset id="j" style="border-width:8px"><legend id="jl">LLL</legend>X<br>Z</fieldset></div></div><fieldset id="k" style="border-width:2px;min-width:min-content;width:0;overflow:hidden"><legend id="kl">LLLL</legend><div id="kc">XXXXXXXX</div></fieldset>
