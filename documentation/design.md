@@ -5119,6 +5119,24 @@ that row in grid order with a baseline (both pinned browsers synthesize the
 first baseline from the first item even where a later item of its row has one;
 the text is followed).
 
+**Two places the text is not followed**, both in how items that span several
+tracks size them (CSS Grid 2, 12.5), because no browser does what it says and
+pages are written against what browsers do:
+
+* Under a max-content constraint the text also raises the bases of `auto`-minimum
+  tracks by the items' limited max-content contributions. That is not done: they
+  are raised by the limited min-content contributions, as for a single-track item
+  since the working group's resolution on csswg-drafts issue 3565, and as
+  Chromium and Firefox do for spanning items too.
+* Space left when the affected tracks reach their limits goes, by the text
+  (12.5.1, step 2.3, added by csswg-drafts issue 3648), into the spanned tracks
+  that are not affected before it goes beyond any limit, and since only
+  affected tracks are raised, what goes there is lost to the item. That step is
+  left out: no browser implements it, and the affected tracks take the space.
+
+Where a growable row lies in a grid held by `max-height`, the text shrinks the
+row and both browsers overflow; there the text is followed.
+
 **Items in their areas.** `justify-content` and `align-content` place the
 tracks in the content box, a distributing value's share truncated to a unit per
 gutter, and only `normal` and `stretch` stretch `auto` tracks. `justify-self`,

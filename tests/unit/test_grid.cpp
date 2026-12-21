@@ -475,6 +475,18 @@ TEST(GridSizing, LimitsAndBeyond) {
 }
 
 // 12.7: flex factors summing to less than one leave space; a track whose base is larger than its share is taken out.
+// Where browsers and CSS Grid 2 part, the browsers are followed (documentation/design.md, "Grid: what is built").
+TEST(GridSizing, SpanningItemsAsBrowsersSizeThem) {
+  // Under a max-content constraint the text raises auto minimums by limited max-content contributions, here to 30 and 80.
+  const std::vector<GLAY_GridTrack> autos(2, auto_track());
+  EXPECT_EQ(size_tracks(autos, {asks(1, 1, 20, 80), asks(0, 2, 20, 80)}, GLAY_GRID_SIZE_MAX_CONTENT), (Sizes{0, 80}));
+  // The text spends the space past the affected track's limit on the track that is not affected, which keeps none of
+  // it, so the item would not be held: {10, 10}.
+  const std::vector<GLAY_GridTrack> mixed = {
+      sized(GLAY_BREADTH_MIN_CONTENT, GLAY_BREADTH_MIN_CONTENT), sized(GLAY_BREADTH_LENGTH, GLAY_BREADTH_LENGTH, 10, 100)};
+  EXPECT_EQ(size_tracks(mixed, {asks(0, 1, 10, 10), asks(0, 2, 50, 50)}, GLAY_GRID_SIZE_MIN_CONTENT), (Sizes{40, 10}));
+}
+
 TEST(GridSizing, FlexibleTracks) {
   const uint8_t a = GLAY_BREADTH_AUTO, f = GLAY_BREADTH_FLEX;
   EXPECT_EQ(size_tracks({sized(a, f, 0, 0, 0.25), sized(a, f, 0, 0, 0.25)}, {}, GLAY_GRID_SIZE_AVAILABLE, 400),

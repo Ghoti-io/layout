@@ -47,7 +47,6 @@ typedef struct Entry {
   uint32_t start, span;
   int64_t minimum;     /* its minimum contribution */
   int64_t limited_min; /* its min-content contribution limited by fixed maximums and floored by the minimum */
-  int64_t limited_max;
   int64_t min_content, max_content;
   bool flexible;       /* it spans a flexible track */
 } Entry;
@@ -155,7 +154,6 @@ int64_t glay__grid_tracks_total(const GLAY_GridTrack * t, uint32_t n, int64_t ga
 typedef enum {
   PHASE_INTRINSIC_MIN = 0,
   PHASE_CONTENT_MIN,
-  PHASE_MAX_CONTENT_AUTO, /* limited max-content into auto and max-content minimums, under a max-content constraint */
   PHASE_MAX_CONTENT_MIN,
   PHASE_INTRINSIC_MAX,
   PHASE_MAX_CONTENT_MAX,
@@ -171,8 +169,6 @@ static bool affects(const GLAY_GridTrack * t, Phase phase, bool flex_step) {
       return intrinsic(t->min_kind);
     case PHASE_CONTENT_MIN:
       return t->min_kind == GLAY_BREADTH_MIN_CONTENT || t->min_kind == GLAY_BREADTH_MAX_CONTENT;
-    case PHASE_MAX_CONTENT_AUTO:
-      return t->min_kind == GLAY_BREADTH_AUTO || t->min_kind == GLAY_BREADTH_MAX_CONTENT;
     case PHASE_MAX_CONTENT_MIN:
       return t->min_kind == GLAY_BREADTH_MAX_CONTENT;
     case PHASE_INTRINSIC_MAX:
@@ -209,22 +205,17 @@ static void accommodate(Sizer * s, const Entry * e, Phase phase, bool flex_step,
   const int64_t contribution = phase == PHASE_INTRINSIC_MIN
                                    ? (s->constraint == GLAY_GRID_SIZE_AVAILABLE ? e->minimum : e->limited_min)
                                : phase == PHASE_CONTENT_MIN ? e->min_content
-                               : phase == PHASE_MAX_CONTENT_AUTO ? e->limited_max
                                : phase == PHASE_INTRINSIC_MAX ? e->min_content
                                                               : e->max_content;
   int64_t space = contribution;
   size_t k = 0, gutters = 0;
   uint32_t * set = s->set, * others = s->order;
-  size_t other = 0;
   for (uint32_t i = e->start; i < e->start + e->span; i++) {
     const GLAY_GridTrack * t = &s->t[i];
     space -= limits && t->limit != INF ? t->limit : t->base;
     gutters += t->collapsed ? 0 : 1;
     if (affects(t, phase, flex_step)) {
       set[k++] = i;
-    }
-    else {
-      others[other++] = i;
     }
   }
   if (!k) {
@@ -255,13 +246,6 @@ static void accommodate(Sizer * s, const Entry * e, Phase phase, bool flex_step,
       s->head[set[i]] = headroom(s, set[i], limits);
     }
     space = share(set, k, s->head, s->incurred, space, work);
-    if (space && other) {
-      for (size_t i = 0; i < other; i++) {
-        /* A flexible track takes its space in 12.5's fourth step. */
-        s->head[others[i]] = s->t[others[i]].max_kind == GLAY_BREADTH_FLEX ? 0 : headroom(s, others[i], limits);
-      }
-      space = share(others, other, s->head, s->incurred, space, work);
-    }
     /* Beyond the limits, into the tracks whose maximum sizing function says they take it; a fit-content() track is
        max-content until it reaches its argument. */
     while (space) {
@@ -269,7 +253,7 @@ static void accommodate(Sizer * s, const Entry * e, Phase phase, bool flex_step,
       for (size_t i = 0; i < k; i++) {
         const GLAY_GridTrack * t = &s->t[set[i]];
         const bool full = t->fit_content && (limits && t->limit != INF ? t->limit : t->base) + s->incurred[set[i]] >= t->max;
-        const bool wanted = phase == PHASE_MAX_CONTENT_AUTO || phase == PHASE_MAX_CONTENT_MIN
+        const bool wanted = phase == PHASE_MAX_CONTENT_MIN
                                 ? t->max_kind == GLAY_BREADTH_MAX_CONTENT || t->max_kind == GLAY_BREADTH_AUTO
                                 : intrinsic(t->max_kind);
         if (wanted && !full) {
@@ -338,9 +322,9 @@ static void limits_follow_bases(Sizer * s) {
 static void spanning(Sizer * s, const Entry * e, size_t count, bool flex_step, Head * work) {
   run_phase(s, e, count, PHASE_INTRINSIC_MIN, flex_step, work);
   run_phase(s, e, count, PHASE_CONTENT_MIN, flex_step, work);
-  if (s->constraint == GLAY_GRID_SIZE_MAX_CONTENT) {
-    run_phase(s, e, count, PHASE_MAX_CONTENT_AUTO, flex_step, work);
-  }
+  /* CSS Grid 2 also gives the limited max-content contributions to auto minimums here under a max-content constraint,
+     and (12.5.1, step 2.3) gives left-over space to the spanned tracks that are not affected. Neither is done: browsers
+     do neither (documentation/design.md, "Grid: what is built"). */
   run_phase(s, e, count, PHASE_MAX_CONTENT_MIN, flex_step, work);
   limits_follow_bases(s);
   if (!flex_step) {
@@ -577,15 +561,12 @@ static size_t entries(const Sizer * s, const GLAY_GridContribution * items, size
     }
     e->minimum = clamp_size(minimum);
     e->limited_min = e->min_content;
-    e->limited_max = e->max_content;
     if (p[b].limited - p[a].limited == c->span) {
       const uint32_t shown = p[b].shown - p[a].shown;
       const int64_t most = p[b].limit_max - p[a].limit_max + (shown ? s->gap * (int64_t)(shown - 1) : 0);
       e->limited_min = e->limited_min < most ? e->limited_min : most;
-      e->limited_max = e->limited_max < most ? e->limited_max : most;
     }
     e->limited_min = e->limited_min > e->minimum ? e->limited_min : e->minimum;
-    e->limited_max = e->limited_max > e->minimum ? e->limited_max : e->minimum;
   }
   qsort(out, n, sizeof *out, entry_cmp);
   size_t kept = 0;
@@ -595,7 +576,6 @@ static size_t entries(const Sizer * s, const GLAY_GridContribution * items, size
 #define LARGEST(f) last->f = last->f > out[i].f ? last->f : out[i].f
       LARGEST(minimum);
       LARGEST(limited_min);
-      LARGEST(limited_max);
       LARGEST(min_content);
       LARGEST(max_content);
 #undef LARGEST
