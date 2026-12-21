@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>collapsed-spaces-kerning</title>
+<meta name="spec" content="css-text-3 #white-space-phase-1">
+<meta name="assert" content="A run of collapsible spaces is collapsed before the text is shaped: with several spaces, a line feed or spaces on both sides of an inline box, the space that stays is kerned with its neighbors as a single one is, and the line is as wide.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: Lato; src: url(/fonts/Lato-Medium.ttf); }
+html, body { margin: 0; padding: 0; }
+.k { font: 31.25px/40px Lato; width: max-content; }
+i { font-style: normal; }
+</style>
+<div class="k" id="one">Second, Third</div>
+<div class="k" id="four">Second,    Third</div>
+<div class="k" id="nl">Second,
+ Third</div>
+<div class="k" id="av1">AV AV</div>
+<div class="k" id="av3">AV   AV</div>
+<div class="k" id="span1">Te <i>Te</i></div>
+<div class="k" id="span3">Te  <i> Te</i></div>
+<div class="k" id="span4">Te <i>  </i>Te</div>
+<div class="k" id="ty1">P, T. Y</div>
+<div class="k" id="none" style="font-kerning: none">Second, Third</div>
+<div class="k" id="nfour" style="font-kerning: none">Second,    Third</div>

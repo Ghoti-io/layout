@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>block-in-inline-justify-items</title>
+<meta name="spec" content="css-align-3 #justify-self-property">
+<meta name="assert" content="A block inside an inline box does not read the justify-items of the block container around the inline box, nor the inline box's: with justify-self: auto it is stretched. Its own justify-self still applies, and so does justify-items to a block straight in the block container.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+</style>
+<div style="width: 200px; justify-items: right"><span style="justify-items: center"><div id="a" style="min-width: 50px; height: 10px;"></div></span></div>
+<div style="width: 200px; justify-items: right"><span style=""><div id="c" style="min-width: 50px; height: 10px;"></div></span></div>
+<div style="width: 200px; justify-items: right"><span style=""><div id="e" style="min-width: 50px; height: 10px; justify-self: center"></div></span></div>
+<div style="width: 200px; justify-items: right"><span style=""><div id="f" style="min-width: 50px; height: 10px; width: 60px"></div></span></div>
+<div style="width: 200px; justify-items: right"><div id="i" style="min-width: 50px; height: 10px;"></div></div>
+<div style="width: 200px; justify-items: right"><span><span><div id="j" style="min-width: 50px; height: 10px;"></div></span></span></div>
+<div style="width: 200px; justify-items: right"><span>x<div id="k" style="width: 60px; height: 10px"></div>y</span></div>
