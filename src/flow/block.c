@@ -760,6 +760,12 @@ static GLAY_Result child_justify(const GLAY_FlowProps * props, const GMARK_CSS_C
   return GLAY_OK;
 }
 
+/* The parent whose `justify-items` the in-flow child's `justify-self: auto` takes: this box, or none for a child that an
+   inline box holds. Its parent box is the inline box, to which `justify-items` does not apply, so `auto` is normal. */
+static const GMARK_CSS_Computed_Style * justify_parent(const GLAY_ModeStep * step, const BlockLocal * l) {
+  return glay__box_split_in(l->child) ? NULL : style_of(glay_step_box(step));
+}
+
 /* A replaced box's space in this box: the containing block's content box for its percentages and its stretch. */
 static GLAY_ReplacedSpace replaced_space(const BlockLocal * l) {
   GLAY_ReplacedSpace sp;
@@ -788,7 +794,7 @@ static GLAY_Result ask_replaced(const GLAY_FlowProps * props, GLAY_ModeStep * st
   bool fit;
   GLAY_Result r;
   if ((r = glay__read_margins(props, cs, &l->flow, l->content_inline, &is, &ie, &bs, &be, &l->clamped, error)) != GLAY_OK ||
-      (r = child_justify(props, style_of(glay_step_box(step)), &l->flow, cs, &cf, is, ie, &at, &safety, &fit, error)) != GLAY_OK) {
+      (r = child_justify(props, justify_parent(step, l), &l->flow, cs, &cf, is, ie, &at, &safety, &fit, error)) != GLAY_OK) {
     return r;
   }
   /* A stretch that applies sizes the box to fill (child_justify()), and the box is then where the start puts it. */
@@ -874,7 +880,7 @@ static GLAY_Result ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * step,
       }
       {
         bool fit;
-        if ((r = child_justify(props, style_of(glay_step_box(step)), &l->flow, cs, &cf, l->child_ms, l->child_me, &l->child_justify, &l->child_justify_safety,
+        if ((r = child_justify(props, justify_parent(step, l), &l->flow, cs, &cf, l->child_ms, l->child_me, &l->child_justify, &l->child_justify_safety,
                  &fit, error)) != GLAY_OK) {
           return r;
         }
@@ -902,7 +908,7 @@ static GLAY_Result ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * step,
     GMARK_CSS_Flow cf = gmark_css_computed_flow(cs);
     /* A flex or grid fieldset's `justify-items` aligns its items, of which its rendered legend is none (both pinned
        browsers). */
-    if ((r = child_justify(props, l->on_legend && l->data->flex ? NULL : style_of(glay_step_box(step)), &l->flow, cs, &cf, is,
+    if ((r = child_justify(props, l->on_legend && l->data->flex ? NULL : justify_parent(step, l), &l->flow, cs, &cf, is,
              ie, &justify_at, &justify_safety, &fit, error)) != GLAY_OK) {
       return r;
     }

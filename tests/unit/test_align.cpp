@@ -329,6 +329,35 @@ TEST(Align, JustifyItemsLegacyInheritsAndAnAnonymousBlockIsNormal) {
   EXPECT_EQ(inline_of(e, p.el("#f")), (Inl{90, 20}));
 }
 
+// The parent box of a block-level box in an inline box is the inline box, to which justify-items does not apply: `auto`
+// is normal, whatever #a or #s have. A justify-self of the box's own still aligns it.
+TEST(Align, JustifyItemsDoesNotReachABlockInAnInlineBox) {
+  struct Case {
+    const char * sheet;
+    Inl b;
+  };
+  const Case cases[] = {
+      {"#a{justify-items:end}", {0, 200}},
+      {"#s{justify-items:center}", {0, 200}},
+      {"#a{justify-items:end} #s{justify-items:center}", {0, 200}},
+      {"#a{justify-items:legacy right}", {0, 200}},
+      {"#a{justify-items:end} #b{width:100px}", {0, 100}},
+      {"#a{justify-items:end} #b{writing-mode:vertical-rl}", {0, 40}}, // its own inline size: "XX" down the page
+      {"#a{justify-items:end} #b{justify-self:center}", {80, 40}},
+  };
+  for (const Case & k : cases) {
+    SCOPED_TRACE(k.sheet);
+    Page p("<div id=a><span id=s><div id=b>XX</div></span></div>", kBase + " #a{width:200px} " + k.sheet);
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    const GLAY_Fragment * a = l.find(p.el("#a"));
+    ASSERT_NE(a, nullptr);
+    EXPECT_EQ(inline_of(a, p.el("#b")), k.b);
+    EXPECT_TRUE(cx.refused.features.empty());
+  }
+}
+
 // An orthogonal child's extent in the containing block's inline axis is its block size, its content's: justify-self
 // places it there. A stretch that applies fills that axis with its block size, within its min and max; with an auto
 // margin, or a block size of its own, it does not apply. The root is aligned in the initial containing block.
