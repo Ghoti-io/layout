@@ -761,3 +761,13 @@ int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
 }
+// A negative margin on an inline box moves its border box and does not widen it.
+TEST(Grid, NegativeMarginsOfInlineBoxesInAnItem) {
+  GridPage f("<div class=g><div>Y<span id=a style='margin-left:-7px'>XX</span>Y<span id=b style='margin-right:-5px'>XX</span>"
+             "<span id=c style='margin-right:-9px;padding-right:4px'>XX</span></div></div>");
+  ASSERT_EQ(f.status, GLAY_OK);
+  EXPECT_EQ(f.at("#a").x, px(13));
+  EXPECT_EQ(f.at("#a").w, px(40));
+  EXPECT_EQ(f.at("#b").w, px(40));
+  EXPECT_EQ(f.at("#c").w, px(44));
+}

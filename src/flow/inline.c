@@ -5681,11 +5681,15 @@ static GLAY_Result box_on_line(Build * b, size_t ei, const LineView * v, double 
     if (!vert) {
       hi = inter_character_cut(b, e, l, lo, hi);
     }
+    /* (an edge narrower than nothing, a negative margin, adds nothing to a piece's extent: the piece ends at the
+       content there, the border and padding inside its border box) */
     if (piece_start(e, pc)) {
-      *(high ? &hi : &lo) += high ? -e->ms : e->ms;
+      const double in = e->ms + e->bps < 0 ? -e->bps : e->ms;
+      *(high ? &hi : &lo) += high ? -in : in;
     }
     if (piece_end(e, pc)) {
-      *(high ? &lo : &hi) += high ? e->me : -e->me;
+      const double in = e->me + e->bpe < 0 ? -e->bpe : e->me;
+      *(high ? &lo : &hi) += high ? in : -in;
     }
     if (hi < lo) {
       hi = lo;
