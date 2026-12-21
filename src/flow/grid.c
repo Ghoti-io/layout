@@ -360,7 +360,8 @@ static int item_cmp(const void * a, const void * b) {
 }
 
 static const GLAY_Box * next_item(const GLAY_Box * b) {
-  while (b && glay__box_out_of_flow(b) != GLAY_IN_FLOW) {
+  /* A fieldset's rendered legend is no item of its grid (HTML, 15.3.13). */
+  while (b && (glay__box_out_of_flow(b) != GLAY_IN_FLOW || glay__box_legend(b))) {
     b = glay_box_next_sibling(b);
   }
   return b;

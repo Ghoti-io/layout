@@ -2232,10 +2232,6 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
   }
   out->fieldset = fieldset;
   out->legend = legend;
-  if (fieldset && display.grid) {
-    r = refuse(c, n, pseudo, "a grid fieldset", "6", error);
-    goto done;
-  }
   if (display.kind == GLAY_DISPLAY_REFUSED) {
     r = refuse(c, n, pseudo, display.feature, display.step, error);
     goto done;

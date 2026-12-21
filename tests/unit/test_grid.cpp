@@ -368,12 +368,11 @@ TEST(Grid, Refusals) {
     ASSERT_FALSE(f.cx.refused.features.empty()) << c.grid << c.item;
     EXPECT_EQ(f.cx.refused.features[0], std::string(c.feature) + " (6)") << c.grid << c.item;
   }
-  // A grid fieldset, and grid placement of a box the grid positions.
+  // Grid placement of a box the grid positions.
   const struct {
     const char * body;
     const char * feature;
-  } others[] = {{"<fieldset style='display:grid'></fieldset>", "a grid fieldset (6)"},
-      {"<div class=g style='position:relative;grid-template-columns:10px;grid-auto-rows:10px'><div>"
+  } others[] = {{"<div class=g style='position:relative;grid-template-columns:10px;grid-auto-rows:10px'><div>"
        "<div style='position:absolute;grid-column:1'></div></div></div>",
           "grid placement of an absolutely positioned box (6)"}};
   for (const auto & o : others) {

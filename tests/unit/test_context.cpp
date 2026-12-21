@@ -537,22 +537,6 @@ TEST(Fieldset, TheFragmentSaysWhereTheBorderAndLegendAre) {
   glay_layout_result_unref(res);
 }
 
-// A grid fieldset's content box would be a grid container, which is not built.
-TEST(Fieldset, AGridFieldsetIsRefused) {
-  for (const char * display : {"grid", "inline-grid"}) {
-    Page p(std::string("<fieldset style='display:") + display + "'><legend>X</legend></fieldset>", "");
-    Context cx(p);
-    GLAY_Environment env = viewport();
-    GLAY_LayoutResult * res = nullptr;
-    GLAY_Error e{};
-    GLAY_Result r = glay_context_layout(cx.c, &env, &res, &e);
-    glay_layout_result_unref(res);
-    EXPECT_EQ(r, GLAY_ERR_UNSUPPORTED) << display;
-    ASSERT_NE(e.field, nullptr) << display;
-    EXPECT_NE(std::string(e.field).find("grid"), std::string::npos) << e.field;
-  }
-}
-
 // ---- CSS Generated Content 3 and CSS Display 3: ::before and ::after ----
 
 Rect PS(const Page & p, const char * sel, GLAY_Pseudo which) {

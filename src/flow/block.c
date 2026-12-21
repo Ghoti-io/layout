@@ -900,7 +900,10 @@ static GLAY_Result ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * step,
   }
   {
     GMARK_CSS_Flow cf = gmark_css_computed_flow(cs);
-    if ((r = child_justify(props, style_of(glay_step_box(step)), &l->flow, cs, &cf, is, ie, &justify_at, &justify_safety, &fit, error)) != GLAY_OK) {
+    /* A flex or grid fieldset's `justify-items` aligns its items, of which its rendered legend is none (both pinned
+       browsers). */
+    if ((r = child_justify(props, l->on_legend && l->data->flex ? NULL : style_of(glay_step_box(step)), &l->flow, cs, &cf, is,
+             ie, &justify_at, &justify_safety, &fit, error)) != GLAY_OK) {
       return r;
     }
   }
@@ -4211,7 +4214,7 @@ static GLAY_Result measure_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
       return r2;
     }
   }
-  if (data->grid && !l->contain_inline) {
+  if (data->grid && !l->contain_inline && !l->on_legend) {
     /* CSS Grid 2, 5.2: the sum of its columns and gutters under each constraint. */
     GLAY_GridInput in;
     GLAY_Unit min, max;
