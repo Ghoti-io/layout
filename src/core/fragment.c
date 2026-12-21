@@ -288,6 +288,7 @@ struct GLAY_Fragment {
   void * attachment;               /* internal data a mode keeps reachable from the fragment (fragment_internal.h) */
   void (*release)(void * attachment);
   GLAY_FragmentMotion * motion;    /* a box with an offset path's (owned unless `base`) */
+  GLAY_FragmentGaps * gaps;        /* its gaps (gaps.h), NULL none; owned unless `base` */
   GLAY_Fragment * base;            /* a placed copy's original, which owns the attachment and the motion parts */
   bool motion_inside;              /* a child has motion parts, or one in it has */
   bool judge, judge_inside;        /* a line to judge again once its block has placed it; one in it is */
@@ -329,6 +330,7 @@ struct GLAY_FragmentBuilder {
   void * attachment;
   void (*release)(void * attachment);
   GLAY_FragmentMotion * motion;
+  GLAY_FragmentGaps * gaps;
   bool judge;
   Marked * marked;
   size_t marked_count, marked_capacity;
@@ -1128,6 +1130,15 @@ const GLAY_FragmentFieldset * glay_fragment_fieldset(const GLAY_Fragment * fragm
   return fragment && fragment->has_fieldset ? &fragment->fieldset : NULL;
 }
 
+void glay__fragment_builder_set_gaps(GLAY_FragmentBuilder * builder, GLAY_FragmentGaps * gaps) {
+  builder->allocator->free_fn(builder->allocator->ctx, builder->gaps);
+  builder->gaps = gaps;
+}
+
+const GLAY_FragmentGaps * glay_fragment_gaps(const GLAY_Fragment * fragment) {
+  return fragment ? fragment->gaps : NULL;
+}
+
 void glay__fragment_builder_shift_children(GLAY_FragmentBuilder * builder, GLAY_Unit block_delta, bool * clamped) {
   for (size_t i = 0; i < builder->child_count; i++) {
     builder->children[i].offset.block_offset = glay_unit_add(builder->children[i].offset.block_offset, block_delta, clamped);
@@ -1235,6 +1246,7 @@ void glay_fragment_builder_discard(GLAY_FragmentBuilder * builder) {
   if (builder->motion) {
     builder->allocator->free_fn(builder->allocator->ctx, builder->motion);
   }
+  builder->allocator->free_fn(builder->allocator->ctx, builder->gaps);
   marked_release(builder);
   builder->allocator->free_fn(builder->allocator->ctx, builder->children);
   builder->allocator->free_fn(builder->allocator->ctx, builder);
@@ -1312,6 +1324,7 @@ GLAY_Result glay_fragment_builder_finish(GLAY_FragmentBuilder * builder, GLAY_Fr
   f->attachment = builder->attachment;   /* and so does its attachment */
   f->release = builder->release;
   f->motion = builder->motion;           /* and its motion parts */
+  f->gaps = builder->gaps;               /* and its gaps */
   f->base = NULL;
   f->judge = builder->judge;
   f->judge_inside = false;
@@ -1749,8 +1762,9 @@ void glay_fragment_unref(GLAY_Fragment * fragment) {
         list = f->base;
       }
     }
-    else if (f->motion) {
+    else {
       f->allocator->free_fn(f->allocator->ctx, f->motion);
+      f->allocator->free_fn(f->allocator->ctx, f->gaps);
     }
     glay_break_token_unref(f->break_token);
     sticky_unref(f->sticky);

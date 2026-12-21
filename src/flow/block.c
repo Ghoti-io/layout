@@ -4664,6 +4664,16 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
   if (!data->grid && (r = flex_note_oofs(l, &in, content_inline_start, content_start, end, error)) != GLAY_OK) {
     return r;
   }
+  if (glay__gaps_wanted(data->props, style_of(l->box))) {
+    GLAY_FragmentGaps * gaps;
+    r = data->grid ? glay__grid_gaps(l->grid, l->allocator, content_inline_start, content_start,
+                         glay_step_limits(step)->max_grid_cells, &gaps, error)
+                   : glay__flex_gaps(l->flex, l->allocator, content_inline_start, content_start, &gaps, error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+    glay__fragment_builder_set_gaps(l->builder, gaps);
+  }
   glay__flex_free(l->allocator, l->flex);
   l->flex = NULL;
   glay__grid_free(l->allocator, l->grid);

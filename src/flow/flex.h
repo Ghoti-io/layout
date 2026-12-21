@@ -35,6 +35,7 @@
 #include <ghoti.io/layout/macros.h>
 
 #include "flow_internal.h"
+#include "gaps.h"
 
 /** What the container's box gives the algorithm, all in its content box. */
 typedef struct GLAY_FlexInput {
@@ -134,6 +135,12 @@ size_t glay__flex_baseline_item(const GLAY_Flex * state, bool last, bool * item_
  */
 GLAY_Unit glay__flex_cross_extent(const GLAY_Flex * state);
 void glay__flex_item(const GLAY_Flex * state, size_t index, GLAY_FlexPlaced * out);
+/**
+ * The gaps of a container the run is done with (gaps.h), in the border box the content box starts at (`inline_start`,
+ * `block_start`) of.
+ */
+GLAY_Result glay__flex_gaps(const GLAY_Flex * state, const GLAY_Allocator * a, GLAY_Unit inline_start, GLAY_Unit block_start,
+    GLAY_FragmentGaps ** out, GLAY_Error * error);
 void glay__flex_free(const GLAY_Allocator * a, GLAY_Flex * state);
 
 #endif // GHOTI_IO_GLAY_FLEX_H

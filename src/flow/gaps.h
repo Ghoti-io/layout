@@ -1,0 +1,79 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file
+ *
+ * The record of a container's gaps (gaps.h; design.md section 14, "Gap decorations"), made from data alone: the gutters
+ * and the items' areas of a grid, or the lines and the gaps in them of a flex container.
+ */
+
+#ifndef GHOTI_IO_GLAY_GAPS_INTERNAL_H
+#define GHOTI_IO_GLAY_GAPS_INTERNAL_H
+
+#include <ghoti.io/layout/gaps.h>
+#include <ghoti.io/layout/macros.h>
+
+#include "flow_internal.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/** An interval along one axis, in the container's border box. */
+typedef struct GLAY_GapSpan {
+  GLAY_Unit start, end;
+} GLAY_GapSpan;
+
+/** The tracks an item covers, per axis (0 the columns), as [start, end): a gutter `i` is between tracks `i` and `i + 1`. */
+typedef struct GLAY_GapArea {
+  uint32_t start[2], end[2];
+} GLAY_GapArea;
+
+/** One flex line: its extent in the cross axis, and the `count` gaps between its items, from `first`. */
+typedef struct GLAY_GapLine {
+  GLAY_GapSpan cross;
+  size_t first, count;
+} GLAY_GapLine;
+
+/** Whether one of the container's rules has a style that draws. */
+bool glay__gaps_wanted(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
+
+/**
+ * A grid's record. `gutters[x]` are the `count[x]` gutters between the tracks of axis `x`, and `extent[x]` runs from its
+ * first track to its last. ::GLAY_ERR_LIMIT where the items span more than `limit` tracks in all. `*out` is one
+ * allocation of `a`'s.
+ */
+GLAY_Result glay__gaps_grid(const GLAY_Allocator * a, const GLAY_GapSpan * const gutters[2], const size_t count[2],
+    const GLAY_GapSpan extent[2], const GLAY_GapArea * areas, size_t area_count, uint64_t limit, GLAY_FragmentGaps ** out,
+    GLAY_Error * error);
+
+/**
+ * A flex container's record. `gaps` are the gaps between the items, in item order, line after line, along the main axis;
+ * `lines` are in line order, which with `reversed` runs from the cross axis's end. `main` is the content box's extent in
+ * the main axis; `column` says that axis is the block axis.
+ */
+GLAY_Result glay__gaps_flex(const GLAY_Allocator * a, const GLAY_GapLine * lines, size_t line_count,
+    const GLAY_GapSpan * gaps, GLAY_GapSpan main, bool column, bool reversed, GLAY_FragmentGaps ** out, GLAY_Error * error);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif // GHOTI_IO_GLAY_GAPS_INTERNAL_H

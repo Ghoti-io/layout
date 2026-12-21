@@ -74,7 +74,7 @@ typedef struct GLAY_FlowProps {
   GMARK_CSS_Property_Id align_content, justify_self, justify_items, align_self, align_items, margin_trim, min_intrinsic_sizing;
   GMARK_CSS_Property_Id margin[4];
   GMARK_CSS_Property_Id position;
-  GMARK_CSS_Property_Id flex_direction, flex_grow, flex_shrink, flex_basis, justify_content, flex_wrap, flex_line_count, order, row_gap, column_gap, wrap_before, wrap_after;
+  GMARK_CSS_Property_Id flex_direction, flex_grow, flex_shrink, flex_basis, justify_content, flex_wrap, flex_line_count, order, row_gap, column_gap, rule_style[2] /* by GLAY_GapAxis */, wrap_before, wrap_after;
   GMARK_CSS_Property_Id box_orient, box_direction, box_pack, box_align, box_flex, box_ordinal_group;
   GMARK_CSS_Property_Id grid_template_rows, grid_template_columns, grid_template_areas, grid_auto_rows, grid_auto_columns,
       grid_auto_flow, grid_row_start, grid_row_end, grid_column_start, grid_column_end;

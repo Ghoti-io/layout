@@ -260,6 +260,11 @@ void glay__grid_item_area(const GLAY_Grid * state, size_t index, GLAY_Unit * inl
 size_t glay__grid_baseline_item(const GLAY_Grid * state, bool last, bool * item_last);
 /** The block size of the rows and their gaps. */
 GLAY_Unit glay__grid_block_extent(const GLAY_Grid * state);
+/** The gaps of a container the run is done with (gaps.h), in the border box its content box starts at (`inline_start`,
+    `block_start`) of; `*out` is NULL where it has no tracks or was refused. ::GLAY_ERR_LIMIT where the items span more than
+    `limit` tracks in all. */
+GLAY_Result glay__grid_gaps(const GLAY_Grid * state, const GLAY_Allocator * a, GLAY_Unit inline_start, GLAY_Unit block_start,
+    uint64_t limit, GLAY_FragmentGaps ** out, GLAY_Error * error);
 /** The container's min-content and max-content inline sizes: the columns and gutters sized under each constraint (CSS
     Grid 2, 5.2). Zero where the grid is refused, which its layout reports. Run on as glay__grid_run(): `*waiting` when
     an item was asked for. */

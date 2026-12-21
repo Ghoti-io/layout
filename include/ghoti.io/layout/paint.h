@@ -66,7 +66,13 @@ typedef enum GLAY_PaintKind {
    * The outlines of the boxes drawn since the matching begin that no inner pair drew (step 12 of the painting
    * algorithm: outlines a painter keeps out of band are drawn here).
    */
-  GLAY_PAINT_OUTLINES
+  GLAY_PAINT_OUTLINES,
+  /**
+   * The rules in one container's gaps (glay_fragment_gaps()), over the container's own background and borders and under
+   * everything in it (CSS Gap Decorations 1, "Gap decoration painting order"). `rect` is the container's border box,
+   * and the chain its content's: they scroll and are clipped with it.
+   */
+  GLAY_PAINT_GAPS
 } GLAY_PaintKind;
 
 /** @brief The step of the painting algorithm an item is drawn in, within the nearest stacking context around it. */

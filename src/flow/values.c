@@ -157,6 +157,8 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
       {"wrap-after", &p->wrap_after},
       {"row-gap", &p->row_gap},
       {"column-gap", &p->column_gap},
+      {"column-rule-style", &p->rule_style[0]},
+      {"row-rule-style", &p->rule_style[1]},
       {"margin-trim", &p->margin_trim},
       {"min-intrinsic-sizing", &p->min_intrinsic_sizing},
       {"justify-self", &p->justify_self},

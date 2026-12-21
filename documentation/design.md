@@ -5152,8 +5152,9 @@ subgrid's edges and gaps) instead of one pair of sizes.
 layout and absolute positioning read, and code they share moves into it.
 
 **Gap geometry is layout's; drawing is the painter's.** The fragment records the
-gap rectangles and their junctions, and the paint list gains a gap command.
-Multi-column containers will use the same record.
+gap rectangles and their junctions, and the paint list has an item for them
+(built for flex and grid; see "Gap decorations" below). Multi-column containers
+will use the same record.
 
 **`-webkit-box` is the flex mode with a mapped input** (built). A box of
 `display: -webkit-box` or `-webkit-inline-box` is a flex container that reads
@@ -5335,3 +5336,41 @@ yet raised. The limits `max_grid_tracks` and
 has no tracks and every item lies before its one line, the implicit grid runs
 to that line, as the specification has it (and Firefox does); Chromium keeps
 only the tracks the items cover.
+
+### Gap decorations
+
+A flex or grid container whose `column-rule-style` or `row-rule-style` holds a
+style that draws records its gaps in its fragment (`gaps.h`,
+`glay_fragment_gaps()`), and its paint list has a `GLAY_PAINT_GAPS` item right
+after the container's own decorations, in the chain its content scrolls through.
+Any other container records nothing and pays nothing. Layout reads no other
+property of the rules: widths, colors, breaks, insets, visibility and order are
+the painter's (CSS Gap Decorations 1), which places every rule from the record.
+
+**The record.** For each axis, the gaps in the order the lists of values are
+handed out in. A gap has its gutter's rectangle, in the border box and flow of
+the fragment; the *junctions* where gaps of the other axis meet it; and *runs*
+of the segments between them, each with whether an item lies before it, after it
+or across it.
+
+**Grid.** A gap runs from the first track to the last, not over the content box,
+and holds the space `justify-content` or `align-content` added to its gutter.
+Gutters that collapsed together (`auto-fit`) are one gap, and one that collapsed
+at an end of the grid is none. What is beside a segment is decided by the items'
+grid areas, not by where their boxes lie: a small item that spans two tracks
+lies across the gap between them, and one that overflows its area does not
+(Chromium's reading; the text speaks of items without saying which of the two).
+The runs are made by sweeping the items' edges, so the record is linear in the
+tracks, the items and the tracks they span, never the cells. Past
+`max_grid_cells` the layout fails by that limit.
+
+**Flex.** The gaps between the items of a line run over the line's cross size,
+line after line; a gap between lines runs over the content box, and its
+junctions are the unions of the gaps the two lines' items leave where these
+overlap, with no one crossing gap to name. An item's gap names the line gaps
+that touch its ends in `before` and `after`. In a reversed container the gaps
+are numbered from the side its items are placed from.
+
+Not built: subgrids (refused whole, as `grid-template: subgrid`), whose gaps are
+the parent's where the tracks are; multi-column containers; gaps cut by a
+fragmentainer's edge; grid lanes.

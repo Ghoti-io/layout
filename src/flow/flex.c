@@ -2516,3 +2516,60 @@ GLAY_Result glay__flex_contribution(const GLAY_FlexInput * in, const GLAY_Box * 
   out->max_content = glay_unit_max_of(lo[1], lo[0]);
   return GLAY_OK;
 }
+
+/* ---- gaps (CSS Gap Decorations 1) ---- */
+
+GLAY_Result glay__flex_gaps(const GLAY_Flex * f, const GLAY_Allocator * a, GLAY_Unit inline_start, GLAY_Unit block_start,
+    GLAY_FragmentGaps ** out, GLAY_Error * error) {
+  const GLAY_Unit main_start = f->column ? block_start : inline_start, cross_start = f->column ? inline_start : block_start;
+  bool clamped = false; /* (what saturates here has saturated in the items' own places) */
+  GLAY_GapLine * lines = NULL;
+  GLAY_GapSpan * gaps = NULL;
+  GLAY_Result r = GLAY_ERR_OOM;
+  size_t n = 0;
+  *out = NULL;
+  if (!f->line_count || !f->count) {
+    return GLAY_OK;
+  }
+  if (!(lines = (GLAY_GapLine *)a->calloc_fn(a->ctx, f->line_count, sizeof *lines)) ||
+      !(gaps = (GLAY_GapSpan *)a->calloc_fn(a->ctx, f->count, sizeof *gaps))) {
+    glay__error_set(error, r, "Out of memory recording a container's gaps", NULL);
+    goto done;
+  }
+  for (size_t l = 0; l < f->line_count; l++) {
+    const FlexLine * ln = &f->lines[l];
+    const FlexItem * last = NULL;
+    lines[l].cross.start = glay_unit_add(cross_start, ln->cpos, &clamped);
+    lines[l].cross.end = glay_unit_add(lines[l].cross.start, ln->cross, &clamped);
+    lines[l].first = n;
+    for (size_t i = ln->first; i < ln->first + ln->count; i++) {
+      const FlexItem * it = &f->items[i];
+      if (is_out(f, it)) {
+        continue;
+      }
+      if (last) {
+        /* Between the items' margin boxes, from the main-start edge. */
+        GLAY_Unit from = glay_unit_add(last->pos, glay_unit_add(glay_unit_add(last->target, last->pb_main, &clamped),
+                                                      main_margins(f, last, &clamped), &clamped), &clamped);
+        GLAY_Unit to = it->pos;
+        if (f->reverse) {
+          const GLAY_Unit t = glay_unit_sub(f->inner, from, &clamped);
+          from = glay_unit_sub(f->inner, to, &clamped);
+          to = t;
+        }
+        gaps[n].start = glay_unit_add(main_start, from, &clamped);
+        gaps[n++].end = glay_unit_add(main_start, to, &clamped);
+      }
+      last = it;
+    }
+    lines[l].count = n - lines[l].first;
+  }
+  {
+    const GLAY_GapSpan main = {main_start, glay_unit_add(main_start, f->inner, &clamped)};
+    r = glay__gaps_flex(a, lines, f->line_count, gaps, main, f->column, f->wrap_reverse, out, error);
+  }
+done:
+  a->free_fn(a->ctx, lines);
+  a->free_fn(a->ctx, gaps);
+  return r;
+}

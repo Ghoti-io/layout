@@ -33,6 +33,7 @@
 #include "../core/fragment_internal.h"
 #include "paint_internal.h"
 
+#include <ghoti.io/layout/gaps.h>
 #include <ghoti.io/layout/paint.h>
 
 #include <math.h>
@@ -85,7 +86,7 @@ typedef struct PFrag {
   bool line;
 } PFrag;
 
-typedef enum EntryKind { ENTRY_DECORATIONS, ENTRY_CONTENT, ENTRY_TEXT, ENTRY_UNIT } EntryKind;
+typedef enum EntryKind { ENTRY_DECORATIONS, ENTRY_GAPS, ENTRY_CONTENT, ENTRY_TEXT, ENTRY_UNIT } EntryKind;
 
 typedef struct Entry {
   size_t unit;    /* whose it is */
@@ -855,6 +856,13 @@ static bool entry(Make * m, size_t unit, GLAY_PaintPhase phase, EntryKind kind, 
   return true;
 }
 
+/* The rules in the gaps of fragment `i`, right after its decorations: they are drawn in its content's chain. */
+static bool gap_entry(Make * m, size_t unit, GLAY_PaintPhase phase, size_t carrier, size_t order, size_t i) {
+  const PFrag * f = &m->frags[i];
+  return !glay_fragment_gaps(f->f) ||
+         entry(m, unit, phase, ENTRY_GAPS, carrier, order, i, f->box, f->content, f->x, f->y, f->width, f->height);
+}
+
 /* An entry of fragment `i`, a box's. */
 static bool own_entry(Make * m, size_t unit, GLAY_PaintPhase phase, EntryKind kind, size_t carrier, size_t order, size_t i) {
   const PFrag * f = &m->frags[i];
@@ -875,6 +883,9 @@ static bool box_entries(Make * m, size_t i) {
     if (b->styled && !own_entry(m, self, GLAY_PAINT_PHASE_ROOT, ENTRY_DECORATIONS, i, self, i)) {
       return false;
     }
+    if (!gap_entry(m, self, GLAY_PAINT_PHASE_ROOT, i, self, i)) {
+      return false;
+    }
     if (b->replaced && !own_entry(m, self, GLAY_PAINT_PHASE_CONTENT, ENTRY_CONTENT, i, self, i)) {
       return false;
     }
@@ -891,9 +902,15 @@ static bool box_entries(Make * m, size_t i) {
     if (b->styled && !own_entry(m, unit, GLAY_PAINT_PHASE_CONTENT, ENTRY_DECORATIONS, f->parent, self, i)) {
       return false;
     }
+    if (!gap_entry(m, unit, GLAY_PAINT_PHASE_CONTENT, f->parent, self, i)) {
+      return false;
+    }
     return !b->replaced || own_entry(m, unit, GLAY_PAINT_PHASE_CONTENT, ENTRY_CONTENT, f->parent, self, i);
   }
   if (b->styled && !own_entry(m, unit, GLAY_PAINT_PHASE_BLOCKS, ENTRY_DECORATIONS, i, self, i)) {
+    return false;
+  }
+  if (!gap_entry(m, unit, GLAY_PAINT_PHASE_BLOCKS, i, self, i)) {
     return false;
   }
   return !b->replaced || own_entry(m, unit, GLAY_PAINT_PHASE_CONTENT, ENTRY_CONTENT, i, self, i);
@@ -938,7 +955,8 @@ static bool read_entries(Make * m) {
   }
   if (m->frags[0].box != NONE && m->root_box == m->frags[0].box) {
     /* An embedded layout's root fragment is the root element's. */
-    if (!own_entry(m, m->root_box, GLAY_PAINT_PHASE_ROOT, ENTRY_DECORATIONS, 0, m->root_box, 0)) {
+    if (!own_entry(m, m->root_box, GLAY_PAINT_PHASE_ROOT, ENTRY_DECORATIONS, 0, m->root_box, 0) ||
+        !gap_entry(m, m->root_box, GLAY_PAINT_PHASE_ROOT, 0, m->root_box, 0)) {
       return false;
     }
   }
@@ -1074,6 +1092,7 @@ static bool used_margins(Make * m, const GLAY_UsedEdges * used) {
 
 static bool put_entry(Make * m, const Entry * e) {
   GLAY_PaintKind kind = e->kind == ENTRY_DECORATIONS ? GLAY_PAINT_DECORATIONS
+                        : e->kind == ENTRY_GAPS      ? GLAY_PAINT_GAPS
                         : e->kind == ENTRY_TEXT      ? GLAY_PAINT_TEXT
                                                      : GLAY_PAINT_CONTENT;
   return item(m, kind, (GLAY_PaintPhase)e->phase, 0, e->box, m->frags[e->frag].f, e->node,

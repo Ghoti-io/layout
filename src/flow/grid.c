@@ -2759,3 +2759,68 @@ size_t glay__grid_baseline_item(const GLAY_Grid * g, bool last, bool * item_last
   }
   return (size_t)-1;
 }
+
+/* ---- gaps (CSS Gap Decorations 1) ---- */
+
+GLAY_Result glay__grid_gaps(const GLAY_Grid * g, const GLAY_Allocator * a, GLAY_Unit inline_start, GLAY_Unit block_start,
+    uint64_t limit, GLAY_FragmentGaps ** out, GLAY_Error * error) {
+  const GLAY_Unit origin[2] = {inline_start, block_start};
+  bool clamped = false; /* (what saturates here has saturated in the items' own places) */
+  GLAY_GapSpan * gutters[2] = {NULL, NULL}, extent[2];
+  uint32_t * live[2] = {NULL, NULL}; /* how many tracks before each one hold their place */
+  GLAY_GapArea * areas = NULL;
+  size_t count[2] = {0, 0};
+  GLAY_Result r = GLAY_ERR_OOM;
+  *out = NULL;
+  if (g->refused || !g->extent.tracks[0] || !g->extent.tracks[1]) {
+    return GLAY_OK;
+  }
+  if (g->count && !(areas = (GLAY_GapArea *)a->malloc_fn(a->ctx, g->count * sizeof *areas))) {
+    goto oom;
+  }
+  for (int x = 0; x < 2; x++) {
+    const uint32_t tracks = g->extent.tracks[x];
+    uint32_t n = 0;
+    extent[x] = (GLAY_GapSpan){origin[x], origin[x]};
+    if (!(gutters[x] = (GLAY_GapSpan *)a->malloc_fn(a->ctx, (size_t)tracks * sizeof *gutters[x])) ||
+        !(live[x] = (uint32_t *)a->malloc_fn(a->ctx, ((size_t)tracks + 1) * sizeof *live[x]))) {
+      goto oom;
+    }
+    for (uint32_t t = 0; t < tracks; t++) {
+      live[x][t] = n;
+      if (g->tracks[x][t].collapsed) {
+        continue; /* the gutters on either side of it are one (CSS Grid 2, 7.2.3.2) */
+      }
+      const GLAY_Unit start = glay_unit_add(origin[x], g->start[x][t], &clamped);
+      if (n) {
+        gutters[x][n - 1] = (GLAY_GapSpan){extent[x].end, start};
+      }
+      else {
+        extent[x].start = start;
+      }
+      extent[x].end = glay_unit_add(start, g->size[x][t], &clamped);
+      n++;
+    }
+    live[x][tracks] = n;
+    if (!n) {
+      r = GLAY_OK; /* every track collapsed: there is nothing between them */
+      goto done;
+    }
+    count[x] = n - 1;
+    for (size_t i = 0; i < g->count; i++) {
+      areas[i].start[x] = live[x][g->areas[i].start[x]];
+      areas[i].end[x] = live[x][g->areas[i].end[x]]; /* (an item's tracks are not empty, so none collapses) */
+    }
+  }
+  r = glay__gaps_grid(a, (const GLAY_GapSpan * const *)gutters, count, extent, areas, g->count, limit, out, error);
+  goto done;
+oom:
+  grid_fail(error, r, "Out of memory recording a container's gaps", NULL);
+done:
+  for (int x = 0; x < 2; x++) {
+    a->free_fn(a->ctx, gutters[x]);
+    a->free_fn(a->ctx, live[x]);
+  }
+  a->free_fn(a->ctx, areas);
+  return r;
+}

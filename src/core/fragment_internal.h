@@ -31,6 +31,7 @@
 #define GHOTI_IO_GLAY_FRAGMENT_INTERNAL_H
 
 #include <ghoti.io/layout/fragment.h>
+#include <ghoti.io/layout/gaps.h>
 #include <ghoti.io/layout/macros.h>
 #include <ghoti.io/markup/css/css_computed.h>
 
@@ -119,6 +120,10 @@ void glay__fragment_builder_children_overflow(GLAY_FragmentBuilder * builder, GL
    fragment as a fieldset with a rendered legend (glay_fragment_fieldset()). */
 void glay__fragment_builder_set_child_unscrolled(GLAY_FragmentBuilder * builder, size_t index);
 void glay__fragment_builder_set_fieldset(GLAY_FragmentBuilder * builder, const GLAY_FragmentFieldset * fieldset);
+
+/** Give the fragment its gaps (glay_fragment_gaps()): one allocation of the builder's allocator, which it takes, in place
+    of any it had. NULL takes them away. */
+void glay__fragment_builder_set_gaps(GLAY_FragmentBuilder * builder, GLAY_FragmentGaps * gaps);
 /* The same for a scroll container whose scroll origin is `origin`, in its logical coordinates: a child whose border box is
    wholly within its unreachable scrollable overflow region, before the origin in either axis, adds nothing (CSS Overflow
    3, 3.3). `end` (NULL: none) is where that region begins past the content in an axis whose origin is at its end: a
