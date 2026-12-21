@@ -4763,6 +4763,14 @@ synthesized from its border box. In the space a box is laid out in, which is in
 the containing block's flow, an orthogonal box's own inline size is the block
 axis's and the block size a flex container imposes on it the inline axis's.
 
+**Fieldsets.** HTML lays a fieldset's rendered legend (its first `legend`
+child that is neither floated nor absolutely positioned) in the fieldset's
+block-start border, shrunk to fit, and takes the rest as an anonymous content
+box whose baselines are the fieldset's. That is not built, in a flex container
+or out of one: the legend is refused by name, and the reporting form lays it out
+as an ordinary block, which makes the fieldset taller by the border's width and
+gives it the legend's first baseline.
+
 **Alignment.** `justify-content` packs the items of a line, in the main axis,
 after the auto margins have taken the free space: `start`, `end`, `center`,
 `flex-start`, `flex-end`, `left` and `right` (which are the start or end of the

@@ -1822,6 +1822,31 @@ static bool svg_root_element(const GLAY_Context * c, GLAY_Node n) {
          strcmp(name, "svg") == 0;
 }
 
+/* The HTML Standard's "rendered legend" (15.3.13): a fieldset's first `legend` child that is neither floated nor absolutely
+   positioned is laid in the fieldset's block-start border, out of its content. Layout does not build it, so it is refused
+   where its box is made, and the reporting form lays it out as an ordinary block. */
+static GLAY_Result legend_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style,
+    GLAY_Error * error) {
+  const GLAY_StyledTree * t = c->tree;
+  const GMARK_CSS_Value * pos;
+  GLAY_Node up, k;
+  if (pseudo != GLAY_PSEUDO_NONE || !html_named(c, n, "legend") || (up = t->parent(t->user, n)) == NULL ||
+      !html_named(c, up, "fieldset")) {
+    return GLAY_OK;
+  }
+  for (k = t->first_child(t->user, up); k && k != n; k = t->next_sibling(t->user, k)) {
+    if (html_named(c, k, "legend")) {
+      return GLAY_OK; /* (a floated or positioned first one hands the part on, which is not told apart: rare) */
+    }
+  }
+  pos = gmark_css_computed_root(style, c->inl.p.position);
+  if (!glay__is_keyword(gmark_css_computed_root(style, c->inl.p.float_), "none") || glay__is_keyword(pos, "absolute") ||
+      glay__is_keyword(pos, "fixed")) {
+    return GLAY_OK;
+  }
+  return refuse(c, n, pseudo, "a fieldset's rendered legend", "6", error);
+}
+
 /* `container-type` and `container-name` (CSS Conditional 5, 5.1 and 5.2) on any element: what makes a query container
    is markup's to read, and its box's containment is the box's (containment_check()). A tree without the container
    callbacks cannot be given the boxes, so a query container in one is refused (step `-`: the caller decides what its
@@ -2234,6 +2259,10 @@ placed:
     goto done;
   }
   if ((r = query_container_check(c, n, pseudo, style, error)) != GLAY_OK) {
+    goto done;
+  }
+  if (display.kind != GLAY_DISPLAY_NONE && display.kind != GLAY_DISPLAY_CONTENTS &&
+      (r = legend_check(c, n, pseudo, style, error)) != GLAY_OK) {
     goto done;
   }
   /* CSS Generated Content for Paged Media, running elements: `position: running()` takes the box out of the flow to set

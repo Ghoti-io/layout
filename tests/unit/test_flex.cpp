@@ -514,6 +514,23 @@ TEST(Flex, MaxFlexItems) {
   }
 }
 
+// HTML lays a fieldset's legend in its block-start border, which is not built: laid out as an ordinary block the fieldset
+// is too tall by the border (63.5px where both browsers give 61.5px), so it is refused. A floated legend is an ordinary one.
+TEST(Flex, AFieldsetsRenderedLegendIsRefused) {
+  for (bool floated : {false, true}) {
+    Page p(std::string("<fieldset><legend") + (floated ? " style='float:left'" : "") + ">X</legend>X</fieldset>", kBase);
+    Context cx(p);
+    GLAY_Environment env = viewport();
+    GLAY_LayoutResult * res = nullptr;
+    GLAY_Error e{};
+    GLAY_Result r = glay_context_layout(cx.c, &env, &res, &e);
+    glay_layout_result_unref(res);
+    EXPECT_EQ(r, GLAY_ERR_UNSUPPORTED) << floated;
+    ASSERT_NE(e.field, nullptr) << floated;
+    EXPECT_EQ(std::string(e.field).find("rendered legend") != std::string::npos, !floated) << e.field;
+  }
+}
+
 // What is not built is refused by name, never laid out wrongly.
 TEST(Flex, UnbuiltFeaturesAreRefused) {
   struct Case {
