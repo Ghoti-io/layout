@@ -37,6 +37,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <map>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -70,10 +71,10 @@ struct Face {
 };
 
 inline const GFNT_Face * pinned(const std::string & name) {
-  static std::map<std::string, Face *> kept; // until the process ends
-  Face *& f = kept[name];
+  static std::map<std::string, std::unique_ptr<Face>> kept; // until the process ends
+  std::unique_ptr<Face> & f = kept[name];
   if (!f) {
-    f = new Face("third_party/fonts/math/" + name);
+    f = std::make_unique<Face>("third_party/fonts/math/" + name);
   }
   return f->face;
 }
