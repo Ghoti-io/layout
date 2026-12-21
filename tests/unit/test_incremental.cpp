@@ -49,10 +49,15 @@ const char * const kSheet =
     ".ct{contain:size;height:15px} .cl{contain:layout paint} .cs{contain:strict;width:40px;height:40px}"
     ".cv{content-visibility:hidden} .tf{transform:rotate(45deg)} .tr{translate:10px 5px} .p3{transform-style:preserve-3d;"
     "perspective:100px} .z{transform:translateZ(20px) rotateX(30deg)} .op{offset-path:ray(45deg);offset-distance:20px}"
-    ".n{display:none} .rb{display:ruby} .vr{writing-mode:vertical-rl;height:60px} .ib{display:inline-block}";
+    ".n{display:none} .rb{display:ruby} .vr{writing-mode:vertical-rl;height:60px} .ib{display:inline-block}"
+    ".fx{display:flex} .fc{display:flex;flex-direction:column;height:90px} .fw{display:flex;flex-wrap:wrap-reverse;width:70px}"
+    ".fb{display:flex;align-items:last baseline;height:50%} .fs{display:flex;flex-direction:column-reverse;overflow:auto;height:25px}"
+    ".g{flex:1 1 30%;order:-1} .h{align-self:center;margin:auto} .i{aspect-ratio:2;height:40%} .mx{width:max-content}"
+    ".pl{padding-left:10%} .vc{visibility:collapse}";
 
 const char * const kClasses[] = {"", "cq", "cqs", "w1", "w2", "w3", "w4", "w5", "cq w1", "cq w2", "cq w4", "cq w5",
-    "cqs w3", "lc", "ov", "oh", "ct", "cl", "cs", "cv", "tf", "tr", "p3", "z", "op", "n", "rb", "vr", "ib"};
+    "cqs w3", "lc", "ov", "oh", "ct", "cl", "cs", "cv", "tf", "tr", "p3", "z", "op", "n", "rb", "vr", "ib", "fx", "fc",
+    "fw", "fb", "fs", "g", "h", "i", "fx mx", "fc w2", "fx pl", "g pl", "vc", "fx cq"};
 
 const char * const kTexts[] = {"X", "XX XXXX XX", "XXXXXXXXXXXXXXXXXXXX", " ", "XX XX XX XX XX XX XX XX XX"};
 

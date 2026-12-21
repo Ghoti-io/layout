@@ -212,6 +212,14 @@ TEST(Depth, NestedInlineBlocks) {
   lay_chain("#a{display:inline-block}", {"#a"}, 20);
 }
 
+TEST(Depth, NestedColumnFlexContainers) {
+  lay_chain("#a{display:flex;flex-direction:column}", {"#a"}, 800);
+}
+
+TEST(Depth, NestedRowFlexContainers) {
+  lay_chain("#a{display:flex;align-items:baseline}", {"#a"}, 0);
+}
+
 TEST(Depth, NestedInlineBoxes) {
   lay_chain("#a{display:inline}", {"#a"}, 20);
 }
@@ -251,7 +259,8 @@ static double chain_seconds(const std::string & sheet, size_t depth) {
 // The shallow end is deep enough for such a walk to be a third of the time already.
 TEST(Depth, LayoutTimeGrowsAsTheDepthDoes) {
   for (const char * sheet : {"#a{display:block}", "#a{display:inline}", "#a{display:inline;position:relative;left:1px}",
-           "#a{display:inline;position:sticky;left:0}"}) {
+           "#a{display:inline;position:sticky;left:0}",
+           "#a{display:flex;flex-direction:column}", "#a{display:flex}"}) {
     double shallow = chain_seconds(sheet, kDepth / 12);
     EXPECT_LT(chain_seconds(sheet, kDepth / 12 * 8), 16 * shallow) << sheet << ": " << shallow << " s at the shallow end";
   }
