@@ -90,6 +90,9 @@ GLAY_Result glay__fragment_sticky_ramps(const GLAY_Fragment * scroller, const GL
    others, as one box. Marks of one child are given outermost first. */
 GLAY_Result glay__fragment_builder_mark_sticky(GLAY_FragmentBuilder * builder, size_t index, const GLAY_StickyMark * mark,
     const GLAY_Box * piece_of, GLAY_Error * error);
+/* The sticky box marked last has the containing block `area`, in the fragment being built, and not the nearest content
+   box (a grid item's is its grid area). */
+void glay__fragment_builder_set_sticky_area(GLAY_FragmentBuilder * builder, const GLAY_LogicalRect * area);
 /* Child `index` is in a sticky inline box whose own fragment is the earlier child `of`: it is shifted with it. */
 GLAY_Result glay__fragment_builder_follow_sticky(GLAY_FragmentBuilder * builder, size_t index, size_t of,
     GLAY_Error * error);

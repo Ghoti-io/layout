@@ -241,6 +241,38 @@ TEST(GridPlacement, Limits) {
   EXPECT_EQ(p.field, "max_grid_cells");
 }
 
+// The lines an absolutely positioned box names (CSS Grid 2, 9.1), of a grid of 4 explicit columns, A B A B A, with one
+// implicit track before them and two after: lines -1 to 6 counted from the first explicit one.
+TEST(GridPlacement, LinesOfAnAbsolutelyPositionedBox) {
+  const GLAY_Allocator * a = glay_allocator_default();
+  GLAY_GridLines lines{};
+  GLAY_Error e{};
+  lines.explicit_tracks = 4;
+  for (int i = 0; i < 5; i++) {
+    ASSERT_EQ(glay__grid_names_add(a, &lines.names, i % 2 ? "B" : "A", 1, i, 1000, &e), GLAY_OK);
+  }
+  glay__grid_names_sort(&lines.names);
+  const struct {
+    const char * start;
+    const char * end;
+    const char * want;
+  } cases[] = {{"auto", "auto", "auto auto"}, {"2", "4", "1 3"}, {"2", "auto", "1 auto"}, {"auto", "2", "auto 1"},
+      {"span 2", "auto", "auto auto"}, {"auto", "span 2", "auto auto"}, {"span 2", "span 2", "auto auto"},
+      {"2", "span 2", "1 3"}, {"span 2", "4", "1 3"}, {"4", "2", "1 3"}, {"3", "3", "2 3"},
+      {"7", "auto", "6 auto"}, {"8", "auto", "auto auto"}, {"-6", "auto", "-1 auto"}, {"-7", "auto", "auto auto"},
+      {"7", "7", "6 auto"}, {"9", "7", "6 auto"}, {"-9", "span 4", "auto 0"}, {"B", "A -1", "1 4"},
+      {"B 3", "auto", "5 auto"}, {"B 5", "auto", "auto auto"}, {"2", "span A", "1 2"},
+      {"2147483647", "span 2147483647", "auto auto"}, {"span 2147483647", "-2147483647", "auto auto"}};
+  for (const auto & c : cases) {
+    bool has[2];
+    int64_t at[2];
+    glay__grid_abspos_lines(&lines, Line(c.start).g, Line(c.end).g, -1, 6, has, at);
+    std::string got = (has[0] ? std::to_string(at[0]) : "auto") + " " + (has[1] ? std::to_string(at[1]) : "auto");
+    EXPECT_EQ(got, c.want) << c.start << " / " << c.end;
+  }
+  glay__grid_names_free(a, &lines.names);
+}
+
 namespace {
 
 // Lays out `body` in the lenient form (so refusals are listed) and collects the border boxes by element.
@@ -529,11 +561,6 @@ TEST(Grid, Refusals) {
     const char * feature;
   } cases[] = {
       {"grid-template-columns:subgrid;grid-auto-rows:10px", "", "grid-template: subgrid"},
-      {"overflow:hidden", "", "a scrolling grid container"},
-      {"contain:size", "", "containment of a grid container"},
-      {"margin-trim:block", "", "margin-trim on a grid container"},
-      {"", "position:sticky", "a sticky grid item"},
-      {"", "position:absolute", "an absolutely positioned child of a grid container"},
   };
   for (const auto & c : cases) {
     const std::string grid = *c.item ? "grid-template-columns:10px;grid-auto-rows:10px;" : "";
@@ -554,19 +581,66 @@ TEST(Grid, Refusals) {
   ASSERT_EQ(turned.status, GLAY_OK);
   ASSERT_FALSE(turned.cx.refused.features.empty());
   EXPECT_EQ(turned.cx.refused.features[0], "align-content: baseline on orthogonal grid items that share a column (6)");
-  // Grid placement of a box the grid positions.
-  const struct {
-    const char * body;
-    const char * feature;
-  } others[] = {{"<div class=g style='position:relative;grid-template-columns:10px;grid-auto-rows:10px'><div>"
-       "<div style='position:absolute;grid-column:1'></div></div></div>",
-          "grid placement of an absolutely positioned box (6)"}};
-  for (const auto & o : others) {
-    GridPage f(o.body);
-    ASSERT_EQ(f.status, GLAY_OK);
-    ASSERT_FALSE(f.cx.refused.features.empty()) << o.body;
-    EXPECT_EQ(f.cx.refused.features[0], o.feature) << o.body;
+}
+
+// CSS Grid 2, 9: a box a grid container is the containing block of is positioned in the area its lines name, `auto` ones
+// being the padding edges, and one with `auto` insets is where a sole item of that area would be.
+TEST(Grid, AbsolutelyPositionedBoxesInAreas) {
+  GridPage f("<div class=g style='position:relative;width:100px;padding:5px;border:1px solid;gap:2px;"
+             "grid-template-columns:20px 30px;grid-template-rows:10px 12px'>"
+             "<div><div id=in style='position:absolute;inset:0;grid-area:2/2/3/3'></div></div>"
+             "<div id=a style='position:absolute;inset:0;grid-area:1/2/2/3'></div>"
+             "<div id=b style='position:absolute;inset:0;grid-column:2/3'></div>"
+             "<div id=c style='position:absolute;inset:0;grid-column:auto/2;grid-row:9'></div>"
+             "<div id=d style='position:absolute;width:4px;height:4px;grid-area:2/2/3/3;place-self:center end'></div>"
+             "<div id=e style='position:absolute;width:4px;height:4px'></div></div>");
+  ASSERT_EQ(f.status, GLAY_OK);
+  EXPECT_TRUE(f.cx.refused.features.empty()) << f.cx.refused.features[0];
+  EXPECT_EQ(f.at("#in"), (Rect{px(28), px(18), px(30), px(12)}));
+  EXPECT_EQ(f.at("#a"), (Rect{px(28), px(6), px(30), px(10)}));
+  EXPECT_EQ(f.at("#b"), (Rect{px(28), px(1), px(30), px(34)}));
+  EXPECT_EQ(f.at("#c"), (Rect{px(1), px(1), px(25), px(34)}));
+  EXPECT_EQ(f.at("#d"), (Rect{px(54), px(22), px(4), px(4)}));
+  EXPECT_EQ(f.at("#e"), (Rect{px(1), px(1), px(4), px(4)}));
+  // The grid is no containing block: the content box is the static position, whatever lines the child names.
+  GridPage out("<div class=g style='width:100px;padding:5px;grid-template-columns:20px 30px;grid-template-rows:10px'>"
+               "<div id=a style='position:absolute;width:4px;height:4px;grid-column:2;justify-self:end'></div></div>");
+  ASSERT_EQ(out.status, GLAY_OK);
+  EXPECT_EQ(out.at("#a"), (Rect{px(101), px(5), px(4), px(4)}));
+}
+
+// CSS Containment 2, 3.2: a grid contained in size is as high as its tracks without its items, which are then laid out in
+// tracks they do size.
+TEST(Grid, SizeContainment) {
+  GridPage f("<div id=g class=g style='contain:size;grid-template-rows:10px auto;grid-auto-rows:50px;gap:3px'>"
+             "<div></div><div id=a style='height:20px'></div><div id=b></div></div>");
+  ASSERT_EQ(f.status, GLAY_OK);
+  EXPECT_TRUE(f.cx.refused.features.empty()) << f.cx.refused.features[0];
+  EXPECT_EQ(f.at("#g").h, px(13));
+  EXPECT_EQ(f.at("#a"), (Rect{0, px(13), px(300), px(20)}));
+  EXPECT_EQ(f.at("#b"), (Rect{0, px(36), px(300), px(50)}));
+}
+
+// CSS Overflow 3, 2.2: a scrolling grid's overflow holds its items' margin areas and its tracks, with its end padding.
+TEST(Grid, ScrollableOverflow) {
+  GridPage f("<div id=g class=g style='overflow:hidden;width:50px;height:20px;padding:4px;grid-template-columns:70px;"
+             "grid-template-rows:60px'><div style='height:10px'></div></div>");
+  ASSERT_EQ(f.status, GLAY_OK);
+  EXPECT_TRUE(f.cx.refused.features.empty()) << f.cx.refused.features[0];
+  GLAY_LogicalRect area{};
+  std::vector<const GLAY_Fragment *> todo(1, glay_layout_result_fragment(f.result));
+  while (!todo.empty()) {
+    const GLAY_Fragment * k = todo.back();
+    todo.pop_back();
+    if (glay_fragment_box(k) && glay_box_node(glay_fragment_box(k)) == f.p.el("#g")) {
+      ASSERT_TRUE(glay_fragment_scrolling_area(k, &area));
+    }
+    for (size_t i = 0; i < glay_fragment_child_count(k); i++) {
+      todo.push_back(glay_fragment_child(k, i));
+    }
   }
+  EXPECT_EQ(glay_unit_to_px(area.size.inline_size), 78);
+  EXPECT_EQ(glay_unit_to_px(area.size.block_size), 68);
 }
 
 namespace {

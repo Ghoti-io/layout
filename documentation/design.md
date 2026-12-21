@@ -440,7 +440,7 @@ by hand, in the same way.
 | `calc()` with a percentage or a layout-time size | 3 | resolved at use from markup's unresolved expression |
 | Line clamping and `text-overflow` | 3 | built (3.7): the clamp point, the suppressed content, the automatic clamp point and the block overflow ellipsis (§12, "Line clamping"); `text-overflow`'s marks (§12, "`text-overflow`"); `continue: discard` waits on fragmentation (7); a `text-overflow` mark judges a transformed atomic inline by where it is seen |
 | Container queries | 3 | built (3.8): size, scroll-state and style queries and `cq*` units answered from the boxes, laid out again until the answers settle, with markup's report of which styles read a container (§12, "Container queries"); the box of a replaced element or a generated one has nothing in it to query it, and the root is no scroll container (§12) |
-| Positioned layout, anchor positioning, sticky geometry, the top layer, stacking contexts, scroll markers and buttons | 4 | built (§12, "Positioning" and what follows it). The static position in a flex or grid container, grid-area containing blocks and flex and grid item stacking are flex and grid's (6); relative and sticky table parts, fragmented positioned boxes, a fixed box repeated on each page, `position: running()` and `::column` markers are step 7's |
+| Positioned layout, anchor positioning, sticky geometry, the top layer, stacking contexts, scroll markers and buttons | 4 | built (§12, "Positioning" and what follows it). The static position in a flex or grid container, grid-area containing blocks and flex and grid item stacking are built with flex and grid (§14); relative and sticky table parts, fragmented positioned boxes, a fixed box repeated on each page, `position: running()` and `::column` markers are step 7's |
 | CSSOM's resolved values that are used values, and the geometry of scroll and view progress timelines | 4 | built (§13); a grid's tracks with grid (6) |
 | Flex, grid and subgrid | 6 | |
 | Floats, clearance, exclusions, `shape-outside` | 7 | with layout-inline's exclusions in vertical writing modes and with text on both sides |
@@ -5307,11 +5307,35 @@ not from the container's own `width`, which a content size does not read.
 A grid fieldset's anonymous content box is the grid container; the rendered
 legend is no item and takes no `justify-items`.
 
-Refused by name until what answers them is built: `subgrid`; sticky items;
+*Absolutely positioned boxes.* A box whose containing block a grid container
+makes is placed in the area its `grid-*` properties name (CSS Grid 2,
+`#abspos-items`): lines of the implicit grid can be named and none are made, an
+`auto` line is the padding edge (in a scroll container too, of the scrollport and
+not the scrolled content, as both pinned browsers and CSS Positioned Layout have
+it), and a line that does not exist is `auto`. Lines in conflict are put in order
+before the ones that do not exist are dropped, which the text leaves open and the
+browsers do. The two edges of a gutter are different lines' edges, so each line
+has one place as an area's start and one as its end. The static position of the
+container's own child is that area; where another box is the containing block it
+is the content box, whatever lines the child names (`#static-position`). Both
+align the box by the grid's axes. The grid is kept until the container's
+absolutely positioned boxes are done.
+
+*Overflow.* The scrollable overflow holds the tracks, with the padding after them
+in a scroll container, and the items' margin areas, without it.
+
+*Containment.* A size-contained grid container is the size of its tracks with no
+items in them (CSS Containment 2, `#containment-size`), found by a run of the
+grid without its items; the items are then laid out in tracks they do size.
+
+*Sticky items* stay in their grid area, their containing block. Both pinned
+browsers let them move through the container's content box, against the text, so
+the corpus rules those values against both.
+
+Refused by name until what answers them is built: `subgrid`;
 `align-content: baseline` on vertical items that share a column of a horizontal
-grid, or the reverse; a scrolling or contained grid container and `margin-trim`;
-an absolutely positioned child and grid placement of an absolutely positioned
-box; a grid pseudo-element.
+grid, or the reverse; a line number given by a calculation; a
+grid pseudo-element.
 
 Placement allocates one bit a cell of the implicit grid and is held to
 `max_grid_tracks`, `max_grid_cells` and a work budget of four times the cell

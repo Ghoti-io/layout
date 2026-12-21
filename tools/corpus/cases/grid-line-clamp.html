@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-line-clamp</title>
+<meta name="spec" content="css-overflow-4 #line-clamp">
+<meta name="assert" content="a grid container's own content is not clamped, and its items' lines count toward no clamp around it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.g { display: grid; width: 60px; margin-bottom: 4px; } .c { width: 60px; margin-bottom: 4px; }
+</style>
+<div class=g id=a style="line-clamp:2;-webkit-line-clamp:2"><div id=a1>X X X X X X X X X X X X</div></div>
+<div class=g id=b style="grid-template-columns:30px 30px"><div id=b1 style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2">XX XX XX XX</div><div id=b2>X</div></div>
+<div class=c id=c style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2"><div class=g id=c1><div id=c2>XXXX XXXX XXXX</div></div><div id=c3>XXXX XXXX XXXX</div></div>

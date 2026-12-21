@@ -1,0 +1,30 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-scroll-overflow</title>
+<meta name="spec" content="css-grid-2 #overflow; css-overflow-3 #scrollable">
+<meta name="assert" content="a grid container's scrollable overflow holds its tracks, items or none, with its end padding past them.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.g { display: grid; position: relative; box-sizing: content-box; width: 90px; height: 40px; margin: 0 40px 4px; border: 2px solid; padding: 3px 5px 7px 9px; grid-template: 20px 30px / 40px 50px 60px; }
+.a { position: absolute; }
+.f { position: absolute; inset: 0; }
+.i { }
+.g { overflow: hidden; } .a { width: 12px; height: 6px; } .i { background: silver; }
+</style>
+<div class=g id=a style=""><div class=i id=a0 style=""></div><div class=i id=a1 style="grid-column:3;grid-row:2"></div></div>
+<div class=g id=b style="overflow:scroll"><div class=i id=b0 style=""></div><div class=i id=b1 style="grid-column:3;grid-row:2"></div></div>
+<div class=g id=c style="overflow:auto;height:85px"><div class=i id=c0 style=""></div><div class=i id=c1 style="grid-column:3;grid-row:2"></div></div>
+<div class=g id=d style="grid-template:200px/300px"><div class=i id=d0 style=""></div><div class=i id=d1 style="grid-column:3;grid-row:2"></div></div>
+<div class=g id=e style="grid-template:none;grid-auto-rows:70px;grid-auto-columns:110px"><div class=i id=e0 style=""></div><div class=i id=e1 style="grid-column:3;grid-row:2"></div></div>
+<div class=g id=f style="direction:rtl"><div class=i id=f0 style=""></div><div class=i id=f1 style="grid-column:3;grid-row:2"></div></div>
+<div class=g id=g style="writing-mode:vertical-rl"><div class=i id=g0 style=""></div><div class=i id=g1 style="grid-column:3;grid-row:2"></div></div>
+<div class=g id=h style="gap:30px"><div class=i id=h0 style=""></div><div class=i id=h1 style="grid-column:3;grid-row:2"></div></div>
+<div class=g id=i style="width:200px;height:auto"><div class=i id=i0 style=""></div><div class=i id=i1 style="grid-column:3;grid-row:2"></div></div>
+<div class=g id=j style="width:auto;height:auto"><div class=i id=j0 style=""></div><div class=i id=j1 style="grid-column:3;grid-row:2"></div></div>
+<div class=g id=k style="width:max-content;height:max-content"><div class=i id=k0 style=""></div><div class=i id=k1 style="grid-column:3;grid-row:2"></div></div>
+<div class=g id=l style="padding:0"><div class=i id=l0 style=""></div><div class=i id=l1 style="grid-column:3;grid-row:2"></div></div>
+<div class=g id=m style="overflow:clip"><div class=i id=m0 style=""></div><div class=i id=m1 style="grid-column:3;grid-row:2"></div></div>
+<div class=g id=n style="overflow:auto;width:190px;height:55px"><div class=i id=n0 style=""></div><div class=i id=n1 style="grid-column:3;grid-row:2"></div></div>
+<div class=g id=x1 style="grid-template:200px/300px"></div><div class=g id=x2><div id=x3 style="width:400px;height:20px;margin:5px"></div></div><div class=g id=x4><div id=x5 style="position:relative;left:300px"></div></div><div class=g id=x6><div id=x7 style="margin:0 -30px -90px 0"></div></div><div id=z style="overflow:hidden;width:60px;height:40px"><div class=g id=z1 style="overflow:visible;width:20px;height:20px;margin:0;padding:0;border:0"><div id=z2></div></div></div><div id=w style="overflow:hidden;width:60px;height:40px"><div class=g id=w1 style="overflow:visible;margin:0;padding:0;border:0;width:20px;height:20px;grid-template:80px/90px"></div></div>

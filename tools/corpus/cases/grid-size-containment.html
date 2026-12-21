@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-size-containment</title>
+<meta name="spec" content="css-contain-2 #containment-size; css-sizing-4 #intrinsic-size-override">
+<meta name="assert" content="a size-contained grid container is sized as if it had no items, by its fixed tracks or its contain-intrinsic size, and then lays them out in that size.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.g { display: grid; border: 1px solid; margin-bottom: 3px; } .g > div { background: silver; } .o { height: 100px; }
+</style>
+<div class=o><div class=g id=a style="contain:size"><div id=a0 style="width:50px;height:30px"></div><div id=a1>XXX</div></div></div>
+<div class=o><div class=g id=b style="contain:size;width:max-content"><div id=b0 style="width:50px;height:30px"></div><div id=b1>XXX</div></div></div>
+<div class=o><div class=g id=c style="contain:size;width:max-content;grid-template:20px 1fr/40px auto"><div id=c0 style="width:50px;height:30px"></div><div id=c1>XXX</div></div></div>
+<div class=o><div class=g id=d style="contain:size;grid-template:auto auto/auto auto;contain-intrinsic-size:100px 80px;width:min-content"><div id=d0 style="width:50px;height:30px"></div><div id=d1>XXX</div></div></div>
+<div class=o><div class=g id=e style="contain:size;grid-template:1fr 2fr/1fr 2fr;contain-intrinsic-size:90px;width:max-content"><div id=e0 style="width:50px;height:30px"></div><div id=e1>XXX</div></div></div>
+<div class=o><div class=g id=f style="contain:size;height:70px;width:70px"><div id=f0 style="width:50px;height:30px"></div><div id=f1>XXX</div></div></div>
+<div class=o><div class=g id=g style="contain:inline-size;width:max-content"><div id=g0 style="width:50px;height:30px"></div><div id=g1>XXX</div></div></div>
+<div class=o><div class=g id=h style="contain:inline-size;width:max-content;grid-template-columns:40px auto"><div id=h0 style="width:50px;height:30px"></div><div id=h1>XXX</div></div></div>
+<div class=o><div class=g id=i style="contain:inline-size;contain-intrinsic-width:70px;width:max-content"><div id=i0 style="width:50px;height:30px"></div><div id=i1>XXX</div></div></div>
+<div class=o><div class=g id=j style="contain:size;min-height:50px;grid-template:auto auto/60px"><div id=j0 style="width:50px;height:30px"></div><div id=j1>XXX</div></div></div>
+<div class=o><div class=g id=k style="contain:size;max-height:50px;contain-intrinsic-height:90px;align-content:end"><div id=k0 style="width:50px;height:30px"></div><div id=k1>XXX</div></div></div>
+<div class=o><div class=g id=l style="contain:size;grid-template-columns:repeat(auto-fill,20px);width:max-content;min-width:70px"><div id=l0 style="width:50px;height:30px"></div><div id=l1>XXX</div></div></div>
+<div class=o><div class=g id=m style="contain:size;width:min-content;contain-intrinsic-size:60px 40px;justify-content:center;align-content:center"><div id=m0 style="width:50px;height:30px"></div><div id=m1>XXX</div></div></div>
+<div class=o><div class=g id=n style="contain:strict;width:max-content"><div id=n0 style="width:50px;height:30px"></div><div id=n1>XXX</div></div></div>
+<div class=o><div class=g id=o style="contain:size;grid-template-rows:50% 50%;contain-intrinsic-height:60px"><div id=o0 style="width:50px;height:30px"></div><div id=o1>XXX</div></div></div>
+<div class=o><div class=g id=p style="contain:size;grid-template-rows:repeat(auto-fill,20px);min-height:70px;gap:4px"><div id=p0 style="width:50px;height:30px"></div><div id=p1>XXX</div></div></div>

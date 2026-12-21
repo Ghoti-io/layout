@@ -96,6 +96,8 @@ struct GLAY_Grid {
   GLAY_GridExtent extent;
   GLAY_Unit * start[2]; /* each track's start in the content box, */
   GLAY_Unit * size[2];  /* and its size (0 where it collapses) */
+  GLAY_Unit * edge[2];  /* each line's place as an area's start edge and then as its end edge: the two sides of its gutter */
+  GLAY_GridAxis axis[2]; /* the explicit grid */
   GLAY_GridTrack * tracks[2];
   GLAY_GridSizing * sizing[2]; /* each track's sizing function */
   const GMARK_CSS_Value * gap_value[2];
@@ -137,6 +139,8 @@ void glay__grid_free(const GLAY_Allocator * a, GLAY_Grid * g) {
   for (int x = 0; x < 2; x++) {
     a->free_fn(a->ctx, g->start[x]);
     a->free_fn(a->ctx, g->size[x]);
+    a->free_fn(a->ctx, g->edge[x]);
+    glay__grid_axis_free(a, &g->axis[x]);
     a->free_fn(a->ctx, g->tracks[x]);
     a->free_fn(a->ctx, g->sizing[x]);
   }
@@ -200,6 +204,21 @@ static void line_done(GLAY_GridLine * l) {
   if (l->kind == GLAY_GRID_LINE_AUTO && l->name) {
     l->kind = GLAY_GRID_LINE_IDENT;
   }
+}
+
+/* A box's four placement properties; false where one is a calculation. */
+static bool read_lines(const GLAY_FlowProps * p, const GLAY_Box * box, GLAY_GridItemLines * out) {
+  const GMARK_CSS_Property_Id ids[2][2] = {
+      {p->grid_column_start, p->grid_column_end}, {p->grid_row_start, p->grid_row_end}};
+  bool read = true;
+  memset(out, 0, sizeof *out);
+  for (int x = 0; x < 2; x++) {
+    read = read_line(computed(box, ids[x][0]), &out->start[x], 0) && read;
+    read = read_line(computed(box, ids[x][1]), &out->end[x], 0) && read;
+    line_done(&out->start[x]);
+    line_done(&out->end[x]);
+  }
+  return read;
 }
 
 /* A length or percentage against `basis` (NULL: none); false where it holds a percentage that has nothing to be of. */
@@ -347,6 +366,19 @@ static void place_tracks(GLAY_Grid * g, const GLAY_GridInput * in, int x, const 
     at = glay_unit_add(at, size, in->clamped);
   }
   g->total[x] = at;
+  /* The gutters on either side of a collapsed track coincide, so its lines are those of the tracks around it. */
+  const uint32_t count = g->extent.tracks[x];
+  at = glay_unit_from_raw(lead, in->clamped);
+  for (uint32_t t = 0; t <= count; t++) {
+    g->edge[x][2 * t + 1] = at;
+    if (t < count && !g->tracks[x][t].collapsed) {
+      at = glay_unit_add(g->start[x][t], g->size[x][t], in->clamped);
+    }
+  }
+  for (uint32_t t = count + 1; t-- > 0;) {
+    at = t < count && !g->tracks[x][t].collapsed ? g->start[x][t] : at;
+    g->edge[x][2 * t] = at;
+  }
 }
 
 /* Which items lie in a track of axis `x` that its items size. */
@@ -513,52 +545,8 @@ static const GLAY_Box * next_item(const GLAY_Box * b) {
   return b;
 }
 
-/* Whether `box`'s property `id` is one of the `count` keywords `words`, or has no value. */
-static bool is_one_of(const GLAY_Box * box, GMARK_CSS_Property_Id id, const char * const * words, size_t count) {
-  const GMARK_CSS_Value * v = glay__value_single(computed(box, id));
-  if (!v) {
-    return true;
-  }
-  for (size_t i = 0; i < count; i++) {
-    if (glay__is_keyword(v, words[i])) {
-      return true;
-    }
-  }
-  return false;
-}
-
-/* What the container asks that is not done here. */
-static void check_container(GLAY_Grid * g, const GLAY_GridInput * in) {
-  static const char * const none[] = {"none"};
-  static const char * const visible[] = {"visible"};
-  const GLAY_FlowProps * p = in->props;
-  const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(in->box);
-  if (!is_one_of(in->box, p->margin_trim, none, 1)) {
-    refuse_grid(g, "margin-trim on a grid container", "6");
-  }
-  if (!is_one_of(in->box, p->contain, none, 1) || !is_one_of(in->box, p->content_visibility, visible, 1)) {
-    refuse_grid(g, "containment of a grid container", "6");
-  }
-  if (glay__scroll_overflow(p, style, &in->flow, true) || glay__scroll_overflow(p, style, &in->flow, false)) {
-    refuse_grid(g, "a scrolling grid container", "6");
-  }
-  for (const GLAY_Box * b = glay_box_first_child(in->box); b; b = glay_box_next_sibling(b)) {
-    if (glay__box_out_of_flow(b) != GLAY_IN_FLOW) {
-      refuse_grid(g, "an absolutely positioned child of a grid container", "6");
-    }
-  }
-}
-
-/* What an item asks of its grid area that is not done here. */
-static void check_item(GLAY_Grid * g, const GLAY_GridInput * in, const GLAY_Box * box) {
-  const GLAY_FlowProps * p = in->props;
-  const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(box);
-  if (glay_box_anonymous(box) || !style) {
-    return;
-  }
-  if (glay__position(p, style) == GLAY_POSITION_STICKY) {
-    refuse_grid(g, "a sticky grid item", "6");
-  }
+static const GLAY_Box * first_item(const GLAY_GridInput * in) {
+  return in->no_items ? NULL : next_item(glay_box_first_child(in->box));
 }
 
 /* An item whose content takes part in baseline alignment with its row's, or an orthogonal item's with its column's (CSS Box
@@ -911,7 +899,6 @@ static GLAY_Result prepare(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridI
   if (!style) {
     return grid_fail(error, GLAY_ERR_INTERNAL, "A grid container has no style", NULL);
   }
-  check_container(g, in);
   g->zoom = zoom;
   read_content_align(g, in, style);
   for (int x = 0; x < 2; x++) {
@@ -1009,7 +996,7 @@ static GLAY_Result prepare(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridI
       dense = dense || glay__is_keyword(w, "dense");
     }
   }
-  for (const GLAY_Box * b = next_item(glay_box_first_child(in->box)); b; b = next_item(glay_box_next_sibling(b))) {
+  for (const GLAY_Box * b = first_item(in); b; b = next_item(glay_box_next_sibling(b))) {
     n++;
   }
   if (n && (!(g->items = (GridItem *)a->calloc_fn(a->ctx, n, sizeof *g->items)) ||
@@ -1020,7 +1007,7 @@ static GLAY_Result prepare(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridI
   }
   g->count = n;
   n = 0;
-  for (const GLAY_Box * b = next_item(glay_box_first_child(in->box)); b; b = next_item(glay_box_next_sibling(b))) {
+  for (const GLAY_Box * b = first_item(in); b; b = next_item(glay_box_next_sibling(b))) {
     GridItem * it = &g->items[n];
     it->box = b;
     it->doc = n++;
@@ -1037,7 +1024,6 @@ static GLAY_Result prepare(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridI
   }
   for (size_t i = 0; i < g->count; i++) {
     const GLAY_Box * b = g->items[i].box;
-    check_item(g, in, b);
     if ((r = read_self_align(in, &g->items[i], error)) != GLAY_OK) {
       goto done;
     }
@@ -1045,15 +1031,8 @@ static GLAY_Result prepare(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridI
     if (glay_box_anonymous(b)) {
       continue; /* "always auto-placed" */
     }
-    const GMARK_CSS_Property_Id ids[2][2] = {
-        {p->grid_column_start, p->grid_column_end}, {p->grid_row_start, p->grid_row_end}};
-    for (int x = 0; x < 2; x++) {
-      if (!read_line(computed(b, ids[x][0]), &lines[i].start[x], 0) ||
-          !read_line(computed(b, ids[x][1]), &lines[i].end[x], 0)) {
-        refuse_grid(g, "a grid line given by a calculation", "6");
-      }
-      line_done(&lines[i].start[x]);
-      line_done(&lines[i].end[x]);
+    if (!read_lines(p, b, &lines[i])) {
+      refuse_grid(g, "a grid line given by a calculation", "6");
     }
   }
   if (!g->refused) {
@@ -1129,6 +1108,10 @@ static GLAY_Result prepare(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridI
   }
   for (int x = 0; x < 2 && !g->refused; x++) {
     const uint32_t tracks = g->extent.tracks[x];
+    if (!(g->edge[x] = (GLAY_Unit *)a->calloc_fn(a->ctx, 2 * ((size_t)tracks + 1), sizeof *g->edge[x]))) {
+      r = grid_fail(error, GLAY_ERR_OOM, "Out of memory laying a grid container out", NULL);
+      goto done;
+    }
     if (!tracks) {
       continue;
     }
@@ -1179,8 +1162,7 @@ static GLAY_Result prepare(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridI
   }
 done:
   a->free_fn(a->ctx, lines);
-  glay__grid_axis_free(a, &axis[0]);
-  glay__grid_axis_free(a, &axis[1]);
+  memcpy(g->axis, axis, sizeof axis); /* an absolutely positioned box names its lines (glay__grid_abspos_area()) */
   return r;
 }
 
@@ -2707,9 +2689,43 @@ void glay__grid_item(const GLAY_Grid * g, size_t index, GLAY_FlexPlaced * out) {
   out->baselines = it->baselines;
 }
 
-void glay__grid_item_area(const GLAY_Grid * g, size_t index, GLAY_Unit * inline_size, GLAY_Unit * block_size) {
-  *inline_size = g->items[index].area_inline;
-  *block_size = g->items[index].area_block;
+void glay__grid_item_area(const GLAY_Grid * g, size_t index, GLAY_LogicalRect * area) {
+  area->offset.inline_offset = g->start[0][g->areas[index].start[0]];
+  area->offset.block_offset = g->start[1][g->areas[index].start[1]];
+  area->size.inline_size = g->items[index].area_inline;
+  area->size.block_size = g->items[index].area_block;
+}
+
+bool glay__grid_abspos_area(const GLAY_Grid * g, const GLAY_FlowProps * props, const GLAY_Box * box,
+    GLAY_LogicalOffset content, GLAY_LogicalRect * cb, bool * clamped) {
+  GLAY_GridItemLines lines;
+  GLAY_Unit * offset[2] = {&cb->offset.inline_offset, &cb->offset.block_offset};
+  GLAY_Unit * size[2] = {&cb->size.inline_size, &cb->size.block_size};
+  const GLAY_Unit origin[2] = {content.inline_offset, content.block_offset};
+  if (g->refused) {
+    return true;
+  }
+  const bool read = read_lines(props, box, &lines);
+  for (int x = 0; x < 2; x++) {
+    const int64_t before = g->extent.before[x];
+    bool has[2];
+    int64_t at[2];
+    glay__grid_abspos_lines(&g->axis[x].lines, lines.start[x], lines.end[x], -before, g->extent.tracks[x] - before, has, at);
+    GLAY_Unit from = *offset[x], to = glay_unit_add(*offset[x], *size[x], clamped);
+    if (has[0]) {
+      from = glay_unit_add(origin[x], g->edge[x][2 * (at[0] + before)], clamped);
+    }
+    if (has[1]) {
+      to = glay_unit_add(origin[x], g->edge[x][2 * (at[1] + before) + 1], clamped);
+    }
+    *offset[x] = from;
+    *size[x] = glay_unit_max_of(glay_unit_sub(to, from, clamped), glay_unit_zero());
+  }
+  return read;
+}
+
+GLAY_Unit glay__grid_end(const GLAY_Grid * g, int x) {
+  return g->refused ? glay_unit_zero() : g->edge[x][2 * (size_t)g->extent.tracks[x] + 1];
 }
 
 GLAY_Unit glay__grid_block_extent(const GLAY_Grid * g) {

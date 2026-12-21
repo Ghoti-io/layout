@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-abspos-areas</title>
+<meta name="spec" content="css-grid-2 #abspos-items; css-grid-2 #grid-placement-errors">
+<meta name="assert" content="the containing block of an absolutely positioned box is the grid area its lines name; an auto line is a padding edge, and so is a line that does not exist.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.g { display: grid; position: relative; box-sizing: content-box; width: 200px; height: 100px; margin: 0 40px 4px; border: 2px solid; padding: 3px 5px 7px 9px; grid-template: 20px 30px / 40px 50px 60px; }
+.a { position: absolute; }
+.f { position: absolute; inset: 0; }
+.i { }
+</style>
+<div class=g id=a style=""><div class=f id=a0 style=""></div><div class=f id=a1 style="grid-column:2"></div><div class=f id=a2 style="grid-column:2/3;grid-row:1"></div><div class=f id=a3 style="grid-column:1/-1;grid-row:1/-1"></div><div class=f id=a4 style="grid-column:auto/2"></div><div class=f id=a5 style="grid-column:3/auto;grid-row:2/auto"></div></div>
+<div class=g id=b style=""><div class=f id=b0 style="grid-column:span 2"></div><div class=f id=b1 style="grid-column:span 2/3"></div><div class=f id=b2 style="grid-column:2/span 2;grid-row:1/span 1"></div><div class=f id=b3 style="grid-column:2/span 3"></div><div class=f id=b4 style="grid-column:span 3/2"></div><div class=f id=b5 style="grid-column:span 2/span 2;grid-row:span 1"></div></div>
+<div class=g id=c style=""><div class=f id=c0 style="grid-column:5"></div><div class=f id=c1 style="grid-column:4"></div><div class=f id=c2 style="grid-column:-5"></div><div class=f id=c3 style="grid-column:-4"></div><div class=f id=c4 style="grid-column:5/2"></div><div class=f id=c5 style="grid-column:3/1;grid-row:3/2"></div><div class=f id=c6 style="grid-column:4/4"></div><div class=f id=c7 style="grid-column:2/2"></div><div class=f id=c8 style="grid-column:9/12"></div></div>
+<div class=g id=d style="gap:4px 6px"><div class=f id=d0 style="grid-column:2;grid-row:1"></div><div class=f id=d1 style="grid-column:2/4;grid-row:2"></div><div class=f id=d2 style="grid-column:auto/2;grid-row:auto/2"></div><div class=f id=d3 style="grid-column:2/auto;grid-row:2/auto"></div><div class=f id=d4 style="grid-column:4/auto"></div><div class=f id=d5 style="grid-column:auto/1"></div></div>
+<div class=g id=e style="justify-content:center;align-content:end;gap:4px"><div class=f id=e0 style="grid-column:2;grid-row:1"></div><div class=f id=e1 style="grid-column:1/-1;grid-row:1/-1"></div><div class=f id=e2 style="grid-column:auto/2"></div><div class=f id=e3 style="grid-row:2/auto"></div></div>
+<div class=g id=f style="height:110px;justify-content:space-between;align-content:space-evenly"><div class=f id=f0 style="grid-column:1;grid-row:1"></div><div class=f id=f1 style="grid-column:2;grid-row:2"></div><div class=f id=f2 style="grid-column:1/3"></div><div class=f id=f3 style="grid-column:3/auto"></div></div>
+<div class=g id=g style="grid-template:[r] 20px [s] 30px [r] / [x] 40px [y] 50px [x] 60px [y z]"><div class=f id=g0 style="grid-column:x/y"></div><div class=f id=g1 style="grid-column:x 2/y 2"></div><div class=f id=g2 style="grid-column:z"></div><div class=f id=g3 style="grid-column:nope"></div><div class=f id=g4 style="grid-column:nope/y"></div><div class=f id=g5 style="grid-column:x -1/auto"></div><div class=f id=g6 style="grid-column:span x/z"></div><div class=f id=g7 style="grid-column:2/span y"></div><div class=f id=g8 style="grid-column:x 3/auto"></div><div class=f id=g9 style="grid-row:r 2/auto"></div><div class=f id=g10 style="grid-column:1/nope 2"></div></div>
+<div class=g id=h style="grid-template:'p p q' 20px 'r . q' 30px / 40px 50px 60px"><div class=f id=h0 style="grid-area:p"></div><div class=f id=h1 style="grid-area:q"></div><div class=f id=h2 style="grid-area:r"></div><div class=f id=h3 style="grid-area:none"></div><div class=f id=h4 style="grid-column:p-start/q-end;grid-row:q"></div><div class=f id=h5 style="grid-column:q"></div></div>

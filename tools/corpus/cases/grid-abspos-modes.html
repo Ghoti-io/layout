@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-abspos-modes</title>
+<meta name="spec" content="css-grid-2 #abspos-items; css-writing-modes-4 #logical-to-physical">
+<meta name="assert" content="the lines follow the writing mode and direction of the grid while the insets stay physical.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.g { display: grid; position: relative; box-sizing: content-box; width: 200px; height: 100px; margin: 0 40px 4px; border: 2px solid; padding: 3px 5px 7px 9px; grid-template: 20px 30px / 40px 50px 60px; }
+.a { position: absolute; }
+.f { position: absolute; inset: 0; }
+.i { }
+.f { inset: 1px 2px 3px 4px; } .b { position: absolute; width: 12px; height: 6px; }
+</style>
+<div class=g id=a style="direction:rtl"><div class=f id=a0 style="grid-column:1;grid-row:2"></div><div class=f id=a1 style="grid-column:2/auto;grid-row:auto/2"></div><div class=b id=a2 style="grid-column:3;grid-row:1"></div><div class=b id=a3 style="grid-column:3;grid-row:1;right:1px;bottom:2px"></div><div class=b id=a4 style="grid-column:2;margin:auto;inset:0"></div><div class=a id=a5 style="grid-column:2;grid-row:1;width:50%;height:50%"></div><div class=a id=a6 style="grid-column:2;grid-row:1;padding:25%;margin:25% 0 0 25%"></div></div>
+<div class=g id=b style="writing-mode:vertical-rl"><div class=f id=b0 style="grid-column:1;grid-row:2"></div><div class=f id=b1 style="grid-column:2/auto;grid-row:auto/2"></div><div class=b id=b2 style="grid-column:3;grid-row:1"></div><div class=b id=b3 style="grid-column:3;grid-row:1;right:1px;bottom:2px"></div><div class=b id=b4 style="grid-column:2;margin:auto;inset:0"></div><div class=a id=b5 style="grid-column:2;grid-row:1;width:50%;height:50%"></div><div class=a id=b6 style="grid-column:2;grid-row:1;padding:25%;margin:25% 0 0 25%"></div></div>
+<div class=g id=c style="writing-mode:vertical-lr"><div class=f id=c0 style="grid-column:1;grid-row:2"></div><div class=f id=c1 style="grid-column:2/auto;grid-row:auto/2"></div><div class=b id=c2 style="grid-column:3;grid-row:1"></div><div class=b id=c3 style="grid-column:3;grid-row:1;right:1px;bottom:2px"></div><div class=b id=c4 style="grid-column:2;margin:auto;inset:0"></div><div class=a id=c5 style="grid-column:2;grid-row:1;width:50%;height:50%"></div><div class=a id=c6 style="grid-column:2;grid-row:1;padding:25%;margin:25% 0 0 25%"></div></div>
+<div class=g id=d style="writing-mode:vertical-rl;direction:rtl"><div class=f id=d0 style="grid-column:1;grid-row:2"></div><div class=f id=d1 style="grid-column:2/auto;grid-row:auto/2"></div><div class=b id=d2 style="grid-column:3;grid-row:1"></div><div class=b id=d3 style="grid-column:3;grid-row:1;right:1px;bottom:2px"></div><div class=b id=d4 style="grid-column:2;margin:auto;inset:0"></div><div class=a id=d5 style="grid-column:2;grid-row:1;width:50%;height:50%"></div><div class=a id=d6 style="grid-column:2;grid-row:1;padding:25%;margin:25% 0 0 25%"></div></div>
+<div class=g id=e style="direction:rtl;justify-content:center;gap:5px"><div class=f id=e0 style="grid-column:1;grid-row:2"></div><div class=f id=e1 style="grid-column:2/auto;grid-row:auto/2"></div><div class=b id=e2 style="grid-column:3;grid-row:1"></div><div class=b id=e3 style="grid-column:3;grid-row:1;right:1px;bottom:2px"></div><div class=b id=e4 style="grid-column:2;margin:auto;inset:0"></div><div class=a id=e5 style="grid-column:2;grid-row:1;width:50%;height:50%"></div><div class=a id=e6 style="grid-column:2;grid-row:1;padding:25%;margin:25% 0 0 25%"></div></div>
+<div class=g id=f style="writing-mode:sideways-lr"><div class=f id=f0 style="grid-column:1;grid-row:2"></div><div class=f id=f1 style="grid-column:2/auto;grid-row:auto/2"></div><div class=b id=f2 style="grid-column:3;grid-row:1"></div><div class=b id=f3 style="grid-column:3;grid-row:1;right:1px;bottom:2px"></div><div class=b id=f4 style="grid-column:2;margin:auto;inset:0"></div><div class=a id=f5 style="grid-column:2;grid-row:1;width:50%;height:50%"></div><div class=a id=f6 style="grid-column:2;grid-row:1;padding:25%;margin:25% 0 0 25%"></div></div>

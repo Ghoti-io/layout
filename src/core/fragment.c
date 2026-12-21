@@ -238,6 +238,8 @@ typedef struct Marked {
   size_t child, of;
   Mark * mark;
   const GLAY_Box * box;
+  bool has_area; /* glay__fragment_builder_set_sticky_area() */
+  GLAY_LogicalRect area;
 } Marked;
 
 static void mark_unref(Mark * m) {
@@ -2194,6 +2196,7 @@ static GLAY_Result marked_add(GLAY_FragmentBuilder * builder, size_t child, size
   builder->marked[builder->marked_count].of = of;
   builder->marked[builder->marked_count].mark = mark;
   builder->marked[builder->marked_count].box = box;
+  builder->marked[builder->marked_count].has_area = false;
   builder->marked_count++;
   return GLAY_OK;
 }
@@ -2220,6 +2223,11 @@ GLAY_Result glay__fragment_builder_follow_sticky(GLAY_FragmentBuilder * builder,
 GLAY_Result glay__fragment_builder_follow_inline(GLAY_FragmentBuilder * builder, size_t index, const GLAY_Box * box,
     GLAY_Error * error) {
   return marked_add(builder, index, SIZE_MAX, NULL, box, error);
+}
+
+void glay__fragment_builder_set_sticky_area(GLAY_FragmentBuilder * builder, const GLAY_LogicalRect * area) {
+  builder->marked[builder->marked_count - 1].has_area = true;
+  builder->marked[builder->marked_count - 1].area = *area;
 }
 
 void glay__fragment_builder_set_sticky_containing(GLAY_FragmentBuilder * builder) {
@@ -2417,6 +2425,7 @@ static bool sticky_gather(const GLAY_FragmentBuilder * builder, GLAY_Fragment * 
         if (m->mark) {
           e->mark = m->mark;
           e->as = m->box;
+          e->contained = m->has_area && area_of(&f->flow, f->size, &m->area, &e->containing);
           gcu_atomic_size_fetch_add(&e->mark->refs, 1);
         }
         else if (m->of != SIZE_MAX) {

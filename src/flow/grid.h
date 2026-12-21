@@ -119,6 +119,12 @@ GLAY_Result glay__grid_place(const GLAY_Allocator * a, const GLAY_GridLines line
     size_t count, bool column_flow, bool dense, uint64_t max_tracks, uint64_t max_cells, GLAY_GridArea * areas,
     GLAY_GridExtent * extent, GLAY_Error * error);
 
+/** The lines of the grid that an absolutely positioned box's placement in one axis names (CSS Grid 2, #abspos-items):
+    `at[0]` its start and `at[1]` its end, each only where `has` says so; the others are `auto`, a padding edge. The grid's
+    lines go from `first` to `last`; one outside them does not exist, and is `auto`. */
+void glay__grid_abspos_lines(const GLAY_GridLines * lines, GLAY_GridLine start, GLAY_GridLine end, int64_t first,
+    int64_t last, bool has[2], int64_t at[2]);
+
 /* ---- tracks ---- */
 
 typedef enum {
@@ -237,6 +243,7 @@ typedef struct GLAY_GridInput {
   GLAY_Unit min_block;
   bool has_max;
   GLAY_Unit max_block;
+  bool no_items; ///< Size the tracks as if there were no item (size containment).
   bool block_floor; ///< `content_block` comes through a preferred aspect ratio and the content is its minimum.
   const GLAY_Scrollport * scrollport;
   void (*absorb)(void * user, const GLAY_Dependencies * deps);
@@ -253,8 +260,15 @@ GLAY_Result glay__grid_run(GLAY_Grid ** state, GLAY_ModeStep * step, const GLAY_
 const char * glay__grid_refused(const GLAY_Grid * state, const char ** step);
 size_t glay__grid_count(const GLAY_Grid * state);
 void glay__grid_item(const GLAY_Grid * state, size_t index, GLAY_FlexPlaced * out);
-/** The size of item `index`'s grid area, which its percentage insets are of. */
-void glay__grid_item_area(const GLAY_Grid * state, size_t index, GLAY_Unit * inline_size, GLAY_Unit * block_size);
+/** Item `index`'s grid area in the content box, its containing block. */
+void glay__grid_item_area(const GLAY_Grid * state, size_t index, GLAY_LogicalRect * area);
+/** The containing block of the absolutely positioned `box` (CSS Grid 2, #abspos-items): `*cb`, the grid container's padding
+    box, is narrowed to the lines its placement properties name. `content` is the content box's origin in the same
+    coordinates. False when a line is a calculation, which names none. */
+bool glay__grid_abspos_area(const GLAY_Grid * state, const GLAY_FlowProps * props, const GLAY_Box * box,
+    GLAY_LogicalOffset content, GLAY_LogicalRect * cb, bool * clamped);
+/** Where the last track of axis `x` ends in the content box. */
+GLAY_Unit glay__grid_end(const GLAY_Grid * state, int x);
 /** The item the container's first (or `last`) baseline is taken from (CSS Grid 2, 10.6), and with `*item_last` whether it
     is that item's last baseline; `(size_t)-1` when there is no item. */
 size_t glay__grid_baseline_item(const GLAY_Grid * state, bool last, bool * item_last);

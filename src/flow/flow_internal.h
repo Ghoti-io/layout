@@ -620,6 +620,10 @@ void glay__containment_read(const GLAY_FlowProps * props, const GMARK_CSS_Comput
 GLAY_Result glay__contain_intrinsic(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, bool width,
     GLAY_Unit * out, bool * remembered, bool * clamped, GLAY_Error * error);
 
+/** Whether the box has no contain-intrinsic size in that axis: size containment then sizes it "as if empty". */
+bool glay__contain_empty(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Computed_Style * style,
+    bool width);
+
 /** The size the size containment of `box` (of `style`) takes in physical axis `width` or height: its
     `contain-intrinsic-*` length, or the element's last remembered size in that axis when the value is `auto`, the box
     skips its contents and the element has one (CSS Sizing 4, 5.2: "If auto is specified and the element has a last
@@ -987,7 +991,8 @@ typedef struct GLAY_OofSolve {
   const GLAY_Environment * environment;
   bool absolute, fixed;    ///< Which boxes it is the containing block of.
   bool scrolls;            ///< What passes the containing block's end sides can be scrolled to.
-  bool grid_cb;            ///< The holder is a grid container, whose grid areas placement properties name (CSS Grid 2, 9).
+  const struct GLAY_Grid * grid; ///< The holder is this grid container, whose lines placement properties name; or NULL.
+  GLAY_LogicalOffset grid_origin; ///< Its content box's origin, in the holder.
   bool viewport;           ///< It is the initial containing block, whose fixed boxes are fixed to the viewport.
   void * user;
   GLAY_OofRefuseFn refuse;

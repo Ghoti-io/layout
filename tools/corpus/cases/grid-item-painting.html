@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-item-painting</title>
+<meta name="spec" content="css-grid-2 #z-order; css-position-3 #painting-order">
+<meta name="assert" content="grid items paint in order-modified document order, atomically, and z-index applies to a static one; an absolutely positioned child paints by its own order in the tree.">
+<meta name="hit" content="5 5">
+<meta name="hit" content="30 30">
+<meta name="hit" content="5 55">
+<meta name="hit" content="25 55">
+<meta name="hit" content="25 105">
+<meta name="hit" content="5 155">
+<meta name="hit" content="25 155">
+<meta name="hit" content="25 225">
+<meta name="hit" content="35 225">
+<meta name="hit" content="25 255">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.g { display: grid; grid-template: 20px 20px / 20px 20px; width: 60px; margin-bottom: 10px; position: relative; } .g > * { background: silver; }
+</style>
+<div class=g id=a><div id=a1 style="grid-area:1/1/3/3;z-index:1"></div><div id=a2 style="grid-area:1/1"></div><div id=a3 style="grid-area:2/2;z-index:2"></div></div>
+<div class=g id=b><div id=b1 style="grid-area:1/1;order:2"></div><div id=b2 style="grid-area:1/1"></div><div id=b3 style="grid-area:1/2;z-index:-1"></div><div id=b4 style="grid-area:1/2"></div></div>
+<div class=g id=c><div id=c1 style="grid-area:1/1"><div id=c2 style="margin-left:15px;width:20px;height:10px"></div></div><div id=c3 style="grid-area:1/2"></div></div>
+<div class=g id=d><div id=d1 style="position:absolute;inset:0;grid-area:1/1;order:5"></div><div id=d2 style="grid-area:1/1;position:relative;order:-1"></div><div id=d3 style="grid-area:1/2;order:9"></div><div id=d4 style="position:absolute;inset:0;grid-area:1/2;z-index:-1"></div></div>
+<div class=g id=e style="overflow:hidden;width:30px;height:30px"><div id=e1 style="grid-area:2/2;width:50px"></div></div>
+<div class=g id=f><div id=f1 style="grid-area:1/1;z-index:auto"><div id=f2 style="position:relative;z-index:5;width:30px;height:10px"></div></div><div id=f3 style="grid-area:1/2;z-index:1"></div></div>

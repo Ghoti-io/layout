@@ -271,6 +271,38 @@ static Range resolve(const GLAY_GridLines * lines, GLAY_GridLine s, GLAY_GridLin
   return r;
 }
 
+void glay__grid_abspos_lines(const GLAY_GridLines * lines, GLAY_GridLine s, GLAY_GridLine e, int64_t first,
+    int64_t last, bool has[2], int64_t at[2]) {
+  GLAY_GridLine line[2] = {read_ident(lines, s, "-start"), read_ident(lines, e, "-end")};
+  /* The text does not say whether a line that does not exist becomes `auto` before or after conflicting lines are put in
+     order (8.3.1); both pinned browsers put them in order first, and give the second of two equal lines a span of 1. */
+  for (int i = 0; i < 2; i++) {
+    /* Held so that no sum overflows: past every track there can be, all lines are alike. */
+    const int64_t most = 4 * GLAY_GRID_LINE_LIMIT;
+    line[i].n = line[i].n > most ? most : line[i].n < -most ? -most : line[i].n;
+    has[i] = line[i].kind == GLAY_GRID_LINE_NUMBER;
+    at[i] = has[i] ? nth_line(lines, line[i].n, line[i].name, line[i].length) : 0;
+  }
+  for (int i = 0; i < 2; i++) {
+    if (line[i].kind == GLAY_GRID_LINE_SPAN && line[1 - i].kind == GLAY_GRID_LINE_NUMBER) {
+      at[i] = span_line(lines, at[1 - i], line[i].n, line[i].name, line[i].length, i == 1);
+      has[i] = true;
+      break;
+    }
+  }
+  if (has[0] && has[1]) {
+    if (at[0] > at[1]) {
+      const int64_t t = at[0];
+      at[0] = at[1];
+      at[1] = t;
+    }
+    at[1] += at[0] == at[1];
+  }
+  for (int i = 0; i < 2; i++) {
+    has[i] = has[i] && at[i] >= first && at[i] <= last;
+  }
+}
+
 /* ---- the occupied cells ---- */
 
 typedef struct Cells {
@@ -410,7 +442,7 @@ GLAY_Result glay__grid_place(const GLAY_Allocator * a, const GLAY_GridLines line
   Memo * memo = NULL;
   size_t memo_size = 0;
   Cells g;
-  int64_t low[2] = {0, 0}, high[2], widest = 1;
+  int64_t low[2] = {0, 0}, high[2], widest = count ? 1 : 0; /* a grid with no items has its explicit tracks alone */
   GLAY_Result r = GLAY_OK;
   memset(&g, 0, sizeof g);
   g.a = a;

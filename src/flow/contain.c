@@ -157,6 +157,20 @@ GLAY_Result glay__contain_intrinsic(const GLAY_FlowProps * props, const GMARK_CS
   return GLAY_OK;
 }
 
+bool glay__contain_empty(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Computed_Style * style,
+    bool width) {
+  const GLAY_BoxSkip * skip = glay__box_skip(box);
+  const GMARK_CSS_Value * v = gmark_css_computed_root(style, width ? props->contain_intrinsic_width : props->contain_intrinsic_height);
+  const size_t n = !v ? 0 : v->kind == GMARK_CSS_VAL_LIST ? v->child_count : 1;
+  for (size_t i = 0; i < n; i++) {
+    const GMARK_CSS_Value * p = v->kind == GMARK_CSS_VAL_LIST ? &v->children[i] : v;
+    if (glay__is_keyword(p, "auto") ? skip->skipping && skip->remembered : !glay__is_keyword(p, "none")) {
+      return false;
+    }
+  }
+  return true;
+}
+
 GLAY_Result glay__contain_used(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Computed_Style * style,
     bool width, GLAY_Unit * out, bool * clamped, GLAY_Error * error) {
   const GLAY_BoxSkip * skip = glay__box_skip(box);

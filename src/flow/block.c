@@ -311,6 +311,9 @@ typedef struct BlockLocal {
      baseline. Its paint containment is in `ov`, and its independence in `independent`. */
   bool contain_inline, contain_block, contain_layout, contain_paint;
   GLAY_Unit cis_inline, cis_block;
+  bool has_item_reach;
+  GLAY_Unit item_reach[2]; /* where the margin areas of a grid's items end, whose `inflow_*` is its tracks' end (inflow_rect()) */
+  bool empty_inline, empty_block; /* and has no contain-intrinsic size there: a grid container's is that of its tracks */
   /* Measuring: whether an `auto` scrollbar that scrolls the block axis shows at the box's max-content and min-content
      sizes, whose gutters (`bar_gutter`, in the inline axis) they then hold (measure_scrollbar()); `trial` is how far that
      has got (0 not started, 1 laid out at the max-content size, 2 at the min-content size, 3 done). */
@@ -1569,6 +1572,24 @@ static GLAY_Result oof_took(void * user, const GLAY_LayoutResult * res, GLAY_Err
   return refusals_take(l->allocator, l, res, error);
 }
 
+/* The rectangle from `from` to the content's end edges with the padding past them, and to the margin areas of a grid's items
+   without it: `place-content: end`, which the padding makes room for, aligns the grid's tracks (CSS Overflow 3,
+   #scrollable-overflow-calculation). */
+static GLAY_LogicalRect inflow_rect(BlockLocal * l, GLAY_LogicalOffset from) {
+  GLAY_LogicalRect r;
+  GLAY_Unit zero = glay_unit_zero();
+  GLAY_Unit ie = glay_unit_add(l->inflow_inline_end, l->padding.inline_end, &l->clamped);
+  GLAY_Unit be = glay_unit_add(l->inflow_block_end, l->padding.block_end, &l->clamped);
+  if (l->has_item_reach) {
+    ie = glay_unit_max_of(ie, l->item_reach[0]);
+    be = glay_unit_max_of(be, l->item_reach[1]);
+  }
+  r.offset = from;
+  r.size.inline_size = glay_unit_max_of(glay_unit_sub(ie, from.inline_offset, &l->clamped), zero);
+  r.size.block_size = glay_unit_max_of(glay_unit_sub(be, from.block_offset, &l->clamped), zero);
+  return r;
+}
+
 /* Ready the out-of-flow boxes the box is the containing block of, its size `l->size` known: its padding box, inside the
    scrollbar gutters (CSS Positioned Layout 3, 2.1; CSS Overflow 3). The others go on up with its answer. */
 static GLAY_Result oof_start(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
@@ -1609,19 +1630,18 @@ static GLAY_Result oof_start(const GLAY_BlockModeData * data, GLAY_ModeStep * st
   s->scrollport = &l->scrollport;
   s->environment = glay_step_space(step)->environment;
   s->scrolls = l->ov.scroll;
-  s->grid_cb = data->grid;
+  if (data->grid) {
+    s->grid = l->grid;
+    s->grid_origin.inline_offset = glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped);
+    s->grid_origin.block_offset = content_block_start(l);
+  }
   if (s->scrolls) {
     /* The scrollable containing block: the padding box, grown to the in-flow content and the end padding past it
        (css-position-4, "Scrollable Containing Block"). */
     s->extent = s->cb;
     s->has_extent = true;
     if (l->has_inflow) {
-      GLAY_LogicalRect in;
-      in.offset = s->cb.offset;
-      in.size.inline_size = glay_unit_max_of(glay_unit_sub(glay_unit_add(l->inflow_inline_end, l->padding.inline_end,
-          &l->clamped), in.offset.inline_offset, &l->clamped), zero);
-      in.size.block_size = glay_unit_max_of(glay_unit_sub(glay_unit_add(l->inflow_block_end, l->padding.block_end,
-          &l->clamped), in.offset.block_offset, &l->clamped), zero);
+      GLAY_LogicalRect in = inflow_rect(l, s->cb.offset);
       glay__logical_rect_union(&s->extent, &in, &l->clamped);
     }
   }
@@ -2202,6 +2222,8 @@ static GLAY_Result read_containment(const GLAY_BlockModeData * data, const GLAY_
   if (l->contain_block && (r = glay__contain_used(data->props, box, style, !horizontal, &l->cis_block, &l->clamped, error)) != GLAY_OK) {
     return r;
   }
+  l->empty_inline = l->contain_inline && glay__contain_empty(data->props, box, style, horizontal);
+  l->empty_block = l->contain_block && glay__contain_empty(data->props, box, style, !horizontal);
   return GLAY_OK;
 }
 
@@ -2784,12 +2806,7 @@ static GLAY_Result overflow_finish(BlockLocal * l, GLAY_LogicalSize size, bool *
     glay__fragment_builder_children_scrollable(l->builder, origin, l->from_end[0] || l->from_end[1] ? &past : NULL, &ov,
         &l->clamped);
     if (l->has_inflow) {
-      GLAY_LogicalRect r;
-      r.offset = sc.scrollport.offset;
-      r.size.inline_size = glay_unit_max_of(glay_unit_sub(glay_unit_add(l->inflow_inline_end, l->padding.inline_end, &l->clamped),
-          r.offset.inline_offset, &l->clamped), zero);
-      r.size.block_size = glay_unit_max_of(glay_unit_sub(glay_unit_add(l->inflow_block_end, l->padding.block_end, &l->clamped),
-          r.offset.block_offset, &l->clamped), zero);
+      GLAY_LogicalRect r = inflow_rect(l, sc.scrollport.offset);
       glay__logical_rect_union(&ov, &r, &l->clamped);
     }
     /* In a reversed axis the end padding is at the start side: past the items' margin boxes there. */
@@ -3942,6 +3959,26 @@ static void grid_input(const GLAY_BlockModeData * data, GLAY_ModeStep * step, Bl
   in->clamped = &l->clamped;
 }
 
+/* CSS Containment 2, 3.2: a size-contained grid container with no contain-intrinsic size is as high as its rows would be
+   with no items in them. */
+static GLAY_Result grid_contained(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
+  GLAY_GridInput in;
+  GLAY_Grid * empty = NULL;
+  bool waiting = false;
+  GLAY_Result r;
+  if (!data->grid || !l->empty_block || l->content_block.kind == GLAY_SIZE_DEFINITE) {
+    return GLAY_OK;
+  }
+  grid_input(data, step, l, false, &in);
+  in.no_items = true;
+  if ((r = glay__grid_run(&empty, step, &in, &waiting, error)) == GLAY_OK) { /* (nothing to wait for) */
+    l->cis_block = glay__grid_block_extent(empty);
+    l->empty_block = false;
+  }
+  glay__grid_free(l->allocator, empty);
+  return r;
+}
+
 /* CSS Flexbox 1, 9.9.2: the max-content cross size of a column flex container that wraps is the sum of the cross sizes of its
    lines, found by running the algorithm with the largest of its items' max-content cross contributions as the container's
    cross size (the available space of each item), the lines going no further than the main size the container's own
@@ -4242,12 +4279,13 @@ static GLAY_Result measure_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
       return r2;
     }
   }
-  if (data->grid && !l->contain_inline && !l->on_legend) {
+  if (data->grid && (!l->contain_inline || l->empty_inline) && !l->on_legend) {
     /* CSS Grid 2, 5.2: the sum of its columns and gutters under each constraint. */
     GLAY_GridInput in;
     GLAY_Unit min, max;
     bool asked;
     grid_input(data, step, l, true, &in);
+    in.no_items = l->contain_inline;
     *glay_step_state(step) = 21;
     if ((r = glay__grid_measure(&l->grid, step, &in, &min, &max, &asked, error)) != GLAY_OK || asked) {
       return r;
@@ -4283,7 +4321,8 @@ static GLAY_Result measure_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
 scrollbar:
   {
     bool asked;
-    if ((r = measure_scrollbar(step, l, &asked)) != GLAY_OK || asked) {
+    if ((l->ov.scroll && (r = grid_contained(data, step, l, error)) != GLAY_OK) ||
+        (r = measure_scrollbar(step, l, &asked)) != GLAY_OK || asked) {
       return r;
     }
   }
@@ -4451,12 +4490,14 @@ GLAY_Unit glay__synthesized_item_baseline(const GMARK_CSS_Flow * flow, GLAY_Unit
 }
 
 /* The absolutely positioned children of a flex container: each one's static position is that of a sole flex item (CSS
-   Flexbox 1, 4.1), the rectangle the content box, where its alignment puts it. `end` is where the content ends. */
-static GLAY_Result flex_note_oofs(BlockLocal * l, const GLAY_FlexInput * in,
+   Flexbox 1, 4.1), the rectangle the content box, where its alignment puts it. A grid container's (`grid`) have the
+   content box too, and their own alignment (CSS Grid 2, #static-position). `end` is where the content ends. */
+static GLAY_Result flex_note_oofs(BlockLocal * l, const GLAY_FlexInput * in, bool grid,
     GLAY_Unit inline_start, GLAY_Unit block_start, GLAY_Unit end, GLAY_Error * error) {
-  GLAY_Unit height = l->content_block.kind == GLAY_SIZE_DEFINITE ? l->content_block.value : end;
+  const bool sized = in->content_block->kind == GLAY_SIZE_DEFINITE; /* (or size-contained) */
+  GLAY_Unit height = sized ? in->content_block->value : end;
   GLAY_Result r;
-  if (l->content_block.kind != GLAY_SIZE_DEFINITE) {
+  if (!sized) {
     height = l->has_max ? glay_unit_min_of(height, l->max_block) : height;
     height = glay_unit_max_of(height, l->min_block);
   }
@@ -4467,7 +4508,6 @@ static GLAY_Result flex_note_oofs(BlockLocal * l, const GLAY_FlexInput * in,
     if (glay__box_out_of_flow(b) == GLAY_IN_FLOW || glay__pseudo_marker(glay_box_pseudo(b))) {
       continue;
     }
-    glay__flex_static_align(in, b, &main, &cross, &column, &safe);
     memset(&e, 0, sizeof e);
     e.box = b;
     e.rect.offset.inline_offset = inline_start;
@@ -4477,7 +4517,10 @@ static GLAY_Result flex_note_oofs(BlockLocal * l, const GLAY_FlexInput * in,
     e.static_flow = l->flow;
     e.child = SIZE_MAX;
     e.after = glay__fragment_builder_child_count(l->builder);
-    for (int logical = 0; logical < 2; logical++) {
+    if (!grid) {
+      glay__flex_static_align(in, b, &main, &cross, &column, &safe);
+    }
+    for (int logical = 0; !grid && logical < 2; logical++) {
       /* logical 0 is the container's inline axis: a row's main axis, a column's cross axis. */
       bool block = logical == 1;
       int side = block == column ? main : cross;
@@ -4535,6 +4578,9 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
   }
   l->ortho_room_scanned = true;
   in.ortho_room = l->ortho_room;
+  if ((r = grid_contained(data, step, l, error)) != GLAY_OK) {
+    return r;
+  }
   GLAY_Size contained = {GLAY_SIZE_DEFINITE, l->cis_block};
   if (l->contain_block && l->content_block.kind != GLAY_SIZE_DEFINITE) {
     /* CSS Containment 2, 3.2: the container is sized as if it had no content but its contain-intrinsic size, so that is
@@ -4551,6 +4597,7 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
     GLAY_GridInput gin;
     const char * feature, * at_step;
     grid_input(data, step, l, false, &gin);
+    gin.content_block = in.content_block;
     if ((r = glay__grid_run(&l->grid, step, &gin, asked, error)) != GLAY_OK || *asked) {
       return r;
     }
@@ -4619,8 +4666,17 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
         l->baseline_source.last = !has ? NULL : last_last ? cs.last : cs.first;
       }
     }
-    inflow_reach(l, glay_unit_add(glay_unit_add(at.inline_offset, fs.inline_size, &l->clamped), it.margin[1], &l->clamped),
-        glay_unit_add(glay_unit_add(at.block_offset, fs.block_size, &l->clamped), it.margin[3], &l->clamped));
+    const GLAY_Unit reach[2] = {
+        glay_unit_add(glay_unit_add(at.inline_offset, fs.inline_size, &l->clamped), it.margin[1], &l->clamped),
+        glay_unit_add(glay_unit_add(at.block_offset, fs.block_size, &l->clamped), it.margin[3], &l->clamped)};
+    if (data->grid) {
+      l->item_reach[0] = l->has_item_reach ? glay_unit_max_of(l->item_reach[0], reach[0]) : reach[0];
+      l->item_reach[1] = l->has_item_reach ? glay_unit_max_of(l->item_reach[1], reach[1]) : reach[1];
+      l->has_item_reach = true;
+    }
+    else {
+      inflow_reach(l, reach[0], reach[1]);
+    }
     {
       GLAY_Unit is = glay_unit_sub(at.inline_offset, it.margin[0], &l->clamped);
       GLAY_Unit bs = glay_unit_sub(at.block_offset, it.margin[2], &l->clamped);
@@ -4629,13 +4685,18 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
       placed_any = true;
     }
     moved = at;
+    GLAY_LogicalRect area;
+    GLAY_InsetBasis basis = {&l->flow, l->content_inline, l->inset_block};
+    if (data->grid) {
+      /* A grid item's containing block is its grid area (CSS Grid 2, 9). */
+      glay__grid_item_area(l->grid, i, &area);
+      basis.inline_size = area.size.inline_size;
+      basis.block_size.value = area.size.block_size;
+      basis.block_size.kind = GLAY_SIZE_DEFINITE;
+      area.offset.inline_offset = glay_unit_add(content_inline_start, area.offset.inline_offset, &l->clamped);
+      area.offset.block_offset = glay_unit_add(content_start, area.offset.block_offset, &l->clamped);
+    }
     if (!glay_box_anonymous(it.box)) {
-      GLAY_InsetBasis basis = {&l->flow, l->content_inline, l->inset_block};
-      if (data->grid) {
-        /* A grid item's containing block is its grid area (CSS Grid 2, 9). */
-        glay__grid_item_area(l->grid, i, &basis.inline_size, &basis.block_size.value);
-        basis.block_size.kind = GLAY_SIZE_DEFINITE;
-      }
       if ((r = glay__relative_offset(data->props, style_of(it.box), &basis, &moved, &l->clamped, error)) != GLAY_OK) {
         return r;
       }
@@ -4646,10 +4707,13 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
     index = glay__fragment_builder_child_count(l->builder) - 1;
     if ((r = record_used(l, index, false, false, error)) != GLAY_OK ||
         (!glay_box_anonymous(it.box) &&
-            (r = glay__mark_sticky(data->props, l->allocator, style_of(it.box), &l->flow, l->content_inline, false,
+            (r = glay__mark_sticky(data->props, l->allocator, style_of(it.box), &l->flow, basis.inline_size, false,
                  l->builder, index, NULL, &l->clamped, error)) != GLAY_OK) ||
         (r = oof_from_child(l, it.result, error)) != GLAY_OK) {
       return r;
+    }
+    if (data->grid && !glay_box_anonymous(it.box) && glay__position(data->props, style_of(it.box)) == GLAY_POSITION_STICKY) {
+      glay__fragment_builder_set_sticky_area(l->builder, &area);
     }
   }
   l->child = NULL;
@@ -4658,10 +4722,15 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
   /* A grid's content is its rows, whatever its items reach. */
   end = data->grid ? glay__grid_block_extent(l->grid) : glay_unit_max_of(end, glay__flex_cross_extent(l->flex));
   l->pos = end;
+  if (data->grid) {
+    /* CSS Grid 2, #overflow: the grid, whatever its items reach, is in the scrollable overflow. */
+    inflow_reach(l, glay_unit_add(content_inline_start, glay__grid_end(l->grid, 0), &l->clamped),
+        glay_unit_add(content_start, glay__grid_end(l->grid, 1), &l->clamped));
+  }
   l->has_inflow = l->has_inflow || count != 0;
   l->placed = count != 0;
   l->leading = false;
-  if (!data->grid && (r = flex_note_oofs(l, &in, content_inline_start, content_start, end, error)) != GLAY_OK) {
+  if ((r = flex_note_oofs(l, &in, data->grid, content_inline_start, content_start, end, error)) != GLAY_OK) {
     return r;
   }
   if (glay__gaps_wanted(data->props, style_of(l->box))) {
@@ -4676,8 +4745,7 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
   }
   glay__flex_free(l->allocator, l->flex);
   l->flex = NULL;
-  glay__grid_free(l->allocator, l->grid);
-  l->grid = NULL;
+  /* The grid stays until the box is done: absolutely positioned boxes name its lines (oof_start()). */
   return GLAY_OK;
 }
 

@@ -32,6 +32,7 @@
 
 #include "../core/error_internal.h"
 #include "flow_internal.h"
+#include "grid.h"
 #include "inline_internal.h"
 
 #include "../core/box_internal.h"
@@ -316,11 +317,12 @@ static GLAY_Unit margin_box_room(const Geometry * g, int a, bool * clamped) {
 
 /* The box's `justify-self` or `align-self` on axis `a`, as a side of the axis, read in `flow`'s terms; `auto` takes
    `items`' `justify-items` or `align-items`, `normal` where there is none. */
-static Align alignment(const GLAY_FlowProps * props, const Geometry * g, const GMARK_CSS_Flow * flow,
+static Align alignment(const GLAY_FlowProps * props, const Geometry * g, const GMARK_CSS_Flow * flow, int justify_axis,
     const GMARK_CSS_Computed_Style * items, bool items_justify_only, int a) {
   bool block = a != inline_axis(flow), automatic = false;
-  /* `justify-*` is the containing block's inline axis and `align-*` its block axis. */
-  bool justify = a == g->cb_inline;
+  /* `justify-*` is the containing block's inline axis and `align-*` its block axis; where a grid container's child has
+     its static position, the grid's. */
+  bool justify = a == justify_axis;
   GLAY_AlignPosition position = GLAY_ALIGN_NORMAL;
   Align out = {SIDE_NORMAL, GLAY_ALIGN_DEFAULT, false};
   glay__alignment_value(gmark_css_computed_root(g->style, justify ? props->justify_self : props->align_self), flow, &g->flow,
@@ -511,7 +513,7 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
   GLAY_PhysicalRect cb, at;
   GLAY_LogicalRect rect;
   const GMARK_CSS_Computed_Style * items = NULL;
-  bool items_justify_only = false;
+  bool items_justify_only = false, grid_child = false;
   bool horizontal = inline_axis(&s->flow) == 0;
   GLAY_AnchorQuery q;
   bool anchored;
@@ -528,9 +530,22 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
   g->cb_flow = e->inline_cb ? e->cb_flow : s->flow;
   width = horizontal ? s->holder.inline_size : s->holder.block_size;
   height = horizontal ? s->holder.block_size : s->holder.inline_size;
-  if ((r = physical(&s->flow, width, height, e->inline_cb ? &e->cb : &s->cb, &cb, s->clamped, error)) != GLAY_OK ||
-      (r = static_rect(e, builder, &rect, s->clamped, error)) != GLAY_OK ||
-      (r = physical(&s->flow, width, height, &rect, &at, s->clamped, error)) != GLAY_OK) {
+  GLAY_LogicalRect own = e->inline_cb ? e->cb : s->cb;
+  const bool in_grid = s->grid && !e->inline_cb;
+  if (in_grid && !glay__grid_abspos_area(s->grid, props, e->box, s->grid_origin, &own, s->clamped) &&
+      (r = s->refuse(s->user, e->box, "a grid line given by a calculation", "6", error)) != GLAY_OK) {
+    return r;
+  }
+  if ((r = physical(&s->flow, width, height, &own, &cb, s->clamped, error)) != GLAY_OK ||
+      (r = static_rect(e, builder, &rect, s->clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  if (in_grid && glay_box_parent(e->box) == s->holder_box) {
+    /* The static-position rectangle of a grid container's child is its containing block, where that is the grid's (CSS
+       Positioned Layout 3, #staticpos-rect). */
+    rect = own;
+  }
+  if ((r = physical(&s->flow, width, height, &rect, &at, s->clamped, error)) != GLAY_OK) {
     return r;
   }
   g->cb_low[0] = cb.x;
@@ -554,6 +569,9 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
     GLAY_LogicalRect extent = s->extent;
     if (s->viewport && (r = document_extent(s, builder, &extent, error)) != GLAY_OK) {
       return r;
+    }
+    if (in_grid) {
+      (void)glay__grid_abspos_area(s->grid, props, e->box, s->grid_origin, &extent, s->clamped);
     }
     if ((r = physical(&s->flow, width, height, &extent, &cb, s->clamped, error)) != GLAY_OK) {
       return r;
@@ -633,20 +651,6 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
       return r;
     }
   }
-  if (s->grid_cb) {
-    const GMARK_CSS_Property_Id lines[4] = {
-        props->grid_row_start, props->grid_row_end, props->grid_column_start, props->grid_column_end};
-    const GMARK_CSS_Computed_Style * own = (const GMARK_CSS_Computed_Style *)glay_box_style(e->box);
-    for (int i = 0; own && i < 4; i++) {
-      const GMARK_CSS_Value * v = glay__value_single(gmark_css_computed_root(own, lines[i]));
-      if (v && !glay__is_keyword(v, "auto")) {
-        if ((r = s->refuse(s->user, e->box, "grid placement of an absolutely positioned box", "6", error)) != GLAY_OK) {
-          return r;
-        }
-        break;
-      }
-    }
-  }
   for (const GLAY_Box * p = glay_box_parent(e->box); p; p = glay_box_parent(p)) {
     if (!glay_box_anonymous(p)) {
       items = (const GMARK_CSS_Computed_Style *)glay_box_style(p);
@@ -662,6 +666,7 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
           items_justify_only = true;
         }
       }
+      grid_child = items && !items_justify_only;
       break;
     }
   }
@@ -679,7 +684,7 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
     g->imcb[a] = glay_unit_max_of(glay_unit_sub(glay_unit_sub(g->cb_size[a], g->set_low[a] ? low : glay_unit_zero(), s->clamped),
                                       g->set_high[a] ? high : glay_unit_zero(), s->clamped),
         glay_unit_zero());
-    g->align[a] = alignment(props, g, &g->cb_flow, NULL, false, a);
+    g->align[a] = alignment(props, g, &g->cb_flow, g->cb_inline, NULL, false, a);
     if (in_area && g->align[a].side == SIDE_NORMAL && !g->align[a].stretch) {
       area_alignment(&area, a, g->set_low[a], g->set_high[a], &g->align[a]);
     }
@@ -710,8 +715,13 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
         g->static_start_low[a] = glay__start_is_low(&e->static_flow, a);
       }
       else {
-        Align st = alignment(props, g, &e->static_flow, items, items_justify_only, a);
+        Align st = alignment(props, g, &e->static_flow, grid_child ? inline_axis(&e->static_flow) : g->cb_inline, items,
+            items_justify_only, a);
         g->statically[a] = st.side != SIDE_NORMAL ? st.side : glay__start_is_low(&e->static_flow, a) ? SIDE_LOW : SIDE_HIGH;
+        g->safe_static[a] = grid_child && st.safety == GLAY_ALIGN_SAFE;
+        g->static_low[a] = static_low;
+        g->static_size[a] = static_size;
+        g->static_start_low[a] = glay__start_is_low(&e->static_flow, a);
       }
       if (g->statically[a] == SIDE_LOW) {
         g->low[a] = static_low;
