@@ -4723,6 +4723,11 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
   end = data->grid ? glay__grid_block_extent(l->grid) : glay_unit_max_of(end, glay__flex_cross_extent(l->flex));
   l->pos = end;
   if (data->grid) {
+    GLAY_FragmentTracks * tracks;
+    if ((r = glay__grid_used_tracks(l->allocator, l->grid, &tracks, error)) != GLAY_OK) {
+      return r;
+    }
+    glay__fragment_builder_set_tracks(l->builder, tracks);
     /* CSS Grid 2, #overflow: the grid, whatever its items reach, is in the scrollable overflow. */
     inflow_reach(l, glay_unit_add(content_inline_start, glay__grid_end(l->grid, 0), &l->clamped),
         glay_unit_add(content_start, glay__grid_end(l->grid, 1), &l->clamped));

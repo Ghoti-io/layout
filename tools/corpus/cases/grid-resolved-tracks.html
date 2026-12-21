@@ -1,0 +1,58 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-resolved-tracks</title>
+<meta name="spec" content="css-grid-2 #resolved-track-list; cssom-1 #resolved-values">
+<meta name="assert" content="the resolved value of grid-template-rows and -columns lists every track in px, implicit ones too, with the names of its lines.">
+<meta name="resolved" content="a grid-template-columns grid-template-rows">
+<meta name="resolved" content="b grid-template-columns grid-template-rows">
+<meta name="resolved" content="c grid-template-columns grid-template-rows">
+<meta name="resolved" content="d grid-template-columns grid-template-rows">
+<meta name="resolved" content="e grid-template-columns grid-template-rows">
+<meta name="resolved" content="f grid-template-columns grid-template-rows">
+<meta name="resolved" content="g grid-template-columns grid-template-rows">
+<meta name="resolved" content="h grid-template-columns grid-template-rows">
+<meta name="resolved" content="i grid-template-columns grid-template-rows">
+<meta name="resolved" content="j grid-template-columns grid-template-rows">
+<meta name="resolved" content="k grid-template-columns grid-template-rows">
+<meta name="resolved" content="l grid-template-columns grid-template-rows">
+<meta name="resolved" content="m grid-template-columns grid-template-rows">
+<meta name="resolved" content="n grid-template-columns grid-template-rows">
+<meta name="resolved" content="o grid-template-columns grid-template-rows">
+<meta name="resolved" content="p grid-template-columns grid-template-rows">
+<meta name="resolved" content="q grid-template-columns grid-template-rows">
+<meta name="resolved" content="r grid-template-columns grid-template-rows">
+<meta name="resolved" content="s grid-template-columns grid-template-rows">
+<meta name="resolved" content="t grid-template-columns grid-template-rows">
+<meta name="resolved" content="u grid-template-columns grid-template-rows">
+<meta name="resolved" content="y1 grid-template-columns grid-template-rows">
+<meta name="resolved" content="y2 grid-template-columns grid-template-rows">
+<meta name="resolved" content="y3 grid-template-columns grid-template-rows">
+<meta name="resolved" content="y4 grid-template-columns grid-template-rows">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.g { display: grid; width: 100px; margin-bottom: 3px; }
+</style>
+<div class=g id=a style="grid-template:20px 1fr/40px auto 1fr"><div>X</div><div>XX</div><div>X</div></div>
+<div class=g id=b style="grid-template:[a] 20px [b] 30px [c]/[x] 40px [y z] 50px"><div>X</div><div>XX</div><div>X</div></div>
+<div class=g id=c style="grid-template-columns:repeat(2,[a] 10px [b]) [c];grid-auto-rows:5px"><div>X</div><div>XX</div><div>X</div></div>
+<div class=g id=d style="grid-template-columns:repeat(auto-fill,[a] 30px [b])"><div>X</div><div>XX</div><div>X</div></div>
+<div class=g id=e style="grid-template-columns:repeat(auto-fit,[a] 30px [b]);gap:5px"><div>X</div><div>XX</div><div>X</div></div>
+<div class=g id=f style="grid-template-columns:[s] repeat(auto-fit,30px 10px) [e]"><div>X</div><div>XX</div><div>X</div></div>
+<div class=g id=g style="grid-template-areas:'p q' 'r q'"><div>X</div><div>XX</div><div>X</div></div>
+<div class=g id=h style="grid-template:'p q' 20px 'r q' 10px/30px 20px"><div>X</div><div>XX</div><div>X</div></div>
+<div class=g id=i style="grid-template:none"><div>X</div><div>XX</div><div>X</div></div>
+<div class=g id=j style="grid-template-columns:10% calc(5px + 10%) minmax(10px,20px) fit-content(40px)"><div>X</div><div>XX</div><div>X</div></div>
+<div class=g id=k style="grid-template-columns:30% 1fr;width:100px"><div>X</div><div>XX</div><div>X</div></div>
+<div class=g id=l style="zoom:2;grid-template:10px/20px"><div>X</div><div>XX</div><div>X</div></div>
+<div class=g id=m style="direction:rtl;grid-template:20px/40px 50px"><div>X</div><div>XX</div><div>X</div></div>
+<div class=g id=n style="writing-mode:vertical-rl;grid-template:20px/40px 50px;height:80px"><div>X</div><div>XX</div><div>X</div></div>
+<div class=g id=o style="display:block;grid-template:20px/40px 1fr"><div>X</div><div>XX</div><div>X</div></div>
+<div class=g id=p style="display:none;grid-template:20px/40px 1fr"><div>X</div><div>XX</div><div>X</div></div>
+<div class=g id=q style="display:inline-grid;grid-template:auto/40px auto"><div>X</div><div>XX</div><div>X</div></div>
+<div class=g id=r style="justify-content:space-between;align-content:end;height:90px;grid-template-columns:40px 50px"><div>X</div><div>XX</div><div>X</div></div>
+<div class=g id=s style="display:flex;grid-template:20px/repeat(2,1fr)"><div>X</div><div>XX</div><div>X</div></div>
+<div class=g id=t style="grid-template-columns:[a] 10px [] 20px"><div>X</div><div>XX</div><div>X</div></div>
+<div class=g id=u style="overflow:scroll;grid-template-columns:1fr"><div>X</div><div>XX</div><div>X</div></div>
+<div class=g id=y1 style="grid-template:[a] 20px [b]/[a] 20px [b];grid-auto-columns:7px;grid-auto-rows:9px"><div style="grid-column:-4"></div><div style="grid-column:3;grid-row:4"></div></div><div class=g id=y2 style="grid-template:20px 20px/20px 20px"></div><div class=g id=y3></div><div class=g id=y4 style="contain:size;grid-template-columns:auto 20px"><div>XX</div></div>

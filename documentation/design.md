@@ -4786,8 +4786,12 @@ resolves to, as Chromium does; Firefox calculates that one margin. An `auto`
 margin is solved, and where the box is wider than its containing block the end
 one is the negative remainder, as in Chromium (Firefox answers 0).
 
-A grid container's `grid-template-rows` and `grid-template-columns` are
-`GMARK_CSS_E_UNSUPPORTED` until the used track sizes are reported, and so is every used
+A grid container's `grid-template-rows` and `grid-template-columns` are its used
+tracks (CSS Grid 2, `#resolved-track-list-standalone`): every one in px and
+unzoomed, implicit and collapsed ones too, with the names its track list gives
+its lines and neither those of areas nor of implicit lines; `none` where it has
+no tracks. They are kept with its fragment. A box that is no grid container
+answers the computed list. `GMARK_CSS_E_UNSUPPORTED` is every used
 value of an element layout did not build: one the reporting form refused or
 under one, and one in contents a box skips (`content-visibility`, a closed
 `details`). CSSOM's resolved values are of elements "being rendered", which

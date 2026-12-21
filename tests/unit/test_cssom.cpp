@@ -237,16 +237,37 @@ TEST(Cssom, ARefusedPropertyLeavesTheOthersReadable) {
   EXPECT_EQ(d.read("#g", "min-width"), "5px");
 }
 
-// A grid container's tracks resolve to its used track sizes, which are not reported yet: they are refused, not
-// answered with the computed list. Its box is read as any other's, and on a box that is no grid the list is computed.
-TEST(Cssom, AGridContainersTracksAreUnsupported) {
-  Doc d("<div id=g></div><div id=b></div>",
-      "#g{display:grid;grid-template-columns:repeat(2,10px)} #b{grid-template-columns:10px}", false, false);
+// CSS Grid 2, 7.2.6.1: a grid container's tracks resolve to its used track sizes, the implicit ones too, with the names of
+// its track list and no others; on a box that is no grid the list is the computed one.
+TEST(Cssom, AGridContainersTracksAreTheUsedOnes) {
+  Doc d("<div id=g><i id=x></i><i id=y></i></div><div id=b></div><div id=n></div><div id=f><i></i></div><div id=z></div>"
+        "<span id=i></span><div id=w><div id=u></div></div>",
+      "#g{display:grid;width:100px;grid-template-columns:[a] repeat(2,[b c] 10px [d]) [e] 1fr;grid-auto-columns:7px;"
+      "grid-template-areas:'p q r';grid-template-rows:none;gap:5px} #x{grid-column:-6;height:12.5px} #y{grid-column:5}"
+      "#b{grid-template-columns:repeat(2,10px)} #n{display:grid;grid-template-columns:none}"
+      "#f{display:grid;width:35px;grid-template-columns:repeat(auto-fit,[\\31 k] 10px)}"
+      "#z{display:grid;zoom:2;width:40px;grid-template-columns:10px 25%} #w{display:none} #u{display:grid;"
+      "grid-template-columns:repeat(2,1fr)} #i{display:inline-grid;grid-template-rows:3px [q]}", false, false);
   d.lay();
-  EXPECT_EQ(d.read("#g", "grid-template-columns"), kUnsupported);
-  EXPECT_EQ(d.read("#g", "grid-template-rows"), kUnsupported);
-  EXPECT_EQ(d.read("#g", "width"), "1280px");
-  EXPECT_EQ(d.read("#b", "grid-template-columns"), "10px");
+  EXPECT_EQ(d.read("#g", "grid-template-columns"), "7px 7px [a b c] 10px [d b c] 10px [d e] 22px 7px 7px");
+  EXPECT_EQ(d.read("#g", "grid-template-rows"), "12.5px");
+  EXPECT_EQ(d.read("#b", "grid-template-columns"), "repeat(2, 10px)");
+  EXPECT_EQ(d.read("#n", "grid-template-columns"), "none");
+  EXPECT_EQ(d.read("#f", "grid-template-columns"), "[\\31 k] 10px [\\31 k] 0px [\\31 k] 0px");
+  EXPECT_EQ(d.read("#z", "grid-template-columns"), "10px 10px");
+  EXPECT_EQ(d.read("#u", "grid-template-columns"), "repeat(2, 1fr)");
+  EXPECT_EQ(d.read("#i", "grid-template-rows"), "3px [q]");
+}
+
+// A track list is as long as its tracks are many.
+TEST(Cssom, ALongTrackListIsWhole) {
+  Doc d("<div id=g></div>", "#g{display:grid;grid-template-columns:repeat(1000,[name] 10px)}", false, false);
+  d.lay();
+  std::string want;
+  for (int i = 0; i < 1000; i++) {
+    want += i ? " [name] 10px" : "[name] 10px";
+  }
+  EXPECT_EQ(d.read("#g", "grid-template-columns"), want);
 }
 
 TEST(Cssom, SkippedContentsAreUnsupportedUnlessLaidOut) {

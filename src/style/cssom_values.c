@@ -21,8 +21,10 @@
    Viewport 1, `zoom`), and read back by markup as the property's value, so that markup serializes it as any other. */
 
 #include "cssom_internal.h"
+#include "../flow/grid.h"
 #include <ghoti.io/layout/length.h>
 #include <ghoti.io/markup/css/css_property.h>
+#include <ghoti.io/markup/css/css_serialize.h>
 
 #include <stddef.h>
 #include <string.h>
@@ -62,7 +64,7 @@ enum { BLOCK_START = 4, BLOCK_END, INLINE_START, INLINE_END };
   X("inset-inline-start", CODE_INSET, INLINE_START) X("inset-inline-end", CODE_INSET, INLINE_END) \
   X("transform", CODE_TRANSFORM, 0) X("transform-origin", CODE_TRANSFORM_ORIGIN, 0) \
   X("perspective-origin", CODE_PERSPECTIVE_ORIGIN, 0) X("line-height", CODE_LINE_HEIGHT, 0) \
-  X("grid-template-rows", CODE_GRID, 0) X("grid-template-columns", CODE_GRID, 0)
+  X("grid-template-rows", CODE_GRID, 1) X("grid-template-columns", CODE_GRID, 0)
 
 #define NAME(name, code, side) name,
 const char * const glay__cssom_value_names[] = {VALUES(NAME)};
@@ -82,17 +84,36 @@ static const Value kValues[] = {VALUES(ENTRY)};
 
 /* ---- writing ---- */
 
+/* Text being written: in `fixed` until it is longer, which only a track list can be. */
 typedef struct Text {
-  char s[640];
-  size_t n;
+  char fixed[640];
+  char * s;
+  size_t n, capacity;
+  const GLAY_Allocator * allocator;
+  bool oom;
 } Text;
 
-static void put(Text * t, const char * s) {
-  size_t n = strlen(s);
-  if (n < sizeof t->s - t->n) {
-    memcpy(t->s + t->n, s, n);
-    t->n += n;
+static void put_bytes(Text * t, const char * s, size_t n) {
+  if (n > t->capacity - t->n) {
+    const size_t most = SIZE_MAX / 2 - t->n;
+    char * grown = n > most ? NULL : (char *)t->allocator->malloc_fn(t->allocator->ctx, 2 * (t->n + n));
+    if (!grown) {
+      t->oom = true;
+      return;
+    }
+    memcpy(grown, t->s, t->n);
+    if (t->s != t->fixed) {
+      t->allocator->free_fn(t->allocator->ctx, t->s);
+    }
+    t->s = grown;
+    t->capacity = 2 * (t->n + n);
   }
+  memcpy(t->s + t->n, s, n);
+  t->n += n;
+}
+
+static void put(Text * t, const char * s) {
+  put_bytes(t, s, strlen(s));
 }
 
 /* `a`, not negative and under 9.1e18, with its fraction dropped. The conversions are to 32 bits: one between a `double`
@@ -509,6 +530,65 @@ static GMARK_CSS_Status box_value(const GLAY_CSSOMSnapshot * s, const GLAY_CSSOM
   return GMARK_CSS_OK;
 }
 
+/* ---- the tracks of a grid ---- */
+
+typedef struct TrackText {
+  Text * t;
+  const GLAY_Unit * size;
+  uint32_t at, count;
+  double unit; /* raw units in an unzoomed px */
+  bool open;   /* a line's names are being written */
+} TrackText;
+
+static void put_track(TrackText * w) {
+  put(w->t, w->open ? "] " : w->at ? " " : "");
+  w->open = false;
+  put_px(w->t, glay_unit_to_raw(w->size[w->at++]) / w->unit);
+}
+
+static GMARK_Tree_Status put_ident(void * user, const char * bytes, size_t length) {
+  put_bytes((Text *)user, bytes, length);
+  return GMARK_TREE_OK;
+}
+
+static bool put_listed(void * user, const char * name, size_t length) {
+  TrackText * w = (TrackText *)user;
+  if (!name) {
+    if (w->at < w->count) {
+      put_track(w);
+    }
+    return !w->t->oom;
+  }
+  const GMARK_Tree_Sink sink = {put_ident, w->t};
+  put(w->t, w->open ? " " : w->at ? " [" : "[");
+  w->open = true;
+  return gmark_css_serialize_identifier(name, length, &sink) == GMARK_CSS_OK && !w->t->oom;
+}
+
+/* A grid container's tracks (CSS Grid 2, #resolved-track-list-standalone): every one in px, the implicit ones too, and
+   the names the track list gives its lines (not those of areas, nor of implicit lines). */
+static GMARK_CSS_Status tracks_value(const GLAY_CSSOMEntry * e, const GMARK_CSS_Value * list, int axis, bool * applies,
+    Text * t) {
+  const GLAY_FragmentTracks * f = glay__fragment_tracks(e->fragment);
+  TrackText w = {t, f->size + (axis ? f->count[0] : 0), 0, f->count[axis], glay__cssom_zoom(e->style) * GLAY_UNIT_PER_PX,
+      false};
+  GLAY_Error error;
+  GLAY_Result r;
+  *applies = true;
+  while (w.at < f->before[axis]) {
+    put_track(&w);
+  }
+  memset(&error, 0, sizeof error);
+  if ((r = glay__grid_template_walk(t->allocator, list, f->listed[axis], put_listed, &w, &error)) != GLAY_OK) {
+    return glay__cssom_status(r);
+  }
+  while (w.at < w.count) {
+    put_track(&w);
+  }
+  put(t, w.open ? "]" : w.count ? "" : "none");
+  return GMARK_CSS_OK;
+}
+
 GMARK_CSS_Status glay__cssom_used_value(void * user, const void * element, const GMARK_CSS_Selector_List * pseudo_list,
     GMARK_CSS_Property_Id property, bool * applies, GMARK_CSS_Value_Set ** out) {
   const GLAY_CSSOM * o = (const GLAY_CSSOM *)user;
@@ -536,6 +616,10 @@ GMARK_CSS_Status glay__cssom_used_value(void * user, const void * element, const
     return st; /* a pseudo-element with no box has the computed value */
   }
   t.n = 0;
+  t.s = t.fixed;
+  t.capacity = sizeof t.fixed;
+  t.allocator = o->a;
+  t.oom = false;
   e = glay__cssom_entry(s, element, pseudo);
   if (!e && what.code != CODE_LINE_HEIGHT && glay__cssom_absent_unbuilt(s, element, pseudo)) {
     return GMARK_CSS_E_UNSUPPORTED;
@@ -554,10 +638,17 @@ GMARK_CSS_Status glay__cssom_used_value(void * user, const void * element, const
     st = transform_value(s, e, style, applies, &t);
   }
   else if (e && style && what.code == CODE_GRID) {
-    /* A grid container's tracks resolve to its used track sizes, which are not reported yet; on any other box the
-       computed value is the resolved one. */
-    if (glay__is_keyword(computed(style, s->props.display), "grid")) {
-      st = GMARK_CSS_E_UNSUPPORTED;
+    /* A grid container's tracks resolve to its used track sizes; on any other box the computed value is the resolved
+       one. A grid that was not laid out has none to give. */
+    if (glay__fragment_tracks(e->fragment)) {
+      st = tracks_value(e, computed(style, property), what.side, applies, &t);
+    }
+    else {
+      GLAY_DisplayRead display;
+      GLAY_Error error;
+      memset(&error, 0, sizeof error);
+      GLAY_Result r = glay__read_display(&s->props, style, &display, &error);
+      st = r != GLAY_OK ? glay__cssom_status(r) : display.grid ? GMARK_CSS_E_UNSUPPORTED : GMARK_CSS_OK;
     }
   }
   else if (e && style) {
@@ -565,7 +656,10 @@ GMARK_CSS_Status glay__cssom_used_value(void * user, const void * element, const
   }
   gmark_css_computed_free(made);
   if (st == GMARK_CSS_OK && *applies) {
-    st = parsed(s, property, &t, out);
+    st = t.oom ? GMARK_CSS_E_OOM : parsed(s, property, &t, out);
+  }
+  if (t.s != t.fixed) {
+    t.allocator->free_fn(t.allocator->ctx, t.s);
   }
   if (st != GMARK_CSS_OK) {
     *applies = false;

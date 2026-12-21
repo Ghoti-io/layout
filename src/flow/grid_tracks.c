@@ -460,6 +460,81 @@ done:
   return r;
 }
 
+static bool emit_names(const Flat * idents, bool (*emit)(void * user, const char * name, size_t length), void * user) {
+  for (size_t i = 0; i < idents->count; i++) {
+    const GMARK_CSS_Value * v = idents->at[i];
+    if ((v->kind == GMARK_CSS_VAL_CUSTOM_IDENT || v->kind == GMARK_CSS_VAL_KEYWORD) && v->text.length &&
+        !emit(user, v->text.data, v->text.length)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/* The nodes of a list from `from`, their names and tracks. */
+static GLAY_Result walk_nodes(const GLAY_Allocator * a, const Flat * nodes, size_t from, size_t to,
+    bool (*emit)(void * user, const char * name, size_t length), void * user, GLAY_Error * error) {
+  for (size_t i = from; i < to; i++) {
+    bool on = true;
+    if (is_block(nodes->at[i])) {
+      Flat idents = {NULL, 0, 0};
+      GLAY_Result r = GLAY_OK;
+      for (size_t k = 0; r == GLAY_OK && k < nodes->at[i]->child_count; k++) {
+        r = flat_add(a, &idents, &nodes->at[i]->children[k], 0, error);
+      }
+      on = r != GLAY_OK || emit_names(&idents, emit, user);
+      a->free_fn(a->ctx, idents.at);
+      if (r != GLAY_OK) {
+        return r;
+      }
+    }
+    else {
+      on = emit(user, NULL, 0);
+    }
+    if (!on) {
+      return tracks_fail(error, GLAY_ERR_OOM, "Out of memory writing a grid's tracks", NULL);
+    }
+  }
+  return GLAY_OK;
+}
+
+GLAY_Result glay__grid_template_walk(const GLAY_Allocator * a, const GMARK_CSS_Value * value, uint32_t listed,
+    bool (*emit)(void * user, const char * name, size_t length), void * user, GLAY_Error * error) {
+  Flat top = {NULL, 0, 0};
+  GLAY_Result r = flat_add(a, &top, value, 0, error);
+  uint64_t fixed = 0; /* the tracks outside an automatic repetition */
+  for (int pass = 0; r == GLAY_OK && listed && pass < 2; pass++) {
+    for (size_t i = 0; r == GLAY_OK && i < top.count; i++) {
+      Flat inner = {NULL, 0, 0};
+      uint64_t tracks = 0, times;
+      if (!glay__is_function(top.at[i], "repeat")) {
+        fixed += !pass && !is_block(top.at[i]);
+        r = pass ? walk_nodes(a, &top, i, i + 1, emit, user, error) : r;
+        continue;
+      }
+      for (size_t k = 0; r == GLAY_OK && k < top.at[i]->child_count; k++) {
+        r = flat_add(a, &inner, &top.at[i]->children[k], 0, error);
+      }
+      for (size_t k = 1; r == GLAY_OK && k < inner.count; k++) {
+        tracks += !is_block(inner.at[k]);
+      }
+      if (r == GLAY_OK && tracks) { /* (a computed repeat() always has a track) */
+        const GMARK_CSS_Value * n = inner.at[0];
+        const bool automatic = n->kind == GMARK_CSS_VAL_KEYWORD;
+        /* (the layout that found `listed` tracks held every count to the limit) */
+        times = !automatic ? (n->number > 1.0 ? (uint64_t)n->number : 1) : pass && listed > fixed ? (listed - fixed) / tracks : 0;
+        fixed += !pass && !automatic ? times * tracks : 0;
+        for (uint64_t k = 0; r == GLAY_OK && pass && k < times; k++) {
+          r = walk_nodes(a, &inner, 1, inner.count, emit, user, error);
+        }
+      }
+      a->free_fn(a->ctx, inner.at);
+    }
+  }
+  a->free_fn(a->ctx, top.at);
+  return r;
+}
+
 /* ---- grid-template-areas (7.3) ---- */
 
 typedef struct Cell {

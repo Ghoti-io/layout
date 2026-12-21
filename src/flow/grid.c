@@ -2724,6 +2724,36 @@ bool glay__grid_abspos_area(const GLAY_Grid * g, const GLAY_FlowProps * props, c
   return read;
 }
 
+typedef struct UsedTracks {
+  GLAY_FragmentTracks tracks; /* first: the block of memory is known by it */
+  GLAY_Unit size[];
+} UsedTracks;
+
+GLAY_Result glay__grid_used_tracks(const GLAY_Allocator * a, const GLAY_Grid * g, GLAY_FragmentTracks ** out,
+    GLAY_Error * error) {
+  const size_t columns = g->extent.tracks[0], rows = g->extent.tracks[1]; /* each within max_grid_tracks */
+  *out = NULL;
+  if (g->refused) {
+    return GLAY_OK;
+  }
+  UsedTracks * used = (UsedTracks *)a->calloc_fn(a->ctx, 1, sizeof *used + (columns + rows) * sizeof *used->size);
+  if (!used) {
+    return grid_fail(error, GLAY_ERR_OOM, "Out of memory keeping a grid's tracks", NULL);
+  }
+  GLAY_FragmentTracks * t = &used->tracks;
+  t->size = used->size;
+  for (int x = 0; x < 2; x++) {
+    t->count[x] = g->extent.tracks[x];
+    t->before[x] = g->extent.before[x];
+    t->listed[x] = g->axis[x].template_tracks;
+    if (t->count[x]) {
+      memcpy(t->size + (x ? columns : 0), g->size[x], t->count[x] * sizeof *t->size);
+    }
+  }
+  *out = t;
+  return GLAY_OK;
+}
+
 GLAY_Unit glay__grid_end(const GLAY_Grid * g, int x) {
   return g->refused ? glay_unit_zero() : g->edge[x][2 * (size_t)g->extent.tracks[x] + 1];
 }

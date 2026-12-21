@@ -178,6 +178,12 @@ GLAY_Result glay__grid_axes_read(const GLAY_Allocator * a, const GMARK_CSS_Value
     double zoom, uint64_t max_tracks, uint64_t max_cells, GLAY_GridAxis axis[2], GLAY_Error * error);
 void glay__grid_axis_free(const GLAY_Allocator * a, GLAY_GridAxis * axis);
 
+/** The line names and tracks of the computed track list `value`, in order, the repetitions of a `repeat()` one after the
+    other and those of an automatic one as many as make `listed` tracks: `emit` gets each name, and NULL for each track.
+    It returns false to stop, which is ::GLAY_ERR_OOM. */
+GLAY_Result glay__grid_template_walk(const GLAY_Allocator * a, const GMARK_CSS_Value * value, uint32_t listed,
+    bool (*emit)(void * user, const char * name, size_t length), void * user, GLAY_Error * error);
+
 /** The sizing function of track `index` of the explicit grid (negative, or past it, for an implicit one). */
 const GLAY_GridSizing * glay__grid_sizing(const GLAY_GridAxis * axis, int64_t index);
 
@@ -267,6 +273,9 @@ void glay__grid_item_area(const GLAY_Grid * state, size_t index, GLAY_LogicalRec
     coordinates. False when a line is a calculation, which names none. */
 bool glay__grid_abspos_area(const GLAY_Grid * state, const GLAY_FlowProps * props, const GLAY_Box * box,
     GLAY_LogicalOffset content, GLAY_LogicalRect * cb, bool * clamped);
+/** The used tracks, for the container's fragment (`a` is its builder's allocator); `*out` NULL where the grid is refused. */
+GLAY_Result glay__grid_used_tracks(const GLAY_Allocator * a, const GLAY_Grid * state, struct GLAY_FragmentTracks ** out,
+    GLAY_Error * error);
 /** Where the last track of axis `x` ends in the content box. */
 GLAY_Unit glay__grid_end(const GLAY_Grid * state, int x);
 /** The item the container's first (or `last`) baseline is taken from (CSS Grid 2, 10.6), and with `*item_last` whether it

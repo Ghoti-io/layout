@@ -58,6 +58,19 @@ void glay__logical_rect_union(GLAY_LogicalRect * acc, const GLAY_LogicalRect * r
 size_t glay__fragment_builder_child_count(const GLAY_FragmentBuilder * builder);
 const GLAY_Fragment * glay__fragment_builder_child(const GLAY_FragmentBuilder * builder, size_t index, GLAY_LogicalOffset * offset);
 
+/* A grid container's used tracks, implicit ones included, the columns (axis 0) and then the rows: `size` holds the
+   `count[0]` columns' sizes and then the `count[1]` rows', a collapsed track's 0. `before[x]` of them precede the explicit
+   grid, and `listed[x]` from there on are the ones the track list names, its repetitions expanded. */
+typedef struct GLAY_FragmentTracks {
+  uint32_t count[2], before[2], listed[2];
+  GLAY_Unit * size; /* in the same block of memory */
+} GLAY_FragmentTracks;
+
+/* `tracks`, of the builder's allocator, is taken over. */
+void glay__fragment_builder_set_tracks(GLAY_FragmentBuilder * builder, GLAY_FragmentTracks * tracks);
+/* NULL for a box that is no grid container. */
+const GLAY_FragmentTracks * glay__fragment_tracks(const GLAY_Fragment * fragment);
+
 /* What a sticky box's offsets are computed from (CSS Positioned Layout 3, 3.4), but for its rectangle and its
    containing block's, which the fragment tree says. Sides are physical, by GMARK_CSS_Side. */
 typedef struct GLAY_StickyMark {
