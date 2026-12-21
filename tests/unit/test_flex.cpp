@@ -881,6 +881,19 @@ TEST(Flex, BaselineGroups) {
   }
 }
 
+// The baseline a flex item with none gives is the alphabetic one on the line-under side of its border box for sideways text: the left
+// edge in vertical-lr (the block-start one), where the items' left edges line up; the right edge in sideways-lr, where their right
+// edges do (flex-baseline-synthesis-sideways, both pinned browsers; the web-platform-tests' baseline-synthesis-003).
+TEST(Flex, SidewaysBaselineSynthesisIsOnTheLineUnderSide) {
+  const std::string items = "<div id=a style='width:100px;height:50px'></div><div id=b style='width:60px;height:50px'></div>";
+  FlexPage l("<div class=f style='align-items:baseline;writing-mode:vertical-lr;text-orientation:sideways;width:auto;height:auto'>" + items + "</div>", "");
+  ASSERT_NO_FATAL_FAILURE(l.lay_out());
+  EXPECT_EQ(l.at("#b").x, px(0));
+  FlexPage s("<div class=f style='align-items:baseline;writing-mode:sideways-lr;width:auto;height:auto'>" + items + "</div>", "");
+  ASSERT_NO_FATAL_FAILURE(s.lay_out());
+  EXPECT_EQ(s.at("#b").x, px(40));
+}
+
 // `safe` in align-content of a multi-line container falls back to the container's own start edge, which wrap-reverse makes the
 // far one, for flex-start too (CSS Box Alignment 3, 4.4): a 100px line in a 90px container lies at the top.
 TEST(Flex, SafeAlignContentOfWrapReverse) {

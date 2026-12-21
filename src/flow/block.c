@@ -4066,6 +4066,11 @@ static void flex_absorb(void * user, const GLAY_Dependencies * deps) {
 GLAY_Unit glay__synthesized_item_baseline(const GMARK_CSS_Flow * flow, GLAY_Unit block_size, bool * clamped) {
   bool central = (flow->writing_mode == GMARK_CSS_WRITING_MODE_VERTICAL_RL || flow->writing_mode == GMARK_CSS_WRITING_MODE_VERTICAL_LR) &&
                  flow->text_orientation != GMARK_CSS_TEXT_ORIENTATION_SIDEWAYS;
+  if (flow->writing_mode == GMARK_CSS_WRITING_MODE_VERTICAL_LR && flow->text_orientation == GMARK_CSS_TEXT_ORIENTATION_SIDEWAYS) {
+    /* The line-under side of clockwise sideways text is the left one, which is the block-start edge where blocks flow left to right
+       (both pinned browsers: flex-baseline-synthesis-sideways); the other sideways modes have it at the block-end edge. */
+    return glay_unit_zero();
+  }
   return central ? glay_unit_mul_div(block_size, 1, 2, GLAY_ROUND_ZERO, clamped) : block_size;
 }
 

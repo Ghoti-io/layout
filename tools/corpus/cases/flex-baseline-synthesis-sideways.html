@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-baseline-synthesis-sideways</title>
+<meta name="spec" content="css-align-3 #synthesize-baseline; css-writing-modes-4 #text-baselines">
+<meta name="assert" content="The baseline a flex item with none of its own gives, synthesized from its border box, is the alphabetic one, on the line-under side of the box, for sideways text, and the central one for mixed and upright vertical text: in vertical-lr with sideways text the line-under side is the left, the block-start edge.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; font: 10px/10px Ahem; }
+.f { display: flex; align-items: baseline; background: #ddd; margin-bottom: 4px; width: 300px; height: 60px; }
+.f > div { background: #aca; height: 20px; }
+</style>
+<div class=f id=a style="writing-mode:vertical-lr;text-orientation:sideways;height:auto;width:auto"><div id=a1 style="width:100px;height:50px"></div><div id=a2 style="width:60px;height:50px"></div></div>
+<div class=f id=b style="writing-mode:vertical-rl;text-orientation:sideways;height:auto;width:auto"><div id=b1 style="width:100px;height:50px"></div><div id=b2 style="width:60px;height:50px"></div></div>
+<div class=f id=c style="writing-mode:sideways-lr;height:auto;width:auto"><div id=c1 style="width:100px;height:50px"></div><div id=c2 style="width:60px;height:50px"></div></div>
+<div class=f id=d style="writing-mode:sideways-rl;height:auto;width:auto"><div id=d1 style="width:100px;height:50px"></div><div id=d2 style="width:60px;height:50px"></div></div>
+<div class=f id=e style="writing-mode:vertical-lr;height:auto;width:auto"><div id=e1 style="width:100px;height:50px"></div><div id=e2 style="width:60px;height:50px"></div></div>
+<div class=f id=g style="writing-mode:vertical-lr;text-orientation:sideways;height:auto;width:auto"><div id=g1 style="width:100px;height:50px"></div><div id=g2 style="width:60px;height:50px;line-height:0"><span style="display:inline-block;width:10px;height:10px"></span></div></div>
