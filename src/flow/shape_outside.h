@@ -93,8 +93,13 @@ typedef struct GLAY_ShapeRoom {
  *
  * The band is open: a float area that only touches one of its ends is not in it. With `end` not after `start` it is the
  * one position `start`, which an area starting there is in and one ending there is not. Each room is that of the exact
- * geometry, snapped to 2^-20 px as a length is and rounded down to 1/64 px. When a shape is so intricate that the answer would take
- * more than the bounded work, the room is smaller than that, never larger.
+ * geometry, snapped to 2^-20 px as a length is and rounded down to 1/64 px.
+ *
+ * Each side is searched in at most 4096 steps, and its margin box edge, where the outline passes it, in as many again.
+ * A search that runs out takes the bounding boxes of what it has not looked at (or the hull of a curve's part) for the
+ * area itself, and an edge it could not settle for a covered one. So the room is then at most the exact one: less by as
+ * much as those boxes stand out past the outline, down to none at the worst. `any` may be true for a band that the area
+ * comes near and does not reach; it is never false for one it does.
  */
 GLAY_ShapeRoom glay__shape_room(const GLAY_ShapeContour * contour, GLAY_Unit start, GLAY_Unit end);
 
