@@ -5134,13 +5134,16 @@ first row's, those on their last their last row's, and what aligning adds to an
 item is part of what it asks of the rows. An item whose block size is a
 percentage of a row sized from its items takes no part and has its fallback
 alignment, as `#column-align` says (both pinned browsers align it where the
-container's height is definite). `justify-self: baseline` has its fallback.
+container's height is definite). An item alone in its column's baseline group
+under `justify-self: baseline` has its fallback alignment.
 
 A grid fieldset's anonymous content box is the grid container; the rendered
 legend is no item and takes no `justify-items`.
 
 Refused by name until what answers them is built: `subgrid`; orthogonal and
-sticky items and `aspect-ratio`; `align-content: baseline` on an item; a keyword
+sticky items and `aspect-ratio`; `justify-self: baseline` on items that share a
+column (their synthesized baselines align them, in the column's sizing too);
+`align-content: baseline` on an item; a keyword
 `min-height` or `max-height` on a stretched item; a scrolling or contained grid
 container and `margin-trim`; an absolutely positioned child and grid placement
 of an absolutely positioned box; a grid pseudo-element.

@@ -334,6 +334,18 @@ TEST(Grid, AlignmentInAreasAndOfTracks) {
 }
 
 // Items aligned on their first baselines are shifted to share it, and the row holds the shifted boxes.
+// Items that share a column under `justify-self: baseline` are aligned by synthesized baselines, which is refused;
+// one alone in its group has its fallback.
+TEST(Grid, BaselineAlignmentInColumnsIsRefused) {
+  const std::string open = "<div class=g style='grid-template-columns:100px;justify-items:baseline'>";
+  GridPage shared(open + "<div>X</div><div>XX</div></div>");
+  ASSERT_EQ(shared.status, GLAY_OK);
+  EXPECT_FALSE(shared.cx.refused.features.empty());
+  GridPage alone(open + "<div>X</div><div style='justify-self:last baseline'>XX</div></div>");
+  ASSERT_EQ(alone.status, GLAY_OK);
+  EXPECT_TRUE(alone.cx.refused.features.empty());
+}
+
 TEST(Grid, BaselineAlignment) {
   GridPage f("<div id=g class=g style='grid-template-columns:100px 100px;align-items:baseline'>"
              "<div id=a>X</div><div id=b style='font-size:30px'>X</div></div>");

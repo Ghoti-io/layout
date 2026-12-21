@@ -797,6 +797,24 @@ static GLAY_Result prepare(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridI
       goto done;
     }
   }
+  if (!g->refused && g->extent.tracks[0]) {
+    /* Baseline self-alignment in the inline axis: an item alone in its column's group has its fallback alignment, which
+       is where the group would put it; items that share one are aligned by synthesized baselines, which is not built. */
+    uint32_t * sharing = (uint32_t *)a->calloc_fn(a->ctx, (size_t)g->extent.tracks[0] * 2, sizeof *sharing);
+    if (!sharing) {
+      r = grid_fail(error, GLAY_ERR_OOM, "Out of memory laying a grid container out", NULL);
+      goto done;
+    }
+    for (size_t i = 0; i < g->count; i++) {
+      const GridItem * it = &g->items[i];
+      const bool last = it->self[0].kind == GLAY_AK_LAST_BASELINE;
+      if ((last || it->self[0].kind == GLAY_AK_BASELINE) && !it->auto_margin[0] && !it->auto_margin[1] &&
+          sharing[2 * (last ? g->areas[i].end[0] - 1 : g->areas[i].start[0]) + last]++) {
+        refuse_grid(g, "justify-self: baseline on grid items that share a column", "6");
+      }
+    }
+    a->free_fn(a->ctx, sharing);
+  }
   for (int x = 0; x < 2 && !g->refused; x++) {
     const uint32_t tracks = g->extent.tracks[x];
     if (!tracks) {
