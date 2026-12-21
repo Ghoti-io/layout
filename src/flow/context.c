@@ -2096,16 +2096,6 @@ static GLAY_Result rendered_legend(GLAY_Context * c, GLAY_Node n, bool * is, GLA
   return GLAY_OK;
 }
 
-static bool keyword_among(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id property, const char * const * words) {
-  const GMARK_CSS_Value * v = glay__value_single(gmark_css_computed_root(style, property));
-  for (size_t i = 0; v && words[i]; i++) {
-    if (glay__is_keyword(v, words[i])) {
-      return true;
-    }
-  }
-  return false;
-}
-
 static int group_wanted(const GLAY_Context * c, const GMARK_CSS_Computed_Style * style);
 
 /* What a flex container asks for that is not built, each refused by name; what is reported reads as the initial value
@@ -2113,13 +2103,6 @@ static int group_wanted(const GLAY_Context * c, const GMARK_CSS_Computed_Style *
 static GLAY_Result flex_container_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
     const GMARK_CSS_Computed_Style * style, GLAY_FillQuirk fill, GLAY_Error * error) {
   GLAY_Result r = GLAY_OK;
-  {
-    static const char * const wraps[] = {"nowrap", "wrap", "wrap-reverse", NULL};
-    if (!keyword_among(style, c->props.flex_wrap, wraps) &&
-        (r = refuse(c, n, pseudo, "flex-wrap: balance on a flex container", "6", error)) != GLAY_OK) {
-      return r;
-    }
-  }
   if (fill != GLAY_FILL_NONE && c->mode == GLAY_DOCUMENT_QUIRKS &&
       (r = refuse(c, n, pseudo, "a flex container that fills in quirks mode", "6", error)) != GLAY_OK) {
     return r;
@@ -6617,9 +6600,9 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
       return GLAY_OK;
     }
   }
-  if (glay__box_flex_container(parent) || glay__box_flex_container(box) || glay__box_fieldset(parent) || glay__box_fieldset(box)) {
-    /* A flex container's items and their text are generated again whole, and so is a fieldset's content, whose rendered
-       legend a child's style decides. */
+  if (glay__box_flex_container(parent) || glay__box_flex_container(box)) {
+    /* A flex container's items and their text are generated again whole. (A fieldset's rendered legend needs no rule of
+       its own: what makes a legend one or not, its box, its position and its float, rebuilds below for any box.) */
     *rebuild = true;
     return GLAY_OK;
   }

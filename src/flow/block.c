@@ -44,6 +44,7 @@
 
 #include "../core/box_internal.h"
 #include "../core/fragment_internal.h"
+#include "balance.h"
 #include "flex.h"
 #include "flow_internal.h"
 #include "inline_internal.h"
@@ -216,6 +217,8 @@ typedef struct BlockLocal {
   GLAY_Size flex_indef;    /* an indefinite size, for the percentages of the items */
   size_t flex_items;       /* the items summed so far */
   GLAY_Unit flex_gap;      /* the gap between them */
+  uint64_t flex_min_lines; /* a balancing row with a `flex-line-count` above 1: that count, and */
+  int64_t * flex_sizes;    /* the max-content contributions of its items, which its max-content size balances into lines */
   bool reads_environment;  /* an orthogonal child's available space fell back on the initial containing block, here or
                               in a descendant whose space this box passed its environment to */
   bool child_orthogonal;   /* the child's inline axis is this box's block axis (CSS Writing Modes 4, 7.3) */
@@ -370,6 +373,7 @@ static void block_free(const GLAY_Allocator * a, BlockLocal * l) {
       glay_layout_result_unref(l->held[i]);
     }
     a->free_fn(a->ctx, l->held);
+    a->free_fn(a->ctx, l->flex_sizes);
     a->free_fn(a->ctx, l->columns.at);
     a->free_fn(a->ctx, l->atoms);
     glay_layout_result_unref(l->marker_res);
@@ -3533,6 +3537,9 @@ static void contribute(BlockLocal * l, GLAY_Intrinsic c) {
     /* CSS Flexbox 1, 9.9: a row's intrinsic main size is its items' contributions and gaps, summed; where it wraps, its
        min-content is the largest min-content contribution. */
     GLAY_Unit gap = l->flex_items++ ? l->flex_gap : glay_unit_zero();
+    if (l->flex_sizes) {
+      l->flex_sizes[l->flex_items - 1] = glay_unit_to_raw(glay_unit_max_of(c.max_content, glay_unit_zero()));
+    }
     l->acc.max_content = glay_unit_add(l->acc.max_content, glay_unit_add(c.max_content, gap, &l->clamped), &l->clamped);
     l->acc.min_content = l->flex_wrap ? glay_unit_max_of(l->acc.min_content, c.min_content)
                                       : glay_unit_add(l->acc.min_content, glay_unit_add(c.min_content, gap, &l->clamped), &l->clamped);
@@ -3910,6 +3917,41 @@ static GLAY_Result flex_cross_trial(const GLAY_BlockModeData * data, GLAY_ModeSt
   return GLAY_OK;
 }
 
+/* The max-content main size of a balancing row with a `flex-line-count`: its items' max-content contributions balanced
+   into that many lines (as many as there are items, if fewer), and the longest of the lines. The pinned text gives the sum of
+   the contributions, which would be one line; both its tests and Chromium give this. */
+static GLAY_Result flex_balanced_width(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
+  const GLAY_Allocator * a = glay_step_allocator(step);
+  size_t n = l->flex_items, lines = l->flex_min_lines < n ? (size_t)l->flex_min_lines : n;
+  size_t * starts = lines ? (size_t *)a->calloc_fn(a->ctx, lines, sizeof *starts) : NULL;
+  int64_t gap = glay_unit_to_raw(l->flex_gap);
+  GLAY_Result r = GLAY_OK;
+  if (lines) {
+    if (!starts || !glay__balance(a, n, l->flex_sizes, NULL, gap, -1, lines, starts)) {
+      r = fail(error, GLAY_ERR_OOM, "Out of memory laying a flex container out", NULL);
+    }
+    else {
+      GLAY_Unit longest = glay_unit_zero();
+      for (size_t k = 0; k < lines; k++) {
+        size_t end = k + 1 < lines ? starts[k + 1] : n;
+        GLAY_Unit line = glay_unit_zero();
+        for (size_t i = starts[k]; i < end; i++) {
+          line = glay_unit_add(line, glay_unit_from_raw(l->flex_sizes[i], &l->clamped), &l->clamped);
+          if (i > starts[k]) {
+            line = glay_unit_add(line, l->flex_gap, &l->clamped);
+          }
+        }
+        longest = glay_unit_max_of(longest, line);
+      }
+      l->acc.max_content = glay_unit_max_of(longest, l->acc.min_content);
+    }
+  }
+  a->free_fn(a->ctx, starts);
+  a->free_fn(a->ctx, l->flex_sizes);
+  l->flex_sizes = NULL;
+  return r;
+}
+
 /* The measure operation (design.md §5): the box's min-content and max-content sizes in its own inline axis, border box,
    for a containing block whose flow is the space's (CSS Sizing 3, intrinsic sizes). An inline formatting context asks
    layout-inline; a block container takes the largest of its children's contributions. */
@@ -3962,6 +4004,17 @@ static GLAY_Result measure_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
       l->flex_in.clamped = &l->clamped;
       l->child = measured_child(l, glay_box_first_child(glay_step_box(step)));
       l->child = measured_child(l, glay_box_first_child(glay_step_box(step)));
+      l->flex_min_lines = l->flex_sum ? glay__flex_balanced_minimum(fs, data->props) : 1;
+      if (l->flex_min_lines > 1) {
+        const GLAY_Allocator * a = glay_step_allocator(step);
+        size_t n = 0;
+        for (const GLAY_Box * k = l->child; k; k = measured_child(l, glay_box_next_sibling(k))) {
+          n++;
+        }
+        if (n > 1 && !(l->flex_sizes = (int64_t *)a->calloc_fn(a->ctx, n, sizeof *l->flex_sizes))) {
+          return fail(error, GLAY_ERR_OOM, "Out of memory laying a flex container out", NULL);
+        }
+      }
     }
     else if (data->inl && glay__inline_owner(data->inl, glay_step_box(step))) {
       l->ifc = true;
@@ -4120,6 +4173,12 @@ static GLAY_Result measure_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
     }
     l->child_sized = false;
     l->child = l->on_legend ? NULL : measured_child(l, glay_box_next_sibling(l->child));
+  }
+  if (l->flex_sizes && !l->on_legend) {
+    GLAY_Result r2 = flex_balanced_width(step, l, error);
+    if (r2 != GLAY_OK) {
+      return r2;
+    }
   }
   if (l->flex_trial && !l->on_legend) {
     bool asked;

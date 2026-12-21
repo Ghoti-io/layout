@@ -23,6 +23,7 @@
 
 #include "../test_helpers.h"
 
+#include <functional>
 #include <map>
 #include <string>
 #include <utility>
@@ -514,13 +515,186 @@ TEST(Flex, MaxFlexItems) {
   }
 }
 
+// The items of each line of a row, by their ids "i0" on: a line is the items with one `y`.
+static std::vector<size_t> line_lengths(const FlexPage & f, size_t n) {
+  std::vector<size_t> out;
+  int32_t y = INT32_MIN;
+  for (size_t i = 0; i < n; i++) {
+    Rect r = f.at(("#i" + std::to_string(i)).c_str());
+    if (out.empty() || r.y != y) {
+      out.push_back(0);
+      y = r.y;
+    }
+    out.back()++;
+  }
+  return out;
+}
+
+static std::string balance_page(const std::vector<int> & widths, const std::vector<std::string> & extra = {}) {
+  std::string body = "<div class=f id=c>";
+  for (size_t i = 0; i < widths.size(); i++) {
+    body += "<div id=i" + std::to_string(i) + " style='height:10px;flex:none;width:" + std::to_string(widths[i]) + "px;" +
+            (i < extra.size() ? extra[i] : std::string()) + "'></div>";
+  }
+  return body + "</div>";
+}
+
+// The division `flex-wrap: balance` makes, found by trying every one: exactly `lines` lines, a line of more than one item no
+// longer than `limit`, the least sum of squared differences from the limit, and of those the fullest first line, then
+// second, and so on.
+static std::vector<size_t> brute_balance(const std::vector<int> & w, int gap, int limit, size_t lines) {
+  std::vector<size_t> best, at;
+  long long best_cost = -1;
+  std::function<void(size_t, long long)> go = [&](size_t i, long long cost) {
+    if (at.size() == lines) {
+      if (i == w.size() && (best_cost < 0 || cost < best_cost || (cost == best_cost && at > best))) {
+        best_cost = cost;
+        best = at;
+      }
+      return;
+    }
+    long long len = -gap;
+    for (size_t j = i; j < w.size(); j++) {
+      len += w[j] + gap;
+      if (j > i && len > limit) {
+        break;
+      }
+      at.push_back(j - i + 1);
+      go(j + 1, cost + (len - limit) * (len - limit));
+      at.pop_back();
+    }
+  };
+  go(0, 0);
+  return best;
+}
+
+// Random item sizes, zero and overflowing ones among them, with and without gaps and a minimum line count, against trying
+// every division.
+TEST(Flex, BalanceAgreesWithEveryDivisionTried) {
+  unsigned seed = 1;
+  auto next = [&](unsigned m) {
+    seed = seed * 1103515245u + 12345u;
+    return (seed >> 16) % m;
+  };
+  for (int round = 0; round < 300; round++) {
+    size_t n = 2 + next(11);
+    int gap = next(3) == 0 ? 7 : 0;
+    std::vector<int> w;
+    for (size_t i = 0; i < n; i++) {
+      unsigned kind = next(8);
+      w.push_back(kind == 0 ? 0 : kind == 1 ? 130 : kind < 5 ? 20 : (int)next(90));
+    }
+    size_t greedy = 1;
+    int len = w[0];
+    for (size_t i = 1; i < n; i++) {
+      if (len + gap + w[i] > 100) {
+        greedy++;
+        len = w[i];
+      }
+      else {
+        len += gap + w[i];
+      }
+    }
+    size_t minimum = next(2) ? 1 : 1 + next((unsigned)n + 2);
+    size_t lines = std::max(greedy, std::min(minimum, n));
+    FlexPage f(balance_page(w), ".f{width:100px;flex-wrap:balance;column-gap:" + std::to_string(gap) +
+                                    "px;flex-line-count:" + std::to_string(minimum) + "}");
+    ASSERT_NO_FATAL_FAILURE(f.lay_out());
+    std::string what = "gap " + std::to_string(gap) + " count " + std::to_string(minimum) + ":";
+    for (int x : w) {
+      what += " " + std::to_string(x);
+    }
+    EXPECT_EQ(line_lengths(f, n), brute_balance(w, gap, 100, lines)) << what;
+  }
+}
+
+// What no browser has: `wrap-before` and `wrap-after` in a balancing container. A forced break is kept, and the lines
+// balanced about it; an avoided one is made only where the lines cannot be had without it.
+TEST(Flex, BalanceKeepsForcedBreaksAndAvoidsAvoidedOnes) {
+  struct Case {
+    std::vector<std::string> extra;
+    int count;
+    std::vector<size_t> want;
+  } cases[] = {
+      // Six 30px items in 100px: two lines of three.
+      {{}, 1, {3, 3}},
+      // Forced before the second: it stands alone, and the five after take two more lines.
+      {{"", "wrap-before:flex"}, 1, {1, 3, 2}},
+      // Forced after the fourth, with three lines asked for: of the four before it, two and two.
+      {{"", "", "", "wrap-after:flex"}, 3, {2, 2, 2}},
+      // A break before the fourth is avoided, where filling lines in turn breaks: it breaks one item earlier, which makes
+      // three lines, and they are balanced.
+      {{"", "", "", "wrap-before:avoid"}, 1, {2, 2, 2}},
+      // Every break is avoided, and four lines are asked for: they are made all the same.
+      {{"", "wrap-before:avoid", "wrap-before:avoid", "wrap-before:avoid", "wrap-before:avoid", "wrap-before:avoid"}, 4,
+          {2, 2, 1, 1}},
+  };
+  for (const Case & k : cases) {
+    FlexPage f(balance_page({30, 30, 30, 30, 30, 30}, k.extra),
+        ".f{width:100px;flex-wrap:balance;flex-line-count:" + std::to_string(k.count) + "}");
+    ASSERT_NO_FATAL_FAILURE(f.lay_out());
+    EXPECT_EQ(line_lengths(f, 6), k.want) << (k.extra.empty() ? "" : k.extra.back()) << " " << k.count;
+  }
+}
+
+// A collapsed item is no item of the balanced lines: it has no size and no gap, and leaves its strut.
+TEST(Flex, BalanceWithoutCollapsedItems) {
+  FlexPage f(balance_page({40, 40, 40, 40}, {"", "visibility:collapse;height:30px"}),
+      ".f{width:100px;flex-wrap:balance}");
+  ASSERT_NO_FATAL_FAILURE(f.lay_out());
+  // [40, -, 40][40]: the tie of 80 and 40 goes to the fuller first line, which the strut makes 30px tall.
+  EXPECT_EQ(f.at("#i2"), R(40, 0, 40, 10));
+  EXPECT_EQ(f.at("#i3"), R(0, 30, 40, 10));
+}
+
+// A container of many items and many lines, which the search for the lines' price goes a long way for, against the
+// division found a line at a time from the end (a line of 100px holds few items, so this is quick).
+TEST(Flex, BalanceOfManyItems) {
+  const size_t n = 2000, lines = 1200;
+  std::vector<int> w(n, 30);
+  for (size_t i = 0; i < n; i += 7) {
+    w[i] = 0;
+  }
+  // cost[k][i] is the least sum of squared differences for items i on in k lines; next[k][i] the furthest first break.
+  std::vector<long long> before(n + 1, -1), cost;
+  std::vector<std::vector<uint16_t>> next(lines + 1, std::vector<uint16_t>(n + 1, 0));
+  before[n] = 0;
+  for (size_t k = 1; k <= lines; k++) {
+    cost.assign(n + 1, -1);
+    for (size_t i = 0; i < n; i++) {
+      long long len = 0;
+      for (size_t j = i; j < n; j++) {
+        len += w[j];
+        if (j > i && len > 100) {
+          break;
+        }
+        if (before[j + 1] >= 0) {
+          long long c = before[j + 1] + (100 - len) * (100 - len);
+          if (cost[i] < 0 || c <= cost[i]) {
+            cost[i] = c;
+            next[k][i] = static_cast<uint16_t>(j + 1);
+          }
+        }
+      }
+    }
+    before = cost;
+  }
+  std::vector<size_t> want;
+  for (size_t i = 0, k = lines; k > 0; k--) {
+    want.push_back(next[k][i] - i);
+    i = next[k][i];
+  }
+  FlexPage f(balance_page(w), ".f{width:100px;flex-wrap:balance;flex-line-count:1200}");
+  ASSERT_NO_FATAL_FAILURE(f.lay_out());
+  EXPECT_EQ(line_lengths(f, n), want);
+}
+
 // What is not built is refused by name, never laid out wrongly.
 TEST(Flex, UnbuiltFeaturesAreRefused) {
   struct Case {
     const char * sheet;
     const char * feature;
   } cases[] = {
-      {".f{flex-wrap:balance}", "flex-wrap: balance"},
       {".f{display:grid-lanes}", "grid-lanes"},
   };
   for (const Case & k : cases) {
@@ -546,8 +720,6 @@ TEST(Flex, UnbuiltPropertiesAreRefusedNotReadAsInitial) {
     const char * sheet;
     const char * property; // what the refusal names
   } cases[] = {
-      // 6.6: balance.
-      {".f{flex-line-count:2}", "flex-line-count"},
       // 6.7: the legacy box's longhands, which are the legacy box's and have no effect on a flex container, but a
       // value that would have one on a -webkit-box is not read as the initial one either.
       {".f>div{-webkit-box-flex:1}", "-webkit-box-flex"},

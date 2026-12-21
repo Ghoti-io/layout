@@ -5018,6 +5018,33 @@ least as tall as its struts. Chromium 156 does not collapse the item; Firefox
 rectangle is not given by the text (it "is removed from rendering"): layout
 lays it out at zero main size, as tall as its line is where it stretches.
 
+**Balancing** (`flex-wrap: balance`, CSS Flexbox 2). The line count is that of
+filling each line in turn (each item's size floored at zero), or
+`flex-line-count` where that is more, held to the number of items; the items are
+then divided to minimise the sum of the squared differences between each line
+and the container's main size, the fuller lines first among equals. The fixed
+line count makes that the sum of the squared line lengths, whatever the main
+size, which also gives the division of a container with none. The division is
+found in O(n log n log L) time and O(n) memory (n items, L the mean line length
+in units): each line is priced, and the price sought at which the cheapest
+division has the wanted number of lines (`src/flow/balance.c`). Only
+Chromium implements it, and layout matches it, with these readings:
+
+* `flex-line-count` divides the cross space items are sized in (the space less
+  N-1 gaps, by N) in every multi-line container, as the text says; Chromium does
+  so only where it balances. An indefinite size, and the one a column is
+  measured at to find its cross size, is not divided (as Chromium).
+* A balancing row with a `flex-line-count` above 1 is, at max-content, as wide as
+  its longest balanced line, not the sum of its items' contributions (the pinned
+  tests and Chromium).
+* `wrap-before` and `wrap-after`, which no browser has: a forced break stays, and
+  an avoided one is made only where the lines cannot be had without it.
+* A collapsed item is no item of the balanced lines.
+
+**The line's cross size sizes its items** (CSS Flexbox 1, 9.4 step 11): an item
+of a multi-line column whose width is its fit-content one is fitted again to its
+line's width, its height standing (Chromium; Firefox 158 keeps the first width).
+
 **Baseline fallback follows the specification.** CSS Box Alignment 3 gives
 `baseline` self-alignment the fallback `safe self-start`, and `last baseline`
 `safe self-end`. For an absolutely positioned box in an orthogonal writing mode,

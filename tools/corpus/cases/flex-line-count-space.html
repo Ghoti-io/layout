@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-line-count-space</title>
+<meta name="spec" content="css-flexbox-2 #flex-line-count-property">
+<meta name="assert" content="flex-line-count N divides the cross space an item is sized in: the space less N-1 gaps, by N.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>html,body{margin:0;padding:0}body{font:10px/10px Ahem}.f{display:flex;flex-wrap:balance}.f>div{height:10px}.f>div{height:auto}</style>
+<div id="a" class="f" style="flex-direction:column;width:200px;align-items:flex-start;flex-line-count:2;gap:10px"><div id="a1" style="">XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX</div><div id="a2" style="">XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX</div></div>
+<div id="c" class="f" style="flex-direction:column;width:200px;align-items:flex-start;flex-line-count:2;flex-wrap:nowrap"><div id="c1" style="">XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX</div></div>
+<div id="d" class="f" style="flex-direction:column;width:200px;flex-line-count:4;height:100px"><div id="d1" style="width:50%;height:10px">XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX</div><div id="d2" style="height:10px">XXX XXX XXX</div></div>
+<div id="e" class="f" style="flex-direction:column;width:200px;align-items:flex-start"><div id="e1" style="">XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX</div><div id="e2" style="">XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX</div></div>
+<div id="g" class="f" style="flex-direction:column;width:200px;align-items:center;flex-line-count:3;height:500px"><div id="g1" style="">XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX</div></div>
+<div id="h" class="f" style="width:200px;height:90px;flex-line-count:3"><div id="h1" style="writing-mode:vertical-rl;height:auto">XXX XXX XXX XXX XXX</div></div>
+<div id="i" class="f" style="flex-direction:column;width:200px;flex-line-count:2;height:25px"><div id="i1" style="height:10px">XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX</div><div id="i2" style="height:10px">XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX</div><div id="i3" style="height:10px">XXX XXX</div></div>
+<div id="va" class="f" style="flex-direction:column;width:200px;align-items:center;flex-line-count:3"><div id="va1" style="">XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX</div></div>
+<div id="vb" class="f" style="flex-direction:column;width:200px;align-items:flex-start;flex-line-count:3"><div id="vb1" style="">XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX</div></div>
+<div id="vc" class="f" style="flex-direction:column;width:200px;align-items:center;flex-line-count:3"><div id="vc1" style="">XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX</div><div id="vc2" style="">XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX</div></div>
+<div id="vd" class="f" style="flex-direction:column;width:200px;align-items:center"><div id="vd1" style="">XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX</div></div>
+<div id="ve" class="f" style="flex-direction:column;width:200px;align-items:flex-start;flex-line-count:2;column-gap:20px"><div id="ve1" style="margin:0 7px;padding:0 3px">XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX</div><div id="ve2" style="">XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX</div></div>
+<div id="vg" class="f" style="flex-direction:column;width:200px;align-items:flex-start;flex-line-count:2"><div id="vg1" style="width:auto;min-width:150px">XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX</div><div id="vg2" style="width:fit-content">XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX</div></div>
+<div id="vh" class="f" style="flex-direction:column;width:200px;align-items:flex-start;flex-line-count:2"><div id="vh1" style="width:max-content">XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX</div><div id="vh2" style="width:stretch">XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX</div></div>
+<div id="vi" class="f" style="flex-direction:column;width:200px;align-items:flex-start;flex-line-count:2"><div id="vi1" style="width:50px;height:10px;margin-left:auto"></div><div id="vi2" style="margin-left:auto">XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX</div></div>
+<div style="width:max-content"><div id="vj" class="f" style="flex-direction:column;flex-line-count:2"><div id="vj1" style="">XXX XXX XXX XXX</div><div id="vj2" style="">XXX XXX</div></div>
+</div><div style="width:min-content"><div id="vk" class="f" style="flex-direction:column;flex-line-count:2"><div id="vk1" style="">XXX XXX XXX XXX</div><div id="vk2" style="">XXX XXX</div></div>
+</div>

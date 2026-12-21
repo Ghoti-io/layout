@@ -1,0 +1,10 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-wrap-relayout</title>
+<meta name="spec" content="css-flexbox-1 #algo-stretch">
+<meta name="assert" content="An item whose cross size depends on the space there is takes its line's cross size for it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>html,body{margin:0;padding:0}body{font:10px/10px Ahem}.f{display:flex;flex-wrap:balance}.f>div{height:10px}.f>div{height:auto}.f>div[id$="0"]{min-height:10px}</style>
+<div id="a" class="f" style="flex-direction:column;width:200px;flex-wrap:wrap;align-items:flex-start"><div id="a0" style="width:300px"></div><div id="a1" style="">XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX</div></div>
+<div id="b" class="f" style="flex-direction:column;width:200px;flex-wrap:wrap;align-items:center;height:100px"><div id="b0" style="width:300px"></div><div id="b1" style="">XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX</div></div>
+<div id="c" class="f" style="width:200px;height:100px;align-items:flex-start;flex-wrap:wrap"><div id="c0" style="height:90px;width:20px"></div><div id="c1" style="writing-mode:vertical-rl;height:auto">XXX XXX XXX XXX XXX</div></div>

@@ -2812,3 +2812,835 @@ fieldset-scroll	d	clientTop	firefox	html #the-fieldset-and-legend-elements: "the
 fieldset-scroll	f	clientHeight	firefox	html #the-fieldset-and-legend-elements: "the 'overflow' property is expected to apply to the anonymous fieldset content box", so the scroll container, and the client values CSSOM View reads from it, are the content box's below the legend, as Firefox has them; Chromium reports a scrollport that takes in the legend's area
 fieldset-scroll	f	clientTop	firefox	html #the-fieldset-and-legend-elements: "the 'overflow' property is expected to apply to the anonymous fieldset content box", so the scroll container, and the client values CSSOM View reads from it, are the content box's below the legend, as Firefox has them; Chromium reports a scrollport that takes in the legend's area
 fieldset-scroll	(hit 5 5)	hits	chromium	html #the-fieldset-and-legend-elements: the fieldset's border box is its box, hit also above its drawn border, as Chromium has it; Firefox does not hit there
+flex-balance-count	a	height	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	a2	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	a2	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	a3	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	a3	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	a4	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	a4	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	a5	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	a5	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	b	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	b	height	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	b0	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	b1	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	b1	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	b2	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	b2	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	c	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	c	height	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	c0	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	c0	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	c1	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	c1	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	c1	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	c2	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	c2	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	c2	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	c3	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	c3	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	c3	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	d	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	d0	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	d1	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	d2	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	e	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	e0	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	e1	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	e2	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	g	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	g	height	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	g0	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	g1	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	g2	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	g2	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	g3	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	g3	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	h	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	h0	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	h0	height	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	h1	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	h1	height	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	h2	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	h2	height	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	h3	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	h3	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	h3	height	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	h4	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	h4	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	h4	height	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	h5	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	h5	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	h5	height	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	h6	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	h6	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	h6	height	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	i	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	i	height	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	i0	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	i0	height	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	i1	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	i1	height	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	i2	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	i2	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	i2	height	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	i3	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	i3	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	i3	height	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	i4	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	i4	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	i4	height	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	j	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	j0	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	j1	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	j2	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	j2	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	j3	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	j3	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ya	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ya	height	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ya0	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ya0	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ya1	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ya1	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ya1	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ya2	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ya2	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ya2	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ya3	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ya3	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ya3	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ya4	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ya4	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ya4	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	yb	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	yb	height	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	yb0	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	yb0	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	yb1	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	yb1	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	yb1	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	yb2	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	yb2	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	yb2	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	yc	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	yc	height	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	yc0	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	yc0	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	yc1	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	yc1	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	yc1	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	yc2	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	yc2	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	yc2	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	yc3	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	yc3	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	yc3	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ye	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ye	height	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ye0	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ye0	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ye1	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ye1	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ye1	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ye2	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ye2	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ye2	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ye3	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ye3	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ye3	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ye4	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ye4	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ye4	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	yh	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	yh	height	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	yh0	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	yh0	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	yh1	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	yh1	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	yh1	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	yh2	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	yh2	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	yh2	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ma	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ma0	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ma0	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ma1	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ma1	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ma1	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ma2	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ma2	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ma2	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ma3	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ma3	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ma3	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ma4	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ma4	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	ma4	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mb	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mb	height	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mb0	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mb0	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mb0	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mb1	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mb1	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mb1	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mb2	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mb2	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mb2	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mb3	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mb3	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mb3	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mb4	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mb4	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mb4	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mc	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mc	height	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mc0	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mc0	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mc0	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mc1	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mc1	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mc1	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mc2	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mc2	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mc2	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mc3	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mc3	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mc3	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mc4	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mc4	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mc4	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	md	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	md0	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	md0	height	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	md1	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	md1	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	md1	height	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	me	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	me0	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	me1	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	me1	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mg	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mg	height	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mg0	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mg1	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mg2	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mg3	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mg3	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mg4	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mg4	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mh	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mh	height	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mh0	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mh0	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mh0	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mh1	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mh1	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mh1	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mh2	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mh2	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mh2	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mh3	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mh3	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mh3	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mh4	x	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mh4	y	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-count	mh4	width	chromium	css-flexbox-2 #flex-line-count-property and #algo-balance: Firefox 158 has neither flex-wrap: balance nor flex-line-count, and lays these containers out unwrapped; Chromium gives the text's lines
+flex-balance-intrinsic	a	width	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	a2	x	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	a2	y	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	a3	x	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	a3	y	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	b	width	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	b	height	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	b1	x	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	b1	y	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	b2	x	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	b2	y	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	b3	x	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	b3	y	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	c	y	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	c	width	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	c	height	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	c0	y	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	c1	y	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	c2	x	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	c2	y	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	d	y	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	d	width	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	d	height	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	d0	y	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	d1	y	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	d2	x	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	d2	y	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	d3	x	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	d3	y	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	d4	x	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	d4	y	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	e	y	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	e	width	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	e	height	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	e0	y	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	e1	x	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	e1	y	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	e2	x	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	e2	y	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	e3	x	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	e3	y	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	e4	x	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	e4	y	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	g	y	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	g0	y	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	g1	y	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	g2	y	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	g3	y	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	g4	y	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	h	y	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	h0	y	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	h1	y	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	h2	y	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	i	y	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	i	width	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	i	height	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	i0	y	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	i1	x	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	i1	y	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	i2	x	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	i2	y	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	j	y	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	j	height	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	j0	y	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	j0	width	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	j1	x	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	j1	y	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	j1	width	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	j2	x	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	j2	y	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	j2	width	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	j3	x	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	j3	y	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	j3	width	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	j4	x	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	j4	y	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-intrinsic	j4	width	chromium	css-flexbox-2 #flex-line-count-property: the balanced lines, which the pinned tests of that section (balance-line-count-intrinsic-*) and Chromium make a row's max-content size; Firefox 158 has neither property
+flex-balance-lines	a	height	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	a0	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	a1	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	a1	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	a2	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	a2	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	a2	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	a3	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	a3	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	a3	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	b	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	b	height	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	b0	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	b0	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	b1	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	b1	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	b1	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	b2	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	b2	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	b2	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	b3	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	b3	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	b3	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	b4	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	b4	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	b4	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	c	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	c	height	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	c0	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	c0	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	c1	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	c1	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	c1	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	c2	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	c2	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	c2	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	c3	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	c3	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	c3	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	c4	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	c4	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	c4	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	c5	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	c5	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	c5	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	c6	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	c6	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	c6	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	d	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	d	height	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	d0	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	d0	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	d1	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	d1	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	d1	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	d2	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	d2	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	d2	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	d3	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	d3	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	d3	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	e	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	e	height	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	e0	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	e0	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	e1	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	e1	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	e1	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	e2	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	e2	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	e2	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	e3	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	e3	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	e3	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	e4	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	e4	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	e4	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	g	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	g	height	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	g0	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	g0	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	g1	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	g1	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	g1	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	g2	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	g2	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	g2	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	g3	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	g3	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	g3	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	h	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	h	height	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	h0	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	h0	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	h1	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	h1	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	h1	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	h2	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	h2	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	h2	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	h3	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	h3	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	h3	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	i	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	i	height	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	i0	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	i0	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	i1	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	i1	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	i1	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	i2	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	i2	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	i2	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	i3	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	i3	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	i3	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	za	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	za	height	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	za0	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	za0	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	za1	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	za1	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	za2	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	za2	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	za2	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zb	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zb	height	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zb0	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zb0	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zb1	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zb1	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zb2	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zb2	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zb2	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zc	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zc	height	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zc0	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zc0	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zc1	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zc1	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zc2	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zc2	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zc2	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zd	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zd	height	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zd0	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zd0	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zd1	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zd1	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zd2	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zd2	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zd3	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zd3	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zd3	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ze	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ze	height	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ze0	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ze1	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ze2	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zg	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zg	height	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zg0	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zg0	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zg1	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zg1	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zg1	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zg2	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zg2	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zg3	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zg3	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zg4	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zg4	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zg4	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zh	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zh	height	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zh0	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zh0	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zh1	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zh1	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zh1	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zh2	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zh2	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zh3	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zh3	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zh3	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zi	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zi	height	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zi0	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zi1	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zi2	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zi2	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zj	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zj	height	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zj0	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zj0	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zj1	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zj1	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zj1	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zj2	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zj2	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zj2	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zj3	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zj3	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	zj3	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut0	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut0	height	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut0_0	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut0_1	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut0_2	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut0_2	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut1	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut1	height	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut1_0	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut1_0	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut1_1	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut1_1	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut1_1	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut1_2	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut1_2	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut1_2	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut2	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut2	height	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut2_0	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut2_0	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut2_1	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut2_1	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut2_1	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut2_2	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut2_2	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut2_2	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut2_3	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut2_3	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut2_3	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut2_4	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut2_4	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut2_4	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut3	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut3	height	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut3_0	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut3_0	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut3_1	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut3_1	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut3_1	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut3_2	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut3_2	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut3_2	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut3_3	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut3_3	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut3_3	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut3_4	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut3_4	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut3_4	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut4	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut4	height	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut4_0	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut4_0	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut4_1	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut4_1	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut4_1	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut4_2	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut4_2	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut4_2	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut4_3	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut4_3	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut4_3	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut4_4	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut4_4	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut4_4	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut4_5	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut4_5	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut4_5	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut5	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut5	height	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut5_0	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut5_0	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut5_1	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut5_1	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut5_1	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut5_2	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut5_2	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut5_2	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut6	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut6	height	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut6_0	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut6_0	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut6_1	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut6_1	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut6_1	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut6_2	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut6_2	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut6_2	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut6_3	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut6_3	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut6_3	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut6_4	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut6_4	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut6_4	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut6_5	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut6_5	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut6_5	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut6_6	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut6_6	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut6_6	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut7	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut7	height	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut7_0	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut7_0	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut7_1	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut7_1	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut7_1	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut7_2	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut7_2	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut7_2	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut7_3	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut7_3	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut7_3	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut7_4	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut7_4	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut7_4	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut7_5	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut7_5	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut7_5	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut7_6	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut7_6	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut7_6	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut8	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut8	height	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut8_0	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut8_0	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut8_1	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut8_1	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut8_1	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut8_2	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut8_2	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut8_2	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut8_3	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut8_3	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut8_3	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut8_4	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut8_4	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut8_4	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut8_5	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut8_5	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut8_5	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut8_6	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut8_6	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut8_6	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut9	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut9	height	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut9_0	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut9_0	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut9_1	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut9_1	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut9_1	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut9_2	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut9_2	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut9_2	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut9_3	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut9_3	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut9_3	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut9_4	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut9_4	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut9_4	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut9_5	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut9_5	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut9_5	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut9_6	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut9_6	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut9_6	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut9_7	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut9_7	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut9_7	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut9_8	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut9_8	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut9_8	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut10	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut10	height	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut10_0	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut10_0	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut10_1	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut10_1	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut10_1	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut10_2	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut10_2	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut10_2	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut10_3	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut10_3	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut10_3	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut10_4	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut10_4	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut10_4	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut10_5	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut10_5	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut10_5	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut10_6	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut10_6	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut10_6	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut10_7	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut10_7	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut10_7	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut10_8	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut10_8	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut10_8	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut11	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut11	height	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut11_0	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut11_0	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut11_1	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut11_1	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut11_1	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut11_2	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut11_2	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut11_2	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut11_3	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut11_3	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut11_3	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut12	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut12	height	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut12_0	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut12_0	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut12_1	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut12_1	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut12_1	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut12_2	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut12_2	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut12_2	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut12_3	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut12_3	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut12_3	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut12_4	x	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut12_4	y	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-balance-lines	ut12_4	width	chromium	css-flexbox-2 #algo-balance: the least sum of squared errors, the fuller lines first; Firefox 158 does not have flex-wrap: balance
+flex-line-count-space	a1	width	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	a1	height	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	a2	x	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	a2	y	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	a2	width	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	a2	height	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	d2	x	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	d2	y	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	d2	width	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	g1	height	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	h1	width	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	i1	width	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	i2	width	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	i3	x	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	i3	y	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	i3	width	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	va	height	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	va1	height	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vb	y	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vb	height	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vb1	y	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vb1	height	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vc	y	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vc	height	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vc1	y	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vc1	width	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vc1	height	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vc2	x	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vc2	y	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vc2	width	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vc2	height	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vd	y	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vd1	y	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	ve	y	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	ve1	y	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	ve1	width	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	ve1	height	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	ve2	x	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	ve2	y	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	ve2	width	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	ve2	height	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vg	y	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vg	height	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vg1	y	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vg1	width	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vg1	height	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vg2	x	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vg2	y	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vg2	width	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vg2	height	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vh	y	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vh	height	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vh1	y	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vh2	x	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vh2	y	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vh2	width	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vh2	height	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vi	y	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vi	height	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vi1	x	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vi1	y	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vi2	x	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vi2	y	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vi2	width	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vi2	height	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vj	y	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vj	width	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vj1	y	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vj1	width	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vj1	height	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vj2	x	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vj2	y	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vj2	width	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vk	y	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vk	height	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vk1	y	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vk2	x	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	vk2	y	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	(viewport)	scrollWidth	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-line-count-space	(viewport)	scrollHeight	chromium	css-flexbox-2 #flex-line-count-property: the available cross space less N-1 gaps, divided by N; Firefox 158 has no flex-line-count
+flex-wrap-relayout	a1	width	chromium	css-flexbox-1 #algo-stretch: "recalculate its cross size using the flex line's cross size (rather than the flex container's) as the available space"; Firefox 158 keeps the size fitted to the container
+flex-wrap-relayout	b1	x	chromium	css-flexbox-1 #algo-stretch: "recalculate its cross size using the flex line's cross size (rather than the flex container's) as the available space"; Firefox 158 keeps the size fitted to the container
+flex-wrap-relayout	b1	width	chromium	css-flexbox-1 #algo-stretch: "recalculate its cross size using the flex line's cross size (rather than the flex container's) as the available space"; Firefox 158 keeps the size fitted to the container
+flex-line-count-wrap	b	height	7040	against both: css-flexbox-2 #flex-line-count-property: "This [available space] adjustment is the only effect 'flex-line-count' has on non-'balance' flexboxes", so a wrapping container takes it too; Chromium 156 applies it only where it balances and Firefox 158 has no such property
+flex-line-count-wrap	b1	height	3200	against both: css-flexbox-2 #flex-line-count-property: "This [available space] adjustment is the only effect 'flex-line-count' has on non-'balance' flexboxes", so a wrapping container takes it too; Chromium 156 applies it only where it balances and Firefox 158 has no such property
+flex-line-count-wrap	b2	y	3840	against both: css-flexbox-2 #flex-line-count-property: "This [available space] adjustment is the only effect 'flex-line-count' has on non-'balance' flexboxes", so a wrapping container takes it too; Chromium 156 applies it only where it balances and Firefox 158 has no such property
+flex-line-count-wrap	b2	height	3200	against both: css-flexbox-2 #flex-line-count-property: "This [available space] adjustment is the only effect 'flex-line-count' has on non-'balance' flexboxes", so a wrapping container takes it too; Chromium 156 applies it only where it balances and Firefox 158 has no such property

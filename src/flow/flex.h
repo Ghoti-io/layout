@@ -107,6 +107,12 @@ GLAY_Result glay__flex_measure_stretch(const GLAY_FlexInput * in, const GLAY_Box
  * start, 0 centered, 1 at its logical end. `*safe` when its own alignment is `safe`, which is not
  * built.
  */
+/* `flex-line-count`, at least 1; `style` may be NULL. */
+uint64_t glay__flex_line_count(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id property);
+
+/* The `flex-line-count` of a balancing container (1 for any other), which its max-content main size depends on. */
+uint64_t glay__flex_balanced_minimum(const GMARK_CSS_Computed_Style * style, const GLAY_FlowProps * props);
+
 void glay__flex_static_align(const GLAY_FlexInput * in, const GLAY_Box * child, int * main, int * cross, bool * column, bool * safe);
 
 size_t glay__flex_count(const GLAY_Flex * state);

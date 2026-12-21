@@ -11,7 +11,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 163 |
 | none | 139 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 251 |
+| implemented | 252 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 252 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -378,7 +378,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `flex-direction` | css-flexbox | layout | 6 | - | implemented (not-a-length, not-a-length) |  |  |
 | `flex-flow` | css-flexbox | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `flex-grow` | css-flexbox | layout | 6 | - | implemented (not-a-length, not-a-length) |  |  |
-| `flex-line-count` | css-flexbox | layout | 6 | - | refused |  |  |
+| `flex-line-count` | css-flexbox | layout | 6 | - | implemented (not-a-length, not-a-length) |  |  |
 | `flex-shrink` | css-flexbox | layout | 6 | - | implemented (not-a-length, not-a-length) |  |  |
 | `flex-wrap` | css-flexbox | layout | 6 | - | implemented (not-a-length, not-a-length) |  |  |
 | `float` | css-page-floats | layout | 7 | - | refused | yes |  |

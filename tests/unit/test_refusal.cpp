@@ -117,8 +117,7 @@ TEST(Refusal, AnUnstyledElementRefusesNothing) {
 // An alias is asked through its target, and a shorthand through its longhands (markup 84eb501d made the -webkit-box
 // properties aliases and glyph-orientation-vertical a shorthand of text-orientation).
 TEST(Refusal, AnAliasOrAShorthandIsRefusedThroughWhatItSets) {
-  // flex-wrap and order are built (6.2): their aliases and the shorthand refuse nothing; flex-wrap: balance is refused
-  // where the container is (a flex container's checks), not here.
+  // flex-wrap and order are built (6.2, 6.6): their aliases and the shorthand refuse nothing.
   std::vector<std::string> r = refused("-webkit-flex-wrap: wrap");
   EXPECT_TRUE(r.empty());
   EXPECT_TRUE(refused("-webkit-order: 2").empty());

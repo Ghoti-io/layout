@@ -370,7 +370,7 @@
 {"flex-direction", "css-flexbox", GLAY_PROPERTY_LAYOUT, "6", "-", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, NULL},
 {"flex-flow", "css-flexbox", GLAY_PROPERTY_SHORTHAND, "-", "-", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "expanded by markup; its longhands are classified"},
 {"flex-grow", "css-flexbox", GLAY_PROPERTY_LAYOUT, "6", "-", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, NULL},
-{"flex-line-count", "css-flexbox", GLAY_PROPERTY_LAYOUT, "6", "-", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, NULL},
+{"flex-line-count", "css-flexbox", GLAY_PROPERTY_LAYOUT, "6", "-", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, NULL},
 {"flex-shrink", "css-flexbox", GLAY_PROPERTY_LAYOUT, "6", "-", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, NULL},
 {"flex-wrap", "css-flexbox", GLAY_PROPERTY_LAYOUT, "6", "-", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, NULL},
 {"float", "css-page-floats", GLAY_PROPERTY_LAYOUT, "7", "-", NULL, false, true, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, NULL},

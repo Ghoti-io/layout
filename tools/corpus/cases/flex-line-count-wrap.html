@@ -1,0 +1,8 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-line-count-wrap</title>
+<meta name="spec" content="css-flexbox-2 #flex-line-count-property">
+<meta name="assert" content="flex-line-count divides the cross space of a multi-line container that does not balance too, and that is all it does there.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>html,body{margin:0;padding:0}body{font:10px/10px Ahem}.f{display:flex;flex-wrap:balance}.f>div{height:10px}.f>div{height:auto}</style>
+<div id="b" class="f" style="flex-direction:column;width:200px;align-items:flex-start;flex-line-count:2;gap:10px;flex-wrap:wrap"><div id="b1" style="">XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX</div><div id="b2" style="">XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX</div></div>

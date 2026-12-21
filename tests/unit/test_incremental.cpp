@@ -53,11 +53,11 @@ const char * const kSheet =
     ".fx{display:flex} .fc{display:flex;flex-direction:column;height:90px} .fw{display:flex;flex-wrap:wrap-reverse;width:70px}"
     ".fb{display:flex;align-items:last baseline;height:50%} .fs{display:flex;flex-direction:column-reverse;overflow:auto;height:25px}"
     ".g{flex:1 1 30%;order:-1} .h{align-self:center;margin:auto} .i{aspect-ratio:2;height:40%} .mx{width:max-content}"
-    ".pl{padding-left:10%} .vc{visibility:collapse}";
+    ".pl{padding-left:10%} .vc{visibility:collapse} .fn{display:flex;flex-wrap:wrap balance;flex-line-count:3;width:90px}";
 
 const char * const kClasses[] = {"", "cq", "cqs", "w1", "w2", "w3", "w4", "w5", "cq w1", "cq w2", "cq w4", "cq w5",
     "cqs w3", "lc", "ov", "oh", "ct", "cl", "cs", "cv", "tf", "tr", "p3", "z", "op", "n", "rb", "vr", "ib", "fx", "fc",
-    "fw", "fb", "fs", "g", "h", "i", "fx mx", "fc w2", "fx pl", "g pl", "vc", "fx cq"};
+    "fw", "fb", "fs", "g", "h", "i", "fx mx", "fc w2", "fx pl", "g pl", "vc", "fx cq", "fn", "fc fn"};
 
 const char * const kTexts[] = {"X", "XX XXXX XX", "XXXXXXXXXXXXXXXXXXXX", " ", "XX XX XX XX XX XX XX XX XX"};
 

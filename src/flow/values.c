@@ -135,6 +135,7 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
       {"flex-basis", &p->flex_basis},
       {"justify-content", &p->justify_content},
       {"flex-wrap", &p->flex_wrap},
+      {"flex-line-count", &p->flex_line_count},
       {"order", &p->order},
       {"wrap-before", &p->wrap_before},
       {"wrap-after", &p->wrap_after},

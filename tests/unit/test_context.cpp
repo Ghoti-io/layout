@@ -503,6 +503,13 @@ TEST(Fieldset, ARestyleChangesWhichLegendIsRendered) {
   boxes = layout(cx, viewport());
   EXPECT_EQ(boxes[p.el("#b")].y, 0);
   EXPECT_EQ(boxes[p.el("#a")].y, px(20));
+  // And back.
+  ASSERT_EQ(gmark_tree_element_set_attribute(p.el("#a"), nullptr, nullptr, "class", "v", 1), GMARK_TREE_OK);
+  p.sync();
+  ASSERT_EQ(glay_context_changed(cx.c, &ch, 1, nullptr), GLAY_OK);
+  boxes = layout(cx, viewport());
+  EXPECT_EQ(boxes[p.el("#a")].y, 0);
+  EXPECT_EQ(boxes[p.el("#b")].y, px(20));
 }
 
 // What a painter and a scroller ask of a fieldset's fragment: how far down its border is drawn, where the legend is, and
