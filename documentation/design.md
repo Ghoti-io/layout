@@ -4055,7 +4055,10 @@ Floats are step 7's, and with them the clipping of a float in a line-clamp
 container. The
 automatic block size ends at the clamp point. When that is between two
 siblings it ends at the border box of the box before it, its block-end margin
-not counted (both pinned browsers); when it is between two lines it ends at
+not counted, as Chromium 159 has it. Firefox 162 counts that margin, and the text
+gives no exception to CSS 2 §10.6.7 for it, only for the suppressed boxes; the corpus
+leaves the value undetermined until layout follows (`#t` of
+`line-clamp-webkit-blocks`). When it is between two lines it ends at
 the bottom of the line before, and a box the clamp point is inside ends there
 too, with no `text-box-trim` at its end: the edge it trims is suppressed.
 

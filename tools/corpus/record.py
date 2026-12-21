@@ -61,8 +61,8 @@ def image_to_run(pins):
     for ref in (pins["image"], pins["image"].split("@", 1)[0]):
         if image_id(ref) == pins["image_id"]:
             return ref
-    raise corpus.CorpusError("%s holds no image with the ID %s (the reference %s): build it from Ghoti.io Markup's "
-                             "tools/oracle/containers/cssprop" % (ENGINE, pins["image_id"], pins["image"]))
+    raise corpus.CorpusError("%s holds no image with the ID %s (the reference %s): build it from "
+                             "tools/corpus/browsers and pin what is built" % (ENGINE, pins["image_id"], pins["image"]))
 
 
 def driver_selftest(image):

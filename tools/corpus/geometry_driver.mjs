@@ -79,7 +79,7 @@ import { createRequire } from 'node:module';
 import { createInterface } from 'node:readline';
 import { join, normalize } from 'node:path';
 
-const require = createRequire('/opt/cssprop/package.json');
+const require = createRequire('/opt/browsers/package.json');
 const WebSocket = require('ws');
 
 const TIMEOUT_MS = 60000;
@@ -130,6 +130,9 @@ const ENGINES = {
           'layout.css.prefers-color-scheme.content-override': 1,
           // Scroll-driven Animations, off by default in this Firefox: the view timelines' cases read their progress.
           'layout.css.scroll-driven-animations.enabled': true,
+          // Scrollbars that take space, as Chromium's do here: this Firefox's default without a desktop is overlay ones, which
+          // are 0 px thick in layout and fade.
+          'ui.useOverlayScrollbars': 0,
         },
       },
     },
