@@ -1,0 +1,17 @@
+# The math fonts of the unit tests of src/math/, each pinned by its SHA-256. Tab-separated, as tools/fonts/FONTS:
+#
+#   file     its name in third_party/fonts/math/, where fetch.sh puts it
+#   sha256   its SHA-256
+#   source   where it comes from: `wpt:PATH`, PATH in web-platform-tests/wpt at the commit in tools/fonts/WPT_COMMIT,
+#            or `https:URL`, a file of a repository at a commit
+#   license  its license, as its source states it
+STIXTwoMath-Regular.otf	3a5f3f26f40d5698b3c62dd085d48d6663696a3f80825aab8b553d5097518e8c	https://raw.githubusercontent.com/stipub/stixfonts/744a22a4dd626cd14d75728aef34fc8ad7c85db0/fonts/static_otf/STIXTwoMath-Regular.otf	SIL Open Font License 1.1 (OFL.txt of the same commit: The STIX Fonts Project Authors)
+stretchy.woff	02462f896bceecaf2d4f96e9cda795c81aee4452cdf993d0566d29ab79245fb3	wpt:fonts/math/stretchy.woff	3-Clause BSD (wpt LICENSE.md)
+stretchy-centered-on-baseline.woff	e25dba83d97abd90eea76ba90367695ed9c45782eb6c4c16f4cfdc5358e21bda	wpt:fonts/math/stretchy-centered-on-baseline.woff	3-Clause BSD (wpt LICENSE.md)
+xheight500.woff	5f7cda11cc7ea75fe0b790c3e46e5097e3c1a3a0fcda2812802f4d0e00fd565b	wpt:fonts/math/xheight500.woff	3-Clause BSD (wpt LICENSE.md)
+axisheight5000-verticalarrow14000.woff	5fb082cf27e4375ee4a1ccff09baca2915217fd4555a512f88ff5ec61868c745	wpt:fonts/math/axisheight5000-verticalarrow14000.woff	3-Clause BSD (wpt LICENSE.md)
+fraction-rulethickness10000.woff	4fecc416fc56d6c0d1d1b4456edf9d8a77f3f8795f5866e1b25a0f1c81f99367	wpt:fonts/math/fraction-rulethickness10000.woff	3-Clause BSD (wpt LICENSE.md)
+largeop-displayoperatorminheight7000-2AFF-italiccorrection5000.woff	0a635917b7994af75ca87ff6e36b0c59fd44d97607ce75f63247d29526fbcca3	wpt:fonts/math/largeop-displayoperatorminheight7000-2AFF-italiccorrection5000.woff	3-Clause BSD (wpt LICENSE.md)
+radical-kernbeforedegree4000-rulethickness1000.woff	292d99e8f4e7aaed575a4b6c88757066bfad504a449d5f5eeef649265c86d2a3	wpt:fonts/math/radical-kernbeforedegree4000-rulethickness1000.woff	3-Clause BSD (wpt LICENSE.md)
+scripts-spaceafterscript3000.woff	5266f9063424a4dee7aac2afa157d16de154dc1523622990ed6e736f55764a49	wpt:fonts/math/scripts-spaceafterscript3000.woff	3-Clause BSD (wpt LICENSE.md)
+scriptpercentscaledown0-scriptscriptpercentscaledown40.woff	4f7233fabdfc1150e3108cb012ff9e1f3e4cfb289416d9c24de7b946632e0908	wpt:fonts/math/scriptpercentscaledown0-scriptscriptpercentscaledown40.woff	3-Clause BSD (wpt LICENSE.md)
