@@ -198,6 +198,10 @@ typedef struct BlockLocal {
   bool child_sized;        /* the child has been measured: `child_sizes` are its min-content and max-content sizes */
   GLAY_Intrinsic child_sizes;
   GLAY_Intrinsic acc;      /* measuring: the largest min-content and max-content contributions so far */
+  bool flex_sum;           /* measuring a flex container whose main axis is its inline axis: contributions are summed (9.9) */
+  bool flex_wrap;          /* and it wraps: its min-content is its largest min-content contribution */
+  size_t flex_items;       /* the items summed so far */
+  GLAY_Unit flex_gap;      /* the gap between them */
   bool reads_environment;  /* an orthogonal child's available space fell back on the initial containing block, here or
                               in a descendant whose space this box passed its environment to */
   bool child_orthogonal;   /* the child's inline axis is this box's block axis (CSS Writing Modes 4, 7.3) */
@@ -1982,9 +1986,19 @@ static GLAY_Result place(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Err
   if (!l->child_orthogonal && glay_fragment_flow(f)->writing_mode == l->flow.writing_mode) {
     /* CSS Align 3, 9.1: a block container's first baseline is its first in-flow child's that has one, its last the
        last such child's. An orthogonal child has none in this axis, and one whose block axis runs the other way
-       (vertical-lr in vertical-rl) gives none here either. */
+       (vertical-lr in vertical-rl) gives none here either. A scroll container's lines are clipped: it gives its
+       block-end edge as its last baseline and its first one clamped into its border box (the legacy rule of an
+       inline-block whose overflow is not visible, which both pinned browsers apply to a child as well). */
     GLAY_Baselines cb = glay_fragment_baselines(f);
     GLAY_BaselineSource cs = glay__fragment_baseline_source(f);
+    const GLAY_FragmentScroll * sc = glay_fragment_scroll(f);
+    if (sc && sc->scroll_container) {
+      GLAY_Unit size = glay_fragment_size_in(f, &l->flow).block_size;
+      cb.first = cb.has_first ? glay_unit_min_of(glay_unit_max_of(cb.first, glay_unit_zero()), size) : size;
+      cb.has_first = true;
+      cb.has_last = true;
+      cb.last = size;
+    }
     if (cb.has_first && !l->baselines.has_first) {
       l->baselines.has_first = true;
       l->baselines.first = glay_unit_add(at.block_offset, cb.first, &l->clamped);
@@ -3373,6 +3387,15 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
 
 /* Take a child's contributions into the box's. */
 static void contribute(BlockLocal * l, GLAY_Intrinsic c) {
+  if (l->flex_sum) {
+    /* CSS Flexbox 1, 9.9: a row's intrinsic main size is its items' contributions and gaps, summed; where it wraps, its
+       min-content is the largest min-content contribution. */
+    GLAY_Unit gap = l->flex_items++ ? l->flex_gap : glay_unit_zero();
+    l->acc.max_content = glay_unit_add(l->acc.max_content, glay_unit_add(c.max_content, gap, &l->clamped), &l->clamped);
+    l->acc.min_content = l->flex_wrap ? glay_unit_max_of(l->acc.min_content, c.min_content)
+                                      : glay_unit_add(l->acc.min_content, glay_unit_add(c.min_content, gap, &l->clamped), &l->clamped);
+    return;
+  }
   l->acc.min_content = glay_unit_max_of(l->acc.min_content, c.min_content);
   l->acc.max_content = glay_unit_max_of(l->acc.max_content, c.max_content);
 }
@@ -3702,10 +3725,33 @@ static GLAY_Result measure_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
       l->child = NULL;
     }
     else if (data->flex) {
-      if (in_flow(glay_box_first_child(glay_step_box(step)))) {
-        /* CSS Flexbox 1, 9.9: not built. */
-        return fail(error, GLAY_ERR_UNSUPPORTED, "The tree uses a feature a later Build Order step builds",
-            "the intrinsic size of a flex container (step 6)");
+      /* CSS Flexbox 1, 9.9, for the containers 6.3 needs (an `inline-flex` on a line): the items' contributions summed in a
+         row and the largest in a column. An item's flex-basis, and the flexing the full algorithm does, are 6.4's. */
+      const GMARK_CSS_Computed_Style * fs = style_of(glay_step_box(step));
+      const GMARK_CSS_Value * dir = fs ? glay__value_single(gmark_css_computed_root(fs, data->props->flex_direction)) : NULL;
+      const GMARK_CSS_Value * wrap = fs ? glay__value_single(gmark_css_computed_root(fs, data->props->flex_wrap)) : NULL;
+      bool column = dir && (glay__is_keyword(dir, "column") || glay__is_keyword(dir, "column-reverse"));
+      l->flex_sum = !column;
+      l->flex_wrap = wrap && !glay__is_keyword(wrap, "nowrap");
+      if (l->flex_sum && (r = glay__flex_gap(fs, glay_flow_inline_is_horizontal(&l->flow) ? data->props->column_gap : data->props->row_gap,
+               NULL, &l->flex_gap, &l->clamped, error)) != GLAY_OK) {
+        return r;
+      }
+      l->child = in_flow(glay_box_first_child(glay_step_box(step)));
+      for (const GLAY_Box * it = l->child; it; it = in_flow(glay_box_next_sibling(it))) {
+        const GMARK_CSS_Computed_Style * is = glay_box_anonymous(it) ? NULL : style_of(it);
+        const GMARK_CSS_Value * basis = is ? glay__value_single(gmark_css_computed_root(is, data->props->flex_basis)) : NULL;
+        if (basis && !glay__is_keyword(basis, "auto")) {
+          return fail(error, GLAY_ERR_UNSUPPORTED, "The tree uses a feature a later Build Order step builds",
+              "a flex-basis in the intrinsic size of a flex container (step 6.4)");
+        }
+        if (is) {
+          GMARK_CSS_Flow cf = gmark_css_computed_flow(is);
+          if (gmark_css_flow_axis(&cf, true) != gmark_css_flow_axis(&l->flow, true)) {
+            return fail(error, GLAY_ERR_UNSUPPORTED, "The tree uses a feature a later Build Order step builds",
+                "an orthogonal item in the intrinsic size of a flex container (step 6.4)");
+          }
+        }
       }
     }
     else if (data->inl && glay__inline_owner(data->inl, glay_step_box(step))) {
@@ -4031,6 +4077,9 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
     }
   }
   l->child = NULL;
+  /* A line is as tall as its baseline groups and the struts of its collapsed items (9.4, steps 8 and 10), which the items
+     placed in it need not reach. */
+  end = glay_unit_max_of(end, glay__flex_cross_extent(l->flex));
   l->pos = end;
   l->has_inflow = l->has_inflow || count != 0;
   l->placed = count != 0;

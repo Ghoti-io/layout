@@ -4738,13 +4738,15 @@ container whose content is laid out by `src/flow/flex.c`; its items are
 independent block boxes. Anonymous items, `::before` and `::after`,
 `display: contents` and the properties that do not apply (`float`, `clear`,
 `vertical-align`, `::first-line`, margin collapsing) are built. Every other value
-of a flex property, a flex container's intrinsic size, `inline-flex`, an
-orthogonal item, `aspect-ratio`, replaced items, absolutely positioned children,
+of a flex property, a `flex-basis` other than `auto` in a flex container's
+intrinsic size, an orthogonal item, `aspect-ratio`, replaced items, absolutely
+positioned children,
 a scroll container that is reversed and a `justify-content` that would overflow
 a scroll container are refused by name where the box is made, or where the size
 is asked. `justify-content`, `align-items` and `align-self` (with `safe` and
 `unsafe`, and `first baseline` and `last baseline`) and `align-content: baseline`
-on the container are built (see "Alignment" below).
+on the container or an item are built (see "Alignment" below), and so is
+`inline-flex`, an atomic inline whose box is a flex container.
 
 **Alignment.** `justify-content` packs the items of a line, in the main axis,
 after the auto margins have taken the free space: `start`, `end`, `center`,
@@ -4777,8 +4779,29 @@ startmost (endmost) line, taken from the items that are aligned by baseline, els
 the first (last) item that has a baseline, else synthesized from the startmost
 (endmost) item; in a column those of the startmost (endmost) item.
 `baseline-source` chooses whether an item's first or last baseline is the one
-reported. A baseline-aligned item whose block direction is not its container's is
-refused, and so is `inline-flex`, which would put these baselines on a line.
+reported. A baseline-aligned item whose block direction is the opposite of its
+container's is measured from the other edge of its border box, and forms a group
+of its own (its baseline and the others' are not shared); one whose block axis is
+orthogonal has no baseline in this axis and takes a synthesized one.
+`align-content: baseline` on a flex item is the fallback alignment of a box that is
+in no shared alignment context: `start` (`end` for last), as for a block box.
+
+A `safe` `align-content` of a multi-line container falls back to `flex-start`
+when the lines overflow, in `wrap-reverse` as well. A collapsed item still
+contributes the strut of its baseline to its line, so the line, and a container of
+automatic size, are as tall as the baseline group needs.
+
+An `inline-flex` container is an atomic inline: it sits on a line like an
+`inline-block`, with its first baseline (unless `baseline-source` says last)
+as the baseline of the line. Its intrinsic size is the sum of its items'
+contributions in a row (the largest min-content where it wraps) and the largest in
+a column, with the gaps; the flex-basis of an item is not in it yet unless
+`auto`.
+
+The static position of an absolutely positioned box takes its `auto` `justify-self`
+and `align-self` from its parent's `justify-items` and `align-items`: a flex
+container passes both, a block container only `justify-items`, and an inline box
+neither.
 
 **Axes.** Everything in `flex.c` is kept in the container's logical axes: the
 main axis of a row is its inline axis and of a column its block axis, the

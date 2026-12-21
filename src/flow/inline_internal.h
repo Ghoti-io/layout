@@ -98,6 +98,9 @@ typedef struct GLAY_InlineEnv {
      the block container holding it runs before laying its paragraph out. */
   GLAY_BlockModeData atomic_data;
   GLAY_Mode atomic_mode;
+  /* The same for `inline-flex`: an atomic inline whose inside is a flex formatting context. */
+  GLAY_BlockModeData atomic_flex_data;
+  GLAY_Mode atomic_flex_mode;
   /* The font cache: one entry per distinct query, kept until the context is destroyed. */
   GLAY_FontCache fonts_cache;
   /* The parts of an inline box split by a block-level box inside it (CSS 2 §9.2.1.1): box to flags. */

@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-collapse-baseline</title>
+<meta name="spec" content="css-flexbox-1 #algo-visibility; css-flexbox-1 #algo-cross-line">
+<meta name="assert" content="A collapsed flex item takes part in baseline alignment only for the cross size of its line (its strut): the line is as tall as its baseline groups were with the item in them, the items left are aligned by their own groups, and a container of automatic height is as tall as its lines.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.f { display: flex; width: 50px; background: yellow; border: 1px dotted black; margin: 5px; align-items: baseline; }
+.k { visibility: collapse; }
+.l { font-size: 20px; padding-top: 5px; }
+.s { font-size: 10px; padding-bottom: 20px; }
+.m { align-items: last baseline; }
+</style>
+<div style="overflow:clip">
+<div id=a class=f><div id=a1 class=l>a</div><div id=a2 class="s k">b</div></div>
+<div id=b class=f><div id=b1 class="l k">a</div><div id=b2 class=s>b</div></div>
+<div id=c class="f m"><div id=c1 class=l>a</div><div id=c2 class="s k">b</div></div>
+<div id=d class="f m"><div id=d1 class="l k">a</div><div id=d2 class=s>b</div></div>
+<div id=e class=f style="flex-wrap:wrap"><div id=e1 class=l style="width:30px">a</div><div id=e2 class="s k" style="width:30px">b</div><div id=e3 class=s style="width:30px">c</div></div>
+</div>

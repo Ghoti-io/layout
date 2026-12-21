@@ -1,0 +1,40 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-align-content-safe</title>
+<meta name="spec" content="css-flexbox-1 #align-content-property; css-align-3 #overflow-values">
+<meta name="assert" content="`safe` on align-content of a multi-line container falls back to `start`, the container's own start edge, which wrap-reverse makes the far one: also for flex-start, whose edge is the opposite one there; in a vertical writing mode the same holds in the container's block axis.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.f { display: flex; width: 90px; height: 90px; margin-bottom: 5px; flex-wrap: wrap-reverse; }
+.v { writing-mode: vertical-lr; flex-flow: wrap-reverse; width: auto; height: auto; inline-size: 90px; block-size: 90px; }
+.f > div { flex: 0 0 100px; width: 100px; height: 100px; }
+.n { flex-wrap: wrap; }
+</style>
+<div style="overflow:clip">
+<div id=a1 class=f style="align-content:safe flex-start"><div id=a1a></div></div>
+<div id=n1 class="f n" style="align-content:safe flex-start"><div id=n1a></div></div>
+<div id=v1 class="f v" style="align-content:safe flex-start"><div id=v1a></div></div>
+<div id=a2 class=f style="align-content:safe flex-end"><div id=a2a></div></div>
+<div id=n2 class="f n" style="align-content:safe flex-end"><div id=n2a></div></div>
+<div id=v2 class="f v" style="align-content:safe flex-end"><div id=v2a></div></div>
+<div id=a3 class=f style="align-content:safe start"><div id=a3a></div></div>
+<div id=n3 class="f n" style="align-content:safe start"><div id=n3a></div></div>
+<div id=v3 class="f v" style="align-content:safe start"><div id=v3a></div></div>
+<div id=a4 class=f style="align-content:safe end"><div id=a4a></div></div>
+<div id=n4 class="f n" style="align-content:safe end"><div id=n4a></div></div>
+<div id=v4 class="f v" style="align-content:safe end"><div id=v4a></div></div>
+<div id=a5 class=f style="align-content:safe center"><div id=a5a></div></div>
+<div id=n5 class="f n" style="align-content:safe center"><div id=n5a></div></div>
+<div id=v5 class="f v" style="align-content:safe center"><div id=v5a></div></div>
+<div id=a6 class=f style="align-content:unsafe flex-start"><div id=a6a></div></div>
+<div id=n6 class="f n" style="align-content:unsafe flex-start"><div id=n6a></div></div>
+<div id=v6 class="f v" style="align-content:unsafe flex-start"><div id=v6a></div></div>
+<div id=a7 class=f style="align-content:flex-start"><div id=a7a></div></div>
+<div id=n7 class="f n" style="align-content:flex-start"><div id=n7a></div></div>
+<div id=v7 class="f v" style="align-content:flex-start"><div id=v7a></div></div>
+<div id=a8 class=f style="align-content:safe flex-start;justify-content:safe flex-start"><div id=a8a></div></div>
+<div id=n8 class="f n" style="align-content:safe flex-start;justify-content:safe flex-start"><div id=n8a></div></div>
+<div id=v8 class="f v" style="align-content:safe flex-start;justify-content:safe flex-start"><div id=v8a></div></div>
+</div>

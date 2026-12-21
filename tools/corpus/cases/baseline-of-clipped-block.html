@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>baseline-of-clipped-block</title>
+<meta name="spec" content="css-align-3 #baseline-export; css-inline-3 #baseline-source">
+<meta name="assert" content="The baseline of an inline-block whose last line is in an overflow: hidden block is taken from that block or from the line before it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.bar { display: flex; align-items: center; width: 200px; height: 60px; background: lightgray; }
+.ib { display: inline-block; height: 40px; background: green; color: green; font: 20px/40px Ahem; }
+.cl { height: 0; overflow: hidden; }
+</style>
+<div style="overflow:clip">
+<div id=a class=bar><div id=a0><div id=a1 class=ib><span>Details<div id=a3 class=cl>Details</div></span></div></div></div>
+<div id=b class=bar><div id=b0><div id=b1 class=ib>Details<div id=b3 class=cl>Details</div></div></div></div>
+<div id=c class=bar><div id=c0><div id=c1 class=ib>Details</div></div></div>
+<div id=d class=bar><div id=d0><div id=d1 class=ib>Details<div id=d3 style="height:0">Details</div></div></div></div>
+</div>

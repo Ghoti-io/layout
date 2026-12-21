@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-inline-flex-intrinsic</title>
+<meta name="spec" content="css-flexbox-1 #intrinsic-sizes; css-flexbox-1 #flex-baselines; css-sizing-3 #intrinsic">
+<meta name="assert" content="An inline-flex container of automatic width is as wide as its items' contributions summed with the gaps in a row, the largest in a column; where it wraps its min-content is the largest contribution and its max-content the sum, shrink-to-fit between them.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.i { display: inline-flex; vertical-align: top; border: 1px solid; margin: 0 3px; }
+.i > span { display: block; }
+</style>
+<div style="overflow:clip;width:900px">
+<span id=a class=i><span id=a1 style="width:30px">X</span><span id=a2>XX</span><span id=a3 style="margin:0 4px">X</span></span>
+<span id=b class=i style="column-gap:7px"><span id=b1>X</span><span id=b2>XXX</span><span id=b3>XX</span></span>
+<span id=c class=i style="flex-direction:column"><span id=c1>X</span><span id=c2>XXXX</span><span id=c3 style="height:10px">XX</span></span>
+<span id=d class=i style="flex-wrap:wrap"><span id=d1>XX</span><span id=d2>XXXXX</span><span id=d3>X</span></span>
+<span id=e class=i style="flex-direction:row-reverse;padding:0 5px"><span id=e1>X</span><span id=e2 style="width:25px">XX</span></span>
+<span id=f class=i style="width:120px;justify-content:space-between"><span id=f1>X</span><span id=f2>X</span></span>
+<span id=g class=i style="height:50px;align-items:center"><span id=g1>X</span><span id=g2 style="font-size:40px">X</span></span>
+</div>

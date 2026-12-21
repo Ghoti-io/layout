@@ -2,7 +2,7 @@
 <meta charset="utf-8">
 <title>flex-item-align-content-baseline</title>
 <meta name="spec" content="css-flexbox-1 #align-content-property; css-flexbox-1 #align-items-property; css-anchor-position-1 #anchor-center; css-align-3 #baseline-align-content; css-align-3 #baseline-values">
-<meta name="assert" content="align-content: baseline on a flex item is baseline content-alignment, which acts as added padding; both browsers parse it and lay the item out as without it.">
+<meta name="assert" content="align-content: baseline on a flex item is baseline content-alignment, for which a flex item has no shared alignment context: the fallback alignment applies (start for first baseline, end for last baseline), as for a block container, and the item itself is laid out as without it; anchor-center on a box that is not positioned is center.">
 <link rel="stylesheet" href="/fonts/ahem.css">
 <style>
 html, body { margin: 0; padding: 0; }
@@ -13,6 +13,7 @@ body { font: 20px/1 Ahem; }
 
 </style>
 <div style="overflow:clip">
-<div id=h0 class='f' style='height:80px;align-items:baseline'><div id=h0a class='' style='width:60px;height:50px;align-content:baseline'>X</div><div id=h0b class='big' style='width:60px;height:30px;align-content:baseline'>X</div><div id=h0c class='sm' style='width:60px;height:70px;align-content:baseline'>X</div></div>
-<div id=h1 class='f' style='height:80px;align-items:baseline'><div id=h1a class='' style='width:60px;height:50px;align-content:last baseline'>X</div><div id=h1b class='big' style='width:60px;height:30px;align-content:last baseline'>X</div><div id=h1c class='sm' style='width:60px;height:70px;align-content:last baseline'>X</div></div>
+<div id=h0 class='f' style='height:80px;align-items:baseline'><div id=h0a class='' style='width:60px;height:50px;align-content:baseline'><div id=h0ai style='height:10px;width:20px'></div></div><div id=h0b class='big' style='width:60px;height:30px;align-content:baseline'><div id=h0bi style='height:10px;width:20px'></div></div><div id=h0c class='sm' style='width:60px;height:70px;align-content:baseline'><div id=h0ci style='height:10px;width:20px'></div></div></div>
+<div id=h1 class='f' style='height:80px;align-items:baseline'><div id=h1a class='' style='width:60px;height:50px;align-content:last baseline'><div id=h1ai style='height:10px;width:20px'></div></div><div id=h1b class='big' style='width:60px;height:30px;align-content:last baseline'><div id=h1bi style='height:10px;width:20px'></div></div><div id=h1c class='sm' style='width:60px;height:70px;align-content:last baseline'><div id=h1ci style='height:10px;width:20px'></div></div></div>
+<div id=h2 class='f' style='height:80px;align-items:flex-start'><div id=h2a style='width:60px;height:50px;align-self:anchor-center'><div id=h2ai style='height:10px'></div></div><div id=h2b style='width:60px;height:30px;justify-self:anchor-center;align-self:anchor-center;align-content:center'><div id=h2bi style='height:10px'></div></div></div>
 </div>

@@ -532,12 +532,7 @@ TEST(Flex, UnbuiltFeaturesAreRefused) {
       {".f{overflow:auto;justify-content:right}", "a justify-content that overflows"},
       {".f>div{writing-mode:vertical-rl}", "orthogonal"},
       {".f{writing-mode:vertical-rl}.f>div{writing-mode:horizontal-tb}", "orthogonal"},
-      // 6.3 builds the alignment values; a baseline measured from the wrong side is refused.
-      {".f{align-items:baseline;writing-mode:vertical-rl}.f>div{writing-mode:vertical-lr}", "baseline-aligned flex item"},
-      {".f>div{align-self:last baseline;writing-mode:vertical-rl}.f{writing-mode:vertical-lr}", "baseline-aligned flex item"},
       {".f>div{aspect-ratio:2}", "aspect-ratio"},
-      {".f>div{align-content:baseline}", "align-content: baseline on a flex item"},
-      {".f>div{align-content:last baseline}", "align-content: baseline on a flex item"},
       {".f{display:grid-lanes}", "grid-lanes"},
   };
   for (const Case & k : cases) {
@@ -885,4 +880,90 @@ TEST(Flex, BaselineGroups) {
     ASSERT_NO_FATAL_FAILURE(f.lay_out());
     EXPECT_EQ(f.at("#a").y, px(6));
   }
+}
+
+// `safe` in align-content of a multi-line container falls back to the container's own start edge, which wrap-reverse makes the
+// far one, for flex-start too (CSS Box Alignment 3, 4.4): a 100px line in a 90px container lies at the top.
+TEST(Flex, SafeAlignContentOfWrapReverse) {
+  const char * body = "<div class=f style='width:90px;height:90px;flex-wrap:wrap-reverse'><div id=a style='flex:0 0 100px;height:100px'></div></div>";
+  struct { const char * align; int y; } cases[] = {
+      {"safe flex-start", 0}, {"safe flex-end", 0}, {"safe start", 0}, {"safe end", 0}, {"safe center", 0},
+      // Unsafe, the line is where the value puts it: flex-start is the bottom edge here, so it overflows the top.
+      {"unsafe flex-start", -10}, {"flex-start", -10}, {"unsafe end", -10},
+  };
+  for (const auto & k : cases) {
+    FlexPage f(body, std::string(".f{align-content:") + k.align + "}");
+    ASSERT_NO_FATAL_FAILURE(f.lay_out());
+    EXPECT_EQ(f.at("#a").y, px(k.y)) << k.align;
+  }
+}
+
+// A line is as tall as its baseline groups, the collapsed item's among them, and the container of automatic height as its
+// lines (CSS Flexbox 1, 9.4 steps 8 and 10): the item that is left is aligned by its own group, at the line's start.
+TEST(Flex, CollapsedItemKeepsItsBaselineStrut) {
+  const std::string sheet = ".f{align-items:baseline}.l{font-size:20px;padding-top:5px}.s{font-size:10px;padding-bottom:20px}.k{visibility:collapse}";
+  FlexPage a("<div class=f><div id=a class=l>a</div><div id=b class='s k'>b</div></div>", sheet);
+  ASSERT_NO_FATAL_FAILURE(a.lay_out());
+  FlexPage c("<div class=f><div id=a class=l>a</div><div id=b class=s>b</div></div>", sheet);
+  ASSERT_NO_FATAL_FAILURE(c.lay_out());
+  EXPECT_EQ(a.at(".f").h, c.at(".f").h);
+  EXPECT_GT(a.at(".f").h, px(40));
+  EXPECT_EQ(a.at("#a").y, px(0));
+  FlexPage b("<div class=f><div id=a class='l k'>a</div><div id=b class=s>b</div></div>", sheet);
+  ASSERT_NO_FATAL_FAILURE(b.lay_out());
+  EXPECT_EQ(b.at(".f").h, c.at(".f").h);
+  EXPECT_EQ(b.at("#b").y, px(0));
+}
+
+// `inline-flex` is an atomic inline with a flex formatting context: laid out in a line by its first baseline, as wide as its
+// items' contributions summed in a row (the largest in a column), where its width is automatic.
+TEST(Flex, InlineFlexOnALine) {
+  {
+    FlexPage f("<div>ab<span id=i class=i><span id=a style='width:30px'>X</span><span id=b style='width:40px;font-size:40px'>X</span></span><span id=t>cd</span></div>",
+        ".i{display:inline-flex;vertical-align:baseline}.i>span{display:block}");
+    ASSERT_NO_FATAL_FAILURE(f.lay_out());
+    EXPECT_EQ(f.at("#i").x, px(40));
+    EXPECT_EQ(f.at("#i").w, px(70));
+    EXPECT_EQ(f.at("#b").x, px(70));
+    // The first item's baseline (16px) is the line's: the container is 24px down, level with the text beside it.
+    EXPECT_EQ(f.at("#i").y, px(0));
+    EXPECT_EQ(f.at("#a").y, f.at("#i").y);
+    // The text beside it is level with the first item's baseline, not the last item's (which would put it 16px lower).
+    EXPECT_EQ(f.at("#t").y, px(0));
+  }
+  {
+    // A column is as wide as its widest item; a wrapping row's min-content is its largest item, its max-content their sum.
+    FlexPage f("<div><span id=i class=i style='flex-direction:column'><span id=a>XX</span><span id=b>XXXX</span></span></div>",
+        ".i{display:inline-flex}.i>span{display:block}");
+    ASSERT_NO_FATAL_FAILURE(f.lay_out());
+    EXPECT_EQ(f.at("#i").w, px(80));
+    FlexPage g("<div><span id=i class=i style='column-gap:10px'><span id=a>XX</span><span id=b>XXXX</span></span></div>",
+        ".i{display:inline-flex}.i>span{display:block}");
+    ASSERT_NO_FATAL_FAILURE(g.lay_out());
+    EXPECT_EQ(g.at("#i").w, px(40 + 10 + 80));
+    EXPECT_EQ(g.at("#b").x, px(50));
+  }
+}
+
+// An item whose block direction is the opposite of its container's, on the same axis, is baseline-aligned from the other edge.
+TEST(Flex, BaselineOfAnItemOfTheOppositeBlockDirection) {
+  FlexPage f("<div class=f style='writing-mode:vertical-lr;align-items:baseline;height:120px;width:150px'>"
+             "<div id=a style='writing-mode:vertical-rl;width:60px'>X</div><div id=b style='writing-mode:vertical-rl;width:80px;font-size:40px'>X</div></div>",
+      "");
+  ASSERT_NO_FATAL_FAILURE(f.lay_out());
+  // Both lie in the line, which is as wide as their baseline groups need; neither is refused.
+  EXPECT_GT(f.at(".f").w, px(0));
+  EXPECT_EQ(f.at("#a").w, px(60));
+}
+
+// `align-items` and `justify-items` of a parent apply to a statically positioned box only where they would apply were it in the
+// flow: a block container has `justify-items` for its block-level children and no `align-items`; an inline box has neither.
+TEST(Flex, StaticPositionTakesOnlyTheItemsThatApply) {
+  FlexPage f("<div style='position:relative;width:200px;height:200px'><div id=blk style='width:100px;height:100px;justify-items:center;align-items:center'>"
+             "<div id=a style='position:absolute;width:50px;height:50px'></div></div>"
+             "<div id=inl style='display:inline;justify-items:center;align-items:center'>t<div id=b style='position:absolute;width:50px;height:50px'></div></div></div>",
+      "");
+  ASSERT_NO_FATAL_FAILURE(f.lay_out());
+  EXPECT_EQ(f.at("#a").x, px(25));
+  EXPECT_EQ(f.at("#a").y, px(0));
 }

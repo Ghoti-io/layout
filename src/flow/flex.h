@@ -65,6 +65,11 @@ typedef struct GLAY_FlexPlaced {
 
 typedef struct GLAY_Flex GLAY_Flex;
 
+/** A `row-gap` or `column-gap` of `style` (CSS Box Alignment 3, 8): `normal` is zero in a flex container, a percentage is of
+    `*basis` and zero where there is none. */
+GLAY_Result glay__flex_gap(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id id, const GLAY_Unit * basis,
+    GLAY_Unit * out, bool * clamped, GLAY_Error * error);
+
 /** Run the algorithm on from where `*state` (NULL at first) is: `*waiting` when an item was asked for, else it is done. */
 GLAY_Result glay__flex_run(GLAY_Flex ** state, GLAY_ModeStep * step, const GLAY_FlexInput * in, bool * waiting,
     GLAY_Error * error);
@@ -77,6 +82,12 @@ size_t glay__flex_count(const GLAY_Flex * state);
  * of its own, else the first (last) item, whose baseline the caller synthesizes. `(size_t)-1` when there is no item.
  */
 size_t glay__flex_baseline_item(const GLAY_Flex * state, bool last, bool * item_last);
+/**
+ * The cross size of a row container whose height is automatic (CSS Flexbox 1, 9.4 step 15: its lines'), which is more than its
+ * items reach where a line is made taller than they are (baseline alignment with a collapsed item, a strut); 0 where the height
+ * is definite or the container is a column.
+ */
+GLAY_Unit glay__flex_cross_extent(const GLAY_Flex * state);
 void glay__flex_item(const GLAY_Flex * state, size_t index, GLAY_FlexPlaced * out);
 void glay__flex_free(const GLAY_Allocator * a, GLAY_Flex * state);
 

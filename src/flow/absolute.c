@@ -312,7 +312,7 @@ static GLAY_Unit margin_box_room(const Geometry * g, int a, bool * clamped) {
 /* The box's `justify-self` or `align-self` on axis `a`, as a side of the axis, read in `flow`'s terms; `auto` takes
    `items`' `justify-items` or `align-items`, `normal` where there is none. */
 static Align alignment(const GLAY_FlowProps * props, const Geometry * g, const GMARK_CSS_Flow * flow,
-    const GMARK_CSS_Computed_Style * items, int a) {
+    const GMARK_CSS_Computed_Style * items, bool items_justify_only, int a) {
   bool block = a != inline_axis(flow), automatic = false;
   /* `justify-*` is the containing block's inline axis and `align-*` its block axis. */
   bool justify = a == g->cb_inline;
@@ -320,7 +320,7 @@ static Align alignment(const GLAY_FlowProps * props, const Geometry * g, const G
   Align out = {SIDE_NORMAL, GLAY_ALIGN_DEFAULT, false};
   glay__alignment_value(gmark_css_computed_root(g->style, justify ? props->justify_self : props->align_self), flow, &g->flow,
       block, &position, &out.safety, &out.stretch, &automatic);
-  if (automatic && items) {
+  if (automatic && items && (justify || !items_justify_only)) {
     glay__alignment_value(gmark_css_computed_root(items, justify ? props->justify_items : props->align_items), flow, &g->flow,
         block, &position, &out.safety, &out.stretch, &automatic);
   }
@@ -506,6 +506,7 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
   GLAY_PhysicalRect cb, at;
   GLAY_LogicalRect rect;
   const GMARK_CSS_Computed_Style * items = NULL;
+  bool items_justify_only = false;
   bool horizontal = inline_axis(&s->flow) == 0;
   GLAY_AnchorQuery q;
   bool anchored;
@@ -630,6 +631,18 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
   for (const GLAY_Box * p = glay_box_parent(e->box); p; p = glay_box_parent(p)) {
     if (!glay_box_anonymous(p)) {
       items = (const GMARK_CSS_Computed_Style *)glay_box_style(p);
+      /* The parent's `align-items` and `justify-items` give the default only where they would apply to the box were it in
+         the flow (CSS Box Alignment 3, `align-self: auto`): a block container has `justify-items` for its block-level
+         children and no `align-items`, and an inline box has neither. */
+      if (items && !glay__box_flex_container(p)) {
+        const GMARK_CSS_Value * display = glay__value_single(gmark_css_computed_root(items, props->display));
+        if (display && glay__is_keyword(display, "inline")) {
+          items = NULL;
+        }
+        else {
+          items_justify_only = true;
+        }
+      }
       break;
     }
   }
@@ -647,7 +660,7 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
     g->imcb[a] = glay_unit_max_of(glay_unit_sub(glay_unit_sub(g->cb_size[a], g->set_low[a] ? low : glay_unit_zero(), s->clamped),
                                       g->set_high[a] ? high : glay_unit_zero(), s->clamped),
         glay_unit_zero());
-    g->align[a] = alignment(props, g, &g->cb_flow, NULL, a);
+    g->align[a] = alignment(props, g, &g->cb_flow, NULL, false, a);
     if (in_area && g->align[a].side == SIDE_NORMAL && !g->align[a].stretch) {
       area_alignment(&area, a, g->set_low[a], g->set_high[a], &g->align[a]);
     }
@@ -669,7 +682,7 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
     g->high[a] = glay_unit_sub(cb_end, high, s->clamped);
     if (!g->set_low[a] && !g->set_high[a]) {
       /* Both `auto`: the box goes to its static position, aligned in the static-position rectangle. */
-      Align st = alignment(props, g, &e->static_flow, items, a);
+      Align st = alignment(props, g, &e->static_flow, items, items_justify_only, a);
       g->statically[a] = st.side != SIDE_NORMAL ? st.side : glay__start_is_low(&e->static_flow, a) ? SIDE_LOW : SIDE_HIGH;
       if (g->statically[a] == SIDE_LOW) {
         g->low[a] = static_low;

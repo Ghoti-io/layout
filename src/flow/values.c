@@ -624,7 +624,6 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
   } later[] = {
       {"grid-lanes", "display: grid-lanes (grid lanes are not implemented)", "out"},
       {"inline-grid-lanes", "display: inline-grid-lanes (grid lanes are not implemented)", "out"},
-      {"inline-flex", "display: inline-flex", "6"},
       {"grid", "display: grid", "6"},
       {"inline-grid", "display: inline-grid", "6"},
       /* The legacy box, laid out as flex. A vertical one that clamps lines computes to flow-root (inline-block),
@@ -685,6 +684,13 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
   if (glay__is_keyword(v, "flex")) {
     /* `block flex`: a block-level flex container, which establishes a flex formatting context (CSS Flexbox 1, 3). */
     out->kind = GLAY_DISPLAY_FLOW_ROOT;
+    out->flex = true;
+    return GLAY_OK;
+  }
+  if (glay__is_keyword(v, "inline-flex")) {
+    /* `inline flex`: an atomic inline whose inside is a flex formatting context (CSS Flexbox 1, 3); its baseline on the line is
+       its first baseline (8.5). */
+    out->kind = GLAY_DISPLAY_INLINE_BLOCK;
     out->flex = true;
     return GLAY_OK;
   }

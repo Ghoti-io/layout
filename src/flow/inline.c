@@ -244,6 +244,11 @@ GLAY_Result glay__inline_env_init(GLAY_InlineEnv * env, const GMARK_CSS_Registry
   env->atomic_mode.step = glay__block_step;
   env->atomic_mode.release = glay__block_release;
   env->atomic_mode.ctx = &env->atomic_data;
+  env->atomic_flex_data = env->atomic_data;
+  env->atomic_flex_data.flex = true;
+  env->atomic_flex_mode = env->atomic_mode;
+  env->atomic_flex_mode.name = "inline-flex";
+  env->atomic_flex_mode.ctx = &env->atomic_flex_data;
   return GLAY_OK;
 }
 
@@ -408,11 +413,11 @@ void glay__inline_parts_clear(GLAY_InlineEnv * env) {
 
 bool glay__inline_level(const GLAY_InlineEnv * env, const GLAY_Box * box) {
   const GLAY_Mode * m = glay_box_mode(box);
-  return m == &env->inline_mode || m == &env->text_mode || m == &env->atomic_mode || m == &env->break_mode;
+  return m == &env->inline_mode || m == &env->text_mode || m == &env->atomic_mode || m == &env->atomic_flex_mode || m == &env->break_mode;
 }
 
 bool glay__inline_atomic(const GLAY_InlineEnv * env, const GLAY_Box * box) {
-  return glay_box_mode(box) == &env->atomic_mode;
+  return glay_box_mode(box) == &env->atomic_mode || glay_box_mode(box) == &env->atomic_flex_mode;
 }
 
 /* The box after `k` in a walk of an inline formatting context: into an inline box (when `into`), never into an atomic
@@ -429,7 +434,7 @@ static const GLAY_Box * ifc_next(const GLAY_InlineEnv * env, const GLAY_Box * ow
 
 const GLAY_Box * glay__inline_next_atom(const GLAY_InlineEnv * env, const GLAY_Box * owner, const GLAY_Box * after) {
   const GLAY_Box * k = after ? ifc_next(env, owner, after, false) : glay__inflow_first(owner);
-  while (k && glay_box_mode(k) != &env->atomic_mode) {
+  while (k && glay_box_mode(k) != &env->atomic_mode && glay_box_mode(k) != &env->atomic_flex_mode) {
     k = ifc_next(env, owner, k, true);
   }
   return k;
@@ -2708,7 +2713,7 @@ const GLAY_Box * glay__inline_column_of(const GLAY_InlineEnv * env, const GLAY_B
 
 bool glay__inline_reads_column(const GLAY_InlineEnv * env, const GLAY_Box * box) {
   const GMARK_CSS_Computed_Style * s = (const GMARK_CSS_Computed_Style *)glay_box_style(box);
-  bool atom = glay_box_mode(box) == &env->atomic_mode;
+  bool atom = glay_box_mode(box) == &env->atomic_mode || glay_box_mode(box) == &env->atomic_flex_mode;
   if (!s || glay__inline_text(env, box) || (atom && glay__box_replaced(box) && glay__box_replaced(box)->anonymous)) {
     return false;
   }
@@ -2811,7 +2816,7 @@ static GLAY_Result content_walk(GLAY_InlineEnv * env, AnnMake * m, const GLAY_Bo
         r = text_put(env, m, t, n, s, cur, error);
       }
     }
-    else if (glay_box_mode(k) == &env->atomic_mode) {
+    else if (glay_box_mode(k) == &env->atomic_mode || glay_box_mode(k) == &env->atomic_flex_mode) {
       /* An atomic inline: an object in the annotation's text, in the style of the box it is in, its content its own;
          its track grows to hold it where it reaches further, as Chromium's does. In an inter-character annotation, a
          vertical-rl column, its object is made in the column's axes (atom_object()). */
@@ -4792,7 +4797,7 @@ static GLAY_Result collect_run(Build * b, const GLAY_Box * k, const GLAY_Box * l
         b->info[b->count - 1].box = k;
       }
     }
-    else if (glay_box_mode(k) == &env->atomic_mode) {
+    else if (glay_box_mode(k) == &env->atomic_mode || glay_box_mode(k) == &env->atomic_flex_mode) {
       /* An atomic inline (CSS 2 §9.2.2): one object in its paragraph, in the style of the box it is in, its content
          its own. */
       size_t use;
@@ -6561,7 +6566,9 @@ static void atom_box(const Build * b, const GLAY_InlineAtom * at, AtomBox * out)
   baseline = 0;
   if (gmark_css_flow_axis(own, true) == gmark_css_flow_axis(b->flow, true)) {
     const GMARK_CSS_Value * src = get(s, env->p.baseline_source);
-    if (glay__is_keyword(src, "first")) {
+    /* `auto` takes the first baseline set of an `inline-flex` (CSS Flexbox 1, 8.5; CSS Inline 3, `baseline-source`). */
+    bool flex = glay_box_mode(at->box) == &env->atomic_flex_mode;
+    if (glay__is_keyword(src, "first") || (flex && !glay__is_keyword(src, "last"))) {
       has = bl.has_first;
       baseline = glay_unit_to_px(bl.first);
       source = bs.first;

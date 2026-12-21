@@ -1059,6 +1059,7 @@ GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Contex
   c->viewport_data.inl = &c->inl;
   c->viewport_mode.ctx = &c->viewport_data;
   c->inl.atomic_data.viewport = &c->viewport_data;
+  c->inl.atomic_flex_data.viewport = &c->viewport_data;
   c->anon_data.props = &c->props;
   c->anon_data.inl = &c->inl;
   c->anon_data.anonymous = true;
@@ -2078,8 +2079,7 @@ static GLAY_Result flex_container_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseu
 
 /* The same for a flex item. */
 static GLAY_Result flex_item_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style,
-    const GMARK_CSS_Flow * parent_flow, const Place * place, GLAY_Error * error) {
-  static const char * const automatic[] = {"auto", NULL};
+    const GMARK_CSS_Flow * parent_flow, GLAY_Error * error) {
   static const char * const autos[] = {"auto", NULL};
   GMARK_CSS_Flow flow = gmark_css_computed_flow(style);
   GLAY_Ratio ratio;
@@ -2115,23 +2115,10 @@ static GLAY_Result flex_item_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo ps
       }
     }
   }
-  if (place->container && parent_flow) {
-    /* A baseline is measured from the block-start edge of the item's border box, so an item whose block direction is not
-       its container's would be measured from the wrong side (the container's block axis is the cross axis of a row). */
-    static const char * const baseline[] = {"baseline", "first", "last", "last baseline", NULL};
-    bool own = keyword_among(style, c->props.align_self, baseline) || align_content_has(style, c->props.align_self, baseline);
-    bool inherited = keyword_among(style, c->props.align_self, automatic) &&
-        (keyword_among(place->container, c->props.align_items, baseline) || align_content_has(place->container, c->props.align_items, baseline));
-    if ((own || inherited) && glay__flow_start_side(&flow, true) != glay__flow_start_side(parent_flow, true)) {
-      return refuse(c, n, pseudo, "a baseline-aligned flex item whose block direction is not its container's", "6", error);
-    }
-    /* `align-content: baseline` on an item is baseline content-alignment: it acts as added padding inside the item, so that
-       items in a group have their content aligned. Browsers parse it and do nothing (CSS Align 3, 9.3 note), and the
-       padding is not built. */
-    if (keyword_among(style, c->props.align_content, baseline) || align_content_has(style, c->props.align_content, baseline)) {
-      r = refuse(c, n, pseudo, "align-content: baseline on a flex item", "6", error);
-    }
-  }
+  /* `align-content: baseline` on an item is baseline content-alignment, for which a flex item has no shared alignment context:
+     it is aligned by the fallback alignment (`safe start`, `safe end` for `last baseline`; CSS Box Alignment 3, 9.2), which a
+     block container's `align-content` does (values.c). A baseline-aligned item whose block direction is the opposite of its
+     container's has its baselines measured from the other edge (flex.c). */
   return r;
 }
 
@@ -2375,7 +2362,7 @@ placed:
       r = fail(error, GLAY_ERR_INTERNAL, "markup did not blockify a flex item", "display");
       goto done;
     }
-    if ((r = flex_item_check(c, n, pseudo, style, parent_flow, place, error)) != GLAY_OK) {
+    if ((r = flex_item_check(c, n, pseudo, style, parent_flow, error)) != GLAY_OK) {
       goto done;
     }
   }
@@ -2489,7 +2476,8 @@ placed:
   out->run_in = display.run_in;
   if (out->atomic) {
     out->inline_level = true;
-    out->mode = &c->inl.atomic_mode;
+    out->flex = display.flex;
+    out->mode = display.flex ? &c->inl.atomic_flex_mode : &c->inl.atomic_mode;
     out->style = style;
     out->version = version;
     return GLAY_OK;
@@ -5430,7 +5418,8 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
           fr.kind = FRAME_BLOCK;
           fr.block = count;
           pf = box_flow(c, b);
-          if (!made.skips && (r = prescan(c, &kids, made.style, &pf, &fr.mixed, error)) != GLAY_OK) {
+          fr.flex = fr.mixed = made.flex; /* an inline-flex container's text is in anonymous items */
+          if (!made.skips && !fr.flex && (r = prescan(c, &kids, made.style, &pf, &fr.mixed, error)) != GLAY_OK) {
             goto fail;
           }
         }
@@ -6567,7 +6556,7 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
   /* Inline content is generated again whole: an inline box, a box in an anonymous block, and a block container with
      inline content (a text run, an inline box or an anonymous block among its children), because what an inline box's
      style decides (its splits, its edges, its text's white space) reaches boxes that are not its own. */
-  if (glay_box_mode(box) == &c->inl.inline_mode || glay_box_mode(box) == &c->inl.atomic_mode ||
+  if (glay_box_mode(box) == &c->inl.inline_mode || glay_box_mode(box) == &c->inl.atomic_mode || glay_box_mode(box) == &c->inl.atomic_flex_mode ||
       (glay_box_anonymous(parent) && glay_box_parent(parent)) || glay__box_replaced(box)) {
     /* A replaced element too: its style decides what its content is (`content`, `appearance`). */
     *rebuild = true;

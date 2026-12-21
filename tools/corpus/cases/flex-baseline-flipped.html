@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-baseline-flipped</title>
+<meta name="spec" content="css-flexbox-1 #algo-cross-line; css-align-3 #baseline-sharing-group; css-writing-modes-4 #block-flow">
+<meta name="assert" content="Items of a row container whose block direction is the opposite of the container's (the same axis, the other side) take part in baseline alignment: a baseline lies at its distance from the item's own block-start edge, which is the container's cross-end edge.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.f { display: flex; writing-mode: vertical-lr; align-items: baseline; height: 120px; width: 150px; margin-bottom: 5px; }
+.f > div { writing-mode: vertical-rl; }
+.l { font-size: 40px; }
+.f > div:nth-child(1) { width: 60px; }
+</style>
+<div style="overflow:clip">
+<div id=a class=f><div id=a1>X</div><div id=a2 class=l>X</div></div>
+<div id=b class=f><div id=b1 style="align-self:last baseline">X</div><div id=b2 class=l style="align-self:last baseline">X</div></div>
+<div id=c class=f style="align-items:center"><div id=c1 style="align-self:baseline">X</div><div id=c2 class=l style="align-self:baseline">X</div><div id=c3>XX</div></div>
+</div>
