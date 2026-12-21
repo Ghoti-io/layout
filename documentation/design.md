@@ -632,6 +632,13 @@ script changes the tree is counted as `script` and stays in the denominator.
 `make test` runs only its self-test, which plants wrong values and requires
 each to be refused.
 
+For work on a few things, `make corpus-cases CASES='grid-* flex-wrap-1'` scores
+only the corpus cases named, and `make wpt-layout-score WPT_PAGES='...'` only
+those pages or directories. Both say that the run is partial (the second writes
+`wpt-layout-results-partial.tsv`), and neither stands for the gate or the score.
+`make -j` runs the test programs, the gates and the builds at once; the one test
+that compares wall-clock times runs by itself at the end.
+
 `record.py` measures every case in pinned Chromium and Firefox, in a container
 image with no network, with `geometry_driver.mjs`, in a 1280 by 800 viewport.
 Each browser's values are kept as integers of its own unit, 1/64 px for Chromium

@@ -390,11 +390,23 @@ $(CORPUS_ANSWERS): tools/corpus/answers.c $(APP_DIR)/$(STATIC_TARGET) $(FLAGS_ST
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) $(INCLUDE) -o $@ $< $(LDFLAGS) $(SELF_LIBRARY) $(DEP_LIBS)
 
+# corpus.py runs answers in one process for each processor and refuses the result unless every case is answered once.
+CORPUS_ANSWER = LD_LIBRARY_PATH="$(TEST_LD_PATH)" python3 -B tools/corpus/corpus.py answer $(CORPUS_ANSWERS) tools/fonts/FONTS $(FONTS_DIR)
+
 check-corpus: $(CORPUS_ANSWERS) check-fonts ## Check the recorded corpus, prove its checks fail on planted defects, and score layout's answers
 	@rm -rf $(BUILD_DIR)/corpus-images && python3 tools/corpus/images.py $(BUILD_DIR)/corpus-images
-	@bars=$$(python3 tools/corpus/corpus.py scrollbars) && \
-	  LD_LIBRARY_PATH="$(TEST_LD_PATH)" $(CORPUS_ANSWERS) tools/fonts/FONTS $(FONTS_DIR) tools/corpus/cases $(BUILD_DIR)/corpus-images $$bars > $(BUILD_DIR)/corpus-answers.jsonl
+	@$(CORPUS_ANSWER) $(BUILD_DIR)/corpus-images $(BUILD_DIR)/corpus-answers.jsonl
 	@python3 tools/corpus/corpus.py check --answers $(BUILD_DIR)/corpus-answers.jsonl
+
+# For work on a few cases: CASES holds shell patterns over case names. It says it is partial, scores only those cases,
+# and is no part of `make test`; check-corpus is the gate.
+CASES ?=
+
+corpus-cases: $(CORPUS_ANSWERS) check-fonts ## Score only the corpus cases CASES names (CASES='grid-* flex-wrap-1'); not the gate
+	@if [ -z '$(CASES)' ]; then echo "corpus-cases: give CASES='name-or-pattern ...'; check-corpus runs every case" >&2; exit 1; fi
+	@rm -rf $(BUILD_DIR)/corpus-images-partial && python3 tools/corpus/images.py $(BUILD_DIR)/corpus-images-partial
+	@set -f; $(CORPUS_ANSWER) $(BUILD_DIR)/corpus-images-partial $(BUILD_DIR)/corpus-answers-partial.jsonl $(CASES)
+	@python3 -B tools/corpus/corpus.py partial $(BUILD_DIR)/corpus-answers-partial.jsonl
 
 # The web-platform-tests pages that carry their own expectations (check-layout-th.js), laid out by the corpus's
 # answers program and judged by tools/wpt/checklayout.py. The runner's self-test lays pages of its own out, so it
@@ -404,9 +416,13 @@ WPT_ROOT ?= third_party/wpt
 check-layout-runner: $(CORPUS_ANSWERS) check-fonts ## Prove the checkLayout runner fails on planted wrong values
 	@LD_LIBRARY_PATH="$(TEST_LD_PATH)" python3 -B tools/wpt/checklayout.py selftest --answers $(CORPUS_ANSWERS) --fonts $(FONTS_DIR)
 
+# WPT_PAGES, when set, limits a run to those pages or directories (paths under WPT_ROOT). Such a run says that it is
+# partial and writes its own results file.
+WPT_PAGES ?=
+
 wpt-layout-score: $(CORPUS_ANSWERS) check-fonts ## Score layout on the web-platform-tests checkLayout pages (tools/wpt/fetch.sh first)
 	@LD_LIBRARY_PATH="$(TEST_LD_PATH)" python3 -B tools/wpt/checklayout.py score --answers $(CORPUS_ANSWERS) --fonts $(FONTS_DIR) \
-	  --root $(WPT_ROOT) --out $(BUILD_DIR)/wpt-layout-results.tsv
+	  --root $(WPT_ROOT) --out $(BUILD_DIR)/wpt-layout-results$(if $(WPT_PAGES),-partial).tsv $(WPT_PAGES)
 
 # Every section a ruling cites is a section of a pinned text (tools/specs/fetch.sh puts them in third_party/specs/),
 # checked after a self-test that plants each kind of bad citation.
@@ -416,7 +432,7 @@ check-sections: ## Fail unless every section tools/corpus/rulings.tsv cites reso
 check-ledger: $(PIN_DUMP) ## Fail if the property ledger misses a pin property or is out of date
 	@LD_LIBRARY_PATH="$(TEST_LD_PATH)" tools/ledger/check-ledger.sh $(PIN_DUMP)
 
-.PHONY: clean cloc docs docs-pdf examples coverage check-symbols check-stamps check-aliasing check-unit-ops check-percent check-fp-contract check-edges check-libm check-no-x87 check-gates check-ledger check-corpus check-layout-runner wpt-layout-score check-sections check-fonts check-cldr ledger
+.PHONY: clean cloc docs docs-pdf examples coverage check-symbols check-stamps check-aliasing check-unit-ops check-percent check-fp-contract check-edges check-libm check-no-x87 check-gates check-ledger check-corpus corpus-cases check-layout-runner wpt-layout-score check-sections check-fonts check-cldr ledger
 .PHONY: libver-gen
 .PHONY: all install test test-quiet test-asan test-tsan test-valgrind test-valgrind-quiet test-watch uninstall watch check-sanitizer-build
 .PHONY: all-debug install-debug test-debug test-valgrind-debug test-watch-debug uninstall-debug watch-debug
@@ -545,12 +561,35 @@ else
 	@printf 'check-symbols: skipped (Linux only)\n'
 endif
 
-test: $(APP_DIR)/$(TARGET) $(TEST_EXECUTABLES) $(TEST_GATES) ## Build and run the tests
-	@for test_exe in $(TEST_EXECUTABLES); do \
-		test_name=$$(basename $$test_exe $(EXE_EXTENSION)); \
-		printf '\n### Running %s ###\n\n' "$$test_name"; \
-		LD_LIBRARY_PATH="$(TEST_LD_PATH)" $$test_exe --gtest_brief=1 || exit 1; \
-	done
+# Each test program is a target of its own, so `make -j` runs several at once, and the slowest are cut into gtest
+# shards, which between them run every one of its tests once. Without -j the programs run one after another.
+TEST_SHARDS_testDepth := 0 1 2 3 4 5
+TEST_SHARDS_testIncremental := 0 1 2 3
+TEST_SHARDS_testOom := 0 1 2
+# The test that compares wall-clock times is left out of those runs and runs by itself when they are done.
+TIMED_TEST := Depth.LayoutTimeGrowsAsTheDepthDoes
+TIMED_TEST_PROGRAM := $(APP_DIR)/testDepth$(EXE_EXTENSION)
+
+shards_of = $(or $(TEST_SHARDS_$1),0)
+
+# $1 the program, $2 the shard
+define test-run-rule
+TEST_RUNS += run~$1~$2
+run~$1~$2: $(APP_DIR)/$1$(EXE_EXTENSION) | check-fonts
+	@out=$$$$(GTEST_TOTAL_SHARDS=$(words $(call shards_of,$1)) GTEST_SHARD_INDEX=$2 LD_LIBRARY_PATH="$$(TEST_LD_PATH)" \
+		$$< --gtest_brief=1 $(if $(filter testDepth,$1),--gtest_filter=-$(TIMED_TEST)) 2>&1); rc=$$$$?; \
+	printf '\n### Running %s (part %s of %s) ###\n\n%s\n' $1 $$$$(($2 + 1)) $(words $(call shards_of,$1)) "$$$$out"; exit $$$$rc
+endef
+
+TEST_RUNS :=
+$(foreach t,$(TEST_NAMES),$(foreach i,$(call shards_of,$t),$(eval $(call test-run-rule,$t,$i))))
+.PHONY: $(TEST_RUNS)
+
+test: $(APP_DIR)/$(TARGET) $(TEST_EXECUTABLES) $(TEST_GATES) $(TEST_RUNS) ## Build and run the tests (make -j runs in parallel)
+	@printf '\n### Running %s alone ###\n\n' '$(TIMED_TEST)'
+	@out=$$(LD_LIBRARY_PATH="$(TEST_LD_PATH)" $(TIMED_TEST_PROGRAM) --gtest_brief=1 --gtest_filter=$(TIMED_TEST) 2>&1); rc=$$?; \
+	printf '%s\n' "$$out"; [ $$rc -eq 0 ] || exit $$rc; \
+	case "$$out" in *'1 test from 1 test suite ran'*) ;; *) echo "test: $(TIMED_TEST) did not run: is it renamed?" >&2; exit 1 ;; esac
 
 test-quiet: $(APP_DIR)/$(TARGET) $(TEST_EXECUTABLES) check-fonts ## Run tests, one line per suite
 	@total_tests=0; total_passed=0; total_failed=0; total_time=0; failed_suites=""; any_failed=0; \

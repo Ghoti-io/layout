@@ -282,6 +282,8 @@ def score(args):
         with open(args.out, "w", encoding="utf-8") as handle:
             for path, cause, detail in results:
                 handle.write("%s\t%s\t%s\n" % (path, cause, detail.replace("\t", " ").replace("\n", " ")))
+    if args.paths:
+        print("checklayout: PARTIAL run, only %s: not the score of the directories" % " ".join(args.paths))
     return 1 if stale else 0
 
 

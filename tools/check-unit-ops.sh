@@ -30,15 +30,12 @@ scan() {
   files=$(find "$@" -type f \( -name '*.c' -o -name '*.h' -o -name '*.cpp' \) ! -name "$exempt" 2>/dev/null)
   [ -n "$files" ] || return 1
   hit=0
+  # One grep a file for all the patterns (a newline-separated list): a process for each line and pattern
+  # takes minutes over this tree.
   for f in $files; do
-    # Comments are not code; strip // and the simple one-line /* */ before matching.
-    sed -e 's://.*$::' -e 's:/\*[^*]*\*/::g' "$f" | nl -ba | while IFS= read -r line; do
-      printf '%s\n' "$PATTERNS" | while IFS= read -r pat; do
-        if printf '%s\n' "$line" | grep -Eq -e "$pat"; then
-          printf '%s:%s\n' "$f" "$(printf '%s' "$line" | sed 's/^[[:space:]]*//')"
-        fi
-      done
-    done
+    # Comments are not code: strip // and the simple one-line /* */ before matching.
+    sed -e 's://.*$::' -e 's:/\*[^*]*\*/::g' "$f" | nl -ba | grep -a -E -e "$PATTERNS" |
+      sed -e 's/^[[:space:]]*//' -e "s|^|$f:|"
   done > "$TMP/hits"
   if [ -s "$TMP/hits" ]; then
     cat "$TMP/hits"

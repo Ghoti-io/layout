@@ -60,16 +60,13 @@ strip_comments() {
 scan() {
   files=$(find "$@" -type f \( -name '*.c' -o -name '*.h' -o -name '*.inc' \) 2>/dev/null)
   [ -n "$files" ] || return 1
+  # One grep a file for all the patterns (a newline-separated list): a process for each line and pattern
+  # takes minutes over this tree.
   for f in $files; do
     # Comments are not code: strip_comments blanks them, block comments across lines
     # included, and keeps the line count so a hit names the right line.
-    strip_comments "$f" | nl -ba | while IFS= read -r line; do
-      printf '%s\n' "$PATTERNS" | while IFS= read -r pat; do
-        if printf '%s\n' "$line" | grep -Eq -e "$pat"; then
-          printf '%s:%s\n' "$f" "$(printf '%s' "$line" | sed 's/^[[:space:]]*//')"
-        fi
-      done
-    done
+    strip_comments "$f" | nl -ba | grep -a -E -e "$PATTERNS" |
+      sed -e 's/^[[:space:]]*//' -e "s|^|$f:|"
   done > "$TMP/hits"
   if [ -s "$TMP/hits" ]; then
     cat "$TMP/hits"

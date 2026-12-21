@@ -24,6 +24,11 @@ Usage:
   corpus.py score ANSWERS            score layout's answers only
   corpus.py selftest                 the self-test only
   corpus.py scrollbars               each engine's scrollbar thicknesses, from its recording, as answers takes them
+  corpus.py answer PROGRAM FONTS FONTS_DIR IMAGES_DIR OUT [NAME...]
+                                     lay the cases out with PROGRAM (answers), several at once, into OUT; fails unless
+                                     every case is answered exactly once. NAMEs (shell patterns over case names) limit
+                                     the run to those cases
+  corpus.py partial ANSWERS          score only the cases ANSWERS holds, saying so; never the check
 
 A case is tools/corpus/cases/<name>.html. Every element with an `id` is measured: its border box, as x, y, width
 and height; and each of them that is a scroll container, its scrolling area and scrollport as CSSOM View reports them
@@ -71,10 +76,13 @@ answers laid out with scrollbars other than the recordings'. Then the self-test 
 mistake, in a small corpus of its own, and the check fails unless each is caught, by its own message.
 """
 
+import concurrent.futures
+import fnmatch
 import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 
@@ -690,6 +698,66 @@ def scrollbars(root=HERE):
     return out
 
 
+def select(cases, patterns):
+    """The case names matching any of `patterns` (all of them when there are none); a pattern matching none is refused."""
+    if not patterns:
+        return sorted(cases)
+    chosen = set()
+    for pattern in patterns:
+        matched = fnmatch.filter(cases, pattern)
+        if not matched:
+            raise CorpusError("no case is named %s" % pattern)
+        chosen.update(matched)
+    return sorted(chosen)
+
+
+def merge(outputs, names):
+    """The answers of several runs as one file's lines: one header, then each of `names` answered exactly once. A case a
+    run lost would only be counted as unanswered by the score, so it is refused here."""
+    header, lines = None, {}
+    for output in outputs:
+        first, *rest = output.splitlines() or [""]
+        if not first.startswith("#") or header not in (None, first):
+            raise CorpusError("the runs' headers are missing or differ: %r" % first[:80])
+        header = first
+        for line in rest:
+            name = json.loads(line).get("case")
+            if name in lines:
+                raise CorpusError("%s: answered twice" % name)
+            lines[name] = line
+    missing, extra = sorted(set(names) - set(lines)), sorted(set(lines) - set(names))
+    if missing or extra:
+        raise CorpusError("not every case was answered exactly once: missing %s, not asked for %s" % (missing[:5], extra[:5]))
+    return "".join(line + "\n" for line in [header] + [lines[name] for name in names])
+
+
+def answer(program, fonts, fonts_dir, images, out, patterns, root=HERE):
+    """Runs `program` over the chosen cases in as many processes as there are processors, each over a directory of links
+    to its share of them."""
+    cases = os.path.join(root, "cases")
+    names = select([f[:-5] for f in os.listdir(cases) if f.endswith(".html")], patterns)
+    if not names:
+        raise CorpusError("no case")
+    bars = ["%s=%d,%d" % (e, v[0], v[1]) for e, v in sorted(scrollbars(root).items())]
+    jobs = min(os.cpu_count() or 4, len(names))
+    with tempfile.TemporaryDirectory(prefix="corpus-shards.") as work:
+        def run(n):
+            share = os.path.join(work, str(n))
+            os.mkdir(share)
+            for name in names[n::jobs]:
+                os.symlink(os.path.abspath(os.path.join(cases, name + ".html")), os.path.join(share, name + ".html"))
+            done = subprocess.run([program, fonts, fonts_dir, share, images] + bars, capture_output=True, text=True)
+            if done.returncode != 0:
+                raise CorpusError("%s exited %d: %s" % (program, done.returncode, done.stderr.strip()[-2000:]))
+            sys.stderr.write(done.stderr)
+            return done.stdout
+
+        with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
+            merged = merge(list(pool.map(run, range(jobs))), names)
+    with open(out, "w", encoding="utf-8") as handle:
+        handle.write(merged)
+
+
 def report(corpus, scored):
     total = len(corpus.cases)
     print("corpus: %d of %d cases determined-correct (%d wrong, %d refused, %d unanswered, %d undetermined)"
@@ -908,6 +976,28 @@ REFUSED = {
 SCORING_PLANTS = 20
 
 
+def merge_selftest():
+    """What the runner of several processes must refuse, and the control it must accept."""
+    head = "#{}\n"
+    a, b = '{"case": "a"}', '{"case": "b"}'
+    failures = []
+    try:
+        if merge([head + b + "\n", head + a + "\n"], ["a", "b"]) != head + a + "\n" + b + "\n":
+            failures.append("merge: the control came out wrong")
+    except CorpusError as error:
+        failures.append("merge: the control was refused: %s" % error)
+    plants = {"a lost case": [head + a], "a case answered twice": [head + a, head + a + "\n" + b],
+              "a case not asked for": [head + a + "\n" + b + '\n{"case": "c"}'], "a run with no header": [head + a, b],
+              "headers that differ": [head + a, "#{1}\n" + b]}
+    for what, outputs in sorted(plants.items()):
+        try:
+            merge(outputs, ["a", "b"])
+            failures.append("merge: accepted %s" % what)
+        except CorpusError:
+            pass
+    return failures
+
+
 def selftest():
     failures = []
     with tempfile.TemporaryDirectory(prefix="corpus-selftest.") as work:
@@ -1033,13 +1123,35 @@ def main(argv):
         except CorpusError as error:
             print("corpus: %s" % error, file=sys.stderr)
             return 1
+    if len(argv) >= 7 and argv[1] == "answer":
+        try:
+            answer(argv[2], argv[3], argv[4], argv[5], argv[6], argv[7:])
+            return 0
+        except CorpusError as error:
+            print("corpus: %s" % error, file=sys.stderr)
+            return 1
+    if len(argv) == 3 and argv[1] == "partial":
+        try:
+            corpus = load()
+            bars, answers = read_answers(argv[2])
+            total = len(corpus.cases)
+            corpus.cases = {name: digest for name, digest in corpus.cases.items() if name in answers}
+            if not corpus.cases:
+                raise CorpusError("%s answers no case" % argv[2])
+            print("corpus: PARTIAL, %d of %d cases: this is not the check" % (len(corpus.cases), total))
+            scored = corpus.score(answers, bars)
+            report(corpus, scored)
+            return 1 if scored["wrong"] else 0
+        except CorpusError as error:
+            print("corpus: %s" % error, file=sys.stderr)
+            return 1
     if len(argv) < 2 or argv[1] not in ("check", "score", "selftest"):
         print(__doc__.split("\n\n")[1], file=sys.stderr)
         return 2
     command = argv[1]
     try:
         if command in ("check", "selftest"):
-            failures = selftest()
+            failures = selftest() + merge_selftest()
             for failure in failures:
                 print("corpus self-test: %s" % failure, file=sys.stderr)
             if failures:
@@ -1047,6 +1159,7 @@ def main(argv):
                 return 1
             print("corpus self-test: %d planted defects and %d scoring mistakes caught, control accepted"
                   % (len(REFUSED) + 6, SCORING_PLANTS))
+            print("corpus self-test: 5 planted faults of the parallel run caught, control accepted")
             if command == "selftest":
                 return 0
         corpus = load()
