@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-orthogonal-vertical-container</title>
+<meta name="spec" content="css-flexbox-1 #flex-direction; css-writing-modes-4 #orthogonal-flows">
+<meta name="assert" content="In a vertical flex container the horizontal items are the orthogonal ones: the same algorithm, in the container's own axes.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; font: 10px/10px Ahem; }
+.f { display: flex; background: #ddd; margin: 0 4px 4px 0; writing-mode: vertical-rl; height: 200px; width: 120px; float: none; }
+.f > div { background: #aca; writing-mode: horizontal-tb; }
+</style>
+<div class=f id=a><div id=a1>XXXX XXX</div><div id=a2>XX XX XX XX</div></div>
+<div class=f id=b style="flex-direction:column"><div id=b1 style="flex:1;width:30px">XXXX XXX</div><div id=b2 style="flex:1;width:50px">XX XX XX XX</div></div>
+<div class=f id=c style="writing-mode:vertical-lr;align-items:center"><div id=c1>XXXX XXX</div><div id=c2 style="height:50px">XX XX XX XX</div></div>
+<div class=f id=d style="width:auto;height:auto"><div id=d1>XXXX XXX</div><div id=d2>XX XX XX XX</div></div>
+<div class=f id=e style="flex-direction:row-reverse;direction:rtl"><div id=e1>XXXX XXX</div><div id=e2 style="width:40px">XX XX XX XX</div></div>

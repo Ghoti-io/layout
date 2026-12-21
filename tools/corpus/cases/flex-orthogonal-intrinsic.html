@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-orthogonal-intrinsic</title>
+<meta name="spec" content="css-flexbox-1 #intrinsic-sizes; css-writing-modes-4 #orthogonal-auto">
+<meta name="assert" content="The intrinsic main size of a row flex container of orthogonal items is the sum of the items' block sizes, each at its fit-content inline size; a column container's cross size is the largest.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; font: 10px/10px Ahem; }
+.f { display: inline-flex; background: #ddd; margin: 0 4px 4px 0; vertical-align: top; height: 100px; }
+.f > div { background: #aca; writing-mode: vertical-rl; }
+</style>
+<div class=f id=a><div id=a1>XXXX XXX</div><div id=a2>XX XX XX XX</div></div>
+<div class=f id=b style="flex-direction:column;height:auto"><div id=b1>XXXX XXX</div><div id=b2>XX XX XX XX</div></div>
+<div class=f id=c style="flex-direction:column;height:200px"><div id=c1>XXXX XXX</div><div id=c2 style="height:60px">XX XX XX XX</div></div>
+<div class=f id=d><div id=d1 style="width:70px">XXXX XXX</div><div id=d2 style="flex:1">XX XX XX XX</div></div>
+<div class=f id=e style="height:auto"><div id=e1>XXXX XXX</div><div id=e2 style="writing-mode:horizontal-tb">XX XX XX XX</div></div>
+<div class=f id=g style="flex-wrap:wrap"><div id=g1 style="width:60px">XXXX XXX</div><div id=g2 style="width:60px">XX XX XX XX</div></div>
+<div class=f id=h><div id=h1 style="min-width:80px">XXXX XXX</div><div id=h2 style="max-width:20px">XX XX XX XX</div></div>
+<div style="display:block;width:100px;height:200px"><div class=f id=i style="width:auto;height:auto"><div id=i1>XXXX XXX</div></div></div>

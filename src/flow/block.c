@@ -186,6 +186,8 @@ typedef struct BlockLocal {
   const GLAY_Allocator * allocator; /* what the local was made with, for glay__block_release() */
   GLAY_Flex * flex;                 /* a flex container's content (flex.c) */
   bool flex_item;                   /* a flex container's child */
+  GLAY_Unit ortho_room;             /* the room an orthogonal flex item's inline size fits into, once one was found */
+  bool ortho_room_scanned;
   GLAY_FragmentBuilder * builder;
   GLAY_ConstraintSpace child_space; /* alive until the child's answer comes back */
   const GLAY_Box * child;
@@ -2281,6 +2283,7 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
   bool definite, bb, automatic, out_of_flow;
   const GLAY_Unit * basis;
   const GLAY_Unit * available = NULL;
+  const GLAY_Size * imposed;
   GLAY_Result r;
   if (!style) {
     return fail(error, GLAY_ERR_INTERNAL, "A block box has no style", NULL);
@@ -2293,14 +2296,6 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
     l->flow.direction = space->flow.direction;
   }
   l->orthogonal = gmark_css_flow_axis(&l->flow, true) != gmark_css_flow_axis(&space->flow, true);
-  if (l->orthogonal && glay__box_flex_container(glay_box_parent(glay_step_box(step))) &&
-      glay__box_out_of_flow(glay_step_box(step)) == GLAY_IN_FLOW) {
-    /* An orthogonal flex item is refused by name (context.c, flex_item_check(), until 6.4 builds it); the reporting form,
-       which goes on to lay the box out, reads its writing mode as its container's, as it reads every refused value as
-       the initial one, so that it neither fails nor sizes the item by an axis its container's space has no size for. */
-    l->flow.writing_mode = space->flow.writing_mode;
-    l->orthogonal = false;
-  }
   if (!measuring) {
     /* The space is in the containing block's flow: an orthogonal box's own inline size is the space's block-axis one. */
     const GLAY_Size * fixed = l->orthogonal ? &space->fixed_block : &space->fixed_inline;
@@ -2384,7 +2379,8 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
   }
   out_of_flow = glay__box_out_of_flow(box) != GLAY_IN_FLOW;
   if (!measuring && (l->orthogonal || out_of_flow) && !data->anonymous &&
-      (l->orthogonal ? &space->fixed_inline : &space->fixed_block)->kind == GLAY_SIZE_DEFINITE && size.kind == GLAY_SV_AUTO) {
+      !l->flex_item && (l->orthogonal ? &space->fixed_inline : &space->fixed_block)->kind == GLAY_SIZE_DEFINITE &&
+      size.kind == GLAY_SV_AUTO) {
     /* An orthogonal box whose parent's justify-self: stretch applies (CSS Box Alignment 3, 6.1: "sets the box's used
        size to the length necessary to make its outer size as close to filling the alignment container as possible
        while still respecting the constraints imposed by min-height/min-width/max-height/max-width"): its parent says so
@@ -2518,10 +2514,12 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
   else if (size.calc && !definite) {
     l->content_calc[0] = size; /* the content's block size, once it is laid out (used_block()) */
   }
-  if (l->flex_item && !measuring && space->flex_block != GLAY_FLEX_BLOCK_CONTENT &&
-      space->fixed_block.kind == GLAY_SIZE_DEFINITE) {
+  /* The block size a flex container imposes: in the space's block axis, or for an orthogonal item, whose block axis is the
+     container's inline one, in its inline axis. */
+  imposed = l->orthogonal ? &space->fixed_inline : &space->fixed_block;
+  if (l->flex_item && !measuring && space->flex_block != GLAY_FLEX_BLOCK_CONTENT && imposed->kind == GLAY_SIZE_DEFINITE) {
     /* A block size its flex container imposes: already held to the min and max, and definite (CSS Flexbox 1, 9.8). */
-    v = glay_unit_max_of(glay_unit_sub(space->fixed_block.value, pb_block, &l->clamped), glay_unit_zero());
+    v = glay_unit_max_of(glay_unit_sub(imposed->value, pb_block, &l->clamped), glay_unit_zero());
     definite = true;
     l->has_max = false;
     l->min_block = glay_unit_zero();
@@ -2567,8 +2565,7 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
          its containing block's. */
       l->child_percent_block = space->percent_block;
     }
-    if (l->flex_item && !measuring && space->flex_block == GLAY_FLEX_BLOCK_INDEFINITE &&
-        space->fixed_block.kind == GLAY_SIZE_DEFINITE) {
+    if (l->flex_item && !measuring && space->flex_block == GLAY_FLEX_BLOCK_INDEFINITE && imposed->kind == GLAY_SIZE_DEFINITE) {
       /* Its flex container imposes this block size without making it definite (CSS Flexbox 1, 9.8): the percentages of
          its content's heights have no basis. */
       l->child_percent_block.kind = GLAY_SIZE_INDEFINITE;
@@ -3533,6 +3530,15 @@ static GLAY_Result orthogonal_contribution(const GLAY_FlowProps * props, BlockLo
   if ((r = compress_orthogonal(props, style_of(l->child), l, &c, glay_unit_add(is.value, ie.value, &l->clamped), error)) != GLAY_OK) {
     return r;
   }
+  if (l->flex_sum) {
+    /* A row flex container's item: its block size is the size of its content in the flex container's inline axis, which its
+       flex-basis, flexibility and minimum size then adjust (CSS Flexbox 1, 9.9.1). */
+    GLAY_Unit margins = glay_unit_add(is.value, ie.value, &l->clamped);
+    GLAY_Intrinsic own;
+    own.min_content = glay_unit_max_of(glay_unit_sub(c.min_content, margins, &l->clamped), glay_unit_zero());
+    own.max_content = glay_unit_max_of(glay_unit_sub(c.max_content, margins, &l->clamped), glay_unit_zero());
+    return flex_contribute(l, c, &own, error);
+  }
   contribute(l, c);
   return GLAY_OK;
 }
@@ -3817,16 +3823,6 @@ static GLAY_Result measure_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
       l->flex_in.content_block = &l->content_block; /* definite where the container's own height is: a stretched item's size is too (9.8) */
       l->flex_in.clamped = &l->clamped;
       l->child = measured_child(l, glay_box_first_child(glay_step_box(step)));
-      for (const GLAY_Box * it = l->child; it; it = measured_child(l, glay_box_next_sibling(it))) {
-        const GMARK_CSS_Computed_Style * is = glay_box_anonymous(it) ? NULL : style_of(it);
-        if (is) {
-          GMARK_CSS_Flow cf = gmark_css_computed_flow(is);
-          if (gmark_css_flow_axis(&cf, true) != gmark_css_flow_axis(&l->flow, true)) {
-            return fail(error, GLAY_ERR_UNSUPPORTED, "The tree uses a feature a later Build Order step builds",
-                "an orthogonal item in the intrinsic size of a flex container (step 6.4)");
-          }
-        }
-      }
       l->child = measured_child(l, glay_box_first_child(glay_step_box(step)));
     }
     else if (data->inl && glay__inline_owner(data->inl, glay_step_box(step))) {
@@ -4046,6 +4042,7 @@ static GLAY_Result start(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
   if ((r = begin(data, step, l, false, error)) != GLAY_OK) {
     return r;
   }
+  l->ortho_room_scanned = false;
   clamp_start(data, step, l);
   if ((l->marker = outside_marker(data, glay_step_box(step))) != NULL) {
     marker_ask(step, l);
@@ -4097,6 +4094,22 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
   in.absorb = flex_absorb;
   in.user = l;
   in.clamped = &l->clamped;
+  for (const GLAY_Box * k = in_flow(glay_box_first_child(l->box)); !l->ortho_room_scanned && k; k = in_flow(glay_box_next_sibling(k))) {
+    GMARK_CSS_Flow kf;
+    if (glay_box_anonymous(k) || glay__box_replaced(k)) {
+      continue;
+    }
+    kf = gmark_css_computed_flow(style_of(k));
+    if (gmark_css_flow_axis(&kf, true) != gmark_css_flow_axis(&l->flow, true)) {
+      /* An orthogonal item's inline size is fitted into this box's block size (CSS Writing Modes 4, 7.3.1). */
+      if ((r = orthogonal_available(l, glay_step_space(step), &l->ortho_room, error)) != GLAY_OK) {
+        return r;
+      }
+      break;
+    }
+  }
+  l->ortho_room_scanned = true;
+  in.ortho_room = l->ortho_room;
   *glay_step_state(step) = 20;
   if ((r = glay__flex_run(&l->flex, step, &in, asked, error)) != GLAY_OK || *asked) {
     return r;

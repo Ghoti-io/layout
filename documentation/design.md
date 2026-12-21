@@ -4738,7 +4738,7 @@ container whose content is laid out by `src/flow/flex.c`; its items are
 independent block boxes. Anonymous items, `::before` and `::after`,
 `display: contents` and the properties that do not apply (`float`, `clear`,
 `vertical-align`, `::first-line`, margin collapsing) are built. Every other value
-of a flex property, an orthogonal item, absolutely
+of a flex property, absolutely
 positioned children,
 a scroll container that is reversed and a `justify-content` that would overflow
 a scroll container are refused by name where the box is made, or where the size
@@ -4746,6 +4746,17 @@ is asked. `justify-content`, `align-items` and `align-self` (with `safe` and
 `unsafe`, and `first baseline` and `last baseline`) and `align-content: baseline`
 on the container or an item are built (see "Alignment" below), and so is
 `inline-flex`, an atomic inline whose box is a flex container.
+
+**Orthogonal items.** An item whose inline axis is its container's block axis
+(CSS Writing Modes 4, 7.3) is sized in the same algorithm with its two axes
+swapped. In a row its cross size is its fit-content inline size, fitted into the
+container's block size (or, where that is indefinite, the orthogonal flow's
+fallback), and its main size is its block size, laid out at that; a stretched one
+is laid out again at the line's size. In a column it is sized as a row's item is,
+along its own inline axis. It has no baseline along the cross axis, so one is
+synthesized from its border box. In the space a box is laid out in, which is in
+the containing block's flow, an orthogonal box's own inline size is the block
+axis's and the block size a flex container imposes on it the inline axis's.
 
 **Alignment.** `justify-content` packs the items of a line, in the main axis,
 after the auto margins have taken the free space: `start`, `end`, `center`,

@@ -49,6 +49,7 @@ typedef struct GLAY_FlexInput {
   bool has_max;                       ///< and whether it has a max block size,
   GLAY_Unit max_block;                ///< which is this.
   const GLAY_Scrollport * scrollport; ///< The nearest scroll container, for the items' spaces.
+  GLAY_Unit ortho_room;               ///< Where an item is orthogonal: the room its inline size fits into, in the container's block axis (CSS Writing Modes 4, 7.3.1).
   void (*absorb)(void * user, const GLAY_Dependencies * deps); ///< Take what an item's answer read.
   void * user;
   bool sizes_only;                    ///< Stop once the lines' cross sizes are known (the intrinsic cross size, 9.9.2): no item is stretched or placed.

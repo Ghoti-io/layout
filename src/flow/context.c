@@ -2082,14 +2082,9 @@ static GLAY_Result flex_container_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseu
 
 /* The same for a flex item. */
 static GLAY_Result flex_item_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style,
-    const GMARK_CSS_Flow * parent_flow, GLAY_Error * error) {
+    GLAY_Error * error) {
   static const char * const autos[] = {"auto", NULL};
-  GMARK_CSS_Flow flow = gmark_css_computed_flow(style);
   GLAY_Result r = GLAY_OK;
-  if (parent_flow && gmark_css_flow_axis(&flow, true) != gmark_css_flow_axis(parent_flow, true) &&
-      (r = refuse(c, n, pseudo, "an orthogonal flex item", "6", error)) != GLAY_OK) {
-    return r;
-  }
   if (glay__position(&c->props, style) == GLAY_POSITION_STATIC && !keyword_among(style, c->props.z_index, autos) &&
       (r = refuse(c, n, pseudo, "z-index on a flex item", "6", error)) != GLAY_OK) {
     return r;
@@ -2337,7 +2332,7 @@ placed:
       r = fail(error, GLAY_ERR_INTERNAL, "markup did not blockify a flex item", "display");
       goto done;
     }
-    if ((r = flex_item_check(c, n, pseudo, style, parent_flow, error)) != GLAY_OK) {
+    if ((r = flex_item_check(c, n, pseudo, style, error)) != GLAY_OK) {
       goto done;
     }
   }

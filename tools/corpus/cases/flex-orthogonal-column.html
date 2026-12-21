@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-orthogonal-column</title>
+<meta name="spec" content="css-flexbox-1 #flex-direction; css-flexbox-1 #flex-base-size; css-writing-modes-4 #orthogonal-flows">
+<meta name="assert" content="In a column container an orthogonal item's main axis is its inline axis: its flex base size is its fit-content inline size, and its cross size, its block size, is laid out at its used main size.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; font: 10px/10px Ahem; }
+.f { display: flex; flex-direction: column; background: #ddd; margin-bottom: 4px; width: 200px; }
+.f > div { background: #aca; writing-mode: vertical-rl; }
+</style>
+<div class=f id=a style="height:114px"><div id=a1>XXXX XXX</div><div id=a2>XX XX XX XX</div></div>
+<div class=f id=b style="height:auto"><div id=b1>XXXX XXX</div><div id=b2>XX XX XX XX</div></div>
+<div class=f id=c style="height:150px"><div id=c1 style="flex:1">XXXX XXX</div><div id=c2 style="flex:2;width:30px">XX XX XX XX</div></div>
+<div class=f id=d style="height:150px;align-items:center"><div id=d1>XXXX XXX</div><div id=d2 style="height:40px">XX XX XX XX</div></div>
+<div class=f id=e style="height:134px;align-items:flex-end"><div id=e1 style="margin:3px 5px 7px 11px">XXXX XXX</div><div id=e2 style="padding:2px 4px 6px 8px;border:1px solid">XX XX XX XX</div></div>
+<div class=f id=g style="height:40px"><div id=g1>XXXX XXX</div><div id=g2 style="height:80px">XX XX XX XX</div></div>
+<div class=f id=h style="height:150px;flex-wrap:wrap;width:100px"><div id=h1 style="height:60px">XXXX XXX</div><div id=h2 style="height:60px">XX XX XX XX</div><div id=h3 style="height:60px">XX</div></div>
+<div class=f id=i style="height:150px"><div id=i1 style="writing-mode:horizontal-tb">XX XX</div><div id=i2>XX XX</div><div id=i3 style="writing-mode:sideways-lr">XX XX</div></div>

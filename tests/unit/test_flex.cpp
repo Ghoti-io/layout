@@ -530,8 +530,6 @@ TEST(Flex, UnbuiltFeaturesAreRefused) {
       {".f{overflow:auto;justify-content:center}", "a justify-content that overflows"},
       {".f{overflow:hidden;justify-content:flex-end}", "a justify-content that overflows"},
       {".f{overflow:auto;justify-content:right}", "a justify-content that overflows"},
-      {".f>div{writing-mode:vertical-rl}", "orthogonal"},
-      {".f{writing-mode:vertical-rl}.f>div{writing-mode:horizontal-tb}", "orthogonal"},
       {".f{display:grid-lanes}", "grid-lanes"},
   };
   for (const Case & k : cases) {
@@ -609,44 +607,49 @@ TEST(Flex, InitialAndInapplicablePropertiesAreLaidOut) {
   }
 }
 
-// The reporting form lays out what it refuses (a refused value read as the initial one) and never fails for it: an
-// orthogonal item in a column container, whose own inline axis is its container's block axis, is refused by name and
-// laid out as the container's writing mode (it once failed with an internal error, no used inline size).
-TEST(Flex, ReportingFormLaysOutRefusedOrthogonalItems) {
-  const char * sheets[] = {
-      ".f{flex-direction:column;height:200px}.f>div{writing-mode:vertical-rl;flex:1 1 auto}",
-      ".f{flex-direction:column;height:200px}.f>div{writing-mode:vertical-rl;height:50px}",
-      ".f{flex-direction:column-reverse;height:200px}.f>div{writing-mode:sideways-lr}",
-      ".f{height:200px}.f>div{writing-mode:vertical-lr;flex:1 1 auto}",
-  };
-  for (const char * sheet : sheets) {
-    Page p("<div class=f><div id=a>XX</div><div id=b>Y</div></div>", kBase + sheet);
-    struct Seen {
-      std::vector<std::string> features;
-    } seen;
-    GLAY_ContextOptions o = glay_context_options_default();
-    GLAY_Context * c = nullptr;
-    o.tree = p.t();
-    o.registry = registry();
-    o.fonts = glay_test_fonts(true);
-    o.strict = false;
-    o.refused_user = &seen;
-    o.refused = [](void * user, const GLAY_Refusal * r) {
-      static_cast<Seen *>(user)->features.push_back(r->feature);
-    };
-    ASSERT_EQ(glay_context_create(&o, &c, nullptr), GLAY_OK);
-    GLAY_Environment env = viewport();
-    GLAY_LayoutResult * res = nullptr;
-    GLAY_Error e{};
-    EXPECT_EQ(glay_context_layout(c, &env, &res, &e), GLAY_OK) << sheet << ": " << (e.message ? e.message : "");
-    glay_layout_result_unref(res);
-    glay_context_destroy(c);
-    bool named = false;
-    for (const std::string & f : seen.features) {
-      named = named || f.find("orthogonal") != std::string::npos;
-    }
-    EXPECT_TRUE(named) << sheet;
-  }
+// An item whose inline axis is its container's block axis (CSS Writing Modes 4, 7.3): in a row its cross size is its
+// fit-content inline size and its main size its content's block size; in a column the other way round. The figures are both
+// pinned browsers' (the corpus's flex-orthogonal cases).
+TEST(Flex, OrthogonalItemsInARow) {
+  // Stretched to a definite height; a narrow item's height leaves its text to wrap.
+  FlexPage f("<div class=f style='height:120px'><div id=a>XXXX XXX</div><div id=b style='height:40px'>XX XX XX XX</div></div>",
+      "body{font-size:10px}.f>div{writing-mode:vertical-rl}");
+  ASSERT_NO_FATAL_FAILURE(f.lay_out());
+  EXPECT_EQ(f.at("#a"), R(0, 0, 10, 120));
+  EXPECT_EQ(f.at("#b"), R(10, 0, 40, 40));
+  // An automatic height: the items' fit-content heights, which the line takes.
+  FlexPage g("<div class=f id=c><div id=a>XXXX XXX</div><div id=b>XX XX XX XX</div></div>",
+      "body{font-size:10px}.f>div{writing-mode:vertical-rl}");
+  ASSERT_NO_FATAL_FAILURE(g.lay_out());
+  EXPECT_EQ(g.at("#c").h, px(110));
+  EXPECT_EQ(g.at("#a"), R(0, 0, 10, 110));
+  EXPECT_EQ(g.at("#b"), R(10, 0, 10, 110));
+}
+
+TEST(Flex, OrthogonalItemsInAColumnAndInAnIntrinsicContainer) {
+  // The main axis is the item's inline axis: the two shrink from their fit-content heights of 80 and 110 to fill 114px.
+  FlexPage f("<div class=f style='height:114px'><div id=a>XXXX XXX</div><div id=b>XX XX XX XX</div></div>",
+      "body{font-size:10px}.f{flex-direction:column;width:200px}.f>div{writing-mode:vertical-rl}");
+  ASSERT_NO_FATAL_FAILURE(f.lay_out());
+  EXPECT_EQ(f.at("#a"), R(0, 0, 200, 48));
+  EXPECT_EQ(f.at("#b"), R(0, 48, 200, 66));
+  // A row inline-flex is as wide as its items' block sizes, at their heights in the container's 100px.
+  FlexPage g("<div id=c style='display:inline-flex;height:100px;vertical-align:top'><div id=a>XXXX XXX</div>"
+             "<div id=b>XX XX XX XX</div></div>", "body{font-size:10px}#c>div{writing-mode:vertical-rl}");
+  ASSERT_NO_FATAL_FAILURE(g.lay_out());
+  EXPECT_EQ(g.at("#c").w, px(30));
+  EXPECT_EQ(g.at("#a").w, px(10));
+  EXPECT_EQ(g.at("#b").w, px(20));
+}
+
+// Baseline alignment in a row: an orthogonal item has no baseline along the cross axis and one is synthesized from the
+// bottom of its border box, which the horizontal item's text is aligned to.
+TEST(Flex, OrthogonalItemsTakeASynthesizedBaseline) {
+  FlexPage f("<div class=f style='height:120px;align-items:baseline'><div id=a style='writing-mode:vertical-rl'>XXXX XXX</div>"
+             "<div id=b>XX XX</div></div>", "body{font-size:10px}");
+  ASSERT_NO_FATAL_FAILURE(f.lay_out());
+  EXPECT_EQ(f.at("#a"), R(0, 0, 10, 80));
+  EXPECT_EQ(f.at("#b").y, px(72));
 }
 
 // The automatic minimum size is zero for an item whose overflow is scrollable in the container's main axis, and its

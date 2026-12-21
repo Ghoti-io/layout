@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-orthogonal-row</title>
+<meta name="spec" content="css-flexbox-1 #flex-direction; css-flexbox-1 #flex-base-size; css-writing-modes-4 #orthogonal-flows">
+<meta name="assert" content="A flex item whose writing mode is orthogonal to its flex container's has its inline axis along the container's cross axis in a row: its cross size is its fit-content inline size in the container's block size (or the fallback), and its main size, its block size, is laid out at that.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; font: 10px/10px Ahem; }
+.f { display: flex; background: #ddd; margin-bottom: 4px; width: 300px; }
+.f > div { background: #aca; writing-mode: vertical-rl; }
+</style>
+<div class=f id=a style="height:120px"><div id=a1>XXXX XXX</div><div id=a2>XX XX XX XX</div></div>
+<div class=f id=b style="height:120px;align-items:flex-start"><div id=b1>XXXX XXX</div><div id=b2 style="height:40px">XX XX XX XX</div></div>
+<div class=f id=c style="height:120px;align-items:center"><div id=c1>XXXX XXX</div><div id=c2 style="width:50px">XX XX XX XX</div></div>
+<div class=f id=d style="height:120px"><div id=d1 style="flex:1">XXXX XXX</div><div id=d2 style="flex:2;height:30px">XX XX XX XX</div></div>
+<div class=f id=e style="height:auto"><div id=e1>XXXX XXX</div><div id=e2>XX XX XX XX</div></div>
+<div class=f id=g style="height:auto;max-height:50px"><div id=g1>XXXX XXX</div><div id=g2>XX XX XX XX</div></div>
+<div class=f id=h style="height:120px;align-items:flex-end"><div id=h1 style="margin:3px 5px 7px 11px;padding:2px 4px 6px 8px">XXXX XXX</div><div id=h2 style="border:3px solid;padding:1px">XX XX XX XX</div></div>
+<div class=f id=i style="height:120px"><div id=i1 style="flex-basis:100px">XXXX XXX</div><div id=i2 style="flex-basis:50%;min-width:20px">XX XX XX XX</div></div>
+<div class=f id=j style="height:120px;flex-wrap:wrap;width:90px"><div id=j1 style="width:50px">XXXX XXX</div><div id=j2 style="width:50px">XX XX XX XX</div><div id=j3>X X</div></div>
+<div class=f id=k style="height:80px;width:40px"><div id=k1>XXXX XXX</div><div id=k2>XX XX XX XX</div></div>
+<div class=f id=l style="height:120px;flex-direction:row-reverse"><div id=l1>XXXX XXX</div><div id=l2 style="writing-mode:horizontal-tb">XX XX</div><div id=l3 style="writing-mode:vertical-lr">X XX</div></div>
+<div class=f id=m style="height:120px;align-items:baseline"><div id=m1>XXXX XXX</div><div id=m2 style="writing-mode:horizontal-tb">XX XX</div></div>
