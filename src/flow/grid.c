@@ -56,6 +56,7 @@ typedef struct GridItem {
   bool baseline_last;          /* with its last baseline, */
   bool flipped;                /* its block-start edge is the container's block-end edge; */
   bool percent_block;          /* its block size reads a percentage of the area; */
+  bool replaced;               /* a replaced element, sized by glay__replaced_size() and not stretched by `normal` */
   int64_t base_start, base_end; /* its baseline's distance to its margin box's start and end edges, */
   int64_t shim;                /* and what aligning it adds to what it asks of the rows */
   GLAY_GridContribution ask[2]; /* what it asks of the axis's tracks */
@@ -411,9 +412,6 @@ static void check_item(GLAY_Grid * g, const GLAY_GridInput * in, const GLAY_Box 
   if (glay_box_anonymous(box) || !style) {
     return;
   }
-  if (glay__box_replaced(box)) {
-    refuse_grid(g, "a replaced grid item", "6");
-  }
   {
     const GLAY_AlignKind content = glay__align_read(gmark_css_computed_root(style, p->align_content)).kind;
     if (content == GLAY_AK_BASELINE || content == GLAY_AK_LAST_BASELINE) {
@@ -468,6 +466,18 @@ static GLAY_Result read_self_align(const GLAY_GridInput * in, GridItem * it, GLA
   if (!style) {
     return GLAY_OK;
   }
+  const GLAY_BoxReplaced * rep = glay__box_replaced(it->box);
+  if (rep) {
+    /* CSS Grid 2, #grid-item-sizing: `normal` stretches a replaced item only in an axis in which it has neither a
+       natural size nor an aspect ratio; otherwise it is sized as a block-level box. */
+    it->replaced = true;
+    for (int x = 0; x < 2; x++) {
+      const bool natural = x ? rep->content.has_natural_height : rep->content.has_natural_width;
+      if (it->self[x].kind == GLAY_AK_NORMAL && (natural || rep->content.has_natural_ratio)) {
+        it->stretch[x] = false;
+      }
+    }
+  }
   GMARK_CSS_Flow own = gmark_css_computed_flow(style);
   it->self_flipped[0] = glay__flow_start_side(&own, false) != glay__flow_start_side(&in->flow, false);
   it->self_flipped[1] = glay__flow_start_side(&own, true) != glay__flow_start_side(&in->flow, true);
@@ -484,7 +494,7 @@ static GLAY_Result read_self_align(const GLAY_GridInput * in, GridItem * it, GLA
     for (int k = 0; k < 4; k++) {
       it->auto_margin[k] = m[k].is_auto;
     }
-    it->fit = it->fit || it->auto_margin[0] || it->auto_margin[1];
+    it->fit = !it->replaced && (it->fit || it->auto_margin[0] || it->auto_margin[1]);
   }
   for (int which = 0; which < 3; which++) {
     GLAY_SizeValue sv;
@@ -492,7 +502,7 @@ static GLAY_Result read_self_align(const GLAY_GridInput * in, GridItem * it, GLA
     if (r != GLAY_OK) {
       return r;
     }
-    if (sv.kind != GLAY_SV_AUTO && sv.kind != GLAY_SV_NONE && sv.kind != GLAY_SV_LENGTH) {
+    if (!it->replaced && sv.kind != GLAY_SV_AUTO && sv.kind != GLAY_SV_NONE && sv.kind != GLAY_SV_LENGTH) {
       it->fit = true;
     }
   }
@@ -875,7 +885,25 @@ typedef struct ItemBox {
   GLAY_Unit border_box;
   bool auto_height;
   GLAY_Unit pb_block;
+  bool replaced;
+  GLAY_Unit replaced_block; /* a replaced item's border-box block size */
 } ItemBox;
+
+/* A replaced item's border-box size in an area `area_inline` wide whose block size is `block`. */
+static GLAY_Result replaced_box(const GLAY_GridInput * in, const GridItem * it, GLAY_Unit area_inline,
+    const GLAY_Size * block, GLAY_LogicalSize * out, GLAY_Error * error) {
+  GLAY_ReplacedSpace sp;
+  memset(&sp, 0, sizeof sp);
+  sp.cb_flow = in->flow;
+  sp.percent_inline.kind = GLAY_SIZE_DEFINITE;
+  sp.percent_inline.value = area_inline;
+  sp.percent_block = *block;
+  sp.available_inline = sp.percent_inline;
+  sp.available_block = *block;
+  sp.stretch_inline = it->stretch[0] && !it->auto_margin[0] && !it->auto_margin[1];
+  sp.stretch_block = it->stretch[1] && !it->auto_margin[2] && !it->auto_margin[3] && block->kind == GLAY_SIZE_DEFINITE;
+  return glay__replaced_size(in->props, it->box, &sp, out, in->clamped, error);
+}
 
 static GLAY_Result item_box(const GLAY_GridInput * in, GridItem * it, GLAY_Unit area_inline,
     const GLAY_Size * block, ItemBox * out, GLAY_Error * error) {
@@ -896,14 +924,39 @@ static GLAY_Result item_box(const GLAY_GridInput * in, GridItem * it, GLAY_Unit 
     }
     return GLAY_OK;
   }
-  const GLAY_Intrinsic own = {it->min_content, it->max_content};
-  if ((r = glay__read_margins(p, style, &in->flow, area_inline, &is, &ie, &bs, &be, in->clamped, error)) != GLAY_OK ||
-      (r = glay__block_inline_size(p, style, &in->flow, area_inline, block, block,
+  GLAY_Intrinsic own = {it->min_content, it->max_content};
+  if ((r = glay__read_margins(p, style, &in->flow, area_inline, &is, &ie, &bs, &be, in->clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  if (it->replaced) {
+    GLAY_LogicalSize size;
+    if ((r = replaced_box(in, it, area_inline, block, &size, error)) != GLAY_OK) {
+      return r;
+    }
+    out->replaced = true;
+    out->border_box = size.inline_size;
+    out->replaced_block = size.block_size;
+  }
+  if (!it->replaced && it->fit) {
+    /* The content sizes were measured with percentage padding zero (CSS Sizing 3, 5.2.1); it is of the area now. */
+    GLAY_Edges zero_padding, padding_now, unused;
+    if ((r = glay__read_padding_border(p, style, &in->flow, glay_unit_zero(), &zero_padding, &unused, in->clamped, error)) !=
+            GLAY_OK ||
+        (r = glay__read_padding_border(p, style, &in->flow, area_inline, &padding_now, &unused, in->clamped, error)) !=
+            GLAY_OK) {
+      return r;
+    }
+    const GLAY_Unit grown = glay_unit_sub(glay_unit_add(padding_now.inline_start, padding_now.inline_end, in->clamped),
+        glay_unit_add(zero_padding.inline_start, zero_padding.inline_end, in->clamped), in->clamped);
+    own.min_content = glay_unit_add(own.min_content, grown, in->clamped);
+    own.max_content = glay_unit_add(own.max_content, grown, in->clamped);
+  }
+  if (!it->replaced && (r = glay__block_inline_size(p, style, &in->flow, area_inline, block, block,
            !it->stretch[0] || it->auto_margin[0] || it->auto_margin[1], it->fit ? &own : NULL, &used, &needs, in->clamped,
            error)) != GLAY_OK) {
     return r;
   }
-  if (needs) {
+  else if (needs) {
     return grid_fail(error, GLAY_ERR_INTERNAL, "A grid item needs sizes it was not asked for", NULL);
   }
   /* 11.2: `auto` margins are zero while tracks are sized; position_items() and ask_item() share the free space out. */
@@ -911,13 +964,15 @@ static GLAY_Result item_box(const GLAY_GridInput * in, GridItem * it, GLAY_Unit 
   it->margin[1] = ie.is_auto ? glay_unit_zero() : ie.value;
   it->margin[2] = bs.is_auto ? glay_unit_zero() : bs.value;
   it->margin[3] = be.is_auto ? glay_unit_zero() : be.value;
-  out->border_box = used.border_box;
+  if (!it->replaced) {
+    out->border_box = used.border_box;
+  }
   if ((r = glay__box_read_size(it->box, style, glay__axis_property(p, &in->flow, false, 0), &height, error)) != GLAY_OK ||
       (r = glay__read_padding_border(p, style, &in->flow, area_inline, &padding, &border, in->clamped, error)) !=
           GLAY_OK) {
     return r;
   }
-  out->auto_height = height.kind == GLAY_SV_AUTO && !height.calc;
+  out->auto_height = !it->replaced && height.kind == GLAY_SV_AUTO && !height.calc;
   out->pb_block = glay_unit_add(glay_unit_add(padding.block_start, padding.block_end, in->clamped),
       glay_unit_add(border.block_start, border.block_end, in->clamped), in->clamped);
   return GLAY_OK;
@@ -1012,11 +1067,17 @@ static GLAY_Result ask_item(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_Grid
     g->space.fixed_block.kind = GLAY_SIZE_DEFINITE;
     g->space.fixed_block.value = block_box;
   }
+  if (box.replaced) {
+    g->space.fixed_block.kind = GLAY_SIZE_DEFINITE;
+    g->space.fixed_block.value = box.replaced_block;
+  }
   g->space.flex_block = (uint8_t)GLAY_FLEX_BLOCK_NONE;
   g->asked = true;
   glay_step_layout(step, it->box, &g->space);
   return GLAY_OK;
 }
+
+static GLAY_Result replaced_column(GLAY_Grid * g, const GLAY_GridInput * in, bool rows, GLAY_Error * error);
 
 /* Measure the item `g->next` for the columns: with `rows`, in an area whose block size is known. */
 static GLAY_Result ask_measure_item(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridInput * in, bool rows,
@@ -1026,6 +1087,9 @@ static GLAY_Result ask_measure_item(GLAY_Grid * g, GLAY_ModeStep * step, const G
   GLAY_Unit from, fixed = glay_unit_zero();
   bool impose = false;
   GLAY_Result r;
+  if (it->replaced) {
+    return replaced_column(g, in, rows, error);
+  }
   if (rows) {
     ItemBox box;
     item_area(g, in, g->next, 1, &from, &block.value);
@@ -1173,6 +1237,42 @@ static GLAY_Result column_contribution(GLAY_Grid * g, const GLAY_GridInput * in,
   }
   return contribution(in, it, true, glay_unit_to_raw(c.min_content), glay_unit_to_raw(c.max_content), margins, pb,
       &it->ask[0], error);
+}
+
+/* What a replaced item asks of the columns, from its own sizes: with `rows`, in an area whose block size is known. */
+static GLAY_Result replaced_column(GLAY_Grid * g, const GLAY_GridInput * in, bool rows, GLAY_Error * error) {
+  GridItem * it = &g->items[g->next];
+  const GLAY_FlowProps * p = in->props;
+  const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(it->box);
+  GLAY_Size block = {GLAY_SIZE_INDEFINITE, glay_unit_zero()};
+  GLAY_Intrinsic c;
+  GLAY_Margin is, ie, bs, be;
+  GLAY_Edges padding, border;
+  GLAY_Unit from;
+  GLAY_Result r;
+  if (rows) {
+    item_area(g, in, g->next, 1, &from, &block.value);
+    block.kind = GLAY_SIZE_DEFINITE;
+  }
+  if ((r = glay__replaced_contribution(p, it->box, &in->flow, &block, NULL, &c, in->clamped, error)) != GLAY_OK ||
+      (r = glay__read_margins(p, style, &in->flow, glay_unit_zero(), &is, &ie, &bs, &be, in->clamped, error)) != GLAY_OK ||
+      (r = glay__read_padding_border(p, style, &in->flow, glay_unit_zero(), &padding, &border, in->clamped, error)) !=
+          GLAY_OK) {
+    return r;
+  }
+  if (!rows || glay_unit_to_raw(c.min_content) != glay_unit_to_raw(it->min_content) ||
+      glay_unit_to_raw(c.max_content) != glay_unit_to_raw(it->max_content)) {
+    g->changed = g->changed || rows;
+    it->min_content = c.min_content;
+    it->max_content = c.max_content;
+    r = contribution(in, it, true, glay_unit_to_raw(c.min_content), glay_unit_to_raw(c.max_content),
+        glay_unit_add(is.value, ie.value, in->clamped),
+        glay_unit_add(glay_unit_add(padding.inline_start, padding.inline_end, in->clamped),
+            glay_unit_add(border.inline_start, border.inline_end, in->clamped), in->clamped),
+        &it->ask[0], error);
+  }
+  g->next++;
+  return r;
 }
 
 /* The layout of `g->next` at its width answered: what it asks of the rows, its height and margins (CSS Sizing 3: a box's
