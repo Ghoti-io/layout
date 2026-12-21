@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-size-containment</title>
+<meta name="spec" content="css-contain-2 #containment-size">
+<meta name="assert" content="A flex container with size containment has its contain-intrinsic size, or none, before its items are laid out: they stretch to it, align in it, wrap and flex in it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.f{display:flex;width:200px;margin-bottom:2px}
+.c{width:40px;height:10px}
+</style>
+<div id=a class=f style="contain:size"><div id=a1 style=""><div class=c></div></div><div id=a2 style="height:5px"><div class=c></div></div></div>
+<div id=b class=f style="contain:size;min-height:30px"><div id=b1 style=""><div class=c></div></div></div>
+<div id=c class=f style="contain:size;contain-intrinsic-height:25px"><div id=c1 style=""><div class=c></div></div></div>
+<div id=d class=f style="contain:size;align-items:center"><div id=d1 style=""><div class=c></div></div></div>
+<div id=e class=f style="contain:size;contain-intrinsic-height:40px;max-height:25px"><div id=e1 style=""><div class=c></div></div></div>
+<div id=g class=f style="contain:size;contain-intrinsic-height:30px;align-items:flex-end"><div id=g1 style="height:10px"><div class=c></div></div></div>
+<div id=h class=f style="contain:size;contain-intrinsic-height:30px;flex-wrap:wrap;width:50px"><div id=h1 style=""><div class=c></div></div><div id=h2 style=""><div class=c></div></div></div>
+<div id=i class=f style="contain:size;flex-direction:column;contain-intrinsic-height:40px"><div id=i1 style="flex:1"><div class=c></div></div><div id=i2 style="flex:1"><div class=c></div></div></div>
+<div id=j class=f style="contain:size;flex-direction:column;justify-content:center"><div id=j1 style="flex:none"><div class=c></div></div></div>
+<div id=k class=f style="display:inline-flex;contain:size;contain-intrinsic-size:30px 20px;width:auto"><div id=k1 style=""><div class=c></div></div></div>
+X<br>
+<div id=l class=f style="display:inline-flex;contain:size;width:auto"><div id=l1 style=""><div class=c></div></div></div>
+X

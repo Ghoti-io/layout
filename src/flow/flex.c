@@ -2060,7 +2060,8 @@ again:
          at zero main size, the lines collected again, and everything after that without them. */
       for (size_t i = 0; i < f->count; i++) {
         FlexItem * it = &f->items[i];
-        for (int k = 0; k < 2; k++) {
+        /* (all four sides: a column's main-axis margins are the block-axis pair) */
+        for (int k = 0; k < 4; k++) {
           if (it->m_auto[k]) {
             it->m[k] = glay_unit_zero();
           }
@@ -2073,7 +2074,7 @@ again:
           it->base = it->hyp = it->min = it->max = it->target = glay_unit_zero();
           it->has_max = true;
           it->grow = it->shrink = 0;
-          for (int k = 0; k < 2; k++) {
+          for (int k = 0; k < 4; k++) {
             it->m[k] = glay_unit_zero();
             it->m_auto[k] = false;
           }

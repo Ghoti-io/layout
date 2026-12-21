@@ -4192,6 +4192,17 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
   }
   l->ortho_room_scanned = true;
   in.ortho_room = l->ortho_room;
+  GLAY_Size contained = {GLAY_SIZE_DEFINITE, l->cis_block};
+  if (l->contain_block && l->content_block.kind != GLAY_SIZE_DEFINITE) {
+    /* CSS Containment 2, 3.2: the container is sized as if it had no content but its contain-intrinsic size, so that is
+       its size before its items are laid out: they stretch to it, align in it and flex into it (both pinned browsers).
+       Their percentages keep the basis they had. */
+    if (l->has_max) {
+      contained.value = glay_unit_min_of(contained.value, l->max_block);
+    }
+    contained.value = glay_unit_max_of(contained.value, l->min_block);
+    in.content_block = &contained;
+  }
   *glay_step_state(step) = 20;
   if ((r = glay__flex_run(&l->flex, step, &in, asked, error)) != GLAY_OK || *asked) {
     return r;

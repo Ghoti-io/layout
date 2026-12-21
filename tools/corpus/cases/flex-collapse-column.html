@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-collapse-column</title>
+<meta name="spec" content="css-flexbox-1 #algo-visibility">
+<meta name="assert" content="The second round of a column flex container with a collapsed item shares out the free space again: its items auto margins are those of that round.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.f{display:flex;flex-direction:column;width:200px;height:60px;margin-bottom:2px}
+.c{width:40px;height:10px}
+.k{visibility:collapse}
+</style>
+<div id=a class=f style=""><div id=a1 style="margin-top:auto"><div class=c></div></div><div class=k><div class=c></div></div></div>
+<div id=b class=f style=""><div id=b1 style="margin:auto;width:50%"><div class=c></div></div><div class=k><div class=c></div></div></div>
+<div id=d class=f style="justify-content:center"><div id=d1 style=""><div class=c></div></div><div class=k><div class=c></div></div></div>

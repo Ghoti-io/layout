@@ -1345,3 +1345,24 @@ TEST(Flex, AWrappingColumnsIntrinsicWidthTakesCyclicEdgesAsZero) {
   ASSERT_NO_FATAL_FAILURE(m.lay_out());
   EXPECT_EQ(m.at("#f").w, px(50));
 }
+
+// CSS Containment 2, 3.2: a size-contained flex container has its size before its items are laid out, so a stretched item
+// has the empty container's height, or its contain-intrinsic one held to the min and max, and a column's items flex into it.
+TEST(Flex, ASizeContainedContainerGivesItsItemsItsOwnSize) {
+  FlexPage f("<div class=f style='contain:size'><div id=a></div></div>"
+             "<div class=f style='contain:size;contain-intrinsic-height:40px;max-height:25px'><div id=b></div></div>"
+             "<div class=f style='contain:size;flex-direction:column;contain-intrinsic-height:40px'><div id=c style='flex:1'></div>"
+             "<div style='flex:1'></div></div>", "");
+  ASSERT_NO_FATAL_FAILURE(f.lay_out());
+  EXPECT_EQ(f.at("#a").h, px(0));
+  EXPECT_EQ(f.at("#b").h, px(25));
+  EXPECT_EQ(f.at("#c").h, px(20));
+}
+
+// CSS Flexbox 1, 9.4 step 10: the second round of a column with a collapsed item shares out the free space afresh.
+TEST(Flex, AColumnsAutoMarginsAreThoseOfTheRoundWithoutItsCollapsedItem) {
+  FlexPage f("<div class=f style='flex-direction:column;height:60px'><div id=a style='height:10px;margin-top:auto'></div>"
+             "<div style='visibility:collapse;height:10px'></div></div>", "");
+  ASSERT_NO_FATAL_FAILURE(f.lay_out());
+  EXPECT_EQ(f.at("#a").y, px(50));
+}
