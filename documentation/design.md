@@ -4759,8 +4759,10 @@ swapped. In a row its cross size is its fit-content inline size, fitted into the
 container's block size (or, where that is indefinite, the orthogonal flow's
 fallback), and its main size is its block size, laid out at that; a stretched one
 is laid out again at the line's size. In a column it is sized as a row's item is,
-along its own inline axis. It has no baseline along the cross axis, so one is
-synthesized from its border box. In the space a box is laid out in, which is in
+along its own inline axis. In a row it has no baseline along the cross axis, so
+one is synthesized from its border box; in a column its own baseline lies along
+the cross axis, and aligning it there is not built: `align-self: baseline` on an
+orthogonal item of a column is refused. In the space a box is laid out in, which is in
 the containing block's flow, an orthogonal box's own inline size is the block
 axis's and the block size a flex container imposes on it the inline axis's.
 

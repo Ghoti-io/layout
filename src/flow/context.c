@@ -2107,7 +2107,8 @@ static GLAY_Result flex_container_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseu
 
 /* The same for a flex item. */
 static GLAY_Result flex_item_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style,
-    GLAY_Error * error) {
+    const GMARK_CSS_Computed_Style * container, GLAY_Error * error) {
+  static const char * const columns[] = {"column", "column-reverse", NULL};
   static const char * const autos[] = {"auto", NULL};
   GLAY_Result r = GLAY_OK;
   if (glay__position(&c->props, style) == GLAY_POSITION_STATIC && !keyword_among(style, c->props.z_index, autos) &&
@@ -2118,6 +2119,20 @@ static GLAY_Result flex_item_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo ps
      it is aligned by the fallback alignment (`safe start`, `safe end` for `last baseline`; CSS Box Alignment 3, 9.2), which a
      block container's `align-content` does (values.c). A baseline-aligned item whose block direction is the opposite of its
      container's has its baselines measured from the other edge (flex.c). */
+  if (r == GLAY_OK && container && keyword_among(container, c->props.flex_direction, columns)) {
+    /* An orthogonal item of a column has its baseline along the container's cross axis, so it takes part in baseline
+       alignment there (CSS Flexbox 1, 8.3), which is not built: a column aligns a baseline group at its edge. */
+    GMARK_CSS_Flow own = gmark_css_computed_flow(style), cb = gmark_css_computed_flow(container);
+    GLAY_FlexAlign a = glay__align_read(gmark_css_computed_root(style, c->props.align_self));
+    if (a.kind == GLAY_AK_AUTO) {
+      a = glay__align_read(gmark_css_computed_root(container, c->props.align_items));
+    }
+    if ((a.kind == GLAY_AK_BASELINE || a.kind == GLAY_AK_LAST_BASELINE) &&
+        (gmark_css_flow_axis(&own, true) == GMARK_CSS_AXIS_HORIZONTAL) !=
+            (gmark_css_flow_axis(&cb, true) == GMARK_CSS_AXIS_HORIZONTAL)) {
+      r = refuse(c, n, pseudo, "baseline alignment of an orthogonal item in a column flex container", "6", error);
+    }
+  }
   return r;
 }
 
@@ -2361,7 +2376,7 @@ placed:
       r = fail(error, GLAY_ERR_INTERNAL, "markup did not blockify a flex item", "display");
       goto done;
     }
-    if ((r = flex_item_check(c, n, pseudo, style, error)) != GLAY_OK) {
+    if ((r = flex_item_check(c, n, pseudo, style, place->container, error)) != GLAY_OK) {
       goto done;
     }
   }

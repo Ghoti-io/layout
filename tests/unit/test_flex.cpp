@@ -547,6 +547,9 @@ TEST(Flex, UnbuiltFeaturesAreRefused) {
       {".f{overflow:auto;justify-content:center}", "a justify-content that overflows"},
       {".f{overflow:hidden;justify-content:flex-end}", "a justify-content that overflows"},
       {".f{overflow:auto;justify-content:right}", "a justify-content that overflows"},
+      // An orthogonal item of a column takes part in baseline alignment there, which is not built.
+      {".f{flex-direction:column;align-items:baseline}.f>div{writing-mode:vertical-rl}", "an orthogonal item in a column"},
+      {".f{flex-direction:column}.f>div{writing-mode:vertical-lr;align-self:last baseline}", "an orthogonal item in a column"},
       {".f{display:grid-lanes}", "grid-lanes"},
   };
   for (const Case & k : cases) {
