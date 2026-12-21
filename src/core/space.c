@@ -21,14 +21,13 @@
 /**
  * @file
  *
- * Logical geometry, the constraint space, the exclusion space and the dependency report
- * (geometry.h, space.h, deps.h).
+ * Logical geometry, the constraint space and the dependency report (geometry.h, space.h, deps.h); the exclusion space
+ * is in flow/exclusion.c.
  */
 
 #include "error_internal.h"
 #include <ghoti.io/layout/macros.h>
 
-#include <ghoti.io/cutil/atomic.h>
 #include <ghoti.io/layout/deps.h>
 #include <ghoti.io/layout/geometry.h>
 #include <ghoti.io/layout/space.h>
@@ -101,101 +100,6 @@ void glay_margin_strut_append(GLAY_MarginStrut * strut, GLAY_Unit margin) {
 
 GLAY_Unit glay_margin_strut_sum(const GLAY_MarginStrut * strut) {
   return glay_unit_add(strut->positive, strut->negative, NULL);
-}
-
-/* ---- exclusion space ---- */
-
-struct GLAY_ExclusionSpace {
-  GCU_Atomic_Size refs;
-  const GLAY_Allocator * allocator;
-  size_t count;
-  GLAY_Exclusion items[];
-};
-
-GLAY_Result glay_exclusions_create(const GLAY_Allocator * allocator, const GLAY_Exclusion * list,
-    size_t count, GLAY_ExclusionSpace ** out, GLAY_Error * error) {
-  GLAY_ExclusionSpace * s;
-  size_t i;
-  if (!out || (count && !list)) {
-    fail(error, GLAY_ERR_INVALID, "An exclusion space needs somewhere to go, and a list when it has a count", NULL);
-    return GLAY_ERR_INVALID;
-  }
-  for (i = 0; i < count; i++) {
-    if (glay_unit_cmp(list[i].rect.size.inline_size, glay_unit_zero()) < 0 ||
-        glay_unit_cmp(list[i].rect.size.block_size, glay_unit_zero()) < 0) {
-      fail(error, GLAY_ERR_INVALID, "An exclusion has a negative size", "rect");
-      return GLAY_ERR_INVALID;
-    }
-    if ((int)list[i].side != (int)GLAY_EXCLUSION_INLINE_START && (int)list[i].side != (int)GLAY_EXCLUSION_INLINE_END) {
-      fail(error, GLAY_ERR_INVALID, "An exclusion's side is outside the enumeration", "side");
-      return GLAY_ERR_INVALID;
-    }
-  }
-  if (count > (SIZE_MAX - sizeof(GLAY_ExclusionSpace)) / sizeof(GLAY_Exclusion)) {
-    fail(error, GLAY_ERR_OOM, "The exclusion list is too long to allocate", NULL);
-    return GLAY_ERR_OOM;
-  }
-  if (!allocator) {
-    allocator = glay_allocator_default();
-  }
-  s = (GLAY_ExclusionSpace *)allocator->malloc_fn(allocator->ctx, sizeof(GLAY_ExclusionSpace) + count * sizeof(GLAY_Exclusion));
-  if (!s) {
-    fail(error, GLAY_ERR_OOM, "Out of memory making an exclusion space", NULL);
-    return GLAY_ERR_OOM;
-  }
-  gcu_atomic_size_init(&s->refs, 1);
-  s->allocator = allocator;
-  s->count = count;
-  if (count) {
-    memcpy(s->items, list, count * sizeof(GLAY_Exclusion));
-  }
-  *out = s;
-  return GLAY_OK;
-}
-
-GLAY_ExclusionSpace * glay_exclusions_ref(GLAY_ExclusionSpace * space) {
-  if (space) {
-    gcu_atomic_size_fetch_add(&space->refs, 1);
-  }
-  return space;
-}
-
-void glay_exclusions_unref(GLAY_ExclusionSpace * space) {
-  if (space && gcu_atomic_size_fetch_sub(&space->refs, 1) == 1) {
-    space->allocator->free_fn(space->allocator->ctx, space);
-  }
-}
-
-size_t glay_exclusions_count(const GLAY_ExclusionSpace * space) {
-  return space ? space->count : 0;
-}
-
-const GLAY_Exclusion * glay_exclusions_at(const GLAY_ExclusionSpace * space, size_t index) {
-  return (space && index < space->count) ? &space->items[index] : NULL;
-}
-
-static bool rect_equal(const GLAY_LogicalRect * a, const GLAY_LogicalRect * b) {
-  return glay_unit_cmp(a->offset.inline_offset, b->offset.inline_offset) == 0 &&
-      glay_unit_cmp(a->offset.block_offset, b->offset.block_offset) == 0 &&
-      glay_unit_cmp(a->size.inline_size, b->size.inline_size) == 0 &&
-      glay_unit_cmp(a->size.block_size, b->size.block_size) == 0;
-}
-
-bool glay_exclusions_equal(const GLAY_ExclusionSpace * a, const GLAY_ExclusionSpace * b) {
-  size_t i;
-  size_t n = glay_exclusions_count(a);
-  if (a == b) {
-    return true;
-  }
-  if (n != glay_exclusions_count(b)) {
-    return false;
-  }
-  for (i = 0; i < n; i++) {
-    if (a->items[i].side != b->items[i].side || !rect_equal(&a->items[i].rect, &b->items[i].rect)) {
-      return false;
-    }
-  }
-  return true;
 }
 
 /* ---- environment and space ---- */

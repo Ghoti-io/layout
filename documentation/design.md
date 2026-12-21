@@ -1368,9 +1368,29 @@ anywhere.
   collapse: it is placed at its margins in the initial containing block, whose
   size is the viewport and whose writing mode is the principal one (below).
 - Clearance and floats are step 7's. Until then a space's exclusions and its
-  margin strut on entry are not read. A scroll container is an independent
-  formatting context too ("Overflow", below), and so is a box with layout or
-  paint containment ("Containment", below).
+  margin strut on entry are not read ("Floats", below, is what is there). A
+  scroll container is an independent formatting context too ("Overflow",
+  below), and so is a box with layout or paint containment ("Containment",
+  below).
+
+**Floats** (step 7; CSS 2 §9.5). What is built is the geometry, which no layout
+mode calls yet.
+
+- *The exclusion space* is a persistent value (`exclusion.c`). Adding a float
+  copies one path of each of its two trees and shares the rest, so a layout that
+  is only tried may add to its own copy, and an addition that runs out of memory
+  leaves every earlier space as it was. One tree is the list of floats in order,
+  whose shape follows from the count, so that a comparison (identity, then a
+  hash, then contents) skips what two spaces share. The other is a balanced
+  search tree of the block positions where the room between the floats changes,
+  each node with the extremes of its subtree. A search over the floats
+  themselves by block position is not enough: where long and short floats
+  alternate, every subtree has one that reaches a position and a wider one that
+  does not, and each question reads the whole list.
+- A float takes up the positions from its outer top to its outer bottom, the
+  bottom not included. One whose margin box has no block size, or a negative
+  one, takes up none and constrains later floats by its top and `clear` by its
+  bottom alone.
 
 **Writing modes** (CSS Writing Modes 4). The *principal writing mode* is the
 root's flow, except that when the root is an HTML `html` element with a `body`

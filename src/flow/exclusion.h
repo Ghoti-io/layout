@@ -1,0 +1,114 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * @file
+ *
+ * What the exclusion space (space.h) answers inside the library: adding a float to one, the room beside the floats at a
+ * block position, and the first position where a box fits (design.md §12, "Floats").
+ *
+ * A space is immutable and shares what it has in common with the space it was made from, so a layout that is only being
+ * tried may add floats to its own copy: the cost is of the order of the logarithm of the number of floats, in time and
+ * in memory, and the space it started from is untouched, also when the memory for the new one runs out.
+ *
+ * Every position is a logical offset in the block formatting context, so nothing here knows a writing mode or a
+ * direction. A float takes up the block positions from its outer top to its outer bottom, the bottom itself not
+ * included; one whose margin box has no block size, or a negative one, takes up none and still counts for the last top
+ * and the end (CSS 2 §9.5: "floats with zero outer height or negative outer height do not shorten line boxes").
+ */
+
+#ifndef GHOTI_IO_GLAY_EXCLUSION_H
+#define GHOTI_IO_GLAY_EXCLUSION_H
+
+#include <ghoti.io/layout/macros.h>
+#include <ghoti.io/layout/space.h>
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/** The room the floats leave over a band of block positions. */
+typedef struct GLAY_ExclusionRoom {
+  GLAY_Unit start; ///< The furthest inline end of the inline-start floats in the band; glay_unit_min() for none.
+  GLAY_Unit end;   ///< The nearest inline start of the inline-end floats in the band; glay_unit_max() for none.
+  /** The lowest and highest band tops, both included, between which a band of the same block size is known to have the
+      same room (it may have it further too): what a result that read the room may be reused for. */
+  GLAY_Unit same_from, same_to;
+} GLAY_ExclusionRoom;
+
+/** Where a box is to fit beside the floats. */
+typedef struct GLAY_ExclusionFit {
+  GLAY_ExclusionSide side;            ///< The side it is put against.
+  GLAY_Unit top;                      ///< The least block offset it may have.
+  GLAY_Unit inline_start, inline_end; ///< The edges of the containing block it is put between.
+  GLAY_LogicalSize size;              ///< Its size. A block size of zero or less asks about the position `top` alone.
+} GLAY_ExclusionFit;
+
+/** One bit for each side, as a set of them (`clear`). */
+#define GLAY_EXCLUSION_SIDE_START 1u
+#define GLAY_EXCLUSION_SIDE_END 2u
+
+/**
+ * `space` (NULL: the empty one) with one exclusion more, as `*out`, a new reference; `space` stays as it was. Unlike
+ * glay_exclusions_create() this takes a margin box of a negative size, which negative margins give. `allocator` (NULL:
+ * the default one) is read only when `space` is NULL: spaces that share parts share an allocator.
+ *
+ * @return ::GLAY_OK, ::GLAY_ERR_INVALID (a side outside the enumeration) or ::GLAY_ERR_OOM; `*out` is untouched then.
+ */
+GLAY_Result glay__exclusions_add(const GLAY_Allocator * allocator, const GLAY_ExclusionSpace * space,
+    const GLAY_Exclusion * exclusion, GLAY_ExclusionSpace ** out, GLAY_Error * error);
+
+/** The room over the band of `block_size` from `top` (zero or less: at the position `top` alone). `visits` (may be NULL)
+    has the tree nodes looked at added to it, here and below. */
+void glay__exclusions_room(const GLAY_ExclusionSpace * space, GLAY_Unit top, GLAY_Unit block_size, GLAY_ExclusionRoom * out,
+    size_t * visits);
+
+/**
+ * The first block offset at or below `fit->top` where the box overlaps no float over its whole block size, and, unless it
+ * touches the containing block's edge on its own side, does not reach past the other one. There always is one: below the
+ * floats a box fits however wide it is.
+ */
+GLAY_Unit glay__exclusions_fit(const GLAY_ExclusionSpace * space, const GLAY_ExclusionFit * fit, size_t * visits);
+
+/** The lowest outer bottom of the floats on `sides` (GLAY_EXCLUSION_SIDE_*): what `clear` clears; glay_unit_min() for none. */
+GLAY_Unit glay__exclusions_end(const GLAY_ExclusionSpace * space, unsigned sides);
+
+/** The lowest outer top of any float, which no later float may be above (CSS 2 §9.5.1, rule 5); glay_unit_min() for none. */
+GLAY_Unit glay__exclusions_last_top(const GLAY_ExclusionSpace * space);
+
+/** The index of the first exclusion at or after `from` that takes up a position of the band; the count when none does. */
+size_t glay__exclusions_in_band(const GLAY_ExclusionSpace * space, size_t from, GLAY_Unit top, GLAY_Unit block_size,
+    size_t * visits);
+
+/** A hash of the exclusions in their order: equal for equal spaces, however each was made. */
+uint64_t glay__exclusions_hash(const GLAY_ExclusionSpace * space);
+
+/** glay_exclusions_equal(), counting the nodes it compared. */
+bool glay__exclusions_same(const GLAY_ExclusionSpace * a, const GLAY_ExclusionSpace * b, size_t * visits);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif // GHOTI_IO_GLAY_EXCLUSION_H

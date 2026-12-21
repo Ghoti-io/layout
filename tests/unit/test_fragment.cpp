@@ -376,7 +376,9 @@ TEST(LayoutResult, KeepsTheOutputsAndOwnsItsKey) {
     GLAY_Exclusion ex{{{U(0), U(0)}, {U(5), U(50)}}, GLAY_EXCLUSION_INLINE_START};
     GLAY_ExclusionSpace * floats = nullptr;
     GLAY_ExclusionSpace * incoming = nullptr;
+    const auto before = c.live;
     glay_exclusions_create(&kCounting, &ex, 1, &floats, nullptr);
+    const auto one_space = c.live - before; // a space is a tree: several allocations
     glay_exclusions_create(&kCounting, &ex, 1, &incoming, nullptr);
     GLAY_OutOfFlow oof[2] = {Oof(Box(1), U(3), U(4)), Oof(Box(2), U(5), U(6))};
     GLAY_LayoutOutputs out{};
@@ -401,7 +403,7 @@ TEST(LayoutResult, KeepsTheOutputsAndOwnsItsKey) {
     glay_exclusions_unref(floats);
     glay_exclusions_unref(incoming);
     // Live now: the fragment, both exclusion spaces and the result, each held by the result alone.
-    EXPECT_EQ(c.live, 4);
+    EXPECT_EQ(c.live, 2 + 2 * one_space);
     oof[0].box = Box(3);
     env.viewport_width = U(1);
     const GLAY_LayoutOutputs * o = glay_layout_result_outputs(r);
