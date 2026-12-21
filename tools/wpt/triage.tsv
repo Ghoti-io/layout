@@ -13,3 +13,4 @@ css/css-flexbox/percentage-heights-013.html	caller-replaced	img, object and embe
 css/css-flexbox/svg-root-as-flex-item-006.html	caller-replaced	an svg root
 css/css-flexbox/svg-root-as-flex-item-007.html	caller-replaced	an svg root
 css/css-flexbox/gap-018.html	caller-replaced	a button form control, whose shrink-to-fit width the caller supplies
+css/css-flexbox/flex-item-compressible-002.html	caller-replaced	input form controls, whose content size the caller supplies and the harness does not
