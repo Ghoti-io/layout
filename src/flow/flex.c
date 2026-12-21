@@ -614,8 +614,10 @@ static GLAY_Result item_read(const GLAY_Flex * f, const GLAY_FlexInput * in, Fle
   it->scroll_block = scroll_overflow(props, style, &in->flow, false);
   it->grow = factor(style, props->flex_grow, 0);
   it->shrink = factor(style, props->flex_shrink, FACTOR_ONE);
-  if ((r = glay__read_padding_border(props, style, &in->flow, in->content_inline, &padding, &border, in->clamped, error)) != GLAY_OK ||
-      (r = glay__read_margins(props, style, &in->flow, in->content_inline, &m[0], &m[1], &m[2], &m[3], in->clamped, error)) != GLAY_OK) {
+  /* (in the trial run of 9.9.2 the percentages of the size being found are cyclic: zero) */
+  GLAY_Unit edge_basis = in->sizes_only ? glay_unit_zero() : in->content_inline;
+  if ((r = glay__read_padding_border(props, style, &in->flow, edge_basis, &padding, &border, in->clamped, error)) != GLAY_OK ||
+      (r = glay__read_margins(props, style, &in->flow, edge_basis, &m[0], &m[1], &m[2], &m[3], in->clamped, error)) != GLAY_OK) {
     return r;
   }
   for (int i = 0; i < 4; i++) {
@@ -1675,6 +1677,22 @@ static bool container_definite(const GLAY_FlexInput * in) {
   return in->content_block->kind == GLAY_SIZE_DEFINITE && in->percent_block->kind == GLAY_SIZE_DEFINITE;
 }
 
+/* The block size a row item that will be stretched has already while its contributions are measured: in a single line of
+   definite height, that height less its margins, held to its min and max, definite for its content's percentages (CSS
+   Flexbox 1, 9.8). False where it is not such an item (read by item_read()). */
+static bool measured_stretch(const GLAY_Flex * f, const GLAY_FlexInput * in, const FlexItem * it, GLAY_Unit * out) {
+  GLAY_Unit v;
+  if (iblk(f, it) || it->ortho || !it->stretch || f->wrap || !container_definite(in)) {
+    return false;
+  }
+  v = glay_unit_sub(glay_unit_sub(in->content_block->value, it->m[f->cs], in->clamped), it->m[f->ce], in->clamped);
+  if (it->has_cmax) {
+    v = glay_unit_min_of(v, it->cmax);
+  }
+  *out = glay_unit_max_of(glay_unit_max_of(v, it->cmin), it->pb_cross);
+  return true;
+}
+
 /* Ask for item `it`'s layout at the border-box inline size `inline_size`, its block size imposed when `block` is not
    NULL (and then made definite to its content unless `mode` says otherwise), or as its content makes it (CONTENT). */
 static void item_layout(GLAY_Flex * f, GLAY_ModeStep * step, const GLAY_FlexInput * in, const FlexItem * it,
@@ -1691,6 +1709,9 @@ static void item_layout(GLAY_Flex * f, GLAY_ModeStep * step, const GLAY_FlexInpu
   else if (block) {
     f->space.fixed_block.kind = GLAY_SIZE_DEFINITE;
     f->space.fixed_block.value = *block;
+  }
+  if (in->sizes_only) {
+    f->space.percent_inline.value = glay_unit_zero(); /* cyclic, as at the measure below */
   }
   f->space.flex_block = (uint8_t)mode;
   f->asked = mode == GLAY_FLEX_BLOCK_CONTENT ? ASK_CONTENT_LAYOUT : ASK_LAYOUT;
@@ -1822,19 +1843,18 @@ GLAY_Result glay__flex_run(GLAY_Flex ** state, GLAY_ModeStep * step, const GLAY_
             glay_step_space(step)->environment, in->scrollport, &f->space);
         /* The item's percentage paddings are of the container's inline size, which is known. */
         f->space.percent_inline.kind = GLAY_SIZE_DEFINITE;
-        f->space.percent_inline.value = in->content_inline;
+        /* Not in the trial run for the container's own max-content cross size (9.9.2), whose size they would be percentages
+           of: they are cyclic there, and zero (CSS Sizing 3, 5.2.1; Chromium). */
+        f->space.percent_inline.value = in->sizes_only ? glay_unit_zero() : in->content_inline;
         /* A column item's inline sizes are for its cross size: its main-axis (block) sizes do not carry through its ratio into
            them (CSS Flexbox 1, 9.2 E: the flex base size is not influenced by a specified min-height). */
         f->space.flex_block = ib ? GLAY_FLEX_BLOCK_CONTENT : GLAY_FLEX_BLOCK_NONE;
-        if (!ib && !it->ortho && it->stretch && !f->wrap && container_definite(in)) {
-          /* A row item that will be stretched in a single line of definite height has that height, definite, for its
-             content's percentages already while its contributions are measured (CSS Flexbox 1, 9.8). */
-          GLAY_Unit stretched = glay_unit_sub(glay_unit_sub(in->content_block->value, it->m[f->cs], in->clamped), it->m[f->ce], in->clamped);
-          if (it->has_cmax) {
-            stretched = glay_unit_min_of(stretched, it->cmax);
+        {
+          GLAY_Unit stretched;
+          if (measured_stretch(f, in, it, &stretched)) {
+            f->space.fixed_block.kind = GLAY_SIZE_DEFINITE;
+            f->space.fixed_block.value = stretched;
           }
-          f->space.fixed_block.kind = GLAY_SIZE_DEFINITE;
-          f->space.fixed_block.value = glay_unit_max_of(glay_unit_max_of(stretched, it->cmin), it->pb_cross);
         }
         f->asked = ASK_INLINE_MEASURE;
         *waiting = true;
@@ -2171,6 +2191,25 @@ size_t glay__flex_baseline_item(const GLAY_Flex * f, bool last, bool * item_last
     /* None has one: one is synthesized from the startmost (endmost) item of the line. */
     return (last != f->reverse) ? end - 1 : first;
   }
+}
+
+GLAY_Result glay__flex_measure_stretch(const GLAY_FlexInput * in, const GLAY_Box * item, GLAY_Size * block,
+    GLAY_Error * error) {
+  GLAY_Flex f;
+  FlexItem it;
+  ItemSizes s;
+  GLAY_Result r;
+  memset(&f, 0, sizeof f);
+  memset(&it, 0, sizeof it);
+  flex_axes(&f, in);
+  it.box = item;
+  if ((r = item_read(&f, in, &it, &s, error)) != GLAY_OK) {
+    return r;
+  }
+  if (measured_stretch(&f, in, &it, &block->value)) {
+    block->kind = GLAY_SIZE_DEFINITE;
+  }
+  return GLAY_OK;
 }
 
 GLAY_Result glay__flex_contribution(const GLAY_FlexInput * in, const GLAY_Box * item, const GLAY_Intrinsic * outer,

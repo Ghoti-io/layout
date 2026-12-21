@@ -4889,8 +4889,8 @@ baselines of a column container are those of an item of its startmost
 **Percentages while contributions are measured.** A stretched item of a single
 line of definite height is that height, definite, when its contributions are
 measured, so that a percentage inside it can carry through a ratio; in the
-trial that finds a wrapping column's max-content width a percentage width is
-cyclic. A content `max-height` on a wrapping row of definite height holds its
+trial that finds a wrapping column's max-content width a percentage width,
+padding or margin is cyclic (the paddings and margins zero). A content `max-height` on a wrapping row of definite height holds its
 lines to their content, not to the height (Chromium).
 
 The authority is CSS Flexible Box Layout 1 (and, from level 2, only

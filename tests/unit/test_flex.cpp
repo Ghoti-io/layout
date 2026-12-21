@@ -1317,3 +1317,31 @@ TEST(Flex, StretchedItemWithAPercentageBelowIsLaidOutAgain) {
   EXPECT_EQ(f.at("#a").h, px(100));
   EXPECT_EQ(f.at("#b").h, px(50));
 }
+
+// CSS Flexbox 1, 9.8: a row item that will be stretched in a single line of definite height has that height while the
+// contributions are measured, so a percentage height inside it reaches the container's max-content width through a ratio.
+// The padding percentage of the second pass is of a width the first pass did not have, so the measure is made again.
+TEST(Flex, AStretchedItemsHeightIsDefiniteWhileItIsMeasured) {
+  FlexPage f("<div class=f id=f><div id=i><div id=r class=r></div></div></div>"
+             "<div class=f id=g><div id=j style='padding-top:10%'><div id=s class=r></div></div></div>",
+      ".f{display:flex;width:max-content;height:80px}.r{height:100%;aspect-ratio:1/1}");
+  ASSERT_NO_FATAL_FAILURE(f.lay_out());
+  EXPECT_EQ(f.at("#f").w, px(80));
+  EXPECT_EQ(f.at("#r").w, px(80));
+  EXPECT_EQ(f.at("#g").w, px(80));
+  EXPECT_EQ(f.at("#j").w, px(72));
+}
+
+// CSS Flexbox 1, 9.9.2 and CSS Sizing 3, 5.2.1: while a wrapping column's max-content cross size is found its items'
+// percentage paddings and margins are zero; then they are of that size.
+TEST(Flex, AWrappingColumnsIntrinsicWidthTakesCyclicEdgesAsZero) {
+  const char * sheet = ".f{display:flex;flex-flow:column wrap;width:max-content;height:100px}.c{width:50px;height:5px}";
+  FlexPage p("<div class=f id=f><div id=i style='padding-left:10%'><div id=c class=c></div></div></div>", sheet);
+  ASSERT_NO_FATAL_FAILURE(p.lay_out());
+  EXPECT_EQ(p.at("#f").w, px(50));
+  EXPECT_EQ(p.at("#i").w, px(55));
+  EXPECT_EQ(p.at("#c").x, px(5));
+  FlexPage m("<div class=f id=f><div id=i style='margin-left:25%'><div class=c></div></div></div>", sheet);
+  ASSERT_NO_FATAL_FAILURE(m.lay_out());
+  EXPECT_EQ(m.at("#f").w, px(50));
+}

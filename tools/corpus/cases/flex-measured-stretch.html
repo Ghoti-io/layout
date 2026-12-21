@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-measured-stretch</title>
+<meta name="spec" content="css-flexbox-1 #definite-sizes">
+<meta name="assert" content="A row item that will be stretched in a single line of definite height has that height while its contributions are measured, so a percentage height inside it reaches its width through a ratio.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.f{display:flex;width:max-content;height:80px;margin-bottom:4px}
+.r{height:100%;aspect-ratio:1/1}
+</style>
+<div id=a class=f style=""><div id=ai style=""><div id=ar class=r></div></div></div>
+<div id=b class=f style="width:min-content"><div id=bi style=""><div id=br class=r></div></div></div>
+<div id=c class=f style="display:inline-flex"><div id=ci style=""><div id=cr class=r></div></div></div>
+<div id=d class=f style=""><div id=di style="margin:5px 0;padding:5px 0;border:1px solid"><div id=dr class=r></div></div></div>
+<div id=e class=f style=""><div id=ei style="padding-top:10%"><div id=er class=r></div></div></div>
+<div id=g class=f style="align-items:flex-start"><div id=gi style="align-self:stretch;max-height:40px"><div id=gr class=r></div></div></div>
+<div id=h class=f style=""><div id=hi style=""><div id=hm style="height:100%"><div id=hr class=r></div></div></div></div>

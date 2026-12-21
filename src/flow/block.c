@@ -3510,6 +3510,12 @@ static GLAY_Result measure_child(const GLAY_FlowProps * props, GLAY_ModeStep * s
   if (needs || (l->flex_sum && !l->child_sized)) {
     /* (a row's flex item always needs its own sizes: its flex base size and automatic minimum read them) */
     ask_measure(step, l, &indefinite);
+    if (l->flex_measure && l->flex_sum) {
+      /* The request is read when this step returns, so a stretched item's definite height still reaches it. */
+      if ((r = glay__flex_measure_stretch(&l->flex_in, l->child, &l->child_space.fixed_block, error)) != GLAY_OK) {
+        return r;
+      }
+    }
     *asked = true;
     return GLAY_OK;
   }
@@ -3755,6 +3761,15 @@ static GLAY_Result measure_finish(const GLAY_BlockModeData * data, GLAY_ModeStep
   }
   if (l->reads_scrollport) {
     glay_deps_exact(&deps, GLAY_FIELD_SCROLLPORT, glay_unit_zero());
+  }
+  if (l->flex_item) {
+    /* Whether its flex container imposes a block size (begin()): under one its content's percentages resolve, and every
+       padding percentage of its own takes its part of that height. */
+    glay_deps_exact(&deps, GLAY_FIELD_FIXED_BLOCK, space->fixed_block.value);
+    glay_deps_exact(&deps, GLAY_FIELD_FLEX_BLOCK, glay_unit_zero());
+    if (space->fixed_block.kind == GLAY_SIZE_DEFINITE) {
+      glay_deps_exact(&deps, GLAY_FIELD_PERCENT_INLINE, space->percent_inline.value);
+    }
   }
   return glay_measure_result_create(glay_step_allocator(step), min, max, l->clamped, &deps, space, out, error);
 }

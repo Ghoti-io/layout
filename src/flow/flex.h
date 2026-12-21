@@ -91,6 +91,13 @@ GLAY_Result glay__flex_contribution(const GLAY_FlexInput * in, const GLAY_Box * 
 GLAY_Unit glay__flex_lines_total(const GLAY_Flex * state);
 
 /**
+ * Where a row item will be stretched to a definite height while its container's contributions are measured (CSS Flexbox 1,
+ * 9.8), make `block` that definite border-box block size; leave it as it is otherwise. `in` as for
+ * glay__flex_contribution().
+ */
+GLAY_Result glay__flex_measure_stretch(const GLAY_FlexInput * in, const GLAY_Box * item, GLAY_Size * block, GLAY_Error * error);
+
+/**
  * How an absolutely positioned child of the container sits on its static position (CSS Flexbox 1, 4.1: as though it were the
  * sole flex item, whose size its alignment then places): for the main and the cross axis, -1 at the container's logical
  * start, 0 centered, 1 at its logical end. `*safe` when its own alignment is `safe`, which is not

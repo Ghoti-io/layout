@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-wrap-column-cyclic-edges</title>
+<meta name="spec" content="css-flexbox-1 #intrinsic-cross-sizes">
+<meta name="assert" content="A wrapping column's max-content cross size takes its items' percentage paddings and margins as zero, and the items then take them of that size.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.f{display:flex;flex-flow:column wrap;height:100px;width:max-content;margin-bottom:4px}
+.c{width:50px;height:5px}
+</style>
+<div id=a class=f style=""><div id=ai style="height:10px;padding-left:10%"><div id=ac class=c></div></div></div>
+<div id=b class=f style=""><div id=bi style="height:10px;padding-left:25%"><div id=bc class=c></div></div></div>
+<div id=c class=f style=""><div id=ci style="height:10px;padding-left:calc(10% + 20px)"><div id=cc class=c></div></div></div>
+<div id=d class=f style=""><div id=di style="height:10px;margin-left:25%"><div id=dc class=c></div></div></div>
+<div id=e class=f style="width:fit-content"><div id=ei style="height:10px;padding-left:25%"><div id=ec class=c></div></div></div>
+<div id=g class=f style="height:15px"><div id=gi style="height:10px;padding-left:25%"><div id=gc class=c></div></div><div id=gj style="height:10px;padding-right:20%"><div id=gd style="width:30px;height:5px"></div></div></div>
